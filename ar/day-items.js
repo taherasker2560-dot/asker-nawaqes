@@ -191,7 +191,9 @@
     const m = RM.markOf(lotOf(e));
     if (m) {
       const prepared = m.status === 'prepared';
-      return `<div class="di-ret"><span class="rm-chip ${prepared ? 'prepared' : 'marked'}">${prepared ? '✓ اتجهّز للإرجاع' : '↩️ مطلوب إرجاعه'} · ${esc(L ? L.boxesText(m.units, m.k) : m.units)}</span>` +
+      // the company it goes back to, on the mark itself (owner 2026-11-28: «ولا ظهر الاختصار ولا ظهر اسم المخزن»): the mark's supplier name, else the invoice's from the day file
+      const vn = String(m.vendor_name || String(e.s || '').split('،')[0] || '').trim();
+      return `<div class="di-ret"><span class="rm-chip ${prepared ? 'prepared' : 'marked'}">${prepared ? '✓ اتجهّز للإرجاع' : '↩️ مطلوب إرجاعه'} · ${esc(L ? L.boxesText(m.units, m.k) : m.units)}${vn ? ` · <bdi class="notr">${esc(vn)}</bdi>` : ''}</span>` +
         `<button type="button" class="secondary" data-di-unmark="${esc(m.id)}">شيل العلامة</button></div>`;
     }
     const s = stockOf(stock, e.i);

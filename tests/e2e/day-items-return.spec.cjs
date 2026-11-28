@@ -26,7 +26,7 @@ const seed=(page)=>page.evaluate(()=>{
   ar_return_mark:a=>{const m=T.ar_vendor_moves.find(x=>x.id===a.p_move),it=T.ar_store_items.find(x=>x.id===a.p_item),v=T.ar_vendors.find(x=>x.id===m.vendor_id);
    const l=m&&m.lines.find(x=>x.i===a.p_item&&(x.x||null)===(a.p_x||null));if(!l)return {ok:false,error:'line'};
    if(a.p_units>(l.p+l.b)*l.k+l.u)return {ok:false,error:'units'};
-   const r={id:next++,move_id:a.p_move,vendor_id:m.vendor_id,vendor_name:v.short,code:m.code,invoiced_at:m.at,item_id:a.p_item,item_name:it.name,item_ar:it.arabic_name,expiry:a.p_x,k:l.k,units:a.p_units,returned_units:0,status:'marked',marked_at:new Date().toISOString(),prepared_by:null};
+   const r={id:next++,move_id:a.p_move,vendor_id:m.vendor_id,vendor_name:v.name,code:m.code,invoiced_at:m.at,item_id:a.p_item,item_name:it.name,item_ar:it.arabic_name,expiry:a.p_x,k:l.k,units:a.p_units,returned_units:0,status:'marked',marked_at:new Date().toISOString(),prepared_by:null};
    T.ar_return_marks.push(r);window.__marked=(window.__marked||[]).concat([a]);return {ok:true,id:r.id}},
   ar_return_unmark:a=>{const r=T.ar_return_marks.find(x=>x.id===Number(a.p_id));if(!r)return {ok:false,error:'state'};r.status='cancelled';return {ok:true,id:r.id}}});
 });
@@ -49,7 +49,7 @@ run('Items by day: «↩️ رجّعه» marks the lot on the invoice it came on
  await page.waitForFunction(()=>/أكبر من رصيدك/.test(document.querySelector('#diMain .di-ret-box')?.textContent||''));
  await page.fill('#diMain [data-di-qty]','5');await page.click('#diMain [data-di-ret-ok]');
  await page.waitForSelector('#diMain .rm-chip');
- assert.match(await page.textContent('#diMain .rm-chip'),/مطلوب إرجاعه/);
+ assert.match(await page.textContent('#diMain .rm-chip'),/مطلوب إرجاعه · .+ · مورد أ/,'the mark says the company it goes back to (owner 2026-11-28)');
  assert.deepEqual(await page.evaluate(()=>window.__marked),[{p_move:5002,p_item:904,p_x:'2028-01-31',p_units:5}],'on the invoice it came on, its expiry, 5 boxes');
  // the mark can be taken off again
  await page.click('#diMain [data-di-unmark]');
