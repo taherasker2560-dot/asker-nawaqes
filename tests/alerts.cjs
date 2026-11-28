@@ -62,6 +62,25 @@ assert.deepEqual(gsDone.done,['g2'],'PharmaFly has it among the general shortage
 assert.deepEqual(A.sortItems(full.bags.list[0].items,'need',-1).map(i=>i.id),[1001,1002]);
 assert.deepEqual(A.sortItems(full.bags.list[0].items,'need',1).map(i=>i.id),[1002,1001]);
 assert.deepEqual(A.sortItems(full.bags.list[0].items,'have',-1).map(i=>i.id),[1002,1001]);
+// «شهر الإكسباير» (owner 2026-11-28): the month's lines of the default store only, grouped like the shelves (ointments apart from the
+// creams, «accesories» last, an unknown section by its PharmaFly name), a batch of a waiting store never counted (an older file had them)
+const ex=A.parse({...file,data_at:'2026-11-28T21:00:00',expiry:{store:1,forms:{'3':'TABLETS + CAPSULES','74':'hair care'},expired:[
+  {id:11,name:'ZETA 30 TAB',g:'3',parts:3,batches:[{store:1,exp:'2026-11-28',packs:1,units:0},{store:6,store_name:'مخزن انتظار فارما',exp:'2026-11-28',packs:8,units:0}]},
+  {id:12,name:'ALFA CAP',g:'3',parts:2,batches:[{store:1,exp:'2026-11-28',packs:0,units:1}]},
+  {id:13,name:'BETA OINTMENT',g:'oint',parts:1,batches:[{store:1,exp:'2026-11-28',packs:2,units:0}]},
+  {id:14,name:'CATHETER 18',g:'109',parts:1,batches:[{store:1,exp:'2026-11-28',packs:1,units:0}]},
+  {id:15,name:'HAIR OIL',g:'74',parts:1,batches:[{store:1,exp:'2026-11-28',packs:1,units:0}]},
+  {id:16,name:'OLD SYRUP',g:'8',parts:1,batches:[{store:1,exp:'2026-06-28',packs:1,units:0}]}],
+ soon:[{id:17,name:'GEL X',g:'33',parts:1,batches:[{store:1,exp:'2026-12-28',packs:1,units:0},{store:1,exp:'2027-01-28',packs:2,units:0}]},{id:18,name:'WAIT ONLY',g:'3',parts:1,batches:[{store:7,exp:'2026-12-28',packs:1,units:0}]}]}});
+const mo=A.monthsOf(ex);
+assert.equal(mo.cur,'2026-11');assert.deepEqual(mo.months.map(m=>[m.ym,m.items.length]),[['2026-11',5],['2026-12',1],['2027-01',1]],'three buttons: this month and the next two; the waiting store only item is not there');
+assert.equal(mo.months[0].items.find(e=>e.id===11).packs,1,'ZETA: the 8 boxes in «انتظار فارما» are not counted');
+assert.deepEqual(mo.older.map(e=>[e.id,e.ym]),[[16,'2026-06']],'older than this month: apart');
+const gs=A.shelfGroups(mo.months[0].items,ex.forms);
+assert.deepEqual(gs.map(g=>[g.label,g.items.map(e=>e.name).join(',')]),[['💊 أقراص وكبسول','ALFA CAP,ZETA 30 TAB'],['🩹 مراهم','BETA OINTMENT'],['hair care','HAIR OIL'],['🧰 مستلزمات','CATHETER 18']]);
+assert.equal(gs.find(g=>g.label==='hair care').raw,true,'a PharmaFly section name is shown as it is');
+assert.equal(A.monthName('2026-11'),'نوفمبر');assert.equal(A.monthName('2027-01'),'يناير');
+assert.equal(A.monthStatement('2026-11',gs,e=>`${e.packs} علبة`),'إكسباير شهر 11/2026 (من المخزن الافتراضي):\n\nأقراص وكبسول:\n1) ALFA CAP | 0 علبة\n2) ZETA 30 TAB | 1 علبة\n\nمراهم:\n1) BETA OINTMENT | 2 علبة\n\nhair care:\n1) HAIR OIL | 1 علبة\n\nمستلزمات:\n1) CATHETER 18 | 1 علبة\n\nالإجمالي: 5 صنف');
 // notifications: a number that goes up rings; the first time only remembers; going down is quiet
 assert.deepEqual(N.rises({incoming:2,docs:1},{incoming:3,docs:1,store:4}),['incoming']);
 assert.deepEqual(N.rises({},{incoming:3}),[],'first time: nothing rings');

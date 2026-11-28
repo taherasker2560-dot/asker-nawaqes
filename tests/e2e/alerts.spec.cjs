@@ -163,11 +163,14 @@ run('alerts: home card, red numbers, «الصلاحيات», customers, sounds',
  // a home row opens «الصلاحيات» on its view
  await page.click('#todoList .todo-row[data-view="expired"]');
  await page.waitForFunction(()=>!document.getElementById('expiryPanel').classList.contains('hidden')&&/SOLONAL/.test(document.getElementById('alExpiry').textContent));
- assert.match(await text(page,'#alExpiry'),/منتهية وليها رصيد 1 SOLONAL FACIAL WASH 06\/2026 · 1 علبة · حوالي 150 ج 06\/2026: 1/);
+ // «شهر الإكسباير» (owner 2026-11-28): three month buttons; SOLONAL (06/2026) is older than this month, folded apart
+ assert.deepEqual(await page.$$eval('#alExpiry [data-al-month]',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim())),['نوفمبر 11 0','ديسمبر 12 0','يناير 1 1']);
+ assert.match(await text(page,'#alExpiry'),/مفيش حاجة صلاحيتها في الشهر ده في المخزن الافتراضي/);
+ await page.click('#alExpiry details.al-week > summary');
+ assert.match(await text(page,'#alExpiry'),/أقدم من الشهر ده ولسه على السيستم في الافتراضي: 1 صنف 📦 تانية 1 .*SOLONAL FACIAL WASH 06\/2026 · 1 علبة/);
  assert.equal(await page.$eval('[data-tab="expiry"]',b=>b.dataset.badge),'2','the small tab has its number');
- // the item's small photo beside its name (owner 2026-11-21), the batches stay full width below
- assert.equal(await page.$eval('#alExpiry .al-item > .im-lrow > .im-th',b=>b.dataset.im),'68195','«منتهية»: the photo of the item, by its number');
- assert.equal(await page.$$eval('#alExpiry .al-item > .al-batches',b=>b.length),1);
+ // the item's small photo beside its name (owner 2026-11-21)
+ assert.equal(await page.$eval('#alExpiry .al-item > .im-lrow > .im-th',b=>b.dataset.im),'68195','the month list: the photo of the item, by its number');
  // today: the mix-up with its batches, the negative sale; the older one under «آخر 7 أيام»
  await page.click('[data-al-view="today"]');
  const today=await text(page,'#alExpiry');
