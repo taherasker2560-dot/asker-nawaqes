@@ -127,7 +127,8 @@
     const prepared = r.status === 'prepared';
     return `<div class="sd-row rm-row${prepared ? ' prepared' : ''}">${photoOf(r)}<div class="sd-main"><span class="sd-name notr" dir="auto">${esc(r.item_ar || r.item_name)}</span>` +
       (r.item_ar ? `<small class="notr" dir="ltr">${esc(r.item_name)}</small>` : '') +
-      `<small class="sd-doc"><span>فاتورة رقم</span> <bdi class="notr" dir="ltr">${esc(invNo(r.code))}</bdi> · <span>اتدخلت</span> <bdi class="notr" dir="ltr">${esc(dayFull(r.invoiced_at))}</bdi></small>` + entryHtml(r) +
+      // every line says its company, not only the group's title (owner 2026-11-28: the one preparing must never ask «اسم الشركة ايه؟»)
+      `<small class="sd-doc">${r.vendor_name ? `<b class="notr">${esc(r.vendor_name)}</b> · ` : ''}<span>فاتورة رقم</span> <bdi class="notr" dir="ltr">${esc(invNo(r.code))}</bdi> · <span>اتدخلت</span> <bdi class="notr" dir="ltr">${esc(dayFull(r.invoiced_at))}</bdi></small>` + entryHtml(r) +
       `<div class="rm-ctl"><span class="rm-chip ${prepared ? 'prepared' : 'marked'}">${prepared ? `<span>✓ اتجهّز</span>${r.prepared_by ? ` · <bdi class="notr">${esc(r.prepared_by)}</bdi>` : ''}` : '<span>مطلوب إرجاعه</span>'}</span>` +
       (canPrepare() ? `<button type="button" class="secondary" data-rm-prep="${esc(r.id)}" data-done="${prepared ? '0' : '1'}">${prepared ? 'فكّ التجهيز' : '✓ اتجهّز'}</button>` : '') +
       (canMark() ? `<button type="button" class="secondary" data-rm-unmark="${esc(r.id)}">شيل العلامة</button>` : '') + '</div></div>' +

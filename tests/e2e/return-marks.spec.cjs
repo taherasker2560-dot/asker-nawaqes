@@ -23,7 +23,7 @@ const setup=()=>{
   ar_return_mark:a=>{const m=T.ar_vendor_moves.find(x=>x.id===a.p_move),it=T.ar_store_items.find(x=>x.id===a.p_item),v=T.ar_vendors.find(x=>x.id===m.vendor_id);
    const l=m.lines.find(x=>x.i===a.p_item);let r=T.ar_return_marks.find(x=>x.move_id===a.p_move&&x.item_id===a.p_item&&['marked','prepared'].includes(x.status));
    if(r){r.units=a.p_units;return {ok:true,id:r.id,dup:true}}
-   r={id:next++,move_id:a.p_move,vendor_id:m.vendor_id,vendor_name:v.short,code:m.code,invoiced_at:m.at,item_id:a.p_item,item_name:it.name,item_ar:it.arabic_name,expiry:a.p_x,k:l.k,units:a.p_units,returned_units:0,status:'marked',marked_at:new Date().toISOString(),prepared_by:null};
+   r={id:next++,move_id:a.p_move,vendor_id:m.vendor_id,vendor_name:v.name,code:m.code,invoiced_at:m.at,item_id:a.p_item,item_name:it.name,item_ar:it.arabic_name,expiry:a.p_x,k:l.k,units:a.p_units,returned_units:0,status:'marked',marked_at:new Date().toISOString(),prepared_by:null};
    T.ar_return_marks.push(r);return {ok:true,id:r.id}},
   ar_return_unmark:a=>{const r=find(a.p_id);if(!r||!['marked','prepared'].includes(r.status))return {ok:false,error:'state'};r.status='cancelled';return {ok:true,id:r.id}},
   ar_return_prepare:a=>{const r=find(a.p_id);if(!r||!['marked','prepared'].includes(r.status))return {ok:false,error:'state'};r.status=a.p_done?'prepared':'marked';r.prepared_by=a.p_done?(window.__who||'المالك'):null;return {ok:true,id:r.id,status:r.status}}});
@@ -64,12 +64,13 @@ run('Return marks: mark a line, the statement for WhatsApp, the tick «اتجه�
  rows=await names(page,'#alExpiry .rm-row');assert.equal(rows.length,2);
  assert.deepEqual((await page.$$eval('#alExpiry .rm-row > .im-th',b=>b.map(x=>x.dataset.im))).sort(),['101','103'],'the marks have the item\'s photo (owner 2026-11-21)');
  assert.match(rows.join('|'),/PANADOL EXTRA 24 TAB.*فاتورة رقم 474411 · اتدخلت \d\d\/\d\d\/\d{4}.*مطلوب إرجاعه/);
+ assert.match(rows.join('|'),/PANADOL EXTRA 24 TAB.*A M group · فاتورة رقم 474411/,'every line names its company, not only the group (owner 2026-11-28)');
  assert.match(rows.join('|'),/فلاجيل ١٢٥ شراب.*فاتورة رقم 474411/,'item FLAGYL: 1 of the 2 boxes');
- const heads=await names(page,'#alExpiry .rm-group > .al-h');assert.equal(heads.length,1,'one supplier: AMG (the other line was taken off)');
+ const heads=await names(page,'#alExpiry .rm-group > .al-h');assert.equal(heads.length,1,'one supplier: A M group (the other line was taken off)');
  await page.click('#alExpiry [data-rm-statement]');
  const t=await page.inputValue('#alExpiry [data-rm-text]');
- assert.match(t,/^مرتجعات للمورد AMG:\n1\) FLAGYL 125MG SYRUP \(فلاجيل ١٢٥ شراب\) \| 1 علبة \| صلاحية \d\d\/\d{4} \| فاتورة 474411 \(اتدخلت \d\d\/\d\d\/\d{4}\)\n2\) PANADOL EXTRA 24 TAB \| 10 علبة \| صلاحية \d\d\/\d{4} \| فاتورة 474411 \(اتدخلت \d\d\/\d\d\/\d{4}\)\nالإجمالي: 2 صنف$/);
- assert.ok((await page.getAttribute('#alExpiry .rm-statement a','href')).startsWith('https://wa.me/?text='+encodeURIComponent('مرتجعات للمورد AMG:')));
+ assert.match(t,/^مرتجعات للمورد A M group:\n1\) FLAGYL 125MG SYRUP \(فلاجيل ١٢٥ شراب\) \| 1 علبة \| صلاحية \d\d\/\d{4} \| فاتورة 474411 \(اتدخلت \d\d\/\d\d\/\d{4}\)\n2\) PANADOL EXTRA 24 TAB \| 10 علبة \| صلاحية \d\d\/\d{4} \| فاتورة 474411 \(اتدخلت \d\d\/\d\d\/\d{4}\)\nالإجمالي: 2 صنف$/);
+ assert.ok((await page.getAttribute('#alExpiry .rm-statement a','href')).startsWith('https://wa.me/?text='+encodeURIComponent('مرتجعات للمورد A M group:')));
  // the tick: the owner can; who and the chip change; back again
  await page.click('#alExpiry .rm-row [data-rm-prep]');
  await page.waitForFunction(()=>/✓ اتجهّز · المالك/.test(document.querySelector('#alExpiry .rm-row').textContent));
