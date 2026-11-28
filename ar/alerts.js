@@ -93,6 +93,67 @@
     const k = ['need', 'have', 'sold30'].includes(key) ? key : 'need', d = dir === 1 ? 1 : -1;
     return [...items].sort((x, y) => d * (num(x[k]) - num(y[k])) || String(x.name).localeCompare(String(y.name)));
   }
+  // ---------- «شهر الإكسباير» (owner 2026-11-28: «في كل شهر 11 الم شهر 11 بسهوله … الأقراص تحت بعضها والكريمات تحت بعضها والمراهم
+  // تحت بعضها»; the waiting stores «انتظار ابن سينا / فارما / سوفيكو» are returns held for the company: never on the month's list, only
+  // the default store). The laptop (BUILD_ALERTS.ps1) sends the default store's batches and each item's shelf group g (his PharmaFly
+  // section, ointments split out of the creams by name); the page cuts them by month and groups them like the shelves.
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  // [group, icon, name]: the order the one collecting walks the shelves; «accesories» (109, PharmaFly's catch-all) last
+  const SHELVES = [['3', '💊', 'أقراص وكبسول'], ['8', '🧴', 'شراب ومعلّق'], ['13', '✉️', 'أكياس وفوار'], ['33', '🧪', 'كريمات وجل'], ['oint', '🩹', 'مراهم'],
+    ['84', '💧', 'نقط وسبراي'], ['15', '💊', 'لبوس'], ['2', '💉', 'فيال'], ['129', '💉', 'أمبولات'], ['122', '❄️', 'التلاجة'], ['123', '🗄️', 'درج المستورد'], ['124', '🗄️', 'الدولاب']];
+  const ymOf = (d) => (/^\d{4}-\d\d/.test(String(d || '')) ? String(d).slice(0, 7) : '');
+  const monthName = (ym) => { const m = /^\d{4}-(\d\d)$/.exec(String(ym || '')); return m ? MONTHS[Number(m[1]) - 1] || ym : String(ym || ''); };
+  const addMonths = (ym, k) => { const [y, m] = String(ym).split('-').map(Number); const d = new Date(y, m - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  // every batch of the default store, one line per item and month (two batches of one month add up; an item with batches in two months shows in both)
+  function monthLines(a) {
+    const main = num(a && a.store) || 1, by = new Map();
+    for (const x of [...((a && a.expired) || []), ...((a && a.soon) || [])]) {
+      for (const b of (x && x.batches) || []) {
+        const ym = ymOf(b && b.exp);
+        if (!ym || (b.store != null && num(b.store) !== main)) continue;
+        if (!by.has(ym)) by.set(ym, new Map());
+        const m = by.get(ym), k = String(x.id);
+        const e = m.get(k) || { id: x.id, name: String(x.name || '#' + x.id), g: x.g != null ? String(x.g) : '', parts: num(x.parts) || 1, packs: 0, units: 0, ym };
+        e.packs += num(b.packs); e.units += num(b.units); m.set(k, e);
+      }
+    }
+    const out = {};
+    for (const [ym, m] of by) out[ym] = [...m.values()].filter((e) => e.packs > 0 || e.units > 0);
+    return out;
+  }
+  // the month of the pharmacy's data and the two after it (always three buttons), and what is older still on the system
+  function monthsOf(a) {
+    const cur = ymOf(a && a.dataAt) || ymOf(new Date().toISOString());
+    const lines = monthLines(a);
+    return {
+      cur,
+      months: [0, 1, 2].map((k) => { const ym = addMonths(cur, k); return { ym, items: lines[ym] || [] }; }),
+      older: Object.keys(lines).filter((ym) => ym < cur).sort().flatMap((ym) => lines[ym]),
+    };
+  }
+  function shelfOf(g, forms) {
+    const i = SHELVES.findIndex((s) => s[0] === g);
+    if (i >= 0) return { k: g, label: `${SHELVES[i][1]} ${SHELVES[i][2]}`, plain: SHELVES[i][2], i, raw: false };
+    if (g === '109') return { k: g, label: '🧰 مستلزمات', plain: 'مستلزمات', i: 999, raw: false };
+    const name = forms && g && forms[g] ? String(forms[g]).trim() : '';
+    return name ? { k: g, label: name, plain: name, i: 500, raw: true } : { k: '?', label: '📦 تانية', plain: 'تانية', i: 900, raw: false };
+  }
+  // the lines grouped like the shelves, each group by name
+  function shelfGroups(items, forms) {
+    const by = new Map();
+    for (const e of items || []) { const s = shelfOf(e.g, forms); if (!by.has(s.k)) by.set(s.k, { ...s, items: [] }); by.get(s.k).items.push(e); }
+    return [...by.values()].sort((x, y) => x.i - y.i || x.plain.localeCompare(y.plain))
+      .map((s) => ({ ...s, items: s.items.slice().sort((p, q) => String(p.name).localeCompare(String(q.name))) }));
+  }
+  // the text for the one who collects (copy / WhatsApp), in the shelves' order
+  function monthStatement(ym, groups, qty) {
+    const [y, m] = String(ym).split('-');
+    const out = [`إكسباير شهر ${Number(m)}/${y} (من المخزن الافتراضي):`];
+    let n = 0;
+    for (const g of groups) { out.push('', g.plain + ':'); g.items.forEach((e, i) => { n++; out.push(`${i + 1}) ${e.name} | ${qty(e)}`); }); }
+    out.push('', `الإجمالي: ${n} صنف`);
+    return out.join('\n');
+  }
   function parse(o) {
     if (!o || typeof o !== 'object' || !o.tasks || !o.expiry || !o.customers) return null;
     const arr = (x) => (Array.isArray(x) ? x : []);
@@ -101,6 +162,7 @@
       generatedAt: o.generated_at || '', dataAt: o.data_at || '', dayStart: o.day_start || '', soonUntil: o.soon_until || '',
       mix: arr(o.tasks.expiry_mix), negative: arr(o.tasks.negative), expiredSold: arr(o.tasks.expired_sold),
       expired: arr(o.expiry.expired), soon: arr(o.expiry.soon),
+      store: num(o.expiry.store) || 1, forms: o.expiry.forms && typeof o.expiry.forms === 'object' ? o.expiry.forms : {},
       customers: { owing: num(o.customers.owing), owed: num(o.customers.owed), prepaid: num(o.customers.prepaid), over: arr(o.customers.over), near: arr(o.customers.near) },
       counts: o.counts || {},
     };
@@ -125,7 +187,7 @@
   // the items short for more than 7 days in a row, all bags together (the notification and the small tab's number)
   const lateBags = (a) => ((a && a.bags && a.bags.list) || []).reduce((s, b) => s + b.late, 0);
   const value = (list) => list.reduce((s, x) => s + num(x.value), 0);
-  const api = { PATH, parse, todo, when, monthOf, batchText, money, value, dayText, lateBags, applyMoves, sortItems };
+  const api = { PATH, parse, todo, when, monthOf, batchText, money, value, dayText, lateBags, applyMoves, sortItems, monthName, monthLines, monthsOf, shelfGroups, monthStatement };
   root.AskerAlertsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -136,6 +198,7 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   const qtyText = () => (root.AskerStockLib && root.AskerStockLib.qtyText) || null;
   let data = null, loading = null, loadedAt = 0, view = 'today', failed = '', bagSel = '';
+  let monthSel = '', stmtOpen = '';   // «شهر الإكسباير»: the month shown, and the month whose statement box is open
   // «الحقائب»: his open moves (ar_bag_moves), the order he chose, the ticked items, the bag picked in «حوّل», the last moves (undo)
   // the order: by the real stock only (owner 11-15: «من رصيد الاصناف، الرصيد الموجود الفعلي … الكميات اللي مفيش منها فوق»),
   // smallest first when a bag opens, a tap turns it to largest first and back
@@ -191,6 +254,12 @@
     return `<div class="al-item${warn ? ' warn' : ''}">${root.AskerItemMedia ? root.AskerItemMedia.row(x.id, x.name, x.name, head) : head}` +
       (bs ? `<div class="al-batches">${bs}</div>` : '<div class="hint">مفيش رصيد على أي تشغيلة دلوقتي</div>') + '</div>';
   }
+  // the month's statement: read-only text, copy, WhatsApp (the same box as the returns' statement)
+  function stmtBox(text) {
+    return `<div class="rm-statement"><textarea readonly dir="rtl" rows="${Math.min(16, text.split('\n').length + 1)}" data-al-text>${esc(text)}</textarea>` +
+      `<div class="rm-actions"><button type="button" data-al-copy>📋 انسخ البيان</button>` +
+      `<a class="btn secondary" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">💬 ابعته واتساب</a></div></div>`;
+  }
   function list(title, items, line, empty, warn) {
     return `<h3 class="al-h">${esc(title)} <b class="al-n">${items.length}</b></h3>` +
       (items.length ? items.map((x) => itemCard(x, line(x), warn)).join('') : `<p class="hint">${esc(empty)}</p>`);
@@ -215,7 +284,8 @@
     const tn = (l) => l.filter((x) => num(x.today) > 0).length;
     const setBadge = (id, n) => { const el = $(id); if (el) { el.textContent = n; el.classList.toggle('hidden', !n); } };
     setBadge('alTodayN', tn(a.mix) + tn(a.negative) + tn(a.expiredSold));
-    setBadge('alExpiredN', a.expired.length);
+    const mo = monthsOf(a);
+    setBadge('alExpiredN', mo.months[0].items.length);   // «شهر الإكسباير»: this month's items in the default store
     setBadge('alSoonN', a.soon.length);
     const times = (x) => `${num(x.today) ? `النهارده ${num(x.today)} مرة` : 'مش النهارده'} · ${num(x.n7)} في 7 أيام · آخر مرة ${when(x.last, a.dayStart)}`;
     if (view === 'today') {
@@ -230,8 +300,27 @@
             [...week(a.mix), ...week(a.negative), ...week(a.expiredSold)].map((x) => itemCard(x, times(x))).join('') + '</details>'
           : '');
     } else if (view === 'expired') {
-      box.innerHTML = `<p class="hint">تشغيلات صلاحيتها خلصت (الشهر ده أو قبل كده) ولسه عليها رصيد على السيستم، من غير مخزن الهالك. قيمتهم حوالي ${money(value(a.expired))} ج.</p>` +
-        list('منتهية وليها رصيد', a.expired, (x) => `${monthOf(x.exp)} · ${num(x.packs)} علبة · حوالي ${money(x.value)} ج`, 'مفيش.', true);
+      // «شهر الإكسباير»: a button per month (this one and the next two), the month's lines grouped like the shelves, the statement for
+      // the one collecting; what is moved to «مخزن الهالك» in PharmaFly leaves by itself at the laptop's next update
+      if (!mo.months.some((m) => m.ym === monthSel)) monthSel = mo.cur;
+      const sel = mo.months.find((m) => m.ym === monthSel);
+      const q = qtyText();
+      const qty = (e) => (q ? q(e.packs, e.units, e.parts) : `${num(e.packs)} علبة` + (num(e.units) ? ` و${num(e.units)} شريط` : ''));
+      const groups = shelfGroups(sel.items, a.forms);
+      const chip = (m) => `<button type="button" class="${m.ym === monthSel ? '' : 'secondary'}" data-al-month="${esc(m.ym)}"><span>${esc(monthName(m.ym))}</span> <bdi>${Number(m.ym.slice(5))}</bdi> <b class="al-n">${m.items.length}</b></button>`;
+      const row = (e, line) => { const head = `<strong dir="ltr">${esc(e.name)}</strong><div class="al-line">${line}</div>`; return `<div class="al-item al-mrow">${root.AskerItemMedia ? root.AskerItemMedia.row(e.id, e.name, e.name, head) : head}</div>`; };
+      const groupHtml = (gs, line) => gs.map((g) => `<h3 class="al-h"><span${g.raw ? ' class="notr"' : ''}>${esc(g.label)}</span> <b class="al-n">${g.items.length}</b></h3>` + g.items.map((e) => row(e, line(e))).join('')).join('');
+      const older = monthSel === mo.cur ? mo.older : [];
+      box.innerHTML = `<div class="al-months">${mo.months.map(chip).join('')}</div>` +
+        '<p class="hint">اللي صلاحيته في الشهر ده، من المخزن الافتراضي بس: اللي في مخازن الانتظار مش هنا. مترتّب زي الرفوف، وأي صنف تنقله لمخزن الهالك في فارمافلاي بيختفي من هنا لوحده.</p>' +
+        (groups.length
+          ? `<button type="button" class="secondary al-stmt-btn" data-al-stmt>📋 البيان للي هيلم (واتساب)</button>` + (stmtOpen === monthSel ? stmtBox(monthStatement(monthSel, groups, qty)) : '') +
+            groupHtml(groups, (e) => esc(qty(e)))
+          : '<p class="hint">مفيش حاجة صلاحيتها في الشهر ده في المخزن الافتراضي ✅</p>') +
+        (older.length
+          ? `<details class="al-week"><summary>${esc(`أقدم من الشهر ده ولسه على السيستم في الافتراضي: ${older.length} صنف`)}</summary>` +
+            groupHtml(shelfGroups(older, a.forms), (e) => `<bdi>${esc(monthOf(e.ym))}</bdi> · ${esc(qty(e))}`) + '</details>'
+          : '');
     } else {
       box.innerHTML = `<p class="hint">هتخلص قبل ${monthOf(a.soonUntil)}: ارجعها للمورد أو بيعها الأول. قيمتهم حوالي ${money(value(a.soon))} ج.</p>` +
         list('هتخلص خلال 3 شهور', a.soon, (x) => `${monthOf(x.exp)} · ${num(x.packs)} علبة · حوالي ${money(x.value)} ج`, 'مفيش.');
@@ -557,6 +646,17 @@
       if (!b) return;
       view = b.dataset.alView;
       drawExpiry();
+    });
+    // «شهر الإكسباير»: a month's button, the statement box, its copy (the returns' view has its own clicks on the same box)
+    $('alExpiry')?.addEventListener('click', async (e) => {
+      if (view !== 'expired') return;
+      const t = e.target, m = t.closest('[data-al-month]');
+      if (m) { monthSel = m.dataset.alMonth; stmtOpen = ''; drawExpiry(); return; }
+      if (t.closest('[data-al-stmt]')) { stmtOpen = stmtOpen === monthSel ? '' : monthSel; drawExpiry(); return; }
+      if (t.closest('[data-al-copy]')) {
+        const ta = $('alExpiry').querySelector('[data-al-text]');
+        try { await navigator.clipboard.writeText(ta ? ta.value : ''); t.closest('[data-al-copy]').textContent = '✓ اتنسخ'; } catch (err) { ta?.select(); }
+      }
     });
     const panel = $('bagsPanel');
     panel?.addEventListener('click', (e) => {

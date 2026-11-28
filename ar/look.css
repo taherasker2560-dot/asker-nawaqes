@@ -2943,3 +2943,7 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 .rm-entry { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
 .rm-entry-done { color: var(--crimson-ink); font-weight: 700; }
 .rm-entry-stop { color: var(--ink); font-weight: 700; }
+/* «شهر الإكسباير» (owner 2026-11-28): a button per month side by side, the statement button full width */
+.al-months { display: flex; gap: 8px; margin: 4px 0 8px; }
+.al-months > button { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+.al-stmt-btn { display: block; width: 100%; margin: 4px 0 10px; }
