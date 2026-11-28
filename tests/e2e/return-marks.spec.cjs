@@ -31,7 +31,7 @@ const setup=()=>{
 run('Return marks: mark a line, the statement for WhatsApp, the tick «اتجهّز», the staff view',async({page})=>{
  await page.evaluate(setup);
  await page.click('[data-pgroup="stock"]');await page.click('[data-tab="expiry"]');
- assert.deepEqual((await names(page,'#alViews [data-al-view]')).map(x=>x.replace(/\d+/,'').trim()),['النهارده','منتهية','قربت','فواتير','↩️ مرتجعات']);
+ assert.deepEqual((await names(page,'#alViews [data-al-view]')).map(x=>x.replace(/\d+/,'').trim()),['النهارده','شهر الإكسباير','قربت','فواتير','↩️ مرتجعات']);
  await page.click('#alViews [data-al-view="short"]');await page.waitForSelector('#alExpiry .sd-row');
  let rows=await names(page,'#alExpiry .sd-row');
  assert.equal(rows.length,3,'FLAGYL (3 months), PANADOL (8), OLDER ONE (14)');
