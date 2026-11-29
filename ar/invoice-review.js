@@ -84,7 +84,8 @@
       waiting: list.filter((r) => WAITING.includes(r.status)).sort(byOrd),
       laptop: list.filter((r) => LAPTOP.includes(r.status)).sort(byOrd),
       stopped: list.filter((r) => r.status === 'failed').sort(byOrd),
-      done: list.filter((r) => r.status === 'entered').sort((a, b) => String(b.done_at || b.created_at || '').localeCompare(String(a.done_at || a.created_at || '')) || Number(b.id) - Number(a.id)).slice(0, 12),
+      // all of them: a cap of 12 hid the first two of a 14-invoice day and he took them for not entered (2026-11-29)
+      done: list.filter((r) => r.status === 'entered').sort((a, b) => String(b.done_at || b.created_at || '').localeCompare(String(a.done_at || a.created_at || '')) || Number(b.id) - Number(a.id)),
     };
   }
   // the ready ones with nothing to ask and a clean check: «وافق على الجاهز»

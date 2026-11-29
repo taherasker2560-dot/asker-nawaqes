@@ -41,7 +41,7 @@ assert.deepEqual(L.chip(row({ status: 'entered' })), { t: 'اتدخلت ✓', ki
 assert.equal(L.chip(row({ status: 'failed' })).kind, 'bad');
 assert.equal(L.chip(row({ status: 'held' })).t, 'موقوفة');
 
-// the order of the cards: waiting ones by their box number, then the laptop's, the stopped, the finished (newest first, twelve at most)
+// the order of the cards: waiting ones by their box number, then the laptop's, the stopped, the finished (newest first, every one: a cap hid two of a 14-invoice day)
 const R = [row({ id: 5, ord: 3 }), row({ id: 1, ord: 1 }), row({ id: 4, ord: null }), row({ id: 3, ord: 2, status: 'held' }), row({ id: 6, ord: 4, status: 'approved' }),
   row({ id: 7, ord: 5, status: 'entering' }), row({ id: 8, status: 'failed' }), row({ id: 9, status: 'cancelled' })];
 for (let i = 0; i < 14; i++) R.push(row({ id: 100 + i, ord: i + 1, status: 'entered', done_at: `2026-11-21T10:${String(i).padStart(2, '0')}:00Z` }));
@@ -49,7 +49,7 @@ const S = L.sections(R);
 assert.deepEqual(S.waiting.map((r) => r.id), [1, 3, 5, 4], 'box 1, 2, 3, then the one with no box');
 assert.deepEqual(S.laptop.map((r) => r.id), [6, 7]);
 assert.deepEqual(S.stopped.map((r) => r.id), [8]);
-assert.equal(S.done.length, 12);assert.equal(S.done[0].id, 113, 'newest first');
+assert.equal(S.done.length, 14, 'all 14 entered are listed');assert.equal(S.done[0].id, 113, 'newest first');
 assert.ok(![].concat(S.waiting, S.laptop, S.stopped, S.done).some((r) => r.id === 9), 'a cancelled one is not shown');
 assert.deepEqual(L.sections(null), { waiting: [], laptop: [], stopped: [], done: [] });
 
