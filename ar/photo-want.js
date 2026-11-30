@@ -9,7 +9,9 @@
    he presses send in WhatsApp. A staff member with «صور مطلوبة»: the names, the camera and the phone's photos; nothing else (tables ar_photo_wanted / ar_photo_numbers, migration 202611271200).
    HIS APPROVAL (the same night: «لما الصور تنضاف، لأن مش أنا اللي بضيفها، تفضل معروضة مستنية موافقتي، ما تدخلش في المعروض على طول»): a photo anyone but him adds, from anywhere, is not shown; it waits
    in «مستنية موافقتك» on top of this box (ar_photo_pending, migration 202611272300; the server keeps it back, not the page). ✓ shows it; ✕ keeps it off and sends the item back as «صوّرها تاني».
-   While it waits the item is not asked for again, and the one who took it sees that it arrived. */
+   While it waits the item is not asked for again, and the one who took it sees that it arrived.
+   A NEW item's box too, from the moment it arrives (owner 2026-11-30: a user's box left the list and showed nowhere until the card existed and his page put it there): while it has no card it waits
+   in the same «مستنية موافقتك», his answer kept on the reading (ar_item_reads.owner_ok, migration 202611301400); yes = his page puts it on the card once it exists, no = the line is wanted again. */
 (function (root) {
   'use strict';
 
@@ -19,20 +21,45 @@
   // the items: the latest added first; of those brought at the same moment (one look at the invoices brings many), the newest card first. On 2026-11-27 two cards made that day were
   // the last two of twenty, behind «… وكمان», and he took them as missing
   const newestCard = (a, b) => String(b.added_at || '').localeCompare(String(a.added_at || '')) || Number(b.item_id) - Number(a.item_id);
-  // the NEW lines still waiting for their box: listed by the server, not rejected / cancelled / taken off, and no box photo on its way. reads = the readings of those invoices; the newest one of a
-  // line decides: sent, being read, read or on its card = done here; failed, or read with nothing found = wanted again
-  function newWaiting(rows, reads) {
+  const OWNER = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
+  const lineKey = (r) => r.review_id + '|' + r.line_n;
+  // the newest reading of each new line (a cancelled one was replaced by another photo)
+  function lastReads(reads) {
     const last = {};
-    for (const x of (reads || []).slice().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))) if (x.status !== 'cancelled') last[x.review_id + '|' + x.line_n] = x;
-    const out = [];
+    for (const x of (reads || []).slice().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))) if (x.status !== 'cancelled') last[lineKey(x)] = x;
+    return last;
+  }
+  const unread = (x) => x.status === 'failed' || (x.status === 'done' && !(x.result && x.result.found));
+  const refused = (x) => x.owner_ok === false && x.status !== 'applied';
+  // the NEW lines still waiting for their box: listed by the server, not rejected / cancelled / taken off, and no box photo on its way. reads = the readings of those invoices; the newest one of a
+  // line decides: sent, being read, read or on its card = done here; failed, read with nothing found, or a photo he refused = wanted again
+  function newWaiting(rows, reads) {
+    const last = lastReads(reads), out = [];
     for (const r of rows || []) {
       if (!r || r.removed_at || r.gone) continue;
-      const x = last[r.review_id + '|' + r.line_n];
-      const bad = !!x && (x.status === 'failed' || (x.status === 'done' && !(x.result && x.result.found)));
+      const x = last[lineKey(r)];
+      const no = !!x && refused(x), bad = !!x && (no || unread(x));
       if (x && !bad) continue;
-      out.push({ ...r, kind: 'new', key: 'n:' + r.review_id + '|' + r.line_n, retry: bad });
+      out.push({ ...r, kind: 'new', key: 'n:' + lineKey(r), retry: bad, ...(no ? { why: 'retake' } : {}) });
     }
     return out.sort(newestFirst);
+  }
+  // the NEW lines whose box a user took and he has not answered yet: they wait for him from the moment the photo arrives (the item may have no card for hours). own = his own ids: his photo
+  // asks nothing. One that could not be read is not here: it is asked for again
+  function boxWaiting(rows, reads, own) {
+    const last = lastReads(reads), his = new Set([OWNER].concat(own || [])), out = [];
+    for (const r of rows || []) {
+      if (!r || r.removed_at || r.gone) continue;
+      const x = last[lineKey(r)];
+      if (!x || !x.requested_by || his.has(x.requested_by) || x.owner_ok != null || x.status === 'applied' || unread(x)) continue;
+      out.push({ ...r, kind: 'new', key: 'n:' + lineKey(r), read_id: x.id, by_id: x.requested_by, at: x.created_at, read_name: (x.result && x.result.name_en) || '' });
+    }
+    return out.sort(newestFirst);
+  }
+  // what the box lists of the new lines: the ones still wanted; a user also keeps seeing the ones whose photo waits for the owner, marked «arrived»
+  function newListed(rows, reads, owner) {
+    const wanted = newWaiting(rows, reads);
+    return owner ? wanted : wanted.concat(boxWaiting(rows, reads).map((e) => ({ ...e, held: true }))).sort(newestFirst);
   }
   // the other items that still wait, not taken off. stateOf = AskerItemMedia.photoState ('none' | 'net' | 'ok', null = the photos are not read yet: nothing is shown).
   // One that came by itself (no photo) waits until it has a person's photo. One HE added waits even if a person had chosen its photo: until a new one, or «تمام», AFTER he added it
@@ -99,7 +126,7 @@
     return /^\d{10,15}$/.test(d) ? d : '';
   }
   const localPhone = (d) => (/^201\d{9}$/.test(String(d)) ? '0' + String(d).slice(2) : String(d));
-  const api = { newWaiting, waiting, withHeld, autoRows, why, newSince, waText, intlPhone, localPhone };
+  const api = { newWaiting, boxWaiting, newListed, waiting, withHeld, autoRows, why, newSince, waText, intlPhone, localPhone };
   root.AskerPhotoWantLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -111,6 +138,9 @@
   const stateOf = (id) => { const M = media(); return M ? M.photoState(id) : null; };
   const fixedAt = (id) => { const M = media(); return M && M.fixedAt ? M.fixedAt(id) : null; };
   let rows = [], newRows = [], reads = [], numbers = [], pending = [], ready = false, owner = false, showing = false, all = false, adding = false, busy = {}, timer = null, sig = '';
+  let myId = '', boxPics = {}, people = {}, invStatus = {}; // who is signed in; the waiting boxes' photos; the users' names; each prepared invoice's state (from the review page)
+  const whoAmI = async () => { try { const { data } = await db().auth.getSession(); return (data && data.session && data.session.user && data.session.user.id) || ''; } catch (e) { return ''; } };
+  const boxes = () => (owner ? boxWaiting(newRows, reads, myId ? [myId] : []) : []);
   const imgUrl = (path) => ((root.AskerItemMediaLib && root.AskerItemMediaLib.IMG_URL) || '') + path;
   const listeners = [];
   const told = () => { for (const f of listeners) try { f(); } catch (e) { /* the invoice cards are not on screen */ } };
@@ -126,8 +156,10 @@
     if (error) { ready = false; return false; } // before the migration, or not opened for this person
     rows = data || [];
     ready = true;
+    myId = await whoAmI();
     await readNew();
     await readPending();
+    if (owner) await readBoxes();
     if (owner) {
       const n = await c.from('ar_photo_numbers').select('id,name,phone,last_sent_at,created_at').order('created_at', { ascending: true }).limit(50);
       numbers = n.error ? [] : n.data || [];
@@ -142,8 +174,23 @@
     newRows = n.data || [];
     const ids = [...new Set(newRows.filter((r) => !r.gone && !r.removed_at).map((r) => r.review_id))];
     if (!ids.length) { reads = []; return; }
-    const x = await c.from('ar_item_reads').select('id,review_id,line_n,status,result,created_at').in('review_id', ids).eq('kind', 'new_item').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(500);
+    const x = await c.from('ar_item_reads').select('id,review_id,line_n,status,result,created_at,requested_by,owner_ok').in('review_id', ids).eq('kind', 'new_item').neq('status', 'cancelled').order('created_at', { ascending: false }).limit(500);
     if (!x.error) reads = x.data || [];
+  }
+  // for the boxes that wait for his yes: the photo itself (each once) and the name of the one who took it
+  async function readBoxes() {
+    const wait = boxes();
+    try {
+      const need = wait.map((e) => e.read_id).filter((id) => id && !boxPics[id]).slice(0, 12);
+      if (need.length) {
+        const q = await db().from('ar_item_reads').select('id,img_b64').in('id', need);
+        for (const x of (q && q.data) || []) if (x.img_b64) boxPics[x.id] = 'data:image/jpeg;base64,' + x.img_b64;
+      }
+      if (wait.some((e) => !(e.by_id in people))) {
+        const s = await db().from('ar_staff').select('user_id,name').limit(100);
+        for (const x of (s && s.data) || []) people[x.user_id] = x.name;
+      }
+    } catch (e) { /* the line waits without its picture until the next read */ }
   }
   // the photos waiting for his yes (before migration 202611272300 there are none)
   async function readPending() {
@@ -151,7 +198,7 @@
     pending = p.error ? [] : p.data || [];
   }
   // the new ones first, then the ones he put
-  const list = () => withHeld(newWaiting(newRows, reads).concat(waiting(rows, stateOf, fixedAt)), pending, owner);
+  const list = () => withHeld(newListed(newRows, reads, owner).concat(waiting(rows, stateOf, fixedAt)), pending, owner);
 
   const pick = (key, text, camera, label) => `<label class="pw-cam${camera ? '' : ' pw-gal'}" aria-label="${label}">${text}<input type="file" accept="image/*"${camera ? ' capture="environment"' : ''} hidden data-pw-photo="${esc(key)}"></label>`;
   function itemHtml(e) {
@@ -182,8 +229,21 @@
       (busy['a:' + p.id] ? '<span class="pw-wait">بحفظ…</span>' : `<button type="button" class="pw-btn main" data-pw-yes="${esc(p.id)}">${p.live ? '✓ تمام، خليها' : '✓ تمام، اعرضها'}</button><button type="button" class="pw-btn" data-pw-no="${esc(p.id)}">✕ لأ، تتصوّر تاني</button>`) +
       '</div></div>';
   }
-  const approvals = () => (owner && pending.length ? `<div class="pw-appr"><h3><span>⏳ مستنية موافقتك</span> (<bdi dir="ltr">${pending.length}</bdi>)</h3><p class="hint">دوس على الصورة تكبر. الصورة الجديدة ما بتتعرضش غير لما توافق.</p>` +
-    pending.map(approveHtml).join('') + '</div>' : '');
+  // a new item's box that waits for his yes: the same card, said to be new, and whether its PharmaFly card exists yet
+  function boxHtml(e) {
+    const pic = boxPics[e.read_id], who = people[e.by_id] || '', st = invStatus[e.review_id], id = esc(e.read_id);
+    return `<div class="pw-ap" data-pw-ap="r:${id}"><button type="button" class="pw-thumb" data-pw-boxbig="${id}" aria-label="كبّر الصورة">${pic ? `<img src="${esc(pic)}" alt="">` : '📷'}</button>` +
+      `<div class="pw-ab"><b class="notr" dir="auto">${esc(e.read_name || e.name)}</b>` +
+      `<small><em class="pw-tag">صنف جديد</em> ${e.supplier ? `<span>من فاتورة</span> <bdi class="notr">${esc(e.supplier)}</bdi>` : ''}${st && st !== 'entered' ? ' · <span>الكارت لسه ما اتعملش</span>' : ''}</small>` +
+      `<small>${who ? `<span>صوّرها</span> <bdi class="notr">${esc(who)}</bdi> · ` : ''}<bdi>${esc(when(e.at))}</bdi></small>` +
+      (busy['r:' + e.read_id] ? '<span class="pw-wait">بحفظ…</span>' : `<button type="button" class="pw-btn main" data-pw-boxyes="${id}">✓ تمام، خليها صورته</button><button type="button" class="pw-btn" data-pw-boxno="${id}">✕ لأ، تتصوّر تاني</button>`) +
+      '</div></div>';
+  }
+  const approvals = () => {
+    const fresh = boxes(), n = owner ? fresh.length + pending.length : 0;
+    return n ? `<div class="pw-appr"><h3><span>⏳ مستنية موافقتك</span> (<bdi dir="ltr">${n}</bdi>)</h3><p class="hint">دوس على الصورة تكبر. الصورة الجديدة ما بتتعرضش غير لما توافق.</p>` +
+      fresh.map(boxHtml).join('') + pending.map(approveHtml).join('') + '</div>' : '';
+  };
   function draw() {
     const box = $('pwMain'), panel = $('photoWantPanel');
     if (!box || !panel) return;
@@ -192,7 +252,7 @@
     panel.classList.toggle('pw-empty', owner && !ready);
     const cnt = $('pwCount'), asked = items.filter((e) => !e.held).length;
     if (cnt) { cnt.textContent = asked ? String(asked) : ''; cnt.hidden = !asked; }
-    const ask = $('pwApprCount'), mine = owner && ready ? pending.length : 0;
+    const ask = $('pwApprCount'), mine = owner && ready ? pending.length + boxes().length : 0;
     if (ask) { ask.textContent = mine ? '⏳ ' + mine : ''; ask.hidden = !mine; }
     if (!ready) { box.innerHTML = owner ? '' : '<p class="hint">القايمة لسه مش متاحة. جرّب كمان شوية.</p>'; return; }
     let h = approvals();
@@ -211,7 +271,7 @@
     if (others.length > cap) h += `<button type="button" class="pw-more" data-pw-more>${all ? 'اقفل القايمة ▴' : `<span>… وكمان</span> <bdi dir="ltr">${others.length - cap}</bdi> ▾`}</button>`;
     box.innerHTML = h;
   }
-  const signature = () => JSON.stringify([ready, owner, adding, all, Object.keys(busy), numbers.map((n) => [n.id, n.name, n.phone, n.last_sent_at]), pending.map((p) => [p.id, p.img]), ready ? list().map((r) => [r.key, r.name, !!r.retry, r.supplier || '', !!r.held, r.why || '']) : []]);
+  const signature = () => JSON.stringify([ready, owner, adding, all, Object.keys(busy), numbers.map((n) => [n.id, n.name, n.phone, n.last_sent_at]), pending.map((p) => [p.id, p.img]), ready ? list().map((r) => [r.key, r.name, !!r.retry, r.supplier || '', !!r.held, r.why || '']) : [], ready ? boxes().map((e) => [e.read_id, e.read_name, !!boxPics[e.read_id], people[e.by_id] || '', invStatus[e.review_id] || '']) : []]);
   const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#pwMain') && a.tagName === 'INPUT' && a.type !== 'file'); };
   function redraw(force) {
     const next = signature();
@@ -230,11 +290,12 @@
     const M = media();
     if (!M || !db()) return;
     owner = true;
+    for (const r of reviews || []) if (r) invStatus[r.id] = r.status;
     try {
       await M.load();
       const known = new Set(newRows.map((r) => r.review_id + '|' + r.line_n));
       const unseen = (reviews || []).some((r) => r && r.status !== 'cancelled' && (Array.isArray(r.lines) ? r.lines : []).some((l) => l && !(Number(l.id) > 0) && !known.has(r.id + '|' + l.n)));
-      if (!ready || unseen) { if (!(await read())) return; redraw(); told(); }
+      if (!ready || unseen) { if (!(await read())) return; redraw(); told(); } else redraw(); // a card made meanwhile is said at once
       const add = autoRows(reviews, rows, stateOf);
       if (!add.length) return;
       const at = new Date().toISOString();
@@ -273,7 +334,7 @@
       if (e.kind === 'new') {
         const { error } = await db().from('ar_item_reads').insert({ kind: 'new_item', review_id: e.review_id, line_n: String(e.line_n), item_name: String(e.name).slice(0, 250), img_b64: cv.toDataURL('image/jpeg', 0.82).split(',')[1] });
         if (error) throw new Error(error.message || String(error));
-        reads.unshift({ review_id: e.review_id, line_n: String(e.line_n), status: 'pending', created_at: new Date().toISOString() });
+        reads.unshift({ review_id: e.review_id, line_n: String(e.line_n), status: 'pending', created_at: new Date().toISOString(), requested_by: await whoAmI(), owner_ok: null });
         say('الصورة وصلت ✓ اللاب هيقرا العلبة', 'good');
       } else {
         if (!M) throw new Error('القايمة لسه مش متاحة');
@@ -345,21 +406,50 @@
     redraw(true);
     try { await refresh(true); } catch (e) { /* the answer is kept; the list is read again within a minute */ }
   }
+  // his answer on a new item's box that has no card yet (or whose card did not get it yet): kept on the reading, the server keeps who may answer
+  async function decideBox(id, yes) {
+    const b = boxes().find((x) => String(x.read_id) === String(id));
+    if (!b || busy['r:' + id]) return;
+    if (!yes && !root.confirm(`ترفض صورة «${b.read_name || b.name}»؟ مش هتتعرض، والصنف يرجع للقايمة يتصوّر تاني.`)) return;
+    busy['r:' + id] = true; redraw(true);
+    let done = null, failed = null;
+    try { const r = await db().rpc('ar_photo_box_decide', { p_read: Number(id), p_ok: yes }); done = r.data; failed = r.error; }
+    catch (e) { failed = e; }
+    delete busy['r:' + id];
+    if (failed) { say('ما اتحفظش: ' + (failed.message || failed), 'bad'); return redraw(true); }
+    if (done && done.ok === false) say('الصورة دي اتغيّرت قبل كده، والقايمة اتحدّثت', 'good');
+    else {
+      const x = reads.find((r) => String(r.id) === String(id));
+      if (x) x.owner_ok = yes;
+      say(yes ? 'تمام ✓ هتتحط على الكارت لوحدها' : 'اترفضت، والصنف رجع للقايمة', 'good');
+    }
+    redraw(true);
+    try { await refresh(true); } catch (e) { /* the answer is kept; the list is read again within a minute */ }
+  }
   const unbig = () => { const o = document.querySelector('.pw-big'); if (o) o.remove(); };
-  function big(id) {
-    const p = pending.find((x) => String(x.id) === String(id));
-    if (!p) return;
+  function showBig(src, name) {
     unbig();
     const o = document.createElement('div');
     o.className = 'pw-big';
     o.setAttribute('role', 'dialog');
-    o.innerHTML = `<img src="${esc(imgUrl(p.img))}" alt=""><b class="notr" dir="auto">${esc(p.name)}</b><button type="button" aria-label="اقفل">✕</button>`;
+    o.innerHTML = `<img src="${esc(src)}" alt=""><b class="notr" dir="auto">${esc(name)}</b><button type="button" aria-label="اقفل">✕</button>`;
     o.addEventListener('click', unbig);
     document.body.appendChild(o);
+  }
+  function big(id) {
+    const p = pending.find((x) => String(x.id) === String(id));
+    if (p) showBig(imgUrl(p.img), p.name);
+  }
+  function bigBox(id) {
+    const b = boxes().find((x) => String(x.read_id) === String(id));
+    if (b && boxPics[b.read_id]) showBig(boxPics[b.read_id], b.read_name || b.name);
   }
   function onClick(e) {
     const g = (a) => e.target.closest('[' + a + ']');
     let el;
+    if ((el = g('data-pw-boxyes'))) return decideBox(el.dataset.pwBoxyes, true);
+    if ((el = g('data-pw-boxno'))) return decideBox(el.dataset.pwBoxno, false);
+    if ((el = g('data-pw-boxbig'))) return bigBox(el.dataset.pwBoxbig);
     if ((el = g('data-pw-yes'))) return decide(el.dataset.pwYes, true);
     if ((el = g('data-pw-no'))) return decide(el.dataset.pwNo, false);
     if ((el = g('data-pw-big'))) return big(el.dataset.pwBig);
