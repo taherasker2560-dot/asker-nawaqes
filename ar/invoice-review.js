@@ -254,7 +254,7 @@
       `<b class="notr" dir="ltr">${esc(name)}</b><small>${meta}</small>` +
       (res.active ? `<small class="notr">💊 ${esc(res.active)}</small>` : '') + (res.note ? `<small class="rv-ni-note notr">${esc(res.note)}</small>` : '') +
       (s.owner_ok === false && s.status !== 'applied' ? '<small class="rv-ni-note">رفضت صورتها، مستنية صورة جديدة</small>' : '') +
-      (code ? `<small class="rv-ni-done">اتعمل كارت <b dir="ltr">${esc(code)}</b> من الصورة${s.status === 'applied' ? boxPhotoNow(s, code) : ''}</small>` : '') +
+      (code ? `<small class="rv-ni-done">اتعمل كارت <b dir="ltr">${esc(code)}</b> من الصورة${s.status === 'applied' || s.waits ? boxPhotoNow(s, code) : ''}</small>` : '') +
       edit + btns + '</div></div></div>';
   }
   // the readings of the invoices shown (the newest per line; a photo taken again cancels the older one)
@@ -288,14 +288,24 @@
   }
   // what happened to the box photo: waiting for his yes (a user took it), on the item, or neither (he refused it). held / shown = what this page's own send answered, kept until the next read
   function boxPhotoNow(s, code) {
-    if (s.held || root.AskerPhotoWant?.held?.(code)) return ' · والصورة مستنية موافقتك';
+    if (s.held || s.waits || root.AskerPhotoWant?.held?.(code)) return ' · والصورة مستنية موافقتك';
     const M = root.AskerItemMedia;
     return s.shown || (M && M.photoState && M.photoState(Number(code)) === 'ok') ? ' · والصورة بقت صورة الصنف ✓' : '';
   }
   // after the invoice is entered: the box photo becomes the new card's photo (once). The card is the code the laptop wrote when it marked the invoice «entered»; when that was left out
   // (2026-11-23, card 28: the card was made and the box photo never reached it), the system finds it by its exact name, once the card has come from PharmaFly. A photo a person gave the
-  // card meanwhile stays: the box photo never replaces it. His answer on a user's box may already be on the reading (owner 2026-11-30, «صور مطلوبة»): yes = it goes on the card as his own,
-  // no = this photo never goes on it.
+  // card meanwhile stays: the box photo never replaces it. A user's box waits for him in «صور مطلوبة» (owner 2026-11-30) and his answer is on the reading: yes = it goes on the card as his own,
+  // no = this photo never goes on it, not answered yet = nothing is sent: it stays in that one place until he answers.
+  async function niInBox(r, l, by) {
+    if (!by) return false;
+    const { data } = await db().auth.getSession();
+    if (data && data.session && data.session.user && data.session.user.id === by) return false;
+    // only while the photo list still has the line: that is what «مستنية موافقتك» shows him
+    const q = await db().from('ar_photo_new').select('removed_at,gone').eq('review_id', r.id).eq('line_n', String(l.n)).limit(1);
+    if (q.error) throw q.error;
+    const x = q.data && q.data[0];
+    return !!(x && !x.removed_at && !x.gone);
+  }
   async function niApply(list) {
     const M = root.AskerItemMedia;
     if (!M || !M.upload) return;
@@ -310,12 +320,13 @@
           if (!code) { s.uploading = false; continue; }
           if (!(M.photoState && M.photoState(code) === 'ok')) {
             // his answer as it is now: he may have given it a moment ago
-            const q = await db().from('ar_item_reads').select('status,owner_ok').eq('id', s.id).limit(1);
+            const q = await db().from('ar_item_reads').select('status,owner_ok,requested_by').eq('id', s.id).limit(1);
             const now = !q.error && q.data && q.data[0];
             if (!now || now.status !== 'done') { s.uploading = false; continue; }
             s.owner_ok = now.owner_ok;
             if (now.owner_ok === false) { s.uploading = false; continue; }
-            // not answered: the reading's number goes with it, so a box a user took waits for the owner's yes, whoever's page puts it on the card (2026-11-27). Answered yes: sent as his own
+            if (now.owner_ok !== true && (await niInBox(r, l, now.requested_by))) { s.waits = true; s.card = code; s.uploading = false; continue; }
+            // answered yes: sent as his own. Otherwise the reading's number goes with it: his own box is shown at once, any other waits for his yes on the server (2026-11-27)
             const sent = await M.upload(code, await niSmall(niPics[s.id], 800), now.owner_ok === true ? undefined : s.id);
             s.held = !!(sent && sent.pending); s.shown = !s.held;
           }
@@ -644,7 +655,7 @@
     box.querySelectorAll('[data-rv-say]').forEach((i) => { if (said[i.dataset.rvSay]) i.value = said[i.dataset.rvSay]; });
   }
   const signature = () => JSON.stringify([rows.map((r) => [r.id, r.status, r.owner_note, r.answers, r.notes, r.lines, r.result, r.ord, r.total]), stops.map((x) => [x.id, x.ref_id, x.title, x.details, x.status, x.answer_key, x.answer_text, (x.options || []).length]), Object.keys(snaps),
-    Object.entries(ni).map(([k, x]) => [k, x.id, x.status, !!niPics[x.id], !!x.late, x.owner_ok == null ? '' : x.owner_ok]),
+    Object.entries(ni).map(([k, x]) => [k, x.id, x.status, !!niPics[x.id], !!x.late, x.owner_ok == null ? '' : x.owner_ok, !!x.waits]),
     rows.map((r) => { const p = picsOf(r), bad = wrongOf(r, p.net), W = wantList(); return [p.none.map((x) => x.id + ':' + !!(W && W.wanted(x.id))), p.net.map((x) => x.id + ':' + (media() ? media().photoSrc(x.id) : '') + ':' + bad.has(x.id)), fineOf(r).map((x) => x.id + ':' + media().photoSrc(x.id) + ':' + !!(W && W.wanted(x.id)))]; }), !!wantList(), Object.keys(picBusy)]);
   // never redraw under his fingers (typing a note, choosing an answer), nor while he is speaking into a box
   const typingNow = () => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#rvMain') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) ||

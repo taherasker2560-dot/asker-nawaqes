@@ -296,6 +296,19 @@ run('Photo approval (owner): a new item\'s box waits before its card exists; yes
  await page.waitForTimeout(600);
  assert.deepEqual(sent.map((b)=>[b.id,'read' in b]),[[900,false]],'sent once, without the reading\'s number: it is not asked again');
  assert.equal((await table('ar_item_reads')).find((r)=>r.id===15).status,'done');
+ // a new photo of the second one, not answered yet although its card exists: nothing is sent, it stays in his one box (and a user keeps seeing it waits); his yes then sends it
+ await page.evaluate(()=>{const T=window.__tables,old=T.ar_item_reads.find((r)=>r.id===15);T.ar_item_reads.push({...old,id:16,owner_ok:null,created_at:new Date().toISOString()});window.AskerPhotoWant.open(true)});
+ await page.waitForSelector('[data-pw-boxyes="16"]');
+ await page.click('#rvRefresh');await page.waitForTimeout(900);
+ assert.equal(sent.length,1,'not sent while he has not answered');
+ assert.equal((await table('ar_item_reads')).find((r)=>r.id===16).status,'done');
+ assert.ok(!/الكارت لسه ما اتعملش/.test(await txt(page,'[data-pw-ap="r:16"]')),'the card exists now');
+ assert.match(await txt(page,'[data-rv="11"]'),/اتعمل كارت 901 من الصورة · والصورة مستنية موافقتك/);
+ await page.click('[data-pw-boxyes="16"]');
+ await page.waitForFunction(()=>!document.querySelector('[data-pw-boxyes="16"]'));
+ await page.click('#rvRefresh');
+ await page.waitForFunction(()=>window.__tables.ar_item_reads.find((r)=>r.id===16).status==='applied');
+ assert.deepEqual(sent.map((b)=>[b.id,'read' in b]),[[900,false],[901,false]]);
  await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
 });
 
