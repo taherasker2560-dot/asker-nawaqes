@@ -125,16 +125,21 @@ run('Photo list (a user with «صور مطلوبة»): the new item first; its b
  assert.deepEqual(await all(page,'#pwMain .pw-it small'),['صنف جديد صوّر العلبة من قدّام','صوّرها أو هاتها من الصور'],'no supplier name for a user');
  assert.equal(await shown(page,'.subbar [data-tab="photos"]'),true);
  await shot(page,'photo-list-user');
- // the new item's box: the same request as the invoice card's camera, and it leaves the list while it is read
+ // the new item's box: the same request as the invoice card's camera; the line stays, marked as waiting for the owner (owner 2026-11-30: it vanished and showed nowhere)
  await page.setInputFiles('#pwMain [data-pw-photo="n:11|5"]',{name:'box.png',mimeType:'image/png',buffer:PNG});
  await page.waitForFunction(()=>/الصورة وصلت ✓ اللاب هيقرا العلبة/.test(document.getElementById('pwStatus').textContent));
- await waitNames(page,1);
+ await page.waitForSelector('[data-pw-item="n:11|5"] .pw-held');
+ assert.match(await txt(page,'[data-pw-item="n:11|5"]'),/صنف جديد صورتها وصلت، مستنية موافقة صاحب الصيدلية ⏳ مستنية الموافقة/);
+ assert.equal(await page.$('#pwMain [data-pw-photo="n:11|5"]'),null,'sent already: no camera');
+ assert.equal(await txt(page,'#pwCount'),'1','only what still needs a photo is counted');
+ assert.equal(await page.$('#pwMain .pw-appr'),null,'no approving for a user');
+ await shot(page,'photo-box-user');
  const R=await table('ar_item_reads');
  assert.deepEqual([R.length,R[0].kind,R[0].review_id,R[0].line_n,R[0].item_name,R[0].status],[1,'new_item',11,'5','شامبو جديد مثال','pending']);
  assert.ok(R[0].img_b64.length>50);
  // the laptop could not read it: wanted again
  await page.evaluate(()=>{window.__tables.ar_item_reads[0].status='failed';window.AskerPhotoWant.open(false)});
- await waitNames(page,2);
+ await page.waitForSelector('#pwMain [data-pw-photo="n:11|5"]',{state:'attached'});
  assert.match(await txt(page,'#pwMain .pw-it small'),/صنف جديد الصورة ما اتقرتش، صوّرها تاني/);
  await page.setInputFiles('#pwMain [data-pw-photo="i:107"]',{name:'box.png',mimeType:'image/png',buffer:PNG});
  await waitNames(page,1);
@@ -239,6 +244,73 @@ run('Photo approval (a user): his sent photo shows as waiting, with no second ca
  await shot(page,'photo-approval-user');
  await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
 },{home:true});
+
+// owner 2026-11-30: a user's box of a NEW item waits for him from the moment it arrives; his yes puts it on the card once it exists (as his own), his no asks for another photo
+run('Photo approval (owner): a new item\'s box waits before its card exists; yes goes on the card by itself, no never does and is asked again',async({page,table})=>{
+ const sent=[];
+ await page.route('**/functions/v1/asker-store-img',(r)=>{const b=JSON.parse(r.request().postData()||'{}');sent.push(b);
+  r.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(b.read?{img:'e/'+b.id+'-new.jpg',pending:true}:{img:'e/'+b.id+'-new.jpg'})})});
+ let say=true;page.on('dialog',(d)=>say?d.accept():d.dismiss());
+ await page.evaluate((b64)=>{
+  const at=new Date(Date.now()-600e3).toISOString();
+  const read=(id,n,name)=>({id,kind:'new_item',review_id:11,line_n:String(n),status:'done',result:{found:true,name_en:name,form:'حبوب',count:30},created_at:at,img_b64:b64,requested_by:'staff-1',owner_ok:null});
+  localStorage.setItem('__fakeTables',JSON.stringify({
+   ar_invoice_reviews:[{id:11,batch:'b',ord:1,supplier:'مورد مثال',doc_no:'900001',paper_date:'2026-11-30',total:20,photos:[],lines:[{n:1,id:0,name:'',paper:'صنف جديد أول',qty:1,disc:20,exp:'082029',total:10},{n:2,id:0,name:'',paper:'صنف جديد تاني',qty:1,disc:20,exp:'082029',total:10}],notes:[],answers:{},owner_note:null,status:'approved',result:null,created_at:at,done_at:null}],
+   ar_photo_new:[1,2].map((n)=>({review_id:11,line_n:String(n),name:n===1?'صنف جديد أول':'صنف جديد تاني',supplier:'مورد مثال',gone:false,removed_at:null,added_at:at})),
+   ar_item_reads:[read(14,1,'EXAMPLE FIRST 30TAB'),read(15,2,'EXAMPLE SECOND 30TAB')],
+   ar_staff:[{user_id:'staff-1',name:'موظف تجربة',perms:['photos'],active:true}],ar_store_edits:[],ar_store_items:[],ar_photo_wanted:[],ar_photo_numbers:[],ar_photo_pending:[]}));
+ },PNG.toString('base64'));
+ await page.reload();
+ await page.evaluate(()=>{window.__fakeRpcs={ar_photo_box_decide:({p_read,p_ok})=>{const x=window.__tables.ar_item_reads.find((r)=>r.id===p_read&&r.status!=='applied');if(!x)return {ok:false,error:'gone'};x.owner_ok=p_ok;return {ok:true}}}});
+ await page.click('[data-pgroup="orders"]');await page.click('[data-tab="docs"]');
+ await page.waitForSelector('#pwMain .pw-appr [data-pw-boxyes="14"]');
+ await page.waitForFunction(()=>document.querySelectorAll('#pwMain .pw-appr .pw-thumb img').length===2);
+ assert.equal(await txt(page,'#pwApprCount'),'⏳ 2');
+ await page.waitForFunction(()=>/الكارت لسه ما اتعملش/.test(document.querySelector('[data-pw-ap="r:14"]').textContent));
+ assert.match(await txt(page,'[data-pw-ap="r:14"]'),/EXAMPLE FIRST 30TAB صنف جديد من فاتورة مورد مثال · الكارت لسه ما اتعملش صوّرها موظف تجربة · .* ✓ تمام، خليها صورته ✕ لأ، تتصوّر تاني/);
+ assert.equal((await names(page)).length,0,'a box that waits for him is not asked for again');
+ await shot(page,'photo-box-owner');
+ await page.click('[data-pw-boxbig="14"]');await page.waitForSelector('.pw-big img');
+ assert.match(await page.getAttribute('.pw-big img','src'),/^data:image\/jpeg;base64,/);
+ await page.click('.pw-big');
+ // yes on the first
+ await page.click('[data-pw-boxyes="14"]');
+ await page.waitForFunction(()=>!document.querySelector('[data-pw-boxyes="14"]'));
+ assert.match(await txt(page,'#pwStatus'),/تمام ✓ هتتحط على الكارت لوحدها/);
+ // no on the second: asked first; his «cancel» changes nothing
+ say=false;await page.click('[data-pw-boxno="15"]');await page.waitForTimeout(300);
+ assert.equal((await table('ar_item_reads')).find((r)=>r.id===15).owner_ok,null);
+ say=true;await page.click('[data-pw-boxno="15"]');
+ await page.waitForFunction(()=>!document.querySelector('#pwMain .pw-appr')&&document.querySelectorAll('#pwMain .pw-it').length===1);
+ assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.filter((x)=>x.rpc==='ar_photo_box_decide').map((x)=>x.args.p_read+':'+x.args.p_ok)),['14:true','15:false']);
+ assert.deepEqual(await names(page),['صنف جديد تاني'],'back on the list');
+ assert.deepEqual(await all(page,'#pwMain .pw-it small'),['صنف جديد رفضت صورتها، مستنية صورة جديدة']);
+ await page.click('#rvRefresh');await page.waitForTimeout(600);
+ await page.click('[data-rv-toggle="11"] .rv-t');
+ await page.waitForFunction(()=>/رفضت صورتها، مستنية صورة جديدة/.test(document.querySelector('[data-rv="11"]').textContent));
+ assert.equal(sent.length,0,'no card yet: nothing is sent');
+ // the invoice is entered: the approved box goes on its card as his own; the refused one never
+ await page.evaluate(()=>{const r=window.__tables.ar_invoice_reviews[0];Object.assign(r,{status:'entered',done_at:new Date().toISOString(),result:{new_items:[{n:1,code:900},{n:2,code:901}]}})});
+ await page.click('#rvRefresh');
+ await page.waitForFunction(()=>window.__tables.ar_item_reads.find((r)=>r.id===14).status==='applied');
+ await page.waitForTimeout(600);
+ assert.deepEqual(sent.map((b)=>[b.id,'read' in b]),[[900,false]],'sent once, without the reading\'s number: it is not asked again');
+ assert.equal((await table('ar_item_reads')).find((r)=>r.id===15).status,'done');
+ // a new photo of the second one, not answered yet although its card exists: nothing is sent, it stays in his one box (and a user keeps seeing it waits); his yes then sends it
+ await page.evaluate(()=>{const T=window.__tables,old=T.ar_item_reads.find((r)=>r.id===15);T.ar_item_reads.push({...old,id:16,owner_ok:null,created_at:new Date().toISOString()});window.AskerPhotoWant.open(true)});
+ await page.waitForSelector('[data-pw-boxyes="16"]');
+ await page.click('#rvRefresh');await page.waitForTimeout(900);
+ assert.equal(sent.length,1,'not sent while he has not answered');
+ assert.equal((await table('ar_item_reads')).find((r)=>r.id===16).status,'done');
+ assert.ok(!/الكارت لسه ما اتعملش/.test(await txt(page,'[data-pw-ap="r:16"]')),'the card exists now');
+ assert.match(await txt(page,'[data-rv="11"]'),/اتعمل كارت 901 من الصورة · والصورة مستنية موافقتك/);
+ await page.click('[data-pw-boxyes="16"]');
+ await page.waitForFunction(()=>!document.querySelector('[data-pw-boxyes="16"]'));
+ await page.click('#rvRefresh');
+ await page.waitForFunction(()=>window.__tables.ar_item_reads.find((r)=>r.id===16).status==='applied');
+ assert.deepEqual(sent.map((b)=>[b.id,'read' in b]),[[900,false],[901,false]]);
+ await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
+});
 
 run('Photo list: a user with every «طلبيات» tab still sees them all on a phone',async({page})=>{
  await page.evaluate(()=>localStorage.setItem('__fakeTables',JSON.stringify({ar_staff:[{user_id:'u1',name:'موظف تجربة',perms:['drafts','docs','suppliers','wait','photos'],active:true}],ar_photo_wanted:[]})));

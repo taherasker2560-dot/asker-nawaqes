@@ -55,6 +55,25 @@ assert.deepEqual(P.withHeld(both,waitFor,true).map((e)=>e.key),['n:5|1','i:1']);
 assert.deepEqual(P.withHeld(both,waitFor,false).map((e)=>e.key+(e.held?' held':'')),['n:5|1','i:2 held','i:1']);
 assert.equal(P.why(P.withHeld(both,waitFor,false)[1],false),'صورتها وصلت، مستنية موافقة صاحب الصيدلية');
 assert.deepEqual(P.withHeld(both,[],true),both);assert.deepEqual(P.withHeld(both,null,false),both);
+// ---- a user's box of a new item waits for him from the moment it arrives (owner 2026-11-30: it left the list and showed nowhere until the card existed) ----
+const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
+const by=(n,status,extra)=>({...read(n,status,status==='done'?{found:true,name_en:'NAME '+n}:null),id:100+n,requested_by:'user-1',owner_ok:null,...extra});
+const boxes=[by(1,'pending'),by(2,'done'),by(3,'done',{requested_by:OWNER}),by(6,'failed'),by(7,'done',{result:{found:false}}),by(8,'applied'),by(9,'done',{owner_ok:true})];
+assert.deepEqual(P.boxWaiting(news,boxes).map((e)=>e.line_n),['2','1'],'sent or read, not answered; not his own, not unreadable, not on its card, not answered');
+assert.deepEqual(P.boxWaiting(news,boxes,['user-1']),[],'a photo of one of his own ids asks nothing');
+assert.deepEqual(P.boxWaiting(news,[read(2,'done',{found:true})]),[],'a reading that does not say who took it is not guessed');
+const b2=P.boxWaiting(news,[by(2,'done')])[0];
+assert.deepEqual([b2.read_id,b2.by_id,b2.read_name,b2.key,b2.supplier],[102,'user-1','NAME 2','n:5|2','مورد مثال']);
+// his no: wanted again and said why; a newer photo replaces the refused one; once on a card it is done with
+const no=P.newWaiting(news,[by(1,'done',{owner_ok:false})]).find((e)=>e.line_n==='1');
+assert.ok(no&&no.retry);assert.equal(P.why(no,true),'رفضت صورتها، مستنية صورة جديدة');assert.equal(P.why(no,false),'الصورة اللي فاتت ما اتقبلتش، صوّرها تاني');
+assert.deepEqual(P.boxWaiting(news,[by(1,'done',{owner_ok:false}),by(1,'pending',{id:300,created_at:'2026-11-27T12:00:00Z'})]).map((e)=>e.read_id),[300]);
+for(const x of [by(1,'applied',{owner_ok:false}),by(1,'done',{owner_ok:true})])assert.ok(!P.newWaiting(news,[x]).some((e)=>e.line_n==='1'),'not asked again');
+// his list leaves a waiting box out (it is in «مستنية موافقتك»); a user keeps seeing the line, marked
+assert.ok(!P.newListed(news,[by(1,'pending')],true).some((e)=>e.line_n==='1'));
+const mine=P.newListed(news,[by(1,'pending')],false).find((e)=>e.line_n==='1');
+assert.ok(mine&&mine.held);assert.equal(P.why(mine,false),'صورتها وصلت، مستنية موافقة صاحب الصيدلية');
+assert.ok(!P.newListed(news,[by(1,'done',{owner_ok:true})],false).some((e)=>e.line_n==='1'),'approved: the user is done with it');
 // ---- what is new for a number, and the message (new items first, and marked) ----
 const all=nw.concat(w);
 assert.equal(P.newSince(all,null).length,5,'never sent: all of it');
