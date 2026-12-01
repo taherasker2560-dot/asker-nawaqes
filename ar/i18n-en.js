@@ -3073,6 +3073,12 @@ window.AskerEN = {
   "على الآيفون: ضيف السيستم للشاشة الرئيسية الأول (زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»)، وافتحه من هناك، وبعدين شغّل التنبيهات.": "On an iPhone: add the system to the home screen first (the share button ← «Add to Home Screen»), open it from there, then turn the alerts on.",
   "بيشغّل التنبيهات…": "Turning the alerts on…",
   "🔔 تنبيهات الشغل شغالة على الموبايل ده.": "🔔 Work alerts are on on this phone.",
-  "التنبيهات ما اشتغلتش. اسمح للسيستم بالإشعارات من إعدادات الموبايل وجرّب تاني.": "The alerts did not turn on. Allow the system's notifications in the phone's settings and try again."
+  "التنبيهات ما اشتغلتش. اسمح للسيستم بالإشعارات من إعدادات الموبايل وجرّب تاني.": "The alerts did not turn on. Allow the system's notifications in the phone's settings and try again.",
+  "📢 التنبيه الناطق (تطبيق أندرويد)": "📢 Spoken alerts (Android app)",
+  "بيقول التنبيه بصوت حتى والسيستم مقفول.": "It says the alert out loud even with the system closed.",
+  "📢 التنبيه الناطق متوصل على {0} موبايل.": "📢 Spoken alerts are joined on {0} phones.",
+  "بيجهّز التطبيق…": "Getting the app ready…",
+  "لو التطبيق مش متسطّب هيتنزّل ملفه: سطّبه، وارجع دوس الزرار ده تاني.": "If the app is not installed its file downloads: install it, then tap this button again.",
+  "ما قدرتش أجهّز التوصيل. جرّب تاني.": "Could not prepare the join. Try again."
  }
 };

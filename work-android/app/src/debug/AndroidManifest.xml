@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- the debug build (CI only): the door the test uses to hand the app a work alert as Google's push would. The users' build has none. -->
+    <application>
+        <receiver android:name="com.askerpharmacy.work.DebugReceiver" android:exported="true" />
+    </application>
+</manifest>
