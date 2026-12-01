@@ -63,8 +63,15 @@
     if (a.v === 'text') return 'هتتعمل: ' + (a.t || '');
     return '';
   }
+  // 2026-12-01 (owner: «مش باين فى السيستم انه اتعمل زى الفاتورة», mockup, his «ا»): a return notice or a combined return the laptop recorded in PharmaFly and
+  // confirmed in the pharmacy's copy shows here like an entered invoice. The laptop writes it already «entered», with result.kind 'doc' and result.docs [{t, no}].
+  // It has no lines, so nothing asks for item photos and it is never counted as an invoice.
+  const isDoc = (r) => !!(r && r.status === 'entered' && r.result && r.result.kind === 'doc');
+  const docRows = (r) => (isDoc(r) && Array.isArray(r.result.docs) ? r.result.docs : []).filter((d) => d && d.t && d.no).slice(0, 12);
+  const shortDay = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? Number(m[3]) + '/' + Number(m[2]) : String(s || ''); };
   // the chip on a card: its words and its kind (good / warn / run / bad / quiet)
   function chip(r) {
+    if (isDoc(r)) return { t: 'اتسجّل ✓', kind: 'good' };
     const open = needs(r);
     switch (r.status) {
       case 'ready': return open ? { t: 'N_NOTES', n: open, kind: 'warn' } : { t: 'جاهزة ✓', kind: 'good' };
@@ -165,7 +172,7 @@
     }
     return { none, net, held, n: none.length + net.length };
   }
-  const api = { picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
+  const api = { isDoc, docRows, shortDay, picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
   root.AskerInvReviewLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -186,7 +193,7 @@
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
   const panelOn = () => { const p = $('reviewPanel'); return !!p && !p.classList.contains('hidden'); };
-  const isOpen = (r) => (r.id in openState ? openState[r.id] : WAITING.includes(r.status) && (needs(r) > 0 || askLines(r).length > 0));
+  const isOpen = (r) => (r.id in openState ? openState[r.id] : isDoc(r) || (WAITING.includes(r.status) && (needs(r) > 0 || askLines(r).length > 0)));
 
   function chipHtml(r) {
     const bs = LAPTOP.includes(r.status) ? buyOf(stops, r) : null;   // the purchase robot stopped on this one (or waits for the helper): its card says so
@@ -562,11 +569,21 @@
     }
     if (r.status === 'approved') return `<div class="hint rv-h">وافقت، واللاب بيبدأ دلوقتي.</div><button type="button" class="rv-link" data-rv-back="${esc(r.id)}">رجّعها جاهزة (قبل ما اللاب يبدأ)</button>`;
     const res = r.result || {};
-    if (r.status === 'entered') return `<div class="rv-done notr">${esc(res.msg || 'اتدخلت')}${res.checked ? ' · ' + esc(res.checked) : ''}${r.done_at ? ' · ' + esc(when(r.done_at)) : ''}</div>`;
+    if (r.status === 'entered') return `<div class="rv-done notr">${esc(res.msg || (isDoc(r) ? 'اتسجّل في فارمافلاي' : 'اتدخلت'))}${res.checked ? ' · ' + esc(res.checked) : ''}${r.done_at ? ' · ' + esc(when(r.done_at)) : ''}</div>`;
     if (r.status === 'failed') return `<div class="rv-done bad notr">${esc(res.msg || 'وقفت عند حاجة، هقولك في الشات')}</div>`;
     return '';
   }
+  // a recorded return notice / combined return: what it is, its sum, the documents it made in PharmaFly with their numbers
+  function docCard(r) {
+    const open = isOpen(r), sub = [r.doc_no, shortDay(r.paper_date)].filter(Boolean).join(' · ');
+    return `<div class="rv-card rv-docc${open ? ' open' : ''}" data-rv="${esc(r.id)}"><div class="rv-hd" role="button" tabindex="0" data-rv-toggle="${esc(r.id)}">` +
+      `<span class="rv-ord">↩️</span><span class="rv-t"><strong class="notr">${esc(r.supplier)}</strong><span class="notr">${esc(sub)}</span></span>${chipHtml(r)}</div>` +
+      `<div class="rv-body"><div class="rv-docsum"><b dir="ltr">${esc(money(r.total))}</b> <span>ج</span></div>` +
+      docRows(r).map((d) => `<div class="rv-docrow"><span class="notr">${esc(d.t)}</span><b class="notr" dir="ltr">${esc(d.no)}</b></div>`).join('') +
+      (Array.isArray(r.photos) && r.photos.length ? photosHtml(r) : '') + footHtml(r) + '</div></div>';
+  }
   function card(r) {
+    if (isDoc(r)) return docCard(r);
     const open = isOpen(r);
     const sub = [r.paper_date, 'صافي ' + money(r.total), linesOf(r).length + ' سطر'].filter(Boolean).join(' · ');
     const pn = picsOf(r).n;

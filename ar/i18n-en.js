@@ -2626,6 +2626,7 @@ window.AskerEN = {
   "اتوافق عليها، بتستنى اللاب": "Approved, waiting for the laptop",
   "بتتدخل…": "Being entered…",
   "اتدخلت ✓": "Entered ✓",
+  "اتسجّل ✓": "Recorded ✓",
   "ملاحظات": "notes",
   "ملاحظاتي (محتاجة رأيك)": "My notes (need your answer)",
   "ماشي كده ✓": "Fine as it is ✓",

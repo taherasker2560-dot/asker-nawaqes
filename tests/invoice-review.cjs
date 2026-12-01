@@ -138,4 +138,19 @@ assert.deepEqual(require('../ar/invoice-review.js').picNeeds(pr, stOf, true, (id
 assert.equal(require('../ar/invoice-review.js').picNeeds(pr, stOf, true, (id) => id === 103).held.length, 0, 'a photo already fine is never «waiting»');
 assert.deepEqual(require('../ar/invoice-review.js').picNeeds(pr, stOf, false).net, [], 'before the server change only the items with no photo are asked');
 assert.equal(require('../ar/invoice-review.js').picNeeds(pr, () => null, true).n, 0, 'nothing is asked before the photos are read');
+// 2026-12-01: a recorded return notice / combined return (owner: «مش باين فى السيستم انه اتعمل زى الفاتورة»). Only an entered card marked 'doc' is one; it says
+// «اتسجّل ✓», is listed with the finished ones, never counts as waiting, asks no photo, and shows the documents it made
+const doc = row({ id: 900, status: 'entered', supplier: 'إشعار مرتجع · مورد مثال', doc_no: 'إشعار 9001', paper_date: '2026-11-30', total: 40.6, lines: [], result: { kind: 'doc', docs: [{ t: 'فاتورة على مورد تاني', no: '12/26/900' }, { t: 'مرتجع على مورد مثال', no: '12/26/9001' }, { t: '', no: 'x' }, null] } });
+assert.equal(L.isDoc(doc), true);
+assert.equal(L.isDoc(row({ result: { kind: 'doc' } })), false, 'only once it is recorded');
+assert.equal(L.isDoc(row({ status: 'entered' })), false);
+assert.deepEqual(L.chip(doc), { t: 'اتسجّل ✓', kind: 'good' });
+assert.deepEqual(L.docRows(doc).map((d) => d.no), ['12/26/900', '12/26/9001']);
+assert.deepEqual(L.docRows(row()), []);
+assert.equal(L.shortDay('2026-11-30'), '30/11');
+assert.equal(L.shortDay('٣٠/١١'), '٣٠/١١', 'another shape is shown as it is');
+assert.deepEqual(L.sections([doc]).done.map((r) => r.id), [900]);
+assert.equal(L.summary([doc]).waiting + L.need([doc]), 0);
+assert.equal(require('../ar/invoice-review.js').picNeeds(doc, () => 'none', true).n, 0, 'a recorded paper asks for no item photo');
+{ global.window = global; require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN); assert.doesNotMatch(I.translate('اتسجّل ✓'), /[؀-ۿ]/); }
 console.log('PASS: invoice review helpers');
