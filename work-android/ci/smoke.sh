@@ -20,6 +20,8 @@ dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat
 has() { local d; d=$(dump); [[ "$d" == *"$1"* ]]; }
 notes() { adb shell dumpsys notification --noredact | tr -d '\r'; }
 crashed() { adb logcat -d | grep -E "FATAL EXCEPTION" | grep -q . ; }
+# the whole command goes to the PHONE's shell as one string: words with spaces must be quoted THERE (unquoted, «Photos wanted» became two arguments and am refused it)
+bc() { adb shell "am broadcast -n $PKG/.DebugReceiver $1" | tr -d '\r'; }
 
 adb install -r "$APK" || fail "install"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
@@ -38,7 +40,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 1
 
 # 2) a work alert as Google's push would bring it (ASCII words: adb's shell would mangle Arabic)
-adb shell am broadcast -n "$PKG/.DebugReceiver" --es id 7 --es title "Photos wanted" --es body "New items need photos: 3" --es say "photos wanted" --es tab photos >/dev/null
+bc "--es id 7 --es title 'Photos wanted' --es body 'New items need photos: 3' --es say 'photos wanted' --es tab photos"
 sleep 6
 N=$(notes)
 [[ "$N" == *"Photos wanted"* ]] || fail "the alert did not show as a notification"
@@ -49,10 +51,10 @@ echo "OK 2: shown and spoken (the line above says whether the emulator's engine 
 
 # 3) the same alert twice = once; no title = nothing
 adb logcat -c
-adb shell am broadcast -n "$PKG/.DebugReceiver" --es id 7 --es title "Photos wanted" --es say "photos wanted" --es tab photos >/dev/null
+bc "--es id 7 --es title 'Photos wanted' --es say 'photos wanted' --es tab photos"
 sleep 3
 adb logcat -d | grep -q "WorkAlert: shown" && fail "the same alert was shown twice"
-adb shell am broadcast -n "$PKG/.DebugReceiver" --es id 8 --es body "no title" >/dev/null
+bc "--es id 8 --es body 'no title'"
 sleep 2
 adb logcat -d | grep -q "WorkAlert: shown" && fail "an alert with no title was shown"
 crashed && fail "the app crashed on a repeated or empty alert"
