@@ -227,7 +227,7 @@
     short: 'purchases', read: 'purchases', translate: 'purchases', bags: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', stock: 'purchases', count: 'purchases', expiry: 'purchases', photos: 'purchases',
     customers: 'accounts', vendors: 'accounts', cash: 'accounts', pay: 'accounts', ops: 'accounts', wait: 'purchases', storeorders: 'sales', tempsale: 'sales', care: 'care',
     // «📊 التقارير» (ar/reports.js, owner 2026-11-26): its page and the reports that are screens of their own; no button of the bar is lit on them
-    reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports',
+    reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports',
   };
   const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', wait: 'orders', photos: 'orders', stock: 'stock', count: 'stock', expiry: 'stock' };
   const lastTab = { home: 'home', purchases: 'short', accounts: 'customers', sales: 'storeorders', care: 'care', reports: 'reports' };
@@ -314,6 +314,9 @@
     // «الأصناف يوم بيوم» (ar/day-items.js, owner 2026-11-28): returns, new items and what arrived to an empty shelf, a day at a time; owner only
     $('dayItemsPanel')?.classList.toggle('hidden', tab !== 'dayitems');
     if (tab === 'dayitems') window.AskerDayItems?.open();
+    // «🧾 مطالبات وكشوف الشركات» (ar/claims.js, owner 2026-12-01): the companies' claims and the warehouses' statements against PharmaFly, review only; owner only
+    $('claimsPanel')?.classList.toggle('hidden', tab !== 'claims');
+    if (tab === 'claims') window.AskerClaims?.open();
     // «🔒 تقفيل اليوم» (ar/close.js, owner 2026-11-26): the drawer's closes shift by shift; owner only
     $('closePanel')?.classList.toggle('hidden', tab !== 'dayclose');
     if (tab === 'dayclose') window.AskerClose?.open();

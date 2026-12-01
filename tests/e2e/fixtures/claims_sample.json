@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "data_at": "2026-12-01T23:10:00",
+  "items": [
+    {
+      "id": "ph-2271-20261117",
+      "kind": "center",
+      "company": "فارما أوفرسيز",
+      "card": "فارما 1",
+      "from": "2026-10-18",
+      "to": "2026-11-17",
+      "status": "diff",
+      "pages": { "have": [1, 2, 3, 4], "total": 4 },
+      "net": 50123.456,
+      "inv": { "n": 47, "of": 47 },
+      "inv_theirs": [],
+      "inv_ours": [],
+      "inv_diff": [],
+      "notices": {
+        "n": 17,
+        "expiry": 15,
+        "other": [ { "no": "8800000001", "value": 510.10 }, { "no": "8800000002", "value": 304.60 } ],
+        "diff": [ { "no": "8800000001", "theirs": 510.10, "ours": 510.14 } ]
+      },
+      "expiry": { "state": "entered", "lines": 16, "packs": 28, "total": 1234.567, "no": "11/26/8600000001" },
+      "gap": 0.04,
+      "disc": { "by": "2026-12-03", "online": 49000.907, "cash": 49050.174, "cheque": 49200.921, "saved": 900.936 },
+      "notes": [
+        { "t": "warn", "c": "cut_code", "a": { "no": "10/26/770017", "date": "2026-10-21", "value": 483.50 } }
+      ],
+      "at": "2026-12-01T23:10:00"
+    },
+    {
+      "id": "ib-waiting",
+      "kind": "center",
+      "company": "ابن سينا",
+      "card": "IBN SINA",
+      "status": "waiting"
+    },
+    {
+      "id": "ph-incomplete-example",
+      "kind": "center",
+      "company": "فارما أوفرسيز",
+      "card": "فارما 2",
+      "from": "2026-11-18",
+      "to": "2026-12-17",
+      "status": "incomplete",
+      "pages": { "have": [1, 3], "total": 4 }
+    },
+    {
+      "id": "wh-AMG-20261130",
+      "kind": "warehouse",
+      "company": "A M group",
+      "card": "AMG",
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "status": "diff",
+      "files": { "statement": true, "returns": true },
+      "bal": { "theirs": 125000.50, "ours": 124800.00 },
+      "inv_theirs": [ { "no": "223012", "date": "2026-11-10", "value": 1149.15 } ],
+      "inv_ours": [ { "no": "224001", "date": "2026-11-12", "value": 310.00 } ],
+      "inv_diff": [ { "no": "223500", "date": "2026-11-11", "theirs": 420.00, "ours": 402.00 } ],
+      "ret_theirs": [],
+      "ret_ours": [ { "no": "11/26/9", "date": "2026-11-20", "value": 95.00 } ],
+      "ret_diff": [],
+      "pay_theirs": [],
+      "pay_ours": [],
+      "notes": [ { "t": "plain", "c": "text", "a": { "text": "مثال: ملاحظة بنص حر من اللاب" } } ],
+      "at": "2026-12-01T23:10:00"
+    }
+  ]
+}
