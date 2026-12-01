@@ -153,4 +153,10 @@ assert.deepEqual(L.sections([doc]).done.map((r) => r.id), [900]);
 assert.equal(L.summary([doc]).waiting + L.need([doc]), 0);
 assert.equal(require('../ar/invoice-review.js').picNeeds(doc, () => 'none', true).n, 0, 'a recorded paper asks for no item photo');
 { global.window = global; require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN); assert.doesNotMatch(I.translate('اتسجّل ✓'), /[؀-ۿ]/); }
+// 2026-12-01: a «بالقيمة» PMM paper asks for no item photo and sends nothing to the wanted list (only its value goes into PharmaFly)
+assert.equal(L.byValue({ supplier: 'مورد مثال (PMM)' }), true);
+assert.equal(L.byValue({ supplier: 'مورد مثال (bmm)' }), true);
+assert.equal(L.byValue({ supplier: 'مورد مثال' }), false);
+assert.equal(L.byValue(null), false);
+assert.equal(require('../ar/invoice-review.js').picNeeds({ supplier: 'مورد مثال (PMM)', lines: [{ n: 1, id: 101, name: 'A' }, { n: 2, id: 102, name: 'B' }] }, () => 'none', true).n, 0);
 console.log('PASS: invoice review helpers');
