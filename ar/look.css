@@ -2954,5 +2954,6 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 .al-count { display: inline-block; margin: 2px 0 6px; padding: 3px 12px; border: 1px solid color-mix(in srgb, #217bab 28%, #fff); border-radius: 99px; color: #175678; font-weight: 700; }
 .al-prep { margin-top: 8px; }
 .al-prep .al-go { width: auto; padding: 7px 18px; border: 1px solid #217bab; border-radius: 14px; background: #ebf4f9; color: #175678; font-weight: 700; }
-.al-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; background: #e8f6ee; color: #17663a; }
+.al-item.al-ok { background: #f4f8fb; }
+.al-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid #cde0ea; border-radius: 12px; background: #ebf4f9; color: #175678; font-weight: 700; }
 .al-done .al-undo { width: auto; flex: 0 0 auto; padding: 2px 6px; border: 0; background: none; color: #55606b; font-size: 13px; text-decoration: underline; }

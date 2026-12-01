@@ -277,9 +277,13 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch): P
     const known = (await rows('/rest/v1/ar_chat_staff_push?select=user_id&endpoint=eq.' + encodeURIComponent(ep) + '&limit=1'))[0] as { user_id?: string } | undefined;
     if (!known) return reply(404, { error: 'endpoint' }, headers);
     const since = encodeURIComponent(new Date(Date.now() - 15 * 60e3).toISOString());
-    const w = (await rows(`/rest/v1/ar_chats?select=supplier,last_at&supplier=not.is.null&last_from=eq.customer&last_at=gte.${since}&order=last_at.desc&limit=1`))[0] as { supplier?: string; last_at?: string } | undefined;
-    const c = (await rows(`/rest/v1/ar_chats?select=name,last_at&supplier=is.null&waiting=gt.0&last_at=gte.${since}&order=last_at.desc&limit=1`))[0] as { name?: string; last_at?: string } | undefined;
-    const docs = known.user_id === (env.OWNER_ID || OWNER_ID)
+    // since 2026-12-01 any user may save his phone (the work alerts, function asker-work): a name from the chats goes only to who has that section
+    const owner = known.user_id === (env.OWNER_ID || OWNER_ID);
+    const mine = owner || !UUID.test(String(known.user_id)) ? undefined : (await rows('/rest/v1/ar_staff?select=active,perms&user_id=eq.' + known.user_id + '&limit=1'))[0] as { active?: boolean; perms?: string[] } | undefined;
+    const may = (p: string) => owner || !!(mine && mine.active && (mine.perms || []).includes(p));
+    const w = may('read') ? (await rows(`/rest/v1/ar_chats?select=supplier,last_at&supplier=not.is.null&last_from=eq.customer&last_at=gte.${since}&order=last_at.desc&limit=1`))[0] as { supplier?: string; last_at?: string } | undefined : undefined;
+    const c = may('care') ? (await rows(`/rest/v1/ar_chats?select=name,last_at&supplier=is.null&waiting=gt.0&last_at=gte.${since}&order=last_at.desc&limit=1`))[0] as { name?: string; last_at?: string } | undefined : undefined;
+    const docs = owner
       ? await rows(`/rest/v1/ar_documents?select=supplier,announced_at&announced_at=gte.${since}&order=announced_at.desc&limit=50`) as { supplier?: string | null; announced_at?: string }[] : [];
     const dAt = docs.length ? String(docs[0].announced_at) : '';
     if (dAt && (!w || dAt >= String(w.last_at)) && (!c || dAt >= String(c.last_at))) {
