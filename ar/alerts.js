@@ -199,7 +199,52 @@
   const qtyText = () => (root.AskerStockLib && root.AskerStockLib.qtyText) || null;
   let data = null, loading = null, loadedAt = 0, view = 'today', failed = '', bagSel = '';
   let monthSel = '', stmtOpen = '';   // «شهر الإكسباير»: the month shown, and the month whose statement box is open
-  // «الحقائب»: his open moves (ar_bag_moves), the order he chose, the ticked items, the bag picked in «حوّل», the last moves (undo)
+  // «✅ تم التحضير» under each line of the month (owner 2026-12-01, ar_expiry_done): one line = one item in one month. Until the list of what is prepared was read
+  // (an older server, no right to it) no button shows
+  let prepared = null, preparedAt = 0, preparedLoading = false, prepBusy = '', prepErr = '';
+  const prepKey = (id, ym) => `${id}|${ym}`;
+  async function loadPrepared() {
+    if (!db() || preparedLoading) return;
+    preparedLoading = true;
+    try {
+      const { data: rows, error } = await db().from('ar_expiry_done').select('item_id,ym,done_by,done_by_name,done_at').order('done_at', { ascending: false }).limit(1000);
+      if (!error) {
+        const next = new Map((rows || []).map((r) => [prepKey(r.item_id, r.ym), r]));
+        const changed = !prepared || JSON.stringify([...next]) !== JSON.stringify([...prepared]);
+        prepared = next; preparedAt = Date.now();
+        if (changed && view === 'expired') drawExpiry();
+      } else preparedAt = Date.now();
+    } catch (e) { preparedAt = Date.now(); } finally { preparedLoading = false; }
+  }
+  // «تراجع» is for the one who marked it, and for the owner
+  function mayUndo(r) {
+    const st = root.AskerStaff;
+    return !(st && st.isStaff && st.isStaff()) || (st.myId && st.myId() === r.done_by);
+  }
+  function prepHtml(e) {
+    if (!prepared) return '';
+    const k = prepKey(e.id, e.ym), r = prepared.get(k), busy = prepBusy === k ? ' disabled' : '';
+    const err = prepErr && prepErr.k === k ? `<p class="status bad">${esc(prepErr.text)}</p>` : '';
+    if (!r) return `<div class="al-prep"><button type="button" class="al-go" data-al-done="${esc(k)}"${busy}>✅ تم التحضير</button>${err}</div>`;
+    return `<div class="al-prep"><div class="al-done"><span><span>✓ تم التحضير</span> · <bdi class="notr">${esc(r.done_by_name)}</bdi> · <span>${esc(prepWhen(r.done_at))}</span></span>` +
+      (mayUndo(r) ? `<button type="button" class="al-undo" data-al-undo="${esc(k)}"${busy}>تراجع</button>` : '') + `</div>${err}</div>`;
+  }
+  const prepWhen = (iso) => { const t = new Date(), p = (n) => String(n).padStart(2, '0'); return when(iso, `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T00:00:00`); };
+  async function markPrepared(k, on) {
+    if (!db() || prepBusy || !data) return;
+    const [id, ym] = k.split('|');
+    const line = (monthLines(data)[ym] || []).find((e) => String(e.id) === id);
+    const name = line ? line.name : (prepared && prepared.get(k) ? '#' + id : '');
+    if (!name) return;
+    prepBusy = k; prepErr = ''; drawExpiry();
+    try {
+      const { data: x, error } = await db().rpc('ar_expiry_mark', { p_item: Number(id), p_ym: ym, p_name: name, p_on: on });
+      if (error || !x || !x.ok) throw new Error((error && error.message) || 'save');
+      if (x.done) prepared.set(k, { item_id: Number(id), ym, done_by: x.by_id, done_by_name: x.by, done_at: x.at });
+      else prepared.delete(k);
+    } catch (e) { prepErr = { k, text: 'ما اتسجلش، جرّب تاني.' }; }
+    prepBusy = ''; drawExpiry();
+  }  // «الحقائب»: his open moves (ar_bag_moves), the order he chose, the ticked items, the bag picked in «حوّل», the last moves (undo)
   // the order: by the real stock only (owner 11-15: «من رصيد الاصناف، الرصيد الموجود الفعلي … الكميات اللي مفيش منها فوق»),
   // smallest first when a bag opens, a tap turns it to largest first and back
   let moves = [], movesErr = '', sortKey = 'have', sortDir = 1, sheetTo = '', lastMoved = null, bagMsg = '';
@@ -308,11 +353,13 @@
       const qty = (e) => (q ? q(e.packs, e.units, e.parts) : `${num(e.packs)} علبة` + (num(e.units) ? ` و${num(e.units)} شريط` : ''));
       const groups = shelfGroups(sel.items, a.forms);
       const chip = (m) => `<button type="button" class="${m.ym === monthSel ? '' : 'secondary'}" data-al-month="${esc(m.ym)}"><span>${esc(monthName(m.ym))}</span> <bdi>${Number(m.ym.slice(5))}</bdi> <b class="al-n">${m.items.length}</b></button>`;
-      const row = (e, line) => { const head = `<strong dir="ltr">${esc(e.name)}</strong><div class="al-line">${line}</div>`; return `<div class="al-item al-mrow">${root.AskerItemMedia ? root.AskerItemMedia.row(e.id, e.name, e.name, head) : head}</div>`; };
+      const row = (e, line) => { const head = `<strong dir="ltr">${esc(e.name)}</strong><div class="al-line">${line}</div>`; return `<div class="al-item al-mrow${prepared && prepared.has(prepKey(e.id, e.ym)) ? ' al-ok' : ''}">${root.AskerItemMedia ? root.AskerItemMedia.row(e.id, e.name, e.name, head) : head}${prepHtml(e)}</div>`; };
+      if (Date.now() - preparedAt > 20e3) loadPrepared();
       const groupHtml = (gs, line) => gs.map((g) => `<h3 class="al-h"><span${g.raw ? ' class="notr"' : ''}>${esc(g.label)}</span> <b class="al-n">${g.items.length}</b></h3>` + g.items.map((e) => row(e, line(e))).join('')).join('');
       const older = monthSel === mo.cur ? mo.older : [];
       box.innerHTML = `<div class="al-months">${mo.months.map(chip).join('')}</div>` +
         '<p class="hint">اللي صلاحيته في الشهر ده، من المخزن الافتراضي بس: اللي في مخازن الانتظار مش هنا. مترتّب زي الرفوف، وأي صنف تنقله لمخزن الهالك في فارمافلاي بيختفي من هنا لوحده.</p>' +
+        (prepared && sel.items.length ? `<p class="al-count">اتحضّر ${sel.items.filter((e) => prepared.has(prepKey(e.id, e.ym))).length} من ${sel.items.length}</p>` : '') +
         (groups.length
           ? `<button type="button" class="secondary al-stmt-btn" data-al-stmt>📋 البيان للي هيلم (واتساب)</button>` + (stmtOpen === monthSel ? stmtBox(monthStatement(monthSel, groups, qty)) : '') +
             groupHtml(groups, (e) => esc(qty(e)))
@@ -651,7 +698,9 @@
     $('alExpiry')?.addEventListener('click', async (e) => {
       if (view !== 'expired') return;
       const t = e.target, m = t.closest('[data-al-month]');
-      if (m) { monthSel = m.dataset.alMonth; stmtOpen = ''; drawExpiry(); return; }
+      if (m) { monthSel = m.dataset.alMonth; stmtOpen = ''; prepErr = ''; drawExpiry(); return; }
+      const done = t.closest('[data-al-done]'), undo = t.closest('[data-al-undo]');
+      if (done || undo) { e.preventDefault(); markPrepared(done ? done.dataset.alDone : undo.dataset.alUndo, !!done); return; }
       if (t.closest('[data-al-stmt]')) { stmtOpen = stmtOpen === monthSel ? '' : monthSel; drawExpiry(); return; }
       if (t.closest('[data-al-copy]')) {
         const ta = $('alExpiry').querySelector('[data-al-text]');
@@ -711,7 +760,9 @@
     if (v) view = v;
     drawExpiry();
   }
-  root.AskerAlerts = { open: () => load(false), load, show, bags: openBags, data: () => data, todo: () => todo(data) };
+  // what others marked «تم التحضير» shows up while the month is open (ar/notify.js asks once a minute)
+  const refreshPrepared = () => { if (view === 'expired' && $('alExpiry') && $('alExpiry').offsetParent) loadPrepared(); };
+  root.AskerAlerts = { open: () => load(false), load, show, bags: openBags, data: () => data, todo: () => todo(data), refreshPrepared };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 })(typeof window === 'undefined' ? globalThis : window);

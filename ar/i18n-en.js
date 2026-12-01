@@ -3064,6 +3064,15 @@ window.AskerEN = {
   "⏳ مستني يتسجل في فارمافلاي": "⏳ Waiting to be entered in PharmaFly",
   "المرتجعات المطلوبة": "Returns to make",
   "هتترجع وحالتها": "To go back, and where each stands",
-  "الأصناف اللي علّمت عليها «إرجاع». المرتجع بيتسجل في فارمافلاي، والبيان بيتبعت للموظفين يجهزوا الأصناف، والصنف بيفضل هنا لحد ما يتجهّز.": "The items you marked «return». The return is entered in PharmaFly, the statement goes to the staff to prepare the goods, and the item stays here until it is prepared."
+  "الأصناف اللي علّمت عليها «إرجاع». المرتجع بيتسجل في فارمافلاي، والبيان بيتبعت للموظفين يجهزوا الأصناف، والصنف بيفضل هنا لحد ما يتجهّز.": "The items you marked «return». The return is entered in PharmaFly, the statement goes to the staff to prepare the goods, and the item stays here until it is prepared.",
+  "اتحضّر {0} من {1}": "Prepared {0} of {1}",
+  "✅ تم التحضير": "✅ Prepared",
+  "✓ تم التحضير": "✓ Prepared",
+  "ما اتسجلش، جرّب تاني.": "It was not saved, try again.",
+  "🔔 شغّل تنبيهات الشغل على الموبايل ده": "🔔 Turn on work alerts on this phone",
+  "على الآيفون: ضيف السيستم للشاشة الرئيسية الأول (زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»)، وافتحه من هناك، وبعدين شغّل التنبيهات.": "On an iPhone: add the system to the home screen first (the share button ← «Add to Home Screen»), open it from there, then turn the alerts on.",
+  "بيشغّل التنبيهات…": "Turning the alerts on…",
+  "🔔 تنبيهات الشغل شغالة على الموبايل ده.": "🔔 Work alerts are on on this phone.",
+  "التنبيهات ما اشتغلتش. اسمح للسيستم بالإشعارات من إعدادات الموبايل وجرّب تاني.": "The alerts did not turn on. Allow the system's notifications in the phone's settings and try again."
  }
 };

@@ -143,9 +143,10 @@ const assert = require('node:assert/strict'), path = require('node:path'), crypt
   assert.deepEqual(f.pushes.sort(), ['gone.example/old', 'push.example/owner', 'push.example/staff-other']);
 
   // «what»: the bot's worker asks what a push was about, with its own saved push address (owner 2026-11-14 «مفيش صوت اشعار»)
-  function fake3({ known = true, warehouse = null, customer = null, docs = [], who = OWNER } = {}) {
+  function fake3({ known = true, warehouse = null, customer = null, docs = [], who = OWNER, staff = { active: true, perms: ['care'] } } = {}) {
     const f = async (url) => {
       const u = new URL(url);
+      if (u.pathname === '/rest/v1/ar_staff') { assert.equal(u.searchParams.get('user_id'), 'eq.' + who); return new Response(JSON.stringify(staff ? [staff] : [])); }
       if (u.pathname === '/rest/v1/ar_chat_staff_push') { assert.equal(u.searchParams.get('endpoint'), 'eq.https://fcm.example/me'); return new Response(JSON.stringify(known ? [{ user_id: who }] : [])); }
       if (u.pathname === '/rest/v1/ar_documents') {
         assert.equal(who, OWNER, 'the invoice photos are the owner\'s: a staff phone never asks');
@@ -179,6 +180,13 @@ const assert = require('node:assert/strict'), path = require('node:path'), crypt
   assert.equal(b.tab, 'care', 'a customer who wrote after the photos comes first');
   b = await (await what(fake3({ who: STAFF, customer: { name: 'سامية', last_at: t1 } }))).json();
   assert.equal(b.tab, 'care', 'a staff phone is never told about the invoices');
+  // since 2026-12-01 every user may save his phone: no chat names for who has no such section, nor for a stopped one
+  for (const staff of [{ active: true, perms: ['photos', 'expiry'] }, { active: false, perms: ['care', 'read'] }, null]) {
+    b = await (await what(fake3({ who: STAFF, staff, warehouse: { supplier: 'مخزن تجربة', last_at: t2 }, customer: { name: 'سامية', last_at: t2 } }))).json();
+    assert.deepEqual(b, { title: 'صيدلية عسكر', body: 'فيه جديد في السيستم', tab: '' });
+  }
+  b = await (await what(fake3({ who: STAFF, staff: { active: true, perms: ['read'] }, warehouse: { supplier: 'مخزن تجربة', last_at: t1 }, customer: { name: 'سامية', last_at: t2 } }))).json();
+  assert.equal(b.tab, 'read', 'only the section the user has');
   // a push address the pharmacy never saved: nothing said
   assert.equal((await what(fake3({ known: false }))).status, 404);
   assert.equal((await F.handle(req({ action: 'what', endpoint: 'http://x' }, null), env, fake3())).status, 400);

@@ -255,6 +255,8 @@
     busy = true;
     try {
       if (root.AskerAlerts) await root.AskerAlerts.load(false);
+      root.AskerAlerts?.refreshPrepared?.();
+      root.AskerWorkAlerts?.check();
       const now = await measure();
       if (!now) return;
       counts = { ...counts, ...now };
@@ -300,10 +302,17 @@
     if (app) new MutationObserver(() => { if (!app.classList.contains('hidden')) tick(); }).observe(app, { attributes: true, attributeFilter: ['class'] });
     timer = setInterval(tick, 60e3);
     // a tap on a notification while the bot is open: the worker says which section
-    try { navigator.serviceWorker?.addEventListener('message', (e) => { const t = e.data && e.data.tab; if (t && /^[a-z]+$/.test(t)) root.AskerApp?.showTab?.(t); }); } catch (e) {}
+    const openAt = (t, view) => { root.AskerApp?.showTab?.(t); if (t === 'expiry' && view && /^[a-z]+$/.test(view)) setTimeout(() => root.AskerAlerts?.show(view), 0); };
+    try {
+      navigator.serviceWorker?.addEventListener('message', (e) => {
+        const d = e.data || {};
+        if (d.work) root.AskerWorkAlerts?.check();
+        if (d.tab && /^[a-z]+$/.test(d.tab)) openAt(d.tab, d.view);
+      });
+    } catch (e) {}
     // opened from a notification: ?tab=…
-    const tab = new URLSearchParams(location.search).get('tab');
-    if (tab && /^[a-z]+$/.test(tab)) setTimeout(() => { root.AskerApp?.showTab?.(tab); history.replaceState(null, '', location.pathname); }, 600);
+    const query = new URLSearchParams(location.search), tab = query.get('tab');
+    if (tab && /^[a-z]+$/.test(tab)) setTimeout(() => { openAt(tab, query.get('view')); history.replaceState(null, '', location.pathname); }, 600);
     drawSettings();
     tick();
   }

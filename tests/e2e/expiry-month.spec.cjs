@@ -54,3 +54,43 @@ run('Expiry month: an older file with a waiting store batch never counts it',asy
  assert.ok(!/EXAMPLE ONLY WAITING/.test(all),'only in a waiting store: not on the list');
  assert.match(all,/EXAMPLE ZETA 30 TAB 1 /,'ZETA: its 1 box of the default store, not 9');
 });
+// «✅ تم التحضير» (owner 2026-12-01: «تجهيز الاكسبير كل صنف تحت زر تم التحضير يدوس عليه يبعتلى»): under each line, the counter, «تراجع»
+const fakeMark=()=>{window.__fakeRpcs={...(window.__fakeRpcs||{}),ar_expiry_mark:(a)=>{const t=window.__tables.ar_expiry_done||(window.__tables.ar_expiry_done=[]);const i=t.findIndex(r=>r.item_id===a.p_item&&r.ym===a.p_ym);
+ if(a.p_on&&i<0)t.push({item_id:a.p_item,ym:a.p_ym,name:a.p_name,done_by:'u1',done_by_name:'موظف تجربة',done_at:new Date().toISOString()});if(!a.p_on&&i>=0&&t[i].done_by==='u1')t.splice(i,1);
+ const r=t.find(x=>x.item_id===a.p_item&&x.ym===a.p_ym);return {ok:true,done:!!r,by:r?r.done_by_name:null,by_id:r?r.done_by:null,at:r?r.done_at:null}}}};
+run('Expiry month: «تم التحضير» under each line, the counter and the undo',async({page})=>{
+ await page.evaluate(fakeMark);
+ await open(page,file());
+ await page.waitForSelector('#alExpiry [data-al-done]');
+ assert.equal(await page.$$eval('#alExpiry > .al-item [data-al-done]',b=>b.length),4,'a button under each line of the month');
+ assert.equal((await text(page,'#alExpiry .al-count')),'اتحضّر 0 من 4');
+ await page.click('#alExpiry [data-al-done="802|2026-11"]');
+ await page.waitForSelector('#alExpiry [data-al-undo="802|2026-11"]');
+ assert.equal(await text(page,'#alExpiry .al-count'),'اتحضّر 1 من 4');
+ assert.match(await text(page,'#alExpiry .al-mrow.al-ok'),/EXAMPLE ALFA CAP .*✓ تم التحضير · موظف تجربة · \d{1,2}:\d{2} [صم] تراجع/);
+ const sent=await page.evaluate(()=>window.__fakeWrites.filter(w=>w.rpc==='ar_expiry_mark').map(w=>w.args));
+ assert.deepEqual(sent,[{p_item:802,p_ym:'2026-11',p_name:'EXAMPLE ALFA CAP',p_on:true}]);
+ await page.click('#alExpiry [data-al-undo="802|2026-11"]');
+ await page.waitForSelector('#alExpiry [data-al-done="802|2026-11"]');
+ assert.equal(await text(page,'#alExpiry .al-count'),'اتحضّر 0 من 4');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'no side scroll on a phone');
+});
+run('A user with «الصلاحيات»: the alerts button on his home, another user\'s mark has no undo, a new alert is said',async({page})=>{
+ await page.evaluate((f)=>localStorage.setItem('__fakeTables',JSON.stringify({ar_staff:[{user_id:'u1',name:'موظف تجربة',perms:['expiry'],active:true}],
+  ar_expiry_done:[{item_id:801,ym:'2026-11',done_by:'u2',done_by_name:'زميل تجربة',done_at:'2026-11-27T10:00:00Z'}],
+  ar_work_alerts:[{id:3,kind:'expiry',say:'كشف تجربة جاهز',created_at:new Date().toISOString()}]})),null);
+ await page.reload();
+ await page.waitForFunction(()=>document.documentElement.classList.contains('staff'));
+ await page.click('[data-group="home"]');
+ await page.waitForSelector('#staffHomePanel [data-work-push]');
+ await page.evaluate(()=>{window.__said=[];window.speechSynthesis.speak=(x)=>window.__said.push(x.text);localStorage.removeItem('asker-work-seen');return window.AskerWorkAlerts.check()});
+ await page.waitForFunction(()=>window.__said.includes('كشف تجربة جاهز'),null,{timeout:8000});
+ await page.evaluate(fakeMark);
+ await page.evaluate((o)=>{window.__storage['alerts/expiry.json']=JSON.stringify(o)},file());
+ await page.evaluate(()=>window.AskerAlerts.load(true));
+ await page.click('[data-group="purchases"]');await page.click('[data-pgroup="stock"]');await page.click('[data-tab="expiry"]');await page.click('#alViews [data-al-view="expired"]');
+ await page.waitForSelector('#alExpiry [data-al-done]');
+ assert.match(await text(page,'#alExpiry .al-mrow.al-ok'),/EXAMPLE ZETA 30 TAB .*✓ تم التحضير · زميل تجربة · /);
+ assert.equal(await page.$('#alExpiry [data-al-undo]'),null,'only the one who marked it takes it back');
+ await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
+});
