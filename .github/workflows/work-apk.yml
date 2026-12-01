@@ -1,0 +1,125 @@
+# Builds «تنبيهات الشغل» (work-android/), the small Android app of the pharmacy's users that SAYS a work alert even with the system closed
+# (owner 2026-12-01). Tested here: the plain rules (JUnit) and a real Android emulator (an alert handed over like Google's push shows and is
+# spoken, repeats are ignored, the system's join link is answered). The finished APK is attached to a pre-release «work-build» as
+# asker-work.apk, with asker-work.json (its build number) that the app reads to say a newer one exists.
+# Google's push settings come from work-android/google-services.json (public values); without it the app builds and says push is not set up.
+name: work-apk
+on:
+  push:
+    branches: [main, 'work-**']
+    paths:
+      - 'work-android/**'
+      - '.github/workflows/work-apk.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '47 4 * * 1'   # weekly: touch the signing key's cache so GitHub never evicts it (a new key would stop the app from updating in place)
+permissions:
+  contents: write
+concurrency:
+  group: work-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        id: ks
+        with:
+          path: ~/work.keystore
+          key: work-keystore-v1
+      - run: echo "signing key cache hit = ${{ steps.ks.outputs.cache-hit }}"
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Signing key (cached)
+        id: ks
+        uses: actions/cache@v4
+        with:
+          path: ~/work.keystore
+          key: work-keystore-v1
+      - name: Make the signing key
+        if: steps.ks.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -keystore ~/work.keystore -storepass work-sideload -keypass work-sideload -alias work -keyalg RSA -keysize 2048 -validity 9125 -dname "CN=Asker Pharmacy Work Alerts Key"
+      - name: Test and build
+        working-directory: work-android
+        env:
+          WORK_KEYSTORE: /home/runner/work.keystore
+          WORK_KS_PASS: work-sideload
+        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+      - name: Show the errors (on failure)
+        if: failure()
+        run: |
+          grep -E '^e: |error:|FAILED|What went wrong|Could not|Unresolved|AAPT' /tmp/build.log | head -40 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+      - name: What is inside the APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=work-android/app/build/outputs/apk/release/app-release.apk
+          ls -l "$APK"; sha256sum "$APK"
+          "$BT/apksigner" verify --print-certs "$APK" | head -5
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package|sdkVersion|uses-permission|launchable-activity|application-label:" | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-apk-release
+          path: work-android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-apk-debug
+          path: work-android/app/build/outputs/apk/debug/app-debug.apk
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: work-apk-debug
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash work-android/ci/smoke.sh apk/app-debug.apk
+  publish:
+    needs: [build, smoke]
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: work-apk-release
+          path: apk
+      - name: Attach to the pre-release «work-build»
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apk/app-release.apk asker-work.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          LINE=$("$BT/aapt2" dump badging asker-work.apk | grep -E "^package")
+          CODE=$(echo "$LINE" | sed -E "s/.*versionCode='([0-9]+)'.*/\1/")
+          NAME=$(echo "$LINE" | sed -E "s/.*versionName='([^']*)'.*/\1/")
+          SIZE=$(stat -c %s asker-work.apk); SHA=$(sha256sum asker-work.apk | cut -d' ' -f1)
+          printf '{"code":%s,"name":"%s","size":%s,"sha256":"%s"}\n' "$CODE" "$NAME" "$SIZE" "$SHA" > asker-work.json
+          cat asker-work.json
+          gh release view work-build --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create work-build --repo "$GITHUB_REPOSITORY" --prerelease --title "Work alerts (users)" --notes "«تنبيهات الشغل»: the pharmacy users' Android app that says a work alert out loud. Built and tested by the work-apk workflow; the assets are replaced by each build."
+          gh release upload work-build asker-work.apk --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload work-build asker-work.json --clobber --repo "$GITHUB_REPOSITORY"

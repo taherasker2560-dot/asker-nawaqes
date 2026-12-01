@@ -20,7 +20,14 @@
   }
   // an iPhone gets web push only for a page added to the home screen
   const iosNotInstalled = (ua, standalone) => /iPhone|iPad|iPod/.test(String(ua || '')) && !standalone;
-  const api = { NEEDS, wants, toSay, iosNotInstalled };
+  // «📢 التنبيه الناطق» (owner 2026-12-01, «ا»): the Android app «تنبيهات الشغل» (work-android/) says the alert with the system closed. The button opens its
+  // join link with a one-time code; with no app Chrome follows the fallback and downloads it. Off until Google's push is set up for it (APP_READY).
+  const APP_READY = false;
+  const APP_APK = 'https://github.com/taherasker2560-dot/asker-nawaqes/releases/download/work-build/asker-work.apk';
+  const isAndroid = (ua) => /Android/i.test(String(ua || ''));
+  const appLink = (code) => /^[0-9a-f]{32}$/.test(String(code || ''))
+    ? `intent://pair?c=${code}#Intent;scheme=askerwork;package=com.askerpharmacy.work;S.browser_fallback_url=${encodeURIComponent(APP_APK)};end` : '';
+  const api = { NEEDS, wants, toSay, iosNotInstalled, isAndroid, appLink, APP_READY };
   root.AskerWorkAlertsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -39,6 +46,8 @@
   const canPush = () => 'serviceWorker' in navigator && 'PushManager' in root && 'Notification' in root;
   const keyBytes = (b) => Uint8Array.from(atob(String(b).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(b).length + 3) % 4)), (c) => c.charCodeAt(0));
   let state = '', checking = false;   // '' not looked yet, 'off', 'busy', 'on', 'bad' (refused or failed), 'no' (this phone cannot)
+  let appPhones = null, appMsg = '';  // how many of his phones have the app (null = unknown), and the last word about joining
+  const appShown = () => (APP_READY || root.__askerWorkAppReady === true) && isAndroid(navigator.userAgent);
 
   async function reg() {
     const r = (await navigator.serviceWorker.getRegistration('ar/')) || (await navigator.serviceWorker.register('ar/sw.js', { scope: 'ar/' }));
@@ -58,7 +67,18 @@
       if (sub && Notification.permission === 'granted') { state = 'on'; save(sub.endpoint).catch(() => null); } // keeps it fresh (and under this account)
       else state = 'off';
     } catch (e) { state = 'off'; }
+    if (appShown()) { try { const { data, error } = await db().rpc('ar_work_my_devices'); if (!error && Number.isFinite(Number(data))) appPhones = Number(data); } catch (e) {} }
     draw();
+  }
+  async function joinApp() {
+    appMsg = 'بيجهّز التطبيق…'; draw();
+    try {
+      const { data, error } = await db().rpc('ar_work_pair_new');
+      const link = !error && data && data.ok ? appLink(data.code) : '';
+      if (!link) throw new Error('code');
+      appMsg = 'لو التطبيق مش متسطّب هيتنزّل ملفه: سطّبه، وارجع دوس الزرار ده تاني.'; draw();
+      root.location.href = link;
+    } catch (e) { appMsg = 'ما قدرتش أجهّز التوصيل. جرّب تاني.'; draw(); }
   }
   async function turnOn() {
     state = 'busy'; draw();
@@ -78,11 +98,15 @@
     if (!box) return;
     if (!mine()) { box.innerHTML = ''; return; }
     if (iosNotInstalled(navigator.userAgent, standalone())) { box.innerHTML = '<p class="hint">على الآيفون: ضيف السيستم للشاشة الرئيسية الأول (زرار المشاركة ← «إضافة إلى الشاشة الرئيسية»)، وافتحه من هناك، وبعدين شغّل التنبيهات.</p>'; return; }
-    box.innerHTML = state === 'off' ? BUTTON
+    const app = !appShown() ? '' : '<div class="stf-app">' +
+      (appPhones ? `<p class="hint">📢 التنبيه الناطق متوصل على <bdi>${appPhones}</bdi> موبايل.</p>` : '') +
+      '<button type="button" class="secondary stf-push-btn" data-work-app>📢 التنبيه الناطق (تطبيق أندرويد)</button>' +
+      '<p class="hint">بيقول التنبيه بصوت حتى والسيستم مقفول.</p>' + (appMsg ? `<p class="status">${appMsg}</p>` : '') + '</div>';
+    box.innerHTML = (state === 'off' ? BUTTON
       : state === 'busy' ? '<p class="status">بيشغّل التنبيهات…</p>'
         : state === 'on' ? '<p class="hint">🔔 تنبيهات الشغل شغالة على الموبايل ده.</p>'
           : state === 'bad' ? '<p class="status bad">التنبيهات ما اشتغلتش. اسمح للسيستم بالإشعارات من إعدادات الموبايل وجرّب تاني.</p>' + BUTTON
-            : state === 'no' ? '<p class="hint">الموبايل ده مابيدعمش إشعارات السيستم.</p>' : '';
+            : state === 'no' ? '<p class="hint">الموبايل ده مابيدعمش إشعارات السيستم.</p>' : '') + app;
   }
   function fill() {
     // staff.js draws the home first and ar/ is read after it: wait a turn
@@ -116,6 +140,10 @@
     } catch (e) {
     } finally { checking = false; }
   }
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-work-push]')) turnOn(); });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest) return;
+    if (e.target.closest('[data-work-push]')) turnOn();
+    if (e.target.closest('[data-work-app]')) joinApp();
+  });
   root.AskerWorkAlerts = { fill, check };
 })(typeof window === 'undefined' ? globalThis : window);
