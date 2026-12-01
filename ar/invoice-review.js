@@ -157,10 +157,14 @@
   const buyOf = (list, r) => buyStops(list).find((s) => buyRef(s).card === String(r && r.id)) || null;
   const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : pad(d.getHours() % 12 || 12) + ':' + pad(d.getMinutes()) + (d.getHours() < 12 ? ' ص' : ' م'); };
   // ---- «صور الأصناف» (owner 2026-11-27: «أي صنف ملوش صورة… أو صورته مش تمام أول ما يدخل مشتريات تطلب صورته» → «تطلبها في مراجعة المشتريات») ----
+  // a «بالقيمة» PMM paper (2026-12-01, his «ا»): only its value goes into PharmaFly (item 1) and is returned on Pharma Mall, so none of its items is asked a photo
+  // and none goes to «صور مطلوبة» (two did, from card 87, and he took them off by hand). An Ibn Sina paper marked PMM is entered with its items: no tag on it.
+  const byValue = (r) => /PMM|BMM/i.test(String((r && r.supplier) || ''));
   // the invoice's items (each once; a new item without a card yet has its own box photo; a rejected line goes back) whose photo is missing ('none') or is one nobody of ours chose ('net').
   // stateOf(id) = AskerItemMedia.photoState; the internet ones are asked only once «تمام» can be kept (canConfirm: after migration 202611271000)
   // heldOf(id) = someone already sent a photo that waits for his yes (ar/photo-want.js, owner 2026-11-27 night): nothing is asked of it again, the card only says it waits
   function picNeeds(r, stateOf, canConfirm, heldOf) {
+    if (byValue(r)) return { none: [], net: [], held: [], n: 0 };
     const none = [], net = [], held = [], seen = new Set();
     for (const l of linesOf(r)) {
       const id = l && Number(l.id);
@@ -172,7 +176,7 @@
     }
     return { none, net, held, n: none.length + net.length };
   }
-  const api = { isDoc, docRows, shortDay, picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
+  const api = { isDoc, docRows, shortDay, byValue, picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
   root.AskerInvReviewLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -414,7 +418,7 @@
   // the invoice's items whose photo a person chose or kept: nothing is asked of them, but he can put a wrong one on the list too («لو صورتها مش مظبوطه او غلط»)
   const fineOf = (r) => {
     const M = media(), out = [], seen = new Set();
-    if (!M || !wantList()) return out;
+    if (!M || !wantList() || byValue(r)) return out;
     for (const l of linesOf(r)) {
       const id = l && Number(l.id);
       if (!(id > 0) || seen.has(id) || rejected(r, l)) continue;
@@ -705,7 +709,7 @@
       if (force || (sig !== before && !typingNow())) draw();
       say('');
       // the items with no photo go to «📷 صور مطلوبة» by themselves (not waited for: the invoices never wait for it)
-      root.AskerPhotoWant?.noteReviews?.(next);
+      root.AskerPhotoWant?.noteReviews?.(next.filter((r) => !byValue(r)));
     } catch (e) {
       say('مقدرتش أجيب الفواتير المتجهزة: ' + (e.message || e), 'bad');
     } finally { loading = false; }
