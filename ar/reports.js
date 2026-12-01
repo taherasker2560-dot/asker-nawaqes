@@ -11,7 +11,7 @@
     doc: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5', clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18', pill: 'M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7zM8.5 8.5l7 7',
     users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18 14a6 6 0 0 1 4 7', box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
     season: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8', back: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2', find: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3',
-    swap: 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4', fresh: 'M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11', inbox: 'M4 14h5l1.5 2.5h3L15 14h5M4 14l2-9h12l2 9v5H4z',
+    swap: 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4', fresh: 'M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11', inbox: 'M4 14h5l1.5 2.5h3L15 14h5M4 14l2-9h12l2 9v5H4z', claim: 'M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4',
   };
   // a card: tab = the screen that holds the report (ar/app.js showTab); chip = the customers' filter it opens on; ve = the view inside the suppliers (list = their list, find = «الصنف ده جه من مين»);
   // anchor = the block to scroll to (open = a folded block is opened)
@@ -37,6 +37,8 @@
       { id: 'expiry', tab: 'expiry', name: 'الصلاحيات', desc: 'منتهي وقرب ينتهي', ic: 'clock' },
       { id: 'season', tab: 'short', anchor: 'seasonBox', open: true, name: 'قبل الموسم', desc: 'اللي بيعه بيزيد', ic: 'season' }]],
     ['المشتريات والموردين', [
+      // «🧾 مطالبات وكشوف الشركات» (ar/claims.js, owner 2026-12-01): the centers' claims and the warehouses' statements against PharmaFly, one row each; a screen of its own
+      { id: 'claims', tab: 'claims', name: 'مطالبات وكشوف الشركات', desc: 'مراجعة والإكسباير', ic: 'claim' },
       // «↩️ المرتجعات المطلوبة» (owner 2026-11-28: «جهز الريبورت على طول بعدها … بالحاجات اللي هتترجع»): the items he marked «↩️ رجّعه» / «↩️ إرجاع», by supplier, where each stands in
       // PharmaFly, the statement for the staff; the list «↩️ مرتجعات» of «الصلاحيات» (ar/return-marks.js), open the moment he presses the button
       { id: 'retmarks', tab: 'expiry', alview: 'returns', name: 'المرتجعات المطلوبة', desc: 'هتترجع وحالتها', ic: 'back' },
@@ -47,7 +49,7 @@
   ];
   const ALL = GROUPS.flatMap((g) => g[1]);
   // the reports that are screens of their own: they live only on this page, so «‹ التقارير» is on top of them however they were opened
-  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems'];
+  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems', 'claims'];
   const showBack = (tab, from) => OWN.includes(tab) || (!!from && tab === from);
   const WORDS = ['📊 التقارير', '‹ التقارير', ...GROUPS.map((g) => g[0]), ...ALL.flatMap((r) => [r.name, r.desc])];
   const api = { GROUPS, ALL, OWN, ICONS, WORDS, showBack };
