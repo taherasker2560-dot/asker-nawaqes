@@ -140,12 +140,12 @@ assert.deepEqual(require('../ar/invoice-review.js').picNeeds(pr, stOf, false).ne
 assert.equal(require('../ar/invoice-review.js').picNeeds(pr, () => null, true).n, 0, 'nothing is asked before the photos are read');
 // 2026-12-01: a recorded return notice / combined return (owner: «مش باين فى السيستم انه اتعمل زى الفاتورة»). Only an entered card marked 'doc' is one; it says
 // «اتسجّل ✓», is listed with the finished ones, never counts as waiting, asks no photo, and shows the documents it made
-const doc = row({ id: 900, status: 'entered', supplier: 'إشعار مرتجع · رضا عطية', doc_no: 'إشعار 9001', paper_date: '2026-11-30', total: 40.6, lines: [], result: { kind: 'doc', docs: [{ t: 'فاتورة على فارما مول', no: '12/26/1' }, { t: 'مرتجع على رضا', no: '12/26/9001' }, { t: '', no: 'x' }, null] } });
+const doc = row({ id: 900, status: 'entered', supplier: 'إشعار مرتجع · مورد مثال', doc_no: 'إشعار 9001', paper_date: '2026-11-30', total: 40.6, lines: [], result: { kind: 'doc', docs: [{ t: 'فاتورة على مورد تاني', no: '12/26/900' }, { t: 'مرتجع على مورد مثال', no: '12/26/9001' }, { t: '', no: 'x' }, null] } });
 assert.equal(L.isDoc(doc), true);
 assert.equal(L.isDoc(row({ result: { kind: 'doc' } })), false, 'only once it is recorded');
 assert.equal(L.isDoc(row({ status: 'entered' })), false);
 assert.deepEqual(L.chip(doc), { t: 'اتسجّل ✓', kind: 'good' });
-assert.deepEqual(L.docRows(doc).map((d) => d.no), ['12/26/1', '12/26/9001']);
+assert.deepEqual(L.docRows(doc).map((d) => d.no), ['12/26/900', '12/26/9001']);
 assert.deepEqual(L.docRows(row()), []);
 assert.equal(L.shortDay('2026-11-30'), '30/11');
 assert.equal(L.shortDay('٣٠/١١'), '٣٠/١١', 'another shape is shown as it is');
