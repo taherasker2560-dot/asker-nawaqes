@@ -160,7 +160,8 @@
     const label = (t) => { const b = document.querySelector(`.subbar [data-tab="${t}"]`); return b ? b.textContent.trim() : t === 'care' ? 'رسايل العملاء' : t; };
     box.innerHTML = `<h2>أهلاً <span class="notr">${esc(me.name)}</span></h2>` +
       (tabs.length ? tabs.map((t) => `<button type="button" class="stf-big" data-stf-go="${t}"><i aria-hidden="true">${ICON[t] || '•'}</i><span>${esc(label(t))}</span></button>`).join('')
-        : '<p class="hint">لسه مفيش أقسام مفتوحة لك. كلّم صاحب الصيدلية.</p>');
+        : '<p class="hint">لسه مفيش أقسام مفتوحة لك. كلّم صاحب الصيدلية.</p>') + '<div id="workPush" class="stf-push"></div>';
+    root.AskerWorkAlerts?.fill();
   }
 
   // ---------- 3) the owner: ⚙️ ← الموظفين ----------
@@ -351,5 +352,5 @@
   }
   bind();
   linkLogin();
-  root.AskerStaff = { check, isStaff, can, myId: () => (me && !me.preview ? me.user_id : null), fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '', reload: loadAdmin };
+  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '', reload: loadAdmin };
 })(typeof window === 'undefined' ? globalThis : window);

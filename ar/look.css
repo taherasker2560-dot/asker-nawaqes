@@ -1574,6 +1574,9 @@ html.staff-off .bottomnav, html.staff-off .subbar { display: none !important; }
 .staff-home h2 { margin: 0 0 12px; }
 .stf-big { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; margin: 0 0 10px; padding: 14px 16px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--sh-1); font-size: 18px; font-weight: 800; text-align: start; }
 .stf-big i { font-style: normal; font-size: 26px; }
+/* «شغّل تنبيهات الشغل» under the staff member's home (2026-12-01) */
+.stf-push { margin-top: 6px; }
+.stf-push-btn { display: block; width: 100%; }
 .install-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh-1); font-weight: 700; }
 .install-bar span { flex: 1; }
 .install-bar button { margin: 0; min-height: 36px; }
@@ -2947,3 +2950,9 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 .al-months { display: flex; gap: 8px; margin: 4px 0 8px; }
 .al-months > button { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
 .al-stmt-btn { display: block; width: 100%; margin: 4px 0 10px; }
+/* «✅ تم التحضير» under each line of the month (2026-12-01) */
+.al-count { display: inline-block; margin: 2px 0 6px; padding: 3px 12px; border: 1px solid color-mix(in srgb, #217bab 28%, #fff); border-radius: 99px; color: #175678; font-weight: 700; }
+.al-prep { margin-top: 8px; }
+.al-prep .al-go { width: auto; padding: 7px 18px; border: 1px solid #217bab; border-radius: 14px; background: #ebf4f9; color: #175678; font-weight: 700; }
+.al-done { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; background: #e8f6ee; color: #17663a; }
+.al-done .al-undo { width: auto; flex: 0 0 auto; padding: 2px 6px; border: 0; background: none; color: #55606b; font-size: 13px; text-decoration: underline; }
