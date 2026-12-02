@@ -28,7 +28,7 @@ run('Claims: the card is the first of «المشتريات والموردين»;
  // the filter and the two captions
  assert.deepEqual(await all(page,'#claimsMain .cl-seg button'),['الكل','مراكز التوزيع','المخازن']);
  assert.equal(await page.$eval('[data-cl-f="all"]',(b)=>b.classList.contains('on')),true);
- assert.deepEqual(await all(page,'#claimsMain .cl-cap'),['مراكز التوزيع · بتتبعت صور في الجروب','المخازن · PDF في الجروب · مراجعة بس (مفيش مرتجع إكسباير)']);
+ assert.deepEqual(await all(page,'#claimsMain .cl-cap'),['مراكز التوزيع · بتتبعت صور في الجروب','المخازن · كشف حساب وبيان مرتجعات · مراجعة بس (مفيش مرتجع إكسباير)']);
  // one row each, in the file's order; the chips; the figures on the left
  await rowsAre(page,4);
  assert.deepEqual(await all(page,'#claimsMain .cl-row .rep-h b'),['فارما أوفرسيز · فارما 1','ابن سينا · IBN SINA','فارما أوفرسيز · فارما 2','A M group · AMG']);
@@ -56,11 +56,18 @@ run('Claims: the card is the first of «المشتريات والموردين»;
  assert.equal(await page.$eval('[data-cl-f="center"]',(b)=>b.classList.contains('on')&&b.getAttribute('aria-pressed')==='true'),true);
  assert.deepEqual(await openRows(page),['ph-2271-20261117'],'the open row stays open');
  await page.click('[data-cl-f="warehouse"]');await rowsAre(page,1);
- assert.deepEqual(await all(page,'#claimsMain .cl-cap'),['المخازن · PDF في الجروب · مراجعة بس (مفيش مرتجع إكسباير)']);
- // the warehouse: the three groups, the entries, the balances, the review-only line, never the expiry
+ assert.deepEqual(await all(page,'#claimsMain .cl-cap'),['المخازن · كشف حساب وبيان مرتجعات · مراجعة بس (مفيش مرتجع إكسباير)']);
+ // the warehouse: invoices, returns (folded), payments, how the difference adds up, the review-only line, never the expiry
  await page.click('[data-cl="wh-AMG-20261130"] summary');
  const wh='[data-cl="wh-AMG-20261130"]';
- assert.deepEqual(await all(page,wh+' .rep-ln'),['الفواتير عندهم مش عندنا 1 223012 · 10/11 · 1,149.15 عندنا مش عندهم 1 224001 · 12/11 · 310.00 القيمة مختلفة 1 223500 · 11/11 · 420.00 عندهم · 402.00 عندنا','المرتجعات عندنا مش عندهم 1 11/26/9 · 20/11 · 95.00','المدفوعات ✓ مفيش فروق']);
+ assert.deepEqual(await all(page,wh+' .rep-ln'),['الفواتير 11 من 12 عندهم مش عندنا 1 223012 · 10/11 · 1,149.15 عندنا مش عندهم 1 224001 · 12/11 · 310.00 القيمة مختلفة 1 223500 · 11/11 · 420.00 عندهم · 402.00 عندنا رقمها مكتوب غلط عندنا والقيمة مطابقة: 2 اتدخلت بعد تاريخ الكشف: 1 مكررة اتشالت من رصيدك 1 11/26/224100 · 13/11 · 75.00',
+  'المرتجعات اطلبها من المندوب 1 · 40.00 EXAMPLE OLD SYRUP · 2/10 · × 1 · 40.00 لسه عندك، جهّزها للمندوب 1 · 95.00 EXAMPLE NEW 20TAB · 25/11 · × 2 · 95.00 خصموها ومش مسجلة عندنا 1 · 33.50 صنف مثال · 18/11 · × 1 · 33.50 العدد أو السعر مختلف 1 EXAMPLE PAIR CREAM · عندهم × 3 90.00 · عندنا × 1 30.00',
+  'المدفوعات ✓ مفيش فروق · 5,000.00',
+  'الفرق جاي من من قبل أول الكشف · +15.25 فواتير عندهم مش عندنا · +1,149.15 فواتير عندنا مش في كشفهم · −310.00 مرتجعات ما خصموهاش · +135.00 خصموها ومش مسجلة عندنا · −33.50 فرق العدد أو السعر في المرتجعات · −60.00']);
+ assert.deepEqual(await page.$$eval(wh+' .cl-more',(d)=>d.map((x)=>x.open)),[false,false,false,false],'the long lists start folded');
+ await page.click(wh+' .cl-more summary >> nth=1');
+ assert.deepEqual(await page.$$eval(wh+' .cl-more',(d)=>d.map((x)=>x.open)),[false,true,false,false]);
+ assert.deepEqual(await openRows(page),['wh-AMG-20261130'],'opening a list does not close its row');
  assert.equal(await txt(page,wh+' .rep-note:last-child'),'القرار في أي فرق بتاعك: ما بعدّلش حاجة في فارمافلاي.');
  assert.equal(await page.$eval(wh,(x)=>x.textContent.includes('إكسباير')),false,'a warehouse row never speaks of expiry returns');
  assert.equal(await page.$eval(wh+' .rep-note .notr',(x)=>x.textContent),'مثال: ملاحظة بنص حر من اللاب','the laptop\'s own text, as it is');
