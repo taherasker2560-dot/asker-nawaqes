@@ -21,8 +21,13 @@
   const EXPIRY_STATES = ['none', 'entered', 'ready', 'mismatch', 'waiting_store'];
   const NOTE_TYPES = ['good', 'warn', 'bad', 'plain'];
   const FILTERS = [['all', 'الكل'], ['center', 'مراكز التوزيع'], ['warehouse', 'المخازن']];
-  const CAPTIONS = { center: 'مراكز التوزيع · بتتبعت صور في الجروب', warehouse: 'المخازن · PDF في الجروب · مراجعة بس (مفيش مرتجع إكسباير)' };
+  const CAPTIONS = { center: 'مراكز التوزيع · بتتبعت صور في الجروب', warehouse: 'المخازن · كشف حساب وبيان مرتجعات · مراجعة بس (مفيش مرتجع إكسباير)' };
   const GROUP_CAPS = { theirs: 'عندهم مش عندنا', ours: 'عندنا مش عندهم', diff: 'القيمة مختلفة' };
+  // a warehouse's returns (owner 2026-12-02: a recent return they have not credited is still in the pharmacy waiting for the rep; only an old one is asked for)
+  const RET_CAPS = { recent: 'لسه عندك، جهّزها للمندوب', old: 'اطلبها من المندوب', theyOnly: 'خصموها ومش مسجلة عندنا', pairs: 'العدد أو السعر مختلف' };
+  // how a warehouse's difference adds up (the laptop's codes, in this order; a code this page does not know is left out). A plus makes their balance higher than ours.
+  const BRIDGE = [['open', 'من قبل أول الكشف'], ['missing', 'فواتير عندهم مش عندنا'], ['value', 'فواتير قيمتها مختلفة'], ['extra', 'فواتير عندنا مش في كشفهم'], ['notCredited', 'مرتجعات ما خصموهاش'],
+    ['theyOnly', 'خصموها ومش مسجلة عندنا'], ['retValue', 'فرق العدد أو السعر في المرتجعات'], ['returns', 'فرق المرتجعات'], ['pay', 'فرق المدفوعات'], ['rest', 'قروش']];
   const REVIEW_ONLY = 'القرار في أي فرق بتاعك: ما بعدّلش حاجة في فارمافلاي.';
   const EMPTY = 'الصفحة محتاجة ملف المطالبات من اللاب: لسه ما وصلش.';
   const NONE_HERE = 'مفيش حاجة في القسم ده.';
@@ -34,6 +39,8 @@
   const entry = (x) => (x && typeof x === 'object' && str(x.no) ? { no: str(x.no), date: date(x.date), value: nnum(x.value) } : null);
   const diffEntry = (x) => (x && typeof x === 'object' && str(x.no) ? { no: str(x.no), date: date(x.date), theirs: nnum(x.theirs), ours: nnum(x.ours) } : null);
   const list = (a, f) => arr(a).map(f).filter(Boolean);
+  const retLine = (x) => (x && typeof x === 'object' && str(x.name) && nnum(x.value) != null ? { name: str(x.name), date: date(x.date), qty: nnum(x.qty), value: nnum(x.value), recent: x.recent === true } : null);
+  const pairLine = (x) => (x && typeof x === 'object' && str(x.name) && nnum(x.theirs) != null && nnum(x.ours) != null ? { name: str(x.name), theirQty: nnum(x.theirQty), ourQty: nnum(x.ourQty), theirs: nnum(x.theirs), ours: nnum(x.ours) } : null);
   function note(n) {
     if (!n || typeof n !== 'object') return null;
     const t = NOTE_TYPES.includes(n.t) ? n.t : 'plain', a = n.a && typeof n.a === 'object' ? n.a : {};
@@ -59,10 +66,16 @@
       o.gap = nnum(x.gap);
       o.disc = ds && isDate(ds.by) && nnum(ds.online) != null ? { by: String(ds.by), online: nnum(ds.online), cash: nnum(ds.cash), cheque: nnum(ds.cheque), saved: nnum(ds.saved) } : null;
     } else {
-      const f = x.files && typeof x.files === 'object' ? x.files : null, b = x.bal && typeof x.bal === 'object' ? x.bal : null;
+      const obj = (v) => (v && typeof v === 'object' ? v : null);
+      const f = obj(x.files), iv = obj(x.inv), rt = obj(x.ret), p = obj(x.pay), br = obj(x.bridge);
       o.files = f ? { statement: !!f.statement, returns: !!f.returns } : null;
-      o.bal = b && (nnum(b.theirs) != null || nnum(b.ours) != null) ? { theirs: nnum(b.theirs), ours: nnum(b.ours) } : null;
-      for (const k of ['inv', 'ret', 'pay']) { o[k + '_theirs'] = list(x[k + '_theirs'], entry); o[k + '_ours'] = list(x[k + '_ours'], entry); o[k + '_diff'] = list(x[k + '_diff'], diffEntry); }
+      o.bal = nnum(x.their) != null || nnum(x.ours) != null ? { theirs: nnum(x.their), ours: nnum(x.ours) } : null;
+      o.inv = iv ? { n: Math.max(0, num(iv.n)), of: Math.max(0, num(iv.of)), typos: Math.max(0, num(iv.typos)), later: Math.max(0, num(iv.later)) } : null;
+      o.inv_theirs = list(iv && iv.missing, entry); o.inv_ours = list(iv && iv.extra, entry); o.inv_diff = list(iv && iv.value, diffEntry); o.inv_fixed = list(iv && iv.fixed, entry);
+      o.ret = rt ? { has: !!rt.has, theirs: nnum(rt.theirs), ours: nnum(rt.ours) } : null;
+      o.notCredited = list(x.notCredited, retLine); o.theyOnly = list(x.theyOnly, retLine); o.pairs = list(x.pairs, pairLine);
+      o.pay = p && nnum(p.theirs) != null && nnum(p.ours) != null ? { theirs: nnum(p.theirs), ours: nnum(p.ours) } : null;
+      o.bridge = br ? BRIDGE.map(([k]) => ({ k, v: nnum(br[k]) })).filter((e) => e.v != null && Math.abs(e.v) >= 0.5) : [];
     }
     return o;
   }
@@ -188,21 +201,52 @@
     if (figured(it) && it.disc) out.push(noteP('good', `💰 ${sp(esc(discText(it.disc)))}`));
     return out.join('');
   }
-  // the three groups of a statement; a file that has not come says so instead of «no differences»
-  function whGroup(it, g, label, fileKey, missing) {
-    const th = it[g + '_theirs'], ou = it[g + '_ours'], df = it[g + '_diff'], late = it.files && !it.files[fileKey];
-    if (late) return ln(sp(label), `<small>${sp(missing)}</small>`);
-    if (!th.length && !ou.length && !df.length) return ln(`${sp(label)} ✓`, `<small>${sp('مفيش فروق')}</small>`);
-    return ln(sp(label), diffGroups(th, ou, df));
+  // the three parts of a statement: the invoices, the returns, the payments; a file that has not come says so instead of «no differences»
+  const sumOf = (l) => l.reduce((t, e) => t + e.value, 0);
+  const counting = (label, n) => `<small>${sp(label)} ${bdi(n)}</small>`;
+  function whInvoices(it) {
+    const label = 'الفواتير';
+    if (it.files && !it.files.statement) return ln(sp(label), `<small>${sp('كشف الحساب لسه ما وصلش')}</small>`);
+    const whole = !it.inv_theirs.length && !it.inv_ours.length && !it.inv_diff.length;
+    const head = `${sp(label)}${it.inv ? ` ${ok(`${bdi(it.inv.n)} ${sp('من')} ${bdi(it.inv.of)}`)}` : ''}${whole ? ' ✓' : ''}`;
+    const extra = [];
+    if (it.inv && it.inv.typos) extra.push(counting('رقمها مكتوب غلط عندنا والقيمة مطابقة:', it.inv.typos));
+    if (it.inv && it.inv.later) extra.push(counting('اتدخلت بعد تاريخ الكشف:', it.inv.later));
+    if (it.inv_fixed.length) extra.push(`<div class="cl-grp"><small class="cl-gh">${sp('مكررة اتشالت من رصيدك')} ${bdi(it.inv_fixed.length)}</small>${it.inv_fixed.map(entryHtml).join('')}</div>`);
+    return ln(head, (whole ? `<small>${sp('مفيش فروق')}</small>` : diffGroups(it.inv_theirs, it.inv_ours, it.inv_diff)) + extra.join(''));
+  }
+  const retHtml = (e) => `<div class="cl-ent"><span class="notr" dir="auto">${esc(e.name)}</span> · ${[e.date && bdi(shortD(e.date)), e.qty != null && bdi('× ' + fmtQty(e.qty)), money(e.value)].filter(Boolean).join(' · ')}</div>`;
+  const pairHtml = (e) => `<div class="cl-ent"><span class="notr" dir="auto">${esc(e.name)}</span> · ${sp('عندهم')} ${e.theirQty != null ? bdi('× ' + fmtQty(e.theirQty)) + ' ' : ''}${money(e.theirs)} · ${sp('عندنا')} ${e.ourQty != null ? bdi('× ' + fmtQty(e.ourQty)) + ' ' : ''}${money(e.ours)}</div>`;
+  const fmtQty = (q) => String(Math.round(q * 100) / 100);
+  // one folding group with how many and how much; closed, the long lists do not fill the phone
+  const fold = (it, key, rows, total, lineHtml) => (rows.length ? `<details class="cl-more"><summary><span>${RET_CAPS[key]}</span> ${bdi(rows.length)}${total != null ? ` · ${money(total)}` : ''}</summary>${rows.map(lineHtml).join('')}</details>` : '');
+  function whReturns(it) {
+    const label = 'المرتجعات', r = it.ret;
+    if (!r || !r.has) {
+      const totals = r && r.theirs != null && r.ours != null ? `<small>${sp('عندهم')} ${money(r.theirs)} · ${sp('عندنا')} ${money(r.ours)}</small>` : '';
+      return ln(sp(label), `<small>${sp('بيان المرتجعات لسه ما وصلش')}</small>${totals}`);
+    }
+    const recent = it.notCredited.filter((e) => e.recent), old = it.notCredited.filter((e) => !e.recent);
+    const groups = fold(it, 'old', old, sumOf(old), retHtml) + fold(it, 'recent', recent, sumOf(recent), retHtml) + fold(it, 'theyOnly', it.theyOnly, sumOf(it.theyOnly), retHtml) + fold(it, 'pairs', it.pairs, null, pairHtml);
+    return groups ? ln(sp(label), groups) : ln(`${sp(label)} ✓`, `<small>${sp('مفيش فروق')}</small>`);
+  }
+  function whPayments(it) {
+    const label = 'المدفوعات', p = it.pay;
+    if (!p) return ln(sp(label), `<small>${sp('كشف الحساب لسه ما وصلش')}</small>`);
+    if (Math.abs(p.theirs - p.ours) <= 1) return ln(`${sp(label)} ✓`, `<small>${sp('مفيش فروق')} · ${money(p.ours)}</small>`);
+    return ln(`${sp(label)} ⚠`, `<small>${sp('عندهم')} ${money(p.theirs)} · ${sp('عندنا')} ${money(p.ours)}</small>`);
+  }
+  function whBridge(it) {
+    if (!it.bridge.length) return '';
+    const label = Object.fromEntries(BRIDGE);
+    return ln(sp('الفرق جاي من'), it.bridge.map((e) => `<div class="cl-ent">${sp(label[e.k])} · ${bdi((e.v > 0 ? '+' : '−') + fmt(Math.abs(e.v)))}</div>`).join(''));
   }
   function warehouseBody(it) {
-    const out = [];
+    const out = [], worked = it.status !== 'waiting' && it.status !== 'unread';
     if (it.status === 'incomplete') out.push(noteP('warn', sp(esc(incompleteNote(it)))));
-    if (it.status !== 'waiting' && it.status !== 'unread') {
-      out.push(`<div class="rep-line">${whGroup(it, 'inv', 'الفواتير', 'statement', 'كشف الحساب لسه ما وصلش')}${whGroup(it, 'ret', 'المرتجعات', 'returns', 'بيان المرتجعات لسه ما وصلش')}${whGroup(it, 'pay', 'المدفوعات', 'statement', 'كشف الحساب لسه ما وصلش')}</div>`);
-    }
+    if (worked) out.push(`<div class="rep-line">${whInvoices(it)}${whReturns(it)}${whPayments(it)}${whBridge(it)}</div>`);
     out.push(notesHtml(it));
-    if (it.status !== 'waiting' && it.status !== 'unread') out.push(noteP('', sp(REVIEW_ONLY)));
+    if (worked) out.push(noteP('', sp(REVIEW_ONLY)));
     return out.join('');
   }
   const bodyHtml = (it) => (it.kind === 'center' ? centerBody(it) : warehouseBody(it));
@@ -256,7 +300,7 @@
     'الفواتير', 'المرتجعات', 'المدفوعات', 'من', 'كل فاتورة مطابقة بالرقم والقيمة لفارمافلاي', 'مفيش فروق', 'كشف الحساب لسه ما وصلش', 'بيان المرتجعات لسه ما وصلش',
     'الإشعارات', '15 إكسباير', '2 مرتجع سليم', 'الإكسباير', 'الإكسباير = مخزن الانتظار', 'بالظبط', 'الإكسباير مش زي مخزن الانتظار', 'في المطالبة:', 'نفس الأصناف والعدد',
     'جاهز يتدخل (المخزن مطابق للمطالبة)', 'مستني المخزن', '16 تشغيلة', '5 تشغيلات', '28 علبة', '5 علب',
-    'مرتجع الإكسباير اتدخل:', 'آخر مراجعة',
+    'مرتجع الإكسباير اتدخل:', 'آخر مراجعة', ...Object.values(RET_CAPS), ...BRIDGE.map((b) => b[1]), 'الفرق جاي من', 'رقمها مكتوب غلط عندنا والقيمة مطابقة:', 'اتدخلت بعد تاريخ الكشف:', 'مكررة اتشالت من رصيدك', 'عندهم', 'عندنا',
     // the sentences with figures inside, filled with an example so the test finds their English
     cutCode({ no: '', date: '2026-10-21', value: 483.5 }), cutCode({ no: '10/26/8823', date: '', value: null }), noticeDiff({ no: '8800000001', theirs: 510.1, ours: 510.14 }), noticeDiff({ no: '8800000001', theirs: 510.1, ours: null }), noticeDiff({ no: '8800000001', theirs: null, ours: 510.1 }), noticeDiff({ no: '8800000001', theirs: null, ours: null }),
     gapText(0.04), discText({ by: '2026-12-03', online: 49000.907, saved: 900.936 }), discText({ by: '2026-12-03', online: 49000.907, saved: null })];

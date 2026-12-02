@@ -23,7 +23,10 @@ assert.deepEqual(ph.notes, [{ t: 'warn', c: 'cut_code', a: { no: '10/26/770017',
 assert.equal(ib.net, null, 'a waiting row holds nothing else'); assert.equal(ib.pages, null); assert.equal(ib.inv, null);
 assert.deepEqual(wh.files, { statement: true, returns: true }); assert.deepEqual(wh.bal, { theirs: 125000.5, ours: 124800 });
 assert.deepEqual(wh.inv_theirs, [{ no: '223012', date: '2026-11-10', value: 1149.15 }]); assert.deepEqual(wh.inv_diff, [{ no: '223500', date: '2026-11-11', theirs: 420, ours: 402 }]);
-assert.deepEqual(wh.ret_ours.map((e) => e.no), ['11/26/9']); assert.deepEqual(wh.pay_theirs, []);
+assert.deepEqual(wh.inv, { n: 11, of: 12, typos: 2, later: 1 }); assert.deepEqual(wh.inv_fixed.map((e) => e.no), ['11/26/224100'], 'a list of one written as a bare object');
+assert.deepEqual(wh.notCredited.map((e) => [e.name, e.recent, e.value]), [['EXAMPLE NEW 20TAB', true, 95], ['EXAMPLE OLD SYRUP', false, 40]]); assert.equal(wh.theyOnly.length, 1); assert.equal(wh.pairs[0].theirQty, 3);
+assert.deepEqual(wh.pay, { theirs: 5000, ours: 5000 });
+assert.deepEqual(wh.bridge.map((e) => e.k), ['open', 'missing', 'extra', 'notCredited', 'theyOnly', 'retValue'], 'zero, piasters and an unknown code are left out; the order is the page\'s');
 assert.deepEqual(wh.notes, [{ t: 'plain', c: 'text', a: { text: 'مثال: ملاحظة بنص حر من اللاب' } }]);
 
 // ---- junk: nothing breaks, nothing is made up ----
@@ -34,8 +37,9 @@ assert.equal(one.items.length, 1); assert.equal(one.items[0].status, 'unread'); 
 assert.deepEqual(one.items[0].pages, { have: [1, 3], total: 4 }); assert.deepEqual(one.items[0].inv, { n: 0, of: 5 });
 // a bad entry in a list is dropped, a good one stays; numbers coerced; the same id twice is one row
 const mix = C.parse({ items: [
-  { id: 'a', kind: 'warehouse', company: 'مخزن مثال', status: 'diff', bal: { theirs: '10', ours: null }, inv_theirs: [{ no: '1', date: 'junk', value: '5' }, { date: '2026-01-01', value: 1 }, null, 'x', { no: 22, value: 'n/a' }],
-    inv_diff: { no: '9', theirs: 1, ours: '2' }, notes: [{ t: 'zzz', c: 'text', a: { text: ' hello ' } }, { t: 'good', c: 'brand_new_code', a: {} }, { c: 'text', a: {} }, { c: 'cut_code', a: {} }, 7, null] },
+  { id: 'a', kind: 'warehouse', company: 'مخزن مثال', status: 'diff', their: '10', ours: null, inv: { missing: [{ no: '1', date: 'junk', value: '5' }, { date: '2026-01-01', value: 1 }, null, 'x', { no: 22, value: 'n/a' }],
+    value: { no: '9', theirs: 1, ours: '2' } }, notCredited: [{ name: '', value: 1 }, { name: 'x' }, null], pay: { theirs: 'x', ours: 1 }, bridge: { open: 'abc' },
+    notes: [{ t: 'zzz', c: 'text', a: { text: ' hello ' } }, { t: 'good', c: 'brand_new_code', a: {} }, { c: 'text', a: {} }, { c: 'cut_code', a: {} }, 7, null] },
   { id: 'a', kind: 'center', company: 'مكرر' }] });
 assert.equal(mix.items.length, 1, 'the same id twice: the first');
 const w = mix.items[0];
@@ -43,7 +47,8 @@ assert.deepEqual(w.bal, { theirs: 10, ours: null }); assert.deepEqual(w.inv_thei
 assert.deepEqual(w.inv_diff, [{ no: '9', date: '', theirs: 1, ours: 2 }], 'a bare object is a list of one');
 assert.deepEqual(w.notes, [{ t: 'plain', c: 'text', a: { text: 'hello' } }], 'an unknown code, an empty text and a note with nothing to say are ignored; an unknown type is plain');
 assert.equal(w.files, null, 'no files information: nothing said about files');
-assert.equal(C.parse({ items: [{ id: 'z', kind: 'warehouse', company: 'x', bal: { theirs: null, ours: 'abc' } }] }).items[0].bal, null);
+assert.deepEqual(w.notCredited, []); assert.equal(w.pay, null); assert.deepEqual(w.bridge, []); assert.equal(w.ret, null);
+assert.equal(C.parse({ items: [{ id: 'z', kind: 'warehouse', company: 'x', their: null, ours: 'abc' }] }).items[0].bal, null);
 // the expiry of a center: an unknown state is «none»; the problems may be words or objects
 const ex = C.parse({ items: [{ id: 'e', kind: 'center', company: 'x', status: 'diff', expiry: { state: 'nonsense', lines: '3', packs: 'x', problems: ['مشكلة 1', { text: 'مشكلة 2' }, { t: 'مشكلة 3' }, {}, 5] }, disc: { by: 'soon', online: 5 } }] }).items[0];
 assert.equal(ex.expiry.state, 'none'); assert.equal(ex.expiry.lines, 3); assert.equal(ex.expiry.packs, 0); assert.deepEqual(ex.expiry.problems, ['مشكلة 1', 'مشكلة 2', 'مشكلة 3', '5']); assert.equal(ex.disc, null, 'a discount without a real date is not shown');
@@ -153,13 +158,21 @@ assert.match(flat(C.rowHtml(inc, false)), /⚠ صفحات 2, 4 ناقصة.*ما 
 // the warehouse: the three groups, the entries, the balances, the review-only line; never a word about the expiry
 const whHtml = C.rowHtml(wh, true), wf = flat(whHtml);
 assert.match(wf, /كشف 1\/11 ← 30\/11 كشف حساب \+ بيان مرتجعات ⚠ فيها فروق/); assert.match(wf, /فرق 200\.50 رصيدهم 125,000\.50 رصيدنا 124,800\.00/);
-assert.match(wf, /الفواتير عندهم مش عندنا 1 223012 · 10\/11 · 1,149\.15 عندنا مش عندهم 1 224001 · 12\/11 · 310\.00 القيمة مختلفة 1 223500 · 11\/11 · 420\.00 عندهم · 402\.00 عندنا/);
-assert.match(wf, /المرتجعات عندنا مش عندهم 1 11\/26\/9 · 20\/11 · 95\.00/); assert.match(wf, /المدفوعات ✓ مفيش فروق/);
-assert.match(wf, /المدفوعات ✓ مفيش فروق القرار في أي فرق بتاعك: ما بعدّلش حاجة في فارمافلاي\.$/); assert.ok(whHtml.indexOf('<span class="notr">مثال: ملاحظة بنص حر من اللاب</span>') > 0 && whHtml.indexOf('مثال: ملاحظة') < whHtml.indexOf('القرار في أي فرق'), "the laptop's own note, as it is, then the review-only line");
+assert.match(wf, /الفواتير 11 من 12 عندهم مش عندنا 1 223012 · 10\/11 · 1,149\.15 عندنا مش عندهم 1 224001 · 12\/11 · 310\.00 القيمة مختلفة 1 223500 · 11\/11 · 420\.00 عندهم · 402\.00 عندنا/);
+assert.match(wf, /رقمها مكتوب غلط عندنا والقيمة مطابقة: 2 اتدخلت بعد تاريخ الكشف: 1 مكررة اتشالت من رصيدك 1 11\/26\/224100 · 13\/11 · 75\.00/);
+// the returns: the old ones to ask for first, then the ones still in the pharmacy, then theirs alone, then the pairs; each folded with how many and how much
+assert.match(wf, /المرتجعات اطلبها من المندوب 1 · 40\.00 · 2\/10 · × 1 · 40\.00 لسه عندك، جهّزها للمندوب 1 · 95\.00 · 25\/11 · × 2 · 95\.00 خصموها ومش مسجلة عندنا 1 · 33\.50 · 18\/11 · × 1 · 33\.50 العدد أو السعر مختلف 1 · عندهم × 3 90\.00 · عندنا × 1 30\.00/);
+assert.equal((whHtml.match(/<details class="cl-more">/g) || []).length, 4);
+// item names stay as written (.notr): the English side never touches them
+for (const n of ['EXAMPLE OLD SYRUP', 'EXAMPLE NEW 20TAB', 'صنف مثال', 'EXAMPLE PAIR CREAM']) assert.ok(whHtml.includes(`<span class="notr" dir="auto">${n}</span>`), n);
+assert.match(wf, /المدفوعات ✓ مفيش فروق · 5,000\.00/);
+assert.match(wf, /الفرق جاي من من قبل أول الكشف · \+15\.25 فواتير عندهم مش عندنا · \+1,149\.15 فواتير عندنا مش في كشفهم · −310\.00 مرتجعات ما خصموهاش · \+135\.00 خصموها ومش مسجلة عندنا · −33\.50 فرق العدد أو السعر في المرتجعات · −60\.00/);
+assert.match(wf, /القرار في أي فرق بتاعك: ما بعدّلش حاجة في فارمافلاي\.$/); assert.ok(whHtml.indexOf('<span class="notr">مثال: ملاحظة بنص حر من اللاب</span>') > 0 && whHtml.indexOf('مثال: ملاحظة') < whHtml.indexOf('القرار في أي فرق'), "the laptop's own note, as it is, then the review-only line");
 assert.equal(whHtml.includes('إكسباير'), false, 'a warehouse row never speaks of expiry returns');
 // a file that has not come is said, not shown as «no differences»
-const late = flat(C.rowHtml({ ...wh, files: { statement: true, returns: false }, ret_ours: [] }, true));
-assert.match(late, /المرتجعات بيان المرتجعات لسه ما وصلش/); assert.match(late, /كشف حساب /); assert.equal(/المرتجعات ✓/.test(late), false);
+const late = flat(C.rowHtml({ ...wh, files: { statement: true, returns: false }, ret: { has: false, theirs: 900, ours: 1100 }, notCredited: [], theyOnly: [], pairs: [] }, true));
+assert.match(late, /المرتجعات بيان المرتجعات لسه ما وصلش عندهم 900\.00 · عندنا 1,100\.00/); assert.match(late, /كشف حساب /); assert.equal(/المرتجعات ✓/.test(late), false);
+assert.match(flat(C.rowHtml({ ...wh, pay: { theirs: 100, ours: 40 } }, true)), /المدفوعات ⚠ عندهم 100\.00 · عندنا 40\.00/);
 // balances equal; no balance
 assert.match(flat(C.leftHtml({ ...wh, bal: { theirs: 100, ours: 100 } })), /^✓ متطابق رصيدهم 100\.00 رصيدنا 100\.00$/); assert.equal(flat(C.leftHtml({ ...wh, bal: null })), '—');
 assert.equal(flat(C.leftHtml({ ...ib })), '—');
@@ -172,7 +185,7 @@ const variants = [];
 for (const state of C.EXPIRY_STATES) variants.push({ ...base, id: 'v-' + state, expiry: { state, lines: 1, packs: 1, total: 5, no: state === 'entered' ? 'R/1' : '', problems: state === 'mismatch' ? ['صنف مثال: 3 عندهم و2 عندنا'] : [] } });
 variants.push({ ...base, id: 'v-unread', status: 'unread', reason: 'sum', net: 5 }, { ...base, id: 'v-unread2', status: 'unread', reason: '' }, { ...base, id: 'v-unread3', status: 'ok', expiry: null, notices: null, inv: null },
   { ...base, id: 'v-bignum', status: 'incomplete', pages: { have: [], total: 12 }, net: null }, { ...base, id: 'v-gapneg', status: 'ok', gap: -3.5, notices: { n: 0, expiry: 0, other: [], diff: [] }, expiry: { state: 'ready', lines: 3, packs: 5, total: null, no: '', problems: [] } },
-  { ...wh, id: 'w-a', status: 'ok', inv_theirs: [], inv_ours: [], inv_diff: [], ret_ours: [], files: null }, { ...wh, id: 'w-b', status: 'waiting', bal: null, notes: [] }, { ...wh, id: 'w-c', status: 'incomplete', files: { statement: false, returns: false } },
+  { ...wh, id: 'w-a', status: 'ok', inv_theirs: [], inv_ours: [], inv_diff: [], inv_fixed: [], notCredited: [], theyOnly: [], pairs: [], bridge: [], files: null },{ ...wh, id: 'w-b', status: 'waiting', bal: null, notes: [] }, { ...wh, id: 'w-c', status: 'incomplete', files: { statement: false, returns: false } },
   { ...wh, id: 'w-d', status: 'unread', reason: 'review_soon', from: '', to: '' }, { ...wh, id: 'w-e', files: { statement: true, returns: false } }, { ...wh, id: 'w-f', files: { statement: false, returns: true }, bal: { theirs: 1, ours: null } });
 const everything = { dataAt: '2026-12-01T23:10:00', items: [...data.items, ...variants] };
 const html = C.mainHtml(everything, 'all', new Set(['ph-2271-20261117']));
@@ -188,7 +201,7 @@ assert.equal(C.mainHtml(everything, 'all', new Set()).includes(' open>'), false)
 const rows = (h) => (h.match(/class="rep-inv cl-row/g) || []).length, caps = (h) => [...h.matchAll(/<h3 class="cl-cap">([^<]*)<\/h3>/g)].map((m) => m[1]);
 const all = C.mainHtml(data, 'all', new Set()), cen = C.mainHtml(data, 'center', new Set()), war = C.mainHtml(data, 'warehouse', new Set());
 assert.equal(rows(all), 4); assert.equal(rows(cen), 3); assert.equal(rows(war), 1);
-assert.deepEqual(caps(all), ['مراكز التوزيع · بتتبعت صور في الجروب', 'المخازن · PDF في الجروب · مراجعة بس (مفيش مرتجع إكسباير)']);
+assert.deepEqual(caps(all), ['مراكز التوزيع · بتتبعت صور في الجروب', 'المخازن · كشف حساب وبيان مرتجعات · مراجعة بس (مفيش مرتجع إكسباير)']);
 assert.deepEqual(caps(cen), [C.CAPTIONS.center]); assert.deepEqual(caps(war), [C.CAPTIONS.warehouse]);
 assert.deepEqual([...all.matchAll(/data-cl-f="(\w+)"[^>]*>/g)].map((m) => m[1]), ['all', 'center', 'warehouse']); assert.match(cen, /class="dy-chip on" data-cl-f="center" aria-pressed="true"/);
 assert.match(flat(all), /آخر مراجعة 1\/12 11:10 م$/);
