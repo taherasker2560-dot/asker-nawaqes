@@ -24,11 +24,14 @@
     return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' ' + t;
   }
   function fileKind(type, name) {
+    // «sheet» = an Excel workbook (a warehouse's returns statement, owner 2026-12-03)
+    if (/\.xlsx$/i.test(name || '') || /spreadsheetml/i.test(type || '')) return 'sheet';
     return /pdf/i.test(type || '') || /\.pdf$/i.test(name || '') ? 'pdf' : 'image';
   }
+  const SHEET_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   // same place the function uses: docs/<day>/<content hash>.<ext>, so the same photo is kept once
   function docPath(hash, type, name, day) {
-    const ext = fileKind(type, name) === 'pdf' ? 'pdf' : /png/i.test(type || '') ? 'png' : 'jpg';
+    const kind = fileKind(type, name), ext = kind === 'pdf' ? 'pdf' : kind === 'sheet' ? 'xlsx' : /png/i.test(type || '') ? 'png' : 'jpg';
     return `docs/${day}/${hash}.${ext}`;
   }
   // one line under the photo: what it is and where it stands
@@ -64,8 +67,8 @@
     const from = d.source === 'upload' ? 'صورتها من هنا' : 'من الجروب';
     const st = STATUS[d.status] || d.status;
     const info = describe(d);
-    const thumb = d.kind === 'pdf'
-      ? `<a class="dc-thumb dc-pdf" href="${esc(url || '#')}" target="_blank" rel="noopener">PDF</a>`
+    const thumb = d.kind === 'pdf' || d.kind === 'sheet'
+      ? `<a class="dc-thumb dc-pdf" href="${esc(url || '#')}" target="_blank" rel="noopener">${d.kind === 'pdf' ? 'PDF' : 'Excel'}</a>`
       : `<a class="dc-thumb" href="${esc(url || '#')}" target="_blank" rel="noopener"><img src="${esc(url || '')}" alt="صورة المستند" loading="lazy"></a>`;
     return `<div class="dc-item" data-doc="${esc(d.id)}">${thumb}<div class="dc-text">` +
       `<strong>${esc(when(d.received_at || d.created_at))} · ${esc(from)}</strong>` +
@@ -124,7 +127,7 @@
         say(`بابعت ${sent + again + 1} من ${files.length}…`);
         const buf = await f.arrayBuffer();
         const path = docPath(await hashOf(buf), f.type, f.name, day);
-        const up = await db().storage.from('ar-inbox').upload(path, f, { contentType: f.type || 'image/jpeg', upsert: false });
+        const up = await db().storage.from('ar-inbox').upload(path, f, { contentType: f.type || (fileKind(f.type, f.name) === 'sheet' ? SHEET_TYPE : 'image/jpeg'), upsert: false });
         if (up.error && !/exist|duplicate/i.test(up.error.message || '')) throw up.error;
         const { error } = await db().from('ar_documents').insert({ source: 'upload', file_path: path, kind: fileKind(f.type, f.name), batch, note, status: 'new' });
         if (error) { if (/duplicate|unique/i.test(error.message || '')) { again++; continue; } throw error; }

@@ -73,11 +73,20 @@ assert.equal(f.gemini(),0,'never read by Gemini');assert.equal(f.saved.length,0,
 r=await F.handle(post(from(TITLE),jpg(1),'image/jpeg'),env,f);assert.equal((await r.json()).duplicate,true);assert.equal(f.docs.length,1);assert.equal(f.files.length,1);
 assert.ok(f.calls.filter(c=>c.url.includes('/rest/v1/')).every(c=>c.o.headers.apikey==='service'),'service role');
 
-// 4) a PDF from the group is a document too; an Excel file is not
+// 4) a PDF from the group is a document too, and so is an Excel workbook (a warehouse's returns statement, owner 2026-12-03); any other zip is not
 f=fake();r=await F.handle(post(from(TITLE),new TextEncoder().encode('%PDF-1.4 invoice'),'application/pdf'),env,f);
 assert.equal(f.docs[0].kind,'pdf');assert.match(f.docs[0].file_path,/\.pdf$/);
-r=await F.handle(post(from(TITLE,'&name=list.xlsx'),new Uint8Array([0x50,0x4b,3,4,1,2]),'application/octet-stream'),env,f);
+r=await F.handle(post(from(TITLE,'&name=list.zip'),new Uint8Array([0x50,0x4b,3,4,1,2]),'application/octet-stream'),env,f);
 assert.equal((await r.json()).ignored,true);assert.equal(f.docs.length,1);
+const xlsx=new Uint8Array([0x50,0x4b,3,4,20,0,...new TextEncoder().encode('....xl/workbook.xml....')]);
+assert.equal(F.isXlsx(xlsx),true);assert.equal(F.isXlsx(new Uint8Array([0x50,0x4b,3,4,1,2])),false);assert.equal(F.isXlsx(new TextEncoder().encode('xl/workbook.xml')),false,'not a zip');
+r=await F.handle(post(from(TITLE,'&name=returns.xlsx'),xlsx,'application/octet-stream'),env,f);
+assert.equal(f.docs.length,2);assert.equal(f.docs[1].kind,'sheet');assert.match(f.docs[1].file_path,/^docs\/\d{4}-\d\d-\d\d\/[0-9a-f]{32}\.xlsx$/);
+assert.equal(f.files[1].headers['Content-Type'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');assert.equal(f.gemini(),0,'never read by Gemini');
+// an Excel file downloaded long after its message is still the group's; a photo that late is not
+{const when=Date.now()-60e3,late=Math.floor((when+500e3)/1000),g=fake();
+ r=await F.handle(post(from(TITLE+' ~w'+when,'&mod='+late),xlsx,'application/octet-stream'),env,g);assert.equal(g.docs.length,1,'the late sheet is kept');
+ r=await F.handle(post(from(TITLE+' ~w'+when,'&mod='+late),jpg(41),'image/jpeg'),env,g);assert.equal(g.docs.length,1,'a photo that late is another chat\'s');}
 
 // 5) «seen» from the group: silent
 f=fake();r=await F.handle(post(from(TITLE,'&seen=1&say=1'),'📷 صورة','text/plain'),env,f);assert.equal(r.status,200);assert.equal(await r.text(),'');

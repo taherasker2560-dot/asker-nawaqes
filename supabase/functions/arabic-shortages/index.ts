@@ -525,12 +525,17 @@ type DocCtx = {
   base: string; sh: Record<string, string>; from: string; fromParam: string; whenMs: number; fileName: string; chat: string; say: boolean;
   out: (status: number, body: Record<string, unknown>, say: boolean) => Response;
 };
-// keeps one photo/PDF as a document (its name is its content hash, so the phone's re-sends are kept once).
+// an Excel workbook (a warehouse's returns statement, owner 2026-12-03): a zip that holds xl/workbook.xml; any other zip is not a document
+export function isXlsx(b: Uint8Array): boolean {
+  return b[0] === 0x50 && b[1] === 0x4b && indexOfBytes(b, new TextEncoder().encode('xl/workbook.xml')) >= 0;
+}
+const DOC_TYPES = { image: ['jpg', 'image/jpeg'], pdf: ['pdf', 'application/pdf'], sheet: ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] } as const;
+// keeps one photo/PDF/Excel as a document (its name is its content hash, so the phone's re-sends are kept once).
 // notCompanys: the phone sends the newest photos of its shared folder, so a group's run also sends photos a company
 // sent minutes ago; a photo already kept as a company's message (ar_inbox) is that company's, not a document.
-async function saveDocument(fetchImpl: typeof fetch, base: string, sh: Record<string, string>, bytes: Uint8Array, kind: 'image' | 'pdf', chat: string, notCompanys = false, handledNote = ''): Promise<'saved' | 'duplicate' | 'company' | 'error'> {
+async function saveDocument(fetchImpl: typeof fetch, base: string, sh: Record<string, string>, bytes: Uint8Array, kind: keyof typeof DOC_TYPES, chat: string, notCompanys = false, handledNote = ''): Promise<'saved' | 'duplicate' | 'company' | 'error'> {
   const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
-  const filePath = `docs/${new Date().toISOString().slice(0, 10)}/${hash}.${kind === 'pdf' ? 'pdf' : 'jpg'}`;
+  const filePath = `docs/${new Date().toISOString().slice(0, 10)}/${hash}.${DOC_TYPES[kind][0]}`;
   if (notCompanys) {
     const theirs = await fetchImpl(`${base}/rest/v1/ar_inbox?select=id&file_path=like.*${hash}*&limit=1`, { headers: sh, signal: AbortSignal.timeout(TIMEOUT_MS) })
       .then((r) => r.ok ? r.json() : []).catch(() => []) as { id: string }[];
@@ -539,7 +544,7 @@ async function saveDocument(fetchImpl: typeof fetch, base: string, sh: Record<st
   const known = await fetchImpl(`${base}/rest/v1/ar_documents?select=id&file_path=like.*${hash}*&limit=1`, { headers: sh, signal: AbortSignal.timeout(TIMEOUT_MS) })
     .then((r) => r.ok ? r.json() : []).catch(() => []) as { id: string }[];
   if (Array.isArray(known) && known.length) return 'duplicate';
-  const up = await fetchImpl(`${base}/storage/v1/object/ar-inbox/${filePath}`, { method: 'POST', body: bytes, headers: { ...sh, 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'image/jpeg' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const up = await fetchImpl(`${base}/storage/v1/object/ar-inbox/${filePath}`, { method: 'POST', body: bytes, headers: { ...sh, 'Content-Type': DOC_TYPES[kind][1] }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   // stored a moment ago by another run of the same photo: that run saves the row
   if (!up.ok && !/duplicate|exists/i.test(await up.text().catch(() => ''))) return 'error';
   const row: Record<string, string> = { source: 'whatsapp', chat, file_path: filePath, kind };
@@ -643,8 +648,8 @@ async function handleDocs(req: Request, url: URL, fetchImpl: typeof fetch, c: Do
     if (!fresh) return out(200, { ok: false, media: true, docs: true, repeat: true, say: '' }, say);
     return out(202, { ok: false, media: true, docs: true, fresh, say: '' }, say);
   }
-  // Excel/CSV, voice notes and the like: not documents
-  if (kind !== 'image' && kind !== 'pdf') return out(200, { ok: false, ignored: true, docs: true, say: '' }, say);
+  // CSV, voice notes and the like: not documents. An Excel workbook is one (a warehouse's returns statement, owner 2026-12-03)
+  if (kind !== 'image' && kind !== 'pdf' && !(kind === 'sheet' && isXlsx(bytes))) return out(200, { ok: false, ignored: true, docs: true, say: '' }, say);
   if (!bytes.length) return out(400, { error: 'empty', message: 'الرسالة فاضية' }, say);
   if (bytes.length > MAX_IMAGE_BYTES) return out(413, { error: 'size', message: 'الملف أكبر من ٨ ميجا' }, say);
   // the phone sends every new photo of its folder, from any chat. With the photo's own time (&mod=, seconds, from
@@ -653,8 +658,9 @@ async function handleDocs(req: Request, url: URL, fetchImpl: typeof fetch, c: Do
   // prescription and another chat's photo were kept as the group's). About as near: kept, marked for a look.
   const times = await photoTimes(fetchImpl, base, sh);
   const who = fileOwner(url.searchParams.get('mod'), c.whenMs, onePhoto(times, c.chat, c.whenMs), times.filter((t) => t.supplier !== c.chat).map((t) => t.when));
-  if (who === 'other' || who === 'far') { log('inbox-doc', Date.now(), { kind, result: 'not-group', owner: who }); return out(200, { ok: false, docs: true, other: true, far: who === 'far', say: '' }, say); }
-  const r = await saveDocument(fetchImpl, base, sh, bytes, kind, c.chat, true, who === 'unsure' ? UNSURE_DOC : '');
+  // an Excel file may be downloaded well after its message (and a customer never sends one): only one that another chat's message is nearer to is left
+  if (who === 'other' || (who === 'far' && kind !== 'sheet')) { log('inbox-doc', Date.now(), { kind, result: 'not-group', owner: who }); return out(200, { ok: false, docs: true, other: true, far: who === 'far', say: '' }, say); }
+  const r = await saveDocument(fetchImpl, base, sh, bytes, kind as keyof typeof DOC_TYPES, c.chat, true, who === 'unsure' ? UNSURE_DOC : '');
   log('inbox-doc', Date.now(), { kind, result: r, owner: who });
   if (r === 'error') return out(502, { error: 'save', docs: true, message: 'الصورة ماتحفظتش' }, say);
   if (r === 'company') return out(200, { ok: false, docs: true, company: true, say: '' }, say);
