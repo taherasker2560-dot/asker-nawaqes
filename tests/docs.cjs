@@ -12,6 +12,7 @@ assert.equal(D.fileKind('application/pdf','x'),'pdf');assert.equal(D.fileKind(''
 assert.equal(D.docPath('ab12','image/jpeg','a.jpg','2026-11-08'),'docs/2026-11-08/ab12.jpg');
 assert.equal(D.docPath('ab12','image/png','a.png','2026-11-08'),'docs/2026-11-08/ab12.png');
 assert.equal(D.docPath('ab12','application/pdf','f.pdf','2026-11-08'),'docs/2026-11-08/ab12.pdf');
+assert.equal(D.fileKind('','returns.xlsx'),'sheet');assert.equal(D.docPath('ab12','','returns.XLSX','2026-12-03'),'docs/2026-12-03/ab12.xlsx');
 assert.equal(D.describe({doc_type:'purchase',supplier:'رضا عطية',doc_no:'89233',total:1156.86}),'فاتورة شرا · رضا عطية · 89233 · 1156.86');
 assert.equal(D.describe({}),'');assert.equal(D.describe({doc_type:'utility'}),'ميه أو كهرباء');
 assert.deepEqual(Object.keys(D.STATUS),['new','entered','kept','skipped'],'same statuses as the table');
