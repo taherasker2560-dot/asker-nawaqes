@@ -73,8 +73,8 @@
     else out.push([a.unexplained > 0 ? `الفرق اللي مش مفسّر: عندهم أكتر منك بـ ${money(a.unexplained)}` : `الفرق اللي مش مفسّر: عندك أكتر منهم بـ ${money(-a.unexplained)}`, 'warn']);
     return out;
   }
-  // an invoice needs a look: a flagged line, a wrong paper, or an account that does not close
-  const needsLook = (inv) => flaggedLines(inv) > 0 || mathIssues(inv).length > 0 || !!(inv.account && Math.abs(inv.account.unexplained) > 1);
+  // an invoice needs a look: a flagged line, a wrong paper, something ordered that is not on it (2026-12-03), or an account that does not close
+  const needsLook = (inv) => flaggedLines(inv) > 0 || mathIssues(inv).length > 0 || !!(inv.missing && inv.missing.length) || !!(inv.account && Math.abs(inv.account.unexplained) > 1);
   // the invoices shown (the last 7 days, newest first) and how many of the last two days need a look
   function recent(d, now) {
     const t = (now || new Date()).getTime();

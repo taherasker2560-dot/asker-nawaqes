@@ -52,12 +52,24 @@
   // again if it is still needed (ordered and not arrived). hiddenBySup keeps, per supplier, the items hidden from its
   // order, so the owner can still send them to another supplier («اللي اتطلب قبل كده + الجديد»); an order whose items
   // were all ordered stays, empty, for that reason.
+  // 2026-12-03: an item a supplier did not bring (i.bounced = who did not, the laptop writes it from the rep's paper) is NOT hidden by the
+  // mark of that supplier: it shows in the next supplier's order. A mark under any other supplier hides it as before.
   function hideOrdered(d, orderedRows) {
     if (!d) return { drafts: d, hidden: 0, hiddenBySup: {} };
-    const done = new Set((orderedRows || []).map((o) => o && o.name_key).filter(Boolean));
+    const done = new Map();
+    for (const o of orderedRows || []) {
+      if (!o || !o.name_key) continue;
+      if (!done.has(o.name_key)) done.set(o.name_key, []);
+      done.get(o.name_key).push(o.supplier || '');
+    }
     if (!done.size) return { drafts: d, hidden: 0, hiddenBySup: {} };
     const gone = new Set(), hiddenBySup = {};
-    const isDone = (i) => done.has(nk(i && i.name_pf));
+    const isDone = (i) => {
+      const by = done.get(nk(i && i.name_pf));
+      if (!by) return false;
+      const not = bouncedLabels(i);
+      return by.some((s) => not.indexOf(s) < 0);
+    };
     const suppliers = d.suppliers.map((s) => {
       const out = s.items.filter(isDone);
       out.forEach((i) => gone.add(nk(i.name_pf)));
@@ -89,6 +101,7 @@
   }
   // the last discount of the item at this supplier, where it came from, and anything the owner should look at
   function sourceNote(i) {
+    if (i.source === 'none') return 'مالوش خصم معروف عندهم';
     const parts = [`آخر خصم ${pct(i.discount)}%`];
     parts.push(i.source === 'list' ? `قايمة ${dm(i.source_date)}` : `آخر شرا ${dm(i.source_date)}`);
     if (i.bonus > 0) parts.push('فيه بونص');
@@ -190,6 +203,14 @@
   // the cosmetics and supplies companies (owner 2026-11-15): their orders are their own door, «طلبيات المستحضرات»
   const COS_LABELS = { COS_FATHY: 'مكتب أحمد فتحي', COS_DOCTOR: 'الدكتور', COS_SARHAN: 'محمد سرحان', COS_SINA: 'سينا للمستلزمات' };
   const isCos = (id) => /^COS_/.test(String(id || ''));
+  // the names of the suppliers that did not bring this item (i.bounced holds their codes)
+  function bouncedLabels(i) { return ((i && i.bounced) || []).map((c) => LABELS[c] || COS_LABELS[c] || c); }
+  // what is kept on the purchase-order line when it is sent: who, how many, when, the name that supplier knows it by and the public
+  // price (the rep's paper is read against these)
+  function sentMark(i, qty, to, own, at) {
+    const o = offerAt(i, to, own);
+    return { s: to, q: qty, at, n: String((o && o.name_supplier) || i.name_pf || '').slice(0, 60), p: Number(i.public_price) || 0 };
+  }
   // where an order can go: the six medicine suppliers, or (for a cosmetics order) the four cosmetics companies
   function sendOptions(d, forId) {
     const own = new Map(((d && d.suppliers) || []).map((s) => [s.id, s.label]));
@@ -235,7 +256,7 @@
     if (/\b(TAB|TABS|TABLET|TABLETS|T|CAP|CAPS|CAPSULE|CAPSULES|EFF|SACH|SACHETS)\b|\d+\s*(T|TAB|CAP)\b|قرص|كبسول|اكياس/.test(n)) return 'pills';
     return 'box';
   }
-  const api = { PATH, OLD_HOURS, DAY_STARTS_AT, MAX_URL_TEXT, MAX_QTY, key, nk, dm, pct, money, parseDrafts, businessDayStart, hideOrdered, orderItems, age, sourceNote, mismatchNote, fallbackNote, avgNote, qtyOf, nameFor, defaultSel, picked, buildMessage, unitCost, totalOf, offerAt, knowsOffers, unitCostAt, totalAt, unknownAt, diffWords, atNote, urlText, waPhone, waLink, fold, contactsFor, chooseContact, shapeOf, LABELS, COS_LABELS, isCos, ofDoor, sendOptions, buildMessageTo };
+  const api = { PATH, OLD_HOURS, DAY_STARTS_AT, MAX_URL_TEXT, MAX_QTY, key, nk, dm, pct, money, parseDrafts, businessDayStart, hideOrdered, orderItems, age, sourceNote, mismatchNote, fallbackNote, avgNote, qtyOf, nameFor, defaultSel, picked, buildMessage, unitCost, totalOf, offerAt, knowsOffers, unitCostAt, totalAt, unknownAt, diffWords, atNote, urlText, waPhone, waLink, fold, contactsFor, chooseContact, shapeOf, LABELS, COS_LABELS, isCos, ofDoor, sendOptions, buildMessageTo, bouncedLabels, sentMark };
   root.AskerOrderDraftsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -287,7 +308,8 @@
   // ticks and quantities: every item of the order starts ticked at the laptop's quantity (also the carried ones), or at the number he
   // chose last time, highlighted (soft orange; blue until 2026-11-17) (owner 2026-11-15: «تتعلم منها … تحط الارقام اللي انا بطلبها على طول»)
   let learned = {};
-  const start = (i) => (learned[String(i.item_id)] ? { on: true, qty: String(learned[String(i.item_id)]), mine: true } : { on: true, qty: String(i.qty) });
+  // a moved line keeps the laptop's number (what is still needed), not the number he chose another night
+  const start = (i) => (learned[String(i.item_id)] && !(i.bounced || []).length ? { on: true, qty: String(learned[String(i.item_id)]), mine: true } : { on: true, qty: String(i.qty) });
   const state = (id) => {
     const st = sel[id] || (sel[id] = {}), s = effective(id);
     for (const i of (s && s.items) || []) if (!st[String(i.item_id)]) st[String(i.item_id)] = start(i);
@@ -320,6 +342,7 @@
     const lines = [
       `<strong dir="ltr">${esc(i.name_pf)}</strong>`,
       at ? `<span class="${offerAt(i, to, own.id) ? 'od-at' : 'od-warn'}">${esc(at)}</span>` : '',
+      bouncedLabels(i).length ? `<span class="od-warn">${esc(`ناقص عند ${bouncedLabels(i).join(' و')}`)}</span>` : '',
       avgNote(i) ? `<span class="od-avg">${esc(avgNote(i))}</span>` : '',
       `<span class="hint">${esc((other ? own.label + ': ' : '') + sourceNote(i))}</span>`,
       mismatchNote(i) ? `<span class="od-warn">${esc(mismatchNote(i))}</span>` : '',
@@ -582,6 +605,7 @@
   });
   async function open() {
     await Promise.all([refreshNew(), openDrafts()]);
+    await root.AskerRepReply?.load();   // «ردّ على طلبيتك» (ar/rep-reply.js) says where the moved lines are from the drafts just loaded
   }
   async function openDrafts() {
     if (!db()) return;
@@ -643,29 +667,57 @@
       'good',
     );
   }
+  // the open purchase-order line of each item just sent gets item.sent (its other numbers stay); a supplier that had not brought it
+  // and is sent it again leaves «tried»
+  async function keepSent(chosen, to, own) {
+    const ids = chosen.map((x) => Number(x.item.item_id)).filter((n) => n > 0);
+    if (!ids.length) return;
+    const { data, error } = await db().from('ar_po_items').select('id,item_id,item').eq('status', 'open').in('item_id', ids);
+    if (error) throw error;
+    const at = new Date().toISOString();
+    const done = await Promise.all((data || []).map((r) => {
+      const x = chosen.find((c) => Number(c.item.item_id) === Number(r.item_id));
+      const item = { ...(r.item || {}), sent: sentMark(x.item, x.qty, to, own, at) };
+      if (item.tried) item.tried = item.tried.filter((c) => c !== to);
+      return db().from('ar_po_items').update({ item, updated_at: at }).eq('id', r.id);
+    }));
+    const bad = done.find((d) => d && d.error);
+    if (bad) throw bad.error;
+  }
   async function mark() {
     if (busy) return;
     const s = effective(current);
     if (!s) return;
-    const items = picked(s, state(current)).map((x) => x.item);
+    const chosen = picked(s, state(current)), items = chosen.map((x) => x.item), toCode = toId(), own = current;
     if (!items.length) return say('مفيش أصناف معلّم عليها تتعلّم.', 'bad');
     // marked under the supplier it was really sent to (the owner may have changed it)
     const to = labelOf(toId());
     const rows = items
       .filter((i) => !ordered.some((o) => o.name_key === nk(i.name_pf) && (o.supplier || null) === to))
       .map((i) => ({ name_key: nk(i.name_pf), product_name: i.name_pf, supplier: to, ordered_at: new Date().toISOString() }));
-    if (!rows.length) return say('الأصناف دي متعلّمة «اتطلب» من ' + to + ' قبل كده.', 'good');
     busy = true;
     drawOrder();
     try {
-      const { error } = await db().from('ar_orders').insert(rows);
-      if (error) throw error;
-      ordered = await soft(loadOrdered(), ordered.concat(rows));   // written: the marks hold even if the re-read fails
+      // all of them marked before = no new mark, but this is a new sending all the same (sent again to a supplier that had not brought them)
+      if (rows.length) {
+        const { error } = await db().from('ar_orders').insert(rows);
+        if (error) throw error;
+        ordered = await soft(loadOrdered(), ordered.concat(rows));   // written: the marks hold even if the re-read fails
+      }
+      // who, how many and when, on the purchase-order line: the rep's paper is compared with this (2026-12-03)
+      let kept = '';
+      try { await keepSent(chosen, toCode, own); } catch (e) { kept = e.message || String(e); }
+      // sent to a supplier that had not brought it before: its mark hides it again
+      const marked = new Set(items.map((i) => i.item_id));
+      for (const sup of (base && base.suppliers) || []) for (const i of sup.items) if (i.bounced && marked.has(i.item_id)) i.bounced = i.bounced.filter((c) => c !== toCode);
       // what was just marked leaves the order right away (owner: «ما يظهرش تاني لما اجي اطلب تعديل»)
       reapply();
       carry[current] = 'new';
       drawSupplier();
-      say(`اتعلّم ${rows.length} صنف «اتطلب» من ${to}، ومش هيظهروا تاني في طلبيات النهارده.`, 'good');
+      if (kept) say(`اتعلّم «اتطلب»، بس الكميات ما اتحفظتش للمقارنة بفاتورة المندوب: ${kept}`, 'bad');
+      else if (!rows.length) say('الأصناف دي متعلّمة «اتطلب» من ' + to + ' قبل كده.', 'good');
+      else say(`اتعلّم ${rows.length} صنف «اتطلب» من ${to}، ومش هيظهروا تاني في طلبيات النهارده.`, 'good');
+      await root.AskerRepReply?.load();
     } catch (e) {
       say('ماتسجلش «اتطلب»، دوس تاني: ' + (e.message || e), 'bad');
     } finally {
@@ -753,5 +805,16 @@
     sel = {}; // a fresh file means fresh quantities
     open();
   });
-  root.AskerOrderDrafts = { open };
+  // for ar/rep-reply.js: «send this supplier's order» (its button), the file as the laptop wrote it, what is shown now, today's marks
+  function send(id) {
+    if (!supplier(id)) return;
+    door = isCos(id) ? 'cos' : 'drug';
+    current = id;
+    sendTo[id] = '';
+    say('');
+    draw();
+    copyAndOpen();   // still inside his tap: the clipboard and WhatsApp need it
+    $('odMsg')?.scrollIntoView?.({ block: 'center' });
+  }
+  root.AskerOrderDrafts = { open, send, base: () => base, shown: () => drafts, ordered: () => ordered };
 })(typeof window === 'undefined' ? globalThis : window);
