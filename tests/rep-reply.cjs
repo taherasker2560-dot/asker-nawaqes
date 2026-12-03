@@ -13,9 +13,10 @@ const base = { suppliers: [{ id: 'AMG', label: 'AMG', items: [{ item_id: 102, na
   { id: 'ELFATH', label: 'الفتح', items: [{ item_id: 103, name_pf: 'GAMMA', discount: 23, bounced: ['REDA'] }, { item_id: 999, name_pf: 'OWN', discount: 20 }] }],
   noOffer: [{ item_id: 105, name_pf: 'EPSILON', bounced: ['REDA'] }] };
 
-// only answered lines of the last 20 hours
+// only lines answered in this pharmacy day
 assert.equal(R.answered(rows, now).length, 6);
 assert.equal(R.answered(rows, new Date('2026-12-04T09:00:00Z')).length, 0);
+assert.equal(R.answered(rows, new Date('2026-12-03T07:00:00Z')).length, 0, 'after 6:00 the next morning the card is gone');
 assert.equal(R.answered([{ id: 9, item: { sent: { s: 'REDA', at: SAT } } }], now).length, 0);
 
 const [g] = R.groups(rows, base, now);

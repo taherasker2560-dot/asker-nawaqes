@@ -5,16 +5,16 @@
 (function (root) {
   'use strict';
   const D = typeof module !== 'undefined' ? require('./order-drafts.js') : root.AskerOrderDraftsLib;
-  const HOURS = 20;        // an answer older than this is yesterday's story
   const label = (code) => D.LABELS[code] || D.COS_LABELS[code] || String(code || '');
   const num = (x) => String(Math.round((Number(x) || 0) * 100) / 100);
 
   // ---------- pure helpers (also used by tests/rep-reply.cjs) ----------
-  // the lines a rep's paper answered in the last HOURS
+  // the lines a rep's paper answered in this pharmacy day (from 6:00). The next day is a new order: the laptop forgets who did not have it
   function answered(rows, now = new Date()) {
+    const from = D.businessDayStart(now);
     return (rows || []).filter((r) => {
       const a = r && r.item && r.item.reply;
-      return a && a.s && a.r && r.item.sent && now - new Date(a.at) < HOURS * 36e5;
+      return a && a.s && a.r && r.item.sent && new Date(a.at) >= from;
     });
   }
   // where a line is now: sent again, arrived, waiting in the next supplier's order, nobody left, or not built yet
@@ -70,7 +70,7 @@
     delete next.reply.line;
     return next;
   }
-  const api = { HOURS, answered, whereNow, groups, open, targets, decided };
+  const api = { answered, whereNow, groups, open, targets, decided };
   root.AskerRepReplyLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -131,7 +131,7 @@
   }
   async function load() {
     if (!db()) return;
-    const since = new Date(Date.now() - (HOURS + 10) * 36e5).toISOString();
+    const since = D.businessDayStart().toISOString();   // the line was last written when it was answered, or later
     try {
       const { data, error } = await db().from('ar_po_items').select('id,item_id,item_name,status,item,updated_at').in('status', ['open', 'received']).gte('updated_at', since).limit(1000);
       if (error) throw error;
