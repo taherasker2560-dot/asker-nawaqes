@@ -1,0 +1,10 @@
+{"v":1,"from":"2025-11","to":"2026-10","as_of":"2026-10-31","built_at":"2026-12-03 09:00",
+"discount":{"pct":21.46,"public":1000000,"cost":785400,"bonus_public":900},
+"expiry":{"returned":12345.4,"waste":2100},
+"debts":{"credit":500000,"collected":440000,"start":{"owe":110000,"prepaid":10000,"customers":40},"end":{"owe":165000,"prepaid":5000,"customers":55}},
+"stale":{"since":"2026-05-01","n":3,"value":4321.5,"public":5600,"stock_n":90,"stock_value":70000,"no_buy":1,"newer":2,
+"items":[{"n":"EXAMPLE OLD 20TAB","q":5,"v":3000,"last":"2026-01-14"},{"n":"صنف مثال شراب","q":2.5,"v":1200,"last":""},{"n":"EXAMPLE CREAM 20G","q":1,"v":121.5,"last":"2025-08-07"}]},
+"months":[
+{"m":"2025-11","disc":22.1,"pub":90000,"cost":70110,"invoices":20,"ret":1000,"ret_lines":3,"waste":0,"credit":40000,"collected":35000},
+{"m":"2025-12","disc":20.9,"pub":88000,"cost":69608,"invoices":18,"ret":2500.5,"ret_lines":5,"waste":2100,"credit":41000,"collected":37000},
+{"m":"2026-10","disc":null,"pub":0,"cost":0,"invoices":0,"ret":0,"ret_lines":0,"waste":0,"credit":43000,"collected":45000}]}
