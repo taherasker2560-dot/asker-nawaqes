@@ -34,6 +34,15 @@ assert.ok(!R.open(R.groups([row(1, 'ALPHA', 'ok'), again], base, now)[0]));
 // the buttons: one per supplier that has moved lines, with the whole of what its order shows, and whether one was sent to it today
 assert.deepEqual(R.targets([g], base, [{ supplier: 'AMG' }]), [{ id: 'AMG', label: 'AMG', count: 1, sentBefore: true }, { id: 'ELFATH', label: 'الفتح', count: 2, sentBefore: false }]);
 
+// why it asks, and the one line of a finished group: «sent elsewhere» only when every missing line really was
+assert.match(R.whyText({ why: 'line', line: 'دلتا' }), /سطر «دلتا»/);
+assert.match(R.whyText({ why: 'few' }), /أقل من نص طلبيتك/);
+assert.match(R.whyText({ why: 'unread' }), /ما اتعرفتش/);
+assert.match(R.whyText({ why: 'pages' }), /أكتر من صفحة/);
+assert.equal(R.doneText({ label: 'AMG', gone: [] }), 'AMG ردّ: الأصناف كلها موجودة ✓');
+assert.equal(R.doneText({ label: 'AMG', gone: [{ where: { sent: 'الفتح' } }] }), 'AMG ردّ: الناقص اتبعت لغيره ✓');
+assert.equal(R.doneText({ label: 'AMG', gone: [{ where: { sent: 'الفتح' } }, { where: { done: true } }] }), 'AMG ردّ: مفيش حاجة تانية تتبعت');
+
 // his tap on the unsure line
 const yes = R.decided({ ...rows[3].item, tried: ['AMG'] }, true);
 assert.deepEqual([yes.reply.r, yes.reply.by, yes.tried, yes.left, yes.reply.line], ['ok', 'owner', ['AMG'], undefined, undefined]);

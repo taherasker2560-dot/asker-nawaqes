@@ -38,7 +38,7 @@
       if (!by.has(a.s)) by.set(a.s, { s: a.s, label: label(a.s), at: '', ok: [], gone: [], unsure: [] });
       const g = by.get(a.s);
       if (String(a.at) > g.at) g.at = String(a.at);
-      const e = { id: r.id, itemId: Number(r.item_id), name: String(r.item_name || r.item_id), r: a.r, q: Number(a.q) || 0, got: Number(a.got) || 0, line: a.line || '' };
+      const e = { id: r.id, itemId: Number(r.item_id), name: String(r.item_name || r.item_id), r: a.r, q: Number(a.q) || 0, got: Number(a.got) || 0, line: a.line || '', why: a.why || '' };
       if (a.r === 'ok') g.ok.push(e);
       else if (a.r === 'unsure') g.unsure.push(e);
       else g.gone.push({ ...e, where: whereNow(r, base) });
@@ -68,9 +68,22 @@
     if (present) next.reply.got = a.q;
     else { next.reply.got = 0; next.tried.push(a.s); next.left = a.q; }
     delete next.reply.line;
+    delete next.reply.why;
     return next;
   }
-  const api = { answered, whereNow, groups, open, targets, decided };
+  // why the system asks instead of moving (reply.why, orders\rep_reply.cjs)
+  function whyText(x) {
+    if (x.why === 'few') return 'فاتورته فيها أقل من نص طلبيتك، فما اتنقلش لوحده';
+    if (x.why === 'unread') return 'في فاتورته سطور ما اتعرفتش، فما اتنقلش لوحده';
+    if (x.why === 'pages') return 'الفاتورة أكتر من صفحة ولسه ما وصلتش كلها';
+    return `مش متأكد إن سطر «${x.line}» في ورقته هو ده، فما نقلتوش`;
+  }
+  // what the one line of a finished group says: «sent elsewhere» only when every missing line really was
+  function doneText(g) {
+    if (!g.gone.length) return `${g.label} ردّ: الأصناف كلها موجودة ✓`;
+    return g.gone.every((x) => x.where.sent) ? `${g.label} ردّ: الناقص اتبعت لغيره ✓` : `${g.label} ردّ: مفيش حاجة تانية تتبعت`;
+  }
+  const api = { answered, whereNow, groups, open, targets, decided, whyText, doneText };
   root.AskerRepReplyLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -94,20 +107,17 @@
     return `<div class="rr-it">${name(x)}<span class="rr-why">${esc(why)}</span><span class="rr-to">${esc(whereText(x.where))}</span></div>`;
   }
   function unsureHtml(x) {
-    const why = x.line ? `مش متأكد إن سطر «${x.line}» في ورقته هو ده، فما نقلتوش` : 'الفاتورة أكتر من صفحة: هو في ورقته؟';
-    return `<div class="rr-it">${name(x)}<span class="hint">${esc(why)}</span>` +
+    return `<div class="rr-it">${name(x)}<span class="hint">${esc(whyText(x))}</span>` +
       `<div class="rr-btns"><button type="button" class="small" data-rr-yes="${esc(x.id)}">هو ده، موجود</button><button type="button" class="small secondary" data-rr-no="${esc(x.id)}">لا، ناقص</button></div></div>`;
   }
   function groupHtml(g) {
-    if (!open(g)) {
-      const line = g.gone.length ? `${g.label} ردّ: الناقص اتبعت لغيره ✓` : `${g.label} ردّ: الأصناف كلها موجودة ✓`;
-      return `<section class="rr-card"><p class="rr-done">📄 <span>${esc(line)}</span></p></section>`;
-    }
+    if (!open(g)) return `<section class="rr-card"><p class="rr-done">📄 <span>${esc(doneText(g))}</span></p></section>`;
     const chips = [g.ok.length ? ['good', `${g.ok.length} موجود`] : null, g.gone.length ? ['warn', `${g.gone.length} ناقص`] : null, g.unsure.length ? ['', `${g.unsure.length} مش متأكد`] : null].filter(Boolean);
     return `<section class="rr-card" data-rr-sup="${esc(g.s)}"><h3>📄 <span>${esc(`${g.label} ردّ على طلبيتك`)}</span></h3>` +
       `<p class="hint">${esc(`الرد وصل ${D.age(g.at).text}`)}</p>` +
       `<div class="rep-chips">${chips.map(([t, w]) => `<span class="rep-chip ${t}">${esc(w)}</span>`).join('')}</div>` +
       g.gone.map(goneHtml).join('') + g.unsure.map(unsureHtml).join('') +
+      (g.unsure.length > 1 ? `<div class="rr-it"><button type="button" class="secondary" data-rr-all="${esc(g.s)}">${esc(`الـ${g.unsure.length} كلهم ناقصين`)}</button></div>` : '') +
       (g.ok.length ? `<details class="rr-ok"><summary>${esc(`الموجودين (${g.ok.length})`)}</summary>${g.ok.map((x) => `<div class="rr-it">${name(x)}</div>`).join('')}</details>` : '') +
       '</section>';
   }
@@ -153,11 +163,21 @@
     tries = 0;
     draw();
   }
+  async function allMissing(s) {
+    for (const r of answered(rows).filter((x) => x.item.reply.s === s && x.item.reply.r === 'unsure')) await say(r.id, false);
+  }
   $('odReply')?.addEventListener('click', (e) => {
-    const yes = e.target.closest('[data-rr-yes]'), no = e.target.closest('[data-rr-no]'), send = e.target.closest('[data-rr-send]');
+    const yes = e.target.closest('[data-rr-yes]'), no = e.target.closest('[data-rr-no]'), all = e.target.closest('[data-rr-all]'), send = e.target.closest('[data-rr-send]');
     if (yes) say(yes.dataset.rrYes, true);
     else if (no) say(no.dataset.rrNo, false);
+    else if (all) allMissing(all.dataset.rrAll);
     else if (send) root.AskerOrderDrafts.send(send.dataset.rrSend);
   });
+  // the rep answers within minutes (owner 2026-12-03: «في يومها على طول»): while something sent today has no answer and the tab is in front,
+  // look again every minute, and at once when he comes back from WhatsApp
+  const inFront = () => !document.hidden && !!$('draftsPanel') && !$('draftsPanel').classList.contains('hidden');
+  const waiting = () => rows.some((r) => r.status === 'open' && r.item && r.item.sent && new Date(r.item.sent.at) >= D.businessDayStart() && (!r.item.reply || r.item.reply.sat !== r.item.sent.at));
+  setInterval(() => { if (inFront() && waiting()) load(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (inFront()) load(); });
   root.AskerRepReply = { load, draw };
 })(typeof window === 'undefined' ? globalThis : window);

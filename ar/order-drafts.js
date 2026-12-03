@@ -695,13 +695,15 @@
     const rows = items
       .filter((i) => !ordered.some((o) => o.name_key === nk(i.name_pf) && (o.supplier || null) === to))
       .map((i) => ({ name_key: nk(i.name_pf), product_name: i.name_pf, supplier: to, ordered_at: new Date().toISOString() }));
-    if (!rows.length) return say('الأصناف دي متعلّمة «اتطلب» من ' + to + ' قبل كده.', 'good');
     busy = true;
     drawOrder();
     try {
-      const { error } = await db().from('ar_orders').insert(rows);
-      if (error) throw error;
-      ordered = await soft(loadOrdered(), ordered.concat(rows));   // written: the marks hold even if the re-read fails
+      // all of them marked before = no new mark, but this is a new sending all the same (sent again to a supplier that had not brought them)
+      if (rows.length) {
+        const { error } = await db().from('ar_orders').insert(rows);
+        if (error) throw error;
+        ordered = await soft(loadOrdered(), ordered.concat(rows));   // written: the marks hold even if the re-read fails
+      }
       // who, how many and when, on the purchase-order line: the rep's paper is compared with this (2026-12-03)
       let kept = '';
       try { await keepSent(chosen, toCode, own); } catch (e) { kept = e.message || String(e); }
@@ -713,6 +715,7 @@
       carry[current] = 'new';
       drawSupplier();
       if (kept) say(`اتعلّم «اتطلب»، بس الكميات ما اتحفظتش للمقارنة بفاتورة المندوب: ${kept}`, 'bad');
+      else if (!rows.length) say('الأصناف دي متعلّمة «اتطلب» من ' + to + ' قبل كده.', 'good');
       else say(`اتعلّم ${rows.length} صنف «اتطلب» من ${to}، ومش هيظهروا تاني في طلبيات النهارده.`, 'good');
       await root.AskerRepReply?.load();
     } catch (e) {
