@@ -14,20 +14,20 @@
   const EMPTY = 'الصفحة محتاجة ملف «قبل السيستم» من اللاب: لسه ما وصلش.';
   const RULES = [
     'خصم الشرا: من سطور فواتير المشتريات في الشهر اللي اتدخلت فيه: واحد ناقص (التكلفة على الجمهور)، من غير البونص ومن غير «أصناف متنوعة» ومن غير السطر اللي رجع كله.',
-    'الإكسباير اللي رجع: سطور مرتجع المشتريات اللي خرجت من مخازن الانتظار، أو صلاحيتها فاضل عليها 3 شهور أو أقل، بالقيمة اللي رجعت بيها.',
+    'الإكسباير اللي رجع: سطور مرتجع المشتريات اللي خرجت من مخازن الانتظار، أو صلاحيتها فاضل عليها 3 شهور أو أقل، بالقيمة اللي رجعت بيها. البضاعة اللي رجعت للمندوب خلال أسبوع من شراها مش محسوبة.',
     'الهالك: اللي اتنقل لمخزن «هالك ومنتهى الصلاحية» ناقص اللي رجع منه، بتكلفة آخر شرا. ده المسجّل بس: اللي اترمى من غير ما يتنقل مش محسوب.',
-    'العملا: «آجل اتباع» = اللي فضل على الحساب من التذاكر، و«اتحصّل» = الفلوس اللي اتدفعت زيادة عن تذكرة اليوم. الفرق بينهم = الدين زاد أو قل قد إيه.',
+    'العملا: «آجل اتباع» = اللي فضل على الحساب من التذاكر، و«اتحصّل» = الفلوس اللي اتدفعت زيادة عن تذكرة اليوم. الفرق بينهم = الدين زاد أو قل قد إيه. «تسوية» = مبلغ اتقيد تحصيل وخرج بنفسه خلال ربع ساعة (مقاصة مع مورد أو مسحوبات)، وهو محسوب جوه «اتحصّل» زي ما فارما فلاي مسجله.',
     'الراكد: رصيد المخزن الرئيسي آخر الفترة (محسوب من حركة الأصناف)، لأصناف موجودة من أكتر من 6 شهور وما اتباعتش خالص فيهم، بتكلفة آخر شرا. اللي اتباع بالشرطة «/» ما بيبانش إنه اتباع.',
   ];
   const WORDS = ['🕰️ قبل السيستم', 'قبل السيستم', '12 شهر للمقارنة', EMPTY, 'من بيانات فارما فلاي، قبل ما السيستم يشتغل', 'من', 'لحد', 'خصم المشتريات', 'متوسط خصم الشرا في الفترة', 'الإكسباير', 'رجع للشركات', 'هالك متسجّل:', 'ديون اتحصّلت',
     'من العملا الآجل، قصاد', 'آجل اتباع', 'أصناف راكدة', 'صنف ما اتباعش من 6 شهور (بسعر آخر شرا)', 'اللي على العملا (صافي)', 'أول الفترة', 'آخر الفترة', 'الدين زاد', 'الدين قل', 'شهر بشهر', 'الشهر', 'خصم الشرا', 'إكسباير', 'اتحصّل', 'هالك', 'الإجمالي',
-    'إزاي اتحسبت', ...RULES, 'الأصناف الراكدة', 'دوّر باسم الصنف', 'الكمية', 'آخر بيعة', 'ما اتباعش قبل كده', 'كمان', 'مفيش صنف بالاسم ده.', 'بسعر الجمهور', 'من رصيد قيمته', 'صنف من غير شرا قبل كده: اتسعّر بتكلفة الكارت', '‹ إخفاء الأصناف', 'شوف الأصناف ›', ...MONTHS, 'ج'];
+    'منها تسوية:', 'تسوية', 'إزاي اتحسبت', ...RULES, 'الأصناف الراكدة', 'دوّر باسم الصنف', 'الكمية', 'آخر بيعة', 'ما اتباعش قبل كده', 'كمان', 'مفيش صنف بالاسم ده.', 'بسعر الجمهور', 'من رصيد قيمته', 'صنف من غير شرا قبل كده: اتسعّر بتكلفة الكارت', '‹ إخفاء الأصناف', 'شوف الأصناف ›', ...MONTHS, 'ج'];
 
   // ---------- pure helpers (also used by tests/before.cjs) ----------
   const monthName = (ym) => { const m = /^(\d{4})-(\d\d)$/.exec(String(ym || '')); return m && MONTHS[Number(m[2]) - 1] ? { name: MONTHS[Number(m[2]) - 1], year: m[1] } : null; };
   const dmy = (ymd) => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(ymd || '')); return m ? `${Number(m[3])}/${Number(m[2])}/${m[1]}` : ''; };
   const pct = (x) => (x == null || !Number.isFinite(Number(x)) ? '—' : (Math.round(Number(x) * 10) / 10).toFixed(1) + '%');
-  const month = (x) => (x && typeof x === 'object' && monthName(x.m) ? { m: String(x.m), disc: x.disc == null ? null : num(x.disc), ret: num(x.ret), waste: num(x.waste), credit: num(x.credit), collected: num(x.collected) } : null);
+  const month = (x) => (x && typeof x === 'object' && monthName(x.m) ? { m: String(x.m), disc: x.disc == null ? null : num(x.disc), ret: num(x.ret), waste: num(x.waste), credit: num(x.credit), collected: num(x.collected), offset: num(x.offset) } : null);
   const item = (x) => (x && typeof x === 'object' && str(x.n) ? { n: str(x.n), q: num(x.q), v: num(x.v), last: /^\d{4}-\d\d-\d\d$/.test(str(x.last)) ? str(x.last) : '' } : null);
   // the laptop's file: anything that is not it is «no data», never zeros
   function parse(o) {
@@ -40,7 +40,7 @@
       from: months[0].m, to: months[months.length - 1].m, asOf: str(o.as_of), months,
       disc: o.discount.pct == null ? null : num(o.discount.pct),
       ret: num(o.expiry.returned), waste: num(o.expiry.waste),
-      credit: num(d.credit), collected: num(d.collected), start: side(d.start), end: side(d.end),
+      credit: num(d.credit), collected: num(d.collected), offset: num(d.offset), start: side(d.start), end: side(d.end),
       stale: { n: num(st.n), value: num(st.value), sale: num(st.public), stockValue: num(st.stock_value), noBuy: num(st.no_buy), since: str(st.since), items: arr(st.items).map(item).filter(Boolean) },
     };
   }
@@ -65,7 +65,7 @@
     return '<div class="bf-grid">' +
       card('🏷️', 'خصم المشتريات', bdi(pct(d.disc)), `<small>${sp('متوسط خصم الشرا في الفترة')}</small>`) +
       card('⏳', 'الإكسباير', pounds(d.ret), `<small>${sp('رجع للشركات')}</small><small>${sp('هالك متسجّل:')} ${money(d.waste)}</small>`) +
-      card('🤝', 'ديون اتحصّلت', pounds(d.collected), `<small>${sp('من العملا الآجل، قصاد')} ${money(d.credit)} ${sp('آجل اتباع')}</small>`) +
+      card('🤝', 'ديون اتحصّلت', pounds(d.collected), `<small>${sp('من العملا الآجل، قصاد')} ${money(d.credit)} ${sp('آجل اتباع')}</small>${d.offset >= 0.5 ? `<small>${sp('منها تسوية:')} ${money(d.offset)}</small>` : ''}`) +
       card('📦', 'أصناف راكدة', pounds(s.value), `<small>${bdi(D.money(s.n))} ${sp('صنف ما اتباعش من 6 شهور (بسعر آخر شرا)')}</small>` +
         `<button type="button" class="bf-open" data-bf-open aria-expanded="${!!open}">${sp(open ? '‹ إخفاء الأصناف' : 'شوف الأصناف ›')}</button>`) +
       '</div>';
@@ -78,8 +78,9 @@
   }
   function tableHtml(d) {
     const expiry = (ret, waste) => `${money(ret)}${waste >= 0.5 || waste <= -0.5 ? `<small>${sp('هالك')} ${money(waste)}</small>` : ''}`;
-    const rows = d.months.map((m) => `<tr><td class="bf-m">${monthHtml(m.m)}</td><td>${bdi(pct(m.disc))}</td><td>${expiry(m.ret, m.waste)}</td><td>${money(m.collected)}</td><td>${money(m.credit)}</td></tr>`).join('');
-    const total = `<tr class="bf-total"><td>${sp('الإجمالي')}</td><td>${bdi(pct(d.disc))}</td><td>${expiry(d.ret, d.waste)}</td><td>${money(d.collected)}</td><td>${money(d.credit)}</td></tr>`;
+    const taken = (c, off) => `${money(c)}${off >= 0.5 ? `<small>${sp('تسوية')} ${money(off)}</small>` : ''}`;
+    const rows = d.months.map((m) => `<tr><td class="bf-m">${monthHtml(m.m)}</td><td>${bdi(pct(m.disc))}</td><td>${expiry(m.ret, m.waste)}</td><td>${taken(m.collected, m.offset)}</td><td>${money(m.credit)}</td></tr>`).join('');
+    const total = `<tr class="bf-total"><td>${sp('الإجمالي')}</td><td>${bdi(pct(d.disc))}</td><td>${expiry(d.ret, d.waste)}</td><td>${taken(d.collected, d.offset)}</td><td>${money(d.credit)}</td></tr>`;
     return `<h3 class="dy-h">${sp('شهر بشهر')}</h3><div class="dy-card"><table class="bf-tbl"><thead><tr><th>الشهر</th><th>خصم الشرا</th><th>إكسباير</th><th>اتحصّل</th><th>آجل اتباع</th></tr></thead><tbody>${rows}${total}</tbody></table></div>`;
   }
   const itemHtml = (it) => `<div class="dy-tk dy-static bf-item"><div class="dy-a"><span class="dy-v" dir="ltr">${esc(D.money(it.v))}</span><b class="notr" dir="auto">${esc(it.n)}</b></div>` +

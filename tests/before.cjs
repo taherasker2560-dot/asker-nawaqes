@@ -33,6 +33,8 @@ assert.equal(B.find(d.stale.items, 'zzz').length, 0);
 const closed = B.mainHtml(d, {});
 for (const s of ['21.5%', '12,345', '2,100', '440,000', '500,000', '4,322', '100,000', '160,000', '60,000', 'الدين زاد']) assert.ok(closed.includes(s), 'on the page: ' + s);
 assert.equal(closed.includes('EXAMPLE OLD 20TAB'), false, 'the stopped items open only when asked');
+assert.ok(closed.includes('منها تسوية:') && closed.includes('9,000'), 'money that left again at once is said apart');
+assert.equal(B.mainHtml({ ...d, offset: 0, months: d.months.map((m) => ({ ...m, offset: 0 })) }, {}).includes('<span>تسوية</span>'), false, 'nothing to say when there is none');
 assert.equal((closed.match(/<tr/g) || []).length, 1 + 3 + 1, 'a head, the months, the total');
 const open = B.mainHtml(d, { open: true });
 assert.ok(open.includes('EXAMPLE OLD 20TAB') && open.includes('14/1/2026') && open.includes('ما اتباعش قبل كده'));
