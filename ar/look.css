@@ -2383,6 +2383,20 @@ html.night .cu-chron-it .pill.bad { background: rgba(229, 36, 59, 0.15); color: 
 html.night .rep-chip.good, html.night .rep-note.good { background: var(--tint-2); color: var(--muted); }
 html.night .rep-chip.warn, html.night .rep-note.warn { background: rgba(var(--glow), 0.15); color: var(--crimson-ink); }
 html.night .rep-chip.bad, html.night .rep-note.bad { background: rgba(229, 36, 59, 0.15); color: #ff8a95; }
+/* «ردّ على طلبيتك» (2026-12-03, ar/rep-reply.js): above the orders; the chips are the rep card's */
+#odReply.hidden { display: none; }
+.rr-card { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+.rr-card h3 { margin: 0 0 2px; font-size: 16px; }
+.rr-card .hint, .rr-done { margin: 0; }
+.rr-card .rep-chips { margin: 8px 0 2px; }
+.rr-it { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rr-it strong, .rr-it b { align-self: flex-start; color: var(--ink); font-size: 14px; }
+.rr-why { color: var(--crimson-ink); font-size: 13px; }
+.rr-to { align-self: flex-start; border-radius: 10px; padding: 1px 10px; font-size: 13px; background: var(--tint-2); color: var(--crimson-ink); }
+.rr-btns { display: flex; gap: 8px; }
+.rr-btns button, .rr-it > button { margin: 4px 0 0; flex: 1; }
+.rr-ok { border-top: 1px solid var(--line); padding-top: 8px; }
+.rr-ok summary { cursor: pointer; color: var(--crimson-ink); font-size: 13.5px; }
 html.night .rep-chip, html.night .rep-note { background: #2a3142; color: #c3cad8; }
 /* «↩️ المرتجعات» (2026-11-16): the returns per company and invoice number, on top of «الموردين» */
 .rtbox { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
