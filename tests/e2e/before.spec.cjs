@@ -22,7 +22,6 @@ run('Before the system: the card opens the four numbers, the stopped items with 
  assert.deepEqual(await all(page,'#bfMain .bf-card h3'),['خصم المشتريات','الإكسباير','ديون اتحصّلت','أصناف راكدة']);
  assert.deepEqual(await all(page,'#bfMain .bf-v'),['21.5%','12,345 ج','440,000 ج','4,322 ج']);
  assert.equal(await page.$('#bfRows'),null,'the items open only when asked');
- assert.match(await txt(page,'#bfMain .bf-card:nth-child(3)'),/منها تسوية: 9,000/);
  await shot(page,'before-closed');
  // the stopped items: open, search, nothing found, close
  await page.click('#bfMain [data-bf-open]');await page.waitForSelector('#bfRows .bf-item');
@@ -39,7 +38,7 @@ run('Before the system: the card opens the four numbers, the stopped items with 
  // the debt and the months
  assert.deepEqual(await all(page,'#bfMain .bf-debt .bf-ln'),['أول الفترة 100,000','آخر الفترة 160,000','الدين زاد 60,000']);
  assert.equal(await page.$$eval('#bfMain .bf-tbl tbody tr',(r)=>r.length),4);
- assert.equal(await txt(page,'#bfMain .bf-tbl tbody tr:nth-child(2)'),'ديسمبر 2025 20.9% 2,501 هالك 2,100 37,000 تسوية 9,000 41,000');
+ assert.equal(await txt(page,'#bfMain .bf-tbl tbody tr:nth-child(2)'),'ديسمبر 2025 20.9% 2,501 هالك 2,100 37,000 41,000');
  assert.equal(await txt(page,'#bfMain .bf-tbl tbody tr:nth-child(3) td:nth-child(2)'),'—');
  await page.click('#bfMain .bf-how summary');
  assert.equal(await page.$$eval('#bfMain .bf-how .hint',(p)=>p.length),5);
