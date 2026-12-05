@@ -1624,8 +1624,8 @@ body.ts-page #dataAge { display: none !important; }
 .ts-bar .ts-ways { display: flex; flex-wrap: nowrap; gap: 4px; margin: 0; padding: 0; overflow: visible; }
 .ts-bar .ts-ways .chip { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 0; min-height: 40px; margin: 0; padding: 0; font-size: 18px; font-weight: 800; }
 .ts-listbtn { width: auto; min-height: 40px; margin: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; }
-#tsNew > .ts-scan, #tsNew > .search { margin-top: 8px; }
-#tsNew > .ts-h:first-of-type { margin-top: 10px; }
+#tsNew .ts-main > .ts-scan, #tsNew .ts-main > .search { margin-top: 8px; }
+#tsNew .ts-pay > .ts-h:first-of-type { margin-top: 10px; }
 .ts-back { width: 100%; margin: 0 0 8px; }
 /* the credit customer's account with this bill (owner 2026-11-13): before, the bill, paid, after */
 .ts-acct { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: 14px; }

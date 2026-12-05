@@ -119,4 +119,25 @@ assert.deepEqual(Q.quickPages(qr), [0, 1]);
 assert.equal(Q.quickCols(qr), 6);
 assert.deepEqual(Q.quickItem(qr[1]), { item_id: 8, name: 'ALPHA', arabic_name: '', price: 3.5, parts: 4, packs: 0, units: 0, nostock: true, sold0: true, hasExp: true });
 assert.deepEqual(Q.quickRows(undefined), []);
-console.log('PASS: temp sale: sticker = 100000 + code, boxes + units, expiry lines, the bill, the limit, the row, the bills, the typed expiry, the list');
+// the stock shown = PharmaFly's copy minus the bills that copy does not have yet (the computer's cashier, 2026-12-05): a bill on the phone's queue or
+// pending on the server holds its items; one the robot entered AFTER the copy too; one entered BEFORE it is in the copy already; payments and
+// cancelled bills hold nothing; a return gives back. Boxes count as units (parts), and a batch's expiry has its own key.
+const parts = (c) => (c === 5 ? 10 : 1);
+const H = Q.heldUnits([
+  { id: 'a', kind: 'sale', status: 'pending', items: [{ c: 5, q: 2, u: 'pack', x: '2027-03' }, { c: 7, q: 1, u: 'pack' }] },
+  { id: 'b', kind: 'sale', queued: true, items: [{ c: 5, q: 3, u: 'unit' }] },
+  { id: 'c', kind: 'sale', status: 'entered', entered_at: '2026-12-05 10:30:00', items: [{ c: 7, q: 4, u: 'pack' }] },
+  { id: 'd', kind: 'sale', status: 'entered', entered_at: '2026-12-05 09:00:00', items: [{ c: 7, q: 9, u: 'pack' }] },
+  { id: 'e', kind: 'return', status: 'pending', items: [{ c: 7, q: 1, u: 'pack' }] },
+  { id: 'f', kind: 'sale', status: 'cancelled', items: [{ c: 7, q: 50, u: 'pack' }] },
+  { id: 'g', kind: 'payment', status: 'pending', items: [] },
+], '2026-12-05 10:00:00', parts);
+assert.equal(H.get('5'), 23, '2 boxes of 10 + 3 units');
+assert.equal(H.get('5|2027-03'), 20);
+assert.equal(H.get('7'), 4, '1 pending + 4 entered after the copy − 1 returned; the one entered before the copy is in it already');
+assert.equal(Q.heldUnits(null, '', parts).size, 0);
+// over the stock once the held units are taken off: 5 boxes in stock, 3 held by other bills, 3 on this one
+const L5 = { c: 5, q: 3, w: 0, k: 1, sp: 5, su: 0 };
+assert.equal(Q.overStock(L5), false);
+assert.equal(Q.overStock(L5, 3), true);
+console.log('PASS: temp sale: sticker = 100000 + code, boxes + units, expiry lines, the bill, the limit, the row, the bills, the typed expiry, the list, the held stock');

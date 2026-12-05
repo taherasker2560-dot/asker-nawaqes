@@ -15,7 +15,7 @@
     <title>سيستم نواقص صيدلية عسكر</title>
     <link rel="stylesheet" href="ar/app.css?v=airy-20261119a" />
     <!-- the modern look with the new round logo (2026-11-12); remove this line for the old look -->
-    <link rel="stylesheet" href="ar/look.css?v=countfix-20261205b" />
+    <link rel="stylesheet" href="ar/look.css?v=pos-20261205a" />
     <!-- 2026-11-16 «كبسولة وموجة»: the new shape and motion, a layer over the two above (ar/capsule.css, ar/motion.js); remove this line for the previous look -->
     <link rel="stylesheet" href="ar/capsule.css?v=airy-20261119a" />
     <!-- 2026-11-17 the brand look: white, quiet, the calm orange and a soft green (ar/brand.css), a layer over all of the above -->
@@ -24,10 +24,10 @@
     <link rel="stylesheet" href="ar/airy.css?v=bars-20261121f" />
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261201a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
-    <link rel="stylesheet" href="ar/desk.css?v=desk3-20261205a" />
+    <link rel="stylesheet" href="ar/desk.css?v=pos-20261205a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=desk3-20261205a"></script>
+    <script src="ar/i18n-en.js?v=pos-20261205a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -896,6 +896,8 @@
           <!-- one thin bar on top (owner 2026-11-13 «تلم الليلة كلها في 2 سنتي»): بيع/مرتجع, how the item goes in, the
                sales list; the bill gets the rest of the screen. The header already says «البيع المؤقت». -->
           <div id="tsNew">
+            <!-- two plain boxes (nothing on the phone): the computer's cashier lays the bill on one side and the money on the other (ar/desk.css, owner 2026-12-05) -->
+            <div class="ts-main">
             <div class="ts-bar">
               <div class="tabs seg ts-types" role="group" aria-label="بيع ولا مرتجع">
                 <button type="button" class="chip on" data-ts-type="sale">بيع</button
@@ -921,6 +923,8 @@
             <div id="tsQuick" class="ts-qk hidden"></div>
             <div id="tsBills" class="ts-bills" role="group" aria-label="البيعات المفتوحة"></div>
             <div id="tsCart"></div>
+            </div>
+            <div id="tsPay" class="ts-pay">
             <h3 class="ts-h">الزبون</h3>
             <div id="tsCust"></div>
             <label id="tsPaidRow" class="ts-field hidden"><span id="tsPaidLbl">دفع كام؟</span> <input id="tsPaid" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" /></label>
@@ -928,6 +932,7 @@
             <button id="tsSave" type="button" class="ts-save">احفظ البيعة</button>
             <p id="tsStatus" class="status"></p>
             <p class="hint">بتتحفظ على الموبايل حتى لو النت قاطع، وتتبعت أول ما يرجع. فارمافلاي مش بيتلمس من هنا.</p>
+            </div>
           </div>
           <div id="tsList" class="hidden">
             <button type="button" class="secondary ts-back" data-ts-view="new">+ بيعة جديدة</button>
@@ -1162,7 +1167,7 @@
 <script src="ar/chronic.js?v=chronic-20261116b"></script>
 <script src="ar/short-dated.js?v=lists3-20261121a"></script>
 <script src="ar/return-marks.js?v=retco-20261128b"></script>
-    <script src="ar/tempsale.js?v=subsale-20261128a"></script>
+    <script src="ar/tempsale.js?v=pos-20261205a"></script>
 <script src="ar/robot.js?v=pstops-20261125a"></script>
     <script src="ar/chat.js?v=docspush-20261123a"></script>
     <script src="ar/count.js?v=countfix-20261205a"></script>
@@ -1171,7 +1176,9 @@
     <script src="ar/adam.js?v=adam-20261115a"></script>
     <script src="ar/motion.js?v=cust-20261116a"></script>
     <!-- «أجزا على الكمبيوتر»: the side list, Alt+1…6, F2, F3 (last, so every bar it mirrors is already drawn) -->
-    <script src="ar/desk.js?v=desk3-20261205a"></script>
-    <script src="ar/desk-keys.js?v=desk3-20261205a"></script>
+    <script src="ar/desk.js?v=pos-20261205a"></script>
+    <!-- «الكاشير» keys (owner 2026-12-05): before desk-keys.js, so its keys win on the sale screen -->
+    <script src="ar/desk-pos.js?v=pos-20261205a"></script>
+    <script src="ar/desk-keys.js?v=pos-20261205a"></script>
   </body>
 </html>
