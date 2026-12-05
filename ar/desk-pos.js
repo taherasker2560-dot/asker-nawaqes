@@ -1,280 +1,929 @@
-/* «الكاشير» on the computer (owner 2026-12-05: «انت المفروض … تعمل بيع حقيقي كاشير وهو مربوط باللي على الموبايل», then «ا، ابدأ» on the mockup
-   https://claude.ai/artifact/1r7cW8c1ui29A3nsoDsfre). It is the SAME «البيع المؤقت» (ar/tempsale.js: the same bills, the same table ar_temp_sales,
-   the same robot that types each bill into PharmaFly by itself), with a cashier's face on the wide screen (html.desk-in only, ar/desk.css):
-   - the bill on one side, the money on the other: «المطلوب» big, what the customer handed over and his change (a cash sale; never saved);
-   - the keys of a till, read by their place on the keyboard (an Arabic layout works too), caught before the page's other keys:
-     F2 a new bill (the open one waits), PgDn / PgUp the next / previous open bill, F3 the item box, ↑↓ the search results or the bill's lines, + − * Del Enter on
-     the chosen line, F8 cash, F9 / Alt+C a credit customer, Alt+X «الفكة», Alt+R what he paid, Ctrl+Enter save, Ctrl+R sale ↔ return,
-     Alt+B the line's alternatives, Alt+L the saved bills, Esc clears the item box;
-   - the item box keeps the focus, so the barcode reader always types into it.
-   The phone face is not touched: nothing here runs unless the wide face is on (ar/desk.js). */
+/* «الكاشير» on the computer, PharmaFly's way (owner 2026-12-05: «طريقة البيع نفسها مش عجباني. انا عايز طريقة البيع تبقى قريبة من فارما فلاي … ما يحسش بالفرق … شاشات
+   بتتحرك، نفس اداء، نفس طريقة تقسيم الاصناف، نفس طريقة عرض البيانات», then «ايوه تمام، هتبنيها على الشكل دوت وتغير الاختصارات بتاعت البيع كلها … تبقى نفس اختصارات
+   فارما فلو»; mockup mockups/cashier_pharmafly_way_2026-12-05). PharmaFly's «تسجيل المبيعات» drawn over the SAME «البيع المؤقت» (ar/tempsale.js: the same bills,
+   the table ar_temp_sales and the robot that types them, all through AskerTempSale.desk): nothing is kept or counted apart from the phone's.
+   - the grid with PharmaFly's columns, the typing straight in the «الكود» cell (a code or the sticker + Enter drops the item; a name + Enter opens «بحث عن صنف»);
+   - the windows open over the sale and are dragged by their titles (the place is remembered): search, quantity - unit, remove, quick sale, uncoded, discount,
+     cash, credit, memo, the expiry chooser, the changing price;
+   - PharmaFly's keys, read by their place on the keyboard (an Arabic layout works too): + − * / F2 C R S M Shift+X Ctrl+S Ctrl+R Ctrl+I …
+   The phone is not touched: nothing here runs unless the wide face is on (ar/desk.js). */
 (function () {
   'use strict';
   const root = document.documentElement;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const shown = (el) => !!el && el.offsetParent !== null;
   const TS = () => window.AskerTempSale;
+  const D = () => (TS() && TS().desk) || null;
+  const L = () => window.AskerTempSaleLib;
+  const ascii = (s) => String(s || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim();
+  const num = (s) => { const n = Number(ascii(s).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  const n2 = (x) => r2(x).toFixed(2);
+  const n3 = (x) => (Number(x) || 0).toFixed(3);
+  const mmyy = (x) => (x ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
 
-  // the keys, for the line under the screen and the F1 guide (ar/desk-keys.js reads them from here)
-  const STRIP = [['F2', 'بيعة جديدة'], ['F3', 'الصنف'], ['+ −', 'الكمية'], ['Del', 'شيل'], ['F8 F9', 'نقدي / آجل'], ['Alt+X', 'الفكة'], ['Ctrl+Enter', 'احفظ']];
+  // the keys, for ar/desk-keys.js (the F1 guide and the printed sheet read them from here)
+  const STRIP = [['Enter', 'الصنف'], ['+', 'الوحدات'], ['−', 'حذف'], ['*', 'سريعة'], ['C R', 'نقدي / آجل'], ['S', 'حفظ'], ['Shift+X', 'إلغاء']];
   const GUIDE = [
-    [['F2'], 'بيعة جديدة (اللي مفتوحة بتفضل مستنياك)'],
-    [['PgDn', 'PgUp'], 'البيعة المفتوحة اللي بعدها / قبلها'],
-    [['F3'], 'خانة الصنف: باركود أو كود أو اسم'],
-    [['↓', '↑'], 'اختار من نتايج البحث، أو سطر في البيعة لما الخانة فاضية'],
-    [['+', '−'], 'كمية السطر المختار (أو آخر صنف)'],
-    [['*'], 'الزيادة والنقصان على العلب ولا الوحدات'],
-    [['Enter'], 'اكتب كمية السطر المختار بإيدك'],
-    [['Del'], 'شيل السطر المختار'],
+    [['Enter'], 'الكود أو الباركود ينزّل الصنف؛ الاسم أو الخانة الفاضية تفتح «بحث عن صنف»'],
+    [['+'], 'الكمية والوحدات للسطر المختار'],
+    [['−'], 'حذف صنف برقم صفه'],
+    [['*'], 'أصناف سريعة البيع'],
+    [['/'], 'مبيعات غير مكودة'],
+    [['F2'], 'خصم'],
+    [['C'], 'مبيعات نقدية'],
+    [['R'], 'مبيعات آجلة'],
+    [['S'], 'حفظ'],
+    [['M'], 'مذكرة'],
+    [['Shift+X'], 'إلغاء العملية'],
+    [['↑', '↓'], 'اختار سطر في الفاتورة'],
+    [['PgDn', 'PgUp'], 'الفاتورة المفتوحة التانية'],
     [['Alt+B'], 'بدايل السطر المختار'],
-    [['F8'], 'نقدي'],
-    [['F9', 'Alt+C'], 'عميل آجل'],
-    [['Alt+X'], 'الفكة'],
-    [['Alt+R'], 'المدفوع'],
-    [['Ctrl+Enter'], 'احفظ البيعة'],
-    [['Ctrl+R'], 'بيع ولا مرتجع'],
-    [['Alt+L'], 'البيعات اللي اتحفظت'],
-    [['Esc'], 'امسح خانة الصنف'],
+    [['Ctrl+S'], 'تسجيل مبيعات'],
+    [['Ctrl+R'], 'تسجيل مرتجعات'],
+    [['Ctrl+I'], 'الأصناف'],
+    [['Ctrl+F3'], 'تقرير النواقص'],
+    [['Ctrl+F'], 'متابعة الخزنة'],
+    [['Ctrl+M'], 'متابعة المبيعات'],
+    [['Ctrl+O'], 'الموردين'],
+    [['Ctrl+D'], 'تسليم الدرج'],
+    [['Ctrl+P'], 'المشتريات'],
+    [['Ctrl+Q'], 'خروج من الكاشير'],
   ];
+  const MENU = [['home', 'ملفات'], ['items', 'الأصناف'], ['list', 'مبيعات'], ['docs', 'مشتريات'], ['cash', 'معاملات النقدية'], ['settings', 'أدوات'], ['reports', 'تقارير']];
+  const MAIN = [['sale', 'تسجيل مبيعات', 'Ctrl+S'], ['return', 'تسجيل مرتجعات', 'Ctrl+R'], ['items', 'الأصناف', 'Ctrl+I'], ['short', 'تقرير النواقص', 'Ctrl+F3'],
+    ['cash', 'متابعة الخزنة', 'Ctrl+F'], ['list', 'متابعة المبيعات', 'Ctrl+M'], ['vendors', 'الموردين', 'Ctrl+O'], ['home', 'خروج من الكاشير', 'Ctrl+Q']];
+  const GO_KEYS = { 'Ctrl+KeyI': 'items', 'Ctrl+F3': 'short', 'Ctrl+KeyF': 'cash', 'Ctrl+KeyM': 'list', 'Ctrl+KeyO': 'vendors', 'Ctrl+KeyD': 'dayclose', 'Ctrl+KeyP': 'docs', 'Ctrl+KeyQ': 'home' };
 
+  // ---------- when it is on ----------
   // the cashier is on: the wide face, the sale screen open on a new bill, not the saved bills
   function active() {
     if (!root.classList.contains('desk-in')) return false;
     const p = $('tempSalePanel'), n = $('tsNew');
     return !!p && !p.classList.contains('hidden') && !!n && !n.classList.contains('hidden');
   }
-  const listOn = () => root.classList.contains('desk-in') && shown($('tempSalePanel')) && !!$('tsList') && !$('tsList').classList.contains('hidden');
+  const listOn = () => root.classList.contains('desk-in') && !!$('tempSalePanel') && !$('tempSalePanel').classList.contains('hidden') && !!$('tsList') && !$('tsList').classList.contains('hidden');
+  let el = null;
+  const up = () => !!el && !el.classList.contains('hidden');
   const expOpen = () => { const x = $('tsExp'); return !!x && !x.classList.contains('hidden'); };
-  // another window over the page (the item's photo sheet, the guide, a question): its own keys
+  // another window of the system over the page (an item's photo sheet, the guide, a question): its own keys
   // (on the screen by its boxes: these windows are position: fixed, which has no offsetParent)
   const otherWindow = () => [...document.querySelectorAll('[aria-modal="true"], [role="dialog"], .bg-sheet, .mus-pop, .pw-big')]
-    .some((w) => w.id !== 'tsExp' && !w.classList.contains('hidden') && w.getClientRects().length > 0 && getComputedStyle(w).visibility !== 'hidden');
+    .some((w) => w.id !== 'tsExp' && !(el && el.contains(w)) && !w.classList.contains('hidden') && w.getClientRects().length > 0 && getComputedStyle(w).visibility !== 'hidden');
 
-  // ---------- the money side ----------
-  let given = '';
-  function drawPay() {
-    const box = $('tsPay'), ts = TS();
-    if (!box || !ts || !ts.state) return;
-    let el = $('dkPay');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'dkPay';
-      el.className = 'dk-pay';
-      box.insertBefore(el, box.firstChild);
-      el.addEventListener('input', (e) => { if (e.target.id === 'dkGiven') { given = e.target.value; change(); } });
-    }
-    const s = ts.state(), m = ts.money, ret = s.kind === 'return', cash = !ret && !s.cust && !s.custOpen;
-    // three parts; the box he types what he was handed in is made once and never drawn again under his fingers
-    let sum = el.querySelector('.dk-pay-sum'), giv = el.querySelector('.dk-given'), sync = el.querySelector('.dk-sync');
-    if (!sum) {
-      sum = document.createElement('div'); sum.className = 'dk-pay-sum';
-      sync = document.createElement('p'); sync.className = 'dk-sync';
-      el.append(sum, sync);
-    }
-    sum.innerHTML =
-      `<div class="dk-pay-row mu"><span>الأصناف</span><b>${esc(s.lines)}</b><span>القطع</span><b>${esc(s.pieces)}</b></div>` +
-      `<div class="dk-pay-row"><span>الإجمالي</span><b>${esc(m(s.total))}</b></div>` +
-      (s.adj ? `<div class="dk-pay-row"><span>الفكة</span><b dir="ltr">${s.adj < 0 ? '−' : '+'}${esc(m(Math.abs(s.adj)))}</b></div>` : '') +
-      `<div class="dk-pay-due"><span>${ret ? 'هيرجع للعميل' : 'المطلوب'}</span><b>${esc(m(s.due))}</b></div>`;
-    if (cash && !giv) {
-      giv = document.createElement('div'); giv.className = 'dk-given';
-      giv.innerHTML = `<label><span>المدفوع</span> <kbd dir="ltr">Alt+R</kbd><input id="dkGiven" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" aria-label="المدفوع" /></label>` +
-        '<div class="dk-change"><span>الباقي للعميل</span><b id="dkChange">—</b></div>';
-      giv.querySelector('input').value = given;
-      el.insertBefore(giv, sync);
-    } else if (!cash && giv) { giv.remove(); giv = null; }
-    sync.innerHTML = `<span>أول ما تحفظ: بتتسجل على السيستم وتظهر على الموبايل، والروبوت يدخّلها فارمافلاي لوحده.</span>${s.waiting ? ` <b>${esc(s.waiting)}</b> <span>مستنية الروبوت</span>` : ''}`;
-    if (giv) {
-      const g = $('dkGiven');
-      if (g && g.value !== given && document.activeElement !== g) g.value = given;   // cleared after a save
-      change();
-    }
-  }
-  function change() {
-    const ts = TS(), out = $('dkChange');
-    if (!ts || !out) return;
-    const s = ts.state(), g = Number(given) || 0;
-    out.textContent = g > 0 ? ts.money(Math.round((g - s.due) * 100) / 100) : '—';
-    out.classList.toggle('short', g > 0 && g < s.due);
+  // ---------- the screen ----------
+  function build() {
+    el = document.createElement('div');
+    el.id = 'pf';
+    el.className = 'pf hidden';
+    el.innerHTML =
+      `<header class="pf-top"><b>أجزا</b>${MENU.map(([go, t]) => `<button type="button" data-pf-go="${go}">${t}</button>`).join('')}</header>` +
+      '<div class="pf-body">' +
+        '<aside class="pf-side"><div class="pf-clock" dir="ltr"></div><div class="pf-date notr"></div><h3>مفاتيح البرنامج المهمة</h3>' +
+          `<ul class="pf-mainkeys">${MAIN.map(([go, t, k]) => `<li><button type="button" data-pf-go="${go}"><span>${t}</span><code dir="ltr">${k}</code></button></li>`).join('')}</ul>` +
+          '<div class="pf-foot"></div></aside>' +
+        '<section class="pf-sale" aria-label="تسجيل المبيعات">' +
+          '<div class="pf-head"><h1>مبيعات</h1><div class="pf-title">تسجيل المبيعات</div><div class="pf-billno"></div></div>' +
+          '<div class="pf-grid"><table>' +
+            '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-w"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-v"><col class="c-t"></colgroup>' +
+            '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th>Vat</th><th>المجموع</th></tr></thead>' +
+            '<tbody class="pf-rows"></tbody>' +
+            '<tbody class="pf-entry"><tr><td class="pf-n"></td><td class="pf-cell"><input id="pfCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" /></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>' +
+          '</table></div>' +
+          '<p class="pf-msg" role="status"></p>' +
+          '<div class="pf-hints"><span>بيع بالوحدات ( + )</span><span>حذف صنف ( − )</span><span>أصناف سريعة البيع ( * )</span><span>مبيعات غير مكودة ( / )</span></div>' +
+          '<div class="pf-under"><div class="pf-lead"><div class="pf-info"></div>' +
+            '<div class="pf-btns"><button type="button" data-pf-end>انهاء</button><button type="button" data-pf-opts>خيارات</button></div></div>' +
+            '<div class="pf-total"><div><small>الإجمالي</small><span class="pf-sub"></span></div><strong dir="ltr">0.00</strong></div></div>' +
+          '<div class="pf-keys"><span><kbd>C</kbd>مبيعات نقدية</span><span><kbd>R</kbd>مبيعات آجلة</span><span><kbd>S</kbd>حفظ</span><span><kbd>M</kbd>مذكرة</span><span><kbd>F2</kbd>خصم</span><span><kbd>Shift+X</kbd>إلغاء العملية</span></div>' +
+        '</section>' +
+      '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', onClick);
+    el.addEventListener('dblclick', onDouble);
   }
 
-  // ---------- the bill's lines: the chosen one (kept by its place in the bill, through every redraw) ----------
-  let selI = null, target = 'q', hitI = -1;
-  const lines = () => [...document.querySelectorAll('#tsCart .ts-line')];
-  const lineEl = (i) => document.querySelector(`#tsCart .ts-line[data-i="${i}"]`);
-  function mark() {
-    lines().forEach((l) => {
-      const on = selI != null && l.dataset.i === String(selI);
-      l.classList.toggle('dk-sel', on);
-      l.querySelectorAll('.ts-qbox').forEach((b, k) => b.classList.toggle('dk-tg', on && (k === 0 ? 'q' : 'w') === target));
+  // ---------- drawing ----------
+  let sel = null, seen = { cur: -1, n: 0 }, wantAdd = false;
+  const rowsOf = (v) => v.lines.length + (v.extra > 0 ? 1 : 0);   // «/» money added = a line of its own, «أصناف متنوعة», code 1
+  const chosen = (v) => { const n = rowsOf(v); return !n ? -1 : sel == null || sel >= n || sel < 0 ? n - 1 : sel; };
+  function render() {
+    const d = D();
+    if (!up() || !d) return;
+    const v = d.view();
+    if (v.cur !== seen.cur || v.lines.length !== seen.n) sel = null;
+    const grew = wantAdd && v.cur === seen.cur && v.lines.length === seen.n + 1;
+    seen = { cur: v.cur, n: v.lines.length };
+    const ci = chosen(v), ret = v.kind === 'return';
+    el.classList.toggle('pf-return', ret);
+    el.querySelector('.pf-head h1').textContent = ret ? 'مرتجعات' : 'مبيعات';
+    el.querySelector('.pf-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
+    const rows = v.lines.map((l, i) => {
+      const x = l.x ? mmyy(l.x) : l.xmiss ? '؟' : l.pickable && !ret && l.dated ? '<button type="button" class="pf-link" data-pf-x>اختار</button>' : '';
+      const soon = l.x && expiring(l.x);
+      return `<tr data-i="${i}" class="${i === ci ? 'on' : ''}${l.over ? ' over' : ''}"><td>${i + 1}</td><td dir="ltr">${esc(l.c)}</td><td class="pf-name"><span class="notr" dir="auto">${esc(l.name || l.ar)}</span></td>` +
+        `<td class="pf-q" data-c="q">${esc(l.q)}</td><td data-c="w">${esc(l.k > 1 ? l.w : 0)}</td><td data-c="p"${l.vp ? ' class="pf-vp"' : ''}>${n3(l.p)}</td><td>0</td>` +
+        `<td data-c="x" dir="ltr"${soon ? ' class="pf-soon"' : ''}>${x}</td><td>0</td><td>${n3(l.total)}</td></tr>`;
     });
-    if (selI != null && !lineEl(selI)) selI = null;
+    if (v.extra > 0) {
+      const i = v.lines.length;
+      rows.push(`<tr data-i="${i}" class="${i === ci ? 'on' : ''}"><td>${i + 1}</td><td dir="ltr">1</td><td class="pf-name"><span>أصناف متنوعة</span></td><td class="pf-q">1</td><td>0</td><td>${n3(v.extra)}</td><td>0</td><td></td><td>0</td><td>${n3(v.extra)}</td></tr>`);
+    }
+    el.querySelector('.pf-rows').innerHTML = rows.join('');
+    el.querySelector('.pf-n').textContent = String(rowsOf(v) + 1);
+    // «فاتورة 1 من 2 · آجل: … · مذكرة»
+    const bill = [`<span>فاتورة ${v.cur + 1} من ${v.bills.length}</span>`];
+    if (v.cust) bill.push(`<span><span>آجل</span>: <b class="notr">${esc(v.cust.name)}</b></span>`);
+    if (v.note) bill.push('<span>فيها مذكرة</span>');
+    el.querySelector('.pf-billno').innerHTML = bill.join('<i>·</i>');
+    drawInfo(v, ci);
+    el.querySelector('.pf-total strong').textContent = n2(v.due);
+    el.querySelector('.pf-total small').textContent = ret ? 'إجمالي المرتجع' : 'الإجمالي';
+    el.querySelector('.pf-sub').innerHTML = v.adj ? `<span>${v.adj < 0 ? 'خصم' : 'زيادة'}</span> <b dir="ltr">${n2(Math.abs(v.adj))}</b> <span>من</span> <b dir="ltr">${n2(v.gross)}</b>` : '';
+    drawSide(v);
+    if (grew) {
+      wantAdd = false;
+      const g = el.querySelector('.pf-grid');
+      g.scrollTop = g.scrollHeight;
+      const l = v.lines[v.lines.length - 1];
+      if (l && l.vp && !pops.length) openPrice(v.lines.length - 1);   // «أدخل سعر البيع للصنف», as PharmaFly asks for a changing price
+    } else {
+      const on = el.querySelector('.pf-rows tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    }
   }
-  function choose(el) {
-    selI = el ? el.dataset.i : null;
-    target = 'q';
-    mark();
-    if (el) el.scrollIntoView({ block: 'nearest' });
+  const expiring = (x) => { const now = new Date(); return (Number(x.slice(0, 4)) - now.getFullYear()) * 12 + Number(x.slice(5, 7)) - 1 - now.getMonth() <= 3; };
+  // the dashed box: the chosen line's name, what is in stock, whether it has a date, its parts (PharmaFly's «الكمية / له تاريخ / الأجزاء»)
+  function drawInfo(v, ci) {
+    const box = el.querySelector('.pf-info');
+    const l = v.lines[ci];
+    if (!l) { box.innerHTML = ci >= 0 ? '<div class="pf-nm">أصناف متنوعة</div>' : ''; return; }
+    const warn = l.sold0 ? '<span class="pf-note">مفيش رصيد: هتتباع من غير رصيد</span>' : l.over ? '<span class="pf-warn">الكمية أكتر من الرصيد</span>' : '';
+    box.innerHTML = `<div class="pf-nm"><span class="notr" dir="auto">${esc(l.name)}</span>${l.ar ? `<small class="notr">${esc(l.ar)}</small>` : ''}</div>` +
+      `<div class="pf-facts"><span><span>الكمية</span> <b dir="ltr">${esc(l.stock)}</b></span><span><span>له تاريخ</span> <b>${l.dated ? 'نعم' : 'لا'}</b></span><span><span>الأجزاء</span> <b>${esc(l.k)}</b></span>` +
+      (l.after !== '' && v.kind !== 'return' ? `<span><span>الباقي بعد البيعة</span> <b dir="ltr">${esc(l.after)}</b></span>` : '') +
+      (l.held ? `<span><span>مستنية الروبوت</span> <b dir="ltr">${esc(l.held)}</b></span>` : '') + `${warn}</div>`;
   }
-  // the chosen line, else the newest (drawn first)
-  const current = () => (selI != null && lineEl(selI)) || lines()[0] || null;
-  function step(d) {
-    const all = lines();
-    if (!all.length) return false;
-    const at = all.findIndex((l) => l.dataset.i === String(selI));
-    choose(all[Math.max(0, Math.min(all.length - 1, at < 0 ? (d > 0 ? 0 : all.length - 1) : at + d))]);
+  function drawSide(v) {
+    const d = D();
+    if (!up() || !d) return;
+    v = v || d.view();
+    const now = new Date();
+    el.querySelector('.pf-clock').textContent = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`;
+    el.querySelector('.pf-date').textContent = now.toLocaleDateString(root.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+    const S = window.AskerStaff, who = S && S.isStaff() ? S.myName() : '';
+    const asks = window.AskerRobot ? window.AskerRobot.reports().length : 0;
+    el.querySelector('.pf-foot').innerHTML = `<div><span>البياع</span>: ${who ? `<b class="notr">${esc(who)}</b>` : '<b>صاحب الصيدلية</b>'}</div>` +
+      `<div><span>فواتير مستنية الروبوت</span>: <b>${esc(v.waiting)}</b></div>` +
+      (asks ? `<button type="button" class="pf-ask" data-pf-go="list"><span>الروبوت محتاج رأيك</span> <b>${esc(asks)}</b></button>` : '');
+  }
+  // what the sale itself says (a card cancelled in PharmaFly, a bill kept for later …) is said on this screen too
+  let msgT = null;
+  function flash(text, bad) {
+    const m = el && el.querySelector('.pf-msg');
+    if (!m) return;
+    const under = top();
+    const box = under && under.w.querySelector('.pf-err');
+    if (box && bad) { box.textContent = text; return; }
+    m.textContent = text || '';
+    m.classList.toggle('bad', !!bad);
+    clearTimeout(msgT);
+    msgT = setTimeout(() => { m.textContent = ''; }, 6000);
+  }
+
+  // ---------- the windows ----------
+  const pops = [];
+  const top = () => pops[pops.length - 1] || null;
+  const PKEY = 'asker-pf-pos';
+  const places = () => { try { return JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) { return {}; } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
+  function place(w, name) {
+    const saved = places()[name], r = w.getBoundingClientRect();
+    const x = saved ? saved[0] : (window.innerWidth - r.width) / 2, y = saved ? saved[1] : Math.max(60, (window.innerHeight - r.height) / 2 - 10);
+    w.style.left = Math.round(clamp(x, 4, window.innerWidth - r.width - 4)) + 'px';
+    w.style.top = Math.round(clamp(y, 4, window.innerHeight - r.height - 4)) + 'px';
+  }
+  // dragged by its title; where he leaves it is where it opens next time
+  function drag(w, name) {
+    const t = w.querySelector('.pf-tab');
+    if (!t) return;
+    t.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      const move = (ev) => {
+        w.style.left = Math.round(clamp(ev.clientX - dx, 4, window.innerWidth - r.width - 4)) + 'px';
+        w.style.top = Math.round(clamp(ev.clientY - dy, 4, window.innerHeight - 60)) + 'px';
+      };
+      const end = () => {
+        window.removeEventListener('pointermove', move);
+        const all = places();
+        all[name] = [parseInt(w.style.left, 10), parseInt(w.style.top, 10)];
+        try { localStorage.setItem(PKEY, JSON.stringify(all)); } catch (er) { /* private window */ }
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end, { once: true });
+    });
+  }
+  function popup(name, title, body) {
+    const w = document.createElement('div');
+    w.className = `pf-pop pf-w-${name}`;
+    w.setAttribute('role', 'dialog');
+    w.setAttribute('aria-modal', 'true');
+    w.setAttribute('aria-label', title);
+    w.innerHTML = `<div class="pf-tab">${title}</div><button type="button" class="pf-close" data-pf-close aria-label="اقفل">×</button><div class="pf-in">${body}</div>`;
+    const shade = document.createElement('div');
+    shade.className = 'pf-shade';
+    el.append(shade, w);
+    place(w, name);
+    drag(w, name);
+    const p = { name, w, shade, key: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.pf-err'); if (x) x.textContent = t || ''; } };
+    w.addEventListener('click', (e) => { if (e.target.closest('[data-pf-close]')) close(p); else setTimeout(refocus, 0); });
+    shade.addEventListener('click', () => setTimeout(refocus, 0));
+    pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = pops.indexOf(p);
+    if (i < 0) return;
+    pops.splice(i, 1);
+    p.w.remove();
+    p.shade.remove();
+    setTimeout(home, 0);
+  }
+  const closeAll = () => { while (pops.length) close(top()); };
+  // a money box holds a number of pounds, nothing else: letters typed by mistake or a sticker's digits never save a bill
+  const isMoney = (s) => /^\d{0,5}(\.\d{0,3})?$/.test(ascii(s).replace(',', '.'));
+  const notMoney = (s) => (/^\d{6,}$/.test(ascii(s)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس');
+  // an item still on its way into the bill: nothing saves, leaves or cancels the bill under it
+  const waiting = () => { const d = D(); if (!d || !d.busy()) return false; flash('لحظة: الصنف لسه بينزل، جرّب تاني', true); return true; };
+  const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
+  function refocus() {
+    const p = top();
+    if (p && !p.w.contains(document.activeElement)) focusSel(p.w.querySelector('input, textarea, .pf-in button'));
+  }
+  const field = (label, attr, value, cls) => `<label class="pf-f${cls ? ' ' + cls : ''}"><span>${label}</span><input ${attr} type="text" autocomplete="off" value="${esc(value ?? '')}" /></label>`;
+  const numField = (label, attr, value, cls) => field(label, `${attr} inputmode="decimal" dir="ltr"`, value, cls);
+  const shown = (label, attr, cls) => `<div class="pf-f${cls ? ' ' + cls : ''}"><span>${label}</span><output ${attr} dir="ltr"></output></div>`;
+  const acts = (ok, other) => `<p class="pf-err" role="alert"></p><div class="pf-acts"><button type="button" class="pf-ok" data-pf-ok>${ok}</button>${other || '<button type="button" data-pf-close>خروج</button>'}</div>`;
+
+  // «تأكيد»: «لا» has the focus, as PharmaFly's own questions; Y / N, the arrows and Enter
+  function ask(text, yes) {
+    const p = popup('ask', 'تأكيد', `<p class="pf-qtext">${esc(text)}</p><div class="pf-acts"><button type="button" data-yes>نعم</button><button type="button" class="pf-ok" data-no>لا</button></div>`);
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.onclick = () => close(p);
+    n.focus();
+    p.key = (c) => {
+      if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (c === 'KeyY') { y.click(); return true; }
+      if (c === 'KeyN') { n.click(); return true; }
+      if (c === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+  }
+
+  // «بحث عن صنف»
+  function openSearch(text) {
+    const d = D();
+    if (!d) return;
+    let mid = false, list = [], at = 0, moved = !!text;
+    const p = popup('search', 'بحث عن صنف',
+      '<div class="pf-line"><label for="pfQ">الاسم</label><input id="pfQ" type="text" dir="auto" autocomplete="off" spellcheck="false" /><button type="button" class="pf-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
+      '<p class="pf-count"></p>' +
+      '<div class="pf-list"><table><colgroup><col class="c-code"><col><col class="c-p"><col class="c-q2"></colgroup><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="pf-searchfoot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" data-pf-close>خروج</button></div>');
+    const input = p.q('#pfQ'), body = p.q('tbody'), count = p.q('.pf-count'), midB = p.q('.pf-mid');
+    const mark = () => {
+      [...body.children].forEach((tr, i) => tr.classList.toggle('on', i === at));
+      const on = body.children[at];
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const draw = () => {
+      const q = input.value.trim();
+      count.innerHTML = !d.view().loaded ? '<span>بيحمّل الأصناف…</span>' : !q ? '' : `<span>عدد أصناف نتيجة البحث</span>: <b>${list.length}</b>`;
+      body.innerHTML = list.map((it, i) => `<tr data-k="${i}" class="${it.none ? 'none' : ''}"><td dir="ltr">${esc(it.id)}</td><td class="pf-name"><span class="notr" dir="auto">${esc(it.name)}</span>${it.ar ? `<small class="notr">${esc(it.ar)}</small>` : ''}</td><td>${n2(it.price)}</td><td dir="ltr">${esc(it.stock)}</td></tr>`).join('');
+      mark();
+    };
+    const run = () => { const q = input.value.trim(); list = q ? d.search(q, mid) : []; at = 0; draw(); };
+    const take = (i) => { const it = list[i]; if (!it) return; close(p); addCode(it.id); };
+    input.addEventListener('input', () => { moved = false; run(); });
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.dataset.k); moved = true; mark(); input.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.dataset.k)); });
+    const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); moved = false; run(); input.focus(); };
+    midB.onclick = toggle;
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, list.length - 1); moved = true; mark(); return true; }
+      if (c === 'F3') { toggle(); return true; }
+      if (c !== 'Enter') return false;
+      const q = ascii(input.value);
+      if (/^\d+$/.test(q)) { close(p); addRaw(q); }                          // a code or a sticker scanned into the search
+      else if (list.length === 1 || (moved && list.length)) take(at);
+      else if (list.length) { moved = true; mark(); }                        // the first Enter goes into the list, the next one takes
+      return true;
+    };
+    input.value = text || '';
+    run();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length); // typing goes on after what he wrote
+  }
+
+  // «تغيير الكمية ـ الوحدة» (+): parts first (1 ready), then boxes, and what that is worth
+  function openParts() {
+    const d = D(), v = d.view(), i = chosen(v), l = v.lines[i];
+    if (!l) return flash(i >= 0 ? '«أصناف متنوعة»: شيلها بـ − واكتبها تاني' : 'ضيف صنف الأول', true);
+    if (!(l.k > 1)) return flash(L().partsError(l.k, 0, 1), true);
+    const p = popup('parts', 'تغيير الكمية ـ الوحدة',
+      `<div class="pf-f"><span>اسم الصنف</span><output class="notr" dir="auto">${esc(l.name)}</output></div>` +
+      `<div class="pf-two">${numField('أجزاء', 'data-w', 1, 'big')}${numField('العبوات', 'data-q', 0, 'big')}</div>` +
+      shown('بالقيمة', 'data-v', 'big') + acts('موافق (Enter)'));
+    const w = p.q('[data-w]'), q = p.q('[data-q]'), out = p.q('[data-v]');
+    const worth = () => { out.textContent = n2(num(q.value) * l.p + num(w.value) * l.pu); p.err(''); };
+    w.addEventListener('input', worth);
+    q.addEventListener('input', worth);
+    const ok = () => {
+      const boxes = num(q.value), parts = num(w.value), bad = L().partsError(l.k, boxes, parts);
+      if (bad) { p.err(bad); return; }
+      close(p);
+      d.setQty(i, boxes, parts);
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c === 'ArrowDown') { focusSel(q); return true; }
+      if (c === 'ArrowUp') { focusSel(w); return true; }
+      if (c === 'Enter') { ok(); return true; }
+      return false;
+    };
+    p.redraw = worth;
+    worth();
+    focusSel(w);
+  }
+
+  // «حذف صنف» (−): the row's number, 1 ready, as PharmaFly asks it
+  function openRemove() {
+    const d = D(), v = d.view(), n = rowsOf(v);
+    if (!n) return;
+    const p = popup('remove', 'حذف صنف', numField('ادخل رقم صف الصنف المراد ازالته', 'data-n', 1, 'big') + acts('OK', '<button type="button" data-pf-close>Cancel</button>'));
+    const box = p.q('[data-n]');
+    const ok = () => {
+      const k = num(box.value);
+      if (!Number.isInteger(k) || k < 1 || k > n) { p.err(`رقم الصف من 1 لـ ${n}`); focusSel(box); return; }
+      close(p);
+      if (k - 1 < v.lines.length) d.remove(k - 1); else d.setExtra(0);
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+
+  // «أصناف سريعة البيع» (*): PharmaFly's grid, as «⚡ سريع» keeps it
+  function openQuick(page) {
+    const d = D(), q = d.quick();
+    if (!q.rows.length) return flash('مفيش أصناف سريعة البيع لسه', true);
+    const p = popup('quick', 'أصناف سريعة البيع', `<div class="pf-pages">${q.pages.map((n, k) => `<button type="button" data-page="${n}">${k + 1}</button>`).join('')}</div><div class="pf-qgrid" style="grid-template-columns:repeat(${q.cols},minmax(0,1fr))"></div>`);
+    const grid = p.q('.pf-qgrid');
+    let now = q.pages.includes(page) ? page : q.pages[0];
+    const draw = () => {
+      p.w.querySelectorAll('[data-page]').forEach((b) => b.classList.toggle('on', Number(b.dataset.page) === now));
+      grid.innerHTML = q.rows.map((r, k) => (r.d === now ? `<button type="button" data-k="${k}" data-r="${r.r}" data-col="${r.c}" class="notr${r.off ? ' off' : ''}" style="grid-row:${r.r + 1};grid-column:${r.c + 1}" dir="auto">${esc(r.t)}</button>` : '')).join('');
+      const first = grid.querySelector('button');
+      if (first) first.focus();
+    };
+    p.w.addEventListener('click', (e) => {
+      const pg = e.target.closest('[data-page]');
+      if (pg) { now = Number(pg.dataset.page); draw(); return; }
+      const b = e.target.closest('[data-k]');
+      if (b) { close(p); wantAdd = true; d.quickTap(Number(b.dataset.k)); }
+    });
+    p.key = (c) => {
+      const turn = (step) => { now = q.pages[clamp(q.pages.indexOf(now) + step, 0, q.pages.length - 1)]; draw(); };
+      if (c === 'PageDown' || c === 'PageUp') { turn(c === 'PageDown' ? 1 : -1); return true; }
+      const dig = /^(?:Digit|Numpad)([1-9])$/.exec(c);
+      if (dig) { if (q.pages[Number(dig[1]) - 1] != null) { now = q.pages[Number(dig[1]) - 1]; draw(); } return true; }
+      const move = { ArrowRight: [0, -1], ArrowLeft: [0, 1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[c];   // the grid reads right to left
+      if (!move) return false;
+      const all = [...grid.querySelectorAll('button')], a = document.activeElement;
+      if (!all.includes(a)) { if (all[0]) all[0].focus(); return true; }
+      const r = Number(a.dataset.r), col = Number(a.dataset.col);
+      const next = all.filter((b) => (move[0] ? Math.sign(Number(b.dataset.r) - r) === move[0] : Number(b.dataset.r) === r && Math.sign(Number(b.dataset.col) - col) === move[1]))
+        .sort((x, y) => Math.abs(x.dataset.r - r) * 100 + Math.abs(x.dataset.col - col) - (Math.abs(y.dataset.r - r) * 100 + Math.abs(y.dataset.col - col)))[0];
+      if (next) next.focus();
+      return true;
+    };
+    draw();
+  }
+
+  // «مبيعات غير مكودة» (/): how many and the price of one; goes in as a line «أصناف متنوعة»
+  function openUncoded() {
+    const d = D(), v = d.view();
+    const p = popup('uncoded', 'مبيعات غير مكودة', `<div class="pf-two">${numField('الكمية', 'data-q', 1, 'big')}${numField('سعر الوحدة', 'data-p', 0, 'big')}</div>` + acts('موافق'));
+    const q = p.q('[data-q]'), price = p.q('[data-p]');
+    const ok = () => {
+      const amount = r2(num(q.value) * num(price.value));
+      if (!(amount > 0)) { p.err('اكتب السعر'); focusSel(price); return; }
+      const had = v.adj < 0;
+      close(p);
+      d.setExtra(v.extra + amount);
+      if (had) flash('الخصم اتشال: دوس F2 تاني لو عاوزه', true);
+      else if (!v.lines.length) flash('ضيف صنف كمان: الروبوت لسه ما بيعرفش يكتب غير المكودة لوحدها', true);
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      if (document.activeElement === q) focusSel(price); else ok();
+      return true;
+    };
+    focusSel(price);
+  }
+
+  // the discount boxes (F2 on the sale screen, and inside the cash and credit windows): a percentage, or an amount; what is typed in one empties the other
+  const discFields = (v) => `<div class="pf-two">${numField('نسبة الخصم', 'data-pc', '')}${numField('الخصم بالقيمة', 'data-am', v.adj < 0 ? n2(-v.adj) : '')}</div>`;
+  function discBind(p, v, changed) {
+    const pc = p.q('[data-pc]'), am = p.q('[data-am]');
+    let touched = false;
+    pc.addEventListener('input', () => { touched = true; am.value = ''; changed(); });
+    am.addEventListener('input', () => { touched = true; pc.value = ''; changed(); });
+    // the bill's new signed «فكة»: what is on the bill when nothing was typed here
+    return { pc, am, adj: () => (touched ? L().discounted(v.lines, v.extra, num(pc.value), num(am.value)) : v.adj), touched: () => touched };
+  }
+  function openDiscount() {
+    const d = D(), v = d.view();
+    if (!v.lines.length) return flash('ضيف صنف الأول', true);
+    const p = popup('discount', 'خصم', discFields(v) + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
+    const out = p.q('[data-v]');
+    let disc = null;
+    const worth = () => { out.textContent = n2(v.gross + disc.adj()); };
+    disc = discBind(p, v, worth);
+    p.redraw = worth;
+    const ok = () => { const a = disc.adj(), had = disc.touched(); close(p); if (had) d.setAdj(a); };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      if (document.activeElement === disc.pc && !disc.pc.value.trim()) focusSel(disc.am); else ok();   // «F2, Enter» goes on to the amount
+      return true;
+    };
+    worth();
+    focusSel(disc.pc);
+  }
+
+  // saving: what the sale itself refuses is shown; «متجاوز» and «موقوف» are the owner's yes or no on the screen
+  async function save(yes) {
+    if (waiting()) return;
+    const d = D();
+    const r = await Promise.race([d.save(yes), new Promise((ok) => setTimeout(() => ok({ ok: true }), 0))]);   // refusals answer at once; sending goes on behind
+    if (!r || r.ok) { sel = null; setTimeout(home, 0); return; }   // «اتحفظت» is said by the sale itself (mirrored below)
+    if (r.why === 'over' || r.why === 'stopped') {
+      const o = d.over(), money = TS().money;
+      const text = r.why === 'stopped' ? 'العميل ده موقوف والبيع ليه كاش بس. تبيعه آجل برضه؟' : `العميل متجاوز الحد: هيبقى عليه ${money(o.after)} والحد ${money(o.lim)}. توافق على البيع؟`;
+      ask(text, () => save({ ...yes, [r.why]: true }));
+      return;
+    }
+    flash(r.msg, true);
+  }
+
+  // «مبيعات نقدية» (C): the value, what he paid (ready and selected), the rest; Enter saves, F2 opens the discount
+  function openCash() {
+    if (waiting()) return;
+    const d = D(), v = d.view();
+    if (!v.lines.length) return flash('ضيف صنف الأول', true);
+    const ret = v.kind === 'return';
+    const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية',
+      shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
+      `<div class="pf-extra hidden">${discFields(v)}</div>` +
+      (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge') + shown('الباقى', 'data-rest', 'huge')) +
+      acts('Ok (Enter)', '<button type="button" data-extra>[F2] Extra</button>'));
+    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.pf-extra');
+    let typed = false, disc = null;
+    const worth = () => {
+      const due = r2(v.gross + disc.adj());
+      out.textContent = n2(due);
+      if (!paid) return;
+      if (!typed) paid.value = n2(due);
+      rest.textContent = n2(num(paid.value) - due);
+      rest.classList.toggle('short', num(paid.value) < due);
+    };
+    disc = discBind(p, v, worth);
+    if (paid) paid.addEventListener('input', () => { typed = true; p.err(''); worth(); });
+    const more = () => { extra.classList.remove('hidden'); focusSel(disc.pc); };
+    const ok = () => {
+      if (paid && !isMoney(paid.value)) { const why = notMoney(paid.value); typed = false; worth(); p.err(why); focusSel(paid); return; }
+      const a = disc.adj(), had = disc.touched();
+      close(p);
+      if (d.view().cust) d.setCust(null);   // a cash sale: the credit customer leaves the bill only now, not when the window was opened
+      if (had) d.setAdj(a);
+      save();
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.q('[data-extra]').onclick = more;
+    p.key = (c) => {
+      if (c === 'F2') { more(); return true; }
+      if (c === 'Enter') { if (document.activeElement && document.activeElement.hasAttribute('data-extra')) more(); else ok(); return true; }
+      return false;
+    };
+    p.redraw = worth;
+    worth();
+    focusSel(paid || p.q('[data-pf-ok]'));
+  }
+
+  // «مبيعات آجلة» (R): the customer by his code or name, his account before and after, what he pays now, the discount, a note
+  function openCredit() {
+    if (waiting()) return;
+    const d = D(), v = d.view();
+    if (!d.can('credit')) return flash('البيع الآجل مش مفتوح ليك', true);
+    if (!v.lines.length) return flash('ضيف صنف الأول', true);
+    const ret = v.kind === 'return';
+    let cust = v.cust, hits = [], at = 0;
+    const p = popup('credit', ret ? 'مرتجعات آجلة' : 'مبيعات آجلة',
+      `<div class="pf-two pf-who">${field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.id : '')}${field('اسم العميل', 'data-name class="notr"', cust ? cust.name : '')}</div>` +
+      '<div class="pf-chits hidden"></div>' +
+      field('ملاحظات', 'data-note maxlength="300"', v.note) +
+      discFields(v) +
+      `<div class="pf-two">${shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big')}${ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', v.paid || '', 'big')}</div>` +
+      `<table class="pf-acct"><tbody><tr><td>المديونية السابقة</td><td data-before></td></tr><tr><td>${ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة'}</td><td data-rest></td></tr><tr><td>المديونية الجديدة</td><td data-after></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit></td></tr></tbody></table>` +
+      acts('حفظ'));
+    const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.pf-chits'), okB = p.q('[data-pf-ok]');
+    let disc = null;
+    const money = TS().money, bal = (x) => L().balText(x);
+    const worth = () => {
+      const due = r2(v.gross + disc.adj()), given = paid ? num(paid.value) : 0;
+      p.q('[data-v]').textContent = n2(due);
+      const a = cust ? L().account(cust, v.kind, due, given) : null;
+      p.q('[data-before]').textContent = a ? bal(a.before) : '—';
+      p.q('[data-rest]').textContent = money(r2(due - given));
+      p.q('[data-after]').textContent = a ? bal(a.after) : '—';
+      p.q('[data-limit]').textContent = cust && cust.limit ? money(cust.limit) : '—';
+      const over = cust && !ret && cust.limit && a.after > cust.limit;
+      p.err(cust && cust.stopped && !ret ? 'العميل ده موقوف: البيع ليه كاش بس' : over ? 'هيعدّي الحد بالفاتورة دي' : '');
+    };
+    disc = discBind(p, v, worth);
+    const hide = () => { hits = []; list.classList.add('hidden'); list.innerHTML = ''; };
+    const choose = (c) => {
+      cust = c;
+      d.setCust(c.id);
+      code.value = c.id;
+      name.value = c.name;
+      hide();
+      worth();
+      focusSel(paid || okB);
+    };
+    const showHits = () => {
+      list.classList.toggle('hidden', !hits.length);
+      list.innerHTML = hits.map((c, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-h="${i}"><span class="notr">${esc(c.name)}</span><small><span>كود</span> ${esc(c.id)}${c.stopped ? ' ⛔' : ''}</small></button>`).join('');
+    };
+    code.addEventListener('input', () => { cust = null; hide(); worth(); });
+    name.addEventListener('input', () => { cust = null; at = 0; hits = name.value.trim().length >= 2 ? d.customers(name.value) : []; showHits(); worth(); });
+    if (paid) paid.addEventListener('input', worth);
+    list.addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (b) choose(hits[Number(b.dataset.h)]); });
+    const ok = () => {
+      if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
+      if (paid && !isMoney(paid.value)) { p.err(notMoney(paid.value)); focusSel(paid); return; }
+      const a = disc.adj(), had = disc.touched(), given = paid ? num(paid.value) : 0;
+      d.setNote(note.value);
+      d.setPaid(given);
+      close(p);
+      if (had) d.setAdj(a);
+      save();
+    };
+    okB.onclick = ok;
+    p.key = (c) => {
+      if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a === code) {
+        const f = d.customers(ascii(code.value))[0];
+        if (!code.value.trim()) focusSel(name); else if (f && /^\d+$/.test(ascii(code.value))) choose(f); else p.err('مفيش عميل بالكود ده');
+      } else if (a === name) {
+        if (hits[at]) choose(hits[at]); else if (cust) focusSel(paid || okB); else p.err('مفيش عميل بالاسم ده');
+      } else if (a === note || a === disc.pc || a === disc.am) focusSel(paid || okB);
+      else if (a === paid) okB.focus();
+      else if (a && a.hasAttribute('data-pf-close')) close(p);
+      else ok();
+      return true;
+    };
+    p.redraw = worth;
+    worth();
+    focusSel(cust ? paid || okB : code);
+  }
+
+  // «مذكرة» (M): kept with the bill (the robot does not type it into PharmaFly yet)
+  function openMemo() {
+    const d = D(), v = d.view();
+    const p = popup('memo', 'مذكرة', `<label class="pf-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة على السيستم)</span><textarea data-t rows="4" maxlength="300">${esc(v.note)}</textarea></label>` + acts('موافق (Enter)'));
+    const t = p.q('[data-t]');
+    const ok = () => { d.setNote(t.value); close(p); render(); };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+
+  // «أدخل سعر البيع للصنف» (a changing price), the card's price ready
+  function openPrice(i) {
+    const d = D(), l = d.view().lines[i];
+    if (!l || !l.vp) return;
+    const p = popup('price', 'أدخل سعر البيع للصنف', `<div class="pf-f"><span>اسم الصنف</span><output class="notr" dir="auto">${esc(l.name)}</output></div>` + numField(l.k > 1 ? 'سعر العلبة' : 'السعر', 'data-p', n2(l.p), 'big') + acts('موافق (Enter)'));
+    const box = p.q('[data-p]');
+    const ok = () => {
+      if (!(num(box.value) > 0) || !isMoney(box.value)) { p.err('اكتب السعر'); focusSel(box); return; }
+      close(p);
+      if (d.setPrice(i, num(box.value)) > 1) flash('السعر ده اتطبق على كل سطور الصنف في الفاتورة');
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+
+  // a list to choose from (the options, the alternatives): the arrows and Enter
+  function menu(name, title, rows) {
+    const p = popup(name, title, `<div class="pf-menu">${rows.map((r, i) => `<button type="button" data-m="${i}">${r.html}</button>`).join('')}</div>`);
+    const all = [...p.w.querySelectorAll('[data-m]')];
+    p.w.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) { close(p); rows[Number(b.dataset.m)].run(); } });
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { const at = all.indexOf(document.activeElement); all[clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, all.length - 1)].focus(); return true; }
+      if (c === 'Enter') { const a = document.activeElement; if (all.includes(a)) a.click(); return true; }
+      return false;
+    };
+    if (all[0]) all[0].focus();
+  }
+  function openOptions() {
+    const d = D(), v = d.view();
+    const item = (t, k, run) => ({ html: `<span>${t}</span><code dir="ltr">${k}</code>`, run });
+    const rows = [
+      item('خصم', 'F2', openDiscount), item('مذكرة', 'M', openMemo), item('مبيعات غير مكودة', '/', openUncoded), item('أصناف سريعة البيع', '*', openQuick),
+      item('بدايل السطر المختار', 'Alt+B', openSubs), item('متابعة المبيعات', 'Ctrl+M', () => go('list')),
+      item('فاتورة جديدة (دي تفضل مستنية)', 'Ctrl+S', () => openSale('sale')),
+    ];
+    if (d.can('return')) rows.push(item('تسجيل مرتجعات', 'Ctrl+R', () => openSale('return')));
+    if (v.bills.length > 1) rows.push(item('الفاتورة المفتوحة التانية', 'PgDn', () => step(1)));
+    rows.push(item('إلغاء العملية', 'Shift+X', cancel));
+    menu('options', 'خيارات', rows);
+  }
+  function openSubs() {
+    const d = D(), v = d.view(), i = chosen(v);
+    if (!v.lines[i]) return;
+    const list = d.subs(i);
+    if (!list.length) return flash('مفيش بدايل للصنف ده عليها رصيد', true);
+    menu('subs', 'بدايل الصنف', list.map((x) => ({
+      html: `<span class="notr" dir="ltr">${esc(x.name)}</span><small>${n2(x.price)}</small>${x.sure ? '' : '<small>اتأكد</small>'}`,
+      run: () => d.swap(i, x.id),
+    })));
+  }
+  function cancel() {
+    const d = D(), v = d.view();
+    if (waiting() || (!v.lines.length && !v.adj && !v.extra && !v.cust && !v.note)) return;
+    ask('تلغي العملية دي؟', () => { d.cancel(); sel = null; });
+  }
+
+  const step = (n) => { if (!waiting()) D().step(n); };
+
+  // ---------- adding ----------
+  async function addCode(code, sr) {
+    const d = D();
+    wantAdd = true;
+    const r = await d.addCode(code, sr);
+    if (!r.ok) { wantAdd = false; flash(`مفيش صنف بالكود ${code}`, true); }
+    setTimeout(home, 0);
+  }
+  // what was typed or scanned as digits: the sticker (its batch's expiry comes with it) or a code
+  function addRaw(raw) {
+    const d = D(), digits = ascii(raw).replace(/\s/g, '');
+    const sr = d.sticker(digits), code = sr ? sr.code : d.code(digits);
+    if (!code) return flash('اكتب كود الصنف أو امسح الملصق', true);
+    if (code === 1) return flash('«أصناف متنوعة» بتتكتب بالمفتاح /', true);
+    addCode(code, sr || undefined);
+  }
+
+  // ---------- the rest of the program (PharmaFly's keys and menu) ----------
+  const tabB = (t) => document.querySelector(`.subbar [data-tab="${t}"]`);
+  const gone = (o) => !o || getComputedStyle(o).display === 'none';
+  const click = (sel2) => { const b = document.querySelector(sel2); if (b) b.click(); return !!b; };
+  function tab(t) {
+    closeAll();
+    const b = tabB(t);
+    if (b && !gone(b)) b.click(); else if (window.AskerApp) window.AskerApp.showTab(t);
+    window.scrollTo({ top: 0 });
+  }
+  function go(where) {
+    const d = D();
+    if (where === 'sale' || where === 'return') return openSale(where);
+    if (where === 'list') return d && d.list();
+    if (where === 'items') {
+      tab('home');
+      setTimeout(() => { const q = $('hsQ'); if (q) { q.focus(); q.select(); } }, 80);
+    } else if (where === 'settings') {
+      tab('home');
+      setTimeout(() => { const b = $('settingsBtn'); if (b) b.click(); }, 60);
+    } else if (where === 'reports') { closeAll(); click('.dk-side .dk-rep'); }
+    else tab(where);
+  }
+  // «تسجيل مبيعات» (Ctrl+S) / «تسجيل مرتجعات» (Ctrl+R): from anywhere. Coming back to the sale finds the open bill as it was; on the sale itself, a new one
+  function openSale(kind) {
+    const d = D(), o = tabB('tempsale');
+    if (!d || gone(o)) return false;
+    if (waiting()) return true;
+    if (kind === 'return' && !d.can('return')) { flash('المرتجع مش مفتوح ليك', true); return true; }
+    const was = active();
+    closeAll();
+    if (!was) {
+      o.click();
+      window.scrollTo({ top: 0 });
+      if (d.view().onList) d.show();
+    }
+    const v = d.view();
+    if (!(!was && v.kind === kind && v.lines.length) && !d.open(kind)) flash('فيه 3 فواتير مفتوحة: احفظ واحدة أو الغيها الأول', true);
+    update();
+    setTimeout(home, 30);
     return true;
   }
-  // the search results: ↓↑ walk them, Enter adds the one walked to
-  const hits = () => [...document.querySelectorAll('#tsHits [data-ts-add]')];
-  function markHit() { hits().forEach((h, i) => h.classList.toggle('dk-hit', i === hitI)); const h = hits()[hitI]; if (h) h.scrollIntoView({ block: 'nearest' }); }
 
-  // ---------- focus: the item box, so the barcode reader always types into it ----------
-  function home() {
-    const q = $('tsQ');
-    if (!active() || expOpen() || otherWindow() || !q) return;
-    const a = document.activeElement;
-    if (a && a !== document.body && a.matches('input, textarea, select, [contenteditable="true"]')) return;
-    q.focus();
+  // ---------- the mouse ----------
+  function onClick(e) {
+    const d = D();
+    if (!d || e.target.closest('.pf-pop, .pf-shade')) return;
+    const go2 = e.target.closest('[data-pf-go]');
+    if (go2) { go(go2.dataset.pfGo); return; }
+    if (e.target.closest('[data-pf-end]')) { tab('home'); return; }
+    if (e.target.closest('[data-pf-opts]')) { openOptions(); return; }
+    const tr = e.target.closest('.pf-rows tr');
+    if (tr) {
+      sel = Number(tr.dataset.i);
+      const x = e.target.closest('[data-pf-x]') || (e.target.closest('td[data-c="x"]') && d.view().lines[sel] && d.view().lines[sel].pickable);
+      render();
+      if (x) { d.changeExp(Number(tr.dataset.i)); return; }
+    }
+    setTimeout(home, 0);
   }
-  const soon = () => setTimeout(home, 0);
-  const click = (sel, scope) => { const b = (scope || document).querySelector(sel); if (b && !b.disabled && !b.classList.contains('hidden')) { b.click(); return true; } return false; };
+  function onDouble(e) {
+    const td = e.target.closest('.pf-rows td[data-c]');
+    if (!td || pops.length) return;
+    sel = Number(td.closest('tr').dataset.i);
+    render();
+    if (td.dataset.c === 'q' || td.dataset.c === 'w') openParts();
+    else if (td.dataset.c === 'p') openPrice(sel);
+  }
+
+  // ---------- the keys ----------
   const typing = (t) => !!t && t.matches && t.matches('input, textarea, select, [contenteditable="true"]');
-  const stop = (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+  const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
   function combo(e) {
     const k = e.code === 'NumpadEnter' ? 'Enter' : e.code;
-    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !/^(NumpadAdd|NumpadSubtract|NumpadMultiply)$/.test(k) ? 'Shift+' : '') + k;
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !/^(NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide)$/.test(k) ? 'Shift+' : '') + k;
   }
-
+  const fkey = (c) => /^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c);
+  // the barcode reader types its digits much faster than a hand: its Enter must not press a button of a window
+  const burst = { n: 0, at: 0, boxes: [] };   // boxes = the open window's boxes as they were before the reader started typing
   function onKey(e) {
-    if (e.isComposing) return;
-    // the saved bills: Esc back to the bill
-    if (listOn()) { if (combo(e) === 'Escape') { stop(e); click('#tsList [data-ts-view="new"]'); soon(); } return; }
-    if (!active() || otherWindow()) return;
-    const c = combo(e), t = e.target, q = $('tsQ'), inQ = t === q, empty = !q || !q.value.trim();
-    // the expiry chooser over the bill: ↓↑ walk the dates (Enter takes one by itself), Esc closes it
+    if (e.isComposing || e.metaKey || !root.classList.contains('desk-in') || !D()) return;
+    const c = combo(e), t = e.target;
+    if ($('dkGuide')) return;
+    if ((c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') && !otherWindow() && !expOpen()) { if (openSale(c === 'Ctrl+KeyS' ? 'sale' : 'return')) stop(e); return; }
+    if (listOn()) { if (c === 'Escape' && !otherWindow()) { stop(e); D().show(); } return; }
+    if (!up()) return;
+    if (e.repeat && c === 'Enter') { stop(e); return; }   // a held Enter must not answer the window it has just opened
+    const now = Date.now();
+    if (/^(Digit|Numpad)\d$/.test(e.code)) {
+      if (now - burst.at >= 60) { burst.n = 0; burst.boxes = top() ? [...top().w.querySelectorAll('input, textarea')].map((x) => [x, x.value]) : []; }
+      burst.n += 1;
+      burst.at = now;
+    }
+    const scanned = c === 'Enter' && burst.n >= 6 && now - burst.at < 120;
+    if (c === 'F1') return;   // the guide (ar/desk-keys.js)
+    // the expiry chooser: ↑↓ walk the dates, Enter takes the one walked to, Esc closes it (the typed date's box takes its own Enter)
     if (expOpen()) {
       const rows = [...document.querySelectorAll('#tsExp .ts-exp-row')];
       if ((c === 'ArrowDown' || c === 'ArrowUp') && rows.length) {
         stop(e);
         const at = rows.indexOf(document.activeElement);
-        rows[Math.max(0, Math.min(rows.length - 1, at + (c === 'ArrowDown' ? 1 : -1)))].focus();
-      } else if (c === 'Escape') { stop(e); click('#tsExp .ts-exp-card [data-ts-xclose]'); soon(); }
+        rows[clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)].focus();
+      } else if (c === 'Escape') { stop(e); click('#tsExp .ts-exp-card [data-ts-xclose]'); setTimeout(home, 0); }
+      else if (scanned && !typing(t)) stop(e);   // a second box scanned while the date is asked must not choose a date by itself
+      else if (fkey(c) || c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') stop(e);   // no other bill while this one's date is asked
       return;
     }
-    switch (c) {
-      case 'F2': stop(e); if (!click('#tsBills [data-ts-billadd]')) flash('فيه 3 بيعات مفتوحة: احفظ واحدة الأول'); soon(); return;
-      case 'PageDown': case 'PageUp': {
-        // F6 is the browser's own (it jumps to its bars), so the open bills go round on PgDn / PgUp
+    if (otherWindow()) return;
+    const p = top();
+    if (p) {
+      if (c === 'Escape') { stop(e); close(p); return; }
+      if (scanned && p.name !== 'search') {
         stop(e);
-        const b = [...document.querySelectorAll('#tsBills [data-ts-bill]')], on = b.findIndex((x) => x.classList.contains('on'));
-        if (b.length > 1) b[(on + (c === 'PageDown' ? 1 : b.length - 1)) % b.length].click();
-        soon(); return;
-      }
-      case 'F3': stop(e); if (q) { q.focus(); q.select(); } return;
-      case 'F8': stop(e); click('[data-ts-cash]'); choose(null); soon(); return;
-      case 'F9': case 'Alt+KeyC': stop(e); click('[data-ts-credit]'); return;
-      case 'Alt+KeyX': stop(e); if (!$('tsAdj')) click('[data-ts-adjx]'); else $('tsAdj').focus(); return;
-      case 'Alt+KeyR': { stop(e); const p = shown($('tsPaid')) ? $('tsPaid') : $('dkGiven'); if (p) { p.focus(); p.select(); } return; }
-      case 'Ctrl+Enter':
-        // a box typed in is left first, so its number counts
-        stop(e); if (typing(t) && t !== q) t.blur(); click('#tsSave'); given = ''; choose(null); soon(); return;
-      case 'Ctrl+KeyR': {
-        stop(e); // never the browser's reload
-        const ret = document.querySelector('[data-ts-type="return"]');
-        if (ret && !ret.classList.contains('hidden')) click(`[data-ts-type="${ret.classList.contains('on') ? 'sale' : 'return'}"]`);
-        soon(); return;
-      }
-      case 'Alt+KeyL': stop(e); click('[data-ts-view="list"]'); return;
-      case 'Alt+KeyB': { const l = current(); if (l && click('[data-ts-subs]', l)) stop(e); return; }
-      default: break;
-    }
-    // the item box: ↓↑ through the results, Enter adds the one walked to, Esc empties it
-    if (inQ) {
-      // digits + Enter = the barcode reader (a PharmaFly sticker: its batch's expiry comes with it) or a code typed by hand
-      const raw = q.value.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-      if (c === 'Enter' && /^\d+$/.test(raw)) {
-        stop(e);
-        const L = window.AskerTempSaleLib;
-        if (L && L.stickerRead(raw) && TS().scanned) { q.value = ''; q.dispatchEvent(new Event('input')); TS().scanned(raw, true, 'reader'); return; }
-        byCode(L ? L.stickerCode(raw) : Number(raw), raw);
+        burst.boxes.forEach(([x, was]) => { x.value = was; });   // what the reader typed into a box is taken back
+        if (p.redraw) p.redraw();
+        flash('ده رقم ملصق: اقفل الشباك الأول', true);
         return;
       }
-      const h = hits();
-      if ((c === 'ArrowDown' || c === 'ArrowUp') && h.length) { stop(e); hitI = Math.max(0, Math.min(h.length - 1, hitI + (c === 'ArrowDown' ? 1 : -1))); markHit(); return; }
-      if (c === 'Enter' && h.length && hitI >= 0 && h[hitI]) { stop(e); h[hitI].click(); hitI = -1; soon(); return; }
-      if (c === 'Escape') { stop(e); if (!empty) click('#tsClear'); hitI = -1; choose(null); q.focus(); return; }
-      if (!empty) return;   // typing a name or a code: + − * stay letters
-    } else if (typing(t)) {
-      // the customer box, «الفكة», what he paid, a quantity typed: Esc / Enter back to the item box
-      if (c === 'Escape' || (c === 'Enter' && t.closest('.ts-qbox'))) {
-        if (c === 'Escape') stop(e);
-        setTimeout(() => { t.blur(); if (q) q.focus(); }, 0);
+      if (c === 'Enter' && t.closest && t.closest('.pf-pop button[data-pf-close]')) { e.stopImmediatePropagation(); return; }
+      if (p.key && p.key(c, e)) { stop(e); return; }
+      if (fkey(c) || (e.altKey && /^(Digit|Numpad)\d$/.test(e.code))) e.preventDefault();
+      e.stopImmediatePropagation();   // the typing goes into the window's box; nothing else of the page hears it
+      return;
+    }
+    saleKey(e, c, t);
+  }
+  function saleKey(e, c, t) {
+    const d = D(), cell = $('pfCode');
+    if (GO_KEYS[c]) { stop(e); go(GO_KEYS[c]); return; }
+    if (c === 'Alt+KeyB') { stop(e); openSubs(); return; }
+    if (e.altKey || e.ctrlKey) return;   // Alt+1…6 the sections, copy and paste: as everywhere
+    if (c === 'Enter' && t.closest && t.closest('#pf button')) { e.stopImmediatePropagation(); return; }
+    const text = cell.value.trim(), empty = !text, v = d.view(), busy = v.lines.length > 0 || v.extra > 0;
+    if (c === 'Enter') {
+      stop(e);
+      cell.value = '';
+      if (empty) openSearch('');
+      else if (/^[\d\s]+$/.test(ascii(text))) addRaw(text);
+      else {
+        const hits = d.search(text, false);
+        if (hits.length === 1) addCode(hits[0].id); else openSearch(text);
       }
       return;
     }
-    // the bill's lines (the item box is empty, or no box has the focus)
-    if (c === 'ArrowDown' || c === 'ArrowUp') { if (step(c === 'ArrowDown' ? 1 : -1)) stop(e); return; }
-    const l = current();
-    if (!l) return;
-    if (c === 'NumpadAdd' || c === 'Shift+Equal' || c === 'Equal' || c === 'NumpadSubtract' || c === 'Minus') {
+    if (c === 'Escape') { stop(e); cell.value = ''; return; }
+    if (c === 'ArrowDown' || c === 'ArrowUp') {
       stop(e);
-      const plus = c === 'NumpadAdd' || c === 'Shift+Equal' || c === 'Equal';
-      const w = target === 'w' && l.querySelector('[data-ts-plus="w"]') ? 'w' : 'q';
-      if (selI == null) selI = l.dataset.i;
-      click(`[data-ts-${plus ? 'plus' : 'minus'}="${w}"]`, l);
+      const n = rowsOf(v);
+      if (n) { sel = clamp(chosen(v) + (c === 'ArrowDown' ? 1 : -1), 0, n - 1); render(); }
       return;
     }
-    if (c === 'NumpadMultiply' || c === 'Shift+Digit8') {
-      stop(e);
-      if (selI == null) selI = l.dataset.i;
-      target = target === 'q' && l.querySelector('[data-ts-plus="w"]') ? 'w' : 'q';
-      mark(); return;
+    if (c === 'PageDown' || c === 'PageUp') { stop(e); step(c === 'PageDown' ? 1 : -1); return; }
+    if (c === 'F2') { stop(e); openDiscount(); return; }
+    if (fkey(c)) { stop(e); return; }
+    if (empty) {
+      const act = {
+        NumpadAdd: openParts, Equal: openParts, 'Shift+Equal': openParts,
+        NumpadSubtract: openRemove, Minus: openRemove,
+        NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
+        NumpadDivide: openUncoded, Slash: openUncoded,
+        'Shift+KeyX': cancel,
+      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyS: () => (v.cust ? openCredit() : openCash()), KeyM: openMemo }[c]);
+      if (act) { stop(e); act(); return; }
     }
-    if (c === 'Delete') { stop(e); click('[data-ts-del]', l); choose(null); soon(); return; }
-    if (c === 'Enter' && selI != null) {
-      stop(e);
-      const box = l.querySelector(`.ts-qn[data-ts-n="${target === 'w' && l.querySelector('.ts-qn[data-ts-n="w"]') ? 'w' : 'q'}"]`);
-      if (box) { box.focus(); box.select(); }
-    }
+    if (c === 'Tab' || c === 'Shift+Tab') return;
+    // everything else is typing: into the code cell, wherever the focus was left
+    if (t !== cell && e.key.length === 1) cell.focus();
+    e.stopImmediatePropagation();
   }
-  // a code typed by hand: its card in the results (the lookup may still be on its way), then it goes in like a tap on it
-  async function byCode(code, raw) {
-    if (!code) { flash('اكتب كود الصنف أو امسح الملصق'); return; }
-    for (let i = 0; i < 25; i++) {
-      const q = $('tsQ');
-      if (!q || q.value.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))) !== raw) return;   // he typed on meanwhile
-      const b = document.querySelector(`#tsHits [data-ts-add="${code}"]`);
-      if (b) { b.click(); soon(); return; }
-      await new Promise((r) => setTimeout(r, 80));
-    }
+
+  // ---------- focus: the code cell, so the barcode reader always types into it ----------
+  function home() {
+    if (!up() || pops.length || expOpen() || otherWindow() || $('dkGuide')) return;
+    const cell = $('pfCode');
+    if (cell && document.activeElement !== cell) cell.focus({ preventScroll: true });
   }
-  // a short word over the bill (uses the screen's own status line)
-  function flash(text) { const s = $('tsFind'); if (s) { s.textContent = text; s.className = 'status bad'; } }
+
+  // ---------- on / off ----------
+  function update() {
+    const on = active() && !!D();
+    if (on && !el) build();
+    if (!el) return;
+    const was = !el.classList.contains('hidden');
+    el.classList.toggle('hidden', !on);
+    root.classList.toggle('pf-on', on);
+    if (on) { render(); if (!was) setTimeout(home, 40); } else if (was) closeAll();
+  }
+  // the expiry chooser is a window of this screen too: dragged by its title, and the focus comes back to the cell when it closes
+  function watchExp() {
+    const x = $('tsExp');
+    if (!x || x.dataset.pfWatch) return;
+    x.dataset.pfWatch = '1';
+    let had = null;
+    const look = () => {
+      if (!expOpen()) { had = null; setTimeout(home, 0); return; }
+      const card = x.querySelector('.ts-exp-card');
+      if (!card || card === had || !root.classList.contains('desk-in') || !card.querySelector('.pf-tab')) return;
+      had = card;
+      card.style.position = 'fixed';
+      place(card, 'expiry');
+      drag(card, 'expiry');
+    };
+    new MutationObserver(look).observe(x, { attributes: true, attributeFilter: ['class'], childList: true });
+    look();
+  }
 
   // ---------- wiring ----------
   let started = false;
   function start() {
     if (started) return;
     started = true;
-    window.addEventListener('asker-ts-change', () => { if (root.classList.contains('desk-in')) drawPay(); });
-    const cart = $('tsCart'), hitsBox = $('tsHits'), panel = $('tempSalePanel');
-    if (cart) new MutationObserver(() => mark()).observe(cart, { childList: true });
-    if (hitsBox) new MutationObserver(() => { hitI = hits().length ? 0 : -1; markHit(); }).observe(hitsBox, { childList: true });
-    // a click on a button of the screen (a quick button, a result, a chip): the focus goes back to the item box
-    if (panel) panel.addEventListener('click', (e) => { if (root.classList.contains('desk-in') && e.target.closest('button') && !e.target.closest('[data-ts-credit], [data-ts-change], [data-ts-adjx], [data-ts-sign], [data-ts-view]')) setTimeout(home, 30); });
-    // the expiry chooser closed, or the screen / the face changed: back to the item box, the money side drawn again
-    const watch = () => { if (active()) { drawPay(); soon(); } };
-    const exp = () => { const x = $('tsExp'); if (x && !x.dataset.dkWatch) { x.dataset.dkWatch = '1'; new MutationObserver(() => { if (!expOpen()) soon(); }).observe(x, { attributes: true, attributeFilter: ['class'] }); } };
-    new MutationObserver(() => { exp(); watch(); }).observe(root, { attributes: true, attributeFilter: ['class'] });
-    if (panel) new MutationObserver(watch).observe(panel, { attributes: true, attributeFilter: ['class'] });
-    if ($('tsNew')) new MutationObserver(watch).observe($('tsNew'), { attributes: true, attributeFilter: ['class'] });
-    document.addEventListener('focusin', exp);
-    watch();
+    window.addEventListener('asker-ts-change', () => { if (up()) render(); });
+    const watch = new MutationObserver(update);
+    watch.observe(root, { attributes: true, attributeFilter: ['class'] });
+    ['tempSalePanel', 'tsNew', 'tsList'].forEach((id) => { if ($(id)) watch.observe($(id), { attributes: true, attributeFilter: ['class'] }); });
+    ['tsStatus', 'tsFind'].forEach((id) => {
+      const s = $(id);
+      if (!s) return;
+      new MutationObserver(() => {
+        const text = s.textContent.trim();
+        if (up() && text && (id === 'tsStatus' || s.classList.contains('bad'))) flash(text, s.classList.contains('bad'));
+      }).observe(s, { childList: true, characterData: true, subtree: true });
+    });
+    new MutationObserver(watchExp).observe(document.body, { childList: true });
+    watchExp();
+    window.addEventListener('focus', () => setTimeout(home, 50));
+    setInterval(() => { if (up()) drawSide(); }, 15000);
+    update();
   }
   // first on the way down (this file loads before ar/desk-keys.js, and ar/desk.js listens later, on the document): the till's keys go no further
   window.addEventListener('keydown', onKey, true);
-  window.AskerDeskPos = { active, STRIP, GUIDE };
+  window.AskerDeskPos = { active, STRIP, GUIDE, open: openSale };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
