@@ -52,4 +52,19 @@ assert.equal(L.get(1).id,'q1','the phone\'s newer entry wins');assert.equal(L.ha
   assert.deepEqual(C.priority(items,new Map(),{}).map(id).slice(0,2),[4,2],'without the alerts: negative balance 60, then the dearest 30');
   assert.deepEqual(C.priority([],new Map(),flags),[]);assert.deepEqual(C.priority(null,null,null),[]);
   assert.equal(C.PRIO_WHY.neg,'رصيده بالسالب في فارمافلاي');
+}
+// «ظبط الفروقات» (owner 2026-12-05): only pending real differences go to the laptop, never twice while it has them; each row says where it is
+{
+  const rows=[{id:'a',status:'pending',result:'diff',diffs:[{x:'2028-07',d:1}]},{id:'b',status:'pending',result:'diff',diffs:[]},{id:'c',status:'applied',result:'diff',diffs:[{x:null,d:-1}]},
+    {id:'d',status:'pending',result:'ok',diffs:[]},{id:'e',status:'pending',result:'diff',diffs:[{x:'2029-01',d:-2}],queued:true},{id:'f',status:'pending',result:'diff',diffs:[{x:'2029-01',d:-2}]},
+    {id:'g',status:'pending',result:'diff',diffs:[{x:'2029-01',d:3}]}];
+  const apply=new Map([['f',{status:'requested'}],['g',{status:'stopped',why:'شاشة مش متوقعة'}]]);
+  assert.deepEqual(C.fixable(rows,apply).map(e=>e.id),['a','g'],'a section alone, applied, ok, not sent yet from the phone, or with the laptop: not sent');
+  assert.deepEqual(C.fixable(rows,new Map()).map(e=>e.id),['a','f','g']);assert.deepEqual(C.fixable(null,null),[]);
+  assert.equal(C.applyLine(null),null);
+  assert.deepEqual(C.applyLine({status:'requested'}),{kind:'wait',text:'مستني اللاب يظبطها في فارمافلاي…'});
+  assert.equal(C.applyLine({status:'running'}).kind,'wait');
+  assert.deepEqual(C.applyLine({status:'stopped',why:'شاشة مش متوقعة'}),{kind:'bad',text:'وقف: شاشة مش متوقعة'});
+  assert.equal(C.applyLine({status:'stopped'}).text,'وقف: من غير سبب مكتوب');
+  assert.equal(C.applyLine({status:'done'}).text,'اتظبط في فارمافلاي ✓');assert.equal(C.applyLine({status:'cancelled'}),null);
 }console.log('PASS: count helpers: differences in words, the row, progress, latest entry');
