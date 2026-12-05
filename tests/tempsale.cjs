@@ -155,4 +155,9 @@ assert.notEqual(T.partsError(2, 0, 2), '', 'parts less than a box'); assert.notE
 const N = [{ item_id: 1, name: 'BRUFEN 600 30TAB' }, { item_id: 2, name: 'BRUFEN 400 30TAB' }, { item_id: 3, name: 'IBU BRUFEN LIKE' }];
 assert.deepEqual(T.nameHits(N, 'brufen').map((x) => x.item_id), [2, 1], 'the names that START with it, by name');
 assert.deepEqual(T.nameHits(N, 'brufen', true), [], 'F3 (inside the name) is the other search');
+// a substitute with fewer parts in its box (2026-12-06): the same number of parts, never as many parts as a box or more
+const sw = (w, q, parts) => { const l = { q, w, k: 10, p: 100, pu: 10 }; T.swapItem(l, { item_id: 5, name: 'B', price: 40, parts }); return [l.q, l.w, l.k]; };
+assert.deepEqual(sw(7, 0, 2), [3, 1, 2], '7 strips of 10 become 3 boxes and 1 strip of 2');
+assert.deepEqual(sw(1, 2, 3), [2, 1, 3], 'fewer parts than a box: as they are');
+assert.deepEqual(sw(7, 0, 1), [1, 0, 1], 'an item that does not split: a box');
 console.log('PASS: temp sale: sticker = 100000 + code, boxes + units, expiry lines, the bill, the limit, the row, the bills, the typed expiry, the list, the held stock');

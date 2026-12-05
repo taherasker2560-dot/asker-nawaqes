@@ -3231,7 +3231,12 @@ window.AskerEN = {
   "الكمية والوحدات للسطر المختار": "Quantity and units of the chosen line",
   "حذف صنف برقم صفه": "Remove an item by its row number",
   "اختار سطر في الفاتورة": "Choose a line of the bill",
-  "مرتجع (تسجيل مرتجعات)": "Return (new return)"
+  "مرتجع (تسجيل مرتجعات)": "Return (new return)",
+  "قول المذكرة": "Say the memo",
+  "بدايل الصنف المختار": "Alternatives of the chosen item",
+  "دوسة تنزّله مكان الصنف · القرار للصيدلي": "A tap puts it in the item's place · the pharmacist decides",
+  "تقريب لـ": "Round to",
+  "عدد الأجزاء في البديل مختلف: راجع الكمية": "The substitute's box has a different number of parts: check the quantity"
  },
  "phrases": {
   "آخر خصم": "last discount",

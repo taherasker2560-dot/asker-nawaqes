@@ -46,6 +46,14 @@
   }
   const music = (on) => { try { if (root.AskerMusic) on ? root.AskerMusic.hold('rec') : root.AskerMusic.release('rec'); } catch (e) { /* no music */ } };
   function stop() { if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  // dropped: what is already in the box stays, nothing more is written into it and the cursor is not moved back (the computer's cashier: a window that closed, or
+  // he took over by a click or a key; a late word must never change a customer he has chosen or a figure he is typing, 2026-12-06)
+  function cancel() {
+    const r = rec;
+    if (!r) return;
+    rec = null; sel = ''; interim = ''; mark(); music(false);
+    try { if (r.abort) r.abort(); else r.stop(); } catch (e) { /* already stopped */ }
+  }
   function start(button) {
     const R = root.SpeechRecognition || root.webkitSpeechRecognition;
     if (!R) { toast('الميكروفون مش متاح على المتصفح ده. اكتب بإيدك.'); return; }
@@ -56,18 +64,22 @@
     if (mode === 'replace') { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); }
     const r = new R();
     r.lang = 'ar-EG'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
+    // each handler speaks only for its own listening: one that was dropped, or replaced by another box's, writes nothing
     r.onresult = (ev) => {
+      if (rec !== r) return;
       let f = '', i = '';
       for (let k = 0; k < ev.results.length; k++) { const x = ev.results[k], s = clean(x && x[0] && x[0].transcript); if (!s) continue; if (x.isFinal) f = clean(f + ' ' + s); else i = clean(i + ' ' + s); }
       fin = f; interim = i; write();
       if (mode === 'replace') { const t2 = box(); if (t2) t2.dispatchEvent(new Event('input', { bubbles: true })); }
     };
     r.onerror = (ev) => {
+      if (rec !== r) return;
       const e = ev && ev.error;
       if (e === 'aborted') return;
       toast(e === 'not-allowed' || e === 'service-not-allowed' ? 'اسمح للمتصفح بالميكروفون الأول.' : e === 'no-speech' ? 'مسمعتش حاجة، دوس واتكلم تاني.' : 'مسمعتكش، قول تاني.');
     };
     r.onend = () => {
+      if (rec !== r) return;
       interim = ''; write(); fire();
       const t2 = box();
       rec = null; sel = ''; mark(); music(false);
@@ -88,6 +100,7 @@
     // the button's html for a box (its css selector); screens put it right after the box
     button(selector, label, how) { return `<button type="button" class="vo-mic${how === 'replace' ? ' vo-search' : ''}" data-voice="${esc(selector)}"${how === 'replace' ? ' data-voice-mode="replace"' : ''} aria-label="${esc(label || 'اتكلم بدل ما تكتب')}" title="${esc(label || 'اتكلم بدل ما تكتب')}">🎤</button>`; },
     stop,
+    cancel,
     listening: () => !!rec,
   };
 })(typeof window === 'undefined' ? globalThis : window);

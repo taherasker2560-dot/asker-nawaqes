@@ -15,7 +15,13 @@
   const TS = () => window.AskerTempSale;
   const D = () => (TS() && TS().desk) || null;
   const L = () => window.AskerTempSaleLib;
-  const ascii = (s) => String(s || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim();
+  // the item's small photo (ar/item-media.js: a tap opens the item's sheet) and «🎤» (ar/voice.js), as the phone's sale has them
+  // (owner 2026-12-06: «انت شيلت صور الاصناف و البحث الصوتى ليه»)
+  const thumb = (id, en, title) => (window.AskerItemMedia && id != null ? window.AskerItemMedia.thumb(id, en, title) : '');
+  const mic = (box, label, how) => (window.AskerVoice ? window.AskerVoice.button(box, label, how) : '');
+  // any click or key of his own drops the listening: a word that arrives late never rewrites a box, changes the customer or moves the cursor
+  const hush = () => { if (window.AskerVoice && window.AskerVoice.cancel) window.AskerVoice.cancel(); };
+  const ascii =(s) => String(s || '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.').trim();
   const num = (s) => { const n = Number(ascii(s).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
   const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
   const n2 = (x) => r2(x).toFixed(2);
@@ -81,14 +87,14 @@
       '<div class="pf-body">' +
         '<aside class="pf-side"><div class="pf-clock" dir="ltr"></div><div class="pf-date notr"></div><h3>مفاتيح البرنامج المهمة</h3>' +
           `<ul class="pf-mainkeys">${MAIN.map(([go, t, k]) => `<li><button type="button" data-pf-go="${go}"><span>${t}</span><code dir="ltr">${k}</code></button></li>`).join('')}</ul>` +
-          '<div class="pf-foot"></div></aside>' +
+          '<div class="pf-subs hidden"></div><div class="pf-foot"></div></aside>' +
         '<section class="pf-sale" aria-label="تسجيل المبيعات">' +
           '<div class="pf-head"><h1>مبيعات</h1><div class="pf-title">تسجيل المبيعات</div><div class="pf-billno"></div></div>' +
           '<div class="pf-grid"><table>' +
             '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-w"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-v"><col class="c-t"></colgroup>' +
             '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th>Vat</th><th>المجموع</th></tr></thead>' +
             '<tbody class="pf-rows"></tbody>' +
-            '<tbody class="pf-entry"><tr><td class="pf-n"></td><td class="pf-cell"><input id="pfCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" /></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>' +
+            '<tbody class="pf-entry"><tr><td class="pf-n"></td><td class="pf-cell"><input id="pfCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" /></td><td class="pf-saycell"><button type="button" class="pf-say" data-pf-say>🎤 <span>قول اسم الصنف</span></button></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>' +
           '</table></div>' +
           '<p class="pf-msg" role="status"></p>' +
           '<div class="pf-hints"><span>بيع بالوحدات ( + )</span><span>حذف صنف ( − )</span><span>أصناف سريعة البيع ( * )</span><span>مبيعات غير مكودة ( / )</span></div>' +
@@ -101,6 +107,7 @@
     document.body.appendChild(el);
     el.addEventListener('click', onClick);
     el.addEventListener('dblclick', onDouble);
+    el.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-voice]')) hush(); }, true);
   }
 
   // ---------- drawing ----------
@@ -121,7 +128,7 @@
     const rows = v.lines.map((l, i) => {
       const x = l.x ? mmyy(l.x) : l.xmiss ? '؟' : l.pickable && !ret && l.dated ? '<button type="button" class="pf-link" data-pf-x>اختار</button>' : '';
       const soon = l.x && expiring(l.x);
-      return `<tr data-i="${i}" class="${i === ci ? 'on' : ''}${l.over ? ' over' : ''}"><td>${i + 1}</td><td dir="ltr">${esc(l.c)}</td><td class="pf-name"><span class="notr" dir="auto">${esc(l.name || l.ar)}</span></td>` +
+      return `<tr data-i="${i}" class="${i === ci ? 'on' : ''}${l.over ? ' over' : ''}"><td>${i + 1}</td><td dir="ltr">${esc(l.c)}</td><td class="pf-name">${thumb(l.c, l.name, l.name)}<span class="notr" dir="auto">${esc(l.name || l.ar)}</span></td>` +
         `<td class="pf-q" data-c="q">${esc(l.q)}</td><td data-c="w">${esc(l.k > 1 ? l.w : 0)}</td><td data-c="p"${l.vp ? ' class="pf-vp"' : ''}>${n3(l.p)}</td><td>0</td>` +
         `<td data-c="x" dir="ltr"${soon ? ' class="pf-soon"' : ''}>${x}</td><td>0</td><td>${n3(l.total)}</td></tr>`;
     });
@@ -137,6 +144,7 @@
     if (v.note) bill.push('<span>فيها مذكرة</span>');
     el.querySelector('.pf-billno').innerHTML = bill.join('<i>·</i>');
     drawInfo(v, ci);
+    drawSubs(v, ci);
     el.querySelector('.pf-total strong').textContent = n2(v.due);
     el.querySelector('.pf-total small').textContent = ret ? 'إجمالي المرتجع' : 'الإجمالي';
     el.querySelector('.pf-sub').innerHTML = v.adj ? `<span>${v.adj < 0 ? 'خصم' : 'زيادة'}</span> <b dir="ltr">${n2(Math.abs(v.adj))}</b> <span>من</span> <b dir="ltr">${n2(v.gross)}</b>` : '';
@@ -159,10 +167,24 @@
     const l = v.lines[ci];
     if (!l) { box.innerHTML = ci >= 0 ? '<div class="pf-nm">أصناف متنوعة</div>' : ''; return; }
     const warn = l.sold0 ? '<span class="pf-note">مفيش رصيد: هتتباع من غير رصيد</span>' : l.over ? '<span class="pf-warn">الكمية أكتر من الرصيد</span>' : '';
-    box.innerHTML = `<div class="pf-nm"><span class="notr" dir="auto">${esc(l.name)}</span>${l.ar ? `<small class="notr">${esc(l.ar)}</small>` : ''}</div>` +
+    box.innerHTML = thumb(l.c, l.name, l.name) + `<div class="pf-more"><div class="pf-nm"><span class="notr" dir="auto">${esc(l.name)}</span>${l.ar ? `<small class="notr">${esc(l.ar)}</small>` : ''}</div>` +
       `<div class="pf-facts"><span><span>الكمية</span> <b dir="ltr">${esc(l.stock)}</b></span><span><span>له تاريخ</span> <b>${l.dated ? 'نعم' : 'لا'}</b></span><span><span>الأجزاء</span> <b>${esc(l.k)}</b></span>` +
       (l.after !== '' && v.kind !== 'return' ? `<span><span>الباقي بعد البيعة</span> <b dir="ltr">${esc(l.after)}</b></span>` : '') +
-      (l.held ? `<span><span>مستنية الروبوت</span> <b dir="ltr">${esc(l.held)}</b></span>` : '') + `${warn}</div>`;
+      (l.held ? `<span><span>مستنية الروبوت</span> <b dir="ltr">${esc(l.held)}</b></span>` : '') + `${warn}</div></div>`;
+  }
+  // «بدايل الصنف المختار»: in the side column by themselves (owner 2026-12-06); a tap puts one in the line's place, with its quantity (the phone's «🔁 بدائل»)
+  function drawSubs(v, ci) {
+    const box = el.querySelector('.pf-subs'), d = D(), l = v.lines[ci];
+    const list = l ? d.subs(ci) : [];
+    box.classList.toggle('hidden', !list.length);
+    if (!list.length) { box.innerHTML = ''; box.dataset.i = ''; return; }
+    const why = d.why(ci);
+    box.dataset.i = String(ci);
+    box.innerHTML = `<h4>بدايل الصنف المختار</h4><div class="pf-why"><span class="notr" dir="ltr">${esc(why.ing)}</span>${why.form ? ` · <span>${esc(why.form)}</span>` : ''}</div>` +
+      list.map((x) => `<div class="pf-sub1">${thumb(x.id, x.name, x.name)}<button type="button" data-pf-swap="${esc(x.id)}"><b class="notr" dir="ltr">${esc(x.name)}</b>` +
+        `<small><span dir="ltr">${n2(x.price)}</span> · <span>الموجود</span> <span>${esc(x.qty)}</span></small>` +
+        `<small>${x.diff ? `<span>${esc(x.diff)}</span>` : ''}${x.diff && !x.sure ? ' · ' : ''}${x.sure ? '' : '<span class="pf-unsure">اتأكد</span>'}</small></button></div>`).join('') +
+      '<p>دوسة تنزّله مكان الصنف · القرار للصيدلي</p>';
   }
   function drawSide(v) {
     const d = D();
@@ -246,6 +268,7 @@
     const i = pops.indexOf(p);
     if (i < 0) return;
     pops.splice(i, 1);
+    if (p.w.querySelector('[data-voice]')) hush();   // a window that closes stops listening for its box
     p.w.remove();
     p.shade.remove();
     setTimeout(home, 0);
@@ -257,9 +280,12 @@
   // an item still on its way into the bill: nothing saves, leaves or cancels the bill under it
   const waiting = () => { const d = D(); if (!d || !d.busy()) return false; flash('لحظة: الصنف لسه بينزل، جرّب تاني', true); return true; };
   const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
+  // where the cursor goes back to in a window: its own box, else its first box on the screen, else its ready button («لا» on a question). Never just the first
+  // button: a «تقريب» one there would turn his Enter into a discount (2026-12-06)
+  const boxOf = (p) => (p.home && p.home()) || [...p.w.querySelectorAll('.pf-in input, .pf-in textarea')].find((x) => x.getClientRects().length > 0) || p.q('.pf-ok') || p.q('.pf-in button');
   function refocus() {
     const p = top();
-    if (p && !p.w.contains(document.activeElement)) focusSel(p.w.querySelector('input, textarea, .pf-in button'));
+    if (p && !p.w.contains(document.activeElement)) focusSel(boxOf(p));
   }
   const field = (label, attr, value, cls) => `<label class="pf-f${cls ? ' ' + cls : ''}"><span>${label}</span><input ${attr} type="text" autocomplete="off" value="${esc(value ?? '')}" /></label>`;
   const numField = (label, attr, value, cls) => field(label, `${attr} inputmode="decimal" dir="ltr"`, value, cls);
@@ -283,12 +309,12 @@
   }
 
   // «بحث عن صنف»
-  function openSearch(text) {
+  function openSearch(text, listen) {
     const d = D();
     if (!d) return;
     let mid = false, list = [], at = 0, moved = !!text;
     const p = popup('search', 'بحث عن صنف',
-      '<div class="pf-line"><label for="pfQ">الاسم</label><input id="pfQ" type="text" dir="auto" autocomplete="off" spellcheck="false" /><button type="button" class="pf-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
+      `<div class="pf-line"><label for="pfQ">الاسم</label><input id="pfQ" type="text" dir="auto" autocomplete="off" spellcheck="false" />${mic('#pfQ', 'قول اسم الصنف', 'replace')}<button type="button" class="pf-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>` +
       '<p class="pf-count"></p>' +
       '<div class="pf-list"><table><colgroup><col class="c-code"><col><col class="c-p"><col class="c-q2"></colgroup><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="pf-searchfoot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" data-pf-close>خروج</button></div>');
@@ -301,7 +327,7 @@
     const draw = () => {
       const q = input.value.trim();
       count.innerHTML = !d.view().loaded ? '<span>بيحمّل الأصناف…</span>' : !q ? '' : `<span>عدد أصناف نتيجة البحث</span>: <b>${list.length}</b>`;
-      body.innerHTML = list.map((it, i) => `<tr data-k="${i}" class="${it.none ? 'none' : ''}"><td dir="ltr">${esc(it.id)}</td><td class="pf-name"><span class="notr" dir="auto">${esc(it.name)}</span>${it.ar ? `<small class="notr">${esc(it.ar)}</small>` : ''}</td><td>${n2(it.price)}</td><td dir="ltr">${esc(it.stock)}</td></tr>`).join('');
+      body.innerHTML = list.map((it, i) => `<tr data-k="${i}" class="${it.none ? 'none' : ''}"><td dir="ltr">${esc(it.id)}</td><td class="pf-name">${thumb(it.id, it.name, it.name)}<span class="notr" dir="auto">${esc(it.name)}</span>${it.ar ? `<small class="notr">${esc(it.ar)}</small>` : ''}</td><td>${n2(it.price)}</td><td dir="ltr">${esc(it.stock)}</td></tr>`).join('');
       mark();
     };
     const run = () => { const q = input.value.trim(); list = q ? d.search(q, mid) : []; at = 0; draw(); };
@@ -326,6 +352,8 @@
     run();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length); // typing goes on after what he wrote
+    const m = listen && p.q('[data-voice]');
+    if (m) m.click();   // «🎤 قول اسم الصنف» on the sale: the search opens already listening
   }
 
   // «تغيير الكمية ـ الوحدة» (+): parts first (1 ready), then boxes, and what that is worth
@@ -489,25 +517,44 @@
     const ret = v.kind === 'return';
     const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية',
       shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
+      `<div class="pf-round"></div>` +
       `<div class="pf-extra hidden">${discFields(v)}</div>` +
       (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge') + shown('الباقى', 'data-rest', 'huge')) +
       acts('Ok (Enter)', '<button type="button" data-extra>[F2] Extra</button>'));
-    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.pf-extra');
-    let typed = false, disc = null;
+    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.pf-extra'), rounds = p.q('.pf-round');
+    let typed = false, disc = null, round = null;
+    // «تقريب لـ5» in one tap, down or up (owner 2026-12-06, as the phone's «فكة»): the bill's signed adjustment up to that figure; a second tap takes it back,
+    // and a discount typed afterwards replaces it
+    const adjNow = () => (round == null ? disc.adj() : round);
+    const drawRounds = () => {
+      const base = r2(v.gross + disc.adj());
+      const opts = round == null ? L().roundOptions(base) : [{ to: r2(v.gross + round), adj: r2(v.gross + round - base) }];
+      rounds.innerHTML = opts.map((o) => `<button type="button" class="${round == null ? '' : 'on'}" data-round="${o.adj}"><span>تقريب لـ</span> <b dir="ltr">${n2(o.to)}</b> <small><span>${o.adj < 0 ? 'خصم' : 'زيادة'}</span> <b dir="ltr">${n2(Math.abs(o.adj))}</b></small></button>`).join('');
+    };
     const worth = () => {
-      const due = r2(v.gross + disc.adj());
+      const due = r2(v.gross + adjNow());
       out.textContent = n2(due);
       if (!paid) return;
       if (!typed) paid.value = n2(due);
       rest.textContent = n2(num(paid.value) - due);
       rest.classList.toggle('short', num(paid.value) < due);
     };
-    disc = discBind(p, v, worth);
+    disc = discBind(p, v, () => { round = null; drawRounds(); worth(); });
+    rounds.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-round]');
+      if (!b) return;
+      e.stopPropagation();   // the button is drawn again below
+      if (e.detail > 1) return;   // a double tap is one tap
+      round = round == null ?r2(disc.adj() + Number(b.dataset.round)) : null;
+      drawRounds();
+      worth();
+      focusSel(paid || p.q('[data-pf-ok]'));
+    });
     if (paid) paid.addEventListener('input', () => { typed = true; p.err(''); worth(); });
     const more = () => { extra.classList.remove('hidden'); focusSel(disc.pc); };
     const ok = () => {
       if (paid && !isMoney(paid.value)) { const why = notMoney(paid.value); typed = false; worth(); p.err(why); focusSel(paid); return; }
-      const a = disc.adj(), had = disc.touched();
+      const a = adjNow(), had = round != null || disc.touched();
       close(p);
       if (d.view().cust) d.setCust(null);   // a cash sale: the credit customer leaves the bill only now, not when the window was opened
       if (had) d.setAdj(a);
@@ -517,10 +564,16 @@
     p.q('[data-extra]').onclick = more;
     p.key = (c) => {
       if (c === 'F2') { more(); return true; }
-      if (c === 'Enter') { if (document.activeElement && document.activeElement.hasAttribute('data-extra')) more(); else ok(); return true; }
+      if (c === 'Enter') {
+        const a = document.activeElement;
+        if (a && a.hasAttribute('data-extra')) more(); else if (a && a.hasAttribute('data-round')) a.click(); else ok();
+        return true;
+      }
       return false;
     };
     p.redraw = worth;
+    p.home = () => paid || p.q('[data-pf-ok]');
+    drawRounds();
     worth();
     focusSel(paid || p.q('[data-pf-ok]'));
   }
@@ -534,9 +587,9 @@
     const ret = v.kind === 'return';
     let cust = v.cust, hits = [], at = 0;
     const p = popup('credit', ret ? 'مرتجعات آجلة' : 'مبيعات آجلة',
-      `<div class="pf-two pf-who">${field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.id : '')}${field('اسم العميل', 'data-name class="notr"', cust ? cust.name : '')}</div>` +
+      `<div class="pf-two pf-who">${field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.id : '')}<div class="pf-mic">${field('اسم العميل', 'id="pfCustName" data-name class="notr"', cust ? cust.name : '')}${mic('#pfCustName', 'قول اسم العميل', 'replace')}</div></div>` +
       '<div class="pf-chits hidden"></div>' +
-      field('ملاحظات', 'data-note maxlength="300"', v.note) +
+      `<div class="pf-mic">${field('ملاحظات', 'id="pfNote" data-note maxlength="300"', v.note)}${mic('#pfNote', 'قول الملاحظة')}</div>` +
       discFields(v) +
       `<div class="pf-two">${shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big')}${ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', v.paid || '', 'big')}</div>` +
       `<table class="pf-acct"><tbody><tr><td>المديونية السابقة</td><td data-before></td></tr><tr><td>${ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة'}</td><td data-rest></td></tr><tr><td>المديونية الجديدة</td><td data-after></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit></td></tr></tbody></table>` +
@@ -601,6 +654,7 @@
       return true;
     };
     p.redraw = worth;
+    p.home = () => (cust ? paid || okB : code);
     worth();
     focusSel(cust ? paid || okB : code);
   }
@@ -608,7 +662,7 @@
   // «مذكرة» (M): kept with the bill (the robot does not type it into PharmaFly yet)
   function openMemo() {
     const d = D(), v = d.view();
-    const p = popup('memo', 'مذكرة', `<label class="pf-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة على السيستم)</span><textarea data-t rows="4" maxlength="300">${esc(v.note)}</textarea></label>` + acts('موافق (Enter)'));
+    const p = popup('memo', 'مذكرة', `<div class="pf-mic"><label class="pf-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة على السيستم)</span><textarea id="pfMemo" data-t rows="4" maxlength="300">${esc(v.note)}</textarea></label>${mic('#pfMemo', 'قول المذكرة')}</div>` + acts('موافق (Enter)'));
     const t = p.q('[data-t]');
     const ok = () => { d.setNote(t.value); close(p); render(); };
     p.q('[data-pf-ok]').onclick = ok;
@@ -665,7 +719,7 @@
     if (!list.length) return flash('مفيش بدايل للصنف ده عليها رصيد', true);
     menu('subs', 'بدايل الصنف', list.map((x) => ({
       html: `<span class="notr" dir="ltr">${esc(x.name)}</span><small>${n2(x.price)}</small>${x.sure ? '' : '<small>اتأكد</small>'}`,
-      run: () => d.swap(i, x.id),
+      run: () => swapLine(i, x.id),
     })));
   }
   function cancel() {
@@ -675,6 +729,28 @@
   }
 
   const step = (n) => { if (!waiting()) D().step(n); };
+
+  // a substitute in a line's place (the phone's own swap, its date asked there), from the side column or Alt+B. What PharmaFly would ask of that item is asked
+  // here too (a changing price), and what the swap took off the bill is said
+  let priceFor = null;
+  // the second click of a double tap would swap again, or land on the date chooser's back and close it: it is not heard (a key's click is never touched)
+  function deafen() {
+    const at = Date.now();
+    const eat = (e) => { if (e.detail > 1 || (e.detail === 1 && Date.now() - at < 250)) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), 700);
+  }
+  function swapLine(i, id) {
+    const d = D(), was = d.view(), old = was.lines[i];
+    if (!old || pops.length || expOpen() || waiting()) return;
+    deafen();
+    d.swap(i, id);
+    const now = d.view(), l = now.lines[i];
+    if (was.adj < 0 && !now.adj) flash('الخصم اتشال: دوس F2 تاني لو عاوزه', true);
+    else if (l && old.w > 0 && l.k !== old.k) flash('عدد الأجزاء في البديل مختلف: راجع الكمية', true);
+    if (!l || !l.vp) return;
+    if (expOpen()) priceFor = i; else openPrice(i);
+  }
 
   // ---------- adding ----------
   async function addCode(code, sr) {
@@ -744,6 +820,14 @@
     if (go2) { go(go2.dataset.pfGo); return; }
     if (e.target.closest('[data-pf-end]')) { tab('home'); return; }
     if (e.target.closest('[data-pf-opts]')) { openOptions(); return; }
+    if (e.target.closest('[data-pf-say]')) { if (!pops.length) openSearch('', true); return; }
+    const sw = e.target.closest('[data-pf-swap]');
+    if (sw) {
+      const at = el.querySelector('.pf-subs').dataset.i;
+      if (e.detail <= 1 && at !== '') swapLine(Number(at), Number(sw.dataset.pfSwap));
+      setTimeout(home, 0);
+      return;
+    }
     const tr = e.target.closest('.pf-rows tr');
     if (tr) {
       sel = Number(tr.dataset.i);
@@ -811,7 +895,9 @@
         flash('ده رقم ملصق: اقفل الشباك الأول', true);
         return;
       }
-      if (c === 'Enter' && t.closest && t.closest('.pf-pop button[data-pf-close]')) { e.stopImmediatePropagation(); return; }
+      // Enter on «خروج» or on a «🎤» presses that button, never the window's own Enter (which may save)
+      if (c === 'Enter' && t.closest && t.closest('.pf-pop button[data-pf-close], .pf-pop button[data-voice]')) { e.stopImmediatePropagation(); return; }
+      if (!(c === 'Space' && t.closest && t.closest('button[data-voice]'))) hush();
       if (p.key && p.key(c, e)) { stop(e); return; }
       if (fkey(c) || (e.altKey && /^(Digit|Numpad)\d$/.test(e.code))) e.preventDefault();
       e.stopImmediatePropagation();   // the typing goes into the window's box; nothing else of the page hears it
@@ -887,7 +973,11 @@
     x.dataset.pfWatch = '1';
     let had = null;
     const look = () => {
-      if (!expOpen()) { had = null; setTimeout(home, 0); return; }
+      if (!expOpen()) {
+        had = null;
+        setTimeout(() => { const i = priceFor; priceFor = null; if (i != null && up() && !pops.length && !expOpen()) openPrice(i); else home(); }, 0);
+        return;
+      }
       const card = x.querySelector('.ts-exp-card');
       if (!card || card === had || !root.classList.contains('desk-in') || !card.querySelector('.pf-tab')) return;
       had = card;
@@ -897,6 +987,19 @@
     };
     new MutationObserver(look).observe(x, { attributes: true, attributeFilter: ['class'], childList: true });
     look();
+  }
+  // the item's sheet (a tap on a photo) closed: the barcode reader types into the code cell again
+  function watchSheet() {
+    const s = $('imSheet');
+    if (!s || s.dataset.pfWatch) return;
+    s.dataset.pfWatch = '1';
+    new MutationObserver(() => {
+      if (!s.hidden) return;
+      setTimeout(() => {
+        const p = top(), box = p && boxOf(p);
+        if (box) box.focus(); else home();
+      }, 0);
+    }).observe(s, { attributes: true, attributeFilter: ['hidden'] });
   }
 
   // ---------- wiring ----------
@@ -916,8 +1019,9 @@
         if (up() && text && (id === 'tsStatus' || s.classList.contains('bad'))) flash(text, s.classList.contains('bad'));
       }).observe(s, { childList: true, characterData: true, subtree: true });
     });
-    new MutationObserver(watchExp).observe(document.body, { childList: true });
+    new MutationObserver(() => { watchExp(); watchSheet(); }).observe(document.body, { childList: true });
     watchExp();
+    watchSheet();
     window.addEventListener('focus', () => setTimeout(home, 50));
     setInterval(() => { if (up()) drawSide(); }, 15000);
     update();
