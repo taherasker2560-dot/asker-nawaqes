@@ -286,8 +286,8 @@ const POS_HELD=[{id:'held-1',no:1,sold_at:new Date().toISOString(),kind:'sale',c
 const POS_CUST=[{id:101,name:'عميل تجربة',credit_limit:100,balance:90}];
 const seedPos=(page)=>page.evaluate(([s,h,c,k])=>{window.__tables.ar_stock=s;window.__tables.ar_temp_sales=h;window.__tables.ar_customers=k;window.__tables.ar_store_items=[];window.__tables.ar_customer_stops=[];window.__storage['count/stock.json']=JSON.stringify(c)},[POS_STOCK,POS_HELD,POS_COUNT,POS_CUST]);
 const focused=(page)=>page.evaluate(()=>document.activeElement&&document.activeElement.id);
-// the grid's rows: the cells' texts
-const grid=(page)=>page.$$eval('#pf .pf-rows tr',(r)=>r.map((x)=>[...x.cells].map((c)=>c.textContent.trim())));
+// the grid's rows: the cells' texts (the name cell without its small photo, which has letters of its own when there is no picture)
+const grid=(page)=>page.$$eval('#pf .pf-rows tr',(r)=>r.map((x)=>[...x.cells].map((c)=>((c.classList.contains('pf-name')&&c.querySelector(':scope > span'))||c).textContent.trim())));
 const total=(page)=>page.textContent('#pf .pf-total strong');
 const rowsAre=(page,n)=>page.waitForFunction((k)=>document.querySelectorAll('#pf .pf-rows tr').length===k,n);
 const pop=(page,name)=>page.waitForSelector(`#pf .pf-w-${name}`);
@@ -467,4 +467,138 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  const U=await box(page,'#pf .pf-keys'),G=await box(page,'#pf .pf-grid');
  assert.ok(U.bottom<=640&&G.height>=96,'the keys and the grid stay on the screen ('+Math.round(U.bottom)+' / '+Math.round(G.height)+')');
  await shot(page,'desk-cashier-small');
+},{home:true});
+
+// owner 2026-12-06: «انت شيلت صور الاصناف و البحث الصوتى ليه عاوز صور الاصناف و البحث الصوتى و اقتراح البدايل على نفس الشاشه دى»: the item photos, «🎤», the
+// alternatives beside the sale and «تقريب لـ5» in the cash window. The microphone here is a made-up one that "hears" what the test says
+const SUB_STOCK=[...POS_STOCK,
+ {item_id:8001,name:'CREAM ALT A',arabic_name:'',price:15,packs:4,units:0,parts:1,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'},
+ {item_id:8002,name:'CREAM ALT B',arabic_name:'',price:30,packs:2,units:0,parts:1,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'}];
+const SUB_COUNT={...POS_COUNT,items:[...POS_COUNT.items,{i:8001,n:'CREAM ALT A',s:0,p:1,v:1,b:[{x:null,k:4,u:0}],vp:1},{i:8002,n:'CREAM ALT B',s:0,p:1,v:1,b:[{x:'2028-05-28',k:2,u:0}]}]};
+const SUB_GEN=[4875,8001,8002].map((id)=>({item_id:id,gkey:'cream|example 1%',confident:id!==8001,ingredients:'example 1%',form:'cream'}));
+const fakeMic=(page)=>page.evaluate(()=>{window.__say=[];window.__hold=false;window.SpeechRecognition=class{
+ start(){window.__lateEnd=this;this.endLater=()=>{};setTimeout(()=>{const words=window.__say.shift();if(words==null)return;   // nothing said yet: it goes on listening
+  if(this.onresult)this.onresult({results:[Object.assign([{transcript:words}],{isFinal:true})]});if(window.__hold){const h=this.onend,r=this.onresult;this.endLater=()=>{if(r)r({results:[Object.assign([{transcript:words}],{isFinal:true})]});if(h)h()};return}setTimeout(()=>this.stop(),10)},20)}
+ stop(){setTimeout(()=>{const end=this.onend;this.onend=null;if(end)end()},0)}}});
+const say=(page,words)=>page.evaluate((w)=>{window.__say=[w]},words);
+
+run('Desk face: «الكاشير» keeps the phone\'s helps: item photos (a tap = the item\'s sheet), «🎤» for the item, the customer and the memo, the alternatives beside the sale, «تقريب لـ5» in the cash window',async({page,base,table})=>{
+ await page.setViewportSize({width:1366,height:768});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-pos');
+ await page.evaluate(([s,k,g,c])=>{window.__tables.ar_stock=s;window.__tables.ar_temp_sales=[];window.__tables.ar_customers=c;window.__tables.ar_store_items=[];window.__tables.ar_customer_stops=[];window.__tables.ar_store_generic=g;window.__storage['count/stock.json']=JSON.stringify(k)},[SUB_STOCK,SUB_COUNT,SUB_GEN,[...POS_CUST,{id:102,name:'عميل تجربة تاني',credit_limit:0,balance:0}]]);
+ await fakeMic(page);
+ await page.keyboard.press('Control+KeyS');
+ await page.waitForSelector('#pf:not(.hidden) #pfCode');
+ await page.waitForFunction(()=>window.AskerTempSale.desk.view().loaded&&document.activeElement&&document.activeElement.id==='pfCode');
+ await page.waitForFunction(()=>{try{return JSON.parse(localStorage.getItem('asker-ts-batches')).rows.length===6}catch(e){return false}});
+ // 1) «🎤 قول اسم الصنف» on the sale: the search opens already listening, and what he says is searched
+ await say(page,'cream');
+ await page.click('#pf [data-pf-say]');await pop(page,'search');
+ await page.waitForFunction(()=>document.querySelectorAll('#pf .pf-w-search tbody tr').length===3);
+ assert.equal(await page.inputValue('#pfQ'),'cream');
+ assert.equal(await page.$$eval('#pf .pf-w-search tbody tr .im-th',(b)=>b.length),3,'a photo beside every item found');
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfQ');
+ await shot(page,'desk-extras-search');
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await gonePop(page,'search');await rowsAre(page,1);
+ assert.equal((await grid(page))[0][2],'CREAM SMALL');
+ // 2) the photo: in the line and bigger under the grid; a tap opens the item's sheet, Esc closes it and the code cell has the cursor again
+ assert.ok((await page.$('#pf .pf-rows tr .pf-name .im-th'))&&(await page.$('#pf .pf-info > .im-th')),'photos in the line and in the box under the grid');
+ await page.click('#pf .pf-rows tr .im-th');await page.waitForSelector('#imSheet:not([hidden]) .im-title');
+ assert.equal(await page.textContent('#imSheet .im-title'),'CREAM SMALL');
+ await page.keyboard.press('Escape');await page.waitForSelector('#imSheet',{state:'hidden'});
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ await rowsAre(page,1);
+ // 3) the alternatives by themselves beside the sale, cheapest first; a tap puts one in the line's place, and its date is asked
+ await page.waitForSelector('#pf .pf-subs:not(.hidden) [data-pf-swap="8001"]');
+ const subs=()=>page.$$eval('#pf .pf-subs [data-pf-swap]',(b)=>b.map((x)=>x.textContent.replace(/\s+/g,' ').trim()));
+ assert.deepEqual(await subs(),['CREAM ALT A15.00 · الموجود 4 علبأرخص بـ 5 ج · اتأكد','CREAM ALT B30.00 · الموجود 2 علبةأغلى بـ 10 ج']);
+ assert.equal((await page.textContent('#pf .pf-why')).trim(),'example 1% · كريم');
+ await shot(page,'desk-extras');
+ // a narrower computer screen: the alternatives, the seller and the keys all stay on it
+ await page.setViewportSize({width:1120,height:640});
+ const S=await box(page,'#pf .pf-subs'),F=await box(page,'#pf .pf-foot'),K=await box(page,'#pf .pf-keys');
+ assert.ok(S.height>=110&&F.bottom<=640&&K.bottom<=640&&await fits(page),'the alternatives fit ('+Math.round(S.height)+' / '+Math.round(F.bottom)+' / '+Math.round(K.bottom)+')');
+ await shot(page,'desk-extras-small');
+ await page.setViewportSize({width:1366,height:768});
+ await page.dblclick('#pf [data-pf-swap="8002"]');   // a double tap is one tap: the date's window stays open
+ await page.waitForSelector('#tsExp:not(.hidden) .ts-exp-row');await page.waitForTimeout(120);
+ assert.ok(await page.isVisible('#tsExp .ts-exp-card'));
+ await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>/05\/2028/.test(document.querySelector('#pf .pf-rows').textContent));
+ assert.deepEqual((await grid(page))[0].slice(1,4),['8002','CREAM ALT B','1'],'in its place, with its quantity');
+ assert.equal(await total(page),'30.00');
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ // 4) «تقريب لـ5»: a second line makes 108; one tap down or up, again to take it back; a discount typed takes its place
+ await typeCode(page,'7001');await rowsAre(page,2);
+ assert.equal(await total(page),'108.00');
+ await page.keyboard.press('F2');await pop(page,'discount');await page.keyboard.press('Enter');await page.waitForTimeout(30);await page.keyboard.type('1');await page.keyboard.press('Enter');await gonePop(page,'discount');
+ await page.keyboard.press('KeyC');await pop(page,'cash');
+ const chips=()=>page.$$eval('#pf .pf-w-cash [data-round]',(b)=>b.map((x)=>x.textContent.replace(/\s+/g,' ').trim()));
+ const value=()=>page.textContent('#pf .pf-w-cash [data-v]'),paid=()=>page.inputValue('#pf .pf-w-cash [data-paid]');
+ assert.deepEqual([await value(),await chips()],['107.00',['تقريب لـ 105.00 خصم 2.00','تقريب لـ 110.00 زيادة 3.00']]);
+ await page.dblclick('#pf .pf-w-cash [data-round="3"]');
+ assert.deepEqual([await value(),await paid(),await chips()],['110.00','110.00',['تقريب لـ 110.00 زيادة 3.00']]);
+ await page.click('#pf .pf-w-cash [data-round]');
+ assert.deepEqual([await value(),(await chips()).length],['107.00',2],'a second tap takes it back');
+ await page.click('#pf .pf-w-cash [data-v]');await page.waitForFunction(()=>document.activeElement&&document.activeElement.hasAttribute('data-paid'));
+ await page.mouse.click(20,400);await page.waitForFunction(()=>document.activeElement&&document.activeElement.hasAttribute('data-paid'));
+ await page.click('#pf .pf-w-cash [data-extra]');await page.keyboard.press('Tab');await page.waitForTimeout(30);await page.keyboard.type('8');
+ assert.deepEqual([await value(),await chips()],['100.00',[]],'a discount typed is the bill\'s adjustment; 100 needs no rounding');
+ await page.keyboard.press('Control+KeyA');await page.keyboard.press('Backspace');
+ assert.equal(await value(),'108.00');
+ await shot(page,'desk-extras-cash');
+ // Enter on a focused rounding button presses it, it saves nothing
+ await page.focus('#pf .pf-w-cash [data-round="-3"]');await page.keyboard.press('Enter');
+ assert.deepEqual([await value(),await paid(),(await table('ar_temp_sales')).length],['105.00','105.00',0]);
+ await page.waitForTimeout(30);await page.keyboard.press('Enter');await gonePop(page,'cash');await rowsAre(page,0);
+ await page.waitForFunction(()=>(window.__tables.ar_temp_sales||[]).length===1);
+ const bill=(await table('ar_temp_sales'))[0];
+ assert.deepEqual([bill.total,bill.adjust,bill.customer_id,bill.items.map((x)=>x.c)],[105,-3,null,[8002,7001]],'a cash bill saved with the rounding as its one adjustment');
+ // 5) «🎤» for the customer, his note and the memo
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ await typeCode(page,'4875');await rowsAre(page,1);
+ await page.keyboard.press('KeyR');await pop(page,'credit');
+ await page.evaluate(()=>{window.__hold=true});await say(page,'عميل تجربة');await page.click('#pf [data-voice="#pfCustName"]');
+ await page.waitForSelector('#pf .pf-chits:not(.hidden) [data-h="1"]');
+ await page.click('#pf .pf-chits [data-h="1"]');
+ const chosenCode=await page.inputValue('#pf .pf-w-credit [data-code]');
+ await page.evaluate(()=>window.__lateEnd.endLater());
+ assert.deepEqual([await page.inputValue('#pf .pf-w-credit [data-code]'),await page.evaluate(()=>window.AskerVoice.listening()),await page.evaluate(()=>window.AskerTempSale.desk.view().cust.id)],[chosenCode,false,Number(chosenCode)],'late words change nothing');
+ await say(page,'بعدين');await page.click('#pf [data-voice="#pfNote"]');await page.waitForFunction(()=>document.getElementById('pfNote').value==='بعدين');
+ await page.click('#pf .pf-w-credit [data-paid]');await page.waitForTimeout(30);await page.keyboard.type('5');await page.evaluate(()=>window.__lateEnd.endLater());await page.keyboard.type('0');
+ assert.deepEqual([await page.inputValue('#pf .pf-w-credit [data-paid]'),await page.inputValue('#pfNote')],['50','بعدين'],'the cursor stays on the money');
+ await page.evaluate(()=>{window.__hold=false});await page.fill('#pf .pf-w-credit [data-paid]','');await page.fill('#pfNote','');
+ await say(page,'عميل تجربة');await page.click('#pf [data-voice="#pfCustName"]');
+ await page.waitForSelector('#pf .pf-chits:not(.hidden) [data-h="0"]');
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCustName');
+ await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#pf .pf-w-credit [data-code]').value==='101');
+ await say(page,'ياخده بكرة');await page.click('#pf [data-voice="#pfNote"]');
+ await page.waitForFunction(()=>document.getElementById('pfNote').value==='ياخده بكرة'&&!window.AskerVoice.listening()&&document.activeElement.id==='pfNote');
+ await shot(page,'desk-extras-credit');
+ // Enter on a «🎤» presses it (it listens again), it does not save the bill
+ await page.focus('#pf [data-voice="#pfNote"]');await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>window.AskerVoice.listening()),true);
+ assert.equal((await table('ar_temp_sales')).length,1,'nothing saved');
+ // closing the window stops the listening
+ await page.keyboard.press('Escape');await gonePop(page,'credit');
+ await page.waitForFunction(()=>!window.AskerVoice.listening());
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ await page.keyboard.press('KeyM');await pop(page,'memo');
+ await page.fill('#pfMemo','');await say(page,'يتصل بيه');await page.click('#pf [data-voice="#pfMemo"]');
+ await page.waitForFunction(()=>document.getElementById('pfMemo').value==='يتصل بيه');
+ await shot(page,'desk-extras-memo');
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfMemo');
+ await page.keyboard.press('Enter');await gonePop(page,'memo');
+ await page.waitForFunction(()=>/فيها مذكرة/.test(document.querySelector('#pf .pf-billno').textContent));
+ // a substitute with a changing price is asked its price, as when it is typed
+ await page.click('#pf [data-pf-swap="8001"]');await pop(page,'price');
+ assert.equal(await page.textContent('#pf .pf-w-price output'),'CREAM ALT A');
+ await page.keyboard.press('Escape');await gonePop(page,'price');
+ // the phone: the same sale screen as always
+ await page.setViewportSize({width:412,height:915});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=0');await ready(page);
+ await page.click('.bottomnav [data-group="sales"]');await page.click('.subbar [data-tab="tempsale"]');await page.waitForSelector('#tempSalePanel:not(.hidden)');
+ assert.equal(await page.$('#pf'),null,'no cashier on the phone');
+ await shot(page,'phone-extras');
 },{home:true});

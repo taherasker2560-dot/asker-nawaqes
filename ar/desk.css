@@ -318,8 +318,45 @@ html.desk-in .ts-exp-list .ts-exp-row { display: grid; grid-template-columns: 1.
 html.desk-in .ts-exp-list .ts-exp-row.soon { color: var(--bad); }
 html.desk-in .ts-exp-list .ts-exp-row:focus { outline: none; background: var(--crimson); color: #fff; }
 html.desk-in .ts-exp-card > button.secondary:not(.ts-exp-other) { display: block; width: 100%; min-height: 36px; margin: 10px 0 0; }
+/* the item photos, the microphone, the alternatives and «تقريب لـ5» (owner 2026-12-06). The cashier un-styles its buttons above, so the photo and the «🎤»
+   are drawn again here */
+html.desk-in .pf .im-th { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; padding: 1px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+html.desk-in .pf .im-th img { width: 100%; height: 100%; object-fit: contain; }
+html.desk-in .pf .im-th.im-none { border-color: transparent; background: linear-gradient(135deg, var(--crimson), var(--crimson-deep)); color: #fff; font-size: 7px; font-weight: 700; line-height: 1.15; text-align: center; white-space: normal; word-break: break-word; }
+html.desk-in .pf-grid .pf-rows td { height: 40px; }
+html.desk-in .pf .pf-name .im-th { width: 34px; height: 34px; margin-inline-end: 10px; vertical-align: middle; }
+html.desk-in .pf-info { display: flex; align-items: center; gap: 12px; }
+html.desk-in .pf .pf-info > .im-th { width: 58px; height: 58px; font-size: 9px; }
+html.desk-in .pf-more { flex: 1; min-width: 0; }
+html.desk-in .pf-more .pf-facts { gap: 0 14px; font-size: 13px; }
+html.desk-in .pf-entry td.pf-saycell { text-align: right; padding-inline: 10px; }
+html.desk-in .pf .pf-say { display: inline-flex; align-items: center; gap: 6px; padding: 2px 14px; border: 1.5px solid var(--crimson); border-radius: 14px; background: var(--rose); color: var(--crimson-ink); font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+html.desk-in .pf .vo-mic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1.5px solid var(--crimson); border-radius: 50%; background: var(--rose); color: var(--crimson-ink); font-size: 16px; line-height: 1; }
+html.desk-in .pf .vo-mic.rec { background: var(--crimson); color: #fff; animation: vo-breathe 1.1s ease-in-out infinite; }
+html.desk-in .pf-mic { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+html.desk-in .pf-mic > .pf-f { flex: 1; min-width: 0; }
+html.desk-in .pf-mic > .vo-mic { margin-bottom: 8px; }
+html.desk-in .pf-subs { flex: 1 1 0; min-height: 120px; overflow-y: auto; margin: 10px 0 8px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+html.desk-in .pf-subs.hidden { display: none; }
+html.desk-in .pf-subs h4 { margin: 0; color: var(--crimson-ink); font-size: 13.5px; }
+html.desk-in .pf-why { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+html.desk-in .pf-sub1 { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+html.desk-in .pf .pf-sub1 .im-th { width: 40px; height: 40px; }
+html.desk-in .pf .pf-sub1 > button[data-pf-swap] { display: block; flex: 1; min-width: 0; padding: 2px 4px; border-radius: 8px; text-align: right; }
+html.desk-in .pf .pf-sub1 > button[data-pf-swap]:hover { background: var(--rose); }
+html.desk-in .pf-sub1 b { display: block; font-size: 12.5px; text-align: right; overflow-wrap: anywhere; }
+html.desk-in .pf-sub1 small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.desk-in .pf-sub1 .pf-unsure { color: var(--crimson-ink); font-weight: 700; }
+html.desk-in .pf-subs > p { margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+html.desk-in .pf-round { display: flex; gap: 8px; margin: -2px 0 8px; }
+html.desk-in .pf-round:empty { display: none; }
+html.desk-in .pf .pf-round button { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 12px; color: var(--crimson-ink); font-size: 14px; font-weight: 700; }
+html.desk-in .pf .pf-round button > b { font-size: 18px; font-variant-numeric: tabular-nums; }
+html.desk-in .pf .pf-round small { width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; text-align: center; }
+html.desk-in .pf .pf-round button.on, html.desk-in .pf .pf-round button:hover { border-color: var(--crimson); background: var(--rose); }
 /* a narrower computer screen: a slimmer right column and tighter columns */
 @media (max-width: 1280px) {
+  html.desk-in .pf .pf-sub1 .im-th { width: 32px; height: 32px; }
   html.desk-in .pf-body { grid-template-columns: 200px minmax(0, 1fr); gap: 8px; padding: 8px; }
   html.desk-in .pf-grid col.c-code { width: 74px; }
   html.desk-in .pf-grid col.c-p { width: 80px; }

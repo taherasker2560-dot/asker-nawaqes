@@ -66,6 +66,8 @@
     Object.assign(line, { c: Number(it.item_id ?? it.id), n: String(it.name || ''), ar: String(it.arabic_name || ''), k, base, p: priceOf(base, k, 'pack'), pu: priceOf(base, k, 'unit'),
       x: null, bs: null, xmiss: false, vp: !!it.vp, sp: Number(it.packs) || 0, su: Number(it.units) || 0, nostock: !!it.nostock, sold0: false });
     if (!(k > 1) && line.w) { line.q = Math.max(1, line.q); line.w = 0; }
+    // fewer parts in the new box: the same number of parts, written as PharmaFly takes it (parts are always less than a box)
+    else if (line.w >= k) { line.q += Math.floor(line.w / k); line.w %= k; }
     return line;
   }
   // «سعر متغيّر» (PharmaFly's Items.VariableSalesPrice; owner 2026-11-22, for everyone who sells: «يظهر لي خانة اغير فيها السعر»): the box's price
@@ -1522,7 +1524,15 @@
     },
     step(d) { if (bills.length > 1) switchBill((cur + (d > 0 ? 1 : bills.length - 1)) % bills.length); },
     cancel() { bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale'); },
-    subs(i) { const l = cart[i]; return l ? lineSubs(l).map((x) => ({ id: Number(x.it.id), name: x.it.en, price: x.price, stock: x.it.stock, sure: x.sure })) : []; },
+    // the chosen line's alternatives as the phone's «🔁 بدائل» says them, and what they share (the ingredient and the form)
+    subs(i) {
+      const l = cart[i], H = root.AskerHomeLib, lib = root.AskerStockLib;
+      return l ? lineSubs(l).map((x) => ({ id: Number(x.it.id), name: x.it.en, price: x.price, qty: lib ? lib.qtyText(x.it.stock.packs, x.it.stock.units, x.it.stock.parts) : '', diff: H.diffText(x.diff), sure: x.sure })) : [];
+    },
+    why(i) {
+      const l = cart[i], H = root.AskerHomeLib, S = root.AskerHome && root.AskerHome.subs ? root.AskerHome.subs() : null;
+      return l && H && S ? H.subsWhy(S.byItem.get(String(l.c))) : { ing: '', form: '' };
+    },
     async swap(i, id) {
       const l = cart[i], it = byId.get(Number(id));
       if (!l || !it) return;
