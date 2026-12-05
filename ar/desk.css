@@ -3,7 +3,7 @@
    html.desk-in (the desk face, inside the system), so the phone never changes. The airy look stays: white with air, the color only in
    small touches; the section you are in = a light tint with the color on its words, the small tab you are on = the color. */
 html.desk { --desk-side: 252px; --desk-top: 72px; }
-.dk-side { display: none; }
+.dk-side, .dk-xl-bar { display: none; }
 
 /* 1) the phone's bars are put away: the side list stands for them (their buttons still work: ar/desk.js presses them) */
 html.desk-in body .bottomnav, html.desk-in body .subbar { display: none !important; }
@@ -45,3 +45,72 @@ html.desk-in:not(.staff):has(#logoutBtn:not(.hidden)) .dk-side { bottom: 63px; }
 html.desk-in:not(.staff):has(#logoutBtn:not(.hidden)) #spareBar { left: auto; right: 0; bottom: 0; width: var(--desk-side); height: auto; padding: 10px 12px 12px; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--card); border-top: 1px solid var(--line); border-left: 1px solid var(--line); transform: none !important; }
 /* its fixed first slot is «التقارير», already in the list above with Alt+6 */
 html.desk-in #spareBar .sp-fix { display: none; }
+
+/* 4) step 2 (owner 2026-12-05 «ابدأ الخطوة 2», the mockup's header): the search box sits IN the header, the data's age is a small
+   chip beside it, and «دوّر في» (الكل / المخزون / …) opens under the box only while he searches. The screens below start at the top
+   of the window instead of under ~190 px of search on every tab. Same elements, same code (ar/home.js); only their place. */
+html.desk { --desk-q-right: 292px; --desk-q-w: min(600px, calc(100vw - 292px - 470px)); }
+html.desk-in body .topsearch { margin: 0; }
+html.desk-in body .topsearch .search { position: fixed; z-index: 30; top: 10px; right: var(--desk-q-right); width: var(--desk-q-w); max-width: none; margin: 0; }
+html.desk-in body .topsearch .search input[type='search'] { height: 42px; border: 0 !important; border-radius: 12px !important; background: #fff; color: #1c2229; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+html.desk-in body .topsearch .hs-scope { position: fixed; z-index: 30; top: calc(var(--desk-top) + 2px); right: var(--desk-q-right); width: var(--desk-q-w); max-width: none; box-sizing: border-box; margin: 0; padding: 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 28px -14px rgba(10, 40, 60, .35); }
+html.desk-in body .topsearch:not(:focus-within) .hs-scope { display: none; }
+html.desk-in body .topsearch:focus-within #hsOut { margin-top: 64px; }
+html.desk-in body .topsearch .search::after { content: 'F3'; position: absolute; left: 52px; top: 50%; transform: translateY(-50%); padding: 3px 6px; border-radius: 6px; border: 1px solid #cfdbe3; color: #5d6b77; font: 600 11px/1 'IBM Plex Sans Arabic', system-ui, sans-serif; direction: ltr; pointer-events: none; }
+html.desk-in body .topsearch .search:focus-within::after, html.desk-in body .topsearch .search:has(#hsClear:not(.hidden))::after { display: none; }
+/* the data's age: a chip in the header, between the box and the header's own buttons; its details open under it on a card */
+html.desk-in body .dataage { position: fixed; z-index: 30; top: 14px; left: 132px; width: auto; max-width: calc(100vw - var(--desk-q-right) - var(--desk-q-w) - 156px); margin: 0; padding: 6px 12px; border: 0; border-radius: 99px; background: rgba(255, 255, 255, .16); color: #fff; font-size: 13px; }
+html.desk-in body .dataage .row { max-width: none; margin: 0; gap: 6px; }
+html.desk-in body .dataage .row > span:not(.dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.desk-in body .dataage .dot { width: 8px; height: 8px; background: #fff; }
+html.desk-in body .dataage small { color: rgba(255, 255, 255, .85); }
+html.desk-in body .dataage[aria-expanded='true'] { border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 12px 28px -14px rgba(10, 40, 60, .4); max-width: 420px; }
+html.desk-in body .dataage[aria-expanded='true'] .dot { background: currentColor; }
+html.desk-in body .dataage[aria-expanded='true'] small { color: var(--muted); }
+html.desk-in body .dataage[aria-expanded='true'] .row > span:not(.dot) { white-space: normal; }
+
+/* 5) the daily screens spread wide (the mockup's step 2). Each screen keeps its own code and order; only the layout changes. */
+/* «النواقص»: two columns of names; a row never splits and a letter never ends a column, but a long letter (the untranslated
+   «A-Z» ones are one group) goes on in the next column; the letter is not sticky inside a column */
+html.desk-in #shList { columns: 2; column-gap: 36px; }
+html.desk-in #shList .srow { break-inside: avoid; }
+html.desk-in #shList .sr-letter { position: static; break-after: avoid; }
+/* the item cards of the search on top and of «المخزون»: two side by side */
+html.desk-in #hsItems, html.desk-in #stItems { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+/* «الحقائب»: the open bag's items in two columns; the tick bar sits at the bottom (no phone bar under it) */
+html.desk-in #bgList .bg-bag-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-items: start; }
+html.desk-in #bgList .bg-bag-body > :not(.bg-it) { grid-column: 1 / -1; }
+html.desk-in #bagsPanel .bg-bar { bottom: 12px; }
+/* «الطلبيات»: the supplier's controls and the items on the right, the message he sends beside them on the left */
+html.desk-in #odSupBox { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+html.desk-in #odSupBox > * { grid-column: 1; }
+html.desk-in #odSupBox > label[for='odMsg'] { grid-column: 2; grid-row: 1; }
+html.desk-in #odSupBox > #odMsg { grid-column: 2; grid-row: 2 / span 12; position: sticky; top: calc(var(--desk-top) + 12px); min-height: 380px; }
+/* «🧾 مراجعة الفواتير»: the open invoice = the paper's photo on the right, big, and the lines, notes and «وافق» beside it */
+html.desk-in #rvMain .rv-card.open .rv-body:has(> .rv-photos) { display: grid; grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); column-gap: 22px; align-items: start; }
+html.desk-in #rvMain .rv-card.open .rv-body:has(> .rv-photos) > * { grid-column: 2; }
+html.desk-in #rvMain .rv-card.open .rv-body > .rv-photos { grid-column: 1; grid-row: 1 / span 30; position: sticky; top: calc(var(--desk-top) + 12px); display: grid; gap: 10px; margin: 0; }
+html.desk-in #rvMain .rv-card.open .rv-photos .rv-ph { width: 100%; height: auto; aspect-ratio: 3 / 4; max-height: calc(100vh - var(--desk-top) - 40px); background: #fff; }
+html.desk-in #rvMain .rv-card.open .rv-photos .rv-ph img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+/* «العملاء» and «الموردين»: the statement opens BESIDE the list (on the phone it takes the list's place); the list stays on the
+   right and keeps its place while the statement scrolls; «رجوع» closes the statement */
+html.desk-in #customersPanel:has(#cuSt:not(.hidden)), html.desk-in #vendorsPanel:has(#veSt:not(.hidden)) { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 0 26px; align-items: start; }
+html.desk-in #customersPanel:has(#cuSt:not(.hidden)) > *, html.desk-in #vendorsPanel:has(#veSt:not(.hidden)) > * { grid-column: 1 / -1; }
+html.desk-in #customersPanel:has(#cuSt:not(.hidden)) #cuListView.hidden, html.desk-in #vendorsPanel:has(#veSt:not(.hidden)) #veListView.hidden { display: block !important; }
+html.desk-in #customersPanel:has(#cuSt:not(.hidden)) > #cuListView, html.desk-in #vendorsPanel:has(#veSt:not(.hidden)) > #veListView { grid-column: 1; grid-row: 1; position: sticky; top: calc(var(--desk-top) + 10px); max-height: calc(100vh - var(--desk-top) - 22px); overflow-y: auto; overscroll-behavior: contain; padding-left: 14px; border-left: 1px solid var(--line); }
+html.desk-in #customersPanel:has(#cuSt:not(.hidden)) > #cuSt, html.desk-in #vendorsPanel:has(#veSt:not(.hidden)) > #veSt { grid-column: 2; grid-row: 1; }
+/* the row whose statement is open (ar/desk.js marks it) */
+html.desk-in .dk-picked { outline: 2px solid var(--crimson); outline-offset: -2px; background: var(--rose) !important; }
+/* the item's sheets («تعديل الصنف», «عمليات وتقارير») and the settings: a panel on the left under the header, not a sheet from the bottom */
+html.desk-in .im-sheet, html.desk-in .ia-sheet, html.desk-in #settingsPanel.sheet { top: var(--desk-top); align-items: stretch; justify-content: flex-end; }
+html.desk-in .im-bg, html.desk-in .ia-sheet, html.desk-in #settingsPanel.sheet { background: rgba(20, 40, 55, .18); }
+html.desk-in .im-card, html.desk-in .ia-box, html.desk-in #settingsPanel .sheet-box { width: 560px; max-width: calc(100vw - var(--desk-side) - 40px); height: 100%; max-height: none; box-sizing: border-box; border-radius: 0 18px 0 0; box-shadow: 8px 0 30px -12px rgba(10, 40, 60, .35); }
+/* the bag's «انقل لحقيبة» sheet: a card in the middle, not the whole width */
+html.desk-in .bg-sheet { justify-content: center; align-items: center; }
+html.desk-in .bg-sheet-in { width: 560px; max-width: calc(100vw - 80px); border-radius: 18px; }
+/* «التقارير»: three cards on a row */
+html.desk-in #reportsPanel .rp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+/* «⬇ Excel» over every table of a report (ar/desk.js): soft, the color only in its words and line */
+html.desk-in .dk-xl-bar { display: flex; justify-content: flex-end; margin: 6px 0 4px; }
+html.desk-in .dk-xl { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 14px; border: 1.5px solid color-mix(in srgb, var(--crimson) 45%, transparent); background: color-mix(in srgb, var(--crimson) 7%, var(--card)); color: var(--crimson-ink); font: 600 13px/1.2 inherit; cursor: pointer; box-shadow: none; }
+html.desk-in .dk-xl:hover { background: color-mix(in srgb, var(--crimson) 13%, var(--card)); }

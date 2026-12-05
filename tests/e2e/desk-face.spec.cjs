@@ -84,3 +84,96 @@ run('Desk face: the phone stays the phone; on the laptop the side list, the keys
  assert.equal(await page.isVisible('.bottomnav'),true);
  assert.equal(await page.evaluate(()=>localStorage.getItem('asker-desk')),'0','kept on this computer');
 },{home:true});
+
+// Step 2 (owner 2026-12-05 «ابدأ الخطوة 2»): the daily screens spread wide on the laptop, the same screens and code. Made-up data only.
+const pad=n=>String(n).padStart(2,'0');
+const at=(daysAgo,h=12)=>{const d=new Date();d.setDate(d.getDate()-daysAgo);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(h)}:00:00`};
+const DATA={
+ ar_customers:[{id:101,name:'أحمد محمود',credit_limit:5000,balance:7174.5,last_at:at(1),last_kind:'sale',moves:2},{id:102,name:'سامية عبد الله',credit_limit:10000,balance:9500,last_at:at(30),last_kind:'payment',moves:1},{id:103,name:'هدى كمال',credit_limit:10000,balance:912,last_at:at(30),last_kind:'sale',moves:0}],
+ ar_customer_moves:[{id:11,customer_id:101,at:at(4),kind:'sale',total:166.7,paid:0,balance:6966.7,items:[{n:'PANADOL EXTRA 24 TAB',p:1,u:0,k:1,s:66.7,d:0}]},{id:13,customer_id:101,at:at(1),kind:'sale',total:207.8,paid:0,balance:7174.5,items:[{n:'OMEZ 40 20 CAP',p:1,u:0,k:1,s:207.8,d:0}]},{id:20,customer_id:102,at:at(30),kind:'payment',total:0,paid:1000,balance:9500,items:null}],
+ ar_vendors:[{id:2374,name:'A M group',short:'AMG',active:true,balance:3120,invoices:1,last_invoice_at:at(1),last_payment_at:null,last_payment:null},{id:2278,name:'رضا عطية',short:'SKY',active:true,balance:900,invoices:1,last_invoice_at:at(30),last_payment_at:null,last_payment:null}],
+ ar_vendor_moves:[{id:14,vendor_id:2374,at:at(1),kind:'purchase',code:'11/26/300',inv_date:null,amount:1100,total:1100,balance:3120,lines:[{i:101,p:10,u:0,k:1,b:1,c:86,t:16,x:'2028-08-28'}]},{id:9,vendor_id:2278,at:at(30),kind:'purchase',code:'10/26/900',inv_date:null,amount:900,total:900,balance:900,lines:[{i:101,p:12,u:0,k:1,b:0,c:82,t:19,x:'2028-05-28'}]}],
+ ar_store_items:[{id:101,name:'PANADOL EXTRA 24 TAB',arabic_name:'بانادول اكسترا'}]};
+const seed2=(page)=>page.evaluate((D)=>{Object.assign(window.__tables,JSON.parse(JSON.stringify(D)));
+ const lines=(...t)=>t.map((v,i)=>({n:i+1,paper:'دوا مثال '+(i+1),qty:2,disc:25,exp:'082029',id:101+i,name:'EXAMPLE '+(i+1)+' 10MG 20 TAB',total:v}));
+ const mk=(id,ord,no,total,ls,x)=>({id,batch:'2026-11-21',ord,supplier:'مورد مثال',doc_no:no,paper_date:'2026-11-20',total,photos:[{p:'docs/2026-11-21/a.jpg',rot:0}],lines:ls,notes:[],answers:{},owner_note:null,status:'ready',result:null,created_at:new Date().toISOString(),done_at:null,...x});
+ window.__tables.ar_invoice_reviews=[mk(11,1,'900009',200,lines(100,100),{notes:[{id:'n1',line:1,text:'بات: الأمر ١ والمندوب باعت ٣',mine:'هدخل ١',alts:[]}]}),mk(12,2,'900001',165,lines(165))];
+ const st=(id,name,law,sale)=>({id,name,items:7,law,avg:law,sale,no_buy:0,no_cost:0,avg_zero:0});
+ const key=(()=>{const d=new Date(Date.now()-6*3600e3);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})();
+ window.__storage['day/stock.json']=JSON.stringify({v:1,latest:key,days:{[key]:{at:key+' 22:25',stores:[st(1,'Main - مثال',994227,1291227),st(2,'مخزن هالك مثال',40181,52112),st(5,'مخزن انتظار أ',231,383)]}}});
+},DATA);
+const box=(page,sel)=>page.$eval(sel,(e)=>e.getBoundingClientRect().toJSON());
+const fits=(page)=>page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth);
+
+run('Desk face step 2: the search in the header, a statement beside its list, the invoice photo beside its lines, two columns, the item panel on the left, «⬇ Excel»; the phone unchanged',async({page,base})=>{
+ await ready(page);await seed2(page);
+ // 1) the phone (412): the statement takes the list's place, the search stays in the page, no Excel button
+ await page.click('.bottomnav [data-group="accounts"]');await page.waitForSelector('#cuRows .cu-row');
+ await page.click('#cuRows [data-cu="101"]');await page.waitForSelector('#cuSt:not(.hidden)');
+ assert.equal(await page.isVisible('#cuListView'),false,'on the phone the statement takes the list\'s place');
+ assert.notEqual(await page.$eval('.topsearch .search',(e)=>getComputedStyle(e).position),'fixed');
+ await page.evaluate(()=>window.AskerApp.showTab('stockval'));await page.waitForSelector('#stockValPanel:not(.hidden) .sv-tbl');
+ assert.equal(await page.$('.dk-xl'),null,'no Excel button on the phone');
+ await shot(page,'phone-stockval');
+
+ // 2) the laptop
+ await page.setViewportSize({width:1366,height:800});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-sec');await seed2(page);
+ const top=await page.evaluate(()=>document.querySelector('.appbar').getBoundingClientRect().bottom);
+ // the search box sits in the header; «دوّر في» opens under it only while he searches (F3 puts the cursor there)
+ const q=await box(page,'.topsearch .search');
+ assert.ok(q.top>=0&&q.bottom<=top+1&&q.width>=300,'the search box is in the header ('+JSON.stringify(q)+')');
+ assert.equal(await page.isVisible('#hsScope'),false,'«دوّر في» waits until he searches');
+ await page.keyboard.press('F3');await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='hsQ');
+ assert.equal(await page.isVisible('#hsScope'),true,'and opens under the box while he searches');
+ await page.click('#deskSide [data-dgroup="accounts"]');
+ assert.equal(await page.isVisible('#hsScope'),false);
+ // 3) «العملاء»: the statement opens BESIDE the list, the customer marked; another customer replaces it; «رجوع» closes it
+ await page.click('#deskSide [data-dtab="customers"]');await page.waitForSelector('#cuRows .cu-row');
+ await page.click('#cuRows [data-cu="101"]');await page.waitForSelector('#cuSt:not(.hidden)');
+ assert.equal(await page.isVisible('#cuListView'),true,'the list stays');
+ let L=await box(page,'#cuListView'),S=await box(page,'#cuSt');
+ assert.ok(L.left>=S.right-1&&L.width>=300&&S.width>=500,'the list on the right, the statement on the left ('+Math.round(L.width)+' / '+Math.round(S.width)+')');
+ await page.waitForFunction(()=>document.querySelector('#cuRows [data-cu="101"]').classList.contains('dk-picked'));
+ await page.waitForSelector('#cuRows [data-cu="102"]');await page.click('#cuRows [data-cu="102"]'); // «قربوا من الحد», under the one over the limit
+ await page.waitForFunction(()=>/سامية/.test(document.querySelector('#cuSt .cu-name')?.textContent||''));
+ await page.waitForFunction(()=>document.querySelector('#cuRows [data-cu="102"]').classList.contains('dk-picked')&&!document.querySelector('#cuRows [data-cu="101"]')?.classList.contains('dk-picked'));
+ assert.ok(await fits(page),'nothing spills sideways');
+ await shot(page,'desk-customer');
+ await page.click('#cuSt [data-cu-back]');await page.waitForSelector('#cuSt.hidden',{state:'attached'});
+ assert.equal(await page.$$eval('#cuRows .dk-picked',(x)=>x.length),0,'no statement open: nothing marked');
+ // 4) «الموردين»: the same
+ await page.click('#deskSide [data-dtab="vendors"]');await page.waitForSelector('#veRows .ve-row');
+ await page.click('[data-ve-open="2374"]');await page.waitForSelector('#veSt:not(.hidden) #veMoves .ve-move');
+ L=await box(page,'#veListView');S=await box(page,'#veSt');
+ assert.ok(L.left>=S.right-1&&L.width>=300&&S.width>=500,'the suppliers on the right, the statement beside them');
+ await page.waitForFunction(()=>document.querySelector('[data-ve-open="2374"]').classList.contains('dk-picked'));
+ // 5) «🧾 مراجعة الفواتير»: the open invoice = the paper's photo on the right, its lines beside it
+ await page.click('#deskSide [data-dgroup="purchases"]');await page.click('#deskSide [data-dtab="docs"]');
+ await page.waitForSelector('[data-rv="11"].open .rv-lines');
+ const P=await box(page,'[data-rv="11"] .rv-photos'),T=await box(page,'[data-rv="11"] .rv-lines');
+ assert.ok(P.left>=T.right-1&&P.width>=280,'the photo beside the lines ('+Math.round(P.width)+' px)');
+ assert.ok(P.height>=300,'the photo is big enough to read');
+ await shot(page,'desk-review');
+ // 6) «النواقص»: two columns
+ await page.click('#deskSide [data-dtab="short"]');await page.waitForSelector('#shList .srow');
+ assert.equal(await page.$eval('#shList',(e)=>getComputedStyle(e).columnCount),'2');
+ // 7) the item's sheet is a panel on the left under the header
+ await page.evaluate(()=>window.AskerItemMedia.open(101,'بانادول اكسترا','PANADOL EXTRA 24 TAB'));await page.waitForSelector('#imSheet .im-card');
+ const C=await box(page,'#imSheet .im-card');
+ assert.ok(C.left<=1&&C.top>=top-2&&C.width>=500&&C.width<=600&&C.bottom>=799,'a panel on the left, the whole height ('+JSON.stringify(C)+')');
+ await page.click('#imSheet .im-x');
+ // 8) «⬇ Excel» over a report's table: a real Excel file of the table, right to left, the numbers as numbers
+ await page.evaluate(()=>window.AskerApp.showTab('stockval'));await page.waitForSelector('#stockValPanel:not(.hidden) .sv-tbl');
+ await page.waitForSelector('#stockValPanel .dk-xl');
+ assert.equal(await page.$eval('#stockValPanel .dk-xl-bar',(b)=>b.nextElementSibling.classList.contains('sv-tbl')),true,'the button sits over its table');
+ const [dl]=await Promise.all([page.waitForEvent('download'),page.click('#stockValPanel .dk-xl')]);
+ assert.match(dl.suggestedFilename(),/^قيمة المخزون \d{4}-\d\d-\d\d\.xlsx$/);
+ const fs=require('node:fs'),file=await dl.path();
+ const got=await page.evaluate((b)=>{const wb=XLSX.read(b,{type:'base64'});const ws=wb.Sheets[wb.SheetNames[0]];return {rtl:!!(wb.Workbook&&wb.Workbook.Views&&wb.Workbook.Views[0].RTL),rows:XLSX.utils.sheet_to_json(ws,{header:1})}},fs.readFileSync(file).toString('base64'));
+ assert.equal(got.rtl,true,'right to left');
+ assert.deepEqual(got.rows[0],['المخزن','بالتكلفة','بسعر الجمهور']);
+ assert.equal(got.rows[1][1],994227,'a number, not text');
+ assert.match(String(got.rows[1][0]),/ \d/,'the pieces of a cell keep a space between them');
+ await shot(page,'desk-stockval');
+},{home:true});
