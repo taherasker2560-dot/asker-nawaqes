@@ -15,7 +15,7 @@
     <title>سيستم نواقص صيدلية عسكر</title>
     <link rel="stylesheet" href="ar/app.css?v=airy-20261119a" />
     <!-- the modern look with the new round logo (2026-11-12); remove this line for the old look -->
-    <link rel="stylesheet" href="ar/look.css?v=repreply-20261203a" />
+    <link rel="stylesheet" href="ar/look.css?v=drawdown-20261205a" />
     <!-- 2026-11-16 «كبسولة وموجة»: the new shape and motion, a layer over the two above (ar/capsule.css, ar/motion.js); remove this line for the previous look -->
     <link rel="stylesheet" href="ar/capsule.css?v=airy-20261119a" />
     <!-- 2026-11-17 the brand look: white, quiet, the calm orange and a soft green (ar/brand.css), a layer over all of the above -->
@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261201a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=repreply-20261203a"></script>
+    <script src="ar/i18n-en.js?v=drawdown-20261205a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -737,7 +737,12 @@
           </div>
           <div id="veSt" class="hidden">
             <button type="button" class="secondary small" data-ve-back>→ الموردين</button>
-            <div id="veStHead" class="ve-sthead"></div>
+            <div id="veStHead" class="ve-sthead">
+              <div id="veStTop"></div>
+              <!-- «⬇ تنزيل من الحساب» (owner 2026-12-05, ar/drawdown.js): on the Pharma Mall statement only, the owner only, right under the balance; his robot does the three steps -->
+              <div id="veDraw" class="dd-card hidden"></div>
+              <div id="veStMore"></div>
+            </div>
             <div class="sa-range ve-range"><label>من <input id="veFrom" type="date" /></label><label>لحد <input id="veTo" type="date" /></label></div>
             <div class="chips ve-kinds" role="group" aria-label="نوع الحركة"
               ><button type="button" class="chip on" data-ve-kind="">الكل</button
@@ -1139,7 +1144,8 @@
     <script src="ar/store-link.js?v=airy-20261119a"></script>
     <script src="ar/customers.js?v=reports-20261127a"></script>
 <script src="ar/sales.js?v=retlabel-20261122a"></script>
-<script src="ar/vendors.js?v=reports-20261127a"></script>
+<script src="ar/drawdown.js?v=drawdown-20261205a"></script>
+<script src="ar/vendors.js?v=drawdown-20261205a"></script>
 <script src="ar/ops.js?v=ops-20261120a"></script>
 <script src="ar/cash.js?v=dayclose-20261126a"></script>
 <script src="ar/pay.js?v=apps-20261119a"></script>

@@ -301,6 +301,7 @@
     show('st');
     $('veFrom').value = st.range.from; $('veTo').value = st.range.to;
     drawSt();
+    root.AskerDrawdown?.show(v);   // «⬇ تنزيل من الحساب» (ar/drawdown.js): shows on the Pharma Mall account only
     loadMoves(false);
     loadLink(st);
     loadNums(st);
@@ -510,7 +511,9 @@
   function drawSt() {
     if (!st || !$('veSt')) return;
     const b = balanceText(st.v.balance);
-    $('veStHead').innerHTML = `<h2 class="notr">${esc(st.v.name)}</h2><p><span>الرصيد</span> <b class="ve-bal ${b.cls}" dir="auto">${esc(b.text)}</b></p>` + linkHtml() + numsHtml();
+    // two parts with the «تنزيل من الحساب» card (ar/drawdown.js) between them: a redraw never touches what he is typing there
+    $('veStTop').innerHTML = `<h2 class="notr">${esc(st.v.name)}</h2><p><span>الرصيد</span> <b class="ve-bal ${b.cls}" dir="auto">${esc(b.text)}</b></p>`;
+    $('veStMore').innerHTML = linkHtml() + numsHtml();
     document.querySelectorAll('[data-ve-kind]').forEach((x) => x.classList.toggle('on', (x.dataset.veKind || '') === (st.kind || '')));
     let sumHtml = '';
     const s = st.sum;
@@ -542,7 +545,7 @@
     }).join('');
     $('veMore')?.classList.toggle('hidden', st.done || !st.rows.length);
   }
-  function closeStatement() { st = null; it = null; show('list'); drawList(); }
+  function closeStatement() { st = null; it = null; root.AskerDrawdown?.hide(); show('list'); drawList(); }
 
   // ---------- an item's purchases ----------
   function openItem() {
