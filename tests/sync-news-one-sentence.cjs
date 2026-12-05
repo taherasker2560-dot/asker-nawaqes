@@ -33,6 +33,10 @@ const KEY='c'.repeat(64),HASH=crypto.createHash('sha256').update(KEY).digest('he
  const unsaid=async()=>Number((await db.query(`SELECT count(*)::int AS n FROM public.ar_sync_log WHERE announced_at IS NULL`)).rows[0].n);
  const fullRun=async(dataAt,active=494,details={added:['NEWONE'],leaving:[]})=>{await list(0,false,active,'ok',details);await store(dataAt,0);await stock(dataAt)};
  const shortagesState=async()=>{await db.exec(`INSERT INTO public.ar_shortages VALUES ('NEWONE',true)`)};
+ // the last sentence was said an hour ago, as in the real hourly run. PGlite's now() counts whole milliseconds (two quick queries share one
+ // about 1 time in 10), and a store send only counts when it is LATER than the last sentence (at > said_at): a send stamped in the same
+ // millisecond as the sentence before it was not said, so the test failed by chance (CI 12-05, line «all done: said now»)
+ const saidAnHourAgo=()=>db.exec(`UPDATE public.ar_sync_alerts SET said_at = said_at - interval '1 hour' WHERE kind = 'data'`);
 
  // BEFORE (202611112100): a run that also sends the list says two sentences, with the list details
  await db.exec(before);
@@ -49,10 +53,10 @@ const KEY='c'.repeat(64),HASH=crypto.createHash('sha256').update(KEY).digest('he
  assert.equal(await unsaid(),0,'the list row is marked as said');assert.deepEqual(await alerts(),['data']);
  assert.equal(await news(),'','said once');
  // the next hour: said again
- await fullRun('2026-11-11 22:45:40');
+ await saidAnHourAgo();await fullRun('2026-11-11 22:45:40');
  assert.equal(await news(),'البوت اتحدث كله، لحد الساعة 10 و45 دقيقة');
  // the list went but the store / stock are not done yet: nothing yet (the list row is marked so it is not said later on its own)
- await reset();await stock('2026-11-11 20:45:00');await store('2026-11-11 20:45:00',70);await news();
+ await reset();await stock('2026-11-11 20:45:00');await store('2026-11-11 20:45:00',70);await news();await saidAnHourAgo();
  await list(0,false);await store('2026-11-11 21:45:40',0);
  assert.equal(await news(),'','stock still on the older data: wait');assert.equal(await unsaid(),0);
  await stock('2026-11-11 21:45:40');

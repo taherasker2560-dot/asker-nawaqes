@@ -12,7 +12,11 @@ const ROWS=[
  {i:12,n:'XANPRAZAN 20 TAB',ar:'زانبرازان ٢٠ قرص',gap:28,times:5,q:1,last:day(36),avail:true},
 ];
 const FAKE=([rows,perm])=>{
- {const ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){return {...ro.call(this),timeZone:localStorage.getItem('__tz')||'Africa/Cairo'}}}
+ // the phone's time zone (Cairo unless a test sets __tz). Playwright's clock (setup) puts its own Intl.DateTimeFormat in place whose objects carry
+ // their own resolvedOptions, so the zone is set on every new object as well as on the prototype (the CI runner itself is on UTC)
+ {const tz=()=>localStorage.getItem('__tz')||'Africa/Cairo',D=Intl.DateTimeFormat,ro=D.prototype.resolvedOptions;D.prototype.resolvedOptions=function(){return {...ro.call(this),timeZone:tz()}};
+  const W=function(...a){const f=new D(...a),own=f.resolvedOptions;f.resolvedOptions=function(){return {...own.call(f),timeZone:tz()}};return f};
+  W.prototype=D.prototype;W.supportedLocalesOf=D.supportedLocalesOf;Intl.DateTimeFormat=W}
  window.__say=[];window.__cancel=0;window.__vib=[];window.__notes=[];window.__voices=localStorage.getItem('__novoice')?0:1;
  window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}};
  window.__subs=0;window.__swReg=null;window.__sub=null;
@@ -24,7 +28,12 @@ const FAKE=([rows,perm])=>{
   ar_customer_alarms_view:()=>({ok:true,items:JSON.parse(localStorage.getItem('__ph')||'[]')}),ar_customer_alarms_admin_get:()=>({ok:true,items:JSON.parse(localStorage.getItem('__ph')||'[]')}),
   ar_customer_alarms_admin_set:(a)=>{localStorage.setItem('__ph',JSON.stringify(a.p_items));window.__adminSets=(window.__adminSets||0)+1;return {ok:true,items:a.p_items}}};
 };
-const setup=(page,perm='default')=>page.addInitScript(FAKE,[ROWS,perm]);
+// The page's clock starts at 11:30 today and flows from there (Playwright's clock: timers run as usual). The page checks its alarms every 15 s
+// against the clock (store/alarm.js), so on the REAL clock a run that reached a test within 10 minutes after one of the times saved here
+// (08:00, 09:00, 13:30, 14:00, 20:00) rang for real and the ring blocked the next click: PR #418 (11-21) and PR #509 (12-05, twice).
+// 11:30 is far from all of them; the moments the tests check are still driven through AskerStoreAlarm.tick(<a date>).
+const SAFE_TIME=()=>{const d=new Date();d.setHours(11,30,0,0);return d};
+const setup=async(page,perm='default')=>{await page.clock.install({time:SAFE_TIME()});await page.addInitScript(FAKE,[ROWS,perm])};
 const seed=(page)=>page.evaluate(([c,m,t])=>localStorage.setItem('__fakeTables',JSON.stringify({ar_customers:c,ar_customer_moves:m,ar_customer_phones:[],ar_customer_links:[{customer_id:101,token:t}],ar_customer_stops:[],ar_store_orders:[]})),[CUSTOMERS,MOVES,tok]);
 const openAccount=async(page,base)=>{await page.setViewportSize({width:375,height:812});await seed(page);await page.goto(base+'store.html#me='+tok);await page.waitForSelector('[data-view="account"]:not([hidden]) .ac-al-tile');};
 const when=(h,m,d=17)=>`new Date(2026,10,${d},${h},${m},20)`;
