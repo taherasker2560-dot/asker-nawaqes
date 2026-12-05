@@ -12,7 +12,11 @@ const ROWS=[
  {i:12,n:'XANPRAZAN 20 TAB',ar:'زانبرازان ٢٠ قرص',gap:28,times:5,q:1,last:day(36),avail:true},
 ];
 const FAKE=([rows,perm])=>{
- {const ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){return {...ro.call(this),timeZone:localStorage.getItem('__tz')||'Africa/Cairo'}}}
+ // the phone's time zone (Cairo unless a test sets __tz). Playwright's clock (setup) puts its own Intl.DateTimeFormat in place whose objects carry
+ // their own resolvedOptions, so the zone is set on every new object as well as on the prototype (the CI runner itself is on UTC)
+ {const tz=()=>localStorage.getItem('__tz')||'Africa/Cairo',D=Intl.DateTimeFormat,ro=D.prototype.resolvedOptions;D.prototype.resolvedOptions=function(){return {...ro.call(this),timeZone:tz()}};
+  const W=function(...a){const f=new D(...a),own=f.resolvedOptions;f.resolvedOptions=function(){return {...own.call(f),timeZone:tz()}};return f};
+  W.prototype=D.prototype;W.supportedLocalesOf=D.supportedLocalesOf;Intl.DateTimeFormat=W}
  window.__say=[];window.__cancel=0;window.__vib=[];window.__notes=[];window.__voices=localStorage.getItem('__novoice')?0:1;
  window.SpeechSynthesisUtterance=class{constructor(t){this.text=t}};
  window.__subs=0;window.__swReg=null;window.__sub=null;
