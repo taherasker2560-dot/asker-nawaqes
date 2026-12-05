@@ -1892,6 +1892,25 @@ html.night .ve-bal.owe { color: var(--crimson-ink); }
 html.night .ve-bal.ok { color: var(--crimson-ink); }
 .ve-sthead h2 { margin: 10px 0 2px; }
 .ve-sthead p { margin: 0 0 6px; }
+/* «⬇ تنزيل من الحساب» (ar/drawdown.js, 2026-12-05): a white card with air, the color only on the chosen box, the soft main button and the done marks */
+.dd-card { margin: 10px 0 12px; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.dd-card h3 { margin: 0 0 6px; font-size: 16px; }
+.dd-card .hint { margin: 0 0 10px; }
+.dd-lab { display: block; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.dd-card input.dd-amount { width: 100%; font-size: 24px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.dd-card .chips.dd-boxes { flex-wrap: wrap; overflow: visible; }
+html body .dd-card button.dd-go { width: 100%; min-height: 48px; margin: 12px 0 0; background: var(--rose); color: var(--crimson-ink); border: 1.5px solid var(--crimson); border-radius: 14px; box-shadow: none; font-weight: 700; font-size: 15px; }
+.dd-confirm p { margin: 10px 0 0; line-height: 1.9; }
+.dd-confirm button.secondary, .dd-acts button.secondary { margin-top: 8px; }
+.dd-line { margin: 0; font-size: 18px; }
+.dd-state { margin: 2px 0 6px; color: var(--muted); font-size: 13.5px; }
+.dd-why { margin: 0 0 6px; font-size: 13.5px; color: #b91c1c; }
+.dd-steps, .dd-past { list-style: none; margin: 0; padding: 0; }
+.dd-steps li { padding: 5px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.dd-mark { display: inline-block; width: 22px; text-align: center; color: var(--muted); }
+.dd-ok .dd-mark { color: var(--crimson); font-weight: 800; }
+.dd-bad, .dd-bad .dd-mark { color: #b91c1c; }
+.dd-past li { padding: 4px 0; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
 .ve-sum { margin: 8px 0; padding: 9px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-size: 13.5px; line-height: 1.8; }
 .ve-sum small { display: block; color: var(--muted); }
 .ve-move { margin: 7px 0; padding: 9px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh-1); }
