@@ -1045,6 +1045,7 @@ window.AskerEN = {
   "مفيش حركات هنا": "No moves here",
   "التقارير": "Reports",
   "📊 التقارير": "📊 Reports",
+  "البحث": "Search",
   "‹ التقارير": "‹ Reports",
   "الفلوس والربح": "Money and profit",
   "المبيعات والعملاء": "Sales and customers",
