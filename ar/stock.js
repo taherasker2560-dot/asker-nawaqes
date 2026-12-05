@@ -13,12 +13,15 @@
   };
   // Arabic counting with western digits: 1 علبة، 3 علب، 11 علبة
   const word = (n, one, few) => (n >= 3 && n <= 10 ? few : one);
+  // a balance below zero is said as «سالب», never as «مفيش» (owner 2026-12-05: «سالب واحدة مش معناه إن مفيش»: it is a wrong balance to fix)
   function qtyText(packs, units, parts) {
-    const p = num(packs), u = num(units), split = Number(parts) > 1;
+    const signed = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x) * 100) / 100 : 0);
+    const p = signed(packs), u = signed(units), split = Number(parts) > 1;
+    const say = (n, one, few) => `${n < 0 ? 'سالب ' : ''}${Math.abs(n)} ${word(Math.abs(n), one, few)}`;
     const bits = [];
-    if (p) bits.push(`${p} ${word(p, 'علبة', 'علب')}`);
-    if (u && split) bits.push(`${u} ${word(u, 'وحدة', 'وحدات')}`);
-    else if (u && !p) bits.push(`${u} ${word(u, 'علبة', 'علب')}`);
+    if (p) bits.push(say(p, 'علبة', 'علب'));
+    if (u && split) bits.push(say(u, 'وحدة', 'وحدات'));
+    else if (u && !p) bits.push(say(u, 'علبة', 'علب'));
     return bits.length ? bits.join(' + ') : 'مفيش';
   }
   function expText(d) {
