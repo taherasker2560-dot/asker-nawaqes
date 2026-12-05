@@ -3,7 +3,8 @@
    - the side list on the right is drawn from the bottom bar's five sections and each section's small tabs, and a click on it
      presses the ORIGINAL button, so every rule of the phone (a staff member's sections, the badges, the section you are in,
      the small tab each section remembers) stays the phone's own;
-   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), F2 the temporary sale, F3 the search.
+   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), Alt+0 the settings, F2 the temporary sale,
+     F3 the search (the rest of the old program's keys, F1 F4 the arrows and the line of keys under the screen: ar/desk-keys.js).
    On: «?desk=1» (kept on this computer), off: «?desk=0»; with neither, it turns on by itself on a wide screen with a mouse.
    The look is in ar/desk.css, every rule under html.desk / html.desk-in, so the phone never changes. */
 (function () {
@@ -59,13 +60,15 @@
         return `<button type="button" class="dk-sec" data-dgroup="${esc(b.dataset.group)}">${svg}<span>${esc(label)}</span><kbd dir="ltr">Alt+${i + 1}</kbd></button>` + subs(b.dataset.group);
       }).join('') +
       `<button type="button" class="dk-sec dk-rep" data-go="reports">${REP_ICON}<span>التقارير</span><kbd dir="ltr">Alt+6</kbd></button>` +
-      '</div>' +
-      '<p class="dk-keys"><span><kbd dir="ltr">F2</kbd> البيع المؤقت</span><span><kbd dir="ltr">F3</kbd> البحث</span></p>';
+      // the settings (the header's own button), Alt+0 like the mockup; the keys of every screen are in the thin line under it (ar/desk-keys.js)
+      `<button type="button" class="dk-sec dk-set" data-dset>${$('settingsBtn')?.querySelector('svg')?.outerHTML || ''}<span>الإعدادات</span><kbd dir="ltr">Alt+0</kbd></button>` +
+      '</div>';
     built = document.querySelectorAll('.subbar [data-tab]').length;
   }
   function onSide(e) {
     const g = e.target.closest('[data-dgroup]');
     const t = e.target.closest('[data-dtab]');
+    if (e.target.closest('[data-dset]')) { $('settingsBtn')?.click(); return; }
     if (g) secBtn(g.dataset.dgroup)?.click();
     else if (t) tabBtn(t.dataset.dtab)?.click();
     else if (!e.target.closest('[data-go]')) return; // «التقارير» is a [data-go]: ar/look.js opens it like the phone's own button
@@ -130,7 +133,7 @@
     if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
       const n = Number(e.code.slice(5));
       const secs = side ? [...side.querySelectorAll('[data-dgroup]')] : [];
-      const btn = n >= 1 && n <= secs.length ? secs[n - 1] : n === 6 ? side?.querySelector('.dk-rep') : null;
+      const btn = n >= 1 && n <= secs.length ? secs[n - 1] : n === 6 ? side?.querySelector('.dk-rep') : n === 0 ? side?.querySelector('.dk-set') : null;
       if (go(btn)) e.preventDefault();
       return;
     }

@@ -24,8 +24,8 @@ run('Desk face: the phone stays the phone; on the laptop the side list, the keys
  await page.waitForSelector('html.desk-in #deskSide .dk-sec');
  assert.equal(await page.isVisible('.bottomnav'),false,'the bottom bar is put away');
  assert.equal(await page.isVisible('.subbar'),false,'so are the small tabs');
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير']);
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير','الإعدادات']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6','Alt+0']);
  assert.deepEqual(await sideOn(page),['home'],'it opens on «الرئيسية», lit like the phone');
  // the header spans the window, the page stays left of the side list, nothing spills sideways
  const g=await page.evaluate(()=>({w:innerWidth,bar:document.querySelector('.appbar').getBoundingClientRect().width,side:document.getElementById('deskSide').getBoundingClientRect(),app:document.getElementById('app').getBoundingClientRect(),
@@ -176,4 +176,93 @@ run('Desk face step 2: the search in the header, a statement beside its list, th
  assert.equal(got.rows[1][1],994227,'a number, not text');
  assert.match(String(got.rows[1][0]),/ \d/,'the pieces of a cell keep a space between them');
  await shot(page,'desk-stockval');
+},{home:true});
+
+// Step 3 (owner 2026-12-05 «ابدأ»): the old program's keyboard on every screen (ar/desk-keys.js). Made-up data only.
+run('Desk face step 3: F1 the guide, F4 a letter on every button, ↑ ↓ Enter Esc in a list, ] [ the tabs, 1…9 the home, the invoice review and Excel by keys; the phone untouched',async({page,base})=>{
+ await ready(page);await seed2(page);
+ // 1) the phone: none of it
+ await page.keyboard.press('F1');await page.keyboard.press('F4');
+ assert.equal(await page.$('#dkGuide'),null,'no guide on the phone');
+ assert.equal(await page.$('.dk-hints'),null,'no letters on the phone');
+ assert.equal(await page.$('#dkKeys'),null,'no line of keys on the phone');
+ assert.equal(await page.$('#homePanel .qa .dk-n'),null,'no numbers on the phone\'s buttons');
+
+ // 2) the laptop: the line of keys under the screen, the home's first buttons numbered
+ await page.setViewportSize({width:1366,height:800});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-sec');await seed2(page);
+ await page.evaluate(()=>document.activeElement&&document.activeElement.blur());
+ await page.waitForSelector('#dkKeys span');
+ assert.match((await page.textContent('#dkKeys')).replace(/\s+/g,' '),/F1 ?الدليل.*1…9 ?الزراير.*Esc ?رجوع/);
+ const qa=await page.$$eval('#homePanel .qa > button',(b)=>b.map((x)=>[x.dataset.go,x.querySelector('.dk-n')?.textContent||'']));
+ assert.deepEqual(qa.slice(0,3).map((x)=>x[1]),['1','2','3']);
+ assert.ok(await fits(page),'nothing spills sideways');
+ // 3) F1: the guide of this screen, every section with its key and the home's buttons by number; Esc closes it
+ await page.keyboard.press('F1');await page.waitForSelector('#dkGuide .dk-g-box');
+ const g=(await page.textContent('#dkGuide')).replace(/\s+/g,' ');
+ assert.match(g,/دليل الاختصارات/);assert.match(g,/Alt\+3 ?الحسابات/);assert.match(g,/Alt\+0 ?الإعدادات/);assert.match(g,/زراير الرئيسية/);assert.match(g,/أي قايمة أو جدول/);
+ await shot(page,'desk-guide');
+ await page.keyboard.press('Escape');await page.waitForSelector('#dkGuide',{state:'detached'});
+ // 4) 1…9: the home's first button opens its screen
+ await page.keyboard.press('Digit1');
+ await page.waitForFunction((t)=>document.querySelector(`#deskSide [data-dtab="${t}"]`)?.classList.contains('on'),qa[0][0]);
+ // 5) ↑ ↓ choose a row of the list, Esc lets it go; ] [ the section's next / previous tab
+ await page.click('#deskSide [data-dtab="short"]');await page.waitForSelector('#shList .srow');
+ await page.keyboard.press('ArrowDown');await page.waitForSelector('#shList .srow.dk-sel');
+ const at1=await page.$eval('.dk-sel',(e)=>[...document.querySelectorAll('#shList .srow')].indexOf(e));
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await page.$eval('.dk-sel',(e)=>[...document.querySelectorAll('#shList .srow')].indexOf(e)),at1+1,'↓ = the next row');
+ await page.keyboard.press('Escape');
+ assert.equal(await page.$('.dk-sel'),null,'Esc lets the row go');
+ await page.keyboard.press('BracketRight');
+ await page.waitForFunction(()=>document.querySelector('#deskSide [data-dtab="read"]').classList.contains('on'));
+ await page.keyboard.press('BracketLeft');
+ await page.waitForFunction(()=>document.querySelector('#deskSide [data-dtab="short"]').classList.contains('on'));
+ // 6) «العملاء» without the mouse: ↓ a customer, Enter = a tap (the statement beside the list), Esc the row then the statement
+ await page.keyboard.press('Alt+Digit3');await page.waitForSelector('#cuRows .cu-row');
+ await page.keyboard.press('ArrowDown');await page.waitForSelector('#cuRows .cu-row.dk-sel');
+ const cu=await page.$eval('#cuRows .dk-sel',(e)=>e.dataset.cu);
+ await page.keyboard.press('Enter');await page.waitForSelector('#cuSt:not(.hidden)');
+ await page.waitForFunction((id)=>document.querySelector(`#cuRows [data-cu="${id}"]`).classList.contains('dk-picked'),cu);
+ await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+ await page.waitForSelector('#cuSt.hidden',{state:'attached'});
+ // 7) F4: a letter on every button he can see; typing the side list's letters presses it, then the letters go
+ await page.keyboard.press('F4');await page.waitForSelector('.dk-hints span');
+ const code=await page.$eval('#deskSide [data-dgroup="purchases"]',(b)=>b.dataset.dkh||'');
+ assert.ok(/^[A-Z]{1,2}$/.test(code),'the side list has its letters ('+code+')');
+ assert.ok(await page.$$eval('.dk-hints span',(s)=>s.length)>10,'and the screen\'s buttons too');
+ await shot(page,'desk-letters');
+ for(const ch of code)await page.keyboard.press('Key'+ch);
+ await page.waitForFunction(()=>document.querySelector('#deskSide [data-dgroup="purchases"]').classList.contains('on'));
+ assert.equal(await page.$('.dk-hints'),null,'the letters go once the button is pressed');
+ // 8) «🧾 مراجعة الفواتير»: ↓ ↑ open the next / previous invoice (one open at a time); its own keys in the line
+ await page.click('#deskSide [data-dtab="docs"]');await page.waitForSelector('[data-rv="11"].open');
+ await page.evaluate(()=>document.activeElement&&document.activeElement.blur());
+ await page.waitForFunction(()=>/وافق ودخّلها/.test(document.getElementById('dkKeys').textContent));
+ await page.keyboard.press('ArrowDown');
+ await page.waitForFunction(()=>document.querySelector('[data-rv="12"]').classList.contains('open')&&!document.querySelector('[data-rv="11"]').classList.contains('open'));
+ await page.keyboard.press('ArrowUp');
+ await page.waitForFunction(()=>document.querySelector('[data-rv="11"]').classList.contains('open')&&!document.querySelector('[data-rv="12"]').classList.contains('open'));
+ if(await page.$('[data-rv="11"] [data-rv-shot]')){
+  await page.keyboard.press('KeyZ');await page.waitForSelector('.rv-shot');
+  await page.keyboard.press('Escape');await page.waitForSelector('.rv-shot',{state:'detached'});
+ }
+ await shot(page,'desk-review-keys');
+ // 9) X downloads the table of the chosen row
+ await page.evaluate(()=>window.AskerApp.showTab('stockval'));await page.waitForSelector('#stockValPanel .dk-xl');
+ await page.keyboard.press('ArrowDown');await page.waitForSelector('#stockValPanel tbody tr.dk-sel');
+ const [dl]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('KeyX')]);
+ assert.match(dl.suggestedFilename(),/^قيمة المخزون \d{4}-\d\d-\d\d\.xlsx$/);
+ // 10) Alt+0 the settings (Esc closes them), Alt+T the night look, Alt+N «ملاحظاتي»
+ await page.keyboard.press('Alt+Digit0');await page.waitForSelector('#settingsPanel:not(.hidden)');
+ await page.keyboard.press('Escape');await page.waitForSelector('#settingsPanel.hidden',{state:'attached'});
+ const night=await page.$eval('#nightMode',(x)=>x.checked);
+ await page.keyboard.press('Alt+KeyT');
+ assert.equal(await page.$eval('#nightMode',(x)=>x.checked),!night,'Alt+T = the night look');
+ await page.keyboard.press('Alt+KeyT');
+ await page.keyboard.press('Alt+KeyN');
+ await page.waitForSelector('#homePanel:not(.hidden)');
+ const notesShown=await page.waitForSelector('#notesCard:not(.hidden)',{timeout:4000}).then(()=>true,()=>false);
+ if(notesShown)await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='ntText');
+ console.log('  Alt+N: home'+(notesShown?' + the cursor in «ملاحظاتي»':' (the notes card stays hidden in the fake)'));
 },{home:true});
