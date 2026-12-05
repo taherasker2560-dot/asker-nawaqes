@@ -77,4 +77,20 @@ run('Count: sections, correct or the difference per batch, a wrong section, rand
  await page.click(`#ctResRows [data-ct-entry="${e1.id}"] [data-ct-applied]`);
  assert.equal((await table('ar_count_entries')).find(e=>e.id===e1.id).status,'applied');
  assert.match(await text(page,'#ctResSum'),/2 صنف فيهم فرق/);
-});
+ // «ظبط الفروقات» (owner 2026-12-05): his one press sends the pending real differences to the laptop; the section-only one is not typed
+ const eStrip=(await table('ar_count_entries')).find(e=>e.item_id===7);
+ assert.equal(await text(page,'#ctFixAll'),'ظبط الفروقات (1)');
+ await page.evaluate(()=>{window.__fakeRpcs=Object.assign(window.__fakeRpcs||{},{ar_count_apply_request:(a)=>{const t=window.__tables.ar_count_apply||(window.__tables.ar_count_apply=[]);for(const id of a.p_ids)t.push({entry_id:id,status:'requested',why:null,pressed_at:new Date().toISOString()});return {ok:true,n:a.p_ids.length}}})});
+ await page.click('#ctFixAll');
+ await page.waitForFunction(()=>window.__fakeWrites.some(w=>w.rpc==='ar_count_apply_request'));
+ assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.find(w=>w.rpc==='ar_count_apply_request').args.p_ids),[eStrip.id]);
+ await page.waitForFunction(id=>/مستني اللاب/.test(document.querySelector(`#ctResRows [data-ct-entry="${id}"]`).textContent),eStrip.id);
+ assert.equal(await page.$eval('#ctFixAll',b=>b.classList.contains('hidden')),true,'nothing left to send');
+ assert.equal(await page.$(`#ctResRows [data-ct-entry="${eStrip.id}"] [data-ct-applied]`),null,'with the laptop: not marked by hand meanwhile');
+ assert.ok(await page.$(`#ctResRows [data-ct-entry="${eStrip.id}"] [data-ct-fix-back]`),'taken back while the laptop has not started');
+ // it stopped on the laptop: the reason shows when «النتيجة» opens again, and «جرّب تاني» sends it again
+ await page.evaluate(id=>{const r=window.__tables.ar_count_apply.find(x=>x.entry_id===id);r.status='stopped';r.why='شاشة مش متوقعة'},eStrip.id);
+ await page.click('[data-ct-view="results"]');
+ await page.waitForFunction(id=>/وقف: شاشة مش متوقعة/.test(document.querySelector(`#ctResRows [data-ct-entry="${id}"]`).textContent),eStrip.id);
+ assert.ok(await page.$(`#ctResRows [data-ct-entry="${eStrip.id}"] [data-ct-fix-one]`));
+ assert.equal(await text(page,'#ctFixAll'),'ظبط الفروقات (1)','a stopped one can be sent again with the others');});

@@ -1704,6 +1704,11 @@ body.ts-page #dataAge { display: none !important; }
 .ct-where select { flex: 1; min-height: 34px; }
 .ct-item > .sec { margin-top: 6px; color: var(--warn, var(--crimson-ink)); font-weight: 600; font-size: 13.5px; }
 .ct-acts { display: flex; gap: 8px; margin-top: 8px; }
+/* «ظبط الفروقات» (2026-12-05): the owner's one press; each sent row says where the laptop is with it */
+.ct-fix-all { width: 100%; margin: 4px 0 12px; }
+.ct-r .ct-fix { margin-top: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13px; background: #eef5fa; color: #2c4a5e; }
+.ct-r .ct-fix.bad { background: #fdecea; color: #b71c1c; }
+.ct-r .ct-fix.ok { background: #e8f5e9; color: #1b5e20; }
 .ct-acts button { flex: 1; margin: 0; }
 .ct-okb { background: var(--crimson) !important; color: #fff !important; }
 .ct-more { width: 100%; margin-top: 6px; }
