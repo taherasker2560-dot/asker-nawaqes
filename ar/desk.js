@@ -3,7 +3,7 @@
    - the side list on the right is drawn from the bottom bar's five sections and each section's small tabs, and a click on it
      presses the ORIGINAL button, so every rule of the phone (a staff member's sections, the badges, the section you are in,
      the small tab each section remembers) stays the phone's own;
-   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), Alt+0 the settings, F2 the temporary sale,
+   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), Alt+0 the settings, Ctrl+S the sale (PharmaFly's key, ar/desk-pos.js),
      F3 the search (the rest of the old program's keys, F1 F4 the arrows and the line of keys under the screen: ar/desk-keys.js).
    On: «?desk=1» (kept on this computer), off: «?desk=0»; with neither, it turns on by itself on a wide screen with a mouse.
    The look is in ar/desk.css, every rule under html.desk / html.desk-in, so the phone never changes. */
@@ -55,8 +55,8 @@
     }
     const secs = [...document.querySelectorAll('.bottomnav [data-group]')];
     side.innerHTML = '<div class="dk-list">' +
-      // «الكاشير» first (owner 2026-12-05): the same «البيع المؤقت» with a till's face on the wide screen (ar/desk-pos.js), F2 from anywhere
-      `<button type="button" class="dk-sec dk-pos" data-dpos>${POS_ICON}<span>الكاشير</span><kbd dir="ltr">F2</kbd></button>` +
+      // «الكاشير» first (owner 2026-12-05): the same «البيع المؤقت» as PharmaFly's sale screen (ar/desk-pos.js), Ctrl+S from anywhere as there
+      `<button type="button" class="dk-sec dk-pos" data-dpos>${POS_ICON}<span>الكاشير</span><kbd dir="ltr">Ctrl+S</kbd></button>` +
       secs.map((b, i) => {
         const svg = b.querySelector('svg')?.outerHTML || '';
         const label = (b.querySelector('span') || b).textContent.trim();
@@ -137,13 +137,12 @@
 
   // 4) the keys (only on the desk face, and never while a key is held with Ctrl / the Windows key)
   function go(btn) { if (btn && !btn.hidden) { btn.click(); return true; } return false; }
-  // «الكاشير» = the sale screen, the item box ready for the barcode reader (F2 there: a new bill, ar/desk-pos.js)
+  // «الكاشير» = the sale screen (ar/desk-pos.js draws it and puts the cursor in «الكود»)
   function openPos() {
     const o = tabBtn('tempsale');
     if (gone(o)) return false;
     o.click();
     window.scrollTo({ top: 0 });
-    setTimeout(() => { const q = $('tsQ'); if (q && q.offsetParent !== null) q.focus(); }, 80);
     requestAnimationFrame(sync);
     return true;
   }
@@ -158,9 +157,7 @@
       return;
     }
     if (e.altKey || e.shiftKey) return;
-    if (e.key === 'F2') {
-      if (openPos()) e.preventDefault();
-    } else if (e.key === 'F3') {
+    if (e.key === 'F3') {
       e.preventDefault(); // the browser's own «find in page» stays on Ctrl+F
       const q = $('hsQ');
       if (!q) return;

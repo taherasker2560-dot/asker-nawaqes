@@ -46,9 +46,10 @@
   const total = (lines) => r2((lines || []).reduce((s, l) => s + lineTotal(l), 0));
   // a tap on an item adds one box; the same item AND the same expiry again = one more box. x = the expiry the owner chose
   // ('YYYY-MM'; null when the item has none or it is not known): the same item with another expiry is another line
-  function addItem(lines, it, x) {
+  // apart = a line of its own every time (the computer's cashier: PharmaFly's sale adds a line for each entry)
+  function addItem(lines, it, x, apart) {
     const c = Number(it.item_id ?? it.id), key = x || null;
-    const same = lines.find((l) => l.c === c && (l.x || null) === key);
+    const same = apart ? null : lines.find((l) => l.c === c && (l.x || null) === key);
     if (same) { same.q += 1; return same; }
     const base = Number(it.price) || 0, k = Number(it.parts) > 1 ? Number(it.parts) : 1;
     const line = { c, n: String(it.name || ''), ar: String(it.arabic_name || ''), q: 1, w: 0, k, base, p: priceOf(base, k, 'pack'), pu: priceOf(base, k, 'unit'), x: key, vp: !!it.vp,
@@ -162,6 +163,29 @@
     return out;
   }
   const due = (lines, adj) => r2(total(lines) + (Number(adj) || 0));
+  // the computer's cashier (ar/desk-pos.js), PharmaFly's way. «/» «أصناف متنوعة» is money ADDED to the bill (extra), shown as a line of its own and kept apart
+  // from the discount (F2, adj < 0). The saved bill has one signed number, their net, so the robot types it as it always did («/» up, F2 down).
+  const gross = (lines, extra) => r2(total(lines) + Math.max(0, Number(extra) || 0));
+  // the discount typed as an amount, else as a percentage of the whole bill -> the bill's new adj (never below nothing to pay)
+  function discounted(lines, extra, percent, amount) {
+    const g = gross(lines, extra), a = r2(amount) > 0 ? r2(amount) : r2(g * (Number(percent) || 0) / 100);
+    return -r2(Math.min(Math.max(0, a), g)) || 0;
+  }
+  // «+»: boxes and parts of the chosen line; PharmaFly refuses parts of a whole box or more, and an item that does not split has none
+  function partsError(k, boxes, parts) {
+    const q = Number(boxes), w = Number(parts), kk = Number(k) > 1 ? Number(k) : 1;
+    if (kk === 1) return 'الصنف ده مش متجزأ: اكتب الكود تاني لعلبة كمان';
+    if (!Number.isInteger(q) || !Number.isInteger(w) || q < 0 || w < 0 || q + w === 0) return 'اكتب العبوات أو الأجزاء';
+    if (w >= kk) return `الأجزاء لازم أقل من ${kk} (العلبة فيها ${kk})`;
+    return '';
+  }
+  // «بحث عن صنف»: the names that START with what is typed first (PharmaFly's way), by name; mid (F3) or no such name = the words anywhere (search)
+  function nameHits(list, q, mid) {
+    const s = String(q || '').trim(), up = s.toUpperCase();
+    if (!s || mid) return [];
+    return (list || []).filter((it) => String(it.name || '').toUpperCase().startsWith(up) || String(it.arabic_name || '').startsWith(s))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true }));
+  }
   // the row kept on the phone and sent to ar_temp_sales
   // kind: 'sale' or 'return' (مرتجع: a bill of its own, as in PharmaFly; a return has no paid part)
   // adjust: «الفكة» (− off the bill, + added); total is what is asked for, after it
@@ -224,7 +248,7 @@
   const balText = (x) => (r2(x) < 0 ? 'له ' + money(-x) : money(x));
   // up to 3 bills open together (owner 2026-11-21): each is a whole bill of its own; all kept on the phone
   const MAX_BILLS = 3;
-  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, adjOpen: false, adjSign: -1, wait: null });
+  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, extra: 0, adjOpen: false, adjSign: -1, wait: null });
   const okLine = (l) => l && Number.isFinite(Number(l.c)) && Number.isFinite(Number(l.q)) && Number.isFinite(Number(l.p));
   // what was kept on the phone, made safe: 1..3 bills, every line complete, the open one in range
   function cleanBills(raw) {
@@ -237,7 +261,7 @@
       }).filter((l) => l.q + l.w > 0);
       const cu = b.cust && b.cust.id != null ? { id: b.cust.id, name: String(b.cust.name || ''), credit_limit: b.cust.credit_limit, balance: b.cust.balance } : null;
       return { ...blankBill(), kind: b.kind === 'return' ? 'return' : 'sale', cart, cust: cu, custOpen: !!b.custOpen && !cu, paid: b.kind === 'return' ? '' : String(b.paid || ''), note: String(b.note || '').slice(0, 300),
-        adj: r2(b.adj), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
+        adj: r2(b.adj), extra: Math.max(0, r2(b.extra)), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
     });
     if (!bills.length) bills.push(blankBill());
     return { cur: Math.min(Math.max(0, Math.floor(Number(raw && raw.cur)) || 0), bills.length - 1), bills };
@@ -250,7 +274,7 @@
   const quickCols = (rows) => rows.reduce((m, q) => Math.max(m, q.c + 1), 1);
   // a button whose item has no stock and was not sold this year: it goes in like any item with no stock, from the button's own data
   const quickItem = (q) => ({ item_id: q.i, name: q.n || q.t, arabic_name: '', price: q.sp, parts: q.p, packs: 0, units: 0, nostock: true, sold0: true, hasExp: q.e });
-  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, heldUnits, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, record, qtyText, countText, money, merged };
+  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, heldUnits, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, gross, discounted, partsError, nameHits, record, qtyText, countText, money, merged };
   root.AskerTempSaleLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -259,6 +283,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
+  const deskOn = () => !!document.documentElement.classList && document.documentElement.classList.contains('desk-in');
   // the item's small photo (a tap opens «تعديل الصنف» over the bill and touches nothing in it; owner 2026-11-21, group 4). Every place carries the item's code
   const IM = () => root.AskerItemMedia;
   const photo = (id, en, title) => (IM() && id != null && id !== '' && Number.isFinite(Number(id)) ? IM().thumb(id, en, title) : '');
@@ -284,6 +309,9 @@
   // «الفكة»: the amount off (−) or added (+) on this bill; any change in the lines clears it
   let adj = 0, adjOpen = false, adjSign = -1;
   const clearAdj = () => { adj = 0; adjOpen = false; };
+  // «/» money on the computer's bill (0 on the phone): it stays when the lines change. What the bill adds or takes off in all = net()
+  let extra = 0;
+  const net = () => r2(extra + adj);
   let queue = load(QKEY, []), server = [], view = 'new', listKind = 'pending', openRow = '', flushing = false, ready = false;
   // what the bills not yet in PharmaFly's copy take from the stock (heldUnits): the server's pending / just-entered bills + this phone's queue
   let heldSales = [], held = new Map(), stockAt = '';
@@ -463,8 +491,9 @@
 
   // ---------- adding items ----------
   function add(it, x, bs, extra) {
-    const line = addItem(cart, it, x);
+    const line = addItem(cart, it, x, deskOn());
     if (!line.vp && isVp(line.c)) line.vp = true;
+    if (line.vp && deskOn()) { const first = cart.find((o) => o !== line && o.c === line.c); if (first) setPrice(line, first.p); }
     if (askQty && askQty.c === line.c) { if (line.q === 1 && !line.w) setQty(line, 'q', askQty.q); askQty = null; }
     if (x) { line.x = x; line.bs = bs || null; line.xmiss = false; }
     if (extra) Object.assign(line, extra);
@@ -526,6 +555,7 @@
     if (!f) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     if (f.type) return drawType(el, f);
     const was = f.line ? f.line.x : null;
+    if (deskOn()) return drawExpDesk(el, f, was);
     const qt = (b) => (root.AskerStockLib ? root.AskerStockLib.qtyText(b.k, b.u, f.info.p) : String(b.k));
     const rows = f.info.list.map((b) => {
       const e = expInfo(b.x);
@@ -541,13 +571,27 @@
     const first = el.querySelector('.ts-exp-row.on') || el.querySelector('.ts-exp-row');
     if (first) first.focus();
   }
+  // the computer: PharmaFly's «اختيار تاريخ الصلاحية» (Expiry Date | Packs | Units, Select / Cancel); ↑↓ and Enter are ar/desk-pos.js
+  function drawExpDesk(el, f, was) {
+    const rows = f.info.list.map((b, i) => {
+      const e = expInfo(b.x);
+      return `<button type="button" class="ts-exp-row${e.soon ? ' soon' : ''}${(was ? b.x === was : i === 0) ? ' on' : ''}" data-ts-xpick="${esc(b.x)}"><span dir="ltr">${esc(b.x.slice(5, 7))}/${esc(b.x.slice(0, 4))}</span><span>${esc(b.k)}</span><span>${esc(b.u)}</span></button>`;
+    }).join('');
+    el.innerHTML = '<div class="ts-exp-back" data-ts-xclose></div><div class="ts-exp-card"><div class="pf-tab">اختيار تاريخ الصلاحية</div>' +
+      `<strong class="notr">${esc(nameOf(f.it))}</strong><div class="pf-exph" dir="ltr"><span>Expiry Date</span><span>Packs</span><span>Units</span></div><div class="ts-exp-list" dir="ltr">${rows}</div>` +
+      (kind === 'return' ? '<button type="button" class="secondary ts-exp-other" data-ts-xtype>الصلاحية مش هنا؟ اكتبها</button>' : '') +
+      '<button type="button" class="secondary" data-ts-xclose>إلغاء</button></div>';
+    el.classList.remove('hidden');
+    const first = el.querySelector('.ts-exp-row.on') || el.querySelector('.ts-exp-row');
+    if (first) first.focus();
+  }
   function openExp(it, info, line) { expFor = { it, info, line }; drawExp(); }
   // ---------- an item with no stock: the expiry is TYPED, as PharmaFly asks for it (owner 2026-11-21: «اكتبه لها زي فارما فلاي») ----------
   // why: 'return' = a returned box whose expiry is typed from the box itself; otherwise an item with no stock
   function openType(it, line, why) { expFor = { it, line, type: true, why: why || '' }; drawExp(); }
   function drawType(el, f) {
     const was = f.line && f.line.x ? `${f.line.x.slice(5, 7)}/${f.line.x.slice(0, 4)}` : '';
-    el.innerHTML = `<div class="ts-exp-back" data-ts-xclose></div><div class="ts-exp-card"><strong class="notr">${esc(nameOf(f.it))}</strong>` +
+    el.innerHTML = `<div class="ts-exp-back" data-ts-xclose></div><div class="ts-exp-card">${deskOn() ? '<div class="pf-tab">تاريخ الصلاحية</div>' : ''}<strong class="notr">${esc(nameOf(f.it))}</strong>` +
       (f.why === 'return'
         ? '<p class="hint"><span>اكتب الصلاحية اللي على العلبة اللي رجعت، زي ما بتكتبها في فارمافلاي (شهر وسنة):</span></p>'
         : '<p class="hint"><span>مفيش رصيد على الصنف ده. اكتب الصلاحية زي ما بتكتبها في فارمافلاي (شهر وسنة):</span></p>') +
@@ -837,9 +881,7 @@
     // sold in the last year with no stock: sold with no stock, as PharmaFly does: a quiet note, not the red warning (owner 2026-11-21)
     const warn = l.sold0 ? (kind !== 'return' ? '<div class="ts-note">مفيش رصيد: هتتباع من غير رصيد (زي فارمافلاي)</div>' : '') : short ? '<div class="ts-warn">⚠️ الكمية أكتر من الرصيد</div>' : '';
     const wait = h > 0 ? ` <small class="ts-held">(${esc(unitsText(h, l.k))} في بيعات لسه ما دخلتش فارمافلاي)</small>` : '';
-    // the computer's cashier (ar/desk.css shows it): what stays on the shelf after this bill
-    const left = l.nostock ? '' : `<span class="dk-left">الباقي بعد البيعة: ${esc(unitsText(avail + (kind === 'return' ? 1 : -1) * unitsOf(l), l.k))}</span>`;
-    return `<div class="ts-info"><span>${l.bs && !l.sold0 ? 'رصيد التشغيلة' : 'رصيد'} ${esc(stock)}${wait}</span>${left}${warn}</div>`;
+    return `<div class="ts-info"><span>${l.bs && !l.sold0 ? 'رصيد التشغيلة' : 'رصيد'} ${esc(stock)}${wait}</span>${warn}</div>`;
   }
   // the expiry the owner chose for this line (✓ + «تغيير»); «مش متاحة» when the batches file could not be read
   function expRow(l) {
@@ -915,7 +957,7 @@
   // ---------- the bills open together (up to 3; owner 2026-11-21) ----------
   // the current bill's state, as a bill (what bills[cur] keeps, and what is kept on the phone)
   function snap() {
-    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, adjOpen, adjSign, wait: waitId };
+    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, extra, adjOpen, adjSign, wait: waitId };
   }
   function persist() {
     bills[cur] = snap(); keep(BKEY, { cur, bills });
@@ -925,11 +967,11 @@
   // the open bill in short, for the computer's cashier: what is asked, the customer, the kind
   function state() {
     const pieces = cart.reduce((s, l) => s + l.q + l.w, 0), pend = merged(heldSales, queue).filter((s) => s.queued || s.status === 'pending').length;
-    return { kind, lines: cart.length, pieces, total: total(cart), adj, due: due(cart, adj), cust: cust ? { id: cust.id, name: cust.name, balance: Number(cust.balance) || 0, limit: Number(cust.credit_limit) || 0 } : null,
+    return { kind, lines: cart.length, pieces, total: total(cart), adj: net(), due: due(cart, net()), cust: cust ? { id: cust.id, name: cust.name, balance: Number(cust.balance) || 0, limit: Number(cust.credit_limit) || 0 } : null,
       custOpen, paid: Number($('tsPaid') && $('tsPaid').value) || 0, bills: bills.length, cur, max: MAX_BILLS, queued: queue.length, waiting: pend, view };
   }
   function applyBill(b) {
-    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null;
+    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; extra = b.extra || 0; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null;
     $('tsPaid').value = b.paid || ''; $('tsNote').value = b.note || '';
     $('tsQ').value = ''; $('tsHits').innerHTML = ''; $('tsClear').classList.add('hidden');
   }
@@ -937,8 +979,8 @@
     const el = $('tsBills');
     if (!el) return;
     el.innerHTML = bills.map((b0, i) => {
-      const b = i === cur ? { kind, cart, adj } : b0, ret = b.kind === 'return';
-      return `<button type="button" class="ts-bill${i === cur ? ' on' : ''}${ret ? ' ret' : ''}" data-ts-bill="${i}"><span>${ret ? 'مرتجع' : 'بيعة'}</span> <b>${i + 1}</b>${b.cart.length ? ` <small>${esc(money(due(b.cart, b.adj)))}</small>` : ''}</button>`;
+      const b = i === cur ? { kind, cart, adj, extra } : b0, ret = b.kind === 'return';
+      return `<button type="button" class="ts-bill${i === cur ? ' on' : ''}${ret ? ' ret' : ''}" data-ts-bill="${i}"><span>${ret ? 'مرتجع' : 'بيعة'}</span> <b>${i + 1}</b>${b.cart.length ? ` <small>${esc(money(due(b.cart, r2((b.extra || 0) + b.adj))))}</small>` : ''}</button>`;
     }).join('') + (bills.length < MAX_BILLS ? '<button type="button" class="ts-bill add" data-ts-billadd aria-label="بيعة جديدة">＋</button>' : '');
   }
   function switchBill(i) {
@@ -961,7 +1003,7 @@
     const opts = roundOptions(total(cart));
     return `<div class="chips ts-adj"><span class="ts-adj-l">فكة</span>${opts.map((o) => `<button type="button" class="chip${adj === o.adj && !adjOpen ? ' on' : ''}" data-ts-adj="${o.adj}">${o.adj < 0 ? 'خصم' : 'زوّد'} ${esc(money(Math.abs(o.adj)))}</button>`).join('')}<button type="button" class="chip${adjOpen ? ' on' : ''}" data-ts-adjx>مبلغ تاني</button>${adj || adjOpen ? '<button type="button" class="chip ts-adj-x" data-ts-adj0 aria-label="شيل الفكة">✕</button>' : ''}</div>` +
       (adjOpen ? `<div class="ts-adjx"><span class="chips seg"><button type="button" class="chip${adjSign < 0 ? ' on' : ''}" data-ts-sign="-1">− خصم</button><button type="button" class="chip${adjSign > 0 ? ' on' : ''}" data-ts-sign="1">+ زيادة</button></span><input id="tsAdj" type="number" inputmode="decimal" min="0" step="0.5" aria-label="مبلغ الفكة" placeholder="0" value="${adj ? Math.abs(adj) : ''}" /></div>` : '') +
-      (adj || adjOpen ? `<div class="ts-total ts-due"><span>المطلوب${adj ? ` (${adj < 0 ? 'خصم' : 'زيادة'} ${esc(money(Math.abs(adj)))})` : ''}</span><b id="tsDue">${esc(money(due(cart, adj)))}</b></div>` : '');
+      (adj || adjOpen || extra ? `<div class="ts-total ts-due"><span>المطلوب${net() ? ` (${net() < 0 ? 'خصم' : 'زيادة'} ${esc(money(Math.abs(net())))})` : ''}</span><b id="tsDue">${esc(money(due(cart, net())))}</b></div>` : '');
   }
   // a staff member (ar/staff.js): «مرتجع» and credit customers only when the owner opened them; the owner always
   const can = (p) => !root.AskerStaff || root.AskerStaff.can(p);
@@ -970,11 +1012,11 @@
     const box = $('tsCust');
     if (!box) return;
     if (!can('credit')) { cust = null; custOpen = false; }
-    const ret = kind === 'return', paid = ret ? 0 : Number($('tsPaid').value) || 0, over = ret ? null : overLimit(cust, due(cart, adj), paid);
+    const ret = kind === 'return', paid = ret ? 0 : Number($('tsPaid').value) || 0, over = ret ? null : overLimit(cust, due(cart, net()), paid);
     let html = `<div class="chips"><button type="button" class="chip${!cust && !custOpen ? ' on' : ''}" data-ts-cash>نقدي</button>${can('credit') ? `<button type="button" class="chip${cust || custOpen ? ' on' : ''}" data-ts-credit>عميل آجل</button>` : ''}</div>`;
     if (cust) {
       // his account with this bill, like a PharmaFly invoice (owner 2026-11-13): before, the bill, paid, after
-      const a = account(cust, kind, due(cart, adj), paid);
+      const a = account(cust, kind, due(cart, net()), paid);
       html += `<div class="ts-cust${over ? ' warn' : ''}"><strong class="notr">${esc(cust.name)}</strong> <small>كود ${esc(cust.id)}${Number(cust.credit_limit) ? ' · الحد ' + esc(money(cust.credit_limit)) : ''}</small>
         <div class="ts-acct">
           <div><span>حسابه السابق</span><b>${esc(balText(a.before))}</b></div>
@@ -1014,20 +1056,21 @@
   // says so; a second tap saves it WITH his approval (when, by how much; the server signs who), and the robot then passes PharmaFly's «متجاوز» without asking.
   // A staff member's bill over the limit carries no approval: the robot stops on it and asks the owner.
   let overSure = '', stopSure = '';
-  const overKey = () => (cust ? `${cust.id}|${due(cart, adj)}|${Number($('tsPaid') && $('tsPaid').value) || 0}` : '');
-  const overNow = () => (kind !== 'return' && cust ? overLimit(cust, due(cart, adj), Number($('tsPaid') && $('tsPaid').value) || 0) : null);
+  const overKey = () => (cust ? `${cust.id}|${due(cart, net())}|${Number($('tsPaid') && $('tsPaid').value) || 0}` : '');
+  const overNow = () => (kind !== 'return' && cust ? overLimit(cust, due(cart, net()), Number($('tsPaid') && $('tsPaid').value) || 0) : null);
   function saveLabel() {
     const b = $('tsSave');
     if (b) b.textContent = kind === 'return' ? 'احفظ المرتجع' : overSure ? 'موافق: احفظها متجاوزة الحد' : 'احفظ البيعة';
   }
   async function save() {
-    if (!cart.length) return say('tsStatus', 'ضيف صنف الأول', 'bad');
+    const no = (msg, why) => { say('tsStatus', msg, 'bad'); return { ok: false, why: why || '', msg }; };
+    if (!cart.length) return no('ضيف صنف الأول', 'empty');
     // «وقّف الآجل» (review 2026-11-23 money-6): a credit sale for a customer the owner stopped is his call only. Staff cannot save it (it used to be a warning,
     // and the robot then typed it on credit); the owner saves it with a second tap, like the limit.
     if (kind !== 'return' && cust && stopped.has(String(cust.id))) {
-      if (staffNow()) return say('tsStatus', '⛔ العميل ده موقوف: البيع ليه كاش بس. غيّر العميل لـ «نقدي» أو كلّم صاحب الصيدلية.', 'bad');
+      if (staffNow()) return no('⛔ العميل ده موقوف: البيع ليه كاش بس. غيّر العميل لـ «نقدي» أو كلّم صاحب الصيدلية.', 'stopped-staff');
       const sk = 'stop|' + overKey();
-      if (stopSure !== sk) { stopSure = sk; return say('tsStatus', '⛔ العميل ده موقوف والبيع ليه كاش بس. لو عاوز تبيعه آجل برضه دوس «احفظ» تاني.', 'bad'); }
+      if (stopSure !== sk) { stopSure = sk; return no('⛔ العميل ده موقوف والبيع ليه كاش بس. لو عاوز تبيعه آجل برضه دوس «احفظ» تاني.', 'stopped'); }
     }
     stopSure = '';
     const over = overNow();
@@ -1035,14 +1078,14 @@
     if (over && !staffNow()) {
       if (overSure !== overKey()) {
         overSure = overKey(); saveLabel();
-        return say('tsStatus', `العميل هيعدّي الحد: هيبقى عليه ${money(over.after)} والحد ${money(over.lim)}. لو موافق دوس «احفظ» تاني.`, 'bad');
+        return no(`العميل هيعدّي الحد: هيبقى عليه ${money(over.after)} والحد ${money(over.lim)}. لو موافق دوس «احفظ» تاني.`, 'over');
       }
       ok = { at: new Date().toISOString(), over: r2(over.after - over.lim) };
     }
     overSure = '';
-    const rec = record({ id: uuid(), soldAt: new Date().toISOString(), lines: cart, customer: cust, paid: $('tsPaid').value, note: $('tsNote').value, kind, adjust: adj });
+    const rec = record({ id: uuid(), soldAt: new Date().toISOString(), lines: cart, customer: cust, paid: $('tsPaid').value, note: $('tsNote').value, kind, adjust: net() });
     if (ok) { rec.limit_ok_at = ok.at; rec.limit_over = ok.over; }
-    if (rec.items.length > 60) return say('tsStatus', 'البيعة كبيرة: احفظ جزء منها وافتح بيعة تانية للباقي', 'bad');   // the server keeps 60 entries a bill (a line with boxes and units is two)
+    if (rec.items.length > 60) return no('البيعة كبيرة: احفظ جزء منها وافتح بيعة تانية للباقي', 'big');   // the server keeps 60 entries a bill (a line with boxes and units is two)
     queue.push(rec);
     keep(QKEY, queue);
     rehold();   // its items come off the stock shown at once (the next item searched sees it)
@@ -1052,10 +1095,11 @@
     applyBill(bills[cur]);
     setKind('sale');
     drawBadge();
-    say('tsStatus', 'اتحفظت على الموبايل…', 'ok');
+    say('tsStatus', deskOn() ? 'اتحفظت على الجهاز…' : 'اتحفظت على الموبايل…', 'ok');
     if (forWait) markWait(forWait);
     const left = await flush();
-    say('tsStatus', left ? 'اتحفظت على الموبايل، وهتتبعت أول ما النت يرجع' : 'اتحفظت ✓', 'ok');
+    say('tsStatus', !left ? 'اتحفظت ✓' : deskOn() ? 'اتحفظت على الجهاز، وهتتبعت أول ما النت يرجع' : 'اتحفظت على الموبايل، وهتتبعت أول ما النت يرجع', 'ok');
+    return { ok: true, left };
   }
   // the waiting-list request this bill came from (owner 2026-11-22): a saved bill = the medicine was handed over, «اتسلّم»; best effort (the waiting list has the same button by hand)
   async function markWait(id) { try { if (db()) await db().rpc('ar_waitlist_set', { p_id: Number(id), p_action: 'delivered' }); } catch (e) {} }
@@ -1252,7 +1296,7 @@
       if (e.target.id === 'tsAdj') {
         adj = r2(adjSign * Math.abs(Number(e.target.value) || 0));
         const d = $('tsDue');
-        if (d) { d.textContent = money(due(cart, adj)); const lab = d.previousElementSibling; if (lab) lab.textContent = 'المطلوب' + (adj ? ` (${adj < 0 ? 'خصم' : 'زيادة'} ${money(Math.abs(adj))})` : ''); }
+        if (d) { d.textContent = money(due(cart, net())); const lab = d.previousElementSibling; if (lab) lab.textContent = 'المطلوب' + (net() ? ` (${net() < 0 ? 'خصم' : 'زيادة'} ${money(Math.abs(net()))})` : ''); }
         drawCust();
       }
     });
@@ -1386,5 +1430,117 @@
     queue.push(rec); keep(QKEY, queue); drawBadge();
     return flush().then(() => rec);
   }
-  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money };
+  // ---------- the computer's cashier (ar/desk-pos.js; owner 2026-12-05: «عايز طريقة البيع تبقى قريبة من فارما فلاي»): it draws PharmaFly's sale screen over the
+  // SAME bills, items, customers, robot queue and checks of this file; nothing is kept apart from the phone's ----------
+  const pfQty = (n, k) => { const p = Math.trunc(n / k), u = n - p * k; return u ? `${p} : ${Math.abs(u)}` : String(p); };
+  const stockText = (it) => {
+    if (it.nostock) return '0';
+    const k = Number(it.parts) > 1 ? Number(it.parts) : 1;
+    return pfQty((Number(it.packs) || 0) * k + (Number(it.units) || 0) - heldOf(Number(it.item_id), null), k);
+  };
+  // a line as PharmaFly's info box says it: the stock now, whether it has a date, and whether the bill takes more than there is (all its lines of this item and date)
+  function lineView(l) {
+    const h = l.nostock ? 0 : heldOf(l.c, l.bs ? l.x : null), avail = stockUnits(l) - h;
+    const same = cart.filter((o) => o.c === l.c && (!l.bs || (o.x || null) === (l.x || null))).reduce((s, o) => s + unitsOf(o), 0);
+    const e = batches && batches.get(Number(l.c));
+    return { c: l.c, name: l.n, ar: l.ar, q: l.q, w: l.w, k: l.k, p: l.p, pu: l.pu, x: l.x || null, total: lineTotal(l), vp: !!l.vp, sold0: !!l.sold0, xmiss: !!l.xmiss,
+      stock: l.nostock ? '0' : pfQty(avail, l.k), held: h > 0 ? pfQty(h, l.k) : '', after: l.nostock ? '' : pfQty(avail + (kind === 'return' ? 1 : -1) * same, l.k),
+      over: kind !== 'return' && !l.sold0 && (!!l.nostock || same > avail + 1e-9), dated: !!l.x || !!(e && e.b.some((b) => b.x)), pickable: batchInfo(l.c).state === 'list' || !!l.sold0 };
+  }
+  function searchItems(q, mid) {
+    const all = items.concat(zItems.filter((z) => !byId.has(z.item_id)));
+    let hits = nameHits(all, q, mid);
+    if (!hits.length && root.AskerStockLib && String(q || '').trim()) hits = root.AskerStockLib.search(q, all, 60);
+    return hits.slice(0, 80).map((it) => ({ id: Number(it.item_id), name: String(it.name || ''), ar: String(it.arabic_name || ''), price: Number(it.price) || 0, stock: stockText(it), none: !!it.nostock }));
+  }
+  // items still on their way into the bill (the batches file or the server is being waited for): the bill is not saved, left or cancelled meanwhile
+  let adding = 0;
+  async function addCode(code, sr) {
+    adding += 1;
+    try {
+      const it = await itemByCode(Number(code));
+      if (!it) return { ok: false };
+      const line = await pick(it, sr);
+      return { ok: true, added: !!line, name: nameOf(it) };
+    } finally { adding -= 1; }
+  }
+  const custView = (c) => c && { id: c.id, name: c.name, balance: Number(c.balance) || 0, limit: Number(c.credit_limit) || 0, stopped: stopped.has(String(c.id)) };
+  function findCustomers(q) {
+    const s = String(q || '').trim(), F = root.AskerFuzzy;
+    if (!s) return [];
+    if (/^\d+$/.test(s)) return customers.filter((c) => String(c.id) === s).map(custView);
+    return F ? F.rank(s, customers, (c) => [F.fold(c.name)], 8).map(custView) : [];
+  }
+  const changed = () => { drawCart(); };
+  const desk = {
+    can, staff: staffNow,
+    view() {
+      const pend = merged(heldSales, queue).filter((s) => s.queued || s.status === 'pending').length;
+      return { kind, lines: cart.map(lineView), adj, extra, total: total(cart), gross: gross(cart, extra), due: due(cart, net()), cust: custView(cust), paid: Number($('tsPaid') && $('tsPaid').value) || 0,
+        note: $('tsNote') ? $('tsNote').value : '', cur, max: MAX_BILLS, bills: bills.map((b, i) => ({ kind: i === cur ? kind : b.kind, n: i === cur ? cart.length : b.cart.length })),
+        waiting: pend, loaded: items.length > 0, onList: view === 'list', status: $('tsStatus') ? $('tsStatus').textContent : '' };
+    },
+    search: searchItems,
+    code: (raw) => stickerCode(raw), sticker: (raw) => stickerRead(raw),
+    addCode,
+    busy: () => adding > 0,
+    quick: () => ({ rows: quick, pages: quickPages(quick), cols: quickCols(quick) }),
+    async quickTap(k) { adding += 1; try { await quickTap(k); } finally { adding -= 1; } },
+    setQty(i, boxes, parts) { const l = cart[i]; if (!l) return; l.q = boxes; l.w = l.k > 1 ? parts : 0; clearAdj(); changed(); },
+    remove(i) { if (!cart[i]) return; cart.splice(i, 1); if (!cart.length) { adj = 0; adjOpen = false; } else clearAdj(); changed(); },
+    setPrice(i, v) {
+      const l = cart[i];
+      if (!l) return 0;
+      const same = cart.filter((o) => o.c === l.c);
+      same.forEach((o) => setPrice(o, v));
+      clearAdj(); changed();
+      return same.length;
+    },
+    setAdj(v) { adj = r2(v); adjOpen = false; changed(); },
+    setExtra(v) { extra = Math.max(0, r2(v)); clearAdj(); changed(); },
+    customers: findCustomers,
+    setCust(id) { cust = id == null ? null : customers.find((c) => String(c.id) === String(id)) || null; custOpen = false; if (!cust && $('tsPaid')) $('tsPaid').value = ''; drawCust(); },
+    setPaid(v) { $('tsPaid').value = Number(v) > 0 ? String(r2(v)) : ''; drawCust(); },
+    setNote(v) { $('tsNote').value = String(v || '').slice(0, 300); persist(); },
+    over: () => overNow(),
+    // yes = what the owner said yes to ON THE SCREEN, each asked by itself: {over, stopped}. A «لا» before leaves nothing approved
+    save(yes) {
+      const a = (!staffNow() && yes) || {};
+      overSure = a.over ? overKey() : '';
+      stopSure = a.stopped && cust ? 'stop|' + overKey() : '';
+      return save();
+    },
+    // «تسجيل مبيعات» / «تسجيل مرتجعات»: the empty open bill takes that kind, else a new bill (3 at most; false = no room)
+    open(k) {
+      const want = k === 'return' && can('return') ? 'return' : 'sale';
+      if (cart.length || adj || extra) {
+        const free = bills.findIndex((b, i) => i !== cur && !b.cart.length && !b.adj && !b.extra);
+        if (free >= 0) switchBill(free); else if (bills.length < MAX_BILLS) newBill(); else return false;
+      }
+      setKind(want);
+      return true;
+    },
+    step(d) { if (bills.length > 1) switchBill((cur + (d > 0 ? 1 : bills.length - 1)) % bills.length); },
+    cancel() { bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale'); },
+    subs(i) { const l = cart[i]; return l ? lineSubs(l).map((x) => ({ id: Number(x.it.id), name: x.it.en, price: x.price, stock: x.it.stock, sure: x.sure })) : []; },
+    async swap(i, id) {
+      const l = cart[i], it = byId.get(Number(id));
+      if (!l || !it) return;
+      swapItem(l, it);
+      if (isVp(l.c)) l.vp = true;
+      clearAdj(); changed();
+      const info = batchInfo(l.c);
+      if (info.state === 'list') openExp({ item_id: l.c, name: l.n, arabic_name: l.ar }, info, l);
+    },
+    // the line's date chosen again («اختيار تاريخ الصلاحية» for an existing line)
+    changeExp(i) {
+      const l = cart[i];
+      if (!l) return;
+      const it = { item_id: l.c, name: l.n, arabic_name: l.ar }, info = batchInfo(l.c);
+      if (l.sold0) openType(it, l); else if (info.state === 'list') openExp(it, info, l);
+    },
+    list: () => showView('list'),
+    show: () => showView('new'),
+  };
+  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money, desk };
 })(typeof window === 'undefined' ? globalThis : window);
