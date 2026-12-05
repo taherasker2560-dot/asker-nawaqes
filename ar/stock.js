@@ -16,7 +16,10 @@
   // a balance below zero is said as «سالب», never as «مفيش» (owner 2026-12-05: «سالب واحدة مش معناه إن مفيش»: it is a wrong balance to fix)
   function qtyText(packs, units, parts) {
     const signed = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x) * 100) / 100 : 0);
-    const p = signed(packs), u = signed(units), split = Number(parts) > 1;
+    let p = signed(packs), u = signed(units);
+    const split = Number(parts) > 1;
+    // PharmaFly keeps «1 box and -1 unit» for one strip left (2026-12-05, a strip deducted from a whole box): opposite signs are netted into units first
+    if (split && p * u < 0) { const total = Math.round(p * Number(parts) + u); p = Math.trunc(total / Number(parts)); u = total - p * Number(parts); }
     const say = (n, one, few) => `${n < 0 ? 'سالب ' : ''}${Math.abs(n)} ${word(Math.abs(n), one, few)}`;
     const bits = [];
     if (p) bits.push(say(p, 'علبة', 'علب'));

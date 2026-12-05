@@ -16,7 +16,12 @@ assert.equal(S.qtyText(-1,'x',2),'سالب 1 علبة');
 assert.equal(S.qtyText(-1,0,1),'سالب 1 علبة');
 assert.equal(S.qtyText(-3,0,1),'سالب 3 علب');
 assert.equal(S.qtyText(0,-3,10),'سالب 3 وحدات');
-assert.equal(S.qtyText(-1,2,10),'سالب 1 علبة + 2 وحدة');
+// a box with a negative strip is netted (PharmaFly writes one strip left as 1 box -1 unit)
+assert.equal(S.qtyText(1,-1,2),'1 وحدة');
+assert.equal(S.qtyText(2,-1,3),'1 علبة + 2 وحدة');
+assert.equal(S.qtyText(1,-2,2),'مفيش');
+assert.equal(S.qtyText(-1,2,10),'سالب 8 وحدات');
+assert.equal(S.qtyText(-1,1,5),'سالب 4 وحدات');
 assert.equal(S.qtyText(1.5,0,1),'1.5 علبة');
 // expiry
 assert.equal(S.expText('2028-08-01'),'أقرب صلاحية 08/2028');
