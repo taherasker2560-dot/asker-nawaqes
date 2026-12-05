@@ -105,7 +105,24 @@
     }
     return out.sort((a, b) => b.score - a.score || b.value - a.value || String(a.it.n).localeCompare(String(b.it.n)));
   }
-  const api = { SEC_AR, PRIO_WHY, secName, toUnits, amountText, expText, diffLine, mixedDates, entry, progress, latest, priority };
+  // «ظبط الفروقات» (owner 2026-12-05: «لما اجرد يبقى في فروقات تبقى ادوس لك خلاص ظبط الفروقات … من كنترول بي»): the laptop types the differences in
+  // PharmaFly's «تعديل المخزون». What may be sent: a pending result with a real difference (a section alone is not typed), not already with the laptop.
+  // apply = Map entry id -> its ar_count_apply row ({status, why})
+  const OPEN_APPLY = ['requested', 'running'];
+  function fixable(rows, apply) {
+    return (rows || []).filter((e) => e.status === 'pending' && e.result === 'diff' && (e.diffs || []).length && !e.queued &&
+      !(apply && apply.get(e.id) && OPEN_APPLY.includes(apply.get(e.id).status)));
+  }
+  // what a result row says about it; null = nothing sent
+  function applyLine(a) {
+    if (!a) return null;
+    if (a.status === 'requested') return { kind: 'wait', text: 'مستني اللاب يظبطها في فارمافلاي…' };
+    if (a.status === 'running') return { kind: 'wait', text: 'اللاب بيظبطها في فارمافلاي دلوقتي…' };
+    if (a.status === 'stopped') return { kind: 'bad', text: `وقف: ${a.why || 'من غير سبب مكتوب'}` };
+    if (a.status === 'done') return { kind: 'ok', text: 'اتظبط في فارمافلاي ✓' };
+    return null;
+  }
+  const api = { SEC_AR, PRIO_WHY, secName, toUnits, amountText, expText, diffLine, mixedDates, entry, progress, latest, priority, fixable, applyLine };
   root.AskerCountLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -162,6 +179,32 @@
     } catch (e) {}
   }
   const lastOf = () => latest(server, queue);
+  // what was sent to the laptop (owner only: a staff phone reads nothing here and shows nothing of it)
+  let applied = new Map();
+  async function loadApply() {
+    if (!db() || staffNow()) { applied = new Map(); return; }
+    try {
+      const since = new Date(Date.now() - DAYS * 864e5).toISOString();
+      const { data: rows, error } = await db().from('ar_count_apply').select('entry_id,status,why,pressed_at,done_at').gte('pressed_at', since).limit(2000);
+      if (error) throw error;
+      applied = new Map((rows || []).map((r) => [r.entry_id, r]));
+    } catch (e) {}
+  }
+  async function sendFix(ids) {
+    if (!ids.length) return;
+    const { data, error } = await db().rpc('ar_count_apply_request', { p_ids: ids });
+    if (error || !data || !data.ok) return say('ما اتبعتش للاب: ' + ((error && error.message) || (data && data.error) || 'جرّب تاني'), 'bad');
+    say(`اتبعتوا للاب: ${data.n} صنف. هيتظبطوا في فارمافلاي أول ما اللاب يبقى فاضي.`, 'good');
+    await loadApply();
+    draw();
+  }
+  async function takeBack(id) {
+    const { data, error } = await db().rpc('ar_count_apply_cancel', { p_id: id });
+    if (error || !data || !data.ok) return say('ما رجعتش: ' + ((error && error.message) || (data && data.error === 'not_open' ? 'اللاب بدأ فيها' : 'جرّب تاني')), 'bad');
+    say('رجعت ومش هتتظبط.', 'good');
+    await loadApply();
+    draw();
+  }
 
   // ---------- saving: on the phone first, then the server ----------
   const newId = () => (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)));
@@ -312,16 +355,27 @@
     rows.sort((a, b) => (a.status === b.status ? String(b.counted_at).localeCompare(String(a.counted_at)) : a.status === 'pending' ? -1 : 1));
     const pend = rows.filter((e) => e.status === 'pending').length;
     $('ctResSum').textContent = rows.length ? `${pend} صنف فيهم فرق مستنيين يتطبقوا` : '';
+    // «ظبط الفروقات»: the owner's one press sends every pending difference to the laptop (PharmaFly's «تعديل المخزون», never its own count)
+    const fix = me ? [] : fixable(rows, applied), fb = $('ctFixAll');
+    if (fb) { fb.classList.toggle('hidden', !fix.length); fb.textContent = `ظبط الفروقات (${fix.length})`; fb.dataset.ids = fix.map((e) => e.id).join(','); }
     $('ctResRows').innerHTML = rows.map((e) => {
       const it = byId.get(e.item_id), name = it ? nameOf(it) : e.item_name, who = e.created_by && root.AskerStaff ? root.AskerStaff.nameOf(e.created_by) : '';
+      const a = me ? null : applied.get(e.id), open = !!(a && OPEN_APPLY.includes(a.status));
+      const al = e.status === 'pending' || (a && a.status === 'done') ? applyLine(a) : null;   // marked by hand after a stop: the old stop is not shown
       const head = `<div class="ct-h"><strong class="notr">${esc(name)}</strong><small class="hint">${who ? 'جرده ' + esc(who) : 'جردته انت'}${e.status === 'applied' ? ' · اتطبق' : ''}${e.queued ? ' · لسه ما اتبعتش' : ''}</small></div>`;
+      let acts = '';
+      if (!me && e.status === 'pending' && !e.queued) {
+        if (a && a.status === 'requested') acts = '<button type="button" class="secondary" data-ct-fix-back>رجّعها</button>';
+        else if (!open) acts = `${a && a.status === 'stopped' ? '<button type="button" data-ct-fix-one>جرّب تاني</button>' : ''}<button type="button"${a && a.status === 'stopped' ? ' class="secondary"' : ''} data-ct-applied>اتطبق في فارمافلاي</button><button type="button" class="secondary" data-ct-drop>الغيه</button>`;
+      }
       return `<div class="ct-r${e.status === 'applied' ? ' done' : ''}" data-ct-entry="${esc(e.id)}">
         ${root.AskerItemMedia ? root.AskerItemMedia.row(e.item_id, it ? it.n : e.item_name, name, head) : head}
         ${(e.diffs || []).map((d) => `<div class="${d.d < 0 ? 'neg' : 'pos'}">${esc(diffLine(d, e.parts || 1))}</div>`).join('')}
         ${mixedDates(e.diffs) ? '<small class="hint">= التاريخ متلخبط، العدد نفسه مظبوط</small>' : ''}
         ${e.section_to != null ? movedLine(e.section_from, e.section_to) : ''}
         ${e.note ? `<small class="hint notr">${esc(e.note)}</small>` : ''}
-        ${!me && e.status === 'pending' && !e.queued ? '<div class="ct-acts"><button type="button" data-ct-applied>اتطبق في فارمافلاي</button><button type="button" class="secondary" data-ct-drop>الغيه</button></div>' : ''}
+        ${al ? `<div class="ct-fix ${al.kind}">${esc(al.text)}</div>` : ''}
+        ${acts ? `<div class="ct-acts">${acts}</div>` : ''}
       </div>`;
     }).join('') || '<p class="hint">مفيش فروق لسه.</p>';
     const b = $('ctResN');
@@ -461,7 +515,16 @@
     panel.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t || !panel.contains(t)) return;
-      if (t.dataset.ctView) { view = t.dataset.ctView; if (view === 'priority') prioShown = PRIO_PAGE; if (view !== 'sections') stopCam(); return draw(); }
+      if (t.dataset.ctView) {
+        view = t.dataset.ctView; if (view === 'priority') prioShown = PRIO_PAGE; if (view !== 'sections') stopCam();
+        if (view === 'results') loadApply().then(draw, () => {});   // the laptop's progress, fresh each time «النتيجة» opens
+        return draw();
+      }
+      if (t.id === 'ctFixAll') {
+        const ids = String(t.dataset.ids || '').split(',').filter(Boolean);
+        if (!ids.length || !root.confirm(`تظبط ${ids.length} صنف في فارمافلاي من «تعديل المخزون»؟`)) return;
+        return sendFix(ids);
+      }
       if (t.hasAttribute('data-ct-prio-more')) { prioShown += PRIO_PAGE; return drawPriority(); }
       if (t.id === 'ctScanBtn') return stream ? stopCam() : startCam();
       if (t.id === 'ctCamStop') { say(''); return stopCam(); }
@@ -484,6 +547,8 @@
         return save(it, entry({ id: idFor(it), at: new Date().toISOString(), item: it, edits, extra, sectionTo: secTo, note }));
       }
       const row = t.closest('[data-ct-entry]');
+      if (row && t.hasAttribute('data-ct-fix-one')) return sendFix([row.dataset.ctEntry]);
+      if (row && t.hasAttribute('data-ct-fix-back')) return takeBack(row.dataset.ctEntry);
       if (row && (t.hasAttribute('data-ct-applied') || t.hasAttribute('data-ct-drop'))) return mark(row.dataset.ctEntry, t.hasAttribute('data-ct-applied') ? 'applied' : 'cancelled');
     });
     root.addEventListener('online', flush);
@@ -507,7 +572,7 @@
     if (!ready) {
       ready = true;
       say('بيحمّل الجرد…');
-      await Promise.all([loadData(), loadEntries()]);
+      await Promise.all([loadData(), loadEntries(), loadApply()]);
       if (items.length) say('');
     }
     draw();
