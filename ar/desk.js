@@ -26,6 +26,7 @@
   // display does not change when its bar is hidden, so this still works while the bottom bar is put away on the desk
   const gone = (o) => !o || getComputedStyle(o).display === 'none';
   const REP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V6M17 16v-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const POS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
   // 1) the side list, drawn from the page's own bars
   let built = 0;
@@ -54,6 +55,8 @@
     }
     const secs = [...document.querySelectorAll('.bottomnav [data-group]')];
     side.innerHTML = '<div class="dk-list">' +
+      // «الكاشير» first (owner 2026-12-05): the same «البيع المؤقت» with a till's face on the wide screen (ar/desk-pos.js), F2 from anywhere
+      `<button type="button" class="dk-sec dk-pos" data-dpos>${POS_ICON}<span>الكاشير</span><kbd dir="ltr">F2</kbd></button>` +
       secs.map((b, i) => {
         const svg = b.querySelector('svg')?.outerHTML || '';
         const label = (b.querySelector('span') || b).textContent.trim();
@@ -69,6 +72,7 @@
     const g = e.target.closest('[data-dgroup]');
     const t = e.target.closest('[data-dtab]');
     if (e.target.closest('[data-dset]')) { $('settingsBtn')?.click(); return; }
+    if (e.target.closest('[data-dpos]')) { openPos(); return; }
     if (g) secBtn(g.dataset.dgroup)?.click();
     else if (t) tabBtn(t.dataset.dtab)?.click();
     else if (!e.target.closest('[data-go]')) return; // «التقارير» is a [data-go]: ar/look.js opens it like the phone's own button
@@ -102,6 +106,12 @@
       badge(o, x);
     });
     side.querySelectorAll('.dk-pg').forEach((p) => (p.hidden = !p.querySelector('[data-dtab]:not([hidden])')));
+    // «الكاشير»: lit while the sale screen is open; gone for a staff member who cannot sell
+    const pos = side.querySelector('.dk-pos');
+    if (pos) {
+      pos.hidden = gone(tabBtn('tempsale'));
+      pos.classList.toggle('on', !!$('tempSalePanel') && !$('tempSalePanel').classList.contains('hidden'));
+    }
     // the reports page lights no button of the bar (ar/app.js GROUP_OF); owner only, like its button on the phone
     const rep = side.querySelector('.dk-rep');
     if (rep) {
@@ -127,6 +137,16 @@
 
   // 4) the keys (only on the desk face, and never while a key is held with Ctrl / the Windows key)
   function go(btn) { if (btn && !btn.hidden) { btn.click(); return true; } return false; }
+  // «الكاشير» = the sale screen, the item box ready for the barcode reader (F2 there: a new bill, ar/desk-pos.js)
+  function openPos() {
+    const o = tabBtn('tempsale');
+    if (gone(o)) return false;
+    o.click();
+    window.scrollTo({ top: 0 });
+    setTimeout(() => { const q = $('tsQ'); if (q && q.offsetParent !== null) q.focus(); }, 80);
+    requestAnimationFrame(sync);
+    return true;
+  }
   function onKey(e) {
     if (!root.classList.contains('desk-in') || e.ctrlKey || e.metaKey) return;
     const side = $('deskSide');
@@ -139,12 +159,7 @@
     }
     if (e.altKey || e.shiftKey) return;
     if (e.key === 'F2') {
-      const o = tabBtn('tempsale');
-      if (gone(o)) return;
-      e.preventDefault();
-      o.click();
-      window.scrollTo({ top: 0 });
-      setTimeout(() => { const q = $('tsQ'); if (q && q.offsetParent !== null) q.focus(); }, 80);
+      if (openPos()) e.preventDefault();
     } else if (e.key === 'F3') {
       e.preventDefault(); // the browser's own «find in page» stays on Ctrl+F
       const q = $('hsQ');

@@ -227,7 +227,7 @@
   const K = (k) => `<kbd dir="ltr">${esc(k)}</kbd>`;
   const GLOBAL = [
     [['F1'], 'الدليل ده (للشاشة اللي إنت فيها)'],
-    [['F2'], 'البيع المؤقت'],
+    [['F2'], 'الكاشير (البيع)'],
     [['F3'], 'دوّر على صنف'],
     [['F4'], 'حرف على كل زرار: تكتبه والزرار يتداس'],
     [['Alt+N'], 'ملاحظاتي'],
@@ -253,6 +253,9 @@
     const side = $('deskSide');
     return side ? [...side.querySelectorAll('.dk-sec:not([hidden])')].map((b) => [[(b.querySelector('kbd') || {}).textContent || ''], ((b.querySelector('span') || {}).textContent || '').trim()]) : [];
   }
+  // «الكاشير» (ar/desk-pos.js): its keys, when it is the screen he is in
+  const POS = () => window.AskerDeskPos || null;
+  const posOn = () => !!(POS() && POS().active());
   const homeKeys = () => homeBtns().slice(0, 9).map((b, i) => [[String(i + 1)], ((b.querySelector('span') || {}).textContent || '').trim()]);
   function closeGuide() { const g = $('dkGuide'); if (!g) return false; g.remove(); return true; }
   function guide() {
@@ -260,7 +263,7 @@
     endHints();
     pick(null);
     const where = ((document.querySelector('.appbar .brand p') || {}).textContent || '').trim();
-    const rev = reviewOn(), home = rev ? [] : homeKeys();
+    const rev = reviewOn(), pos = !rev && posOn(), home = rev || pos ? [] : homeKeys();
     const el = document.createElement('div');
     el.id = 'dkGuide';
     el.className = 'dk-guide';
@@ -273,7 +276,7 @@
       '<div class="dk-g-cols"><div>' +
       `<h3>في كل الشاشات</h3>${lines(GLOBAL)}<h3>الأقسام</h3>${lines(sections())}` +
       '</div><div>' +
-      (rev ? `<h3>في مراجعة الفواتير</h3>${lines(REVIEW)}` : home.length ? `<h3>زراير الرئيسية</h3>${lines(home)}` : '') +
+      (rev ? `<h3>في مراجعة الفواتير</h3>${lines(REVIEW)}` : pos ? `<h3>في الكاشير</h3>${lines(POS().GUIDE)}` : home.length ? `<h3>زراير الرئيسية</h3>${lines(home)}` : '') +
       `<h3>أي قايمة أو جدول</h3>${lines(LISTS)}` +
       '</div></div>' +
       '<div class="dk-g-foot"><button type="button" class="dk-g-print" data-dk-print>اطبع الدليل كله</button><button type="button" class="dk-g-ok" data-dk-close>تمام</button></div>' +
@@ -296,6 +299,7 @@
     s.innerHTML = `<h1>دليل الاختصارات</h1>${name ? `<p>${esc(name)}</p>` : ''}` +
       `<h2>في كل الشاشات</h2>${table(GLOBAL)}<h2>الأقسام</h2>${table(sections())}` +
       `<h2>أي قايمة أو جدول</h2>${table(LISTS)}<h2>في مراجعة الفواتير</h2>${table(REVIEW)}` +
+      (POS() ? `<h2>في الكاشير</h2>${table(POS().GUIDE)}` : '') +
       `<h2>زراير الرئيسية</h2>${table([[['1', '…', '9'], 'أول تسع زراير في «ادخل على طول»']])}` +
       `<p>مش لاقي اختصار لزرار؟ ${K('F4')} بيحط حرف على كل زرار.</p>`;
     document.body.appendChild(s);
@@ -318,13 +322,14 @@
     const S = (k, t) => `<span>${K(k)}${esc(t)}</span>`;
     let h;
     if (reviewOn()) h = S('F1', 'الدليل') + S('↑ ↓', 'الفاتورة') + S('Enter', 'وافق ودخّلها') + S('Tab', 'السطور') + S('Z', 'الصورة');
+    else if (posOn()) h = S('F1', 'الدليل') + POS().STRIP.map(([k, x]) => S(k, x)).join('');
     else {
       h = S('F1', 'الدليل') + S('F2', 'البيع') + S('F3', 'دوّر') + S('F4', 'حرف على كل زرار') + S('Alt+1…6', 'الأقسام');
       if (homeBtns().length) h += S('1…9', 'الزراير');
       else if (anyRow()) h += S('↑ ↓', 'اختار') + S('Enter', 'افتح');
     }
     if (reviewOn()) h += S('F4', 'حرف على كل زرار');
-    h += S('Esc', 'رجوع');
+    h += posOn() ? S('Esc', 'امسح الصنف') : S('Esc', 'رجوع');
     if (h !== lastStrip) { lastStrip = h; s.innerHTML = h; }
   }
   let queued = false;

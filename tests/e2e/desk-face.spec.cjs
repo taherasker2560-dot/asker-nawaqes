@@ -24,8 +24,8 @@ run('Desk face: the phone stays the phone; on the laptop the side list, the keys
  await page.waitForSelector('html.desk-in #deskSide .dk-sec');
  assert.equal(await page.isVisible('.bottomnav'),false,'the bottom bar is put away');
  assert.equal(await page.isVisible('.subbar'),false,'so are the small tabs');
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير','الإعدادات']);
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6','Alt+0']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الكاشير','الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير','الإعدادات']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['F2','Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6','Alt+0']);
  assert.deepEqual(await sideOn(page),['home'],'it opens on «الرئيسية», lit like the phone');
  // the header spans the window, the page stays left of the side list, nothing spills sideways
  const g=await page.evaluate(()=>({w:innerWidth,bar:document.querySelector('.appbar').getBoundingClientRect().width,side:document.getElementById('deskSide').getBoundingClientRect(),app:document.getElementById('app').getBoundingClientRect(),
@@ -265,4 +265,96 @@ run('Desk face step 3: F1 the guide, F4 a letter on every button, ↑ ↓ Enter 
  const notesShown=await page.waitForSelector('#notesCard:not(.hidden)',{timeout:4000}).then(()=>true,()=>false);
  if(notesShown)await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='ntText');
  console.log('  Alt+N: home'+(notesShown?' + the cursor in «ملاحظاتي»':' (the notes card stays hidden in the fake)'));
+},{home:true});
+
+// «الكاشير» (owner 2026-12-05: «تعمل بيع حقيقي كاشير وهو مربوط باللي على الموبايل», then «ا، ابدأ» on the mockup): the same «البيع المؤقت», a till's
+// face and keys on the laptop (ar/desk-pos.js). Each bill saved goes to the system at once (the phone sees it), and the stock shown drops by the bills
+// PharmaFly's copy does not have yet. Made-up items only.
+const POS_STOCK=[
+ {item_id:1060,name:'ITEM ONE 14TAB',arabic_name:'صنف تجربة',price:210,packs:5,units:1,parts:2,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'},
+ {item_id:4875,name:'CREAM SMALL',arabic_name:'كريم صغير',price:20,packs:3,units:0,parts:1,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'}];
+// a bill another phone saved, the robot has not typed it into PharmaFly yet: its box is not on the shelf any more
+const POS_HELD=[{id:'held-1',no:1,sold_at:new Date().toISOString(),kind:'sale',customer_id:null,customer_name:null,items:[{c:4875,n:'CREAM SMALL',q:1,u:'pack',p:20}],total:20,paid:20,adjust:0,note:null,status:'pending'}];
+const seedPos=(page)=>page.evaluate(([s,h])=>{window.__tables.ar_stock=s;window.__tables.ar_temp_sales=h;window.__tables.ar_customers=[]},[POS_STOCK,POS_HELD]);
+const focused=(page)=>page.evaluate(()=>document.activeElement&&document.activeElement.id);
+const qOf=(page,i)=>page.$eval(`#tsCart .ts-line[data-i="${i}"] [data-ts-n="q"]`,(x)=>x.value);
+
+run('Desk face: «الكاشير»: F2, the item box always ready for the reader, the till keys, the money beside the bill, saved to the system, the stock less the waiting bills; the phone unchanged',async({page,base,table})=>{
+ await ready(page);await seedPos(page);
+ // 1) the phone: the same sale screen as always, no money side, no till
+ await page.click('.bottomnav [data-group="sales"]');await page.click('.subbar [data-tab="tempsale"]');
+ await page.waitForSelector('#tempSalePanel:not(.hidden)');
+ assert.equal(await page.$('#dkPay'),null,'no money side on the phone');
+ assert.notEqual(await page.$eval('#tsNew',(e)=>getComputedStyle(e).display),'grid');
+ await shot(page,'phone-cashier');
+
+ // 2) the laptop: F2 from anywhere opens it, the cursor in the item box
+ await page.setViewportSize({width:1366,height:800});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-pos');await seedPos(page);
+ await page.keyboard.press('F2');
+ await page.waitForSelector('#tempSalePanel:not(.hidden) #dkPay .dk-pay-due');
+ await page.waitForFunction(()=>!/بيحمّل الأصناف/.test(document.getElementById('tsFind').textContent));
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='tsQ');
+ await page.waitForFunction(()=>document.querySelector('#deskSide .dk-pos').classList.contains('on'));
+ const M=await box(page,'#tsNew .ts-main'),P=await box(page,'#tsPay');
+ assert.ok(M.left>=P.right-1&&P.width>=320&&M.width>=500,'the bill on the right, the money beside it ('+Math.round(M.width)+' / '+Math.round(P.width)+')');
+ assert.match((await page.textContent('#dkKeys')).replace(/\s+/g,' '),/F2 ?بيعة جديدة.*Ctrl\+Enter ?احفظ.*Esc ?امسح الصنف/);
+ // 3) a code typed + Enter (the counter's reader types the same): the line goes in, the cursor stays in the box
+ await page.keyboard.type('4875');await page.keyboard.press('Enter');
+ await page.waitForSelector('#tsCart .ts-line[data-i="0"]');
+ assert.equal(await page.inputValue('#tsQ'),'','the box is empty again');
+ assert.equal(await focused(page),'tsQ','and keeps the cursor');
+ // the stock: 3 boxes in PharmaFly's copy, 1 taken by the waiting bill -> 2; 1 on this bill -> 1 left
+ await page.waitForSelector('#tsCart .ts-line[data-i="0"] .ts-held');
+ const info=(await page.textContent('#tsCart .ts-line[data-i="0"] .ts-info')).replace(/\s+/g,' ');
+ assert.match(info,/رصيد 2 علب/);assert.match(info,/1 علبة في بيعات لسه ما دخلتش فارمافلاي/);assert.match(info,/الباقي بعد البيعة: 1 علبة/);
+ // + − on the newest line (the box is empty)
+ await page.keyboard.press('NumpadAdd');await page.waitForFunction(()=>document.querySelector('#tsCart .ts-line[data-i="0"] [data-ts-n="q"]').value==='2');
+ await page.keyboard.press('NumpadSubtract');await page.waitForFunction(()=>document.querySelector('#tsCart .ts-line[data-i="0"] [data-ts-n="q"]').value==='1');
+ // the sticker's number (100000 + code) is a code too; ↓ chooses a line, Del takes it out
+ await page.keyboard.type('101060');await page.keyboard.press('Enter');
+ await page.waitForSelector('#tsCart .ts-line[data-i="1"]');
+ await page.keyboard.press('ArrowDown');await page.waitForSelector('#tsCart .ts-line.dk-sel');
+ const picked=await page.$eval('#tsCart .ts-line.dk-sel',(e)=>e.dataset.i);
+ await page.keyboard.press('Delete');
+ await page.waitForFunction(()=>document.querySelectorAll('#tsCart .ts-line').length===1);
+ assert.match(await page.textContent('#tsCart'),picked==='1'?/كريم صغير/:/صنف تجربة/,'the chosen line went');
+ if(picked!=='1'){await page.keyboard.press('Delete');await page.keyboard.type('4875');await page.keyboard.press('Enter');await page.waitForSelector('#tsCart .ts-line[data-i="0"]')}
+ // Esc empties the item box
+ await page.keyboard.type('كري');await page.keyboard.press('Escape');
+ assert.equal(await page.inputValue('#tsQ'),'');
+ // 4) the money: «المطلوب» big; what he paid (Alt+R) and his change
+ assert.match(await page.textContent('#dkPay .dk-pay-due'),/المطلوب\s*20 ج/);
+ await page.keyboard.press('Alt+KeyR');await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='dkGiven');
+ await page.keyboard.type('50');
+ await page.waitForFunction(()=>/30 ج/.test(document.getElementById('dkChange').textContent));
+ await shot(page,'desk-cashier');
+ // 5) F2 a second bill (the first waits), PgUp back to it
+ await page.keyboard.press('Escape');
+ await page.keyboard.press('F2');
+ await page.waitForFunction(()=>document.querySelectorAll('#tsBills [data-ts-bill]').length===2&&!document.querySelector('#tsCart .ts-line'));
+ await page.keyboard.press('PageUp');
+ await page.waitForSelector('#tsCart .ts-line[data-i="0"]');
+ assert.match(await page.textContent('#tsCart'),/كريم صغير/);
+ // Ctrl+R: sale ↔ return (never the browser's reload)
+ await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('[data-ts-type="return"]').classList.contains('on'));
+ assert.match(await page.textContent('#dkPay .dk-pay-due'),/هيرجع للعميل/);
+ await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('[data-ts-type="sale"]').classList.contains('on'));
+ // 6) Ctrl+Enter saves: a row on the system at once (the phone's «البيعات» reads it), the robot's queue grows, the stock follows
+ await page.keyboard.press('Control+Enter');
+ await page.waitForFunction(()=>/اتحفظت ✓/.test(document.getElementById('tsStatus').textContent));
+ const rows=await table('ar_temp_sales');
+ const mine=rows.find((r)=>r.id!=='held-1');
+ assert.ok(mine,'the bill is on the system');
+ assert.deepEqual(mine.items,[{c:4875,n:'CREAM SMALL',q:1,u:'pack',p:20}]);
+ assert.equal(mine.status,'pending','waiting for the robot');
+ await page.waitForFunction(()=>/2\s*مستنية الروبوت/.test(document.querySelector('#dkPay .dk-sync').textContent));
+ await page.keyboard.type('4875');await page.keyboard.press('Enter');
+ await page.waitForSelector('#tsCart .ts-line[data-i="0"] .ts-held');
+ assert.match((await page.textContent('#tsCart .ts-line[data-i="0"] .ts-info')).replace(/\s+/g,' '),/رصيد 1 علبة.*2 علبة في بيعات لسه ما دخلتش فارمافلاي.*الباقي بعد البيعة: مفيش/,'the box just sold is off the stock shown');
+ // 7) F1: the guide of the till
+ await page.keyboard.press('F1');await page.waitForSelector('#dkGuide .dk-g-box');
+ assert.match((await page.textContent('#dkGuide')).replace(/\s+/g,' '),/في الكاشير.*PgDn.*Ctrl\+Enter ?احفظ البيعة/);
+ await page.keyboard.press('Escape');await page.waitForSelector('#dkGuide',{state:'detached'});
+ assert.ok(await fits(page),'nothing spills sideways');
 },{home:true});

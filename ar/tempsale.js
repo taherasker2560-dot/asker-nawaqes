@@ -86,7 +86,31 @@
   // the line's quantity in units against the stock in units (a box = parts units); the chosen expiry's stock when it has one
   const unitsOf = (l) => l.q * l.k + l.w;
   const stockUnits = (l) => (l.bs ? l.bs.k * l.k + l.bs.u : l.sp * l.k + l.su);
-  const overStock = (l) => !l.nostock && unitsOf(l) > stockUnits(l) + 1e-9;
+  // h = units of this item already taken by bills PharmaFly's copy does not have yet (heldUnits below)
+  const overStock = (l, h) => !l.nostock && unitsOf(l) > stockUnits(l) - (Number(h) || 0) + 1e-9;
+  // «الرصيد ينزل أول ما تحفظ» (the cashier on the computer, owner 2026-12-05 «ا، ابدأ»): the stock on the bill and in the search is PharmaFly's last
+  // copy (its data_at) minus what the bills that copy does not have yet take: a bill still waiting for the robot (kept on the phone or pending on the
+  // server), or one the robot entered AFTER the copy. -> Map 'code' and 'code|YYYY-MM' -> units (a return gives back: negative). Payments and
+  // cancelled bills hold nothing. partsOf(code) = units in a box.
+  const atMs = (s) => (s ? Date.parse(String(s).replace(' ', 'T')) : NaN);
+  function heldUnits(sales, stockAt, partsOf) {
+    const out = new Map(), at = atMs(stockAt);
+    for (const s of sales || []) {
+      if (!s || s.kind === 'payment' || s.status === 'cancelled') continue;
+      const waiting = s.queued || s.status === 'pending';
+      const after = s.status === 'entered' && Number.isFinite(at) && atMs(s.entered_at) > at;
+      if (!waiting && !after) continue;
+      const sign = s.kind === 'return' ? -1 : 1;
+      for (const e of s.items || []) {
+        const c = Number(e && e.c);
+        if (!(c > 0)) continue;
+        const k = Math.max(1, Number(partsOf ? partsOf(c) : 1) || 1), u = sign * (e.u === 'unit' ? Number(e.q) || 0 : (Number(e.q) || 0) * k);
+        out.set(String(c), (out.get(String(c)) || 0) + u);
+        if (e.x) out.set(c + '|' + e.x, (out.get(c + '|' + e.x) || 0) + u);
+      }
+    }
+    return out;
+  }
   // an item's batches that have stock: [{x:'YYYY-MM', k: boxes, u: units}] oldest expiry first (a negative or empty batch cannot be sold from)
   function sellable(batches, parts) {
     const p = Number(parts) > 1 ? Number(parts) : 1;
@@ -226,7 +250,7 @@
   const quickCols = (rows) => rows.reduce((m, q) => Math.max(m, q.c + 1), 1);
   // a button whose item has no stock and was not sold this year: it goes in like any item with no stock, from the button's own data
   const quickItem = (q) => ({ item_id: q.i, name: q.n || q.t, arabic_name: '', price: q.sp, parts: q.p, packs: 0, units: 0, nostock: true, sold0: true, hasExp: q.e });
-  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, record, qtyText, countText, money, merged };
+  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, heldUnits, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, record, qtyText, countText, money, merged };
   root.AskerTempSaleLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -261,6 +285,23 @@
   let adj = 0, adjOpen = false, adjSign = -1;
   const clearAdj = () => { adj = 0; adjOpen = false; };
   let queue = load(QKEY, []), server = [], view = 'new', listKind = 'pending', openRow = '', flushing = false, ready = false;
+  // what the bills not yet in PharmaFly's copy take from the stock (heldUnits): the server's pending / just-entered bills + this phone's queue
+  let heldSales = [], held = new Map(), stockAt = '';
+  const heldOf = (c, x) => held.get(x ? c + '|' + x : String(c)) || 0;
+  function rehold() {
+    held = heldUnits(merged(heldSales, queue), stockAt, (c) => { const it = byId.get(Number(c)); return it ? it.parts : 1; });
+  }
+  async function loadHeld() {
+    try {
+      if (db()) {
+        const since = new Date(Date.now() - 3 * 864e5).toISOString();
+        const { data, error } = await db().from('ar_temp_sales').select('id,kind,status,items,entered_at,sold_at').in('status', ['pending', 'entered']).gte('sold_at', since).limit(1000);
+        if (!error && Array.isArray(data)) heldSales = data;
+      }
+    } catch (e) {}
+    rehold();
+    if (cart.length && $('tsCart')) drawCart();
+  }
 
   function say(id, text, kind) {
     const el = $(id);
@@ -274,6 +315,9 @@
   function useItems(rows) {
     items = rows;
     byId = new Map(rows.map((r) => [Number(r.item_id), r]));
+    // the time of PharmaFly's copy these numbers come from (the newest data_at; none when read back from the phone)
+    stockAt = rows.reduce((a, r) => (String(r.data_at || '') > a ? String(r.data_at) : a), '');
+    rehold();
   }
   async function loadItems() {
     try {
@@ -563,7 +607,8 @@
     say('tsFind', 'اتضاف: ' + nameOf(f.it), 'ok');
   }
   function hitCard(it) {
-    const stock = root.AskerStockLib ? root.AskerStockLib.qtyText(it.packs, it.units, it.parts) : '';
+    const h = it.nostock ? 0 : heldOf(Number(it.item_id), null), k = Number(it.parts) > 1 ? Number(it.parts) : 1;
+    const stock = h ? unitsText((Number(it.packs) || 0) * k + (Number(it.units) || 0) - h, k) : root.AskerStockLib ? root.AskerStockLib.qtyText(it.packs, it.units, it.parts) : '';
     const price = Number(it.price) ? ' · ' + money(it.price) : '';
     // the photo BESIDE the button (a button inside a button is not valid): the name adds the item, the photo opens «تعديل الصنف»
     return photoRow(it.item_id, it.name, nameOf(it), `<button type="button" class="ts-hit" data-ts-add="${esc(it.item_id)}">
@@ -574,7 +619,9 @@
     const q = $('tsQ').value.trim();
     $('tsClear').classList.toggle('hidden', !q);
     showQuick();
-    if (way === 'code') {
+    // the computer's cashier has one box for everything (as PharmaFly's sale): digits there are a code or a sticker's number
+    const deskCode = document.documentElement.classList.contains('desk-in') && /^[0-9٠-٩]+$/.test(q);
+    if (way === 'code' || deskCode) {
       const code = stickerCode(q);
       if (!q) { $('tsHits').innerHTML = ''; return say('tsFind', ''); }
       if (!code) { $('tsHits').innerHTML = ''; return say('tsFind', 'اكتب كود الصنف أو الرقم اللي فوق الباركود', 'bad'); }
@@ -739,7 +786,8 @@
     raw = String(raw || '').trim();
     const now = Date.now();
     if (!raw || expFor) return;   // while «أنهي صلاحية؟» is open the camera waits
-    if (raw === lastRaw && now - lastAt < GONE_MS) { lastAt = now; return; }
+    // the camera sees the same sticker again and again; the counter's barcode reader (format 'reader', ar/desk-pos.js) reads each box ONCE, so two boxes in a row are two
+    if (format !== 'reader' && raw === lastRaw && now - lastAt < GONE_MS) { lastAt = now; return; }
     if (!sure) {
       if (raw === seenRaw && now - seenAt < 1200) streak++; else { seenRaw = raw; streak = 1; }
       seenAt = now;
@@ -779,12 +827,19 @@
 
   // ---------- the bill ----------
   // under the item's name, as in PharmaFly's sale: its stock (the chosen expiry's when there is one); red when the bill asks more than the stock
+  // units -> «3 علب + وحدة» (a box = k units)
+  const unitsText = (n, k) => { const kk = Number(k) > 1 ? Number(k) : 1, p = Math.trunc(n / kk); return root.AskerStockLib ? root.AskerStockLib.qtyText(p, n - p * kk, kk) : String(n); };
   function lineInfo(l) {
-    const stock = l.nostock ? 'مفيش' : root.AskerStockLib ? (l.bs ? root.AskerStockLib.qtyText(l.bs.k, l.bs.u, l.k) : root.AskerStockLib.qtyText(l.sp, l.su, l.k)) : '';
-    const short = kind !== 'return' && (overStock(l) || l.nostock);
+    // the stock minus what the bills not yet in PharmaFly's copy take (heldUnits); the chosen expiry's when there is one
+    const h = l.nostock ? 0 : heldOf(l.c, l.bs ? l.x : null), avail = stockUnits(l) - h;
+    const stock = l.nostock ? 'مفيش' : unitsText(avail, l.k);
+    const short = kind !== 'return' && (overStock(l, h) || l.nostock);
     // sold in the last year with no stock: sold with no stock, as PharmaFly does: a quiet note, not the red warning (owner 2026-11-21)
     const warn = l.sold0 ? (kind !== 'return' ? '<div class="ts-note">مفيش رصيد: هتتباع من غير رصيد (زي فارمافلاي)</div>' : '') : short ? '<div class="ts-warn">⚠️ الكمية أكتر من الرصيد</div>' : '';
-    return `<div class="ts-info"><span>${l.bs && !l.sold0 ? 'رصيد التشغيلة' : 'رصيد'} ${esc(stock)}</span>${warn}</div>`;
+    const wait = h > 0 ? ` <small class="ts-held">(${esc(unitsText(h, l.k))} في بيعات لسه ما دخلتش فارمافلاي)</small>` : '';
+    // the computer's cashier (ar/desk.css shows it): what stays on the shelf after this bill
+    const left = l.nostock ? '' : `<span class="dk-left">الباقي بعد البيعة: ${esc(unitsText(avail + (kind === 'return' ? 1 : -1) * unitsOf(l), l.k))}</span>`;
+    return `<div class="ts-info"><span>${l.bs && !l.sold0 ? 'رصيد التشغيلة' : 'رصيد'} ${esc(stock)}${wait}</span>${left}${warn}</div>`;
   }
   // the expiry the owner chose for this line (✓ + «تغيير»); «مش متاحة» when the batches file could not be read
   function expRow(l) {
@@ -862,7 +917,17 @@
   function snap() {
     return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, adjOpen, adjSign, wait: waitId };
   }
-  function persist() { bills[cur] = snap(); keep(BKEY, { cur, bills }); }
+  function persist() {
+    bills[cur] = snap(); keep(BKEY, { cur, bills });
+    // the computer's cashier (ar/desk-pos.js) draws its pay panel from state()
+    try { root.dispatchEvent(new CustomEvent('asker-ts-change')); } catch (e) {}
+  }
+  // the open bill in short, for the computer's cashier: what is asked, the customer, the kind
+  function state() {
+    const pieces = cart.reduce((s, l) => s + l.q + l.w, 0), pend = merged(heldSales, queue).filter((s) => s.queued || s.status === 'pending').length;
+    return { kind, lines: cart.length, pieces, total: total(cart), adj, due: due(cart, adj), cust: cust ? { id: cust.id, name: cust.name, balance: Number(cust.balance) || 0, limit: Number(cust.credit_limit) || 0 } : null,
+      custOpen, paid: Number($('tsPaid') && $('tsPaid').value) || 0, bills: bills.length, cur, max: MAX_BILLS, queued: queue.length, waiting: pend, view };
+  }
   function applyBill(b) {
     kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null;
     $('tsPaid').value = b.paid || ''; $('tsNote').value = b.note || '';
@@ -980,6 +1045,7 @@
     if (rec.items.length > 60) return say('tsStatus', 'البيعة كبيرة: احفظ جزء منها وافتح بيعة تانية للباقي', 'bad');   // the server keeps 60 entries a bill (a line with boxes and units is two)
     queue.push(rec);
     keep(QKEY, queue);
+    rehold();   // its items come off the stock shown at once (the next item searched sees it)
     // only THIS bill is saved and emptied; the other open bills stay as they are
     const forWait = kind === 'sale' ? waitId : null;
     bills[cur] = blankBill();
@@ -1031,6 +1097,8 @@
       for (const rec of [...queue]) {
         const { error } = await db().from('ar_temp_sales').upsert(rec, { onConflict: 'id' });
         if (error) break;
+        // sent: it keeps holding its stock as the server's pending bill
+        if (!heldSales.some((x) => x.id === rec.id)) heldSales.push({ id: rec.id, kind: rec.kind, status: 'pending', items: rec.items, sold_at: rec.sold_at });
         queue = queue.filter((x) => x.id !== rec.id);
         keep(QKEY, queue);
       }
@@ -1283,6 +1351,7 @@
     bind();
     drawQuick();
     loadBatches();   // the expiry batches: fresh each time the screen opens, never waited for here
+    loadHeld();      // the bills not yet in PharmaFly's copy (their items come off the stock shown), never waited for
     if (!ready) {
       ready = true;
       // the bills kept on the phone (up to 3) come back as they were, even after the page was closed
@@ -1317,5 +1386,5 @@
     queue.push(rec); keep(QKEY, queue); drawBadge();
     return flush().then(() => rec);
   }
-  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment };
+  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money };
 })(typeof window === 'undefined' ? globalThis : window);
