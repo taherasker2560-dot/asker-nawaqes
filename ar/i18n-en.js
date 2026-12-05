@@ -3207,6 +3207,7 @@ window.AskerEN = {
   "علب": "packs",
   "وحدة": "unit",
   "وحدات": "units",
+  "سالب": "minus",
   "شريط": "strip",
   "في مخزن انتظار": "in the waiting store",
   "مخزن انتظار": "waiting store",

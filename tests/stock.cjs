@@ -10,7 +10,13 @@ assert.equal(S.qtyText(2,0,1),'2 علبة');
 assert.equal(S.qtyText(0,3,10),'3 وحدات');
 assert.equal(S.qtyText('7','0',null),'7 علب');
 assert.equal(S.qtyText(0,0,2),'مفيش');
-assert.equal(S.qtyText(-1,'x',2),'مفيش','junk numbers are not shown');
+assert.equal(S.qtyText('x',null,2),'مفيش','junk numbers are not shown');
+// below zero is not «none» (owner 2026-12-05)
+assert.equal(S.qtyText(-1,'x',2),'سالب 1 علبة');
+assert.equal(S.qtyText(-1,0,1),'سالب 1 علبة');
+assert.equal(S.qtyText(-3,0,1),'سالب 3 علب');
+assert.equal(S.qtyText(0,-3,10),'سالب 3 وحدات');
+assert.equal(S.qtyText(-1,2,10),'سالب 1 علبة + 2 وحدة');
 assert.equal(S.qtyText(1.5,0,1),'1.5 علبة');
 // expiry
 assert.equal(S.expText('2028-08-01'),'أقرب صلاحية 08/2028');
