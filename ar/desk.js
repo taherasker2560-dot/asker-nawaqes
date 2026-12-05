@@ -119,7 +119,7 @@
     if (on && !$('deskSide')) build();
     root.classList.toggle('desk', on);
     root.classList.toggle('desk-in', on && !!$('app') && !$('app').classList.contains('hidden'));
-    if (root.classList.contains('desk-in')) { measure(); sync(); }
+    if (root.classList.contains('desk-in')) { measure(); sync(); addXl(); markPicked(); }
   }
 
   // 4) the keys (only on the desk face, and never while a key is held with Ctrl / the Windows key)
@@ -152,8 +152,105 @@
     }
   }
 
+  // 5) step 2: the customer / supplier whose statement is open beside the list is marked in the list (the statement is the
+  //    page's own: ar/customers.js, ar/vendors.js; this only remembers which row was pressed)
+  const picked = { cu: null, ve: null };
+  function markPicked() {
+    if (!root.classList.contains('desk-in')) return;
+    const st = history.state || {};
+    if (st.cuSt != null && picked.cu == null) picked.cu = String(st.cuSt);
+    const open = (id) => { const s = $(id); return !!s && !s.classList.contains('hidden'); };
+    const cu = open('cuSt') ? picked.cu : null, ve = open('veSt') ? picked.ve : null;
+    document.querySelectorAll('#cuRows [data-cu]').forEach((r) => r.classList.toggle('dk-picked', cu != null && r.dataset.cu === cu));
+    document.querySelectorAll('#veRows [data-ve-open]').forEach((r) => r.classList.toggle('dk-picked', ve != null && r.dataset.veOpen === ve));
+  }
+  function onPick(e) {
+    const r = e.target.closest && e.target.closest('#cuRows [data-cu], #veRows [data-ve-open]');
+    if (!r) return;
+    if (r.dataset.cu != null) picked.cu = r.dataset.cu; else picked.ve = r.dataset.veOpen;
+    setTimeout(markPicked, 0);
+  }
+
+  // 6) step 2: «⬇ Excel» over every table of a report (the mockup: «التقارير بجداول كاملة تنزل Excel»). A real .xlsx from the table
+  //    as it is on the screen (rows hidden on the screen stay out), right to left, numbers as numbers; the SheetJS file the page
+  //    already uses to read Excel files (vendor/). The invoice's own small tables (review, a supplier's invoice lines) get none.
+  const NO_XL = '.rv-lines, .ve-lines, .ia-lines';
+  function addXl() {
+    if (!root.classList.contains('desk-in')) return;
+    document.querySelectorAll('main section.card table:not([data-dkx])').forEach((t) => {
+      if (t.matches(NO_XL) || t.closest('.hidden') || t.rows.length < 3) return;
+      t.dataset.dkx = '1';
+      const bar = document.createElement('div');
+      bar.className = 'dk-xl-bar';
+      bar.innerHTML = '<button type="button" class="dk-xl" aria-label="نزّل الجدول Excel" title="نزّل الجدول Excel">⬇ Excel</button>';
+      t.parentNode.insertBefore(bar, t);
+    });
+  }
+  let xlLib = null;
+  function loadXl() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlLib) {
+      xlLib = new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/xlsx-0.20.3.full.min.js';
+        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
+        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
+        document.head.appendChild(s);
+      });
+    }
+    return xlLib;
+  }
+  const NUM = /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+  // the table as he sees it: rows and parts hidden on the screen stay out, the pieces of a cell (a name and its small line) keep a
+  // space between them, a plain number becomes a number (a code like 11/26/300 or «12%» stays text, never a date)
+  function tableRows(t) {
+    const aoa = [];
+    for (const tr of t.rows) {
+      if (!tr.getClientRects().length) continue;
+      const row = [];
+      for (const c of tr.cells) {
+        if (!c.getClientRects().length) continue;
+        const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), parts = [];
+        let n;
+        while ((n = w.nextNode())) { if (n.parentElement && n.parentElement.getClientRects().length) parts.push(n.nodeValue); }
+        const v = parts.join(' ').replace(/\s+/g, ' ').trim(), x = v.replace(/−/g, '-');
+        row.push(NUM.test(x) ? Number(x.replace(/,/g, '')) : v);
+        for (let k = 1; k < (c.colSpan || 1); k++) row.push('');
+      }
+      aoa.push(row);
+    }
+    return aoa;
+  }
+  async function onXl(e) {
+    const b = e.target.closest && e.target.closest('.dk-xl');
+    if (!b) return;
+    const bar = b.closest('.dk-xl-bar'), t = bar && bar.nextElementSibling;
+    if (!t || t.tagName !== 'TABLE') return;
+    const panel = t.closest('section.card');
+    const title = ((panel && panel.querySelector('h2')) || {}).textContent || 'تقرير';
+    const clean = title.replace(/[\\/:*?"<>|[\]]/g, ' ').replace(/[\u{1F000}-\u{1FFFF}☀-➿️]/gu, '').replace(/\s+/g, ' ').trim() || 'تقرير';
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    b.disabled = true;
+    try {
+      const X = await loadXl();
+      const ws = X.utils.aoa_to_sheet(tableRows(t));
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, ws, clean.slice(0, 31));
+      wb.Workbook = { Views: [{ RTL: true }] };
+      X.writeFile(wb, `${clean} ${day}.xlsx`);
+    } catch (err) {
+      b.textContent = '⬇ Excel ✕';
+    } finally { b.disabled = false; }
+  }
+  let laterXl = false;
+  const queueXl = () => { if (laterXl) return; laterXl = true; requestAnimationFrame(() => { laterXl = false; addXl(); markPicked(); }); };
+
   function start() {
     apply();
+    document.addEventListener('click', onPick, true);
+    document.addEventListener('click', onXl);
+    const main = document.querySelector('main');
+    if (main) new MutationObserver(queueXl).observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     const mo = new MutationObserver(later);
     const watch = { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden', 'data-badge', 'style'] };
     const nav = document.querySelector('.bottomnav');

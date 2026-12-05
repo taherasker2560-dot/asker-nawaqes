@@ -1046,6 +1046,7 @@ window.AskerEN = {
   "التقارير": "Reports",
   "📊 التقارير": "📊 Reports",
   "البحث": "Search",
+  "نزّل الجدول Excel": "Download the table as Excel",
   "‹ التقارير": "‹ Reports",
   "الفلوس والربح": "Money and profit",
   "المبيعات والعملاء": "Sales and customers",
