@@ -116,6 +116,12 @@ function fakeBooks(){
     assert.equal(books.db.requests.length,1);assert.equal(books.db.requests[0].kind,'data');
     // «تحديث البرنامج» طلب لوحده
     await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');await page.click('.ag-item[data-path="7.0"]');
+    // طلب الداتا مستني فالصفحة بتسأل كل 15 ثانية: الزرار نفسه مايترسمش من جديد تحت إيد اللي بيدوس
+    await page.evaluate(()=>{document.querySelector('[data-refresh="program"]').agTag=1});
+    const vAbout=()=>books.db.calls.filter(c=>c==='GET /v_about').length,polls=vAbout();
+    for(let i=0;i<40&&vAbout()===polls;i++)await page.waitForTimeout(500);
+    assert.ok(vAbout()>polls,'الصفحة سألت تاني وهي مستنية');await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(()=>document.querySelector('[data-refresh="program"]').agTag),1,'نفس الزرار، مااترسمش من جديد');
     await page.click('[data-refresh="program"]');await page.waitForSelector('.ag-wait');
     assert.deepEqual(books.db.requests.map(r=>r.kind),['data','program']);
 
