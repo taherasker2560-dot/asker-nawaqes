@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#217bab">
+<title>أجزا</title>
+<link rel="icon" href="icons/arabic-192.png">
+<!-- أجزا (2026-12-06): البرنامج المجاني على الجهاز: قوايم فارما فلاي الـ8، وكل بند بيفتح نسخة من شاشة فارما فلاي على دفتر
+     أجزا (PostgreSQL على الجهاز، عن طريق /rest/v1). شغل السيستم (المدفوع) مستقل ومفتوح من «شغلنا (السيستم)». -->
+<link rel="stylesheet" href="ar/bars.css?v=20261206a">
+<link rel="stylesheet" href="agza/app/agza.css?v=20261206a">
+</head>
+<body>
+<div id="login" class="ag-login hidden">
+  <form id="loginForm" class="ag-card" autocomplete="on">
+    <img src="icons/arabic-192.png" alt="" class="ag-logo">
+    <h1>أجزا</h1>
+    <p class="ag-muted">الدخول على البرنامج</p>
+    <label>اسم المستخدم<input id="loginUser" name="username" autocomplete="username" dir="ltr" required></label>
+    <label>كلمة السر<input id="loginPass" name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+    <p id="loginErr" class="ag-err" role="alert"></p>
+    <button type="submit" class="ag-main">دخول</button>
+  </form>
+</div>
+
+<div id="app" class="ag-app hidden">
+  <header class="ag-top">
+    <div class="ag-title"><img src="icons/arabic-96.png" alt=""><b>أجزا</b><span id="pharmacyName" class="ag-pharmacy"></span></div>
+    <nav id="menubar" class="ag-menubar" role="menubar" aria-label="القوايم"></nav>
+  </header>
+  <main id="desk" class="ag-desk">
+    <section id="welcome" class="ag-welcome">
+      <h2 id="welcomeHi"></h2>
+      <p class="ag-muted">اختار من القوايم اللي فوق: نفس قوايم فارما فلاي ونفس اختصاراتها.</p>
+      <div id="welcomeData" class="ag-facts"></div>
+    </section>
+    <div id="windows"></div>
+  </main>
+  <footer class="ag-status">
+    <span id="stUser"></span>
+    <span id="stData"></span>
+    <span class="ag-tag">نسخة تجربة</span>
+    <a id="systemLink" href="#" class="ag-system">شغلنا (السيستم) ↗</a>
+  </footer>
+  <p class="agza-sign" dir="ltr"><i></i><span>Agza<b>tm</b></span><i></i></p>
+</div>
+<script src="agza/app/agza.js?v=20261206a"></script>
+</body>
+</html>

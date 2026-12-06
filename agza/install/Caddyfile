@@ -1,0 +1,27 @@
+# أجزا (2026-12-06): بوابة البرنامج على الجهاز (Caddy)
+#   /rest/v1/*  ← PostgREST (الدفتر)
+#   /           ← agza.html (البرنامج بقوايم فارما فلاي)
+#   الباقي      ← صفحات الريبو زي ما هي (نفس النسخة اللي على GitHub Pages)
+# AGZA_BIND=127.0.0.1: الجهاز ده بس. http:// = من غير شهادات، Caddy مابيسطّبش حاجة على الويندوز.
+# admin off: البرنامج القديم «صيدلية عسكر» شغال بـ Caddy تاني على نفس الجهاز (8080)، والاتنين مايتخانقوش على بورت الإدارة.
+{
+	admin off
+}
+http://:{$AGZA_PORT:8090} {
+	bind {$AGZA_BIND:127.0.0.1}
+	encode gzip
+	handle_path /rest/v1/* {
+		reverse_proxy {$AGZA_POSTGREST:127.0.0.1:3010}
+	}
+	@private path /.git /.git/* /agza/install/* /agza/db/* /agza/import/* /agza/tests/* /agza/tools/*
+	handle @private {
+		respond 404
+	}
+	handle {
+		redir / /agza.html
+		root * {$AGZA_WEB_DIR:D:/AskerTrial/agza-web}
+		# المتصفح يتأكد من الصفحات كل مرة (304 لو ماتغيرتش): بعد أي تحديث الجديد بيظهر على طول
+		header Cache-Control "no-cache"
+		file_server
+	}
+}

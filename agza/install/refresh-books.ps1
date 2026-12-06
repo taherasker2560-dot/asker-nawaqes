@@ -1,0 +1,179 @@
+﻿<#
+  أجزا (2026-12-06): تحديث دفتر التجربة على اللاب من نسخة فارما فلاي اللي على اللاب (PharmaYaqez_Live، للقراية بس).
+  بيبني قاعدة جديدة (asker_next) من الصفر: الجداول، اليوزرات من القاعدة الحالية، نقل كل التاريخ، المقارنة بفارما فلاي،
+  وبعدين يبدّلها مكان القاعدة الحالية في عملية واحدة (يا الاتنين يتغيروا يا ولا واحد)، والقديمة بتفضل asker_prev لحد التحديث الجاي.
+  لو أي خطوة فشلت: القاعدة الحالية زي ما هي، والسبب في اللوج وفي «عن البرنامج». ولو التبديل اتقطع في النص (النور قطع)، أول
+  التحديث الجاي بيرجّع asker_prev مكانها.
+  بيشتغل لوحده كل ليلة (PharmaYaqez_Agza_Nightly)، ومن زرار «حدّث الداتا دلوقتي» (watch-books.ps1 بيشغّله).
+  مابيكتبش في فارما فلاي ولا في SQL Server خالص. وهو شغال بيمسك قفل الهَب (Hub\out\.lock) وقت النسخ بس (دقيقة أو اتنين)، فتحديث
+  السيستم اللي كل 10 دقايق بيستنى دورة واحدة بالكتير ومابيتقاطعوش أبدًا.
+#>
+param(
+  [string]$Requests = '',   # أرقام طلبات «حدّث دلوقتي» اللي التحديث ده بيخدمها: «12,13» (watch-books.ps1)
+  [string]$From = ''        # للتجربة بإيدي بس: «import» = يكمّل من النقل على asker_next اللي فضلت من مرة فشلت بعد الربط
+)
+$ReqIds = @($Requests -split '[,\s]+' | Where-Object { $_ -match '^\d+$' })
+. (Join-Path $PSScriptRoot 'books.ps1')
+$t0 = Get-Date
+$Next = 'asker_next'; $Cur = 'asker'; $Prev = 'asker_prev'
+$HubLock = 'D:\pharmayaqez\Hub\out\.lock'
+
+# تحديث واحد بس في نفس الوقت (watch-books.ps1 بيشوف القفل ده كمان)
+$lockFile = Join-Path $Root 'agza-refresh.lock'
+try { $myLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
+catch { Log 'تحديث تاني شغال دلوقتي: خرجت'; exit 3 }
+
+try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
+
+function Get-DbExists([string]$db) { "$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = '$db'")".Trim() -eq '1' }
+function Close-Db([string]$db) {
+  Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$db' and pid <> pg_backend_pid()" | Out-Null
+}
+# الدفتر الحالي اتشال والقديم موجود (تبديل اتقطع قبل كده): القديم يرجع مكانه
+function Repair-Books {
+  if (-not (Get-DbExists $Cur) -and (Get-DbExists $Prev)) {
+    Invoke-Sql 'postgres' "alter database $Prev rename to $Cur;`nalter database $Cur with allow_connections true;" | Out-Null
+    Log 'الدفتر الحالي كان ناقص: رجّعت اللي قبله مكانه'
+  }
+  if (Get-DbExists $Cur) { Invoke-Sql 'postgres' "alter database $Cur with allow_connections true" | Out-Null }
+}
+function Mark-Failed([string]$why) {
+  if (-not $ReqIds.Count -or -not (Get-DbExists $Cur)) { return }
+  $ids = ($ReqIds | ForEach-Object { [long]$_ }) -join ','
+  $msg = ('فشل: ' + $why); if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) + '…' }
+  try { Invoke-Sql $Cur ("update ph.refresh_requests set done_at = now(), result = '" + $msg.Replace("'", "''") + "' where id in ($ids) and done_at is null") | Out-Null } catch {}
+}
+
+$swapped = $false
+try {
+  Log '— تحديث الدفتر من نسخة فارما فلاي اللي على اللاب —'
+  Start-Postgres
+  Repair-Books
+  $src = $(if (Get-DbExists $Cur) { $Cur } elseif (Get-DbExists $Prev) { $Prev } else { '' })   # اليوزرات واسم الصيدلية من هنا
+
+  if ($From -eq 'import') {
+    if (-not (Get-DbExists $Next)) { throw "مفيش $Next أكمّل منها" }
+    Log "بكمّل من النقل على $Next"
+  } else {
+    # 1) قاعدة جديدة فاضية + الجداول + التعديلات
+    if (Get-DbExists $Next) { Invoke-Sql 'postgres' "drop database $Next with (force)" | Out-Null }
+    Invoke-Sql 'postgres' "create database $Next" | Out-Null
+    foreach ($f in (Get-ChildItem (Join-Path $Agza 'db') -Filter '*.sql' | Where-Object { $_.Name -match '^\d\d-' } | Sort-Object Name)) { Invoke-PsqlFile $Next $f.FullName }
+    Invoke-Migrations $Next
+    Log 'الجداول جاهزة'
+
+    # 2) إعدادات الصيدلية. سر التوكن من ملفات الأسرار في ملف مؤقت بيتمسح على طول، والغلط هنا رسالته ثابتة (psql بيطبع السطر الغلط)
+    $name = 'صيدلية عسكر'
+    if ($src) { try { $n = "$(Invoke-Sql $src 'select pharmacy_name from ph.settings limit 1')".Trim(); if ($n) { $name = $n } } catch {} }
+    $jwt = (Get-Content (Join-Path $Secrets 'jwt_secret.txt') -Raw).Trim()
+    $tmp = Join-Path $Secrets ('init-' + $PID + '.tmp.sql')
+    try {
+      [IO.File]::WriteAllText($tmp, @"
+insert into auth.config values ('jwt_secret', '$($jwt.Replace("'", "''"))');
+insert into ph.settings (pharmacy_name) values ('$($name.Replace("'", "''"))');
+insert into ph.branches (name) values ('الفرع الرئيسي');
+insert into ph.cash_accounts (branch_id, name, kind) values (1, 'درج 1', 'drawer'), (1, 'الخزنة', 'safe'), (1, 'فيزا', 'bank'), (1, 'محفظة', 'wallet');
+insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا', 3), ('wallet', 'محفظة', 4), ('instapay', 'InstaPay', 4), ('credit', 'آجل', null);
+"@, $utf8NoBom)
+      try { Invoke-PsqlFile $Next $tmp } catch { throw 'إعدادات الصيدلية مااتكتبتش في الدفتر الجديد' }
+    } finally { Remove-Item $tmp -ErrorAction SilentlyContinue; $jwt = $null }
+
+    # 3) اليوزرات زي ما هي (كلمات السر متشفرة). الغلط هنا رسالته ثابتة: psql ممكن يطبع الصف (فيه الكلمة المتشفرة)
+    if ($src) {
+      $dump = Join-Path $Secrets ('users-' + $PID + '.tmp.sql')
+      try {
+        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $src --data-only --table=auth.users --table=ph.staff -f " + (Q $dump))
+        if ($r.Code -ne 0) { throw 'اليوزرات مااتنسختش من الدفتر الحالي' }
+        try { Invoke-PsqlFile $Next $dump } catch { throw 'اليوزرات مادخلتش الدفتر الجديد' }
+      } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
+    }
+    Invoke-Sql $Next "update ph.staff set name = replace(name, 'د. ', 'م. ') where name like 'د. طاهر%'" | Out-Null
+    $users = "$(Invoke-Sql $Next 'select count(*) from auth.users')".Trim()
+    Log "اليوزرات: $users"
+    if ($users -eq '0') { Log 'تنبيه: مفيش يوزر: الدخول هيحتاج أول يوزر (auth.bootstrap_owner)' }
+
+    # 4) نسخ جداول فارما فلاي (وقفل الهَب ماسكه عشان الاستعادة اللي كل 10 دقايق ماتبدأش في النص)
+    $hub = $null
+    $until = (Get-Date).AddMinutes(25)
+    while (-not $hub) {
+      try { $hub = [IO.File]::Open($HubLock, 'OpenOrCreate', 'ReadWrite', 'None') }
+      catch {
+        if ((Get-Date) -gt $until) { throw 'تحديث السيستم (الهَب) فضل شغال 25 دقيقة: هحاول المرة الجاية' }
+        Start-Sleep -Seconds 15
+      }
+    }
+    try {
+      Log 'بنسخ جداول فارما فلاي…'
+      $r = Invoke-Exe 'powershell.exe' ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (Q (Join-Path $Agza 'import\copy-pharmafly.ps1')) +
+        ' -PgBin ' + (Q $PgBin) + " -PgPort $PgPort -PgDb $Next")
+      $lines = @($r.Out -split "`r?`n" | Where-Object { $_ })
+      foreach ($l in ($lines | Where-Object { $_ -match '^(FAIL|copied)' })) { Log $l }
+      if ($r.Code -ne 0) { throw ('النسخ من فارما فلاي فشل: ' + ((@($lines | Select-Object -Last 2) + $r.Err.Trim()) -join ' | ')) }
+    } finally { $hub.Close() }
+
+    # 5) الربط (pf_raw → stage)
+    Invoke-PsqlFile $Next (Join-Path $Agza 'import\pharmafly-to-stage.sql')
+  }
+
+  # 5ب) النقل. (الـ SQL في متغير بعلامة ' : علامات " جوه $(...) جوه "..." بتتقطع في PowerShell 5.1)
+  $q = 'select to_char(max("ztime"), ''YYYY-MM-DD HH24:MI:SS'') from pf_raw."posTickets" where "ztime" < now() + interval ''1 day'''
+  $dataAt = "$(Invoke-Sql $Next $q)".Trim()
+  if (-not $dataAt) { throw 'نسخة فارما فلاي مفيهاش تذاكر' }
+  Log "آخر حركة في النسخة: $dataAt"
+  Invoke-Sql $Next "select ph.import_history('pharmafly $dataAt', least(now(), timestamp '$dataAt' + interval '1 hour'))" | Out-Null
+  Log 'النقل خلص'
+
+  # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
+  $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"
+  $cmp = $json | ConvertFrom-Json
+  & (Join-Path $PSScriptRoot 'compare-report.ps1') -Json $json -DataAt $dataAt | Out-Null
+  Log ('المقارنة: التاريخ لوحده ماوصلش في {0} صنف و{1} عميل (النقل سوّاهم)، الموردين مختلفين {2}' -f $cmp.stock.fixed_from_history, $cmp.customers.fixed_from_history, $cmp.suppliers.differ)
+
+  # 7) الفحص الذاتي، وشيل النسخة الخام
+  $bad = "$(Invoke-Sql $Next "select check_name from ph.health_run() where not ok")".Trim()
+  if ($bad) { Log ('الفحص الذاتي: ' + ($bad -replace "`r?`n", '، ')) } else { Log 'الفحص الذاتي سليم' }
+  Invoke-Sql $Next 'drop schema pf_raw cascade' | Out-Null
+  Invoke-Sql $Next 'vacuum analyze' | Out-Null
+
+  # 8) التبديل
+  # (أ) قبل ما الـ API يقف: مسح الليلة اللي قبلها (بياخد وقت)، ولو الحالي موجود بس (asker_prev عمرها ماتتمسح والحالي ناقص)
+  if ((Get-DbExists $Prev) -and (Get-DbExists $Cur)) { Invoke-Sql 'postgres' "drop database $Prev with (force)" | Out-Null }
+  # (ب) الـ API يقف (watch-books.ps1 مابيقومهوش وقفل التحديث ممسوك)، فمفيش طلبات جديدة تتسجل في الحالي
+  Stop-Ours 'postgrest'
+  # (ج) طلبات التحديث بتتنقل للجديد، وطلبات الداتا اللي مستنية (بتاعة الزرار أو اللي اتطلبت وأنا شغال) تتعلّم «تم» هناك بس
+  $hasCur = Get-DbExists $Cur
+  if ($hasCur -and "$(Invoke-Sql $Cur "select to_regclass('ph.refresh_requests') is not null")".Trim() -eq 't') {
+    $dump = Join-Path $env:TEMP ('agza-req-' + $PID + '.sql')
+    try {
+      $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Cur --data-only --table=ph.refresh_requests -f " + (Q $dump))
+      if ($r.Code -eq 0) { Invoke-PsqlFile $Next $dump } else { Log 'طلبات التحديث القديمة مااتنقلتش' }
+    } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
+  }
+  Invoke-Sql $Next ("update ph.refresh_requests set done_at = now(), result = 'تم: الداتا لحد " + $dataAt + "' where kind = 'data' and done_at is null") | Out-Null
+  # (د) التبديل نفسه: محدش يقدر يدخل الحالي، اللي جوه يخرج، والاسمين يتغيروا في عملية واحدة (يا الاتنين يا ولا واحد)
+  $wait = "do `$`$ begin for i in 1..100 loop exit when not exists (select 1 from pg_stat_activity where datname in ('$Cur', '$Next') and pid <> pg_backend_pid()); perform pg_sleep(0.1); end loop; end `$`$;"
+  if ($hasCur) {
+    Invoke-Sql 'postgres' (@(
+      "alter database $Cur with allow_connections false;",
+      "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$Cur', '$Next') and pid <> pg_backend_pid();",
+      $wait, 'begin;', "alter database $Cur rename to $Prev;", "alter database $Next rename to $Cur;", 'commit;',
+      "alter database $Prev with allow_connections true;") -join "`n") | Out-Null
+  } else {
+    Invoke-Sql 'postgres' (@("select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$Next' and pid <> pg_backend_pid();",
+      $wait, "alter database $Next rename to $Cur;") -join "`n") | Out-Null
+  }
+  $swapped = $true
+  Start-Api
+  Log ('خلص في {0:N0} دقيقة: الداتا لحد {1}' -f ((Get-Date) - $t0).TotalMinutes, $dataAt)
+  exit 0
+} catch {
+  $why = $_.Exception.Message
+  Log "فشل: $why"
+  # asker_next بتفضل للكشف (وبتتمسح أول التحديث الجاي). الحالي يرجع يقبل اتصالات، ولو ناقص يرجع اللي قبله
+  try { Repair-Books; Mark-Failed $why } catch { Log ('وأنا بنضّف: ' + $_.Exception.Message) }
+  try { Start-Api } catch {}
+  exit 1
+} finally {
+  $myLock.Close()
+  Remove-Item $script:sqlTmp -ErrorAction SilentlyContinue
+}

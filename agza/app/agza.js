@@ -1,0 +1,326 @@
+/* أجزا (2026-12-06): البرنامج المجاني على الجهاز. قوايم فارما فلاي الـ8 (الأسماء والاختصارات من PHARMAFLY_MAP.md)، وكل بند
+   بيفتح شباك باسمه: نسخة من شاشة فارما فلاي على دفتر أجزا. الشاشات بتتبني مرحلة مرحلة؛ اللي لسه بيقول هتيجي في أنهي مرحلة.
+   شغل السيستم (المدفوع) مش هنا: مستقل، ومفتوح من «شغلنا (السيستم)». الكلام مع الدفتر: PostgREST على نفس الجهاز (/rest/v1). */
+(function () {
+  'use strict';
+  var API = '/rest/v1';
+  var KEY = 'agza.session';
+  var SYSTEM_URL = 'https://taherasker2560-dot.github.io/asker-nawaqes/asker-nawaqes-arabic.html?desk=1';
+  var PHASE = {
+    3: 'المرحلة 3: الأصناف والمبيعات والمشتريات',
+    4: 'المرحلة 4: معاملات النقدية',
+    5: 'المرحلة 5: التقارير والأدوات والملفات'
+  };
+
+  // [الاسم، الاختصار، المرحلة] أو {sub: [...]} للقايمة الفرعية، أو '-' فاصل. المرحلة 0 = شغال دلوقتي (act).
+  var MENUS = [
+    { name: 'ملفات', items: [
+      ['اعدادات فلاى', '', 5], ['برنامج المستخدمين', '', 5],
+      { name: 'الموظفين', sub: [['كروت الموظفين', '', 5], ['أنواع الوظائف', '', 5], ['كروت مندوبين التوصيل', '', 5]] },
+      ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', '', 5], '-',
+      ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', '', 0, 'logout']] },
+    { name: 'الأصناف', items: [
+      ['برنامج تعريف الأصناف', 'Ctrl+I', 3],
+      { name: 'مجموعات التصنيف', sub: [['الأساسي', '', 3], ['الفرعي', '', 3], ['بدائل الأصناف', '', 3]] },
+      ['جرد المخزون', 'Ctrl+U', 3], ['تعديل المخزون', 'Ctrl+B', 3], ['حساب معدل استهلاك صنف', 'Ctrl+J', 3],
+      ['عمليات تبادل البضائع', 'Ctrl+K', 3],
+      { name: 'المخازن', sub: [['بيانات المخازن', '', 3], ['تحويل بين المخازن', '', 3]] },
+      { name: 'عمليات أخرى', sub: [['أعدادات الأصناف سريعة البيع', '', 3], ['عروض وتخفيضات', '', 3], ['ضريبة القيمة المضافة', '', 3]] }] },
+    { name: 'مبيعات', items: [
+      ['تسجيل مبيعات', 'Ctrl+S', 3], ['تسجيل مرتجعات', 'Ctrl+R', 3],
+      { name: 'كروت العملاء', sub: [['آجلون', 'Ctrl+Z', 3], ['توصيل طلبات', 'Ctrl+H', 3]] },
+      ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3], ['متابعة المبيعات', 'Ctrl+M', 3],
+      ['حجز بضائع من عميل', '', 3], ['عرض أسعار', '', 3]] },
+    { name: 'مشتريات', items: [
+      ['فواتير مشتريات', 'Ctrl+P', 3], ['مرتجع مشتريات', '', 3], ['كروت الموردين', 'Ctrl+O', 3]] },
+    { name: 'معاملات النقدية', items: [
+      ['تسليم خزينة النقدية', 'Ctrl+D', 4], ['متابعة خزينة النقدية', 'Ctrl+F', 4],
+      { name: 'مدفوعات نقدية', sub: [['سداد مشتريات', '', 4], ['متنوعة', '', 4]] },
+      { name: 'استلام نقدية', sub: [['مبيعات آجلة', '', 4], ['متنوعة', '', 4]] },
+      ['تعريف مجالات المصروفات والمقبوضات', '', 4], ['تحويل نقدية بين الحسابات', '', 4], ['نتيجة الشيكات', '', 4],
+      ['الحسابات النقدية والبنوك', '', 4]] },
+    { name: 'أدوات', items: [
+      ['الآلة الحاسبة', '', 5], ['مفكرة الأحوال', '', 5], ['قائمة المهام', '', 5], ['دليل التليفونات', '', 5],
+      ['اضافة ملاحظات لتقرير النواقص', '', 5], ['انهاء الفترة المالية', '', 5], ['ادوات ادارية للصيانة', '', 5]] },
+    { name: 'تقارير', items: [
+      ['تقارير المبيعات', 'Ctrl+F2', 5], ['تقارير المشتريات', '', 5], ['تقرير النواقص', 'Ctrl+F3', 5],
+      ['تقرير انتهاء الصلاحية', 'Ctrl+F7', 5], ['تقرير المخزون', 'F7', 5], ['المشتريات بالنسبة للمبيعات', '', 5],
+      ['حساب المكسب والخسارة', '', 5], ['أصناف لم تباع منذ…؟', 'Ctrl+F9', 5], ['تقرير الأصناف', '', 5],
+      ['تقرير أرباح المبيعات', 'Shift+F3', 5], ['تقرير حركة الأصناف', 'Shift+F4', 5], ['تقرير المخزون في وقت قديم', '', 5],
+      ['تقرير المصروفات والإيرادات', '', 5], ['رسومات بيانية', '', 5]] },
+    { name: 'مساعدة', items: [['تحديث البرنامج', '', 0, 'update'], ['عن البرنامج', '', 0, 'about']] }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var session = null;
+  var about = null;
+  var openMenu = -1;
+  var keys = {};          // 'ctrl+s' → البند
+  var pollTimer = 0;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function num(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function when(t) {
+    if (!t) return '—';
+    var d = new Date(t);
+    if (isNaN(d)) return String(t);
+    var p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  // ------------------------------------------------------------------ الدفتر (PostgREST)
+  function call(path, opts) {
+    opts = opts || {};
+    var h = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (session && session.token) h.Authorization = 'Bearer ' + session.token;
+    return fetch(API + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = null;
+          try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+          if (r.status === 401 && path !== '/rpc/login') { logout('الدخول خلص: ادخل تاني'); throw new Error('401'); }
+          if (!r.ok) throw new Error((j && (j.error || j.message)) || ('الدفتر رد بـ ' + r.status));
+          return j;
+        });
+      }, function () { throw new Error('الدفتر مش بيرد: البرنامج شغال على الجهاز ده؟'); });
+  }
+
+  // ------------------------------------------------------------------ الدخول
+  function showLogin(msg) {
+    $('app').classList.add('hidden');
+    $('login').classList.remove('hidden');
+    $('loginErr').textContent = msg || '';
+    setTimeout(function () { ($('loginUser').value ? $('loginPass') : $('loginUser')).focus(); }, 0);
+  }
+  function logout(msg) {
+    session = null;
+    try { localStorage.removeItem(KEY); } catch (e) { /* مفيش تخزين */ }
+    clearInterval(pollTimer);
+    closeMenus();
+    $('windows').innerHTML = '';
+    showLogin(msg);
+  }
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var u = $('loginUser').value.trim(), p = $('loginPass').value;
+    $('loginErr').textContent = '';
+    call('/rpc/login', { method: 'POST', body: { username: u, password: p } }).then(function (r) {
+      if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط');
+      session = { token: r.token, name: r.name, role: r.role, username: u };
+      try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
+      $('loginPass').value = '';
+      start();
+    }).catch(function (er) { $('loginErr').textContent = er.message; $('loginPass').select(); });
+  });
+
+  // ------------------------------------------------------------------ القوايم
+  function flat(items, out) {
+    items.forEach(function (it) {
+      if (it === '-') return;
+      if (it.sub) flat(it.sub, out); else out.push(it);
+    });
+    return out;
+  }
+  function keyName(e) {
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
+    if (e.code && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3).toLowerCase();   // الحروف بالكيبورد العربي كمان
+    return (e.ctrlKey ? 'ctrl+' : '') + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + k;
+  }
+  function itemHtml(it, mi, path) {
+    if (it === '-') return '<div class="ag-sep" role="separator"></div>';
+    if (it.sub) {
+      return '<div class="ag-sub" role="none"><button type="button" role="menuitem" aria-haspopup="true" class="ag-item ag-has-sub">' +
+        '<span>' + esc(it.name) + '</span><i>‹</i></button><div class="ag-drop ag-drop-sub" role="menu">' +
+        it.sub.map(function (s, si) { return itemHtml(s, mi, path + '.' + si); }).join('') + '</div></div>';
+    }
+    return '<button type="button" role="menuitem" class="ag-item" data-path="' + path + '"><span>' + esc(it[0]) + '</span>' +
+      (it[1] ? '<kbd dir="ltr">' + esc(it[1]) + '</kbd>' : '') + '</button>';
+  }
+  function findPath(path) {
+    var parts = path.split('.').map(Number);
+    var it = MENUS[parts[0]].items[parts[1]];
+    if (parts.length > 2) it = it.sub[parts[2]];
+    return it;
+  }
+  function buildMenus() {
+    $('menubar').innerHTML = MENUS.map(function (m, mi) {
+      return '<div class="ag-menu" data-menu="' + mi + '"><button type="button" class="ag-menu-btn" role="menuitem" aria-haspopup="true" aria-expanded="false">' +
+        esc(m.name) + '</button><div class="ag-drop" role="menu">' +
+        m.items.map(function (it, ii) { return itemHtml(it, mi, mi + '.' + ii); }).join('') + '</div></div>';
+    }).join('');
+    keys = {};
+    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1]) keys[it[1].toLowerCase()] = it; }); });
+  }
+  function closeMenus() {
+    openMenu = -1;
+    Array.prototype.forEach.call(document.querySelectorAll('.ag-menu'), function (el) {
+      el.classList.remove('open');
+      el.querySelector('.ag-menu-btn').setAttribute('aria-expanded', 'false');
+    });
+  }
+  function showMenu(mi, focusFirst) {
+    closeMenus();
+    var el = document.querySelector('.ag-menu[data-menu="' + mi + '"]');
+    if (!el) return;
+    openMenu = mi;
+    el.classList.add('open');
+    el.querySelector('.ag-menu-btn').setAttribute('aria-expanded', 'true');
+    if (focusFirst) { var f = el.querySelector('.ag-drop .ag-item'); if (f) f.focus(); }
+  }
+  $('menubar').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('ag-menu-btn')) {
+      var mi = +b.parentNode.getAttribute('data-menu');
+      if (openMenu === mi) closeMenus(); else showMenu(mi, false);
+      return;
+    }
+    if (b.classList.contains('ag-has-sub')) { b.parentNode.classList.toggle('open'); return; }
+    if (b.dataset.path) { closeMenus(); run(findPath(b.dataset.path)); }
+  });
+  $('menubar').addEventListener('mouseover', function (e) {
+    var m = e.target.closest('.ag-menu');
+    if (m && openMenu >= 0 && +m.getAttribute('data-menu') !== openMenu) showMenu(+m.getAttribute('data-menu'), false);
+  });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.ag-menubar')) closeMenus(); });
+
+  // ------------------------------------------------------------------ الشبابيك
+  function run(it) {
+    if (it[2] === 0) {
+      if (it[3] === 'logout' || it[3] === 'switch') { logout(it[3] === 'switch' ? 'ادخل باسم المستخدم التاني' : ''); return; }
+      if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
+      if (it[3] === 'update') { openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
+    }
+    openWindow(it[0], '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي لسه</p>' +
+      '<p>هتبقى نسخة من شاشة فارما فلاي «' + esc(it[0]) + '»' + (it[1] ? ' (<kbd dir="ltr">' + esc(it[1]) + '</kbd>)' : '') +
+      ': نفس الشكل والخانات والاختصارات، على دفتر أجزا.</p><p class="ag-muted">' + esc(PHASE[it[2]] || '') + '</p></div>', 'soon');
+  }
+  function openWindow(title, html, kind) {
+    $('welcome').classList.add('hidden');
+    $('windows').innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
+      '<div class="ag-win-bar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="قفل">×</button></div>' +
+      '<div class="ag-win-body">' + html + '</div></section>';
+    $('windows').querySelector('.ag-close').addEventListener('click', closeWindow);
+    var btn = $('windows').querySelector('[data-refresh]');
+    if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+  }
+  function closeWindow() {
+    $('windows').innerHTML = '';
+    $('welcome').classList.remove('hidden');
+  }
+  function current() { var w = $('windows').querySelector('.ag-win'); return w ? w.getAttribute('data-kind') : ''; }
+
+  // ------------------------------------------------------------------ عن البرنامج / التحديث
+  function pending(kind) { return ((about && about.pending) || []).filter(function (p) { return p.kind === kind; })[0]; }
+  function lastDoneHtml(kind) {
+    var d = about && about.last_done;
+    if (!d || d.kind !== kind) return '';
+    var bad = /^فشل/.test(d.result || '');
+    return '<p class="' + (bad ? 'ag-err' : 'ag-ok') + '">آخر مرة (' + esc(when(d.done_at)) + '): ' + esc(d.result) + '</p>';
+  }
+  function refreshButton(kind, label) {
+    var p = pending(kind);
+    if (p) {
+      return '<p class="ag-wait">' + (p.state === 'شغال' ? 'شغال دلوقتي… (دقايق، والبرنامج بيفضل شغال عادي)' : 'اتطلب ' + esc(when(p.asked_at)) + ': هيبدأ في خلال دقيقتين') + '</p>';
+    }
+    return '<button type="button" class="ag-main" data-refresh="' + kind + '">' + esc(label) + '</button>';
+  }
+  function cell(n) { return '<td class="' + (Number(n) ? 'ag-bad' : 'ag-good') + '">' + num(n) + '</td>'; }
+  function aboutHtml() {
+    var a = about || {};
+    var imp = a.last_import || {}, cmp = a.last_compare || {}, s = cmp.summary || {};
+    var st = s.stock || {}, cu = s.customers || {}, su = s.suppliers || {};
+    var data = cmp.data_at || (imp.source || '').replace(/^pharmafly\s*/, '');
+    return '<div class="ag-about">' +
+      '<p><b>أجزا</b>: البرنامج بقوايم فارما فلاي على دفتره هو. نسخة تجربة على اللاب جنب فارما فلاي.</p>' +
+      '<div class="ag-facts">' +
+        '<div><span>الداتا لحد</span><b dir="ltr">' + esc(when(data)) + '</b></div>' +
+        '<div><span>اتنقلت من فارما فلاي</span><b dir="ltr">' + esc(when(imp.finished_at || imp.started_at)) + '</b></div>' +
+        '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(when(a.last_sale_at)) + '</b></div>' +
+      '</div>' +
+      // الرصيد والعملاء بيتسوّوا على فارما فلاي في آخر النقل: الفرق الحقيقي هو «التاريخ لوحده ماوصلش» (اللي المرحلة 2 بتقفله)،
+      // و«بعد التسوية» فحص إن التسوية اشتغلت. الموردين مابيتسوّوش: الفرق ظاهر زي ما هو.
+      (cmp.summary ? '<h3>المقارنة بفارما فلاي</h3><table class="ag-table"><thead><tr><th></th><th>اتقارن</th>' +
+        '<th>التاريخ لوحده ماوصلش</th><th>بعد التسوية</th></tr></thead><tbody>' +
+        '<tr><td>رصيد الأصناف</td><td>' + num(st.items) + '</td>' + cell(st.fixed_from_history) + cell(st.differ) + '</tr>' +
+        '<tr><td>حسابات العملاء</td><td>' + num(cu.customers) + '</td>' + cell(cu.fixed_from_history) + cell(cu.differ) + '</tr>' +
+        '<tr><td>حسابات الموردين</td><td>' + num(su.suppliers) + '</td>' + cell(su.differ) + '<td class="ag-muted">مابتتسوّاش</td></tr>' +
+        '<tr><td>الخزنة</td><td colspan="3" class="ag-muted">' + esc(s.cash || '') + '</td></tr>' +
+        '</tbody></table><p class="ag-muted">«التاريخ لوحده ماوصلش» = كام صنف أو حساب، لما الدفتر عاد كل الحركات، ماوصلش لرقم فارما فلاي والنقل سوّاه. ده اللي المرحلة 2 بتقفله.</p>' +
+        '<p class="ag-muted">التفاصيل في تقرير المقارنة على اللاب: <bdi dir="ltr">D:\\pharmayaqez\\Reports\\AgzaCompare_' + esc(when(cmp.at).slice(0, 10)) + '.md</bdi></p>' : '<p class="ag-muted">لسه مفيش مقارنة.</p>') +
+      '<h3>تحديث الداتا من فارما فلاي</h3><p class="ag-muted">بيتعمل لوحده كل ليلة بعد القفلة. لو عايز آخر داتا دلوقتي:</p>' +
+      refreshButton('data', 'حدّث الداتا من فارما فلاي دلوقتي') + lastDoneHtml('data') + '</div>';
+  }
+  function updateHtml() {
+    return '<div class="ag-about"><p>بيجيب آخر نسخة من البرنامج (الشاشات اللي اتبنت جديد)، والدفتر زي ما هو.</p>' +
+      refreshButton('program', 'حدّث البرنامج') + lastDoneHtml('program') + '</div>';
+  }
+  function askRefresh(kind, btn) {
+    btn.disabled = true;
+    call('/rpc/request_refresh', { method: 'POST', body: { p_kind: kind } })
+      .then(loadAbout)
+      .catch(function (e) { btn.disabled = false; btn.insertAdjacentHTML('afterend', '<p class="ag-err">' + esc(e.message) + '</p>'); });
+  }
+  function rerender() {
+    var k = current();
+    if (k === 'about') $('windows').querySelector('.ag-win-body').innerHTML = aboutHtml();
+    if (k === 'update') $('windows').querySelector('.ag-win-body').innerHTML = updateHtml();
+    var btn = $('windows').querySelector('[data-refresh]');
+    if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+  }
+  function loadAbout() {
+    return call('/v_about?select=*').then(function (rows) {
+      about = (rows && rows[0]) || {};
+      var cmp = about.last_compare || {}, imp = about.last_import || {};
+      var data = cmp.data_at || (imp.source || '').replace(/^pharmafly\s*/, '');
+      $('stData').innerHTML = 'الداتا لحد: <bdi dir="ltr">' + esc(when(data)) + '</bdi>';
+      $('welcomeData').innerHTML = '<div><span>الداتا من فارما فلاي لحد</span><b dir="ltr">' + esc(when(data)) + '</b></div>' +
+        '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(when(about.last_sale_at)) + '</b></div>';
+      rerender();
+      clearInterval(pollTimer);
+      if ((about.pending || []).length) pollTimer = setInterval(loadAbout, 15000);
+    }).catch(function (e) { if (e.message !== '401') $('stData').textContent = e.message; });
+  }
+
+  // ------------------------------------------------------------------ الكيبورد: نفس اختصارات فارما فلاي
+  document.addEventListener('keydown', function (e) {
+    if ($('app').classList.contains('hidden')) return;
+    var k = keyName(e);
+    if (keys[k]) { e.preventDefault(); closeMenus(); run(keys[k]); return; }
+    if (k === 'escape') {
+      if (openMenu >= 0) { closeMenus(); e.preventDefault(); } else if (current()) { closeWindow(); e.preventDefault(); }
+      return;
+    }
+    if (openMenu >= 0 && (k === 'arrowleft' || k === 'arrowright')) {     // RTL: الشمال = القايمة اللي بعدها
+      e.preventDefault();
+      showMenu((openMenu + (k === 'arrowleft' ? 1 : MENUS.length - 1)) % MENUS.length, true);
+      return;
+    }
+    if (openMenu >= 0 && (k === 'arrowdown' || k === 'arrowup')) {
+      e.preventDefault();
+      var list = Array.prototype.slice.call(document.querySelectorAll('.ag-menu.open > .ag-drop > .ag-item, .ag-menu.open > .ag-drop > .ag-sub > .ag-item'));
+      var i = list.indexOf(document.activeElement);
+      i = i < 0 ? 0 : (i + (k === 'arrowdown' ? 1 : list.length - 1)) % list.length;
+      if (list[i]) list[i].focus();
+    }
+  });
+
+  // ------------------------------------------------------------------ البداية
+  function start() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    $('stUser').textContent = session.name || session.username || '';
+    $('welcomeHi').textContent = 'أهلًا ' + (session.name || '');
+    loadAbout();
+    call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
+  }
+  $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });
+
+  buildMenus();
+  try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
+  if (session && session.token) start(); else showLogin('');
+
+  window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; } };
+})();
