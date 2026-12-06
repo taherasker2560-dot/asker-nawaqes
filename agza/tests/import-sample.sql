@@ -66,7 +66,7 @@ insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units,
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) values
   ('PAY1', 'C-1', '2018-04-01 10:00', 'from_customer', 'C1', 60),
   ('PAY2', 'C-2', '2022-02-01 10:00', 'from_customer', 'C1', 300),
-  ('PAY3', 'V-1', '2023-01-01 10:00', 'to_supplier', 'V1', 1000),
+  ('PAY3', 'C11', '2023-01-01 10:00', 'to_supplier', 'V1', 1000),     -- = حركة الخزنة 11 تحت
   ('PAY4', 'C-3', '2024-04-01 10:00', 'to_customer', 'C1', 20);
 
 insert into stage.adjustments (doc_key, line_no, legacy_no, at, location_code, item_code, batch_key, qty_units, reason) values
@@ -81,3 +81,14 @@ insert into stage.current_stock (location_code, item_code, batch_key, qty_units)
   ('S1', 2001, 'W5', 2);                               -- رصيد مالوش أي تاريخ
 insert into stage.current_balances (party_type, party_code, balance) values
   ('customer', 'C1', 440), ('customer', 'C2', 15), ('supplier', 'V1', 1670), ('supplier', 'V2', 2100);
+
+-- الخزن: درج وخزنة. التاريخ بيوصل الدرج لـ 20 بالظبط، والخزنة لـ 350 وفارما فلاي بيقول 340 (فرق 10 يتسوّى)
+insert into stage.cash_accounts (code, name, kind, balance) values ('B1', 'درج تجربة', 'drawer', 20), ('B2', 'خزنة تجربة', 'safe', 340);
+insert into stage.expense_categories (code, name) values ('3', 'كهربا تجربة');
+insert into stage.cash_moves (id, at, account_code, op, amount, party_code) values
+  (10, '2018-03-02 12:00', 'B1', 1, 70, null),          -- بيع كاش
+  (11, '2023-01-01 10:00', 'B2', 9, -1000, 'V1'),       -- دفع لمورد = الدفعة PAY3
+  (12, '2024-05-01 20:00', 'B1', 5, -50, null),         -- تقفيل وردية: خرج من الدرج
+  (13, '2024-05-01 20:00', 'B2', 6, 50, null),          -- ودخل الخزنة
+  (14, '2025-03-01 11:00', 'B2', 1003, -200, null),     -- مصروف كهربا
+  (15, '2025-03-02 11:00', 'B2', 50, 1500, null);       -- عملية مش معروفة: بتتنقل بمبلغها

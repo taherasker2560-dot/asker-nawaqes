@@ -264,6 +264,27 @@ left join (
   order by l.batch_key, h.at desc) lp on lp.batch_key = k.batch_key
 where k.item_code in (select code from stage.items);
 
+-- ---------------------------------------------------------------- الخزن والمصروفات (ph.import_cash_history)
+-- الخزنة = CashAccounts (Balance = رصيدها دلوقتي، للمطابقة). اللي فيها بيع الكاش (Operation 1) = درج، والمحافظ والبنوك بالاسم.
+-- الحركة = كل صف في CashFlow على خزنة معروفة بمبلغه زي ما هو (موجب = دخل). الصفوف من غير خزنة (AccountID فاضي/صفر) مش فلوس في خزنة.
+-- بنود المصروفات = CashAccountsOthers، والمصروف حركته Operation = 1000 + رقم البند.
+truncate stage.cash_accounts, stage.expense_categories, stage.cash_moves;
+insert into stage.cash_accounts (code, name, kind, balance)
+select a."ID"::text, coalesce(nullif(btrim(a."Name"), ''), 'خزنة ' || a."ID"),
+       case when exists (select 1 from pf_raw."CashFlow" f where f."AccountID" = a."ID" and f."Operation" = 1) then 'drawer'
+            when a."Name" ~* '(محفظ|wallet|فوري|fawry|انستا|insta)' then 'wallet'
+            when a."Name" ~* '(visa|فيزا|بنك|bank|credit)' then 'bank'
+            else 'safe' end,
+       round(coalesce(a."Balance", 0)::numeric, 2)
+from pf_raw."CashAccounts" a;
+insert into stage.expense_categories (code, name)
+select o."ID"::text, coalesce(nullif(btrim(o."Name"), ''), 'بند ' || o."ID") from pf_raw."CashAccountsOthers" o;
+insert into stage.cash_moves (id, at, account_code, op, amount, party_code)
+select f."ID", least(greatest(f."ztime", l.lo), l.hi), f."AccountID"::text, f."Operation", round(f."Amount"::numeric, 2),
+       nullif(f."DealerID", 0)::text
+from pf_raw."CashFlow" f cross join t_lim l
+where f."AccountID"::text in (select code from stage.cash_accounts) and abs(f."Amount") >= 0.005 and f."ztime" is not null;
+
 commit;
 
 select 'locations' t, count(*) from stage.locations union all select 'suppliers', count(*) from stage.suppliers
@@ -272,4 +293,6 @@ union all select 'batches', count(*) from stage.batches union all select 'sales'
 union all select 'sale_lines', count(*) from stage.sale_lines union all select 'payments', count(*) from stage.payments
 union all select 'purchases', count(*) from stage.purchases union all select 'purchase_lines', count(*) from stage.purchase_lines
 union all select 'current_stock', count(*) from stage.current_stock union all select 'current_balances', count(*) from stage.current_balances
-union all select 'adjustments', count(*) from stage.adjustments;
+union all select 'adjustments', count(*) from stage.adjustments
+union all select 'cash_accounts', count(*) from stage.cash_accounts union all select 'cash_moves', count(*) from stage.cash_moves
+union all select 'expense_categories', count(*) from stage.expense_categories;

@@ -121,13 +121,15 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   if (-not $dataAt) { throw 'نسخة فارما فلاي مفيهاش تذاكر' }
   Log "آخر حركة في النسخة: $dataAt"
   Invoke-Sql $Next "select ph.import_history('pharmafly $dataAt', least(now(), timestamp '$dataAt' + interval '1 hour'))" | Out-Null
-  Log 'النقل خلص'
+  $cashJson = "$(Invoke-Sql $Next "select ph.import_cash_history(least(now(), timestamp '$dataAt' + interval '1 hour'))")"
+  $cash = $cashJson | ConvertFrom-Json
+  Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف)' -f $cash.accounts, $cash.moves, $cash.expenses)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"
   $cmp = $json | ConvertFrom-Json
   & (Join-Path $PSScriptRoot 'compare-report.ps1') -Json $json -DataAt $dataAt | Out-Null
-  Log ('المقارنة: التاريخ لوحده ماوصلش في {0} صنف و{1} عميل (النقل سوّاهم)، الموردين مختلفين {2}' -f $cmp.stock.fixed_from_history, $cmp.customers.fixed_from_history, $cmp.suppliers.differ)
+  Log ('المقارنة: التاريخ لوحده ماوصلش في {0} صنف و{1} عميل و{2} خزنة (النقل سوّاهم)، الموردين مختلفين {3}، الخزن مختلفة {4}' -f $cmp.stock.fixed_from_history, $cmp.customers.fixed_from_history, $cmp.cash.fixed_from_history, $cmp.suppliers.differ, $cmp.cash.differ)
 
   # 7) الفحص الذاتي، وشيل النسخة الخام
   $bad = "$(Invoke-Sql $Next "select check_name from ph.health_run() where not ok")".Trim()
