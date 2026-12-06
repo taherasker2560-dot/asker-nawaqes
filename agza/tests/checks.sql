@@ -61,6 +61,11 @@ select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-00000000000
   "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":106.67}]}') ->> 'total')::numeric,
   106.67, 'بيع علبة + شريط من التشغيلة الأقرب صلاحية بسعرها القديم: 4 × 80÷3');
 select tst.eq((select qty_units from ph.stock_balances where batch_id = 2), 2.00, 'التشغيلة القديمة فضل فيها 2 شريط');
+-- قانون التكلفة: ترحيل الشرا سجّل تكلفة الوحدة من كل سطر (750 ÷ 10 ÷ 3 و 120 ÷ 2 ÷ 3، من غير البونص)، والبيعة خدت آخر سطر
+select tst.eq((select string_agg(unit_cost::text, ',' order by id) from ph.item_cost_points where item_id = 1259), '25.0000,20.0000',
+              'ترحيل الشرا سجّل تكلفة كل سطر لقانون التكلفة');
+select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id order by l.id limit 1), 20.0000,
+              'والبيعة خدت تكلفتها بالقانون وقت الترحيل');
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000001","shift_id":1,
   "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":106.67}]}') ->> 'repeat')::boolean,
   true, 'نفس الفاتورة اتبعتت تاني (النت قطع): ماتسجلتش مرتين');
@@ -291,4 +296,24 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 update ph.trial_notes set status = 'fixed', fixed_note = 'اتصلح', fixed_at = now() where id = 1;
 select tst.eq((select status from ph.trial_notes where id = 1), 'fixed', 'المالك قفلها');
 select tst.eq((select count(*) from ph.health_check()), 10::bigint, 'المالك بيشغّل الفحص (10 قواعد)');
+
+-- ---------------------------------------------------------------- «أصناف متنوعة» (pass_through): ربحها صفر
+-- حاجة اتشرت للعميل بنفس المبلغ: حتى لو ليها فاتورة شرا، تكلفتها بالقانون = سعرها
+reset role;
+insert into ph.items (name_en, name_ar, pack_parts, public_price, pass_through) values ('MISC TEST', 'أصناف متنوعة تجربة', 1, 30, true);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id) values (10000, 'MISC-1', 1);
+insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, bonus_packs, public_price, cost_total, expiry)
+select i.id, m.id, 2, 0, 30, 20, current_date + 100 from ph.purchase_invoices i, ph.items m
+where i.supplier_doc_no = 'MISC-1' and m.name_en = 'MISC TEST';
+select tst.eq(ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'MISC-1')) like 'PI-%', true,
+              'شرا «أصناف متنوعة» اترحّل (تكلفة العلبة 10)');
+select tst.eq((ph.post_sale(jsonb_build_object('client_uuid', '11111111-0000-0000-0000-0000000000f1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', (select id from ph.items where name_en = 'MISC TEST'), 'packs', 1)),
+  'payments', '[{"method":"cash","amount":30}]'::jsonb)) ->> 'total')::numeric, 30.00, 'واتباع بـ 30');
+select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id join ph.items m on m.id = l.item_id
+               where m.name_en = 'MISC TEST'), 30.0000, 'تكلفته بالقانون = سعره، مش 10 بتاعة فاتورة الشرا');
+select tst.eq((select profit from ph.v_top_items_30d t join ph.items m on m.id = t.item_id where m.name_en = 'MISC TEST'), 0.00,
+              'وربحه صفر زي صفحة «اليوم»');
 reset role;

@@ -73,6 +73,8 @@ from pf_raw."Items" i
 left join pf_raw."Categories" cat on cat."id" = i."form_id";
 -- صنف 1 «أصناف متنوعة»: سطره في تذكرة الدفع (بصفر) مايتنقلش، بس فيه بيع حقيقي بسعر عليه (آلاف التذاكر، منها على
 -- حسابات عملاء). من غيره إجمالي التذكرة وحساب العميل مايطابقوش فارمافلاي. فبيتنقل كصنف خدمة.
+-- وربحه صفر (2026-12-07): ده حاجة اتشرت للعميل بنفس المبلغ، وصفحة «اليوم» في السيستم بتشيله من الربح. فتكلفته = سعره.
+update stage.items set pass_through = true where code = 1;
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as
@@ -208,6 +210,21 @@ join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"
 where p."item_id" <> 1;
 
+-- قانون التكلفة (ph.import_cost_points): تكلفة العلبة من كل سطر شرا بتاريخه، بنفس قاعدة السيستم (Hub\day\BUILD_DAY.ps1):
+-- فاتورة إجماليها موجب، CostPrice > 0، السطر اللي اترجع كله للمورد (Returned = فاتورة المرتجع) مش شرا،
+-- والتاريخ inv_date إلا لو بعد وقت الكتابة (ztime): ده غلط كتابة والوقت هو اللي بيتاخد
+truncate stage.cost_points;
+insert into stage.cost_points (item_code, day, seq, pack_cost)
+select p."item_id", (case when i."inv_date" > i."ztime" then i."ztime" else i."inv_date" end)::date, p."ID", p."CostPrice"::numeric
+from pf_raw."PurchaseItems" p
+join pf_raw."PurchaseInvoices" i on i."ID" = p."inv_id"
+where i."total" > 0 and p."CostPrice" > 0 and p."item_id" <> 1
+  and coalesce(i."inv_date", i."ztime") is not null
+  and p."item_id" in (select code from stage.items)
+  and not (coalesce(p."Returned", 0) > 0 and exists (
+        select 1 from pf_raw."PurchaseItems" r
+        where r."inv_id" = p."Returned" and r."item_id" = p."item_id" and abs(r."packs") >= p."packs" and abs(r."units") >= p."units"));
+
 -- ---------------------------------------------------------------- الجرد والتالف وباقي حركات كارت الصنف
 -- ItemCards فيه 28 نوع عملية من غير أسامي. اتجربت على النسخة: العمليات دي بس هي اللي بتقرّب رصيد الصنف من Work
 -- (من 6,507 صنف مطابق لـ 10,943 من 12,117 صنف ليهم كارت): 5 و 6 = الجرد (عجز/زيادة، نفس عدد StockAdjustment)،
@@ -295,4 +312,5 @@ union all select 'purchases', count(*) from stage.purchases union all select 'pu
 union all select 'current_stock', count(*) from stage.current_stock union all select 'current_balances', count(*) from stage.current_balances
 union all select 'adjustments', count(*) from stage.adjustments
 union all select 'cash_accounts', count(*) from stage.cash_accounts union all select 'cash_moves', count(*) from stage.cash_moves
-union all select 'expense_categories', count(*) from stage.expense_categories;
+union all select 'expense_categories', count(*) from stage.expense_categories
+union all select 'cost_points', count(*) from stage.cost_points;
