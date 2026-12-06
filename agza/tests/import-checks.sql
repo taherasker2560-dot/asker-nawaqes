@@ -83,7 +83,7 @@ select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_account
               'الكاش في البيع الجديد بيدخل درج فارما فلاي');
 
 -- ---------------------------------------------------------------- قانون التكلفة (آخر شرا يوم البيع أو قبله)
-select tst.eq((select s from law_result), '{"lines": 6, "points": 5, "with_law_cost": 5}'::jsonb,
+select tst.eq((select s from law_result), '{"lines": 6, "points": 5, "with_law_cost": 5, "pass_through_lines": 0}'::jsonb,
               'قانون التكلفة: 5 نقط شرا، و5 من 6 سطور بيع ليهم شرا قبلهم');
 select tst.eq((select string_agg(x.legacy_no || '=' || coalesce(lc.law_cost::text, '-'), ' ' order by x.legacy_no)
                from ph.sale_lines l join ph.sales x on x.id = l.sale_id left join ph.sale_line_costs lc on lc.sale_line_id = l.id),
