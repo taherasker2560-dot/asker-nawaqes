@@ -7,10 +7,25 @@
 $Git = 'D:\tools\git\cmd\git.exe'
 if (-not (Test-Path $Git)) { $Git = 'git.exe' }
 
+# تحديث الداتا شغال؟ (قفله ممسوك) ساعتها الـ API مابيتقامش (التحديث قافله وقت التبديل بالقصد) ومفيش تحديث برنامج في النص
+$busy = $false
+try { $fs = [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $fs.Close() } catch { $busy = $true }
+
 Start-Postgres
-Start-Api
+if (-not $busy) { Start-Api }
 Start-Web
 
+$dbs = "$(Invoke-Sql 'postgres' "select string_agg(datname || ':' || datallowconn, ',') from pg_database where datname in ('asker', 'asker_prev')")"
+if (-not $busy -and $dbs -notmatch 'asker:' -and $dbs -match 'asker_prev:') {
+  # تبديل اتقطع في النص (النور قطع وقت التحديث): الدفتر اللي قبله يرجع مكانه، والبرنامجين يشتغلوا
+  Invoke-Sql 'postgres' "alter database asker_prev rename to asker;`nalter database asker with allow_connections true;" | Out-Null
+  Log 'الدفتر كان ناقص (تبديل اتقطع): رجّعت اللي قبله'
+  Start-Api
+} elseif (-not $busy -and $dbs -match 'asker:f') {
+  Invoke-Sql 'postgres' 'alter database asker with allow_connections true' | Out-Null
+  Start-Api
+}
+if ("$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = 'asker' and datallowconn")".Trim() -ne '1') { exit 0 }
 if ("$(Invoke-Sql 'asker' "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
 $rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
   Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
@@ -18,7 +33,7 @@ if (-not $rows.Count) { exit 0 }
 
 # تحديث البرنامج
 $prog = @($rows | Where-Object { $_.kind -eq 'program' })
-if ($prog.Count) {
+if ($prog.Count -and -not $busy) {
   $ids = ($prog | ForEach-Object { $_.id }) -join ','
   try {
     Log 'تحديث البرنامج (git pull)'
@@ -36,8 +51,6 @@ if ($prog.Count) {
 # تحديث الداتا: لو تحديث شغال خلاص (القفل ممسوك) مانعملش حاجة، غير كده نشغّله في الخلفية
 $data = @($rows | Where-Object { $_.kind -eq 'data' })
 if ($data.Count) {
-  $busy = $false
-  try { $fs = [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $fs.Close() } catch { $busy = $true }
   if (-not $busy) {
     $ids = ($data | ForEach-Object { $_.id }) -join ','
     Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null

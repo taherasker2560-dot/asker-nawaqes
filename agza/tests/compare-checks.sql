@@ -18,6 +18,8 @@ select tst.eq((select data_at from ph.compare_runs), '2026-06-01 20:00'::timesta
 select tst.eq((select (summary #>> '{stock,differ}')::int from ph.compare_runs), 1, 'الرصيد: الصنف اللي اتباع بعد النقل بس هو اللي مختلف');
 select tst.eq((select summary #>> '{stock,top,0,id}' from ph.compare_runs), '1259', 'وهو صنف 1259');
 select tst.eq((select (summary #>> '{stock,fixed_from_history}')::int > 0 from ph.compare_runs), true, 'وبتقول كام صنف التاريخ اتظبط');
+select tst.eq((select (summary #>> '{stock,history_abs_units}')::numeric > 0 from ph.compare_runs), true, 'وبكام وحدة');
+select tst.eq((select summary -> 'customers' ? 'history_abs_diff' from ph.compare_runs), true, 'والعملاء بيقولوا بكام');
 select tst.eq((select (summary #>> '{customers,differ}')::int from ph.compare_runs), 0, 'العملاء: زي فارما فلاي');
 select tst.eq((select (summary #>> '{suppliers,differ}')::int from ph.compare_runs), 1, 'الموردين: مورد واحد مختلف');
 select tst.eq((select (summary #>> '{suppliers,abs_diff}')::numeric from ph.compare_runs), 100::numeric, 'بفرق 100');

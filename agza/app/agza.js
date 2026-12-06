@@ -227,6 +227,7 @@
     }
     return '<button type="button" class="ag-main" data-refresh="' + kind + '">' + esc(label) + '</button>';
   }
+  function cell(n) { return '<td class="' + (Number(n) ? 'ag-bad' : 'ag-good') + '">' + num(n) + '</td>'; }
   function aboutHtml() {
     var a = about || {};
     var imp = a.last_import || {}, cmp = a.last_compare || {}, s = cmp.summary || {};
@@ -239,12 +240,16 @@
         '<div><span>اتنقلت من فارما فلاي</span><b dir="ltr">' + esc(when(imp.finished_at || imp.started_at)) + '</b></div>' +
         '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(when(a.last_sale_at)) + '</b></div>' +
       '</div>' +
-      (cmp.summary ? '<h3>المقارنة بفارما فلاي</h3><table class="ag-table"><thead><tr><th></th><th>اتقارن</th><th>مختلف</th></tr></thead><tbody>' +
-        '<tr><td>رصيد الأصناف</td><td>' + num(st.items) + '</td><td class="' + (st.differ ? 'ag-bad' : 'ag-good') + '">' + num(st.differ) + '</td></tr>' +
-        '<tr><td>حسابات العملاء</td><td>' + num(cu.customers) + '</td><td class="' + (cu.differ ? 'ag-bad' : 'ag-good') + '">' + num(cu.differ) + '</td></tr>' +
-        '<tr><td>حسابات الموردين</td><td>' + num(su.suppliers) + '</td><td class="' + (su.differ ? 'ag-bad' : 'ag-good') + '">' + num(su.differ) + '</td></tr>' +
-        '<tr><td>الخزنة</td><td colspan="2" class="ag-muted">' + esc(s.cash || '') + '</td></tr>' +
-        '</tbody></table><p class="ag-muted">التفاصيل في تقرير المقارنة على اللاب: <bdi dir="ltr">D:\\pharmayaqez\\Reports\\AgzaCompare_' + esc(when(cmp.at).slice(0, 10)) + '.md</bdi></p>' : '<p class="ag-muted">لسه مفيش مقارنة.</p>') +
+      // الرصيد والعملاء بيتسوّوا على فارما فلاي في آخر النقل: الفرق الحقيقي هو «التاريخ لوحده ماوصلش» (اللي المرحلة 2 بتقفله)،
+      // و«بعد التسوية» فحص إن التسوية اشتغلت. الموردين مابيتسوّوش: الفرق ظاهر زي ما هو.
+      (cmp.summary ? '<h3>المقارنة بفارما فلاي</h3><table class="ag-table"><thead><tr><th></th><th>اتقارن</th>' +
+        '<th>التاريخ لوحده ماوصلش</th><th>بعد التسوية</th></tr></thead><tbody>' +
+        '<tr><td>رصيد الأصناف</td><td>' + num(st.items) + '</td>' + cell(st.fixed_from_history) + cell(st.differ) + '</tr>' +
+        '<tr><td>حسابات العملاء</td><td>' + num(cu.customers) + '</td>' + cell(cu.fixed_from_history) + cell(cu.differ) + '</tr>' +
+        '<tr><td>حسابات الموردين</td><td>' + num(su.suppliers) + '</td>' + cell(su.differ) + '<td class="ag-muted">مابتتسوّاش</td></tr>' +
+        '<tr><td>الخزنة</td><td colspan="3" class="ag-muted">' + esc(s.cash || '') + '</td></tr>' +
+        '</tbody></table><p class="ag-muted">«التاريخ لوحده ماوصلش» = كام صنف أو حساب، لما الدفتر عاد كل الحركات، ماوصلش لرقم فارما فلاي والنقل سوّاه. ده اللي المرحلة 2 بتقفله.</p>' +
+        '<p class="ag-muted">التفاصيل في تقرير المقارنة على اللاب: <bdi dir="ltr">D:\\pharmayaqez\\Reports\\AgzaCompare_' + esc(when(cmp.at).slice(0, 10)) + '.md</bdi></p>' : '<p class="ag-muted">لسه مفيش مقارنة.</p>') +
       '<h3>تحديث الداتا من فارما فلاي</h3><p class="ag-muted">بيتعمل لوحده كل ليلة بعد القفلة. لو عايز آخر داتا دلوقتي:</p>' +
       refreshButton('data', 'حدّث الداتا من فارما فلاي دلوقتي') + lastDoneHtml('data') + '</div>';
   }

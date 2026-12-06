@@ -119,7 +119,8 @@ function Get-Exe([string]$sub, [string]$name) {
 # سيرفر شغال على طول: في شاشة مخفية لوحده (cmd بيكتب مخارجه في اللوج)، مش مربوط بالسكريبت اللي شغّله
 function Start-Server([string]$exe, [string]$argLine, [string]$logName) {
   $line = '/c ""' + $exe + '" ' + $argLine + ' >> "' + (Join-Path $Logs "$logName.log") + '" 2>&1"'
-  Start-Process -FilePath 'cmd.exe' -ArgumentList $line -WindowStyle Hidden | Out-Null
+  $pw = $env:PGPASSWORD; $env:PGPASSWORD = $null      # كلمة سر postgres ماتروحش للسيرفرات (PostgREST بيدخل بحسابه هو)
+  try { Start-Process -FilePath 'cmd.exe' -ArgumentList $line -WindowStyle Hidden | Out-Null } finally { $env:PGPASSWORD = $pw }
 }
 
 function Start-Api {

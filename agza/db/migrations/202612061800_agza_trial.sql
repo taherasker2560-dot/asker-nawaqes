@@ -61,7 +61,8 @@ grant select on ph.v_about to authenticated;
 --   العملاء : رصيد كل عميل في الدفتر = رصيده في فارما فلاي (stage.current_balances)
 --   الموردين: رصيد كل مورد في الدفتر = قاعدة فارما فلاي: Σ PurchaseInvoices.AmountAdjustment + Σ CashFlow.Amount (Operation 9)
 --             (لو pf_raw مش موجود، زي الاختبار: stage.current_balances)
---   «اتظبط من التاريخ» = كام صنف/عميل التاريخ لوحده ماوصلش لرصيد فارما فلاي والنقل سوّاه (import_issues)
+--   الرصيد والعملاء بيتسوّوا على فارما فلاي في آخر النقل، فـ«مختلف» بعدها المفروض صفر (فحص إن التسوية اشتغلت). الفرق
+--   الحقيقي = «التاريخ لوحده ماوصلش»: كام صنف/عميل وبكام (fixed_from_history، history_abs_*) من import_issues
 -- بيكتب صف في ph.compare_runs ويرجّعه. من اتصال مباشر بالقاعدة بس (سكريبت التحديث)، مش من البرنامج.
 create function ph.compare_with_pharmafly(p_data_at timestamptz) returns jsonb
 language plpgsql volatile set search_path = '' as $$
@@ -80,6 +81,8 @@ begin
     'abs_units', (select coalesce(sum(abs(pf - books)), 0) from d),
     'not_in_books', (select count(*) from pf where not exists (select 1 from ph.items i where i.id = pf.item_id)),
     'fixed_from_history', (select count(*) from ph.import_issues where run_id = v_run and kind = 'stock_reconciled'),
+    'history_abs_units', (select coalesce(sum(abs((detail ->> 'diff_units')::numeric)), 0) from ph.import_issues
+                          where run_id = v_run and kind = 'stock_reconciled'),
     'top', coalesce((select jsonb_agg(x) from (
               select jsonb_build_object('id', d.item_id, 'name', i.name_en, 'pharmafly', d.pf, 'books', d.books) as x
               from d left join ph.items i on i.id = d.item_id where d.pf <> d.books
@@ -97,7 +100,9 @@ begin
     'differ', (select count(*) from d where abs(pf - books) >= 0.01),
     'abs_diff', (select coalesce(sum(abs(pf - books)), 0) from d),
     'fixed_from_history', (select count(*) from ph.import_issues
-                           where run_id = v_run and kind = 'balance_reconciled' and detail ->> 'party_type' = 'customer'))
+                           where run_id = v_run and kind = 'balance_reconciled' and detail ->> 'party_type' = 'customer'),
+    'history_abs_diff', (select coalesce(sum(abs((detail ->> 'diff')::numeric)), 0) from ph.import_issues
+                         where run_id = v_run and kind = 'balance_reconciled' and detail ->> 'party_type' = 'customer'))
   into v_cust;
 
   -- الموردين

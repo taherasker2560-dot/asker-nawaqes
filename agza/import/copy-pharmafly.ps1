@@ -66,11 +66,13 @@ public static class AgzaPfCopy {
   public static long Copy(string sqlConn, string select, string psql, string psqlArgs, string target) {
     var psi = new ProcessStartInfo(psql, psqlArgs + " -c \"copy " + target.Replace("\"", "\\\"") + " from stdin with (format csv, header true)\"");
     psi.UseShellExecute = false; psi.RedirectStandardInput = true; psi.RedirectStandardError = true; psi.RedirectStandardOutput = true;
-    psi.CreateNoWindow = true;
+    psi.CreateNoWindow = true; psi.StandardErrorEncoding = Encoding.UTF8;
     long n = 0;
     using (var p = Process.Start(psi)) {
       var err = p.StandardError.ReadToEndAsync();
       var outp = p.StandardOutput.ReadToEndAsync();
+      // psql stopped in the middle (bad row, disk full): the write fails with «pipe is broken» and psql's own reason is in stderr
+      try {
       using (var w = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false), 1 << 16)) {
         w.NewLine = "\n";
         // first line = a header COPY skips: .NET may put a BOM in front of the stream (the console's input encoding), and it lands there
@@ -90,6 +92,10 @@ public static class AgzaPfCopy {
             }
           }
         }
+      }
+      } catch (IOException) {
+        p.WaitForExit();
+        throw new Exception("psql copy " + target + " stopped: " + err.Result.Trim());
       }
       p.WaitForExit();
       if (p.ExitCode != 0) throw new Exception("psql copy " + target + " failed: " + err.Result.Trim());

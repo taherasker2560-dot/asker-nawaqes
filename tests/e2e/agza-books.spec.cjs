@@ -13,7 +13,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 function fakeBooks(){
   const db={requests:[],calls:[]};
   const about=()=>({last_import:{source:'pharmafly 2026-12-06 16:20:09',started_at:'2026-12-06T17:00:00+02:00',finished_at:'2026-12-06T17:09:00+02:00'},
-    last_compare:{at:'2026-12-06T17:08:00+02:00',data_at:'2026-12-06T16:20:09+02:00',summary:{stock:{items:20510,differ:0},customers:{customers:1040,differ:0},
+    last_compare:{at:'2026-12-06T17:08:00+02:00',data_at:'2026-12-06T16:20:09+02:00',summary:{stock:{items:20510,differ:0,fixed_from_history:412},customers:{customers:1040,differ:0,fixed_from_history:7},
       suppliers:{suppliers:55,differ:3},cash:'لسه: الخزنة بتتنقل في المرحلة 2'}},
     pending:db.requests.filter(r=>!r.done).map(r=>({kind:r.kind,asked_at:r.at,state:null})),last_done:null,last_sale_at:'2026-12-06T16:19:40+02:00'});
   async function handle(route){
@@ -103,6 +103,11 @@ function fakeBooks(){
     const ab=await page.textContent('.ag-win-body');
     assert.match(ab,/2026-12-06 16:20/);assert.match(ab,/20,510/);assert.match(ab,/الخزنة بتتنقل في المرحلة 2/);
     assert.equal(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(3)'),'3');
+    // الفرق الحقيقي للرصيد = «التاريخ لوحده ماوصلش»، و«بعد التسوية» صفر
+    assert.equal(await page.textContent('.ag-table tbody tr:nth-child(1) td:nth-child(3)'),'412');
+    assert.equal(await page.textContent('.ag-table tbody tr:nth-child(1) td:nth-child(4)'),'0');
+    assert.equal(await page.textContent('.ag-table tbody tr:nth-child(2) td:nth-child(3)'),'7');
+    assert.match(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(4)'),/مابتتسوّاش/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-about-1366.png'),fullPage:true});
     await page.click('[data-refresh="data"]');
     await page.waitForSelector('.ag-wait');

@@ -1,0 +1,4 @@
+# ملفات القاعدة بتتحسب لها checksum في ph.schema_migrations: لازم تفضل LF على أي جهاز (حتى لو git عنده autocrlf)
+*.sql text eol=lf
+*.sh text eol=lf
+Caddyfile text eol=lf
