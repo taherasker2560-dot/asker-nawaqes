@@ -1,0 +1,49 @@
+﻿# أجزا (2026-12-06): بيشتغل كل دقيقتين وأول ما الويندوز يفتح (المهمة PharmaYaqez_Agza_Watch):
+#   1) الدفتر والبوابة شغالين؟ لو لأ يقومهم (بعد ريستارت، أو لو أيقونة البرنامج القديم قفلت بتاعنا).
+#   2) زرار «حدّث الداتا من فارما فلاي دلوقتي» → يشغّل refresh-books.ps1 لوحده في الخلفية.
+#   3) زرار «تحديث البرنامج» → git pull لنسخة الصفحات + تعديلات القاعدة الجديدة لو فيه.
+# مابيكتبش في اللوج غير لما يعمل حاجة.
+. (Join-Path $PSScriptRoot 'books.ps1')
+$Git = 'D:\tools\git\cmd\git.exe'
+if (-not (Test-Path $Git)) { $Git = 'git.exe' }
+
+Start-Postgres
+Start-Api
+Start-Web
+
+if ("$(Invoke-Sql 'asker' "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
+$rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
+  Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
+if (-not $rows.Count) { exit 0 }
+
+# تحديث البرنامج
+$prog = @($rows | Where-Object { $_.kind -eq 'program' })
+if ($prog.Count) {
+  $ids = ($prog | ForEach-Object { $_.id }) -join ','
+  try {
+    Log 'تحديث البرنامج (git pull)'
+    $r = Invoke-Exe $Git ('-C ' + (Q $Web) + ' pull --ff-only')
+    if ($r.Code -ne 0) { throw ('git pull: ' + ($r.Err + $r.Out).Trim()) }
+    Invoke-Migrations 'asker'
+    Invoke-Sql 'asker' "notify pgrst, 'reload schema'" | Out-Null
+    $sha = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' log -1 --format=%h·%cd --date=format:%Y-%m-%d_%H:%M')).Out.Trim()
+    $res = 'تم: النسخة ' + $sha
+  } catch { $res = 'فشل: ' + $_.Exception.Message }
+  Log $res
+  Invoke-Sql 'asker' ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
+}
+
+# تحديث الداتا: لو تحديث شغال خلاص (القفل ممسوك) مانعملش حاجة، غير كده نشغّله في الخلفية
+$data = @($rows | Where-Object { $_.kind -eq 'data' })
+if ($data.Count) {
+  $busy = $false
+  try { $fs = [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None'); $fs.Close() } catch { $busy = $true }
+  if (-not $busy) {
+    $ids = ($data | ForEach-Object { $_.id }) -join ','
+    Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
+    Log "طلب «حدّث دلوقتي» ($ids): بدأ التحديث"
+    Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
+      '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'refresh-books.ps1') + '"'), '-Requests', $ids) | Out-Null
+  }
+}
+exit 0

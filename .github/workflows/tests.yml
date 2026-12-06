@@ -20,3 +20,26 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npm test
+  # «أجزا» (2026-12-06): the free program's books (agza/db, PostgreSQL) on a throwaway database: the posting functions,
+  # the PharmaFly import on a made-up history, the reports and the trial's refresh requests. No real data.
+  books:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGURL: postgresql://postgres:postgres@localhost:5432/postgres
+      PGCLIENTENCODING: UTF8
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - run: bash agza/tests/check-db.sh
+      - run: bash agza/tests/check-import.sh
+      - run: bash agza/tests/check-reports.sh
+      - run: bash agza/tests/check-agza.sh

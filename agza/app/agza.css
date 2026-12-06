@@ -1,0 +1,96 @@
+/* أجزا (2026-12-06): البرنامج المجاني على الجهاز. الشكل الهادي بالأزرق #217bab (الهيدر باللون وموجة في آخره، والصفحة بيضا
+   بهوا، واللون في لمسات صغيرة)، وجوّاه ترتيب فارما فلاي: شريط القوايم فوق، والبند بيفتح شباك. */
+:root {
+  --accent: #217bab; --accent-ink: #1a6690; --accent-soft: #ebf4f9; --line: #e3eaef; --ink: #1f2d36; --muted: #6b7f8c;
+  --card: #fff; --page: #fff; --bad: #b4532a; --good: #2f7d4f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.6 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif; }
+.hidden { display: none !important; }
+button { font: inherit; cursor: pointer; }
+kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; border: 0; }
+.ag-muted { color: var(--muted); }
+.ag-err { color: var(--bad); min-height: 1.2em; margin: 6px 0; }
+.ag-ok { color: var(--good); margin: 6px 0; }
+.ag-main { display: block; width: 100%; max-width: 420px; padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--accent);
+  background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.ag-main:hover { background: #dcecf5; }
+.ag-main:disabled { opacity: 0.55; cursor: default; }
+
+/* الدخول */
+.ag-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--accent-soft); }
+.ag-card { width: 100%; max-width: 360px; background: var(--card); border-radius: 18px; padding: 28px 24px; box-shadow: 0 10px 30px rgba(33, 123, 171, 0.12); text-align: center; }
+.ag-card h1 { margin: 6px 0 0; color: var(--accent); font-size: 26px; }
+.ag-logo { width: 64px; height: 64px; border-radius: 16px; }
+.ag-card label { display: block; text-align: right; margin: 14px 0 0; font-weight: 600; font-size: 14px; }
+.ag-card input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+.ag-card input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.ag-card .ag-main { margin-top: 10px; max-width: none; }
+
+/* الهيدر: اسم البرنامج + قوايم فارما فلاي، وموجة في آخره */
+.ag-app { min-height: 100vh; display: flex; flex-direction: column; }
+.ag-top { position: relative; z-index: 5; background: var(--accent); color: #fff; padding: 8px 18px 26px; }
+.ag-top::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 22px; background: var(--page); pointer-events: none;
+  -webkit-mask: var(--wave-mask) center bottom / 412px 100% repeat-x; mask: var(--wave-mask) center bottom / 412px 100% repeat-x; }
+.ag-title { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.ag-title img { width: 28px; height: 28px; border-radius: 8px; background: #fff; }
+.ag-pharmacy { font-size: 13px; opacity: 0.85; }
+.ag-menubar { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
+.ag-menu { position: relative; }
+.ag-menu-btn { background: none; border: 0; color: #fff; padding: 6px 12px; border-radius: 10px; font-weight: 600; white-space: nowrap; }
+.ag-menu { flex-shrink: 0; }
+.ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn { background: rgba(255, 255, 255, 0.18); }
+.ag-drop { display: none; position: absolute; top: 100%; right: 0; min-width: 270px; margin-top: 4px; padding: 6px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 28px rgba(31, 45, 54, 0.14); }
+.ag-menu.open > .ag-drop { display: block; }
+.ag-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: none; color: inherit; text-align: right; white-space: nowrap; }
+.ag-item:hover, .ag-item:focus { background: var(--accent-soft); color: var(--accent-ink); outline: none; }
+.ag-item i { font-style: normal; color: var(--muted); }
+.ag-sep { height: 1px; margin: 5px 8px; background: var(--line); }
+.ag-sub { position: relative; }
+.ag-drop-sub { top: -6px; right: 100%; margin: 0 4px 0 0; }
+.ag-sub:hover > .ag-drop-sub, .ag-sub.open > .ag-drop-sub { display: block; }
+
+/* سطح المكتب والشبابيك */
+.ag-desk { flex: 1; padding: 22px 22px 10px; }
+.ag-welcome { max-width: 760px; margin: 30px auto; text-align: center; }
+.ag-welcome h2 { margin: 0 0 4px; color: var(--accent-ink); font-size: 22px; }
+.ag-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 18px 0; }
+.ag-facts > div { min-width: 190px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; text-align: center; }
+.ag-facts span { display: block; font-size: 13px; color: var(--muted); }
+.ag-facts b { color: var(--accent-ink); font-size: 16px; }
+.ag-win { max-width: 980px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 24px rgba(31, 45, 54, 0.08); overflow: hidden; }
+.ag-win-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.ag-win-bar b { color: var(--accent-ink); }
+.ag-close { width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 22px; line-height: 1; }
+.ag-close:hover { background: #fff; color: var(--bad); }
+.ag-win-body { padding: 20px 22px; }
+.ag-soon { text-align: center; padding: 26px 10px; }
+.ag-soon-h { font-size: 20px; font-weight: 700; color: var(--accent-ink); margin: 0 0 8px; }
+.ag-about h3 { margin: 22px 0 8px; font-size: 16px; color: var(--accent-ink); }
+.ag-about .ag-facts { justify-content: flex-start; }
+.ag-table { border-collapse: collapse; width: 100%; max-width: 560px; }
+.ag-table th, .ag-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+.ag-table th { color: var(--muted); font-weight: 600; font-size: 13px; }
+.ag-bad { color: var(--bad); font-weight: 700; }
+.ag-good { color: var(--good); font-weight: 700; }
+.ag-wait { padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); max-width: 420px; }
+
+/* شريط الحالة تحت */
+.ag-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.ag-tag { padding: 1px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+.ag-system { margin-inline-start: auto; color: var(--accent); text-decoration: none; font-weight: 600; }
+.ag-system:hover { text-decoration: underline; }
+
+/* الموبايل: القوايم صف بيتسحب، والقايمة الفرعية تحت أبوها */
+@media (max-width: 700px) {
+  .ag-top { padding: 8px 10px 26px; }
+  .ag-menubar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ag-menu { position: static; }
+  .ag-drop { position: fixed; top: 96px; right: 8px; left: 8px; min-width: 0; max-height: calc(100vh - 120px); overflow-y: auto; }
+  .ag-drop-sub { position: static; display: none; margin: 2px 12px 4px 0; border: 0; box-shadow: none; padding: 0 8px 0 0; border-right: 2px solid var(--line); border-radius: 0; }
+  .ag-item { white-space: normal; }
+  .ag-desk { padding: 14px 10px 8px; }
+  .ag-win-body { padding: 16px 14px; }
+}

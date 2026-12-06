@@ -1,0 +1,144 @@
+// «أجزا» (2026-12-06): agza.html، البرنامج المجاني على الجهاز بقوايم فارما فلاي الـ8. الدفتر (/rest/v1) هنا مزيّف في الذاكرة:
+// مفيش PostgreSQL ولا PostgREST ولا أي طلب بره. بيجرب: الدخول، القوايم وبنودها بأسماء فارما فلاي، الاختصار يفتح شباك البند،
+// «عن البرنامج» بأرقام المقارنة، وزرار «حدّث الداتا دلوقتي» بيسجل طلب واحد. AGZA_SHOTS=<فولدر> = صور 1366 و412.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+// الدفتر المزيّف: نفس ردود PostgREST للدوال والجداول اللي الصفحة بتستعملها
+function fakeBooks(){
+  const db={requests:[],calls:[]};
+  const about=()=>({last_import:{source:'pharmafly 2026-12-06 16:20:09',started_at:'2026-12-06T17:00:00+02:00',finished_at:'2026-12-06T17:09:00+02:00'},
+    last_compare:{at:'2026-12-06T17:08:00+02:00',data_at:'2026-12-06T16:20:09+02:00',summary:{stock:{items:20510,differ:0},customers:{customers:1040,differ:0},
+      suppliers:{suppliers:55,differ:3},cash:'لسه: الخزنة بتتنقل في المرحلة 2'}},
+    pending:db.requests.filter(r=>!r.done).map(r=>({kind:r.kind,asked_at:r.at,state:null})),last_done:null,last_sale_at:'2026-12-06T16:19:40+02:00'});
+  async function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    db.calls.push(req.method()+' '+p);
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-1',name:'م. طاهر',role:'owner'});
+      return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
+    }
+    if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[about()]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/rpc/request_refresh'){
+      const open=db.requests.find(r=>r.kind===body.p_kind&&!r.done);
+      if(open)return json(200,{id:open.id,asked_at:open.at,repeat:true});
+      const r={id:db.requests.length+1,kind:body.p_kind,at:'2026-12-06T17:30:00+02:00',done:false};db.requests.push(r);
+      return json(200,{id:r.id,asked_at:r.at,repeat:false});
+    }
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks();
+    const ctx=await browser.newContext({viewport:{width:1366,height:768}});
+    await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    await page.goto(base+'agza.html');
+
+    // الدخول: الغلط بيتقال، والصح بيفتح البرنامج
+    await page.waitForSelector('#login:not(.hidden)');
+    await page.fill('#loginUser','taher');await page.fill('#loginPass','wrong');await page.click('#loginForm button[type=submit]');
+    await page.waitForFunction(()=>/غلط/.test(document.getElementById('loginErr').textContent));
+    await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
+    await page.waitForSelector('#app:not(.hidden)');
+    await page.waitForFunction(()=>/2026-12-06 16:20/.test(document.getElementById('stData').textContent));
+    assert.match(await page.textContent('#stUser'),/م\. طاهر/);
+    assert.match(await page.textContent('#pharmacyName'),/صيدلية تجربة/);
+    assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
+
+    // القوايم الـ8 بأسماء فارما فلاي وترتيبها
+    const menus=await page.$$eval('.ag-menu-btn',b=>b.map(x=>x.textContent.trim()));
+    assert.deepEqual(menus,['ملفات','الأصناف','مبيعات','مشتريات','معاملات النقدية','أدوات','تقارير','مساعدة']);
+    await page.click('.ag-menu[data-menu="2"] .ag-menu-btn');
+    assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true);
+    const sales=await page.$$eval('.ag-menu[data-menu="2"] > .ag-drop > .ag-item span',s=>s.map(x=>x.textContent));
+    assert.deepEqual(sales.slice(0,2),['تسجيل مبيعات','تسجيل مرتجعات']);
+    assert.match(await page.textContent('.ag-menu[data-menu="2"] .ag-drop'),/Ctrl\+S/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-menu-1366.png')});
+    // الشمال في القوايم = اللي بعدها (عربي)، والسهم لتحت بيمشي جوه القايمة
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.isVisible('.ag-menu[data-menu="3"] .ag-drop'),true,'السهم الشمال بيفتح «مشتريات»');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.isVisible('.ag-drop'),false);
+
+    // البند بيفتح شباكه باسمه (نسخة شاشة فارما فلاي، لسه)، والاختصار نفس فارما فلاي
+    await page.click('.ag-menu[data-menu="3"] .ag-menu-btn');
+    await page.click('.ag-menu[data-menu="3"] .ag-item[data-path="3.0"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
+    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «فواتير مشتريات»/);
+    assert.match(await page.textContent('.ag-win-body'),/المرحلة 3/);
+    await page.click('.ag-close');
+    assert.equal(await page.isVisible('#welcome'),true);
+    await page.keyboard.press('Control+S');
+    assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
+    await page.keyboard.press('Shift+F3');
+    assert.match(await page.textContent('.ag-win-bar b'),/تقرير أرباح المبيعات/);
+    await page.keyboard.press('Control+D');
+    assert.match(await page.textContent('.ag-win-body'),/المرحلة 4/);
+    // قايمة فرعية: «مجموعات التصنيف» ← «بدائل الأصناف»
+    await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
+    await page.hover('.ag-menu[data-menu="1"] .ag-has-sub');
+    await page.click('.ag-item[data-path="1.1.2"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/بدائل الأصناف/);
+
+    // «مساعدة ← عن البرنامج»: الداتا لحد إمتى، وأرقام المقارنة، وزرار التحديث بيسجّل طلب واحد
+    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');
+    await page.click('.ag-item[data-path="7.1"]');
+    const ab=await page.textContent('.ag-win-body');
+    assert.match(ab,/2026-12-06 16:20/);assert.match(ab,/20,510/);assert.match(ab,/الخزنة بتتنقل في المرحلة 2/);
+    assert.equal(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(3)'),'3');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-about-1366.png'),fullPage:true});
+    await page.click('[data-refresh="data"]');
+    await page.waitForSelector('.ag-wait');
+    assert.match(await page.textContent('.ag-wait'),/هيبدأ في خلال دقيقتين/);
+    assert.equal(books.db.requests.length,1);assert.equal(books.db.requests[0].kind,'data');
+    // «تحديث البرنامج» طلب لوحده
+    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');await page.click('.ag-item[data-path="7.0"]');
+    await page.click('[data-refresh="program"]');await page.waitForSelector('.ag-wait');
+    assert.deepEqual(books.db.requests.map(r=>r.kind),['data','program']);
+
+    // «شغلنا (السيستم)» بيفتح صفحة السيستم في شباك لوحده (مش جوه أجزا)
+    // (الطلبات بره متقفولة في الاختبار، فبنسجّل اللي اتطلب بدل ما نفتحه)
+    await page.evaluate(()=>{window.__opened=[];window.open=(u,n)=>{window.__opened.push([u,n]);return null}});
+    await page.click('#systemLink');
+    const opened=await page.evaluate(()=>window.__opened);
+    assert.equal(opened.length,1);assert.match(opened[0][0],/^https:\/\/taherasker2560-dot\.github\.io\/asker-nawaqes\/asker-nawaqes-arabic\.html\?desk=1$/);
+    assert.equal(opened[0][1],'agza-system');
+
+    // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
+    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-path="0.8"]');
+    await page.waitForSelector('#login:not(.hidden)');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('agza.session')),null);
+
+    // الموبايل (412): القوايم بتتسحب، والبند بيفتح عادي
+    await page.setViewportSize({width:412,height:915});
+    await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');
+    await page.click('.ag-menu[data-menu="2"] .ag-menu-btn');
+    assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true);
+    const w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'مفيش سحب للجنب في الصفحة: '+w);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-menu-412.png')});
+    await page.click('.ag-menu[data-menu="2"] .ag-item[data-path="2.0"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-window-412.png')});
+
+    assert.deepEqual(errs,[],'no page errors');
+    console.log('PASS: agza.html menus, windows, about, refresh');
+  }catch(e){console.error('FAIL: agza.html\n',e);process.exitCode=1}
+  finally{await browser.close();srv.close()}
+})();
