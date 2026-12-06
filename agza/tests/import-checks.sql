@@ -6,6 +6,7 @@ set client_min_messages = notice;
 
 create temp table result as select ph.import_history('عينة تجريبية', '2026-11-13 03:00+02') as s;
 create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00+02') as s;
+create temp table law_result as select ph.import_cost_points() as s;
 
 -- ---------------------------------------------------------------- اللي اتنقل
 select tst.eq((select (s ->> 'sales')::int from result), 6, 'اتنقلت 6 فواتير بيع');
@@ -81,6 +82,19 @@ select tst.eq((select party || ' ' || (detail ->> 'diff') || ' ' || (detail ->> 
 select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_accounts a on a.id = m.account_id where m.code = 'cash'), 'B1',
               'الكاش في البيع الجديد بيدخل درج فارما فلاي');
 
+-- ---------------------------------------------------------------- قانون التكلفة (آخر شرا يوم البيع أو قبله)
+select tst.eq((select s from law_result), '{"lines": 6, "points": 5, "with_law_cost": 5}'::jsonb,
+              'قانون التكلفة: 5 نقط شرا، و5 من 6 سطور بيع ليهم شرا قبلهم');
+select tst.eq((select string_agg(x.legacy_no || '=' || coalesce(lc.law_cost::text, '-'), ' ' order by x.legacy_no)
+               from ph.sale_lines l join ph.sales x on x.id = l.sale_id left join ph.sale_line_costs lc on lc.sale_line_id = l.id),
+              '1001=15.0000 1002=15.0000 1003=15.0000 1005=- 1006=20.0000 1008=85.0000',
+              'تكلفة كل سطر = آخر شرا قبل يومه (من غير البونص)، وبيعة الأوجمنتين قبل فاتورته مالهاش');
+select tst.eq((select net_cost || ' ' || gross_profit || ' / ' || net_cost_batch || ' ' || gross_profit_batch
+               from ph.v_sales_daily where business_day = '2018-03-02'), '105.00 35.00 / 95.46 44.54',
+              'ربح 2 مارس 2018 بالقانون (وتكلفة التشغيلة جنبه)');
+select tst.eq((select no_law_lines from ph.v_sales_daily where business_day = '2021-05-09'), 1::bigint,
+              'السطر اللي مالوش شرا قبله ظاهر في عدده');
+
 -- ---------------------------------------------------------------- اللي النقل لقاه في التاريخ
 select tst.eq((select string_agg(kind, ',' order by kind) from ph.import_issues),
               'balance_reconciled,cash_reconciled,credit_without_customer,duplicate_barcode,duplicate_phone,missing_numbers,over_limit,sold_expired,sold_without_stock,stock_reconciled',
@@ -122,8 +136,19 @@ select tst.eq((select description || ' ' || balance_after from ph.v_cash_moves w
               'بيع كاش · من فارما فلاي 70.00', 'حركة الخزنة المنقولة بتبان بوصفها');
 select tst.eq((select b.balance from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id = 'B1'), 115.00,
               'البيعة الجديدة دخلت درج فارما فلاي (20 + 95)');
+select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id join ph.sales x on x.id = l.sale_id
+               where x.no = 'S-2026-000002'), 23.3333, 'البيعة الجديدة خدت تكلفتها بالقانون وقت الترحيل (آخر شرا 70 ÷ 3)');
+select tst.eq((select (ph.rep_sales_summary('2018-03-02', '2018-03-02') #>> '{cur,profit}') || ' ' ||
+                      (ph.rep_sales_summary('2018-03-02', '2018-03-02', 'batch') #>> '{cur,profit}') || ' ' ||
+                      (ph.rep_sales_summary('2018-03-02', '2018-03-02') ->> 'basis')), '35.00 44.54 law',
+              'ملخص المبيعات على القانون، والاختيار التاني (تكلفة التشغيلة) لما يتطلب');
+select tst.eq((select cost || '/' || (select cost from ph.rep_item_profit('2018-03-01', '2018-03-31', 10, 'batch') where item_id = 1259)
+               from ph.rep_item_profit('2018-03-01', '2018-03-31', 10) where item_id = 1259), '105.00/95.46', 'ربح الصنف بالقانون والاختيار التاني');
+select tst.eq((ph.rep_sales_summary('2021-05-01', '2021-05-31') #>> '{cur,no_law_lines}')::int, 1, 'والملخص بيقول كام سطر مالوش شرا قبله');
+select tst.fails($$select ph.rep_sales_summary(current_date, current_date, 'card')$$, 'أساس التكلفة', 'أساس تكلفة مش معروف: مرفوض');
 reset role;
 select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');
+select tst.fails($$select ph.import_cost_points()$$, 'اتنقلت قبل كده', 'وتكلفة آخر شرا كمان');
 select tst.fails($$update ph.sales set total = 1 where legacy_no = '1006'$$, 'اترحّل', 'فواتير فارمافلاي المنقولة مابتتعدلش');
 select tst.fails($$select ph.import_history()$$, 'فيها داتا', 'النقل مايتعملش مرتين على نفس القاعدة');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم بعد النقل والبيع');

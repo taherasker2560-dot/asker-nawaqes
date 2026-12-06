@@ -82,6 +82,12 @@ insert into stage.current_stock (location_code, item_code, batch_key, qty_units)
 insert into stage.current_balances (party_type, party_code, balance) values
   ('customer', 'C1', 440), ('customer', 'C2', 15), ('supplier', 'V1', 1670), ('supplier', 'V2', 2100);
 
+-- قانون التكلفة: تكلفة العلبة من كل سطر شرا بتاريخه (من غير البونص). البنادول 3 وحدات في العلبة.
+-- فاتورة 2021-05-10 بتاعة الأوجمنتين جت بعد بيعته (2021-05-09): البيعة دي مالهاش شرا قبلها
+insert into stage.cost_points (item_code, day, seq, pack_cost) values
+  (1259, '2018-03-01', 1, 45), (1259, '2021-05-10', 2, 60), (1060, '2021-05-10', 3, 80), (1259, '2023-08-01', 4, 70),
+  (1060, '2025-01-15', 5, 85);
+
 -- الخزن: درج وخزنة. التاريخ بيوصل الدرج لـ 20 بالظبط، والخزنة لـ 350 وفارما فلاي بيقول 340 (فرق 10 يتسوّى)
 insert into stage.cash_accounts (code, name, kind, balance) values ('B1', 'درج تجربة', 'drawer', 20), ('B2', 'خزنة تجربة', 'safe', 340);
 insert into stage.expense_categories (code, name) values ('3', 'كهربا تجربة');

@@ -61,6 +61,11 @@ select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-00000000000
   "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":106.67}]}') ->> 'total')::numeric,
   106.67, 'بيع علبة + شريط من التشغيلة الأقرب صلاحية بسعرها القديم: 4 × 80÷3');
 select tst.eq((select qty_units from ph.stock_balances where batch_id = 2), 2.00, 'التشغيلة القديمة فضل فيها 2 شريط');
+-- قانون التكلفة: ترحيل الشرا سجّل تكلفة الوحدة من كل سطر (750 ÷ 10 ÷ 3 و 120 ÷ 2 ÷ 3، من غير البونص)، والبيعة خدت آخر سطر
+select tst.eq((select string_agg(unit_cost::text, ',' order by id) from ph.item_cost_points where item_id = 1259), '25.0000,20.0000',
+              'ترحيل الشرا سجّل تكلفة كل سطر لقانون التكلفة');
+select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id order by l.id limit 1), 20.0000,
+              'والبيعة خدت تكلفتها بالقانون وقت الترحيل');
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000001","shift_id":1,
   "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":106.67}]}') ->> 'repeat')::boolean,
   true, 'نفس الفاتورة اتبعتت تاني (النت قطع): ماتسجلتش مرتين');

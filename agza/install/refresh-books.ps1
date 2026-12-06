@@ -123,7 +123,8 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Invoke-Sql $Next "select ph.import_history('pharmafly $dataAt', least(now(), timestamp '$dataAt' + interval '1 hour'))" | Out-Null
   $cashJson = "$(Invoke-Sql $Next "select ph.import_cash_history(least(now(), timestamp '$dataAt' + interval '1 hour'))")"
   $cash = $cashJson | ConvertFrom-Json
-  Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف)' -f $cash.accounts, $cash.moves, $cash.expenses)
+  $law = "$(Invoke-Sql $Next "select ph.import_cost_points()")" | ConvertFrom-Json
+  Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم)' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"
