@@ -398,7 +398,7 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  await page.keyboard.press('KeyC');await pop(page,'cash');
  assert.equal(await page.textContent('#pf .pf-w-cash [data-v]'),'230.00');
  assert.equal(await page.inputValue('#pf .pf-w-cash [data-paid]'),'230.00');
- await page.waitForTimeout(30);await page.keyboard.type('ataflam');await page.keyboard.press('Enter');
+ await page.waitForTimeout(30);await page.keyboard.type('hijkmn');await page.keyboard.press('Enter');   // (Q W E R A S D F Z X are the quick buttons' keys, never letters of a money box)
  assert.deepEqual([await page.textContent('#pf .pf-w-cash .pf-err'),(await saved(table)).length],['اكتب المدفوع أرقام بس',0],'letters in the money box save nothing');
  await page.keyboard.type('250');
  await page.waitForFunction(()=>document.querySelector('#pf .pf-w-cash [data-rest]').textContent==='20.00');
@@ -533,7 +533,7 @@ run('Desk face: «الكاشير» keeps the phone\'s helps: item photos (a tap 
  assert.equal(await total(page),'108.00');
  await page.keyboard.press('F2');await pop(page,'discount');await page.keyboard.press('Enter');await page.waitForTimeout(30);await page.keyboard.type('1');await page.keyboard.press('Enter');await gonePop(page,'discount');
  await page.keyboard.press('KeyC');await pop(page,'cash');
- const chips=()=>page.$$eval('#pf .pf-w-cash [data-round]',(b)=>b.map((x)=>x.textContent.replace(/\s+/g,' ').trim()));
+ const chips=()=>page.$$eval('#pf .pf-w-cash [data-round]',(b)=>b.map((x)=>{const c=x.cloneNode(true);c.querySelectorAll('kbd').forEach((k)=>k.remove());return c.textContent.replace(/\s+/g,' ').trim()}));
  const value=()=>page.textContent('#pf .pf-w-cash [data-v]'),paid=()=>page.inputValue('#pf .pf-w-cash [data-paid]');
  assert.deepEqual([await value(),await chips()],['107.00',['تقريب لـ 105.00 خصم 2.00','تقريب لـ 110.00 زيادة 3.00']]);
  await page.dblclick('#pf .pf-w-cash [data-round="3"]');
@@ -601,4 +601,194 @@ run('Desk face: «الكاشير» keeps the phone\'s helps: item photos (a tap 
  await page.click('.bottomnav [data-group="sales"]');await page.click('.subbar [data-tab="tempsale"]');await page.waitForSelector('#tempSalePanel:not(.hidden)');
  assert.equal(await page.$('#pf'),null,'no cashier on the phone');
  await shot(page,'phone-extras');
+},{home:true});
+
+// owner 2026-12-06: the sale screen moves by its title, Ctrl+S goes round the open bills, F2 has quick buttons (a key under each: «ادوس وينزل في الخصم على طول») and ↓ ↑ between its two boxes
+const seedWith=(page,stock,count)=>page.evaluate(([s,h,c,k])=>{window.__tables.ar_stock=s;window.__tables.ar_temp_sales=h;window.__tables.ar_customers=k;window.__tables.ar_store_items=[];window.__tables.ar_customer_stops=[];window.__storage['count/stock.json']=JSON.stringify(c)},[stock,POS_HELD,count,POS_CUST]);
+const openCashier=async(page,base,stock,count,batches)=>{
+ await page.setViewportSize({width:1366,height:768});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-pos');await seedWith(page,stock,count);
+ await page.keyboard.press('Control+KeyS');await page.waitForSelector('#pf:not(.hidden) #pfCode');
+ await page.waitForFunction(()=>window.AskerTempSale.desk.view().loaded&&document.activeElement&&document.activeElement.id==='pfCode');
+ await page.waitForFunction((n)=>{try{return JSON.parse(localStorage.getItem('asker-ts-batches')).rows.length===n}catch(e){return false}},batches);
+};
+
+run('Desk face: «الكاشير»: the sale screen is dragged by its title (any side), keeps its place and comes back on a double click; Ctrl+S goes round the open bills',async({page,base})=>{
+ await openCashier(page,base,POS_STOCK,POS_COUNT,4);
+ // 1) the title moves it: left, then down; where it was left is saved
+ const S=()=>box(page,'#pf .pf-sale'),T=()=>box(page,'#pf .pf-sale .pf-title');
+ // a point of the title that is on the screen (a dragged title may stick out of it)
+ const grip=async()=>{const t=await T();return [Math.max(t.left,0)+10,t.top+10]};
+ const drag=async(dx,dy)=>{const [x,y]=await grip();await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:6});await page.mouse.up();await page.waitForTimeout(30)};
+ assert.equal(await page.$eval('#pf .pf-title',(t)=>getComputedStyle(t).cursor),'move','the title shows it can be dragged');
+ const s0=await S();
+ await drag(-150,40);
+ const s1=await S();
+ assert.ok(Math.abs(s1.left-s0.left+150)<=2&&Math.abs(s1.top-s0.top-40)<=2,'dragged ('+Math.round(s1.left-s0.left)+', '+Math.round(s1.top-s0.top)+')');
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('asker-pf-sale'))),[-150,40]);
+ await shot(page,'desk-cashier-moved');
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ // it opens where he left it, also after the page is loaded again
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-pos');await seedPos(page);
+ await page.keyboard.press('Control+KeyS');await page.waitForSelector('#pf:not(.hidden) #pfCode');
+ const s2=await S();
+ assert.ok(Math.abs(s2.left-s1.left)<=2&&Math.abs(s2.top-s1.top)<=2,'where he left it ('+Math.round(s2.left-s1.left)+', '+Math.round(s2.top-s1.top)+')');
+ // never out of reach: a part of the frame and its title stay in the window
+ await drag(-4000,-4000);
+ const farT=await T();
+ assert.ok(farT.right>=59&&farT.top>=-1&&farT.top<=100,'far left and up: its title is still there to hold ('+Math.round(farT.right)+' / '+Math.round(farT.top)+')');
+ await drag(4000,4000);
+ const nearT=await T();
+ assert.ok(nearT.left<=1366-59&&nearT.top<=768-39&&nearT.top>=300,'far right and down: its title is still there to hold ('+Math.round(nearT.left)+' / '+Math.round(nearT.top)+')');
+ // a double click on the title brings it back
+ {const [x,y]=await grip();await page.mouse.dblclick(x,y)}
+ const s3=await S();
+ assert.ok(Math.abs(s3.left-s0.left)<=1&&Math.abs(s3.top-s0.top)<=1,'back in its place');
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('asker-pf-sale'))),[0,0]);
+ // it still takes the keys: the cursor is in the code cell, a code adds a line
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ await typeCode(page,'4875');await rowsAre(page,1);
+
+ // 2) Ctrl+S: the open bill after this one (1 → 2 → 3 → 1); on the last one, with something in it, a new bill (3 at most)
+ const bill=()=>page.textContent('#pf .pf-billno');
+ const is=async(n,of,rows,why)=>{await rowsAre(page,rows);await page.waitForFunction(([a,b])=>new RegExp('فاتورة '+a+' من '+b).test(document.querySelector('#pf .pf-billno').textContent),[n,of]);
+  await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');assert.match(await bill(),new RegExp('فاتورة '+n+' من '+of),why)};
+ await is(1,1,1,'one bill with a line');
+ await page.keyboard.press('Control+KeyS');await is(2,2,0,'the last bill has something in it: a new one');
+ await typeCode(page,'7001');await rowsAre(page,1);
+ await page.keyboard.press('Control+KeyS');await is(3,3,0,'a third');
+ await page.keyboard.press('Control+KeyS');await is(1,3,1,'the last one is empty: round to the first');
+ assert.deepEqual((await grid(page))[0].slice(1,3),['4875','CREAM SMALL'],'the bill he left keeps its line');
+ await page.keyboard.press('Control+KeyS');await is(2,3,1);
+ assert.deepEqual((await grid(page))[0].slice(1,3),['7001','EXAMPLE FEN 400 30TAB']);
+ await page.keyboard.press('Control+KeyS');await is(3,3,0);
+ await typeCode(page,'4875');await rowsAre(page,1);
+ await page.keyboard.press('Control+KeyS');await is(1,3,1,'3 bills open, the last one has a line: no fourth, round to the first');
+ // PageDown and PageUp are as they were
+ await page.keyboard.press('PageDown');await is(2,3,1);
+ await page.keyboard.press('PageUp');await is(1,3,1);
+ // Ctrl+R then Ctrl+S: the empty return screen is a sale again, on the same bill
+ await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await rowsAre(page,0);
+ await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المرتجعات');
+ await page.keyboard.press('Control+KeyS');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المبيعات');
+ assert.match(await bill(),/فاتورة 1 من 3/);
+ await shot(page,'desk-cashier-bills');
+ // an empty return bill that was LEFT stays a return when Ctrl+S comes round to it (it is not turned into a sale behind his back)
+ await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المرتجعات');
+ await page.keyboard.press('PageDown');await is(2,3,1);
+ await page.keyboard.press('Control+KeyS');await is(3,3,1);
+ await page.keyboard.press('Control+KeyS');await is(1,3,0);
+ assert.equal(await page.textContent('#pf .pf-title'),'تسجيل المرتجعات','still the return screen');
+},{home:true});
+
+// a one-pound item: a quick discount never takes the bill below nothing to pay
+const PENNY_STOCK=[...POS_STOCK,{item_id:9001,name:'PENNY ITEM',arabic_name:'',price:2,packs:9,units:0,parts:1,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'}];
+const PENNY_COUNT={...POS_COUNT,items:[...POS_COUNT.items,{i:9001,n:'PENNY ITEM',s:0,p:1,v:1,b:[{x:null,k:9,u:0}]}]};
+const quickOf=(page,w)=>page.$$eval(`#pf .pf-w-${w} [data-quick]`,(b)=>b.map((x)=>[x.dataset.quick,x.querySelector('kbd').textContent,x.textContent.replace(/\s+/g,' ').trim()]));
+const roundsOf=(page,w)=>page.$$eval(`#pf .pf-w-${w} [data-round]`,(b)=>b.map((x)=>[x.querySelector('kbd').textContent,[...x.childNodes].filter((n)=>n.nodeName!=='KBD').map((n)=>n.textContent).join('').replace(/\s+/g,' ').trim()]));
+const QUICK_SEEN=[['-0.5','Q','خصم ½Q'],['-1','W','خصم 1W'],['-2','E','خصم 2E'],['-3','R','خصم 3R'],['0.5','A','زوّد ½A'],['1','S','زوّد 1S'],['2','D','زوّد 2D'],['3','F','زوّد 3F']];
+
+run('Desk face: «الكاشير»: F2 has «خصم ½ 1 2 3» and «زوّد ½ 1 2 3» with a key under each (a press goes onto the bill and the window closes), ↓ ↑ between the two boxes; the cash window has the same; nothing goes below zero',async({page,base,table})=>{
+ await openCashier(page,base,PENNY_STOCK,PENNY_COUNT,5);
+ await typeCode(page,'4875');await rowsAre(page,1);await typeCode(page,'7001');await rowsAre(page,2);
+ assert.equal(await total(page),'98.00');
+ const focusedBox=()=>page.evaluate(()=>{const a=document.activeElement;return a&&['data-pc','data-am','data-paid'].find((k)=>a.hasAttribute(k))});
+ const sub=async()=>(await page.textContent('#pf .pf-sub')).replace(/\s+/g,' ');
+ const f2=async()=>{await page.keyboard.press('F2');await pop(page,'discount')};
+ const gone=async(t)=>{await gonePop(page,'discount');await page.waitForFunction((x)=>document.querySelector('#pf .pf-total strong').textContent===x,t);await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode')};
+ // 1) F2: the percentage first, ↓ goes to the amount and ↑ back (as PharmaFly); the eight buttons, each with its key; the two roundings
+ await f2();
+ assert.equal(await focusedBox(),'data-pc');
+ await page.keyboard.press('ArrowDown');assert.equal(await focusedBox(),'data-am');
+ await page.keyboard.press('ArrowUp');assert.equal(await focusedBox(),'data-pc');
+ assert.deepEqual(await quickOf(page,'discount'),QUICK_SEEN);
+ assert.deepEqual(await roundsOf(page,'discount'),[['Z','تقريب لـ 95.00 خصم 3.00'],['X','تقريب لـ 100.00 زيادة 2.00']]);
+ assert.equal(await page.textContent('#pf .pf-w-discount [data-v]'),'98.00');
+ await shot(page,'desk-f2-quick');
+ // 2) a key goes onto the bill at once, the window closes: «خصم 1» = W
+ await page.keyboard.press('KeyW');await gone('97.00');
+ assert.match(await sub(),/خصم 1\.00 من 98\.00/);
+ // a double click on a button is one press; the bill under the window is not touched
+ await page.evaluate(()=>{window.__dbl=0;document.addEventListener('dblclick',()=>{window.__dbl++},true)});
+ await f2();await page.dblclick('#pf .pf-w-discount [data-quick="-2"]');await gone('96.00');
+ assert.equal((await grid(page)).length,2);
+ assert.equal(await page.evaluate(()=>window.__dbl),0,'the browser\'s «dblclick» that follows is not heard by what is under the closed window');
+ // «زوّد 3» = F, then «خصم 2» = E: each is the bill's whole adjustment (not added to the one before)
+ await f2();await page.keyboard.press('KeyF');await gone('101.00');
+ assert.match(await sub(),/زيادة 3\.00 من 98\.00/);
+ await f2();await page.keyboard.press('KeyE');await gone('96.00');
+ // «تقريب لـ5» down = Z, from what the bill is now
+ await f2();
+ assert.deepEqual(await roundsOf(page,'discount'),[['Z','تقريب لـ 95.00 خصم 1.00'],['X','تقريب لـ 100.00 زيادة 4.00']]);
+ await page.keyboard.press('KeyZ');await gone('95.00');
+ // a typed amount still works: ↓ to the amount, 7, Enter
+ await f2();await page.keyboard.press('ArrowDown');await page.waitForTimeout(30);await page.keyboard.type('7');await page.keyboard.press('Enter');await gone('91.00');
+ assert.match(await sub(),/خصم 7\.00 من 98\.00/);
+ // Enter on a focused button presses it and takes the window with it
+ await f2();await page.focus('#pf .pf-w-discount [data-quick="1"]');await page.keyboard.press('Enter');await gone('99.00');
+ assert.equal((await table('ar_temp_sales')).filter((r)=>r.id!=='held-1').length,0,'nothing was saved by any of it');
+
+ // 3) the cash window: the same buttons; a second press takes it back; a typed discount takes its place; ↓ ↑ in its discount boxes; Z / X the roundings
+ await page.keyboard.press('KeyC');await pop(page,'cash');
+ const value=()=>page.textContent('#pf .pf-w-cash [data-v]'),paid=()=>page.inputValue('#pf .pf-w-cash [data-paid]');
+ assert.deepEqual([await value(),await paid()],['99.00','99.00']);
+ assert.deepEqual(await quickOf(page,'cash'),QUICK_SEEN);
+ await shot(page,'desk-cash-quick');
+ await page.keyboard.press('KeyW');
+ assert.deepEqual([await value(),await paid(),await focusedBox()],['97.00','97.00','data-paid'],'the window stays; the cursor is on the money');
+ assert.equal(await page.$eval('#pf .pf-w-cash [data-quick="-1"]',(b)=>b.classList.contains('on')),true);
+ await page.keyboard.press('KeyW');
+ assert.deepEqual([await value(),await page.$eval('#pf .pf-w-cash [data-quick="-1"]',(b)=>b.classList.contains('on'))],['99.00',false],'a second press takes it back, to what the bill was');
+ await page.keyboard.press('KeyW');
+ await page.keyboard.press('F2');assert.equal(await focusedBox(),'data-pc');
+ await page.keyboard.press('ArrowDown');assert.equal(await focusedBox(),'data-am');
+ await page.waitForTimeout(30);await page.keyboard.type('8');
+ assert.deepEqual([await value(),await roundsOf(page,'cash'),await page.$$eval('#pf .pf-w-cash [data-quick].on',(b)=>b.length)],['90.00',[],0],'a typed discount takes the button\'s place');
+ await page.keyboard.press('Control+KeyA');await page.keyboard.press('Backspace');
+ assert.equal(await value(),'98.00');
+ await page.keyboard.press('ArrowUp');assert.equal(await focusedBox(),'data-pc');
+ await page.keyboard.press('KeyS');
+ assert.deepEqual([await value(),await roundsOf(page,'cash')],['99.00',[['Z','تقريب لـ 95.00 خصم 4.00'],['X','تقريب لـ 100.00 زيادة 1.00']]]);
+ await page.keyboard.press('KeyX');
+ assert.deepEqual([await value(),await paid(),await roundsOf(page,'cash')],['100.00','100.00',[['Z','تقريب لـ 100.00 زيادة 1.00']]]);
+ await page.focus('#pf .pf-w-cash [data-paid]');await page.keyboard.press('Enter');await gonePop(page,'cash');await rowsAre(page,0);
+ await page.waitForFunction(()=>(window.__tables.ar_temp_sales||[]).filter((r)=>r.id!=='held-1').length===1);
+ const one=(await table('ar_temp_sales')).filter((r)=>r.id!=='held-1')[0];
+ assert.deepEqual([one.total,one.adjust,one.items.map((x)=>x.c)],[100,2,[4875,7001]],'saved with the button\'s figure as its one adjustment');
+
+ // 3b) the S that opens the cash window (S = save) is not also «زوّد 1»; a key held down is one press
+ await typeCode(page,'9001');await rowsAre(page,1);
+ assert.equal(await total(page),'2.00');
+ await page.keyboard.press('KeyS');await pop(page,'cash');await page.keyboard.press('KeyS');
+ assert.equal(await value(),'2.00','the S that opened it did not add a pound');
+ await page.waitForTimeout(800);await page.keyboard.press('KeyS');
+ assert.equal(await value(),'3.00','a later S does');
+ await page.keyboard.down('KeyW');await page.keyboard.down('KeyW');await page.keyboard.up('KeyW');
+ assert.equal(await value(),'1.00','a held key is one press, not a press and a press back');
+ await page.keyboard.press('Escape');await gonePop(page,'cash');
+ assert.equal(await total(page),'2.00','closing the window changed nothing on the bill');
+ // 4) a discount never takes the bill below nothing to pay: «خصم 3» on a 2-pound bill is 2
+ await f2();await page.keyboard.press('KeyR');await gone('0.00');
+ assert.match(await sub(),/خصم 2\.00 من 2\.00/);
+ // 5) the credit window: ↓ ↑ between its discount boxes too
+ await page.keyboard.press('KeyR');await pop(page,'credit');
+ await page.focus('#pf .pf-w-credit [data-pc]');
+ await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-am')),true);
+ await page.keyboard.press('ArrowUp');assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-pc')),true);
+ await page.keyboard.press('Escape');await gonePop(page,'credit');
+ // 6) a narrower computer screen holds the whole F2 window
+ await page.setViewportSize({width:1120,height:640});
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ await f2();
+ const W=await box(page,'#pf .pf-w-discount');
+ assert.ok(W.top>=0&&W.bottom<=640&&W.right<=1120&&W.left>=0&&await fits(page),'the F2 window fits ('+Math.round(W.top)+' / '+Math.round(W.bottom)+')');
+ await shot(page,'desk-f2-quick-small');
+ await page.keyboard.press('Escape');await gonePop(page,'discount');
+ // 7) the phone: nothing of it
+ await page.setViewportSize({width:412,height:915});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=0');await ready(page);
+ await page.click('.bottomnav [data-group="sales"]');await page.click('.subbar [data-tab="tempsale"]');await page.waitForSelector('#tempSalePanel:not(.hidden)');
+ assert.equal(await page.$('#pf'),null,'no cashier on the phone');
+ assert.equal(await page.$('.pf-quick'),null,'and none of its buttons');
+ await shot(page,'phone-quick');
 },{home:true});

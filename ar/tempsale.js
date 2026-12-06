@@ -1523,6 +1523,17 @@
       return true;
     },
     step(d) { if (bills.length > 1) switchBill((cur + (d > 0 ? 1 : bills.length - 1)) % bills.length); },
+    // «Ctrl+S» on the cashier itself (owner 2026-12-06: «أبدل بين الفواتير بالكنترول اس»): the open bill after this one (1 → 2 → 3 → 1); on the last one, a new bill when this one has
+    // something in it (3 at most). On an EMPTY return screen it makes it the sale again (a return bill left behind is never changed). False = nowhere to go
+    nextBill() {
+      const full = () => !!(cart.length || adj || extra), mine = full();
+      if (kind === 'return' && !mine) { setKind('sale'); return true; }   // an empty return screen: Ctrl+S makes it the sale again
+      if (cur < bills.length - 1) switchBill(cur + 1);
+      else if (mine && bills.length < MAX_BILLS) newBill();
+      else if (bills.length > 1) switchBill(0);
+      else return false;
+      return true;
+    },
     cancel() { bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale'); },
     // the chosen line's alternatives as the phone's «🔁 بدائل» says them, and what they share (the ingredient and the form)
     subs(i) {

@@ -108,6 +108,44 @@
     el.addEventListener('click', onClick);
     el.addEventListener('dblclick', onDouble);
     el.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-voice]')) hush(); }, true);
+    moveMain();
+  }
+  // the sale screen is a window too (owner 2026-12-06: «أقدر أحركها أدوس عليها من فوق بالماوس أحركها يمين وشمال»): dragged by its title anywhere, but a good part of its title always
+  // stays in view (it is the handle), where he leaves it is where it opens next time, and a double click on the title brings it back
+  const MKEY = 'asker-pf-sale';
+  let placeMain = () => {};
+  function moveMain() {
+    const f = el.querySelector('.pf-sale'), t = el.querySelector('.pf-title');
+    let dx = 0, dy = 0;
+    try { const s = JSON.parse(localStorage.getItem(MKEY) || 'null'); if (Array.isArray(s)) { dx = Number(s[0]) || 0; dy = Number(s[1]) || 0; } } catch (e) { /* none saved */ }
+    const put = (x, y) => {
+      f.style.transform = 'none';   // where it would sit unmoved
+      const r = t.getBoundingClientRect();   // the title is what he holds: a good part of it always stays on the screen
+      dx = Math.round(clamp(x, 60 - r.right, window.innerWidth - 60 - r.left));
+      dy = Math.round(clamp(y, -r.top, window.innerHeight - 40 - r.top));
+      f.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
+    };
+    const keep = () => { try { localStorage.setItem(MKEY, JSON.stringify([dx, dy])); } catch (e) { /* private window */ } };
+    placeMain = () => put(dx, dy);
+    t.addEventListener('pointerdown', (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      hush();
+      const x0 = e.clientX, y0 = e.clientY, sx = dx, sy = dy;
+      const move = (ev) => put(sx + ev.clientX - x0, sy + ev.clientY - y0);
+      const end = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        keep();
+        setTimeout(home, 0);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
+    t.addEventListener('dblclick', () => { put(0, 0); keep(); });
+    window.addEventListener('resize', () => { if (up()) placeMain(); });
   }
 
   // ---------- drawing ----------
@@ -467,27 +505,100 @@
   // the discount boxes (F2 on the sale screen, and inside the cash and credit windows): a percentage, or an amount; what is typed in one empties the other
   const discFields = (v) => `<div class="pf-two">${numField('نسبة الخصم', 'data-pc', '')}${numField('الخصم بالقيمة', 'data-am', v.adj < 0 ? n2(-v.adj) : '')}</div>`;
   function discBind(p, v, changed) {
-    const pc = p.q('[data-pc]'), am = p.q('[data-am]');
+    const pc = p.q('[data-pc]'), am = p.q('[data-am]'), first = am.value;
     let touched = false;
     pc.addEventListener('input', () => { touched = true; am.value = ''; changed(); });
     am.addEventListener('input', () => { touched = true; pc.value = ''; changed(); });
     // the bill's new signed «فكة»: what is on the bill when nothing was typed here
-    return { pc, am, adj: () => (touched ? L().discounted(v.lines, v.extra, num(pc.value), num(am.value)) : v.adj), touched: () => touched };
+    return {
+      pc, am, adj: () => (touched ? L().discounted(v.lines, v.extra, num(pc.value), num(am.value)) : v.adj), touched: () => touched,
+      // the boxes as they were when the window opened (a button's choice taken back)
+      reset: () => { touched = false; pc.value = ''; am.value = first; },
+    };
+  }
+
+  // the quick buttons (owner 2026-12-06: «ادوس وينزل في الخصم على طول»; the figures are the commonest in his sales, 1, 2, 3 and half a pound): «خصم» ½ 1 2 3 and «زوّد» ½ 1 2 3,
+  // and the two «تقريب لـ5». Each has a key written under it; the keys are the places of the letters (so they work on the Arabic layout too) and never a digit, because the
+  // digits are what he types into the boxes: the top letter row = discount, the home row = add, Z and X = the roundings
+  const QUICK = [['KeyQ', 'Q', -0.5], ['KeyW', 'W', -1], ['KeyE', 'E', -2], ['KeyR', 'R', -3], ['KeyA', 'A', 0.5], ['KeyS', 'S', 1], ['KeyD', 'D', 2], ['KeyF', 'F', 3]];
+  const frac = (x) => (x === 0.5 ? '½' : String(x));
+  const quickHtml = () => '<div class="pf-quick">' + [-1, 1].map((sg) => '<div>' + QUICK.filter((q) => Math.sign(q[2]) === sg).map(([, k, x]) =>
+    `<button type="button" data-quick="${x}"><span>${sg < 0 ? 'خصم' : 'زوّد'}</span> <b dir="ltr">${frac(Math.abs(x))}</b><kbd dir="ltr">${k}</kbd></button>`).join('') + '</div>').join('') + '</div><div class="pf-round"></div>';
+  // what a button chose is ONE signed figure for the whole bill (a discount is minus, an add is plus), and replaces what was typed; typing replaces it back. A second press of the
+  // same button takes it back, except where `instant` is given (the F2 window): there a button's choice goes onto the bill at once and the window closes.
+  function adjustBar(p, v, disc, changed, instant) {
+    const bar = p.q('.pf-quick'), rounds = p.q('.pf-round');
+    let quick = null, round = null;   // round = { adj: the bill's signed figure, rel: what the button shows }
+    // a discount never goes below nothing to pay (the same clamp as a typed one)
+    const adj = () => (quick != null ? (quick < 0 ? L().discounted(v.lines, v.extra, 0, -quick) : quick) : round != null ? round.adj : disc.adj());
+    const marks = () => bar.querySelectorAll('[data-quick]').forEach((b) => b.classList.toggle('on', quick != null && Number(b.dataset.quick) === quick));
+    const drawRounds = () => {
+      const was = quick != null ? adj() : disc.adj(), base = r2(v.gross + was);
+      const opts = round == null ? L().roundOptions(base) : [{ to: r2(v.gross + round.adj), adj: round.rel }];
+      rounds.innerHTML = opts.map((o, i) => `<button type="button" class="${round == null ? '' : 'on'}" data-round="${o.adj}"><span>تقريب لـ</span> <b dir="ltr">${n2(o.to)}</b> <small><span>${o.adj < 0 ? 'خصم' : 'زيادة'}</span> <b dir="ltr">${n2(Math.abs(o.adj))}</b></small><kbd dir="ltr">${i ? 'X' : 'Z'}</kbd></button>`).join('');
+    };
+    const clear = () => { quick = null; round = null; drawRounds(); marks(); };
+    const done = () => { drawRounds(); marks(); changed(); if (instant) instant(); };
+    const pickQuick = (x) => {
+      quick = !instant && quick === x ? null : x;
+      round = null;
+      disc.reset();
+      if (quick != null) disc.am.value = quick < 0 ? n2(-quick) : '';
+      done();
+    };
+    const pickRound = (b) => {
+      if (round != null) round = null;
+      else {
+        const rel = Number(b.dataset.round);
+        round = { adj: r2((quick != null ? adj() : disc.adj()) + rel), rel };
+        if (quick != null) { quick = null; disc.reset(); }
+      }
+      done();
+    };
+    const tap = (e, run) => {
+      e.stopPropagation();   // the round button is drawn again below
+      if (e.detail > 1) return;   // a double tap is one tap
+      if (instant) deafen();   // the window is gone after the first: the second click must not land on the bill under it
+      run();
+    };
+    bar.addEventListener('click', (e) => { const b = e.target.closest('[data-quick]'); if (b) tap(e, () => pickQuick(Number(b.dataset.quick))); });
+    rounds.addEventListener('click', (e) => { const b = e.target.closest('[data-round]'); if (b) tap(e, () => pickRound(b)); });
+    drawRounds();
+    return {
+      adj, clear, picked: () => quick != null || round != null,
+      // a key of a button: true when it was one
+      key(c, e) {
+        const q = QUICK.find((x) => x[0] === c), z = c === 'KeyZ' || c === 'KeyX';
+        if (!q && !z) return false;
+        // a held key, or the letter that has only just opened this window (S = save), is not a press of its button
+        if ((e && e.repeat) || (c === opened.c && Date.now() - opened.at < 700)) return true;
+        if (q) pickQuick(q[2]);
+        else { const b = rounds.querySelectorAll('[data-round]')[c === 'KeyZ' ? 0 : 1]; if (b) pickRound(b); }
+        return true;
+      },
+    };
   }
   function openDiscount() {
     const d = D(), v = d.view();
     if (!v.lines.length) return flash('ضيف صنف الأول', true);
-    const p = popup('discount', 'خصم', discFields(v) + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
+    const p = popup('discount', 'خصم', discFields(v) + quickHtml() + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
     const out = p.q('[data-v]');
-    let disc = null;
-    const worth = () => { out.textContent = n2(v.gross + disc.adj()); };
-    disc = discBind(p, v, worth);
+    let disc = null, bar = null;
+    const worth = () => { out.textContent = n2(v.gross + bar.adj()); };
+    const ok = () => { const a = bar.adj(), had = bar.picked() || disc.touched(); close(p); if (had) d.setAdj(a); };
+    disc = discBind(p, v, () => { bar.clear(); worth(); });
+    bar = adjustBar(p, v, disc, worth, ok);   // a button goes onto the bill at once
     p.redraw = worth;
-    const ok = () => { const a = disc.adj(), had = disc.touched(); close(p); if (had) d.setAdj(a); };
     p.q('[data-pf-ok]').onclick = ok;
-    p.key = (c) => {
+    p.key = (c, e) => {
+      if (bar.key(c, e)) return true;
+      const a = document.activeElement;
+      // as PharmaFly: ↓ from the percentage to the amount, ↑ back
+      if (c === 'ArrowDown' && a === disc.pc) { focusSel(disc.am); return true; }
+      if (c === 'ArrowUp' && a === disc.am) { focusSel(disc.pc); return true; }
       if (c !== 'Enter') return false;
-      if (document.activeElement === disc.pc && !disc.pc.value.trim()) focusSel(disc.am); else ok();   // «F2, Enter» goes on to the amount
+      if (a && a.matches('[data-quick], [data-round]')) { a.click(); return true; }
+      if (a === disc.pc && !disc.pc.value.trim()) focusSel(disc.am); else ok();   // «F2, Enter» goes on to the amount
       return true;
     };
     worth();
@@ -517,44 +628,30 @@
     const ret = v.kind === 'return';
     const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية',
       shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
-      `<div class="pf-round"></div>` +
+      quickHtml() +
       `<div class="pf-extra hidden">${discFields(v)}</div>` +
       (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge') + shown('الباقى', 'data-rest', 'huge')) +
       acts('Ok (Enter)', '<button type="button" data-extra>[F2] Extra</button>'));
-    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.pf-extra'), rounds = p.q('.pf-round');
-    let typed = false, disc = null, round = null;
-    // «تقريب لـ5» in one tap, down or up (owner 2026-12-06, as the phone's «فكة»): the bill's signed adjustment up to that figure; a second tap takes it back,
+    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.pf-extra');
+    let typed = false, disc = null, bar = null;
+    // the quick buttons and «تقريب لـ5» (owner 2026-12-06, as the phone's «فكة»): what a button chose is the bill's signed adjustment; a second press takes it back,
     // and a discount typed afterwards replaces it
-    const adjNow = () => (round == null ? disc.adj() : round);
-    const drawRounds = () => {
-      const base = r2(v.gross + disc.adj());
-      const opts = round == null ? L().roundOptions(base) : [{ to: r2(v.gross + round), adj: r2(v.gross + round - base) }];
-      rounds.innerHTML = opts.map((o) => `<button type="button" class="${round == null ? '' : 'on'}" data-round="${o.adj}"><span>تقريب لـ</span> <b dir="ltr">${n2(o.to)}</b> <small><span>${o.adj < 0 ? 'خصم' : 'زيادة'}</span> <b dir="ltr">${n2(Math.abs(o.adj))}</b></small></button>`).join('');
-    };
     const worth = () => {
-      const due = r2(v.gross + adjNow());
+      const due = r2(v.gross + bar.adj());
       out.textContent = n2(due);
       if (!paid) return;
       if (!typed) paid.value = n2(due);
       rest.textContent = n2(num(paid.value) - due);
       rest.classList.toggle('short', num(paid.value) < due);
     };
-    disc = discBind(p, v, () => { round = null; drawRounds(); worth(); });
-    rounds.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-round]');
-      if (!b) return;
-      e.stopPropagation();   // the button is drawn again below
-      if (e.detail > 1) return;   // a double tap is one tap
-      round = round == null ?r2(disc.adj() + Number(b.dataset.round)) : null;
-      drawRounds();
-      worth();
-      focusSel(paid || p.q('[data-pf-ok]'));
-    });
+    disc = discBind(p, v, () => { bar.clear(); worth(); });
+    const back = () => focusSel(paid || p.q('[data-pf-ok]'));
+    bar = adjustBar(p, v, disc, () => { worth(); back(); });
     if (paid) paid.addEventListener('input', () => { typed = true; p.err(''); worth(); });
     const more = () => { extra.classList.remove('hidden'); focusSel(disc.pc); };
     const ok = () => {
       if (paid && !isMoney(paid.value)) { const why = notMoney(paid.value); typed = false; worth(); p.err(why); focusSel(paid); return; }
-      const a = adjNow(), had = round != null || disc.touched();
+      const a = bar.adj(), had = bar.picked() || disc.touched();
       close(p);
       if (d.view().cust) d.setCust(null);   // a cash sale: the credit customer leaves the bill only now, not when the window was opened
       if (had) d.setAdj(a);
@@ -562,18 +659,19 @@
     };
     p.q('[data-pf-ok]').onclick = ok;
     p.q('[data-extra]').onclick = more;
-    p.key = (c) => {
+    p.key = (c, e) => {
+      if (bar.key(c, e)) return true;
       if (c === 'F2') { more(); return true; }
+      const a = document.activeElement;
+      if ((c === 'ArrowDown' && a === disc.pc) || (c === 'ArrowUp' && a === disc.am)) { focusSel(c === 'ArrowDown' ? disc.am : disc.pc); return true; }   // as PharmaFly's discount window
       if (c === 'Enter') {
-        const a = document.activeElement;
-        if (a && a.hasAttribute('data-extra')) more(); else if (a && a.hasAttribute('data-round')) a.click(); else ok();
+        if (a && a.hasAttribute('data-extra')) more(); else if (a && a.matches('[data-quick], [data-round]')) a.click(); else ok();
         return true;
       }
       return false;
     };
     p.redraw = worth;
     p.home = () => paid || p.q('[data-pf-ok]');
-    drawRounds();
     worth();
     focusSel(paid || p.q('[data-pf-ok]'));
   }
@@ -640,8 +738,10 @@
     okB.onclick = ok;
     p.key = (c) => {
       if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
-      if (c !== 'Enter') return false;
       const a = document.activeElement;
+      // as PharmaFly's discount window: ↓ from the percentage to the amount, ↑ back
+      if ((c === 'ArrowDown' && a === disc.pc) || (c === 'ArrowUp' && a === disc.am)) { focusSel(c === 'ArrowDown' ? disc.am : disc.pc); return true; }
+      if (c !== 'Enter') return false;
       if (a === code) {
         const f = d.customers(ascii(code.value))[0];
         if (!code.value.trim()) focusSel(name); else if (f && /^\d+$/.test(ascii(code.value))) choose(f); else p.err('مفيش عميل بالكود ده');
@@ -705,7 +805,7 @@
     const rows = [
       item('خصم', 'F2', openDiscount), item('مذكرة', 'M', openMemo), item('مبيعات غير مكودة', '/', openUncoded), item('أصناف سريعة البيع', '*', openQuick),
       item('بدايل السطر المختار', 'Alt+B', openSubs), item('متابعة المبيعات', 'Ctrl+M', () => go('list')),
-      item('فاتورة جديدة (دي تفضل مستنية)', 'Ctrl+S', () => openSale('sale')),
+      item('الفاتورة اللي بعدها (أو جديدة)', 'Ctrl+S', () => openSale('sale')),
     ];
     if (d.can('return')) rows.push(item('تسجيل مرتجعات', 'Ctrl+R', () => openSale('return')));
     if (v.bills.length > 1) rows.push(item('الفاتورة المفتوحة التانية', 'PgDn', () => step(1)));
@@ -736,9 +836,11 @@
   // the second click of a double tap would swap again, or land on the date chooser's back and close it: it is not heard (a key's click is never touched)
   function deafen() {
     const at = Date.now();
-    const eat = (e) => { if (e.detail > 1 || (e.detail === 1 && Date.now() - at < 250)) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    // (the browser sends a «dblclick» after the second click, to whatever is under the finger by then: it is not heard either)
+    const eat = (e) => { if (e.type === 'dblclick' || e.detail > 1 || (e.detail === 1 && Date.now() - at < 250)) { e.preventDefault(); e.stopImmediatePropagation(); } };
     window.addEventListener('click', eat, true);
-    setTimeout(() => window.removeEventListener('click', eat, true), 700);
+    window.addEventListener('dblclick', eat, true);
+    setTimeout(() => { window.removeEventListener('click', eat, true); window.removeEventListener('dblclick', eat, true); }, 700);
   }
   function swapLine(i, id) {
     const d = D(), was = d.view(), old = was.lines[i];
@@ -806,7 +908,9 @@
       if (d.view().onList) d.show();
     }
     const v = d.view();
-    if (!(!was && v.kind === kind && v.lines.length) && !d.open(kind)) flash('فيه 3 فواتير مفتوحة: احفظ واحدة أو الغيها الأول', true);
+    // on the sale itself, Ctrl+S goes to the open bill after this one (1 → 2 → 3 → 1); on the last one, with something in it, to a new one (owner 2026-12-06)
+    if (was && kind === 'sale') d.nextBill();
+    else if (!(!was && v.kind === kind && v.lines.length) && !d.open(kind)) flash('فيه 3 فواتير مفتوحة: احفظ واحدة أو الغيها الأول', true);
     update();
     setTimeout(home, 30);
     return true;
@@ -856,6 +960,7 @@
   const fkey = (c) => /^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c);
   // the barcode reader types its digits much faster than a hand: its Enter must not press a button of a window
   const burst = { n: 0, at: 0, boxes: [] };   // boxes = the open window's boxes as they were before the reader started typing
+  let opened = { c: '', at: 0 };   // the last key pressed on the sale screen itself, and when
   function onKey(e) {
     if (e.isComposing || e.metaKey || !root.classList.contains('desk-in') || !D()) return;
     const c = combo(e), t = e.target;
@@ -903,6 +1008,7 @@
       e.stopImmediatePropagation();   // the typing goes into the window's box; nothing else of the page hears it
       return;
     }
+    opened = { c, at: now };   // the key that opens a window (S = save, F2): its letter must not also press a button of that window
     saleKey(e, c, t);
   }
   function saleKey(e, c, t) {
@@ -964,7 +1070,7 @@
     const was = !el.classList.contains('hidden');
     el.classList.toggle('hidden', !on);
     root.classList.toggle('pf-on', on);
-    if (on) { render(); if (!was) setTimeout(home, 40); } else if (was) closeAll();
+    if (on) { if (!was) placeMain(); render(); if (!was) setTimeout(home, 40); } else if (was) closeAll();
   }
   // the expiry chooser is a window of this screen too: dragged by its title, and the focus comes back to the cell when it closes
   function watchExp() {
