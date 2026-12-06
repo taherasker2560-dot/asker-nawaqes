@@ -44,7 +44,8 @@ function fakeBooks(){
   const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
   try{
     const books=fakeBooks();
-    const ctx=await browser.newContext({viewport:{width:1366,height:768}});
+    // الصفحة بتعرض الوقت بتوقيت الجهاز (اللاب على القاهرة)؛ CI على UTC، فنثبّت القاهرة
+    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
