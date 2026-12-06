@@ -174,7 +174,7 @@ html.desk-in .pf-top { flex: none; display: flex; align-items: center; gap: 6px;
 html.desk-in .pf-top b { font-size: 18px; margin-inline-end: 14px; }
 html.desk-in .pf-top button { padding: 5px 11px; border-radius: 10px; font-size: 14px; color: #fff; }
 html.desk-in .pf-top button:hover { background: rgba(255, 255, 255, .16); }
-html.desk-in .pf-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 244px minmax(0, 1fr); gap: 12px; padding: 12px; }
+html.desk-in .pf-body { position: relative; --pf-pad: 12px; --pf-gap: 12px; --pf-side: 244px; --pf-sx: 110px; --pf-sy: 44px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--pf-side) minmax(0, 1fr); gap: var(--pf-gap); padding: var(--pf-pad); }
 /* the right column: the clock, the date, PharmaFly's «مفاتيح البرنامج المهمة», the seller */
 html.desk-in .pf-side { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 html.desk-in .pf-clock { text-align: center; font-size: 46px; font-weight: 800; line-height: 1.1; color: var(--crimson-ink); font-variant-numeric: tabular-nums; }
@@ -366,10 +366,63 @@ html.desk-in .pf-title { cursor: move; user-select: none; touch-action: none; }
 /* a narrower computer screen: a slimmer right column and tighter columns */
 @media (max-width: 1280px) {
   html.desk-in .pf .pf-sub1 .im-th { width: 32px; height: 32px; }
-  html.desk-in .pf-body { grid-template-columns: 200px minmax(0, 1fr); gap: 8px; padding: 8px; }
+  html.desk-in .pf-body { --pf-pad: 8px; --pf-gap: 8px; --pf-side: 200px; }
   html.desk-in .pf-grid col.c-code { width: 74px; }
   html.desk-in .pf-grid col.c-p { width: 80px; }
   html.desk-in .pf-grid col.c-t { width: 90px; }
   html.desk-in .pf-grid col.c-d, html.desk-in .pf-grid col.c-v { width: 34px; }
   html.desk-in .pf-hints { font-size: 12.5px; padding-inline: 10px; }
 }
+/* two or three bills open: each bill is a window of its own (owner 2026-12-06: «أحرّك دي في اتجاه ودي في اتجاه، والمرتجع نفس القصة»). The live bill is the real screen, the others are
+   look-only windows (.pf-g) of the same size; each sits by its bill's number (--pf-i: 0, 1, 2) and is dragged by its title from there */
+html.desk-in .pf-head h1 { grid-column: 1; grid-row: 1; }
+html.desk-in .pf-title { grid-column: 2; grid-row: 1; }
+html.desk-in .pf-billno { grid-column: 3; grid-row: 1; }
+html.desk-in .pf-live { display: none; }
+html.desk-in .pf-ghosts { display: contents; }
+html.desk-in .pf-multi .pf-live { display: block; grid-column: 1; grid-row: 1; justify-self: end; align-self: start; margin-top: 8px; padding: 1px 12px; border-radius: 10px; background: var(--crimson); color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+html.desk-in .pf-multi .pf-sale, html.desk-in .pf-g { position: absolute; box-sizing: border-box; margin: 0; left: calc(var(--pf-pad) + var(--pf-i, 0) * var(--pf-sx)); top: calc(var(--pf-pad) + var(--pf-i, 0) * var(--pf-sy));
+  width: min(720px, calc(100% - var(--pf-side) - var(--pf-gap) - 2 * var(--pf-pad) - 2 * var(--pf-sx))); height: calc(100% - 2 * var(--pf-pad) - 2 * var(--pf-sy)); }
+html.desk-in .pf-multi .pf-sale { z-index: 1; box-shadow: 0 12px 34px -10px rgba(10, 40, 60, .5); }
+html.desk-in .pf-multi .pf-grid col.c-n { width: 30px; }
+html.desk-in .pf-multi .pf-grid col.c-code { width: 66px; }
+html.desk-in .pf-multi .pf-grid col.c-q { width: 52px; }
+html.desk-in .pf-multi .pf-grid col.c-w { width: 46px; }
+html.desk-in .pf-multi .pf-grid col.c-p { width: 76px; }
+html.desk-in .pf-multi .pf-grid col.c-d { width: 34px; }
+html.desk-in .pf-multi .pf-grid col.c-x { width: 72px; }
+html.desk-in .pf-multi .pf-grid col.c-v { width: 32px; }
+html.desk-in .pf-multi .pf-grid col.c-t { width: 84px; }
+html.desk-in .pf-multi .pf-total strong { font-size: 44px; }
+/* a bit smaller: the two columns that always say 0 («خصم» of a line, «Vat») are put away, so the names keep their room */
+html.desk-in .pf-multi .pf-grid col.c-d, html.desk-in .pf-multi .pf-grid col.c-v, html.desk-in .pf-multi .pf-grid th:nth-child(7), html.desk-in .pf-multi .pf-grid th:nth-child(9), html.desk-in .pf-multi .pf-grid td:nth-child(7), html.desk-in .pf-multi .pf-grid td:nth-child(9) { display: none; }
+html.desk-in .pf-multi .pf-hints { padding-inline: 8px; font-size: 12.5px; }
+/* the look-only window of another open bill: same frame, a pale title, its lines and its total */
+html.desk-in .pf-g { z-index: 0; display: flex; flex-direction: column; padding: 0 12px 8px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 6px 22px -8px rgba(10, 40, 60, .28); cursor: pointer; overflow: hidden; }
+html.desk-in .pf-g:hover { border-color: var(--crimson); }
+html.desk-in .pf-g-ret, html.desk-in .pf-g-ret:hover { border-color: var(--bad); }
+html.desk-in .pf-g-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 10px; flex: none; margin-bottom: 8px; }
+html.desk-in .pf-g-head h1 { grid-column: 1; font-size: 24px; line-height: 1.5; color: var(--crimson-ink); }
+html.desk-in .pf-g-ret .pf-g-head h1 { color: var(--bad); }
+html.desk-in .pf-g-title { grid-column: 2; padding: 3px 34px 6px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; background: var(--rose); color: var(--crimson-ink); font-weight: 700; cursor: move; user-select: none; touch-action: none; }
+html.desk-in .pf-g-ret .pf-g-title { border-color: var(--bad); background: #fbeef0; color: var(--bad); }
+html.desk-in .pf-g-no { grid-column: 3; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 10px; color: var(--muted); font-size: 13px; }
+html.desk-in .pf-g-no i { font-style: normal; }
+html.desk-in .pf-g-no b { color: var(--ink); }
+html.desk-in .pf-g-grid { flex: 1 1 0; min-height: 60px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--soft-bg); }
+html.desk-in .pf-g-grid col.c-n { width: 30px; }
+html.desk-in .pf-g-grid col.c-code { width: 66px; }
+html.desk-in .pf-g-grid col.c-q { width: 52px; }
+html.desk-in .pf-g-grid col.c-w { width: 46px; }
+html.desk-in .pf-g-grid col.c-p { width: 76px; }
+html.desk-in .pf-g-grid col.c-t { width: 84px; }
+html.desk-in .pf-g-grid th { position: sticky; top: 0; z-index: 1; height: 34px; padding: 0 4px; background: var(--rose); color: var(--crimson-ink); font-size: 13px; font-weight: 700; text-align: center; border-bottom: 1px solid var(--line); border-right: 1px solid var(--card); }
+html.desk-in .pf-g-grid td { height: 34px; padding: 0 6px; background: var(--card); border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+html.desk-in .pf-g-grid td.pf-name { text-align: right; padding-inline: 10px; }
+html.desk-in .pf-g-grid .pf-name span { unicode-bidi: isolate; }
+html.desk-in .pf-g-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+html.desk-in .pf-g-total { display: flex; align-items: center; gap: 14px; padding: 2px 20px; border: 1px dashed var(--crimson); border-radius: 10px; }
+html.desk-in .pf-g-ret .pf-g-total { border-color: var(--bad); }
+html.desk-in .pf-g-total small { color: var(--muted); }
+html.desk-in .pf-g-total strong { font-size: 40px; font-weight: 800; line-height: 1.2; color: var(--crimson-ink); font-variant-numeric: tabular-nums; }
+html.desk-in .pf-g-ret .pf-g-total strong { color: var(--bad); }

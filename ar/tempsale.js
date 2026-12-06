@@ -1525,15 +1525,35 @@
     step(d) { if (bills.length > 1) switchBill((cur + (d > 0 ? 1 : bills.length - 1)) % bills.length); },
     // «Ctrl+S» on the cashier itself (owner 2026-12-06: «أبدل بين الفواتير بالكنترول اس»): the open bill after this one (1 → 2 → 3 → 1); on the last one, a new bill when this one has
     // something in it (3 at most). On an EMPTY return screen it makes it the sale again (a return bill left behind is never changed). False = nowhere to go
+    // Each bill is a window of its own on the computer (owner 2026-12-06), and an EMPTY bill has no window: so «the next one» is the next bill that has something in it, and on the last
+    // of them (with something in it) the new bill takes an empty slot first, a new slot only when there is none (3 at most)
     nextBill() {
-      const full = () => !!(cart.length || adj || extra), mine = full();
+      const has = (b) => !!(b.cart.length || b.adj || b.extra), mine = !!(cart.length || adj || extra);
       if (kind === 'return' && !mine) { setKind('sale'); return true; }   // an empty return screen: Ctrl+S makes it the sale again
-      if (cur < bills.length - 1) switchBill(cur + 1);
-      else if (mine && bills.length < MAX_BILLS) newBill();
-      else if (bills.length > 1) switchBill(0);
-      else return false;
+      const after = mine ? bills.findIndex((b, i) => i > cur && has(b)) : -1;   // from an EMPTY bill (the place of a new one) it goes round to the first one, else [full, empty, full] would never reach the first
+      if (after >= 0) switchBill(after);
+      else if (mine) {
+        const free = bills.findIndex((b, i) => i !== cur && !has(b));
+        if (free >= 0) switchBill(free);
+        else if (bills.length < MAX_BILLS) newBill();
+        else if (bills.length > 1) switchBill(bills.findIndex((b, i) => i !== cur));
+        else return false;
+      } else {
+        const first = bills.findIndex((b, i) => i !== cur && has(b));
+        if (first < 0) return false;
+        switchBill(first);
+      }
       return true;
     },
+    // the other open bills, to be drawn as windows beside the live one (look only; what they hold is changed only after goBill makes one of them the live bill)
+    others() {
+      return bills.map((b, i) => (i === cur ? null : {
+        i, kind: b.kind, extra: b.extra || 0, adj: b.adj || 0, cust: b.cust ? String(b.cust.name || '') : '', note: !!String(b.note || '').trim(),
+        lines: b.cart.map((l) => ({ c: l.c, name: l.n || '', ar: l.ar || '', q: l.q, w: l.w, k: l.k, p: l.p, total: lineTotal(l) })),
+        due: due(b.cart, r2((b.extra || 0) + (b.adj || 0))),
+      })).filter(Boolean);
+    },
+    goBill(i) { if (i === cur || !bills[i]) return false; switchBill(i); return true; },
     cancel() { bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale'); },
     // the chosen line's alternatives as the phone's «🔁 بدائل» says them, and what they share (the ingredient and the form)
     subs(i) {
