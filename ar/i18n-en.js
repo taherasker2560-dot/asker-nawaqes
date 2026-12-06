@@ -3236,7 +3236,9 @@ window.AskerEN = {
   "بدايل الصنف المختار": "Alternatives of the chosen item",
   "دوسة تنزّله مكان الصنف · القرار للصيدلي": "A tap puts it in the item's place · the pharmacist decides",
   "تقريب لـ": "Round to",
-  "عدد الأجزاء في البديل مختلف: راجع الكمية": "The substitute's box has a different number of parts: check the quantity"
+  "عدد الأجزاء في البديل مختلف: راجع الكمية": "The substitute's box has a different number of parts: check the quantity",
+  "زوّد": "Add",
+  "الفاتورة اللي بعدها (أو جديدة)": "The next bill (or a new one)"
  },
  "phrases": {
   "آخر خصم": "last discount",

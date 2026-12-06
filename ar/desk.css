@@ -354,6 +354,15 @@ html.desk-in .pf .pf-round button { display: flex; flex: 1; flex-wrap: wrap; ali
 html.desk-in .pf .pf-round button > b { font-size: 18px; font-variant-numeric: tabular-nums; }
 html.desk-in .pf .pf-round small { width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; text-align: center; }
 html.desk-in .pf .pf-round button.on, html.desk-in .pf .pf-round button:hover { border-color: var(--crimson); background: var(--rose); }
+/* the quick discount / add buttons, each with its key under it (owner 2026-12-06) */
+html.desk-in .pf-quick { margin: 0 0 6px; }
+html.desk-in .pf-quick > div { display: flex; gap: 6px; margin-bottom: 6px; }
+html.desk-in .pf .pf-quick button { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 3px 4px 4px; border: 1.5px solid var(--line); border-radius: 12px; color: var(--crimson-ink); line-height: 1.25; text-align: center; }
+html.desk-in .pf .pf-quick button > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+html.desk-in .pf .pf-quick button > b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+html.desk-in .pf .pf-quick button.on, html.desk-in .pf .pf-quick button:hover { border-color: var(--crimson); background: var(--rose); }
+html.desk-in .pf .pf-quick kbd, html.desk-in .pf .pf-round kbd { flex: 0 0 auto; margin: 0 auto; padding: 0 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 700; line-height: 1.5; }
+html.desk-in .pf-title { cursor: move; user-select: none; touch-action: none; }
 /* a narrower computer screen: a slimmer right column and tighter columns */
 @media (max-width: 1280px) {
   html.desk-in .pf .pf-sub1 .im-th { width: 32px; height: 32px; }
