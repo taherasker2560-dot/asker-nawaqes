@@ -202,6 +202,7 @@
     $('windows').innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
       '<div class="ag-win-bar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="قفل">×</button></div>' +
       '<div class="ag-win-body">' + html + '</div></section>';
+    $('windows').querySelector('.ag-win-body').agHtml = html;
     $('windows').querySelector('.ag-close').addEventListener('click', closeWindow);
     var btn = $('windows').querySelector('[data-refresh]');
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
@@ -264,10 +265,12 @@
       .catch(function (e) { btn.disabled = false; btn.insertAdjacentHTML('afterend', '<p class="ag-err">' + esc(e.message) + '</p>'); });
   }
   function rerender() {
-    var k = current();
-    if (k === 'about') $('windows').querySelector('.ag-win-body').innerHTML = aboutHtml();
-    if (k === 'update') $('windows').querySelector('.ag-win-body').innerHTML = updateHtml();
-    var btn = $('windows').querySelector('[data-refresh]');
+    var k = current(), body = $('windows').querySelector('.ag-win-body');
+    var html = k === 'about' ? aboutHtml() : k === 'update' ? updateHtml() : null;
+    // نفس المحتوى (الطلب لسه مستني): مانعيدش الرسم كل 15 ثانية، عشان الزرار مايتغيرش تحت إيد اللي بيدوس
+    if (html === null || body.agHtml === html) return;
+    body.innerHTML = html; body.agHtml = html;
+    var btn = body.querySelector('[data-refresh]');
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
   }
   function loadAbout() {
