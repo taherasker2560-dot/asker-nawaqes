@@ -26,6 +26,13 @@ select tst.eq((select (summary #>> '{suppliers,abs_diff}')::numeric from ph.comp
 select tst.eq((select summary #>> '{suppliers,top,0,name}' from ph.compare_runs), 'ابن سينا', 'وهو ابن سينا');
 select tst.eq((select (summary #>> '{suppliers,not_in_books}')::int from ph.compare_runs), 1, 'ومورد فارما فلاي اللي مالوش كارت');
 select tst.eq((select (summary #>> '{counts,sales}')::int > 0 from ph.compare_runs), true, 'وأعداد النقل معاها');
+select tst.eq((select summary -> 'counts' ? 'cash' from ph.compare_runs), false, 'من غير ملخص الخزن جوه الأعداد');
+-- الخزن: الدرج زاد 95 بالبيعة اللي بعد النقل (فارما فلاي ماشافهاش)، والخزنة اتسوّت 10 في النقل
+select tst.eq((select (summary #>> '{cash,boxes}')::int || '/' || (summary #>> '{cash,differ}') || '/' || (summary #>> '{cash,abs_diff}')
+               from ph.compare_runs), '2/1/95.00', 'الخزن: الدرج بس مختلف بالبيعة الجديدة');
+select tst.eq((select summary #>> '{cash,top,0,name}' from ph.compare_runs), 'درج تجربة', 'وهو الدرج');
+select tst.eq((select (summary #>> '{cash,fixed_from_history}') || '/' || (summary #>> '{cash,history_abs_diff}') from ph.compare_runs),
+              '1/10.00', 'وخزنة واحدة التاريخ ماوصلهاش، بفرق 10');
 
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');

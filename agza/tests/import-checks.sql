@@ -5,6 +5,7 @@ set client_min_messages = notice;
 \ir helpers.sql
 
 create temp table result as select ph.import_history('عينة تجريبية', '2026-11-13 03:00+02') as s;
+create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00+02') as s;
 
 -- ---------------------------------------------------------------- اللي اتنقل
 select tst.eq((select (s ->> 'sales')::int from result), 6, 'اتنقلت 6 فواتير بيع');
@@ -57,9 +58,32 @@ select tst.eq((select count(*) from ph.import_issues where kind = 'balance_recon
               'الموردين طلعوا من التاريخ لوحده من غير تسوية');
 select tst.eq((select sum(qty_units) from ph.stock_moves), (select sum(qty_units) from ph.stock_balances), 'الرصيد = مجموع الدفتر');
 
+-- ---------------------------------------------------------------- الخزن والمصروفات
+select tst.eq((select s from cash_result),
+              '{"moves": 6, "skipped": 0, "accounts": 2, "expenses": 1, "reconciled": 1, "payments_linked": 1}'::jsonb,
+              'الخزن: خزنتين و6 حركات ومصروف ودفعة مربوطة وتسوية واحدة');
+select tst.eq((select string_agg(b.name || ':' || b.kind || '=' || b.balance, ' ' order by b.name) from ph.v_cash_balances b
+               join ph.cash_accounts a using (id) where a.legacy_id is not null),
+              'خزنة تجربة:safe=340.00 درج تجربة:drawer=20.00', 'رصيد كل خزنة = فارما فلاي');
+select tst.eq((select no || ' ' || amount || ' ' || ec.name || ' ' || e.legacy_no || ' ' || e.business_day from ph.expenses e
+               join ph.expense_categories ec on ec.id = e.category_id),
+              'EX-2025-000001 200.00 كهربا تجربة F14 2025-03-01', 'المصروف اتنقل مستند ببنده ورقمه');
+select tst.eq((select last_no from ph.doc_counters where doc_type = 'EX' and year = 2025), 1, 'وعداد المصروفات بيكمّل بعده');
+select tst.eq((select p.legacy_no || ' ' || m.amount from ph.money_moves m join ph.payments p on p.id = m.doc_id where m.doc_type = 'payment'),
+              'C11 -1000.00', 'دفع المورد في الخزنة مربوط بالدفعة نفسها');
+select tst.eq((select string_agg(note, ' | ' order by at, id) from ph.money_moves where doc_type = 'import'),
+              'بيع كاش · من فارما فلاي | تقفيل وردية: خرج من الدرج · من فارما فلاي | تقفيل وردية: دخل الخزنة · من فارما فلاي'
+              || ' | حركة فارما فلاي (عملية 50) · من فارما فلاي | تسوية النقل: الرصيد = رصيد فارما فلاي وقت النسخة',
+              'باقي الحركات بوصفها، والتسوية في الآخر');
+select tst.eq((select business_day from ph.money_moves where doc_type = 'import' and doc_id = 10), '2018-03-02'::date, 'الحركة على يومها');
+select tst.eq((select party || ' ' || (detail ->> 'diff') || ' ' || (detail ->> 'history') from ph.import_issues where kind = 'cash_reconciled'),
+              'خزنة تجربة -10.00 350.00', 'الخزنة اللي التاريخ ماوصلهاش اتسوّت بالفرق');
+select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_accounts a on a.id = m.account_id where m.code = 'cash'), 'B1',
+              'الكاش في البيع الجديد بيدخل درج فارما فلاي');
+
 -- ---------------------------------------------------------------- اللي النقل لقاه في التاريخ
 select tst.eq((select string_agg(kind, ',' order by kind) from ph.import_issues),
-              'balance_reconciled,credit_without_customer,duplicate_barcode,duplicate_phone,missing_numbers,over_limit,sold_expired,sold_without_stock,stock_reconciled',
+              'balance_reconciled,cash_reconciled,credit_without_customer,duplicate_barcode,duplicate_phone,missing_numbers,over_limit,sold_expired,sold_without_stock,stock_reconciled',
               'كل نوع مشكلة اتلقط مرة');
 select tst.eq((select item_id || ' ' || at::date from ph.import_issues where kind = 'sold_without_stock'), '1060 2021-05-09',
               'بيع اوجمنتين قبل ما فاتورته تتدخل');
@@ -93,7 +117,13 @@ select tst.eq((select level || ' ' || packs from ph.v_expiring where batch_id = 
 select tst.eq((select count(*) > 0 from ph.import_issues), true, 'المالك شايف مشاكل النقل');
 select tst.fails($$select count(*) from stage.items$$, 'permission denied', 'stage مقفولة على البرنامج');
 select tst.fails($$select ph.import_history()$$, 'permission denied', 'النقل مش متاح من البرنامج');
+select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ولا نقل الخزن');
+select tst.eq((select description || ' ' || balance_after from ph.v_cash_moves where doc_type = 'import' and doc_id = 10),
+              'بيع كاش · من فارما فلاي 70.00', 'حركة الخزنة المنقولة بتبان بوصفها');
+select tst.eq((select b.balance from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id = 'B1'), 115.00,
+              'البيعة الجديدة دخلت درج فارما فلاي (20 + 95)');
 reset role;
+select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');
 select tst.fails($$update ph.sales set total = 1 where legacy_no = '1006'$$, 'اترحّل', 'فواتير فارمافلاي المنقولة مابتتعدلش');
 select tst.fails($$select ph.import_history()$$, 'فيها داتا', 'النقل مايتعملش مرتين على نفس القاعدة');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم بعد النقل والبيع');

@@ -233,6 +233,7 @@
     var a = about || {};
     var imp = a.last_import || {}, cmp = a.last_compare || {}, s = cmp.summary || {};
     var st = s.stock || {}, cu = s.customers || {}, su = s.suppliers || {};
+    var ca = (s.cash && typeof s.cash === 'object') ? s.cash : null;
     var data = cmp.data_at || (imp.source || '').replace(/^pharmafly\s*/, '');
     return '<div class="ag-about">' +
       '<p><b>أجزا</b>: البرنامج بقوايم فارما فلاي على دفتره هو. نسخة تجربة على اللاب جنب فارما فلاي.</p>' +
@@ -241,14 +242,15 @@
         '<div><span>اتنقلت من فارما فلاي</span><b dir="ltr">' + esc(when(imp.finished_at || imp.started_at)) + '</b></div>' +
         '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(when(a.last_sale_at)) + '</b></div>' +
       '</div>' +
-      // الرصيد والعملاء بيتسوّوا على فارما فلاي في آخر النقل: الفرق الحقيقي هو «التاريخ لوحده ماوصلش» (اللي المرحلة 2 بتقفله)،
+      // الرصيد والعملاء والخزن بيتسوّوا على فارما فلاي في آخر النقل: الفرق الحقيقي هو «التاريخ لوحده ماوصلش» (اللي المرحلة 2 بتقفله)،
       // و«بعد التسوية» فحص إن التسوية اشتغلت. الموردين مابيتسوّوش: الفرق ظاهر زي ما هو.
       (cmp.summary ? '<h3>المقارنة بفارما فلاي</h3><table class="ag-table"><thead><tr><th></th><th>اتقارن</th>' +
         '<th>التاريخ لوحده ماوصلش</th><th>بعد التسوية</th></tr></thead><tbody>' +
         '<tr><td>رصيد الأصناف</td><td>' + num(st.items) + '</td>' + cell(st.fixed_from_history) + cell(st.differ) + '</tr>' +
         '<tr><td>حسابات العملاء</td><td>' + num(cu.customers) + '</td>' + cell(cu.fixed_from_history) + cell(cu.differ) + '</tr>' +
         '<tr><td>حسابات الموردين</td><td>' + num(su.suppliers) + '</td>' + cell(su.differ) + '<td class="ag-muted">مابتتسوّاش</td></tr>' +
-        '<tr><td>الخزنة</td><td colspan="3" class="ag-muted">' + esc(s.cash || '') + '</td></tr>' +
+        (ca ? '<tr><td>الخزن</td><td>' + num(ca.boxes) + '</td>' + cell(ca.fixed_from_history) + cell(ca.differ) + '</tr>'
+            : '<tr><td>الخزن</td><td colspan="3" class="ag-muted">' + esc(s.cash || '') + '</td></tr>') +
         '</tbody></table><p class="ag-muted">«التاريخ لوحده ماوصلش» = كام صنف أو حساب، لما الدفتر عاد كل الحركات، ماوصلش لرقم فارما فلاي والنقل سوّاه. ده اللي المرحلة 2 بتقفله.</p>' +
         '<p class="ag-muted">التفاصيل في تقرير المقارنة على اللاب: <bdi dir="ltr">D:\\pharmayaqez\\Reports\\AgzaCompare_' + esc(when(cmp.at).slice(0, 10)) + '.md</bdi></p>' : '<p class="ag-muted">لسه مفيش مقارنة.</p>') +
       '<h3>تحديث الداتا من فارما فلاي</h3><p class="ag-muted">بيتعمل لوحده كل ليلة بعد القفلة. لو عايز آخر داتا دلوقتي:</p>' +

@@ -16,13 +16,15 @@ $L.Add('|---|---:|---:|---:|')
 $L.Add("| رصيد الأصناف | $(N $c.stock.items) صنف | $(N $c.stock.differ) | $(N $c.stock.abs_units) وحدة |")
 $L.Add("| حسابات العملاء | $(N $c.customers.customers) عميل | $(N $c.customers.differ) | $(M $c.customers.abs_diff) ج |")
 $L.Add("| حسابات الموردين | $(N $c.suppliers.suppliers) مورد | $(N $c.suppliers.differ) | $(M $c.suppliers.abs_diff) ج |")
-$L.Add("| الخزنة | $($c.cash) | | |")
+$ca = $null; if ($c.cash -and $c.cash -isnot [string]) { $ca = $c.cash }
+if ($ca) { $L.Add("| الخزن | $(N $ca.boxes) خزنة | $(N $ca.differ) | $(M $ca.abs_diff) ج |") } else { $L.Add("| الخزن | $($c.cash) | | |") }
 $L.Add('')
 $L.Add('## التاريخ لوحده كان بيوصل لنفس الرصيد؟')
-$L.Add('الرصيد وحسابات العملاء بيتسوّوا على فارما فلاي في آخر النقل، فعمود «مختلف» فوق المفروض يبقى صفر (يعني التسوية اشتغلت). الفرق الحقيقي هنا:')
+$L.Add('الرصيد وحسابات العملاء والخزن بيتسوّوا على فارما فلاي في آخر النقل، فعمود «مختلف» فوق المفروض يبقى صفر (يعني التسوية اشتغلت). الفرق الحقيقي هنا:')
 $L.Add('')
 $L.Add("- أصناف التاريخ ماوصلش لرصيدها في فارما فلاي والنقل سوّاها: **$(N $c.stock.fixed_from_history)** صنف، مجموع الفرق **$(N $c.stock.history_abs_units)** وحدة (ده اللي هيتقفل في المرحلة 2: الدفتر يمشي زي فارما فلاي)")
 $L.Add("- عملاء التاريخ ماوصلش لحسابهم والنقل سوّاه: **$(N $c.customers.fixed_from_history)** عميل، مجموع الفرق **$(M $c.customers.history_abs_diff)** ج")
+if ($ca) { $L.Add("- خزن التاريخ ماوصلش لرصيدها في فارما فلاي والنقل سوّاها: **$(N $ca.fixed_from_history)** خزنة، مجموع الفرق **$(M $ca.history_abs_diff)** ج (حركات ناقصة أو ممسوحة في فارما فلاي نفسها)") }
 $L.Add('- الموردين مابيتسوّوش: فرقهم ظاهر في الجدول فوق زي ما هو.')
 if ([int]$c.stock.not_in_books) { $L.Add("- أصناف ليها رصيد في فارما فلاي ومش في الدفتر: **$(N $c.stock.not_in_books)**") }
 if ([int]$c.suppliers.not_in_books) { $L.Add("- موردين ليهم حساب في فارما فلاي ومالهمش كارت في الدفتر: **$(N $c.suppliers.not_in_books)**") }
@@ -30,6 +32,11 @@ if (@($c.suppliers.top).Count) {
   $L.Add(''); $L.Add('## أكبر فروق الموردين (قاعدة فارما فلاي: AmountAdjustment + المدفوع)'); $L.Add('')
   $L.Add('| المورد | فارما فلاي | الدفتر | الفرق |'); $L.Add('|---|---:|---:|---:|')
   foreach ($s in $c.suppliers.top) { $L.Add("| $($s.name) | $(M $s.pharmafly) | $(M $s.books) | $(M ([double]$s.books - [double]$s.pharmafly)) |") }
+}
+if ($ca -and @($ca.top).Count) {
+  $L.Add(''); $L.Add('## خزن رصيدها مختلف'); $L.Add('')
+  $L.Add('| الخزنة | فارما فلاي | الدفتر |'); $L.Add('|---|---:|---:|')
+  foreach ($s in $ca.top) { $L.Add("| $($s.name) | $(M $s.pharmafly) | $(M $s.books) |") }
 }
 if (@($c.stock.top).Count) {
   $L.Add(''); $L.Add('## أصناف رصيدها مختلف'); $L.Add('')
