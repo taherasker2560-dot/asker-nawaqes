@@ -7,7 +7,8 @@
 --   - تذكرة Total = 0 = تحصيل (أو رد فلوس) مش بيع، وسطرها «أصناف متنوعة» (صنف 1) مايتنقلش.
 --   - سطر البيع: السعر للعلبة، الكمية بالوحدة = Packs × iParts + Units، والقيمة = SalesPrice × (Packs + Units ÷ iParts).
 --   - التحصيل قبل أغسطس 2021: CashFlow.Operation = 4 (من غير تذكرة). بعدها Operation 2 نسخة من التذكرة: مايتاخدش.
---   - دفع المورد: CashFlow.Operation = 9 (بالسالب).
+--   - دفع المورد: CashFlow.Operation = 9 بس (بالسالب). رصيد المورد في فارما فلاي = Σ PurchaseInvoices.AmountAdjustment + Σ دول
+--     (اتطابق على شاشة فارما فلاي 11-14)، فإجمالي الفاتورة = AmountAdjustment (stage.purchases.amount) مش مجموع السطور.
 --   - التشغيلة = «رقم الصنف:الصلاحية» (yyyy-mm-dd) في البيع والشرا والرصيد. من غير صلاحية = من غير تشغيلة.
 --   - التاريخ الغلط (قبل 2018 أو بعد وقت النسخة): أقرب تاريخ سليم قبله أو بعده بالترتيب (رقم التذكرة)، أو وقت الإدخال (ztime).
 -- =====================================================================================================
@@ -172,20 +173,22 @@ select 'C' || f."ID", 'C' || f."ID", f."ztime", case when f."Amount" > 0 then 'f
 from pf_raw."CashFlow" f cross join t_lim l
 where f."Operation" = 4 and f."DealerID" > 0 and abs(f."Amount") >= 0.005 and f."ztime" between l.lo and l.hi
   and f."DealerID"::text in (select code from stage.customers);
--- (د) الدفع للمورد: Operation 9 (و 55) بالسالب
+-- (د) الدفع للمورد: Operation 9 بالسالب (قاعدة رصيد المورد في فارما فلاي؛ Operation 55 مش منها)
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
 select 'C' || f."ID", 'C' || f."ID", f."ztime", 'to_supplier', f."DealerID"::text, round(-f."Amount"::numeric, 2)
 from pf_raw."CashFlow" f cross join t_lim l
-where f."Operation" in (9, 55) and f."DealerID" > 0 and f."Amount" <= -0.005 and f."ztime" between l.lo and l.hi
+where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."ztime" between l.lo and l.hi
   and f."DealerID"::text in (select code from stage.suppliers);
 
 -- ---------------------------------------------------------------- الشرا والمرتجع للمورد
 -- التاريخ: inv_date، إلا لو غلط أو بعيد عن وقت الإدخال بأكتر من 30 يوم ← ztime
-insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid)
+-- الإجمالي = AmountAdjustment (بعد الخصم والإضافات، وفيه سطور القيمة على «أصناف متنوعة» اللي مابتتنقلش كسطور)، موجب للاتنين
+insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        case when i."inv_date" between l.lo and l.hi and abs(extract(epoch from (i."inv_date" - i."ztime"))) <= 30 * 86400 then i."inv_date"
             else i."ztime" end,
-       coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0
+       coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
+       round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2)
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);

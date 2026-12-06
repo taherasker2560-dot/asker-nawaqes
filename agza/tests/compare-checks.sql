@@ -4,12 +4,12 @@
 set client_min_messages = notice;
 -- tst.* من helpers.sql اتعملت خلاص في import-checks.sql (نفس القاعدة)
 
--- قاعدة فارما فلاي للموردين من جداولها هي (نسخة صغيرة): V1 = 1500 شرا − 320 دفع = 1180 زي الدفتر، V2 = 2000 والدفتر 2100،
+-- قاعدة فارما فلاي للموردين من جداولها هي (نسخة صغيرة): V1 = 1990 شرا − 320 دفع = 1670 زي الدفتر، V2 = 2000 والدفتر 2100،
 -- V9 مورد في فارما فلاي مالوش كارت في الدفتر
 create schema pf_raw;
 create table pf_raw."PurchaseInvoices" ("vendor_id" text, "AmountAdjustment" numeric);
 create table pf_raw."CashFlow" ("DealerID" text, "Amount" numeric, "Operation" integer);
-insert into pf_raw."PurchaseInvoices" values ('V1', 1000), ('V1', 500), ('V2', 2000), ('V9', 50);
+insert into pf_raw."PurchaseInvoices" values ('V1', 1490), ('V1', 500), ('V2', 2000), ('V9', 50);
 insert into pf_raw."CashFlow" values ('V1', -320, 9), ('V1', -999, 4), ('V2', 0, 9);
 
 select ph.compare_with_pharmafly('2026-06-01 20:00') is not null as ran \gset
