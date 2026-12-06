@@ -75,6 +75,9 @@ left join pf_raw."Categories" cat on cat."id" = i."form_id";
 -- حسابات عملاء). من غيره إجمالي التذكرة وحساب العميل مايطابقوش فارمافلاي. فبيتنقل كصنف خدمة.
 -- وربحه صفر (2026-12-07): ده حاجة اتشرت للعميل بنفس المبلغ، وصفحة «اليوم» في السيستم بتشيله من الربح. فتكلفته = سعره.
 update stage.items set pass_through = true where code = 1;
+-- ومالوش رصيد، ولا كارت «بالقرص / بالقطعة» (الماستر في Ingredients): فارما فلاي مابيشيلش ليهم رصيد. البيع بـ «/» مابيلمسش
+-- المخزون، وكارت «بالقرص» بيطلّع من العلبة الأصلية على سطر المحتوى (بسعر صفر) في نفس التذكرة (2026-12-07)
+update stage.items set track_stock = false where code = 1 or code in (select "MasterItemID" from pf_raw."Ingredients");
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as
@@ -92,24 +95,88 @@ select x.*, coalesce(x.ok_t,
 from x;
 create index on t_tk ("ID");
 
--- السطور بالوحدة والقيمة
-create temp table t_ln on commit drop as
-select p."ID", p."TicketID", p."ItemID",
-       coalesce(nullif(p."iParts", 0), pt.parts, 1) as parts,
-       p."Packs" * coalesce(nullif(p."iParts", 0), pt.parts, 1) + p."Units" as qty_units,
-       p."SalesPrice" * (p."Packs" + p."Units"::numeric / coalesce(nullif(p."iParts", 0), pt.parts, 1)) as value,
-       p."SalesPrice" / coalesce(nullif(p."iParts", 0), pt.parts, 1) as unit_price,
+-- ---------------------------------------------------------------- عدد الوحدات في العلبة وقت كل سطر (2026-12-07)
+-- فارما فلاي بيكتب على سطر البيع iParts = عدد الوحدات في العلبة. السطور القديمة (2018-2022) اتكتب عليها العدد اللي الصنف اتغير له
+-- بعدين، مش اللي كان وقتها (اتعرف: مجموع السطور ≠ إجمالي التذكرة في آلاف التذاكر القديمة، وولا واحدة من 2023)، فالكمية وقيمة السطر
+-- كانوا بيطلعوا غلط والفرق بيروح في الخصم. وسعر الوحدة عنده مقرّب لأقرب 5 قروش.
+--   1) تذكرة مجموع سطورها = إجماليها (بفرق أقل من نص جنيه): iParts صح.
+--   2) تذكرة فيها سطر وحدات واحد: العدد اللي يطلّع الإجمالي (سعر الوحدة = سعر العلبة ÷ العدد، بالظبط أو مقرّب لأقرب 5 قروش).
+--   3) الباقي: آخر عدد اتعرف للصنف قبل التذكرة، أو أول عدد بعدها، ولو مفيش خالص: iParts.
+-- الكمية بتتحول لوحدات الصنف النهارده: (علب + وحدات ÷ العدد وقتها) × العدد النهارده (العلبة علبة، والوحدة جزء منها وقتها).
+-- سطر المحتوى (IsContent: العلبة الأصلية تحت كارت «بالقرص» أو مجموعة، بسعر صفر): وحداته بوحدات الصنف، وعلبه علب.
+create temp table t_pl on commit drop as
+select p."ID" as id, p."TicketID" as tk, p."ItemID" as item, p."Packs"::numeric as pk, p."Units"::numeric as u,
+       p."SalesPrice"::numeric as sp, coalesce(nullif(p."iParts", 0), pt.parts, 1)::numeric as ip, coalesce(pt.parts, 1)::numeric as pnow,
+       coalesce(p."IsContent"::boolean, false) as isc,
        case when p."ExpDate" is not null then p."ItemID" || ':' || to_char(p."ExpDate", 'YYYY-MM-DD') end as batch_key
 from pf_raw."posItems" p
 left join t_parts pt on pt.id = p."ItemID"
 where p."ItemID" <> 1 or p."SalesPrice" <> 0;   -- صنف 1 بصفر (سطر تذكرة الدفع) مايتنقلش
+create index on t_pl (tk);
+
+-- التذاكر اللي مجموع سطورها (بالعدد المكتوب) مش = إجماليها
+create temp table t_bad on commit drop as
+select c.tk, t."Total"::numeric as total, c.v, c.nu, t.at_ok
+from (select l.tk, sum(l.sp * (l.pk + l.u / l.ip)) as v, count(*) filter (where l.u <> 0 and not l.isc) as nu
+      from t_pl l group by l.tk) c
+join t_tk t on t."ID" = c.tk
+where t."Total" <> 0 and abs(c.v - t."Total") > 0.5;
+create index on t_bad (tk);
+
+-- (2) التذكرة اللي فيها سطر وحدات واحد: العدد اللي يطلّع إجماليها (الأقرب للعدد النهارده لو أكتر من واحد طلع)
+create temp table t_solved on commit drop as
+select distinct on (o.id) o.id, n.p::numeric as p, abs(o.u * o.sp / n.p - o.rest) < 0.03 as exact
+from (select l.id, l.u, l.sp, l.pnow, b.total - b.v + l.sp * l.u / l.ip as rest
+      from t_bad b join t_pl l on l.tk = b.tk and l.u <> 0 and not l.isc
+      where b.nu = 1) o
+cross join generate_series(1, 400) n(p)
+where o.rest <> 0
+  and (abs(o.u * o.sp / n.p - o.rest) < 0.03 or abs(o.u * round(o.sp / n.p / 0.05) * 0.05 - o.rest) < 0.03)
+order by o.id, abs(o.u * o.sp / n.p - o.rest) < 0.03 desc,
+         least(abs(o.u * o.sp / n.p - o.rest), abs(o.u * round(o.sp / n.p / 0.05) * 0.05 - o.rest)), abs(n.p - o.pnow);
+
+-- (3) العدد المعروف لكل صنف على الزمن: من التذاكر السليمة ومن اللي اتحلّت، متلخّص لحتت (كل ما العدد يتغير)
+create temp table t_seg on commit drop as
+select item, at, p
+from (select o.*, lag(o.p) over (partition by o.item order by o.at) as prev
+      from (select l.item, t.at_ok as at, l.ip as p
+            from t_pl l join t_tk t on t."ID" = l.tk
+            where l.u <> 0 and not l.isc and t.at_ok is not null and t."Total" <> 0
+              and not exists (select 1 from t_bad b where b.tk = l.tk)
+            union all
+            select l.item, b.at_ok, s.p from t_solved s join t_pl l on l.id = s.id join t_bad b on b.tk = l.tk
+            where b.at_ok is not null) o) x
+where prev is distinct from p;
+create index on t_seg (item, at);
+
+-- العدد اللي هيتحسب بيه كل سطر، وطريقة قيمته: ok = زي ما هي، exact = سعر العلبة ÷ العدد، round = مقرّب لأقرب 5 قروش
+create temp table t_lp on commit drop as
+select l.id,
+       case when b.tk is null or l.u = 0 or l.isc then l.ip
+            else coalesce(s.p,
+                          (select g.p from t_seg g where g.item = l.item and g.at <= b.at_ok order by g.at desc limit 1),
+                          (select g.p from t_seg g where g.item = l.item and g.at > b.at_ok order by g.at limit 1),
+                          l.ip) end as p,
+       case when b.tk is null or l.u = 0 or l.isc then 'ok' when s.exact then 'exact' else 'round' end as how
+from t_pl l left join t_bad b on b.tk = l.tk left join t_solved s on s.id = l.id;
+
+-- السطور بالوحدة (وحدات الصنف النهارده) والقيمة
+create temp table t_ln on commit drop as
+select x."ID", x."TicketID", x."ItemID", x.batch_key, x.value,
+       case when round(x.q, 2) = 0 and x.q <> 0 then sign(x.q) * 0.01 else round(x.q, 2) end as qty_units
+from (select l.id as "ID", l.tk as "TicketID", l.item as "ItemID", l.batch_key,
+             case when l.isc then l.pk * l.pnow + l.u else (l.pk + l.u / f.p) * l.pnow end as q,
+             case when f.how = 'round' then l.sp * l.pk + l.u * round(l.sp / f.p / 0.05) * 0.05
+                  else l.sp * (l.pk + l.u / f.p) end as value
+      from t_pl l join t_lp f on f.id = l.id) x;
 
 -- البيع والمرتجع (التذاكر اللي إجماليها مش صفر)
 -- المرتجع: كل حاجة بالموجب في stage (النوع هو اللي بيحدد الاتجاه). paid للمرتجع = اللي رجع كاش
 -- السطور بالقرش (زي ما import_history بيقرّبها)
 insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units, unit_price, line_total)
 select 'T' || l."TicketID", row_number() over (partition by l."TicketID" order by l."ID"), l."ItemID", l.batch_key,
-       case when t."Total" < 0 then -l.qty_units else l.qty_units end, abs(l.unit_price),
+       case when t."Total" < 0 then -l.qty_units else l.qty_units end,
+       case when l.qty_units <> 0 then round(abs(l.value / l.qty_units), 4) end,
        round((case when t."Total" < 0 then -l.value else l.value end)::numeric, 2)
 from t_ln l join t_tk t on t."ID" = l."TicketID"
 where t."Total" <> 0 and t.at_ok is not null;
@@ -236,7 +303,12 @@ select 'IC' || k."Operation" || ':' || to_char(k."ztime", 'YYYYMMDDHH24MISS') ||
        row_number() over (partition by k."Operation", date_trunc('second', k."ztime"), coalesce(k."StoreID", 1) order by k."ID"),
        'IC' || k."ID", k."ztime", coalesce(k."StoreID", 1)::text, k."ItemID",
        case when k."ExpiryDate" is not null then k."ItemID" || ':' || to_char(k."ExpiryDate", 'YYYY-MM-DD') end,
-       k."Packs" * coalesce(pt.parts, 1) + k."Units",
+       -- الوحدات بعدد العلبة وقتها (من سطور البيع، فوق)، محوّلة لوحدات الصنف النهارده
+       case when k."Units" = 0 then k."Packs" * coalesce(pt.parts, 1)
+            else round((k."Packs" + k."Units"::numeric / coalesce(
+                   (select g.p from t_seg g where g.item = k."ItemID" and g.at <= k."ztime" order by g.at desc limit 1),
+                   (select g.p from t_seg g where g.item = k."ItemID" and g.at > k."ztime" order by g.at limit 1),
+                   pt.parts, 1)) * coalesce(pt.parts, 1), 2) end,
        case when k."Operation" in (5, 6) then 'count' else 'other' end
 from pf_raw."ItemCards" k cross join t_lim l
 join t_parts pt on pt.id = k."ItemID"

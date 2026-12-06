@@ -58,6 +58,9 @@ select tst.eq((select sum(cost_total) from ph.purchase_invoice_lines l join ph.p
 select tst.eq((select count(*) from ph.import_issues where kind = 'balance_reconciled' and detail ->> 'party_type' = 'supplier'), 0::bigint,
               'الموردين طلعوا من التاريخ لوحده من غير تسوية');
 select tst.eq((select sum(qty_units) from ph.stock_moves), (select sum(qty_units) from ph.stock_balances), 'الرصيد = مجموع الدفتر');
+select tst.eq((select i.track_stock::text || ' ' || count(m.id) from ph.items i left join ph.stock_moves m on m.item_id = i.id
+               where i.id = 3001 group by i.track_stock), 'false 0',
+              'كارت السحب اتباع من غير حركة مخزون ولا «بيع من غير رصيد» ولا تسوية');
 
 -- ---------------------------------------------------------------- الخزن والمصروفات
 select tst.eq((select s from cash_result),
@@ -83,12 +86,14 @@ select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_account
               'الكاش في البيع الجديد بيدخل درج فارما فلاي');
 
 -- ---------------------------------------------------------------- قانون التكلفة (آخر شرا يوم البيع أو قبله)
-select tst.eq((select s from law_result), '{"lines": 6, "points": 5, "with_law_cost": 5, "pass_through_lines": 0}'::jsonb,
-              'قانون التكلفة: 5 نقط شرا، و5 من 6 سطور بيع ليهم شرا قبلهم');
-select tst.eq((select string_agg(x.legacy_no || '=' || coalesce(lc.law_cost::text, '-'), ' ' order by x.legacy_no)
+select tst.eq((select s from law_result), '{"lines": 7, "points": 5, "with_law_cost": 5, "pass_through_lines": 0}'::jsonb,
+              'قانون التكلفة: 5 نقط شرا، و5 من 7 سطور بيع ليهم شرا قبلهم');
+select tst.eq((select string_agg(x.legacy_no || '=' || coalesce(lc.law_cost::text, '-'), ' ' order by x.legacy_no, l.item_id)
                from ph.sale_lines l join ph.sales x on x.id = l.sale_id left join ph.sale_line_costs lc on lc.sale_line_id = l.id),
-              '1001=15.0000 1002=15.0000 1003=15.0000 1005=- 1006=20.0000 1008=85.0000',
+              '1001=15.0000 1002=15.0000 1003=15.0000 1005=- 1006=20.0000 1008=85.0000 1008=-',
               'تكلفة كل سطر = آخر شرا قبل يومه (من غير البونص)، وبيعة الأوجمنتين قبل فاتورته مالهاش');
+select tst.eq((select no_law_lines from ph.v_sales_daily where business_day = '2026-11-01'), 0::bigint,
+              'كارت السحب مااتشراش أبدًا: مش محسوب «مالوش شرا قبله»');
 select tst.eq((select net_cost || ' ' || gross_profit || ' / ' || net_cost_batch || ' ' || gross_profit_batch
                from ph.v_sales_daily where business_day = '2018-03-02'), '105.00 35.00 / 95.46 44.54',
               'ربح 2 مارس 2018 بالقانون (وتكلفة التشغيلة جنبه)');
