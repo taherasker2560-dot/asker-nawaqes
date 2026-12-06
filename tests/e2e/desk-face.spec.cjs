@@ -668,7 +668,10 @@ run('Desk face: «الكاشير»: the sale screen is dragged by its title (any
  await page.keyboard.press('PageDown');await is(2,3,1);
  await page.keyboard.press('PageUp');await is(1,3,1);
  // Ctrl+R then Ctrl+S: the empty return screen is a sale again, on the same bill
- await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await rowsAre(page,0);
+ // a bill cancelled while the others are open has no window now: the next one is live; Ctrl+S comes round to the empty place and a new bill opens there
+ await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await is(2,3,1,'the next window is live');
+ await page.keyboard.press('Control+KeyS');await is(3,3,1);
+ await page.keyboard.press('Control+KeyS');await is(1,3,0,'the empty place is where the next bill opens');
  await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المرتجعات');
  await page.keyboard.press('Control+KeyS');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المبيعات');
  assert.match(await bill(),/فاتورة 1 من 3/);
@@ -791,4 +794,147 @@ run('Desk face: «الكاشير»: F2 has «خصم ½ 1 2 3» and «زوّد ½
  assert.equal(await page.$('#pf'),null,'no cashier on the phone');
  assert.equal(await page.$('.pf-quick'),null,'and none of its buttons');
  await shot(page,'phone-quick');
+},{home:true});
+
+// each open bill (and each return) is a window of its own: dragged by its title on its own, a press makes it the live one, a saved or cancelled bill's window closes
+run('Desk face: «الكاشير»: with two or three bills open each bill (and each return) is a window of its own, dragged by its title on its own; a press makes it the live one; a saved or cancelled bill\'s window closes',async({page,base,table})=>{
+ await openCashier(page,base,POS_STOCK,POS_COUNT,4);
+ const multi=()=>page.$eval('#pf .pf-body',(b)=>b.classList.contains('pf-multi'));
+ const ghosts=()=>page.$$eval('#pf .pf-g',(g)=>g.map((x)=>({slot:Number(x.dataset.slot),ret:x.classList.contains('pf-g-ret'),text:x.textContent.replace(/\s+/g,' ').trim(),total:x.querySelector('.pf-g-total strong').textContent,rows:x.querySelectorAll('tbody tr').length})));
+ const slots=async()=>(await ghosts()).map((g)=>g.slot).sort();
+ const bill=()=>page.textContent('#pf .pf-billno');
+ const wins=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('asker-pf-wins')||'{}'));
+ const S=()=>box(page,'#pf .pf-sale'),T=()=>box(page,'#pf .pf-sale .pf-title');
+ const G=(n)=>box(page,`#pf .pf-g[data-slot="${n}"]`),GT=(n)=>box(page,`#pf .pf-g[data-slot="${n}"] .pf-g-title`);
+ const near=(a,b,why)=>assert.ok(Math.abs(a.left-b.left)<=2&&Math.abs(a.top-b.top)<=2&&Math.abs(a.width-b.width)<=2,why+' ('+Math.round(a.left-b.left)+', '+Math.round(a.top-b.top)+')');
+ const mid=(t)=>[t.left+t.width/2,t.top+t.height/2];
+ const drag=async(t,dx,dy,top)=>{const [x,y0]=mid(t),y=top?t.top+4:y0;await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:6});await page.mouse.up();await page.waitForTimeout(40)};
+ const inCell=()=>page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+ const title=()=>page.textContent('#pf .pf-sale .pf-title');
+ const toBill=(n)=>page.waitForFunction((k)=>new RegExp('فاتورة '+k+' من 3').test(document.querySelector('#pf .pf-billno').textContent),n);
+ // 1) one bill: the screen as it always was, no other window
+ await typeCode(page,'4875');await rowsAre(page,1);
+ assert.deepEqual([await multi(),await ghosts(),await page.isVisible('#pf .pf-live')],[false,[],false],'one bill: no windows beside it');
+ const alone=await S();
+ assert.ok(alone.width>900,'one bill fills the screen ('+Math.round(alone.width)+')');
+ // 2) Ctrl+S: a second bill. The first stays on the screen in a window of its own, the new one is the live one
+ await page.keyboard.press('Control+KeyS');await rowsAre(page,0);
+ assert.match(await bill(),/فاتورة 2 من 2/);
+ assert.equal(await multi(),true);
+ let g=await ghosts();
+ assert.deepEqual([g.length,g[0].slot,g[0].total,g[0].rows],[1,0,'20.00',1]);
+ assert.match(g[0].text,/CREAM SMALL/);
+ assert.equal(await page.isVisible('#pf .pf-live'),true,'the live one says so');
+ const s2=await S(),g0=await G(0);
+ assert.ok(s2.width<800&&s2.width>600&&s2.top>=46&&s2.bottom<=768,'a bit smaller, inside the screen ('+Math.round(s2.width)+' x '+Math.round(s2.height)+')');
+ assert.ok(Math.abs(g0.width-s2.width)<=2&&Math.abs(g0.height-s2.height)<=2,'the other window is the same size');
+ assert.ok(s2.left>g0.left&&s2.top>g0.top,'each sits a little after the one before');
+ assert.ok(Math.abs(((await T()).top-s2.top)-((await GT(0)).top-g0.top))<=2,'the live title sits where a look-only window\'s title sits (the badge does not push it down)');
+ // 3) a second line, a third bill, a return in it
+ await typeCode(page,'7001');await rowsAre(page,1);
+ await page.keyboard.press('Control+KeyS');await rowsAre(page,0);
+ assert.match(await bill(),/فاتورة 3 من 3/);
+ assert.deepEqual(await slots(),[0,1]);
+ await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('#pf .pf-title').textContent==='تسجيل المرتجعات');
+ await typeCode(page,'4875');await rowsAre(page,1);
+ assert.equal(await multi(),true);
+ await shot(page,'desk-cashier-windows');
+ // 4) each is dragged on its own, by its title: the live one (the return)…
+ const w2=await S();
+ await drag(await T(),-100,20);
+ const w2b=await S();
+ assert.ok(Math.abs(w2b.left-w2.left+100)<=2&&Math.abs(w2b.top-w2.top-20)<=2,'the live window moved ('+Math.round(w2b.left-w2.left)+', '+Math.round(w2b.top-w2.top)+')');
+ assert.deepEqual((await wins())['2'],[-100,20],'kept by the bill\'s number');
+ assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('asker-pf-sale')||'[0,0]')),[0,0],'the single-bill place is not touched');
+ await inCell();
+ // …and another one (bill 1): it moves alone, nothing else moves, nothing is switched
+ const a1=await G(1),b0=await G(0);
+ await drag(await GT(0),40,30);
+ const b0b=await G(0);
+ assert.ok(Math.abs(b0b.left-b0.left-40)<=2&&Math.abs(b0b.top-b0.top-30)<=2,'the other window moved ('+Math.round(b0b.left-b0.left)+', '+Math.round(b0b.top-b0.top)+')');
+ near(await G(1),a1,'the third window stayed');near(await S(),w2b,'the live one stayed');
+ assert.match(await bill(),/فاتورة 3 من 3/,'a drag does not switch the bill');
+ assert.deepEqual((await wins())['0'],[40,30]);
+ assert.equal(await title(),'تسجيل المرتجعات');
+ // 5) a press on a window makes it the live one: the window he left stays where he left it, the cursor is in the code cell
+ {const [x,y]=mid(await GT(1));await page.mouse.click(x,y)}
+ await page.waitForFunction(()=>/فاتورة 2 من 3/.test(document.querySelector('#pf .pf-billno').textContent));
+ await rowsAre(page,1);await inCell();
+ assert.equal((await grid(page))[0][1],'7001','the second bill\'s line');
+ assert.equal(await title(),'تسجيل المبيعات');
+ assert.deepEqual(await slots(),[0,2]);
+ g=await ghosts();
+ assert.deepEqual([g.find((x)=>x.slot===2).ret,g.find((x)=>x.slot===2).rows,g.find((x)=>x.slot===2).total],[true,1,'20.00'],'the return is a window with a red title');
+ near(await G(2),w2b,'the return stays where he left it');
+ near(await S(),a1,'the bill pressed is where it was');
+ // 6) the keys go to the live window only; the others are look-only
+ await typeCode(page,'4875');await rowsAre(page,2);
+ g=await ghosts();
+ assert.deepEqual([g.find((x)=>x.slot===0).rows,g.find((x)=>x.slot===2).rows],[1,1],'the other windows did not change');
+ // 7) the place is kept when the page is loaded again; a double click on the live title brings the window back to its place
+ await drag(await T(),60,10);
+ assert.deepEqual((await wins())['1'],[60,10]);
+ const moved=await S();
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await ready(page);await page.waitForSelector('html.desk-in #deskSide .dk-pos');await seedPos(page);
+ await page.keyboard.press('Control+KeyS');await page.waitForSelector('#pf:not(.hidden) #pfCode');
+ await rowsAre(page,2);await toBill(2);await inCell();
+ near(await S(),moved,'it opens where he left it');
+ assert.deepEqual(await slots(),[0,2],'the other bills are still there');
+ {const t=await T();const [x,y]=mid(t);await page.mouse.dblclick(x,y)}
+ assert.deepEqual((await wins())['1'],[0,0]);
+ near(await S(),a1,'back in its place');
+ // a press on the BODY of a window works too, not only on its title; Ctrl+S then goes on to the next bill
+ {const g=await G(0);await page.mouse.click(g.left+30,g.top+g.height/2)}
+ await toBill(1);await rowsAre(page,1);await inCell();
+ await page.keyboard.press('Control+KeyS');await toBill(2);await rowsAre(page,2);await inCell();
+ // a window of the screen is open (the cash window): another bill's window must not switch the bill under it, even when its title is up in the strip the shade does not cover
+ const g0home=await G(0);
+ await drag(await GT(0),0,-400,true);
+ const up0=await GT(0);
+ assert.ok(up0.top<46,'the title is up in the strip over the shade ('+Math.round(up0.top)+')');
+ await page.keyboard.press('KeyC');await pop(page,'cash');
+ const owed=await page.textContent('#pf .pf-w-cash [data-v]');
+ await page.mouse.click(up0.left+up0.width/2,up0.top+4);
+ await page.waitForTimeout(80);
+ assert.deepEqual([await page.isVisible('#pf .pf-w-cash'),await bill(),await page.textContent('#pf .pf-w-cash [data-v]')],[true,'فاتورة 2 من 3',owed],'the window and its bill are untouched');
+ await page.keyboard.press('Escape');await gonePop(page,'cash');await inCell();
+ await drag(await GT(0),0,g0home.top-(await G(0)).top,true);
+ near(await G(0),g0home,'the window is back where it was');
+ // 8) a smaller screen: every window is inside it
+ await page.setViewportSize({width:1120,height:640});
+ await inCell();
+ const small=[await S(),await G(0)];
+ assert.ok(small.every((b)=>b.top>=0&&b.bottom<=640&&b.left>=0&&b.right<=1120)&&await fits(page),'the windows fit 1120 x 640 ('+small.map((b)=>Math.round(b.width)+'x'+Math.round(b.height)).join(' ')+')');
+ await shot(page,'desk-cashier-windows-small');
+ await page.setViewportSize({width:1366,height:768});
+ await inCell();
+ // 9) a cancelled bill (not the only one): its window closes and the next window is the live one
+ await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await gonePop(page,'ask');
+ await page.waitForFunction(()=>/فاتورة 3 من 3/.test(document.querySelector('#pf .pf-billno').textContent));
+ await rowsAre(page,1);
+ assert.deepEqual([await title(),await slots()],['تسجيل المرتجعات',[0]],'the cancelled bill has no window now');
+ // 10) Ctrl+S from the last window: a new bill takes the empty place, where its window was
+ await page.keyboard.press('Control+KeyS');await rowsAre(page,0);
+ assert.match(await bill(),/فاتورة 2 من 3/);
+ assert.deepEqual([await title(),await slots()],['تسجيل المبيعات',[0,2]]);
+ near(await S(),a1,'the new bill opens where bill 2 was');
+ // 11) a saved bill (not the only one): its window closes too, and the bill is on the system
+ await typeCode(page,'7001');await rowsAre(page,1);
+ await page.keyboard.press('KeyC');await pop(page,'cash');await page.keyboard.press('Enter');await gonePop(page,'cash');
+ await page.waitForFunction(()=>window.__tables.ar_temp_sales.length===2);
+ await page.waitForFunction(()=>/فاتورة 3 من 3/.test(document.querySelector('#pf .pf-billno').textContent));
+ await rowsAre(page,1);
+ assert.deepEqual([await title(),await slots()],['تسجيل المرتجعات',[0]],'the saved bill has no window now');
+ const mine=await saved(table);
+ assert.deepEqual([mine.length,mine[0].kind,mine[0].items.map((x)=>[x.c,x.q,x.u,x.p]),mine[0].total],[1,'sale',[[7001,1,'pack',78]],78],'the bill itself is saved as it always was');
+ // bill 2 is empty now, between two full ones: Ctrl+S still reaches every bill that has something (not only the last two)
+ await page.keyboard.press('Control+KeyS');await toBill(2);await rowsAre(page,0);
+ await page.keyboard.press('Control+KeyS');await toBill(1);await rowsAre(page,1);
+ await page.keyboard.press('Control+KeyS');await toBill(3);await rowsAre(page,1);
+ // 12) the last other bill goes: one window again, full size, in the place it always had
+ await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await gonePop(page,'ask');
+ await page.waitForFunction(()=>/فاتورة 1 من 3/.test(document.querySelector('#pf .pf-billno').textContent));
+ await rowsAre(page,1);
+ assert.deepEqual([await multi(),await ghosts()],[false,[]]);
+ near(await S(),alone,'one window again, as it was');
 },{home:true});

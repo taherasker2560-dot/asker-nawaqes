@@ -89,7 +89,7 @@
           `<ul class="pf-mainkeys">${MAIN.map(([go, t, k]) => `<li><button type="button" data-pf-go="${go}"><span>${t}</span><code dir="ltr">${k}</code></button></li>`).join('')}</ul>` +
           '<div class="pf-subs hidden"></div><div class="pf-foot"></div></aside>' +
         '<section class="pf-sale" aria-label="تسجيل المبيعات">' +
-          '<div class="pf-head"><h1>مبيعات</h1><div class="pf-title">تسجيل المبيعات</div><div class="pf-billno"></div></div>' +
+          '<div class="pf-head"><h1>مبيعات</h1><span class="pf-live">شغّالة دلوقتي</span><div class="pf-title">تسجيل المبيعات</div><div class="pf-billno"></div></div>' +
           '<div class="pf-grid"><table>' +
             '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-w"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-v"><col class="c-t"></colgroup>' +
             '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th>Vat</th><th>المجموع</th></tr></thead>' +
@@ -103,49 +103,140 @@
             '<div class="pf-total"><div><small>الإجمالي</small><span class="pf-sub"></span></div><strong dir="ltr">0.00</strong></div></div>' +
           '<div class="pf-keys"><span><kbd>C</kbd>مبيعات نقدية</span><span><kbd>R</kbd>مبيعات آجلة</span><span><kbd>S</kbd>حفظ</span><span><kbd>M</kbd>مذكرة</span><span><kbd>F2</kbd>خصم</span><span><kbd>Shift+X</kbd>إلغاء العملية</span></div>' +
         '</section>' +
+        '<div class="pf-ghosts"></div>' +
       '</div>';
     document.body.appendChild(el);
     el.addEventListener('click', onClick);
     el.addEventListener('dblclick', onDouble);
     el.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-voice]')) hush(); }, true);
     moveMain();
+    wireGhosts();
   }
   // the sale screen is a window too (owner 2026-12-06: «أقدر أحركها أدوس عليها من فوق بالماوس أحركها يمين وشمال»): dragged by its title anywhere, but a good part of its title always
-  // stays in view (it is the handle), where he leaves it is where it opens next time, and a double click on the title brings it back
-  const MKEY = 'asker-pf-sale';
-  let placeMain = () => {};
+  // stays in view (it is the handle), where he leaves it is where it opens next time, and a double click on the title brings it back.
+  // With two or three bills open, each bill is a window of its own (owner 2026-12-06: «لمّا أعمل فاتورة 1 و2 و3 يبقوا منفصلين، أحرّك دي في اتجاه ودي في اتجاه، والمرتجع نفس القصة»):
+  // the live bill is the real screen, each of the others is a look-only window beside it, and a press on one makes it the live bill. Each bill's window keeps its own place (by the
+  // bill's number); a bill alone keeps the place it always had (MKEY)
+  const MKEY = 'asker-pf-sale', WKEY = 'asker-pf-wins';
+  const offs = { main: [0, 0], wins: {} };
+  let placeMain = () => {}, placeGhosts = () => {}, mode = { multi: false, slot: -1 }, layoutKey = '';
+  const slotOff = (s) => (s < 0 ? offs.main : offs.wins[s] || (offs.wins[s] = [0, 0]));
+  const keepOffs = () => { try { localStorage.setItem(MKEY, JSON.stringify(offs.main)); localStorage.setItem(WKEY, JSON.stringify(offs.wins)); } catch (e) { /* private window */ } };
+  // a frame goes where its offset says, but its title (what he holds it by) always stays a good part on the screen
+  function seat(f, t, o, x, y) {
+    f.style.transform = 'none';   // where it would sit unmoved
+    const r = t.getBoundingClientRect();
+    o[0] = Math.round(clamp(x, 60 - r.right, window.innerWidth - 60 - r.left));
+    o[1] = Math.round(clamp(y, -r.top, window.innerHeight - 40 - r.top));
+    f.style.transform = o[0] || o[1] ? `translate(${o[0]}px, ${o[1]}px)` : '';
+  }
+  // a press on a title: the frame follows the pointer; done(far) says whether it really moved (a press that did not move is a click)
+  function grab(e, f, t, o, done) {
+    e.preventDefault();
+    hush();
+    const x0 = e.clientX, y0 = e.clientY, sx = o[0], sy = o[1];
+    let far = false;
+    const move = (ev) => {
+      if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 3) far = true;
+      seat(f, t, o, sx + ev.clientX - x0, sy + ev.clientY - y0);
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      keepOffs();
+      done(far);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
   function moveMain() {
     const f = el.querySelector('.pf-sale'), t = el.querySelector('.pf-title');
-    let dx = 0, dy = 0;
-    try { const s = JSON.parse(localStorage.getItem(MKEY) || 'null'); if (Array.isArray(s)) { dx = Number(s[0]) || 0; dy = Number(s[1]) || 0; } } catch (e) { /* none saved */ }
-    const put = (x, y) => {
-      f.style.transform = 'none';   // where it would sit unmoved
-      const r = t.getBoundingClientRect();   // the title is what he holds: a good part of it always stays on the screen
-      dx = Math.round(clamp(x, 60 - r.right, window.innerWidth - 60 - r.left));
-      dy = Math.round(clamp(y, -r.top, window.innerHeight - 40 - r.top));
-      f.style.transform = dx || dy ? `translate(${dx}px, ${dy}px)` : '';
-    };
-    const keep = () => { try { localStorage.setItem(MKEY, JSON.stringify([dx, dy])); } catch (e) { /* private window */ } };
-    placeMain = () => put(dx, dy);
-    t.addEventListener('pointerdown', (e) => {
-      if (e.button) return;
-      e.preventDefault();
-      hush();
-      const x0 = e.clientX, y0 = e.clientY, sx = dx, sy = dy;
-      const move = (ev) => put(sx + ev.clientX - x0, sy + ev.clientY - y0);
-      const end = () => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', end);
-        window.removeEventListener('pointercancel', end);
-        keep();
-        setTimeout(home, 0);
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', end);
-      window.addEventListener('pointercancel', end);
+    try { const s = JSON.parse(localStorage.getItem(MKEY) || 'null'); if (Array.isArray(s)) offs.main = [Number(s[0]) || 0, Number(s[1]) || 0]; } catch (e) { /* none saved */ }
+    try {
+      const w = JSON.parse(localStorage.getItem(WKEY) || 'null');
+      if (w && typeof w === 'object') [0, 1, 2].forEach((i) => { if (Array.isArray(w[i])) offs.wins[i] = [Number(w[i][0]) || 0, Number(w[i][1]) || 0]; });
+    } catch (e) { /* none saved */ }
+    placeMain = () => { const o = slotOff(mode.slot); seat(f, t, o, o[0], o[1]); };
+    placeGhosts = () => el.querySelectorAll('.pf-g').forEach((g) => { const o = slotOff(Number(g.dataset.slot)); seat(g, g.querySelector('.pf-g-title'), o, o[0], o[1]); });
+    t.addEventListener('pointerdown', (e) => { if (!e.button) grab(e, f, t, slotOff(mode.slot), () => setTimeout(home, 0)); });
+    t.addEventListener('dblclick', () => { seat(f, t, slotOff(mode.slot), 0, 0); keepOffs(); });
+    window.addEventListener('resize', () => { if (up()) { placeMain(); placeGhosts(); } });
+  }
+  // the other open bills: a look-only window each (their lines and their total); a press on one makes it the live bill, its title drags it
+  function wireGhosts() {
+    const box = el.querySelector('.pf-ghosts');
+    let swallow = false;   // a drag that ends over the window is not a press on it
+    box.addEventListener('pointerdown', (e) => {
+      swallow = false;
+      const t = e.target.closest('.pf-g-title');
+      if (!t || e.button) return;
+      const g = t.closest('.pf-g');
+      grab(e, g, t, slotOff(Number(g.dataset.slot)), (far) => { swallow = far; });
     });
-    t.addEventListener('dblclick', () => { put(0, 0); keep(); });
-    window.addEventListener('resize', () => { if (up()) placeMain(); });
+    box.addEventListener('click', (e) => {
+      const g = e.target.closest('.pf-g');
+      if (!g) return;
+      if (swallow) { swallow = false; return; }
+      press(Number(g.dataset.slot));
+    });
+  }
+  function press(slot) {
+    const d = D();
+    if (!d || pops.length || expOpen() || waiting()) return;   // a window of the screen is open (its money is of THIS bill): the other bills wait
+    if (d.goBill(slot)) { sel = null; setTimeout(home, 0); }
+  }
+  // a bill with something in it has its window; an empty one has none (its slot waits for the next Ctrl+S)
+  const hasBill = (o) => o.lines.length > 0 || o.extra > 0 || o.adj !== 0;
+  const othersOf = (d) => (typeof d.others === 'function' ? d.others().filter(hasBill) : []);
+  let ghostSig = '', recent = [];
+  function ghostHtml(g, count) {
+    const ret = g.kind === 'return';
+    const rows = g.lines.map((l, i) => `<tr><td>${i + 1}</td><td dir="ltr">${esc(l.c)}</td><td class="pf-name"><span class="notr" dir="auto">${esc(l.name || l.ar)}</span></td><td>${esc(l.q)}</td><td>${esc(l.k > 1 ? l.w : 0)}</td><td>${n3(l.p)}</td><td>${n3(l.total)}</td></tr>`);
+    if (g.extra > 0) rows.push(`<tr><td>${g.lines.length + 1}</td><td dir="ltr">1</td><td class="pf-name"><span>أصناف متنوعة</span></td><td>1</td><td>0</td><td>${n3(g.extra)}</td><td>${n3(g.extra)}</td></tr>`);
+    const bill = [`<span>فاتورة ${g.i + 1} من ${count}</span>`];
+    if (g.cust) bill.push(`<span><span>آجل</span>: <b class="notr">${esc(g.cust)}</b></span>`);
+    if (g.note) bill.push('<span>فيها مذكرة</span>');
+    return `<section class="pf-g${ret ? ' pf-g-ret' : ''}" data-slot="${g.i}" style="--pf-i:${g.i}">` +
+      `<div class="pf-g-head"><h1>${ret ? 'مرتجعات' : 'مبيعات'}</h1><div class="pf-g-title">${ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات'}</div><div class="pf-g-no">${bill.join('<i>·</i>')}</div></div>` +
+      '<div class="pf-g-grid"><table><colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-w"><col class="c-p"><col class="c-t"></colgroup>' +
+        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>المجموع</th></tr></thead>' +
+        `<tbody>${rows.join('')}</tbody></table></div>` +
+      `<div class="pf-g-foot"><span>دوس على الشباك عشان تشتغل فيه</span><div class="pf-g-total"><small>${ret ? 'إجمالي المرتجع' : 'الإجمالي'}</small><strong dir="ltr">${n2(g.due)}</strong></div></div>` +
+    '</section>';
+  }
+  function drawGhosts(oth, count, flip) {
+    const box = el.querySelector('.pf-ghosts');
+    const order = oth.slice().sort((a, b) => recent.indexOf(a.i) - recent.indexOf(b.i) || a.i - b.i);   // the one he left last is on top
+    const html = order.map((g) => ghostHtml(g, count)).join('');
+    if (html === ghostSig && !flip) return;
+    if (html !== ghostSig) {
+      box.innerHTML = html;
+      ghostSig = html;
+    }
+    placeGhosts();
+    box.querySelectorAll('.pf-g-grid').forEach((g) => { g.scrollTop = g.scrollHeight; });
+  }
+  // one window or several: the live frame goes beside its brothers by its bill's number, the others are drawn
+  function layout(d, v) {
+    const oth = othersOf(d), multi = oth.length > 0, slot = multi ? v.cur : -1, key = multi + '|' + slot, flip = key !== layoutKey;
+    layoutKey = key;
+    mode = { multi, slot };
+    if (recent[recent.length - 1] !== v.cur) recent = recent.filter((i) => i !== v.cur).concat(v.cur);
+    el.querySelector('.pf-body').classList.toggle('pf-multi', multi);
+    el.querySelector('.pf-sale').style.setProperty('--pf-i', String(Math.max(slot, 0)));
+    if (flip) placeMain();
+    drawGhosts(oth, v.bills.length, flip);
+  }
+  // a bill saved or cancelled while others are open: its window closes (the slot stays, empty and not drawn) and the next open window takes over
+  function closeLive() {
+    const d = D();
+    if (!d || !up() || typeof d.others !== 'function' || d.busy()) return;   // an item still going into this bill: it is not empty any more
+    const v = d.view();
+    if (v.lines.length || v.extra > 0 || v.adj) return;   // something was typed into this slot since
+    const open = othersOf(d);
+    if (open.length) d.goBill((open.find((o) => o.i > v.cur) || open[0]).i);
   }
 
   // ---------- drawing ----------
@@ -156,6 +247,7 @@
     const d = D();
     if (!up() || !d) return;
     const v = d.view();
+    layout(d, v);
     if (v.cur !== seen.cur || v.lines.length !== seen.n) sel = null;
     const grew = wantAdd && v.cur === seen.cur && v.lines.length === seen.n + 1;
     seen = { cur: v.cur, n: v.lines.length };
@@ -610,7 +702,7 @@
     if (waiting()) return;
     const d = D();
     const r = await Promise.race([d.save(yes), new Promise((ok) => setTimeout(() => ok({ ok: true }), 0))]);   // refusals answer at once; sending goes on behind
-    if (!r || r.ok) { sel = null; setTimeout(home, 0); return; }   // «اتحفظت» is said by the sale itself (mirrored below)
+    if (!r || r.ok) { sel = null; closeLive(); setTimeout(home, 0); return; }   // «اتحفظت» is said by the sale itself (mirrored below)
     if (r.why === 'over' || r.why === 'stopped') {
       const o = d.over(), money = TS().money;
       const text = r.why === 'stopped' ? 'العميل ده موقوف والبيع ليه كاش بس. تبيعه آجل برضه؟' : `العميل متجاوز الحد: هيبقى عليه ${money(o.after)} والحد ${money(o.lim)}. توافق على البيع؟`;
@@ -825,7 +917,7 @@
   function cancel() {
     const d = D(), v = d.view();
     if (waiting() || (!v.lines.length && !v.adj && !v.extra && !v.cust && !v.note)) return;
-    ask('تلغي العملية دي؟', () => { d.cancel(); sel = null; });
+    ask('تلغي العملية دي؟', () => { d.cancel(); sel = null; closeLive(); });
   }
 
   const step = (n) => { if (!waiting()) D().step(n); };
@@ -1070,7 +1162,7 @@
     const was = !el.classList.contains('hidden');
     el.classList.toggle('hidden', !on);
     root.classList.toggle('pf-on', on);
-    if (on) { if (!was) placeMain(); render(); if (!was) setTimeout(home, 40); } else if (was) closeAll();
+    if (on) { if (!was) layoutKey = ''; render(); if (!was) setTimeout(home, 40); } else if (was) closeAll();
   }
   // the expiry chooser is a window of this screen too: dragged by its title, and the focus comes back to the cell when it closes
   function watchExp() {

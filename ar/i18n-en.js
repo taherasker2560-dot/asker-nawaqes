@@ -3238,7 +3238,9 @@ window.AskerEN = {
   "تقريب لـ": "Round to",
   "عدد الأجزاء في البديل مختلف: راجع الكمية": "The substitute's box has a different number of parts: check the quantity",
   "زوّد": "Add",
-  "الفاتورة اللي بعدها (أو جديدة)": "The next bill (or a new one)"
+  "الفاتورة اللي بعدها (أو جديدة)": "The next bill (or a new one)",
+  "شغّالة دلوقتي": "Live now",
+  "دوس على الشباك عشان تشتغل فيه": "Press the window to work in it"
  },
  "phrases": {
   "آخر خصم": "last discount",
