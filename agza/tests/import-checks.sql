@@ -9,7 +9,7 @@ create temp table result as select ph.import_history('عينة تجريبية', 
 -- ---------------------------------------------------------------- اللي اتنقل
 select tst.eq((select (s ->> 'sales')::int from result), 6, 'اتنقلت 6 فواتير بيع');
 select tst.eq((select (s ->> 'sale_returns')::int from result), 1, 'ومرتجع بيع');
-select tst.eq((select (s ->> 'purchases')::int || '/' || (s ->> 'purchase_returns')::int from result), '4/1', '4 فواتير شرا ومرتجع للمورد');
+select tst.eq((select (s ->> 'purchases')::int || '/' || (s ->> 'purchase_returns')::int from result), '5/1', '5 فواتير شرا ومرتجع للمورد');
 select tst.eq((select (s ->> 'payments')::int from result), 4, '4 تحصيل وسداد');
 select tst.eq((select (s ->> 'adjustments')::int from result), 3, 'تسويتين من فارمافلاي + تسوية النقل');
 select tst.eq((select s ->> 'first_day' from result), '2018-03-01', 'البرنامج بيبدأ من أول مارس 2018');
@@ -44,7 +44,17 @@ select tst.eq((select string_agg(coalesce(c.legacy_id, s.legacy_id) || '=' || b.
                from ph.party_balances b
                left join ph.customers c on b.party_type = 'customer' and c.id = b.party_id
                left join ph.suppliers s on b.party_type = 'supplier' and s.id = b.party_id where b.balance <> 0),
-              'C1=440.00,C2=15.00,V1=1180.00,V2=2100.00', 'حسابات العملاء والموردين = فارمافلاي');
+              'C1=440.00,C2=15.00,V1=1670.00,V2=2100.00', 'حسابات العملاء والموردين = فارمافلاي');
+-- المورد زي فارما فلاي: الإجمالي = AmountAdjustment، والفرق عن السطور في header_adjust (السطور وتكلفتها زي ما هي)
+select tst.eq((select string_agg(legacy_no || ':' || total || '/' || header_adjust, ' ' order by legacy_no) from ph.purchase_invoices
+               where legacy_no in ('505', '506')), '505:830.00/-20.00 506:500.00/500.00', 'خصم الفاتورة كلها وفاتورة القيمة اتنقلوا بإجمالي فارما فلاي');
+select tst.eq((select count(*) from ph.purchase_invoice_lines l join ph.purchase_invoices i on i.id = l.invoice_id where i.legacy_no = '506'),
+              0::bigint, 'فاتورة القيمة من غير سطور ولا حركة مخزون');
+select tst.eq((select total || '/' || header_adjust from ph.purchase_returns where legacy_no = '503'), '110.00/-10.00', 'والمرتجع كمان');
+select tst.eq((select sum(cost_total) from ph.purchase_invoice_lines l join ph.purchase_invoices i on i.id = l.invoice_id where i.legacy_no = '505'),
+              850.00, 'وتكلفة السطور (قانون التكلفة) ماتغيرتش');
+select tst.eq((select count(*) from ph.import_issues where kind = 'balance_reconciled' and detail ->> 'party_type' = 'supplier'), 0::bigint,
+              'الموردين طلعوا من التاريخ لوحده من غير تسوية');
 select tst.eq((select sum(qty_units) from ph.stock_moves), (select sum(qty_units) from ph.stock_balances), 'الرصيد = مجموع الدفتر');
 
 -- ---------------------------------------------------------------- اللي النقل لقاه في التاريخ

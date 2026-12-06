@@ -29,12 +29,15 @@ insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost
   ('W3', 1259, '2027-09-30', 95, 23.3333),
   ('W4', 1060, '2027-02-28', 118, 85);
 
-insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid) values
-  ('P1', '501', 'V1', 'A-1', '2018-03-01 10:00', 'S1', false, 0),
-  ('P2', '502', 'V1', 'A-2', '2021-05-10 11:00', 'S1', false, 600),
-  ('PR1', '503', 'V1', null, '2021-06-01 12:00', 'S1', true, 0),
-  ('P3', '504', 'V2', 'IS-9', '2023-08-01 13:00', 'S1', false, 0),
-  ('P4', '505', 'V1', 'A-3', '2025-01-15 14:00', 'S1', false, 0);
+-- amount = إجمالي فارما فلاي (AmountAdjustment): P4 عليها خصم 20 على الفاتورة كلها، PR1 خصم 10، و P5 فاتورة قيمة من غير سطور
+-- (زي إيداع على حساب شركة على «أصناف متنوعة»). فاضي = مجموع السطور
+insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount) values
+  ('P1', '501', 'V1', 'A-1', '2018-03-01 10:00', 'S1', false, 0, null),
+  ('P2', '502', 'V1', 'A-2', '2021-05-10 11:00', 'S1', false, 600, null),
+  ('PR1', '503', 'V1', null, '2021-06-01 12:00', 'S1', true, 0, 110),
+  ('P3', '504', 'V2', 'IS-9', '2023-08-01 13:00', 'S1', false, 0, null),
+  ('P4', '505', 'V1', 'A-3', '2025-01-15 14:00', 'S1', false, 0, 830),
+  ('P5', '506', 'V1', 'A-4', '2025-02-01 10:00', 'S1', false, 0, 500);
 insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry) values
   ('P1', 1, 1259, 'W1', 10, 1, 60, 450, '2019-12-31'),
   ('P2', 1, 1259, 'W2', 20, 0, 80, 1200, '2024-06-30'),
@@ -77,4 +80,4 @@ insert into stage.current_stock (location_code, item_code, batch_key, qty_units)
   ('S1', 1060, 'W4', 8), ('S1', 1060, 'W9', 4),       -- W9: تشغيلة مش معروفة لينا (نفس الصنف، المجموع مظبوط)
   ('S1', 2001, 'W5', 2);                               -- رصيد مالوش أي تاريخ
 insert into stage.current_balances (party_type, party_code, balance) values
-  ('customer', 'C1', 440), ('customer', 'C2', 15), ('supplier', 'V1', 1180), ('supplier', 'V2', 2100);
+  ('customer', 'C1', 440), ('customer', 'C2', 15), ('supplier', 'V1', 1670), ('supplier', 'V2', 2100);

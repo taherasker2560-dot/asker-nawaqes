@@ -227,6 +227,41 @@ select ph.store_place_order('{"name":"عميل الموقع","phone":"0100000000
 reset role;
 select tst.eq((select total from ph.online_orders), 190.00, 'سعر الطلب من القاعدة مش من المتصفح');
 
+-- ---------------------------------------------------------------- فاتورة المورد زي فارما فلاي: اللي على الفاتورة كلها (header_adjust)
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id, header_adjust) values (10001, 'IS-500', 1, -15);
+insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, public_price, cost_total, expiry)
+  values ((select id from ph.purchase_invoices where supplier_doc_no = 'IS-500'), 1259, 2, 95, 150, current_date + 300);
+select ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'IS-500'));
+select tst.eq((select total from ph.purchase_invoices where supplier_doc_no = 'IS-500'), 135.00, 'خصم 15 على الفاتورة كلها: الإجمالي 150 − 15');
+select tst.eq((select unit_cost from ph.batches b join ph.purchase_invoice_lines l on l.batch_id = b.id
+               join ph.purchase_invoices i on i.id = l.invoice_id where i.supplier_doc_no = 'IS-500'), 25.0000,
+              'وتكلفة السطر زي ما هي (150 ÷ 6 شرايط)');
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id, header_adjust) values (10001, 'IS-501', 1, 300);
+select ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'IS-501'));
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = 10001), 435.00,
+              'فاتورة قيمة من غير أصناف (300) اترحّلت: ابن سينا 135 + 300');
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id) values (10001, 'IS-502', 1);
+select tst.fails($$select ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'IS-502'))$$,
+                 'فاضية', 'فاتورة من غير سطور ولا قيمة مابتترحّلش');
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id, header_adjust) values (10001, 'IS-503', 1, -200);
+insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, public_price, cost_total, expiry)
+  values ((select id from ph.purchase_invoices where supplier_doc_no = 'IS-503'), 1259, 1, 95, 75, current_date + 300);
+select tst.fails($$select ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'IS-503'))$$,
+                 'بالسالب', 'خصم أكبر من الفاتورة مايترحّلش');
+insert into ph.purchase_returns (supplier_id, location_id, reason, header_adjust) values (10001, 1, 'other', -5);
+insert into ph.purchase_return_lines (return_id, batch_id, qty_units, value)
+  values ((select max(id) from ph.purchase_returns),
+          (select l.batch_id from ph.purchase_invoice_lines l join ph.purchase_invoices i on i.id = l.invoice_id where i.supplier_doc_no = 'IS-500'),
+          3, 75);
+select ph.post_purchase_return((select max(id) from ph.purchase_returns));
+select tst.eq((select total from ph.purchase_returns where id = (select max(id) from ph.purchase_returns)), 70.00, 'مرتجع بخصم 5: 75 − 5');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = 10001), 365.00, 'ابن سينا 435 − 70');
+delete from ph.purchase_invoice_lines where invoice_id in (select id from ph.purchase_invoices where supplier_doc_no in ('IS-502', 'IS-503'));
+delete from ph.purchase_invoices where supplier_doc_no in ('IS-502', 'IS-503');
+reset role;
+
 -- ---------------------------------------------------------------- الدفاتر مابتتعدلش ولا من superuser
 select tst.fails($$update ph.stock_moves set qty_units = 1 where id = 1$$, 'مابيتعدلش', 'دفتر المخزون مابيتعدلش');
 select tst.fails($$delete from ph.money_moves where id = 1$$, 'مابيتعدلش', 'دفتر الخزن مابيتمسحش');
