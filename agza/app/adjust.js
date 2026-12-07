@@ -1,0 +1,320 @@
+/* أجزا، المرحلة 3 (2026-12-07): «تعديل المخزون» (Ctrl+B): نسخة من شاشة فارما فلاي.
+   السطر: كود الصنف أو باركوده ← Enter ← «اختيار العملية» (خصم / اضافة / تصفير / خصم تحت بند هادر) ← في الخصم «اختيار تاريخ الصلاحية»
+   من اللي عليه رصيد ← الكمية ← الأجزاء ← في الإضافة الصلاحية MMYYYY. فوق: اسم الصنف، الكمية، له تاريخ، الاجزاء.
+   «خروج» (أو Esc) ← «حفظ هذه التعديلات على المخزون؟» ← «لا» ← «الغاء المدخلات وعدم حفظها؟». السطور بتفضل لو الشباك اتقفل (localStorage).
+   «تعديلات تحتاج موافقة المشرف» والملصقات: لسه. للمالك والمدير. الدفتر: ph.adjust_item / ph.save_stock_adjust. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const OPS = [['deduct', 'خصم أصناف لتعديل المخزون', 'خصم'], ['add', 'اضافة أصناف لتعديل المخزون', 'اضافة'],
+    ['zero', 'تصفير كمية هذا الصنف', 'تصفير'], ['waste', 'خصم الاصناف تحت بند هادر', 'هادر']];
+  const opName = (k) => (OPS.filter((o) => o[0] === k)[0] || [])[2] || k;
+  let ui = null;
+  let st = null;      // { draft: {uuid, lines}, sel, cur, pops, busy, user }
+
+  // ------------------------------------------------------------------ أدوات
+  const esc = (s) => ui.esc(s);
+  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const mmyy = (x) => (x ? x.slice(5, 7) + '/' + x.slice(0, 4) : '');
+  const money = (n) => (n == null ? '' : Number(n).toFixed(2));
+  const packs = (u, parts) => (parts > 1 ? Math.floor(u / parts) : u);
+  const rest = (u, parts) => (parts > 1 ? Math.round((u % parts) * 100) / 100 : 0);
+  // «6 : 1» = 6 علب ووحدة، زي فارما فلاي
+  const stock = (u, parts) => (u < 0 ? '-' : '') + packs(Math.abs(u), parts) + ' : ' + rest(Math.abs(u), parts);
+  const uuid = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const r = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    r[6] = (r[6] & 15) | 64; r[8] = (r[8] & 63) | 128;
+    const h = r.map((b) => (b + 256).toString(16).slice(1)).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  };
+  // 052028 أو 05/2028 أو 0528 أو 5/28 ← '2028-05'
+  function parseX(s) {
+    const t = ascii(s).replace(/\s/g, '');
+    let m, y, r;
+    if ((r = /^(\d{1,2})[/\-.](\d{2}|\d{4})$/.exec(t))) { m = +r[1]; y = +r[2]; } else if (/^\d{6}$/.test(t) || /^\d{4}$/.test(t)) { m = +t.slice(0, 2); y = +t.slice(2); } else if (/^\d{3}$/.test(t)) { m = +t.slice(0, 1); y = +t.slice(1); } else return null;
+    if (y < 100) y += 2000;
+    if (m < 1 || m > 12 || y < 2000 || y > 2099) return null;
+    return y + '-' + pad(m);
+  }
+  const monthsLeft = (x) => { const d = new Date(); return (Number(x.slice(0, 4)) - d.getFullYear()) * 12 + Number(x.slice(5, 7)) - (d.getMonth() + 1); };
+  const role = () => (ui && ui.session && ui.session.role) || '';
+  const mine = () => { const w = ui && ui.win(); return !!w && !!st && w.getAttribute('data-kind') === 'adjust'; };
+  const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
+  const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
+  const say = (t, kind) => { const m = $q('#ajMsg'); if (m) { m.textContent = t || ''; m.className = 'sa-msg' + (kind ? ' ' + kind : ''); } };
+  const lsKey = () => 'agza.adjust.' + st.user;
+  const keep = () => { try { localStorage.setItem(lsKey(), JSON.stringify(st.draft)); } catch (e) { /* مفيش تخزين */ } };
+  function loadDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
+    return d && d.uuid && Array.isArray(d.lines) ? d : { uuid: uuid(), lines: [] };
+  }
+
+  // ------------------------------------------------------------------ الشاشة
+  function html() {
+    const info = (label, k) => '<span>' + label + ' <b data-i="' + k + '" dir="auto"></b></span>';
+    return '<div class="sa aj">' +
+      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + '</div>' +
+      '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
+        '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
+        '<tbody class="sa-rows"></tbody></table></div>' +
+      '<p id="ajMsg" class="sa-msg" role="status"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-soft" disabled>تعديلات تحتاج موافقة المشرف <small>لسه</small></button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
+        '<button type="button" class="it-btn" data-act="exit">خروج</button></div>' +
+      '<div class="sa-pops"></div></div>';
+  }
+  function showInfo(it) {
+    const set = (k, v) => { const e = $q('[data-i="' + k + '"]'); if (e) e.textContent = v; };
+    set('name', it ? it.name_en : '');
+    set('qty', it ? stock(Number(it.onhand), it.pack_parts) : '');
+    set('hasx', it ? (it.has_expiry === true ? 'Yes' : it.has_expiry === false ? 'No' : '') : '');
+    set('parts', it ? it.pack_parts : '');
+  }
+  const cells = (v) => v.map((c, i) => '<td' + (i === 1 || i === 3 || i === 5 || i === 6 || i === 7 ? ' dir="ltr"' : ' dir="auto"') + ' data-c="' + i + '">' + c + '</td>').join('');
+  function render() {
+    const body = $q('.sa-rows');
+    if (!body) return;
+    const rows = st.draft.lines.map((l, i) => '<tr data-i="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '>' +
+      cells([i + 1, l.item_id, esc(l.name), money(l.price), opName(l.op), packs(l.units, l.parts), rest(l.units, l.parts) || '', mmyy(l.expiry), esc(l.note || '')]) + '</tr>');
+    const c = st.cur, n = st.draft.lines.length + 1;
+    let entry;
+    if (!c || !c.op) {
+      entry = cells([n, '<input class="aj-in" data-step="code" autocomplete="off" inputmode="numeric" dir="ltr" aria-label="كود الصنف" value="' + esc(c ? c.item.id : '') + '">', c ? esc(c.item.name_en) : '', '', '', '', '', '', '']);
+    } else {
+      const box = (step, value, label) => (c.step === step ? '<input class="aj-in" data-step="' + step + '" autocomplete="off" inputmode="numeric" dir="ltr" aria-label="' + label + '" value="' + esc(value) + '">' : esc(value));
+      entry = cells([n, c.item.id, esc(c.item.name_en), money(c.item.price), opName(c.op), box('qty', c.qty == null ? '' : c.qty, 'الكمية'),
+        c.item.pack_parts > 1 ? box('parts', c.parts == null ? '' : c.parts, 'اجزاء') : '', c.op === 'add' ? box('exp', c.expText || '', 'تاريخ الصلاحية') : mmyy(c.expiry),
+        c.op === 'add' ? '' : 'الموجود: ' + stock(c.have, c.item.pack_parts)]);
+    }
+    body.innerHTML = rows.join('') + '<tr class="sa-entry">' + entry + '</tr>';
+    home();
+  }
+  function home() {
+    if (!mine() || st.pops.length) return;
+    const e = $q('.aj-in');
+    if (e) { e.focus(); e.select(); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  }
+  function reset(msg, kind) { st.cur = null; showInfo(null); render(); say(msg || '', kind); }
+
+  // ------------------------------------------------------------------ الشبابيك الصغيرة
+  function popup(name, title, inner) {
+    const shade = document.createElement('div');
+    shade.className = 'sa-shade';
+    shade.innerHTML = '<div class="sa-pop" role="dialog" aria-label="' + esc(title) + '" data-name="' + name + '">' +
+      '<div class="sa-popbar"><b>' + esc(title) + '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
+    $q('.sa-pops').appendChild(shade);
+    const p = { name, shade, key: null, esc: null, q: (s) => shade.querySelector(s) };
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) p.esc(); });
+    p.esc = () => close(p);
+    st.pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = st.pops.indexOf(p);
+    if (i < 0) return;
+    st.pops.splice(i, 1);
+    p.shade.remove();
+    home();
+  }
+  function ask(text, yes, no, yesFirst) {
+    const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.onclick = () => { close(p); if (no) no(); };
+    p.esc = () => n.click();
+    (yesFirst ? y : n).focus();
+    p.key = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (e.code === 'KeyY') { y.click(); return true; }
+      if (e.code === 'KeyN') { n.click(); return true; }
+      if (e.key === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+  }
+  // قايمة اختيار بالأسهم وEnter والدوسة (والأرقام)
+  function picker(name, title, head, rows, pick, cancel) {
+    const p = popup(name, title, '<div class="sa-list aj-pick"><table' + (head ? ' dir="ltr"' : '') + '>' + (head ? '<thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead>' : '') +
+      '<tbody>' + rows.map((r, i) => '<tr data-r="' + i + '" tabindex="-1">' + r.map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+    let at = 0;
+    const mark = () => { const trs = p.shade.querySelectorAll('tbody tr'); trs.forEach((tr, i) => tr.classList.toggle('on', i === at)); trs[at].focus(); };
+    const take = (i) => { close(p); pick(i); };
+    p.esc = () => { close(p); cancel(); };
+    p.shade.querySelector('tbody').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-r]'); if (tr) take(Number(tr.getAttribute('data-r'))); });
+    p.key = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); mark(); return true; }
+      if (e.key === 'Enter') { take(at); return true; }
+      const d = Number(ascii(e.key));
+      if (!head && e.key.length === 1 && d >= 1 && d <= rows.length) { take(d - 1); return true; }
+      return false;
+    };
+    mark();
+  }
+
+  // ------------------------------------------------------------------ السطر
+  const waiting = (id, expiry) => st.draft.lines.filter((l) => l.item_id === id && (l.op === 'deduct' || l.op === 'waste') && l.expiry === expiry).reduce((s, l) => s + l.units, 0);
+  function code(text) {
+    const q = ascii(text).trim();
+    if (!q || st.busy) return;
+    st.busy = true;
+    say('');
+    rpc('adjust_item', { q }).then((it) => {
+      st.busy = false;
+      if (!mine()) return;
+      if (!it) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); return; }
+      showInfo(it);
+      if (!it.track_stock) { say('«' + it.name_en + '» مالوش رصيد في المخزن', 'ag-err'); home(); return; }
+      if (st.draft.lines.some((l) => l.item_id === it.id && l.op === 'zero')) { say('الصنف ده متصفّر في سطر فوق', 'ag-err'); home(); return; }
+      st.cur = { item: it };
+      render();
+      picker('op', 'اختيار العملية لتعديل المخزون', null, OPS.map((o) => [o[1]]), (i) => chooseOp(OPS[i][0]), () => reset(''));
+    }).catch((e) => { st.busy = false; if (e.message !== '401') say(e.message, 'ag-err'); });
+  }
+  function chooseOp(op) {
+    const it = st.cur.item, parts = it.pack_parts;
+    if (op === 'zero') {
+      if (!it.batches.length) { reset('«' + it.name_en + '» رصيده صفر أصلًا', 'ag-err'); return; }
+      if (st.draft.lines.some((l) => l.item_id === it.id)) { reset('امسح سطور الصنف ده الأول وبعدين صفّره', 'ag-err'); return; }
+      push({ op, units: Number(it.onhand), expiry: null, note: 'كان: ' + stock(Number(it.onhand), parts) });
+      return;
+    }
+    if (op === 'add') { st.cur = { item: it, op, step: 'qty' }; render(); return; }
+    // خصم وهالك: من صلاحية عليها رصيد
+    const have = it.batches.map((b) => ({ expiry: b.expiry, qty: Number(b.qty) - waiting(it.id, b.expiry) })).filter((b) => b.qty > 0);
+    if (!have.length) { reset('«' + it.name_en + '» مفيش رصيد تخصم منه', 'ag-err'); return; }
+    const take = (b) => { st.cur = { item: it, op, step: 'qty', expiry: b.expiry, have: b.qty }; render(); };
+    if (it.has_expiry === false || (have.length === 1 && !have[0].expiry)) { take(have[0]); return; }
+    picker('expiry', 'اختيار تاريخ الصلاحية', ['Expiry Date', 'Packs', 'Units'], have.map((b) => [mmyy(b.expiry) || 'من غير تاريخ', packs(b.qty, parts), rest(b.qty, parts)]),
+      (i) => take(have[i]), () => reset(''));
+  }
+  function push(line) {
+    const it = st.cur.item;
+    st.draft.lines.push(Object.assign({ item_id: it.id, name: it.name_en, price: it.price, parts: it.pack_parts }, line));
+    st.sel = st.draft.lines.length - 1;
+    keep();
+    reset('');
+  }
+  const whole = (s) => { const t = ascii(s).trim(); return t === '' ? 0 : /^\d{1,6}$/.test(t) ? Number(t) : -1; };
+  function enter(step, text) {
+    const c = st.cur;
+    if (step === 'code') { code(text); return; }
+    const parts = c.item.pack_parts;
+    if (step === 'qty') {
+      const n = whole(text);
+      if (n < 0) { say('الكمية رقم صحيح', 'ag-err'); home(); return; }
+      c.qty = n; say('');
+      if (parts > 1) { c.step = 'parts'; render(); return; }
+      after();
+    } else if (step === 'parts') {
+      const n = whole(text);
+      if (n < 0 || n >= parts) { say('الأجزاء أقل من ' + parts, 'ag-err'); home(); return; }
+      c.parts = n; say('');
+      after();
+    } else if (step === 'exp') {
+      const t = ascii(text).trim();
+      if (!t) {
+        if (c.item.has_expiry === true) { say('الصنف ده له تاريخ صلاحية، اكتبه', 'ag-err'); home(); return; }
+        finish(null); return;
+      }
+      const x = parseX(t);
+      if (!x) { say('الصلاحية شهر وسنة: 052028 أو 05/2028', 'ag-err'); home(); return; }
+      c.expText = mmyy(x);
+      const left = monthsLeft(x);
+      if (left < 12) { ask('التاريخ المدخل للصنف متبقى على انتهاء صلاحيته ' + left + ' شهر، هل تود في الاستمرار؟', () => finish(x), () => { c.expText = ''; render(); }, true); return; }
+      finish(x);
+    }
+  }
+  const unitsOf = (c) => (c.qty || 0) * (c.item.pack_parts > 1 ? c.item.pack_parts : 1) + (c.parts || 0);
+  function after() {
+    const c = st.cur, u = unitsOf(c);
+    if (u <= 0) { c.step = 'qty'; render(); say('اكتب الكمية', 'ag-err'); return; }
+    if (c.op !== 'add') {
+      if (u > c.have) { c.step = 'qty'; render(); say('الكمية المدخلة اكبر من الكمية الموجودة ولها نفس تاريخ الصلاحية', 'ag-err'); return; }
+      finish(c.expiry);
+      return;
+    }
+    if (c.item.has_expiry === false) { finish(null); return; }
+    c.step = 'exp';
+    render();
+  }
+  function finish(expiry) {
+    const c = st.cur;
+    push({ op: c.op, units: unitsOf(c), expiry, note: c.op === 'add' ? '' : 'كان في الصلاحية: ' + stock(c.have, c.item.pack_parts) });
+  }
+
+  // ------------------------------------------------------------------ الحفظ والخروج
+  function save() {
+    if (st.busy) return;
+    st.busy = true;
+    say('بيتحفظ…');
+    const p = { client_uuid: st.draft.uuid, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
+    rpc('save_stock_adjust', { p }).then((r) => {
+      st.busy = false;
+      st.draft = { uuid: uuid(), lines: [] };
+      st.sel = -1;
+      keep();
+      if (!mine()) return;
+      reset('اتحفظ ' + r.no + (r.waste_no ? ' و' + r.waste_no + ' (الهادر)' : '') + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
+    }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
+  }
+  function exit() {
+    if (!st.draft.lines.length) { ui.closeWindow(); return; }
+    ask('حفظ هذه التعديلات على المخزون؟', save, () => {
+      ask('الغاء المدخلات وعدم حفظها؟', () => { st.draft = { uuid: uuid(), lines: [] }; st.sel = -1; keep(); ui.closeWindow(); });
+    }, true);
+  }
+  function removeLine() {
+    if (st.sel < 0 || st.sel >= st.draft.lines.length) { say('اختار السطر الأول', 'ag-err'); return; }
+    st.draft.lines.splice(st.sel, 1);
+    st.draft.uuid = uuid();
+    st.sel = Math.min(st.sel, st.draft.lines.length - 1);
+    keep();
+    reset('');
+  }
+
+  // ------------------------------------------------------------------ الفتح والكيبورد
+  function open(u) {
+    ui = u;
+    st = { draft: null, sel: -1, cur: null, pops: [], busy: false, user: (u.session && u.session.username) || '' };
+    if (!/^(owner|manager)$/.test(role())) {
+      u.openWindow('تعديل المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'adjust-denied');
+      return;
+    }
+    st.draft = loadDraft();
+    u.openWindow('تعديل المخزون', html(), 'adjust');
+    const body = u.body();
+    body.addEventListener('click', (e) => {
+      if (e.target.closest('.sa-shade')) return;
+      const b = e.target.closest('[data-act]');
+      if (b) { if (b.getAttribute('data-act') === 'exit') exit(); else removeLine(); return; }
+      const tr = e.target.closest('tr[data-i]');
+      if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }
+    });
+    render();
+    if (st.draft.lines.length) say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش');
+  }
+  window.AgzaScreens.adjust = open;
+
+  document.addEventListener('keydown', (e) => {
+    if (!mine() || e.ctrlKey || e.altKey || e.metaKey) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const top = st.pops[st.pops.length - 1];
+    if (top) {
+      if (e.key === 'Escape') { top.esc(); stop(); } else if (top.key && top.key(e)) stop(); else if (e.key !== 'Tab') stop();
+      return;
+    }
+    const a = document.activeElement;
+    const input = a && a.classList && a.classList.contains('aj-in') ? a : null;
+    if (e.key === 'Escape') {
+      if (st.cur) reset(''); else if (input && input.value) input.value = ''; else exit();
+      stop();
+    } else if (e.key === 'Enter' && input) { enter(input.getAttribute('data-step'), input.value); stop(); }
+    else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && st.draft.lines.length) {
+      st.sel = Math.max(0, Math.min(st.draft.lines.length - 1, (st.sel < 0 ? st.draft.lines.length - 1 : st.sel) + (e.key === 'ArrowDown' ? 1 : -1)));
+      ui.win().querySelectorAll('tr[data-i]').forEach((x, i) => x.classList.toggle('on', i === st.sel));
+      stop();
+    } else if (e.key === 'Delete' && (!input || !input.value)) { removeLine(); stop(); }
+  }, true);
+})();
