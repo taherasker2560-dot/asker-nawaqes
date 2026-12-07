@@ -292,28 +292,128 @@ where i."total" > 0 and p."CostPrice" > 0 and p."item_id" <> 1
         select 1 from pf_raw."PurchaseItems" r
         where r."inv_id" = p."Returned" and r."item_id" = p."item_id" and abs(r."packs") >= p."packs" and abs(r."units") >= p."units"));
 
--- ---------------------------------------------------------------- الجرد والتالف وباقي حركات كارت الصنف
--- ItemCards فيه 28 نوع عملية من غير أسامي. اتجربت على النسخة: العمليات دي بس هي اللي بتقرّب رصيد الصنف من Work
--- (من 6,507 صنف مطابق لـ 10,943 من 12,117 صنف ليهم كارت): 5 و 6 = الجرد (عجز/زيادة، نفس عدد StockAdjustment)،
--- 10 و 11 و 19 و 25 و 40 و 16 و 17 و 29 = تالف/صرف/تسويات تانية. الكمية بإشارتها (Packs × عدد الوحدات + Units).
--- الباقي (3 و 22 و 26 و 31 و 4 و 15 و 9 و 7 و 14 و 12 و 20/21) مكرر مع البيع/الشرا أو أرقامه مش منطقية: مايتنقلش.
--- مستند لكل (عملية، وقت، مخزن). التاريخ الغلط: السطر بيتساب.
-insert into stage.adjustments (doc_key, line_no, legacy_no, at, location_code, item_code, batch_key, qty_units, reason)
-select 'IC' || k."Operation" || ':' || to_char(k."ztime", 'YYYYMMDDHH24MISS') || ':' || coalesce(k."StoreID", 1),
-       row_number() over (partition by k."Operation", date_trunc('second', k."ztime"), coalesce(k."StoreID", 1) order by k."ID"),
-       'IC' || k."ID", k."ztime", coalesce(k."StoreID", 1)::text, k."ItemID",
+-- ---------------------------------------------------------------- دفتر حركة المخزون زي فارما فلاي (2026-12-07)
+-- فارما فلاي بيكتب بعد كل حركة (سطر بيع، أو صف في كارت الصنف ItemCards) رصيد الصنف في المخزن: StoreNewPacks / StoreNewUnits.
+-- فرق الرصيد عن الحركة اللي قبلها = اللي الحركة دي حرّكته فعلًا. ItemCards فيه 28 نوع عملية من غير أسامي، فبدل ما نخمّن معنى
+-- كل عملية، الدفتر بيمشي ورا السلسلة دي:
+--   1) الحركة اللي حرّكت الرصيد بتتسجل بكميتها هي (سطر البيع بكميته، صف الكارت بكميته). اللي ما حرّكش الرصيد خالص
+--      (كارت «بالقرص»، «/»، صف مكرر، صنف اتحول لكارت سحب بعد ما كان صنف عادي): مالوش حركة.
+--   2) لو الرصيد اتحرك بغير كمية الحركة: الفرق «فرق رصيد فارما فلاي» في يومه. وأول حركة لكل صنف في كل مخزن: اللي كان قبلها
+--      «رصيد أول المدة» (الصنف كان موجود قبل فارما فلاي).
+--   فمجموع حركات الصنف = آخر رصيد في السلسلة، ورصيد الدفتر في أي وقت = رصيد فارما فلاي وقتها. اللي يفضل للمطابقة في الآخر
+--   هو بس لو فارما فلاي نفسه شايل في جدول Work رقم غير آخر رصيد في سلسلته.
+-- سطر البيع بيتسجل على فاتورته (stage.stock_ledger). صف الكارت اللي ليه فاتورة مورد منقولة (نفس المورد، والصنف فيها، وأقرب وقت
+-- في حدود يوم) بيتسجل على الفاتورة؛ والباقي مستند تسوية لكل (عملية، ثانية، مخزن). سطر تذكرة مش منقولة (إجماليها صفر) مستند
+-- لوحده. الوحدات بعدد العلبة وقتها (من سطور البيع، فوق)، محوّلة لوحدات الصنف النهارده.
+truncate stage.stock_ledger;
+-- الأصناف اللي فارما فلاي مابيشيلش ليها رصيد في البيع: بيكتب رصيدها بعد البيعة = سالب الكمية من صفر كل مرة.
+-- كارت «بالقرص» (ContainerItem)، الخدمة (ServiceItem)، الماستر في Ingredients؛ وتحت (t_fz2) أي صنف رصيده اتكتب من صفر
+-- وهو كان مش صفر قبلها (كارت اتلغى مثلًا)
+create temp table t_fz on commit drop as
+select i."ID" as item from pf_raw."Items" i
+where coalesce(i."ContainerItem", false) or coalesce(i."ServiceItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients");
+create index on t_fz (item);
+create temp table t_mv on commit drop as
+select 2 as src, p."ID" as rid, p."TicketID" as tk, p."ItemID" as item, coalesce(p."StoreID", 1) as st,
+       coalesce(t.at_ok, t."ztime") as t_order,
+       least(greatest(coalesce(t.at_ok, t."ztime"), l.lo), l.hi) as at,
+       case when p."ExpDate" is not null then p."ItemID" || ':' || to_char(p."ExpDate", 'YYYY-MM-DD') end as batch_key,
+       -coalesce(n.qty_units, p."Packs" * coalesce(pt.parts, 1) + p."Units")::numeric as e,
+       -- سطر المحتوى مابيكتبش رصيد (فاضي): رصيده بيتحسب من اللي قبله + كميته (تحت)
+       round(case when p."StoreNewPacks" is null then null
+                  when coalesce(p."StoreNewUnits", 0) = 0 then p."StoreNewPacks" * coalesce(pt.parts, 1)
+                  else (p."StoreNewPacks" + p."StoreNewUnits"::numeric / coalesce(f.p, pt.parts, 1)) * coalesce(pt.parts, 1) end, 2) as bal,
+       case when t."Total" <> 0 and t.at_ok is not null then 'T' || p."TicketID" end as doc_key,
+       null::bigint as op, null::bigint as card,
+       coalesce(p."IsContent"::boolean, false) as isc, p."ItemID" in (select item from t_fz) as flagged
+from pf_raw."posItems" p
+join t_tk t on t."ID" = p."TicketID"
+cross join t_lim l
+join t_parts pt on pt.id = p."ItemID"
+left join t_ln n on n."ID" = p."ID"
+left join t_lp f on f.id = p."ID"
+where p."ItemID" <> 1
+union all
+select 1, k."ID", null, k."ItemID", coalesce(k."StoreID", 1), k."ztime", least(greatest(k."ztime", l.lo), l.hi),
        case when k."ExpiryDate" is not null then k."ItemID" || ':' || to_char(k."ExpiryDate", 'YYYY-MM-DD') end,
-       -- الوحدات بعدد العلبة وقتها (من سطور البيع، فوق)، محوّلة لوحدات الصنف النهارده
-       case when k."Units" = 0 then k."Packs" * coalesce(pt.parts, 1)
-            else round((k."Packs" + k."Units"::numeric / coalesce(
-                   (select g.p from t_seg g where g.item = k."ItemID" and g.at <= k."ztime" order by g.at desc limit 1),
-                   (select g.p from t_seg g where g.item = k."ItemID" and g.at > k."ztime" order by g.at limit 1),
-                   pt.parts, 1)) * coalesce(pt.parts, 1), 2) end,
-       case when k."Operation" in (5, 6) then 'count' else 'other' end
-from pf_raw."ItemCards" k cross join t_lim l
+       case when coalesce(k."Units", 0) = 0 then coalesce(k."Packs", 0) * coalesce(pt.parts, 1)
+            else round((k."Packs" + k."Units"::numeric / coalesce(g.p, pt.parts, 1)) * coalesce(pt.parts, 1), 2) end,
+       round(case when coalesce(k."StoreNewUnits", 0) = 0 then coalesce(k."StoreNewPacks", 0) * coalesce(pt.parts, 1)
+                  else (k."StoreNewPacks" + k."StoreNewUnits"::numeric / coalesce(g.p, pt.parts, 1)) * coalesce(pt.parts, 1) end, 2),
+       null, k."Operation", k."CardID", false, false
+from pf_raw."ItemCards" k
+cross join t_lim l
 join t_parts pt on pt.id = k."ItemID"
-where k."Operation" in (5, 6, 10, 11, 16, 17, 19, 25, 29, 40) and k."ItemID" <> 1
-  and k."ztime" between l.lo and l.hi and k."Packs" * coalesce(pt.parts, 1) + k."Units" <> 0;
+left join lateral (select coalesce(
+         (select s.p from t_seg s where s.item = k."ItemID" and s.at <= k."ztime" order by s.at desc limit 1),
+         (select s.p from t_seg s where s.item = k."ItemID" and s.at > k."ztime" order by s.at limit 1)) as p) g
+  on coalesce(k."Units", 0) <> 0 or coalesce(k."StoreNewUnits", 0) <> 0
+where k."ItemID" <> 1;
+
+-- الرصيد الفعّال لكل صف: المكتوب، ولو مش مكتوب (سطر محتوى) = آخر رصيد مكتوب + كميات الصفوف اللي من غير رصيد بعده.
+-- سطر بيع (مش محتوى) رصيده = كميته من صفر، لصنف من t_fz أو من t_fz2: مش من السلسلة ومالوش حركة (لو الكارت كان صنف عادي
+-- زمان، سطوره وقتها ماشية مع السلسلة عادي وبتتحسب)
+create temp table t_fz2 on commit drop as
+select distinct x.item
+from (select m.item, m.src, m.isc, m.bal, m.e, lag(m.bal) over (partition by m.item, m.st order by m.t_order, m.src, m.rid) as pb
+      from t_mv m) x
+where x.src = 2 and not x.isc and x.bal is not null and abs(x.bal - x.e) < 0.005 and abs(x.pb) >= 0.005;
+create temp table t_mvb on commit drop as
+select m.*, case when skip then null else m.bal end as bal_k, case when skip then 0 else m.e end as e_k
+from (select m.*, m.src = 2 and not m.isc and (m.flagged or m.item in (select item from t_fz2))
+                  and m.bal is not null and abs(m.bal - m.e) < 0.005 as skip
+      from t_mv m) m;
+create temp table t_mvg on commit drop as
+select m.*, count(m.bal_k) over w as grp from t_mvb m window w as (partition by m.item, m.st order by m.t_order, m.src, m.rid);
+create temp table t_mve on commit drop as
+select m.*, coalesce(m.bal_k, coalesce(max(m.bal_k) over g, 0) + sum(case when m.bal_k is null then m.e_k else 0 end) over gw) as bal_eff
+from t_mvg m
+window g as (partition by m.item, m.st, m.grp), gw as (partition by m.item, m.st, m.grp order by m.t_order, m.src, m.rid);
+
+-- الفرق في السلسلة (delta) والكمية اللي هتتسجل (mq): الحركة بكميتها لو الرصيد اتحرك، وصفر لو ما اتحركش
+create temp table t_mv2 on commit drop as
+select m.*, case when abs(m.delta) < 0.005 then 0 else m.e_k end as mq
+from (select m.*, m.bal_eff - coalesce(lag(m.bal_eff) over w, 0) as delta, lag(m.bal_eff) over w is null as first_row
+      from t_mve m window w as (partition by m.item, m.st order by m.t_order, m.src, m.rid)) m;
+
+-- صف الكارت وفاتورة المورد بتاعته
+create temp table t_pinv on commit drop as
+select i."ID" as id, i."vendor_id" as vendor, i."ztime" as zt
+from pf_raw."PurchaseInvoices" i where 'P' || i."ID" in (select doc_key from stage.purchases);
+create index on t_pinv (vendor, zt);
+create temp table t_pitm on commit drop as select distinct "inv_id" as inv, "item_id" as item from pf_raw."PurchaseItems";
+create index on t_pitm (inv, item);
+create temp table t_cm on commit drop as
+select distinct on (m.rid) m.rid, 'P' || i.id as doc_key
+from t_mv2 m
+join t_pinv i on i.vendor = m.card and i.zt between m.t_order - interval '1 day' and m.t_order + interval '1 day'
+join t_pitm x on x.inv = i.id and x.item = m.item
+where m.src = 1 and m.card > 0 and m.mq <> 0
+order by m.rid, abs(extract(epoch from (i.zt - m.t_order)));
+
+insert into stage.stock_ledger (seq, at, location_code, item_code, batch_key, qty_units, doc_key)
+select row_number() over (order by m.t_order, m.src, m.rid), m.at, m.st::text, m.item, m.batch_key, m.mq, coalesce(m.doc_key, c.doc_key)
+from t_mv2 m left join t_cm c on m.src = 1 and c.rid = m.rid
+where m.mq <> 0 and ((m.src = 2 and m.doc_key is not null) or c.doc_key is not null);
+
+insert into stage.adjustments (doc_key, line_no, legacy_no, at, location_code, item_code, batch_key, qty_units, reason)
+select a.doc_key, row_number() over (partition by a.doc_key order by a.t_order, a.src, a.rid), a.legacy_no, a.at, a.st::text, a.item,
+       a.batch_key, a.q, a.reason
+from (
+  -- صف كارت مالوش فاتورة مورد، وسطر تذكرة مش منقولة
+  select m.t_order, m.src, m.rid, m.at, m.st, m.item, m.batch_key, m.mq as q,
+         case when m.src = 1 then 'IC' || m.op || ':' || to_char(m.t_order, 'YYYYMMDDHH24MISS') || ':' || m.st else 'TX:' || m.tk end as doc_key,
+         case when m.src = 1 then 'IC' || m.rid else 'T' || m.tk end as legacy_no,
+         case when m.op in (5, 6) then 'count' when m.op in (20, 21) then 'transfer' else 'other' end as reason
+  from t_mv2 m left join t_cm c on m.src = 1 and c.rid = m.rid
+  where m.mq <> 0 and not ((m.src = 2 and m.doc_key is not null) or c.doc_key is not null)
+  union all
+  -- رصيد أول المدة وفرق رصيد فارما فلاي: مستند لكل يوم ومخزن
+  select m.t_order, m.src, m.rid, m.at, m.st, m.item, m.batch_key, m.delta - m.mq,
+         case when m.first_row then 'OPEN:' else 'FX:' end || to_char(m.at, 'YYYYMMDD') || ':' || m.st,
+         case when m.first_row then 'رصيد أول المدة' else 'فرق رصيد فارما فلاي' end, 'other'
+  from t_mv2 m where abs(m.delta - m.mq) >= 0.005
+) a;
 
 -- ---------------------------------------------------------------- الرصيد النهارده (للمطابقة)
 insert into stage.current_stock (location_code, item_code, batch_key, qty_units)
