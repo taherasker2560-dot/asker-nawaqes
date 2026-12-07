@@ -1,0 +1,214 @@
+// «أجزا» المرحلة 3 (2026-12-07): شاشة «فواتير مشتريات» (Ctrl+P) و«مرتجع مشتريات» في agza.html. الدفتر (/rest/v1) مزيّف في الذاكرة
+// بأصناف وموردين مصنوعين: مفيش PostgreSQL ولا أي طلب بره. بيجرب: رقم الفاتورة ← التاريخ ← المورد برقمه بـ Enter، السطر جوه الجدول
+// (الكمية ← الخصم من آخر شرا ← الصلاحية MMYYYY)، عمود البونص بدوسة على عنوانه، سؤال الصلاحية القريبة، «−» إشعار، I سعر جديد، البحث
+// بالاسم، الفاتورة بتفضل بعد ما الصفحة تتقفل، Esc «انهاء» باجمالي قيمة الفاتورة والفرق، اللي اتبعت للدفتر، والمرتجع من صلاحيات المخزن
+// ومايعدّيش الموجود. AGZA_SHOTS=<فولدر> = صور 1366 و412.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+const cairoDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).format(new Date());
+
+// الدفتر المزيّف: أصناف وموردين مصنوعين (مش من الصيدلية)، وكل فاتورة بتتسجّل
+function fakeBooks(){
+  const db={items:[
+    {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,pass_through:true,track_stock:false,active:true,onhand:0,has_expiry:null,last:null,batches:{}},
+    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,pass_through:false,track_stock:true,active:true,onhand:15,has_expiry:true,
+      last:{day:'2026-11-20',supplier_id:10001,supplier:'مخزن تجربة',same_supplier:true,price:30,packs:5,bonus:1,pack_cost:22.5,disc:25},
+      batches:{1:[{batch_id:11,expiry:'2027-03-28',qty:6},{batch_id:12,expiry:'2028-01-28',qty:9}],2:[]}},
+    {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,pass_through:false,track_stock:true,active:true,onhand:0,has_expiry:null,last:null,batches:{1:[],2:[]}}],
+    sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true}],
+    locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
+    buys:[],backs:[],calls:[]};
+  const item=id=>db.items.find(i=>i.id===Number(id));
+  async function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    db.calls.push(m+' '+p+u.search);
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-1',name:'م. طاهر',role:'owner'});
+      return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
+    }
+    if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/locations')return json(200,db.locs);
+    if(p==='/suppliers'){
+      const or=sp.get('or'),and=sp.get('and');let rows=db.sups;
+      if(or){const t=/legacy_id\.eq\.(\d+)/.exec(or)[1];rows=rows.filter(s=>s.legacy_id===t||String(s.id)===t)}
+      else if(and){const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1]);rows=rows.filter(s=>ts.every(t=>s.name.includes(t)))}
+      return json(200,rows);
+    }
+    if(p==='/rpc/purchase_item'){const q=String(body.q).trim(),it=/^\d+$/.test(q)&&item(q);
+      if(!it)return json(200,null);
+      return json(200,{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',price:it.price,active:it.active,track_stock:it.track_stock,
+        pass_through:it.pass_through,onhand:it.onhand,has_expiry:it.has_expiry,last:it.last,batches:it.batches[body.p_location||1]||[]})}
+    if(p==='/v_item_list'){
+      const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
+      const rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
+      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
+    }
+    // الحفظ بقواعد الدفتر (ph.save_purchase): سعر غير سعر الكارت من غير set_price مرفوض، والإجمالي = اللي اتكتب في «انهاء»
+    if(p==='/rpc/save_purchase'){const s=body.p;
+      if(db.buys.some(b=>b.client_uuid===s.client_uuid))return json(200,{purchase_id:1,no:'PI-1',total:s.net_total,repeat:true});
+      for(const l of s.lines){const it=item(l.item_id);if(!l.set_price&&it.price!=null&&l.price!==it.price)return json(400,{message:`سعر ${it.name_en} في الكارت اتغيّر (${it.price} بدل ${l.price}): راجع الفاتورة واحفظ تاني`})}
+      db.buys.push(s);
+      return json(200,{purchase_id:db.buys.length,no:'PI-'+db.buys.length,total:s.net_total,repeat:false,return_no:s.lines.some(l=>l.returned)?'PR-'+db.buys.length:null})}
+    if(p==='/rpc/save_purchase_return'){const s=body.p;db.backs.push(s);
+      const tot=s.lines.reduce((a,l)=>a+Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100),0);
+      return json(200,{return_id:db.backs.length,no:'PR-'+db.backs.length,total:s.net_total,lines_total:tot/100,repeat:false})}
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const rows=()=>page.$$eval('.sa-rows tr',t=>t.map(r=>Object.fromEntries([...r.children].map(c=>[c.dataset.c,c.textContent.trim()]))));
+    const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
+    const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
+    const noPop=()=>page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    const msgHas=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-msg').textContent),re.source);
+    const focusIs=sel=>page.waitForFunction(s=>document.activeElement&&document.activeElement.matches(s),sel);
+    const step=s=>focusIs(`.sa-entry input[data-s="${s}"]`);
+    const fits=()=>page.evaluate(()=>[document.documentElement.scrollWidth-innerWidth,Math.round(document.querySelector('.sa-keys').getBoundingClientRect().bottom-innerHeight)]);
+    const type=async(t,key='Enter')=>{await page.keyboard.type(t);await page.keyboard.press(key)};
+    await page.goto(base+'agza.html');
+    await page.waitForSelector('#login:not(.hidden)');
+    await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
+    await page.waitForSelector('#app:not(.hidden)');
+
+    // Ctrl+P يفتح «فواتير مشتريات» بأعمدة فارما فلاي، والمؤشر في «رقم فاتورة المورد»
+    await page.keyboard.press('Control+KeyP');
+    await page.waitForSelector('#puCode');
+    assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
+    assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
+    assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
+      ['م','الكود','اسم الصنف','الكمية','سعر البيع','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+    await focusIs('#puDoc');
+    assert.equal(await page.inputValue('#puDay'),cairoDay().split('-').reverse().join('/'),'التاريخ جاهز بالنهارده');
+
+    // صنف قبل المورد: لأ
+    await page.click('#puCode');await type('201');await msgHas(/اختار المورد الأول/);await focusIs('#puSup');
+
+    // رقم الفاتورة ← Enter ← التاريخ ← Enter ← المورد برقمه ← Enter: اسمه بيظهر والمؤشر في الكود
+    await page.click('#puDoc');await type('T-100');await focusIs('#puDay');await page.keyboard.press('Enter');await focusIs('#puSup');
+    await type('9001');await focusIs('#puCode');
+    assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
+
+    // السطر جوه الجدول: الكود ← الكمية (1 جاهزة) ← الخصم جاهز من آخر شرا (25) ← الصلاحية 052028 ← سطر جديد
+    await type('201');await step('qty');
+    assert.match(await page.textContent('.sa-info'),/آخر شرا 20\/11\/2026 من مخزن تجربة بخصم 25%/);
+    await type('2');await step('d1');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="d1"]'),'25');
+    assert.equal(await page.isDisabled('.sa-entry input[data-s="d2"]'),true,'الخصم الإضافي مقفول لحد ما عنوانه يتداس');
+    await page.keyboard.press('Enter');await step('x');
+    await type('5/2028');await nRows(1);await focusIs('#puCode');
+    let r=await rows();
+    assert.deepEqual([r[0].n,r[0].code,r[0].qty,r[0].price,r[0].d1,r[0].cost,r[0].x,r[0].total],['1','201','2','30.00','25','22.500','05/2028','45.00']);
+    assert.equal(await page.textContent('.sa-total strong'),'45.00');
+    assert.match(await page.textContent('.sa-sub'),/القيمة البيعية 60\.00 · نسبة الربح 25\.00%/);
+
+    // الفاتورة بتفضل لو الصفحة اتقفلت
+    await page.reload();await page.waitForSelector('#app:not(.hidden)');
+    await page.keyboard.press('Control+KeyP');await nRows(1);await focusIs('#puCode');
+    assert.equal(await page.inputValue('#puDoc'),'T-100');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
+
+    // عنوان «بونص» بدوسة: * والمؤشر بيقف عنده. صنف من غير شرا قبل كده: الخصم 0 و«أول مرة يتشري»
+    await page.click('th[data-col="bonus"]');
+    assert.equal(await page.textContent('th[data-col="bonus"]'),'بونص *');
+    await page.click('#puCode');await type('203');await step('qty');
+    assert.match(await page.textContent('.sa-info'),/أول مرة يتشري/);
+    await type('3');await step('d1');await type('10');await step('x');
+    await type('');await msgHas(/له تاريخ صلاحية/);       // «له تاريخ» مش معروف: الصلاحية لازم
+    await type('122030');await step('bonus');await type('1');await nRows(2);
+    r=await rows();assert.deepEqual([r[1].qty,r[1].d1,r[1].cost,r[1].x,r[1].bonus,r[1].total],['3','10','9.000','12/2030','1','27.00']);
+
+    // صلاحية أقل من سنة: سؤال فارما فلاي، و«نعم» عليها المؤشر
+    const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+3);const near=String(d.getMonth()+1).padStart(2,'0')+d.getFullYear();
+    await type('201');await step('qty');await page.keyboard.press('Enter');await step('d1');await page.keyboard.press('Enter');await step('x');
+    await type(near);await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متبقى على انتهاء صلاحيته 3 شهر/);
+    await page.keyboard.press('Enter');await step('bonus');await page.keyboard.press('Enter');await nRows(3);
+
+    // «−» على السطر المختار (الأخير): إشعار بيرجع للمورد على نفس الفاتورة
+    await page.keyboard.press('Minus');await pop('ask');await page.keyboard.press('KeyY');await noPop();
+    await page.waitForSelector('.sa-rows tr.back');
+    assert.match(await page.textContent('.sa-rows tr.back'),/إشعار: بيرجع للمورد/);
+    assert.match(await page.textContent('.sa-sub'),/الإشعار -22\.50/);
+
+    // I على سطر الشراب: سعر جديد 12 ← «حفظ السعر الجديد؟» نعم ← السطر بالسعر الجديد والتكلفة اتحسبت تاني
+    await page.keyboard.press('ArrowUp');await page.keyboard.press('KeyI');await pop('price');
+    await page.fill('.sa-pop[data-name="price"] [data-p]','12');await page.keyboard.press('Enter');
+    await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/حفظ السعر الجديد 12\.00/);await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40']);
+
+    // البحث بالاسم: Enter على الاسم، نتيجة واحدة بتنزل على طول؛ Esc على السطر بيلغيه
+    await type('demos');await step('qty');await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
+
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-1366.png')})}
+    let [side,below]=await fits();assert.ok(side<=1,'3 سطور: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'3 سطور: الإجمالي والأزرار جوه الشاشة على 1366: '+below);
+    // Esc = «انهاء»: مجموع السطور واجمالي قيمة الفاتورة جاهز ومتعلّم، والفرق؛ الإجمالي 95 والسطور 99.90
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-popbar'),/انهاء فاتورة مشتريات/);
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'99.90');
+    await page.keyboard.type('95');
+    assert.equal(await page.textContent('.sa-pop[data-name="finish"] [data-diff]'),'-4.90');
+    assert.equal(await page.textContent('.sa-pop[data-name="finish"] [data-after]'),'72.50');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-finish-1366.png')})}
+    await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.type('ملاحظة تجربة');await page.keyboard.press('Enter');
+    await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-1 · الإجمالي 95\.00 · وإشعار المرتجع رقم PR-1/);
+    const s=db.buys[0];
+    assert.equal(s.supplier_id,10001);assert.equal(s.supplier_doc_no,'T-100');assert.equal(s.invoice_date,cairoDay());assert.equal(s.net_total,95);assert.equal(s.note,'ملاحظة تجربة');
+    assert.deepEqual(s.lines.map(l=>[l.item_id,l.packs,l.bonus,l.disc,l.disc2,l.expiry,l.price,!!l.set_price,!!l.returned]),[
+      [201,2,0,25,0,'2028-05-28',30,false,false],[203,3,1,10,0,'2030-12-28',12,true,false],[201,1,0,25,0,s.lines[2].expiry,30,false,true]]);
+    await nRows(0);assert.equal(await page.inputValue('#puDoc'),'');await focusIs('#puDoc');
+
+    // الشكل على 1366: مفيش سكرول بالعرض، والأزرار جوه الشاشة
+    [side,below]=await fits();assert.ok(side<=1,'بعد الحفظ: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'بعد الحفظ: الأزرار جوه الشاشة: '+below);
+
+    // «مرتجع مشتريات» من القايمة: المخزن، والصلاحية من الموجود فيه (الأقدم الأول)، ومايعدّيش الموجود
+    await page.click('.ag-menu-btn:text-is("مشتريات")');await page.click('.ag-item:has-text("مرتجع مشتريات")');
+    await page.waitForSelector('#puLoc option',{state:'attached'});
+    assert.equal(await page.textContent('.sa-title'),'اشعار مرتجع مشتريات');
+    assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
+      ['م','الكود','اسم الصنف','الصلاحية','الكمية','سعر البيع','خصم أساسي','خصم إضافي','التكلفة','بونص','إجمالي التكلفة']);
+    await focusIs('#puDoc');await type('R-5');await page.keyboard.press('Enter');await type('9001');await focusIs('#puLoc');
+    await page.keyboard.press('Enter');await focusIs('#puCode');
+    await type('203');await msgHas(/مفيش رصيد من DEMOSYRUP 100ML في Main - الرئيسي/);
+    await type('201');await pop('exp');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028']);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await step('qty');
+    await type('4');await step('d1');await page.keyboard.press('Enter');await msgHas(/الموجود من الصلاحية دي 3 بس/);await step('qty');
+    await type('2');await step('d1');await page.keyboard.press('Enter');await nRows(1);
+    r=await rows();assert.deepEqual([r[0].x,r[0].qty,r[0].d1,r[0].total],['01/2028','2','25','45.00']);
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-popbar'),/انهاء اشعار مرتجع مشتريات/);
+    assert.match(await page.textContent('.sa-pop[data-name="finish"]'),/الاجمالي المطبوع/);
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-finish-1366.png')})}
+    await page.keyboard.press('Enter');await msgHas(/اتحفظت: اشعار مرتجع رقم PR-1/);
+    assert.deepEqual(db.backs[0].lines,[{item_id:201,batch_id:12,packs:2,bonus:0,price:30,disc:25,disc2:0}]);
+    assert.equal(db.backs[0].location_id,1);assert.equal(db.backs[0].credit_note_no,'R-5');assert.equal(db.backs[0].net_total,45);
+
+    // الموبايل 412: الخانات تحت بعض والجدول بيتسحب جوه نفسه، والصفحة من غير سكرول بالعرض
+    await page.setViewportSize({width:412,height:860});
+    await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');   // Ctrl+P من المرتجع بيفتح الفاتورة
+    const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    assert.ok(wide<=1,'412: الصفحة من غير سكرول بالعرض: '+wide);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-412.png'),fullPage:true})}
+
+    assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
+    console.log('AGZA PURCHASES OK');
+  }finally{await browser.close();srv.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

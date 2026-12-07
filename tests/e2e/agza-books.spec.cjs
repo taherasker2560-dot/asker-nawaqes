@@ -80,9 +80,9 @@ function fakeBooks(){
 
     // البند بيفتح شباكه باسمه (نسخة شاشة فارما فلاي، لسه)، والاختصار نفس فارما فلاي
     await page.click('.ag-menu[data-menu="3"] .ag-menu-btn');
-    await page.click('.ag-menu[data-menu="3"] .ag-item[data-path="3.0"]');
-    assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
-    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «فواتير مشتريات»/);
+    await page.click('.ag-menu[data-menu="3"] .ag-item[data-path="3.2"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/كروت الموردين/);
+    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «كروت الموردين»/);
     assert.match(await page.textContent('.ag-win-body'),/المرحلة 3/);
     await page.click('.ag-close');
     assert.equal(await page.isVisible('#welcome'),true);

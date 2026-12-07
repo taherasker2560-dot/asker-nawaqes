@@ -122,3 +122,94 @@ select tst.eq(jsonb_array_length(ph.sale_follow_detail('return', (select id from
 select tst.eq(ph.sale_follow_detail('sale', -1), null::jsonb, 'فاتورة مش موجودة = فاضي');
 select tst.fails($$select ph.sale_follow_detail('x', 1)$$, 'نوع غلط', 'نوع مش معروف في السطور');
 reset role;
+
+-- فواتير المشتريات ومرتجعها (المرحلة 3): الفاتورة كلها في نداء، التكلفة بالخصمين والبونص من غير تكلفة، «اجمالي قيمة الفاتورة» = الإجمالي،
+-- الإشعار («−») بيرجع للمورد في مرتجع مربوط ومش شرا في قانون التكلفة، والمرتجع المستقل من الموجود في المخزن بس
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد تجربة', 'warehouse', '9001');
+insert into ph.items (id, name_en, pack_parts, public_price) values (600, 'DEMO SYRUP', 1, 50);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.save_purchase('{"client_uuid":"33333333-0000-0000-0000-000000000009"}')$$, 'مش مسموح', 'الكاشير مايدخّلش فاتورة شرا');
+select tst.eq(ph.purchase_item('500'), null::jsonb, 'ولا يشوف بيانات الشرا');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.purchase_item('500') ->> 'has_expiry')::boolean, true, 'DEMO TAB له تاريخ من رصيده');
+select tst.eq(ph.purchase_item('600') ->> 'has_expiry', null::text, 'صنف مالوش تشغيلات: «له تاريخ» مش معروف');
+select tst.eq(ph.purchase_item('6220000000017') -> 'last', 'null'::jsonb, 'بالباركود، ومفيش شرا قبل كده');
+-- 2 علبة × 30 بخصم 25 + 10 = 40.50 وبونص علبة؛ 4 × 50 بخصم 20 = 160؛ وعلبة إشعار بـ 40. السطور 240.50 والمكتوب في «انهاء» 230
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-1', 'net_total', 230,
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 500, 'packs', 2, 'bonus', 1, 'disc', 25, 'disc2', 10, 'expiry', to_char(current_date + 500, 'YYYY-MM-28')),
+    jsonb_build_object('item_id', 600, 'packs', 4, 'disc', 20, 'expiry', to_char(current_date + 700, 'YYYY-MM-28')),
+    jsonb_build_object('item_id', 600, 'packs', 1, 'disc', 20, 'expiry', to_char(current_date + 700, 'YYYY-MM-28'), 'returned', true)))) ->> 'header_adjust')::numeric,
+  -10.5::numeric, 'فاتورة الشرا: الفرق عن السطور (-10.50) على الفاتورة كلها');
+select tst.eq((select total from ph.purchase_invoices where client_uuid = '33333333-0000-0000-0000-000000000001'), 230::numeric, 'وإجماليها 230 زي «انهاء»');
+select tst.eq((select cost_total from ph.purchase_invoice_lines l join ph.purchase_invoices h on h.id = l.invoice_id
+  where h.client_uuid = '33333333-0000-0000-0000-000000000001' and l.item_id = 500), 40.5::numeric, 'تكلفة السطر بالخصمين: 2 × 30 × 0.75 × 0.9');
+select tst.eq((select sb.qty_units from ph.stock_balances sb join ph.purchase_invoice_lines l on l.batch_id = sb.batch_id
+  join ph.purchase_invoices h on h.id = l.invoice_id where h.client_uuid = '33333333-0000-0000-0000-000000000001' and l.item_id = 500),
+  9::numeric, 'والمخزون زاد العلبتين والبونص: 3 علب × 3 شرايط');
+select tst.eq((select count(*) from ph.purchase_returns r join ph.purchase_invoices h on h.id = r.purchase_id
+  where h.client_uuid = '33333333-0000-0000-0000-000000000001' and r.credit_note_no = '~T-1' and r.total = 40), 1::bigint, 'الإشعار: مرتجع ~T-1 بـ 40 مربوط بالفاتورة');
+select tst.eq((select sum(sb.qty_units) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id = 600), 4::numeric,
+  'وعلبة الإشعار دخلت وطلعت: الموجود 4');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');   -- حسابات الموردين للمالك والمدير
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select id from ph.suppliers where legacy_id = '9001')),
+  190::numeric, 'حساب المورد = 230 − الإشعار 40');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.law_unit_cost(500, current_date), 6.75::numeric, 'قانون التكلفة: الشريط = 40.50 ÷ (2 × 3)، والبونص مش داخل');
+select tst.eq((select count(*) from ph.item_cost_points where item_id = 600), 1::bigint, 'وسطر الإشعار مش شرا: نقطة واحدة للصنف 600');
+select tst.eq((ph.purchase_item('500', (select id from ph.suppliers where legacy_id = '9001')) #>> '{last,disc}')::numeric, 32.5::numeric,
+  'آخر شرا من نفس المورد: الخصم 1 − 40.50 ÷ 60');
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000001')) ->> 'repeat')::boolean, true,
+  'نفس الفاتورة اتبعتت تاني: بترجع اللي اتسجل');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1))))$$, 'اتسجلت قبل كده', 'نفس رقم فاتورة المورد مايتدخلش مرتين');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000003',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-3',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1))))$$, 'له تاريخ صلاحية', 'صنف له تاريخ من غير صلاحية مرفوض');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000004',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1))))$$, 'رقم فاتورة المورد', 'من غير رقم فاتورة المورد مرفوض');
+-- السعر الجديد بـ I بيتكتب في الكارت؛ وسعر مختلف من غير I = الكارت اتغيّر من ساعة ما الشاشة عرضته: يترفض عشان يراجع
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000006',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-6',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1, 'price', 99, 'expiry', to_char(current_date + 500, 'YYYY-MM-28')))))$$,
+  'اتغيّر', 'سعر غير سعر الكارت من غير I مرفوض');
+select tst.eq((select count(*) from ph.purchase_invoices where supplier_doc_no = 'T-6'), 0::bigint, 'ومفيش حاجة اتسجلت منها');
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000005',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-2',
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 600, 'packs', 1, 'price', 55, 'set_price', true, 'expiry', to_char(current_date + 700, 'YYYY-MM-28')),
+    jsonb_build_object('item_id', 500, 'packs', 1, 'price', 30, 'expiry', to_char(current_date + 500, 'YYYY-MM-28'))))) ->> 'total')::numeric,
+  85::numeric, 'فاتورة تانية من غير خصم: 55 + 30');
+select tst.eq((select public_price from ph.items where id = 600), 55::numeric, 'السعر الجديد اتحفظ في كارت الصنف');
+-- المرتجع المستقل: المالك أو المدير بس، ومن الموجود في الصلاحية
+select tst.fails($$select ph.save_purchase_return(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000009',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'batch_id', (select max(id) from ph.batches where item_id = 600), 'packs', 1))))$$,
+  'مش مسموح', 'الصيدلي مايعملش مرتجع مشتريات مستقل');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.save_purchase_return(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000008',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'batch_id', (select l.batch_id from ph.purchase_invoice_lines l join ph.purchase_invoices h on h.id = l.invoice_id
+     where h.client_uuid = '33333333-0000-0000-0000-000000000001' and l.item_id = 500), 'packs', 4))))$$, 'أكتر من الموجود', 'مايرجعش أكتر من الموجود في الصلاحية');
+select tst.eq((ph.save_purchase_return(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'credit_note_no', 'R-1',
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 500, 'batch_id', (select l.batch_id from ph.purchase_invoice_lines l join ph.purchase_invoices h on h.id = l.invoice_id
+       where h.client_uuid = '33333333-0000-0000-0000-000000000001' and l.item_id = 500), 'packs', 1, 'disc', 25),
+    jsonb_build_object('item_id', 500, 'batch_id', (select l.batch_id from ph.purchase_invoice_lines l join ph.purchase_invoices h on h.id = l.invoice_id
+       where h.client_uuid = '33333333-0000-0000-0000-000000000001' and l.item_id = 500), 'packs', 1, 'disc', 25)))) ->> 'total')::numeric,
+  45::numeric, 'مرتجع مستقل: علبتين من نفس الصلاحية في سطرين = 2 × 30 × 0.75');
+select tst.eq((select count(*) from ph.purchase_return_lines rl join ph.purchase_returns r on r.id = rl.return_id
+  where r.client_uuid = '44444444-0000-0000-0000-000000000001' and rl.qty_units = 6 and r.reason = 'other'), 1::bigint, 'السطرين اتجمعوا في سطر واحد (6 شرايط)، والسبب «تاني»');
+select tst.eq((ph.save_purchase_return(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'batch_id', (select id from ph.batches where item_id = 500 and expiry = current_date - 5), 'packs', 1))))
+  ->> 'total')::numeric, 30::numeric, 'مرتجع علبة منتهية من غير خصم = 30');
+select tst.eq((select reason from ph.purchase_returns where client_uuid = '44444444-0000-0000-0000-000000000002'), 'expiry', 'وسببه «صلاحية» لوحده');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select id from ph.suppliers where legacy_id = '9001')),
+  200::numeric, 'حساب المورد: 190 + 85 − 45 − 30');
+reset role;

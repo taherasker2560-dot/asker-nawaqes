@@ -1,0 +1,861 @@
+/* أجزا، المرحلة 3 (2026-12-07): «فواتير مشتريات» (Ctrl+P) و«مرتجع مشتريات»: نسخة من شاشات فارما فلاي على دفتر أجزا.
+   فوق: رقم فاتورة المورد ← تاريخ الفاتورة ← المورد (رقمه أو اسمه، أو «..») بـ Enter، وفي المرتجع رقم الاشعار وتاريخه والمورد والمخزن.
+   السطر بيتكتب في الجدول زي فارما فلاي: الكود + Enter ← الكمية ← الخصم الأساسي (جاهز من آخر شرا) ← [الخصم الإضافي] ← الصلاحية
+   (MMYYYY أو MM/YYYY أو MMYY) ← [البونص] ← سطر جديد. «خصم إضافي» و«بونص» بيشتغلوا بدوسة على عنوانهم (بتظهر *).
+   في المرتجع: الكود ← «اختيار تاريخ الصلاحية» من الموجود في المخزن ← الكمية ← الخصم… التكلفة = السعر × (1 − الخصم) × (1 − الإضافي).
+   المفاتيح وخانة الكود فاضية: + نفس الصنف اللي فات، − إشعار (يرجع السطر للمورد على نفس الفاتورة، والسطر بيتعلّم)، Delete حذف سطر،
+   I سعر الصنف (السعر الجديد بيتكتب في الكارت مع الفاتورة)، U جرد الصنف، Esc «انهاء» (اجمالي قيمة الفاتورة: حفظ / عدم الحفظ / رجوع)،
+   Shift+X إلغاء الفاتورة. دبل كليك على سطر = تعديله. الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
+   الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
+  let ui = null;
+  let kind = 'buy';             // 'buy' = فاتورة مشتريات | 'back' = اشعار مرتجع مشتريات
+  let books = null, booksUser = null, locs = null;
+  let sel = -1;                 // السطر المختار
+  let entry = null;             // السطر اللي بيتكتب: { l, step, at } (at = مكانه لو بيتعدّل)
+  let pops = [];
+  let adding = 0, saving = false, msgT = 0;
+
+  // ------------------------------------------------------------------ أدوات
+  const esc = (s) => ui.esc(s);
+  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const numText = (s) => ascii(s).replace('٫', '.').replace(/,/g, '.').trim();
+  const num = (s) => { const t = numText(s); return t === '' ? 0 : Number(t); };
+  const isNum = (s) => /^\d{0,7}(\.\d{0,4})?$/.test(numText(s)) && !Number.isNaN(num(s));
+  const clean = (s) => ascii(s).replace(/[,()*"\\%_]/g, '').trim();
+  const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean);
+  const cents = (x) => Math.round(Number(x || 0) * 100);
+  const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);
+  const n3 = (x) => (Math.round(Number(x || 0) * 1000) / 1000).toFixed(3);
+  const pct = (x) => String(Math.round(Number(x || 0) * 10000) / 10000);   // الخصم بأربع أرقام زي فارما فلاي (27.2727 مش 27.27)
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const mmyy = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
+  const dmy = (x) => (x ? String(x).slice(8, 10) + '/' + String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const uuid = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const r = (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(new Uint8Array(16)) : Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    r[6] = (r[6] & 15) | 64; r[8] = (r[8] & 63) | 128;
+    const h = Array.from(r, (b) => (b + 256).toString(16).slice(1)).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  };
+  function qtyText(units, parts, unit) {
+    const u = Number(units || 0), p = Number(parts || 1);
+    if (!u) return '0';
+    if (u < 0 || p <= 1) return String(Math.round(u / p * 100) / 100);
+    const packs = Math.floor(u / p), rem = Math.round((u - packs * p) * 100) / 100;
+    if (!packs) return rem + ' ' + (unit || 'وحدة');
+    return packs + (rem ? ' و' + rem + ' ' + (unit || 'وحدة') : '');
+  }
+  // تاريخ الفاتورة: 7/12/2026 أو 07-12-26 أو 2026-12-07
+  function parseDay(s) {
+    const t = ascii(s).trim();
+    let y, m, d;
+    let r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+    if (r) { y = +r[1]; m = +r[2]; d = +r[3]; } else if ((r = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2}|\d{4})$/.exec(t))) { d = +r[1]; m = +r[2]; y = +r[3]; } else return null;
+    if (y < 100) y += 2000;
+    const x = new Date(y, m - 1, d);
+    if (x.getFullYear() !== y || x.getMonth() !== m - 1 || x.getDate() !== d) return null;
+    return y + '-' + pad(m) + '-' + pad(d);
+  }
+  // الصلاحية زي فارما فلاي: 052028 أو 05/2028 أو 0528 أو 5/28؛ بتتسجل يوم 28 زي المنقول
+  function parseX(s) {
+    const t = ascii(s).replace(/\s/g, '');
+    let m, y, r;
+    if ((r = /^(\d{1,2})[/\-.](\d{2}|\d{4})$/.exec(t))) { m = +r[1]; y = +r[2]; } else if (/^\d{6}$/.test(t) || /^\d{4}$/.test(t)) { m = +t.slice(0, 2); y = +t.slice(2); } else if (/^\d{3}$/.test(t)) { m = +t.slice(0, 1); y = +t.slice(1); } else return null;
+    if (y < 100) y += 2000;
+    if (m < 1 || m > 12 || y < 2000 || y > 2099) return null;
+    return y + '-' + pad(m) + '-28';
+  }
+  const monthsLeft = (x) => { const d = new Date(); return (Number(x.slice(0, 4)) - d.getFullYear()) * 12 + Number(x.slice(5, 7)) - (d.getMonth() + 1); };
+
+  // الحساب زي الدفتر (ph.save_purchase): تكلفة السطر = العدد × السعر × (1 − الخصم) × (1 − الإضافي) بالقروش، والبونص من غير تكلفة
+  const lineC = (l) => Math.round((l.packs || 0) * cents(l.price) * (100 - (l.d1 || 0)) * (100 - (l.d2 || 0)) / 10000 + 1e-7);
+  const packCost = (l) => Number(l.price || 0) * (100 - (l.d1 || 0)) * (100 - (l.d2 || 0)) / 10000;
+  const sumC = (b) => b.lines.reduce((s, l) => s + lineC(l), 0);
+  const backC = (b) => b.lines.reduce((s, l) => s + (l.back ? lineC(l) : 0), 0);
+  const saleC = (b) => b.lines.reduce((s, l) => s + (l.back ? 0 : ((l.packs || 0) + (l.bonus || 0)) * cents(l.price)), 0);
+  const units = (l) => ((l.packs || 0) + (l.bonus || 0)) * l.parts;
+
+  // ------------------------------------------------------------------ الفاتورة المفتوحة (واحدة لكل شاشة)
+  const newDraft = (old) => ({ uuid: uuid(), doc: '', day: today(), sup: null, loc: (old && old.loc) || null, lines: [], note: '',
+                               cols: (old && old.cols) || { d2: false, bonus: false } });
+  const user = () => (ui && ui.session && ui.session.username) || '';
+  const lsKey = () => 'agza.purchases.' + user();
+  function loadBooks() {
+    let b = null;
+    try { b = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { b = null; }
+    const ok = (x) => (x && Array.isArray(x.lines) && x.uuid ? Object.assign(newDraft(x), x) : newDraft());
+    booksUser = user();
+    return { buy: ok(b && b.buy), back: ok(b && b.back) };
+  }
+  function keep() { try { localStorage.setItem(lsKey(), JSON.stringify(books)); } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ } }
+  const draft = () => books[kind];
+  const chosen = () => { const n = draft().lines.length; return !n ? -1 : sel < 0 || sel >= n ? n - 1 : sel; };
+  const role = () => (ui && ui.session && ui.session.role) || '';
+  const allowed = () => (kind === 'back' ? /^(owner|manager)$/.test(role()) : /^(owner|manager|pharmacist)$/.test(role()));
+
+  // ------------------------------------------------------------------ الشاشة
+  const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'purchases' || w.getAttribute('data-kind') === 'preturns'); };
+  const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
+  const codeBox = () => $q('#puCode');
+  // الأعمدة بالترتيب: [المفتاح، العنوان، كلاس العرض]
+  function cols() {
+    const b = kind === 'back';
+    return [['n', 'م', 'c-n'], ['code', 'الكود', 'c-code'], ['name', 'اسم الصنف', ''], b ? ['x', 'الصلاحية', 'c-x'] : null, ['qty', 'الكمية', 'c-q'],
+      ['price', 'سعر البيع', 'c-p'], ['d1', 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
+      ['bonus', 'بونص', 'c-q'], ['total', 'إجمالي التكلفة', 'c-t']].filter(Boolean);
+  }
+  function html() {
+    const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
+    const back = kind === 'back';
+    const f = (id, label, attr) => '<label class="pu-f"><span>' + label + '</span><input id="' + id + '" type="text" autocomplete="off" spellcheck="false" ' + (attr || '') + '></label>';
+    return '<div class="sa pu' + (back ? ' ret' : '') + '">' +
+      '<div class="sa-head"><h2 class="sa-h">' + (back ? 'مرتجع مشتريات' : 'مشتريات') + '</h2><span class="sa-title">' + (back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات') + '</span><span class="sa-bill"></span></div>' +
+      '<div class="pu-top">' +
+        f('puDoc', back ? 'رقم الاشعار' : 'رقم فاتورة المورد', 'dir="ltr" maxlength="60"') +
+        f('puDay', back ? 'تاريخ الاشعار' : 'تاريخ الفاتورة', 'dir="ltr" inputmode="numeric"') +
+        '<div class="pu-f pu-sup"><span>المورد</span><div class="pu-supin"><input id="puSup" type="text" autocomplete="off" spellcheck="false" dir="auto" placeholder="رقمه أو اسمه + Enter">' +
+          '<button type="button" class="it-btn it-soft" data-key="sup" aria-label="اختيار المورد">..</button><output id="puSupName" dir="auto"></output></div></div>' +
+        (back ? '<label class="pu-f"><span>المخزن</span><select id="puLoc"></select></label>' : '') +
+      '</div>' +
+      '<div class="sa-grid pu-grid"><table><colgroup>' + cols().map((c) => '<col' + (c[2] ? ' class="' + c[2] + '"' : '') + '>').join('') + '</colgroup>' +
+        '<thead><tr>' + cols().map((c) => '<th' + (c[0] === 'd2' || c[0] === 'bonus' ? ' data-col="' + c[0] + '" class="pu-tog" title="دوس عشان المؤشر يقف عنده"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead>' +
+        '<tbody class="sa-rows"></tbody><tbody class="sa-entry"></tbody></table></div>' +
+      '<p class="sa-msg" role="status"></p>' +
+      '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
+      '<div class="sa-keys">' + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار (يرجع على الفاتورة)') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
+        k('U', 'U', 'جرد الصنف') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + '</div>' +
+      '<div class="sa-pops"></div></div>';
+  }
+  function open(k) {
+    kind = k;
+    if (!books || booksUser !== user()) books = loadBooks();
+    pops = []; sel = -1; entry = null;
+    ui.openWindow(k === 'back' ? 'مرتجع مشتريات' : 'فواتير مشتريات', html(), k === 'back' ? 'preturns' : 'purchases');
+    const body = ui.body();
+    body.addEventListener('click', onClick);
+    body.addEventListener('dblclick', onDbl);
+    body.addEventListener('focusin', (e) => {
+      if (!e.target.matches) return;
+      if (e.target.matches('input[inputmode], #puDoc, #puSup')) e.target.select();
+      if (entry && e.target.matches('.pu-in')) entry.step = e.target.getAttribute('data-s');   // Tab أو ماوس على خانة تانية في السطر
+    });
+    body.addEventListener('input', onInput);
+    body.addEventListener('change', (e) => {
+      if (e.target.id === 'puLoc') { draft().loc = Number(e.target.value) || null; keep(); render(); }
+      if (e.target.id === 'puDay') { const x = parseDay(e.target.value); if (x && x <= today()) { draft().day = x; keep(); } }
+    });
+    const d = draft();
+    $q('#puDoc').value = d.doc;
+    $q('#puDay').value = dmy(d.day);
+    $q('#puSup').value = d.sup ? (d.sup.no || d.sup.id) : '';
+    if (k === 'back') loadLocs();
+    render();
+    renderEntry();
+    if (!allowed()) flash(k === 'back' ? 'مرتجع المشتريات للمالك أو المدير' : 'فواتير الشرا للمالك أو المدير أو الصيدلي', true);
+    focusSel(d.sup ? codeBox() : $q('#puDoc'));
+    // الفاتورة اللي فضلت مفتوحة من قبل: أسعارها من الكارت دلوقتي
+    if (d.lines.length) refresh(d).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة المفتوحة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
+  }
+  async function loadLocs() {
+    try { if (!locs) locs = await ui.call('/locations?select=id,name,is_default_sale&order=id'); } catch (e) { locs = null; flash(e.message, true); return; }
+    const s = $q('#puLoc');
+    if (!s || !locs) return;
+    const d = draft();
+    if (!d.loc || !locs.some((x) => x.id === d.loc)) { const def = locs.find((x) => x.is_default_sale) || locs[0]; d.loc = def ? def.id : null; keep(); }
+    s.innerHTML = locs.map((x) => '<option value="' + x.id + '"' + (x.id === d.loc ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+  }
+  const locName = () => { const x = (locs || []).find((y) => y.id === draft().loc); return x ? x.name : 'المخزن'; };
+
+  // سطر في الجدول (المتسجل والمكتوب دلوقتي بنفس الأعمدة)
+  function cell(l, c, i) {
+    switch (c) {
+      case 'n': return String(i + 1);
+      case 'code': return esc(l.id);
+      case 'name': return '<span dir="auto">' + esc(l.name) + '</span>' + (l.back ? '<small class="pu-back">إشعار: بيرجع للمورد</small>' : l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '');
+      case 'x': return l.x ? mmyy(l.x) : (kind === 'back' ? 'من غير' : '');
+      case 'qty': return esc(l.packs);
+      case 'price': return n2(cents(l.price)) + (l.setPrice ? ' <small class="pu-new">جديد</small>' : '');
+      case 'd1': return pct(l.d1);
+      case 'd2': return pct(l.d2);
+      case 'cost': return n3(packCost(l));
+      case 'bonus': return esc(l.bonus || 0);
+      case 'total': return n2(lineC(l));
+      default: return '';
+    }
+  }
+  const tdOf = (c) => '<td' + (/^(code|x|qty|price|d1|d2|cost|bonus|total)$/.test(c) ? ' dir="ltr"' : '') + (c === 'name' ? ' class="sa-name"' : '') + ' data-c="' + c + '">';
+  function render() {
+    if (!ui || !isMine()) return;
+    const d = draft(), ci = entry ? -1 : chosen(), back = kind === 'back';
+    $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
+      '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (l.back ? ' back' : '') + '">' + cols().map((c) => tdOf(c[0]) + cell(l, c[0], i) + '</td>').join('') + '</tr>')).join('');
+    $q('.sa-grid thead').querySelectorAll('[data-col]').forEach((th) => {
+      const on = !!d.cols[th.getAttribute('data-col')];
+      th.classList.toggle('on', on);
+      th.textContent = (th.getAttribute('data-col') === 'd2' ? 'خصم إضافي' : 'بونص') + (on ? ' *' : '');
+    });
+    const info = [];
+    if (d.sup) info.push('<span>المورد: <b>' + esc(d.sup.name) + '</b></span>');
+    info.push('<span>' + d.lines.length + ' سطر</span>');
+    if (back && locs) info.push('<span>من: <b>' + esc(locName()) + '</b></span>');
+    $q('.sa-bill').innerHTML = info.join('<i>·</i>');
+    $q('#puSupName').textContent = d.sup ? d.sup.name : '';
+    drawInfo();
+    const s = sumC(d), r = backC(d), sale = saleC(d), keptCost = s - r;
+    $q('.sa-total small').textContent = back ? 'إجمالي المرتجع' : 'المجموع';
+    $q('.sa-total strong').textContent = n2(s);
+    const sub = [];
+    if (!back && sale) sub.push('<span>القيمة البيعية</span> <b dir="ltr">' + n2(sale) + '</b>', '<span>نسبة الربح</span> <b dir="ltr">' + (Math.round((sale - keptCost) / sale * 10000) / 100).toFixed(2) + '%</b>');
+    if (r) sub.push('<span>الإشعار</span> <b dir="ltr">-' + n2(r) + '</b>');
+    $q('.sa-sub').innerHTML = sub.join(' · ');
+    const on = $q('.sa-rows tr.on');
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+  }
+  // المربع المنقّط: الصنف اللي بيتكتب أو المختار: الموجود، له تاريخ، الأجزاء، وآخر شرا (زي مربع فارما فلاي)
+  function drawInfo() {
+    const box = $q('.sa-info'), l = entry ? entry.l : draft().lines[chosen()];
+    if (!l) { box.innerHTML = '<p class="ag-muted">' + (draft().sup ? 'اكتب كود الصنف أو اسمه في خانة الكود، وEnter.' : 'ابدأ برقم الفاتورة والتاريخ والمورد، وبعدين الأصناف.') + '</p>'; return; }
+    const facts = ['<span>الموجود <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>',
+      '<span>له تاريخ <b>' + (l.hasX === true ? 'نعم' : l.hasX === false ? 'لا' : 'مش معروف') + '</b></span>', '<span>الأجزاء <b>' + esc(l.parts) + '</b></span>'];
+    const z = l.last;
+    if (z) facts.push('<span>آخر شرا <b dir="ltr">' + dmy(z.day) + '</b> من <b>' + esc(z.supplier) + '</b> بخصم <b dir="ltr">' + pct(z.disc) + '%</b>' +
+      (Number(z.bonus) ? ' وبونص <b dir="ltr">' + esc(z.bonus) + '</b> على <b dir="ltr">' + esc(z.packs) + '</b>' : '') + '</span>');
+    else facts.push('<span>أول مرة يتشري</span>');
+    const warn = [];
+    if (l.back) warn.push('<span class="sa-note">إشعار: السطر ده بيرجع للمورد على نفس الفاتورة</span>');
+    if (l.setPrice) warn.push('<span class="sa-note">السعر الجديد ' + n2(cents(l.price)) + ' هيتكتب في كارت الصنف مع الفاتورة</span>');
+    box.innerHTML = '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
+      '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
+  }
+  // السطر اللي بيتكتب: خانة الكود لوحدها، أو الصنف بخانات الكمية والخصم والصلاحية والبونص
+  const STEPS = () => (kind === 'back' ? ['qty', 'd1', 'd2', 'bonus'] : ['qty', 'd1', 'd2', 'x', 'bonus']);
+  const stepOn = (s) => (s === 'd2' || s === 'bonus' ? !!draft().cols[s] : true);
+  function renderEntry() {
+    const t = $q('.sa-entry');
+    if (!t) return;
+    const n = draft().lines.length, all = cols();
+    if (!entry) {
+      t.innerHTML = '<tr><td class="sa-n">' + (n + 1) + '</td><td class="sa-cell" colspan="2"><input id="puCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"></td><td colspan="' + (all.length - 3) + '"></td></tr>';
+      return;
+    }
+    const l = entry.l, i = entry.at < 0 ? n : entry.at;
+    const box = (c, v) => '<input class="pu-in" data-s="' + c + '" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(v) + '"' + (stepOn(c) ? '' : ' disabled') + '>';
+    const val = { qty: l.packs || '', d1: pct(l.d1), d2: pct(l.d2), x: l.x ? mmyy(l.x).replace('/', '') : '', bonus: l.bonus || 0 };
+    t.innerHTML = '<tr class="on">' + all.map((c) => {
+      const k = c[0];
+      if ((k === 'qty' || k === 'd1' || k === 'd2' || k === 'bonus' || (k === 'x' && kind === 'buy'))) return tdOf(k) + box(k, val[k]) + '</td>';
+      return tdOf(k) + cell(l, k, i) + '</td>';
+    }).join('') + '</tr>';
+  }
+  const stepBox = (s) => $q('.sa-entry input[data-s="' + s + '"]');
+  function goStep(s) {
+    entry.step = s;
+    const x = stepBox(s);
+    if (x) focusSel(x);
+  }
+  // قيمة الخانات اللي بتتكتب دلوقتي: التكلفة والإجمالي بيتحسبوا مع الكتابة
+  function onInput(e) {
+    if (e.target.id === 'puDoc') { draft().doc = e.target.value; keep(); return; }
+    if (!entry || !e.target.matches('.pu-in')) return;
+    const l = entry.l, s = e.target.getAttribute('data-s'), v = e.target.value;
+    if (s === 'qty' && isNum(v)) l.packs = num(v);
+    if ((s === 'd1' || s === 'd2') && isNum(v) && num(v) <= 100) l[s] = num(v);
+    if (s === 'bonus' && isNum(v)) l.bonus = num(v);
+    const tr = $q('.sa-entry tr');
+    if (!tr) return;
+    const c = tr.querySelector('[data-c="cost"]'), t = tr.querySelector('[data-c="total"]');
+    if (c) c.textContent = n3(packCost(l));
+    if (t) t.textContent = n2(lineC(l));
+  }
+  function flash(t, bad) {
+    const m = ui && isMine() && $q('.sa-msg');
+    if (!m) return;
+    m.textContent = t || '';
+    m.className = 'sa-msg' + (bad ? ' ag-err' : t ? ' ag-ok' : '');
+    clearTimeout(msgT);
+    if (t) msgT = setTimeout(() => { if (m.textContent === t) { m.textContent = ''; m.className = 'sa-msg'; } }, bad ? 9000 : 15000);
+  }
+  // المؤشر في خانة الكود (الاسكانر بيكتب فيها)، إلا لو فيه شباك مفتوح أو سطر بيتكتب أو خانة من اللي فوق
+  function home() {
+    if (!ui || !isMine() || pops.length) return;
+    if (entry) { goStep(entry.step); return; }
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('.pu-top')) return;
+    const c = codeBox();
+    if (c && a !== c) c.focus({ preventScroll: true });
+  }
+  const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
+  function onClick(e) {
+    if (e.target.closest('.sa-shade')) return;
+    const k = e.target.closest('[data-key]');
+    if (k) {
+      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, sup: () => openSuppliers('') }[k.getAttribute('data-key')];
+      if (f) f();
+      return;
+    }
+    const th = e.target.closest('th[data-col]');
+    if (th) { const d = draft(), c = th.getAttribute('data-col'); d.cols[c] = !d.cols[c]; keep(); render(); if (entry) { const v = stepBox(c); if (v) v.disabled = !d.cols[c]; } home(); return; }
+    const tr = e.target.closest('.sa-rows tr[data-i]');
+    if (tr && !entry) { sel = Number(tr.getAttribute('data-i')); render(); }
+    if (!pops.length && !e.target.closest('input, textarea, button, select')) home();
+  }
+  function onDbl(e) {
+    if (e.target.closest('.sa-shade') || entry) return;
+    const tr = e.target.closest('.sa-rows tr[data-i]');
+    if (tr) editLine(Number(tr.getAttribute('data-i')));
+  }
+  function move(n) {
+    const len = draft().lines.length;
+    if (!len) return;
+    sel = clamp(chosen() + n, 0, len - 1);
+    render();
+  }
+
+  // ------------------------------------------------------------------ الشبابيك الصغيرة
+  function popup(name, title, inner, wide) {
+    const host = $q('.sa-pops');
+    const shade = document.createElement('div');
+    shade.className = 'sa-shade';
+    shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '" data-name="' + name + '">' +
+      '<div class="sa-popbar"><b>' + esc(title) + '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
+    host.appendChild(shade);
+    const w = shade.firstChild;
+    const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
+    w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
+    pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = pops.indexOf(p);
+    if (i < 0) return;
+    pops.splice(i, 1);
+    p.shade.remove();
+    home();
+    setTimeout(home, 0);
+  }
+  const top = () => pops[pops.length - 1];
+  const field = (label, attr, value, cls) => '<label class="sa-f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><input ' + attr + ' type="text" autocomplete="off" value="' + esc(value == null ? '' : value) + '"></label>';
+  const numField = (label, attr, value, cls) => field(label, attr + ' inputmode="decimal" dir="ltr"', value, cls);
+  const shown = (label, attr, cls) => '<div class="sa-f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><output ' + attr + ' dir="ltr"></output></div>';
+  const nameOut = (l) => '<div class="sa-f"><span>اسم الصنف</span><output dir="auto">' + esc(l.name) + '</output></div>';
+  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي (إلا لو yesFirst)؛ Y / N والأسهم وEnter
+  function ask(text, yes, no, yesFirst) {
+    const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft sa-ok" data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.onclick = () => { close(p); if (no) no(); };
+    p.esc = () => n.click();
+    (yesFirst ? y : n).focus();
+    p.key = (c) => {
+      if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (c === 'KeyY') { y.click(); return true; }
+      if (c === 'KeyN') { n.click(); return true; }
+      if (c === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+  }
+
+  // ------------------------------------------------------------------ المورد
+  const SUP = 'id,name,legacy_id,kind,active';
+  const supOf = (r) => ({ id: r.id, name: r.name, no: r.legacy_id || '', kind: r.kind, active: r.active !== false });
+  function findSuppliers(q) {
+    const t = ascii(q).trim();
+    if (/^\d{1,9}$/.test(t)) return ui.call('/suppliers?select=' + SUP + '&or=' + encodeURIComponent('(legacy_id.eq.' + t + ',id.eq.' + t + ')') + '&limit=5').then((r) => (r || []).map(supOf));
+    const ts = words(t).slice(0, 5);
+    if (!ts.length) return ui.call('/suppliers?select=' + SUP + '&active=eq.true&order=name.asc&limit=200').then((r) => (r || []).map(supOf));
+    const and = encodeURIComponent('(' + ts.map((x) => 'name.ilike.*' + x + '*').join(',') + ')');
+    return ui.call('/suppliers?select=' + SUP + '&active=eq.true&and=' + and + '&order=name.asc&limit=50').then((r) => (r || []).map(supOf));
+  }
+  function setSup(s) {
+    const d = draft();
+    d.sup = { id: s.id, name: s.name, no: s.no };
+    keep();
+    $q('#puSup').value = s.no || s.id;
+    render();
+    if (kind === 'back') { const l = $q('#puLoc'); if (l) { l.focus(); return; } }
+    entry = null; renderEntry(); focusSel(codeBox());
+  }
+  // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو فاضي يفتح «اختيار المورد»
+  async function supEnter() {
+    const t = ascii($q('#puSup').value).trim(), d = draft();
+    if (d.sup && (t === String(d.sup.no) || t === String(d.sup.id))) { setSup(d.sup); return; }
+    if (/^\d+$/.test(t)) {
+      let r = [];
+      try { r = await findSuppliers(t); } catch (e) { flash(e.message, true); return; }
+      const hit = r.find((x) => String(x.no) === t) || r[0];
+      if (hit && hit.active) { setSup(hit); return; }
+      flash(hit ? 'المورد ' + hit.name + ' موقوف' : 'مفيش مورد بالرقم ' + t, true);
+      return;
+    }
+    openSuppliers(t);
+  }
+  function openSuppliers(text) {
+    let list = [], at = 0, seq = 0, timer = 0;
+    const p = popup('sup', 'اختيار المورد',
+      '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const input = p.q('#puSupQ'), body = p.q('tbody'), count = p.q('.sa-count');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    const draw = () => {
+      count.textContent = list.length ? 'عدد الموردين: ' + list.length : 'مفيش مورد بالاسم ده';
+      body.innerHTML = list.map((s, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(s.no || s.id) + '</td><td dir="auto">' + esc(s.name) + '</td></tr>').join('');
+      mark();
+    };
+    const take = (i) => { const s = list[i]; if (!s) return; close(p); setSup(s); };
+    const run = () => {
+      const my = ++seq;
+      findSuppliers(input.value).then((r) => { if (my === seq && pops.indexOf(p) >= 0) { list = r || []; at = 0; draw(); } }).catch((e) => { count.textContent = e.message; });
+    };
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); input.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, Math.max(0, list.length - 1)); mark(); return true; }
+      if (c === 'Enter') { take(at); return true; }
+      return false;
+    };
+    input.value = text || '';
+    run();
+    input.focus();
+  }
+
+  // ------------------------------------------------------------------ «بحث عن صنف»: بداية الاسم، وF3 وسط الاسم
+  function fetchNames(q, mid) {
+    const ts = words(q).slice(0, 6);
+    if (!ts.length) return Promise.resolve([]);
+    const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
+    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101');
+  }
+  function openSearch(text, auto) {
+    let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
+    const p = popup('search', 'بحث عن صنف',
+      '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
+      '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    const draw = () => {
+      const q = input.value.trim();
+      count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
+      body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
+        '<td class="sa-name"><span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
+        '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
+      mark();
+    };
+    const take = (i) => { const r = list[i]; if (!r) return; close(p); addCode(String(r.id)); };
+    const run = () => {
+      clearTimeout(timer);
+      typed = false;
+      const q = input.value.trim(), my = ++seq;
+      if (!clean(q)) { list = []; at = 0; loading = false; draw(); return; }
+      loading = true;
+      count.textContent = 'بدوّر…';
+      fetchNames(q, mid).then((rows) => {
+        if (my !== seq || pops.indexOf(p) < 0) return;
+        loading = false; list = rows || []; at = 0; draw();
+        if (wantEnter) { wantEnter = false; if (list.length === 1) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
+      }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
+    };
+    input.addEventListener('input', () => { moved = false; typed = true; clearTimeout(timer); timer = setTimeout(run, 200); });
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); moved = true; mark(); input.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); midB.classList.toggle('on', mid); moved = false; run(); input.focus(); };
+    midB.onclick = toggle;
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
+      if (c === 'F3') { toggle(); return true; }
+      if (c !== 'Enter') return false;
+      const q = ascii(input.value).trim();
+      if (/^\d+$/.test(q)) { close(p); addCode(q); return true; }
+      if (typed) { wantEnter = true; run(); return true; }
+      if (loading) { wantEnter = true; return true; }
+      if (list.length === 1 || (moved && list.length)) take(at);
+      else if (list.length) { moved = true; mark(); }
+      return true;
+    };
+    input.value = text || '';
+    if (text) run();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  // ------------------------------------------------------------------ نزول الصنف
+  function lineOf(it) {
+    const z = it.last || null;
+    return {
+      id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), unit: it.unit_name || 'شريط',
+      price: it.price == null ? 0 : Number(it.price), cardPrice: it.price == null ? null : Number(it.price), setPrice: false,
+      onhand: Number(it.onhand || 0), hasX: it.has_expiry === true ? true : it.has_expiry === false ? false : null, last: z,
+      packs: 1, bonus: 0, d1: z ? Number(z.disc) || 0 : 0, d2: 0, x: null, back: false,
+      batches: (it.batches || []).map((b) => ({ id: b.batch_id, x: b.expiry || null, q: Number(b.qty) || 0 })), batch: null
+    };
+  }
+  async function fetchItem(code) {
+    const d = draft(), body = { q: String(code) };
+    if (d.sup) body.p_supplier = d.sup.id;
+    if (kind === 'back' && d.loc) body.p_location = d.loc;
+    adding += 1;
+    try { return await ui.call('/rpc/purchase_item', { method: 'POST', body }); } finally { adding -= 1; }
+  }
+  // أسعار السطور من الكارت تاني (فاتورة فضلت مفتوحة، أو السعر اتغيّر في الكارت): بيرجّع كام سطر اتغيّر
+  async function refresh(d) {
+    const ids = Array.from(new Set(d.lines.map((l) => l.id)));
+    let n = 0;
+    for (const id of ids) {
+      let it = null;
+      try { it = await fetchItem(String(id)); } catch (e) { continue; }
+      if (!it) continue;
+      d.lines.forEach((l) => {
+        if (l.id !== id) return;
+        if (!l.setPrice && it.price != null && cents(l.price) !== cents(it.price)) { l.price = Number(it.price); n += 1; }
+        l.cardPrice = it.price == null ? null : Number(it.price);
+        l.onhand = Number(it.onhand || 0);
+      });
+    }
+    return n;
+  }
+  async function addCode(code) {
+    const d = draft(), k = kind;
+    if (!d.sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); return; }
+    let it = null;
+    try { it = await fetchItem(code); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    if (k !== kind || d !== draft()) return;
+    if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
+    if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى', true); return; }
+    if (it.pass_through || it.track_stock === false) { flash(it.name_en + ' مالوش مخزون: مايتشريش في فاتورة', true); return; }
+    const l = lineOf(it);
+    if (k === 'back') {
+      if (!l.batches.length) { flash('مفيش رصيد من ' + l.name + ' في ' + locName(), true); return; }
+      openBatch(l, () => start(l));
+      return;
+    }
+    if (l.cardPrice == null) { openPrice(l, () => start(l)); return; }
+    start(l);
+  }
+  function start(l, at) {
+    entry = { l, step: 'qty', at: at == null ? -1 : at };
+    render(); renderEntry();
+    const g = $q('.sa-grid');
+    if (g && entry.at < 0) g.scrollTop = g.scrollHeight;
+    goStep('qty');
+  }
+  function editLine(i) {
+    const l = draft().lines[i];
+    if (!l) return;
+    start(Object.assign({}, l), i);
+  }
+  // «اختيار تاريخ الصلاحية» في المرتجع: الموجود في المخزن، والأقدم الأول زي فارما فلاي
+  function openBatch(l, then) {
+    let at = 0;
+    const p = popup('exp', 'اختيار تاريخ الصلاحية', nameOut(l) +
+      '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
+      l.batches.map((x, i) => '<tr data-k="' + i + '"' + (x.x && x.x < today() ? ' class="pu-old"' : '') + '><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc يقفل</span></div>');
+    const rows = p.w.querySelectorAll('tbody tr');
+    const mark = () => Array.prototype.forEach.call(rows, (tr, i) => tr.classList.toggle('on', i === at));
+    const done = (x) => { if (!x) return; l.batch = x.id; l.x = x.x; close(p); then(); };
+    p.w.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) done(l.batches[Number(tr.getAttribute('data-k'))]); });
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, l.batches.length - 1); mark(); return true; }
+      if (c === 'Enter') { done(l.batches[at]); return true; }
+      return false;
+    };
+    mark();
+    p.w.setAttribute('tabindex', '-1');
+    p.w.focus();
+  }
+  // Enter في خانة من خانات السطر: تتأكد وتروح للي بعدها، وفي الآخر السطر بيتسجل
+  function stepEnter() {
+    const l = entry.l, s = entry.step, box = stepBox(s), v = box ? box.value : '';
+    const next = () => {
+      const order = STEPS(), i = order.indexOf(s);
+      const n = order.slice(i + 1).find(stepOn);
+      if (n) goStep(n); else commit();
+    };
+    if (s === 'qty') {
+      if (!isNum(v) || !(num(v) > 0) || num(v) !== Math.round(num(v) * 100) / 100) { flash('اكتب الكمية (علب)', true); focusSel(box); return; }
+      l.packs = num(v);
+    } else if (s === 'd1' || s === 'd2') {
+      if (!isNum(v) || num(v) > 100) { flash('الخصم نسبة من 0 لـ 100', true); focusSel(box); return; }
+      l[s] = num(v);
+    } else if (s === 'bonus') {
+      if (!isNum(v) || num(v) !== Math.round(num(v) * 100) / 100) { flash('البونص أرقام بس', true); focusSel(box); return; }
+      l.bonus = num(v);
+    } else if (s === 'x') {
+      if (!ascii(v).trim()) {
+        if (l.hasX !== false) { flash(l.name + ' له تاريخ صلاحية: اكتبه (مثلًا 052028)', true); focusSel(box); return; }
+        l.x = null; next(); return;
+      }
+      const x = parseX(v);
+      if (!x) { flash('الصلاحية شهر وسنة: 052028 أو 05/2028', true); focusSel(box); return; }
+      const left = monthsLeft(x);
+      if (left < 0) { flash('الصلاحية ' + mmyy(x) + ' فاتت', true); focusSel(box); return; }
+      l.x = x;
+      box.value = mmyy(x).replace('/', '');
+      if (left < 12) { ask('التاريخ المدخل للصنف متبقى على انتهاء صلاحيته ' + left + ' شهر، هل تود في الاستمرار؟', next, () => goStep('x'), true); return; }
+    }
+    next();
+  }
+  function commit() {
+    const d = draft(), l = entry.l, at = entry.at;
+    if (kind === 'back') {
+      const b = l.batches.find((x) => x.id === l.batch), other = d.lines.reduce((s, o, i) => s + (i !== at && o.batch === l.batch ? units(o) : 0), 0);
+      if (b && units(l) + other > b.q) { flash('الموجود من الصلاحية دي ' + qtyText(b.q, l.parts, l.unit) + ' بس', true); goStep('qty'); return; }
+    }
+    if (at >= 0) d.lines[at] = l; else d.lines.push(l);
+    sel = at >= 0 ? at : d.lines.length - 1;
+    entry = null;
+    keep(); render(); renderEntry();
+    if (at < 0) { const g = $q('.sa-grid'); if (g) g.scrollTop = g.scrollHeight; }
+    focusSel(codeBox());
+  }
+  function cancelEntry() {
+    entry = null;
+    render(); renderEntry(); focusSel(codeBox());
+  }
+
+  // ------------------------------------------------------------------ مفاتيح الشاشة
+  function repeatLast() {
+    const d = draft(), l = d.lines[d.lines.length - 1];
+    if (!l) { flash('مفيش صنف قبل كده في الفاتورة', true); return; }
+    addCode(String(l.id));
+  }
+  // «−» إشعار: السطر بيفضل في الفاتورة وبيرجع للمورد (زي ما فارما فلاي بيعلّمه أخضر)، ودوسة تانية بتشيله
+  function markBack() {
+    const d = draft(), l = d.lines[chosen()];
+    if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
+    ask(l.back ? 'متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟' : 'متأكد من ارجاع هذا الصنف على الفاتورة؟', () => { l.back = !l.back; keep(); render(); });
+  }
+  function removeLine() {
+    const d = draft(), i = chosen(), l = d.lines[i];
+    if (!l) return;
+    ask('تمسح سطر ' + l.name + '؟', () => { d.lines.splice(i, 1); sel = -1; keep(); render(); renderEntry(); });
+  }
+  // I: سعر بيع الصنف؛ السعر الجديد بيتطبق على سطور الصنف في الفاتورة وبيتكتب في الكارت لما الفاتورة تتحفظ
+  function openPrice(l0, then) {
+    if (kind === 'back') { flash('سعر الصنف بيتغيّر من فاتورة الشرا أو كارت الصنف (Ctrl+I)', true); return; }
+    const d = draft(), l = l0 || (entry ? entry.l : d.lines[chosen()]);
+    if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
+    const p = popup('price', 'سعر الصنف', nameOut(l) + '<div class="sa-two">' + shown('السعر في الكارت', 'data-old', 'big') + numField('السعر الجديد', 'data-p', l.price ? n2(cents(l.price)) : '', 'big') + '</div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>موافق (Enter)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    p.q('[data-old]').textContent = l.cardPrice == null ? 'مالوش سعر' : n2(cents(l.cardPrice));
+    const box = p.q('[data-p]');
+    const ok = () => {
+      if (!isNum(box.value) || !(num(box.value) > 0)) { p.err('اكتب السعر'); focusSel(box); return; }
+      const v = num(box.value);
+      if (cents(v) === cents(l.price)) { close(p); if (then) then(); return; }
+      close(p);
+      ask('حفظ السعر الجديد ' + n2(cents(v)) + ' للصنف ' + l.name + '؟', () => {
+        const same = (o) => o.id === l.id;
+        [l].concat(d.lines.filter(same), entry && same(entry.l) ? [entry.l] : []).forEach((o) => { o.price = v; o.setPrice = cents(v) !== cents(o.cardPrice); });
+        keep(); render();
+        if (entry) { const tr = $q('.sa-entry tr'); const c = tr && tr.querySelector('[data-c="price"]'); if (c) c.innerHTML = cell(entry.l, 'price', 0); onInput({ target: stepBox(entry.step) || { matches: () => false } }); }
+        flash('السعر الجديد هيتكتب في كارت الصنف لما الفاتورة تتحفظ');
+        if (then) then();
+      }, () => { if (then && l.cardPrice != null) then(); }, true);
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+  function countSoon() { flash('جرد الصنف من هنا لسه: الجرد من «الأصناف ← جرد»', true); }
+  function cancel() {
+    const d = draft();
+    if (!d.lines.length && !d.doc && !d.sup) return;
+    ask(kind === 'back' ? 'تلغي اشعار المرتجع ده؟' : 'تلغي الفاتورة دي؟', () => {
+      books[kind] = newDraft(d);
+      entry = null; sel = -1; keep();
+      $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
+      render(); renderEntry(); focusSel($q('#puDoc'));
+    });
+  }
+
+  // ------------------------------------------------------------------ «انهاء»: اجمالي قيمة الفاتورة، وحفظ / عدم الحفظ / رجوع
+  function openFinish() {
+    const d = draft(), back = kind === 'back';
+    if (entry) { flash('كمّل السطر اللي بتكتبه أو دوس Esc عليه الأول', true); return; }
+    if (!d.lines.length) { flash('ضيف صنف الأول', true); return; }
+    const s = sumC(d), r = backC(d);
+    const p = popup('finish', back ? 'انهاء اشعار مرتجع مشتريات' : 'انهاء فاتورة مشتريات',
+      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s), 'huge') +
+      '<table class="sa-acct"><tbody><tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
+      (r ? '<tr><td>الإشعار (بيرجع للمورد)</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
+      (back ? '' : field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note)) +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ</button>' +
+      '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft" data-close>رجوع</button></div>');
+    p.q('[data-sum]').textContent = n2(s);
+    const net = p.q('[data-net]'), note = p.q('[data-note]');
+    const worth = () => {
+      const v = isNum(net.value) ? cents(num(net.value)) : null;
+      p.q('[data-diff]').textContent = v == null ? '—' : n2(v - s);
+      const a = p.q('[data-after]');
+      if (a) a.textContent = v == null ? '—' : n2(v - r);
+      p.err('');
+    };
+    net.addEventListener('input', worth);
+    const ok = () => {
+      if (!isNum(net.value) || !net.value.trim()) { p.err('اكتب الإجمالي أرقام بس'); focusSel(net); return; }
+      if (!d.sup) { close(p); flash('اختار المورد', true); focusSel($q('#puSup')); return; }
+      if (!back && !d.doc.trim()) { close(p); flash('اكتب رقم فاتورة المورد', true); focusSel($q('#puDoc')); return; }
+      if (note) d.note = note.value.trim();
+      const v = cents(num(net.value));
+      close(p);
+      keep();
+      save(v);
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.q('[data-drop]').onclick = () => { close(p); cancel(); };
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a && a.hasAttribute('data-drop')) { a.click(); return true; }
+      if (note && a === net) { focusSel(note); return true; }
+      ok();
+      return true;
+    };
+    worth();
+    focusSel(net);
+  }
+
+  // ------------------------------------------------------------------ الحفظ في الدفتر
+  async function save(netC) {
+    const d = draft(), k = kind;
+    if (saving) return;
+    if (adding) { flash('لحظة: الصنف لسه بينزل، جرّب تاني', true); return; }
+    if (!allowed()) { flash(k === 'back' ? 'مرتجع المشتريات للمالك أو المدير' : 'فواتير الشرا للمالك أو المدير أو الصيدلي', true); return; }
+    let path, body;
+    if (k === 'buy') {
+      path = '/rpc/save_purchase';
+      body = { client_uuid: d.uuid, supplier_id: d.sup.id, supplier_doc_no: d.doc.trim(), invoice_date: d.day, net_total: netC / 100, note: d.note || null,
+        lines: d.lines.map((l) => {
+          const x = { item_id: l.id, packs: l.packs, bonus: l.bonus || 0, disc: l.d1 || 0, disc2: l.d2 || 0, expiry: l.x, price: l.price };
+          if (l.setPrice) x.set_price = true;
+          if (l.back) x.returned = true;
+          return x;
+        }) };
+    } else {
+      path = '/rpc/save_purchase_return';
+      body = { client_uuid: d.uuid, supplier_id: d.sup.id, credit_note_no: d.doc.trim() || null, return_date: d.day, location_id: d.loc, net_total: netC / 100,
+        lines: d.lines.map((l) => ({ item_id: l.id, batch_id: l.batch, packs: l.packs, bonus: l.bonus || 0, price: l.price, disc: l.d1 || 0, disc2: l.d2 || 0 })) };
+    }
+    saving = true;
+    flash('بيتحفظ…');
+    let r = null;
+    try {
+      r = await ui.call(path, { method: 'POST', body: { p: body } });
+    } catch (e) {
+      saving = false;
+      const m = e.message || '';
+      if (m === '401') return;
+      if (/اتغيّر/.test(m) && await refresh(d)) { keep(); render(); flash('سعر صنف اتغيّر في الكارت من ساعة ما نزل: الفاتورة اتعدّلت، راجعها واحفظ تاني', true); return; }
+      flash(m, true);
+      return;
+    }
+    saving = false;
+    books[k] = newDraft(d);
+    keep();
+    if (k === kind && isMine()) {
+      entry = null; sel = -1;
+      $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
+      render(); renderEntry();
+    }
+    const what = (k === 'buy' ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + ((r && r.no) || '—');
+    flash((r && r.repeat ? 'اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(cents(r && r.total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : ''));
+    focusSel($q('#puDoc'));
+  }
+
+  // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس
+  function combo(e) {
+    const k = e.code === 'NumpadEnter' ? 'Enter' : e.code || e.key;
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !/^Numpad(Add|Subtract|Multiply|Divide)$/.test(k) ? 'Shift+' : '') + k;
+  }
+  // خانات اللي فوق: Enter من رقم الفاتورة للتاريخ للمورد (وفي المرتجع للمخزن) وبعدين الكود
+  function topEnter(t) {
+    const d = draft();
+    if (t.id === 'puDoc') { d.doc = t.value.trim(); keep(); focusSel($q('#puDay')); return; }
+    if (t.id === 'puDay') {
+      const x = parseDay(t.value || '');
+      if (!x) { flash('التاريخ يوم/شهر/سنة: 7/12/2026', true); focusSel(t); return; }
+      if (x > today()) { flash('التاريخ بعد النهارده', true); focusSel(t); return; }
+      d.day = x; t.value = dmy(x); keep(); focusSel($q('#puSup')); return;
+    }
+    if (t.id === 'puSup') { supEnter(); return; }
+    if (t.id === 'puLoc') { d.loc = Number(t.value) || d.loc; keep(); render(); focusSel(codeBox()); }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!ui || e.isComposing || !isMine()) return;
+    const c = combo(e), t = e.target;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (c === 'Ctrl+KeyP') {                                                  // فاتورة المشتريات مفتوحة: مفيش فتح تاني (والطباعة لأ)
+      stop();
+      if (pops.length) return;
+      if (kind === 'back') open('buy'); else home();                         // من المرتجع: فاتورة المشتريات (والاشعار بيفضل محفوظ)
+      return;
+    }
+    const p = top();
+    if (p) {
+      if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
+      if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
+      if (p.key && p.key(c, e)) { stop(); return; }
+      if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
+      if (e.ctrlKey && !/^Ctrl\+(Key[ACVXZ]|Shift\+.*)$/.test(c)) e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (e.altKey || e.ctrlKey) return;
+    if (t.closest && t.closest('.pu-top')) {
+      if (c === 'Enter') { stop(); topEnter(t); return; }
+      if (c === 'Escape') return;                    // الشباك بيتقفل (agza.js) والفاتورة بتفضل
+      e.stopImmediatePropagation();                   // الكتابة في الخانة، مش مفاتيح الشاشة
+      return;
+    }
+    if (entry) {
+      if (c === 'Enter') { stop(); stepEnter(); return; }
+      if (c === 'Escape') { stop(); cancelEntry(); return; }
+      if (c === 'KeyI' && kind === 'buy') { stop(); openPrice(); return; }   // الخانات أرقام بس، فـ I = سعر الصنف زي فارما فلاي
+      if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
+      return;
+    }
+    const cell = codeBox();
+    if (!cell) return;
+    if (c === 'Enter' && t.closest && t.closest('.sa button')) return;
+    const text = cell.value.trim(), empty = !text, d = draft();
+    if (c === 'Enter') {
+      stop();
+      cell.value = '';
+      if (empty) openSearch('');
+      else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
+      else openSearch(text, true);
+      return;
+    }
+    if (c === 'Escape') {
+      if (!empty) { stop(); cell.value = ''; return; }
+      if (d.lines.length) { stop(); openFinish(); }   // زي فارما فلاي: Esc = «انهاء»؛ فاتورة فاضية = الشباك بيتقفل
+      return;
+    }
+    if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
+    if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
+    if (empty) {
+      const act = {
+        NumpadAdd: repeatLast, Equal: repeatLast, 'Shift+Equal': repeatLast,
+        NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
+        Delete: removeLine, 'Shift+KeyX': cancel
+      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countSoon }[c]);
+      if (act) { stop(); act(); return; }
+    }
+    if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();
+  }, true);
+
+  window.AgzaScreens.purchases = function (u) { ui = u; open('buy'); };
+  window.AgzaScreens.preturns = function (u) { ui = u; open('back'); };
+})();
