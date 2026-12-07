@@ -105,7 +105,9 @@ select tst.eq((select string_agg(coalesce(legacy_id::text, '?') || ':' || status
                                  || ' ' || coalesce(user_name, '-') || ' ' || coalesce(machine, '-'), ' | ' order by legacy_id) from ph.shifts),
               '5:closed -/- master POS | 6:closed 52.00/50.00 master POS | 7:closed 20.50/20.00 master POS', 'الورديات بالمتوقع والعد الفعلي والمستخدم والماكينة');
 select tst.eq((select string_agg(m.amount || ' ' || sh.legacy_id, ' | ' order by m.amount) from ph.money_moves m join ph.shifts sh on sh.id = m.doc_id
-               where m.doc_type = 'shift' and m.shift_id = sh.id), '-50.00 6 | 50.00 6', 'حركتين التسليم مربوطين بالوردية 6');
+               where m.doc_type = 'shift' and m.shift_id = sh.id), '-50.00 6 | 50.00 6', 'حركتين التسليم مربوطين بالوردية 6 (رغم فرق أجزاء الثانية)');
+select tst.eq((select string_agg(legacy_id || ':' || opening_cash || '/' || left_cash, ' ' order by legacy_id) from ph.shifts where legacy_id is not null),
+              '5:0.00/0.00 6:0.00/2.00 7:2.00/20.50', 'اللي فضل في الدرج = المتوقع + اللي خرج في التسليم، وفكّة البداية = اللي فضل من الوردية اللي قبلها');
 select tst.eq((select a.legacy_id from ph.settings s join ph.cash_accounts a on a.id = s.handover_account), 'B2', 'التسليم الجديد بيروح الخزنة اللي كانت بتستلم');
 select tst.eq((select no || ' ' || amount || ' ' || ec.name || ' ' || e.legacy_no || ' ' || e.business_day from ph.expenses e
                join ph.expense_categories ec on ec.id = e.category_id),

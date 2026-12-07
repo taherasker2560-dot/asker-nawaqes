@@ -112,8 +112,8 @@ insert into stage.expense_categories (code, name, kind) values ('3', 'كهربا
 insert into stage.cash_moves (id, at, account_code, op, amount, party_code, memo) values
   (10, '2018-03-02 12:00', 'B1', 1, 70, null, null),          -- بيع كاش
   (11, '2023-01-01 10:00', 'B2', 9, -1000, 'V1', null),       -- دفع لمورد = الدفعة PAY3
-  (12, '2024-05-01 20:00', 'B1', 5, -50, null, null),         -- تسليم الوردية 6: خرج من الدرج
-  (13, '2024-05-01 20:00', 'B2', 6, 50, null, null),          -- ودخل الخزنة
+  (12, '2024-05-01 20:00:00.007', 'B1', 5, -50, null, null), -- (فارما فلاي بتكتبها بعد بداية الوردية اللي بعدها بأجزاء من الثانية)         -- تسليم الوردية 6: خرج من الدرج
+  (13, '2024-05-01 19:59:59.98', 'B2', 6, 50, null, null),          -- ودخل الخزنة
   (14, '2025-03-01 11:00', 'B2', 1003, -200, null, null),     -- مصروف كهربا
   (15, '2025-03-02 11:00', 'B2', 50, 1500, null, 'تمويل تجربة'),   -- تمويل من صاحب المنشأة
   (16, '2025-03-03 11:00', 'B2', 51, -300, null, 'سحب تجربة'),     -- سحب من صاحب المنشأة
@@ -123,7 +123,7 @@ insert into stage.cash_moves (id, at, account_code, op, amount, party_code, memo
 insert into stage.shifts (id, start_at, end_at, expected, counted, user_login, machine) values
   (5, '2024-04-30 08:00', null, null, null, 'master', 'POS'),
   (6, '2024-05-01 08:00', '2024-05-01 20:00', 52, 50, 'master', 'POS'),
-  (7, '2024-05-01 20:00', '2024-05-02 08:00', 20.5, 20, 'master', 'POS');
+  (7, '2024-05-01 20:00:00.003', '2024-05-02 08:00', 20.5, 20, 'master', 'POS');
 -- وقت كتابة فواتير الشرا: بعد تاريخها بساعتين
 update stage.purchases set entered_at = at + interval '2 hours';
 

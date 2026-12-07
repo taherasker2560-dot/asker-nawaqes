@@ -209,9 +209,12 @@ begin
   left join stage.expense_categories se on m.op > 1000 and se.code = (m.op - 1000)::text
   left join ph.expense_categories ec on ec.name = left(btrim(se.name), 60)
   left join ph.payments p on m.op in (4, 9) and p.source = 'pharmafly' and p.legacy_no = 'C' || m.id
+  -- فارما فلاي بتكتب دخول الخزنة (6) قبل نهاية الوردية بأجزاء من الثانية، وخروج الدرج (5) بعدها (بعد ما اللي بعدها بدأت):
+  -- الحركة تتربط بأقرب نهاية وردية في حدود 3 ثواني
   left join lateral (select x.id from ph.shifts x
                      where m.op in (5, 6) and x.legacy_id is not null and x.expected_cash is not null
-                       and x.closed_at = (m.at at time zone v_tz) order by x.id limit 1) sh on true
+                       and x.closed_at between (m.at at time zone v_tz) - interval '3 seconds' and (m.at at time zone v_tz) + interval '3 seconds'
+                     order by abs(extract(epoch from x.closed_at - (m.at at time zone v_tz))), x.id limit 1) sh on true
   where round(m.amount, 2) <> 0;
 
   -- 5) المصروفات: مستند مصروف + حركته (أرقامها مسلسلة لكل سنة زي باقي المستندات)
@@ -266,6 +269,21 @@ begin
   from pg_temp.t_cm c
   where c.category_id is null and c.payment_id is null and c.shift_id is null
     and not exists (select 1 from pg_temp.t_oc o where o.cf_id = c.cf_id);
+
+  -- 7ب) «المبلغ الذى سيبقى» لكل وردية = المتوقع + اللي خرج من الدرج في تسليمها، وفكّة بداية كل وردية = اللي فضل من اللي قبلها
+  --     (كده فكّة البداية + حركات الوردية = المتوقع، زي ما فارما فلاي بتحسبه)
+  if v_drawer is not null then
+    update ph.shifts sh set left_cash = greatest(round(sh.expected_cash + coalesce(d.out_amt, 0), 2), 0)
+    from (select m.shift_id, sum(m.amount) as out_amt from ph.money_moves m
+          where m.doc_type = 'shift' and m.account_id = v_drawer and m.shift_id is not null group by m.shift_id) d
+    where d.shift_id = sh.id and sh.legacy_id is not null and sh.expected_cash is not null;
+    update ph.shifts sh set left_cash = greatest(sh.expected_cash, 0)
+    where sh.legacy_id is not null and sh.expected_cash is not null
+      and not exists (select 1 from ph.money_moves m where m.doc_type = 'shift' and m.account_id = v_drawer and m.shift_id = sh.id);
+    update ph.shifts sh set opening_cash = coalesce(p.prev_left, 0)
+    from (select id, lag(left_cash) over (order by legacy_id) as prev_left from ph.shifts where legacy_id is not null and account_id = v_drawer) p
+    where p.id = sh.id;
+  end if;
 
   -- 8) المطابقة: رصيد كل خزنة = رصيدها في فارما فلاي وقت النسخة
   create temp table t_cdiff on commit drop as
