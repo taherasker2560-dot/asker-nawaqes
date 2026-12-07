@@ -269,3 +269,51 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .ag-desk { padding: 14px 10px 8px; }
   .ag-win-body { padding: 16px 14px; }
 }
+
+/* متابعة المبيعات (المرحلة 3، 2026-12-07) */
+.ag-win[data-kind="salesfollow"] { max-width: 1240px; min-height: min(84vh, 760px); }
+.sf-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.sf-filter label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sf-filter input, .sf-filter select { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; }
+.sf-filter input:focus, .sf-filter select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.sf-filter .sf-wide { flex: 1 1 170px; }
+.sf-pick { margin-top: 8px; border: 1px solid var(--accent); border-radius: 12px; background: #fff; box-shadow: 0 8px 20px rgba(31, 45, 54, 0.1); }
+.sf-pick-h { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--accent-ink); background: var(--accent-soft); border-radius: 12px 12px 0 0; }
+.sf-pick ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.sf-pick li { display: flex; align-items: baseline; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.sf-pick li small { color: var(--muted); }
+.sf-pick li i { margin-inline-start: auto; font-style: normal; color: var(--muted); font-size: 12px; }
+.sf-pick li.sel, .sf-pick li:hover { background: var(--accent-soft); }
+.sf-sum { margin: 10px 2px 8px; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
+.sf-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.sf-listwrap, .sf-detail { max-height: 54vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.sf-detail { padding: 10px 12px; }
+.sf-grid, .sf-lines { border-collapse: collapse; width: 100%; }
+.sf-grid th, .sf-lines th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; white-space: nowrap; }
+.sf-grid td, .sf-lines td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.sf-grid td:not(:nth-child(4)) { white-space: nowrap; }
+.sf-grid tbody tr { cursor: default; }
+.sf-grid tbody tr:hover { background: #f6fafc; }
+.sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+.sf-grid tr.ret td { color: var(--bad); }
+.sf-detail h4 { margin: 0 0 4px; color: var(--accent-ink); font-size: 16px; }
+.sf-detail h4 small { margin-inline-start: 8px; color: var(--muted); font-weight: 400; font-size: 12px; }
+.sf-meta { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.sf-linewrap { overflow-x: auto; }
+.sf-lines td small { display: block; color: var(--muted); font-size: 12px; }
+.sf-lines td em { margin-inline-start: 8px; font-style: normal; font-size: 12px; color: var(--muted); }
+.sf-lines tr.sub td { color: var(--muted); }
+.sf-tot { margin-top: 10px; display: grid; gap: 2px; max-width: 320px; margin-inline-start: auto; }
+.sf-tot p { margin: 0; display: flex; justify-content: space-between; gap: 16px; font-size: 14px; }
+.sf-tot p span { color: var(--muted); }
+.sf-tot p.big { font-size: 17px; padding-top: 4px; border-top: 1px solid var(--line); }
+.sf-tot p.big b { color: var(--accent-ink); }
+.sf-tot p.note { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+@media (max-width: 700px) {
+  .sf-main { grid-template-columns: 1fr; }
+  .sf-listwrap { max-height: 38vh; }
+  .sf-detail { max-height: none; }
+  .sf-filter .sf-wide { flex-basis: 100%; }
+  .sf-filter input[type="date"] { max-width: 150px; }
+  .sf-grid th:nth-child(3), .sf-grid td:nth-child(3), .sf-grid th:nth-child(6), .sf-grid td:nth-child(6) { display: none; }   /* الوقت والمدفوع: الإجمالي والآجل أهم على الشاشة الصغيرة (الوقت في السطور تحت) */
+}

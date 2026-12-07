@@ -92,3 +92,33 @@ select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000003","refund":"cash","lines":[{"item_id":500,"packs":1}]}') ->> 'total')::numeric,
   30::numeric, 'والصيدلي يعمل مرتجع لوحده بسعر الصنف');
 reset role;
+
+-- متابعة المبيعات (المرحلة 3): فواتير ومرتجعات فترة بفلتر النوع والعميل والصنف والرقم، وسطور الفاتورة؛ للمالك والمدير والصيدلي بس
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.sales_follow('{}')$$, 'مش مسموح', 'الكاشير مايشوفش متابعة المبيعات');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.sales_follow('{}') ->> 'n')::int, 3, 'النهارده: فاتورتين بيع ومرتجع');
+select tst.eq((ph.sales_follow('{}') ->> 'sales_total')::numeric, 57.5::numeric, 'إجمالي البيع 27.5 + 30');
+select tst.eq((ph.sales_follow('{"kind":"credit"}') ->> 'on_credit')::numeric, 30::numeric, 'الآجل: فاتورة العميل بس');
+select tst.eq((ph.sales_follow('{"kind":"cash"}') ->> 'sales_n')::int, 1, 'النقدي: فاتورة واحدة');
+select tst.eq((ph.sales_follow('{"kind":"return"}') ->> 'returns_total')::numeric, 30::numeric, 'المرتجع لوحده');
+select tst.eq((ph.sales_follow('{"kind":"return"}') ->> 'sales_n')::int, 0, 'ومفيش بيع في فلتر المرتجع');
+select tst.eq((ph.sales_follow('{"item_id":500}') ->> 'n')::int, 3, 'فلتر الصنف 500: البيعتين والمرتجع');
+select tst.eq((ph.sales_follow('{"item_id":1}') ->> 'n')::int, 1, 'فلتر أصناف متنوعة: فاتورة واحدة');
+select tst.eq((ph.sales_follow(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'))) ->> 'n')::int, 1, 'فلتر العميل');
+select tst.eq((ph.sales_follow(jsonb_build_object('q', (select no from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001'))) ->> 'n')::int, 1, 'فلتر رقم الفاتورة');
+select tst.eq((ph.sales_follow('{"from":"2001-01-01","to":"2001-01-02"}') ->> 'n')::int, 0, 'فترة فاضية');
+select tst.eq((ph.sales_follow('{"limit":1}') -> 'rows' -> 0 ->> 'kind'), (select (ph.sales_follow('{}') -> 'rows' -> 0 ->> 'kind')), 'الأحدث الأول');
+select tst.eq(jsonb_array_length(ph.sales_follow('{"limit":1}') -> 'rows'), 1, 'والعدد المعروض بحد الصفوف');
+select tst.eq((ph.sales_follow('{"limit":1}') ->> 'n')::int, 3, 'والإجمالي على كل اللي طابق مش على المعروض بس');
+select tst.fails($$select ph.sales_follow('{"kind":"x"}')$$, 'نوع الفاتورة', 'نوع مش معروف');
+select tst.eq(jsonb_array_length(ph.sale_follow_detail('sale', (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001')) -> 'lines'), 2, 'سطرين في فاتورة 27.5');
+select tst.eq((ph.sale_follow_detail('sale', (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001')) #>> '{payments,0,amount}')::numeric, 27.5::numeric, 'ودفع كاش 27.5');
+select tst.eq((select sum((x ->> 'line_total')::numeric) from jsonb_array_elements(ph.sale_follow_detail('sale', (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001')) -> 'lines') x),
+  27.5::numeric, 'مجموع السطور = إجمالي الفاتورة');
+select tst.eq(ph.sale_follow_detail('sale', (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000004')) ->> 'customer', 'عميل تجربة', 'اسم العميل في الفاتورة الآجل');
+select tst.eq(jsonb_array_length(ph.sale_follow_detail('return', (select id from ph.sale_returns where client_uuid = '22222222-0000-0000-0000-000000000003')) -> 'lines'), 1, 'سطر المرتجع');
+select tst.eq(ph.sale_follow_detail('sale', -1), null::jsonb, 'فاتورة مش موجودة = فاضي');
+select tst.fails($$select ph.sale_follow_detail('x', 1)$$, 'نوع غلط', 'نوع مش معروف في السطور');
+reset role;
