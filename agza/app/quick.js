@@ -20,7 +20,7 @@
         const q = at(data, page, r, c);
         h += '<button type="button" tabindex="-1" class="qk-cell' + (q ? (q.active === false ? ' off' : '') : ' empty') + (sel.r === r && sel.c === c ? ' on' : '') +
           '" data-r="' + r + '" data-c="' + c + '"' + (q ? '' : ' aria-label="خانة فاضية"') + '>' +
-          (q ? '<span dir="auto">' + esc(q.label) + '</span><b dir="ltr">' + price(q.price) + '</b>' : '') + '</button>';
+          (q ? window.AgzaMedia.pic(q.item_id, 'plain') + '<span dir="auto">' + esc(q.label) + '</span><b dir="ltr">' + price(q.price) + '</b>' : '') + '</button>';
       }
     }
     return '<div class="qk-grid" dir="ltr">' + h + '</div>';
@@ -105,7 +105,7 @@
   function openFind() {
     if (!st.data) return;
     let list = [], sel = 0, seq = 0, timer = 0, wanted = false, pending = false;
-    const p = popup('find', 'أعداد صنف', '<div class="sa-line"><label for="qkQ">الصنف</label><input id="qkQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></div>' +
+    const p = popup('find', 'أعداد صنف', '<div class="sa-line"><label for="qkQ">الصنف</label><input id="qkQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + window.AgzaMedia.mic('#qkQ', 'قول اسم الصنف') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>اكتب الكود أو الاسم · الأسهم تختار · Enter</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#qkQ'), body = p.q('tbody'), count = p.q('.sa-count');
@@ -120,16 +120,17 @@
       if (/^\d+$/.test(q)) ask = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
       else if (words.length) {
         const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-        ask = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60');
+        ask = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+          .then((found) => window.AgzaMedia.soundItems(ui, q, 'id,name_en,name_ar,public_price', found));
       } else ask = Promise.resolve([]);
       ask.then((rows) => {
         if (my !== seq || st.pops.indexOf(p) < 0) return;
         pending = false;
         list = rows || []; sel = 0;
-        body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + esc(r.name_en) + '</td><td dir="ltr">' + price(r.public_price) + '</td></tr>').join('');
+        body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + price(r.public_price) + '</td></tr>').join('');
         count.textContent = !q ? '' : list.length ? '' : 'مفيش صنف بالاسم أو الكود ده';
         mark();
-        if (wanted) { wanted = false; if (list.length === 1) take(0); }
+        if (wanted) { wanted = false; if (list.length === 1 && !list.bySound) take(0); }
       }).catch((e) => { if (my === seq) { pending = false; count.textContent = e.message; } });
     };
     input.addEventListener('input', () => { pending = false; list = []; seq += 1; clearTimeout(timer); timer = setTimeout(run, 200); });

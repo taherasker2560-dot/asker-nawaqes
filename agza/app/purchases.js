@@ -10,6 +10,7 @@
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
+  const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
   let ui = null;
   let kind = 'buy';             // 'buy' = فاتورة مشتريات | 'back' = اشعار مرتجع مشتريات
@@ -120,7 +121,7 @@
         f('puDoc', back ? 'رقم الاشعار' : 'رقم فاتورة المورد', 'dir="ltr" maxlength="60"') +
         f('puDay', back ? 'تاريخ الاشعار' : 'تاريخ الفاتورة', 'dir="ltr" inputmode="numeric"') +
         '<div class="pu-f pu-sup"><span>المورد</span><div class="pu-supin"><input id="puSup" type="text" autocomplete="off" spellcheck="false" dir="auto" placeholder="رقمه أو اسمه + Enter">' +
-          '<button type="button" class="it-btn it-soft" data-key="sup" aria-label="اختيار المورد">..</button><output id="puSupName" dir="auto"></output></div></div>' +
+          '<button type="button" class="it-btn it-soft" data-key="sup" aria-label="اختيار المورد">..</button><button type="button" class="vo-mic" data-say="sup" aria-label="قول اسم المورد" title="قول اسم المورد">🎤</button><output id="puSupName" dir="auto"></output></div></div>' +
         (back ? '<label class="pu-f"><span>المخزن</span><select id="puLoc"></select></label>' : '') +
       '</div>' +
       '<div class="sa-grid pu-grid"><table><colgroup>' + cols().map((c) => '<col' + (c[2] ? ' class="' + c[2] + '"' : '') + '>').join('') + '</colgroup>' +
@@ -177,7 +178,7 @@
     switch (c) {
       case 'n': return String(i + 1);
       case 'code': return esc(l.id);
-      case 'name': return '<span dir="auto">' + esc(l.name) + '</span>' + (l.back ? '<small class="pu-back">إشعار: بيرجع للمورد</small>' : l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '');
+      case 'name': return M.pic(l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.back ? '<small class="pu-back">إشعار: بيرجع للمورد</small>' : l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '');
       case 'x': return l.x ? mmyy(l.x) : (kind === 'back' ? 'من غير' : '');
       case 'qty': return esc(l.packs);
       case 'price': return n2(cents(l.price)) + (l.setPrice ? ' <small class="pu-new">جديد</small>' : '');
@@ -230,7 +231,7 @@
     const warn = [];
     if (l.back) warn.push('<span class="sa-note">إشعار: السطر ده بيرجع للمورد على نفس الفاتورة</span>');
     if (l.setPrice) warn.push('<span class="sa-note">السعر الجديد ' + n2(cents(l.price)) + ' هيتكتب في كارت الصنف مع الفاتورة</span>');
-    box.innerHTML = '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
+    box.innerHTML = M.pic(l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
   // السطر اللي بيتكتب: خانة الكود لوحدها، أو الصنف بخانات الكمية والخصم والصلاحية والبونص
@@ -241,7 +242,7 @@
     if (!t) return;
     const n = draft().lines.length, all = cols();
     if (!entry) {
-      t.innerHTML = '<tr><td class="sa-n">' + (n + 1) + '</td><td class="sa-cell" colspan="2"><input id="puCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"></td><td colspan="' + (all.length - 3) + '"></td></tr>';
+      t.innerHTML = '<tr><td class="sa-n">' + (n + 1) + '</td><td class="sa-cell" colspan="2"><div class="mic-row"><input id="puCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"><button type="button" class="vo-mic" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button></div></td><td colspan="' + (all.length - 3) + '"></td></tr>';
       return;
     }
     const l = entry.l, i = entry.at < 0 ? n : entry.at;
@@ -293,6 +294,13 @@
   const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
   function onClick(e) {
     if (e.target.closest('.sa-shade')) return;
+    const sayB = e.target.closest('[data-say]');
+    if (sayB) {   // 🎤 جنب المورد أو الكود: شباك البحث وهو سامع
+      if (sayB.getAttribute('data-say') === 'sup') M.say(openSuppliers('').q('[data-voice]'));
+      else if (!draft().sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); }
+      else M.say(openSearch('').q('[data-voice]'));
+      return;
+    }
     const k = e.target.closest('[data-key]');
     if (k) {
       const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, sup: () => openSuppliers('') }[k.getAttribute('data-key')];
@@ -334,6 +342,7 @@
   function close(p) {
     const i = pops.indexOf(p);
     if (i < 0) return;
+    M.hush();
     pops.splice(i, 1);
     p.shade.remove();
     home();
@@ -370,7 +379,9 @@
     const ts = words(t).slice(0, 5);
     if (!ts.length) return ui.call('/suppliers?select=' + SUP + '&active=eq.true&order=name.asc&limit=200').then((r) => (r || []).map(supOf));
     const and = encodeURIComponent('(' + ts.map((x) => 'name.ilike.*' + x + '*').join(',') + ')');
-    return ui.call('/suppliers?select=' + SUP + '&active=eq.true&and=' + and + '&order=name.asc&limit=50').then((r) => (r || []).map(supOf));
+    return ui.call('/suppliers?select=' + SUP + '&active=eq.true&and=' + and + '&order=name.asc&limit=50')
+      .then((r) => (r && r.length ? r : ui.call('/suppliers?select=' + SUP + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
+      .then((r) => (r || []).map(supOf));
   }
   function setSup(s) {
     const d = draft();
@@ -398,7 +409,7 @@
   function openSuppliers(text) {
     let list = [], at = 0, seq = 0, timer = 0;
     const p = popup('sup', 'اختيار المورد',
-      '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></div>' +
+      '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puSupQ'), body = p.q('tbody'), count = p.q('.sa-count');
@@ -425,6 +436,7 @@
     input.value = text || '';
     run();
     input.focus();
+    return p;
   }
 
   // ------------------------------------------------------------------ «بحث عن صنف»: بداية الاسم، وF3 وسط الاسم
@@ -432,12 +444,13 @@
     const ts = words(q).slice(0, 6);
     if (!ts.length) return Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101');
+    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
+      .then((rows) => M.soundItems(ui, q, COLS, rows));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function openSearch(text, auto) {
     let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
     const p = popup('search', 'بحث عن صنف',
-      '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
+      '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puQ', 'قول اسم الصنف') +
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
@@ -447,7 +460,7 @@
       const q = input.value.trim();
       count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
       body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
-        '<td class="sa-name"><span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
+        '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
         '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
       mark();
     };
@@ -462,7 +475,7 @@
       fetchNames(q, mid).then((rows) => {
         if (my !== seq || pops.indexOf(p) < 0) return;
         loading = false; list = rows || []; at = 0; draw();
-        if (wantEnter) { wantEnter = false; if (list.length === 1) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
+        if (wantEnter) { wantEnter = false; if (list.length === 1 && !list.bySound) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
       }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
     };
     input.addEventListener('input', () => { moved = false; typed = true; clearTimeout(timer); timer = setTimeout(run, 200); });
@@ -487,6 +500,7 @@
     if (text) run();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
+    return p;
   }
 
   // ------------------------------------------------------------------ نزول الصنف
@@ -690,7 +704,7 @@
       shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s), 'huge') +
       '<table class="sa-acct"><tbody><tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
       (r ? '<tr><td>الإشعار (بيرجع للمورد)</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
-      (back ? '' : field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note)) +
+      (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
       '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ</button>' +
       '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft" data-close>رجوع</button></div>');
     p.q('[data-sum]').textContent = n2(s);
