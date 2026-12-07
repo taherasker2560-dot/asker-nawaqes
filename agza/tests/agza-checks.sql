@@ -254,3 +254,34 @@ select tst.eq((ph.debtors_report() ->> 'n')::int, 1, 'العميل المتشا�
 select ph.card_set_active('customer', (select id from ph.customers where name = 'عميل جديد'), true);
 select tst.eq((ph.debtors_report() ->> 'n')::int, 2, 'ولما يرجع من «المحذوفة» بيرجع');
 reset role;
+
+-- «تعديل المخزون» (Ctrl+B): خصم من صلاحية، إضافة، تصفير، هالك؛ للمالك والمدير؛ والحفظ كله مرة واحدة
+create temp table adj_t as
+  select (select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 500) as before500;
+grant select on adj_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.adjust_item('500'), null::jsonb, 'الصيدلي مايشوفش شاشة التعديل');
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"zero"}]}')$$, 'مش مسموح', 'ولا يحفظ');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.adjust_item('500') ->> 'onhand')::numeric, (select before500 from adj_t), 'المالك: الصنف برصيده');
+select tst.eq(ph.adjust_item('999999'), null::jsonb, 'كود مش موجود = مفيش');
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":1,"op":"add","units":1}]}')$$, 'مالوش رصيد', '«أصناف متنوعة» مالهاش رصيد');
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"add","units":3}]}')$$, 'له تاريخ صلاحية', 'الإضافة لصنف له تاريخ محتاجة صلاحية');
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"add","units":1.5,"expiry":"2031-02"}]}')$$, 'اكتب الكمية', 'الوحدات عدد صحيح');
+select tst.eq((ph.save_stock_adjust('{"client_uuid":"55555555-0000-0000-0000-000000000001","lines":[{"item_id":500,"op":"add","units":7,"expiry":"2031-02"}]}') ->> 'lines')::int, 1, 'إضافة 7 وحدات بصلاحية جديدة');
+select tst.eq((ph.save_stock_adjust('{"client_uuid":"55555555-0000-0000-0000-000000000001","lines":[{"item_id":500,"op":"add","units":7,"expiry":"2031-02"}]}') ->> 'repeat')::boolean, true, 'نفس الحفظ تاني مابيتسجلش مرتين');
+select tst.eq((select x ->> 'qty' from jsonb_array_elements(ph.adjust_item('500') -> 'batches') x where x ->> 'expiry' = '2031-02')::numeric, 7::numeric, 'الصلاحية الجديدة فيها 7');
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"deduct","units":8,"expiry":"2031-02"}]}')$$, 'أكتر من الموجود', 'الخصم مايعدّيش الموجود في الصلاحية');
+-- مستند واحد فيه خصم وهالك: بيطلع رقمين، والاتنين على المخزن
+select tst.eq((ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"deduct","units":2,"expiry":"2031-02"},{"item_id":500,"op":"waste","units":1,"expiry":"2031-02"}]}') ->> 'waste_no') is not null, true, 'الهالك مستند لوحده');
+select tst.eq((ph.adjust_item('500') ->> 'onhand')::numeric, (select before500 from adj_t) + 4, '+7 −2 −1');
+-- سطر غلط يلغي الحفظ كله
+select tst.fails($$select ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"add","units":1,"expiry":"2031-02"},{"item_id":500,"op":"deduct","units":999999,"expiry":"2031-02"}]}')$$, 'سطر 2', 'السطر التاني غلط');
+select tst.eq((ph.adjust_item('500') ->> 'onhand')::numeric, (select before500 from adj_t) + 4, 'ومفيش حاجة من السطر الأول اتحفظت');
+select tst.eq((ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"zero"}]}') ->> 'lines')::int, 1, 'تصفير');
+select tst.eq((ph.adjust_item('500') ->> 'onhand')::numeric, 0::numeric, 'الرصيد صفر');
+select tst.eq(jsonb_array_length(ph.adjust_item('500') -> 'batches'), 0, 'وكل صلاحياته صفر');
+reset role;
+select tst.eq((select count(*) from ph.stock_adjustments where reason = 'damaged' and note = 'خصم تحت بند هالك'), 1::bigint, 'مستند هالك واحد بسبب «تالف»');
+drop table adj_t;
