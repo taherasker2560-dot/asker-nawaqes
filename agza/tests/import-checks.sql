@@ -8,6 +8,18 @@ create temp table result as select ph.import_history('عينة تجريبية', 
 create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00+02') as s;
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
+create temp table cards_result as select ph.import_card_extras() as s;
+
+-- ---------------------------------------------------------------- خانات الكروت
+select tst.eq((select short || ' ' || phones[1] || ' ' || phone || ' ' || district || ' ' || check_name from ph.suppliers where legacy_id = 'V1'),
+              'AMG 01012345678 201012345678 وسط AMG GROUP', 'كارت المورد: الرمز والتليفون والمنطقة واسمه على الشيك');
+select tst.eq((select string_agg(legacy_id, ',') from ph.suppliers where not active), 'V2', 'المورد المتشال في فارما فلاي متشال عندنا');
+select tst.eq((select max_ticket || ' ' || terms from ph.customers where legacy_id = 'C1'), '100.00 شروط تجربة', 'حد البيعة الواحدة وشروط التعاقد');
+select tst.eq((select string_agg(legacy_id || ':' || is_credit || '/' || is_delivery || '/' || active, ' ' order by legacy_id) from ph.customers),
+              'C1:true/false/true C2:false/true/true C3:true/false/false', 'آجل وتوصيل ومتشال زي فارما فلاي');
+select tst.eq((select s.legacy_id from ph.items i join ph.suppliers s on s.id = i.supplier_id where i.id = 1259), 'V1', 'المورد المسجل للصنف');
+select tst.eq((select count(*) from ph.settled_purchases), 2::bigint, 'المسدد في فارما فلاي متعلّم (فاتورة ومرتجع)');
+select tst.eq((select s ->> 'settled_docs' from cards_result), '2', 'وملخص النقل بيقولهم');
 
 -- ---------------------------------------------------------------- اللي اتنقل
 select tst.eq((select (s ->> 'sales')::int from result), 6, 'اتنقلت 6 فواتير بيع');
@@ -147,6 +159,10 @@ select tst.fails($$select count(*) from stage.items$$, 'permission denied', 'sta
 select tst.fails($$select ph.import_history()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ولا نقل الخزن');
 select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا قواعد البيع');
+select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
+-- «خيارات مورد»: غير المسدد (450 + 830 + 500) والمديونية (رصيده) ورصيد بالحساب (الفرق)
+select tst.eq((select concat_ws(' / ', m ->> 'unsettled', m ->> 'balance', m ->> 'account') from (select ph.supplier_card(id) -> 'money' as m
+               from ph.suppliers where legacy_id = 'V1') x), '1780.00 / 1670.00 / 110.00', 'مديونية المورد زي شاشة فارما فلاي');
 select tst.eq((select description || ' ' || balance_after from ph.v_cash_moves where doc_type = 'import' and doc_id = 10),
               'بيع كاش · من فارما فلاي 70.00', 'حركة الخزنة المنقولة بتبان بوصفها');
 select tst.eq((select b.balance from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id = 'B1'), 115.00,
@@ -165,6 +181,7 @@ reset role;
 select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');
 select tst.fails($$select ph.import_cost_points()$$, 'اتنقلت قبل كده', 'وتكلفة آخر شرا كمان');
 select tst.fails($$select ph.import_sale_rules()$$, 'اتنقلت قبل كده', 'وقواعد البيع كمان');
+select tst.fails($$select ph.import_card_extras()$$, 'اتنقلت قبل كده', 'وخانات الكروت كمان');
 select tst.fails($$update ph.sales set total = 1 where legacy_no = '1006'$$, 'اترحّل', 'فواتير فارمافلاي المنقولة مابتتعدلش');
 select tst.fails($$select ph.import_history()$$, 'فيها داتا', 'النقل مايتعملش مرتين على نفس القاعدة');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم بعد النقل والبيع');

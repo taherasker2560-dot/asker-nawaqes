@@ -213,3 +213,44 @@ select tst.eq((select reason from ph.purchase_returns where client_uuid = '44444
 select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select id from ph.suppliers where legacy_id = '9001')),
   200::numeric, 'حساب المورد: 190 + 85 − 45 − 30');
 reset role;
+
+-- كروت الموردين والعملاء (المرحلة 3)
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.save_customer('{"name":"x"}')$$, 'مش مسموح', 'الكاشير مايفتحش كارت عميل');
+select tst.eq(ph.customer_card((select id from ph.customers where name = 'عميل تجربة')), null::jsonb, 'ولا يشوفه');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.save_supplier('{"name":"مورد جديد"}')$$, 'مش مسموح', 'كارت المورد للمالك والمدير');
+select tst.eq(ph.supplier_card((select id from ph.suppliers where legacy_id = '9001')) -> 'money', 'null'::jsonb, 'والصيدلي يشوف الكارت من غير الفلوس');
+select tst.fails($$select ph.card_set_active('customer', (select id from ph.customers where name = 'عميل تجربة'), false)$$, 'مش مسموح', 'ولا يشيل كارت');
+select tst.eq(ph.save_customer('{"name":"عميل جديد","phones":["010-1234-5678"],"credit_limit":300,"max_ticket":100,"terms":"آخر الشهر"}') ->> 'warn',
+              null::text, 'الصيدلي يضيف عميل آجل');
+select tst.eq((select concat_ws(' ', phone, credit_limit, max_ticket, is_credit, is_delivery) from ph.customers where name = 'عميل جديد'),
+              '201012345678 300.00 100.00 t f', 'والتليفون بيتخزن 20… والحدود زي ما اتكتبت');
+select tst.eq((select max_ticket || ' ' || coalesce(legacy_id, '-') from ph.v_customer_pick where name = 'عميل جديد'), '100.00 -', 'واختيار العميل في البيع شايف حد البيعة');
+select tst.eq(ph.customer_card((select id from ph.customers where name = 'عميل جديد')) #>> '{phones,0}', '01012345678', 'والكارت بيعرضه 01…');
+select tst.eq(ph.save_customer('{"name":"عميل توصيل","phones":["٠١٠١٢٣٤٥٦٧٨"],"delivery":true}') ->> 'warn',
+              'الرقم 01012345678 متسجل كمان على «عميل جديد»', 'نفس الرقم على كارتين: بيتسجل بتنبيه');
+select tst.eq((select concat_ws(' ', phone is null, other_phones[1], is_credit, is_delivery) from ph.customers where name = 'عميل توصيل'),
+              't 201012345678 f t', 'والرقم فضل على الكارت التاني من غير ما يبقى أساسي، وكارت توصيل مش آجل');
+select tst.fails($$select ph.save_customer('{"name":"x","phones":["abc"]}')$$, 'مش مظبوط', 'رقم تليفون فيه حروف مرفوض');
+select tst.eq((ph.debtors_report() ->> 'n')::int, 2, 'تقرير المدينين: الآجلين بس (مش التوصيل)');
+select tst.eq(ph.customer_statement((select id from ph.customers where name = 'عميل تجربة')) ->> 'balance',
+              (select to_jsonb(balance) #>> '{}' from ph.v_customer_pick where name = 'عميل تجربة'), 'كشف الحساب بيوقف على رصيده');
+
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.save_supplier('{"name":"مورد جديد","short":"NEW","phones":["045 1234567"],"check_name":"شركة تجربة"}') ->> 'name'), 'مورد جديد', 'المالك يضيف مورد');
+select tst.eq((select concat_ws(' ', short, phones[1], check_name) from ph.suppliers where name = 'مورد جديد'), 'NEW 0451234567 شركة تجربة', 'بخاناته');
+select tst.fails($$select ph.save_supplier('{"name":"مورد جديد"}')$$, 'فيه مورد بالاسم ده', 'اسم المورد مايتكررش');
+select ph.card_set_active('supplier', (select id from ph.suppliers where name = 'مورد جديد'), false);
+select tst.fails($$select ph.save_supplier('{"name":"مورد جديد"}')$$, 'المحذوفة', 'والمتشال بيقول رجّعه من «المحذوفة»');
+select tst.eq((select concat_ws(' / ', m ->> 'unsettled', m ->> 'balance', m ->> 'account') from (select ph.supplier_card(id) -> 'money' as m
+               from ph.suppliers where legacy_id = '9001') x), '200.00 / 200.00 / 0.00', '«خيارات مورد»: مفيش مسدد، فغير المسدد = المديونية');
+select tst.eq((ph.supplier_payments((select id from ph.suppliers where legacy_id = '9001')) ->> 'n')::int, 0, 'ومفيش مدفوعات');
+select tst.eq((select count(*) from jsonb_array_elements(ph.supplier_discounts((select id from ph.suppliers where legacy_id = '9001')) -> 'rows')),
+              2::bigint, 'تقرير الخصومات: آخر شرا لكل صنف من المورد');
+select ph.card_set_active('customer', (select id from ph.customers where name = 'عميل جديد'), false);
+select tst.eq((ph.debtors_report() ->> 'n')::int, 1, 'العميل المتشال مش في التقرير');
+select ph.card_set_active('customer', (select id from ph.customers where name = 'عميل جديد'), true);
+select tst.eq((ph.debtors_report() ->> 'n')::int, 2, 'ولما يرجع من «المحذوفة» بيرجع');
+reset role;

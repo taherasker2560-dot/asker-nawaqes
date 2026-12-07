@@ -596,12 +596,17 @@
     worth();
     focusSel(paid || p.q('[data-ok]'));
   }
-  // العميل: بكوده بالظبط، أو بجزء من اسمه أو رقم تليفونه
-  const CUST = 'id,name,phone,credit_limit,balance,active';
-  const custOf = (r) => ({ id: r.id, name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0, balance: Number(r.balance) || 0, active: r.active !== false });
+  // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
+  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket';
+  const custOf = (r) => ({ id: r.id, code: r.legacy_id || String(r.id), name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0,
+    max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false });
   function findCustomers(q, byCode) {
     const t = ascii(q).trim();
-    if (byCode) return /^\d{1,15}$/.test(t) ? ui.call('/v_customer_pick?select=' + CUST + '&id=eq.' + t).then((r) => (r || []).map(custOf)) : Promise.resolve([]);
+    if (byCode) {
+      if (!/^\d{1,15}$/.test(t)) return Promise.resolve([]);
+      return ui.call('/v_customer_pick?select=' + CUST + '&or=' + encodeURIComponent('(legacy_id.eq.' + t + ',id.eq.' + t + ')') + '&limit=3')
+        .then((r) => (r || []).map(custOf).sort((a, b) => (b.code === t) - (a.code === t)));
+    }
     const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
@@ -614,7 +619,7 @@
     const ret = kind === 'return';
     let cust = b.cust, hits = [], at = 0, seq = 0, timer = 0;
     const p = popup('credit', ret ? 'مرتجع آجل' : 'مبيعات آجلة',
-      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.id : '') + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + '</div>' +
+      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + '</div>' +
       '<div class="sa-hits hidden"></div>' +
       (ret ? '' : field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + discFields(b)) +
       '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
@@ -637,12 +642,12 @@
     const hide = () => { hits = []; list.classList.add('hidden'); list.innerHTML = ''; };
     const choose = (c) => {
       if (!c.active) { p.err('العميل ده ملغى'); return; }
-      cust = c; code.value = c.id; name.value = c.name; hide(); worth();
+      cust = c; code.value = c.code; name.value = c.name; hide(); worth();
       focusSel(paid || okB);
     };
     const showHits = () => {
       list.classList.toggle('hidden', !hits.length);
-      list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.id) + '</bdi>' + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
+      list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.code) + '</bdi>' + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
     };
     code.addEventListener('input', () => { cust = null; hide(); worth(); });
     name.addEventListener('input', () => {
@@ -666,12 +671,17 @@
         if (given < 0) { p.err('المدفوع مايبقاش بالسالب'); focusSel(paid); return; }
         if (given > due) { p.err('المدفوع أكتر من الإجمالي: سجّل اللي اتاخد بس'); focusSel(paid); return; }
       }
-      b.cust = { id: cust.id, name: cust.name };
-      if (note) b.note = note.value.trim();
-      if (d && d.touched()) b.disc = v / 100;
-      close(p);
-      keep(); render();
-      save({ how: 'credit', paid: given, change: 0 });
+      const go = () => {
+        b.cust = { id: cust.id, code: cust.code, name: cust.name };
+        if (note) b.note = note.value.trim();
+        if (d && d.touched()) b.disc = v / 100;
+        close(p);
+        keep(); render();
+        save({ how: 'credit', paid: given, change: 0 });
+      };
+      // «أقصى حد لكل عملية بيع» على كارت العميل: فارما فلاي بيسأل ويسيبك تكمّل
+      if (!ret && cust.max && due > cents(cust.max)) { ask('هذا العميل تعدى حد المبيعات المخصص له (' + n2(cents(cust.max)) + '). توافق على البيع؟', go); return; }
+      go();
     };
     okB.onclick = ok;
     p.key = (c) => {
@@ -694,6 +704,11 @@
     };
     worth();
     focusSel(cust ? (paid || okB) : code);
+    // عميل متسجل على الفاتورة من قبل: حسابه وحدوده من الدفتر دلوقتي
+    if (cust) {
+      const id = cust.id;
+      findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; worth(); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
+    }
   }
   // «مذكرة» (M): بتتحفظ مع الفاتورة
   function openMemo() {

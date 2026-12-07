@@ -125,7 +125,9 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $cash = $cashJson | ConvertFrom-Json
   $law = "$(Invoke-Sql $Next "select ph.import_cost_points()")" | ConvertFrom-Json
   $rules = "$(Invoke-Sql $Next "select ph.import_sale_rules()")" | ConvertFrom-Json
+  $cards = "$(Invoke-Sql $Next "select ph.import_card_extras()")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
+  Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"

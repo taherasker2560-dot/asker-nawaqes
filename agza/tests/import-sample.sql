@@ -34,6 +34,14 @@ insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost
   ('W3', 1259, '2027-09-30', 95, 23.3333),
   ('W4', 1060, '2027-02-28', 118, 85);
 
+-- خانات الكروت (ph.import_card_extras): مورد برمز وتليفون، ومورد متشال، وعميل بحد للبيعة وشروط، وعميل توصيل، وعميل متشال
+update stage.suppliers set short = 'AMG', phones = '{01012345678}', district = 'وسط', check_name = 'AMG GROUP' where code = 'V1';
+update stage.suppliers set active = false where code = 'V2';
+update stage.customers set max_ticket = 100, terms = 'شروط تجربة' where code = 'C1';
+update stage.customers set is_credit = false, is_delivery = true where code = 'C2';
+update stage.customers set active = false where code = 'C3';
+update stage.items set supplier_code = 'V1' where code = 1259;
+
 -- amount = إجمالي فارما فلاي (AmountAdjustment): P4 عليها خصم 20 على الفاتورة كلها، PR1 خصم 10، و P5 فاتورة قيمة من غير سطور
 -- (زي إيداع على حساب شركة على «أصناف متنوعة»). فاضي = مجموع السطور
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount) values
@@ -43,6 +51,7 @@ insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no,
   ('P3', '504', 'V2', 'IS-9', '2023-08-01 13:00', 'S1', false, 0, null),
   ('P4', '505', 'V1', 'A-3', '2025-01-15 14:00', 'S1', false, 0, 830),
   ('P5', '506', 'V1', 'A-4', '2025-02-01 10:00', 'S1', false, 0, 500);
+update stage.purchases set settled = true where doc_key in ('P2', 'PR1');
 insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry) values
   ('P1', 1, 1259, 'W1', 10, 1, 60, 450, '2019-12-31'),
   ('P2', 1, 1259, 'W2', 20, 0, 80, 1200, '2024-06-30'),
