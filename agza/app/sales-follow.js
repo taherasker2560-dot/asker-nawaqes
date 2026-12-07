@@ -77,11 +77,17 @@
     if (Number(r.n) > st.rows.length) parts.push('معروض أحدث ' + st.rows.length + ' من ' + r.n + ': ضيّق الفلتر');
     $q('sfSum').textContent = parts.join(' · ');
   }
+  // عمود الوقت على قد الفترة عشان «الآجل» يفضل باين: يوم واحد = الساعة بس (التاريخ فوق في «من/إلى»)، فترة = شهر-يوم والساعة، من سنة لسنة = كامل
+  function rowWhen(t) {
+    var s = ui.when(t), r = st.res || {};
+    if (r.from === r.to) return s.slice(11);
+    return String(r.from).slice(0, 4) === String(r.to).slice(0, 4) ? s.slice(5) : s;
+  }
   function renderRows() {
     $q('sfRows').innerHTML = st.rows.map(function (r, i) {
       var ret = r.kind === 'return';
       return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (ret ? ' ret' : '') + '">' +
-        '<td>' + esc(kindLabel(r)) + '</td><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(ui.when(r.at)) + '</td><td>' + esc(r.customer || '—') + '</td>' +
+        '<td>' + esc(kindLabel(r)) + '</td><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(rowWhen(r.at)) + '</td><td>' + esc(r.customer || '—') + '</td>' +
         '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret || !Number(r.on_credit) ? '—' : money(r.on_credit)) + '</td></tr>';
     }).join('');
   }
@@ -139,7 +145,7 @@
   }
 
   // ------------------------------------------------------------------ العميل والصنف: بالكود أو بجزء من الاسم
-  function termsOf(q, n) { return digits(q).split(/\s+/).map(clean).filter(Boolean).slice(0, n || 5); }
+  function termsOf(q, n) { return digits(q).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean).slice(0, n || 5); }   // الأقواس وأخواتها بتفصل الكلام، مش بتلزقه
   function findCustomers(text) {
     var t = digits(text).trim();
     var byId = /^\d{1,9}$/.test(t) ? ui.call('/v_customer_pick?select=id,name,phone&id=eq.' + Number(t)) : Promise.resolve([]);

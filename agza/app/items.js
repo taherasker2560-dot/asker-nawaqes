@@ -58,7 +58,7 @@
   function $q(id) { var b = ui.body(); return b ? b.querySelector('#' + id) : null; }
   function msg(t, bad) { var m = $q('itMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } }
 
-  function terms(q) { return q.split(/\s+/).map(clean).filter(Boolean).slice(0, 6); }
+  function terms(q) { return q.split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean).slice(0, 6); }   // الأقواس وأخواتها بتفصل الكلام، مش بتلزقه
   function merge(lists) {
     var seen = {}, out = [];
     lists.forEach(function (l) { (l || []).forEach(function (r) { if (!seen[r.id]) { seen[r.id] = 1; out.push(r); } }); });

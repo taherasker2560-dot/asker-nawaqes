@@ -23,7 +23,8 @@
   const numText = (s) => ascii(s).replace('٫', '.').replace(/,/g, '.').trim();
   const num = (s) => { const t = numText(s); return t === '' ? 0 : Number(t); };
   const isNum = (s) => /^-?\d{0,7}(\.\d{0,3})?$/.test(numText(s)) && !Number.isNaN(num(s));
-  const clean = (s) => ascii(s).replace(/[,()*"\\%_.:]/g, '').trim();     // اللي بيبوّظ فلتر PostgREST أو LIKE
+  const clean = (s) => ascii(s).replace(/[,()*"\\%_]/g, '').trim();       // اللي بيبوّظ فلتر PostgREST أو LIKE (النقطة تفضل: «2.5» مش «25»)
+  const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean);   // الحروف دي بتفصل الكلام، مش بتلزقه
   const cents = (x) => Math.round(Number(x || 0) * 100);
   const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);         // قروش → «12.50»
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -282,7 +283,7 @@
 
   // «بحث عن صنف»: بداية الاسم (عربي أو إنجليزي)، وF3 «البحث في وسط الاسم»؛ الأسهم تختار وEnter ينزّل الصنف
   function fetchNames(q, mid) {
-    const ts = q.split(/\s+/).map(clean).filter(Boolean).slice(0, 6);
+    const ts = words(q).slice(0, 6);
     if (!ts.length) return Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
     return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101');
@@ -601,7 +602,7 @@
   function findCustomers(q, byCode) {
     const t = ascii(q).trim();
     if (byCode) return /^\d{1,15}$/.test(t) ? ui.call('/v_customer_pick?select=' + CUST + '&id=eq.' + t).then((r) => (r || []).map(custOf)) : Promise.resolve([]);
-    const ts = t.split(/\s+/).map(clean).filter(Boolean).slice(0, 5);
+    const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
     return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12').then((r) => (r || []).map(custOf));
