@@ -206,6 +206,9 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');   // Ctrl+P من المرتجع بيفتح الفاتورة
     const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert.ok(wide<=1,'412: الصفحة من غير سكرول بالعرض: '+wide);
+    // الإجمالي وبيانات الصنف تحت بعض (عمود واحد): بعمودين كان مربع الإجمالي بيتقص من غير ما الصفحة تتسحب
+    const under=await page.evaluate(()=>getComputedStyle(document.querySelector('.pu .sa-under')).gridTemplateColumns);
+    assert.equal(under.split(' ').length,1,'412: عمود واحد تحت الجدول: '+under);
     if(shots){await page.screenshot({path:path.join(shots,'purchases-412.png'),fullPage:true})}
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
