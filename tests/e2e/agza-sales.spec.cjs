@@ -190,6 +190,12 @@ function fakeBooks(){
     await page.keyboard.type('20');await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
 
+    // البحث بالاسم: النقطة بتفضل («2.5» مش «25»)، والقوس بيفصل الكلام مش بيلزقه
+    await code('demo(2.5)');await pop('search');
+    await page.waitForFunction(()=>/مفيش صنف بالاسم ده/.test(document.querySelector('.sa-count').textContent));
+    assert.ok(db.calls.map(decodeURIComponent).some(c=>c.includes('name_en.ilike.demo*')&&c.includes('name_en.ilike.*2.5*')),'كلمتين، والنقطة زي ما هي');
+    await page.keyboard.press('Escape');await noPop();await page.fill('#saCode','');
+
     // Ctrl+R: «تسجيل مرتجعات»: من غير سؤال الصلاحية، ومرتجع نقدي بسعر الصنف
     await page.keyboard.press('Control+KeyR');
     await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');

@@ -145,7 +145,7 @@
   }
 
   // ------------------------------------------------------------------ العميل والصنف: بالكود أو بجزء من الاسم
-  function termsOf(q, n) { return digits(q).split(/\s+/).map(clean).filter(Boolean).slice(0, n || 5); }
+  function termsOf(q, n) { return digits(q).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean).slice(0, n || 5); }   // الأقواس وأخواتها بتفصل الكلام، مش بتلزقه
   function findCustomers(text) {
     var t = digits(text).trim();
     var byId = /^\d{1,9}$/.test(t) ? ui.call('/v_customer_pick?select=id,name,phone&id=eq.' + Number(t)) : Promise.resolve([]);

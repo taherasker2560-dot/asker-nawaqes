@@ -12,7 +12,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 // الدفتر المزيّف: يوم الصيدلية 2026-12-06، وفاتورتين بيع (نقدي وآجل) ومرتجع في اليوم ده، وفاتورة قبله بيوم
 function fakeBooks(){
   const items=[{id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3},{id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1}];
-  const custs=[{id:7,name:'عميل تجربة',phone:'201000000007'},{id:9,name:'عميل تاني',phone:'201000000009'},{id:11,name:'مدام سعاد',phone:'201000000011'}];
+  const custs=[{id:7,name:'عميل تجربة',phone:'201000000007'},{id:9,name:'عميل تاني',phone:'201000000009'},{id:11,name:'مدام سعاد',phone:'201000000011'},{id:13,name:'زبون القياس (500)جنيه',phone:'201000000013'}];
   const L=(id,units,price,total,exp)=>{const it=items.find(i=>i.id===id);return {item_id:id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',qty_units:units,unit_price:price,line_total:total,expiry:exp,content_of:null}};
   const docs=[
     {kind:'sale',id:1,no:'S-2026-000001',legacy_no:'4001',at:'2026-12-06T08:00:00Z',day:'2026-12-06',customer_id:null,total:27.5,paid:27.5,on_credit:0,discount:0,subtotal:27.5,
@@ -156,6 +156,8 @@ function fakeBooks(){
     assert.equal(last().customer_id,null);
     // العميل بكوده، ومفيش عميل
     await page.fill('#sfCust','7');await page.keyboard.press('Enter');await rowsAre(['S-2026-000002']);assert.equal(last().customer_id,7);
+    // اسم فيه قوس: بيتلاقى بالاسم الكامل زي ما هو
+    await page.fill('#sfCust','زبون القياس (500)جنيه');await page.keyboard.press('Enter');await msgHas(/مفيش فواتير بالفلتر ده/);assert.equal(last().customer_id,13);
     await page.fill('#sfCust','zzz');await page.keyboard.press('Enter');await msgHas(/مفيش عميل بالاسم أو الكود ده/);
     await page.click('[data-act="today"]');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
 
