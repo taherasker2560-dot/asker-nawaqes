@@ -285,3 +285,28 @@ select tst.eq(jsonb_array_length(ph.adjust_item('500') -> 'batches'), 0, 'وكل
 reset role;
 select tst.eq((select count(*) from ph.stock_adjustments where reason = 'damaged' and note = 'خصم تحت بند هادر'), 1::bigint, 'مستند هادر واحد بسبب «تالف»');
 drop table adj_t;
+
+-- «نتيجة المبيعات الشهرية» (Ctrl+G): الفواتير ناقص المرتجعات لكل يوم، ونقدي + آجل = الكل
+create temp table ms_t as
+  with m as (
+    select total as amount, 1 as n, business_day from ph.sales where status = 'posted'
+    union all select -total, 0, business_day from ph.sale_returns
+  )
+  select coalesce(sum(amount), 0) as total, coalesce(sum(n), 0) as n, count(distinct business_day) as days
+  from m where date_trunc('month', business_day) = date_trunc('month', ph.business_day());
+grant select on ms_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.month_sales()$$, 'مش مسموح', 'الصيدلي مايشوفش مبيعات الشهر');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.month_sales() ->> 'total')::numeric, (select total from ms_t), 'مجموع الشهر = الفواتير ناقص المرتجعات');
+select tst.eq((ph.month_sales() ->> 'n')::numeric, (select n from ms_t)::numeric, 'وعدد فواتير البيع');
+select tst.eq((ph.month_sales() ->> 'active_days')::bigint, (select days from ms_t), 'والأيام اللي فيها حركة');
+select tst.eq((ph.month_sales(p_kind => 'cash') ->> 'total')::numeric + (ph.month_sales(p_kind => 'credit') ->> 'total')::numeric,
+              (select total from ms_t), 'نقدي + آجل = الكل');
+select tst.eq(ph.month_sales(2001, 3) -> 'days', '[]'::jsonb, 'شهر من غير مبيعات');
+select tst.eq((ph.month_sales(2001, 3) ->> 'total')::numeric, 0::numeric, 'ومجموعه صفر');
+select tst.fails($$select ph.month_sales(p_kind => 'x')$$, 'مش معروف', 'نوع مش معروف');
+select tst.fails($$select ph.month_sales(2026, 13)$$, 'غلط', 'شهر 13');
+reset role;
+drop table ms_t;
