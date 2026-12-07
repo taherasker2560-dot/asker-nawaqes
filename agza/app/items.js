@@ -1,0 +1,440 @@
+/* أجزا، المرحلة 3 (2026-12-07): شاشة «برنامج تعريف الأصناف» (Ctrl+I): نسخة من شاشة فارما فلاي على دفتر أجزا.
+   القايمة: بحث بالاسم (عربي أو إنجليزي) أو الكود أو @باركود، والأعمدة: الكود، اسم الصنف، سعر البيع، الموجود؛ وأزرار جديد F3 وتعديل F4 وحذف F5.
+   الكارت «بيانات صنف» بتابات فارما فلاي الخمسة (F2 إلى F6) وحفظ F10. الخانات اللي الدفتر شايلها دلوقتي بس؛ الباقي (الخصم والمورد
+   وحد الطلب…) هيتضاف مع شاشتيه (المشتريات والنواقص)، ومكتوب ده في التاب نفسه. الدفتر: PostgREST (/rest/v1) من agza.js. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  var MAX = 300;
+  var DOC = { opening: 'رصيد أول', purchase: 'شراء', purchase_return: 'مرتجع شراء', sale: 'بيع', sale_return: 'مرتجع بيع', transfer: 'تحويل', count: 'جرد', adjust: 'تعديل مخزون' };
+  var TABS = ['مواصفات عامة', 'نواقص و باركود', 'خيارات', 'مكونات', 'أخرى'];
+  var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
+  var st = null;       // حالة الشباك المفتوح (البحث والصفوف والكارت)
+
+  function esc(s) { return ui.esc(s); }
+  function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); }
+  function clean(s) { return digits(s).replace(/[,()*"\\%_]/g, '').trim(); }       // اللي بيبوّظ فلتر PostgREST أو LIKE
+  function parseNum(s) {
+    var t = digits(s).replace('٫', '.').replace(/,/g, '.').trim();
+    return t === '' ? null : Number(t);
+  }
+  function money(n) { return n == null ? '' : Number(n).toFixed(2); }
+  function qtyText(units, parts) {
+    var u = Number(units || 0), p = Number(parts || 1);
+    if (!u) return '0';
+    if (u < 0) return ui.num(Math.round(u / p * 100) / 100);
+    var packs = Math.floor(u / p), rem = Math.round((u - packs * p) * 100) / 100;
+    return p <= 1 ? ui.num(packs) : ui.num(packs) + (rem ? ' و' + rem + ' وحدة' : '');
+  }
+  function stockText(r) { return qtyText(r.onhand_units, r.pack_parts); }
+  function err(e) {
+    var m = (e && e.message) || String(e);
+    if (/duplicate|23505|unique/i.test(m)) return 'الباركود ده متسجل على صنف تاني';
+    return m;
+  }
+
+  // ------------------------------------------------------------------ القايمة
+  var COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units,category,active';
+  function listHtml() {
+    return '<div class="it">' +
+      '<div class="it-top">' +
+        '<button type="button" class="it-btn" data-act="search">بحث <kbd>[F2]</kbd></button>' +
+        '<input id="itQ" class="it-q" type="search" autocomplete="off" aria-label="بحث عن صنف" placeholder="اسم الصنف أو جزء منه، أو الكود، أو @الباركود">' +
+        '<label class="it-old"><input type="checkbox" id="itOld"> الملغى كمان</label>' +
+        '<span class="it-count">عدد أصناف نتيجة البحث <output id="itCount">0</output></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="count">جرد الصنف <kbd>[F6]</kbd></button>' +
+      '</div>' +
+      '<p class="it-hint">اكتب جزء من اسم الصنف للبحث عنه، وEnter. للبحث بالباركود الدولي ادخل علامة @ ثم الباركود. Enter مرة تانية تفتح كارت الصنف.</p>' +
+      '<div class="it-gridwrap"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody id="itRows"></tbody></table></div>' +
+      '<p id="itMsg" class="it-msg" role="status"></p><div id="itAsk"></div>' +
+      '<div class="it-bottom">' +
+        '<button type="button" class="it-btn" data-act="new">جديد <kbd>[F3]</kbd></button>' +
+        '<button type="button" class="it-btn" data-act="edit">تعديل <kbd>[F4]</kbd></button>' +
+        '<button type="button" class="it-btn" data-act="del">حذف <kbd>[F5]</kbd></button>' +
+        '<span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button>' +
+      '</div></div>';
+  }
+  function $q(id) { var b = ui.body(); return b ? b.querySelector('#' + id) : null; }
+  function msg(t, bad) { var m = $q('itMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } }
+
+  function terms(q) { return q.split(/\s+/).map(clean).filter(Boolean).slice(0, 6); }
+  function merge(lists) {
+    var seen = {}, out = [];
+    lists.forEach(function (l) { (l || []).forEach(function (r) { if (!seen[r.id]) { seen[r.id] = 1; out.push(r); } }); });
+    return out;
+  }
+  function byBarcode(b) {
+    if (!b) return Promise.resolve([]);
+    return ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(b) + '&select=item_id').then(function (r) {
+      if (!r || !r.length) return [];
+      return ui.call('/v_item_list?select=' + COLS + '&id=in.(' + r.map(function (x) { return Number(x.item_id); }).join(',') + ')');
+    });
+  }
+  function fetchRows(q) {
+    if (q.charAt(0) === '@') return byBarcode(clean(q.slice(1)));
+    var ts = terms(q);
+    var and = ts.length ? '&and=' + encodeURIComponent('(' + ts.map(function (t) { return 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)'; }).join(',') + ')') : '';
+    var byName = ui.call('/v_item_list?select=' + COLS + (st.old ? '' : '&active=eq.true') + and + '&order=name_en.asc&limit=' + (MAX + 1));
+    var num = digits(q).replace(/\s+/g, '');
+    if (/^\d{1,9}$/.test(num)) {      // رقم: كود الصنف الأول، والباركود لو طويل (الاسكانر بيكتب رقم وEnter)
+      var code = ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(num));
+      var bar = num.length >= 6 ? byBarcode(num) : Promise.resolve([]);
+      return Promise.all([code, bar, byName]).then(merge);
+    }
+    return byName;
+  }
+  function search(q) {
+    q = (q == null ? $q('itQ').value : q).trim();
+    st.q = q; st.sel = -1;
+    var token = ++st.seq;
+    if (!q) { st.rows = []; renderRows(); msg('اكتب اسم الصنف أو جزء منه، وبعدين Enter'); return Promise.resolve(); }
+    msg('بدوّر…');
+    return fetchRows(q).then(function (rows) {
+      if (token !== st.seq) return;
+      st.rows = rows || []; st.sel = st.rows.length ? 0 : -1;
+      renderRows();
+      msg(!st.rows.length ? 'مفيش صنف بالاسم أو الكود ده' : st.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : '');
+    }).catch(function (e) { if (token === st.seq && e.message !== '401') msg(err(e), true); });
+  }
+  function renderRows() {
+    var tb = $q('itRows'), rows = st.rows.slice(0, MAX);
+    tb.innerHTML = rows.map(function (r, i) {
+      var ar = r.name_ar && r.name_ar !== r.name_en ? '<small>' + esc(r.name_ar) + '</small>' : '';
+      var neg = Number(r.onhand_units) < 0;
+      return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel ' : '') + (r.active ? '' : 'off') + '">' +
+        '<td dir="ltr">' + esc(r.id) + '</td><td><span>' + esc(r.name_en) + '</span>' + ar + (r.active ? '' : '<em>ملغى</em>') + '</td>' +
+        '<td dir="ltr">' + esc(money(r.public_price)) + '</td><td class="' + (neg ? 'ag-bad' : '') + '">' + (neg ? '<bdi dir="ltr">' + esc(stockText(r)) + '</bdi>' : esc(stockText(r))) + '</td></tr>';
+    }).join('');
+    $q('itCount').textContent = st.rows.length > MAX ? MAX + '+' : String(st.rows.length);
+  }
+  function moveSel(d) {
+    if (!st.rows.length) return;
+    st.sel = Math.max(0, Math.min(Math.min(st.rows.length, MAX) - 1, (st.sel < 0 ? 0 : st.sel + d)));
+    Array.prototype.forEach.call($q('itRows').children, function (tr, i) { tr.classList.toggle('sel', i === st.sel); });
+    var tr = $q('itRows').children[st.sel];
+    if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
+  }
+  function selected() { return st.sel >= 0 ? st.rows[st.sel] : null; }
+
+  function askList(text, yes) {
+    var box = $q('itAsk');
+    box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
+    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); });
+    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
+    box.querySelector('[data-ask="no"]').focus();
+  }
+  function deleteItem() {
+    var r = selected();
+    if (!r) { msg('اختار صنف من القايمة الأول', true); return; }
+    askList('الصنف «' + r.name_en + '» هيتلغى: ما يظهرش في البحث ولا البيع، وحركاته القديمة بتفضل. تكمّل؟', function () {
+      ui.call('/items?id=eq.' + Number(r.id), { method: 'PATCH', body: { active: false }, headers: { Prefer: 'return=representation' } })
+        .then(function (rows) {
+          if (!rows || !rows.length) throw new Error('مفيش صلاحية تلغي أصناف');
+          msg('الصنف اتلغى'); return search(st.q);
+        }).catch(function (e) { msg(err(e), true); });
+    });
+  }
+
+  // ------------------------------------------------------------------ الكارت
+  function cats() {
+    if (st.cats) return Promise.resolve(st.cats);
+    return ui.call('/categories?select=id,name_ar&order=name_ar.asc').then(function (r) { st.cats = r || []; return st.cats; });
+  }
+  function fromRow(r) {
+    return { name_en: r.name_en || '', name_ar: r.name_ar || '', category_id: r.category_id == null ? '' : String(r.category_id),
+      pack_parts: String(r.pack_parts == null ? 1 : r.pack_parts), public_price: r.public_price == null ? '' : money(r.public_price),
+      is_fridge: !!r.is_fridge, track_stock: r.track_stock !== false, variable_price: !!r.variable_price, active: r.active !== false };
+  }
+  function cardHtml(c, cs) {
+    var f = c.form;
+    var opts = '<option value="">— من غير تصنيف —</option>' + cs.map(function (x) {
+      return '<option value="' + x.id + '"' + (String(x.id) === f.category_id ? ' selected' : '') + '>' + esc(x.name_ar) + '</option>';
+    }).join('');
+    function chk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
+    return '<div class="it-card">' +
+      '<div class="it-cardbar"><b>بيانات صنف</b><button type="button" class="ag-close" data-c="exit" aria-label="خروج">×</button></div>' +
+      '<div class="it-idrow"><label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr" readonly value="' + esc(c.id || 'تلقائي') + '"></label>' +
+        '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label></div>' +
+      '<div class="it-tabs" role="tablist">' + TABS.map(function (t, i) {
+        return '<button type="button" role="tab" class="it-tab' + (i === c.tab ? ' on' : '') + '" data-tab="' + i + '">' + t + ' <kbd>[F' + (i + 2) + ']</kbd></button>';
+      }).join('') + '</div>' +
+      '<div class="it-pane" data-pane="0"' + (c.tab === 0 ? '' : ' hidden') + '>' +
+        '<label class="it-f">الاسم التفصيلي (بالعربي)<input data-f="name_ar" maxlength="250" value="' + esc(f.name_ar) + '" autocomplete="off"></label>' +
+        '<label class="it-f">فئة التصنيف<select data-f="category_id">' + opts + '</select></label>' +
+        '<div class="it-row"><label class="it-f">سعر البيع<input class="it-num it-lcd" data-f="public_price" inputmode="decimal" dir="ltr" value="' + esc(f.public_price) + '" autocomplete="off"></label>' +
+          '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label></div>' +
+        '<p class="ag-muted it-note">نوع الصنف والمورد والضريبة وسعر التكلفة ونسب الخصم: بتتضاف مع شاشة المشتريات.</p></div>' +
+      '<div class="it-pane" data-pane="1"' + (c.tab === 1 ? '' : ' hidden') + '>' +
+        '<div class="it-f">الباركود الدولي (أكتر من واحد)</div><ul class="it-bars" id="itBars"></ul>' +
+        '<div class="it-addbar"><input id="itBarIn" dir="ltr" placeholder="الباركود أو الكود البديل" autocomplete="off"><button type="button" class="it-btn" data-c="addbar">إضافة</button></div>' +
+        '<p class="ag-muted it-note">ظهوره في النواقص وحد الطلب وأقصى مخزون: بتتضاف مع شاشة النواقص.</p></div>' +
+      '<div class="it-pane" data-pane="2"' + (c.tab === 2 ? '' : ' hidden') + '>' +
+        chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
+        chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
+        '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف</button>' +
+          '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button></div>' +
+        '<p class="ag-muted it-note">اللواصق والمواد الفعالة وجرد الصنف: بتتضاف مع شاشاتها.</p></div>' +
+      '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
+      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح وصورة الصنف: لسه.</p></div>' +
+      '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
+    '</div>';
+  }
+  function readForm() {
+    var w = st.card.wrap, f = {};
+    Array.prototype.forEach.call(w.querySelectorAll('[data-f]'), function (el) {
+      f[el.getAttribute('data-f')] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    f.track_stock = !f.track_stock_off; f.active = !f.active_off; delete f.track_stock_off; delete f.active_off;
+    return f;
+  }
+  function validate(f) {
+    if (clean(f.name_en).length < 2) return 'اكتب اسم الصنف (حرفين على الأقل)';
+    var pp = parseNum(f.pack_parts);
+    if (pp == null || !isFinite(pp) || pp < 1 || pp > 10000 || pp !== Math.floor(pp)) return 'الوحدات بالعبوة رقم صحيح من 1 لـ 10000';
+    var pr = parseNum(f.public_price);
+    if (pr != null && (!isFinite(pr) || pr <= 0)) return 'سعر البيع لازم يكون أكبر من صفر (أو سيبه فاضي)';
+    return '';
+  }
+  function body(f) {
+    var pr = parseNum(f.public_price);
+    return { name_en: f.name_en.trim(), name_ar: f.name_ar.trim() || null, category_id: f.category_id === '' ? null : Number(f.category_id),
+      pack_parts: parseNum(f.pack_parts), public_price: pr == null ? null : Math.round(pr * 100) / 100,
+      is_fridge: !!f.is_fridge, track_stock: !!f.track_stock, variable_price: !!f.variable_price, active: !!f.active };
+  }
+  function changed(f, o) {
+    var n = body(f), a = body(o), d = {}, any = false;
+    Object.keys(n).forEach(function (k) { if (n[k] !== a[k]) { d[k] = n[k]; any = true; } });
+    return any ? d : null;
+  }
+  function barsChanged(c) { return c.bars.slice().sort().join('|') !== c.origBars.slice().sort().join('|'); }
+  function dirty(c) { return !!changed(readForm(), c.orig) || barsChanged(c); }
+  function cmsg(t, bad) { var m = st.card.wrap.querySelector('#itCardMsg'); m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); }
+  function askCard(text, yes) {
+    var box = st.card.wrap.querySelector('#itCardAsk');
+    box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
+    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); });
+    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
+    box.querySelector('[data-ask="no"]').focus();
+  }
+  function renderBars() {
+    var c = st.card, ul = c.wrap.querySelector('#itBars');
+    ul.innerHTML = c.bars.length ? c.bars.map(function (b) {
+      return '<li dir="ltr"><span>' + esc(b) + '</span><button type="button" class="ag-close" data-rm="' + esc(b) + '" aria-label="مسح الباركود">×</button></li>';
+    }).join('') : '<li class="ag-muted">مفيش باركود</li>';
+  }
+  function addBar() {
+    var c = st.card, inp = c.wrap.querySelector('#itBarIn'), b = clean(inp.value);
+    if (!b) return;
+    if (!/^[0-9A-Za-z-]{4,40}$/.test(b)) { cmsg('الباركود أرقام وحروف من 4 لـ 40', true); return; }
+    if (c.bars.indexOf(b) >= 0) { cmsg('الباركود ده مكتوب هنا فعلًا', true); return; }
+    ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(b) + '&select=item_id').then(function (r) {
+      var other = (r || []).filter(function (x) { return Number(x.item_id) !== Number(c.id); })[0];
+      if (!other) { c.bars.push(b); inp.value = ''; cmsg(''); renderBars(); return; }
+      return ui.call('/v_item_list?select=name_en&id=eq.' + Number(other.item_id)).then(function (n) {
+        cmsg('الباركود ده متسجل على الصنف «' + ((n && n[0] && n[0].name_en) || other.item_id) + '»', true);
+      });
+    }).catch(function (e) { cmsg(err(e), true); });
+  }
+  function renderParts() {
+    var c = st.card, box = c.wrap.querySelector('#itParts');
+    if (!c.parts.length) {
+      box.innerHTML = '<p class="ag-muted">صنف عادي: ماله مكونات.</p>';
+    } else {
+      box.innerHTML = '<p class="ag-muted">الصنف ده بيتعمل من المكونات دي (الكمية بالوحدات)، والتعديل لسه.</p><table class="ag-table"><thead><tr><th>الكود</th><th>المكوّن</th><th>الكمية</th></tr></thead><tbody>' +
+        c.parts.map(function (p) { return '<tr><td dir="ltr">' + esc(p.item_id) + '</td><td>' + esc(p.name || '') + '</td><td>' + esc(ui.num(p.qty_units)) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+  }
+  function showTab(i) {
+    var c = st.card; c.tab = i;
+    Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-tab'), function (b, k) { b.classList.toggle('on', k === i); });
+    Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-pane'), function (p, k) { p.hidden = k !== i; });
+  }
+  function openCard(id, preset) {
+    var win = ui.win(), wrap = document.createElement('div');
+    wrap.className = 'it-cardwrap'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'بيانات صنف');
+    wrap.innerHTML = '<div class="it-card"><p class="ag-muted">بيحمّل الكارت…</p></div>';
+    win.appendChild(wrap);
+    var c = { id: id, wrap: wrap, tab: 0, bars: [], origBars: [], parts: [], saved: false, busy: false };
+    st.card = c;
+    var row = id ? ui.call('/items?id=eq.' + Number(id) + '&select=*') : Promise.resolve([preset || {}]);
+    var bars = id ? ui.call('/item_barcodes?item_id=eq.' + Number(id) + '&select=barcode&order=barcode.asc') : Promise.resolve([]);
+    var parts = id ? ui.call('/item_contents?master_item_id=eq.' + Number(id) + '&select=item_id,qty_units') : Promise.resolve([]);
+    Promise.all([cats(), row, bars, parts]).then(function (a) {
+      if (st.card !== c) return;
+      var r = a[1] && a[1][0];
+      if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
+      c.form = fromRow(r);
+      c.orig = id ? fromRow(r) : fromRow({});   // الجديد: الأصل فاضي، فأي بيانات (حتى المنسوخة) بتتحسب تغيير
+      c.bars = (a[2] || []).map(function (x) { return x.barcode; }); c.origBars = c.bars.slice();
+      c.parts = a[3] || [];
+      wrap.innerHTML = cardHtml(c, a[0]);
+      renderBars(); renderParts();
+      var first = wrap.querySelector('[data-f="name_en"]'); if (first) { first.focus(); first.select(); }
+      if (c.parts.length) {
+        ui.call('/items?select=id,name_en&id=in.(' + c.parts.map(function (p) { return Number(p.item_id); }).join(',') + ')').then(function (ns) {
+          var m = {}; (ns || []).forEach(function (n) { m[n.id] = n.name_en; });
+          c.parts.forEach(function (p) { p.name = m[p.item_id]; }); if (st.card === c) renderParts();
+        }).catch(function () { /* الأسماء مش ضرورية */ });
+      }
+    }).catch(function (e) { closeCard(); msg(err(e), true); });
+  }
+  function closeCard() {
+    var c = st.card;
+    if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap);
+    st.card = null;
+    var q = $q('itQ');
+    if (c && c.saved && q) {
+      if (!st.q) { st.q = String(c.id); q.value = st.q; }
+      search(st.q);
+    }
+    if (q) q.focus();
+  }
+  function exitCard() {
+    var c = st.card;
+    if (!c || !c.form) { closeCard(); return; }
+    if (!dirty(c)) { closeCard(); return; }
+    askCard('بعض بيانات هذا الصنف تم تغييرها. الخروج بدون الحفظ؟', closeCard);
+  }
+  function save() {
+    var c = st.card;
+    if (!c || !c.form || c.busy) return;
+    var f = readForm(), bad = validate(f);
+    if (bad) { cmsg(bad, true); return; }
+    var d = c.id ? changed(f, c.orig) : body(f);
+    var oldP = c.orig.public_price === '' ? null : Number(c.orig.public_price), newP = body(f).public_price;
+    if (c.id && d && 'public_price' in d && oldP != null && !c.priceOk) {
+      askCard('لقد قمت بتغيير سعر البيع للجمهور من ' + money(oldP) + ' إلى ' + money(newP) + '. حفظ السعر الجديد؟', function () { c.priceOk = true; save(); });
+      return;
+    }
+    c.priceOk = false; c.busy = true; cmsg('بيحفظ…');
+    var itemReq;
+    if (!c.id) itemReq = ui.call('/items', { method: 'POST', body: d, headers: { Prefer: 'return=representation' } });
+    else if (d) itemReq = ui.call('/items?id=eq.' + Number(c.id), { method: 'PATCH', body: d, headers: { Prefer: 'return=representation' } });
+    else itemReq = Promise.resolve([{ id: c.id }]);
+    itemReq.then(function (rows) {
+      var r = rows && rows[0];
+      if (!r) throw new Error('مفيش صلاحية تعدّل الأصناف');
+      c.id = r.id;
+      var gone = c.origBars.filter(function (b) { return c.bars.indexOf(b) < 0; }), add = c.bars.filter(function (b) { return c.origBars.indexOf(b) < 0; });
+      var p = Promise.resolve();
+      if (gone.length) p = p.then(function () {
+        return ui.call('/item_barcodes?item_id=eq.' + Number(c.id) + '&barcode=in.(' + gone.map(function (b) { return encodeURIComponent(b); }).join(',') + ')', { method: 'DELETE', headers: { Prefer: 'return=representation' } })
+          .then(function (del) { if (!del || del.length !== gone.length) throw new Error('مفيش صلاحية تمسح باركود'); });
+      });
+      if (add.length) p = p.then(function () {
+        return ui.call('/item_barcodes', { method: 'POST', body: add.map(function (b) { return { barcode: b, item_id: Number(c.id) }; }) });
+      });
+      return p;
+    }).then(function () {
+      c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false;
+      c.wrap.querySelector('#itCode').value = c.id;
+      var cp = c.wrap.querySelector('[data-c="moves"]'), cc = c.wrap.querySelector('[data-c="copy"]');
+      if (cp) cp.disabled = false; if (cc) cc.disabled = false;
+      cmsg('اتحفظ ✓');
+    }).catch(function (e) { c.busy = false; cmsg(err(e), true); });
+  }
+  function copyItem() {
+    var c = st.card; if (!c || !c.id) return;
+    var f = readForm();
+    closeCardQuiet();
+    openCard(null, { name_en: f.name_en, name_ar: f.name_ar, category_id: f.category_id === '' ? null : Number(f.category_id), pack_parts: parseNum(f.pack_parts),
+      public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true });
+  }
+  function closeCardQuiet() { var c = st.card; if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap); st.card = null; }
+
+  function moves() {
+    var c = st.card; if (!c || !c.id) return;
+    var parts = parseNum(c.wrap.querySelector('[data-f="pack_parts"]').value) || 1;
+    var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
+    sub.innerHTML = '<div class="it-card"><div class="it-cardbar"><b>حركة الصنف</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
+    c.wrap.appendChild(sub);
+    sub.querySelector('.ag-close').addEventListener('click', function () { c.wrap.removeChild(sub); });
+    ui.call('/v_item_card?item_id=eq.' + Number(c.id) + '&select=business_day,doc_type,qty_units,balance_after&order=at.desc&limit=100').then(function (rows) {
+      rows = rows || [];
+      sub.querySelector('p').outerHTML = rows.length ? '<p class="ag-muted">آخر ' + rows.length + ' حركة، الأحدث فوق (الكمية بالعلب)</p><div class="it-gridwrap"><table class="it-grid it-moves"><thead><tr><th>اليوم</th><th>النوع</th><th>الكمية</th><th>الرصيد بعدها</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          var q = Number(r.qty_units);
+          return '<tr><td dir="ltr">' + esc(r.business_day) + '</td><td>' + esc(DOC[r.doc_type] || r.doc_type) + '</td><td dir="ltr">' + (q < 0 ? '−' : '+') + esc(qtyText(Math.abs(q), parts)) +
+            '</td><td>' + esc(qtyText(r.balance_after, parts)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش حركات للصنف ده.</p>';
+    }).catch(function (e) { sub.querySelector('p').textContent = err(e); });
+  }
+
+  // ------------------------------------------------------------------ الفتح والأحداث
+  function onClick(e) {
+    var b = e.target.closest('[data-act]');
+    if (b) {
+      var a = b.getAttribute('data-act');
+      if (a === 'search') search();
+      else if (a === 'new') openCard(null);
+      else if (a === 'edit') { var r = selected(); if (r) openCard(r.id); else msg('اختار صنف من القايمة الأول', true); }
+      else if (a === 'del') deleteItem();
+      else if (a === 'count') msg('جرد الصنف لسه: بيتبني مع شاشة الجرد.');
+      else if (a === 'exit') ui.closeWindow();
+      return;
+    }
+    var tr = e.target.closest('#itRows tr');
+    if (tr) { st.sel = Number(tr.getAttribute('data-i')); moveSel(0); }
+  }
+  function onDblClick(e) {
+    var tr = e.target.closest('#itRows tr');
+    if (tr) { st.sel = Number(tr.getAttribute('data-i')); openCard(st.rows[st.sel].id); }
+  }
+  function onCardClick(e) {
+    if (!st.card || !st.card.form) return;
+    var t = e.target.closest('[data-tab]'); if (t) { showTab(Number(t.getAttribute('data-tab'))); return; }
+    var rm = e.target.closest('[data-rm]');
+    if (rm) { var c = st.card, b = rm.getAttribute('data-rm'); c.bars = c.bars.filter(function (x) { return x !== b; }); renderBars(); return; }
+    var a = e.target.closest('[data-c]');
+    if (!a) return;
+    var k = a.getAttribute('data-c');
+    if (k === 'save') save(); else if (k === 'exit') exitCard(); else if (k === 'addbar') addBar();
+    else if (k === 'moves') moves(); else if (k === 'copy') copyItem();
+  }
+
+  window.AgzaScreens.items = function (u) {
+    ui = u;
+    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, card: null };
+    u.openWindow('الأصناف', listHtml(), 'items');
+    var b = u.body();
+    b.addEventListener('click', onClick);
+    b.addEventListener('dblclick', onDblClick);
+    b.querySelector('#itOld').addEventListener('change', function (e) { st.old = e.target.checked; if (st.q) search(st.q); });
+    u.win().addEventListener('click', function (e) { if (e.target.closest('.it-cardwrap')) onCardClick(e); });
+    u.win().addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('it-num')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
+    u.win().addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }
+    });
+    var q = b.querySelector('#itQ'); q.focus();
+    msg('اكتب اسم الصنف أو جزء منه، وبعدين Enter');
+  };
+
+  // الكيبورد (نفس اختصارات فارما فلاي): قبل معالج agza.js العام، ولأن الشباك المفتوح بس
+  document.addEventListener('keydown', function (e) {
+    if (!st || !ui) return;
+    var w = ui.win();
+    if (!w || w.getAttribute('data-kind') !== 'items') return;
+    var k = e.key, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (st.card) {
+      if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }
+      else if (k === 'F10') { save(); stop(); }
+      else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }
+      return;
+    }
+    if (k === 'F2') { search(); stop(); }
+    else if (k === 'F3') { openCard(null); stop(); }
+    else if (k === 'F4') { var r = selected(); if (r) openCard(r.id); else msg('اختار صنف من القايمة الأول', true); stop(); }
+    else if (k === 'F5') { deleteItem(); stop(); }
+    else if (k === 'F6') { msg('جرد الصنف لسه: بيتبني مع شاشة الجرد.'); stop(); }
+    else if (k === 'ArrowDown') { moveSel(1); stop(); }
+    else if (k === 'ArrowUp') { moveSel(-1); stop(); }
+    else if (k === 'Enter' && e.target && e.target.id === 'itQ') {
+      // Enter: بحث لو الكلام اتغيّر، ولو هو هو يفتح كارت الصنف المعلّم
+      if (e.target.value.trim() !== st.q || !selected()) search(); else openCard(selected().id);
+      stop();
+    }
+  }, true);
+})();

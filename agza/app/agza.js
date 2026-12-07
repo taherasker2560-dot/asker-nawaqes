@@ -20,7 +20,7 @@
       ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', '', 5], '-',
       ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', '', 0, 'logout']] },
     { name: 'الأصناف', items: [
-      ['برنامج تعريف الأصناف', 'Ctrl+I', 3],
+      ['برنامج تعريف الأصناف', 'Ctrl+I', 3, 'items'],
       { name: 'مجموعات التصنيف', sub: [['الأساسي', '', 3], ['الفرعي', '', 3], ['بدائل الأصناف', '', 3]] },
       ['جرد المخزون', 'Ctrl+U', 3], ['تعديل المخزون', 'Ctrl+B', 3], ['حساب معدل استهلاك صنف', 'Ctrl+J', 3],
       ['عمليات تبادل البضائع', 'Ctrl+K', 3],
@@ -75,6 +75,7 @@
     opts = opts || {};
     var h = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (session && session.token) h.Authorization = 'Bearer ' + session.token;
+    if (opts.headers) Object.keys(opts.headers).forEach(function (k) { h[k] = opts.headers[k]; });   // مثلًا Prefer: return=representation
     return fetch(API + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
         return r.text().then(function (t) {
@@ -187,7 +188,15 @@
   document.addEventListener('click', function (e) { if (!e.target.closest('.ag-menubar')) closeMenus(); });
 
   // ------------------------------------------------------------------ الشبابيك
+  // الشاشات اللي اتبنت: كل شاشة ملف لوحده (agza/app/<اسمها>.js) بتسجّل نفسها في window.AgzaScreens باسمها اللي في البند (الخانة الرابعة)
+  function uiFor() {
+    return { call: call, esc: esc, num: num, when: when, session: session, openWindow: openWindow, closeWindow: closeWindow,
+      body: function () { return $('windows').querySelector('.ag-win-body'); },
+      win: function () { return $('windows').querySelector('.ag-win'); } };
+  }
   function run(it) {
+    var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
+    if (screen) { closeMenus(); screen(uiFor()); return; }
     if (it[2] === 0) {
       if (it[3] === 'logout' || it[3] === 'switch') { logout(it[3] === 'switch' ? 'ادخل باسم المستخدم التاني' : ''); return; }
       if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }

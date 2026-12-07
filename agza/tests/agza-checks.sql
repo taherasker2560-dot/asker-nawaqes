@@ -34,3 +34,20 @@ select tst.fails($$insert into ph.refresh_requests (kind) values ('data')$$, 'pe
 
 reset role;
 select tst.eq((select count(*) from ph.refresh_requests), 2::bigint, 'مفيش طلب اتسجل من الكاشير');
+
+-- شاشة الأصناف (المرحلة 3): الباركود يتمسح من كارت الصنف للمالك والصيدلي، والكاشير لأ
+insert into auth.users (id, username, password_hash, kind) values ('00000000-0000-0000-0000-0000000000b1', 'pharmacist', '-', 'person');
+insert into ph.staff (user_id, branch_id, name, role, can_override_limit) values ('00000000-0000-0000-0000-0000000000b1', 1, 'صيدلي', 'pharmacist', false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+insert into ph.items (name_en) values ('TEST ITEM');
+insert into ph.item_barcodes (barcode, item_id) select b, (select max(id) from ph.items) from unnest(array['1111111', '2222222', '3333333']) b;
+delete from ph.item_barcodes where barcode = '1111111';
+select tst.eq((select count(*) from ph.item_barcodes), 2::bigint, 'المالك مسح باركود من كارت الصنف');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+delete from ph.item_barcodes where barcode = '2222222';
+select tst.eq((select count(*) from ph.item_barcodes), 1::bigint, 'والصيدلي كمان');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+delete from ph.item_barcodes where barcode = '3333333';
+reset role;
+select tst.eq((select count(*) from ph.item_barcodes), 1::bigint, 'والكاشير لأ: الباركود فضل');
