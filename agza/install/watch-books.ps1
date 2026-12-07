@@ -39,8 +39,17 @@ if ($prog.Count -and -not $busy) {
     Log 'تحديث البرنامج (git pull)'
     $r = Invoke-Exe $Git ('-C ' + (Q $Web) + ' pull --ff-only')
     if ($r.Code -ne 0) { throw ('git pull: ' + ($r.Err + $r.Out).Trim()) }
+    $before = "$(Invoke-Sql 'asker' 'select count(*) from ph.schema_migrations')".Trim()
     Invoke-Migrations 'asker'
     Invoke-Sql 'asker' "notify pgrst, 'reload schema'" | Out-Null
+    # PostgREST على الويندوز مابيسمعش الـ notify (اتجرّب 2026-12-07: دالة جديدة فضلت 404 بعده)، فلو اتطبق تعديل جديد بنقومه من الأول
+    # عشان يقرا الدوال والجداول الجديدة (ثانيتين من غير API)
+    if ("$(Invoke-Sql 'asker' 'select count(*) from ph.schema_migrations')".Trim() -ne $before) {
+      Stop-Ours 'postgrest'
+      for ($i = 0; $i -lt 20 -and (Test-Port $ApiPort); $i++) { Start-Sleep -Milliseconds 250 }
+      Start-Api
+      Log 'PostgREST اتقام من الأول عشان يقرا التعديلات الجديدة'
+    }
     $sha = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' log -1 --format=%h·%cd --date=format:%Y-%m-%d_%H:%M')).Out.Trim()
     $res = 'تم: النسخة ' + $sha
   } catch { $res = 'فشل: ' + $_.Exception.Message }

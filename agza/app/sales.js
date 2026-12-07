@@ -40,6 +40,7 @@
     if (!u) return '0';
     if (u < 0 || p <= 1) return String(Math.round(u / p * 100) / 100);
     const packs = Math.floor(u / p), rem = Math.round((u - packs * p) * 100) / 100;
+    if (!packs) return rem + ' ' + (unit || 'وحدة');           // من غير علبة كاملة: «1 شريط» مش «0 و1 شريط»
     return packs + (rem ? ' و' + rem + ' ' + (unit || 'وحدة') : '');
   }
 
