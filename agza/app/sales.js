@@ -1,0 +1,862 @@
+/* أجزا، المرحلة 3 (2026-12-07): «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R): نسخة من شاشة فارما فلاي على دفتر أجزا.
+   الجدول بأعمدة فارما فلاي، والكتابة في خانة «الكود» على طول: كود أو باركود + Enter ينزّل الصنف، واسم + Enter يفتح «بحث عن صنف».
+   المفاتيح بمكانها على الكيبورد (فالعربي شغال): + الكمية والأجزاء، − حذف صنف، * أصناف سريعة البيع، / مبيعات غير مكودة، F2 خصم،
+   C نقدي، R آجل، S حفظ، M مذكرة، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة.
+   الصنف اللي ليه أكتر من صلاحية عليها رصيد: بيسأل «اختار الصلاحية» (Esc = الأقرب). «سعر متغيّر» و«أصناف متنوعة»: بيسأل عن السعر.
+   الحفظ: ph.post_sale / ph.post_sale_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). القيمة على الشاشة
+   بنفس حساب الدفتر (ph.line_value) بالقروش. الفواتير المفتوحة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const MAX_BILLS = 9;
+  const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
+  let ui = null;
+  let kind = 'sale';            // 'sale' | 'return'
+  let books = null, booksUser = null;
+  let sel = -1;                 // السطر المختار في الفاتورة اللي قدامه
+  let pops = [];                // الشبابيك الصغيرة المفتوحة فوق الشاشة (آخر واحد فوق)
+  let adding = 0, saving = false, misc = null, msgT = 0;
+
+  // ------------------------------------------------------------------ أدوات
+  const esc = (s) => ui.esc(s);
+  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const numText = (s) => ascii(s).replace('٫', '.').replace(/,/g, '.').trim();
+  const num = (s) => { const t = numText(s); return t === '' ? 0 : Number(t); };
+  const isNum = (s) => /^-?\d{0,7}(\.\d{0,3})?$/.test(numText(s)) && !Number.isNaN(num(s));
+  const clean = (s) => ascii(s).replace(/[,()*"\\%_.:]/g, '').trim();     // اللي بيبوّظ فلتر PostgREST أو LIKE
+  const cents = (x) => Math.round(Number(x || 0) * 100);
+  const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);         // قروش → «12.50»
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const mmyy = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
+  const uuid = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const r = (window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(new Uint8Array(16)) : Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    r[6] = (r[6] & 15) | 64; r[8] = (r[8] & 63) | 128;
+    const h = Array.from(r, (b) => (b + 256).toString(16).slice(1)).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  };
+  function qtyText(units, parts, unit) {
+    const u = Number(units || 0), p = Number(parts || 1);
+    if (!u) return '0';
+    if (u < 0 || p <= 1) return String(Math.round(u / p * 100) / 100);
+    const packs = Math.floor(u / p), rem = Math.round((u - packs * p) * 100) / 100;
+    return packs + (rem ? ' و' + rem + ' ' + (unit || 'وحدة') : '');
+  }
+
+  // قيمة السطر زي الدفتر (ph.line_value): العلبة بسعرها، والوحدة = سعر العلبة ÷ عددها مقرّب لأقرب 5 قروش. بالقروش عشان الكسور
+  const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
+  const lineCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
+  const need = (l) => (l.packs || 0) * l.parts + (l.units || 0);
+  const grossC = (b) => b.lines.reduce((s, l) => s + lineCents(l), 0);
+  const dueC = (b) => grossC(b) - (kind === 'return' ? 0 : cents(b.disc));
+  const avail = (l) => (l.batch ? (l.batches.find((x) => x.id === l.batch) || { q: 0 }).q : l.batches.reduce((s, x) => s + x.q, 0));
+  const over = (l) => kind === 'sale' && l.track && !l.noStock && need(l) > avail(l);
+
+  // ------------------------------------------------------------------ الفواتير المفتوحة
+  const newBill = () => ({ uuid: uuid(), lines: [], disc: 0, cust: null, note: '', rx: null });
+  const user = () => (ui && ui.session && ui.session.username) || '';
+  const lsKey = () => 'agza.bills.' + user();
+  function loadBooks() {
+    let b = null;
+    try { b = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { b = null; }
+    const ok = (x) => (x && Array.isArray(x.bills) && x.bills.length ? { bills: x.bills, cur: clamp(Number(x.cur) || 0, 0, x.bills.length - 1) } : { bills: [newBill()], cur: 0 });
+    booksUser = user();
+    return { sale: ok(b && b.sale), return: ok(b && b.return) };
+  }
+  function keep() { try { localStorage.setItem(lsKey(), JSON.stringify(books)); } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ } }
+  const book = () => books[kind];
+  const bill = () => { const k = book(); k.cur = clamp(k.cur, 0, k.bills.length - 1); return k.bills[k.cur]; };
+  const chosen = () => { const n = bill().lines.length; return !n ? -1 : sel < 0 || sel >= n ? n - 1 : sel; };
+  // أي تغيير في السطور بيشيل الخصم (زي السيستم): الخصم اتحسب على فاتورة تانية
+  function changed(keepDisc) {
+    const b = bill();
+    if (!keepDisc && b.disc) { b.disc = 0; flash('الخصم اتشال: دوس F2 تاني لو عاوزه', true); }
+    keep();
+    render();
+  }
+  // الفواتير الفاضية اللي مش قدامه بتتشال
+  function prune() {
+    const bk = book(), cur = bk.bills[bk.cur];
+    bk.bills = bk.bills.filter((x) => x === cur || x.lines.length || x.cust || x.note);
+    bk.cur = Math.max(0, bk.bills.indexOf(cur));
+  }
+  // Ctrl+S على شاشة البيع نفسها: الفاتورة المفتوحة اللي بعدها (1 ← 2 ← 3 ← 1)، وعلى الأخيرة وفيها حاجة: فاتورة جديدة
+  function nextBill() {
+    const bk = book();
+    if (bk.cur < bk.bills.length - 1) bk.cur += 1;
+    else if (bill().lines.length) {
+      if (bk.bills.length >= MAX_BILLS) { flash('أقصى عدد فواتير مفتوحة ' + MAX_BILLS + ': احفظ أو الغي واحدة', true); return; }
+      bk.bills.push(newBill()); bk.cur = bk.bills.length - 1;
+    } else if (bk.bills.length > 1) bk.cur = 0;
+    else { home(); return; }
+    prune(); sel = -1; keep(); render(); home();
+  }
+  function stepBill(n) {
+    const bk = book();
+    if (bk.bills.length < 2) return;
+    bk.cur = (bk.cur + n + bk.bills.length) % bk.bills.length;
+    prune(); sel = -1; keep(); render(); home();
+  }
+
+  // ------------------------------------------------------------------ الشاشة
+  const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'sales' || w.getAttribute('data-kind') === 'returns'); };
+  const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
+  const codeBox = () => $q('#saCode');
+  function html() {
+    const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
+    return '<div class="sa">' +
+      '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-title"></span><span class="sa-bill"></span></div>' +
+      '<div class="sa-grid"><table>' +
+        '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
+        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th class="sa-x">خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
+        '<tbody class="sa-rows"></tbody>' +
+        '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"></td><td colspan="7"></td></tr></tbody>' +
+      '</table></div>' +
+      '<p class="sa-msg" role="status"></p>' +
+      '<div class="sa-hints">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div>' +
+      '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
+      '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('S', 'S', 'حفظ') +
+        k('M', 'M', 'مذكرة') + k('F2', 'F2', 'خصم') + k('X', 'Shift+X', 'إلغاء العملية') + '</div>' +
+      '<div class="sa-pops"></div></div>';
+  }
+  function open(k) {
+    kind = k;
+    if (!books || booksUser !== user()) {
+      books = loadBooks();
+      // الفواتير اللي فضلت مفتوحة من قبل: أسعارها وموجودها من الدفتر دلوقتي
+      books.sale.bills.concat(books.return.bills).forEach((b) => {
+        if (b.lines.length) refresh(b).then((n) => { if (n) { keep(); render(); flash('أسعار في فاتورة مفتوحة اتحدّثت من الدفتر', true); } });
+      });
+    }
+    pops = []; sel = -1;
+    ui.openWindow(k === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات', html(), k === 'return' ? 'returns' : 'sales');
+    const body = ui.body();
+    body.addEventListener('click', onClick);
+    body.addEventListener('dblclick', onDbl);
+    body.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode]')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
+    render();
+    home();
+    if (k === 'return' && ui.session && ui.session.role === 'cashier') flash('المرتجع للصيدلي أو المدير أو المالك: الكاشير مايسجلش مرتجع', true);
+  }
+  function xCell(l) {
+    if (l.noStock || !l.track || kind === 'return') return '';
+    const many = l.batches.length > 1;
+    if (l.x) return many ? '<button type="button" class="sa-link" data-x>' + mmyy(l.x) + '</button>' : mmyy(l.x);
+    return many ? '<button type="button" class="sa-link" data-x>الأقرب</button>' : '';
+  }
+  function render() {
+    if (!ui || !isMine()) return;
+    const b = bill(), ret = kind === 'return', ci = chosen();
+    const root = $q('.sa');
+    root.classList.toggle('ret', ret);
+    $q('.sa-h').textContent = ret ? 'مرتجعات' : 'مبيعات';
+    $q('.sa-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
+    const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
+    if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    if (b.note) info.push('<span>فيها مذكرة</span>');
+    $q('.sa-bill').innerHTML = info.join('<i>·</i>');
+    $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
+      '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
+      '<td class="sa-name"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
+      '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp"' : '') + '>' + n2(cents(l.price)) + '</td>' +
+      '<td class="sa-x">0</td><td dir="ltr" data-c="x">' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
+    $q('.sa-n').textContent = String(b.lines.length + 1);
+    drawInfo(b, ci);
+    const g = grossC(b), d = ret ? 0 : cents(b.disc);
+    $q('.sa-total small').textContent = ret ? 'إجمالي المرتجع' : 'الإجمالي';
+    $q('.sa-total strong').textContent = n2(g - d);
+    $q('.sa-sub').innerHTML = d ? '<span>' + (d > 0 ? 'خصم' : 'زيادة') + '</span> <b dir="ltr">' + n2(Math.abs(d)) + '</b> <span>' + (d > 0 ? 'من' : 'على') + '</span> <b dir="ltr">' + n2(g) + '</b>' : '';
+    $q('.sa-cash').textContent = ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
+    $q('.sa-credit').textContent = ret ? 'مرتجع آجل' : 'مبيعات آجلة';
+    const on = $q('.sa-rows tr.on');
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+  }
+  // المربع المنقّط: اسم السطر المختار، الموجود، له تاريخ، الأجزاء (زي «الكمية / له تاريخ / الأجزاء» في فارما فلاي)
+  function drawInfo(b, ci) {
+    const box = $q('.sa-info'), l = b.lines[ci];
+    if (!l) { box.innerHTML = '<p class="ag-muted">اكتب كود الصنف أو اسمه في خانة الكود، وEnter.</p>'; return; }
+    const facts = [];
+    if (l.track && !l.noStock) {
+      facts.push('<span>الموجود <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>');
+      facts.push('<span>له تاريخ <b>' + (l.batches.some((x) => x.x) ? 'نعم' : 'لا') + '</b></span>');
+    }
+    facts.push('<span>الأجزاء <b>' + esc(l.parts) + '</b></span>');
+    if (kind === 'sale' && l.track && !l.noStock) facts.push('<span>الباقي بعد البيعة <b dir="ltr">' + esc(qtyText(l.onhand - need(l), l.parts, l.unit)) + '</b></span>');
+    const warn = [];
+    if (over(l)) warn.push('<span class="ag-err">الكمية أكتر من الموجود</span>');
+    if (l.ctrl && kind === 'sale') warn.push('<span class="sa-note">صنف جدول: هيتطلب اسم المريض والدكتور</span>');
+    if (l.noStock) warn.push('<span class="sa-note">مبيعات غير مكودة: من غير حركة مخزون</span>');
+    box.innerHTML = '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
+      '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
+  }
+  function flash(t, bad) {
+    const m = ui && isMine() && $q('.sa-msg');
+    if (!m) return;
+    m.textContent = t || '';
+    m.className = 'sa-msg' + (bad ? ' ag-err' : t ? ' ag-ok' : '');
+    clearTimeout(msgT);
+    if (t) msgT = setTimeout(() => { if (m.textContent === t) { m.textContent = ''; m.className = 'sa-msg'; } }, bad ? 9000 : 15000);
+  }
+  // المؤشر دايمًا في خانة الكود (الاسكانر بيكتب فيها)، إلا لو فيه شباك مفتوح
+  function home() {
+    if (!ui || !isMine() || pops.length) return;
+    const c = codeBox();
+    if (c && document.activeElement !== c) c.focus({ preventScroll: true });
+  }
+  function onClick(e) {
+    if (e.target.closest('.sa-shade')) return;
+    const k = e.target.closest('[data-key]');
+    if (k) {
+      const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
+      if (f) f();
+      return;
+    }
+    const tr = e.target.closest('.sa-rows tr[data-i]');
+    if (tr) {
+      sel = Number(tr.getAttribute('data-i'));
+      render();
+      const l = bill().lines[sel];
+      if (e.target.closest('[data-x]') && l) { openExp(l); return; }
+    }
+    if (!pops.length && !e.target.closest('input, textarea, button, select')) home();
+  }
+  function onDbl(e) {
+    if (e.target.closest('.sa-shade')) return;
+    const tr = e.target.closest('.sa-rows tr[data-i]');
+    if (tr && !e.target.closest('[data-x]')) { sel = Number(tr.getAttribute('data-i')); openParts(); }
+  }
+  function move(n) {
+    const len = bill().lines.length;
+    if (!len) return;
+    sel = clamp(chosen() + n, 0, len - 1);
+    render();
+  }
+
+  // ------------------------------------------------------------------ الشبابيك الصغيرة
+  function popup(name, title, inner, wide) {
+    const host = $q('.sa-pops');
+    const shade = document.createElement('div');
+    shade.className = 'sa-shade';
+    shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '" data-name="' + name + '">' +
+      '<div class="sa-popbar"><b>' + esc(title) + '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
+    host.appendChild(shade);
+    const w = shade.firstChild;
+    const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
+    w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = pops.indexOf(p);
+    if (i < 0) return;
+    pops.splice(i, 1);
+    p.shade.remove();
+    home();
+    setTimeout(home, 0);
+  }
+  const top = () => pops[pops.length - 1];
+  const field = (label, attr, value, cls) => '<label class="sa-f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><input ' + attr + ' type="text" autocomplete="off" value="' + esc(value == null ? '' : value) + '"></label>';
+  const numField = (label, attr, value, cls) => field(label, attr + ' inputmode="decimal" dir="ltr"', value, cls);
+  const shown = (label, attr, cls) => '<div class="sa-f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><output ' + attr + ' dir="ltr"></output></div>';
+  const acts = (ok, other) => '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>' + ok + '</button>' +
+    (other == null ? '<button type="button" class="it-btn it-soft" data-close>خروج</button>' : other) + '</div>';
+  const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
+  const nameOut = (l) => '<div class="sa-f"><span>اسم الصنف</span><output dir="auto">' + esc(l.name) + '</output></div>';
+
+  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
+  function ask(text, yes) {
+    const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft sa-ok" data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.onclick = () => close(p);
+    n.focus();
+    p.key = (c) => {
+      if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (c === 'KeyY') { y.click(); return true; }
+      if (c === 'KeyN') { n.click(); return true; }
+      if (c === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+  }
+
+  // «بحث عن صنف»: بداية الاسم (عربي أو إنجليزي)، وF3 «البحث في وسط الاسم»؛ الأسهم تختار وEnter ينزّل الصنف
+  function fetchNames(q, mid) {
+    const ts = q.split(/\s+/).map(clean).filter(Boolean).slice(0, 6);
+    if (!ts.length) return Promise.resolve([]);
+    const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
+    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101');
+  }
+  function openSearch(text, auto) {
+    let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
+    const p = popup('search', 'بحث عن صنف',
+      '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
+      '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const input = p.q('#saQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid');
+    const mark = () => {
+      Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
+      const on = body.children[at];
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    const draw = () => {
+      const q = input.value.trim();
+      count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
+      body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
+        '<td class="sa-name"><span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
+        '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
+      mark();
+    };
+    const take = (i) => { const r = list[i]; if (!r) return; close(p); addCode(String(r.id)); };
+    const run = () => {
+      clearTimeout(timer);
+      typed = false;
+      const q = input.value.trim(), my = ++seq;
+      if (!clean(q)) { list = []; at = 0; loading = false; draw(); return; }
+      loading = true;
+      count.textContent = 'بدوّر…';
+      fetchNames(q, mid).then((rows) => {
+        if (my !== seq || pops.indexOf(p) < 0) return;
+        loading = false; list = rows || []; at = 0; draw();
+        if (wantEnter) { wantEnter = false; if (list.length === 1) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
+      }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
+    };
+    input.addEventListener('input', () => { moved = false; typed = true; clearTimeout(timer); timer = setTimeout(run, 200); });
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); moved = true; mark(); input.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); midB.classList.toggle('on', mid); moved = false; run(); input.focus(); };
+    midB.onclick = toggle;
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
+      if (c === 'F3') { toggle(); return true; }
+      if (c !== 'Enter') return false;
+      const q = ascii(input.value).trim();
+      if (/^\d+$/.test(q)) { close(p); addCode(q); return true; }          // كود أو باركود اتكتب في البحث
+      if (typed) { wantEnter = true; run(); return true; }               // Enter قبل ما البحث يبدأ: يبدأ دلوقتي، والنتيجة تتاخد لما توصل
+      if (loading) { wantEnter = true; return true; }
+      if (list.length === 1 || (moved && list.length)) take(at);
+      else if (list.length) { moved = true; mark(); }                    // أول Enter بيدخل القايمة، والتانية بتاخد
+      return true;
+    };
+    input.value = text || '';
+    if (text) run();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  // ------------------------------------------------------------------ نزول الصنف
+  function lineOf(it) {
+    const bs = (it.batches || []).map((x) => ({ id: x.batch_id, x: x.expiry || null, q: Number(x.qty) || 0 }));
+    const one = bs.length === 1 ? bs[0] : null;
+    const pass = !!it.pass_through;
+    return {
+      id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), byUnit: it.sell_by_unit !== false,
+      unit: it.unit_name || 'شريط', price: Number(it.price || 0), vp: !!it.variable_price, pass,
+      track: it.track_stock !== false && !pass, ctrl: !!it.is_controlled, onhand: Number(it.onhand || 0),
+      batches: pass ? [] : bs, batch: one && !pass ? one.id : null, x: one && !pass ? one.x : null, packs: 1, units: 0, noStock: pass
+    };
+  }
+  async function fetchItem(code) {
+    adding += 1;
+    try { return await ui.call('/rpc/pos_item', { method: 'POST', body: { q: String(code) } }); } finally { adding -= 1; }
+  }
+  // أسعار السطور من الدفتر تاني (فاتورة فضلت مفتوحة من قبل، أو السعر اتغيّر في الكارت): الإجمالي على الشاشة = اللي الدفتر هيحسبه.
+  // بيرجّع كام سطر سعره اتغيّر
+  async function refresh(b) {
+    const ids = Array.from(new Set(b.lines.filter((l) => !l.noStock).map((l) => l.id)));
+    let n = 0;
+    for (const id of ids) {
+      let it = null;
+      try { it = await fetchItem(String(id)); } catch (e) { continue; }
+      if (!it) continue;
+      const f = lineOf(it);
+      b.lines.forEach((l) => {
+        if (l.id !== id || l.noStock) return;
+        if (!l.vp && cents(l.price) !== cents(f.price)) { l.price = f.price; n += 1; }
+        l.onhand = f.onhand; l.batches = f.batches; l.ctrl = f.ctrl;
+        if (l.batch && !f.batches.some((x) => x.id === l.batch)) { l.batch = null; l.x = null; }
+      });
+    }
+    return n;
+  }
+  async function addCode(code) {
+    const b = bill(), k = kind;
+    let it = null;
+    try { it = await fetchItem(code); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
+    if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى: مايتباعش', true); return; }
+    if (it.price == null && !it.variable_price && !it.pass_through) { flash(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)', true); return; }
+    const l = lineOf(it);
+    b.lines.push(l);
+    if (b === bill() && k === kind) sel = b.lines.length - 1;
+    changed();
+    const g = $q('.sa-grid');
+    if (g) g.scrollTop = g.scrollHeight;
+    // اللي فارما فلاي بيسأل عنه: الصلاحية لو أكتر من واحدة، وبعدها السعر للصنف «سعر متغيّر»
+    const then = () => { if (l.vp || l.pass) openPrice(l); };
+    if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then); else then();
+  }
+  // «اختار الصلاحية»: الصلاحيات اللي عليها رصيد في مكان البيع، الأقرب الأول؛ Esc = الأقرب (الدفتر بيختار)
+  function openExp(l, then) {
+    let at = Math.max(0, l.batches.findIndex((x) => x.id === l.batch));
+    const p = popup('exp', 'اختار الصلاحية', nameOut(l) +
+      '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
+      l.batches.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc = الأقرب صلاحية</span></div>');
+    const rows = p.w.querySelectorAll('tbody tr');
+    const mark = () => Array.prototype.forEach.call(rows, (tr, i) => tr.classList.toggle('on', i === at));
+    const done = (x) => { l.batch = x ? x.id : null; l.x = x ? x.x : null; close(p); changed(true); if (then) then(); };
+    p.w.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) done(l.batches[Number(tr.getAttribute('data-k'))]); });
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, l.batches.length - 1); mark(); return true; }
+      if (c === 'Enter') { done(l.batches[at]); return true; }
+      return false;
+    };
+    p.esc = () => done(null);
+    mark();
+    p.w.setAttribute('tabindex', '-1');
+    p.w.focus();
+  }
+  // «أدخل سعر البيع للصنف» («سعر متغيّر» و«أصناف متنوعة»)، وسعر الكارت جاهز
+  function openPrice(l) {
+    const p = popup('price', 'أدخل سعر البيع للصنف', nameOut(l) + numField(l.parts > 1 ? 'سعر العلبة' : 'السعر', 'data-p', l.price ? n2(cents(l.price)) : '', 'big') + acts('موافق (Enter)'));
+    const box = p.q('[data-p]');
+    const ok = () => {
+      if (!isNum(box.value) || !(num(box.value) > 0)) { p.err('اكتب السعر'); focusSel(box); return; }
+      const v = num(box.value), b = bill();
+      close(p);
+      let n = 0;
+      b.lines.forEach((o) => { if (o === l || (o.id === l.id && o.vp && !o.noStock)) { o.price = v; n += 1; } });
+      changed();
+      if (n > 1) flash('السعر ده اتطبق على كل سطور الصنف في الفاتورة');
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+
+  // ------------------------------------------------------------------ مفاتيح الشاشة
+  // «تغيير الكمية ـ الوحدة» (+): الأجزاء الأول (1 جاهز) وبعدين العبوات، وقيمتهم
+  function openParts() {
+    const b = bill(), i = chosen(), l = b.lines[i];
+    if (!l) { flash('ضيف صنف الأول', true); return; }
+    const parts = l.parts > 1 && l.byUnit;
+    const p = popup('parts', 'تغيير الكمية ـ الوحدة', nameOut(l) +
+      '<div class="sa-two">' + numField('أجزاء', 'data-w' + (parts ? '' : ' readonly'), parts ? 1 : 0, 'big') + numField('العبوات', 'data-q', parts ? 0 : (l.packs || 1), 'big') + '</div>' +
+      shown('بالقيمة', 'data-v', 'big') + acts('موافق (Enter)'));
+    const w = p.q('[data-w]'), q = p.q('[data-q]'), out = p.q('[data-v]');
+    const worth = () => { out.textContent = n2(Math.round(num(q.value) * cents(l.price) + num(w.value) * unitCents(l))); p.err(''); };
+    w.addEventListener('input', worth);
+    q.addEventListener('input', worth);
+    const ok = () => {
+      if (!isNum(w.value) || !isNum(q.value)) { p.err('اكتب أرقام بس'); return; }
+      let packs = num(q.value), units = parts ? num(w.value) : 0;
+      if (packs < 0 || units < 0 || !Number.isInteger(packs) || !Number.isInteger(units)) { p.err('الكمية أرقام صحيحة من غير سالب'); return; }
+      if (units >= l.parts) { packs += Math.floor(units / l.parts); units %= l.parts; }
+      if (!packs && !units) { p.err('اكتب الكمية'); return; }
+      close(p);
+      l.packs = packs; l.units = units;
+      changed();
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c === 'ArrowDown' && parts) { focusSel(q); return true; }
+      if (c === 'ArrowUp' && parts) { focusSel(w); return true; }
+      if (c === 'Enter') { ok(); return true; }
+      return false;
+    };
+    worth();
+    focusSel(parts ? w : q);
+    if (!parts && l.parts > 1) p.err('الصنف ده مابيتباعش بالـ' + l.unit);
+  }
+  // «حذف صنف» (−): رقم صف الصنف، و1 جاهز زي فارما فلاي
+  function openRemove() {
+    const b = bill(), n = b.lines.length;
+    if (!n) return;
+    const p = popup('remove', 'حذف صنف', numField('ادخل رقم صف الصنف المراد ازالته', 'data-n', 1, 'big') + acts('OK', '<button type="button" class="it-btn it-soft" data-close>Cancel</button>'));
+    const box = p.q('[data-n]');
+    const ok = () => {
+      const k = num(box.value);
+      if (!Number.isInteger(k) || k < 1 || k > n) { p.err('رقم الصف من 1 لـ ' + n); focusSel(box); return; }
+      close(p);
+      b.lines.splice(k - 1, 1);
+      sel = -1;
+      changed();
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+  function openQuick() { flash('أصناف سريعة البيع لسه: بتتبني مع «أعدادات الأصناف سريعة البيع» (الأصناف ← عمليات أخرى)', true); }
+  // «مبيعات غير مكودة» (/): الكمية وسعر الوحدة، وبتنزل سطر على «أصناف متنوعة» (الكود 1) من غير حركة مخزون
+  async function openUncoded() {
+    if (!misc) {
+      try { misc = await fetchItem('1'); } catch (e) { flash(e.message, true); return; }
+      if (!misc || !misc.pass_through) { misc = null; flash('مفيش «أصناف متنوعة» (الكود 1) في الدفتر', true); return; }
+    }
+    const p = popup('uncoded', 'مبيعات غير مكودة', '<div class="sa-two">' + numField('الكمية', 'data-q', 1, 'big') + numField('سعر الوحدة', 'data-p', '', 'big') + '</div>' + acts('موافق'));
+    const q = p.q('[data-q]'), price = p.q('[data-p]');
+    const ok = () => {
+      const n = num(q.value), v = num(price.value);
+      if (!isNum(q.value) || !Number.isInteger(n) || n < 1) { p.err('الكمية رقم صحيح'); focusSel(q); return; }
+      if (!isNum(price.value) || !(v > 0)) { p.err('اكتب السعر'); focusSel(price); return; }
+      close(p);
+      const l = lineOf(misc);
+      l.packs = n; l.price = v;
+      bill().lines.push(l);
+      sel = bill().lines.length - 1;
+      changed();
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      if (document.activeElement === q) focusSel(price); else ok();
+      return true;
+    };
+    focusSel(price);
+  }
+  // خانتين الخصم (F2، وجوه شباك الآجل): نسبة أو قيمة، واللي يتكتب في واحدة يفضّي التانية. بالسالب = «زيادة» زي فارما فلاي
+  const discFields = (b) => '<div class="sa-two">' + numField('نسبة الخصم', 'data-pc', '') + numField('الخصم بالقيمة', 'data-am', b.disc ? n2(cents(b.disc)) : '') + '</div>';
+  function discBind(p, b, changedFn) {
+    const pc = p.q('[data-pc]'), am = p.q('[data-am]');
+    let touched = false;
+    pc.addEventListener('input', () => { touched = true; am.value = ''; changedFn(); });
+    am.addEventListener('input', () => { touched = true; pc.value = ''; changedFn(); });
+    return {
+      pc, am, touched: () => touched,
+      // الخصم بالقروش (موجب = خصم، سالب = زيادة)، أو null لو الكتابة غلط
+      value() {
+        if (!touched) return cents(b.disc);
+        if (pc.value.trim()) return isNum(pc.value) ? Math.round(grossC(b) * num(pc.value) / 100) : null;
+        return isNum(am.value) ? cents(num(am.value)) : null;
+      }
+    };
+  }
+  function openDiscount() {
+    const b = bill();
+    if (kind === 'return') { flash('مفيش خصم على المرتجع', true); return; }
+    if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
+    const p = popup('disc', 'خصم', discFields(b) + '<p class="sa-tip">بالسالب = زيادة على الفاتورة</p>' + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
+    const out = p.q('[data-v]');
+    let d = null;
+    const worth = () => { const v = d.value(); out.textContent = v == null ? '—' : n2(grossC(b) - v); p.err(''); };
+    d = discBind(p, b, worth);
+    const ok = () => {
+      const v = d.value();
+      if (v == null) { p.err('اكتب أرقام بس'); return; }
+      if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
+      close(p);
+      b.disc = v / 100;
+      changed(true);
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => {
+      const a = document.activeElement;
+      if (c === 'ArrowDown' && a === d.pc) { focusSel(d.am); return true; }   // زي فارما فلاي: ↓ من النسبة للقيمة، ↑ ترجع
+      if (c === 'ArrowUp' && a === d.am) { focusSel(d.pc); return true; }
+      if (c !== 'Enter') return false;
+      if (a === d.pc && !d.pc.value.trim()) focusSel(d.am); else ok();       // «F2، Enter» يروح للقيمة
+      return true;
+    };
+    worth();
+    focusSel(d.pc);
+  }
+  // «مبيعات نقدية» (C): القيمة، والمدفوع (جاهز ومتعلّم)، والباقي؛ Enter يحفظ
+  function openCash() {
+    const b = bill();
+    if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
+    const ret = kind === 'return', due = dueC(b);
+    const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
+      (ret ? '' : numField('المدفوع', 'data-paid', n2(due), 'huge') + shown('الباقى', 'data-rest', 'huge')) + acts('Ok (Enter)'));
+    const paid = p.q('[data-paid]'), rest = p.q('[data-rest]');
+    p.q('[data-v]').textContent = n2(due);
+    const worth = () => {
+      if (!paid) return;
+      const r = isNum(paid.value) ? cents(num(paid.value)) - due : null;
+      rest.textContent = r == null ? '—' : n2(r);
+      rest.classList.toggle('short', r != null && r < 0);
+      p.err('');
+    };
+    if (paid) paid.addEventListener('input', worth);
+    const ok = () => {
+      let change = 0;
+      if (paid) {
+        if (!isNum(paid.value)) { p.err(/^\d{6,}$/.test(numText(paid.value)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس'); focusSel(paid); return; }
+        change = cents(num(paid.value)) - due;
+        if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)'); focusSel(paid); return; }
+      }
+      close(p);
+      save({ how: 'cash', paid: due, change });
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    worth();
+    focusSel(paid || p.q('[data-ok]'));
+  }
+  // العميل: بكوده بالظبط، أو بجزء من اسمه أو رقم تليفونه
+  const CUST = 'id,name,phone,credit_limit,balance,active';
+  const custOf = (r) => ({ id: r.id, name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0, balance: Number(r.balance) || 0, active: r.active !== false });
+  function findCustomers(q, byCode) {
+    const t = ascii(q).trim();
+    if (byCode) return /^\d{1,15}$/.test(t) ? ui.call('/v_customer_pick?select=' + CUST + '&id=eq.' + t).then((r) => (r || []).map(custOf)) : Promise.resolve([]);
+    const ts = t.split(/\s+/).map(clean).filter(Boolean).slice(0, 5);
+    if (!ts.length) return Promise.resolve([]);
+    const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12').then((r) => (r || []).map(custOf));
+  }
+  // «مبيعات آجلة» (R): العميل بكوده أو اسمه، حسابه قبل وبعد، والمدفوع دلوقتي، والخصم، وملاحظة
+  function openCredit() {
+    const b = bill();
+    if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
+    const ret = kind === 'return';
+    let cust = b.cust, hits = [], at = 0, seq = 0, timer = 0;
+    const p = popup('credit', ret ? 'مرتجع آجل' : 'مبيعات آجلة',
+      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.id : '') + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + '</div>' +
+      '<div class="sa-hits hidden"></div>' +
+      (ret ? '' : field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + discFields(b)) +
+      '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
+      '<table class="sa-acct"><tbody><tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
+      '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr></tbody></table>' + acts('حفظ'), true);
+    const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.sa-hits'), okB = p.q('[data-ok]');
+    let d = null;
+    const dueNow = () => { const v = d ? d.value() : 0; return grossC(b) - (v == null ? 0 : v); };
+    const worth = () => {
+      const due = ret ? grossC(b) : dueNow(), given = paid && isNum(paid.value) ? cents(num(paid.value)) : 0;
+      p.q('[data-v]').textContent = n2(due);
+      const before = cust ? cents(cust.balance) : null, after = cust ? before + (ret ? -due : due - given) : null;
+      p.q('[data-before]').textContent = cust ? n2(before) : '—';
+      p.q('[data-rest]').textContent = n2(ret ? due : due - given);
+      p.q('[data-after]').textContent = cust ? n2(after) : '—';
+      p.q('[data-limit]').textContent = cust ? (cust.limit ? n2(cents(cust.limit)) : 'مفيش حد') : '—';
+      p.err(cust && !ret && cust.limit && after > cents(cust.limit) ? 'هيعدّي الحد بالفاتورة دي' : '');
+    };
+    if (!ret) d = discBind(p, b, worth);
+    const hide = () => { hits = []; list.classList.add('hidden'); list.innerHTML = ''; };
+    const choose = (c) => {
+      if (!c.active) { p.err('العميل ده ملغى'); return; }
+      cust = c; code.value = c.id; name.value = c.name; hide(); worth();
+      focusSel(paid || okB);
+    };
+    const showHits = () => {
+      list.classList.toggle('hidden', !hits.length);
+      list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.id) + '</bdi>' + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
+    };
+    code.addEventListener('input', () => { cust = null; hide(); worth(); });
+    name.addEventListener('input', () => {
+      cust = null; at = 0; clearTimeout(timer); worth();
+      const q = name.value.trim(), my = ++seq;
+      if (q.length < 2) { hide(); return; }
+      timer = setTimeout(() => findCustomers(q).then((r) => { if (my === seq) { hits = r; showHits(); } }).catch((e) => p.err(e.message)), 200);
+    });
+    if (paid) paid.addEventListener('input', worth);
+    list.addEventListener('click', (e) => { const x = e.target.closest('[data-h]'); if (x) choose(hits[Number(x.getAttribute('data-h'))]); });
+    const ok = () => {
+      if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
+      const v = d ? d.value() : 0;
+      if (v == null) { p.err('الخصم أرقام بس'); return; }
+      if (!ret && v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
+      const due = ret ? grossC(b) : grossC(b) - v;
+      let given = 0;
+      if (paid) {
+        if (paid.value.trim() && !isNum(paid.value)) { p.err('اكتب المدفوع أرقام بس'); focusSel(paid); return; }
+        given = cents(num(paid.value));
+        if (given < 0) { p.err('المدفوع مايبقاش بالسالب'); focusSel(paid); return; }
+        if (given > due) { p.err('المدفوع أكتر من الإجمالي: سجّل اللي اتاخد بس'); focusSel(paid); return; }
+      }
+      b.cust = { id: cust.id, name: cust.name };
+      if (note) b.note = note.value.trim();
+      if (d && d.touched()) b.disc = v / 100;
+      close(p);
+      keep(); render();
+      save({ how: 'credit', paid: given, change: 0 });
+    };
+    okB.onclick = ok;
+    p.key = (c) => {
+      if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
+      const a = document.activeElement;
+      if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }
+      if (c !== 'Enter') return false;
+      if (a === code) {
+        const t = ascii(code.value).trim();
+        if (!t) { focusSel(name); return true; }
+        if (!/^\d+$/.test(t)) { p.err('الكود أرقام بس'); return true; }
+        findCustomers(t, true).then((r) => { if (r[0]) choose(r[0]); else p.err('مفيش عميل بالكود ده'); }).catch((e) => p.err(e.message));
+      } else if (a === name) {
+        if (hits[at]) choose(hits[at]); else if (cust) focusSel(paid || okB); else p.err('مفيش عميل بالاسم ده');
+      } else if (a === note || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);
+      else if (a === paid) okB.focus();
+      else if (a && a.hasAttribute('data-close')) close(p);
+      else ok();
+      return true;
+    };
+    worth();
+    focusSel(cust ? (paid || okB) : code);
+  }
+  // «مذكرة» (M): بتتحفظ مع الفاتورة
+  function openMemo() {
+    if (kind === 'return') { flash('المذكرة على المرتجع لسه', true); return; }
+    const b = bill();
+    const p = popup('memo', 'مذكرة', '<label class="sa-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة)</span><textarea data-t rows="4" maxlength="300" dir="auto">' + esc(b.note) + '</textarea></label>' + acts('موافق (Enter)'));
+    const t = p.q('[data-t]');
+    const ok = () => { b.note = t.value.trim(); close(p); keep(); render(); };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c, e) => (c === 'Enter' && !e.shiftKey ? (ok(), true) : false);
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }
+  // صنف جدول في الفاتورة: اسم المريض والدكتور (ورقم الروشتة) قبل الحفظ، زي ما الدفتر بيطلب
+  function openRx(then) {
+    const b = bill(), rx = b.rx || {};
+    const p = popup('rx', 'بيانات الروشتة (صنف جدول)', field('اسم المريض', 'data-pt dir="auto"', rx.patient) + field('اسم الدكتور', 'data-dr dir="auto"', rx.doctor) +
+      field('رقم الروشتة', 'data-no dir="auto"', rx.no) + acts('موافق (Enter)'));
+    const pt = p.q('[data-pt]'), dr = p.q('[data-dr]'), no = p.q('[data-no]');
+    const ok = () => {
+      if (!pt.value.trim()) { p.err('اكتب اسم المريض'); focusSel(pt); return; }
+      if (!dr.value.trim()) { p.err('اكتب اسم الدكتور'); focusSel(dr); return; }
+      b.rx = { patient: pt.value.trim(), doctor: dr.value.trim(), no: no.value.trim() };
+      close(p); keep();
+      then();
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a === pt) focusSel(dr); else if (a === dr) focusSel(no); else ok();
+      return true;
+    };
+    focusSel(pt);
+  }
+  function cancel() {
+    const b = bill();
+    if (!b.lines.length && !b.disc && !b.cust && !b.note) return;
+    ask(kind === 'return' ? 'تلغي المرتجع ده؟' : 'تلغي العملية دي؟', () => {
+      const bk = book();
+      bk.bills[bk.cur] = newBill();
+      prune(); sel = -1; keep(); render();
+    });
+  }
+  const saveKey = () => { const b = bill(); if (b.cust) openCredit(); else openCash(); };
+
+  // ------------------------------------------------------------------ الحفظ في الدفتر
+  async function save(opt) {
+    const b = bill(), k = kind;
+    if (saving) return;
+    if (adding) { flash('لحظة: الصنف لسه بينزل، جرّب تاني', true); return; }
+    if (k === 'sale' && b.lines.some((l) => l.ctrl) && !(b.rx && b.rx.patient && b.rx.doctor)) { openRx(() => save(opt)); return; }
+    const lines = b.lines.map((l) => {
+      const x = { item_id: l.id, packs: l.packs || 0, units: l.units || 0 };
+      if (l.batch && k === 'sale') x.batch_id = l.batch;
+      if (l.vp || l.pass) x.price = l.price;
+      if (l.noStock) x.no_stock = true;
+      return x;
+    });
+    let path, body;
+    if (k === 'sale') {
+      path = '/rpc/post_sale';
+      body = { client_uuid: b.uuid, lines, discount: cents(b.disc) / 100, payments: opt.paid > 0 ? [{ method: 'cash', amount: opt.paid / 100 }] : [] };
+      if (b.note) body.note = b.note;
+      if (b.rx) body.rx = b.rx;
+      if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      if (opt.override) body.override_limit = true;
+    } else {
+      path = '/rpc/post_sale_return';
+      body = { client_uuid: b.uuid, refund: opt.how === 'credit' ? 'credit' : 'cash', lines };
+      if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+    }
+    if (opt.how === 'cash' && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
+    saving = true;
+    flash('بيتحفظ…');
+    let r = null;
+    try {
+      r = await ui.call(path, { method: 'POST', body: { p: body } });
+    } catch (e) {
+      saving = false;
+      const m = e.message || '';
+      if (m === '401') return;
+      if (k === 'sale' && /هيعدّي حده/.test(m) && !opt.override) { flash(''); ask(m + '. توافق على البيع؟', () => save(Object.assign({}, opt, { override: true }))); return; }
+      // الإجمالي اللي اتبعت مش زي الدفتر: سعر صنف اتغيّر من ساعة ما نزل. الأسعار تتجاب تاني وهو يراجع ويحفظ
+      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر/.test(m) && await refresh(b)) {
+        keep(); render();
+        flash('سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
+        return;
+      }
+      flash(m, true);
+      return;
+    }
+    saving = false;
+    const bk = books[k], i = bk.bills.indexOf(b);
+    if (i >= 0) bk.bills.splice(i, 1);
+    if (!bk.bills.length) bk.bills.push(newBill());
+    bk.cur = clamp(i < 0 ? bk.cur : i, 0, bk.bills.length - 1);
+    if (k === kind) { prune(); sel = -1; }
+    keep();
+    render();
+    const total = cents(r && r.total), credit = cents(r && r.on_credit);
+    const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
+    flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
+      (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : ''));
+    home();
+  }
+
+  // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس
+  function combo(e) {
+    const k = e.code === 'NumpadEnter' ? 'Enter' : e.code || e.key;
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !/^Numpad(Add|Subtract|Multiply|Divide)$/.test(k) ? 'Shift+' : '') + k;
+  }
+  const typingIn = (t) => !!t && t.matches && t.matches('input, textarea, select');
+  document.addEventListener('keydown', function (e) {
+    if (!ui || e.isComposing || !isMine()) return;
+    const c = combo(e), t = e.target;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') {
+      stop();
+      if (pops.length) return;   // مفيش فاتورة تانية وشباك الفاتورة دي مفتوح
+      const want = c === 'Ctrl+KeyS' ? 'sale' : 'return';
+      if (want === kind) nextBill(); else open(want);
+      return;
+    }
+    const p = top();
+    if (p) {
+      if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
+      if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }   // Enter على «خروج» بيدوسه هو
+      if (p.key && p.key(c, e)) { stop(); return; }
+      if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
+      if (e.ctrlKey && !/^Ctrl\+(Key[ACVXZ]|Shift\+.*)$/.test(c)) e.preventDefault();   // اختصارات القوايم مش وشباك مفتوح
+      e.stopImmediatePropagation();   // الكتابة تروح لخانة الشباك، ومحدش تاني يسمعها
+      return;
+    }
+    if (e.altKey || e.ctrlKey) return;   // اختصارات القوايم (Ctrl+I…) والنسخ واللصق: زي أي حتة
+    const cell = codeBox();
+    if (!cell) return;
+    if (c === 'Enter' && t.closest && t.closest('.sa button')) return;   // زرار عليه المؤشر: Enter بيدوسه
+    const text = cell.value.trim(), empty = !text, b = bill(), busy = b.lines.length > 0;
+    if (c === 'Enter') {
+      stop();
+      cell.value = '';
+      if (empty) openSearch('');
+      else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
+      else openSearch(text, true);
+      return;
+    }
+    if (c === 'Escape') { if (!empty) { stop(); cell.value = ''; } return; }   // فاضية: الشباك بيتقفل (agza.js) والفواتير بتفضل
+    if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
+    if (c === 'PageDown' || c === 'PageUp') { stop(); stepBill(c === 'PageDown' ? 1 : -1); return; }
+    if (c === 'F2') { stop(); openDiscount(); return; }
+    if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
+    if (empty) {
+      const act = {
+        NumpadAdd: openParts, Equal: openParts, 'Shift+Equal': openParts,
+        NumpadSubtract: openRemove, Minus: openRemove,
+        NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
+        NumpadDivide: openUncoded, Slash: openUncoded,
+        'Shift+KeyX': cancel
+      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyS: saveKey, KeyM: openMemo }[c]);
+      if (act) { stop(); act(); return; }
+    }
+    if (t !== cell && e.key && e.key.length === 1 && !typingIn(t)) cell.focus();   // الكتابة تروح لخانة الكود
+  }, true);
+
+  window.AgzaScreens.sales = function (u) { ui = u; open('sale'); };
+  window.AgzaScreens.returns = function (u) { ui = u; open('return'); };
+})();

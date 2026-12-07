@@ -1,0 +1,215 @@
+// «أجزا» المرحلة 3 (2026-12-07): شاشة «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R) في agza.html. الدفتر (/rest/v1) مزيّف في
+// الذاكرة بأصناف وعملاء مصنوعين: مفيش PostgreSQL ولا أي طلب بره. بيجرب: الكود + Enter، «اختار الصلاحية»، + الأجزاء، البحث بالاسم،
+// «سعر متغيّر»، / غير المكودة، F2 خصم، C نقدي بالباقي (والفاتورة اللي اتبعتت = حساب الدفتر)، R آجل وتعدّي الحد بموافقة، فواتير
+// مفتوحة كتير (Ctrl+S / PgUp)، Shift+X، الفاتورة بتفضل بعد ما الصفحة تتقفل وسعرها بيتحدّث، والمرتجع. AGZA_SHOTS=<فولدر> = صور 1366 و412.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+// الدفتر المزيّف: أصناف وعملاء مصنوعين (مش من الصيدلية)، وكل فاتورة بتتسجّل
+function fakeBooks(){
+  const db={items:[
+    {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,variable_price:false,pass_through:true,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
+    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:15,
+      batches:[{batch_id:11,expiry:'2027-03-31',qty:6},{batch_id:12,expiry:'2028-01-31',qty:9}]},
+    {id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1,price:10,variable_price:true,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
+    {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:4,
+      batches:[{batch_id:31,expiry:'2027-09-30',qty:4}]},
+    {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]}],
+    bars:{'6220000000201':201},
+    custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true}],
+    sales:[],returns:[],calls:[]};
+  const item=id=>db.items.find(i=>i.id===Number(id));
+  const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
+  async function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    db.calls.push(m+' '+p+u.search);
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-1',name:'م. طاهر',role:'owner'});
+      return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
+    }
+    if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
+      return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
+        variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches}:null)}
+    if(p==='/v_item_list'){
+      const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
+      let rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
+      rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
+      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
+    }
+    if(p==='/v_customer_pick'){
+      const id=sp.get('id'),and=sp.get('and')||'';let rows=db.custs;
+      if(id)rows=rows.filter(c=>c.id===Number(id.slice(3)));
+      else{const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1]);rows=rows.filter(c=>ts.every(t=>c.name.includes(t)||c.phone.includes(t)))}
+      return json(200,rows);
+    }
+    // الحفظ بنفس قواعد الدفتر (ph.post_sale): قيمة السطر، الخصم، المدفوع مايزيدش، الآجل محتاج عميل وحده
+    if(p==='/rpc/post_sale'){const s=body.p;let sub=0;
+      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;sub+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
+      const total=sub-Math.round((s.discount||0)*100),paid=(s.payments||[]).reduce((a,x)=>a+Math.round(x.amount*100),0),credit=total-paid;
+      if(paid>total)return json(400,{message:`المدفوع (${paid/100}) أكتر من الإجمالي (${total/100}): سجّل اللي اتاخد بس`});
+      if(credit>0&&!s.customer_id)return json(400,{message:`فاضل ${credit/100} ومفيش عميل: اختار العميل أو كمّل الدفع`});
+      const c=s.customer_id&&db.custs.find(x=>x.id===s.customer_id);
+      if(credit>0&&c.credit_limit>0&&c.balance*100+credit>c.credit_limit*100&&!s.override_limit)
+        return json(400,{message:`العميل ${c.name} هيعدّي حده: الحد ${c.credit_limit} وعليه ${c.balance} والفاتورة دي ${credit/100}`,code:'23514'});
+      db.sales.push(s);
+      return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,repeat:false})}
+    if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
+      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
+      db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:tot/100,repeat:false})}
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const rows=()=>page.$$eval('.sa-rows tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
+    const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
+    const total=()=>page.textContent('.sa-total strong');
+    const totalIs=t=>page.waitForFunction(t=>document.querySelector('.sa-total strong').textContent===t,t);
+    const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
+    const noPop=()=>page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    const msgHas=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-msg').textContent),re.source);
+    const code=async c=>{await page.keyboard.type(c);await page.keyboard.press('Enter')};
+    await page.goto(base+'agza.html');
+    await page.waitForSelector('#login:not(.hidden)');
+    await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
+    await page.waitForSelector('#app:not(.hidden)');
+
+    // Ctrl+S يفتح «تسجيل مبيعات» بأعمدة فارما فلاي ومفاتيحه، والمؤشر في خانة الكود
+    await page.keyboard.press('Control+KeyS');
+    await page.waitForSelector('#saCode');
+    assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
+    assert.equal(await page.textContent('.sa-h'),'مبيعات');
+    assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع']);
+    const keys=await page.textContent('.sa-keys');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
+    assert.equal(await total(),'0.00');
+
+    // كود مش موجود
+    await code('999');await msgHas(/مفيش صنف بالكود 999/);
+
+    // الكود + Enter: الصنف له صلاحيتين ← «اختار الصلاحية» (الأقرب الأول)، ↓ وEnter ياخد التانية
+    await code('201');await pop('exp');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028']);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();
+    let r=await rows();
+    assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.00','01/2028','30.00'],'سطر العلبة بالصلاحية اللي اتختارت');
+    await page.waitForFunction(()=>document.activeElement.id==='saCode');   // المؤشر رجع لخانة الكود
+    assert.match(await page.textContent('.sa-info'),/الموجود/);
+
+    // + : «تغيير الكمية ـ الوحدة»، الأجزاء الأول (1 جاهز ومتعلّم): 2 شريط = 2 × (30 ÷ 3) = 20
+    await page.keyboard.press('NumpadAdd');await pop('parts');
+    await page.keyboard.type('2');await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00']);
+    await totalIs('20.00');
+
+    // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
+    await code('demo');await pop('search');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===3);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['201','202','203']);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await pop('price');await page.keyboard.type('12.5');await page.keyboard.press('Enter');await noPop();
+    await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.50','12.50']);
+
+    // / : مبيعات غير مكودة على «أصناف متنوعة» (الكود 1)
+    await page.keyboard.press('NumpadDivide');await pop('uncoded');
+    await page.keyboard.type('7.5');await page.keyboard.press('Enter');await noPop();
+    await nRows(3);r=await rows();assert.deepEqual([r[2][1],r[2][9]],['1','7.50']);
+    await totalIs('40.00');
+
+    // F2 خصم: Enter من النسبة الفاضية يروح للقيمة، 1 جنيه
+    await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('Enter');
+    await page.keyboard.type('1');await page.keyboard.press('Enter');await noPop();
+    await totalIs('39.00');assert.match(await page.textContent('.sa-sub'),/خصم\s*1\.00\s*من\s*40\.00/);
+
+    if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'agza-sales-1366.png')})}
+
+    // C نقدي: المدفوع جاهز بالإجمالي ومتعلّم، 50 ← الباقي 11؛ Enter يحفظ، والفاتورة اللي اتبعتت = حساب الدفتر
+    await page.keyboard.press('KeyC');await pop('cash');
+    assert.equal(await page.inputValue('[data-paid]'),'39.00');
+    await page.keyboard.type('50');
+    assert.equal(await page.textContent('[data-rest]'),'11.00');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-cash-1366.png')});
+    await page.keyboard.press('Enter');await noPop();
+    await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
+    await nRows(0);assert.equal(await total(),'0.00');
+    const s1=db.sales[0];
+    assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12},{item_id:202,packs:1,units:0,price:12.5},{item_id:1,packs:1,units:0,price:7.5,no_stock:true}]);
+    assert.equal(s1.discount,1);assert.deepEqual(s1.payments,[{method:'cash',amount:39}]);
+    assert.ok(s1.client_uuid&&/^[0-9a-f-]{36}$/.test(s1.client_uuid));
+
+    // R آجل: العميل بكوده، الحد 100 وعليه 95 والفاتورة 10 ← بيقول «هيعدّي الحد»، والدفتر بيرفض، وبعد «نعم» بتتحفظ بموافقة
+    await code('203');await nRows(1);
+    await page.keyboard.press('KeyR');await pop('credit');
+    await page.keyboard.type('7');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل تجربة');
+    assert.match(await page.textContent('.sa-pop[data-name="credit"] .sa-err'),/هيعدّي الحد/);
+    assert.equal(await page.textContent('[data-before]'),'95.00');assert.equal(await page.textContent('[data-after]'),'105.00');
+    await page.keyboard.press('Enter');await page.keyboard.press('Enter');   // من المدفوع لـ«حفظ»، وبعدين حفظ
+    await pop('ask');assert.match(await page.textContent('.sa-qtext'),/هيعدّي حده/);
+    await page.keyboard.press('KeyY');await noPop();
+    await msgHas(/اتحفظت: فاتورة رقم S-2.*آجل 10\.00/);
+    assert.equal(db.sales.length,2);assert.equal(db.sales[1].customer_id,7);assert.equal(db.sales[1].override_limit,true);assert.deepEqual(db.sales[1].payments,[]);
+
+    // فواتير مفتوحة كتير: Ctrl+S على فاتورة فيها حاجة = فاتورة جديدة، وعلى الأخيرة الفاضية = ترجع للأولى (والفاضية بتتشال)
+    await code('203');await nRows(1);
+    await page.keyboard.press('Control+KeyS');
+    await page.waitForFunction(()=>/فاتورة 2 من 2/.test(document.querySelector('.sa-bill').textContent));await nRows(0);
+    await page.keyboard.press('Control+KeyS');
+    await page.waitForFunction(()=>/فاتورة 1 من 1/.test(document.querySelector('.sa-bill').textContent));await nRows(1);
+
+    // الفاتورة المفتوحة بتفضل بعد ما الصفحة تتقفل، وسعرها بيتحدّث من الدفتر لو اتغيّر
+    db.items.find(i=>i.id===203).price=11;
+    await page.reload();await page.waitForSelector('#app:not(.hidden)');
+    await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
+    await nRows(1);await totalIs('11.00');await msgHas(/اتحدّثت من الدفتر/);
+
+    // Shift+X يلغي العملية بعد «نعم»، وEsc يفضّي خانة الكود
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
+    await page.keyboard.type('20');await page.keyboard.press('Escape');
+    assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
+
+    // Ctrl+R: «تسجيل مرتجعات»: من غير سؤال الصلاحية، ومرتجع نقدي بسعر الصنف
+    await page.keyboard.press('Control+KeyR');
+    await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
+    assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مرتجعات/);
+    await code('201');await nRows(1);assert.equal(await page.$('.sa-pop'),null,'المرتجع مابيسألش عن الصلاحية');
+    await page.keyboard.press('F2');await msgHas(/مفيش خصم على المرتجع/);
+    await page.keyboard.press('KeyC');await pop('cash');
+    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'30.00');assert.equal(await page.$('[data-paid]'),null);
+    await page.keyboard.press('Enter');await noPop();
+    await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 30\.00/);
+    assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0}]);assert.equal(db.returns[0].refund,'cash');
+
+    // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
+    await page.setViewportSize({width:412,height:860});
+    await page.keyboard.press('Control+KeyS');
+    await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مبيعات');
+    await code('203');await nRows(1);
+    const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    assert.ok(wide<=1,'مفيش سكرول بالعرض: '+wide);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-412.png'),fullPage:true});
+
+    assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
+    console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return');
+  }finally{await browser.close();srv.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

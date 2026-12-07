@@ -51,3 +51,44 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 delete from ph.item_barcodes where barcode = '3333333';
 reset role;
 select tst.eq((select count(*) from ph.item_barcodes), 1::bigint, 'والكاشير لأ: الباركود فضل');
+
+-- شاشة البيع والمرتجع (المرحلة 3): الصنف بكوده (حتى الكود 1) أو باركوده، بصلاحياته المتاحة للبيع بس، والفاتورة زي ما الشاشة بتبعتها
+insert into ph.locations (branch_id, name, kind, is_default_sale) values (1, 'الرئيسي', 'main', true);
+insert into ph.cash_accounts (branch_id, name, kind) values (1, 'الخزنة', 'safe');
+insert into ph.payment_methods values ('cash', 'كاش', 1), ('credit', 'آجل', null);
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false);
+insert into ph.items (id, name_en, pack_parts, public_price) values (500, 'DEMO TAB', 3, 30);
+insert into ph.item_barcodes values ('6220000000017', 500);
+insert into ph.customers (name, phone, credit_limit) values ('عميل تجربة', '201000000009', 0);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 500, 'packs', 2, 'expiry', current_date - 5, 'unit_cost', 20),
+  jsonb_build_object('item_id', 500, 'packs', 1, 'expiry', current_date + 400, 'unit_cost', 20),
+  jsonb_build_object('item_id', 500, 'packs', 3, 'expiry', current_date + 100, 'unit_cost', 20)));
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((ph.pos_item('1') ->> 'pass_through')::boolean, true, 'الكود 1 (أصناف متنوعة) بيتلاقي بكوده');
+select tst.eq((ph.pos_item('6220000000017') ->> 'id')::bigint, 500::bigint, 'والصنف بباركوده');
+select tst.eq(jsonb_array_length(ph.pos_item(' 500 ') -> 'batches'), 2, 'الصلاحيات المتاحة بس: المنتهية مش فيها');
+select tst.eq((ph.pos_item('500') #>> '{batches,0,expiry}')::date, current_date + 100, 'والأقرب الأول');
+select tst.eq((ph.pos_item('500') ->> 'onhand')::numeric, 12::numeric, 'والموجود من غير المنتهي');
+select tst.eq(ph.pos_item('999999'), null::jsonb, 'كود مش موجود = فاضي');
+select tst.eq(ph.pos_item('abc'), null::jsonb, 'كلام مش كود = فاضي');
+-- الكاشير: شريطين من الصلاحية اللي اختارها + «/» بـ 7.5؛ الشريط = 30 ÷ 3 = 10، فالإجمالي 27.5 والمدفوع كله كاش
+select tst.eq((ph.post_sale(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-000000000001',
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 500, 'packs', 0, 'units', 2, 'batch_id', (select b.id from ph.batches b where b.item_id = 500 and b.expiry = current_date + 400)),
+    jsonb_build_object('item_id', 1, 'packs', 1, 'price', 7.5, 'no_stock', true)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 27.5)))) ->> 'on_credit')::numeric, 0::numeric, 'فاتورة الشاشة: 27.5 كاش ومفيش آجل');
+select tst.eq((select qty_units from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id = 500 and b.expiry = current_date + 400),
+  1::numeric, 'والشريطين طلعوا من الصلاحية اللي اتختارت');
+select tst.eq((ph.post_sale(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-000000000004',
+  'customer_id', (select id from ph.customers where name = 'عميل تجربة'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1)), 'payments', '[]'::jsonb)) ->> 'on_credit')::numeric,
+  30::numeric, 'حد الآجل 0 = مفيش حد زي فارما فلاي: العميل اشترى آجل من غير موافقة');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000002","refund":"cash","lines":[{"item_id":500,"packs":1}]}')$$,
+  'مش مسموح', 'الكاشير مايعملش مرتجع');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000003","refund":"cash","lines":[{"item_id":500,"packs":1}]}') ->> 'total')::numeric,
+  30::numeric, 'والصيدلي يعمل مرتجع لوحده بسعر الصنف');
+reset role;
