@@ -500,7 +500,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 }
 
 /* «الأصناف سريعة البيع»: الإعدادات (quick.js) ونفس الشبكة في «*» بشاشة البيع. الشبكة والتابات من الشمال لليمين زي فارما فلاي */
-.ag-win[data-kind="quick"] { max-width: 940px; }
+.ag-win[data-kind="quick"] { max-width: 940px; min-height: min(84vh, 660px); }
 .qk-body { display: flex; gap: 14px; align-items: flex-start; }
 .qk-side { display: flex; flex-direction: column; gap: 8px; width: 176px; flex: none; }
 .qk-main { flex: 1; min-width: 0; outline: none; }
@@ -521,4 +521,30 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .qk-grid { grid-auto-rows: 58px; }
   .qk-cell { padding: 2px; font-size: 10px; }
   .qk-tabs button { padding: 6px 8px; font-size: 12px; }
+}
+
+/* «بدائل الأصناف» (sci.js) */
+.ag-win[data-kind="sci"] { max-width: 860px; min-height: min(84vh, 760px); }
+.sc-body { display: flex; gap: 14px; align-items: flex-start; }
+.sc-side { display: flex; flex-direction: column; gap: 8px; width: 190px; flex: none; }
+.sc-main { flex: 1; min-width: 0; }
+.sc-main .sa-f { margin-top: 0; }
+.sc-list { max-height: max(260px, calc(100vh - 360px)); margin-top: 8px; }
+.sc-list table, .sc-items table, .sc-found table { width: 100%; border-collapse: collapse; }
+.sc-list tbody tr { cursor: pointer; }
+.sc-list .sc-n, .sc-list .sc-id { width: 72px; }
+.sc-list th, .sc-list td, .sc-items th, .sc-items td { text-align: center; }
+.sc-list th:first-child, .sc-list td:first-child, .sc-items th:nth-child(2), .sc-items td:nth-child(2), .sc-found td:nth-child(2) { text-align: right; }
+.sc-empty { text-align: center !important; color: var(--muted); direction: rtl !important; }
+.sc-items { max-height: 30vh; }
+.sc-add { display: flex; gap: 8px; }
+.sc-add .sa-f { flex: 1; }
+.sc-add .sc-conc { flex: 0 0 110px; }
+.sc-found { max-height: 22vh; margin-top: 6px; }
+.sc-found tbody tr { cursor: pointer; }
+@media (max-width: 700px) {
+  .sc-body { flex-direction: column-reverse; align-items: stretch; }
+  .sc-side { width: auto; flex-direction: row; flex-wrap: wrap; }
+  .sc-list { max-height: 52vh; }
+  .sc-add { flex-wrap: wrap; }
 }

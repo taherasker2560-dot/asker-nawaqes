@@ -9,6 +9,9 @@ create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
+create temp table sci_result as select ph.import_sci_names() as s;
+select tst.eq((select s::text from sci_result), '{"items": 2, "names": 2, "skipped": 2}', 'بدائل الأصناف: اسمين على صنف، واتساب 2');
+select tst.eq((select string_agg(sci_id || ':' || item_id || ' ' || coalesce(concentration::text, '-'), ' | ' order by sci_id) from ph.item_sci), '23:1259 500.000 | 24:1259 -', 'كل صنف تحت اسمه بتركيزه');
 create temp table quick_result as select ph.import_quick_items() as s;
 select tst.eq((select s::text from quick_result), '{"quick": 2, "skipped": 2}', 'الأزرار: اتنقل 2 واتساب 2');
 select tst.eq((select string_agg(page || ':' || grid_row || ':' || grid_col || ' ' || item_id || ' ' || coalesce(label, '-'), ' | ' order by page) from ph.quick_items), '1:0:0 1259 بنادول زرار | 2:5:5 1060 -', 'كل زرار في خانته');

@@ -329,3 +329,23 @@ select tst.eq((ph.quick_page_name(1, ' أقراص ') #>> '{pages,0,name}'), 'أ�
 select tst.fails($$select ph.quick_page_name(1, '  ')$$, 'اكتب اسم الفئة', 'اسم فاضي');
 select tst.fails($$select ph.import_quick_items()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 reset role;
+-- «بدائل الأصناف»: الاسم العلمى وأصنافه. القراية لكل اللي بيبيع، والتعديل للمالك والمدير والصيدلي
+create temp table sc_t (id bigint);
+grant select, insert on sc_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+insert into sc_t select (ph.sci_save(null, ' Testamol ') ->> 'id')::bigint;
+select tst.eq((ph.sci_list() #>> '{0,name}'), 'Testamol', 'الصيدلي يضيف اسم علمى');
+select tst.fails($$select ph.sci_save(null, 'testamol')$$, 'متسجل قبل كده', 'نفس الاسم مايتكررش');
+select tst.fails($$select ph.sci_save(null, 'a')$$, 'اكتب الاسم', 'اسم قصير');
+select tst.eq(jsonb_array_length(ph.sci_item_set((select id from sc_t), '500', 500)), 1, 'صنف تحت الاسم بتركيزه');
+select tst.eq((ph.sci_item_set((select id from sc_t), '500', 250) #>> '{0,concentration}')::numeric, 250::numeric, 'نفس الصنف: التركيز بيتعدل مابيتكررش');
+select tst.eq((ph.sci_list() #>> '{0,n}')::int, 1, 'والقايمة بتعد أصنافه');
+select tst.fails($$select ph.sci_item_set((select id from sc_t), '999999999')$$, 'مفيش صنف', 'كود مش موجود');
+select tst.fails($$select ph.sci_item_set((select id from sc_t), '500', -1)$$, 'أكبر من صفر', 'تركيز سالب');
+select tst.eq(jsonb_array_length(ph.sci_item_set((select id from sc_t), '500', null, true)), 0, 'شيله من تحت الاسم');
+select tst.eq(jsonb_array_length(ph.sci_delete((select id from sc_t))), 0, 'حذف الاسم');
+select tst.fails($$select ph.sci_delete((select id from sc_t))$$, 'مش موجود', 'ومايتحذفش مرتين');
+select tst.fails($$select ph.import_sci_names()$$, 'permission denied', 'النقل مش متاح من البرنامج');
+reset role;
+drop table sc_t;

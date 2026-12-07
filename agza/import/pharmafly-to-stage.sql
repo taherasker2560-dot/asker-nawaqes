@@ -99,6 +99,10 @@ insert into stage.quick_pages (page, name) select c."ID"::integer, c."Name" from
 insert into stage.quick_items (page, grid_row, grid_col, item_code, label)
 select h."Division"::integer + 1, h."GridRow"::integer, h."GridCol"::integer, h."ItemID", h."Name"
 from pf_raw."HandyItems" h where h."ItemID" > 0;
+-- «بدائل الأصناف»: الأسامي العلمية (GenericNames) وأصناف كل اسم بتركيزها (GenericWorks)
+truncate stage.sci_names, stage.item_sci;
+insert into stage.sci_names (code, name) select g."Id", g."Name" from pf_raw."GenericNames" g;
+insert into stage.item_sci (sci_code, item_code, concentration) select w."GenericNameID", w."ItemID", w."Concentration" from pf_raw."GenericWorks" w where w."ItemID" > 0;
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as
