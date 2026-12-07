@@ -41,6 +41,10 @@ function fakeBooks(){
       money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
     const kind=p.slice(12);
+    if(kind==='stock_at')return json(200,{day:q.day,time:q.time,rows:rows.stock});
+    if(kind==='chart'){const days=q.mode==='month',n=days?15:q.mode==='24'?24:q.mode==='year'?1:12;
+      return json(200,{mode:q.mode,year:Number(q.year)||2031,month:Number(q.month)||1,first_year:2029,points:Array.from({length:n},(_,i)=>({
+        start:days?'2031-01-'+String(i+1).padStart(2,'0'):new Date(Date.UTC(2031,i-n+1,1)).toISOString().slice(0,10),total:(i+1)*3000,days:days?1:30,avg:days?(i+1)*3000:(i+1)*100}))})}
     if(kind==='ratio')return json(200,{year:q.p_year||2031,first_year:2029,months:Array.from({length:12},(_,i)=>({m:i+1,sales:i?0:1000,purchases:i?0:800}))});
     if(kind==='expiry')return json(200,{before:q.p_before,rows:rows.expiry});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
@@ -185,6 +189,33 @@ function fakeBooks(){
     await page.selectOption('#rpYear','2030');
     await page.waitForFunction(()=>document.querySelector('#rpYear').value==='2030'&&!document.querySelector('#rpMsg').textContent);
     assert.deepEqual(db.calls.at(-1),['ratio',{p_year:2030}]);
+    // المخزون فى وقت سابق
+    await page.click('[data-act="exit"]');
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المخزون في وقت قديم');
+    assert.equal(await page.inputValue('#rpDay'),'2031-01-15');
+    await page.fill('#rpDay','2030-12-31');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1),['stock_at',{p:{day:'2030-12-31',time:'23:59'}}]);
+    await act('back');await page.click('[data-act="exit"]');
+
+    // رسومات بيانية: أعمدة، القيمة على الأعلى، الوقوف على عمود، الجدول، وتغيير النوع
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=رسومات بيانية');
+    await page.waitForSelector('.rc-svg .rc-bar');
+    assert.equal(await page.$$eval('.rc-bar',l=>l.length),12);
+    assert.equal(await page.textContent('.rc-title'),'متوسط البيع فى اليوم');
+    assert.deepEqual(await page.$$eval('.rc-val',l=>l.map(x=>x.textContent)),['1,200']);
+    assert.equal(await page.$$eval('.rc-table tbody tr',l=>l.length),12);
+    await page.hover('.rc-hit[data-i="0"]');
+    assert.match(await page.textContent('.rc-tip'),/متوسط اليوم 100.*3,000.*30 يوم/);
+    const out=await page.locator('.rp-chart [data-act="exit"]').boundingBox();
+    assert.ok(out.y+out.height<=768,'«خروج» باين على 1366×768');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-chart-1366.png')});
+    await page.check('input[name="rpMode"][value="month"]');
+    await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===15);
+    assert.equal(await page.textContent('.rc-title'),'مبيعات كل يوم');
+    assert.ok(await page.isVisible('#rpMonth')&&await page.isVisible('#rpYear'));
+    await page.check('input[name="rpMode"][value="24"]');
+    await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===24);
+    assert.ok(!(await page.isVisible('#rpYear')));
     await ctx.close();
 
     // الصيدلي: المبيعات أيوه، الأرباح لأ
@@ -204,8 +235,12 @@ function fakeBooks(){
     const first=await p3.locator('.rg-table th[data-col="0"]').boundingBox();
     assert.ok(first.x>=0&&first.x+first.width<=412,'أول عمود باين من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-grid-412.png'),fullPage:true});
+    await p3.click('.rg [data-g="back"]');await p3.click('[data-act="exit"]');
+    await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=رسومات بيانية');await p3.waitForSelector('.rc-bar');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&document.querySelector('.rc-svg').getBoundingClientRect().right<=412),'الرسم جوه الشاشة');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-chart-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, roles, 412');
+    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, charts, roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
