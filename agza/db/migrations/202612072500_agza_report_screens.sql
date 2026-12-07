@@ -263,22 +263,27 @@ begin
    where m.business_day between r.d_from - 1 and r.d_to + 1 and m.at >= r.t_from and m.at < r.t_to and (v_item is null or m.item_id = v_item)
      and ph.move_kind(m.doc_type, a.reason, a.legacy_no) = any (v_kinds);
   if v_n > 20000 then raise exception 'الفترة دي فيها % حركة: صغّر الفترة أو شيل «حركة المبيعات»', v_n; end if;
-  with m as (
-    select m.id, m.at, m.item_id, m.batch_id, m.location_id, m.qty_units, m.doc_type, m.doc_id,
-           ph.move_kind(m.doc_type, a.reason, a.legacy_no) as kind
-    from ph.stock_moves m left join ph.stock_adjustments a on m.doc_type = 'adjust' and a.id = m.doc_id
-    where m.business_day between r.d_from - 1 and r.d_to + 1 and m.at >= r.t_from and m.at < r.t_to and (v_item is null or m.item_id = v_item)
-      and ph.move_kind(m.doc_type, a.reason, a.legacy_no) = any (v_kinds)
-  ),
-  bal as (   -- رصيد الصنف دلوقتي، ناقص كل اللي حصل بعد الحركة = رصيده بعدها
+  -- لكل صنف ليه حركة من الأنواع المطلوبة: كل حركاته من أول الفترة (بفهرس الصنف) في سلسلة واحدة، فالرصيد بعد كل حركة =
+  -- رصيده دلوقتي ناقص اللي حصل بعدها، من غير ربط السطور بنفسها (كان بياخد 39 ثانية على شهر في الدفتر الحقيقي)
+  with picked as materialized (
     select x.item_id, coalesce((select sum(sb.qty_units) from ph.stock_balances sb where sb.item_id = x.item_id), 0) as now_units
-    from (select distinct item_id from m) x
+    from (select distinct s.item_id
+          from ph.stock_moves s left join ph.stock_adjustments a on s.doc_type = 'adjust' and a.id = s.doc_id
+          where s.business_day between r.d_from - 1 and r.d_to + 1 and s.at >= r.t_from and s.at < r.t_to
+            and (v_item is null or s.item_id = v_item) and ph.move_kind(s.doc_type, a.reason, a.legacy_no) = any (v_kinds)) x
   ),
-  later_moves as (
-    select a.id, a.item_id, sum(a.qty_units) over (partition by a.item_id order by a.at desc, a.id desc
-                                                   rows between unbounded preceding and current row) - a.qty_units as later
-    from ph.stock_moves a
-    where a.item_id in (select item_id from bal) and a.at >= r.t_from
+  chain as materialized (
+    select c.*, p.now_units - (sum(c.qty_units) over (partition by c.item_id order by c.at desc, c.id desc
+                                                      rows between unbounded preceding and current row) - c.qty_units) as balance
+    from picked p
+    cross join lateral (select s.id, s.at, s.business_day, s.item_id, s.batch_id, s.location_id, s.qty_units, s.doc_type, s.doc_id
+                        from ph.stock_moves s where s.item_id = p.item_id and s.at >= r.t_from) c
+  ),
+  m as (
+    select c.*, ph.move_kind(c.doc_type, a.reason, a.legacy_no) as kind
+    from chain c left join ph.stock_adjustments a on c.doc_type = 'adjust' and a.id = c.doc_id
+    where c.business_day between r.d_from - 1 and r.d_to + 1 and c.at < r.t_to
+      and ph.move_kind(c.doc_type, a.reason, a.legacy_no) = any (v_kinds)
   )
   select jsonb_build_object('from', r.d_from, 'to', r.d_to, 'rows', coalesce(jsonb_agg(jsonb_build_object(
            'code', i.id, 'name', i.name_en, 'day', (m.at at time zone v_tz)::date, 'time', to_char(m.at at time zone v_tz, 'HH24:MI'),
@@ -291,8 +296,8 @@ begin
                    when 'counts' then 'جرد المخزون' when 'transfers' then 'تحويل بين المخازن' when 'waste' then 'خصم تحت بند هادر'
                    when 'adjust' then 'تعديل المخزون - ' || case when m.qty_units > 0 then 'زيادة' else 'نقصان' end
                    else 'متنوعات' end,
-           'balance_packs', trunc((bal.now_units - lm.later) / i.pack_parts),
-           'balance_units', (bal.now_units - lm.later) - trunc((bal.now_units - lm.later) / i.pack_parts) * i.pack_parts,
+           'balance_packs', trunc(m.balance / i.pack_parts),
+           'balance_units', m.balance - trunc(m.balance / i.pack_parts) * i.pack_parts,
            'party', case when m.doc_type = 'sale' then (select c.name from ph.sales s join ph.customers c on c.id = s.customer_id where s.id = m.doc_id)
                          when m.doc_type = 'sale_return' then (select c.name from ph.sale_returns s join ph.customers c on c.id = s.customer_id where s.id = m.doc_id)
                          when m.doc_type = 'purchase' then (select u.name from ph.purchase_invoices s join ph.suppliers u on u.id = s.supplier_id where s.id = m.doc_id)
@@ -302,8 +307,6 @@ begin
   into v_res
   from m
   join ph.items i on i.id = m.item_id
-  join bal on bal.item_id = m.item_id
-  join later_moves lm on lm.id = m.id
   join ph.locations lo on lo.id = m.location_id
   left join ph.batches b on b.id = m.batch_id;
   return v_res;
