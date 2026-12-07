@@ -115,7 +115,7 @@ language sql stable security definer set search_path = '' as $$
     (select a.id from ph.settings s join ph.cash_accounts a on a.id = s.handover_account where s.id = 1 and a.active),
     (select a.id from ph.cash_accounts a
      where a.active and a.kind = 'safe' and a.tab = 'cash' and a.id is distinct from ph.cash_drawer_id()
-     order by (a.legacy_id ~ '^\d+$') desc, case when a.legacy_id ~ '^\d+$' then a.legacy_id::int end, a.id limit 1))
+     order by coalesce(a.legacy_id ~ '^\d+$', false) desc, case when a.legacy_id ~ '^\d+$' then a.legacy_id::int end, a.id limit 1))
 $$;
 
 -- -----------------------------------------------------------------------------------------------------
@@ -615,7 +615,7 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'tab', a.tab, 'kind', a.kind, 'active', a.active,
                                                       'balance', coalesce(b.bal, 0), 'n', coalesce(b.n, 0), 'code', a.legacy_id,
                                                       'drawer', a.id = v_drawer, 'safe', a.id = v_safe)
-                                   order by (a.legacy_id ~ '^\d+$') desc, case when a.legacy_id ~ '^\d+$' then a.legacy_id::int end, a.id)
+                                   order by coalesce(a.legacy_id ~ '^\d+$', false) desc, case when a.legacy_id ~ '^\d+$' then a.legacy_id::int end, a.id)
                    from ph.cash_accounts a
                    left join (select account_id, sum(amount) as bal, count(*) as n from ph.money_moves group by 1) b on b.account_id = a.id), '[]'::jsonb);
 end $$;
