@@ -14,8 +14,8 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 function fakeBooks(){
   const db={items:[
     {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,variable_price:false,pass_through:true,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
-    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:15,
-      batches:[{batch_id:11,expiry:'2027-03-31',qty:6},{batch_id:12,expiry:'2028-01-31',qty:9}]},
+    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:16,
+      batches:[{batch_id:11,expiry:'2027-03-31',qty:6},{batch_id:12,expiry:'2028-01-31',qty:9},{batch_id:13,expiry:'2029-05-31',qty:1}]},
     {id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1,price:10,variable_price:true,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
     {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:4,
       batches:[{batch_id:31,expiry:'2027-09-30',qty:4}]},
@@ -109,7 +109,9 @@ function fakeBooks(){
 
     // الكود + Enter: الصنف له صلاحيتين ← «اختار الصلاحية» (الأقرب الأول)، ↓ وEnter ياخد التانية
     await code('201');await pop('exp');
-    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028']);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028','05/2029']);
+    // الموجود في كل صلاحية: علب، والأقل من علبة بالشريط («1 شريط» مش «0 و1 شريط»)
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:last-child',t=>t.map(x=>x.textContent)),['2','3','1 شريط']);
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();
     let r=await rows();
     assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.00','01/2028','30.00'],'سطر العلبة بالصلاحية اللي اتختارت');
