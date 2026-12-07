@@ -4,7 +4,7 @@
    العميل: «بيانات عميل أجل» (حد الأجل، أقصى حد لكل عملية بيع، شروط التعاقد، العنوان، التليفونات)، و«المديونية» (كشف الحساب)،
    و«تقرير كل المدينين». «حذف» مابيمسحش: الكارت بيروح للمحذوفة ويرجع من هناك.
    كروت التوصيل و«المديونية» مفيش صورة لشاشتهم في فارما فلاي: شكلهم من باقي الكروت.
-   «سداد مشتريات» والتحصيل هييجوا مع شاشات النقدية. الدفتر: ph.save_supplier / ph.save_customer / ph.card_set_active وأخواتهم. */
+   «سداد مشتريات» بيفتح شاشة النقدية والمورد مختار (cash.js). الدفتر: ph.save_supplier / ph.save_customer / ph.card_set_active وأخواتهم. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -276,7 +276,7 @@
       const m = c.money;
       const L = layer('options', head('خيارات مورد') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
         '<div class="cd-two cd-opts"><div class="cd-optbtns">' +
-          '<button type="button" class="it-btn" disabled title="مع شاشات النقدية">سداد مشتريات <small>لسه</small></button>' +
+          '<button type="button" class="it-btn" data-opt="pay"' + (manager() && window.AgzaScreens.paysupplier ? '' : ' disabled') + '>سداد مشتريات</button>' +
           '<button type="button" class="it-btn" data-opt="payments"' + (manager() ? '' : ' disabled') + '>تقرير المدفوعات لهذا المورد</button>' +
           '<button type="button" class="it-btn" data-opt="items">الأصناف المسجلة لهذا المورد</button>' +
           '<button type="button" class="it-btn" data-opt="discounts">تقرير بالخصومات الممنوحة</button>' +
@@ -292,6 +292,7 @@
         const o = e.target.closest('[data-opt]');
         if (!o) return;
         const what = o.getAttribute('data-opt');
+        if (what === 'pay') { window.AgzaScreens.paysupplier(ui, { supplier: { id: r.id, name: c.name } }); return; }   // شاشة «سداد مشتريات» والمورد مختار
         if (what === 'payments') payments(c); else if (what === 'items') items(c); else discounts(c);
       });
       L.q('[data-opt="items"]').focus();

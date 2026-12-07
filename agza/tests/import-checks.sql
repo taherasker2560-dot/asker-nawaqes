@@ -86,12 +86,29 @@ select tst.eq((select i.track_stock::text || ' ' || count(m.id) from ph.items i 
               'كارت السحب اتباع من غير حركة مخزون ولا «بيع من غير رصيد» ولا تسوية');
 
 -- ---------------------------------------------------------------- الخزن والمصروفات
-select tst.eq((select s from cash_result),
-              '{"moves": 6, "skipped": 0, "accounts": 2, "expenses": 1, "reconciled": 1, "payments_linked": 1}'::jsonb,
-              'الخزن: خزنتين و6 حركات ومصروف ودفعة مربوطة وتسوية واحدة');
+select tst.eq((select s - 'entry_times' from cash_result),
+              '{"moves": 9, "others": 3, "shifts": 3, "skipped": 0, "accounts": 2, "expenses": 1, "reconciled": 1, "shift_moves": 2, "payments_linked": 1}'::jsonb,
+              'الخزن: خزنتين و9 حركات ومصروف و3 «متنوعة» ودفعة مربوطة و3 ورديات وحركتين تسليم وتسوية واحدة');
+select tst.eq((select (s ->> 'entry_times')::bigint from cash_result), (select count(*) from ph.purchase_invoices) + (select count(*) from ph.purchase_returns),
+              'وقت كتابة كل فاتورة شرا ومرتجع اتنقل');
 select tst.eq((select string_agg(b.name || ':' || b.kind || '=' || b.balance, ' ' order by b.name) from ph.v_cash_balances b
                join ph.cash_accounts a using (id) where a.legacy_id is not null),
-              'خزنة تجربة:safe=340.00 درج تجربة:drawer=20.00', 'رصيد كل خزنة = فارما فلاي');
+              'خزنة تجربة:safe=85.00 درج تجربة:drawer=20.00', 'رصيد كل خزنة = فارما فلاي');
+select tst.eq((select string_agg(legacy_id || '=' || tab, ' ' order by legacy_id) from ph.cash_accounts where legacy_id is not null), 'B1=cash B2=bank',
+              'كل خزنة في تبويبتها (النقدية / البنوك)');
+select tst.eq((select string_agg(name || ':' || kind, ' | ' order by legacy_id) from ph.expense_categories where legacy_id in ('3', '4')), 'كهربا تجربة:out | إيراد تجربة:in',
+              'البنود بنوعها: مدفوعات ومقبوضات');
+select tst.eq((select string_agg(no || ' ' || kind || ' ' || amount || ' ' || coalesce(note, '-') || ' ' || legacy_no, ' | ' order by no) from ph.cash_others),
+              'MC-2025-000001 owner_in 1500.00 تمويل تجربة F15 | MC-2025-000002 owner_out 300.00 سحب تجربة F16 | MC-2025-000003 revenue 40.00 - F17',
+              'التمويل والسحب من صاحب المنشأة والمقبوضات اتنقلوا مستندات «متنوعة» ببيانهم');
+select tst.eq((select string_agg(coalesce(legacy_id::text, '?') || ':' || status || ' ' || coalesce(expected_cash::text, '-') || '/' || coalesce(counted_cash::text, '-')
+                                 || ' ' || coalesce(user_name, '-') || ' ' || coalesce(machine, '-'), ' | ' order by legacy_id) from ph.shifts),
+              '5:closed -/- master POS | 6:closed 52.00/50.00 master POS | 7:closed 20.50/20.00 master POS', 'الورديات بالمتوقع والعد الفعلي والمستخدم والماكينة');
+select tst.eq((select string_agg(m.amount || ' ' || sh.legacy_id, ' | ' order by m.amount) from ph.money_moves m join ph.shifts sh on sh.id = m.doc_id
+               where m.doc_type = 'shift' and m.shift_id = sh.id), '-50.00 6 | 50.00 6', 'حركتين التسليم مربوطين بالوردية 6 (رغم فرق أجزاء الثانية)');
+select tst.eq((select string_agg(legacy_id || ':' || opening_cash || '/' || left_cash, ' ' order by legacy_id) from ph.shifts where legacy_id is not null),
+              '5:0.00/0.00 6:0.00/2.00 7:2.00/20.50', 'اللي فضل في الدرج = المتوقع + اللي خرج في التسليم، وفكّة البداية = اللي فضل من الوردية اللي قبلها');
+select tst.eq((select a.legacy_id from ph.settings s join ph.cash_accounts a on a.id = s.handover_account), 'B2', 'التسليم الجديد بيروح الخزنة اللي كانت بتستلم');
 select tst.eq((select no || ' ' || amount || ' ' || ec.name || ' ' || e.legacy_no || ' ' || e.business_day from ph.expenses e
                join ph.expense_categories ec on ec.id = e.category_id),
               'EX-2025-000001 200.00 كهربا تجربة F14 2025-03-01', 'المصروف اتنقل مستند ببنده ورقمه');
@@ -99,12 +116,11 @@ select tst.eq((select last_no from ph.doc_counters where doc_type = 'EX' and yea
 select tst.eq((select p.legacy_no || ' ' || m.amount from ph.money_moves m join ph.payments p on p.id = m.doc_id where m.doc_type = 'payment'),
               'C11 -1000.00', 'دفع المورد في الخزنة مربوط بالدفعة نفسها');
 select tst.eq((select string_agg(note, ' | ' order by at, id) from ph.money_moves where doc_type = 'import'),
-              'بيع كاش · من فارما فلاي | تقفيل وردية: خرج من الدرج · من فارما فلاي | تقفيل وردية: دخل الخزنة · من فارما فلاي'
-              || ' | حركة فارما فلاي (عملية 50) · من فارما فلاي | تسوية النقل: الرصيد = رصيد فارما فلاي وقت النسخة',
-              'باقي الحركات بوصفها، والتسوية في الآخر');
+              'بيع كاش · من فارما فلاي | تصحيح تسليم الوردية · من فارما فلاي · تصحيح | تسوية النقل: الرصيد = رصيد فارما فلاي وقت النسخة',
+              'باقي الحركات بوصفها وبيانها، والتسوية في الآخر');
 select tst.eq((select business_day from ph.money_moves where doc_type = 'import' and doc_id = 10), '2018-03-02'::date, 'الحركة على يومها');
 select tst.eq((select party || ' ' || (detail ->> 'diff') || ' ' || (detail ->> 'history') from ph.import_issues where kind = 'cash_reconciled'),
-              'خزنة تجربة -10.00 350.00', 'الخزنة اللي التاريخ ماوصلهاش اتسوّت بالفرق');
+              'خزنة تجربة -10.00 95.00', 'الخزنة اللي التاريخ ماوصلهاش اتسوّت بالفرق');
 select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_accounts a on a.id = m.account_id where m.code = 'cash'), 'B1',
               'الكاش في البيع الجديد بيدخل درج فارما فلاي');
 
@@ -183,6 +199,25 @@ select tst.eq((select (ph.rep_sales_summary('2018-03-02', '2018-03-02') #>> '{cu
 select tst.eq((select cost || '/' || (select cost from ph.rep_item_profit('2018-03-01', '2018-03-31', 10, 'batch') where item_id = 1259)
                from ph.rep_item_profit('2018-03-01', '2018-03-31', 10) where item_id = 1259), '105.00/95.46', 'ربح الصنف بالقانون والاختيار التاني');
 select tst.eq((ph.rep_sales_summary('2021-05-01', '2021-05-31') #>> '{cur,no_law_lines}')::int, 1, 'والملخص بيقول كام سطر مالوش شرا قبله');
+-- «حساب المكسب والخسارة» على التاريخ المنقول: المصروفات والمقبوضات بالبند، والسحب والتمويل بره الدخل، والمشتريات بوقت كتابتها
+select tst.eq((select concat_ws(' / ', r #>> '{expenses,total}', r #>> '{revenues,total}', r #>> '{owner,in}', r #>> '{owner,out}', r #>> '{expenses,rows,0,name}')
+               from ph.report_pnl('{"from":"2025-03-01","to":"2025-03-31"}') r), '200.00 / 40.00 / 1500.00 / 300.00 / كهربا تجربة',
+              'المكسب والخسارة: مصروف 200 ومقبوضات 40، والتمويل والسحب في اللينك');
+select tst.eq((select concat_ws(' / ', r #>> '{purchases,unpaid}', r #>> '{purchases,paid}') from ph.report_pnl('{"from":"2025-01-15","to":"2025-01-15"}') r),
+              '830.00 / 0', 'المشتريات بوقت كتابتها: الفاتورة غير المسددة يومها');
+select tst.eq((select (r ->> 'income')::numeric = (r #>> '{sales,total,net}')::numeric - (r #>> '{purchases,total}')::numeric + (r #>> '{stock,diff}')::numeric
+                      - (r #>> '{expenses,total}')::numeric + (r #>> '{revenues,total}')::numeric
+               from ph.report_pnl('{"from":"2018-01-01","to":"2026-12-31"}') r), true, 'الدخل = صافي المبيعات − المشتريات + فرق المخزون − المصروفات + الإيرادات');
+-- تسليم الدرج بعد النقل: فيه 115 (20 + البيعة الجديدة 95)، اتعد 110 ← الخزنة اللي بتستلم +110 والدرج صفر
+-- (جوه transaction بترجع، عشان compare-checks.sql بتقارن أرصدة الخزن بعد البيعة بس)
+begin;
+select tst.eq((select concat_ws(' / ', r ->> 'expected', r ->> 'diff', r ->> 'safe') from ph.cash_handover('{"counted":110,"client_uuid":"44444444-0000-0000-0000-000000000001"}') r),
+              '115.00 / -5.00 / خزنة تجربة', 'التسليم: المتوقع 115 والعجز 5');
+select tst.eq((select string_agg(a.legacy_id || '=' || b.balance, ' ' order by a.legacy_id) from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id is not null),
+              'B1=0.00 B2=195.00', 'الدرج رجع صفر والخزنة استلمت 110');
+select tst.eq((select concat_ws(' / ', r #>> '{rows,0,open}', r #>> '{rows,0,expected}', r #>> '{rows,1,counted}', r #>> '{rows,2,no}') from ph.shift_list('{}') r),
+              'true / 0.00 / 110.00 / 7', 'المتابعة: الوردية الجديدة شغالة، واللي اتسلمت، وبعدها ورديات فارما فلاي');
+rollback;
 select tst.fails($$select ph.rep_sales_summary(current_date, current_date, 'card')$$, 'أساس التكلفة', 'أساس تكلفة مش معروف: مرفوض');
 reset role;
 select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');

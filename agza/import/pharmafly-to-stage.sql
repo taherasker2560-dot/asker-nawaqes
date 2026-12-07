@@ -325,13 +325,15 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- الإجمالي = AmountAdjustment (بعد الخصم والإضافات، وفيه سطور القيمة على «أصناف متنوعة» اللي مابتتنقلش كسطور)، موجب للاتنين
 -- الساعة 12 الظهر: تاريخ الفاتورة يوم من غير ساعة، والدفتر بياخد يومه بعد طرح ساعة بداية اليوم (6 الصبح)، فـ 00:00 كان بيسجّلها
 -- باليوم اللي قبله (2026-12-07: فاتورة أول الشهر كانت بتتحسب على الشهر اللي قبله في «المشتريات بالنسبة للمبيعات»)
-insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled)
+-- entered_at = وقت كتابتها (ztime): المكسب والخسارة بيحسب المشتريات بيه زي فارما فلاي
+insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end) + interval '12 hours',
        coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
        round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2),
-       coalesce(i."Settled", 0) <> 0
+       coalesce(i."Settled", 0) <> 0,
+       case when i."ztime" between l.lo and l.hi then i."ztime" end
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);
@@ -532,23 +534,34 @@ where k.item_code in (select code from stage.items);
 -- ---------------------------------------------------------------- الخزن والمصروفات (ph.import_cash_history)
 -- الخزنة = CashAccounts (Balance = رصيدها دلوقتي، للمطابقة). اللي فيها بيع الكاش (Operation 1) = درج، والمحافظ والبنوك بالاسم.
 -- الحركة = كل صف في CashFlow على خزنة معروفة بمبلغه زي ما هو (موجب = دخل). الصفوف من غير خزنة (AccountID فاضي/صفر) مش فلوس في خزنة.
--- بنود المصروفات = CashAccountsOthers، والمصروف حركته Operation = 1000 + رقم البند.
-truncate stage.cash_accounts, stage.expense_categories, stage.cash_moves;
-insert into stage.cash_accounts (code, name, kind, balance)
+-- بنود المصروفات = CashAccountsOthers، والمصروف حركته Operation = 1000 + رقم البند. DebitCredit −1 = مدفوعات، +1 = مقبوضات.
+-- تبويبة الخزنة: Type 0 = «النقدية»، 1 = «البنوك». البيان (zMemo) واسم المستخدم مع كل حركة.
+-- الورديات = Shifts (المتوقع Cash، والعد Counted)؛ حركات التسليم (5 و6) وقتها = نهاية الوردية بالظبط.
+truncate stage.cash_accounts, stage.expense_categories, stage.cash_moves, stage.shifts;
+insert into stage.cash_accounts (code, name, kind, balance, tab)
 select a."ID"::text, coalesce(nullif(btrim(a."Name"), ''), 'خزنة ' || a."ID"),
        case when exists (select 1 from pf_raw."CashFlow" f where f."AccountID" = a."ID" and f."Operation" = 1) then 'drawer'
             when a."Name" ~* '(محفظ|wallet|فوري|fawry|انستا|insta)' then 'wallet'
             when a."Name" ~* '(visa|فيزا|بنك|bank|credit)' then 'bank'
             else 'safe' end,
-       round(coalesce(a."Balance", 0)::numeric, 2)
+       round(coalesce(a."Balance", 0)::numeric, 2),
+       case when a."Type" = 1 then 'bank' else 'cash' end
 from pf_raw."CashAccounts" a;
-insert into stage.expense_categories (code, name)
-select o."ID"::text, coalesce(nullif(btrim(o."Name"), ''), 'بند ' || o."ID") from pf_raw."CashAccountsOthers" o;
-insert into stage.cash_moves (id, at, account_code, op, amount, party_code)
+insert into stage.expense_categories (code, name, kind)
+select o."ID"::text, coalesce(nullif(btrim(o."Name"), ''), 'بند ' || o."ID"), case when o."DebitCredit" > 0 then 'in' else 'out' end
+from pf_raw."CashAccountsOthers" o;
+insert into stage.cash_moves (id, at, account_code, op, amount, party_code, memo, user_login)
 select f."ID", least(greatest(f."ztime", l.lo), l.hi), f."AccountID"::text, f."Operation", round(f."Amount"::numeric, 2),
-       nullif(f."DealerID", 0)::text
+       nullif(f."DealerID", 0)::text, nullif(btrim(f."zMemo"), ''), u."login"
 from pf_raw."CashFlow" f cross join t_lim l
+left join pf_raw."Users" u on u."ID" = f."UserID"
 where f."AccountID"::text in (select code from stage.cash_accounts) and abs(f."Amount") >= 0.005 and f."ztime" is not null;
+insert into stage.shifts (id, start_at, end_at, expected, counted, user_login, machine)
+select s."ID", least(greatest(s."zStartTime", l.lo), l.hi), case when s."zEndTime" is not null then least(greatest(s."zEndTime", l.lo), l.hi) end,
+       round(s."Cash"::numeric, 2), round(s."Counted"::numeric, 2), u."login", nullif(btrim(s."MachineName"), '')
+from pf_raw."Shifts" s cross join t_lim l
+left join pf_raw."Users" u on u."ID" = s."UserID"
+where s."zStartTime" is not null;
 
 commit;
 
@@ -560,6 +573,7 @@ union all select 'purchases', count(*) from stage.purchases union all select 'pu
 union all select 'current_stock', count(*) from stage.current_stock union all select 'current_balances', count(*) from stage.current_balances
 union all select 'adjustments', count(*) from stage.adjustments
 union all select 'cash_accounts', count(*) from stage.cash_accounts union all select 'cash_moves', count(*) from stage.cash_moves
+union all select 'shifts', count(*) from stage.shifts
 union all select 'expense_categories', count(*) from stage.expense_categories
 union all select 'cost_points', count(*) from stage.cost_points
 union all select 'party_adjustments', count(*) from stage.party_adjustments;
