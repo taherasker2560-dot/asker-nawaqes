@@ -286,10 +286,10 @@ html.desk-in .pf-list tbody tr.on td small { color: #fff; }
 html.desk-in .pf-list tbody tr.none:not(.on) td { color: var(--muted); }
 html.desk-in .pf-searchfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
 html.desk-in .pf-searchfoot button { padding: 5px 24px; border: 1.5px solid var(--crimson); border-radius: 14px; background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
-html.desk-in .pf-pages { display: flex; gap: 6px; margin-bottom: 8px; }
+html.desk-in .pf-pages { display: flex; gap: 6px; margin-top: 8px; direction: ltr; }
 html.desk-in .pf-pages button { min-width: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; text-align: center; color: var(--muted); }
 html.desk-in .pf-pages button.on { border-color: var(--crimson); background: var(--rose); color: var(--crimson-ink); font-weight: 800; }
-html.desk-in .pf-qgrid { display: grid; gap: 6px; }
+html.desk-in .pf-qgrid { display: grid; gap: 6px; direction: ltr; }
 html.desk-in .pf-qgrid button { display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-align: center; font-size: 13.5px; font-weight: 600; overflow: hidden; }
 html.desk-in .pf-qgrid button:hover, html.desk-in .pf-qgrid button:focus { border-color: var(--crimson); background: var(--rose); color: var(--crimson-ink); }
 html.desk-in .pf-qgrid button.off { opacity: .45; }

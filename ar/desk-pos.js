@@ -538,7 +538,7 @@
   function openQuick(page) {
     const d = D(), q = d.quick();
     if (!q.rows.length) return flash('مفيش أصناف سريعة البيع لسه', true);
-    const p = popup('quick', 'أصناف سريعة البيع', `<div class="pf-pages">${q.pages.map((n, k) => `<button type="button" data-page="${n}">${k + 1}</button>`).join('')}</div><div class="pf-qgrid" style="grid-template-columns:repeat(${q.cols},minmax(0,1fr))"></div>`);
+    const p = popup('quick', 'أصناف سريعة البيع', `<div class="pf-qgrid" style="grid-template-columns:repeat(${q.cols},minmax(0,1fr))"></div><div class="pf-pages">${q.pages.map((n, k) => `<button type="button" data-page="${n}">${k + 1}</button>`).join('')}</div>`);
     const grid = p.q('.pf-qgrid');
     let now = q.pages.includes(page) ? page : q.pages[0];
     const draw = () => {
@@ -558,7 +558,7 @@
       if (c === 'PageDown' || c === 'PageUp') { turn(c === 'PageDown' ? 1 : -1); return true; }
       const dig = /^(?:Digit|Numpad)([1-9])$/.exec(c);
       if (dig) { if (q.pages[Number(dig[1]) - 1] != null) { now = q.pages[Number(dig[1]) - 1]; draw(); } return true; }
-      const move = { ArrowRight: [0, -1], ArrowLeft: [0, 1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[c];   // the grid reads right to left
+      const move = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[c];   // like PharmaFly: the first column is on the left
       if (!move) return false;
       const all = [...grid.querySelectorAll('button')], a = document.activeElement;
       if (!all.includes(a)) { if (all[0]) all[0].focus(); return true; }
