@@ -327,7 +327,11 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  // «−»: the row's number, 1 ready; Enter removes it
  await page.keyboard.press('NumpadSubtract');await pop(page,'remove');
  assert.equal(await page.inputValue('#pf .pf-w-remove [data-n]'),'1');
- await page.keyboard.press('Enter');await gonePop(page,'remove');await rowsAre(page,1);
+ // a sticker scanned into the window is refused, and its Enter spends its digits: the person's own Enter right after it answers the window
+ await page.evaluate(()=>{const box=document.activeElement,press=(code,key)=>box.dispatchEvent(new KeyboardEvent('keydown',{code,key,bubbles:true,cancelable:true}));
+  for(let i=0;i<6;i++)press('Digit1','1');press('Enter','Enter');
+  if(!document.querySelector('#pf .pf-w-remove'))throw new Error('the scan answered the window');press('Enter','Enter')});
+ await gonePop(page,'remove');await rowsAre(page,1);
  // 4) a name + Enter: «بحث عن صنف» with the names that start with it; ↓ Enter takes one; its changing price is asked
  await typeCode(page,'example fen');await pop(page,'search');
  assert.deepEqual(await page.$eval('#pfQ',(i)=>[i.value,i.selectionStart,i.selectionEnd]),['example fen',11,11],'what he typed is there and typing goes on after it');

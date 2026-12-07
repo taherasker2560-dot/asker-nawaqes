@@ -1068,6 +1068,7 @@
       burst.at = now;
     }
     const scanned = c === 'Enter' && burst.n >= 6 && now - burst.at < 120;
+    if (c === 'Enter') burst.n = 0;   // the Enter spends the digits: a person's quick Enter after it is not the reader again
     if (c === 'F1') return;   // the guide (ar/desk-keys.js)
     // the expiry chooser: ↑↓ walk the dates, Enter takes the one walked to, Esc closes it (the typed date's box takes its own Enter)
     if (expOpen()) {
