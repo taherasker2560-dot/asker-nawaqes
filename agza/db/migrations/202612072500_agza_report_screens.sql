@@ -478,8 +478,10 @@ begin
   v_a := make_date(v_year, 1, 1); v_b := make_date(v_year, 12, 31);
   with s as (
     select extract(month from x.day)::integer as m, sum(x.v) as v from (
-      select business_day as day, total as v from ph.sales where status = 'posted' and business_day between v_a and v_b
-      union all select business_day, -total from ph.sale_returns where business_day between v_a and v_b) x group by 1
+      -- يوم النتيجة (ساعة الصيدلية) مش «يوم الصيدلية»: كده الشهور مطابقة لشاشة فارما فلاي
+      select (at at time zone 'Africa/Cairo')::date as day, total as v from ph.sales where status = 'posted' and business_day between v_a - 1 and v_b + 1
+      union all select (at at time zone 'Africa/Cairo')::date, -total from ph.sale_returns where business_day between v_a - 1 and v_b + 1) x
+    where x.day between v_a and v_b group by 1
   ),
   b as (
     select extract(month from x.day)::integer as m, sum(x.v) as v from (
