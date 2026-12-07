@@ -433,6 +433,21 @@ select tst.fails($$select ph.report_unsold(0)$$, 'من 1', 'صفر يوم');
 select tst.eq(jsonb_array_length(ph.report_ratio(null) -> 'months'), 12, '12 شهر');
 select tst.eq((select sum((x ->> 'purchases')::numeric) from jsonb_array_elements(ph.report_ratio(extract(year from ph.business_day())::int) -> 'months') x),
               (select bought from rp_t), 'مشتريات السنة');
+-- «المخزون في وقت سابق»: دلوقتي = أرصدة الأصناف؛ قبل أول حركة = ولا صنف
+select tst.eq((select sum((x ->> 'packs')::numeric * i.pack_parts) from jsonb_array_elements(ph.report_stock_at('{}') -> 'rows') x join ph.items i on i.id = (x ->> 'code')::bigint where i.id = 600),
+              (select units600 from rp_t), 'المخزون دلوقتي = رصيد الصنف');
+select tst.eq(ph.report_stock_at('{"day":"2001-01-01"}') -> 'rows', '[]'::jsonb, 'المخزون سنة 2001: ولا صنف');
+-- «رسومات بيانية»: مجموع شهور السنة = مبيعات السنة (ناقص المرتجع)، والشهر الجاري على الأيام اللي عدّت بس
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_chart('{"mode":"12"}') -> 'points') x),
+              (select sum((x ->> 'sales')::numeric) from jsonb_array_elements(ph.report_ratio(null) -> 'months') x), 'آخر 12 شهر = مبيعات السنة (داتا التجربة كلها النهارده)');
+select tst.eq((ph.report_chart('{"mode":"12"}') -> 'points' -> 11 ->> 'days')::integer, extract(day from now() at time zone 'Africa/Cairo')::integer, 'الشهر الجاري: أيامه اللي عدّت');
+select tst.eq(jsonb_array_length(ph.report_chart('{"mode":"24"}') -> 'points'), 24, '24 شهر');
+select tst.eq(jsonb_array_length(ph.report_chart('{"mode":"month"}') -> 'points'), extract(day from now() at time zone 'Africa/Cairo')::integer, 'أيام الشهر الجاري لحد النهارده');
+select tst.fails($$select ph.report_chart('{"mode":"x"}')$$, 'مش معروف', 'نوع رسم غلط');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.report_stock_at('{}')$$, 'مش مسموح', 'الصيدلي مايشوفش المخزون القديم');
+select tst.fails($$select ph.report_chart('{}')$$, 'مش مسموح', 'ولا الرسومات');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 reset role;
 drop view rp_all;
 drop table rp_t;

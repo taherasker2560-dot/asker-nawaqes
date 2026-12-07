@@ -172,9 +172,17 @@
       load: () => ui.call('/rpc/report_money', { method: 'POST', body: { p: range() } }).then((r) => ({
         sub: 'الإيرادات والمصروفات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows, cols: MONEY_COLS }))
     },
+    'rep-oldstock': {
+      title: 'تقرير المخزون فى وقت سابق', who: MANAGERS,
+      form: () => '<p class="rp-lead">المخزون زى ما كان فى</p><div class="rp-box rp-dates"><label>التاريخ<input type="date" id="rpDay" value="' + today() + '"></label>' +
+        '<label>الساعة<input type="time" id="rpDayT" value="23:59"></label></div>' +
+        '<p class="ag-muted rp-note">القيمة بسعر البيع الحالى، والتكلفة = اخر فاتورة شرا قبل التاريخ ده.</p>',
+      load: () => ui.call('/rpc/report_stock_at', { method: 'POST', body: { p: { day: val('rpDay'), time: val('rpDayT') } } }).then((r) => ({
+        sub: 'المخزون فى ' + dmy(r.day) + ' الساعة ' + r.time, rows: r.rows, cols: STOCK_COLS }))
+    },
+    'rep-charts': { title: 'رسومات بيانية', who: MANAGERS, charts: true },
     'rep-ratio': { title: 'تقرير مقارنة المشتريات بالنسبة للمبيعات', who: MANAGERS, ratio: true }
   };
-
   function formShell(r) {
     return '<div class="rp">' + r.form() +
       '<p id="rpMsg" class="it-msg" role="status"></p>' +
@@ -439,6 +447,93 @@
     if (a === 'back') { st.seq++; if (REPORTS[st.key].direct) ui.closeWindow(); else openForm(); }
   }
 
+  // ------------------------------------------------------------------ «رسومات بيانية»: متوسط البيع فى اليوم (24 شهر / 12 / سنة) أو أيام شهر
+  const whole = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  function openCharts() {
+    const d = new Date();
+    ui.openWindow(REPORTS['rep-charts'].title,
+      '<div class="rp rp-chart"><div class="rp-box rc-modes">' + radio('rpMode', '24', 'اخر 24 شهر') + radio('rpMode', '12', 'اخر 12 شهر', true) +
+      radio('rpMode', 'year', 'شهور سنة') + radio('rpMode', 'month', 'ايام شهر') +
+      '<select id="rpMonth" aria-label="الشهر">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === d.getMonth() ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>' +
+      '<select id="rpYear" aria-label="السنة"><option>' + d.getFullYear() + '</option></select></div>' +
+      '<h3 class="rc-title"></h3><div class="rc-plot" dir="ltr"><svg class="rc-svg" role="img"></svg><div class="rc-tip" dir="rtl" hidden></div></div>' +
+      '<div class="rc-tablewrap"><table class="rp-months rc-table"><thead></thead><tbody></tbody></table></div>' +
+      '<p id="rpMsg" class="it-msg" role="status"></p><div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>', 'report');
+    wire();
+    chart();
+  }
+  const chartMode = () => { const e = $q('input[name="rpMode"]:checked'); return e ? e.value : '12'; };
+  function chart() {
+    const token = ++st.seq, mode = chartMode();
+    $q('#rpMonth').hidden = mode !== 'month';
+    $q('#rpYear').hidden = mode !== 'month' && mode !== 'year';
+    say('بحسب…');
+    ui.call('/rpc/report_chart', { method: 'POST', body: { p: { mode: mode, year: val('rpYear'), month: val('rpMonth') } } }).then((r) => {
+      if (token !== st.seq || !mine()) return;
+      const now = new Date().getFullYear(), years = [];
+      for (let y = Math.max(now, r.year); y >= Math.min(r.first_year, r.year); y--) years.push('<option' + (y === r.year ? ' selected' : '') + '>' + y + '</option>');
+      $q('#rpYear').innerHTML = years.join('');
+      st.chart = r;
+      const days = r.mode === 'month';
+      $q('.rc-title').textContent = days ? 'مبيعات كل يوم' : 'متوسط البيع فى اليوم';
+      $q('.rc-table thead').innerHTML = days ? '<tr><th>اليوم</th><th>المبيعات</th></tr>' : '<tr><th>الشهر</th><th>المبيعات</th><th>عدد الأيام</th><th>متوسط اليوم</th></tr>';
+      $q('.rc-table tbody').innerHTML = r.points.slice().reverse().map((p) => '<tr><th>' + pointName(p) + '</th><td dir="ltr">' + whole(p.total) + '</td>' +
+        (days ? '' : '<td dir="ltr">' + p.days + '</td><td dir="ltr">' + whole(p.avg) + '</td>') + '</tr>').join('');
+      draw1();
+      say(r.points.length ? '' : 'مفيش مبيعات فى الفترة دى');
+    }).catch((e) => { if (e.message !== '401' && token === st.seq && mine()) say(e.message, true); });
+  }
+  const pointName = (p) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p.start); return st.chart.mode === 'month' ? dmy(p.start) : MONTHS[Number(m[2]) - 1] + ' ' + m[1]; };
+  // أعمدة رفيعة بلون واحد: القيمة على الأعلى وعلى آخر عمود بس، والباقى بالوقوف عليه (أو من الجدول تحت)
+  function draw1() {
+    const svg = $q('.rc-svg'), r = st.chart;
+    if (!svg || !r) return;
+    const W = Math.max(280, $q('.rc-plot').clientWidth), H = 240, L = 52, R = 6, T = 18, B = 34, pts = r.points, n = pts.length;
+    svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('aria-label', $q('.rc-title').textContent + ': الأرقام فى الجدول تحت');
+    if (!n) { svg.innerHTML = ''; return; }
+    const v = pts.map((p) => Math.max(0, Number(r.mode === 'month' ? p.total : p.avg)));
+    const top = Math.max.apply(null, v) || 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(top))), step = [1, 2, 2.5, 5, 10].map((k) => k * mag / 2).find((s) => top / s <= 4) || mag * 5;
+    const max = Math.ceil(top / step) * step;
+    const slot = (W - L - R) / n, bw = Math.max(2, Math.min(34, slot - 2));
+    const y = (val1) => T + (H - T - B) * (1 - val1 / max);
+    const every = Math.max(1, Math.ceil((r.mode === 'year' ? 52 : r.mode === 'month' ? 18 : 40) / slot));
+    // تحت العمود: رقم اليوم أو الشهر؛ والسنة سطر تانى تحت أول عمود وتحت يناير (فى «اخر كذا شهر»)
+    const part = (p) => /^(\d{4})-(\d{2})-(\d{2})/.exec(p.start);
+    const label = (p) => String(Number(part(p)[r.mode === 'month' ? 3 : 2]));
+    const yearUnder = (p, i) => (r.mode === '12' || r.mode === '24') && (i === 0 || part(p)[2] === '01') ? part(p)[1] : '';
+    let out = '';
+    for (let g = 0; g <= max + step / 2; g += step) {
+      out += '<line class="rc-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '"></line>' +
+        '<text class="rc-axis" x="' + (L - 6) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + whole(g) + '</text>';
+    }
+    const best = v.indexOf(Math.max.apply(null, v));
+    pts.forEach((p, i) => {
+      const x = L + slot * i + (slot - bw) / 2, h = H - B - y(v[i]), rad = Math.min(4, bw / 2, h);
+      if (h > 0) out += '<path class="rc-bar" data-i="' + i + '" d="M' + x + ' ' + (H - B) + 'v' + -(h - rad) + 'q0 ' + -rad + ' ' + rad + ' ' + -rad + 'h' + (bw - 2 * rad) + 'q' + rad + ' 0 ' + rad + ' ' + rad + 'v' + (h - rad) + 'z"></path>';
+      if (i === best || (i === n - 1 && best !== n - 1 && (n - 1 - best) * slot > 48)) out += '<text class="rc-val" x="' + Math.min(W - R - 22, Math.max(L + 22, x + bw / 2)) + '" y="' + (y(v[i]) - 5) + '" text-anchor="middle">' + whole(v[i]) + '</text>';
+      if (i % every === 0 || yearUnder(p, i)) out += '<text class="rc-axis" x="' + (x + bw / 2) + '" y="' + (H - 19) + '" text-anchor="middle">' + label(p) + '</text>';
+      if (yearUnder(p, i) && (i > 0 || n < 2 || !yearUnder(pts[1], 1))) out += '<text class="rc-axis rc-year" x="' + (x + bw / 2) + '" y="' + (H - 5) + '" text-anchor="middle">' + yearUnder(p, i) + '</text>';
+      out += '<rect class="rc-hit" data-i="' + i + '" x="' + (L + slot * i) + '" y="' + T + '" width="' + slot + '" height="' + (H - T - B) + '"></rect>';
+    });
+    svg.innerHTML = out;
+  }
+  function tip(i) {
+    const t = $q('.rc-tip'), r = st.chart;
+    if (!t || !r) return;
+    $q('.rc-svg').querySelectorAll('.rc-bar.on').forEach((x) => x.classList.remove('on'));
+    if (i === null) { t.hidden = true; return; }
+    const p = r.points[i], bar = $q('.rc-bar[data-i="' + i + '"]'), hit = $q('.rc-hit[data-i="' + i + '"]');
+    if (bar) bar.classList.add('on');
+    t.innerHTML = '<b>' + pointName(p) + '</b>' + (r.mode === 'month' ? '<span>المبيعات <bdi>' + whole(p.total) + '</bdi></span>' :
+      '<span>متوسط اليوم <bdi>' + whole(p.avg) + '</bdi></span><span>المبيعات <bdi>' + whole(p.total) + '</bdi> فى ' + p.days + ' يوم</span>');
+    t.hidden = false;
+    const x = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2;
+    t.style.left = Math.max(0, Math.min($q('.rc-plot').clientWidth - t.offsetWidth, x - t.offsetWidth / 2)) + 'px';
+  }
+  window.addEventListener('resize', () => { if (ui && st && st.key === 'rep-charts' && mine()) draw1(); });
+
   // ------------------------------------------------------------------ «المشتريات بالنسبة للمبيعات»
   function openRatio() {
     ui.openWindow(REPORTS['rep-ratio'].title,
@@ -456,7 +551,6 @@
       const now = new Date().getFullYear(), years = [];
       for (let y = Math.max(now, r.year); y >= Math.min(r.first_year, r.year); y--) years.push('<option' + (y === r.year ? ' selected' : '') + '>' + y + '</option>');
       $q('#rpYear').innerHTML = years.join('');
-      const whole = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
       const pct = (p, s) => (Number(s) ? Math.round(100 * Number(p) / Number(s)) : 0);
       const row = (name, s, p) => '<tr><th>' + name + '</th><td dir="ltr">' + whole(s) + '</td><td dir="ltr">' + whole(p) + '</td><td dir="ltr">' + pct(p, s) + '%</td></tr>';
       $q('.rp-months tbody').innerHTML = r.months.map((m) => row(MONTHS[m.m - 1], m.sales, m.purchases)).join('');
@@ -507,6 +601,7 @@
     body.addEventListener('change', (e) => {
       if (!mine()) return;
       if (e.target.id === 'rpYear' && st.key === 'rep-ratio') ratio(Number(e.target.value));
+      if (st.key === 'rep-charts' && (e.target.id === 'rpYear' || e.target.id === 'rpMonth' || e.target.name === 'rpMode')) chart();
       if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
     });
     body.addEventListener('input', (e) => {
@@ -525,10 +620,17 @@
         }).catch(() => { /* القايمة مش ضرورية */ });
       }, 250);
     });
+    const over = (e) => {
+      if (!mine() || st.key !== 'rep-charts') return;
+      const hit = e.target.closest ? e.target.closest('.rc-hit') : null;
+      tip(hit ? Number(hit.dataset.i) : null);
+    };
+    body.addEventListener('pointerover', over);
+    body.addEventListener('click', over);
     body.addEventListener('keydown', (e) => {
       if (!mine() || e.key !== 'Enter' || e.ctrlKey || e.altKey) return;
       if (e.target.id === 'rfVal') { e.preventDefault(); addFilter(); return; }
-      if (kind() === 'report' && st.key !== 'rep-ratio' && e.target.tagName !== 'BUTTON') { e.preventDefault(); show(); }
+      if (kind() === 'report' && st.key !== 'rep-ratio' && st.key !== 'rep-charts' && e.target.tagName !== 'BUTTON') { e.preventDefault(); show(); }
     });
   }
 
@@ -550,6 +652,7 @@
         return;
       }
       if (r.ratio) { openRatio(); return; }
+      if (r.charts) { openCharts(); return; }
       openForm();
       if (r.direct) show();
     };

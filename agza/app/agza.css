@@ -618,3 +618,21 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   body.cd-printing .cd-print .rg-table { font-size: 11px; width: 100%; }
   body.cd-printing .cd-print .rg-table th, body.cd-printing .cd-print .rg-table td { white-space: normal; position: static; padding: 2px 5px; }
 }
+
+/* «رسومات بيانية»: سلسلة واحدة بلون البرنامج، شبكة خفيفة، والجدول تحت */
+.rp-chart .rc-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 6px; padding: 6px 12px; }
+.rp-chart .rc-modes select { min-height: 32px; }
+.rc-title { margin: 0 0 4px; font-size: 15px; }
+.rc-plot { position: relative; width: 100%; }
+.rc-svg { display: block; max-width: 100%; }
+.rc-grid { stroke: var(--line); stroke-width: 1; }
+.rc-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.rc-val { fill: var(--ink); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rc-bar { fill: var(--accent); }
+.rc-bar.on { fill: var(--accent-ink); }
+.rc-hit { fill: transparent; }
+.rc-tip { position: absolute; top: 0; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 18px rgba(31, 45, 54, .12); white-space: nowrap; }
+.rc-tip b, .rc-tip span { display: block; }
+.rc-tip[hidden] { display: none; }
+.rc-tablewrap { max-height: 150px; overflow: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; }
+.rc-table thead th { position: sticky; top: 0; background: var(--card); }
