@@ -75,13 +75,30 @@ left join pf_raw."Categories" cat on cat."id" = i."form_id";
 -- حسابات عملاء). من غيره إجمالي التذكرة وحساب العميل مايطابقوش فارمافلاي. فبيتنقل كصنف خدمة.
 -- وربحه صفر (2026-12-07): ده حاجة اتشرت للعميل بنفس المبلغ، وصفحة «اليوم» في السيستم بتشيله من الربح. فتكلفته = سعره.
 update stage.items set pass_through = true where code = 1;
--- ومالوش رصيد، ولا كارت «بالقرص / بالقطعة» (الماستر في Ingredients): فارما فلاي مابيشيلش ليهم رصيد. البيع بـ «/» مابيلمسش
--- المخزون، وكارت «بالقرص» بيطلّع من العلبة الأصلية على سطر المحتوى (بسعر صفر) في نفس التذكرة (2026-12-07)
-update stage.items set track_stock = false where code = 1 or code in (select "MasterItemID" from pf_raw."Ingredients");
+-- الأصناف اللي فارما فلاي مابيشيلش ليها رصيد: كارت «بالقرص / بالقطعة» (ContainerItem، والماستر في Ingredients) والخدمة
+-- (ServiceItem). كارت «بالقرص» بيطلّع من العلبة الأصلية على سطر المحتوى (بسعر صفر) في نفس التذكرة. «أصناف متنوعة» ليها رصيد
+-- (البيع بكودها بيطلّع منه)، بس البيع بـ «/» مابيلمسوش: ده في دفتر الحركة تحت (2026-12-07)
+update stage.items set track_stock = false
+where code in (select "MasterItemID" from pf_raw."Ingredients")
+   or code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false));
+-- «سعر متغيّر»: الكاشير يكتب سعر البيع (فارما فلاي بيسأل «أدخل سعر البيع للصنف»)
+update stage.items set variable_price = true where code in (select "ID" from pf_raw."Items" where coalesce("VariableSalesPrice", false));
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as
 select code as id, pack_parts as parts from stage.items;
+
+-- محتوى الكارت «بالقرص» (ph.import_sale_rules): وحدة من الكارت = Packs علبة + Units وحدة من الصنف الأصلي
+truncate stage.item_contents;
+insert into stage.item_contents (master_code, item_code, qty_units)
+select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))
+from pf_raw."Ingredients" g
+join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false)
+join t_parts mt on mt.id = g."MasterItemID"
+join t_parts pt on pt.id = g."IngItemID"
+where g."MasterItemID" <> g."IngItemID"
+group by 1, 2
+having sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0)) > 0;
 
 -- ---------------------------------------------------------------- التذاكر: تاريخ مظبوط لكل تذكرة
 create temp table t_tk on commit drop as
@@ -309,9 +326,11 @@ truncate stage.stock_ledger;
 -- الأصناف اللي فارما فلاي مابيشيلش ليها رصيد في البيع: بيكتب رصيدها بعد البيعة = سالب الكمية من صفر كل مرة.
 -- كارت «بالقرص» (ContainerItem)، الخدمة (ServiceItem)، الماستر في Ingredients؛ وتحت (t_fz2) أي صنف رصيده اتكتب من صفر
 -- وهو كان مش صفر قبلها (كارت اتلغى مثلًا)
+-- و«أصناف متنوعة» (صنف 1): سطر «/» رصيده من صفر كده، والبيع بكودها والشرا بيمشوا مع السلسلة
 create temp table t_fz on commit drop as
 select i."ID" as item from pf_raw."Items" i
-where coalesce(i."ContainerItem", false) or coalesce(i."ServiceItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients");
+where coalesce(i."ContainerItem", false) or coalesce(i."ServiceItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients")
+   or i."ID" = 1;
 create index on t_fz (item);
 create temp table t_mv on commit drop as
 select 2 as src, p."ID" as rid, p."TicketID" as tk, p."ItemID" as item, coalesce(p."StoreID", 1) as st,
@@ -332,7 +351,8 @@ cross join t_lim l
 join t_parts pt on pt.id = p."ItemID"
 left join t_ln n on n."ID" = p."ID"
 left join t_lp f on f.id = p."ID"
-where p."ItemID" <> 1
+-- سطر «أصناف متنوعة» في تذكرة التحصيل (إجماليها صفر): فارما فلاي بيكتب عليه الرصيد ناقص كميته، بس رصيده (Work) مابيتغيرش
+where not (p."ItemID" = 1 and t."Total" = 0)
 union all
 select 1, k."ID", null, k."ItemID", coalesce(k."StoreID", 1), k."ztime", least(greatest(k."ztime", l.lo), l.hi),
        case when k."ExpiryDate" is not null then k."ItemID" || ':' || to_char(k."ExpiryDate", 'YYYY-MM-DD') end,
@@ -347,8 +367,7 @@ join t_parts pt on pt.id = k."ItemID"
 left join lateral (select coalesce(
          (select s.p from t_seg s where s.item = k."ItemID" and s.at <= k."ztime" order by s.at desc limit 1),
          (select s.p from t_seg s where s.item = k."ItemID" and s.at > k."ztime" order by s.at limit 1)) as p) g
-  on coalesce(k."Units", 0) <> 0 or coalesce(k."StoreNewUnits", 0) <> 0
-where k."ItemID" <> 1;
+  on coalesce(k."Units", 0) <> 0 or coalesce(k."StoreNewUnits", 0) <> 0;
 
 -- الرصيد الفعّال لكل صف: المكتوب، ولو مش مكتوب (سطر محتوى) = آخر رصيد مكتوب + كميات الصفوف اللي من غير رصيد بعده.
 -- سطر بيع (مش محتوى) رصيده = كميته من صفر، لصنف من t_fz أو من t_fz2: مش من السلسلة ومالوش حركة (لو الكارت كان صنف عادي
@@ -421,7 +440,7 @@ select w."StoreID"::text, w."item_id",
        case when w."exp_date" is not null then w."item_id" || ':' || to_char(w."exp_date", 'YYYY-MM-DD') end,
        w."Packs" * coalesce(pt.parts, 1) + w."Units"
 from pf_raw."Work" w left join t_parts pt on pt.id = w."item_id"
-where w."item_id" <> 1 and w."Packs" * coalesce(pt.parts, 1) + w."Units" <> 0;
+where w."Packs" * coalesce(pt.parts, 1) + w."Units" <> 0;
 
 -- العميل: NewBalance في آخر حركة (تذكرة أو Operation 4)، أيهم أحدث
 insert into stage.current_balances (party_type, party_code, balance)
