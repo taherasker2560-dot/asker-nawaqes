@@ -286,12 +286,13 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sf-pick li.sel, .sf-pick li:hover { background: var(--accent-soft); }
 .sf-sum { margin: 10px 2px 8px; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
 .sf-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.sf-listwrap, .sf-detail { max-height: 54vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.sf-listwrap, .sf-detail { max-height: max(240px, calc(100vh - 420px)); overflow: auto; border: 1px solid var(--line); border-radius: 12px; }   /* الأزرار تحت تفضل جوه الشاشة */
 .sf-detail { padding: 10px 12px; }
 .sf-grid, .sf-lines { border-collapse: collapse; width: 100%; }
 .sf-grid th, .sf-lines th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; white-space: nowrap; }
 .sf-grid td, .sf-lines td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
 .sf-grid td:not(:nth-child(4)) { white-space: nowrap; }
+.sf-grid th, .sf-grid td { padding-inline: 8px; }
 .sf-grid tbody tr { cursor: default; }
 .sf-grid tbody tr:hover { background: #f6fafc; }
 .sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
