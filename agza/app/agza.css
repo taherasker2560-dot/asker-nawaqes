@@ -498,3 +498,53 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .ms-day b { font-size: 10px; letter-spacing: -0.3px; }
   .ms-day b i { display: none; }
 }
+
+/* «الأصناف سريعة البيع»: الإعدادات (quick.js) ونفس الشبكة في «*» بشاشة البيع. الشبكة والتابات من الشمال لليمين زي فارما فلاي */
+.ag-win[data-kind="quick"] { max-width: 940px; min-height: min(84vh, 660px); }
+.qk-body { display: flex; gap: 14px; align-items: flex-start; }
+.qk-side { display: flex; flex-direction: column; gap: 8px; width: 176px; flex: none; }
+.qk-main { flex: 1; min-width: 0; outline: none; }
+.qk-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 66px; border: 1px solid var(--line); border-width: 1px 0 0 1px; }
+.qk-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; margin: 0; padding: 3px 4px; border: 0 solid var(--line); border-width: 0 1px 1px 0; border-radius: 0; background: #fff; font-family: inherit; font-size: 12px; color: var(--ink); cursor: pointer; overflow: hidden; }
+.qk-cell span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+.qk-cell b { color: var(--accent-ink); }
+.qk-cell:hover { background: #f6fafc; }
+.qk-cell.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.qk-cell.off span { color: var(--muted); text-decoration: line-through; }
+.qk-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.qk-tabs button { padding: 7px 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; background: #fff; font-family: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.qk-tabs button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.sa-pop[data-name="quick"] .sa-in { padding-top: 14px; }
+@media (max-width: 700px) {
+  .qk-body { flex-direction: column; align-items: stretch; }
+  .qk-side { width: auto; flex-direction: row; flex-wrap: wrap; }
+  .qk-grid { grid-auto-rows: 58px; }
+  .qk-cell { padding: 2px; font-size: 10px; }
+  .qk-tabs button { padding: 6px 8px; font-size: 12px; }
+}
+
+/* «بدائل الأصناف» (sci.js) */
+.ag-win[data-kind="sci"] { max-width: 860px; min-height: min(84vh, 760px); }
+.sc-body { display: flex; gap: 14px; align-items: flex-start; }
+.sc-side { display: flex; flex-direction: column; gap: 8px; width: 190px; flex: none; }
+.sc-main { flex: 1; min-width: 0; }
+.sc-main .sa-f { margin-top: 0; }
+.sc-list { max-height: max(260px, calc(100vh - 360px)); margin-top: 8px; }
+.sc-list table, .sc-items table, .sc-found table { width: 100%; border-collapse: collapse; }
+.sc-list tbody tr { cursor: pointer; }
+.sc-list .sc-n, .sc-list .sc-id { width: 72px; }
+.sc-list th, .sc-list td, .sc-items th, .sc-items td { text-align: center; }
+.sc-list th:first-child, .sc-list td:first-child, .sc-items th:nth-child(2), .sc-items td:nth-child(2), .sc-found td:nth-child(2) { text-align: right; }
+.sc-empty { text-align: center !important; color: var(--muted); direction: rtl !important; }
+.sc-items { max-height: 30vh; }
+.sc-add { display: flex; gap: 8px; }
+.sc-add .sa-f { flex: 1; }
+.sc-add .sc-conc { flex: 0 0 110px; }
+.sc-found { max-height: 22vh; margin-top: 6px; }
+.sc-found tbody tr { cursor: pointer; }
+@media (max-width: 700px) {
+  .sc-body { flex-direction: column-reverse; align-items: stretch; }
+  .sc-side { width: auto; flex-direction: row; flex-wrap: wrap; }
+  .sc-list { max-height: 52vh; }
+  .sc-add { flex-wrap: wrap; }
+}

@@ -116,3 +116,11 @@ insert into stage.cash_moves (id, at, account_code, op, amount, party_code) valu
   (13, '2024-05-01 20:00', 'B2', 6, 50, null),          -- ودخل الخزنة
   (14, '2025-03-01 11:00', 'B2', 1003, -200, null),     -- مصروف كهربا
   (15, '2025-03-02 11:00', 'B2', 50, 1500, null);       -- عملية مش معروفة: بتتنقل بمبلغها
+
+-- «الأصناف سريعة البيع» (ph.import_quick_items): خانتين صح، وخانة صنفها مش في الدفتر، وخانة بره الشبكة
+insert into stage.quick_pages (page, name) values (1, 'أقراص تجربة'), (2, '  '), (9, 'بره');
+insert into stage.quick_items (page, grid_row, grid_col, item_code, label) values
+  (1, 0, 0, 1259, 'بنادول زرار'), (2, 5, 5, 1060, null), (1, 0, 1, 987654, 'مش موجود'), (1, 6, 0, 1259, 'بره الشبكة');
+-- «بدائل الأصناف» (ph.import_sci_names): اسمين، واسم فاضي، وصنف تحت اسمين، وصنف مش في الدفتر
+insert into stage.sci_names (code, name) values (23, 'Testazolamide'), (24, 'Testyclovir'), (25, ' ');
+insert into stage.item_sci (sci_code, item_code, concentration) values (23, 1259, 500), (24, 1259, 0), (23, 987654, 100), (25, 1060, 10);
