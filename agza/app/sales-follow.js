@@ -148,13 +148,15 @@
   function termsOf(q, n) { return digits(q).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean).slice(0, n || 5); }   // الأقواس وأخواتها بتفصل الكلام، مش بتلزقه
   function findCustomers(text) {
     var t = digits(text).trim();
-    var byId = /^\d{1,9}$/.test(t) ? ui.call('/v_customer_pick?select=id,name,phone&id=eq.' + Number(t)) : Promise.resolve([]);
+    // رقم = كود العميل (كود فارما فلاي الأول، وبعده كوده في أجزا)
+    var byId = /^\d{1,9}$/.test(t) ? ui.call('/v_customer_pick?select=id,name,phone,legacy_id&or=' + encodeURIComponent('(legacy_id.eq.' + Number(t) + ',id.eq.' + Number(t) + ')') + '&limit=3')
+      .then(function (r) { var own = (r || []).filter(function (x) { return String(x.legacy_id) === String(Number(t)); }); return own.length ? own : r; }) : Promise.resolve([]);
     return byId.then(function (r) {
       if (r && r.length) return r;
       var ts = termsOf(t);
       if (!ts.length) return [];
       var and = encodeURIComponent('(' + ts.map(function (x) { return 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)'; }).join(',') + ')');
-      return ui.call('/v_customer_pick?select=id,name,phone&and=' + and + '&order=name.asc&limit=12');
+      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=12');
     });
   }
   function findItems(text) {
@@ -206,7 +208,7 @@
     el.innerHTML = '<p class="sf-pick-h">' + (which === 'cust' ? 'اختار العميل' : 'اختار الصنف') + ' <kbd>↑ ↓ Enter</kbd></p><ul>' + rows.map(function (r, i) {
       var sub = which === 'cust' ? (r.phone ? '<small dir="ltr">' + esc(r.phone) + '</small>' : '') : (r.name_ar && r.name_ar !== r.name_en ? '<small>' + esc(r.name_ar) + '</small>' : '');
       return '<li role="option" data-p="' + i + '" class="' + (i === 0 ? 'sel' : '') + '"><span dir="auto">' + esc(which === 'cust' ? r.name : r.name_en) + '</span>' + sub +
-        '<i dir="ltr">' + esc(r.id) + '</i></li>';
+        '<i dir="ltr">' + esc(which === 'cust' ? r.legacy_id || r.id : r.id) + '</i></li>';
     }).join('') + '</ul>';
     el.classList.remove('hidden');
     msg('');

@@ -33,25 +33,30 @@ select s."ID"::text, coalesce(nullif(btrim(s."Name"), ''), 'مخزن ' || s."ID"
 from pf_raw."Stores" s;
 
 -- ---------------------------------------------------------------- الموردين والعملاء (كلهم في Cards)
-insert into stage.suppliers (code, name, kind)
-select c."Id"::text, coalesce(nullif(btrim(c."Name"), ''), 'مورد ' || c."Id"), 'warehouse'
+insert into stage.suppliers (code, name, kind, short, phones, building, street, district, flat, check_name, active)
+select c."Id"::text, coalesce(nullif(btrim(c."Name"), ''), 'مورد ' || c."Id"), 'warehouse', c."ShortName",
+       coalesce(array(select t."Tel" from pf_raw."Telephones" t where t."CustomerID" = c."Id" and t."Tel" is not null order by t."ID"), '{}'),
+       c."BuildingNum", c."StreetName", c."District", c."Appartment", c."NameOnCheck", coalesce(c."IsActive", true)
 from pf_raw."Cards" c
 where coalesce(c."IsVendor", false) or c."Id" in (select "vendor_id" from pf_raw."PurchaseInvoices");
 
 -- التليفون جوه الاسم (179 عميل) أو في Telephones
 create temp table t_cust on commit drop as
 select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."JoiningDate",
+       c."CreditMaximumTicketVolume", c."CreditConditions", c."IsCreditCustomer", c."IsHDCustomer", c."IsActive",
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
-insert into stage.customers (code, name, phones, credit_limit, area, address, created_at)
+insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
        c.name_phones || coalesce(array(select t."Tel" from pf_raw."Telephones" t where t."CustomerID" = c."Id" and t."Tel" is not null order by t."ID"), '{}'),
        nullif(c."CreditLimit", 0), nullif(btrim(c."District"), ''), nullif(btrim(c."AddressDetails"), ''),
-       case when c."JoiningDate" >= (select lo from t_lim) then c."JoiningDate" end
+       case when c."JoiningDate" >= (select lo from t_lim) then c."JoiningDate" end,
+       c."CreditMaximumTicketVolume", c."CreditConditions", coalesce(c."IsCreditCustomer", false), coalesce(c."IsHDCustomer", false),
+       coalesce(c."IsActive", true)
 from t_cust c;
 
 -- ---------------------------------------------------------------- الأصناف (صنف 1 «أصناف متنوعة» مايتنقلش)
@@ -86,6 +91,8 @@ where code in (select "MasterItemID" from pf_raw."Ingredients")
    or code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false));
 -- «سعر متغيّر»: الكاشير يكتب سعر البيع (فارما فلاي بيسأل «أدخل سعر البيع للصنف»)
 update stage.items set variable_price = true where code in (select "ID" from pf_raw."Items" where coalesce("VariableSalesPrice", false));
+-- المورد المسجل في كارت الصنف («الأصناف المسجلة لهذا المورد»)
+update stage.items s set supplier_code = i."vendor_id"::text from pf_raw."Items" i where i."ID" = s.code and i."vendor_id" > 0;
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as
@@ -306,12 +313,13 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- ---------------------------------------------------------------- الشرا والمرتجع للمورد
 -- التاريخ: inv_date، إلا لو غلط أو بعيد عن وقت الإدخال بأكتر من 30 يوم ← ztime
 -- الإجمالي = AmountAdjustment (بعد الخصم والإضافات، وفيه سطور القيمة على «أصناف متنوعة» اللي مابتتنقلش كسطور)، موجب للاتنين
-insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount)
+insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        case when i."inv_date" between l.lo and l.hi and abs(extract(epoch from (i."inv_date" - i."ztime"))) <= 30 * 86400 then i."inv_date"
             else i."ztime" end,
        coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
-       round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2)
+       round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2),
+       coalesce(i."Settled", 0) <> 0
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);

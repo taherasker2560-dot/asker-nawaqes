@@ -64,8 +64,8 @@ function fakeBooks(){
         payments:d.payments||[],lines:d.lines});
     }
     if(p==='/v_customer_pick'){
-      const id=sp.get('id'),and=sp.get('and')||'';let rows=custs;
-      if(id)rows=rows.filter(c=>c.id===Number(id.slice(3)));
+      const or=sp.get('or'),and=sp.get('and')||'';let rows=custs;
+      if(or){const t=/legacy_id\.eq\.(\d+)/.exec(or)[1];rows=rows.filter(c=>c.legacy_id===t||c.id===Number(t))}
       else{const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1]);rows=rows.filter(c=>ts.every(t=>c.name.includes(t)||c.phone.includes(t)))}
       return json(200,rows);
     }
@@ -174,8 +174,10 @@ function fakeBooks(){
     await page.fill('#sfNo','');await page.keyboard.press('Enter');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001','S-2026-000003']);
     await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await detailHas(/S-2026-000003/);
     // من بعد إلى: الدفتر بيعدّلها
-    await page.fill('#sfTo','2026-12-05');await page.fill('#sfFrom','2026-12-06');await page.keyboard.press('Enter');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001','S-2026-000003']);
-    assert.equal(await page.inputValue('#sfFrom'),'2026-12-05');assert.equal(await page.inputValue('#sfTo'),'2026-12-06');
+    // السطور هي هي قبل البحث وبعده: الانتظار على التاريخ المتعدّل نفسه، مش على السطور
+    await page.fill('#sfTo','2026-12-05');await page.fill('#sfFrom','2026-12-06');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#sfFrom').value==='2026-12-05'&&document.querySelector('#sfTo').value==='2026-12-06');
+    await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001','S-2026-000003']);
 
     // يوم زحمة على 1366×768: كل الأعمدة باينة (مفيش سكرول بالعرض) والأزرار تحت جوه الشاشة. وفترة: الوقت بالشهر واليوم
     const fits=()=>page.evaluate(()=>{const l=document.querySelector('.sf-listwrap');return [l.scrollWidth-l.clientWidth,Math.round(document.querySelector('.it-bottom').getBoundingClientRect().bottom-innerHeight)]});

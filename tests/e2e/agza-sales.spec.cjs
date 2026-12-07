@@ -21,7 +21,7 @@ function fakeBooks(){
       batches:[{batch_id:31,expiry:'2027-09-30',qty:4}]},
     {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]}],
     bars:{'6220000000201':201},
-    custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true}],
+    custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5}],
     sales:[],returns:[],calls:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
   const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
@@ -47,8 +47,8 @@ function fakeBooks(){
       return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
     }
     if(p==='/v_customer_pick'){
-      const id=sp.get('id'),and=sp.get('and')||'';let rows=db.custs;
-      if(id)rows=rows.filter(c=>c.id===Number(id.slice(3)));
+      const or=sp.get('or'),and=sp.get('and')||'';let rows=db.custs;
+      if(or){const t=/legacy_id\.eq\.(\d+)/.exec(or)[1];rows=rows.filter(c=>c.legacy_id===t||c.id===Number(t))}
       else{const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1]);rows=rows.filter(c=>ts.every(t=>c.name.includes(t)||c.phone.includes(t)))}
       return json(200,rows);
     }
@@ -161,6 +161,14 @@ function fakeBooks(){
 
     // R آجل: العميل بكوده، الحد 100 وعليه 95 والفاتورة 10 ← بيقول «هيعدّي الحد»، والدفتر بيرفض، وبعد «نعم» بتتحفظ بموافقة
     await code('203');await nRows(1);
+    // كارت عليه «أقصى حد لكل عملية بيع» (5): بكود فارما فلاي (55)، بيسأل، و«لا» مابتحفظش
+    await page.keyboard.press('KeyR');await pop('credit');
+    await page.keyboard.type('55');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميلة تانية');
+    await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+    await pop('ask');assert.match(await page.textContent('.sa-qtext'),/تعدى حد المبيعات المخصص له \(5\.00\)/);
+    await page.keyboard.press('KeyN');await page.keyboard.press('Escape');await noPop();
+    assert.equal(db.sales.length,1,'«لا» مابتحفظش');
     await page.keyboard.press('KeyR');await pop('credit');
     await page.keyboard.type('7');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل تجربة');
