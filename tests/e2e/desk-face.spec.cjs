@@ -280,7 +280,7 @@ const POS_STOCK=[
 const POS_COUNT={generated_at:new Date().toISOString(),data_at:'2026-11-12T22:00:00',store:1,sections:[],z:[],
  items:[{i:1060,n:'ITEM ONE 14TAB',s:0,p:2,v:1,b:[{x:'2028-03-28',k:3,u:1},{x:'2029-01-28',k:2,u:0}]},{i:4875,n:'CREAM SMALL',s:0,p:1,v:1,b:[{x:null,k:3,u:0}]},
   {i:7002,n:'EXAMPLE FEN 600 30TAB',s:0,p:1,v:1,b:[{x:null,k:2,u:0}],vp:1},{i:7001,n:'EXAMPLE FEN 400 30TAB',s:0,p:1,v:1,b:[{x:null,k:5,u:0}]}],
- q:[{d:0,r:0,c:0,t:'كريم مثال',i:4875,n:'CREAM SMALL',sp:20,p:1,e:false}]};
+ q:[{d:0,r:0,c:0,t:'كريم مثال',i:4875,n:'CREAM SMALL',sp:20,p:1,e:false},{d:0,r:0,c:2,t:'فين مثال',i:7001,n:'EXAMPLE FEN 400 30TAB',sp:78,p:1,e:false}]};
 // a bill another phone saved, the robot has not typed it into PharmaFly yet: its box is not on the shelf any more
 const POS_HELD=[{id:'held-1',no:1,sold_at:new Date().toISOString(),kind:'sale',customer_id:null,customer_name:null,items:[{c:4875,n:'CREAM SMALL',q:1,u:'pack',p:20}],total:20,paid:20,adjust:0,note:null,status:'pending'}];
 const POS_CUST=[{id:101,name:'عميل تجربة',credit_limit:100,balance:90}];
@@ -327,7 +327,11 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  // «−»: the row's number, 1 ready; Enter removes it
  await page.keyboard.press('NumpadSubtract');await pop(page,'remove');
  assert.equal(await page.inputValue('#pf .pf-w-remove [data-n]'),'1');
- await page.keyboard.press('Enter');await gonePop(page,'remove');await rowsAre(page,1);
+ // a sticker scanned into the window is refused, and its Enter spends its digits: the person's own Enter right after it answers the window
+ await page.evaluate(()=>{const box=document.activeElement,press=(code,key)=>box.dispatchEvent(new KeyboardEvent('keydown',{code,key,bubbles:true,cancelable:true}));
+  for(let i=0;i<6;i++)press('Digit1','1');press('Enter','Enter');
+  if(!document.querySelector('#pf .pf-w-remove'))throw new Error('the scan answered the window');press('Enter','Enter')});
+ await gonePop(page,'remove');await rowsAre(page,1);
  // 4) a name + Enter: «بحث عن صنف» with the names that start with it; ↓ Enter takes one; its changing price is asked
  await typeCode(page,'example fen');await pop(page,'search');
  assert.deepEqual(await page.$eval('#pfQ',(i)=>[i.value,i.selectionStart,i.selectionEnd]),['example fen',11,11],'what he typed is there and typing goes on after it');
@@ -438,7 +442,15 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  assert.ok(cr&&cr.limit_ok_at,'his approval goes with the bill');
  // 10) «*» the quick-sale grid; Shift+X cancels after a yes
  await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
- await page.keyboard.press('NumpadMultiply');await pop(page,'quick');await page.keyboard.press('Enter');await gonePop(page,'quick');await rowsAre(page,1);
+ await page.keyboard.press('NumpadMultiply');await pop(page,'quick');
+ // like PharmaFly the first column is on the left, the pages are under the grid, and → goes to the right
+ const spot=(s)=>page.locator('#pf .pf-w-quick '+s).first().boundingBox();
+ assert.ok((await spot('[data-col="0"]')).x<(await spot('[data-col="2"]')).x);
+ assert.ok((await spot('.pf-pages')).y>(await spot('.pf-qgrid')).y);
+ await shot(page,'desk-quick-grid');
+ await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement.dataset.col),'2');
+ await page.keyboard.press('ArrowLeft');assert.equal(await page.evaluate(()=>document.activeElement.dataset.col),'0');
+ await page.keyboard.press('Enter');await gonePop(page,'quick');await rowsAre(page,1);
  await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
  await page.keyboard.press('Shift+KeyX');await pop(page,'ask');await page.keyboard.press('KeyY');await rowsAre(page,0);
  // 11) Ctrl+R the return screen, Ctrl+S back to the sale; a second bill beside a first (PageUp goes back to it)
