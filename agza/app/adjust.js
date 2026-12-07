@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
+  const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   const OPS = [['deduct', 'خصم أصناف لتعديل المخزون', 'خصم'], ['add', 'اضافة أصناف لتعديل المخزون', 'اضافة'],
     ['zero', 'تصفير كمية هذا الصنف', 'تصفير'], ['waste', 'خصم الاصناف تحت بند هادر', 'هادر']];
   const opName = (k) => (OPS.filter((o) => o[0] === k)[0] || [])[2] || k;
@@ -78,14 +79,15 @@
     const body = $q('.sa-rows');
     if (!body) return;
     const rows = st.draft.lines.map((l, i) => '<tr data-i="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '>' +
-      cells([i + 1, l.item_id, esc(l.name), money(l.price), opName(l.op), packs(l.units, l.parts), rest(l.units, l.parts) || '', mmyy(l.expiry), esc(l.note || '')]) + '</tr>');
+      cells([i + 1, l.item_id, M.pic(l.item_id) + esc(l.name), money(l.price), opName(l.op), packs(l.units, l.parts), rest(l.units, l.parts) || '', mmyy(l.expiry), esc(l.note || '')]) + '</tr>');
     const c = st.cur, n = st.draft.lines.length + 1;
     let entry;
     if (!c || !c.op) {
-      entry = cells([n, '<input class="aj-in" data-step="code" autocomplete="off" inputmode="numeric" dir="ltr" aria-label="كود الصنف" value="' + esc(c ? c.item.id : '') + '">', c ? esc(c.item.name_en) : '', '', '', '', '', '', '']);
+      entry = cells([n, '<input class="aj-in" data-step="code" autocomplete="off" inputmode="numeric" dir="ltr" aria-label="كود الصنف" value="' + esc(c ? c.item.id : '') + '">',
+        c ? M.pic(c.item.id) + esc(c.item.name_en) : '<button type="button" class="it-btn it-soft aj-say" data-say="item">🎤 قول اسم الصنف</button>', '', '', '', '', '', '']);
     } else {
       const box = (step, value, label) => (c.step === step ? '<input class="aj-in" data-step="' + step + '" autocomplete="off" inputmode="numeric" dir="ltr" aria-label="' + label + '" value="' + esc(value) + '">' : esc(value));
-      entry = cells([n, c.item.id, esc(c.item.name_en), money(c.item.price), opName(c.op), box('qty', c.qty == null ? '' : c.qty, 'الكمية'),
+      entry = cells([n, c.item.id, M.pic(c.item.id) + esc(c.item.name_en), money(c.item.price), opName(c.op), box('qty', c.qty == null ? '' : c.qty, 'الكمية'),
         c.item.pack_parts > 1 ? box('parts', c.parts == null ? '' : c.parts, 'اجزاء') : '', c.op === 'add' ? box('exp', c.expText || '', 'تاريخ الصلاحية') : mmyy(c.expiry),
         c.op === 'add' ? '' : 'الموجود: ' + stock(c.have, c.item.pack_parts)]);
     }
@@ -115,6 +117,7 @@
   function close(p) {
     const i = st.pops.indexOf(p);
     if (i < 0) return;
+    M.hush();
     st.pops.splice(i, 1);
     p.shade.remove();
     home();
@@ -151,6 +154,42 @@
       return false;
     };
     mark();
+  }
+
+  // 🎤 «قول اسم الصنف»: البحث بالاسم، واللي يختاره يدخل زي ما اتكتب كوده
+  function openFind() {
+    const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="ajQ">الاسم</label><input id="ajQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
+      M.mic('#ajQ', 'قول اسم الصنف') + '</div><div class="sa-list aj-pick"><table><tbody></tbody></table></div>');
+    p.typing = true;   // فيه خانة بتتكتب: المفاتيح تفضل توصلها
+    let list = [], at = 0, seq = 0, timer = 0;
+    const input = p.q('#ajQ'), body = p.q('tbody');
+    const draw = () => {
+      body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
+        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const take = (i) => { const r = list[i]; if (!r) return; close(p); code(String(r.id)); };
+    const run = () => {
+      const q = ascii(input.value).trim(), my = ++seq;
+      const words = q.split(/[\s,()*"\\%_]+/).filter(Boolean).slice(0, 6);
+      if (!words.length) { list = []; draw(); return; }
+      const cols = 'id,name_en,name_ar,public_price,onhand_units';
+      const conds = words.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
+      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+        .then((rows) => M.soundItems(ui, q, cols, rows))
+        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+        .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
+    };
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.key = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
+      if (e.key === 'Enter') { take(at); return true; }
+      return false;
+    };
+    input.focus();
+    return p;
   }
 
   // ------------------------------------------------------------------ السطر
@@ -289,6 +328,7 @@
       if (e.target.closest('.sa-shade')) return;
       const b = e.target.closest('[data-act]');
       if (b) { if (b.getAttribute('data-act') === 'exit') exit(); else removeLine(); return; }
+      if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }
     });
@@ -302,7 +342,7 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
-      if (e.key === 'Escape') { top.esc(); stop(); } else if (top.key && top.key(e)) stop(); else if (e.key !== 'Tab') stop();
+      if (e.key === 'Escape') { top.esc(); stop(); } else if (top.key && top.key(e)) stop(); else if (top.typing) e.stopImmediatePropagation(); else if (e.key !== 'Tab') stop();
       return;
     }
     const a = document.activeElement;

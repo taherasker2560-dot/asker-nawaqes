@@ -5,6 +5,7 @@
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
+  var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   var MAX = 200;
   var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['return', 'مرتجع']];
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
@@ -34,8 +35,8 @@
         '<label>من<input type="date" id="sfFrom"></label>' +
         '<label>إلى<input type="date" id="sfTo"></label>' +
         '<label>النوع<select id="sfKind">' + KINDS.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></label>' +
-        '<label class="sf-wide">العميل<input id="sfCust" type="search" autocomplete="off" placeholder="كود أو اسم أو تليفون"></label>' +
-        '<label class="sf-wide">الصنف<input id="sfItem" type="search" autocomplete="off" placeholder="كود أو اسم أو باركود"></label>' +
+        '<div class="mic-row sf-wide"><label>العميل<input id="sfCust" type="search" autocomplete="off" placeholder="كود أو اسم أو تليفون"></label>' + M.mic('#sfCust', 'قول اسم العميل') + '</div>' +
+        '<div class="mic-row sf-wide"><label>الصنف<input id="sfItem" type="search" autocomplete="off" placeholder="كود أو اسم أو باركود"></label>' + M.mic('#sfItem', 'قول اسم الصنف') + '</div>' +
         '<label>رقم الفاتورة<input id="sfNo" type="search" autocomplete="off" dir="ltr"></label>' +
         '<button type="button" class="it-btn" data-act="go">بحث <kbd>[F2]</kbd></button>' +
       '</div>' +
@@ -123,7 +124,7 @@
     var lines = (d.lines || []).map(function (l, i) {
       var price = l.unit_price == null ? '—' : money(Math.round(Number(l.unit_price) * Number(l.pack_parts || 1) * 100) / 100);
       var ar = l.name_ar && l.name_ar !== l.name_en ? '<small>' + esc(l.name_ar) + '</small>' : '';
-      return '<tr class="' + (l.content_of ? 'sub' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.item_id) + '</td><td><span>' + esc(l.name_en) + '</span>' + ar +
+      return '<tr class="' + (l.content_of ? 'sub' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.item_id) + '</td><td>' + M.pic(l.item_id) + '<span>' + esc(l.name_en) + '</span>' + ar +
         (l.content_of ? '<em>محتوى كارت</em>' : '') + '</td><td>' + esc(qtyText(l.qty_units, l.pack_parts, l.unit_name)) + '</td>' +
         '<td dir="ltr">' + price + '</td><td dir="ltr">' + esc(expiryText(l.expiry)) + '</td><td dir="ltr">' + money(l.line_total) + '</td></tr>';
     }).join('');
@@ -156,11 +157,14 @@
       var ts = termsOf(t);
       if (!ts.length) return [];
       var and = encodeURIComponent('(' + ts.map(function (x) { return 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)'; }).join(',') + ')');
-      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=12');
+      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=12').then(function (found) {
+        if (found && found.length) return found;
+        return ui.call('/v_customer_pick?select=id,name,phone,legacy_id').then(function (all) { return M.soundNames(t, all, function (x) { return x.name; }, 12); });
+      });
     });
   }
   function findItems(text) {
-    var t = digits(text).trim(), COLS = 'id,name_en,name_ar';
+    var t = digits(text).trim(), COLS = 'id,name_en,name_ar,onhand_units';
     var out = Promise.resolve([]);
     if (/^\d{1,9}$/.test(t)) {
       out = ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(t)).then(function (r) {
@@ -176,7 +180,9 @@
       var ts = termsOf(t);
       if (!ts.length) return [];
       var and = encodeURIComponent('(' + ts.map(function (x) { return 'or(name_en.ilike.*' + x + '*,name_ar.ilike.*' + x + '*)'; }).join(',') + ')');
-      return ui.call('/v_item_list?select=' + COLS + '&and=' + and + '&order=name_en.asc&limit=12');
+      return ui.call('/v_item_list?select=' + COLS + '&and=' + and + '&order=name_en.asc&limit=12')
+        .then(function (found) { return M.soundItems(ui, t, COLS, found, { all: true, limit: 12 }); })
+        .then(function (found) { return (found || []).slice(0, 12); });
     });
   }
   function labelOf(which, r) { return which === 'cust' ? r.name : r.id + ' · ' + r.name_en; }
@@ -264,6 +270,7 @@
     ['sfCust', 'sfItem'].forEach(function (id) {
       $q(id).addEventListener('input', function () { var w = id === 'sfCust' ? 'cust' : 'item'; if (st.f[w] && st.f[w].label !== $q(id).value.trim()) st.f[w] = null; });
     });
+    ['sfCust', 'sfItem'].forEach(function (id) { $q(id).addEventListener('change', function (e) { if (!e.isTrusted) go(); }); });   // خلص كلامه: العرض لوحده
     $q('sfCust').focus();
     runSearch();
   };

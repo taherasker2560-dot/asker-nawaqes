@@ -29,13 +29,14 @@
     return '<div class="sa sc">' +
       '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة', '', true) + b('edit', 'تعديل', '', true) + b('del', 'حذف', '', true) +
         b('items', 'الاصناف المسجلة', 'Enter') + b('exit', 'خروج', 'Esc') + '</div>' +
-        '<div class="sc-main"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="scQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' +
+        '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="scQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('#scQ', 'قول الاسم العلمى') + '</div>' +
           '<div class="sa-list sc-list"><table><thead><tr><th>الاسم العلمى</th><th class="sc-n">الأصناف</th><th class="sc-id">ID</th></tr></thead><tbody></tbody></table></div></div></div>' +
       '<p id="scMsg" class="sa-msg" role="status"></p><div class="sa-pops"></div></div>';
   }
   function filter(keepId) {
     const q = ($q('#scQ').value || '').trim().toLowerCase();
     st.view = (st.list || []).filter((r) => !q || r.name.toLowerCase().includes(q));
+    if (q && !st.view.length) st.view = window.AgzaMedia.soundNames(q, st.list || [], (r) => r.name, 40);   // «باراسيتامول» تلاقي PARACETAMOL
     const k = keepId == null ? -1 : st.view.findIndex((r) => r.id === keepId);
     st.sel = k >= 0 ? k : 0;
     render();
@@ -117,7 +118,7 @@
     let rows = [], at = 0, found = [], fat = 0, seq = 0, timer = 0, pending = false, wanted = false;
     const edit = canEdit();
     const p = popup('items', row.name, '<div class="sa-list sc-items"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>التركيز</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
-      (edit ? '<div class="sc-add"><label class="sa-f"><span>اضافة صنف: كود أو باركود أو اسم</span><input data-find type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' +
+      (edit ? '<div class="sc-add"><div class="mic-row"><label class="sa-f"><span>اضافة صنف: كود أو باركود أو اسم</span><input data-find type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('.sa-pop input[data-find]', 'قول اسم الصنف') + '</div>' +
         '<label class="sa-f sc-conc"><span>التركيز</span><input data-conc type="text" inputmode="decimal" dir="ltr" autocomplete="off"></label></div>' +
         '<div class="sa-list sc-found" hidden><table><tbody></tbody></table></div>' : '') +
       '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' + (edit ? '<button type="button" class="it-btn it-soft" data-remove>حذف من القايمة <kbd>[Del]</kbd></button>' : '') +
@@ -125,7 +126,7 @@
     const body = p.q('.sc-items tbody'), find = p.q('[data-find]'), conc = p.q('[data-conc]'), box = p.q('.sc-found'), err = (t) => { p.q('.sa-err').textContent = t || ''; };
     const draw = () => {
       at = clamp(at, 0, Math.max(0, rows.length - 1));
-      body.innerHTML = rows.map((r, i) => '<tr data-k="' + i + '" class="' + (i === at ? 'on ' : '') + (r.active === false ? 'none' : '') + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + esc(r.name_en) + '</td><td dir="ltr">' +
+      body.innerHTML = rows.map((r, i) => '<tr data-k="' + i + '" class="' + (i === at ? 'on ' : '') + (r.active === false ? 'none' : '') + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' +
         (r.concentration == null ? '' : Number(r.concentration)) + '</td><td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' + stock(r.onhand, r.pack_parts) + '</td></tr>').join('') ||
         '<tr><td colspan="5" class="sc-empty">مفيش أصناف تحت الاسم ده</td></tr>';
       const x = p.q('[data-remove]');
@@ -134,7 +135,7 @@
     const drawFound = () => {
       if (!box) return;
       box.hidden = !found.length;
-      box.querySelector('tbody').innerHTML = found.map((r, i) => '<tr data-f="' + i + '"' + (i === fat ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + esc(r.name_en) + '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
+      box.querySelector('tbody').innerHTML = found.map((r, i) => '<tr data-f="' + i + '"' + (i === fat ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
       const on = box.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
@@ -158,13 +159,14 @@
       if (/^\d+$/.test(q)) job = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
       else if (words.length) {
         const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-        job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=40');
+        job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=40')
+          .then((rows) => window.AgzaMedia.soundItems(ui, q, 'id,name_en,name_ar,public_price', rows, { limit: 40 }));
       } else job = Promise.resolve([]);
       pending = true;
       job.then((list) => {
         if (my !== seq || st.pops.indexOf(p) < 0) return;
         pending = false; found = list || []; fat = 0; drawFound(); err(q && !found.length ? 'مفيش صنف بالاسم أو الكود ده' : '');
-        if (wanted) { wanted = false; if (found.length === 1) put(found[0].id); }
+        if (wanted) { wanted = false; if (found.length === 1 && !found.bySound) put(found[0].id); }
       }).catch((e) => { if (my === seq) { pending = false; err(e.message); } });
     };
     if (find) {

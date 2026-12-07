@@ -8,6 +8,7 @@
   var MAX = 300;
   var DOC = { opening: 'رصيد أول', purchase: 'شراء', purchase_return: 'مرتجع شراء', sale: 'بيع', sale_return: 'مرتجع بيع', transfer: 'تحويل', count: 'جرد', adjust: 'تعديل مخزون' };
   var TABS = ['مواصفات عامة', 'نواقص و باركود', 'خيارات', 'مكونات', 'أخرى'];
+  var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
   var st = null;       // حالة الشباك المفتوح (البحث والصفوف والكارت)
 
@@ -39,7 +40,7 @@
     return '<div class="it">' +
       '<div class="it-top">' +
         '<button type="button" class="it-btn" data-act="search">بحث <kbd>[F2]</kbd></button>' +
-        '<input id="itQ" class="it-q" type="search" autocomplete="off" aria-label="بحث عن صنف" placeholder="اسم الصنف أو جزء منه، أو الكود، أو @الباركود">' +
+        '<input id="itQ" class="it-q" type="search" autocomplete="off" aria-label="بحث عن صنف" placeholder="اسم الصنف أو جزء منه، أو الكود، أو @الباركود">' + M.mic('#itQ', 'قول اسم الصنف') +
         '<label class="it-old"><input type="checkbox" id="itOld"> الملغى كمان</label>' +
         '<span class="it-count">عدد أصناف نتيجة البحث <output id="itCount">0</output></span>' +
         '<button type="button" class="it-btn it-soft" data-act="count">جرد الصنف <kbd>[F6]</kbd></button>' +
@@ -82,7 +83,7 @@
       var bar = num.length >= 6 ? byBarcode(num) : Promise.resolve([]);
       return Promise.all([code, bar, byName]).then(merge);
     }
-    return byName;
+    return byName.then(function (rows) { return M.soundItems(ui, q, COLS, rows, { all: st.old, limit: 100 }); });   // العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function search(q) {
     q = (q == null ? $q('itQ').value : q).trim();
@@ -103,7 +104,7 @@
       var ar = r.name_ar && r.name_ar !== r.name_en ? '<small>' + esc(r.name_ar) + '</small>' : '';
       var neg = Number(r.onhand_units) < 0;
       return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel ' : '') + (r.active ? '' : 'off') + '">' +
-        '<td dir="ltr">' + esc(r.id) + '</td><td><span>' + esc(r.name_en) + '</span>' + ar + (r.active ? '' : '<em>ملغى</em>') + '</td>' +
+        '<td dir="ltr">' + esc(r.id) + '</td><td>' + M.pic(r.id) + '<span>' + esc(r.name_en) + '</span>' + ar + (r.active ? '' : '<em>ملغى</em>') + '</td>' +
         '<td dir="ltr">' + esc(money(r.public_price)) + '</td><td class="' + (neg ? 'ag-bad' : '') + '">' + (neg ? '<bdi dir="ltr">' + esc(stockText(r)) + '</bdi>' : esc(stockText(r))) + '</td></tr>';
     }).join('');
     $q('itCount').textContent = st.rows.length > MAX ? MAX + '+' : String(st.rows.length);
@@ -154,7 +155,7 @@
     function chk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
     return '<div class="it-card">' +
       '<div class="it-cardbar"><b>بيانات صنف</b><button type="button" class="ag-close" data-c="exit" aria-label="خروج">×</button></div>' +
-      '<div class="it-idrow"><label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr" readonly value="' + esc(c.id || 'تلقائي') + '"></label>' +
+      '<div class="it-idrow">' + (c.id ? M.pic(c.id, 'big') : '') + '<label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr" readonly value="' + esc(c.id || 'تلقائي') + '"></label>' +
         '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label></div>' +
       '<div class="it-tabs" role="tablist">' + TABS.map(function (t, i) {
         return '<button type="button" role="tab" class="it-tab' + (i === c.tab ? ' on' : '') + '" data-tab="' + i + '">' + t + ' <kbd>[F' + (i + 2) + ']</kbd></button>';
@@ -176,7 +177,7 @@
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button></div>' +
         '<p class="ag-muted it-note">اللواصق والمواد الفعالة وجرد الصنف: بتتضاف مع شاشاتها.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
-      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح وصورة الصنف: لسه.</p></div>' +
+      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -409,6 +410,7 @@
       if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }
     });
     var q = b.querySelector('#itQ'); q.focus();
+    q.addEventListener('change', function (e) { if (!e.isTrusted) search(); });   // خلص كلامه في المايك: البحث يبدأ لوحده
     msg('اكتب اسم الصنف أو جزء منه، وبعدين Enter');
   };
 

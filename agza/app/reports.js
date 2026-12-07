@@ -66,7 +66,7 @@
         '<div class="rp-cols"><fieldset class="rp-box"><legend>اختيار انواع المبيعات</legend>' + check('rpCash', 'المبيعات النقدية', 1) + check('rpDeliv', 'مبيعات توصيل الطلبات', 1) +
         check('rpCredit', 'المبيعات الأجلة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
         check('rpReturns', 'اظهار المرتجعات', 1) + check('rpPaid', 'المسدد', 1) + check('rpUnpaid', 'غير المسدد', 1) + '</fieldset></div>' +
-        '<div class="rp-box rp-pick"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label><div id="rpCustList" class="rp-list"></div></div>' +
+        '<div class="rp-box rp-pick"><div class="mic-row"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label>' + window.AgzaMedia.mic('#rpCust', 'قول اسم العميل') + '</div><div id="rpCustList" class="rp-list"></div></div>' +
         '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpByCat', 'بفئة التصنيف') + '</div>',
       load: () => {
         const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), sales: on('rpSales'), returns: on('rpReturns'),
@@ -255,7 +255,7 @@
           '<div class="rg-head"><div><b class="rg-ph">' + ui.esc(pharmacy) + '</b><p class="rg-sub">' + ui.esc(g.sub) + '</p></div>' +
             '<div class="rg-pager cd-noprint hidden"><button type="button" class="it-btn it-soft" data-g="prev" aria-label="الصفحة اللى قبلها">‹</button><span id="rgPage" dir="ltr"></span>' +
               '<button type="button" class="it-btn it-soft" data-g="next" aria-label="الصفحة اللى بعدها">›</button></div>' +
-            '<div class="rg-info"><input type="search" id="rgFind" class="cd-noprint" placeholder="بحث فى النتيجة" aria-label="بحث فى النتيجة"><span id="rgCount" dir="ltr"></span></div>' +
+            '<div class="rg-info"><input type="search" id="rgFind" class="cd-noprint" placeholder="بحث فى النتيجة" aria-label="بحث فى النتيجة">' + window.AgzaMedia.mic('#rgFind', 'قول اللي بتدوّر عليه') + '<span id="rgCount" dir="ltr"></span></div>' +
           '</div>' +
           '<div class="rg-wrap" tabindex="0"><table class="rg-table" dir="ltr"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>' +
           '<p id="rpMsg" class="it-msg cd-noprint" role="status"></p>' +
@@ -287,7 +287,9 @@
     g.filters.forEach((f) => { rows = rows.filter(f); });
     if (g.find) {
       const q = g.find.toLowerCase();
-      rows = rows.filter((r) => g.view.some((c) => text(r, c).toLowerCase().indexOf(q) >= 0));
+      const hit = rows.filter((r) => g.view.some((c) => text(r, c).toLowerCase().indexOf(q) >= 0));
+      // مفيش بالحروف زي ما هي: بنطق اسم الصنف (المتقال بالعربي)
+      rows = hit.length || !g.view.some((c) => c.k === 'name') ? hit : window.AgzaMedia.soundNames(g.find, rows, (r) => r.name, 500);
     }
     if (g.sort) {
       const c = g.sort.col, dir = g.sort.dir, num = c.t === 'm' || c.t === 'q';
@@ -308,7 +310,7 @@
     $q('.rg-table thead').innerHTML = '<tr>' + cols.map((c, i) => '<th data-col="' + i + '"' + (g.sel && g.sel.col === c.k ? ' class="sel"' : '') + '><bdi>' + ui.esc(c.h) + '</bdi>' +
       (g.sort && g.sort.col === c ? (g.sort.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr>';
     $q('.rg-table tbody').innerHTML = g.rows.slice(from, from + PAGE).map((r, j) => '<tr>' + cols.map((c, i) =>
-      '<td data-r="' + (from + j) + '" data-col="' + i + '"' + cls(c) + '><bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('') ||
+      '<td data-r="' + (from + j) + '" data-col="' + i + '"' + cls(c) + '>' + (c.k === 'name' && r.code ? window.AgzaMedia.pic(r.code) : '') + '<bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('') ||
       '<tr><td class="rg-none" colspan="' + cols.length + '"><bdi>مفيش حاجة فى النتيجة</bdi></td></tr>';
     $q('.rg-table tfoot').innerHTML = g.totals ? '<tr>' + cols.map((c, i) => {
       if (c.s) return '<td class="n">' + (c.t === 'm' ? money : qty)(g.rows.reduce((a, r) => a + Number(r[c.k] || 0), 0)) + '</td>';
@@ -613,7 +615,7 @@
       const q = e.target.value.trim();
       if (q.length < 2) { $q('#rpCustList').innerHTML = ''; return; }
       custTimer = setTimeout(() => {
-        ui.call('/v_customer_pick?select=id,name,phone&name=ilike.*' + encodeURIComponent(q.replace(/[*(),]/g, ' ')) + '*&order=name&limit=8').then((rows) => {
+        ui.call('/v_customer_pick?select=id,name,phone&name=ilike.*' + encodeURIComponent(q.replace(/[*(),]/g, ' ')) + '*&order=name&limit=8').then((rows) => (rows.length ? rows : ui.call('/v_customer_pick?select=id,name,phone').then((all) => window.AgzaMedia.soundNames(q, all, (x) => x.name, 8)))).then((rows) => {
           if (!mine() || val('rpCust') !== q) return;
           $q('#rpCustList').innerHTML = rows.map((x) => '<button type="button" data-cust="' + x.id + '" data-name="' + ui.esc(x.name) + '">' + ui.esc(x.name) + '</button>').join('') ||
             '<p class="ag-muted">مفيش عميل بالاسم ده</p>';

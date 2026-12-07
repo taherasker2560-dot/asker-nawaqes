@@ -1,0 +1,171 @@
+/* أجزا (2026-12-07، صاحب الصيدلية: «تحط البحث الصوتي في كل الأماكن اللي عاملينها في السيستم على البرنامج الجديد ده، والصور برضو
+   لازم تبقى موجودة»): الحاجتين المشتركتين بين كل الشاشات. بيتحمّل قبل الشاشات عشان مستمعينه يشتغلوا الأول.
+   🎤 نفس ar/voice.js بتاع السيستم (محتاج نت). المتقال بيتكتب بالعربي وأغلب الأصناف اسمها إنجليزي، فالبحث بيدوّر كمان بنطق الاسم
+      (ar/fuzzy.js زي السيستم): «كونجستال» تلاقي CONGESTAL، والمكتوب بالعربي كمان. أي مفتاح أو ضغطة تانية بتوقف السمع، عشان
+      كلمة متأخرة ماتغيّرش حاجة.
+   الصور: store/img (نفس صور السيستم والموقع، على الجهاز نفسه)، وفوقها تعديلات صاحب الصيدلية على الصور من السحابة لو فيه نت
+      (قراية بس، ومفيش حاجة من الدفتر بتطلع). ضغطة على الصورة تكبّرها. */
+(function () {
+  'use strict';
+  const CLOUD = 'https://qwrzdjdgvanmhaicncuk.supabase.co';
+  const CLOUD_KEY = 'sb_publishable_af0XfsvB0Fwwo3HORqMN2g_iJNd9o0q';   // المفتاح العام بتاع موقع الطلبات: بيقرا اللي الموقع نفسه بيقراه بس
+  const FRESH = 5 * 60 * 1000;
+  const ARABIC = /[ء-ي]/;
+  const DEAD = /ملغ[يى]|لاغ[يى]|منته[يى]|قديم/;      // الصنف اللي اتلغى في فارما فلاي بالاسم: في الآخر
+  const F = () => window.AskerFuzzy;
+  const V = () => window.AskerVoice;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+  // ------------------------------------------------------------------ 🎤
+  const mic = (selector, label) => (V() ? V().button(selector, label || 'قول اللي بتدوّر عليه', 'replace') : '');   // خانة بحث: المتقال يبدّل اللي فيها
+  const dictate = (selector, label) => (V() ? V().button(selector, label || 'اتكلم بدل ما تكتب') : '');             // ملاحظة: المتقال يتزاد
+  const say = (button) => { if (button) button.click(); };
+  const hush = () => { if (V() && V().listening()) V().cancel(); };
+
+  // ------------------------------------------------------------------ البحث بالنطق
+  // «EXTRA» بيتقال «اكسترا» و«INSULIN» «انسولين»: حرف E أو I في أول الكلمة قبله ألف
+  const soundKey = (name) => F().fold(F().arabize(String(name || '').toLowerCase().replace(/(^|[^a-z])([ei])/g, '$1ا$2')));
+  function keysOf(en, ar) {
+    const out = [F().fold(ar || ''), soundKey(en)];
+    if (/sm/i.test(en || '')) out.push(soundKey(String(en).replace(/s(?=m)/gi, 'z')));   // «SPASMO» بيتقال «سبازمو»
+    return out;
+  }
+  let cat = null, catFor = '', catAt = 0, catJob = null;
+  function catalog(ui) {
+    const who = (ui.session && ui.session.username) || '';
+    if (cat && catFor === who && Date.now() - catAt < FRESH) return Promise.resolve(cat);
+    if (!catJob) {
+      catJob = ui.call('/items?select=id,name_en,name_ar,active').then((rows) => {
+        cat = (rows || []).map((r) => ({ id: r.id, on: r.active !== false, k: keysOf(r.name_en, r.name_ar) }));
+        catFor = who; catAt = Date.now(); catJob = null;
+        return cat;
+      }, (e) => { catJob = null; throw e; });
+    }
+    return catJob;
+  }
+  /* نتيجة البحث العادي (صفوف /v_item_list) + الأصناف اللي نطقها زي الكلام العربي. الترتيب: المؤكد اللي ليه رصيد، بعده المؤكد من غير
+     رصيد، بعدهم الأبعد، والملغي في الآخر. bySound على النتيجة = فيها حاجة جت بالنطق (فمايتاخدش لوحده من غير ما يشوفه) */
+  async function soundItems(ui, q, select, have, opts) {
+    const rows = have || [], o = opts || {};
+    if (!F() || !ARABIC.test(q) || F().words(q).join('').length < 2) return rows;
+    const max = o.limit || 60;
+    let tight = [], loose = [];
+    try {
+      const list = (await catalog(ui)).filter((x) => o.all || x.on);
+      tight = F().rank(q, list, (x) => x.k, max, { strict: true, rel: 0.93 });
+      const seen = new Set(tight);
+      loose = F().rank(q, list, (x) => x.k, max, { strict: true, rel: 0.75 }).filter((x) => !seen.has(x));
+    } catch (e) { return rows; }
+    const had = new Set(rows.map((r) => r.id));
+    const ids = tight.concat(loose).map((x) => x.id).filter((id) => !had.has(id)).slice(0, max);
+    let more = [];
+    if (ids.length) {
+      const cols = /(^|,)onhand_units(,|$)/.test(select) ? select : select + ',onhand_units';
+      try { more = (await ui.call('/v_item_list?select=' + cols + '&id=in.(' + ids.map(Number).join(',') + ')')) || []; } catch (e) { more = []; }
+    }
+    const sure = new Set(tight.map((x) => x.id)), order = new Map(ids.map((id, i) => [id, i]));
+    const dead = (r) => DEAD.test((r.name_en || '') + ' ' + (r.name_ar || ''));
+    const place = (r, i, certain) => ({ r, i, g: dead(r) ? 4 : (certain ? 0 : 2) + (Number(r.onhand_units) > 0 ? 0 : 1) });
+    const all = rows.map((r, i) => place(r, i, true)).concat(more.map((r) => place(r, rows.length + (order.get(r.id) || 0), sure.has(r.id))));
+    all.sort((a, b) => a.g - b.g || a.i - b.i);
+    const out = all.map((x) => x.r);
+    out.bySound = more.length > 0;
+    return out;
+  }
+  // العملاء والموردين: لما البحث العادي مايلاقيش (همزة أو تاء مربوطة اتقالت غير ما اتكتبت، أو اسم إنجليزي)
+  function soundNames(q, list, nameOf, limit) {
+    if (!F() || !ARABIC.test(q)) return [];
+    return F().rank(q, list || [], (r) => keysOf(nameOf(r), nameOf(r)), limit || 12, { strict: true, rel: 0.75 });
+  }
+
+  // ------------------------------------------------------------------ صور الأصناف
+  let index = null, edits = new Map(), asked = false;
+  function srcOf(id) {   // [الصورة، البديلة لو ماجتش]
+    const e = edits.get(id), own = index && index[id] ? 'store/img/' + index[id] : '';
+    if (e && e.off) return ['', ''];
+    if (e && e.img) return [CLOUD + '/storage/v1/object/public/ar-store-img/' + encodeURI(e.img), own];
+    return [own, ''];
+  }
+  async function loadEdits() {
+    const out = new Map();
+    for (let from = 0; from < 20000; from += 1000) {
+      const r = await fetch(CLOUD + '/rest/v1/ar_store_edits?select=item_id,img,img_off&or=(img.not.is.null,img_off.is.true)&order=item_id&limit=1000&offset=' + from,
+        { headers: { apikey: CLOUD_KEY }, signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+      if (!r.ok) break;
+      const rows = await r.json();
+      rows.forEach((x) => out.set(Number(x.item_id), { img: x.img, off: !!x.img_off }));
+      if (rows.length < 1000) break;
+    }
+    return out;
+  }
+  function load() {
+    if (asked) return;
+    asked = true;
+    fetch('store/img/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => { index = j || {}; fill(); });
+    loadEdits().then((m) => { edits = m; if (index) fill(); }).catch(() => { /* من غير نت: صور الكتالوج */ });
+  }
+  const imgHtml = (src, back) => (src ? '<img alt="" loading="lazy" decoding="async" src="' + esc(src) + '"' + (back ? ' data-back="' + esc(back) + '"' : '') + '>' : '');
+  // مكان الصورة جوه أي شاشة (i مش span: قواعد الـspan بتاعت الشاشات ماتلمسهاش). cls: big (المربع المنقّط والكارت) · plain (الضغطة للزرار اللي تحتها مش للتكبير)
+  function pic(id, cls) {
+    const n = Number(id) || 0;
+    const [src, back] = index ? srcOf(n) : ['', ''];
+    return '<i class="ph' + (cls ? ' ' + cls : '') + (index && !src ? ' none' : '') + '" data-ph="' + n + '"' + (index ? ' data-src="' + esc(src) + '"' : '') + '>' + imgHtml(src, back) + '</i>';
+  }
+  function fill() {
+    const slots = document.querySelectorAll('[data-ph]');
+    if (!slots.length) return;
+    if (!asked) { load(); return; }
+    if (!index) return;
+    Array.prototype.forEach.call(slots, (el) => {
+      const [src, back] = srcOf(Number(el.getAttribute('data-ph')));
+      if (el.getAttribute('data-src') === src) return;
+      el.setAttribute('data-src', src);
+      el.classList.toggle('none', !src);
+      el.innerHTML = imgHtml(src, back);
+    });
+  }
+  let viewer = null;
+  function unview() { if (viewer) { viewer.remove(); viewer = null; } }
+  function view(src) {
+    unview();
+    viewer = document.createElement('div');
+    viewer.className = 'ph-view';
+    viewer.setAttribute('role', 'dialog');
+    viewer.setAttribute('aria-label', 'صورة الصنف');
+    viewer.innerHTML = '<img alt="" src="' + esc(src) + '"><button type="button" aria-label="قفل">×</button>';
+    viewer.addEventListener('click', unview);
+    document.body.appendChild(viewer);
+  }
+
+  // ------------------------------------------------------------------ المستمعين (قبل مستمعين الشاشات)
+  const zoomable = (e) => (e.target && e.target.closest ? e.target.closest('.ph:not(.plain) img') : null);
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.closest('.ph')) return;
+    const back = img.getAttribute('data-back');
+    if (back) { img.removeAttribute('data-back'); img.src = back; return; }
+    const el = img.closest('.ph');
+    img.remove();
+    el.classList.add('none');
+  }, true);
+  document.addEventListener('mousedown', (e) => { if (zoomable(e)) e.preventDefault(); }, true);   // المؤشر يفضل مكانه (خانة الكود)
+  document.addEventListener('click', (e) => { const img = zoomable(e); if (!img) return; e.preventDefault(); e.stopImmediatePropagation(); view(img.getAttribute('src')); }, true);
+  document.addEventListener('dblclick', (e) => { if (zoomable(e)) e.stopImmediatePropagation(); }, true);
+  document.addEventListener('keydown', (e) => {
+    if (viewer) {
+      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') unview();
+      if (!/^F(5|11|12)$/.test(e.key)) e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    hush();
+  }, true);
+  document.addEventListener('pointerdown', (e) => { if (!(e.target && e.target.closest && e.target.closest('[data-voice]'))) hush(); }, true);
+  const host = document.getElementById('windows');
+  if (host) {
+    let due = false;
+    new MutationObserver(() => { if (due) return; due = true; requestAnimationFrame(() => { due = false; fill(); }); }).observe(host, { childList: true, subtree: true });
+  }
+
+  window.AgzaMedia = { mic, dictate, say, hush, soundItems, soundNames, pic };
+})();

@@ -8,6 +8,8 @@
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
+  const M = window.AgzaMedia;   // 🎤 (media.js)
+  let rqNo = 0;                 // كل تقرير مفتوح له خانة بحثه (عشان المايك يكتب فيها هي)
   const SCREENS = {
     suppliers: { title: 'الموردين', party: 'supplier' },
     creditcards: { title: 'كروت العملاء الآجلون', party: 'customer' },
@@ -39,7 +41,7 @@
     const sup = supplierScreen();
     const b = (act, label, soft) => '<button type="button" class="it-btn' + (soft ? ' it-soft' : '') + '" data-act="' + act + '">' + label + '</button>';
     return '<div class="cd">' +
-      '<label class="cd-search">اكتب جزء من الاسم المراد البحث عنه<input id="cdQ" type="search" autocomplete="off" spellcheck="false" dir="auto"></label>' +
+      '<div class="mic-row cd-find"><label class="cd-search">اكتب جزء من الاسم المراد البحث عنه<input id="cdQ" type="search" autocomplete="off" spellcheck="false" dir="auto"></label>' + M.mic('#cdQ', sup ? 'قول اسم المورد' : 'قول اسم العميل') + '</div>' +
       '<div class="cd-main">' +
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
@@ -73,6 +75,8 @@
     const words = plain($q('#cdQ').value).split(/\s+/).filter(Boolean);
     const on = st.tab === 'on';
     st.view = st.rows.filter((r) => r.active === on && words.every((w) => r.hay.indexOf(w) >= 0));
+    // مفيش بالحروف زي ما هي: بالنطق (اسم مورد إنجليزي اتقال بالعربي)
+    if (words.length && !st.view.length) st.view = M.soundNames($q('#cdQ').value, st.rows.filter((r) => r.active === on), (r) => r.name, 40);
     const at = keepId == null ? -1 : st.view.findIndex((r) => r.id === keepId);
     st.sel = at >= 0 ? at : st.view.length ? 0 : -1;
     renderRows();
@@ -144,7 +148,7 @@
 
   // ------------------------------------------------------------------ الكارت (مورد أو عميل)
   const field = (label, key, value, attr, cls) => '<label class="it-f' + (cls ? ' ' + cls : '') + '">' + label + '<input data-f="' + key + '" autocomplete="off" spellcheck="false" ' + (attr || 'dir="auto"') + ' value="' + esc(value == null ? '' : value) + '"></label>';
-  const area = (label, key, value) => '<label class="it-f">' + label + '<textarea data-f="' + key + '" rows="2" dir="auto" maxlength="300">' + esc(value || '') + '</textarea></label>';
+  const area = (label, key, value) => '<div class="mic-row"><label class="it-f">' + label + '<textarea data-f="' + key + '" rows="2" dir="auto" maxlength="300">' + esc(value || '') + '</textarea></label>' + M.dictate('textarea[data-f="' + key + '"]', 'قول ' + label) + '</div>';
   const phonesBox = (label) => '<div class="it-f">' + label + ' <small>[F2] إضافة · [Del] حذف رقم</small></div><ul class="it-bars cd-phones"></ul>' +
     '<div class="it-addbar"><input class="cd-phonein" dir="ltr" inputmode="tel" autocomplete="off" aria-label="رقم تليفون"><button type="button" class="it-btn" data-addphone>اضافة</button></div>';
   const later = (label) => '<label class="it-f cd-later">' + label + ' <em>لسه</em><input disabled value="0.00" dir="ltr"></label>';
@@ -298,9 +302,10 @@
   // cols: [{ h, v: (row) => قيمة، money: صح للمبالغ (بتتجمع في «الاجمالى») }]
   function report(o) {
     const cell = (c, r) => { const v = c.v(r); return c.money ? (v === '' || v == null ? '' : money(v)) : String(v == null ? '' : v); };
+    const rq = 'rq' + (rqNo += 1);
     const L = layer(o.name, head(esc(o.title)) +
       (o.top || '') +
-      '<div class="cd-rbar"><input class="cd-rq" type="search" placeholder="ابحث في التقرير" dir="auto" autocomplete="off"><output class="cd-rn"></output></div>' +
+      '<div class="cd-rbar"><input class="cd-rq" data-rq="' + rq + '" type="search" placeholder="ابحث في التقرير" dir="auto" autocomplete="off">' + M.mic('.cd-rq[data-rq="' + rq + '"]', 'قول اللي بتدوّر عليه') + '<output class="cd-rn"></output></div>' +
       '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr>' + o.cols.map((c) => '<th' + (c.money ? ' class="num"' : '') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>' +
       '<p class="cd-rtotal" role="status"></p>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-r="total">الاجمالى</button><button type="button" class="it-btn" data-r="csv">تحويل الى اكسل</button>' +

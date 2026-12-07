@@ -9,6 +9,7 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const MAX_BILLS = 9;
+  const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
   let ui = null;
   let kind = 'sale';            // 'sale' | 'return'
@@ -112,7 +113,7 @@
         '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
         '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th class="sa-x">خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody>' +
-        '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"></td><td colspan="7"></td></tr></tbody>' +
+        '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><div class="mic-row"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"><button type="button" class="vo-mic" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button></div></td><td colspan="7"></td></tr></tbody>' +
       '</table></div>' +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-hints">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div>' +
@@ -159,7 +160,7 @@
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
     $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
-      '<td class="sa-name"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
+      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
       '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp"' : '') + '>' + n2(cents(l.price)) + '</td>' +
       '<td class="sa-x">0</td><td dir="ltr" data-c="x">' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
     $q('.sa-n').textContent = String(b.lines.length + 1);
@@ -188,7 +189,7 @@
     if (over(l)) warn.push('<span class="ag-err">الكمية أكتر من الموجود</span>');
     if (l.ctrl && kind === 'sale') warn.push('<span class="sa-note">صنف جدول: هيتطلب اسم المريض والدكتور</span>');
     if (l.noStock) warn.push('<span class="sa-note">مبيعات غير مكودة: من غير حركة مخزون</span>');
-    box.innerHTML = '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
+    box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
   function flash(t, bad) {
@@ -207,6 +208,7 @@
   }
   function onClick(e) {
     if (e.target.closest('.sa-shade')) return;
+    if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
     const k = e.target.closest('[data-key]');
     if (k) {
       const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
@@ -251,6 +253,7 @@
   function close(p) {
     const i = pops.indexOf(p);
     if (i < 0) return;
+    M.hush();
     pops.splice(i, 1);
     p.shade.remove();
     home();
@@ -286,12 +289,13 @@
     const ts = words(q).slice(0, 6);
     if (!ts.length) return Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101');
+    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
+      .then((rows) => M.soundItems(ui, q, COLS, rows));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function openSearch(text, auto) {
     let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
     const p = popup('search', 'بحث عن صنف',
-      '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
+      '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#saQ', 'قول اسم الصنف') +
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
@@ -305,7 +309,7 @@
       const q = input.value.trim();
       count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
       body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
-        '<td class="sa-name"><span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
+        '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
         '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
       mark();
     };
@@ -320,7 +324,8 @@
       fetchNames(q, mid).then((rows) => {
         if (my !== seq || pops.indexOf(p) < 0) return;
         loading = false; list = rows || []; at = 0; draw();
-        if (wantEnter) { wantEnter = false; if (list.length === 1) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
+        // نتيجة واحدة بتنزل لوحدها بس لو اسمها هو اللي اتكتب؛ اللي جه بالنطق يشوفه الأول
+        if (wantEnter) { wantEnter = false; if (list.length === 1 && !list.bySound) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
       }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
     };
     input.addEventListener('input', () => { moved = false; typed = true; clearTimeout(timer); timer = setTimeout(run, 200); });
@@ -345,6 +350,7 @@
     if (text) run();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
+    return p;
   }
 
   // ------------------------------------------------------------------ نزول الصنف
@@ -648,7 +654,9 @@
     const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12').then((r) => (r || []).map(custOf));
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12')
+      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
+      .then((r) => (r || []).map(custOf));
   }
   // «مبيعات آجلة» (R): العميل بكوده أو اسمه، حسابه قبل وبعد، والمدفوع دلوقتي، والخصم، وملاحظة
   function openCredit() {
@@ -657,9 +665,10 @@
     const ret = kind === 'return';
     let cust = b.cust, hits = [], at = 0, seq = 0, timer = 0;
     const p = popup('credit', ret ? 'مرتجع آجل' : 'مبيعات آجلة',
-      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + '</div>' +
+      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') +
+      '<div class="mic-row">' + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + M.mic('.sa-pop[data-name="credit"] input[data-name]', 'قول اسم العميل') + '</div></div>' +
       '<div class="sa-hits hidden"></div>' +
-      (ret ? '' : field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + discFields(b)) +
+      (ret ? '' : '<div class="mic-row">' + field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="credit"] input[data-note]', 'قول الملاحظة') + '</div>' + discFields(b)) +
       '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
       '<table class="sa-acct"><tbody><tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
       '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr></tbody></table>' + acts('حفظ'), true);
@@ -752,7 +761,8 @@
   function openMemo() {
     if (kind === 'return') { flash('المذكرة على المرتجع لسه', true); return; }
     const b = bill();
-    const p = popup('memo', 'مذكرة', '<label class="sa-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة)</span><textarea data-t rows="4" maxlength="300" dir="auto">' + esc(b.note) + '</textarea></label>' + acts('موافق (Enter)'));
+    const p = popup('memo', 'مذكرة', '<div class="mic-row"><label class="sa-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة)</span><textarea data-t rows="4" maxlength="300" dir="auto">' + esc(b.note) + '</textarea></label>' +
+      M.dictate('.sa-pop[data-name="memo"] textarea', 'قول المذكرة') + '</div>' + acts('موافق (Enter)'));
     const t = p.q('[data-t]');
     const ok = () => { b.note = t.value.trim(); close(p); keep(); render(); };
     p.q('[data-ok]').onclick = ok;
@@ -763,7 +773,8 @@
   // صنف جدول في الفاتورة: اسم المريض والدكتور (ورقم الروشتة) قبل الحفظ، زي ما الدفتر بيطلب
   function openRx(then) {
     const b = bill(), rx = b.rx || {};
-    const p = popup('rx', 'بيانات الروشتة (صنف جدول)', field('اسم المريض', 'data-pt dir="auto"', rx.patient) + field('اسم الدكتور', 'data-dr dir="auto"', rx.doctor) +
+    const named = (label, key, value) => '<div class="mic-row">' + field(label, key + ' dir="auto"', value) + M.mic('.sa-pop[data-name="rx"] input[' + key + ']', 'قول ' + label) + '</div>';
+    const p = popup('rx', 'بيانات الروشتة (صنف جدول)', named('اسم المريض', 'data-pt', rx.patient) + named('اسم الدكتور', 'data-dr', rx.doctor) +
       field('رقم الروشتة', 'data-no dir="auto"', rx.no) + acts('موافق (Enter)'));
     const pt = p.q('[data-pt]'), dr = p.q('[data-dr]'), no = p.q('[data-no]');
     const ok = () => {
