@@ -56,8 +56,10 @@ begin
     union all
     select 'return', x.id, coalesce(x.legacy_no, x.no), x.at, x.customer_id, x.by_user,
            case when x.refund = 'credit' then 'آجلة' else 'نقدية' end,
-           -x.total, 0, case when x.refund = 'cash' then -x.total else 0 end, case when x.refund = 'credit' then -x.total else 0 end
+           -coalesce(g.gross, x.total), x.total - coalesce(g.gross, x.total),   -- المرتجع اللي عليه خصم: زي البيع، الإجمالي وبعده الخصم
+           case when x.refund = 'cash' then -x.total else 0 end, case when x.refund = 'credit' then -x.total else 0 end
     from ph.sale_returns x
+    left join lateral (select sum(rl.value) as gross from ph.sale_return_lines rl where rl.return_id = x.id) g on true
     where v_ret and x.business_day between r.d_from - 1 and r.d_to + 1 and x.at >= r.t_from and x.at < r.t_to
       and (v_cust is null or x.customer_id = v_cust)
       and case when x.refund = 'credit' then v_cred and v_unp else v_cash and v_paid end

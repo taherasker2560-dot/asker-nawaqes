@@ -383,6 +383,20 @@ select tst.eq(jsonb_array_length(ph.report_sales((select p from rp_all) || jsonb
               1, 'عميل معين');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
               (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"category"}') -> 'rows') x), 'بالأصناف = بفئة التصنيف');
+-- مرتجع عليه خصم (زي المنقولين من فارما فلاي): العرضين لازم يطلعوا نفس الإجمالي، والخصم يبان في عمود الخصم
+reset role;
+begin;
+set local session_replication_role = replica;
+update ph.sale_returns set total = total - 1 where id = (select min(id) from ph.sale_returns);
+set local session_replication_role = origin;
+set local role authenticated;
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x),
+              (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              'مرتجع عليه خصم: بالفاتورة = بالأصناف');
+select tst.eq((select sum((x ->> 'discount')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"sales":false}') -> 'rows') x),
+              -1::numeric, 'وخصمه في عمود الخصم');
+rollback;
+set role authenticated;
 select tst.eq(ph.report_sales('{"from":"2001-01-01"}') -> 'rows', '[]'::jsonb, 'يوم من غير حاجة');
 select tst.fails($$select ph.report_sales('{"by":"x"}')$$, 'مش معروفة', 'طريقة عرض غلط');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_expiry(ph.business_day() + 3000) -> 'rows') x where (x ->> 'code')::bigint = 600) >= 1, true, 'الصلاحية: صنف 600 قبل التاريخ');
