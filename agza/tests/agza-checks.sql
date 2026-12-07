@@ -349,3 +349,90 @@ select tst.fails($$select ph.sci_delete((select id from sc_t))$$, 'مش موجو
 select tst.fails($$select ph.import_sci_names()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 reset role;
 drop table sc_t;
+
+-- قايمة «تقارير»: قراية بس. الأرقام بتتراجع على نفس الجداول، وكل تقرير فيه صلاحيته
+create temp table rp_t as
+  select (select coalesce(sum(total), 0) from ph.sale_returns) as returns,
+         (select coalesce(sum(subtotal), 0) from ph.sales where status = 'posted') as subtotal,
+         (select coalesce(sum(total), 0) from ph.purchase_invoices where status = 'posted')
+         - (select coalesce(sum(total), 0) from ph.purchase_returns where status = 'posted') as bought,
+         (select coalesce(sum(gross_profit), 0) from ph.v_sales_daily) as profit,
+         (select coalesce(sum(amount), 0) from ph.money_moves) as money,
+         (select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600) as units600;
+grant select on rp_t to authenticated;
+create temp view rp_all as select jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1) as p;
+grant select on rp_all to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.report_sales('{}')$$, 'مش مسموح', 'الكاشير مايشوفش التقارير');
+select tst.fails($$select ph.report_items()$$, 'مش مسموح', 'ولا تقرير الأصناف');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.report_profit('{}')$$, 'مش مسموح', 'الصيدلي مايشوفش الأرباح');
+select tst.fails($$select ph.report_money('{}')$$, 'مش مسموح', 'ولا المصروفات');
+select tst.fails($$select ph.report_stock('card')$$, 'مش مسموح', 'ولا قيمة المخزون');
+select tst.fails($$select ph.report_purchases('{}')$$, 'مش مسموح', 'ولا المشتريات');
+select tst.fails($$select ph.report_unsold(30)$$, 'مش مسموح', 'ولا «لم تباع»');
+select tst.fails($$select ph.report_ratio(null)$$, 'مش مسموح', 'ولا المقارنة');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x),
+              (select subtotal - returns from rp_t), 'تقرير المبيعات: الفواتير ناقص المرتجع');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"sales":false}') -> 'rows') x),
+              (select -returns from rp_t), 'المرتجعات لوحدها بالسالب');
+select tst.eq((select sum((x ->> 'remaining')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"paid":false}') -> 'rows') x),
+              30::numeric, 'غير المسدد: الآجل بس');
+select tst.eq(jsonb_array_length(ph.report_sales((select p from rp_all) || jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'))) -> 'rows'),
+              1, 'عميل معين');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"category"}') -> 'rows') x), 'بالأصناف = بفئة التصنيف');
+-- مرتجع عليه خصم (زي المنقولين من فارما فلاي): العرضين لازم يطلعوا نفس الإجمالي، والخصم يبان في عمود الخصم
+reset role;
+begin;
+set local session_replication_role = replica;
+update ph.sale_returns set total = total - 1 where id = (select min(id) from ph.sale_returns);
+set local session_replication_role = origin;
+set local role authenticated;
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x),
+              (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              'مرتجع عليه خصم: بالفاتورة = بالأصناف');
+select tst.eq((select sum((x ->> 'discount')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"sales":false}') -> 'rows') x),
+              -1::numeric, 'وخصمه في عمود الخصم');
+rollback;
+set role authenticated;
+select tst.eq(ph.report_sales('{"from":"2001-01-01"}') -> 'rows', '[]'::jsonb, 'يوم من غير حاجة');
+select tst.fails($$select ph.report_sales('{"by":"x"}')$$, 'مش معروفة', 'طريقة عرض غلط');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_expiry(ph.business_day() + 3000) -> 'rows') x where (x ->> 'code')::bigint = 600) >= 1, true, 'الصلاحية: صنف 600 قبل التاريخ');
+select tst.eq(ph.report_expiry(date '2001-01-01') -> 'rows', '[]'::jsonb, 'ومفيش حاجة قبل 2001');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_items() -> 'rows')), (select count(*) from ph.items where active), 'تقرير الأصناف: كل الشغال');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["adjust"]}') -> 'rows') x
+               where x ->> 'op' like 'تعديل المخزون%' and (x ->> 'code')::bigint = 500) >= 3, true, 'حركة الأصناف: تعديلات المخزون');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["waste"]}') -> 'rows') x
+               where x ->> 'op' = 'خصم تحت بند هادر'), 1::bigint, 'والهالك لوحده');
+select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","other"],"item_id":600}') #>> '{rows,0,balance_packs}')::numeric,
+              (select units600 from rp_t), 'الرصيد بعد آخر حركة = رصيد الصنف دلوقتي');
+select tst.fails($$select ph.report_moves('{"kinds":[]}')$$, 'نوع حركة', 'من غير أنواع');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all)) -> 'rows') x),
+              (select bought from rp_t), 'تقرير المشتريات: الفواتير ناقص المرتجعات');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"supplier"}') -> 'rows') x),
+              (select bought from rp_t), 'ومجمعة للشركات نفس المجموع');
+select tst.eq(exists (select 1 from ph.purchase_invoices where status = 'posted' and header_adjust <> 0), true,
+              'وفي الداتا فاتورة عليها فرق على الرأس: total شايله خلاص ومايتعدّش مرتين');
+select tst.eq(ph.report_purchases((select p from rp_all) || '{"unpaid":false}') -> 'rows', '[]'::jsonb, 'مفيش حاجة مسددة');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x where x ->> 'kind' = 'مشتريات'),
+              (select count(*) from ph.purchase_invoice_lines), 'بالأصناف: كل سطور الشرا');
+select tst.eq((ph.report_profit((select p from rp_all)) ->> 'discount')::numeric, (select coalesce(sum(discount), 0) from ph.sales), 'خصم الفواتير');
+select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(ph.report_profit((select p from rp_all)) -> 'rows') x),
+              (select profit from rp_t), 'الربح = ربح «اليوم» (قانون التكلفة)');
+select tst.eq((select sum((x ->> 'in')::numeric - (x ->> 'out')::numeric) from jsonb_array_elements(ph.report_money((select p from rp_all)) -> 'rows') x),
+              (select money from rp_t), 'المصروفات والإيرادات = دفتر الخزن');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 600 and (x ->> 'cost')::numeric > 0), 1::bigint, 'قيمة المخزون: ' || m)
+  from unnest(array['card', 'average', 'invoices']) m;
+select tst.fails($$select ph.report_stock('x')$$, 'مش معروفة', 'طريقة حساب غلط');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 600), 1::bigint, 'صنف عليه رصيد وما اتباعش');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 500), 0::bigint, 'واللي اتباع مش فيه');
+select tst.fails($$select ph.report_unsold(0)$$, 'من 1', 'صفر يوم');
+select tst.eq(jsonb_array_length(ph.report_ratio(null) -> 'months'), 12, '12 شهر');
+select tst.eq((select sum((x ->> 'purchases')::numeric) from jsonb_array_elements(ph.report_ratio(extract(year from ph.business_day())::int) -> 'months') x),
+              (select bought from rp_t), 'مشتريات السنة');
+reset role;
+drop view rp_all;
+drop table rp_t;

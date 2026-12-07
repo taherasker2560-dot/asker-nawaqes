@@ -321,11 +321,11 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
   and f."DealerID"::text in (select code from stage.suppliers);
 
 -- ---------------------------------------------------------------- الشرا والمرتجع للمورد
--- التاريخ: inv_date، إلا لو غلط أو بعيد عن وقت الإدخال بأكتر من 30 يوم ← ztime
+-- التاريخ: المكتوب على الفاتورة (inv_date) زي فارما فلاي ولو قديم. بعد يوم كتابتها (أو قبل 2018) = غلط كتابة ← ztime (زي قانون التكلفة)
 -- الإجمالي = AmountAdjustment (بعد الخصم والإضافات، وفيه سطور القيمة على «أصناف متنوعة» اللي مابتتنقلش كسطور)، موجب للاتنين
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
-       case when i."inv_date" between l.lo and l.hi and abs(extract(epoch from (i."inv_date" - i."ztime"))) <= 30 * 86400 then i."inv_date"
+       case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end,
        coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
        round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2),
