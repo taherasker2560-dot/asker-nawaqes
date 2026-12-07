@@ -1,0 +1,211 @@
+// «أجزا» (2026-12-07): قايمة «تقارير». الدفتر (/rest/v1) مزيّف بأرقام وأسامي مصنوعة: مفيش PostgreSQL ولا طلب بره.
+// بيجرب: اختصارات فارما فلاي، الاختيارات اللي بتتبعت، شاشة النتيجة (فلتر، احتواء الخلية، حذف العمود، الاجمالى، تجميع، صفحات،
+// بحث، اكسل، طباعة، «خروج» بيرجع لنفس الاختيارات)، المقارنة بالشهور، الصلاحيات، وعرض 412. AGZA_SHOTS=<فولدر>.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+const sale=(no,kind,type,customer,total,discount,paid,remaining)=>({no,kind,type,customer_code:customer?'7':null,customer,day:'2031-01-15',time:'10:0'+(no%10),total,discount,paid,remaining,by:'كاشير تجربة'});
+function fakeBooks(){
+  const db={calls:[]};
+  function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-owner',name:'مالك تجربة',role:'owner'});
+      if(body.username==='phar'&&body.password==='test-pass-3')return json(200,{token:'tok-phar',name:'صيدلي',role:'pharmacist'});
+      return json(401,{error:'غلط'});
+    }
+    if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/v_customer_pick')return json(200,[{id:7,name:'عميل تجربة',phone:null}]);
+    if(p==='/suppliers')return json(200,[{id:3,name:'مورد تجربة'}]);
+    if(!p.startsWith('/rpc/report_'))return json(404,{message:'not here: '+p});
+    db.calls.push([p.slice(12),body]);
+    const q=body.p||body;
+    const rows={
+      sales:[sale(101,'مبيعات','نقدية',null,363,3,360,0),sale(102,'مبيعات','آجلة','عميل تجربة',49,0,0,49),sale(103,'مبيعات','نقدية',null,1200.5,0.5,1200,0),sale(104,'مرتجعات','نقدية',null,-20,0,-20,0)],
+      purchases:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',total:500.25,settled:'غير مسددة',by:'مالك تجربة'}],
+      expiry:[{code:5,name:'DEMO TAB',name_ar:null,price:30,expiry:'2031-02-28',packs:2,units:1,value:70,supplier:'مورد تجربة'}],
+      items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة']),
+      moves:[{code:5,name:'DEMO TAB',day:'2031-01-15',time:'09:00',packs:-1,units:0,price:30,total:-30,expiry:'2031-02-28',op:'تعديل المخزون - نقصان',balance_packs:4,balance_units:2,party:null,store:'الرئيسى'}],
+      stock:[{code:5,name:'DEMO TAB',price:30,packs:4,value:120,cost:90,supplier:'مورد تجربة',category:'أقراص'}],
+      unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,value:50,cost:40,supplier:'مورد تجربة',category:'شراب'}],
+      profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
+      money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
+    };
+    const kind=p.slice(12);
+    if(kind==='ratio')return json(200,{year:q.p_year||2031,first_year:2029,months:Array.from({length:12},(_,i)=>({m:i+1,sales:i?0:1000,purchases:i?0:800}))});
+    if(kind==='expiry')return json(200,{before:q.p_before,rows:rows.expiry});
+    if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
+    return json(200,{from:q.from||'2031-01-15',to:q.to||'2031-01-15',discount:3.5,rows:rows[kind]});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const newCtx=async(w=1366,h=768)=>{const c=await browser.newContext({viewport:{width:w,height:h},timezoneId:'Africa/Cairo',acceptDownloads:true});
+      await c.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+        if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+        if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});return c};
+    const login=async(page,u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
+      await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
+    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    await page.clock.setFixedTime(new Date('2031-01-15T12:00:00+02:00'));
+    const count=t=>page.waitForFunction(x=>(document.querySelector('#rgCount')||{}).textContent===x,t);
+    const col=i=>page.$$eval(`.rg-table tbody td[data-col="${i}"]`,l=>l.map(x=>x.textContent));
+    const heads=()=>page.$$eval('.rg-table thead th',l=>l.map(x=>x.textContent.replace(/ [▲▼]$/,'')));
+    const act=a=>page.click(`.rg [data-g="${a}"]`);
+    await login(page,'taher','test-pass-1');
+
+    // تقرير المبيعات (Ctrl+F2): الاختيارات الافتراضية
+    await page.keyboard.press('Control+F2');
+    assert.match(await page.textContent('.ag-win-bar b'),/تقرير المبيعات/);
+    assert.equal(await page.inputValue('#rpFrom'),'2031-01-15');
+    await page.fill('#rpCust','عمي');await page.click('[data-cust="7"]');
+    const go=await page.locator('[data-act="show"]').boundingBox();
+    assert.ok(go.y+go.height<=768,'«عرض التقرير» باين على 1366×768');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-form-1366.png')});
+    await page.keyboard.press('Enter').catch(()=>{});
+    if(!(await page.$('.rg')))await page.click('[data-act="show"]');
+    await count('Showing 4 out of 4');
+    assert.deepEqual(db.calls[0],['sales',{p:{from:'2031-01-15',to:'2031-01-15',from_time:'00:00',to_time:'23:59',cash:true,delivery:true,credit:true,
+      sales:true,returns:true,paid:true,unpaid:true,by:'ticket',customer_id:7}}]);
+    assert.equal((await heads())[0],'كود البيع');
+    // الجدول من الشمال: أول عمود على الشمال، والزراير على يمين الجدول
+    const x=async s=>(await page.locator(s).first().boundingBox()).x;
+    assert.ok(await x('.rg-table th[data-col="0"]')<await x('.rg-table th[data-col="1"]'));
+    assert.ok(await x('.rg-side')>await x('.rg-table'));
+    assert.deepEqual(await col(7),['363.00','49.00','1,200.50','-20.00']);
+    assert.equal(await page.$eval('.rg-wrap',w=>w.scrollLeft),0);
+    await act('total');
+    assert.equal(await page.textContent('.rg-table tfoot td:nth-child(8)'),'1,592.50');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-grid-1366.png')});
+
+    // احتواء الخلية / عدم احتوائها، والاجمالى بيتغير معاهم
+    await act('include');assert.match(await page.textContent('#rpMsg'),/دوس على خلية/);
+    await page.click('.rg-table tbody tr:nth-child(2) td[data-col="2"]');await act('include');
+    await count('Showing 1 out of 4');assert.equal(await page.textContent('.rg-table tfoot td:nth-child(8)'),'49.00');
+    await act('reset');await count('Showing 4 out of 4');assert.equal(await page.$$eval('.rg-table tfoot td',l=>l.length),0);
+    await page.click('.rg-table tbody tr:nth-child(2) td[data-col="2"]');await act('exclude');await count('Showing 3 out of 4');
+    await act('reset');
+    // حذف العمود
+    await page.click('.rg-table thead th[data-col="3"]');await act('hide');
+    assert.equal((await heads()).includes('كود العميل'),false);
+    await act('reset');assert.equal((await heads()).includes('كود العميل'),true);
+    // ترتيب بالدوس على راس العمود
+    await page.click('.rg-table thead th[data-col="7"]');
+    assert.deepEqual(await col(7),['-20.00','49.00','363.00','1,200.50']);
+    // فلتر متقدم، و Esc بيقفل الفلتر بس
+    await act('filter');await page.keyboard.press('Escape');
+    assert.equal(await page.$('.sa-pop'),null);assert.ok(await page.$('.rg'));
+    await act('filter');await page.selectOption('#rfCol','total');await page.selectOption('#rfOp','gt');await page.fill('#rfVal','100');await page.keyboard.press('Enter');
+    await count('Showing 2 out of 4');
+    await act('reset');
+    // تجميع المكرر على «نوعية البيع»
+    await page.click('.rg-table tbody tr:nth-child(1) td[data-col="2"]');await act('group');
+    await count('Showing 2 out of 2');
+    assert.deepEqual(await heads(),['نوعية البيع','عدد السطور','المجموع','الخصم','المدفوع','الباقى']);
+    assert.deepEqual(await col(2),['1,543.50','49.00']);
+    await act('reset');await count('Showing 4 out of 4');
+    // بحث في النتيجة
+    await page.fill('#rgFind','عميل');await count('Showing 1 out of 4');await page.fill('#rgFind','');await count('Showing 4 out of 4');
+    // اكسل: ملف .xlsx بينزل
+    const [dl]=await Promise.all([page.waitForEvent('download'),act('excel')]);
+    assert.match(dl.suggestedFilename(),/^تقرير المبيعات 2031-01-15\.xlsx$/);
+    // طباعة
+    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push([document.body.classList.contains('cd-printing'),document.querySelectorAll('.rg-table tbody tr').length])});
+    await act('print');
+    assert.deepEqual(await page.evaluate(()=>window.__printed),[[true,4]]);
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('cd-printing')),false);
+    // «خروج»: نفس الاختيارات
+    await act('back');await page.waitForSelector('#rpCust');
+    assert.equal(await page.inputValue('#rpCust'),'عميل تجربة');
+    await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win',{state:'detached'});
+
+    // تقرير الأصناف: من غير اختيارات، وصفحات
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير الأصناف');
+    await count('Showing 1203 out of 1203');
+    assert.equal(await page.textContent('#rgPage'),'1 of 3');
+    assert.equal(await page.$$eval('.rg-table tbody tr',l=>l.length),500);
+    await act('next');assert.equal((await col(0))[0],'501');
+    await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
+
+    // الصلاحية (Ctrl+F7)
+    await page.keyboard.press('Control+F7');await page.selectOption('#rpYear','2032');await page.selectOption('#rpMonth','3');await page.click('[data-act="show"]');
+    await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1),['expiry',{p_before:'2032-03-01'}]);
+    assert.equal((await col(4))[0],'2031/02');
+
+    // لم تباع منذ (Ctrl+F9): الرقم متعلّم عليه عشان تكتب فوقه
+    await page.keyboard.press('Control+F9');await page.click('#rpDays');await page.keyboard.type('45');await page.keyboard.press('Enter');
+    await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1),['unsold',{p_days:45}]);
+
+    // المخزون (F7)
+    await page.keyboard.press('F7');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
+
+    // أرباح المبيعات (Shift+F3) وحركة الأصناف (Shift+F4)
+    await page.keyboard.press('Shift+F3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.by,'ticket');assert.equal((await col(6))[0],'90.00');
+    await page.keyboard.press('Shift+F4');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1)[1].p.kinds,['counts','adjust','waste','transfers']);
+    assert.equal((await col(10))[0],'4 : 2');
+
+    // المشتريات: مورد معين
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقارير المشتريات');
+    await page.waitForFunction(()=>document.querySelectorAll('#rpSup option').length>1);
+    await page.selectOption('#rpSup','3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1)[1].p,{from:'2031-01-15',to:'2031-01-15',unpaid:true,paid:false,by:'invoice',supplier_id:3});
+
+    // الإيرادات والمصروفات: من أول الشهر
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المصروفات والإيرادات');
+    assert.equal(await page.inputValue('#rpFrom'),'2031-01-01');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+
+    // المشتريات بالنسبة للمبيعات
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=المشتريات بالنسبة للمبيعات');
+    await page.waitForSelector('.rp-months tbody tr');
+    assert.equal(await page.$$eval('.rp-months tbody tr',l=>l.length),12);
+    assert.equal(await page.textContent('.rp-months tfoot tr'),'المجموع1,00080080%');
+    assert.deepEqual(await page.$$eval('#rpYear option',l=>l.map(x=>x.textContent)),['2031','2030','2029']);
+    const exit=await page.locator('[data-act="exit"]').boundingBox();
+    assert.ok(exit.y+exit.height<=768,'«خروج» باين على 1366×768');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-ratio-1366.png')});
+    await page.selectOption('#rpYear','2030');
+    await page.waitForFunction(()=>document.querySelector('#rpYear').value==='2030'&&!document.querySelector('#rpMsg').textContent);
+    assert.deepEqual(db.calls.at(-1),['ratio',{p_year:2030}]);
+    await ctx.close();
+
+    // الصيدلي: المبيعات أيوه، الأرباح لأ
+    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    await login(p2,'phar','test-pass-3');await p2.keyboard.press('Shift+F3');
+    assert.match(await p2.textContent('.ag-win-body'),/للمالك والمدير/);
+    await p2.keyboard.press('Control+F2');assert.ok(await p2.$('#rpFrom'));
+    await c2.close();
+
+    // الموبايل
+    const c3=await newCtx(412,860),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    await login(p3,'taher','test-pass-1');await p3.keyboard.press('Control+F2');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'الاختيارات من غير سحب بالعرض');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-form-412.png'),fullPage:true});
+    await p3.click('[data-act="show"]');await p3.waitForSelector('.rg-table tbody tr');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'والنتيجة: الجدول بس اللي بيتسحب');
+    const first=await p3.locator('.rg-table th[data-col="0"]').boundingBox();
+    assert.ok(first.x>=0&&first.x+first.width<=412,'أول عمود باين من غير سحب');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-grid-412.png'),fullPage:true});
+    await c3.close();
+    assert.deepEqual(errs,[]);
+    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, roles, 412');
+  }finally{await browser.close();srv.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

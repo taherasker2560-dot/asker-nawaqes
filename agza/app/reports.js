@@ -1,0 +1,558 @@
+/* أجزا (2026-12-07): قايمة «تقارير» زي فارما فلاي: شباك اختيارات لكل تقرير، وكل النتايج في شاشة جدول واحدة بزراير فارما فلاي
+   (الحالة الاساسية، فلتر متقدم، احتواء الخلية / عدم احتوائها، حذف العمود، الاجمالى، تحويل الى اكسل، طباعة، تجميع المكرر، خروج).
+   الجدول من الشمال لليمين زي فارما فلاي والزراير على اليمين. كله قراية: دوال ph.report_*. الأرقام الكبيرة 500 سطر في الصفحة.
+   الربح والتكلفة على قانون التكلفة (آخر شرا) من الدفتر نفسه. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const PAGE = 500;
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const MANAGERS = /^(owner|manager)$/, STAFF = /^(owner|manager|pharmacist)$/;
+  let ui = null;
+  let st = null;   // { key, seq, opts (قيم الاختيارات), grid }
+
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const qty = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const dmy = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || ''); };
+  const kind = () => { const w = ui && ui.win(); return w ? w.getAttribute('data-kind') : ''; };
+  const mine = () => kind() === 'report' || kind() === 'repgrid';
+  const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
+  const val = (id) => { const e = $q('#' + id); return e ? e.value.trim() : ''; };
+  const on = (id) => { const e = $q('#' + id); return !!(e && e.checked); };
+
+  // ------------------------------------------------------------------ أعمدة النتيجة. t: m فلوس، q كمية، d تاريخ، s = بيتجمع في «الاجمالى»
+  const C = (k, h, t, s) => ({ k: k, h: h, t: t || '', s: !!s });
+  const SALES_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('type', 'نوعية البيع'), C('customer_code', 'كود العميل'), C('customer', 'اسم العميل'),
+    C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة')];
+  const SALES_ITEM_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('code', 'ID'), C('name', 'اسم الصنف'),
+    C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
+  const SALES_CAT_COLS = [C('category', 'فئة التصنيف'), C('tickets', 'عدد الفواتير', 'q', 1), C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
+  const PUR_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('total', 'المجموع المطبوع', 'm', 1),
+    C('settled', 'السداد'), C('by', 'ادخال الفاتورة بواسطة')];
+  const PUR_SUP_COLS = [C('supplier', 'اسم المورد'), C('invoices', 'فواتير', 'q', 1), C('returns', 'مرتجعات', 'q', 1), C('total', 'المجموع', 'm', 1)];
+  const PUR_ITEM_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('code', 'ID'), C('name', 'اسم الصنف'),
+    C('packs', 'العبوات', 'q', 1), C('bonus', 'بونص', 'q', 1), C('price', 'سعر البيع', 'm'), C('total', 'القيمة', 'm', 1), C('expiry', 'الصلاحية', 'e')];
+  const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
+    C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى')];
+  const STOCK_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'الكمية', 'q', 1), C('value', 'القيمة سعر البيع', 'm', 1),
+    C('cost', 'القيمة سعر تكلفة', 'm', 1), C('supplier', 'المورد'), C('category', 'التصنيف')];
+  const ITEM_COLS = [C('code', 'كود'), C('name', 'اسم الصنف'), C('name_ar', 'الاسم التفصيلى'), C('price', 'سعر البيع', 'm'), C('supplier', 'اسم المورد')];
+  const MOVE_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
+    C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'تاريخ الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
+    C('party', 'العميل او المورد'), C('store', 'المخزن')];
+  const PROFIT_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المبيعات', 'm', 1),
+    C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
+  const PROFIT_ITEM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('total', 'المبيعات', 'm', 1), C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
+  const MONEY_COLS = [C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('head', 'البند'), C('note', 'البيان'), C('in', 'وارد', 'm', 1), C('out', 'منصرف', 'm', 1),
+    C('account', 'الحساب'), C('by', 'بواسطة')];
+
+  // ------------------------------------------------------------------ شبابيك الاختيارات
+  const check = (id, label, checked) => '<label class="rp-check"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span>' + label + '</span></label>';
+  const radio = (name, v, label, checked, more) => '<label class="rp-check"><input type="radio" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><span>' + label +
+    (more ? '<small>' + more + '</small>' : '') + '</span></label>';
+  const dates = (from, times) => '<div class="rp-box rp-dates' + (times ? ' timed' : '') + '">' +
+    '<label>التاريخ من<input type="date" id="rpFrom" value="' + (from || today()) + '"></label>' +
+    (times ? '<label>الوقت من<input type="time" id="rpFromT" value="00:00"></label>' : '') +
+    '<label>التاريخ الى<input type="date" id="rpTo" value="' + today() + '"></label>' +
+    (times ? '<label>الوقت الى<input type="time" id="rpToT" value="23:59"></label>' : '') + '</div>';
+  const range = () => { const p = { from: val('rpFrom'), to: val('rpTo') }; if ($q('#rpFromT')) { p.from_time = val('rpFromT'); p.to_time = val('rpToT'); } return p; };
+
+  const REPORTS = {
+    'rep-sales': {
+      title: 'تقرير المبيعات', who: STAFF,
+      form: () => dates('', true) +
+        '<div class="rp-cols"><fieldset class="rp-box"><legend>اختيار انواع المبيعات</legend>' + check('rpCash', 'المبيعات النقدية', 1) + check('rpDeliv', 'مبيعات توصيل الطلبات', 1) +
+        check('rpCredit', 'المبيعات الأجلة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
+        check('rpReturns', 'اظهار المرتجعات', 1) + check('rpPaid', 'المسدد', 1) + check('rpUnpaid', 'غير المسدد', 1) + '</fieldset></div>' +
+        '<div class="rp-box rp-pick"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label><div id="rpCustList" class="rp-list"></div></div>' +
+        '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpByCat', 'بفئة التصنيف') + '</div>',
+      load: () => {
+        const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), sales: on('rpSales'), returns: on('rpReturns'),
+          paid: on('rpPaid'), unpaid: on('rpUnpaid'), by: on('rpByCat') ? 'category' : on('rpByItem') ? 'item' : 'ticket' });
+        if (st.customer && val('rpCust') === st.customer.name) p.customer_id = st.customer.id;
+        else if (val('rpCust')) return Promise.reject(new Error('اختار العميل من القايمة (أو امسح الخانة لكل العملاء)'));
+        return ui.call('/rpc/report_sales', { method: 'POST', body: { p: p } }).then((r) => ({
+          sub: 'تقرير مبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows,
+          cols: p.by === 'category' ? SALES_CAT_COLS : p.by === 'item' ? SALES_ITEM_COLS : SALES_COLS }));
+      }
+    },
+    'rep-purchases': {
+      title: 'تقرير المشتريات', who: MANAGERS,
+      form: () => '<div class="rp-box">' + radio('rpWho', 'all', 'لكل الشركات الموردة', true) + radio('rpWho', 'one', 'لشركة معينة') +
+        '<select id="rpSup" aria-label="المورد"><option value="">…</option></select></div>' + dates() +
+        '<div class="rp-box rp-row">' + check('rpUnpaid', 'الغير مسددة', 1) + check('rpPaid', 'المسددة') + check('rpBySup', 'مجمعة للشركات') + check('rpByItem', 'بالأصناف') + '</div>',
+      ready: () => ui.call('/suppliers?select=id,name&active=eq.true&order=name&limit=2000').then((rows) => {
+        const s = $q('#rpSup');
+        if (!s) return;
+        s.innerHTML = '<option value="">اختار المورد</option>' + rows.map((x) => '<option value="' + x.id + '">' + ui.esc(x.name) + '</option>').join('');
+      }),
+      load: () => {
+        const one = $q('input[name="rpWho"][value="one"]').checked;
+        if (one && !val('rpSup')) return Promise.reject(new Error('اختار المورد'));
+        const p = Object.assign(range(), { unpaid: on('rpUnpaid'), paid: on('rpPaid'), by: on('rpByItem') ? 'item' : on('rpBySup') ? 'supplier' : 'invoice' });
+        if (one) p.supplier_id = Number(val('rpSup'));
+        return ui.call('/rpc/report_purchases', { method: 'POST', body: { p: p } }).then((r) => ({
+          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows,
+          cols: p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
+      }
+    },
+    'rep-expiry': {
+      title: 'تقرير انتهاء الصلاحية', who: STAFF,
+      form: () => {
+        const d = new Date(), years = [];
+        for (let y = d.getFullYear(); y <= d.getFullYear() + 5; y++) years.push('<option>' + y + '</option>');
+        return '<p class="rp-lead">اظهار الاصناف التى ستنتهى صلاحيتها قبل</p><div class="rp-box rp-dates">' +
+          '<label>السنة<select id="rpYear">' + years.join('') + '</select></label>' +
+          '<label>الشهر<select id="rpMonth">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === d.getMonth() ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label></div>';
+      },
+      load: () => {
+        const before = val('rpYear') + '-' + pad(Number(val('rpMonth'))) + '-01';
+        return ui.call('/rpc/report_expiry', { method: 'POST', body: { p_before: before } }).then((r) => ({
+          sub: 'تقرير انتهاء الصلاحية قبل ' + MONTHS[Number(val('rpMonth')) - 1] + ' ' + val('rpYear'), rows: r.rows, cols: EXP_COLS }));
+      }
+    },
+    'rep-stock': {
+      title: 'تقرير المخزون', who: MANAGERS,
+      form: () => '<div class="rp-box">' +
+        radio('rpHow', 'card', 'المخزون بالخصم الأساسى', false, 'تكلفة كل صلاحية زى ما هى مسجلة') +
+        radio('rpHow', 'average', 'المخزون حسب متوسط سعر التكلفة', false, 'متوسط سعر التكلفة من فواتير المشتريات') +
+        radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') + '</div>',
+      load: () => {
+        const m = $q('input[name="rpHow"]:checked').value;
+        return ui.call('/rpc/report_stock', { method: 'POST', body: { p_method: m } }).then((r) => ({
+          sub: 'تقرير المخزون · ' + $q('input[name="rpHow"]:checked').nextElementSibling.firstChild.textContent, rows: r.rows, cols: STOCK_COLS }));
+      }
+    },
+    'rep-unsold': {
+      title: 'أصناف لم تباع منذ…؟', who: MANAGERS,
+      form: () => '<div class="rp-box rp-dates"><label>لم تباع منذ كام يوم<input type="number" id="rpDays" value="90" min="1" max="3650" inputmode="numeric"></label></div>',
+      load: () => {
+        const n = Number(val('rpDays'));
+        if (!Number.isInteger(n) || n < 1 || n > 3650) return Promise.reject(new Error('عدد الأيام من 1 لـ 3650'));
+        return ui.call('/rpc/report_unsold', { method: 'POST', body: { p_days: n } }).then((r) => ({
+          sub: 'تقرير اصناف لم تباع منذ ' + r.days + ' يوم', rows: r.rows, cols: STOCK_COLS }));
+      }
+    },
+    'rep-items': {
+      title: 'تقرير الأصناف', who: STAFF, direct: true,
+      form: () => '',
+      load: () => ui.call('/rpc/report_items', { method: 'POST', body: {} }).then((r) => ({
+        sub: 'تقرير الأصناف', cols: ITEM_COLS,
+        rows: r.rows.map((x) => ({ code: x[0], name: x[1], name_ar: x[2], price: x[3], supplier: x[4] })) }))
+    },
+    'rep-moves': {
+      title: 'تقرير حركة الأصناف', who: STAFF,
+      form: () => dates('', true) + '<div class="rp-box rp-two">' +
+        check('rpK_sales', 'حركة المبيعات') + check('rpK_purchases', 'حركة المشتريات') + check('rpK_counts', 'حركة جرد الأصناف', 1) + check('rpK_adjust', 'حركة تعديل المخزون', 1) +
+        check('rpK_waste', 'حركة الهادر', 1) + check('rpK_transfers', 'تحويلات ما بين المخازن', 1) + check('rpK_other', 'متنوعات') + '</div>',
+      load: () => {
+        const kinds = ['sales', 'purchases', 'counts', 'adjust', 'waste', 'transfers', 'other'].filter((k) => on('rpK_' + k));
+        if (!kinds.length) return Promise.reject(new Error('علّم على نوع حركة واحد على الأقل'));
+        return ui.call('/rpc/report_moves', { method: 'POST', body: { p: Object.assign(range(), { kinds: kinds }) } }).then((r) => ({
+          sub: 'حركة الأصناف من ' + dmy(r.from) + ' الى ' + dmy(r.to), cols: MOVE_COLS,
+          rows: r.rows.map((x) => Object.assign(x, { balance: x.balance_units ? qty(x.balance_packs) + ' : ' + qty(x.balance_units) : qty(x.balance_packs) })) }));
+      }
+    },
+    'rep-profit': {
+      title: 'تقرير أرباح المبيعات', who: MANAGERS,
+      form: () => dates('', true) + '<div class="rp-box">' + check('rpByItem', 'بالأصناف') + '</div>' +
+        '<p class="ag-muted rp-note">التكلفة = اخر فاتورة شرا للصنف.</p>',
+      load: () => {
+        const p = Object.assign(range(), { by: on('rpByItem') ? 'item' : 'ticket' });
+        return ui.call('/rpc/report_profit', { method: 'POST', body: { p: p } }).then((r) => ({
+          sub: 'ارباح المبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (p.by === 'item' && Number(r.discount) ? ' · قبل خصم الفواتير ' + money(r.discount) : ''),
+          rows: r.rows, cols: p.by === 'item' ? PROFIT_ITEM_COLS : PROFIT_COLS }));
+      }
+    },
+    'rep-money': {
+      title: 'تقرير الإيرادات والمصروفات', who: MANAGERS,
+      form: () => dates(today().slice(0, 8) + '01', true),
+      load: () => ui.call('/rpc/report_money', { method: 'POST', body: { p: range() } }).then((r) => ({
+        sub: 'الإيرادات والمصروفات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows, cols: MONEY_COLS }))
+    },
+    'rep-ratio': { title: 'تقرير مقارنة المشتريات بالنسبة للمبيعات', who: MANAGERS, ratio: true }
+  };
+
+  function formShell(r) {
+    return '<div class="rp">' + r.form() +
+      '<p id="rpMsg" class="it-msg" role="status"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-act="show">عرض التقرير <kbd dir="ltr">Enter</kbd></button><span class="it-sp"></span>' +
+      '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
+  }
+  function say(text, bad) {
+    const m = $q('#rpMsg');
+    if (!m) return;
+    m.textContent = text || '';
+    m.className = 'it-msg' + (bad ? ' ag-err' : '');
+  }
+  // قيم الاختيارات بتفضل: «خروج» من النتيجة بيرجّع نفس الاختيارات
+  function keep() {
+    const o = {};
+    ui.body().querySelectorAll('input, select').forEach((e) => {
+      const id = e.id || (e.name + ':' + e.value);
+      o[id] = (e.type === 'checkbox' || e.type === 'radio') ? e.checked : e.value;
+    });
+    st.opts = o;
+  }
+  function restore() {
+    if (!st.opts) return;
+    ui.body().querySelectorAll('input, select').forEach((e) => {
+      const id = e.id || (e.name + ':' + e.value);
+      if (!(id in st.opts)) return;
+      if (e.type === 'checkbox' || e.type === 'radio') e.checked = st.opts[id]; else e.value = st.opts[id];
+    });
+  }
+
+  function openForm() {
+    const r = REPORTS[st.key];
+    ui.openWindow(r.title, formShell(r), 'report');
+    restore();
+    if (r.ready) r.ready().then(restore).catch((e) => { if (e.message !== '401' && mine()) say(e.message, true); });
+    const first = $q('input:not([type=checkbox]):not([type=radio]), select, input');
+    if (first) first.focus();
+    wire();
+  }
+
+  function show() {
+    const r = REPORTS[st.key], token = ++st.seq;
+    let job;
+    try { job = r.load(); } catch (e) { say(e.message, true); return; }
+    if (!r.direct) keep();
+    say('بحسب…');
+    const btn = $q('[data-act="show"]');
+    if (btn) btn.disabled = true;
+    job.then((res) => {
+      if (token !== st.seq || !mine()) return;
+      openGrid(res);
+    }).catch((e) => {
+      if (e.message === '401' || token !== st.seq || !mine()) return;
+      if (btn) btn.disabled = false;
+      say(e.message, true);
+    });
+  }
+
+  // ------------------------------------------------------------------ شاشة النتيجة
+  function openGrid(res) {
+    const g = st.grid = { sub: res.sub, all: res.rows || [], cols: res.cols };
+    reset();
+    const btns = [['reset', 'الحالة الاساسية'], ['filter', 'فلتر متقدم'], ['include', 'احتواء الخلية'], ['exclude', 'عدم احتواء الخلية'], ['hide', 'حذف العمود'],
+      ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['back', 'خروج']];
+    const pharmacy = (document.getElementById('pharmacyName') || {}).textContent || '';
+    ui.openWindow(REPORTS[st.key].title,
+      '<div class="rg">' +
+        '<div class="rg-side cd-noprint">' + btns.map((b) => '<button type="button" class="it-btn' + (b[0] === 'back' ? ' it-soft' : '') + '" data-g="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>' +
+        '<div class="rg-main">' +
+          '<div class="rg-head"><div><b class="rg-ph">' + ui.esc(pharmacy) + '</b><p class="rg-sub">' + ui.esc(g.sub) + '</p></div>' +
+            '<div class="rg-pager cd-noprint hidden"><button type="button" class="it-btn it-soft" data-g="prev" aria-label="الصفحة اللى قبلها">‹</button><span id="rgPage" dir="ltr"></span>' +
+              '<button type="button" class="it-btn it-soft" data-g="next" aria-label="الصفحة اللى بعدها">›</button></div>' +
+            '<div class="rg-info"><input type="search" id="rgFind" class="cd-noprint" placeholder="بحث فى النتيجة" aria-label="بحث فى النتيجة"><span id="rgCount" dir="ltr"></span></div>' +
+          '</div>' +
+          '<div class="rg-wrap" tabindex="0"><table class="rg-table" dir="ltr"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>' +
+          '<p id="rpMsg" class="it-msg cd-noprint" role="status"></p>' +
+        '</div></div><div class="sa-pops"></div>', 'repgrid');
+    draw();
+    wire();
+    $q('.rg-wrap').focus();
+  }
+
+  function reset() {
+    const g = st.grid;
+    g.rows = g.all.slice(); g.view = g.cols.slice(); g.filters = []; g.sel = null; g.sort = null; g.totals = false; g.page = 0; g.find = ''; g.grouped = false;
+    g.baseCols = g.cols;
+  }
+  const raw = (row, c) => { const v = row[c.k]; return v === null || v === undefined ? '' : v; };
+  const text = (row, c) => {
+    const v = raw(row, c);
+    if (v === '') return '';
+    if (c.t === 'm') return money(v);
+    if (c.t === 'q') return qty(v);
+    if (c.t === 'd') return String(v).replace(/-/g, '/');
+    if (c.t === 'e') return String(v).slice(0, 7).replace('-', '/');
+    return String(v);
+  };
+
+  function apply() {
+    const g = st.grid;
+    let rows = g.base || g.all;
+    g.filters.forEach((f) => { rows = rows.filter(f); });
+    if (g.find) {
+      const q = g.find.toLowerCase();
+      rows = rows.filter((r) => g.view.some((c) => text(r, c).toLowerCase().indexOf(q) >= 0));
+    }
+    if (g.sort) {
+      const c = g.sort.col, dir = g.sort.dir, num = c.t === 'm' || c.t === 'q';
+      rows = rows.slice().sort((a, b) => {
+        const x = raw(a, c), y = raw(b, c);
+        const d = num || (typeof x === 'number' && typeof y === 'number') ? Number(x || 0) - Number(y || 0) : String(x).localeCompare(String(y), 'ar', { numeric: true });
+        return d * dir;
+      });
+    }
+    g.rows = rows;
+  }
+
+  function draw() {
+    const g = st.grid, cols = g.view, pages = Math.max(1, Math.ceil(g.rows.length / PAGE));
+    if (g.page >= pages) g.page = pages - 1;
+    const from = g.page * PAGE;
+    const cls = (c) => (c.t === 'm' || c.t === 'q' ? ' class="n"' : '');
+    $q('.rg-table thead').innerHTML = '<tr>' + cols.map((c, i) => '<th data-col="' + i + '"' + (g.sel && g.sel.col === c.k ? ' class="sel"' : '') + '><bdi>' + ui.esc(c.h) + '</bdi>' +
+      (g.sort && g.sort.col === c ? (g.sort.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr>';
+    $q('.rg-table tbody').innerHTML = g.rows.slice(from, from + PAGE).map((r, j) => '<tr>' + cols.map((c, i) =>
+      '<td data-r="' + (from + j) + '" data-col="' + i + '"' + cls(c) + '><bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('') ||
+      '<tr><td class="rg-none" colspan="' + cols.length + '"><bdi>مفيش حاجة فى النتيجة</bdi></td></tr>';
+    $q('.rg-table tfoot').innerHTML = g.totals ? '<tr>' + cols.map((c, i) => {
+      if (c.s) return '<td class="n">' + (c.t === 'm' ? money : qty)(g.rows.reduce((a, r) => a + Number(r[c.k] || 0), 0)) + '</td>';
+      return '<td>' + (i === 0 ? '<bdi>الاجمالى</bdi>' : '') + '</td>';
+    }).join('') + '</tr>' : '';
+    $q('#rgCount').textContent = 'Showing ' + g.rows.length + ' out of ' + (g.base || g.all).length;
+    $q('.rg-pager').classList.toggle('hidden', pages < 2);
+    $q('#rgPage').textContent = (g.page + 1) + ' of ' + pages;
+    const td = g.sel && g.sel.r !== null ? $q('td[data-r="' + g.sel.r + '"][data-col="' + cols.findIndex((c) => c.k === g.sel.col) + '"]') : null;
+    if (td) td.classList.add('sel');
+  }
+  const refresh = () => { apply(); st.grid.page = 0; st.grid.sel = st.grid.sel ? { col: st.grid.sel.col, r: null, v: st.grid.sel.v } : null; draw(); };
+
+  function selected(needCell) {
+    const g = st.grid;
+    const c = g.sel && g.view.find((x) => x.k === g.sel.col);
+    if (!c || (needCell && g.sel.v === undefined)) { say(needCell ? 'دوس على خلية فى الجدول الأول' : 'دوس على خلية فى العمود الأول', true); return null; }
+    return c;
+  }
+
+  // «حذف المكرر وتجميع المحتوى»: سطر لكل قيمة في العمود المختار، والأعمدة اللي بتتجمع بتتجمع
+  function group() {
+    const c = selected(false);
+    if (!c) return;
+    const g = st.grid, map = new Map(), sums = g.view.filter((x) => x.s && x !== c);
+    g.rows.forEach((r) => {
+      const key = text(r, c);
+      let o = map.get(key);
+      if (!o) { o = { _n: 0 }; o[c.k] = r[c.k]; sums.forEach((s) => { o[s.k] = 0; }); map.set(key, o); }
+      o._n += 1;
+      sums.forEach((s) => { o[s.k] += Number(r[s.k] || 0); });
+    });
+    g.base = Array.from(map.values()).map((o) => { sums.forEach((s) => { o[s.k] = Math.round(o[s.k] * 100) / 100; }); return o; });
+    g.view = [c, C('_n', 'عدد السطور', 'q', 1)].concat(sums);
+    g.filters = []; g.sort = null; g.find = ''; g.sel = null; g.grouped = true;
+    $q('#rgFind').value = '';
+    refresh();
+  }
+
+  const pops = () => $q('.sa-pops');
+  const closePop = () => { pops().innerHTML = ''; };
+  function openFilter() {
+    const g = st.grid;
+    const opts = g.view.map((c) => '<option value="' + c.k + '"' + (g.sel && g.sel.col === c.k ? ' selected' : '') + '>' + ui.esc(c.h) + '</option>').join('');
+    pops().innerHTML = '<div class="sa-shade"><div class="sa-pop" data-name="rpfilter" role="dialog" aria-label="فلتر متقدم" tabindex="-1">' +
+      '<div class="sa-popbar"><b>فلتر متقدم</b><button type="button" class="sa-x1" data-g="popclose" aria-label="قفل">×</button></div><div class="sa-in rp-filter">' +
+      '<label>العمود<select id="rfCol">' + opts + '</select></label>' +
+      '<label>الشرط<select id="rfOp"><option value="has">يحتوى على</option><option value="eq">يساوى</option><option value="gt">أكبر من</option><option value="lt">أصغر من</option></select></label>' +
+      '<label>القيمة<input type="text" id="rfVal" autocomplete="off"></label>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-g="filtergo">موافق <kbd dir="ltr">Enter</kbd></button></div></div></div></div>';
+    $q('#rfVal').focus();
+  }
+  function addFilter() {
+    const g = st.grid, c = g.view.find((x) => x.k === val('rfCol')), op = val('rfOp'), v = val('rfVal');
+    if (!c || !v) return;
+    const n = Number(v.replace(/,/g, '')), low = v.toLowerCase();
+    if ((op === 'gt' || op === 'lt') && !isFinite(n)) { $q('#rfVal').select(); return; }
+    g.filters.push((r) => {
+      if (op === 'has') return text(r, c).toLowerCase().indexOf(low) >= 0;
+      if (op === 'eq') return text(r, c).toLowerCase() === low || (isFinite(n) && raw(r, c) !== '' && Number(raw(r, c)) === n);
+      return raw(r, c) !== '' && (op === 'gt' ? Number(raw(r, c)) > n : Number(raw(r, c)) < n);
+    });
+    closePop();
+    refresh();
+  }
+
+  let xlLib = null;
+  function loadXl() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlLib) {
+      xlLib = new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/xlsx-0.20.3.full.min.js';
+        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
+        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
+        document.head.appendChild(s);
+      });
+    }
+    return xlLib;
+  }
+  function excel() {
+    const g = st.grid, title = REPORTS[st.key].title.replace(/[\\/:*?"<>|[\]…؟]/g, ' ').replace(/\s+/g, ' ').trim();
+    const aoa = [g.view.map((c) => c.h)].concat(g.rows.map((r) => g.view.map((c) => {
+      const v = raw(r, c);
+      return v !== '' && (c.t === 'm' || c.t === 'q') ? Number(v) : text(r, c);
+    })));
+    say('بجهز ملف اكسل…');
+    loadXl().then((X) => {
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), title.slice(0, 31));
+      X.writeFile(wb, title + ' ' + today() + '.xlsx');
+      say('الملف نزل فى التنزيلات');
+    }).catch(() => say('ملف اكسل مااتعملش', true));
+  }
+
+  // الطباعة: النتيجة كلها (مش الصفحة اللي على الشاشة بس)، لحد 5000 سطر
+  function print() {
+    const g = st.grid;
+    if (g.rows.length > 5000) { say('النتيجة ' + g.rows.length + ' سطر: صغّرها بالفلتر قبل الطباعة (أو نزّلها اكسل)', true); return; }
+    const el = $q('.rg'), was = g.page;
+    const body = $q('.rg-table tbody'), keepHtml = body.innerHTML;
+    body.innerHTML = g.rows.map((r) => '<tr>' + g.view.map((c) => '<td' + (c.t === 'm' || c.t === 'q' ? ' class="n"' : '') + '><bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('');
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); body.innerHTML = keepHtml; g.page = was; }
+  }
+
+  function gridAct(a) {
+    const g = st.grid;
+    say('');
+    if (a === 'reset') { g.base = null; reset(); $q('#rgFind').value = ''; refresh(); } else
+    if (a === 'filter') openFilter(); else
+    if (a === 'include' || a === 'exclude') {
+      const c = selected(true);
+      if (!c) return;
+      const v = g.sel.v;
+      g.filters.push((r) => (text(r, c) === v) === (a === 'include'));
+      refresh();
+    } else
+    if (a === 'hide') {
+      const c = selected(false);
+      if (!c || g.view.length < 2) return;
+      g.view = g.view.filter((x) => x !== c);
+      g.sel = null;
+      if (g.sort && g.sort.col === c) g.sort = null;
+      refresh();
+    } else
+    if (a === 'total') { g.totals = !g.totals; draw(); } else
+    if (a === 'excel') excel(); else
+    if (a === 'print') print(); else
+    if (a === 'group') group(); else
+    if (a === 'prev') { if (g.page) { g.page -= 1; draw(); $q('.rg-wrap').scrollTop = 0; } } else
+    if (a === 'next') { if ((g.page + 1) * PAGE < g.rows.length) { g.page += 1; draw(); $q('.rg-wrap').scrollTop = 0; } } else
+    if (a === 'popclose') closePop(); else
+    if (a === 'filtergo') addFilter(); else
+    if (a === 'back') { st.seq++; if (REPORTS[st.key].direct) ui.closeWindow(); else openForm(); }
+  }
+
+  // ------------------------------------------------------------------ «المشتريات بالنسبة للمبيعات»
+  function openRatio() {
+    ui.openWindow(REPORTS['rep-ratio'].title,
+      '<div class="rp rp-ratio"><div class="rp-box rp-dates"><label>تقرير مقارنة المشتريات بالنسبة للمبيعات لسنة<select id="rpYear"></select></label></div>' +
+      '<table class="rp-months"><thead><tr><th></th><th>المبيعات</th><th>المشتريات</th><th>النسبة</th></tr></thead><tbody></tbody><tfoot></tfoot></table>' +
+      '<p id="rpMsg" class="it-msg" role="status"></p><div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>', 'report');
+    wire();
+    ratio(null);
+  }
+  function ratio(year) {
+    const token = ++st.seq;
+    say('بحسب…');
+    ui.call('/rpc/report_ratio', { method: 'POST', body: { p_year: year } }).then((r) => {
+      if (token !== st.seq || !mine()) return;
+      const now = new Date().getFullYear(), years = [];
+      for (let y = Math.max(now, r.year); y >= Math.min(r.first_year, r.year); y--) years.push('<option' + (y === r.year ? ' selected' : '') + '>' + y + '</option>');
+      $q('#rpYear').innerHTML = years.join('');
+      const whole = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+      const pct = (p, s) => (Number(s) ? Math.round(100 * Number(p) / Number(s)) : 0);
+      const row = (name, s, p) => '<tr><th>' + name + '</th><td dir="ltr">' + whole(s) + '</td><td dir="ltr">' + whole(p) + '</td><td dir="ltr">' + pct(p, s) + '%</td></tr>';
+      $q('.rp-months tbody').innerHTML = r.months.map((m) => row(MONTHS[m.m - 1], m.sales, m.purchases)).join('');
+      const sum = (k) => r.months.reduce((a, m) => a + Number(m[k] || 0), 0);
+      $q('.rp-months tfoot').innerHTML = row('المجموع', sum('sales'), sum('purchases'));
+      say('');
+    }).catch((e) => { if (e.message !== '401' && token === st.seq && mine()) say(e.message, true); });
+  }
+
+  // ------------------------------------------------------------------ الأحداث (مرة لكل شباك: openWindow بيعمل body جديد)
+  let custTimer = 0;
+  function wire() {
+    const body = ui.body();
+    if (body.rpWired) return;
+    body.rpWired = true;
+    // قاعدة خانات الأرقام: دوسة = الرقم كله متعلّم عليه، تكتب فوقه على طول
+    const pick = (e) => { if (e.target.type === 'number') e.target.select(); };   // على طول (من غير مهلة): الكتابة السريعة ماتتمسحش
+    body.addEventListener('focusin', pick);
+    body.addEventListener('click', pick);
+    body.addEventListener('click', (e) => {
+      if (!mine()) return;
+      const act = e.target.closest('[data-act]');
+      if (act) { if (act.dataset.act === 'show') show(); else ui.closeWindow(); return; }
+      const gb = e.target.closest('[data-g]');
+      if (gb) { gridAct(gb.dataset.g); return; }
+      const cust = e.target.closest('[data-cust]');
+      if (cust) {
+        st.customer = { id: Number(cust.dataset.cust), name: cust.dataset.name };
+        $q('#rpCust').value = st.customer.name;
+        $q('#rpCustList').innerHTML = '';
+        return;
+      }
+      if (kind() !== 'repgrid') return;
+      const g = st.grid, th = e.target.closest('th[data-col]'), td = e.target.closest('td[data-col]');
+      if (th) {
+        const c = g.view[Number(th.dataset.col)];
+        g.sort = { col: c, dir: g.sort && g.sort.col === c ? -g.sort.dir : 1 };
+        g.sel = { col: c.k, r: null };
+        apply(); g.page = 0; draw();
+      } else if (td) {
+        const c = g.view[Number(td.dataset.col)], r = Number(td.dataset.r);
+        $q('.rg-table').querySelectorAll('.sel').forEach((x) => x.classList.remove('sel'));
+        td.classList.add('sel');
+        g.sel = { col: c.k, r: r, v: text(g.rows[r], c) };
+        say('');
+      }
+    });
+    body.addEventListener('change', (e) => {
+      if (!mine()) return;
+      if (e.target.id === 'rpYear' && st.key === 'rep-ratio') ratio(Number(e.target.value));
+      if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
+    });
+    body.addEventListener('input', (e) => {
+      if (!mine()) return;
+      if (e.target.id === 'rgFind') { st.grid.find = e.target.value.trim(); refresh(); return; }
+      if (e.target.id !== 'rpCust') return;
+      clearTimeout(custTimer);
+      st.customer = null;
+      const q = e.target.value.trim();
+      if (q.length < 2) { $q('#rpCustList').innerHTML = ''; return; }
+      custTimer = setTimeout(() => {
+        ui.call('/v_customer_pick?select=id,name,phone&name=ilike.*' + encodeURIComponent(q.replace(/[*(),]/g, ' ')) + '*&order=name&limit=8').then((rows) => {
+          if (!mine() || val('rpCust') !== q) return;
+          $q('#rpCustList').innerHTML = rows.map((x) => '<button type="button" data-cust="' + x.id + '" data-name="' + ui.esc(x.name) + '">' + ui.esc(x.name) + '</button>').join('') ||
+            '<p class="ag-muted">مفيش عميل بالاسم ده</p>';
+        }).catch(() => { /* القايمة مش ضرورية */ });
+      }, 250);
+    });
+    body.addEventListener('keydown', (e) => {
+      if (!mine() || e.key !== 'Enter' || e.ctrlKey || e.altKey) return;
+      if (e.target.id === 'rfVal') { e.preventDefault(); addFilter(); return; }
+      if (kind() === 'report' && st.key !== 'rep-ratio' && e.target.tagName !== 'BUTTON') { e.preventDefault(); show(); }
+    });
+  }
+
+  // Esc والفلتر مفتوح بيقفل الفلتر بس (مش الشباك كله)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || kind() !== 'repgrid' || !pops() || !pops().firstChild) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closePop();
+  }, true);
+
+  function open(key) {
+    return (u) => {
+      ui = u;
+      st = { key: key, seq: 0, opts: null, grid: null, customer: null };
+      const r = REPORTS[key], role = (u.session && u.session.role) || '';
+      if (!r.who.test(role)) {
+        u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">التقرير ده ' + (r.who === MANAGERS ? 'للمالك والمدير' : 'للمالك والمدير والصيدلى') + '</p><p>دورك (' + u.esc(role) + ') مايفتحوش.</p></div>', 'report-denied');
+        return;
+      }
+      if (r.ratio) { openRatio(); return; }
+      openForm();
+      if (r.direct) show();
+    };
+  }
+  Object.keys(REPORTS).forEach((k) => { window.AgzaScreens[k] = open(k); });
+})();

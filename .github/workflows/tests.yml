@@ -10,8 +10,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # 25, not 15 (2026-11-19): the whole suite takes about 12 minutes and «playwright install --with-deps» alone took 6-8 minutes on some
-    # runs (apt), so good branches were cancelled at 15 minutes and had to be run again
-    timeout-minutes: 25
+    # runs (apt), so good branches were cancelled at 15 minutes and had to be run again.
+    # 40, not 25 (2026-12-07): the suite itself now takes about 21 minutes, so a slow install cancelled a good branch at 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
