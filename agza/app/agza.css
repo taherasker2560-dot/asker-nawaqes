@@ -288,6 +288,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .pu-supin input { flex: 1 1 120px; width: auto; }
   .pu-grid { max-height: 40vh; }
   .pu-grid table { min-width: 860px; }   /* الجدول بيتسحب جنب، والخانات فوق تحت بعض */
+  .pu .sa-under { grid-template-columns: 1fr; }   /* قاعدة العمودين فوق بتغلب قاعدة البيع للموبايل */
 }
 
 /* شريط الحالة تحت */
