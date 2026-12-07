@@ -9,4 +9,8 @@ psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/import-sample.sql
 [ "${KEEP:-}" = 1 ] && { echo "DB: $URL"; trap - EXIT; }
 psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/import-checks.sql >/dev/null   # النتايج بتطلع كـ NOTICE
 psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/compare-checks.sql >/dev/null  # أجزا: المقارنة بفارما فلاي بعد النقل
+# أجزا: دفتر حركة المخزون من سلسلة أرصدة فارما فلاي، في قاعدة تانية (الـ subshell بيمسحها لوحده في الآخر)
+( new_db ph_ledger
+  psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/ledger-sample.sql
+  psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/ledger-checks.sql >/dev/null )
 echo "IMPORT OK"
