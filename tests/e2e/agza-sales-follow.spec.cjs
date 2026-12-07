@@ -25,7 +25,7 @@ function fakeBooks(){
       by:'كاشير تجربة',lines:[L(202,1,12.5,12.5,null)],payments:[{method:'كاش',amount:12.5}]}];
   // يوم زحمة (2026-12-04) للقياس بس: 40 فاتورة آجل بأرقام كبيرة واسم طويل
   for(let i=0;i<40;i++)docs.push({kind:'sale',id:100+i,no:'S-2026-000'+(100+i),legacy_no:null,at:'2026-12-04T'+String(7+(i%12)).padStart(2,'0')+':'+String(i).padStart(2,'0')+':00Z',day:'2026-12-04',
-    customer_id:null,customer_name:'عميل تجربة اسمه طويل للقياس',total:12345.67,paid:2345.67,on_credit:10000,discount:0,subtotal:12345.67,by:'كاشير تجربة',lines:[L(202,1,12345.67,12345.67,null)],payments:[{method:'كاش',amount:2345.67}]});
+    customer_id:null,customer_name:'عميل تجربة(اسمملزوقطويلجداللقياسبس)1500جنيه',total:12345.67,paid:2345.67,on_credit:10000,discount:0,subtotal:12345.67,by:'كاشير تجربة',lines:[L(202,1,12345.67,12345.67,null)],payments:[{method:'كاش',amount:2345.67}]});
   const db={docs,follows:[],calls:[]};
   const cname=id=>(custs.find(c=>c.id===id)||{}).name||null;
   function follow(p){
