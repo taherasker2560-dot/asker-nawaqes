@@ -292,7 +292,9 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sf-grid th, .sf-lines th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; white-space: nowrap; }
 .sf-grid td, .sf-lines td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
 .sf-grid td:not(:nth-child(4)) { white-space: nowrap; }
-.sf-grid th, .sf-grid td { padding-inline: 8px; }
+.sf-grid th, .sf-grid td { padding-inline: 6px; }
+.sf-grid td { font-size: 14px; }
+.sf-grid td:nth-child(4) { overflow-wrap: anywhere; }   /* اسم عميل ملزوق من غير مسافات ما يزقّش «الآجل» برّه */
 .sf-grid tbody tr { cursor: default; }
 .sf-grid tbody tr:hover { background: #f6fafc; }
 .sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
