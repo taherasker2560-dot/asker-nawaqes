@@ -23,6 +23,8 @@ insert into stage.items (code, name_en, name_ar, pack_parts, public_price, categ
   (1060, 'AUGMENTIN 1G 14TAB', 'اوجمنتين 1 جم', 1, 118, 'Antibiotic', 'GSK', false, '{6221234500001}'),
   (1259, 'PANADOL EXTRA 24 TAB', 'بنادول اكسترا', 3, 95, 'Pain', 'GSK', false, '{}'),
   (2001, 'TRAMADOL 50MG 10 CAP', null, 1, 50, null, null, true, '{6221234500001}');
+-- كارت سحب («بالقرص»): بيتباع بسعره بس مالوش رصيد في فارمافلاي، فمالوش حركة مخزون
+insert into stage.items (code, name_en, pack_parts, public_price, track_stock) values (3001, 'TEST DRAW CARD', 1, 5, false);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
   ('W2', 1259, '2024-06-30', 80, 20),
@@ -53,7 +55,7 @@ insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, k
   ('T1005', '1005', '2021-05-09 20:00', 'S1', null, 'sale', null, 0, 110),     -- قبل ما فاتورة الشرا تتدخل
   ('T1006', '1006', '2022-01-10 19:00', 'S1', 'C1', 'sale', null, 0, 0),       -- العميل عدّى حده
   ('T1007', '1007', '2024-03-03 17:00', 'S1', 'C1', 'return', 'T1006', 0, 0),
-  ('T1008', '1008', '2026-11-01 21:00', 'S1', null, 'sale', null, 6, 230);
+  ('T1008', '1008', '2026-11-01 21:00', 'S1', null, 'sale', null, 6, 240);
 insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units, unit_price, line_total) values
   ('T1001', 1, 1259, 'W1', 4, 20, 80),
   ('T1002', 1, 1259, 'W1', 3, 20, 60),
@@ -61,7 +63,8 @@ insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units,
   ('T1005', 1, 1060, null, 1, 110, 110),
   ('T1006', 1, 1259, 'W2', 30, null, 800),
   ('T1007', 1, 1259, 'W2', 3, null, 80),
-  ('T1008', 1, 1060, 'W4', 2, 118, 236);
+  ('T1008', 1, 1060, 'W4', 2, 118, 236),
+  ('T1008', 2, 3001, null, 2, 5, 10);
 
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) values
   ('PAY1', 'C-1', '2018-04-01 10:00', 'from_customer', 'C1', 60),
