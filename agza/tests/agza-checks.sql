@@ -354,8 +354,8 @@ drop table sc_t;
 create temp table rp_t as
   select (select coalesce(sum(total), 0) from ph.sale_returns) as returns,
          (select coalesce(sum(subtotal), 0) from ph.sales where status = 'posted') as subtotal,
-         (select coalesce(sum(coalesce(total, 0) + header_adjust), 0) from ph.purchase_invoices where status = 'posted')
-         - (select coalesce(sum(coalesce(total, 0) + header_adjust), 0) from ph.purchase_returns where status = 'posted') as bought,
+         (select coalesce(sum(total), 0) from ph.purchase_invoices where status = 'posted')
+         - (select coalesce(sum(total), 0) from ph.purchase_returns where status = 'posted') as bought,
          (select coalesce(sum(gross_profit), 0) from ph.v_sales_daily) as profit,
          (select coalesce(sum(amount), 0) from ph.money_moves) as money,
          (select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600) as units600;
@@ -414,6 +414,8 @@ select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph
               (select bought from rp_t), 'تقرير المشتريات: الفواتير ناقص المرتجعات');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"supplier"}') -> 'rows') x),
               (select bought from rp_t), 'ومجمعة للشركات نفس المجموع');
+select tst.eq(exists (select 1 from ph.purchase_invoices where status = 'posted' and header_adjust <> 0), true,
+              'وفي الداتا فاتورة عليها فرق على الرأس: total شايله خلاص ومايتعدّش مرتين');
 select tst.eq(ph.report_purchases((select p from rp_all) || '{"unpaid":false}') -> 'rows', '[]'::jsonb, 'مفيش حاجة مسددة');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x where x ->> 'kind' = 'مشتريات'),
               (select count(*) from ph.purchase_invoice_lines), 'بالأصناف: كل سطور الشرا');

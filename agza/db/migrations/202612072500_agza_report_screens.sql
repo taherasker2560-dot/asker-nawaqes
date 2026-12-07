@@ -101,7 +101,7 @@ begin
   return v_res;
 end $$;
 
--- «تقرير المشتريات»: بتاريخ الفاتورة. المرتجع بالسالب. «مسددة» = متعلّم عليها في ph.settled_purchases
+-- «تقرير المشتريات»: بتاريخ الفاتورة. المرتجع بالسالب. إجمالي الفاتورة (total) شايل اللي على رأسها (header_adjust) خلاص. «مسددة» = متعلّم عليها في ph.settled_purchases
 create function ph.report_purchases(p jsonb) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -118,14 +118,14 @@ begin
 
   with d as (
     select 'purchase'::text as kind, i.id, coalesce(i.supplier_doc_no, i.legacy_no, i.no) as no, i.invoice_date as day,
-           i.supplier_id, coalesce(i.total, 0) + i.header_adjust as total, i.by_user,
+           i.supplier_id, coalesce(i.total, 0) as total, i.by_user,
            exists (select 1 from ph.settled_purchases s where s.doc_type = 'purchase' and s.doc_id = i.id) as settled
     from ph.purchase_invoices i
     where i.status = 'posted' and i.invoice_date between r.d_from and r.d_to and (v_sup is null or i.supplier_id = v_sup)
     union all
     select 'purchase_return', x.id, coalesce(x.credit_note_no, x.legacy_no, x.no),
            coalesce(x.return_date, (x.posted_at at time zone 'Africa/Cairo')::date),
-           x.supplier_id, -(coalesce(x.total, 0) + x.header_adjust), x.by_user,
+           x.supplier_id, -coalesce(x.total, 0), x.by_user,
            exists (select 1 from ph.settled_purchases s where s.doc_type = 'purchase_return' and s.doc_id = x.id)
     from ph.purchase_returns x
     where x.status = 'posted' and (v_sup is null or x.supplier_id = v_sup)
@@ -483,9 +483,9 @@ begin
   ),
   b as (
     select extract(month from x.day)::integer as m, sum(x.v) as v from (
-      select invoice_date as day, coalesce(total, 0) + header_adjust as v from ph.purchase_invoices
+      select invoice_date as day, coalesce(total, 0) as v from ph.purchase_invoices
        where status = 'posted' and invoice_date between v_a and v_b
-      union all select coalesce(return_date, (posted_at at time zone 'Africa/Cairo')::date), -(coalesce(total, 0) + header_adjust)
+      union all select coalesce(return_date, (posted_at at time zone 'Africa/Cairo')::date), -coalesce(total, 0)
        from ph.purchase_returns where status = 'posted'
         and coalesce(return_date, (posted_at at time zone 'Africa/Cairo')::date) between v_a and v_b) x group by 1
   )
