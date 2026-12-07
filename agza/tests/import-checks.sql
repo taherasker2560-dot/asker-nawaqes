@@ -7,6 +7,7 @@ set client_min_messages = notice;
 create temp table result as select ph.import_history('عينة تجريبية', '2026-11-13 03:00+02') as s;
 create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00+02') as s;
 create temp table law_result as select ph.import_cost_points() as s;
+create temp table rules_result as select ph.import_sale_rules() as s;
 
 -- ---------------------------------------------------------------- اللي اتنقل
 select tst.eq((select (s ->> 'sales')::int from result), 6, 'اتنقلت 6 فواتير بيع');
@@ -85,6 +86,11 @@ select tst.eq((select party || ' ' || (detail ->> 'diff') || ' ' || (detail ->> 
 select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_accounts a on a.id = m.account_id where m.code = 'cash'), 'B1',
               'الكاش في البيع الجديد بيدخل درج فارما فلاي');
 
+-- ---------------------------------------------------------------- قواعد البيع من فارما فلاي
+select tst.eq((select s from rules_result), '{"contents": 1, "variable_price": 1, "allow_negative_stock": true}'::jsonb,
+              'قواعد البيع: صنف «سعر متغيّر»، ومحتوى الكارت، والبيع بالسالب اتفتح لأن التاريخ فيه بيع من غير رصيد');
+select tst.eq((select master_item_id || '>' || item_id || ' ' || qty_units from ph.item_contents), '3001>1259 1.0000', 'محتوى الكارت «بالقرص»');
+
 -- ---------------------------------------------------------------- قانون التكلفة (آخر شرا يوم البيع أو قبله)
 select tst.eq((select s from law_result), '{"lines": 7, "points": 5, "with_law_cost": 5, "pass_through_lines": 0}'::jsonb,
               'قانون التكلفة: 5 نقط شرا، و5 من 7 سطور بيع ليهم شرا قبلهم');
@@ -137,6 +143,7 @@ select tst.eq((select count(*) > 0 from ph.import_issues), true, 'المالك �
 select tst.fails($$select count(*) from stage.items$$, 'permission denied', 'stage مقفولة على البرنامج');
 select tst.fails($$select ph.import_history()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ولا نقل الخزن');
+select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا قواعد البيع');
 select tst.eq((select description || ' ' || balance_after from ph.v_cash_moves where doc_type = 'import' and doc_id = 10),
               'بيع كاش · من فارما فلاي 70.00', 'حركة الخزنة المنقولة بتبان بوصفها');
 select tst.eq((select b.balance from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id = 'B1'), 115.00,
@@ -154,6 +161,7 @@ select tst.fails($$select ph.rep_sales_summary(current_date, current_date, 'card
 reset role;
 select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');
 select tst.fails($$select ph.import_cost_points()$$, 'اتنقلت قبل كده', 'وتكلفة آخر شرا كمان');
+select tst.fails($$select ph.import_sale_rules()$$, 'اتنقلت قبل كده', 'وقواعد البيع كمان');
 select tst.fails($$update ph.sales set total = 1 where legacy_no = '1006'$$, 'اترحّل', 'فواتير فارمافلاي المنقولة مابتتعدلش');
 select tst.fails($$select ph.import_history()$$, 'فيها داتا', 'النقل مايتعملش مرتين على نفس القاعدة');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم بعد النقل والبيع');

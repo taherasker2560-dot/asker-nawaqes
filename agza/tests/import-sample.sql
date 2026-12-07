@@ -25,6 +25,9 @@ insert into stage.items (code, name_en, name_ar, pack_parts, public_price, categ
   (2001, 'TRAMADOL 50MG 10 CAP', null, 1, 50, null, null, true, '{6221234500001}');
 -- كارت سحب («بالقرص»): بيتباع بسعره بس مالوش رصيد في فارمافلاي، فمالوش حركة مخزون
 insert into stage.items (code, name_en, pack_parts, public_price, track_stock) values (3001, 'TEST DRAW CARD', 1, 5, false);
+-- قواعد البيع (ph.import_sale_rules): الاوجمنتين «سعر متغيّر»، وكل وحدة من الكارت = شريط بنادول
+update stage.items set variable_price = true where code = 1060;
+insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
   ('W2', 1259, '2024-06-30', 80, 20),
