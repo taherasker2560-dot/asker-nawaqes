@@ -283,5 +283,5 @@ select tst.eq((ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"zero"}]}') -
 select tst.eq((ph.adjust_item('500') ->> 'onhand')::numeric, 0::numeric, 'الرصيد صفر');
 select tst.eq(jsonb_array_length(ph.adjust_item('500') -> 'batches'), 0, 'وكل صلاحياته صفر');
 reset role;
-select tst.eq((select count(*) from ph.stock_adjustments where reason = 'damaged' and note = 'خصم تحت بند هالك'), 1::bigint, 'مستند هالك واحد بسبب «تالف»');
+select tst.eq((select count(*) from ph.stock_adjustments where reason = 'damaged' and note = 'خصم تحت بند هادر'), 1::bigint, 'مستند هادر واحد بسبب «تالف»');
 drop table adj_t;

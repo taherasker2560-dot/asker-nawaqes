@@ -97,7 +97,7 @@ function fakeBooks(){
     await page.fill('.aj-in','502');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('4');
     await type('qty','1');
     await page.waitForSelector('.aj-grid tr[data-i="2"]');
-    assert.deepEqual((await lines())[2],['502','هالك','1','','']);
+    assert.deepEqual((await lines())[2],['502','هادر','1','','']);
 
     // التصفير (3): صنف رصيده صفر أصلًا بيقول
     await page.fill('.aj-in','503');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('3');await msgHas(/رصيده صفر أصلًا/);
@@ -118,7 +118,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyN');await noPop();assert.equal(db.saves.length,0);
     db.fail=true;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/ماتحفظش: سطر 1/);
     assert.equal((await lines()).length,2);
-    db.fail=false;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/اتحفظ ADJ-2026-000001 وADJ-2026-000002 \(الهالك\)/);
+    db.fail=false;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/اتحفظ ADJ-2026-000001 وADJ-2026-000002 \(الهادر\)/);
     assert.equal((await lines()).length,0);
     const p=db.saves[0];
     assert.match(p.client_uuid,/^[0-9a-f-]{36}$/);

@@ -81,7 +81,7 @@ begin
     if v_op = 'waste' then
       if v_waste.id is null then
         insert into ph.stock_adjustments (no, location_id, reason, note, client_uuid)
-        values (ph.next_doc_no('ADJ', v_loc.branch_id), v_loc.id, 'damaged', 'خصم تحت بند هالك',
+        values (ph.next_doc_no('ADJ', v_loc.branch_id), v_loc.id, 'damaged', 'خصم تحت بند هادر',
                 case when v_main.id is null then v_uuid end)
         returning * into v_waste;
       end if;
