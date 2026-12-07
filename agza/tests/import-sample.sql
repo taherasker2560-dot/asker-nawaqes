@@ -74,6 +74,9 @@ insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) va
   ('PAY2', 'C-2', '2022-02-01 10:00', 'from_customer', 'C1', 300),
   ('PAY3', 'C11', '2023-01-01 10:00', 'to_supplier', 'V1', 1000),     -- = حركة الخزنة 11 تحت
   ('PAY4', 'C-3', '2024-04-01 10:00', 'to_customer', 'C1', 20);
+-- خصم تحصيل (Operation 15 في فارما فلاي): بينزّل حساب العميل، مش فلوس
+insert into stage.party_adjustments (doc_key, at, party_type, party_code, amount, note) values
+  ('C16', '2024-04-02 10:00', 'customer', 'C1', -20, 'خصم تحصيل (فارما فلاي C16)');
 
 insert into stage.adjustments (doc_key, line_no, legacy_no, at, location_code, item_code, batch_key, qty_units, reason) values
   ('ADJ1', 1, '90', '2020-01-05 09:00', 'S1', 1259, 'W1', -23, 'expired'),
@@ -86,7 +89,7 @@ insert into stage.current_stock (location_code, item_code, batch_key, qty_units)
   ('S1', 1060, 'W4', 8), ('S1', 1060, 'W9', 4),       -- W9: تشغيلة مش معروفة لينا (نفس الصنف، المجموع مظبوط)
   ('S1', 2001, 'W5', 2);                               -- رصيد مالوش أي تاريخ
 insert into stage.current_balances (party_type, party_code, balance) values
-  ('customer', 'C1', 440), ('customer', 'C2', 15), ('supplier', 'V1', 1670), ('supplier', 'V2', 2100);
+  ('customer', 'C1', 420), ('customer', 'C2', 15), ('supplier', 'V1', 1670), ('supplier', 'V2', 2100);
 
 -- قانون التكلفة: تكلفة العلبة من كل سطر شرا بتاريخه (من غير البونص). البنادول 3 وحدات في العلبة.
 -- فاتورة 2021-05-10 بتاعة الأوجمنتين جت بعد بيعته (2021-05-09): البيعة دي مالهاش شرا قبلها

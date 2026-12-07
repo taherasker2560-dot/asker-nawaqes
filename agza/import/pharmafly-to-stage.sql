@@ -7,6 +7,9 @@
 --   - تذكرة Total = 0 = تحصيل (أو رد فلوس) مش بيع، وسطرها «أصناف متنوعة» (صنف 1) مايتنقلش.
 --   - سطر البيع: السعر للعلبة، الكمية بالوحدة = Packs × iParts + Units، والقيمة = SalesPrice × (Packs + Units ÷ iParts).
 --   - التحصيل قبل أغسطس 2021: CashFlow.Operation = 4 (من غير تذكرة). بعدها Operation 2 نسخة من التذكرة: مايتاخدش.
+--     Operation 15 = خصم للعميل ساعة التحصيل (بينزّل رصيده بالمبلغ، مالوش خزنة، و NewBalance بتاعه مش رصيد حقيقي).
+--   - «تحصيل الفواتير» القديم (Collected): الفاتورة اتباعت آجل ولما اتحصّلت PaidByCustomer اتكتب فيه صافيها، والتحصيل نفسه
+--     على تذكرة صفر مدفوعها صفر أو Operation 4. المبلغين بيتاخدوا من سلسلة رصيد العميل (NewBalance)، شوف «سلسلة رصيد العميل» تحت.
 --   - دفع المورد: CashFlow.Operation = 9 بس (بالسالب). رصيد المورد في فارما فلاي = Σ PurchaseInvoices.AmountAdjustment + Σ دول
 --     (اتطابق على شاشة فارما فلاي 11-14)، فإجمالي الفاتورة = AmountAdjustment (stage.purchases.amount) مش مجموع السطور.
 --   - التشغيلة = «رقم الصنف:الصلاحية» (yyyy-mm-dd) في البيع والشرا والرصيد. من غير صلاحية = من غير تشغيلة.
@@ -111,6 +114,32 @@ select x.*, coalesce(x.ok_t,
          (select y."ztime" from pf_raw."posTickets" y, t_lim l where y."ID" > x."ID" and y."ztime" between l.lo and l.hi order by y."ID" limit 1)) as at_ok
 from x;
 create index on t_tk ("ID");
+
+-- ---------------------------------------------------------------- سلسلة رصيد العميل (2026-12-07)
+-- فارما فلاي بيكتب رصيد العميل بعد كل تذكرة ليه وكل تحصيل قديم (Operation 4): NewBalance. خطوة الرصيد = الفرق عن اللي قبله.
+-- في «تحصيل الفواتير» القديم الفاتورة اتباعت آجل (الرصيد زاد بصافيها)، ولما اتحصّلت اتعلّم عليها Collected واتكتب في PaidByCustomer
+-- صافيها كأنها اتدفعت كاش؛ والتحصيل نفسه اتكتب على تذكرة صفر PaidByCustomer بتاعها صفر (أو Operation 4). فاللي اتدفع بجد:
+--   فاتورة أو مرتجع Collected: الصافي − خطوة الرصيد (المرتجع اترد على الحساب مش كاش)
+--   تذكرة صفر من غير مدفوع والرصيد اتحرك: تحصيل بالخطوة (أو رد فلوس لو الرصيد زاد)
+-- غير كده PaidByCustomer زي ما هو. سطر من غير NewBalance مايدخلش السلسلة.
+create temp table t_cb on commit drop as
+select id, step from (
+  select src, id, nb - coalesce(lag(nb) over w, 0) as step
+  from (select "CustomerID" as c, at_ok as at, 1 as src, "ID" as id, "NewBalance"::numeric as nb
+        from t_tk where "CustomerID" > 0 and at_ok is not null and "NewBalance" is not null
+        union all
+        select f."DealerID", f."ztime", 2, f."ID", f."NewBalance"::numeric
+        from pf_raw."CashFlow" f cross join t_lim l
+        where f."Operation" = 4 and f."DealerID" > 0 and f."NewBalance" is not null and f."ztime" between l.lo and l.hi) e
+  window w as (partition by c order by at, src, id)) s
+where src = 1;
+create index on t_cb (id);
+alter table t_tk add column paid_eff numeric;
+update t_tk set paid_eff = coalesce("PaidByCustomer", 0)::numeric;
+update t_tk t set paid_eff = case when t."Total" <> 0 then (t."Total" - coalesce(t."Discount", 0))::numeric - c.step else -c.step end
+from t_cb c
+where c.id = t."ID" and t."CustomerID" > 0
+  and ((coalesce(t."Collected", false) and t."Total" <> 0) or (t."Total" = 0 and abs(coalesce(t."PaidByCustomer", 0)) < 0.005));
 
 -- ---------------------------------------------------------------- عدد الوحدات في العلبة وقت كل سطر (2026-12-07)
 -- فارما فلاي بيكتب على سطر البيع iParts = عدد الوحدات في العلبة. السطور القديمة (2018-2022) اتكتب عليها العدد اللي الصنف اتغير له
@@ -225,39 +254,47 @@ select 'T' || t."ID", t."ID"::text, t.at_ok, coalesce(t."StoreID", 1)::text,
        case when t."CustomerID" > 0 then t."CustomerID"::text end,
        case when t."Total" < 0 then 'return' else 'sale' end,
        greatest(coalesce(s.st, 0) - round(abs(t."Total" - coalesce(t."Discount", 0))::numeric, 2), 0),
-       round((case when t."Total" < 0 then -coalesce(t."PaidByCustomer", 0) else coalesce(t."PaidByCustomer", 0) end)::numeric, 2)
+       round((case when t."Total" < 0 then -t.paid_eff else t.paid_eff end)::numeric, 2)
 from t_tk t
 left join t_st s on s.doc_key = 'T' || t."ID"
 where t."Total" <> 0 and t.at_ok is not null;
 
 -- ---------------------------------------------------------------- التحصيل
--- (أ) تذكرة الصفر: PaidByCustomer موجب = تحصيل، سالب = رد فلوس للعميل
+-- المدفوع = paid_eff (PaidByCustomer، أو اللي سلسلة رصيد العميل بتقوله في «تحصيل الفواتير» القديم)
+-- (أ) تذكرة الصفر: موجب = تحصيل، سالب = رد فلوس للعميل
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
 select 'T' || t."ID", t."ID"::text, t.at_ok,
-       case when t."PaidByCustomer" > 0 then 'from_customer' else 'to_customer' end,
-       t."CustomerID"::text, round(abs(t."PaidByCustomer")::numeric, 2)
+       case when t.paid_eff > 0 then 'from_customer' else 'to_customer' end,
+       t."CustomerID"::text, round(abs(t.paid_eff), 2)
 from t_tk t
-where t."Total" = 0 and t."CustomerID" > 0 and abs(t."PaidByCustomer") >= 0.005 and t.at_ok is not null;
+where t."Total" = 0 and t."CustomerID" > 0 and abs(t.paid_eff) >= 0.005 and t.at_ok is not null;
 -- (ب) العميل دفع في تذكرة البيع أكتر من صافيها: الزيادة تحصيل من حسابه
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
 select 'T' || t."ID" || 'X', t."ID"::text, t.at_ok, 'from_customer', t."CustomerID"::text,
-       round((t."PaidByCustomer" - (t."Total" - coalesce(t."Discount", 0)))::numeric, 2)
+       round(t.paid_eff - (t."Total" - coalesce(t."Discount", 0))::numeric, 2)
 from t_tk t
 where t."Total" > 0 and t."CustomerID" > 0 and t.at_ok is not null
-  and t."PaidByCustomer" - (t."Total" - coalesce(t."Discount", 0)) >= 0.005;
+  and t.paid_eff - (t."Total" - coalesce(t."Discount", 0))::numeric >= 0.005;
 -- (ب2) مرتجع رجعله كاش أكتر من قيمة المرتجع: الزيادة رد فلوس للعميل
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
 select 'T' || t."ID" || 'X', t."ID"::text, t.at_ok, 'to_customer', t."CustomerID"::text,
-       round((-t."PaidByCustomer" - abs(t."Total" - coalesce(t."Discount", 0)))::numeric, 2)
+       round(-t.paid_eff - abs(t."Total" - coalesce(t."Discount", 0))::numeric, 2)
 from t_tk t
 where t."Total" < 0 and t."CustomerID" > 0 and t.at_ok is not null
-  and -t."PaidByCustomer" - abs(t."Total" - coalesce(t."Discount", 0)) >= 0.005;
+  and -t.paid_eff - abs(t."Total" - coalesce(t."Discount", 0))::numeric >= 0.005;
 -- (ج) قبل أغسطس 2021: Operation 4 في الخزنة
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
 select 'C' || f."ID", 'C' || f."ID", f."ztime", case when f."Amount" > 0 then 'from_customer' else 'to_customer' end,
        f."DealerID"::text, round(abs(f."Amount")::numeric, 2)
 from pf_raw."CashFlow" f cross join t_lim l
 where f."Operation" = 4 and f."DealerID" > 0 and abs(f."Amount") >= 0.005 and f."ztime" between l.lo and l.hi
+  and f."DealerID"::text in (select code from stage.customers);
+-- (ج2) Operation 15: خصم للعميل ساعة التحصيل، بينزّل حسابه بالمبلغ (مش فلوس: مالوش خزنة)
+truncate stage.party_adjustments;
+insert into stage.party_adjustments (doc_key, at, party_type, party_code, amount, note)
+select 'C' || f."ID", f."ztime", 'customer', f."DealerID"::text, round(-f."Amount"::numeric, 2), 'خصم تحصيل (فارما فلاي C' || f."ID" || ')'
+from pf_raw."CashFlow" f cross join t_lim l
+where f."Operation" = 15 and f."DealerID" > 0 and abs(f."Amount") >= 0.005 and f."ztime" between l.lo and l.hi
   and f."DealerID"::text in (select code from stage.customers);
 -- (د) الدفع للمورد: Operation 9 بالسالب (قاعدة رصيد المورد في فارما فلاي؛ Operation 55 مش منها)
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount)
@@ -504,4 +541,5 @@ union all select 'current_stock', count(*) from stage.current_stock union all se
 union all select 'adjustments', count(*) from stage.adjustments
 union all select 'cash_accounts', count(*) from stage.cash_accounts union all select 'cash_moves', count(*) from stage.cash_moves
 union all select 'expense_categories', count(*) from stage.expense_categories
-union all select 'cost_points', count(*) from stage.cost_points;
+union all select 'cost_points', count(*) from stage.cost_points
+union all select 'party_adjustments', count(*) from stage.party_adjustments;
