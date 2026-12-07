@@ -1,0 +1,121 @@
+/* أجزا (2026-12-08): «حساب المكسب والخسارة» من قايمة «تقارير» زي فارما فلاي: من تاريخ وساعة لتاريخ وساعة، والنتيجة:
+   المبيعات بالنوع (نقدية، توصيل طلبات، أجلة: القيمة والخصم والصافي ونسبهم)، المشتريات (غير المسددة والمسددة بوقت إدخال الفاتورة)،
+   المخزون أول الفترة وآخرها والفرق، المصروفات والإيرادات بالبند، و«صافي الدخل» = صافي المبيعات − المشتريات + فرق المخزون
+   − المصروفات + الإيرادات. السحب والتمويل من صاحب المنشأة بره الدخل، بيبانوا في اللينك.
+   المخزون على قانون التكلفة (آخر فاتورة شرا)، والاختيار التاني «متوسط تكلفة التشغيلات» لما صاحب الصيدلية يختاره: الشاشة بتقول
+   الأساس اللي شغال، وبتفتح على القانون تاني. للمالك والمدير، قراية بس. الدفتر: ph.report_pnl. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const BASIS = { law: 'آخر فاتورة شرا (قانون التكلفة)', batch: 'متوسط تكلفة التشغيلات' };
+  let ui = null;
+  let seq = 0;
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+  const pad = (n) => (n < 10 ? '0' : '') + n;
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const monthStart = () => today().slice(0, 8) + '01';
+  const dmy = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); };
+  const mine = () => { const w = ui && ui.win(); return !!w && w.getAttribute('data-kind') === 'pnl'; };
+  const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
+  const num = (n, cls) => '<td class="num' + (cls ? ' ' + cls : '') + '" dir="ltr">' + money(n) + '</td>';
+  const line = (label, n, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + label + '</td>' + num(n) + '</tr>';
+
+  function html() {
+    return '<div class="pl">' +
+      '<div class="rp-box rp-dates timed cd-noprint">' +
+        '<label>التاريخ من<input type="date" id="plFrom" value="' + monthStart() + '"></label><label>الوقت من<input type="time" id="plFromT" value="00:00"></label>' +
+        '<label>التاريخ الى<input type="date" id="plTo" value="' + today() + '"></label><label>الوقت الى<input type="time" id="plToT" value="23:59"></label></div>' +
+      '<div class="pl-basis cd-noprint" role="radiogroup" aria-label="تكلفة المخزون"><span>تكلفة المخزون على</span>' +
+        Object.keys(BASIS).map((k, i) => '<label><input type="radio" name="plBasis" value="' + k + '"' + (i ? '' : ' checked') + '>' + BASIS[k] + '</label>').join('') + '</div>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="run">احسب <kbd>Enter</kbd></button></div>' +
+      '<div id="plOut"></div>' +
+      '<p id="plMsg" class="it-msg" role="status"></p>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
+  }
+
+  function render(r) {
+    const s = r.sales || {}, t = s.total || {}, pu = r.purchases || {}, sk = r.stock || {}, ex = r.expenses || {}, rv = r.revenues || {}, ow = r.owner || {};
+    const inc = Number(r.income || 0);
+    const box = (title, rows) => '<section class="pl-box"><h3>' + title + '</h3><table class="pl-t"><tbody>' + rows + '</tbody></table></section>';
+    const list = (x, empty) => (x.rows || []).length ? x.rows.map((g) => line(esc(g.name), g.total)).join('') : '<tr><td class="ag-muted" colspan="2">' + empty + '</td></tr>';
+    $q('#plOut').innerHTML =
+      '<p class="pl-title">من <b dir="ltr">' + esc(dmy(r.from)) + ' ' + esc(r.from_time) + '</b> لحد <b dir="ltr">' + esc(dmy(r.to)) + ' ' + esc(r.to_time) + '</b>' +
+        ' · المخزون على: <b>' + esc(BASIS[r.basis] || r.basis) + '</b></p>' +
+      '<section class="pl-box pl-sales"><h3>المبيعات</h3><div class="pl-scroll"><table class="pl-t"><thead><tr><th>نوعية البيع</th><th class="num">القيمة</th><th class="num">الخصم</th>' +
+        '<th class="num">الصافي</th><th class="num">نسبة الخصم</th><th class="num">من المبيعات</th></tr></thead><tbody>' +
+        (s.rows || []).map((x) => '<tr><td>' + esc(x.label) + '</td>' + num(x.value) + num(x.discount) + num(x.net) +
+          '<td class="num" dir="ltr">' + pct(x.disc_pct) + '</td><td class="num" dir="ltr">' + pct(x.share) + '</td></tr>').join('') +
+        '<tr class="pl-sum"><td>الإجمالي</td>' + num(t.value) + num(t.discount) + num(t.net) + '<td class="num" dir="ltr">' + pct(t.disc_pct) + '</td><td class="num" dir="ltr">' + pct(100) + '</td></tr>' +
+      '</tbody></table></div></section>' +
+      '<div class="pl-grid">' +
+        box('المشتريات', line('مشتريات غير مسددة', pu.unpaid) + line('مشتريات مسددة', pu.paid) + line('خصم إضافي', pu.extra_discount) + line('إجمالي المشتريات', pu.total, 'pl-sum')) +
+        box('المخزون', line('مخزون أول الفترة', sk.begin) + line('مخزون آخر الفترة', sk.end) + line('الفرق', sk.diff, 'pl-sum')) +
+        box('المصروفات', list(ex, 'مفيش مصروفات') + line('إجمالي المصروفات', ex.total, 'pl-sum')) +
+        box('الإيرادات', list(rv, 'مفيش إيرادات') + line('إجمالي الإيرادات', rv.total, 'pl-sum')) +
+      '</div>' +
+      '<div class="pl-result ' + (inc < 0 ? 'loss' : 'gain') + '"><span>صافي الدخل (' + (inc < 0 ? 'خسارة' : 'مكسب') + ')</span><strong dir="ltr">' + money(inc) + '</strong>' +
+        '<small>صافي المبيعات − المشتريات + فرق المخزون − المصروفات + الإيرادات</small></div>' +
+      '<p class="pl-owner"><button type="button" class="sa-link" data-act="owner">سحب وتمويل صاحب المنشأة</button>: سحب <b dir="ltr">' + money(ow.out) + '</b> · تمويل <b dir="ltr">' +
+        money(ow.in) + '</b> <span class="ag-muted">(بره صافي الدخل)</span></p>' +
+      '<div class="pl-ownrows" hidden><table class="cd-rtable"><thead><tr><th>اليوم</th><th>الوقت</th><th>العملية</th><th class="num">المبلغ</th><th>الحساب</th><th>ملاحظات</th></tr></thead><tbody>' +
+        ((ow.rows || []).length ? ow.rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td>' + esc(x.kind) + '</td>' + num(x.amount) +
+          '<td dir="auto">' + esc(x.account) + '</td><td dir="auto">' + esc(x.note || '') + '</td></tr>').join('') : '<tr><td colspan="6" class="ag-muted">مفيش سحب ولا تمويل في الفترة دي</td></tr>') +
+      '</tbody></table></div>';
+  }
+
+  function run() {
+    const my = ++seq;
+    const basis = (ui.body().querySelector('input[name="plBasis"]:checked') || {}).value || 'law';
+    const msg = $q('#plMsg');
+    msg.textContent = 'بحسب… (قيمة المخزون أول الفترة وآخرها بتاخد ثواني)';
+    msg.className = 'it-msg';
+    ui.call('/rpc/report_pnl', { method: 'POST', body: { p: { from: $q('#plFrom').value, to: $q('#plTo').value, from_time: $q('#plFromT').value, to_time: $q('#plToT').value, basis } } })
+      .then((r) => {
+        if (!mine() || my !== seq) return;
+        render(r || {});
+        msg.textContent = '';
+      }).catch((e) => {
+        if (e.message === '401' || !mine() || my !== seq) return;
+        msg.textContent = e.message;
+        msg.className = 'it-msg ag-err';
+      });
+  }
+
+  function print() {
+    const el = $q('.pl');
+    const rows = $q('.pl-ownrows');
+    const was = rows ? rows.hidden : true;
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); if (rows) rows.hidden = was; }
+  }
+
+  function open(u) {
+    ui = u;
+    const role = (u.session && u.session.role) || '';
+    if (!/^(owner|manager)$/.test(role)) {
+      u.openWindow('حساب المكسب والخسارة', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'pnl-denied');
+      return;
+    }
+    u.openWindow('حساب المكسب والخسارة', html(), 'pnl');
+    const body = u.body();
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || !mine()) return;
+      const a = b.getAttribute('data-act');
+      if (a === 'run') run();
+      else if (a === 'print') print();
+      else if (a === 'owner') { const x = $q('.pl-ownrows'); if (x) x.hidden = !x.hidden; }
+      else ui.closeWindow();
+    });
+    body.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.matches && e.target.matches('input')) { e.preventDefault(); run(); }
+    });
+    $q('#plFrom').focus();
+  }
+  window.AgzaScreens.pnl = open;
+})();

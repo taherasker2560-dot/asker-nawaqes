@@ -430,7 +430,7 @@ begin
   select * into sh from ph.shifts where account_id = v_drawer and status = 'open' order by id desc limit 1;
   v_since := coalesce(sh.opened_at, (select max(closed_at) from ph.shifts where account_id = v_drawer));
   return jsonb_build_object(
-    'drawer', (select name from ph.cash_accounts where id = v_drawer),
+    'drawer', (select name from ph.cash_accounts where id = v_drawer), 'drawer_id', v_drawer,   -- التحصيل من الكاشير بيدخل الدرج
     'safe', (select name from ph.cash_accounts where id = v_safe),
     'shift_no', coalesce(sh.legacy_id, sh.id),
     'since', v_since,
