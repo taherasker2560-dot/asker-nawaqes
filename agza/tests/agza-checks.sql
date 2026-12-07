@@ -451,3 +451,106 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 reset role;
 drop view rp_all;
 drop table rp_t;
+-- ---------------------------------------------------------------- «معاملات النقدية» (المرحلة 4) و«حساب المكسب والخسارة»
+insert into ph.cash_accounts (branch_id, name, kind, tab) values (1, 'درج النقدية تجربة', 'drawer', 'cash'), (1, 'الخزينة الرئيسية تجربة', 'safe', 'cash'), (1, 'بنك تجربة', 'bank', 'bank');
+update ph.payment_methods set account_id = (select id from ph.cash_accounts where name = 'درج النقدية تجربة') where code = 'cash';
+update ph.settings set handover_account = (select id from ph.cash_accounts where name = 'الخزينة الرئيسية تجربة');
+create temp table cs_t as select (select id from ph.cash_accounts where name = 'درج النقدية تجربة') as drawer,
+  (select id from ph.cash_accounts where name = 'الخزينة الرئيسية تجربة') as safe, (select id from ph.cash_accounts where name = 'بنك تجربة') as bank,
+  (select supplier_id from ph.purchase_invoices where status = 'posted' order by id limit 1) as sup;
+grant select on cs_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- البنود
+select tst.eq(ph.save_cash_category('{"name":"كهربا خزنة تجربة","kind":"out"}') ->> 'name', 'كهربا خزنة تجربة', 'بند مدفوعات جديد');
+select tst.eq(ph.save_cash_category('{"name":"إيراد خزنة تجربة","kind":"in"}') ->> 'name', 'إيراد خزنة تجربة', 'وبند مقبوضات');
+select tst.fails($$select ph.save_cash_category('{"name":"كهربا خزنة تجربة","kind":"out"}')$$, 'بنفس الاسم', 'بند مكرر');
+select tst.eq((select count(*) from jsonb_array_elements(ph.cash_categories_list()) x where x ->> 'name' like '%خزنة تجربة'), 2::bigint, 'البندين في القايمة');
+-- «استلام نقدية متنوعة» و«مدفوعات نقدية متنوعة»
+select tst.eq((ph.save_misc_receipt(jsonb_build_object('kind', 'owner', 'amount', 1000, 'account_id', (select safe from cs_t), 'note', 'تمويل',
+               'client_uuid', '55555555-0000-0000-0000-000000000001')) ->> 'balance')::numeric, 1000.00, 'تمويل من صاحب المنشأة: الخزنة 1000');
+select tst.eq((ph.save_misc_receipt(jsonb_build_object('kind', 'owner', 'amount', 1000, 'account_id', (select safe from cs_t),
+               'client_uuid', '55555555-0000-0000-0000-000000000001')) ->> 'repeat')::boolean, true, 'نفس الدوسة تاني مابتتسجلش مرتين');
+select tst.eq((ph.save_misc_payment(jsonb_build_object('kind', 'expense', 'amount', 200, 'account_id', (select safe from cs_t),
+               'category_id', (select id from ph.expense_categories where name = 'كهربا خزنة تجربة'), 'note', 'فاتورة تجربة')) ->> 'no') like 'EX-%', true, 'مصروف ببنده = مستند EX');
+select tst.fails(format($$select ph.save_misc_payment('{"kind":"expense","amount":5,"account_id":%s,"category_id":%s}')$$, (select safe from cs_t),
+                 (select id from ph.expense_categories where name = 'إيراد خزنة تجربة')), 'بند المدفوعات', 'بند مقبوضات مايتصرفش منه');
+select tst.eq((ph.save_misc_payment(jsonb_build_object('kind', 'owner', 'amount', 100, 'account_id', (select safe from cs_t))) ->> 'balance')::numeric, 700.00,
+              'سحب من صاحب المنشأة');
+select tst.eq((ph.save_misc_receipt(jsonb_build_object('kind', 'revenue', 'amount', 50, 'account_id', (select safe from cs_t),
+               'category_id', (select id from ph.expense_categories where name = 'إيراد خزنة تجربة'))) ->> 'balance')::numeric, 750.00, 'مقبوضات ببندها');
+select tst.fails(format($$select ph.save_misc_payment('{"kind":"owner","amount":0,"account_id":%s}')$$, (select safe from cs_t)), 'أكبر من صفر', 'مبلغ صفر');
+-- التحويل بين الحسابات: الرصيد = حركاته (من غير ما الفكّة تتحسب مرتين)
+select tst.eq(ph.post_cash_transfer(jsonb_build_object('from_account', (select safe from cs_t), 'to_account', (select drawer from cs_t), 'amount', 300)) like 'CT-%', true,
+              'تحويل 300 من الخزينة للدرج');
+select tst.fails(format($$select ph.post_cash_transfer('{"from_account":%s,"to_account":%s,"amount":451}')$$, (select safe from cs_t), (select bank from cs_t)),
+                 'مايكفيش', 'تحويل أكتر من الرصيد (450)');
+-- «تسليم خزينة النقدية»: الكاشير مابيشوفش المتوقع
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select coalesce(r ->> 'expected', 'مخفي') || ' ' || (r ->> 'drawer') from ph.handover_info() r), 'مخفي درج النقدية تجربة', 'الكاشير بيعد من غير ما يشوف المتوقع');
+select tst.fails($$select ph.cash_handover('{"counted":10,"left":20}')$$, 'لحد اللي اتعد', 'اللي هيفضل أكتر من اللي اتعد');
+select tst.eq((select coalesce(r ->> 'diff', 'مخفي') || ' ' || (r ->> 'counted') from ph.cash_handover('{"counted":290,"left":20,"client_uuid":"55555555-0000-0000-0000-000000000002"}') r),
+              'مخفي 290.00', 'الكاشير سلّم 290 وساب 20 فكّة');
+select tst.eq((ph.cash_handover('{"counted":290,"left":20,"client_uuid":"55555555-0000-0000-0000-000000000002"}') ->> 'repeat')::boolean, true, 'نفس التسليم تاني مابيتسجلش');
+select tst.fails($$select ph.shift_list('{}')$$, 'مش مسموح', 'الكاشير مايفتحش المتابعة');
+select tst.fails($$select ph.save_misc_payment('{"kind":"owner","amount":1,"account_id":1}')$$, 'مش مسموح', 'ولا يصرف');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(b.balance::text, ' ' order by b.id) from ph.v_cash_balances b where b.id in ((select drawer from cs_t), (select safe from cs_t))),
+              '20.00 720.00', 'الدرج فيه الفكّة 20 والخزينة استلمت 270');
+select tst.eq((select concat_ws(' / ', r #>> '{rows,0,open}', r #>> '{rows,0,expected}', r #>> '{rows,1,expected}', r #>> '{rows,1,counted}', r #>> '{rows,1,diff}', r #>> '{rows,1,user}')
+               from ph.shift_list('{}') r), 'true / 20.00 / 300.00 / 290.00 / -10.00 / كاشير', 'المتابعة: الشغالة فيها 20، واللي اتسلمت متوقع 300 وعد 290 عجز 10');
+select tst.eq((select concat_ws(' / ', r ->> 'n', r ->> 'total', r #>> '{heads,0,head}') from ph.shift_detail((select (ph.shift_list('{}') #>> '{rows,1,id}')::bigint)) r),
+              '1 / 300.00 / تحويل نقدية', 'تفاصيل الوردية: التحويل بس (من غير التسليم)');
+select tst.eq((ph.fix_shift_count(jsonb_build_object('shift_id', (ph.shift_list('{}') #>> '{rows,1,id}')::bigint, 'counted', 300)) ->> 'delta')::numeric, 10.00,
+              'تعديل القيمة لـ 300: الخزينة +10');
+select tst.fails(format($$select ph.fix_shift_count('{"shift_id":%s,"counted":300}')$$, (ph.shift_list('{}') #>> '{rows,1,id}')), 'نفس القيمة', 'نفس القيمة');
+select tst.fails(format($$select ph.fix_shift_count('{"shift_id":%s,"counted":5}')$$, (ph.shift_list('{}') #>> '{rows,0,id}')), 'ماتسلمتش', 'الوردية الشغالة ماتتعدلش');
+select tst.eq((select balance from ph.v_cash_balances where id = (select safe from cs_t)), 730.00, 'الخزينة 730 بعد التعديل');
+-- «سداد مشتريات»: الفاتورة اللي اتختارت بقت مسددة
+select tst.eq((select count(*) > 0 from jsonb_array_elements(ph.supplier_unsettled((select sup from cs_t)) -> 'rows')), true, 'فواتير المورد اللي لسه');
+create temp table pay_t as select (x ->> 'doc_id')::bigint as doc_id, (x ->> 'total')::numeric as total,
+  (select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from cs_t)) as bal
+  from jsonb_array_elements(ph.supplier_unsettled((select sup from cs_t)) -> 'rows') x where x ->> 'doc_type' = 'purchase' limit 1;
+select tst.eq((select (ph.pay_supplier(jsonb_build_object('supplier_id', (select sup from cs_t), 'amount', 100, 'account_id', (select safe from cs_t), 'receipt_no', 'R-1',
+               'client_uuid', '55555555-0000-0000-0000-000000000003', 'settle', jsonb_build_array(jsonb_build_object('doc_type', 'purchase', 'doc_id', doc_id)))) ->> 'settled')::int from pay_t), 1,
+              'سداد 100 وعلّم على الفاتورة');
+select tst.eq((select count(*) from jsonb_array_elements(ph.supplier_unsettled((select sup from cs_t)) -> 'rows') x where (x ->> 'doc_id')::bigint = (select doc_id from pay_t)
+               and x ->> 'doc_type' = 'purchase'), 0::bigint, 'والفاتورة خرجت من اللي لسه');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from cs_t)), (select bal - 100 from pay_t), 'ورصيد المورد قل 100');
+select tst.eq((ph.pay_supplier(jsonb_build_object('supplier_id', (select sup from cs_t), 'amount', 100, 'account_id', (select safe from cs_t),
+               'client_uuid', '55555555-0000-0000-0000-000000000003')) ->> 'repeat')::boolean, true, 'نفس السداد تاني مابيتسجلش');
+-- «الحسابات النقدية والبنوك» و«الحركة»
+select tst.eq((select count(*) from jsonb_array_elements(ph.cash_accounts_list()) x join ph.v_cash_balances b on b.id = (x ->> 'id')::smallint
+               where (x ->> 'balance')::numeric <> b.balance), 0::bigint, 'رصيد كل حساب في القايمة = دفتر الخزن');
+select tst.eq((select x ->> 'name' from jsonb_array_elements(ph.cash_accounts_list()) x where (x ->> 'drawer')::boolean), 'درج النقدية تجربة', 'الدرج متعلّم');
+select tst.fails(format($$select ph.save_cash_account('{"id":%s,"name":"درج النقدية تجربة","active":false}')$$, (select drawer from cs_t)), 'مايتوقفش', 'الدرج مايتوقفش');
+select tst.fails(format($$select ph.save_cash_account('{"id":%s,"name":"الخزينة الرئيسية تجربة","active":false}')$$, (select safe from cs_t)), 'رصيده', 'حساب عليه فلوس مايتوقفش');
+select tst.eq(ph.save_cash_account('{"name":"محفظة تجربة","tab":"bank"}') ->> 'name', 'محفظة تجربة', 'حساب جديد في البنوك');
+select tst.eq(ph.save_cash_account(jsonb_build_object('id', (select id from ph.cash_accounts where name = 'محفظة تجربة'), 'name', 'محفظة تجربة 2', 'tab', 'bank', 'active', false)) ->> 'name',
+              'محفظة تجربة 2', 'واتغير اسمه واتوقف (فاضي)');
+select tst.eq((select concat_ws(' / ', r ->> 'opening', r ->> 'closing', r ->> 'n') from ph.account_moves(jsonb_build_object('account_id', (select safe from cs_t),
+               'from', ph.business_day() - 1, 'to', ph.business_day() + 1)) r), '0 / 630.00 / 8', 'حركة الخزينة: من صفر لـ 630 في 8 حركات');
+select tst.eq((ph.account_moves(jsonb_build_object('account_id', (select safe from cs_t), 'from', ph.business_day() - 1, 'to', ph.business_day() + 1)) #>> '{rows,0,note}'),
+              'تمويل من صاحب المنشأة · تمويل', 'وكل حركة بوصفها');
+select tst.eq((ph.category_moves(jsonb_build_object('category_id', (select id from ph.expense_categories where name = 'كهربا خزنة تجربة'),
+               'from', ph.business_day() - 1, 'to', ph.business_day() + 1)) ->> 'total')::numeric, 200.00, '«الحركة» على البند');
+-- «حساب المكسب والخسارة»
+create temp view pnl_v as select ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) as r;
+select tst.eq((select (r ->> 'income')::numeric = (r #>> '{sales,total,net}')::numeric - (r #>> '{purchases,total}')::numeric + (r #>> '{stock,diff}')::numeric
+                      - (r #>> '{expenses,total}')::numeric + (r #>> '{revenues,total}')::numeric from pnl_v), true, 'الدخل = صافي المبيعات − المشتريات + فرق المخزون − المصروفات + الإيرادات');
+select tst.eq((select (r #>> '{sales,total,net}')::numeric from pnl_v),
+              (select sum((x ->> 'total')::numeric - (x ->> 'discount')::numeric) from jsonb_array_elements(ph.report_sales(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) -> 'rows') x),
+              'صافي المبيعات = تقرير المبيعات (الإجمالي − الخصم)');
+select tst.eq((select (r #>> '{expenses,total}')::numeric from pnl_v), (select sum(amount) from ph.expenses), 'المصروفات = كل المصروفات');
+select tst.eq((select concat_ws(' / ', r #>> '{revenues,total}', r #>> '{owner,in}', r #>> '{owner,out}') from pnl_v), '50.00 / 1000.00 / 100.00', 'الإيرادات 50، والتمويل والسحب في اللينك');
+select tst.eq((select (r #>> '{purchases,paid}')::numeric from pnl_v), (select total from pay_t), 'المشتريات المسددة = الفاتورة اللي اتسددت');
+select tst.eq((select (r #>> '{stock,end}')::numeric from pnl_v), (select sum((x ->> 'cost')::numeric) from jsonb_array_elements(ph.report_stock_at('{}') -> 'rows') x),
+              'المخزون آخر الفترة = تقرير المخزون دلوقتي (قانون التكلفة)');
+select tst.eq((select jsonb_array_length(r #> '{sales,rows}') from pnl_v), 3, 'تلات أنواع: نقدية وتوصيل طلبات وأجلة');
+select tst.fails($$select ph.report_pnl('{"basis":"x"}')$$, 'أساس التكلفة', 'أساس تكلفة غلط');
+select tst.eq((ph.report_pnl('{"basis":"batch"}') ->> 'basis'), 'batch', 'والاختيار التاني: متوسط تكلفة التشغيلات');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.report_pnl('{}')$$, 'مش مسموح', 'الصيدلي مايشوفش المكسب والخسارة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+reset role;
+drop view pnl_v;
