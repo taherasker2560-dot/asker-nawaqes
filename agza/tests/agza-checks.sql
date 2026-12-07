@@ -310,3 +310,22 @@ select tst.fails($$select ph.month_sales(p_kind => 'x')$$, 'مش معروف', '�
 select tst.fails($$select ph.month_sales(2026, 13)$$, 'غلط', 'شهر 13');
 reset role;
 drop table ms_t;
+
+-- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(jsonb_array_length(ph.quick_grid() -> 'pages'), 6, '6 صفحات');
+select tst.fails($$select ph.quick_set(1, 0, 0, '500')$$, 'مش مسموح', 'الصيدلي مايغيرش الأزرار');
+select tst.fails($$select ph.quick_page_name(1, 'أقراص')$$, 'مش مسموح', 'ولا أسامي الصفحات');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.quick_set(1, 0, 0, '500', 'زرار تجربة') #>> '{items,0,label}'), 'زرار تجربة', 'صنف في أول خانة باسم زرار');
+select tst.eq((ph.quick_set(1, 0, 0, '500') #>> '{items,0,label}'), (select name_en from ph.items where id = 500), 'من غير اسم = اسم الصنف، والخانة بتتبدل مابتتكررش');
+select tst.eq(jsonb_array_length(ph.quick_set(2, 5, 5, '500') -> 'items'), 2, 'نفس الصنف في خانة تانية');
+select tst.eq(jsonb_array_length(ph.quick_set(2, 5, 5) -> 'items'), 1, '«مسح» الخانة');
+select tst.fails($$select ph.quick_set(7, 0, 0, '500')$$, 'مش مظبوطة', 'صفحة 7 مفيش');
+select tst.fails($$select ph.quick_set(1, 6, 0, '500')$$, 'مش مظبوطة', 'صف 7 مفيش');
+select tst.fails($$select ph.quick_set(1, 0, 0, '999999999')$$, 'مفيش صنف', 'كود مش موجود');
+select tst.eq((ph.quick_page_name(1, ' أقراص ') #>> '{pages,0,name}'), 'أقراص', 'اسم الفئة');
+select tst.fails($$select ph.quick_page_name(1, '  ')$$, 'اكتب اسم الفئة', 'اسم فاضي');
+select tst.fails($$select ph.import_quick_items()$$, 'permission denied', 'النقل مش متاح من البرنامج');
+reset role;

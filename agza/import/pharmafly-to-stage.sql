@@ -93,6 +93,12 @@ where code in (select "MasterItemID" from pf_raw."Ingredients")
 update stage.items set variable_price = true where code in (select "ID" from pf_raw."Items" where coalesce("VariableSalesPrice", false));
 -- المورد المسجل في كارت الصنف («الأصناف المسجلة لهذا المورد»)
 update stage.items s set supplier_code = i."vendor_id"::text from pf_raw."Items" i where i."ID" = s.code and i."vendor_id" > 0;
+-- «الأصناف سريعة البيع»: أسامي الفئات (HandItemsCats 1..6) والزراير (HandyItems: Division من 0 = الفئة الأولى)
+truncate stage.quick_pages, stage.quick_items;
+insert into stage.quick_pages (page, name) select c."ID"::integer, c."Name" from pf_raw."HandItemsCats" c;
+insert into stage.quick_items (page, grid_row, grid_col, item_code, label)
+select h."Division"::integer + 1, h."GridRow"::integer, h."GridCol"::integer, h."ItemID", h."Name"
+from pf_raw."HandyItems" h where h."ItemID" > 0;
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as

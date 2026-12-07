@@ -9,6 +9,10 @@ create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
+create temp table quick_result as select ph.import_quick_items() as s;
+select tst.eq((select s::text from quick_result), '{"quick": 2, "skipped": 2}', 'الأزرار: اتنقل 2 واتساب 2');
+select tst.eq((select string_agg(page || ':' || grid_row || ':' || grid_col || ' ' || item_id || ' ' || coalesce(label, '-'), ' | ' order by page) from ph.quick_items), '1:0:0 1259 بنادول زرار | 2:5:5 1060 -', 'كل زرار في خانته');
+select tst.eq((select string_agg(name, ' | ' order by page) from ph.quick_pages where page <= 2), 'أقراص تجربة | صفحة 2', 'اسم الصفحة من فارما فلاي، والفاضي بيفضل');
 
 -- ---------------------------------------------------------------- خانات الكروت
 select tst.eq((select short || ' ' || phones[1] || ' ' || phone || ' ' || district || ' ' || check_name from ph.suppliers where legacy_id = 'V1'),

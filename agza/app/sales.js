@@ -490,7 +490,45 @@
     p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
     focusSel(box);
   }
-  function openQuick() { flash('أصناف سريعة البيع لسه: بتتبني مع «أعدادات الأصناف سريعة البيع» (الأصناف ← عمليات أخرى)', true); }
+  // «الأصناف سريعة البيع» (*): نفس شبكة «أعدادات الأصناف سريعة البيع» (quick.js). الأسهم تختار، Enter أو الضغطة تنزّل الصنف،
+  // PageUp / PageDown أو 1-6 تقلب الصفحة. بتتفتح على آخر صفحة وخانة اتاخد منهم
+  let quickAt = { page: 1, sel: { r: 0, c: 0 } }, quickWait = false;
+  async function openQuick() {
+    if (quickWait) return;
+    const Q = window.AgzaQuick;
+    let data = null;
+    quickWait = true;
+    try { data = await ui.call('/rpc/quick_grid', { method: 'POST', body: {} }); } catch (e) { if (e.message !== '401') flash(e.message, true); return; } finally { quickWait = false; }
+    if (!isMine() || pops.length) return;
+    if (!data || !data.items.length) { flash('مفيش أصناف سريعة البيع لسه: «الأصناف ← عمليات أخرى ← أعدادات الأصناف سريعة البيع»', true); return; }
+    const p = popup('quick', 'الأصناف سريعة البيع', '<div class="qk-board"></div><div class="qk-pages"></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف · 1-6 تقلب الصفحة · Esc يقفل</span></div>', true);
+    let page = quickAt.page, spot = quickAt.sel;
+    const draw = () => { p.q('.qk-board').innerHTML = Q.gridHtml(data, page, spot, esc); p.q('.qk-pages').innerHTML = Q.tabsHtml(data, page, esc); };
+    const take = () => {
+      const q = Q.at(data, page, spot.r, spot.c);
+      if (!q) return;
+      quickAt = { page, sel: spot };
+      close(p);
+      addCode(String(q.item_id));
+    };
+    p.w.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-page]');
+      if (tab) { page = Number(tab.getAttribute('data-page')); draw(); return; }
+      const cell = e.target.closest('.qk-cell');
+      if (cell) { spot = { r: Number(cell.getAttribute('data-r')), c: Number(cell.getAttribute('data-c')) }; draw(); take(); }
+    });
+    p.key = (c) => {
+      if (c === 'Enter') { take(); return true; }
+      const next = Q.step(c, data, page, spot);
+      if (!next) return false;
+      page = next.page; spot = next.sel; draw();
+      return true;
+    };
+    draw();
+    p.w.tabIndex = -1;
+    p.w.focus();          // مافيش حروف تتكتب في خانة الكود اللي ورا
+  }
   // «مبيعات غير مكودة» (/): الكمية وسعر الوحدة، وبتنزل سطر على «أصناف متنوعة» (الكود 1) من غير حركة مخزون
   async function openUncoded() {
     if (!misc) {
