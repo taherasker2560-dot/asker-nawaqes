@@ -30,7 +30,10 @@ select tst.eq((select min(at)::date || ' → ' || (select balance_after from ph.
 select tst.eq((select total from ph.v_sales_daily where business_day = '2018-03-02'), 140.00, 'تقرير البيع اليومي فيه 2018');
 select tst.eq((select string_agg(amount::text, ',' order by at) from ph.v_party_statement
                where party_type = 'customer' and party_id = (select id from ph.customers where legacy_id = 'C1')),
-              '60.00,-60.00,800.00,-300.00,-80.00,20.00', 'كشف حساب الحاج سيد من 2018 كامل');
+              '60.00,-60.00,800.00,-300.00,-80.00,20.00,-20.00', 'كشف حساب الحاج سيد من 2018 كامل (وآخره خصم تحصيل)');
+select tst.eq((select business_day || ' ' || amount || ' ' || note from ph.party_ledger where doc_type = 'adjust' and note like 'خصم تحصيل%'),
+              '2024-04-02 -20.00 خصم تحصيل (فارما فلاي C16)', 'خصم التحصيل دخل حساب العميل بيومه وملاحظته');
+select tst.eq((select count(*) from ph.money_moves where note like 'خصم تحصيل%'), 0::bigint, 'وخصم التحصيل مش فلوس: مالوش حركة خزنة');
 
 -- ---------------------------------------------------------------- الأرصدة = فارمافلاي النهارده
 select tst.eq((select string_agg(x, ' | ' order by x) from (
@@ -47,7 +50,7 @@ select tst.eq((select string_agg(coalesce(c.legacy_id, s.legacy_id) || '=' || b.
                from ph.party_balances b
                left join ph.customers c on b.party_type = 'customer' and c.id = b.party_id
                left join ph.suppliers s on b.party_type = 'supplier' and s.id = b.party_id where b.balance <> 0),
-              'C1=440.00,C2=15.00,V1=1670.00,V2=2100.00', 'حسابات العملاء والموردين = فارمافلاي');
+              'C1=420.00,C2=15.00,V1=1670.00,V2=2100.00', 'حسابات العملاء والموردين = فارمافلاي');
 -- المورد زي فارما فلاي: الإجمالي = AmountAdjustment، والفرق عن السطور في header_adjust (السطور وتكلفتها زي ما هي)
 select tst.eq((select string_agg(legacy_no || ':' || total || '/' || header_adjust, ' ' order by legacy_no) from ph.purchase_invoices
                where legacy_no in ('505', '506')), '505:830.00/-20.00 506:500.00/500.00', 'خصم الفاتورة كلها وفاتورة القيمة اتنقلوا بإجمالي فارما فلاي');
