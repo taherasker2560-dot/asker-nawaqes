@@ -323,10 +323,12 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- ---------------------------------------------------------------- الشرا والمرتجع للمورد
 -- التاريخ: المكتوب على الفاتورة (inv_date) زي فارما فلاي ولو قديم. بعد يوم كتابتها (أو قبل 2018) = غلط كتابة ← ztime (زي قانون التكلفة)
 -- الإجمالي = AmountAdjustment (بعد الخصم والإضافات، وفيه سطور القيمة على «أصناف متنوعة» اللي مابتتنقلش كسطور)، موجب للاتنين
+-- الساعة 12 الظهر: تاريخ الفاتورة يوم من غير ساعة، والدفتر بياخد يومه بعد طرح ساعة بداية اليوم (6 الصبح)، فـ 00:00 كان بيسجّلها
+-- باليوم اللي قبله (2026-12-07: فاتورة أول الشهر كانت بتتحسب على الشهر اللي قبله في «المشتريات بالنسبة للمبيعات»)
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
-       case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
-            else i."ztime" end,
+       date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
+            else i."ztime" end) + interval '12 hours',
        coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
        round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2),
        coalesce(i."Settled", 0) <> 0
