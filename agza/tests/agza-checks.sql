@@ -344,6 +344,16 @@ select tst.eq((ph.number_gaps() ->> 'pf_missing')::int, 3, 'و3 تذاكر ضا�
 select tst.eq(ph.gap_alert(), '{"agza": 3, "pf_week": 1}'::jsonb, 'التنبيه: 3 أرقام في أجزا وتذكرة فارما فلاي الأسبوع ده');
 select tst.fails($$select * from ph.pf_ticket_gaps$$, 'permission denied', 'الجدول نفسه مقفول');
 reset role;
+-- سنة قديمة (العدّاد أدّى 4 أرقام ومفيش ولا فاتورة): الشاشة بتبيّنها، والتنبيه (كل دخول) للسنة دي واللي قبلها بس
+insert into ph.doc_counters (doc_type, branch_id, year, last_no) select 'S', min(id), 2001, 4 from ph.branches;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.number_gaps() -> 'counts' ->> 'sale', '6', 'السنة القديمة في الشاشة (4 أرقام زيادة)');
+select tst.eq((select g ->> 'from' || '-' || (g ->> 'to') || ' ' || coalesce(g ->> 'before_no', '-') from jsonb_array_elements(ph.number_gaps() -> 'agza') g
+               where (g ->> 'year')::int = 2001), '1-4 -', 'من أول السنة ومفيش قبلها');
+select tst.eq(ph.gap_alert() ->> 'agza', '3', 'والتنبيه زي ما هو');
+reset role;
+delete from ph.doc_counters where doc_type = 'S' and year = 2001;
 update ph.doc_counters set last_no = last_no - 2 where doc_type = 'S' and year = extract(year from ph.business_day());
 update ph.sale_returns set no = (select first_ret from gap_t) where no = 'SR-1999-000001';
 delete from ph.pf_ticket_gaps;
