@@ -359,6 +359,44 @@ update ph.sale_returns set no = (select first_ret from gap_t) where no = 'SR-199
 delete from ph.pf_ticket_gaps;
 drop table gap_t;
 
+-- «عرض أسعار»: ورقة للعميل بنفس حساب البيع (العلبة بسعرها والوحدة ÷ عددها لأقرب 5 قروش)، مابتحرّكش رصيد ولا فلوس ولا حساب عميل.
+--   التعديل بيكتب السطور من جديد بنفس الرقم، ونفس الحفظ مرتين (client_uuid) = عرض واحد
+create temp table qt_t as
+  select (select coalesce(sum(qty_units), 0) from ph.stock_balances) as stock, (select count(*) from ph.stock_moves) as moves,
+         (select count(*) from ph.party_ledger) as ledger, (select id from ph.customers where phone = '201000000009') as cust;
+grant select on qt_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select (ph.save_quote(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000001', 'customer_id', (select cust from qt_t), 'discount', 5,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 2, 'units', 1), jsonb_build_object('item_id', 600, 'packs', 1),
+                              jsonb_build_object('item_id', 1, 'packs', 1, 'price', 12.5)))) ->> 'id')::bigint as qid \gset
+select tst.eq((select concat_ws(' / ', q ->> 'subtotal', q ->> 'discount', q ->> 'total', q ->> 'customer') from ph.quote_get(:qid) q),
+              '137.50 / 5.00 / 132.50 / عميل تجربة', 'الكاشير عمل عرض: علبتين وشريط (70) + شراب (55، سعره بعد فاتورة الشرا فوق) + صنف بسعره (12.5) ناقص خصم 5');
+select tst.eq((select string_agg(l ->> 'line_total', ',') from jsonb_array_elements(ph.quote_get(:qid) -> 'lines') l), '70.00,55.00,12.50', 'قيمة كل سطر زي البيع');
+select tst.eq((ph.quote_get(:qid) ->> 'no') like 'QT-%', true, 'رقمه QT-السنة-مسلسل');
+select tst.eq(ph.save_quote(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000001', 'lines', '[{"item_id": 500, "packs": 1}]'::jsonb)) ->> 'repeat',
+              'true', 'نفس الحفظ مرتين = عرض واحد');
+select ph.save_quote(jsonb_build_object('id', :qid, 'client_uuid', '44444444-0000-0000-0000-000000000002', 'customer_name', ' زبون من غير كارت ',
+  'lines', '[{"item_id": 600, "packs": 3}]'::jsonb));
+select tst.eq((select concat_ws(' / ', q ->> 'total', q ->> 'customer', jsonb_array_length(q -> 'lines')) from ph.quote_get(:qid) q), '165.00 / زبون من غير كارت / 1',
+              'التعديل: نفس الرقم واسم مكتوب وسطوره من جديد');
+select tst.eq(jsonb_array_length(ph.quote_list('{}')), 1, 'البحث: عرض واحد');
+select tst.eq(ph.quote_list('{"q": "زبون"}') -> 0 ->> 'lines', '1', 'البحث باسم العميل');
+select tst.eq(jsonb_array_length(ph.quote_list('{"from": "2001-01-01", "to": "2001-01-31"}')), 0, 'شهر من غير عروض');
+select tst.eq(ph.save_quote('{"lines": [{"item_id": 600, "packs": 1, "price": 1}]}') ->> 'total', '55.00', 'سعر الصنف العادي من الدفتر مش من الشاشة');
+select tst.fails($$select ph.save_quote('{"lines": []}')$$, 'مفيش أصناف', 'عرض فاضي');
+select tst.fails($$select ph.save_quote('{"discount": 100, "lines": [{"item_id": 600, "packs": 1}]}')$$, 'الخصم أكبر', 'خصم أكبر من الاجمالي');
+select tst.fails($$select ph.save_quote('{"lines": [{"item_id": 1, "packs": 1}]}')$$, 'اكتب السعر', 'صنف من غير سعر لازم سعره');
+select tst.fails($$select ph.save_quote('{"lines": [{"item_id": 500, "packs": 0}]}')$$, 'اكتب الكمية', 'من غير كمية');
+select tst.fails($$select ph.save_quote('{"id": 999999, "lines": [{"item_id": 500, "packs": 1}]}')$$, 'مش موجود', 'تعديل عرض مش موجود');
+select tst.fails($$select * from ph.quotes$$, 'permission denied', 'جدول العروض مقفول (من الدوال بس)');
+reset role;
+select tst.eq((select coalesce(sum(qty_units), 0) from ph.stock_balances), (select stock from qt_t), 'العرض مابيحرّكش رصيد');
+select tst.eq((select count(*) from ph.stock_moves), (select moves from qt_t), 'ولا حركة مخزن');
+select tst.eq((select count(*) from ph.party_ledger), (select ledger from qt_t), 'ولا حساب عميل');
+delete from ph.quotes;
+drop table qt_t;
+
 -- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
