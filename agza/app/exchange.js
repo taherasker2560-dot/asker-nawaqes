@@ -171,6 +171,7 @@
   function renameOp() {
     const x = current();
     if (!x) { say('اختار العملية الأول', 'ag-err'); return; }
+    if (x.settled) { say('هذه العملية منتهية لا يمكن تغيير اسمها', 'ag-err'); return; }   // نص فارما فلاي
     nameBox('تعديل الاسم', x.name, (name) => rpc('save_exchange', { p: { id: x.id, name } })
       .then((r) => loadList(r.id, 'الاسم اتعدّل', 'ag-ok')).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); }));
   }
@@ -382,9 +383,14 @@
   function startDoc(dir) {
     const x = current();
     if (!x) { say('اختار العملية الأول (أو «اضافة عملية»)', 'ag-err'); return; }
-    if (x.settled) { say('العملية «' + x.name + '» خلصت: مابيدخلهاش ولا يخرج عليها بضاعة', 'ag-err'); return; }
+    if (x.settled) { say('هذه العملية منتهية لايمكن صرف او استقبال بضاعة لها', 'ag-err'); return; }   // نص فارما فلاي
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { saved = null; }
+    // زي فارما فلاي: صرف أو استقبال لسه ماتحفظش لازم يخلص الأول (عشان مايضيعش)
+    if (saved && Array.isArray(saved.lines) && saved.lines.length && (saved.xid !== x.id || saved.dir !== dir)) {
+      say('توجد عملية تبادل - ' + (saved.dir === 'out' ? 'صرف' : 'استقبال') + ' بضائع يجب انهائها اولا («' + saved.name + '»)', 'ag-err');
+      return;
+    }
     showDocEntry(dir, x, saved && Array.isArray(saved.lines) ? saved : null);
   }
 

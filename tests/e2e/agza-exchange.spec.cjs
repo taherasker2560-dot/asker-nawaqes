@@ -137,6 +137,9 @@ function fakeBooks(){
     await page.reload();await page.waitForSelector('#app:not(.hidden)');
     await menu(page,'عمليات تبادل البضائع');await page.waitForSelector('.xc-rows tr[data-i]');
     assert.match(await msg(page),/فيه صرف بضائع لـ «مخزن تجربة 2» لسه ماتحفظش/);
+    // زي فارما فلاي: الصرف اللي لسه ماتحفظش لازم يخلص قبل أي استقبال
+    await act(page,'in');assert.equal(await msg(page),'توجد عملية تبادل - صرف بضائع يجب انهائها اولا («مخزن تجربة 2»)');
+    assert.equal(await page.textContent('.ag-win-bar b'),'عمليات تبادل البضائع');
     await act(page,'out');await page.waitForSelector('.xc-grid tbody tr[data-i]');
     assert.equal((await rows(page)).length,2);
     // «انهاء» ← «حفظ العملية؟» (نعم عليها المؤشر)
@@ -198,7 +201,8 @@ function fakeBooks(){
     assert.equal(await page.$eval('.xc-tabs .on',b=>b.textContent),'العمليات السابقة','راحت العمليات السابقة');
     assert.deepEqual(await ops(page),['مخزن تجربة 2 | 100.00 | 125.00 | 2031-01-02','مكان قديم تجربة | 60.00 | 30.00 | 2020-05-02']);
     // المقفولة: «خروج بضائع» مرفوض، و«حركة العملية» من غير انهاء
-    await act(page,'out');assert.match(await msg(page),/خلصت: مابيدخلهاش ولا يخرج عليها بضاعة/);
+    await act(page,'out');assert.equal(await msg(page),'هذه العملية منتهية لايمكن صرف او استقبال بضاعة لها');
+    await act(page,'rename');assert.equal(await msg(page),'هذه العملية منتهية لا يمكن تغيير اسمها');assert.equal(await page.$('.sa-pop[data-name="name"]'),null);
     await act(page,'moves');await page.waitForSelector('.sa-pop[data-name="moves"]');
     assert.equal(await page.$('[data-finish]'),null);assert.match(await page.textContent('.sa-pop[data-name="moves"]'),/خزنة تجربة/);
     await page.keyboard.press('Escape');
