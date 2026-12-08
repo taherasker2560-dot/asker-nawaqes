@@ -241,6 +241,7 @@
         chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
         chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
+          '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button></div>' +
         '<p class="ag-muted it-note">اللواصق والمواد الفعالة: لسه. جرد الصنف: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
@@ -442,8 +443,7 @@
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       c.wrap.querySelector('#itCode').value = c.id;
-      var cp = c.wrap.querySelector('[data-c="moves"]'), cc = c.wrap.querySelector('[data-c="copy"]');
-      if (cp) cp.disabled = false; if (cc) cc.disabled = false;
+      ['moves', 'copy', 'buys'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       cmsg('اتحفظ ✓');
     }).catch(function (e) { c.busy = false; cmsg(err(e), true); });
   }
@@ -493,21 +493,49 @@
   }
   function closeCardQuiet() { var c = st.card; if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap); st.card = null; }
 
+  // شباك فرعي فوق الكارت (حركة الصنف / حركة المشتريات): Escape أو × يرجّع للكارت
+  function subWin(title) {
+    var c = st.card, old = c.wrap.querySelector('.it-sub');
+    if (old) old.parentNode.removeChild(old);
+    var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
+    sub.innerHTML = '<div class="it-card it-wide"><div class="it-cardbar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
+    c.wrap.appendChild(sub);
+    sub.querySelector('.ag-close').addEventListener('click', function () { if (sub.parentNode) sub.parentNode.removeChild(sub); });
+    return sub;
+  }
+  // «كارت الصنف لـــ…» [F8] زي فارما فلاي: كل حركة بوقتها ونوعها ومستندها، والرصيد الكلى والمخزن بعدها، والعميل / المورد والمستخدم
   function moves() {
     var c = st.card; if (!c || !c.id) return;
     var parts = parseNum(c.wrap.querySelector('[data-f="pack_parts"]').value) || 1;
-    var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
-    sub.innerHTML = '<div class="it-card"><div class="it-cardbar"><b>حركة الصنف</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
-    c.wrap.appendChild(sub);
-    sub.querySelector('.ag-close').addEventListener('click', function () { c.wrap.removeChild(sub); });
-    ui.call('/v_item_card?item_id=eq.' + Number(c.id) + '&select=business_day,doc_type,qty_units,balance_after&order=at.desc&limit=100').then(function (rows) {
+    var sub = subWin('كارت الصنف لـــ ' + ((c.orig && c.orig.name_en) || ''));
+    var q = function (u) { return qtyText(Math.abs(Number(u)), parts); };
+    var sign = function (u) { return Number(u) < 0 ? '−' : ''; };
+    ui.call('/rpc/item_moves', { method: 'POST', body: { p_item: Number(c.id), p_limit: 300 } }).then(function (rows) {
       rows = rows || [];
-      sub.querySelector('p').outerHTML = rows.length ? '<p class="ag-muted">آخر ' + rows.length + ' حركة، الأحدث فوق (الكمية بالعلب)</p><div class="it-gridwrap"><table class="it-grid it-moves"><thead><tr><th>اليوم</th><th>النوع</th><th>الكمية</th><th>الرصيد بعدها</th></tr></thead><tbody>' +
+      sub.querySelector('p').outerHTML = rows.length ? '<p class="ag-muted">آخر ' + rows.length + ' حركة، الأحدث فوق (الكمية بالعلب)</p><div class="it-gridwrap"><table class="it-grid it-moves"><thead><tr>' +
+        '<th>التاريخ والوقت</th><th>نوع العملية</th><th>رقم المستند</th><th>الكمية</th><th>الرصيد الكلى الجديد</th><th>الرصيد الجديد للمخزن</th><th>المخزن</th><th>العميل / المورد</th><th>المستخدم</th></tr></thead><tbody>' +
         rows.map(function (r) {
-          var q = Number(r.qty_units);
-          return '<tr><td dir="ltr">' + esc(r.business_day) + '</td><td>' + esc(DOC[r.doc_type] || r.doc_type) + '</td><td dir="ltr">' + (q < 0 ? '−' : '+') + esc(qtyText(Math.abs(q), parts)) +
-            '</td><td>' + esc(qtyText(r.balance_after, parts)) + '</td></tr>';
+          return '<tr><td>' + esc(r.at || r.day) + '</td><td>' + esc(DOC[r.type] || r.type) + '</td><td>' + esc(r.no || '') + '</td>' +
+            '<td>' + (Number(r.qty) < 0 ? '−' : '+') + esc(q(r.qty)) + '</td><td>' + sign(r.balance) + esc(q(r.balance)) + '</td><td>' + sign(r.store_balance) + esc(q(r.store_balance)) + '</td>' +
+            '<td dir="auto">' + esc(r.store || '') + '</td><td dir="auto">' + esc(r.party || '') + '</td><td dir="auto">' + esc(r.user || '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش حركات للصنف ده.</p>';
+    }).catch(function (e) { sub.querySelector('p').textContent = err(e); });
+  }
+  // «حركة مشتريات هذا الصنف» [F9]: لمين له «الاطلاع على تكاليف الاصناف» (برنامج المستخدمين؛ المالك دايمًا)
+  function purchases() {
+    var c = st.card; if (!c || !c.id) return;
+    var s = ui.session || {};
+    if (s.role !== 'owner' && (s.role === 'cashier' || (s.perms && s.perms.show_cost === false))) { cmsg('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+    var sub = subWin('حركة مشتريات هذا الصنف: ' + ((c.orig && c.orig.name_en) || ''));
+    ui.call('/rpc/item_purchases', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (rows) {
+      if (rows == null) throw new Error('غير مسموح لك الاطلاع على تكاليف الاصناف');
+      sub.querySelector('p').outerHTML = rows.length ? '<p class="ag-muted">آخر ' + rows.length + ' سطر شرا، الأحدث فوق</p><div class="it-gridwrap"><table class="it-grid it-buys"><thead><tr>' +
+        '<th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>العبوات</th><th>البونص</th><th>سعر البيع</th><th>سعر التكلفة</th><th>صافي التكلفة</th><th>صافي الخصم</th><th>الصلاحية</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr><td>' + esc(r.no || '') + (r.doc_no ? '<small>' + esc(r.doc_no) + '</small>' : '') + '</td><td>' + esc(r.date) + '</td><td dir="auto">' + esc(r.supplier || '') + '</td>' +
+            '<td>' + esc(ui.num(r.packs)) + '</td><td>' + esc(Number(r.bonus) ? ui.num(r.bonus) : '') + '</td><td>' + esc(money(r.price)) + '</td><td>' + esc(money(r.cost)) + '</td>' +
+            '<td>' + esc(money(r.net_cost)) + '</td><td>' + esc(r.discount == null ? '' : r.discount + '%') + '</td><td>' + esc(r.expiry ? String(r.expiry).slice(0, 7) : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش مشتريات مسجلة للصنف ده.</p>';
     }).catch(function (e) { sub.querySelector('p').textContent = err(e); });
   }
 
@@ -545,7 +573,7 @@
     var k = a.getAttribute('data-c');
     if (k === 'save') save(); else if (k === 'exit') exitCard(); else if (k === 'addbar') addBar();
     else if (k === 'moves') moves(); else if (k === 'copy') askCard('متأكد من عمل نسخة اخرى من هذا الصنف؟', copyItem);
-    else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice();
+    else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases();
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
   function onCardChange(e) {
@@ -592,9 +620,9 @@
       if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }
       else if (k === 'F10') { save(); stop(); }
       else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }
-      // زي فارما فلاي: F8 «حركة الصنف»، وF7 «طباعة لواصق» وF9 «حركة المشتريات» لسه
-      else if (k === 'F8' && st.card.form) { if (st.card.id) moves(); else cmsg('احفظ الصنف الأول (F10)', true); stop(); }
-      else if ((k === 'F7' || k === 'F9') && st.card.form) { cmsg((k === 'F7' ? 'طباعة لواصق' : 'حركة المشتريات') + ': لسه', true); stop(); }
+      // زي فارما فلاي: F8 «حركة الصنف» وF9 «حركة المشتريات»، وF7 «طباعة لواصق» لسه
+      else if ((k === 'F8' || k === 'F9') && st.card.form) { if (!st.card.id) cmsg('احفظ الصنف الأول (F10)', true); else if (k === 'F8') moves(); else purchases(); stop(); }
+      else if (k === 'F7' && st.card.form) { cmsg('طباعة لواصق: لسه', true); stop(); }
       return;
     }
     if (k === 'F2') { search(); stop(); }

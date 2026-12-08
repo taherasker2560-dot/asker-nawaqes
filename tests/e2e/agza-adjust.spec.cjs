@@ -88,6 +88,8 @@ function fakeBooks(){
     await page.fill('.aj-in','501');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     await type('qty','2');await type('parts','0');
     await type('exp','13/2029');await msgHas(/شهر وسنة/);
+    // صلاحية فاتت: «تاريخ الصلاحية المدخل انتهى بالفعل» (زي فارما فلاي) والخانة بتفضى
+    await page.keyboard.press('Control+KeyA');await type('exp','112026');await msgHas(/تاريخ الصلاحية المدخل انتهى بالفعل/);
     await page.keyboard.press('Control+KeyA');await type('exp','012027');await pop('ask');
     assert.match(await page.textContent('.sa-qtext'),/متبقى على انتهاء صلاحيته 1 شهر/);
     await page.keyboard.press('Enter');await noPop();
@@ -127,6 +129,9 @@ function fakeBooks(){
 
     // إلغاء المدخلات
     await page.keyboard.press('Control+KeyB');await page.fill('.aj-in','501');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('3');
+    // التصفير بيسأل زي فارما فلاي («لا» الافتراضي)
+    await pop('ask');assert.match(await page.textContent('.sa-qtext'),/متأكد من تصفير الكمية الموجودة بالمخزن للصنف .*ستتحول الى صفر/);
+    await page.keyboard.press('KeyY');
     await page.waitForSelector('.aj-grid tr[data-i="0"]');assert.deepEqual(await lines(),[['501','تصفير','4','1','']]);
     await page.keyboard.press('Escape');await pop('ask');await page.keyboard.press('KeyN');await page.keyboard.press('KeyY');
     await page.waitForSelector('.aj-grid',{state:'detached'});assert.equal(db.saves.length,1);

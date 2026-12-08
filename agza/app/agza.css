@@ -182,6 +182,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 /* «الرجوع للاسم القديم» و«الرجوع لسعر البيع القديم» جنب خاناتهم (فارما فلاي) */
 .it-idrow .it-oldname, .it-row .it-oldprice { align-self: flex-end; flex: 0 0 auto; white-space: nowrap; margin-bottom: 1px; }
 .it-moves td, .it-moves th { white-space: nowrap; }
+/* «كارت الصنف لـــ…» [F8] و«حركة مشتريات هذا الصنف» [F9]: أعمدة فارما فلاي كلها، فالشباك أعرض */
+.it-card.it-wide { max-width: 1240px; }
+.it-sub .it-gridwrap { direction: ltr; }   /* السحب بالعرض يبدأ من أول عمود (الجدول من الشمال) */
+.it-moves td, .it-moves th, .it-buys td, .it-buys th { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+.it-buys td, .it-buys th { white-space: nowrap; }
+.it-buys td small { display: block; color: var(--muted); font-size: 11px; }
 @media (max-width: 700px) {
   .it-idrow { flex-direction: column; gap: 0; }
   .it-code { flex: none; }
@@ -959,6 +965,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ct-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .ct-pick { max-height: 46vh; }
 .ct-pick tbody tr { cursor: pointer; }
+.ct-find { display: block; width: 100%; margin-bottom: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
+.ct-find:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .st-def { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; }
 .st-list:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .st-value th, .st-value td { text-align: center; }

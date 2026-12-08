@@ -144,23 +144,32 @@
     const row = here();
     if (!row || st.kind !== 'sub' || !canEdit()) return;
     ask('متأكد من تحويل الأصناف المسجلة تحت فئة ' + row.name + ' الى فئة اخرى؟', () => {
-      const others = (st.list || []).filter((r) => r.active && r.id !== row.id);
-      let at = 0;
-      const p = popup('تحويل الى', '<div class="sa-list ct-pick"><table><tbody></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
+      // زي فارما فلاي (CatSelectionList): «اكتب جزء من الاسم المراد البحث عنه» فوق القايمة، وبعد الاختيار سؤال تاني «لن يمكن الرجوع»
+      const all = (st.list || []).filter((r) => r.active && r.id !== row.id);
+      let others = all, at = 0;
+      const p = popup('تحويل الى', '<input class="ct-find" type="text" dir="auto" autocomplete="off" spellcheck="false" placeholder="اكتب جزء من الاسم المراد البحث عنه" aria-label="بحث">' +
+        '<div class="sa-list ct-pick"><table><tbody></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
         '<div class="sa-acts"><button type="button" class="it-btn" data-ok>اختيار</button><button type="button" class="it-btn it-soft" data-close>الغاء</button></div>');
-      const body = p.q('tbody');
+      const body = p.q('tbody'), find = p.q('.ct-find');
       const draw = () => {
         body.innerHTML = others.map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="auto">' + esc(r.name) + '</td><td dir="ltr">' + esc(r.no) + '</td></tr>').join('');
         const on = body.querySelector('tr.on');
         if (on) on.scrollIntoView({ block: 'nearest' });
       };
+      find.addEventListener('input', () => {
+        const w = find.value.trim().toLowerCase();
+        others = w ? all.filter((r) => String(r.name).toLowerCase().indexOf(w) >= 0 || String(r.no) === w) : all;
+        at = 0; draw();
+      });
       const ok = () => {
         const to = others[at];
         if (!to || st.busy) return;
-        st.busy = true;
-        rpc('cat_move', { p_from: row.id, p_to: to.id }).then((r) => {
-          st.busy = false; st.list = r.list; close(p); filter(to.id); say('اتحول ' + r.moved + ' صنف من «' + row.name + '» الى «' + to.name + '»', 'ag-ok');
-        }).catch((e) => { st.busy = false; p.q('.sa-err').textContent = e.message; });
+        ask('لن يمكن الرجوع فى هذا التغيير. تحويل أصناف «' + row.name + '» الى «' + to.name + '»؟', () => {
+          st.busy = true;
+          rpc('cat_move', { p_from: row.id, p_to: to.id }).then((r) => {
+            st.busy = false; st.list = r.list; close(p); filter(to.id); say('اتحول ' + r.moved + ' صنف من «' + row.name + '» الى «' + to.name + '»', 'ag-ok');
+          }).catch((e) => { st.busy = false; p.q('.sa-err').textContent = e.message; });
+        });
       };
       body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); draw(); } });
       body.addEventListener('dblclick', ok);
@@ -171,7 +180,7 @@
         return false;
       };
       draw();
-      p.q('[data-ok]').focus();
+      find.focus();
     });
   }
 

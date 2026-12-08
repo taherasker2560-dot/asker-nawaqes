@@ -104,6 +104,7 @@
   // «أعداد صنف»: كود أو باركود أو جزء من الاسم ← اختيار الصنف ← «اسم الزرار»
   function openFind() {
     if (!st.data) return;
+    if (here()) { say('يجب مسح المحتويات اولا («مسح» Del)', 'ag-err'); return; }   // زي فارما فلاي: الخانة المليانة ماتتكتبش فوقها
     let list = [], sel = 0, seq = 0, timer = 0, wanted = false, pending = false;
     const p = popup('find', 'أعداد صنف', '<div class="sa-line"><label for="qkQ">الصنف</label><input id="qkQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + window.AgzaMedia.mic('#qkQ', 'قول اسم الصنف') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody></tbody></table></div>' +

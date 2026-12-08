@@ -1256,3 +1256,21 @@ update ph.items set public_price = public_price where id = 500;
 select tst.eq((select name_old = name_en || ' X' from ph.items where id = 500), true, 'تعديل من غير الاسم مابيلمسش الاسم القديم');
 reset role;
 rollback;
+
+-- الدفعة 9: «كارت الصنف» [F8] و«حركة مشتريات هذا الصنف» [F9] زي فارما فلاي. في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000f9","refund":"cash","lines":[{"item_id":500,"packs":1}]}') ->> 'repeat')::boolean,
+              false, 'مرتجع على الصنف عشان الحركة');
+select tst.eq((select concat_ws(' / ', m ->> 'type', (m ->> 'store') is not null, (m ->> 'no') is not null, m ->> 'user')
+               from (select ph.item_moves(500) -> 0 as m) x),
+              'sale_return / t / t / ' || (select name from ph.staff where user_id = '00000000-0000-0000-0000-0000000000b1'),
+              'كارت الصنف: آخر حركة فوق بنوعها ومخزنها ورقمها واسم المستخدم');
+select tst.eq(jsonb_array_length(ph.item_moves(500, 1)), 1, 'وعدد الحركات بالطلب');
+select tst.eq(jsonb_typeof(ph.item_purchases(500)), 'array', 'الصيدلي بيشوف حركة المشتريات');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيشوف كارت الصنف');
+select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
+reset role;
+rollback;

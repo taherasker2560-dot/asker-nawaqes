@@ -135,7 +135,14 @@ function fakeBooks(){
     assert.equal(db.calls.filter(c=>c[0]==='move').length,0);
     await page.click('[data-act="move"]');await page.keyboard.press('KeyY');
     await page.waitForSelector('.ct-pick tr');
+    // زي فارما فلاي: بحث بجزء من الاسم فوق القايمة، وبعد الاختيار «لن يمكن الرجوع فى هذا التغيير» («لا» الافتراضي)
+    assert.equal(await page.getAttribute('.ct-find','placeholder'),'اكتب جزء من الاسم المراد البحث عنه');
+    await page.keyboard.type('zzzz');assert.equal(await page.$$eval('.ct-pick tr',t=>t.length),0);
+    await page.fill('.ct-find','');assert.ok(await page.$$eval('.ct-pick tr',t=>t.length)>0);
     await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.sa-pop:last-child .sa-qtext, .sa-shade:last-child .sa-qtext'),/لن يمكن الرجوع فى هذا التغيير/);
+    await page.keyboard.press('Enter');assert.equal(db.calls.filter(c=>c[0]==='move').length,0);
+    await page.keyboard.press('Enter');await page.keyboard.press('KeyY');
     await msg('#ctMsg','اتحول 2 صنف');
     assert.deepEqual(db.calls.at(-1),['move',{p_from:2,p_to:1}]);
 
