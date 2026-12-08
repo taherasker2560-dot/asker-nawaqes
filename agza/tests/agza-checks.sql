@@ -1176,3 +1176,20 @@ select tst.fails(format($$select ph.take_held(%s)$$, :hid2), 'قبل كده', '�
 select tst.fails($$select * from ph.held_sales$$, 'permission denied', 'جدول التذاكر مقفول (من الدوال بس)');
 reset role;
 rollback;
+
+-- «بدايل الصنف» في البيع (Alt+B): نفس الأسماء العلمية بالظبط وعليه رصيد؛ «متأكد» لو التركيز هو هو. في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (900, 'DEMO SUB TAB', 1, 20);
+insert into ph.batches (item_id, expiry, public_price, source) values (900, current_date + 400, 20, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 900, b.id, (select id from ph.locations where is_default_sale order by id limit 1), 4, 'adjust', 0 from ph.batches b where b.item_id = 900;
+insert into ph.sci_names (id, name) values (90001, 'DEMOCETAMOL'), (90002, 'DEMOFEINE');
+insert into ph.item_sci (sci_id, item_id, concentration) values
+  (90001, 500, 500), (90001, 900, 500), (90001, 600, 250), (90001, 700, 500), (90002, 700, 65);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select string_agg((x ->> 'id') || ':' || (x ->> 'sure'), ',' order by ord) from jsonb_array_elements(ph.pos_subs(500)) with ordinality t (x, ord)),
+              '900:true,600:false', 'بدايل الصنف: نفس الاسم العلمي بنفس التركيز الأول، والتركيز التاني «اتأكد»، واللي فيه اسم زيادة لأ');
+select tst.eq(jsonb_array_length(ph.pos_subs(1)), 0, 'صنف مالوش اسم علمي: مفيش بدايل');
+reset role;
+rollback;

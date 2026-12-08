@@ -32,9 +32,14 @@ function fakeBooks(){
     const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
     if(p==='/rpc/login'){
       if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-1',name:'م. طاهر',role:'owner'});
+      // كاشير ممنوع من الآجل والخصم والإلغاء والبيع من غير رصيد (برنامج المستخدمين)، والنقدي مسموح
+      if(body.username==='demo.cashier'&&body.password==='test-pass-2')return json(200,{token:'tok-2',name:'كاشير تجربة',role:'cashier',
+        perms:{sell_credit:false,sales_discount:false,cancel_sales:false,sell_zero_stock:false,save_sales:false}});
       return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
     }
-    if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
+    if(auth!=='Bearer tok-1'&&auth!=='Bearer tok-2')return json(401,{message:'JWT'});
+    // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
+    if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
@@ -373,7 +378,54 @@ function fakeBooks(){
     assert.ok(wide<=1,'مفيش سكرول بالعرض: '+wide);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-412.png'),fullPage:true});
 
+    // كاشير بصلاحيات برنامج المستخدمين (جهاز تاني): رسايل فارما فلاي، و«Select / Cancel» في شباك الصلاحية، والبدايل بـ Alt+B
+    const ctx2=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx2.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const pg2=await ctx2.newPage();pg2.on('pageerror',e=>errs.push(e.message));
+    const pop2=name=>pg2.waitForSelector(`.sa-pop[data-name="${name}"]`);
+    const noPop2=()=>pg2.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    const msg2=re=>pg2.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-msg').textContent),re.source);
+    const code2=async c=>{await pg2.keyboard.type(c);await pg2.keyboard.press('Enter')};
+    const rows2=()=>pg2.$$eval('.sa-rows tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
+    await pg2.goto(base+'agza.html');await pg2.waitForSelector('#login:not(.hidden)');
+    await pg2.fill('#loginUser','demo.cashier');await pg2.fill('#loginPass','test-pass-2');await pg2.click('#loginForm button[type=submit]');
+    await pg2.waitForSelector('#app:not(.hidden)');
+    await pg2.keyboard.press('Control+KeyS');await pg2.waitForSelector('#saCode');
+    // صنف مالوش رصيد واللي بيبيع مش مسموحله: السطر مابينزلش
+    await code2('202');await msg2(/غير مسموح لك ببيع صنف بكمية اكثر من المسجلة/);
+    assert.equal((await rows2()).length,0);assert.equal(await pg2.$('.sa-pop'),null);
+    // «اختيار تاريخ الصلاحية» فيه «Select» و«Cancel»: Cancel = الأقرب (الدفتر بيختار)
+    await code2('201');await pop2('exp');
+    assert.deepEqual(await pg2.$$eval('.sa-pop[data-name="exp"] .sa-acts button',b=>b.map(x=>x.textContent)),['Select (Enter)','Cancel (Esc)']);
+    await pg2.click('.sa-pop[data-name="exp"] [data-nearest]');await noPop2();
+    assert.equal((await rows2())[0][7],'الأقرب');
+    // البدايل: «بدايل (1)» في مربع الصنف، وAlt+B يفتح الشباك («اتأكد من التركيز»، «القرار للصيدلي»)، وEnter ينزّل البديل مكان السطر بكميته
+    await pg2.waitForSelector('.sa-info [data-subs]');assert.match(await pg2.textContent('.sa-info [data-subs]'),/بدايل \(1\)/);
+    await pg2.keyboard.press('Alt+KeyB');await pop2('subs');
+    assert.match(await pg2.textContent('.sa-pop[data-name="subs"]'),/اتأكد من التركيز/);
+    assert.match(await pg2.textContent('.sa-pop[data-name="subs"] .sa-foot'),/القرار للصيدلي/);
+    if(shots)await pg2.screenshot({path:path.join(shots,'agza-sales-subs-1366.png')});
+    await pg2.keyboard.press('Enter');await noPop2();
+    await pg2.waitForFunction(()=>{const r=document.querySelector('.sa-rows tr');return r&&r.children[1].textContent==='203'});
+    // السعر من الدفتر وقت التبديل (11.00: اتغيّر فوق في الكارت)، مش من قايمة البدايل
+    let r2=await rows2();assert.deepEqual([r2.length,r2[0][3],r2[0][9]],[1,'1','11.00']);
+    await msg2(/اتبدّل «DEMOFLU 20 TAB» بـ «DEMOSYRUP 100ML»/);
+    // الصلاحيات: الخصم، الآجل، الإلغاء، حذف صنف، و«حفظ للإسترجاع»؛ والنقدي مسموح
+    await pg2.keyboard.press('F2');await msg2(/غير مصرح لك بعمل خصم/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.keyboard.press('KeyR');await msg2(/غير مسموح لك اجراء مبيعات آجلة/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.keyboard.press('Shift+KeyX');await msg2(/غير مسموح لك الغاء او حذف المبيعات/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.keyboard.press('NumpadSubtract');await msg2(/غير مسموح لك الغاء او حذف المبيعات/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.click('[data-end]');await pop2('end');await pg2.keyboard.press('Digit3');await msg2(/غير مسموح لك حفظ المبيعات/);
+    assert.equal((await rows2()).length,1,'السطر لسه موجود');
+    await pg2.keyboard.press('KeyC');await pop2('cash');
+    // أزرار الخصم السريعة جوه النقدي برضه ممنوعة: «خصم 1» (W) وEnter ← الرسالة والشباك مفتوح
+    await pg2.keyboard.press('KeyW');await pg2.keyboard.press('Enter');await pg2.waitForFunction(()=>/غير مصرح لك بعمل خصم/.test(document.querySelector('.sa-pop[data-name="cash"] .sa-err').textContent));
+    await pg2.keyboard.press('Escape');await noPop2();
+    await ctx2.close();
+
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return');
+    console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
