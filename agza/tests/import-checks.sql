@@ -21,6 +21,11 @@ select tst.eq((select s::text from tools_result), '{"notes": 2, "phones": 2, "ta
 select tst.eq((ph.import_last_counted() ->> 'last_counted')::int, 1, 'آخر جرد: صنف واحد (التاريخ القديم أوي اتساب)');
 select tst.eq((select to_char(last_counted at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from ph.items where id = 1259), '2026-10-04 16:37', 'بنفس الساعة اللي في فارما فلاي');
 select tst.eq((ph.import_last_counted() ->> 'last_counted')::int, 0, 'ولو اتنده تاني مابيغيرش حاجة');
+select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "job_types": 2}', 'الموظفين: موظفين ومندوب ووظيفتين (الفاضي والقصير اتسابوا)');
+select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "job_types": 2}', 'ولو اتنده تاني مابيكررش');
+select tst.eq((select string_agg(concat_ws(' / ', e.no, e.name, j.name, e.joined_on, e.salary, e.active), ' | ' order by e.no) from ph.employees e left join ph.job_types j on j.id = e.job_id),
+              '501 / موظف تجربة / وظيفة تجربة / 2024-01-10 / 3000.00 / t | 502 / موظف ساب / وظيفة تانية / 2023-05-01 / 2500.00 / f | 503 / مندوب تجربة / 0.00 / t',
+              'كل كارت برقمه في فارما فلاي ووظيفته وتاريخ التحاقه وراتبه');
 select tst.eq((select string_agg(c.no || ':' || c.name_ar, ' | ' order by c.no) from ph.categories c), '5:Antibiotic | 7:Pain | 9:فئة فاضية', 'كل فئة برقمها، والفاضية كمان');
 select tst.eq((select concat_ws(' / ', m.no, i.buy_discount, i.buy_extra_discount, i.buy_tax) from ph.items i join ph.main_categories m on m.id = i.main_category_id where i.id = 1259),
               '1 / 25.00 / 2.00 / 0.50', 'البنادول تحت نوعه وبخصم كارته');
@@ -205,6 +210,7 @@ select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');
 select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ولا آخر جرد');
+select tst.fails($$select ph.import_staff_cards()$$, 'permission denied', 'ولا الموظفين');
 -- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
 select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
               'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');

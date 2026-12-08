@@ -115,6 +115,18 @@ from pf_raw."TaskList" t;
 insert into stage.phone_kinds (code, name) select k."ID", k."TypeName" from pf_raw."yTelTypes" k;
 insert into stage.phone_people (code, name) select p."ID", p."Name" from pf_raw."yPersons" p;
 insert into stage.phone_numbers (person_code, kind_code, tel) select n."PersonID", n."TypeID", n."Tel" from pf_raw."yTels" n;
+-- قايمة «ملفات» (ph.import_staff_cards): «أنواع الوظائف» (JobsType)، و«كروت الموظفين» و«مندوبين التوصيل» (Cards IsEmployee / IsDeliveryBoy).
+-- الوظيفة في كارت الموظف = EmploymentStatus (رقمها في JobsType: مفيش عمود تاني فيه رقم لكروت الموظفين)
+insert into stage.job_types (code, name) select j."ID", j."Name" from pf_raw."JobsType" j;
+insert into stage.staff_cards (code, kind, name, job_code, joined_on, salary, id_card, insurance_no, birth_date, nationality, married, address,
+                               email, start_time, work_hours, weekly_off, left_on, active)
+select c."Id", case when coalesce(c."IsEmployee"::boolean, false) then 'employee' else 'delivery' end, c."Name", c."EmploymentStatus",
+       c."JoiningDate", c."BasicSalary", c."IDCard", c."InsuranceNo", c."BirthDate", c."Nationality", c."Married"::boolean,
+       nullif(concat_ws(' ', nullif(btrim(c."City"), ''), nullif(btrim(c."District"), ''), nullif(btrim(c."StreetName"), ''),
+                        nullif(btrim(c."BuildingNum"), ''), nullif(btrim(c."Floor"), ''), nullif(btrim(c."Appartment"), ''),
+                        nullif(btrim(c."AddressDetails"), '')), ''),
+       c."Email", c."StartingTime", c."WorkingHours", c."WeeklyVacation", c."FiringDate", coalesce(c."IsActive"::boolean, true)
+from pf_raw."Cards" c where coalesce(c."IsEmployee"::boolean, false) or coalesce(c."IsDeliveryBoy"::boolean, false);
 -- «الأصناف سريعة البيع»: أسامي الفئات (HandItemsCats 1..6) والزراير (HandyItems: Division من 0 = الفئة الأولى)
 truncate stage.quick_pages, stage.quick_items;
 insert into stage.quick_pages (page, name) select c."ID"::integer, c."Name" from pf_raw."HandItemsCats" c;

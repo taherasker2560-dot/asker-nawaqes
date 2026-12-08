@@ -82,10 +82,14 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
     if ($src) {
       $dump = Join-Path $Secrets ('users-' + $PID + '.tmp.sql')
       try {
-        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $src --data-only --table=auth.users --table=ph.staff -f " + (Q $dump))
+        # سجل الدخول والخروج (ph.login_log، «تقرير الدخول والخروج») بيتنقل معاهم. لو الدفتر الحالي لسه مالوش الجدول ده، pg_dump بيكمّل باللي موجود
+        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $src --data-only --table=auth.users --table=ph.staff --table=ph.login_log -f " + (Q $dump))
         if ($r.Code -ne 0) { throw 'اليوزرات مااتنسختش من الدفتر الحالي' }
         try { Invoke-PsqlFile $Next $dump } catch { throw 'اليوزرات مادخلتش الدفتر الجديد' }
       } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
+      if ("$(Invoke-Sql $Next "select to_regclass('ph.login_log') is not null")".Trim() -eq 't') {
+        Invoke-Sql $Next "select setval(pg_get_serial_sequence('ph.login_log', 'id'), coalesce((select max(id) from ph.login_log), 0) + 1, false)" | Out-Null
+      }
     }
     Invoke-Sql $Next "update ph.staff set name = replace(name, 'د. ', 'م. ') where name like 'د. طاهر%'" | Out-Null
     $users = "$(Invoke-Sql $Next 'select count(*) from auth.users')".Trim()
@@ -133,6 +137,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $groups = "$(Invoke-Sql $Next "select ph.import_item_groups()")" | ConvertFrom-Json
   $tools = "$(Invoke-Sql $Next "select ph.import_tools()")" | ConvertFrom-Json
   $counted = "$(Invoke-Sql $Next "select ph.import_last_counted()")" | ConvertFrom-Json
+  $staffCards = "$(Invoke-Sql $Next "select ph.import_staff_cards()")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
@@ -142,6 +147,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('التصنيفات: {0} أساسي و{1} فرعي' -f $groups.main, $groups.sub)
   Log ('أدوات: {0} مذكرة، {1} مهمة مفتوحة، {2} اسم في دليل التليفونات' -f $tools.notes, $tools.tasks_open, $tools.phones)
   Log ('الجرد: {0} صنف ليه تاريخ آخر جرد' -f $counted.last_counted)
+  Log ('الموظفين: {0} كارت موظف، {1} مندوب توصيل، {2} نوع وظيفة' -f $staffCards.employees, $staffCards.delivery, $staffCards.job_types)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"

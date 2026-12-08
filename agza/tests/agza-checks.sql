@@ -711,3 +711,102 @@ select tst.eq((select count(*) from ph.stock_moves where doc_type = 'count'), 2:
 select tst.eq((select count(*) from ph.stock_counts where status = 'posted' and no like 'CNT-%'), 2::bigint, 'مستندين جرد مترحّلين');
 select tst.eq((select last_counted is not null from ph.items where id = 700), true, '«آخر جرد» اتكتب');
 drop table mv_t;
+
+-- ------------------------------------------------------------------ قايمة «ملفات» (2026-12-08)
+-- «برنامج المستخدمين»: اسم الدخول | ID | مشرف، الاضافة والتعديل والحذف، «تحديد القوائم» على الدفتر نفسه، وسجل الدخول والخروج
+insert into auth.config values ('jwt_secret', repeat('t', 40)) on conflict (key) do nothing;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'no', x ->> 'username', x ->> 'admin'), ' ' order by (x ->> 'no')::int) from jsonb_array_elements(ph.user_list()) x),
+              '1:owner:true 2:cashier:false 3:pharmacist:false', '«برنامج المستخدمين»: اسم الدخول | ID | مشرف');
+select set_config('tst.u', ph.save_user('{"username":"Demo.User","name":"مستخدم تجربة","password":"demo-pass-1","admin":false,"perms":{"sales_discount":false,"junk":true,"sell_cash":"x"}}') ->> 'id', false);
+select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'username', x ->> 'role', x ->> 'perms') from jsonb_array_elements(ph.user_list()) x where x ->> 'id' = current_setting('tst.u')),
+              '4 / demo.user / pharmacist / {"sales_discount": false}', 'مستخدم جديد: رقمه اللي بعده، صيدلي، والصلاحيات المعروفة بس');
+select tst.fails($$select ph.save_user('{"username":"demo.user","name":"تاني","password":"demo-pass-2"}')$$, 'موجود', 'اسم الدخول متكرر');
+select tst.fails($$select ph.save_user('{"username":"short.pass","name":"تاني","password":"123"}')$$, '8 حروف', 'كلمة سر قصيرة');
+select tst.fails($$select ph.save_user('{"username":"اسم","name":"تاني","password":"demo-pass-2"}')$$, 'اسم الدخول', 'اسم دخول بالعربي');
+select tst.fails($$select ph.save_user('{"id":"00000000-0000-0000-0000-0000000000a1","username":"owner","name":"المالك","admin":false}')$$, 'مايتشالش', '«مشرف» مايتشالش من حسابك');
+select tst.eq((select x ->> 'menus' from jsonb_array_elements(ph.save_user_menus(current_setting('tst.u')::uuid, array['sales', 'returns', 'sales', ' '])) x
+               where x ->> 'id' = current_setting('tst.u')), '["returns", "sales"]', '«تحديد القوائم»: البيع والمرتجع بس');
+select tst.fails($$select ph.save_user_menus('00000000-0000-0000-0000-0000000000a1', array['sales'])$$, 'كل القوايم', 'المالك بيدخل كله');
+-- الدخول بالحساب الجديد: القوايم والصلاحيات مع المفتاح، وسطر في سجل الدخول
+select set_config('tst.l', ph.login('demo.user', 'demo-pass-1')::text, false);
+select tst.eq((select concat_ws(' / ', j ->> 'role', j ->> 'menus', j ? 'token', j ? 'log_id') from (select current_setting('tst.l')::jsonb as j) x),
+              'pharmacist / ["returns", "sales"] / t / t', 'الدخول بيرجّع القوايم وسطر السجل');
+select tst.as_user(current_setting('tst.u'));
+select tst.eq(ph.my_access() ->> 'menus', '["returns", "sales"]', 'والشاشة بتسأل عن قوايمه');
+select ph.log_out((current_setting('tst.l')::jsonb ->> 'log_id')::bigint);
+select tst.fails($$select ph.user_list()$$, 'مش مسموح', 'غير المشرف مايفتحش برنامج المستخدمين');
+reset role;
+-- قبل كل طلب: دالة شاشة مش من قوايمه مرفوضة، وقوايمه والبحث والقراية لأ
+select set_config('request.method', 'POST', false);
+select set_config('request.path', '/rpc/save_transfer', false);
+select tst.fails($$select ph.menu_gate()$$, 'مش من القوايم', 'تحويل المخازن مش من قوايمه: مرفوض من الدفتر');
+select set_config('request.path', '/rpc/post_sale', false);
+select ph.menu_gate();
+select set_config('request.path', '/rpc/v_item_list', false);
+select ph.menu_gate();
+select set_config('request.path', '/items', false);
+select tst.fails($$select ph.menu_gate()$$, 'مش من القوايم', 'ولا يعدّل كارت صنف');
+select set_config('request.method', 'GET', false);
+select ph.menu_gate();
+select set_config('request.method', 'POST', false);
+select set_config('request.path', '/rpc/save_transfer', false);
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.menu_gate();
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select ph.menu_gate();
+select tst.eq(true, true, 'المالك واللي مالوش قوايم محددة بيعدّوا، والبيع والبحث كمان');
+select set_config('request.path', '', false);
+select tst.eq((select concat_ws(' / ', l.machine, l.at_out is not null) from ph.login_log l where l.user_id = current_setting('tst.u')::uuid), 'الجهاز ده / t',
+              'سجل الدخول: الجهاز ووقت الخروج');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(' / ', x ->> 'username', x ->> 'machine', x ->> 'at_out' is not null), ' | ') from jsonb_array_elements(ph.login_report('{}')) x),
+              'demo.user / الجهاز ده / t', '«تقرير الدخول والخروج»');
+-- مشرف = مدير: يفتح برنامج المستخدمين، بس مايعدّلش حساب المالك ولا يحذف نفسه
+select ph.save_user(jsonb_build_object('id', current_setting('tst.u'), 'username', 'demo.user', 'name', 'مستخدم تجربة', 'admin', true));
+select tst.eq((select role from ph.staff where user_id = current_setting('tst.u')::uuid), 'manager', 'مشرف = مدير');
+select tst.as_user(current_setting('tst.u'));
+select tst.eq(jsonb_array_length(ph.user_list()), 4, 'المشرف بيفتح برنامج المستخدمين');
+select tst.fails($$select ph.save_user('{"id":"00000000-0000-0000-0000-0000000000a1","username":"owner","name":"x2","admin":true}')$$, 'حساب المالك', 'ومايعدّلش حساب المالك');
+select tst.fails(format('select ph.delete_user(%L)', current_setting('tst.u')), 'حسابك انت', 'ولا يحذف نفسه');
+select tst.fails($$select ph.delete_user('00000000-0000-0000-0000-0000000000a1')$$, 'مايتحذفش', 'ولا يحذف المالك');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select count(*) from jsonb_array_elements(ph.delete_user(current_setting('tst.u')::uuid)) x where x ->> 'username' = 'demo.user'), 0::bigint, '«حذف» المستخدم');
+select tst.eq((select active from ph.staff where user_id = current_setting('tst.u')::uuid), false, 'والحساب اتقفل (حركاته باسمه بتفضل)');
+
+-- «أنواع الوظائف» و«كروت الموظفين» و«كروت مندوبين التوصيل»
+select set_config('tst.j', ph.job_save(null, 'صيدلي تجربة') ->> 'id', false);
+select tst.fails($$select ph.job_save(null, ' صيدلي تجربة ')$$, 'موجودة', 'وظيفة متكررة');
+select set_config('tst.e', ph.emp_save(jsonb_build_object('kind', 'employee', 'name', 'موظف تجربة', 'job_id', current_setting('tst.j'), 'joined_on', '2026-01-10',
+  'salary', 3000, 'id_card', ' 123 ', 'married', true)) ->> 'id', false);
+select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'name', x ->> 'joined_on', x ->> 'salary', x ->> 'id_card', x ->> 'married', x ->> 'active')
+               from jsonb_array_elements(ph.emp_list('employee') -> 'rows') x), '1 / موظف تجربة / 2026-01-10 / 3000.00 / 123 / true / true', 'كارت الموظف بالراتب والوظيفة');
+select tst.fails(format('select ph.job_delete(%s)', current_setting('tst.j')), 'عليها 1 موظف', 'وظيفة عليها موظف ماتتحذفش');
+select tst.fails($$select ph.emp_save('{"kind":"employee","name":"x2","salary":-5}')$$, 'بالسالب', 'الراتب مش سالب');
+select tst.fails($$select ph.emp_save('{"kind":"employee","name":"x2","joined_on":"10/1/2026"}')$$, 'التاريخ', 'تاريخ غلط');
+select tst.eq((select x ->> 'active' from jsonb_array_elements(ph.emp_delete(current_setting('tst.e')::integer, false) -> 'rows') x), 'false', '«حذف» = المحذوفة');
+select tst.eq(jsonb_array_length(ph.emp_list('delivery') -> 'rows'), 0, 'المندوبين لوحدهم');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.emp_list('employee')$$, 'مش مسموح', 'الصيدلي مايشوفش كروت الموظفين (فيها المرتبات)');
+select tst.fails($$select ph.job_list()$$, 'مش مسموح', 'ولا الوظايف');
+
+-- «اعدادات فلاى» (المالك بس يعدّل) و«عمل نسخة احتياطية»
+select tst.fails($$select ph.settings_get()$$, 'مش مسموح', 'الصيدلي مايفتحش الإعدادات');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', s ->> 'cashier_name', s ->> 'backup_dirs', s ->> 'backup_keep', s ->> 'can_edit') from ph.settings_get() s),
+              'POS / ["D:\\AgzaBackups"] / 8 / true', 'الإعدادات الأول: اسم الكاشير POS، والنسخ في D:\AgzaBackups وآخر 8');
+select tst.fails($$select ph.save_settings('{"pharmacy_name":"صيدلية تجربة","backup_dirs":["backups"]}')$$, 'فولدر على الجهاز', 'مكان النسخ لازم مسار كامل');
+select tst.fails($$select ph.save_settings('{"pharmacy_name":"صيدلية تجربة","backup_dirs":[]}')$$, 'من مكان لـ 3', 'ومكان واحد على الأقل');
+select tst.eq((select concat_ws(' / ', s ->> 'name_en', s ->> 'tel', s ->> 'backup_dirs', s ->> 'backup_every_hours')
+               from ph.save_settings('{"pharmacy_name":"صيدلية تجربة","name_en":"Demo Pharmacy","tel":"0100","backup_dirs":["D:\\Agza1"," E:\\Agza2 "],"backup_every_hours":2}') s),
+              'Demo Pharmacy / 0100 / ["D:\\Agza1", "E:\\Agza2"] / 2', 'حفظ بيانات المنشأة والنسخ');
+select tst.eq((ph.request_refresh('backup') ->> 'repeat')::boolean, false, '«عمل نسخة احتياطية» = طلب للجهاز');
+select tst.eq((select s #>> '{backup_pending,state}' is null and s -> 'backup_pending' is not null from ph.settings_get() s), true, 'والإعدادات بتقول إنه مستني');
+select ph.save_user(jsonb_build_object('id', '00000000-0000-0000-0000-0000000000b1', 'username', 'pharmacist', 'name', 'صيدلي', 'admin', true));
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.settings_get() ->> 'can_edit')::boolean, false, 'المشرف بيشوف الإعدادات');
+select tst.fails($$select ph.save_settings('{"pharmacy_name":"x2","backup_dirs":["D:\\x"]}')$$, 'مش مسموح', 'بس المالك اللي يعدّلها');
+reset role;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';

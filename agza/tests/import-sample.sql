@@ -158,3 +158,10 @@ insert into stage.tasks (code, body, done, operation, item_code, started_at, end
 insert into stage.phone_kinds (code, name) values (1, 'mob'), (2, 'tel');
 insert into stage.phone_people (code, name) values (1, 'عم تجربة'), (2, 'من غير رقم'), (3, 'x');
 insert into stage.phone_numbers (person_code, kind_code, tel) values (1, 1, '01000000001'), (1, 2, '0400000002'), (3, 1, '01000000003');
+-- قايمة «ملفات» (ph.import_staff_cards): وظيفتين وواحدة فاضية، موظفين (واحد ساب الشغل) ومندوب توصيل، واسم قصير مايتنقلش
+insert into stage.job_types (code, name) values (1, 'وظيفة تجربة'), (2, 'وظيفة تانية'), (3, '  ');
+insert into stage.staff_cards (code, kind, name, job_code, joined_on, salary, married, active, left_on) values
+  (501, 'employee', 'موظف تجربة', 1, '2024-01-10 00:00', 3000, true, true, null),
+  (502, 'employee', 'موظف ساب', 2, '2023-05-01 00:00', 2500, false, false, '2025-06-30 00:00'),
+  (503, 'delivery', 'مندوب تجربة', null, null, null, null, true, null),
+  (504, 'employee', 'x', null, null, null, null, true, null);
