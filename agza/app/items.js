@@ -140,7 +140,7 @@
   // ------------------------------------------------------------------ الكارت
   function cats() {
     if (st.cats) return Promise.resolve(st.cats);
-    return ui.call('/categories?select=id,name_ar&order=name_ar.asc').then(function (r) { st.cats = r || []; return st.cats; });
+    return ui.call('/categories?select=id,name_ar&active=eq.true&order=name_ar.asc').then(function (r) { st.cats = r || []; return st.cats; });
   }
   function fromRow(r) {
     return { name_en: r.name_en || '', name_ar: r.name_ar || '', category_id: r.category_id == null ? '' : String(r.category_id),

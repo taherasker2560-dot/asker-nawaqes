@@ -96,6 +96,12 @@ update stage.items s set supplier_code = i."vendor_id"::text from pf_raw."Items"
 -- «نواقص عامة» (ReorderDifficult) وحد الطلب (Minimum): «تقرير النواقص»
 update stage.items s set reorder_general = coalesce(i."ReorderDifficult", false), min_stock = greatest(0, coalesce(i."Minimum", 0))::numeric
 from pf_raw."Items" i where i."ID" = s.code and (coalesce(i."ReorderDifficult", false) or coalesce(i."Minimum", 0) <> 0);
+-- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف
+insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";
+insert into stage.categories (code, name, active) select "id", "name", coalesce("IsActive", true) from pf_raw."Categories";
+update stage.items s set main_category_code = i."MainCategoryID", buy_discount = i."trade_discount"::numeric,
+       buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric
+from pf_raw."Items" i where i."ID" = s.code;
 -- «الأصناف سريعة البيع»: أسامي الفئات (HandItemsCats 1..6) والزراير (HandyItems: Division من 0 = الفئة الأولى)
 truncate stage.quick_pages, stage.quick_items;
 insert into stage.quick_pages (page, name) select c."ID"::integer, c."Name" from pf_raw."HandItemsCats" c;
