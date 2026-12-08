@@ -49,7 +49,12 @@
 
   // قيمة السطر زي الدفتر (ph.line_value): العلبة بسعرها، والوحدة = سعر العلبة ÷ عددها مقرّب لأقرب 5 قروش. بالقروش عشان الكسور
   const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
-  const lineCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
+  // والعرض (عروض وتخفيضات) زي الدفتر (ph.offer_value): قيمة السطر × (1 − النسبة) مقرّبة لقرش، في البيع بس
+  const offOf = (l) => (kind === 'sale' && !l.vp && !l.pass && !l.noStock ? Number(l.off) || 0 : 0);
+  const lineCents = (l) => {
+    const v = Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l)), o = offOf(l);
+    return o > 0 ? Math.round(v * (100 - o) / 100) : v;
+  };
   const need = (l) => (l.packs || 0) * l.parts + (l.units || 0);
   const grossC = (b) => b.lines.reduce((s, l) => s + lineCents(l), 0);
   const dueC = (b) => grossC(b) - (kind === 'return' ? 0 : cents(b.disc));
@@ -228,7 +233,7 @@
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
       '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
       '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp"' : '') + '>' + n2(cents(l.price)) + '</td>' +
-      '<td class="sa-x">0</td><td dir="ltr" data-c="x">' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
+      (offOf(l) ? '<td class="sa-off" dir="ltr" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td class="sa-x">0</td>') + '<td dir="ltr" data-c="x">' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
     $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
     const g = grossC(b), d = ret ? 0 : cents(b.disc);
@@ -256,6 +261,7 @@
     if (over(l)) warn.push('<span class="ag-err">الكمية أكتر من الموجود</span>');
     if (l.ctrl && kind === 'sale') warn.push('<span class="sa-note">صنف جدول: هيتطلب اسم المريض والدكتور</span>');
     if (l.noStock) warn.push('<span class="sa-note">مبيعات غير مكودة: من غير حركة مخزون</span>');
+    if (offOf(l)) warn.push('<span class="sa-offer">عرض «' + esc(l.offName) + '»: خصم <b dir="ltr">' + esc(offOf(l)) + '%</b>' + (l.offTo ? ' لحد <b dir="ltr">' + esc(l.offTo) + '</b>' : '') + '</span>');
     box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
@@ -429,7 +435,8 @@
       id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), byUnit: it.sell_by_unit !== false,
       unit: it.unit_name || 'شريط', price: Number(it.price || 0), vp: !!it.variable_price, pass,
       track: it.track_stock !== false && !pass, ctrl: !!it.is_controlled, onhand: Number(it.onhand || 0),
-      batches: pass ? [] : bs, batch: one && !pass ? one.id : null, x: one && !pass ? one.x : null, packs: 1, units: 0, noStock: pass
+      batches: pass ? [] : bs, batch: one && !pass ? one.id : null, x: one && !pass ? one.x : null, packs: 1, units: 0, noStock: pass,
+      off: Number(it.offer) || 0, offName: it.offer_name || '', offTo: it.offer_to || ''
     };
   }
   async function fetchItem(code) {
@@ -438,9 +445,11 @@
   }
   // أسعار السطور من الدفتر تاني (فاتورة فضلت مفتوحة من قبل، أو السعر اتغيّر في الكارت): الإجمالي على الشاشة = اللي الدفتر هيحسبه.
   // بيرجّع كام سطر سعره اتغيّر
+  let offMoved = 0;              // آخر refresh: كام سطر عرضه بدأ أو خلص
   async function refresh(b) {
     const ids = Array.from(new Set(b.lines.filter((l) => !l.noStock).map((l) => l.id)));
     let n = 0;
+    offMoved = 0;
     for (const id of ids) {
       let it = null;
       try { it = await fetchItem(String(id)); } catch (e) { continue; }
@@ -449,6 +458,7 @@
       b.lines.forEach((l) => {
         if (l.id !== id || l.noStock) return;
         if (!l.vp && cents(l.price) !== cents(f.price)) { l.price = f.price; n += 1; }
+        if ((Number(l.off) || 0) !== f.off) { l.off = f.off; l.offName = f.offName; l.offTo = f.offTo; n += 1; offMoved += 1; }
         l.onhand = f.onhand; l.batches = f.batches; l.ctrl = f.ctrl;
         if (l.batch && !f.batches.some((x) => x.id === l.batch)) { l.batch = null; l.x = null; }
       });
@@ -521,7 +531,7 @@
       '<div class="sa-two">' + numField('أجزاء', 'data-w' + (parts ? '' : ' readonly'), parts ? 1 : 0, 'big') + numField('العبوات', 'data-q', parts ? 0 : (l.packs || 1), 'big') + '</div>' +
       shown('بالقيمة', 'data-v', 'big') + acts('موافق (Enter)'));
     const w = p.q('[data-w]'), q = p.q('[data-q]'), out = p.q('[data-v]');
-    const worth = () => { out.textContent = n2(Math.round(num(q.value) * cents(l.price) + num(w.value) * unitCents(l))); p.err(''); };
+    const worth = () => { out.textContent = n2(lineCents(Object.assign({}, l, { packs: num(q.value), units: num(w.value) }))); p.err(''); };
     w.addEventListener('input', worth);
     q.addEventListener('input', worth);
     const ok = () => {
@@ -883,6 +893,8 @@
       if (l.batch && k === 'sale') x.batch_id = l.batch;
       if (l.vp || l.pass) x.price = l.price;
       if (l.noStock) x.no_stock = true;
+      // العرض اللي الشاشة حسبت بيه: لو خلص من ساعة ما الصنف نزل الدفتر بيقول (ولو بدأ، المدفوع بيزيد عن الإجمالي)، والشاشة بتتحدّث
+      if (k === 'sale' && offOf(l) > 0) x.offer = offOf(l);
       return x;
     });
     let path, body;
@@ -910,9 +922,9 @@
       if (m === '401') return;
       if (k === 'sale' && /هيعدّي حده/.test(m) && !opt.override) { flash(''); ask(m + '. توافق على البيع؟', () => save(Object.assign({}, opt, { override: true }))); return; }
       // الإجمالي اللي اتبعت مش زي الدفتر: سعر صنف اتغيّر من ساعة ما نزل. الأسعار تتجاب تاني وهو يراجع ويحفظ
-      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر/.test(m) && await refresh(b)) {
+      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر|العرض على/.test(m) && await refresh(b)) {
         keep(); render();
-        flash('سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
+        flash(offMoved ? 'عرض على صنف بدأ أو خلص من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : 'سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
         return;
       }
       flash(m, true);

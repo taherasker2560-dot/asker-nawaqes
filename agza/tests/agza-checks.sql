@@ -520,6 +520,79 @@ select tst.eq((select concat_ws(' ', s.total, s.paid, s.note like 'تسليم ح
 select tst.eq((select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600), (select stock from rs_t) - 1, 'والعلبة طلعت من الرصيد');
 rollback;
 
+-- «عروض وتخفيضات»: وقت العرض الصنف بيتباع بقيمته × (1 − النسبة) والنسبة على سطر البيع. للمالك والمدير. الصنف في عرض واحد في نفس الوقت.
+--   في transaction بيترجع: البيع بيعمل فواتير، والفحوص اللي بعده بتعد المبيعات
+begin;
+create temp table of_t as
+  select to_char(now() at time zone 'Africa/Cairo' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI') as f,
+         to_char(now() at time zone 'Africa/Cairo' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI') as t,
+         to_char(now() at time zone 'Africa/Cairo' + interval '5 days', 'YYYY-MM-DD"T"HH24:MI') as f2,
+         to_char(now() at time zone 'Africa/Cairo' + interval '9 days', 'YYYY-MM-DD"T"HH24:MI') as t2;
+grant select on of_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 10, 'from', '%s', 'to', '%s', 'items', '[600]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'مش مسموح', 'الصيدلي مايعملش عرض');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select (ph.save_offer(jsonb_build_object('client_uuid', '77777777-0000-0000-0000-000000000001', 'name', ' عرض الشتا ', 'pct', 10,
+  'from', (select f from of_t), 'to', (select t from of_t), 'items', '[600]'::jsonb)) ->> 'id')::bigint as oid \gset
+select tst.eq((select concat_ws(' / ', o ->> 'name', o ->> 'pct', o ->> 'state', o #>> '{items,0,price}', o #>> '{items,0,after}') from ph.offer_get(:oid) o),
+              'عرض الشتا / 10.00 / running / 55.00 / 49.50', 'عرض 10٪ على الشراب (55 ← 49.50) شغال من ساعة');
+select tst.eq(ph.save_offer(jsonb_build_object('client_uuid', '77777777-0000-0000-0000-000000000001', 'name', 'x', 'pct', 50,
+  'from', (select f from of_t), 'to', (select t from of_t), 'items', '[500]'::jsonb)) ->> 'repeat', 'true', 'نفس «ابدأ» مرتين = عرض واحد');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'تاني', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[600]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'عليه عرض «عرض الشتا»', 'الصنف مايبقاش في عرضين في نفس الوقت');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 100, 'from', '%s', 'to', '%s', 'items', '[500]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'نسبة الخصم', 'نسبة 100٪ مرفوضة');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[500]'::jsonb))$$,
+  (select t from of_t), (select f from of_t)), 'بعد من تاريخ', 'الى قبل من');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[1]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'بيتكتب ساعة البيع', '«أصناف متنوعة» مايدخلش عرض');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', ' ', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[500]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'اكتب بيان العرض', 'من غير بيان');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[]'::jsonb))$$,
+  (select f from of_t), (select t from of_t)), 'مفيش أصناف', 'عرض فاضي');
+select tst.eq(jsonb_array_length(ph.offer_list('{}')), 1, '«عروض خصومات»: العرض الشغال');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.offer_list('{}')$$, 'مش مسموح', 'الكاشير مايفتحش العروض');
+select tst.eq(concat_ws(' / ', ph.pos_item('600') ->> 'offer', ph.pos_item('600') ->> 'offer_name', ph.pos_item('500') ->> 'offer'), '10.00 / عرض الشتا / 0',
+              'شاشة البيع بتعرف العرض على الشراب بس');
+select (ph.post_sale('{"client_uuid": "77777777-0000-0000-0000-000000000011", "lines": [{"item_id": 600, "packs": 2, "offer": 10}],
+  "payments": [{"method": "cash", "amount": 99}]}') ->> 'sale_id')::bigint as osale \gset
+reset role;
+select tst.eq((select concat_ws(' ', s.total, (select string_agg(distinct sl.offer_pct::text, ',') from ph.sale_lines sl where sl.sale_id = s.id))
+               from ph.sales s where s.id = :osale), '99.00 10.00', 'البيع: علبتين 110 − 10٪ = 99، والنسبة على السطر');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.post_sale('{"client_uuid": "77777777-0000-0000-0000-000000000012", "lines": [{"item_id": 600, "packs": 1, "offer": 0}],
+  "payments": [{"method": "cash", "amount": 55}]}')$$, 'العرض على', 'الشاشة حسبت من غير العرض: الدفتر بيقول');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.stop_offer(jsonb_build_object('id', :oid)) ->> 'name', 'عرض الشتا', '«إيقاف العرض»');
+select tst.fails(format($$select ph.stop_offer('{"id": %s}')$$, :oid), 'قبل كده', 'ومايتوقفش مرتين');
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('id', %s, 'name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[600]'::jsonb))$$,
+  :oid, (select f from of_t), (select t from of_t)), 'اتوقف', 'العرض اللي اتوقف مايتعدّلش');
+select tst.eq(ph.pos_item('600') ->> 'offer', '0', 'وبعد الإيقاف الشراب بسعره');
+select tst.eq(ph.post_sale('{"client_uuid": "77777777-0000-0000-0000-000000000013", "lines": [{"item_id": 600, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 55}]}') ->> 'total', '55.00', 'والبيع بالسعر كامل');
+select (ph.save_offer(jsonb_build_object('name', 'عرض جاي', 'pct', 20, 'from', (select f2 from of_t), 'to', (select t2 from of_t), 'items', '[600, 500]'::jsonb)) ->> 'id')::bigint as oid2 \gset
+select tst.eq((select string_agg(x ->> 'state', ',' order by x ->> 'name') from jsonb_array_elements(ph.offer_list('{}')) x), 'soon',
+              'العرض اللي لسه هيبدأ في القايمة، واللي اتوقف لأ');
+select tst.eq((select string_agg(x ->> 'state', ',') from jsonb_array_elements(ph.offer_list('{"old": true}')) x), 'stopped', 'واللي اتوقف في «اللي خلصت»');
+select tst.eq(ph.pos_item('500') ->> 'offer', '0', 'العرض اللي لسه مابدأش مالوش أثر دلوقتي');
+select ph.save_offer(jsonb_build_object('id', :oid2, 'name', 'عرض جاي', 'pct', 20, 'from', (select f from of_t), 'to', (select t2 from of_t), 'items', '[600]'::jsonb));
+select tst.eq((select concat_ws(' / ', o ->> 'state', jsonb_array_length(o -> 'items'), o #>> '{items,0,after}') from ph.offer_get(:oid2) o), 'running / 1 / 44.00',
+              'التعديل: بدأ من دلوقتي على صنف واحد (55 ← 44)');
+reset role;
+-- تسليم حجز صنفه عليه عرض: الفاتورة بالعرض والكاش بقيمتها
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select (ph.save_reservation('{"customer_name": "زبون العرض", "lines": [{"item_id": 600, "packs": 1}]}') ->> 'id')::bigint as orid \gset
+select tst.eq((select concat_ws(' ', d ->> 'total', d ->> 'collect') from ph.deliver_reservation(jsonb_build_object('id', :orid)) d), '44.00 44.00',
+              'تسليم حجز علبة عليها عرض 20٪: الفاتورة 44');
+select tst.fails($$select * from ph.offers$$, 'permission denied', 'جدول العروض مقفول (من الدوال بس)');
+reset role;
+rollback;
+
 -- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');

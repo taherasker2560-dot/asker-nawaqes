@@ -1245,3 +1245,56 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 @media (max-width: 700px) {
   .rs-dep { flex: 1 1 120px; }
 }
+/* «عروض وتخفيضات» (offers.js، 2026-12-09): القايمة بتابين، والعرض: البيان والنسبة والمدة فوق وجدول الأصناف بالسعر بعد الخصم */
+.ag-win[data-kind="offers"] { max-width: 1100px; }
+.of-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.of-tabs button { padding: 7px 16px; border: 1px solid var(--line); border-radius: 12px; background: #f6f9fb; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.of-tabs button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.of-list { max-height: max(220px, calc(100vh - 420px)); height: max(220px, calc(100vh - 420px)); }
+.of-list:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.of-list th.of-p { width: 96px; } .of-list th.of-d { width: 150px; }
+.of-list th:nth-child(n+2), .of-list td:nth-child(n+2) { text-align: center; }
+.of-list tbody tr[data-k] { cursor: pointer; }
+.of-rows tr.on { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+.of-empty { margin: 14px 0 0; text-align: center; }
+.of-empty:empty { display: none; }
+.of-st { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.of-st.of-running { background: #e8f5ee; color: #1d6b43; }
+.of-st.of-soon { background: var(--accent-soft); color: var(--accent-ink); }
+.of-st.of-ended, .of-st.of-stopped { background: #f3f4f6; color: var(--muted); }
+.of-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.of-top .sa-f { margin-top: 0; }
+.of-name { flex: 1 1 260px; }
+.of-name .mic-row { display: flex; }
+.of-pct { flex: 0 1 120px; }
+.of-dt { flex: 0 1 150px; }
+.of-tm { flex: 0 1 110px; }
+.of-top input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fff; }
+.of-top input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.of-top input:disabled { background: #f6f9fb; color: var(--ink); }
+.of-pct input { font-size: 17px; font-weight: 700; text-align: center; }
+.of-state { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.of-grid { max-height: max(200px, calc(100vh - 470px)); height: max(200px, calc(100vh - 470px)); }
+.of-grid th.of-n { width: 40px; } .of-grid th.of-c { width: 110px; } .of-grid th.of-p { width: 104px; } .of-grid th.of-x { width: 40px; }
+.of-grid th, .of-grid td { text-align: center; }
+.of-grid th:nth-child(3), .of-grid td:nth-child(3) { text-align: right; }
+.of-grid tbody tr[data-k] { cursor: pointer; }
+.of-grid td.of-after { font-weight: 700; color: var(--accent-ink); }
+.of-entry td { background: #f6f9fb; }
+.of-entry .mic-row { display: flex; }
+.of-entry input { width: 100%; padding: 7px 10px; border: 1px dashed var(--accent); border-radius: 10px; font: inherit; background: #fff; }
+.of-entry input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-style: solid; }
+/* شاشة البيع: نسبة العرض في عمود «خصم» وسطر العرض في المربع المنقّط */
+.sa-off { color: #1d6b43; font-weight: 700; }
+.sa-offer { padding: 1px 10px; border-radius: 999px; background: #e8f5ee; color: #1d6b43; font-weight: 600; }
+@media (max-width: 700px) {
+  .of-list table { table-layout: fixed; }
+  .of-list th.of-d, .of-list td:nth-child(3), .of-list td:nth-child(4), .of-list th:nth-child(5), .of-list td:nth-child(5) { display: none; }
+  .of-list th.of-p { width: 70px; }
+  .of-pct { flex: 1 1 90px; } .of-dt { flex: 1 1 130px; } .of-tm { flex: 1 1 90px; }
+  .of-grid table { table-layout: fixed; }
+  .of-grid th:nth-child(1), .of-grid td:nth-child(1) { display: none; }
+  .of-grid th, .of-grid td { padding: 5px 2px; font-size: 12px; overflow-wrap: anywhere; }
+  .of-grid th { white-space: normal; }
+  .of-grid th.of-c { width: 54px; } .of-grid th.of-p { width: 60px; } .of-grid th.of-x { width: 28px; }
+}
