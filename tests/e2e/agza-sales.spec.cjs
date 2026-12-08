@@ -138,6 +138,42 @@ function fakeBooks(){
     await nRows(3);r=await rows();assert.deepEqual([r[2][1],r[2][9]],['1','7.50']);
     await totalIs('40.00');
 
+    // شكل فارما فلاي (طلبه 2026-12-08): الجدول من الشمال لليمين (م على الشمال والمجموع على اليمين)، مربع الصنف على الشمال والإجمالي
+    // وضريبة القيمة المضافة على اليمين، «مبيعات» فوق على الشمال، وراس الشباك اللي شغال فيه بلون البرنامج
+    const box=s=>page.$eval(s,e=>{const r=e.getBoundingClientRect();return {x:r.x,r:r.right}});
+    assert.equal(await page.$eval('.sa-grid table',t=>getComputedStyle(t).direction),'ltr');
+    assert.ok((await box('.sa-grid thead th:first-child')).x<(await box('.sa-grid thead th:last-child')).x,'م على الشمال');
+    assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
+    assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
+    assert.equal(await page.textContent('.sa-vat output'),'0.00');
+    assert.equal(await page.$eval('.ag-win > .ag-win-bar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)');
+    const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
+    // «خيارات»: كل اللي الشاشة بتعمله بمفتاحه، وEsc يقفل
+    await page.click('[data-opts]');await pop('opts');
+    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/خصم.*F2[\s\S]*إلغاء العملية.*Shift\+X/);
+    assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق');
+    await page.keyboard.press('Escape');await noPop();
+    // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
+    await page.keyboard.press('F2');await pop('disc');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="disc"] [data-quick]',b=>b.map(x=>x.textContent.replace(/\s+/g,''))),['خصم½Q','خصم1W','خصم2E','خصم3R','زوّد½A','زوّد1S','زوّد2D','زوّد3F']);
+    await page.keyboard.press('KeyE');await noPop();await totalIs('38.00');
+    await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('KeyA');await noPop();
+    await totalIs('40.50');assert.match(await page.textContent('.sa-sub'),/زيادة\s*0\.50\s*على\s*40\.00/);
+    // Z = «تقريب لـ5» لتحت: 40.50 ← 40.00 (الزيادة اتشالت)
+    await page.keyboard.press('F2');await pop('disc');
+    assert.match(await page.textContent('.sa-pop[data-name="disc"] .sa-round'),/تقريب لـ\s*40\.00[\s\S]*تقريب لـ\s*45\.00/);
+    await page.keyboard.press('KeyZ');await noPop();await totalIs('40.00');assert.equal(await page.textContent('.sa-sub'),'');
+    // دبل كليك على زرار: دوسة واحدة، والتانية ماتنزلش على الفاتورة (مايفتحش «تغيير الكمية»)
+    await page.keyboard.press('F2');await pop('disc');await page.dblclick('.sa-pop[data-name="disc"] [data-quick="50"]');
+    await totalIs('39.50');await page.waitForTimeout(300);assert.equal(await page.$('.sa-pop'),null,'مفيش شباك اتفتح من الدوسة التانية');
+    await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('KeyZ');await noPop();await totalIs('35.00');   // 39.50 ← 35.00 (خصم 4.50 كمان)
+    await page.keyboard.press('F2');await pop('disc');await page.fill('.sa-pop[data-name="disc"] [data-am]','0');await page.keyboard.press('Enter');await noPop();await totalIs('40.00');
+    // S (حفظ) بيفتح «مبيعات نقدية»: نفس الحرف لو اتداس تاني على طول مايدوسش «زوّد 1» اللي جوه
+    await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');
+    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'40.00');
+    assert.ok(await page.$('.sa-pop[data-name="cash"] [data-extra]'),'«[F2] Extra» زي فارما فلاي');
+    await page.keyboard.press('Escape');await noPop();
+
     // F2 خصم: Enter من النسبة الفاضية يروح للقيمة، 1 جنيه
     await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('Enter');
     await page.keyboard.type('1');await page.keyboard.press('Enter');await noPop();
@@ -148,6 +184,12 @@ function fakeBooks(){
     // C نقدي: المدفوع جاهز بالإجمالي ومتعلّم، 50 ← الباقي 11؛ Enter يحفظ، والفاتورة اللي اتبعتت = حساب الدفتر
     await page.keyboard.press('KeyC');await pop('cash');
     assert.equal(await page.inputValue('[data-paid]'),'39.00');
+    // جوه النقدي الزرار بيتعلّم ودوسته التانية بترجّعه، والمدفوع بيمشي مع القيمة لحد ما يتكتب فيه. اللي الزرار اختاره بيبدّل الخصم اللي
+    // كان (زي كاشير السيستم): «زوّد ½» = 40.00 + 0.50
+    await page.keyboard.press('KeyA');
+    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'40.50');assert.equal(await page.inputValue('[data-paid]'),'40.50');
+    await page.keyboard.press('KeyA');
+    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'39.00');assert.equal(await page.inputValue('[data-paid]'),'39.00');
     await page.keyboard.type('50');
     assert.equal(await page.textContent('[data-rest]'),'11.00');
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-cash-1366.png')});

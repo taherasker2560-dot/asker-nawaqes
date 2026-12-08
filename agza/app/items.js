@@ -45,7 +45,7 @@
         '<span class="it-count">عدد أصناف نتيجة البحث <output id="itCount">0</output></span>' +
         '<button type="button" class="it-btn it-soft" data-act="count">جرد الصنف <kbd>[F6]</kbd></button>' +
       '</div>' +
-      '<p class="it-hint">اكتب جزء من اسم الصنف للبحث عنه، وEnter. للبحث بالباركود الدولي ادخل علامة @ ثم الباركود. Enter مرة تانية تفتح كارت الصنف.</p>' +
+      '<p class="it-hint">اكتب حروف من اسم الصنف: الأصناف القريبة بتظهر وانت بتكتب (اللي بتبدأ بيها الأول). الأسهم تختار، وEnter يفتح كارت الصنف. للبحث بالباركود الدولي ادخل علامة @ ثم الباركود.</p>' +
       '<div class="it-gridwrap"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody id="itRows"></tbody></table></div>' +
       '<p id="itMsg" class="it-msg" role="status"></p><div id="itAsk"></div>' +
       '<div class="it-bottom">' +
@@ -75,8 +75,12 @@
   function fetchRows(q) {
     if (q.charAt(0) === '@') return byBarcode(clean(q.slice(1)));
     var ts = terms(q);
-    var and = ts.length ? '&and=' + encodeURIComponent('(' + ts.map(function (t) { return 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)'; }).join(',') + ')') : '';
-    var byName = ui.call('/v_item_list?select=' + COLS + (st.old ? '' : '&active=eq.true') + and + '&order=name_en.asc&limit=' + (MAX + 1));
+    var list = function (first) {   // first: الكلمة الأولى في أول الاسم (زي فارما فلاي)، وإلا في أي حتة
+      var and = ts.length ? '&and=' + encodeURIComponent('(' + ts.map(function (t, i) { var a = first && !i ? '' : '*'; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; }).join(',') + ')') : '';
+      return ui.call('/v_item_list?select=' + COLS + (st.old ? '' : '&active=eq.true') + and + '&order=name_en.asc&limit=' + (MAX + 1));
+    };
+    // الأسماء اللي بتبدأ باللي اتكتب الأول، وبعدها اللي فيها الكلام في النص
+    var byName = ts.length ? Promise.all([list(true), list(false)]).then(function (r) { return merge(r).slice(0, MAX + 1); }) : list(false);
     var num = digits(q).replace(/\s+/g, '');
     if (/^\d{1,9}$/.test(num)) {      // رقم: كود الصنف الأول، والباركود لو طويل (الاسكانر بيكتب رقم وEnter)
       var code = ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(num));
@@ -87,9 +91,10 @@
   }
   function search(q) {
     q = (q == null ? $q('itQ').value : q).trim();
-    st.q = q; st.sel = -1;
+    clearTimeout(st.timer);
+    st.q = q; st.sel = -1; st.entered = false;
     var token = ++st.seq;
-    if (!q) { st.rows = []; renderRows(); msg('اكتب اسم الصنف أو جزء منه، وبعدين Enter'); return Promise.resolve(); }
+    if (!q) { st.rows = []; renderRows(); msg('اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب'); return Promise.resolve(); }
     msg('بدوّر…');
     return fetchRows(q).then(function (rows) {
       if (token !== st.seq) return;
@@ -111,6 +116,7 @@
   }
   function moveSel(d) {
     if (!st.rows.length) return;
+    st.entered = true;
     st.sel = Math.max(0, Math.min(Math.min(st.rows.length, MAX) - 1, (st.sel < 0 ? 0 : st.sel + d)));
     Array.prototype.forEach.call($q('itRows').children, function (tr, i) { tr.classList.toggle('sel', i === st.sel); });
     var tr = $q('itRows').children[st.sel];
@@ -398,7 +404,7 @@
 
   window.AgzaScreens.items = function (u) {
     ui = u;
-    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, card: null };
+    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, card: null, timer: 0, entered: false };
     u.openWindow('الأصناف', listHtml(), 'items');
     var b = u.body();
     b.addEventListener('click', onClick);
@@ -411,7 +417,13 @@
     });
     var q = b.querySelector('#itQ'); q.focus();
     q.addEventListener('change', function (e) { if (!e.isTrusted) search(); });   // خلص كلامه في المايك: البحث يبدأ لوحده
-    msg('اكتب اسم الصنف أو جزء منه، وبعدين Enter');
+    // زي فارما فلاي (طلبه 2026-12-08: «لما بكتب اسم الصنف ما بيظهرليش الأصناف اللي قريبة من الحروف»): القايمة بتتحدّث وهو بيكتب
+    q.addEventListener('input', function () {
+      clearTimeout(st.timer);
+      st.entered = false;
+      st.timer = setTimeout(function () { if (q.value.trim() !== st.q) search(); }, 220);
+    });
+    msg('اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
   };
 
   // الكيبورد (نفس اختصارات فارما فلاي): قبل معالج agza.js العام، ولأن الشباك المفتوح بس
@@ -434,8 +446,10 @@
     else if (k === 'ArrowDown') { moveSel(1); stop(); }
     else if (k === 'ArrowUp') { moveSel(-1); stop(); }
     else if (k === 'Enter' && e.target && e.target.id === 'itQ') {
-      // Enter: بحث لو الكلام اتغيّر، ولو هو هو يفتح كارت الصنف المعلّم
-      if (e.target.value.trim() !== st.q || !selected()) search(); else openCard(selected().id);
+      // Enter: بحث لو الكلام اتغيّر (أو البحث لسه مابدأش)؛ ولو القايمة ظاهرة: صنف واحد أو اختار بالأسهم = كارته، وإلا أول Enter بيدخل القايمة
+      if (e.target.value.trim() !== st.q || !selected()) search().then(function () { st.entered = true; });   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
+      else if (st.entered || st.rows.length === 1) openCard(selected().id);
+      else { st.entered = true; msg('Enter تاني يفتح كارت الصنف المعلّم، أو الأسهم تختار'); }
       stop();
     }
   }, true);

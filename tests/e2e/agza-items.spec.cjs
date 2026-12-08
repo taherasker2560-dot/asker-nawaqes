@@ -47,8 +47,8 @@ function fakeBooks(){
       else if(idsOf(id))rows=rows.filter(i=>idsOf(id).includes(i.id));
       if(sp.get('active')==='eq.true')rows=rows.filter(i=>i.active);
       const and=sp.get('and');
-      if(and){const ts=[...and.matchAll(/name_en\.ilike\.\*(.*?)\*/g)].map(x=>x[1].toLowerCase());
-        rows=rows.filter(i=>ts.every(t=>i.name_en.toLowerCase().includes(t)||(i.name_ar||'').toLowerCase().includes(t)))}
+      if(and){const ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*)]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));   // «*t*» في أي حتة، «t*» أول الاسم
+        rows=rows.filter(i=>ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))))}
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
       return json(200,rows.slice(0,Number(sp.get('limit')||1000)).map(listRow));
     }
@@ -111,6 +111,17 @@ function fakeBooks(){
     assert.match(await page.textContent('.it-top'),/بحث \[F2\]/);assert.match(await page.textContent('.it-top'),/جرد الصنف \[F6\]/);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'itQ');
     assert.equal(await count(),'0');
+    // زي فارما فلاي (طلبه 2026-12-08): القايمة بتظهر وهو بيكتب، من غير Enter، والجدول من الشمال لليمين
+    await page.type('#itQ','democ',{delay:40});
+    await page.waitForFunction(()=>[...document.querySelectorAll('#itRows tr td:first-child')].map(x=>x.textContent).join(',')==='101,102');
+    assert.equal(await page.$eval('.it-grid',t=>getComputedStyle(t).direction),'ltr');
+    assert.ok(await page.$eval('.it-grid',t=>{const h=t.querySelectorAll('th');return h[0].getBoundingClientRect().x<h[3].getBoundingClientRect().x}),'الكود على الشمال');
+    // Enter على قايمة ظهرت وهو بيكتب: الأولى بتدخل القايمة، والتانية تفتح الكارت
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/Enter تاني/.test(document.getElementById('itMsg').textContent));
+    assert.equal(await page.$('.it-card'),null,'أول Enter مافتحش الكارت');
+    await page.fill('#itQ','');
+    await page.waitForFunction(()=>document.getElementById('itCount').textContent==='0');
 
     // البحث بالاسم الإنجليزي وجزء من الكلمة، والملغى مش بيظهر، والعدد
     await page.fill('#itQ','demo');await page.keyboard.press('Enter');
@@ -129,6 +140,7 @@ function fakeBooks(){
     await page.check('#itOld');
     await page.waitForFunction(()=>document.getElementById('itCount').textContent==='2');
     assert.match(await page.textContent('#itRows tr.off'),/ملغى/);
+    assert.deepEqual((await rows()).map(x=>x.code),['103','104'],'اللي بيبدأ بالكلمة الأول (SAMPLEZINC) قبل اللي فيها في النص (OLD SAMPLE)');
     await page.uncheck('#itOld');
     await page.waitForFunction(()=>document.getElementById('itCount').textContent==='1');
     // الكود، والباركود بـ @، ومفيش نتيجة
