@@ -216,7 +216,9 @@
     return { call: call, esc: esc, num: num, when: when, session: session, openWindow: openWindow, closeWindow: closeWindow,
       body: function () { return $('windows').querySelector('.ag-win-body'); },
       win: function () { return $('windows').querySelector('.ag-win'); },
-      drag: draggable, place: place };
+      drag: draggable, place: place,
+      // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية»)، بنفس صلاحيات القايمة
+      go: function (key) { var it = keys[String(key).toLowerCase()]; if (!it) return false; closeMenus(); run(it); return true; } };
   }
 
   // الشبابيك بتتحرك زي فارما فلاي (طلبه 2026-12-08: «شاشات متحركة زي فارما فلاي»): الشباك بيتسحب من شريط العنوان بالماوس،

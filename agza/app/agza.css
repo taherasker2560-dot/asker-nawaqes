@@ -226,6 +226,20 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); text-align: right; }
 .sa-menu button:hover, .sa-menu button:focus { background: var(--accent-soft); border-color: var(--accent); outline: none; }
 .sa-menu kbd { color: var(--accent-ink); font-weight: 700; }
+.sa-menu button:disabled { color: var(--muted); background: #f7f9fa; cursor: default; }
+.sa-menu hr { border: 0; border-top: 1px dashed var(--line); margin: 6px 0; }
+/* الصلاحية القريبة (3 شهور أو أقل) في خانتها، والجدول الأصفر «يوجد تاريخ صلاحية يجب بيعه قبل التاريخ المدخل» */
+.sa-rows td.sa-soon { color: #b45309; font-weight: 700; }
+.sa-early { margin: 8px 0; max-height: 220px; }
+.sa-early table { background: #fff8db; }
+.sa-early th { background: #fde68a; }
+.sa-list td.sa-sup { color: var(--muted); font-size: 13px; }
+.sa-held { margin-bottom: 6px; max-height: 320px; }
+/* «بدايل الصنف» (Alt+B): الزرار في مربع الصنف والشباك */
+.sa-facts .sa-subs-btn { padding: 0 6px; border: 1.5px solid var(--accent); border-radius: 10px; background: var(--accent-soft); text-decoration: none; font-weight: 700; }
+.sa-facts .sa-subs-btn kbd { color: var(--muted); font-size: 11px; }
+.sa-subs { margin: 8px 0 6px; max-height: 320px; }
+.sa-pop[data-name="exp"] .sa-acts { margin-top: 8px; }
 /* الأزرار السريعة في الخصم (F2) والنقدي (C): «خصم» ½ 1 2 3 و«زوّد» ½ 1 2 3 و«تقريب لـ5» (زي كاشير السيستم) */
 .sa-quick { margin: 10px 0 0; }
 .sa-quick > div { display: flex; gap: 6px; margin-bottom: 6px; }
@@ -313,7 +327,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-line { display: flex; align-items: center; gap: 8px; }
 .sa-line label { font-weight: 700; color: var(--muted); }
 .sa-line input { flex: 1; }
-.sa-mid.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+.sa-mid.on, .sa-byp.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .sa-count { min-height: 1.2em; margin: 8px 2px; font-size: 13px; color: var(--muted); }
 .sa-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 .sa-list tbody tr { cursor: default; }

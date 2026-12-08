@@ -17,7 +17,8 @@ const ITEMS=[
 function fakeBooks(){
   const db={calls:[],pages:[1,2,3,4,5,6].map(n=>({page:n,name:'صفحة '+n})),items:[{page:1,row:0,col:0,item_id:101,label:'زرار ألفا'},{page:1,row:0,col:5,item_id:102,label:null},{page:2,row:1,col:1,item_id:103,label:'جاما'}]};
   const grid=()=>({pages:db.pages,items:db.items.map(q=>{const i=ITEMS.find(x=>x.id===q.item_id);return {page:q.page,row:q.row,col:q.col,item_id:q.item_id,label:q.label||i.name_en,name_en:i.name_en,price:i.public_price,active:i.active}})});
-  const pos=i=>i&&{id:i.id,name_en:i.name_en,name_ar:i.name_ar,pack_parts:i.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:i.public_price,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,needs_rx:false,active:i.active,onhand:i.onhand_units,batches:[]};
+  const pos=i=>i&&{id:i.id,name_en:i.name_en,name_ar:i.name_ar,pack_parts:i.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:i.public_price,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,needs_rx:false,active:i.active,onhand:i.onhand_units,
+    batches:i.onhand_units>0?[{batch_id:i.id*10,expiry:'2027-06-30',qty:i.onhand_units}]:[]};   // الموجود على تشغيلة واحدة (من غير رصيد = البيع بيسأل)
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
@@ -158,6 +159,9 @@ function fakeBooks(){
     await page.keyboard.press('Digit2');
     await page.click('.sa-pop[data-name="quick"] .qk-cell[data-r="1"][data-c="1"]');
     await page.waitForFunction(()=>/TEST GAMMA PACK/.test(document.querySelector('.sa-rows').textContent));
+    // الصنف ده مالوش رصيد: البيع بيسأل زي فارما فلاي، و«نعم» يكمّل
+    await page.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await page.textContent('.sa-qtext'),/لا يوجد رصيد مسجل لهذا الصنف/);
+    await page.keyboard.press('KeyY');await page.waitForSelector('.sa-pop',{state:'detached'});
     assert.equal(await page.locator('.sa-pop').count(),0);
     assert.equal(await page.inputValue('#saCode'),'','مفيش حروف نزلت في خانة الكود');
     await ctx.close();
