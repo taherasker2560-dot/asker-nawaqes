@@ -144,10 +144,28 @@
     box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
     box.querySelector('[data-ask="no"]').focus();
   }
+  // زي فارما فلاي: الصنف اللي اتباع أو اتشرى أو ليه أي حركة مابيتلغيش من «حذف»
+  // («هذاالصنف لا يمكن الغائه حيث تم استخدامه فى المبيعات / المشتريات / البرنامج»)؛ اللي مالوش حركة بيسأل «متأكد من الغاء هذا الصنف؟»
+  function usedIn(id) {
+    var one = function (types) {
+      return ui.call('/v_item_card?item_id=eq.' + Number(id) + (types ? '&doc_type=in.(' + types + ')' : '') + '&select=doc_type&limit=1').then(function (r) { return !!(r && r.length); });
+    };
+    return one('sale,sale_return').then(function (s) {
+      if (s) return 'المبيعات';
+      return one('purchase,purchase_return').then(function (p) { return p ? 'المشتريات' : one('').then(function (a) { return a ? 'البرنامج' : ''; }); });
+    });
+  }
   function deleteItem() {
     var r = selected();
     if (!r) { msg('اختار صنف من القايمة الأول', true); return; }
-    askList('الصنف «' + r.name_en + '» هيتلغى: ما يظهرش في البحث ولا البيع، وحركاته القديمة بتفضل. تكمّل؟', function () {
+    if (!r.active) { msg('الصنف ده ملغى فعلًا', true); return; }
+    usedIn(r.id).then(function (where) {
+      if (where) { msg('هذاالصنف لا يمكن الغائه حيث تم استخدامه فى ' + where + '. لو مش هتستعمله تاني: علّم «أرشيفي» من «خيارات [F4]» في كارته', true); return; }
+      confirmDelete(r);
+    }).catch(function (e) { msg(err(e), true); });
+  }
+  function confirmDelete(r) {
+    askList('متأكد من الغاء هذا الصنف؟ («' + r.name_en + '»: ما يظهرش في البحث ولا البيع)', function () {
       ui.call('/items?id=eq.' + Number(r.id), { method: 'PATCH', body: { active: false }, headers: { Prefer: 'return=representation' } })
         .then(function (rows) {
           if (!rows || !rows.length) throw new Error('مفيش صلاحية تلغي أصناف');
@@ -172,7 +190,15 @@
       is_fridge: !!r.is_fridge, track_stock: r.track_stock !== false, variable_price: !!r.variable_price, active: r.active !== false,
       // «نواقص و باركود [F3]» زي فارما فلاي: اليومية (كل الشركات) والعامة وحقيبة مورد، وحد الطلب بالعلب، وملاحظات التقرير
       reorder_visible: !!r.reorder_visible, reorder_general: !!r.reorder_general, bag_on: r.bag_id != null, bag_id: r.bag_id == null ? '' : String(r.bag_id),
-      min_stock: r.min_stock ? String(Number(r.min_stock)) : '', reorder_note: r.reorder_note || '' };
+      min_stock: r.min_stock ? String(Number(r.min_stock)) : '', reorder_note: r.reorder_note || '',
+      // خانات فارما فلاي (2026-12-09): الرف والدرج، أقصى حد وحجم الطلب، التنبيه قبل الصلاحية، حظر البيع
+      rack: r.rack == null ? '' : String(r.rack), drawer: r.drawer == null ? '' : String(r.drawer),
+      max_stock: r.max_stock ? String(Number(r.max_stock)) : '', order_size: r.order_size ? String(Number(r.order_size)) : '',
+      expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked };
+  }
+  function numBox(k, label, v, whole) {   // whole: رقم صحيح (الرف والدرج والشهور)، وإلا علب بكسور
+    return '<label class="it-f">' + label + '<input class="it-num" data-f="' + k + '" inputmode="' + (whole ? 'numeric' : 'decimal') + '" dir="ltr" value="' + esc(v) + '"' +
+      (whole ? '' : ' placeholder="0"') + ' autocomplete="off"></label>';
   }
   function cardHtml(c, cs, ss) {
     var f = c.form;
@@ -186,7 +212,8 @@
     return '<div class="it-card">' +
       '<div class="it-cardbar"><b>بيانات صنف</b><button type="button" class="ag-close" data-c="exit" aria-label="خروج">×</button></div>' +
       '<div class="it-idrow">' + (c.id ? M.pic(c.id, 'big') : '') + '<label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr" readonly value="' + esc(c.id || 'تلقائي') + '"></label>' +
-        '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label></div>' +
+        '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label>' +
+        '<button type="button" class="it-btn it-soft it-oldname" data-c="oldname"' + (c.nameOld ? '' : ' hidden') + '>الرجوع للاسم القديم</button></div>' +
       '<div class="it-tabs" role="tablist">' + TABS.map(function (t, i) {
         return '<button type="button" role="tab" class="it-tab' + (i === c.tab ? ' on' : '') + '" data-tab="' + i + '">' + t + ' <kbd>[F' + (i + 2) + ']</kbd></button>';
       }).join('') + '</div>' +
@@ -194,7 +221,9 @@
         '<label class="it-f">الاسم التفصيلي (بالعربي)<input data-f="name_ar" maxlength="250" value="' + esc(f.name_ar) + '" autocomplete="off"></label>' +
         '<label class="it-f">فئة التصنيف<select data-f="category_id">' + opts + '</select></label>' +
         '<div class="it-row"><label class="it-f">سعر البيع<input class="it-num it-lcd" data-f="public_price" inputmode="decimal" dir="ltr" value="' + esc(f.public_price) + '" autocomplete="off"></label>' +
-          '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label></div>' +
+          '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label>' +
+          (c.id ? '<button type="button" class="it-btn it-soft it-oldprice" data-c="oldprice">الرجوع لسعر البيع القديم</button>' : '') + '</div>' +
+        '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + '</div>' +
         '<p class="ag-muted it-note">نوع الصنف والمورد والضريبة وسعر التكلفة ونسب الخصم: بتتضاف مع شاشة المشتريات.</p></div>' +
       '<div class="it-pane" data-pane="1"' + (c.tab === 1 ? '' : ' hidden') + '>' +
         '<div class="it-f">الباركود الدولي (أكتر من واحد)</div><ul class="it-bars" id="itBars"></ul>' +
@@ -204,14 +233,16 @@
           '<div class="it-row it-bagrow">' + chk('bag_on', 'اظهار بنواقص مورد', f.bag_on) +
             '<label class="it-f">المورد<select data-f="bag_id"' + (f.bag_on ? '' : ' disabled') + '>' + sopts + '</select></label></div>' +
           '<div class="it-row"><label class="it-f">حد الطلب (علب)<input class="it-num" data-f="min_stock" inputmode="decimal" dir="ltr" value="' + esc(f.min_stock) + '" placeholder="0" autocomplete="off"></label>' +
-            '<label class="it-f it-grow">ملاحظات النواقص<input data-f="reorder_note" maxlength="200" dir="auto" value="' + esc(f.reorder_note) + '" autocomplete="off"></label></div></div>' +
-        '<p class="ag-muted it-note">اقصى حد للمخزون، وحجم كل طلب، والتنبيه قبل انتهاء الصلاحية بكام شهر: لسه.</p></div>' +
+            '<label class="it-f it-grow">ملاحظات النواقص<input data-f="reorder_note" maxlength="200" dir="auto" value="' + esc(f.reorder_note) + '" autocomplete="off"></label></div>' +
+          '<div class="it-row">' + numBox('max_stock', 'اقصى حد للمخزون (علب)', f.max_stock) + numBox('order_size', 'حجم كل طلب (علب)', f.order_size) + '</div>' +
+          '<div class="it-row">' + numBox('expiry_alert_months', 'اظهار هذا الصنف بتقرير انتهاء الصلاحية قبل تاريخه بكام شهر؟', f.expiry_alert_months, true) + '</div></div></div>' +
       '<div class="it-pane" data-pane="2"' + (c.tab === 2 ? '' : ' hidden') + '>' +
         chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
-        chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
+        chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
+        chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button></div>' +
-        '<p class="ag-muted it-note">اللواصق والمواد الفعالة وجرد الصنف: بتتضاف مع شاشاتها.</p></div>' +
+        '<p class="ag-muted it-note">اللواصق والمواد الفعالة: لسه. جرد الصنف: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
@@ -236,8 +267,15 @@
     var ms = parseNum(f.min_stock);
     if (ms != null && (!isFinite(ms) || ms < 0 || ms > 100000)) { showTab(1); return 'حد الطلب رقم من صفر وطالع (بالعلب)'; }
     if (f.bag_on && !f.bag_id) { showTab(1); return 'اختار المورد لـ«اظهار بنواقص مورد»'; }
+    var whole = function (k, lo, hi) { var n = parseNum(f[k]); return n == null || (isFinite(n) && n === Math.floor(n) && n >= lo && n <= hi); };
+    if (!whole('rack', 1, 100000) || !whole('drawer', 1, 100000)) { showTab(0); return 'الرف والدرج أرقام صحيحة من 1 (أو سيبهم فاضيين)'; }
+    var mx = parseNum(f.max_stock), os = parseNum(f.order_size);
+    if ((mx != null && (!isFinite(mx) || mx < 0 || mx > 100000)) || (os != null && (!isFinite(os) || os < 0 || os > 100000))) { showTab(1); return 'اقصى حد للمخزون وحجم كل طلب أرقام من صفر وطالع (بالعلب)'; }
+    if (!whole('expiry_alert_months', 1, 60)) { showTab(1); return 'التنبيه قبل انتهاء الصلاحية: عدد شهور من 1 لـ 60 (أو سيبه فاضي)'; }
     return '';
   }
+  function intOrNull(s) { var n = parseNum(s); return n == null || !isFinite(n) ? null : n; }
+  function packs(s) { var n = parseNum(s); return n == null || !isFinite(n) ? 0 : Math.round(n * 100) / 100; }
   function body(f) {
     var pr = parseNum(f.public_price), ms = parseNum(f.min_stock);
     return { name_en: f.name_en.trim(), name_ar: f.name_ar.trim() || null, category_id: f.category_id === '' ? null : Number(f.category_id),
@@ -246,7 +284,9 @@
       // العامة مابتظهرش في غيرها (زي تقرير النواقص)
       reorder_general: !!f.reorder_general, reorder_visible: !!f.reorder_visible && !f.reorder_general,
       bag_id: f.bag_on && f.bag_id ? Number(f.bag_id) : null, min_stock: ms == null || !isFinite(ms) ? 0 : Math.round(ms * 100) / 100,
-      reorder_note: String(f.reorder_note || '').trim() || null };
+      reorder_note: String(f.reorder_note || '').trim() || null,
+      rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
+      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked };
   }
   function changed(f, o) {
     var n = body(f), a = body(o), d = {}, any = false;
@@ -310,10 +350,13 @@
     var row = id ? ui.call('/items?id=eq.' + Number(id) + '&select=*') : Promise.resolve([preset || {}]);
     var bars = id ? ui.call('/item_barcodes?item_id=eq.' + Number(id) + '&select=barcode&order=barcode.asc') : Promise.resolve([]);
     var parts = id ? ui.call('/item_contents?master_item_id=eq.' + Number(id) + '&select=item_id,qty_units') : Promise.resolve([]);
-    Promise.all([cats(), row, bars, parts, sups()]).then(function (a) {
+    var have = id ? ui.call('/v_item_list?select=onhand_units&id=eq.' + Number(id)).catch(function () { return []; }) : Promise.resolve([]);
+    Promise.all([cats(), row, bars, parts, sups(), have]).then(function (a) {
       if (st.card !== c) return;
       var r = a[1] && a[1][0];
       if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
+      c.nameOld = id && r.name_old && r.name_old !== r.name_en ? r.name_old : '';
+      c.onhand = a[5] && a[5][0] ? Number(a[5][0].onhand_units) || 0 : 0;
       c.form = fromRow(r);
       c.orig = id ? fromRow(r) : fromRow({});   // الجديد: الأصل فاضي، فأي بيانات (حتى المنسوخة) بتتحسب تغيير
       c.bars = (a[2] || []).map(function (x) { return x.barcode; }); c.origBars = c.bars.slice();
@@ -352,12 +395,31 @@
     var f = readForm(), bad = validate(f);
     if (bad) { cmsg(bad, true); return; }
     var d = c.id ? changed(f, c.orig) : body(f);
+    // زي فارما فلاي: «لا يمكنك تغيير عدد الاجزاء بالعبوة بسبب وجود رصيد اجزاء للصنف» (الرصيد فيه علبة مفتوحة)
+    var oldParts = Number(c.orig.pack_parts) || 1;
+    if (c.id && d && 'pack_parts' in d && oldParts > 1 && Math.round(Math.abs(c.onhand) * 100) % Math.round(oldParts * 100) !== 0) {
+      showTab(0); cmsg('لا يمكنك تغيير عدد الاجزاء بالعبوة بسبب وجود رصيد اجزاء للصنف', true); return;
+    }
     var oldP = c.orig.public_price === '' ? null : Number(c.orig.public_price), newP = body(f).public_price;
-    if (c.id && d && 'public_price' in d && oldP != null && !c.priceOk) {
+    // «الرجوع لسعر البيع القديم» اتسأل عنه خلاص، فمابيتسألش تاني
+    if (c.id && d && 'public_price' in d && oldP != null && !c.priceOk && newP !== c.revertPrice) {
       askCard('لقد قمت بتغيير سعر البيع للجمهور من ' + money(oldP) + ' إلى ' + money(newP) + '. حفظ السعر الجديد؟', function () { c.priceOk = true; save(); });
       return;
     }
-    c.priceOk = false; c.busy = true; cmsg('بيحفظ…');
+    // صنف جديد بنفس الاسم والسعر: «هذا الصنف مسجل بالبرنامج من قبل بنفس الاسم والسعر»
+    if (!c.id && !c.dupOk && newP != null && f.name_en.indexOf('*') < 0) {
+      c.busy = true;
+      var nm = f.name_en.trim();
+      ui.call('/items?select=id,name_en&public_price=eq.' + newP + '&name_en=ilike.' + encodeURIComponent(nm) + '&limit=20').then(function (rows) {
+        c.busy = false;
+        rows = (rows || []).filter(function (x) { return String(x.name_en || '').trim().toLowerCase() === nm.toLowerCase(); });   // % و_ في الاسم مش علامات بحث
+        if (rows.length) askCard('هذا الصنف مسجل بالبرنامج من قبل بنفس الاسم والسعر (كود ' + rows[0].id + '). تحفظه برضه؟', function () { c.dupOk = true; save(); });
+        else { c.dupOk = true; save(); }
+      }).catch(function () { c.busy = false; c.dupOk = true; save(); });
+      return;
+    }
+    c.priceOk = false; c.dupOk = false; c.busy = true; cmsg('بيحفظ…');
+    var renamed = !!(c.id && d && 'name_en' in d), prevName = c.orig.name_en;
     var itemReq;
     if (!c.id) itemReq = ui.call('/items', { method: 'POST', body: d, headers: { Prefer: 'return=representation' } });
     else if (d) itemReq = ui.call('/items?id=eq.' + Number(c.id), { method: 'PATCH', body: d, headers: { Prefer: 'return=representation' } });
@@ -377,7 +439,8 @@
       });
       return p;
     }).then(function () {
-      c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false;
+      c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
+      if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       c.wrap.querySelector('#itCode').value = c.id;
       var cp = c.wrap.querySelector('[data-c="moves"]'), cc = c.wrap.querySelector('[data-c="copy"]');
       if (cp) cp.disabled = false; if (cc) cc.disabled = false;
@@ -391,7 +454,32 @@
     var n = body(f);
     openCard(null, { name_en: f.name_en, name_ar: f.name_ar, category_id: f.category_id === '' ? null : Number(f.category_id), pack_parts: parseNum(f.pack_parts),
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
-      reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note });
+      reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
+      rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked });
+  }
+  // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
+  function oldName() {
+    var c = st.card; if (!c || !c.form) return;
+    if (!c.nameOld) { cmsg('لا يوجد اسم قديم مسجل للصنف', true); return; }
+    askCard('تم تعديل اسم هذا الصنف من قبل، واسمه القديم «' + c.nameOld + '». هل تود الرجوع للاسم القديم؟', function () {
+      var el = c.wrap.querySelector('[data-f="name_en"]'); el.value = c.nameOld; showTab(c.tab);
+      cmsg('رجع الاسم القديم: احفظ بـ F10');
+      el.focus();
+    });
+  }
+  // «الرجوع لسعر البيع القديم»: السعر اللي قبل آخر تغيير (سجل تغييرات السعر في الدفتر)
+  function oldPrice() {
+    var c = st.card; if (!c || !c.id) return;
+    ui.call('/price_changes?item_id=eq.' + Number(c.id) + '&select=old_price,new_price&order=changed_at.desc,id.desc&limit=1').then(function (r) {
+      var x = r && r[0];
+      if (!x || x.old_price == null) { cmsg('لا يوجد سعر قديم مسجل للصنف', true); return; }
+      var p = Math.round(Number(x.old_price) * 100) / 100;
+      askCard('متأكد من الرجوع لسعر البيع القديم؟ (' + money(p) + ')', function () {
+        showTab(0);
+        c.wrap.querySelector('[data-f="public_price"]').value = money(p); c.revertPrice = p;
+        cmsg('رجع سعر البيع القديم ' + money(p) + ': احفظ بـ F10');
+      });
+    }).catch(function (e) { cmsg(err(e), true); });
   }
   // «جرد الصنف [F6]»: شاشة الجرد على الصنف ده لوحده (للمالك والمدير، زي شاشة الجرد)
   function countItem() {
@@ -457,6 +545,7 @@
     var k = a.getAttribute('data-c');
     if (k === 'save') save(); else if (k === 'exit') exitCard(); else if (k === 'addbar') addBar();
     else if (k === 'moves') moves(); else if (k === 'copy') askCard('متأكد من عمل نسخة اخرى من هذا الصنف؟', copyItem);
+    else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice();
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
   function onCardChange(e) {
