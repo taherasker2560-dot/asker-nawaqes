@@ -93,7 +93,8 @@ function fakeBooks(){
       if(me!==OWNER)return json(403,{message:'مش مسموح'});
       const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
         day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep,
-        receipt_after_cash:b.receipt_after_cash,receipt_after_credit:b.receipt_after_credit,receipt_copies:b.receipt_copies,receipt_order:b.receipt_order,receipt_lines:b.receipt_lines});
+        receipt_after_cash:b.receipt_after_cash,receipt_after_credit:b.receipt_after_credit,receipt_copies:b.receipt_copies,receipt_order:b.receipt_order,receipt_lines:b.receipt_lines,
+        max_discount:b.max_discount?Number(b.max_discount):null});
       return json(200,settings(me));
     }
     if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
@@ -309,6 +310,12 @@ function fakeBooks(){
     await page.check('[data-c="receipt_after_cash"]');await page.fill('[data-f="receipt_copies"]','2');
     await page.selectOption('[data-f="receipt_order"]','abc_grouped');await page.fill('[data-line="2"]','شكرا لزيارتكم');
     await shot('agza-settings-print-1366.png');
+    // «خيارات التشغيل»: أقصى نسبة خصم (MaximumDiscount في فارما فلاي)؛ فوق 100% بيترفض بجملة فارما فلاي
+    await page.click('[data-st="run"]');
+    assert.equal(await page.getAttribute('[data-f="max_discount"]','placeholder'),'مفيش حد');
+    await page.fill('[data-f="max_discount"]','150');await page.click('[data-act="save"]');await msg('لا يمكن ادخال نسبة خصم اكبر من 100%');
+    await page.fill('[data-f="max_discount"]','١٠%');   // أرقام عربي وعلامة % بتتشال
+    await shot('agza-settings-run-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
     assert.match(await page.textContent('.fl-bstate'),/آخر نسخة \(2026-12-07 23:00\): تم/);
@@ -322,6 +329,7 @@ function fakeBooks(){
     assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
     assert.deepEqual([sv.receipt_after_cash,sv.receipt_after_credit,sv.receipt_copies,sv.receipt_order],[true,false,2,'abc_grouped']);
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
+    assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
     assert.equal(await page.isVisible('[data-pane="backup"]'),true,'فضل في نفس الصفحة بعد الحفظ');
 
