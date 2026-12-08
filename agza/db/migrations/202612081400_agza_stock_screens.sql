@@ -7,7 +7,7 @@
 --   «آخر جرد» لكل صنف = Items.LastCounted في فارما فلاي (بيتنقل)، والجرد بيكتبه حتى لو الكمية طلعت زي ما هي.
 -- الرجوع: drop function ph.transfer_item(text, integer), ph.transfer_from_invoice(text, integer), ph.transfer_expiring(integer, date),
 --   ph.save_transfer(jsonb), ph.count_names(date, integer[]), ph.count_sheet(date, integer[], text, text), ph.count_negative(),
---   ph.save_stock_count(jsonb), ph.import_last_counted();
+--   ph.save_stock_count(jsonb), ph.import_last_counted(); drop trigger transfer_lines_no on ph.transfer_lines; drop function ph.transfer_line_no();
 --   alter table ph.items drop column last_counted; alter table stage.items drop column last_counted;
 --   alter table ph.stock_counts drop column client_uuid; alter table ph.transfers drop column client_uuid;
 --   alter table ph.transfer_lines drop constraint transfer_lines_pkey, drop column line_no, drop column expiry_month, drop column memo,
@@ -30,6 +30,16 @@ alter table ph.transfer_lines alter column line_no set not null;
 alter table ph.transfer_lines drop constraint transfer_lines_pkey;
 alter table ph.transfer_lines add primary key (transfer_id, line_no);
 alter table ph.transfer_lines enable trigger transfer_lines_locked;
+-- اللي بيضيف سطر من غير رقم (الطريقة القديمة: transfer_id, item_id, qty_units): الرقم اللي بعد آخر سطر في نفس التحويل
+create function ph.transfer_line_no() returns trigger language plpgsql security definer set search_path = ph, pg_temp as $$
+begin
+  if new.line_no is null then
+    select coalesce(max(x.line_no), 0) + 1 into new.line_no from ph.transfer_lines x where x.transfer_id = new.transfer_id;
+  end if;
+  return new;
+end $$;
+revoke all on function ph.transfer_line_no() from public, anon, authenticated;
+create trigger transfer_lines_no before insert on ph.transfer_lines for each row execute function ph.transfer_line_no();
 
 alter table ph.stock_counts add column client_uuid uuid;
 create index on ph.stock_counts (client_uuid) where client_uuid is not null;
