@@ -9,7 +9,7 @@
 <!-- أجزا (2026-12-06): البرنامج المجاني على الجهاز: قوايم فارما فلاي الـ8، وكل بند بيفتح نسخة من شاشة فارما فلاي على دفتر
      أجزا (PostgreSQL على الجهاز، عن طريق /rest/v1). شغل السيستم (المدفوع) مستقل ومفتوح من «شغلنا (السيستم)». -->
 <link rel="stylesheet" href="ar/bars.css?v=20261206a">
-<link rel="stylesheet" href="agza/app/agza.css?v=20261209h">
+<link rel="stylesheet" href="agza/app/agza.css?v=20261209j">
 </head>
 <body>
 <div id="login" class="ag-login hidden">
@@ -30,13 +30,23 @@
     <nav id="menubar" class="ag-menubar" role="menubar" aria-label="القوايم"></nav>
   </header>
   <main id="desk" class="ag-desk">
-    <section id="welcome" class="ag-welcome">
-      <h2 id="welcomeHi"></h2>
-      <p class="ag-muted">اختار من القوايم اللي فوق: نفس قوايم فارما فلاي ونفس اختصاراتها.</p>
-      <div id="welcomeWarn"></div>
-      <div id="welcomeData" class="ag-facts"></div>
-    </section>
-    <div id="windows"></div>
+    <!-- زي الشاشة الرئيسية في فارما فلاي: على اليمين الساعة والتاريخ و«مفاتيح البرنامج الهامة»، وتحت على الشمال مربع المستخدم -->
+    <aside id="homeSide" class="ag-side" aria-label="الساعة ومفاتيح البرنامج">
+      <div class="ag-clock" dir="ltr"><b id="clockHM"></b><sup id="clockAP"></sup></div>
+      <p id="clockDate" class="ag-date" dir="ltr"></p>
+      <h3>مفاتيح البرنامج الهامة</h3>
+      <ul id="sideKeys" class="ag-keys"></ul>
+    </aside>
+    <div class="ag-deskmain">
+      <section id="welcome" class="ag-welcome">
+        <h2 id="welcomeHi"></h2>
+        <p class="ag-muted">اختار من القوايم اللي فوق: نفس قوايم فارما فلاي ونفس اختصاراتها.</p>
+        <div id="welcomeWarn"></div>
+        <div id="welcomeData" class="ag-facts"></div>
+      </section>
+      <div id="windows"></div>
+      <div id="userBox" class="ag-userbox"></div>
+    </div>
   </main>
   <footer class="ag-status">
     <span id="stUser"></span>
@@ -77,6 +87,6 @@
 <script src="agza/app/exchange.js?v=20261209b"></script>
 <script src="agza/app/reserve.js?v=20261209c"></script>
 <script src="agza/app/offers.js?v=20261209d"></script>
-<script src="agza/app/agza.js?v=20261209g"></script>
+<script src="agza/app/agza.js?v=20261209j"></script>
 </body>
 </html>

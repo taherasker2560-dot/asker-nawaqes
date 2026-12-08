@@ -108,8 +108,9 @@
     session = null;
     try { localStorage.removeItem(KEY); } catch (e) { /* مفيش تخزين */ }
     clearInterval(pollTimer);
+    clearInterval(clockTimer);
     closeMenus();
-    $('windows').innerHTML = '';
+    closeWindow();   // والترحيب يرجع للي داخل بعده
     showLogin(msg);
   }
   $('loginForm').addEventListener('submit', function (e) {
@@ -118,7 +119,7 @@
     $('loginErr').textContent = '';
     call('/rpc/login', { method: 'POST', body: { username: u, password: p } }).then(function (r) {
       if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط');
-      session = { token: r.token, name: r.name, role: r.role, username: u, menus: r.menus || null, perms: r.perms || {}, log_id: r.log_id || null };
+      session = { token: r.token, name: r.name, role: r.role, username: u, menus: r.menus || null, perms: r.perms || {}, log_id: r.log_id || null, at: Date.now() };
       try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
       $('loginPass').value = '';
       start();
@@ -176,6 +177,37 @@
       return (p.indexOf('ctrl') >= 0 ? 'ctrl+' : '') + (p.indexOf('shift') >= 0 ? 'shift+' : '') + (p.indexOf('alt') >= 0 ? 'alt+' : '') + k;
     };
     MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) keys[norm(it[1])] = it; }); });
+    drawSide();
+  }
+  // ------------------------------------------------------------------ الشاشة الرئيسية زي فارما فلاي: الساعة والتاريخ، المفاتيح الهامة، المستخدم
+  // نفس كلام فارما فلاي في «مفاتيح البرنامج الهامة»، واللي مش من قوايم المستخدم مابيظهرش. دوسة على السطر = نفس المفتاح
+  var SIDE_KEYS = [['Ctrl+S', 'تسجيل مبيعات'], ['Ctrl+R', 'تسجيل مرتجعات'], ['Ctrl+P', 'تسجيل مشتريات'], ['Ctrl+I', 'برنامج الأصناف'], ['Ctrl+F3', 'تقرير النواقص'],
+    ['Ctrl+D', 'تسليم خزينة النقدية'], ['Ctrl+F', 'متابعة خزينة النقدية'], ['Ctrl+M', 'متابعة المبيعات'], ['Ctrl+O', 'الموردين']];
+  var clockTimer = 0;
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function drawClock() {
+    var d = new Date(), h = d.getHours();
+    $('clockHM').textContent = pad2(h % 12 || 12) + ':' + pad2(d.getMinutes());
+    $('clockAP').textContent = h < 12 ? 'AM' : 'PM';
+    $('clockDate').textContent = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    drawUser();
+  }
+  function drawSide() {
+    $('sideKeys').innerHTML = SIDE_KEYS.map(function (k) {
+      var id = k[0].toLowerCase();
+      return keys[id] ? '<li><button type="button" data-side="' + id + '"><span dir="ltr">[Control + ' + esc(k[0].slice(5)) + ']</span>' + esc(k[1]) + '</button></li>' : '';
+    }).join('');
+    drawClock();
+    clearInterval(clockTimer);
+    clockTimer = setInterval(drawClock, 15000);
+  }
+  // «المستخدم: …» و«اخر وقت للدخول منذ: …» تحت على الشمال
+  function drawUser() {
+    var box = $('userBox');
+    if (!session) { box.innerHTML = ''; return; }
+    var at = Number(session.at) || 0, mins = at ? Math.max(0, Math.floor((Date.now() - at) / 60000)) : 0;
+    box.innerHTML = '<p>المستخدم: <b dir="auto">' + esc(session.username || session.name || '') + '</b></p>' +
+      (at ? '<p>اخر وقت للدخول منذ: ' + (mins < 60 ? mins + ' دقيقة' : Math.floor(mins / 60) + ' ساعة') + '</p>' : '');
   }
   function closeMenus() {
     openMenu = -1;
@@ -443,6 +475,7 @@
     $('app').classList.remove('hidden');
     $('stUser').textContent = session.name || session.username || '';
     $('welcomeHi').textContent = 'أهلًا ' + (session.name || '');
+    if (!session.at) { session.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ } }   // دخول من قبل الساعة دي
     buildMenus();
     // القوايم والدور زي ما هما في الدفتر دلوقتي (يمكن المشرف غيّرهم من «برنامج المستخدمين» من آخر دخول)
     call('/rpc/my_access', { method: 'POST', body: {} }).then(function (a) {
@@ -459,6 +492,7 @@
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
   }
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });
+  $('sideKeys').addEventListener('click', function (e) { var b = e.target.closest('[data-side]'), it = b && keys[b.getAttribute('data-side')]; if (it) { closeMenus(); run(it); } });
 
   buildMenus();
   try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
