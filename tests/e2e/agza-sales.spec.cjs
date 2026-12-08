@@ -14,7 +14,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 function fakeBooks(){
   const db={items:[
     {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,variable_price:false,pass_through:true,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
-    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:16,
+    {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:16,supplier:'مخزن تجربة',
       batches:[{batch_id:11,expiry:'2027-03-31',qty:6},{batch_id:12,expiry:'2028-01-31',qty:9},{batch_id:13,expiry:'2029-05-31',qty:1}]},
     {id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1,price:10,variable_price:true,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
     {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:4,
@@ -22,7 +22,7 @@ function fakeBooks(){
     {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]}],
     bars:{'6220000000201':201},
     custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5}],
-    sales:[],returns:[],calls:[]};
+    sales:[],returns:[],calls:[],held:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
   const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
   async function handle(route){
@@ -39,12 +39,19 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
-        variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches}:null)}
+        variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches,
+        supplier:it.supplier||null,expired_units:0}:null)}
+    // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
+    if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
+      db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
+    if(p==='/rpc/held_list')return json(200,db.held.filter(h=>h.open&&h.kind===body.p_kind).reverse().map(h=>({id:h.id,name:h.name,total:h.total,lines:h.bill.lines.length,at:'2026-12-09 10:00',by:'م. طاهر'})));
+    if(p==='/rpc/take_held'||p==='/rpc/drop_held'){const h=db.held.find(x=>x.id===body.p_id&&x.open);if(!h)return json(400,{message:'التذكرة دي اتحمّلت أو اتلغت قبل كده'});
+      h.open=false;return json(200,{id:h.id,kind:h.kind,name:h.name,bill:h.bill})}
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       let rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
-      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
+      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier||null})));
     }
     if(p==='/v_customer_pick'){
       const or=sp.get('or'),and=sp.get('and')||'';let rows=db.custs;
@@ -99,7 +106,7 @@ function fakeBooks(){
     await page.waitForSelector('#saCode');
     assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
     assert.equal(await page.textContent('.sa-h'),'مبيعات');
-    assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع']);
+    assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','تاريخ الصلاحية','Vat','المجموع']);
     const keys=await page.textContent('.sa-keys');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     assert.equal(await total(),'0.00');
@@ -112,14 +119,25 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028','05/2029']);
     // الموجود في كل صلاحية: علب، والأقل من علبة بالشريط («1 شريط» مش «0 و1 شريط»)
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:last-child',t=>t.map(x=>x.textContent)),['2','3','1 شريط']);
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();
+    // صلاحية أبعد وفيه أقرب عليها رصيد: «يوجد تاريخ صلاحية يجب بيعه قبل التاريخ المدخل» بالجدول الأصفر (التاريخ / الكمية / الأجزاء)،
+    // و«رجوع للاختيار» عليها المؤشر (Enter يرجّع للقايمة)، وY يكمّل بالتاريخ ده
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await pop('early');
+    assert.match(await page.textContent('.sa-pop[data-name="early"] .sa-qtext'),/يوجد تاريخ صلاحية يجب بيعه قبل التاريخ المدخل/);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="early"] tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' '))),['03/2027 2 0']);
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="early"]'));
+    assert.ok(await page.$('.sa-pop[data-name="exp"]'),'رجع لـ«اختار الصلاحية»');
+    await page.keyboard.press('Enter');await pop('early');await page.keyboard.press('KeyY');await noPop();
     let r=await rows();
     assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.00','01/2028','30.00'],'سطر العلبة بالصلاحية اللي اتختارت');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');   // المؤشر رجع لخانة الكود
-    assert.match(await page.textContent('.sa-info'),/الموجود/);
+    // مربع الصنف زي فارما فلاي: سعر البيع، الكمية الموجودة، له تاريخ صلاحية، الاجزاء، Primary Vendor
+    const info=await page.textContent('.sa-info');
+    for(const re of [/سعر البيع\s*30\.00/,/الكمية الموجودة/,/له تاريخ صلاحية\s*نعم/,/الاجزاء\s*3/,/Primary Vendor\s*مخزن تجربة/])assert.match(info,re);
 
-    // + : «تغيير الكمية ـ الوحدة»، الأجزاء الأول (1 جاهز ومتعلّم): 2 شريط = 2 × (30 ÷ 3) = 20
+    // + : «تغيير الكمية ـ الوحدة»، الأجزاء الأول (1 جاهز ومتعلّم). 3 أجزاء = العلبة كلها: بيرفض زي فارما فلاي. 2 شريط = 2 × (30 ÷ 3) = 20
     await page.keyboard.press('NumpadAdd');await pop('parts');
+    await page.keyboard.type('3');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.sa-pop[data-name="parts"] .sa-err'),/القيمة المدخلة اكبر من عدد الأجزاء: هذا الصنف يحتوى على 3 جزء بالعبوة/);
     await page.keyboard.type('2');await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00']);
     await totalIs('20.00');
@@ -128,8 +146,14 @@ function fakeBooks(){
     await code('demo');await pop('search');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===3);
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['201','202','203']);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] thead th',t=>t.map(x=>x.textContent)),['الكود','اسم الصنف','سعر البيع','المورد','الموجود']);
+    assert.equal(await page.textContent('.sa-pop[data-name="search"] tbody tr:first-child .sa-sup'),'مخزن تجربة');
+    // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («لا» عليها المؤشر)، و«نعم» ← السعر («سعر متغيّر»)
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await pop('ask');assert.match(await page.textContent('.sa-qtext'),/لا يوجد رصيد مسجل لهذا الصنف/);
+    await page.keyboard.press('KeyY');
     await pop('price');await page.keyboard.type('12.5');await page.keyboard.press('Enter');await noPop();
+    assert.match(await page.textContent('.sa-info'),/مفيش رصيد: هيتباع من غير رصيد/);
     await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.50','12.50']);
 
     // / : مبيعات غير مكودة على «أصناف متنوعة» (الكود 1)
@@ -148,9 +172,13 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-vat output'),'0.00');
     assert.equal(await page.$eval('.ag-win > .ag-win-bar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)');
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
-    // «خيارات»: كل اللي الشاشة بتعمله بمفتاحه، وEsc يقفل
+    // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وتحتها كل مفاتيح الشاشة، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
-    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/خصم.*F2[\s\S]*إلغاء العملية.*Shift\+X/);
+    assert.equal(await page.textContent('.sa-pop[data-name="opts"] .sa-popbar b'),'خيارات المبيعات');
+    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/تسليم خزينة النقدية[\s\S]*تذاكر مبيعات محفوظة[\s\S]*الرجوع للمبيعات[\s\S]*خصم.*F2[\s\S]*إلغاء العملية.*Shift\+X/);
+    // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
+    await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
+    await page.click('[data-opts]');await pop('opts');
     assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
@@ -228,6 +256,26 @@ function fakeBooks(){
     await page.waitForFunction(()=>/فاتورة 2 من 2/.test(document.querySelector('.sa-bill').textContent));await nRows(0);
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>/فاتورة 1 من 1/.test(document.querySelector('.sa-bill').textContent));await nRows(1);
+
+    // «انهاء» = شباك فارما فلاي: نقــدية، آجـلة، حفظ للإسترجاع، إلغاء العملية، رجوع للبيع. «حفظ للإسترجاع» بالاسم بيشيل الفاتورة من الشاشة
+    // وبتتحفظ في الدفتر، وترجع من «خيارات ← تذاكر مبيعات محفوظة» (تحميل)
+    await page.click('[data-end]');await pop('end');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="end"] [data-o] span',s=>s.map(x=>x.textContent)),['نقــدية','آجـلة','حفظ للإسترجاع','إلغاء العملية','رجوع للبيع']);
+    await page.keyboard.press('Digit3');await pop('hold');
+    assert.match(await page.textContent('.sa-pop[data-name="hold"]'),/ادخل اسم لتعريف تذكرة البيع/);
+    await page.keyboard.press('Enter');assert.match(await page.textContent('.sa-pop[data-name="hold"] .sa-err'),/ادخل اسم/);
+    await page.keyboard.type('زبون الشباك');await page.keyboard.press('Enter');await noPop();
+    await nRows(0);await msgHas(/اتحفظت للإسترجاع باسم «زبون الشباك»/);
+    assert.equal(db.held.length,1);assert.equal(db.held[0].bill.lines[0].id,203);assert.equal(db.held[0].total,10);
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');
+    assert.match(await page.textContent('.sa-pop[data-name="held"] tbody'),/زبون الشباك\s*1\s*10\.00/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-held-1366.png')});
+    await page.keyboard.press('Enter');await noPop();
+    await nRows(1);await msgHas(/اترجعت التذكرة «زبون الشباك»/);await totalIs('10.00');
+    assert.equal(db.held[0].open,false,'التذكرة اتاخدت');
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');
+    assert.match(await page.textContent('.sa-pop[data-name="held"]'),/لا توجد اى مبيعات محفوظة/);
+    await page.keyboard.press('Escape');await noPop();
 
     // كل فاتورة شباك (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»): اللي مش شغالة شباك للعرض بس جنبها، ودوسة عليه تخليه هو الشغال
     const bills=()=>page.textContent('.sa-bill');

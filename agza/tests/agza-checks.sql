@@ -1143,3 +1143,36 @@ set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500 bag=500 general=- vendor=500', 'المتأجل وعليه حقيبة: بيظهر في كل الشركات وفي حقيبته');
 reset role;
+
+-- شاشة البيع زي فارما فلاي (2026-12-09): «Primary Vendor» في مربع الصنف وعمود «المورد» في البحث، والرصيد اللي صلاحيته خلصت لوحده،
+--   و«حفظ للإسترجاع» / «تذاكر مبيعات محفوظة» في الدفتر. في transaction بيترجع
+begin;
+insert into ph.suppliers (name, kind) values ('مورد أساسي تجربة', 'warehouse');
+update ph.items set supplier_id = (select id from ph.suppliers where name = 'مورد أساسي تجربة') where id = 500;
+insert into ph.batches (item_id, expiry, public_price, source) values (500, current_date - 30, 30, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 500, b.id, (select id from ph.locations where is_default_sale order by id limit 1), 3, 'adjust', 0
+  from ph.batches b where b.item_id = 500 and b.expiry = current_date - 30;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.pos_item('500') ->> 'supplier', 'مورد أساسي تجربة', 'الصنف في البيع بمورده الأساسي');
+select tst.eq((ph.pos_item('500') ->> 'expired_units')::numeric, 3::numeric, 'والرصيد اللي صلاحيته خلصت لوحده (3 شرايط)');
+select tst.eq((select count(*) from jsonb_array_elements(ph.pos_item('500') -> 'batches') x where (x ->> 'expiry')::date < current_date), 0::bigint,
+              'والصلاحية اللي خلصت مش في قايمة «اختار الصلاحية»');
+select tst.eq((select supplier from ph.v_item_list where id = 500), 'مورد أساسي تجربة', '«بحث عن صنف»: عمود المورد');
+select tst.fails($$select ph.hold_sale('{"name": " ", "bill": {"lines": [{"id": 500}]}}')$$, 'ادخل اسم', 'حفظ للإسترجاع من غير اسم');
+select tst.fails($$select ph.hold_sale('{"name": "x", "bill": {"lines": []}}')$$, 'فاضية', 'ولا فاتورة فاضية');
+select (ph.hold_sale('{"name": " زبون الشباك ", "total": 70, "bill": {"lines": [{"id": 500, "packs": 2}, {"id": 600, "packs": 1}], "disc": 0}}') ->> 'id')::bigint as hid \gset
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'lines', x ->> 'total', x ->> 'by') from jsonb_array_elements(ph.held_list('sale')) x), 'زبون الشباك / 2 / 70.00 / كاشير',
+              '«تذاكر مبيعات محفوظة»: باسمها وعدد أصنافها ومين حفظها');
+select tst.eq(jsonb_array_length(ph.held_list('return')), 0, 'والمرتجعات لوحدها');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(jsonb_array_length(ph.take_held(:hid) #> '{bill,lines}'), 2, '«تحميل» من جهاز تاني: الفاتورة بأصنافها');
+select tst.fails(format($$select ph.take_held(%s)$$, :hid), 'قبل كده', 'والتذكرة مابتتحمّلش مرتين');
+select tst.eq(jsonb_array_length(ph.held_list('sale')), 0, 'واتشالت من القايمة');
+select (ph.hold_sale('{"name": "تانية", "bill": {"lines": [{"id": 600}]}}') ->> 'id')::bigint as hid2 \gset
+select tst.eq(ph.drop_held(:hid2) ->> 'name', 'تانية', '«الغاء» تذكرة');
+select tst.fails(format($$select ph.take_held(%s)$$, :hid2), 'قبل كده', 'واللي اتلغت مابتتحمّلش');
+select tst.fails($$select * from ph.held_sales$$, 'permission denied', 'جدول التذاكر مقفول (من الدوال بس)');
+reset role;
+rollback;
