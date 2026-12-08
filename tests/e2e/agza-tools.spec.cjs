@@ -52,7 +52,8 @@ function fakeBooks(){
       return json(200,{id,list:book()});
     }
     if(p==='/rpc/phone_delete'){db.calls.push(['pdel',body]);db.people=db.people.filter(x=>x.id!==body.p_id);return json(200,book())}
-    if(p==='/rpc/report_shortages')return json(200,{day:'2026-12-08',rows:[]});
+    if(p==='/rpc/shortages')return json(200,{day:'2026-12-08',list:'all',rows:[]});
+    if(p==='/categories')return json(200,[]);
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -115,8 +116,8 @@ function fakeBooks(){
     await page.click('[data-act="add"]');await page.keyboard.type('اطلب قبل الخميس');await page.keyboard.press('Enter');
     await msg('اتحفظت');
     await menu(page,'تقرير النواقص',6);
-    await page.waitForSelector('.rg-sub');
-    assert.match(await page.textContent('.rg-sub'),/ملاحظات: اطلب قبل الخميس/);
+    await page.waitForSelector('.sh-gen');await page.keyboard.press('F2');
+    await page.waitForFunction(()=>/ملاحظات التقرير: اطلب قبل الخميس/.test((document.querySelector('.sh-info')||{}).textContent||''));
 
     // ---------------- قائمة المهام
     await menu(page,'قائمة المهام');

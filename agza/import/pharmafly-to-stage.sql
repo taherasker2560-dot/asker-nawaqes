@@ -96,6 +96,12 @@ update stage.items s set supplier_code = i."vendor_id"::text from pf_raw."Items"
 -- «نواقص عامة» (ReorderDifficult) وحد الطلب (Minimum): «تقرير النواقص»
 update stage.items s set reorder_general = coalesce(i."ReorderDifficult", false), min_stock = greatest(0, coalesce(i."Minimum", 0))::numeric
 from pf_raw."Items" i where i."ID" = s.code and (coalesce(i."ReorderDifficult", false) or coalesce(i."Minimum", 0) <> 0);
+-- «نواقص كل الشركات» (ReOrderVisible) و«حقيبة مورد» (VendorIDBag، كارت مورد) و«ملاحظات» التقرير (ReOrderStatus: «طلب من AMG يوم 08-12»)
+update stage.items s set reorder_visible = coalesce(i."ReOrderVisible", false),
+       bag_code = case when coalesce(i."VendorIDBag", 0) > 0 then i."VendorIDBag"::text end,
+       reorder_note = nullif(btrim(coalesce(i."ReOrderStatus", '')), '')
+from pf_raw."Items" i
+where i."ID" = s.code and (coalesce(i."ReOrderVisible", false) or coalesce(i."VendorIDBag", 0) > 0 or btrim(coalesce(i."ReOrderStatus", '')) <> '');
 -- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
 -- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";

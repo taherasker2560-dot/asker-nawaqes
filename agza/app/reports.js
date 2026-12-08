@@ -48,9 +48,6 @@
   const MONEY_COLS = [C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('head', 'البند'), C('note', 'البيان'), C('in', 'وارد', 'm', 1), C('out', 'منصرف', 'm', 1),
     C('account', 'الحساب'), C('by', 'بواسطة')];
 
-  const SHORT_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('need', 'المطلوب', 'q', 1), C('price', 'سعر البيع', 'm'), C('have', 'الموجود', 'q'),
-    C('avg', 'المتوسط', 'q'), C('min', 'الحد الأدنى', 'q'), C('supplier', 'المورد')];
-
   // ------------------------------------------------------------------ شبابيك الاختيارات
   const check = (id, label, checked) => '<label class="rp-check"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span>' + label + '</span></label>';
   const radio = (name, v, label, checked, more) => '<label class="rp-check"><input type="radio" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><span>' + label +
@@ -100,15 +97,6 @@
           sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows,
           cols: p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
       }
-    },
-    'rep-shortages': {
-      title: 'تقرير النواقص', who: STAFF, direct: true,
-      form: () => '',
-      // «ملاحظات تقرير النواقص» (أدوات) بتظهر في عنوان التقرير
-      load: () => Promise.all([ui.call('/rpc/report_shortages', { method: 'POST', body: {} }),
-        ui.call('/rpc/note_list', { method: 'POST', body: { p_kind: 'reorder' } }).catch(() => [])]).then(([r, notes]) => ({
-        sub: 'النواقص العامة · الداتا لحد ' + dmy(r.day) + ((notes || []).length ? ' · ملاحظات: ' + notes.map((n) => n.body).join(' · ') : ''),
-        rows: r.rows, cols: SHORT_COLS }))
     },
     'rep-expiry': {
       title: 'تقرير انتهاء الصلاحية', who: STAFF,

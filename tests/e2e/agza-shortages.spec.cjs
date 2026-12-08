@@ -1,0 +1,262 @@
+// «أجزا» (2026-12-08): «تقرير النواقص» Ctrl+F3 = نسخة من «مولد تقرير النواقص» في فارما فلاي. الدفتر (/rest/v1) مزيّف بأسامي وأرقام مصنوعة.
+// بيجرب: الأربع اختيارات وفئة الصنف و F2، اختيار المورد بالاختصار والحقائب بعدد أصنافها، أعمدة فارما فلاي بترتيبها، الترتيب بـ «الموجود»،
+// البحث، مربع «ط» وزراير التحويل (الى حقيبة مورد / الى النواقص العادية / أمر شراء)، «ن» بتتنفّذ لما التقرير يتقفل، ✕ للمالك بس،
+// أمر الشراء (الكميات، الحفظ، الملاحظة، الطباعة والنسخ)، اكسل، طباعة، الصيدلي والكاشير، وعرض 412. AGZA_SHOTS=<فولدر>.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+const row=(code,name,need,price,have,avg,supplier,extra)=>Object.assign({code,name,need,price,have,avg,min:0,supplier,supplier_name:'مخزن '+supplier,note:null,general:false,postponed:false,last_supplier:supplier,last_discount:12.5},extra||{});
+function fakeBooks(){
+  const db={calls:[],
+    all:[row(101,'DEMO TAB 500',3,30,0,6,'TST'),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01'}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
+    bag:[row(104,'TEST DROPS',2,15,0,4,'TST'),row(105,'TRIAL GEL',1,60,1,2,'TST',{postponed:true})],
+    general:[row(106,'RARE AMPOULE',1,120,0,0.4,'DEMO',{general:true})]};
+  const role=auth=>auth==='Bearer tok-owner'?'owner':auth==='Bearer tok-phar'?'pharmacist':'cashier';
+  function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-owner',name:'مالك تجربة',role:'owner'});
+      if(body.username==='phar'&&body.password==='test-pass-3')return json(200,{token:'tok-phar',name:'صيدلي',role:'pharmacist'});
+      if(body.username==='cash'&&body.password==='test-pass-2')return json(200,{token:'tok-cash',name:'كاشير',role:'cashier'});
+      return json(401,{error:'غلط'});
+    }
+    if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/categories')return json(200,[{id:1,name_ar:'أقراص'},{id:2,name_ar:'شراب'}]);
+    if(p==='/suppliers')return json(200,[{id:21,legacy_id:2101,short:'TST',name:'مخزن تجربة'},{id:22,legacy_id:2102,short:'DEMO',name:'مورد المثال'},{id:23,legacy_id:2103,short:'TSX',name:'شركة تجربة'}]);
+    if(p==='/rpc/note_list')return json(200,body.p_kind==='reorder'?[{id:1,body:'اطلب قبل الخميس'}]:[]);
+    const staff=role(auth)!=='cashier';
+    if(p==='/rpc/shortage_lists')return json(200,staff?{all:3,general:1,bags:[{id:21,legacy_id:2101,name:'مخزن تجربة',short:'TST',n:2},{id:22,legacy_id:2102,name:'مورد المثال',short:'DEMO',n:1}]}:null);
+    if(!p.startsWith('/rpc/shortage'))return json(404,{message:'not here: '+p});
+    db.calls.push([p.slice(5),body]);
+    if(!staff)return json(400,{message:'الشاشة دي للمالك والمدير والصيدلي'});
+    const q=body.p||{};
+    if(p==='/rpc/shortages'){
+      const rows=q.list==='bag'?db.bag:q.list==='general'?db.general:q.list==='vendor'?db.all.filter(r=>q.id===21?r.supplier==='TST':r.supplier==='DEMO'):db.all;
+      return json(200,{day:'2031-01-15',list:q.list,rows:q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows});
+    }
+    if(p==='/rpc/shortage_move')return json(200,{n:q.ids.length,to:q.to,bag:q.to==='bag'?{21:'مخزن تجربة',22:'مورد المثال'}[q.bag_id]:null});
+    if(p==='/rpc/shortage_general')return json(200,{on:q.on.length,off:q.off.length});
+    if(p==='/rpc/shortage_remove'){if(role(auth)!=='owner')return json(400,{message:'شيل صنف من النواقص للمالك بس'});return json(200,{id:q.id})}
+    if(p==='/rpc/shortage_po')return json(200,{id:7,no:'PO-2031-000007',n:q.lines.length,supplier:'مخزن تجربة',note:'طلب من TST يوم 15-01',
+      text:'أمر شراء PO-2031-000007\n'+q.lines.map(l=>l.id+' × '+l.packs).join('\n')});
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const newCtx=async(w=1366,h=768)=>{const c=await browser.newContext({viewport:{width:w,height:h},timezoneId:'Africa/Cairo',acceptDownloads:true});
+      await c.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+        if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+        if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});return c};
+    const login=async(page,u,p)=>{await page.clock.setFixedTime(new Date('2031-01-15T12:00:00+02:00'));
+      await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
+      await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
+    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
+    const kind=()=>page.$eval('.ag-win',w=>w.getAttribute('data-kind')).catch(()=>'');
+    const gen=()=>page.waitForSelector('.ag-win[data-kind="shortgen"] .sh-gen');
+    const rep=async n=>{await page.waitForSelector('.ag-win[data-kind="shortrep"]');await page.waitForFunction(x=>document.querySelectorAll('.sh-grid tbody tr[data-k]').length===x,n)};
+    const codes=()=>page.$$eval('.sh-grid tbody tr[data-k]',r=>r.map(x=>x.cells[1].textContent));
+    const msg=t=>page.waitForFunction(x=>((document.querySelector('#shMsg')||{}).textContent||'').includes(x),t);
+    const last=name=>db.calls.filter(c=>c[0]===name).at(-1);
+    const noPop=()=>page.waitForSelector('.sa-pop',{state:'detached'});
+    await login(page,'taher','test-pass-1');
+
+    // ---------------- المولد: Ctrl+F3، الأربع اختيارات و«لكل الشركات الموردة» متعلّم لوحده
+    await page.keyboard.press('Control+F3');await gen();
+    assert.equal(await page.textContent('.ag-win-bar b'),'مولد تقرير النواقص');
+    assert.deepEqual(await page.$$eval('input[name="shList"]',l=>l.map(x=>x.value+':'+(x.checked?1:0)+':'+x.nextElementSibling.textContent)),
+      ['all:1:لكل الشركات الموردة','vendor:0:لشركة معينة','bag:0:حقيبة شركة','general:0:النواقص العامة']);
+    assert.equal(await page.isDisabled('#shCat'),true,'الفئة مقفولة لحد ما يتعلّم «مع اختيار فئة الصنف»');
+    assert.deepEqual(await page.$$eval('.sh-gen [data-act]',b=>b.map(x=>x.textContent.trim())),['اظهار النواقص F2','خروج']);
+    await shot('agza-shortages-gen-1366.png');
+
+    // ---------------- F2: «نواقص كل الشركات» بأعمدة فارما فلاي
+    await page.keyboard.press('F2');await rep(3);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'all'}}]);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تقرير النواقص · نواقص كل الشركات');
+    assert.deepEqual(await page.$$eval('.sh-grid thead th',l=>l.map(x=>x.textContent)),
+      ['✕','الكود','الاسم','المطلوب','ط','السعر','الموجود','المتوسط','المورد','ملاحظات','ن','اخر شراء','نسبة خصم اخر شراء']);
+    assert.deepEqual(await page.$$eval('.sh-grid tbody tr[data-k="1"] td',l=>l.map(x=>x.textContent.trim())),
+      ['','102','SAMPLE SYRUP','1','','45.50','2','3','DEMO','طلب من DEMO يوم 10-01','','DEMO','12.5%']);
+    const info=await page.textContent('.sh-info');
+    assert.match(info,/3 صنف/);assert.match(info,/الداتا لحد 15\/01\/2031/);assert.match(info,/ملاحظات التقرير: اطلب قبل الخميس/);
+    assert.equal(await page.locator('.sh-grid .sh-name .ph').count(),3,'صورة الصنف جنب اسمه');
+    assert.equal(await page.isVisible('.sh-ops'),false,'زراير التحويل مستخبية لحد ما يتعلّم «ط»');
+    assert.equal(await page.locator('.sh-grid td.sh-zero').count(),2,'الموجود صفر أو أقل متعلّم');
+    const out=await page.locator('.sh-acts [data-act="exit"]').boundingBox();
+    assert.ok(out.y+out.height<=768,'«خروج» باين على 1366×768');
+
+    // الترتيب بـ «الموجود»: أول مرة الأصفار فوق، والتانية الأكبر فوق
+    await page.click('.sh-grid th[data-sort="have"]');assert.deepEqual(await codes(),['103','101','102']);
+    await page.click('.sh-grid th[data-sort="have"]');assert.deepEqual(await codes(),['102','101','103']);
+    // البحث في التقرير
+    await page.fill('#shFind','syrup');assert.deepEqual(await codes(),['102']);
+    await page.fill('#shFind','103');assert.deepEqual(await codes(),['103']);
+    await page.fill('#shFind','');assert.equal((await codes()).length,3);
+
+    // ---------------- «ط»: بالماوس وبالمسطرة (Space)، والزراير بتظهر
+    await page.click('.sh-grid tr[data-k="0"] [data-mark]');
+    assert.equal(await page.isVisible('.sh-ops'),true);
+    assert.deepEqual(await page.$$eval('.sh-ops [data-act]',b=>b.map(x=>x.dataset.act)),['bag','po'],'«الى النواقص العادية» في تقرير الحقيبة بس');
+    await page.click('.sh-grid tr[data-k="1"] .sh-name');await page.keyboard.press('Space');
+    assert.equal(await page.textContent('.sh-count'),'2 معلّم');
+    assert.equal(await page.locator('.sh-grid tr.mk').count(),2);
+    await shot('agza-shortages-report-1366.png');
+
+    // «الى حقيبة مورد»: اختيار المورد بالاختصار، والتقرير بيتقفل ويرجع للمولد
+    await page.click('.sh-ops [data-act="bag"]');await page.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick thead th',l=>l.map(x=>x.textContent)),['Short','Vendor Name','ID']);
+    await page.keyboard.type('DEMO');
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick tbody tr',r=>r.map(x=>x.cells[0].textContent)),['DEMO']);
+    await page.keyboard.press('Enter');await gen();
+    assert.deepEqual(last('shortage_move'),['shortage_move',{p:{ids:[101,102],to:'bag',bag_id:22}}]);
+    await msg('2 صنف اتحوّل لحقيبة مورد المثال');
+
+    // ---------------- «حقيبة شركة»: الحقائب بعدد أصنافها، والاختيار بيفتح التقرير على طول
+    await page.check('input[name="shList"][value="bag"]');await page.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick tbody tr',r=>r.map(x=>[...x.cells].map(c=>c.textContent).join('|'))),['TST|مخزن تجربة|2101|2','DEMO|مورد المثال|2102|1']);
+    await shot('agza-shortages-bags-1366.png');
+    await page.keyboard.press('Enter');await rep(2);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'bag',id:21}}]);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تقرير النواقص · حقيبة مخزن تجربة');
+    assert.match(await page.textContent('.sh-grid tr[data-k="1"] .sh-name'),/متأجل/);
+    // «ن»: مابتتنفذش غير لما التقرير يتقفل
+    await page.click('.sh-grid tr[data-k="0"] [data-gen]');
+    await msg('هيروح النواقص العامة لما تقفل التقرير');
+    assert.equal(last('shortage_general'),undefined);
+    await page.keyboard.press('Escape');await gen();
+    assert.deepEqual(last('shortage_general'),['shortage_general',{p:{on:[104],off:[]}}]);
+    await msg('1 صنف راح «النواقص العامة»');
+    assert.equal(await page.$eval('#shCat',s=>s.disabled),true);
+    // نفس الحقيبة تاني (المولد فاكرها) و«الى النواقص العادية»
+    assert.equal(await page.isChecked('input[name="shList"][value="bag"]'),true);
+    assert.match(await page.textContent('.sh-chosen[data-for="bag"]'),/مخزن تجربة \(2\)/);
+    await page.keyboard.press('F2');await rep(2);
+    await page.click('.sh-grid tr[data-k="1"] [data-mark]');
+    assert.deepEqual(await page.$$eval('.sh-ops [data-act]',b=>b.map(x=>x.dataset.act)),['bag','normal','po']);
+    await page.click('.sh-ops [data-act="normal"]');await gen();
+    assert.deepEqual(last('shortage_move'),['shortage_move',{p:{ids:[105],to:'normal',bag_id:null}}]);
+    await msg('1 صنف اتحوّل للنواقص العادية');
+
+    // ---------------- «النواقص العامة» و ✕ (بعد سؤال، و«No» هي الافتراضي)
+    await page.check('input[name="shList"][value="general"]');await page.keyboard.press('F2');await rep(1);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'general'}}]);
+    assert.equal(await page.isChecked('.sh-grid tr[data-k="0"] [data-gen]'),true,'«ن» متعلّم على النواقص العامة');
+    await page.click('.sh-grid tr[data-k="0"] [data-del]');await page.waitForSelector('.sa-pop [data-yes]');
+    assert.match(await page.textContent('.sa-pop .sa-qtext'),/RARE AMPOULE.*نهائي/);
+    await page.keyboard.press('Enter');await noPop();
+    assert.equal(last('shortage_remove'),undefined,'Enter على «No» مابيشيلش');
+    await page.click('.sh-grid tr[data-k="0"] [data-del]');await page.click('.sa-pop [data-yes]');
+    await msg('اتشال من النواقص');
+    assert.deepEqual(last('shortage_remove'),['shortage_remove',{p:{id:106}}]);
+    assert.equal((await codes()).length,0);
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+
+    // ---------------- «لشركة معينة» + فئة الصنف
+    await page.check('input[name="shList"][value="vendor"]');await page.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
+    await page.keyboard.type('TS');
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick tbody tr',r=>r.map(x=>x.cells[0].textContent)),['TST','TSX'],'الاختصار الأول');
+    await page.keyboard.press('Enter');await noPop();
+    assert.equal(await page.textContent('.sh-chosen[data-for="vendor"]'),'مخزن تجربة');
+    await page.keyboard.press('F2');await rep(2);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'vendor',id:21}}]);
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    await page.check('input[name="shList"][value="all"]');
+    await page.check('#shCatOn');await page.waitForFunction(()=>document.querySelectorAll('#shCat option').length===3);
+    await page.keyboard.press('F2');await msg('اختار فئة الصنف');
+    await page.selectOption('#shCat','2');await page.keyboard.press('F2');await rep(1);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'all',category_id:2}}]);
+    assert.match(await page.textContent('.sh-info'),/فئة شراب/);
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    await page.uncheck('#shCatOn');await page.keyboard.press('F2');await rep(3);
+
+    // ---------------- اكسل وطباعة
+    const [dl]=await Promise.all([page.waitForEvent('download'),page.click('.sh-acts [data-act="excel"]')]);
+    assert.equal(dl.suggestedFilename(),'تقرير النواقص نواقص كل الشركات 2031-01-15.xlsx');
+    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push([document.body.classList.contains('cd-printing'),!!document.querySelector('.sh-rep.cd-print')])});
+    await page.click('.sh-acts [data-act="print"]');
+    assert.deepEqual(await page.evaluate(()=>window.__printed),[[true,true]]);
+
+    // ---------------- «تحويل الى امر شراء»: المورد، الكميات (المطلوب، وتتعدّل)، الحفظ، والملاحظة على الأصناف
+    await page.click('.sh-grid tr[data-k="0"] [data-mark]');await page.click('.sh-grid tr[data-k="2"] [data-mark]');
+    await page.click('.sh-ops [data-act="po"]');await page.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
+    await page.keyboard.type('TST');await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop .sh-po input[data-q]');
+    assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'أمر شراء · مخزن تجربة');
+    assert.deepEqual(await page.$$eval('.sh-po input[data-q]',l=>l.map(x=>x.value)),['3','2']);
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-q')),'0','المؤشر على أول كمية');
+    await page.keyboard.type('5');
+    await page.fill('.sh-po input[data-q="1"]','0');await page.press('.sh-po input[data-q="1"]','Enter');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/EXAMPLE CREAM/);
+    assert.equal(last('shortage_po'),undefined);
+    await page.fill('.sh-po input[data-q="1"]','٢');
+    await shot('agza-shortages-po-1366.png');
+    await page.press('.sh-po input[data-q="1"]','Enter');
+    await page.waitForSelector('.sa-pop .sh-potext');
+    assert.deepEqual(last('shortage_po'),['shortage_po',{p:{supplier_id:21,lines:[{id:101,packs:5},{id:103,packs:2}]}}]);
+    assert.match(await page.textContent('.sa-pop .sa-qtext'),/PO-2031-000007.*مخزن تجربة: 2 صنف.*طلب من TST يوم 15-01/);
+    assert.equal(await page.textContent('.sa-pop .sh-potext'),'أمر شراء PO-2031-000007\n101 × 5\n103 × 2');
+    await page.evaluate(()=>{window.__copied=null;navigator.clipboard.writeText=t=>{window.__copied=t;return Promise.resolve()};window.__printed=[];window.print=()=>window.__printed.push(!!document.querySelector('.sa-pop.cd-print'))});
+    await page.click('.sa-pop [data-copy]');await msg('النص اتنسخ');
+    assert.equal(await page.evaluate(()=>window.__copied),'أمر شراء PO-2031-000007\n101 × 5\n103 × 2');
+    await page.click('.sa-pop [data-print]');assert.deepEqual(await page.evaluate(()=>window.__printed),[true]);
+    await shot('agza-shortages-po-done-1366.png');
+    await page.click('.sa-pop [data-close]');await noPop();
+    assert.deepEqual(await page.$$eval('.sh-grid td.sh-note',l=>l.map(x=>x.textContent)),['طلب من TST يوم 15-01','طلب من DEMO يوم 10-01','طلب من TST يوم 15-01']);
+    assert.equal(await page.isVisible('.sh-ops'),false,'العلامات اتشالت بعد الحفظ');
+    // القفل بالـ × فوق: «ن» تتنفّذ برضه
+    await page.click('.sh-grid tr[data-k="2"] [data-gen]');
+    await page.click('.ag-win-bar .ag-close');await page.waitForSelector('.ag-win',{state:'detached'});
+    for(let i=0;i<40&&JSON.stringify(last('shortage_general'))!==JSON.stringify(['shortage_general',{p:{on:[103],off:[]}}]);i++)await page.waitForTimeout(50);
+    assert.deepEqual(last('shortage_general'),['shortage_general',{p:{on:[103],off:[]}}]);
+    await ctx.close();
+
+    // ---------------- الصيدلي: التقرير والتحويل أيوه، ✕ لأ
+    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    await login(p2,'phar','test-pass-3');await p2.keyboard.press('Control+F3');await p2.waitForSelector('.sh-gen');
+    await p2.keyboard.press('F2');await p2.waitForSelector('.sh-grid tbody tr[data-k]');
+    assert.equal(await p2.$$eval('.sh-grid [data-del]',b=>b.every(x=>x.disabled)),true,'✕ للمالك بس');
+    await c2.close();
+    // الكاشير: الدفتر بيرفض
+    const c3=await newCtx(),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    await login(p3,'cash','test-pass-2');await p3.keyboard.press('Control+F3');await p3.waitForSelector('.sh-gen');
+    await p3.keyboard.press('F2');
+    await p3.waitForFunction(()=>/للمالك والمدير والصيدلي/.test((document.querySelector('#shMsg')||{}).textContent||''));
+    await c3.close();
+
+    // ---------------- الموبايل: من غير سحب بالعرض (الجدول بس اللي بيتسحب)
+    const c4=await newCtx(412,860),p4=await c4.newPage();p4.on('pageerror',e=>errs.push(e.message));
+    await login(p4,'taher','test-pass-1');await p4.keyboard.press('Control+F3');await p4.waitForSelector('.sh-gen');
+    const fits=()=>p4.evaluate(()=>document.documentElement.scrollWidth<=412);
+    assert.equal(await fits(),true,'المولد داخل العرض');
+    if(shots)await p4.screenshot({path:path.join(shots,'agza-shortages-gen-412.png'),fullPage:true});
+    await p4.keyboard.press('F2');await p4.waitForSelector('.sh-grid tbody tr[data-k]');
+    const seen=async()=>{const c=await p4.locator('.sh-grid thead th:nth-child(2)').boundingBox();return c.x>=0&&c.x+c.width<=412};
+    assert.equal(await seen(),true,'الكود باين من الأول');
+    await p4.click('.sh-grid tr[data-k="0"] .sh-name');await p4.keyboard.press('Space');await p4.keyboard.press('ArrowDown');
+    assert.equal(await p4.textContent('.sh-count'),'1 معلّم');
+    assert.equal(await fits(),true,'التقرير داخل العرض');
+    assert.equal(await seen(),true,'التعليم والأسهم مابيسحبوش الجدول بالعرض: الكود والاسم باينين');
+    if(shots)await p4.screenshot({path:path.join(shots,'agza-shortages-report-412.png'),fullPage:true});
+    await p4.click('.sh-ops [data-act="po"]');await p4.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
+    assert.equal(await fits(),true,'اختيار المورد داخل العرض');
+    await c4.close();
+    assert.deepEqual(errs,[]);
+    console.log('PASS: agza.html shortages report (PharmaFly generator): 4 lists, category, bags with counts, PF columns, sort, find, ط moves, ن on close, ✕ owner only, purchase order, excel, print, roles, 412');
+  }finally{await browser.close();srv.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

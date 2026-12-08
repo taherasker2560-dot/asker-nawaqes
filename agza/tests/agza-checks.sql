@@ -396,7 +396,7 @@ set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.report_sales('{}')$$, 'مش مسموح', 'الكاشير مايشوفش التقارير');
 select tst.fails($$select ph.report_items()$$, 'مش مسموح', 'ولا تقرير الأصناف');
-select tst.fails($$select ph.report_shortages()$$, 'مش مسموح', 'ولا النواقص');
+select tst.fails($$select ph.shortages('{"list":"general"}')$$, 'مش مسموح', 'ولا النواقص');
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.report_profit('{}')$$, 'مش مسموح', 'الصيدلي مايشوفش الأرباح');
 select tst.fails($$select ph.report_money('{}')$$, 'مش مسموح', 'ولا المصروفات');
@@ -404,9 +404,9 @@ select tst.fails($$select ph.report_stock('card')$$, 'مش مسموح', 'ولا 
 select tst.fails($$select ph.report_purchases('{}')$$, 'مش مسموح', 'ولا المشتريات');
 select tst.fails($$select ph.report_unsold(30)$$, 'مش مسموح', 'ولا «لم تباع»');
 select tst.fails($$select ph.report_ratio(null)$$, 'مش مسموح', 'ولا المقارنة');
-select tst.eq((select string_agg(x ->> 'code', ',' order by x ->> 'code') from jsonb_array_elements(ph.report_shortages() -> 'rows') x), '500,600', 'النواقص (الصيدلي): المعلَّمين اللي تحت حدهم بس');
-select tst.eq((select (x ->> 'avg')::numeric from jsonb_array_elements(ph.report_shortages() -> 'rows') x where (x ->> 'code')::bigint = 500), (select avg500 from rp_short), 'المتوسط = مبيعات 30 يوم بالعلبة ناقص المرتجع');
-select tst.eq((select concat_ws(' / ', (x ->> 'have')::numeric, (x ->> 'need')::numeric) from jsonb_array_elements(ph.report_shortages() -> 'rows') x where (x ->> 'code')::bigint = 600),
+select tst.eq((select string_agg(x ->> 'code', ',' order by x ->> 'code') from jsonb_array_elements(ph.shortages('{"list":"general"}') -> 'rows') x), '500,600', 'النواقص (الصيدلي): المعلَّمين اللي تحت حدهم بس');
+select tst.eq((select (x ->> 'avg')::numeric from jsonb_array_elements(ph.shortages('{"list":"general"}') -> 'rows') x where (x ->> 'code')::bigint = 500), (select avg500 from rp_short), 'المتوسط = مبيعات 30 يوم بالعلبة ناقص المرتجع');
+select tst.eq((select concat_ws(' / ', (x ->> 'have')::numeric, (x ->> 'need')::numeric) from jsonb_array_elements(ph.shortages('{"list":"general"}') -> 'rows') x where (x ->> 'code')::bigint = 600),
               (select concat_ws(' / ', have600, round(greatest(1, -have600)::numeric, 1)) from rp_short), 'الموجود بالعلبة، والمطلوب أقل حاجة 1');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x),
               (select subtotal - returns from rp_t), 'تقرير المبيعات: الفواتير ناقص المرتجع');
@@ -810,3 +810,54 @@ select tst.eq((ph.settings_get() ->> 'can_edit')::boolean, false, 'المشرف 
 select tst.fails($$select ph.save_settings('{"pharmacy_name":"x2","backup_dirs":["D:\\x"]}')$$, 'مش مسموح', 'بس المالك اللي يعدّلها');
 reset role;
 update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+-- «تقرير النواقص» زي فارما فلاي: القوايم الأربعة («كل الشركات»، «لشركة معينة»، الحقيبة، العامة) والعمليات
+insert into ph.suppliers (name, kind, short) values ('مخزن نواقص تجربة', 'warehouse', 'SHT');
+create temp table st_sh as select (select min(id) from ph.suppliers where active and short is distinct from 'SHT') as bag, (select max(id) from ph.suppliers where short = 'SHT') as sup;
+grant select on st_sh to authenticated;
+update ph.items set reorder_general = false, reorder_visible = false, bag_id = null, reorder_note = null, min_stock = 0 where reorder_general or reorder_visible or bag_id is not null;
+update ph.items set reorder_visible = true, min_stock = 100000, supplier_id = (select sup from st_sh) where id = 500;   -- «كل الشركات» وتحت حده
+update ph.items set bag_id = (select bag from st_sh), min_stock = 100000, supplier_id = (select bag from st_sh) where id = 600;                                -- في حقيبة
+create temp view st_rows as select l.k, string_agg(x ->> 'code', ',' order by (x ->> 'code')::bigint) as codes
+  from (values ('all'), ('bag'), ('vendor'), ('general')) l (k)
+  left join lateral jsonb_array_elements(ph.shortages(jsonb_build_object('list', l.k, 'id', case l.k when 'bag' then (select bag from st_sh) when 'vendor' then (select sup from st_sh) end)) -> 'rows') x on true
+  group by l.k;
+grant select on st_rows to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.shortages('{"list":"all"}')$$, 'مش مسموح', 'الكاشير مايفتحش تقرير النواقص');
+select tst.eq(ph.shortage_lists(), null::jsonb, 'ولا قايمة الحقائب');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500 bag=600 general=- vendor=500', 'كل قايمة بأصنافها: كل الشركات من غير حقيبة، والحقيبة، والشركة = مورد الصنف');
+select tst.eq((select concat_ws(' / ', l ->> 'all', l ->> 'general', (select x ->> 'n' from jsonb_array_elements(l -> 'bags') x where (x ->> 'id')::integer = (select bag from st_sh))) from ph.shortage_lists() l),
+              '1 / 0 / 1', '«اختيار المورد»: الحقائب وعدد أصنافها');
+select tst.fails($$select ph.shortages('{"list":"bag"}')$$, 'اختار الحقيبة', 'الحقيبة لازم تتختار');
+select tst.fails($$select ph.shortage_move('{"ids":[],"to":"normal"}')$$, 'علّم صنف', 'من غير أصناف');
+select tst.fails($$select ph.shortage_move('{"ids":[500],"to":"bag"}')$$, 'اختار المورد', 'الحقيبة من غير مورد');
+select tst.eq((ph.shortage_move(jsonb_build_object('ids', jsonb_build_array(500), 'to', 'bag', 'bag_id', (select bag from st_sh))) ->> 'n')::integer, 1, '«الى حقيبة مورد»');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=- bag=500,600 general=- vendor=-', 'الصنف راح الحقيبة وطلع من كل الشركات');
+select tst.eq((ph.shortage_move('{"ids":[600],"to":"normal"}') ->> 'n')::integer, 1, '«الى النواقص العادية»');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=600 bag=500 general=- vendor=-', 'ورجع كل الشركات من غير حقيبة');
+select tst.eq((ph.shortage_general('{"on":[500]}') ->> 'on')::integer, 1, '«ن»: للنواقص العامة لما التقرير يتقفل');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=600 bag=- general=500 vendor=-', 'العامة لوحدها: من غير حقيبة');
+select tst.eq((ph.shortage_general('{"off":[500]}') ->> 'off')::integer, 1, '«ن» اتشالت: من العامة لكل الشركات');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500,600 bag=- general=- vendor=500', 'رجع كل الشركات');
+select tst.fails($$select ph.shortage_remove('{"id":600}')$$, 'للمالك بس', 'الصيدلي مايشيلش صنف من النواقص');
+select tst.fails($$select ph.shortage_po('{"lines":[{"id":500,"packs":2}]}')$$, 'اختار المورد', 'أمر شراء من غير مورد');
+select tst.fails(format($f$select ph.shortage_po('{"supplier_id":%s,"lines":[{"id":500,"packs":0}]}')$f$, (select sup from st_sh)), 'كمية', 'كمية صفر');
+select set_config('tst.po', ph.shortage_po(jsonb_build_object('supplier_id', (select sup from st_sh), 'lines', '[{"id":500,"packs":3},{"id":600,"packs":1.5}]'::jsonb))::text, false);
+select tst.eq((select concat_ws(' / ', left(current_setting('tst.po')::jsonb ->> 'no', 3), current_setting('tst.po')::jsonb ->> 'n',
+               (select status from ph.purchase_orders where id = (current_setting('tst.po')::jsonb ->> 'id')::bigint),
+               (select string_agg(item_id || 'x' || packs, ',' order by item_id) from ph.purchase_order_lines where order_id = (current_setting('tst.po')::jsonb ->> 'id')::bigint))),
+              'PO- / 2 / sent / 500x3.00,600x1.50', '«تحويل الى امر شراء»: أمر شراء بالأصناف وكمياتها');
+select tst.eq((select x ->> 'note' from jsonb_array_elements(ph.shortages('{"list":"all"}') -> 'rows') x where x ->> 'code' = '500'),
+              'طلب من ' || (select coalesce(nullif(btrim(short), ''), name) from ph.suppliers where id = (select sup from st_sh)) || ' يوم ' || to_char(now() at time zone 'Africa/Cairo', 'DD-MM'),
+              'والصنف اتكتب عليه «طلب من … يوم …» في ملاحظات التقرير');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.shortage_remove('{"id":600}') ->> 'id')::bigint, 600::bigint, 'المالك يشيل الصنف من النواقص');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500 bag=- general=- vendor=500', 'واتشال من كل القوايم');
+reset role;
+update ph.items set reorder_visible = true, bag_id = (select bag from st_sh) where id = 500;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500 bag=500 general=- vendor=500', 'المتأجل وعليه حقيبة: بيظهر في كل الشركات وفي حقيبته');
+reset role;
