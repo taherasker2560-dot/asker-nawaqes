@@ -173,6 +173,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-bars li { display: flex; align-items: center; justify-content: space-between; max-width: 340px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 .it-addbar { display: flex; gap: 8px; align-items: flex-end; max-width: 440px; }
 .it-addbar input { flex: 1; margin-top: 0; }
+/* «نواقص و باركود [F3]»: علامات النواقص وحد الطلب */
+.it-reorder-h { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--accent-ink); font-weight: 700; }
+.it-reorder { max-width: 640px; }
+.it-bagrow { align-items: flex-end; }
+.it-bagrow .it-chk { flex: 0 0 auto; margin: 0 0 12px; }
+.it-f select:disabled { background: var(--accent-soft); color: var(--muted); }
 .it-moves td, .it-moves th { white-space: nowrap; }
 @media (max-width: 700px) {
   .it-idrow { flex-direction: column; gap: 0; }

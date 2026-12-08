@@ -13,11 +13,13 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 // الدفتر المزيّف: أصناف مصنوعة (مش من الصيدلية)، وكل كتابة بتتسجّل
 function fakeBooks(){
   const db={items:[
-    {id:101,name_en:'DEMOCOLD 500MG 20TAB',name_ar:'ديموكولد 500 مجم 20 قرص',category_id:9,pack_parts:2,public_price:42.5,is_fridge:false,track_stock:true,variable_price:false,active:true,onhand_units:7},
+    {id:101,name_en:'DEMOCOLD 500MG 20TAB',name_ar:'ديموكولد 500 مجم 20 قرص',category_id:9,pack_parts:2,public_price:42.5,is_fridge:false,track_stock:true,variable_price:false,active:true,onhand_units:7,
+      reorder_visible:true,reorder_general:false,bag_id:null,min_stock:2,reorder_note:null},
     {id:102,name_en:'DEMOCOLD SYRUP 120ML',name_ar:'ديموكولد شراب',category_id:21,pack_parts:1,public_price:31,is_fridge:false,track_stock:true,variable_price:false,active:true,onhand_units:-2},
     {id:103,name_en:'SAMPLEZINC DROPS',name_ar:null,category_id:15,pack_parts:1,public_price:null,is_fridge:true,track_stock:true,variable_price:true,active:true,onhand_units:0},
     {id:104,name_en:'OLD SAMPLE CREAM',name_ar:'كريم قديم',category_id:3,pack_parts:1,public_price:18,is_fridge:false,track_stock:true,variable_price:false,active:false,onhand_units:0},
     {id:105,name_en:'DEMOPACK BOX',name_ar:'علبة تجربة',category_id:null,pack_parts:1,public_price:5,is_fridge:false,track_stock:false,variable_price:false,active:true,onhand_units:0}],
+    sups:[{id:10001,name:'DEMO SUPPLIER',active:true},{id:10002,name:'SAMPLE STORE',active:true},{id:10003,name:'OLD STORE',active:false}],
     cats:[{id:9,name_ar:'TABLETS + CAPSULES'},{id:21,name_ar:'SYRUPS + SUSPENSIONS'},{id:15,name_ar:'DROPS'},{id:3,name_ar:'CREAMS'}],
     bars:[{barcode:'6221234567890',item_id:101},{barcode:'6229999999999',item_id:102}],
     contents:[{master_item_id:105,item_id:101,qty_units:3}],
@@ -40,6 +42,10 @@ function fakeBooks(){
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/categories')return json(200,db.cats);
+    if(p==='/suppliers')return json(200,db.sups);
+    // «جرد الصنف [F6]»: شاشة الجرد بتطلب نتيجة الصنف ده لوحده (من = لحد = اسمه)
+    if(p==='/rpc/count_sheet'){db.countAsk=body;const it=db.items.find(i=>i.name_en===body.p_from);
+      return json(200,it?[{item_id:it.id,name:it.name_en,parts:it.pack_parts,price:it.public_price,location_id:1,store:'المخزن الرئيسي',units:it.onhand_units,x:false}]:[])}
     if(p==='/v_item_list'){
       let rows=db.items.slice();
       const id=sp.get('id');
@@ -129,7 +135,7 @@ function fakeBooks(){
     let r=await rows();
     assert.deepEqual(r.map(x=>x.code),['101','102','105'],'الأصناف النشطة بالاسم، مرتبة');
     assert.equal(r[0].sel,true,'أول صنف معلّم');
-    assert.equal(r[0].price,'42.50');assert.equal(r[0].stock,'3 و1 وحدة','7 وحدات في علبة 2 = 3 علب ووحدة');
+    assert.equal(r[0].price,'42.50');assert.equal(r[0].stock,'3 : 1','زي فارما فلاي «علب : أجزاء»: 7 وحدات في علبة 2 = 3 علب ووحدة');
     assert.match(r[0].name,/ديموكولد 500 مجم/,'الاسم العربي تحت الإنجليزي');
     assert.equal(r[1].stock,'-2','رصيد سالب بيتعرض');
     // كلمتين (الاتنين لازم يكونوا في الاسم) وبالعربي
@@ -191,19 +197,35 @@ function fakeBooks(){
     assert.match(await cardMsg(),/من 4 لـ 40/);
     await page.fill('#itBarIn','6229999999999');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/متسجل على الصنف «DEMOCOLD SYRUP 120ML»/.test(document.getElementById('itCardMsg').textContent));
+    // رقم التحقق غلط: «غير متوافق مع النظام» وبيسأل؛ «لا» = ماتضافش
     await page.fill('#itBarIn','6220000000001');await page.keyboard.press('Enter');
+    await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/غير متوافق مع النظام/);
+    await page.click('.it-ask [data-ask="no"]');assert.equal(await page.$$eval('#itBars li',l=>l.length),1);
+    await page.fill('#itBarIn','6220000000006');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelectorAll('#itBars li').length===2);
-    await page.click('[data-rm="6221234567890"]');
-    assert.deepEqual(await page.$$eval('#itBars li span',s=>s.map(x=>x.textContent)),['6220000000001']);
+    // المسح بيسأل «متأكد من حذف هذا الباركود؟»
+    await page.click('[data-rm="6221234567890"]');await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف هذا الباركود/);
+    await page.click('.it-ask [data-ask="yes"]');
+    assert.deepEqual(await page.$$eval('#itBars li span',s=>s.map(x=>x.textContent)),['6220000000006']);
+    // النواقص: اليومية متعلّمة وحد الطلب 2؛ العامة بتشيل اليومية، و«نواقص مورد» بيفتح المورد (الملغى مش فيه)
+    assert.equal(await page.isChecked('[data-f="reorder_visible"]'),true);assert.equal(await page.inputValue('[data-f="min_stock"]'),'2');
+    assert.equal(await page.isDisabled('[data-f="bag_id"]'),true);
+    await page.check('[data-f="reorder_general"]');assert.equal(await page.isChecked('[data-f="reorder_visible"]'),false,'العامة مابتظهرش في غيرها');
+    await page.check('[data-f="bag_on"]');assert.equal(await page.isDisabled('[data-f="bag_id"]'),false);
+    assert.deepEqual(await page.$$eval('[data-f="bag_id"] option',o=>o.map(x=>x.textContent)),['— اختار المورد —','DEMO SUPPLIER','SAMPLE STORE']);
+    await page.keyboard.press('F10');await page.waitForFunction(()=>/اختار المورد/.test(document.getElementById('itCardMsg').textContent));
+    await page.selectOption('[data-f="bag_id"]','10002');await page.fill('[data-f="min_stock"]','3');await page.fill('[data-f="reorder_note"]','طلب تجربة');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-reorder-1366.png')});
     await page.keyboard.press('F10');
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
-    assert.deepEqual(db.bars.filter(b=>b.item_id===101).map(b=>b.barcode),['6220000000001'],'الباركود القديم اتمسح والجديد اتضاف');
+    assert.deepEqual(db.bars.filter(b=>b.item_id===101).map(b=>b.barcode),['6220000000006'],'الباركود القديم اتمسح والجديد اتضاف');
+    assert.deepEqual(db.writes.find(w=>w.op==='PATCH items'&&'min_stock' in w.body).body,{reorder_general:true,reorder_visible:false,bag_id:10002,min_stock:3,reorder_note:'طلب تجربة'},'النواقص اتحفظت');
     assert.ok(db.writes.some(w=>w.op==='DELETE barcodes')&&db.writes.some(w=>w.op==='POST barcodes'));
 
     // التاب التالت: الخيارات، وحركة الصنف بالعلب
     await page.keyboard.press('F4');
     assert.equal(await page.isChecked('[data-f="track_stock_off"]'),false);assert.equal(await page.isChecked('[data-f="active_off"]'),false);
-    await page.click('[data-c="moves"]');
+    await page.keyboard.press('F8');   // زي فارما فلاي: F8 «حركة الصنف»
     await page.waitForSelector('.it-moves');
     assert.deepEqual(await page.$$eval('.it-moves tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent))),
       [['2026-12-05','بيع','−1','4 و1 وحدة'],['2026-12-04','شراء','+5 و1 وحدة','5 و1 وحدة']]);
@@ -233,6 +255,7 @@ function fakeBooks(){
     // نسخ الصنف: كارت جديد بنفس البيانات، مش بيتحفظ لحد F10، وبيطلع كود جديد
     await page.keyboard.press('F4');await page.waitForSelector('.it-card [data-f="name_en"]');
     await page.keyboard.press('F4');await page.click('[data-c="copy"]');
+    await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من عمل نسخة اخرى من هذا الصنف/);await page.click('.it-ask [data-ask="yes"]');
     await page.waitForFunction(()=>document.getElementById('itCode').value==='تلقائي');
     assert.equal(await page.inputValue('[data-f="public_price"]'),'45.75');
     await page.fill('[data-f="name_en"]','DEMOCOLD 500MG 40TAB');await page.fill('[data-f="pack_parts"]','4');
@@ -278,8 +301,10 @@ function fakeBooks(){
     assert.equal(db.items[0].active,false);assert.equal(db.items.length,7,'الصنف لسه موجود');
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
-    // جرد الصنف لسه (بيقول كده)، وخروج بالزرار
-    await page.keyboard.press('F6');assert.match(await page.textContent('#itMsg'),/لسه/);
+    // «جرد الصنف [F6]»: شاشة الجرد على الصنف المعلّم لوحده (من = لحد = اسمه)، وخروج بالزرار
+    await page.keyboard.press('F6');
+    await page.waitForFunction(()=>/جرد المخزون/.test(document.querySelector('.ag-win-bar b').textContent)&&/جرد الصنف «DEMOCOLD 500MG 40TAB»/.test(document.getElementById('cnMsg').textContent));
+    assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 40TAB','DEMOCOLD 500MG 40TAB']);
     await page.click('[data-act="exit"]');assert.equal(await page.isVisible('#welcome'),true);
 
     // الموبايل (412): القايمة والكارت من غير سحب للجنب
