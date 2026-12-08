@@ -388,6 +388,12 @@
       if (after) after();
     }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
+  // زرار «حفظ» زي فارما فلاي: «هل تريد اتمام عملية الحفظ» الأول («نعم» عليها المؤشر)
+  function askSave() {
+    if (st.busy) return;
+    if (!st.draft.lines.length) { say('مفيش أصناف', 'ag-err'); return; }
+    ask('هل تريد اتمام عملية الحفظ', () => save(), null, true);
+  }
   function print() {
     const d = st.draft.lines.length ? { no: '', from: st.draft.from, to: st.draft.to, note: st.draft.note, lines: st.draft.lines, at: new Date() } : st.last;
     if (!d) { say('مفيش تحويل تطبعه', 'ag-err'); return; }
@@ -430,7 +436,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'new') askNew(); else if (a === 'print') print(); else if (a === 'del') removeLine();
-        else if (a === 'save') save(); else if (a === 'opts') options(); else if (a === 'pick-from') changeStore('from'); else if (a === 'pick-to') changeStore('to');
+        else if (a === 'save') askSave(); else if (a === 'opts') options(); else if (a === 'pick-from') changeStore('from'); else if (a === 'pick-to') changeStore('to');
         return;
       }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }

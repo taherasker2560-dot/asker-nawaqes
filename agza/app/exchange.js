@@ -152,11 +152,12 @@
   }
   function nameBox(title, value, done) {
     const p = popup('name', title, '<label class="sa-f"><span>اسم العملية</span><span class="mic-row"><input data-opname type="text" dir="auto" maxlength="80" autocomplete="off">' +
-      M.mic('[data-opname]', 'قول اسم العملية') + '</span></label><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      M.mic('[data-opname]', 'قول اسم العملية') + '</span></label><p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     p.typing = true;
     const input = p.q('[data-opname]');
     input.value = value || '';
-    const ok = () => { const v = input.value.trim(); if (!v) { input.focus(); return; } close(p); done(v); };
+    // زي فارما فلاي: الاسم الفاضي «ادخل اسم مناسب لعملية التبادل»
+    const ok = () => { const v = input.value.trim(); if (!v) { p.q('.sa-err').textContent = 'ادخل اسم مناسب لعملية التبادل'; input.focus(); return; } close(p); done(v); };
     p.q('[data-ok]').onclick = ok;
     p.key = (e) => { if (e.key === 'Enter') { ok(); return true; } return false; };
     input.focus();
@@ -555,6 +556,12 @@
       showList(xid, 'اتحفظ ' + what + ' (' + r.no + ') — الاجمالى ' + n2(cents(r.total)) + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
     }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
+  // «انهاء» زي فارما فلاي: «حفظ العملية؟» الأول («نعم» عليها المؤشر)
+  function finishDoc() {
+    if (st.busy || !st.doc) return;
+    if (!st.doc.lines.length) { say('مفيش أصناف', 'ag-err'); home(); return; }
+    ask('حفظ العملية؟', saveDoc, null, true);
+  }
   // «خروج» من المستند: يرجع للعمليات (ويسأل لو فيه أصناف ماتحفظتش)
   function back() {
     const d = st.doc;
@@ -577,7 +584,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'add') addOp(); else if (a === 'delete') deleteOp(); else if (a === 'rename') renameOp(); else if (a === 'moves') movesBox();
         else if (a === 'follow') followBox(); else if (a === 'out' || a === 'in') startDoc(a); else if (a === 'print') printMoves();
-        else if (a === 'exit') ui.closeWindow(); else if (a === 'back') back(); else if (a === 'del') removeLine(); else if (a === 'save') saveDoc();
+        else if (a === 'exit') ui.closeWindow(); else if (a === 'back') back(); else if (a === 'del') removeLine(); else if (a === 'save') finishDoc();
         return;
       }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }

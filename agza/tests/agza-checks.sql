@@ -1272,5 +1272,7 @@ select tst.eq(jsonb_typeof(ph.item_purchases(500)), 'array', 'الصيدلي ب�
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيشوف كارت الصنف');
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
 reset role;
 rollback;

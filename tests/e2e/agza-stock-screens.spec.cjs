@@ -164,7 +164,8 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#trNote'),'تحويل للرف');
 
     // الحفظ
-    await page.click('[data-act="save"]');
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');   // «هل تريد اتمام عملية الحفظ» (زي فارما فلاي)
+    assert.equal(await page.textContent('.sa-qtext'),'هل تريد اتمام عملية الحفظ');await page.keyboard.press('Enter');
     await msg('#trMsg',/اتحفظ التحويل TR-1 \(3 سطر\)/);
     const s1=db.saves[0];
     assert.match(s1.client_uuid,/^[0-9a-f-]{36}$/);

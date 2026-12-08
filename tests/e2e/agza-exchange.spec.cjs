@@ -101,6 +101,8 @@ function fakeBooks(){
     await page.keyboard.press('ArrowLeft');
     // اضافة عملية، وتعديل الاسم (F2)
     await act(page,'add');await page.waitForSelector('.sa-pop[data-name="name"] [data-opname]');
+    // الاسم الفاضي: «ادخل اسم مناسب لعملية التبادل» (زي فارما فلاي)
+    await page.keyboard.press('Enter');assert.equal(await page.textContent('.sa-pop[data-name="name"] .sa-err'),'ادخل اسم مناسب لعملية التبادل');
     await page.fill('.sa-pop [data-opname]','مخزن تجربة');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/اتضافت العملية «مخزن تجربة»/.test(document.querySelector('#xcMsg').textContent));
     assert.deepEqual(await ops(page),['مخزن تجربة | 0.00 | 0.00 |','صيدلية تجربة | 0.00 | 0.00 |']);
@@ -137,7 +139,9 @@ function fakeBooks(){
     assert.match(await msg(page),/فيه صرف بضائع لـ «مخزن تجربة 2» لسه ماتحفظش/);
     await act(page,'out');await page.waitForSelector('.xc-grid tbody tr[data-i]');
     assert.equal((await rows(page)).length,2);
-    await act(page,'save');
+    // «انهاء» ← «حفظ العملية؟» (نعم عليها المؤشر)
+    await act(page,'save');await page.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await page.textContent('.sa-qtext'),'حفظ العملية؟');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/اتحفظ صرف البضائع \(XO-2031-000001\) — الاجمالى 100.00/.test((document.querySelector('#xcMsg')||{}).textContent||''));
     assert.deepEqual(db.saves[0],{client_uuid:db.saves[0].client_uuid,exchange_id:3,direction:'out',
       lines:[{item_id:500,packs:1,units:2,price:null,expiry:'2028-07'},{item_id:600,packs:1,units:0,price:null,expiry:'2028-03'}]});
@@ -161,7 +165,7 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-exchange-in-1366.png')});
     const saveBox=await page.locator('.xc [data-act="save"]').boundingBox();
     assert.ok(saveBox.y+saveBox.height<=768,'«انهاء» باين على 1366×768');
-    await act(page,'save');
+    await act(page,'save');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/اتحفظ استلام البضائع \(XI-2031-000002\) — الاجمالى 125.00/.test((document.querySelector('#xcMsg')||{}).textContent||''));
     assert.deepEqual(db.saves[1].lines,[{item_id:9,packs:2,units:0,price:12.5,expiry:null},{item_id:600,packs:2,units:0,price:null,expiry:'2028-07'}]);
     assert.deepEqual(db.adj,['500','600','9','600'],'الصنف من ph.adjust_item (الاسم مش بينادي عليه)');

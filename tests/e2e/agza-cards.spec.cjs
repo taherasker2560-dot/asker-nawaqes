@@ -181,8 +181,11 @@ function fakeBooks(){
     await page.keyboard.press('F10');
     assert.equal(await page.textContent(inLayer('card','.cd-cardmsg')),'اكتب اسم المورد');
     await page.fill(inLayer('card','[data-f="name"]'),'شركة بيتا للأدوية');await page.keyboard.press('F10');
-    await page.waitForFunction(()=>/فيه مورد بالاسم ده/.test(document.querySelector('.cd-cardmsg').textContent));
-    await page.fill(inLayer('card','[data-f="name"]'),'مورد جديد للتجربة');
+    // زي فارما فلاي: الاسم أو الرمز متسجل لمورد تاني بيترفض قبل الحفظ
+    await page.waitForFunction(()=>/تمت اضافة اسم او اختصار هذا المورد من قبل \(«شركة بيتا للأدوية» BTA\)/.test(document.querySelector('.cd-cardmsg').textContent));
+    await page.fill(inLayer('card','[data-f="name"]'),'مورد جديد للتجربة');await page.fill(inLayer('card','[data-f="short"]'),'alf');await page.keyboard.press('F10');
+    await page.waitForFunction(()=>/تمت اضافة اسم او اختصار هذا المورد من قبل \(«مخزن الألف» ALF\)/.test(document.querySelector('.cd-cardmsg').textContent));
+    await page.fill(inLayer('card','[data-f="short"]'),'');
     await page.fill(inLayer('card','.cd-phonein'),'01000000003');            // مكتوب ومااتضافش: يدخل مع الحفظ
     await page.click(inLayer('card','[data-save]'));await noLayer('card');
     await namesAre(['مخزن الألف','شركة بيتا للأدوية','مورد جديد للتجربة']);

@@ -57,7 +57,7 @@
   function html() {
     const info = (label, k) => '<span>' + label + ' <b data-i="' + k + '" dir="auto"></b></span>';
     return '<div class="sa aj">' +
-      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + '</div>' +
+      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('Primary Vendor', 'vendor') + '</div>' +
       '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
         '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
@@ -73,6 +73,8 @@
     set('qty', it ? stock(Number(it.onhand), it.pack_parts) : '');
     set('hasx', it ? (it.has_expiry === true ? 'Yes' : it.has_expiry === false ? 'No' : '') : '');
     set('parts', it ? it.pack_parts : '');
+    set('price', it && it.price != null ? Number(it.price).toFixed(2) : '');   // زي فارما فلاي: سعر البيع والمورد الأساسي فوق الجدول
+    set('vendor', (it && it.supplier) || '');
   }
   const cells = (v) => v.map((c, i) => '<td' + (i === 1 || i === 3 || i === 5 || i === 6 || i === 7 ? ' dir="ltr"' : ' dir="auto"') + ' data-c="' + i + '">' + c + '</td>').join('');
   function render() {
