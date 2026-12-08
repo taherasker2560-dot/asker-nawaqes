@@ -92,7 +92,8 @@ function fakeBooks(){
     if(p==='/rpc/save_settings'){
       if(me!==OWNER)return json(403,{message:'مش مسموح'});
       const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
-        day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep});
+        day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep,
+        receipt_after_cash:b.receipt_after_cash,receipt_after_credit:b.receipt_after_credit,receipt_copies:b.receipt_copies,receipt_order:b.receipt_order,receipt_lines:b.receipt_lines});
       return json(200,settings(me));
     }
     if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
@@ -302,6 +303,12 @@ function fakeBooks(){
     await page.click('[data-st="more"]');
     assert.equal(await page.inputValue('[data-f="day_starts_at"]'),'6');assert.match(await page.textContent('[data-end]'),/6 الصبح/);
     await page.selectOption('[data-f="day_starts_at"]','5');assert.match(await page.textContent('[data-end]'),/5 الصبح/);
+    // «خيارات الطباعة»: إيصال المبيعات بعد الحفظ، عدد النسخ، ترتيب الأصناف، وسطور الإيصال (السطر 1 فاضي = اسم المنشأة)
+    await page.click('[data-st="print"]');
+    assert.equal(await page.getAttribute('[data-line="0"]','placeholder'),'صيدلية تجربة','السطر 1 فاضي = اسم المنشأة المحفوظ');
+    await page.check('[data-c="receipt_after_cash"]');await page.fill('[data-f="receipt_copies"]','2');
+    await page.selectOption('[data-f="receipt_order"]','abc_grouped');await page.fill('[data-line="2"]','شكرا لزيارتكم');
+    await shot('agza-settings-print-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
     assert.match(await page.textContent('.fl-bstate'),/آخر نسخة \(2026-12-07 23:00\): تم/);
@@ -313,6 +320,8 @@ function fakeBooks(){
     const sv=last('save_settings')[1].p;
     assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
     assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
+    assert.deepEqual([sv.receipt_after_cash,sv.receipt_after_credit,sv.receipt_copies,sv.receipt_order],[true,false,2,'abc_grouped']);
+    assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
     assert.equal(await page.isVisible('[data-pane="backup"]'),true,'فضل في نفس الصفحة بعد الحفظ');
 

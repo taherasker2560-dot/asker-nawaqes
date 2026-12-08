@@ -38,6 +38,9 @@ function fakeBooks(){
       return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
     }
     if(auth!=='Bearer tok-1'&&auth!=='Bearer tok-2')return json(401,{message:'JWT'});
+    // خيارات الطباعة (ph.receipt_info): إيصال النقدي بعد الحفظ بنسختين، والآجل لأ؛ السطر 1 و2 فاضيين = اسم المنشأة والعنوان
+    if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
+      lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale'});
     // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
     if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
@@ -233,6 +236,13 @@ function fakeBooks(){
     assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12},{item_id:202,packs:1,units:0,price:12.5},{item_id:1,packs:1,units:0,price:7.5,no_stock:true}]);
     assert.equal(s1.discount,1);assert.deepEqual(s1.payments,[{method:'cash',amount:39}]);
     assert.ok(s1.client_uuid&&/^[0-9a-f-]{36}$/.test(s1.client_uuid));
+    // إيصال النقدي اتطبع لوحده (خيارات الطباعة) بترتيب قالب فارما فلاي، ونسختين: التانية مكتوب عليها «نسخة»
+    const receipt=()=>page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    await page.waitForSelector('iframe.ag-receipt',{state:'attached'});
+    let rt=await receipt();
+    for(const re of [/^صيدلية تجربة شارع تجربة مبيعات نقدية/,/Ticket ID: S-1/,/Item Name Price Qnt Total/,/DEMOFLU 20 TAB Exp 01\/2028 30\.00 2 شريط 20\.00/,
+      /عدد الاصناف 3/,/البائع م\. طاهر/,/الكاشيير POS/,/1\.00 الخصم 39\.00 المجموع 50\.00 المدفوع 11\.00 الباقى/,/شكرا لزيارتكم/,/نسخة/])assert.match(rt,re);
+    assert.equal(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.querySelectorAll('.rc').length),2,'نسختين');
 
     // R آجل: العميل بكوده، الحد 100 وعليه 95 والفاتورة 10 ← بيقول «هيعدّي الحد»، والدفتر بيرفض، وبعد «نعم» بتتحفظ بموافقة
     await code('203');await nRows(1);
@@ -254,6 +264,15 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-2.*آجل 10\.00/);
     assert.equal(db.sales.length,2);assert.equal(db.sales[1].customer_id,7);assert.equal(db.sales[1].override_limit,true);assert.deepEqual(db.sales[1].payments,[]);
+    // الآجل مش متعلّم «اطبع بعد الحفظ»: الإيصال اللي موجود لسه بتاع S-1. «خيارات ← طباعة آخر عملية بيع» بتسأل وبتطبع S-2 بالمديونية
+    assert.match(await receipt(),/Ticket ID: S-1/);
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
+    await pop('ask');assert.match(await page.textContent('.sa-qtext'),/متأكد من طباعة آخر عملية بيع؟/);
+    await page.keyboard.press('KeyY');await noPop();
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
+    rt=await receipt();
+    for(const re of [/مبيعات آجلة عميل تجربة/,/10\.00 المجموع 0\.00 المدفوع 10\.00 الباقى/,/95\.00 المديونية السابقة 105\.00 المديونية الجديدة/])assert.match(rt,re);
+    if(shots)await page.$eval('iframe.ag-receipt',f=>f.contentDocument.documentElement.outerHTML).then(h=>fs.writeFileSync(path.join(shots,'agza-receipt.html'),h));
 
     // فواتير مفتوحة كتير: Ctrl+S على فاتورة فيها حاجة = فاتورة جديدة، وعلى الأخيرة الفاضية = ترجع للأولى (والفاضية بتتشال)
     await code('203');await nRows(1);
