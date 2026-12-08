@@ -362,10 +362,18 @@ create temp table rp_t as
 grant select on rp_t to authenticated;
 create temp view rp_all as select jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1) as p;
 grant select on rp_all to authenticated;
+-- «تقرير النواقص»: صنفين معلَّمين «نواقص عامة» وتحت حدهم
+update ph.items set reorder_general = true, min_stock = 100000 where id in (500, 600);
+create temp table rp_short as select
+  round((coalesce((select sum(l.qty_units) from ph.sale_lines l join ph.sales s on s.id = l.sale_id where l.item_id = 500 and s.status = 'posted'), 0)
+         - coalesce((select sum(qty_units) from ph.sale_return_lines where item_id = 500), 0)) / (select pack_parts from ph.items where id = 500)) as avg500,
+  (select round(coalesce(sum(qty_units), 0) / (select pack_parts from ph.items where id = 600), 1) from ph.stock_balances where item_id = 600) as have600;
+grant select on rp_short to authenticated;
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.report_sales('{}')$$, 'مش مسموح', 'الكاشير مايشوفش التقارير');
 select tst.fails($$select ph.report_items()$$, 'مش مسموح', 'ولا تقرير الأصناف');
+select tst.fails($$select ph.report_shortages()$$, 'مش مسموح', 'ولا النواقص');
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.report_profit('{}')$$, 'مش مسموح', 'الصيدلي مايشوفش الأرباح');
 select tst.fails($$select ph.report_money('{}')$$, 'مش مسموح', 'ولا المصروفات');
@@ -373,6 +381,10 @@ select tst.fails($$select ph.report_stock('card')$$, 'مش مسموح', 'ولا 
 select tst.fails($$select ph.report_purchases('{}')$$, 'مش مسموح', 'ولا المشتريات');
 select tst.fails($$select ph.report_unsold(30)$$, 'مش مسموح', 'ولا «لم تباع»');
 select tst.fails($$select ph.report_ratio(null)$$, 'مش مسموح', 'ولا المقارنة');
+select tst.eq((select string_agg(x ->> 'code', ',' order by x ->> 'code') from jsonb_array_elements(ph.report_shortages() -> 'rows') x), '500,600', 'النواقص (الصيدلي): المعلَّمين اللي تحت حدهم بس');
+select tst.eq((select (x ->> 'avg')::numeric from jsonb_array_elements(ph.report_shortages() -> 'rows') x where (x ->> 'code')::bigint = 500), (select avg500 from rp_short), 'المتوسط = مبيعات 30 يوم بالعلبة ناقص المرتجع');
+select tst.eq((select concat_ws(' / ', (x ->> 'have')::numeric, (x ->> 'need')::numeric) from jsonb_array_elements(ph.report_shortages() -> 'rows') x where (x ->> 'code')::bigint = 600),
+              (select concat_ws(' / ', have600, round(greatest(1, -have600)::numeric, 1)) from rp_short), 'الموجود بالعلبة، والمطلوب أقل حاجة 1');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x),
               (select subtotal - returns from rp_t), 'تقرير المبيعات: الفواتير ناقص المرتجع');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"sales":false}') -> 'rows') x),

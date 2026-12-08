@@ -11,6 +11,9 @@ create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
+create temp table flags_result as select ph.import_item_flags() as s;
+select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock') from flags_result), '1 / 1', 'النواقص: علامة وحد من كارت الصنف');
+select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items where id = 1259), 't / 2.00', 'والبنادول اتعلّم');
 select tst.eq((select concat_ws(' / ', s ->> 'hidden_accounts', s ->> 'settled_sales', s ->> 'delivery_sales') from cashx_result), '1 / 1 / 1',
               'بعد النقل: «درج 1» (مش في فارما فلاي ومالوش حركة) اتخبى، و1002 متحصّلة، و1006 توصيل طلبات');
 select tst.eq((select listed from ph.cash_accounts where name = 'درج 1'), false, 'خزنة البداية مش في القوايم');
@@ -188,6 +191,7 @@ select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ول
 select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا قواعد البيع');
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
+select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.cash_accounts_list()) x where x ->> 'name' = 'درج 1'), null, 'و«حسابات الأموال» مابتعرضهاش');
 select tst.eq((select string_agg(x ->> 'no', ',' order by x ->> 'no') from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where legacy_id = 'C1')) -> 'rows') x),
               '1006,1007', '«تصفية مبيعات أجلة»: فواتير العميل اللي لسه (1002 اتحصلت في فارما فلاي)');

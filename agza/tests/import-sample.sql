@@ -27,6 +27,8 @@ insert into stage.items (code, name_en, name_ar, pack_parts, public_price, categ
 insert into stage.items (code, name_en, pack_parts, public_price, track_stock) values (3001, 'TEST DRAW CARD', 1, 5, false);
 -- قواعد البيع (ph.import_sale_rules): الاوجمنتين «سعر متغيّر»، وكل وحدة من الكارت = شريط بنادول
 update stage.items set variable_price = true where code = 1060;
+-- «تقرير النواقص» (ph.import_item_flags): البنادول «نواقص عامة» وحده علبتين
+update stage.items set reorder_general = true, min_stock = 2 where code = 1259;
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
