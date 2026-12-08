@@ -41,6 +41,7 @@ function fakeBooks(){
       money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
     const kind=p.slice(12);
+    if(kind==='shortages')return json(200,{day:'2031-01-15',rows:[{code:5,name:'DEMO TAB',need:2.5,price:30,have:0.5,avg:6,min:2,supplier:'مورد تجربة'},{code:6,name:'DEMO SYRUP',need:1,price:50,have:0,avg:0,min:0,supplier:null}]});
     if(kind==='stock_at')return json(200,{day:q.day,time:q.time,rows:rows.stock});
     if(kind==='chart'){const days=q.mode==='month',n=days?15:q.mode==='24'?24:q.mode==='year'?1:12;
       return json(200,{mode:q.mode,year:Number(q.year)||2031,month:Number(q.month)||1,first_year:2029,points:Array.from({length:n},(_,i)=>({
@@ -145,6 +146,15 @@ function fakeBooks(){
     await act('next');assert.equal((await col(0))[0],'501');
     await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
 
+    // النواقص (Ctrl+F3): النواقص العامة على طول من غير اختيارات، وصورة الصنف والبحث في الجدول
+    await page.keyboard.press('Control+F3');await count('Showing 2 out of 2');
+    assert.deepEqual(db.calls.at(-1),['shortages',{}]);
+    assert.deepEqual(await heads(),['ID','اسم الصنف','المطلوب','سعر البيع','الموجود','المتوسط','الحد الأدنى','المورد']);
+    assert.deepEqual(await col(2),['2.5','1']);assert.deepEqual(await col(4),['0.5','0']);
+    assert.match(await page.textContent('.rg'),/النواقص العامة · الداتا لحد 15\/01\/2031/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-shortages-1366.png')});
+    await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
+
     // الصلاحية (Ctrl+F7)
     await page.keyboard.press('Control+F7');await page.selectOption('#rpYear','2032');await page.selectOption('#rpMonth','3');await page.click('[data-act="show"]');
     await count('Showing 1 out of 1');
@@ -220,7 +230,8 @@ function fakeBooks(){
 
     // الصيدلي: المبيعات أيوه، الأرباح لأ
     const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
-    await login(p2,'phar','test-pass-3');await p2.keyboard.press('Shift+F3');
+    await login(p2,'phar','test-pass-3');await p2.keyboard.press('Control+F3');await p2.waitForSelector('.rg-table tbody tr');
+    await p2.keyboard.press('Shift+F3');
     assert.match(await p2.textContent('.ag-win-body'),/للمالك والمدير/);
     await p2.keyboard.press('Control+F2');assert.ok(await p2.$('#rpFrom'));
     await c2.close();
@@ -236,6 +247,10 @@ function fakeBooks(){
     assert.ok(first.x>=0&&first.x+first.width<=412,'أول عمود باين من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-grid-412.png'),fullPage:true});
     await p3.click('.rg [data-g="back"]');await p3.click('[data-act="exit"]');
+    await p3.keyboard.press('Control+F3');await p3.waitForSelector('.rg-table tbody tr');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'النواقص: الجدول بس اللي بيتسحب');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-shortages-412.png'),fullPage:true});
+    await p3.click('.rg [data-g="back"]');await p3.waitForSelector('.ag-win',{state:'detached'});
     await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=رسومات بيانية');await p3.waitForSelector('.rc-bar');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&document.querySelector('.rc-svg').getBoundingClientRect().right<=412),'الرسم جوه الشاشة');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-chart-412.png'),fullPage:true});
