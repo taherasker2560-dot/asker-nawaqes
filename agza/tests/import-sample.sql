@@ -77,6 +77,9 @@ insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units,
   ('T1007', 1, 1259, 'W2', 3, null, 80),
   ('T1008', 1, 1060, 'W4', 2, 118, 236),
   ('T1008', 2, 3001, null, 2, 5, 10);
+-- «تصفية مبيعات أجلة» و«توصيل طلبات» (ph.import_cash_extras): 1002 اتعلّم عليها «اتحصلت» في فارما فلاي، و1006 تذكرة توصيل طلبات
+update stage.sales set collected = true where doc_key = 'T1002';
+update stage.sales set sale_type = 3 where doc_key = 'T1006';
 
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) values
   ('PAY1', 'C-1', '2018-04-01 10:00', 'from_customer', 'C1', 60),

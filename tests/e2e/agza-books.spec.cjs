@@ -91,7 +91,7 @@ function fakeBooks(){
     await page.keyboard.press('Shift+F3');
     assert.match(await page.textContent('.ag-win-bar b'),/تقرير أرباح المبيعات/);
     await page.keyboard.press('Control+D');   // قايمة النقدية اتبنت (agza-cash.spec.cjs بيجربها كلها)
-    assert.match(await page.textContent('.ag-win-bar b'),/تسليم خزينة النقدية/);
+    assert.match(await page.textContent('.ag-win-bar b'),/جرد خزينة النقدية/);   // نفس اسم شباك فارما فلاي
     // قايمة فرعية: «مجموعات التصنيف» ← «بدائل الأصناف»
     await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
     await page.hover('.ag-menu[data-menu="1"] .ag-has-sub');

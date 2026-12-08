@@ -266,12 +266,14 @@ from t_gap d where d.gap >= 1 or (d.gap > 0 and d.last_no is null);
 create temp table t_st on commit drop as
 select doc_key, sum(line_total) as st from stage.sale_lines where qty_units > 0 and line_total >= 0 group by 1;
 
-insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, discount, paid)
+-- collected = «اتحصلت» (Collected) ماتظهرش في «تصفية مبيعات أجلة»، و sale_type = CustomerType (1 نقدية، 2 أجلة، 3 توصيل طلبات)
+insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, discount, paid, collected, sale_type)
 select 'T' || t."ID", t."ID"::text, t.at_ok, coalesce(t."StoreID", 1)::text,
        case when t."CustomerID" > 0 then t."CustomerID"::text end,
        case when t."Total" < 0 then 'return' else 'sale' end,
        greatest(coalesce(s.st, 0) - round(abs(t."Total" - coalesce(t."Discount", 0))::numeric, 2), 0),
-       round((case when t."Total" < 0 then -t.paid_eff else t.paid_eff end)::numeric, 2)
+       round((case when t."Total" < 0 then -t.paid_eff else t.paid_eff end)::numeric, 2),
+       coalesce(t."Collected", false), t."CustomerType"::smallint
 from t_tk t
 left join t_st s on s.doc_key = 'T' || t."ID"
 where t."Total" <> 0 and t.at_ok is not null;

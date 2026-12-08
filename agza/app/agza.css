@@ -718,8 +718,47 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .cs-den { border-collapse: collapse; width: 100%; }
 .cs-den th { padding: 4px 8px; color: var(--muted); font-size: 13px; text-align: right; }
 .cs-den td { padding: 3px 8px; border-top: 1px solid var(--line); }
-.cs-den td:first-child { font-weight: 700; width: 70px; }
-.cs-den td:last-child { text-align: left; width: 110px; }
+.cs-den th.num { text-align: left; }
+.cs-den td:first-child { width: 96px; }
+.cs-den td:nth-child(2) { font-weight: 700; white-space: nowrap; }
+.cs-den td:last-child { text-align: left; width: 100px; }
+/* «جرد خزينة النقدية»: «المبلغ الذى سيبقى بالخزينة» صغيرة فوق، و«قيمة المبيعات» الخانة الكبيرة (زي الشاشة الرقمية في فارما فلاي) */
+.cs-jard { max-width: 560px; }
+.cs-left input { max-width: 220px; text-align: center; font-size: 18px; }
+.cs-big { display: block; margin: 14px 0 4px; font-size: 14px; font-weight: 700; color: var(--accent-ink); }
+.cs-big > span { display: block; margin-bottom: 6px; }
+.cs-big input { display: block; width: 100%; padding: 10px 16px; border: 1.5px solid var(--accent); border-radius: 16px; background: var(--accent-soft);
+  color: var(--accent-ink); font: 700 44px/1.2 ui-monospace, Consolas, monospace; text-align: center; letter-spacing: 2px; }
+.cs-big input:focus { outline: 3px solid rgba(33, 123, 171, 0.25); }
+.cs-star { margin: 4px 2px 10px; color: var(--muted); font-size: 14px; }
+.cs-grid td.cs-green { color: var(--good); font-weight: 700; }
+/* التصفية: الجدول وتحته، والجنب (القيمة، الخصم، بعد الخصم، رصيد بالحساب، المدفوع، حفظ / خروج) زي فارما فلاي */
+.cs-pf { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
+.cs-pfmain { flex: 1; min-width: 0; }
+.cs-side { flex: 0 0 220px; padding: 4px 12px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.cs-side .sa-f input, .cs-side .sa-f output { text-align: center; }
+.cs-side .sa-f input:disabled { background: #f4f7f9; color: var(--muted); }
+.cs-sideacts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.cs-sideacts .it-btn { white-space: normal; line-height: 1.35; }
+.cs-under { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 8px 2px; font-size: 14px; color: var(--muted); }
+.cs-under .it-chk { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-weight: 600; cursor: pointer; }
+.cs-under b { color: var(--ink); }
+.cs-op { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.cs-op .it-f { flex: 1; min-width: 0; }
+.cs-op .it-btn { margin-bottom: 2px; white-space: nowrap; }
+.cs-fields.cs-one { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
+.cs-moves { max-height: 62vh; }
+/* «نتيجة الشيكات الشهرية»: السبت أول الأسبوع */
+.cs-calbar { display: flex; flex-wrap: wrap; gap: 0 12px; max-width: 460px; }
+.cs-calbar .it-f { flex: 1 1 160px; }
+.cs-calbar select { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; background: #fff; color: var(--ink); }
+.cs-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 900px; }
+.cs-calh { padding: 6px 4px; text-align: center; font-size: 13px; color: var(--muted); }
+.cs-day { display: flex; flex-direction: column; justify-content: space-between; min-height: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; }
+.cs-day i { font-style: normal; font-weight: 700; color: var(--ink); }
+.cs-day small { align-self: flex-end; color: var(--muted); }
+.cs-day.off { border-style: dashed; opacity: 0.4; }
+.cs-day.now { border-color: var(--accent); background: var(--accent-soft); }
 .cs-den input { width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; text-align: center; }
 .cs-den input:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
 .cs-dates { align-items: flex-end; margin-bottom: 8px; }
@@ -756,8 +795,17 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .cs-count { flex-wrap: wrap; }
   .cs-inv { height: 40vh; }
   .cs-grid th, .cs-grid td { padding: 5px 6px; font-size: 12.5px; }
-  /* المتابعة على الموبايل: الوردية والبداية والمتوقع والفعلي والفرق والمستخدم (النهاية وفضل واستلمتها والجهاز في «تفاصيل الوردية» والطباعة) */
-  .ag-win[data-kind="cash-follow"] .cs-grid :is(th, td):is(:nth-child(3), :nth-child(7), :nth-child(8), :nth-child(10)) { display: none; }
+  /* المتابعة على الموبايل: مسلسل وتاريخ البداية والمتوقع والفعلي والفارق والمستخدم (الأوقات والإنتهاء والماكينة في «تفاصيل الوردية» والطباعة) */
+  .ag-win[data-kind="cash-follow"] .cs-grid :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(10)) { display: none; }
+  /* التصفية على الموبايل: الجنب تحت الجدول، و«تصفية مبيعات أجلة» من غير الوقت والخصم وبعد الخصم */
+  .cs-pf { flex-direction: column; align-items: stretch; }
+  .cs-side { flex: none; }
+  .ag-win[data-kind="cash-collect"] .cs-grid :is(th, td):is(:nth-child(3), :nth-child(5), :nth-child(6)) { display: none; }
+  .ag-win[data-kind="cash-supplier"] .cs-grid :is(th, td):nth-child(1) { display: none; }
+  .cs-big input { font-size: 34px; }
+  .cs-day { min-height: 48px; padding: 4px; }
+  .cs-day small { font-size: 10px; }
+  .cs-calh { font-size: 11px; padding: 4px 0; }
   .pl-t th, .pl-t td { padding: 4px 4px; font-size: 12.5px; }
   .pl-result strong { font-size: 24px; }
   .pl-sales .pl-t :is(th, td):nth-child(5) { display: none; }   /* نسبة الخصم: الصافي والنسبة من المبيعات أهم */

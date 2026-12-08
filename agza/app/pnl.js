@@ -1,4 +1,5 @@
-/* أجزا (2026-12-08): «حساب المكسب والخسارة» من قايمة «تقارير» زي فارما فلاي: من تاريخ وساعة لتاريخ وساعة، والنتيجة:
+/* أجزا (2026-12-08): «حساب المكسب والخسارة» (Shift+Ctrl+F8) من قايمة «تقارير» زي فارما فلاي: من تاريخ وساعة لتاريخ وساعة، والنتيجة
+   بكلام تقرير فارما فلاي «تقرير الأرباح والخسائر من … - …» (اتراجع على فارما فلاي نفسه):
    المبيعات بالنوع (نقدية، توصيل طلبات، أجلة: القيمة والخصم والصافي ونسبهم)، المشتريات (غير المسددة والمسددة بوقت إدخال الفاتورة)،
    المخزون أول الفترة وآخرها والفرق، المصروفات والإيرادات بالبند، و«صافي الدخل» = صافي المبيعات − المشتريات + فرق المخزون
    − المصروفات + الإيرادات. السحب والتمويل من صاحب المنشأة بره الدخل، بيبانوا في اللينك.
@@ -40,27 +41,29 @@
   function render(r) {
     const s = r.sales || {}, t = s.total || {}, pu = r.purchases || {}, sk = r.stock || {}, ex = r.expenses || {}, rv = r.revenues || {}, ow = r.owner || {};
     const inc = Number(r.income || 0);
-    const box = (title, rows) => '<section class="pl-box"><h3>' + title + '</h3><table class="pl-t"><tbody>' + rows + '</tbody></table></section>';
+    // الكلام زي تقرير فارما فلاي «تقرير الأرباح والخسائر من … - …» حرف بحرف
+    const box = (title, rows, head) => '<section class="pl-box"><h3>' + title + '</h3><table class="pl-t">' + (head || '') + '<tbody>' + rows + '</tbody></table></section>';
     const list = (x, empty) => (x.rows || []).length ? x.rows.map((g) => line(esc(g.name), g.total)).join('') : '<tr><td class="ag-muted" colspan="2">' + empty + '</td></tr>';
+    const grid = '<thead><tr><th>البيان</th><th class="num">القيمة</th></tr></thead>';
     $q('#plOut').innerHTML =
-      '<p class="pl-title">من <b dir="ltr">' + esc(dmy(r.from)) + ' ' + esc(r.from_time) + '</b> لحد <b dir="ltr">' + esc(dmy(r.to)) + ' ' + esc(r.to_time) + '</b>' +
+      '<p class="pl-title">تقرير الأرباح والخسائر من <b dir="ltr">' + esc(dmy(r.from)) + ' ' + esc(r.from_time) + '</b> - <b dir="ltr">' + esc(dmy(r.to)) + ' ' + esc(r.to_time) + '</b>' +
         ' · المخزون على: <b>' + esc(BASIS[r.basis] || r.basis) + '</b></p>' +
-      '<section class="pl-box pl-sales"><h3>المبيعات</h3><div class="pl-scroll"><table class="pl-t"><thead><tr><th>نوعية البيع</th><th class="num">القيمة</th><th class="num">الخصم</th>' +
-        '<th class="num">الصافي</th><th class="num">نسبة الخصم</th><th class="num">من المبيعات</th></tr></thead><tbody>' +
+      '<section class="pl-box pl-sales"><h3>المبيعات</h3><div class="pl-scroll"><table class="pl-t"><thead><tr><th>نوع البيع</th><th class="num">القيمة</th><th class="num">الخصم</th>' +
+        '<th class="num">الصافى</th><th class="num">الخصم %</th><th class="num">نوع البيع %</th></tr></thead><tbody>' +
         (s.rows || []).map((x) => '<tr><td>' + esc(x.label) + '</td>' + num(x.value) + num(x.discount) + num(x.net) +
           '<td class="num" dir="ltr">' + pct(x.disc_pct) + '</td><td class="num" dir="ltr">' + pct(x.share) + '</td></tr>').join('') +
-        '<tr class="pl-sum"><td>الإجمالي</td>' + num(t.value) + num(t.discount) + num(t.net) + '<td class="num" dir="ltr">' + pct(t.disc_pct) + '</td><td class="num" dir="ltr">' + pct(100) + '</td></tr>' +
+        '<tr class="pl-sum"><td>المجموع</td>' + num(t.value) + num(t.discount) + num(t.net) + '<td class="num" dir="ltr">' + pct(t.disc_pct) + '</td><td class="num" dir="ltr">' + pct(100) + '</td></tr>' +
       '</tbody></table></div></section>' +
       '<div class="pl-grid">' +
-        box('المشتريات', line('مشتريات غير مسددة', pu.unpaid) + line('مشتريات مسددة', pu.paid) + line('خصم إضافي', pu.extra_discount) + line('إجمالي المشتريات', pu.total, 'pl-sum')) +
-        box('المخزون', line('مخزون أول الفترة', sk.begin) + line('مخزون آخر الفترة', sk.end) + line('الفرق', sk.diff, 'pl-sum')) +
-        box('المصروفات', list(ex, 'مفيش مصروفات') + line('إجمالي المصروفات', ex.total, 'pl-sum')) +
-        box('الإيرادات', list(rv, 'مفيش إيرادات') + line('إجمالي الإيرادات', rv.total, 'pl-sum')) +
+        box('المشتريات', line('مشتريات غير مسددة', pu.unpaid) + line('مشتريات مسددة نقدى او بشيك', pu.paid) + line('خصم اضافى', pu.extra_discount) + line('المجموع', pu.total, 'pl-sum')) +
+        box('المخزون', line('قيمة المخزون عند بداية الفترة', sk.begin) + line('قيمة المخزون عند نهاية الفترة', sk.end) + line('فرق المخزون', sk.diff, 'pl-sum')) +
+        box('المصروفات', list(ex, 'مفيش مصروفات') + line('مجموع المصروفات', ex.total, 'pl-sum'), grid) +
+        box('الايرادات', list(rv, 'مفيش ايرادات') + line('مجموع الايرادات', rv.total, 'pl-sum'), grid) +
       '</div>' +
-      '<div class="pl-result ' + (inc < 0 ? 'loss' : 'gain') + '"><span>صافي الدخل (' + (inc < 0 ? 'خسارة' : 'مكسب') + ')</span><strong dir="ltr">' + money(inc) + '</strong>' +
-        '<small>صافي المبيعات − المشتريات + فرق المخزون − المصروفات + الإيرادات</small></div>' +
-      '<p class="pl-owner"><button type="button" class="sa-link" data-act="owner">سحب وتمويل صاحب المنشأة</button>: سحب <b dir="ltr">' + money(ow.out) + '</b> · تمويل <b dir="ltr">' +
-        money(ow.in) + '</b> <span class="ag-muted">(بره صافي الدخل)</span></p>' +
+      '<div class="pl-result ' + (inc < 0 ? 'loss' : 'gain') + '"><span>الدخل (' + (inc < 0 ? 'خسارة' : 'مكسب') + ')</span><strong dir="ltr">' + money(inc) + '</strong>' +
+        '<small>صافى المبيعات − المشتريات + فرق المخزون − المصروفات + الايرادات</small></div>' +
+      '<p class="pl-owner"><button type="button" class="sa-link" data-act="owner">سحب او تمويل من صاحب المنشأة</button>: سحب <b dir="ltr">' + money(ow.out) + '</b> · تمويل <b dir="ltr">' +
+        money(ow.in) + '</b> <span class="ag-muted">(بره الدخل)</span></p>' +
       '<div class="pl-ownrows" hidden><table class="cd-rtable"><thead><tr><th>اليوم</th><th>الوقت</th><th>العملية</th><th class="num">المبلغ</th><th>الحساب</th><th>ملاحظات</th></tr></thead><tbody>' +
         ((ow.rows || []).length ? ow.rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td>' + esc(x.kind) + '</td>' + num(x.amount) +
           '<td dir="auto">' + esc(x.account) + '</td><td dir="auto">' + esc(x.note || '') + '</td></tr>').join('') : '<tr><td colspan="6" class="ag-muted">مفيش سحب ولا تمويل في الفترة دي</td></tr>') +
