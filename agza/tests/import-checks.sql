@@ -12,8 +12,12 @@ create temp table cards_result as select ph.import_card_extras() as s;
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
-select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock') from flags_result), '1 / 1', 'النواقص: علامة وحد من كارت الصنف');
+select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock', s ->> 'reorder_visible', s ->> 'bags', s ->> 'notes') from flags_result),
+              '2 / 1 / 1 / 1 / 1', 'النواقص: العامة وحد الطلب وكل الشركات والحقيبة والملاحظة من كارت الصنف');
 select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items where id = 1259), 't / 2.00', 'والبنادول اتعلّم');
+select tst.eq((select concat_ws(' / ', i.reorder_visible, s.name, i.reorder_note) from ph.items i join ph.suppliers s on s.id = i.bag_id where i.id = 1060),
+              't / مخزن AMG / طلب من AMG يوم 08-12', 'الاوجمنتين: كل الشركات + حقيبة المورد + الملاحظة');
+select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesce(bag_id::text, '-')) from ph.items where id = 2001), 't / f / -', 'العام مالوش حقيبة');
 create temp table groups_result as select ph.import_item_groups() as s;
 select tst.eq((select s::text from groups_result), '{"sub": 3, "main": 2, "items_main": 2}', 'التصنيفات: 2 أساسي و3 فرعي');
 create temp table tools_result as select ph.import_tools() as s;

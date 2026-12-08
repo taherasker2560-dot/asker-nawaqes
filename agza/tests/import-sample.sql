@@ -29,6 +29,9 @@ insert into stage.items (code, name_en, pack_parts, public_price, track_stock) v
 update stage.items set variable_price = true where code = 1060;
 -- «تقرير النواقص» (ph.import_item_flags): البنادول «نواقص عامة» وحده علبتين
 update stage.items set reorder_general = true, min_stock = 2 where code = 1259;
+-- الاوجمنتين «نواقص كل الشركات» ومتأجل في حقيبة V1 وعليه «طلب من …»، والترامادول عام وعليه حقيبة (العامة بتكسب: من غير حقيبة)
+update stage.items set reorder_visible = true, bag_code = 'V1', reorder_note = ' طلب من AMG يوم 08-12 ' where code = 1060;
+update stage.items set reorder_general = true, bag_code = 'V1' where code = 2001;
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),

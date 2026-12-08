@@ -993,3 +993,52 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .ag-win[data-kind="backup"] { max-width: 760px; }
 .sa-msg.ag-err { color: var(--bad); }
 .sa-msg.ag-ok { color: var(--good); }
+
+/* «تقرير النواقص» Ctrl+F3 زي فارما فلاي (shortages.js): المولد والتقرير بالمربعات التلاتة */
+.ag-win[data-kind="shortgen"] { max-width: 560px; }
+/* المولد شباك صغير: «اختيار المورد» (الحقائب كتير) بيفتح فوق الصفحة كلها بدل ما يتقص جوه الشباك */
+.ag-win[data-kind="shortgen"] .sa-shade { position: fixed; z-index: 30; }
+.sh-kinds .rp-check { padding: 4px 0; font-size: 15px; }
+.sh-chosen { margin: -2px 26px 4px 0; color: var(--accent-ink); font-weight: 700; font-size: 14px; }
+.sh-chosen:empty { display: none; }
+.sh-cat { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sh-cat select { flex: 1 1 200px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.ag-win[data-kind="shortrep"] { max-width: none; min-height: min(86vh, 760px); }
+.ag-win[data-kind="shortrep"] .ag-win-body { padding: 12px 14px; }
+.sh-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.sh-info { margin: 0; font-size: 14px; }
+.sh-find { flex: 0 1 340px; }
+.sh-find input { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+.sh-grid { max-height: max(300px, calc(100vh - 290px)); }
+.sh-grid:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.sh-grid th, .sh-grid td { text-align: center; vertical-align: middle; white-space: nowrap; }
+.sh-grid th[data-sort] { cursor: pointer; user-select: none; }
+.sh-grid th[data-sort]:hover { text-decoration: underline; }
+.sh-grid th.up::after { content: ' ▲'; font-size: 10px; }
+.sh-grid th.down::after { content: ' ▼'; font-size: 10px; }
+.sh-grid tbody tr { cursor: pointer; }
+.sh-grid tr.mk { background: #eaf4fa; }
+.sh-grid td.sh-name { text-align: right; white-space: normal; min-width: 220px; }
+.sh-grid td.sh-name .ph { width: 26px; height: 26px; }
+.sh-grid td.sh-note { color: var(--muted); font-size: 13px; }
+.sh-grid td.sh-zero { color: var(--bad); font-weight: 700; }
+.sh-box, .sh-x { width: 34px; }
+.sh-box input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+.sh-box input.sh-gen { accent-color: #5d7386; }
+.sh-del { width: 16px; height: 16px; padding: 0; border: 1.5px solid var(--bad); border-radius: 3px; background: #fff; cursor: pointer; vertical-align: middle; }
+.sh-del:hover { background: #fdecea; }
+.sh-del:disabled { border-color: var(--line); cursor: default; background: #fff; }
+.sh-acts { align-items: center; }
+.sh-ops { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.sh-ops .it-btn { background: var(--accent); color: #fff; }
+.sh-count { font-size: 13px; }
+.sh-pick { max-height: 46vh; margin-top: 8px; }
+.sh-pick tbody tr { cursor: pointer; }
+.sh-po { max-height: 42vh; }
+.sh-po input { width: 90px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; text-align: center; }
+.sh-potext { max-height: 30vh; overflow: auto; margin: 8px 0 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; font: inherit; font-size: 13px; white-space: pre-wrap; }
+@media print {
+  body.cd-printing .sh-rep.cd-print .sh-grid { max-height: none; overflow: visible; border: 0; }
+  body.cd-printing .sh-rep.cd-print .sh-acts, body.cd-printing .sh-rep.cd-print .sh-find, body.cd-printing .sh-rep.cd-print .sa-pops,
+  body.cd-printing .sh-rep.cd-print .sh-x, body.cd-printing .sh-rep.cd-print .sh-box, body.cd-printing .sh-rep.cd-print .ph { display: none; }
+}
