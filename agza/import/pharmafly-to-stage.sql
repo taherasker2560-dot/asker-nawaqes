@@ -102,6 +102,18 @@ insert into stage.categories (code, name, active) select "id", "name", coalesce(
 update stage.items s set main_category_code = i."MainCategoryID", buy_discount = i."trade_discount"::numeric,
        buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric
 from pf_raw."Items" i where i."ID" = s.code;
+-- قايمة «أدوات» (ph.import_tools): مفكرة الأحوال (المفتوحة)، ملاحظات تقرير النواقص، قائمة المهام، دليل التليفونات
+insert into stage.notes (kind, code, body, at)
+select 'shift', r."ID", r."Remark", r."zTime" from pf_raw."Remarks" r where not coalesce(r."Settled"::boolean, false);
+insert into stage.notes (kind, code, body) select 'reorder', r."ID", r."Name" from pf_raw."ReorderRemarks" r;
+-- العمليات 2..5 (صلاحية/بيع بالسالب) رقمها رقم صنف
+insert into stage.tasks (code, body, done, operation, item_code, started_at, ended_at)
+select t."ID", t."Description", coalesce(t."Completed"::boolean, false), t."Operation",
+       case when t."Operation" between 2 and 5 then t."ItemOrTicketID" end, t."StartingTime", t."EndTime"
+from pf_raw."TaskList" t;
+insert into stage.phone_kinds (code, name) select k."ID", k."TypeName" from pf_raw."yTelTypes" k;
+insert into stage.phone_people (code, name) select p."ID", p."Name" from pf_raw."yPersons" p;
+insert into stage.phone_numbers (person_code, kind_code, tel) select n."PersonID", n."TypeID", n."Tel" from pf_raw."yTels" n;
 -- «الأصناف سريعة البيع»: أسامي الفئات (HandItemsCats 1..6) والزراير (HandyItems: Division من 0 = الفئة الأولى)
 truncate stage.quick_pages, stage.quick_items;
 insert into stage.quick_pages (page, name) select c."ID"::integer, c."Name" from pf_raw."HandItemsCats" c;

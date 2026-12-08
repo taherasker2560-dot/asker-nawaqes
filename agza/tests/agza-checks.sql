@@ -361,6 +361,16 @@ select tst.fails($$select ph.store_save(null, 'تجربة كاشير')$$, 'مش 
 select tst.fails($$select ph.store_value()$$, 'مش مسموح', 'ولا قيمة المخزون');
 select tst.eq((select r ->> 'cost' from ph.item_consumption(500) r), null, 'ويشوف الاستهلاك من غير التكلفة');
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'النقل مش متاح من البرنامج');
+-- قايمة «أدوات»: الكاشير يكتب مذكرة ومهمة ويشوف الدليل، ومايعدلش ولا يمسح ولا «انهاء الكل»
+select tst.eq(jsonb_array_length(ph.note_save('shift', null, 'مذكرة كاشير') -> 'list'), 1, 'الكاشير يضيف مذكرة');
+select tst.eq(ph.task_add('مهمة كاشير') ->> 'body', 'مهمة كاشير', 'ومهمة');
+select tst.eq(ph.task_done((select (x ->> 'id')::bigint from jsonb_array_elements(ph.task_list()) x limit 1), true), true, 'ويعلّم إنها خلصت');
+select tst.eq(jsonb_typeof(ph.phone_list() -> 'people'), 'array', 'ويشوف دليل التليفونات');
+select tst.fails($$select ph.note_save('shift', 1, 'تعديل')$$, 'مش مسموح', 'ومايعدلش مذكرة');
+select tst.fails($$select ph.note_delete(1)$$, 'مش مسموح', 'ولا يمسحها');
+select tst.fails($$select ph.task_done_all(1000000)$$, 'مش مسموح', 'ولا «انهاء الكل»');
+select tst.fails($$select ph.phone_save(null, 'تجربة كاشير', '[]')$$, 'مش مسموح', 'ولا يزود في الدليل');
+select tst.fails($$select ph.import_tools()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 reset role;
 
 -- قايمة «تقارير»: قراية بس. الأرقام بتتراجع على نفس الجداول، وكل تقرير فيه صلاحيته

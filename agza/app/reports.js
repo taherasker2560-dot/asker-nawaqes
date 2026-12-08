@@ -104,8 +104,11 @@
     'rep-shortages': {
       title: 'تقرير النواقص', who: STAFF, direct: true,
       form: () => '',
-      load: () => ui.call('/rpc/report_shortages', { method: 'POST', body: {} }).then((r) => ({
-        sub: 'النواقص العامة · الداتا لحد ' + dmy(r.day), rows: r.rows, cols: SHORT_COLS }))
+      // «ملاحظات تقرير النواقص» (أدوات) بتظهر في عنوان التقرير
+      load: () => Promise.all([ui.call('/rpc/report_shortages', { method: 'POST', body: {} }),
+        ui.call('/rpc/note_list', { method: 'POST', body: { p_kind: 'reorder' } }).catch(() => [])]).then(([r, notes]) => ({
+        sub: 'النواقص العامة · الداتا لحد ' + dmy(r.day) + ((notes || []).length ? ' · ملاحظات: ' + notes.map((n) => n.body).join(' · ') : ''),
+        rows: r.rows, cols: SHORT_COLS }))
     },
     'rep-expiry': {
       title: 'تقرير انتهاء الصلاحية', who: STAFF,

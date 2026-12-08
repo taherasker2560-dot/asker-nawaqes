@@ -1,0 +1,337 @@
+/* أجزا (2026-12-08): قايمة «أدوات»، نسخة من شاشات فارما فلاي:
+   «مفكرة الأحوال» (قايمة «الموضوع»، اضافة / تعديل / مسح / خروج) · «مذكرات تقرير النواقص» (اضافة / تعديل / حذف / خروج)
+   «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
+   «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / طباعة / خروج)
+   الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  let ui = null;
+  let st = null;      // { kind, list, sel, pops, busy, ... }
+  const esc = (s) => ui.esc(s);
+  const M = window.AgzaMedia;
+  const role = () => (ui && ui.session && ui.session.role) || '';
+  const editor = () => /^(owner|manager|pharmacist)$/.test(role());
+  const manager = () => /^(owner|manager)$/.test(role());
+  const mine = () => { const w = ui && ui.win(); return !!w && !!st && w.getAttribute('data-kind') === st.kind; };
+  const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
+  const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
+  const say = (t, kind) => { const m = $q('#tlMsg'); if (m) { m.textContent = t || ''; m.className = 'sa-msg' + (kind ? ' ' + kind : ''); } };
+  const fail = (e) => { if (e && e.message !== '401') say(e.message || String(e), 'ag-err'); };
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const btn = (act, label, cls) => '<button type="button" class="it-btn' + (cls ? ' ' + cls : '') + '" data-act="' + act + '">' + label + '</button>';
+  const setOff = (a, off) => { const x = $q('[data-act="' + a + '"]'); if (x) x.disabled = off; };
+  const msg = '<p id="tlMsg" class="sa-msg" role="status"></p><div class="sa-pops"></div>';
+
+  // ------------------------------------------------------------------ الشبابيك الصغيرة
+  function popup(title, inner, wide) {
+    const shade = document.createElement('div');
+    shade.className = 'sa-shade';
+    shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '"><div class="sa-popbar"><b dir="auto">' + esc(title) +
+      '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
+    $q('.sa-pops').appendChild(shade);
+    const p = { shade, key: null, q: (s) => shade.querySelector(s) };
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    st.pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = st.pops.indexOf(p);
+    if (i < 0) return;
+    st.pops.splice(i, 1);
+    p.shade.remove();
+    if (st.home) st.home();
+  }
+  function ask(text, yes) {
+    const p = popup('تأكيد', '<p class="sa-qtext" dir="auto">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-close data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.focus();
+    p.key = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (e.code === 'KeyY') { y.click(); return true; }
+      if (e.code === 'KeyN') { n.click(); return true; }
+      if (e.key === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+  }
+  // «ادخل المذكرة» / المهمة الجديدة: خانة واحدة و OK / Cancel
+  function oneBox(title, label, value, voice, save) {
+    say('');
+    const p = popup(title, '<div class="mic-row"><label class="sa-f"><span>' + label + '</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="500" value="' + esc(value) +
+      '"></label>' + M.dictate('.sa-pop input[data-box]', voice) + '</div><p class="sa-err ag-err" role="alert"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+    const box = p.q('[data-box]');
+    const ok = () => {
+      if (st.busy) return;
+      if (!box.value.trim()) { p.q('.sa-err').textContent = 'اكتب الأول'; box.focus(); return; }
+      const my = st;
+      my.busy = true;
+      save(box.value).then(() => { my.busy = false; if (st === my) close(p); }).catch((e) => { my.busy = false; p.q('.sa-err').textContent = e.message; });
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (e) => (e.key === 'Enter' && e.target === box ? (ok(), true) : false);
+    box.focus(); box.select();
+  }
+  function openScreen(u, kind, title, html) {
+    ui = u;
+    st = { kind: kind, list: null, sel: 0, pops: [], busy: false };
+    u.openWindow(title, html + msg, kind);
+    return st;
+  }
+  function moveSel(e, len, draw) {
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+    if (!step) return false;
+    st.sel = clamp(st.sel + step, 0, Math.max(0, len - 1));
+    say(''); draw();
+    return true;
+  }
+  const load = (my, name, body, then) => rpc(name, body).then((r) => { if (st !== my || !mine()) return; then(r); }).catch(fail);
+
+  // ------------------------------------------------------------------ مفكرة الأحوال / مذكرات تقرير النواقص
+  function notes(u, k) {
+    const shift = k === 'shift';
+    const my = openScreen(u, shift ? 'notes' : 'reorder-notes', shift ? 'مفكرة الأحوال' : 'مذكرات تقرير النواقص',
+      '<div class="tl tl-notes"><div class="sa-list tl-list" tabindex="0"><table><thead><tr><th>' + (shift ? 'الموضوع' : 'المذكرة') + '</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="tl-acts">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', shift ? 'مسح' : 'حذف') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+    const here = () => (my.list || [])[my.sel] || null;
+    const draw = (keepId) => {
+      const body = $q('.tl-list tbody');
+      if (!body) return;
+      if (keepId != null) { const i = (my.list || []).findIndex((r) => r.id === keepId); if (i >= 0) my.sel = i; }
+      my.sel = clamp(my.sel, 0, Math.max(0, (my.list || []).length - 1));
+      body.innerHTML = (my.list || []).map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + '><td dir="auto" title="' + esc(u.when(r.at)) + '">' + esc(r.body) + '</td></tr>').join('') ||
+        '<tr><td class="sc-empty">' + (my.list ? 'مفيش مذكرات' : 'بجيب المذكرات…') + '</td></tr>';
+      setOff('edit', !here() || !editor());
+      setOff('del', !here() || !editor());
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const write = (row) => oneBox(row ? 'تعديل المذكرة' : 'اضافة مذكرة', 'ادخل المذكرة', row ? row.body : '', 'قول المذكرة',
+      (text) => rpc('note_save', { p_kind: k, p_id: row ? row.id : null, p_body: text }).then((r) => { if (st !== my) return; my.list = r.list; draw(r.id); say('اتحفظت', 'ag-ok'); }));
+    const remove = () => {
+      const r = here();
+      if (r) ask((shift ? 'مسح' : 'حذف') + ' المذكرة «' + r.body.slice(0, 60) + '»؟', () => load(my, 'note_delete', { p_id: r.id }, (list) => { my.list = list; draw(); say('اتمسحت', 'ag-ok'); }));
+    };
+    my.home = () => { const a = $q('[data-act="add"]'); if (a && !my.pops.length) a.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') u.closeWindow(); else if (a === 'add') write(null); else if (a === 'edit') { if (here()) write(here()); } else if (a === 'del') remove();
+        return;
+      }
+      const tr = e.target.closest('.tl-list tr[data-k]');
+      if (tr) { my.sel = Number(tr.getAttribute('data-k')); say(''); draw(); }
+    };
+    my.keys = (e) => (moveSel(e, (my.list || []).length, draw) ? true : e.key === 'Delete' && editor() && here() ? (remove(), true) : false);
+    wire(u);
+    draw();
+    my.home();
+    load(my, 'note_list', { p_kind: k }, (list) => { my.list = list || []; draw(); });
+  }
+
+  // ------------------------------------------------------------------ قائمة المهام
+  function tasks(u) {
+    const my = openScreen(u, 'tasks', 'قائمة المهام',
+      '<div class="tl tl-tasks"><div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>Task Description</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="tl-count ag-muted" dir="rtl"></p><div class="tl-acts">' + btn('print', 'طباعة') + btn('all', 'انهاء الكل', 'tl-gap') + btn('exit', 'خروج', 'it-soft') + '</div></div>');
+    my.done = new Set();   // اللي اتعلّم عليه والشاشة مفتوحة: بيفضل ظاهر متشطوب لحد ما تتقفل
+    const row = (r, i) => '<tr data-k="' + i + '"' + (i + 1 === my.sel ? ' class="on' + (my.done.has(r.id) ? ' done' : '') + '"' : my.done.has(r.id) ? ' class="done"' : '') +
+      '><td class="tl-box"><input type="checkbox" data-done="' + i + '"' + (my.done.has(r.id) ? ' checked' : '') + ' aria-label="خلصت"></td><td>' + (r.item ? M.pic(r.item) : '') + '<span dir="auto">' + esc(r.body) + '</span></td></tr>';
+    const count = () => { const c = $q('.tl-count'); if (c) c.textContent = my.list ? u.num(my.list.length - my.done.size) + ' مهمة مفتوحة' : ''; };
+    const mark = () => {   // السطر 0 = «اضافة مهمة»
+      const trs = $q('.tl-list tbody').children;
+      Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === my.sel));
+      if (trs[my.sel]) trs[my.sel].scrollIntoView({ block: 'nearest' });
+    };
+    const draw = () => {
+      const body = $q('.tl-list tbody');
+      if (!body) return;
+      body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i>Double click here to add a new task</i></td></tr>' +
+        (my.list ? my.list.map(row).join('') : '<tr><td></td><td class="sc-empty">بجيب المهام…</td></tr>');
+      setOff('all', !manager() || !(my.list || []).length);
+      setOff('print', !(my.list || []).length);
+      count();
+    };
+    const add = () => oneBox('مهمة جديدة', 'Task Description', '', 'قول المهمة',
+      (text) => rpc('task_add', { p_body: text }).then((r) => { if (st !== my) return; my.list = [r].concat(my.list || []); my.sel = 1; draw(); say('اتضافت', 'ag-ok'); }));
+    const tick = (i, on) => {
+      const r = my.list[i];
+      if (!r) return;
+      const set = (v) => { if (v) my.done.add(r.id); else my.done.delete(r.id); };
+      const show = () => {
+        const tr = $q('.tl-list tr[data-k="' + i + '"]');
+        if (!tr) return;
+        tr.classList.toggle('done', my.done.has(r.id));
+        tr.querySelector('input').checked = my.done.has(r.id);
+        count();
+      };
+      set(on); show();
+      rpc('task_done', { p_id: r.id, p_done: on }).catch((e) => { if (st !== my) return; set(!on); show(); fail(e); });
+    };
+    const all = () => ask('انهاء كل المهام المفتوحة (' + u.num(my.list.length - my.done.size) + ')؟', () =>
+      load(my, 'task_done_all', { p_upto: my.list.reduce((m, r) => Math.max(m, r.id), 0) }, (n) => {
+        say(u.num(n) + ' مهمة خلصت', 'ag-ok');
+        load(my, 'task_list', {}, (list) => { my.list = list || []; my.done.clear(); my.sel = 0; draw(); });
+      }));
+    const print = () => window.AgzaGrid(u, { title: 'قائمة المهام', sub: 'المهام المفتوحة', rows: my.list.filter((r) => !my.done.has(r.id)),
+      cols: [{ k: 'body', h: 'Task Description' }], back: () => tasks(u) });
+    my.home = () => { const x = $q('.tl-list'); if (x && !my.pops.length) x.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') u.closeWindow(); else if (a === 'all') all(); else if (a === 'print') print();
+        return;
+      }
+      const box = e.target.closest('input[data-done]');
+      if (box) { tick(Number(box.getAttribute('data-done')), box.checked); return; }
+      const tr = e.target.closest('.tl-list tbody tr');
+      if (!tr) return;
+      my.sel = Array.prototype.indexOf.call(tr.parentNode.children, tr);
+      mark();
+      // على الموبايل مفيش ضغطتين: ضغطة واحدة على «اضافة مهمة» تكفي
+      if (tr.hasAttribute('data-new') && (e.detail > 1 || window.matchMedia('(pointer: coarse)').matches)) add();
+    };
+    my.keys = (e) => {
+      if (moveSel(e, (my.list || []).length + 1, mark)) return true;
+      if (e.key === 'Enter' && my.sel === 0 && !(e.target.closest && e.target.closest('button'))) { add(); return true; }
+      if (e.key === ' ' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input'))) { tick(my.sel - 1, !my.done.has(my.list[my.sel - 1].id)); return true; }
+      return false;
+    };
+    wire(u);
+    draw();
+    my.home();
+    load(my, 'task_list', {}, (list) => { my.list = list || []; draw(); });
+  }
+
+  // ------------------------------------------------------------------ دليل التليفونات
+  function phones(u) {
+    const my = openScreen(u, 'phones', 'دليل التليفونات',
+      '<div class="sa sc tl tl-phones"><div class="sc-body"><div class="sc-side">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', 'حذف') + btn('data', 'البيانات') +
+        btn('print', 'طباعة دليل التليفونات') + btn('exit', 'خروج', 'it-soft') + '</div>' +
+      '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الأسم المراد البحث عنه</span><input id="tlFind" type="search" dir="auto" autocomplete="off"></label>' +
+        M.mic('#tlFind', 'قول الاسم') + '</div><div class="sa-list sc-list tl-list"><table><thead><tr><th>الاسم</th><th class="sc-id">ID</th></tr></thead><tbody></tbody></table></div></div></div></div>');
+    my.kinds = [];
+    const F = window.AskerFuzzy;
+    const fold = (s) => (F ? F.fold(String(s || '')) : String(s || '').toLowerCase());
+    const kindName = (id) => (my.kinds.filter((k) => k.id === id)[0] || {}).name || '';
+    const rows = () => {
+      const q = (($q('#tlFind') || {}).value || '').trim();
+      if (!q) return my.list || [];
+      const f = fold(q), d = q.replace(/\D/g, '');
+      const hit = (my.list || []).filter((p) => fold(p.name).indexOf(f) >= 0 || (d.length >= 3 && p.numbers.some((n) => n.tel.replace(/\D/g, '').indexOf(d) >= 0)));
+      return hit.length ? hit : M.soundNames(q, my.list || [], (p) => p.name);
+    };
+    const here = () => rows()[my.sel] || null;
+    const draw = (keepId) => {
+      const body = $q('.tl-list tbody');
+      if (!body) return;
+      const list = rows();
+      if (keepId != null) { const i = list.findIndex((p) => p.id === keepId); if (i >= 0) my.sel = i; }
+      my.sel = clamp(my.sel, 0, Math.max(0, list.length - 1));
+      body.innerHTML = list.map((p, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + '><td dir="auto">' + esc(p.name) + '</td><td dir="ltr">' + esc(p.no) + '</td></tr>').join('') ||
+        '<tr><td colspan="2" class="sc-empty">' + (my.list ? 'مفيش أسامي' : 'بجيب الدليل…') + '</td></tr>';
+      setOff('add', !editor());
+      setOff('edit', !list.length || !editor());
+      setOff('del', !list.length || !editor());
+      setOff('data', !list.length);
+      setOff('print', !(my.list || []).length);
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const data = () => {
+      const p = here();
+      if (!p) return;
+      const w = popup('بيانات اشخاص', '<label class="sa-f"><span>الأسم</span><input type="text" dir="auto" readonly value="' + esc(p.name) + '"></label>' +
+        '<p class="tl-sub">التليفونات</p><div class="sa-list tl-tels"><table><thead><tr><th>النوع</th><th>التليفون</th></tr></thead><tbody>' +
+        (p.numbers.map((n) => '<tr><td>' + esc(kindName(n.kind)) + '</td><td dir="ltr"><a href="tel:' + esc(n.tel.replace(/[^\d+]/g, '')) + '">' + esc(n.tel) + '</a></td></tr>').join('') ||
+          '<tr><td colspan="2" class="sc-empty">مفيش أرقام</td></tr>') +
+        '</tbody></table></div><div class="sa-acts"><button type="button" class="it-btn" data-close>خروج</button></div>');
+      w.q('.sa-acts [data-close]').focus();
+    };
+    const line = (n) => '<div class="tl-tel"><select aria-label="النوع">' + my.kinds.map((k) => '<option value="' + k.id + '"' + (n && n.kind === k.id ? ' selected' : '') + '>' + esc(k.name) + '</option>').join('') +
+      '</select><input type="text" inputmode="tel" dir="ltr" autocomplete="off" maxlength="40" aria-label="التليفون" value="' + esc(n ? n.tel : '') + '"></div>';
+    const write = (person) => {
+      say('');
+      const w = popup(person ? 'تعديل بيانات' : 'اضافة اسم', '<div class="mic-row"><label class="sa-f"><span>الأسم</span><input data-name type="text" dir="auto" autocomplete="off" maxlength="120" value="' +
+        esc(person ? person.name : '') + '"></label>' + M.mic('.sa-pop input[data-name]', 'قول الاسم') + '</div><p class="tl-sub">التليفونات</p><div class="tl-lines">' +
+        ((person && person.numbers.length ? person.numbers : [null]).map(line).join('')) + '</div><div class="sa-acts"><button type="button" class="it-btn it-soft" data-more>رقم كمان</button></div>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+      const name = w.q('[data-name]');
+      const ok = () => {
+        if (my.busy) return;
+        my.busy = true;
+        const numbers = Array.prototype.map.call(w.shade.querySelectorAll('.tl-tel'), (d) => ({ kind: Number(d.querySelector('select').value) || null, tel: d.querySelector('input').value.trim() }));
+        rpc('phone_save', { p_id: person ? person.id : null, p_name: name.value, p_numbers: numbers }).then((r) => {
+          my.busy = false;
+          if (st !== my) return;
+          my.kinds = r.list.kinds; my.list = r.list.people; close(w);
+          const f = $q('#tlFind'); if (f && !rows().some((p) => p.id === r.id)) f.value = '';
+          draw(r.id); say('اتحفظ', 'ag-ok');
+        }).catch((e) => { my.busy = false; w.q('.sa-err').textContent = e.message; });
+      };
+      w.q('[data-ok]').onclick = ok;
+      w.q('[data-more]').onclick = () => { w.q('.tl-lines').insertAdjacentHTML('beforeend', line(null)); w.q('.tl-lines .tl-tel:last-child input').focus(); };
+      w.key = (e) => (e.key === 'Enter' && e.target.tagName === 'INPUT' ? (ok(), true) : false);
+      name.focus(); name.select();
+    };
+    const remove = () => {
+      const p = here();
+      if (p) ask('حذف «' + p.name + '» من الدليل؟', () => load(my, 'phone_delete', { p_id: p.id }, (r) => { my.kinds = r.kinds; my.list = r.people; draw(); say('اتحذف', 'ag-ok'); }));
+    };
+    const print = () => window.AgzaGrid(u, { title: 'دليل التليفونات', sub: 'دليل التليفونات',
+      rows: (my.list || []).reduce((out, p) => out.concat((p.numbers.length ? p.numbers : [null]).map((n) => ({ no: p.no, name: p.name, kind: n ? kindName(n.kind) : '', tel: n ? n.tel : '' }))), []),
+      cols: [{ k: 'no', h: 'ID' }, { k: 'name', h: 'الاسم' }, { k: 'kind', h: 'النوع' }, { k: 'tel', h: 'التليفون' }], back: () => phones(u) });
+    my.home = () => { const f = $q('#tlFind'); if (f && !my.pops.length) f.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') u.closeWindow(); else if (a === 'add') write(null); else if (a === 'edit') { if (here()) write(here()); }
+        else if (a === 'del') remove(); else if (a === 'data') data(); else if (a === 'print') print();
+        return;
+      }
+      const tr = e.target.closest('.tl-list tr[data-k]');
+      if (tr) { my.sel = Number(tr.getAttribute('data-k')); say(''); draw(); if (e.detail > 1) data(); }
+    };
+    my.keys = (e) => {
+      if (moveSel(e, rows().length, draw)) return true;
+      if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { data(); return true; }
+      return false;
+    };
+    wire(u);
+    $q('#tlFind').addEventListener('input', () => { my.sel = 0; say(''); draw(); });
+    draw();
+    my.home();
+    load(my, 'phone_list', {}, (r) => { my.kinds = r.kinds || []; my.list = r.people || []; draw(); });
+  }
+
+  function wire(u) {
+    const my = st;
+    // الضغطات على .tl بس: الشباك نفسه بيتفتح من جديد كل مرة، فالمستمع بيروح معاه
+    const root = $q('.tl');
+    root.addEventListener('click', (e) => { if (st === my && mine()) my.click(e); });
+  }
+
+  window.AgzaScreens.notes = (u) => notes(u, 'shift');
+  window.AgzaScreens['reorder-notes'] = (u) => notes(u, 'reorder');
+  window.AgzaScreens.tasks = tasks;
+  window.AgzaScreens.phones = phones;
+
+  document.addEventListener('keydown', (e) => {
+    if (!ui || !mine() || e.isComposing) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const top = st.pops[st.pops.length - 1];
+    if (top) {
+      if (e.key === 'Escape') { stop(); close(top); return; }
+      if (e.key === 'Enter' && e.target.closest && e.target.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
+      if (top.key && top.key(e)) { stop(); return; }
+      if (e.key !== 'Tab') e.stopImmediatePropagation();
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (st.keys && st.keys(e)) stop();
+  }, true);
+})();
