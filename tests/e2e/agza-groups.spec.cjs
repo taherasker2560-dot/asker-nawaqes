@@ -172,7 +172,7 @@ function fakeBooks(){
     await page.fill('#stFind','هالك');
     assert.deepEqual(await page.$$eval('.st-list tbody tr[data-k] td:first-child',c=>c.map(x=>x.textContent)),['مخزن الهالك'],'البحث بجزء من الاسم');
     await page.fill('#stFind','');
-    assert.equal(await page.isDisabled('[data-act="move"]'),true);
+    assert.equal(await page.isDisabled('[data-act="move"]'),false,'«تحويل بضائع المخزن الى آخر» بيفتح شاشة التحويل (agza-stock-screens)');
     await page.click('[data-act="add"]');await page.keyboard.type('مخزن جديد');await page.keyboard.press('Enter');
     await msg('#stMsg','اتحفظ');
     assert.deepEqual(db.calls.at(-1),['store',{p_id:null,p_name:'مخزن جديد'}]);

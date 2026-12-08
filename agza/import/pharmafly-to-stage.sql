@@ -96,11 +96,12 @@ update stage.items s set supplier_code = i."vendor_id"::text from pf_raw."Items"
 -- «نواقص عامة» (ReorderDifficult) وحد الطلب (Minimum): «تقرير النواقص»
 update stage.items s set reorder_general = coalesce(i."ReorderDifficult", false), min_stock = greatest(0, coalesce(i."Minimum", 0))::numeric
 from pf_raw."Items" i where i."ID" = s.code and (coalesce(i."ReorderDifficult", false) or coalesce(i."Minimum", 0) <> 0);
--- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف
+-- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
+-- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";
 insert into stage.categories (code, name, active) select "id", "name", coalesce("IsActive", true) from pf_raw."Categories";
 update stage.items s set main_category_code = i."MainCategoryID", buy_discount = i."trade_discount"::numeric,
-       buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric
+       buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric, last_counted = i."LastCounted"
 from pf_raw."Items" i where i."ID" = s.code;
 -- قايمة «أدوات» (ph.import_tools): مفكرة الأحوال (المفتوحة)، ملاحظات تقرير النواقص، قائمة المهام، دليل التليفونات
 insert into stage.notes (kind, code, body, at)

@@ -1,0 +1,362 @@
+// «أجزا» (2026-12-08): «تحويل بضائع من مخزن الى آخر» (Shift+F12) و«جرد المخزون» (Ctrl+U). الدفتر (/rest/v1) مزيّف في الذاكرة ببيانات مصنوعة.
+// التحويل: «جديد» ← من ← الى (من غير الأول)، الكود ← اختيار الصلاحية ← عبوة ← وحدة، أكتر من الموجود، المحجوز في سطور فوق، M ملاحظة، Del،
+// «خيارات» (فاتورة مشتريات / صلاحية قبل تاريخ)، السطور بتفضل بعد قفل الشباك، الحفظ والطباعة، «خروج» ← «حفظ؟»، وزرار «بيانات المخازن».
+// الجرد: Step 0 (التاريخ + الأرصدة السالبة) ← الفئات ← أول صنف ← آخر صنف ← النتيجة، الكتابة في «الكمية بعد»، ☐، [X]، «تعديل الكمية»،
+// اللي اتكتب بيفضل، الطباعة. الأدوار وعرض 412. AGZA_SHOTS=<فولدر>.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+const ITEMS={
+  '201':{id:201,name_en:'EXAMPLOL 500 20TAB',name_ar:'اكزامبلول',price:25,pack_parts:2,active:true,track_stock:true,batches:[{expiry:'2026-10',qty:3},{expiry:'2027-05',qty:11}]},
+  '202':{id:202,name_en:'SAMPLEX 250 SYRUP',name_ar:'سامبلكس',price:18,pack_parts:1,active:true,track_stock:true,batches:[{expiry:null,qty:4}]},
+  '209':{id:209,name_en:'EMPTY DEMO CREAM',name_ar:'',price:40,pack_parts:1,active:true,track_stock:true,batches:[]},
+  '1':{id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',price:0,pack_parts:1,active:true,track_stock:false,batches:[]}};
+const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'},{id:207,name:'MOCKAZOLE 20 CAP'},{id:208,name:'TESTOVIR 400 TAB'}];
+function fakeBooks(){
+  const db={calls:[],saves:[],counts:[],
+    stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
+    sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false},
+      {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
+      {item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,location_id:1,store:'المخزن الرئيسي',units:-1,x:true}]};
+  function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      if(body.username==='taher'&&body.password==='test-pass-1')return json(200,{token:'tok-owner',name:'مالك تجربة',role:'owner'});
+      if(body.username==='phar'&&body.password==='test-pass-3')return json(200,{token:'tok-phar',name:'صيدلي',role:'pharmacist'});
+      if(body.username==='cash'&&body.password==='test-pass-2')return json(200,{token:'tok-cash',name:'كاشير',role:'cashier'});
+      return json(401,{error:'غلط'});
+    }
+    if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/rpc/store_list')return json(200,db.stores.map(s=>({...s})));
+    if(p==='/rpc/store_value')return json(200,[]);
+    if(p==='/rpc/transfer_item'){db.calls.push(['item',body]);return json(200,ITEMS[body.q]||null)}
+    if(p==='/v_item_list'){
+      const word=(/name_en\.ilike\.\*?([^*,)]+)\*/.exec(decodeURIComponent(u.searchParams.get('and')||''))||[])[1]||'';
+      return json(200,Object.values(ITEMS).filter(i=>word&&i.name_en.toLowerCase().includes(word.toLowerCase())).map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,onhand_units:0})));
+    }
+    if(p==='/rpc/transfer_from_invoice'){
+      db.calls.push(['inv',body]);
+      if(body.p_no!=='T-1')return json(400,{message:'مفيش فاتورة مشتريات متسجلة بالرقم ده'});
+      return json(200,{no:'T-1',supplier:'مورد تجربة',location_id:2,location:'مخزن الهالك',lines:[
+        {item_id:203,name_en:'DEMOCAINE GEL',price:30,pack_parts:1,expiry:'2028-01',units:5,have:3},
+        {item_id:204,name_en:'PLACEBO DROPS',price:15,pack_parts:1,expiry:null,units:2,have:0},
+        {item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2027-05',units:4,have:11}]});
+    }
+    if(p==='/rpc/transfer_expiring'){db.calls.push(['exp',body]);return json(200,[{item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2026-10',units:3,have:3}])}
+    if(p==='/rpc/save_transfer'){
+      if(body.p.from===body.p.to)return json(400,{message:'المخزن المنقول منه هو نفسه المنقول اليه'});
+      db.saves.push(body.p);return json(200,{no:'TR-'+db.saves.length,lines:body.p.lines.length,repeat:false});
+    }
+    if(p==='/rpc/cat_list')return json(200,[{id:1,no:2,name:'DROPS',active:true,items:1},{id:2,no:3,name:'TABLETS',active:true,items:3},{id:3,no:8,name:'فئة قديمة',active:false,items:0}]);
+    if(p==='/rpc/count_names'){db.calls.push(['names',body]);return json(200,NAMES)}
+    if(p==='/rpc/count_sheet'){db.calls.push(['sheet',body]);return json(200,db.sheet.map(r=>({...r})))}
+    if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
+    if(p==='/rpc/save_stock_count'){
+      db.counts.push(body.p);
+      body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.units=r.units});
+      return json(200,{nos:['CNT-'+db.counts.length],counted:body.p.rows.length,changed:1,repeat:false});
+    }
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const newCtx=async(w=1366,h=768)=>{const c=await browser.newContext({viewport:{width:w,height:h},timezoneId:'Africa/Cairo'});
+      await c.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+        if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+        if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});return c};
+    const login=async(page,u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
+      await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
+    const menu=(page,text)=>page.evaluate(t=>{document.querySelector('.ag-menu[data-menu="1"] .ag-menu-btn').click();
+      [...document.querySelectorAll('.ag-menu[data-menu="1"] .ag-item')].find(b=>!b.classList.contains('ag-has-sub')&&b.textContent.includes(t)).click()},text);
+    const helpers=page=>({
+      shot:async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})},
+      step:s=>page.waitForFunction(x=>document.activeElement&&document.activeElement.getAttribute('data-step')===x,s),
+      pop:name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`),
+      noPop:()=>page.waitForSelector('.sa-pop',{state:'detached'}),
+      msg:(id,re)=>page.waitForFunction(([i,s])=>new RegExp(s).test((document.querySelector(i)||{}).textContent||''),[id,re.source]),
+      popRows:()=>page.$$eval('.sa-pop tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim())))});
+    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const {shot,step,pop,noPop,msg,popRows}=helpers(page);
+    const type=async(s,v)=>{await step(s);await page.keyboard.type(v);await page.keyboard.press('Enter')};
+    const lines=()=>page.$$eval('.tr-grid tr[data-i]',t=>t.map(r=>[1,4,5,6,7].map(i=>r.children[i].textContent.trim())));
+    const out=k=>page.textContent(`[data-s="${k}"]`);
+    await page.addInitScript(()=>{window.__printed=0;window.print=()=>{window.__printed++}});
+    await login(page,'taher','test-pass-1');
+
+    // ================= التحويل: Shift+F12، فاضية لحد «جديد»
+    await page.keyboard.press('Shift+F12');
+    await page.waitForSelector('.tr');
+    assert.equal(await page.textContent('.ag-win-bar b'),'تحويل بضائع من مخزن الى آخر');
+    await msg('#trMsg',/اضغط «جديد»/);
+    assert.deepEqual(await page.$$eval('.tr-grid th',t=>t.map(x=>x.textContent)),['م','الكود*','اسم الصنف','سعر البيع','تاريخ الصلاحية','عبوة','وحدة','M']);
+    assert.equal(await page.isHidden('[data-act="save"]'),true,'«حفظ» مستخبي لحد ما يبقى فيه سطور');
+    await page.click('[data-act="new"]');
+    await pop('store');
+    assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'المخزن المنقول منه');
+    assert.deepEqual(await popRows(),[['المخزن الرئيسي','1'],['مخزن الهالك منتهى الصلاحية','2'],['مخزن الدور التاني','3']]);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+    assert.deepEqual((await popRows()).map(r=>r[1]),['2','3'],'المنقول اليه من غير الأول');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await step('code');
+    assert.deepEqual([await out('from'),await out('to')],['المخزن الرئيسي','مخزن الدور التاني']);
+
+    // كود مش موجود، صنف مالوش رصيد، وصنف رصيده صفر في المنقول منه
+    await type('code','999');await msg('#trMsg',/مفيش صنف/);
+    await page.fill('.aj-in','1');await page.keyboard.press('Enter');await msg('#trMsg',/مالوش رصيد في المخزن/);
+    await page.fill('.aj-in','209');await page.keyboard.press('Enter');await msg('#trMsg',/مفيش رصيد في المخزن الرئيسي/);
+    assert.deepEqual(db.calls.find(c=>c[0]==='item'),['item',{q:'999',p_from:1}]);
+    await page.keyboard.press('Escape');await step('code');
+
+    // صلاحيتين: الاختيار ← عبوة ← وحدة، وأكتر من الموجود بيترفض
+    await page.fill('.aj-in','201');await page.keyboard.press('Enter');await pop('expiry');
+    assert.deepEqual(await popRows(),[['10/2026','1','1'],['05/2027','5','1']],'المنتهي كمان بيبان');
+    await shot('agza-transfer-expiry-1366');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await type('qty','6');await type('parts','0');await msg('#trMsg',/الكمية المدخلة اكبر من الكمية الموجودة/);
+    await type('qty','5');await type('parts','1');
+    await page.waitForSelector('.tr-grid tr[data-i="0"]');
+    // نفس الصنف تاني: 05/2027 اتحجزت كلها فوق، فبيدخل على 10/2026 على طول
+    await page.fill('.aj-in','201');await page.keyboard.press('Enter');
+    await type('qty','1');await type('parts','1');
+    await page.waitForSelector('.tr-grid tr[data-i="1"]');
+    await page.fill('.aj-in','202');await page.keyboard.press('Enter');await type('qty','2');
+    await page.waitForSelector('.tr-grid tr[data-i="2"]');
+    assert.deepEqual(await lines(),[['201','05/2027','5','1',''],['201','10/2026','1','1',''],['202','من غير تاريخ','2','','']]);
+
+    // M = ملاحظة على السطر المختار، وDel يمسحه
+    await step('code');await page.keyboard.press('KeyM');await pop('memo');
+    await page.keyboard.type('رف 2');await page.keyboard.press('Enter');await noPop();
+    assert.equal((await lines())[2][4],'رف 2');
+    await step('code');await page.keyboard.press('ArrowUp');await page.keyboard.press('Delete');
+    await page.waitForFunction(()=>document.querySelectorAll('.tr-grid tr[data-i]').length===2);
+    assert.deepEqual((await lines()).map(l=>l[1]),['05/2027','من غير تاريخ']);
+
+    // «خيارات» ← فاتورة مشتريات: لحد الموجود، واللي مالوش رصيد بيتساب
+    await page.click('[data-act="opts"]');await pop('opts');await page.keyboard.press('1');await pop('inv');
+    await page.keyboard.type('X-9');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/مفيش فاتورة/.test((document.querySelector('.sa-pop .sa-err')||{}).textContent||''));
+    await page.fill('[data-no]','T-1');await page.keyboard.press('Enter');await noPop();
+    await msg('#trMsg',/فاتورة T-1 مورد تجربة \(الفاتورة كانت على مخزن الهالك\): اتحمّل 1 سطر، و1 سطر على قد الموجود، و2 سطر مالهوش رصيد في المخزن الرئيسي/);
+    assert.deepEqual((await lines())[2],['203','01/2028','3','','']);
+    await page.fill('#trNote','تحويل للرف');
+    await shot('agza-transfer-1366');
+
+    // قفل الشباك من ×: السطور والملاحظة بتفضل
+    await page.click('.ag-win-bar .ag-close');await page.keyboard.press('Shift+F12');
+    await msg('#trMsg',/3 سطر لسه ماتحفظوش/);
+    assert.equal((await lines()).length,3);
+    assert.equal(await page.inputValue('#trNote'),'تحويل للرف');
+
+    // الحفظ
+    await page.click('[data-act="save"]');
+    await msg('#trMsg',/اتحفظ التحويل TR-1 \(3 سطر\)/);
+    const s1=db.saves[0];
+    assert.match(s1.client_uuid,/^[0-9a-f-]{36}$/);
+    assert.deepEqual({...s1,client_uuid:0},{client_uuid:0,from:1,to:3,note:'تحويل للرف',lines:[
+      {item_id:201,expiry:'2027-05',units:11,memo:''},{item_id:202,expiry:null,units:2,memo:'رف 2'},{item_id:203,expiry:'2028-01',units:3,memo:''}]});
+    assert.equal((await lines()).length,0);
+    assert.equal(await page.isHidden('[data-act="save"]'),true);
+    assert.equal(await out('from'),'','بعد الحفظ بتبدأ من الأول');
+    // «طباعة» بعد الحفظ = آخر تحويل اتحفظ
+    await page.click('[data-act="print"]');
+    assert.equal(await page.evaluate(()=>window.__printed),1);
+    assert.match(await page.textContent('.tr-sheet'),/تحويل بضائع من المخزن الرئيسي الى مخزن الدور التاني.*رقم TR-1/);
+    assert.equal(await page.$$eval('.tr-sheet tbody tr',t=>t.length),3);
+
+    // «خيارات» ← صلاحية قبل تاريخ، والحفظ من «خروج» ← «حفظ هذا التحويل؟» (نعم عليها المؤشر)
+    await page.click('[data-act="new"]');await pop('store');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+    await page.keyboard.press('Enter');await step('code');
+    await page.click('[data-act="opts"]');await pop('opts');await page.keyboard.press('2');await pop('exp');
+    await page.fill('[data-d]','2027-01-01');await page.keyboard.press('Enter');await noPop();
+    await msg('#trMsg',/صلاحيته قبل 2027-01-01: اتحمّل 1 سطر/);
+    assert.deepEqual(db.calls.find(c=>c[0]==='exp'),['exp',{p_from:1,p_before:'2027-01-01'}]);
+    await step('code');await page.keyboard.press('Escape');await pop('ask');
+    assert.match(await page.textContent('.sa-qtext'),/حفظ هذا التحويل؟/);
+    await page.keyboard.press('Enter');
+    await msg('#trMsg',/اتحفظ التحويل TR-2 \(1 سطر\)/);
+    assert.deepEqual({...db.saves[1],client_uuid:0},{client_uuid:0,from:1,to:2,note:'',lines:[{item_id:201,expiry:'2026-10',units:3,memo:''}]});
+    assert.notEqual(db.saves[1].client_uuid,s1.client_uuid);
+
+    // «خروج» ← «لا» ← «الغاء المدخلات؟» ← «نعم» = اتلغى من غير حفظ
+    await page.click('[data-act="new"]');await pop('store');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+    await page.keyboard.press('Enter');
+    await type('code','202');await type('qty','1');await page.waitForSelector('.tr-grid tr[data-i="0"]');
+    await page.click('[data-act="exit"]');await pop('ask');await page.keyboard.press('KeyN');
+    await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyY');await msg('#trMsg',/اتلغى/);
+    assert.equal(db.saves.length,2);assert.equal((await lines()).length,0);
+
+    // «بيانات المخازن» ← «تحويل بضائع المخزن الى آخر»: المخزن المختار هو المنقول منه
+    await page.keyboard.press('Shift+F11');
+    await page.waitForSelector('.st-list tbody tr[data-k]');
+    await page.click('.st-list tbody tr[data-k="1"]');
+    assert.equal(await page.isDisabled('[data-act="move"]'),false);
+    await page.click('[data-act="move"]');
+    await page.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+    assert.equal(await out('from'),'مخزن الهالك');
+    assert.deepEqual((await popRows()).map(r=>r[1]),['1','3']);
+    await page.keyboard.press('Enter');await step('code');
+    assert.equal(await out('to'),'المخزن الرئيسي');
+    await page.keyboard.press('Escape');await msg('#trMsg',/اتلغى/);
+    await page.keyboard.press('Escape');await page.waitForSelector('.tr',{state:'detached'});
+
+    // ================= الجرد: Ctrl+U
+    const cmsg=re=>msg('#cnMsg',re);
+    await page.keyboard.press('Control+KeyU');
+    await page.waitForSelector('#cnSince');
+    assert.equal(await page.textContent('.ag-win-bar b'),'جرد المخزون');
+    assert.equal(await page.textContent('.cn-step'),'Step 0');
+    await page.click('[data-act="neg"]');
+    await page.waitForFunction(()=>/01\/2029/.test((document.querySelector('.cn-neg tbody')||{}).textContent||''));
+    assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','المخزن الرئيسي','-1','01/2029: -2.00']]);
+    await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
+    await page.fill('#cnSince','2026-11-01');
+    await shot('agza-count-step0-1366');
+    await page.click('[data-act="next"]');
+    await page.waitForSelector('[data-cat]');
+    assert.deepEqual(await page.$$eval('.cn-cat',l=>l.map(x=>x.textContent.trim().replace(/\s+/g,' '))),['DROPS 1','TABLETS 3'],'الفئة القديمة الفاضية مابتبانش');
+    assert.equal(await page.isChecked('#cnAll'),true);
+    await page.uncheck('[data-cat="1"]');
+    assert.equal(await page.isChecked('#cnAll'),false);
+    await page.click('[data-act="next"]');
+    await page.waitForSelector('.cn-names tr[data-n]');
+    assert.deepEqual(db.calls.find(c=>c[0]==='names'),['names',{p_since:'2026-11-01',p_cats:[2]}]);
+    assert.equal(await page.textContent('.cn-q'),'إختار الصنف الذى ستبدأ به الجرد');
+    await page.keyboard.type('fake');
+    await cmsg(/3 صنف من 4 — البداية: FAKEDRINE 10 TAB/);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>(document.querySelector('.cn-q')||{}).textContent==='إختار الصنف الذي ستنتهي به الجرد');
+    await cmsg(/3 صنف من 4 — النهاية: TESTOVIR 400 TAB/);
+    assert.equal(await page.$$eval('.cn-names tr[data-n]',t=>t.length),3,'النهاية من البداية وانت نازل');
+    await page.keyboard.press('ArrowUp');
+    await cmsg(/2 صنف من 4 — النهاية: MOCKAZOLE 20 CAP/);
+    await shot('agza-count-step3-1366');
+    await page.keyboard.press('Enter');
+
+    // «نتيجة البحث لجرد المخزون»
+    await page.waitForSelector('.cn-grid tr[data-i]');
+    assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP'}]);
+    const grid=()=>page.$$eval('.cn-grid tr[data-i]',t=>t.map(r=>[...r.cells].slice(0,10).map(c=>c.textContent.trim())));
+    assert.deepEqual(await page.$$eval('.cn-grid th',t=>t.map(x=>x.textContent)),['كود','اسم الصنف','الكمية قبل','الأجزاء','سعر البيع','القيمة البيعية','الكمية بعد','الأجزاء','X','المخزن','☐']);
+    assert.deepEqual(await grid(),[
+      ['206','FAKEDRINE 10 TAB','2','1','30.00','70.00','','','','المخزن الرئيسي'],
+      ['206','FAKEDRINE 10 TAB','0','2','30.00','20.00','','','','مخزن الدور التاني'],
+      ['207','MOCKAZOLE 20 CAP','-1','','12.50','-12.50','','','X','المخزن الرئيسي']]);
+    const totals=()=>page.textContent('.cn-totals');
+    assert.match(await totals(),/قبل الجرد 77\.50.*بعد الجرد 77\.50.*3 سطر، اتكتب 0، هيتعدل 0/);
+    // رقم على السطر = بيبدأ الكتابة، Enter من العبوة للأجزاء وبعدين السطر اللي بعده
+    await page.keyboard.press('6');
+    await page.waitForSelector('.cn-in[data-part="p"]');
+    await page.keyboard.press('Enter');await page.keyboard.type('2');await page.keyboard.press('Enter');
+    await page.waitForSelector('.cn-grid tr[data-i="1"].on');
+    assert.deepEqual((await grid())[0].slice(6,8),['6','2']);
+    assert.equal(await page.isChecked('.cn-grid tr[data-i="0"] [data-tick]'),true);
+    assert.match(await totals(),/بعد الجرد 207\.50.*اتكتب 1، هيتعدل 1/);
+    await page.keyboard.press('Enter');await page.keyboard.type('0');await page.keyboard.press('Enter');await page.keyboard.type('2');await page.keyboard.press('Enter');
+    await page.waitForSelector('.cn-grid tr[data-i="2"].on');
+    await page.keyboard.press('1');await page.waitForSelector('.cn-in[data-part="p"]');await page.keyboard.press('Enter');
+    await cmsg(/MOCKAZOLE 20 CAP» عليه \[X\]: مش هيتعدل من هنا.*Ctrl\+B/);
+    assert.match(await totals(),/اتكتب 3، هيتعدل 3/);
+    // Space = يشيل العلامة من السطر
+    await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
+    assert.equal(await page.isChecked('.cn-grid tr[data-i="1"] [data-tick]'),false);
+    assert.match(await totals(),/هيتعدل 2/);
+    await shot('agza-count-1366');
+    // «تعديل الكمية»: اللي عليه ☐ ومن غير [X]
+    await page.click('[data-act="apply"]');
+    await page.waitForSelector('.sa-qtext');
+    assert.equal(await page.textContent('.sa-qtext'),'تعديل كميات 1 صنف (1 فيهم فرق)؟ و1 صنف عليهم [X] مش هيتعدلوا');
+    await page.keyboard.press('KeyY');
+    await cmsg(/اتعدل: 1 صنف اتجرد، 1 فيهم فرق \(CNT-1\)/);
+    const c1=db.counts[0];
+    assert.match(c1.client_uuid,/^[0-9a-f-]{36}$/);
+    assert.deepEqual({...c1,client_uuid:0},{client_uuid:0,scope:'جرد المخزون: FAKEDRINE 10 TAB ← MOCKAZOLE 20 CAP',rows:[{item_id:206,location_id:1,units:20}]});
+    assert.deepEqual((await grid())[0].slice(2,8),['6','2','30.00','200.00','',''],'النتيجة اتحمّلت تاني بعد التعديل');
+    assert.deepEqual((await grid())[1].slice(6,8),['0','2'],'اللي ماتعدلش لسه مكتوب');
+
+    // «خروج» وفيه كميات مكتوبة: بيسأل، وبتفضل لما يفتح تاني
+    await page.keyboard.press('Escape');await page.waitForSelector('.sa-qtext');
+    assert.match(await page.textContent('.sa-qtext'),/فيه 2 صنف اتكتبت كميتهم ولسه ماتعدلوش/);
+    await page.keyboard.press('KeyY');await page.waitForSelector('.cn',{state:'detached'});
+    await menu(page,'جرد المخزون');
+    await page.waitForFunction(()=>/فيه جرد اتكتب فيه 2 صنف/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('Enter');
+    await cmsg(/رجّعت 2 صنف/);
+    assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP'}]);
+    assert.deepEqual((await grid()).map(r=>r.slice(6,8)),[['',''],['0','2'],['1','']]);
+    await page.click('[data-act="print"]');
+    assert.equal(await page.evaluate(()=>window.__printed),2);
+    assert.equal(await page.$$eval('.cn-sheet tbody tr',t=>t.length),3);
+    // Del = يمسح المكتوب على السطر
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Delete');
+    assert.match(await totals(),/اتكتب 1/);
+    await ctx.close();
+
+    // ================= الأدوار: الصيدلي يحوّل ومايجردش، والكاشير ولا ده ولا ده
+    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    await login(p2,'phar','test-pass-3');
+    await p2.keyboard.press('Shift+F12');await p2.waitForSelector('.tr');
+    await p2.keyboard.press('Control+KeyU');await p2.waitForSelector('.ag-soon-h');
+    assert.match(await p2.textContent('.ag-soon-h'),/الشاشة دي للمالك والمدير$/);
+    await c2.close();
+    const c3=await newCtx(),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    await login(p3,'cash','test-pass-2');
+    await p3.keyboard.press('Shift+F12');await p3.waitForSelector('.ag-soon-h');
+    assert.match(await p3.textContent('.ag-soon-h'),/للمالك والمدير والصيدلي/);
+    await c3.close();
+
+    // ================= الموبايل (412): مفيش سحب للصفحة بالعرض، وخانة الكتابة باينة
+    const c4=await newCtx(412,860),pm=await c4.newPage();pm.on('pageerror',e=>errs.push(e.message));
+    const m=helpers(pm);
+    await pm.addInitScript(()=>{window.print=()=>{}});
+    await login(pm,'taher','test-pass-1');
+    const fits=async what=>{const r=await pm.evaluate(()=>{const a=document.activeElement.getBoundingClientRect();
+      return {page:document.documentElement.scrollWidth-window.innerWidth,seen:!(document.activeElement.matches('input'))||(a.left>=0&&a.right<=window.innerWidth)}});
+      assert.ok(r.page<=1,what+': مفيش سحب للصفحة بالعرض ('+r.page+')');assert.ok(r.seen,what+': خانة الكتابة باينة')};
+    await pm.keyboard.press('Shift+F12');await pm.waitForSelector('.tr');
+    await pm.click('[data-act="new"]');await m.pop('store');await pm.keyboard.press('Enter');
+    await pm.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+    await pm.keyboard.press('Enter');await m.step('code');
+    await pm.keyboard.type('201');await pm.keyboard.press('Enter');await m.pop('expiry');
+    await fits('اختيار الصلاحية');await m.shot('agza-transfer-expiry-412');
+    await pm.keyboard.press('Enter');await m.step('qty');
+    await fits('التحويل');
+    const inner=await pm.evaluate(()=>{const g=document.querySelector('.tr-grid');return g.scrollWidth-g.clientWidth});
+    assert.ok(inner<=1,'جدول التحويل من غير سحب بالعرض: '+inner);
+    await m.shot('agza-transfer-412');
+    await pm.keyboard.press('Control+KeyU');await pm.waitForSelector('#cnSince');
+    await fits('الجرد Step 0');await m.shot('agza-count-step0-412');
+    await pm.click('[data-act="next"]');await pm.waitForSelector('[data-cat]');
+    await fits('الفئات');await m.shot('agza-count-cats-412');
+    await pm.click('[data-act="next"]');await pm.waitForSelector('.cn-names tr[data-n]');
+    await fits('أول صنف');
+    await pm.click('[data-act="next"]');await pm.click('[data-act="next"]');await pm.waitForSelector('.cn-grid tr[data-i]');
+    await pm.keyboard.press('5');await pm.waitForSelector('.cn-in[data-part="p"]');
+    await fits('نتيجة الجرد');
+    const inner2=await pm.evaluate(()=>{const g=document.querySelector('.cn-grid');return g.scrollWidth-g.clientWidth});
+    assert.ok(inner2<=1,'جدول الجرد من غير سحب بالعرض: '+inner2);
+    await m.shot('agza-count-412');
+    await c4.close();
+
+    assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
+    console.log('PASS: agza.html stock transfer (Shift+F12) and stock count (Ctrl+U): stores, expiry pick, limits, memo, options, kept drafts, save/print, from stores screen, wizard, count entry, [X], apply, roles, 412');
+  }finally{await browser.close();srv.close()}
+})().catch(e=>{console.error(e);process.exit(1)});

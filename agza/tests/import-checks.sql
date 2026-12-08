@@ -18,6 +18,9 @@ create temp table groups_result as select ph.import_item_groups() as s;
 select tst.eq((select s::text from groups_result), '{"sub": 3, "main": 2, "items_main": 2}', 'التصنيفات: 2 أساسي و3 فرعي');
 create temp table tools_result as select ph.import_tools() as s;
 select tst.eq((select s::text from tools_result), '{"notes": 2, "phones": 2, "tasks_open": 2, "reorder_notes": 1}', 'أدوات: مذكرتين، مهمتين مفتوحين، اسمين');
+select tst.eq((ph.import_last_counted() ->> 'last_counted')::int, 1, 'آخر جرد: صنف واحد (التاريخ القديم أوي اتساب)');
+select tst.eq((select to_char(last_counted at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from ph.items where id = 1259), '2026-10-04 16:37', 'بنفس الساعة اللي في فارما فلاي');
+select tst.eq((ph.import_last_counted() ->> 'last_counted')::int, 0, 'ولو اتنده تاني مابيغيرش حاجة');
 select tst.eq((select string_agg(c.no || ':' || c.name_ar, ' | ' order by c.no) from ph.categories c), '5:Antibiotic | 7:Pain | 9:فئة فاضية', 'كل فئة برقمها، والفاضية كمان');
 select tst.eq((select concat_ws(' / ', m.no, i.buy_discount, i.buy_extra_discount, i.buy_tax) from ph.items i join ph.main_categories m on m.id = i.main_category_id where i.id = 1259),
               '1 / 25.00 / 2.00 / 0.50', 'البنادول تحت نوعه وبخصم كارته');
@@ -201,6 +204,7 @@ select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ول�
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');
+select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ولا آخر جرد');
 -- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
 select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
               'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');
