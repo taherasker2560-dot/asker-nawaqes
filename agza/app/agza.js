@@ -15,9 +15,9 @@
   // [الاسم، الاختصار، المرحلة] أو {sub: [...]} للقايمة الفرعية، أو '-' فاصل. المرحلة 0 = شغال دلوقتي (act).
   var MENUS = [
     { name: 'ملفات', items: [
-      ['اعدادات فلاى', '', 5], ['برنامج المستخدمين', '', 5],
-      { name: 'الموظفين', sub: [['كروت الموظفين', '', 5], ['أنواع الوظائف', '', 5], ['كروت مندوبين التوصيل', '', 5]] },
-      ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', '', 5], '-',
+      ['اعدادات فلاى', '', 5, 'settings'], ['برنامج المستخدمين', '', 5, 'users'],
+      { name: 'الموظفين', sub: [['كروت الموظفين', '', 5, 'employees'], ['أنواع الوظائف', '', 5, 'jobtypes'], ['كروت مندوبين التوصيل', '', 5, 'delivery']] },
+      ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', 'Shift+F9', 5, 'backup'], '-',
       ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', '', 0, 'logout']] },
     { name: 'الأصناف', items: [
       ['برنامج تعريف الأصناف', 'Ctrl+I', 3, 'items'],
@@ -98,6 +98,11 @@
     setTimeout(function () { ($('loginUser').value ? $('loginPass') : $('loginUser')).focus(); }, 0);
   }
   function logout(msg) {
+    // «تقرير الدخول والخروج»: وقت الخروج على سطر الدخول ده (لو الدخول لسه شغال)
+    if (session && session.token && session.log_id) {
+      fetch(API + '/rpc/log_out', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token },
+        body: JSON.stringify({ p_log: session.log_id }) }).catch(function () { /* مش ضروري */ });
+    }
     session = null;
     try { localStorage.removeItem(KEY); } catch (e) { /* مفيش تخزين */ }
     clearInterval(pollTimer);
@@ -111,7 +116,7 @@
     $('loginErr').textContent = '';
     call('/rpc/login', { method: 'POST', body: { username: u, password: p } }).then(function (r) {
       if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط');
-      session = { token: r.token, name: r.name, role: r.role, username: u };
+      session = { token: r.token, name: r.name, role: r.role, username: u, menus: r.menus || null, perms: r.perms || {}, log_id: r.log_id || null };
       try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
       $('loginPass').value = '';
       start();
@@ -131,14 +136,23 @@
     if (e.code && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3).toLowerCase();   // الحروف بالكيبورد العربي كمان
     return (e.ctrlKey ? 'ctrl+' : '') + (e.shiftKey ? 'shift+' : '') + (e.altKey ? 'alt+' : '') + k;
   }
+  // «تحديد القوائم» (برنامج المستخدمين): المستخدم اللي اتحددتله قوايم مايشوفش غير بنودها. المالك بيشوف كله.
+  // الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)، فده شكل بس
+  var ALWAYS = ['switch', 'logout', 'about', 'update'];
+  function allowed(it) {
+    var m = session && session.role !== 'owner' && session.menus;
+    if (!m) return true;
+    return !!it[3] && (ALWAYS.indexOf(it[3]) >= 0 || m.indexOf(it[3]) >= 0);
+  }
+  function anyAllowed(items) { return flat(items, []).some(allowed); }
   function itemHtml(it, mi, path) {
     if (it === '-') return '<div class="ag-sep" role="separator"></div>';
     if (it.sub) {
-      return '<div class="ag-sub" role="none"><button type="button" role="menuitem" aria-haspopup="true" class="ag-item ag-has-sub">' +
+      return '<div class="ag-sub' + (anyAllowed(it.sub) ? '' : ' ag-hide') + '" role="none"><button type="button" role="menuitem" aria-haspopup="true" class="ag-item ag-has-sub">' +
         '<span>' + esc(it.name) + '</span><i>‹</i></button><div class="ag-drop ag-drop-sub" role="menu">' +
         it.sub.map(function (s, si) { return itemHtml(s, mi, path + '.' + si); }).join('') + '</div></div>';
     }
-    return '<button type="button" role="menuitem" class="ag-item" data-path="' + path + '"><span>' + esc(it[0]) + '</span>' +
+    return '<button type="button" role="menuitem" class="ag-item' + (allowed(it) ? '' : ' ag-hide') + '" data-path="' + path + '"><span>' + esc(it[0]) + '</span>' +
       (it[1] ? '<kbd dir="ltr">' + esc(it[1]) + '</kbd>' : '') + '</button>';
   }
   function findPath(path) {
@@ -149,7 +163,7 @@
   }
   function buildMenus() {
     $('menubar').innerHTML = MENUS.map(function (m, mi) {
-      return '<div class="ag-menu" data-menu="' + mi + '"><button type="button" class="ag-menu-btn" role="menuitem" aria-haspopup="true" aria-expanded="false">' +
+      return '<div class="ag-menu' + (anyAllowed(m.items) ? '' : ' ag-hide') + '" data-menu="' + mi + '"><button type="button" class="ag-menu-btn" role="menuitem" aria-haspopup="true" aria-expanded="false">' +
         esc(m.name) + '</button><div class="ag-drop" role="menu">' +
         m.items.map(function (it, ii) { return itemHtml(it, mi, mi + '.' + ii); }).join('') + '</div></div>';
     }).join('');
@@ -159,7 +173,7 @@
       var p = s.toLowerCase().split('+'), k = p.pop();
       return (p.indexOf('ctrl') >= 0 ? 'ctrl+' : '') + (p.indexOf('shift') >= 0 ? 'shift+' : '') + (p.indexOf('alt') >= 0 ? 'alt+' : '') + k;
     };
-    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1]) keys[norm(it[1])] = it; }); });
+    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) keys[norm(it[1])] = it; }); });
   }
   function closeMenus() {
     openMenu = -1;
@@ -202,6 +216,7 @@
       win: function () { return $('windows').querySelector('.ag-win'); } };
   }
   function run(it) {
+    if (!allowed(it)) return;
     var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
     if (screen) { closeMenus(); screen(uiFor()); return; }
     if (it[2] === 0) {
@@ -314,14 +329,19 @@
       if (openMenu >= 0) { closeMenus(); e.preventDefault(); } else if (current()) { closeWindow(); e.preventDefault(); }
       return;
     }
-    if (openMenu >= 0 && (k === 'arrowleft' || k === 'arrowright')) {     // RTL: الشمال = القايمة اللي بعدها
+    if (openMenu >= 0 && (k === 'arrowleft' || k === 'arrowright')) {     // RTL: الشمال = القايمة اللي بعدها (والمستخبية بتتنط)
       e.preventDefault();
-      showMenu((openMenu + (k === 'arrowleft' ? 1 : MENUS.length - 1)) % MENUS.length, true);
+      var n = openMenu;
+      for (var s = 0; s < MENUS.length; s++) {
+        n = (n + (k === 'arrowleft' ? 1 : MENUS.length - 1)) % MENUS.length;
+        if (!document.querySelector('.ag-menu[data-menu="' + n + '"]').classList.contains('ag-hide')) break;
+      }
+      showMenu(n, true);
       return;
     }
     if (openMenu >= 0 && (k === 'arrowdown' || k === 'arrowup')) {
       e.preventDefault();
-      var list = Array.prototype.slice.call(document.querySelectorAll('.ag-menu.open > .ag-drop > .ag-item, .ag-menu.open > .ag-drop > .ag-sub > .ag-item'));
+      var list = Array.prototype.slice.call(document.querySelectorAll('.ag-menu.open > .ag-drop > .ag-item:not(.ag-hide), .ag-menu.open > .ag-drop > .ag-sub:not(.ag-hide) > .ag-item'));
       var i = list.indexOf(document.activeElement);
       i = i < 0 ? 0 : (i + (k === 'arrowdown' ? 1 : list.length - 1)) % list.length;
       if (list[i]) list[i].focus();
@@ -334,6 +354,17 @@
     $('app').classList.remove('hidden');
     $('stUser').textContent = session.name || session.username || '';
     $('welcomeHi').textContent = 'أهلًا ' + (session.name || '');
+    buildMenus();
+    // القوايم والدور زي ما هما في الدفتر دلوقتي (يمكن المشرف غيّرهم من «برنامج المستخدمين» من آخر دخول)
+    call('/rpc/my_access', { method: 'POST', body: {} }).then(function (a) {
+      if (!a || !session) return;
+      var before = JSON.stringify([session.menus || null, session.role]);
+      session.menus = a.menus || null; session.perms = a.perms || {}; session.role = a.role || session.role; session.name = a.name || session.name;
+      try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
+      $('stUser').textContent = session.name || session.username || '';
+      // اتغيروا بس: من غير كده القايمة المفتوحة دلوقتي تفضل مفتوحة
+      if (JSON.stringify([session.menus, session.role]) !== before) { closeMenus(); buildMenus(); }
+    }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
   }

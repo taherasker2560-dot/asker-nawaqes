@@ -27,6 +27,13 @@ if (-not $busy -and $dbs -notmatch 'asker:' -and $dbs -match 'asker_prev:') {
 }
 if ("$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = 'asker' and datallowconn")".Trim() -ne '1') { exit 0 }
 if ("$(Invoke-Sql 'asker' "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
+# «اعدادات فلاى»: نسخة احتياطية كل كام ساعة (0 = بالطلب بس، Shift+F9). الميعاد جه ومفيش نسخة مستنية = طلب جديد
+if (-not $busy) {
+  try {
+    Invoke-Sql 'asker' ("insert into ph.refresh_requests (kind) select 'backup' from ph.settings s where s.id = 1 and s.backup_every_hours > 0 and not exists (" +
+      "select 1 from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.done_at > now() - make_interval(hours => s.backup_every_hours::int)))") | Out-Null
+  } catch {}   # الدفتر لسه من غير إعدادات النسخ (قبل تحديث البرنامج)
+}
 $rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
   Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
 if (-not $rows.Count) { exit 0 }
@@ -67,5 +74,15 @@ if ($data.Count) {
     Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
       '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'refresh-books.ps1') + '"'), '-Requests', $ids) | Out-Null
   }
+}
+
+# «عمل نسخة احتياطية»: في الخلفية (دقيقة أو اتنين)، ومش وقت تحديث الداتا (الدفتر بيتبدّل)
+$backup = @($rows | Where-Object { $_.kind -eq 'backup' -and $_.state -ne 'شغال' })
+if ($backup.Count -and -not $busy) {
+  $ids = ($backup | ForEach-Object { $_.id }) -join ','
+  Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
+  Log "طلب «عمل نسخة احتياطية» ($ids): بدأ"
+  Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
+    '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'backup-books.ps1') + '"'), '-Requests', $ids) | Out-Null
 }
 exit 0

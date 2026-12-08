@@ -1,0 +1,390 @@
+// «أجزا» (2026-12-08): قايمة «ملفات»: «برنامج المستخدمين» (اضافة/تعديل/حذف، «تحديد القوائم»، تقرير الدخول والخروج)، «أنواع الوظائف»،
+// «كروت الموظفين» و«كروت مندوبين التوصيل» (الكارت بـ F3 / F4 / F10)، «اعدادات فلاى»، و«عمل نسخة احتياطية» (Shift+F9).
+// الدفتر (/rest/v1) مزيّف ببيانات مصنوعة. بيجرب كمان: المستخدم اللي اتحددتله قوايم مايشوفش غيرها، الصيدلى مايفتحش الشاشات دي،
+// والخروج بيسجّل وقت الخروج. عرض 1366 و412. AGZA_SHOTS=<فولدر> = صور.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..','..');
+const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
+function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
+  if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
+  r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
+function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
+
+const OWNER='00000000-0000-0000-0000-0000000000a1',MONA='00000000-0000-0000-0000-0000000000a2',SAMI='00000000-0000-0000-0000-0000000000a3',RANA='00000000-0000-0000-0000-0000000000a4';
+function fakeBooks(){
+  const db={calls:[],next:900,
+    users:[{id:OWNER,no:1,username:'taher',name:'مالك تجربة',role:'owner',menus:null,perms:{},last_login:'2026-12-08T09:00:00+02:00'},
+      {id:MONA,no:2,username:'mona',name:'مشرفة تجربة',role:'manager',menus:null,perms:{},last_login:null},
+      {id:SAMI,no:3,username:'sami',name:'صيدلى تجربة',role:'pharmacist',menus:['returns','sales'],perms:{sell_cash:true},last_login:'2026-12-07T20:00:00+02:00'},
+      {id:RANA,no:4,username:'rana',name:'صيدلانية تجربة',role:'pharmacist',menus:null,perms:{},last_login:null}],
+    jobs:[{id:1,no:1,name:'صيدلى'},{id:2,no:2,name:'مساعد'}],
+    emps:[{id:1,no:501,kind:'employee',name:'موظف تجربة',job_id:1,joined_on:'2024-01-10',salary:3000,phone:'01000000009',active:true,married:null,start_time:'09:00:00'},
+      {id:2,no:502,kind:'employee',name:'موظف ساب',job_id:2,joined_on:'2023-05-01',salary:2500,active:false},
+      {id:3,no:503,kind:'delivery',name:'مندوب تجربة',job_id:null,active:true}],
+    settings:{id:1,pharmacy_name:'صيدلية تجربة',name_en:'Test Pharmacy',address:'شارع التجربة',city:'المدينة',tel:'0400000001',tel2:null,cashier_name:'POS',
+      day_starts_at:6,time_zone:'Africa/Cairo',backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,
+      backup_last:{done_at:'2026-12-07T23:00:00+02:00',result:'تم: Agza_2026-12-07_2300.dump (1.5 ميجا) في D:\\AgzaBackups'},backup_pending:null},
+    backupAsk:0};
+  const ME={'tok-owner':OWNER,'tok-sami':SAMI,'tok-rana':RANA};
+  const list=me=>JSON.parse(JSON.stringify(db.users.filter(u=>!u.gone).map(u=>Object.assign({},u,{admin:u.role==='owner'||u.role==='manager',me:u.id===me}))));
+  const jobList=()=>db.jobs.map(j=>Object.assign({},j,{used:db.emps.filter(e=>e.job_id===j.id).length}));
+  const empList=k=>({jobs:db.jobs.map(j=>({id:j.id,name:j.name})),rows:JSON.parse(JSON.stringify(db.emps.filter(e=>e.kind===k)))});
+  const settings=who=>Object.assign(JSON.parse(JSON.stringify(db.settings)),{can_edit:who===OWNER});
+  function handle(route){
+    const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
+    const body=req.postData()?JSON.parse(req.postData()):null,auth=(req.headers()['authorization']||'').replace('Bearer ','');
+    const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
+    if(p==='/rpc/login'){
+      const who={taher:['test-pass-1','tok-owner'],sami:['test-pass-2','tok-sami'],rana:['test-pass-3','tok-rana']}[body.username];
+      if(!who||who[0]!==body.password)return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
+      const x=db.users.find(v=>v.username===body.username);
+      return json(200,{token:who[1],name:x.name,role:x.role,menus:x.menus,perms:x.perms,log_id:77});
+    }
+    const me=ME[auth];
+    if(!me)return json(401,{message:'JWT'});
+    db.calls.push([p,body,me]);
+    const user=db.users.find(v=>v.id===me);
+    if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
+    if(p==='/settings')return json(200,[{pharmacy_name:db.settings.pharmacy_name}]);
+    if(p==='/rpc/my_access')return json(200,{name:user.name,role:user.role,menus:user.menus,perms:user.perms});
+    if(p==='/rpc/log_out')return json(200,true);
+    if(!/^(owner|manager)$/.test(user.role))return json(403,{message:'مش مسموح'});
+    if(p==='/rpc/user_list')return json(200,list(me));
+    if(p==='/rpc/save_user'){
+      const b=body.p;
+      if(db.users.some(v=>v.username===b.username&&v.id!==b.id))return json(400,{message:'اسم الدخول «'+b.username+'» موجود: اختار اسم تاني'});
+      let id=b.id;
+      if(!id){id='00000000-0000-0000-0000-000000000'+(db.next++);db.users.push({id,no:db.users.length+1,username:b.username,name:b.name,role:b.admin?'manager':'pharmacist',menus:null,perms:b.perms,last_login:null})}
+      else{const x=db.users.find(v=>v.id===id);Object.assign(x,{username:b.username,name:b.name,role:x.role==='owner'?'owner':b.admin?'manager':'pharmacist',perms:b.perms})}
+      return json(200,{id,list:list(me)});
+    }
+    if(p==='/rpc/delete_user'){db.users.find(v=>v.id===body.p_id).gone=true;return json(200,list(me))}
+    if(p==='/rpc/save_user_menus'){db.users.find(v=>v.id===body.p_id).menus=body.p_menus;return json(200,list(me))}
+    if(p==='/rpc/login_report')return json(200,[{no:1,username:'taher',name:'مالك تجربة',at_in:'2026-12-08T09:00:00+02:00',at_out:null,machine:'الجهاز ده'},
+      {no:3,username:'sami',name:'صيدلى تجربة',at_in:'2026-12-07T20:00:00+02:00',at_out:'2026-12-07T23:30:00+02:00',machine:'192.168.1.20'}]);
+    if(p==='/rpc/job_list')return json(200,jobList());
+    if(p==='/rpc/job_save'){
+      const n=body.p_name.trim();
+      if(db.jobs.some(j=>j.name===n&&j.id!==body.p_id))return json(400,{message:'الوظيفة «'+n+'» موجودة'});
+      let id=body.p_id;
+      if(id==null){id=db.jobs.length+1;db.jobs.push({id,no:id,name:n})}else db.jobs.find(j=>j.id===id).name=n;
+      return json(200,{id,list:jobList()});
+    }
+    if(p==='/rpc/job_delete'){
+      const used=db.emps.filter(e=>e.job_id===body.p_id).length;
+      if(used)return json(400,{message:'الوظيفة دي عليها '+used+' موظف: غيّر وظيفتهم الأول'});
+      db.jobs=db.jobs.filter(j=>j.id!==body.p_id);return json(200,jobList());
+    }
+    if(p==='/rpc/emp_list')return json(200,empList(body.p_kind));
+    if(p==='/rpc/emp_save'){
+      const b=body.p;let id=b.id;
+      if(id==null){id=db.emps.length+1;db.emps.push({id,no:600+id,kind:b.kind,active:true})}
+      const x=db.emps.find(e=>e.id===id);
+      Object.assign(x,{name:b.name,job_id:b.job_id,joined_on:b.joined_on||null,salary:b.salary===''?null:Number(b.salary),phone:b.phone||null,married:b.married,notes:b.notes||null});
+      return json(200,{id,list:empList(b.kind)});
+    }
+    if(p==='/rpc/emp_delete'){const x=db.emps.find(e=>e.id===body.p_id);x.active=body.p_active;return json(200,empList(x.kind))}
+    if(p==='/rpc/settings_get'){
+      // النسخة المطلوبة بتخلص في تاني سؤال (زي ما الجهاز بيعملها في الخلفية)
+      if(db.settings.backup_pending&&++db.backupAsk>=2){db.settings.backup_pending=null;db.settings.backup_last={done_at:'2026-12-08T10:05:00+02:00',result:'تم: Agza_2026-12-08_1005.dump (1.6 ميجا) في D:\\AgzaBackups، E:\\Copy'}}
+      return json(200,settings(me));
+    }
+    if(p==='/rpc/save_settings'){
+      if(me!==OWNER)return json(403,{message:'مش مسموح'});
+      const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
+        day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep});
+      return json(200,settings(me));
+    }
+    if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
+    return json(404,{message:'not here: '+p});
+  }
+  return {db,handle};
+}
+
+(async()=>{
+  const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
+  const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
+  try{
+    const books=fakeBooks(),db=books.db;
+    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
+    const login=async(u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
+      await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
+    const menu=(text,m=0)=>page.evaluate(([t,i])=>{document.querySelector(`.ag-menu[data-menu="${i}"] .ag-menu-btn`).click();
+      [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.includes(t)).click()},[text,m]);
+    const msg=t=>page.waitForFunction(x=>((document.querySelector('#flMsg')||{}).textContent||'').includes(x),t);
+    const noPop=()=>page.waitForSelector('.sa-pop',{state:'detached'});
+    const rows=()=>page.$$eval('.fl-list tbody tr[data-k]',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
+    const last=name=>db.calls.filter(c=>c[0]==='/rpc/'+name).pop();
+    await login('taher','test-pass-1');
+
+    // ---------------- برنامج المستخدمين: اسم الدخول | ID | مشرف، والمعلّم أول ما يفتح = انت
+    await menu('برنامج المستخدمين');
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'برنامج المستخدمين');
+    assert.deepEqual(await page.$$eval('.fl-list th',t=>t.map(x=>x.textContent)),['اسم الدخول','ID','مشرف']);
+    assert.deepEqual((await rows()).map(r=>[r[1],r[2]]),[['1','✔'],['2','✔'],['3',''],['4','']]);
+    assert.match((await rows())[0][0],/taher.*\(انت\)/);
+    assert.equal(await page.$eval('.fl-list tr.on td',c=>c.textContent.startsWith('taher')),true);
+    assert.equal(await page.isDisabled('[data-act="del"]'),true,'حساب المالك مايتحذفش');
+    assert.equal(await page.isDisabled('[data-act="menus"]'),true,'المالك بيدخل كل القوايم');
+    assert.match(await page.textContent('.fl-note'),/المالك · بيدخل كل القوايم/);
+    // سامي: صيدلى، قوايمه بندين بس
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+    assert.match(await page.textContent('.fl-note'),/صيدلى · بيدخل 2 بند من \d+ · آخر دخول: 2026-12-07 20:00/);
+    assert.equal(await page.isDisabled('[data-act="menus"]'),false);
+    await shot('agza-users-1366.png');
+
+    // اضافة: الغلط بيتقال جوه الشباك، والصح بيتحفظ ويتعلّم
+    await page.click('[data-act="add"]');
+    await page.waitForSelector('.sa-pop [data-f="username"]');
+    assert.ok(await page.$('.sa-pop .mic-row'),'🎤 على الاسم');
+    await page.fill('[data-f="username"]','Ab');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/اسم الدخول/);
+    await page.fill('[data-f="username"]','Nour.1');await page.fill('[data-f="name"]','نور التجربة');
+    await page.fill('[data-f="password"]','short');await page.fill('[data-f="password2"]','short');await page.click('.sa-pop [data-ok]');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/8 حروف/);
+    await page.fill('[data-f="password"]','test-pass-9');await page.fill('[data-f="password2"]','test-pass-8');await page.click('.sa-pop [data-ok]');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/تأكيد كلمة السر/);
+    await page.fill('[data-f="password2"]','test-pass-9');await page.check('[data-f="admin"]');await page.click('.sa-pop [data-ok]');
+    await noPop();await msg('«nour.1» اتضاف');
+    assert.deepEqual(last('save_user')[1].p,{id:null,username:'nour.1',name:'نور التجربة',password:'test-pass-9',admin:true,perms:{}});
+    assert.equal(await page.$eval('.fl-list tr.on td',c=>c.textContent.startsWith('nour.1')),true,'الجديد متعلّم');
+    // نفس اسم الدخول تاني: الدفتر بيرفض والرسالة بتظهر
+    await page.click('[data-act="add"]');await page.fill('[data-f="username"]','sami');await page.fill('[data-f="name"]','تاني');
+    await page.fill('[data-f="password"]','test-pass-9');await page.fill('[data-f="password2"]','test-pass-9');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/موجود/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    await page.keyboard.press('Escape');await noPop();
+
+    // تعديل سامي (Enter على السطر): كلمة السر فاضية = زي ما هي، والصلاحيات اللي عليه بترجع زي ما هي
+    await page.click('.fl-list tr[data-k="2"]');await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop [data-f="name"]');
+    assert.equal(await page.inputValue('[data-f="username"]'),'sami');
+    await page.fill('[data-f="name"]','صيدلى متعدّل');await page.keyboard.press('Enter');
+    await noPop();await msg('اتحفظ');
+    assert.deepEqual(last('save_user')[1].p,{id:SAMI,username:'sami',name:'صيدلى متعدّل',password:'',admin:false,perms:{sell_cash:true}});
+    // المالك نفسه: «مشرف» مقفول
+    await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="edit"]');
+    assert.equal(await page.isDisabled('[data-f="admin"]'),true);assert.equal(await page.isChecked('[data-f="admin"]'),true);
+    await page.click('.sa-pop [data-close]');await noPop();
+
+    // ---------------- تحديد القوائم: نسخة من شريط القوايم، وقدام كل بند مربع
+    await page.click('.fl-list tr[data-k="2"]');await page.click('[data-act="menus"]');
+    await page.waitForSelector('.fl-bar');
+    assert.deepEqual(await page.$$eval('.fl-bar button',b=>b.map(x=>x.textContent)),['ملفات','الأصناف','مبيعات','مشتريات','معاملات النقدية','أدوات','تقارير','مساعدة']);
+    // «ملفات»: الخروج والدخول كمستخدم آخر دايمًا، وتصميم اللواصق لسه
+    assert.equal(await page.isChecked('.fl-mi input[data-key="logout"]'),true);assert.equal(await page.isDisabled('.fl-mi input[data-key="logout"]'),true);
+    assert.match(await page.textContent('.fl-drop'),/تصميم لواصق\s*لسه/);
+    assert.equal(await page.isChecked('.fl-mi input[data-key="users"]'),false);
+    assert.match(await page.textContent('.fl-subh'),/الموظفين/);
+    // الشمال = القايمة اللي بعدها: «الأصناف» ثم «مبيعات»
+    await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.getAttribute('.fl-bar button.on','data-m'),'2');
+    assert.equal(await page.isChecked('input[data-key="sales"]'),true);assert.equal(await page.isChecked('input[data-key="returns"]'),true);
+    assert.equal(await page.isChecked('input[data-key="month"]'),false);
+    await page.uncheck('input[data-key="returns"]');
+    await page.click('.fl-bar [data-m="6"]');await page.click('[data-allm]');
+    assert.equal(await page.isChecked('input[data-key="pnl"]'),true);
+    const cnt=await page.textContent('.fl-count');assert.match(cnt,/متعلّم 15 بند من \d+/);
+    await shot('agza-menus-1366.png');
+    await page.click('.sa-pop [data-ok]');await noPop();await msg('قوايم «sami» اتحفظت');
+    const saved=last('save_user_menus')[1];
+    assert.equal(saved.p_id,SAMI);assert.ok(saved.p_menus.includes('sales')&&!saved.p_menus.includes('returns')&&saved.p_menus.includes('pnl')&&saved.p_menus.includes('rep-charts'));
+    assert.equal(saved.p_menus.length,15);
+    // الكل متعلّم = null (يدخل كل حاجة، حتى اللي هيتبني بعدين)
+    await page.click('[data-act="menus"]');await page.waitForSelector('.fl-bar');
+    for(let m=0;m<8;m++){await page.click(`.fl-bar [data-m="${m}"]`);await page.click('[data-allm]')}
+    await page.click('.sa-pop [data-ok]');await noPop();
+    assert.equal(last('save_user_menus')[1].p_menus,null);
+    // ومفيش ولا بند = مايتحفظش
+    await page.click('[data-act="menus"]');await page.waitForSelector('.fl-bar');
+    for(let m=0;m<8;m++){await page.click(`.fl-bar [data-m="${m}"]`);await page.click('[data-nonem]')}
+    await page.click('.sa-pop [data-ok]');assert.match(await page.textContent('.sa-pop .sa-err'),/بند واحد على الأقل/);
+    await page.keyboard.press('Escape');await noPop();
+    // رجّعه بندين بس (عشان دخوله تحت)
+    db.users.find(v=>v.id===SAMI).menus=['returns','sales'];
+
+    // حذف: بيسأل الأول
+    await page.click('.fl-list tr[data-k="1"]');await page.keyboard.press('Delete');
+    await page.waitForSelector('.sa-qtext');assert.match(await page.textContent('.sa-qtext'),/حذف المستخدم «mona»/);
+    await page.click('[data-yes]');await msg('«mona» اتحذف');
+    assert.equal(last('delete_user')[1].p_id,MONA);
+    assert.equal((await rows()).some(r=>r[0].startsWith('mona')),false);
+
+    // تقرير الدخول والخروج: الفترة والمستخدم، والنتيجة في جدول التقارير، و«خروج» يرجع للمستخدمين
+    await page.click('[data-act="log"]');await page.waitForSelector('.sa-pop [data-f="from"]');
+    await page.fill('[data-f="from"]','2026-12-01');await page.fill('[data-f="to"]','2026-12-08');await page.click('.sa-pop [data-ok]');
+    await page.waitForSelector('.rg-table tbody tr');
+    assert.deepEqual(last('login_report')[1].p,{from:'2026-12-01',to:'2026-12-08',user:null});
+    const grid=await page.textContent('.rg-table');
+    assert.match(grid,/taher/);assert.match(grid,/2026-12-08 09:00/);assert.match(grid,/الجهاز ده/);assert.match(grid,/2026-12-07 23:30/);
+    await page.click('[data-g="back"]');await page.waitForSelector('.fl-list tbody tr[data-k]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'برنامج المستخدمين');
+
+    // ---------------- أنواع الوظائف
+    await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.1"]').click()});
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'أنواع الوظائف');
+    assert.deepEqual(await rows(),[['1','صيدلى','1 موظف'],['2','مساعد','1 موظف']]);
+    await page.click('[data-act="add"]');await page.fill('.sa-pop [data-box]','مساعد');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/موجودة/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    await page.fill('.sa-pop [data-box]','محاسب');await page.keyboard.press('Enter');await noPop();await msg('اتحفظت');
+    assert.deepEqual((await rows())[2],['3','محاسب','']);
+    assert.equal(await page.$eval('.fl-list tr.on td:nth-child(2)',c=>c.textContent),'محاسب');
+    await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="del"]');await page.click('[data-yes]');
+    await msg('عليها 1 موظف');
+
+    // ---------------- كروت الموظفين: ID | اسم الموظف، الحالية والمحذوفة
+    await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.0"]').click()});
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'كروت الموظفين');
+    assert.deepEqual(await page.$$eval('.fl-list th',t=>t.map(x=>x.textContent)),['ID','اسم الموظف']);
+    assert.deepEqual((await rows()).map(r=>r[0]),['501']);
+    assert.match((await rows())[0][1],/موظف تجربة\s*صيدلى · 01000000009/);
+    assert.ok(await page.$('.fl-emps .mic-row'),'🎤 على البحث');
+    await page.click('[data-tab="off"]');assert.deepEqual((await rows()).map(r=>r[0]),['502']);
+    assert.equal(await page.textContent('[data-act="del"]'),'استرجاع');
+    await page.click('[data-act="del"]');await msg('رجع للحالية');
+    assert.deepEqual(last('emp_delete')[1],{p_id:2,p_active:true});
+    await page.click('[data-tab="on"]');assert.deepEqual((await rows()).map(r=>r[0]),['501','502']);
+    await page.fill('#flFind','مساعد');assert.deepEqual((await rows()).map(r=>r[0]),['502'],'البحث بالوظيفة كمان');
+    await page.fill('#flFind','');
+    // «متابعة المبيعات»: المبيعات على المستخدم مش الكارت
+    await page.click('[data-act="sales"]');await msg('بتتسجل باسم المستخدم اللي باع');
+    await shot('agza-employees-1366.png');
+
+    // كارت جديد: «بيانات التوظيف F3» و«بيانات اخرى F4»، والحفظ بـ F10
+    await page.click('[data-act="add"]');await page.waitForSelector('.sa-pop [data-f="name"]');
+    assert.equal(await page.isVisible('[data-pane="job"]'),true);assert.equal(await page.isVisible('[data-pane="more"]'),false);
+    await page.keyboard.press('F10');assert.match(await page.textContent('.sa-pop .sa-err'),/اكتب الاسم/);
+    await page.fill('[data-f="name"]','موظف جديد');
+    await page.fill('[data-f="joined_on"]','2026-12-01');await page.fill('[data-f="salary"]','٤٥٠٠');await page.selectOption('[data-f="job_id"]','2');
+    await page.keyboard.press('F4');
+    assert.equal(await page.isVisible('[data-pane="more"]'),true);assert.equal(await page.isVisible('[data-pane="job"]'),false);
+    await page.fill('[data-f="phone"]','01000000077');await page.selectOption('[data-f="married"]','true');await page.fill('[data-f="notes"]','ملاحظة تجربة');
+    assert.ok(await page.$('[data-pane="more"] .mic-row'),'🎤 على العنوان والملاحظات');
+    await shot('agza-empcard-1366.png');
+    await page.keyboard.press('F3');assert.equal(await page.isVisible('[data-pane="job"]'),true);
+    await page.keyboard.press('F10');await noPop();await msg('«موظف جديد» اتحفظ');
+    const e1=last('emp_save')[1].p;
+    assert.equal(e1.kind,'employee');assert.equal(e1.id,null);assert.equal(e1.salary,'4500');assert.equal(e1.job_id,2);assert.equal(e1.married,true);
+    assert.equal(e1.joined_on,'2026-12-01');assert.equal(e1.phone,'01000000077');assert.equal(e1.notes,'ملاحظة تجربة');
+    assert.equal(await page.$eval('.fl-list tr.on td:nth-child(2) span',c=>c.textContent),'موظف جديد');
+    // تعديل وخروج من غير حفظ: بيسأل
+    await page.click('.fl-list tr[data-k="0"]');await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop [data-f="salary"]');
+    assert.equal(await page.inputValue('[data-f="salary"]'),'3000');assert.equal(await page.inputValue('[data-f="start_time"]'),'09:00');
+    await page.fill('[data-f="salary"]','3200');await page.keyboard.press('Escape');
+    await page.waitForSelector('.sa-qtext');assert.match(await page.textContent('.sa-qtext'),/من غير ما تحفظ/);
+    await page.click('[data-no]');assert.equal(await page.inputValue('[data-f="salary"]'),'3200','لا = الكارت لسه مفتوح');
+    await page.click('.sa-pop [data-save]');await noPop();
+    assert.equal(last('emp_save')[1].p.salary,'3200');assert.equal(last('emp_save')[1].p.id,1);
+    // حذف: بيسأل، وبيروح للمحذوفة
+    await page.click('[data-act="del"]');await page.click('[data-yes]');await msg('راح للمحذوفة');
+    assert.deepEqual(last('emp_delete')[1],{p_id:1,p_active:false});
+
+    // كروت مندوبين التوصيل: نفس الشاشة على المندوبين بس
+    await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.2"]').click()});
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'كروت مندوبين التوصيل');
+    assert.deepEqual(await rows(),[['503','مندوب تجربة']]);
+    assert.equal(last('emp_list')[1].p_kind,'delivery');
+
+    // ---------------- اعدادات فلاى: الصفحات، والحفظ للمالك
+    await menu('اعدادات فلاى');
+    await page.waitForSelector('.fl-settings [data-f="pharmacy_name"]');
+    assert.deepEqual(await page.$$eval('.fl-stabs button',b=>b.map(x=>x.textContent)),['بيانات المنشأة','تابع بيانات المنشأة','خيارات النسخ الاحتياطية','خيارات التشغيل','خيارات اللغة','خيارات الطباعة']);
+    assert.equal(await page.inputValue('[data-f="pharmacy_name"]'),'صيدلية تجربة');
+    await page.fill('[data-f="pharmacy_name"]','صيدلية تجربة 2');await page.fill('[data-f="tel2"]','0400000002');
+    await page.click('[data-st="more"]');
+    assert.equal(await page.inputValue('[data-f="day_starts_at"]'),'6');assert.match(await page.textContent('[data-end]'),/6 الصبح/);
+    await page.selectOption('[data-f="day_starts_at"]','5');assert.match(await page.textContent('[data-end]'),/5 الصبح/);
+    await page.click('[data-st="backup"]');
+    assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
+    assert.match(await page.textContent('.fl-bstate'),/آخر نسخة \(2026-12-07 23:00\): تم/);
+    await page.fill('[data-dir="0"]','');await page.click('[data-act="save"]');await msg('مكان واحد على الأقل');
+    await page.fill('[data-dir="0"]','D:\\AgzaBackups');await page.fill('[data-dir="1"]','E:\\Copy');
+    await page.selectOption('[data-f="backup_every_hours"]','2');await page.fill('[data-f="backup_keep"]','10');
+    await shot('agza-settings-1366.png');
+    await page.keyboard.press('F10');await msg('اتحفظت');
+    const sv=last('save_settings')[1].p;
+    assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
+    assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
+    assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
+    assert.equal(await page.isVisible('[data-pane="backup"]'),true,'فضل في نفس الصفحة بعد الحفظ');
+
+    // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
+    await page.keyboard.press('Shift+F9');
+    await page.waitForSelector('.fl-backup .fl-dirs li[dir]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'عمل نسخة احتياطية');
+    assert.deepEqual(await page.$$eval('.fl-dirs li',l=>l.map(x=>x.textContent)),['D:\\AgzaBackups','E:\\Copy']);
+    assert.match(await page.textContent('.fl-keep'),/آخر 10 نسخ.*كل 2 ساعة/);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.fl-bstate .ag-wait');
+    assert.match(await page.textContent('.fl-bstate .ag-wait'),/هتبدأ في خلال دقيقتين/);
+    assert.equal(await page.isDisabled('[data-act="run"]'),true,'مفيش طلب تاني وهو مستني');
+    assert.deepEqual(last('request_refresh')[1],{p_kind:'backup'});
+    await page.waitForFunction(()=>/2026-12-08 10:05/.test(document.querySelector('.fl-bstate').textContent),null,{timeout:15000});
+    assert.equal(await page.isDisabled('[data-act="run"]'),false);
+    await shot('agza-backup-1366.png');
+
+    // ---------------- الخروج بيسجّل وقت الخروج على سطر الدخول
+    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+    await page.waitForFunction(()=>true);for(let i=0;i<20&&!last('log_out');i++)await page.waitForTimeout(100);
+    assert.deepEqual(last('log_out')[1],{p_log:77});
+
+    // ---------------- سامي: قوايمه بندين بس (مبيعات ومرتجعات)، والباقي مستخبي ومفتاحه مابيعملش حاجة
+    await login('sami','test-pass-2');
+    await page.waitForFunction(()=>document.querySelectorAll('.ag-menu.ag-hide').length>0);
+    const shown=await page.$$eval('.ag-menu:not(.ag-hide) .ag-menu-btn',b=>b.map(x=>x.textContent.trim()));
+    assert.deepEqual(shown,['ملفات','مبيعات','مساعدة']);
+    const files=await page.$$eval('.ag-menu[data-menu="0"] .ag-drop > .ag-item:not(.ag-hide) span',s=>s.map(x=>x.textContent));
+    assert.deepEqual(files,['الدخول كمستخدم آخر','الخروج']);
+    const sales=await page.$$eval('.ag-menu[data-menu="2"] .ag-drop .ag-item:not(.ag-hide):not(.ag-has-sub) span',s=>s.map(x=>x.textContent));
+    assert.deepEqual(sales,['تسجيل مبيعات','تسجيل مرتجعات']);
+    await page.keyboard.press('Shift+F11');await page.keyboard.press('Shift+F9');await page.keyboard.press('Shift+F3');
+    assert.equal(await page.$('.ag-win'),null,'المفاتيح اللي مش من قوايمه مابتفتحش حاجة');
+    // الأسهم بتتنط القوايم المستخبية
+    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.keyboard.press('ArrowLeft');
+    assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true,'من «ملفات» لـ«مبيعات» على طول');
+    await page.keyboard.press('Escape');
+    await shot('agza-limited-1366.png');
+    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+
+    // ---------------- رنا: صيدلانية من غير تحديد قوايم: بتشوف البنود، بس الشاشات دي للمالك والمشرف
+    await login('rana','test-pass-3');
+    await menu('برنامج المستخدمين');
+    assert.match(await page.textContent('.ag-win-body'),/للمالك والمشرف/);
+    assert.equal(db.calls.some(c=>c[2]===RANA&&c[0]==='/rpc/user_list'),false,'ماسألتش الدفتر أصلًا');
+    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+
+    // ---------------- 412: المستخدمين وكارت الموظف من غير سحب للجنب
+    await page.setViewportSize({width:412,height:915});
+    await login('taher','test-pass-1');
+    await menu('برنامج المستخدمين');await page.waitForSelector('.fl-list tbody tr[data-k]');
+    let w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'المستخدمين: مفيش سحب للجنب '+w);
+    await shot('agza-users-412.png');
+    await page.click('.fl-list tr[data-k="2"]');await page.click('[data-act="menus"]');await page.waitForSelector('.fl-bar');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'تحديد القوائم: '+w);
+    await shot('agza-menus-412.png');
+    await page.keyboard.press('Escape');await noPop();
+    await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.0"]').click()});
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
+    await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="edit"]');await page.waitForSelector('.sa-pop [data-f="name"]');
+    await page.keyboard.press('F4');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'كارت الموظف: '+w);
+    await shot('agza-empcard-412.png');
+    await page.keyboard.press('Escape');
+    await menu('اعدادات فلاى');await page.waitForSelector('[data-f="pharmacy_name"]');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'الإعدادات: '+w);
+    await shot('agza-settings-412.png');
+
+    assert.equal(await page.evaluate(()=>/بوت|دكتور/.test(document.body.innerText)),false);
+    assert.deepEqual(errs,[],'no page errors');
+    console.log('PASS: agza files menu (users, menus, login report, jobs, employees, delivery, settings, backup, limited menus, 412)');
+  }catch(e){console.error('FAIL: agza files\n',e);process.exitCode=1}
+  finally{await browser.close();srv.close()}
+})();
