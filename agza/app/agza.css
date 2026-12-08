@@ -53,7 +53,29 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-sub:hover > .ag-drop-sub, .ag-sub.open > .ag-drop-sub { display: block; }
 
 /* سطح المكتب والشبابيك */
-.ag-desk { flex: 1; padding: 22px 22px 10px; }
+.ag-desk { flex: 1; padding: 22px 22px 10px; display: flex; gap: 18px; align-items: flex-start; }
+.ag-deskmain { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: calc(100vh - 130px); }
+.ag-deskmain > #windows { flex: none; }
+/* العمود اللي على اليمين زي فارما فلاي: الساعة الكبيرة والتاريخ و«مفاتيح البرنامج الهامة» */
+.ag-side { flex: none; width: 270px; padding: 16px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; text-align: center; }
+.ag-clock { margin: 0; color: var(--accent-ink); line-height: 1; }
+.ag-clock b { font-size: 46px; font-weight: 700; letter-spacing: 1px; }
+.ag-clock sup { font-size: 15px; margin-inline-start: 4px; color: var(--accent); }
+.ag-date { margin: 6px 0 16px; color: var(--muted); font-size: 14px; }
+.ag-side h3 { margin: 0 0 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--accent-ink); font-size: 15px; }
+.ag-keys { list-style: none; margin: 0; padding: 0; text-align: right; }
+.ag-keys button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px;
+  background: none; color: var(--ink); text-align: right; font-size: 14px; white-space: nowrap; }
+.ag-keys button span { order: 2; color: var(--accent); font-size: 12px; font-weight: 600; }
+.ag-keys button:hover, .ag-keys button:focus-visible { background: var(--accent-soft); color: var(--accent-ink); outline: none; }
+/* «المستخدم» و«اخر وقت للدخول» تحت على الشمال */
+.ag-userbox { margin-top: auto; align-self: flex-end; padding: 8px 4px 0; color: var(--muted); font-size: 13px; text-align: left; }
+.ag-userbox p { margin: 2px 0; }
+.ag-userbox b { color: var(--accent-ink); }
+/* لما شباك يتفتح العمود بيستخبى عشان الشباك ياخد العرض، إلا لو الشاشة عريضة قوي */
+.ag-desk:has(#windows > *) .ag-side, .ag-desk:has(#windows > *) .ag-userbox { display: none; }
+@media (min-width: 1700px) { .ag-desk:has(#windows > *) .ag-side { display: block; } }
+@media (max-width: 899px) { .ag-desk { display: block; } .ag-side { display: none; } .ag-deskmain { min-height: 0; } }
 .ag-welcome { max-width: 760px; margin: 30px auto; text-align: center; }
 .ag-welcome h2 { margin: 0 0 4px; color: var(--accent-ink); font-size: 22px; }
 .ag-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 18px 0; }

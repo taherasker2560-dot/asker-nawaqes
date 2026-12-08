@@ -63,6 +63,24 @@ function fakeBooks(){
     assert.match(await page.textContent('#pharmacyName'),/صيدلية تجربة/);
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
+    // الشاشة الرئيسية زي فارما فلاي: الساعة الكبيرة والتاريخ بالإنجليزي، «مفاتيح البرنامج الهامة»، ومربع المستخدم تحت
+    assert.equal(await page.isVisible('#homeSide'),true);
+    assert.match(await page.textContent('#clockHM'),/^(0\d|1[0-2]):[0-5]\d$/);
+    assert.match(await page.textContent('#clockAP'),/^(AM|PM)$/);
+    assert.match(await page.textContent('#clockDate'),/^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), [A-Z][a-z]+ \d{1,2}$/);
+    const sideKeys=await page.$$eval('#sideKeys button',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim()));
+    assert.deepEqual(sideKeys,['[Control + S]تسجيل مبيعات','[Control + R]تسجيل مرتجعات','[Control + P]تسجيل مشتريات','[Control + I]برنامج الأصناف',
+      '[Control + F3]تقرير النواقص','[Control + D]تسليم خزينة النقدية','[Control + F]متابعة خزينة النقدية','[Control + M]متابعة المبيعات','[Control + O]الموردين']);
+    assert.match(await page.textContent('#userBox'),/المستخدم: taher/);
+    assert.match(await page.textContent('#userBox'),/اخر وقت للدخول منذ: \d+ دقيقة/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-home-1366.png')});
+    // دوسة على السطر = نفس المفتاح، والعمود بيستخبى والشباك مفتوح (1366)
+    await page.click('#sideKeys [data-side="ctrl+f3"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/تقرير النواقص/);
+    assert.equal(await page.isVisible('#homeSide'),false,'العمود بيستخبى والشباك مفتوح');
+    await page.click('.ag-close');
+    assert.equal(await page.isVisible('#homeSide'),true);
+
     // القوايم الـ8 بأسماء فارما فلاي وترتيبها
     const menus=await page.$$eval('.ag-menu-btn',b=>b.map(x=>x.textContent.trim()));
     assert.deepEqual(menus,['ملفات','الأصناف','مبيعات','مشتريات','معاملات النقدية','أدوات','تقارير','مساعدة']);
@@ -146,6 +164,9 @@ function fakeBooks(){
     // الموبايل (412): القوايم بتتسحب، والبند بيفتح عادي
     await page.setViewportSize({width:412,height:915});
     await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');
+    assert.equal(await page.isVisible('#homeSide'),false,'العمود مش في الموبايل');
+    assert.equal(await page.isVisible('#welcome'),true,'الخروج والشباك مفتوح مابيخبيش الترحيب عن اللي داخل بعده');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-home-412.png')});
     await page.click('.ag-menu[data-menu="2"] .ag-menu-btn');
     assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true);
     const w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'مفيش سحب للجنب في الصفحة: '+w);
