@@ -464,6 +464,62 @@ select tst.eq((select concat_ws(' ', x ->> 'operations', x ->> 'docs') from ph.i
 truncate stage.exchanges, stage.exchange_docs, stage.exchange_lines;
 drop table xc_t;
 
+-- «حجز بضائع من عميل»: العربون بيدخل درج الكاش (وتعديله بفرقه)، «تسليم» = فاتورة بيع كاش والعربون بيتخصم من الدرج،
+--   «إلغاء» = العربون بيرجع. الحجز المقفول مابيتعدّلش. كله في transaction بيترجع: التسليم بيعمل فاتورة بيع، والفحوص اللي بعده بتعد المبيعات
+begin;
+create temp table rs_t as
+  select (select account_id from ph.payment_methods where code = 'cash') as acc,
+         (select coalesce(sum(amount), 0) from ph.money_moves where account_id = (select account_id from ph.payment_methods where code = 'cash')) as bal,
+         (select id from ph.customers where phone = '201000000009') as cust,
+         (select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600) as stock;
+grant select on rs_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select (ph.save_reservation(jsonb_build_object('client_uuid', '66666666-0000-0000-0000-000000000001', 'customer_name', 'زبون الحجز', 'deposit', 20,
+  'lines', '[{"item_id": 600, "packs": 1}]'::jsonb)) ->> 'id')::bigint as rid \gset
+select tst.eq((select concat_ws(' / ', r ->> 'total', r ->> 'deposit', r ->> 'customer', r ->> 'status') from ph.reservation_get(:rid) r),
+              '55.00 / 20.00 / زبون الحجز / open', 'الكاشير حجز علبة شراب (55) بعربون 20 لزبون من غير كارت');
+select tst.eq((ph.reservation_get(:rid) ->> 'no') like 'RS-%', true, 'رقمه RS-السنة-مسلسل');
+select tst.eq(ph.save_reservation(jsonb_build_object('client_uuid', '66666666-0000-0000-0000-000000000001', 'customer_name', 'x',
+  'lines', '[{"item_id": 600, "packs": 1}]'::jsonb)) ->> 'repeat', 'true', 'نفس الحفظ مرتين = حجز واحد');
+select ph.save_reservation(jsonb_build_object('id', :rid, 'client_uuid', '66666666-0000-0000-0000-000000000002', 'customer_name', 'زبون الحجز',
+  'deposit', 30, 'note', 'يعدّي بكرة', 'lines', '[{"item_id": 600, "packs": 1}]'::jsonb));
+select tst.eq((select concat_ws(' / ', r ->> 'deposit', r ->> 'note') from ph.reservation_get(:rid) r), '30.00 / يعدّي بكرة', 'التعديل: العربون بقى 30');
+select tst.fails($$select ph.save_reservation('{"customer_name": "زبون", "deposit": 60, "lines": [{"item_id": 600, "packs": 1}]}')$$, 'أكبر من اجمالى',
+  'العربون أكبر من اجمالى الاصناف');
+select tst.fails($$select ph.save_reservation('{"lines": [{"item_id": 600, "packs": 1}]}')$$, 'اكتب اسم العميل', 'حجز من غير عميل');
+select tst.fails($$select ph.save_reservation('{"customer_name": "زبون", "lines": []}')$$, 'مفيش أصناف', 'حجز فاضي');
+select tst.eq(jsonb_array_length(ph.reservation_list('{"from": "2001-01-01", "to": "2001-01-31"}')), 1, 'المفتوح بيظهر في البحث في أي تاريخ');
+select tst.fails(format($$select ph.cancel_reservation('{"id": %s}')$$, :rid), 'مش مسموح', 'الكاشير مايلغيش حجز');
+select tst.eq((select concat_ws(' ', d ->> 'total', d ->> 'deposit', d ->> 'collect', (d ->> 'sale_no') like 'S-%')
+               from ph.deliver_reservation(jsonb_build_object('id', :rid, 'client_uuid', '66666666-0000-0000-0000-000000000003')) d),
+              '55.00 30.00 25.00 t', 'التسليم: فاتورة بيع 55 وبيتحصّل 25 بس (بعد العربون)');
+select tst.eq(ph.deliver_reservation(jsonb_build_object('id', :rid, 'client_uuid', '66666666-0000-0000-0000-000000000003')) ->> 'repeat', 'true',
+              'نفس التسليم مرتين = فاتورة واحدة');
+select tst.fails(format($$select ph.deliver_reservation('{"id": %s}')$$, :rid), 'قبل كده', 'ومايتسلّمش تاني');
+select tst.fails(format($$select ph.save_reservation('{"id": %s, "customer_name": "x", "lines": [{"item_id": 600, "packs": 2}]}')$$, :rid), 'اتسلّم',
+  'الحجز اللي اتسلّم مايتعدّلش');
+select tst.eq(ph.reservation_get(:rid) ->> 'status', 'delivered', 'وحالته «اتسلّم»');
+select (ph.save_reservation(jsonb_build_object('customer_id', (select cust from rs_t), 'deposit', 20, 'lines', jsonb_build_array(
+  jsonb_build_object('item_id', 500, 'packs', 2, 'units', 1), jsonb_build_object('item_id', 1, 'packs', 1, 'price', 12.5)))) ->> 'id')::bigint as rid2 \gset
+select tst.eq((select concat_ws(' / ', r ->> 'total', r ->> 'customer') from ph.reservation_get(:rid2) r), '82.50 / عميل تجربة',
+              'حجز بكارت العميل: علبتين وشريط (70) + صنف بسعره (12.5)');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.cancel_reservation(jsonb_build_object('id', :rid2)) ->> 'refund', '20.00', 'الصيدلي لغى الحجز: العربون رجع');
+select tst.fails(format($$select ph.cancel_reservation('{"id": %s}')$$, :rid2), 'قبل كده', 'ومايتلغيش مرتين');
+select tst.fails(format($$select ph.deliver_reservation('{"id": %s}')$$, :rid2), 'اتلغى', 'ولا يتسلّم بعد ما اتلغى');
+select tst.fails(format($$select ph.cancel_reservation('{"id": %s}')$$, :rid), 'اتسلّم', 'اللي اتسلّم مايتلغيش من هنا');
+select tst.fails($$select * from ph.reservations$$, 'permission denied', 'جدول الحجز مقفول (من الدوال بس)');
+reset role;
+select tst.eq((select string_agg(amount::text, ',' order by id) from ph.money_moves where doc_type = 'reservation'), '20.00,10.00,-30.00,20.00,-20.00',
+              'الدرج: عربون 20 + تعديل 10 − خصمه عند التسليم + عربون 20 − رجوعه');
+select tst.eq((select coalesce(sum(amount), 0) from ph.money_moves where account_id = (select acc from rs_t)) - (select bal from rs_t), 55.00::numeric,
+              'والدرج زاد 55 بس = قيمة اللي اتباع (30 عربون + 25 ساعة التسليم)');
+select tst.eq((select concat_ws(' ', s.total, s.paid, s.note like 'تسليم حجز RS-%') from ph.sales s join ph.reservations r on r.sale_id = s.id where r.id = :rid),
+              '55.00 55.00 t', 'فاتورة البيع متسجلة على الحجز');
+select tst.eq((select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600), (select stock from rs_t) - 1, 'والعلبة طلعت من الرصيد');
+rollback;
+
 -- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');

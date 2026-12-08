@@ -1227,3 +1227,21 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
   .xc-total { width: 100%; }
   .xc-moves { grid-template-columns: 1fr; }
 }
+
+/* «حجز بضائع من عميل» (reserve.js): نفس شكل «عرض أسعار» + مبلغ الحجز وحالة الحجز */
+.rs-dep { flex: 0 1 150px; }
+.rs .qt-no { flex: 0 1 260px; }
+.rs .qt-no > span:first-child { white-space: nowrap; }
+.rs-dep input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 17px; font-weight: 700; text-align: center; background: #fff; }
+.rs-dep input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.rs-state { display: inline-block; margin-inline-start: 8px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.rs-state:empty { display: none; }
+.rs-state.rs-open { background: var(--accent-soft); color: var(--accent-ink); }
+.rs-state.rs-delivered { background: #e8f5ee; color: #1d6b43; }
+.rs-state.rs-cancelled { background: #f3f4f6; color: var(--muted); }
+.rs .qt-top input:disabled { background: #f6f9fb; color: var(--ink); }
+.rs-hint { margin: 6px 0 0; font-size: 12px; }
+.qt-found tr.rs-cancelled td { color: var(--muted); }
+@media (max-width: 700px) {
+  .rs-dep { flex: 1 1 120px; }
+}
