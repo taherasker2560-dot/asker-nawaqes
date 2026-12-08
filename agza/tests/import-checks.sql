@@ -18,6 +18,11 @@ select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items
 select tst.eq((select concat_ws(' / ', i.reorder_visible, s.name, i.reorder_note) from ph.items i join ph.suppliers s on s.id = i.bag_id where i.id = 1060),
               't / مخزن AMG / طلب من AMG يوم 08-12', 'الاوجمنتين: كل الشركات + حقيبة المورد + الملاحظة');
 select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesce(bag_id::text, '-')) from ph.items where id = 2001), 't / f / -', 'العام مالوش حقيبة');
+create temp table gaps_result as select ph.import_ticket_gaps() as s;
+select tst.eq((select concat_ws(' / ', s ->> 'gaps', s ->> 'missing') from gaps_result), '2 / 3', 'فجوات الترقيم: فجوتين، 3 تذاكر ضاعت');
+select tst.eq((select string_agg(gap_from || '-' || gap_to || ' ' || to_char(after_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), ', ' order by gap_from)
+               from ph.pf_ticket_gaps), '1004-1004 2021-05-09 20:00, 1010-1011 2026-11-02 10:05', 'بأرقامها ووقت التذكرة اللي بعدها بساعة الصيدلية');
+select tst.eq((ph.import_ticket_gaps() ->> 'gaps')::int, 2, 'ولو اتنده تاني مابيكررش');
 create temp table groups_result as select ph.import_item_groups() as s;
 select tst.eq((select s::text from groups_result), '{"sub": 3, "main": 2, "items_main": 2}', 'التصنيفات: 2 أساسي و3 فرعي');
 create temp table tools_result as select ph.import_tools() as s;
@@ -179,8 +184,8 @@ select tst.eq((select item_id || ' ' || at::date from ph.import_issues where kin
 select tst.eq((select item_id from ph.import_issues where kind = 'sold_expired'), 1259::bigint, 'بيع بنادول من تشغيلة منتهية');
 select tst.eq((select party || ' ' || (detail ->> 'max_balance') from ph.import_issues where kind = 'over_limit'), 'الحاج سيد 800.00',
               'الحاج سيد وصل 800 والحد 500');
-select tst.eq((select detail ->> 'missing' || ' ' || (detail -> 'first' ->> 0) from ph.import_issues where kind = 'missing_numbers'), '1 1004',
-              'تذكرة 1004 ناقصة (اتمسحت)');
+select tst.eq((select detail ->> 'missing' || ' ' || (detail -> 'first' ->> 0) || ' ' || (detail -> 'first' ->> 1) from ph.import_issues where kind = 'missing_numbers'),
+              '3 1004 1010..1011', 'التذاكر الناقصة من كل أرقام فارما فلاي (ضاعت قبل الحفظ، مش اتمسحت)');
 select tst.eq((select item_id || ' ' || (detail ->> 'diff_units') from ph.import_issues where kind = 'stock_reconciled'), '2001 2',
               'الفرق الحقيقي الوحيد: ترامادول 2 مالهمش تاريخ (الأوجمنتين اختلف في التشغيلة بس)');
 select tst.eq((select party || ' ' || (detail ->> 'diff') from ph.import_issues where kind = 'balance_reconciled'), 'مدام هالة 15',
@@ -211,6 +216,7 @@ select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
+select tst.fails($$select ph.import_ticket_gaps()$$, 'permission denied', 'ولا فجوات التذاكر');
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');
 select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ولا آخر جرد');

@@ -187,6 +187,62 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>/فاتورة 1 من 1/.test(document.querySelector('.sa-bill').textContent));await nRows(1);
 
+    // كل فاتورة شباك (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»): اللي مش شغالة شباك للعرض بس جنبها، ودوسة عليه تخليه هو الشغال
+    const bills=()=>page.textContent('.sa-bill');
+    const billIs=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-bill').textContent),re.source);
+    const ghosts=()=>page.$$eval('.sa-g',g=>g.map(x=>x.dataset.k+(Number(x.dataset.b)+1)+':'+x.querySelector('.ag-win-bar b').textContent));
+    const dragBar=async(sel,dx,dy,mid)=>{const b=await page.locator(sel).first().boundingBox();const x=mid?b.x+b.width/2:b.x+12,y=b.y+b.height/2;   // الشمال = الجزء الباين من الشباك اللي ورا
+      await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx/2,y+dy/2);await page.mouse.move(x+dx,y+dy);await page.mouse.up()};
+    await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 2 من 2/);
+    assert.equal(await page.locator('.sa-g').count(),1,'الفاتورة 1 فيها صنف: بقت شباك لوحدها');
+    await code('203');await nRows(1);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مبيعات · فاتورة 2');
+    await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 3 من 3/);
+    await code('203');await nRows(1);
+    assert.deepEqual(await ghosts(),['sale1:تسجيل مبيعات · فاتورة 1','sale2:تسجيل مبيعات · فاتورة 2']);
+    assert.match(await page.textContent('.sa-g[data-b="0"] .sa-total strong'),/^10\.00$/);
+    await page.keyboard.press('Control+KeyS');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
+    assert.match(await bills(),/فاتورة 3 من 3/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-wins-1366.png')});
+    // دوسة على عنوان شباك فاتورة 1 (الجزء الباين منه): بقت هي الشغالة، و3 بقت شباك
+    await dragBar('.sa-g[data-b="0"] .ag-win-bar',0,0);await billIs(/فاتورة 1 من 3/);
+    assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale2','sale3']);
+    // سحب شباك فاتورة 2 من عنوانه: بيتحرك ومكانه بيتفتكر، والسحب مش دوسة
+    await dragBar('.sa-g[data-b="1"] .ag-win-bar',-200,150);
+    assert.match(await bills(),/فاتورة 1 من 3/,'السحب ماغيّرش الفاتورة الشغالة');
+    assert.equal(await page.$eval('.sa-g[data-b="1"]',g=>g.style.getPropertyValue('--dx')),'-200px');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale1']),[-200,150]);
+    // المرتجع: 2 بالكتير، وفواتير البيع بتفضل شبابيك جنبه
+    await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
+    assert.equal(await page.locator('.sa-g').count(),3,'التلات فواتير شبابيك جنب المرتجع');
+    assert.equal(await page.$eval('.sa-g[data-b="1"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 2 زي ما سابه');
+    await code('201');await nRows(1);
+    await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
+    await code('201');await nRows(1);
+    await page.keyboard.press('Control+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
+    assert.equal(await page.locator('.sa-g').count(),4);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-returns-wins-1366.png')});
+    // Shift+X وفيه مرتجع تاني: شباك ده بيتقفل والتاني بيبقى الشغال
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();
+    await billIs(/مرتجع 1 من 1/);await nRows(1);
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
+    // نرجع للبيع ونلغي فاتورتين: تفضل واحدة (والشبابيك بتختفي)
+    await page.keyboard.press('Control+KeyS');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مبيعات');
+    await billIs(/فاتورة 1 من 3/);
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 2/);
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 1/);
+    await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
+    assert.equal(await page.evaluate(()=>document.getElementById('windows').classList.contains('ag-multi')),false);
+    // الشباك نفسه بيتسحب من عنوانه، ومكانه بيتفتكر لما يتقفل ويتفتح، ودبل كليك على العنوان بيرجّعه
+    await dragBar('.ag-win > .ag-win-bar',-150,40,true);   // من النص: الـ × على الشمال
+    assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px');
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.ag-win'));
+    await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
+    assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px','نفس المكان');
+    await page.dblclick('.ag-win > .ag-win-bar b');
+    assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'0px');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos')).sales),undefined);
     // الفاتورة المفتوحة بتفضل بعد ما الصفحة تتقفل، وسعرها بيتحدّث من الدفتر لو اتغيّر
     db.items.find(i=>i.id===203).price=11;
     await page.reload();await page.waitForSelector('#app:not(.hidden)');
@@ -221,6 +277,8 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مبيعات');
     await code('203');await nRows(1);
+    await dragBar('.ag-win > .ag-win-bar',-100,60,true);
+    assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'','الموبايل: الشباك ثابت')
     const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert.ok(wide<=1,'مفيش سكرول بالعرض: '+wide);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-412.png'),fullPage:true});

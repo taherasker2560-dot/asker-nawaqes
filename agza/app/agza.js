@@ -30,7 +30,9 @@
       ['تسجيل مبيعات', 'Ctrl+S', 3, 'sales'], ['تسجيل مرتجعات', 'Ctrl+R', 3, 'returns'],
       { name: 'كروت العملاء', sub: [['آجلون', 'Ctrl+Z', 3, 'creditcards'], ['توصيل طلبات', 'Ctrl+H', 3, 'hdcards']] },
       ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3, 'month'],['متابعة المبيعات', 'Ctrl+M', 3, 'salesfollow'],
-      ['حجز بضائع من عميل', '', 3], ['عرض أسعار', '', 3]] },
+      ['حجز بضائع من عميل', '', 3], ['عرض أسعار', '', 3],
+      // بتاعتنا (مش في فارما فلاي): طلبه 2026-12-08 «لو في بيعة سقطت»
+      '-', ['فجوات الترقيم', '', 3, 'gaps']] },
     { name: 'مشتريات', items: [
       ['فواتير مشتريات', 'Ctrl+P', 3, 'purchases'], ['مرتجع مشتريات', '', 3, 'preturns'], ['كروت الموردين', 'Ctrl+O', 3, 'suppliers']] },
     // زي قايمة فارما فلاي بالظبط: بنود من غير قوايم فرعية (اتشافت على الجهاز 2026-12-08)
@@ -213,8 +215,74 @@
   function uiFor() {
     return { call: call, esc: esc, num: num, when: when, session: session, openWindow: openWindow, closeWindow: closeWindow,
       body: function () { return $('windows').querySelector('.ag-win-body'); },
-      win: function () { return $('windows').querySelector('.ag-win'); } };
+      win: function () { return $('windows').querySelector('.ag-win'); },
+      drag: draggable, place: place };
   }
+
+  // الشبابيك بتتحرك زي فارما فلاي (طلبه 2026-12-08: «شاشات متحركة زي فارما فلاي»): الشباك بيتسحب من شريط العنوان بالماوس،
+  // ومكانه بيتحفظ لكل شاشة (data-pos، ولو مفيش: نوع الشاشة)، ودبل كليك على العنوان بيرجّعه مكانه. العنوان بيفضل جزء كبير منه
+  // جوه الشاشة (هو اللي بيتمسك منه). الشاشة الضيقة (الموبايل) واللمس: الشباك ثابت زي ما كان.
+  var POS_KEY = 'agza.winpos';
+  function positions() { try { return JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function savePos(k, o) {
+    var all = positions();
+    if (o) all[k] = o; else delete all[k];
+    try { localStorage.setItem(POS_KEY, JSON.stringify(all)); } catch (e) { /* مفيش تخزين: بيتحرك من غير ما يتفتكر */ }
+  }
+  function movable() { return window.matchMedia('(min-width: 900px)').matches; }
+  function posKey(w) { return w.getAttribute('data-pos') || w.getAttribute('data-kind') || ''; }
+  function lim(v, a, b) { return Math.max(a, Math.min(Math.max(a, b), v)); }
+  // يحط الشباك على بعد (x, y) من مكانه الأصلي، والعنوان جوه الشاشة
+  function seat(w, bar, x, y) {
+    w.style.setProperty('--dx', '0px'); w.style.setProperty('--dy', '0px');
+    var r = bar.getBoundingClientRect(), head = document.querySelector('.ag-top');
+    var top = Math.max(4, head ? head.getBoundingClientRect().bottom - 14 : 4);   // مايستخباش تحت الهيدر
+    var o = [Math.round(lim(x, 120 - r.right, window.innerWidth - 120 - r.left)), Math.round(lim(y, top - r.top, window.innerHeight - 44 - r.top))];
+    w.style.setProperty('--dx', o[0] + 'px'); w.style.setProperty('--dy', o[1] + 'px');
+    return o;
+  }
+  function place(w) {
+    var bar = w && w.querySelector('.ag-win-bar');
+    if (!bar) return;
+    var o = positions()[posKey(w)];
+    if (o && movable()) seat(w, bar, Number(o[0]) || 0, Number(o[1]) || 0);
+    else { w.style.removeProperty('--dx'); w.style.removeProperty('--dy'); }
+  }
+  // done(far): الدوسة اتحركت فعلًا؟ (دوسة من غير حركة = كليك)
+  function draggable(w, done) {
+    var bar = w && w.querySelector('.ag-win-bar');
+    if (!bar) return;
+    w.classList.add('ag-movable');
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.button || e.pointerType === 'touch' || !movable() || e.target.closest('button, input, select, a')) return;
+      e.preventDefault();
+      var k = posKey(w), o = positions()[k] || [0, 0], x0 = e.clientX, y0 = e.clientY, far = false;
+      var start = [Number(o[0]) || 0, Number(o[1]) || 0], at = start.slice();
+      w.classList.add('ag-dragging');
+      function mv(ev) {
+        if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 3) far = true;
+        if (far) at = seat(w, bar, start[0] + ev.clientX - x0, start[1] + ev.clientY - y0);
+      }
+      function end() {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        w.classList.remove('ag-dragging');
+        if (far) savePos(k, at);
+        if (done) done(far);
+      }
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
+    bar.addEventListener('dblclick', function (e) {
+      if (e.target.closest('button') || !movable()) return;
+      seat(w, bar, 0, 0);
+      savePos(posKey(w), null);
+    });
+    place(w);
+  }
+  window.addEventListener('resize', function () { Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); });
   function run(it) {
     if (!allowed(it)) return;
     var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
@@ -233,13 +301,16 @@
     $('windows').innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
       '<div class="ag-win-bar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="قفل">×</button></div>' +
       '<div class="ag-win-body">' + html + '</div></section>';
+    $('windows').classList.remove('ag-multi');
     $('windows').querySelector('.ag-win-body').agHtml = html;
     $('windows').querySelector('.ag-close').addEventListener('click', closeWindow);
+    draggable($('windows').querySelector('.ag-win'));
     var btn = $('windows').querySelector('[data-refresh]');
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
   }
   function closeWindow() {
     $('windows').innerHTML = '';
+    $('windows').classList.remove('ag-multi');
     $('welcome').classList.remove('hidden');
   }
   function current() { var w = $('windows').querySelector('.ag-win'); return w ? w.getAttribute('data-kind') : ''; }
@@ -320,6 +391,22 @@
     }).catch(function (e) { if (e.message !== '401') $('stData').textContent = e.message; });
   }
 
+  // «فجوات الترقيم» على الشاشة الرئيسية (للمالك والمدير): رقم ناقص في ترقيم أجزا، أو تذكرة فارما فلاي ضاعت آخر 7 أيام
+  function loadGapWarn() {
+    var el = $('welcomeWarn');
+    if (!el) return;
+    call('/rpc/gap_alert', { method: 'POST', body: {} }).then(function (g) {
+      var a = g ? Number(g.agza || 0) : 0, p = g ? Number(g.pf_week || 0) : 0, parts = [];
+      var ar = function (n, one, two, few, many) { return n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + many; };
+      if (a) parts.push(ar(a, 'رقم واحد ناقص', 'رقمين ناقصين', 'أرقام ناقصة', 'رقم ناقص') + ' في ترقيم البيع والمرتجع');
+      if (p) parts.push(ar(p, 'تذكرة فارما فلاي ضاعت', 'تذكرتين فارما فلاي ضاعوا', 'تذاكر فارما فلاي ضاعت', 'تذكرة فارما فلاي ضاعت') + ' قبل الحفظ آخر 7 أيام');
+      var item = flat([].concat.apply([], MENUS.map(function (m) { return m.items; })), []).filter(function (it) { return it[3] === 'gaps'; })[0];
+      if (!parts.length || !item || !allowed(item)) { el.innerHTML = ''; return; }
+      el.innerHTML = '<button type="button" class="ag-gapwarn">⚠ ' + esc(parts.join(' · ')) + '<small>دوس عشان تفتح «فجوات الترقيم»</small></button>';
+      el.firstChild.addEventListener('click', function () { run(item); });
+    }).catch(function () { el.innerHTML = ''; /* دفتر قديم من غير الدالة */ });
+  }
+
   // ------------------------------------------------------------------ الكيبورد: نفس اختصارات فارما فلاي
   document.addEventListener('keydown', function (e) {
     if ($('app').classList.contains('hidden')) return;
@@ -366,6 +453,7 @@
       if (JSON.stringify([session.menus, session.role]) !== before) { closeMenus(); buildMenus(); }
     }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
+    loadGapWarn();
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
   }
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });

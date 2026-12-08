@@ -77,8 +77,15 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-good { color: var(--good); font-weight: 700; }
 .ag-wait { padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); max-width: 420px; }
 
+/* الشبابيك بتتحرك زي فارما فلاي (agza.js draggable): بتتسحب من شريط العنوان، و--dx/--dy = بعدها عن مكانها */
+.ag-win { position: relative; left: var(--dx, 0px); top: var(--dy, 0px); }
+@media (min-width: 900px) {
+  .ag-movable > .ag-win-bar { cursor: move; user-select: none; touch-action: none; }
+  .ag-movable > .ag-win-bar button { cursor: pointer; }
+}
+.ag-dragging { box-shadow: 0 18px 40px rgba(31, 45, 54, 0.22) !important; }
+
 /* شاشة «برنامج تعريف الأصناف» (items.js): القايمة وكارت «بيانات صنف» */
-.ag-win { position: relative; }
 .ag-win[data-kind="items"] { min-height: min(80vh, 720px); }
 .it-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .it-btn { padding: 8px 16px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; white-space: nowrap; }
@@ -193,6 +200,31 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-total strong { font-size: 34px; line-height: 1.2; color: var(--accent-ink); letter-spacing: 1px; }
 .sa.ret .sa-total { border-color: var(--bad); }
 .sa-sub { font-size: 12px; color: var(--muted); }
+/* كل فاتورة مفتوحة شباك لوحدها (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»، زي السيستم #518): الفاتورة اللي شغال فيها
+   هي الشاشة الحقيقية، وكل فاتورة تانية فيها حاجة شباك للعرض بس (.sa-g) بنفس المقاس، مكانه برقمه (--i: مبيعات 0-2، مرتجع 3-4)
+   ومتدرّج زي فارما فلاي، وبيتسحب من عنوانه، ودوسة عليه تخليه هو الشغال. الموبايل: شاشة واحدة زي ما كانت (PgUp/PgDn) */
+.sa-g { display: none; }
+@media (min-width: 900px) {
+  #windows.ag-multi { position: relative; --w: min(1100px, calc(100% - 180px)); --sx: 40px; --sy: 34px; min-height: calc(min(84vh, 760px) + 4 * var(--sy) + 16px); }
+  #windows.ag-multi > .ag-win, #windows.ag-multi > .sa-g { position: absolute; width: var(--w); max-width: none; margin: 0;
+    left: calc(100% - var(--w) - var(--i, 0) * var(--sx) + var(--dx, 0px)); top: calc(var(--i, 0) * var(--sy) + var(--dy, 0px)); }
+  #windows.ag-multi > .ag-win { z-index: 3; box-shadow: 0 16px 38px rgba(31, 45, 54, 0.18); }
+  .sa-g { z-index: 1; display: flex; flex-direction: column; height: min(84vh, 760px); background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 6px 20px rgba(31, 45, 54, 0.1); overflow: hidden; cursor: pointer; }
+  .sa-g:hover { border-color: var(--accent); }
+  .sa-g.ret, .sa-g.ret:hover { border-color: #e7c3b3; }
+  .sa-g .ag-win-bar { flex: none; }
+  .sa-g.ret .ag-win-bar b { color: var(--bad); }
+  .sa-g-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 14px 22px 14px; }
+  .sa-g .sa-grid { flex: 1 1 0; min-height: 60px; max-height: none; background: #fbfdfe; }
+  .sa-g-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .sa-g .sa-total { flex-direction: row; gap: 14px; padding: 4px 18px; }
+  .sa-g .sa-total strong { font-size: 28px; }
+  .sa-g.ret .sa-h { color: var(--bad); }
+  .sa-g.ret .sa-total { border-color: var(--bad); }
+  .ag-multi .sa-live { display: inline-block; padding: 1px 10px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+}
+.sa-live { display: none; }
 /* الشبابيك الصغيرة فوق الشاشة */
 .sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 70px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
 .sa-shade + .sa-shade { background: rgba(255, 255, 255, 0.4); }
@@ -993,6 +1025,34 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .ag-win[data-kind="backup"] { max-width: 760px; }
 .sa-msg.ag-err { color: var(--bad); }
 .sa-msg.ag-ok { color: var(--good); }
+
+/* «فجوات الترقيم» (gaps.js): الرقم الناقص بالأحمر، والسليم بالأخضر */
+.ag-win[data-kind="gaps"] { max-width: 1100px; }
+.gp-facts { margin: 4px 0 12px; }
+.gp-facts small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.gp-facts .gp-bad { border-color: #f1c2c2; background: #fdf3f3; }
+.gp-facts .gp-bad b { color: var(--bad); }
+.gp-facts .gp-good b { color: var(--good); }
+.gp-filter { margin-bottom: 10px; }
+.gp-ok { margin: 0 0 8px; text-align: center; color: var(--good); font-weight: 700; }
+.gp-grid { max-height: max(260px, calc(100vh - 420px)); }
+.gp-grid th, .gp-grid td { text-align: center; white-space: nowrap; }
+.gp-grid td.gp-miss { color: var(--bad); font-weight: 700; }
+.gp-grid td.gp-miss small { font-weight: 400; color: var(--muted); }
+.gp-grid td.gp-why { text-align: right; white-space: normal; color: var(--muted); font-size: 13px; }
+.gp-grid tr.gp-empty td { color: var(--muted); padding: 14px; }
+.gp-note { margin: 8px 4px 0; font-size: 13px; }
+.ag-gapwarn { display: block; margin: 0 auto 14px; max-width: 560px; padding: 10px 16px; border: 1.5px solid #f1c2c2; border-radius: 14px;
+  background: #fdf3f3; color: var(--bad); font: inherit; font-weight: 700; cursor: pointer; text-align: center; }
+.ag-gapwarn small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.ag-gapwarn:hover, .ag-gapwarn:focus { border-color: var(--bad); }
+@media (max-width: 600px) {
+  /* الموبايل: المربعات التلاتة جنب بعض صغيرين، والسبب مايتعصرش (الجدول بيتسحب بالعرض جوه مكانه) */
+  .gp-facts { gap: 6px; flex-wrap: nowrap; }
+  .gp-facts > div { min-width: 0; flex: 1 1 0; padding: 8px 6px; }
+  .gp-facts b { font-size: 13px; }
+  .gp-grid td.gp-why { min-width: 190px; }
+}
 
 /* «تقرير النواقص» Ctrl+F3 زي فارما فلاي (shortages.js): المولد والتقرير بالمربعات التلاتة */
 .ag-win[data-kind="shortgen"] { max-width: 560px; }

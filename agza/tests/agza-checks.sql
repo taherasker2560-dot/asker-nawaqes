@@ -311,6 +311,44 @@ select tst.fails($$select ph.month_sales(2026, 13)$$, 'غلط', 'شهر 13');
 reset role;
 drop table ms_t;
 
+-- «فجوات الترقيم»: أجزا مابيمسحش، فالدفتر سليم من غير فجوات. رقم اتاخد ومستنده مش موجود = فجوة، وتذاكر فارما فلاي اللي ضاعت جنبها
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.number_gaps()$$, 'مش مسموح', 'الصيدلي مايشوفش فجوات الترقيم');
+select tst.eq(ph.gap_alert(), null::jsonb, 'ولا تنبيهها');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.number_gaps() -> 'counts', '{"sale": 0, "return": 0}'::jsonb, 'الدفتر من غير فجوات');
+select tst.eq(ph.gap_alert(), '{"agza": 0, "pf_week": 0}'::jsonb, 'والتنبيه صفر');
+reset role;
+create temp table gap_t as
+  select (select max(no) from ph.sales where no like 'S-' || extract(year from ph.business_day()) || '-%') as last_sale,
+         (select min(no) from ph.sale_returns where no like 'SR-' || extract(year from ph.business_day()) || '-%') as first_ret;
+grant select on gap_t to authenticated;
+-- رقمين بيع اتاخدوا من العدّاد ومستندهم مش موجود، وأول مرتجع في السنة اتشال من الترقيم
+update ph.doc_counters set last_no = last_no + 2 where doc_type = 'S' and year = extract(year from ph.business_day());
+update ph.sale_returns set no = 'SR-1999-000001' where no = (select first_ret from gap_t);
+insert into ph.pf_ticket_gaps (gap_from, gap_to, before_at, after_at) values
+  (5001, 5001, now() - interval '1 day 2 minutes', now() - interval '1 day'), (4001, 4002, '2022-01-01 10:00+02', '2022-01-01 10:30+02');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.number_gaps() -> 'counts', '{"sale": 2, "return": 1}'::jsonb, 'رقمين بيع ورقم مرتجع ناقصين');
+select tst.eq((select concat_ws(' / ', g ->> 'from', g ->> 'to', g ->> 'before_no' = (select last_sale from gap_t), coalesce(g ->> 'after_no', '-'))
+               from jsonb_array_elements(ph.number_gaps() -> 'agza') g where g ->> 'kind' = 'sale'),
+              (select (split_part(last_sale, '-', 3)::int + 1) || ' / ' || (split_part(last_sale, '-', 3)::int + 2) || ' / t / -' from gap_t),
+              'البيع: الرقمين بعد آخر فاتورة، واللي قبلهم آخر فاتورة ومفيش بعدهم');
+select tst.eq((select g ->> 'from' || '-' || (g ->> 'to') from jsonb_array_elements(ph.number_gaps() -> 'agza') g where g ->> 'kind' = 'return'), '1-1',
+              'المرتجع: أول رقم في السنة');
+select tst.eq((select string_agg(g ->> 'from' || '-' || (g ->> 'to'), ',') from jsonb_array_elements(ph.number_gaps() -> 'pf') g), '5001-5001,4001-4002',
+              'تذاكر فارما فلاي: الأحدث الأول');
+select tst.eq((ph.number_gaps() ->> 'pf_missing')::int, 3, 'و3 تذاكر ضاعت');
+select tst.eq(ph.gap_alert(), '{"agza": 3, "pf_week": 1}'::jsonb, 'التنبيه: 3 أرقام في أجزا وتذكرة فارما فلاي الأسبوع ده');
+select tst.fails($$select * from ph.pf_ticket_gaps$$, 'permission denied', 'الجدول نفسه مقفول');
+reset role;
+update ph.doc_counters set last_no = last_no - 2 where doc_type = 'S' and year = extract(year from ph.business_day());
+update ph.sale_returns set no = (select first_ret from gap_t) where no = 'SR-1999-000001';
+delete from ph.pf_ticket_gaps;
+drop table gap_t;
+
 -- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
