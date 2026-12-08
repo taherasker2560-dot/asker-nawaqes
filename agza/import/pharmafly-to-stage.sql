@@ -172,6 +172,14 @@ select x.*, coalesce(x.ok_t,
 from x;
 create index on t_tk ("ID");
 
+-- «فجوات الترقيم» (ph.import_ticket_gaps، 2026-12-08): فارما فلاي بيدّي رقم واحد متسلسل لكل تذكرة (بيع ومرتجع وتحصيل وتذكرة صفر)
+-- ومابيمسحش، فالرقم الناقص = تذكرة اتاخد رقمها وماتحفظتش (غالبًا الكهربا قطعت). من كل الأرقام، مش من اللي بيتنقل بس.
+truncate stage.ticket_gaps;
+insert into stage.ticket_gaps (gap_from, gap_to, before_at, after_at)
+select prev + 1, id - 1, prev_at, at_ok
+from (select "ID"::bigint as id, at_ok, lag("ID"::bigint) over (order by "ID") as prev, lag(at_ok) over (order by "ID") as prev_at from t_tk) g
+where id - prev > 1;
+
 -- ---------------------------------------------------------------- سلسلة رصيد العميل (2026-12-07)
 -- فارما فلاي بيكتب رصيد العميل بعد كل تذكرة ليه وكل تحصيل قديم (Operation 4): NewBalance. خطوة الرصيد = الفرق عن اللي قبله.
 -- في «تحصيل الفواتير» القديم الفاتورة اتباعت آجل (الرصيد زاد بصافيها)، ولما اتحصّلت اتعلّم عليها Collected واتكتب في PaidByCustomer

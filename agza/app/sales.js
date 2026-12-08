@@ -8,7 +8,8 @@
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
-  const MAX_BILLS = 9;
+  // أقصى عدد مفتوح (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»)، وكل فاتورة فيها حاجة شباك لوحدها على الكمبيوتر
+  const MAX = { sale: 3, return: 2 };
   const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
   let ui = null;
@@ -88,7 +89,7 @@
     const bk = book();
     if (bk.cur < bk.bills.length - 1) bk.cur += 1;
     else if (bill().lines.length) {
-      if (bk.bills.length >= MAX_BILLS) { flash('أقصى عدد فواتير مفتوحة ' + MAX_BILLS + ': احفظ أو الغي واحدة', true); return; }
+      if (bk.bills.length >= MAX[kind]) { flash((kind === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[kind] + ': احفظ أو الغي واحدة', true); return; }
       bk.bills.push(newBill()); bk.cur = bk.bills.length - 1;
     } else if (bk.bills.length > 1) bk.cur = 0;
     else { home(); return; }
@@ -101,6 +102,71 @@
     prune(); sel = -1; keep(); render(); home();
   }
 
+  // ------------------------------------------------------------------ كل فاتورة شباك (على الكمبيوتر)
+  // الفاتورة اللي شغال فيها هي الشاشة الحقيقية، وكل فاتورة تانية فيها حاجة (مبيعات أو مرتجع) شباك للعرض بس جنبها: أصنافها وإجماليها.
+  // مكان كل شباك برقمه (مبيعات 0-2، مرتجع 3-4) ومتدرّج زي فارما فلاي، وبيتسحب من عنوانه ومكانه بيتفتكر، ودوسة عليه تخليه هو الشغّال.
+  const SLOT0 = { sale: 0, return: MAX.sale };
+  const filled = (b) => b.lines.length > 0 || !!b.cust || !!b.note;
+  let ghostSig = '', layoutKey = '', recent = [];
+  function others() {
+    const out = [];
+    ['sale', 'return'].forEach((k) => books[k].bills.forEach((b, i) => { if (!(k === kind && i === books[k].cur) && filled(b)) out.push({ k: k, i: i, b: b }); }));
+    // اللي سابه آخر واحد فوق التانيين
+    return out.sort((a, b) => recent.indexOf(a.k + a.i) - recent.indexOf(b.k + b.i));
+  }
+  function ghostHtml(g) {
+    const ret = g.k === 'return', b = g.b;
+    const rows = b.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td><td class="sa-name"><span dir="auto">' + esc(l.name) + '</span></td><td>' + esc(l.packs || 0) +
+      '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
+    const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (g.i + 1) + ' من ' + books[g.k].bills.length + '</span>'];
+    if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    if (b.note) info.push('<span>فيها مذكرة</span>');
+    const due = grossC(b) - (ret ? 0 : cents(b.disc)), name = (ret ? 'تسجيل مرتجعات · مرتجع ' : 'تسجيل مبيعات · فاتورة ') + (g.i + 1);
+    return '<section class="sa-g' + (ret ? ' ret' : '') + '" data-k="' + g.k + '" data-b="' + g.i + '" data-pos="bill-' + g.k + g.i + '" style="--i:' + (SLOT0[g.k] + g.i) + '" aria-label="' + esc(name) + '">' +
+      '<div class="ag-win-bar"><b>' + esc(name) + '</b></div><div class="sa-g-body">' +
+      '<div class="sa-head"><h2 class="sa-h">' + (ret ? 'مرتجعات' : 'مبيعات') + '</h2><span class="sa-title">' + (ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات') + '</span><span class="sa-bill">' + info.join('<i>·</i>') + '</span></div>' +
+      '<div class="sa-grid"><table><colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-t"></colgroup>' +
+        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>المجموع</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="sa-g-foot"><span>دوس على الشباك عشان تشتغل فيه</span><div class="sa-total"><small>' + (ret ? 'إجمالي المرتجع' : 'الإجمالي') + '</small><strong dir="ltr">' + n2(due) + '</strong></div></div>' +
+      '</div></section>';
+  }
+  function layout() {
+    const live = ui.win(), wins = live && live.parentNode;
+    if (!wins) return;
+    const me = kind + book().cur;
+    if (recent[recent.length - 1] !== me) recent = recent.filter((x) => x !== me).concat(me);
+    const oth = others(), multi = oth.length > 0, pos = multi ? 'bill-' + me : '';
+    wins.classList.toggle('ag-multi', multi);
+    live.style.setProperty('--i', String(SLOT0[kind] + book().cur));
+    const bar = live.querySelector('.ag-win-bar b');
+    if (bar) bar.textContent = (kind === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات') + (multi ? (kind === 'return' ? ' · مرتجع ' : ' · فاتورة ') + (book().cur + 1) : '');
+    const key = multi + '|' + pos;
+    if (key !== layoutKey) {
+      layoutKey = key;
+      if (pos) live.setAttribute('data-pos', pos); else live.removeAttribute('data-pos');
+      ui.place(live);
+    }
+    const html = oth.map(ghostHtml).join('');
+    if (html === ghostSig) return;
+    ghostSig = html;
+    Array.prototype.forEach.call(wins.querySelectorAll('.sa-g'), (g) => g.remove());
+    wins.insertAdjacentHTML('beforeend', html);
+    Array.prototype.forEach.call(wins.querySelectorAll('.sa-g'), (g) => {
+      ui.drag(g, (far) => { g.agMoved = far; });
+      g.addEventListener('click', () => {
+        if (g.agMoved) { g.agMoved = false; return; }   // سحب من العنوان، مش دوسة
+        press(g.getAttribute('data-k'), Number(g.getAttribute('data-b')));
+      });
+      const grid = g.querySelector('.sa-grid');
+      if (grid) grid.scrollTop = grid.scrollHeight;
+    });
+  }
+  function press(k, i) {
+    if (pops.length || saving || adding) return;   // شباك صغير مفتوح (فلوسه بتاعة الفاتورة دي) أو صنف لسه بينزل: الفواتير التانية تستنى
+    if (k === kind) { book().cur = i; prune(); sel = -1; keep(); render(); home(); }
+    else { books[k].cur = i; open(k); }
+  }
+
   // ------------------------------------------------------------------ الشاشة
   const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'sales' || w.getAttribute('data-kind') === 'returns'); };
   const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
@@ -108,7 +174,7 @@
   function html() {
     const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
     return '<div class="sa">' +
-      '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-title"></span><span class="sa-bill"></span></div>' +
+      '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
       '<div class="sa-grid"><table>' +
         '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
         '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th class="sa-x">خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
@@ -131,7 +197,7 @@
         if (b.lines.length) refresh(b).then((n) => { if (n) { keep(); render(); flash('أسعار في فاتورة مفتوحة اتحدّثت من الدفتر', true); } });
       });
     }
-    pops = []; sel = -1;
+    pops = []; sel = -1; ghostSig = ''; layoutKey = '';
     ui.openWindow(k === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات', html(), k === 'return' ? 'returns' : 'sales');
     const body = ui.body();
     body.addEventListener('click', onClick);
@@ -171,6 +237,7 @@
     $q('.sa-sub').innerHTML = d ? '<span>' + (d > 0 ? 'خصم' : 'زيادة') + '</span> <b dir="ltr">' + n2(Math.abs(d)) + '</b> <span>' + (d > 0 ? 'من' : 'على') + '</span> <b dir="ltr">' + n2(g) + '</b>' : '';
     $q('.sa-cash').textContent = ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
     $q('.sa-credit').textContent = ret ? 'مرتجع آجل' : 'مبيعات آجلة';
+    layout();
     const on = $q('.sa-rows tr.on');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
@@ -798,7 +865,8 @@
     if (!b.lines.length && !b.disc && !b.cust && !b.note) return;
     ask(kind === 'return' ? 'تلغي المرتجع ده؟' : 'تلغي العملية دي؟', () => {
       const bk = book();
-      bk.bills[bk.cur] = newBill();
+      // فيه فواتير تانية مفتوحة: شباك دي بيتقفل واللي بعدها تبقى الشغّالة (زي الحفظ)، ولوحدها: بتفضى
+      if (bk.bills.length > 1) { bk.bills.splice(bk.cur, 1); bk.cur = clamp(bk.cur, 0, bk.bills.length - 1); } else bk.bills[bk.cur] = newBill();
       prune(); sel = -1; keep(); render();
     });
   }
