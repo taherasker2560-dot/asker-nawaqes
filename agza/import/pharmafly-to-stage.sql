@@ -143,6 +143,17 @@ from pf_raw."HandyItems" h where h."ItemID" > 0;
 truncate stage.sci_names, stage.item_sci;
 insert into stage.sci_names (code, name) select g."Id", g."Name" from pf_raw."GenericNames" g;
 insert into stage.item_sci (sci_code, item_code, concentration) select w."GenericNameID", w."ItemID", w."Concentration" from pf_raw."GenericWorks" w where w."ItemID" > 0;
+-- «عمليات تبادل البضائع» (ph.import_exchanges، للعرض بس): Exchange، وتذاكرها في posTicketsX (SalesReturn 1 = خروج، 2 = دخول
+-- بالسالب) وسطورها في posItemsX. حركتها في المخزن جاية خلاص من ItemCards (العمليات 16/17)
+truncate stage.exchanges, stage.exchange_docs, stage.exchange_lines;
+insert into stage.exchanges (code, name, settled, in_discount, out_discount)
+select x."ID", x."Name", coalesce(x."Settled", false), x."InDiscount", x."OutDiscount" from pf_raw."Exchange" x;
+insert into stage.exchange_docs (code, exchange_code, direction, at, total)
+select t."ID", t."ExchangeID", case t."SalesReturn" when 1 then 'out' when 2 then 'in' end, t."zTime", t."Total"
+from pf_raw."posTicketsX" t where t."ExchangeID" is not null and t."SalesReturn" in (1, 2);
+insert into stage.exchange_lines (doc_code, line_no, item_code, packs, units, price, expiry)
+select i."TicketID", row_number() over (partition by i."TicketID" order by i."ID")::integer, i."ItemID", i."Packs", i."Units", i."SalesPrice", i."ExpDate"::date
+from pf_raw."posItemsX" i where i."TicketID" in (select code from stage.exchange_docs);
 
 -- عدد الوحدات في العلبة لكل صنف (للتحويل)
 create temp table t_parts on commit drop as

@@ -397,6 +397,73 @@ select tst.eq((select count(*) from ph.party_ledger), (select ledger from qt_t),
 delete from ph.quotes;
 drop table qt_t;
 
+-- «عمليات تبادل البضائع» (Ctrl+K): الدخول بيزوّد الرصيد على صلاحيته، والخروج من الصلاحية اللي اتختارت ومايعدّيش الموجود.
+--   الانهاء بالفرق: موجب على الخزنة = داخل. للمالك والمدير بس
+create temp table xc_t as
+  select (select count(*) from ph.money_moves) as money, (select id from ph.cash_accounts where name = 'الخزنة') as acc,
+         to_char(current_date + 400, 'YYYY-MM') as m;
+grant select on xc_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.save_exchange('{"name": "x"}')$$, 'مش مسموح', 'الصيدلي مايفتحش عملية تبادل');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select (ph.save_exchange('{"name": " صيدلية تجربة "}') ->> 'id')::bigint as xid \gset
+select tst.eq(ph.exchange_list() -> 0 ->> 'name', 'صيدلية تجربة', 'عملية جديدة بالاسم من غير المسافات');
+select ph.save_exchange(jsonb_build_object('id', :xid, 'name', 'صيدلية التجربة'));
+select tst.eq(ph.exchange_list() -> 0 ->> 'name', 'صيدلية التجربة', 'تعديل الاسم');
+select tst.fails($$select ph.save_exchange('{"name": "  "}')$$, 'اكتب اسم', 'من غير اسم');
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000001', 'exchange_id', :xid, 'direction', 'in',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 3, 'expiry', (select m from xc_t))))) ->> 'total',
+  '165.00', 'دخول بضائع: 3 علب شراب × 55');
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000001', 'exchange_id', :xid, 'direction', 'in',
+  'lines', '[{"item_id": 600, "packs": 9}]'::jsonb)) ->> 'repeat', 'true', 'نفس الحفظ مرتين = مستند واحد');
+select tst.fails(format($$select ph.save_exchange_doc(jsonb_build_object('exchange_id', %s, 'direction', 'in', 'lines', '[{"item_id": 600, "packs": 1}]'::jsonb))$$, :xid),
+  'اكتبه', 'الدخول لصنف ليه صلاحية لازم الصلاحية');
+select tst.fails(format($$select ph.save_exchange_doc(jsonb_build_object('exchange_id', %s, 'direction', 'out',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 4, 'expiry', '%s'))))$$, :xid, (select m from xc_t)),
+  'أكتر من الموجود', 'الخروج مايعدّيش الموجود في الصلاحية');
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000002', 'exchange_id', :xid, 'direction', 'out',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1, 'price', 1, 'expiry', (select m from xc_t))))) ->> 'total',
+  '55.00', 'خروج بضائع: علبة بسعر الصنف من الدفتر مش من الشاشة');
+select tst.eq((select concat_ws(' / ', x ->> 'name', jsonb_array_length(x -> 'out'), jsonb_array_length(x -> 'in'), x #>> '{in,0,total}')
+               from ph.exchange_moves(:xid) x), 'صيدلية التجربة / 1 / 1 / 165.00', 'حركة العملية: مستند خارج ومستند داخل');
+select tst.eq((select concat_ws(' ', d ->> 'direction', d #>> '{lines,0,packs}', d #>> '{lines,0,expiry}')
+               from ph.exchange_doc((ph.exchange_moves(:xid) #>> '{out,0,id}')::bigint) d),
+              'out 1.00 ' || (select m from xc_t), '«متابعة»: سطور المستند بالصلاحية');
+select tst.fails(format($$select ph.delete_exchange(%s)$$, :xid), 'عليها حركة', 'عملية عليها بضاعة ماتتمسحش');
+select tst.fails(format($$select ph.finish_exchange(jsonb_build_object('id', %s, 'in_discount', 200))$$, :xid), 'أكبر من قيمته', 'خصم أكبر من القيمة');
+select tst.eq(ph.finish_exchange(jsonb_build_object('id', :xid, 'out_discount', 5, 'in_discount', 15, 'account_id', (select acc from xc_t))) ->> 'difference',
+  '-100.00', 'الانهاء: (55 − 5) − (165 − 15) = −100 على الخزنة');
+select tst.eq((select concat_ws(' ', settled, difference) from (select (x ->> 'settled') as settled, x ->> 'difference' as difference
+               from ph.exchange_moves(:xid) x) z), 'true -100.00', 'واتقفلت بالفرق');
+select tst.fails(format($$select ph.save_exchange_doc(jsonb_build_object('exchange_id', %s, 'direction', 'in', 'lines', '[{"item_id": 500, "packs": 1}]'::jsonb))$$, :xid),
+  'اتقفلت', 'العملية المقفولة مابيدخلهاش بضاعة');
+select tst.fails(format($$select ph.finish_exchange(jsonb_build_object('id', %s))$$, :xid), 'قبل كده', 'ولا تتقفل مرتين');
+select (ph.save_exchange('{"name": "عملية فاضية"}') ->> 'id')::bigint as xid2 \gset
+select tst.fails(format($$select ph.finish_exchange(jsonb_build_object('id', %s))$$, :xid2), 'امسحها', 'عملية من غير حركة ماتتقفلش');
+select tst.eq(ph.delete_exchange(:xid2) ->> 'deleted', :xid2::text, 'والفاضية تتمسح');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.exchange_moves(%s)$$, :xid), 'مش مسموح', 'الكاشير مايشوفش التبادل');
+select tst.fails($$select * from ph.exchange_docs$$, 'permission denied', 'جداول التبادل مقفولة (من الدوال بس)');
+reset role;
+select tst.eq((select sum(sb.qty_units) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id
+               where sb.item_id = 600 and to_char(b.expiry, 'YYYY-MM') = (select m from xc_t)), 2::numeric, 'الرصيد على الصلاحية: 3 دخلوا − 1 خرج');
+select tst.eq((select string_agg(qty_units::text, ',' order by id) from ph.stock_moves where doc_type = 'exchange'), '3.00,-1.00', 'وحركتين «تبادل» في دفتر المخزن');
+select tst.eq((select concat_ws(' ', count(*), sum(amount), min(note)) from ph.money_moves where doc_type = 'exchange'),
+              '1 -100.00 تبادل بضائع: صيدلية التجربة', 'والفرق خرج من الخزنة');
+-- النقل من فارما فلاي: للعرض بس (من غير حركة مخزن)
+insert into stage.exchanges (code, name, settled, in_discount, out_discount) values (71, 'مكان قديم تجربة', true, 0, 0);
+insert into stage.exchange_docs (code, exchange_code, direction, at, total) values (9001, 71, 'out', '2020-05-01 10:00', 60), (9002, 71, 'in', '2020-05-02 11:00', -30);
+insert into stage.exchange_lines (doc_code, line_no, item_code, packs, units, price, expiry) values
+  (9001, 1, 500, 2, 0, 30, '2021-01-31'), (9002, 1, 500, -1, 0, 30, null), (9002, 2, 999999, -1, 0, 5, null);
+select tst.eq((select concat_ws(' ', x ->> 'operations', x ->> 'docs', x ->> 'lines_skipped') from ph.import_exchanges() x), '1 2 1', 'النقل: عملية بمستندين، وسطر صنفه مش موجود اتساب');
+select tst.eq((select concat_ws(' ', e.settled, d.total, d.no) from ph.exchanges e join ph.exchange_docs d on d.exchange_id = e.id
+               where e.pf_code = 71 and d.direction = 'in'), 't 30.00 PFX-9002', 'الدخول بالموجب ورقمه من فارما فلاي');
+select tst.eq((select count(*) from ph.stock_moves where doc_type = 'exchange'), 2::bigint, 'ومن غير حركة مخزن جديدة');
+select tst.eq((select concat_ws(' ', x ->> 'operations', x ->> 'docs') from ph.import_exchanges() x), '0 0', 'النقل مرتين مابيكررش');
+truncate stage.exchanges, stage.exchange_docs, stage.exchange_lines;
+drop table xc_t;
+
 -- «الأصناف سريعة البيع»: 6 صفحات × 36 خانة. القراية لكل اللي بيبيع، والتعديل للمالك والمدير
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
