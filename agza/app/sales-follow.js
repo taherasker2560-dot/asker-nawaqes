@@ -257,7 +257,8 @@
     if (a === 'go') go(); else if (a === 'today') today(); else if (a === 'exit') ui.closeWindow();
   }
 
-  window.AgzaScreens.salesfollow = function (u) {
+  // opts.customer = { id, name }: من «تصفية مبيعات أجلة» ← «متابعة المبيعات»، الشاشة بتفتح على العميل ده وبتعرض لوحدها
+  window.AgzaScreens.salesfollow = function (u, opts) {
     ui = u;
     st = { f: { cust: null, item: null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null };
     var role = u.session && u.session.role;
@@ -272,6 +273,7 @@
     });
     ['sfCust', 'sfItem'].forEach(function (id) { $q(id).addEventListener('change', function (e) { if (!e.isTrusted) go(); }); });   // خلص كلامه: العرض لوحده
     $q('sfCust').focus();
+    if (opts && opts.customer && opts.customer.id) setFilter('cust', opts.customer);
     runSearch();
   };
 

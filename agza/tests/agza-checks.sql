@@ -534,6 +534,38 @@ select tst.eq((ph.account_moves(jsonb_build_object('account_id', (select safe fr
               'تمويل من صاحب المنشأة · تمويل', 'وكل حركة بوصفها');
 select tst.eq((ph.category_moves(jsonb_build_object('category_id', (select id from ph.expense_categories where name = 'كهربا خزنة تجربة'),
                'from', ph.business_day() - 1, 'to', ph.business_day() + 1)) ->> 'total')::numeric, 200.00, '«الحركة» على البند');
+select tst.eq((ph.category_moves(jsonb_build_object('owner', 'out', 'from', ph.business_day() - 1, 'to', ph.business_day() + 1)) ->> 'total')::numeric, 100.00,
+              '«الحركة» على «سحب من صاحب المنشأة»');
+-- «حسابات الأموال» زي فارما فلاي: الرصيد الأفتتاحي، و«الحركة» = آخر N عملية الأحدث الأول بالعملية
+select tst.eq(ph.save_cash_account('{"name":"بنك افتتاحي تجربة","tab":"bank","opening":250}') ->> 'name', 'بنك افتتاحي تجربة', 'حساب جديد برصيد افتتاحي');
+select tst.eq((select concat_ws(' / ', r ->> 'total', r #>> '{rows,0,amount}', r #>> '{rows,0,op}') from ph.account_moves_last(jsonb_build_object('account_id',
+               (select id from ph.cash_accounts where name = 'بنك افتتاحي تجربة'))) r), '1 / 250.00 / رصيد افتتاحي', 'رصيده 250 = حركة «رصيد افتتاحي»');
+select tst.eq((select concat_ws(' / ', jsonb_array_length(r -> 'rows'), r ->> 'total', r #>> '{rows,0,op}', r #>> '{rows,1,op}', r #>> '{rows,0,amount}')
+               from ph.account_moves_last(jsonb_build_object('account_id', (select safe from cs_t), 'n', 2)) r),
+              '2 / 8 / مدفوعات نقدية - سداد مشتريات / تعديل قيمة الجرد / -100.00', 'الحركة: آخر 2 من 8، الأحدث الأول');
+-- «تصفية مشتريات»: خصم من غير مدفوع = مستند تصفية، والخصم بينزّل حساب المورد
+select tst.eq((ph.pay_supplier(jsonb_build_object('supplier_id', (select sup from cs_t), 'amount', 0, 'discount', 15,
+               'client_uuid', '55555555-0000-0000-0000-000000000004')) ->> 'settlement') like 'ST-%', true, 'خصم تصفية من غير مدفوع');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from cs_t)), (select bal - 115 from pay_t),
+              'ورصيد المورد قل 15 كمان');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id":%s,"amount":0}')$$, (select sup from cs_t)), 'أكبر من صفر', 'تصفية فاضية');
+-- «تصفية مبيعات أجلة»: فاتورة العميل الآجلة (30)، وتحصيل 25 بخصم 5 بيقفلها
+select tst.eq((select count(*) from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x
+               where x ->> 'doc_type' = 'sale' and (x ->> 'rest')::numeric = 30), 1::bigint, 'فاتورة العميل الآجلة في «تصفية مبيعات أجلة»');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.collect_customer('{"customer_id":%s,"amount":1,"discount":1,"account_id":%s}')$$,
+                 (select id from ph.customers where name = 'عميل تجربة'), (select drawer from cs_t)), 'للمالك والمدير', 'الكاشير مايخصمش');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'amount', 25, 'discount', 5,
+               'account_id', (select drawer from cs_t), 'client_uuid', '55555555-0000-0000-0000-000000000005',
+               'settle', (select jsonb_agg(jsonb_build_object('doc_type', x ->> 'doc_type', 'doc_id', (x ->> 'doc_id')::bigint))
+                          from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x))) ->> 'settled')::int, 1,
+              'تحصيل 25 وخصم 5: الفاتورة اتعلّمت متحصّلة');
+select tst.eq((ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) ->> 'n')::int, 0, 'وخرجت من «تصفية مبيعات أجلة»');
+select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'amount', 25,
+               'account_id', (select drawer from cs_t), 'client_uuid', '55555555-0000-0000-0000-000000000005')) ->> 'repeat')::boolean, true, 'نفس التحصيل تاني مابيتسجلش');
+select tst.eq((select concat_ws(' / ', s.value, s.discount, s.paid) from ph.settlements s where s.client_uuid = '55555555-0000-0000-0000-000000000005'),
+              '30.00 / 5.00 / 25.00', 'مستند التصفية: القيمة 30 والخصم 5 والمدفوع 25');
 -- «حساب المكسب والخسارة»
 create temp view pnl_v as select ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) as r;
 select tst.eq((select (r ->> 'income')::numeric = (r #>> '{sales,total,net}')::numeric - (r #>> '{purchases,total}')::numeric + (r #>> '{stock,diff}')::numeric
@@ -544,6 +576,7 @@ select tst.eq((select (r #>> '{sales,total,net}')::numeric from pnl_v),
 select tst.eq((select (r #>> '{expenses,total}')::numeric from pnl_v), (select sum(amount) from ph.expenses), 'المصروفات = كل المصروفات');
 select tst.eq((select concat_ws(' / ', r #>> '{revenues,total}', r #>> '{owner,in}', r #>> '{owner,out}') from pnl_v), '50.00 / 1000.00 / 100.00', 'الإيرادات 50، والتمويل والسحب في اللينك');
 select tst.eq((select (r #>> '{purchases,paid}')::numeric from pnl_v), (select total from pay_t), 'المشتريات المسددة = الفاتورة اللي اتسددت');
+select tst.eq((select (r #>> '{purchases,extra_discount}')::numeric from pnl_v), 15.00, '«خصم اضافى» = خصم تصفية الموردين');
 select tst.eq((select (r #>> '{stock,end}')::numeric from pnl_v), (select sum((x ->> 'cost')::numeric) from jsonb_array_elements(ph.report_stock_at('{}') -> 'rows') x),
               'المخزون آخر الفترة = تقرير المخزون دلوقتي (قانون التكلفة)');
 select tst.eq((select jsonb_array_length(r #> '{sales,rows}') from pnl_v), 3, 'تلات أنواع: نقدية وتوصيل طلبات وأجلة');

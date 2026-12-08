@@ -1,29 +1,41 @@
-/* أجزا، المرحلة 4 (2026-12-08): قايمة «معاملات النقدية» زي فارما فلاي، على دفتر أجزا.
-   «تسليم خزينة النقدية» (Ctrl+D): الكاشير بيعد الدرج من غير ما يشوف المفروض (زي فارما فلاي)، و«*» = عد الفئات، و«المبلغ الذى سيبقى»
-     فكّة في الدرج. المالك والمدير بيشوفوا المتوقع والعجز / الزيادة. الدرج = خزنة طريقة الدفع «كاش»، والخزنة اللي بتستلم = الرئيسية.
-   «متابعة خزينة النقدية» (Ctrl+F): الورديات الأحدث الأول (المتوقع والفعلي والفرق)، و«تفاصيل الوردية» و«تعديل القيمة» و«طباعة».
-   «مدفوعات نقدية»: «سداد مشتريات» (فواتير المورد اللي لسه، والمختار بيتعلّم «مسددة») و«متنوعة» (مصروف ببند، أو سحب لصاحب المنشأة).
-   «استلام نقدية»: «مبيعات آجلة» (تحصيل من عميل آجل، الكاشير كمان، بيدخل الدرج) و«متنوعة» (مقبوضات ببند، أو تمويل من صاحب المنشأة).
-   و«تعريف مجالات المصروفات والمقبوضات» و«تحويل نقدية بين الحسابات» و«الحسابات النقدية والبنوك» (النقدية / البنوك، و«الحركة»)،
-   و«نتيجة الشيكات». 🎤 في خانات البحث والملاحظات. الدفتر: ph.handover_info / cash_handover / shift_list / … (202612080100). */
+/* أجزا، المرحلة 4 (2026-12-08): قايمة «معاملات النقدية» نسخة من شاشات فارما فلاي (اتراجعت على فارما فلاي نفسه، قراية بس)، على دفتر أجزا.
+   «جرد خزينة النقدية» (Ctrl+D): «المبلغ الذى سيبقى بالخزينة» و«قيمة المبيعات» (اللي اتعد في الدرج، الخانة الكبيرة)، و«*» = «شاشة عد النقدية»
+     (من ٥ قروش لـ ٥٠٠ جنيه). الكاشير مابيشوفش المفروض (زي فارما فلاي)، والمالك والمدير بيشوفوا المتوقع والعجز / الزيادة في سطر صغير.
+   «متابعة خزينة النقدية» (Ctrl+F): مسلسل، البداية والإنتهاء (تاريخ ووقت)، المبلغ المتوقع والعد الفعلى والفارق، المستخدم والماكينة.
+   «تصفية مشتريات»: فواتير المورد اللي لسه («قيمة المنشأة للفاتورة» و«القيمة الآجلة للفاتورة») و«سدد»، والقيمة والخصم والمدفوع على الجنب.
+   «صرف / استلام نقدية متنوعة»: «العملية» (سحب أو تمويل صاحب المنشأة، وبعدها البنود)، «الحركة»، المبلغ، الحساب، «بيان الحركة».
+   «تصفية مبيعات أجلة»: فواتير العميل الآجلة اللي لسه، والخصم (للمالك والمدير) والمدفوع، و«متابعة المدفوعات» و«متابعة المبيعات».
+   «تعريف مجالات المصروفات و المقبوضات» (حساب دائن / مدين)، «تحويل نقدية بين الحسابات»، «نتيجة الشيكات الشهرية»، و«حسابات الأموال»
+   («الكاش داخل المنشأة» F2 / «البنوك» F3، والرصيد الأفتتاحي، و«الحركة» = آخر N عملية الأحدث الأول). 🎤 في خانات البحث والبيان.
+   الدفتر: ph.handover_info / cash_handover / shift_list / supplier_unsettled / pay_supplier / customer_unsettled / collect_customer /
+   account_moves_last / … (202612080100 و202612080300). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [] };
   const KINDS = ['cash-handover', 'cash-follow', 'cash-pay', 'cash-receive', 'cash-collect', 'cash-supplier', 'cash-cats', 'cash-transfer', 'cash-accounts', 'cash-checks'];
-  const DENOMS = [200, 100, 50, 20, 10, 5, 1, 0.5, 0.25];
+  const DENOMS = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 5, 10, 20, 50, 100, 200, 500];   // «شاشة عد النقدية» زي فارما فلاي: الأصغر الأول
+  const CATKIND = { out: 'حساب دائن (مدفوعات)', in: 'حساب مدين (مقبوضات)' };
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const WEEK = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
   let ui = null;
   let pops = [];
   let keyFor = null;      // مفاتيح الشاشة المفتوحة (من غير شباك صغير)
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
   const pad = (n) => (n < 10 ? '0' : '') + n;
   const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const today = () => iso(new Date());
   const monthStart = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01'; };
   const dmy = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || ''); };
+  const at = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d : null; };
+  const dayOf = (t) => { const d = at(t); return d ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() : '—'; };
+  const timeOf = (t) => { const d = at(t); return d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '—'; };
   const stamp = (t) => (ui && t ? ui.when(t) : '—');
+  const arDigits = (s) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const denomName = (d) => (d < 1 ? '× ( ' + arDigits(Math.round(d * 100)) + ' ) قرشا' : '× ( ' + arDigits(d) + ' ) جنيه');
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
     .replace(/[٫,]/g, (c) => (c === '٫' ? '.' : ''));
   const amount = (v) => { const t = ascii(v).trim(); return t === '' ? null : (/^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
@@ -37,6 +49,7 @@
   const $q = (s) => { const w = ui && ui.win(); return w ? w.querySelector(s) : null; };
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const signed = (n) => { const v = Number(n || 0); return '<b class="' + (v < 0 ? 'cs-neg' : v > 0 ? 'cs-pos' : '') + '" dir="ltr">' + money(v) + '</b>'; };
+  const mon = (n) => '<span dir="ltr"' + (Number(n) < 0 ? ' class="cs-neg"' : '') + '>' + money(n) + '</span>';
   const gap = (n) => { const v = Number(n || 0); return v < 0 ? 'عجز ' + money(-v) : v > 0 ? 'زيادة ' + money(v) : 'مظبوط'; };
 
   function flash(text, bad) {
@@ -125,20 +138,35 @@
     const group = (tab, label) => {
       const g = list.filter((a) => a.tab === tab);
       return g.length ? '<optgroup label="' + label + '">' + g.map((a) => '<option value="' + a.id + '"' + (String(a.id) === String(sel) ? ' selected' : '') + '>' +
-        esc(a.name) + ' (' + money(a.balance) + ')</option>').join('') + '</optgroup>' : '';
+        esc(a.name) + '</option>').join('') + '</optgroup>' : '';
     };
-    return group('cash', 'النقدية') + group('bank', 'البنوك');
+    return group('cash', 'الكاش داخل المنشأة') + group('bank', 'البنوك');
   }
-  const accName = (id) => (accounts.find((a) => String(a.id) === String(id)) || {}).name || '';
+  const accOf = (id) => accounts.find((a) => String(a.id) === String(id));
+  const accName = (id) => (accOf(id) || {}).name || '';
   const safeId = () => { const s = accounts.find((a) => a.safe && a.active) || accounts.find((a) => a.active && !a.drawer) || accounts.find((a) => a.active); return s ? s.id : ''; };
 
-  // ------------------------------------------------------------------ «تسليم خزينة النقدية» (Ctrl+D)
+  // الجنب زي فارما فلاي: القيمة، الخصم، القيمة بعد الخصم، رصيد بالحساب، المدفوع، وحفظ / خروج
+  function sideHtml(pre, discOk, extra) {
+    return '<div class="cs-side">' +
+      '<div class="sa-f"><span>القيمة</span><output id="' + pre + 'Val" dir="ltr">0.00</output></div>' +
+      '<label class="sa-f"><span>الخصم</span><input id="' + pre + 'Disc" inputmode="decimal" dir="ltr" autocomplete="off" value="0"' +
+        (discOk ? '' : ' disabled title="الخصم للمالك والمدير بس"') + '></label>' +
+      '<div class="sa-f"><span>القيمة بعد الخصم</span><output id="' + pre + 'Net" dir="ltr">0.00</output></div>' +
+      '<div class="sa-f"><span>رصيد بالحساب</span><output id="' + pre + 'Bal" dir="ltr">—</output></div>' +
+      '<label class="sa-f huge"><span>المدفوع</span><input id="' + pre + 'Paid" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+      '<div class="cs-sideacts cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button>' + (extra || '') +
+        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
+  }
+
+  // ------------------------------------------------------------------ «جرد خزينة النقدية» (Ctrl+D)
   function denomsPopup(onTake) {
-    const p = popup('denoms', 'عد الفئات',
-      '<table class="cs-den"><thead><tr><th>الفئة</th><th>العدد</th><th>القيمة</th></tr></thead><tbody>' +
-      DENOMS.map((d, i) => '<tr><td dir="ltr">' + d + '</td><td><input data-d="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off"></td><td dir="ltr" data-v="' + i + '"></td></tr>').join('') +
+    const p = popup('denoms', 'شاشة عد النقدية',
+      '<table class="cs-den"><thead><tr><th>العدد</th><th>الفئة</th><th class="num">القيمة</th></tr></thead><tbody>' +
+      DENOMS.map((d, i) => '<tr><td><input data-d="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="عدد ' + esc(denomName(d)) + '"></td>' +
+        '<td>' + denomName(d) + '</td><td class="num" dir="ltr" data-v="' + i + '"></td></tr>').join('') +
       '</tbody></table><div class="sa-f huge"><span>المجموع</span><output data-total dir="ltr">0.00</output></div><p class="sa-err ag-err"></p>' +
-      '<div class="sa-acts"><button type="button" class="it-btn" data-take>تمام</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<div class="sa-acts"><button type="button" class="it-btn" data-take>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     p.back = $q('#chCounted');
     const boxes = Array.prototype.slice.call(p.w.querySelectorAll('input[data-d]'));
     const sum = () => {
@@ -146,13 +174,13 @@
       boxes.forEach((b, i) => {
         const n = amount(b.value);
         if (n !== null && (isNaN(n) || n % 1)) bad = true;
-        const v = n && !isNaN(n) ? n * DENOMS[i] : 0;
+        const v = n && !isNaN(n) ? r2(n * DENOMS[i]) : 0;
         t += v;
         p.q('[data-v="' + i + '"]').textContent = v ? money(v) : '';
       });
       p.q('[data-total]').textContent = money(t);
       p.err(bad ? 'العدد رقم صحيح' : '');
-      return bad ? NaN : Math.round(t * 100) / 100;
+      return bad ? NaN : r2(t);
     };
     p.w.addEventListener('input', sum);
     const take = () => { const t = sum(); if (isNaN(t)) return; p.back = null; close(p); onTake(t); };
@@ -172,35 +200,33 @@
     ui = u;
     const big = boss();
     const st = { info: null, uuid: uuid(), busy: false };
-    const body = shell('تسليم خزينة النقدية', 'cash-handover',
+    const body = shell('جرد خزينة النقدية', 'cash-handover',
       '<div class="cs-facts">' +
         '<div><span>الخزينة</span><b id="chDrawer">…</b></div><div><span>هتتسلم لـ</span><b id="chSafe">…</b></div>' +
         '<div><span>الوردية</span><b id="chShift" dir="ltr">…</b></div><div><span>من</span><b id="chSince" dir="ltr">…</b></div>' +
         '<div><span>فواتير البيع في الوردية</span><b id="chSales" dir="ltr">…</b></div>' +
-        (big ? '<div class="cs-exp"><span>المفروض يكون في الدرج</span><b id="chExpected" dir="ltr">…</b></div>' : '') +
       '</div>' +
-      '<div class="cs-form">' +
-        '<div class="cs-count"><label class="sa-f huge"><span>المبلغ الموجود فعلًا في الدرج</span><input id="chCounted" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-          '<button type="button" class="it-btn it-soft" data-act="denoms"><kbd>*</kbd> عد الفئات</button></div>' +
-        '<label class="sa-f big"><span>المبلغ الذى سيبقى في الدرج (فكّة)</span><input id="chLeft" inputmode="decimal" dir="ltr" autocomplete="off" value="0"></label>' +
-        '<div class="sa-f big"><span>هيتسلم للخزنة</span><output id="chGive" dir="ltr">—</output></div>' +
-        (big ? '<div class="sa-f big"><span>العجز / الزيادة</span><output id="chDiff" dir="ltr">—</output></div>' : '') +
+      '<div class="cs-jard">' +
+        '<label class="sa-f cs-left"><span>المبلغ الذى سيبقى بالخزينة</span><input id="chLeft" inputmode="decimal" dir="ltr" autocomplete="off" value="0.00"></label>' +
+        '<label class="cs-big"><span>قيمة المبيعات</span><input id="chCounted" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0.00"></label>' +
+        '<p class="cs-star">اضغط <kbd>*</kbd> لاظهار شاشة عد النقدية</p>' +
+        '<p class="cs-sub" id="chLine"></p>' +
       '</div>' +
-      (big ? '' : '<p class="it-hint">اعد اللي في الدرج واكتبه: البرنامج بيقارنه بالمبيعات، والمالك بيشوف النتيجة.</p>') +
-      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">تسليم <kbd>Enter</kbd></button>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">اتمام عملية الجرد <kbd>Enter</kbd></button>' +
+        '<button type="button" class="it-btn it-soft" data-act="denoms"><kbd>*</kbd> شاشة عد النقدية</button>' +
         (big ? '<button type="button" class="it-btn it-soft" data-act="follow">متابعة خزينة النقدية <kbd dir="ltr">Ctrl+F</kbd></button>' : '') +
         '<span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
-    const counted = $q('#chCounted'), left = $q('#chLeft');
+    const counted = $q('#chCounted'), left = $q('#chLeft'), line = $q('#chLine');
+    // سطر صغير تحت: اللي هيتسلم للخزنة، وللمالك والمدير المتوقع والعجز / الزيادة
     const calc = () => {
       const c = amount(counted.value), l = amount(left.value) || 0;
-      $q('#chGive').textContent = c === null || isNaN(c) || isNaN(l) ? '—' : money(c - l);
-      if (big) {
-        const d = $q('#chDiff');
-        if (c === null || isNaN(c) || !st.info || st.info.expected == null) { d.textContent = '—'; d.className = ''; return; }
-        const v = Math.round((c - Number(st.info.expected)) * 100) / 100;
-        d.textContent = gap(v);
-        d.className = v < 0 ? 'short' : '';
+      if (c === null || isNaN(c) || isNaN(l)) { line.innerHTML = ''; return; }
+      let t = 'هيتسلم لـ «' + esc((st.info && st.info.safe) || 'الخزنة') + '»: <b dir="ltr">' + money(c - l) + '</b>';
+      if (big && st.info && st.info.expected != null) {
+        const v = r2(c - Number(st.info.expected));
+        t += ' · المتوقع <b dir="ltr">' + money(st.info.expected) + '</b> · <b id="chDiff" class="' + (v < 0 ? 'cs-neg' : v > 0 ? 'cs-pos' : '') + '">' + gap(v) + '</b>';
       }
+      line.innerHTML = t;
     };
     const load = () => rpc('handover_info').then((r) => {
       if (kindNow() !== 'cash-handover') return;
@@ -211,43 +237,40 @@
       $q('#chShift').textContent = st.info.shift_no == null ? 'جديدة' : st.info.shift_no;
       $q('#chSince').textContent = stamp(st.info.since);
       $q('#chSales').textContent = st.info.sales == null ? '0' : st.info.sales;
-      if (big) $q('#chExpected').textContent = money(st.info.expected);
       calc();
     }).catch(fail);
     const save = () => {
       if (st.busy) return;
       const c = amount(counted.value), l = amount(left.value) || 0;
-      if (c === null || isNaN(c)) { flash('اكتب المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
-      if (isNaN(l) || l > c) { flash('المبلغ اللي هيفضل لازم من صفر لحد اللي اتعد', true); left.focus(); return; }
-      ask('تسليم الدرج: اتعد ' + money(c) + (l ? '، ويفضل ' + money(l) + ' فكّة' : '') + '، والخزنة «' + (st.info && st.info.safe || '') + '» تستلم ' + money(c - l) + '؟', () => {
+      if (c === null || isNaN(c)) { flash('اكتب «قيمة المبيعات»: المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
+      if (isNaN(l) || l > c) { flash('«المبلغ الذى سيبقى بالخزينة» لازم من صفر لحد اللي اتعد', true); left.focus(); return; }
+      ask('اتمام الجرد: اتعد ' + money(c) + (l ? '، ويفضل بالخزينة ' + money(l) : '') + '، و«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l) + '؟', () => {
         st.busy = true;
         rpc('cash_handover', { p: { counted: c, left: l, client_uuid: st.uuid } }).then((r) => {
           st.busy = false;
           if (kindNow() !== 'cash-handover') return;
           st.uuid = uuid();
-          flash('اتسلمت الوردية ' + r.shift_no + ': الخزنة «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
-            (Number(r.left) ? '، وفضل في الدرج ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : ''));
-          counted.value = ''; left.value = '0';
+          flash('اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
+            (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : ''));
+          counted.value = ''; left.value = '0.00';
           load();
           counted.focus();
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
+    const denoms = () => denomsPopup((t) => { counted.value = String(t); calc(); counted.focus(); });
     body.addEventListener('input', calc);
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b || e.target.closest('.sa-pop')) return;
       const a = b.getAttribute('data-act');
       if (a === 'save') save();
-      else if (a === 'denoms') denomsPopup((t) => { counted.value = String(t); calc(); left.focus(); });
+      else if (a === 'denoms') denoms();
       else if (a === 'follow') openFollow(ui);
     });
     keyFor = (e) => {
-      if ((e.key === '*' || e.code === 'NumpadMultiply') && (e.target === counted || !e.target.matches('input, select, textarea'))) {
-        denomsPopup((t) => { counted.value = String(t); calc(); left.focus(); });
-        return true;
-      }
-      return enterNext(e, ['chCounted', 'chLeft'], save);
+      if ((e.key === '*' || e.code === 'NumpadMultiply') && (e.target === counted || e.target === left || !e.target.matches('input, select, textarea'))) { denoms(); return true; }
+      return enterNext(e, ['chLeft', 'chCounted'], save);
     };
     load();
     counted.focus();
@@ -258,24 +281,25 @@
     ui = u;
     if (!boss()) { denied('متابعة خزينة النقدية', 'للمالك والمدير'); return; }
     const st = { rows: [], sel: 0, more: true };
-    const body = shell('متابعة خزينة النقدية', 'cash-follow',
-      '<p class="cs-sub">الخزينة: <b id="cfDrawer">…</b> · الورديات الأحدث الأول، والشغالة متوقعها = اللي في الدرج دلوقتي</p>' +
-      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>الوردية</th><th>البداية</th><th>النهاية</th>' +
-        '<th class="num">المتوقع</th><th class="num">الفعلي</th><th class="num">الفرق</th><th class="num">فضل في الدرج</th><th>استلمتها</th><th>المستخدم</th><th>الجهاز</th></tr></thead>' +
+    shell('متابعة خزينة النقدية', 'cash-follow',
+      '<p class="cs-sub">الخزينة: <b id="cfDrawer">…</b> · الأحدث الأول، والوردية الشغالة متوقعها = اللي في الدرج دلوقتي</p>' +
+      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>مسلسل</th><th>تاريخ البداية</th><th>وقت البداية</th>' +
+        '<th>تاريخ الإنتهاء</th><th>وقت الإنتهاء</th><th class="num">المبلغ المتوقع</th><th class="num">العد الفعلى</th><th class="num">الفارق</th><th>المستخدم</th><th>الماكينة</th></tr></thead>' +
         '<tbody id="cfRows"></tbody></table></div>' +
-        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="detail">تفاصيل الوردية <kbd>Enter</kbd></button>' +
+        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="drawer">فتح خزينة النقدية</button>' +
           '<button type="button" class="it-btn" data-act="fix">تعديل القيمة</button>' +
-          '<button type="button" class="it-btn" data-act="hand">تسليم خزينة النقدية <kbd dir="ltr">Ctrl+D</kbd></button>' +
+          '<button type="button" class="it-btn" data-act="detail">تفاصيل الوردية <kbd>Enter</kbd></button>' +
+          '<button type="button" class="it-btn" data-act="print">طباعة كشف</button>' +
+          '<button type="button" class="it-btn" data-act="hand">جرد الخزينة <kbd dir="ltr">Ctrl+D</kbd></button>' +
           '<button type="button" class="it-btn it-soft" data-act="more">ورديات أقدم</button>' +
-          '<button type="button" class="it-btn" data-act="print">طباعة</button>' +
           '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>');
+    const body = ui.body();
     const tb = $q('#cfRows');
     const rowHtml = (r, i) => '<tr data-i="' + i + '" class="' + (r.open ? 'open' : '') + (i === st.sel ? ' sel' : '') + '">' +
-      '<td dir="ltr">' + esc(r.no) + (r.open ? ' <span class="cs-tag">شغالة</span>' : '') + '</td><td dir="ltr">' + esc(stamp(r.start)) + '</td>' +
-      '<td dir="ltr">' + (r.open ? '—' : esc(stamp(r.end))) + '</td><td class="num">' + (r.expected == null ? '—' : money(r.expected)) + '</td>' +
-      '<td class="num">' + (r.counted == null ? '—' : money(r.counted)) + '</td><td class="num">' + (r.diff == null ? '—' : signed(r.diff)) + '</td>' +
-      '<td class="num">' + (r.open || r.left == null ? '—' : money(r.left)) + '</td><td dir="auto">' + esc(r.safe || '') + '</td>' +
-      '<td dir="auto">' + esc(r.user || '') + '</td><td dir="auto">' + esc(r.machine || '') + '</td></tr>';
+      '<td dir="ltr">' + esc(r.no) + (r.open ? ' <span class="cs-tag">شغالة</span>' : '') + '</td><td dir="ltr">' + esc(dayOf(r.start)) + '</td><td dir="ltr">' + esc(timeOf(r.start)) + '</td>' +
+      '<td dir="ltr">' + (r.open ? '—' : esc(dayOf(r.end))) + '</td><td dir="ltr">' + (r.open ? '—' : esc(timeOf(r.end))) + '</td>' +
+      '<td class="num cs-green">' + (r.expected == null ? '—' : money(r.expected)) + '</td><td class="num">' + (r.counted == null ? '—' : money(r.counted)) + '</td>' +
+      '<td class="num">' + (r.diff == null ? '—' : signed(r.diff)) + '</td><td dir="auto">' + esc(r.user || '') + '</td><td dir="auto">' + esc(r.machine || '') + '</td></tr>';
     const draw = () => {
       tb.innerHTML = st.rows.length ? st.rows.map(rowHtml).join('') : '<tr><td colspan="10" class="ag-muted">مفيش ورديات لسه</td></tr>';
       const on = tb.querySelector('tr.sel');
@@ -299,11 +323,11 @@
     const fix = () => {
       const r = cur();
       if (!r) return;
-      if (r.open) { flash('الوردية دي لسه شغالة: سلّمها الأول («تسليم خزينة النقدية»)', true); return; }
+      if (r.open) { flash('الوردية دي لسه شغالة: اعمل «جرد الخزينة» الأول', true); return; }
       const p = popup('fix', 'تعديل القيمة: الوردية ' + r.no,
-        '<div class="sa-two"><div class="sa-f"><span>المتوقع</span><output dir="ltr">' + money(r.expected) + '</output></div>' +
-        '<div class="sa-f"><span>الفعلي المسجل</span><output dir="ltr">' + money(r.counted) + '</output></div></div>' +
-        '<label class="sa-f huge"><span>العد الفعلي الصح</span><input data-new inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(r.counted) + '"></label>' +
+        '<div class="sa-two"><div class="sa-f"><span>المبلغ المتوقع</span><output dir="ltr">' + money(r.expected) + '</output></div>' +
+        '<div class="sa-f"><span>العد الفعلى المسجل</span><output dir="ltr">' + money(r.counted) + '</output></div></div>' +
+        '<label class="sa-f huge"><span>العد الفعلى الصح</span><input data-new inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(r.counted) + '"></label>' +
         '<p class="sa-tip">الفرق بيتسجل حركة على «' + esc(r.safe || 'الخزنة اللي استلمت') + '» (زي تصحيح فارما فلاي).</p><p class="sa-err ag-err"></p>' +
         '<div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       p.back = tb;
@@ -315,7 +339,7 @@
         ask('تعديل الوردية ' + r.no + ' من ' + money(r.counted) + ' لـ ' + money(v) + '؟ «' + (r.safe || '') + '» هتتعدل بـ ' + money(v - Number(r.counted)), () => {
           rpc('fix_shift_count', { p: { shift_id: r.id, counted: v } }).then((x) => {
             close(p);
-            flash('اتعدلت الوردية ' + x.shift_no + ': الفعلي ' + money(x.counted) + ' · ' + gap(x.diff));
+            flash('اتعدلت الوردية ' + x.shift_no + ': العد الفعلى ' + money(x.counted) + ' · ' + gap(x.diff));
             load(false);
           }).catch((e) => { if (pops.indexOf(p) >= 0) p.err(e.message); else fail(e); });
         });
@@ -336,6 +360,7 @@
       else if (a === 'hand') openHandover(ui);
       else if (a === 'more') load(true);
       else if (a === 'print') printEl($q('.cs'));
+      else if (a === 'drawer') flash('فتح درج الفلوس محتاج درج متوصل بالجهاز، ولسه مفيش درج متوصل', true);
     });
     keyFor = (e) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
@@ -353,8 +378,10 @@
       p.q('.sa-in').innerHTML =
         '<div class="cs-facts"><div><span>من</span><b dir="ltr">' + esc(stamp(s.start)) + '</b></div><div><span>لحد</span><b dir="ltr">' + (s.open ? 'شغالة' : esc(stamp(s.end))) + '</b></div>' +
         '<div><span>فكّة البداية</span><b dir="ltr">' + money(s.opening) + '</b></div>' +
-        (s.open ? '' : '<div><span>المتوقع</span><b dir="ltr">' + money(s.expected) + '</b></div><div><span>الفعلي</span><b dir="ltr">' + money(s.counted) + '</b></div>' +
-          '<div><span>الفرق</span>' + signed(s.diff) + '</div>') + '</div>' +
+        (s.open ? '' : '<div><span>المبلغ المتوقع</span><b dir="ltr">' + money(s.expected) + '</b></div><div><span>العد الفعلى</span><b dir="ltr">' + money(s.counted) + '</b></div>' +
+          '<div><span>الفارق</span>' + signed(s.diff) + '</div>' +
+          (r.left != null ? '<div><span>فضل بالخزينة</span><b dir="ltr">' + money(r.left) + '</b></div>' : '') +
+          (r.safe ? '<div><span>استلمتها</span><b dir="auto">' + esc(r.safe) + '</b></div>' : '')) + '</div>' +
         '<table class="ag-table cs-heads"><thead><tr><th>البند</th><th>العدد</th><th class="num">المبلغ</th></tr></thead><tbody>' +
           (d.heads || []).map((h) => '<tr><td dir="auto">' + esc(h.head) + '</td><td dir="ltr">' + h.n + '</td><td class="num">' + signed(h.total) + '</td></tr>').join('') +
           '<tr class="cs-sum"><td>الإجمالي</td><td dir="ltr">' + (d.n || 0) + '</td><td class="num">' + signed(d.total) + '</td></tr></tbody></table>' +
@@ -369,12 +396,37 @@
     }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
   }
 
-  // ------------------------------------------------------------------ «متنوعة»: مدفوعات واستلام
+  // ------------------------------------------------------------------ «الحركة» على بند أو على سحب / تمويل صاحب المنشأة
+  function datesHtml() {
+    return '<div class="cd-dates cs-dates"><label>من<input type="date" data-from value="' + monthStart() + '"></label><label>الى<input type="date" data-to value="' + today() + '"></label>' +
+      '<button type="button" class="it-btn" data-show>عرض</button></div>';
+  }
+  function catMoves(title, params, back) {
+    const p = popup('cmoves', 'الحركة: ' + title, datesHtml() + '<div class="cs-out"></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button>' +
+      '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    p.back = back;
+    const show = () => {
+      p.q('.cs-out').innerHTML = '<p class="sa-count">بحسب…</p>';
+      rpc('category_moves', { p: Object.assign({ from: p.q('[data-from]').value, to: p.q('[data-to]').value }, params) }).then((r) => {
+        if (pops.indexOf(p) < 0) return;
+        p.q('.cs-out').innerHTML = '<p class="cs-sub">من ' + esc(dmy(r.from)) + ' لـ ' + esc(dmy(r.to)) + ' · ' + r.n + ' حركة · الإجمالي <b dir="ltr">' + money(r.total) + '</b></p>' +
+          '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الوقت</th><th class="num">المبلغ</th><th>الحساب</th><th>بيان الحركة</th><th>المستخدم</th></tr></thead><tbody>' +
+          ((r.rows || []).length ? r.rows.map((x) => '<tr><td dir="ltr">' + esc(x.no || '') + '</td><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td>' +
+            '<td class="num">' + money(x.amount) + '</td><td dir="auto">' + esc(x.account) + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.by || '') + '</td></tr>').join('')
+            : '<tr><td colspan="7" class="ag-muted">مفيش حركة في الفترة دي</td></tr>') + '</tbody></table></div>';
+      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.cs-out').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
+    };
+    p.q('[data-show]').onclick = show;
+    p.q('[data-print]').onclick = () => printEl(p.w);
+    show();
+  }
+
+  // ------------------------------------------------------------------ «صرف / استلام نقدية متنوعة»
   const MISC = {
-    pay: { title: 'مدفوعات نقدية متنوعة', kind: 'cash-pay', cat: 'out', fn: 'save_misc_payment', acc: 'يتخصم من',
-      kinds: [['expense', 'مصروفات (بند)'], ['owner', 'سحب / الدفع لصاحب المنشأة']], catLabel: 'بند المدفوعات' },
-    rec: { title: 'استلام نقدية متنوعة', kind: 'cash-receive', cat: 'in', fn: 'save_misc_receipt', acc: 'يتضاف لـ',
-      kinds: [['revenue', 'مقبوضات (بند)'], ['owner', 'تمويل من صاحب المنشأة']], catLabel: 'بند المقبوضات' }
+    pay: { title: 'صرف نقدية متنوعة', kind: 'cash-pay', cat: 'out', fn: 'save_misc_payment', acc: 'تخصم من حساب', catKind: 'expense',
+      owner: 'سحب من صاحب المنشأة', ownerKey: 'out', ownerHint: 'السحب لصاحب المنشأة مش مصروف: مابيدخلش في المكسب والخسارة' },
+    rec: { title: 'استلام نقدية متنوعة', kind: 'cash-receive', cat: 'in', fn: 'save_misc_receipt', acc: 'تضاف الى حساب', catKind: 'revenue',
+      owner: 'تمويل من صاحب المنشأة', ownerKey: 'in', ownerHint: 'التمويل من صاحب المنشأة مش إيراد: مابيدخلش في المكسب والخسارة' }
   };
   function openMisc(u, which) {
     ui = u;
@@ -382,46 +434,45 @@
     if (!boss()) { denied(c.title, 'للمالك والمدير'); return; }
     const st = { uuid: uuid(), cats: [], busy: false };
     const body = shell(c.title, c.kind,
-      '<div class="cs-kinds" role="radiogroup" aria-label="العملية">' + c.kinds.map((k, i) =>
-        '<label class="' + (i ? '' : 'on') + '"><input type="radio" name="cmKind" value="' + k[0] + '"' + (i ? '' : ' checked') + '>' + k[1] + '</label>').join('') + '</div>' +
       '<div class="cs-fields">' +
-        '<label class="it-f" id="cmCatWrap"><span>' + c.catLabel + '</span><select id="cmCat"></select></label>' +
-        '<label class="it-f"><span>المبلغ</span><input id="cmAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+        '<div class="cs-op"><label class="it-f"><span>العملية</span><select id="cmOp"><option value="owner">' + c.owner + '</option></select></label>' +
+          '<button type="button" class="it-btn it-soft" data-act="moves">الحركة</button></div>' +
+        '<label class="sa-f huge"><span>المبلغ</span><input id="cmAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
         '<label class="it-f"><span>' + c.acc + '</span><select id="cmAcc"></select></label>' +
-        '<div class="mic-row"><label class="it-f"><span>ملاحظات</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cmNote', 'قول الملاحظة') + '</div>' +
+        '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cmNote', 'قول بيان الحركة') + '</div>' +
       '</div>' +
       '<p class="it-hint" id="cmHint"></p>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button>' +
-        '<button type="button" class="it-btn it-soft" data-act="cats">تعريف البنود</button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="cats">تعريف المجالات</button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>' +
       '<h3 class="cs-h">اللي اتسجل دلوقتي</h3><table class="ag-table cs-done"><tbody id="cmDone"><tr><td class="ag-muted">لسه</td></tr></tbody></table>');
-    const kindVal = () => (body.querySelector('input[name="cmKind"]:checked') || {}).value;
-    const showKind = () => {
-      const withCat = kindVal() !== 'owner';
-      $q('#cmCatWrap').hidden = !withCat;
-      Array.prototype.forEach.call(body.querySelectorAll('.cs-kinds label'), (l) => l.classList.toggle('on', l.querySelector('input').checked));
-      $q('#cmHint').textContent = withCat ? (st.cats.length ? '' : 'مفيش بنود ' + (c.cat === 'out' ? 'مدفوعات' : 'مقبوضات') + ': اعملها من «تعريف البنود»')
-        : (which === 'pay' ? 'السحب لصاحب المنشأة مش مصروف: مابيدخلش في المكسب والخسارة' : 'التمويل من صاحب المنشأة مش إيراد: مابيدخلش في المكسب والخسارة');
+    const op = $q('#cmOp');
+    const hint = () => {
+      $q('#cmHint').textContent = op.value === 'owner' ? c.ownerHint
+        : (st.cats.length ? '' : 'مفيش بنود ' + (c.cat === 'out' ? 'مدفوعات' : 'مقبوضات') + ': اعملها من «تعريف المجالات»');
     };
     const fillAcc = (sel) => { $q('#cmAcc').innerHTML = accountOptions(sel || $q('#cmAcc').value || safeId(), true); };
     const load = () => Promise.all([rpc('cash_categories_list'), loadAccounts()]).then(([cats]) => {
       if (kindNow() !== c.kind) return;
+      const was = op.value;
       st.cats = (cats || []).filter((x) => x.kind === c.cat && x.active);
-      $q('#cmCat').innerHTML = st.cats.map((x) => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('');
+      op.innerHTML = '<option value="owner">' + c.owner + '</option>' + st.cats.map((x) => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('');
+      if (was && op.querySelector('option[value="' + was + '"]')) op.value = was;
       fillAcc();
-      showKind();
+      hint();
     }).catch(fail);
+    const opName = () => (op.selectedOptions[0] || {}).textContent || '';
     const save = () => {
       if (st.busy) return;
-      const k = kindVal(), a = amount($q('#cmAmount').value), acc = $q('#cmAcc').value, cat = $q('#cmCat').value;
-      if (k !== 'owner' && !cat) { flash('اختار البند (أو اعمله من «تعريف البنود»)', true); return; }
+      const k = op.value === 'owner' ? 'owner' : c.catKind, a = amount($q('#cmAmount').value), acc = $q('#cmAcc').value;
+      if (!op.value) { flash('اختار العملية', true); op.focus(); return; }
       if (!a || isNaN(a) || a <= 0) { flash('اكتب المبلغ', true); $q('#cmAmount').focus(); return; }
       if (!acc) { flash('اختار الحساب', true); return; }
-      const what = k === 'owner' ? c.kinds[1][1] : ($q('#cmCat').selectedOptions[0] || {}).textContent;
+      const what = opName(), note = $q('#cmNote').value;
       ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»؟', () => {
         st.busy = true;
-        const body2 = { kind: k, amount: a, account_id: Number(acc), note: $q('#cmNote').value, client_uuid: st.uuid };
-        if (k !== 'owner') body2.category_id = Number(cat);
+        const body2 = { kind: k, amount: a, account_id: Number(acc), note: note, client_uuid: st.uuid };
+        if (k !== 'owner') body2.category_id = Number(op.value);
         rpc(c.fn, { p: body2 }).then((r) => {
           st.busy = false;
           if (kindNow() !== c.kind) return;
@@ -430,25 +481,31 @@
           const done = $q('#cmDone');
           if (done.querySelector('.ag-muted')) done.innerHTML = '';
           done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(r.no) + '</td><td dir="auto">' + esc(what) + '</td><td class="num" dir="ltr">' + money(a) + '</td>' +
-            '<td dir="auto">' + esc(accName(acc)) + '</td><td dir="auto">' + esc($q('#cmNote').value) + '</td></tr>');
+            '<td dir="auto">' + esc(accName(acc)) + '</td><td dir="auto">' + esc(note) + '</td></tr>');
           $q('#cmAmount').value = ''; $q('#cmNote').value = '';
           loadAccounts().then(() => { if (kindNow() === c.kind) fillAcc(acc); }).catch(() => {});
           $q('#cmAmount').focus();
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
-    body.addEventListener('change', (e) => { if (e.target.name === 'cmKind') { showKind(); ($q('#cmCatWrap').hidden ? $q('#cmAmount') : $q('#cmCat')).focus(); } });
+    const moves = () => {
+      if (op.value === 'owner') catMoves(c.owner, { owner: c.ownerKey }, op);
+      else if (op.value) catMoves(opName(), { category_id: Number(op.value) }, op);
+    };
+    op.addEventListener('change', hint);
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b || e.target.closest('.sa-pop')) return;
-      if (b.getAttribute('data-act') === 'save') save();
-      else if (b.getAttribute('data-act') === 'cats') openCats(ui, c.cat);
+      const a = b.getAttribute('data-act');
+      if (a === 'save') save();
+      else if (a === 'moves') moves();
+      else if (a === 'cats') openCats(ui);
     });
-    keyFor = (e) => enterNext(e, ['cmCat', 'cmAmount', 'cmAcc', 'cmNote'], save);
-    load().then(() => { const f = $q('#cmCatWrap').hidden ? $q('#cmAmount') : $q('#cmCat'); if (f) f.focus(); });
+    keyFor = (e) => enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
+    load().then(() => op.focus());
   }
 
-  // ------------------------------------------------------------------ «مبيعات آجلة»: تحصيل من عميل
+  // ------------------------------------------------------------------ البحث عن عميل / مورد
   const CUST = 'id,name,phone,balance,legacy_id,active';
   function findCustomers(q) {
     const t = ascii(q).trim();
@@ -470,25 +527,25 @@
   }
   // خانة بحث بنتايج تحتها: الأسهم تختار وEnter ياخد
   function picker(input, hitsBox, find, label, take) {
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], idx = 0, seq = 0, timer = 0;
     const draw = () => {
       hitsBox.classList.toggle('hidden', !list.length);
-      hitsBox.innerHTML = list.map((x, i) => '<button type="button" data-k="' + i + '" class="' + (i === at ? 'on' : '') + '">' + label(x) + '</button>').join('');
+      hitsBox.innerHTML = list.map((x, i) => '<button type="button" data-k="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + label(x) + '</button>').join('');
     };
     const run = () => {
       const my = ++seq, q = input.value;
       if (!q.trim()) { list = []; draw(); return; }
-      find(q).then((r) => { if (my !== seq) return; list = r || []; at = 0; draw(); }).catch(fail);
+      find(q).then((r) => { if (my !== seq) return; list = r || []; idx = 0; draw(); }).catch(fail);
     };
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
     hitsBox.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { const x = list[Number(b.getAttribute('data-k'))]; list = []; draw(); take(x); } });
     return {
       key: (e) => {
         if (e.target !== input) return false;
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { at = Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { idx = Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
         if (e.key === 'Enter') {
           clearTimeout(timer);
-          if (list[at]) { const x = list[at]; list = []; draw(); take(x); return true; }
+          if (list[idx]) { const x = list[idx]; list = []; draw(); take(x); return true; }
           run();
           return true;
         }
@@ -497,232 +554,295 @@
       clear: () => { list = []; draw(); }
     };
   }
-  function openCollect(u) {
-    ui = u;
-    if (!/^(owner|manager|pharmacist|cashier)$/.test(role())) { denied('مبيعات آجلة', 'للصيدلية بس'); return; }
-    const big = boss();
-    const st = { cust: null, uuid: uuid(), drawer: null, busy: false };
-    const body = shell('استلام نقدية: مبيعات آجلة', 'cash-collect',
-      '<div class="mic-row cs-find"><label class="it-f"><span>العميل (الاسم أو الكود)</span><input id="ccQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#ccQ', 'قول اسم العميل') + '</div>' +
-      '<div class="sa-hits hidden" id="ccHits"></div>' +
-      '<div class="sa-info cs-who" id="ccWho"><p class="ag-muted">اكتب اسم العميل أو كوده واختاره</p></div>' +
-      '<div class="cs-fields">' +
-        '<label class="it-f"><span>المبلغ المحصّل</span><input id="ccAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        (big ? '<label class="it-f"><span>يدخل في</span><select id="ccAcc"></select></label>' : '<div class="it-f"><span>يدخل في</span><output id="ccDrawer">…</output></div>') +
-        '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
-        '<div class="mic-row"><label class="it-f"><span>ملاحظات</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول الملاحظة') + '</div>' +
-      '</div>' +
-      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">تحصيل <kbd>Enter</kbd></button><span class="it-sp"></span>' +
-        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
-    const showWho = () => {
-      const c = st.cust;
-      $q('#ccWho').innerHTML = c ? '<p class="sa-nm" dir="auto">' + esc(c.name) + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') + '</p>' +
-        '<div class="sa-facts">' + (c.phone ? '<span>تليفون <b dir="ltr">' + esc(c.phone) + '</b></span>' : '') +
-        '<span>المديونية <b dir="ltr" class="' + (Number(c.balance) > 0 ? 'cs-neg' : '') + '">' + money(c.balance) + '</b></span></div>'
-        : '<p class="ag-muted">اكتب اسم العميل أو كوده واختاره</p>';
-    };
-    const take = (c) => {
-      st.cust = c;
-      $q('#ccQ').value = c.name;
-      showWho();
-      const a = $q('#ccAmount');
-      a.value = Number(c.balance) > 0 ? String(c.balance) : '';
-      a.focus();
-    };
-    const pick = picker($q('#ccQ'), $q('#ccHits'), findCustomers, (x) => '<span dir="auto">' + esc(x.name) + (x.legacy_id ? ' <small dir="ltr">' + esc(x.legacy_id) + '</small>' : '') + '</span>' +
-      '<small dir="ltr">' + money(x.balance) + '</small>', take);
-    const save = () => {
-      if (st.busy) return;
-      const c = st.cust, a = amount($q('#ccAmount').value);
-      if (!c) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); return; }
-      if (!a || isNaN(a) || a <= 0) { flash('اكتب المبلغ', true); $q('#ccAmount').focus(); return; }
-      const acc = big ? Number($q('#ccAcc').value) : st.drawer;
-      if (!acc) { flash('مفيش درج للكاش يدخل فيه', true); return; }
-      const go = () => {
-        st.busy = true;
-        rpc('post_payment', { p: { kind: 'from_customer', party_id: c.id, amount: a, account_id: acc, receipt_no: $q('#ccReceipt').value.trim() || null,
-          note: $q('#ccNote').value.trim() || null, client_uuid: st.uuid } }).then((r) => {
-          st.busy = false;
-          if (kindNow() !== 'cash-collect') return;
-          st.uuid = uuid();
-          return ui.call('/v_customer_pick?select=' + CUST + '&id=eq.' + Number(c.id)).then((rows) => {
-            const n = (rows || [])[0];
-            if (n) { st.cust = n; showWho(); }
-            flash('اتسجل ' + r.no + ': اتحصّل ' + money(a) + ' من «' + c.name + '»' + (n ? ' · المديونية دلوقتي ' + money(n.balance) : ''));
-            $q('#ccAmount').value = ''; $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
-            $q('#ccQ').focus(); $q('#ccQ').select();
-          });
-        }).catch((e) => { st.busy = false; fail(e); });
-      };
-      const prompt = 'تحصيل ' + money(a) + ' من «' + c.name + '»' + (big ? ' في «' + accName(acc) + '»' : '') + '؟';
-      if (a > Number(c.balance)) ask('المبلغ أكبر من المديونية (' + money(c.balance) + '): الزيادة هتبقى رصيد له. ' + prompt, go); else ask(prompt, go);
-    };
-    body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
-    keyFor = (e) => pick.key(e) || enterNext(e, ['ccAmount', 'ccAcc', 'ccReceipt', 'ccNote'], save);
-    rpc('handover_info').then((h) => {
-      if (kindNow() !== 'cash-collect') return;
-      st.drawer = h && h.drawer_id;
-      if (!big) $q('#ccDrawer').textContent = (h && h.drawer) || 'مفيش درج';
-    }).catch(fail);
-    if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') $q('#ccAcc').innerHTML = accountOptions((accounts.find((a) => a.drawer) || {}).id, true); }).catch(fail);
-    $q('#ccQ').focus();
+
+  // ------------------------------------------------------------------ التصفية (مشتريات ومبيعات أجلة): الجدول والجنب
+  // o: { pre, rows(), key(r), owed(r), paidTyped, accId() }
+  function settleCalc(o, st) {
+    const v = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((s, r) => s + Number(o.owed(r) || 0), 0));
+    const d = amount($q('#' + o.pre + 'Disc').value);
+    const disc = d && !isNaN(d) ? d : 0;
+    $q('#' + o.pre + 'Val').textContent = money(v);
+    $q('#' + o.pre + 'Net').textContent = money(v - disc);
+    if (!st.typed) $q('#' + o.pre + 'Paid').value = v - disc > 0 ? String(r2(v - disc)) : '';
+    const a = accOf(o.accId());
+    $q('#' + o.pre + 'Bal').textContent = a ? money(a.balance) : '—';
+    return v;
   }
 
-  // ------------------------------------------------------------------ «سداد مشتريات»
+  // ------------------------------------------------------------------ «تصفية مشتريات» (مدفوعات نقدية - سداد مشتريات)
   function openPaySupplier(u, opts) {
     ui = u;
-    if (!boss()) { denied('سداد مشتريات', 'للمالك والمدير'); return; }
+    if (!boss()) { denied('تصفية مشتريات', 'للمالك والمدير'); return; }
     const st = { sup: null, rows: [], picked: new Set(), typed: false, uuid: uuid(), busy: false };
-    const body = shell('مدفوعات نقدية: سداد مشتريات', 'cash-supplier',
+    const body = shell('تصفية مشتريات', 'cash-supplier',
       '<div class="mic-row cs-find"><label class="it-f"><span>المورد (الاسم أو الرقم)</span><input id="cpQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#cpQ', 'قول اسم المورد') + '</div>' +
       '<div class="sa-hits hidden" id="cpHits"></div>' +
       '<p class="cs-sub" id="cpWho">اختار المورد: فواتيره اللي لسه هتنزل هنا</p>' +
-      '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th><input type="checkbox" id="cpAll" aria-label="الكل"></th><th>رقم الفاتورة</th><th>التاريخ</th><th>النوع</th><th class="num">المبلغ</th></tr></thead>' +
-        '<tbody id="cpRows"></tbody></table></div>' +
-      '<p class="cs-sub">المختار: <b id="cpN" dir="ltr">0</b> · بمبلغ <b id="cpSel" dir="ltr">0.00</b></p>' +
-      '<div class="cs-fields">' +
-        '<label class="it-f"><span>المبلغ المدفوع</span><input id="cpAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        '<label class="it-f"><span>يتدفع من</span><select id="cpAcc"></select></label>' +
-        '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
-        '<div class="mic-row"><label class="it-f"><span>ملاحظات</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول الملاحظة') + '</div>' +
-      '</div>' +
-      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">سداد <kbd>Enter</kbd></button><span class="it-sp"></span>' +
-        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
+      '<div class="cs-pf"><div class="cs-pfmain">' +
+        '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>م</th><th>رقم الفاتورة</th><th>تاريخها</th><th class="num">قيمة المنشأة للفاتورة</th>' +
+          '<th class="num">القيمة الآجلة للفاتورة</th><th>سدد</th></tr></thead><tbody id="cpRows"></tbody></table></div>' +
+        '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="cpAll"> الكل <kbd>/</kbd></label>' +
+          '<span>القيمة الغير المسددة <b id="cpOpen" dir="ltr">0.00</b></span><span>المختار <b id="cpN" dir="ltr">0</b></span></div>' +
+        '<div class="cs-fields">' +
+          '<label class="it-f"><span>تخصم من حساب</span><select id="cpAcc"></select></label>' +
+          '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
+          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
+        '</div></div>' +
+        sideHtml('cp', true) +
+      '</div>');
     const tb = $q('#cpRows');
-    const selTotal = () => st.rows.filter((r) => st.picked.has(r.doc_type + ':' + r.doc_id)).reduce((a, r) => a + Number(r.total || 0), 0);
-    const draw = () => {
-      tb.innerHTML = !st.sup ? '' : st.rows.length ? st.rows.map((r) => {
-        const k = r.doc_type + ':' + r.doc_id;
-        return '<tr data-k="' + esc(k) + '" class="' + (st.picked.has(k) ? 'sel' : '') + '"><td><input type="checkbox"' + (st.picked.has(k) ? ' checked' : '') + ' aria-label="اختار"></td>' +
-          '<td dir="ltr">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td><td>' + esc(r.kind) + '</td><td class="num">' + signed(r.total) + '</td></tr>';
-      }).join('') : '<tr><td colspan="5" class="ag-muted">كل فواتير المورد ده متعلّم عليها مسددة</td></tr>';
-      const t = Math.round(selTotal() * 100) / 100;
+    const o = { pre: 'cp', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.total, accId: () => $q('#cpAcc').value };
+    const refresh = () => {
+      settleCalc(o, st);
       $q('#cpN').textContent = st.picked.size;
-      $q('#cpSel').textContent = money(t);
       $q('#cpAll').checked = st.rows.length > 0 && st.picked.size === st.rows.length;
-      if (!st.typed) $q('#cpAmount').value = t > 0 ? String(t) : '';
+    };
+    const draw = () => {
+      tb.innerHTML = !st.sup ? '' : st.rows.length ? st.rows.map((r, i) => {
+        const k = o.key(r), on = st.picked.has(k);
+        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + (i + 1) + '</td><td dir="auto">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td>' +
+          '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.total) + '</td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="سدد"></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="ag-muted">كل فواتير المورد ده متسددة</td></tr>';
+      $q('#cpOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.total || 0), 0));
+      refresh();
     };
     const loadSup = (s) => rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
       if (kindNow() !== 'cash-supplier') return;
       st.sup = s; st.rows = (r && r.rows) || []; st.picked = new Set(); st.typed = false;
       $q('#cpQ').value = s.name;
+      $q('#cpDisc').value = '0';
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b> · المديونية ' + signed(r && r.balance) + ' · فواتير لسه: <b dir="ltr">' + st.rows.length + '</b>';
       draw();
     }).catch(fail);
     const pick = picker($q('#cpQ'), $q('#cpHits'), findSuppliers, (x) => '<span dir="auto">' + esc(x.name) + '</span><small dir="ltr">' + esc(x.legacy_id || x.id) + '</small>',
-      (s) => loadSup(s).then(() => $q('#cpAmount').focus()));
+      (s) => loadSup(s).then(() => $q('#cpDisc').focus()));
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
+    const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
     tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
-    $q('#cpAll').addEventListener('change', (e) => { st.picked = e.target.checked ? new Set(st.rows.map((r) => r.doc_type + ':' + r.doc_id)) : new Set(); draw(); });
-    $q('#cpAmount').addEventListener('input', () => { st.typed = $q('#cpAmount').value.trim() !== ''; });
+    $q('#cpAll').addEventListener('change', (e) => all(e.target.checked));
+    $q('#cpPaid').addEventListener('input', () => { st.typed = $q('#cpPaid').value.trim() !== ''; });
+    $q('#cpDisc').addEventListener('input', refresh);
+    $q('#cpAcc').addEventListener('change', refresh);
     const save = () => {
       if (st.busy) return;
-      const s = st.sup, a = amount($q('#cpAmount').value), acc = $q('#cpAcc').value;
+      const s = st.sup, paid = amount($q('#cpPaid').value) || 0, disc = amount($q('#cpDisc').value) || 0, acc = $q('#cpAcc').value;
       if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
-      if (!a || isNaN(a) || a <= 0) { flash('اكتب المبلغ المدفوع', true); $q('#cpAmount').focus(); return; }
-      if (!acc) { flash('اختار الحساب', true); return; }
-      const settle = st.rows.filter((r) => st.picked.has(r.doc_type + ':' + r.doc_id)).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
-      ask('سداد ' + money(a) + ' لـ «' + s.name + '» من «' + accName(acc) + '»' + (settle.length ? '، وتتعلّم ' + settle.length + ' فاتورة مسددة' : '') + '؟', () => {
+      if (isNaN(paid) || isNaN(disc)) { flash('المدفوع والخصم أرقام', true); return; }
+      const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
+      if (!paid && !disc && !settle.length) { flash('اكتب المدفوع أو الخصم، أو علّم «سدد» على الفواتير', true); $q('#cpPaid').focus(); return; }
+      if (paid && !acc) { flash('اختار الحساب', true); return; }
+      ask('تصفية «' + s.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»' : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
+        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => {
         st.busy = true;
-        rpc('pay_supplier', { p: { supplier_id: s.id, amount: a, account_id: Number(acc), receipt_no: $q('#cpReceipt').value.trim(), note: $q('#cpNote').value.trim(),
-          client_uuid: st.uuid, settle } }).then((r) => {
+        rpc('pay_supplier', { p: { supplier_id: s.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#cpReceipt').value.trim(),
+          note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle } }).then((r) => {
           st.busy = false;
           if (kindNow() !== 'cash-supplier') return;
           st.uuid = uuid();
-          flash('اتسجل ' + r.no + ': اتدفع ' + money(a) + ' لـ «' + s.name + '»' + (r.settled ? '، و' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
+          flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
+            (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = '';
-          loadSup(s);
-          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') $q('#cpAcc').innerHTML = accountOptions(acc, true); }).catch(() => {});
+          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') $q('#cpAcc').innerHTML = accountOptions(acc, true); }).then(() => loadSup(s)).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
-    keyFor = (e) => pick.key(e) || enterNext(e, ['cpAmount', 'cpAcc', 'cpReceipt', 'cpNote'], save);
-    loadAccounts().then(() => { if (kindNow() === 'cash-supplier') $q('#cpAcc').innerHTML = accountOptions(safeId(), true); }).catch(fail);
+    keyFor = (e) => {
+      if (e.key === '/' && !e.target.matches('input[type="text"], input:not([type]), textarea') && st.rows.length) { all(st.picked.size !== st.rows.length); return true; }
+      return pick.key(e) || enterNext(e, ['cpDisc', 'cpPaid', 'cpAcc', 'cpReceipt', 'cpNote'], save);
+    };
+    loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { $q('#cpAcc').innerHTML = accountOptions(safeId(), true); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
-    if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => $q('#cpAmount').focus());
+    if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => $q('#cpDisc').focus());
     else $q('#cpQ').focus();
   }
 
-  // ------------------------------------------------------------------ «تعريف مجالات المصروفات والمقبوضات»
-  function datesHtml() {
-    return '<div class="cd-dates cs-dates"><label>من<input type="date" data-from value="' + monthStart() + '"></label><label>الى<input type="date" data-to value="' + today() + '"></label>' +
-      '<button type="button" class="it-btn" data-show>عرض</button></div>';
-  }
-  function openCats(u, tab) {
+  // ------------------------------------------------------------------ «تصفية مبيعات أجلة» (استلام نقدية - مبيعات أجلة)
+  function openCollect(u) {
     ui = u;
-    if (!boss()) { denied('تعريف مجالات المصروفات والمقبوضات', 'للمالك والمدير'); return; }
-    const st = { all: [], tab: tab || 'out', sel: 0 };
-    const body = shell('تعريف مجالات المصروفات والمقبوضات', 'cash-cats',
-      '<div class="cd-tabs"><button type="button" data-tab="out">مدفوعات</button><button type="button" data-tab="in">مقبوضات</button><output id="ckN"></output></div>' +
-      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>البند</th><th>الحالة</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
-        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">جديد <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل <kbd>Enter</kbd></button>' +
-          '<button type="button" class="it-btn" data-act="moves">الحركة</button><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>');
-    const tb = $q('#ckRows');
-    const list = () => st.all.filter((c) => c.kind === st.tab);
+    if (!/^(owner|manager|pharmacist|cashier)$/.test(role())) { denied('تصفية مبيعات أجلة', 'للصيدلية بس'); return; }
+    const big = boss();
+    const st = { cust: null, rows: [], n: 0, picked: new Set(), typed: false, uuid: uuid(), drawer: null, busy: false };
+    const body = shell('تصفية مبيعات أجلة', 'cash-collect',
+      '<div class="mic-row cs-find"><label class="it-f"><span>اسم العميل (الاسم أو الكود)</span><input id="ccQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#ccQ', 'قول اسم العميل') + '</div>' +
+      '<div class="sa-hits hidden" id="ccHits"></div>' +
+      '<p class="cs-sub" id="ccWho">اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا</p>' +
+      '<div class="cs-pf"><div class="cs-pfmain">' +
+        '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>كود البيع</th><th>التاريخ</th><th>الوقت</th><th class="num">قيمة البيع</th><th class="num">الخصم</th>' +
+          '<th class="num">بعد الخصم</th><th class="num">المدفوع</th><th class="num">الباقي</th><th aria-label="اتحصلت"></th></tr></thead><tbody id="ccRows"></tbody></table></div>' +
+        '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
+          '<span>القيمة الغير المسددة <b id="ccOpen" dir="ltr">0.00</b></span><span>المختار <b id="ccN" dir="ltr">0</b></span></div>' +
+        '<div class="cs-fields">' +
+          (big ? '<label class="it-f"><span>تضاف الى حساب</span><select id="ccAcc"></select></label>' : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
+          '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
+          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
+        '</div></div>' +
+        sideHtml('cc', big, '<button type="button" class="it-btn it-soft" data-act="pays"' + (role() === 'cashier' ? ' disabled' : '') + '>متابعة المدفوعات</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="sales"' + (role() === 'cashier' ? ' disabled' : '') + '>متابعة المبيعات</button>') +
+      '</div>');
+    const tb = $q('#ccRows');
+    const o = { pre: 'cc', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.rest, accId: () => (big ? $q('#ccAcc').value : st.drawer) };
+    const refresh = () => {
+      settleCalc(o, st);
+      $q('#ccN').textContent = st.picked.size;
+      $q('#ccAll').checked = st.rows.length > 0 && st.picked.size === st.rows.length;
+    };
     const draw = () => {
-      Array.prototype.forEach.call(body.querySelectorAll('[data-tab]'), (b) => b.classList.toggle('on', b.getAttribute('data-tab') === st.tab));
-      const l = list();
+      tb.innerHTML = !st.cust ? '' : st.rows.length ? st.rows.map((r) => {
+        const k = o.key(r), on = st.picked.has(k);
+        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td><td dir="ltr">' + esc(r.time || '') + '</td>' +
+          '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.discount) + '</td><td class="num">' + mon(r.net) + '</td><td class="num">' + mon(r.paid) + '</td>' +
+          '<td class="num"><b>' + mon(r.rest) + '</b></td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="اتحصلت"></td></tr>';
+      }).join('') : '<tr><td colspan="9" class="ag-muted">مفيش فواتير آجلة لسه للعميل ده</td></tr>';
+      $q('#ccOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.rest || 0), 0));
+      refresh();
+      const w = tb.closest('.cd-gridwrap');
+      if (w) w.scrollTop = w.scrollHeight;   // الأحدث تحت زي فارما فلاي
+    };
+    const loadCust = (c) => rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
+      if (kindNow() !== 'cash-collect') return;
+      st.cust = c; st.rows = (r && r.rows) || []; st.n = (r && r.n) || 0; st.picked = new Set(); st.typed = false;
+      $q('#ccQ').value = c.name;
+      $q('#ccDisc').value = '0';
+      $q('#ccWho').innerHTML = '<b dir="auto">' + esc(c.name) + '</b>' + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') +
+        (c.phone ? ' · <span dir="ltr">' + esc(c.phone) + '</span>' : '') + ' · المديونية ' + signed(r && r.balance) +
+        ' · فواتير لسه: <b dir="ltr">' + st.n + '</b>' + (st.n > st.rows.length ? ' (ظاهر آخر ' + st.rows.length + ')' : '');
+      draw();
+    }).catch(fail);
+    const pick = picker($q('#ccQ'), $q('#ccHits'), findCustomers, (x) => '<span dir="auto">' + esc(x.name) + (x.legacy_id ? ' <small dir="ltr">' + esc(x.legacy_id) + '</small>' : '') + '</span>' +
+      '<small dir="ltr">' + money(x.balance) + '</small>', (c) => loadCust(c).then(() => $q(big ? '#ccDisc' : '#ccPaid').focus()));
+    const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
+    const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
+    tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
+    $q('#ccAll').addEventListener('change', (e) => all(e.target.checked));
+    $q('#ccPaid').addEventListener('input', () => { st.typed = $q('#ccPaid').value.trim() !== ''; });
+    $q('#ccDisc').addEventListener('input', refresh);
+    if (big) $q('#ccAcc').addEventListener('change', refresh);
+    // «متابعة المدفوعات»: تحصيلات العميل وتعديلاته آخر 3 شهور (من كشف حسابه)
+    const pays = () => {
+      const c = st.cust;
+      if (!c) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); return; }
+      const p = popup('pays', 'متابعة المدفوعات: ' + c.name, '<p class="sa-count">بحسب…</p>', true);
+      p.back = $q('#ccQ');
+      rpc('customer_statement', { p_id: c.id }).then((s) => {
+        if (pops.indexOf(p) < 0) return;
+        const rows = (s.rows || []).filter((x) => x.type === 'payment' || x.type === 'adjust');
+        p.q('.sa-in').innerHTML = '<p class="cs-sub">من ' + esc(dmy(s.from)) + ' لـ ' + esc(dmy(s.to)) + ' · ' + rows.length + ' حركة</p>' +
+          '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>التاريخ</th><th>الرقم</th><th>البيان</th><th class="num">القيمة</th><th class="num">الرصيد بعدها</th></tr></thead><tbody>' +
+          (rows.length ? rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.no || '') + '</td><td dir="auto">' + esc((x.type === 'payment' ? 'تحصيل' : 'تعديل') + (x.note ? ' · ' + x.note : '')) + '</td>' +
+            '<td class="num">' + money(-Number(x.amount)) + '</td><td class="num">' + money(x.after) + '</td></tr>').join('') : '<tr><td colspan="5" class="ag-muted">مفيش مدفوعات في الفترة دي</td></tr>') +
+          '</tbody></table></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
+        p.q('[data-print]').onclick = () => printEl(p.w);
+        p.q('[data-close]').focus();
+      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
+    };
+    const sales = () => {
+      const f = window.AgzaScreens.salesfollow;
+      if (f) f(ui, st.cust ? { customer: { id: st.cust.id, name: st.cust.name } } : null);
+    };
+    const save = () => {
+      if (st.busy) return;
+      const c = st.cust, paid = amount($q('#ccPaid').value) || 0, disc = big ? (amount($q('#ccDisc').value) || 0) : 0;
+      if (!c) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); return; }
+      if (isNaN(paid) || isNaN(disc)) { flash('المدفوع والخصم أرقام', true); return; }
+      const acc = o.accId();
+      const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
+      if (!paid && !disc && !settle.length) { flash('اكتب المدفوع، أو علّم الفواتير اللي اتحصلت', true); $q('#ccPaid').focus(); return; }
+      if (paid && !acc) { flash(big ? 'اختار الحساب' : 'مفيش درج للكاش يدخل فيه', true); return; }
+      const go = () => {
+        st.busy = true;
+        rpc('collect_customer', { p: { customer_id: c.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#ccReceipt').value.trim() || null,
+          note: $q('#ccNote').value.trim() || null, client_uuid: st.uuid, settle } }).then((r) => {
+          st.busy = false;
+          if (kindNow() !== 'cash-collect') return;
+          st.uuid = uuid();
+          flash('اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
+            (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
+          $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
+          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') $q('#ccAcc').innerHTML = accountOptions(acc, true); }) : Promise.resolve())
+            .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
+        }).catch((e) => { st.busy = false; fail(e); });
+      };
+      const owed = st.rows.reduce((s, r) => s + Number(r.rest || 0), 0);
+      const prompt = 'تصفية «' + c.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
+        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم متحصّلة' : '') + '؟';
+      if (paid + disc > r2(owed) && r2(owed) > 0) ask('المدفوع أكبر من القيمة الغير المسددة (' + money(owed) + '): الزيادة هتبقى رصيد له. ' + prompt, go); else ask(prompt, go);
+    };
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || e.target.closest('.sa-pop')) return;
+      const a = b.getAttribute('data-act');
+      if (a === 'save') save(); else if (a === 'pays') pays(); else if (a === 'sales') sales();
+    });
+    keyFor = (e) => pick.key(e) || enterNext(e, ['ccDisc', 'ccPaid', 'ccAcc', 'ccReceipt', 'ccNote'], save);
+    rpc('handover_info').then((h) => {
+      if (kindNow() !== 'cash-collect') return;
+      st.drawer = h && h.drawer_id;
+      if (!big) { $q('#ccDrawer').textContent = (h && h.drawer) || 'مفيش درج'; refresh(); }
+    }).catch(fail);
+    if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') { $q('#ccAcc').innerHTML = accountOptions((accounts.find((a) => a.drawer) || {}).id, true); refresh(); } }).catch(fail);
+    $q('#ccQ').focus();
+  }
+
+  // ------------------------------------------------------------------ «تعريف مجالات المصروفات و المقبوضات»
+  function openCats(u) {
+    ui = u;
+    if (!boss()) { denied('تعريف مجالات المصروفات و المقبوضات', 'للمالك والمدير'); return; }
+    const st = { all: [], sel: 0 };
+    const body = shell('تعريف مجالات المصروفات و المقبوضات', 'cash-cats',
+      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
+        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">اضافة <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل <kbd>Enter</kbd></button>' +
+          '<button type="button" class="it-btn" data-act="moves">الحركة</button><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>' +
+      '<p class="cs-sub" id="ckN"></p>');
+    const tb = $q('#ckRows');
+    const draw = () => {
+      const l = st.all;
       st.sel = Math.min(st.sel, Math.max(0, l.length - 1));
       $q('#ckN').textContent = 'عدد البنود: ' + l.length;
-      tb.innerHTML = l.length ? l.map((c, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (c.active ? '' : ' off') + '"><td dir="auto">' + esc(c.name) + '</td>' +
-        '<td>' + (c.active ? 'شغال' : 'موقوف') + '</td></tr>').join('') : '<tr><td colspan="2" class="ag-muted">مفيش بنود: «جديد» يعمل واحد</td></tr>';
+      tb.innerHTML = l.length ? l.map((c, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (c.active ? '' : ' off') + '"><td dir="auto">' + esc(c.name) +
+        (c.active ? '' : ' <span class="cs-tag">موقوف</span>') + '</td><td>' + (CATKIND[c.kind] || c.kind) + '</td></tr>').join('')
+        : '<tr><td colspan="2" class="ag-muted">مفيش بنود: «اضافة» يعمل واحد</td></tr>';
+      const on = tb.querySelector('tr.sel');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
-    const load = () => rpc('cash_categories_list').then((r) => { if (kindNow() === 'cash-cats') { st.all = r || []; draw(); } }).catch(fail);
+    const load = (focusId) => rpc('cash_categories_list').then((r) => {
+      if (kindNow() !== 'cash-cats') return;
+      st.all = r || [];
+      if (focusId != null) { const i = st.all.findIndex((c) => String(c.id) === String(focusId)); if (i >= 0) st.sel = i; }
+      draw();
+    }).catch(fail);
     const edit = (c) => {
-      const p = popup('cat', c ? 'تعديل بند' : 'بند جديد',
-        '<label class="sa-f"><span>اسم البند</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(c ? c.name : '') + '"></label>' +
-        '<label class="sa-f"><span>النوع</span><select data-kind class="cs-sel"><option value="out">مدفوعات</option><option value="in">مقبوضات</option></select></label>' +
+      const p = popup('cat', c ? 'تعديل' : 'اضافة',
+        '<label class="sa-f"><span>اسم الحساب</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(c ? c.name : '') + '"></label>' +
+        '<label class="sa-f"><span>النوع</span><select data-kind class="cs-sel"><option value="out">' + CATKIND.out + '</option><option value="in">' + CATKIND.in + '</option></select></label>' +
         (c ? '<label class="it-chk"><input type="checkbox" data-active' + (c.active ? ' checked' : '') + '> شغال</label>' : '') +
         '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       p.back = tb;
-      p.q('[data-kind]').value = c ? c.kind : st.tab;
+      p.q('[data-kind]').value = c ? c.kind : 'out';
       const ok = () => {
         const b = { name: p.q('[data-name]').value.trim(), kind: p.q('[data-kind]').value };
         if (c) { b.id = c.id; b.active = p.q('[data-active]').checked; }
-        rpc('save_cash_category', { p: b }).then((r) => { close(p); st.tab = b.kind; flash('اتحفظ البند «' + r.name + '»'); load(); })
-          .catch((e) => p.err(e.message));
+        rpc('save_cash_category', { p: b }).then((r) => { close(p); flash('اتحفظ «' + r.name + '»'); load(r.id); }).catch((e) => p.err(e.message));
       };
       p.q('[data-ok]').onclick = ok;
       p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input, select')) { ok(); return true; } return false; };
       p.q('[data-name]').focus();
     };
-    const moves = (c) => {
-      const p = popup('cmoves', 'الحركة: ' + c.name, datesHtml() + '<div class="cs-out"></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button>' +
-        '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-      p.back = tb;
-      const show = () => {
-        p.q('.cs-out').innerHTML = '<p class="sa-count">بحسب…</p>';
-        rpc('category_moves', { p: { category_id: c.id, from: p.q('[data-from]').value, to: p.q('[data-to]').value } }).then((r) => {
-          if (pops.indexOf(p) < 0) return;
-          p.q('.cs-out').innerHTML = '<p class="cs-sub">من ' + esc(dmy(r.from)) + ' لـ ' + esc(dmy(r.to)) + ' · ' + r.n + ' حركة · الإجمالي <b dir="ltr">' + money(r.total) + '</b></p>' +
-            '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الوقت</th><th class="num">المبلغ</th><th>الحساب</th><th>ملاحظات</th><th>بواسطة</th></tr></thead><tbody>' +
-            ((r.rows || []).length ? r.rows.map((x) => '<tr><td dir="ltr">' + esc(x.no || '') + '</td><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td>' +
-              '<td class="num">' + money(x.amount) + '</td><td dir="auto">' + esc(x.account) + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.by || '') + '</td></tr>').join('')
-              : '<tr><td colspan="7" class="ag-muted">مفيش حركة في الفترة دي</td></tr>') + '</tbody></table></div>';
-        }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.cs-out').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
-      };
-      p.q('[data-show]').onclick = show;
-      p.q('[data-print]').onclick = () => printEl(p.w);
-      show();
-    };
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-pop')) return;
-      const t = e.target.closest('[data-tab]');
-      if (t) { st.tab = t.getAttribute('data-tab'); st.sel = 0; draw(); t.blur(); return; }   // Enter بعدها للجدول مش للزرار
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); draw(); return; }
       const b = e.target.closest('[data-act]');
       if (!b) return;
-      const a = b.getAttribute('data-act'), c = list()[st.sel];
+      const a = b.getAttribute('data-act'), c = st.all[st.sel];
       b.blur();
       if (a === 'new') edit(null);
       else if (a === 'edit' && c) edit(c);
-      else if (a === 'moves' && c) moves(c);
+      else if (a === 'moves' && c) catMoves(c.name, { category_id: c.id }, tb);
     });
-    tb.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) { st.sel = Number(tr.getAttribute('data-i')); const c = list()[st.sel]; if (c) edit(c); } });
+    tb.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) { st.sel = Number(tr.getAttribute('data-i')); const c = st.all[st.sel]; if (c) edit(c); } });
     keyFor = (e) => {
-      const l = list(), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      const l = st.all, step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step && l.length) { st.sel = Math.max(0, Math.min(l.length - 1, st.sel + step)); draw(); return true; }
       if (e.key === 'Insert') { edit(null); return true; }
       if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) edit(l[st.sel]); return true; }
@@ -737,13 +857,12 @@
     if (!boss()) { denied('تحويل نقدية بين الحسابات', 'للمالك والمدير'); return; }
     const st = { uuid: uuid(), busy: false };
     const body = shell('تحويل نقدية بين الحسابات', 'cash-transfer',
-      '<div class="cs-fields">' +
-        '<label class="it-f"><span>من حساب</span><select id="ctFrom"></select></label>' +
-        '<label class="it-f"><span>الى حساب</span><select id="ctTo"></select></label>' +
-        '<label class="it-f"><span>المبلغ</span><input id="ctAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        '<div class="mic-row"><label class="it-f"><span>ملاحظات</span><input id="ctNote" maxlength="200" dir="auto" autocomplete="off"></label>' + M.dictate('#ctNote', 'قول الملاحظة') + '</div>' +
+      '<div class="cs-fields cs-one">' +
+        '<label class="it-f"><span>تخصم من حساب</span><select id="ctFrom"></select></label>' +
+        '<label class="sa-f huge"><span>القيمة</span><input id="ctAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+        '<label class="it-f"><span>تضاف الى حساب</span><select id="ctTo"></select></label>' +
       '</div>' +
-      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">تحويل <kbd>Enter</kbd></button><span class="it-sp"></span>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>' +
       '<h3 class="cs-h">اللي اتسجل دلوقتي</h3><table class="ag-table cs-done"><tbody id="ctDone"><tr><td class="ag-muted">لسه</td></tr></tbody></table>');
     const fill = (from, to) => {
@@ -754,20 +873,20 @@
       if (st.busy) return;
       const f = $q('#ctFrom').value, t = $q('#ctTo').value, a = amount($q('#ctAmount').value);
       if (!f || !t || f === t) { flash('اختار حسابين مختلفين', true); return; }
-      if (!a || isNaN(a) || a <= 0) { flash('اكتب المبلغ', true); $q('#ctAmount').focus(); return; }
+      if (!a || isNaN(a) || a <= 0) { flash('اكتب القيمة', true); $q('#ctAmount').focus(); return; }
       ask('تحويل ' + money(a) + ' من «' + accName(f) + '» لـ «' + accName(t) + '»؟', () => {
         st.busy = true;
-        rpc('post_cash_transfer', { p: { from_account: Number(f), to_account: Number(t), amount: a, note: $q('#ctNote').value.trim(), client_uuid: st.uuid } }).then((no) => {
+        rpc('post_cash_transfer', { p: { from_account: Number(f), to_account: Number(t), amount: a, note: '', client_uuid: st.uuid } }).then((no) => {
           st.busy = false;
           if (kindNow() !== 'cash-transfer') return;
           st.uuid = uuid();
           return loadAccounts().then(() => {
-            const bf = accounts.find((x) => String(x.id) === f), bt = accounts.find((x) => String(x.id) === t);
+            const bf = accOf(f), bt = accOf(t);
             flash('اتسجل ' + no + ' · «' + accName(f) + '» دلوقتي ' + money(bf && bf.balance) + ' · «' + accName(t) + '» ' + money(bt && bt.balance));
             const done = $q('#ctDone');
             if (done.querySelector('.ag-muted')) done.innerHTML = '';
-            done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(no) + '</td><td dir="auto">' + esc(accName(f)) + ' ← ' + esc(accName(t)) + '</td><td class="num" dir="ltr">' + money(a) + '</td><td dir="auto">' + esc($q('#ctNote').value) + '</td></tr>');
-            $q('#ctAmount').value = ''; $q('#ctNote').value = '';
+            done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(no) + '</td><td dir="auto">' + esc(accName(f)) + ' ← ' + esc(accName(t)) + '</td><td class="num" dir="ltr">' + money(a) + '</td></tr>');
+            $q('#ctAmount').value = '';
             fill(f, t);
             $q('#ctAmount').focus();
           });
@@ -775,25 +894,25 @@
       });
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
-    keyFor = (e) => enterNext(e, ['ctFrom', 'ctTo', 'ctAmount', 'ctNote'], save);
+    keyFor = (e) => enterNext(e, ['ctFrom', 'ctAmount', 'ctTo'], save);
     loadAccounts().then(() => {
       if (kindNow() !== 'cash-transfer') return;
       const s = safeId(), d = (accounts.find((a) => a.drawer) || {}).id;
-      fill(s, d && d !== s ? d : '');
+      fill(d && d !== s ? d : '', s);
       $q('#ctFrom').focus();
     }).catch(fail);
   }
 
-  // ------------------------------------------------------------------ «الحسابات النقدية والبنوك»
+  // ------------------------------------------------------------------ «حسابات الأموال» (الحسابات النقدية و البنوك)
   function openAccounts(u) {
     ui = u;
-    if (!boss()) { denied('الحسابات النقدية والبنوك', 'للمالك والمدير'); return; }
+    if (!boss()) { denied('حسابات الأموال', 'للمالك والمدير'); return; }
     const st = { tab: 'cash', sel: 0 };
-    const body = shell('الحسابات النقدية والبنوك', 'cash-accounts',
-      '<div class="cd-tabs"><button type="button" data-tab="cash">النقدية</button><button type="button" data-tab="bank">البنوك</button><output id="caN"></output></div>' +
-      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>الكود</th><th>اسم الحساب</th><th class="num">الرصيد</th><th class="num">الحركات</th><th>الحالة</th></tr></thead>' +
+    const body = shell('حسابات الأموال', 'cash-accounts',
+      '<div class="cd-tabs"><button type="button" data-tab="cash">الكاش داخل المنشأة <kbd>F2</kbd></button><button type="button" data-tab="bank">البنوك <kbd>F3</kbd></button><output id="caN"></output></div>' +
+      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th class="num">الرصيد</th></tr></thead>' +
         '<tbody id="caRows"></tbody></table></div>' +
-        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">جديد <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل</button>' +
+        '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">اضافة حساب <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل الحساب</button>' +
           '<button type="button" class="it-btn" data-act="moves">الحركة <kbd>Enter</kbd></button><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>' +
       '<p class="cs-sub">إجمالي <span id="caTabName"></span>: <b id="caSum" dir="ltr">0.00</b></p>');
     const tb = $q('#caRows');
@@ -803,59 +922,90 @@
       const l = list();
       st.sel = Math.min(st.sel, Math.max(0, l.length - 1));
       $q('#caN').textContent = 'عدد الحسابات: ' + l.length;
-      tb.innerHTML = l.length ? l.map((a, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (a.active ? '' : ' off') + '"><td dir="ltr">' + esc(a.code || a.id) + '</td>' +
-        '<td dir="auto">' + esc(a.name) + (a.drawer ? ' <span class="cs-tag">درج الكاش</span>' : '') + (a.safe ? ' <span class="cs-tag">بتستلم الورديات</span>' : '') + '</td>' +
-        '<td class="num">' + signed(a.balance) + '</td><td class="num" dir="ltr">' + Number(a.n || 0).toLocaleString('en-US') + '</td><td>' + (a.active ? 'شغال' : 'موقوف') + '</td></tr>').join('')
-        : '<tr><td colspan="5" class="ag-muted">مفيش حسابات هنا</td></tr>';
-      $q('#caTabName').textContent = st.tab === 'cash' ? 'النقدية' : 'البنوك';
+      tb.innerHTML = l.length ? l.map((a, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (a.active ? '' : ' off') + '">' +
+        '<td dir="auto">' + esc(a.name) + (a.drawer ? ' <span class="cs-tag">درج الكاش</span>' : '') + (a.safe ? ' <span class="cs-tag">بتستلم الورديات</span>' : '') +
+          (a.active ? '' : ' <span class="cs-tag">موقوف</span>') + '</td>' +
+        '<td class="num">' + signed(a.balance) + '</td></tr>').join('')
+        : '<tr><td colspan="2" class="ag-muted">مفيش حسابات هنا</td></tr>';
+      $q('#caTabName').textContent = st.tab === 'cash' ? 'الكاش داخل المنشأة' : 'البنوك';
       $q('#caSum').textContent = money(l.reduce((s, a) => s + Number(a.balance || 0), 0));
     };
+    const tab = (t) => { st.tab = t; st.sel = 0; draw(); };
     const load = () => loadAccounts().then(() => { if (kindNow() === 'cash-accounts') draw(); }).catch(fail);
     const edit = (a) => {
-      const p = popup('acc', a ? 'تعديل حساب' : 'حساب جديد',
+      const p = popup('acc', a ? 'تعديل الحساب' : 'اضافة حساب',
         '<label class="sa-f"><span>اسم الحساب</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(a ? a.name : '') + '"></label>' +
-        '<label class="sa-f"><span>في</span><select data-acctab class="cs-sel"><option value="cash">النقدية</option><option value="bank">البنوك</option></select></label>' +
+        (a ? '' : '<label class="sa-f"><span>الرصيد الأفتتاحي</span><input data-open inputmode="decimal" dir="ltr" autocomplete="off" value="0.00"></label>') +
+        '<div class="cs-kinds" role="radiogroup" aria-label="نوع الحساب"><label><input type="radio" name="caKind" value="cash"> حساب نقدي</label>' +
+          '<label><input type="radio" name="caKind" value="bank"> حساب بنكي</label></div>' +
         (a ? '<label class="it-chk"><input type="checkbox" data-active' + (a.active ? ' checked' : '') + '> شغال</label>' : '') +
-        '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+        '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>إلغاء</button></div>');
       p.back = tb;
-      p.q('[data-acctab]').value = a ? a.tab : st.tab;
+      const kinds = Array.prototype.slice.call(p.w.querySelectorAll('input[name="caKind"]'));
+      const mark = () => kinds.forEach((k) => k.parentNode.classList.toggle('on', k.checked));
+      kinds.forEach((k) => { k.checked = k.value === (a ? a.tab : st.tab); k.addEventListener('change', mark); });
+      mark();
       const ok = () => {
-        const b = { name: p.q('[data-name]').value.trim(), tab: p.q('[data-acctab]').value };
+        const b = { name: p.q('[data-name]').value.trim(), tab: (kinds.find((k) => k.checked) || {}).value || 'cash' };
         if (a) { b.id = a.id; b.active = p.q('[data-active]').checked; }
-        rpc('save_cash_account', { p: b }).then((r) => { close(p); st.tab = b.tab; flash('اتحفظ الحساب «' + r.name + '»'); load(); }).catch((e) => p.err(e.message));
+        else {
+          const o = amount(p.q('[data-open]').value);
+          if (o !== null && isNaN(o)) { p.err('الرصيد الأفتتاحي رقم'); p.q('[data-open]').focus(); return; }
+          b.opening = o || 0;
+        }
+        rpc('save_cash_account', { p: b }).then((r) => {
+          close(p);
+          st.tab = b.tab;
+          flash('اتحفظ الحساب «' + r.name + '»');
+          loadAccounts().then(() => {
+            if (kindNow() !== 'cash-accounts') return;
+            const i = list().findIndex((x) => String(x.id) === String(r.id));
+            if (i >= 0) st.sel = i;
+            draw();
+          }).catch(fail);
+        }).catch((e) => p.err(e.message));
       };
       p.q('[data-ok]').onclick = ok;
-      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input, select')) { ok(); return true; } return false; };
+      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input[data-name], input[data-open]')) { ok(); return true; } return false; };
       p.q('[data-name]').focus();
     };
-    const moves = (a) => {
-      const p = popup('amoves', 'الحركة: ' + a.name, datesHtml() + '<div class="cs-out"></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button>' +
-        '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    // «الحركة» زي فارما فلاي: يسأل عن عدد العمليات الأول، وبعدين آخر N عملية الأحدث الأول
+    const moves = (a, n) => {
+      const p = popup('amoves', 'حركة العمليات على حساب ' + a.name, '<p class="sa-count">بحسب…</p>', true);
       p.back = tb;
-      const show = () => {
-        p.q('.cs-out').innerHTML = '<p class="sa-count">بحسب…</p>';
-        rpc('account_moves', { p: { account_id: a.id, from: p.q('[data-from]').value, to: p.q('[data-to]').value } }).then((r) => {
-          if (pops.indexOf(p) < 0) return;
-          const rows = r.rows || [];
-          p.q('.cs-out').innerHTML = '<div class="cs-facts"><div><span>رصيد أول الفترة</span><b dir="ltr">' + money(r.opening) + '</b></div><div><span>داخل</span><b dir="ltr">' + money(r.in) + '</b></div>' +
-            '<div><span>خارج</span><b dir="ltr">' + money(r.out) + '</b></div><div><span>رصيد آخر الفترة</span>' + signed(r.closing) + '</div></div>' +
-            (Number(r.n) > rows.length ? '<p class="sa-tip">ظاهر آخر ' + rows.length + ' حركة من ' + r.n + ': قصّر الفترة عشان تشوف الباقي</p>' : '') +
-            '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>اليوم</th><th>الوقت</th><th>المستند</th><th>البيان</th><th class="num">داخل</th><th class="num">خارج</th><th class="num">الرصيد</th></tr></thead><tbody>' +
-            (rows.length ? rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td dir="ltr">' + esc(x.doc || '') + '</td>' +
-              '<td dir="auto">' + esc(x.note || '') + '</td><td class="num">' + (Number(x.in) ? money(x.in) : '') + '</td><td class="num">' + (Number(x.out) ? money(x.out) : '') + '</td>' +
-              '<td class="num">' + money(x.balance) + '</td></tr>').join('') : '<tr><td colspan="7" class="ag-muted">مفيش حركة في الفترة دي</td></tr>') + '</tbody></table></div>';
-          const w = p.q('.cd-rwrap');
-          if (w) w.scrollTop = w.scrollHeight;   // الأحدث تحت زي كشف الحساب
-        }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.cs-out').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
+      rpc('account_moves_last', { p: { account_id: a.id, n } }).then((r) => {
+        if (pops.indexOf(p) < 0) return;
+        const rows = r.rows || [];
+        p.q('.sa-in').innerHTML = '<p class="cs-sub" dir="ltr">Showing ' + rows.length + ' out of ' + Number(r.total || 0) + '</p>' +
+          '<div class="cd-rwrap cs-moves"><table class="cd-rtable"><thead><tr><th>التاريخ</th><th>الوقت</th><th class="num">القيمة</th><th>العميل / المورد</th><th>العملية</th>' +
+            '<th>بيان الحركة</th><th>المستخدم</th></tr></thead><tbody>' +
+          (rows.length ? rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td class="num">' + mon(x.amount) + '</td>' +
+            '<td dir="auto">' + esc(x.party || '') + '</td><td dir="auto">' + esc(x.op || '') + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.user || '') + '</td></tr>').join('')
+            : '<tr><td colspan="7" class="ag-muted">مفيش حركة على الحساب ده</td></tr>') + '</tbody></table></div>' +
+          '<p class="cs-sub">مجموع اللي ظاهر: <b dir="ltr">' + money(rows.reduce((s, x) => s + Number(x.amount || 0), 0)) + '</b></p>' +
+          '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
+        p.q('[data-print]').onclick = () => printEl(p.w);
+        p.q('[data-close]').focus();
+      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
+    };
+    const askN = (a) => {
+      const p = popup('askn', 'الحركة: ' + a.name, '<label class="sa-f big"><span>ادخل عدد العمليات المراد متابعتها</span><input data-n inputmode="decimal" dir="ltr" autocomplete="off" value="1000"></label>' +
+        '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      p.back = tb;
+      const ok = () => {
+        const n = amount(p.q('[data-n]').value);
+        if (!n || isNaN(n) || n % 1) { p.err('اكتب عدد صحيح'); p.q('[data-n]').focus(); return; }
+        close(p);
+        moves(a, Math.min(n, 20000));
       };
-      p.q('[data-show]').onclick = show;
-      p.q('[data-print]').onclick = () => printEl(p.w);
-      show();
+      p.q('[data-ok]').onclick = ok;
+      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { ok(); return true; } return false; };
+      p.q('[data-n]').focus();
     };
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-pop')) return;
       const t = e.target.closest('[data-tab]');
-      if (t) { st.tab = t.getAttribute('data-tab'); st.sel = 0; draw(); t.blur(); return; }   // Enter بعدها للجدول مش للزرار
+      if (t) { tab(t.getAttribute('data-tab')); t.blur(); return; }   // Enter بعدها للجدول مش للزرار
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); draw(); return; }
       const b = e.target.closest('[data-act]');
@@ -864,24 +1014,57 @@
       b.blur();
       if (act === 'new') edit(null);
       else if (act === 'edit' && a) edit(a);
-      else if (act === 'moves' && a) moves(a);
+      else if (act === 'moves' && a) askN(a);
     });
-    tb.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) { st.sel = Number(tr.getAttribute('data-i')); const a = list()[st.sel]; if (a) moves(a); } });
+    tb.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) { st.sel = Number(tr.getAttribute('data-i')); const a = list()[st.sel]; if (a) askN(a); } });
     keyFor = (e) => {
       const l = list(), step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (e.key === 'F2') { tab('cash'); return true; }
+      if (e.key === 'F3') { tab('bank'); return true; }
       if (step && l.length) { st.sel = Math.max(0, Math.min(l.length - 1, st.sel + step)); draw(); return true; }
       if (e.key === 'Insert') { edit(null); return true; }
-      if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) moves(l[st.sel]); return true; }
+      if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) askN(l[st.sel]); return true; }
       return false;
     };
     load();
   }
 
+  // ------------------------------------------------------------------ «نتيجة الشيكات الشهرية»
   function openChecks(u) {
     ui = u;
-    shell('نتيجة الشيكات', 'cash-checks', '<div class="ag-soon"><p class="ag-soon-h">مفيش شيكات متسجلة</p>' +
-      '<p>الدفع والتحصيل في أجزا كاش أو تحويل بين الحسابات. لما يبقى فيه شيكات، نتيجتها هتبان هنا.</p></div>' +
-      '<div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
+    const now = new Date();
+    const st = { m: now.getMonth(), y: now.getFullYear() };
+    const years = [];
+    for (let y = st.y - 5; y <= st.y + 2; y++) years.push(y);
+    const body = shell('نتيجة الشيكات الشهرية', 'cash-checks',
+      '<div class="cs-calbar cd-noprint"><label class="it-f"><span>شهر</span><select id="chkM">' + MONTHS.map((n, i) => '<option value="' + i + '">' + n + '</option>').join('') + '</select></label>' +
+        '<label class="it-f"><span>سنة</span><select id="chkY">' + years.map((y) => '<option value="' + y + '">' + y + '</option>').join('') + '</select></label></div>' +
+      '<h3 class="cs-h" id="chkTitle"></h3>' +
+      '<div class="cs-cal" id="chkCal"></div>' +
+      '<p class="cs-sub">المجموع: <b dir="ltr" id="chkSum">0.00</b> · مفيش شيكات متسجلة (الدفع والتحصيل في أجزا كاش أو تحويل بين الحسابات)</p>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
+    const draw = () => {
+      const first = new Date(st.y, st.m, 1), days = new Date(st.y, st.m + 1, 0).getDate(), lead = (first.getDay() + 1) % 7;   // السبت أول الأسبوع
+      const isNow = (d) => st.y === now.getFullYear() && st.m === now.getMonth() && d === now.getDate();
+      let cells = WEEK.map((w) => '<b class="cs-calh">' + w + '</b>').join('');
+      for (let i = 0; i < lead; i++) cells += '<span class="cs-day off"></span>';
+      for (let d = 1; d <= days; d++) cells += '<span class="cs-day' + (isNow(d) ? ' now' : '') + '"><i dir="ltr">' + d + '</i><small dir="ltr">0.00</small></span>';
+      $q('#chkCal').innerHTML = cells;
+      $q('#chkTitle').textContent = MONTHS[st.m] + ' ' + st.y;
+      $q('#chkSum').textContent = money(0);
+    };
+    $q('#chkM').value = String(st.m);
+    $q('#chkY').value = String(st.y);
+    body.addEventListener('change', (e) => {
+      if (e.target.id === 'chkM') st.m = Number(e.target.value);
+      else if (e.target.id === 'chkY') st.y = Number(e.target.value);
+      else return;
+      draw();
+    });
+    body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="print"]'); if (b && !e.target.closest('.sa-pop')) printEl($q('.cs')); });
+    draw();
+    $q('#chkM').focus();
   }
 
   // ------------------------------------------------------------------ الكيبورد
@@ -908,7 +1091,7 @@
   window.AgzaScreens.miscpay = (u) => openMisc(u, 'pay');
   window.AgzaScreens.collect = openCollect;
   window.AgzaScreens.miscreceive = (u) => openMisc(u, 'rec');
-  window.AgzaScreens.cashcats = (u) => openCats(u, 'out');
+  window.AgzaScreens.cashcats = (u) => openCats(u);
   window.AgzaScreens.transfer = openTransfer;
   window.AgzaScreens.checks = openChecks;
   window.AgzaScreens.accounts = openAccounts;

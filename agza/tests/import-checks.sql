@@ -10,6 +10,10 @@ create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
 create temp table sci_result as select ph.import_sci_names() as s;
+create temp table cashx_result as select ph.import_cash_extras() as s;
+select tst.eq((select concat_ws(' / ', s ->> 'hidden_accounts', s ->> 'settled_sales', s ->> 'delivery_sales') from cashx_result), '1 / 1 / 1',
+              'بعد النقل: «درج 1» (مش في فارما فلاي ومالوش حركة) اتخبى، و1002 متحصّلة، و1006 توصيل طلبات');
+select tst.eq((select listed from ph.cash_accounts where name = 'درج 1'), false, 'خزنة البداية مش في القوايم');
 select tst.eq((select s::text from sci_result), '{"items": 2, "names": 2, "skipped": 2}', 'بدائل الأصناف: اسمين على صنف، واتساب 2');
 select tst.eq((select string_agg(sci_id || ':' || item_id || ' ' || coalesce(concentration::text, '-'), ' | ' order by sci_id) from ph.item_sci), '23:1259 500.000 | 24:1259 -', 'كل صنف تحت اسمه بتركيزه');
 create temp table quick_result as select ph.import_quick_items() as s;
@@ -183,6 +187,13 @@ select tst.fails($$select ph.import_history()$$, 'permission denied', 'النق�
 select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ولا نقل الخزن');
 select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا قواعد البيع');
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
+select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
+select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.cash_accounts_list()) x where x ->> 'name' = 'درج 1'), null, 'و«حسابات الأموال» مابتعرضهاش');
+select tst.eq((select string_agg(x ->> 'no', ',' order by x ->> 'no') from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where legacy_id = 'C1')) -> 'rows') x),
+              '1006,1007', '«تصفية مبيعات أجلة»: فواتير العميل اللي لسه (1002 اتحصلت في فارما فلاي)');
+select tst.eq((select concat_ws(' / ', r #>> '{sales,rows,1,label}', r #>> '{sales,rows,1,value}', r #>> '{sales,rows,2,value}')
+               from ph.report_pnl('{"from":"2022-01-10","to":"2022-01-10"}') r), 'توصيل طلبات / 800.00 / 0', 'المكسب والخسارة: تذكرة التوصيل في صفها زي فارما فلاي');
+select tst.eq((select r #>> '{sales,rows,2,value}' from ph.report_pnl('{"from":"2018-03-03","to":"2018-03-03"}') r), '60.00', 'وتذكرة العميل «أجلة»');
 -- «خيارات مورد»: غير المسدد (450 + 830 + 500) والمديونية (رصيده) ورصيد بالحساب (الفرق)
 select tst.eq((select concat_ws(' / ', m ->> 'unsettled', m ->> 'balance', m ->> 'account') from (select ph.supplier_card(id) -> 'money' as m
                from ph.suppliers where legacy_id = 'V1') x), '1780.00 / 1670.00 / 110.00', 'مديونية المورد زي شاشة فارما فلاي');
