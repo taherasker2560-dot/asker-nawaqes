@@ -622,3 +622,92 @@ select tst.fails($$select ph.report_pnl('{}')$$, 'مش مسموح', 'الصيد�
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 reset role;
 drop view pnl_v;
+
+-- «تحويل بضائع بين المخازن» (Shift+F12): نفس التشغيلة بتتنقل بصلاحيتها (والمنتهية كمان)، والكمية مش أكتر من الموجود فيها
+insert into ph.locations (branch_id, name, kind) values (1, 'مخزن انتظار تجربة', 'main'), (1, 'هالك تجربة', 'damaged');
+insert into ph.items (id, name_en, pack_parts, public_price) values (700, 'DEMO MOVE CAP', 2, 40), (701, 'DEMO MINUS DROP', 1, 25);
+create temp table mv_t as
+  select (select id from ph.locations where name = 'مخزن انتظار تجربة') as w, (select id from ph.locations where name = 'هالك تجربة') as d,
+         (select id from ph.locations where is_default_sale) as m;
+grant select on mv_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock((select w from mv_t), jsonb_build_array(
+  jsonb_build_object('item_id', 700, 'packs', 5, 'expiry', '2030-03-28', 'unit_cost', 15),
+  jsonb_build_object('item_id', 700, 'packs', 2, 'expiry', current_date - 40, 'unit_cost', 15)));
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.transfer_item('700', (select w from mv_t)), null::jsonb, 'الكاشير مايشوفش شاشة التحويل');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select m from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 2)))), 'مش مسموح', 'ولا يحوّل');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select string_agg((x ->> 'expiry') || '=' || round((x ->> 'qty')::numeric), ' | ' order by x ->> 'expiry')
+               from jsonb_array_elements(ph.transfer_item('700', (select w from mv_t)) -> 'batches') x),
+              to_char(current_date - 40, 'YYYY-MM') || '=4 | 2030-03=10', 'الصيدلي: صلاحيات الصنف في مخزن الانتظار، والمنتهية كمان');
+select tst.eq((ph.transfer_expiring((select w from mv_t), current_date) #>> '{0,units}')::numeric, 4::numeric, '«اللي صلاحيته أقل من تاريخ»: المنتهي بس');
+select tst.eq(jsonb_array_length(ph.transfer_expiring((select w from mv_t), current_date)), 1, 'سطر واحد');
+select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '66666666-0000-0000-0000-000000000001', 'from', (select w from mv_t), 'to', (select m from mv_t),
+  'note', 'وصلت الفاتورة', 'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 6, 'memo', 'رف 2')))) ->> 'no') like 'TR-%', true,
+  'تحويل 3 علب من الانتظار للرئيسي');
+select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '66666666-0000-0000-0000-000000000001', 'from', (select w from mv_t), 'to', (select m from mv_t),
+  'note', 'وصلت الفاتورة', 'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 6, 'memo', 'رف 2')))) ->> 'repeat')::boolean, true,
+  'نفس الحفظ تاني مابيتسجلش مرتين');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select m from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 5)))), 'أكتر من الموجود', 'الباقي في الصلاحية 4 بس');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select w from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 1)))), 'غير المنقول منه', 'لنفس المخزن مرفوض');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select m from mv_t), 'lines', '[]'::jsonb)),
+  'مفيش سطور', 'من غير سطور مرفوض');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select m from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 1), jsonb_build_object('item_id', 1, 'units', 1)))),
+  'سطر 2', 'سطر غلط يلغي التحويل كله');
+select tst.eq((ph.save_transfer(jsonb_build_object('from', (select w from mv_t), 'to', (select d from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 4)))) ->> 'lines')::int, 1,
+  'المنتهي اتنقل لمخزن الهالك');
+select tst.eq((ph.transfer_from_invoice('T-1', (select m from mv_t)) #>> '{lines,0,units}')::numeric, 9::numeric, '«تحميل الأصناف من فاتورة مشتريات»: العلبتين والبونص = 9 شرايط');
+select tst.fails($$select ph.transfer_from_invoice('NO-SUCH', 1)$$, 'مفيش فاتورة', 'رقم مش موجود');
+reset role;
+select tst.eq((select count(*) from ph.stock_moves where doc_type = 'transfer'), 4::bigint, 'حركتين لكل سطر: خارج وداخل');
+select tst.eq((select string_agg(l.name || '=' || round(x.q), ' | ' order by l.id)
+               from (select location_id, sum(qty_units) as q from ph.stock_balances where item_id = 700 group by 1) x join ph.locations l on l.id = x.location_id),
+              'الرئيسي=6 | مخزن انتظار تجربة=4 | هالك تجربة=4', 'الأرصدة بعد التحويلين');
+select tst.eq((select memo from ph.transfer_lines where item_id = 700 and expiry_month = '2030-03'), 'رف 2', 'ملاحظة الصنف (M) اتحفظت');
+
+-- «جرد المخزون» (Ctrl+U): للمالك والمدير؛ سطر لكل صنف × مخزن، والفرق مستند جرد لكل مخزن
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.batches (item_id, expiry, public_price, source) values (701, '2029-01-28', 25, 'opening'), (701, '2031-01-28', 25, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 701, b.id, (select m from mv_t), case when b.expiry = '2029-01-28' then -2 else 5 end, 'adjust', 0 from ph.batches b where b.item_id = 701;
+update ph.settings set allow_negative_stock = false where id = 1;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.count_sheet(null, null, null, null)$$, 'مش مسموح', 'الصيدلي مايجردش');
+select tst.fails($$select ph.save_stock_count('{"rows":[{"item_id":700,"location_id":1,"units":1}]}')$$, 'مش مسموح', 'ولا يعدّل');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg((x ->> 'store') || '=' || round((x ->> 'units')::numeric), ' | ' order by (x ->> 'location_id')::int)
+               from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')) x),
+              'الرئيسي=6 | مخزن انتظار تجربة=4 | هالك تجربة=4', 'المالك: سطر لكل مخزن فيه الصنف، ومن صنف لصنف');
+select tst.eq(jsonb_array_length(ph.count_sheet(null, array[32000], null, null)), 0, 'فئة مفيهاش أصناف = مفيش سطور');
+select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null)) x where x ->> 'name' = 'DEMO MOVE CAP'), 1::bigint, 'وفي أسامي «من صنف لصنف»');
+select tst.eq((ph.save_stock_count(jsonb_build_object('client_uuid', '77777777-0000-0000-0000-000000000001', 'rows', jsonb_build_array(
+  jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', 5),
+  jsonb_build_object('item_id', 700, 'location_id', (select w from mv_t), 'units', 4)))) ->> 'changed')::int, 1, 'جرد مخزنين: واحد بس فيه فرق (الرئيسي 6 ← 5)');
+select tst.eq((ph.save_stock_count(jsonb_build_object('client_uuid', '77777777-0000-0000-0000-000000000001', 'rows', jsonb_build_array(
+  jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', 5)))) ->> 'repeat')::boolean, true, 'نفس الحفظ تاني مابيتسجلش مرتين');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', 9))))
+               -> 'nos' ->> 0) like 'CNT-%', true, 'زيادة 4: مستند جرد');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', -1)))),
+  'اكتب الكمية بعد', 'الكمية بعد مش سالبة');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', 1),
+  jsonb_build_object('item_id', 700, 'location_id', (select m from mv_t), 'units', 2)))), 'متكرر', 'نفس الصنف والمخزن مرتين مرفوض');
+select tst.eq(jsonb_array_length(ph.count_sheet(current_date - 1, null, 'DEMO MOVE', 'DEMO MOVE CAP')), 0, 'اللي اتجرد النهارده مش في «لم يتم جردها منذ امبارح»');
+select tst.eq(jsonb_array_length(ph.count_sheet(current_date + 2, null, 'DEMO MOVE', 'DEMO MOVE CAP')), 3, 'وفي «منذ بعد بكرة»');
+select tst.eq((select (x ->> 'x')::boolean from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MINUS', 'DEMO MINUS DROP')) x), true, 'صلاحية رصيدها سالب: [X]');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 3)))),
+  'Ctrl+B', 'ومايتعدلش من الجرد');
+select tst.eq((select x ->> 'neg' from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), '01/2029: -2.00', '«الأصناف ذات الأرصدة السالبة» بالصلاحية');
+reset role;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 700 and location_id = (select m from mv_t)), 9::numeric, 'الرئيسي بقى 9');
+select tst.eq((select count(*) from ph.stock_moves where doc_type = 'count'), 2::bigint, 'حركتين جرد: نقص 1 وزيادة 4');
+select tst.eq((select count(*) from ph.stock_counts where status = 'posted' and no like 'CNT-%'), 2::bigint, 'مستندين جرد مترحّلين');
+select tst.eq((select last_counted is not null from ph.items where id = 700), true, '«آخر جرد» اتكتب');
+drop table mv_t;

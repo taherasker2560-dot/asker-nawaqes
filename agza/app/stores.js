@@ -1,6 +1,6 @@
 /* أجزا (2026-12-08): «بيانات المخازن» (Shift+F11): نسخة من شاشة فارما فلاي.
    جدول «اسم المخزن | ID | نوع المخزن»، و«اضافة» / «تعديل» / «حذف» / «جعل كافتراضى» / «هذا المخزن للأصناف منتهية الصلاحية» /
-   «تقرير قيمة المخزون» / «خروج». «تحويل بضائع المخزن الى آخر» لسه (بيحرّك رصيد).
+   «تقرير قيمة المخزون» / «خروج». «تحويل بضائع المخزن الى آخر» بيفتح شاشة التحويل (transfer.js) والمخزن ده «من».
    القراية لكل اللي بيبيع، والتعديل وقيمة المخزون للمالك والمدير. الدفتر: ph.store_list / store_save / store_delete / store_default / store_expired / store_value. */
 (function () {
   'use strict';
@@ -28,7 +28,7 @@
     const b = (act, label, key) => '<button type="button" class="it-btn" data-act="' + act + '">' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
     return '<div class="sa sc">' +
       '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') + b('def', 'جعل كافتراضى') +
-        b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + '<button type="button" class="it-btn" data-act="move" disabled title="لسه">تحويل بضائع المخزن الى آخر</button>' +
+        b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + b('move', 'تحويل بضائع المخزن الى آخر') +
         b('value', 'تقرير قيمة المخزون') + b('exit', 'خروج', 'Esc') + '</div>' +
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="stFind" type="search" dir="auto" autocomplete="off"></label>' +
           window.AgzaMedia.mic('#stFind', 'قول اسم المخزن') + '</div><div class="sa-list sc-list st-list"><table><thead><tr><th>اسم المخزن</th><th class="sc-id">ID</th><th>نوع المخزن</th></tr></thead><tbody></tbody></table></div></div></div>' +
@@ -53,6 +53,7 @@
     set('def', !row || !manager() || !!row.default || !!row.expired);
     set('exp', !row || !manager() || !!row.default);
     set('value', !manager());
+    set('move', !row || !/^(owner|manager|pharmacist)$/.test((ui.session && ui.session.role) || '') || !window.AgzaScreens.stocktransfer);
     const x = $q('[data-act="exp"]');
     if (x) x.textContent = row && row.expired ? 'رجّعه مخزن عادى' : 'هذا المخزن للأصناف منتهية الصلاحية';
     const on = body.querySelector('tr.on');
@@ -151,6 +152,7 @@
         if (a === 'exit') u.closeWindow();
         else if (a === 'add') openName(null);
         else if (a === 'edit') { if (here()) openName(here()); } else if (a === 'del') remove(); else if (a === 'def') makeDefault(); else if (a === 'exp') expired(); else if (a === 'value') value();
+        else if (a === 'move' && here()) window.AgzaScreens.stocktransfer(u, { from: here().id });
         return;
       }
       const tr = e.target.closest('.st-list tr[data-k]');

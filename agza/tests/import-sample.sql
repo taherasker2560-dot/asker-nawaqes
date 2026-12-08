@@ -144,6 +144,9 @@ insert into stage.main_categories (code, name, active) values (1, 'غير مخص
 insert into stage.categories (code, name, active) values (5, 'Antibiotic', true), (7, 'Pain', true), (9, 'فئة فاضية', true), (11, 'x', true);
 update stage.items set main_category_code = 1, buy_discount = 25, buy_extra_discount = 2, buy_tax = 0.5 where code = 1259;
 update stage.items set main_category_code = 2 where code = 1060;
+-- «آخر جرد» (ph.import_last_counted): البنادول اتجرد، والتاريخ القديم أوي (1980) مش تاريخ جرد
+update stage.items set last_counted = '2026-10-04 16:37' where code = 1259;
+update stage.items set last_counted = '1980-01-04 00:00' where code = 1060;
 -- قايمة «أدوات» (ph.import_tools): مذكرتين وواحدة فاضية، مهمتين مفتوحين (واحدة على صنف مش في الدفتر) وواحدة خلصت،
 -- واسمين في الدليل (واحد من غير رقم) واسم قصير مايتنقلش
 insert into stage.notes (kind, code, body, at) values ('shift', 1, 'مذكرة تجربة', '2026-10-01 10:00'), ('shift', 2, 'مذكرة أحدث', '2026-11-01 10:00'),

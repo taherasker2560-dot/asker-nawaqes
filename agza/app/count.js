@@ -1,0 +1,478 @@
+/* أجزا (2026-12-08): «جرد المخزون» (Ctrl+U): نسخة من معالج فارما فلاي.
+   Step 0 «جرد الأصناف التى لم يتم جردها منذ …؟» + «طباعة قائمة بالأصناف ذات الأرصدة السالبة»، Step 1 «ضع علامة صح امام فئات الأصناف
+   المراد جردها» + «أختيار الكل»، Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
+   «نتيجة البحث لجرد المخزون»: «كود | اسم الصنف | الكمية قبل | الأجزاء | سعر البيع | القيمة البيعية | الكمية بعد | الأجزاء | X | المخزن | ☐»،
+   سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
+   بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. صاحب [X] (صلاحية رصيدها سالب) مايتعدلش من هنا: «تعديل المخزون» (Ctrl+B).
+   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: لسه. للمالك والمدير.
+   الدفتر: ph.cat_list('sub') / count_names / count_sheet / count_negative / save_stock_count. */
+(function () {
+  'use strict';
+  window.AgzaScreens = window.AgzaScreens || {};
+  const M = window.AgzaMedia;
+  let ui = null;
+  let st = null;      // { step, since, cats (null = الكل), catList, names, from, to, rows, after {key: units}, off {key: true}, sel, edit, pops, busy, uuid, user }
+
+  const esc = (s) => ui.esc(s);
+  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const packs = (u, parts) => (parts > 1 ? Math.trunc(u / parts) : Math.round(u * 100) / 100);
+  const rest = (u, parts) => (parts > 1 ? Math.round((u - Math.trunc(u / parts) * parts) * 100) / 100 : 0);
+  const value = (u, r) => (Number(u) / (r.parts > 1 ? r.parts : 1)) * Number(r.price || 0);
+  const keyOf = (r) => r.item_id + ':' + r.location_id;
+  const uuid = () => {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const r = Array.from({ length: 16 }, () => Math.floor(Math.random() * 256));
+    r[6] = (r[6] & 15) | 64; r[8] = (r[8] & 63) | 128;
+    const h = r.map((b) => (b + 256).toString(16).slice(1)).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  };
+  const role = () => (ui && ui.session && ui.session.role) || '';
+  const mine = () => { const w = ui && ui.win(); return !!w && !!st && w.getAttribute('data-kind') === 'stockcount'; };
+  const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
+  const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
+  const say = (t, kind) => { const m = $q('#cnMsg'); if (m) { m.textContent = t || ''; m.className = 'sa-msg' + (kind ? ' ' + kind : ''); } };
+  const fail = (e) => { if (e && e.message !== '401') say(e.message || String(e), 'ag-err'); };
+  const lsKey = () => 'agza.count.' + st.user;
+  const keep = () => {
+    try {
+      if (!Object.keys(st.after).length) { localStorage.removeItem(lsKey()); return; }
+      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, cats: st.cats, range: st.range, after: st.after, off: st.off, uuid: st.uuid }));
+    } catch (e) { /* مفيش تخزين */ }
+  };
+  const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); return d && d.after ? d : null; } catch (e) { return null; } };
+  const nameAt = (i) => (st.names[i] || {}).name || '';
+
+  // ------------------------------------------------------------------ المعالج
+  function shell(inner, foot) {
+    return '<div class="sa cn">' + inner + '<p id="cnMsg" class="sa-msg" role="status"></p>' + foot + '<div class="cn-sheet"></div><div class="sa-pops"></div></div>';
+  }
+  const wizFoot = () => '<div class="it-bottom cn-wiz-foot"><button type="button" class="it-btn" data-act="exit">خروج</button><span class="it-sp"></span>' +
+    '<button type="button" class="it-btn it-soft" data-act="back"' + (st.step ? '' : ' disabled') + '>السابق</button>' +
+    '<button type="button" class="it-btn" data-act="next">التالى</button></div>';
+  function draw() {
+    const body = ui.body();
+    if (!body) return;
+    if (st.step === 0) {
+      body.innerHTML = shell('<p class="cn-step">Step 0</p><div class="cn-box"><label class="sa-f"><span>جرد الأصناف التى لم يتم جردها منذ …؟</span>' +
+        '<span class="tr-pick"><input id="cnSince" type="date" value="' + esc(st.since || '') + '"><button type="button" class="it-btn it-soft" data-act="cal" aria-label="اختار التاريخ">..</button></span></label>' +
+        '<p class="ag-muted">فاضي = كل الأصناف. «آخر جرد» من فارما فلاي، وكل جرد هنا بيكتبه.</p>' +
+        '<button type="button" class="it-btn it-soft" data-act="neg">طباعة قائمة بالأصناف ذات الأرصدة السالبة</button></div>', wizFoot());
+      const d = $q('#cnSince');
+      d.addEventListener('change', () => { st.since = d.value || ''; });
+      d.focus();
+    } else if (st.step === 1) {
+      const all = st.cats === null;
+      body.innerHTML = shell('<p class="cn-step">Step 1</p><p class="cn-q">ضع علامة صح امام فئات الأصناف المراد جردها</p>' +
+        '<label class="cn-all"><input type="checkbox" id="cnAll"' + (all ? ' checked' : '') + '> أختيار الكل</label>' +
+        '<div class="sa-list cn-cats">' + (st.catList || []).map((c) => '<label class="cn-cat"><input type="checkbox" data-cat="' + c.id + '"' +
+          (all || (st.cats || []).indexOf(c.id) >= 0 ? ' checked' : '') + '> <span dir="auto">' + esc(c.name) + '</span> <small>' + (c.items || 0) + '</small></label>').join('') +
+        (st.catList ? '' : '<p class="ag-muted">بجيب الفئات…</p>') + '</div>', wizFoot());
+      const box = $q('#cnAll');
+      box.addEventListener('change', () => { st.cats = box.checked ? null : []; ui.body().querySelectorAll('[data-cat]').forEach((x) => { x.checked = box.checked; }); });
+      ui.body().querySelectorAll('[data-cat]').forEach((x) => x.addEventListener('change', () => {
+        const ids = Array.prototype.filter.call(ui.body().querySelectorAll('[data-cat]'), (y) => y.checked).map((y) => Number(y.getAttribute('data-cat')));
+        st.cats = ids.length === (st.catList || []).length ? null : ids;
+        box.checked = st.cats === null;
+      }));
+      box.focus();
+    } else if (st.step === 2 || st.step === 3) {
+      body.innerHTML = shell('<p class="cn-step">Step ' + st.step + '</p><p class="cn-q">' + (st.step === 2 ? 'إختار الصنف الذى ستبدأ به الجرد' : 'إختار الصنف الذي ستنتهي به الجرد') + '</p>' +
+        '<div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم</span><input id="cnFind" type="search" dir="ltr" autocomplete="off"></label>' + M.mic('#cnFind', 'قول اسم الصنف') + '</div>' +
+        '<div class="sa-list cn-names" tabindex="0"><table><tbody></tbody></table></div>', wizFoot());
+      const find = $q('#cnFind');
+      find.addEventListener('input', () => { const i = findName(find.value); if (i >= 0) { setPick(i); } });
+      drawNames();
+      find.focus();
+    } else {
+      drawSheet();
+    }
+  }
+  // قايمة الأسامي: بنرسم حوالين المختار بس (الأسامي ممكن تبقى آلاف)
+  const pick = () => (st.step === 2 ? st.from : st.to);
+  function setPick(i) {
+    const n = st.names.length;
+    i = Math.max(st.step === 3 ? st.from : 0, Math.min(n - 1, i));
+    if (st.step === 2) { st.from = i; if (st.to < i) st.to = n - 1; } else st.to = i;
+    drawNames();
+  }
+  function drawNames() {
+    const body = $q('.cn-names tbody');
+    if (!body) return;
+    if (!st.names.length) { body.innerHTML = '<tr><td class="sc-empty">مفيش أصناف بالشروط دي</td></tr>'; return; }
+    const at = pick(), lo = Math.max(st.step === 3 ? st.from : 0, at - 60), hi = Math.min(st.names.length, at + 60);
+    let h = '';
+    for (let i = lo; i < hi; i++) h += '<tr data-n="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(st.names[i].id) + '</td><td dir="ltr">' + M.pic(st.names[i].id) + esc(st.names[i].name) + '</td></tr>';
+    body.innerHTML = h;
+    const on = body.querySelector('tr.on');
+    if (on) on.scrollIntoView({ block: 'center' });
+    say((st.to - st.from + 1) + ' صنف من ' + st.names.length + ' — ' + (st.step === 2 ? 'البداية: ' : 'النهاية: ') + nameAt(at));   // الاسم الإنجليزي في الآخر عشان الترتيب مايتلخبطش
+  }
+  function findName(q) {
+    const t = ascii(q).trim().toUpperCase();
+    if (!t) return -1;
+    const lo = st.step === 3 ? st.from : 0;
+    for (let i = lo; i < st.names.length; i++) if (String(st.names[i].name).toUpperCase().indexOf(t) === 0) return i;
+    for (let i = lo; i < st.names.length; i++) if (String(st.names[i].name).toUpperCase().indexOf(t) >= 0) return i;
+    return -1;
+  }
+
+  function next() {
+    if (st.busy) return;
+    say('');
+    if (st.step === 0) {
+      st.step = 1;
+      draw();
+      if (!st.catList) {
+        rpc('cat_list', { p_kind: 'sub' }).then((list) => { st.catList = (list || []).filter((c) => c.active || c.items); if (mine() && st.step === 1) draw(); }).catch(fail);
+      }
+    } else if (st.step === 1) {
+      if (st.cats && !st.cats.length) { say('علّم فئة واحدة على الأقل', 'ag-err'); return; }
+      st.busy = true;
+      say('بجيب الأصناف…');
+      rpc('count_names', { p_since: st.since || null, p_cats: st.cats }).then((names) => {
+        st.busy = false;
+        st.names = names || [];
+        st.from = 0; st.to = Math.max(0, st.names.length - 1);
+        if (!mine()) return;
+        if (!st.names.length) { say('مفيش أصناف بالشروط دي', 'ag-err'); return; }
+        st.step = 2;
+        draw();
+      }).catch((e) => { st.busy = false; fail(e); });
+    } else if (st.step === 2) {
+      st.step = 3; draw();
+    } else if (st.step === 3) {
+      loadSheet({ from: nameAt(st.from) || null, to: nameAt(st.to) || null });
+    }
+  }
+  function back() { if (st.step > 0 && st.step < 4 && !st.busy) { st.step--; draw(); } }
+
+  // ------------------------------------------------------------------ «نتيجة البحث لجرد المخزون»
+  // range = {from, to} أسامي أول وآخر صنف (فاضي = من الأول / لحد الآخر). msg بيبان بعد ما النتيجة تترسم
+  function loadSheet(range, msg, kind) {
+    st.busy = true;
+    say('بجيب الأرصدة…');
+    const r0 = range || {};
+    rpc('count_sheet', { p_since: st.since || null, p_cats: st.cats, p_from: r0.from || null, p_to: r0.to || null }).then((rows) => {
+      st.busy = false;
+      st.rows = rows || [];
+      st.range = { from: r0.from || null, to: r0.to || null };
+      st.step = 4;
+      st.sel = Math.min(st.sel || 0, Math.max(0, st.rows.length - 1));
+      st.edit = null;
+      keep();
+      if (!mine()) return;
+      draw();
+      if (msg) say(msg, kind);
+    }).catch((e) => { st.busy = false; fail(e); });
+  }
+  const HEAD = ['كود', 'اسم الصنف', 'الكمية قبل', 'الأجزاء', 'سعر البيع', 'القيمة البيعية', 'الكمية بعد', 'الأجزاء', 'X', 'المخزن', '☐'];
+  function rowHtml(r, i) {
+    const k = keyOf(r), a = st.after[k], has = a != null, on = has && !st.off[k];
+    const ed = st.edit && st.edit.i === i;
+    const box = (part, v) => '<input class="aj-in cn-in" data-part="' + part + '" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الكمية بعد" value="' + esc(v) + '">';
+    const ap = has ? packs(a, r.parts) : '', ar = has && r.parts > 1 ? rest(a, r.parts) : '';
+    return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'on ' : '') + (r.x ? 'cn-x ' : '') + (has ? 'cn-done' : '') + '">' +
+      '<td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td>' +
+      '<td dir="ltr">' + packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td>' +
+      '<td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' + money(value(r.units, r)) + '</td>' +
+      '<td dir="ltr" class="cn-after">' + (ed ? box('p', st.edit.p != null ? st.edit.p : ap) : ap) + '</td>' +
+      '<td dir="ltr" class="cn-after">' + (ed && r.parts > 1 ? box('u', st.edit.u != null ? st.edit.u : ar) : ar) + '</td>' +
+      '<td class="cn-xc">' + (r.x ? 'X' : '') + '</td><td dir="auto">' + esc(r.store) + '</td>' +
+      '<td><input type="checkbox" data-tick' + (on ? ' checked' : '') + (has ? '' : ' disabled') + ' aria-label="يتعدل"></td></tr>';
+  }
+  function totals() {
+    let before = 0, after = 0, n = 0;
+    st.rows.forEach((r) => {
+      const k = keyOf(r), a = st.after[k];
+      before += value(r.units, r);
+      if (a != null && !st.off[k]) { after += value(a, r); n++; } else after += value(r.units, r);
+    });
+    const e = $q('.cn-totals');
+    if (e) e.innerHTML = '<span>القيمة البيعية قبل الجرد <b dir="ltr">' + money(before) + '</b></span><span>←</span><span>بعد الجرد <b dir="ltr">' + money(after) + '</b></span>' +
+      '<span class="ag-muted">' + st.rows.length + ' سطر، اتكتب ' + Object.keys(st.after).length + '، هيتعدل ' + n + '</span>';
+  }
+  function drawSheet() {
+    const body = ui.body();
+    body.innerHTML = shell('<p class="cn-q">نتيجة البحث لجرد المخزون' + (st.range && st.range.from ? ' <small dir="ltr">' + esc(st.range.from) + ' ← ' + esc(st.range.to || '') + '</small>' : '') + '</p>' +
+      '<div class="sa-grid cn-grid" tabindex="0"><table><thead><tr>' + HEAD.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+        (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">مفيش أصناف</td></tr>') + '</tbody></table></div>' +
+      '<div class="cn-totals"></div>' +
+      '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>',
+      '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
+        '<button type="button" class="it-btn it-soft" disabled>طباعة لواصق <small>لسه</small></button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
+    totals();
+    focusGrid();
+  }
+  function patch(i) {
+    const tr = $q('.cn-grid tr[data-i="' + i + '"]');
+    if (!tr || !st.rows[i]) return;
+    tr.outerHTML = rowHtml(st.rows[i], i);
+  }
+  function focusGrid() {
+    if (!mine() || st.pops.length) return;
+    const inp = st.edit && $q('.cn-grid tr[data-i="' + st.edit.i + '"] .cn-in[data-part="' + st.edit.part + '"]');
+    if (inp) { inp.focus(); inp.select(); inp.scrollIntoView({ block: 'nearest' }); return; }
+    const g = $q('.cn-grid');
+    if (g) g.focus({ preventScroll: true });
+    const on = $q('.cn-grid tr.on');
+    if (on) on.scrollIntoView({ block: 'nearest' });
+  }
+  function select(i) {
+    if (!st.rows.length) return;
+    const old = st.sel;
+    st.sel = Math.max(0, Math.min(st.rows.length - 1, i));
+    st.edit = null;
+    patch(old);
+    patch(st.sel);
+    focusGrid();
+  }
+  // الكتابة في «الكمية بعد»: رقم على السطر بيفتح الخانة، Enter من العبوة للأجزاء وبعدين السطر اللي بعده
+  function startEdit(first) {
+    const r = st.rows[st.sel];
+    if (!r) return;
+    st.edit = { i: st.sel, part: 'p', p: first != null ? first : null, u: null };
+    patch(st.sel);
+    focusGrid();
+    if (first != null) { const inp = $q('.cn-in[data-part="p"]'); if (inp) { inp.value = first; const n = inp.value.length; inp.setSelectionRange(n, n); } }
+  }
+  const whole = (s) => { const t = ascii(s).trim(); return t === '' ? null : /^\d{1,6}$/.test(t) ? Number(t) : -1; };
+  function commitEdit(go) {
+    const r = st.rows[st.edit.i];
+    const pIn = $q('.cn-in[data-part="p"]'), uIn = $q('.cn-in[data-part="u"]');
+    const p = whole(pIn ? pIn.value : st.edit.p), u = r.parts > 1 ? whole(uIn ? uIn.value : st.edit.u) : 0;
+    if (p === -1 || u === -1) { say('الكمية رقم صحيح', 'ag-err'); return false; }
+    if (r.parts > 1 && u != null && u >= r.parts) { say('الأجزاء أقل من ' + r.parts, 'ag-err'); return false; }
+    const k = keyOf(r);
+    if (p == null && (u == null || u === 0)) delete st.after[k];
+    else st.after[k] = (p || 0) * (r.parts > 1 ? r.parts : 1) + (u || 0);
+    delete st.off[k];
+    const i = st.edit.i;
+    st.edit = null;
+    patch(i);
+    keep();
+    totals();
+    say(r.x && st.after[k] != null ? '«' + r.name + '» عليه [X]: مش هيتعدل من هنا، اعمله «تعديل المخزون» (Ctrl+B)' : '', r.x ? 'ag-err' : '');
+    if (go) select(i + 1); else focusGrid();
+    return true;
+  }
+  function onEnter() {
+    const r = st.rows[st.edit.i];
+    if (st.edit.part === 'p' && r.parts > 1) {
+      const pIn = $q('.cn-in[data-part="p"]');
+      st.edit.p = pIn ? pIn.value : st.edit.p;
+      st.edit.part = 'u';
+      const uIn = $q('.cn-in[data-part="u"]');
+      if (uIn) { uIn.focus(); uIn.select(); }
+      return;
+    }
+    commitEdit(true);
+  }
+
+  // ------------------------------------------------------------------ «تعديل الكمية» والطباعة
+  function popup(title, inner, wide) {
+    const shade = document.createElement('div');
+    shade.className = 'sa-shade';
+    shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '"><div class="sa-popbar"><b dir="auto">' + esc(title) +
+      '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
+    $q('.sa-pops').appendChild(shade);
+    const p = { shade, key: null, q: (s) => shade.querySelector(s) };
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    st.pops.push(p);
+    return p;
+  }
+  function close(p) {
+    const i = st.pops.indexOf(p);
+    if (i < 0) return;
+    M.hush();
+    st.pops.splice(i, 1);
+    p.shade.remove();
+    if (st.step === 4) focusGrid();
+  }
+  function ask(text, yes, no) {
+    const p = popup('تأكيد', '<p class="sa-qtext" dir="auto">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]');
+    y.onclick = () => { close(p); yes(); };
+    n.onclick = () => { close(p); if (no) no(); };
+    y.focus();
+    p.key = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (e.code === 'KeyY') { y.click(); return true; }
+      if (e.code === 'KeyN') { n.click(); return true; }
+      if (e.key === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      return false;
+    };
+    p.esc = () => n.click();
+  }
+  function apply() {
+    if (st.edit && !commitEdit(false)) return;
+    const pick = st.rows.filter((r) => st.after[keyOf(r)] != null && !st.off[keyOf(r)]);
+    const ok = pick.filter((r) => !r.x), xs = pick.length - ok.length;
+    if (!ok.length) { say(xs ? 'الأصناف اللي اتكتبت عليها [X]: اعملها «تعديل المخزون» (Ctrl+B)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
+    const diff = ok.filter((r) => Math.abs(st.after[keyOf(r)] - Number(r.units)) >= 0.005).length;
+    ask('تعديل كميات ' + ok.length + ' صنف (' + diff + ' فيهم فرق)' + (xs ? '؟ و' + xs + ' صنف عليهم [X] مش هيتعدلوا' : '؟'), () => {
+      if (st.busy) return;
+      st.busy = true;
+      say('بيتحفظ…');
+      const p = { client_uuid: st.uuid, scope: 'جرد المخزون' + (st.range && st.range.from ? ': ' + st.range.from + ' ← ' + (st.range.to || '') : ''),
+        rows: ok.map((r) => ({ item_id: r.item_id, location_id: r.location_id, units: st.after[keyOf(r)] })) };
+      rpc('save_stock_count', { p }).then((res) => {
+        st.busy = false;
+        const done = new Set(ok.map(keyOf));
+        Object.keys(st.after).forEach((k) => { if (done.has(k)) delete st.after[k]; });
+        st.off = {};
+        st.uuid = uuid();
+        keep();
+        if (!mine()) return;
+        const nos = (res.nos || []).join('، ');
+        const msg = res.repeat ? 'الجرد ده كان متحفظ قبل كده' + (nos ? ' (' + nos + ')' : '')
+          : 'اتعدل: ' + res.counted + ' صنف اتجرد، ' + res.changed + ' فيهم فرق' + (nos ? ' (' + nos + ')' : '');
+        loadSheet(st.range, msg, 'ag-ok');
+      }).catch((e) => { st.busy = false; if (mine()) say('ماتحفظش: ' + e.message, 'ag-err'); });
+    });
+  }
+  function printEl(el) {
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
+  }
+  // «طباعة الأصناف»: ورقة الجرد (الكمية بعد فاضية للي لسه ماتعدّش)
+  function printSheet() {
+    const s = $q('.cn-sheet');
+    if (st.rows.length > 5000) { say('النتيجة ' + st.rows.length + ' سطر: صغّرها (من صنف لصنف) قبل الطباعة', 'ag-err'); return; }
+    s.innerHTML = '<h2>جرد المخزون</h2><p>' + esc(ui.when(new Date())) + (st.range && st.range.from ? ' — ' + esc(st.range.from) + ' ← ' + esc(st.range.to || '') : '') + '</p>' +
+      '<table><thead><tr><th>كود</th><th>اسم الصنف</th><th>المخزن</th><th>الكمية قبل</th><th>الكمية بعد</th></tr></thead><tbody>' +
+      st.rows.map((r) => { const a = st.after[keyOf(r)]; return '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + esc(r.name) + (r.x ? ' [X]' : '') + '</td><td>' + esc(r.store) + '</td><td dir="ltr">' +
+        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + (a != null ? packs(a, r.parts) + (r.parts > 1 ? ' : ' + rest(a, r.parts) : '') : '') + '</td></tr>'; }).join('') +
+      '</tbody></table>';
+    printEl(s);
+  }
+  // «طباعة قائمة بالأصناف ذات الأرصدة السالبة»
+  function negatives() {
+    const p = popup('الأصناف ذات الأرصدة السالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>المخزن</th><th>الرصيد</th><th>الصلاحيات السالبة</th></tr></thead>' +
+      '<tbody><tr><td colspan="5">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
+      '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    p.q('[data-print]').onclick = () => printEl(p.q('.sa-pop'));
+    p.q('[data-close]').focus();
+    rpc('count_negative').then((rows) => {
+      if (st.pops.indexOf(p) < 0) return;
+      p.q('tbody').innerHTML = (rows || []).map((r) => '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td>' + esc(r.store) + '</td><td dir="ltr">' +
+        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.neg || '') + '</td></tr>').join('') ||
+        '<tr><td colspan="5">مفيش أصناف رصيدها سالب</td></tr>';
+    }).catch((e) => { p.q('.sa-err').textContent = e.message; p.q('tbody').innerHTML = ''; });
+  }
+  function exit() {
+    if (st.step === 4 && Object.keys(st.after).length) {
+      ask('فيه ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم ولسه ماتعدلوش. تقفل؟ (هيفضلوا لما تفتح الجرد تاني)', () => ui.closeWindow());
+      return;
+    }
+    ui.closeWindow();
+  }
+
+  // ------------------------------------------------------------------ الفتح والكيبورد
+  function open(u) {
+    ui = u;
+    st = { step: 0, since: '', cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
+      uuid: uuid(), user: (u.session && u.session.username) || '', range: null };
+    if (!/^(owner|manager)$/.test(role())) {
+      u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'stockcount-denied');
+      return;
+    }
+    u.openWindow('جرد المخزون', '', 'stockcount');
+    const body = u.body();
+    body.addEventListener('click', (e) => {
+      if (e.target.closest('.sa-shade')) return;
+      const b = e.target.closest('[data-act]');
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') exit(); else if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'neg') negatives();
+        else if (a === 'apply') apply(); else if (a === 'print') printSheet();
+        else if (a === 'cal') { const d = $q('#cnSince'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch (er) { /* مش مدعوم */ } } }
+        return;
+      }
+      const tick = e.target.closest('[data-tick]');
+      if (tick) {
+        const i = Number(tick.closest('tr').getAttribute('data-i')), k = keyOf(st.rows[i]);
+        if (tick.checked) delete st.off[k]; else st.off[k] = true;
+        keep(); totals();
+        return;
+      }
+      const n = e.target.closest('tr[data-n]');
+      if (n) { setPick(Number(n.getAttribute('data-n'))); return; }
+      const tr = e.target.closest('.cn-grid tr[data-i]');
+      if (tr && !e.target.closest('.cn-in')) {
+        const i = Number(tr.getAttribute('data-i'));
+        if (st.edit && !commitEdit(false)) return;
+        if (i === st.sel && e.target.closest('.cn-after')) { startEdit(null); return; }
+        select(i);
+      }
+    });
+    body.addEventListener('dblclick', (e) => {
+      if (e.target.closest('tr[data-n]')) { next(); return; }
+      const tr = e.target.closest('.cn-grid tr[data-i]');
+      if (tr && !st.edit) { st.sel = Number(tr.getAttribute('data-i')); startEdit(null); }
+    });
+    const d = loadDraft();
+    draw();
+    if (d) {
+      ask('فيه جرد اتكتب فيه ' + Object.keys(d.after).length + ' صنف ولسه ماتعدلش. تكمّله؟', () => {
+        st.since = d.since || ''; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
+        loadSheet(d.range || null, 'رجّعت ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم قبل كده');
+      }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } });
+    }
+  }
+  window.AgzaScreens.stockcount = open;
+
+  document.addEventListener('keydown', (e) => {
+    if (!mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const top = st.pops[st.pops.length - 1];
+    if (top) {
+      if (e.key === 'Escape') { stop(); if (top.esc) top.esc(); else close(top); return; }
+      if (top.key && top.key(e)) { stop(); return; }
+      if (e.key !== 'Tab') e.stopImmediatePropagation();
+      return;
+    }
+    const a = document.activeElement;
+    if (st.step < 4) {
+      if (e.key === 'Escape') { stop(); exit(); return; }
+      if (st.step >= 2) {
+        const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
+        if (step) { stop(); setPick(pick() + step); return; }
+        if (e.key === 'Home' && a && a.id !== 'cnFind') { stop(); setPick(0); return; }
+        if (e.key === 'End' && a && a.id !== 'cnFind') { stop(); setPick(st.names.length - 1); return; }
+      }
+      if (e.key === 'Enter' && !(a && a.matches && a.matches('button'))) { stop(); next(); return; }
+      if (a && (a.id === 'cnFind' || a.id === 'cnSince')) e.stopImmediatePropagation();
+      return;
+    }
+    // النتيجة
+    if (st.edit) {
+      if (e.key === 'Enter' || e.key === 'Tab') { stop(); onEnter(); return; }
+      if (e.key === 'Escape') { stop(); const i = st.edit.i; st.edit = null; patch(i); focusGrid(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { stop(); if (commitEdit(false)) select(st.sel + (e.key === 'ArrowDown' ? 1 : -1)); return; }
+      e.stopImmediatePropagation();
+      return;
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
+    if (step) { stop(); select(st.sel + step); return; }
+    if (e.key === 'Home') { stop(); select(0); return; }
+    if (e.key === 'End') { stop(); select(st.rows.length - 1); return; }
+    if (e.key === 'Escape') { stop(); exit(); return; }
+    if (e.key === 'Enter') { stop(); startEdit(null); return; }
+    const dg = ascii(e.key);
+    if (/^\d$/.test(dg)) { stop(); startEdit(dg); return; }
+    if (e.key === 'Delete' && st.rows[st.sel]) {
+      stop();
+      delete st.after[keyOf(st.rows[st.sel])];
+      patch(st.sel); keep(); totals();
+      return;
+    }
+    if (e.key === ' ' && st.rows[st.sel] && st.after[keyOf(st.rows[st.sel])] != null) {
+      stop();
+      const k = keyOf(st.rows[st.sel]);
+      if (st.off[k]) delete st.off[k]; else st.off[k] = true;
+      patch(st.sel); keep(); totals();
+    }
+  }, true);
+})();
