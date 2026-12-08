@@ -18,6 +18,7 @@
   let sel = -1;                 // السطر المختار في الفاتورة اللي قدامه
   let pops = [];                // الشبابيك الصغيرة المفتوحة فوق الشاشة (آخر واحد فوق)
   let adding = 0, saving = false, misc = null, msgT = 0;
+  let rinfo = null;             // ph.receipt_info: سطور الإيصال وخيارات الطباعة (بتتجاب كل ما الشاشة تتفتح)
 
   // ------------------------------------------------------------------ أدوات
   const esc = (s) => ui.esc(s);
@@ -216,6 +217,7 @@
       });
     }
     pops = []; sel = -1; ghostSig = ''; layoutKey = '';
+    receiptInfo(true);
     ui.openWindow(k === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات', html(), k === 'return' ? 'returns' : 'sales');
     const body = ui.body();
     body.addEventListener('click', onClick);
@@ -1079,7 +1081,9 @@
         if (d && d.touched()) b.disc = v / 100;
         close(p);
         keep(); render();
-        save({ how: 'credit', paid: given, change: 0 });
+        // المديونية قبل وبعد للإيصال (زي OldBalance / NewBalance في قالب فارما فلاي)
+        const before = cents(cust.balance);
+        save({ how: 'credit', paid: given, change: 0, acct: { name: cust.name, before, after: before + (ret ? -due : due - given) } });
       };
       // «أقصى حد لكل عملية بيع» على كارت العميل: فارما فلاي بيسأل ويسيبك تكمّل
       if (!ret && cust.max && due > cents(cust.max)) { ask('هذا العميل تعدى حد المبيعات المخصص له (' + n2(cents(cust.max)) + '). توافق على البيع؟', go); return; }
@@ -1306,6 +1310,7 @@
       [ret ? 'تذاكر مرتجعات محفوظة' : 'تذاكر مبيعات محفوظة', '2', openHeld, ['Digit2', 'Numpad2']],
       ['فتح خزينة النقدية (محتاج درج متوصل بالجهاز)', '', null],
       [ret ? 'الرجوع للمرتجعات' : 'الرجوع للمبيعات', 'Esc', () => {}, ['Digit3', 'Numpad3']],
+      ['طباعة آخر عملية بيع', '4', printLast, ['Digit4', 'Numpad4']],
       '-',
       !ret && ['خصم', 'F2', openDiscount, ['F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
@@ -1345,6 +1350,11 @@
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
     }
     if (opt.how === 'cash' && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
+    // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
+    const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: k === 'sale' ? cents(b.disc) : 0,
+      lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
+        total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
+      cust: opt.how === 'credit' && opt.acct ? opt.acct : null };
     saving = true;
     flash('بيتحفظ…');
     let r = null;
@@ -1370,7 +1380,28 @@
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : ''));
+    rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
+    rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل: اللي اتدفع دلوقتي
+    rc.change = opt.change || 0;
+    try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
+    // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
+    if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'cash' ? rinfo.after_cash : rinfo.after_credit)) window.AgzaReceipt.print(rc, rinfo, home);
     home();
+  }
+  // ------------------------------------------------------------------ الإيصال
+  const lastKey = () => 'agza.lastsale.' + user();
+  function receiptInfo(fresh) {
+    if (rinfo && !fresh) return Promise.resolve(rinfo);
+    return ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then((r) => { rinfo = r || null; return rinfo; }).catch(() => rinfo);
+  }
+  // «طباعة آخر عملية بيع» (خيارات): آخر بيعة أو مرتجع اتحفظ على الجهاز ده
+  function printLast() {
+    let rc = null;
+    try { rc = JSON.parse(localStorage.getItem(lastKey()) || 'null'); } catch (e) { rc = null; }
+    if (!rc || !Array.isArray(rc.lines)) { flash('مفيش عملية بيع اتحفظت على الجهاز ده لسه', true); return; }
+    ask('متأكد من طباعة آخر عملية بيع؟', () => receiptInfo(false).then((info) => {
+      if (info && window.AgzaReceipt) window.AgzaReceipt.print(rc, info, home); else flash('الإيصال محتاج تحديث البرنامج', true);
+    }));
   }
 
   // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس

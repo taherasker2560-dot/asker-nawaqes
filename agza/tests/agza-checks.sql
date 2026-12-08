@@ -1193,3 +1193,20 @@ select tst.eq((select string_agg((x ->> 'id') || ':' || (x ->> 'sure'), ',' orde
 select tst.eq(jsonb_array_length(ph.pos_subs(1)), 0, 'صنف مالوش اسم علمي: مفيش بدايل');
 reset role;
 rollback;
+
+-- إيصال البيع: «خيارات الطباعة» في «اعدادات فلاى» (المالك بيحفظ)، والبياع بيقرا اللي الإيصال محتاجه بس. في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', s ->> 'receipt_after_cash', s ->> 'receipt_after_credit', s ->> 'receipt_copies', s ->> 'receipt_order', s -> 'receipt_lines')
+               from (select ph.save_settings(ph.settings_get() || '{"receipt_after_cash": true, "receipt_copies": 2, "receipt_order": "abc",
+                       "receipt_lines": ["صيدلية تجربة", "  شارع تجربة  ", "", "شكرا لزيارتكم", "", "سطر زيادة"]}'::jsonb) s) x),
+              'true / false / 2 / abc / ["صيدلية تجربة", "شارع تجربة", "", "شكرا لزيارتكم", ""]', 'خيارات الطباعة اتحفظت: 5 سطور بالظبط بمكانها');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"receipt_order": "random"}'::jsonb)$$, 'ترتيب الأصناف في الإيصال مش معروف', 'ترتيب مش معروف بيترفض');
+select tst.eq((ph.save_settings(ph.settings_get() - 'receipt_lines') -> 'receipt_lines') ->> 3, 'شكرا لزيارتكم', 'حفظ من غير السطور: السطور زي ما هي');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select concat_ws(' / ', r ->> 'after_cash', r ->> 'copies', r ->> 'order', r -> 'lines' ->> 0) from (select ph.receipt_info() r) x),
+              'true / 2 / abc / صيدلية تجربة', 'الكاشير بيقرا اللي الإيصال محتاجه');
+select tst.fails($$select ph.settings_get()$$, '', 'والإعدادات نفسها لأ');
+reset role;
+rollback;

@@ -548,7 +548,17 @@
           '<div class="fl-bstate">' + backupState(s) + '</div></div>' +
         '<div class="fl-pane" data-pane="run" hidden><p class="ag-muted">لسه: أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
         '<div class="fl-pane" data-pane="lang" hidden><p class="ag-muted">أجزا بالعربي، والبلد مصر (الجنيه، وتوقيت القاهرة).</p></div>' +
-        '<div class="fl-pane" data-pane="print" hidden><p class="ag-muted">لسه: الطباعة دلوقتي من شباك الطباعة بتاع الجهاز (Ctrl+P في أي تقرير).</p></div>';
+        // «خيارات الطباعة» زي فارما فلاي: الإيصال بعد الحفظ، عدد النسخ، «كيفية طباعة فاتورة / ايصال المبيعات»، وسطور الإيصال
+        '<div class="fl-pane" data-pane="print" hidden><p class="tl-sub">ايصال المبيعات</p>' +
+          '<label class="fl-check"><input type="checkbox" data-c="receipt_after_cash"' + (s.receipt_after_cash ? ' checked' : '') + off() + '> طباعة ايصال المبيعات النقدية بعد الحفظ</label>' +
+          '<label class="fl-check"><input type="checkbox" data-c="receipt_after_credit"' + (s.receipt_after_credit ? ' checked' : '') + off() + '> طباعة ايصال المبيعات الآجلة بعد الحفظ</label>' +
+          '<div class="fl-row">' + box('عدد النسخ', 'receipt_copies', 'type="number" min="1" max="5" dir="ltr"') +
+          '<label class="sa-f"><span>كيفية طباعة فاتورة / ايصال المبيعات</span><select data-f="receipt_order"' + off() + '>' +
+            [['sale', 'غير مجمعة بترتيب البيع'], ['abc', 'غير مجمعة أبجديًا'], ['abc_grouped', 'مجمعة أبجديًا']].map((o) => '<option value="' + o[0] + '"' + (o[0] === (s.receipt_order || 'sale') ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+          '<p class="tl-sub">سطور الإيصال (اتنين فوق وتلاتة تحت)</p>' +
+          [0, 1, 2, 3, 4].map((i) => '<label class="sa-f"><span>السطر ' + (i + 1) + '</span><input data-line="' + i + '" type="text" dir="auto" autocomplete="off" maxlength="60" placeholder="' +
+            val(i === 0 ? s.pharmacy_name : i === 1 ? [s.address, s.tel].filter(Boolean).join(' · ') : '') + '" value="' + val((s.receipt_lines || [])[i]) + '"' + off() + '></label>').join('') +
+          '<p class="ag-muted">السطر 1 و2 لو فاضيين: اسم المنشأة والعنوان والتليفون. الطابعة بتتختار من شباك الطباعة بتاع الجهاز.</p></div>';
       show(my.pane, false);
       setOff('save', !s.can_edit);
     };
@@ -567,6 +577,9 @@
       p.backup_every_hours = Number(p.backup_every_hours);
       p.backup_keep = Number(ascii(p.backup_keep)) || 8;
       p.backup_dirs = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-dir]'), (x) => x.value.trim()).filter(Boolean);
+      $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
+      p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
+      p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       if (p.pharmacy_name.length < 2) { show('main', false); say('اكتب اسم المنشأة', 'ag-err'); $q('[data-f="pharmacy_name"]').focus(); return; }
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
       my.busy = true;
