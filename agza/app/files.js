@@ -546,7 +546,11 @@
             EVERY.map((h) => '<option value="' + h + '"' + (h === s.backup_every_hours ? ' selected' : '') + '>' + (h ? h + ' ساعة' : 'بالطلب بس (Shift+F9)') + '</option>').join('') + '</select></label>' +
           box('يحتفظ بآخر (نسخة في كل مكان)', 'backup_keep', 'type="number" min="1" max="60" dir="ltr"') + '</div>' +
           '<div class="fl-bstate">' + backupState(s) + '</div></div>' +
-        '<div class="fl-pane" data-pane="run" hidden><p class="ag-muted">لسه: أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
+        // «أقصى نسبة خصم» زي MaximumDiscount في إعدادات فارما فلاي: شاشة البيع بترفض الخصم الأعلى منها (المالك مستثنى)
+        '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
+          '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') + '</div>' +
+          '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل).</p>' +
+          '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
         '<div class="fl-pane" data-pane="lang" hidden><p class="ag-muted">أجزا بالعربي، والبلد مصر (الجنيه، وتوقيت القاهرة).</p></div>' +
         // «خيارات الطباعة» زي فارما فلاي: الإيصال بعد الحفظ، عدد النسخ، «كيفية طباعة فاتورة / ايصال المبيعات»، وسطور الإيصال
         '<div class="fl-pane" data-pane="print" hidden><p class="tl-sub">ايصال المبيعات</p>' +
@@ -580,6 +584,10 @@
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
+      p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
+      if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
+        show('run', false); say(Number(p.max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم رقم بس', 'ag-err'); $q('[data-f="max_discount"]').focus(); return;
+      }
       if (p.pharmacy_name.length < 2) { show('main', false); say('اكتب اسم المنشأة', 'ag-err'); $q('[data-f="pharmacy_name"]').focus(); return; }
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
       my.busy = true;

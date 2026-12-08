@@ -808,6 +808,8 @@
     am.addEventListener('input', () => { touched = true; pc.value = ''; changedFn(); });
     return {
       pc, am, touched: () => touched,
+      // النسبة المكتوبة فوق 100%: فارما فلاي بيرفضها بجملتها
+      over100: () => touched && !!pc.value.trim() && isNum(pc.value) && num(pc.value) > 100,
       // الخصم بالقروش (موجب = خصم، سالب = زيادة)، أو null لو الكتابة غلط
       value() {
         if (!touched) return cents(b.disc);
@@ -898,6 +900,16 @@
     window.addEventListener('dblclick', eat, true);
     setTimeout(() => { window.removeEventListener('click', eat, true); window.removeEventListener('dblclick', eat, true); }, 700);
   }
+  // «أقصى نسبة خصم» (اعدادات فلاى ← خيارات التشغيل، زي MaximumDiscount في فارما فلاي): الجملة لو الخصم أعلى منها، وإلا ''.
+  // الزيادة (بالسالب) مالهاش حد، والمالك مستثنى زي باقي الصلاحيات
+  function overMax(v, how) {
+    const max = rinfo ? Number(rinfo.max_discount) : 0, g = grossC(bill()), s = ui && ui.session;
+    if (!(max > 0) || !(v > 0) || !(g > 0) || (s && s.role === 'owner')) return '';
+    if (v * 100 <= g * max + 0.5) return '';
+    return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
+  }
+  // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
+  const discErr = (d, v, how) => (d && d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : overMax(v, how));
   const QUICK_TIP = '<p class="sa-tip">بالسالب = زيادة على الفاتورة · <kbd dir="ltr">Q W E R</kbd> خصم · <kbd dir="ltr">A S D F</kbd> زيادة · <kbd dir="ltr">Z X</kbd> تقريب لـ5</p>';
   function openDiscount() {
     const b = bill();
@@ -911,6 +923,8 @@
     const ok = () => {
       const v = bar.value();
       if (v == null) { p.err('اكتب أرقام بس'); return; }
+      const er = discErr(d, v, '');
+      if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       close(p);
       b.disc = v / 100;
@@ -964,6 +978,8 @@
     const ok = () => {
       const v = ret ? 0 : bar.value();
       if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
+      const er = !ret && (bar.picked() || d.touched()) && can('sales_discount') ? discErr(d, v, 'cash') : '';   // خصم اتعمل هنا (F2 اتفحص وقتها)
+      if (er) { p.err(er); more(); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
       const due = grossC(b) - v;
       let change = 0;
@@ -1065,6 +1081,8 @@
       if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
       const v = d ? d.value() : 0;
       if (v == null) { p.err('الخصم أرقام بس'); return; }
+      const er = !ret && d.touched() && can('sales_discount') ? discErr(d, v, 'credit') : '';
+      if (er) { p.err(er); return; }
       if (!ret && v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       if (d && d.touched() && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
       const due = ret ? grossC(b) : grossC(b) - v;
@@ -1116,9 +1134,8 @@
       findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; worth(); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
     }
   }
-  // «مذكرة» (M): بتتحفظ مع الفاتورة
+  // «مذكرة» (M): بتتحفظ مع الفاتورة، بيع أو مرتجع (زي xMemo في فارما فلاي)
   function openMemo() {
-    if (kind === 'return') { flash('المذكرة على المرتجع لسه', true); return; }
     const b = bill();
     const p = popup('memo', 'مذكرة', '<div class="mic-row"><label class="sa-f"><span>اكتب المذكرة (بتتحفظ مع الفاتورة)</span><textarea data-t rows="4" maxlength="300" dir="auto">' + esc(b.note) + '</textarea></label>' +
       M.dictate('.sa-pop[data-name="memo"] textarea', 'قول المذكرة') + '</div>' + acts('موافق (Enter)'));
@@ -1348,6 +1365,7 @@
       path = '/rpc/post_sale_return';
       body = { client_uuid: b.uuid, refund: opt.how === 'credit' ? 'credit' : 'cash', lines };
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      if (b.note) body.note = b.note;
     }
     if (opt.how === 'cash' && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)

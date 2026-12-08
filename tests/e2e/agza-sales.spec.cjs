@@ -35,12 +35,15 @@ function fakeBooks(){
       // كاشير ممنوع من الآجل والخصم والإلغاء والبيع من غير رصيد (برنامج المستخدمين)، والنقدي مسموح
       if(body.username==='demo.cashier'&&body.password==='test-pass-2')return json(200,{token:'tok-2',name:'كاشير تجربة',role:'cashier',
         perms:{sell_credit:false,sales_discount:false,cancel_sales:false,sell_zero_stock:false,save_sales:false}});
+      // صيدلي كل حاجة مسموحاله: «أقصى نسبة خصم» بتتطبق عليه (المالك مستثنى)
+      if(body.username==='demo.pharm'&&body.password==='test-pass-3')return json(200,{token:'tok-3',name:'صيدلي تجربة',role:'pharmacist',perms:{}});
       return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
     }
-    if(auth!=='Bearer tok-1'&&auth!=='Bearer tok-2')return json(401,{message:'JWT'});
-    // خيارات الطباعة (ph.receipt_info): إيصال النقدي بعد الحفظ بنسختين، والآجل لأ؛ السطر 1 و2 فاضيين = اسم المنشأة والعنوان
+    if(!['Bearer tok-1','Bearer tok-2','Bearer tok-3'].includes(auth))return json(401,{message:'JWT'});
+    // خيارات الطباعة (ph.receipt_info): إيصال النقدي بعد الحفظ بنسختين، والآجل لأ؛ السطر 1 و2 فاضيين = اسم المنشأة والعنوان.
+    // وأقصى نسبة خصم 10%
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
-      lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale'});
+      lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10});
     // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
     if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
@@ -380,11 +383,14 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مرتجعات/);
     await code('201');await nRows(1);assert.equal(await page.$('.sa-pop'),null,'المرتجع مابيسألش عن الصلاحية');
     await page.keyboard.press('F2');await msgHas(/مفيش خصم على المرتجع/);
+    // «مذكرة» (M) على المرتجع زي البيع: بتتبعت مع الحفظ
+    await page.keyboard.press('KeyM');await pop('memo');await page.keyboard.type('مرتجع تجربة');await page.keyboard.press('Enter');await noPop();
     await page.keyboard.press('KeyC');await pop('cash');
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'30.00');assert.equal(await page.$('[data-paid]'),null);
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 30\.00/);
     assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0}]);assert.equal(db.returns[0].refund,'cash');
+    assert.equal(db.returns[0].note,'مرتجع تجربة','مذكرة المرتجع اتبعتت');
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
     await page.setViewportSize({width:412,height:860});
@@ -443,6 +449,38 @@ function fakeBooks(){
     await pg2.keyboard.press('KeyW');await pg2.keyboard.press('Enter');await pg2.waitForFunction(()=>/غير مصرح لك بعمل خصم/.test(document.querySelector('.sa-pop[data-name="cash"] .sa-err').textContent));
     await pg2.keyboard.press('Escape');await noPop2();
     await ctx2.close();
+
+    // صيدلي مسموحله الخصم و«أقصى نسبة خصم» 10% (اعدادات فلاى ← خيارات التشغيل): F2 وشباك النقدي بيرفضوا الأعلى، وفوق 100% جملتها
+    const ctx3=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx3.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const pg3=await ctx3.newPage();pg3.on('pageerror',e=>errs.push(e.message));
+    const err3=(name,re)=>pg3.waitForFunction(([n,s])=>new RegExp(s).test(document.querySelector(`.sa-pop[data-name="${n}"] .sa-err`).textContent),[name,re.source]);
+    await pg3.goto(base+'agza.html');await pg3.waitForSelector('#login:not(.hidden)');
+    await pg3.fill('#loginUser','demo.pharm');await pg3.fill('#loginPass','test-pass-3');await pg3.click('#loginForm button[type=submit]');
+    await pg3.waitForSelector('#app:not(.hidden)');
+    await pg3.keyboard.press('Control+KeyS');await pg3.waitForSelector('#saCode');
+    await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    await pg3.keyboard.press('F2');await pg3.waitForSelector('.sa-pop[data-name="disc"]');
+    await pg3.keyboard.type('20');await pg3.keyboard.press('Enter');
+    await err3('disc',/نسبة الخصم اعلى من الخصم المسموح \(10%\): يجب تقليل نسبة الخصم/);
+    await pg3.fill('.sa-pop[data-name="disc"] [data-pc]','150');await pg3.keyboard.press('Enter');
+    await err3('disc',/لا يمكن ادخال نسبة خصم اكبر من 100%/);
+    await pg3.fill('.sa-pop[data-name="disc"] [data-pc]','5');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    // النقدي: «خصم 2» (E) على 11.00 = 18% ← مرفوض بجملة النقدي، و«خصم 1» (W) = 9% ← بيتحفظ
+    await pg3.keyboard.press('KeyC');await pg3.waitForSelector('.sa-pop[data-name="cash"]');
+    await pg3.keyboard.press('KeyE');await pg3.keyboard.press('Enter');
+    await err3('cash',/اعلى من الخصم المسموح على المبيعات النقدية \(10%\)/);
+    if(shots)await pg3.screenshot({path:path.join(shots,'agza-sales-maxdisc-1366.png')});
+    const nSales=db.sales.length;
+    await pg3.keyboard.press('KeyW');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await pg3.waitForFunction(n=>/اتحفظت: فاتورة رقم S-/.test(document.querySelector('.sa-msg').textContent),nSales);
+    assert.equal(db.sales.length,nSales+1);assert.equal(db.sales[nSales].discount,1,'«خصم 1» اتحفظ');
+    await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes');

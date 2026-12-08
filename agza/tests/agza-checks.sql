@@ -1210,3 +1210,28 @@ select tst.eq((select concat_ws(' / ', r ->> 'after_cash', r ->> 'copies', r ->>
 select tst.fails($$select ph.settings_get()$$, '', 'والإعدادات نفسها لأ');
 reset role;
 rollback;
+
+-- الدفعة 6: «مذكرة» على المرتجع (بتتحفظ وبتبان في المتابعة)، و«أقصى نسبة خصم» في الإعدادات والبياع بيقراها. في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- (كل نداء في جملة لوحده: المتابعة stable فمابتشوفش اللي اتكتب في نفس الجملة)
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000f6","refund":"cash",
+                 "note":"  العميل رجّعها مقفولة  ","lines":[{"item_id":500,"packs":1}]}') ->> 'repeat')::boolean, false, 'مرتجع بمذكرة');
+select tst.eq(ph.sale_follow_detail('return', (select (x ->> 'id')::bigint from jsonb_array_elements(ph.sales_follow('{"kind":"return"}') -> 'rows') x
+                                               order by (x ->> 'id')::bigint desc limit 1)) ->> 'note',
+              'العميل رجّعها مقفولة', 'مذكرة المرتجع اتحفظت من غير المسافات وبتبان في المتابعة');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000f7","refund":"cash","note":"   ","lines":[{"item_id":500,"packs":1}]}') ->> 'repeat')::boolean,
+              false, 'مذكرة فاضية = من غير مذكرة');
+reset role;
+select tst.eq((select r.note from ph.sale_returns r where r.client_uuid = '22222222-0000-0000-0000-0000000000f7'), null::text, 'والعمود فاضي');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.save_settings(ph.settings_get() || '{"max_discount": "12.5"}'::jsonb) ->> 'max_discount')::numeric, 12.5::numeric, 'أقصى نسبة خصم اتحفظت');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"max_discount": 150}'::jsonb)$$, 'لا يمكن ادخال نسبة خصم اكبر من 100%', 'أكتر من 100% بيترفض');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((ph.receipt_info() ->> 'max_discount')::numeric, 12.5::numeric, 'الكاشير بيقرا الحد مع الإيصال');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"max_discount": ""}'::jsonb) ->> 'max_discount', null::text, 'فاضي = مفيش حد');
+reset role;
+rollback;
