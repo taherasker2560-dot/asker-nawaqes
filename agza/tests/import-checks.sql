@@ -16,6 +16,8 @@ select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock
 select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items where id = 1259), 't / 2.00', 'والبنادول اتعلّم');
 create temp table groups_result as select ph.import_item_groups() as s;
 select tst.eq((select s::text from groups_result), '{"sub": 3, "main": 2, "items_main": 2}', 'التصنيفات: 2 أساسي و3 فرعي');
+create temp table tools_result as select ph.import_tools() as s;
+select tst.eq((select s::text from tools_result), '{"notes": 2, "phones": 2, "tasks_open": 2, "reorder_notes": 1}', 'أدوات: مذكرتين، مهمتين مفتوحين، اسمين');
 select tst.eq((select string_agg(c.no || ':' || c.name_ar, ' | ' order by c.no) from ph.categories c), '5:Antibiotic | 7:Pain | 9:فئة فاضية', 'كل فئة برقمها، والفاضية كمان');
 select tst.eq((select concat_ws(' / ', m.no, i.buy_discount, i.buy_extra_discount, i.buy_tax) from ph.items i join ph.main_categories m on m.id = i.main_category_id where i.id = 1259),
               '1 / 25.00 / 2.00 / 0.50', 'البنادول تحت نوعه وبخصم كارته');
@@ -198,6 +200,25 @@ select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ول�
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
+select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');
+-- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
+select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
+              'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'body', coalesce(x ->> 'item', '-')), ' | ' order by n) from jsonb_array_elements(ph.task_list()) with ordinality e (x, n)),
+              'Expiry logic error for [GONE]:- | Negative sales for [PANADOL]:1259', 'قائمة المهام: الصنف المعروف بس');
+select tst.eq((select concat_ws(' / ', p ->> 'name', p #>> '{numbers,0,tel}', p #>> '{numbers,1,tel}') from jsonb_array_elements(ph.phone_list() -> 'people') p where p ->> 'no' = '1'),
+              'عم تجربة / 01000000001 / 0400000002', 'دليل التليفونات');
+begin;
+select tst.eq(jsonb_array_length(ph.note_save('shift', null, 'جديدة') -> 'list'), 3, 'اضافة مذكرة');
+select tst.fails($$select ph.note_save('shift', null, '  ')$$, 'اكتب المذكرة', 'المذكرة الفاضية لأ');
+select tst.eq(jsonb_array_length(ph.note_delete((select (x ->> 'id')::bigint from jsonb_array_elements(ph.note_list('shift')) x where x ->> 'body' = 'جديدة'))), 2, 'ومسحها');
+select tst.eq(ph.task_done_all((select max((x ->> 'id')::bigint) from jsonb_array_elements(ph.task_list()) x)), 2, '«انهاء الكل»');
+select tst.eq(jsonb_array_length(ph.task_list()), 0, 'مفيش مهام مفتوحة');
+select tst.eq((select concat_ws(' / ', p ->> 'no', p ->> 'name', jsonb_array_length(p -> 'numbers'), p #>> '{numbers,0,tel}')
+               from ph.phone_save(null, 'اسم جديد', '[{"kind":null,"tel":" 0100 "},{"kind":null,"tel":""}]') r, jsonb_array_elements(r #> '{list,people}') p
+               where p ->> 'id' = r ->> 'id'), '3 / اسم جديد / 1 / 0100', 'اسم جديد في الدليل، والسطر الفاضي مايتسجلش');
+select tst.eq((select jsonb_array_length(ph.phone_delete((p ->> 'id')::integer) -> 'people') from jsonb_array_elements(ph.phone_list() -> 'people') p where p ->> 'no' = '2'), 2, 'وحذف اسم');
+rollback;
 select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.cash_accounts_list()) x where x ->> 'name' = 'درج 1'), null, 'و«حسابات الأموال» مابتعرضهاش');
 select tst.eq((select string_agg(x ->> 'no', ',' order by x ->> 'no') from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where legacy_id = 'C1')) -> 'rows') x),
               '1006,1007', '«تصفية مبيعات أجلة»: فواتير العميل اللي لسه (1002 اتحصلت في فارما فلاي)');

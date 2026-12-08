@@ -144,3 +144,14 @@ insert into stage.main_categories (code, name, active) values (1, 'غير مخص
 insert into stage.categories (code, name, active) values (5, 'Antibiotic', true), (7, 'Pain', true), (9, 'فئة فاضية', true), (11, 'x', true);
 update stage.items set main_category_code = 1, buy_discount = 25, buy_extra_discount = 2, buy_tax = 0.5 where code = 1259;
 update stage.items set main_category_code = 2 where code = 1060;
+-- قايمة «أدوات» (ph.import_tools): مذكرتين وواحدة فاضية، مهمتين مفتوحين (واحدة على صنف مش في الدفتر) وواحدة خلصت،
+-- واسمين في الدليل (واحد من غير رقم) واسم قصير مايتنقلش
+insert into stage.notes (kind, code, body, at) values ('shift', 1, 'مذكرة تجربة', '2026-10-01 10:00'), ('shift', 2, 'مذكرة أحدث', '2026-11-01 10:00'),
+  ('shift', 3, '   ', null), ('reorder', 1, 'اطلب بدري', null);
+insert into stage.tasks (code, body, done, operation, item_code, started_at, ended_at) values
+  (1, 'Negative sales for [PANADOL]', false, 5, 1259, '2026-11-01 10:00', null),
+  (2, 'Expiry logic error for [GONE]', false, 2, 987654, '2026-11-02 10:00', null),
+  (3, 'مهمة خلصت', true, 1, null, '2026-10-01 10:00', '2026-10-02 10:00');
+insert into stage.phone_kinds (code, name) values (1, 'mob'), (2, 'tel');
+insert into stage.phone_people (code, name) values (1, 'عم تجربة'), (2, 'من غير رقم'), (3, 'x');
+insert into stage.phone_numbers (person_code, kind_code, tel) values (1, 1, '01000000001'), (1, 2, '0400000002'), (3, 1, '01000000003');

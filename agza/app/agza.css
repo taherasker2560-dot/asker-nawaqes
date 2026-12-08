@@ -861,3 +861,25 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .cu-prices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cu-side { flex: none; }
 }
+
+/* قايمة «أدوات» (tools.js) */
+.ag-win[data-kind="notes"], .ag-win[data-kind="reorder-notes"], .ag-win[data-kind="tasks"] { max-width: 640px; }
+.tl-list { max-height: max(260px, calc(100vh - 330px)); }
+.tl-list tbody tr { cursor: pointer; }
+.tl-list:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.tl-notes .tl-list td { padding: 11px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tl-tasks .tl-list th, .tl-tasks .tl-list td { text-align: left; }
+.tl-tasks .tl-list td { vertical-align: middle; overflow-wrap: anywhere; }
+.tl-tasks .tl-box { width: 40px; text-align: center; }
+.tl-tasks .tl-box input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.tl-tasks tr.done td span { text-decoration: line-through; color: var(--muted); }
+.tl-new i { color: var(--muted); }
+.tl-count { margin: 6px 2px 0; font-size: 13px; }
+.tl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tl-gap { margin-inline-start: auto; }
+.tl-sub { margin: 10px 2px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tl-tel { display: flex; gap: 8px; margin-bottom: 6px; }
+.tl-tel select, .tl-tel input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
+.tl-tel select { flex: 0 0 96px; }
+.tl-tel input { flex: 1; min-width: 0; }
+.tl-tels td a { color: var(--accent-ink); font-weight: 700; text-decoration: none; }
