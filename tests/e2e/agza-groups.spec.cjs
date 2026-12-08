@@ -169,6 +169,9 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.st-list tbody tr[data-k]',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim()))),
       [['المخزن الرئيسي افتراضى','1','مخزن عادى'],['مخزن الهالك','2','منتهى الصلاحية']]);
     assert.equal(await page.isDisabled('[data-act="del"]'),true,'الافتراضى مايتحذفش');
+    await page.fill('#stFind','هالك');
+    assert.deepEqual(await page.$$eval('.st-list tbody tr[data-k] td:first-child',c=>c.map(x=>x.textContent)),['مخزن الهالك'],'البحث بجزء من الاسم');
+    await page.fill('#stFind','');
     assert.equal(await page.isDisabled('[data-act="move"]'),true);
     await page.click('[data-act="add"]');await page.keyboard.type('مخزن جديد');await page.keyboard.press('Enter');
     await msg('#stMsg','اتحفظ');

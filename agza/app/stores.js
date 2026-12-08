@@ -16,7 +16,13 @@
   const fail = (e) => { if (e && e.message !== '401') say(e.message || String(e), 'ag-err'); };
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const here = () => (st.list || [])[st.sel] || null;
+  // «اكتب جزء من الاسم المراد البحث عنه» زي فارما فلاي
+  const rows = () => {
+    const q = (($q('#stFind') || {}).value || '').trim(), F = window.AskerFuzzy;
+    const fold = (s) => (F ? F.fold(String(s || '')) : String(s || '').toLowerCase());
+    return q ? (st.list || []).filter((r) => fold(r.name).indexOf(fold(q)) >= 0) : (st.list || []);
+  };
+  const here = () => rows()[st.sel] || null;
 
   function html() {
     const b = (act, label, key) => '<button type="button" class="it-btn" data-act="' + act + '">' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
@@ -24,15 +30,20 @@
       '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') + b('def', 'جعل كافتراضى') +
         b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + '<button type="button" class="it-btn" data-act="move" disabled title="لسه">تحويل بضائع المخزن الى آخر</button>' +
         b('value', 'تقرير قيمة المخزون') + b('exit', 'خروج', 'Esc') + '</div>' +
-        '<div class="sc-main"><div class="sa-list sc-list st-list"><table><thead><tr><th>اسم المخزن</th><th class="sc-id">ID</th><th>نوع المخزن</th></tr></thead><tbody></tbody></table></div></div></div>' +
+        '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="stFind" type="search" dir="auto" autocomplete="off"></label>' +
+          window.AgzaMedia.mic('#stFind', 'قول اسم المخزن') + '</div><div class="sa-list sc-list st-list"><table><thead><tr><th>اسم المخزن</th><th class="sc-id">ID</th><th>نوع المخزن</th></tr></thead><tbody></tbody></table></div></div></div>' +
       '<p id="stMsg" class="sa-msg" role="status"></p><div class="sa-pops"></div></div>';
   }
   function render(keepId) {
     const body = $q('.st-list tbody');
     if (!body) return;
-    if (keepId != null) { const k = (st.list || []).findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
-    st.sel = clamp(st.sel, 0, Math.max(0, (st.list || []).length - 1));
-    body.innerHTML = (st.list || []).map((r, i) => '<tr data-k="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '><td dir="auto">' + esc(r.name) + (r.default ? ' <span class="st-def">افتراضى</span>' : '') +
+    // مخزن اتضاف أو اتعدل والبحث مخبّيه: البحث بيتفضى عشان يبان
+    const find = $q('#stFind');
+    if (keepId != null && find && !rows().some((r) => r.id === keepId)) find.value = '';
+    const list = rows();
+    if (keepId != null) { const k = list.findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
+    st.sel = clamp(st.sel, 0, Math.max(0, list.length - 1));
+    body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '><td dir="auto">' + esc(r.name) + (r.default ? ' <span class="st-def">افتراضى</span>' : '') +
       '</td><td dir="ltr">' + esc(r.no) + '</td><td>' + (r.expired ? 'منتهى الصلاحية' : 'مخزن عادى') + '</td></tr>').join('') ||
       '<tr><td colspan="3" class="sc-empty">' + (st.list ? 'مفيش مخازن' : 'بجيب المخازن…') + '</td></tr>';
     const row = here(), set = (a, off) => { const x = $q('[data-act="' + a + '"]'); if (x) x.disabled = off; };
@@ -145,6 +156,7 @@
       const tr = e.target.closest('.st-list tr[data-k]');
       if (tr) { st.sel = Number(tr.getAttribute('data-k')); say(''); render(); home(); }
     });
+    $q('#stFind').addEventListener('input', () => { st.sel = 0; say(''); render(); });
     render();
     home();
     const mineNow = st;
@@ -165,6 +177,6 @@
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { stop(); st.sel = clamp(st.sel + step, 0, Math.max(0, (st.list || []).length - 1)); say(''); render(); }
+    if (step) { stop(); st.sel = clamp(st.sel + step, 0, Math.max(0, rows().length - 1)); say(''); render(); }
   }, true);
 })();
