@@ -413,13 +413,17 @@
       if (tr && !st.edit) { st.sel = Number(tr.getAttribute('data-i')); startEdit(null); }
     });
     const d = loadDraft();
+    // «جرد الصنف [F6]» من برنامج الأصناف: النتيجة على الصنف ده لوحده على طول
+    const one = window.AgzaCountItem;
+    window.AgzaCountItem = null;
+    const goOne = () => { if (one && one.name) loadSheet({ from: one.name, to: one.name }, 'جرد الصنف «' + one.name + '»: اكتب «الكمية بعد» واضغط «تعديل الكمية»'); };
     draw();
     if (d) {
       ask('فيه جرد اتكتب فيه ' + Object.keys(d.after).length + ' صنف ولسه ماتعدلش. تكمّله؟', () => {
         st.since = d.since || ''; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
         loadSheet(d.range || null, 'رجّعت ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم قبل كده');
-      }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } });
-    }
+      }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } goOne(); });
+    } else goOne();
   }
   window.AgzaScreens.stockcount = open;
 
