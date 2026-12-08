@@ -25,6 +25,7 @@ function fakeBooks(){
     contents:[{master_item_id:105,item_id:101,qty_units:3}],
     moves:[{item_id:101,business_day:'2026-12-05',doc_type:'sale',qty_units:-2,balance_after:9,at:'2026-12-05T10:00:00',no:'S-17',party:'عميل تجربة'},
            {item_id:101,business_day:'2026-12-04',doc_type:'purchase',qty_units:11,balance_after:11,at:'2026-12-04T09:00:00',no:'P-4',party:'DEMO SUPPLIER'}],
+    sci:[{id:1001,name:'Paracetamol'},{id:1002,name:'Pseudoephedrine'},{id:1003,name:'Chlorpheniramine'}],itemSci:[{sci_id:1001,item_id:101,concentration:500}],sciCalls:[],
     prices:[],writes:[],calls:[],nextId:1000000};
   const listRow=i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.public_price,pack_parts:i.pack_parts,onhand_units:i.onhand_units,
     category:(db.cats.find(c=>c.id===i.category_id)||{}).name_ar||null,active:i.active});
@@ -93,6 +94,11 @@ function fakeBooks(){
     if(p==='/rpc/item_moves')return json(200,db.moves.filter(x=>x.item_id===body.p_item).sort((a,b)=>b.at.localeCompare(a.at)).map(x=>({at:x.at.replace('T',' ').slice(0,16),day:x.business_day,
       type:x.doc_type,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
     if(p==='/rpc/item_purchases')return json(200,body.p_item===101?[{no:'P-4',doc_no:'INV-77',date:'2026-12-04',supplier:'DEMO SUPPLIER',packs:5,bonus:1,price:42.5,cost:30.6,net_cost:25.5,discount:40,expiry:'2027-08-31'}]:[]);
+    // «المواد الفعالة» (ph.sci_list / item_sci / ph.sci_item_set)
+    if(p==='/rpc/sci_list')return json(200,db.sci.map(s=>({id:s.id,name:s.name,n:db.itemSci.filter(x=>x.sci_id===s.id).length})));
+    if(p==='/item_sci')return json(200,db.itemSci.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).map(x=>({sci_id:x.sci_id,concentration:x.concentration})));
+    if(p==='/rpc/sci_item_set'){db.sciCalls.push(body);const iid=Number(body.p_item);db.itemSci=db.itemSci.filter(x=>!(x.sci_id===body.p_sci&&x.item_id===iid));
+      if(!body.p_remove)db.itemSci.push({sci_id:body.p_sci,item_id:iid,concentration:body.p_concentration});return json(200,[])}
     if(p==='/price_changes')return json(200,db.prices.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).reverse().slice(0,1));
     return json(404,{message:'not here: '+p});
   }
@@ -254,6 +260,31 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-buys-1366.png')});
     await page.keyboard.press('Escape');assert.equal(await page.isVisible('.it-buys'),false);
 
+    // «المواد الفعالة» (خيارات F4) زي فارما فلاي: الموجود، اضافة بجزء من الاسم + التركيز (لازم)، نفس الاسم مرتين، والغاء بسؤال
+    await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
+    const sciRows=()=>page.$$eval('.it-sci tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent)));
+    const sciMsg=re=>page.waitForFunction(r=>new RegExp(r).test(document.querySelector('.it-scimsg').textContent),re.source);
+    assert.deepEqual(await sciRows(),[['Paracetamol','500']]);
+    assert.equal(await page.getAttribute('.it-scifind','placeholder'),'اكتب جزء من الاسم المراد البحث عنه');
+    await page.keyboard.type('ephed');await page.waitForSelector('.it-scifound:not([hidden]) tr');
+    await page.keyboard.press('Enter');                     // الاسم اتختار ← خانة التركيز
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('it-sciconc')),true);
+    await page.keyboard.press('Enter');await sciMsg(/يجب ادخال قيمة للتركيز/);assert.equal(db.sciCalls.length,0);
+    await page.keyboard.type('30');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelectorAll('.it-sci tbody tr[data-i]').length===2);
+    assert.deepEqual(await sciRows(),[['Paracetamol','500'],['Pseudoephedrine','30']]);
+    assert.deepEqual(db.sciCalls.at(-1),{p_sci:1002,p_item:'101',p_concentration:30});
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-actives-1366.png')});
+    await page.keyboard.type('para');await page.waitForSelector('.it-scifound:not([hidden]) tr');
+    await page.fill('.it-sciconc','250');await page.focus('.it-sciconc');await page.keyboard.press('Enter');
+    await sciMsg(/الاسم العلمى المختار تمت اضافته من قبل لهذا الصنف/);assert.equal(db.sciCalls.length,1);
+    await page.click('.it-sci tbody tr[data-i="1"]');await page.keyboard.press('Delete');
+    await page.waitForSelector('.it-subask .it-ask');assert.match(await page.textContent('.it-subask'),/متأكد من الغاء «Pseudoephedrine»/);
+    await page.click('.it-subask [data-ask="yes"]');
+    await page.waitForFunction(()=>document.querySelectorAll('.it-sci tbody tr[data-i]').length===1);
+    assert.deepEqual(db.sciCalls.at(-1),{p_sci:1002,p_item:'101',p_remove:true});
+    await page.keyboard.press('Escape');assert.equal(await page.isVisible('.it-sci'),false);assert.equal(await page.isVisible('.it-card [data-f="name_en"]'),true);
+
     // التاب الرابع: المكونات (الصنف ده عادي)
     await page.keyboard.press('F5');
     assert.match(await page.textContent('#itParts'),/ماله مكونات/);
@@ -382,9 +413,17 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'الكارت: مفيش سحب للجنب: '+sw);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-card-412.png')});
+    // «المواد الفعالة» و«حركة الصنف» على الموبايل: الشباك جوه الشاشة (الجدول العريض بيتسحب جوه مربعه)
+    await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'المواد الفعالة: مفيش سحب للجنب: '+sw);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-actives-412.png')});
+    await page.keyboard.press('Escape');await page.keyboard.press('F8');await page.waitForSelector('.it-moves');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'حركة الصنف: مفيش سحب للجنب: '+sw);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-moves-412.png')});
+    await page.keyboard.press('Escape');
 
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, parts, delete');
+    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts, delete');
   }catch(e){console.error('FAIL: agza items\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();

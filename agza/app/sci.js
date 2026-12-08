@@ -143,9 +143,11 @@
     const put = (item, remove) => {
       if (st.busy) return;
       const c = ascii(conc ? conc.value : '').trim().replace(',', '.');
-      if (!remove && c && !(Number(c) > 0)) { err('التركيز رقم أكبر من صفر'); conc.focus(); return; }
+      // زي فارما فلاي: التركيز لازم، ونفس الصنف مرتين تحت نفس الاسم بيترفض
+      if (!remove && !(Number(c) > 0)) { err(c ? 'التركيز رقم أكبر من صفر' : 'يجب ادخال قيمة للتركيز'); conc.focus(); return; }
+      if (!remove && rows.some((r) => String(r.id) === String(item))) { err('الاسم العلمى المختار تمت اضافته من قبل لهذا الصنف (لتغيير التركيز: شيله [Del] وضيفه تاني)'); return; }
       st.busy = true; err('');
-      rpc('sci_item_set', remove ? { p_sci: row.id, p_item: String(item), p_remove: true } : { p_sci: row.id, p_item: String(item), p_concentration: c ? Number(c) : null })
+      rpc('sci_item_set', remove ? { p_sci: row.id, p_item: String(item), p_remove: true } : { p_sci: row.id, p_item: String(item), p_concentration: Number(c) })
         .then((list) => {
           st.busy = false; load(list);
           if (!remove) { find.value = ''; conc.value = ''; found = []; drawFound(); at = Math.max(0, rows.findIndex((r) => String(r.id) === String(item))); draw(); find.focus(); }

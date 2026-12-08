@@ -184,7 +184,14 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-moves td, .it-moves th { white-space: nowrap; }
 /* «كارت الصنف لـــ…» [F8] و«حركة مشتريات هذا الصنف» [F9]: أعمدة فارما فلاي كلها، فالشباك أعرض */
 .it-card.it-wide { max-width: 1240px; }
-.it-sub .it-gridwrap { direction: ltr; }   /* السحب بالعرض يبدأ من أول عمود (الجدول من الشمال) */
+.it-sub .it-gridwrap { direction: ltr; }
+/* «المواد الفعالة» في كارت الصنف */
+.it-sciadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 12px; }
+.it-sciadd .it-f { margin: 0; }
+.it-sciadd .it-sciconc { width: 110px; }
+.it-scifound { margin-top: 6px; max-height: 30vh; }
+.it-scifound tbody tr, .it-sci tbody tr { cursor: pointer; }
+.it-sci td:last-child, .it-scifound td:last-child { width: 1%; white-space: nowrap; }   /* السحب بالعرض يبدأ من أول عمود (الجدول من الشمال) */
 .it-moves td, .it-moves th, .it-buys td, .it-buys th { padding-left: 8px; padding-right: 8px; font-size: 13px; }
 .it-buys td, .it-buys th { white-space: nowrap; }
 .it-buys td small { display: block; color: var(--muted); font-size: 11px; }
@@ -192,6 +199,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .it-idrow { flex-direction: column; gap: 0; }
   .it-code { flex: none; }
   .it-cardwrap { padding: 8px; }
+  .it-sciadd .it-grow { flex-basis: 100%; }   /* المواد الفعالة: خانة البحث سطر لوحدها على الموبايل */
   .it-card { padding: 12px 12px 14px; }
   .it-tab { padding: 6px 9px; font-size: 13px; }
   .it-tab kbd { display: none; }
