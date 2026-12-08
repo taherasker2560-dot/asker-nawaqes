@@ -130,7 +130,7 @@
     return '<section class="sa-g' + (ret ? ' ret' : '') + '" data-k="' + g.k + '" data-b="' + g.i + '" data-pos="bill-' + g.k + g.i + '" style="--i:' + (SLOT0[g.k] + g.i) + '" aria-label="' + esc(name) + '">' +
       '<div class="ag-win-bar"><b>' + esc(name) + '</b></div><div class="sa-g-body">' +
       '<div class="sa-head"><h2 class="sa-h">' + (ret ? 'مرتجعات' : 'مبيعات') + '</h2><span class="sa-title">' + (ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات') + '</span><span class="sa-bill">' + info.join('<i>·</i>') + '</span></div>' +
-      '<div class="sa-grid"><table><colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-t"></colgroup>' +
+      '<div class="sa-grid"><table dir="ltr"><colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-t"></colgroup>' +
         '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>المجموع</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="sa-g-foot"><span>دوس على الشباك عشان تشتغل فيه</span><div class="sa-total"><small>' + (ret ? 'إجمالي المرتجع' : 'الإجمالي') + '</small><strong dir="ltr">' + n2(due) + '</strong></div></div>' +
       '</div></section>';
@@ -176,11 +176,14 @@
   const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'sales' || w.getAttribute('data-kind') === 'returns'); };
   const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
   const codeBox = () => $q('#saCode');
+  // ترتيب شاشة فارما فلاي (طلبه 2026-12-08: «هيئة الفاتورة بتاعت البيع»، «من الشمال لليمين»): «مبيعات» فوق على الشمال، الجدول من الشمال
+  // لليمين (م على الشمال والمجموع على اليمين)، وتحته شريط + − * /، وتحت على الشمال مربع الصنف و«انهاء» و«خيارات»، وعلى اليمين ضريبة القيمة
+  // المضافة والإجمالي الكبير، وآخر سطر المفاتيح من الشمال: C R S M F2 Shift+X
   function html() {
     const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
-    return '<div class="sa">' +
+    return '<div class="sa sa-pos">' +
       '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
-      '<div class="sa-grid"><table>' +
+      '<div class="sa-grid"><table dir="ltr">' +
         '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
         '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th class="sa-x">خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody>' +
@@ -188,7 +191,10 @@
       '</table></div>' +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-hints">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div>' +
-      '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
+      '<div class="sa-under"><div class="sa-lead"><div class="sa-info"></div>' +
+          '<div class="sa-btns"><button type="button" class="it-btn it-soft" data-end>انهاء</button><button type="button" class="it-btn it-soft" data-opts>خيارات</button></div></div>' +
+        '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
+          '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
       '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('S', 'S', 'حفظ') +
         k('M', 'M', 'مذكرة') + k('F2', 'F2', 'خصم') + k('X', 'Shift+X', 'إلغاء العملية') + '</div>' +
       '<div class="sa-pops"></div></div>';
@@ -282,6 +288,8 @@
   function onClick(e) {
     if (e.target.closest('.sa-shade')) return;
     if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
+    if (e.target.closest('[data-end]')) { ui.closeWindow(); return; }   // «انهاء»: الشاشة بتتقفل والفواتير المفتوحة بتفضل لحد ما ترجع
+    if (e.target.closest('[data-opts]')) { openOptions(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
       const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
@@ -642,7 +650,7 @@
   // خانتين الخصم (F2، وجوه شباك الآجل): نسبة أو قيمة، واللي يتكتب في واحدة يفضّي التانية. بالسالب = «زيادة» زي فارما فلاي
   const discFields = (b) => '<div class="sa-two">' + numField('نسبة الخصم', 'data-pc', '') + numField('الخصم بالقيمة', 'data-am', b.disc ? n2(cents(b.disc)) : '') + '</div>';
   function discBind(p, b, changedFn) {
-    const pc = p.q('[data-pc]'), am = p.q('[data-am]');
+    const pc = p.q('[data-pc]'), am = p.q('[data-am]'), first = am.value;
     let touched = false;
     pc.addEventListener('input', () => { touched = true; am.value = ''; changedFn(); });
     am.addEventListener('input', () => { touched = true; pc.value = ''; changedFn(); });
@@ -653,69 +661,184 @@
         if (!touched) return cents(b.disc);
         if (pc.value.trim()) return isNum(pc.value) ? Math.round(grossC(b) * num(pc.value) / 100) : null;
         return isNum(am.value) ? cents(num(am.value)) : null;
+      },
+      // الخانتين زي ما كانوا لما الشباك اتفتح (زرار اتداس بيرجّع اللي اتكتب)
+      reset() { touched = false; pc.value = ''; am.value = first; }
+    };
+  }
+  // الأزرار السريعة (زي كاشير السيستم #517؛ طلبه 2026-12-08: «إضافة نص وإضافة جنيه وإضافة 2 جنيه وخصم نص وخصم 2 جنيه وخصم جنيه»):
+  // «خصم» ½ 1 2 3 و«زوّد» ½ 1 2 3، و«تقريب لـ5» لتحت ولفوق. المفاتيح بمكان الحرف على الكيبورد (فالعربي شغال)، ومش أرقام عشان الأرقام
+  // بتتكتب في الخانات: الصف اللي فوق = خصم، الصف الأوسط = زيادة، Z وX = التقريب. القيمة بالقروش: موجب = خصم، سالب = زيادة
+  const QUICK = [['KeyQ', 'Q', 50], ['KeyW', 'W', 100], ['KeyE', 'E', 200], ['KeyR', 'R', 300], ['KeyA', 'A', -50], ['KeyS', 'S', -100], ['KeyD', 'D', -200], ['KeyF', 'F', -300]];
+  const frac = (c) => (c === 50 ? '½' : String(c / 100));
+  const quickHtml = () => '<div class="sa-quick">' + [1, -1].map((sg) => '<div>' + QUICK.filter((q) => Math.sign(q[2]) === sg).map(([, k, c]) =>
+    '<button type="button" data-quick="' + c + '"><span>' + (sg > 0 ? 'خصم' : 'زوّد') + '</span> <b dir="ltr">' + frac(Math.abs(c)) + '</b><kbd dir="ltr">' + k + '</kbd></button>').join('') + '</div>').join('') +
+    '</div><div class="sa-round"></div>';
+  // «تقريب لـ5»: الفاتورة لأقرب 5 جنيه تحت وفوق، و«disc» = اللي يتزوّد على الخصم عشان توصل (موجب = خصم، سالب = زيادة)
+  function roundOptions(due) {
+    if (!(due > 0)) return [];
+    const down = Math.floor(due / 500) * 500, up = Math.ceil(due / 500) * 500, out = [];
+    if (down !== due && down > 0) out.push({ to: down, disc: due - down });
+    if (up !== due) out.push({ to: up, disc: due - up });
+    return out;
+  }
+  let opened = { c: '', at: 0 };   // آخر حرف اتداس على الشاشة نفسها وإمتى: الحرف اللي فتح الشباك (S = حفظ) مايدوسش زرار جوه
+  // اللي الزرار اختاره رقم واحد للفاتورة كلها، وبيبدّل اللي اتكتب، والكتابة بتبدّله تاني. الدوسة التانية على نفس الزرار بترجّعه، إلا في
+  // شباك F2 (instant): هناك الزرار بيتطبّق على الفاتورة على طول والشباك بيتقفل
+  function adjustBar(p, b, d, changedFn, instant) {
+    const bar = p.q('.sa-quick'), rounds = p.q('.sa-round');
+    let quick = null, round = null;   // round = { disc: خصم الفاتورة بعد التقريب، rel: اللي الزرار بيوريه }
+    const typed = () => { const v = d.value(); return v == null ? cents(b.disc) : v; };
+    // الخصم مايعدّيش الفاتورة (زي المكتوب)
+    const value = () => (quick != null ? Math.min(quick, grossC(b)) : round != null ? round.disc : d.value());
+    const marks = () => bar.querySelectorAll('[data-quick]').forEach((x) => x.classList.toggle('on', quick != null && Number(x.getAttribute('data-quick')) === quick));
+    const drawRounds = () => {
+      const opts = round == null ? roundOptions(grossC(b) - (quick != null ? value() : typed())) : [{ to: grossC(b) - round.disc, disc: round.rel }];
+      rounds.innerHTML = opts.map((o, i) => '<button type="button" class="' + (round == null ? '' : 'on') + '" data-round="' + o.disc + '"><span>تقريب لـ</span> <b dir="ltr">' + n2(o.to) +
+        '</b> <small><span>' + (o.disc > 0 ? 'خصم' : 'زيادة') + '</span> <b dir="ltr">' + n2(Math.abs(o.disc)) + '</b></small><kbd dir="ltr">' + (i ? 'X' : 'Z') + '</kbd></button>').join('');
+    };
+    const done = () => { drawRounds(); marks(); changedFn(); if (instant) instant(); };
+    const pickQuick = (c) => {
+      quick = !instant && quick === c ? null : c;
+      round = null;
+      d.reset();
+      if (quick != null) d.am.value = n2(quick);
+      done();
+    };
+    const pickRound = (x) => {
+      if (round != null) round = null;
+      else {
+        const rel = Number(x.getAttribute('data-round'));
+        round = { disc: (quick != null ? value() : typed()) + rel, rel };
+        if (quick != null) { quick = null; d.reset(); }
+      }
+      done();
+    };
+    const tap = (e, go) => {
+      e.stopPropagation();
+      if (e.detail > 1) return;          // الدبل كليك دوسة واحدة
+      if (instant) deafen();             // الشباك بيتقفل بعد أول دوسة: التانية ماتنزلش على الفاتورة اللي تحته
+      go();
+    };
+    bar.addEventListener('click', (e) => { const x = e.target.closest('[data-quick]'); if (x) tap(e, () => pickQuick(Number(x.getAttribute('data-quick')))); });
+    rounds.addEventListener('click', (e) => { const x = e.target.closest('[data-round]'); if (x) tap(e, () => pickRound(x)); });
+    drawRounds();
+    return {
+      value, picked: () => quick != null || round != null,
+      clear() { quick = null; round = null; drawRounds(); marks(); },
+      // حرف زرار؟ true لو كان
+      key(c, e) {
+        const q = QUICK.find((x) => x[0] === c), z = c === 'KeyZ' || c === 'KeyX';
+        if (!q && !z) return false;
+        // حرف متساب مضغوط، أو الحرف اللي لسه فاتح الشباك ده: مش دوسة على الزرار
+        if ((e && e.repeat) || (c === opened.c && Date.now() - opened.at < 700)) return true;
+        if (q) pickQuick(q[2]);
+        else { const x = rounds.querySelectorAll('[data-round]')[c === 'KeyZ' ? 0 : 1]; if (x) pickRound(x); }
+        return true;
       }
     };
   }
+  // الدوسة التانية من دبل كليك (والـdblclick اللي بعدها) ماتتسمعش: الشباك اتقفل والفاتورة تحت الماوس
+  function deafen() {
+    const at = Date.now();
+    const eat = (e) => { if (e.type === 'dblclick' || e.detail > 1 || (e.detail === 1 && Date.now() - at < 250)) { e.preventDefault(); e.stopImmediatePropagation(); } };
+    window.addEventListener('click', eat, true);
+    window.addEventListener('dblclick', eat, true);
+    setTimeout(() => { window.removeEventListener('click', eat, true); window.removeEventListener('dblclick', eat, true); }, 700);
+  }
+  const QUICK_TIP = '<p class="sa-tip">بالسالب = زيادة على الفاتورة · <kbd dir="ltr">Q W E R</kbd> خصم · <kbd dir="ltr">A S D F</kbd> زيادة · <kbd dir="ltr">Z X</kbd> تقريب لـ5</p>';
   function openDiscount() {
     const b = bill();
     if (kind === 'return') { flash('مفيش خصم على المرتجع', true); return; }
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
-    const p = popup('disc', 'خصم', discFields(b) + '<p class="sa-tip">بالسالب = زيادة على الفاتورة</p>' + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
+    const p = popup('disc', 'خصم', discFields(b) + quickHtml() + QUICK_TIP + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
     const out = p.q('[data-v]');
-    let d = null;
-    const worth = () => { const v = d.value(); out.textContent = v == null ? '—' : n2(grossC(b) - v); p.err(''); };
-    d = discBind(p, b, worth);
+    let d = null, bar = null;
+    const worth = () => { const v = bar.value(); out.textContent = v == null ? '—' : n2(grossC(b) - v); p.err(''); };
     const ok = () => {
-      const v = d.value();
+      const v = bar.value();
       if (v == null) { p.err('اكتب أرقام بس'); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       close(p);
       b.disc = v / 100;
       changed(true);
     };
+    d = discBind(p, b, () => { bar.clear(); worth(); });
+    bar = adjustBar(p, b, d, worth, ok);   // الزرار بيتطبّق على الفاتورة على طول
     p.q('[data-ok]').onclick = ok;
-    p.key = (c) => {
+    p.key = (c, e) => {
+      if (bar.key(c, e)) return true;
       const a = document.activeElement;
       if (c === 'ArrowDown' && a === d.pc) { focusSel(d.am); return true; }   // زي فارما فلاي: ↓ من النسبة للقيمة، ↑ ترجع
       if (c === 'ArrowUp' && a === d.am) { focusSel(d.pc); return true; }
       if (c !== 'Enter') return false;
+      if (a && a.matches('[data-quick], [data-round]')) { a.click(); return true; }
       if (a === d.pc && !d.pc.value.trim()) focusSel(d.am); else ok();       // «F2، Enter» يروح للقيمة
       return true;
     };
     worth();
     focusSel(d.pc);
   }
-  // «مبيعات نقدية» (C): القيمة، والمدفوع (جاهز ومتعلّم)، والباقي؛ Enter يحفظ
+  // «مبيعات نقدية» (C): القيمة، والأزرار السريعة، والمدفوع (جاهز ومتعلّم وبيمشي مع القيمة لحد ما يتكتب فيه)، والباقي؛ Enter يحفظ،
+  // و«[F2] Extra» يفتح خانتين الخصم زي فارما فلاي
   function openCash() {
     const b = bill();
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
-    const ret = kind === 'return', due = dueC(b);
+    const ret = kind === 'return';
     const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
-      (ret ? '' : numField('المدفوع', 'data-paid', n2(due), 'huge') + shown('الباقى', 'data-rest', 'huge')) + acts('Ok (Enter)'));
-    const paid = p.q('[data-paid]'), rest = p.q('[data-rest]');
-    p.q('[data-v]').textContent = n2(due);
+      (ret ? '' : quickHtml() + '<div class="sa-extra hidden">' + discFields(b) + '</div>' + numField('المدفوع', 'data-paid', '', 'huge') + shown('الباقى', 'data-rest', 'huge')) +
+      acts('Ok (Enter)', ret ? null : '<button type="button" class="it-btn it-soft" data-extra dir="ltr">[F2] Extra</button>'));
+    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra');
+    let typedPaid = false, d = null, bar = null;
+    const discNow = () => (bar ? bar.value() : 0);
     const worth = () => {
+      const v = discNow(), due = v == null ? null : (ret ? grossC(b) : grossC(b) - v);
+      out.textContent = due == null ? '—' : n2(due);
       if (!paid) return;
-      const r = isNum(paid.value) ? cents(num(paid.value)) - due : null;
+      if (!typedPaid && due != null) paid.value = n2(due);
+      const r = due != null && isNum(paid.value) ? cents(num(paid.value)) - due : null;
       rest.textContent = r == null ? '—' : n2(r);
       rest.classList.toggle('short', r != null && r < 0);
-      p.err('');
     };
-    if (paid) paid.addEventListener('input', worth);
+    const back = () => focusSel(paid || p.q('[data-ok]'));
+    if (!ret) {
+      d = discBind(p, b, () => { bar.clear(); p.err(''); worth(); });
+      bar = adjustBar(p, b, d, () => { p.err(''); worth(); back(); });
+      paid.addEventListener('input', () => { typedPaid = true; p.err(''); worth(); });
+    }
+    const more = () => { if (!extra) return; extra.classList.remove('hidden'); focusSel(d.pc); };
     const ok = () => {
+      const v = ret ? 0 : bar.value();
+      if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
+      if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
+      const due = grossC(b) - v;
       let change = 0;
       if (paid) {
         if (!isNum(paid.value)) { p.err(/^\d{6,}$/.test(numText(paid.value)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس'); focusSel(paid); return; }
         change = cents(num(paid.value)) - due;
         if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)'); focusSel(paid); return; }
       }
+      const had = !ret && (bar.picked() || d.touched());
       close(p);
+      if (had) { b.disc = v / 100; keep(); render(); }
       save({ how: 'cash', paid: due, change });
     };
     p.q('[data-ok]').onclick = ok;
-    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    if (extra) p.q('[data-extra]').onclick = more;
+    p.key = (c, e) => {
+      if (bar && bar.key(c, e)) return true;
+      if (c === 'F2' && extra) { more(); return true; }
+      const a = document.activeElement;
+      if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }   // زي شباك الخصم
+      if (c !== 'Enter') return false;
+      if (a && a.hasAttribute('data-extra')) more();
+      else if (a && a.matches('[data-quick], [data-round]')) a.click();
+      else if (d && (a === d.pc || a === d.am)) back();
+      else ok();
+      return true;
+    };
     worth();
-    focusSel(paid || p.q('[data-ok]'));
+    back();
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
   const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket';
@@ -881,6 +1004,29 @@
     });
   }
   const saveKey = () => { const b = bill(); if (b.cust) openCredit(); else openCash(); };
+  // «خيارات» (زرار فارما فلاي اللي جنب «انهاء»): كل اللي الشاشة بتعمله بمفتاحه، الأسهم تختار وEnter أو الدوسة تنفّذ
+  function openOptions() {
+    const ret = kind === 'return', many = book().bills.length > 1;
+    const rows = [
+      !ret && ['خصم', 'F2', openDiscount], !ret && ['مذكرة', 'M', openMemo], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
+      ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
+      [ret ? 'المرتجع اللي بعده (أو جديد)' : 'الفاتورة اللي بعدها (أو جديدة)', ret ? 'Ctrl+R' : 'Ctrl+S', nextBill],
+      [ret ? 'تسجيل مبيعات' : 'تسجيل مرتجعات', ret ? 'Ctrl+S' : 'Ctrl+R', () => open(ret ? 'sale' : 'return')],
+      many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
+      ['إلغاء العملية', 'Shift+X', cancel], ['انهاء', 'Esc', () => ui.closeWindow()]
+    ].filter(Boolean);
+    const p = popup('opts', 'خيارات', '<div class="sa-menu">' + rows.map((r, i) => '<button type="button" data-o="' + i + '"><span>' + r[0] + '</span><kbd dir="ltr">' + r[1] + '</kbd></button>').join('') + '</div>');
+    const btns = p.w.querySelectorAll('[data-o]');
+    const go = (i) => { const r = rows[i]; if (!r) return; close(p); r[2](); };
+    p.w.addEventListener('click', (e) => { const x = e.target.closest('[data-o]'); if (x) go(Number(x.getAttribute('data-o'))); });
+    p.key = (c) => {
+      const at = Array.prototype.indexOf.call(btns, document.activeElement);
+      if (c === 'ArrowDown' || c === 'ArrowUp') { btns[clamp((at < 0 ? -1 : at) + (c === 'ArrowDown' ? 1 : -1), 0, btns.length - 1)].focus(); return true; }
+      if (c === 'Enter') { go(at < 0 ? 0 : at); return true; }
+      return false;
+    };
+    btns[0].focus();
+  }
 
   // ------------------------------------------------------------------ الحفظ في الدفتر
   async function save(opt) {
@@ -988,7 +1134,7 @@
     if (c === 'Escape') { if (!empty) { stop(); cell.value = ''; } return; }   // فاضية: الشباك بيتقفل (agza.js) والفواتير بتفضل
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
     if (c === 'PageDown' || c === 'PageUp') { stop(); stepBill(c === 'PageDown' ? 1 : -1); return; }
-    if (c === 'F2') { stop(); openDiscount(); return; }
+    if (c === 'F2') { stop(); opened = { c, at: Date.now() }; openDiscount(); return; }
     if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
     if (empty) {
       const act = {
@@ -998,7 +1144,7 @@
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
       }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyS: saveKey, KeyM: openMemo }[c]);
-      if (act) { stop(); act(); return; }
+      if (act) { stop(); opened = { c, at: Date.now() }; act(); return; }   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
     }
     if (t !== cell && e.key && e.key.length === 1 && !typingIn(t)) cell.focus();   // الكتابة تروح لخانة الكود
   }, true);

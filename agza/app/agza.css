@@ -65,6 +65,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-win-bar b { color: var(--accent-ink); }
 .ag-close { width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 22px; line-height: 1; }
 .ag-close:hover { background: #fff; color: var(--bad); }
+/* الشباك اللي شغال فيه راسه بلون البرنامج (طلبه 2026-12-08: «راسها تبقى باللون الأزرق بتاع البرنامج عشان تبقى ظاهرة كده إنها متحددة»)؛
+   الفواتير التانية اللي جنبه (.sa-g) راسها فاتح، والشباك الصغير اللي فوق (آخر واحد) راسه أزرق واللي تحته فاتح */
+.ag-win > .ag-win-bar { background: var(--accent); border-bottom-color: var(--accent); }
+.ag-win > .ag-win-bar b { color: #fff; }
+.ag-win > .ag-win-bar .ag-close { color: #fff; }
+.ag-win > .ag-win-bar .ag-close:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .ag-win-body { padding: 20px 22px; }
 .ag-soon { text-align: center; padding: 26px 10px; }
 .ag-soon-h { font-size: 20px; font-weight: 700; color: var(--accent-ink); margin: 0 0 8px; }
@@ -103,11 +109,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-hint { margin: 8px 2px 10px; font-size: 13px; color: var(--muted); }
 .it-gridwrap { max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 .it-grid { border-collapse: collapse; width: 100%; }
-.it-grid th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; }
-.it-grid td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.it-grid { direction: ltr; }   /* الأصناف من الشمال لليمين زي فارما فلاي (قاعدة الجداول تحت عند البيع) */
+.it-grid th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: left; font-size: 13px; }
+.it-grid td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; text-align: left; }
 .it-grid tbody tr { cursor: default; }
 .it-grid tbody tr:hover { background: #f6fafc; }
-.it-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+.it-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .it-grid tr.off { color: var(--muted); }
 .it-grid td small { display: block; color: var(--muted); font-size: 12px; }
 .it-grid td em { margin-inline-start: 8px; font-style: normal; font-size: 12px; color: var(--bad); }
@@ -164,16 +171,27 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa.ret .sa-h { color: var(--bad); }
 .sa-title { color: var(--muted); font-weight: 600; }
 .sa-bill { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; color: var(--muted); }
+.sa-pos .sa-head, .sa-g .sa-head { direction: ltr; }   /* زي فارما فلاي: «مبيعات» الكبيرة فوق على الشمال، ورقم الفاتورة على اليمين */
+.sa-pos .sa-head > *, .sa-g .sa-head > * { direction: rtl; }
+.sa-pos .sa-head .sa-bill, .sa-g .sa-head .sa-bill { margin: 0 0 0 auto; }
+.sa-pos .sa-grid { max-height: max(150px, calc(100vh - 500px)); }
+.sa-pos .sa-h { font-size: 26px; }
 .sa-bill i { font-style: normal; opacity: 0.6; }
 .sa-bill b { color: var(--ink); }
 .sa-grid { max-height: 44vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
-.sa-grid table, .sa-list table { border-collapse: collapse; width: 100%; }
+/* كل جداول الأصناف والفواتير من الشمال لليمين زي فارما فلاي (طلبه 2026-12-08: «أي عرض للأصناف بيبقى من الشمال لليمين … حتى لو النسخة
+   عربي، ولو قلبته إنجليزي يبقى نفس الكلام»): م والكود على الشمال، والاسم (إنجليزي وتحته العربي) بادئ من الشمال. خانات الشاشة اللي
+   بتتوسّط أو بتروح يمين ليها قواعدها تحت (نفس القوة وبعد دي) */
+.sa-grid, .sa-list { direction: ltr; }   /* والسكرول بالعرض (الموبايل) بيبدأ من الشمال: م والكود الأول */
+.sa-grid table, .sa-list table { border-collapse: collapse; width: 100%; direction: ltr; }
 .sa-grid col.c-n { width: 40px; } .sa-grid col.c-code { width: 90px; } .sa-grid col.c-q { width: 62px; } .sa-grid col.c-p { width: 92px; }
 .sa-grid col.c-d { width: 52px; } .sa-grid col.c-x { width: 90px; } .sa-grid col.c-t { width: 100px; }
-.sa-grid th, .sa-list th { position: sticky; top: 0; z-index: 1; padding: 8px 8px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; white-space: nowrap; }
-.sa-grid td, .sa-list td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.sa-grid th, .sa-list th { position: sticky; top: 0; z-index: 1; padding: 8px 8px; background: var(--accent-soft); color: var(--accent-ink); text-align: left; font-size: 13px; white-space: nowrap; }
+.sa-grid td, .sa-list td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; text-align: left; }
 .sa-grid td small, .sa-list td small { display: block; color: var(--muted); font-size: 12px; }
-.sa-rows tr.on, .sa-list tr.on { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+/* كل خانة بتاخد اتجاه كلامها («3 و1 وحدة» يتقري صح، والإنجليزي من الشمال) وهي على الشمال برضه */
+:is(.sa-grid, .sa-list, .it-grid, .sf-grid, .sf-lines) :is(td, th) { unicode-bidi: plaintext; }
+.sa-rows tr.on, .sa-list tr.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .sa-rows tr.over td:nth-child(4) { color: var(--bad); font-weight: 700; }
 .sa-vp { color: var(--accent-ink); font-weight: 700; }
 .sa-entry td { background: #fbfdfe; }
@@ -186,7 +204,45 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-hints button, .sa-keys button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; }
 .sa-hints button:hover, .sa-keys button:hover { background: var(--accent-soft); border-color: var(--accent); }
 .sa-hints kbd, .sa-keys kbd { min-width: 22px; padding: 1px 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; text-align: center; }
-.sa-under { display: grid; grid-template-columns: 1fr minmax(220px, 300px); gap: 12px; margin-top: 10px; }
+/* زي شريط فارما فلاي اللي تحت الجدول: «بيع بالوحدات» و«حذف صنف» على اليمين، و«سريعة البيع» و«غير مكودة» على الشمال */
+.sa-pos .sa-hints { justify-content: space-between; padding: 4px 6px; border-radius: 14px; background: #f6f9fb; }
+.sa-pos .sa-hints button { border-color: transparent; background: none; }
+/* سطر المفاتيح زي فارما فلاي: من الشمال C R S M F2 Shift+X، والمفتاح على شمال اسمه */
+.sa-pos .sa-keys { direction: ltr; }
+.sa-pos .sa-keys button { direction: rtl; }
+.sa-pos .sa-keys kbd { order: 2; }
+/* تحت الجدول زي فارما فلاي: مربع الصنف و«انهاء» و«خيارات» على الشمال، وضريبة القيمة المضافة والإجمالي على اليمين */
+.sa-under { display: grid; grid-template-columns: 1fr minmax(220px, 300px); gap: 12px; margin-top: 10px; direction: ltr; }
+.sa-under > * { direction: rtl; min-width: 0; }
+.sa-lead { display: flex; flex-direction: column; gap: 8px; }
+.sa-lead .sa-info { flex: 1; }
+.sa-btns { display: flex; gap: 8px; direction: ltr; }
+.sa-btns .it-btn { min-width: 110px; padding: 6px 16px; }
+.sa-sum { display: flex; flex-direction: column; gap: 6px; }
+.sa-sum .sa-total { flex: 1; }
+.sa-vat { display: flex; align-items: center; justify-content: flex-end; gap: 10px; direction: ltr; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sa-vat output { min-width: 96px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; }
+.sa-menu { display: flex; flex-direction: column; gap: 4px; }
+.sa-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); text-align: right; }
+.sa-menu button:hover, .sa-menu button:focus { background: var(--accent-soft); border-color: var(--accent); outline: none; }
+.sa-menu kbd { color: var(--accent-ink); font-weight: 700; }
+/* الأزرار السريعة في الخصم (F2) والنقدي (C): «خصم» ½ 1 2 3 و«زوّد» ½ 1 2 3 و«تقريب لـ5» (زي كاشير السيستم) */
+.sa-quick { margin: 10px 0 0; }
+.sa-quick > div { display: flex; gap: 6px; margin-bottom: 6px; }
+.sa-quick button { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 0; min-width: 0; padding: 2px 4px 3px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent-ink); line-height: 1.25; text-align: center; }
+.sa-quick button > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.sa-quick button > b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sa-quick button.on, .sa-quick button:hover, .sa-round button.on, .sa-round button:hover { border-color: var(--accent); background: var(--accent-soft); }
+.sa-round { display: flex; gap: 8px; margin: 0 0 4px; }
+.sa-round:empty { display: none; }
+.sa-round button { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 6px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--accent-ink); font-size: 14px; font-weight: 700; }
+.sa-round button > b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.sa-round small { width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; text-align: center; }
+.sa-quick kbd, .sa-round kbd { flex: 0 0 auto; margin: 0 auto; padding: 0 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1.5; }
+.sa-tip kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; color: var(--accent-ink); font-size: 11px; }
+.sa-extra { margin-top: 4px; }
+.sa-pop[data-name="cash"] .sa-f.huge input, .sa-pop[data-name="cash"] .sa-f.huge output { font-size: 28px; padding-block: 4px; }
+.sa-pop[data-name="cash"] .sa-f { margin-top: 6px; }
 .sa-info { min-height: 76px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 14px; }
 .sa-info p { margin: 4px 0; }
 .sa-nm { font-weight: 700; color: var(--ink); }
@@ -226,14 +282,17 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 }
 .sa-live { display: none; }
 /* الشبابيك الصغيرة فوق الشاشة */
-.sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 70px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
+.sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 28px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
 .sa-shade + .sa-shade { background: rgba(255, 255, 255, 0.4); }
 .sa-pop { width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 14px 34px rgba(31, 45, 54, 0.16); outline: none; }
 .sa-pop.wide { max-width: 760px; }
-.sa-popbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--accent-soft); border-bottom: 1px solid var(--line); border-radius: 16px 16px 0 0; }
-.sa-popbar b { color: var(--accent-ink); }
-.sa-x1 { width: 30px; height: 30px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 20px; line-height: 1; }
-.sa-x1:hover { background: #fff; color: var(--bad); }
+.sa-popbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--accent); border-bottom: 1px solid var(--accent); border-radius: 16px 16px 0 0; }
+.sa-popbar b { color: #fff; }
+.sa-x1 { width: 30px; height: 30px; border: 0; border-radius: 10px; background: none; color: #fff; font-size: 20px; line-height: 1; }
+.sa-x1:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.sa-shade:not(:last-child) .sa-popbar { background: var(--accent-soft); border-bottom-color: var(--line); }   /* فيه شباك فوقه: هو اللي متحدد */
+.sa-shade:not(:last-child) .sa-popbar b { color: var(--accent-ink); }
+.sa-shade:not(:last-child) .sa-x1 { color: var(--muted); }
 .sa-in { padding: 12px 16px 14px; }
 .sa-f { display: block; margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .sa-f > span { display: block; margin-bottom: 4px; }
@@ -359,16 +418,16 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sf-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .sf-listwrap, .sf-detail { max-height: max(240px, calc(100vh - 420px)); overflow: auto; border: 1px solid var(--line); border-radius: 12px; }   /* الأزرار تحت تفضل جوه الشاشة */
 .sf-detail { padding: 10px 12px; }
-.sf-grid, .sf-lines { border-collapse: collapse; width: 100%; }
-.sf-grid th, .sf-lines th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; white-space: nowrap; }
-.sf-grid td, .sf-lines td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.sf-grid, .sf-lines { border-collapse: collapse; width: 100%; direction: ltr; }   /* الفواتير وسطورها من الشمال لليمين زي فارما فلاي */
+.sf-grid th, .sf-lines th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: left; font-size: 13px; white-space: nowrap; }
+.sf-grid td, .sf-lines td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; text-align: left; }
 .sf-grid td:not(:nth-child(4)) { white-space: nowrap; }
 .sf-grid th, .sf-grid td { padding-inline: 6px; }
 .sf-grid td { font-size: 14px; }
 .sf-grid td:nth-child(4) { overflow-wrap: anywhere; }   /* اسم عميل ملزوق من غير مسافات ما يزقّش «الآجل» برّه */
 .sf-grid tbody tr { cursor: default; }
 .sf-grid tbody tr:hover { background: #f6fafc; }
-.sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+.sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .sf-grid tr.ret td { color: var(--bad); }
 .sf-detail h4 { margin: 0 0 4px; color: var(--accent-ink); font-size: 16px; }
 .sf-detail h4 small { margin-inline-start: 8px; color: var(--muted); font-weight: 400; font-size: 12px; }
@@ -487,7 +546,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .aj-grid th.aj-n { width: 40px; } .aj-grid th.aj-code { width: 100px; } .aj-grid th.aj-p { width: 84px; } .aj-grid th.aj-op { width: 70px; }
 .aj-grid th.aj-q { width: 70px; } .aj-grid th.aj-x { width: 100px; } .aj-grid th.aj-note { width: 170px; }
 .aj-grid th, .aj-grid td { text-align: center; }
-.aj-grid th:nth-child(3), .aj-grid td:nth-child(3) { text-align: right; }
+.aj-grid th:nth-child(3), .aj-grid td:nth-child(3) { text-align: left; }
 .aj-grid td:nth-child(9) { font-size: 12px; color: var(--muted); }
 .aj-in { width: 100%; min-width: 56px; padding: 7px 8px; border: 1.5px solid var(--accent); border-radius: 8px; font: inherit; text-align: center; background: #fff; }
 .aj-in:focus { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -566,7 +625,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sc-list tbody tr { cursor: pointer; }
 .sc-list .sc-n, .sc-list .sc-id { width: 72px; }
 .sc-list th, .sc-list td, .sc-items th, .sc-items td { text-align: center; }
-.sc-list th:first-child, .sc-list td:first-child, .sc-items th:nth-child(2), .sc-items td:nth-child(2), .sc-found td:nth-child(2) { text-align: right; }
+.sc-list th:first-child, .sc-list td:first-child, .sc-items th:nth-child(2), .sc-items td:nth-child(2), .sc-found td:nth-child(2) { text-align: left; }
 .sc-empty { text-align: center !important; color: var(--muted); direction: rtl !important; }
 .sc-items { max-height: 30vh; }
 .sc-add { display: flex; gap: 8px; }
@@ -859,7 +918,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .st-def { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; }
 .st-list:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .st-value th, .st-value td { text-align: center; }
-.st-value th:first-child, .st-value td:first-child { text-align: right; }
+.st-value th:first-child, .st-value td:first-child { text-align: left; }
 .st-value tfoot th, .st-value tfoot td { position: static; border-top: 2px solid var(--line); font-weight: 700; }
 
 /* «حساب معدل استهلاك صنف» (consume.js) */
@@ -926,7 +985,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .tr-opts { margin-inline-start: auto; }
 .tr-grid { max-height: max(220px, calc(100vh - 470px)); height: max(220px, calc(100vh - 470px)); }
 .tr-grid th.tr-m { width: 160px; }
-.tr-grid td:nth-child(8) { font-size: 12px; color: var(--muted); text-align: right; }
+.tr-grid td:nth-child(8) { font-size: 12px; color: var(--muted); text-align: left; }
 .tr-notes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 16px; margin-top: 8px; }
 .tr-notes .sa-f { flex: 1 1 320px; margin-top: 0; }
 .tr-notes .mic-row { display: flex; }
@@ -954,13 +1013,13 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .cn-names:focus, .cn-grid:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .cn-grid { max-height: max(240px, calc(100vh - 400px)); height: max(240px, calc(100vh - 400px)); }
 .cn-grid th, .cn-grid td { text-align: center; white-space: nowrap; }
-.cn-grid th:nth-child(2), .cn-grid td:nth-child(2) { text-align: right; white-space: normal; }
+.cn-grid th:nth-child(2), .cn-grid td:nth-child(2) { text-align: left; white-space: normal; }
 .cn-grid tbody tr { cursor: pointer; }
 .cn-grid tbody tr.on { background: var(--accent-soft); }
 .cn-grid td.cn-after { min-width: 66px; background: #fbfdfe; font-weight: 700; color: var(--accent-ink); }
 .cn-grid .cn-in { min-width: 52px; }
 .cn-grid tr.cn-x td.cn-xc { color: var(--bad); font-weight: 800; }
-.cn-grid tr.cn-done td:first-child { box-shadow: inset -3px 0 0 var(--accent); }
+.cn-grid tr.cn-done td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .cn-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-top: 8px; font-size: 14px; color: var(--muted); }
 .cn-totals b { color: var(--ink); font-size: 16px; }
 .cn-totals .ag-muted { margin-inline-start: auto; font-size: 13px; }
@@ -983,7 +1042,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .ag-hide { display: none !important; }
 .fl-list td small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .fl-list th.sc-id, .fl-list td.sc-id { text-align: center !important; width: 72px; }
-.fl-emps .fl-list th:nth-child(2), .fl-emps .fl-list td:nth-child(2), .fl-jobs .fl-list th:nth-child(2), .fl-jobs .fl-list td:nth-child(2) { text-align: right; }
+.fl-emps .fl-list th:nth-child(2), .fl-emps .fl-list td:nth-child(2), .fl-jobs .fl-list th:nth-child(2), .fl-jobs .fl-list td:nth-child(2) { text-align: left; }
 .fl-list .fl-yes { width: 70px; text-align: center; color: var(--accent-ink); font-weight: 700; }
 .fl-list .fl-n { width: 90px; text-align: center; color: var(--muted); font-size: 13px; }
 .fl-jobs .fl-list table, .fl-users .fl-list table { width: 100%; border-collapse: collapse; }
@@ -1039,7 +1098,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .gp-grid th, .gp-grid td { text-align: center; white-space: nowrap; }
 .gp-grid td.gp-miss { color: var(--bad); font-weight: 700; }
 .gp-grid td.gp-miss small { font-weight: 400; color: var(--muted); }
-.gp-grid td.gp-why { text-align: right; white-space: normal; color: var(--muted); font-size: 13px; }
+.gp-grid td.gp-why { text-align: left; white-space: normal; color: var(--muted); font-size: 13px; }
 .gp-grid tr.gp-empty td { color: var(--muted); padding: 14px; }
 .gp-note { margin: 8px 4px 0; font-size: 13px; }
 .ag-gapwarn { display: block; margin: 0 auto 14px; max-width: 560px; padding: 10px 16px; border: 1.5px solid #f1c2c2; border-radius: 14px;
@@ -1078,7 +1137,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-grid th.down::after { content: ' ▼'; font-size: 10px; }
 .sh-grid tbody tr { cursor: pointer; }
 .sh-grid tr.mk { background: #eaf4fa; }
-.sh-grid td.sh-name { text-align: right; white-space: normal; min-width: 220px; }
+.sh-grid td.sh-name { text-align: left; white-space: normal; min-width: 220px; }
 .sh-grid td.sh-name .ph { width: 26px; height: 26px; }
 .sh-grid td.sh-note { color: var(--muted); font-size: 13px; }
 .sh-grid td.sh-zero { color: var(--bad); font-weight: 700; }
@@ -1114,7 +1173,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .qt-grid { max-height: max(220px, calc(100vh - 480px)); height: max(220px, calc(100vh - 480px)); }
 .qt-grid th.qt-n { width: 40px; } .qt-grid th.qt-code { width: 110px; } .qt-grid th.qt-q { width: 76px; } .qt-grid th.qt-p { width: 96px; }
 .qt-grid th, .qt-grid td { text-align: center; }
-.qt-grid th:nth-child(3), .qt-grid td:nth-child(3) { text-align: right; }
+.qt-grid th:nth-child(3), .qt-grid td:nth-child(3) { text-align: left; }
 .qt-grid tbody tr[data-i] { cursor: pointer; }
 .qt-grid td:nth-child(7) { font-weight: 700; }
 .qt-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin-top: 10px; }
@@ -1186,7 +1245,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .xc-grid { max-height: max(220px, calc(100vh - 430px)); height: max(220px, calc(100vh - 430px)); }
 .xc-grid th.xc-n { width: 40px; } .xc-grid th.xc-code { width: 110px; } .xc-grid th.xc-q { width: 70px; } .xc-grid th.xc-p { width: 96px; } .xc-grid th.xc-e { width: 96px; }
 .xc-grid th, .xc-grid td { text-align: center; }
-.xc-grid th:nth-child(3), .xc-grid td:nth-child(3) { text-align: right; }
+.xc-grid th:nth-child(3), .xc-grid td:nth-child(3) { text-align: left; }
 .xc-grid tbody tr[data-i] { cursor: pointer; }
 .xc-grid td:nth-child(8) { font-weight: 700; }
 .xc-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
@@ -1255,7 +1314,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .of-list th.of-p { width: 96px; } .of-list th.of-d { width: 150px; }
 .of-list th:nth-child(n+2), .of-list td:nth-child(n+2) { text-align: center; }
 .of-list tbody tr[data-k] { cursor: pointer; }
-.of-rows tr.on { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
+.of-rows tr.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .of-empty { margin: 14px 0 0; text-align: center; }
 .of-empty:empty { display: none; }
 .of-st { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
@@ -1277,7 +1336,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .of-grid { max-height: max(200px, calc(100vh - 470px)); height: max(200px, calc(100vh - 470px)); }
 .of-grid th.of-n { width: 40px; } .of-grid th.of-c { width: 110px; } .of-grid th.of-p { width: 104px; } .of-grid th.of-x { width: 40px; }
 .of-grid th, .of-grid td { text-align: center; }
-.of-grid th:nth-child(3), .of-grid td:nth-child(3) { text-align: right; }
+.of-grid th:nth-child(3), .of-grid td:nth-child(3) { text-align: left; }
 .of-grid tbody tr[data-k] { cursor: pointer; }
 .of-grid td.of-after { font-weight: 700; color: var(--accent-ink); }
 .of-entry td { background: #f6f9fb; }
