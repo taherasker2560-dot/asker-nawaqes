@@ -350,6 +350,19 @@ select tst.fails($$select ph.import_sci_names()$$, 'permission denied', 'الن�
 reset role;
 drop table sc_t;
 
+-- «التصنيفات» و«بيانات المخازن» و«معدل الاستهلاك»: الكاشير يشوف من غير تعديل ولا تكلفة ولا قيمة المخزون
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(jsonb_typeof(ph.cat_list('sub')), 'array', 'الكاشير يشوف التصنيفات');
+select tst.eq(jsonb_typeof(ph.store_list()), 'array', 'والمخازن');
+select tst.fails($$select ph.cat_save('sub', null, 'تجربة كاشير')$$, 'مش مسموح', 'ومايضيفش تصنيف');
+select tst.fails($$select ph.cat_move(1, 2)$$, 'مش مسموح', 'ولا يحوّل أصناف');
+select tst.fails($$select ph.store_save(null, 'تجربة كاشير')$$, 'مش مسموح', 'ولا مخزن');
+select tst.fails($$select ph.store_value()$$, 'مش مسموح', 'ولا قيمة المخزون');
+select tst.eq((select r ->> 'cost' from ph.item_consumption(500) r), null, 'ويشوف الاستهلاك من غير التكلفة');
+select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'النقل مش متاح من البرنامج');
+reset role;
+
 -- قايمة «تقارير»: قراية بس. الأرقام بتتراجع على نفس الجداول، وكل تقرير فيه صلاحيته
 create temp table rp_t as
   select (select coalesce(sum(total), 0) from ph.sale_returns) as returns,

@@ -14,6 +14,11 @@ create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
 select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock') from flags_result), '1 / 1', 'النواقص: علامة وحد من كارت الصنف');
 select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items where id = 1259), 't / 2.00', 'والبنادول اتعلّم');
+create temp table groups_result as select ph.import_item_groups() as s;
+select tst.eq((select s::text from groups_result), '{"sub": 3, "main": 2, "items_main": 2}', 'التصنيفات: 2 أساسي و3 فرعي');
+select tst.eq((select string_agg(c.no || ':' || c.name_ar, ' | ' order by c.no) from ph.categories c), '5:Antibiotic | 7:Pain | 9:فئة فاضية', 'كل فئة برقمها، والفاضية كمان');
+select tst.eq((select concat_ws(' / ', m.no, i.buy_discount, i.buy_extra_discount, i.buy_tax) from ph.items i join ph.main_categories m on m.id = i.main_category_id where i.id = 1259),
+              '1 / 25.00 / 2.00 / 0.50', 'البنادول تحت نوعه وبخصم كارته');
 select tst.eq((select concat_ws(' / ', s ->> 'hidden_accounts', s ->> 'settled_sales', s ->> 'delivery_sales') from cashx_result), '1 / 1 / 1',
               'بعد النقل: «درج 1» (مش في فارما فلاي ومالوش حركة) اتخبى، و1002 متحصّلة، و1006 توصيل طلبات');
 select tst.eq((select listed from ph.cash_accounts where name = 'درج 1'), false, 'خزنة البداية مش في القوايم');
@@ -192,6 +197,7 @@ select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
+select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
 select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.cash_accounts_list()) x where x ->> 'name' = 'درج 1'), null, 'و«حسابات الأموال» مابتعرضهاش');
 select tst.eq((select string_agg(x ->> 'no', ',' order by x ->> 'no') from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where legacy_id = 'C1')) -> 'rows') x),
               '1006,1007', '«تصفية مبيعات أجلة»: فواتير العميل اللي لسه (1002 اتحصلت في فارما فلاي)');
@@ -234,6 +240,37 @@ select tst.eq((select concat_ws(' / ', r #>> '{rows,0,open}', r #>> '{rows,0,exp
               'true / 0.00 / 110.00 / 7', 'المتابعة: الوردية الجديدة شغالة، واللي اتسلمت، وبعدها ورديات فارما فلاي');
 rollback;
 select tst.fails($$select ph.rep_sales_summary(current_date, current_date, 'card')$$, 'أساس التكلفة', 'أساس تكلفة مش معروف: مرفوض');
+-- «حساب معدل استهلاك صنف»: بيعة النهارده (علبة = 3) في «الشهر ده»، والتكلفة من آخر شرا (70)
+select tst.eq((select concat_ws(' / ', r ->> 'units', r #>> '{months,0}', r #>> '{months,1}', r ->> 'cost', r ->> 'cost_basis', r ->> 'discount', r ->> 'extra', r ->> 'tax', r ->> 'supplier')
+               from ph.item_consumption(1259) r), '114.00 / 3.00 / 0 / 70.00 / law / 25.00 / 2.00 / 0.50 / مخزن AMG', 'الاستهلاك: الموجود والشهور والتكلفة وخصم الكارت');
+select tst.eq((select concat_ws(' / ', r ->> 'cost', r ->> 'cost_basis') from ph.item_consumption(2001) r), '50.00 / card', 'من غير فاتورة شرا: من الكارت وبيقول');
+select tst.fails($$select ph.item_consumption(999999)$$, 'مفيش صنف', 'كود مش موجود');
+-- «بيانات المخازن» و«تقرير قيمة المخزون»
+select tst.eq((select string_agg(concat_ws(':', x ->> 'name', x ->> 'default', x ->> 'expired'), ' | ' order by x ->> 'name' desc) from jsonb_array_elements(ph.store_list()) x),
+              'مخزن انتظار ابن سينا:false:false | المخزن الرئيسي:true:false', 'المخازن والافتراضى');
+select tst.eq((select concat_ws(' / ', x ->> 'items', x ->> 'sales', x ->> 'cost') from jsonb_array_elements(ph.store_value()) x where x ->> 'name' = 'مخزن انتظار ابن سينا'),
+              '1 / 190.00 / 140.00', 'قيمة مخزن الانتظار: بيع وتكلفة آخر شرا');
+-- التعديلات (وبترجع عشان المقارنة اللي بعد كده)
+begin;
+select tst.fails(format('select ph.cat_active(''sub'', %s, false)', (select id from ph.categories where no = 7)), 'فيه 1 صنف', 'فئة تحتها أصناف ماتتحذفش');
+select tst.eq((select concat_ws(' / ', r ->> 'moved', (select count(*) from jsonb_array_elements(r -> 'list') x where (x ->> 'items')::int > 0))
+               from ph.cat_move((select id from ph.categories where no = 7), (select id from ph.categories where no = 5)) r), '1 / 1', 'تحويل أصناف الفئة');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'no', x ->> 'active'), ' ' order by (x ->> 'no')::int)
+               from jsonb_array_elements(ph.cat_active('sub', (select id from ph.categories where no = 7), false)) x), '5:true 7:false 9:true', 'وبعدها تتحذف');
+select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'name', x ->> 'items') from jsonb_array_elements(ph.cat_save('sub', null, 'فئة جديدة') -> 'list') x where x ->> 'name' = 'فئة جديدة'),
+              '10 / فئة جديدة / 0', 'الفئة الجديدة بالرقم اللي بعده');
+select tst.fails($$select ph.cat_save('sub', null, 'antibiotic')$$, 'متسجل قبل كده', 'اسم متكرر');
+select tst.fails(format('select ph.cat_active(''main'', %s, false)', (select id from ph.main_categories where no = 1)), 'مايتحذفش', '«غير مخصص» مايتحذفش');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'code', x ->> 'price', x ->> 'units', x ->> 'sales', x ->> 'cost'), ' ' order by x ->> 'code')
+               from jsonb_array_elements(ph.cat_items((select id from ph.categories where no = 5))) x where x ->> 'code' = '1259'),
+              '1259:95.00:114.00:3610.00:2660.00', '«اصناف هذه الفئة» بالرصيد وقيمته');
+select tst.fails(format('select ph.store_delete(%s)', (select id from ph.locations where is_default_sale)), 'الافتراضى', 'الافتراضى مايتحذفش');
+select tst.fails(format('select ph.store_delete(%s)', (select id from ph.locations where legacy_id = 'S2')), 'عليه حركة', 'مخزن عليه حركة مايتحذفش');
+select tst.eq((select count(*) from jsonb_array_elements(ph.store_delete((ph.store_save(null, 'مخزن تجربة') ->> 'id')::integer))), 2::bigint, 'مخزن جديد من غير حركة بيتحذف');
+select tst.eq((select concat_ws(':', x ->> 'expired', x ->> 'default') from jsonb_array_elements(ph.store_expired((select id from ph.locations where legacy_id = 'S2'), true)) x
+               where x ->> 'name' = 'مخزن انتظار ابن سينا'), 'true:false', 'منتهى الصلاحية');
+select tst.fails(format('select ph.store_default(%s)', (select id from ph.locations where legacy_id = 'S2')), 'مايبقاش افتراضى', 'ومايبقاش افتراضى');
+rollback;
 reset role;
 select tst.fails($$select ph.import_cash_history()$$, 'فيه حركات', 'تاريخ الخزن مايتنقلش مرتين');
 select tst.fails($$select ph.import_cost_points()$$, 'اتنقلت قبل كده', 'وتكلفة آخر شرا كمان');

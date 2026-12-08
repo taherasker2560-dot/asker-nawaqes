@@ -816,3 +816,48 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   body.cd-printing .cd-print.sa-pop { position: absolute; inset: 0; max-width: none; border: 0; box-shadow: none; }
   body.cd-printing .sa-shade { position: static; padding: 0; background: none; }
 }
+
+/* «التصنيف الأساسي / الفرعي» و«بيانات المخازن» (cats.js, stores.js): نفس شكل «بدائل الأصناف» */
+.ag-win[data-kind="cats"], .ag-win[data-kind="stores"] { max-width: 860px; min-height: min(84vh, 760px); }
+.ct-tabs { display: flex; gap: 6px; margin-top: 8px; }
+.ct-tabs button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; color: var(--muted); cursor: pointer; }
+.ct-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.ct-pick { max-height: 46vh; }
+.ct-pick tbody tr { cursor: pointer; }
+.st-def { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; }
+.st-list:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.st-value th, .st-value td { text-align: center; }
+.st-value th:first-child, .st-value td:first-child { text-align: right; }
+.st-value tfoot th, .st-value tfoot td { position: static; border-top: 2px solid var(--line); font-weight: 700; }
+
+/* «حساب معدل استهلاك صنف» (consume.js) */
+.ag-win[data-kind="consume"] { max-width: 920px; }
+.sc-side .it-btn { white-space: normal; line-height: 1.5; }
+.cu-body, .cu-top, .cu-prices { direction: ltr; }        /* زي فارما فلاي: الكود على الشمال وعمود الشهور على اليمين */
+.cu-main .sa-f > span, .cu-note { direction: rtl; text-align: right; }
+.cu-body { display: flex; gap: 16px; align-items: flex-start; }
+.cu-main { flex: 1; min-width: 0; }
+.cu-main .sa-f output { min-height: 2.4em; }
+.cu-top { display: flex; gap: 8px; align-items: flex-end; }
+.cu-code { flex: 0 0 260px; }
+.cu-code .sa-f, .cu-desc { margin-top: 0; }
+.cu-desc { flex: 1; min-width: 0; }
+.cu-prices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.cu-prices .sa-f output { text-align: center; font-size: 18px; }
+.cu-note { margin: 6px 0 0; font-size: 12px; }
+.cu-found { max-height: 30vh; margin-top: 6px; }
+.cu-found tbody tr { cursor: pointer; }
+.cu-side { flex: 0 0 250px; border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px 10px; }
+.cu-pair { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.cu-pair .cu-l { font-weight: 600; }
+.cu-pair small { margin-inline-start: 6px; }
+.cu-pair > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 1px; }
+.cu-pair output { min-height: 1.4em; padding: 1px 6px; border-radius: 10px; background: #f6f9fb; color: var(--ink); font-size: 16px; font-weight: 700; text-align: center; }
+.cu-pair[data-pair="hand"] output { background: var(--accent-soft); color: var(--accent-ink); }
+.cu-foot { display: flex; gap: 8px; margin-top: 8px; }
+@media (max-width: 700px) {
+  .cu-body, .cu-top { flex-direction: column; align-items: stretch; }
+  .cu-code { flex: none; }
+  .cu-prices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cu-side { flex: none; }
+}

@@ -257,7 +257,7 @@
     const btns = [['reset', 'الحالة الاساسية'], ['filter', 'فلتر متقدم'], ['include', 'احتواء الخلية'], ['exclude', 'عدم احتواء الخلية'], ['hide', 'حذف العمود'],
       ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['back', 'خروج']];
     const pharmacy = (document.getElementById('pharmacyName') || {}).textContent || '';
-    ui.openWindow(REPORTS[st.key].title,
+    ui.openWindow((REPORTS[st.key] || st).title,
       '<div class="rg">' +
         '<div class="rg-side cd-noprint">' + btns.map((b) => '<button type="button" class="it-btn' + (b[0] === 'back' ? ' it-soft' : '') + '" data-g="' + b[0] + '">' + b[1] + '</button>').join('') + '</div>' +
         '<div class="rg-main">' +
@@ -401,7 +401,7 @@
     return xlLib;
   }
   function excel() {
-    const g = st.grid, title = REPORTS[st.key].title.replace(/[\\/:*?"<>|[\]…؟]/g, ' ').replace(/\s+/g, ' ').trim();
+    const g = st.grid, title = (REPORTS[st.key] || st).title.replace(/[\\/:*?"<>|[\]…؟]/g, ' ').replace(/\s+/g, ' ').trim();
     const aoa = [g.view.map((c) => c.h)].concat(g.rows.map((r) => g.view.map((c) => {
       const v = raw(r, c);
       return v !== '' && (c.t === 'm' || c.t === 'q') ? Number(v) : text(r, c);
@@ -455,7 +455,7 @@
     if (a === 'next') { if ((g.page + 1) * PAGE < g.rows.length) { g.page += 1; draw(); $q('.rg-wrap').scrollTop = 0; } } else
     if (a === 'popclose') closePop(); else
     if (a === 'filtergo') addFilter(); else
-    if (a === 'back') { st.seq++; if (REPORTS[st.key].direct) ui.closeWindow(); else openForm(); }
+    if (a === 'back') { st.seq++; if (st.back) st.back(); else if (REPORTS[st.key].direct) ui.closeWindow(); else openForm(); }
   }
 
   // ------------------------------------------------------------------ «رسومات بيانية»: متوسط البيع فى اليوم (24 شهر / 12 / سنة) أو أيام شهر
@@ -669,4 +669,10 @@
     };
   }
   Object.keys(REPORTS).forEach((k) => { window.AgzaScreens[k] = open(k); });
+  // شاشة تانية بتعرض نتيجتها في نفس الجدول («اصناف هذه الفئة»)، و«خروج» بيرجع لها. الأعمدة: {k, h, t, s}
+  window.AgzaGrid = (u, o) => {
+    ui = u;
+    st = { key: '_grid', seq: 0, opts: null, grid: null, customer: null, title: o.title, back: o.back };
+    openGrid({ sub: o.sub, rows: o.rows, cols: o.cols.map((c) => C(c.k, c.h, c.t, c.s)) });
+  };
 })();
