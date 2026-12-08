@@ -118,6 +118,10 @@ function fakeBooks(){
     await page.click('[data-act="exit"]');await pop('ask');assert.match(await page.textContent('.sa-qtext'),/حفظ هذه التعديلات على المخزون/);
     await page.keyboard.press('KeyN');await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
     await page.keyboard.press('KeyN');await noPop();assert.equal(db.saves.length,0);
+    // «جديد» زي فارما فلاي: فيه سطور ماتحفظتش = نفس السؤالين، و«لا» «لا» بيسيبها
+    await page.click('[data-act="new"]');await pop('ask');assert.match(await page.textContent('.sa-qtext'),/حفظ هذه التعديلات على المخزون/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyN');await noPop();assert.equal((await lines()).length,2);
     db.fail=true;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/ماتحفظش: سطر 1/);
     assert.equal((await lines()).length,2);
     db.fail=false;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/اتحفظ ADJ-2026-000001 وADJ-2026-000002 \(الهادر\)/);
@@ -125,6 +129,8 @@ function fakeBooks(){
     const p=db.saves[0];
     assert.match(p.client_uuid,/^[0-9a-f-]{36}$/);
     assert.deepEqual(p.lines,[{item_id:501,op:'deduct',units:4,expiry:'2028-01'},{item_id:502,op:'waste',units:1,expiry:null}]);
+    // «جديد» على شاشة فاضية: يبدأ على طول ويستنى الكود
+    await page.click('[data-act="new"]');await msgHas(/اكتب كود الصنف/);assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-step')),'code');
     await page.click('[data-act="exit"]');await page.waitForSelector('.aj-grid',{state:'detached'});   // فاضية: بتقفل على طول
 
     // إلغاء المدخلات

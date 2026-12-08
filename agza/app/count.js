@@ -135,7 +135,7 @@
         st.names = names || [];
         st.from = 0; st.to = Math.max(0, st.names.length - 1);
         if (!mine()) return;
-        if (!st.names.length) { say('مفيش أصناف بالشروط دي', 'ag-err'); return; }
+        if (!st.names.length) { say('لا توجد اصناف مسجلة ولها رصيد لتلك الوحدات', 'ag-err'); return; }   // نص فارما فلاي
         st.step = 2;
         draw();
       }).catch((e) => { st.busy = false; fail(e); });
@@ -197,12 +197,18 @@
     body.innerHTML = shell('<p class="cn-q">نتيجة البحث لجرد المخزون' + (st.range && st.range.from ? ' <small dir="ltr">' + esc(st.range.from) + ' ← ' + esc(st.range.to || '') + '</small>' : '') + '</p>' +
       '<div class="sa-grid cn-grid" tabindex="0"><table><thead><tr>' + HEAD.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
         (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">مفيش أصناف</td></tr>') + '</tbody></table></div>' +
-      '<div class="cn-totals"></div>' +
+      '<p class="cn-last" dir="auto"></p><div class="cn-totals"></div>' +
       '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>',
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
         '<button type="button" class="it-btn it-soft" disabled>طباعة لواصق <small>لسه</small></button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
     totals();
+    lastLine();
     focusGrid();
+  }
+  // زي فارما فلاي: «اخر جرد مسجل تم لهذا الصنف» للسطر اللي عليه المؤشر
+  function lastLine() {
+    const e = $q('.cn-last'), r = st.rows[st.sel];
+    if (e) e.innerHTML = !r ? '' : r.last_counted ? 'اخر جرد مسجل تم لهذا الصنف: <b dir="ltr">' + esc(r.last_counted) + '</b>' : 'لم يتم تسجيل تاريخ للجرد من قبل لهذا الصنف';
   }
   function patch(i) {
     const tr = $q('.cn-grid tr[data-i="' + i + '"]');
@@ -225,6 +231,7 @@
     st.edit = null;
     patch(old);
     patch(st.sel);
+    lastLine();
     focusGrid();
   }
   // الكتابة في «الكمية بعد»: رقم على السطر بيفتح الخانة، Enter من العبوة للأجزاء وبعدين السطر اللي بعده
@@ -349,16 +356,17 @@
   }
   // «طباعة قائمة بالأصناف ذات الأرصدة السالبة»
   function negatives() {
-    const p = popup('الأصناف ذات الأرصدة السالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>المخزن</th><th>الرصيد</th><th>الصلاحيات السالبة</th></tr></thead>' +
-      '<tbody><tr><td colspan="5">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
+    // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة» بسعر البيع والصلاحية والفئة والمخزن
+    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الرصيد</th><th>الصلاحيات السالبة</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
+      '<tbody><tr><td colspan="7">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.q('[data-print]').onclick = () => printEl(p.q('.sa-pop'));
     p.q('[data-close]').focus();
     rpc('count_negative').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
-      p.q('tbody').innerHTML = (rows || []).map((r) => '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td>' + esc(r.store) + '</td><td dir="ltr">' +
-        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.neg || '') + '</td></tr>').join('') ||
-        '<tr><td colspan="5">مفيش أصناف رصيدها سالب</td></tr>';
+      p.q('tbody').innerHTML = (rows || []).map((r) => '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' +
+        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.neg || '') + '</td><td dir="auto">' + esc(r.cat || '') + '</td><td>' + esc(r.store) + '</td></tr>').join('') ||
+        '<tr><td colspan="7">مفيش أصناف رصيدها سالب</td></tr>';
     }).catch((e) => { p.q('.sa-err').textContent = e.message; p.q('tbody').innerHTML = ''; });
   }
   function exit() {

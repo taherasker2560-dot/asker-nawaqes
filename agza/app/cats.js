@@ -27,7 +27,8 @@
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="ctQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('#ctQ', 'قول اسم التصنيف') + '</div>' +
           (sub ? '' : '<div class="ct-tabs" role="tablist"><button type="button" role="tab" data-tab="now" aria-selected="true">العمليات الحالية</button>' +
             '<button type="button" role="tab" data-tab="gone" aria-selected="false">العمليات المحذوفة</button></div>') +
-          '<div class="sa-list sc-list"><table><thead><tr><th>' + (sub ? 'اسم الفئة' : 'اسم النوع') + '</th><th class="sc-n">الأصناف</th><th class="sc-id">ID</th></tr></thead><tbody></tbody></table></div></div></div>' +
+          // زي فارما فلاي: الأساسي «ID | اسم النوع»، والفرعي «اسم الفئة | ID»
+          '<div class="sa-list sc-list"><table><thead><tr>' + (sub ? '<th>اسم الفئة</th><th class="sc-n">الأصناف</th><th class="sc-id">ID</th>' : '<th class="sc-id">ID</th><th>اسم النوع</th><th class="sc-n">الأصناف</th>') + '</tr></thead><tbody></tbody></table></div></div></div>' +
       '<p id="ctMsg" class="sa-msg" role="status"></p><div class="sa-pops"></div></div>';
   }
   function filter(keepId) {
@@ -42,7 +43,11 @@
   function render() {
     const body = $q('.sc-list tbody');
     if (!body) return;
-    body.innerHTML = st.view.map((r, i) => '<tr data-k="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '><td dir="auto">' + esc(r.name) + '</td><td dir="ltr">' + esc(r.items) + '</td><td dir="ltr">' + esc(r.no) + '</td></tr>').join('') ||
+    const sub = st.kind === 'sub';
+    body.innerHTML = st.view.map((r, i) => {
+      const name = '<td dir="auto">' + esc(r.name) + '</td>', n = '<td dir="ltr">' + esc(r.items) + '</td>', id = '<td dir="ltr">' + esc(r.no) + '</td>';
+      return '<tr data-k="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '>' + (sub ? name + n + id : id + name + n) + '</tr>';
+    }).join('') ||
       '<tr><td colspan="3" class="sc-empty">' + (!st.list ? 'بجيب التصنيفات…' : st.gone ? 'مفيش حاجة محذوفة' : 'مفيش اسم بالحروف دي') + '</td></tr>';
     const none = !here();
     const set = (a, off) => { const x = $q('[data-act="' + a + '"]'); if (x) x.disabled = off; };
