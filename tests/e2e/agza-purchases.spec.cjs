@@ -184,6 +184,12 @@ function fakeBooks(){
 
     // البحث بالاسم: Enter على الاسم، نتيجة واحدة بتنزل على طول؛ Esc على السطر بيلغيه
     await type('demos');await step('qty');await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
+    // Home على السطر المختار = تعديله زي فارما فلاي (الكمية بقيمتها)؛ كمية فوق المقبول بترجع على الخانة، وEsc يسيب السطر زي ما هو
+    await page.keyboard.press('Home');await step('qty');assert.equal(await page.inputValue('.sa-entry input[data-s="qty"]'),'3');
+    await type('10000');await msgHas(/الكمية المدخلة اكبر من المقبول/);await step('qty');
+    await page.fill('.sa-entry input[data-s="qty"]','0');await page.keyboard.press('Enter');await msgHas(/القيمة المدخلة غير مقبولة/);await step('qty');
+    await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
+    r=await rows();assert.equal(r[1].qty,'3');
 
     if(shots){await page.screenshot({path:path.join(shots,'purchases-1366.png')})}
     let [side,below]=await fits();assert.ok(side<=1,'3 سطور: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'3 سطور: الإجمالي والأزرار جوه الشاشة على 1366: '+below);
