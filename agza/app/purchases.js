@@ -379,17 +379,25 @@
   }
 
   // ------------------------------------------------------------------ المورد
-  const SUP = 'id,name,legacy_id,kind,active';
-  const supOf = (r) => ({ id: r.id, name: r.name, no: r.legacy_id || '', kind: r.kind, active: r.active !== false });
+  const SUP = 'id,name,legacy_id,kind,active,short';
+  const supOf = (r) => ({ id: r.id, name: r.name, no: r.legacy_id || '', short: r.short || '', kind: r.kind, active: r.active !== false });
+  // زي فارما فلاي: المورد بالرقم، أو بالرمز (SKY، PHAR…: اللي رمزه بيبدأ بالمكتوب الأول، والمطابق بالظبط فوق)، أو بالاسم
   function findSuppliers(q) {
     const t = ascii(q).trim();
     if (/^\d{1,9}$/.test(t)) return ui.call('/suppliers?select=' + SUP + '&or=' + encodeURIComponent('(legacy_id.eq.' + t + ',id.eq.' + t + ')') + '&limit=5').then((r) => (r || []).map(supOf));
     const ts = words(t).slice(0, 5);
     if (!ts.length) return ui.call('/suppliers?select=' + SUP + '&active=eq.true&order=name.asc&limit=200').then((r) => (r || []).map(supOf));
+    const code = /^[A-Za-z0-9\u0600-\u06FF._-]{1,20}$/.test(t) ? t : '';
     const and = encodeURIComponent('(' + ts.map((x) => 'name.ilike.*' + x + '*').join(',') + ')');
-    return ui.call('/suppliers?select=' + SUP + '&active=eq.true&and=' + and + '&order=name.asc&limit=50')
-      .then((r) => (r && r.length ? r : ui.call('/suppliers?select=' + SUP + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
-      .then((r) => (r || []).map(supOf));
+    return Promise.all([
+      code ? ui.call('/suppliers?select=' + SUP + '&active=eq.true&short=ilike.' + encodeURIComponent(code + '*') + '&order=short.asc&limit=20') : Promise.resolve([]),
+      ui.call('/suppliers?select=' + SUP + '&active=eq.true&and=' + and + '&order=name.asc&limit=50')
+    ]).then(([byCode, byName]) => {
+      const up = code.toUpperCase();
+      const hit = (byCode || []).slice().sort((a, b) => (String(a.short).toUpperCase() === up ? 0 : 1) - (String(b.short).toUpperCase() === up ? 0 : 1));
+      const seen = {}, all = hit.concat(byName || []).filter((x) => (seen[x.id] ? false : (seen[x.id] = true)));
+      return all.length ? all : ui.call('/suppliers?select=' + SUP + '&active=eq.true').then((rows) => M.soundNames(t, rows, (x) => x.name, 12));
+    }).then((r) => (r || []).map(supOf));
   }
   function setSup(s) {
     const d = draft();
@@ -412,7 +420,7 @@
     flash('تم ادخال فاتورة سابقة لها نفس هذا الرقم (فاتورتنا ' + no + ')', true);
     focusSel($q('#puDoc'));
   }
-  // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو فاضي يفتح «اختيار المورد»
+  // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو رمزه أو فاضي يفتح «اختيار المورد» (الرمز المطابق أول سطر، وEnter ياخده)
   async function supEnter() {
     const t = ascii($q('#puSup').value).trim(), d = draft();
     if (d.sup && (t === String(d.sup.no) || t === String(d.sup.id))) { setSup(d.sup); return; }
@@ -429,14 +437,14 @@
   function openSuppliers(text) {
     let list = [], at = 0, seq = 0, timer = 0;
     const p = popup('sup', 'اختيار المورد',
-      '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
-      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم أو الرمز</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>الرمز</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puSupQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const draw = () => {
       count.textContent = list.length ? 'عدد الموردين: ' + list.length : 'مفيش مورد بالاسم ده';
-      body.innerHTML = list.map((s, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(s.no || s.id) + '</td><td dir="auto">' + esc(s.name) + '</td></tr>').join('');
+      body.innerHTML = list.map((s, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(s.no || s.id) + '</td><td dir="ltr">' + esc(s.short) + '</td><td dir="auto">' + esc(s.name) + '</td></tr>').join('');
       mark();
     };
     const take = (i) => { const s = list[i]; if (!s) return; close(p); setSup(s); };
