@@ -240,8 +240,22 @@ function fakeBooks(){
     await page.check('#rpItemSum');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.equal(db.calls.at(-1)[1].p.by,'item_sum');
     const hs=await ths();
-    assert.ok(hs.includes('عدد الفواتير')&&!hs.includes('رقم الفاتورة'),JSON.stringify(hs));
+    assert.ok(hs.includes('عدد الفواتير')&&hs.includes('اجمالى القيمة البيعية')&&!hs.includes('رقم الفاتورة'),JSON.stringify(hs));
     assert.equal((await col(hs.indexOf('الرصيد الحالى')))[0],'4');
+    assert.match(await page.textContent('.rg-sub'),/ - مجمعة للأصناف$/);
+
+    // المبيعات زي فارما فلاي: «مجمع للعملاء»، و«بالأصناف» + «مجمعة»
+    await page.keyboard.press('Control+F2');await page.waitForSelector('#rpByCust');
+    await page.fill('#rpCust','');
+    await page.check('#rpByCust');await page.click('[data-act="show"]');await count('Showing 4 out of 4');
+    assert.equal(db.calls.at(-1)[1].p.by,'customer');
+    assert.match(await page.textContent('.rg-sub'),/ - مجمع للعملاء$/);
+    assert.deepEqual((await ths()).slice(0,3),['النوع','كود العميل','العميل']);
+    await act('back');await page.waitForSelector('#rpAccum');
+    await page.uncheck('#rpByCust');await page.check('#rpByItem');await page.check('#rpAccum');await page.click('[data-act="show"]');await count('Showing 4 out of 4');
+    assert.equal(db.calls.at(-1)[1].p.by,'item_sum');
+    assert.match(await page.textContent('.rg-sub'),/ - بالأصناف - مجمعة$/);
+    assert.ok((await ths()).includes('الرصيد الحالى'));
 
     // الإيرادات والمصروفات: من أول الشهر
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المصروفات والإيرادات');
