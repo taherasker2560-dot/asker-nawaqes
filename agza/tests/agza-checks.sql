@@ -1267,6 +1267,18 @@ select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'name', x ->> 'joined_o
 select tst.fails(format('select ph.job_delete(%s)', current_setting('tst.j')), 'عليها 1 موظف', 'وظيفة عليها موظف ماتتحذفش');
 select tst.fails($$select ph.emp_save('{"kind":"employee","name":"x2","salary":-5}')$$, 'بالسالب', 'الراتب مش سالب');
 select tst.fails($$select ph.emp_save('{"kind":"employee","name":"x2","joined_on":"10/1/2026"}')$$, 'التاريخ', 'تاريخ غلط');
+-- زي فارما فلاي: «ارقام التليفون» قايمة، «المدينة»، و«رقم التعريف الشخصى» مايتكررش
+select tst.eq((ph.emp_save(jsonb_build_object('kind', 'employee', 'id', current_setting('tst.e'), 'name', 'موظف تجربة', 'job_id', current_setting('tst.j'),
+  'joined_on', '2026-01-10', 'salary', 3000, 'married', true, 'city', ' مدينة تجربة ', 'pin', '4421',
+  'phones', jsonb_build_array(' 01000000001 ', '', '01000000002', '01000000001'))) -> 'list' -> 'rows' -> 0) - array['id', 'no', 'kind', 'name', 'job_id', 'joined_on',
+  'salary', 'id_card', 'insurance_no', 'birth_date', 'nationality', 'address', 'email', 'start_time', 'work_hours', 'weekly_off', 'left_on', 'notes', 'active'],
+  '{"pin": 4421, "city": "مدينة تجربة", "phone": "01000000001", "phones": ["01000000001", "01000000002"], "married": true}'::jsonb,
+  'الأرقام بالترتيب من غير الفاضي والمكرر، وأول رقم هو «التليفون»');
+select tst.fails($$select ph.emp_save('{"kind":"delivery","name":"مندوب pin","pin":"4421"}')$$, 'رقم التعريف المدخل تم استخدامه من قبل', 'رقم التعريف مايتكررش (ولا على مندوب)');
+select tst.fails($$select ph.emp_save('{"kind":"employee","name":"x3","pin":"12ab"}')$$, 'أرقام بس', 'رقم التعريف أرقام');
+select tst.eq((ph.emp_save(jsonb_build_object('kind', 'employee', 'id', current_setting('tst.e'), 'name', 'موظف تجربة', 'job_id', current_setting('tst.j'),
+  'joined_on', '2026-01-10', 'salary', 3000, 'married', true, 'pin', '4421', 'phone', '01000000003')) #>> '{list,rows,0,phones}'), '["01000000003"]',
+  'شاشة قديمة بتبعت «phone» واحد: يبقى هو القايمة، ونفس رقم التعريف على نفس الكارت عادي');
 select tst.eq((select x ->> 'active' from jsonb_array_elements(ph.emp_delete(current_setting('tst.e')::integer, false) -> 'rows') x), 'false', '«حذف» = المحذوفة');
 select tst.eq(jsonb_array_length(ph.emp_list('delivery') -> 'rows'), 0, 'المندوبين لوحدهم');
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');

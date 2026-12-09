@@ -1273,6 +1273,12 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-hint { margin: 6px 0 0; font-size: 12px; }
 .fl-row { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .fl-row > .sa-f { flex: 1 1 150px; min-width: 0; }
+/* كارت الموظف: «متزوج / متزوجة» جنب الميلاد، «رقم التعريف الشخصى» مستخبي زي فارما فلاي، و«ارقام التليفون» قايمة */
+.fl-row > .fl-married { flex: 0 0 auto; align-self: flex-end; margin-bottom: 14px; }
+.fl-pin { -webkit-text-security: disc; }
+.fl-telrow { display: flex; gap: 6px; }
+.fl-telrow input { flex: 1; min-width: 0; }
+.fl-tels select { width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; font: inherit; background: #fff; }
 .sa-f select { display: block; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
 .sa-f select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .sa-f input:disabled, .sa-f select:disabled { background: #f4f7f9; color: var(--muted); }
