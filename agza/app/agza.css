@@ -1659,3 +1659,9 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.p
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body > .sa > .sa-grid {
     flex: 1 1 0; min-height: 120px; max-height: none; overflow-y: auto; }   /* السكرول بيظهر لما الأصناف تعدّي الجدول، زي فارما فلاي */
 }
+
+/* المرتجع: الصلاحيات المعروفة للصنف بدوسة */
+.sa-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.sa-chips .it-btn { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+/* زرار الصلاحية في السطر المتحدد (البيع والمرتجع): أبيض على الأزرق */
+body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-link { color: var(--sel-ink); }

@@ -367,9 +367,9 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
     assert.equal(await page.locator('.sa-g').count(),3,'التلات فواتير شبابيك جنب المرتجع');
     assert.equal(await page.$eval('.sa-g[data-b="1"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 2 زي ما سابه');
-    await code('201');await nRows(1);
+    await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
-    await code('201');await nRows(1);
+    await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
     assert.equal(await page.locator('.sa-g').count(),4);
     assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
@@ -422,11 +422,27 @@ function fakeBooks(){
     assert.ok(db.calls.map(decodeURIComponent).some(c=>c.includes('name_en.ilike.demo*')&&c.includes('name_en.ilike.*2.5*')),'كلمتين، والنقطة زي ما هي');
     await page.keyboard.press('Escape');await noPop();await page.fill('#saCode','');
 
-    // Ctrl+R: «تسجيل مرتجعات»: من غير سؤال الصلاحية، ومرتجع نقدي بسعر الصنف
+    // Ctrl+R: «تسجيل مرتجعات»: بيسأل عن الصلاحية المطبوعة على العلبة mm/yyyy زي فارما فلاي، ومرتجع نقدي بسعر الصنف
     await page.keyboard.press('Control+KeyR');
     await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
     assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مرتجعات/);
-    await code('201');await nRows(1);assert.equal(await page.$('.sa-pop'),null,'المرتجع مابيسألش عن الصلاحية');
+    await code('201');await pop('retx');
+    assert.match(await page.textContent('.sa-pop[data-name="retx"]'),/ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm\/yyyy/);
+    assert.equal(await page.inputValue('[data-rx]'),'03/2027','جاهز فيه الأقرب اللي عليه رصيد');
+    assert.equal(await page.evaluate(()=>document.activeElement.selectionEnd-document.activeElement.selectionStart),7,'ومتعلّم: الكتابة بتبدّله');
+    assert.deepEqual(await page.$$eval('.sa-chips [data-m]',b=>b.map(x=>x.textContent)),['05/2029','01/2028','03/2027'],'الصلاحيات المعروفة للصنف بدوسة');
+    await page.keyboard.type('13/2028');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/اكتب الصلاحية زي 03\/2028/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    await page.fill('[data-rx]','7/28');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    assert.equal(await page.textContent('.sa-rows tr td [data-x]'),'07/2028','الصلاحية المطبوعة في عمودها');
+    // Esc على صنف جديد = السطر بيطلع (المرتجع محتاج الصلاحية)
+    await code('201');await pop('retx');await page.keyboard.press('Escape');await noPop();await nRows(1);
+    await msgHas(/المرتجع محتاج تاريخ الصلاحية المطبوع على العلبة/);
+    // دوسة على الصلاحية = تغييرها (الصلاحية اللي اتكتبت جاهزة)
+    await page.click('.sa-rows tr td [data-x]');await pop('retx');assert.equal(await page.inputValue('[data-rx]'),'07/2028');
+    await page.click('.sa-chips [data-m="2028-01"]');await noPop();
+    assert.equal(await page.textContent('.sa-rows tr td [data-x]'),'01/2028','اتغيّرت بدوسة على صلاحية معروفة');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-1366.png')});
     await page.keyboard.press('F2');await msgHas(/مفيش خصم على المرتجع/);
     // «مذكرة» (M) على المرتجع زي البيع: بتتبعت مع الحفظ
     await page.keyboard.press('KeyM');await pop('memo');await page.keyboard.type('مرتجع تجربة');await page.keyboard.press('Enter');await noPop();
@@ -434,11 +450,16 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'30.00');assert.equal(await page.$('[data-paid]'),null);
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 30\.00/);
-    assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0}]);assert.equal(db.returns[0].refund,'cash');
+    assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0,expiry:'2028-01'}],'الصلاحية المطبوعة بتتبعت مع السطر');assert.equal(db.returns[0].refund,'cash');
     assert.equal(db.returns[0].note,'مرتجع تجربة','مذكرة المرتجع اتبعتت');
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
     await page.setViewportSize({width:412,height:860});
+    // شباك الصلاحية المطبوعة على الموبايل: جوه العرض
+    await code('201');await pop('retx');
+    assert.ok(await page.$eval('.sa-pop[data-name="retx"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الصلاحية جوه 412');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-412.png')});
+    await page.keyboard.press('Escape');await noPop();await nRows(0);
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مبيعات');
     await code('203');await nRows(1);
