@@ -62,6 +62,17 @@ function fakeBooks(){
       return json(200,rows.slice(0,Number(sp.get('limit')||1000)).map(listRow));
     }
     if(p==='/items'){
+      // «بحث عن صنف» (F2): ‎/items?select=id بفلاتر المورد والفئة والسعر والاسم والنشط
+      if(m==='GET'&&sp.get('select')==='id'){let rows=db.items.slice();const g=k=>sp.get(k);db.advAsk=decodeURIComponent(u.search);
+        if(g('active')==='eq.true')rows=rows.filter(i=>i.active);
+        if(g('supplier_id'))rows=rows.filter(i=>i.supplier_id===Number(g('supplier_id').slice(3)));
+        if(g('category_id'))rows=rows.filter(i=>i.category_id===Number(g('category_id').slice(3)));
+        sp.getAll('public_price').forEach(v=>{const n=Number(v.slice(4));if(v.startsWith('gte.'))rows=rows.filter(i=>i.public_price!=null&&i.public_price>=n);if(v.startsWith('lte.'))rows=rows.filter(i=>i.public_price!=null&&i.public_price<=n)});
+        if(idsOf(g('id')))rows=rows.filter(i=>idsOf(g('id')).includes(i.id));
+        const and=g('and');
+        if(and){const ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*)]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
+          rows=rows.filter(i=>ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))))}
+        rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));return json(200,rows.slice(0,Number(g('limit')||1000)).map(i=>({id:i.id})))}
       if(m==='GET'){
         const id=sp.get('id');let rows=db.items;
         if(id&&id.startsWith('eq.'))rows=rows.filter(i=>i.id===Number(id.slice(3)));else if(idsOf(id))rows=rows.filter(i=>idsOf(id).includes(i.id));
@@ -184,7 +195,31 @@ function fakeBooks(){
     await page.waitForFunction(()=>/مفيش صنف/.test(document.getElementById('itMsg').textContent));
     assert.equal(await count(),'0');
     // Enter تاني (من غير تغيير) يفتح كارت الصنف المعلّم، والسهم لتحت بيغيّر التعليم
-    await find('demo','101,102,105');
+    // «بحث [F2]» = شباك «بحث عن صنف» زي فارما فلاي: الاسم، المورد «..»، السعر من / الى، الأرشيفية، و«وسط الاسم» (F3)
+    await page.keyboard.press('F2');await page.waitForSelector('.it-adv [data-v="name"]');
+    assert.equal(await page.inputValue('.it-adv [data-v="name"]'),'zzzz','اللي في خانة البحث بينزل في الشباك');
+    await page.fill('.it-adv [data-v="name"]','');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.it-advmsg'),/اكتب جزء من الاسم/);
+    await page.click('.it-adv button[data-v="pick-sup"]');await page.waitForSelector('.it-adv .it-pick tbody tr[data-p]');
+    assert.deepEqual(await page.$$eval('.it-adv .it-pick tbody td:first-child',t=>t.map(x=>x.textContent)),['كل الموردين','DEMO SUPPLIER','SAMPLE STORE'],'الموقوف مش فيها');
+    await page.fill('.it-adv .it-pickq','sample');await page.waitForFunction(()=>document.querySelectorAll('.it-adv .it-pick tbody tr[data-p]').length===2);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await page.waitForSelector('.it-adv .it-sub',{state:'detached'});
+    assert.equal(await page.textContent('.it-adv output[data-v="pick-sup"]'),'SAMPLE STORE');
+    await page.fill('.it-adv [data-v="p1"]','10');await page.fill('.it-adv [data-v="p2"]','5');await page.focus('.it-adv [data-v="p2"]');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.it-advmsg'),/أكبر من/);
+    await page.fill('.it-adv [data-v="p2"]','');await page.focus('.it-adv [data-v="p1"]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/مفيش صنف بالشروط دي/.test(document.querySelector('.it-advmsg').textContent));   // 103 من غير سعر، و104 ملغى
+    assert.match(db.advAsk,/supplier_id=eq\.10002/);assert.match(db.advAsk,/public_price=gte\.10/);assert.match(db.advAsk,/active=eq\.true/);
+    await page.check('.it-adv [data-v="old"]');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-adv-1366.png')});
+    await page.click('.it-adv [data-v="find"]');await page.waitForSelector('.it-adv',{state:'detached'});
+    assert.deepEqual((await rows()).map(x=>x.code),['104']);assert.equal(await page.isChecked('#itOld'),true,'«الأرشيفية» = «الملغى كمان»');
+    await page.keyboard.press('F2');await page.waitForSelector('.it-adv');
+    await page.fill('.it-adv [data-v="name"]','sample');await page.keyboard.press('F3');assert.equal(await page.isChecked('.it-adv [data-v="mid"]'),false);
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-adv',{state:'detached'});
+    assert.deepEqual((await rows()).map(x=>x.code),['103'],'من غير «وسط الاسم»: SAMPLEZINC بتبدأ بيها، OLD SAMPLE لأ');
+    await page.keyboard.press('F2');await page.waitForSelector('.it-adv');await page.keyboard.press('Escape');await page.waitForSelector('.it-adv',{state:'detached'});
+    await page.uncheck('#itOld');    await find('demo','101,102,105');
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-list-1366.png')});
     await page.keyboard.press('ArrowDown');
     assert.equal((await rows()).findIndex(x=>x.sel),1);
@@ -372,7 +407,7 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // صنف جديد من الأول: F3 من القايمة، اسم قصير مرفوض، سعر صفر مرفوض، وبعد الحفظ بيظهر في القايمة
-    await page.fill('#itQ','');await page.keyboard.press('F2');
+    await page.fill('#itQ','');await page.waitForFunction(()=>document.getElementById('itCount').textContent==='0');
     await page.keyboard.press('F3');await page.waitForSelector('.it-card [data-f="name_en"]');
     assert.equal(await page.inputValue('#itCode'),'تلقائي');
     await page.keyboard.press('F10');assert.match(await cardMsg(),/اكتب اسم الصنف/);

@@ -224,34 +224,32 @@
       '<output data-name="' + P.f + '" dir="auto" data-c="pick-' + kind + '">' + esc(x ? pickName(x) : '') + '</output>' +
       '<button type="button" class="it-btn it-soft" data-c="pick-' + kind + '" aria-label="اختيار ' + label + '">..</button></div></div>';
   }
-  function pick(kind) {
-    var c = st.card, P = PICKS[kind];
-    if (!c || !c.form || !P) return;
-    var cur = c.wrap.querySelector('[data-f="' + P.f + '"]').value, all = [], shown = [], at = 0;
-    var sub = subWin(P.title, true);
+  // شباك «..» (الكارت و«بحث عن صنف»): «اكتب جزء من الاسم المراد البحث عنه»، الأسهم تختار، Enter أو دوستين ياخدوا.
+  // allLabel: أول سطر «الكل» (في البحث = من غير الفلتر ده)؛ onTake بياخد null ساعتها
+  function pickWin(host, title, load, cur, onTake, allLabel) {
+    var all = [], shown = [], at = 0;
+    var sub = subWin(title, true, host);
     sub.querySelector('.it-card > p').outerHTML = '<label class="it-f">بحث<input class="it-pickq" dir="auto" autocomplete="off" spellcheck="false" placeholder="اكتب جزء من الاسم المراد البحث عنه"></label>' +
       '<div class="it-gridwrap it-pick"><table class="it-grid"><thead><tr><th>الاسم</th><th>الكود</th></tr></thead><tbody></tbody></table></div>';
     var q = sub.querySelector('.it-pickq'), tb = sub.querySelector('.it-pick tbody');
+    var code = function (x) { return x.all ? '' : x.no == null ? x.id : x.no; };
     var draw = function () {
       at = Math.max(0, Math.min(at, shown.length - 1));
       tb.innerHTML = shown.map(function (x, i) {
-        return '<tr data-p="' + i + '"' + (i === at ? ' class="sel"' : '') + '><td dir="auto">' + esc(pickName(x)) + '</td><td dir="ltr">' + esc(x.no == null ? x.id : x.no) + '</td></tr>';
+        return '<tr data-p="' + i + '"' + (i === at ? ' class="sel"' : '') + '><td dir="auto">' + esc(pickName(x)) + '</td><td dir="ltr">' + esc(code(x)) + '</td></tr>';
       }).join('') || '<tr><td colspan="2" class="ag-muted">مفيش اسم فيه «' + esc(q.value.trim()) + '»</td></tr>';
       var on = tb.querySelector('tr.sel'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
     var filter = function () {
       var w = q.value.trim().toLowerCase();
-      shown = all.filter(function (x) { return !w || String(pickName(x)).toLowerCase().indexOf(w) >= 0 || String(x.no == null ? x.id : x.no) === w; });
+      shown = all.filter(function (x) { return x.all || !w || String(pickName(x)).toLowerCase().indexOf(w) >= 0 || String(code(x)) === w; });
       at = 0; draw();
     };
     var take = function (i) {
       var x = shown[i];
       if (!x) return;
-      c.wrap.querySelector('[data-f="' + P.f + '"]').value = String(x.id);
-      c.wrap.querySelector('output[data-name="' + P.f + '"]').textContent = pickName(x);
       if (sub.parentNode) sub.parentNode.removeChild(sub);
-      cmsg('');
-      var b = c.wrap.querySelector('button[data-c="pick-' + kind + '"]'); if (b) b.focus();
+      onTake(x.all ? null : x);
     };
     q.addEventListener('input', filter);
     // الدوسة بتعلّم السطر من غير ما ترسم الجدول تاني (عشان الدوستين يوصلوا لنفس السطر)
@@ -266,15 +264,118 @@
       var step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
       if (step) { at += step; draw(); e.preventDefault(); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); take(at); }
     });
-    P.load().then(function (list) {
+    load().then(function (list) {
       if (!sub.parentNode) return;
-      // الموقوف مايظهرش (إلا لو هو اللي على الصنف دلوقتي)
-      all = (list || []).filter(function (x) { return x.active !== false || String(x.id) === cur; });
+      // الموقوف مايظهرش (إلا لو هو اللي متختار دلوقتي)
+      all = (allLabel ? [{ id: '', name: allLabel, all: true }] : []).concat((list || []).filter(function (x) { return x.active !== false || String(x.id) === cur; }));
       shown = all.slice(); at = Math.max(0, shown.findIndex(function (x) { return String(x.id) === cur; }));
       draw(); q.focus();
     }).catch(function (e) { tb.innerHTML = '<tr><td colspan="2" class="ag-err">' + esc(err(e)) + '</td></tr>'; });
   }
+  function pick(kind) {
+    var c = st.card, P = PICKS[kind];
+    if (!c || !c.form || !P) return;
+    pickWin(c.wrap, P.title, P.load, c.wrap.querySelector('[data-f="' + P.f + '"]').value, function (x) {
+      c.wrap.querySelector('[data-f="' + P.f + '"]').value = String(x.id);
+      c.wrap.querySelector('output[data-name="' + P.f + '"]').textContent = pickName(x);
+      cmsg('');
+      var b = c.wrap.querySelector('button[data-c="pick-' + kind + '"]'); if (b) b.focus();
+    });
+  }
 
+  // «بحث [F2]» = شباك «بحث عن صنف» زي فارما فلاي (ItemSearcher): الاسم، المورد «..»، الفئة «..»، السعر من / الى، باركود،
+  // «بحث فى الأصناف الأرشيفية» (الملغى) و«[F3] البحث فى وسط الاسم». النتيجة بتنزل في قايمة الأصناف، و«خروج» / Esc يقفله
+  function advBox(k, label) {
+    return '<div class="it-f it-pickf"><span>' + label + '</span><div class="it-pickrow"><output class="ag-muted" data-v="pick-' + k + '" dir="auto">الكل</output>' +
+      '<button type="button" class="it-btn it-soft" data-v="pick-' + k + '" aria-label="اختيار ' + label + '">..</button></div></div>';
+  }
+  function advOpen() {
+    if (!st || st.card) return;
+    advClose();
+    var w = document.createElement('div');
+    w.className = 'it-cardwrap it-adv';
+    w.innerHTML = '<div class="it-card"><div class="it-cardbar"><b>بحث عن صنف</b><button type="button" class="ag-close" data-v="exit" aria-label="خروج">×</button></div>' +
+      '<label class="it-f">الاسم<input data-v="name" dir="auto" autocomplete="off" spellcheck="false"></label>' +
+      '<div class="it-row it-picks">' + advBox('sup', 'المورد') + advBox('cat', 'الفئة') + '</div>' +
+      '<div class="it-row"><label class="it-f">السعر من<input class="it-num" data-v="p1" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+        '<label class="it-f">السعر الى<input class="it-num" data-v="p2" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+        '<label class="it-f">باركود<input data-v="bar" dir="ltr" autocomplete="off"></label></div>' +
+      '<div class="it-row it-advchk"><label class="it-chk"><input type="checkbox" data-v="old"' + (st.old ? ' checked' : '') + '> بحث فى الأصناف الأرشيفية</label>' +
+        '<label class="it-chk"><input type="checkbox" data-v="mid" checked> البحث فى وسط الاسم <kbd>[F3]</kbd></label></div>' +
+      '<p class="it-msg it-advmsg" role="status"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-v="find">بحث <kbd>[Enter]</kbd></button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn it-soft" data-v="exit">خروج</button></div></div>';
+    ui.win().appendChild(w);
+    st.adv = { wrap: w, sup: null, cat: null };
+    w.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-v]'); if (!t || t.closest('.it-sub')) return;
+      var k = t.getAttribute('data-v');
+      if (k === 'exit') advClose(); else if (k === 'find') advRun(); else if (k === 'pick-sup' || k === 'pick-cat') advPick(k.slice(5));
+    });
+    w.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !e.target.closest('.it-sub')) { e.preventDefault(); e.stopPropagation(); advRun(); }
+    });
+    var name = w.querySelector('[data-v="name"]');
+    name.value = $q('itQ').value.trim().charAt(0) === '@' ? '' : $q('itQ').value.trim();
+    name.focus(); name.select();
+  }
+  function advClose() {
+    if (!st || !st.adv) return;
+    if (st.adv.wrap.parentNode) st.adv.wrap.parentNode.removeChild(st.adv.wrap);
+    st.adv = null;
+    var q = $q('itQ'); if (q) q.focus();
+  }
+  function advPick(k) {
+    var a = st.adv; if (!a) return;
+    pickWin(a.wrap, k === 'sup' ? 'اختيار مورد' : 'اختيار فئة الأصناف', k === 'sup' ? sups : cats, a[k] ? String(a[k].id) : '', function (x) {
+      a[k] = x;
+      var o = a.wrap.querySelector('output[data-v="pick-' + k + '"]');
+      o.textContent = x ? pickName(x) : 'الكل'; o.classList.toggle('ag-muted', !x);
+      var bt = a.wrap.querySelector('button[data-v="pick-' + k + '"]'); if (bt) bt.focus();
+    }, k === 'sup' ? 'كل الموردين' : 'كل الفئات');
+  }
+  function advRun() {
+    var a = st.adv; if (!a || a.busy) return;
+    var w = a.wrap, v = function (k) { return w.querySelector('[data-v="' + k + '"]'); };
+    var amsg = function (t) { var m = w.querySelector('.it-advmsg'); m.textContent = t || ''; m.className = 'it-msg it-advmsg' + (t ? ' ag-err' : ''); };
+    var name = v('name').value.trim(), p1 = parseNum(v('p1').value), p2 = parseNum(v('p2').value), bar = clean(v('bar').value), old = v('old').checked, mid = v('mid').checked;
+    if (p1 != null && !(p1 >= 0)) { amsg('السعر رقم'); v('p1').focus(); return; }
+    if (p2 != null && !(p2 >= 0)) { amsg('السعر رقم'); v('p2').focus(); return; }
+    if (p1 != null && p2 != null && p1 > p2) { amsg('«السعر من» أكبر من «السعر الى»'); v('p1').focus(); return; }
+    var ts = terms(name);
+    if (!ts.length && !a.sup && !a.cat && p1 == null && p2 == null && !bar) { amsg('اكتب جزء من الاسم، أو اختار مورد أو فئة، أو اكتب سعر أو باركود'); v('name').focus(); return; }
+    var f = [];
+    if (!old) f.push('active=eq.true');
+    if (a.sup) f.push('supplier_id=eq.' + Number(a.sup.id));
+    if (a.cat) f.push('category_id=eq.' + Number(a.cat.id));
+    if (p1 != null) f.push('public_price=gte.' + p1);
+    if (p2 != null) f.push('public_price=lte.' + p2);
+    // من غير «وسط الاسم»: الكلمة الأولى في أول الاسم (Name like 'x%')، والباقي في أي حتة
+    if (ts.length) f.push('and=' + encodeURIComponent('(' + ts.map(function (x, i) { var s = mid || i ? '*' : ''; return 'or(name_en.ilike.' + s + x + '*,name_ar.ilike.' + s + x + '*)'; }).join(',') + ')'));
+    var only = bar ? ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(bar) + '&select=item_id').then(function (r) { return (r || []).map(function (x) { return Number(x.item_id); }); }) : Promise.resolve(null);
+    a.busy = true; amsg('');
+    var token = ++st.seq;
+    only.then(function (ids) {
+      if (ids && !ids.length) return { rows: [] };
+      if (ids) f.push('id=in.(' + ids.join(',') + ')');
+      return ui.call('/items?select=id&' + f.join('&') + '&order=name_en.asc&limit=' + (MAX + 1)).then(function (r) {
+        if (!r || !r.length) return { rows: [] };
+        return ui.call('/v_item_list?select=' + COLS + '&id=in.(' + r.map(function (x) { return Number(x.id); }).join(',') + ')&order=name_en.asc').then(function (rows) { return { rows: rows || [] }; });
+      });
+    }).then(function (res) {
+      if (st.adv !== a) return;
+      a.busy = false;
+      if (token !== st.seq) return;
+      if (!res.rows.length) { amsg('مفيش صنف بالشروط دي'); v('name').focus(); return; }
+      clearTimeout(st.timer);
+      st.old = old; $q('itOld').checked = old;
+      st.q = name; $q('itQ').value = name;
+      st.rows = res.rows; st.sel = 0; st.entered = true;
+      renderRows();
+      advClose();
+      msg(res.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : 'نتيجة البحث: ' + res.rows.length + ' صنف. الأسهم تختار، وEnter يفتح كارت الصنف');
+    }).catch(function (e) { if (st.adv === a) { a.busy = false; if (e.message !== '401') amsg(err(e)); } });
+  }
   function cardHtml(c, cs, ss, ms) {
     var f = c.form;
     var sopts = '<option value="">— اختار المورد —</option>' + (ss || []).filter(function (x) { return x.active !== false || String(x.id) === f.bag_id; }).map(function (x) {
@@ -580,12 +681,12 @@
   function closeCardQuiet() { var c = st.card; if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap); st.card = null; }
 
   // شباك فرعي فوق الكارت (حركة الصنف / حركة المشتريات): Escape أو × يرجّع للكارت
-  function subWin(title, narrow) {
-    var c = st.card, old = c.wrap.querySelector('.it-sub');
+  function subWin(title, narrow, host) {
+    var wrap = host || st.card.wrap, old = wrap.querySelector('.it-sub');
     if (old) old.parentNode.removeChild(old);
     var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
     sub.innerHTML = '<div class="it-card' + (narrow ? '' : ' it-wide') + '"><div class="it-cardbar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
-    c.wrap.appendChild(sub);
+    wrap.appendChild(sub);
     sub.querySelector('.ag-close').addEventListener('click', function () { if (sub.parentNode) sub.parentNode.removeChild(sub); });
     return sub;
   }
@@ -717,7 +818,7 @@
     var b = e.target.closest('[data-act]');
     if (b) {
       var a = b.getAttribute('data-act');
-      if (a === 'search') search();
+      if (a === 'search') advOpen();
       else if (a === 'new') openCard(null);
       else if (a === 'edit') { var r = selected(); if (r) openCard(r.id); else msg('اختار صنف من القايمة الأول', true); }
       else if (a === 'del') deleteItem();
@@ -762,7 +863,7 @@
 
   window.AgzaScreens.items = function (u) {
     ui = u;
-    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, card: null, timer: 0, entered: false };
+    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, adv: null, card: null, timer: 0, entered: false };
     u.openWindow('الأصناف', listHtml(), 'items');
     var b = u.body();
     b.addEventListener('click', onClick);
@@ -801,7 +902,14 @@
       else if (k === 'F7' && st.card.form) { labels(false); stop(); }
       return;
     }
-    if (k === 'F2') { search(); stop(); }
+    // شباك «بحث عن صنف»: Esc يقفل (الـ«..» اللي فوقه الأول)، وF3 «البحث فى وسط الاسم»
+    if (st.adv) {
+      var as = st.adv.wrap.querySelector('.it-sub');
+      if (k === 'Escape') { if (as) { as.parentNode.removeChild(as); st.adv.wrap.querySelector('[data-v="name"]').focus(); } else advClose(); stop(); }
+      else if (k === 'F3' && !as) { var mb = st.adv.wrap.querySelector('[data-v="mid"]'); mb.checked = !mb.checked; stop(); }
+      return;
+    }
+    if (k === 'F2') { advOpen(); stop(); }
     else if (k === 'F3') { openCard(null); stop(); }
     else if (k === 'F4') { var r = selected(); if (r) openCard(r.id); else msg('اختار صنف من القايمة الأول', true); stop(); }
     else if (k === 'F5') { deleteItem(); stop(); }
