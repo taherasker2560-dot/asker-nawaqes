@@ -786,9 +786,27 @@ select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select
                where x ->> 'op' like 'تعديل المخزون%' and (x ->> 'code')::bigint = 500) >= 3, true, 'حركة الأصناف: تعديلات المخزون');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["waste"]}') -> 'rows') x
                where x ->> 'op' = 'خصم تحت بند هادر'), 1::bigint, 'والهالك لوحده');
-select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","other"],"item_id":600}') #>> '{rows,0,balance_packs}')::numeric,
+select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","exchange","other"],"item_id":600}') #>> '{rows,0,balance_packs}')::numeric,
               (select units600 from rp_t), 'الرصيد بعد آخر حركة = رصيد الصنف دلوقتي');
 select tst.fails($$select ph.report_moves('{"kinds":[]}')$$, 'نوع حركة', 'من غير أنواع');
+-- تقرير الأصناف وحركة الأصناف بأعمدة فارما فلاي (2026-12-09)
+select tst.eq((select min(jsonb_array_length(x)) from jsonb_array_elements(ph.report_items() -> 'rows') x), 17, 'تقرير الأصناف: 17 خانة لكل صنف');
+select tst.eq((select (x ->> 11)::numeric from jsonb_array_elements(ph.report_items() -> 'rows') x where (x ->> 0)::bigint = 600),
+              (select coalesce(sum(qty_units), 0) from ph.stock_balances where item_id = 600), 'تقرير الأصناف: الرصيد = كل المخازن');
+select tst.eq((select (x ->> 13)::numeric from jsonb_array_elements(ph.report_items() -> 'rows') x where (x ->> 0)::bigint = 600),
+              round(ph.law_unit_cost(600, ph.business_day()), 2), 'وتكلفة آخر شرا بقانون التكلفة');
+select tst.eq((select concat_ws(' / ', x ->> 15, x ->> 16 like '%6220000000017%') from jsonb_array_elements(ph.report_items() -> 'rows') x where (x ->> 0)::bigint = 500),
+              'true / t', 'له تاريخ صلاحية، وباركوده');
+select tst.eq(ph.move_kind('exchange', null, null), 'exchange', 'حركة التبادل نوع لوحده');
+select tst.eq((select string_agg(distinct x ->> 'op', ' / ') from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["exchange"],"item_id":600}') -> 'rows') x),
+              'تبادل بضائع - استلام / تبادل بضائع - صرف', 'حركة التبادل لوحدها: استلام وصرف');
+select tst.eq((select bool_and(x ? 'store_packs' and x ? 'seller')
+               from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","exchange","other"]}') -> 'rows') x),
+              true, 'حركة الأصناف: «الرصيد الجديد للمخزن» و«اسم البائع»');
+select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","exchange","other"],"item_id":600}') #>> '{rows,0,store_packs}')::numeric,
+              (select sum(sb.qty_units) from ph.stock_balances sb where sb.item_id = 600
+                 and sb.location_id = (select m.location_id from ph.stock_moves m where m.item_id = 600 order by m.at desc, m.id desc limit 1)),
+              'الرصيد الجديد للمخزن بعد آخر حركة = رصيد الصنف في المخزن ده');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all)) -> 'rows') x),
               (select bought from rp_t), 'تقرير المشتريات: الفواتير ناقص المرتجعات');
