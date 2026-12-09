@@ -21,6 +21,7 @@
   let ui = null;
   let pops = [];
   let keyFor = null;      // مفاتيح الشاشة المفتوحة (من غير شباك صغير)
+  let exitGuard = null;   // «خروج» / Esc: لو رجّعت true يبقى سألت وماتقفلش
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -65,11 +66,12 @@
   function shell(title, kind, inner) {
     pops = [];
     keyFor = null;
+    exitGuard = null;
     ui.openWindow(title, '<div class="cs">' + inner + '<p id="csMsg" class="it-msg" role="status"></p><div class="sa-pops"></div></div>', kind);
     const body = ui.body();
     // كل خانة رقم: الضغطة بتعلّم الرقم كله، فالكتابة بتبدّله (زي خانات السيستم)
     body.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
-    body.addEventListener('click', (e) => { if (e.target.closest('[data-act="exit"]') && !e.target.closest('.sa-pop')) ui.closeWindow(); });
+    body.addEventListener('click', (e) => { if (e.target.closest('[data-act="exit"]') && !e.target.closest('.sa-pop') && !(exitGuard && exitGuard())) ui.closeWindow(); });
     return body;
   }
   // Enter بيودّي للخانة اللي بعدها، وآخر خانة بتحفظ
@@ -108,14 +110,16 @@
   }
   const top = () => pops[pops.length - 1];
   // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
-  function ask(text, yes) {
+  // o = { no: بعد «لا», yesFirst: «نعم» عليها المؤشر (لأسئلة «عملية تانية؟») }
+  function ask(text, yes, o) {
+    const opt = o || {};
     const back = document.activeElement;
     const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
     p.back = back;
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { p.back = null; close(p); yes(); };
-    n.onclick = () => close(p);
-    n.focus();
+    n.onclick = () => { close(p); if (opt.no) opt.no(); };
+    (opt.yesFirst ? y : n).focus();
     p.key = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (e.code === 'KeyY') { y.click(); return true; }
@@ -152,6 +156,8 @@
       '<div class="sa-f"><span>القيمة</span><output id="' + pre + 'Val" dir="ltr">0.00</output></div>' +
       '<label class="sa-f"><span>الخصم</span><input id="' + pre + 'Disc" inputmode="decimal" dir="ltr" autocomplete="off" value="0"' +
         (discOk ? '' : ' disabled title="الخصم للمالك والمدير بس"') + '></label>' +
+      // «نسبة» الخصم جنب قيمته (سداد المشتريات في فارما فلاي)
+      (pre === 'cp' ? '<label class="sa-f"><span>نسبة الخصم %</span><input id="cpPct" inputmode="decimal" dir="ltr" autocomplete="off"></label>' : '') +
       '<div class="sa-f"><span>القيمة بعد الخصم</span><output id="' + pre + 'Net" dir="ltr">0.00</output></div>' +
       '<div class="sa-f"><span>رصيد بالحساب</span><output id="' + pre + 'Bal" dir="ltr">—</output></div>' +
       '<label class="sa-f huge"><span>المدفوع</span><input id="' + pre + 'Paid" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
@@ -165,7 +171,7 @@
       '<table class="cs-den"><thead><tr><th>العدد</th><th>الفئة</th><th class="num">القيمة</th></tr></thead><tbody>' +
       DENOMS.map((d, i) => '<tr><td><input data-d="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="عدد ' + esc(denomName(d)) + '"></td>' +
         '<td>' + denomName(d) + '</td><td class="num" dir="ltr" data-v="' + i + '"></td></tr>').join('') +
-      '</tbody></table><div class="sa-f huge"><span>المجموع</span><output data-total dir="ltr">0.00</output></div><p class="sa-err ag-err"></p>' +
+      '</tbody></table><div class="sa-f huge"><span>المجموع</span><output data-total dir="ltr">0.00</output></div><p class="ag-muted cs-denhint">اضغط ( * ) لمسح كل المحتويات</p><p class="sa-err ag-err"></p>' +
       '<div class="sa-acts"><button type="button" class="it-btn" data-take>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     p.back = $q('#chCounted');
     const boxes = Array.prototype.slice.call(p.w.querySelectorAll('input[data-d]'));
@@ -185,7 +191,10 @@
     p.w.addEventListener('input', sum);
     const take = () => { const t = sum(); if (isNaN(t)) return; p.back = null; close(p); onTake(t); };
     p.q('[data-take]').onclick = take;
+    // زي فارما فلاي: الخروج بعد العد بيسأل، و«*» بيمسح كل الخانات
+    p.esc = () => { if (boxes.some((b) => b.value.trim())) ask('متأكد من الخروج؟ سيتم الغاء نتيجة العد', () => close(p)); else close(p); };
     p.key = (e) => {
+      if (e.key === '*') { boxes.forEach((b) => { b.value = ''; }); sum(); boxes[0].focus(); return true; }
       if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return false;
       const i = boxes.indexOf(document.activeElement);
       if (e.key === 'Enter' && (i < 0 || i === boxes.length - 1)) { if (document.activeElement && document.activeElement.hasAttribute('data-close')) return false; take(); return true; }
@@ -466,8 +475,10 @@
       if (st.busy) return;
       const k = op.value === 'owner' ? 'owner' : c.catKind, a = amount($q('#cmAmount').value), acc = $q('#cmAcc').value;
       if (!op.value) { flash('اختار العملية', true); op.focus(); return; }
-      if (!a || isNaN(a) || a <= 0) { flash('اكتب المبلغ', true); $q('#cmAmount').focus(); return; }
-      if (!acc) { flash('اختار الحساب', true); return; }
+      // نصوص فارما فلاي
+      if (a === null || isNaN(a)) { flash('يجب ادخال قيمة رقمية فى خانة المبلغ', true); $q('#cmAmount').focus(); return; }
+      if (a === 0) { flash('يجب ادخال قيمة لا تساو صفر فى خانة المبلغ', true); $q('#cmAmount').focus(); return; }
+      if (!acc) { flash(which === 'pay' ? 'اختار الحساب' : 'يجب اختيار حساب لاضافة المبلغ اليه', true); return; }
       const what = opName(), note = $q('#cmNote').value;
       ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»؟', () => {
         st.busy = true;
@@ -484,7 +495,9 @@
             '<td dir="auto">' + esc(accName(acc)) + '</td><td dir="auto">' + esc(note) + '</td></tr>');
           $q('#cmAmount').value = ''; $q('#cmNote').value = '';
           loadAccounts().then(() => { if (kindNow() === c.kind) fillAcc(acc); }).catch(() => {});
-          $q('#cmAmount').focus();
+          // زي فارما فلاي: «تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟» («لا» بتقفل الشاشة)
+          ask(which === 'pay' ? 'تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟' : 'تمت العملية هل تريد استلام مبلغ آخر؟',
+            () => $q('#cmAmount').focus(), { yesFirst: true, no: () => ui.closeWindow() });
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
@@ -592,8 +605,13 @@
       '</div>');
     const tb = $q('#cpRows');
     const o = { pre: 'cp', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.total, accId: () => $q('#cpAcc').value };
+    // «نسبة الخصم %»: لو اتكتبت، الخصم = النسبة من قيمة المختار؛ لو الخصم اتكتب، النسبة بتتحسب منه
+    const pickedVal = () => r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.total || 0), 0));
     const refresh = () => {
+      const v = pickedVal(), pct = amount($q('#cpPct').value);
+      if (st.pctMode) $q('#cpDisc').value = pct && !isNaN(pct) && v > 0 ? String(r2(v * pct / 100)) : '0';
       settleCalc(o, st);
+      if (!st.pctMode) { const d = amount($q('#cpDisc').value); $q('#cpPct').value = d && !isNaN(d) && v > 0 ? String(r2(d / v * 100)) : ''; }
       $q('#cpN').textContent = st.picked.size;
       $q('#cpAll').checked = st.rows.length > 0 && st.picked.size === st.rows.length;
     };
@@ -608,9 +626,9 @@
     };
     const loadSup = (s) => rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
       if (kindNow() !== 'cash-supplier') return;
-      st.sup = s; st.rows = (r && r.rows) || []; st.picked = new Set(); st.typed = false;
+      st.sup = s; st.rows = (r && r.rows) || []; st.picked = new Set(); st.typed = false; st.pctMode = false;
       $q('#cpQ').value = s.name;
-      $q('#cpDisc').value = '0';
+      $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b> · المديونية ' + signed(r && r.balance) + ' · فواتير لسه: <b dir="ltr">' + st.rows.length + '</b>';
       draw();
     }).catch(fail);
@@ -621,7 +639,8 @@
     tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
     $q('#cpAll').addEventListener('change', (e) => all(e.target.checked));
     $q('#cpPaid').addEventListener('input', () => { st.typed = $q('#cpPaid').value.trim() !== ''; });
-    $q('#cpDisc').addEventListener('input', refresh);
+    $q('#cpDisc').addEventListener('input', () => { st.pctMode = false; refresh(); });
+    $q('#cpPct').addEventListener('input', () => { st.pctMode = $q('#cpPct').value.trim() !== ''; if (!st.pctMode) $q('#cpDisc').value = '0'; refresh(); });
     $q('#cpAcc').addEventListener('change', refresh);
     const save = () => {
       if (st.busy) return;
@@ -631,6 +650,9 @@
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع أو الخصم، أو علّم «سدد» على الفواتير', true); $q('#cpPaid').focus(); return; }
       if (paid && !acc) { flash('اختار الحساب', true); return; }
+      // زي فارما فلاي: الفواتير اللي اتعلّمت لازم المدفوع والخصم يغطوها
+      const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.total || 0), 0));
+      if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(owedSel) + ')', true); $q('#cpPaid').focus(); return; }
       ask('تصفية «' + s.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»' : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => {
         st.busy = true;
@@ -643,13 +665,22 @@
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = '';
           loadAccounts().then(() => { if (kindNow() === 'cash-supplier') $q('#cpAcc').innerHTML = accountOptions(acc, true); }).then(() => loadSup(s)).catch(() => {});
+          // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
+          ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
+    // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»
+    exitGuard = () => {
+      const dirty = st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
+      if (!dirty) return false;
+      ask('متأكد من الخروج وعدم الحفظ؟', () => ui.closeWindow());
+      return true;
+    };
     keyFor = (e) => {
       if (e.key === '/' && !e.target.matches('input[type="text"], input:not([type]), textarea') && st.rows.length) { all(st.picked.size !== st.rows.length); return true; }
-      return pick.key(e) || enterNext(e, ['cpDisc', 'cpPaid', 'cpAcc', 'cpReceipt', 'cpNote'], save);
+      return pick.key(e) || enterNext(e, ['cpDisc', 'cpPct', 'cpPaid', 'cpAcc', 'cpReceipt', 'cpNote'], save);
     };
     loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { $q('#cpAcc').innerHTML = accountOptions(safeId(), true); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
@@ -749,6 +780,9 @@
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع، أو علّم الفواتير اللي اتحصلت', true); $q('#ccPaid').focus(); return; }
       if (paid && !acc) { flash(big ? 'اختار الحساب' : 'مفيش درج للكاش يدخل فيه', true); return; }
+      // زي فارما فلاي: البونات اللي اتعلّمت لازم المدفوع والخصم يغطوها
+      const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.rest || 0), 0));
+      if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية البونات التى تم اختيارها (' + money(owedSel) + ')', true); $q('#ccPaid').focus(); return; }
       const go = () => {
         st.busy = true;
         rpc('collect_customer', { p: { customer_id: c.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#ccReceipt').value.trim() || null,
@@ -756,7 +790,7 @@
           st.busy = false;
           if (kindNow() !== 'cash-collect') return;
           st.uuid = uuid();
-          flash('اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
+          flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
           (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') $q('#ccAcc').innerHTML = accountOptions(acc, true); }) : Promise.resolve())
@@ -764,7 +798,7 @@
         }).catch((e) => { st.busy = false; fail(e); });
       };
       const owed = st.rows.reduce((s, r) => s + Number(r.rest || 0), 0);
-      const prompt = 'تصفية «' + c.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
+      const prompt = 'متأكد من أنهاء هذه العملية؟ تصفية «' + c.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم متحصّلة' : '') + '؟';
       if (paid + disc > r2(owed) && r2(owed) > 0) ask('المدفوع أكبر من القيمة الغير المسددة (' + money(owed) + '): الزيادة هتبقى رصيد له. ' + prompt, go); else ask(prompt, go);
     };
@@ -888,7 +922,8 @@
             done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(no) + '</td><td dir="auto">' + esc(accName(f)) + ' ← ' + esc(accName(t)) + '</td><td class="num" dir="ltr">' + money(a) + '</td></tr>');
             $q('#ctAmount').value = '';
             fill(f, t);
-            $q('#ctAmount').focus();
+            // زي فارما فلاي: «تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟» («لا» بتقفل الشاشة)
+            ask('تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟', () => $q('#ctAmount').focus(), { yesFirst: true, no: () => ui.closeWindow() });
           });
         }).catch((e) => { st.busy = false; fail(e); });
       });
@@ -950,7 +985,8 @@
         if (a) { b.id = a.id; b.active = p.q('[data-active]').checked; }
         else {
           const o = amount(p.q('[data-open]').value);
-          if (o !== null && isNaN(o)) { p.err('الرصيد الأفتتاحي رقم'); p.q('[data-open]').focus(); return; }
+          if (o === null) { p.err('يجب ادخال الرصيد الأفتتاحى للحساب'); p.q('[data-open]').focus(); return; }   // نص فارما فلاي
+          if (isNaN(o)) { p.err('الرصيد الأفتتاحي رقم'); p.q('[data-open]').focus(); return; }
           b.opening = o || 0;
         }
         rpc('save_cash_account', { p: b }).then((r) => {
@@ -1082,7 +1118,8 @@
     }
     if (e.altKey || (e.ctrlKey && e.key !== 'Enter')) return;    // Ctrl+D / Ctrl+F وباقي القوايم: agza.js
     if (e.key === 'Enter' && e.target.closest && e.target.closest('button, [data-voice]')) return;
-    if (keyFor && keyFor(e)) stop();
+    if (keyFor && keyFor(e)) { stop(); return; }
+    if (e.key === 'Escape' && exitGuard && exitGuard()) stop();   // «متأكد من الخروج وعدم الحفظ؟»
   }, true);
 
   window.AgzaScreens.handover = openHandover;

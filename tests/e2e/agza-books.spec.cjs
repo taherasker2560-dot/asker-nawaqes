@@ -55,7 +55,7 @@ function fakeBooks(){
     // الدخول: الغلط بيتقال، والصح بيفتح البرنامج
     await page.waitForSelector('#login:not(.hidden)');
     await page.fill('#loginUser','taher');await page.fill('#loginPass','wrong');await page.click('#loginForm button[type=submit]');
-    await page.waitForFunction(()=>/غلط/.test(document.getElementById('loginErr').textContent));
+    await page.waitForFunction(()=>document.getElementById('loginErr').textContent==='اسم المستخدم أو كلمة السر المدخلة خطأ، حاول مرة اخرى');   // صياغة فارما فلاي
     await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
     await page.waitForSelector('#app:not(.hidden)');
     await page.waitForFunction(()=>/2026-12-06 16:20/.test(document.getElementById('stData').textContent));

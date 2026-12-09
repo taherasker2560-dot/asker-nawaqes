@@ -147,8 +147,24 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#chCounted'),'','الخانة فضيت للوردية الجاية');assert.equal(await page.inputValue('#chLeft'),'0.00');
     // Escape بيقفل الشباك الصغير بس
     await page.keyboard.press('NumpadMultiply');await page.waitForSelector('.sa-pop[data-name="denoms"]');
+    assert.match(await page.textContent('.sa-pop .cs-denhint'),/اضغط \( \* \) لمسح كل المحتويات/);
     await page.keyboard.press('Escape');
     assert.equal(await page.$('.sa-pop'),null);assert.equal(await kind(page),'cash-handover');
+    // زي فارما فلاي: «*» جوه شاشة العد بيمسح كل الخانات، والخروج بعد العد بيسأل
+    await page.keyboard.press('NumpadMultiply');await page.waitForSelector('.sa-pop[data-name="denoms"]');
+    await page.fill('.sa-pop input[data-d="11"]','3');await page.fill('.sa-pop input[data-d="9"]','2');
+    assert.equal(await page.textContent('.sa-pop [data-total]'),'700.00');
+    await page.focus('.sa-pop input[data-d="9"]');await page.keyboard.press('NumpadMultiply');
+    assert.equal(await page.textContent('.sa-pop [data-total]'),'0.00','«*» مسح كل الخانات');
+    assert.equal(await page.inputValue('.sa-pop input[data-d="11"]'),'');
+    await page.fill('.sa-pop input[data-d="11"]','1');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من الخروج؟ سيتم الغاء نتيجة العد');
+    await page.keyboard.press('KeyN');
+    assert.equal(await page.$('.sa-pop[data-name="denoms"]')!==null,true,'«لا» = العد فاضل');
+    await page.keyboard.press('Escape');await page.keyboard.press('KeyY');
+    assert.equal(await page.$('.sa-pop'),null);assert.equal(await page.inputValue('#chCounted'),'','الخروج مابياخدش العد');
 
     // ---------------------------------------------------------------- «متابعة خزينة النقدية» (Ctrl+F)
     await page.keyboard.press('Control+KeyF');
@@ -195,11 +211,23 @@ function fakeBooks(){
     assert.match(await page.textContent('#cmHint'),/مابيدخلش في المكسب والخسارة/);
     await page.selectOption('#cmOp','1');
     assert.equal(await page.textContent('#cmHint'),'');
+    // نصوص فارما فلاي للمبلغ الغلط
+    await page.fill('#cmAmount','abc');await page.click('[data-act="save"]');
+    await msg(page,/يجب ادخال قيمة رقمية فى خانة المبلغ/);
+    await page.fill('#cmAmount','0');await page.click('[data-act="save"]');
+    await msg(page,/يجب ادخال قيمة لا تساو صفر فى خانة المبلغ/);
+    assert.equal(await page.$('.sa-pop'),null,'مفيش سؤال على مبلغ غلط');
     await page.fill('#cmAmount','65.5');await page.fill('#cmNote','فاتورة تجربة');
     await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-qtext'),/كهربا تجربة: 65\.50 من «خزنة تجربة»/);
     await page.keyboard.press('KeyY');
     await msg(page,/اتسجل EX-2031-000001 · رصيد «خزنة تجربة» دلوقتي 4,934\.50/);
+    // زي فارما فلاي: بعد الحفظ «تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟» و«نعم» عليها المؤشر
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.$('.sa-pop'),null);assert.equal(await focused(page),'cmAmount','«نعم» = مبلغ تاني');
     const mp=last('save_misc_payment').body.p;
     assert.equal(mp.kind,'expense');assert.equal(mp.category_id,1);assert.equal(mp.amount,65.5);assert.equal(mp.account_id,8);assert.equal(mp.note,'فاتورة تجربة');
     assert.match(await page.textContent('#cmDone'),/EX-2031-000001\s*كهربا تجربة\s*65\.50/);
@@ -210,6 +238,7 @@ function fakeBooks(){
     await page.selectOption('#cmOp','owner');
     await page.fill('#cmAmount','300');await page.click('[data-act="save"]');await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>document.querySelectorAll('#cmDone tr').length===2);
+    await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
     assert.equal(last('save_misc_payment').body.p.kind,'owner');assert.equal(last('save_misc_payment').body.p.category_id,undefined);
     await page.click('[data-act="moves"]');
     await page.waitForSelector('.sa-pop[data-name="cmoves"] .cd-rtable');
@@ -230,6 +259,10 @@ function fakeBooks(){
     await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
     await msg(page,/اتسجل MC-2031-000001/);
     assert.equal(last('save_misc_receipt').body.p.kind,'revenue');assert.equal(last('save_misc_receipt').body.p.category_id,2);
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد استلام مبلغ آخر؟');
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(()=>!document.querySelector('.ag-win[data-kind="cash-receive"]'));   // «لا» بتقفل الشاشة زي فارما فلاي
 
     // ---------------------------------------------------------------- «تصفية مشتريات»
     await menu(page,'4.2');
@@ -251,9 +284,25 @@ function fakeBooks(){
     assert.equal(await page.textContent('#cpVal'),'800.00','المرتجع بيتخصم من المختار');
     await page.fill('#cpDisc','50');
     assert.equal(await page.textContent('#cpNet'),'750.00');assert.equal(await page.inputValue('#cpPaid'),'750');
+    // «نسبة الخصم %» جنب قيمته زي فارما فلاي: الاتنين بيحسبوا بعض
+    assert.equal(await page.inputValue('#cpPct'),'6.25');
+    await page.fill('#cpPct','10');
+    assert.equal(await page.inputValue('#cpDisc'),'80');assert.equal(await page.textContent('#cpNet'),'720.00');
+    await page.fill('#cpDisc','50');
+    assert.equal(await page.inputValue('#cpPct'),'6.25');assert.equal(await page.textContent('#cpNet'),'750.00');
     assert.equal(await page.textContent('#cpBal'),'5,000.00','رصيد «خزنة تجربة»');
     assert.equal(await page.textContent('#cpN'),'2');
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-supplier-1366.png')});
+    // زي فارما فلاي: الفواتير المختارة لازم المدفوع يغطيها
+    await page.fill('#cpPaid','100');await page.click('[data-act="save"]');
+    await msg(page,/المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها \(800\.00\)/);
+    assert.equal(await page.$('.sa-pop'),null);
+    await page.fill('#cpPaid','750');
+    // الخروج وفيه تصفية لسه: «متأكد من الخروج وعدم الحفظ؟» («لا» = تفضل)
+    await page.click('[data-act="exit"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من الخروج وعدم الحفظ؟');
+    await page.keyboard.press('KeyN');
+    assert.equal(await kind(page),'cash-supplier');
     await page.fill('#cpReceipt','R-55');
     await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-qtext'),/تصفية «مورد تجربة»: مدفوع 750\.00 من «خزنة تجربة»، وخصم 50\.00، و2 فاتورة تتعلّم مسددة/);
@@ -262,6 +311,10 @@ function fakeBooks(){
     const ps=last('pay_supplier').body.p;
     assert.equal(ps.supplier_id,3);assert.equal(ps.amount,750);assert.equal(ps.discount,50);assert.equal(ps.account_id,8);assert.equal(ps.receipt_no,'R-55');
     assert.deepEqual(ps.settle,[{doc_type:'purchase',doc_id:11},{doc_type:'purchase_return',doc_id:4}]);
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'هل تريد سداد مشتريات اخرى؟');
+    await page.keyboard.press('KeyY');
+    assert.equal(await focused(page),'cpQ','«نعم» = مورد تاني');
     await page.waitForFunction(()=>document.querySelector('#cpN').textContent==='0');
     await page.click('#cpAll');
     assert.equal(await page.textContent('#cpN'),'2','«الكل»');
@@ -286,9 +339,9 @@ function fakeBooks(){
     assert.equal(await page.textContent('#ccBal'),'300.00');
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-collect-1366.png')});
     await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
-    assert.match(await page.textContent('.sa-qtext'),/تصفية «عميل تجربة»: مدفوع 240\.00 في «درج تجربة»، وخصم 10\.00، و2 فاتورة تتعلّم متحصّلة/);
+    assert.match(await page.textContent('.sa-qtext'),/^متأكد من أنهاء هذه العملية؟ تصفية «عميل تجربة»: مدفوع 240\.00 في «درج تجربة»، وخصم 10\.00، و2 فاتورة تتعلّم متحصّلة/);
     await page.keyboard.press('KeyY');
-    await msg(page,/اتسجل RC-2031-000002: اتحصّل 240\.00 من «عميل تجربة» · خصم 10\.00 · 2 فاتورة اتعلّمت متحصّلة · المديونية دلوقتي 0\.00/);
+    await msg(page,/^تمت الاضافة بنجاح · اتسجل RC-2031-000002: اتحصّل 240\.00 من «عميل تجربة» · خصم 10\.00 · 2 فاتورة اتعلّمت متحصّلة · المديونية دلوقتي 0\.00/);
     const cc=last('collect_customer').body.p;
     assert.deepEqual({c:cc.customer_id,a:cc.amount,d:cc.discount,acc:cc.account_id,n:cc.settle.length},{c:5,a:240,d:10,acc:7,n:2});
     await page.click('[data-act="pays"]');
@@ -329,6 +382,10 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');
     await msg(page,/اتسجل CT-2031-000001/);
     assert.equal(last('post_cash_transfer').body.p.from_account,7);assert.equal(last('post_cash_transfer').body.p.to_account,8);
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟');
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(()=>!document.querySelector('.ag-win[data-kind="cash-transfer"]'));
 
     // ---------------------------------------------------------------- «نتيجة الشيكات الشهرية»
     await menu(page,'4.8');
@@ -372,7 +429,10 @@ function fakeBooks(){
     await page.keyboard.press('Insert');
     await page.waitForSelector('.sa-pop[data-name="acc"] [data-open]');
     assert.equal(await page.isChecked('.sa-pop input[name="caKind"][value="bank"]'),true,'النوع من التاب اللي مفتوح');
-    await page.keyboard.type('بنك جديد');await page.fill('.sa-pop [data-open]','250');
+    await page.keyboard.type('بنك جديد');await page.fill('.sa-pop [data-open]','');
+    await page.click('.sa-pop [data-ok]');
+    assert.equal(await page.textContent('.sa-pop .sa-err'),'يجب ادخال الرصيد الأفتتاحى للحساب');
+    await page.fill('.sa-pop [data-open]','250');
     await page.click('.sa-pop [data-ok]');
     await msg(page,/اتحفظ الحساب «بنك جديد»/);
     assert.deepEqual(last('save_cash_account').body,{p:{name:'بنك جديد',tab:'bank',opening:250}});

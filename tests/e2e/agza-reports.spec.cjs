@@ -41,7 +41,7 @@ function fakeBooks(){
       money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
     const kind=p.slice(12);
-    if(kind==='stock_at')return json(200,{day:q.day,time:q.time,rows:rows.stock});
+    if(kind==='stock_at')return json(200,{day:q.day,time:q.time,rows:q.day==='2001-01-01'?[]:rows.stock});
     if(kind==='chart'){const days=q.mode==='month',n=days?15:q.mode==='24'?24:q.mode==='year'?1:12;
       return json(200,{mode:q.mode,year:Number(q.year)||2031,month:Number(q.month)||1,first_year:2029,points:Array.from({length:n},(_,i)=>({
         start:days?'2031-01-'+String(i+1).padStart(2,'0'):new Date(Date.UTC(2031,i-n+1,1)).toISOString().slice(0,10),total:(i+1)*3000,days:days?1:30,avg:days?(i+1)*3000:(i+1)*100}))})}
@@ -123,7 +123,10 @@ function fakeBooks(){
     assert.deepEqual(await col(2),['1,543.50','49.00']);
     await act('reset');await count('Showing 4 out of 4');
     // بحث في النتيجة
-    await page.fill('#rgFind','عميل');await count('Showing 1 out of 4');await page.fill('#rgFind','');await count('Showing 4 out of 4');
+    await page.fill('#rgFind','عميل');await count('Showing 1 out of 4');
+    await page.fill('#rgFind','zzqqxx');await count('Showing 0 out of 4');
+    assert.equal(await page.textContent('.rg-none'),'لم يثمر البحث عن وجود نتائج','نص فارما فلاي');
+    await page.fill('#rgFind','');await count('Showing 4 out of 4');
     // اكسل: ملف .xlsx بينزل
     const [dl]=await Promise.all([page.waitForEvent('download'),act('excel')]);
     assert.match(dl.suggestedFilename(),/^تقرير المبيعات 2031-01-15\.xlsx$/);
@@ -193,6 +196,10 @@ function fakeBooks(){
     await page.click('[data-act="exit"]');
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المخزون في وقت قديم');
     assert.equal(await page.inputValue('#rpDay'),'2031-01-15');
+    // زي فارما فلاي: مفيش نتيجة = «لا توجد نتائج بهذا التقرير» والشاشة فاضلة
+    await page.fill('#rpDay','2001-01-01');await page.click('[data-act="show"]');
+    await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لا توجد نتائج بهذا التقرير');
+    assert.equal(await page.$('.rg'),null);assert.equal(await page.isDisabled('[data-act="show"]'),false);
     await page.fill('#rpDay','2030-12-31');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['stock_at',{p:{day:'2030-12-31',time:'23:59'}}]);
     await act('back');await page.click('[data-act="exit"]');

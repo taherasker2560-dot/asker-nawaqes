@@ -233,6 +233,8 @@
     if (btn) btn.disabled = true;
     job.then((res) => {
       if (token !== st.seq || !mine()) return;
+      // زي فارما فلاي: مفيش نتيجة = رسالة والشاشة تفضل زي ما هي (التقارير اللي ليها شاشة اختيار)
+      if (!r.direct && !(res.rows || []).length) { if (btn) btn.disabled = false; say('لا توجد نتائج بهذا التقرير', true); return; }
       openGrid(res);
     }).catch((e) => {
       if (e.message === '401' || token !== st.seq || !mine()) return;
@@ -311,7 +313,7 @@
       (g.sort && g.sort.col === c ? (g.sort.dir > 0 ? ' ▲' : ' ▼') : '') + '</th>').join('') + '</tr>';
     $q('.rg-table tbody').innerHTML = g.rows.slice(from, from + PAGE).map((r, j) => '<tr>' + cols.map((c, i) =>
       '<td data-r="' + (from + j) + '" data-col="' + i + '"' + cls(c) + '>' + (c.k === 'name' && r.code ? window.AgzaMedia.pic(r.code) : '') + '<bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('') ||
-      '<tr><td class="rg-none" colspan="' + cols.length + '"><bdi>مفيش حاجة فى النتيجة</bdi></td></tr>';
+      '<tr><td class="rg-none" colspan="' + cols.length + '"><bdi>' + ((g.base || g.all).length ? 'لم يثمر البحث عن وجود نتائج' : 'لا توجد نتائج بهذا التقرير') + '</bdi></td></tr>';   // نصوص فارما فلاي
     $q('.rg-table tfoot').innerHTML = g.totals ? '<tr>' + cols.map((c, i) => {
       if (c.s) return '<td class="n">' + (c.t === 'm' ? money : qty)(g.rows.reduce((a, r) => a + Number(r[c.k] || 0), 0)) + '</td>';
       return '<td>' + (i === 0 ? '<bdi>الاجمالى</bdi>' : '') + '</td>';
