@@ -15,7 +15,8 @@ function fakeBooks(){
   const db={calls:[],
     all:[row(101,'DEMO TAB 500',3,30,0,6,'TST'),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01'}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
     bag:[row(104,'TEST DROPS',2,15,0,4,'TST'),row(105,'TRIAL GEL',1,60,1,2,'TST',{postponed:true})],
-    general:[row(106,'RARE AMPOULE',1,120,0,0.4,'DEMO',{general:true})]};
+    general:[row(106,'RARE AMPOULE',1,120,0,0.4,'DEMO',{general:true})],
+    opts:{sales_days:30,shelf_days:15,stock_days:15}};
   const role=auth=>auth==='Bearer tok-owner'?'owner':auth==='Bearer tok-phar'?'pharmacist':'cashier';
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
@@ -48,6 +49,9 @@ function fakeBooks(){
       const rows=q.list==='bag'?db.bag:q.list==='general'?db.general:q.list==='vendor'?db.all.filter(r=>q.id===21?r.supplier==='TST':r.supplier==='DEMO'):db.all;
       return json(200,{day:'2031-01-15',list:q.list,rows:q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows});
     }
+    // «خيارات تقرير النواقص» (ph.shortage_options / shortage_options_save): الحفظ للمالك والمدير
+    if(p==='/rpc/shortage_options')return json(200,{...db.opts,can_save:role(auth)==='owner'});
+    if(p==='/rpc/shortage_options_save'){if(role(auth)!=='owner')return json(400,{message:'مش مسموح'});db.opts={sales_days:q.sales_days,shelf_days:q.shelf_days,stock_days:q.stock_days};return json(200,{...db.opts,can_save:true})}
     if(p==='/rpc/shortage_move')return json(200,{n:q.ids.length,to:q.to,bag:q.to==='bag'?{21:'مخزن تجربة',22:'مورد المثال'}[q.bag_id]:null});
     if(p==='/rpc/shortage_general')return json(200,{on:q.on.length,off:q.off.length});
     if(p==='/rpc/shortage_remove'){if(role(auth)!=='owner')return json(400,{message:'شيل صنف من النواقص للمالك بس'});return json(200,{id:q.id})}
@@ -87,8 +91,20 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('input[name="shList"]',l=>l.map(x=>x.value+':'+(x.checked?1:0)+':'+x.nextElementSibling.textContent)),
       ['all:1:لكل الشركات الموردة','vendor:0:لشركة معينة','bag:0:حقيبة شركة','general:0:النواقص العامة']);
     assert.equal(await page.isDisabled('#shCat'),true,'الفئة مقفولة لحد ما يتعلّم «مع اختيار فئة الصنف»');
-    assert.deepEqual(await page.$$eval('.sh-gen [data-act]',b=>b.map(x=>x.textContent.trim())),['اظهار النواقص F2','خروج']);
+    assert.deepEqual(await page.$$eval('.sh-gen [data-act]',b=>b.map(x=>x.textContent.trim())),['اظهار النواقص F2','خيارات تقرير النواقص','خروج']);
     await shot('agza-shortages-gen-1366.png');
+
+    // ---------------- «خيارات تقرير النواقص» زي فارما فلاي: أيام دراسة المبيعات / الناقص / التغطية (30 / 15 / 15)
+    await page.click('.sh-gen [data-act="opts"]');await page.waitForSelector('.sa-pop [data-o="sales_days"]');
+    assert.deepEqual(await page.$$eval('.sa-pop [data-o]',l=>l.map(x=>x.value)),['30','15','15']);
+    assert.match(await page.textContent('.sa-pop'),/كم عدد أيام المبيعات التى يجب ان يدرسها هذا التقرير/);
+    await page.fill('.sa-pop [data-o="shelf_days"]','400');await page.click('.sa-pop [data-ok]');
+    await page.waitForFunction(()=>/من 1 لـ 365/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    assert.equal(last('shortage_options_save'),undefined,'الرقم الغلط مابيتبعتش');
+    await page.fill('.sa-pop [data-o="shelf_days"]','20');
+    await shot('agza-shortages-opts-1366.png');
+    await page.keyboard.press('Enter');await noPop();await msg('اتحفظت خيارات تقرير النواقص');
+    assert.deepEqual(last('shortage_options_save'),['shortage_options_save',{p:{sales_days:30,shelf_days:20,stock_days:15}}]);
 
     // ---------------- F2: «نواقص كل الشركات» بأعمدة فارما فلاي
     await page.keyboard.press('F2');await rep(3);
@@ -261,6 +277,10 @@ function fakeBooks(){
     // ---------------- الصيدلي: التقرير والتحويل أيوه، ✕ لأ
     const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'phar','test-pass-3');await p2.keyboard.press('Control+F3');await p2.waitForSelector('.sh-gen');
+    // الخيارات للصيدلي قراية بس
+    await p2.click('.sh-gen [data-act="opts"]');await p2.waitForSelector('.sa-pop [data-o]');
+    assert.equal(await p2.$$eval('.sa-pop [data-o]',l=>l.every(x=>x.disabled)),true);assert.equal(await p2.$('.sa-pop [data-ok]'),null);
+    await p2.keyboard.press('Escape');await p2.waitForSelector('.sa-pop',{state:'detached'});
     await p2.keyboard.press('F2');await p2.waitForSelector('.sh-grid tbody tr[data-k]');
     assert.equal(await p2.$$eval('.sh-grid [data-del]',b=>b.every(x=>x.disabled)),true,'✕ للمالك بس');
     await c2.close();

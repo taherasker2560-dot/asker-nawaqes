@@ -1,14 +1,15 @@
 /* أجزا (2026-12-08): «تقرير النواقص» Ctrl+F3 = نسخة من «مولد تقرير النواقص» في فارما فلاي (PHARMAFLY_OPERATIONS.md قسم 5)،
    بعد كلامه: «فين النواقص العامة، وفين نواقص كل الشركات، وفين الحقائب … وازاي هعلم امر الشراء زي ما بعلمه في فارما فلاي».
    المولد: «لكل الشركات الموردة» (متعلّم لوحده) / «لشركة معينة» / «حقيبة شركة» (الحقائب وعدد أصنافها) / «النواقص العامة»،
-     «مع اختيار فئة الصنف»، و«اظهار النواقص [F2]» و«خروج».
+     «مع اختيار فئة الصنف»، و«اظهار النواقص [F2]» و«خيارات تقرير النواقص» (أيام دراسة المبيعات، الناقص أقل من استهلاك كام يوم،
+     المطلوب يغطي كام يوم: 30 / 15 / 15 من الأول) و«خروج».
    التقرير بأعمدة فارما فلاي (من إكسيله): الكود، الاسم، المطلوب، ط، السعر، الموجود، المتوسط، المورد، ملاحظات، ن، اخر شراء، نسبة خصم اخر شراء.
      الضغط على عنوان العمود بيرتّب («الموجود»: الأصفار فوق، والتانية الأكبر فوق). كل سطر 3 مربعات:
      ✕ اليمين = يتشال من النواقص نهائي بعد سؤال (المالك بس) · ط = تعليم للتحويل · ن = لما التقرير يتقفل يروح «النواقص العامة».
      لما يتعلّم «ط»: «الى حقيبة مورد» (اختيار المورد بالاختصار)، «الى النواقص العادية» (تقرير الحقيبة)، «تحويل الى امر شراء»،
      والتحويل بيقفل التقرير من غير رسالة زي فارما فلاي. وفوقهم «طباعة التقرير» و«الى اكسيل» و«خروج».
    لمستنا: صورة الصنف جنب اسمه، وخانة «دوّر في التقرير» بـ 🎤، و«المطلوب» بيتعدّل في أمر الشراء قبل الحفظ.
-   الدفتر: ph.shortage_lists / shortages / shortage_move / shortage_general / shortage_remove / shortage_po. فارما فلاي مابيتلمسش. */
+   الدفتر: ph.shortage_lists / shortages / shortage_move / shortage_general / shortage_remove / shortage_po / shortage_options(_save). فارما فلاي مابيتلمسش. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -132,7 +133,7 @@
       '<div class="rp-box sh-cat"><label class="rp-check"><input type="checkbox" id="shCatOn"' + (cur.catOn ? ' checked' : '') + '><span>مع اختيار فئة الصنف</span></label>' +
       '<select id="shCat" aria-label="فئة الصنف"' + (cur.catOn ? '' : ' disabled') + '><option value="">…</option></select></div>' +
       '<div class="rp-box"><label class="rp-check"><input type="checkbox" id="shOnlyDef"' + (cur.onlyDef ? ' checked' : '') + '><span>تقرير نواقص المخزن الأفتراضى ولها رصيد فى مخازن اخرى</span></label></div>' +
-      '<div class="tl-acts">' + btn('show', 'اظهار النواقص', '', 'F2') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>' + msg, 'shortgen');
+      '<div class="tl-acts">' + btn('show', 'اظهار النواقص', '', 'F2') + btn('opts', 'خيارات تقرير النواقص', 'it-soft') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>' + msg, 'shortgen');
     const chosen = () => {
       ['vendor', 'bag'].forEach((k) => {
         const el = $q('.sh-chosen[data-for="' + k + '"]');
@@ -162,7 +163,7 @@
     my.home = () => { const a = $q('input[name="shList"]:checked'); if (a && !my.pops.length) a.focus({ preventScroll: true }); };
     my.click = (e) => {
       const b = e.target.closest('[data-act]');
-      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') u.closeWindow(); else if (a === 'show') show(); }
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') u.closeWindow(); else if (a === 'show') show(); else if (a === 'opts') options(my); }
     };
     my.keys = (e) => {
       if (e.key === 'F2' || (e.key === 'Enter' && !(e.target.closest && e.target.closest('button, select')))) { show(); return true; }
@@ -184,6 +185,38 @@
       const s = $q('#shCat');
       if (s) s.innerHTML = '<option value="">اختار الفئة</option>' + my.cats.map((c) => '<option value="' + c.id + '"' + (String(c.id) === String(cur.cat) ? ' selected' : '') + '>' + esc(c.name_ar) + '</option>').join('');
     }).catch(() => { /* من غير فئات: الاختيار ده بس اللي مش شغال */ });
+  }
+
+  // «خيارات النواقص» زي فارما فلاي (frmReorderOptions): نفس أسئلته، والحفظ للمالك والمدير
+  function options(my) {
+    rpc('shortage_options').then((o) => {
+      if (st !== my || !mine() || !o) return;
+      const ro = !o.can_save;
+      const f = (k, text) => '<label class="sa-f sh-opt"><span>' + text + '</span><input data-o="' + k + '" type="text" inputmode="numeric" dir="ltr" maxlength="3" value="' + esc(o[k]) + '"' + (ro ? ' disabled' : '') + '></label>';
+      const p = popup('خيارات النواقص',
+        f('sales_days', 'هذا التقرير يقوم بدراسة استهلاك المنشأة للأصناف الناقصة - كم عدد أيام المبيعات التى يجب ان يدرسها هذا التقرير؟') +
+        f('shelf_days', 'هذا التقرير يعتبر ان الأصناف الناقصة هى الأصناف التى تقل كميتها بالمنشأة عن استهلاك مدة معينة - كم عدد أيام هذه المدة؟') +
+        f('stock_days', 'هذا التقرير يقترح الكميات المطلوبة لتغطية المنشأة لمدة معينة - كم عدد أيام هذه المدة التى يجب ان يعتبرها النظام؟') +
+        (ro ? '<p class="ag-muted sh-opt-ro">تغيير الخيارات للمالك أو المدير</p>' : '') +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' + (ro ? '' : '<button type="button" class="it-btn" data-ok>حفظ</button>') +
+        '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      const err = (t) => { p.q('.sa-err').textContent = t || ''; };
+      p.shade.addEventListener('input', () => err(''));
+      const save = () => {
+        const v = {};
+        let bad = '';
+        p.shade.querySelectorAll('[data-o]').forEach((i) => {
+          const t = String(i.value).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+          if (!/^\d{1,3}$/.test(t) || Number(t) < 1 || Number(t) > 365) bad = bad || 'عدد الأيام من 1 لـ 365';
+          v[i.getAttribute('data-o')] = Number(t);
+        });
+        if (bad) { err(bad); return; }
+        rpc('shortage_options_save', { p: v }).then(() => { if (st !== my) return; close(p); say('اتحفظت خيارات تقرير النواقص', 'ag-ok'); }).catch((e) => err(e.message));
+      };
+      if (!ro) p.q('[data-ok]').onclick = save;
+      p.key = (e) => { if (e.key === 'Enter' && !ro && !(e.target.closest && e.target.closest('button'))) { save(); return true; } return false; };
+      (ro ? p.q('[data-close]') : p.q('[data-o]')).focus();
+    }).catch(fail);
   }
 
   // ------------------------------------------------------------------ التقرير
