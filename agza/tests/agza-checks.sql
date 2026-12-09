@@ -553,6 +553,7 @@ select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', ' ', '
 select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[]'::jsonb))$$,
   (select f from of_t), (select t from of_t)), 'مفيش أصناف', 'عرض فاضي');
 select tst.eq(jsonb_array_length(ph.offer_list('{}')), 1, '«عروض خصومات»: العرض الشغال');
+select tst.eq(coalesce(ph.offer_list('{}') -> 0 ->> 'user', '') <> '', true, 'وفيه «المستخدم» اللي عمله (زي فارما فلاي)');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.offer_list('{}')$$, 'مش مسموح', 'الكاشير مايفتحش العروض');
 select tst.eq(concat_ws(' / ', ph.pos_item('600') ->> 'offer', ph.pos_item('600') ->> 'offer_name', ph.pos_item('500') ->> 'offer'), '10.00 / عرض الشتا / 0',
