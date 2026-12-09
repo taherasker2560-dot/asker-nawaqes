@@ -5,13 +5,14 @@
    في المرتجع: الكود ← «اختيار تاريخ الصلاحية» من الموجود في المخزن ← الكمية ← الخصم… التكلفة = السعر × (1 − الخصم) × (1 − الإضافي).
    المفاتيح وخانة الكود فاضية: + نفس الصنف اللي فات، − إشعار (يرجع السطر للمورد على نفس الفاتورة، والسطر بيتعلّم)، Delete حذف سطر،
    I سعر الصنف (السعر الجديد بيتكتب في الكارت مع الفاتورة)، U جرد الصنف، Esc «انهاء» (اجمالي قيمة الفاتورة: حفظ / عدم الحفظ / رجوع)،
-   Shift+X إلغاء الفاتورة، F3 «بحث» عن فاتورة محفوظة بكودها (وتتفتح بسطورها و«طباعة الفاتورة»). دبل كليك على سطر = تعديله. الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
+   Shift+X إلغاء الفاتورة، F3 «بحث» عن فاتورة محفوظة بكودها (وتتفتح بسطورها و«طباعة الفاتورة»). دبل كليك على سطر أو Home على السطر المختار = تعديله (زي فارما فلاي: Home للكود وEnter يعيد السطر). الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
    الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   const COLS = 'id,name_en,name_ar,public_price,pack_parts,onhand_units';
+  const MAXQ = 9999;   // «الكمية المدخلة اكبر من المقبول» زي فارما فلاي: علب في السطر
   let ui = null;
   let kind = 'buy';             // 'buy' = فاتورة مشتريات | 'back' = اشعار مرتجع مشتريات
   let books = null, booksUser = null, locs = null;
@@ -131,8 +132,8 @@
         '<tbody class="sa-rows"></tbody><tbody class="sa-entry"></tbody></table></div>' +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
-      '<div class="sa-keys">' + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار (يرجع على الفاتورة)') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
-        k('U', 'U', 'جرد الصنف') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') + '</div>' +
+      '<div class="sa-keys">' + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
+        k('U', 'U', 'جرد الصنف') + k('edit', 'Home', 'تعديل') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
   function open(k) {
@@ -309,7 +310,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
+      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
       if (f) f();
@@ -684,6 +685,11 @@
     if (!l) return;
     start(Object.assign({}, l), i);
   }
+  function editSel() {   // Home: السطر المختار (بالأسهم) يتكتب تاني بقيمه
+    const i = chosen();
+    if (i < 0) { flash('مفيش سطور', true); return; }
+    editLine(i);
+  }
   // «اختيار تاريخ الصلاحية» في المرتجع: الموجود في المخزن، والأقدم الأول زي فارما فلاي
   function openBatch(l, then) {
     let at = 0;
@@ -713,13 +719,15 @@
       if (n) goStep(n); else commit();
     };
     if (s === 'qty') {
-      if (!isNum(v) || !(num(v) > 0) || num(v) !== Math.round(num(v) * 100) / 100) { flash('اكتب الكمية (علب)', true); focusSel(box); return; }
+      if (!isNum(v) || !(num(v) > 0) || num(v) !== Math.round(num(v) * 100) / 100) { flash('القيمة المدخلة غير مقبولة: اكتب الكمية (علب)', true); focusSel(box); return; }
+      if (num(v) > MAXQ) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }
       l.packs = num(v);
     } else if (s === 'd1' || s === 'd2') {
       if (!isNum(v) || num(v) > 100) { flash('الخصم نسبة من 0 لـ 100', true); focusSel(box); return; }
       l[s] = num(v);
     } else if (s === 'bonus') {
-      if (!isNum(v) || num(v) !== Math.round(num(v) * 100) / 100) { flash('البونص أرقام بس', true); focusSel(box); return; }
+      if (!isNum(v) || num(v) < 0 || num(v) !== Math.round(num(v) * 100) / 100) { flash('القيمة المدخلة غير مقبولة: البونص أرقام بس', true); focusSel(box); return; }
+      if (num(v) > MAXQ) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }
       l.bonus = num(v);
     } else if (s === 'x') {
       if (!ascii(v).trim()) {
@@ -751,6 +759,8 @@
   }
   function cancelEntry() {
     entry = null;
+    const m = $q('.sa-msg');
+    if (m && m.classList.contains('ag-err')) flash('');   // غلط السطر اللي اتلغى مايفضلش ظاهر
     render(); renderEntry(); focusSel(codeBox());
   }
 
@@ -995,7 +1005,7 @@
         NumpadAdd: repeatLast, Equal: repeatLast, 'Shift+Equal': repeatLast,
         NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
         Delete: removeLine, 'Shift+KeyX': cancel
-      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countSoon }[c]);
+      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countSoon, Home: editSel }[c]);
       if (act) { stop(); act(); return; }
     }
     if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();
