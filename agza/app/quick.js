@@ -175,20 +175,41 @@
     if (!q) return;
     ask('مسح «' + q.label + '» من الشبكة؟', () => save('quick_set', { p_page: page, p_row: sel.r, p_col: sel.c }, 'اتمسح'));
   }
+  // «بيانات الصنف» (frmItemInfo): الصورة، والاسم والكود والسعر والموجود، والمواد الفعالة، والمكونات، واستهلاك الشهر ده واللي فات واللي قبله
   async function itemInfo() {
     const q = here();
     if (!q) return;
     let it = null;
     try { it = await rpc('pos_item', { q: String(q.item_id) }); } catch (e) { fail(e); return; }
     if (!it || !mine() || st.pops.length) return;
-    const parts = Number(it.pack_parts) > 1 ? Number(it.pack_parts) : 1, u = Math.abs(Number(it.onhand) || 0);
-    const have = (Number(it.onhand) < 0 ? '-' : '') + (parts > 1 ? Math.floor(u / parts) + ' : ' + Math.round((u % parts) * 100) / 100 : u);
+    const parts = Number(it.pack_parts) > 1 ? Number(it.pack_parts) : 1;
+    const fmt = (n) => { const u = Math.abs(Number(n) || 0); return (Number(n) < 0 ? '-' : '') + (parts > 1 ? Math.floor(u / parts) + ' : ' + Math.round((u % parts) * 100) / 100 : String(Math.round(u * 100) / 100)); };
     const row = (label, v, dir) => '<div class="sa-f"><span>' + label + '</span><output dir="' + (dir || 'ltr') + '">' + esc(v) + '</output></div>';
-    popup('info', 'بيانات الصنف', row('اسم الصنف', it.name_en, 'auto') + row('الكود', it.id) + row('سعر البيع', price(it.price)) + row('الموجود', have) +
-      (it.active === false ? '<p class="ag-err">الصنف ده ملغى</p>' : '') + '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>')
-      .q('.sa-acts button').focus();
-  }
-  function rename() {
+    const more = (label, key) => '<div class="sa-f"><span>' + label + '</span><div class="qk-more" dir="auto" data-' + key + '>…</div></div>';
+    const p = popup('info', 'بيانات الصنف', '<div class="qk-info">' + window.AgzaMedia.pic(it.id, 'big') + '<div>' +
+      row('اسم الصنف', it.name_en, 'auto') + row('الكود', it.id) + row('سعر البيع', price(it.price)) + row('الموجود', fmt(it.onhand)) + '</div></div>' +
+      (it.active === false ? '<p class="ag-err">الصنف ده ملغى</p>' : '') + more('المواد الفعالة', 'sci') + more('المكونات', 'parts') +
+      '<div class="sa-list qk-cons"><table><thead><tr><th>استهلاك الشهر ده</th><th>الشهر اللي فات</th><th>اللي قبله</th></tr></thead><tbody><tr data-cons><td colspan="3">…</td></tr></tbody></table></div>' +
+      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    p.q('.sa-acts button').focus();
+    const set = (sel, html) => { const el = p.q(sel); if (el && st.pops.indexOf(p) >= 0) el.innerHTML = html; };
+    rpc('item_consumption', { p_item: it.id }).then((r) => {
+      const m = (r && r.months) || [];
+      set('[data-cons]', [0, 1, 2].map((k) => '<td dir="ltr">' + esc(fmt(m[k] || 0)) + '</td>').join(''));
+    }).catch(() => set('[data-cons]', '<td colspan="3">—</td>'));
+    Promise.all([ui.call('/item_sci?item_id=eq.' + Number(it.id) + '&select=sci_id,concentration'), rpc('sci_list')]).then(([a, names]) => {
+      const nm = {}; (names || []).forEach((n) => { nm[n.id] = n.name; });
+      const list = (a || []).map((x) => (nm[x.sci_id] || '#' + x.sci_id) + (x.concentration ? ' ' + Number(x.concentration) : ''));
+      set('[data-sci]', list.length ? list.map(esc).join(' + ') : 'لا يوجد');
+    }).catch(() => set('[data-sci]', '—'));
+    ui.call('/item_contents?master_item_id=eq.' + Number(it.id) + '&select=item_id,qty_units').then((c) => {
+      if (!c || !c.length) { set('[data-parts]', 'لا يوجد'); return null; }
+      return ui.call('/items?select=id,name_en&id=in.(' + c.map((x) => Number(x.item_id)).join(',') + ')').then((ns) => {
+        const nm = {}; (ns || []).forEach((n) => { nm[n.id] = n.name_en; });
+        set('[data-parts]', c.map((x) => esc(nm[x.item_id] || '#' + x.item_id) + ' × <bdi dir="ltr">' + esc(Number(x.qty_units)) + '</bdi>').join('، '));
+      });
+    }).catch(() => set('[data-parts]', '—'));
+  }  function rename() {
     if (!st.data) return;
     const page = st.page, now = (st.data.pages.filter((x) => x.page === page)[0] || {}).name || '';
     const p = popup('rename', 'تغيير اسم الفئة', '<label class="sa-f"><span>اسم الفئة</span><input data-cat type="text" dir="auto" autocomplete="off" maxlength="40" value="' + esc(now) + '"></label>' + acts('موافق'));
