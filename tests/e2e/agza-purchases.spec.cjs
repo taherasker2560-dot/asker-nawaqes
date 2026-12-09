@@ -197,6 +197,14 @@ function fakeBooks(){
     await page.fill('.sa-pop[data-name="price"] [data-p]','12');await page.keyboard.press('Enter');
     await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/حفظ السعر الجديد 12\.00/);await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40']);
+    // «جرد الصنف (U)» زي فارما فلاي: «هل تريد جرد هذا الصنف» ← «لا» مايعملش حاجة، «نعم» شاشة الجرد على الصنف ده، والفاتورة بتفضل
+    await page.keyboard.press('KeyU');await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/هل تريد جرد هذا الصنف DEMOSYRUP 100ML؟/);
+    await page.keyboard.press('KeyN');await noPop();await nRows(3);
+    await page.keyboard.press('KeyU');await pop('ask');await page.keyboard.press('KeyY');
+    await page.waitForFunction(()=>!document.querySelector('.pu-grid')&&/جرد/.test((document.querySelector('.ag-win')||{}).textContent||''));
+    await page.keyboard.press('Control+KeyP');await page.waitForSelector('.pu-grid');await nRows(3);
+    r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40'],'الفاتورة رجعت زي ما هي');
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');   // المختار بعد الرجوع = آخر سطر
 
     // «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي: متعلّم لوحده (المورد عليه طلبية بصنف)، والصنف المطلوب بينزل بحرفين
     assert.equal(await page.getAttribute('[data-key="po"]','aria-checked'),'true');assert.equal(await page.textContent('#puPoN'),'(1)');

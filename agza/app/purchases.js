@@ -395,7 +395,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { po: togglePo, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
+      const f = { po: togglePo, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countItem, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
       if (f) f();
@@ -913,7 +913,18 @@
     p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
     focusSel(box);
   }
-  function countSoon() { flash('جرد الصنف من هنا لسه: الجرد من «الأصناف ← جرد»', true); }
+  // «جرد الصنف (U)» زي فارما فلاي: «هل تريد جرد هذا الصنف» ← شاشة الجرد على الصنف ده لوحده (زي «جرد الصنف [F6]» في الكارت).
+  // الفاتورة بتفضل زي ما هي (Ctrl+P يرجّعها). التصفير مش من هنا: غلطة رصيد من فاتورة بتتصلح من الفاتورة.
+  function countItem() {
+    const l = draft().lines[chosen()];
+    if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
+    if (!/^(owner|manager)$/.test(role())) { flash('ليس لديك حقوق لجرد هذا الصنف', true); return; }
+    ask('هل تريد جرد هذا الصنف ' + l.name + '؟', () => {
+      keep();
+      window.AgzaCountItem = { id: l.id, name: l.name };
+      if (!ui.go('ctrl+u')) { window.AgzaCountItem = null; flash('ليس لديك حقوق لجرد هذا الصنف', true); }
+    });
+  }
   function cancel() {
     const d = draft();
     if (!d.lines.length && !d.doc && !d.sup) return;
@@ -1164,7 +1175,7 @@
         NumpadAdd: repeatLast, Equal: repeatLast, 'Shift+Equal': repeatLast,
         NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
         Delete: removeLine, 'Shift+KeyX': cancel
-      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countSoon, Home: editSel }[c]);
+      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countItem, Home: editSel }[c]);
       if (act) { stop(); act(); return; }
     }
     if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();
