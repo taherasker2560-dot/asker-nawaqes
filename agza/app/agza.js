@@ -321,7 +321,9 @@
     });
     place(w);
   }
-  window.addEventListener('resize', function () { Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); });
+  // الفواتير طولها على قد الشاشة (agza.css): مكان أول الشبابيك تحت الراس، بيتقاس لما شباك يتفتح ولما الشاشة تتغير
+  function winTop() { var w = $('windows'); if (w) document.documentElement.style.setProperty('--win-top', Math.round(w.getBoundingClientRect().top + window.scrollY) + 'px'); }
+  window.addEventListener('resize', function () { winTop(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); });
   function run(it) {
     if (!allowed(it)) return;
     var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
@@ -347,6 +349,7 @@
     $('windows').querySelector('.ag-win-body').agHtml = html;
     $('windows').querySelector('.ag-close').addEventListener('click', closeWindow);
     draggable($('windows').querySelector('.ag-win'));
+    winTop();
     var btn = $('windows').querySelector('[data-refresh]');
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
   }

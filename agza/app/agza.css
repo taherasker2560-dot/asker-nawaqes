@@ -1545,3 +1545,46 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
   .of-grid th { white-space: normal; }
   .of-grid th.of-c { width: 54px; } .of-grid th.of-p { width: 60px; } .of-grid th.of-x { width: 28px; }
 }
+
+/* طلبه 2026-12-09 («خد اللي هقول لك عليه ده في الدور»): ده بيلغي «الصفحة بيضا والتحديد سماوي فاتح» جوه شبابيك البرنامج:
+   1. كل شاشة مفتوحة (والشبابيك الصغيرة) حواليها برواز أزرق رفيع بلون الراس، بيقابل الراس.
+   2. خلفية الشاشات سماوي فاتح، وجداول الأصناف بيضا جوّاها (زي فارما فلاي: الجدول أبيض والشاشة ملوّنة).
+   3. السطر المتعلّم في كل القوايم والبحث أزرق بلون الراس، والكتابة عليه بيضا.
+   4. كتابة الأصناف في الجداول أسود غامق، والخط اللي بين صنف والتاني في الفواتير غامق.
+   5. الفواتير (البيع والمرتجع والمشتريات ومرتجعها) طولها على قد الشاشة: جدول الأصناف بياخد اللي فاضل وبيتحرك جوه نفسه بسكرول
+      ظاهر على الجنب (والأسهم من خانة الكود بتجيب اللي فوق واللي تحت)، والإعدادات والإجمالي تحت ظاهرين على طول. */
+:root { --win-bg: #e9f3f9; --sel-bg: #217bab; --sel-ink: #fff; --row-line: #56666f; --item-ink: #000; --item-ink2: #26343d; }
+.ag-win, .sa-g, .sa-pop, .it-card { border: 1px solid var(--accent); }
+.ag-win, .sa-g { background: var(--win-bg); }
+.ag-win > .ag-win-bar, .sa-g > .ag-win-bar { border-bottom-color: var(--accent); }
+:is(.ag-win, .sa-g, .sa-pop) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { background: #fff; }
+.sa-g .sa-grid { background: #fff; }
+/* كتابة الأصناف أسود، والاسم العربي تحته غامق برضه */
+:is(.sa-grid, .sa-list, .it-grid) td { color: var(--item-ink); }
+:is(.sa-grid, .sa-list, .it-grid) td :is(small, .ag-muted) { color: var(--item-ink2); }
+/* الفاصل بين صنف والتاني في الفواتير غامق */
+.sa-grid td { border-top: 1px solid var(--row-line); }
+.sa-grid tbody tr:last-child td { border-bottom: 1px solid var(--row-line); }
+/* الأسهم بتجيب السطر تحت عناوين الأعمدة الثابتة، مش وراها */
+:is(.sa-grid, .sa-list, .it-gridwrap) { scroll-padding-top: 44px; scroll-padding-bottom: 6px; }
+/* التحديد أزرق بلون الراس (مش في الطباعة) */
+body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .ag-lbl, .ag-shade, .sa-shade) :is(tbody tr.on, tbody tr.sel, li.on, li.sel),
+body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .ag-lbl, .ag-shade, .sa-shade) :is(tbody tr.on, tbody tr.sel) > td {
+  background: var(--sel-bg); color: var(--sel-ink); box-shadow: none; }
+body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .ag-lbl, .ag-shade, .sa-shade) :is(tbody tr.on, tbody tr.sel, li.on, li.sel) :not(input, select, textarea, button, button *, .sa-cell, .sa-cell *) {
+  color: var(--sel-ink); }
+body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.pu-new, .pu-back) { color: var(--sel-ink) !important; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
+    display: flex; flex-direction: column; height: calc(100vh - var(--win-top, 130px) - 12px); min-height: 0; }
+  #windows.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows.ag-multi > .sa-g {
+    height: calc(100vh - var(--win-top, 130px) - 12px - var(--i, 0) * var(--sy, 34px)); }
+  #windows.ag-multi { min-height: calc(100vh - var(--win-top, 130px) - 12px); }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body {
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-top: 12px; padding-bottom: 12px; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body > .sa {
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body > .sa > * { flex: none; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body > .sa > .sa-grid {
+    flex: 1 1 0; min-height: 120px; max-height: none; overflow-y: auto; }   /* السكرول بيظهر لما الأصناف تعدّي الجدول، زي فارما فلاي */
+}
