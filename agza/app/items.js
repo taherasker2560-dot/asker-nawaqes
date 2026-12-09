@@ -967,6 +967,9 @@
       st.timer = setTimeout(function () { if (q.value.trim() !== st.q) search(); }, 220);
     });
     msg('اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
+    // «بيانات الصنف ( I )» من فاتورة الشرا: كارت الصنف على طول
+    var pre = window.AgzaItemOpen; window.AgzaItemOpen = null;
+    if (pre && pre.id) openCard(pre.id);
   };
 
   // الكيبورد (نفس اختصارات فارما فلاي): قبل معالج agza.js العام، ولأن الشباك المفتوح بس

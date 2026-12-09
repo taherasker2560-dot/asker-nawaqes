@@ -891,8 +891,19 @@
     if (kind === 'back') { flash('سعر الصنف بيتغيّر من فاتورة الشرا أو كارت الصنف (Ctrl+I)', true); return; }
     const d = draft(), l = l0 || (entry ? entry.l : d.lines[chosen()]);
     if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
+    // «بيانات الصنف ( I )» زي فارما فلاي: من هنا كارت الصنف كله (للسطر اللي في الفاتورة، مش اللي لسه بيتكتب)
+    const card = !then && !(entry && entry.l === l) && !!window.AgzaScreens.items;
     const p = popup('price', 'سعر الصنف', nameOut(l) + '<div class="sa-two">' + shown('السعر في الكارت', 'data-old', 'big') + numField('السعر الجديد', 'data-p', l.price ? n2(cents(l.price)) : '', 'big') + '</div>' +
-      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>موافق (Enter)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>موافق (Enter)</button>' +
+      (card ? '<button type="button" class="it-btn it-soft" data-card>بيانات الصنف</button>' : '') + '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    const cb = p.q('[data-card]');
+    if (cb) {
+      cb.onclick = () => {   // الفاتورة بتفضل زي ما هي، وCtrl+P يرجّعها
+        close(p); keep();
+        window.AgzaItemOpen = { id: l.id };
+        if (!ui.go('ctrl+i')) { window.AgzaItemOpen = null; flash('ليس لديك حقوق لفتح بيانات الصنف', true); }
+      };
+    }
     p.q('[data-old]').textContent = l.cardPrice == null ? 'مالوش سعر' : n2(cents(l.cardPrice));
     const box = p.q('[data-p]');
     const ok = () => {

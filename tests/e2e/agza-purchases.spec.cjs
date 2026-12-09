@@ -58,6 +58,9 @@ function fakeBooks(){
     // «تصفية مشتريات» اللي بتتفتح بعد «هل تود سداد هذه الفاتورة؟»
     if(p==='/rpc/cash_accounts_list')return json(200,[{id:1,name:'الخزنة',tab:'safe',active:true}]);
     if(p==='/rpc/supplier_unsettled')return json(200,{balance:95,rows:db.buys.map((b,i)=>({doc_type:'purchase',doc_id:i+1,no:b.supplier_doc_no,day:b.invoice_date,value:b.net_total,total:b.net_total}))});
+    // كارت الصنف («بيانات الصنف» من شباك I)
+    if(p==='/items'){const it=item((sp.get('id')||'').replace('eq.',''));return json(200,it?[{id:it.id,name_en:it.name_en,name_ar:it.name_ar,public_price:it.price,pack_parts:it.pack_parts,active:true,track_stock:true}]:[])}
+    if(p==='/categories'||p==='/item_barcodes'||p==='/item_contents'||p==='/main_categories')return json(200,[]);
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const ids=(sp.get('id')||'').match(/^in\.\((.*)\)$/);
@@ -205,6 +208,13 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyP');await page.waitForSelector('.pu-grid');await nRows(3);
     r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40'],'الفاتورة رجعت زي ما هي');
     await page.focus('#puCode');await page.keyboard.press('ArrowUp');   // المختار بعد الرجوع = آخر سطر
+    // «بيانات الصنف ( I )» زي فارما فلاي: شباك I فيه زرار كارت الصنف كله، والفاتورة بتفضل
+    await page.keyboard.press('KeyI');await pop('price');await page.click('.sa-pop[data-name="price"] [data-card]');
+    await page.waitForSelector('.ag-win[data-kind="items"] .it-cardwrap [data-f="name_en"]');
+    assert.equal(await page.inputValue('.it-cardwrap [data-f="name_en"]'),'DEMOSYRUP 100ML');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-itemcard-1366.png')})}
+    await page.keyboard.press('Control+KeyP');await page.waitForSelector('.pu-grid');await nRows(3);
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');
 
     // «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي: متعلّم لوحده (المورد عليه طلبية بصنف)، والصنف المطلوب بينزل بحرفين
     assert.equal(await page.getAttribute('[data-key="po"]','aria-checked'),'true');assert.equal(await page.textContent('#puPoN'),'(1)');
