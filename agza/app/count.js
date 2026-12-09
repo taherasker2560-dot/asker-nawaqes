@@ -4,7 +4,7 @@
    «نتيجة البحث لجرد المخزون»: «كود | اسم الصنف | الكمية قبل | الأجزاء | سعر البيع | القيمة البيعية | الكمية بعد | الأجزاء | X | المخزن | ☐»،
    سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
    بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. صاحب [X] (صلاحية رصيدها سالب) مايتعدلش من هنا: «تعديل المخزون» (Ctrl+B).
-   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: لسه. للمالك والمدير.
+   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: الأصناف الظاهرة بتواريخها للحقيبة (labels.js). للمالك والمدير.
    الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_negative / save_stock_count. */
 (function () {
   'use strict';
@@ -219,7 +219,7 @@
       '<p class="cn-last" dir="auto"></p><div class="cn-totals"></div>' +
       '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>',
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
-        '<button type="button" class="it-btn it-soft" disabled>طباعة لواصق <small>لسه</small></button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
+        '<button type="button" class="it-btn" data-act="labels">طباعة لواصق</button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
     totals();
     lastLine();
     focusGrid();
@@ -388,6 +388,18 @@
         '<tr><td colspan="7">مفيش أصناف رصيدها سالب</td></tr>';
     }).catch((e) => { p.q('.sa-err').textContent = e.message; p.q('tbody').innerHTML = ''; });
   }
+  // «طباعة لواصق» زي فارما فلاي: الأصناف الظاهرة بتواريخ صلاحيتها المسجلة تروح الحقيبة ← شباك «طباعة لواصق» (labels.js)
+  function labels() {
+    const L = window.AgzaLabels;
+    if (!L || !st.rows.length) { say('مفيش أصناف ظاهرة', 'ag-err'); return; }
+    L.ask('متأكد من ارسال الأصناف الظاهرة الى حقيبة اللواصق مع استخدام تواريخ الصلاحية المسجلة بالنظام؟', '', () => {
+      L.sendStock(ui, st.rows.map((r) => ({ item_id: r.item_id, location_id: r.location_id })), 'جرد المخزون', (n, err) => {
+        if (!mine()) return;
+        if (n < 0) say(err, 'ag-err'); else if (!n) say('مفيش رصيد للأصناف الظاهرة', 'ag-err'); else say('اتبعت ' + n + ' سطر لحقيبة اللواصق', 'ag-ok');
+        focusGrid();
+      });
+    }, () => { if (mine()) focusGrid(); }, true);
+  }
   function exit() {
     if (st.step === 4 && Object.keys(st.after).length) {
       ask('فيه ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم ولسه ماتعدلوش. تقفل؟ (هيفضلوا لما تفتح الجرد تاني)', () => ui.closeWindow());
@@ -413,7 +425,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'neg') negatives();
-        else if (a === 'apply') apply(); else if (a === 'print') printSheet();
+        else if (a === 'apply') apply(); else if (a === 'print') printSheet(); else if (a === 'labels') labels();
         else if (a === 'cal') { const d = $q('#cnSince'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch (er) { /* مش مدعوم */ } } }
         return;
       }

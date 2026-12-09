@@ -244,8 +244,10 @@
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="actives"' + (c.id ? '' : ' disabled') + '>المواد الفعالة</button>' +
-          '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button></div>' +
-        '<p class="ag-muted it-note">اللواصق: لسه. جرد الصنف: F6 من قايمة الأصناف.</p></div>' +
+          '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button>' +
+          '<button type="button" class="it-btn" data-c="labels"' + (c.id ? '' : ' disabled') + '>طباعة لواصق <kbd>[F7]</kbd></button>' +
+          '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button></div>' +
+        '<p class="ag-muted it-note">جرد الصنف: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
@@ -449,7 +451,7 @@
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       c.wrap.querySelector('#itCode').value = c.id;
-      ['moves', 'copy', 'buys', 'actives'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
+      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       cmsg('اتحفظ ✓');
     }).catch(function (e) { c.busy = false; cmsg(err(e), true); });
   }
@@ -508,6 +510,16 @@
     c.wrap.appendChild(sub);
     sub.querySelector('.ag-close').addEventListener('click', function () { if (sub.parentNode) sub.parentNode.removeChild(sub); });
     return sub;
+  }
+  // [F7] «طباعة لواصق» و«طباعة لواصق لكل كميات هذا الصنف» زي فارما فلاي (labels.js): العدد والصلاحية ← الحقيبة أو الطابعة على طول،
+  //   و«لكل الكميات» = كل تاريخ صلاحية عليه رصيد يروح الحقيبة بعدد علبه
+  function labels(all) {
+    var c = st.card, L = window.AgzaLabels;
+    if (!c || !L) return;
+    if (!c.id) { cmsg('احفظ الصنف الأول (F10)', true); return; }
+    var back = function (m, bad) { if (st && st.card === c) cmsg(m || '', bad); };
+    if (all) L.sendStock(ui, [{ item_id: c.id, location_id: null }], 'كارت الصنف', function (n, err) { if (n < 0) back(err, true); else if (!n) back('لا يمكن طباعة ملصقات لكل كميات هذا الصنف', true); else back(''); });
+    else L.forItem(ui, c.id, back);
   }
   // «كارت الصنف لـــ…» [F8] زي فارما فلاي: كل حركة بوقتها ونوعها ومستندها، والرصيد الكلى والمخزن بعدها، والعميل / المورد والمستخدم
   function moves() {
@@ -657,6 +669,7 @@
     if (k === 'save') save(); else if (k === 'exit') exitCard(); else if (k === 'addbar') addBar();
     else if (k === 'moves') moves(); else if (k === 'copy') askCard('متأكد من عمل نسخة اخرى من هذا الصنف؟', copyItem);
     else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases(); else if (k === 'actives') actives();
+    else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
   function onCardChange(e) {
@@ -703,9 +716,9 @@
       if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }
       else if (k === 'F10') { save(); stop(); }
       else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }
-      // زي فارما فلاي: F8 «حركة الصنف» وF9 «حركة المشتريات»، وF7 «طباعة لواصق» لسه
+      // زي فارما فلاي: F7 «طباعة لواصق» وF8 «حركة الصنف» وF9 «حركة المشتريات»
       else if ((k === 'F8' || k === 'F9') && st.card.form) { if (!st.card.id) cmsg('احفظ الصنف الأول (F10)', true); else if (k === 'F8') moves(); else purchases(); stop(); }
-      else if (k === 'F7' && st.card.form) { cmsg('طباعة لواصق: لسه', true); stop(); }
+      else if (k === 'F7' && st.card.form) { labels(false); stop(); }
       return;
     }
     if (k === 'F2') { search(); stop(); }

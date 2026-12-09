@@ -1540,5 +1540,10 @@ select tst.fails($$select ph.labels_bag_set(1, -1)$$, 'من 0 لـ 9999', 'عد�
 select tst.eq((ph.labels_bag_clear(array(select (x ->> 'id')::bigint from jsonb_array_elements(ph.labels_data() -> 'bag') x where x ->> 'item_id' = '700' or x ->> 'expiry' = '2030-12')) ->> 'in_bag')::int, 1, 'تفريغ اللي اتطبع بس');
 select tst.eq((select (x ->> 'packs')::int from jsonb_array_elements(ph.labels_data() -> 'bag') x), 5, 'والباقي بعدده الجديد');
 select tst.eq((ph.labels_bag_clear() ->> 'in_bag')::int, 0, 'تفريغ حقيبة الملصقات كلها');
-reset role;
+-- 202612094100: الرصيد بتواريخه المسجلة للحقيبة (الجرد و«لكل كميات هذا الصنف») وبيانات [F7]
+select tst.eq(jsonb_array_length(ph.labels_item(500) -> 'batches') > 0, true, '[F7]: صلاحيات الصنف اللي عليها رصيد');
+select tst.eq((ph.labels_bag_add_stock('{"src":"جرد تجربة","rows":[{"item_id":500},{"item_id":999999},{"item_id":500,"location_id":999999}]}') ->> 'added')::int, jsonb_array_length(ph.labels_item(500) -> 'batches'), 'كل تاريخ عليه رصيد = سطر، والصنف المش موجود أو المخزن التاني مابينزلش');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'expiry', x ->> 'packs', x ->> 'src'), ' ' order by (x ->> 'id')::bigint) from jsonb_array_elements(ph.labels_data() -> 'bag') x), (select string_agg(concat_ws(':', b ->> 'expiry', b ->> 'packs', 'جرد تجربة'), ' ') from jsonb_array_elements(ph.labels_item(500) -> 'batches') b), 'بعدد علبه وتاريخه زي الكارت');
+select tst.eq(ph.labels_item(999999) is null, true, 'صنف مش موجود');
+select tst.eq((ph.labels_bag_clear() ->> 'in_bag')::int, 0, 'والحقيبة تتفضى');reset role;
 rollback;

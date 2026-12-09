@@ -18,7 +18,7 @@ const ITEMS={
   '1':{id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',price:0,pack_parts:1,active:true,track_stock:false,batches:[]}};
 const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'},{id:207,name:'MOCKAZOLE 20 CAP'},{id:208,name:'TESTOVIR 400 TAB'}];
 function fakeBooks(){
-  const db={calls:[],saves:[],counts:[],
+  const db={calls:[],saves:[],counts:[],bag:[],bagAdds:[],stockAdds:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
     sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false,last_counted:'2026/11/20 14:05'},
       {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
@@ -56,7 +56,11 @@ function fakeBooks(){
       if(body.p.from===body.p.to)return json(400,{message:'المخزن المنقول منه هو نفسه المنقول اليه'});
       db.saves.push(body.p);return json(200,{no:'TR-'+db.saves.length,lines:body.p.lines.length,repeat:false});
     }
-    if(p==='/rpc/cat_list')return json(200,[{id:1,no:2,name:'DROPS',active:true,items:1},{id:2,no:3,name:'TABLETS',active:true,items:3},{id:3,no:8,name:'فئة قديمة',active:false,items:0}]);
+    // «حقيبة اللواصق» (labels.js)
+    if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[{id:1,name:'zebra2',default:true,page_w:4.1,page_h:2.8,label_w:3.8,label_h:1.25,cols:1,rows:2,left_margin:0.2,top_margin:0,h_gap:0,v_gap:0,elements:[{type:0,x:0.1,y:0.05,size:7},{type:5,x:2.7,y:0.9,size:7},{type:1,x:0.5,y:0.4,size:12,align:1}]}],bag:db.bag});
+    if(p==='/rpc/labels_bag_add'){db.bagAdds.push(body.p);body.p.lines.forEach(l=>db.bag.push({id:db.bag.length+1,item_id:l.item_id,name:'DEMO '+l.item_id,expiry:l.expiry,packs:l.packs,price:10,vendor:'DEMO',src:body.p.src,barcode:String(l.item_id)}));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_bag_add_stock'){db.stockAdds.push(body.p);if(db.noStock)return json(200,{added:0,in_bag:db.bag.length});body.p.rows.forEach(r=>db.bag.push({id:db.bag.length+1,item_id:r.item_id,name:'DEMO '+r.item_id,expiry:'2028-01',packs:2,price:10,vendor:'DEMO',src:body.p.src,barcode:String(r.item_id)}));return json(200,{added:body.p.rows.length,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_bag_clear'){const k=db.bag.length;db.bag=[];return json(200,{removed:k,in_bag:0})}    if(p==='/rpc/cat_list')return json(200,[{id:1,no:2,name:'DROPS',active:true,items:1},{id:2,no:3,name:'TABLETS',active:true,items:3},{id:3,no:8,name:'فئة قديمة',active:false,items:0}]);
     if(p==='/rpc/count_names'){db.calls.push(['names',body]);return json(200,NAMES)}
     if(p==='/rpc/count_sheet'){db.calls.push(['sheet',body]);return json(200,db.sheet.map(r=>({...r})))}
     if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,cat:'TABLETS',store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
@@ -84,6 +88,8 @@ function fakeBooks(){
     const menu=(page,text)=>page.evaluate(t=>{document.querySelector('.ag-menu[data-menu="1"] .ag-menu-btn').click();
       [...document.querySelectorAll('.ag-menu[data-menu="1"] .ag-item')].find(b=>!b.classList.contains('ag-has-sub')&&b.textContent.includes(t)).click()},text);
     const helpers=page=>({
+      lbAsk:re=>page.waitForFunction(s=>new RegExp(s).test([...document.querySelectorAll('.ag-lbl .lb-ask .sa-qtext')].map(x=>x.textContent).join('|')),re.source),
+      lbGone:()=>page.waitForSelector('.ag-lbl',{state:'detached'}),
       shot:async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})},
       step:s=>page.waitForFunction(x=>document.activeElement&&document.activeElement.getAttribute('data-step')===x,s),
       pop:name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`),
@@ -91,7 +97,7 @@ function fakeBooks(){
       msg:(id,re)=>page.waitForFunction(([i,s])=>new RegExp(s).test((document.querySelector(i)||{}).textContent||''),[id,re.source]),
       popRows:()=>page.$$eval('.sa-pop tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim())))});
     const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
-    const {shot,step,pop,noPop,msg,popRows}=helpers(page);
+    const {shot,step,pop,noPop,msg,popRows,lbAsk,lbGone}=helpers(page);
     const type=async(s,v)=>{await step(s);await page.keyboard.type(v);await page.keyboard.press('Enter')};
     const lines=()=>page.$$eval('.tr-grid tr[data-i]',t=>t.map(r=>[1,4,5,6,7].map(i=>r.children[i].textContent.trim())));
     const out=k=>page.textContent(`[data-s="${k}"]`);
@@ -167,6 +173,12 @@ function fakeBooks(){
     await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');   // «هل تريد اتمام عملية الحفظ» (زي فارما فلاي)
     assert.equal(await page.textContent('.sa-qtext'),'هل تريد اتمام عملية الحفظ');await page.keyboard.press('Enter');
     await msg('#trMsg',/اتحفظ التحويل TR-1 \(3 سطر\)/);
+    // زي فارما فلاي: «ارسال الأصناف الى حقيبة اللواصق؟» (نعم) بالعلب (الأجزاء الفاضلة علبة) ← شباك «طباعة لواصق» ← Esc ← «تفريغ؟» نعم
+    await lbAsk(/^ارسال الأصناف الى حقيبة اللواصق؟$/);await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="2"]');
+    assert.deepEqual(db.bagAdds,[{src:'تحويل بضائع TR-1',supplier_id:null,lines:[{item_id:201,expiry:'2027-05',packs:6},{item_id:202,expiry:null,packs:2},{item_id:203,expiry:'2028-01',packs:3}]}]);
+    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('KeyY');await lbGone();
+    assert.equal(db.bag.length,0);
     const s1=db.saves[0];
     assert.match(s1.client_uuid,/^[0-9a-f-]{36}$/);
     assert.deepEqual({...s1,client_uuid:0},{client_uuid:0,from:1,to:3,note:'تحويل للرف',lines:[
@@ -192,6 +204,8 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-qtext'),/حفظ هذا التحويل؟/);
     await page.keyboard.press('Enter');
     await msg('#trMsg',/اتحفظ التحويل TR-2 \(1 سطر\)/);
+    await lbAsk(/حقيبة اللواصق/);await page.keyboard.press('KeyN');await lbGone();   // «لا» والحقيبة فاضية: مفيش شباك
+    assert.equal(db.bagAdds.length,1);
     assert.deepEqual({...db.saves[1],client_uuid:0},{client_uuid:0,from:1,to:2,note:'',lines:[{item_id:201,expiry:'2026-10',units:3,memo:''}]});
     assert.notEqual(db.saves[1].client_uuid,s1.client_uuid);
 
@@ -297,6 +311,14 @@ function fakeBooks(){
     assert.equal(await page.isChecked('.cn-grid tr[data-i="1"] [data-tick]'),false);
     assert.match(await totals(),/هيتعدل 2/);
     await shot('agza-count-1366');
+    // «طباعة لواصق» زي فارما فلاي: الأصناف الظاهرة بتواريخها المسجلة ← الحقيبة ← شباك «طباعة لواصق»؛ اللي اتكتب في الجرد بيفضل
+    await page.click('[data-act="labels"]');
+    await lbAsk(/^متأكد من ارسال الأصناف الظاهرة الى حقيبة اللواصق مع استخدام تواريخ الصلاحية المسجلة بالنظام؟$/);await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="2"]');
+    assert.deepEqual(db.stockAdds,[{src:'جرد المخزون',rows:[{item_id:206,location_id:1},{item_id:206,location_id:3},{item_id:207,location_id:1}]}]);
+    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('KeyY');await lbGone();
+    await cmsg(/اتبعت 3 سطر لحقيبة اللواصق/);
+    assert.match(await totals(),/هيتعدل 2/);
     // «تعديل الكمية»: اللي عليه ☐ ومن غير [X]
     await page.click('[data-act="apply"]');
     await page.waitForSelector('.sa-qtext');
