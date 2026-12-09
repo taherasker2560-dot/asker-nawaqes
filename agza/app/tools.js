@@ -56,9 +56,9 @@
     };
   }
   // «ادخل المذكرة» / المهمة الجديدة: خانة واحدة و OK / Cancel
-  function oneBox(title, label, value, voice, save) {
+  function oneBox(title, label, value, voice, save, max) {
     say('');
-    const p = popup(title, '<div class="mic-row"><label class="sa-f"><span>' + label + '</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="500" value="' + esc(value) +
+    const p = popup(title, '<div class="mic-row"><label class="sa-f"><span>' + label + '</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="' + (max || 500) + '" value="' + esc(value) +
       '"></label>' + M.dictate('.sa-pop input[data-box]', voice) + '</div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
     const box = p.q('[data-box]');
@@ -108,7 +108,8 @@
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
     const write = (row) => oneBox(row ? 'تعديل المذكرة' : 'اضافة مذكرة', 'ادخل المذكرة', row ? row.body : '', 'قول المذكرة',
-      (text) => rpc('note_save', { p_kind: k, p_id: row ? row.id : null, p_body: text }).then((r) => { if (st !== my) return; my.list = r.list; draw(r.id); say('اتحفظت', 'ag-ok'); }));
+      (text) => rpc('note_save', { p_kind: k, p_id: row ? row.id : null, p_body: text }).then((r) => { if (st !== my) return; my.list = r.list; draw(r.id); say('اتحفظت', 'ag-ok'); }),
+      shift ? 255 : 500);   // «مفكرة الأحوال» زي فارما فلاي: الموضوع لحد 255 حرف
     const remove = () => {
       const r = here();
       if (r) ask((shift ? 'متأكد من مسح الملاحظة' : 'حذف المذكرة') + ' «' + r.body.slice(0, 60) + '»؟',   // نص فارما فلاي في «مفكرة الأحوال»
@@ -137,10 +138,16 @@
     const my = openScreen(u, 'tasks', 'قائمة المهام',
       '<div class="tl tl-tasks"><div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>Task Description</th></tr></thead><tbody></tbody></table></div>' +
       '<p class="tl-count ag-muted" dir="rtl"></p><div class="tl-acts">' + btn('print', 'طباعة') + btn('all', 'انهاء الكل', 'tl-gap') + btn('exit', 'خروج', 'it-soft') + '</div></div>');
-    my.done = new Set();   // اللي اتعلّم عليه والشاشة مفتوحة: بيفضل ظاهر متشطوب لحد ما تتقفل
+    // اللي خلص: زي فارما فلاي، اللي خلص النهارده بيفضل ظاهر متشطوب تحت المفتوحة، وشيل العلامة يرجّعه
+    my.done = new Set();
+    const got = (list) => { my.list = list || []; my.done = new Set(my.list.filter((r) => r.done).map((r) => r.id)); };
     const row = (r, i) => '<tr data-k="' + i + '"' + (i + 1 === my.sel ? ' class="on' + (my.done.has(r.id) ? ' done' : '') + '"' : my.done.has(r.id) ? ' class="done"' : '') +
       '><td class="tl-box"><input type="checkbox" data-done="' + i + '"' + (my.done.has(r.id) ? ' checked' : '') + ' aria-label="خلصت"></td><td>' + (r.item ? M.pic(r.item) : '') + '<span dir="auto">' + esc(r.body) + '</span></td></tr>';
-    const count = () => { const c = $q('.tl-count'); if (c) c.textContent = my.list ? u.num(my.list.length - my.done.size) + ' مهمة مفتوحة' : ''; };
+    const count = () => {
+      const c = $q('.tl-count');
+      if (c) c.textContent = my.list ? u.num(my.list.length - my.done.size) + ' مهمة مفتوحة' : '';
+      setOff('all', !manager() || !(my.list || []).some((r) => !my.done.has(r.id)));
+    };
     const mark = () => {   // السطر 0 = «اضافة مهمة»
       const trs = $q('.tl-list tbody').children;
       Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === my.sel));
@@ -151,7 +158,7 @@
       if (!body) return;
       body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i>Double click here to add a new task</i></td></tr>' +
         (my.list ? my.list.map(row).join('') : '<tr><td></td><td class="sc-empty">بجيب المهام…</td></tr>');
-      setOff('all', !manager() || !(my.list || []).length);
+      setOff('all', !manager() || !(my.list || []).some((r) => !my.done.has(r.id)));
       setOff('print', !(my.list || []).length);
       count();
     };
@@ -174,7 +181,7 @@
     const all = () => ask('انهاء كل المهام المفتوحة (' + u.num(my.list.length - my.done.size) + ')؟', () =>
       load(my, 'task_done_all', { p_upto: my.list.reduce((m, r) => Math.max(m, r.id), 0) }, (n) => {
         say(u.num(n) + ' مهمة خلصت', 'ag-ok');
-        load(my, 'task_list', {}, (list) => { my.list = list || []; my.done.clear(); my.sel = 0; draw(); });
+        load(my, 'task_list', {}, (list) => { got(list); my.sel = 0; draw(); });
       }));
     const print = () => window.AgzaGrid(u, { title: 'قائمة المهام', sub: 'المهام المفتوحة', rows: my.list.filter((r) => !my.done.has(r.id)),
       cols: [{ k: 'body', h: 'Task Description' }], back: () => tasks(u) });
@@ -204,7 +211,7 @@
     wire(u);
     draw();
     my.home();
-    load(my, 'task_list', {}, (list) => { my.list = list || []; draw(); });
+    load(my, 'task_list', {}, (list) => { got(list); draw(); });
   }
 
   // ------------------------------------------------------------------ دليل التليفونات

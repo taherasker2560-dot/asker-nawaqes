@@ -13,7 +13,7 @@ function fakeBooks(){
   const db={calls:[],next:50,
     shift:[{id:2,body:'مذكرة أحدث',at:'2026-11-01T10:00:00+02:00'},{id:1,body:'مذكرة تجربة',at:'2026-10-01T10:00:00+02:00'}],
     reorder:[],
-    tasks:[{id:12,body:'Expiry logic error for [EXAMPLOL 500 20TAB]',item:201},{id:11,body:'Negative sales for [SAMPLEX 250 SYRUP]',item:202},{id:10,body:'مهمة قديمة',item:null}],
+    tasks:[{id:12,body:'Expiry logic error for [EXAMPLOL 500 20TAB]',item:201},{id:11,body:'Negative sales for [SAMPLEX 250 SYRUP]',item:202},{id:10,body:'مهمة قديمة',item:null},{id:9,body:'خلصت من أيام',item:null,done:true,old:true}],
     kinds:[{id:1,name:'mob'},{id:2,name:'tel'}],
     people:[{id:1,no:1,name:'سيد التجربة',numbers:[{kind:1,tel:'01000000001'}]},{id:2,no:2,name:'ورشة المثال',numbers:[{kind:2,tel:'0400000002'},{kind:1,tel:'01000000003'}]}]};
   const book=()=>JSON.parse(JSON.stringify({kinds:db.kinds,people:db.people}));
@@ -38,7 +38,8 @@ function fakeBooks(){
       return json(200,{id,list:db[body.p_kind]});
     }
     if(p==='/rpc/note_delete'){db.calls.push(['ndel',body]);const k=db.shift.some(n=>n.id===body.p_id)?'shift':'reorder';db[k]=db[k].filter(n=>n.id!==body.p_id);return json(200,db[k])}
-    if(p==='/rpc/task_list')return json(200,db.tasks.filter(t=>!t.done).map(({id,body,item})=>({id,body,item})));
+    // زي الدفتر: المفتوحة وبعدها اللي خلصت النهارده (القديمة لأ)
+    if(p==='/rpc/task_list')return json(200,db.tasks.filter(t=>!t.old).sort((a,b)=>(!!a.done-!!b.done)||(b.id-a.id)).map(({id,body,item,done})=>({id,body,item,done:!!done})));
     if(p==='/rpc/task_add'){db.calls.push(['tadd',body]);const t={id:db.next++,body:body.p_body.trim(),item:null};db.tasks.unshift(t);return json(200,t)}
     if(p==='/rpc/task_done'){db.calls.push(['tdone',body]);db.tasks.find(t=>t.id===body.p_id).done=body.p_done;return json(200,body.p_done)}
     if(p==='/rpc/task_done_all'){db.calls.push(['tall',body]);const open=db.tasks.filter(t=>!t.done&&t.id<=body.p_upto);open.forEach(t=>{t.done=true});return json(200,open.length)}
@@ -87,6 +88,7 @@ function fakeBooks(){
     assert.deepEqual(await cells(),['مذكرة أحدث','مذكرة تجربة']);
     await page.keyboard.press('Enter');
     await page.waitForSelector('[data-box]');
+    assert.equal(await page.getAttribute('[data-box]','maxlength'),'255','الموضوع لحد 255 حرف زي فارما فلاي');
     await page.keyboard.press('Enter');
     assert.match(await page.textContent('.sa-pop .sa-err'),/اكتب/,'الفاضية ماتتحفظش');
     await page.keyboard.type('كلّم المندوب');await page.keyboard.press('Enter');
@@ -136,6 +138,11 @@ function fakeBooks(){
     assert.deepEqual(db.calls.at(-1),['tdone',{p_id:12,p_done:true}]);
     await page.waitForSelector('.tl-list tr[data-k="1"].done');
     assert.equal(await page.textContent('.tl-count'),'3 مهمة مفتوحة');
+    // زي فارما فلاي: شيل العلامة بيرجّع المهمة، وبعدين نعلّم تاني
+    await page.uncheck('.tl-list tr[data-k="1"] input');
+    assert.deepEqual(db.calls.at(-1),['tdone',{p_id:12,p_done:false}]);
+    await page.waitForSelector('.tl-list tr[data-k="1"]:not(.done)');assert.equal(await page.textContent('.tl-count'),'4 مهمة مفتوحة');
+    await page.check('.tl-list tr[data-k="1"] input');await page.waitForSelector('.tl-list tr[data-k="1"].done');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');   // السطر المتعلّم عليه من الكيبورد
     await shot('agza-tasks-1366.png');
     await page.click('[data-act="print"]');
@@ -143,10 +150,15 @@ function fakeBooks(){
     assert.equal(await page.textContent('#rgCount'),'Showing 3 out of 3','المطبوع = المفتوح بس');
     await page.click('[data-g="back"]');
     await page.waitForSelector('.tl-list tbody tr[data-k]');
+    // بعد الرجوع (القايمة من الدفتر تاني): اللي خلصت النهارده تحت متشطوبة، والقديمة اللي خلصت مش ظاهرة
+    assert.deepEqual(await page.$$eval('.tl-list tr[data-k]',t=>t.map(r=>[r.querySelector('span').textContent,r.classList.contains('done')])),
+      [['راجع التلاجة',false],['Negative sales for [SAMPLEX 250 SYRUP]',false],['مهمة قديمة',false],['Expiry logic error for [EXAMPLOL 500 20TAB]',true]]);
+    assert.equal(await page.textContent('.tl-count'),'3 مهمة مفتوحة');
     await page.click('[data-act="all"]');await page.keyboard.press('KeyY');
     await msg('3 مهمة خلصت');
     assert.deepEqual(db.calls.at(-1),['tall',{p_upto:db.tasks.find(t=>t.body==='راجع التلاجة').id}],'اللي كانت قدامه بس');
-    await page.waitForFunction(()=>!document.querySelector('.tl-list tr[data-k]'));
+    await page.waitForFunction(()=>{const r=[...document.querySelectorAll('.tl-list tr[data-k]')];return r.length===4&&r.every(x=>x.classList.contains('done'))});
+    assert.equal(await page.textContent('.tl-count'),'0 مهمة مفتوحة');
     assert.equal(await page.isDisabled('[data-act="all"]'),true);
 
     // ---------------- دليل التليفونات: Shift+Ctrl+F7

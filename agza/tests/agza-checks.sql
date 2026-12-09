@@ -663,6 +663,21 @@ select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ال�
 select tst.eq(jsonb_array_length(ph.note_save('shift', null, 'مذكرة كاشير') -> 'list'), 1, 'الكاشير يضيف مذكرة');
 select tst.eq(ph.task_add('مهمة كاشير') ->> 'body', 'مهمة كاشير', 'ومهمة');
 select tst.eq(ph.task_done((select (x ->> 'id')::bigint from jsonb_array_elements(ph.task_list()) x limit 1), true), true, 'ويعلّم إنها خلصت');
+-- زي فارما فلاي: اللي خلصت النهارده بتفضل في القايمة تحت المفتوحة، وبترجع لو اتشال التعليم
+select tst.eq((select x ->> 'done' from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), 'true', 'المهمة اللي خلصت النهارده لسه ظاهرة ومتعلّمة');
+select tst.eq(ph.task_add('مهمة مفتوحة') ->> 'body', 'مهمة مفتوحة', 'مهمة مفتوحة بعد اللي خلصت');
+select tst.eq((ph.task_list() -> 0 ->> 'body') || ' / ' || (ph.task_list() -> -1 ->> 'body'), 'مهمة مفتوحة / مهمة كاشير', 'المفتوحة فوق واللي خلصت تحت');
+select tst.eq((select bool_and(not (a.x ->> 'done')::boolean or (b.x ->> 'done')::boolean) from jsonb_array_elements(ph.task_list()) with ordinality a (x, n)
+  join jsonb_array_elements(ph.task_list()) with ordinality b (x, n) on b.n = a.n + 1), true, 'المفتوحة الأول وبعدها اللي خلصت');
+select tst.eq(ph.task_done((select (x ->> 'id')::bigint from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), false), false, 'ترجيع المهمة');
+select tst.eq((select x ->> 'done' from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), 'false', 'ورجعت مفتوحة');
+select tst.fails(format($$select ph.note_save('shift', null, '%s')$$, repeat('م', 256)), 'لحد 255 حرف', 'الموضوع لحد 255 حرف زي فارما فلاي');
+select tst.eq(ph.task_done((ph.task_add('مهمة قديمة خلصت') ->> 'id')::bigint, true), true, 'مهمة تانية خلصت');
+reset role;
+update ph.tasks set done_at = now() - interval '3 days' where body = 'مهمة قديمة خلصت';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة قديمة خلصت'), 0, 'واللي خلصت من أيام مابتظهرش');
 select tst.eq(jsonb_typeof(ph.phone_list() -> 'people'), 'array', 'ويشوف دليل التليفونات');
 select tst.fails($$select ph.note_save('shift', 1, 'تعديل')$$, 'مش مسموح', 'ومايعدلش مذكرة');
 select tst.fails($$select ph.note_delete(1)$$, 'مش مسموح', 'ولا يمسحها');
