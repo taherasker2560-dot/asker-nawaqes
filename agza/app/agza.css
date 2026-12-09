@@ -491,6 +491,10 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .pu .pu-po[aria-checked="true"] .pu-box { background: var(--accent); }
 .pu .pu-po[aria-checked="true"] .pu-box::after { content: '✓'; }
 .pu .pu-po small { color: var(--muted); }
+/* «خيارات النواقص»: أسئلة فارما فلاي الطويلة فوق خانة أيام صغيرة */
+.sh-opt > span { line-height: 1.6; font-weight: 500; color: var(--ink); }
+.sh-opt input { max-width: 110px; }
+.sh-opt-ro { margin: 10px 0 0; }
 .pu .pu-top { margin-bottom: 8px; }
 .pu .sa-under { grid-template-columns: 1fr minmax(280px, 400px); }
 .pu .sa-total strong { font-size: 30px; }

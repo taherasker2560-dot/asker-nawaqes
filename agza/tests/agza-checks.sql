@@ -1652,5 +1652,36 @@ select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id 
 select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id = '9002')), array[701]::bigint[], 'و701 للمورد التاني');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id = '9001')), '{}'::bigint[], 'الكاشير مايشوفش الطلبيات');
+-- «خيارات تقرير النواقص» زي فارما فلاي (2026-12-09): أيام دراسة المبيعات / الناقص أقل من استهلاك كام يوم / المطلوب يغطي كام يوم
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, reorder_visible) values (801, 'DEMO SHORT OPT', 1, 20, true);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000081',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-OPT',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 801, 'packs', 10))));
+reset role;
+select set_config('tst.a3', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 3, 0), ph.offer_pct(i.id, now())) from ph.items i where i.id = 801)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_sale(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000093',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 801, 'packs', 3)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.a3')::numeric))));
+select tst.eq(ph.shortage_options() - 'can_save', '{"sales_days":30,"shelf_days":15,"stock_days":15}'::jsonb, 'الخيارات من الأول 30 / 15 / 15 = التقرير زي ما كان');
+select tst.eq((select count(*) from jsonb_array_elements(ph.shortages('{"list":"all"}') -> 'rows') x where x ->> 'code' = '801'), 0::bigint,
+  'الموجود 7 مش أقل من استهلاك 15 يوم (اتباع 3 في الشهر)');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":0,"shelf_days":15,"stock_days":15}')$$, 'من 1 لـ 365', 'صفر يوم مرفوض');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":"1.5","shelf_days":15,"stock_days":15}')$$, 'رقم صحيح', 'والكسور');
+select tst.eq((ph.shortage_options_save('{"sales_days":30,"shelf_days":90,"stock_days":15}') ->> 'shelf_days')::int, 90, 'المالك بيحفظ الخيارات');
+select tst.eq((select concat_ws(':', x ->> 'have', x ->> 'avg', x ->> 'need') from jsonb_array_elements(ph.shortages('{"list":"all"}') -> 'rows') x where x ->> 'code' = '801'),
+  '7.0:3:1.0', 'ناقص = أقل من استهلاك 90 يوم (9)، والمطلوب لـ 15 يوم أقل من الموجود: 1');
+select ph.shortage_options_save('{"sales_days":15,"shelf_days":90,"stock_days":90}');
+select tst.eq((select concat_ws(':', x ->> 'avg', x ->> 'need') from jsonb_array_elements(ph.shortages('{"list":"all"}') -> 'rows') x where x ->> 'code' = '801'),
+  '6:11.0', 'دراسة 15 يوم: متوسط الشهر 6، والمطلوب لـ 90 يوم = 18 − 7 = 11');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.shortage_options() ->> 'can_save')::boolean, false, 'الصيدلي بيشوف الخيارات بس');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15}')$$, 'مش مسموح', 'ومايغيرهاش');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.shortage_options(), null::jsonb, 'والكاشير مايشوفهاش');
 reset role;
 rollback;
