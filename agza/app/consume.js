@@ -2,12 +2,13 @@
    Code ID (كود أو باركود أو اسم + Enter) → اسم الصنف والمورد وسعر الجمهور ونسبة الخصم وإضافى والضريبة وسعر التكلفة،
    وعلى اليمين الموجود واستهلاك الشهر ده والخمسة اللي قبله (علب | وحدات). الخانة بتفضى بعد العرض عشان الصنف اللي بعده.
    الاستهلاك = المبيعات ناقص المرتجع بالشهر الميلادي زي فارما فلاي. التكلفة بقانون التكلفة (آخر فاتورة شرا).
-   [Shft-R] «Show in Reorder» لسه. الدفتر: ph.pos_item + ph.item_consumption (قراية بس). */
+   [Shft-R] «Show in Reorder» (أو Shift+R والخانة فاضية): الصنف يرجع لنواقص اليوم زي فارما فلاي (يطلع من حقيبة المورد ومن العامة) ← «تمت الأضافة».
+   الدفتر: ph.pos_item + ph.item_consumption (قراية) + ph.shortage_move (to normal، الصيدلي وفوق). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   let ui = null;
-  let st = null;      // { found, at, seq, timer, wanted, pending }
+  let st = null;      // { found, at, seq, timer, wanted, pending, cur, busy }
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const LABELS = ['This Month Consumption', 'Last Month Consumption', 'Second Last Month', 'Third Last Month', 'Fourth Last Month', 'Fifth Last Month'];
   const esc = (s) => ui.esc(s);
@@ -40,7 +41,7 @@
       '</div><div class="cu-side">' + pair('hand', 'Quantity in hand') + LABELS.map((l, i) => pair('m' + i, l, true)).join('') + '</div></div>' +
       '<p id="cuMsg" class="sa-msg" role="status"></p>' +
       '<div class="cu-foot"><button type="button" class="it-btn it-soft" data-act="exit">خروج <kbd>[Esc]</kbd></button>' +
-        '<button type="button" class="it-btn it-soft" data-act="reorder" disabled title="لسه">Show in Reorder <kbd>[Shft-R]</kbd></button></div></div>';
+        '<button type="button" class="it-btn it-soft" data-act="reorder" disabled>Show in Reorder <kbd>[Shft-R]</kbd></button></div></div>';
   }
   function fill(r) {
     const out = (id, v) => { $q('#' + id).textContent = v == null ? '' : v; };
@@ -51,6 +52,8 @@
     out('cuExtra', r && num(r.extra));
     out('cuTax', r && num(r.tax));
     out('cuCost', r && num(r.cost));
+    st.cur = r ? r.id : null;
+    $q('[data-act="reorder"]').disabled = !r;
     $q('.cu-note').textContent = !r || r.cost == null ? '' : r.cost_basis === 'law' ? 'سعر التكلفة من آخر فاتورة شرا' : 'مفيش فاتورة شرا للصنف: سعر التكلفة محسوب من كارت الصنف';
     const set = (name, units) => {
       const box = $q('[data-pair="' + name + '"]').querySelectorAll('output'), v = r ? split(units, r.pack_parts) : ['', ''];
@@ -102,14 +105,25 @@
     }).catch((e) => { if (st === mineNow && my === st.seq && e.message !== '401') { st.pending = false; say(e.message, 'ag-err'); } });
   }
 
+  // [Shft-R] «Show in Reorder»: زي فارما فلاي ReOrderVisible=1 وReorderDifficult=0 وVendorIDBag=Null ثم «تمت الأضافة»
+  function reorder() {
+    if (!st.cur || st.busy) return;
+    const mineNow = st;
+    st.busy = true;
+    rpc('shortage_move', { p: { ids: [st.cur], to: 'normal', bag_id: null } }).then(() => {
+      if (st === mineNow) { st.busy = false; if (mine()) say('تمت الأضافة', 'ag-ok'); }
+    }).catch((e) => { if (st === mineNow) { st.busy = false; if (mine() && e.message !== '401') say(e.message, 'ag-err'); } });
+  }
+
   function open(u) {
     ui = u;
-    st = { found: [], at: 0, seq: 0, timer: 0, wanted: false, pending: false };
+    st = { found: [], at: 0, seq: 0, timer: 0, wanted: false, pending: false, cur: null, busy: false };
     u.openWindow('حساب معدل استهلاك صنف', html(), 'consume');
     const body = u.body(), q = $q('#cuQ');
     body.addEventListener('click', (e) => {
       if (!mine()) return;
       if (e.target.closest('[data-act="exit"]')) { u.closeWindow(); return; }
+      if (e.target.closest('[data-act="reorder"]')) { reorder(); return; }
       const tr = e.target.closest('tr[data-f]');
       if (tr) show(st.found[Number(tr.getAttribute('data-f'))].id);
     });
@@ -121,6 +135,8 @@
   document.addEventListener('keydown', (e) => {
     if (!ui || !mine() || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     const q = $q('#cuQ'), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    // Shift+R والخانة فاضية والصنف معروض = «Show in Reorder» (لو فيها كتابة، الحرف بيتكتب عادي)
+    if (e.shiftKey && e.code === 'KeyR' && st.cur && !q.value) { stop(); reorder(); return; }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && st.found.length) {
       stop(); st.at = clamp(st.at + (e.key === 'ArrowDown' ? 1 : -1), 0, st.found.length - 1); drawFound(); return;
     }

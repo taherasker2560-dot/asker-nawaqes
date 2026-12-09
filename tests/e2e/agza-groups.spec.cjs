@@ -51,6 +51,7 @@ function fakeBooks(){
       const word=(/name_en\.ilike\.\*?([^*,)]+)\*/.exec(u.searchParams.get('and')||'')||[])[1]||'';
       return json(200,ITEMS.filter(i=>i.name_en.toLowerCase().includes(word.toLowerCase())||i.name_ar.includes(word)));
     }
+    if(p==='/rpc/shortage_move'){db.calls.push(['reorder',body]);return json(200,{n:body.p.ids.length,to:body.p.to,bag:null})}
     if(p==='/rpc/item_consumption'){
       db.calls.push(['consume',body]);
       const i=ITEMS.find(x=>x.id===body.p_item);
@@ -151,6 +152,7 @@ function fakeBooks(){
     // ---------------- معدل الاستهلاك: Ctrl+J بالكود وبالاسم
     await page.keyboard.press('Control+j');
     await page.waitForSelector('#cuQ');
+    assert.equal(await page.isDisabled('[data-act="reorder"]'),true,'Show in Reorder مستني صنف');
     await page.keyboard.type('201');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/EXAMPLOL/.test(document.querySelector('#cuName').textContent));
     const val=id=>page.textContent('#'+id);
@@ -164,6 +166,12 @@ function fakeBooks(){
     assert.equal(await page.textContent('[data-pair="m0"] small'),'ديسمبر');
     assert.equal(await page.textContent('[data-pair="m5"] small'),'يوليو');
     assert.equal(await page.inputValue('#cuQ'),'','الخانة بتفضى للصنف اللي بعده');
+    // [Shft-R] «Show in Reorder»: الصنف يرجع لنواقص اليوم زي فارما فلاي
+    assert.equal(await page.isDisabled('[data-act="reorder"]'),false);
+    await page.keyboard.press('Shift+R');
+    await page.waitForFunction(()=>document.querySelector('#cuMsg').textContent==='تمت الأضافة');
+    assert.deepEqual(db.calls.at(-1),['reorder',{p:{ids:[201],to:'normal',bag_id:null}}]);
+    assert.equal(await page.inputValue('#cuQ'),'','Shift+R ماكتبش في الخانة');
     await shot('agza-consume-1366.png');
     await page.keyboard.type('sample');
     await page.waitForSelector('.cu-found:not([hidden]) tr');
