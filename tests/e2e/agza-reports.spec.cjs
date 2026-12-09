@@ -26,6 +26,7 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/v_customer_pick')return json(200,[{id:7,name:'عميل تجربة',phone:null}]);
     if(p==='/suppliers')return json(200,[{id:3,name:'مورد تجربة'}]);
+    if(p==='/rpc/cat_list')return json(200,[{id:11,no:1,name:'أقراص',active:true,items:4},{id:12,no:2,name:'قديمة',active:false,items:0}]);
     if(!p.startsWith('/rpc/report_'))return json(404,{message:'not here: '+p});
     db.calls.push([p.slice(12),body]);
     const q=body.p||body;
@@ -38,6 +39,7 @@ function fakeBooks(){
       stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
       unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
       profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
+      stock_print:Array.from({length:5},(_,i)=>['DEMO ITEM WITH A VERY LONG NAME '+(i+1),10+i]),
       stock_period:[{code:5,name:'DEMO TAB',price:30,open:4,purchases:2,sales:1.5,other:-0.5,close:4}],
       money:[{day:'2031-01-15',time:'10:01',head:'استلام من عميل',party:'عميل تجربة',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
@@ -344,6 +346,25 @@ function fakeBooks(){
     assert.ok((await heads()).includes('القيمة سعر جمهور'),'اسم عمود فارما فلاي');
     assert.deepEqual(db.calls.at(-1),['stock_at',{p:{day:'2030-12-31',time:'23:59'}}]);
     await act('back');await page.click('[data-act="exit"]');
+    // طباعة محتويات المخزون زي فارما فلاي: الاختيارات، والورقة صنفين في السطر على الطابعة على طول
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=طباعة محتويات المخزون');
+    await page.waitForSelector('#rpCats input');
+    assert.deepEqual(await page.$$eval('#rpCats .rp-check',l=>l.map(x=>x.textContent)),['أقراص'],'الفئة الواقفة من غير أصناف مش في القايمة');
+    assert.equal(await page.textContent('[data-act="show"]'),'طباعة Enter');
+    await page.check('#rpForSups');await page.click('[data-act="show"]');
+    await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='اختار مورد واحد على الأقل');
+    await page.check('#rpSups input[value="3"]');assert.ok(await page.isChecked('#rpForSups'));
+    await page.check('#rpOnlyStock');
+    await page.evaluate(()=>{window.__pp=[];window.print=()=>{const s=document.querySelector('.rp-sheet.cd-print');
+      window.__pp.push([document.body.classList.contains('cd-printing'),s.querySelector('h3').textContent,s.querySelectorAll('tbody tr').length,
+        [...s.querySelectorAll('tbody tr:first-child td')].map(x=>x.textContent)])}});
+    await page.click('[data-act="show"]');
+    await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='اتبعت للطباعة: 5 صنف');
+    assert.deepEqual(db.calls.at(-1),['stock_print',{p:{only_stock:true,suppliers:[3]}}]);
+    assert.deepEqual(await page.evaluate(()=>window.__pp),[[true,'محتويات المخزون - مورد تجربة',3,['DEMO ITEM WITH A VERY LO','10.00','DEMO ITEM WITH A VERY LO','11.00']]]);
+    assert.equal(await page.$('.rp-sheet'),null,'الورقة بتتشال بعد الطباعة');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-stockprint-1366.png')});
+    await page.click('[data-act="exit"]');
     // حركة المخزون فى فترة زي فارما فلاي: من أول الشهر بالوقت، اول المدة / مشتريات / مبيعات / عمليات اخرى / اخر المدة
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير حركة المخزون فى فترة');
     assert.equal(await page.inputValue('#rpFrom'),'2031-01-01');assert.equal(await page.inputValue('#rpToT'),'23:59');
@@ -410,11 +431,15 @@ function fakeBooks(){
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'حركة المخزون فى فترة: الاختيارات من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stockperiod-412.png'),fullPage:true});
     await p3.click('[data-act="exit"]');
+    await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=طباعة محتويات المخزون');await p3.waitForSelector('#rpCats input');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'طباعة محتويات المخزون: الاختيارات من غير سحب');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stockprint-412.png'),fullPage:true});
+    await p3.click('[data-act="exit"]');
     await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=رسومات بيانية');await p3.waitForSelector('.rc-bar');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&document.querySelector('.rc-svg').getBoundingClientRect().right<=412),'الرسم جوه الشاشة');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-chart-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, stock in a period, charts, roles, 412');
+    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, stock print, stock in a period, charts, roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
