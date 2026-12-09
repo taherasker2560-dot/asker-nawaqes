@@ -74,6 +74,10 @@
     // كل خانة رقم: الضغطة بتعلّم الرقم كله، فالكتابة بتبدّله (زي خانات السيستم)
     body.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
     body.addEventListener('click', (e) => { if (e.target.closest('[data-act="exit"]') && !e.target.closest('.sa-pop') && !(exitGuard && exitGuard())) ui.closeWindow(); });
+    body.addEventListener('click', (e) => {   // «..» أو اسم الحساب نفسه
+      const o = e.target.closest('.cs-accrow output'), b = e.target.closest('[data-pickacc]') || (o && o.parentNode.querySelector('[data-pickacc]'));
+      if (b && !e.target.closest('.sa-pop')) pickAccount(b);
+    });
     return body;
   }
   // Enter بيودّي للخانة اللي بعدها، وآخر خانة بتحفظ
@@ -139,18 +143,76 @@
   // ------------------------------------------------------------------ الحسابات (للاختيار)
   let accounts = [];
   function loadAccounts() { return rpc('cash_accounts_list').then((r) => { accounts = r || []; return accounts; }); }
-  function accountOptions(sel, onlyActive) {
-    const list = accounts.filter((a) => !onlyActive || a.active);
-    const group = (tab, label) => {
-      const g = list.filter((a) => a.tab === tab);
-      return g.length ? '<optgroup label="' + label + '">' + g.map((a) => '<option value="' + a.id + '"' + (String(a.id) === String(sel) ? ' selected' : '') + '>' +
-        esc(a.name) + '</option>').join('') + '</optgroup>' : '';
-    };
-    return group('cash', 'الكاش داخل المنشأة') + group('bank', 'البنوك');
-  }
   const accOf = (id) => accounts.find((a) => String(a.id) === String(id));
   const accName = (id) => (accOf(id) || {}).name || '';
   const safeId = () => { const s = accounts.find((a) => a.safe && a.active) || accounts.find((a) => a.active && !a.drawer) || accounts.find((a) => a.active); return s ? s.id : ''; };
+  // «اختيار الحساب» زي فارما فلاي (CashAccountSelect): اسم الحساب وجنبه «..» بيفتح شباك بتابين [F2] النقدية / [F4] البنوك
+  // ([F3] الشيكات مركونة). الزرار «..» شايل رقم الحساب في value، فالكود بيقرا $q('#id').value زي القايمة اللي كانت.
+  // Enter على «..» بيفتح الشباك، وEnter في الشباك بياخد الحساب ويروح للخانة اللي بعده.
+  function accBox(id, label) {
+    return '<div class="it-f cs-accf"><span>' + label + '</span><div class="it-pickrow cs-accrow"><output id="' + id + 'Name" dir="auto">—</output>' +
+      '<button type="button" class="it-btn it-soft" id="' + id + '" data-pickacc value="" aria-label="' + label + ': اختيار الحساب" title="اختيار الحساب">..</button></div></div>';
+  }
+  // الحساب المختار؛ لو مش موجود أو موقوف: أول حساب نقدية شغال (زي القايمة لما المختار مايبقاش فيها)
+  function setAcc(id, v) {
+    const b = $q('#' + id);
+    if (!b) return;
+    const act = accounts.filter((a) => a.active);
+    const a = act.find((x) => String(x.id) === String(v)) || act.find((x) => x.tab === 'cash') || act[0];
+    b.value = a ? String(a.id) : '';
+    const n = $q('#' + id + 'Name');
+    if (n) n.textContent = a ? a.name : '—';
+  }
+  function pickAccount(btn) {
+    const list = accounts.filter((a) => a.active);
+    let tab = (accOf(btn.value) || {}).tab === 'bank' ? 'bank' : 'cash';
+    const rows = () => list.filter((a) => a.tab === tab);
+    let at = Math.max(0, rows().findIndex((a) => String(a.id) === String(btn.value)));
+    const p = popup('acc', 'اختيار الحساب',
+      '<div class="cd-tabs cs-acctabs"><button type="button" data-tab="cash">النقدية <kbd dir="ltr">F2</kbd></button><button type="button" data-tab="bank">البنوك <kbd dir="ltr">F4</kbd></button></div>' +
+      '<div class="cd-gridwrap cs-accgrid"><table class="cd-grid cs-grid"><thead><tr><th>الكود</th><th>اسم الحساب</th><th class="num">الرصيد</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-ok>اختيار <kbd>Enter</kbd></button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    p.back = btn;
+    const draw = () => {
+      Array.prototype.forEach.call(p.w.querySelectorAll('[data-tab]'), (b) => b.classList.toggle('on', b.getAttribute('data-tab') === tab));
+      const r = rows();
+      at = Math.max(0, Math.min(at, r.length - 1));
+      p.q('tbody').innerHTML = r.length ? r.map((a, i) => '<tr data-i="' + i + '"' + (i === at ? ' class="sel"' : '') + '><td dir="ltr">' + esc(a.code || '') + '</td>' +
+        '<td dir="auto">' + esc(a.name) + '</td><td class="num">' + mon(a.balance) + '</td></tr>').join('')
+        : '<tr><td colspan="3" class="ag-muted">' + (tab === 'bank' ? 'مفيش بنوك: اعملها من «حسابات الأموال»' : 'مفيش حسابات نقدية') + '</td></tr>';
+      const on = p.q('tr.sel');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    const take = (byKey) => {
+      const a = rows()[at];
+      if (!a) return;
+      p.back = null;
+      close(p);
+      setAcc(btn.id, a.id);
+      btn.dispatchEvent(new Event('change', { bubbles: true }));
+      btn.focus();
+      if (byKey && keyFor) keyFor({ key: 'Enter', target: btn });   // بالكيبورد: يروح للخانة اللي بعده زي Enter في باقي الخانات
+    };
+    const go = (t) => { tab = t; at = 0; draw(); };
+    p.w.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-tab]');
+      if (t) { go(t.getAttribute('data-tab')); p.q('[data-ok]').focus(); return; }
+      const r = e.target.closest('tr[data-i]');
+      if (r) { at = Number(r.getAttribute('data-i')); draw(); }
+      if (e.target.closest('[data-ok]')) take(e.detail === 0);   // detail 0 = Enter على الزرار
+    });
+    p.w.addEventListener('dblclick', (e) => { const r = e.target.closest('tr[data-i]'); if (r) { at = Number(r.getAttribute('data-i')); take(false); } });
+    p.key = (e) => {
+      if (e.key === 'F2') { go('cash'); return true; }
+      if (e.key === 'F4') { go('bank'); return true; }
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) { const n = rows().length; if (n) { at = Math.max(0, Math.min(n - 1, at + step)); draw(); } return true; }
+      if (e.key === 'Enter') { take(true); return true; }
+      return false;
+    };
+    draw();
+    p.q('[data-ok]').focus();
+  }
 
   // الجنب زي فارما فلاي: القيمة، الخصم، القيمة بعد الخصم، رصيد بالحساب، المدفوع، وحفظ / خروج
   function sideHtml(pre, discOk, extra) {
@@ -469,10 +531,12 @@
     const st = { uuid: uuid(), cats: [], busy: false };
     const body = shell(c.title, c.kind,
       '<div class="cs-fields">' +
-        '<div class="cs-op"><label class="it-f"><span>العملية</span><select id="cmOp"><option value="owner">' + c.owner + '</option></select></label>' +
+        // «العملية» جدول بالبنود كلها بالأسهم زي فارما فلاي (MSFlexGrid1)، مش قايمة منسدلة
+        '<div class="cs-op"><div class="it-f"><span>العملية</span><div class="cd-gridwrap cs-opgrid" id="cmOp" tabindex="0" role="listbox" aria-label="العملية">' +
+          '<table class="cd-grid cs-grid"><tbody></tbody></table></div></div>' +
           '<button type="button" class="it-btn it-soft" data-act="moves">الحركة</button></div>' +
         '<label class="sa-f huge"><span>المبلغ</span><input id="cmAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        '<label class="it-f"><span>' + c.acc + '</span><select id="cmAcc"></select></label>' +
+        accBox('cmAcc', c.acc) +
         '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cmNote', 'قول بيان الحركة') + '</div>' +
       '</div>' +
       '<p class="it-hint" id="cmHint"></p>' +
@@ -481,25 +545,32 @@
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>' +
       '<h3 class="cs-h">اللي اتسجل دلوقتي</h3><table class="ag-table cs-done"><tbody id="cmDone"><tr><td class="ag-muted">لسه</td></tr></tbody></table>');
     const op = $q('#cmOp');
+    st.op = 'owner';
+    const opRows = () => [{ v: 'owner', name: c.owner }].concat(st.cats.map((x) => ({ v: String(x.id), name: x.name })));
     const hint = () => {
-      $q('#cmHint').textContent = op.value === 'owner' ? c.ownerHint
+      $q('#cmHint').textContent = st.op === 'owner' ? c.ownerHint
         : (st.cats.length ? '' : 'مفيش بنود ' + (c.cat === 'out' ? 'مدفوعات' : 'مقبوضات') + ': اعملها من «تعريف المجالات»');
     };
-    const fillAcc = (sel) => { $q('#cmAcc').innerHTML = accountOptions(sel || $q('#cmAcc').value || safeId(), true); };
+    const drawOps = () => {
+      op.querySelector('tbody').innerHTML = opRows().map((x) => '<tr data-v="' + esc(x.v) + '"' + (x.v === st.op ? ' class="sel" aria-selected="true"' : '') + '><td dir="auto">' + esc(x.name) + '</td></tr>').join('');
+      const on = op.querySelector('tr.sel');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+      hint();
+    };
+    const setOp = (v) => { st.op = v; drawOps(); };
+    const fillAcc = (sel) => setAcc('cmAcc', sel || $q('#cmAcc').value || safeId());
     const load = () => Promise.all([rpc('cash_categories_list'), loadAccounts()]).then(([cats]) => {
       if (kindNow() !== c.kind) return;
-      const was = op.value;
       st.cats = (cats || []).filter((x) => x.kind === c.cat && x.active);
-      op.innerHTML = '<option value="owner">' + c.owner + '</option>' + st.cats.map((x) => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('');
-      if (was && op.querySelector('option[value="' + was + '"]')) op.value = was;
+      if (!opRows().some((x) => x.v === st.op)) st.op = 'owner';
+      drawOps();
       fillAcc();
-      hint();
     }).catch(fail);
-    const opName = () => (op.selectedOptions[0] || {}).textContent || '';
+    const opName = () => (opRows().find((x) => x.v === st.op) || {}).name || '';
     const save = () => {
       if (st.busy) return;
-      const k = op.value === 'owner' ? 'owner' : c.catKind, a = amount($q('#cmAmount').value), acc = $q('#cmAcc').value;
-      if (!op.value) { flash('اختار العملية', true); op.focus(); return; }
+      const k = st.op === 'owner' ? 'owner' : c.catKind, a = amount($q('#cmAmount').value), acc = $q('#cmAcc').value;
+      if (!st.op) { flash('اختار العملية', true); op.focus(); return; }
       // نصوص فارما فلاي
       if (a === null || isNaN(a)) { flash('يجب ادخال قيمة رقمية فى خانة المبلغ', true); $q('#cmAmount').focus(); return; }
       if (a === 0) { flash('يجب ادخال قيمة لا تساو صفر فى خانة المبلغ', true); $q('#cmAmount').focus(); return; }
@@ -508,7 +579,7 @@
       ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»؟', () => {
         st.busy = true;
         const body2 = { kind: k, amount: a, account_id: Number(acc), note: note, client_uuid: st.uuid };
-        if (k !== 'owner') body2.category_id = Number(op.value);
+        if (k !== 'owner') body2.category_id = Number(st.op);
         rpc(c.fn, { p: body2 }).then((r) => {
           st.busy = false;
           if (kindNow() !== c.kind) return;
@@ -527,10 +598,10 @@
       });
     };
     const moves = () => {
-      if (op.value === 'owner') catMoves(c.owner, { owner: c.ownerKey }, op);
-      else if (op.value) catMoves(opName(), { category_id: Number(op.value) }, op);
+      if (st.op === 'owner') catMoves(c.owner, { owner: c.ownerKey }, op);
+      else if (st.op) catMoves(opName(), { category_id: Number(st.op) }, op);
     };
-    op.addEventListener('change', hint);
+    op.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-v]'); if (tr) setOp(tr.getAttribute('data-v')); op.focus(); });
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b || e.target.closest('.sa-pop')) return;
@@ -539,7 +610,11 @@
       else if (a === 'moves') moves();
       else if (a === 'cats') openCats(ui);
     });
-    keyFor = (e) => enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
+    keyFor = (e) => {
+      const step = e.target === op ? { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key] : 0;
+      if (step) { const r = opRows(), i = r.findIndex((x) => x.v === st.op); setOp(r[Math.max(0, Math.min(r.length - 1, i + step))].v); return true; }
+      return enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
+    };
     load().then(() => op.focus());
   }
 
@@ -622,7 +697,7 @@
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="cpAll"> الكل <kbd>/</kbd></label>' +
           '<span>القيمة الغير المسددة <b id="cpOpen" dir="ltr">0.00</b></span><span>المختار <b id="cpN" dir="ltr">0</b></span></div>' +
         '<div class="cs-fields">' +
-          '<label class="it-f"><span>تخصم من حساب</span><select id="cpAcc"></select></label>' +
+          accBox('cpAcc', 'تخصم من حساب') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
@@ -748,7 +823,7 @@
           flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = '';
-          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') $q('#cpAcc').innerHTML = accountOptions(acc, true); }).then(() => loadSup(s)).catch(() => {});
+          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', acc); }).then(() => loadSup(s)).catch(() => {});
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
@@ -774,7 +849,7 @@
       if (e.key === '/' && !e.target.matches('input[type="text"], input:not([type]), textarea') && st.rows.length) { all(st.picked.size !== st.rows.length); return true; }
       return pick.key(e) || enterNext(e, ['cpDisc', 'cpPct', 'cpPaid', 'cpAcc', 'cpReceipt', 'cpNote'], save);
     };
-    loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { $q('#cpAcc').innerHTML = accountOptions(safeId(), true); refresh(); } }).catch(fail);
+    loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { setAcc('cpAcc', safeId()); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
     if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => {
       // من «فاتورة مشتريات» بعد «هل تود سداد هذه الفاتورة؟»: الفاتورة دي متعلّم عليها
@@ -802,7 +877,7 @@
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
           '<span>القيمة الغير المسددة <b id="ccOpen" dir="ltr">0.00</b></span><span>المختار <b id="ccN" dir="ltr">0</b></span></div>' +
         '<div class="cs-fields">' +
-          (big ? '<label class="it-f"><span>تضاف الى حساب</span><select id="ccAcc"></select></label>' : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
+          (big ? accBox('ccAcc', 'تضاف الى حساب') : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
@@ -935,7 +1010,7 @@
           flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
-          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') $q('#ccAcc').innerHTML = accountOptions(acc, true); }) : Promise.resolve())
+          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', acc); }) : Promise.resolve())
             .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
       };
@@ -957,7 +1032,7 @@
       st.drawer = h && h.drawer_id;
       if (!big) { $q('#ccDrawer').textContent = (h && h.drawer) || 'مفيش درج'; refresh(); }
     }).catch(fail);
-    if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') { $q('#ccAcc').innerHTML = accountOptions((accounts.find((a) => a.drawer) || {}).id, true); refresh(); } }).catch(fail);
+    if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') { setAcc('ccAcc', (accounts.find((a) => a.drawer) || {}).id); refresh(); } }).catch(fail);
     $q('#ccQ').focus();
     if (opts && opts.customer && opts.customer.id) loadCust(opts.customer);   // راجع من «كشف حساب» / «المبالغ المخصومة»
   }
@@ -1038,16 +1113,16 @@
     const st = { uuid: uuid(), busy: false };
     const body = shell('تحويل نقدية بين الحسابات', 'cash-transfer',
       '<div class="cs-fields cs-one">' +
-        '<label class="it-f"><span>تخصم من حساب</span><select id="ctFrom"></select></label>' +
+        accBox('ctFrom', 'تخصم من حساب') +
         '<label class="sa-f huge"><span>القيمة</span><input id="ctAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        '<label class="it-f"><span>تضاف الى حساب</span><select id="ctTo"></select></label>' +
+        accBox('ctTo', 'تضاف الى حساب') +
       '</div>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>' +
       '<h3 class="cs-h">اللي اتسجل دلوقتي</h3><table class="ag-table cs-done"><tbody id="ctDone"><tr><td class="ag-muted">لسه</td></tr></tbody></table>');
     const fill = (from, to) => {
-      $q('#ctFrom').innerHTML = accountOptions(from, true);
-      $q('#ctTo').innerHTML = accountOptions(to, true);
+      setAcc('ctFrom', from);
+      setAcc('ctTo', to);
     };
     const save = () => {
       if (st.busy) return;

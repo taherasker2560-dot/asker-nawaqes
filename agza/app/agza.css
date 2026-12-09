@@ -1034,6 +1034,13 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs-op { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
 .cs-op .it-f { flex: 1; min-width: 0; }
 .cs-op .it-btn { margin-bottom: 2px; white-space: nowrap; }
+/* «العملية» جدول بالأسهم (MSFlexGrid1)، و«اختيار الحساب» اسم + «..» بشباك [F2] النقدية / [F4] البنوك، زي فارما فلاي */
+.cs-opgrid { max-height: 172px; overflow: auto; margin-top: 4px; border: 1px solid var(--line); border-radius: 12px; background: #fff; outline: none; }
+.cs-opgrid:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cs-opgrid .cd-grid { margin: 0; }
+.cs-opgrid td { cursor: pointer; }
+.cs-accgrid { max-height: 46vh; overflow: auto; margin-top: 0; }
+.cs-accgrid td { cursor: pointer; }
 .cs-fields.cs-one { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
 .cs-moves { max-height: 62vh; }
 /* «نتيجة الشيكات الشهرية»: السبت أول الأسبوع */

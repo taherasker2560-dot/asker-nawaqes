@@ -234,13 +234,17 @@ function fakeBooks(){
 
     // ---------------------------------------------------------------- «صرف نقدية متنوعة»
     await menu(page,'4.3');
-    await page.waitForFunction(()=>document.querySelectorAll('#cmOp option').length===2);
+    await page.waitForFunction(()=>document.querySelectorAll('#cmOp tr').length===2);
     assert.equal(await kind(page),'cash-pay');assert.match(await title(page),/صرف نقدية متنوعة/);
-    assert.deepEqual(await page.$$eval('#cmOp option',o=>o.map(x=>x.textContent)),['سحب من صاحب المنشأة','كهربا تجربة']);
-    assert.equal(await page.inputValue('#cmAcc'),'8','«تخصم من حساب» = الخزنة اللي بتستلم');
+    assert.deepEqual(await page.$$eval('#cmOp tr',o=>o.map(x=>x.textContent)),['سحب من صاحب المنشأة','كهربا تجربة']);
+    assert.equal(await page.$eval('#cmAcc',b=>b.value),'8','«تخصم من حساب» = الخزنة اللي بتستلم');
+    assert.equal(await page.textContent('#cmAccName'),'خزنة تجربة');
     assert.match(await page.textContent('.cs-fields'),/تخصم من حساب[\s\S]*بيان الحركة/);
     assert.match(await page.textContent('#cmHint'),/مابيدخلش في المكسب والخسارة/);
-    await page.selectOption('#cmOp','1');
+    // «العملية» جدول بالأسهم زي فارما فلاي، والمؤشر عليه
+    assert.equal(await focused(page),'cmOp');assert.equal(await page.textContent('#cmOp tr.sel'),'سحب من صاحب المنشأة');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.textContent('#cmOp tr.sel'),'كهربا تجربة');
     assert.equal(await page.textContent('#cmHint'),'');
     // نصوص فارما فلاي للمبلغ الغلط
     await page.fill('#cmAmount','abc');await page.click('[data-act="save"]');
@@ -266,7 +270,7 @@ function fakeBooks(){
     await page.waitForSelector('.sa-pop[data-name="cmoves"] .cd-rtable');
     assert.equal(last('category_moves').body.p.category_id,1);
     await page.keyboard.press('Escape');
-    await page.selectOption('#cmOp','owner');
+    await page.click('#cmOp tr[data-v="owner"]');assert.equal(await page.textContent('#cmOp tr.sel'),'سحب من صاحب المنشأة');
     await page.fill('#cmAmount','300');await page.click('[data-act="save"]');await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>document.querySelectorAll('#cmDone tr').length===2);
     await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
@@ -280,15 +284,33 @@ function fakeBooks(){
 
     // ---------------------------------------------------------------- «استلام نقدية متنوعة»
     await menu(page,'4.5');
-    await page.waitForFunction(()=>document.querySelectorAll('#cmOp option').length===2);
-    assert.deepEqual(await page.$$eval('#cmOp option',o=>o.map(x=>x.textContent)),['تمويل من صاحب المنشأة','إيراد تجربة'],'بنود المقبوضات بس');
+    await page.waitForFunction(()=>document.querySelectorAll('#cmOp tr').length===2);
+    assert.deepEqual(await page.$$eval('#cmOp tr',o=>o.map(x=>x.textContent)),['تمويل من صاحب المنشأة','إيراد تجربة'],'بنود المقبوضات بس');
     assert.match(await page.textContent('.cs-fields'),/تضاف الى حساب/);
-    await page.selectOption('#cmOp','2');
+    await page.click('#cmOp tr[data-v="2"]');
     await page.fill('#cmAmount','50');await page.press('#cmAmount','Enter');
-    assert.equal(await focused(page),'cmAcc','Enter بيودّي للخانة اللي بعدها');
-    await page.keyboard.press('Enter');await page.keyboard.press('Enter');
-    await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
+    assert.equal(await focused(page),'cmAcc','Enter بيودّي للخانة اللي بعدها («..» الحساب)');
+    // «..» = «اختيار الحساب» زي فارما فلاي: [F2] النقدية / [F4] البنوك، والمؤشر على الحساب المختار
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]');
+    const accRows=()=>page.$$eval('.sa-pop[data-name="acc"] tbody tr',r=>r.map(x=>Array.from(x.children).map(c=>c.textContent).join('|')));
+    assert.deepEqual(await accRows(),['1|درج تجربة|300.00','2|خزنة تجربة|5,000.00']);
+    assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'خزنة تجربة');
+    await page.keyboard.press('F4');
+    assert.deepEqual(await accRows(),['3|بنك تجربة|10,000.00']);
+    assert.equal(await page.$('.ag-calc, .calc-win, .ag-win[data-kind="calc"]'),null,'F4 / F2 جوه الشباك مش للآلة الحاسبة');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cash-account-1366.png')});
+    await page.keyboard.press('F2');assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'درج تجربة');
+    await page.keyboard.press('ArrowDown');assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'خزنة تجربة');
+    await page.keyboard.press('F4');await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop[data-name="acc"]',{state:'detached'});
+    assert.equal(await page.textContent('#cmAccName'),'بنك تجربة');
+    assert.equal(await focused(page),'cmNote','Enter في الشباك = الحساب، وبعده «بيان الحركة»');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.match(await page.textContent('.sa-qtext'),/إيراد تجربة: 50\.00 في «بنك تجربة»/);
+    await page.keyboard.press('KeyY');
     await msg(page,/اتسجل MC-2031-000001/);
+    assert.equal(last('save_misc_receipt').body.p.account_id,9);
     assert.equal(last('save_misc_receipt').body.p.kind,'revenue');assert.equal(last('save_misc_receipt').body.p.category_id,2);
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد استلام مبلغ آخر؟');
@@ -476,11 +498,16 @@ function fakeBooks(){
     // ---------------------------------------------------------------- «تحويل نقدية بين الحسابات»: تخصم من · القيمة · تضاف الى
     await menu(page,'4.7');
     await page.waitForFunction(()=>document.querySelector('#ctTo').value==='8');
-    assert.equal(await page.inputValue('#ctFrom'),'7');
+    assert.equal(await page.$eval('#ctFrom',b=>b.value),'7');assert.equal(await page.textContent('#ctFromName'),'درج تجربة');
     assert.equal(await page.$('#ctNote'),null,'من غير ملاحظات زي فارما فلاي');
     assert.equal(await focused(page),'ctFrom');
-    await page.keyboard.press('Enter');assert.equal(await focused(page),'ctAmount');
+    // Enter على «..» بيفتح «اختيار الحساب»، وEnter فيه بياخد الحساب ويروح للخانة اللي بعده
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]');
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]',{state:'detached'});
+    assert.equal(await focused(page),'ctAmount');
     await page.waitForTimeout(80);await page.keyboard.type('100');await page.keyboard.press('Enter');assert.equal(await focused(page),'ctTo');
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]');
+    assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'خزنة تجربة');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-qtext'),/تحويل 100\.00 من «درج تجربة» لـ «خزنة تجربة»/);
