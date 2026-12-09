@@ -1,4 +1,4 @@
-/* أجزا (2026-12-09): إيصال البيع المطبوع، بترتيب قالب فارما فلاي (Templates\SalesReceipt.tml، ورق 80 مم):
+/* أجزا (2026-12-09): إيصال البيع المطبوع، بترتيب قالب فارما فلاي (Templates\SalesReceipt.tml، ورق 80 مم)، وإيصال الحجز (PreOrderReceipt: رقم الحجز واسم العميل):
    سطرين فوق (ReceiptLine1-2)، «مبيعات نقدية / آجلة» واسم العميل، Ticket ID والوقت، جدول Item Name / Price / Qnt / Total من الشمال
    لليمين، إجمالي الأصناف، عدد الاصناف، البائع، الكاشيير، مربع الخصم والمجموع والمدفوع والباقى، و3 سطور تحت (ReceiptLine3-5).
    النسخة التانية وما بعدها مكتوب عليها «نسخة». الطباعة من iframe مستخبي (شباك الطباعة بتاع الجهاز، والطابعة بتتختار منه). */
@@ -41,23 +41,25 @@
   // r = { kind: sale|return، how: cash|credit، no، at، lines: [{id, name, price (قروش), packs, units, parts, unit, total (قروش), x}]، gross، disc، total،
   //       paid، change، cust: {name, before, after}، seller } · info = ph.receipt_info
   function copyHtml(r, info, copy) {
-    const ret = r.kind === 'return', credit = r.how === 'credit';
+    const ret = r.kind === 'return', credit = r.how === 'credit', res = r.kind === 'reservation';
     const lines = Array.isArray(info.lines) ? info.lines : [];
     const top1 = lines[0] || info.pharmacy_name || '', top2 = lines[1] || [info.address, info.tel, info.tel2].filter(Boolean).join(' · ');
-    const title = ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : 'مبيعات نقدية');
+    const title = res ? 'حجز بضائع' : ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : 'مبيعات نقدية');
     const rows = ordered(r.lines, info.order).map((l) => '<tr><td class="nm">' + esc(l.name) + (l.x ? '<small>Exp ' + esc(l.x) + '</small>' : '') + '</td><td>' + n2(l.price) +
-      '</td><td>' + esc(qty(l)) + '</td><td>' + n2(l.total) + '</td></tr>').join('');
+      '</td><td><bdi dir="rtl">' + esc(qty(l)) + '</bdi></td><td>' + n2(l.total) + '</td></tr>').join('');
     const disc = Number(r.disc || 0);
     const box = [];
     if (disc) box.push([disc > 0 ? 'الخصم' : 'زيادة', n2(Math.abs(disc))]);
     box.push(['المجموع', n2(r.total)]);
-    if (!ret) { box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]); }   // في الآجل = اللي اتكتب على حسابه
+    if (res) { box.push(['مبلغ الحجز', n2(r.paid)]); box.push(['الباقى', n2(r.total - r.paid)]); }   // إيصال الحجز (PreOrderReceipt): العربون واللي فاضل على العميل
+    else if (!ret) { box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]); }   // في الآجل = اللي اتكتب على حسابه
     const acct = credit && r.cust && r.cust.before != null
       ? '<table class="box acct"><tr><td>' + n2(r.cust.before) + '</td><th>المديونية السابقة</th></tr><tr><td>' + n2(r.cust.after) + '</td><th>المديونية الجديدة</th></tr></table>' : '';
     return '<section class="rc">' + (copy ? '<p class="copy">نسخة</p>' : '') +
       (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') +
       '<p class="kind">' + title + '</p>' + (r.cust && r.cust.name ? '<p class="cust">' + esc(r.cust.name) + '</p>' : '') +
-      '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(r.no) + '</b></span><span>Time: ' + esc(when(r.at)) + '</span></p>' +
+      (res ? '<p class="no">رقم الحجز: <b dir="ltr">' + esc(r.no) + '</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(r.at)) + '</span></p>'
+        : '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(r.no) + '</b></span><span>Time: ' + esc(when(r.at)) + '</span></p>') +
       '<table class="items" dir="ltr"><thead><tr><th class="nm">Item Name</th><th>Price</th><th>Qnt</th><th>Total</th></tr></thead><tbody>' + rows + '</tbody>' +
       '<tfoot><tr><td colspan="3"></td><td>' + n2(r.gross) + '</td></tr></tfoot></table>' +
       // زي القالب: «عدد الاصناف / البائع / الكاشيير» على الشمال والقيمة جنبها، ومربع المبالغ على اليمين والقيمة في آخره
@@ -69,7 +71,7 @@
   }
   const CSS = '@page{size:80mm auto;margin:3mm}*{box-sizing:border-box}body{margin:0;font:12px/1.35 Tahoma,Arial,sans-serif;color:#000;direction:rtl}' +
     '.rc{width:74mm;margin:0 auto}.rc+.rc{break-before:page;page-break-before:always}p{margin:0;text-align:center}.copy{font-weight:700;border:1px solid #000;margin-bottom:4px}' +
-    '.l1{font-size:15px;font-weight:700}.l2{font-size:12px;font-weight:700}.kind{margin-top:6px;font-size:13px;font-weight:700}.cust{font-size:12px}' +
+    '.l1{font-size:15px;font-weight:700}.l2{font-size:12px;font-weight:700}.kind{margin-top:6px;font-size:13px;font-weight:700}.cust{font-size:12px}.no{margin-top:4px;font-size:13px}.no b{white-space:nowrap}' +
     '.id{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;direction:ltr}table{width:100%;border-collapse:collapse}' +
     '.items{margin-top:4px;direction:ltr}.items th,.items td{padding:2px 1px;text-align:center;font-size:11px}.items .nm{text-align:left}.items small{display:block;color:#333;font-size:10px}' +
     '.items thead th{border-top:1px solid #000;border-bottom:1px solid #000}.items tfoot td{border-top:1px solid #000;border-bottom:1px solid #000;font-weight:700}' +

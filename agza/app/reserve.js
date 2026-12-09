@@ -415,25 +415,22 @@
       }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) say('مااتلغاش: ' + e.message, 'ag-err'); });
     });
   }
+  // «طباعة» = إيصال الحجز زي فارما فلاي (PreOrderReceipt، ورق 80 مم): رقم الحجز واسم العميل والأصناف ومبلغ الحجز والباقي.
+  // الحجز لازم يتحفظ الأول عشان الإيصال يطلع برقمه
   function print() {
     const d = st.draft;
     if (!d.lines.length) { say('مفيش أصناف تطبعها', 'ag-err'); return; }
-    const sub = subC(), dc = depC();
-    const qty = (l) => (l.packs || 0) + (l.parts > 1 && l.units ? ' و' + l.units + ' ' + (l.unit || 'جزء') : '');
-    const sheet = $q('.qt-sheet');
-    sheet.innerHTML = (st.pharmacy ? '<p class="qt-ph">' + esc(st.pharmacy) + '</p>' : '') + '<h2>حجز بضائع' + (d.no ? ' رقم ' + esc(d.no) : '') + '</h2>' +
-      '<p>التاريخ: <bdi dir="ltr">' + esc(d.date || today()) + '</bdi>' + (custName() ? ' — السيد/ ' + esc(custName()) : '') + (d.no && !d.dirty ? '' : ' — لسه ماتحفظش') +
-      (d.id && d.status !== 'open' ? ' — ' + STATE[d.status] : '') + '</p>' +
-      '<table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر البيع</th><th>المجموع</th></tr></thead><tbody>' +
-      d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.name) + '</td><td>' + esc(qty(l)) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' +
-        n2(lineCents(l)) + '</td></tr>').join('') + '</tbody></table>' +
-      '<p class="qt-tot">اجمالى الاصناف: <b dir="ltr">' + n2(sub) + '</b> — مبلغ الحجز: <b dir="ltr">' + n2(dc) + '</b> — الباقي: <b dir="ltr">' + n2(sub - dc) + '</b></p>' +
-      (d.note ? '<p>ملاحظات: ' + esc(d.note) + '</p>' : '') + '<p class="ag-muted">الأسعار حسب يوم الحجز، والحساب ساعة التسليم بسعر يومه</p>';
-    document.body.classList.add('cd-printing');
-    sheet.classList.add('cd-print');
-    try { window.print(); } finally { document.body.classList.remove('cd-printing'); sheet.classList.remove('cd-print'); }
-  }
-  function startNew() { st.draft = fresh(); st.sel = -1; keep(); reset('اكتب اسم العميل، وبعدين كود الصنف أو اسمه وEnter'); }
+    if (!d.no || d.dirty) { say('احفظ الحجز الأول عشان الإيصال يطلع برقمه', 'ag-err'); return; }
+    const sub = subC();
+    const r = { kind: 'reservation', no: d.no, at: new Date().toISOString(), cust: { name: custName() },
+      lines: d.lines.map((l) => ({ name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.units || 0, unit: l.unit, total: lineCents(l) })),
+      gross: sub, total: sub, paid: depC(), seller: (ui.session && ui.session.name) || '' };
+    rpc('receipt_info', {}).then((info) => {
+      if (!window.AgzaReceipt) return;
+      window.AgzaReceipt.print(r, Object.assign({}, info || {}, { copies: 1 }), () => { if (st) home(); });
+      say('اتبعت إيصال الحجز ' + d.no + ' للطابعة', 'ag-ok');
+    }).catch((e) => say(e.message, 'ag-err'));
+  }  function startNew() { st.draft = fresh(); st.sel = -1; keep(); reset('اكتب اسم العميل، وبعدين كود الصنف أو اسمه وEnter'); }
   function askNew() {
     if (st.draft.lines.length && !locked() && (st.draft.dirty || !st.draft.id)) { ask('الغاء الحجز الحالي وعدم حفظه؟', startNew); return; }
     startNew();
