@@ -684,11 +684,25 @@
     const parts = l.parts > 1 && l.byUnit;
     const p = popup('parts', 'تغيير الكمية ـ الوحدة', nameOut(l) +
       '<div class="sa-two">' + numField('أجزاء', 'data-w' + (parts ? '' : ' readonly'), parts ? 1 : 0, 'big') + numField('العبوات', 'data-q', parts ? 0 : (l.packs || 1), 'big') + '</div>' +
-      shown('بالقيمة', 'data-v', 'big') + acts('موافق (Enter)'));
+      numField('بالقيمة', 'data-v', '', 'big') + acts('موافق (Enter)'));
     const w = p.q('[data-w]'), q = p.q('[data-q]'), out = p.q('[data-v]');
-    const worth = () => { out.textContent = n2(lineCents(Object.assign({}, l, { packs: num(q.value), units: num(w.value) }))); p.err(''); };
+    const valueOf = (packs, units) => lineCents(Object.assign({}, l, { packs, units }));
+    const worth = () => { out.value = n2(valueOf(num(q.value), num(w.value))); p.err(''); };
+    // زي فارما فلاي: «بالقيمة» بتتكتب كمان (بيع بمبلغ): أكبر كمية قيمتها مش أكتر من المبلغ، بالأجزاء لو الصنف بيتباع بيها
+    const byValue = () => {
+      p.err('');
+      if (!isNum(out.value) || !(num(out.value) > 0)) return;
+      const want = cents(num(out.value));
+      const one = parts ? valueOf(0, 1) : valueOf(1, 0);
+      if (!(one > 0)) return;
+      let n = Math.floor(want / one);
+      while (n > 0 && valueOf(Math.floor(n / (parts ? l.parts : 1)), parts ? n % l.parts : 0) > want) n -= 1;
+      if (!n) { p.err('المبلغ أقل من سعر ' + (parts ? 'ال' + l.unit : 'العبوة') + ' (' + n2(one) + ')'); return; }
+      if (parts) { q.value = String(Math.floor(n / l.parts)); w.value = String(n % l.parts); } else q.value = String(n);
+    };
     w.addEventListener('input', worth);
     q.addEventListener('input', worth);
+    out.addEventListener('input', byValue);
     const ok = () => {
       if (!isNum(w.value) || !isNum(q.value)) { p.err('اكتب أرقام بس'); return; }
       let packs = num(q.value), units = parts ? num(w.value) : 0;
@@ -710,8 +724,9 @@
     };
     p.q('[data-ok]').onclick = ok;
     p.key = (c) => {
-      if (c === 'ArrowDown' && parts) { focusSel(q); return true; }
-      if (c === 'ArrowUp' && parts) { focusSel(w); return true; }
+      const a = document.activeElement;
+      if (c === 'ArrowDown') { focusSel(a === w ? q : out); return true; }
+      if (c === 'ArrowUp') { focusSel(a === out ? q : parts ? w : q); return true; }
       if (c === 'Enter') { ok(); return true; }
       return false;
     };

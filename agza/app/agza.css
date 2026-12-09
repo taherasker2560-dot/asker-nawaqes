@@ -431,6 +431,24 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .pu-back, .pu-new { color: var(--accent-ink) !important; font-weight: 700; }
 .pu-new { display: inline !important; font-size: 11px; }
 .sa-list tr.pu-old td { color: var(--bad); }
+/* «بحث» عن فاتورة محفوظة وعرضها وطباعتها (F3) */
+.sa-pop.pu-vpop { max-width: 1040px; }
+.pu-vh { margin: 0 0 8px; font-size: 16px; color: var(--accent-ink); }
+.pu-vinfo { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 14px; margin: 0 0 10px; font-size: 13px; }
+.pu-vinfo div, .pu-vsum div { display: flex; gap: 6px; min-width: 0; }
+.pu-vinfo dt, .pu-vsum dt { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.pu-vinfo dd, .pu-vsum dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.pu-vtab th, .pu-vtab td { white-space: nowrap; text-align: left; }
+.pu-vtab td.pu-vname { white-space: normal; min-width: 170px; }   /* الاسم مايتكسرش حرف حرف على الموبايل: الجدول بيتسحب جوه نفسه */
+.pu-vtab tr.pu-vback td { color: var(--muted); }
+.pu-vsum { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; margin: 10px 0 0; font-size: 14px; }
+.pu-sheet { display: none; }
+body.cd-printing .pu-sheet.cd-print { display: block; direction: rtl; font-size: 12px; }
+body.cd-printing .pu-sheet h2 { margin: 0 0 2px; text-align: center; font-size: 16px; }
+body.cd-printing .pu-sheet .pu-vh { text-align: center; color: #000; }
+body.cd-printing .pu-sheet .pu-vlist { max-height: none; overflow: visible; border: 0; }
+body.cd-printing .pu-sheet .pu-vtab th { position: static; background: none; color: #000; border-bottom: 1px solid #000; }
+body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td { padding: 2px 4px; font-size: 11px; white-space: normal; }
 @media (max-width: 700px) {
   .pu-f input, .pu-f select, .pu-f #puDay { width: 100%; }
   .pu-top > .pu-f { flex: 1 1 140px; }

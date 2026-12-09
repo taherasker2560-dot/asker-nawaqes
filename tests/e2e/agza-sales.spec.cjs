@@ -158,6 +158,19 @@ function fakeBooks(){
     await page.keyboard.type('2');await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00']);
     await totalIs('20.00');
+    // «بالقيمة» بتتكتب (بيع بمبلغ زي فارما فلاي): 45 جنيه = علبة (30) + شريط (10) = 40، و5 جنيه أقل من الشريط
+    await page.keyboard.press('NumpadAdd');await pop('parts');
+    assert.equal(await page.inputValue('.sa-pop[data-name="parts"] [data-v]'),'10.00');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-v')),true,'↓ لحد «بالقيمة»');
+    await page.keyboard.type('5');
+    assert.match(await page.textContent('.sa-pop[data-name="parts"] .sa-err'),/المبلغ أقل من سعر الشريط \(10\.00\)/);
+    await page.fill('.sa-pop[data-name="parts"] [data-v]','45');
+    assert.deepEqual([await page.inputValue('[data-q]'),await page.inputValue('[data-w]')],['1','1']);
+    await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['1','1','40.00']);
+    await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.type('2');await page.keyboard.press('ArrowDown');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00'],'ورجعت شريطين');
 
     // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
     await code('demo');await pop('search');
