@@ -109,7 +109,7 @@
   function cols() {
     const b = kind === 'back';
     return [['n', 'م', 'c-n'], ['code', 'الكود', 'c-code'], ['name', 'اسم الصنف', ''], b ? ['x', 'الصلاحية', 'c-x'] : null, ['qty', 'الكمية', 'c-q'],
-      ['price', 'سعر البيع', 'c-p'], ['d1', 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
+      ['price', 'سعر البيع', 'c-p'], ['d1', b ? 'خصم تجارى' : 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
       ['bonus', 'بونص', 'c-q'], ['total', 'إجمالي التكلفة', 'c-t']].filter(Boolean);
   }
   function html() {
@@ -125,7 +125,8 @@
         f('puDay', back ? 'تاريخ الاشعار' : 'تاريخ الفاتورة', 'dir="ltr" inputmode="numeric"') +
         '<div class="pu-f pu-sup"><span>المورد</span><div class="pu-supin"><input id="puSup" type="text" autocomplete="off" spellcheck="false" dir="auto" placeholder="رقمه أو اسمه + Enter">' +
           '<button type="button" class="it-btn it-soft" data-key="sup" aria-label="اختيار المورد">..</button><button type="button" class="vo-mic" data-say="sup" aria-label="قول اسم المورد" title="قول اسم المورد">🎤</button><output id="puSupName" dir="auto"></output></div></div>' +
-        '<label class="pu-f pu-loc"><span>المخزن</span><select id="puLoc"></select></label>' +
+        // «المخزن» بزرار «..» وشباك «اختيار المخزن» زي فارما فلاي، في الفاتورة والمرتجع
+        '<div class="pu-f pu-sup pu-loc"><span>المخزن</span><div class="pu-supin"><button type="button" class="it-btn it-soft" data-key="loc" aria-label="اختيار المخزن">..</button><output id="puLoc" dir="auto"></output></div></div>' +
       '</div>' +
       '<div class="sa-grid pu-grid"><table><colgroup>' + cols().map((c) => '<col' + (c[2] ? ' class="' + c[2] + '"' : '') + '>').join('') + '</colgroup>' +
         '<thead><tr>' + cols().map((c) => '<th' + (c[0] === 'd2' || c[0] === 'bonus' ? ' data-col="' + c[0] + '" class="pu-tog" title="دوس عشان المؤشر يقف عنده"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead>' +
@@ -151,7 +152,6 @@
     });
     body.addEventListener('input', onInput);
     body.addEventListener('change', (e) => {
-      if (e.target.id === 'puLoc') { draft().loc = Number(e.target.value) || null; keep(); render(); }
       if (e.target.id === 'puDay') { const x = parseDay(e.target.value); if (x && x <= today()) { draft().day = x; keep(); } }
     });
     const d = draft();
@@ -172,7 +172,37 @@
     if (!s || !locs) return;
     const d = draft();
     if (!d.loc || !locs.some((x) => x.id === d.loc)) { const def = locs.find((x) => x.is_default_sale) || locs[0]; d.loc = def ? def.id : null; keep(); }
-    s.innerHTML = locs.map((x) => '<option value="' + x.id + '"' + (x.id === d.loc ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+    s.textContent = locName();
+  }
+  // «اختيار المخزن»: الأسهم تختار، Enter أو دوستين ياخدوه، والكود بعده. في المرتجع المخزن مايتغيّرش وفيه سطور (صلاحياتها من المخزن ده)
+  async function openLocs() {
+    if (!locs) await loadLocs();
+    if (!locs || !isMine()) return null;
+    const d = draft();
+    let at = Math.max(0, locs.findIndex((x) => x.id === d.loc));
+    const p = popup('loc', 'اختيار المخزن',
+      '<div class="sa-list"><table><thead><tr><th>ID</th><th>اسم المخزن</th></tr></thead><tbody>' +
+      locs.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.id) + '</td><td dir="auto">' + esc(x.name) + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    const body = p.q('tbody');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    const take = (i) => {
+      const x = locs[i]; if (!x) return;
+      if (kind === 'back' && x.id !== d.loc && d.lines.length) { flash('امسح السطور الأول وبعدين غيّر المخزن', true); return; }
+      close(p); d.loc = x.id; keep();
+      const s = $q('#puLoc'); if (s) s.textContent = x.name;
+      render(); entry = null; renderEntry(); focusSel(codeBox());
+    };
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, locs.length - 1); mark(); return true; }
+      if (c === 'Enter') { take(at); return true; }
+      return false;
+    };
+    mark();
+    return p;
   }
   const locName = () => { const x = (locs || []).find((y) => y.id === draft().loc); return x ? x.name : 'المخزن'; };
 
@@ -310,7 +340,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
+      const f = { loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
       if (f) f();
@@ -406,7 +436,10 @@
     keep();
     $q('#puSup').value = s.no || s.id;
     render();
-    if (kind === 'back') { const l = $q('#puLoc'); if (l) { l.focus(); return; } }
+    if (kind === 'back') {   // زي فارما فلاي: المورد ← «..» المخزن ← الكود (وفيه سطور: الكود على طول)
+      if (!d.lines.length) openLocs(); else { entry = null; renderEntry(); focusSel(codeBox()); }
+      return;
+    }
     entry = null; renderEntry(); focusSel(codeBox());
     docCheck(d);
   }
@@ -946,7 +979,6 @@
       d.day = x; t.value = dmy(x); keep(); focusSel($q('#puSup')); return;
     }
     if (t.id === 'puSup') { supEnter(); return; }
-    if (t.id === 'puLoc') { d.loc = Number(t.value) || d.loc; keep(); render(); focusSel(codeBox()); }
   }
   document.addEventListener('keydown', function (e) {
     if (!ui || e.isComposing || !isMine()) return;
