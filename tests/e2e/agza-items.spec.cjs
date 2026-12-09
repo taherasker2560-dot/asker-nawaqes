@@ -12,7 +12,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 
 // الدفتر المزيّف: أصناف مصنوعة (مش من الصيدلية)، وكل كتابة بتتسجّل
 function fakeBooks(){
-  const db={items:[
+  const db={bag:[],bagAdds:[],stockAdds:[],noStock:true,items:[
     {id:101,name_en:'DEMOCOLD 500MG 20TAB',name_ar:'ديموكولد 500 مجم 20 قرص',category_id:9,pack_parts:2,public_price:42.5,is_fridge:false,track_stock:true,variable_price:false,active:true,onhand_units:7,
       reorder_visible:true,reorder_general:false,bag_id:null,min_stock:2,reorder_note:null,name_old:'DEMOCOLD 500MG 20 TABS'},
     {id:102,name_en:'DEMOCOLD SYRUP 120ML',name_ar:'ديموكولد شراب',category_id:21,pack_parts:1,public_price:31,is_fridge:false,track_stock:true,variable_price:false,active:true,onhand_units:-2},
@@ -96,6 +96,12 @@ function fakeBooks(){
       type:x.doc_type,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
     if(p==='/rpc/item_purchases')return json(200,body.p_item===101?[{no:'P-4',doc_no:'INV-77',date:'2026-12-04',supplier:'DEMO SUPPLIER',packs:5,bonus:1,price:42.5,cost:30.6,net_cost:25.5,discount:40,expiry:'2027-08-31'}]:[]);
     // «المواد الفعالة» (ph.sci_list / item_sci / ph.sci_item_set)
+    // اللواصق (labels.js): [F7] و«لكل كميات هذا الصنف»
+    if(p==='/rpc/labels_item')return json(200,body.p_item===101?{item_id:101,name:'DEMOCOLD 500MG 20TAB',price:42.5,parts:1,vendor:'DEMO',barcode:'6220000000006',batches:[{expiry:'2027-08',packs:4},{expiry:'2028-06',packs:1}]}:null);
+    if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[{id:1,name:'zebra2',default:true,page_w:4.1,page_h:2.8,label_w:3.8,label_h:1.25,cols:1,rows:2,left_margin:0.2,top_margin:0,h_gap:0,v_gap:0,elements:[{type:0,x:0.1,y:0.05,size:7},{type:5,x:2.7,y:0.9,size:7},{type:1,x:0.5,y:0.4,size:12,align:1}]}],bag:db.bag});
+    if(p==='/rpc/labels_bag_add'){db.bagAdds.push(body.p);body.p.lines.forEach(l=>db.bag.push({id:db.bag.length+1,item_id:l.item_id,name:'DEMOCOLD 500MG 20TAB',expiry:l.expiry,packs:l.packs,price:42.5,vendor:'DEMO',src:body.p.src,barcode:'6220000000006'}));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_bag_add_stock'){db.stockAdds.push(body.p);if(db.noStock)return json(200,{added:0,in_bag:db.bag.length});db.bag.push({id:db.bag.length+1,item_id:101,name:'DEMOCOLD 500MG 20TAB',expiry:'2027-08',packs:4,price:42.5,vendor:'DEMO',src:body.p.src,barcode:'6220000000006'});return json(200,{added:1,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_bag_clear'){const k=db.bag.length;db.bag=[];return json(200,{removed:k,in_bag:0})}
     if(p==='/rpc/sci_list')return json(200,db.sci.map(s=>({id:s.id,name:s.name,n:db.itemSci.filter(x=>x.sci_id===s.id).length})));
     if(p==='/item_sci')return json(200,db.itemSci.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).map(x=>({sci_id:x.sci_id,concentration:x.concentration})));
     if(p==='/rpc/sci_item_set'){db.sciCalls.push(body);const iid=Number(body.p_item);db.itemSci=db.itemSci.filter(x=>!(x.sci_id===body.p_sci&&x.item_id===iid));
@@ -265,6 +271,39 @@ function fakeBooks(){
       [['P-4INV-77','2026-12-04','DEMO SUPPLIER','5','1','42.50','30.60','25.50','40%','2027-08']]);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-buys-1366.png')});
     await page.keyboard.press('Escape');assert.equal(await page.isVisible('.it-buys'),false);
+    // [F7] «طباعة لواصق» زي فارما فلاي: «كم عدد الملصقات المراد طباعتها؟» ← الصلاحية ← «هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟»
+    const lbAsk=re=>page.waitForFunction(s=>new RegExp(s).test([...document.querySelectorAll('.ag-lbl .lb-ask .sa-qtext')].map(x=>x.textContent).join('|')),re.source);
+    const lbGone=()=>page.waitForSelector('.ag-lbl',{state:'detached'});
+    const cardSays=re=>page.waitForFunction(s=>new RegExp(s).test(document.getElementById('itCardMsg').textContent),re.source);
+    await page.keyboard.press('F7');await lbAsk(/^كم عدد الملصقات المراد طباعتها؟$/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-f7-count-1366.png')});
+    assert.equal(await page.evaluate(()=>{const b=document.activeElement;return b.classList.contains('lb-num')&&b.selectionStart===0&&b.selectionEnd===b.value.length&&b.value}),'1','العدد 1 ومتعلّم: الكتابة بتبدّله');
+    await page.keyboard.type('0');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/اكتب عدد من 1 لـ 9999/.test(document.querySelector('.ag-lbl .lb-err').textContent));
+    await page.keyboard.type('3');await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-pick li.on');   // «اختيار تاريخ الصلاحية»: الصنف عليه تاريخين
+    assert.deepEqual(await page.$$eval('.ag-lbl .lb-pick li',l=>l.map(x=>x.textContent)),['08/20274 علبة','06/20281 علبة']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-f7-expiry-1366.png')});
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await lbAsk(/^هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟$/);await page.keyboard.press('KeyN');   // لا = تتطبع على طول
+    await cardSays(/اتبعت 3 لاصقة للطابعة/);await lbGone();
+    const printed=await page.evaluate(()=>{const d=document.querySelector('iframe.ag-labels').contentDocument;return {n:d.querySelectorAll('.lb').length,text:d.body.textContent}});
+    assert.equal(printed.n,3);assert.match(printed.text,/DEMOCOLD 500MG 20TAB/);assert.match(printed.text,/06-28/);
+    assert.equal(db.bagAdds.length,0);
+    // نعم = الحقيبة وشباك «طباعة لواصق»
+    await page.keyboard.press('F7');await lbAsk(/كم عدد الملصقات/);await page.keyboard.type('2');await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-pick li.on');await page.keyboard.press('Enter');
+    await lbAsk(/هل تريد ارسال لواصق هذا الصنف/);await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="0"]');
+    assert.deepEqual(db.bagAdds,[{src:'كارت الصنف',lines:[{item_id:101,expiry:'2027-08',packs:2}]}]);
+    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('KeyY');await lbGone();
+    assert.equal(db.bag.length,0);assert.equal(await page.isVisible('.it-card [data-f="name_en"]'),true,'الكارت لسه مفتوح');
+    // «طباعة لواصق لكل كميات هذا الصنف»: مفيش رصيد ← رسالة فارما فلاي؛ فيه ← الحقيبة بتواريخه
+    await page.keyboard.press('F4');await page.click('[data-c="labels4all"]');
+    await cardSays(/لا يمكن طباعة ملصقات لكل كميات هذا الصنف/);
+    db.noStock=false;await page.click('[data-c="labels4all"]');await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="0"]');
+    assert.deepEqual(db.stockAdds.at(-1),{src:'كارت الصنف',rows:[{item_id:101,location_id:null}]});
+    await page.keyboard.press('Escape');await lbAsk(/تفريغ حقيبة الملصقات/);await page.keyboard.press('KeyY');await lbGone();
 
     // «المواد الفعالة» (خيارات F4) زي فارما فلاي: الموجود، اضافة بجزء من الاسم + التركيز (لازم)، نفس الاسم مرتين، والغاء بسؤال
     await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');

@@ -368,6 +368,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .lb-opts input[type=number] { width: 56px; margin-inline-start: 4px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .lb-opts b { color: var(--ink); font-size: 15px; }
 .lb-rev { display: inline-flex; gap: 6px; align-items: center; }
+.lb-num { width: 100%; margin: 4px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px; text-align: center; }
+.lb-pick li small { display: inline; margin-inline-start: 10px; }
 @media (max-width: 700px) { .lb-body { flex-wrap: wrap; } .lb-side { flex: 1 1 100%; } }.ag-exit .sa-pop, .ag-upd .sa-pop { max-width: 380px; }
 .ag-upd .ag-upd-new { margin: 0 0 4px; font-size: 15px; }
 .ag-upd .ag-muted { margin: 0 0 14px; }

@@ -4,6 +4,7 @@
      وبعدين لو الحقيبة فيها حاجة يفتح شباك «طباعة لواصق»، ولما يتقفل then().
    - AgzaLabels.open(ui, then): الشباك على طول (زرار «طباعة لواصق» في فواتير المشتريات).
    - AgzaLabels.clearAll(ui, then): «متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟» (زرار «حذف كل الملصقات»).
+   - AgzaLabels.forItem(ui, id, then): كارت الصنف [F7]. AgzaLabels.sendStock(ui, rows, src, then): الرصيد بتواريخه (الجرد، و«لكل كميات هذا الصنف»).
    الشباك: «اختيار تصميم اللواصق»، الأصناف بمربعاتها و«اختيار كل اللواصق»، عدد ملصقات كل سطر (صفر = يتشال)، Row و Column
    اللي الطباعة تبدأ منهم في الصفحة، «Reversed Print»، «عدد الملصقات» و«صفحات». بعد الطباعة «تفريغ حقيبة الملصقات؟» بيشيل اللي اتطبع،
    والخروج بيسأل نفس السؤال عن الحقيبة كلها. الشباك فوق الشاشة اللي مفتوحة وبياخد الكيبورد لحد ما يتقفل.
@@ -154,6 +155,42 @@
     (yesFirst ? y : n).focus();
   }
   const pops = [];   // الأسئلة اللي فوق (آخر واحد بياخد الكيبورد)
+  const drop = (p) => { const i = pops.indexOf(p); if (i >= 0) pops.splice(i, 1); p.sh.remove(); };
+  // سؤال برقم: «كم عدد الملصقات المراد طباعتها؟»
+  function askNumber(text, def, ok, cancel) {
+    const sh = layer('<div class="sa-pop lb-ask" role="dialog" aria-label="' + esc(text) + '"><div class="sa-popbar"><b>طباعة لواصق</b></div><div class="sa-in"><p class="sa-qtext">' + esc(text) + '</p>' +
+      '<input class="lb-num" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="' + esc(def) + '" aria-label="' + esc(text) + '"><p class="sa-msg ag-err lb-err" role="alert"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-yes>موافق</button><button type="button" class="it-btn it-soft" data-no>الغاء</button></div></div></div>', 'lb-q');
+    const box = sh.querySelector('.lb-num'), p = { sh };
+    const go = () => {
+      const v = Number(ascii(box.value).trim());
+      if (!(v >= 1 && v <= 9999 && v === Math.floor(v))) { sh.querySelector('.lb-err').textContent = 'اكتب عدد من 1 لـ 9999'; box.select(); return; }
+      drop(p); ok(v);
+    };
+    sh.querySelector('[data-yes]').onclick = go;
+    sh.querySelector('[data-no]').onclick = () => { drop(p); if (cancel) cancel(); };
+    p.key = (e) => { if (e.key === 'Escape') { drop(p); if (cancel) cancel(); return true; } if (e.key === 'Enter') { go(); return true; } return false; };
+    pops.push(p);
+    box.focus(); box.select();
+  }
+  // قايمة اختيار بالأسهم وEnter والدوسة (زي «اختيار تاريخ الصلاحية»)
+  function pickList(title, rows, pick, cancel) {
+    const sh = layer('<div class="sa-pop lb-ask" role="dialog" aria-label="' + esc(title) + '"><div class="sa-popbar"><b>' + esc(title) + '</b></div><div class="sa-in"><ul class="lb-designs lb-pick">' +
+      rows.map((r, i) => '<li tabindex="-1" data-r="' + i + '">' + r + '</li>').join('') + '</ul></div></div>', 'lb-q');
+    const lis = sh.querySelectorAll('li'), p = { sh };
+    let at = 0;
+    const mark = () => { lis.forEach((li, i) => li.classList.toggle('on', i === at)); lis[at].focus(); };
+    const take = (i) => { drop(p); pick(i); };
+    sh.addEventListener('click', (e) => { const li = e.target.closest('li[data-r]'); if (li) take(Number(li.getAttribute('data-r'))); });
+    p.key = (e) => {
+      if (e.key === 'Escape') { drop(p); if (cancel) cancel(); return true; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); mark(); return true; }
+      if (e.key === 'Enter') { take(at); return true; }
+      return true;
+    };
+    pops.push(p);
+    mark();
+  }
 
   // ------------------------------------------------------------------ شباك «طباعة لواصق»
   const lines = () => (S.data.bag || []);
@@ -338,8 +375,44 @@
       rpc(ui, 'labels_bag_add', { p: { src: o.src || null, supplier_id: o.supplier_id || null, lines: ls } }).then(() => open(ui, then)).catch(() => next());
     }, next, true);
   }
+  // من غير الحقيبة: اللواصق تتطبع على طول بالتصميم اللي اتختار آخر مرة (أو الافتراضى)، من أول الصفحة
+  function printNow(ui, line, n, then) {
+    rpc(ui, 'labels_data').then((d) => {
+      const ds = (d && d.designs) || [];
+      let keep = null;
+      try { keep = Number(localStorage.getItem(LS)) || null; } catch (e) { keep = null; }
+      const des = ds.filter((x) => x.id === keep)[0] || ds.filter((x) => x.default)[0] || ds[0];
+      if (des) printSheet(sheet(des, Array.from({ length: n }, () => line), 0, d.pharmacy));
+      if (then) then(des ? 'اتبعت ' + n + ' لاصقة للطابعة' : 'لا توجد بيانات لتعريف اللواصق', !des);
+    }).catch((e) => { if (then) then(e.message, true); });
+  }
+  // كارت الصنف [F7] «طباعة لواصق»: العدد ← الصلاحية (لو عليه أكتر من تاريخ) ← «هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟»
+  //   نعم = الحقيبة وشباك «طباعة لواصق»، لا = تتطبع على طول
+  function forItem(ui, id, then) {
+    const fin = (m, bad) => { if (then) then(m, bad); };
+    rpc(ui, 'labels_item', { p_item: id }).then((it) => {
+      if (!it) { fin('الصنف مش موجود', true); return; }
+      askNumber('كم عدد الملصقات المراد طباعتها؟', 1, (n) => {
+        const bs = it.batches || [];
+        const go = (x) => ask('هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟', '', () => {
+          rpc(ui, 'labels_bag_add', { p: { src: 'كارت الصنف', lines: [{ item_id: it.item_id, expiry: x, packs: n }] } }).then(() => open(ui, () => fin())).catch((e) => fin(e.message, true));
+        }, () => printNow(ui, Object.assign({}, it, { expiry: x }), n, fin), true);
+        if (bs.length > 1) {
+          pickList('اختيار تاريخ الصلاحية', bs.map((b) => '<bdi dir="ltr">' + (b.expiry ? b.expiry.slice(5, 7) + '/' + b.expiry.slice(0, 4) : '—') + '</bdi><small>' + b.packs + ' علبة</small>'), (i) => go(bs[i].expiry), () => fin());
+        } else go(bs.length ? bs[0].expiry : null);
+      }, () => fin());
+    }).catch((e) => fin(e.message, true));
+  }
+  // الرصيد بتواريخه المسجلة يروح الحقيبة (جرد المخزون، و«طباعة لواصق لكل كميات هذا الصنف») ← شباك «طباعة لواصق»
+  //   rows: [{item_id, location_id}]. then(added): صفر = مفيش رصيد
+  function sendStock(ui, rows, src, then) {
+    rpc(ui, 'labels_bag_add_stock', { p: { src, rows } }).then((r) => {
+      const n = Number(r && r.added) || 0;
+      if (n) open(ui, () => { if (then) then(n); }); else if (then) then(0);
+    }).catch((e) => { if (then) then(-1, e.message); });
+  }
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, code128, sheet, isOpen: () => !!S || pops.length > 0 };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, isOpen: () => !!S || pops.length > 0 };
 })();

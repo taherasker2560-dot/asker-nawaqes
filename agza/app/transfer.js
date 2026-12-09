@@ -385,7 +385,13 @@
       keep();
       if (!mine()) return;
       reset('اتحفظ التحويل ' + r.no + ' (' + r.lines + ' سطر)' + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
-      if (after) after();
+      // زي فارما فلاي: «ارسال الأصناف الى حقيبة اللواصق؟» (العلب، والأجزاء الفاضلة علبة) ← شباك «طباعة لواصق»
+      const L = window.AgzaLabels;
+      if (L && !r.repeat) {
+        L.afterSave(ui, { question: 'ارسال الأصناف الى حقيبة اللواصق؟', src: 'تحويل بضائع ' + r.no,
+          lines: d.lines.map((l) => ({ item_id: l.item_id, expiry: l.expiry ? String(l.expiry).slice(0, 7) : null, packs: Math.ceil(Number(l.units) / Math.max(1, Number(l.parts) || 1)) })) },
+        () => { if (!mine()) return; home(); if (after) after(); });
+      } else if (after) after();
     }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
   // زرار «حفظ» زي فارما فلاي: «هل تريد اتمام عملية الحفظ» الأول («نعم» عليها المؤشر)
