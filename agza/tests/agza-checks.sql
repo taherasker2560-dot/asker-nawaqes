@@ -1719,4 +1719,7 @@ select tst.fails($$select ph.report_stock_print('{"cats":[]}')$$, 'اختار ف
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.report_stock_print('{}')$$, 'مش مسموح', 'والكاشير مايطبعهاش');
 reset role;
+select tst.eq((select 'stores' = any (m.keys) and 'rep-stock' = any (m.keys) from ph.menu_rpcs m where m.path = 'rpc/report_stock'), true,
+  '«تقرير المخزون» بيتفتح من «بيانات المخازن» كمان');
+reset role;
 rollback;
