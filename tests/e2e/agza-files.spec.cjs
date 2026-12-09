@@ -358,8 +358,27 @@ function fakeBooks(){
     assert.equal(await page.isDisabled('[data-act="run"]'),false);
     await shot('agza-backup-1366.png');
 
+    // ---------------- «الخروج» (Ctrl+Q) زي شباك فارما فلاي «الخروج من فلاى»: خروج / نسخة احتياطية كاملة قبل الخروج / رجــوع
+    const exitBtns=()=>page.$$eval('.ag-exit button',l=>l.map(x=>x.textContent));
+    const focusedX=()=>page.evaluate(()=>document.activeElement.dataset.x);
+    await menu('الخروج');await page.waitForSelector('.ag-exit');
+    assert.deepEqual(await exitBtns(),['خروج','عمل نسخة احتياطية كاملة قبل الخروج','رجــوع']);
+    assert.equal(await focusedX(),'out');
+    assert.equal(await page.textContent('.ag-exit .sa-popbar b'),'الخروج من أجزا');
+    await page.keyboard.press('Escape');await page.waitForSelector('.ag-exit',{state:'detached'});
+    assert.ok(await page.$('.ag-win'),'Esc = رجوع: الشاشة اللي تحته فاضلة');
+    await page.keyboard.press('Control+KeyQ');await page.waitForSelector('.ag-exit');
+    await page.keyboard.press('ArrowLeft');assert.equal(await focusedX(),'backup');
+    await page.keyboard.press('ArrowLeft');assert.equal(await focusedX(),'back');
+    await page.keyboard.press('ArrowLeft');assert.equal(await focusedX(),'out');
+    await page.keyboard.press('ArrowRight');assert.equal(await focusedX(),'back');
+    await page.keyboard.press('Enter');await page.waitForSelector('.ag-exit',{state:'detached'});
+    assert.ok(await page.$('.ag-win'));
+    await page.keyboard.press('Control+KeyQ');await page.waitForSelector('.ag-exit');
+    await shot('agza-exit-1366.png');
     // ---------------- الخروج بيسجّل وقت الخروج على سطر الدخول
-    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+    await page.keyboard.press('Enter');await page.waitForSelector('#login:not(.hidden)');
+    assert.equal(await page.$('.ag-exit'),null);
     await page.waitForFunction(()=>true);for(let i=0;i<20&&!last('log_out');i++)await page.waitForTimeout(100);
     assert.deepEqual(last('log_out')[1],{p_log:77});
 
@@ -379,14 +398,16 @@ function fakeBooks(){
     assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true,'من «ملفات» لـ«مبيعات» على طول');
     await page.keyboard.press('Escape');
     await shot('agza-limited-1366.png');
-    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+    // من غير «عمل نسخة احتياطية» في قوايمه: الشباك من غير زرار النسخة
+    await menu('الخروج');await page.waitForSelector('.ag-exit');assert.deepEqual(await exitBtns(),['خروج','رجــوع']);
+    await page.click('.ag-exit [data-x="out"]');await page.waitForSelector('#login:not(.hidden)');
 
     // ---------------- رنا: صيدلانية من غير تحديد قوايم: بتشوف البنود، بس الشاشات دي للمالك والمشرف
     await login('rana','test-pass-3');
     await menu('برنامج المستخدمين');
     assert.match(await page.textContent('.ag-win-body'),/للمالك والمشرف/);
     assert.equal(db.calls.some(c=>c[2]===RANA&&c[0]==='/rpc/user_list'),false,'ماسألتش الدفتر أصلًا');
-    await menu('الخروج');await page.waitForSelector('#login:not(.hidden)');
+    await menu('الخروج');await page.click('.ag-exit [data-x="out"]');await page.waitForSelector('#login:not(.hidden)');
 
     // ---------------- 412: المستخدمين وكارت الموظف من غير سحب للجنب
     await page.setViewportSize({width:412,height:915});
@@ -408,6 +429,14 @@ function fakeBooks(){
     await menu('اعدادات فلاى');await page.waitForSelector('[data-f="pharmacy_name"]');
     w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'الإعدادات: '+w);
     await shot('agza-settings-412.png');
+    // «عمل نسخة احتياطية كاملة قبل الخروج»: بيطلب النسخة وبعدين يخرج
+    const asks=()=>db.calls.filter(c=>c[0]==='/rpc/request_refresh').length,n0=asks();
+    await page.keyboard.press('Control+KeyQ');await page.waitForSelector('.ag-exit');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'شباك الخروج: '+w);
+    await shot('agza-exit-412.png');
+    await page.click('.ag-exit [data-x="backup"]');await page.waitForSelector('#login:not(.hidden)');
+    assert.equal(asks(),n0+1);assert.deepEqual(last('request_refresh')[1],{p_kind:'backup'});
+    assert.match(await page.textContent('#loginErr'),/اتطلبت نسخة احتياطية كاملة/);
 
     assert.equal(await page.evaluate(()=>/بوت|دكتور/.test(document.body.innerText)),false);
     assert.deepEqual(errs,[],'no page errors');

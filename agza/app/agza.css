@@ -342,6 +342,13 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 /* الشبابيك الصغيرة فوق الشاشة */
 .sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 28px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
 .sa-shade + .sa-shade { background: rgba(255, 255, 255, 0.4); }
+/* «الخروج من أجزا» (Ctrl+Q): فوق كل حاجة، والأزرار تحت بعض زي شباك فارما فلاي */
+.sa-shade.ag-exit { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
+.ag-exit .sa-pop { max-width: 380px; }
+.ag-exit-acts { flex-direction: column; }
+.ag-exit-acts .it-btn { width: 100%; padding-block: 12px; font-size: 16px; }
+.ag-exit-msg:empty { display: none; }
+.ag-exit-msg { margin: 10px 0 0; }
 .sa-pop { width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 14px 34px rgba(31, 45, 54, 0.16); outline: none; }
 .sa-pop.wide { max-width: 760px; }
 .sa-popbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--accent); border-bottom: 1px solid var(--accent); border-radius: 16px 16px 0 0; }
