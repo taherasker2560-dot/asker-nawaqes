@@ -70,6 +70,7 @@ function fakeBooks(){
         return json(200,rows);
       }
       if(m==='PATCH'){const id=Number(sp.get('id').slice(3)),it=db.items.find(i=>i.id===id);
+        if(db.refuse){db.refuse=false;return json(200,[])}   // الدفتر رفض (مالوش حق يعدّل الأصناف)
         if(!it)return json(200,[]);if('public_price' in body&&body.public_price!==it.public_price)db.prices.push({item_id:id,old_price:it.public_price,new_price:body.public_price});   // زي تريجر سجل الأسعار
         if('name_en' in body&&body.name_en!==it.name_en)it.name_old=it.name_en;   // وتريجر الاسم القديم
         Object.assign(it,body);db.writes.push({op:'PATCH items',id,body});return json(200,[it])}
@@ -203,6 +204,11 @@ function fakeBooks(){
     assert.match(await page.textContent('.it-ask'),/من 42\.50 إلى 45\.75/);
     await page.click('.it-ask [data-ask="no"]');
     assert.equal(db.writes.length,0,'«لا»: ماحصلش حفظ');
+    // اللي مالوش حق يعدّل الأصناف (الدفتر رفض): رسالة فارما فلاي
+    db.refuse=true;
+    await page.click('[data-c="save"]');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>/صلاحياتك كمستخدم لا تمكنك من اجراء اى تعديلات على الاصناف/.test(document.getElementById('itCardMsg').textContent));
+    assert.equal(db.writes.length,0,'ماتحفظش');
     await page.click('[data-c="save"]');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[0],{op:'PATCH items',id:101,body:{public_price:45.75}},'اتبعت السعر بس');
