@@ -813,6 +813,40 @@ select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","pur
               (select sum(sb.qty_units) from ph.stock_balances sb where sb.item_id = 600
                  and sb.location_id = (select m.location_id from ph.stock_moves m where m.item_id = 600 order by m.at desc, m.id desc limit 1)),
               'الرصيد الجديد للمخزن بعد آخر حركة = رصيد الصنف في المخزن ده');
+-- الحركة المنقولة من كارت الصنف بنوعها برقم عملية فارما فلاي (قوايم ReportItemOperation)، والسعر وقت الحركة (2026-12-09)
+select tst.eq(concat_ws(' ', ph.move_kind('adjust', 'other', 'IC5:1'), ph.move_kind('adjust', 'other', 'IC6:2'), ph.move_kind('adjust', 'other', 'IC10:3'),
+                        ph.move_kind('adjust', 'count', 'IC11:4'), ph.move_kind('adjust', 'damaged', 'IC40:5'), ph.move_kind('adjust', 'transfer', 'IC20:6'),
+                        ph.move_kind('adjust', 'other', 'IC16:7'), ph.move_kind('adjust', 'other', 'IC3:8'), ph.move_kind('adjust', 'other', 'IC31:9'),
+                        ph.move_kind('adjust', 'other', 'IC42:10'), ph.move_kind('adjust', 'other', 'IC33:11'), ph.move_kind('adjust', 'other', 'IC22:12'),
+                        ph.move_kind('adjust', 'count', 'IC77'), ph.move_kind('adjust', 'other', null)),
+              'adjust adjust adjust counts waste transfers exchange purchases sales negative manufacture other counts adjust',
+              'نوع الحركة المنقولة برقم العملية: 5 و6 و10 «تعديل المخزون»، 11 «جرد»، 40 «هادر»… والقديم من غير رقم زي ما هو');
+select tst.eq(concat_ws(' | ', ph.move_op('adjust', 'other', 'IC3:1', 2), ph.move_op('adjust', 'other', 'IC4:2', -2), ph.move_op('adjust', 'other', 'IC31:3', -1),
+                        ph.move_op('adjust', 'other', 'IC42:4', 1), ph.move_op('adjust', 'other', 'IC33:5', 1), ph.move_op('adjust', 'other', 'IC6:6', 1)),
+              'مشتريات | مرتجع مشتريات | مبيعات | تعديل الأرصدة السالبة | امر تصنيع | تعديل المخزون - زيادة', 'وأساميها');
+select tst.eq(ph.report_moves((select p from rp_all) || '{"kinds":["negative","manufacture"]}') -> 'rows', '[]'::jsonb,
+              'نوعين زيادة زي فارما فلاي: «تعديلات الأرصدة السالبة» و«حركة التصنيع»');
+reset role;
+begin;
+insert into ph.price_changes (item_id, old_price, new_price, changed_at, source, by_user) values (500, null, 7.25, timestamptz '2000-01-01 10:00+00', 'import', null);
+set local role authenticated;
+select tst.eq((select bool_and((x ->> 'price')::numeric = 7.25 and (x ->> 'total')::numeric = round(((x ->> 'packs')::numeric + (x ->> 'units')::numeric / i.pack_parts) * 7.25, 2))
+                      and count(*) > 0
+               from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["adjust"],"item_id":500}') -> 'rows') x join ph.items i on i.id = 500),
+              true, '«سعر البيع» و«الأجمالى» بسعر الصنف وقت الحركة (سجل تغيير الأسعار)');
+rollback;
+begin;
+create schema if not exists pf_raw;
+create table pf_raw."ItemCards" ("ID" bigint, "ItemID" bigint, "ztime" timestamp, "SalesPrice" double precision);
+insert into pf_raw."ItemCards" values (1, 500, '2020-01-01 10:00', 10), (2, 500, '2020-02-01 10:00', 10), (3, 500, '2020-03-01 10:00', 12.5),
+  (4, 500, '2020-03-02 10:00', 0), (5, 999999, '2020-01-01 10:00', 5);
+select tst.eq(ph.import_price_history() ->> 'changes', '2', 'سجل الأسعار من كارت فارما فلاي: أول سعر وتغيير واحد (الصفر والصنف اللي مش عندنا اتسابوا)');
+select tst.eq(ph.import_price_history() ->> 'changes', '0', 'ومابيتنقلش مرتين');
+select tst.eq((select string_agg(concat_ws('>', old_price, new_price), ' ' order by changed_at) from ph.price_changes where source = 'import' and item_id = 500),
+              '10.00 10.00>12.50', 'السعر القديم والجديد');
+rollback;
+set role authenticated;
+select tst.fails($$select ph.import_price_history()$$, 'permission denied', 'نقل سجل الأسعار مش لليوزرات');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all)) -> 'rows') x),
               (select bought from rp_t), 'تقرير المشتريات: الفواتير ناقص المرتجعات');

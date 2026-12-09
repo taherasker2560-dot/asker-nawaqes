@@ -557,8 +557,10 @@ from (
   -- صف كارت مالوش فاتورة مورد، وسطر تذكرة مش منقولة
   select m.t_order, m.src, m.rid, m.at, m.st, m.item, m.batch_key, m.mq as q,
          case when m.src = 1 then 'IC' || m.op || ':' || to_char(m.t_order, 'YYYYMMDDHH24MISS') || ':' || m.st else 'TX:' || m.tk end as doc_key,
-         case when m.src = 1 then 'IC' || m.rid else 'T' || m.tk end as legacy_no,
-         case when m.op in (5, 6) then 'count' when m.op in (20, 21) then 'transfer' else 'other' end as reason
+         -- IC<العملية>:<الصف>: ph.move_kind بتعرف منه نوع الحركة بقوايم «تقرير حركة الأصناف» في فارما فلاي
+         -- (5 و6 و10 «تعديل المخزون»، 11 «جرد»، 40 «هادر»، 20 و21 «تحويل»، والباقي بنوعه، شوف 202612095700)
+         case when m.src = 1 then 'IC' || m.op || ':' || m.rid else 'T' || m.tk end as legacy_no,
+         case when m.op = 11 then 'count' when m.op = 40 then 'damaged' when m.op in (20, 21) then 'transfer' else 'other' end as reason
   from t_mv2 m left join t_cm c on m.src = 1 and c.rid = m.rid
   where m.mq <> 0 and not ((m.src = 2 and m.doc_key is not null) or c.doc_key is not null)
   union all
