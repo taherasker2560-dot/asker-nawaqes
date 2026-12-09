@@ -158,6 +158,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-f input, .it-f select, .it-addbar input { display: block; width: 100%; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 15px; line-height: 1.4; color: var(--ink); background: #fff; }
 .it-f input[readonly] { background: #f4f7f9; color: var(--muted); }
 .it-row { display: flex; flex-wrap: wrap; gap: 12px; }
+/* «نوعية الصنف» و«فئة التصنيف» و«المورد / المصنع»: الاسم في خانة وجنبها «..» بيفتح شباك البحث (زي فارما فلاي) */
+.it-picks > .it-pickf { flex: 1 1 200px; min-width: 0; }
+.it-pickrow { display: flex; gap: 6px; align-items: stretch; margin-top: 4px; }
+.it-pickrow output { flex: 1; min-width: 0; min-height: 42px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 400; line-height: 1.4; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.it-pickrow .it-btn { min-width: 46px; padding-inline: 10px; }
+.it-pick { max-height: 46vh; margin-top: 8px; }
 .it-row .it-f { flex: 1 1 180px; }
 .it-lcd { font-size: 26px; font-weight: 700; text-align: center; color: var(--accent-ink); background: var(--accent-soft); letter-spacing: 1px; }
 .it-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 0; border-bottom: 1px solid var(--line); }
