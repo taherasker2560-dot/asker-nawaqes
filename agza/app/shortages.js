@@ -131,6 +131,7 @@
       '<fieldset class="rp-box sh-kinds">' + radio('all') + radio('vendor') + '<p class="sh-chosen" data-for="vendor"></p>' + radio('bag') + '<p class="sh-chosen" data-for="bag"></p>' + radio('general') + '</fieldset>' +
       '<div class="rp-box sh-cat"><label class="rp-check"><input type="checkbox" id="shCatOn"' + (cur.catOn ? ' checked' : '') + '><span>مع اختيار فئة الصنف</span></label>' +
       '<select id="shCat" aria-label="فئة الصنف"' + (cur.catOn ? '' : ' disabled') + '><option value="">…</option></select></div>' +
+      '<div class="rp-box"><label class="rp-check"><input type="checkbox" id="shOnlyDef"' + (cur.onlyDef ? ' checked' : '') + '><span>تقرير نواقص المخزن الأفتراضى ولها رصيد فى مخازن اخرى</span></label></div>' +
       '<div class="tl-acts">' + btn('show', 'اظهار النواقص', '', 'F2') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>' + msg, 'shortgen');
     const chosen = () => {
       ['vendor', 'bag'].forEach((k) => {
@@ -154,6 +155,7 @@
       cur.cat = cur.catOn ? (($q('#shCat') || {}).value || '') : '';
       if (cur.catOn && !cur.cat) { say('اختار فئة الصنف', 'ag-err'); return; }
       cur.catName = cur.cat ? $q('#shCat').selectedOptions[0].textContent : '';
+      cur.onlyDef = !!($q('#shOnlyDef') || {}).checked;
       last = cur;
       report(u, cur);
     };
@@ -190,27 +192,30 @@
     { k: 'code', h: 'الكود', t: 'n' }, { k: 'name', h: 'الاسم', t: 's' }, { k: 'need', h: 'المطلوب', t: 'n' }, { k: 'mark', h: 'ط', box: 1 },
     { k: 'price', h: 'السعر', t: 'n' }, { k: 'have', h: 'الموجود', t: 'n' }, { k: 'avg', h: 'المتوسط', t: 'n' }, { k: 'supplier', h: 'المورد', t: 's' },
     { k: 'note', h: 'ملاحظات', t: 's' }, { k: 'gen', h: 'ن', box: 1 }, { k: 'last_supplier', h: 'اخر شراء', t: 's' }, { k: 'last_discount', h: 'نسبة خصم اخر شراء', t: 'n' }];
-  const cellText = (r, k) => (k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'need' || k === 'have' || k === 'avg' ? qty(r[k]) : String(r[k] == null ? '' : r[k]));
+  const cellText = (r, k) => (k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'need' || k === 'have' || k === 'avg' || k === 'other' ? qty(r[k]) : String(r[k] == null ? '' : r[k]));
+  // «المخزن الافتراضى ولها رصيد فى مخازن اخرى»: «الموجود» = المخزن الافتراضى، وجنبه رصيد المخازن التانية
+  const colsFor = (cur) => (cur.onlyDef ? COLS.reduce((a, c) => a.concat(c.k === 'have' ? [c, { k: 'other', h: 'فى مخازن اخرى', t: 'n' }] : [c]), []) : COLS);
 
   function report(u, cur) {
     ui = u;
     const title = cur.list === 'all' ? LISTS.all : cur.list === 'general' ? LISTS.general : cur.list === 'bag' ? 'حقيبة ' + cur.name.replace(/ \(\d+\)$/, '') : cur.name;
     st = { kind: 'shortrep', pops: [], busy: false, cur: cur, rows: null, view: [], sel: 0, mark: new Set(), gen: new Map(), sort: null, find: '', day: '', notes: [] };
     const my = st;
-    u.openWindow('تقرير النواقص · ' + title, '<div class="sh-rep">' +
+    const COLS = colsFor(cur);
+    u.openWindow('تقرير النواقص · ' + title + (cur.onlyDef ? ' · المخزن الافتراضى' : ''), '<div class="sh-rep">' +
       '<div class="sh-head"><p class="sh-info ag-muted"></p><div class="mic-row sh-find"><input id="shFind" type="text" dir="auto" autocomplete="off" placeholder="دوّر في التقرير: اسم أو كود" aria-label="دوّر في التقرير">' +
         M.mic('#shFind', 'قول اسم الصنف') + '</div></div>' +
       '<div class="sh-grid sa-list" tabindex="0"><table><thead><tr><th class="sh-x" title="يشيل الصنف من النواقص نهائي (المالك بس)">✕</th>' +
         COLS.map((c) => '<th' + (c.box ? ' class="sh-box"' : ' data-sort="' + c.k + '"') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>' +
       '<div class="tl-acts sh-acts"><span class="sh-ops">' + btn('bag', 'الى حقيبة مورد') + (cur.list === 'bag' ? btn('normal', 'الى النواقص العادية') : '') + btn('po', 'تحويل الى امر شراء') + '</span>' +
-        '<span class="sh-count ag-muted"></span>' + btn('print', 'طباعة التقرير', 'it-soft tl-gap') + btn('excel', 'الى اكسيل', 'it-soft') + btn('exit', 'خروج', 'it-soft') + '</div></div>' + msg, 'shortrep');
+        '<span class="sh-count ag-muted"></span>' + btn('stores', 'ارصدة الصنف بكل المخازن', 'it-soft tl-gap') + btn('print', 'طباعة التقرير', 'it-soft') + btn('excel', 'الى اكسيل', 'it-soft') + btn('exit', 'خروج', 'it-soft') + '</div></div>' + msg, 'shortrep');
     const body = $q('.sh-grid tbody');
     const here = () => my.view[my.sel] || null;
     const info = () => {
       const el = $q('.sh-info');
       if (!el) return;
       el.innerHTML = (my.rows ? '<b>' + my.rows.length + '</b> صنف' : 'بجيب النواقص…') + (my.day ? ' · الداتا لحد <bdi dir="ltr">' + esc(dmy(my.day)) + '</bdi>' : '') +
-        (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
+        (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (cur.onlyDef ? ' · الموجود = المخزن الافتراضى، واللي عليه رصيد فى مخازن اخرى بس' : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
       const n = my.mark.size;
       $q('.sh-ops').classList.toggle('hidden', !n);
       $q('.sh-count').textContent = n ? n + ' معلّم' : '';
@@ -365,6 +370,30 @@
         say('الملف نزل فى التنزيلات', 'ag-ok');
       }).catch(() => say('ملف اكسل مااتعملش', 'ag-err'));
     };
+    // «ارصدة صنف بكل المخازن» (frmStoresQnt): الصنف اللي عليه المؤشر، رصيده في كل مخزن بالعلب وصلاحياته
+    const stores = () => {
+      const r = here();
+      if (!r) { say('اختار صنف من التقرير', 'ag-err'); return; }
+      const p = popup('ارصدة صنف بكل المخازن', '<p class="sa-count">اسم الصنف: <b dir="auto">' + esc(r.name) + '</b></p><div class="sa-list sh-stores"><table><thead><tr><th>المخزن</th><th>الرصيد</th><th>الصلاحيات</th></tr></thead>' +
+        '<tbody><tr><td class="sc-empty" colspan="3">بجيب الأرصدة…</td></tr></tbody></table></div><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      p.q('[data-close]').focus();
+      Promise.all([ui.call('/locations?select=id,name,kind,is_default_sale&order=id.asc'), ui.call('/items?id=eq.' + Number(r.code) + '&select=pack_parts'),
+        ui.call('/v_stock?item_id=eq.' + Number(r.code) + '&select=location_id,qty_units,expiry&order=expiry.asc')]).then(([locs, it, rows]) => {
+        if (st.pops.indexOf(p) < 0) return;
+        const parts = Math.max(1, Number((it && it[0] && it[0].pack_parts) || 1));
+        const by = new Map();
+        (rows || []).forEach((x) => { const b = by.get(x.location_id) || { q: 0, ex: new Map() }; b.q += Number(x.qty_units); const k = x.expiry ? String(x.expiry).slice(5, 7) + '/' + String(x.expiry).slice(0, 4) : 'من غير تاريخ'; b.ex.set(k, (b.ex.get(k) || 0) + Number(x.qty_units)); by.set(x.location_id, b); });
+        let all = 0;
+        const html = (locs || []).map((l) => {
+          const b = by.get(l.id) || { q: 0, ex: new Map() };
+          all += b.q;
+          const ex = Array.from(b.ex).filter((e) => e[1]).map((e) => '<bdi dir="ltr">' + esc(e[0]) + '</bdi> = ' + qty(e[1] / parts)).join(' · ');
+          return '<tr' + (b.q ? '' : ' class="ag-muted"') + '><td>' + esc(l.name) + (l.is_default_sale ? ' <small>(الافتراضى)</small>' : '') + (l.kind === 'damaged' ? ' <small>(منتهى الصلاحية)</small>' : '') + '</td>' +
+            '<td dir="ltr" class="' + (b.q < 0 ? 'sh-zero' : '') + '">' + qty(b.q / parts) + '</td><td>' + ex + '</td></tr>';
+        }).join('');
+        p.q('tbody').innerHTML = html + '<tr class="sh-tot"><td><b>الاجمالى</b></td><td dir="ltr"><b>' + qty(all / parts) + '</b></td><td></td></tr>';
+      }).catch((e) => { if (st.pops.indexOf(p) >= 0) p.q('tbody').innerHTML = '<tr><td class="ag-err" colspan="3">' + esc(e.message) + '</td></tr>'; });
+    };
     const print = () => {
       const el = $q('.sh-rep');
       document.body.classList.add('cd-printing'); el.classList.add('cd-print');
@@ -376,7 +405,7 @@
       const b = e.target.closest('[data-act]');
       if (b) {
         const a = b.getAttribute('data-act');
-        if (a === 'exit') leave(); else if (a === 'print') print(); else if (a === 'excel') excel(); else if (a === 'po') purchaseOrder(); else if (a === 'normal') move('normal');
+        if (a === 'exit') leave(); else if (a === 'stores') stores(); else if (a === 'print') print(); else if (a === 'excel') excel(); else if (a === 'po') purchaseOrder(); else if (a === 'normal') move('normal');
         else if (a === 'bag') loadSups().then((list) => { if (st === my) pickSupplier('اختيار المورد', list, false, (s) => move('bag', s)); }).catch(fail);
         return;
       }
@@ -419,6 +448,7 @@
     const p = { list: cur.list };
     if (cur.id && (cur.list === 'vendor' || cur.list === 'bag')) p.id = cur.id;   // الحقيبة/الشركة اللي قبلها مابتتبعتش مع «كل الشركات» و«العامة»
     if (cur.cat) p.category_id = Number(cur.cat);
+    if (cur.onlyDef) p.only_default = true;
     Promise.all([rpc('shortages', { p: p }), rpc('note_list', { p_kind: 'reorder' }).catch(() => [])]).then(([r, notes]) => {
       if (st !== my || !mine()) return;
       my.rows = (r && r.rows) || [];
