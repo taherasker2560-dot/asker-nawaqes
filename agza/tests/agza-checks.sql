@@ -1493,9 +1493,15 @@ select tst.eq((select concat_ws(' / ', m ->> 'type', (m ->> 'store') is not null
               'كارت الصنف: آخر حركة فوق بنوعها ومخزنها ورقمها واسم المستخدم');
 select tst.eq(jsonb_array_length(ph.item_moves(500, 1)), 1, 'وعدد الحركات بالطلب');
 select tst.eq(jsonb_typeof(ph.item_purchases(500)), 'array', 'الصيدلي بيشوف حركة المشتريات');
+select tst.eq(ph.item_costs(500), jsonb_build_object('last_cost', round(ph.law_unit_cost(500, ph.business_day()) * 3, 2),
+  'avg_cost', (select round(sum(l.cost_total) / sum(l.packs + l.bonus_packs), 2) from ph.purchase_invoice_lines l
+               join ph.purchase_invoices v on v.id = l.invoice_id and v.status = 'posted' where l.item_id = 500)),
+  'كارت الصنف: «اخر سعر التكلفة» للعلبة بقانون التكلفة و«متوسط سعر التكلفة» من سطور الشرا');
+select tst.eq((ph.item_costs(500) ->> 'last_cost') is not null, true, 'وفيه آخر شرا');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيشوف كارت الصنف');
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
+select tst.eq(ph.item_costs(500), null::jsonb, 'ولا تكلفة الكارت');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
 -- «انواع التليفون» زي فارما فلاي (2026-12-09): اضافة / تعديل / حذف برسايله

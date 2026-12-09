@@ -178,6 +178,14 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-chk { display: block; margin: 10px 0; }
 .it-ops { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
 .it-note { margin: 12px 0 0; font-size: 13px; }
+/* «بيانات الصنف»: التكلفة زي فارما فلاي */
+.it-costs { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.it-discby { align-items: center; }
+.it-costs .it-row .it-f { flex-basis: 110px; }
+.it-discby .it-f { flex: 0 0 auto; margin: 0; }
+.it-discby .it-chk { display: inline-flex; gap: 4px; margin: 6px 0 0; }
+.it-costinfo { margin-top: 10px; font-size: 13px; color: var(--muted); gap: 18px; }
+.it-costinfo b { color: var(--ink, #111); }
 .it-bars { list-style: none; margin: 6px 0 10px; padding: 0; }
 .it-bars li { display: flex; align-items: center; justify-content: space-between; max-width: 340px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 .it-addbar { display: flex; gap: 8px; align-items: flex-end; max-width: 440px; }
