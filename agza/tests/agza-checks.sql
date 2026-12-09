@@ -1100,7 +1100,15 @@ select tst.eq((ph.save_transfer(jsonb_build_object('from', (select w from mv_t),
   'المنتهي اتنقل لمخزن الهالك');
 select tst.eq((ph.transfer_from_invoice('T-1', (select m from mv_t)) #>> '{lines,0,units}')::numeric, 9::numeric, '«تحميل الأصناف من فاتورة مشتريات»: العلبتين والبونص = 9 شرايط');
 select tst.fails($$select ph.transfer_from_invoice('NO-SUCH', 1)$$, 'مفيش فاتورة', 'رقم مش موجود');
-reset role;
+-- 202612094200: «طباعة» ← «اختار العملية المراد طباعتها» (الأحدث الأول) والورقة بسطورها
+select tst.eq((ph.transfer_list() #>> '{0,to}') || ':' || (ph.transfer_list() #>> '{0,lines}'), 'هالك تجربة:1', 'آخر تحويل أول واحد في القايمة');
+select tst.eq(jsonb_array_length(ph.transfer_list('وصلت الفاتورة')), 1, 'البحث بالملاحظات');
+select tst.eq((select concat_ws(':', v ->> 'from_name', v ->> 'note', v #>> '{lines,0,item_id}', v #>> '{lines,0,expiry}', round((v #>> '{lines,0,units}')::numeric), v #>> '{lines,0,memo}')
+               from ph.transfer_view((ph.transfer_list('وصلت الفاتورة') #>> '{0,id}')::bigint) v), 'مخزن انتظار تجربة:وصلت الفاتورة:700:2030-03:6:رف 2', 'التحويل بسطوره وملاحظة الصنف');
+select tst.fails($$select ph.transfer_view(-1)$$, 'مش موجود', 'تحويل مش موجود');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.transfer_list()$$, 'مش مسموح', 'الكاشير مايشوفش التحويلات');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');reset role;
 select tst.eq((select count(*) from ph.stock_moves where doc_type = 'transfer'), 4::bigint, 'حركتين لكل سطر: خارج وداخل');
 select tst.eq((select string_agg(l.name || '=' || round(x.q), ' | ' order by l.id)
                from (select location_id, sum(qty_units) as q from ph.stock_balances where item_id = 700 group by 1) x join ph.locations l on l.id = x.location_id),
