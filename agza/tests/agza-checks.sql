@@ -818,12 +818,14 @@ select tst.eq(concat_ws(' ', ph.move_kind('adjust', 'other', 'IC5:1'), ph.move_k
                         ph.move_kind('adjust', 'count', 'IC11:4'), ph.move_kind('adjust', 'damaged', 'IC40:5'), ph.move_kind('adjust', 'transfer', 'IC20:6'),
                         ph.move_kind('adjust', 'other', 'IC16:7'), ph.move_kind('adjust', 'other', 'IC3:8'), ph.move_kind('adjust', 'other', 'IC31:9'),
                         ph.move_kind('adjust', 'other', 'IC42:10'), ph.move_kind('adjust', 'other', 'IC33:11'), ph.move_kind('adjust', 'other', 'IC22:12'),
-                        ph.move_kind('adjust', 'count', 'IC77'), ph.move_kind('adjust', 'other', null)),
-              'adjust adjust adjust counts waste transfers exchange purchases sales negative manufacture other counts adjust',
+                        ph.move_kind('adjust', 'count', 'IC77'), ph.move_kind('adjust', 'other', null), ph.move_kind('adjust', 'other', 'T123')),
+              'adjust adjust adjust counts waste transfers exchange purchases sales negative manufacture other counts adjust sales',
               'نوع الحركة المنقولة برقم العملية: 5 و6 و10 «تعديل المخزون»، 11 «جرد»، 40 «هادر»… والقديم من غير رقم زي ما هو');
 select tst.eq(concat_ws(' | ', ph.move_op('adjust', 'other', 'IC3:1', 2), ph.move_op('adjust', 'other', 'IC4:2', -2), ph.move_op('adjust', 'other', 'IC31:3', -1),
-                        ph.move_op('adjust', 'other', 'IC42:4', 1), ph.move_op('adjust', 'other', 'IC33:5', 1), ph.move_op('adjust', 'other', 'IC6:6', 1)),
-              'مشتريات | مرتجع مشتريات | مبيعات | تعديل الأرصدة السالبة | امر تصنيع | تعديل المخزون - زيادة', 'وأساميها');
+                        ph.move_op('adjust', 'other', 'IC42:4', 1), ph.move_op('adjust', 'other', 'IC33:5', 1), ph.move_op('adjust', 'other', 'IC6:6', 1),
+                        ph.move_op('adjust', 'other', 'T123', -1)),
+              'مشتريات | مرتجع مشتريات | مبيعات | تعديل الأرصدة السالبة | امر تصنيع | تعديل المخزون - زيادة | مبيعات',
+              'وأساميها (وسطر تذكرة مااتنقلتش = مبيعات زي فارما فلاي)');
 select tst.eq(ph.report_moves((select p from rp_all) || '{"kinds":["negative","manufacture"]}') -> 'rows', '[]'::jsonb,
               'نوعين زيادة زي فارما فلاي: «تعديلات الأرصدة السالبة» و«حركة التصنيع»');
 reset role;
@@ -837,13 +839,13 @@ select tst.eq((select bool_and((x ->> 'price')::numeric = 7.25 and (x ->> 'total
 rollback;
 begin;
 create schema if not exists pf_raw;
-create table pf_raw."ItemCards" ("ID" bigint, "ItemID" bigint, "ztime" timestamp, "SalesPrice" double precision);
-insert into pf_raw."ItemCards" values (1, 500, '2020-01-01 10:00', 10), (2, 500, '2020-02-01 10:00', 10), (3, 500, '2020-03-01 10:00', 12.5),
-  (4, 500, '2020-03-02 10:00', 0), (5, 999999, '2020-01-01 10:00', 5);
-select tst.eq(ph.import_price_history() ->> 'changes', '2', 'سجل الأسعار من كارت فارما فلاي: أول سعر وتغيير واحد (الصفر والصنف اللي مش عندنا اتسابوا)');
+create table pf_raw."ItemCards" ("ID" bigint, "ItemID" bigint, "ztime" timestamp, "SalesPrice" double precision, "Operation" integer);
+insert into pf_raw."ItemCards" values (1, 500, '2020-01-01 10:00', 10, 3), (2, 500, '2020-02-01 10:00', 10, 31), (3, 500, '2020-03-01 10:00', 12.5, 22),
+  (4, 500, '2020-03-02 10:00', 0, 24), (5, 999999, '2020-01-01 10:00', 5, 3), (6, 500, '2020-04-01 10:00', 0, 22), (7, 500, '2020-05-01 10:00', 0, 6);
+select tst.eq(ph.import_price_history() ->> 'changes', '3', 'سجل الأسعار من كارت فارما فلاي: أول سعر وتغييرين (صفر المشتريات والصنف اللي مش عندنا اتسابوا)');
 select tst.eq(ph.import_price_history() ->> 'changes', '0', 'ومابيتنقلش مرتين');
 select tst.eq((select string_agg(concat_ws('>', old_price, new_price), ' ' order by changed_at) from ph.price_changes where source = 'import' and item_id = 500),
-              '10.00 10.00>12.50', 'السعر القديم والجديد');
+              '10.00 10.00>12.50 12.50>0.00', 'السعر القديم والجديد، والصفر سعر (صنف من غير سعر وقتها)');
 rollback;
 set role authenticated;
 select tst.fails($$select ph.import_price_history()$$, 'permission denied', 'نقل سجل الأسعار مش لليوزرات');
