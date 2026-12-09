@@ -11,7 +11,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 
 function fakeBooks(){
   const items={
-    '501':{id:501,name_en:'TEST TAB 30',name_ar:'أقراص تجربة',price:60,pack_parts:3,active:true,track_stock:true,onhand:13,has_expiry:true,batches:[{expiry:'2028-01',qty:4},{expiry:'2029-05',qty:9}]},
+    '501':{id:501,name_en:'TEST TAB 30',name_ar:'أقراص تجربة',price:60,supplier:'DEMO VENDOR',pack_parts:3,active:true,track_stock:true,onhand:13,has_expiry:true,batches:[{expiry:'2028-01',qty:4},{expiry:'2029-05',qty:9}]},
     '502':{id:502,name_en:'SAMPLE CREAM',name_ar:'كريم تجربة',price:25,pack_parts:1,active:true,track_stock:true,onhand:2,has_expiry:false,batches:[{expiry:null,qty:2}]},
     '503':{id:503,name_en:'EMPTY SYRUP',name_ar:'',price:40,pack_parts:1,active:true,track_stock:true,onhand:0,has_expiry:true,batches:[]},
     '1':{id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',price:0,pack_parts:1,active:true,track_stock:false,onhand:0,has_expiry:null,batches:[]}};
@@ -69,7 +69,7 @@ function fakeBooks(){
 
     // خصم: العملية ← الصلاحية ← علب ثم أجزاء. فوق بيانات الصنف
     await page.fill('.aj-in','501');await page.keyboard.press('Enter');await pop('op');
-    assert.deepEqual(await info(),['TEST TAB 30','4 : 1','Yes','3']);
+    assert.deepEqual(await info(),['TEST TAB 30','4 : 1','Yes','3','60.00','DEMO VENDOR']);   // سعر البيع والمورد الأساسي زي فارما فلاي
     await shot('agza-adjust-op-1366');
     await page.keyboard.press('Enter');await pop('expiry');
     await shot('agza-adjust-expiry-1366');
@@ -118,6 +118,10 @@ function fakeBooks(){
     await page.click('[data-act="exit"]');await pop('ask');assert.match(await page.textContent('.sa-qtext'),/حفظ هذه التعديلات على المخزون/);
     await page.keyboard.press('KeyN');await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
     await page.keyboard.press('KeyN');await noPop();assert.equal(db.saves.length,0);
+    // «جديد» زي فارما فلاي: فيه سطور ماتحفظتش = نفس السؤالين، و«لا» «لا» بيسيبها
+    await page.click('[data-act="new"]');await pop('ask');assert.match(await page.textContent('.sa-qtext'),/حفظ هذه التعديلات على المخزون/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyN');await noPop();assert.equal((await lines()).length,2);
     db.fail=true;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/ماتحفظش: سطر 1/);
     assert.equal((await lines()).length,2);
     db.fail=false;await page.click('[data-act="exit"]');await page.keyboard.press('Enter');await msgHas(/اتحفظ ADJ-2026-000001 وADJ-2026-000002 \(الهادر\)/);
@@ -125,6 +129,8 @@ function fakeBooks(){
     const p=db.saves[0];
     assert.match(p.client_uuid,/^[0-9a-f-]{36}$/);
     assert.deepEqual(p.lines,[{item_id:501,op:'deduct',units:4,expiry:'2028-01'},{item_id:502,op:'waste',units:1,expiry:null}]);
+    // «جديد» على شاشة فاضية: يبدأ على طول ويستنى الكود
+    await page.click('[data-act="new"]');await msgHas(/اكتب كود الصنف/);assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-step')),'code');
     await page.click('[data-act="exit"]');await page.waitForSelector('.aj-grid',{state:'detached'});   // فاضية: بتقفل على طول
 
     // إلغاء المدخلات

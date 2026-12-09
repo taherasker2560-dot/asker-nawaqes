@@ -57,12 +57,13 @@
   function html() {
     const info = (label, k) => '<span>' + label + ' <b data-i="' + k + '" dir="auto"></b></span>';
     return '<div class="sa aj">' +
-      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + '</div>' +
+      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('Primary Vendor', 'vendor') + '</div>' +
       '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
         '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
       '<p id="ajMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-soft" disabled>تعديلات تحتاج موافقة المشرف <small>لسه</small></button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn" data-act="new">جديد</button>' +
         '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="exit">خروج</button></div>' +
       '<div class="sa-pops"></div></div>';
@@ -73,6 +74,8 @@
     set('qty', it ? stock(Number(it.onhand), it.pack_parts) : '');
     set('hasx', it ? (it.has_expiry === true ? 'Yes' : it.has_expiry === false ? 'No' : '') : '');
     set('parts', it ? it.pack_parts : '');
+    set('price', it && it.price != null ? Number(it.price).toFixed(2) : '');   // زي فارما فلاي: سعر البيع والمورد الأساسي فوق الجدول
+    set('vendor', (it && it.supplier) || '');
   }
   const cells = (v) => v.map((c, i) => '<td' + (i === 1 || i === 3 || i === 5 || i === 6 || i === 7 ? ' dir="ltr"' : ' dir="auto"') + ' data-c="' + i + '">' + c + '</td>').join('');
   function render() {
@@ -307,6 +310,12 @@
       ask('الغاء المدخلات وعدم حفظها؟', () => { st.draft = { uuid: uuid(), lines: [] }; st.sel = -1; keep(); ui.closeWindow(); });
     }, true);
   }
+  // «جديد» زي فارما فلاي (Ctrl+B ← جديد ← كود): تعديل جديد، ولو فيه سطور ماتحفظتش بيسأل الأول. الكتابة شغالة من غيره كمان
+  function fresh() {
+    const go = () => { st.draft = { uuid: uuid(), lines: [] }; st.sel = -1; keep(); reset('اكتب كود الصنف'); };
+    if (!st.draft.lines.length) { go(); return; }
+    ask('حفظ هذه التعديلات على المخزون؟', save, () => ask('الغاء المدخلات وعدم حفظها؟', go), true);
+  }
   function removeLine() {
     if (st.sel < 0 || st.sel >= st.draft.lines.length) { say('اختار السطر الأول', 'ag-err'); return; }
     st.draft.lines.splice(st.sel, 1);
@@ -330,7 +339,7 @@
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-shade')) return;
       const b = e.target.closest('[data-act]');
-      if (b) { if (b.getAttribute('data-act') === 'exit') exit(); else removeLine(); return; }
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') exit(); else if (a === 'new') fresh(); else removeLine(); return; }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }

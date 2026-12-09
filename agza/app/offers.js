@@ -40,7 +40,7 @@
     return '<div class="sa of">' +
       '<div class="of-tabs" role="tablist"><button type="button" role="tab" data-tab="now">العروض الحالية</button><button type="button" role="tab" data-tab="old">العروض اللي خلصت</button></div>' +
       '<div class="sa-grid of-list"><table><thead><tr><th>بيان العرض</th><th class="of-p">نسبة الخصم</th><th class="of-d">من</th><th class="of-d">الى</th>' +
-        '<th class="of-p">الأصناف</th><th class="of-p">الحالة</th></tr></thead><tbody class="of-rows"></tbody></table><p class="of-empty ag-muted"></p></div>' +
+        '<th class="of-p">الأصناف</th><th class="of-p">الحالة</th><th class="of-u">المستخدم</th></tr></thead><tbody class="of-rows"></tbody></table><p class="of-empty ag-muted"></p></div>' +
       '<p id="ofMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="exit">خروج</button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="open">فتح <kbd>[Enter]</kbd></button><button type="button" class="it-btn" data-act="new">جديد</button></div>' +
@@ -56,7 +56,7 @@
     st.sel = clamp(st.sel, 0, Math.max(0, st.list.length - 1));
     body.innerHTML = st.list.map((o, i) => '<tr data-k="' + i + '" class="' + (i === st.sel ? 'on' : '') + '"><td dir="auto">' + esc(o.name) + '</td>' +
       '<td dir="ltr">' + esc(Number(o.pct)) + '%</td><td dir="ltr">' + esc(show(o.from)) + '</td><td dir="ltr">' + esc(show(o.to)) + '</td>' +
-      '<td dir="ltr">' + esc(o.items) + '</td><td><span class="of-st of-' + esc(o.state) + '">' + esc(STATE[o.state] || o.state) + '</span></td></tr>').join('');
+      '<td dir="ltr">' + esc(o.items) + '</td><td><span class="of-st of-' + esc(o.state) + '">' + esc(STATE[o.state] || o.state) + '</span></td><td dir="auto">' + esc(o.user || '') + '</td></tr>').join('');
     $q('.of-empty').textContent = st.list.length ? '' : st.old ? 'مفيش عروض خلصت في آخر سنة' : 'مفيش عروض شغالة دلوقتي: «جديد» يعمل عرض';
     const open = $q('[data-act="open"]');
     if (open) open.disabled = !st.list.length;

@@ -20,7 +20,7 @@ const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'}
 function fakeBooks(){
   const db={calls:[],saves:[],counts:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
-    sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false},
+    sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false,last_counted:'2026/11/20 14:05'},
       {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
       {item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,location_id:1,store:'المخزن الرئيسي',units:-1,x:true}]};
   function handle(route){
@@ -59,7 +59,7 @@ function fakeBooks(){
     if(p==='/rpc/cat_list')return json(200,[{id:1,no:2,name:'DROPS',active:true,items:1},{id:2,no:3,name:'TABLETS',active:true,items:3},{id:3,no:8,name:'فئة قديمة',active:false,items:0}]);
     if(p==='/rpc/count_names'){db.calls.push(['names',body]);return json(200,NAMES)}
     if(p==='/rpc/count_sheet'){db.calls.push(['sheet',body]);return json(200,db.sheet.map(r=>({...r})))}
-    if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
+    if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,cat:'TABLETS',store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
     if(p==='/rpc/save_stock_count'){
       db.counts.push(body.p);
       body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.units=r.units});
@@ -164,7 +164,8 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#trNote'),'تحويل للرف');
 
     // الحفظ
-    await page.click('[data-act="save"]');
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');   // «هل تريد اتمام عملية الحفظ» (زي فارما فلاي)
+    assert.equal(await page.textContent('.sa-qtext'),'هل تريد اتمام عملية الحفظ');await page.keyboard.press('Enter');
     await msg('#trMsg',/اتحفظ التحويل TR-1 \(3 سطر\)/);
     const s1=db.saves[0];
     assert.match(s1.client_uuid,/^[0-9a-f-]{36}$/);
@@ -226,7 +227,9 @@ function fakeBooks(){
     assert.equal(await page.textContent('.cn-step'),'Step 0');
     await page.click('[data-act="neg"]');
     await page.waitForFunction(()=>/01\/2029/.test((document.querySelector('.cn-neg tbody')||{}).textContent||''));
-    assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','المخزن الرئيسي','-1','01/2029: -2.00']]);
+    // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة» بسعر البيع والفئة
+    assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'قائمة بأصناف لها ارصدة سالبة');
+    assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','12.50','-1','01/2029: -2.00','TABLETS','المخزن الرئيسي']]);
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     await page.fill('#cnSince','2026-11-01');
     await shot('agza-count-step0-1366');
@@ -262,11 +265,14 @@ function fakeBooks(){
       ['207','MOCKAZOLE 20 CAP','-1','','12.50','-12.50','','','X','المخزن الرئيسي']]);
     const totals=()=>page.textContent('.cn-totals');
     assert.match(await totals(),/قبل الجرد 77\.50.*بعد الجرد 77\.50.*3 سطر، اتكتب 0، هيتعدل 0/);
+    // «اخر جرد مسجل تم لهذا الصنف» للسطر اللي عليه المؤشر (زي فارما فلاي)
+    assert.equal(await page.textContent('.cn-last'),'اخر جرد مسجل تم لهذا الصنف: 2026/11/20 14:05');
     // رقم على السطر = بيبدأ الكتابة، Enter من العبوة للأجزاء وبعدين السطر اللي بعده
     await page.keyboard.press('6');
     await page.waitForSelector('.cn-in[data-part="p"]');
     await page.keyboard.press('Enter');await page.keyboard.type('2');await page.keyboard.press('Enter');
     await page.waitForSelector('.cn-grid tr[data-i="1"].on');
+    assert.equal(await page.textContent('.cn-last'),'لم يتم تسجيل تاريخ للجرد من قبل لهذا الصنف');
     assert.deepEqual((await grid())[0].slice(6,8),['6','2']);
     assert.equal(await page.isChecked('.cn-grid tr[data-i="0"] [data-tick]'),true);
     assert.match(await totals(),/بعد الجرد 207\.50.*اتكتب 1، هيتعدل 1/);

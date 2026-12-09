@@ -553,6 +553,7 @@ select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', ' ', '
 select tst.fails(format($$select ph.save_offer(jsonb_build_object('name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[]'::jsonb))$$,
   (select f from of_t), (select t from of_t)), 'مفيش أصناف', 'عرض فاضي');
 select tst.eq(jsonb_array_length(ph.offer_list('{}')), 1, '«عروض خصومات»: العرض الشغال');
+select tst.eq(coalesce(ph.offer_list('{}') -> 0 ->> 'user', '') <> '', true, 'وفيه «المستخدم» اللي عمله (زي فارما فلاي)');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.offer_list('{}')$$, 'مش مسموح', 'الكاشير مايفتحش العروض');
 select tst.eq(concat_ws(' / ', ph.pos_item('600') ->> 'offer', ph.pos_item('600') ->> 'offer_name', ph.pos_item('500') ->> 'offer'), '10.00 / عرض الشتا / 0',
@@ -992,6 +993,14 @@ select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 700 
 select tst.eq((select count(*) from ph.stock_moves where doc_type = 'count'), 2::bigint, 'حركتين جرد: نقص 1 وزيادة 4');
 select tst.eq((select count(*) from ph.stock_counts where status = 'posted' and no like 'CNT-%'), 2::bigint, 'مستندين جرد مترحّلين');
 select tst.eq((select last_counted is not null from ph.items where id = 700), true, '«آخر جرد» اتكتب');
+-- 202612092200: الأصناف اللي ليها رصيد بس، و«اخر جرد مسجل»، والسالب بالسعر والفئة
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select count(*) from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')) x where x ->> 'last_counted' ~ '^\d{4}/\d{2}/\d{2} \d{2}:\d{2}$'), 3::bigint, 'سطر الجرد فيه «اخر جرد مسجل»');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select w from mv_t), 'units', 0)))) ->> 'changed')::int, 1, 'مخزن الانتظار اتجرد صفر');
+select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')), 2, 'المخزن اللي رصيده صفر مش في الجرد (زي فارما فلاي)');
+select tst.eq((select (x ? 'price') and (x ? 'cat') from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), true, 'السالب فيه سعر البيع والفئة');
+reset role;
 drop table mv_t;
 
 -- ------------------------------------------------------------------ قايمة «ملفات» (2026-12-08)
@@ -1272,5 +1281,7 @@ select tst.eq(jsonb_typeof(ph.item_purchases(500)), 'array', 'الصيدلي ب�
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيشوف كارت الصنف');
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
 reset role;
 rollback;

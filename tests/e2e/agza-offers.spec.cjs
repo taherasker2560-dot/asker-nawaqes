@@ -38,7 +38,7 @@ function fakeBooks(){
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/offer_list'){const old=!!(body.p&&body.p.old);
-      return json(200,db.offers.filter(o=>old?/ended|stopped/.test(o.state):/running|soon/.test(o.state)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,items:o.items.length,state:o.state})))}
+      return json(200,db.offers.filter(o=>old?/ended|stopped/.test(o.state):/running|soon/.test(o.state)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,items:o.items.length,state:o.state,user:'مالك تجربة'})))}
     if(p==='/rpc/offer_get')return json(200,view(db.offers.find(o=>o.id===body.p_id)));
     if(p==='/rpc/save_offer'){const s=body.p;db.calls.push(['save',s]);
       const bad=s.items.map(item).find(i=>i.variable_price);if(bad)return json(400,{message:'سعر '+bad.name_en+' بيتكتب ساعة البيع: مايدخلش في عرض'});
@@ -138,7 +138,7 @@ function fakeBooks(){
     await page.keyboard.press('Escape');
     await page.waitForSelector('.of-rows tr');
     r=await page.$$eval('.of-rows tr',t=>t.map(x=>[...x.children].map(c=>c.textContent.trim())));
-    assert.deepEqual([r[0][0],r[0][1],r[0][4],r[0][5]],['عرض الشتا','10%','2','شغال']);
+    assert.deepEqual([r[0][0],r[0][1],r[0][4],r[0][5],r[0][6]],['عرض الشتا','10%','2','شغال','مالك تجربة']);   // «المستخدم» زي فارما فلاي
     if(shots)await page.screenshot({path:path.join(shots,'agza-offers-list-1366.png')});
     await page.click('[data-tab="old"]');
     await page.waitForFunction(()=>/عرض قديم/.test(document.querySelector('.of-rows').textContent));

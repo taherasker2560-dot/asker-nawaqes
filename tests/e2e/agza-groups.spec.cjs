@@ -83,7 +83,7 @@ function fakeBooks(){
       [...document.querySelectorAll('.ag-menu[data-menu="1"] .ag-item')].find(b=>!b.classList.contains('ag-has-sub')&&b.textContent.includes(t)).click()},text);
     const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
-    const names=()=>page.$$eval('.sc-list tbody tr[data-k] td:first-child',c=>c.map(x=>x.textContent));
+    const names=(col=1)=>page.$$eval('.sc-list tbody tr[data-k] td:nth-child('+col+')',c=>c.map(x=>x.textContent));
     const msg=(id,t)=>page.waitForFunction(([i,x])=>((document.querySelector(i)||{}).textContent||'').includes(x),[id,t]);
     await login(page,'taher','test-pass-1');
 
@@ -91,16 +91,18 @@ function fakeBooks(){
     await menu(page,'الأساسي');
     await page.waitForSelector('.sc-list tbody tr[data-k]');
     assert.match(await page.textContent('.ag-win-bar b'),/التصنيف الأساسي/);
-    assert.deepEqual(await names(),['غير مخصص']);
+    // زي فارما فلاي: الأساسي «ID | اسم النوع»
+    assert.deepEqual(await page.$$eval('.sc-list thead th',h=>h.map(x=>x.textContent)),['ID','اسم النوع','الأصناف']);
+    assert.deepEqual(await names(2),['غير مخصص']);
     await page.click('[data-tab="gone"]');
-    assert.deepEqual(await names(),['نوع قديم']);
+    assert.deepEqual(await names(2),['نوع قديم']);
     assert.equal(await page.textContent('[data-act="del"]'),'استرجاع');
     assert.equal(await page.isDisabled('[data-act="add"]'),true);
     await page.click('[data-act="del"]');await page.keyboard.press('KeyY');
     await msg('#ctMsg','رجع');
     assert.deepEqual(db.calls.at(-1),['active',{p_kind:'main',p_id:2,p_active:true}]);
     await page.click('[data-tab="now"]');
-    assert.deepEqual(await names(),['غير مخصص','نوع قديم']);
+    assert.deepEqual(await names(2),['غير مخصص','نوع قديم']);
 
     // ---------------- التصنيف الفرعي: اضافة وتعديل وحذف
     await menu(page,'الفرعي');

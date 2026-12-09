@@ -1084,6 +1084,8 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .cn-totals b { color: var(--ink); font-size: 16px; }
 .cn-totals .ag-muted { margin-inline-start: auto; font-size: 13px; }
 .cn-note { margin: 4px 2px 0; font-size: 12px; }
+.cn-last { margin: 6px 2px 0; min-height: 1.2em; font-size: 13px; color: var(--muted); }
+.cn-last b { color: var(--ink); }
 .cn-neg { max-height: 50vh; }
 @media (max-width: 700px) {
   .tr-grid th:nth-child(1), .tr-grid td:nth-child(1), .tr-grid th:nth-child(4), .tr-grid td:nth-child(4) { display: none; }

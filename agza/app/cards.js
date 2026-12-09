@@ -226,6 +226,10 @@
       if (!f.name) { tell(sup ? 'اكتب اسم المورد' : 'اكتب اسم العميل', true); L.q('[data-f="name"]').focus(); return; }
       let p;
       if (sup) {
+        // زي فارما فلاي: الاسم أو الرمز متسجل لمورد تاني = «تمت اضافة اسم او اختصار هذا المورد من قبل»
+        const low = (s) => String(s || '').trim().toLowerCase();
+        const twin = (st.rows || []).find((r) => r.id !== id && ((f.short && low(r.short) === low(f.short)) || low(r.name) === low(f.name)));
+        if (twin) { tell('تمت اضافة اسم او اختصار هذا المورد من قبل («' + twin.name + '»' + (twin.short ? ' ' + twin.short : '') + ')', true); return; }
         p = { id, name: f.name, short: f.short, phones: f.phones, building: f.building, street: f.street, district: f.district, flat: f.flat, check_name: f.check_name };
       } else {
         const lim = numOf(f.credit_limit), max = numOf(f.max_ticket);
