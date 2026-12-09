@@ -558,6 +558,9 @@
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
           '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') + '</div>' +
           '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل).</p>' +
+          // MoneyLeftInCashDrawer في إعدادات فارما فلاي: «جرد خزينة النقدية» بيسيب المبلغ ده في الدرج، والباقي بيتسلم للخزنة
+          '<p class="tl-sub">الخزينة</p><div class="fl-row">' + box('المبلغ الذى سيبقى بالخزينة', 'drawer_keep', 'type="text" inputmode="decimal" dir="ltr" placeholder="0.00"') + '</div>' +
+          '<p class="ag-muted">«جرد خزينة النقدية» بيسيب المبلغ ده في الدرج بعد العد (فكة)، والباقي بيتسلم للخزنة. صفر = الدرج بيتسلم كله.</p>' +
           '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
         '<div class="fl-pane" data-pane="lang" hidden><p class="ag-muted">أجزا بالعربي، والبلد مصر (الجنيه، وتوقيت القاهرة).</p></div>' +
         // «خيارات الطباعة» زي فارما فلاي: الإيصال بعد الحفظ، عدد النسخ، «كيفية طباعة فاتورة / ايصال المبيعات»، وسطور الإيصال
@@ -595,6 +598,10 @@
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
         show('run', false); say(Number(p.max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم رقم بس', 'ag-err'); $q('[data-f="max_discount"]').focus(); return;
+      }
+      p.drawer_keep = ascii(p.drawer_keep || '').replace(/[,\s]/g, '') || '0';
+      if (!/^\d+(\.\d{1,2})?$/.test(p.drawer_keep) || Number(p.drawer_keep) >= 1000000) {
+        show('run', false); say('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون', 'ag-err'); $q('[data-f="drawer_keep"]').focus(); return;
       }
       if (p.pharmacy_name.length < 2) { show('main', false); say('اكتب اسم المنشأة', 'ag-err'); $q('[data-f="pharmacy_name"]').focus(); return; }
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
@@ -645,6 +652,7 @@
     };
     const refresh = () => load(my, 'settings_get', {}, (s) => {
       my.s = s || {}; draw();
+      if (window.AgzaStatus) window.AgzaStatus.backup();   // شريط تحت: «جاري عمل نسخة احتياطية…» وبعدها «آخر نسخة احتياطية»
       clearTimeout(timer);
       if (my.s.backup_pending) timer = setTimeout(() => { if (st === my && mine()) refresh(); }, 5000);
     });

@@ -31,7 +31,7 @@
         '<label>التاريخ الى<input type="date" id="plTo" value="' + today() + '"></label><label>الوقت الى<input type="time" id="plToT" value="23:59"></label></div>' +
       '<div class="pl-basis cd-noprint" role="radiogroup" aria-label="تكلفة المخزون"><span>تكلفة المخزون على</span>' +
         Object.keys(BASIS).map((k, i) => '<label><input type="radio" name="plBasis" value="' + k + '"' + (i ? '' : ' checked') + '>' + BASIS[k] + '</label>').join('') + '</div>' +
-      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="run">احسب <kbd>Enter</kbd></button></div>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="run">احسب <kbd>Enter</kbd></button><span id="plPeriod" class="ag-muted"></span></div>' +
       '<div id="plOut"></div>' +
       '<p id="plMsg" class="it-msg" role="status"></p>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
@@ -60,6 +60,7 @@
         box('المصروفات', list(ex, 'مفيش مصروفات') + line('مجموع المصروفات', ex.total, 'pl-sum'), grid) +
         box('الايرادات', list(rv, 'مفيش ايرادات') + line('مجموع الايرادات', rv.total, 'pl-sum'), grid) +
       '</div>' +
+      (Number(r.off_pnl) > 0 ? '<p class="ag-muted pl-off">بنود مش داخلة في الحساب (موقوفة أو من غير «حساب ربح وخسارة» في «تعريف المجالات»): ' + Number(r.off_pnl) + '</p>' : '') +
       '<div class="pl-result ' + (inc < 0 ? 'loss' : 'gain') + '"><span>الدخل (' + (inc < 0 ? 'خسارة' : 'مكسب') + ')</span><strong dir="ltr">' + money(inc) + '</strong>' +
         '<small>صافى المبيعات − المشتريات + فرق المخزون − المصروفات + الايرادات</small></div>' +
       '<p class="pl-owner"><button type="button" class="sa-link" data-act="owner">سحب او تمويل من صاحب المنشأة</button>: سحب <b dir="ltr">' + money(ow.out) + '</b> · تمويل <b dir="ltr">' +
@@ -119,6 +120,14 @@
       if (e.key === 'Enter' && e.target.matches && e.target.matches('input')) { e.preventDefault(); run(); }
     });
     $q('#plFrom').focus();
+    // زي فارما فلاي: من أول الفترة المالية لحد دلوقتي، والحساب على طول. مفيش فترات = أول الشهر
+    ui.call('/rpc/fiscal_period_now', { method: 'POST', body: {} }).then((f) => {
+      if (!mine() || !f || !f.day) return;
+      $q('#plFrom').value = f.day; $q('#plFromT').value = f.time || '00:00';
+      $q('#plTo').value = today(); $q('#plToT').value = '23:59';
+      $q('#plPeriod').innerHTML = 'من أول الفترة المالية <b dir="ltr">' + esc(dmy(f.day)) + '</b>';
+      run();
+    }).catch(() => { /* دفتر قديم من غير الفترات: أول الشهر */ });
   }
   window.AgzaScreens.pnl = open;
 })();

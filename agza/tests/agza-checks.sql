@@ -1480,5 +1480,40 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(ph.month_sales() -> 'hours') x), (ph.month_sales() ->> 'total')::numeric, 'ساعات البيع: نفس مجموع الشهر');
 select tst.eq((select sum((x ->> 'n')::numeric) from jsonb_array_elements(ph.month_sales() -> 'hours') x), (ph.month_sales() ->> 'n')::numeric, 'وعدد الفواتير');
 select tst.eq((select bool_and((x ->> 'h')::int between 0 and 23) from jsonb_array_elements(ph.month_sales() -> 'hours') x), true, 'الساعة من 0 لـ 23');
+-- «حساب ربح وخسارة» على البند (2026-12-09): المكسب والخسارة بياخد البنود اللي عليها العلامة بس (Postable في فارما فلاي)
+select tst.eq((select (x ->> 'in_pnl')::boolean from jsonb_array_elements(ph.cash_categories_list()) x where x ->> 'name' = 'كهربا خزنة تجربة'), true, 'البند الجديد عليه «حساب ربح وخسارة»');
+create temp table pnlb_t as select (ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) #>> '{expenses,total}')::numeric as t,
+  (select sum(amount) from ph.expenses where category_id = (select id from ph.expense_categories where name = 'كهربا خزنة تجربة')) as c;
+select tst.eq((select c > 0 from pnlb_t), true, 'فيه مصروف على البند ده');
+select tst.eq((ph.save_cash_category(jsonb_build_object('id', (select id from ph.expense_categories where name = 'كهربا خزنة تجربة'), 'name', 'كهربا خزنة تجربة', 'kind', 'out', 'in_pnl', false)) ->> 'name'),
+              'كهربا خزنة تجربة', 'شيل العلامة');
+select tst.eq((select (x ->> 'in_pnl')::boolean from jsonb_array_elements(ph.cash_categories_list()) x where x ->> 'name' = 'كهربا خزنة تجربة'), false, 'اتشالت');
+select tst.eq((ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) #>> '{expenses,total}')::numeric, (select t - c from pnlb_t),
+              'مصروف البند ده خرج من المكسب والخسارة');
+select tst.eq((ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) ->> 'off_pnl')::int >= 1, true, 'والتقرير بيقول فيه بنود برّه الحساب');
+-- «المبلغ الذى سيبقى بالخزينة»: رقم ثابت من «اعدادات فلاى» (MoneyLeftInCashDrawer)
+select tst.eq((ph.handover_info() ->> 'keep')::numeric, 0.00, 'المبلغ اللي بيفضل في الدرج: صفر من الأول');
+select tst.eq((ph.save_settings(ph.settings_get() || '{"drawer_keep":"150"}') ->> 'drawer_keep')::numeric, 150.00, 'بيتحفظ من «اعدادات فلاى»');
+select tst.eq((ph.handover_info() ->> 'keep')::numeric, 150.00, 'و«جرد خزينة النقدية» بياخده');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"drawer_keep":"-5"}')$$, 'من صفر', 'مايبقاش بالسالب');
+select tst.eq((ph.save_settings(ph.settings_get() - 'drawer_keep') ->> 'drawer_keep')::numeric, 150.00, 'حفظ من غيره مابيغيرهوش');
+-- الفترات المالية (EndOfPeriod) و«حساب ربح وخسارة» من النقل
+reset role;
+insert into stage.fiscal_periods (code, start_at, end_at, net_sales) values (901, '2030-01-01 00:10', '2031-01-01 00:05', 1000), (902, '2031-01-01 00:05', null, null);
+update ph.expense_categories set legacy_id = 'T77' where name = 'إيراد خزنة تجربة';
+insert into stage.expense_categories (code, name, kind, in_pnl) values ('T77', 'إيراد خزنة تجربة', 'in', false);
+select tst.eq((ph.import_pnl_extras() ->> 'periods')::int, 2, 'الفترات المالية اتنقلت');
+select tst.eq((select in_pnl from ph.expense_categories where name = 'إيراد خزنة تجربة'), false, '«حساب ربح وخسارة» من فارما فلاي (Postable)');
+select tst.eq((select count(*)::int from ph.fiscal_periods where end_at is null), 1, 'فترة شغالة واحدة');
+insert into ph.refresh_requests (kind) values ('backup');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(concat_ws(' ', ph.fiscal_period_now() ->> 'day', ph.fiscal_period_now() ->> 'time'), '2031-01-01 00:05', 'المكسب والخسارة بيفتح من أول الفترة الشغالة');
+-- حالة النسخ الاحتياطي على الشاشة الرئيسية
+select tst.eq((ph.backup_state() ->> 'running')::boolean, true, '«جاري عمل نسخة احتياطية…»');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.backup_state() is null, true, 'الكاشير مالوش حالة النسخ');
+select tst.fails($$select ph.fiscal_period_now()$$, 'مش مسموح', 'ولا الفترة المالية');
+select tst.eq((ph.handover_info() ->> 'keep')::numeric, 150.00, 'بس بياخد المبلغ اللي بيفضل في الدرج');
 reset role;
 rollback;

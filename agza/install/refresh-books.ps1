@@ -141,6 +141,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $counted = "$(Invoke-Sql $Next "select ph.import_last_counted()")" | ConvertFrom-Json
   $staffCards = "$(Invoke-Sql $Next "select ph.import_staff_cards()")" | ConvertFrom-Json
   $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
+  $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
@@ -154,6 +155,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('الجرد: {0} صنف ليه تاريخ آخر جرد' -f $counted.last_counted)
   Log ('الموظفين: {0} كارت موظف، {1} مندوب توصيل، {2} نوع وظيفة' -f $staffCards.employees, $staffCards.delivery, $staffCards.job_types)
   Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
+  Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"

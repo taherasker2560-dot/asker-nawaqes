@@ -19,7 +19,7 @@ function fakeBooks(){
     {id:9,name:'بنك تجربة',tab:'bank',kind:'bank',active:true,balance:10000,n:2,code:'3',drawer:false,safe:false}];
   const SHIFTS=[{id:42,no:42,open:true,start:'2031-01-15T06:00:00Z',end:null,expected:300,counted:null,left:null,diff:null,user:'مالك تجربة',machine:'أجزا',safe:null},
     {id:41,no:41,open:false,start:'2031-01-14T18:00:00Z',end:'2031-01-15T06:00:00Z',expected:1234.5,counted:1200,left:20,diff:-34.5,user:'كاشير تجربة',machine:'أجزا',safe:'خزنة تجربة'}];
-  const PNL=b=>({from:b.from||'2031-01-01',to:b.to||'2031-01-15',from_time:'00:00',to_time:'23:59',basis:b.basis||'law',
+  const PNL=b=>({from:b.from||'2031-01-01',to:b.to||'2031-01-15',from_time:b.from_time||'00:00',to_time:'23:59',basis:b.basis||'law',off_pnl:1,
     sales:{rows:[{type:'cash',label:'نقدية',value:10000,discount:100,net:9900,disc_pct:1,share:82.5},{type:'delivery',label:'توصيل طلبات',value:1500,discount:0,net:1500,disc_pct:0,share:12.5},
       {type:'credit',label:'أجلة',value:600,discount:0,net:600,disc_pct:0,share:5}],total:{value:12100,discount:100,net:12000,disc_pct:0.83,share:100}},
     purchases:{unpaid:7000,paid:2000,extra_discount:0,total:9000},stock:{begin:50000,end:b.basis==='batch'?50500:51000,diff:b.basis==='batch'?500:1000},
@@ -39,7 +39,7 @@ function fakeBooks(){
     if(p.startsWith('/rpc/'))db.calls.push({fn:p.slice(5),body,who:auth.slice(11)});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
-    if(p==='/rpc/handover_info')return json(200,{drawer:'درج تجربة',drawer_id:7,safe:'خزنة تجربة',shift_no:42,since:'2031-01-15T06:00:00Z',sales:12,expected:owner?1234.5:null});
+    if(p==='/rpc/handover_info')return json(200,{drawer:'درج تجربة',drawer_id:7,safe:'خزنة تجربة',shift_no:42,since:'2031-01-15T06:00:00Z',sales:12,keep:50,expected:owner?1234.5:null});
     if(p==='/rpc/cash_handover'){const c=body.p.counted,l=body.p.left;return json(200,{shift_no:42,repeat:false,counted:c,left:l,safe:'خزنة تجربة',expected:owner?1234.5:null,diff:owner?Math.round((c-1234.5)*100)/100:null})}
     if(p==='/rpc/shift_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{drawer:'درج تجربة',rows:body.p.before_id?[]:SHIFTS})}
     if(p==='/rpc/shift_detail')return json(200,{shift:{no:41,start:SHIFTS[1].start,end:SHIFTS[1].end,open:false,opening:0,expected:1234.5,counted:1200,diff:-34.5},
@@ -47,7 +47,8 @@ function fakeBooks(){
       rows:[{day:'2031-01-14',time:'20:00',head:'مبيعات نقدية',note:'',in:500,out:0,by:'كاشير تجربة'},{day:'2031-01-14',time:'21:00',head:'مصروف: كهربا تجربة',note:'فاتورة',in:0,out:65.5,by:'مالك تجربة'}]});
     if(p==='/rpc/fix_shift_count'){const c=body.p.counted;return json(200,{shift_no:41,counted:c,diff:Math.round((c-1234.5)*100)/100,delta:c-1200})}
     if(p==='/rpc/cash_accounts_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,ACCOUNTS)}
-    if(p==='/rpc/cash_categories_list')return json(200,[{id:1,name:'كهربا تجربة',kind:'out',active:true},{id:2,name:'إيراد تجربة',kind:'in',active:true}]);
+    if(p==='/rpc/cash_categories_list')return json(200,[{id:1,name:'كهربا تجربة',kind:'out',active:true,in_pnl:true},{id:2,name:'إيراد تجربة',kind:'in',active:true,in_pnl:false}]);
+    if(p==='/rpc/fiscal_period_now'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{no:27,day:'2031-01-01',time:'00:09'})}
     if(p==='/rpc/save_misc_payment')return json(200,{no:'EX-2031-000001',repeat:false,balance:4934.5});
     if(p==='/rpc/save_misc_receipt')return json(200,{no:'MC-2031-000001',repeat:false,balance:6000});
     if(p==='/rpc/save_cash_category')return json(200,{id:3,name:body.p.name});
@@ -121,7 +122,8 @@ function fakeBooks(){
     assert.equal(await page.textContent('#chSafe'),'خزنة تجربة');assert.equal(await page.textContent('#chShift'),'42');
     assert.match(await page.textContent('.cs-left'),/المبلغ الذى سيبقى بالخزينة/);assert.match(await page.textContent('.cs-big'),/قيمة المبيعات/);
     assert.match(await page.textContent('.cs-star'),/اضغط \* لاظهار شاشة عد النقدية/);
-    assert.equal(await page.inputValue('#chLeft'),'0.00');
+    assert.equal(await page.inputValue('#chLeft'),'50.00','«المبلغ الذى سيبقى بالخزينة» من «اعدادات فلاى»');
+    assert.equal(await page.$eval('#chLeft',e=>e.readOnly),true,'رقم ثابت زي فارما فلاي، مش خانة بتتكتب');
     assert.equal(await focused(page),'chCounted','المؤشر في «قيمة المبيعات»');
     await page.keyboard.press('NumpadMultiply');
     await page.waitForSelector('.sa-pop[data-name="denoms"]');
@@ -138,12 +140,8 @@ function fakeBooks(){
     await page.click('.sa-pop [data-take]');
     assert.equal(await page.inputValue('#chCounted'),'1250.2');
     assert.equal(await focused(page),'chCounted');
-    assert.match(await page.textContent('#chLine'),/هيتسلم لـ «خزنة تجربة»: 1,250\.20 · المتوقع 1,234\.50 · زيادة 15\.70/);
-    await page.fill('#chLeft','50');
-    assert.match(await page.textContent('#chLine'),/هيتسلم لـ «خزنة تجربة»: 1,200\.20/);
+    assert.match(await page.textContent('#chLine'),/هيتسلم لـ «خزنة تجربة»: 1,200\.20 · المتوقع 1,234\.50 · زيادة 15\.70/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-handover-1366.png')});
-    await page.press('#chLeft','Enter');
-    assert.equal(await focused(page),'chCounted','Enter من «سيبقى» لـ «قيمة المبيعات»');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     // نص فارما فلاي، والعجز / الزيادة للمالك والمدير
@@ -155,7 +153,12 @@ function fakeBooks(){
     const h=last('cash_handover').body.p;
     assert.equal(h.counted,1250.2);assert.equal(h.left,50);assert.match(h.client_uuid,/^[0-9a-f-]{36}$/);
     assert.match(await page.textContent('#csMsg'),/استلمت 1,200\.20، وفضل بالخزينة 50\.00 · المتوقع 1,234\.50 · زيادة 15\.70/);
-    assert.equal(await page.inputValue('#chCounted'),'','الخانة فضيت للوردية الجاية');assert.equal(await page.inputValue('#chLeft'),'0.00');
+    assert.equal(await page.inputValue('#chCounted'),'','الخانة فضيت للوردية الجاية');assert.equal(await page.inputValue('#chLeft'),'50.00');
+    // اللي اتعد أقل من اللي بيفضل في الدرج: مايتقفلش
+    await page.fill('#chCounted','20');await page.keyboard.press('Enter');
+    await msg(page,/المبلغ اللي اتعد أقل من «المبلغ الذى سيبقى بالخزينة» 50\.00/);
+    assert.equal(await page.$('.sa-pop[data-name="ask"]'),null);
+    await page.fill('#chCounted','');
     // Escape بيقفل الشباك الصغير بس
     await page.keyboard.press('NumpadMultiply');await page.waitForSelector('.sa-pop[data-name="denoms"]');
     assert.match(await page.textContent('.sa-pop .cs-denhint'),/اضغط \( \* \) لمسح كل المحتويات/);
@@ -436,13 +439,23 @@ function fakeBooks(){
     // ---------------------------------------------------------------- «تعريف مجالات المصروفات و المقبوضات»
     await menu(page,'4.6');
     await page.waitForSelector('#ckRows tr[data-i="1"]');
-    assert.deepEqual(await heads(page,'.cs-grid'),['اسم الحساب','النوع']);
+    assert.deepEqual(await heads(page,'.cs-grid'),['اسم الحساب','النوع','حساب ربح وخسارة']);
     assert.deepEqual(await page.$$eval('#ckRows td:nth-child(2)',t=>t.map(x=>x.textContent)),['حساب دائن (مدفوعات)','حساب مدين (مقبوضات)']);
+    assert.deepEqual(await page.$$eval('#ckRows td:nth-child(3)',t=>t.map(x=>x.textContent)),['✓',''],'«حساب ربح وخسارة» على كل بند');
     await page.keyboard.press('Insert');
     await page.waitForSelector('.sa-pop[data-name="cat"]');
     await page.keyboard.type('نت تجربة');await page.keyboard.press('Enter');
     await msg(page,/اتحفظ «نت تجربة»/);
-    assert.deepEqual(last('save_cash_category').body,{p:{name:'نت تجربة',kind:'out'}});
+    assert.deepEqual(last('save_cash_category').body,{p:{name:'نت تجربة',kind:'out',in_pnl:true}},'الجديد عليه «حساب ربح وخسارة»');
+    await page.click('#ckRows tr[data-i="0"]');await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop[data-name="cat"] [data-pnl]');
+    assert.match(await page.textContent('.sa-pop[data-name="cat"]'),/حساب ربح وخسارة/);
+    assert.equal(await page.isChecked('.sa-pop [data-pnl]'),true);
+    await page.uncheck('.sa-pop [data-pnl]');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cash-cats-pnl-1366.png')});
+    await page.click('.sa-pop [data-ok]');
+    await msg(page,/اتحفظ «كهربا تجربة»/);
+    assert.deepEqual(last('save_cash_category').body,{p:{name:'كهربا تجربة',kind:'out',in_pnl:false,id:1,active:true}},'شيل العلامة');
     await page.click('[data-act="moves"]');
     await page.waitForSelector('.sa-pop[data-name="cmoves"] .cd-rtable');
     assert.match(await page.textContent('.sa-pop .cs-out'),/1 حركة · الإجمالي 400\.00/);
@@ -521,10 +534,14 @@ function fakeBooks(){
     // ---------------------------------------------------------------- «حساب المكسب والخسارة» (Shift+Ctrl+F8)
     await page.keyboard.press('Control+Shift+F8');
     assert.equal(await kind(page),'pnl');
-    await page.click('[data-act="run"]');
+    // زي فارما فلاي: من أول الفترة المالية لحد دلوقتي، وبيحسب على طول من غير «احسب»
     await page.waitForSelector('.pl-result strong');
     assert.equal(await page.textContent('.pl-result strong'),'3,650.00');
-    assert.match(await page.textContent('.pl-title'),/تقرير الأرباح والخسائر من 01\/\d\d\/\d{4} 00:00 - \d\d\/\d\d\/\d{4} 23:59/);
+    assert.equal(await page.inputValue('#plFrom'),'2031-01-01');assert.equal(await page.inputValue('#plFromT'),'00:09');
+    assert.equal(await page.textContent('#plPeriod'),'من أول الفترة المالية 01/01/2031');
+    assert.deepEqual([last('report_pnl').body.p.from,last('report_pnl').body.p.from_time],['2031-01-01','00:09']);
+    assert.match(await page.textContent('.pl-title'),/تقرير الأرباح والخسائر من 01\/01\/2031 00:09 - \d\d\/\d\d\/\d{4} 23:59/);
+    assert.match(await page.textContent('.pl-off'),/بنود مش داخلة في الحساب \(موقوفة أو من غير «حساب ربح وخسارة» في «تعريف المجالات»\): 1/);
     assert.match(await page.textContent('.pl-title'),/آخر فاتورة شرا \(قانون التكلفة\)/);
     assert.deepEqual(await heads(page,'.pl-sales'),['نوع البيع','القيمة','الخصم','الصافى','الخصم %','نوع البيع %']);
     assert.match(await page.textContent('.pl-sales'),/أجلة\s*600\.00[\s\S]*المجموع\s*12,100\.00/);
