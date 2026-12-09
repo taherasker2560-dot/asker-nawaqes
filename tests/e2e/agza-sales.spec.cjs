@@ -145,7 +145,7 @@ function fakeBooks(){
     assert.ok(await page.$('.sa-pop[data-name="exp"]'),'رجع لـ«اختار الصلاحية»');
     await page.keyboard.press('Enter');await pop('early');await page.keyboard.press('KeyY');await noPop();
     let r=await rows();
-    assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.00','01/2028','30.00'],'سطر العلبة بالصلاحية اللي اتختارت');
+    assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.000','01/2028','30.000'],'سطر العلبة بالصلاحية اللي اتختارت (السعر والمجموع بتلات أرقام زي فارما فلاي)');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');   // المؤشر رجع لخانة الكود
     // مربع الصنف زي فارما فلاي: سعر البيع، الكمية الموجودة، له تاريخ صلاحية، الاجزاء، Primary Vendor
     const info=await page.textContent('.sa-info');
@@ -156,7 +156,7 @@ function fakeBooks(){
     await page.keyboard.type('3');await page.keyboard.press('Enter');
     assert.match(await page.textContent('.sa-pop[data-name="parts"] .sa-err'),/القيمة المدخلة اكبر من عدد الأجزاء: هذا الصنف يحتوى على 3 جزء بالعبوة/);
     await page.keyboard.type('2');await page.keyboard.press('Enter');await noPop();
-    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00']);
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.000']);
     await totalIs('20.00');
     // «بالقيمة» بتتكتب (بيع بمبلغ زي فارما فلاي): 45 جنيه = علبة (30) + شريط (10) = 40، و5 جنيه أقل من الشريط
     await page.keyboard.press('NumpadAdd');await pop('parts');
@@ -168,9 +168,9 @@ function fakeBooks(){
     await page.fill('.sa-pop[data-name="parts"] [data-v]','45');
     assert.deepEqual([await page.inputValue('[data-q]'),await page.inputValue('[data-w]')],['1','1']);
     await page.keyboard.press('Enter');await noPop();
-    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['1','1','40.00']);
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['1','1','40.000']);
     await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.type('2');await page.keyboard.press('ArrowDown');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();
-    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.00'],'ورجعت شريطين');
+    r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.000'],'ورجعت شريطين');
 
     // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
     await code('demo');await pop('search');
@@ -184,12 +184,12 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');
     await pop('price');await page.keyboard.type('12.5');await page.keyboard.press('Enter');await noPop();
     assert.match(await page.textContent('.sa-info'),/مفيش رصيد: هيتباع من غير رصيد/);
-    await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.50','12.50']);
+    await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.500','12.500']);
 
     // / : مبيعات غير مكودة على «أصناف متنوعة» (الكود 1)
     await page.keyboard.press('NumpadDivide');await pop('uncoded');
     await page.keyboard.type('7.5');await page.keyboard.press('Enter');await noPop();
-    await nRows(3);r=await rows();assert.deepEqual([r[2][1],r[2][9]],['1','7.50']);
+    await nRows(3);r=await rows();assert.deepEqual([r[2][1],r[2][9]],['1','7.500']);
     await totalIs('40.00');
 
     // شكل فارما فلاي (طلبه 2026-12-08): الجدول من الشمال لليمين (م على الشمال والمجموع على اليمين)، مربع الصنف على الشمال والإجمالي
@@ -480,7 +480,7 @@ function fakeBooks(){
     await pg2.keyboard.press('Enter');await noPop2();
     await pg2.waitForFunction(()=>{const r=document.querySelector('.sa-rows tr');return r&&r.children[1].textContent==='203'});
     // السعر من الدفتر وقت التبديل (11.00: اتغيّر فوق في الكارت)، مش من قايمة البدايل
-    let r2=await rows2();assert.deepEqual([r2.length,r2[0][3],r2[0][9]],[1,'1','11.00']);
+    let r2=await rows2();assert.deepEqual([r2.length,r2[0][3],r2[0][9]],[1,'1','11.000']);
     await msg2(/اتبدّل «DEMOFLU 20 TAB» بـ «DEMOSYRUP 100ML»/);
     // الصلاحيات: الخصم، الآجل، الإلغاء، حذف صنف، و«حفظ للإسترجاع»؛ والنقدي مسموح
     await pg2.keyboard.press('F2');await msg2(/غير مصرح لك بعمل خصم/);assert.equal(await pg2.$('.sa-pop'),null);
