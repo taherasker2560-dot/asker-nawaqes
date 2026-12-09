@@ -1060,7 +1060,7 @@ drop view pnl_v;
 
 -- «تحويل بضائع بين المخازن» (Shift+F12): نفس التشغيلة بتتنقل بصلاحيتها (والمنتهية كمان)، والكمية مش أكتر من الموجود فيها
 insert into ph.locations (branch_id, name, kind) values (1, 'مخزن انتظار تجربة', 'main'), (1, 'هالك تجربة', 'damaged');
-insert into ph.items (id, name_en, pack_parts, public_price) values (700, 'DEMO MOVE CAP', 2, 40), (701, 'DEMO MINUS DROP', 1, 25);
+insert into ph.items (id, name_en, pack_parts, public_price) values (700, 'DEMO MOVE CAP', 2, 40), (701, 'DEMO MINUS DROP', 1, 25), (702, 'DEMO STORE BUY', 1, 25);
 create temp table mv_t as
   select (select id from ph.locations where name = 'مخزن انتظار تجربة') as w, (select id from ph.locations where name = 'هالك تجربة') as d,
          (select id from ph.locations where is_default_sale) as m;
@@ -1070,6 +1070,18 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select ph.post_opening_stock((select w from mv_t), jsonb_build_array(
   jsonb_build_object('item_id', 700, 'packs', 5, 'expiry', '2030-03-28', 'unit_cost', 15),
   jsonb_build_object('item_id', 700, 'packs', 2, 'expiry', current_date - 40, 'unit_cost', 15)));
+-- «المخزن» في فاتورة الشرا زي فارما فلاي (2026-12-09): الفاتورة والبضاعة على المخزن المختار
+select set_config('tst.pst', ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000077',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-STORE', 'location_id', (select w from mv_t),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 3)))) ->> 'purchase_id', false);
+select tst.eq((select concat_ws(' / ', v.location_id = (select w from mv_t),
+                 (select sum(sb.qty_units) from ph.stock_balances sb join ph.purchase_invoice_lines l on l.batch_id = sb.batch_id
+                  where l.invoice_id = v.id and sb.location_id = (select w from mv_t)))
+               from ph.purchase_invoices v where v.id = current_setting('tst.pst')::bigint),
+              't / 3.00', 'فاتورة شرا على «مخزن انتظار تجربة»: الفاتورة والرصيد هناك');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000078',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-STORE2', 'location_id', 32000,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 1))))$$, 'اختار المخزن', 'مخزن مش موجود مرفوض');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(ph.transfer_item('700', (select w from mv_t)), null::jsonb, 'الكاشير مايشوفش شاشة التحويل');
 select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from mv_t), 'to', (select m from mv_t),
