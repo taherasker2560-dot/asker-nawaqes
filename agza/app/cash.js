@@ -1041,22 +1041,44 @@
   function openCats(u) {
     ui = u;
     if (!boss()) { denied('تعريف مجالات المصروفات و المقبوضات', 'للمالك والمدير'); return; }
-    const st = { all: [], sel: 0 };
+    const st = { all: [], sel: 0, edit: null, busy: false };
+    // زي فارما فلاي (frmCashAccountsOthers): الجدول، وتحته «اسم الحساب» والنوع (اختيار من اتنين) و«حساب ربح وخسارة» في نفس الشاشة،
+    // و«اضافة» / «تعديل» / «حفظ» على الجنب (من غير شباك)
     const body = shell('تعريف مجالات المصروفات و المقبوضات', 'cash-cats',
-      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th><th>حساب ربح وخسارة</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
+      '<div class="cd-main"><div class="ck-left"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th><th>حساب ربح وخسارة</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
+        '<div class="ck-form"><p class="tl-sub" id="ckMode">بند جديد</p>' +
+          '<label class="sa-f"><span>اسم الحساب</span><input id="ckName" maxlength="60" dir="auto" autocomplete="off"></label>' +
+          '<div class="ck-kinds" role="radiogroup" aria-label="النوع"><label class="it-chk"><input type="radio" name="ckKind" value="out" checked> ' + CATKIND.out + '</label>' +
+            '<label class="it-chk"><input type="radio" name="ckKind" value="in"> ' + CATKIND.in + '</label></div>' +
+          // «حساب ربح وخسارة» زي فارما فلاي: البند بيدخل في «حساب المكسب والخسارة» (الجديد عليه العلامة)
+          '<div class="ck-checks"><label class="it-chk"><input type="checkbox" id="ckPnl" checked> حساب ربح وخسارة</label>' +
+            '<label class="it-chk" id="ckActiveRow" hidden><input type="checkbox" id="ckActive" checked> شغال</label></div></div></div>' +
         '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">اضافة <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل <kbd>Enter</kbd></button>' +
+          '<button type="button" class="it-btn" data-act="save">حفظ <kbd>F10</kbd></button>' +
           '<button type="button" class="it-btn" data-act="moves">الحركة</button><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>' +
       '<p class="cs-sub" id="ckN"></p>');
-    const tb = $q('#ckRows');
+    const tb = $q('#ckRows'), name = $q('#ckName');
     const draw = () => {
       const l = st.all;
       st.sel = Math.min(st.sel, Math.max(0, l.length - 1));
       $q('#ckN').textContent = 'عدد البنود: ' + l.length;
-      tb.innerHTML = l.length ? l.map((c, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (c.active ? '' : ' off') + '"><td dir="auto">' + esc(c.name) +
+      tb.innerHTML = l.length ? l.map((c, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (c.active ? '' : ' off') + (st.edit && st.edit.id === c.id ? ' ck-on' : '') + '"><td dir="auto">' + esc(c.name) +
         (c.active ? '' : ' <span class="cs-tag">موقوف</span>') + '</td><td>' + (CATKIND[c.kind] || c.kind) + '</td><td class="ck-pnl">' + (c.in_pnl === false ? '' : '✓') + '</td></tr>').join('')
-        : '<tr><td colspan="3" class="ag-muted">مفيش بنود: «اضافة» يعمل واحد</td></tr>';
+        : '<tr><td colspan="3" class="ag-muted">مفيش بنود: اكتب الاسم تحت و«حفظ»</td></tr>';
       const on = tb.querySelector('tr.sel');
       if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    // الخانات تحت: بند جديد (c = null) أو البند اللي بيتعدل
+    const fill = (c) => {
+      st.edit = c || null;
+      $q('#ckMode').textContent = c ? 'تعديل: ' + c.name : 'بند جديد';
+      name.value = c ? c.name : '';
+      const k = c ? c.kind : 'out';
+      Array.prototype.forEach.call(body.querySelectorAll('input[name="ckKind"]'), (r) => { r.checked = r.value === k; });
+      $q('#ckPnl').checked = !c || c.in_pnl !== false;
+      $q('#ckActiveRow').hidden = !c;
+      $q('#ckActive').checked = !c || !!c.active;
+      draw();
     };
     const load = (focusId) => rpc('cash_categories_list').then((r) => {
       if (kindNow() !== 'cash-cats') return;
@@ -1064,24 +1086,21 @@
       if (focusId != null) { const i = st.all.findIndex((c) => String(c.id) === String(focusId)); if (i >= 0) st.sel = i; }
       draw();
     }).catch(fail);
-    const edit = (c) => {
-      const p = popup('cat', c ? 'تعديل' : 'اضافة',
-        '<label class="sa-f"><span>اسم الحساب</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(c ? c.name : '') + '"></label>' +
-        '<label class="sa-f"><span>النوع</span><select data-kind class="cs-sel"><option value="out">' + CATKIND.out + '</option><option value="in">' + CATKIND.in + '</option></select></label>' +
-        // «حساب ربح وخسارة» زي فارما فلاي: البند بيدخل في «حساب المكسب والخسارة» (الجديد عليه العلامة)
-        '<label class="it-chk"><input type="checkbox" data-pnl' + (!c || c.in_pnl !== false ? ' checked' : '') + '> حساب ربح وخسارة</label>' +
-        (c ? '<label class="it-chk"><input type="checkbox" data-active' + (c.active ? ' checked' : '') + '> شغال</label>' : '') +
-        '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
-      p.back = tb;
-      p.q('[data-kind]').value = c ? c.kind : 'out';
-      const ok = () => {
-        const b = { name: p.q('[data-name]').value.trim(), kind: p.q('[data-kind]').value, in_pnl: p.q('[data-pnl]').checked };
-        if (c) { b.id = c.id; b.active = p.q('[data-active]').checked; }
-        rpc('save_cash_category', { p: b }).then((r) => { close(p); flash('اتحفظ «' + r.name + '»'); load(r.id); }).catch((e) => p.err(e.message));
-      };
-      p.q('[data-ok]').onclick = ok;
-      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input, select')) { ok(); return true; } return false; };
-      p.q('[data-name]').focus();
+    const edit = (c) => { fill(c); name.focus(); name.select(); };
+    const save = () => {
+      if (st.busy) return;
+      const kind = (body.querySelector('input[name="ckKind"]:checked') || {}).value || 'out';
+      const b = { name: name.value.trim(), kind: kind, in_pnl: $q('#ckPnl').checked };
+      if (st.edit) { b.id = st.edit.id; b.active = $q('#ckActive').checked; }
+      st.busy = true;
+      rpc('save_cash_category', { p: b }).then((r) => {
+        st.busy = false;
+        if (kindNow() !== 'cash-cats') return;
+        flash('اتحفظ «' + r.name + '»');
+        fill(null);
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // الأسهم ترجع للجدول
+        load(r.id);
+      }).catch((e) => { st.busy = false; fail(e); name.focus(); });
     };
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-pop')) return;
@@ -1090,19 +1109,22 @@
       const b = e.target.closest('[data-act]');
       if (!b) return;
       const a = b.getAttribute('data-act'), c = st.all[st.sel];
-      b.blur();
       if (a === 'new') edit(null);
       else if (a === 'edit' && c) edit(c);
+      else if (a === 'save') save();
       else if (a === 'moves' && c) catMoves(c.name, { category_id: c.id }, tb);
     });
     tb.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-i]'); if (tr) { st.sel = Number(tr.getAttribute('data-i')); const c = st.all[st.sel]; if (c) edit(c); } });
     keyFor = (e) => {
-      const l = st.all, step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      const l = st.all, inForm = !!(e.target.closest && e.target.closest('.ck-form')), step = inForm ? 0 : { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (step && l.length) { st.sel = Math.max(0, Math.min(l.length - 1, st.sel + step)); draw(); return true; }
       if (e.key === 'Insert') { edit(null); return true; }
+      if (e.key === 'F10') { save(); return true; }
+      if (e.key === 'Enter' && inForm) { save(); return true; }
       if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) edit(l[st.sel]); return true; }
       return false;
     };
+    fill(null);
     load();
   }
 

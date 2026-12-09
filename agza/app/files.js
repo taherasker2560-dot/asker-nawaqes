@@ -527,10 +527,11 @@
       (d ? '<p class="' + (/^فشل/.test(d.result || '') ? 'ag-err' : 'ag-ok') + '">آخر نسخة (' + t(d.done_at) + '): ' + esc(d.result) + '</p>' : '<p class="ag-muted">لسه مفيش نسخة اتعملت من أجزا.</p>');
   }
   function settings(u) {
-    const TABS = [['main', 'بيانات المنشأة'], ['more', 'تابع بيانات المنشأة'], ['backup', 'خيارات النسخ الاحتياطية'], ['run', 'خيارات التشغيل'], ['lang', 'خيارات اللغة'], ['print', 'خيارات الطباعة']];
+    // الصفحات قايمة على الجنب بترتيب فارما فلاي: خيارات التشغيل، بيانات المنشأة، تابع، النسخ، الطباعة، اللغة (بتفتح على «بيانات المنشأة» زي الأول)
+    const TABS = [['run', 'خيارات التشغيل'], ['main', 'بيانات المنشأة'], ['more', 'تابع بيانات المنشأة'], ['backup', 'خيارات النسخ الاحتياطية'], ['print', 'خيارات الطباعة'], ['lang', 'خيارات اللغة']];
     const my = openScreen(u, 'settings', 'اعدادات فلاى',
-      '<div class="fl fl-settings"><div class="cd-tabs fl-stabs" role="tablist">' + TABS.map((t, i) => '<button type="button" role="tab" data-st="' + t[0] + '"' + (i ? '' : ' class="on"') + '>' + t[1] + '</button>').join('') + '</div>' +
-      '<div class="fl-panes"><p class="sc-empty">بجيب الإعدادات…</p></div>' +
+      '<div class="fl fl-settings"><div class="fl-sbody"><div class="cd-tabs fl-stabs" role="tablist" aria-orientation="vertical">' + TABS.map((t) => '<button type="button" role="tab" data-st="' + t[0] + '"' + (t[0] === 'main' ? ' class="on"' : '') + '>' + t[1] + '</button>').join('') + '</div>' +
+      '<div class="fl-panes"><p class="sc-empty">بجيب الإعدادات…</p></div></div>' +
       '<div class="tl-acts">' + btn('save', 'حفظ و خروج <kbd>F10</kbd>') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
     if (!my) return;
     my.pane = 'main';
