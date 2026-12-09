@@ -140,7 +140,7 @@ function fakeBooks(){
     await page.click('[data-act="exit"]');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
     await askHas(/^طباعة الملصقات؟$/);await page.keyboard.press('KeyN');await page.waitForSelector('.lb-grid tr[data-i="0"]');
     await page.click('[data-act="empty"]');await askHas(/متأكد من حذف كل الملصقات الموجودة فى الحقيبة/);await page.keyboard.press('KeyY');
-    await msgHas(/الحقيبة اتفضّت/);assert.match(await txt('.lb-grid tbody'),/الحقيبة فاضية/);assert.deepEqual(db.clears.at(-1),null);
+    await msgHas(/الحقيبة اتفضّت/);await page.waitForFunction(()=>/الحقيبة فاضية/.test((document.querySelector('.lb-grid tbody')||{}).textContent||''));   // الجدول بيتملي بعد ما الداتا ترجعassert.deepEqual(db.clears.at(-1),null);
     await page.keyboard.press('Escape');await page.waitForSelector('.ag-lbl',{state:'detached'});   // فاضية: من غير سؤال
 
     // الموبايل (412): الشباك مايعديش العرض
