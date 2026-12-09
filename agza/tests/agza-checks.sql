@@ -786,7 +786,7 @@ select tst.eq((select count(*) from jsonb_array_elements(ph.report_items() -> 'r
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["adjust"]}') -> 'rows') x
                where x ->> 'op' like 'تعديل المخزون%' and (x ->> 'code')::bigint = 500) >= 3, true, 'حركة الأصناف: تعديلات المخزون');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["waste"]}') -> 'rows') x
-               where x ->> 'op' = 'خصم تحت بند هادر'), 1::bigint, 'والهالك لوحده');
+               where x ->> 'op' = 'خصم كميات الهادر'), 1::bigint, 'والهالك لوحده («خصم كميات الهادر» زي فارما فلاي)');
 select tst.eq((ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","exchange","other"],"item_id":600}') #>> '{rows,0,balance_packs}')::numeric,
               (select units600 from rp_t), 'الرصيد بعد آخر حركة = رصيد الصنف دلوقتي');
 select tst.fails($$select ph.report_moves('{"kinds":[]}')$$, 'نوع حركة', 'من غير أنواع');
@@ -800,7 +800,12 @@ select tst.eq((select concat_ws(' / ', x ->> 15, x ->> 16 like '%6220000000017%'
               'true / t', 'له تاريخ صلاحية، وباركوده');
 select tst.eq(ph.move_kind('exchange', null, null), 'exchange', 'حركة التبادل نوع لوحده');
 select tst.eq((select string_agg(distinct x ->> 'op', ' / ') from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["exchange"],"item_id":600}') -> 'rows') x),
-              'تبادل بضائع - استلام / تبادل بضائع - صرف', 'حركة التبادل لوحدها: استلام وصرف');
+              'تبادل بضائع - استقبال / تبادل بضائع - صرف', 'حركة التبادل لوحدها: استقبال وصرف (كلام فارما فلاي)');
+select tst.eq(concat_ws(' | ', ph.move_op('transfer', null, null, -2), ph.move_op('transfer', null, null, 2), ph.move_op('opening', null, null, 5),
+                        ph.move_op('adjust', 'other', null, -1), ph.move_op('sale_return', null, null, 1)),
+              'تحويل بضائع بين المخازن - خروج | تحويل بضائع بين المخازن - دخول | رصيد بداية الفترة | تعديل المخزون - نقصان | مرتجع مبيعات',
+              'أسامي العمليات زي فارما فلاي');
+select tst.eq((select bool_and(x ? 'op') and count(*) > 0 from jsonb_array_elements(ph.item_moves(600)) x), true, 'وكارت الصنف بياخد نفس الأسامي');
 select tst.eq((select bool_and(x ? 'store_packs' and x ? 'seller')
                from jsonb_array_elements(ph.report_moves((select p from rp_all) || '{"kinds":["sales","purchases","counts","adjust","waste","transfers","exchange","other"]}') -> 'rows') x),
               true, 'حركة الأصناف: «الرصيد الجديد للمخزن» و«اسم البائع»');
