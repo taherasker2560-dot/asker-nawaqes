@@ -154,6 +154,7 @@
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyY') { closeCalc(); stop(); }
       return;   // باقي اختصارات البرنامج شغالة عادي
     }
+    if (e.key === 'F2' && !e.shiftKey) { closeCalc(); stop(); return; }   // F2 تاني وهي متعلّمة بيقفلها (زي Ctrl+Y)
     const k = ascii(e.key);
     if (/^[0-9]$/.test(k) || k === '.' || k === '+' || k === '-' || k === '*' || k === '/' || k === '%' || k === '(' || k === ')') press(k);
     else if (k === '×' || k === 'x' || k === 'X') press('*');

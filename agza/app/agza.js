@@ -18,7 +18,7 @@
       ['اعدادات فلاى', '', 5, 'settings'], ['برنامج المستخدمين', '', 5, 'users'],
       { name: 'الموظفين', sub: [['كروت الموظفين', '', 5, 'employees'], ['أنواع الوظائف', '', 5, 'jobtypes'], ['كروت مندوبين التوصيل', '', 5, 'delivery']] },
       ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', 'Shift+F9', 5, 'backup'], '-',
-      ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', '', 0, 'logout']] },
+      ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', 'Ctrl+Q', 0, 'logout']] },
     { name: 'الأصناف', items: [
       ['برنامج تعريف الأصناف', 'Ctrl+I', 3, 'items'],
       { name: 'مجموعات التصنيف', sub: [['الأساسي', '', 3, 'cat-main'], ['الفرعي', '', 3, 'cat-sub'], ['بدائل الأصناف', '', 3, 'sci']] },
@@ -326,7 +326,8 @@
     var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
     if (screen) { closeMenus(); screen(uiFor()); return; }
     if (it[2] === 0) {
-      if (it[3] === 'logout' || it[3] === 'switch') { logout(it[3] === 'switch' ? 'ادخل باسم المستخدم التاني' : ''); return; }
+      if (it[3] === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
+      if (it[3] === 'logout') { openExit(); return; }
       if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
       if (it[3] === 'update') { openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
       if (it[3] === 'keys') { openKeys(); return; }
@@ -353,6 +354,7 @@
     MENUS.forEach(function (m) {
       flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) rows.push('<tr data-run="' + esc(it[1]) + '"><td dir="ltr"><kbd>' + esc(it[1]) + '</kbd></td><td>' + esc(it[0]) + '</td><td class="ag-muted">' + esc(m.name) + '</td></tr>'); });
     });
+    if (keys['ctrl+y'] && allowed(keys['ctrl+y'])) rows.push('<tr data-run="Ctrl+Y"><td dir="ltr"><kbd>F2</kbd></td><td>الآلة الحاسبة (برّه الكاشير)</td><td class="ag-muted">أدوات</td></tr>');
     openWindow('مفاتيح البرنامج الهامة', '<div class="ag-about"><table class="ag-table ag-keys"><thead><tr><th>المفتاح</th><th>الشاشة</th><th>القايمة</th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="3" class="ag-muted">مفيش اختصارات</td></tr>') + '</tbody></table></div>', 'keys');
     $('windows').querySelector('.ag-keys').addEventListener('click', function (e) {
@@ -362,6 +364,52 @@
       var it = keys[(p.indexOf('ctrl') >= 0 ? 'ctrl+' : '') + (p.indexOf('shift') >= 0 ? 'shift+' : '') + (p.indexOf('alt') >= 0 ? 'alt+' : '') + k];
       if (it) run(it);
     });
+  }
+  // «الخروج» (Ctrl+Q) زي شباك فارما فلاي «الخروج من فلاى»: رجــوع / خروج / نسخة احتياطية كاملة قبل الخروج (للي مسموحله بالنسخ).
+  // «نسخة + اغلاق الويندوز» مش هنا: البرنامج في المتصفح مايقفلش الجهاز. Esc = رجوع، والأسهم بين الأزرار.
+  function openExit() {
+    if (document.querySelector('.ag-exit')) return;
+    closeMenus();
+    var bk = flat([].concat.apply([], MENUS.map(function (m) { return m.items; })), []).filter(function (it) { return it[3] === 'backup'; })[0];
+    var back = document.activeElement;
+    var sh = document.createElement('div');
+    sh.className = 'sa-shade ag-exit';
+    sh.innerHTML = '<div class="sa-pop" role="dialog" aria-label="الخروج من أجزا"><div class="sa-popbar"><b>الخروج من أجزا</b></div><div class="sa-in">' +
+      '<div class="sa-acts ag-exit-acts"><button type="button" class="it-btn" data-x="out">خروج</button>' +
+      (bk && allowed(bk) ? '<button type="button" class="it-btn" data-x="backup">عمل نسخة احتياطية كاملة قبل الخروج</button>' : '') +
+      '<button type="button" class="it-btn it-soft" data-x="back">رجــوع</button></div><p class="ag-exit-msg" role="status"></p></div></div>';
+    document.body.appendChild(sh);
+    var btns = Array.prototype.slice.call(sh.querySelectorAll('button')), msg = sh.querySelector('.ag-exit-msg');
+    function done() { sh.remove(); if (back && back.focus && document.contains(back)) back.focus(); }
+    sh.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-x]');
+      if (!b || b.disabled) return;
+      var x = b.getAttribute('data-x');
+      if (x === 'back') { done(); return; }
+      if (x === 'out') { sh.remove(); logout(''); return; }
+      btns.forEach(function (o) { o.disabled = true; });
+      msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'بيطلب النسخة الاحتياطية…';
+      call('/rpc/request_refresh', { method: 'POST', body: { p_kind: 'backup' } }).then(function () {
+        sh.remove(); logout('اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين');
+      }).catch(function (er) {
+        btns.forEach(function (o) { o.disabled = false; });
+        msg.className = 'ag-exit-msg ag-err'; msg.textContent = er.message === '401' ? '' : er.message;
+      });
+    });
+    sh.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done(); return; }
+      if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+        e.preventDefault();
+        var on = btns.filter(function (o) { return !o.disabled; }), i = on.indexOf(document.activeElement);
+        var fwd = e.key === 'ArrowLeft' || e.key === 'ArrowDown';   // RTL: الشمال = اللي بعده
+        if (on.length) on[i < 0 ? 0 : (i + (fwd ? 1 : on.length - 1)) % on.length].focus();
+        return;
+      }
+      if (e.key === 'Tab') return;
+      if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault();   // مفيش اختصار تاني يشتغل والشباك مفتوح
+    });
+    btns[0].focus();
   }
   // «رقم الإصدار» في «عن البرنامج»: أحدث علامة نسخة في ملفات الشاشة (بتتغيّر مع كل تحديث للبرنامج)
   function version() {
@@ -499,6 +547,15 @@
       i = i < 0 ? 0 : (i + (k === 'arrowdown' ? 1 : list.length - 1)) % list.length;
       if (list[i]) list[i].focus();
     }
+  });
+
+  // F2 = «الآلة الحاسبة» زي «مفاتيح البرنامج الهامة» في فارما فلاي: برّه أي شاشة بتستعمل F2 (الكاشير = الخصم، الأصناف = البحث …).
+  // على window عشان يشتغل بعد مفاتيح الشاشة المفتوحة: لو الشاشة خدت F2 (preventDefault) مايتفتحش
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'F2' || e.ctrlKey || e.shiftKey || e.altKey || e.defaultPrevented || $('app').classList.contains('hidden') || document.querySelector('.ag-exit')) return;
+    var it = keys['ctrl+y'];
+    if (!it || !allowed(it)) return;
+    e.preventDefault(); closeMenus(); run(it);
   });
 
   // ------------------------------------------------------------------ البداية

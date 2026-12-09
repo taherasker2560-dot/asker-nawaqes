@@ -68,6 +68,9 @@ function fakeBooks(){
 
     const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
+    // F2 في الشاشة الرئيسية (مفيش شاشة مفتوحة) = الآلة الحاسبة، وF2 تاني وهي متعلّمة بيقفلها
+    await page.keyboard.press('F2');await page.waitForSelector('.ca');
+    await page.keyboard.press('F2');await page.waitForSelector('.ca',{state:'detached'});
     // النهارده بساعة القاهرة زي الصفحة (الـCI على UTC)
     const today=await page.evaluate(()=>{const d=new Date(),p=x=>(x<10?'0':'')+x;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())});
     await menu(page,'عرض أسعار');
@@ -154,6 +157,8 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyY');await page.waitForSelector('.ca');await page.keyboard.press('Escape');
     await page.waitForSelector('.ca',{state:'detached'});
     assert.equal(await page.$$eval('.ag-win[data-kind="quotes"]',w=>w.length),1,'Esc قفل الآلة بس');
+    // F2 = «الآلة الحاسبة» برّه الشاشات اللي بتستعمل F2: في عرض الأسعار F2 = الخصم، فمابتفتحش
+    await page.keyboard.press('F2');await page.waitForTimeout(150);assert.equal(await page.$('.ca'),null,'F2 في عرض الأسعار = الخصم');
 
     // «مبيعات توصيل لم تسلم»: رسالة فارما فلاي، والشاشة اللي تحتها مابتتقفلش
     await page.keyboard.press('Control+KeyE');
