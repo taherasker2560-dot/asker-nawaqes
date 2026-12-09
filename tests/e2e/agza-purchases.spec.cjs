@@ -149,9 +149,18 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-total strong'),'45.00');
     assert.match(await page.textContent('.sa-sub'),/القيمة البيعية 60\.00 · نسبة الربح 25\.00%/);
 
-    // الفاتورة بتفضل لو الصفحة اتقفلت
+    // الصفحة اتقفلت قبل الحفظ: الفاتورة بتتشال على جنب وفارما فلاي بيسأل عليها. «لا» ← «هل تريد حذف الفواتير الغير مكتملة؟» ← «لا» = بتفضل
     await page.reload();await page.waitForSelector('#app:not(.hidden)');
-    await page.keyboard.press('Control+KeyP');await nRows(1);await focusIs('#puCode');
+    await page.keyboard.press('Control+KeyP');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح، هل تريد تحميل هذه الفواتير؟/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>/هل تريد حذف الفواتير الغير مكتملة؟/.test((document.querySelector('.sa-pop[data-name="ask"]')||{}).textContent||''));
+    await page.keyboard.press('KeyN');await noPop();await nRows(0);
+    // تاني مرة الشاشة تتفتح بتسأل تاني: «نعم» ← «اختار فاتورة مشتريات للتحميل» ← Enter «تحميل»
+    await page.click('.ag-close');await page.waitForFunction(()=>!document.querySelector('.ag-win'));
+    await page.keyboard.press('Control+KeyP');await pop('ask');await page.keyboard.press('Enter');await pop('aside');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="aside"] tbody tr td',t=>t.map(x=>x.textContent)),['T-100',cairoDay().split('-').reverse().join('/'),'مخزن تجربة','1','45.00']);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-aside-1366.png')})}
+    await page.keyboard.press('Enter');await noPop();await nRows(1);await focusIs('#puCode');
     assert.equal(await page.inputValue('#puDoc'),'T-100');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
 
     // «المخزن» في فاتورة الشرا زي فارما فلاي: الافتراضي مختار، ونختار مخزن تاني

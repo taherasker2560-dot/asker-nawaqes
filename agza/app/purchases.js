@@ -6,7 +6,9 @@
    المفاتيح وخانة الكود فاضية: + نفس الصنف اللي فات، − إشعار (يرجع السطر للمورد على نفس الفاتورة، والسطر بيتعلّم)، Delete حذف سطر،
    I سعر الصنف (السعر الجديد بيتكتب في الكارت مع الفاتورة)، U جرد الصنف، Esc «انهاء» (اجمالي قيمة الفاتورة: حفظ / عدم الحفظ / رجوع)،
    Shift+X إلغاء الفاتورة، F3 «بحث» عن فاتورة محفوظة بكودها (وتتفتح بسطورها و«طباعة الفاتورة»). دبل كليك على سطر أو Home على السطر المختار = تعديله (زي فارما فلاي: Home للكود وEnter يعيد السطر). الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
-   الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). */
+   الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين).
+   فاتورة الشرا اللي الصفحة اتقفلت عليها قبل الحفظ بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي (PurchaseInvoiceAutoSave):
+   «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟». */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -93,7 +95,10 @@
     try { b = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { b = null; }
     const ok = (x) => (x && Array.isArray(x.lines) && x.uuid ? Object.assign(newDraft(x), x) : newDraft());
     booksUser = user();
-    return { buy: ok(b && b.buy), back: ok(b && b.back) };
+    // «فواتير شراء لم يتم حفظها» (فارما فلاي PurchaseInvoiceAutoSave): الفواتير اللي اتشالت على جنب
+    const aside = (b && Array.isArray(b.aside) ? b.aside : []).filter((x) => x && Array.isArray(x.lines) && x.lines.length && x.uuid)
+      .map((x) => Object.assign(newDraft(x, 'buy'), x));
+    return { buy: ok(b && b.buy), back: ok(b && b.back), aside };
   }
   function keep() { try { localStorage.setItem(lsKey(), JSON.stringify(books)); } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ } }
   const draft = () => books[kind];
@@ -139,7 +144,11 @@
   }
   function open(k) {
     kind = k;
-    if (!books || booksUser !== user()) books = loadBooks();
+    if (!books || booksUser !== user()) {
+      books = loadBooks();
+      // الصفحة اتقفلت والفاتورة لسه ماتحفظتش: بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي
+      if (books.buy.lines.length) { books.aside.push(books.buy); books.buy = newDraft(books.buy, 'buy'); keep(); }
+    }
     pops = []; sel = -1; entry = null;
     ui.openWindow(k === 'back' ? 'مرتجع مشتريات' : 'فواتير مشتريات', html(), k === 'back' ? 'preturns' : 'purchases');
     const body = ui.body();
@@ -165,6 +174,7 @@
     focusSel(d.sup ? codeBox() : $q('#puDoc'));
     // الفاتورة اللي فضلت مفتوحة من قبل: أسعارها من الكارت دلوقتي
     if (d.lines.length) refresh(d).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة المفتوحة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
+    if (k === 'buy' && books.aside.length && allowed()) offerAside();
   }
   async function loadLocs() {
     try { if (!locs) locs = await ui.call('/locations?select=id,name,is_default_sale&order=id'); } catch (e) { locs = null; flash(e.message, true); return; }
@@ -853,6 +863,57 @@
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry(); focusSel($q('#puDoc'));
     });
+  }
+
+  // «فواتير شراء لم يتم حفظها» زي فارما فلاي: «نعم» = «اختار فاتورة مشتريات للتحميل»، «لا» = «هل تريد حذف الفواتير الغير مكتملة؟» (الافتراضي «لا»)
+  function offerAside() {
+    ask('تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح، هل تريد تحميل هذه الفواتير؟', openAside,
+      () => ask('هل تريد حذف الفواتير الغير مكتملة؟', () => { books.aside = []; keep(); flash('اتمسحت الفواتير الغير مكتملة'); }), true);
+  }
+  function openAside() {
+    if (!books.aside.length || !isMine()) return null;
+    let at = 0;
+    const rowsHtml = () => books.aside.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.doc || '—') + '</td><td dir="ltr">' + dmy(x.day) + '</td>' +
+      '<td dir="auto">' + esc(x.sup ? x.sup.name : '—') + '</td><td dir="ltr">' + x.lines.length + '</td><td dir="ltr">' + n2(sumC(x)) + '</td></tr>').join('');
+    const p = popup('aside', 'اختار فاتورة مشتريات للتحميل',
+      '<div class="sa-list"><table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th></tr></thead><tbody>' + rowsHtml() + '</tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter تحميل · Delete حذف · Esc خروج</span><button type="button" class="it-btn" data-load>تحميل</button>' +
+      '<button type="button" class="it-btn it-soft" data-drop>حذف</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const body = p.q('tbody');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    // «تحميل»: الفاتورة على الشاشة (واللي كانت عليها وفيها سطور بتتشال مكانها)
+    const take = (i) => {
+      const x = books.aside[i]; if (!x) return;
+      const cur = books.buy;
+      books.aside.splice(i, 1);
+      if (cur.lines.length) books.aside.push(cur);
+      books.buy = x; keep(); close(p);
+      entry = null; sel = -1;
+      $q('#puDoc').value = x.doc; $q('#puDay').value = dmy(x.day); $q('#puSup').value = x.sup ? (x.sup.no || x.sup.id) : '';
+      loadLocs(); render(); renderEntry(); focusSel(x.sup ? codeBox() : $q('#puDoc'));
+      refresh(x).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
+    };
+    const drop = (i) => {
+      if (!books.aside[i]) return;
+      ask('متأكد من حذف الفاتورة دي؟', () => {
+        books.aside.splice(i, 1); keep();
+        if (!books.aside.length) { close(p); flash('اتمسحت الفواتير الغير مكتملة'); return; }
+        body.innerHTML = rowsHtml(); at = clamp(at, 0, books.aside.length - 1); mark();
+      });
+    };
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.q('[data-load]').onclick = () => take(at);
+    p.q('[data-drop]').onclick = () => drop(at);
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, books.aside.length - 1); mark(); return true; }
+      if (c === 'Enter') { take(at); return true; }
+      if (c === 'Delete') { drop(at); return true; }
+      return false;
+    };
+    mark();
+    return p;
   }
 
   // ------------------------------------------------------------------ «انهاء»: اجمالي قيمة الفاتورة، وحفظ / عدم الحفظ / رجوع
