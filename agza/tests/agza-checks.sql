@@ -663,6 +663,21 @@ select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ال�
 select tst.eq(jsonb_array_length(ph.note_save('shift', null, 'مذكرة كاشير') -> 'list'), 1, 'الكاشير يضيف مذكرة');
 select tst.eq(ph.task_add('مهمة كاشير') ->> 'body', 'مهمة كاشير', 'ومهمة');
 select tst.eq(ph.task_done((select (x ->> 'id')::bigint from jsonb_array_elements(ph.task_list()) x limit 1), true), true, 'ويعلّم إنها خلصت');
+-- زي فارما فلاي: اللي خلصت النهارده بتفضل في القايمة تحت المفتوحة، وبترجع لو اتشال التعليم
+select tst.eq((select x ->> 'done' from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), 'true', 'المهمة اللي خلصت النهارده لسه ظاهرة ومتعلّمة');
+select tst.eq(ph.task_add('مهمة مفتوحة') ->> 'body', 'مهمة مفتوحة', 'مهمة مفتوحة بعد اللي خلصت');
+select tst.eq((ph.task_list() -> 0 ->> 'body') || ' / ' || (ph.task_list() -> -1 ->> 'body'), 'مهمة مفتوحة / مهمة كاشير', 'المفتوحة فوق واللي خلصت تحت');
+select tst.eq((select bool_and(not (a.x ->> 'done')::boolean or (b.x ->> 'done')::boolean) from jsonb_array_elements(ph.task_list()) with ordinality a (x, n)
+  join jsonb_array_elements(ph.task_list()) with ordinality b (x, n) on b.n = a.n + 1), true, 'المفتوحة الأول وبعدها اللي خلصت');
+select tst.eq(ph.task_done((select (x ->> 'id')::bigint from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), false), false, 'ترجيع المهمة');
+select tst.eq((select x ->> 'done' from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة كاشير'), 'false', 'ورجعت مفتوحة');
+select tst.fails(format($$select ph.note_save('shift', null, '%s')$$, repeat('م', 256)), 'لحد 255 حرف', 'الموضوع لحد 255 حرف زي فارما فلاي');
+select tst.eq(ph.task_done((ph.task_add('مهمة قديمة خلصت') ->> 'id')::bigint, true), true, 'مهمة تانية خلصت');
+reset role;
+update ph.tasks set done_at = now() - interval '3 days' where body = 'مهمة قديمة خلصت';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.task_list()) x where x ->> 'body' = 'مهمة قديمة خلصت'), 0, 'واللي خلصت من أيام مابتظهرش');
 select tst.eq(jsonb_typeof(ph.phone_list() -> 'people'), 'array', 'ويشوف دليل التليفونات');
 select tst.fails($$select ph.note_save('shift', 1, 'تعديل')$$, 'مش مسموح', 'ومايعدلش مذكرة');
 select tst.fails($$select ph.note_delete(1)$$, 'مش مسموح', 'ولا يمسحها');
@@ -921,6 +936,19 @@ select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id 
                'account_id', (select drawer from cs_t), 'client_uuid', '55555555-0000-0000-0000-000000000005')) ->> 'repeat')::boolean, true, 'نفس التحصيل تاني مابيتسجلش');
 select tst.eq((select concat_ws(' / ', s.value, s.discount, s.paid) from ph.settlements s where s.client_uuid = '55555555-0000-0000-0000-000000000005'),
               '30.00 / 5.00 / 25.00', 'مستند التصفية: القيمة 30 والخصم 5 والمدفوع 25');
+-- «كشف حساب» من التصفية: الفاتورة اللي اتقفلت لسه فيه وعليها «مسددة»، و«المبالغ المخصومة»: خصم الـ 5 بالمستخدم
+select tst.eq((select concat_ws(' / ', x ->> 'settled', x ->> 'value', x ->> 'rest') from jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x
+               where x ->> 'doc_type' = 'sale' and (x ->> 'rest')::numeric = 30), 'true / 30.00 / 30.00', 'كشف حساب: الفاتورة المتحصّلة ظاهرة ومسددة');
+select tst.eq((select coalesce(bool_and((a.x ->> 'day', a.x ->> 'time') <= (b.x ->> 'day', b.x ->> 'time')), true)
+               from jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') with ordinality a (x, n)
+               join jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') with ordinality b (x, n) on b.n = a.n + 1), true,
+              'كشف حساب: من الأقدم للأحدث');
+select tst.eq((select concat_ws(' / ', x ->> 'amount', x ->> 'customer', (x ->> 'by') is not null, x ->> 'note') from jsonb_array_elements(ph.customer_discounts((select id from ph.customers where name = 'عميل تجربة'))) x limit 1),
+              '5.00 / عميل تجربة / t / خصم تصفية ' || (select no from ph.settlements where client_uuid = '55555555-0000-0000-0000-000000000005'),
+              'المبالغ المخصومة: 5 بالعميل والمستخدم');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.customer_discounts(%s)$$, (select id from ph.customers where name = 'عميل تجربة')), 'مش مسموح', 'الكاشير مايشوفش المبالغ المخصومة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 -- «حساب المكسب والخسارة»
 create temp view pnl_v as select ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) as r;
 select tst.eq((select (r ->> 'income')::numeric = (r #>> '{sales,total,net}')::numeric - (r #>> '{purchases,total}')::numeric + (r #>> '{stock,diff}')::numeric
