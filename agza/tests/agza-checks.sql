@@ -1447,5 +1447,26 @@ select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيش�
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
+-- «تغيير كلمة السر» زي فارما فلاي (2026-12-09): القديمة لازم، والأجهزة التانية بتتقفل، والجهاز ده بياخد مفتاح جديد
+reset role;
+update auth.users set password_hash = extensions.crypt('old-pass-1', extensions.gen_salt('bf', 4)) where id = '00000000-0000-0000-0000-0000000000a1';
+create temp table pw_t as select token_version as v from auth.users where id = '00000000-0000-0000-0000-0000000000a1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.change_password('wrong-pass', 'new-pass-22')$$, 'كلمة السر القديمة غير صحيحة', 'كلمة السر القديمة غلط');
+select tst.fails($$select ph.change_password('old-pass-1', 'short')$$, '8 حروف', 'الجديدة قصيرة');
+select tst.fails($$select ph.change_password('old-pass-1', 'old-pass-1')$$, 'زي القديمة', 'الجديدة زي القديمة');
+select tst.eq(ph.change_password('old-pass-1', 'new-pass-22') ? 'token', true, 'اتغيرت: مفتاح جديد للجهاز ده');
+reset role;
+select tst.eq((select extensions.crypt('new-pass-22', u.password_hash) = u.password_hash and u.token_version = (select v from pw_t) + 1
+               from auth.users u where u.id = '00000000-0000-0000-0000-0000000000a1'), true, 'الجديدة شغالة والدخول القديم اتقفل');
+set role anon;
+select tst.fails($$select ph.change_password('new-pass-22', 'other-pass-3')$$, 'permission denied', 'الزائر مايغيرش');
+-- «ساعات البيع»: نفس مجموع الشهر ونفس عدد الفواتير، بساعة البيع
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select sum((x ->> 'amount')::numeric) from jsonb_array_elements(ph.month_sales() -> 'hours') x), (ph.month_sales() ->> 'total')::numeric, 'ساعات البيع: نفس مجموع الشهر');
+select tst.eq((select sum((x ->> 'n')::numeric) from jsonb_array_elements(ph.month_sales() -> 'hours') x), (ph.month_sales() ->> 'n')::numeric, 'وعدد الفواتير');
+select tst.eq((select bool_and((x ->> 'h')::int between 0 and 23) from jsonb_array_elements(ph.month_sales() -> 'hours') x), true, 'الساعة من 0 لـ 23');
 reset role;
 rollback;

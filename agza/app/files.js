@@ -9,7 +9,7 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', soundNames: () => [] };
-  const ALWAYS = ['switch', 'logout', 'about', 'update', 'keys'];   // كل مستخدم بيدخلهم (مش في «تحديد القوائم»)
+  const ALWAYS = ['passwd', 'switch', 'logout', 'about', 'update', 'keys'];   // كل مستخدم بيدخلهم (مش في «تحديد القوائم»)
   const ROLES = { owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' };
   let ui = null;
   let st = null;      // { kind, list, sel, pops, busy, ... }

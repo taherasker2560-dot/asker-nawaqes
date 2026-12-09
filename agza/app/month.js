@@ -1,7 +1,7 @@
 /* أجزا، المرحلة 3 (2026-12-07): «نتيجة المبيعات الشهرية» (Ctrl+G): نتيجة حيطة زي فارما فلاي: مربع لكل يوم (الأسبوع من السبت)
    فيه مبيعاته، وتحت مجموع الشهر ومتوسط اليوم، و«طباعة». «مبلغ المبيعات» = الفواتير ناقص المرتجعات بيوم الصيدلية (طابقت أيام شاشة
    فارما فلاي). المتوسط = المجموع ÷ الأيام اللي فيها حركة. اختيارات «نوع العرض» و«نوع البيع» التانية في فارما فلاي ماتشافتش: اللي هنا
-   «عدد الفواتير» و«نقدي / آجل». للمالك والمدير، قراية بس. الدفتر: ph.month_sales. */
+   «عدد المبيعات» و«المبيعات النقدية / الآجــلة» و«ساعات البيع» (12-09). «مبيعات التوصيـل» مش هنا: مفيش توصيل. للمالك والمدير، قراية بس. الدفتر: ph.month_sales. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -21,12 +21,13 @@
       '<div class="ms-filter">' +
         '<label>شهر<select id="msMonth">' + options(MONTHS.map((m, i) => [i + 1, m])) + '</select></label>' +
         '<label>سنة<select id="msYear"></select></label>' +
-        '<label>نوع العرض<select id="msShow">' + options([['amount', 'مبلغ المبيعات'], ['n', 'عدد الفواتير']]) + '</select></label>' +
-        '<label>نوع البيع<select id="msKind">' + options([['all', 'كل انواع المبيعات'], ['cash', 'نقدي'], ['credit', 'آجل']]) + '</select></label>' +
+        '<label>نوع العرض<select id="msShow">' + options([['amount', 'مبلغ المبيعات'], ['n', 'عدد المبيعات'], ['hours', 'ساعات البيع']]) + '</select></label>' +
+        '<label>نوع البيع<select id="msKind">' + options([['all', 'كل انواع المبيعات'], ['cash', 'المبيعات النقدية'], ['credit', 'المبيعات الآجــلة']]) + '</select></label>' +
       '</div>' +
       '<p class="ms-title" id="msTitle"></p>' +
-      '<div class="ms-grid">' + WEEK.map((d) => '<div class="ms-week">' + d + '</div>').join('') + '</div>' +
+      '<div class="ms-grid" id="msWeek">' + WEEK.map((d) => '<div class="ms-week">' + d + '</div>').join('') + '</div>' +
       '<div class="ms-grid ms-days" id="msDays"></div>' +
+      '<div class="ms-hours" id="msHours" hidden></div>' +
       '<div class="ms-sum">' +
         '<p class="ms-total"><span>المجموع</span><b id="msTotal" dir="ltr"></b></p>' +
         '<p><span id="msAvgLabel">متوسط المبيعات اليومية</span><b id="msAvg" dir="ltr"></b></p>' +
@@ -36,8 +37,29 @@
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
   }
 
+  // «ساعات البيع» (زي فارما فلاي): مبيعات الشهر بساعة البيع، مربع لكل ساعة فيه المبلغ وعدد الفواتير، والساعة الأكتر متعلّمة
+  const hourName = (h) => (h % 12 || 12) + (h < 12 ? ' ص' : ' م');
+  function renderHours() {
+    const r = st.res, by = {};
+    (r.hours || []).forEach((x) => { by[x.h] = x; });
+    const best = (r.hours || []).reduce((a, x) => (a && Number(a.amount) >= Number(x.amount) ? a : x), null);
+    let cells = '';
+    for (let h = 0; h < 24; h++) {
+      const x = by[h];
+      cells += '<div class="ms-hour' + (x ? '' : ' empty') + (best && x === best ? ' best' : '') + '" data-h="' + h + '"><span>' + hourName(h) + '</span>' +
+        '<b dir="ltr">' + (x ? money(x.amount).replace(/\.\d+$/, (c) => '<i>' + c + '</i>') : '') + '</b><small>' + (x ? count(x.n) + ' فاتورة' : '') + '</small></div>';
+    }
+    $q('#msHours').innerHTML = cells;
+    $q('#msTotal').textContent = money(r.total);
+    $q('#msAvgLabel').textContent = 'أكتر ساعة بيع' + (best ? ' (' + hourName(best.h) + ')' : '');
+    $q('#msAvg').textContent = best ? money(best.amount) : '';
+  }
+
   function render() {
-    const r = st.res, show = $q('#msShow').value, byN = show === 'n';
+    const r = st.res, show = $q('#msShow').value, byN = show === 'n', hours = show === 'hours';
+    $q('#msWeek').hidden = hours; $q('#msDays').hidden = hours; $q('#msHours').hidden = !hours;
+    $q('#msTitle').textContent = MONTHS[r.month - 1] + ' ' + r.year + ' · ' + $q('#msShow').selectedOptions[0].textContent + ' · ' + $q('#msKind').selectedOptions[0].textContent;
+    if (hours) { renderHours(); return; }
     const fmt = byN ? count : money;
     const days = {};
     (r.days || []).forEach((d) => { days[d.d] = d; });

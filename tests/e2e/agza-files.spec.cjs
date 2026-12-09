@@ -48,6 +48,10 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:db.settings.pharmacy_name}]);
     if(p==='/rpc/my_access')return json(200,{name:user.name,role:user.role,menus:user.menus,perms:user.perms});
     if(p==='/rpc/log_out')return json(200,true);
+    if(p==='/rpc/change_password'){
+      if(body.p_old!=='test-pass-'+({[OWNER]:1,[SAMI]:2,[RANA]:3})[me])return json(400,{message:'كلمة السر القديمة غير صحيحة'});
+      ME['tok-new']=me;return json(200,{token:'tok-new',expires_at:'2026-12-08T22:00:00+02:00'});
+    }
     if(!/^(owner|manager)$/.test(user.role))return json(403,{message:'مش مسموح'});
     if(p==='/rpc/user_list')return json(200,list(me));
     if(p==='/rpc/save_user'){
@@ -388,7 +392,7 @@ function fakeBooks(){
     const shown=await page.$$eval('.ag-menu:not(.ag-hide) .ag-menu-btn',b=>b.map(x=>x.textContent.trim()));
     assert.deepEqual(shown,['ملفات','مبيعات','مساعدة']);
     const files=await page.$$eval('.ag-menu[data-menu="0"] .ag-drop > .ag-item:not(.ag-hide) span',s=>s.map(x=>x.textContent));
-    assert.deepEqual(files,['الدخول كمستخدم آخر','الخروج']);
+    assert.deepEqual(files,['تغيير كلمة السر','الدخول كمستخدم آخر','الخروج']);
     const sales=await page.$$eval('.ag-menu[data-menu="2"] .ag-drop .ag-item:not(.ag-hide):not(.ag-has-sub) span',s=>s.map(x=>x.textContent));
     assert.deepEqual(sales,['تسجيل مبيعات','تسجيل مرتجعات']);
     await page.keyboard.press('Shift+F11');await page.keyboard.press('Shift+F9');await page.keyboard.press('Shift+F3');
@@ -398,6 +402,25 @@ function fakeBooks(){
     assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true,'من «ملفات» لـ«مبيعات» على طول');
     await page.keyboard.press('Escape');
     await shot('agza-limited-1366.png');
+    // ---------------- «تغيير كلمة السر» زي شاشة فارما فلاي: أي مستخدم لنفسه، القديمة لازم، Enter = الخانة اللي بعدها
+    await menu('تغيير كلمة السر');await page.waitForSelector('.ag-pw');
+    assert.deepEqual(await page.$$eval('.ag-pw .sa-f span',s=>s.map(x=>x.textContent)),['كلمة السر القديمة','كلمة السر الجديدة','ادخل كلمة السر مرة اخرى']);
+    const focusId=()=>page.evaluate(()=>document.activeElement.id);
+    const pwMsg=t=>page.waitForFunction(x=>((document.querySelector('.ag-pw-msg')||{}).textContent||'').includes(x),t);
+    assert.equal(await focusId(),'pwOld');
+    await page.keyboard.type('wrong-old-9');await page.keyboard.press('Enter');assert.equal(await focusId(),'pwNew');
+    await page.keyboard.type('new-pass-22');await page.keyboard.press('Enter');assert.equal(await focusId(),'pwNew2');
+    await page.keyboard.type('new-pass-23');await page.keyboard.press('Enter');
+    await pwMsg('مش زي بعض');assert.equal(last('change_password'),undefined,'ماسألش الدفتر');
+    await page.fill('#pwNew2','new-pass-22');await page.keyboard.press('Enter');
+    await pwMsg('كلمة السر القديمة غير صحيحة');assert.equal(await focusId(),'pwOld');
+    await page.fill('#pwOld','test-pass-2');await page.focus('#pwNew2');await page.keyboard.press('Enter');
+    await pwMsg('اتغيرت كلمة السر');
+    assert.deepEqual(last('change_password')[1],{p_old:'test-pass-2',p_new:'new-pass-22'});
+    assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>/"token":"tok-new"/.test(localStorage.getItem(k)))),true,'الجهاز ده خد المفتاح الجديد ومطلعش');
+    assert.equal(await page.isVisible('#login'),false);
+    await shot('agza-passwd-1366.png');
+    await page.click('[data-pw-exit]');await page.waitForSelector('.ag-pw',{state:'detached'});
     // من غير «عمل نسخة احتياطية» في قوايمه: الشباك من غير زرار النسخة
     await menu('الخروج');await page.waitForSelector('.ag-exit');assert.deepEqual(await exitBtns(),['خروج','رجــوع']);
     await page.click('.ag-exit [data-x="out"]');await page.waitForSelector('#login:not(.hidden)');
@@ -429,6 +452,9 @@ function fakeBooks(){
     await menu('اعدادات فلاى');await page.waitForSelector('[data-f="pharmacy_name"]');
     w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'الإعدادات: '+w);
     await shot('agza-settings-412.png');
+    await menu('تغيير كلمة السر');await page.waitForSelector('.ag-pw');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'تغيير كلمة السر: '+w);
+    await shot('agza-passwd-412.png');
     // «عمل نسخة احتياطية كاملة قبل الخروج»: بيطلب النسخة وبعدين يخرج
     const asks=()=>db.calls.filter(c=>c[0]==='/rpc/request_refresh').length,n0=asks();
     await page.keyboard.press('Control+KeyQ');await page.waitForSelector('.ag-exit');
@@ -440,7 +466,7 @@ function fakeBooks(){
 
     assert.equal(await page.evaluate(()=>/بوت|دكتور/.test(document.body.innerText)),false);
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza files menu (users, menus, login report, jobs, employees, delivery, settings, backup, limited menus, 412)');
+    console.log('PASS: agza files menu (users, menus, login report, jobs, employees, delivery, settings, backup, change password, limited menus, 412)');
   }catch(e){console.error('FAIL: agza files\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();

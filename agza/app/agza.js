@@ -18,7 +18,7 @@
       ['اعدادات فلاى', '', 5, 'settings'], ['برنامج المستخدمين', '', 5, 'users'],
       { name: 'الموظفين', sub: [['كروت الموظفين', '', 5, 'employees'], ['أنواع الوظائف', '', 5, 'jobtypes'], ['كروت مندوبين التوصيل', '', 5, 'delivery']] },
       ['تصميم لواصق', '', 5], ['تصميم شيكات', '', 5], ['عمل نسخة احتياطية', 'Shift+F9', 5, 'backup'], '-',
-      ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', 'Ctrl+Q', 0, 'logout']] },
+      ['تغيير كلمة السر', '', 0, 'passwd'], ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', 'Ctrl+Q', 0, 'logout']] },
     { name: 'الأصناف', items: [
       ['برنامج تعريف الأصناف', 'Ctrl+I', 3, 'items'],
       { name: 'مجموعات التصنيف', sub: [['الأساسي', '', 3, 'cat-main'], ['الفرعي', '', 3, 'cat-sub'], ['بدائل الأصناف', '', 3, 'sci']] },
@@ -145,7 +145,7 @@
   }
   // «تحديد القوائم» (برنامج المستخدمين): المستخدم اللي اتحددتله قوايم مايشوفش غير بنودها. المالك بيشوف كله.
   // الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)، فده شكل بس
-  var ALWAYS = ['switch', 'logout', 'about', 'update', 'keys'];
+  var ALWAYS = ['passwd', 'switch', 'logout', 'about', 'update', 'keys'];
   function allowed(it) {
     var m = session && session.role !== 'owner' && session.menus;
     if (!m) return true;
@@ -328,6 +328,7 @@
     if (it[2] === 0) {
       if (it[3] === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
       if (it[3] === 'logout') { openExit(); return; }
+      if (it[3] === 'passwd') { openPasswd(); return; }
       if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
       if (it[3] === 'update') { openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
       if (it[3] === 'keys') { openKeys(); return; }
@@ -410,6 +411,47 @@
       if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault();   // مفيش اختصار تاني يشتغل والشباك مفتوح
     });
     btns[0].focus();
+  }
+  // «تغيير كلمة السر» زي شاشة فارما فلاي: القديمة، الجديدة، «ادخل كلمة السر مرة اخرى». Enter = الخانة اللي بعدها، والأخيرة = حفظ.
+  // الدفتر بيقفل الدخول على الأجهزة التانية ويدّي الجهاز ده مفتاح جديد (ph.change_password)
+  function openPasswd() {
+    var f = function (id, label, ac) { return '<label class="sa-f"><span>' + label + '</span><input id="' + id + '" type="password" dir="ltr" autocomplete="' + ac + '" maxlength="72"></label>'; };
+    openWindow('تغيير كلمة السر', '<form class="ag-pw" novalidate>' + f('pwOld', 'كلمة السر القديمة', 'current-password') + f('pwNew', 'كلمة السر الجديدة', 'new-password') +
+      f('pwNew2', 'ادخل كلمة السر مرة اخرى', 'new-password') + '<p class="ag-pw-msg" role="status"></p>' +
+      '<div class="sa-acts"><button type="submit" class="it-btn">حفظ</button><button type="button" class="it-btn it-soft" data-pw-exit>خروج</button></div></form>', 'passwd');
+    var form = $('windows').querySelector('.ag-pw'), msg = form.querySelector('.ag-pw-msg'), busy = false;
+    var ids = ['pwOld', 'pwNew', 'pwNew2'];
+    function say(t, bad) { msg.className = 'ag-pw-msg ' + (bad ? 'ag-err' : 'ag-ok'); msg.textContent = t; }
+    form.addEventListener('keydown', function (e) {
+      var i = ids.indexOf(e.target.id);
+      if (e.key === 'Enter' && i >= 0 && i < 2) { e.preventDefault(); $(ids[i + 1]).focus(); }
+    });
+    form.querySelector('[data-pw-exit]').addEventListener('click', closeWindow);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (busy) return;
+      var o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
+      if (!o) { say('اكتب كلمة السر القديمة', true); $('pwOld').focus(); return; }
+      if (n.length < 8) { say('كلمة السر لازم 8 حروف على الأقل', true); $('pwNew').focus(); return; }
+      if (n !== n2) { say('كلمة السر الجديدة والمرة التانية مش زي بعض', true); $('pwNew2').select(); return; }
+      busy = true; say('');
+      call('/rpc/change_password', { method: 'POST', body: { p_old: o, p_new: n } }).then(function (r) {
+        busy = false;
+        if (!r || !r.token || !session) return;
+        session.token = r.token;
+        try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
+        ids.forEach(function (id) { $(id).value = ''; $(id).disabled = true; });
+        form.querySelector('[type=submit]').disabled = true;
+        say('اتغيرت كلمة السر. الدخول على أي جهاز تاني اتقفل');
+        form.querySelector('[data-pw-exit]').focus();
+      }).catch(function (er) {
+        busy = false;
+        if (er.message === '401') return;
+        say(er.message, true);
+        if (/القديمة غير صحيحة/.test(er.message)) $('pwOld').select();
+      });
+    });
+    $('pwOld').focus();
   }
   // «رقم الإصدار» في «عن البرنامج»: أحدث علامة نسخة في ملفات الشاشة (بتتغيّر مع كل تحديث للبرنامج)
   function version() {
