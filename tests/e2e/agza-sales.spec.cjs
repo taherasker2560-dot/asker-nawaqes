@@ -554,6 +554,11 @@ function fakeBooks(){
     await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');await pg3.keyboard.press('KeyY');
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===1);
+    // المرتجع غير المكود (/) للمشرف بس زي فارما فلاي: الصيدلي بياخد رسالته ومفيش شباك
+    await pg3.keyboard.press('Control+KeyR');await pg3.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
+    await pg3.keyboard.press('Slash');
+    await pg3.waitForFunction(()=>/لا يمكن قبول مرتجعات اصناف غير مكودة لغير المشرفين/.test(document.querySelector('.sa-msg').textContent));
+    assert.equal(await pg3.$('.sa-pop'),null,'مفيش شباك «مبيعات غير مكودة» للصيدلي في المرتجع');
     await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');

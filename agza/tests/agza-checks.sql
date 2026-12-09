@@ -1792,3 +1792,25 @@ select tst.eq((select sum(m.qty_units) from ph.stock_moves m join ph.batches b o
                where b.item_id = 500 and to_char(b.expiry, 'YYYY-MM') = '2031-07' and m.doc_type = 'sale_return'), 5::numeric,
               'العلبة (3 شرايط) والشريطين رجعوا على الصلاحية المطبوعة');
 rollback;
+
+-- الدفعة 74: المرتجع غير المكود للمشرف بس، والتصفير بيرجّع الصنف لـ«نواقص كل الشركات» زي فارما فلاي. في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000fd","refund":"cash","lines":[{"item_id":1,"packs":1,"price":5,"no_stock":true}]}')$$,
+                 'لا يمكن قبول مرتجعات اصناف غير مكودة لغير المشرفين', 'الصيدلي مايرجّعش غير مكود');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000fe","refund":"cash","lines":[{"item_id":1,"packs":1,"price":5,"no_stock":true}]}') ->> 'total')::numeric,
+              5::numeric, 'المالك (مشرف) بيرجّع غير مكود');
+reset role;
+update ph.items set reorder_visible = false, reorder_general = false, reorder_note = 'طلب من DEMO يوم 01-01' where id = 500;
+insert into ph.items (id, name_en, pack_parts, public_price, reorder_general) values (806, 'DEMO GENERAL ZERO', 1, 10, true);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.save_stock_adjust('{"lines":[{"item_id":500,"op":"zero"},{"item_id":806,"op":"zero"}]}') ->> 'lines')::int, 2, 'تصفير صنفين');
+reset role;
+select tst.eq((select concat_ws(' / ', reorder_visible, reorder_note is null, reorder_general) from ph.items where id = 500), 't / t / f',
+              'بعد التصفير: الصنف في «نواقص كل الشركات» وملاحظة الطلب القديمة اتمسحت');
+select tst.eq((select concat_ws(' / ', reorder_visible, reorder_general) from ph.items where id = 806), 'f / t',
+              'واللي في «النواقص العامة» فضل فيها زي ما هو');
+rollback;
