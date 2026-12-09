@@ -1,4 +1,6 @@
-/* أجزا، المرحلة 3 (2026-12-07): شاشة «متابعة المبيعات» (Ctrl+M): فواتير البيع والمرتجعات في فترة، بفلتر النوع (نقدي / آجل / مرتجع) والعميل
+/* 2026-12-09 زي فارما فلاي (frmPOSMonitor): الفواتير من الأقدم للأحدث، وأعمدة خصم الفاتورة ونسبته وخصم الأصناف والنسبة الكلية والبائع
+   والمذكرة، والسطور «علب : وحدات» وخصم الصنف % والسعر بعد الخصم، وأزرار «طباعة فاتورة» و«طباعة ايصال» و«طباعة تقرير مبيعات فترة».
+   أجزا، المرحلة 3 (2026-12-07): شاشة «متابعة المبيعات» (Ctrl+M): فواتير البيع والمرتجعات في فترة، بفلتر النوع (نقدي / آجل / مرتجع) والعميل
    والصنف ورقم الفاتورة، وإجمالي اللي طابق الفلتر، وسطور الفاتورة المعلّمة تحتها. قراية بس: مفيش حاجة بتتكتب في الدفتر.
    من وصف فارما فلاي في PHARMAFLY_MAP.md («الفواتير وسطورها، مع فلتر بالصنف أو العميل أو النوع»): صورة الشاشة الحقيقية لسه ماتشافتش،
    فشكل الخانات تقريبي لحد ما تتقارن. للمالك والمدير والصيدلي بس (الدفتر بيرفض غيرهم). الدفتر: ph.sales_follow و ph.sale_follow_detail. */
@@ -6,7 +8,7 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
-  var MAX = 200;
+  var MAX = 2000;      // زي فارما فلاي: من الأقدم للأحدث ومن غير حد تقريبًا (الدفتر لحد 5000)
   var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['return', 'مرتجع']];
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
   var st = null;       // حالة الشباك المفتوح
@@ -15,14 +17,15 @@
   function digits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); }
   function clean(s) { return digits(s).replace(/[,()*"\\%_]/g, '').trim(); }       // اللي بيبوّظ فلتر PostgREST أو LIKE
   function money(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function qtyText(units, parts, unit) {
-    var u = Number(units || 0), p = Number(parts || 1);
-    if (!u) return '0';
-    if (u < 0 || p <= 1) return String(Math.round(u / p * 100) / 100);
-    var packs = Math.floor(u / p), rem = Math.round((u - packs * p) * 100) / 100;
-    if (!packs) return rem + ' ' + (unit || 'وحدة');           // من غير علبة كاملة: «1 شريط» مش «0 و1 شريط»
-    return packs + (rem ? ' و' + rem + ' ' + (unit || 'وحدة') : '');
+  // الكمية زي فارما فلاي: «علب : وحدات» للصنف اللي ليه أجزاء، والعلب بس للي جزء واحد
+  function qtyText(units, parts) {
+    var u = Number(units || 0), p = Number(parts || 1), neg = u < 0;
+    u = Math.abs(u);
+    if (p <= 1) return (neg ? '-' : '') + String(Math.round(u * 100) / 100);
+    var packs = Math.floor(u / p + 1e-9), rem = Math.round((u - packs * p) * 100) / 100;
+    return (neg ? '-' : '') + packs + ' : ' + rem;
   }
+  function pct(part, base) { return Number(base) ? (Number(part || 0) / Number(base) * 100).toFixed(2) + '%' : '0.00%'; }
   function expiryText(d) { var m = /^(\d{4})-(\d{2})/.exec(d || ''); return m ? m[2] + '/' + m[1] : '—'; }
   function $q(id) { var b = ui.body(); return b ? b.querySelector('#' + id) : null; }
   function msg(t, bad) { var m = $q('sfMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } }
@@ -43,13 +46,17 @@
       '<div id="sfPick" class="sf-pick hidden" role="listbox"></div>' +
       '<p id="sfSum" class="sf-sum" role="status"></p>' +
       '<div class="sf-main">' +
-        '<div class="sf-listwrap"><table class="sf-grid"><thead><tr><th>النوع</th><th>الرقم</th><th>الوقت</th><th>العميل</th><th>الإجمالي</th><th>المدفوع</th><th>الآجل</th></tr></thead>' +
+        '<div class="sf-listwrap"><table class="sf-grid"><thead><tr><th>النوع</th><th>الرقم</th><th>الوقت</th><th>العميل</th><th>الإجمالي</th><th>المدفوع</th><th>الآجل</th>' +
+          '<th>خصم الفاتورة</th><th>نسبة الخصم</th><th>خصم الأصناف</th><th>النسبة الكلية</th><th>البائع</th><th>المذكرة</th></tr></thead>' +
           '<tbody id="sfRows"></tbody></table></div>' +
         '<div id="sfDetail" class="sf-detail"><p class="ag-muted">اختار فاتورة من القايمة تشوف سطورها.</p></div>' +
       '</div>' +
       '<p id="sfMsg" class="it-msg" role="status"></p>' +
       '<div class="it-bottom">' +
         '<button type="button" class="it-btn" data-act="today">النهارده</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="pinv">طباعة فاتورة</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="prc">طباعة ايصال</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="prep">طباعة تقرير مبيعات فترة</button>' +
         '<span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button>' +
       '</div></div>';
@@ -63,9 +70,10 @@
     var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, q: f.no || null, limit: MAX };
     return ui.call('/rpc/sales_follow', { method: 'POST', body: { p: p } }).then(function (r) {
       if (token !== st.seq) return;
-      st.res = r; st.rows = r.rows || []; st.sel = st.rows.length ? 0 : -1;
+      // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
+      st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
       $q('sfFrom').value = r.from; $q('sfTo').value = r.to;
-      renderSummary(); renderRows();
+      renderSummary(); renderRows(); showSel();
       msg(st.rows.length ? '' : 'مفيش فواتير بالفلتر ده في الفترة دي');
       loadDetail(true);
     }).catch(function (e) { if (token === st.seq) fail(e); });
@@ -87,17 +95,27 @@
   function renderRows() {
     $q('sfRows').innerHTML = st.rows.map(function (r, i) {
       var ret = r.kind === 'return';
+      // زي فارما فلاي: خصم الفاتورة ونسبته من قبل الخصم، وخصم الأصناف (العروض)، والنسبة الكلية = (الخصمين) ÷ (قبل الخصم + خصم الأصناف)
+      var sub = Number(r.subtotal != null ? r.subtotal : r.total), disc = Number(r.discount || 0), items = Number(r.items_discount || 0);
+      var extra = ret ? '<td>—</td><td>—</td><td>—</td><td>—</td>' :
+        '<td dir="ltr">' + money(disc) + '</td><td dir="ltr">' + pct(disc, sub) + '</td><td dir="ltr">' + money(items) + '</td><td dir="ltr">' + pct(disc + items, sub + items) + '</td>';
       return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (ret ? ' ret' : '') + '">' +
         '<td>' + esc(kindLabel(r)) + '</td><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(rowWhen(r.at)) + '</td><td>' + esc(r.customer || '—') + '</td>' +
-        '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret || !Number(r.on_credit) ? '—' : money(r.on_credit)) + '</td></tr>';
+        '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret || !Number(r.on_credit) ? '—' : money(r.on_credit)) + '</td>' +
+        extra + '<td>' + esc(r.by_name || '') + '</td><td class="sf-memo" title="' + esc(r.note || '') + '">' + esc(r.note || '') + '</td></tr>';
     }).join('');
+  }
+  function showSel() {
+    var tr = st.sel >= 0 ? $q('sfRows').children[st.sel] : null;
+    if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
   }
   function moveSel(d) {
     if (!st.rows.length) return;
+    var was = st.sel;
     st.sel = Math.max(0, Math.min(st.rows.length - 1, (st.sel < 0 ? 0 : st.sel + d)));
+    if (st.sel === was) return;                                          // أول / آخر صف: مفيش حاجة تتحمّل تاني
     Array.prototype.forEach.call($q('sfRows').children, function (tr, i) { tr.classList.toggle('sel', i === st.sel); });
-    var tr = $q('sfRows').children[st.sel];
-    if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
+    showSel();
     loadDetail(false);
   }
 
@@ -105,7 +123,7 @@
   function loadDetail(now) {
     var row = st.sel >= 0 ? st.rows[st.sel] : null, token = ++st.dseq;
     clearTimeout(st.dtimer);
-    if (!row) { $q('sfDetail').innerHTML = '<p class="ag-muted">اختار فاتورة من القايمة تشوف سطورها.</p>'; return; }
+    if (!row) { st.detail = null; $q('sfDetail').innerHTML = '<p class="ag-muted">اختار فاتورة من القايمة تشوف سطورها.</p>'; return; }
     var go = function () {
       ui.call('/rpc/sale_follow_detail', { method: 'POST', body: { p_kind: row.kind, p_id: row.id } }).then(function (d) {
         if (token === st.dseq) renderDetail(d);
@@ -115,18 +133,22 @@
   }
   function renderDetail(d) {
     var box = $q('sfDetail');
+    st.detail = d || null;
     if (!d) { box.innerHTML = '<p class="ag-muted">الفاتورة دي مش موجودة.</p>'; return; }
     var ret = d.kind === 'return';
     var meta = ['الوقت <bdi dir="ltr">' + esc(ui.when(d.at)) + '</bdi>', 'يوم الصيدلية <bdi dir="ltr">' + esc(d.day) + '</bdi>',
       'العميل ' + esc(d.customer || '—'), 'الكاشير ' + esc(d.by || '—')];
     if (ret) { meta.push(d.refund === 'credit' ? 'رجّعت على حساب العميل' : 'رجّعت كاش'); if (d.sale_no) meta.push('فاتورة البيع <bdi dir="ltr">' + esc(d.sale_no) + '</bdi>'); }
     else if (d.rx_patient) meta.push('روشتة: ' + esc(d.rx_patient) + (d.rx_doctor ? ' / د. ' + esc(d.rx_doctor) : ''));
+    // زي فارما فلاي: سعر العلبة قبل الخصم، خصم الصنف %، والسعر بعد الخصم (السعر المتخزن على السطر بعد العرض)
     var lines = (d.lines || []).map(function (l, i) {
-      var price = l.unit_price == null ? '—' : money(Math.round(Number(l.unit_price) * Number(l.pack_parts || 1) * 100) / 100);
+      var after = l.unit_price == null ? null : Number(l.unit_price) * Number(l.pack_parts || 1), off = Number(l.offer_pct || 0);
+      var list = after == null ? null : (off > 0 && off < 100 ? after / (1 - off / 100) : after);
       var ar = l.name_ar && l.name_ar !== l.name_en ? '<small>' + esc(l.name_ar) + '</small>' : '';
       return '<tr class="' + (l.content_of ? 'sub' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.item_id) + '</td><td>' + M.pic(l.item_id) + '<span>' + esc(l.name_en) + '</span>' + ar +
-        (l.content_of ? '<em>محتوى كارت</em>' : '') + '</td><td>' + esc(qtyText(l.qty_units, l.pack_parts, l.unit_name)) + '</td>' +
-        '<td dir="ltr">' + price + '</td><td dir="ltr">' + esc(expiryText(l.expiry)) + '</td><td dir="ltr">' + money(l.line_total) + '</td></tr>';
+        (l.content_of ? '<em>محتوى كارت</em>' : '') + '</td><td dir="ltr">' + esc(qtyText(l.qty_units, l.pack_parts)) + '</td>' +
+        '<td dir="ltr">' + (list == null ? '—' : money(list)) + '</td><td dir="ltr">' + (after == null ? '—' : off.toFixed(2) + '%') + '</td>' +
+        '<td dir="ltr">' + (after == null ? '—' : money(after)) + '</td><td dir="ltr">' + esc(expiryText(l.expiry)) + '</td><td dir="ltr">' + money(l.line_total) + '</td></tr>';
     }).join('');
     var tot = '';
     if (ret) tot = '<p><span>إجمالي المرتجع</span><b dir="ltr">' + money(d.total) + '</b></p>';
@@ -140,8 +162,9 @@
     box.innerHTML = '<h4>' + (ret ? 'مرتجع' : 'فاتورة بيع') + ' <bdi dir="ltr">' + esc(d.no) + '</bdi>' +
       (d.legacy_no ? ' <small>رقمها في فارما فلاي <bdi dir="ltr">' + esc(d.legacy_no) + '</bdi></small>' : '') + '</h4>' +
       '<p class="sf-meta">' + meta.join(' · ') + '</p>' +
-      '<div class="sf-linewrap"><table class="sf-lines"><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>سعر العلبة</th><th>الصلاحية</th><th>المجموع</th></tr></thead><tbody>' +
-        (lines || '<tr><td colspan="7" class="ag-muted">مفيش سطور</td></tr>') + '</tbody></table></div>' +
+      '<div class="sf-linewrap"><table class="sf-lines"><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>علب : وحدات</th><th>سعر العلبة</th><th>خصم الصنف</th>' +
+        '<th>السعر بعد الخصم</th><th>الصلاحية</th><th>المجموع</th></tr></thead><tbody>' +
+        (lines || '<tr><td colspan="9" class="ag-muted">مفيش سطور</td></tr>') + '</tbody></table></div>' +
       '<div class="sf-tot">' + tot + '</div>';
   }
 
@@ -240,6 +263,58 @@
     return runSearch();
   }
 
+  // ------------------------------------------------------------------ الطباعة: «طباعة فاتورة» و«طباعة ايصال» و«طباعة تقرير مبيعات فترة» (frmPOSMonitor)
+  function printEl(el) {
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
+  }
+  // الفاتورة المعروضة تحت لازم تبقى هي المعلّمة (الأسهم السريعة بتحمّل السطور بعد لحظة)
+  function shown() {
+    var row = st.sel >= 0 ? st.rows[st.sel] : null, d = st.detail;
+    if (!row) { msg('اختار فاتورة الأول', true); return null; }
+    if (!d || d.kind !== row.kind || Number(d.id) !== Number(row.id)) { msg('استنى لحد ما سطور الفاتورة تظهر', true); return null; }
+    return d;
+  }
+  function printInvoice() {
+    if (shown()) printEl($q('sfDetail'));
+  }
+  function cents(n) { return Math.round(Number(n || 0) * 100); }
+  // نفس إيصال شاشة البيع (receipt.js) للفاتورة المعلّمة؛ سطور «محتوى كارت» (بصفر) مابتطلعش، الكارت نفسه هو اللي اتباع
+  function printReceipt() {
+    var d = shown();
+    if (!d) return;
+    if (!window.AgzaReceipt) { msg('الإيصال محتاج تحديث البرنامج', true); return; }
+    var ret = d.kind === 'return';
+    var lines = (d.lines || []).filter(function (l) { return !l.content_of; }).map(function (l) {
+      var p = Number(l.pack_parts || 1), u = Number(l.qty_units || 0);
+      var packs = p > 1 ? Math.floor(u / p + 1e-9) : u, units = p > 1 ? Math.round((u - packs * p) * 100) / 100 : 0;
+      var price = l.unit_price != null ? Number(l.unit_price) * p : (u ? Number(l.line_total) / (u / p) : 0);
+      return { id: l.item_id, name: l.name_en, price: cents(price), packs: packs, units: units, parts: p, unit: l.unit_name, total: cents(l.line_total), x: l.expiry ? expiryText(l.expiry) : '' };
+    });
+    var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0;
+    var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines,
+      gross: lines.reduce(function (s, l) { return s + l.total; }, 0), disc: ret ? 0 : cents(d.discount), total: cents(d.total),
+      paid: ret ? 0 : cents(d.paid), change: 0, cust: d.customer ? { name: d.customer } : null };
+    ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then(function (info) {
+      if (info) window.AgzaReceipt.print(rc, info); else msg('بيانات الإيصال مش موجودة', true);
+    }).catch(fail);
+  }
+  function printReport() {
+    var r = st.res;
+    if (!r || !st.rows.length) { msg('مفيش فواتير تتطبع في الفترة دي', true); return; }
+    var name = (document.getElementById('pharmacyName') || {}).textContent || '';
+    var table = $q('sfRows').closest('table').cloneNode(true);
+    table.querySelector('tbody').removeAttribute('id');
+    var sheet = document.createElement('div');
+    sheet.className = 'sf-sheet';
+    sheet.innerHTML = (name ? '<h3>' + esc(name) + '</h3>' : '') + '<p class="sf-sheet-h">تقرير مبيعات فترة من <bdi dir="ltr">' + esc(r.from) + '</bdi> الى <bdi dir="ltr">' + esc(r.to) + '</bdi></p>' +
+      '<p>' + esc($q('sfSum').textContent) + '</p>';
+    sheet.appendChild(table);
+    ui.body().appendChild(sheet);
+    try { printEl(sheet); } finally { sheet.remove(); }
+  }
+
   // ------------------------------------------------------------------ الفتح والكيبورد
   function onClick(e) {
     var li = e.target.closest('[data-p]');
@@ -255,12 +330,13 @@
     if (!b) return;
     var a = b.getAttribute('data-act');
     if (a === 'go') go(); else if (a === 'today') today(); else if (a === 'exit') ui.closeWindow();
+    else if (a === 'pinv') printInvoice(); else if (a === 'prc') printReceipt(); else if (a === 'prep') printReport();
   }
 
   // opts.customer = { id, name }: من «تصفية مبيعات أجلة» ← «متابعة المبيعات»، الشاشة بتفتح على العميل ده وبتعرض لوحدها
   window.AgzaScreens.salesfollow = function (u, opts) {
     ui = u;
-    st = { f: { cust: null, item: null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null };
+    st = { f: { cust: null, item: null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null, detail: null };
     var role = u.session && u.session.role;
     if (role && ['owner', 'manager', 'pharmacist'].indexOf(role) < 0) {
       u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');

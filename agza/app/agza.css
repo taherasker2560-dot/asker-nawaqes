@@ -500,6 +500,24 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sf-tot p.big { font-size: 17px; padding-top: 4px; border-top: 1px solid var(--line); }
 .sf-tot p.big b { color: var(--accent-ink); }
 .sf-tot p.note { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+/* أعمدة فارما فلاي الزيادة (الخصم والبائع والمذكرة) بعد «الآجل»: القايمة بتتسحب بالعرض من الشمال زي جدوله */
+.sf-listwrap, .sf-linewrap { direction: ltr; }
+.sf-lines td:nth-child(3) { min-width: 170px; }   /* السطور بقت 9 أعمدة: الاسم مايتعصرش، والجدول يتسحب بالعرض */
+.sf-lines td:not(:nth-child(3)) { white-space: nowrap; }
+.sf-grid td.sf-memo { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.sf-sheet { display: none; }
+@media print {
+  body.cd-printing .sf-sheet.cd-print { display: block; direction: rtl; font-size: 12px; }
+  body.cd-printing .sf-sheet h3 { margin: 0 0 4px; text-align: center; }
+  body.cd-printing .sf-sheet p { margin: 0 0 6px; text-align: center; }
+  body.cd-printing .sf-sheet .sf-grid th { position: static; }
+  body.cd-printing .sf-sheet .sf-grid th, body.cd-printing .sf-sheet .sf-grid td { padding: 2px 4px; font-size: 11px; white-space: normal; }
+  body.cd-printing .sf-sheet .sf-grid tr.sel { background: none; box-shadow: none; }
+  body.cd-printing .sf-sheet .sf-grid td.sf-memo { max-width: none; }
+  body.cd-printing .cd-print.sf-detail { max-height: none; overflow: visible; border: 0; }
+  body.cd-printing .cd-print .sf-linewrap { overflow: visible; }
+  body.cd-printing .cd-print .sf-lines img { display: none; }
+}
 @media (max-width: 700px) {
   .sf-main { grid-template-columns: 1fr; }
   .sf-listwrap { max-height: 38vh; }

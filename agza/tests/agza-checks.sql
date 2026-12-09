@@ -109,7 +109,14 @@ select tst.eq((ph.sales_follow('{"item_id":1}') ->> 'n')::int, 1, 'فلتر أص
 select tst.eq((ph.sales_follow(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'))) ->> 'n')::int, 1, 'فلتر العميل');
 select tst.eq((ph.sales_follow(jsonb_build_object('q', (select no from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001'))) ->> 'n')::int, 1, 'فلتر رقم الفاتورة');
 select tst.eq((ph.sales_follow('{"from":"2001-01-01","to":"2001-01-02"}') ->> 'n')::int, 0, 'فترة فاضية');
-select tst.eq((ph.sales_follow('{"limit":1}') -> 'rows' -> 0 ->> 'kind'), (select (ph.sales_follow('{}') -> 'rows' -> 0 ->> 'kind')), 'الأحدث الأول');
+-- زي فارما فلاي: من الأقدم للأحدث، ولو أكتر من الحد = آخر الحد (الأحدث)
+select tst.eq((ph.sales_follow('{"limit":1}') -> 'rows' -> 0 ->> 'no'), (select (ph.sales_follow('{}') -> 'rows' -> 2 ->> 'no')), 'الحد بياخد الأحدث');
+select tst.eq((select bool_and((a.x ->> 'at')::timestamptz <= (b.x ->> 'at')::timestamptz) from jsonb_array_elements(ph.sales_follow('{}') -> 'rows') with ordinality a (x, n)
+  join jsonb_array_elements(ph.sales_follow('{}') -> 'rows') with ordinality b (x, n) on b.n = a.n + 1), true, 'الصفوف من الأقدم للأحدث');
+select tst.eq((ph.sales_follow('{}') ->> 'limit')::int, 2000, 'الحد الافتراضي 2000');
+select tst.eq((ph.sales_follow('{"limit":99999}') ->> 'limit')::int, 5000, 'وأقصاه 5000');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.sales_follow('{}') -> 'rows') x where x ? 'items_discount' and x ? 'subtotal' and x ? 'note'), 3, 'كل فاتورة معاها خصم الأصناف وقبل الخصم والمذكرة');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.sale_follow_detail('sale', (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-000000000001')) -> 'lines') x where x ? 'offer_pct'), 2, 'وسطورها معاها نسبة خصم الصنف');
 select tst.eq(jsonb_array_length(ph.sales_follow('{"limit":1}') -> 'rows'), 1, 'والعدد المعروض بحد الصفوف');
 select tst.eq((ph.sales_follow('{"limit":1}') ->> 'n')::int, 3, 'والإجمالي على كل اللي طابق مش على المعروض بس');
 select tst.fails($$select ph.sales_follow('{"kind":"x"}')$$, 'نوع الفاتورة', 'نوع مش معروف');
@@ -572,6 +579,10 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.post_sale('{"client_uuid": "77777777-0000-0000-0000-000000000012", "lines": [{"item_id": 600, "packs": 1, "offer": 0}],
   "payments": [{"method": "cash", "amount": 55}]}')$$, 'العرض على', 'الشاشة حسبت من غير العرض: الدفتر بيقول');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- «متابعة المبيعات»: خصم الأصناف = قيمة السطور قبل العرض − بعده (110 − 99)، ونسبة الصنف على السطر
+select tst.eq((select (x ->> 'items_discount')::numeric from jsonb_array_elements(ph.sales_follow('{"kind":"cash","limit":5000}') -> 'rows') x
+               where x ->> 'kind' = 'sale' and (x ->> 'id')::bigint = :osale), 11.00::numeric, 'متابعة المبيعات: خصم الأصناف 11');
+select tst.eq(ph.sale_follow_detail('sale', :osale) #>> '{lines,0,offer_pct}', '10.00', 'ونسبة خصم الصنف 10٪ على السطر');
 select tst.eq(ph.stop_offer(jsonb_build_object('id', :oid)) ->> 'name', 'عرض الشتا', '«إيقاف العرض»');
 select tst.fails(format($$select ph.stop_offer('{"id": %s}')$$, :oid), 'قبل كده', 'ومايتوقفش مرتين');
 select tst.fails(format($$select ph.save_offer(jsonb_build_object('id', %s, 'name', 'x', 'pct', 5, 'from', '%s', 'to', '%s', 'items', '[600]'::jsonb))$$,
