@@ -117,10 +117,22 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/بدائل الأصناف/);
 
     // «مساعدة ← عن البرنامج»: الداتا لحد إمتى، وأرقام المقارنة، وزرار التحديث بيسجّل طلب واحد
+    // «مفاتيح البرنامج الهامة» أول بند زي فارما فلاي: كل اختصار في القوايم، ودوسة على السطر = نفس المفتاح
     await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');
-    await page.click('.ag-item[data-path="7.1"]');
+    assert.deepEqual(await page.$$eval('.ag-menu[data-menu="7"] .ag-item',l=>l.map(x=>x.textContent.trim())),['مفاتيح البرنامج الهامة','تحديث البرنامج','عن البرنامج']);
+    await page.click('.ag-item[data-path="7.0"]');
+    assert.equal(await page.textContent('.ag-win-bar b'),'مفاتيح البرنامج الهامة');
+    const keyRows=await page.$$eval('.ag-keys tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
+    assert.ok(keyRows.some(r=>r[0]==='Ctrl+S'&&r[1]==='تسجيل مبيعات'),JSON.stringify(keyRows.slice(0,5)));
+    assert.ok(keyRows.some(r=>r[0]==='Shift+F3'&&/تقرير أرباح المبيعات/.test(r[1])));
+    await page.click('.ag-keys tr[data-run="Ctrl+S"]');
+    assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
+    // «عن البرنامج»: رقم الإصدار (من علامة النسخة)، والداتا لحد إمتى، وأرقام المقارنة، وزرار التحديث بيسجّل طلب واحد
+    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');
+    await page.click('.ag-item[data-path="7.2"]');
+    assert.match(await page.textContent('.ag-ver'),/^\d{4}\.\d{2}\.\d{2}(\.\w+)?$/);
     const ab=await page.textContent('.ag-win-body');
-    assert.match(ab,/2026-12-06 16:20/);assert.match(ab,/20,510/);
+    assert.match(ab,/رقم الإصدار/);assert.match(ab,/2026-12-06 16:20/);assert.match(ab,/20,510/);
     assert.equal(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(3)'),'3');
     // الخزن: كام خزنة اتقارنت، وكام خزنة التاريخ لوحده ماوصلش لرصيدها، و«بعد التسوية» صفر
     assert.match(await page.textContent('.ag-table tbody tr:nth-child(4) td:nth-child(1)'),/الخزن/);
@@ -138,7 +150,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-wait'),/هيبدأ في خلال دقيقتين/);
     assert.equal(books.db.requests.length,1);assert.equal(books.db.requests[0].kind,'data');
     // «تحديث البرنامج» طلب لوحده
-    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');await page.click('.ag-item[data-path="7.0"]');
+    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');await page.click('.ag-item[data-path="7.1"]');
     // طلب الداتا مستني فالصفحة بتسأل كل 15 ثانية: الزرار نفسه مايترسمش من جديد تحت إيد اللي بيدوس
     await page.evaluate(()=>{document.querySelector('[data-refresh="program"]').agTag=1});
     const vAbout=()=>books.db.calls.filter(c=>c==='GET /v_about').length,polls=vAbout();

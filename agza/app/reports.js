@@ -115,17 +115,22 @@
           '<label>الشهر<select id="rpMonth">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === d.getMonth() ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></label></div>';
       },
       load: () => {
-        const before = val('rpYear') + '-' + pad(Number(val('rpMonth'))) + '-01';
+        // زي فارما فلاي: «قبل نهاية» الشهر المختار (الشهر نفسه داخل): الدفتر بياخد أول يوم بعده
+        const y = Number(val('rpYear')), m = Number(val('rpMonth'));
+        const before = (m === 12 ? y + 1 : y) + '-' + pad(m === 12 ? 1 : m + 1) + '-01';
         return ui.call('/rpc/report_expiry', { method: 'POST', body: { p_before: before } }).then((r) => ({
-          sub: 'تقرير انتهاء الصلاحية قبل ' + MONTHS[Number(val('rpMonth')) - 1] + ' ' + val('rpYear'), rows: r.rows, cols: EXP_COLS }));
+          sub: 'تقرير انتهاء الصلاحية قبل نهاية ' + MONTHS[m - 1] + ' ' + y, rows: r.rows, cols: EXP_COLS }));
       }
     },
     'rep-stock': {
       title: 'تقرير المخزون', who: MANAGERS,
+      // ترتيب فارما فلاي: «اخر فواتير» الأول
       form: () => '<div class="rp-box">' +
+        radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') +
         radio('rpHow', 'card', 'المخزون بالخصم الأساسى', false, 'تكلفة كل صلاحية زى ما هى مسجلة') +
-        radio('rpHow', 'average', 'المخزون حسب متوسط سعر التكلفة', false, 'متوسط سعر التكلفة من فواتير المشتريات') +
-        radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') + '</div>',
+        radio('rpHow', 'average', 'المخزون حسب متوسط سعر التكلفة', false, 'متوسط سعر التكلفة من فواتير المشتريات') + '</div>',
+      // سؤال فارما فلاي قبل النتيجة لو فيه صنف تكلفته أعلى من سعر بيعه
+      warn: (res) => ((res.rows || []).some((x) => Number(x.value) > 0 && Number(x.cost) > Number(x.value)) ? 'بعض الأصناف سعر تكلفتها أعلى من سعر بيعها هل تود فى الأستمرار؟' : ''),
       load: () => {
         const m = $q('input[name="rpHow"]:checked').value;
         // عنوان فارما فلاي: «تقرير المخزون بالمنشأة <الطريقة> - <التاريخ>»
@@ -246,6 +251,8 @@
       if (token !== st.seq || !mine()) return;
       // زي فارما فلاي: مفيش نتيجة = رسالة والشاشة تفضل زي ما هي (التقارير اللي ليها شاشة اختيار)
       if (!r.direct && !(res.rows || []).length) { if (btn) btn.disabled = false; say('لا توجد نتائج بهذا التقرير', true); return; }
+      const warn = r.warn && r.warn(res);
+      if (warn) { say(''); askForm(warn, () => openGrid(res), () => { if (btn) btn.disabled = false; }); return; }
       openGrid(res);
     }).catch((e) => {
       if (e.message === '401' || token !== st.seq || !mine()) return;
@@ -253,6 +260,35 @@
       say(e.message, true);
     });
   }
+
+  // سؤال نعم/لا فوق شباك الاختيارات (Y / N / Enter / Esc = لا، والأسهم بين الزرارين)، زي رسايل فارما فلاي
+  function askForm(text, yes, no) {
+    const w = ui.body();
+    if (!w) return;
+    const box = document.createElement('div');
+    box.className = 'sa-shade rp-ask';
+    box.innerHTML = '<div class="sa-pop" role="alertdialog" aria-label="تأكيد"><div class="sa-popbar"><b>تأكيد</b></div><div class="sa-in">' +
+      '<p class="sa-qtext">' + ui.esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-ask="yes">نعم</button>' +
+      '<button type="button" class="it-btn it-soft" data-ask="no">لا</button></div></div></div>';
+    w.appendChild(box);
+    const done = (ok) => { box.remove(); if (ok) yes(); else no(); };
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) { e.stopPropagation(); done(b.dataset.ask === 'yes'); } });
+    box.rpKey = (e) => {
+      const y = box.querySelector('[data-ask="yes"]'), n = box.querySelector('[data-ask="no"]');
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') (document.activeElement === y ? n : y).focus();
+      else if (e.code === 'KeyY') done(true);
+      else if (e.code === 'KeyN' || e.key === 'Escape') done(false);
+      else if (e.key === 'Enter') done(document.activeElement !== n);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    box.querySelector('[data-ask="yes"]').focus();
+  }
+  document.addEventListener('keydown', (e) => {
+    const box = ui && kind() === 'report' && ui.body() && ui.body().querySelector('.rp-ask');
+    if (box) box.rpKey(e);
+  }, true);
 
   // ------------------------------------------------------------------ شاشة النتيجة
   function openGrid(res) {

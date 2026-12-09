@@ -9,7 +9,7 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', soundNames: () => [] };
-  const ALWAYS = ['switch', 'logout', 'about', 'update'];   // كل مستخدم بيدخلهم (مش في «تحديد القوائم»)
+  const ALWAYS = ['switch', 'logout', 'about', 'update', 'keys'];   // كل مستخدم بيدخلهم (مش في «تحديد القوائم»)
   const ROLES = { owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' };
   let ui = null;
   let st = null;      // { kind, list, sel, pops, busy, ... }
@@ -267,8 +267,13 @@
           my.busy = false;
           if (st !== my) return;
           window.AgzaGrid(u, { title: 'تقرير الدخول والخروج', sub: 'من ' + a + ' الى ' + b + (f('user').value ? ' · ' + f('user').selectedOptions[0].textContent : ''),
-            rows: (rows || []).map((x) => ({ no: x.no, username: x.username, name: x.name, at_in: u.when(x.at_in), at_out: x.at_out ? u.when(x.at_out) : '—', machine: x.machine || '' })),
-            cols: [{ k: 'no', h: 'ID' }, { k: 'username', h: 'اسم الدخول' }, { k: 'name', h: 'الاسم' }, { k: 'at_in', h: 'الدخول' }, { k: 'at_out', h: 'الخروج' }, { k: 'machine', h: 'الجهاز' }],
+            // أعمدة فارما فلاي: تاريخ الدخول، وقت الدخول، تاريخ الخروج، وقت الخروج، الكمبيوتر المستخدم
+            rows: (rows || []).map((x) => {
+              const i = u.when(x.at_in).split(' '), o = x.at_out ? u.when(x.at_out).split(' ') : ['—', ''];
+              return { no: x.no, username: x.username, name: x.name, in_day: i[0], in_time: i[1] || '', out_day: o[0], out_time: o[1] || '', machine: x.machine || '' };
+            }),
+            cols: [{ k: 'no', h: 'ID' }, { k: 'username', h: 'اسم الدخول' }, { k: 'name', h: 'الاسم' }, { k: 'in_day', h: 'تاريخ الدخول' }, { k: 'in_time', h: 'وقت الدخول' },
+              { k: 'out_day', h: 'تاريخ الخروج' }, { k: 'out_time', h: 'وقت الخروج' }, { k: 'machine', h: 'الكمبيوتر المستخدم' }],
             back: () => users(u) });
         }).catch((e) => { my.busy = false; w.q('.sa-err').textContent = e.message; });
       };
