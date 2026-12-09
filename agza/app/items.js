@@ -754,7 +754,7 @@
     var c = st.card; if (!c || !c.id) return;
     ui.call('/price_changes?item_id=eq.' + Number(c.id) + '&select=old_price,new_price&order=changed_at.desc,id.desc&limit=1').then(function (r) {
       var x = r && r[0];
-      if (!x || x.old_price == null) { cmsg('لا يوجد سعر قديم مسجل للصنف', true); return; }
+      if (!x || !(Number(x.old_price) > 0)) { cmsg('لا يوجد سعر قديم مسجل للصنف', true); return; }
       var p = Math.round(Number(x.old_price) * 100) / 100;
       askCard('متأكد من الرجوع لسعر البيع القديم؟ (' + money(p) + ')', function () {
         showTab(0);
