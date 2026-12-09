@@ -1,8 +1,8 @@
 /* أجزا (2026-12-08): قايمة «أدوات»، نسخة من شاشات فارما فلاي:
    «مفكرة الأحوال» (قايمة «الموضوع»، اضافة / تعديل / مسح / خروج) · «مذكرات تقرير النواقص» (اضافة / تعديل / حذف / خروج)
    «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
-   «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / طباعة / خروج)
-   الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete. */
+   «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
+   الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -56,7 +56,7 @@
     };
   }
   // «ادخل المذكرة» / المهمة الجديدة: خانة واحدة و OK / Cancel
-  function oneBox(title, label, value, voice, save, max) {
+  function oneBox(title, label, value, voice, save, max, empty) {
     say('');
     const p = popup(title, '<div class="mic-row"><label class="sa-f"><span>' + label + '</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="' + (max || 500) + '" value="' + esc(value) +
       '"></label>' + M.dictate('.sa-pop input[data-box]', voice) + '</div><p class="sa-err ag-err" role="alert"></p>' +
@@ -64,7 +64,7 @@
     const box = p.q('[data-box]');
     const ok = () => {
       if (st.busy) return;
-      if (!box.value.trim()) { p.q('.sa-err').textContent = 'اكتب الأول'; box.focus(); return; }
+      if (!box.value.trim()) { p.q('.sa-err').textContent = empty || 'اكتب الأول'; box.focus(); return; }
       const my = st;
       my.busy = true;
       save(box.value).then(() => { my.busy = false; if (st === my) close(p); }).catch((e) => { my.busy = false; p.q('.sa-err').textContent = e.message; });
@@ -218,7 +218,7 @@
   function phones(u) {
     const my = openScreen(u, 'phones', 'دليل التليفونات',
       '<div class="sa sc tl tl-phones"><div class="sc-body"><div class="sc-side">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', 'حذف') + btn('data', 'البيانات') +
-        btn('print', 'طباعة دليل التليفونات') + btn('exit', 'خروج', 'it-soft') + '</div>' +
+        btn('kinds', 'انواع التليفون') + btn('print', 'طباعة دليل التليفونات') + btn('exit', 'خروج', 'it-soft') + '</div>' +
       '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الأسم المراد البحث عنه</span><input id="tlFind" type="search" dir="auto" autocomplete="off"></label>' +
         M.mic('#tlFind', 'قول الاسم') + '</div><div class="sa-list sc-list tl-list"><table><thead><tr><th>الاسم</th><th class="sc-id">ID</th></tr></thead><tbody></tbody></table></div></div></div></div>');
     my.kinds = [];
@@ -245,6 +245,7 @@
       setOff('edit', !list.length || !editor());
       setOff('del', !list.length || !editor());
       setOff('data', !list.length);
+      setOff('kinds', !editor());
       setOff('print', !(my.list || []).length);
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
@@ -259,14 +260,54 @@
         '</tbody></table></div><div class="sa-acts"><button type="button" class="it-btn" data-close>خروج</button></div>');
       w.q('.sa-acts [data-close]').focus();
     };
-    const line = (n) => '<div class="tl-tel"><select aria-label="النوع">' + my.kinds.map((k) => '<option value="' + k.id + '"' + (n && n.kind === k.id ? ' selected' : '') + '>' + esc(k.name) + '</option>').join('') +
+    const line = (n) => '<div class="tl-tel"><select aria-label="النوع">' + kindOpts(n ? n.kind : null) +
       '</select><input type="text" inputmode="tel" dir="ltr" autocomplete="off" maxlength="40" aria-label="التليفون" value="' + esc(n ? n.tel : '') + '">' +
       '<button type="button" class="tl-telx" data-telx aria-label="حذف الرقم" title="حذف الرقم">×</button></div>';
+    // «انواع التليفون» زي شاشة فارما فلاي (PersonTel): القايمة بالأسهم، اضافة / تعديل (Enter أو دبل كليك) / حذف (Del) / خروج. الدفتر بيقول رسايله
+    const kindOpts = (sel) => my.kinds.map((k) => '<option value="' + k.id + '"' + (sel === k.id ? ' selected' : '') + '>' + esc(k.name) + '</option>').join('');
+    const kindsPop = (after) => {
+      let at = 0;
+      const w = popup('انواع التليفون', '<div class="sa-list tl-kinds"><table><thead><tr><th>النوع</th></tr></thead><tbody></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
+        '<div class="sa-acts"><button type="button" class="it-btn" data-kadd>اضافة</button><button type="button" class="it-btn" data-kedit>تعديل</button>' +
+        '<button type="button" class="it-btn" data-kdel>حذف</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      const err = (x) => { w.q('.sa-err').textContent = x || ''; };
+      const draw2 = () => {
+        at = clamp(at, 0, Math.max(0, my.kinds.length - 1));
+        w.q('tbody').innerHTML = my.kinds.map((k, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="auto">' + esc(k.name) + '</td></tr>').join('') ||
+          '<tr><td class="sc-empty">مفيش أنواع</td></tr>';
+        w.q('[data-kedit]').disabled = w.q('[data-kdel]').disabled = !my.kinds.length;
+      };
+      const took = (r, name) => {
+        my.kinds = r.kinds || []; my.list = r.people || my.list;
+        if (name) { const i = my.kinds.findIndex((k) => k.name === name.trim()); if (i >= 0) at = i; }
+        err(''); draw2();
+      };
+      const name = (k) => oneBox(k ? 'تعديل نوع التليفون' : 'اضافة نوع تليفون', 'اسم النوع', k ? k.name : '', 'قول اسم النوع',
+        (v) => rpc('phone_kind_save', { p_id: k ? k.id : null, p_name: v }).then((r) => took(r, v)), 30, 'ادخل اسم لنوع التليفون');
+      const del = () => {
+        const k = my.kinds[at];
+        if (k) ask('متأكد من حذف النوع «' + k.name + '»؟', () => rpc('phone_kind_delete', { p_id: k.id }).then((r) => took(r)).catch((e) => { if (e.message !== '401') err(e.message); }));
+      };
+      w.q('[data-kadd]').onclick = () => name(null);
+      w.q('[data-kedit]').onclick = () => { if (my.kinds[at]) name(my.kinds[at]); };
+      w.q('[data-kdel]').onclick = del;
+      w.shade.addEventListener('click', (e) => { const tr = e.target.closest('.tl-kinds tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); draw2(); if (e.detail > 1 && my.kinds[at]) name(my.kinds[at]); } });
+      w.esc = () => { close(w); if (after) after(); };
+      w.key = (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at += e.key === 'ArrowDown' ? 1 : -1; draw2(); return true; }
+        if (e.key === 'Delete') { del(); return true; }
+        if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (my.kinds[at]) name(my.kinds[at]); return true; }
+        return false;
+      };
+      draw2();
+      w.q('[data-kadd]').focus();
+    };
     const write = (person) => {
       say('');
       const w = popup(person ? 'تعديل بيانات' : 'اضافة اسم', '<div class="mic-row"><label class="sa-f"><span>الأسم</span><input data-name type="text" dir="auto" autocomplete="off" maxlength="120" value="' +
         esc(person ? person.name : '') + '"></label>' + M.mic('.sa-pop input[data-name]', 'قول الاسم') + '</div><p class="tl-sub">التليفونات</p><div class="tl-lines">' +
-        ((person && person.numbers.length ? person.numbers : [null]).map(line).join('')) + '</div><div class="sa-acts"><button type="button" class="it-btn it-soft" data-more>رقم كمان</button></div>' +
+        ((person && person.numbers.length ? person.numbers : [null]).map(line).join('')) + '</div><div class="sa-acts"><button type="button" class="it-btn it-soft" data-more>رقم كمان</button>' +
+        (editor() ? '<button type="button" class="it-btn it-soft" data-kinds>انواع التليفون</button>' : '') + '</div>' +
         '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
       const name = w.q('[data-name]');
       // زي فارما فلاي: الخروج وفيه تغيير بيسأل، وحذف رقم بيسأل
@@ -285,6 +326,7 @@
         if (!name.value.trim()) { w.q('.sa-err').textContent = 'يجب ادخال اسم'; name.focus(); return; }
         my.busy = true;
         const numbers = Array.prototype.map.call(w.shade.querySelectorAll('.tl-tel'), (d) => ({ kind: Number(d.querySelector('select').value) || null, tel: d.querySelector('input').value.trim() }));
+        if (numbers.some((x) => x.tel && !x.kind)) { my.busy = false; w.q('.sa-err').textContent = 'يجب اضافة فئة او نوع لأرقام التليفون'; return; }
         rpc('phone_save', { p_id: person ? person.id : null, p_name: name.value, p_numbers: numbers }).then((r) => {
           my.busy = false;
           if (st !== my) return;
@@ -295,6 +337,8 @@
       };
       w.q('[data-ok]').onclick = ok;
       w.q('[data-more]').onclick = () => { w.q('.tl-lines').insertAdjacentHTML('beforeend', line(null)); w.q('.tl-lines .tl-tel:last-child input').focus(); };
+      // الأنواع اتغيّرت من جوه: كل قايمة بتتملي تاني وبتفضل على اختيارها
+      if (w.q('[data-kinds]')) w.q('[data-kinds]').onclick = () => kindsPop(() => w.shade.querySelectorAll('.tl-tel select').forEach((s) => { const v = Number(s.value) || null; s.innerHTML = kindOpts(v); }));
       w.key = (e) => (e.key === 'Enter' && e.target.tagName === 'INPUT' ? (ok(), true) : false);
       name.focus(); name.select();
     };
@@ -311,7 +355,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'add') write(null); else if (a === 'edit') { if (here()) write(here()); }
-        else if (a === 'del') remove(); else if (a === 'data') data(); else if (a === 'print') print();
+        else if (a === 'del') remove(); else if (a === 'data') data(); else if (a === 'print') print(); else if (a === 'kinds') kindsPop(draw);
         return;
       }
       const tr = e.target.closest('.tl-list tr[data-k]');

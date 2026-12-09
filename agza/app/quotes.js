@@ -2,7 +2,8 @@
    عميل، أو الاسم يتكتب). السطور زي البيع: «م | الكود* | اسم الصنف | الكمية | أجزاء | سعر البيع | المجموع»: الكود أو الباركود + Enter
    (الاسم + Enter أو 🎤 = بحث) ← الكمية ← الأجزاء. تحت: الاجمالي · الخصم (F2) · الاجمالي النهائي، وملاحظات. جديد / بحث / طباعة / حفظ / خروج.
    العرض ورقة للعميل بس: مابيحرّكش رصيد ولا فلوس. المسودة بتفضل لو الشباك اتقفل (localStorage). «بحث» بيفتح عرض قديم يتطبع أو يتعدّل.
-   القيمة بنفس حساب البيع (ph.line_value). الدفتر: ph.save_quote / quote_list / quote_get، والصنف من ph.pos_item (زي البيع). */
+   القيمة بنفس حساب البيع (ph.line_value). الدفتر: ph.save_quote / quote_list / quote_get، والصنف من ph.pos_item (زي البيع).
+   12-09: «هل تود طباعة عرض السعر؟» بعد الحفظ، و«تحويل الى فاتورة بيع» (window.AgzaSaleFrom ← sales.js). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -68,7 +69,8 @@
       '</div>' +
       '<p id="qtMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="exit">خروج</button><button type="button" class="it-btn" data-act="new">جديد</button>' +
-        '<button type="button" class="it-btn" data-act="find">بحث</button><button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn" data-act="find">بحث</button><button type="button" class="it-btn" data-act="print">طباعة</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="tosale">تحويل الى فاتورة بيع</button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="save">حفظ</button></div>' +
       '<div class="tr-sheet qt-sheet"></div><div class="sa-pops"></div></div>';
@@ -347,7 +349,8 @@
       keep();
       if (!mine()) return;
       reset('اتحفظ العرض ' + r.no + ' — الاجمالي النهائي ' + n2(cents(q.total)) + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
-      if (after) after();
+      // زي فارما فلاي: بعد «حفظ» بيسأل عن الطباعة (Enter = نعم)
+      if (after) after(); else ask('هل تود طباعة عرض السعر؟', print, null, true);
     })).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
   function print() {
@@ -366,6 +369,19 @@
     document.body.classList.add('cd-printing');
     sheet.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); sheet.classList.remove('cd-print'); }
+  }
+  // «تحويل الى فاتورة بيع» (زي فارما فلاي «انهاء العملية وتحويلها الى مبيعات»): العرض بيتحفظ الأول، وأصنافه بكمياتها بتنزل فاتورة بيع
+  // جديدة في «تسجيل مبيعات» (بأسعار النهارده، والسعر المتغيّر بسعر العرض). الشاشة هنا بتفضى للعرض اللي بعده
+  function toSale() {
+    if (!st.draft.lines.length) { say('مفيش أصناف تتحوّل لفاتورة بيع', 'ag-err'); home(); return; }
+    ask('انهاء العملية وتحويلها الى مبيعات؟', () => save(() => {
+      const x = st.draft;
+      const hand = { from: 'عرض أسعار رقم ' + x.no, note: 'عرض أسعار رقم ' + x.no + (custName() ? ' — ' + custName() : ''), disc: Number(x.disc) || 0,
+        lines: x.lines.map((l) => ({ id: l.item_id, packs: l.packs || 0, units: l.units || 0, price: l.variable ? l.price : null })) };
+      startNew();
+      window.AgzaSaleFrom = hand;
+      if (!ui.go || !ui.go('ctrl+s')) { window.AgzaSaleFrom = null; say('غير مسموح لك اجراء مبيعات: العرض ' + hand.from.replace('عرض أسعار رقم ', '') + ' متحفظ', 'ag-err'); }
+    }), null, true);
   }
   function startNew() { st.draft = fresh(); st.sel = -1; keep(); reset('اكتب كود الصنف أو اسمه، وEnter'); }
   function askNew() {
@@ -400,7 +416,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'new') askNew(); else if (a === 'find') findQuotes(); else if (a === 'print') print();
-        else if (a === 'del') removeLine(); else if (a === 'save') save(); else if (a === 'cust') pickCustomer();
+        else if (a === 'del') removeLine(); else if (a === 'save') save(); else if (a === 'cust') pickCustomer(); else if (a === 'tosale') toSale();
         return;
       }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }

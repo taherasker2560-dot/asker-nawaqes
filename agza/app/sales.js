@@ -226,6 +226,34 @@
     render();
     home();
     if (k === 'return' && ui.session && ui.session.role === 'cashier') flash('المرتجع للصيدلي أو المدير أو المالك: الكاشير مايسجلش مرتجع', true);
+    if (k === 'sale' && window.AgzaSaleFrom) { const f = window.AgzaSaleFrom; window.AgzaSaleFrom = null; fromQuote(f); }
+  }
+  // «تحويل الى فاتورة بيع» من «عرض أسعار» (زي فارما فلاي): أصناف العرض بكمياتها بتنزل فاتورة جديدة، بأسعار النهارده (السعر المتغيّر = سعر العرض)،
+  // والمذكرة = رقم العرض واسم العميل. الرصيد والصلاحية زي أي فاتورة: السطر اللي أكتر من الموجود بيبان، والصلاحية الأقرب لو ماتختارتش.
+  // خصم العرض مابيتنقلش (أي تغيير في السطور بيشيل الخصم هنا أصلًا): F2 لو عاوزه
+  async function fromQuote(f) {
+    const bk = book();
+    if (filled(bill())) {
+      if (bk.bills.length >= MAX.sale) { flash('أقصى عدد فواتير مبيعات مفتوحة ' + MAX.sale + ': احفظ أو الغي واحدة وحوّل العرض تاني', true); return; }
+      bk.bills.push(newBill()); bk.cur = bk.bills.length - 1;
+    }
+    const b = bill();
+    b.note = String(f.note || '').slice(0, 300);
+    let miss = 0;
+    for (const q of f.lines || []) {
+      let it = null;
+      try { it = await fetchItem(String(q.id)); } catch (e) { if (e.message === '401') return; }
+      if (!it || !it.active) { miss += 1; continue; }
+      const l = lineOf(it);
+      l.packs = Number(q.packs) || 0;
+      l.units = l.parts > 1 ? Number(q.units) || 0 : 0;
+      if ((l.vp || l.pass) && q.price != null) l.price = Number(q.price);
+      b.lines.push(l);
+    }
+    sel = -1; keep(); render(); home();
+    // رقم العرض إنجليزي: معزول في آخر الجملة عشان مايلخبطش ترتيب الكلام
+    flash('اتنقل ' + b.lines.length + ' صنف من ' + f.from + (miss ? ' — ' + miss + ' صنف ملغى أو مش موجود ماتنقلش' : '') +
+      (f.disc ? ' — خصم العرض ماتنقلش: F2 لو عاوزه' : ''), !!miss || !!f.disc);
   }
   function xCell(l) {
     if (l.noStock || !l.track || kind === 'return') return '';

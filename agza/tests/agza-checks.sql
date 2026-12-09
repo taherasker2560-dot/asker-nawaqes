@@ -707,6 +707,7 @@ select tst.fails($$select ph.note_save('shift', 1, 'تعديل')$$, 'مش مسم
 select tst.fails($$select ph.note_delete(1)$$, 'مش مسموح', 'ولا يمسحها');
 select tst.fails($$select ph.task_done_all(1000000)$$, 'مش مسموح', 'ولا «انهاء الكل»');
 select tst.fails($$select ph.phone_save(null, 'تجربة كاشير', '[]')$$, 'مش مسموح', 'ولا يزود في الدليل');
+select tst.fails($$select ph.phone_kind_save(null, 'نوع كاشير')$$, 'مش مسموح', 'ولا يزود نوع تليفون');
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'النقل مش متاح من البرنامج');
 reset role;
 
@@ -1447,6 +1448,17 @@ select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيش�
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
+-- «انواع التليفون» زي فارما فلاي (2026-12-09): اضافة / تعديل / حذف برسايله
+select tst.fails($$select ph.phone_kind_save(null, '  ')$$, 'ادخل اسم لنوع التليفون', 'نوع من غير اسم');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.phone_kind_save(null, 'نوع تجربة') -> 'kinds') k where k ->> 'name' = 'نوع تجربة'), 1, 'اتضاف نوع تليفون');
+select tst.fails($$select ph.phone_kind_save(null, 'نوع تجربة')$$, 'تم ادراج هذا الاسم من قبل', 'نفس الاسم مرتين');
+create temp table pk_t as select (k ->> 'id')::int as id from jsonb_array_elements(ph.phone_list() -> 'kinds') k where k ->> 'name' = 'نوع تجربة';
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.phone_kind_save((select id from pk_t), 'نوع تجربة 2') -> 'kinds') k where k ->> 'name' = 'نوع تجربة 2'), 1, 'اتعدّل');
+select tst.eq((ph.phone_save(null, 'اسم تجربة للأنواع', jsonb_build_array(jsonb_build_object('kind', (select id from pk_t), 'tel', '0100000000'))) ->> 'id') is not null, true, 'رقم على النوع ده');
+select tst.fails(format($$select ph.phone_kind_delete(%s)$$, (select id from pk_t)), 'لا يجوز الغاء هذه الفئة', 'النوع اللي عليه أرقام مايتحذفش');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.phone_kind_save(null, 'نوع فاضي') -> 'kinds') k where k ->> 'name' = 'نوع فاضي'), 1, 'نوع من غير أرقام');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.phone_kind_delete((select (k ->> 'id')::int from jsonb_array_elements(ph.phone_list() -> 'kinds') k where k ->> 'name' = 'نوع فاضي')) -> 'kinds') k
+               where k ->> 'name' = 'نوع فاضي'), 0, 'واتحذف');
 -- «تغيير كلمة السر» زي فارما فلاي (2026-12-09): القديمة لازم، والأجهزة التانية بتتقفل، والجهاز ده بياخد مفتاح جديد
 reset role;
 update auth.users set password_hash = extensions.crypt('old-pass-1', extensions.gen_salt('bf', 4)) where id = '00000000-0000-0000-0000-0000000000a1';

@@ -52,6 +52,13 @@ function fakeBooks(){
       else Object.assign(db.people.find(x=>x.id===id),{name:body.p_name.trim(),numbers});
       return json(200,{id,list:book()});
     }
+    if(p==='/rpc/phone_kind_save'){db.calls.push(['kind',body]);const n=(body.p_name||'').trim();
+      if(!n)return json(400,{message:'ادخل اسم لنوع التليفون'});
+      if(db.kinds.some(k=>k.name.toLowerCase()===n.toLowerCase()&&k.id!==body.p_id))return json(400,{message:'تم ادراج هذا الاسم من قبل'});
+      if(body.p_id==null)db.kinds.push({id:db.next++,name:n});else db.kinds.find(k=>k.id===body.p_id).name=n;return json(200,book())}
+    if(p==='/rpc/phone_kind_delete'){db.calls.push(['kdel',body]);
+      if(db.people.some(x=>x.numbers.some(n=>n.kind===body.p_id)))return json(400,{message:'لا يجوز الغاء هذه الفئة حيث انها مستخدمة فى بعض البيانات'});
+      db.kinds=db.kinds.filter(k=>k.id!==body.p_id);return json(200,book())}
     if(p==='/rpc/phone_delete'){db.calls.push(['pdel',body]);db.people=db.people.filter(x=>x.id!==body.p_id);return json(200,book())}
     if(p==='/rpc/shortages')return json(200,{day:'2026-12-08',list:'all',rows:[]});
     if(p==='/categories')return json(200,[]);
@@ -211,6 +218,44 @@ function fakeBooks(){
     await page.click('[data-act="del"]');await page.keyboard.press('KeyY');
     await msg('اتحذف');
     assert.deepEqual(await names(),['سيد التجربة','ورشة المثال']);
+    // ---------------- «انواع التليفون» زي شاشة فارما فلاي: اضافة / تعديل / حذف برسايله، والنوع اللي عليه أرقام مايتحذفش
+    const kinds=()=>page.$$eval('.tl-kinds tbody tr[data-k] td',c=>c.map(x=>x.textContent));
+    const topErr=()=>page.textContent('.sa-pops > .sa-shade:last-child .sa-err');
+    const kindsErr=()=>page.evaluate(()=>document.querySelector('.tl-kinds').closest('.sa-pop').querySelector('.sa-err').textContent);
+    await page.click('[data-act="kinds"]');await page.waitForSelector('.tl-kinds tbody tr[data-k]');
+    assert.equal(await page.textContent('.sa-pops > .sa-shade:last-child .sa-popbar b'),'انواع التليفون');
+    assert.deepEqual(await kinds(),['mob','tel']);
+    await page.click('[data-kadd]');await page.waitForSelector('[data-box]');
+    await page.keyboard.press('Enter');assert.equal(await topErr(),'ادخل اسم لنوع التليفون');
+    await page.keyboard.type('MOB');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/تم ادراج هذا الاسم من قبل/.test(document.querySelector('.sa-pops > .sa-shade:last-child .sa-err').textContent));
+    await page.fill('[data-box]','fax');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelectorAll('.tl-kinds tbody tr[data-k]').length===3);
+    assert.equal(await page.textContent('.tl-kinds tr.on td'),'fax');assert.equal(await page.locator('[data-box]').count(),0);
+    await page.keyboard.press('Enter');await page.waitForSelector('[data-box]');   // Enter = تعديل اللي عليه العلامة
+    assert.equal(await page.inputValue('[data-box]'),'fax');
+    await page.fill('[data-box]','fax 2');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>(document.querySelector('.tl-kinds tr.on td')||{}).textContent==='fax 2');
+    await shot('agza-phone-kinds-1366.png');
+    await page.click('.tl-kinds tr[data-k="1"]');await page.keyboard.press('Delete');
+    assert.equal(await page.textContent('.sa-pops > .sa-shade:last-child .sa-qtext'),'متأكد من حذف النوع «tel»؟');
+    await page.keyboard.press('KeyY');
+    await page.waitForFunction(()=>/لا يجوز الغاء هذه الفئة حيث انها مستخدمة فى بعض البيانات/.test(document.querySelector('.tl-kinds').closest('.sa-pop').querySelector('.sa-err').textContent));
+    assert.deepEqual(await kinds(),['mob','tel','fax 2']);
+    await page.click('.tl-kinds tr[data-k="2"]');await page.keyboard.press('Delete');await page.keyboard.press('KeyY');
+    await page.waitForFunction(()=>document.querySelectorAll('.tl-kinds tbody tr[data-k]').length===2);
+    assert.equal(await kindsErr(),'');
+    await page.keyboard.press('Escape');await noPop();
+    // من جوه «تعديل»: نوع جديد بيظهر في قايمة الرقم، والرقم فاضل على نوعه
+    await page.click('[data-act="edit"]');await page.waitForSelector('.tl-tel');
+    await page.click('[data-kinds]');await page.waitForSelector('.tl-kinds');
+    await page.click('[data-kadd]');await page.keyboard.type('work');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelectorAll('.tl-kinds tbody tr[data-k]').length===3);
+    await page.keyboard.press('Escape');await page.waitForSelector('.tl-kinds',{state:'detached'});
+    assert.deepEqual(await page.$$eval('.tl-tel:first-child select option',o=>o.map(x=>x.textContent)),['mob','tel','work']);
+    assert.equal(await page.$eval('.tl-tel:first-child select',s=>s.selectedOptions[0].textContent),'tel','ورشة المثال: أول رقم «tel» وفضل عليه');
+    await page.keyboard.press('Escape');await noPop();
+    assert.deepEqual(db.calls.filter(c=>c[0]==='kind'||c[0]==='kdel').map(c=>c[0]+':'+(c[1].p_name||c[1].p_id)),['kind:MOB','kind:fax','kind:fax 2','kdel:2','kdel:'+db.calls.find(c=>c[0]==='kind'&&c[1].p_name==='fax 2')[1].p_id,'kind:work']);
     await page.click('[data-act="print"]');
     await page.waitForSelector('.rg-table tbody td');
     assert.equal(await page.textContent('#rgCount'),'Showing 3 out of 3','سطر لكل رقم');
@@ -226,7 +271,7 @@ function fakeBooks(){
     await menu(p2,'قائمة المهام');await p2.waitForSelector('.tl-list tbody tr[data-k]');
     assert.equal(await off(),'print:1 all:0 exit:1');
     await menu(p2,'دليل التليفونات');await p2.waitForSelector('.tl-list tbody tr[data-k]');
-    assert.equal(await off(),'add:0 edit:0 del:0 data:1 print:1 exit:1');
+    assert.equal(await off(),'add:0 edit:0 del:0 data:1 kinds:0 print:1 exit:1');
     await c2.close();
 
     // ---------------- الموبايل: من غير سحب بالعرض
@@ -242,8 +287,11 @@ function fakeBooks(){
     await p3.click('[data-act="edit"]');await p3.waitForSelector('.tl-tel');
     assert.equal(await fits(),true,'شباك التعديل داخل العرض');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-phones-edit-412.png'),fullPage:true});
+    await p3.click('[data-kinds]');await p3.waitForSelector('.tl-kinds tbody tr[data-k]');
+    assert.equal(await fits(),true,'انواع التليفون داخل العرض');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-phone-kinds-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html tools menu: shift notebook, shortage notes (in the report), task list, phone directory, roles, 412');
+    console.log('PASS: agza.html tools menu: shift notebook, shortage notes (in the report), task list, phone directory + phone types, roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
