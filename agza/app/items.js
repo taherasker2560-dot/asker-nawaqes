@@ -159,6 +159,7 @@
     var r = selected();
     if (!r) { msg('اختار صنف من القايمة الأول', true); return; }
     if (!r.active) { msg('الصنف ده ملغى فعلًا', true); return; }
+    if (!canEdit()) { msg(NOEDIT, true); return; }
     usedIn(r.id).then(function (where) {
       if (where) { msg('هذاالصنف لا يمكن الغائه حيث تم استخدامه فى ' + where + '. لو مش هتستعمله تاني: علّم «أرشيفي» من «خيارات [F4]» في كارته', true); return; }
       confirmDelete(r);
@@ -168,7 +169,7 @@
     askList('متأكد من الغاء هذا الصنف؟ («' + r.name_en + '»: ما يظهرش في البحث ولا البيع)', function () {
       ui.call('/items?id=eq.' + Number(r.id), { method: 'PATCH', body: { active: false }, headers: { Prefer: 'return=representation' } })
         .then(function (rows) {
-          if (!rows || !rows.length) throw new Error('مفيش صلاحية تلغي أصناف');
+          if (!rows || !rows.length) throw new Error(NOEDIT);
           msg('الصنف اتلغى'); return search(st.q);
         }).catch(function (e) { msg(err(e), true); });
     });
@@ -391,9 +392,13 @@
     if (!dirty(c)) { closeCard(); return; }
     askCard('بعض بيانات هذا الصنف تم تغييرها. الخروج بدون الحفظ؟', closeCard);
   }
+  // رسالة فارما فلاي لما المستخدم مالوش حق يعدّل في الأصناف (الكاشير، أو الدفتر رفض)
+  var NOEDIT = 'صلاحياتك كمستخدم لا تمكنك من اجراء اى تعديلات على الاصناف';
+  function canEdit() { return /^(owner|manager|pharmacist)$/.test((ui.session || {}).role || ''); }
   function save() {
     var c = st.card;
     if (!c || !c.form || c.busy) return;
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
     var f = readForm(), bad = validate(f);
     if (bad) { cmsg(bad, true); return; }
     var d = c.id ? changed(f, c.orig) : body(f);
@@ -428,13 +433,13 @@
     else itemReq = Promise.resolve([{ id: c.id }]);
     itemReq.then(function (rows) {
       var r = rows && rows[0];
-      if (!r) throw new Error('مفيش صلاحية تعدّل الأصناف');
+      if (!r) throw new Error(NOEDIT);
       c.id = r.id;
       var gone = c.origBars.filter(function (b) { return c.bars.indexOf(b) < 0; }), add = c.bars.filter(function (b) { return c.origBars.indexOf(b) < 0; });
       var p = Promise.resolve();
       if (gone.length) p = p.then(function () {
         return ui.call('/item_barcodes?item_id=eq.' + Number(c.id) + '&barcode=in.(' + gone.map(function (b) { return encodeURIComponent(b); }).join(',') + ')', { method: 'DELETE', headers: { Prefer: 'return=representation' } })
-          .then(function (del) { if (!del || del.length !== gone.length) throw new Error('مفيش صلاحية تمسح باركود'); });
+          .then(function (del) { if (!del || del.length !== gone.length) throw new Error(NOEDIT); });
       });
       if (add.length) p = p.then(function () {
         return ui.call('/item_barcodes', { method: 'POST', body: add.map(function (b) { return { barcode: b, item_id: Number(c.id) }; }) });
