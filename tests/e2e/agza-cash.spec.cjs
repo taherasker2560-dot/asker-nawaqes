@@ -169,7 +169,15 @@ function fakeBooks(){
 
     // ---------------------------------------------------------------- «متابعة خزينة النقدية» (Ctrl+F)
     await page.keyboard.press('Control+KeyF');
+    // زي فارما فلاي: «ادخل عدد العمليات المراد اظهارها» الأول (الرقم متعلّم عليه، تكتب فوقه)
+    await page.waitForSelector('.sa-pop[data-name="count"] [data-n]');
+    assert.match(await page.textContent('.sa-pop[data-name="count"]'),/ادخل عدد العمليات المراد اظهارها/);
+    assert.equal(await page.inputValue('.sa-pop [data-n]'),'100');
+    await page.keyboard.type('0');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/من 1 لـ 2000/);
+    await page.keyboard.press('Control+A');await page.keyboard.type('50');await page.keyboard.press('Enter');
     await page.waitForSelector('#cfRows tr[data-i="1"]');
+    assert.deepEqual(last('shift_list').body,{p:{limit:50}});
     assert.equal(await kind(page),'cash-follow');
     assert.deepEqual(await heads(page,'.cs-grid'),['مسلسل','تاريخ البداية','وقت البداية','تاريخ الإنتهاء','وقت الإنتهاء','المبلغ المتوقع','العد الفعلى','الفارق','المستخدم','الماكينة']);
     assert.match(await page.textContent('#cfRows tr[data-i="0"]'),/42\s*شغالة/);
@@ -483,7 +491,7 @@ function fakeBooks(){
     await pm.fill('#chCounted','1250');
     await noSideScroll(pm,'الجرد');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-handover-412.png'),fullPage:true});
-    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('#cfRows tr[data-i="1"]');
+    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('.sa-pop[data-name="count"] [data-n]');await pm.keyboard.press('Escape');await pm.waitForSelector('#cfRows tr[data-i="1"]');
     await noSideScroll(pm,'المتابعة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-follow-412.png'),fullPage:true});
     await menu(pm,'4.2');await pm.fill('#cpQ','مورد');await pm.waitForSelector('#cpHits:not(.hidden) button');await pm.press('#cpQ','Enter');

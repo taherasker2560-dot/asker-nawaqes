@@ -534,6 +534,8 @@
     const g = st.grid;
     if (g.rows.length > 5000) { say('النتيجة ' + g.rows.length + ' سطر: صغّرها بالفلتر قبل الطباعة (أو نزّلها اكسل)', true); return; }
     const el = $q('.rg'), was = g.page;
+    // تحذير فارما فلاي لو الأعمدة أعرض من الورقة (A4 بالعرض ≈ 1050 بكسل)؛ الطباعة بتكمل والخط بيصغر
+    say($q('.rg-table').scrollWidth > 1050 ? 'عرض التقرير اكبر من عرض ورقة الطباعة' : '', true);
     const body = $q('.rg-table tbody'), keepHtml = body.innerHTML;
     body.innerHTML = g.rows.map((r) => '<tr>' + g.view.map((c) => '<td' + (c.t === 'm' || c.t === 'q' ? ' class="n"' : '') + '><bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('');
     document.body.classList.add('cd-printing');

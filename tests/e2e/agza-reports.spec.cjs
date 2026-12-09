@@ -163,9 +163,15 @@ function fakeBooks(){
     const [dl]=await Promise.all([page.waitForEvent('download'),act('excel')]);
     assert.match(dl.suggestedFilename(),/^تقرير المبيعات 2031-01-15\.xlsx$/);
     // طباعة
-    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push([document.body.classList.contains('cd-printing'),document.querySelectorAll('.rg-table tbody tr').length])});
+    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push([document.body.classList.contains('cd-printing'),document.querySelectorAll('.rg-table tbody tr').length,
+      document.body.matches(':has(.rg.cd-print)')])});
     await act('print');
-    assert.deepEqual(await page.evaluate(()=>window.__printed),[[true,4]]);
+    assert.deepEqual(await page.evaluate(()=>window.__printed),[[true,4,true]]);
+    // جدول التقارير بيتطبع على صفحة «agza-report»: ترقيم فارما فلاي «[ Page N of M ]» تحت كل صفحة
+    assert.ok(await page.evaluate(()=>[...document.styleSheets].some(s=>{try{return [...s.cssRules].some(r=>/@page agza-report/.test(r.cssText))}catch(e){return false}})));
+    // تحذير فارما فلاي لو الجدول أعرض من الورقة، والطباعة بتكمل
+    const wide=await page.evaluate(()=>document.querySelector('.rg-table').scrollWidth>1050);
+    assert.equal(await page.textContent('#rpMsg'),wide?'عرض التقرير اكبر من عرض ورقة الطباعة':'');
     assert.equal(await page.evaluate(()=>document.body.classList.contains('cd-printing')),false);
     // «خروج»: نفس الاختيارات
     await act('back');await page.waitForSelector('#rpCust');
