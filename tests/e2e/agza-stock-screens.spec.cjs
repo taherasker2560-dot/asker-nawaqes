@@ -163,6 +163,7 @@ function fakeBooks(){
     await page.fill('[data-no]','T-1');await page.keyboard.press('Enter');await noPop();
     await msg('#trMsg',/فاتورة T-1 مورد تجربة \(الفاتورة كانت على مخزن الهالك\): اتحمّل 1 سطر، و1 سطر على قد الموجود، و2 سطر مالهوش رصيد في المخزن الرئيسي/);
     assert.deepEqual((await lines())[2],['203','01/2028','3','','']);
+    assert.equal(await page.inputValue('#trNote'),'تم تحميل بيانات هذا التحويل من فاتورة مشتريات رقم T-1','الملاحظات بتقول الفاتورة (زي فارما فلاي)');
     await page.fill('#trNote','تحويل للرف');
     await shot('agza-transfer-1366');
 
