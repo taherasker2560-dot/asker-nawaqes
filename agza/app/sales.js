@@ -258,7 +258,8 @@
       (f.disc ? ' — خصم العرض ماتنقلش: F2 لو عاوزه' : ''), !!miss || !!f.disc);
   }
   function xCell(l) {
-    if (l.noStock || !l.track || kind === 'return') return '';
+    if (kind === 'return') return l.rx ? '<button type="button" class="sa-link" data-x>' + mmyy(l.rx) + '</button>' : l.hasX && !l.noStock ? '<button type="button" class="sa-link" data-x>؟</button>' : '';
+    if (l.noStock || !l.track) return '';
     const many = l.batches.length > 1;
     if (l.x) return many ? '<button type="button" class="sa-link" data-x>' + mmyy(l.x) + '</button>' : mmyy(l.x);
     // صلاحية اتختارت ومالهاش تاريخ والصنف ليه تواريخ: «؟» زي كاشير السيستم
@@ -350,7 +351,7 @@
       sel = Number(tr.getAttribute('data-i'));
       render();
       const l = bill().lines[sel];
-      if (e.target.closest('[data-x]') && l) { openExp(l); return; }
+      if (e.target.closest('[data-x]') && l) { if (kind === 'return') openRetExp(l); else openExp(l); return; }
       if (e.target.closest('[data-c="p"]') && l && (l.vp || l.pass)) { openPrice(l, true); return; }   // «أدخل سعر بيع جديد للصنف»
     }
     if (!pops.length && !e.target.closest('input, textarea, button, select')) home();
@@ -510,7 +511,10 @@
       track: it.track_stock !== false && !pass, ctrl: !!it.is_controlled, onhand: Number(it.onhand || 0),
       batches: pass ? [] : bs, batch: one && !pass ? one.id : null, x: one && !pass ? one.x : null, packs: 1, units: 0, noStock: pass,
       off: Number(it.offer) || 0, offName: it.offer_name || '', offTo: it.offer_to || '',
-      supplier: it.supplier || '', expired: Number(it.expired_units) || 0, blocked: !!it.sale_blocked
+      supplier: it.supplier || '', expired: Number(it.expired_units) || 0, blocked: !!it.sale_blocked,
+      // له صلاحية؟ علامة الكارت، ولو فاضية فمن التشغيلات. known = آخر الصلاحيات اللي اتسجلت عليه (المرتجع بيقترحها)
+      hasX: !pass && it.track_stock !== false && (it.has_expiry === true || (it.has_expiry == null && bs.some((x) => x.x))),
+      known: Array.isArray(it.known_x) ? it.known_x.map(String) : []
     };
   }
   async function fetchItem(code) {
@@ -565,7 +569,12 @@
       return;
     }
     const then = () => { if (l.vp || l.pass) openPrice(l); };
-    const next = () => { if (l.label) useLabel(l, then, undo); else if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then); else then(); };
+    const next = () => {
+      if (l.label) useLabel(l, then, undo);
+      else if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then);
+      else if (k === 'return' && l.hasX && !l.noStock && !l.rx) openRetExp(l, then, undo);
+      else then();
+    };
     if (l.price === 0 && !l.vp && !l.pass) flash('هذا الصنف سعر بيعه = 0', true);   // تحذير فارما فلاي، والبيع يكمّل
     if (k === 'sale' && !l.noStock) findSubs(l);
     if (k === 'sale' && l.track && !l.noStock && avail(l) < need(l)) {
@@ -667,6 +676,34 @@
     mark();
     p.w.setAttribute('tabindex', '-1');
     p.w.focus();
+  }
+  // المرتجع: «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» زي فارما فلاي، والرصيد بيرجع على الصلاحية دي.
+  // جاهز فيه الأقرب اللي عليه رصيد (أو آخر واحدة اتسجلت) ومتعلّم، وتحت الصلاحيات المعروفة للصنف بدوسة. Esc أول مرة = السطر بيطلع
+  function openRetExp(l, then, undo) {
+    const list = Array.from(new Set(l.batches.filter((x) => x.x).map((x) => String(x.x).slice(0, 7)).concat(l.known))).sort().reverse().slice(0, 8);
+    const first = l.rx || (l.batches.filter((x) => x.x && x.q > 0)[0] || {}).x || list[0] || '';
+    const p = popup('retx', 'تاريخ الصلاحية', nameOut(l) +
+      '<p class="sa-qtext">ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy</p>' +
+      field('الصلاحية', 'data-rx inputmode="numeric" dir="ltr" placeholder="mm/yyyy"', first ? mmyy(String(first).slice(0, 7)) : '', 'big') +
+      (list.length ? '<div class="sa-chips">' + list.map((m) => '<button type="button" class="it-btn it-soft" data-m="' + esc(m) + '" dir="ltr">' + mmyy(m) + '</button>').join('') + '</div>' : '') +
+      acts('موافق (Enter)'));
+    const box = p.q('[data-rx]');
+    const ok = (v) => {
+      const m = /^\s*(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})\s*$/.exec(v == null ? box.value : v);
+      const mo = m ? Number(m[1]) : 0, yr = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
+      if (!m || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(box); return; }
+      l.rx = yr + '-' + String(mo).padStart(2, '0');
+      close(p);
+      changed(true);
+      const now = new Date();
+      if (l.rx < now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0')) flash('الصلاحية دي خلصت: المرتجع هيدخل على رصيد منتهي الصلاحية', true);
+      if (then) then();
+    };
+    p.q('[data-ok]').onclick = () => ok();
+    p.w.addEventListener('click', (e) => { const c = e.target.closest('[data-m]'); if (c) ok(mmyy(c.getAttribute('data-m'))); });
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    if (undo && !l.rx) p.esc = () => { close(p); undo(); flash('المرتجع محتاج تاريخ الصلاحية المطبوع على العلبة: السطر طلع', true); };
+    focusSel(box);
   }
   // الصلاحية المقروية من الباركود المربع: زي فارما فلاي «Will use the given Expiry found on the label»؛ لو مش في الدفتر
   // «تاريخ الصلاحية المدخل غير مسجل بالنظام» (نعم = الاختيار من الموجود، لا = السطر بيطلع). فيه أقرب عليها رصيد = الجدول الأصفر
@@ -1447,9 +1484,12 @@
     if (saving) return;
     if (adding) { flash('لحظة: الصنف لسه بينزل، جرّب تاني', true); return; }
     if (k === 'sale' && b.lines.some((l) => l.ctrl) && !(b.rx && b.rx.patient && b.rx.doctor)) { openRx(() => save(opt)); return; }
+    const noX = k === 'return' ? b.lines.find((l) => l.hasX && !l.noStock && !l.rx) : null;
+    if (noX) { sel = b.lines.indexOf(noX); render(); openRetExp(noX, () => save(opt)); return; }
     const lines = b.lines.map((l) => {
       const x = { item_id: l.id, packs: l.packs || 0, units: l.units || 0 };
       if (l.batch && k === 'sale') x.batch_id = l.batch;
+      if (k === 'return' && l.rx) x.expiry = l.rx;
       if (l.vp || l.pass) x.price = l.price;
       if (l.noStock) x.no_stock = true;
       // العرض اللي الشاشة حسبت بيه: لو خلص من ساعة ما الصنف نزل الدفتر بيقول (ولو بدأ، المدفوع بيزيد عن الإجمالي)، والشاشة بتتحدّث

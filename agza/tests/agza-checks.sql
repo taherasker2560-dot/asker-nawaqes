@@ -1772,3 +1772,23 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.item_next_code()$$, 'مش مسموح', 'والكاشير لأ (مابيعملش أصناف)');
 reset role;
 rollback;
+
+-- الدفعة 73: المرتجع بالصلاحية المطبوعة (mm/yyyy) زي فارما فلاي: الرصيد بيرجع على تشغيلة الشهر ده. في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000fa","refund":"cash","lines":[{"item_id":500,"packs":1,"expiry":"2031-07"}]}') ->> 'repeat')::boolean,
+              false, 'مرتجع بصلاحية مطبوعة مش متسجلة');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000fb","refund":"cash","lines":[{"item_id":500,"units":2,"expiry":"2031-07"}]}') ->> 'repeat')::boolean,
+              false, 'ومرتجع تاني بنفس الشهر');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000fc","refund":"cash","lines":[{"item_id":500,"packs":1,"expiry":"07/2031"}]}')$$,
+                 'صلاحية غلط', 'الصلاحية بتيجي من الشاشة YYYY-MM، غير كده بيترفض');
+select tst.eq((ph.pos_item('500') -> 'known_x') ? '2031-07', true, 'شاشة البيع بتعرف الصلاحية دي وبتقترحها في المرتجع الجاي');
+select tst.eq(ph.pos_item('500') ? 'has_expiry', true, 'وبتعرف الصنف له صلاحية ولا لأ');
+reset role;
+select tst.eq((select count(*) from ph.batches b where b.item_id = 500 and to_char(b.expiry, 'YYYY-MM') = '2031-07'), 1::bigint,
+              'اتعملت تشغيلة واحدة للشهر ده، والمرتجع التاني رجع عليها');
+select tst.eq((select sum(m.qty_units) from ph.stock_moves m join ph.batches b on b.id = m.batch_id
+               where b.item_id = 500 and to_char(b.expiry, 'YYYY-MM') = '2031-07' and m.doc_type = 'sale_return'), 5::numeric,
+              'العلبة (3 شرايط) والشريطين رجعوا على الصلاحية المطبوعة');
+rollback;
