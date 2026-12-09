@@ -1034,6 +1034,32 @@
       .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
       .then((r) => (r || []).map(custOf));
   }
+  // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل (فارما فلاي cmdFollow / cmdCashFlow): شباك فوقه، والفاتورة زي ما هي.
+  // للمالك والمدير والصيدلي (الدفتر بيرفض الكاشير)
+  const watcher = () => /^(owner|manager|pharmacist)$/.test((ui.session && ui.session.role) || '');
+  function custTable(p, heads, rows, empty) {
+    p.q('.sa-in').innerHTML = '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr>' + heads.map((h) => '<th' + (h[1] ? ' class="num"' : '') + '>' + h[0] + '</th>').join('') + '</tr></thead><tbody>' +
+      (rows.length ? rows.map((r) => '<tr>' + r.map((x, i) => '<td' + (heads[i][1] ? ' class="num"' : '') + ' dir="auto">' + esc(x == null ? '' : x) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + heads.length + '" class="ag-muted">' + empty + '</td></tr>') +
+      '</tbody></table></div><div class="sa-acts"><button type="button" class="it-btn it-soft sa-ok" data-close>خروج</button></div>';
+    focusSel(p.q('[data-close]'));
+  }
+  function custSales(c) {
+    const p = popup('cfollow', 'متابعة المبيعات: ' + c.name, '<p class="sa-count">بجيب…</p>', true);
+    const to = new Date(), from = new Date(to.getTime() - 90 * 864e5), day = (d) => d.toISOString().slice(0, 10);
+    ui.call('/rpc/sales_follow', { method: 'POST', body: { p: { customer_id: c.id, from: day(from), to: day(to), kind: 'all', limit: 500 } } }).then((r) => {
+      if (pops.indexOf(p) < 0) return;
+      custTable(p, [['النوع'], ['رقم الفاتورة'], ['الوقت'], ['الإجمالي', 1], ['المدفوع', 1], ['الآجل', 1]], (r.rows || []).map((x) => [x.kind === 'return' ? 'مرتجع' : Number(x.on_credit) > 0 ? 'آجل' : 'نقدي',
+        x.legacy_no || x.no, ui.when(x.at), n2(cents(x.total)), n2(cents(x.paid)), n2(cents(x.on_credit))]), 'مفيش فواتير للعميل ده آخر 3 شهور');
+    }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft sa-ok" data-close>خروج</button></div>'; });
+  }
+  function custPays(c) {
+    const p = popup('cpays', 'متابعة المدفوعات: ' + c.name, '<p class="sa-count">بجيب…</p>', true);
+    ui.call('/rpc/customer_statement', { method: 'POST', body: { p_id: c.id } }).then((s) => {
+      if (pops.indexOf(p) < 0) return;
+      custTable(p, [['التاريخ'], ['الرقم'], ['البيان'], ['القيمة', 1], ['الرصيد بعدها', 1]], (s.rows || []).filter((x) => x.type === 'payment' || x.type === 'adjust').map((x) =>
+        [x.day, x.no, (x.type === 'payment' ? 'تحصيل' : 'تعديل') + (x.note ? ' · ' + x.note : ''), n2(-cents(x.amount)), n2(cents(x.after))]), 'مفيش مدفوعات آخر 3 شهور');
+    }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft sa-ok" data-close>خروج</button></div>'; });
+  }
   // «مبيعات آجلة» (R): العميل بكوده أو اسمه، حسابه قبل وبعد، والمدفوع دلوقتي، والخصم، وملاحظة
   function openCredit() {
     const b = bill();
@@ -1047,8 +1073,13 @@
       '<div class="sa-hits hidden"></div>' +
       (ret ? '' : '<div class="mic-row">' + field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="credit"] input[data-note]', 'قول الملاحظة') + '</div>' + discFields(b)) +
       '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
-      '<table class="sa-acct"><tbody><tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
-      '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr></tbody></table>' + acts('حفظ'), true);
+      // زي شباك فارما فلاي: «قيمة المبيعات» قبل الخصم و«اقصى قيمة لكل عملية بيع» من كارت العميل، وزرارين متابعة العميل
+      '<table class="sa-acct"><tbody>' + (ret ? '' : '<tr><td>قيمة المبيعات</td><td data-gross dir="ltr"></td></tr>') +
+      '<tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
+      '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr>' +
+      (ret ? '' : '<tr><td>اقصى قيمة لكل عملية بيع</td><td data-max dir="ltr"></td></tr>') + '</tbody></table>' +
+      acts('حفظ', '<button type="button" class="it-btn it-soft" data-cfollow' + (watcher() ? '' : ' disabled') + '>متابعة المبيعات</button>' +
+        '<button type="button" class="it-btn it-soft" data-cpays' + (watcher() ? '' : ' disabled') + '>متابعة المدفوعات</button><button type="button" class="it-btn it-soft" data-close>خروج</button>'), true);
     const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.sa-hits'), okB = p.q('[data-ok]');
     let d = null;
     const dueNow = () => { const v = d ? d.value() : 0; return grossC(b) - (v == null ? 0 : v); };
@@ -1060,6 +1091,7 @@
       p.q('[data-rest]').textContent = n2(ret ? due : due - given);
       p.q('[data-after]').textContent = cust ? n2(after) : '—';
       p.q('[data-limit]').textContent = cust ? (cust.limit ? n2(cents(cust.limit)) : 'مفيش حد') : '—';
+      if (!ret) { p.q('[data-gross]').textContent = n2(grossC(b)); p.q('[data-max]').textContent = cust ? (cust.max ? n2(cents(cust.max)) : 'مفيش حد') : '—'; }
       p.err(cust && !ret && cust.limit && after > cents(cust.limit) ? 'هيعدّي الحد بالفاتورة دي' : '');
     };
     if (!ret) d = discBind(p, b, worth);
@@ -1113,6 +1145,8 @@
       go();
     };
     okB.onclick = ok;
+    p.q('[data-cfollow]').onclick = () => { if (cust) custSales(cust); else { p.err('اختار العميل الأول'); focusSel(code); } };
+    p.q('[data-cpays]').onclick = () => { if (cust) custPays(cust); else { p.err('اختار العميل الأول'); focusSel(code); } };
     p.key = (c) => {
       if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
       const a = document.activeElement;
@@ -1128,6 +1162,7 @@
       } else if (a === note || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);
       else if (a === paid) okB.focus();
       else if (a && a.hasAttribute('data-close')) close(p);
+      else if (a && (a.hasAttribute('data-cfollow') || a.hasAttribute('data-cpays'))) a.click();
       else ok();
       return true;
     };
