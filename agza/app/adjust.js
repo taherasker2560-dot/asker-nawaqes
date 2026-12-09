@@ -297,6 +297,8 @@
     st.busy = true;
     say('بيتحفظ…');
     const p = { client_uuid: st.draft.uuid, location_id: st.draft.store || null, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
+    // اللي اتضاف: «طباعة الملصقات؟» زي فارما فلاي (العلب = الوحدات ÷ الأجزاء، لأعلى)
+    const adds = st.draft.lines.filter((l) => l.op === 'add').map((l) => ({ item_id: l.item_id, expiry: l.expiry || null, packs: Math.max(1, Math.ceil(l.units / Math.max(1, l.parts || 1))) }));
     rpc('save_stock_adjust', { p }).then((r) => {
       st.busy = false;
       st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null };
@@ -304,6 +306,7 @@
       keep();
       if (!mine()) return;
       reset('اتحفظ ' + r.no + (r.waste_no ? ' و' + r.waste_no + ' (الهادر)' : '') + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
+      if (adds.length && !r.repeat && window.AgzaLabels) window.AgzaLabels.afterSave(ui, { question: 'طباعة الملصقات؟', src: 'تعديل المخزون ' + r.no, lines: adds }, () => { if (mine()) home(); });
     }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
   function exit() {
