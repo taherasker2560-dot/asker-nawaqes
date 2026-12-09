@@ -154,6 +154,10 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyP');await nRows(1);await focusIs('#puCode');
     assert.equal(await page.inputValue('#puDoc'),'T-100');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
 
+    // «المخزن» في فاتورة الشرا زي فارما فلاي: الافتراضي مختار، ونختار مخزن تاني
+    assert.equal(await page.textContent('#puLoc'),'Main - الرئيسي');
+    await page.click('[data-key="loc"]');await pop('loc');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();
+    assert.equal(await page.textContent('#puLoc'),'مخزن انتظار تجربة','في الفاتورة المخزن بيتغيّر حتى وفيها سطور');
     // عنوان «بونص» بدوسة: * والمؤشر بيقف عنده. صنف من غير شرا قبل كده: الخصم 0 و«أول مرة يتشري»
     await page.click('th[data-col="bonus"]');
     assert.equal(await page.textContent('th[data-col="bonus"]'),'بونص *');
@@ -208,6 +212,8 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.type('ملاحظة تجربة');await page.keyboard.press('Enter');
     await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-1 · الإجمالي 95\.00 · وإشعار المرتجع رقم PR-1/);
     const s=db.buys[0];
+    assert.equal(s.location_id,2,'«المخزن» زي فارما فلاي: المخزن اللي اتختار (وفضل بعد إعادة فتح الصفحة)');
+    assert.equal(await page.textContent('#puLoc'),'Main - الرئيسي','الفاتورة الجديدة على المخزن الافتراضي تاني');
     assert.equal(s.supplier_id,10001);assert.equal(s.supplier_doc_no,'T-100');assert.equal(s.invoice_date,cairoDay());assert.equal(s.net_total,95);assert.equal(s.note,'ملاحظة تجربة');
     assert.deepEqual(s.lines.map(l=>[l.item_id,l.packs,l.bonus,l.disc,l.disc2,l.expiry,l.price,!!l.set_price,!!l.returned]),[
       [201,2,0,25,0,'2028-05-28',30,false,false],[203,3,1,10,0,'2030-12-28',12,true,false],[201,1,0,25,0,s.lines[2].expiry,30,false,true]]);

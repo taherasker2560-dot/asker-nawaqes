@@ -84,7 +84,7 @@
   const units = (l) => ((l.packs || 0) + (l.bonus || 0)) * l.parts;
 
   // ------------------------------------------------------------------ الفاتورة المفتوحة (واحدة لكل شاشة)
-  const newDraft = (old) => ({ uuid: uuid(), doc: '', day: today(), sup: null, loc: (old && old.loc) || null, lines: [], note: '',
+  const newDraft = (old, k) => ({ uuid: uuid(), doc: '', day: today(), sup: null, loc: (old && old.loc && (k || kind) === 'back') ? old.loc : null, lines: [], note: '',
                                cols: (old && old.cols) || { d2: false, bonus: false } });
   const user = () => (ui && ui.session && ui.session.username) || '';
   const lsKey = () => 'agza.purchases.' + user();
@@ -125,8 +125,8 @@
         f('puDay', back ? 'تاريخ الاشعار' : 'تاريخ الفاتورة', 'dir="ltr" inputmode="numeric"') +
         '<div class="pu-f pu-sup"><span>المورد</span><div class="pu-supin"><input id="puSup" type="text" autocomplete="off" spellcheck="false" dir="auto" placeholder="رقمه أو اسمه + Enter">' +
           '<button type="button" class="it-btn it-soft" data-key="sup" aria-label="اختيار المورد">..</button><button type="button" class="vo-mic" data-say="sup" aria-label="قول اسم المورد" title="قول اسم المورد">🎤</button><output id="puSupName" dir="auto"></output></div></div>' +
-        // المخزن في المرتجع بزرار «..» وشباك «اختيار المخزن» زي فارما فلاي
-        (back ? '<div class="pu-f pu-sup pu-loc"><span>المخزن</span><div class="pu-supin"><button type="button" class="it-btn it-soft" data-key="loc" aria-label="اختيار المخزن">..</button><output id="puLoc" dir="auto"></output></div></div>' : '') +
+        // «المخزن» بزرار «..» وشباك «اختيار المخزن» زي فارما فلاي، في الفاتورة والمرتجع
+        '<div class="pu-f pu-sup pu-loc"><span>المخزن</span><div class="pu-supin"><button type="button" class="it-btn it-soft" data-key="loc" aria-label="اختيار المخزن">..</button><output id="puLoc" dir="auto"></output></div></div>' +
       '</div>' +
       '<div class="sa-grid pu-grid"><table><colgroup>' + cols().map((c) => '<col' + (c[2] ? ' class="' + c[2] + '"' : '') + '>').join('') + '</colgroup>' +
         '<thead><tr>' + cols().map((c) => '<th' + (c[0] === 'd2' || c[0] === 'bonus' ? ' data-col="' + c[0] + '" class="pu-tog" title="دوس عشان المؤشر يقف عنده"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead>' +
@@ -158,7 +158,7 @@
     $q('#puDoc').value = d.doc;
     $q('#puDay').value = dmy(d.day);
     $q('#puSup').value = d.sup ? (d.sup.no || d.sup.id) : '';
-    if (k === 'back') loadLocs();
+    loadLocs();
     render();
     renderEntry();
     if (!allowed()) flash(k === 'back' ? 'مرتجع المشتريات للمالك أو المدير' : 'فواتير الشرا للمالك أو المدير أو الصيدلي', true);
@@ -174,7 +174,7 @@
     if (!d.loc || !locs.some((x) => x.id === d.loc)) { const def = locs.find((x) => x.is_default_sale) || locs[0]; d.loc = def ? def.id : null; keep(); }
     s.textContent = locName();
   }
-  // «اختيار المخزن» (المرتجع): الأسهم تختار، Enter أو دوستين ياخدوه، والكود بعده. المخزن مايتغيّرش وفيه سطور (صلاحياتها من المخزن ده)
+  // «اختيار المخزن»: الأسهم تختار، Enter أو دوستين ياخدوه، والكود بعده. في المرتجع المخزن مايتغيّرش وفيه سطور (صلاحياتها من المخزن ده)
   async function openLocs() {
     if (!locs) await loadLocs();
     if (!locs || !isMine()) return null;
@@ -188,7 +188,7 @@
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => {
       const x = locs[i]; if (!x) return;
-      if (x.id !== d.loc && d.lines.length) { flash('امسح السطور الأول وبعدين غيّر المخزن', true); return; }
+      if (kind === 'back' && x.id !== d.loc && d.lines.length) { flash('امسح السطور الأول وبعدين غيّر المخزن', true); return; }
       close(p); d.loc = x.id; keep();
       const s = $q('#puLoc'); if (s) s.textContent = x.name;
       render(); entry = null; renderEntry(); focusSel(codeBox());
@@ -851,7 +851,7 @@
       books[kind] = newDraft(d);
       entry = null; sel = -1; keep();
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
-      render(); renderEntry(); focusSel($q('#puDoc'));
+      loadLocs(); render(); renderEntry(); focusSel($q('#puDoc'));
     });
   }
 
@@ -911,7 +911,7 @@
     let path, body;
     if (k === 'buy') {
       path = '/rpc/save_purchase';
-      body = { client_uuid: d.uuid, supplier_id: d.sup.id, supplier_doc_no: d.doc.trim(), invoice_date: d.day, net_total: netC / 100, note: d.note || null,
+      body = { client_uuid: d.uuid, supplier_id: d.sup.id, supplier_doc_no: d.doc.trim(), invoice_date: d.day, location_id: d.loc, net_total: netC / 100, note: d.note || null,
         lines: d.lines.map((l) => {
           const x = { item_id: l.id, packs: l.packs, bonus: l.bonus || 0, disc: l.d1 || 0, disc2: l.d2 || 0, expiry: l.x, price: l.price };
           if (l.setPrice) x.set_price = true;
@@ -937,12 +937,12 @@
       return;
     }
     saving = false;
-    books[k] = newDraft(d);
+    books[k] = newDraft(d, k);
     keep();
     if (k === kind && isMine()) {
       entry = null; sel = -1;
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
-      render(); renderEntry();
+      loadLocs(); render(); renderEntry();
     }
     const what = (k === 'buy' ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(cents(r && r.total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : ''));
