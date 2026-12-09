@@ -116,7 +116,9 @@
     const back = kind === 'back';
     const f = (id, label, attr) => '<label class="pu-f"><span>' + label + '</span><input id="' + id + '" type="text" autocomplete="off" spellcheck="false" ' + (attr || '') + '></label>';
     return '<div class="sa pu' + (back ? ' ret' : '') + '">' +
-      '<div class="sa-head"><h2 class="sa-h">' + (back ? 'مرتجع مشتريات' : 'مشتريات') + '</h2><span class="sa-title">' + (back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات') + '</span><span class="sa-bill"></span></div>' +
+      '<div class="sa-head"><h2 class="sa-h">' + (back ? 'مرتجع مشتريات' : 'مشتريات') + '</h2><span class="sa-title">' + (back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات') + '</span><span class="sa-bill"></span>' +
+        // «طباعة لواصق» و«حذف كل الملصقات» زي فارما فلاي (cmdPrintBC / cmdLabelsClear)
+        (back ? '' : '<span class="pu-lbl"><button type="button" class="it-btn it-soft" data-key="labels">طباعة لواصق</button><button type="button" class="it-btn it-soft" data-key="lclear">حذف كل الملصقات</button></span>') + '</div>' +
       '<div class="pu-top">' +
         f('puDoc', back ? 'رقم الاشعار' : 'رقم فاتورة المورد', 'dir="ltr" maxlength="60"') +
         f('puDay', back ? 'تاريخ الاشعار' : 'تاريخ الفاتورة', 'dir="ltr" inputmode="numeric"') +
@@ -306,7 +308,10 @@
     }
     const k = e.target.closest('[data-key]');
     if (k) {
-      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') }[k.getAttribute('data-key')];
+      const L = window.AgzaLabels;
+      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
+        labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
+        lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
       if (f) f();
       return;
     }
@@ -891,10 +896,18 @@
     focusSel($q('#puDoc'));
     // زي فارما فلاي: «هل تود سداد هذه الفاتورة؟» ← «تصفية مشتريات» والمورد والفاتورة دي متعلّم عليها (السداد للمالك والمدير)
     const pay = window.AgzaScreens.paysupplier;
-    if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
-      const sup = d.sup;
-      ask('هل تود سداد هذه الفاتورة؟', () => pay(ui, { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')));
-    }
+    const payAsk = () => {
+      if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
+        const sup = d.sup;
+        ask('هل تود سداد هذه الفاتورة؟', () => pay(ui, { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')));
+      }
+    };
+    // قبل السداد، زي فارما فلاي: «ارسال الاصناف الى حقيبة اللواصق؟» وشباك «طباعة لواصق» (العدد = العلب + البونص، والسطر المرتجع لأ)
+    const L = window.AgzaLabels;
+    if (k === 'buy' && r && !r.repeat && L) {
+      const ls = d.lines.filter((l) => !l.back).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor((Number(l.packs) || 0) + (Number(l.bonus) || 0)) }));
+      L.afterSave(ui, { src: 'فاتورة مشتريات ' + ((r && r.no) || ''), supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) { focusSel($q('#puDoc')); payAsk(); } });
+    } else payAsk();
   }
 
   // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس

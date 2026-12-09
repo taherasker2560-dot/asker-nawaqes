@@ -1529,5 +1529,16 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(ph.backup_state() is null, true, 'الكاشير مالوش حالة النسخ');
 select tst.fails($$select ph.fiscal_period_now()$$, 'مش مسموح', 'ولا الفترة المالية');
 select tst.eq((ph.handover_info() ->> 'keep')::numeric, 150.00, 'بس بياخد المبلغ اللي بيفضل في الدرج');
+-- 202612094000: «حقيبة اللواصق» و«طباعة لواصق» زي فارما فلاي
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.labels_data() -> 'designs')), 4, 'تصميمات اللواصق الأربعة (والكاشير بيشوفها)');
+select tst.eq((select x ->> 'name' from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'default')::boolean), 'zebra2', 'التصميم الافتراضى');
+select tst.eq((ph.labels_bag_add('{"src":"فاتورة تجربة","lines":[{"item_id":500,"expiry":"2031-02","packs":3},{"item_id":700,"packs":0},{"item_id":999999,"packs":2},{"item_id":700,"expiry":"bad","packs":2},{"item_id":500,"expiry":"2030-12-28","packs":1}]}') ->> 'added')::int, 3, 'الحقيبة: سطر من غير عدد أو صنف مش موجود مابينزلش');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'item_id', x ->> 'expiry', x ->> 'packs'), ' ' order by (x ->> 'id')::bigint) from jsonb_array_elements(ph.labels_data() -> 'bag') x), '500:2031-02:3 700:2 500:2030-12:1', 'الأصناف في الحقيبة بالصلاحية والعدد (والتاريخ الكامل بيتقري شهر)');
+select tst.eq((select bool_and(x ? 'price' and x ->> 'barcode' is not null and x ->> 'src' = 'فاتورة تجربة') from jsonb_array_elements(ph.labels_data() -> 'bag') x), true, 'كل سطر بسعره وباركوده ومصدره');
+select tst.eq((ph.labels_bag_set((select (x ->> 'id')::bigint from jsonb_array_elements(ph.labels_data() -> 'bag') x where x ->> 'item_id' = '500' and x ->> 'expiry' = '2031-02'), 5) ->> 'in_bag')::int, 3, 'عدد الملصقات بيتغير');
+select tst.fails($$select ph.labels_bag_set(1, -1)$$, 'من 0 لـ 9999', 'عدد بالسالب');
+select tst.eq((ph.labels_bag_clear(array(select (x ->> 'id')::bigint from jsonb_array_elements(ph.labels_data() -> 'bag') x where x ->> 'item_id' = '700' or x ->> 'expiry' = '2030-12')) ->> 'in_bag')::int, 1, 'تفريغ اللي اتطبع بس');
+select tst.eq((select (x ->> 'packs')::int from jsonb_array_elements(ph.labels_data() -> 'bag') x), 5, 'والباقي بعدده الجديد');
+select tst.eq((ph.labels_bag_clear() ->> 'in_bag')::int, 0, 'تفريغ حقيبة الملصقات كلها');
 reset role;
 rollback;

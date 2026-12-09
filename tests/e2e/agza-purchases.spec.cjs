@@ -14,7 +14,7 @@ const cairoDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).fo
 
 // الدفتر المزيّف: أصناف وموردين مصنوعين (مش من الصيدلية)، وكل فاتورة بتتسجّل
 function fakeBooks(){
-  const db={items:[
+  const db={bag:[],bagAdds:[],items:[
     {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,pass_through:true,track_stock:false,active:true,onhand:0,has_expiry:null,last:null,batches:{}},
     {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,pass_through:false,track_stock:true,active:true,onhand:15,has_expiry:true,
       last:{day:'2026-11-20',supplier_id:10001,supplier:'مخزن تجربة',same_supplier:true,price:30,packs:5,bonus:1,pack_cost:22.5,disc:25},
@@ -60,6 +60,10 @@ function fakeBooks(){
       return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
     }
     // الحفظ بقواعد الدفتر (ph.save_purchase): سعر غير سعر الكارت من غير set_price مرفوض، والإجمالي = اللي اتكتب في «انهاء»
+    // «حقيبة اللواصق» (labels.js) بعد الحفظ
+    if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[{id:1,name:'zebra2',default:true,page_w:4.1,page_h:2.8,label_w:3.8,label_h:1.25,cols:1,rows:2,left_margin:0.2,top_margin:0,h_gap:0,v_gap:0,elements:[]}],bag:db.bag});
+    if(p==='/rpc/labels_bag_add'){db.bagAdds.push(body.p);body.p.lines.forEach(l=>db.bag.push({id:db.bag.length+1,item_id:l.item_id,name:item(l.item_id).name_en,expiry:l.expiry,packs:l.packs,price:item(l.item_id).price,vendor:'DEMO',src:body.p.src,barcode:String(l.item_id)}));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_bag_clear'){const n=db.bag.length;db.bag=[];return json(200,{removed:n,in_bag:0})}
     if(p==='/rpc/save_purchase'){const s=body.p;
       if(db.buys.some(b=>b.client_uuid===s.client_uuid))return json(200,{purchase_id:1,no:'PI-1',total:s.net_total,repeat:true});
       for(const l of s.lines){const it=item(l.item_id);if(!l.set_price&&it.price!=null&&l.price!==it.price)return json(400,{message:`سعر ${it.name_en} في الكارت اتغيّر (${it.price} بدل ${l.price}): راجع الفاتورة واحفظ تاني`})}
@@ -195,10 +199,21 @@ function fakeBooks(){
     assert.equal(s.supplier_id,10001);assert.equal(s.supplier_doc_no,'T-100');assert.equal(s.invoice_date,cairoDay());assert.equal(s.net_total,95);assert.equal(s.note,'ملاحظة تجربة');
     assert.deepEqual(s.lines.map(l=>[l.item_id,l.packs,l.bonus,l.disc,l.disc2,l.expiry,l.price,!!l.set_price,!!l.returned]),[
       [201,2,0,25,0,'2028-05-28',30,false,false],[203,3,1,10,0,'2030-12-28',12,true,false],[201,1,0,25,0,s.lines[2].expiry,30,false,true]]);
-    // زي فارما فلاي: «هل تود سداد هذه الفاتورة؟» (المؤشر على «لا»)
+    // زي فارما فلاي: «ارسال الاصناف الى حقيبة اللواصق؟» (نعم) ← شباك «طباعة لواصق» (العلب + البونص، والسطر المرتجع لأ) ← Esc ← «تفريغ؟» لا
+    const lbAsk=re=>page.waitForFunction(s=>new RegExp(s).test((document.querySelector('.ag-lbl .lb-ask .sa-qtext')||{}).textContent||''),re.source);
+    await lbAsk(/^ارسال الاصناف الى حقيبة اللواصق؟$/);await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="1"]');
+    assert.deepEqual(db.bagAdds,[{src:'فاتورة مشتريات PI-1',supplier_id:10001,lines:[{item_id:201,expiry:'2028-05',packs:2},{item_id:203,expiry:'2030-12',packs:4}]}]);
+    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('Enter');await page.waitForSelector('.ag-lbl',{state:'detached'});
+    // وبعدها «هل تود سداد هذه الفاتورة؟» (المؤشر على «لا»)
     await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/هل تود سداد هذه الفاتورة؟/);
     await page.keyboard.press('Enter');await noPop();
     await nRows(0);assert.equal(await page.inputValue('#puDoc'),'');await focusIs('#puDoc');
+    // «طباعة لواصق» و«حذف كل الملصقات» فوق زي فارما فلاي
+    await page.click('[data-key="labels"]');await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="1"]');
+    await page.keyboard.press('Escape');await lbAsk(/تفريغ حقيبة الملصقات/);await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});
+    await page.click('[data-key="lclear"]');await lbAsk(/متأكد من حذف كل الملصقات الموجودة فى الحقيبة/);await page.keyboard.press('KeyY');
+    await msgHas(/حقيبة اللواصق اتفضّت \(2 سطر\)/);assert.equal(db.bag.length,0);
 
     // الشكل على 1366: مفيش سكرول بالعرض، والأزرار جوه الشاشة
     [side,below]=await fits();assert.ok(side<=1,'بعد الحفظ: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'بعد الحفظ: الأزرار جوه الشاشة: '+below);
@@ -250,6 +265,7 @@ function fakeBooks(){
     // «انهاء» ← حفظ ← «هل تود سداد هذه الفاتورة؟» نعم ← «تصفية مشتريات» والمورد والفاتورة دي متعلّم عليها
     await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
     await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-2/);
+    await lbAsk(/حقيبة اللواصق/);await page.keyboard.press('KeyN');   // «لا» والحقيبة فاضية: على السداد على طول
     await pop('ask');await page.keyboard.press('KeyY');
     await page.waitForSelector('.ag-win[data-kind="cash-supplier"] #cpRows tr.sel');
     assert.match(await page.textContent('#cpWho'),/مخزن تجربة/);
