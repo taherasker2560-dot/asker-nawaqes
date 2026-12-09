@@ -1721,5 +1721,20 @@ select tst.fails($$select ph.report_stock_print('{}')$$, 'مش مسموح', 'و�
 reset role;
 select tst.eq((select 'stores' = any (m.keys) and 'rep-stock' = any (m.keys) from ph.menu_rpcs m where m.path = 'rpc/report_stock'), true,
   '«تقرير المخزون» بيتفتح من «بيانات المخازن» كمان');
+-- كود الصنف الجديد زي فارما فلاي (2026-12-09): الجاي، والمكتوب الأكبر بيزق العدّاد، والصغير الفاضي لأ
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.item_next_code() >= 1000000, true, 'الصنف الجديد: الكود اللي جاي (الجديدة من مليون)');
+reset role;
+insert into ph.items (id, name_en, pack_parts) select case when s.is_called then s.last_value + 1 else s.last_value end + 7, 'DEMO TYPED CODE', 1 from ph.items_id_seq s;
+insert into ph.items (name_en, pack_parts) values ('DEMO AFTER TYPED', 1);
+select tst.eq((select b.id - a.id from ph.items a, ph.items b where a.name_en = 'DEMO TYPED CODE' and b.name_en = 'DEMO AFTER TYPED'), 1::bigint,
+  'كود مكتوب أكبر من اللي جاي بيزق العدّاد: الصنف الجديد اللي بعده بياخد اللي بعده على طول');
+insert into ph.items (id, name_en, pack_parts) values (804, 'DEMO LOW CODE', 1);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.item_next_code(), (select id + 1 from ph.items where name_en = 'DEMO AFTER TYPED'), 'وكود صغير فاضي (زي أكواد فارما فلاي) مابيغيّرش العدّاد');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.item_next_code()$$, 'مش مسموح', 'والكاشير لأ (مابيعملش أصناف)');
 reset role;
 rollback;

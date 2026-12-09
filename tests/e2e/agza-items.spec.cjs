@@ -61,6 +61,7 @@ function fakeBooks(){
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
       return json(200,rows.slice(0,Number(sp.get('limit')||1000)).map(listRow));
     }
+    if(p==='/rpc/item_next_code')return json(200,db.nextId);   // GetItemsNextCode
     if(p==='/items'){
       // «بحث عن صنف» (F2): ‎/items?select=id بفلاتر المورد والفئة والسعر والاسم والنشط
       if(m==='GET'&&sp.get('select')==='id'){let rows=db.items.slice();const g=k=>sp.get(k);db.advAsk=decodeURIComponent(u.search);
@@ -87,6 +88,7 @@ function fakeBooks(){
         if(!it)return json(200,[]);if('public_price' in body&&body.public_price!==it.public_price)db.prices.push({item_id:id,old_price:it.public_price,new_price:body.public_price});   // زي تريجر سجل الأسعار
         if('name_en' in body&&body.name_en!==it.name_en)it.name_old=it.name_en;   // وتريجر الاسم القديم
         Object.assign(it,body);db.writes.push({op:'PATCH items',id,body});return json(200,[it])}
+      if(m==='POST'&&body.id!=null&&db.items.some(i=>i.id===body.id))return json(409,{code:'23505',message:'duplicate key value violates unique constraint "items_pkey"'});
       if(m==='POST'){const it=Object.assign({id:db.nextId++,onhand_units:0},body);db.items.push(it);db.writes.push({op:'POST items',id:it.id,body});return json(201,[it])}
     }
     if(p==='/item_barcodes'){
@@ -436,20 +438,23 @@ function fakeBooks(){
     await page.keyboard.press('F4');await page.waitForSelector('.it-card [data-f="name_en"]');
     await page.keyboard.press('F4');await page.click('[data-c="copy"]');
     await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من عمل نسخة اخرى من هذا الصنف/);await page.click('.it-ask [data-ask="yes"]');
-    await page.waitForFunction(()=>document.getElementById('itCode').value==='تلقائي');
+    await page.waitForFunction(()=>document.getElementById('itCode').value==='1000000');   // الكود اللي جاي زي فارما فلاي
     assert.equal(await page.inputValue('[data-f="public_price"]'),'45.75');
     await page.fill('[data-f="name_en"]','DEMOCOLD 500MG 40TAB');await page.fill('[data-f="pack_parts"]','4');
     assert.equal(db.items.length,5,'لسه ماتحفظش');
     await page.keyboard.press('F10');
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     const made=db.items[5];assert.equal(made.name_en,'DEMOCOLD 500MG 40TAB');assert.equal(made.pack_parts,4);assert.equal(made.id,1000000);
-    assert.equal(await page.inputValue('#itCode'),'1000000');
+    assert.equal(await page.inputValue('#itCode'),'1000000');assert.equal(await page.getAttribute('#itCode','readonly'),'');
+    assert.equal(db.writes.at(-1).body.id,undefined,'الكود زي اللي جاي: الدفتر بيدّيه لوحده');
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // صنف جديد من الأول: F3 من القايمة، اسم قصير مرفوض، سعر صفر مرفوض، وبعد الحفظ بيظهر في القايمة
     await page.fill('#itQ','');await page.waitForFunction(()=>document.getElementById('itCount').textContent==='0');
     await page.keyboard.press('F3');await page.waitForSelector('.it-card [data-f="name_en"]');
-    assert.equal(await page.inputValue('#itCode'),'تلقائي');
+    await page.waitForFunction(()=>document.getElementById('itCode').value==='1000001');
+    assert.equal(await page.getAttribute('#itCode','readonly'),null,'الكود بيتعدّل قبل الحفظ');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-newcode-1366.png')});
     await page.keyboard.press('F10');assert.match(await cardMsg(),/اكتب اسم الصنف/);
     await page.fill('[data-f="name_en"]','BRANDNEW GEL 30G');await page.fill('[data-f="public_price"]','0');
     await page.keyboard.press('F10');assert.match(await cardMsg(),/أكبر من صفر/);
@@ -470,11 +475,16 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-pick-1366.png')});
     await page.dblclick('.it-pick tbody tr[data-p]');await page.waitForSelector('.it-sub',{state:'detached'});
     await page.keyboard.press('F4');await page.check('[data-f="is_fridge"]');
-    await page.keyboard.press('F10');
+    // كود مكتوب زي فارما فلاي: مش رقم = «كود الصنف المدخل غير صالح»، متسجل = «لا يمكن استخدام هذا الكود»، فاضي = بيتحفظ بيه
+    await page.fill('#itCode','12x');await page.keyboard.press('F10');assert.match(await cardMsg(),/كود الصنف المدخل غير صالح/);
+    await page.fill('#itCode','101');await page.keyboard.press('F10');
+    await page.waitForFunction(()=>/لا يمكن استخدام هذا الكود/.test(document.getElementById('itCardMsg').textContent));
+    await page.fill('#itCode','5000');await page.keyboard.press('F10');
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.equal(db.writes.at(-1).body.id,5000);assert.equal(await page.inputValue('#itCode'),'5000');
     const gel=db.items[6];assert.equal(gel.name_en,'BRANDNEW GEL 30G');assert.equal(gel.public_price,12.5);assert.equal(gel.category_id,3);assert.equal(gel.main_category_id,2);assert.equal(gel.supplier_id,10002);assert.equal(gel.is_fridge,true);assert.equal(gel.name_ar,null);
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
-    await page.waitForFunction(()=>document.getElementById('itCount').textContent==='1'&&document.querySelector('#itRows tr td').textContent==='1000001');
+    await page.waitForFunction(()=>document.getElementById('itCount').textContent==='1'&&document.querySelector('#itRows tr td').textContent==='5000');
 
     // المكونات: صنف «بالقرص» ليه مكوّنات من صنف تاني
     await find('demopack','105');

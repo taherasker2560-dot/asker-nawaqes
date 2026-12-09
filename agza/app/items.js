@@ -399,7 +399,7 @@
     function chk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
     return '<div class="it-card">' +
       '<div class="it-cardbar"><b>بيانات صنف</b><button type="button" class="ag-close" data-c="exit" aria-label="خروج">×</button></div>' +
-      '<div class="it-idrow">' + (c.id ? M.pic(c.id, 'big') : '') + '<label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr" readonly value="' + esc(c.id || 'تلقائي') + '"></label>' +
+      '<div class="it-idrow">' + (c.id ? M.pic(c.id, 'big') : '') + '<label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr"' + (c.id ? ' readonly value="' + esc(c.id) + '"' : ' inputmode="numeric" maxlength="9" autocomplete="off" value="" placeholder="تلقائي"') + '></label>' +
         '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label>' +
         '<button type="button" class="it-btn it-soft it-oldname" data-c="oldname"' + (c.nameOld ? '' : ' hidden') + '>الرجوع للاسم القديم</button></div>' +
       '<div class="it-tabs" role="tablist">' + TABS.map(function (t, i) {
@@ -610,6 +610,14 @@
         ui.call('/rpc/item_costs', { method: 'POST', body: { p_item: Number(id) } }).then(function (k) { if (st.card === c) { c.costs = k || {}; showCosts(); } }).catch(function () { /* الخانات بتفضل «—» */ });
       }
       var first = wrap.querySelector('[data-f="name_en"]'); if (first) { first.focus(); first.select(); }
+      // زي فارما فلاي (GetItemsNextCode): الصنف الجديد بيبيّن الكود اللي جاي، ويتعدّل قبل الحفظ
+      if (!id) {
+        ui.call('/rpc/item_next_code', { method: 'POST', body: {} }).then(function (n) {
+          var ci = wrap.querySelector('#itCode');
+          if (st.card !== c || c.id || !ci || ci.value !== '' || n == null) return;
+          c.next = String(n); ci.value = c.next;
+        }).catch(function () { /* بيفضل «تلقائي» */ });
+      }
       if (c.parts.length) {
         ui.call('/items?select=id,name_en&id=in.(' + c.parts.map(function (p) { return Number(p.item_id); }).join(',') + ')').then(function (ns) {
           var m = {}; (ns || []).forEach(function (n) { m[n.id] = n.name_en; });
@@ -638,10 +646,21 @@
   // رسالة فارما فلاي لما المستخدم مالوش حق يعدّل في الأصناف (الكاشير، أو الدفتر رفض)
   var NOEDIT = 'صلاحياتك كمستخدم لا تمكنك من اجراء اى تعديلات على الاصناف';
   function canEdit() { return /^(owner|manager|pharmacist)$/.test((ui.session || {}).role || ''); }
+  // كود الصنف الجديد: null = تلقائي (فاضي أو زي اللي جاي)، false = مش صالح، رقم = الكود المكتوب
+  function wantedCode(c) {
+    var ci = c.wrap.querySelector('#itCode');
+    if (c.id || !ci) return null;
+    var v = digits(ci.value).trim();
+    if (v === '' || v === c.next) return null;
+    if (!/^\d{1,9}$/.test(v) || Number(v) < 1) return false;
+    return Number(v);
+  }
   function save() {
     var c = st.card;
     if (!c || !c.form || c.busy) return;
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    var code = wantedCode(c);
+    if (code === false) { var cb = c.wrap.querySelector('#itCode'); cmsg('كود الصنف المدخل غير صالح', true); cb.focus(); cb.select(); return; }
     var f = readForm(), bad = validate(f);
     if (bad) { cmsg(bad, true); return; }
     var d = c.id ? changed(f, c.orig) : body(f);
@@ -678,6 +697,7 @@
     c.priceOk = false; c.dupOk = false; c.costOk = false; c.busy = true; cmsg('بيحفظ…');
     var renamed = !!(c.id && d && 'name_en' in d), prevName = c.orig.name_en;
     var itemReq;
+    if (!c.id && code) d.id = code;
     if (!c.id) itemReq = ui.call('/items', { method: 'POST', body: d, headers: { Prefer: 'return=representation' } });
     else if (d) itemReq = ui.call('/items?id=eq.' + Number(c.id), { method: 'PATCH', body: d, headers: { Prefer: 'return=representation' } });
     else itemReq = Promise.resolve([{ id: c.id }]);
@@ -698,10 +718,15 @@
     }).then(function () {
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
-      c.wrap.querySelector('#itCode').value = c.id;
+      var cv = c.wrap.querySelector('#itCode'); cv.value = c.id; cv.readOnly = true;
       ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       cmsg('اتحفظ ✓');
-    }).catch(function (e) { c.busy = false; cmsg(err(e), true); });
+    }).catch(function (e) {
+      c.busy = false;
+      // الكود المكتوب متسجل على صنف تاني: رسالة فارما فلاي
+      if (!c.id && code && /duplicate|23505|unique|409/i.test((e && e.message) || '')) { var cb2 = c.wrap.querySelector('#itCode'); cmsg('لا يمكن استخدام هذا الكود', true); cb2.focus(); cb2.select(); return; }
+      cmsg(err(e), true);
+    });
   }
   function copyItem() {
     var c = st.card; if (!c || !c.id) return;
