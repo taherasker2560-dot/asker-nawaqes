@@ -1635,5 +1635,22 @@ reset role;
 update ph.settings set allow_negative_stock = false where id = 1;
 select tst.eq((select string_agg(body || ':' || item_id, ' | ' order by id) from ph.tasks where id > current_setting('tst.tk')::bigint),
               'Negative sales for [DEMO STORE BUY]:702', 'بيع بالسالب: «Negative sales» على الصنف، والبيع اللي عليه رصيد مابيكتبش');
+-- «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي (2026-12-09): آخر طلبية للصنف من المورد، ولسه ماتشراش منه بعدها
+reset role;
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد تجربة 2', 'warehouse', '9002');
+insert into ph.purchase_orders (no, supplier_id, status, sent_at) values
+  ('PO-T1', (select id from ph.suppliers where legacy_id = '9001'), 'sent', now() - interval '3 days'),
+  ('PO-T2', (select id from ph.suppliers where legacy_id = '9002'), 'sent', now() - interval '2 days'),
+  ('PO-T3', (select id from ph.suppliers where legacy_id = '9001'), 'cancelled', now() - interval '1 day');
+insert into ph.purchase_order_lines (order_id, item_id, packs)
+select (select id from ph.purchase_orders where no = v.no), v.item, 1
+from (values ('PO-T1', 500), ('PO-T1', 700), ('PO-T1', 701), ('PO-T2', 701), ('PO-T3', 600)) v (no, item);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id = '9001')), array[700]::bigint[],
+  'المطلوب من المورد: 700 بس (500 اتشرى منه بعد الطلب، 701 آخر طلب ليه من مورد تاني، 600 طلبيته ملغية)');
+select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id = '9002')), array[701]::bigint[], 'و701 للمورد التاني');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.purchase_po_items((select id from ph.suppliers where legacy_id = '9001')), '{}'::bigint[], 'الكاشير مايشوفش الطلبيات');
 reset role;
 rollback;

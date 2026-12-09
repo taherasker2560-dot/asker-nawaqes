@@ -485,6 +485,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .pu .sa-head { margin-bottom: 6px; }
 .pu .pu-lbl { display: inline-flex; gap: 6px; }
 .pu .pu-lbl .it-btn { padding: 3px 10px; min-height: 0; font-size: 12px; }
+/* «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط»: مربع علامة زي فارما فلاي */
+.pu .pu-po .pu-box { display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1.5px solid var(--accent); border-radius: 4px; background: #fff; color: #fff; font-size: 11px; line-height: 1; font-style: normal; }
+.pu .pu-po[aria-checked="true"] { border-color: var(--accent); }
+.pu .pu-po[aria-checked="true"] .pu-box { background: var(--accent); }
+.pu .pu-po[aria-checked="true"] .pu-box::after { content: '✓'; }
+.pu .pu-po small { color: var(--muted); }
 .pu .pu-top { margin-bottom: 8px; }
 .pu .sa-under { grid-template-columns: 1fr minmax(280px, 400px); }
 .pu .sa-total strong { font-size: 30px; }

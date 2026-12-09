@@ -8,7 +8,9 @@
    Shift+X إلغاء الفاتورة، F3 «بحث» عن فاتورة محفوظة بكودها (وتتفتح بسطورها و«طباعة الفاتورة»). دبل كليك على سطر أو Home على السطر المختار = تعديله (زي فارما فلاي: Home للكود وEnter يعيد السطر). الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
    الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين).
    فاتورة الشرا اللي الصفحة اتقفلت عليها قبل الحفظ بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي (PurchaseInvoiceAutoSave):
-   «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟». */
+   «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟».
+   «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي (chkPOFrom): متعلّم لوحده لما المورد عليه طلبية لسه ماجتش (ph.purchase_po_items)،
+   والبحث بالاسم بيدوّر فيها الأول: الصنف المطلوب بينزل في السطر أول ما حرفين أو تلاتة يميزوه؛ ومش لاقي فيها = كل الأصناف. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -20,6 +22,7 @@
   let books = null, booksUser = null, locs = null;
   let sel = -1;                 // السطر المختار
   let entry = null;             // السطر اللي بيتكتب: { l, step, at } (at = مكانه لو بيتعدّل)
+  let po = { sup: null, rows: [] };   // «الأصناف المطلوبة من هذا المورد»: أصناف طلبياته اللي لسه ماجتش (بأسمائها، للبحث على طول)
   let pops = [];
   let adding = 0, saving = false, msgT = 0;
 
@@ -138,7 +141,8 @@
         '<tbody class="sa-rows"></tbody><tbody class="sa-entry"></tbody></table></div>' +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
-      '<div class="sa-keys">' + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
+      '<div class="sa-keys">' + (back ? '' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
+        '<span>البحث عن الأصناف المطلوبة من هذا المورد فقط</span><small id="puPoN" dir="ltr"></small></button>') + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
         k('U', 'U', 'جرد الصنف') + k('edit', 'Home', 'تعديل') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
@@ -175,6 +179,46 @@
     // الفاتورة اللي فضلت مفتوحة من قبل: أسعارها من الكارت دلوقتي
     if (d.lines.length) refresh(d).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة المفتوحة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
     if (k === 'buy' && books.aside.length && allowed()) offerAside();
+    loadPo(d);
+  }
+  // «الأصناف المطلوبة من هذا المورد» (فارما فلاي Items.LastPOFrom): أكوادها من الدفتر وأسمائها من قايمة الأصناف، مرة لكل مورد
+  async function loadPo(d) {
+    if (kind !== 'buy' || !d.sup) { poMark(); return; }
+    const sid = d.sup.id;
+    if (po.sup !== sid) { po = { sup: sid, rows: [] }; poMark(); }
+    let ids = [], rows = [];
+    try { ids = (await ui.call('/rpc/purchase_po_items', { method: 'POST', body: { p_supplier: sid } })) || []; } catch (e) { ids = []; }
+    for (let i = 0; i < ids.length; i += 150) {
+      try { rows = rows.concat((await ui.call('/v_item_list?select=' + COLS + '&active=eq.true&id=in.(' + ids.slice(i, i + 150).join(',') + ')')) || []); } catch (e) { break; }
+    }
+    const cur = books && books.buy;
+    if (!cur || !cur.sup || cur.sup.id !== sid) return;
+    po = { sup: sid, rows };
+    if (isMine()) poMark();
+  }
+  const poOn = () => { const d = draft(); return kind === 'buy' && !!d.sup && po.sup === d.sup.id && po.rows.length > 0 && !d.poOff; };
+  function poMark() {
+    const b = $q('[data-key="po"]');
+    if (!b) return;
+    const d = draft();
+    b.setAttribute('aria-checked', String(poOn()));
+    $q('#puPoN').textContent = d.sup && po.sup === d.sup.id ? '(' + po.rows.length + ')' : '';
+  }
+  // F2 أو دوسة على المربع: يعلّم / يشيل العلامة (لكل فاتورة)
+  function togglePo() {
+    const d = draft();
+    if (kind !== 'buy') return false;
+    if (!d.sup) { flash('اختار المورد الأول', true); return false; }
+    if (po.sup !== d.sup.id || !po.rows.length) { flash('مفيش أصناف مطلوبة من ' + d.sup.name + ' لسه ماجتش', true); poMark(); return false; }
+    d.poOff = !d.poOff; keep(); poMark();
+    return true;
+  }
+  // البحث في المطلوب من المورد: أول كلمة من أول الاسم (إلا «وسط الاسم»)، والباقي في أي حتة، زي البحث العادي
+  function poFind(q, mid) {
+    const ts = words(q).slice(0, 6).map((t) => t.toLowerCase());
+    if (!ts.length) return [];
+    return po.rows.filter((r) => ts.every((t, i) => [r.name_en, r.name_ar || ''].some((n) => { const s = String(n || '').toLowerCase(); return mid || i ? s.includes(t) : s.startsWith(t); })))
+      .sort((a, b) => String(a.name_en).localeCompare(String(b.name_en)));
   }
   async function loadLocs() {
     try { if (!locs) locs = await ui.call('/locations?select=id,name,is_default_sale&order=id'); } catch (e) { locs = null; flash(e.message, true); return; }
@@ -236,6 +280,7 @@
   const tdOf = (c) => '<td' + (/^(code|x|qty|price|d1|d2|cost|bonus|total)$/.test(c) ? ' dir="ltr"' : '') + (c === 'name' ? ' class="sa-name"' : '') + ' data-c="' + c + '">';
   function render() {
     if (!ui || !isMine()) return;
+    poMark();
     const d = draft(), ci = entry ? -1 : chosen(), back = kind === 'back';
     $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (l.back ? ' back' : '') + '">' + cols().map((c) => tdOf(c[0]) + cell(l, c[0], i) + '</td>').join('') + '</tr>')).join('');
@@ -350,7 +395,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
+      const f = { po: togglePo, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') ,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
       if (f) f();
@@ -442,6 +487,7 @@
   }
   function setSup(s) {
     const d = draft();
+    if (!d.sup || d.sup.id !== s.id) d.poOff = false;   // مورد جديد: المربع متعلّم من الأول زي فارما فلاي
     d.sup = { id: s.id, name: s.name, no: s.no };
     keep();
     $q('#puSup').value = s.no || s.id;
@@ -452,6 +498,7 @@
     }
     entry = null; renderEntry(); focusSel(codeBox());
     docCheck(d);
+    loadPo(d);
   }
   // رقم فاتورة المورد اتدخل قبل كده؟ بيتقال أول ما المورد يتختار زي فارما فلاي، مش بعد ما الفاتورة كلها تتكتب.
   // (فارما فلاي بعدها بيسأل «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»؛ الدفتر بيرفض التكرار عشان الفاتورة ماتتدخلش مرتين)
@@ -609,14 +656,17 @@
     let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
     const p = popup('search', 'بحث عن صنف',
       '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puQ', 'قول اسم الصنف') +
-      '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button></div>' +
+      '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
+      (kind === 'buy' ? '<button type="button" class="it-btn it-soft sa-byp sa-po" aria-pressed="false">المطلوبة من المورد [F2]</button>' : '') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-    const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid');
+    const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), poB = p.q('.sa-po');
+    const poShow = () => { if (poB) { poB.setAttribute('aria-pressed', String(poOn())); poB.classList.toggle('on', poOn()); } };
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const draw = () => {
       const q = input.value.trim();
-      count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
+      count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>' +
+        (list.fromPo ? ' · من الأصناف المطلوبة من المورد' : list.notPo ? ' · مش في المطلوب من المورد: من كل الأصناف' : '');
       body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
         '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
         '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
@@ -630,9 +680,16 @@
       if (!clean(q)) { list = []; at = 0; loading = false; draw(); return; }
       loading = true;
       count.textContent = 'بدوّر…';
-      fetchNames(q, mid).then((rows) => {
+      const usePo = poOn();
+      (usePo ? Promise.resolve(poFind(q, mid)) : fetchNames(q, mid)).then((rows) => {
+        if (!usePo) return rows;
+        if (rows.length) { rows.fromPo = true; return rows; }
+        return fetchNames(q, mid).then((all) => { all = all || []; all.notPo = true; return all; });   // مش في المطلوب من المورد: كل الأصناف
+      }).then((rows) => {
         if (my !== seq || pops.indexOf(p) < 0) return;
         loading = false; list = rows || []; at = 0; draw();
+        // زي فارما فلاي: الصنف المطلوب من المورد بينزل في السطر أول ما حرفين أو تلاتة يميزوه
+        if (list.fromPo && list.length === 1 && clean(q).replace(/\s/g, '').length >= 2) { wantEnter = false; take(0); return; }
         if (wantEnter) { wantEnter = false; if (list.length === 1 && !list.bySound) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
       }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
     };
@@ -641,10 +698,13 @@
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
     const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); midB.classList.toggle('on', mid); moved = false; run(); input.focus(); };
     midB.onclick = toggle;
+    const togglePoHere = () => { if (togglePo()) { poShow(); moved = false; run(); } input.focus(); };
+    if (poB) { poB.onclick = togglePoHere; poShow(); }
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
       if (c === 'F3') { toggle(); return true; }
+      if (c === 'F2' && poB) { togglePoHere(); return true; }
       if (c !== 'Enter') return false;
       const q = ascii(input.value).trim();
       if (/^\d+$/.test(q)) { close(p); addCode(q); return true; }
@@ -891,6 +951,7 @@
       entry = null; sel = -1;
       $q('#puDoc').value = x.doc; $q('#puDay').value = dmy(x.day); $q('#puSup').value = x.sup ? (x.sup.no || x.sup.id) : '';
       loadLocs(); render(); renderEntry(); focusSel(x.sup ? codeBox() : $q('#puDoc'));
+      loadPo(x);
       refresh(x).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
     };
     const drop = (i) => {
@@ -1096,6 +1157,7 @@
       return;
     }
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
+    if (c === 'F2' && kind === 'buy') { stop(); togglePo(); return; }   // «البحث عن الأصناف المطلوبة من هذا المورد فقط»
     if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
     if (empty) {
       const act = {

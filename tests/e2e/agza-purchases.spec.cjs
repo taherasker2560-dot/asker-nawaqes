@@ -23,7 +23,7 @@ function fakeBooks(){
     {id:204,name_en:'DEMONEG CREAM',name_ar:'ديمو كريم',pack_parts:1,price:20,pass_through:false,track_stock:true,active:true,onhand:-2,negative:true,has_expiry:false,last:null,batches:{1:[],2:[]}}],
     sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true,short:'DMX'},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true,short:'DMX2'},{id:10003,name:'DMX موزع تجربة',legacy_id:'9003',kind:'warehouse',active:true,short:'ZZ'}],
     locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
-    buys:[],backs:[],calls:[]};
+    buys:[],backs:[],calls:[],po:{10001:[203]}};
   const item=id=>db.items.find(i=>i.id===Number(id));
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
@@ -52,13 +52,16 @@ function fakeBooks(){
         pass_through:it.pass_through,onhand:it.onhand,has_expiry:it.has_expiry,last:it.last,batches:it.batches[body.p_location||1]||[],
         supplier:it.id===201?'مخزن تجربة':null,negative:!!it.negative})}
     // رقم فاتورة المورد اتدخل قبل كده؟ (ph.purchase_doc_used)
+    // «الأصناف المطلوبة من هذا المورد» (ph.purchase_po_items): مخزن تجربة عليه طلبية بالشراب
+    if(p==='/rpc/purchase_po_items')return json(200,db.po[body.p_supplier]||[]);
     if(p==='/rpc/purchase_doc_used'){const i=db.buys.findIndex(b=>b.supplier_id===body.p_supplier&&b.supplier_doc_no===String(body.p_doc).trim());return json(200,i<0?null:'PI-'+(i+1))}
     // «تصفية مشتريات» اللي بتتفتح بعد «هل تود سداد هذه الفاتورة؟»
     if(p==='/rpc/cash_accounts_list')return json(200,[{id:1,name:'الخزنة',tab:'safe',active:true}]);
     if(p==='/rpc/supplier_unsettled')return json(200,{balance:95,rows:db.buys.map((b,i)=>({doc_type:'purchase',doc_id:i+1,no:b.supplier_doc_no,day:b.invoice_date,value:b.net_total,total:b.net_total}))});
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
-      const rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
+      const ids=(sp.get('id')||'').match(/^in\.\((.*)\)$/);
+      const rows=db.items.filter(i=>i.active&&(!ids||ids[1].split(',').map(Number).includes(i.id))&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
       return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
     }
     // الحفظ بقواعد الدفتر (ph.save_purchase): سعر غير سعر الكارت من غير set_price مرفوض، والإجمالي = اللي اتكتب في «انهاء»
@@ -195,6 +198,25 @@ function fakeBooks(){
     await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/حفظ السعر الجديد 12\.00/);await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40']);
 
+    // «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي: متعلّم لوحده (المورد عليه طلبية بصنف)، والصنف المطلوب بينزل بحرفين
+    assert.equal(await page.getAttribute('[data-key="po"]','aria-checked'),'true');assert.equal(await page.textContent('#puPoN'),'(1)');
+    await page.keyboard.press('Enter');await pop('search');await page.keyboard.type('de');await step('qty');
+    assert.match(await page.textContent('.sa-entry'),/DEMOSYRUP 100ML/);await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
+    // مش في المطلوب: كل الأصناف (ومابينزلش لوحده)
+    await page.keyboard.press('Enter');await pop('search');await page.keyboard.type('demof');
+    await page.waitForFunction(()=>/مش في المطلوب من المورد: من كل الأصناف/.test(document.querySelector('.sa-count').textContent));
+    assert.equal(await page.$$eval('.sa-pop[data-name="search"] tbody tr',t=>t.length),1);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-po-1366.png')})}
+    await page.keyboard.press('Escape');await noPop();
+    // F2 يشيل العلامة: البحث في كل الأصناف، و«de» بيجيب 3
+    await page.keyboard.press('F2');assert.equal(await page.getAttribute('[data-key="po"]','aria-checked'),'false');
+    await page.keyboard.press('Enter');await pop('search');await page.keyboard.type('de');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===3);
+    assert.doesNotMatch(await page.textContent('.sa-count'),/المطلوب/);
+    // F2 جوه البحث بيرجّع العلامة، و«de» يميّز المطلوب فبينزل على طول
+    await page.keyboard.press('F2');await step('qty');assert.match(await page.textContent('.sa-entry'),/DEMOSYRUP 100ML/);
+    await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
+    assert.equal(await page.getAttribute('[data-key="po"]','aria-checked'),'true','F2 جوه البحث رجّع العلامة');
     // البحث بالاسم: Enter على الاسم، نتيجة واحدة بتنزل على طول؛ Esc على السطر بيلغيه
     await type('demos');await step('qty');await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
     // Home على السطر المختار = تعديله زي فارما فلاي (الكمية بقيمتها)؛ كمية فوق المقبول بترجع على الخانة، وEsc يسيب السطر زي ما هو
