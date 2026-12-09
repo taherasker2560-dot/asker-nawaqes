@@ -6,7 +6,9 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   var MAX = 300;
-  var DOC = { opening: 'رصيد أول', purchase: 'شراء', purchase_return: 'مرتجع شراء', sale: 'بيع', sale_return: 'مرتجع بيع', transfer: 'تحويل', count: 'جرد', adjust: 'تعديل مخزون' };
+  // نوع العملية بكلام فارما فلاي (الدفتر بيبعته جاهز في op؛ ده لو مجاش)
+  var DOC = { opening: 'رصيد بداية الفترة', purchase: 'مشتريات', purchase_return: 'مرتجع مشتريات', sale: 'مبيعات', sale_return: 'مرتجع مبيعات',
+              transfer: 'تحويل بضائع بين المخازن', count: 'جرد المخزون', adjust: 'تعديل المخزون', exchange: 'تبادل بضائع' };
   var TABS = ['مواصفات عامة', 'نواقص و باركود', 'خيارات', 'مكونات', 'أخرى'];
   var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
@@ -777,7 +779,7 @@
       sub.querySelector('p').outerHTML = rows.length ? '<p class="ag-muted">آخر ' + rows.length + ' حركة، الأحدث فوق (الكمية بالعلب)</p><div class="it-gridwrap"><table class="it-grid it-moves"><thead><tr>' +
         '<th>التاريخ والوقت</th><th>نوع العملية</th><th>رقم المستند</th><th>الكمية</th><th>الرصيد الكلى الجديد</th><th>الرصيد الجديد للمخزن</th><th>المخزن</th><th>العميل / المورد</th><th>المستخدم</th></tr></thead><tbody>' +
         rows.map(function (r) {
-          return '<tr><td>' + esc(r.at || r.day) + '</td><td>' + esc(DOC[r.type] || r.type) + '</td><td>' + esc(r.no || '') + '</td>' +
+          return '<tr><td>' + esc(r.at || r.day) + '</td><td>' + esc(r.op || DOC[r.type] || r.type) + '</td><td>' + esc(r.no || '') + '</td>' +
             '<td>' + (Number(r.qty) < 0 ? '−' : '+') + esc(q(r.qty)) + '</td><td>' + sign(r.balance) + esc(q(r.balance)) + '</td><td>' + sign(r.store_balance) + esc(q(r.store_balance)) + '</td>' +
             '<td dir="auto">' + esc(r.store || '') + '</td><td dir="auto">' + esc(r.party || '') + '</td><td dir="auto">' + esc(r.user || '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش حركات للصنف ده.</p>';

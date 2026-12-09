@@ -24,7 +24,7 @@ function fakeBooks(){
     cats:[{id:9,name_ar:'TABLETS + CAPSULES'},{id:21,name_ar:'SYRUPS + SUSPENSIONS'},{id:15,name_ar:'DROPS'},{id:3,name_ar:'CREAMS'}],
     bars:[{barcode:'6221234567890',item_id:101},{barcode:'6229999999999',item_id:102}],
     contents:[{master_item_id:105,item_id:101,qty_units:3}],
-    moves:[{item_id:101,business_day:'2026-12-05',doc_type:'sale',qty_units:-2,balance_after:9,at:'2026-12-05T10:00:00',no:'S-17',party:'عميل تجربة'},
+    moves:[{item_id:101,business_day:'2026-12-05',doc_type:'sale',op:'مبيعات',qty_units:-2,balance_after:9,at:'2026-12-05T10:00:00',no:'S-17',party:'عميل تجربة'},
            {item_id:101,business_day:'2026-12-04',doc_type:'purchase',qty_units:11,balance_after:11,at:'2026-12-04T09:00:00',no:'P-4',party:'DEMO SUPPLIER'}],
     sci:[{id:1001,name:'Paracetamol'},{id:1002,name:'Pseudoephedrine'},{id:1003,name:'Chlorpheniramine'}],itemSci:[{sci_id:1001,item_id:101,concentration:500}],sciCalls:[],
     prices:[],writes:[],calls:[],nextId:1000000};
@@ -106,7 +106,7 @@ function fakeBooks(){
       return json(200,mv.slice(0,Number(sp.get('limit')||1000)))}
     // «كارت الصنف لـــ…» [F8] (ph.item_moves) و«حركة مشتريات هذا الصنف» [F9] (ph.item_purchases)
     if(p==='/rpc/item_moves')return json(200,db.moves.filter(x=>x.item_id===body.p_item).sort((a,b)=>b.at.localeCompare(a.at)).map(x=>({at:x.at.replace('T',' ').slice(0,16),day:x.business_day,
-      type:x.doc_type,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
+      type:x.doc_type,op:x.op,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
     if(p==='/rpc/item_costs')return json(200,body.p_item===101?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
     if(p==='/rpc/item_purchases')return json(200,body.p_item===101?[{no:'P-4',doc_no:'INV-77',date:'2026-12-04',supplier:'DEMO SUPPLIER',packs:5,bonus:1,price:42.5,cost:30.6,net_cost:25.5,discount:40,expiry:'2027-08-31'}]:[]);
     // «المواد الفعالة» (ph.sci_list / item_sci / ph.sci_item_set)
@@ -331,7 +331,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.it-sub .it-cardbar b'),/كارت الصنف لـــ DEMOCOLD 500MG 20TAB/);
     assert.deepEqual(await page.$$eval('.it-moves thead th',t=>t.map(x=>x.textContent)),['التاريخ والوقت','نوع العملية','رقم المستند','الكمية','الرصيد الكلى الجديد','الرصيد الجديد للمخزن','المخزن','العميل / المورد','المستخدم']);
     assert.deepEqual(await page.$$eval('.it-moves tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent))),
-      [['2026-12-05 10:00','بيع','S-17','−1','4 و1 وحدة','4 و1 وحدة','المخزن الرئيسي','عميل تجربة','م. طاهر'],['2026-12-04 09:00','شراء','P-4','+5 و1 وحدة','5 و1 وحدة','5 و1 وحدة','المخزن الرئيسي','DEMO SUPPLIER','م. طاهر']]);
+      [['2026-12-05 10:00','مبيعات','S-17','−1','4 و1 وحدة','4 و1 وحدة','المخزن الرئيسي','عميل تجربة','م. طاهر'],['2026-12-04 09:00','مشتريات','P-4','+5 و1 وحدة','5 و1 وحدة','5 و1 وحدة','المخزن الرئيسي','DEMO SUPPLIER','م. طاهر']]);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-moves-1366.png')});
     await page.keyboard.press('Escape');                      // Escape بيقفل الحركة بس، مش الكارت
     assert.equal(await page.isVisible('.it-moves'),false);assert.equal(await page.isVisible('.it-card [data-f="name_en"]'),true);
