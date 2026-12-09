@@ -455,15 +455,19 @@
     $('pwOld').focus();
   }
   // «رقم الإصدار» في «عن البرنامج»: أحدث علامة نسخة في ملفات الشاشة (بتتغيّر مع كل تحديث للبرنامج)
-  function version() {
+  function rawVersion() {
     var v = '';
     Array.prototype.forEach.call(document.querySelectorAll('script[src*="agza/app/"], link[href*="agza/app/"]'), function (e) {
       var m = /[?&]v=(\w+)/.exec(e.getAttribute('src') || e.getAttribute('href') || '');
       if (m && m[1] > v) v = m[1];
     });
-    var d = /^(\d{4})(\d{2})(\d{2})(\w*)$/.exec(v);
+    return v;
+  }
+  function verText(v) {
+    var d = /^(\d{4})(\d{2})(\d{2})(\w*)$/.exec(v || '');
     return d ? d[1] + '.' + d[2] + '.' + d[3] + (d[4] ? '.' + d[4] : '') : v || '—';
   }
+  function version() { return verText(rawVersion()); }
   function closeWindow() {
     $('windows').innerHTML = '';
     $('windows').classList.remove('ag-multi');
@@ -633,6 +637,71 @@
   }
   window.AgzaStatus = { msg: stMsg, backup: backupLine };
 
+  // ------------------------------------------------------------------ «تم العثور على تحديث»
+  // زي شباك فارما فلاي (UpgradeFound: «تحميل» / «خروج»). الجهاز بيجيب النسخة الجديدة من البرنامج (بالليل، أو من «تحديث البرنامج»)،
+  // والبرنامج المفتوح بيقارن علامة ملفاته (?v=) بصفحته على الجهاز كل 5 دقايق. لو فيه أحدث: الشباك برقمها، بس وهو على الشاشة الرئيسية
+  // (مايقطعش بيعة ولا شاشة مفتوحة). «تحميل» = يفتح النسخة الجديدة، «خروج» = بعدين (بيسأل تاني بعد نص ساعة)
+  var updTimer = 0, updWait = 0, updLater = 0, updFound = '';
+  function topVersion(html) {
+    var v = '', re = /agza\/app\/[\w.\/-]+\.(?:js|css)\?v=(\w+)/g, m;
+    while ((m = re.exec(String(html || '')))) if (m[1] > v) v = m[1];
+    return v;
+  }
+  function checkUpdate() {
+    clearTimeout(updTimer);
+    updTimer = setTimeout(checkUpdate, 5 * 60000);
+    if (!session || document.hidden || !window.fetch) return Promise.resolve(false);
+    return fetch(location.pathname, { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (h) {
+      var v = topVersion(h);
+      if (!v || v <= rawVersion()) return false;
+      updFound = v;
+      askUpdate();
+      return true;
+    }).catch(function () { return false; /* الجهاز مش راد: المرة الجاية */ });
+  }
+  function askUpdate() {
+    clearTimeout(updWait);
+    if (!updFound || !session || document.querySelector('.ag-upd')) return;
+    if (Date.now() < updLater || $('windows').querySelector('.ag-win') || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
+      updWait = setTimeout(askUpdate, 30000);
+      return;
+    }
+    closeMenus();
+    var back = document.activeElement;
+    var sh = document.createElement('div');
+    sh.className = 'sa-shade ag-upd';
+    sh.innerHTML = '<div class="sa-pop" role="dialog" aria-label="تم العثور على تحديث"><div class="sa-popbar"><b>تم العثور على تحديث</b></div><div class="sa-in">' +
+      '<p class="ag-upd-new">فيه نسخة جديدة من البرنامج ورقمها <b dir="ltr">' + esc(verText(updFound)) + '</b></p>' +
+      '<p class="ag-muted">النسخة اللي شغالة دلوقتي: <bdi dir="ltr">' + esc(version()) + '</bdi></p>' +
+      '<div class="sa-acts ag-exit-acts"><button type="button" class="it-btn" data-u="get">تحميل</button>' +
+      '<button type="button" class="it-btn it-soft" data-u="later">خروج</button></div><p class="ag-exit-msg" role="status"></p></div></div>';
+    document.body.appendChild(sh);
+    var btns = Array.prototype.slice.call(sh.querySelectorAll('button')), msg = sh.querySelector('.ag-exit-msg');
+    function later() { sh.remove(); updLater = Date.now() + 30 * 60000; updWait = setTimeout(askUpdate, 30 * 60000 + 1000); if (back && back.focus && document.contains(back)) back.focus(); }
+    sh.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-u]');
+      if (!b || b.disabled) return;
+      if (b.getAttribute('data-u') === 'later') { later(); return; }
+      btns.forEach(function (o) { o.disabled = true; });
+      msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'جاري تحميل التحديث…';
+      setTimeout(function () { location.reload(); }, 300);
+    });
+    sh.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); later(); return; }
+      if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+        e.preventDefault();
+        var on = btns.filter(function (o) { return !o.disabled; }), i = on.indexOf(document.activeElement);
+        if (on.length) on[i < 0 ? 0 : (i + 1) % on.length].focus();
+        return;
+      }
+      if (e.key === 'Tab') return;
+      if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault();
+    });
+    btns[0].focus();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && session) checkUpdate(); });
+
   function start() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -653,6 +722,7 @@
     loadAbout();
     loadGapWarn();
     backupLine();
+    updTimer = setTimeout(checkUpdate, 60000);
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
   }
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });
@@ -662,5 +732,5 @@
   try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
   if (session && session.token) start(); else showLogin('');
 
-  window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; } };
+  window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; }, checkUpdate: checkUpdate };
 })();

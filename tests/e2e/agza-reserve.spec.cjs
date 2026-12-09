@@ -32,6 +32,7 @@ function fakeBooks(){
     if(p==='/rpc/gap_alert')return json(200,null);
     if(p==='/items')return json(200,[]);
     if(p==='/rpc/pos_item')return json(200,ITEMS[body.q]||null);
+    if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',lines:['','','شكرا لزيارتكم','',''],copies:2,order:'sale'});
     if(p==='/v_item_list')return json(200,[{id:500,name_en:'DEMO TAB',name_ar:'',public_price:30,onhand_units:9}]);
     if(p==='/v_customer_pick')return json(200,[{id:100001,name:'عميل تجربة',phone:'01000000009',legacy_id:'77'}]);
     if(p==='/rpc/save_reservation'){const q=body.p;db.saves.push(q);
@@ -99,6 +100,10 @@ function fakeBooks(){
     assert.ok(await page.evaluate(()=>document.activeElement.classList.contains('aj-in')),'Enter يرجّع لخانة الكود');
     await page.fill('#rsNote','يعدّي بكرة');
     if(shots)await page.screenshot({path:path.join(shots,'agza-reserve-1366.png')});
+    // الإيصال بيطلع برقم الحجز: قبل الحفظ مفيش طباعة
+    await page.click('.rs [data-act="print"]');
+    assert.match(await msg(page),/احفظ الحجز الأول عشان الإيصال يطلع برقمه/);
+    assert.equal(await page.$('iframe.ag-receipt'),null);
     // الحفظ
     await page.click('.rs [data-act="save"]');
     await page.waitForFunction(()=>/اتحفظ الحجز/.test(document.querySelector('#rsMsg').textContent));
@@ -108,12 +113,15 @@ function fakeBooks(){
     assert.equal(await page.textContent('[data-s="no"]'),'RS-2031-000001');
     assert.equal(await page.textContent('[data-s="state"]'),'محجوز');
     assert.match(await msg(page),/اتحفظ الحجز RS-2031-000001 — العربون 50.00 والباقي 70.00/);
-    // الطباعة
-    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push(document.querySelector('.rs .qt-sheet').textContent)});
+    // «طباعة» = إيصال الحجز زي فارما فلاي (PreOrderReceipt، 80 مم): رقم الحجز واسم العميل ومبلغ الحجز والباقي، نسخة واحدة
     await page.click('.rs [data-act="print"]');
-    const printed=await page.evaluate(()=>window.__printed[0]);
-    assert.match(printed,/^صيدلية تجربةحجز بضائع رقم RS-2031-000001/);assert.match(printed,/السيد\/ زبون تجربة/);
-    assert.match(printed,/اجمالى الاصناف: 120.00 — مبلغ الحجز: 50.00 — الباقي: 70.00/);
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/RS-2031-000001/.test(f.contentDocument.body.innerText)});
+    const printed=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    assert.match(printed,/صيدلية تجربة/);assert.match(printed,/حجز بضائع/);assert.match(printed,/رقم الحجز: RS-2031-000001/);assert.match(printed,/زبون تجربة/);
+    assert.match(printed,/120\.00 المجموع 50\.00 مبلغ الحجز 70\.00 الباقى/);assert.match(printed,/شكرا لزيارتكم/);
+    assert.equal(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.querySelectorAll('.rc').length),1,'نسخة واحدة');
+    assert.match(await msg(page),/اتبعت إيصال الحجز RS-2031-000001 للطابعة/);
+    if(shots){const h=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.documentElement.outerHTML);const pg=await page.context().newPage();await pg.setViewportSize({width:340,height:700});await pg.setContent(h);await pg.screenshot({path:path.join(shots,'agza-reserve-receipt.png'),fullPage:true});await pg.close();}
     const exitBox=await page.locator('.rs [data-act="exit"]').boundingBox();
     assert.ok(exitBox.y+exitBox.height<=768,'«خروج» باين على 1366×768');
     // «تسليم للعميل»: بيسأل، وبعدها فاتورة والحجز مقفول

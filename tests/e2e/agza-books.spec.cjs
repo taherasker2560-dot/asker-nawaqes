@@ -168,6 +168,35 @@ function fakeBooks(){
     assert.equal(opened.length,1);assert.match(opened[0][0],/^https:\/\/taherasker2560-dot\.github\.io\/asker-nawaqes\/asker-nawaqes-arabic\.html\?desk=1$/);
     assert.equal(opened[0][1],'agza-system');
 
+    // «تم العثور على تحديث» زي فارما فلاي (تحميل / خروج): الجهاز جاب نسخة أحدث من البرنامج (علامة ?v= أكبر في صفحته)
+    let newer='29991231z';
+    await page.route(/\/agza\.html(\?.*)?$/,async route=>{const r=await route.fetch();const h=(await r.text()).replace(/(agza\/app\/agza\.js\?v=)\w+/,'$1'+newer);await route.fulfill({response:r,body:h})});
+    assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),true,'لقى نسخة أحدث');
+    await page.waitForTimeout(200);
+    assert.equal(await page.$('.ag-upd'),null,'مايطلعش فوق شاشة مفتوحة');
+    await page.click('.ag-win .ag-close');
+    assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),true);
+    await page.waitForSelector('.ag-upd');
+    assert.equal(await page.textContent('.ag-upd .sa-popbar b'),'تم العثور على تحديث');
+    assert.match(await page.textContent('.ag-upd .ag-upd-new'),/فيه نسخة جديدة من البرنامج ورقمها 2999\.12\.31\.z/);
+    assert.deepEqual(await page.$$eval('.ag-upd button',b=>b.map(x=>x.textContent)),['تحميل','خروج']);
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'تحميل');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-update-found-1366.png')});
+    await page.click('.ag-upd [data-u="get"]');   // «تحميل» = يفتح النسخة الجديدة
+    await page.waitForFunction(()=>window.AgzaApp&&document.querySelector('#app:not(.hidden)'));
+    await page.click('.ag-menu[data-menu="7"] .ag-menu-btn');await page.click('.ag-item[data-path="7.2"]');
+    assert.equal(await page.textContent('.ag-ver'),'2999.12.31.z','شغال على النسخة الجديدة');
+    await page.click('.ag-win .ag-close');
+    assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),false,'مفيش أحدث منها');
+    // «خروج» = بعدين: مايسألش تاني في نفس الساعة
+    newer='39991231z';
+    assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),true);
+    await page.waitForSelector('.ag-upd');
+    await page.click('.ag-upd [data-u="later"]');
+    assert.equal(await page.$('.ag-upd'),null);
+    await page.evaluate(()=>window.AgzaApp.checkUpdate());await page.waitForTimeout(200);
+    assert.equal(await page.$('.ag-upd'),null,'«خروج» = يسأل بعد نص ساعة');
+    await page.unroute(/\/agza\.html(\?.*)?$/);
     // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
     await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-path="0.9"]');   // «الخروج» بعد «تغيير كلمة السر» و«الدخول كمستخدم آخر»
     await page.waitForSelector('.ag-exit');await page.click('.ag-exit [data-x="out"]');   // شباك «الخروج من أجزا»
@@ -176,7 +205,7 @@ function fakeBooks(){
 
     // الموبايل (412): القوايم بتتسحب، والبند بيفتح عادي
     await page.setViewportSize({width:412,height:915});
-    await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');
+    await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');   // (بعد «تحميل» الصفحة اتفتحت من جديد: الاسم مش متكتب)
     assert.equal(await page.isVisible('#homeSide'),false,'العمود مش في الموبايل');
     assert.equal(await page.isVisible('#welcome'),true,'الخروج والشباك مفتوح مابيخبيش الترحيب عن اللي داخل بعده');
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-412.png')});

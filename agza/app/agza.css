@@ -343,8 +343,10 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 28px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
 .sa-shade + .sa-shade { background: rgba(255, 255, 255, 0.4); }
 /* «الخروج من أجزا» (Ctrl+Q): فوق كل حاجة، والأزرار تحت بعض زي شباك فارما فلاي */
-.sa-shade.ag-exit { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
-.ag-exit .sa-pop { max-width: 380px; }
+.sa-shade.ag-exit, .sa-shade.ag-upd { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
+.ag-exit .sa-pop, .ag-upd .sa-pop { max-width: 380px; }
+.ag-upd .ag-upd-new { margin: 0 0 4px; font-size: 15px; }
+.ag-upd .ag-muted { margin: 0 0 14px; }
 .ag-exit-acts { flex-direction: column; }
 .ag-exit-acts .it-btn { width: 100%; padding-block: 12px; font-size: 16px; }
 .ag-exit-msg:empty { display: none; }
