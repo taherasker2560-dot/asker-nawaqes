@@ -332,7 +332,7 @@
     const fix = () => {
       const r = cur();
       if (!r) return;
-      if (r.open) { flash('الوردية دي لسه شغالة: اعمل «جرد الخزينة» الأول', true); return; }
+      if (r.open) { flash('هذه الوردية لم تجرد بعد. لجرد الخزينة اضغط الزرار المسئول عن ذلك بأسفل («جرد الخزينة»)', true); return; }   // نص فارما فلاي
       const p = popup('fix', 'تعديل القيمة: الوردية ' + r.no,
         '<div class="sa-two"><div class="sa-f"><span>المبلغ المتوقع</span><output dir="ltr">' + money(r.expected) + '</output></div>' +
         '<div class="sa-f"><span>العد الفعلى المسجل</span><output dir="ltr">' + money(r.counted) + '</output></div></div>' +
@@ -684,7 +684,12 @@
     };
     loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { $q('#cpAcc').innerHTML = accountOptions(safeId(), true); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
-    if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => $q('#cpDisc').focus());
+    if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => {
+      // من «فاتورة مشتريات» بعد «هل تود سداد هذه الفاتورة؟»: الفاتورة دي متعلّم عليها
+      const k = 'purchase:' + (opts.purchase || '');
+      if (opts.purchase && st.rows.some((r) => o.key(r) === k)) { st.picked.add(k); draw(); }
+      if (kindNow() === 'cash-supplier') $q('#cpDisc').focus();
+    });
     else $q('#cpQ').focus();
   }
 

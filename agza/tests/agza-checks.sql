@@ -163,6 +163,10 @@ select tst.eq((ph.purchase_item('500', (select id from ph.suppliers where legacy
   'آخر شرا من نفس المورد: الخصم 1 − 40.50 ÷ 60');
 select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000001')) ->> 'repeat')::boolean, true,
   'نفس الفاتورة اتبعتت تاني: بترجع اللي اتسجل');
+select tst.eq(ph.purchase_doc_used((select id from ph.suppliers where legacy_id = '9001'), ' T-1 '),
+  (select no from ph.purchase_invoices where client_uuid = '33333333-0000-0000-0000-000000000001'), 'رقم فاتورة المورد المكرر بيتعرف قبل الكتابة (برقم فاتورتنا)');
+select tst.eq(ph.purchase_doc_used((select id from ph.suppliers where legacy_id = '9001'), 'T-2'), null::text, 'والرقم الجديد فاضي');
+select tst.eq(ph.purchase_item('500') ? 'supplier', true, 'مربع الصنف في الشرا معاه «المورد الاساسى»');
 select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000002',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-1',
   'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1))))$$, 'اتسجلت قبل كده', 'نفس رقم فاتورة المورد مايتدخلش مرتين');

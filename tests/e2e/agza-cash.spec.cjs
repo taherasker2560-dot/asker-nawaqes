@@ -181,7 +181,7 @@ function fakeBooks(){
     await page.click('[data-act="drawer"]');
     await msg(page,/لسه مفيش درج متوصل/);
     await page.click('[data-act="fix"]');
-    await msg(page,/لسه شغالة/);
+    await msg(page,/^هذه الوردية لم تجرد بعد\. لجرد الخزينة اضغط الزرار المسئول عن ذلك بأسفل/);
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.getAttribute('#cfRows tr.sel','data-i'),'1');
     await page.keyboard.press('Enter');

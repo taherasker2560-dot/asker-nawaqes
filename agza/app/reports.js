@@ -21,6 +21,7 @@
   const $q = (s) => { const w = ui.win(); return w ? w.querySelector(s) : null; };
   const val = (id) => { const e = $q('#' + id); return e ? e.value.trim() : ''; };
   const on = (id) => { const e = $q('#' + id); return !!(e && e.checked); };
+  const ascii = (s) => String(s || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
 
   // ------------------------------------------------------------------ أعمدة النتيجة. t: m فلوس، q كمية، d تاريخ، s = بيتجمع في «الاجمالى»
   const C = (k, h, t, s) => ({ k: k, h: h, t: t || '', s: !!s });
@@ -71,6 +72,9 @@
       load: () => {
         const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), sales: on('rpSales'), returns: on('rpReturns'),
           paid: on('rpPaid'), unpaid: on('rpUnpaid'), by: on('rpByCat') ? 'category' : on('rpByItem') ? 'item' : 'ticket' });
+        // نصوص فارما فلاي لما مفيش اختيار
+        if (!p.sales && !p.returns) return Promise.reject(new Error('لم يتم اختيار نوع التقرير اذا كان مبيعات او مرتجعات'));
+        if (!p.cash && !p.delivery && !p.credit) return Promise.reject(new Error('لم يتم اختيار نوع المبيعات'));
         if (st.customer && val('rpCust') === st.customer.name) p.customer_id = st.customer.id;
         else if (val('rpCust')) return Promise.reject(new Error('اختار العميل من القايمة (أو امسح الخانة لكل العملاء)'));
         return ui.call('/rpc/report_sales', { method: 'POST', body: { p: p } }).then((r) => ({
@@ -93,8 +97,11 @@
         if (one && !val('rpSup')) return Promise.reject(new Error('اختار المورد'));
         const p = Object.assign(range(), { unpaid: on('rpUnpaid'), paid: on('rpPaid'), by: on('rpByItem') ? 'item' : on('rpBySup') ? 'supplier' : 'invoice' });
         if (one) p.supplier_id = Number(val('rpSup'));
+        // العنوان بيقول الاختيار زي فارما فلاي («كل المشتريات» / المسددة / الغير مسددة، «المورد:» أو «لكل الموردين»)
+        const which = p.paid && p.unpaid ? 'كل المشتريات' : p.paid ? 'المسددة' : p.unpaid ? 'الغير مسددة' : '';
+        const supName = one ? (($q('#rpSup').selectedOptions[0] || {}).textContent || '') : '';
         return ui.call('/rpc/report_purchases', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows,
+          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (which ? ' - ' + which : '') + ' - ' + (one ? 'المورد: ' + supName : 'لكل الموردين'), rows: r.rows,
           cols: p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
       }
     },
@@ -121,8 +128,10 @@
         radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') + '</div>',
       load: () => {
         const m = $q('input[name="rpHow"]:checked').value;
+        // عنوان فارما فلاي: «تقرير المخزون بالمنشأة <الطريقة> - <التاريخ>»
+        const how = { card: 'بالخصم الاساسى', average: 'حسب متوسط سعر التكلفة', invoices: 'حسب اخر فواتير للمشتريات' }[m];
         return ui.call('/rpc/report_stock', { method: 'POST', body: { p_method: m } }).then((r) => ({
-          sub: 'تقرير المخزون · ' + $q('input[name="rpHow"]:checked').nextElementSibling.firstChild.textContent, rows: r.rows, cols: STOCK_COLS }));
+          sub: 'تقرير المخزون بالمنشأة ' + how + ' - ' + dmy(today()), rows: r.rows, cols: STOCK_COLS }));
       }
     },
     'rep-unsold': {
@@ -178,7 +187,9 @@
         '<label>الساعة<input type="time" id="rpDayT" value="23:59"></label></div>' +
         '<p class="ag-muted rp-note">القيمة بسعر البيع الحالى، والتكلفة = اخر فاتورة شرا قبل التاريخ ده.</p>',
       load: () => ui.call('/rpc/report_stock_at', { method: 'POST', body: { p: { day: val('rpDay'), time: val('rpDayT') } } }).then((r) => ({
-        sub: 'المخزون فى ' + dmy(r.day) + ' الساعة ' + r.time, rows: r.rows, cols: STOCK_COLS }))
+        // عنوان فارما فلاي «تقرير المخزون في …» وعمود «القيمة سعر جمهور»
+        sub: 'تقرير المخزون في ' + dmy(r.day) + ' الساعة ' + r.time, rows: r.rows,
+        cols: STOCK_COLS.map((c) => (c.k === 'value' ? C('value', 'القيمة سعر جمهور', 'm', 1) : c)) }))
     },
     'rep-charts': { title: 'رسومات بيانية', who: MANAGERS, charts: true },
     'rep-ratio': { title: 'تقرير مقارنة المشتريات بالنسبة للمبيعات', who: MANAGERS, ratio: true }
@@ -360,21 +371,73 @@
     pops().innerHTML = '<div class="sa-shade"><div class="sa-pop" data-name="rpfilter" role="dialog" aria-label="فلتر متقدم" tabindex="-1">' +
       '<div class="sa-popbar"><b>فلتر متقدم</b><button type="button" class="sa-x1" data-g="popclose" aria-label="قفل">×</button></div><div class="sa-in rp-filter">' +
       '<label>العمود<select id="rfCol">' + opts + '</select></label>' +
-      '<label>الشرط<select id="rfOp"><option value="has">يحتوى على</option><option value="eq">يساوى</option><option value="gt">أكبر من</option><option value="lt">أصغر من</option></select></label>' +
-      '<label>القيمة<input type="text" id="rfVal" autocomplete="off"></label>' +
+      // الشروط الست بتاعة فارما فلاي (و«يحتوى على» زيادة)، وقايمة بقيم العمود
+      '<label>الشرط<select id="rfOp">' + FOPS.map((o) => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></label>' +
+      '<label>القيمة<input type="text" id="rfVal" list="rfList" autocomplete="off"></label>' +
+      '<label class="rf-to hidden">الى<input type="text" id="rfVal2" list="rfList" autocomplete="off"></label><datalist id="rfList"></datalist>' +
+      '<p class="sa-err ag-err rf-err" role="alert"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-g="filtergo">موافق <kbd dir="ltr">Enter</kbd></button></div></div></div></div>';
+    const fill = () => {
+      const c = g.view.find((x) => x.k === val('rfCol'));
+      const seen = new Set();
+      (g.base || g.all).forEach((r) => { if (c && seen.size < 300) { const t = text(r, c); if (t !== '') seen.add(t); } });
+      $q('#rfList').innerHTML = Array.from(seen).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })).map((t) => '<option value="' + ui.esc(t) + '">').join('');
+    };
+    const two = () => { $q('.rf-to').classList.toggle('hidden', val('rfOp') !== 'between'); $q('.rf-err').textContent = ''; };
+    $q('#rfCol').addEventListener('change', fill);
+    $q('#rfOp').addEventListener('change', two);
+    fill(); two();
     $q('#rfVal').focus();
   }
+  const FOPS = [['eq', 'يساوى'], ['between', 'من … الى'], ['gt', 'أكبر من'], ['ge', 'أكبر من أو يساوى'], ['lt', 'أصغر من'], ['le', 'أصغر من أو يساوى'], ['has', 'يحتوى على']];
+  // قيمة الفلتر بنوع العمود: رقم، أو تاريخ (2031-01-15 / 15/01/2031 / 2031/01/15، والصلاحية شهر/سنة)، أو كلام
+  function filterKey(c, v) {
+    const t = ascii(v).trim();
+    if (c.t === 'd' || c.t === 'e') {
+      let m = t.match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$/), y, mo, d;
+      if (m) { y = m[1]; mo = m[2]; d = m[3]; } else if ((m = t.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/))) { d = m[1]; mo = m[2]; y = m[3]; }
+      else if ((m = t.match(/^(\d{1,2})[-/](\d{4})$/))) { mo = m[1]; y = m[2]; } else return null;
+      const p2 = (x) => String(x).padStart(2, '0');
+      if (Number(mo) < 1 || Number(mo) > 12) return null;
+      return c.t === 'e' || !d ? y + '-' + p2(mo) : y + '-' + p2(mo) + '-' + p2(d);
+    }
+    const n = Number(t.replace(/,/g, ''));
+    return t !== '' && isFinite(n) ? n : (c.t === 'm' || c.t === 'q' ? null : t.toLowerCase());
+  }
   function addFilter() {
-    const g = st.grid, c = g.view.find((x) => x.k === val('rfCol')), op = val('rfOp'), v = val('rfVal');
+    const g = st.grid, c = g.view.find((x) => x.k === val('rfCol')), op = val('rfOp'), v = val('rfVal'), v2 = val('rfVal2');
+    const err = (t) => { $q('.rf-err').textContent = t; $q('#rfVal').select(); };
     if (!c || !v) return;
-    const n = Number(v.replace(/,/g, '')), low = v.toLowerCase();
-    if ((op === 'gt' || op === 'lt') && !isFinite(n)) { $q('#rfVal').select(); return; }
-    g.filters.push((r) => {
-      if (op === 'has') return text(r, c).toLowerCase().indexOf(low) >= 0;
-      if (op === 'eq') return text(r, c).toLowerCase() === low || (isFinite(n) && raw(r, c) !== '' && Number(raw(r, c)) === n);
-      return raw(r, c) !== '' && (op === 'gt' ? Number(raw(r, c)) > n : Number(raw(r, c)) < n);
-    });
+    if (op === 'between' && !v2) { err('Please supply 2 values'); return; }
+    const low = v.toLowerCase();
+    if (op === 'has') {
+      g.filters.push((r) => text(r, c).toLowerCase().indexOf(low) >= 0);
+    } else {
+      const a = filterKey(c, v), b = op === 'between' ? filterKey(c, v2) : null;
+      const date = c.t === 'd' || c.t === 'e';
+      // نص فارما فلاي: القيمة لازم من نوع العمود (رقم لعمود أرقام، تاريخ لعمود تواريخ)
+      if (a === null || (op === 'between' && b === null) || (op !== 'eq' && !date && typeof a !== 'number' && (c.t === 'm' || c.t === 'q'))) { err('يجب ادخال قيمة من نفس نوع العمود المراد المقارنة به'); return; }
+      const key = (r) => {
+        const x = raw(r, c);
+        if (x === '') return null;
+        if (date) return String(x).slice(0, String(a).length);
+        return typeof a === 'number' && isFinite(Number(x)) ? Number(x) : text(r, c).toLowerCase();
+      };
+      const cmp = (x, y) => (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ar', { numeric: true }));
+      g.filters.push((r) => {
+        if (op === 'eq' && text(r, c).toLowerCase() === low) return true;
+        const x = key(r);
+        if (x === null) return false;
+        const d = cmp(x, a);
+        if (op === 'eq') return d === 0;
+        if (op === 'gt') return d > 0;
+        if (op === 'ge') return d >= 0;
+        if (op === 'lt') return d < 0;
+        if (op === 'le') return d <= 0;
+        const lo = cmp(a, b) <= 0 ? a : b, hi = lo === a ? b : a;
+        return cmp(x, lo) >= 0 && cmp(x, hi) <= 0;
+      });
+    }
     closePop();
     refresh();
   }
@@ -633,7 +696,7 @@
     body.addEventListener('click', over);
     body.addEventListener('keydown', (e) => {
       if (!mine() || e.key !== 'Enter' || e.ctrlKey || e.altKey) return;
-      if (e.target.id === 'rfVal') { e.preventDefault(); addFilter(); return; }
+      if (e.target.id === 'rfVal' || e.target.id === 'rfVal2') { e.preventDefault(); if (e.target.id === 'rfVal' && val('rfOp') === 'between' && !val('rfVal2')) $q('#rfVal2').focus(); else addFilter(); return; }
       if (kind() === 'report' && st.key !== 'rep-ratio' && st.key !== 'rep-charts' && e.target.tagName !== 'BUTTON') { e.preventDefault(); show(); }
     });
   }
