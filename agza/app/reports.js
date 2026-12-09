@@ -50,10 +50,20 @@
   const PUR_ITEM_SUM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('bonus', 'بونص', 'q', 1),
     C('total', 'اجمالى التكلفة', 'm', 1), C('sale_value', 'اجمالى القيمة البيعية', 'm', 1), C('profit', 'ربحية البيع %', 'm'), C('balance', 'الرصيد الحالى'), C('invoices', 'عدد الفواتير', 'q', 1)];
   const balance = (x) => (Number(x.balance_units) ? qty(x.balance_packs) + ' : ' + qty(x.balance_units) : qty(x.balance_packs));
+  // زي فارما فلاي: سطر لكل صلاحية في كل مخزن، و«الصلاحية الافتراضية» = الصلاحية − شهور «اظهار هذا الصنف بتقرير انتهاء الصلاحية قبل تاريخه» من الكارت
   const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
-    C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى')];
+    C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('store', 'المخزن'),
+    C('alert_expiry', 'الصلاحية الافتراضية', 'e')];
   const STOCK_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'الكمية', 'q', 1), C('value', 'القيمة سعر البيع', 'm', 1),
     C('cost', 'القيمة سعر تكلفة', 'm', 1), C('supplier', 'المورد'), C('category', 'التصنيف')];
+  // «تقرير المخزون» (F7) زي فارما فلاي: سطر لكل صنف في كل مخزن، العبوات والأجزاء، الربح المتوقع ونسبة المكسب، اخر مورد
+  const STOCK_F7_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
+    C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('value', 'القيمة سعر البيع', 'm', 1), C('cost', 'القيمة سعر تكلفة', 'm', 1),
+    C('profit', 'الربح المتوقع', 'm', 1), C('margin', 'نسبة المكسب %', 'm'), C('last_supplier', 'اخر مورد'), C('store', 'المخزن')];
+  // «أصناف لم تباع منذ…؟» زي فارما فلاي: العبوات والوحدات، متوسط التكلفة، «اخر شراء من»، التصنيفين
+  const UNSOLD_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1),
+    C('value', 'القيمة سعر البيع', 'm', 1), C('cost', 'القيمة سعر تكلفة', 'm', 1), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_supplier', 'اخر شراء من'),
+    C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('main_category', 'التصنيف الرئيسى')];
   const ITEM_COLS = [C('code', 'كود'), C('name', 'اسم الصنف'), C('name_ar', 'الاسم التفصيلى'), C('price', 'سعر البيع', 'm'), C('supplier', 'اسم المورد')];
   const MOVE_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
     C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'تاريخ الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
@@ -158,7 +168,7 @@
         // عنوان فارما فلاي: «تقرير المخزون بالمنشأة <الطريقة> - <التاريخ>»
         const how = { card: 'بالخصم الاساسى', average: 'حسب متوسط سعر التكلفة', invoices: 'حسب اخر فواتير للمشتريات' }[m];
         return ui.call('/rpc/report_stock', { method: 'POST', body: { p_method: m } }).then((r) => ({
-          sub: 'تقرير المخزون بالمنشأة ' + how + ' - ' + dmy(today()), rows: r.rows, cols: STOCK_COLS }));
+          sub: 'تقرير المخزون بالمنشأة ' + how + ' - ' + dmy(today()), rows: r.rows, cols: STOCK_F7_COLS }));
       }
     },
     'rep-unsold': {
@@ -168,7 +178,7 @@
         const n = Number(val('rpDays'));
         if (!Number.isInteger(n) || n < 1 || n > 3650) return Promise.reject(new Error('عدد الأيام من 1 لـ 3650'));
         return ui.call('/rpc/report_unsold', { method: 'POST', body: { p_days: n } }).then((r) => ({
-          sub: 'تقرير اصناف لم تباع منذ ' + r.days + ' يوم', rows: r.rows, cols: STOCK_COLS }));
+          sub: 'تقرير اصناف لم تباع منذ ' + r.days + ' يوم', rows: r.rows, cols: UNSOLD_COLS }));
       }
     },
     'rep-items': {

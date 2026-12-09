@@ -818,12 +818,41 @@ select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(p
               (select profit from rp_t), 'الربح = ربح «اليوم» (قانون التكلفة)');
 select tst.eq((select sum((x ->> 'in')::numeric - (x ->> 'out')::numeric) from jsonb_array_elements(ph.report_money((select p from rp_all)) -> 'rows') x),
               (select money from rp_t), 'المصروفات والإيرادات = دفتر الخزن');
-select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 600 and (x ->> 'cost')::numeric > 0), 1::bigint, 'قيمة المخزون: ' || m)
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 600 and (x ->> 'cost')::numeric > 0) >= 1, true, 'قيمة المخزون: ' || m)
   from unnest(array['card', 'average', 'invoices']) m;
 select tst.fails($$select ph.report_stock('x')$$, 'مش معروفة', 'طريقة حساب غلط');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 600), 1::bigint, 'صنف عليه رصيد وما اتباعش');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 500), 0::bigint, 'واللي اتباع مش فيه');
 select tst.fails($$select ph.report_unsold(0)$$, 'من 1', 'صفر يوم');
+-- أعمدة فارما فلاي الناقصة (2026-12-09): المخزن والتصنيف والصلاحية الافتراضية، العبوات والأجزاء لوحدهم، الربح المتوقع ونسبة المكسب، اخر مورد
+select tst.eq((select bool_and(x ? 'store' and x ? 'category' and x ->> 'alert_expiry' = x ->> 'expiry')
+               from jsonb_array_elements(ph.report_expiry(ph.business_day() + 3000) -> 'rows') x where (x ->> 'code')::bigint = 600), true,
+              'الصلاحية: سطر لكل مخزن بالتصنيف، والصلاحية الافتراضية = الصلاحية لو الكارت مفيهوش شهور');
+select tst.eq((select bool_and(x ? 'store' and (x ->> 'units')::numeric >= 0 and (x ->> 'units')::numeric < i.pack_parts
+                               and (x ->> 'profit')::numeric = (x ->> 'value')::numeric - (x ->> 'cost')::numeric
+                               and (coalesce((x ->> 'value')::numeric, 0) = 0 or (x ->> 'margin')::numeric = round((x ->> 'profit')::numeric / (x ->> 'value')::numeric * 100, 2)))
+               from jsonb_array_elements(ph.report_stock('invoices') -> 'rows') x join ph.items i on i.id = (x ->> 'code')::bigint), true,
+              'المخزون: الأجزاء أقل من العلبة، الربح المتوقع = البيعية − التكلفة، ونسبة المكسب منه');
+select tst.eq((select sum((x ->> 'packs')::numeric * i.pack_parts + (x ->> 'units')::numeric) from jsonb_array_elements(ph.report_stock('card') -> 'rows') x
+               join ph.items i on i.id = (x ->> 'code')::bigint where i.id = 600),
+              (select sum(u) from (select sum(qty_units) as u from ph.stock_balances where item_id = 600 group by location_id having sum(qty_units) > 0) z),
+              'المخزون: سطور المخازن مجموعها = رصيد الصنف');
+select tst.eq((select x ->> 'last_supplier' from jsonb_array_elements(ph.report_stock('card') -> 'rows') x where (x ->> 'code')::bigint = 600 limit 1),
+              (select su.name from ph.purchase_invoice_lines l join ph.purchase_invoices v on v.id = l.invoice_id and v.status = 'posted'
+               join ph.suppliers su on su.id = v.supplier_id where l.item_id = 600 order by v.invoice_date desc, l.id desc limit 1), 'اخر مورد = مورد آخر فاتورة شرا');
+select tst.eq((select bool_and(x ? 'last_supplier' and x ? 'avg_cost' and x ? 'main_category' and (x ->> 'units')::numeric >= 0)
+               from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x), true, 'لم تباع: اخر شراء من، متوسط التكلفة، التصنيفين، والأجزاء');
+reset role;
+begin;
+update ph.items set expiry_alert_months = 60 where id = 600;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_expiry((select min(b.expiry) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id
+                where sb.item_id = 600 and sb.qty_units > 0 and b.expiry is not null)) -> 'rows') x where (x ->> 'code')::bigint = 600) >= 1, true,
+              'كارت الصنف «قبل تاريخه بـ 60 شهر»: بيظهر في تقرير الصلاحية من بدري');
+rollback;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(jsonb_array_length(ph.report_ratio(null) -> 'months'), 12, '12 شهر');
 select tst.eq((select sum((x ->> 'purchases')::numeric) from jsonb_array_elements(ph.report_ratio(extract(year from ph.business_day())::int) -> 'months') x),
               (select bought from rp_t), 'مشتريات السنة');

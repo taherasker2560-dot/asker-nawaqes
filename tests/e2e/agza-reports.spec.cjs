@@ -32,11 +32,11 @@ function fakeBooks(){
     const rows={
       sales:[sale(101,'مبيعات','نقدية',null,363,3,360,0),sale(102,'مبيعات','آجلة','عميل تجربة',49,0,0,49),sale(103,'مبيعات','نقدية',null,1200.5,0.5,1200,0),sale(104,'مرتجعات','نقدية',null,-20,0,-20,0)],
       purchases:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',total:500.25,settled:'غير مسددة',by:'مالك تجربة'}],
-      expiry:[{code:5,name:'DEMO TAB',name_ar:null,price:30,expiry:'2031-02-28',packs:2,units:1,value:70,supplier:'مورد تجربة'}],
+      expiry:[{code:5,name:'DEMO TAB',name_ar:null,price:30,expiry:'2031-02-28',packs:2,units:1,value:70,supplier:'مورد تجربة',category:'أقراص',store:'الرئيسى',alert_expiry:'2030-12-28'}],
       items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة']),
       moves:[{code:5,name:'DEMO TAB',day:'2031-01-15',time:'09:00',packs:-1,units:0,price:30,total:-30,expiry:'2031-02-28',op:'تعديل المخزون - نقصان',balance_packs:4,balance_units:2,party:null,store:'الرئيسى'}],
-      stock:[{code:5,name:'DEMO TAB',price:30,packs:4,value:120,cost:90,supplier:'مورد تجربة',category:'أقراص'}],
-      unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,value:50,cost:40,supplier:'مورد تجربة',category:'شراب'}],
+      stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
+      unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
       profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
       money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
@@ -193,11 +193,15 @@ function fakeBooks(){
     assert.deepEqual(db.calls.at(-1),['expiry',{p_before:'2033-01-01'}]);
     assert.match(await page.textContent('.rg-sub'),/^تقرير انتهاء الصلاحية قبل نهاية \S+ 2032$/);
     assert.equal((await col(4))[0],'2031/02');
+    // أعمدة فارما فلاي: التصنيف والمخزن والصلاحية الافتراضية
+    assert.deepEqual((await heads()).slice(9),['التصنيف','المخزن','الصلاحية الافتراضية']);assert.deepEqual([(await col(10))[0],(await col(11))[0]],['الرئيسى','2030/12']);
 
     // لم تباع منذ (Ctrl+F9): الرقم متعلّم عليه عشان تكتب فوقه
     await page.keyboard.press('Control+F9');await page.click('#rpDays');await page.keyboard.type('45');await page.keyboard.press('Enter');
     await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['unsold',{p_days:45}]);
+    assert.deepEqual(await heads(),['ID','اسم الصنف','سعر البيع','العبوات','الوحدات','القيمة سعر البيع','القيمة سعر تكلفة','متوسط التكلفة','اخر شراء من','المورد الأساسى','التصنيف','التصنيف الرئيسى']);
+    assert.deepEqual([(await col(7))[0],(await col(8))[0]],['38.50','مخزن تجربة']);
 
     // المخزون (F7)
     await page.keyboard.press('F7');
@@ -219,6 +223,9 @@ function fakeBooks(){
     await page.check('input[name="rpHow"][value="invoices"]');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
     assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة حسب اخر فواتير للمشتريات - \d{2}\/\d{2}\/\d{4}$/,'عنوان فارما فلاي');
+    assert.deepEqual(await heads(),['ID','اسم الصنف','سعر البيع','العبوات','الأجزاء','المورد الأساسى','التصنيف','القيمة سعر البيع','القيمة سعر تكلفة','الربح المتوقع','نسبة المكسب %','اخر مورد','المخزن']);
+    assert.deepEqual([(await col(4))[0],(await col(9))[0],(await col(10))[0],(await col(11))[0],(await col(12))[0]],['2','50.00','35.71','مخزن تجربة','الرئيسى']);
+    if(process.env.AGZA_SHOTS){await page.screenshot({path:path.join(process.env.AGZA_SHOTS,'reports-stock-1366.png')})}
 
     // أرباح المبيعات (Shift+F3) وحركة الأصناف (Shift+F4)
     await page.keyboard.press('Shift+F3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
