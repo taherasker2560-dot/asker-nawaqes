@@ -21,7 +21,7 @@ function fakeBooks(){
     emps:[{id:1,no:501,kind:'employee',name:'موظف تجربة',job_id:1,joined_on:'2024-01-10',salary:3000,phone:'01000000009',active:true,married:null,start_time:'09:00:00'},
       {id:2,no:502,kind:'employee',name:'موظف ساب',job_id:2,joined_on:'2023-05-01',salary:2500,active:false},
       {id:3,no:503,kind:'delivery',name:'مندوب تجربة',job_id:null,active:true}],
-    settings:{id:1,pharmacy_name:'صيدلية تجربة',name_en:'Test Pharmacy',address:'شارع التجربة',city:'المدينة',tel:'0400000001',tel2:null,cashier_name:'POS',
+    settings:{id:1,pharmacy_name:'صيدلية تجربة',name_en:'Test Pharmacy',address:'شارع التجربة',city:'المدينة',tel:'0400000001',tel2:null,cashier_name:'POS',drawer_keep:0,
       day_starts_at:6,time_zone:'Africa/Cairo',backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,
       backup_last:{done_at:'2026-12-07T23:00:00+02:00',result:'تم: Agza_2026-12-07_2300.dump (1.5 ميجا) في D:\\AgzaBackups'},backup_pending:null},
     backupAsk:0};
@@ -88,6 +88,7 @@ function fakeBooks(){
       return json(200,{id,list:empList(b.kind)});
     }
     if(p==='/rpc/emp_delete'){const x=db.emps.find(e=>e.id===body.p_id);x.active=body.p_active;return json(200,empList(x.kind))}
+    if(p==='/rpc/backup_state'){if(me!==OWNER)return json(200,null);const s=db.settings;return json(200,{running:!!s.backup_pending,last_at:s.backup_last&&s.backup_last.done_at,ok:!!(s.backup_last&&/^تم/.test(s.backup_last.result))})}
     if(p==='/rpc/settings_get'){
       // النسخة المطلوبة بتخلص في تاني سؤال (زي ما الجهاز بيعملها في الخلفية)
       if(db.settings.backup_pending&&++db.backupAsk>=2){db.settings.backup_pending=null;db.settings.backup_last={done_at:'2026-12-08T10:05:00+02:00',result:'تم: Agza_2026-12-08_1005.dump (1.6 ميجا) في D:\\AgzaBackups، E:\\Copy'}}
@@ -98,7 +99,7 @@ function fakeBooks(){
       const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
         day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep,
         receipt_after_cash:b.receipt_after_cash,receipt_after_credit:b.receipt_after_credit,receipt_copies:b.receipt_copies,receipt_order:b.receipt_order,receipt_lines:b.receipt_lines,
-        max_discount:b.max_discount?Number(b.max_discount):null});
+        max_discount:b.max_discount?Number(b.max_discount):null,drawer_keep:Number(b.drawer_keep||0)});
       return json(200,settings(me));
     }
     if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
@@ -329,6 +330,10 @@ function fakeBooks(){
     assert.equal(await page.getAttribute('[data-f="max_discount"]','placeholder'),'مفيش حد');
     await page.fill('[data-f="max_discount"]','150');await page.click('[data-act="save"]');await msg('لا يمكن ادخال نسبة خصم اكبر من 100%');
     await page.fill('[data-f="max_discount"]','١٠%');   // أرقام عربي وعلامة % بتتشال
+    // «المبلغ الذى سيبقى بالخزينة» (MoneyLeftInCashDrawer): صفر من الأول، ورقم بس
+    assert.equal(await page.inputValue('[data-f="drawer_keep"]'),'0');
+    await page.fill('[data-f="drawer_keep"]','كتير');await page.click('[data-act="save"]');await msg('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون');
+    await page.fill('[data-f="drawer_keep"]','١٠٠');
     await shot('agza-settings-run-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
@@ -345,9 +350,14 @@ function fakeBooks(){
     assert.deepEqual([sv.receipt_after_cash,sv.receipt_after_credit,sv.receipt_copies,sv.receipt_order],[true,false,2,'abc_grouped']);
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
+    assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
+    // وشريط تحت زي الشاشة الرئيسية في فارما فلاي: آخر نسخة، و«جاري عمل نسخة احتياطية…» وهي شغالة
+    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 2026-12-07 23:00');
+    assert.equal(await page.isVisible('#homeSide #agBackup'),true,'جنب الساعة في الشاشة الرئيسية');
+    await shot('agza-home-backup-1366.png');
     await page.keyboard.press('Shift+F9');
     await page.waitForSelector('.fl-backup .fl-dirs li[dir]');
     assert.equal(await page.textContent('.ag-win-bar b'),'عمل نسخة احتياطية');
@@ -358,7 +368,10 @@ function fakeBooks(){
     assert.match(await page.textContent('.fl-bstate .ag-wait'),/هتبدأ في خلال دقيقتين/);
     assert.equal(await page.isDisabled('[data-act="run"]'),true,'مفيش طلب تاني وهو مستني');
     assert.deepEqual(last('request_refresh')[1],{p_kind:'backup'});
+    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='جاري عمل نسخة احتياطية…');
+    await shot('agza-backup-running-1366.png');
     await page.waitForFunction(()=>/2026-12-08 10:05/.test(document.querySelector('.fl-bstate').textContent),null,{timeout:15000});
+    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 2026-12-08 10:05');
     assert.equal(await page.isDisabled('[data-act="run"]'),false);
     await shot('agza-backup-1366.png');
 
@@ -397,6 +410,13 @@ function fakeBooks(){
     assert.deepEqual(sales,['تسجيل مبيعات','تسجيل مرتجعات']);
     await page.keyboard.press('Shift+F11');await page.keyboard.press('Shift+F9');await page.keyboard.press('Shift+F3');
     assert.equal(await page.$('.ag-win'),null,'المفاتيح اللي مش من قوايمه مابتفتحش حاجة');
+    // بس بتطلّع رسالة فارما فلاي في شريط الرسايل تحت (جرد الخزينة بحروفها)
+    assert.match(await page.textContent('#agMsg'),/^غير مسموح لك بفتح «.+»$/);
+    await page.keyboard.press('Control+KeyD');
+    assert.equal(await page.textContent('#agMsg'),'غير مسموح لك بجرد الخزينة');
+    assert.equal(await page.$('.ag-win'),null);
+    assert.equal(await page.textContent('#agBackup'),'','حالة النسخ للمالك والمدير بس');
+    await shot('agza-denied-msg-1366.png');
     // الأسهم بتتنط القوايم المستخبية
     await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.keyboard.press('ArrowLeft');
     assert.equal(await page.isVisible('.ag-menu[data-menu="2"] .ag-drop'),true,'من «ملفات» لـ«مبيعات» على طول');

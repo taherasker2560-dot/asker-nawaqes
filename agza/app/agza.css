@@ -483,6 +483,15 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 
 /* شريط الحالة تحت */
 .ag-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 8px 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+/* شريط الرسايل زي فارما فلاي (اختصار مش من قوايم المستخدم …) وحالة النسخ الاحتياطي */
+.ag-stmsg:empty, .ag-stbk:empty { display: none; }
+/* الرسالة بتبان تحت في نص الشاشة حتى لو الشريط نفسه تحت حافة الشاشة */
+.ag-stmsg.on { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 80; max-width: min(92vw, 640px); padding: 9px 18px; border-radius: 12px;
+  border: 1px solid var(--accent); background: #fff; color: var(--accent-ink); font-size: 14px; box-shadow: 0 6px 24px rgba(20, 50, 70, .18); text-align: center; }
+.ag-stmsg.on.bad { border-color: #e7a59e; color: #b42318; background: #fff5f4; font-weight: 700; }
+.ag-side .ag-stbk { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.ag-stbk.run { color: var(--accent); font-weight: 700; }
+.ag-stbk.bad { color: #b42318; }
 .ag-tag { padding: 1px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
 .ag-system { margin-inline-start: auto; color: var(--accent); text-decoration: none; font-weight: 600; }
 .ag-system:hover { text-decoration: underline; }
@@ -948,6 +957,9 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 /* «جرد خزينة النقدية»: «المبلغ الذى سيبقى بالخزينة» صغيرة فوق، و«قيمة المبيعات» الخانة الكبيرة (زي الشاشة الرقمية في فارما فلاي) */
 .cs-jard { max-width: 560px; }
 .cs-left input { max-width: 220px; text-align: center; font-size: 18px; }
+.cs-left input[readonly] { background: var(--page); color: var(--ink); cursor: default; border-style: dashed; }
+.cs-grid td.ck-pnl { text-align: center; color: var(--accent); font-weight: 700; }
+.pl-off { margin: 6px 2px 0; font-size: 13px; }
 .cs-big { display: block; margin: 14px 0 4px; font-size: 14px; font-weight: 700; color: var(--accent-ink); }
 .cs-big > span { display: block; margin-bottom: 6px; }
 .cs-big input { display: block; width: 100%; padding: 10px 16px; border: 1.5px solid var(--accent); border-radius: 16px; background: var(--accent-soft);

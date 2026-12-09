@@ -60,6 +60,7 @@
   var about = null;
   var openMenu = -1;
   var keys = {};          // 'ctrl+s' → البند
+  var blocked = {};       // اختصار بند مش من قوايم المستخدم → البند (بيطلّع رسالة فارما فلاي في شريط الرسايل)
   var pollTimer = 0;
 
   function esc(s) {
@@ -174,13 +175,13 @@
         esc(m.name) + '</button><div class="ag-drop" role="menu">' +
         m.items.map(function (it, ii) { return itemHtml(it, mi, mi + '.' + ii); }).join('') + '</div></div>';
     }).join('');
-    keys = {};
+    keys = {}; blocked = {};
     // «Shift+Ctrl+F8» زي ما فارما فلاي بيكتبه، والمفتاح بيتقري ctrl+shift+f8
     var norm = function (s) {
       var p = s.toLowerCase().split('+'), k = p.pop();
       return (p.indexOf('ctrl') >= 0 ? 'ctrl+' : '') + (p.indexOf('shift') >= 0 ? 'shift+' : '') + (p.indexOf('alt') >= 0 ? 'alt+' : '') + k;
     };
-    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) keys[norm(it[1])] = it; }); });
+    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (it[1]) { if (allowed(it)) keys[norm(it[1])] = it; else blocked[norm(it[1])] = it; } }); });
     drawSide();
   }
   // ------------------------------------------------------------------ الشاشة الرئيسية زي فارما فلاي: الساعة والتاريخ، المفاتيح الهامة، المستخدم
@@ -568,6 +569,7 @@
     if ($('app').classList.contains('hidden')) return;
     var k = keyName(e);
     if (keys[k]) { e.preventDefault(); closeMenus(); run(keys[k]); return; }
+    if (blocked[k] && !keys[k] && !e.defaultPrevented) { e.preventDefault(); stMsg(DENY[blocked[k][3]] || ('غير مسموح لك بفتح «' + blocked[k][0] + '»'), true); return; }
     if (k === 'escape') {
       if (openMenu >= 0) { closeMenus(); e.preventDefault(); } else if (current()) { closeWindow(); e.preventDefault(); }
       return;
@@ -601,6 +603,36 @@
   });
 
   // ------------------------------------------------------------------ البداية
+  // ------------------------------------------------------------------ شريط الرسايل تحت زي فارما فلاي، وحالة النسخ الاحتياطي
+  // رسايل فارما فلاي بحروفها لاختصار مش من قوايم المستخدم (غيرها: «غير مسموح لك بفتح «اسم الشاشة»»)
+  var DENY = { handover: 'غير مسموح لك بجرد الخزينة', exchange: 'غير مسموح لك اجراء تبادل' };
+  var msgTimer = 0;
+  function stMsg(t, bad) {
+    var el = $('agMsg');
+    if (!el) return;
+    el.textContent = t || '';
+    el.className = 'ag-stmsg' + (t ? ' on' : '') + (bad ? ' bad' : '');
+    clearTimeout(msgTimer);
+    if (t) msgTimer = setTimeout(function () { el.textContent = ''; el.className = 'ag-stmsg'; }, 6000);
+  }
+  // للمالك والمدير: «جاري عمل نسخة احتياطية…» وقت ما النسخة شغالة، وبعدها «آخر نسخة احتياطية: …». كل دقيقة والبرنامج قدامه
+  var backupTimer = 0;
+  function backupLine() {
+    var el = $('agBackup');
+    clearTimeout(backupTimer);
+    if (!el || !session || !/^(owner|manager)$/.test(session.role || '')) { if (el) el.textContent = ''; return; }
+    backupTimer = setTimeout(backupLine, 60000);
+    if (document.hidden) return;
+    call('/rpc/backup_state', { method: 'POST', body: {} }).then(function (b) {
+      if (!b) { el.textContent = ''; return; }
+      if (b.running) { el.className = 'ag-stbk run'; el.textContent = 'جاري عمل نسخة احتياطية…'; return; }
+      if (!b.last_at) { el.className = 'ag-stbk'; el.textContent = 'لسه مفيش نسخة احتياطية'; return; }
+      el.className = 'ag-stbk' + (b.ok ? '' : ' bad');
+      el.innerHTML = (b.ok ? 'آخر نسخة احتياطية: ' : 'آخر نسخة احتياطية فشلت: ') + '<bdi dir="ltr">' + esc(when(b.last_at)) + '</bdi>';   // التاريخ والساعة بالترتيب
+    }).catch(function () { el.textContent = ''; /* دفتر قديم */ });
+  }
+  window.AgzaStatus = { msg: stMsg, backup: backupLine };
+
   function start() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -620,6 +652,7 @@
     }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
     loadGapWarn();
+    backupLine();
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
   }
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });

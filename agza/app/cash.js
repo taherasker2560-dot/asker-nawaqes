@@ -218,7 +218,8 @@
         '<div><span>فواتير البيع في الوردية</span><b id="chSales" dir="ltr">…</b></div>' +
       '</div>' +
       '<div class="cs-jard">' +
-        '<label class="sa-f cs-left"><span>المبلغ الذى سيبقى بالخزينة</span><input id="chLeft" inputmode="decimal" dir="ltr" autocomplete="off" value="0.00"></label>' +
+        // زي فارما فلاي: رقم ثابت من «اعدادات فلاى» (MoneyLeftInCashDrawer)، مش خانة بتتكتب
+        '<label class="sa-f cs-left"><span>المبلغ الذى سيبقى بالخزينة</span><input id="chLeft" dir="ltr" value="0.00" readonly tabindex="-1" title="بيتغير من «اعدادات فلاى»"></label>' +
         '<label class="cs-big"><span>قيمة المبيعات</span><input id="chCounted" inputmode="decimal" dir="ltr" autocomplete="off" placeholder="0.00"></label>' +
         '<p class="cs-star">اضغط <kbd>*</kbd> لاظهار شاشة عد النقدية</p>' +
         '<p class="cs-sub" id="chLine"></p>' +
@@ -248,13 +249,14 @@
       $q('#chShift').textContent = st.info.shift_no == null ? 'جديدة' : st.info.shift_no;
       $q('#chSince').textContent = stamp(st.info.since);
       $q('#chSales').textContent = st.info.sales == null ? '0' : st.info.sales;
+      left.value = Number(st.info.keep || 0).toFixed(2);
       calc();
     }).catch(fail);
     const save = () => {
       if (st.busy) return;
       const c = amount(counted.value), l = amount(left.value) || 0;
       if (c === null || isNaN(c)) { flash('اكتب «قيمة المبيعات»: المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
-      if (isNaN(l) || l > c) { flash('«المبلغ الذى سيبقى بالخزينة» لازم من صفر لحد اللي اتعد', true); left.focus(); return; }
+      if (isNaN(l) || l > c) { flash('المبلغ اللي اتعد أقل من «المبلغ الذى سيبقى بالخزينة» ' + money(l), true); counted.focus(); return; }
       // سؤال فارما فلاي: «متأكد من اتمام عملية الجرد؟» و«المبلغ الذى تم عده» و(للمالك والمدير) العجز أو الزيادة بخزينة النقدية
       const ex = big && st.info && st.info.expected != null ? r2(c - Number(st.info.expected)) : null;
       ask('متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: ' + money(c) + (l ? '\nالمبلغ الذى سيبقى بالخزينة: ' + money(l) : '') +
@@ -267,7 +269,7 @@
           st.uuid = uuid();
           flash('اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
             (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : ''));
-          counted.value = ''; left.value = '0.00';
+          counted.value = '';
           load();
           counted.focus();
         }).catch((e) => { st.busy = false; fail(e); });
@@ -285,7 +287,7 @@
     });
     keyFor = (e) => {
       if ((e.key === '*' || e.code === 'NumpadMultiply') && (e.target === counted || e.target === left || !e.target.matches('input, select, textarea'))) { denoms(); return true; }
-      return enterNext(e, ['chLeft', 'chCounted'], save);
+      return enterNext(e, ['chCounted'], save);
     };
     load();
     counted.focus();
@@ -934,7 +936,7 @@
     if (!boss()) { denied('تعريف مجالات المصروفات و المقبوضات', 'للمالك والمدير'); return; }
     const st = { all: [], sel: 0 };
     const body = shell('تعريف مجالات المصروفات و المقبوضات', 'cash-cats',
-      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
+      '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th><th>حساب ربح وخسارة</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
         '<div class="cd-side cd-noprint"><button type="button" class="it-btn" data-act="new">اضافة <kbd>Ins</kbd></button><button type="button" class="it-btn" data-act="edit">تعديل <kbd>Enter</kbd></button>' +
           '<button type="button" class="it-btn" data-act="moves">الحركة</button><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>' +
       '<p class="cs-sub" id="ckN"></p>');
@@ -944,8 +946,8 @@
       st.sel = Math.min(st.sel, Math.max(0, l.length - 1));
       $q('#ckN').textContent = 'عدد البنود: ' + l.length;
       tb.innerHTML = l.length ? l.map((c, i) => '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (c.active ? '' : ' off') + '"><td dir="auto">' + esc(c.name) +
-        (c.active ? '' : ' <span class="cs-tag">موقوف</span>') + '</td><td>' + (CATKIND[c.kind] || c.kind) + '</td></tr>').join('')
-        : '<tr><td colspan="2" class="ag-muted">مفيش بنود: «اضافة» يعمل واحد</td></tr>';
+        (c.active ? '' : ' <span class="cs-tag">موقوف</span>') + '</td><td>' + (CATKIND[c.kind] || c.kind) + '</td><td class="ck-pnl">' + (c.in_pnl === false ? '' : '✓') + '</td></tr>').join('')
+        : '<tr><td colspan="3" class="ag-muted">مفيش بنود: «اضافة» يعمل واحد</td></tr>';
       const on = tb.querySelector('tr.sel');
       if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
@@ -959,12 +961,14 @@
       const p = popup('cat', c ? 'تعديل' : 'اضافة',
         '<label class="sa-f"><span>اسم الحساب</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(c ? c.name : '') + '"></label>' +
         '<label class="sa-f"><span>النوع</span><select data-kind class="cs-sel"><option value="out">' + CATKIND.out + '</option><option value="in">' + CATKIND.in + '</option></select></label>' +
+        // «حساب ربح وخسارة» زي فارما فلاي: البند بيدخل في «حساب المكسب والخسارة» (الجديد عليه العلامة)
+        '<label class="it-chk"><input type="checkbox" data-pnl' + (!c || c.in_pnl !== false ? ' checked' : '') + '> حساب ربح وخسارة</label>' +
         (c ? '<label class="it-chk"><input type="checkbox" data-active' + (c.active ? ' checked' : '') + '> شغال</label>' : '') +
         '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       p.back = tb;
       p.q('[data-kind]').value = c ? c.kind : 'out';
       const ok = () => {
-        const b = { name: p.q('[data-name]').value.trim(), kind: p.q('[data-kind]').value };
+        const b = { name: p.q('[data-name]').value.trim(), kind: p.q('[data-kind]').value, in_pnl: p.q('[data-pnl]').checked };
         if (c) { b.id = c.id; b.active = p.q('[data-active]').checked; }
         rpc('save_cash_category', { p: b }).then((r) => { close(p); flash('اتحفظ «' + r.name + '»'); load(r.id); }).catch((e) => p.err(e.message));
       };

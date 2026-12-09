@@ -618,8 +618,9 @@ select a."ID"::text, coalesce(nullif(btrim(a."Name"), ''), 'خزنة ' || a."ID"
        round(coalesce(a."Balance", 0)::numeric, 2),
        case when a."Type" = 1 then 'bank' else 'cash' end
 from pf_raw."CashAccounts" a;
-insert into stage.expense_categories (code, name, kind)
-select o."ID"::text, coalesce(nullif(btrim(o."Name"), ''), 'بند ' || o."ID"), case when o."DebitCredit" > 0 then 'in' else 'out' end
+-- «حساب ربح وخسارة» = Postable (فاضي = بيدخل)
+insert into stage.expense_categories (code, name, kind, in_pnl)
+select o."ID"::text, coalesce(nullif(btrim(o."Name"), ''), 'بند ' || o."ID"), case when o."DebitCredit" > 0 then 'in' else 'out' end, coalesce(o."Postable", true)
 from pf_raw."CashAccountsOthers" o;
 insert into stage.cash_moves (id, at, account_code, op, amount, party_code, memo, user_login)
 select f."ID", least(greatest(f."ztime", l.lo), l.hi), f."AccountID"::text, f."Operation", round(f."Amount"::numeric, 2),
@@ -633,6 +634,14 @@ select s."ID", least(greatest(s."zStartTime", l.lo), l.hi), case when s."zEndTim
 from pf_raw."Shifts" s cross join t_lim l
 left join pf_raw."Users" u on u."ID" = s."UserID"
 where s."zStartTime" is not null;
+
+
+-- ---------------------------------------------------------------- الفترات المالية (ph.import_pnl_extras)
+-- EndOfPeriod: كل «انهاء الفترة المالية» بيقفل الشغالة (EndTime) ويفتح اللي بعدها. «حساب المكسب والخسارة» بيفتح من أول الشغالة
+truncate stage.fiscal_periods;
+insert into stage.fiscal_periods (code, start_at, end_at, starting_stock, ending_stock, net_sales, purchases, expenses, revenues)
+select e."ID", e."StartTime", e."EndTime", e."StartingStock", e."EndingStock", e."NetSales", e."Purchases", e."Expenses", e."Revenues"
+from pf_raw."EndOfPeriod" e where e."StartTime" is not null;
 
 commit;
 
