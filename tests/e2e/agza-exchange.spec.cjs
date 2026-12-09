@@ -218,7 +218,12 @@ function fakeBooks(){
     await page.keyboard.press('ArrowUp');await act(page,'print');
     await page.waitForFunction(()=>window.__printed.length===1);
     const printed=await page.evaluate(()=>window.__printed[0]);
-    assert.match(printed,/^صيدلية تجربةحركة عملية التبادل: مخزن تجربة 2/);assert.match(printed,/الخصم 10.00 — بعد الخصم 90.00/);
+    assert.match(printed,/^صيدلية تجربةملخص عمليات التبادل التى تمت على حساب مخزن تجربة 2/);assert.match(printed,/قيمة الخصم 10.00 — (قيمة البضائع المنصرفة )?بعد الخصم 90.00/);
+    assert.match(printed,/قيمة البضائع المنصرفة \d/);assert.match(printed,/قيمة البضائع المستلمة \d/);
+    // ترقيم الصفحات زي فارما فلاي (نفس ترقيم جدول التقارير)
+    assert.equal(await page.evaluate(()=>{const s=document.querySelector('.xc-sheet');s.classList.add('cd-print');document.body.classList.add('cd-printing');
+      const ok=[...document.styleSheets].some(ss=>{try{return [...ss.cssRules].some(r=>/xc-sheet\.cd-print/.test(r.cssText)&&/agza-report/.test(r.cssText))}catch(e){return false}});
+      s.classList.remove('cd-print');document.body.classList.remove('cd-printing');return ok}),true);
     assert.match(printed,/فرق القيمة: -35.00 — العملية خلصت على «خزنة تجربة»/);assert.match(printed,/cd-printing/);
     // الحذف: اللي عليها حركة لأ، والفاضية آه
     await act(page,'delete');assert.match(await msg(page),/عليها حركة بضاعة، مش هتتمسح/);
