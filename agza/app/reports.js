@@ -33,8 +33,13 @@
   const PUR_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('total', 'المجموع المطبوع', 'm', 1),
     C('settled', 'السداد'), C('by', 'ادخال الفاتورة بواسطة')];
   const PUR_SUP_COLS = [C('supplier', 'اسم المورد'), C('invoices', 'فواتير', 'q', 1), C('returns', 'مرتجعات', 'q', 1), C('total', 'المجموع', 'm', 1)];
+  // «بالأصناف» زي فارما فلاي: العبوات والوحدات، تكلفة القطعة، التكلفة، القيمة البيعية، الربحية، الرصيد الحالى
   const PUR_ITEM_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('code', 'ID'), C('name', 'اسم الصنف'),
-    C('packs', 'العبوات', 'q', 1), C('bonus', 'بونص', 'q', 1), C('price', 'سعر البيع', 'm'), C('total', 'القيمة', 'm', 1), C('expiry', 'الصلاحية', 'e')];
+    C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('bonus', 'بونص', 'q', 1), C('price', 'سعر البيع', 'm'), C('unit_cost', 'تكلفة القطعة', 'm'),
+    C('total', 'التكلفة', 'm', 1), C('sale_value', 'القيمة البيعية', 'm', 1), C('profit', 'الربحية %', 'm'), C('balance', 'الرصيد الحالى'), C('expiry', 'الصلاحية', 'e')];
+  const PUR_ITEM_SUM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('bonus', 'بونص', 'q', 1),
+    C('total', 'التكلفة', 'm', 1), C('sale_value', 'القيمة البيعية', 'm', 1), C('profit', 'الربحية %', 'm'), C('balance', 'الرصيد الحالى'), C('invoices', 'عدد الفواتير', 'q', 1)];
+  const balance = (x) => (Number(x.balance_units) ? qty(x.balance_packs) + ' : ' + qty(x.balance_units) : qty(x.balance_packs));
   const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى')];
   const STOCK_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'الكمية', 'q', 1), C('value', 'القيمة سعر البيع', 'm', 1),
@@ -86,7 +91,8 @@
       title: 'تقرير المشتريات', who: MANAGERS,
       form: () => '<div class="rp-box">' + radio('rpWho', 'all', 'لكل الشركات الموردة', true) + radio('rpWho', 'one', 'لشركة معينة') +
         '<select id="rpSup" aria-label="المورد"><option value="">…</option></select></div>' + dates() +
-        '<div class="rp-box rp-row">' + check('rpUnpaid', 'الغير مسددة', 1) + check('rpPaid', 'المسددة') + check('rpBySup', 'مجمعة للشركات') + check('rpByItem', 'بالأصناف') + '</div>',
+        '<div class="rp-box rp-row">' + check('rpUnpaid', 'الغير مسددة', 1) + check('rpPaid', 'المسددة') + check('rpBySup', 'مجمعة للشركات') + check('rpByItem', 'بالأصناف') +
+        check('rpItemSum', 'مجمعة للاصناف') + '</div>',
       ready: () => ui.call('/suppliers?select=id,name&active=eq.true&order=name&limit=2000').then((rows) => {
         const s = $q('#rpSup');
         if (!s) return;
@@ -95,14 +101,16 @@
       load: () => {
         const one = $q('input[name="rpWho"][value="one"]').checked;
         if (one && !val('rpSup')) return Promise.reject(new Error('اختار المورد'));
-        const p = Object.assign(range(), { unpaid: on('rpUnpaid'), paid: on('rpPaid'), by: on('rpByItem') ? 'item' : on('rpBySup') ? 'supplier' : 'invoice' });
+        const p = Object.assign(range(), { unpaid: on('rpUnpaid'), paid: on('rpPaid'),
+          by: on('rpItemSum') ? 'item_sum' : on('rpByItem') ? 'item' : on('rpBySup') ? 'supplier' : 'invoice' });
         if (one) p.supplier_id = Number(val('rpSup'));
         // العنوان بيقول الاختيار زي فارما فلاي («كل المشتريات» / المسددة / الغير مسددة، «المورد:» أو «لكل الموردين»)
         const which = p.paid && p.unpaid ? 'كل المشتريات' : p.paid ? 'المسددة' : p.unpaid ? 'الغير مسددة' : '';
         const supName = one ? (($q('#rpSup').selectedOptions[0] || {}).textContent || '') : '';
         return ui.call('/rpc/report_purchases', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (which ? ' - ' + which : '') + ' - ' + (one ? 'المورد: ' + supName : 'لكل الموردين'), rows: r.rows,
-          cols: p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
+          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (which ? ' - ' + which : '') + ' - ' + (one ? 'المورد: ' + supName : 'لكل الموردين'),
+          rows: /^item/.test(p.by) ? r.rows.map((x) => Object.assign(x, { balance: balance(x) })) : r.rows,
+          cols: p.by === 'item_sum' ? PUR_ITEM_SUM_COLS : p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
       }
     },
     'rep-expiry': {

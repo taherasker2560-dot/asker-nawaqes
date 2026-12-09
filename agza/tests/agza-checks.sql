@@ -741,6 +741,20 @@ select tst.eq(exists (select 1 from ph.purchase_invoices where status = 'posted'
 select tst.eq(ph.report_purchases((select p from rp_all) || '{"unpaid":false}') -> 'rows', '[]'::jsonb, 'مفيش حاجة مسددة');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x where x ->> 'kind' = 'مشتريات'),
               (select count(*) from ph.purchase_invoice_lines), 'بالأصناف: كل سطور الشرا');
+-- زي فارما فلاي: القيمة البيعية والوحدات والرصيد الحالى في «بالأصناف»، و«مجمعة للاصناف»
+select tst.eq((select sum((x ->> 'sale_value')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x where x ->> 'kind' = 'مشتريات'),
+              (select sum(round((l.packs + l.bonus_packs) * l.public_price, 2)) from ph.purchase_invoice_lines l), 'بالأصناف: القيمة البيعية = (الكمية + البونص) × سعر البيع');
+select tst.eq((select bool_and((x ->> 'units')::numeric >= 0 and (x ->> 'units')::numeric < i.pack_parts) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x
+               join ph.items i on i.id = (x ->> 'code')::bigint where x ->> 'kind' = 'مشتريات'), true, 'الوحدات أقل من أجزاء العلبة');
+select tst.eq((select (x ->> 'balance_packs')::numeric * i.pack_parts + (x ->> 'balance_units')::numeric from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x
+               join ph.items i on i.id = (x ->> 'code')::bigint order by (x ->> 'code')::bigint limit 1),
+              (select coalesce(sum(sb.qty_units), 0) from ph.stock_balances sb where sb.item_id = (select min((x ->> 'code')::bigint) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x)),
+              'الرصيد الحالى = رصيد كل المخازن');
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item_sum"}') -> 'rows') x),
+              (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x), 'مجمعة للاصناف: نفس مجموع التكلفة');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item_sum"}') -> 'rows') x),
+              (select count(distinct x ->> 'code') from jsonb_array_elements(ph.report_purchases((select p from rp_all) || '{"by":"item"}') -> 'rows') x), 'مجمعة للاصناف: سطر لكل صنف');
+select tst.fails($$select ph.report_purchases('{"by":"x"}')$$, 'طريقة العرض', 'طريقة عرض مش معروفة');
 select tst.eq((ph.report_profit((select p from rp_all)) ->> 'discount')::numeric, (select coalesce(sum(discount), 0) from ph.sales), 'خصم الفواتير');
 select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(ph.report_profit((select p from rp_all)) -> 'rows') x),
               (select profit from rp_t), 'الربح = ربح «اليوم» (قانون التكلفة)');
