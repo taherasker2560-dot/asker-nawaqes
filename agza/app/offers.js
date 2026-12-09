@@ -151,8 +151,17 @@
     const set = (id, v) => { const e = $q('#' + id); if (e) e.value = v; };
     set('ofName', f.name); set('ofPct', f.pct); set('ofFromD', f.fromD); set('ofFromT', f.fromT); set('ofToD', f.toD); set('ofToT', f.toT);
     drawForm();
+    st.snap = snap();
     const first = locked() ? $q('[data-act="back"]') : (f.id ? $q('#ofItem') : $q('#ofName'));
     if (first) first.focus();
+  }
+  // «متأكد من الخروج بدون حفظ؟» (فارما فلاي): لو اتغيّر حاجة في العرض من ساعة ما اتفتح أو اتحفظ
+  const snap = () => { const f = st.form; return f ? JSON.stringify([f.name.trim(), f.pct, f.fromD, f.fromT, f.toD, f.toT, f.items.map((x) => x.item_id)]) : ''; };
+  function back() {
+    if (st.view !== 'form') return;
+    if (locked()) { toList(); return; }
+    readTop();
+    if (snap() !== st.snap) ask('متأكد من الخروج بدون حفظ؟', () => toList()); else toList();
   }
   function openOffer(id) {
     if (st.busy) return;
@@ -342,7 +351,7 @@
         if (a === 'exit') u.closeWindow();
         else if (a === 'new') toForm(null);
         else if (a === 'open') { const o = st.list[st.sel]; if (o) openOffer(o.id); }
-        else if (a === 'back') toList();
+        else if (a === 'back') back();
         else if (a === 'del') removeItem(st.row);
         else if (a === 'start') start();
         else if (a === 'stop') stop();
@@ -390,8 +399,8 @@
       if (e.key === 'Insert') { stopIt(); toForm(null); }
       return;
     }
-    // العرض: أول خروج (Esc) بيرجع للقايمة زي فارما فلاي، والتاني بيقفل الشاشة
-    if (e.key === 'Escape') { stopIt(); toList(); return; }
+    // العرض: أول خروج (Esc) بيرجع للقايمة زي فارما فلاي (ولو فيه تغيير بيسأل)، والتاني بيقفل الشاشة
+    if (e.key === 'Escape') { stopIt(); back(); return; }
     if (e.key === 'Enter' && e.target.id === 'ofItem') { stopIt(); addItem(); return; }
     if (e.key === 'Enter' && inBox && e.target.closest('.of-top')) {
       stopIt();

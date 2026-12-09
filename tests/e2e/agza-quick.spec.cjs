@@ -102,6 +102,9 @@ function fakeBooks(){
     await msg('اتحفظ');
     assert.deepEqual(db.calls.at(-1),{p_page:1,p_row:1,p_col:0,p_item:'103',p_label:'جاما تحت'});
     assert.equal(await cell(1,0).textContent(),'جاما تحت7.000');
+    // خانة مليانة: «يجب مسح المحتويات اولا» (زي فارما فلاي)، ومفيش شباك بحث
+    await page.keyboard.press('Enter');await msg('يجب مسح المحتويات اولا («مسح» Del)');
+    assert.equal(await page.$('.sa-pop[data-name="find"]'),null);
 
     // بالكود، والاسم زي ما هو بيتبعت فاضي
     await cell(2,2).click();

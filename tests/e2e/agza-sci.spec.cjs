@@ -88,16 +88,24 @@ function fakeBooks(){
     await page.keyboard.press('Enter');
     await page.waitForSelector('.sc-items tbody tr[data-k]');
     assert.deepEqual(await rows(),[['201','EXAMPLOL 500 20TAB','500','25.00','2 : 1']]);
+    const itemErr=re=>page.waitForFunction(r=>new RegExp(r).test((document.querySelector('.sa-pop[data-name="items"] .sa-err')||{}).textContent||''),re.source);
+    const nItemCalls=()=>db.calls.filter(c=>c[0]==='item').length;
     await page.keyboard.type('sample');
     await page.waitForSelector('.sc-found:not([hidden]) tr');
-    await page.keyboard.press('Enter');
+    // التركيز لازم زي فارما فلاي: Enter من غيره بيقول، وبعد ما يتكتب Enter بيضيف
+    let before=nItemCalls();
+    await page.keyboard.press('Enter');await itemErr(/يجب ادخال قيمة للتركيز/);
+    assert.equal(nItemCalls(),before);assert.equal(await page.evaluate(()=>document.activeElement.matches('[data-conc]')),true);
+    await page.keyboard.type('250');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelectorAll('.sc-items tbody tr[data-k]').length===2);
-    assert.deepEqual(db.calls.at(-1),['item',{p_sci:23,p_item:'202',p_concentration:null}]);
+    assert.deepEqual(db.calls.at(-1),['item',{p_sci:23,p_item:'202',p_concentration:250}]);
+    // نفس الصنف تاني تحت نفس الاسم: «تمت اضافته من قبل»
     await page.fill('[data-conc]','125');
     await page.focus('[data-find]');await page.keyboard.type('202');await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>[...document.querySelectorAll('.sc-items tbody tr[data-k] td:nth-child(3)')].some(c=>c.textContent==='125'));
-    assert.deepEqual(db.calls.at(-1),['item',{p_sci:23,p_item:'202',p_concentration:125}]);
+    await itemErr(/الاسم العلمى المختار تمت اضافته من قبل لهذا الصنف/);
+    assert.deepEqual(db.calls.at(-1),['item',{p_sci:23,p_item:'202',p_concentration:250}]);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sci-items-1366.png')});
+    await page.fill('[data-find]','');
     await page.keyboard.press('Delete');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     await page.keyboard.press('KeyY');

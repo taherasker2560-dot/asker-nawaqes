@@ -120,6 +120,10 @@ function fakeBooks(){
     await page.keyboard.press('Delete');await nRows(1);
     await item('101');await nRows(2);
     if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'agza-offers-form-1366.png')})}
+    // Esc وفيه تغيير: «متأكد من الخروج بدون حفظ؟» («لا» الافتراضي = يفضل في العرض)
+    await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من الخروج بدون حفظ؟');
+    await page.keyboard.press('Enter');assert.equal(await page.isVisible('#ofName'),true);await nRows(2);
 
     // «ابدأ»
     await page.click('[data-act="start"]');

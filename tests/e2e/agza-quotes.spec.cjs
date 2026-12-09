@@ -83,7 +83,8 @@ function fakeBooks(){
     await step(page,'code','600');assert.equal(await page.$('.qt .aj-in[data-step="parts"]'),null);await step(page,'qty','1');
     // سعره متغيّر: السعر الأول
     await step(page,'code','9');
-    assert.match(await msg(page),/سعره متغيّر: اكتب سعر العلبة/);
+    // الرسالة بتيجي بعد رد pos_item: نستناها (كانت بتتقري قبلها ساعات على الـCI)
+    await page.waitForFunction(()=>/سعره متغيّر: اكتب سعر العلبة/.test(document.querySelector('#qtMsg').textContent));
     await step(page,'price','12.5');await step(page,'qty','1');
     assert.deepEqual(await rows(page),['1 | 500 | DEMO TAB | 2 | 1 | 30.00 | 70.00','2 | 500 | DEMO TAB | 1 | 0 | 30.00 | 30.00',
       '3 | 600 | DEMO SYRUP | 1 | 0 | 50.00 | 50.00','4 | 9 | DEMO OPEN PRICE | 1 | 0 | 12.50 | 12.50']);

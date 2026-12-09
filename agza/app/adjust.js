@@ -216,7 +216,9 @@
     if (op === 'zero') {
       if (!it.batches.length) { reset('«' + it.name_en + '» رصيده صفر أصلًا', 'ag-err'); return; }
       if (st.draft.lines.some((l) => l.item_id === it.id)) { reset('امسح سطور الصنف ده الأول وبعدين صفّره', 'ag-err'); return; }
-      push({ op, units: Number(it.onhand), expiry: null, note: 'كان: ' + stock(Number(it.onhand), parts) });
+      // زي فارما فلاي: «متأكد من تصفير الكمية الموجودة بالمخزن للصنف …» «الكمية الموجودة بالمخزن ستتحول الى صفر؟» («لا» الافتراضي)
+      ask('متأكد من تصفير الكمية الموجودة بالمخزن للصنف ' + it.name_en + '؟ الكمية الموجودة بالمخزن (' + stock(Number(it.onhand), parts) + ') ستتحول الى صفر',
+        () => push({ op, units: Number(it.onhand), expiry: null, note: 'كان: ' + stock(Number(it.onhand), parts) }), () => reset(''));
       return;
     }
     if (op === 'add') { st.cur = { item: it, op, step: 'qty' }; render(); return; }
@@ -261,6 +263,7 @@
       if (!x) { say('الصلاحية شهر وسنة: 052028 أو 05/2028', 'ag-err'); home(); return; }
       c.expText = mmyy(x);
       const left = monthsLeft(x);
+      if (left < 0) { c.expText = ''; render(); say('تاريخ الصلاحية المدخل انتهى بالفعل', 'ag-err'); return; }   // زي فارما فلاي
       if (left < 12) { ask('التاريخ المدخل للصنف متبقى على انتهاء صلاحيته ' + left + ' شهر، هل تود في الاستمرار؟', () => finish(x), () => { c.expText = ''; render(); }, true); return; }
       finish(x);
     }
