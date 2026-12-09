@@ -13,11 +13,12 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 function fakeBooks(){
   const items=[{id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3},{id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1}];
   const custs=[{id:7,name:'عميل تجربة',phone:'201000000007'},{id:9,name:'عميل تاني',phone:'201000000009'},{id:11,name:'مدام سعاد',phone:'201000000011'},{id:13,name:'زبون القياس (500)جنيه',phone:'201000000013'}];
-  const L=(id,units,price,total,exp)=>{const it=items.find(i=>i.id===id);return {item_id:id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',qty_units:units,unit_price:price,line_total:total,expiry:exp,content_of:null}};
+  // السعر على السطر بعد العرض (زي الدفتر)، والنسبة جنبه
+  const L=(id,units,price,total,exp,off)=>{const it=items.find(i=>i.id===id);return {item_id:id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',qty_units:units,unit_price:price,line_total:total,expiry:exp,content_of:null,offer_pct:off==null?null:off}};
   const docs=[
     {kind:'sale',id:1,no:'S-2026-000001',legacy_no:'4001',at:'2026-12-06T08:00:00Z',day:'2026-12-06',customer_id:null,total:27.5,paid:27.5,on_credit:0,discount:0,subtotal:27.5,
-      by:'كاشير تجربة',lines:[L(201,2,3.3333,20,'2027-03-31'),L(202,1,7.5,7.5,null)],payments:[{method:'كاش',amount:27.5}]},
-    {kind:'sale',id:2,no:'S-2026-000002',legacy_no:'4002',at:'2026-12-06T09:00:00Z',day:'2026-12-06',customer_id:7,total:30,paid:0,on_credit:30,discount:0,subtotal:30,
+      by:'كاشير تجربة',lines:[L(201,2,3.3333,20,'2027-03-31'),L(202,1,7.5,7.5,null,10)],payments:[{method:'كاش',amount:27.5}]},
+    {kind:'sale',id:2,no:'S-2026-000002',legacy_no:'4002',at:'2026-12-06T09:00:00Z',day:'2026-12-06',customer_id:7,total:30,paid:0,on_credit:30,discount:2,subtotal:32,
       by:'كاشير تجربة',lines:[L(201,3,10,30,'2028-01-31')],payments:[],note:'يدفع آخر الشهر'},
     {kind:'return',id:1,no:'SR-2026-000001',legacy_no:null,at:'2026-12-06T10:00:00Z',day:'2026-12-06',customer_id:null,total:30,paid:0,on_credit:0,discount:0,refund:'cash',
       by:'صيدلي تجربة',lines:[{item_id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,unit_name:'شريط',qty_units:3,unit_price:null,line_total:30,expiry:'2028-01-31',content_of:null}]},
@@ -35,10 +36,12 @@ function fakeBooks(){
     if(p.customer_id)m=m.filter(d=>d.customer_id===p.customer_id);
     if(p.item_id)m=m.filter(d=>d.lines.some(l=>l.item_id===p.item_id));
     if(p.q)m=m.filter(d=>d.no.toUpperCase().includes(String(p.q).toUpperCase())||d.legacy_no===p.q);
-    m=m.slice().sort((a,b)=>b.at.localeCompare(a.at));
+    // زي الدفتر: آخر «الحد» من اللي طابق، من الأقدم للأحدث
+    m=m.slice().sort((a,b)=>b.at.localeCompare(a.at));const shown=m.slice(0,p.limit).reverse();
+    const itemsDisc=d=>d.kind!=='sale'?0:Math.round(d.lines.reduce((x,l)=>x+(l.offer_pct?Math.round(l.line_total/(1-l.offer_pct/100)*100)/100-l.line_total:0),0)*100)/100;
     const sales=m.filter(d=>d.kind==='sale'),rets=m.filter(d=>d.kind==='return'),sum=a=>a.reduce((x,d)=>x+d.total,0);
     return {from,to,kind:p.kind||'all',limit:p.limit,n:m.length,sales_n:sales.length,sales_total:sum(sales),on_credit:sales.reduce((x,d)=>x+d.on_credit,0),returns_n:rets.length,returns_total:sum(rets),
-      rows:m.slice(0,p.limit).map(d=>({kind:d.kind,id:d.id,no:d.no,legacy_no:d.legacy_no,at:d.at,day:d.day,customer_id:d.customer_id,customer:d.customer_name||cname(d.customer_id),total:d.total,paid:d.paid,on_credit:d.on_credit,discount:d.discount,refund:d.refund||null,by_name:d.by}))};
+      rows:shown.map(d=>({kind:d.kind,id:d.id,no:d.no,legacy_no:d.legacy_no,at:d.at,day:d.day,customer_id:d.customer_id,customer:d.customer_name||cname(d.customer_id),subtotal:d.kind==='sale'?d.subtotal:d.total,total:d.total,paid:d.paid,on_credit:d.on_credit,discount:d.discount,items_discount:itemsDisc(d),refund:d.refund||null,note:d.note||null,by_name:d.by}))};
   }
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams;
@@ -53,6 +56,7 @@ function fakeBooks(){
     if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',lines:['','','شكرا لزيارتكم','',''],after_cash:false,after_credit:false,copies:1,order:'sale'});
     if(p==='/rpc/sales_follow'){
       if(auth!=='Bearer tok-owner')return json(403,{message:'مش مسموح: دورك (cashier) مايقدرش يعمل كده'});
       db.follows.push(body.p);return json(200,follow(body.p));
@@ -101,36 +105,60 @@ function fakeBooks(){
     const last=()=>db.follows[db.follows.length-1];
     await login(page,'taher','test-pass-1');
 
-    // Ctrl+M: «متابعة المبيعات»، على يوم الصيدلية: فاتورتين ومرتجع، الأحدث الأول، وإجماليهم
+    // Ctrl+M: «متابعة المبيعات»، على يوم الصيدلية: فاتورتين ومرتجع، من الأقدم للأحدث زي فارما فلاي، وإجماليهم
     await page.keyboard.press('Control+KeyM');
     await page.waitForSelector('#sfRows tr');
     assert.match(await page.textContent('.ag-win-bar b'),/متابعة المبيعات/);
-    await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
     await sumHas(/عدد الفواتير 2 · المبيعات 57\.50 · منها آجل 30\.00 · المرتجعات 1 بقيمة 30\.00 · الصافي 27\.50/);
     assert.equal(await page.inputValue('#sfFrom'),'2026-12-06');assert.equal(await page.inputValue('#sfTo'),'2026-12-06');
-    assert.deepEqual(await page.$$eval('.sf-grid thead th',h=>h.map(x=>x.textContent)),['النوع','الرقم','الوقت','العميل','الإجمالي','المدفوع','الآجل']);
+    assert.deepEqual(await page.$$eval('.sf-grid thead th',h=>h.map(x=>x.textContent)),['النوع','الرقم','الوقت','العميل','الإجمالي','المدفوع','الآجل',
+      'خصم الفاتورة','نسبة الخصم','خصم الأصناف','النسبة الكلية','البائع','المذكرة']);
     assert.deepEqual(await page.$$eval('#sfRows tr',t=>t.map(r=>[r.children[0].textContent,r.children[3].textContent,r.children[4].textContent])),
-      [['مرتجع','—','−30.00'],['آجل','عميل تجربة','30.00'],['نقدي','—','27.50']]);
-    assert.equal(await page.$eval('#sfRows tr:nth-child(3) td:nth-child(3)',e=>e.textContent),'10:00','يوم واحد: الساعة بس، بتوقيت القاهرة');
+      [['نقدي','—','27.50'],['آجل','عميل تجربة','30.00'],['مرتجع','—','−30.00']]);
+    // خصم الفاتورة ونسبته من قبل الخصم، خصم الأصناف (العرض 10٪ على سطر 7.50 = 0.83)، النسبة الكلية، البائع والمذكرة
+    assert.deepEqual(await page.$$eval('#sfRows tr',t=>t.map(r=>[...r.children].slice(7).map(c=>c.textContent))),
+      [['0.00','0.00%','0.83','2.93%','كاشير تجربة',''],['2.00','6.25%','0.00','6.25%','كاشير تجربة','يدفع آخر الشهر'],['—','—','—','—','صيدلي تجربة','']]);
+    assert.equal(await page.$eval('#sfRows tr:nth-child(1) td:nth-child(3)',e=>e.textContent),'10:00','يوم واحد: الساعة بس، بتوقيت القاهرة');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'sfCust','المؤشر في خانة العميل');
     assert.equal(db.follows[0].from,null,'أول فتحة من غير تاريخ: الدفتر يختار يوم الصيدلية');
+    assert.equal(db.follows[0].limit,2000,'لحد 2000 فاتورة بدل أحدث 200');
 
-    // أول صف معلّم وسطوره ظاهرة (المرتجع)، والأسهم بتنقل لفاتورة ورا فاتورة
+    // آخر صف (أحدث فاتورة) معلّم وسطوره ظاهرة (المرتجع)، والأسهم بتنقل لفاتورة ورا فاتورة
     await detailHas(/مرتجع SR-2026-000001/);
     assert.match(await page.textContent('#sfDetail'),/رجّعت كاش/);
-    await page.keyboard.press('ArrowDown');await detailHas(/فاتورة بيع S-2026-000002 رقمها في فارما فلاي 4002/);
+    await page.keyboard.press('ArrowUp');await detailHas(/فاتورة بيع S-2026-000002 رقمها في فارما فلاي 4002/);
     let d=await page.textContent('#sfDetail');
     assert.match(d,/العميل عميل تجربة/);assert.match(d,/الكاشير كاشير تجربة/);assert.match(d,/آجل على العميل30\.00/);assert.match(d,/مذكرة: يدفع آخر الشهر/);
+    assert.deepEqual(await page.$$eval('.sf-lines thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','علب : وحدات','سعر العلبة','خصم الصنف','السعر بعد الخصم','الصلاحية','المجموع']);
     assert.deepEqual(await page.$$eval('.sf-lines tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim().replace(/\s+/g,' ')))),
-      [['1','201','DEMOFLU 20 TABديموفلو','1','30.00','01/2028','30.00']],'سطر الفاتورة: كمية بالعلب وسعر العلبة وصلاحيتها');
-    await page.keyboard.press('ArrowDown');await detailHas(/S-2026-000001/);
-    assert.deepEqual(await page.$$eval('.sf-lines tbody tr',t=>t.map(r=>[r.children[3].textContent,r.children[4].textContent,r.children[5].textContent,r.children[6].textContent])),
-      [['2 شريط','10.00','03/2027','20.00'],['1','7.50','—','7.50']],'أقل من علبة بالشريط، وسعر العلبة = سعر الوحدة × الأجزاء');
+      [['1','201','DEMOFLU 20 TABديموفلو','1 : 0','30.00','0.00%','30.00','01/2028','30.00']],'سطر الفاتورة: «علب : وحدات» وسعر العلبة وصلاحيتها');
+    await page.keyboard.press('ArrowUp');await detailHas(/S-2026-000001/);
+    assert.deepEqual(await page.$$eval('.sf-lines tbody tr',t=>t.map(r=>[...r.children].slice(3).map(c=>c.textContent))),
+      [['0 : 2','10.00','0.00%','10.00','03/2027','20.00'],['1','8.33','10.00%','7.50','—','7.50']],'أقل من علبة «0 : 2»، والعرض: سعر العلبة قبله ونسبته والسعر بعده');
     assert.match(await page.textContent('#sfDetail'),/مدفوع كاش27\.50/);
-    await page.keyboard.press('ArrowDown');       // آخر صف: مابيتعداش
+    // السطور بتبدأ من الشمال: «م» والكود والاسم باينين (الزيادة بتتسحب يمين)
+    assert.ok(await page.evaluate(()=>document.querySelector('.sf-lines th').getBoundingClientRect().left>=document.querySelector('.sf-linewrap').getBoundingClientRect().left-1),'أول عمود في السطور باين');
+    await page.keyboard.press('ArrowUp');       // أول صف: مابيتعداش
     assert.equal(await page.$$eval('#sfRows tr.sel',t=>t.length),1);
     assert.equal(await page.$eval('#sfRows tr.sel td:nth-child(2)',e=>e.textContent),'S-2026-000001');
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-follow-1366.png')});
+
+    // الطباعة زي فارما فلاي: «طباعة فاتورة» = الفاتورة المعلّمة، «طباعة تقرير مبيعات فترة» = القايمة بعنوانها، «طباعة ايصال» = إيصال البيع
+    await page.evaluate(()=>{window.__pr=[];window.print=()=>{const el=document.querySelector('.cd-print');window.__pr.push([el.id||el.className.replace(' cd-print',''),el.innerText.replace(/\s+/g,' ')])}});
+    await page.click('[data-act="pinv"]');
+    let pr=await page.evaluate(()=>window.__pr.pop());
+    assert.equal(pr[0],'sfDetail');assert.match(pr[1],/فاتورة بيع S-2026-000001/);
+    await page.click('[data-act="prep"]');
+    pr=await page.evaluate(()=>window.__pr.pop());
+    assert.equal(pr[0],'sf-sheet');assert.match(pr[1],/صيدلية تجربة/);assert.match(pr[1],/تقرير مبيعات فترة من 2026-12-06 الى 2026-12-06/);
+    assert.match(pr[1],/S-2026-000001.*S-2026-000002.*SR-2026-000001/,'القايمة من الأقدم');
+    assert.equal(await page.$('.sf-sheet'),null,'ورقة التقرير اتشالت بعد الطباعة');
+    assert.equal(await page.$$eval('[id="sfRows"]',t=>t.length),1);
+    await page.click('[data-act="prc"]');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2026-000001/.test(f.contentDocument.body.innerText)});
+    const rc=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    assert.match(rc,/مبيعات نقدية/);assert.match(rc,/Ticket ID: S-2026-000001/);assert.match(rc,/DEMOGEL 50G 7\.50 1 7\.50/);assert.match(rc,/شكرا لزيارتكم/);
 
     // النوع: آجل بس، ومرتجع بس، ونقدي بس (F2 يبحث)
     await page.selectOption('#sfKind','credit');await page.keyboard.press('F2');await rowsAre(['S-2026-000002']);
@@ -139,7 +167,7 @@ function fakeBooks(){
     await sumHas(/عدد الفواتير 0 · المبيعات 0\.00 · المرتجعات 1 بقيمة 30\.00 · الصافي -30\.00/);
     await page.selectOption('#sfKind','cash');await page.keyboard.press('F2');await rowsAre(['S-2026-000001']);
     // «النهارده» يرجّع كل الفلاتر
-    await page.click('[data-act="today"]');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await page.click('[data-act="today"]');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
     assert.equal(await page.inputValue('#sfKind'),'all');assert.equal(db.follows[db.follows.length-1].kind,'all');
 
     // العميل بجزء من الاسم: اتنين بيتطابقوا ← قايمة اختيار (↓ وEnter)، وبعدها الفلتر بيشتغل
@@ -152,46 +180,48 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await rowsAre(['S-2026-000002']);
     assert.equal(last().customer_id,7);assert.equal(await page.inputValue('#sfCust'),'عميل تجربة');
     // الفلتر مش بيفضل لو الخانة اتمسحت
-    await page.fill('#sfCust','');await page.keyboard.press('Enter');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await page.fill('#sfCust','');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
     assert.equal(last().customer_id,null);
     // العميل بكوده، ومفيش عميل
     await page.fill('#sfCust','7');await page.keyboard.press('Enter');await rowsAre(['S-2026-000002']);assert.equal(last().customer_id,7);
     // اسم فيه قوس: بيتلاقى بالاسم الكامل زي ما هو
     await page.fill('#sfCust','زبون القياس (500)جنيه');await page.keyboard.press('Enter');await msgHas(/مفيش فواتير بالفلتر ده/);assert.equal(last().customer_id,13);
     await page.fill('#sfCust','zzz');await page.keyboard.press('Enter');await msgHas(/مفيش عميل بالاسم أو الكود ده/);
-    await page.click('[data-act="today"]');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await page.click('[data-act="today"]');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
 
     // الصنف: باسمه (واحد بس ← فلتر على طول)، وبكوده
     await page.fill('#sfItem','demogel');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001']);
     assert.equal(last().item_id,202);assert.equal(await page.inputValue('#sfItem'),'202 · DEMOGEL 50G');
-    await page.fill('#sfItem','201');await page.keyboard.press('Enter');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);assert.equal(last().item_id,201);
-    await page.click('[data-act="today"]');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await page.fill('#sfItem','201');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);assert.equal(last().item_id,201);
+    await page.click('[data-act="today"]');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
 
     // رقم الفاتورة (من الدفتر أو رقمها في فارما فلاي) والفترة
     await page.fill('#sfNo','000002');await page.keyboard.press('Enter');await rowsAre(['S-2026-000002']);assert.equal(last().q,'000002');
     await page.fill('#sfNo','4003');await page.fill('#sfFrom','2026-12-05');await page.keyboard.press('Enter');await rowsAre(['S-2026-000003']);
     assert.equal(last().from,'2026-12-05');
-    await page.fill('#sfNo','');await page.keyboard.press('Enter');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001','S-2026-000003']);
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');await detailHas(/S-2026-000003/);
+    await page.fill('#sfNo','');await page.keyboard.press('Enter');await rowsAre(['S-2026-000003','S-2026-000001','S-2026-000002','SR-2026-000001']);
+    await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await detailHas(/S-2026-000003/);
     // من بعد إلى: الدفتر بيعدّلها
     // السطور هي هي قبل البحث وبعده: الانتظار على التاريخ المتعدّل نفسه، مش على السطور
     await page.fill('#sfTo','2026-12-05');await page.fill('#sfFrom','2026-12-06');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('#sfFrom').value==='2026-12-05'&&document.querySelector('#sfTo').value==='2026-12-06');
-    await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001','S-2026-000003']);
+    await rowsAre(['S-2026-000003','S-2026-000001','S-2026-000002','SR-2026-000001']);
 
-    // يوم زحمة على 1366×768: كل الأعمدة باينة (مفيش سكرول بالعرض) والأزرار تحت جوه الشاشة. وفترة: الوقت بالشهر واليوم
-    const fits=()=>page.evaluate(()=>{const l=document.querySelector('.sf-listwrap');return [l.scrollWidth-l.clientWidth,Math.round(document.querySelector('.it-bottom').getBoundingClientRect().bottom-innerHeight)]});
+    // يوم زحمة على 1366×768: الأعمدة لحد «الآجل» باينة من غير سكرول (أعمدة الخصم بعدها بالسحب زي جدول فارما فلاي) والأزرار تحت جوه الشاشة.
+    // وفترة: الوقت بالشهر واليوم
+    const fits=()=>page.evaluate(()=>{const l=document.querySelector('.sf-listwrap'),th=l.querySelector('thead th:nth-child(7)');
+      return [Math.round(th.getBoundingClientRect().right-l.getBoundingClientRect().right),Math.round(document.querySelector('.it-bottom').getBoundingClientRect().bottom-innerHeight)]});
     const count=n=>page.waitForFunction(x=>document.querySelectorAll('#sfRows tr').length===x,n);
     await page.fill('#sfFrom','2026-12-04');await page.fill('#sfTo','2026-12-04');await page.keyboard.press('F2');await count(40);
     await page.waitForSelector('#sfDetail h4');
     let [side,below]=await fits();assert.ok(side<=1,'يوم واحد: القايمة من غير سكرول بالعرض: '+side);assert.ok(below<=0,'الأزرار جوه الشاشة: '+below);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-follow-busy.png')});
     await page.fill('#sfTo','2026-12-06');await page.keyboard.press('F2');await count(44);
-    assert.match(await page.$eval('#sfRows tr:last-child td:nth-child(3)',e=>e.textContent),/^12-04 \d\d:\d\d$/);
+    assert.match(await page.$eval('#sfRows tr:first-child td:nth-child(3)',e=>e.textContent),/^12-04 \d\d:\d\d$/);
     [side,below]=await fits();assert.ok(side<=1,'فترة: القايمة من غير سكرول بالعرض: '+side);assert.ok(below<=0,'الأزرار جوه الشاشة: '+below);
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض، والسطور تحت القايمة
-    await page.click('[data-act="today"]');await rowsAre(['SR-2026-000001','S-2026-000002','S-2026-000001']);
+    await page.click('[data-act="today"]');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
     await page.setViewportSize({width:412,height:860});
     await page.click('#sfRows tr:nth-child(2)');await detailHas(/S-2026-000002/);
     const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
@@ -212,6 +242,6 @@ function fakeBooks(){
     await ctx2.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html sales follow-up screen (Ctrl+M): day totals, invoice lines, type, customer pick, item, number, period, today, cashier blocked, 412');
+    console.log('PASS: agza.html sales follow-up screen (Ctrl+M): oldest first, discount columns, invoice lines, print invoice/report/receipt, type, customer pick, item, number, period, today, cashier blocked, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
