@@ -705,6 +705,14 @@ select tst.eq(jsonb_array_length(ph.report_sales((select p from rp_all) || jsonb
               1, 'عميل معين');
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
               (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"category"}') -> 'rows') x), 'بالأصناف = بفئة التصنيف');
+-- زي فارما فلاي: «بالأصناف + مجمعة» و«مجمع للعملاء» نفس المجاميع، والوحدات أقل من أجزاء العلبة
+select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item_sum"}') -> 'rows') x),
+              (select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x), 'بالأصناف مجمعة = بالأصناف');
+select tst.eq((select sum((x ->> 'remaining')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"customer"}') -> 'rows') x),
+              (select sum((x ->> 'remaining')::numeric) from jsonb_array_elements(ph.report_sales((select p from rp_all)) -> 'rows') x), 'مجمع للعملاء = الفواتير');
+select tst.eq((select bool_and(abs((x ->> 'units')::numeric) < i.pack_parts and sign((x ->> 'units')::numeric) * sign((x ->> 'packs')::numeric) >= 0)
+               from jsonb_array_elements(ph.report_sales((select p from rp_all) || '{"by":"item"}') -> 'rows') x join ph.items i on i.id = (x ->> 'code')::bigint), true,
+              'بالأصناف: الوحدات أقل من العلبة وبنفس إشارة العبوات');
 -- مرتجع عليه خصم (زي المنقولين من فارما فلاي): العرضين لازم يطلعوا نفس الإجمالي، والخصم يبان في عمود الخصم
 reset role;
 begin;

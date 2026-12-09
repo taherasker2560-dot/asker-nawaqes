@@ -138,7 +138,9 @@ function fakeBooks(){
     assert.equal(await focused(page),'chCounted','Enter من «سيبقى» لـ «قيمة المبيعات»');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
-    assert.match(await page.textContent('.sa-qtext'),/اتمام الجرد: اتعد 1,250\.20، ويفضل بالخزينة 50\.00، و«خزنة تجربة» تستلم 1,200\.20/);
+    // نص فارما فلاي، والعجز / الزيادة للمالك والمدير
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: 1,250.20\nالمبلغ الذى سيبقى بالخزينة: 50.00\nالزيادة بخزينة النقدية: ( 15.70 )\n«خزنة تجربة» تستلم 1,200.20');
+    assert.equal(await page.$eval('.sa-qtext',e=>getComputedStyle(e).whiteSpace),'pre-line','كل جملة في سطر');
     assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-no')),true,'«لا» عليها المؤشر');
     await page.keyboard.press('KeyY');
     await msg(page,/اتقفلت الوردية 42/);
@@ -169,7 +171,15 @@ function fakeBooks(){
 
     // ---------------------------------------------------------------- «متابعة خزينة النقدية» (Ctrl+F)
     await page.keyboard.press('Control+KeyF');
+    // زي فارما فلاي: «ادخل عدد العمليات المراد اظهارها» الأول (الرقم متعلّم عليه، تكتب فوقه)
+    await page.waitForSelector('.sa-pop[data-name="count"] [data-n]');
+    assert.match(await page.textContent('.sa-pop[data-name="count"]'),/ادخل عدد العمليات المراد اظهارها/);
+    assert.equal(await page.inputValue('.sa-pop [data-n]'),'100');
+    await page.keyboard.type('0');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('.sa-pop .sa-err'),/من 1 لـ 2000/);
+    await page.keyboard.press('Control+A');await page.keyboard.type('50');await page.keyboard.press('Enter');
     await page.waitForSelector('#cfRows tr[data-i="1"]');
+    assert.deepEqual(last('shift_list').body,{p:{limit:50}});
     assert.equal(await kind(page),'cash-follow');
     assert.deepEqual(await heads(page,'.cs-grid'),['مسلسل','تاريخ البداية','وقت البداية','تاريخ الإنتهاء','وقت الإنتهاء','المبلغ المتوقع','العد الفعلى','الفارق','المستخدم','الماكينة']);
     assert.match(await page.textContent('#cfRows tr[data-i="0"]'),/42\s*شغالة/);
@@ -183,6 +193,8 @@ function fakeBooks(){
     await msg(page,/لسه مفيش درج متوصل/);
     await page.click('[data-act="fix"]');
     await msg(page,/^هذه الوردية لم تجرد بعد\. لجرد الخزينة اضغط الزرار المسئول عن ذلك بأسفل/);
+    // «طباعة كشف» زي فارما فلاي: الوردية الشغالة لأ
+    await page.click('[data-act="print"]');await msg(page,/^يجب اقفال هذه الوردية قبل طباعتها$/);
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.getAttribute('#cfRows tr.sel','data-i'),'1');
     await page.keyboard.press('Enter');
@@ -193,6 +205,11 @@ function fakeBooks(){
     assert.equal(await page.$$eval('.sa-pop .cd-rtable tbody tr',r=>r.length),2);
     await page.keyboard.press('Escape');
     assert.equal(await kind(page),'cash-follow');
+    // والمقفولة: «طباعة كشف» بتطبع إيصال الوردية المختارة (تفاصيلها)
+    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push(document.querySelector('.cd-print .cs-heads')?1:0)});
+    await page.click('[data-act="print"]');await page.waitForFunction(()=>window.__printed.length===1);
+    assert.deepEqual(await page.evaluate(()=>window.__printed),[1]);
+    await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     await page.click('[data-act="fix"]');
     await page.waitForSelector('.sa-pop[data-name="fix"] [data-new]');
     await page.fill('.sa-pop [data-new]','1234.5');await page.press('.sa-pop [data-new]','Enter');
@@ -483,7 +500,7 @@ function fakeBooks(){
     await pm.fill('#chCounted','1250');
     await noSideScroll(pm,'الجرد');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-handover-412.png'),fullPage:true});
-    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('#cfRows tr[data-i="1"]');
+    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('.sa-pop[data-name="count"] [data-n]');await pm.keyboard.press('Escape');await pm.waitForSelector('#cfRows tr[data-i="1"]');
     await noSideScroll(pm,'المتابعة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-follow-412.png'),fullPage:true});
     await menu(pm,'4.2');await pm.fill('#cpQ','مورد');await pm.waitForSelector('#cpHits:not(.hidden) button');await pm.press('#cpQ','Enter');
@@ -510,7 +527,9 @@ function fakeBooks(){
     await pc.fill('#chCounted','1200');
     assert.doesNotMatch(await pc.textContent('#chLine'),/المتوقع|عجز|زيادة/,'الكاشير مابيشوفش المتوقع');
     await pc.press('#chCounted','Enter');
-    await pc.waitForSelector('.sa-pop[data-name="ask"]');await pc.keyboard.press('KeyY');
+    await pc.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.doesNotMatch(await pc.textContent('.sa-qtext'),/المتوقع|عجز|زيادة/,'ولا في سؤال الجرد');
+    await pc.keyboard.press('KeyY');
     await pc.waitForFunction(()=>/اتقفلت الوردية 42/.test(document.querySelector('#csMsg').textContent));
     assert.doesNotMatch(await pc.textContent('#csMsg'),/المتوقع|عجز|زيادة/,'ولا النتيجة بعد الجرد');
     await pc.keyboard.press('Control+KeyF');

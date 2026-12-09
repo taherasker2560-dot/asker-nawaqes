@@ -255,7 +255,11 @@
       const c = amount(counted.value), l = amount(left.value) || 0;
       if (c === null || isNaN(c)) { flash('اكتب «قيمة المبيعات»: المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
       if (isNaN(l) || l > c) { flash('«المبلغ الذى سيبقى بالخزينة» لازم من صفر لحد اللي اتعد', true); left.focus(); return; }
-      ask('اتمام الجرد: اتعد ' + money(c) + (l ? '، ويفضل بالخزينة ' + money(l) : '') + '، و«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l) + '؟', () => {
+      // سؤال فارما فلاي: «متأكد من اتمام عملية الجرد؟» و«المبلغ الذى تم عده» و(للمالك والمدير) العجز أو الزيادة بخزينة النقدية
+      const ex = big && st.info && st.info.expected != null ? r2(c - Number(st.info.expected)) : null;
+      ask('متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: ' + money(c) + (l ? '\nالمبلغ الذى سيبقى بالخزينة: ' + money(l) : '') +
+        (ex === null ? '' : '\n' + (ex < 0 ? 'العجز' : ex > 0 ? 'الزيادة' : 'لا عجز ولا زيادة') + ' بخزينة النقدية: ( ' + money(Math.abs(ex)) + ' )') +
+        '\n«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l), () => {
         st.busy = true;
         rpc('cash_handover', { p: { counted: c, left: l, client_uuid: st.uuid } }).then((r) => {
           st.busy = false;
@@ -291,7 +295,7 @@
   function openFollow(u) {
     ui = u;
     if (!boss()) { denied('متابعة خزينة النقدية', 'للمالك والمدير'); return; }
-    const st = { rows: [], sel: 0, more: true };
+    const st = { rows: [], sel: 0, more: true, limit: 100 };
     shell('متابعة خزينة النقدية', 'cash-follow',
       '<p class="cs-sub">الخزينة: <b id="cfDrawer">…</b> · الأحدث الأول، والوردية الشغالة متوقعها = اللي في الدرج دلوقتي</p>' +
       '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>مسلسل</th><th>تاريخ البداية</th><th>وقت البداية</th>' +
@@ -319,12 +323,12 @@
     };
     const load = (older) => {
       const last = st.rows[st.rows.length - 1];
-      return rpc('shift_list', { p: older && last ? { before_id: last.id } : {} }).then((r) => {
+      return rpc('shift_list', { p: Object.assign({ limit: st.limit }, older && last ? { before_id: last.id } : {}) }).then((r) => {
         if (kindNow() !== 'cash-follow') return;
         $q('#cfDrawer').textContent = (r && r.drawer) || '—';
         const got = (r && r.rows) || [];
         st.rows = older ? st.rows.concat(got) : got;
-        st.more = got.length >= 300;
+        st.more = got.length >= st.limit;
         if (!older) st.sel = Math.min(st.sel, Math.max(0, st.rows.length - 1));
         draw();
       }).catch(fail);
@@ -370,7 +374,8 @@
       else if (a === 'fix') fix();
       else if (a === 'hand') openHandover(ui);
       else if (a === 'more') load(true);
-      else if (a === 'print') printEl($q('.cs'));
+      // «طباعة كشف» زي فارما فلاي: إيصال الوردية المختارة، والشغالة لأ
+      else if (a === 'print') { const r = cur(); if (r && r.open) flash('يجب اقفال هذه الوردية قبل طباعتها', true); else if (r) shiftDetail(r, true); }
       else if (a === 'drawer') flash('فتح درج الفلوس محتاج درج متوصل بالجهاز، ولسه مفيش درج متوصل', true);
     });
     keyFor = (e) => {
@@ -379,9 +384,24 @@
       if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { detail(); return true; }
       return false;
     };
-    load(false);
+    // زي فارما فلاي: أول ما الشاشة تفتح «ادخل عدد العمليات المراد اظهارها» (100 = اللي فارما فلاي بيبدأ بيه، Esc = 100)
+    const p = popup('count', 'متابعة خزينة النقدية',
+      '<label class="sa-f huge"><span>ادخل عدد العمليات المراد اظهارها</span><input data-n inputmode="numeric" dir="ltr" autocomplete="off" value="100"></label>' +
+      '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+    const nBox = p.q('[data-n]');
+    const go = (n) => { close(p); st.limit = n; load(false); };
+    const ok = () => {
+      const n = Number(String(nBox.value).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).trim());
+      if (!Number.isInteger(n) || n < 1 || n > 2000) { p.err('اكتب رقم من 1 لـ 2000'); nBox.focus(); return; }
+      go(n);
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.esc = () => go(100);
+    p.key = (e) => { if (e.key === 'Enter') { ok(); return true; } return false; };
+    nBox.focus();
+    nBox.select();
   }
-  function shiftDetail(r) {
+  function shiftDetail(r, andPrint) {
     const p = popup('detail', 'تفاصيل الوردية ' + r.no, '<p class="sa-count">بحسب…</p>', true);
     rpc('shift_detail', { p_shift: r.id }).then((d) => {
       if (pops.indexOf(p) < 0) return;
@@ -404,6 +424,7 @@
         '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
       p.q('[data-print]').onclick = () => printEl(p.w);
       p.q('[data-close]').focus();
+      if (andPrint) printEl(p.w);
     }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
   }
 

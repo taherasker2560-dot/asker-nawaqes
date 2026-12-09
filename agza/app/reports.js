@@ -26,10 +26,19 @@
   // ------------------------------------------------------------------ أعمدة النتيجة. t: m فلوس، q كمية، d تاريخ، s = بيتجمع في «الاجمالى»
   const C = (k, h, t, s) => ({ k: k, h: h, t: t || '', s: !!s });
   const SALES_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('type', 'نوعية البيع'), C('customer_code', 'كود العميل'), C('customer', 'اسم العميل'),
-    C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة')];
+    C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة'),
+    C('store', 'المخزن')];
+  // «بالأصناف» زي فارما فلاي: العبوات والوحدات، سعر الوحدة، الصلاحية، التصنيفين، نوع البيع، العميل، المستخدم، المخزن
   const SALES_ITEM_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('code', 'ID'), C('name', 'اسم الصنف'),
-    C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
-  const SALES_CAT_COLS = [C('category', 'فئة التصنيف'), C('tickets', 'عدد الفواتير', 'q', 1), C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
+    C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('price', 'سعر الوحدة', 'm'), C('total', 'المجموع', 'm', 1), C('expiry', 'الصلاحية', 'e'),
+    C('category', 'التصنيف'), C('main_category', 'التصنيف الرئيسى'), C('type', 'نوعية البيع'), C('customer', 'اسم العميل'), C('by', 'المستخدم'), C('store', 'المخزن')];
+  // «بالأصناف» + «مجمعة»: سطر لكل صنف في كل مخزن
+  const SALES_ITEM_SUM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('price', 'سعر البيع', 'm'),
+    C('total', 'الاجمالى', 'm', 1), C('balance', 'الرصيد الحالى'), C('supplier', 'المورد'), C('category', 'التصنيف'), C('main_category', 'التصنيف الرئيسى'), C('store', 'المخزن')];
+  // «مجمع للعملاء»
+  const SALES_CUST_COLS = [C('type', 'النوع'), C('customer_code', 'كود العميل'), C('customer', 'العميل'), C('tickets', 'عدد الفواتير', 'q', 1), C('total', 'المجموع', 'm', 1),
+    C('discount', 'الخصم', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('area', 'الحي')];
+  const SALES_CAT_COLS = [C('category', 'فئة التصنيف'), C('store', 'المخزن'), C('tickets', 'عدد الفواتير', 'q', 1), C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
   const PUR_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('total', 'المجموع المطبوع', 'm', 1),
     C('settled', 'السداد'), C('by', 'ادخال الفاتورة بواسطة')];
   const PUR_SUP_COLS = [C('supplier', 'اسم المورد'), C('invoices', 'فواتير', 'q', 1), C('returns', 'مرتجعات', 'q', 1), C('total', 'المجموع', 'm', 1)];
@@ -37,8 +46,9 @@
   const PUR_ITEM_COLS = [C('no', 'رقم الفاتورة'), C('day', 'تاريخ الفاتورة', 'd'), C('kind', 'العملية'), C('supplier', 'اسم المورد'), C('code', 'ID'), C('name', 'اسم الصنف'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('bonus', 'بونص', 'q', 1), C('price', 'سعر البيع', 'm'), C('unit_cost', 'تكلفة القطعة', 'm'),
     C('total', 'التكلفة', 'm', 1), C('sale_value', 'القيمة البيعية', 'm', 1), C('profit', 'الربحية %', 'm'), C('balance', 'الرصيد الحالى'), C('expiry', 'الصلاحية', 'e')];
+  // «مجمعة للأصناف» بأسماء فارما فلاي: اجمالى التكلفة، اجمالى القيمة البيعية، ربحية البيع
   const PUR_ITEM_SUM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('bonus', 'بونص', 'q', 1),
-    C('total', 'التكلفة', 'm', 1), C('sale_value', 'القيمة البيعية', 'm', 1), C('profit', 'الربحية %', 'm'), C('balance', 'الرصيد الحالى'), C('invoices', 'عدد الفواتير', 'q', 1)];
+    C('total', 'اجمالى التكلفة', 'm', 1), C('sale_value', 'اجمالى القيمة البيعية', 'm', 1), C('profit', 'ربحية البيع %', 'm'), C('balance', 'الرصيد الحالى'), C('invoices', 'عدد الفواتير', 'q', 1)];
   const balance = (x) => (Number(x.balance_units) ? qty(x.balance_packs) + ' : ' + qty(x.balance_units) : qty(x.balance_packs));
   const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى')];
@@ -73,18 +83,21 @@
         check('rpCredit', 'المبيعات الأجلة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
         check('rpReturns', 'اظهار المرتجعات', 1) + check('rpPaid', 'المسدد', 1) + check('rpUnpaid', 'غير المسدد', 1) + '</fieldset></div>' +
         '<div class="rp-box rp-pick"><div class="mic-row"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label>' + window.AgzaMedia.mic('#rpCust', 'قول اسم العميل') + '</div><div id="rpCustList" class="rp-list"></div></div>' +
-        '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpByCat', 'بفئة التصنيف') + '</div>',
+        '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpAccum', 'مجمعة') + check('rpByCat', 'بفئة التصنيف') + check('rpByCust', 'مجمع للعملاء') + '</div>',
       load: () => {
+        const by = on('rpByCat') ? 'category' : on('rpByItem') ? (on('rpAccum') ? 'item_sum' : 'item') : on('rpByCust') ? 'customer' : 'ticket';
         const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), sales: on('rpSales'), returns: on('rpReturns'),
-          paid: on('rpPaid'), unpaid: on('rpUnpaid'), by: on('rpByCat') ? 'category' : on('rpByItem') ? 'item' : 'ticket' });
+          paid: on('rpPaid'), unpaid: on('rpUnpaid'), by: by });
         // نصوص فارما فلاي لما مفيش اختيار
         if (!p.sales && !p.returns) return Promise.reject(new Error('لم يتم اختيار نوع التقرير اذا كان مبيعات او مرتجعات'));
         if (!p.cash && !p.delivery && !p.credit) return Promise.reject(new Error('لم يتم اختيار نوع المبيعات'));
         if (st.customer && val('rpCust') === st.customer.name) p.customer_id = st.customer.id;
         else if (val('rpCust')) return Promise.reject(new Error('اختار العميل من القايمة (أو امسح الخانة لكل العملاء)'));
         return ui.call('/rpc/report_sales', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: 'تقرير مبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows,
-          cols: p.by === 'category' ? SALES_CAT_COLS : p.by === 'item' ? SALES_ITEM_COLS : SALES_COLS }));
+          sub: 'تقرير مبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to) +
+            ({ item: ' - بالأصناف', item_sum: ' - بالأصناف - مجمعة', customer: ' - مجمع للعملاء', category: ' - بفئة التصنيف' }[p.by] || ''),
+          rows: p.by === 'item_sum' ? r.rows.map((x) => Object.assign(x, { balance: balance(x) })) : r.rows,
+          cols: { category: SALES_CAT_COLS, item: SALES_ITEM_COLS, item_sum: SALES_ITEM_SUM_COLS, customer: SALES_CUST_COLS }[p.by] || SALES_COLS }));
       }
     },
     'rep-purchases': {
@@ -108,7 +121,8 @@
         const which = p.paid && p.unpaid ? 'كل المشتريات' : p.paid ? 'المسددة' : p.unpaid ? 'الغير مسددة' : '';
         const supName = one ? (($q('#rpSup').selectedOptions[0] || {}).textContent || '') : '';
         return ui.call('/rpc/report_purchases', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (which ? ' - ' + which : '') + ' - ' + (one ? 'المورد: ' + supName : 'لكل الموردين'),
+          sub: 'تقرير مشتريات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (which ? ' - ' + which : '') + ' - ' + (one ? 'المورد: ' + supName : 'لكل الموردين') +
+            ({ item_sum: ' - مجمعة للأصناف', supplier: ' - مجمعة للمورد' }[p.by] || ''),
           rows: /^item/.test(p.by) ? r.rows.map((x) => Object.assign(x, { balance: balance(x) })) : r.rows,
           cols: p.by === 'item_sum' ? PUR_ITEM_SUM_COLS : p.by === 'item' ? PUR_ITEM_COLS : p.by === 'supplier' ? PUR_SUP_COLS : PUR_COLS }));
       }
@@ -520,6 +534,8 @@
     const g = st.grid;
     if (g.rows.length > 5000) { say('النتيجة ' + g.rows.length + ' سطر: صغّرها بالفلتر قبل الطباعة (أو نزّلها اكسل)', true); return; }
     const el = $q('.rg'), was = g.page;
+    // تحذير فارما فلاي لو الأعمدة أعرض من الورقة (A4 بالعرض ≈ 1050 بكسل)؛ الطباعة بتكمل والخط بيصغر
+    say($q('.rg-table').scrollWidth > 1050 ? 'عرض التقرير اكبر من عرض ورقة الطباعة' : '', true);
     const body = $q('.rg-table tbody'), keepHtml = body.innerHTML;
     body.innerHTML = g.rows.map((r) => '<tr>' + g.view.map((c) => '<td' + (c.t === 'm' || c.t === 'q' ? ' class="n"' : '') + '><bdi>' + ui.esc(text(r, c)) + '</bdi></td>').join('') + '</tr>').join('');
     document.body.classList.add('cd-printing');
