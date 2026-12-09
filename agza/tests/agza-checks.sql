@@ -1311,7 +1311,20 @@ select tst.eq((ph.shortage_general('{"on":[500]}') ->> 'on')::integer, 1, '«ن�
 select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=600 bag=- general=500 vendor=-', 'العامة لوحدها: من غير حقيبة');
 select tst.eq((ph.shortage_general('{"off":[500]}') ->> 'off')::integer, 1, '«ن» اتشالت: من العامة لكل الشركات');
 select tst.eq((select string_agg(k || '=' || coalesce(codes, '-'), ' ' order by k) from st_rows), 'all=500,600 bag=- general=- vendor=500', 'رجع كل الشركات');
-select tst.fails($$select ph.shortage_remove('{"id":600}')$$, 'للمالك بس', 'الصيدلي مايشيلش صنف من النواقص');
+-- 202612094300: «تقرير نواقص المخزن الأفتراضى ولها رصيد فى مخازن اخرى»
+reset role;
+update ph.items set reorder_visible = true, min_stock = 100000 where id = 700;
+select set_config('tst.sh700', (select concat_ws(':', '700', round(sum(qty_units) filter (where location_id = (select id from ph.locations where is_default_sale)) / 2, 1),
+  round(sum(qty_units) filter (where location_id = (select id from ph.locations where name = 'مخزن انتظار تجربة')) / 2, 1)) from ph.stock_balances where item_id = 700), false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'code', x ->> 'have', x ->> 'other'), ',') from jsonb_array_elements(ph.shortages('{"list":"all","only_default":true}') -> 'rows') x),
+              current_setting('tst.sh700'), 'الموجود = المخزن الافتراضى بس، والرصيد في المخزن التاني من غير الهالك، واللي مالوش رصيد برّه مابيظهرش');
+select tst.eq((ph.shortages('{"list":"all"}') #> '{rows,0}') ? 'other', false, 'من غير المربع التقرير زي ما هو');
+reset role;
+update ph.items set reorder_visible = false, min_stock = 0 where id = 700;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');select tst.fails($$select ph.shortage_remove('{"id":600}')$$, 'للمالك بس', 'الصيدلي مايشيلش صنف من النواقص');
 select tst.fails($$select ph.shortage_po('{"lines":[{"id":500,"packs":2}]}')$$, 'اختار المورد', 'أمر شراء من غير مورد');
 select tst.fails(format($f$select ph.shortage_po('{"supplier_id":%s,"lines":[{"id":500,"packs":0}]}')$f$, (select sup from st_sh)), 'كمية', 'كمية صفر');
 select set_config('tst.po', ph.shortage_po(jsonb_build_object('supplier_id', (select sup from st_sh), 'lines', '[{"id":500,"packs":3},{"id":600,"packs":1.5}]'::jsonb))::text, false);

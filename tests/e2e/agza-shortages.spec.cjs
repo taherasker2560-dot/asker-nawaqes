@@ -35,11 +35,16 @@ function fakeBooks(){
     if(p==='/rpc/note_list')return json(200,body.p_kind==='reorder'?[{id:1,body:'اطلب قبل الخميس'}]:[]);
     const staff=role(auth)!=='cashier';
     if(p==='/rpc/shortage_lists')return json(200,staff?{all:3,general:1,bags:[{id:21,legacy_id:2101,name:'مخزن تجربة',short:'TST',n:2},{id:22,legacy_id:2102,name:'مورد المثال',short:'DEMO',n:1}]}:null);
+    // «ارصدة صنف بكل المخازن»
+    if(p==='/locations')return json(200,[{id:1,name:'المخزن الرئيسي',kind:'main',is_default_sale:true},{id:2,name:'مخزن الدور التاني',kind:'main',is_default_sale:false},{id:3,name:'هالك',kind:'damaged',is_default_sale:false}]);
+    if(p==='/items')return json(200,[{pack_parts:2}]);
+    if(p==='/v_stock')return json(200,u.searchParams.get('item_id')==='eq.101'?[{location_id:1,qty_units:3,expiry:'2031-06-28'},{location_id:2,qty_units:4,expiry:'2032-03-28'}]:[]);
     if(!p.startsWith('/rpc/shortage'))return json(404,{message:'not here: '+p});
     db.calls.push([p.slice(5),body]);
     if(!staff)return json(400,{message:'الشاشة دي للمالك والمدير والصيدلي'});
     const q=body.p||{};
     if(p==='/rpc/shortages'){
+      if(q.only_default)return json(200,{day:'2031-01-15',list:q.list,only_default:true,rows:db.all.filter(r=>r.code===101).map(r=>({...r,have:0,other:2}))});
       const rows=q.list==='bag'?db.bag:q.list==='general'?db.general:q.list==='vendor'?db.all.filter(r=>q.id===21?r.supplier==='TST':r.supplier==='DEMO'):db.all;
       return json(200,{day:'2031-01-15',list:q.list,rows:q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows});
     }
@@ -184,6 +189,27 @@ function fakeBooks(){
     assert.match(await page.textContent('.sh-info'),/فئة شراب/);
     await page.click('.sh-acts [data-act="exit"]');await gen();
     await page.uncheck('#shCatOn');await page.keyboard.press('F2');await rep(3);
+
+    // ---------------- «ارصدة صنف بكل المخازن»: الصنف اللي عليه المؤشر، رصيده في كل مخزن بالعلب وصلاحياته
+    await page.click('.sh-grid tr[data-k="0"] .sh-name');await page.click('.sh-acts [data-act="stores"]');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop .sh-stores tbody tr').length===4);
+    assert.match(await page.textContent('.sa-pop .sa-count'),/اسم الصنف: DEMO TAB 500/);
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-stores tbody tr',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim()).join('|'))),
+      ['المخزن الرئيسي (الافتراضى)|1.5|06/2031 = 1.5','مخزن الدور التاني|2|03/2032 = 2','هالك (منتهى الصلاحية)|0|','الاجمالى|3.5|']);
+    await shot('agza-shortages-stores-1366.png');
+    await page.keyboard.press('Escape');await noPop();
+    // ---------------- «تقرير نواقص المخزن الأفتراضى ولها رصيد فى مخازن اخرى»: عمود «فى مخازن اخرى» جنب «الموجود»
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    await page.check('#shOnlyDef');await page.keyboard.press('F2');await rep(1);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'all',only_default:true}}]);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تقرير النواقص · نواقص كل الشركات · المخزن الافتراضى');
+    assert.deepEqual((await page.$$eval('.sh-grid thead th',l=>l.map(x=>x.textContent))).slice(6,9),['الموجود','فى مخازن اخرى','المتوسط']);
+    assert.equal(await page.textContent('.sh-grid tbody tr[data-k="0"] td:nth-child(8)'),'2');
+    assert.match(await page.textContent('.sh-info'),/الموجود = المخزن الافتراضى/);
+    await shot('agza-shortages-default-1366.png');
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    assert.equal(await page.isChecked('#shOnlyDef'),true,'المولد فاكر الاختيار');
+    await page.uncheck('#shOnlyDef');await page.keyboard.press('F2');await rep(3);
 
     // ---------------- اكسل وطباعة
     const [dl]=await Promise.all([page.waitForEvent('download'),page.click('.sh-acts [data-act="excel"]')]);
