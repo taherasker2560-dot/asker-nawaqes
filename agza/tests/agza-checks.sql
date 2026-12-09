@@ -1151,7 +1151,11 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select count(*) from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')) x where x ->> 'last_counted' ~ '^\d{4}/\d{2}/\d{2} \d{2}:\d{2}$'), 3::bigint, 'سطر الجرد فيه «اخر جرد مسجل»');
 select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select w from mv_t), 'units', 0)))) ->> 'changed')::int, 1, 'مخزن الانتظار اتجرد صفر');
 select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')), 2, 'المخزن اللي رصيده صفر مش في الجرد (زي فارما فلاي)');
-select tst.eq((select (x ? 'price') and (x ? 'cat') from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), true, 'السالب فيه سعر البيع والفئة');
+-- 202612093800: «مخزن واحد .. اختيار مخزن» (فاضي = كل المخازن)
+select tst.eq((select string_agg(x ->> 'store', ' | ') from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', (select m from mv_t))) x), 'الرئيسي', 'مخزن واحد: سطوره بس');
+select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null, (select w from mv_t))) x where x ->> 'name' = 'DEMO MOVE CAP'), 0::bigint, 'الصنف مش في أسامي مخزن رصيده فيه صفر');
+select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null, (select m from mv_t))) x where x ->> 'name' = 'DEMO MOVE CAP'), 1::bigint, 'وفي أسامي المخزن اللي فيه رصيده');
+select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', null)), 2, 'p_store فاضي = كل المخازن');select tst.eq((select (x ? 'price') and (x ? 'cat') from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), true, 'السالب فيه سعر البيع والفئة');
 reset role;
 drop table mv_t;
 

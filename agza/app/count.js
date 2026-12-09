@@ -1,17 +1,17 @@
 /* أجزا (2026-12-08): «جرد المخزون» (Ctrl+U): نسخة من معالج فارما فلاي.
-   Step 0 «جرد الأصناف التى لم يتم جردها منذ …؟» + «طباعة قائمة بالأصناف ذات الأرصدة السالبة»، Step 1 «ضع علامة صح امام فئات الأصناف
+   Step 0 «جرد الأصناف التى لم يتم جردها منذ …؟» + «كل المخازن» أو «مخزن واحد ..» و«اختيار مخزن» + «طباعة قائمة بالأصناف ذات الأرصدة السالبة»، Step 1 «ضع علامة صح امام فئات الأصناف
    المراد جردها» + «أختيار الكل»، Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
    «نتيجة البحث لجرد المخزون»: «كود | اسم الصنف | الكمية قبل | الأجزاء | سعر البيع | القيمة البيعية | الكمية بعد | الأجزاء | X | المخزن | ☐»،
    سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
    بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. صاحب [X] (صلاحية رصيدها سالب) مايتعدلش من هنا: «تعديل المخزون» (Ctrl+B).
    اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: لسه. للمالك والمدير.
-   الدفتر: ph.cat_list('sub') / count_names / count_sheet / count_negative / save_stock_count. */
+   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_negative / save_stock_count. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   let ui = null;
-  let st = null;      // { step, since, cats (null = الكل), catList, names, from, to, rows, after {key: units}, off {key: true}, sel, edit, pops, busy, uuid, user }
+  let st = null;      // { step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, off {key: true}, sel, edit, pops, busy, uuid, user }
 
   const esc = (s) => ui.esc(s);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -37,7 +37,7 @@
   const keep = () => {
     try {
       if (!Object.keys(st.after).length) { localStorage.removeItem(lsKey()); return; }
-      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, cats: st.cats, range: st.range, after: st.after, off: st.off, uuid: st.uuid }));
+      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, store: st.store, cats: st.cats, range: st.range, after: st.after, off: st.off, uuid: st.uuid }));
     } catch (e) { /* مفيش تخزين */ }
   };
   const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); return d && d.after ? d : null; } catch (e) { return null; } };
@@ -57,9 +57,27 @@
       body.innerHTML = shell('<p class="cn-step">Step 0</p><div class="cn-box"><label class="sa-f"><span>جرد الأصناف التى لم يتم جردها منذ …؟</span>' +
         '<span class="tr-pick"><input id="cnSince" type="date" value="' + esc(st.since || '') + '"><button type="button" class="it-btn it-soft" data-act="cal" aria-label="اختار التاريخ">..</button></span></label>' +
         '<p class="ag-muted">فاضي = كل الأصناف. «آخر جرد» من فارما فلاي، وكل جرد هنا بيكتبه.</p>' +
+        // زي فارما فلاي: «كل المخازن» أو «مخزن واحد ..» (واحد بس فيهم عليه علامة) و«اختيار مخزن»
+        '<div class="cn-stores"><label class="cn-st"><input type="checkbox" id="cnAllStores"' + (st.store === null ? ' checked' : '') + '> كل المخازن</label>' +
+        '<label class="cn-st"><input type="checkbox" id="cnOneStore"' + (st.store !== null ? ' checked' : '') + '> مخزن واحد ..</label>' +
+        '<label class="cn-st"><span>اختيار مخزن</span><select id="cnStore"' + (st.store === null ? ' disabled' : '') + '><option value="0">—</option>' +
+          (st.stores || []).map((s) => '<option value="' + s.id + '"' + (s.id === st.store ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label></div>' +
         '<button type="button" class="it-btn it-soft" data-act="neg">طباعة قائمة بالأصناف ذات الأرصدة السالبة</button></div>', wizFoot());
       const d = $q('#cnSince');
       d.addEventListener('change', () => { st.since = d.value || ''; });
+      const all = $q('#cnAllStores'), one = $q('#cnOneStore'), sel = $q('#cnStore');
+      const setStore = (v) => { st.store = v; all.checked = v === null; one.checked = v !== null; sel.disabled = v === null; if (v === null) sel.value = '0'; };
+      all.addEventListener('change', () => { if (all.checked) setStore(null); else { setStore(Number(sel.value) || 0); sel.focus(); } });
+      one.addEventListener('change', () => { if (one.checked) { setStore(Number(sel.value) || 0); sel.focus(); } else setStore(null); });
+      sel.addEventListener('change', () => { st.store = Number(sel.value) || 0; if (st.store) say(''); });
+      if (!st.stores) {
+        // بيملا القايمة بس (مش رسم الخطوة من جديد: كده شباك «تكمّل الجرد؟» اللي فوقها كان بيضيع)
+        rpc('store_list', {}).then((list) => {
+          st.stores = list || [];
+          const s = mine() && st.step === 0 ? $q('#cnStore') : null;
+          if (s) s.innerHTML = '<option value="0">—</option>' + st.stores.map((x) => '<option value="' + x.id + '"' + (x.id === st.store ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+        }).catch(fail);
+      }
       d.focus();
     } else if (st.step === 1) {
       const all = st.cats === null;
@@ -121,6 +139,7 @@
     if (st.busy) return;
     say('');
     if (st.step === 0) {
+      if (st.store === 0) { say('اختار المخزن اللي هتجرده', 'ag-err'); const s = $q('#cnStore'); if (s) s.focus(); return; }
       st.step = 1;
       draw();
       if (!st.catList) {
@@ -130,7 +149,7 @@
       if (st.cats && !st.cats.length) { say('علّم فئة واحدة على الأقل', 'ag-err'); return; }
       st.busy = true;
       say('بجيب الأصناف…');
-      rpc('count_names', { p_since: st.since || null, p_cats: st.cats }).then((names) => {
+      rpc('count_names', { p_since: st.since || null, p_cats: st.cats, p_store: st.store || null }).then((names) => {
         st.busy = false;
         st.names = names || [];
         st.from = 0; st.to = Math.max(0, st.names.length - 1);
@@ -153,7 +172,7 @@
     st.busy = true;
     say('بجيب الأرصدة…');
     const r0 = range || {};
-    rpc('count_sheet', { p_since: st.since || null, p_cats: st.cats, p_from: r0.from || null, p_to: r0.to || null }).then((rows) => {
+    rpc('count_sheet', { p_since: st.since || null, p_cats: st.cats, p_from: r0.from || null, p_to: r0.to || null, p_store: st.store || null }).then((rows) => {
       st.busy = false;
       st.rows = rows || [];
       st.range = { from: r0.from || null, to: r0.to || null };
@@ -380,7 +399,7 @@
   // ------------------------------------------------------------------ الفتح والكيبورد
   function open(u) {
     ui = u;
-    st = { step: 0, since: '', cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
+    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
       uuid: uuid(), user: (u.session && u.session.username) || '', range: null };
     if (!/^(owner|manager)$/.test(role())) {
       u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'stockcount-denied');
@@ -428,7 +447,7 @@
     draw();
     if (d) {
       ask('فيه جرد اتكتب فيه ' + Object.keys(d.after).length + ' صنف ولسه ماتعدلش. تكمّله؟', () => {
-        st.since = d.since || ''; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
+        st.since = d.since || ''; st.store = d.store || null; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
         loadSheet(d.range || null, 'رجّعت ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم قبل كده');
       }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } goOne(); });
     } else goOne();
@@ -455,7 +474,7 @@
         if (e.key === 'End' && a && a.id !== 'cnFind') { stop(); setPick(st.names.length - 1); return; }
       }
       if (e.key === 'Enter' && !(a && a.matches && a.matches('button'))) { stop(); next(); return; }
-      if (a && (a.id === 'cnFind' || a.id === 'cnSince')) e.stopImmediatePropagation();
+      if (a && (a.id === 'cnFind' || a.id === 'cnSince' || a.id === 'cnStore')) e.stopImmediatePropagation();
       return;
     }
     // النتيجة
