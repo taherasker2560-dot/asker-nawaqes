@@ -1616,5 +1616,24 @@ select tst.eq(jsonb_array_length(ph.labels_item(500) -> 'batches') > 0, true, '[
 select tst.eq((ph.labels_bag_add_stock('{"src":"جرد تجربة","rows":[{"item_id":500},{"item_id":999999},{"item_id":500,"location_id":999999}]}') ->> 'added')::int, jsonb_array_length(ph.labels_item(500) -> 'batches'), 'كل تاريخ عليه رصيد = سطر، والصنف المش موجود أو المخزن التاني مابينزلش');
 select tst.eq((select string_agg(concat_ws(':', x ->> 'expiry', x ->> 'packs', x ->> 'src'), ' ' order by (x ->> 'id')::bigint) from jsonb_array_elements(ph.labels_data() -> 'bag') x), (select string_agg(concat_ws(':', b ->> 'expiry', b ->> 'packs', 'جرد تجربة'), ' ') from jsonb_array_elements(ph.labels_item(500) -> 'batches') b), 'بعدد علبه وتاريخه زي الكارت');
 select tst.eq(ph.labels_item(999999) is null, true, 'صنف مش موجود');
-select tst.eq((ph.labels_bag_clear() ->> 'in_bag')::int, 0, 'والحقيبة تتفضى');reset role;
+select tst.eq((ph.labels_bag_clear() ->> 'in_bag')::int, 0, 'والحقيبة تتفضى');
+-- البيع بيكتب في «قائمة المهام» زي فارما فلاي (2026-12-09): البيع بالسالب «Negative sales for [الصنف]»، والعادي لأ
+reset role;
+select set_config('tst.tk', (select coalesce(max(id), 0) from ph.tasks)::text, false);
+select set_config('tst.a1', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 0, 1), ph.offer_pct(i.id, now())) from ph.items i where i.id = 500)::text, false);
+select set_config('tst.a2', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 1, 0), ph.offer_pct(i.id, now())) from ph.items i where i.id = 702)::text, false);
+update ph.settings set allow_negative_stock = true where id = 1;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_sale(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000091',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 0, 'units', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.a1')::numeric))));
+select ph.post_sale(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000092',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.a2')::numeric))));
+reset role;
+update ph.settings set allow_negative_stock = false where id = 1;
+select tst.eq((select string_agg(body || ':' || item_id, ' | ' order by id) from ph.tasks where id > current_setting('tst.tk')::bigint),
+              'Negative sales for [DEMO STORE BUY]:702', 'بيع بالسالب: «Negative sales» على الصنف، والبيع اللي عليه رصيد مابيكتبش');
+reset role;
 rollback;
