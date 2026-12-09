@@ -32,9 +32,9 @@ insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units,
 insert into stage.stock_ledger (seq, at, location_code, item_code, batch_key, qty_units, doc_key) values
   (1, '2018-03-01 10:05', 'S1', 1259, 'W1', 30, 'P1'),
   (2, '2018-03-02 12:00', 'S1', 1259, 'W1', -4, 'T1');
--- باقي الكارت في stage.adjustments: جرد ناقص 2، و«فرق رصيد فارما فلاي» +1
+-- باقي الكارت في stage.adjustments: «تعديل المخزون - نقصان» 2 (عملية 5)، و«فرق رصيد فارما فلاي» +1
 insert into stage.adjustments (doc_key, line_no, legacy_no, at, location_code, item_code, batch_key, qty_units, reason) values
-  ('IC5:20180310120000:S1', 1, 'IC77', '2018-03-10 12:00', 'S1', 1259, 'W1', -2, 'count'),
+  ('IC5:20180310120000:S1', 1, 'IC5:77', '2018-03-10 12:00', 'S1', 1259, 'W1', -2, 'other'),
   ('FX:20180311:S1', 1, 'فرق رصيد فارما فلاي', '2018-03-11 09:00', 'S1', 1259, 'W1', 1, 'other');
 
 -- فارما فلاي النهارده = 30 − 4 − 2 + 1

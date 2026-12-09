@@ -208,9 +208,10 @@
       title: 'تقرير حركة الأصناف', who: STAFF,
       form: () => dates('', true) + '<div class="rp-box rp-two">' +
         check('rpK_sales', 'حركة المبيعات') + check('rpK_purchases', 'حركة المشتريات') + check('rpK_counts', 'حركة جرد الأصناف', 1) + check('rpK_adjust', 'حركة تعديل المخزون', 1) +
-        check('rpK_waste', 'حركة الهادر', 1) + check('rpK_transfers', 'تحويلات ما بين المخازن', 1) + check('rpK_exchange', 'حركة التبادل') + check('rpK_other', 'متنوعات') + '</div>',
+        check('rpK_waste', 'حركة الهادر', 1) + check('rpK_transfers', 'تحويلات ما بين المخازن', 1) + check('rpK_exchange', 'حركة التبادل') + check('rpK_other', 'متنوعات') +
+        check('rpK_negative', 'تعديلات الأرصدة السالبة') + check('rpK_manufacture', 'حركة التصنيع') + '</div>',
       load: () => {
-        const kinds = ['sales', 'purchases', 'counts', 'adjust', 'waste', 'transfers', 'exchange', 'other'].filter((k) => on('rpK_' + k));
+        const kinds = ['sales', 'purchases', 'counts', 'adjust', 'waste', 'transfers', 'exchange', 'other', 'negative', 'manufacture'].filter((k) => on('rpK_' + k));
         if (!kinds.length) return Promise.reject(new Error('علّم على نوع حركة واحد على الأقل'));
         return ui.call('/rpc/report_moves', { method: 'POST', body: { p: Object.assign(range(), { kinds: kinds }) } }).then((r) => ({
           sub: 'حركة الأصناف من ' + dmy(r.from) + ' الى ' + dmy(r.to), cols: MOVE_COLS,

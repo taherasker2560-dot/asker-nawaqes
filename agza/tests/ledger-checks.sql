@@ -14,5 +14,8 @@ select tst.eq((select count(*) from ph.stock_moves where item_id = 3001), 0::big
 select tst.eq((select count(*) from ph.sale_lines l join ph.sales x on x.id = l.sale_id where x.legacy_no = '1002'), 1::bigint,
               'وبيعته نفسها اتسجلت');
 select tst.eq((select count(*) from ph.import_issues where kind = 'stock_reconciled'), 0::bigint, 'التاريخ لوحده وصل لرصيد فارما فلاي');
+select tst.eq((select string_agg(ph.move_op('adjust', a.reason, a.legacy_no, m.qty_units), ' / ' order by m.qty_units)
+               from ph.stock_moves m join ph.stock_adjustments a on a.id = m.doc_id where m.doc_type = 'adjust'),
+              'تعديل المخزون - نقصان / متنوعات', 'عملية 5 في فارما فلاي «تعديل المخزون»، وفرق الرصيد «متنوعات»');
 select tst.eq((select (s ->> 'ledger_orphans')::int from result), 0, 'كل حركة لقت مستندها');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم');
