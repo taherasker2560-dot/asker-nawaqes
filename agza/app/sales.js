@@ -30,6 +30,8 @@
   const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean);   // الحروف دي بتفصل الكلام، مش بتلزقه
   const cents = (x) => Math.round(Number(x || 0) * 100);
   const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);         // قروش → «12.50»
+  // جدول الفاتورة زي فارما فلاي: «سعر البيع» و«المجموع» بتلات أرقام (3.000)، والإجمالي تحت برقمين
+  const n3 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(3);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const mmyy = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
   const uuid = () => {
@@ -130,7 +132,7 @@
   function ghostHtml(g) {
     const ret = g.k === 'return', b = g.b;
     const rows = b.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td><td class="sa-name"><span dir="auto">' + esc(l.name) + '</span></td><td>' + esc(l.packs || 0) +
-      '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
+      '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr">' + n3(cents(l.price)) + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
     const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (g.i + 1) + ' من ' + books[g.k].bills.length + '</span>'];
     if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
     if (b.note) info.push('<span>فيها مذكرة</span>');
@@ -280,8 +282,8 @@
     $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
       '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
-      '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n2(cents(l.price)) + '</td>' +
-      (offOf(l) ? '<td class="sa-off" dir="ltr" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td class="sa-x">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('');
+      '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
+      (offOf(l) ? '<td class="sa-off" dir="ltr" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td class="sa-x">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
     $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
     const g = grossC(b), d = ret ? 0 : cents(b.disc);

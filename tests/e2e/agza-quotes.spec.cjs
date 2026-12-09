@@ -197,7 +197,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>/اتنقل 3 صنف من عرض أسعار رقم QT-2031-000001/.test((document.querySelector('.sa-msg')||{}).textContent||''));
     assert.match(await page.textContent('.sa-msg'),/خصم العرض ماتنقلش: F2/);
     const saleRows=await page.$$eval('.sa-rows tr',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim())).map(c=>[c[1],c[3],c[4],c[5]].join(' | ')));
-    assert.deepEqual(saleRows,['500 | 2 | 1 | 30.00','600 | 1 | 0 | 50.00','9 | 1 | 0 | 12.50'],'الكميات والسعر المتغيّر من العرض');
+    assert.deepEqual(saleRows,['500 | 2 | 1 | 30.000','600 | 1 | 0 | 50.000','9 | 1 | 0 | 12.500'],'الكميات والسعر المتغيّر من العرض');
     assert.equal(await page.textContent('.sa-total strong'),'132.50');
     assert.match(await page.textContent('.sa-bill'),/فيها مذكرة/);
     assert.equal(db.saves.length,saves0,'العرض متحفظ ومفيهوش تعديل: مااتحفظش تاني');

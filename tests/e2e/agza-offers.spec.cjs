@@ -155,7 +155,7 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
     await page.keyboard.type('102');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1);
-    r=await rows();assert.deepEqual([r[0][5],r[0][6],r[0][9]],['30.00','10%','27.00']);
+    r=await rows();assert.deepEqual([r[0][5],r[0][6],r[0][9]],['30.000','10%','27.000']);
     assert.equal(await page.textContent('.sa-total strong'),'27.00');
     assert.match(await page.textContent('.sa-info'),/عرض «عرض الشتا»: خصم 10%/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-offers-sale-1366.png')});
