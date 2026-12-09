@@ -1700,5 +1700,23 @@ select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.eq(jsonb_typeof(ph.report_stock_period('{}') -> 'rows'), 'array', 'الصيدلي بيشوف حركة المخزون');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.report_stock_period('{}')$$, 'مش مسموح', 'والكاشير لأ');
+-- «طباعة محتويات المخزون» زي فارما فلاي (2026-12-09)
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, supplier_id) values
+  (802, 'DEMO PRINT TWIN', 1, 12.5, (select id from ph.suppliers where legacy_id = '9002')),
+  (803, 'DEMO PRINT TWIN', 1, 12.5, (select id from ph.suppliers where legacy_id = '9002'));
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_print('{}') -> 'rows') x where x ->> 0 = 'DEMO PRINT TWIN'), 1::bigint,
+  'صنفين بنفس الاسم والسعر = سطر واحد زي فارما فلاي');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_print('{"only_stock":true}') -> 'rows') x where x ->> 0 = 'DEMO PRINT TWIN'), 0::bigint,
+  'و«اللى لها أرصدة بالمخزون فقط» من غير رصيد: مش موجود');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_print('{"only_stock":true}') -> 'rows') x where x ->> 0 = 'DEMO SHORT OPT'), 1::bigint,
+  'والصنف اللي عليه رصيد موجود');
+select tst.eq(ph.report_stock_print(jsonb_build_object('suppliers', jsonb_build_array((select id from ph.suppliers where legacy_id = '9002')))) -> 'rows',
+  '[["DEMO PRINT TWIN", 12.5]]'::jsonb, 'لمورد معين: أصناف المورد ده بس، بالسعر');
+select tst.fails($$select ph.report_stock_print('{"cats":[]}')$$, 'اختار فئة', 'لفئة معينة من غير فئة مرفوض');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.report_stock_print('{}')$$, 'مش مسموح', 'والكاشير مايطبعهاش');
 reset role;
 rollback;

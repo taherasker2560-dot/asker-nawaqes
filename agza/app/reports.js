@@ -244,6 +244,35 @@
         sub: 'تقرير المخزون في ' + dmy(r.day) + ' الساعة ' + r.time, rows: r.rows,
         cols: STOCK_COLS.map((c) => (c.k === 'value' ? C('value', 'القيمة سعر جمهور', 'm', 1) : c)) }))
     },
+    // «طباعة محتويات المخزون» زي فارما فلاي (ReportStockPrintW): قايمة الأصناف بسعر البيع، صنفين في السطر، على الطابعة على طول
+    'rep-stockprint': {
+      title: 'طباعة محتويات المخزون', who: STAFF, printer: true,
+      form: () => '<div class="rp-box">' + check('rpOnlyStock', 'طباعة الأصناف التى لها أرصدة بالمخزون فقط') + '</div>' +
+        '<div class="rp-cols"><fieldset class="rp-box"><legend>اختيار فئات الأصناف</legend>' + check('rpForCats', 'طباعة محتويات المخزون لفئة معينة من الأصناف') +
+        '<div id="rpCats" class="rp-picks" role="group" aria-label="فئات الأصناف"></div></fieldset>' +
+        '<fieldset class="rp-box"><legend>اختيار الموردون</legend>' + check('rpForSups', 'طباعة محتويات المخزون لمورد معين') +
+        '<div id="rpSups" class="rp-picks" role="group" aria-label="الموردون"></div></fieldset></div>',
+      ready: () => Promise.all([ui.call('/rpc/cat_list', { method: 'POST', body: { p_kind: 'sub' } }),
+        ui.call('/suppliers?select=id,name&active=eq.true&order=name&limit=2000')]).then((res) => {
+        const pick = (id, name, rows, box) => { const e = $q('#' + id); if (!e) return;
+          e.innerHTML = rows.map((x) => '<label class="rp-check"><input type="checkbox" name="' + name + '" value="' + x.id + '"><span dir="auto">' + ui.esc(x.name || '') + '</span></label>').join('');
+          // علامة على فئة / مورد = اختيار «لفئة معينة» / «لمورد معين» لوحده
+          e.addEventListener('change', () => { $q('#' + box).checked = !!e.querySelector('input:checked'); }); };
+        pick('rpCats', 'rpCat', (res[0] || []).filter((c) => c.active || c.items), 'rpForCats');
+        pick('rpSups', 'rpSup', res[1] || [], 'rpForSups');
+      }),
+      load: () => {
+        const ids = (name) => [...ui.body().querySelectorAll('input[name="' + name + '"]:checked')].map((e) => Number(e.value));
+        const names = (name) => [...ui.body().querySelectorAll('input[name="' + name + '"]:checked')].map((e) => e.nextElementSibling.textContent);
+        const p = { only_stock: on('rpOnlyStock') };
+        if (on('rpForCats')) { p.cats = ids('rpCat'); if (!p.cats.length) return Promise.reject(new Error('اختار فئة واحدة على الأقل')); }
+        if (on('rpForSups')) { p.suppliers = ids('rpSup'); if (!p.suppliers.length) return Promise.reject(new Error('اختار مورد واحد على الأقل')); }
+        // عنوان الورقة زي فارما فلاي: «محتويات المخزون - كل الأصناف» أو باسم الفئة / المورد
+        const which = (p.cats ? names('rpCat') : []).concat(p.suppliers ? names('rpSup') : []);
+        return ui.call('/rpc/report_stock_print', { method: 'POST', body: { p: p } }).then((r) => ({
+          rows: r.rows, head: 'محتويات المخزون - ' + (which.length ? which.join('، ') : 'كل الأصناف') }));
+      }
+    },
     'rep-stockperiod': {
       title: 'تقرير حركة المخزون فى فترة', who: STAFF,
       form: () => dates(today().slice(0, 8) + '01', true) +
@@ -257,7 +286,7 @@
   function formShell(r) {
     return '<div class="rp">' + r.form() +
       '<p id="rpMsg" class="it-msg" role="status"></p>' +
-      '<div class="it-bottom"><button type="button" class="it-btn" data-act="show">عرض التقرير <kbd dir="ltr">Enter</kbd></button><span class="it-sp"></span>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-act="show">' + (r.printer ? 'طباعة' : 'عرض التقرير') + ' <kbd dir="ltr">Enter</kbd></button><span class="it-sp"></span>' +
       '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
   }
   function say(text, bad) {
@@ -306,6 +335,7 @@
       if (token !== st.seq || !mine()) return;
       // زي فارما فلاي: مفيش نتيجة = رسالة والشاشة تفضل زي ما هي (التقارير اللي ليها شاشة اختيار)
       if (!r.direct && !(res.rows || []).length) { if (btn) btn.disabled = false; say('لا توجد نتائج بهذا التقرير', true); return; }
+      if (r.printer) { if (btn) btn.disabled = false; printList(res); return; }
       const warn = r.warn && r.warn(res);
       if (warn) { say(''); askForm(warn, () => openGrid(res), () => { if (btn) btn.disabled = false; }); return; }
       openGrid(res);
@@ -314,6 +344,23 @@
       if (btn) btn.disabled = false;
       say(e.message, true);
     });
+  }
+
+  // «طباعة محتويات المخزون»: ورقة زي قالب فارما فلاي (InventoryPrintW): اسم الصنف (أول 24 حرف) وسعر البيع، صنفين في السطر
+  function printList(res) {
+    const rows = res.rows || [], half = Math.ceil(rows.length / 2), cell = (x) => (x ? '<td>' + ui.esc(String(x[0] || '').slice(0, 24)) + '</td><td class="rp-sp">' + money(x[1]) + '</td>' : '<td></td><td></td>');
+    const lines = [];
+    for (let i = 0; i < half; i++) lines.push('<tr>' + cell(rows[2 * i]) + cell(rows[2 * i + 1]) + '</tr>');
+    const name = (document.getElementById('pharmacyName') || {}).textContent || '';
+    const paper = document.createElement('div');
+    paper.className = 'rp-sheet';
+    paper.innerHTML = (name ? '<h2>' + ui.esc(name) + '</h2>' : '') + '<h3>' + ui.esc(res.head) + '</h3>' +
+      '<table class="rp-stab"><thead><tr><th>اسم الصنف</th><th>سعر البيع</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody>' + lines.join('') + '</tbody></table>';
+    ui.body().appendChild(paper);
+    document.body.classList.add('cd-printing');
+    paper.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); paper.remove(); }
+    say('اتبعت للطباعة: ' + rows.length + ' صنف');
   }
 
   // سؤال نعم/لا فوق شباك الاختيارات (Y / N / Enter / Esc = لا، والأسهم بين الزرارين)، زي رسايل فارما فلاي
