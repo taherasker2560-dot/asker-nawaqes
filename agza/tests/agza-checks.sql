@@ -1521,6 +1521,18 @@ select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش الت
 select tst.eq(ph.item_costs(500), null::jsonb, 'ولا تكلفة الكارت');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(ph.adjust_item('500') ? 'supplier', true, 'تعديل المخزون: الصنف معاه المورد الأساسي');
+-- «تطبيق تاريخ للصلاحية» زي فارما فلاي (2026-12-09): العلامة بتغلب التشغيلات في الشرا والتعديل
+select tst.eq((ph.purchase_item('500') ->> 'has_expiry')::boolean, true, 'من غير علامة: من التشغيلات زي الأول');
+update ph.items set has_expiry = false where id = 500;
+select tst.eq(concat_ws(' / ', ph.purchase_item('500') ->> 'has_expiry', ph.adjust_item('500') ->> 'has_expiry'), 'false / false',
+              'مش متعلّم: الشرا والتعديل من غير صلاحية');
+update ph.items set has_expiry = null where id = 500;
+update ph.items set has_expiry = true where id = 702;
+select tst.eq((ph.purchase_item('702') ->> 'has_expiry')::boolean, true, 'متعلّم على صنف تشغيلته من غير صلاحية: الشرا بيطلبها');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000079',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-EXP',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 1))))$$, 'له تاريخ صلاحية', 'وحفظ الشرا من غير صلاحية مرفوض');
+update ph.items set has_expiry = null where id = 702;
 -- «انواع التليفون» زي فارما فلاي (2026-12-09): اضافة / تعديل / حذف برسايله
 select tst.fails($$select ph.phone_kind_save(null, '  ')$$, 'ادخل اسم لنوع التليفون', 'نوع من غير اسم');
 select tst.eq((select count(*)::int from jsonb_array_elements(ph.phone_kind_save(null, 'نوع تجربة') -> 'kinds') k where k ->> 'name' = 'نوع تجربة'), 1, 'اتضاف نوع تليفون');
