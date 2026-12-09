@@ -38,6 +38,7 @@ function fakeBooks(){
       stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
       unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
       profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
+      stock_period:[{code:5,name:'DEMO TAB',price:30,open:4,purchases:2,sales:1.5,other:-0.5,close:4}],
       money:[{day:'2031-01-15',time:'10:01',head:'استلام من عميل',party:'عميل تجربة',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
     const kind=p.slice(12);
@@ -343,6 +344,16 @@ function fakeBooks(){
     assert.ok((await heads()).includes('القيمة سعر جمهور'),'اسم عمود فارما فلاي');
     assert.deepEqual(db.calls.at(-1),['stock_at',{p:{day:'2030-12-31',time:'23:59'}}]);
     await act('back');await page.click('[data-act="exit"]');
+    // حركة المخزون فى فترة زي فارما فلاي: من أول الشهر بالوقت، اول المدة / مشتريات / مبيعات / عمليات اخرى / اخر المدة
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير حركة المخزون فى فترة');
+    assert.equal(await page.inputValue('#rpFrom'),'2031-01-01');assert.equal(await page.inputValue('#rpToT'),'23:59');
+    await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(await heads(),['ID','اسم الصنف','سعر البيع','المخزون اول المدة','مشتريات','مبيعات','عمليات اخرى','المخزون اخر المدة']);
+    assert.deepEqual(db.calls.at(-1),['stock_period',{p:{from:'2031-01-01',to:'2031-01-15',from_time:'00:00',to_time:'23:59'}}]);
+    assert.equal(await page.textContent('.rg-sub'),'تقرير حركة المخزون فى فترة من 01/01/2031 الى 15/01/2031');
+    assert.deepEqual((await col(5)).concat(await col(6)),['1.5','-0.5']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-stockperiod-1366.png')});
+    await act('back');await page.click('[data-act="exit"]');
 
     // رسومات بيانية: أعمدة، القيمة على الأعلى، الوقوف على عمود، الجدول، وتغيير النوع
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=رسومات بيانية');
@@ -395,11 +406,15 @@ function fakeBooks(){
     assert.ok(first.x>=0&&first.x+first.width<=412,'أول عمود باين من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-grid-412.png'),fullPage:true});
     await p3.click('.rg [data-g="back"]');await p3.click('[data-act="exit"]');
+    await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=تقرير حركة المخزون فى فترة');await p3.waitForSelector('#rpToT');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'حركة المخزون فى فترة: الاختيارات من غير سحب');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stockperiod-412.png'),fullPage:true});
+    await p3.click('[data-act="exit"]');
     await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=رسومات بيانية');await p3.waitForSelector('.rc-bar');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&document.querySelector('.rc-svg').getBoundingClientRect().right<=412),'الرسم جوه الشاشة');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-chart-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, charts, roles, 412');
+    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, stock in a period, charts, roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

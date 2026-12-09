@@ -1683,5 +1683,22 @@ select tst.eq((ph.shortage_options() ->> 'can_save')::boolean, false, 'الصي�
 select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15}')$$, 'مش مسموح', 'ومايغيرهاش');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(ph.shortage_options(), null::jsonb, 'والكاشير مايشوفهاش');
+-- «تقرير حركة المخزون فى فترة» زي فارما فلاي (2026-12-09)
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(':', x ->> 'open', x ->> 'purchases', x ->> 'sales', x ->> 'other', x ->> 'close')
+               from jsonb_array_elements(ph.report_stock_period('{}') -> 'rows') x where x ->> 'code' = '801'),
+  '0.00:10.00:3.00:0.00:7.00', 'حركة المخزون النهارده: ماكانش فيه، اتشرى 10 واتباع 3، فاضل 7');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_period('{"from":"2001-01-01"}') -> 'rows') x
+               where abs((x ->> 'open')::numeric + (x ->> 'purchases')::numeric - (x ->> 'sales')::numeric + (x ->> 'other')::numeric
+                         - (x ->> 'close')::numeric) > 0.05), 0::bigint,
+  'كل صنف: اول المدة + مشتريات − مبيعات + عمليات اخرى = اخر المدة');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_period('{"from":"2001-01-01"}') -> 'rows') x where (x ->> 'open')::numeric <> 0), 0::bigint,
+  'من سنة 2001: اول المدة صفر لكل الأصناف');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock_period('{"from":"2001-01-01","to":"2001-01-02"}') -> 'rows') x where x ->> 'code' = '801'), 0::bigint,
+  'سنة 2001: الصنف ماكانش له رصيد ولا حركة');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(jsonb_typeof(ph.report_stock_period('{}') -> 'rows'), 'array', 'الصيدلي بيشوف حركة المخزون');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.report_stock_period('{}')$$, 'مش مسموح', 'والكاشير لأ');
 reset role;
 rollback;
