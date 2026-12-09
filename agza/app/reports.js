@@ -54,6 +54,9 @@
   const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('store', 'المخزن'),
     C('alert_expiry', 'الصلاحية الافتراضية', 'e')];
+  // «تقرير حركة المخزون فى فترة» زي فارما فلاي (ReportStockFromTo): بالعبوة، والأجزاء كسر من العبوة
+  const PERIOD_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('open', 'المخزون اول المدة', 'q', 1), C('purchases', 'مشتريات', 'q', 1),
+    C('sales', 'مبيعات', 'q', 1), C('other', 'عمليات اخرى', 'q', 1), C('close', 'المخزون اخر المدة', 'q', 1)];
   const STOCK_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'الكمية', 'q', 1), C('value', 'القيمة سعر البيع', 'm', 1),
     C('cost', 'القيمة سعر تكلفة', 'm', 1), C('supplier', 'المورد'), C('category', 'التصنيف')];
   // «تقرير المخزون» (F7) زي فارما فلاي: سطر لكل صنف في كل مخزن، العبوات والأجزاء، الربح المتوقع ونسبة المكسب، اخر مورد
@@ -240,6 +243,13 @@
         // عنوان فارما فلاي «تقرير المخزون في …» وعمود «القيمة سعر جمهور»
         sub: 'تقرير المخزون في ' + dmy(r.day) + ' الساعة ' + r.time, rows: r.rows,
         cols: STOCK_COLS.map((c) => (c.k === 'value' ? C('value', 'القيمة سعر جمهور', 'm', 1) : c)) }))
+    },
+    'rep-stockperiod': {
+      title: 'تقرير حركة المخزون فى فترة', who: STAFF,
+      form: () => dates(today().slice(0, 8) + '01', true) +
+        '<p class="ag-muted rp-note">لكل صنف: المخزون اول المدة، والمشتريات والمبيعات (ناقص المرتجع)، والعمليات الاخرى (جرد، تحويل، هالك، تبادل)، والمخزون اخر المدة. بالعبوة، والأجزاء كسر من العبوة.</p>',
+      load: () => ui.call('/rpc/report_stock_period', { method: 'POST', body: { p: range() } }).then((r) => ({
+        sub: 'تقرير حركة المخزون فى فترة من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows, cols: PERIOD_COLS }))
     },
     'rep-charts': { title: 'رسومات بيانية', who: MANAGERS, charts: true },
     'rep-ratio': { title: 'تقرير مقارنة المشتريات بالنسبة للمبيعات', who: MANAGERS, ratio: true }

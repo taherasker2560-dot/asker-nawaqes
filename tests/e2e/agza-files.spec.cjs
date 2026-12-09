@@ -200,12 +200,12 @@ function fakeBooks(){
     await page.uncheck('input[data-key="returns"]');
     await page.click('.fl-bar [data-m="6"]');await page.click('[data-allm]');
     assert.equal(await page.isChecked('input[data-key="pnl"]'),true);
-    const cnt=await page.textContent('.fl-count');assert.match(cnt,/متعلّم 15 بند من \d+/);
+    const cnt=await page.textContent('.fl-count');assert.match(cnt,/متعلّم 16 بند من \d+/);
     await shot('agza-menus-1366.png');
     await page.click('.sa-pop [data-ok]');await noPop();await msg('قوايم «sami» اتحفظت');
     const saved=last('save_user_menus')[1];
     assert.equal(saved.p_id,SAMI);assert.ok(saved.p_menus.includes('sales')&&!saved.p_menus.includes('returns')&&saved.p_menus.includes('pnl')&&saved.p_menus.includes('rep-charts'));
-    assert.equal(saved.p_menus.length,15);
+    assert.equal(saved.p_menus.length,16);
     // الكل متعلّم = null (يدخل كل حاجة، حتى اللي هيتبني بعدين)
     await page.click('[data-act="menus"]');await page.waitForSelector('.fl-bar');
     for(let m=0;m<8;m++){await page.click(`.fl-bar [data-m="${m}"]`);await page.click('[data-allm]')}
