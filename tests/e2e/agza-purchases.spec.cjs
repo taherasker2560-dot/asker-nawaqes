@@ -21,7 +21,7 @@ function fakeBooks(){
       batches:{1:[{batch_id:11,expiry:'2027-03-28',qty:6},{batch_id:12,expiry:'2028-01-28',qty:9}],2:[]}},
     {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,pass_through:false,track_stock:true,active:true,onhand:0,has_expiry:null,last:null,batches:{1:[],2:[]}},
     {id:204,name_en:'DEMONEG CREAM',name_ar:'ديمو كريم',pack_parts:1,price:20,pass_through:false,track_stock:true,active:true,onhand:-2,negative:true,has_expiry:false,last:null,batches:{1:[],2:[]}}],
-    sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true}],
+    sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true,short:'DMX'},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true,short:'DMX2'},{id:10003,name:'DMX موزع تجربة',legacy_id:'9003',kind:'warehouse',active:true,short:'ZZ'}],
     locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
     buys:[],backs:[],calls:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
@@ -40,8 +40,10 @@ function fakeBooks(){
     if(p==='/locations')return json(200,db.locs);
     if(p==='/suppliers'){
       const or=sp.get('or'),and=sp.get('and');let rows=db.sups;
+      const sh=sp.get('short');
       if(or){const t=/legacy_id\.eq\.(\d+)/.exec(or)[1];rows=rows.filter(s=>s.legacy_id===t||String(s.id)===t)}
-      else if(and){const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1]);rows=rows.filter(s=>ts.every(t=>s.name.includes(t)))}
+      else if(sh){const t=/^ilike\.(.*)\*$/.exec(sh)[1].toUpperCase();rows=rows.filter(s=>s.short&&s.short.toUpperCase().startsWith(t)).sort((a,b)=>a.short.localeCompare(b.short))}
+      else if(and){const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1].toLowerCase());rows=rows.filter(s=>ts.every(t=>s.name.toLowerCase().includes(t)))}
       return json(200,rows);
     }
     if(p==='/rpc/purchase_item'){const q=String(body.q).trim(),it=/^\d+$/.test(q)&&item(q);
@@ -254,7 +256,12 @@ function fakeBooks(){
     // نفس رقم فاتورة المورد: بيتقال أول ما المورد يتختار، مش بعد ما الفاتورة تتكتب
     await type('T-100');await page.keyboard.press('Enter');await type('9001');
     await msgHas(/تم ادخال فاتورة سابقة لها نفس هذا الرقم \(فاتورتنا PI-1\)/);await focusIs('#puDoc');
-    await page.fill('#puDoc','T-101');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    // المورد بالرمز زي فارما فلاي (SKY، PHAR…): «اختيار المورد» والرمز المطابق أول سطر، وبعده اللي بيبدأ بيه، وبعده اللي في اسمه
+    await page.fill('#puDoc','T-101');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await type('dmx');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="sup"] tbody tr').length===3);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="sup"] tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent).join('|'))),['9001|DMX|مخزن تجربة','9002|DMX2|شركة تجربة','9003|ZZ|DMX موزع تجربة']);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="sup"] thead th',t=>t.map(x=>x.textContent)),['الرقم','الرمز','اسم المورد']);
+    await page.keyboard.press('Enter');await focusIs('#puCode');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
     // صنف عليه رصيد بالسالب: «له ارصدة ذات قيمة سالبة هل تود فى الاستمرار»، «لا» يرجع للكود و«نعم» يكمّل
     await type('204');await pop('ask');
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/الصنف DEMONEG CREAM له ارصدة ذات قيمة سالبة هل تود فى الاستمرار/);
