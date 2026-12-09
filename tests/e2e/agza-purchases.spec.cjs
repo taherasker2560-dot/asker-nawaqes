@@ -293,11 +293,14 @@ function fakeBooks(){
 
     // «مرتجع مشتريات» من القايمة: المخزن، والصلاحية من الموجود فيه (الأقدم الأول)، ومايعدّيش الموجود
     await page.click('.ag-menu-btn:text-is("مشتريات")');await page.click('.ag-item:has-text("مرتجع مشتريات")');
-    await page.waitForSelector('#puLoc option',{state:'attached'});
+    await page.waitForFunction(()=>document.getElementById('puLoc')&&document.getElementById('puLoc').textContent!=='');
     assert.equal(await page.textContent('.sa-title'),'اشعار مرتجع مشتريات');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الصلاحية','الكمية','سعر البيع','خصم أساسي','خصم إضافي','التكلفة','بونص','إجمالي التكلفة']);
-    await focusIs('#puDoc');await type('R-5');await page.keyboard.press('Enter');await type('9001');await focusIs('#puLoc');
+      ['م','الكود','اسم الصنف','الصلاحية','الكمية','سعر البيع','خصم تجارى','خصم إضافي','التكلفة','بونص','إجمالي التكلفة'],'المرتجع: «خصم تجارى» زي فارما فلاي');
+    await focusIs('#puDoc');await type('R-5');await page.keyboard.press('Enter');await type('9001');
+    // «اختيار المخزن» زي فارما فلاي: بيتفتح بعد المورد، المعلّم المخزن الافتراضي، وEnter ياخده
+    await pop('loc');assert.equal(await page.textContent('.sa-pop[data-name="loc"] tbody tr.on td:nth-child(2)'),await page.textContent('#puLoc'));
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-store-1366.png')})}
     await page.keyboard.press('Enter');await focusIs('#puCode');
     await type('203');await msgHas(/مفيش رصيد من DEMOSYRUP 100ML في Main - الرئيسي/);
     await type('201');await pop('exp');
