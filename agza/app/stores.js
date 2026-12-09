@@ -152,7 +152,7 @@
         if (a === 'exit') u.closeWindow();
         else if (a === 'add') openName(null);
         else if (a === 'edit') { if (here()) openName(here()); } else if (a === 'del') remove(); else if (a === 'def') makeDefault(); else if (a === 'exp') expired(); else if (a === 'value') value();
-        else if (a === 'move' && here()) window.AgzaScreens.stocktransfer(u, { from: here().id });
+        else if (a === 'move' && here()) { const id = here().id; ask('متأكد من نقل محتويات هذا المخزن الى مخزن آخر؟', () => window.AgzaScreens.stocktransfer(u, { from: id, all: true })); }
         return;
       }
       const tr = e.target.closest('.st-list tr[data-k]');

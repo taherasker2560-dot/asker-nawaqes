@@ -1080,6 +1080,9 @@ select tst.eq((select string_agg((x ->> 'expiry') || '=' || round((x ->> 'qty'):
               to_char(current_date - 40, 'YYYY-MM') || '=4 | 2030-03=10', 'الصيدلي: صلاحيات الصنف في مخزن الانتظار، والمنتهية كمان');
 select tst.eq((ph.transfer_expiring((select w from mv_t), current_date) #>> '{0,units}')::numeric, 4::numeric, '«اللي صلاحيته أقل من تاريخ»: المنتهي بس');
 select tst.eq(jsonb_array_length(ph.transfer_expiring((select w from mv_t), current_date)), 1, 'سطر واحد');
+select tst.eq((select string_agg((x ->> 'expiry') || '=' || round((x ->> 'units')::numeric), ' | ' order by x ->> 'expiry')
+               from jsonb_array_elements(ph.transfer_store_all((select w from mv_t))) x),
+              to_char(current_date - 40, 'YYYY-MM') || '=4 | 2030-03=10', '«تحويل بضائع المخزن الى آخر»: كل محتويات المخزن بصلاحياتها');
 select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '66666666-0000-0000-0000-000000000001', 'from', (select w from mv_t), 'to', (select m from mv_t),
   'note', 'وصلت الفاتورة', 'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'expiry', '2030-03', 'units', 6, 'memo', 'رف 2')))) ->> 'no') like 'TR-%', true,
   'تحويل 3 علب من الانتظار للرئيسي');

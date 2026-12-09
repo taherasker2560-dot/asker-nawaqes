@@ -177,7 +177,8 @@
         if (then) then();
       }, () => render(), true);
   }
-  function startNew(from) {
+  // then: بعد ما المخزنين يتختاروا (من «بيانات المخازن»: كل المحتويات تنزل سطور)
+  function startNew(from, then) {
     st.draft = fresh();
     st.sel = -1;
     st.cur = null;
@@ -185,7 +186,7 @@
     keep();
     render();
     say('');
-    const toStep = () => pickStore('to', () => { if (started()) reset('اكتب كود الصنف أو اسمه، وEnter'); });
+    const toStep = () => pickStore('to', () => { if (!started()) return; if (then) then(); else reset('اكتب كود الصنف أو اسمه، وEnter'); });
     if (from) toStep(); else pickStore('from', toStep);
   }
   function askNew() {
@@ -356,6 +357,18 @@
     p.key = (e) => (e.key === 'Enter' ? (ok(), true) : false);
     box.focus();
   }
+  // «بيانات المخازن» ← «تحويل بضائع المخزن الى آخر» زي فارما فلاي: كل أصناف المخزن بصلاحياتها بتنزل سطور
+  function loadAll() {
+    if (st.busy || !started()) return;
+    st.busy = true;
+    say('بجيب محتويات ' + storeName(st.draft.from) + '…');
+    rpc('transfer_store_all', { p_from: st.draft.from }).then((rows) => {
+      st.busy = false;
+      if (!mine()) return;
+      if (!(rows || []).length) { reset('مفيش رصيد في ' + storeName(st.draft.from), 'ag-err'); return; }
+      addLoaded(rows, 'كل محتويات ' + storeName(st.draft.from));
+    }).catch((e) => { st.busy = false; if (e.message !== '401') say(e.message, 'ag-err'); });
+  }
   function expiring() {
     const d = new Date(), pad = (n) => (n < 10 ? '0' : '') + n;
     const today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -516,7 +529,7 @@
       render();
       const from = opt && opt.from && store(opt.from) ? opt.from : null;
       if (st.draft.lines.length) say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش' + (from && from !== st.draft.from ? ': احفظهم أو الغيهم الأول' : ''));
-      else if (from) startNew(from);
+      else if (from) startNew(from, opt.all ? loadAll : null);
       else say(started() ? '' : 'اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه');
     }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
   }
