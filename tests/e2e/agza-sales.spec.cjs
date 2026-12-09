@@ -84,6 +84,9 @@ function fakeBooks(){
         return json(400,{message:`العميل ${c.name} هيعدّي حده: الحد ${c.credit_limit} وعليه ${c.balance} والفاتورة دي ${credit/100}`,code:'23514'});
       db.sales.push(s);
       return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,repeat:false})}
+    // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل
+    if(p==='/rpc/sales_follow'){db.follow=body.p;return json(200,{from:body.p.from,to:body.p.to,n:1,rows:[{kind:'sale',id:91,no:'S-2031-000091',legacy_no:null,at:'2031-01-02T10:00:00+02:00',total:40,paid:15,on_credit:25}]})}
+    if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
     if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
       for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
       db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:tot/100,repeat:false})}
@@ -265,6 +268,21 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل تجربة');
     assert.match(await page.textContent('.sa-pop[data-name="credit"] .sa-err'),/هيعدّي الحد/);
     assert.equal(await page.textContent('[data-before]'),'95.00');assert.equal(await page.textContent('[data-after]'),'105.00');
+    // زي شباك فارما فلاي: «قيمة المبيعات» و«اقصى قيمة لكل عملية بيع»، وزرارين متابعة العميل بيفتحوا فوقه والفاتورة زي ما هي
+    assert.equal(await page.textContent('[data-gross]'),'10.00');assert.equal(await page.textContent('[data-max]'),'مفيش حد');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sale-credit-1366.png')});
+    await page.click('[data-cfollow]');await pop('cfollow');
+    await page.waitForSelector('.sa-pop[data-name="cfollow"] .cd-rtable');
+    assert.equal(await page.$eval('.sa-pop[data-name="cfollow"] tbody tr',r=>[...r.cells].map(c=>c.textContent.trim()).join(' | ')),'آجل | S-2031-000091 | 2031-01-02 10:00 | 40.00 | 15.00 | 25.00');
+    assert.equal(db.follow.customer_id,7);assert.equal(db.follow.kind,'all');
+    await page.keyboard.press('Escape');
+    await page.click('[data-cpays]');await pop('cpays');
+    await page.waitForSelector('.sa-pop[data-name="cpays"] .cd-rtable');
+    assert.equal(await page.$$eval('.sa-pop[data-name="cpays"] tbody tr',r=>r.length),1,'المدفوعات بس');
+    assert.equal(await page.$eval('.sa-pop[data-name="cpays"] tbody tr',r=>[...r.cells].map(c=>c.textContent.trim()).join(' | ')),'2031-01-02 | RC-1 | تحصيل · نقدي | 15.00 | 95.00');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop').length===1&&document.querySelector('.sa-pop[data-name="credit"]'));
+    await page.focus('[data-paid]');
     await page.keyboard.press('Enter');await page.keyboard.press('Enter');   // من المدفوع لـ«حفظ»، وبعدين حفظ
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/هيعدّي حده/);
     await page.keyboard.press('KeyY');await noPop();
