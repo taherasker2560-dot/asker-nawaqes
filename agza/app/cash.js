@@ -255,7 +255,11 @@
       const c = amount(counted.value), l = amount(left.value) || 0;
       if (c === null || isNaN(c)) { flash('اكتب «قيمة المبيعات»: المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
       if (isNaN(l) || l > c) { flash('«المبلغ الذى سيبقى بالخزينة» لازم من صفر لحد اللي اتعد', true); left.focus(); return; }
-      ask('اتمام الجرد: اتعد ' + money(c) + (l ? '، ويفضل بالخزينة ' + money(l) : '') + '، و«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l) + '؟', () => {
+      // سؤال فارما فلاي: «متأكد من اتمام عملية الجرد؟» و«المبلغ الذى تم عده» و(للمالك والمدير) العجز أو الزيادة بخزينة النقدية
+      const ex = big && st.info && st.info.expected != null ? r2(c - Number(st.info.expected)) : null;
+      ask('متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: ' + money(c) + (l ? '\nالمبلغ الذى سيبقى بالخزينة: ' + money(l) : '') +
+        (ex === null ? '' : '\n' + (ex < 0 ? 'العجز' : ex > 0 ? 'الزيادة' : 'لا عجز ولا زيادة') + ' بخزينة النقدية: ( ' + money(Math.abs(ex)) + ' )') +
+        '\n«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l), () => {
         st.busy = true;
         rpc('cash_handover', { p: { counted: c, left: l, client_uuid: st.uuid } }).then((r) => {
           st.busy = false;
@@ -370,7 +374,8 @@
       else if (a === 'fix') fix();
       else if (a === 'hand') openHandover(ui);
       else if (a === 'more') load(true);
-      else if (a === 'print') printEl($q('.cs'));
+      // «طباعة كشف» زي فارما فلاي: إيصال الوردية المختارة، والشغالة لأ
+      else if (a === 'print') { const r = cur(); if (r && r.open) flash('يجب اقفال هذه الوردية قبل طباعتها', true); else if (r) shiftDetail(r, true); }
       else if (a === 'drawer') flash('فتح درج الفلوس محتاج درج متوصل بالجهاز، ولسه مفيش درج متوصل', true);
     });
     keyFor = (e) => {
@@ -396,7 +401,7 @@
     nBox.focus();
     nBox.select();
   }
-  function shiftDetail(r) {
+  function shiftDetail(r, andPrint) {
     const p = popup('detail', 'تفاصيل الوردية ' + r.no, '<p class="sa-count">بحسب…</p>', true);
     rpc('shift_detail', { p_shift: r.id }).then((d) => {
       if (pops.indexOf(p) < 0) return;
@@ -419,6 +424,7 @@
         '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
       p.q('[data-print]').onclick = () => printEl(p.w);
       p.q('[data-close]').focus();
+      if (andPrint) printEl(p.w);
     }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
   }
 
