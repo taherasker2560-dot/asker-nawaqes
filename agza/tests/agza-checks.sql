@@ -223,6 +223,30 @@ select tst.eq((ph.save_purchase_return(jsonb_build_object('client_uuid', '444444
 select tst.eq((select reason from ph.purchase_returns where client_uuid = '44444444-0000-0000-0000-000000000002'), 'expiry', 'وسببه «صلاحية» لوحده');
 select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select id from ph.suppliers where legacy_id = '9001')),
   200::numeric, 'حساب المورد: 190 + 85 − 45 − 30');
+-- «بحث» في الشرا والمرتجع زي فارما فلاي: بالكود بالظبط، وبعدين جزء منه، وفاضي = آخر الفواتير؛ والفاتورة بسطورها للطباعة
+select tst.eq((select concat_ws(' / ', f ->> 'how', jsonb_array_length(f -> 'rows'), f #>> '{rows,0,supplier}', f #>> '{rows,0,value}')
+  from ph.purchase_find('{"q":" t-1 "}') f), 'exact / 1 / مورد تجربة / 230.00', 'بحث بكود الفاتورة بالظبط (حروف صغيرة ومسافات عادي)');
+select tst.eq((select concat_ws(' / ', f ->> 'how', jsonb_array_length(f -> 'rows')) from ph.purchase_find('{"q":"T-"}') f), 'part / 2', 'مفيش بالظبط: اللي فيها جزء من الكود');
+select tst.eq((select concat_ws(' / ', f ->> 'how', jsonb_array_length(f -> 'rows')) from ph.purchase_find('{"q":"T_%"}') f), 'none / 0', '% و_ حروف عادية مش أي حاجة');
+select tst.eq((ph.purchase_find('{}') ->> 'how'), 'last', 'من غير كود: آخر الفواتير');
+select tst.eq((select concat_ws(' / ', v ->> 'code', v ->> 'total', v ->> 'adjust', jsonb_array_length(v -> 'lines'), v ->> 'return_no', v ->> 'supplier')
+  from ph.purchase_view('purchase', (select id from ph.purchase_invoices where client_uuid = '33333333-0000-0000-0000-000000000001')) v),
+  'T-1 / 230.00 / -10.50 / 3 / ~T-1 / مورد تجربة', 'الفاتورة المحفوظة بسطورها وفرقها وإشعارها');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'code', x ->> 'packs', x ->> 'disc', x ->> 'cost', x ->> 'returned'), ' ' order by o)
+  from jsonb_array_elements(ph.purchase_view('purchase', (select id from ph.purchase_invoices where client_uuid = '33333333-0000-0000-0000-000000000001')) -> 'lines')
+       with ordinality as t(x, o)),
+  '500:2.00:32.5000:20.250:false 600:4.00:20.0000:40.000:false 600:1.00:20.0000:40.000:true', 'السطور بالخصم الفعلي والتكلفة، وسطر الإشعار متعلّم');
+select tst.eq((select concat_ws(' / ', f ->> 'how', jsonb_array_length(f -> 'rows'), f #>> '{rows,0,value}')
+  from ph.purchase_find('{"kind":"purchase_return","q":"R-1"}') f), 'exact / 1 / 45.00', 'بحث اشعار المرتجع برقمه');
+select tst.eq((select concat_ws(' / ', v ->> 'total', v #>> '{lines,0,packs}', v #>> '{lines,0,disc}')
+  from ph.purchase_view('purchase_return', (select id from ph.purchase_returns where client_uuid = '44444444-0000-0000-0000-000000000001')) v),
+  '45.00 / 2.00 / 25.0000', 'الاشعار بسطره: علبتين بخصم 25');
+select tst.eq(ph.purchase_view('purchase', -1), null::jsonb, 'فاتورة مش موجودة = فاضي');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.purchase_find('{"q":"T-1"}') ->> 'how'), 'exact', 'الصيدلي بيدوّر في فواتير الشرا');
+select tst.fails($$select ph.purchase_find('{"kind":"purchase_return"}')$$, 'مش مسموح', 'والمرتجع للمالك والمدير بس');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.purchase_view('purchase', 1)$$, 'مش مسموح', 'الكاشير مايشوفش فواتير الشرا');
 reset role;
 
 -- كروت الموردين والعملاء (المرحلة 3)

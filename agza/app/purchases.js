@@ -5,7 +5,7 @@
    في المرتجع: الكود ← «اختيار تاريخ الصلاحية» من الموجود في المخزن ← الكمية ← الخصم… التكلفة = السعر × (1 − الخصم) × (1 − الإضافي).
    المفاتيح وخانة الكود فاضية: + نفس الصنف اللي فات، − إشعار (يرجع السطر للمورد على نفس الفاتورة، والسطر بيتعلّم)، Delete حذف سطر،
    I سعر الصنف (السعر الجديد بيتكتب في الكارت مع الفاتورة)، U جرد الصنف، Esc «انهاء» (اجمالي قيمة الفاتورة: حفظ / عدم الحفظ / رجوع)،
-   Shift+X إلغاء الفاتورة. دبل كليك على سطر = تعديله. الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
+   Shift+X إلغاء الفاتورة، F3 «بحث» عن فاتورة محفوظة بكودها (وتتفتح بسطورها و«طباعة الفاتورة»). دبل كليك على سطر = تعديله. الفاتورة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي.
    الحفظ: ph.save_purchase / ph.save_purchase_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). */
 (function () {
   'use strict';
@@ -130,7 +130,7 @@
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
       '<div class="sa-keys">' + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار (يرجع على الفاتورة)') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
-        k('U', 'U', 'جرد الصنف') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + '</div>' +
+        k('U', 'U', 'جرد الصنف') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
   function open(k) {
@@ -306,7 +306,7 @@
     }
     const k = e.target.closest('[data-key]');
     if (k) {
-      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, sup: () => openSuppliers('') }[k.getAttribute('data-key')];
+      const f = { plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countSoon, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers('') }[k.getAttribute('data-key')];
       if (f) f();
       return;
     }
@@ -452,6 +452,92 @@
     run();
     input.focus();
     return p;
+  }
+
+  // ------------------------------------------------------------------ «بحث» عن فاتورة محفوظة (F3) زي فارما فلاي
+  // كود الفاتورة + Enter: لو فاتورة واحدة بالكود ده بالظبط بتتفتح على طول، ولو أكتر قايمة «رقم الفاتورة / المورد / التاريخ / القيمة»
+  // (frmPurchaseInvoiceResult)، ولو مفيش بالظبط اللي فيها جزء من الكود. الكود فاضي = آخر الفواتير.
+  function openFind() {
+    const back = kind === 'back', doc = back ? 'purchase_return' : 'purchase';
+    let list = [], at = 0, seq = 0, lastQ = null;
+    const p = popup('find', back ? 'بحث عن اشعار مرتجع مشتريات' : 'بحث عن فاتورة مشتريات',
+      '<div class="sa-line"><label for="puFindQ">' + (back ? 'رقم الاشعار' : 'كود الفاتورة') + '</label><input id="puFindQ" type="text" dir="ltr" autocomplete="off" spellcheck="false"></div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>' + (back ? 'رقم الاشعار' : 'رقم الفاتورة') + '</th><th>اسم المورد</th><th>التاريخ</th><th>القيمة</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-foot"><span>اكتب الكود + Enter · الأسهم تختار · Enter يفتحها · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const input = p.q('#puFindQ'), body = p.q('tbody'), count = p.q('.sa-count');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    const take = (i) => { const r = list[i]; if (r) openView(doc, r.id); };
+    const run = () => {
+      const q = input.value.trim(), my = ++seq;
+      lastQ = q;
+      count.textContent = 'بيدوّر…';
+      ui.call('/rpc/purchase_find', { method: 'POST', body: { p: { kind: doc, q: q } } }).then((r) => {
+        if (my !== seq || pops.indexOf(p) < 0) return;
+        list = (r && r.rows) || []; at = 0;
+        const how = r && r.how;
+        count.textContent = how === 'none' ? (back ? 'لا يوجد اشعار مرتجع له الكود المدخل' : 'لا توجد فاتورة مشتريات لها الكود المدخل')
+          : how === 'part' ? 'مفيش بالكود ده بالظبط: دي اللي فيها «' + q + '» (' + list.length + ')'
+          : how === 'last' ? 'آخر ' + (back ? 'الاشعارات' : 'الفواتير') + ' (' + list.length + ')' : 'عدد النتايج: ' + list.length;
+        count.classList.toggle('ag-err', how === 'none');
+        body.innerHTML = list.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.code) + '</td><td dir="auto">' + esc(x.supplier) + '</td>' +
+          '<td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + n2(cents(x.value)) + '</td></tr>').join('');
+        mark();
+        if (how === 'exact' && list.length === 1) take(0);   // زي فارما فلاي: الكود لفاتورة واحدة بيفتحها على طول
+      }).catch((e) => { if (my === seq) { count.textContent = e.message; count.classList.add('ag-err'); } });
+    };
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); input.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.key = (c) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      if (step) { at = clamp(at + step, 0, Math.max(0, list.length - 1)); mark(); return true; }
+      if (c === 'Enter') { if (input.value.trim() !== lastQ) run(); else take(at); return true; }
+      return false;
+    };
+    run();
+    input.focus();
+    return p;
+  }
+  // الفاتورة المحفوظة بسطورها، و«طباعة الفاتورة» (Ctrl+P أو الزرار)
+  async function openView(doc, id) {
+    let v = null;
+    try { v = await ui.call('/rpc/purchase_view', { method: 'POST', body: { p_kind: doc, p_id: id } }); } catch (e) { flash(e.message, true); return; }
+    if (!v || !isMine()) { if (!v) flash('الفاتورة دي مش موجودة', true); return; }
+    const back = v.kind === 'purchase_return', title = (back ? 'اشعار مرتجع مشتريات رقم ' : 'فاتورة مشتريات رقم ') + v.code;
+    const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
+      : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع', 'الخصم', 'التكلفة', 'تاريخ الصلاحية', 'بونص', 'إجمالي التكلفة'];
+    const lines = v.lines || [];
+    const rowsHtml = lines.map((l, i) => '<tr' + (l.returned ? ' class="pu-vback"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td>' +
+      '<td class="pu-vname">' + esc(l.name) + (l.returned ? ' <b class="pu-back">إشعار</b>' : '') + '</td>' +
+      (back ? '<td>' + esc(mmyy(l.expiry)) + '</td><td>' + esc(qtyText(l.units, l.parts, l.unit_name)) + '</td><td>' + n2(cents(l.price)) + '</td><td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td>'
+        : '<td>' + esc(String(Number(l.packs))) + '</td><td>' + n2(cents(l.price)) + '</td><td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td><td>' + n3(l.cost) + '</td>' +
+          '<td>' + esc(mmyy(l.expiry)) + '</td><td>' + esc(Number(l.bonus) ? String(Number(l.bonus)) : '') + '</td>') +
+      '<td>' + n2(cents(l.total)) + '</td></tr>').join('');
+    const linesC = lines.reduce((s, l) => s + cents(l.total), 0), adj = cents(v.adjust);
+    const info = [['المورد', v.supplier + (v.supplier_no ? ' (' + v.supplier_no + ')' : '')], [back ? 'رقم الاشعار' : 'رقم الفاتورة', v.code, 1], ['التاريخ', dmy(v.day), 1],
+      ['رقمنا', v.our_no || '', 1], ['المخزن', v.location || ''], ['بواسطة', v.by || ''], ['وقت الإدخال', v.at ? dmy(v.at.slice(0, 10)) + ' ' + v.at.slice(11) : '', 1],
+      ['الحالة', v.settled ? 'مسددة' : 'غير مسددة'], back && v.purchase_no ? ['على فاتورة', v.purchase_no, 1] : null, !back && v.return_no ? ['اشعار المرتجع', v.return_no, 1] : null,
+      v.note ? ['ملاحظات', v.note] : null].filter(Boolean);
+    const sums = [['مجموع السطور', n2(linesC)], adj ? [adj < 0 ? 'خصم على الفاتورة' : 'تكاليف على الفاتورة', n2(adj)] : null,
+      [back ? 'اجمالي الاشعار' : 'اجمالي الفاتورة', n2(cents(v.total))]].filter(Boolean);
+    const sheet = '<div class="pu-view"><h3 class="pu-vh">' + esc(title) + '</h3>' +
+      '<dl class="pu-vinfo">' + info.map((x) => '<div><dt>' + x[0] + '</dt><dd dir="' + (x[2] ? 'ltr' : 'auto') + '">' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
+      '<div class="sa-list pu-vlist"><table class="pu-vtab"><thead><tr>' + heads.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+      '<dl class="pu-vsum">' + sums.map((x) => '<div><dt>' + x[0] + '</dt><dd dir="ltr">' + x[1] + '</dd></div>').join('') + '</dl></div>';
+    const p = popup('pview', title, sheet +
+      '<div class="sa-acts cd-noprint"><button type="button" class="it-btn sa-ok" data-print>طباعة الفاتورة (Ctrl+P)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    p.w.classList.add('pu-vpop');
+    p.print = () => {
+      const name = (document.getElementById('pharmacyName') || {}).textContent || '';
+      const paper = document.createElement('div');
+      paper.className = 'pu-sheet';
+      paper.innerHTML = (name ? '<h2>' + esc(name) + '</h2>' : '') + p.q('.pu-view').innerHTML;
+      ui.body().appendChild(paper);
+      document.body.classList.add('cd-printing');
+      paper.classList.add('cd-print');
+      try { window.print(); } finally { document.body.classList.remove('cd-printing'); paper.remove(); }
+    };
+    p.q('[data-print]').onclick = () => p.print();
+    p.q('[data-print]').focus();
   }
 
   // ------------------------------------------------------------------ «بحث عن صنف»: بداية الاسم، وF3 وسط الاسم
@@ -835,10 +921,11 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (c === 'Ctrl+KeyP') {                                                  // فاتورة المشتريات مفتوحة: مفيش فتح تاني (والطباعة لأ)
       stop();
-      if (pops.length) return;
+      if (pops.length) { if (top().print) top().print(); return; }           // الفاتورة المحفوظة مفتوحة: Ctrl+P يطبعها
       if (kind === 'back') open('buy'); else home();                         // من المرتجع: فاتورة المشتريات (والاشعار بيفضل محفوظ)
       return;
     }
+    if (c === 'F3' && !pops.length) { stop(); openFind(); return; }   // «بحث» عن فاتورة محفوظة (Ctrl+F في أجزا = متابعة الخزينة زي فارما فلاي)
     const p = top();
     if (p) {
       if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
