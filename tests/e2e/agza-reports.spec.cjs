@@ -80,8 +80,16 @@ function fakeBooks(){
     const go=await page.locator('[data-act="show"]').boundingBox();
     assert.ok(go.y+go.height<=768,'«عرض التقرير» باين على 1366×768');
     if(shots)await page.screenshot({path:path.join(shots,'agza-reports-form-1366.png')});
-    await page.keyboard.press('Enter').catch(()=>{});
-    if(!(await page.$('.rg')))await page.click('[data-act="show"]');
+    // نصوص فارما فلاي لما مفيش اختيار
+    await page.uncheck('#rpSales');await page.uncheck('#rpReturns');await page.click('[data-act="show"]');
+    await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لم يتم اختيار نوع التقرير اذا كان مبيعات او مرتجعات');
+    await page.check('#rpSales');await page.check('#rpReturns');
+    for(const c of ['#rpCash','#rpDeliv','#rpCredit'])await page.uncheck(c);
+    await page.click('[data-act="show"]');
+    await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لم يتم اختيار نوع المبيعات');
+    for(const c of ['#rpCash','#rpDeliv','#rpCredit'])await page.check(c);
+    assert.equal(db.calls.length,0,'مفيش طلب اتبعت');
+    await page.focus('#rpCredit');await page.keyboard.press('Enter');   // Enter في الشاشة = «عرض التقرير»
     await count('Showing 4 out of 4');
     assert.deepEqual(db.calls[0],['sales',{p:{from:'2031-01-15',to:'2031-01-15',from_time:'00:00',to_time:'23:59',cash:true,delivery:true,credit:true,
       sales:true,returns:true,paid:true,unpaid:true,by:'ticket',customer_id:7}}]);
@@ -113,8 +121,25 @@ function fakeBooks(){
     // فلتر متقدم، و Esc بيقفل الفلتر بس
     await act('filter');await page.keyboard.press('Escape');
     assert.equal(await page.$('.sa-pop'),null);assert.ok(await page.$('.rg'));
-    await act('filter');await page.selectOption('#rfCol','total');await page.selectOption('#rfOp','gt');await page.fill('#rfVal','100');await page.keyboard.press('Enter');
+    await act('filter');
+    assert.deepEqual(await page.$$eval('#rfOp option',o=>o.map(x=>x.textContent)),['يساوى','من … الى','أكبر من','أكبر من أو يساوى','أصغر من','أصغر من أو يساوى','يحتوى على'],'شروط فارما فلاي الست');
+    await page.selectOption('#rfCol','total');await page.selectOption('#rfOp','gt');await page.fill('#rfVal','100');await page.keyboard.press('Enter');
     await count('Showing 2 out of 4');
+    await act('reset');
+    // أكبر من أو يساوى، ومن … الى (القيمتين لازم)، والقيمة لازم من نوع العمود
+    await act('filter');await page.selectOption('#rfCol','total');await page.selectOption('#rfOp','ge');await page.fill('#rfVal','363');await page.keyboard.press('Enter');
+    await count('Showing 2 out of 4');await act('reset');
+    await act('filter');await page.selectOption('#rfCol','total');await page.selectOption('#rfOp','lt');await page.fill('#rfVal','كلام');await page.keyboard.press('Enter');
+    assert.equal(await page.textContent('.rf-err'),'يجب ادخال قيمة من نفس نوع العمود المراد المقارنة به');
+    await page.selectOption('#rfOp','between');assert.equal(await page.isVisible('#rfVal2'),true);
+    await page.fill('#rfVal','0');await page.click('[data-g="filtergo"]');
+    assert.equal(await page.textContent('.rf-err'),'Please supply 2 values');
+    await page.fill('#rfVal2','400');await page.keyboard.press('Enter');
+    await count('Showing 2 out of 4');await act('reset');
+    // عمود تاريخ: بالتاريخ زي ما بيتكتب (يوم/شهر/سنة)
+    await act('filter');await page.selectOption('#rfCol','day');await page.selectOption('#rfOp','le');await page.fill('#rfVal','14/01/2031');await page.keyboard.press('Enter');
+    await count('Showing 0 out of 4');
+    assert.equal(await page.textContent('.rg-none'),'لم يثمر البحث عن وجود نتائج');
     await act('reset');
     // تجميع المكرر على «نوعية البيع»
     await page.click('.rg-table tbody tr:nth-child(1) td[data-col="2"]');await act('group');
@@ -162,6 +187,7 @@ function fakeBooks(){
     // المخزون (F7)
     await page.keyboard.press('F7');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
+    assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة حسب اخر فواتير للمشتريات - \d{2}\/\d{2}\/\d{4}$/,'عنوان فارما فلاي');
 
     // أرباح المبيعات (Shift+F3) وحركة الأصناف (Shift+F4)
     await page.keyboard.press('Shift+F3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
@@ -175,6 +201,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelectorAll('#rpSup option').length>1);
     await page.selectOption('#rpSup','3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1)[1].p,{from:'2031-01-15',to:'2031-01-15',unpaid:true,paid:false,by:'invoice',supplier_id:3});
+    assert.equal(await page.textContent('.rg-sub'),'تقرير مشتريات من 15/01/2031 الى 15/01/2031 - الغير مسددة - المورد: مورد تجربة');
 
     // الإيرادات والمصروفات: من أول الشهر
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المصروفات والإيرادات');
@@ -201,6 +228,8 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لا توجد نتائج بهذا التقرير');
     assert.equal(await page.$('.rg'),null);assert.equal(await page.isDisabled('[data-act="show"]'),false);
     await page.fill('#rpDay','2030-12-31');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(await page.textContent('.rg-sub'),'تقرير المخزون في 31/12/2030 الساعة 23:59');
+    assert.ok((await heads()).includes('القيمة سعر جمهور'),'اسم عمود فارما فلاي');
     assert.deepEqual(db.calls.at(-1),['stock_at',{p:{day:'2030-12-31',time:'23:59'}}]);
     await act('back');await page.click('[data-act="exit"]');
 

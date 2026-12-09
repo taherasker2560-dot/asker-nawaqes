@@ -19,7 +19,8 @@ function fakeBooks(){
     {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,pass_through:false,track_stock:true,active:true,onhand:15,has_expiry:true,
       last:{day:'2026-11-20',supplier_id:10001,supplier:'مخزن تجربة',same_supplier:true,price:30,packs:5,bonus:1,pack_cost:22.5,disc:25},
       batches:{1:[{batch_id:11,expiry:'2027-03-28',qty:6},{batch_id:12,expiry:'2028-01-28',qty:9}],2:[]}},
-    {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,pass_through:false,track_stock:true,active:true,onhand:0,has_expiry:null,last:null,batches:{1:[],2:[]}}],
+    {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,pass_through:false,track_stock:true,active:true,onhand:0,has_expiry:null,last:null,batches:{1:[],2:[]}},
+    {id:204,name_en:'DEMONEG CREAM',name_ar:'ديمو كريم',pack_parts:1,price:20,pass_through:false,track_stock:true,active:true,onhand:-2,negative:true,has_expiry:false,last:null,batches:{1:[],2:[]}}],
     sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true}],
     locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
     buys:[],backs:[],calls:[]};
@@ -46,7 +47,13 @@ function fakeBooks(){
     if(p==='/rpc/purchase_item'){const q=String(body.q).trim(),it=/^\d+$/.test(q)&&item(q);
       if(!it)return json(200,null);
       return json(200,{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',price:it.price,active:it.active,track_stock:it.track_stock,
-        pass_through:it.pass_through,onhand:it.onhand,has_expiry:it.has_expiry,last:it.last,batches:it.batches[body.p_location||1]||[]})}
+        pass_through:it.pass_through,onhand:it.onhand,has_expiry:it.has_expiry,last:it.last,batches:it.batches[body.p_location||1]||[],
+        supplier:it.id===201?'مخزن تجربة':null,negative:!!it.negative})}
+    // رقم فاتورة المورد اتدخل قبل كده؟ (ph.purchase_doc_used)
+    if(p==='/rpc/purchase_doc_used'){const i=db.buys.findIndex(b=>b.supplier_id===body.p_supplier&&b.supplier_doc_no===String(body.p_doc).trim());return json(200,i<0?null:'PI-'+(i+1))}
+    // «تصفية مشتريات» اللي بتتفتح بعد «هل تود سداد هذه الفاتورة؟»
+    if(p==='/rpc/cash_accounts_list')return json(200,[{id:1,name:'الخزنة',tab:'safe',active:true}]);
+    if(p==='/rpc/supplier_unsettled')return json(200,{balance:95,rows:db.buys.map((b,i)=>({doc_type:'purchase',doc_id:i+1,no:b.supplier_doc_no,day:b.invoice_date,value:b.net_total,total:b.net_total}))});
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
@@ -111,6 +118,8 @@ function fakeBooks(){
     // السطر جوه الجدول: الكود ← الكمية (1 جاهزة) ← الخصم جاهز من آخر شرا (25) ← الصلاحية 052028 ← سطر جديد
     await type('201');await step('qty');
     assert.match(await page.textContent('.sa-info'),/آخر شرا 20\/11\/2026 من مخزن تجربة بخصم 25%/);
+    assert.match(await page.textContent('.sa-info'),/سعر البيع 30\.00/,'زي مربع فارما فلاي: سعر البيع');
+    assert.match(await page.textContent('.sa-info'),/المورد الاساسى مخزن تجربة/,'والمورد الأساسي');
     await type('2');await step('d1');
     assert.equal(await page.inputValue('.sa-entry input[data-s="d1"]'),'25');
     assert.equal(await page.isDisabled('.sa-entry input[data-s="d2"]'),true,'الخصم الإضافي مقفول لحد ما عنوانه يتداس');
@@ -173,10 +182,35 @@ function fakeBooks(){
     assert.equal(s.supplier_id,10001);assert.equal(s.supplier_doc_no,'T-100');assert.equal(s.invoice_date,cairoDay());assert.equal(s.net_total,95);assert.equal(s.note,'ملاحظة تجربة');
     assert.deepEqual(s.lines.map(l=>[l.item_id,l.packs,l.bonus,l.disc,l.disc2,l.expiry,l.price,!!l.set_price,!!l.returned]),[
       [201,2,0,25,0,'2028-05-28',30,false,false],[203,3,1,10,0,'2030-12-28',12,true,false],[201,1,0,25,0,s.lines[2].expiry,30,false,true]]);
+    // زي فارما فلاي: «هل تود سداد هذه الفاتورة؟» (المؤشر على «لا»)
+    await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/هل تود سداد هذه الفاتورة؟/);
+    await page.keyboard.press('Enter');await noPop();
     await nRows(0);assert.equal(await page.inputValue('#puDoc'),'');await focusIs('#puDoc');
 
     // الشكل على 1366: مفيش سكرول بالعرض، والأزرار جوه الشاشة
     [side,below]=await fits();assert.ok(side<=1,'بعد الحفظ: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'بعد الحفظ: الأزرار جوه الشاشة: '+below);
+
+    // نفس رقم فاتورة المورد: بيتقال أول ما المورد يتختار، مش بعد ما الفاتورة تتكتب
+    await type('T-100');await page.keyboard.press('Enter');await type('9001');
+    await msgHas(/تم ادخال فاتورة سابقة لها نفس هذا الرقم \(فاتورتنا PI-1\)/);await focusIs('#puDoc');
+    await page.fill('#puDoc','T-101');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    // صنف عليه رصيد بالسالب: «له ارصدة ذات قيمة سالبة هل تود فى الاستمرار»، «لا» يرجع للكود و«نعم» يكمّل
+    await type('204');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/الصنف DEMONEG CREAM له ارصدة ذات قيمة سالبة هل تود فى الاستمرار/);
+    await page.keyboard.press('KeyN');await noPop();await focusIs('#puCode');
+    await type('204');await pop('ask');await page.keyboard.press('Enter');await step('qty');
+    for(let i=0;i<5&&(await page.$$('.sa-rows tr')).length<1;i++){await page.keyboard.press('Enter');await page.waitForTimeout(150)}
+    await nRows(1);
+    // «انهاء» ← حفظ ← «هل تود سداد هذه الفاتورة؟» نعم ← «تصفية مشتريات» والمورد والفاتورة دي متعلّم عليها
+    await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-2/);
+    await pop('ask');await page.keyboard.press('KeyY');
+    await page.waitForSelector('.ag-win[data-kind="cash-supplier"] #cpRows tr.sel');
+    assert.match(await page.textContent('#cpWho'),/مخزن تجربة/);
+    assert.deepEqual(await page.$$eval('#cpRows tr.sel td:nth-child(2)',t=>t.map(x=>x.textContent)),['T-101'],'الفاتورة اللي اتحفظت بس متعلّم عليها');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-pay-1366.png')})}
+    await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');   // «متأكد من الخروج وعدم الحفظ؟»
+    await page.waitForFunction(()=>!document.querySelector('.ag-win[data-kind="cash-supplier"]'));
 
     // «مرتجع مشتريات» من القايمة: المخزن، والصلاحية من الموجود فيه (الأقدم الأول)، ومايعدّيش الموجود
     await page.click('.ag-menu-btn:text-is("مشتريات")');await page.click('.ag-item:has-text("مرتجع مشتريات")');

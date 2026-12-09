@@ -223,7 +223,10 @@
     const box = $q('.sa-info'), l = entry ? entry.l : draft().lines[chosen()];
     if (!l) { box.innerHTML = '<p class="ag-muted">' + (draft().sup ? 'اكتب كود الصنف أو اسمه في خانة الكود، وEnter.' : 'ابدأ برقم الفاتورة والتاريخ والمورد، وبعدين الأصناف.') + '</p>'; return; }
     const facts = ['<span>الموجود <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>',
-      '<span>له تاريخ <b>' + (l.hasX === true ? 'نعم' : l.hasX === false ? 'لا' : 'مش معروف') + '</b></span>', '<span>الأجزاء <b>' + esc(l.parts) + '</b></span>'];
+      '<span>له تاريخ <b>' + (l.hasX === true ? 'نعم' : l.hasX === false ? 'لا' : 'مش معروف') + '</b></span>', '<span>الأجزاء <b>' + esc(l.parts) + '</b></span>',
+      // زي مربع فارما فلاي: «سعر البيع» (اللي في الكارت) و«المورد الاساسى»
+      '<span>سعر البيع <b dir="ltr">' + (l.cardPrice == null ? '—' : n2(cents(l.cardPrice))) + '</b></span>',
+      '<span>المورد الاساسى <b dir="auto">' + (l.sup ? esc(l.sup) : '—') + '</b></span>'];
     const z = l.last;
     if (z) facts.push('<span>آخر شرا <b dir="ltr">' + dmy(z.day) + '</b> من <b>' + esc(z.supplier) + '</b> بخصم <b dir="ltr">' + pct(z.disc) + '%</b>' +
       (Number(z.bonus) ? ' وبونص <b dir="ltr">' + esc(z.bonus) + '</b> على <b dir="ltr">' + esc(z.packs) + '</b>' : '') + '</span>');
@@ -391,6 +394,18 @@
     render();
     if (kind === 'back') { const l = $q('#puLoc'); if (l) { l.focus(); return; } }
     entry = null; renderEntry(); focusSel(codeBox());
+    docCheck(d);
+  }
+  // رقم فاتورة المورد اتدخل قبل كده؟ بيتقال أول ما المورد يتختار زي فارما فلاي، مش بعد ما الفاتورة كلها تتكتب.
+  // (فارما فلاي بعدها بيسأل «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»؛ الدفتر بيرفض التكرار عشان الفاتورة ماتتدخلش مرتين)
+  async function docCheck(d) {
+    const box = $q('#puDoc'), doc = (box ? box.value : d.doc || '').trim();
+    if (kind !== 'buy' || !d.sup || !doc) return;
+    let no = null;
+    try { no = await ui.call('/rpc/purchase_doc_used', { method: 'POST', body: { p_supplier: d.sup.id, p_doc: doc } }); } catch (e) { return; }
+    if (!no || d !== draft() || !isMine() || ($q('#puDoc') || {}).value.trim() !== doc) return;
+    flash('تم ادخال فاتورة سابقة لها نفس هذا الرقم (فاتورتنا ' + no + ')', true);
+    focusSel($q('#puDoc'));
   }
   // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو فاضي يفتح «اختيار المورد»
   async function supEnter() {
@@ -509,7 +524,7 @@
     return {
       id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), unit: it.unit_name || 'شريط',
       price: it.price == null ? 0 : Number(it.price), cardPrice: it.price == null ? null : Number(it.price), setPrice: false,
-      onhand: Number(it.onhand || 0), hasX: it.has_expiry === true ? true : it.has_expiry === false ? false : null, last: z,
+      sup: it.supplier || '', onhand: Number(it.onhand || 0), hasX: it.has_expiry === true ? true : it.has_expiry === false ? false : null, last: z,
       packs: 1, bonus: 0, d1: z ? Number(z.disc) || 0 : 0, d2: 0, x: null, back: false,
       batches: (it.batches || []).map((b) => ({ id: b.batch_id, x: b.expiry || null, q: Number(b.qty) || 0 })), batch: null
     };
@@ -553,8 +568,10 @@
       openBatch(l, () => start(l));
       return;
     }
-    if (l.cardPrice == null) { openPrice(l, () => start(l)); return; }
-    start(l);
+    const go = () => { if (l.cardPrice == null) openPrice(l, () => start(l)); else start(l); };
+    // زي فارما فلاي: صنف عليه رصيد بالسالب بيسأل الأول
+    if (it.negative) { ask('الصنف ' + it.name_en + ' له ارصدة ذات قيمة سالبة هل تود فى الاستمرار', go, home, true); return; }
+    go();
   }
   function start(l, at) {
     entry = { l, step: 'qty', at: at == null ? -1 : at };
@@ -786,6 +803,12 @@
     const what = (k === 'buy' ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(cents(r && r.total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : ''));
     focusSel($q('#puDoc'));
+    // زي فارما فلاي: «هل تود سداد هذه الفاتورة؟» ← «تصفية مشتريات» والمورد والفاتورة دي متعلّم عليها (السداد للمالك والمدير)
+    const pay = window.AgzaScreens.paysupplier;
+    if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
+      const sup = d.sup;
+      ask('هل تود سداد هذه الفاتورة؟', () => pay(ui, { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')));
+    }
   }
 
   // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس
@@ -796,7 +819,7 @@
   // خانات اللي فوق: Enter من رقم الفاتورة للتاريخ للمورد (وفي المرتجع للمخزن) وبعدين الكود
   function topEnter(t) {
     const d = draft();
-    if (t.id === 'puDoc') { d.doc = t.value.trim(); keep(); focusSel($q('#puDay')); return; }
+    if (t.id === 'puDoc') { d.doc = t.value.trim(); keep(); focusSel($q('#puDay')); docCheck(d); return; }
     if (t.id === 'puDay') {
       const x = parseDay(t.value || '');
       if (!x) { flash('التاريخ يوم/شهر/سنة: 7/12/2026', true); focusSel(t); return; }
