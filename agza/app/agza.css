@@ -670,6 +670,9 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .aj-info { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 10px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 14px; font-size: 13px; color: var(--muted); }
 .aj-info b { color: var(--ink); font-size: 15px; }
 .aj-info span:first-child { flex: 1 1 100%; }
+.aj-store { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.aj-store b { color: var(--accent-ink, var(--ink)); font-size: 15px; }
+.aj-store .it-btn { padding: 4px 12px; min-height: 0; }
 .aj-grid { max-height: max(260px, calc(100vh - 420px)); height: max(260px, calc(100vh - 420px)); }
 .aj-grid th.aj-n { width: 40px; } .aj-grid th.aj-code { width: 100px; } .aj-grid th.aj-p { width: 84px; } .aj-grid th.aj-op { width: 70px; }
 .aj-grid th.aj-q { width: 70px; } .aj-grid th.aj-x { width: 100px; } .aj-grid th.aj-note { width: 170px; }

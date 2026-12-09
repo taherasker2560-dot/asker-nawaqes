@@ -2,7 +2,8 @@
    السطر: كود الصنف أو باركوده ← Enter ← «اختيار العملية» (خصم / اضافة / تصفير / خصم تحت بند هادر) ← في الخصم «اختيار تاريخ الصلاحية»
    من اللي عليه رصيد ← الكمية ← الأجزاء ← في الإضافة الصلاحية MMYYYY. فوق: اسم الصنف، الكمية، له تاريخ، الاجزاء.
    «خروج» (أو Esc) ← «حفظ هذه التعديلات على المخزون؟» ← «لا» ← «الغاء المدخلات وعدم حفظها؟». السطور بتفضل لو الشباك اتقفل (localStorage).
-   «تعديلات تحتاج موافقة المشرف» والملصقات: لسه. للمالك والمدير. الدفتر: ph.adjust_item / ph.save_stock_adjust. */
+   فوق كمان «المخزن» زي فارما فلاي: «المخزن الافتراضى - …» وزرار «..» يختار مخزن تاني (لما مفيش سطور ماتحفظتش).
+   «تعديلات تحتاج موافقة المشرف» والملصقات: لسه. للمالك والمدير. الدفتر: ph.store_list / ph.adjust_item(q, p_store) / ph.save_stock_adjust (location_id). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -11,7 +12,7 @@
     ['zero', 'تصفير كمية هذا الصنف', 'تصفير'], ['waste', 'خصم الاصناف تحت بند هادر', 'هادر']];
   const opName = (k) => (OPS.filter((o) => o[0] === k)[0] || [])[2] || k;
   let ui = null;
-  let st = null;      // { draft: {uuid, lines}, sel, cur, pops, busy, user }
+  let st = null;      // { draft: {uuid, lines, store (null = الافتراضي)}, stores, sel, cur, pops, busy, user }
 
   // ------------------------------------------------------------------ أدوات
   const esc = (s) => ui.esc(s);
@@ -50,13 +51,14 @@
   function loadDraft() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
-    return d && d.uuid && Array.isArray(d.lines) ? d : { uuid: uuid(), lines: [] };
+    return d && d.uuid && Array.isArray(d.lines) ? d : { uuid: uuid(), lines: [], store: null };
   }
 
   // ------------------------------------------------------------------ الشاشة
   function html() {
     const info = (label, k) => '<span>' + label + ' <b data-i="' + k + '" dir="auto"></b></span>';
     return '<div class="sa aj">' +
+      '<div class="aj-store"><span>المخزن <b data-i="store" dir="auto"></b></span><button type="button" class="it-btn it-soft" data-act="store" aria-label="اختيار مخزن" title="اختيار مخزن">..</button></div>' +
       '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('Primary Vendor', 'vendor') + '</div>' +
       '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
         '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
@@ -202,7 +204,7 @@
     if (!q || st.busy) return;
     st.busy = true;
     say('');
-    rpc('adjust_item', { q }).then((it) => {
+    rpc('adjust_item', { q, p_store: st.draft.store || null }).then((it) => {
       st.busy = false;
       if (!mine()) return;
       if (!it) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); return; }
@@ -294,10 +296,10 @@
     if (st.busy) return;
     st.busy = true;
     say('بيتحفظ…');
-    const p = { client_uuid: st.draft.uuid, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
+    const p = { client_uuid: st.draft.uuid, location_id: st.draft.store || null, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
     rpc('save_stock_adjust', { p }).then((r) => {
       st.busy = false;
-      st.draft = { uuid: uuid(), lines: [] };
+      st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null };
       st.sel = -1;
       keep();
       if (!mine()) return;
@@ -307,14 +309,32 @@
   function exit() {
     if (!st.draft.lines.length) { ui.closeWindow(); return; }
     ask('حفظ هذه التعديلات على المخزون؟', save, () => {
-      ask('الغاء المدخلات وعدم حفظها؟', () => { st.draft = { uuid: uuid(), lines: [] }; st.sel = -1; keep(); ui.closeWindow(); });
+      ask('الغاء المدخلات وعدم حفظها؟', () => { st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null }; st.sel = -1; keep(); ui.closeWindow(); });
     }, true);
   }
   // «جديد» زي فارما فلاي (Ctrl+B ← جديد ← كود): تعديل جديد، ولو فيه سطور ماتحفظتش بيسأل الأول. الكتابة شغالة من غيره كمان
   function fresh() {
-    const go = () => { st.draft = { uuid: uuid(), lines: [] }; st.sel = -1; keep(); reset('اكتب كود الصنف'); };
+    const go = () => { st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null }; st.sel = -1; keep(); reset('اكتب كود الصنف'); };
     if (!st.draft.lines.length) { go(); return; }
     ask('حفظ هذه التعديلات على المخزون؟', save, () => ask('الغاء المدخلات وعدم حفظها؟', go), true);
+  }
+  // «المخزن» زي فارما فلاي: «المخزن الافتراضى - …» أو المخزن اللي اتختار
+  function showStore() {
+    const e = $q('[data-i="store"]');
+    if (!e) return;
+    const list = st.stores || [], def = list.filter((s) => s.default)[0], cur = list.filter((s) => s.id === st.draft.store)[0];
+    e.textContent = st.draft.store ? (cur ? cur.name : '…') : 'المخزن الافتراضى - ' + (def ? def.name : '…');
+  }
+  function chooseStore() {
+    if (st.busy) return;
+    if (st.draft.lines.length) { say('احفظ السطور اللي فوق الأول (أو امسحها) عشان تغيّر المخزن', 'ag-err'); return; }
+    const list = st.stores || [];
+    if (!list.length) { say('لسه بيجيب المخازن', 'ag-err'); return; }
+    picker('store', 'اختيار مخزن', null, list.map((s) => [esc(s.name) + (s.default ? ' <small>(الافتراضى)</small>' : '')]), (i) => {
+      st.draft.store = list[i].default ? null : list[i].id;
+      keep(); showStore();
+      reset('المخزن: ' + list[i].name + ' — اكتب كود الصنف');
+    }, () => reset(''));
   }
   function removeLine() {
     if (st.sel < 0 || st.sel >= st.draft.lines.length) { say('اختار السطر الأول', 'ag-err'); return; }
@@ -339,13 +359,20 @@
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-shade')) return;
       const b = e.target.closest('[data-act]');
-      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') exit(); else if (a === 'new') fresh(); else removeLine(); return; }
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') exit(); else if (a === 'new') fresh(); else if (a === 'store') chooseStore(); else removeLine(); return; }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }
     });
     render();
     if (st.draft.lines.length) say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش');
+    showStore();
+    rpc('store_list', {}).then((list) => {
+      st.stores = list || [];
+      // مخزن اتمسح أو اتغيّر من ساعة المسودة: يرجع للافتراضي
+      if (st.draft.store && !st.stores.some((s) => s.id === st.draft.store)) { st.draft.store = null; keep(); }
+      if (mine()) showStore();
+    }).catch(() => { /* المخزن الافتراضي */ });
   }
   window.AgzaScreens.adjust = open;
 
