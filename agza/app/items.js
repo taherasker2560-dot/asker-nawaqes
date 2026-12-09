@@ -204,8 +204,19 @@
       // خانات فارما فلاي (2026-12-09): الرف والدرج، أقصى حد وحجم الطلب، التنبيه قبل الصلاحية، حظر البيع
       rack: r.rack == null ? '' : String(r.rack), drawer: r.drawer == null ? '' : String(r.drawer),
       max_stock: r.max_stock ? String(Number(r.max_stock)) : '', order_size: r.order_size ? String(Number(r.order_size)) : '',
-      expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked };
+      expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked,
+      // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
+      buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
+      buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '' };
   }
+  // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
+  function cardCost(price, d, e, t) {
+    var p = parseNum(price); if (p == null || !isFinite(p) || p <= 0) return null;
+    var dd = parseNum(d) || 0, ee = parseNum(e) || 0, tt = parseNum(t) || 0;
+    return Math.round(((p - tt) * (1 - dd / 100) * (1 - ee / 100) + tt) * 100) / 100;
+  }
+  // مين يشوف التكاليف: نفس «حركة مشتريات هذا الصنف» [F9]
+  function canCost() { var s = ui.session || {}; return s.role === 'owner' || (s.role !== 'cashier' && !(s.perms && s.perms.show_cost === false)); }
   function numBox(k, label, v, whole) {   // whole: رقم صحيح (الرف والدرج والشهور)، وإلا علب بكسور
     return '<label class="it-f">' + label + '<input class="it-num" data-f="' + k + '" inputmode="' + (whole ? 'numeric' : 'decimal') + '" dir="ltr" value="' + esc(v) + '"' +
       (whole ? '' : ' placeholder="0"') + ' autocomplete="off"></label>';
@@ -399,7 +410,14 @@
           '<label class="it-f">سعر القطعة<input id="itPartPrice" dir="ltr" readonly tabindex="-1" value="' + partPrice(f.public_price, f.pack_parts) + '"></label>' +
           (c.id ? '<button type="button" class="it-btn it-soft it-oldprice" data-c="oldprice">الرجوع لسعر البيع القديم</button>' : '') + '</div>' +
         '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + '</div>' +
-        '<p class="ag-muted it-note">الضريبة وسعر التكلفة ونسب الخصم: لسه.</p></div>' +
+        '<div class="it-costs"' + (canCost() ? '' : ' hidden') + '>' +
+          '<div class="it-row it-discby"><span class="it-f">الخصم</span><label class="it-chk"><input type="radio" name="itDiscBy" value="pct" checked> خصم بالنسبة</label>' +
+            '<label class="it-chk"><input type="radio" name="itDiscBy" value="val"> خصم بالقيمة</label></div>' +
+          '<div class="it-row">' + numBox('buy_discount', 'نسبة الخصم %', f.buy_discount) + numBox('buy_extra_discount', 'إضافى %', f.buy_extra_discount) + numBox('buy_tax', 'الضريبة', f.buy_tax) +
+            '<label class="it-f">سعر التكلفة<input class="it-num" id="itCost" inputmode="decimal" dir="ltr" readonly tabindex="-1" value="' + money(cardCost(f.public_price, f.buy_discount, f.buy_extra_discount, f.buy_tax)) + '" autocomplete="off"></label></div>' +
+          '<div class="it-row it-costinfo"><span>اخر سعر التكلفة <b id="itLastCost" dir="ltr">—</b></span><span>نسبة المكسب <b id="itLastPct" dir="ltr">—</b></span>' +
+            '<span>متوسط سعر التكلفة <b id="itAvgCost" dir="ltr">—</b></span></div>' +
+        '</div></div>' +
       '<div class="it-pane" data-pane="1"' + (c.tab === 1 ? '' : ' hidden') + '>' +
         '<div class="it-f">الباركود الدولي (أكتر من واحد)</div><ul class="it-bars" id="itBars"></ul>' +
         '<div class="it-addbar"><input id="itBarIn" dir="ltr" placeholder="الباركود أو الكود البديل" autocomplete="off"><button type="button" class="it-btn" data-c="addbar">إضافة</button></div>' +
@@ -455,6 +473,10 @@
     var mx = parseNum(f.max_stock), os = parseNum(f.order_size);
     if ((mx != null && (!isFinite(mx) || mx < 0 || mx > 100000)) || (os != null && (!isFinite(os) || os < 0 || os > 100000))) { showTab(1); return 'اقصى حد للمخزون وحجم كل طلب أرقام من صفر وطالع (بالعلب)'; }
     if (!whole('expiry_alert_months', 1, 60)) { showTab(1); return 'التنبيه قبل انتهاء الصلاحية: عدد شهور من 1 لـ 60 (أو سيبه فاضي)'; }
+    // «خصم بالقيمة» ممكن يطلّع نسبة بالسالب (التكلفة أعلى من السعر)، والإضافى من صفر
+    var bd = parseNum(f.buy_discount), be = parseNum(f.buy_extra_discount), bt = parseNum(f.buy_tax);
+    if ((bd != null && (!isFinite(bd) || bd > 100 || bd < -9999)) || (be != null && (!isFinite(be) || be < 0 || be > 100))) { showTab(0); return 'نسبة الخصم والإضافى لحد 100%'; }
+    if (bt != null && (!isFinite(bt) || bt < 0 || bt > 1e9)) { showTab(0); return 'الضريبة قيمة من صفر وطالع'; }
     return '';
   }
   function intOrNull(s) { var n = parseNum(s); return n == null || !isFinite(n) ? null : n; }
@@ -470,7 +492,39 @@
       bag_id: f.bag_on && f.bag_id ? Number(f.bag_id) : null, min_stock: ms == null || !isFinite(ms) ? 0 : Math.round(ms * 100) / 100,
       reorder_note: String(f.reorder_note || '').trim() || null,
       rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
-      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked };
+      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked,
+      buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax) };
+  }
+  // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
+  function showCosts() {
+    var c = st.card; if (!c || !c.wrap) return;
+    var o = function (id) { return c.wrap.querySelector('#' + id); };
+    if (!o('itLastCost')) return;
+    var k = c.costs || {}, price = parseNum(c.wrap.querySelector('[data-f="public_price"]').value);
+    o('itLastCost').textContent = k.last_cost == null ? '—' : money(k.last_cost);
+    o('itAvgCost').textContent = k.avg_cost == null ? '—' : money(k.avg_cost);
+    o('itLastPct').textContent = k.last_cost == null || !(price > 0) ? '—' : money((price - Number(k.last_cost)) / price * 100) + '%';
+  }
+  // بالنسبة: سعر التكلفة بيتحسب. بالقيمة: تكتب سعر التكلفة ونسبة الخصم هي اللي بتتحسب
+  function byValue() { var c = st.card, r = c && c.wrap.querySelector('input[name="itDiscBy"]:checked'); return !!(r && r.value === 'val'); }
+  function updCost(from) {
+    var c = st.card; if (!c || !c.wrap) return;
+    var q = function (k) { return c.wrap.querySelector('[data-f="' + k + '"]'); }, cost = c.wrap.querySelector('#itCost');
+    if (!cost) return;
+    if (byValue() && from === 'cost') {
+      var p = parseNum(q('public_price').value), t = parseNum(q('buy_tax').value) || 0, e = parseNum(q('buy_extra_discount').value) || 0, v = parseNum(cost.value);
+      var base = p == null ? 0 : (p - t) * (1 - e / 100);
+      q('buy_discount').value = v == null || !isFinite(v) || !base ? '' : String(Math.round((1 - (v - t) / base) * 10000) / 100);
+    } else if (!(byValue() && from === 'discount')) {
+      cost.value = money(cardCost(q('public_price').value, q('buy_discount').value, q('buy_extra_discount').value, q('buy_tax').value));
+    }
+    showCosts();
+  }
+  function setDiscBy() {
+    var c = st.card; if (!c || !c.wrap) return;
+    var val = byValue(), cost = c.wrap.querySelector('#itCost'), d = c.wrap.querySelector('[data-f="buy_discount"]');
+    cost.readOnly = !val; cost.tabIndex = val ? 0 : -1; d.readOnly = val; d.tabIndex = val ? -1 : 0;
+    if (val) { cost.focus(); cost.select(); } else updCost();
   }
   function changed(f, o) {
     var n = body(f), a = body(o), d = {}, any = false;
@@ -547,6 +601,9 @@
       c.parts = a[3] || [];
       wrap.innerHTML = cardHtml(c, a[0], a[4], a[6]);
       renderBars(); renderParts();
+      if (id && canCost()) {
+        ui.call('/rpc/item_costs', { method: 'POST', body: { p_item: Number(id) } }).then(function (k) { if (st.card === c) { c.costs = k || {}; showCosts(); } }).catch(function () { /* الخانات بتفضل «—» */ });
+      }
       var first = wrap.querySelector('[data-f="name_en"]'); if (first) { first.focus(); first.select(); }
       if (c.parts.length) {
         ui.call('/items?select=id,name_en&id=in.(' + c.parts.map(function (p) { return Number(p.item_id); }).join(',') + ')').then(function (ns) {
@@ -606,7 +663,14 @@
       }).catch(function () { c.busy = false; c.dupOk = true; save(); });
       return;
     }
-    c.priceOk = false; c.dupOk = false; c.busy = true; cmsg('بيحفظ…');
+    // زي فارما فلاي: «سعر التكلفة اعلى من سعر البيع متأكد من الاستمرار؟» (لما حاجة في التكلفة أو السعر اتغيرت)
+    var cc = cardCost(f.public_price, f.buy_discount, f.buy_extra_discount, f.buy_tax);
+    if (!c.costOk && cc != null && cc > newP && (!c.id || (d && ('public_price' in d || 'buy_discount' in d || 'buy_extra_discount' in d || 'buy_tax' in d)))) {
+      showTab(0);
+      askCard('سعر التكلفة اعلى من سعر البيع متأكد من الاستمرار؟', function () { c.costOk = true; save(); });
+      return;
+    }
+    c.priceOk = false; c.dupOk = false; c.costOk = false; c.busy = true; cmsg('بيحفظ…');
     var renamed = !!(c.id && d && 'name_en' in d), prevName = c.orig.name_en;
     var itemReq;
     if (!c.id) itemReq = ui.call('/items', { method: 'POST', body: d, headers: { Prefer: 'return=representation' } });
@@ -642,7 +706,8 @@
     openCard(null, { name_en: f.name_en, name_ar: f.name_ar, category_id: n.category_id, main_category_id: n.main_category_id, supplier_id: n.supplier_id, pack_parts: parseNum(f.pack_parts),
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
-      rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked });
+      rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -871,7 +936,14 @@
     b.querySelector('#itOld').addEventListener('change', function (e) { st.old = e.target.checked; if (st.q) search(st.q); });
     u.win().addEventListener('click', function (e) { if (e.target.closest('.it-cardwrap')) onCardClick(e); });
     u.win().addEventListener('change', function (e) { if (e.target.closest('.it-cardwrap')) onCardChange(e); });
-    u.win().addEventListener('input', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-f'); if (k === 'public_price' || k === 'pack_parts') updPart(); });
+    u.win().addEventListener('input', function (e) {
+      var k = e.target.getAttribute && e.target.getAttribute('data-f');
+      if (k === 'public_price' || k === 'pack_parts') updPart();
+      if (k === 'public_price' || k === 'buy_extra_discount' || k === 'buy_tax') updCost();
+      else if (k === 'buy_discount') updCost('discount');
+      else if (e.target.id === 'itCost') updCost('cost');
+    });
+    u.win().addEventListener('change', function (e) { if (e.target.name === 'itDiscBy') setDiscBy(); });
     u.win().addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('it-num')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
     u.win().addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }

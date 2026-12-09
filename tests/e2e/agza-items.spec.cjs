@@ -107,6 +107,7 @@ function fakeBooks(){
     // «كارت الصنف لـــ…» [F8] (ph.item_moves) و«حركة مشتريات هذا الصنف» [F9] (ph.item_purchases)
     if(p==='/rpc/item_moves')return json(200,db.moves.filter(x=>x.item_id===body.p_item).sort((a,b)=>b.at.localeCompare(a.at)).map(x=>({at:x.at.replace('T',' ').slice(0,16),day:x.business_day,
       type:x.doc_type,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
+    if(p==='/rpc/item_costs')return json(200,body.p_item===101?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
     if(p==='/rpc/item_purchases')return json(200,body.p_item===101?[{no:'P-4',doc_no:'INV-77',date:'2026-12-04',supplier:'DEMO SUPPLIER',packs:5,bonus:1,price:42.5,cost:30.6,net_cost:25.5,discount:40,expiry:'2027-08-31'}]:[]);
     // «المواد الفعالة» (ph.sci_list / item_sci / ph.sci_item_set)
     // اللواصق (labels.js): [F7] و«لكل كميات هذا الصنف»
@@ -261,6 +262,33 @@ function fakeBooks(){
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[0],{op:'PATCH items',id:101,body:{public_price:45.75}},'اتبعت السعر بس');
     assert.equal(db.items[0].public_price,45.75);
+
+    // التكلفة زي فارما فلاي: نسبة الخصم، إضافى، الضريبة، «سعر التكلفة»، «اخر سعر التكلفة» (قانون التكلفة) ونسبة المكسب عليه، والمتوسط
+    assert.equal(await page.isVisible('.it-costs'),true);
+    await page.waitForFunction(()=>document.getElementById('itLastCost').textContent==='30.60');
+    assert.equal(await page.textContent('#itAvgCost'),'28.10');
+    assert.equal(await page.textContent('#itLastPct'),'33.11%');
+    assert.equal(await page.inputValue('#itCost'),'45.75','من غير خصم: التكلفة = السعر');
+    await page.fill('[data-f="buy_tax"]','0.75');await page.fill('[data-f="buy_discount"]','20');await page.fill('[data-f="buy_extra_discount"]','10');
+    assert.equal(await page.inputValue('#itCost'),'33.15','(45.75 − 0.75) × 0.8 × 0.9 + 0.75');
+    // «خصم بالقيمة»: تكتب سعر التكلفة ونسبة الخصم بتتحسب
+    await page.check('input[name="itDiscBy"][value="val"]');
+    assert.equal(await page.$eval('#itCost',e=>e.readOnly),false);assert.equal(await page.$eval('[data-f="buy_discount"]',e=>e.readOnly),true);
+    await page.fill('#itCost','27.75');
+    assert.equal(await page.inputValue('[data-f="buy_discount"]'),'33.33');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-costs-1366.png')});
+    let nw=db.writes.length;
+    await page.click('[data-c="save"]');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[nw],{op:'PATCH items',id:101,body:{buy_discount:33.33,buy_extra_discount:10,buy_tax:0.75}});
+    // التكلفة أعلى من السعر: سؤال فارما فلاي، و«لا» مابيحفظش
+    await page.fill('#itCost','50');
+    assert.equal(await page.inputValue('[data-f="buy_discount"]'),'-21.6');
+    nw=db.writes.length;
+    await page.click('[data-c="save"]');await page.waitForSelector('.it-ask');
+    assert.match(await page.textContent('.it-ask'),/سعر التكلفة اعلى من سعر البيع متأكد من الاستمرار؟/);
+    await page.click('.it-ask [data-ask="no"]');assert.equal(db.writes.length,nw,'«لا»: ماحصلش حفظ');
+    await page.check('input[name="itDiscBy"][value="pct"]');await page.fill('[data-f="buy_discount"]','33.33');
+    assert.equal(await page.inputValue('#itCost'),'27.75');
 
     // التاب التاني: الباركود (واحد موجود)، نضيف جديد ونمسح القديم
     await page.keyboard.press('F3');
