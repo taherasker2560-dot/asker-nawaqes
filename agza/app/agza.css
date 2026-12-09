@@ -828,6 +828,14 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .rc-bar { fill: var(--accent); }
 .rc-bar.on { fill: var(--accent-ink); }
 .rc-hit { fill: transparent; }
+/* «تمثيل بالخط المنكسر» و«طباعة» الرسم (زي فارما فلاي) */
+.rc-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rc-dot { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+.rc-dot.on { fill: var(--accent-ink); }
+.rc-sub { display: none; }
+body.cd-printing .cd-print .rc-sub { display: block; margin: 0 0 6px; text-align: center; }
+body.cd-printing .cd-print .rc-tablewrap { max-height: none; overflow: visible; }
+body.cd-printing .cd-print .rc-tip { display: none; }
 .rc-tip { position: absolute; top: 0; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 18px rgba(31, 45, 54, .12); white-space: nowrap; }
 .rc-tip b, .rc-tip span { display: block; }
 .rc-tip[hidden] { display: none; }

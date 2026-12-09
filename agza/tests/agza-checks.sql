@@ -836,7 +836,22 @@ select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(p
               (select profit from rp_t), 'الربح = ربح «اليوم» (قانون التكلفة)');
 select tst.eq((select sum((x ->> 'in')::numeric - (x ->> 'out')::numeric) from jsonb_array_elements(ph.report_money((select p from rp_all)) -> 'rows') x),
               (select money from rp_t), 'المصروفات والإيرادات = دفتر الخزن');
-select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 600 and (x ->> 'cost')::numeric > 0) >= 1, true, 'قيمة المخزون: ' || m)
+-- أرباح المبيعات «بالأصناف» زي فارما فلاي: بند الفاتورة في السطر (2026-12-09)؛ ومجموع الربح = المجمّع على الصنف = الفواتير + خصمها
+select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              (select sum((x ->> 'profit')::numeric) from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item_sum"}') -> 'rows') x), 'بالأصناف = مجمعة للاصناف');
+select tst.eq((select sum((x ->> 'profit')::numeric) from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              (select profit from rp_t) + (ph.report_profit((select p from rp_all)) ->> 'discount')::numeric, 'بالأصناف: قبل خصم الفواتير');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item"}') -> 'rows') x),
+              (select count(*) from ph.sale_lines sl join ph.sales s on s.id = sl.sale_id where s.status = 'posted') + (select count(*) from ph.sale_return_lines), 'سطر لكل بند فاتورة ومرتجع');
+select tst.eq((select bool_and(x ? 'customer' and x ? 'type' and x ? 'unit_cost' and x ? 'main_category' and x ? 'supplier'
+                               and ((x ->> 'packs')::numeric * (x ->> 'unit_cost')::numeric / 1 is not null or x ->> 'unit_cost' is null))
+               from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item"}') -> 'rows') x), true, 'أعمدة فارما فلاي في السطر');
+select tst.eq((select string_agg(distinct x ->> 'type', ',' order by x ->> 'type') from jsonb_array_elements(ph.report_profit((select p from rp_all) || '{"by":"item"}') -> 'rows') x
+               where x ->> 'customer' = 'عميل تجربة' and x ->> 'kind' = 'مبيعات'), 'آجلة', 'فاتورة العميل الآجلة بنوعها واسمه');
+select tst.fails($$select ph.report_profit('{"by":"x"}')$$, 'طريقة العرض', 'أرباح: طريقة عرض مش معروفة');
+-- المصروفات والإيرادات: «طرف العملية» عمود لوحده
+select tst.eq((select string_agg(concat_ws(' / ', x ->> 'party', coalesce(x ->> 'note', '-')), ',') from jsonb_array_elements(ph.report_money((select p from rp_all)) -> 'rows') x where x ->> 'head' = 'تبادل بضائع'),
+              'صيدلية التجربة / -', 'طرف العملية: اسم عملية التبادل في عمود لوحده');select tst.eq((select count(*) from jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 600 and (x ->> 'cost')::numeric > 0) >= 1, true, 'قيمة المخزون: ' || m)
   from unnest(array['card', 'average', 'invoices']) m;
 select tst.fails($$select ph.report_stock('x')$$, 'مش معروفة', 'طريقة حساب غلط');
 select tst.eq((select count(*) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 600), 1::bigint, 'صنف عليه رصيد وما اتباعش');
