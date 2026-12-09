@@ -1041,6 +1041,12 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs-opgrid td { cursor: pointer; }
 .cs-accgrid { max-height: 46vh; overflow: auto; margin-top: 0; }
 .cs-accgrid td { cursor: pointer; }
+/* «تعريف المجالات»: الاسم والنوع و«حساب ربح وخسارة» تحت الجدول في نفس الشاشة (frmCashAccountsOthers) */
+.ck-left { flex: 1; min-width: 0; }
+.ck-form { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ck-form .tl-sub { margin: 0 0 6px; }
+.ck-kinds, .ck-checks { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 8px; }
+.cd-grid tbody tr.ck-on td:first-child { font-weight: 700; }
 .cs-fields.cs-one { grid-template-columns: minmax(0, 1fr); max-width: 460px; }
 .cs-moves { max-height: 62vh; }
 /* «نتيجة الشيكات الشهرية»: السبت أول الأسبوع */
@@ -1288,9 +1294,11 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-ctabs { margin: 12px 0 0; }
 .fl-ctabs kbd, .fl-ctabs button { font-size: 13px; }
 .fl-pane { padding-top: 2px; }
-.fl-stabs { margin: 0 0 8px; }
-.fl-stabs button { border-radius: 12px; }
-.fl-settings .fl-panes { max-width: 760px; }
+/* «اعدادات فلاى»: الصفحات قايمة على الجنب زي فارما فلاي */
+.fl-sbody { display: flex; align-items: flex-start; gap: 16px; }
+.fl-stabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; flex: 0 0 210px; margin: 0; }
+.fl-stabs button { border-radius: 12px; text-align: start; }
+.fl-settings .fl-panes { flex: 1; min-width: 0; max-width: 760px; }
 .fl-bstate { margin-top: 10px; }
 .fl-dirs { margin: 6px 0 10px; padding-inline-start: 22px; font-weight: 700; }
 .fl-backup { max-width: 640px; }

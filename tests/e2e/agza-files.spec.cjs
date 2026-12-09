@@ -313,7 +313,10 @@ function fakeBooks(){
     // ---------------- اعدادات فلاى: الصفحات، والحفظ للمالك
     await menu('اعدادات فلاى');
     await page.waitForSelector('.fl-settings [data-f="pharmacy_name"]');
-    assert.deepEqual(await page.$$eval('.fl-stabs button',b=>b.map(x=>x.textContent)),['بيانات المنشأة','تابع بيانات المنشأة','خيارات النسخ الاحتياطية','خيارات التشغيل','خيارات اللغة','خيارات الطباعة']);
+    assert.deepEqual(await page.$$eval('.fl-stabs button',b=>b.map(x=>x.textContent)),['خيارات التشغيل','بيانات المنشأة','تابع بيانات المنشأة','خيارات النسخ الاحتياطية','خيارات الطباعة','خيارات اللغة'],'قايمة على الجنب بترتيب فارما فلاي');
+    assert.equal(await page.textContent('.fl-stabs button.on'),'بيانات المنشأة');
+    const sb=await page.$eval('.fl-stabs',e=>{const a=e.getBoundingClientRect(),b=e.parentNode.querySelector('.fl-panes').getBoundingClientRect();return a.left>b.right-1&&Math.abs(a.top-b.top)<40});
+    assert.equal(sb,true,'القايمة على يمين الصفحات');
     assert.equal(await page.inputValue('[data-f="pharmacy_name"]'),'صيدلية تجربة');
     await page.fill('[data-f="pharmacy_name"]','صيدلية تجربة 2');await page.fill('[data-f="tel2"]','0400000002');
     await page.click('[data-st="more"]');
