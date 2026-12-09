@@ -1,6 +1,6 @@
 /* أجزا (2026-12-08): «بيانات المخازن» (Shift+F11): نسخة من شاشة فارما فلاي.
    جدول «اسم المخزن | ID | نوع المخزن»، و«اضافة» / «تعديل» / «حذف» / «جعل كافتراضى» / «هذا المخزن للأصناف منتهية الصلاحية» /
-   «تقرير قيمة المخزون» / «خروج». «تحويل بضائع المخزن الى آخر» بيفتح شاشة التحويل (transfer.js) والمخزن ده «من».
+   «تقرير قيمة المخزون» (المجموع لكل مخزن، ومنه «تقرير المخزون بالأصناف» = شاشة فارما فلاي ReportStockValue / F7) / «خروج». «تحويل بضائع المخزن الى آخر» بيفتح شاشة التحويل (transfer.js) والمخزن ده «من».
    القراية لكل اللي بيبيع، والتعديل وقيمة المخزون للمالك والمدير. الدفتر: ph.store_list / store_save / store_delete / store_default / store_expired / store_value. */
 (function () {
   'use strict';
@@ -127,8 +127,13 @@
   }
   function value() {
     const p = popup('تقرير قيمة المخزون', '<div class="sa-list st-value"><table><thead><tr><th>المخزن</th><th>الأصناف</th><th>القيمة بسعر البيع</th><th>القيمة بالتكلفة</th></tr></thead><tbody><tr><td colspan="4">بحسب…</td></tr></tbody><tfoot></tfoot></table></div>' +
-      '<p class="ag-muted">الموجود بس (الرصيد السالب مايطرحش). التكلفة من آخر فاتورة شرا للصنف.</p><p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-close>خروج</button></div>', true);
+      '<p class="ag-muted">الموجود بس (الرصيد السالب مايطرحش). التكلفة من آخر فاتورة شرا للصنف.</p><p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' +
+      (window.AgzaScreens['rep-stock'] ? '<button type="button" class="it-btn it-soft" data-items>تقرير المخزون بالأصناف</button>' : '') +
+      '<button type="button" class="it-btn" data-close>خروج</button></div>', true);
     p.q('.sa-acts [data-close]').focus();
+    // زي فارما فلاي: من هنا لشاشة «تقرير المخزون» (اخر فواتير / الخصم الأساسى / متوسط التكلفة) بجدول الأصناف والطباعة والاكسل
+    const items = p.q('[data-items]');
+    if (items) items.onclick = () => window.AgzaScreens['rep-stock'](ui);
     rpc('store_value').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
       const tr = (name, n, s, c, tag) => '<tr><' + (tag || 'td') + ' dir="auto">' + esc(name) + '</' + (tag || 'td') + '><td dir="ltr">' + n + '</td><td dir="ltr">' + money(s) + '</td><td dir="ltr">' + money(c) + '</td></tr>';

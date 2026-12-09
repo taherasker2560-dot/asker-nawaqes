@@ -210,6 +210,11 @@ function fakeBooks(){
     await shot('agza-stores-value-1366.png');
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     assert.equal(await page.locator('.ag-win').count(),1,'Esc قفل الشباك الصغير بس');
+    // زي فارما فلاي: «تقرير قيمة المخزون» بيوصل لشاشة «تقرير المخزون» بالأصناف (3 أسس، طباعة، اكسل)
+    await page.click('[data-act="value"]');await page.waitForSelector('.st-value tfoot th');
+    await page.click('.sa-pop [data-items]');await page.waitForSelector('input[name="rpHow"]');
+    assert.equal(await page.isChecked('input[name="rpHow"][value="invoices"]'),true);
+    assert.equal(await page.locator('.ag-win').count(),1);assert.match(await page.textContent('.ag-win'),/تقرير المخزون/);
     await ctx.close();
 
     // ---------------- الكاشير: يشوف ومايعدلش ومفيش تكلفة
