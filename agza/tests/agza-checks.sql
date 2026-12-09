@@ -1062,6 +1062,16 @@ select tst.eq((select string_agg(concat_ws(' / ', x ->> 'username', x ->> 'machi
 -- مشرف = مدير: يفتح برنامج المستخدمين، بس مايعدّلش حساب المالك ولا يحذف نفسه
 select ph.save_user(jsonb_build_object('id', current_setting('tst.u'), 'username', 'demo.user', 'name', 'مستخدم تجربة', 'admin', true));
 select tst.eq((select role from ph.staff where user_id = current_setting('tst.u')::uuid), 'manager', 'مشرف = مدير');
+-- المشرف بيدخل كل القوايم زي فارما فلاي (حتى لو كان متحدد له قوايم قبل ما يبقى مشرف)
+select tst.as_user(current_setting('tst.u'));
+select tst.eq(ph.my_access() ->> 'menus', null::text, 'المشرف: الشاشة بتفتح كل القوايم');
+reset role;
+select set_config('request.method', 'POST', false);
+select set_config('request.path', '/rpc/save_transfer', false);
+select ph.menu_gate();
+select set_config('request.path', '', false);
+select tst.eq(true, true, 'والدفتر مابيقفلش عليه تحويل المخازن');
+set role authenticated;
 select tst.as_user(current_setting('tst.u'));
 select tst.eq(jsonb_array_length(ph.user_list()), 4, 'المشرف بيفتح برنامج المستخدمين');
 select tst.fails($$select ph.save_user('{"id":"00000000-0000-0000-0000-0000000000a1","username":"owner","name":"x2","admin":true}')$$, 'حساب المالك', 'ومايعدّلش حساب المالك');
@@ -1076,6 +1086,9 @@ select set_config('tst.j', ph.job_save(null, 'صيدلي تجربة') ->> 'id', 
 select tst.fails($$select ph.job_save(null, ' صيدلي تجربة ')$$, 'موجودة', 'وظيفة متكررة');
 select set_config('tst.e', ph.emp_save(jsonb_build_object('kind', 'employee', 'name', 'موظف تجربة', 'job_id', current_setting('tst.j'), 'joined_on', '2026-01-10',
   'salary', 3000, 'id_card', ' 123 ', 'married', true)) ->> 'id', false);
+select tst.fails($$select ph.emp_save('{"kind":"employee","name":" موظف تجربة "}')$$, 'تمت اضافة اسم هذا الموظف من قبل', 'نفس اسم الموظف مايتضافش مرتين (زي فارما فلاي)');
+select tst.eq(ph.emp_save(jsonb_build_object('kind', 'employee', 'id', current_setting('tst.e'), 'name', 'موظف تجربة', 'job_id', current_setting('tst.j'),
+  'joined_on', '2026-01-10', 'salary', 3000, 'id_card', '123', 'married', true)) ->> 'id', current_setting('tst.e'), 'وتعديل نفس الكارت باسمه عادي');
 select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'name', x ->> 'joined_on', x ->> 'salary', x ->> 'id_card', x ->> 'married', x ->> 'active')
                from jsonb_array_elements(ph.emp_list('employee') -> 'rows') x), '1 / موظف تجربة / 2026-01-10 / 3000.00 / 123 / true / true', 'كارت الموظف بالراتب والوظيفة');
 select tst.fails(format('select ph.job_delete(%s)', current_setting('tst.j')), 'عليها 1 موظف', 'وظيفة عليها موظف ماتتحذفش');

@@ -51,6 +51,8 @@
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const signed = (n) => { const v = Number(n || 0); return '<b class="' + (v < 0 ? 'cs-neg' : v > 0 ? 'cs-pos' : '') + '" dir="ltr">' + money(v) + '</b>'; };
   const mon = (n) => '<span dir="ltr"' + (Number(n) < 0 ? ' class="cs-neg"' : '') + '>' + money(n) + '</span>';
+  // اسم الحركة زي فارما فلاي: التحويل بين الحسابات «- سحب» من الحساب و«- ايداع» فيه
+  const opName = (x) => (x.op === 'تحويل نقدية بين الحسابات' ? x.op + (Number(x.amount) < 0 ? ' - سحب' : ' - ايداع') : x.op || '');
   const gap = (n) => { const v = Number(n || 0); return v < 0 ? 'عجز ' + money(-v) : v > 0 ? 'زيادة ' + money(v) : 'مظبوط'; };
 
   function flash(text, bad) {
@@ -601,7 +603,8 @@
           '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
-        sideHtml('cp', true) +
+        sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="sups">متابعة المدفوعات لهذا المورد</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
       '</div>');
     const tb = $q('#cpRows');
     const o = { pre: 'cp', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.total, accId: () => $q('#cpAcc').value };
@@ -626,14 +629,41 @@
     };
     const loadSup = (s) => rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
       if (kindNow() !== 'cash-supplier') return;
-      st.sup = s; st.rows = (r && r.rows) || []; st.picked = new Set(); st.typed = false; st.pctMode = false;
+      // ترتيب فارما فلاي: الإشعارات (المرتجعات) الأول، وبعدها الفواتير بترتيب إدخالها
+      const rows = ((r && r.rows) || []).slice().sort((a, b) => (b.doc_type === 'purchase_return') - (a.doc_type === 'purchase_return') || Number(a.doc_id) - Number(b.doc_id));
+      st.sup = s; st.rows = rows; st.picked = new Set(); st.typed = false; st.pctMode = false;
       $q('#cpQ').value = s.name;
       $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b> · المديونية ' + signed(r && r.balance) + ' · فواتير لسه: <b dir="ltr">' + st.rows.length + '</b>';
       draw();
     }).catch(fail);
+    // مورد تاني والأول مختار: «هل تريد تغيير هذا المورد» زي فارما فلاي («لا» = يفضل الأول)
     const pick = picker($q('#cpQ'), $q('#cpHits'), findSuppliers, (x) => '<span dir="auto">' + esc(x.name) + '</span><small dir="ltr">' + esc(x.legacy_id || x.id) + '</small>',
-      (s) => loadSup(s).then(() => $q('#cpDisc').focus()));
+      (s) => {
+        const go = () => loadSup(s).then(() => $q('#cpDisc').focus());
+        if (!st.sup || st.sup.id === s.id) return go();
+        const was = st.sup;
+        ask('هل تريد تغيير هذا المورد', go, { yesFirst: true, no: () => { $q('#cpQ').value = was.name; $q('#cpDisc').focus(); } });
+      });
+    // «متابعة المدفوعات لهذا المورد»: آخر مدفوعاته (من «خيارات مورد»)
+    const sups = () => {
+      const s = st.sup;
+      if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
+      const p = popup('pays', 'متابعة المدفوعات: ' + s.name, '<p class="sa-count">بحسب…</p>', true);
+      p.back = $q('#cpQ');
+      rpc('supplier_payments', { p_id: s.id }).then((r) => {
+        if (pops.indexOf(p) < 0) return;
+        const rows = (r && r.rows) || [];
+        p.q('.sa-in').innerHTML = '<p class="cs-sub" dir="ltr">Showing ' + rows.length + ' out of ' + Number((r && r.n) || 0) + '</p>' +
+          '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>التاريخ</th><th>الرقم</th><th>رقم الإيصال</th><th class="num">المبلغ</th><th>الحساب</th><th>بيان الحركة</th></tr></thead><tbody>' +
+          (rows.length ? rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(String(x.at || '').slice(0, 10))) + '</td><td dir="ltr">' + esc(x.no || '') + '</td><td dir="auto">' + esc(x.receipt_no || '') + '</td>' +
+            '<td class="num">' + money(x.amount) + '</td><td dir="auto">' + esc(x.account || '') + '</td><td dir="auto">' + esc(x.note || '') + '</td></tr>').join('')
+            : '<tr><td colspan="6" class="ag-muted">مفيش مدفوعات للمورد ده</td></tr>') +
+          '</tbody></table></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
+        p.q('[data-print]').onclick = () => printEl(p.w);
+        p.q('[data-close]').focus();
+      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
+    };
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
     const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
     tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
@@ -670,7 +700,14 @@
         }).catch((e) => { st.busy = false; fail(e); });
       });
     };
-    body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b || e.target.closest('.sa-pop')) return;
+      const a = b.getAttribute('data-act');
+      if (a === 'save') save();
+      else if (a === 'sups') sups();
+      else if (a === 'refresh') { if (st.sup) loadSup(st.sup); else $q('#cpQ').focus(); }   // «Refresh»: فواتير المورد من الدفتر تاني
+    });
     // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»
     exitGuard = () => {
       const dirty = st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
@@ -704,7 +741,7 @@
       '<div class="sa-hits hidden" id="ccHits"></div>' +
       '<p class="cs-sub" id="ccWho">اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا</p>' +
       '<div class="cs-pf"><div class="cs-pfmain">' +
-        '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>كود البيع</th><th>التاريخ</th><th>الوقت</th><th class="num">قيمة البيع</th><th class="num">الخصم</th>' +
+        '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>كود البيع</th><th>مبيعات/مرتجعات</th><th>التاريخ</th><th>الوقت</th><th class="num">قيمة البيع</th><th class="num">الخصم</th>' +
           '<th class="num">بعد الخصم</th><th class="num">المدفوع</th><th class="num">الباقي</th><th aria-label="اتحصلت"></th></tr></thead><tbody id="ccRows"></tbody></table></div>' +
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
           '<span>القيمة الغير المسددة <b id="ccOpen" dir="ltr">0.00</b></span><span>المختار <b id="ccN" dir="ltr">0</b></span></div>' +
@@ -726,10 +763,11 @@
     const draw = () => {
       tb.innerHTML = !st.cust ? '' : st.rows.length ? st.rows.map((r) => {
         const k = o.key(r), on = st.picked.has(k);
-        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td><td dir="ltr">' + esc(r.time || '') + '</td>' +
+        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td>' + (r.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات') + '</td>' +
+          '<td dir="ltr">' + esc(dmy(r.day)) + '</td><td dir="ltr">' + esc(r.time || '') + '</td>' +
           '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.discount) + '</td><td class="num">' + mon(r.net) + '</td><td class="num">' + mon(r.paid) + '</td>' +
           '<td class="num"><b>' + mon(r.rest) + '</b></td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="اتحصلت"></td></tr>';
-      }).join('') : '<tr><td colspan="9" class="ag-muted">مفيش فواتير آجلة لسه للعميل ده</td></tr>';
+      }).join('') : '<tr><td colspan="10" class="ag-muted">مفيش فواتير آجلة لسه للعميل ده</td></tr>';
       $q('#ccOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.rest || 0), 0));
       refresh();
       const w = tb.closest('.cd-gridwrap');
@@ -1021,7 +1059,7 @@
           '<div class="cd-rwrap cs-moves"><table class="cd-rtable"><thead><tr><th>التاريخ</th><th>الوقت</th><th class="num">القيمة</th><th>العميل / المورد</th><th>العملية</th>' +
             '<th>بيان الحركة</th><th>المستخدم</th></tr></thead><tbody>' +
           (rows.length ? rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td class="num">' + mon(x.amount) + '</td>' +
-            '<td dir="auto">' + esc(x.party || '') + '</td><td dir="auto">' + esc(x.op || '') + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.user || '') + '</td></tr>').join('')
+            '<td dir="auto">' + esc(x.party || '') + '</td><td dir="auto">' + esc(opName(x)) + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.user || '') + '</td></tr>').join('')
             : '<tr><td colspan="7" class="ag-muted">مفيش حركة على الحساب ده</td></tr>') + '</tbody></table></div>' +
           '<p class="cs-sub">مجموع اللي ظاهر: <b dir="ltr">' + money(rows.reduce((s, x) => s + Number(x.amount || 0), 0)) + '</b></p>' +
           '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';

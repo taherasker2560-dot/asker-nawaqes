@@ -48,7 +48,8 @@
       '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
     $q('.sa-pops').appendChild(shade);
     const p = { shade, key: null, q: (s) => shade.querySelector(s) };
-    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    // p.guard: «خروج» / Esc بيسأل الأول (لو رجّع true يبقى سأل وماتقفلش)
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]') && !(p.guard && p.guard())) close(p); });
     st.pops.push(p);
     return p;
   }
@@ -328,6 +329,8 @@
             }).catch((e) => { my.busy = false; p.q('.sa-err').textContent = e.message; });
           };
           p.q('[data-ok]').onclick = save;
+          // زي فارما فلاي: الخروج من غير حفظ بيسأل
+          p.guard = () => { ask('متأكد من الخروج بدون حفظ للطلبية؟', () => close(p), 'نعم', 'لا'); return true; };
           p.key = (e) => (e.key === 'Enter' && e.target.matches && e.target.matches('input[data-q]') ? (save(), true) : false);
           p.shade.addEventListener('focusin', (e) => { if (e.target.matches('input[data-q]')) e.target.select(); });
           const first = p.q('input[data-q]');
@@ -447,7 +450,7 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
-      if (e.key === 'Escape') { stop(); close(top); return; }
+      if (e.key === 'Escape') { stop(); if (!(top.guard && top.guard())) close(top); return; }
       if (e.key === 'Enter' && e.target.closest && e.target.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
       if (top.key && top.key(e)) { stop(); return; }
       if (e.key !== 'Tab') e.stopImmediatePropagation();
