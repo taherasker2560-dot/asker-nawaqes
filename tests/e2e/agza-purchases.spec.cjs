@@ -46,7 +46,7 @@ function fakeBooks(){
       else if(and){const ts=[...and.matchAll(/name\.ilike\.\*(.*?)\*/g)].map(x=>x[1].toLowerCase());rows=rows.filter(s=>ts.every(t=>s.name.toLowerCase().includes(t)))}
       return json(200,rows);
     }
-    if(p==='/rpc/purchase_item'){const q=String(body.q).trim(),it=/^\d+$/.test(q)&&item(q);
+    if(p==='/rpc/purchase_item'){const q=String(body.q).trim(),it=/^\d+$/.test(q)&&item(q==='6220000000204'?'203':q);
       if(!it)return json(200,null);
       return json(200,{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,unit_name:'شريط',price:it.price,active:it.active,track_stock:it.track_stock,
         pass_through:it.pass_through,onhand:it.onhand,has_expiry:it.has_expiry,last:it.last,batches:it.batches[body.p_location||1]||[],
@@ -190,6 +190,10 @@ function fakeBooks(){
     await page.fill('.sa-entry input[data-s="qty"]','0');await page.keyboard.press('Enter');await msgHas(/القيمة المدخلة غير مقبولة/);await step('qty');
     await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
     r=await rows();assert.equal(r[1].qty,'3');
+    // الباركود المربع GS1 على العلبة: الصنف بالباركود الدولي، وصلاحية الملصق جاهزة في خانتها
+    await type('0106220000000204'+'17290531'+'10LOT7');await step('qty');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="x"]'),'052029');
+    await page.keyboard.press('Escape');await focusIs('#puCode');await nRows(3);
 
     if(shots){await page.screenshot({path:path.join(shots,'purchases-1366.png')})}
     let [side,below]=await fits();assert.ok(side<=1,'3 سطور: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'3 سطور: الإجمالي والأزرار جوه الشاشة على 1366: '+below);

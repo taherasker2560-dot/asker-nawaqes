@@ -653,16 +653,18 @@
     }
     return n;
   }
-  async function addCode(code) {
+  // gs = الباركود المربع GS1 (gs1.js): الصنف بالباركود الدولي، والصلاحية من الملصق جاهزة في خانتها
+  async function addCode(code, gs) {
     const d = draft(), k = kind;
     if (!d.sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); return; }
     let it = null;
-    try { it = await fetchItem(code); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
     if (k !== kind || d !== draft()) return;
     if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
     if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى', true); return; }
     if (it.pass_through || it.track_stock === false) { flash(it.name_en + ' مالوش مخزون: مايتشريش في فاتورة', true); return; }
     const l = lineOf(it);
+    if (gs && gs.x) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
     if (k === 'back') {
       if (!l.batches.length) { flash('مفيش رصيد من ' + l.name + ' في ' + locName(), true); return; }
       openBatch(l, () => start(l));
@@ -692,7 +694,7 @@
   }
   // «اختيار تاريخ الصلاحية» في المرتجع: الموجود في المخزن، والأقدم الأول زي فارما فلاي
   function openBatch(l, then) {
-    let at = 0;
+    let at = Math.max(0, l.label ? l.batches.findIndex((x) => x.x && String(x.x).slice(0, 7) === l.label) : 0);   // صلاحية الملصق عليها المؤشر
     const p = popup('exp', 'اختيار تاريخ الصلاحية', nameOut(l) +
       '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
       l.batches.map((x, i) => '<tr data-k="' + i + '"' + (x.x && x.x < today() ? ' class="pu-old"' : '') + '><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
@@ -988,7 +990,9 @@
     if (c === 'Enter') {
       stop();
       cell.value = '';
+      const gs = !empty && window.AgzaGs1 ? window.AgzaGs1.parse(ascii(text)) : null;
       if (empty) openSearch('');
+      else if (gs) addCode(gs.code, gs);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
       else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
       else openSearch(text, true);
       return;
