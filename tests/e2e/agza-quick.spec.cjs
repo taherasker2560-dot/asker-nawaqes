@@ -39,6 +39,11 @@ function fakeBooks(){
       return json(200,grid());
     }
     if(p==='/rpc/quick_page_name'){db.calls.push(body);db.pages=db.pages.map(x=>x.page===body.p_page?{page:x.page,name:body.p_name}:x);return json(200,grid())}
+    // «بيانات الصنف»: الاستهلاك بالشهور (وحدات)، والمواد الفعالة، والمكونات
+    if(p==='/rpc/item_consumption')return json(200,{id:body.p_item,pack_parts:2,months:[9,6,3,0,0,0]});
+    if(p==='/item_sci')return json(200,[{sci_id:1,concentration:500},{sci_id:2,concentration:null}]);
+    if(p==='/rpc/sci_list')return json(200,[{id:1,name:'DEMOCETAMOL'},{id:2,name:'SAMPLEINE'}]);
+    if(p==='/item_contents')return json(200,[]);
     if(p==='/rpc/pos_item')return json(200,pos(ITEMS.find(i=>String(i.id)===body.q))||null);
     if(p==='/v_item_list'){
       const and=u.searchParams.get('and')||'';const word=(/name_en\.ilike\.\*?([^*,)]+)\*/.exec(and)||[])[1]||'';
@@ -121,6 +126,13 @@ function fakeBooks(){
     await page.click('[data-act="info"]');
     await page.waitForSelector('.sa-pop[data-name="info"]');
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="info"] output',o=>o.map(x=>x.textContent)),['TEST ALPHA 20 TAB','101','12.500','4 : 1']);
+    await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="info"] [data-cons] td:nth-child(3)'));
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="info"] [data-cons] td',t=>t.map(x=>x.textContent)),['4 : 1','3 : 0','1 : 1'],'استهلاك الشهر ده واللي فات واللي قبله');
+    await page.waitForFunction(()=>!/…/.test(document.querySelector('.sa-pop[data-name="info"] [data-sci]').textContent+document.querySelector('.sa-pop[data-name="info"] [data-parts]').textContent));
+    assert.equal(await page.textContent('.sa-pop[data-name="info"] [data-sci]'),'DEMOCETAMOL 500 + SAMPLEINE');
+    assert.equal(await page.textContent('.sa-pop[data-name="info"] [data-parts]'),'لا يوجد');
+    assert.equal(await page.locator('.sa-pop[data-name="info"] .ph.big').count(),1,'صورة الصنف');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-quick-info-1366.png')});
     await page.keyboard.press('Escape');
     await page.waitForSelector('.sa-pop',{state:'detached'});
     assert.equal(await page.locator('.ag-win').count(),1,'Esc قفل الشباك الصغير بس');

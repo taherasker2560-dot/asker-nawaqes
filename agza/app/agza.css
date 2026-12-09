@@ -920,6 +920,11 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .qk-grid { grid-auto-rows: 82px; }
 .qk-cell .ph { display: block; float: none; flex: none; width: 34px; height: 34px; margin: 0; overflow: hidden; }
 .qk-cell .ph.none { display: none; }
+/* «بيانات الصنف»: الصورة جنب البيانات، والاستهلاك جدول صغير */
+.qk-info { display: flex; gap: 12px; align-items: flex-start; }
+.qk-info > div { flex: 1; min-width: 0; }
+.qk-more { padding: 4px 0; line-height: 1.6; }
+.qk-cons th, .qk-cons td { text-align: center; }
 .ph-view { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(31, 45, 54, 0.6); cursor: zoom-out; }
 .ph-view img { width: min(92vw, 460px); max-height: 84vh; object-fit: contain; border-radius: 16px; background: #fff; }
 .ph-view button { position: absolute; top: 14px; inset-inline-end: 18px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: #fff; color: var(--ink); font-size: 22px; cursor: pointer; }
