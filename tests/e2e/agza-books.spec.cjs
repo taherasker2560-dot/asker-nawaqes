@@ -169,7 +169,7 @@ function fakeBooks(){
     assert.equal(opened[0][1],'agza-system');
 
     // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
-    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-path="0.8"]');
+    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-path="0.9"]');   // «الخروج» بعد «تغيير كلمة السر» و«الدخول كمستخدم آخر»
     await page.waitForSelector('.ag-exit');await page.click('.ag-exit [data-x="out"]');   // شباك «الخروج من أجزا»
     await page.waitForSelector('#login:not(.hidden)');
     assert.equal(await page.evaluate(()=>localStorage.getItem('agza.session')),null);
