@@ -936,6 +936,19 @@ select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id 
                'account_id', (select drawer from cs_t), 'client_uuid', '55555555-0000-0000-0000-000000000005')) ->> 'repeat')::boolean, true, 'نفس التحصيل تاني مابيتسجلش');
 select tst.eq((select concat_ws(' / ', s.value, s.discount, s.paid) from ph.settlements s where s.client_uuid = '55555555-0000-0000-0000-000000000005'),
               '30.00 / 5.00 / 25.00', 'مستند التصفية: القيمة 30 والخصم 5 والمدفوع 25');
+-- «كشف حساب» من التصفية: الفاتورة اللي اتقفلت لسه فيه وعليها «مسددة»، و«المبالغ المخصومة»: خصم الـ 5 بالمستخدم
+select tst.eq((select concat_ws(' / ', x ->> 'settled', x ->> 'value', x ->> 'rest') from jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x
+               where x ->> 'doc_type' = 'sale' and (x ->> 'rest')::numeric = 30), 'true / 30.00 / 30.00', 'كشف حساب: الفاتورة المتحصّلة ظاهرة ومسددة');
+select tst.eq((select coalesce(bool_and((a.x ->> 'day', a.x ->> 'time') <= (b.x ->> 'day', b.x ->> 'time')), true)
+               from jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') with ordinality a (x, n)
+               join jsonb_array_elements(ph.customer_tickets((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') with ordinality b (x, n) on b.n = a.n + 1), true,
+              'كشف حساب: من الأقدم للأحدث');
+select tst.eq((select concat_ws(' / ', x ->> 'amount', x ->> 'customer', (x ->> 'by') is not null, x ->> 'note') from jsonb_array_elements(ph.customer_discounts((select id from ph.customers where name = 'عميل تجربة'))) x limit 1),
+              '5.00 / عميل تجربة / t / خصم تصفية ' || (select no from ph.settlements where client_uuid = '55555555-0000-0000-0000-000000000005'),
+              'المبالغ المخصومة: 5 بالعميل والمستخدم');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.customer_discounts(%s)$$, (select id from ph.customers where name = 'عميل تجربة')), 'مش مسموح', 'الكاشير مايشوفش المبالغ المخصومة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 -- «حساب المكسب والخسارة»
 create temp view pnl_v as select ph.report_pnl(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1)) as r;
 select tst.eq((select (r ->> 'income')::numeric = (r #>> '{sales,total,net}')::numeric - (r #>> '{purchases,total}')::numeric + (r #>> '{stock,diff}')::numeric

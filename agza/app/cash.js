@@ -642,7 +642,7 @@
     const draw = () => {
       tb.innerHTML = !st.sup ? '' : st.rows.length ? st.rows.map((r, i) => {
         const k = o.key(r), on = st.picked.has(k);
-        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + (i + 1) + '</td><td dir="auto">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td>' +
+        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + (st.cur === k ? ' cur' : '') + '"><td dir="ltr">' + (i + 1) + '</td><td dir="auto">' + esc(r.no || '') + '</td><td dir="ltr">' + esc(dmy(r.day)) + '</td>' +
           '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.total) + '</td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="سدد"></td></tr>';
       }).join('') : '<tr><td colspan="6" class="ag-muted">كل فواتير المورد ده متسددة</td></tr>';
       $q('#cpOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.total || 0), 0));
@@ -752,11 +752,12 @@
   }
 
   // ------------------------------------------------------------------ «تصفية مبيعات أجلة» (استلام نقدية - مبيعات أجلة)
-  function openCollect(u) {
+  function openCollect(u, opts) {
     ui = u;
     if (!/^(owner|manager|pharmacist|cashier)$/.test(role())) { denied('تصفية مبيعات أجلة', 'للصيدلية بس'); return; }
     const big = boss();
-    const st = { cust: null, rows: [], n: 0, picked: new Set(), typed: false, uuid: uuid(), drawer: null, busy: false };
+    const st = { cust: null, rows: [], n: 0, picked: new Set(), cur: null, typed: false, uuid: uuid(), drawer: null, busy: false };
+    const notCashier = role() === 'cashier' ? ' disabled' : '';
     const body = shell('تصفية مبيعات أجلة', 'cash-collect',
       '<div class="mic-row cs-find"><label class="it-f"><span>اسم العميل (الاسم أو الكود)</span><input id="ccQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#ccQ', 'قول اسم العميل') + '</div>' +
       '<div class="sa-hits hidden" id="ccHits"></div>' +
@@ -771,8 +772,14 @@
           '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
-        sideHtml('cc', big, '<button type="button" class="it-btn it-soft" data-act="pays"' + (role() === 'cashier' ? ' disabled' : '') + '>متابعة المدفوعات</button>' +
-          '<button type="button" class="it-btn it-soft" data-act="sales"' + (role() === 'cashier' ? ' disabled' : '') + '>متابعة المبيعات</button>') +
+        // زرار فارما فلاي في الشاشة دي: كشف حساب، فتح الفاتورة، المبالغ المخصومة، تغيير العميل، Refresh
+        sideHtml('cc', big, '<button type="button" class="it-btn it-soft" data-act="stmt"' + notCashier + '>كشف حساب</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="inv"' + notCashier + '>فتح الفاتورة</button>' +
+          '<button type="button" class="it-btn it-soft cs-long" data-act="discs"' + notCashier + '>اظهار تقرير المبالغ المخصومة لهذا العميل</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="pays"' + notCashier + '>متابعة المدفوعات</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="sales"' + notCashier + '>متابعة المبيعات</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="change">تغيير العميل</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
       '</div>');
     const tb = $q('#ccRows');
     const o = { pre: 'cc', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.rest, accId: () => (big ? $q('#ccAcc').value : st.drawer) };
@@ -784,7 +791,7 @@
     const draw = () => {
       tb.innerHTML = !st.cust ? '' : st.rows.length ? st.rows.map((r) => {
         const k = o.key(r), on = st.picked.has(k);
-        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td>' + (r.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات') + '</td>' +
+        return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + (st.cur === k ? ' cur' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td>' + (r.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات') + '</td>' +
           '<td dir="ltr">' + esc(dmy(r.day)) + '</td><td dir="ltr">' + esc(r.time || '') + '</td>' +
           '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.discount) + '</td><td class="num">' + mon(r.net) + '</td><td class="num">' + mon(r.paid) + '</td>' +
           '<td class="num"><b>' + mon(r.rest) + '</b></td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="اتحصلت"></td></tr>';
@@ -796,7 +803,7 @@
     };
     const loadCust = (c) => rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
       if (kindNow() !== 'cash-collect') return;
-      st.cust = c; st.rows = (r && r.rows) || []; st.n = (r && r.n) || 0; st.picked = new Set(); st.typed = false;
+      st.cust = c; st.rows = (r && r.rows) || []; st.n = (r && r.n) || 0; st.picked = new Set(); st.cur = null; st.typed = false;
       $q('#ccQ').value = c.name;
       $q('#ccDisc').value = '0';
       $q('#ccWho').innerHTML = '<b dir="auto">' + esc(c.name) + '</b>' + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') +
@@ -808,7 +815,8 @@
       '<small dir="ltr">' + money(x.balance) + '</small>', (c) => loadCust(c).then(() => $q(big ? '#ccDisc' : '#ccPaid').focus()));
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
     const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
-    tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
+    // الضغط على الفاتورة بيعلّمها (زي الأول) وبيخليها «الفاتورة الحالية» لـ «فتح الفاتورة»
+    tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { st.cur = tr.getAttribute('data-k'); toggle(st.cur); } });
     $q('#ccAll').addEventListener('change', (e) => all(e.target.checked));
     $q('#ccPaid').addEventListener('input', () => { st.typed = $q('#ccPaid').value.trim() !== ''; });
     $q('#ccDisc').addEventListener('input', refresh);
@@ -835,6 +843,42 @@
       const f = window.AgzaScreens.salesfollow;
       if (f) f(ui, st.cust ? { customer: { id: st.cust.id, name: st.cust.name } } : null);
     };
+    const need = () => { if (!st.cust) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); } return st.cust; };
+    const back = (c) => () => openCollect(ui, { customer: c });
+    // «كشف حساب لـ …»: كل فواتير العميل ومرتجعاته من الأقدم للأحدث، وكل واحدة مسددة ولا لأ (فارما فلاي)
+    const stmt = () => {
+      const c = need();
+      if (!c) return;
+      rpc('customer_tickets', { p_customer: c.id }).then((r) => {
+        if (kindNow() !== 'cash-collect') return;
+        const rows = ((r && r.rows) || []).map((x) => ({ no: x.no, day: x.day, time: x.time, kind: x.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات',
+          settled: x.settled ? 'مسددة' : 'غير مسددة', value: x.value, discount: x.discount, paid: x.paid, rest: x.rest }));
+        window.AgzaGrid(ui, { title: 'كشف حساب لـ ' + c.name, sub: 'كل فواتير العميل' + (r && r.n > rows.length ? ' (آخر ' + rows.length + ' من ' + r.n + ')' : ''), rows,
+          cols: [{ k: 'no', h: 'كود البيع' }, { k: 'day', h: 'التاريخ', t: 'd' }, { k: 'time', h: 'الوقت' }, { k: 'kind', h: 'مبيعات/مرتجعات' }, { k: 'settled', h: 'مسددة' },
+            { k: 'value', h: 'قيمة البيع', t: 'm', s: 1 }, { k: 'discount', h: 'الخصم', t: 'm', s: 1 }, { k: 'paid', h: 'المدفوع', t: 'm', s: 1 }, { k: 'rest', h: 'الباقى', t: 'm', s: 1 }],
+          back: back(c) });
+      }).catch(fail);
+    };
+    // «تقرير المبالغ المخصومة من …»: خصومات التحصيل للعميل، الأحدث الأول
+    const discs = () => {
+      const c = need();
+      if (!c) return;
+      rpc('customer_discounts', { p_customer: c.id }).then((rows) => {
+        if (kindNow() !== 'cash-collect') return;
+        window.AgzaGrid(ui, { title: 'تقرير المبالغ المخصومة من ' + c.name, sub: 'خصومات التحصيل للعميل', rows: rows || [],
+          cols: [{ k: 'day', h: 'التاريخ', t: 'd' }, { k: 'time', h: 'الوقت' }, { k: 'amount', h: 'المبلغ', t: 'm', s: 1 }, { k: 'customer', h: 'اسم العميل' }, { k: 'by', h: 'المستخدم' }, { k: 'note', h: 'البيان' }],
+          back: back(c) });
+      }).catch(fail);
+    };
+    // «فتح الفاتورة»: الفاتورة الحالية (آخر واحدة اتضغط عليها) في «متابعة المبيعات» بسطورها
+    const openInv = () => {
+      if (!need()) return;
+      const r = st.rows.find((x) => o.key(x) === st.cur);
+      if (!r) { flash('دوس على الفاتورة الأول', true); return; }
+      const f = window.AgzaScreens.salesfollow;
+      if (f) f(ui, { customer: { id: st.cust.id, name: st.cust.name }, no: r.no, day: r.day });
+    };
+    const change = () => { st.cust = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
     const save = () => {
       if (st.busy) return;
       const c = st.cust, paid = amount($q('#ccPaid').value) || 0, disc = big ? (amount($q('#ccDisc').value) || 0) : 0;
@@ -870,7 +914,8 @@
       const b = e.target.closest('[data-act]');
       if (!b || e.target.closest('.sa-pop')) return;
       const a = b.getAttribute('data-act');
-      if (a === 'save') save(); else if (a === 'pays') pays(); else if (a === 'sales') sales();
+      if (a === 'save') save(); else if (a === 'pays') pays(); else if (a === 'sales') sales(); else if (a === 'stmt') stmt(); else if (a === 'discs') discs();
+      else if (a === 'inv') openInv(); else if (a === 'change') change(); else if (a === 'refresh') { if (need()) loadCust(st.cust); }
     });
     keyFor = (e) => pick.key(e) || enterNext(e, ['ccDisc', 'ccPaid', 'ccAcc', 'ccReceipt', 'ccNote'], save);
     rpc('handover_info').then((h) => {
@@ -880,6 +925,7 @@
     }).catch(fail);
     if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') { $q('#ccAcc').innerHTML = accountOptions((accounts.find((a) => a.drawer) || {}).id, true); refresh(); } }).catch(fail);
     $q('#ccQ').focus();
+    if (opts && opts.customer && opts.customer.id) loadCust(opts.customer);   // راجع من «كشف حساب» / «المبالغ المخصومة»
   }
 
   // ------------------------------------------------------------------ «تعريف مجالات المصروفات و المقبوضات»

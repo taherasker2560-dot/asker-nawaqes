@@ -350,6 +350,12 @@
     ['sfCust', 'sfItem'].forEach(function (id) { $q(id).addEventListener('change', function (e) { if (!e.isTrusted) go(); }); });   // خلص كلامه: العرض لوحده
     $q('sfCust').focus();
     if (opts && opts.customer && opts.customer.id) setFilter('cust', opts.customer);
+    // opts.no + opts.day: «فتح الفاتورة» من «تصفية مبيعات أجلة». يوم البيع ويوم قبله (البيع بعد نص الليل بيتحسب على اليوم اللي قبله)
+    if (opts && opts.no) {
+      var d = new Date(String(opts.day) + 'T12:00:00Z');
+      $q('sfNo').value = opts.no;
+      if (!isNaN(d)) { $q('sfTo').value = d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() - 1); $q('sfFrom').value = d.toISOString().slice(0, 10); }
+    }
     runSearch();
   };
 
