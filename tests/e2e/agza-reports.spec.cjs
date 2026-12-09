@@ -47,6 +47,8 @@ function fakeBooks(){
         start:days?'2031-01-'+String(i+1).padStart(2,'0'):new Date(Date.UTC(2031,i-n+1,1)).toISOString().slice(0,10),total:(i+1)*3000,days:days?1:30,avg:days?(i+1)*3000:(i+1)*100}))})}
     if(kind==='ratio')return json(200,{year:q.p_year||2031,first_year:2029,months:Array.from({length:12},(_,i)=>({m:i+1,sales:i?0:1000,purchases:i?0:800}))});
     if(kind==='expiry')return json(200,{before:q.p_before,rows:rows.expiry});
+    // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه
+    if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[Object.assign({},rows.stock[0],{cost:150})]});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
     return json(200,{from:q.from||'2031-01-15',to:q.to||'2031-01-15',discount:3.5,rows:rows[kind]});
   }
@@ -174,9 +176,11 @@ function fakeBooks(){
     await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
 
     // الصلاحية (Ctrl+F7)
-    await page.keyboard.press('Control+F7');await page.selectOption('#rpYear','2032');await page.selectOption('#rpMonth','3');await page.click('[data-act="show"]');
+    // زي فارما فلاي «قبل نهاية» الشهر: ديسمبر داخل، فالدفتر بياخد أول يناير اللي بعده
+    await page.keyboard.press('Control+F7');await page.selectOption('#rpYear','2032');await page.selectOption('#rpMonth','12');await page.click('[data-act="show"]');
     await count('Showing 1 out of 1');
-    assert.deepEqual(db.calls.at(-1),['expiry',{p_before:'2032-03-01'}]);
+    assert.deepEqual(db.calls.at(-1),['expiry',{p_before:'2033-01-01'}]);
+    assert.match(await page.textContent('.rg-sub'),/^تقرير انتهاء الصلاحية قبل نهاية \S+ 2032$/);
     assert.equal((await col(4))[0],'2031/02');
 
     // لم تباع منذ (Ctrl+F9): الرقم متعلّم عليه عشان تكتب فوقه
@@ -185,7 +189,23 @@ function fakeBooks(){
     assert.deepEqual(db.calls.at(-1),['unsold',{p_days:45}]);
 
     // المخزون (F7)
-    await page.keyboard.press('F7');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    await page.keyboard.press('F7');
+    // ترتيب اختيارات فارما فلاي: «اخر فواتير» الأول
+    assert.deepEqual(await page.$$eval('input[name="rpHow"]',l=>l.map(x=>x.value)),['invoices','card','average']);
+    // صنف تكلفته أعلى من سعر بيعه: سؤال فارما فلاي قبل النتيجة؛ «لا» = الشاشة زي ما هي
+    await page.check('input[name="rpHow"][value="card"]');await page.click('[data-act="show"]');
+    await page.waitForSelector('.rp-ask .sa-qtext');
+    assert.equal(await page.textContent('.rp-ask .sa-qtext'),'بعض الأصناف سعر تكلفتها أعلى من سعر بيعها هل تود فى الأستمرار؟');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.ask),'yes');
+    await page.keyboard.press('KeyN');
+    await page.waitForSelector('.rp-ask',{state:'detached'});
+    assert.equal(await page.textContent('.ag-win-bar b'),'تقرير المخزون');assert.equal(await page.isDisabled('[data-act="show"]'),false);
+    // «نعم» (Enter) = النتيجة
+    await page.click('[data-act="show"]');await page.waitForSelector('.rp-ask .sa-qtext');await page.keyboard.press('Enter');
+    await count('Showing 1 out of 1');
+    assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة بالخصم الاساسى - /);
+    await act('back');await page.waitForSelector('input[name="rpHow"]');
+    await page.check('input[name="rpHow"][value="invoices"]');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
     assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة حسب اخر فواتير للمشتريات - \d{2}\/\d{2}\/\d{4}$/,'عنوان فارما فلاي');
 

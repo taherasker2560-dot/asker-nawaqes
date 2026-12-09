@@ -226,8 +226,12 @@ function fakeBooks(){
     await page.fill('[data-f="from"]','2026-12-01');await page.fill('[data-f="to"]','2026-12-08');await page.click('.sa-pop [data-ok]');
     await page.waitForSelector('.rg-table tbody tr');
     assert.deepEqual(last('login_report')[1].p,{from:'2026-12-01',to:'2026-12-08',user:null});
+    // أعمدة فارما فلاي الخمسة: التاريخ والوقت كل واحد لوحده، و«الكمبيوتر المستخدم»
+    const heads=await page.$$eval('.rg-table thead th',t=>t.map(x=>x.textContent.trim()));
+    for(const h of ['تاريخ الدخول','وقت الدخول','تاريخ الخروج','وقت الخروج','الكمبيوتر المستخدم'])assert.ok(heads.some(x=>x.startsWith(h)),h+' '+JSON.stringify(heads));
     const grid=await page.textContent('.rg-table');
-    assert.match(grid,/taher/);assert.match(grid,/2026-12-08 09:00/);assert.match(grid,/الجهاز ده/);assert.match(grid,/2026-12-07 23:30/);
+    assert.match(grid,/taher/);assert.match(grid,/2026-12-08/);assert.match(grid,/09:00/);assert.match(grid,/الجهاز ده/);assert.match(grid,/23:30/);
+    assert.equal(/2026-12-08 09:00/.test(grid),false,'التاريخ والوقت في عمودين');
     await page.click('[data-g="back"]');await page.waitForSelector('.fl-list tbody tr[data-k]');
     assert.equal(await page.textContent('.ag-win-bar b'),'برنامج المستخدمين');
 

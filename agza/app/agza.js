@@ -52,7 +52,7 @@
       ['حساب المكسب والخسارة', 'Shift+Ctrl+F8', 5, 'pnl'], ['أصناف لم تباع منذ…؟', 'Ctrl+F9', 5, 'rep-unsold'], ['تقرير الأصناف', '', 5, 'rep-items'],
       ['تقرير أرباح المبيعات', 'Shift+F3', 5, 'rep-profit'], ['تقرير حركة الأصناف', 'Shift+F4', 5, 'rep-moves'], ['تقرير المخزون في وقت قديم', '', 5, 'rep-oldstock'],
       ['تقرير المصروفات والإيرادات', '', 5, 'rep-money'], ['رسومات بيانية', '', 5, 'rep-charts']] },
-    { name: 'مساعدة', items: [['تحديث البرنامج', '', 0, 'update'], ['عن البرنامج', '', 0, 'about']] }
+    { name: 'مساعدة', items: [['مفاتيح البرنامج الهامة', '', 0, 'keys'], ['تحديث البرنامج', '', 0, 'update'], ['عن البرنامج', '', 0, 'about']] }
   ];
 
   var $ = function (id) { return document.getElementById(id); };
@@ -145,7 +145,7 @@
   }
   // «تحديد القوائم» (برنامج المستخدمين): المستخدم اللي اتحددتله قوايم مايشوفش غير بنودها. المالك بيشوف كله.
   // الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)، فده شكل بس
-  var ALWAYS = ['switch', 'logout', 'about', 'update'];
+  var ALWAYS = ['switch', 'logout', 'about', 'update', 'keys'];
   function allowed(it) {
     var m = session && session.role !== 'owner' && session.menus;
     if (!m) return true;
@@ -329,6 +329,7 @@
       if (it[3] === 'logout' || it[3] === 'switch') { logout(it[3] === 'switch' ? 'ادخل باسم المستخدم التاني' : ''); return; }
       if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
       if (it[3] === 'update') { openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
+      if (it[3] === 'keys') { openKeys(); return; }
     }
     openWindow(it[0], '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي لسه</p>' +
       '<p>هتبقى نسخة من شاشة فارما فلاي «' + esc(it[0]) + '»' + (it[1] ? ' (<kbd dir="ltr">' + esc(it[1]) + '</kbd>)' : '') +
@@ -345,6 +346,32 @@
     draggable($('windows').querySelector('.ag-win'));
     var btn = $('windows').querySelector('[data-refresh]');
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+  }
+  // «مفاتيح البرنامج الهامة» (مساعدة): كل اختصار في القوايم اللي المستخدم بيدخلها، ودوسة على السطر = نفس المفتاح
+  function openKeys() {
+    var rows = [];
+    MENUS.forEach(function (m) {
+      flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) rows.push('<tr data-run="' + esc(it[1]) + '"><td dir="ltr"><kbd>' + esc(it[1]) + '</kbd></td><td>' + esc(it[0]) + '</td><td class="ag-muted">' + esc(m.name) + '</td></tr>'); });
+    });
+    openWindow('مفاتيح البرنامج الهامة', '<div class="ag-about"><table class="ag-table ag-keys"><thead><tr><th>المفتاح</th><th>الشاشة</th><th>القايمة</th></tr></thead><tbody>' +
+      (rows.join('') || '<tr><td colspan="3" class="ag-muted">مفيش اختصارات</td></tr>') + '</tbody></table></div>', 'keys');
+    $('windows').querySelector('.ag-keys').addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-run]');
+      if (!tr) return;
+      var p = tr.getAttribute('data-run').toLowerCase().split('+'), k = p.pop();
+      var it = keys[(p.indexOf('ctrl') >= 0 ? 'ctrl+' : '') + (p.indexOf('shift') >= 0 ? 'shift+' : '') + (p.indexOf('alt') >= 0 ? 'alt+' : '') + k];
+      if (it) run(it);
+    });
+  }
+  // «رقم الإصدار» في «عن البرنامج»: أحدث علامة نسخة في ملفات الشاشة (بتتغيّر مع كل تحديث للبرنامج)
+  function version() {
+    var v = '';
+    Array.prototype.forEach.call(document.querySelectorAll('script[src*="agza/app/"], link[href*="agza/app/"]'), function (e) {
+      var m = /[?&]v=(\w+)/.exec(e.getAttribute('src') || e.getAttribute('href') || '');
+      if (m && m[1] > v) v = m[1];
+    });
+    var d = /^(\d{4})(\d{2})(\d{2})(\w*)$/.exec(v);
+    return d ? d[1] + '.' + d[2] + '.' + d[3] + (d[4] ? '.' + d[4] : '') : v || '—';
   }
   function closeWindow() {
     $('windows').innerHTML = '';
@@ -378,6 +405,7 @@
     return '<div class="ag-about">' +
       '<p><b>أجزا</b>: البرنامج بقوايم فارما فلاي على دفتره هو. نسخة تجربة على اللاب جنب فارما فلاي.</p>' +
       '<div class="ag-facts">' +
+        '<div><span>رقم الإصدار</span><b dir="ltr" class="ag-ver">' + esc(version()) + '</b></div>' +
         '<div><span>الداتا لحد</span><b dir="ltr">' + esc(when(data)) + '</b></div>' +
         '<div><span>اتنقلت من فارما فلاي</span><b dir="ltr">' + esc(when(imp.finished_at || imp.started_at)) + '</b></div>' +
         '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(when(a.last_sale_at)) + '</b></div>' +
