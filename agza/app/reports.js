@@ -74,9 +74,15 @@
     C('party', 'العميل او المورد'), C('store_balance', 'الرصيد الجديد للمخزن'), C('seller', 'اسم البائع'), C('store', 'المخزن')];
   const PROFIT_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المبيعات', 'm', 1),
     C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
-  const PROFIT_ITEM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('total', 'المبيعات', 'm', 1), C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
-  const MONEY_COLS = [C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('head', 'البند'), C('note', 'البيان'), C('in', 'وارد', 'm', 1), C('out', 'منصرف', 'm', 1),
-    C('account', 'الحساب'), C('by', 'بواسطة')];
+  // «بالأصناف» زي «تقرير ارباح المبيعات بالاصناف» في فارما فلاي: بند الفاتورة في السطر، الأحدث فوق؛ «مجمعة للاصناف» = سطر لكل صنف
+  const PROFIT_ITEM_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('type', 'نوع البيع'), C('customer', 'العميل'), C('day', 'التاريخ', 'd'), C('code', 'ID'),
+    C('name', 'اسم الصنف'), C('price', 'السعر بعد الخصم', 'm'), C('unit_cost', 'التكلفة', 'm'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1),
+    C('total', 'البيع', 'm', 1), C('cost', 'اجمالي التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1), C('main_category', 'التصنيف الاساسي'), C('category', 'التصنيف الفرعي'),
+    C('supplier', 'المصنع / المورد')];
+  const PROFIT_SUM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('total', 'المبيعات', 'm', 1), C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
+  // زي فارما فلاي: «طرف العملية» عمود لوحده، و«حساب النقدية او البنك»
+  const MONEY_COLS = [C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('head', 'البند'), C('party', 'طرف العملية'), C('note', 'البيان'), C('in', 'وارد', 'm', 1), C('out', 'منصرف', 'm', 1),
+    C('account', 'حساب النقدية او البنك'), C('by', 'بواسطة')];
 
   // ------------------------------------------------------------------ شبابيك الاختيارات
   const check = (id, label, checked) => '<label class="rp-check"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span>' + label + '</span></label>';
@@ -210,13 +216,13 @@
     },
     'rep-profit': {
       title: 'تقرير أرباح المبيعات', who: MANAGERS,
-      form: () => dates('', true) + '<div class="rp-box">' + check('rpByItem', 'بالأصناف') + '</div>' +
+      form: () => dates('', true) + '<div class="rp-box">' + check('rpByItem', 'بالأصناف') + check('rpProfitSum', 'مجمعة للاصناف') + '</div>' +
         '<p class="ag-muted rp-note">التكلفة = اخر فاتورة شرا للصنف.</p>',
       load: () => {
-        const p = Object.assign(range(), { by: on('rpByItem') ? 'item' : 'ticket' });
+        const p = Object.assign(range(), { by: on('rpProfitSum') ? 'item_sum' : on('rpByItem') ? 'item' : 'ticket' });
         return ui.call('/rpc/report_profit', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: 'ارباح المبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (p.by === 'item' && Number(r.discount) ? ' · قبل خصم الفواتير ' + money(r.discount) : ''),
-          rows: r.rows, cols: p.by === 'item' ? PROFIT_ITEM_COLS : PROFIT_COLS }));
+          sub: (p.by === 'item' ? 'تقرير ارباح المبيعات بالاصناف' : 'ارباح المبيعات') + ' من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (p.by !== 'ticket' && Number(r.discount) ? ' · قبل خصم الفواتير ' + money(r.discount) : ''),
+          rows: r.rows, cols: p.by === 'item' ? PROFIT_ITEM_COLS : p.by === 'item_sum' ? PROFIT_SUM_COLS : PROFIT_COLS }));
       }
     },
     'rep-money': {
@@ -596,13 +602,14 @@
   function openCharts() {
     const d = new Date();
     ui.openWindow(REPORTS['rep-charts'].title,
-      '<div class="rp rp-chart"><div class="rp-box rc-modes">' + radio('rpMode', '24', 'اخر 24 شهر') + radio('rpMode', '12', 'اخر 12 شهر', true) +
+      '<div class="rp rp-chart"><div class="rp-box rc-modes cd-noprint">' + radio('rpMode', '24', 'اخر 24 شهر') + radio('rpMode', '12', 'اخر 12 شهر', true) +
       radio('rpMode', 'year', 'شهور سنة') + radio('rpMode', 'month', 'ايام شهر') +
       '<select id="rpMonth" aria-label="الشهر">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === d.getMonth() ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>' +
-      '<select id="rpYear" aria-label="السنة"><option>' + d.getFullYear() + '</option></select></div>' +
-      '<h3 class="rc-title"></h3><div class="rc-plot" dir="ltr"><svg class="rc-svg" role="img"></svg><div class="rc-tip" dir="rtl" hidden></div></div>' +
+      '<select id="rpYear" aria-label="السنة"><option>' + d.getFullYear() + '</option></select>' + check('rpLine', 'تمثيل بالخط المنكسر') + '</div>' +
+      '<h3 class="rc-title"></h3><p class="rc-sub"></p><div class="rc-plot" dir="ltr"><svg class="rc-svg" role="img"></svg><div class="rc-tip" dir="rtl" hidden></div></div>' +
       '<div class="rc-tablewrap"><table class="rp-months rc-table"><thead></thead><tbody></tbody></table></div>' +
-      '<p id="rpMsg" class="it-msg" role="status"></p><div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>', 'report');
+      '<p id="rpMsg" class="it-msg cd-noprint" role="status"></p><div class="it-bottom cd-noprint"><span class="it-sp"></span><button type="button" class="it-btn" data-act="print">طباعة</button>' +
+      '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>', 'report');
     wire();
     chart();
   }
@@ -628,7 +635,18 @@
     }).catch((e) => { if (e.message !== '401' && token === st.seq && mine()) say(e.message, true); });
   }
   const pointName = (p) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p.start); return st.chart.mode === 'month' ? dmy(p.start) : MONTHS[Number(m[2]) - 1] + ' ' + m[1]; };
+  // «طباعة» زي فارما فلاي: الرسم والجدول، وتحت العنوان الفترة اللى اتختارت
+  function printChart() {
+    const el = $q('.rp-chart'), r = st.chart;
+    if (!el || !r || !r.points.length) { say('مفيش رسم يتطبع', true); return; }
+    const lab = ($q('input[name="rpMode"]:checked + span') || {}).textContent || '';
+    $q('.rc-sub').textContent = lab + (r.mode === 'month' ? ' ' + MONTHS[r.month - 1] + ' ' + r.year : r.mode === 'year' ? ' ' + r.year : '');
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
+  }
   // أعمدة رفيعة بلون واحد: القيمة على الأعلى وعلى آخر عمود بس، والباقى بالوقوف عليه (أو من الجدول تحت)
+  // «تمثيل بالخط المنكسر»: نفس النقط بخط 2px ونقطة على كل شهر/يوم
   function draw1() {
     const svg = $q('.rc-svg'), r = st.chart;
     if (!svg || !r) return;
@@ -652,10 +670,12 @@
       out += '<line class="rc-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '"></line>' +
         '<text class="rc-axis" x="' + (L - 6) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + whole(g) + '</text>';
     }
-    const best = v.indexOf(Math.max.apply(null, v));
+    const best = v.indexOf(Math.max.apply(null, v)), line = !!($q('#rpLine') || {}).checked;
+    if (line && n > 1) out += '<polyline class="rc-line" points="' + pts.map((p, i) => (L + slot * i + slot / 2) + ',' + y(v[i])).join(' ') + '"></polyline>';
     pts.forEach((p, i) => {
       const x = L + slot * i + (slot - bw) / 2, h = H - B - y(v[i]), rad = Math.min(4, bw / 2, h);
-      if (h > 0) out += '<path class="rc-bar" data-i="' + i + '" d="M' + x + ' ' + (H - B) + 'v' + -(h - rad) + 'q0 ' + -rad + ' ' + rad + ' ' + -rad + 'h' + (bw - 2 * rad) + 'q' + rad + ' 0 ' + rad + ' ' + rad + 'v' + (h - rad) + 'z"></path>';
+      if (line) out += '<circle class="rc-dot" data-i="' + i + '" cx="' + (x + bw / 2) + '" cy="' + y(v[i]) + '" r="' + (n > 40 ? 3 : 4.5) + '"></circle>';
+      else if (h > 0) out += '<path class="rc-bar" data-i="' + i + '" d="M' + x + ' ' + (H - B) + 'v' + -(h - rad) + 'q0 ' + -rad + ' ' + rad + ' ' + -rad + 'h' + (bw - 2 * rad) + 'q' + rad + ' 0 ' + rad + ' ' + rad + 'v' + (h - rad) + 'z"></path>';
       if (i === best || (i === n - 1 && best !== n - 1 && (n - 1 - best) * slot > 48)) out += '<text class="rc-val" x="' + Math.min(W - R - 22, Math.max(L + 22, x + bw / 2)) + '" y="' + (y(v[i]) - 5) + '" text-anchor="middle">' + whole(v[i]) + '</text>';
       if (i % every === 0 || yearUnder(p, i)) out += '<text class="rc-axis" x="' + (x + bw / 2) + '" y="' + (H - 19) + '" text-anchor="middle">' + label(p) + '</text>';
       if (yearUnder(p, i) && (i > 0 || n < 2 || !yearUnder(pts[1], 1))) out += '<text class="rc-axis rc-year" x="' + (x + bw / 2) + '" y="' + (H - 5) + '" text-anchor="middle">' + yearUnder(p, i) + '</text>';
@@ -666,9 +686,9 @@
   function tip(i) {
     const t = $q('.rc-tip'), r = st.chart;
     if (!t || !r) return;
-    $q('.rc-svg').querySelectorAll('.rc-bar.on').forEach((x) => x.classList.remove('on'));
+    $q('.rc-svg').querySelectorAll('.rc-bar.on, .rc-dot.on').forEach((x) => x.classList.remove('on'));
     if (i === null) { t.hidden = true; return; }
-    const p = r.points[i], bar = $q('.rc-bar[data-i="' + i + '"]'), hit = $q('.rc-hit[data-i="' + i + '"]');
+    const p = r.points[i], bar = $q('.rc-bar[data-i="' + i + '"], .rc-dot[data-i="' + i + '"]'), hit = $q('.rc-hit[data-i="' + i + '"]');
     if (bar) bar.classList.add('on');
     t.innerHTML = '<b>' + pointName(p) + '</b>' + (r.mode === 'month' ? '<span>المبيعات <bdi>' + whole(p.total) + '</bdi></span>' :
       '<span>متوسط اليوم <bdi>' + whole(p.avg) + '</bdi></span><span>المبيعات <bdi>' + whole(p.total) + '</bdi> فى ' + p.days + ' يوم</span>');
@@ -717,7 +737,7 @@
     body.addEventListener('click', (e) => {
       if (!mine()) return;
       const act = e.target.closest('[data-act]');
-      if (act) { if (act.dataset.act === 'show') show(); else ui.closeWindow(); return; }
+      if (act) { if (act.dataset.act === 'show') show(); else if (act.dataset.act === 'print') printChart(); else ui.closeWindow(); return; }
       const gb = e.target.closest('[data-g]');
       if (gb) { gridAct(gb.dataset.g); return; }
       const cust = e.target.closest('[data-cust]');
@@ -746,6 +766,7 @@
       if (!mine()) return;
       if (e.target.id === 'rpYear' && st.key === 'rep-ratio') ratio(Number(e.target.value));
       if (st.key === 'rep-charts' && (e.target.id === 'rpYear' || e.target.id === 'rpMonth' || e.target.name === 'rpMode')) chart();
+      if (st.key === 'rep-charts' && e.target.id === 'rpLine') { tip(null); draw1(); }
       if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
     });
     body.addEventListener('input', (e) => {

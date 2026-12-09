@@ -38,7 +38,7 @@ function fakeBooks(){
       stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
       unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
       profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
-      money:[{day:'2031-01-15',time:'10:01',head:'مبيعات',note:null,in:360,out:0,account:'الدرج',by:null}]
+      money:[{day:'2031-01-15',time:'10:01',head:'استلام من عميل',party:'عميل تجربة',note:null,in:360,out:0,account:'الدرج',by:null}]
     };
     const kind=p.slice(12);
     if(kind==='stock_at')return json(200,{day:q.day,time:q.time,rows:q.day==='2001-01-01'?[]:rows.stock});
@@ -55,6 +55,10 @@ function fakeBooks(){
     // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه
     if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[Object.assign({},rows.stock[0],{cost:150})]});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
+    // أرباح المبيعات «بالأصناف» زي فارما فلاي: بند الفاتورة في السطر
+    if(kind==='profit'&&q.by==='item')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{no:101,kind:'مبيعات',type:'آجلة',customer:'عميل تجربة',day:'2031-01-15',code:5,name:'DEMO TAB',
+      price:30,unit_cost:20,packs:1,units:1,total:45,cost:30,profit:15,main_category:'أدوية',category:'أقراص',supplier:'مورد تجربة'}]});
+    if(kind==='profit'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{code:5,name:'DEMO TAB',packs:1.5,total:45,cost:30,profit:15}]});
     return json(200,{from:q.from||'2031-01-15',to:q.to||'2031-01-15',discount:3.5,rows:rows[kind]});
   }
   return {db,handle};
@@ -236,6 +240,14 @@ function fakeBooks(){
     // أرباح المبيعات (Shift+F3) وحركة الأصناف (Shift+F4)
     await page.keyboard.press('Shift+F3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.equal(db.calls.at(-1)[1].p.by,'ticket');assert.equal((await col(6))[0],'90.00');
+    await act('back');await page.check('#rpByItem');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.by,'item');
+    assert.deepEqual(await heads(),['كود البيع','مبيعات؟','نوع البيع','العميل','التاريخ','ID','اسم الصنف','السعر بعد الخصم','التكلفة','العبوات','الوحدات','البيع','اجمالي التكلفة','الربح',
+      'التصنيف الاساسي','التصنيف الفرعي','المصنع / المورد']);
+    assert.deepEqual([(await col(2))[0],(await col(3))[0],(await col(8))[0],(await col(13))[0],(await col(16))[0]],['آجلة','عميل تجربة','20.00','15.00','مورد تجربة']);
+    assert.match(await page.textContent('.rg-sub'),/^تقرير ارباح المبيعات بالاصناف من 15\/01\/2031 الى 15\/01\/2031 · قبل خصم الفواتير 3\.50$/);
+    await act('back');await page.check('#rpProfitSum');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.by,'item_sum');assert.deepEqual(await heads(),['ID','اسم الصنف','العبوات','المبيعات','التكلفة','الربح']);
     await page.keyboard.press('Shift+F4');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1)[1].p.kinds,['counts','adjust','waste','transfers']);
     assert.equal((await col(10))[0],'4 : 2');
@@ -284,6 +296,9 @@ function fakeBooks(){
     // الإيرادات والمصروفات: من أول الشهر
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المصروفات والإيرادات');
     assert.equal(await page.inputValue('#rpFrom'),'2031-01-01');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    // زي فارما فلاي: «طرف العملية» عمود لوحده و«حساب النقدية او البنك»
+    assert.deepEqual(await heads(),['التاريخ','الوقت','البند','طرف العملية','البيان','وارد','منصرف','حساب النقدية او البنك','بواسطة']);
+    assert.equal((await col(3))[0],'عميل تجربة');
 
     // المشتريات بالنسبة للمبيعات
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=المشتريات بالنسبة للمبيعات');
@@ -330,6 +345,17 @@ function fakeBooks(){
     await page.check('input[name="rpMode"][value="24"]');
     await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===24);
     assert.ok(!(await page.isVisible('#rpYear')));
+    // «تمثيل بالخط المنكسر» زي فارما فلاي: خط ونقطة على كل شهر، والوقوف على النقطة؛ والرجوع أعمدة
+    await page.check('#rpLine');await page.waitForSelector('.rc-line');
+    assert.equal(await page.$$eval('.rc-dot',l=>l.length),24);assert.equal(await page.$$eval('.rc-bar',l=>l.length),0);
+    await page.hover('.rc-hit[data-i="23"]');assert.equal((await page.$$eval('.rc-dot.on',l=>l.map(x=>x.dataset.i))).join(),'23');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-chart-line-1366.png')});
+    // «طباعة»: الرسم والجدول، والفترة تحت العنوان
+    await page.evaluate(()=>{window.__pr=[];window.print=()=>window.__pr.push([document.body.classList.contains('cd-printing'),!!document.querySelector('.rp-chart.cd-print'),document.querySelector('.rc-sub').textContent])});
+    await page.click('.rp-chart [data-act="print"]');
+    assert.deepEqual(await page.evaluate(()=>window.__pr),[[true,true,'اخر 24 شهر']]);
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('cd-printing')),false);
+    await page.uncheck('#rpLine');await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===24&&!document.querySelector('.rc-line'));
     await ctx.close();
 
     // الصيدلي: المبيعات أيوه، الأرباح لأ
