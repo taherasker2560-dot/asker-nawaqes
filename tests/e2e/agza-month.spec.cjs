@@ -15,7 +15,8 @@ function fakeBooks(){
   const month=(y,m,kind)=>{
     const days=(y===2031&&m===1)?(kind==='credit'?[{d:2,amount:50,n:1}]:[{d:1,amount:91000.5,n:4},{d:2,amount:123456.75,n:6},{d:15,amount:999.75,n:2}]):[];
     const sum=k=>days.reduce((a,d)=>a+d[k],0);
-    return {year:y,month:m,kind,today:'2031-01-15',first_year:2029,days,total:sum('amount'),n:sum('n'),active_days:days.length};
+    const hours=(y===2031&&m===1&&kind==='all')?[{h:0,amount:500,n:1},{h:9,amount:999.75,n:2},{h:21,amount:213957.25,n:9}]:[];
+    return {year:y,month:m,kind,today:'2031-01-15',first_year:2029,days,hours,total:sum('amount'),n:sum('n'),active_days:days.length};
   };
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
@@ -74,6 +75,20 @@ function fakeBooks(){
     assert.equal(await day(2),'6');assert.equal(await page.textContent('#msAvg'),'4');
     assert.equal(db.calls.length,before);
     await page.selectOption('#msShow','amount');await total('215,457.00');
+    // «ساعات البيع» (زي فارما فلاي): مربع لكل ساعة فيه المبلغ وعدد الفواتير، والساعة الأكتر متعلّمة، من غير طلب جديد
+    await page.selectOption('#msShow','hours');await page.waitForSelector('#msHours:not([hidden])');
+    assert.equal(await page.isVisible('#msDays'),false);assert.equal(await page.isVisible('#msWeek'),false);
+    assert.equal(await page.$$eval('.ms-hour',d=>d.length),24);
+    assert.equal(await page.textContent('.ms-hour[data-h="21"] b'),'213,957.25');
+    assert.equal(await page.textContent('.ms-hour[data-h="21"] span'),'9 م');assert.equal(await page.textContent('.ms-hour[data-h="0"] span'),'12 ص');
+    assert.equal(await page.textContent('.ms-hour[data-h="9"] small'),'2 فاتورة');assert.equal(await page.textContent('.ms-hour[data-h="5"] b'),'');
+    assert.equal(await page.getAttribute('.ms-hour.best','data-h'),'21');
+    assert.equal(await page.textContent('#msTotal'),'215,457.00');assert.equal(await page.textContent('#msAvg'),'213,957.25');assert.equal(await page.textContent('#msAvgLabel'),'أكتر ساعة بيع (9 م)');
+    assert.match(await page.textContent('#msTitle'),/ساعات البيع/);
+    assert.equal(db.calls.length,before);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-month-hours-1366.png')});
+    await page.selectOption('#msShow','amount');await total('215,457.00');
+    assert.equal(await page.isVisible('#msDays'),true);assert.equal(await page.isVisible('#msHours'),false);
 
     // نوع البيع والشهر: طلب جديد
     await page.selectOption('#msKind','credit');await total('50.00');
@@ -102,8 +117,12 @@ function fakeBooks(){
     assert.deepEqual(await p3.evaluate(()=>[document.documentElement.scrollWidth<=412,
       [...document.querySelectorAll('.ms-day b')].every(b=>b.scrollWidth<=b.parentElement.clientWidth)]),[true,true],'مفيش رقم طالع بره خانته');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-month-412.png'),fullPage:true});
+    await p3.selectOption('#msShow','hours');await p3.waitForSelector('#msHours:not([hidden])');
+    assert.deepEqual(await p3.evaluate(()=>[document.documentElement.scrollWidth<=412,
+      [...document.querySelectorAll('.ms-hour b')].every(b=>b.scrollWidth<=b.parentElement.clientWidth)]),[true,true],'ساعات البيع على الموبايل');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-month-hours-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html monthly sales (Ctrl+G): calendar from Saturday, totals, count view, filters, print, role, 412');
+    console.log('PASS: agza.html monthly sales (Ctrl+G): calendar from Saturday, totals, count view, sales hours, filters, print, role, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

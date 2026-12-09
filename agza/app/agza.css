@@ -349,6 +349,22 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-exit-acts .it-btn { width: 100%; padding-block: 12px; font-size: 16px; }
 .ag-exit-msg:empty { display: none; }
 .ag-exit-msg { margin: 10px 0 0; }
+/* «تغيير كلمة السر» */
+.ag-pw { max-width: 420px; margin-inline: auto; }
+.ag-pw .sa-f + .sa-f { margin-top: 8px; }
+.ag-pw-msg:empty { display: none; }
+.ag-pw-msg { margin: 10px 0 0; }
+/* «ساعات البيع» في نتيجة المبيعات الشهرية: 6 مربعات في السطر (4 على الموبايل) */
+.ms-hours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.ms [hidden] { display: none !important; }
+.ms-hour { display: flex; flex-direction: column; gap: 2px; min-height: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.ms-hour span { font-size: 12px; color: var(--muted); }
+.ms-hour b { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ms-hour b i { font-style: normal; font-size: 11px; color: var(--muted); }
+.ms-hour small { font-size: 11px; color: var(--muted); }
+.ms-hour.empty { background: #f8fafb; }
+.ms-hour.best { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (max-width: 700px) { .ms-hours { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ms-hour b i { display: none; } }
 .sa-pop { width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 14px 34px rgba(31, 45, 54, 0.16); outline: none; }
 .sa-pop.wide { max-width: 760px; }
 .sa-popbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--accent); border-bottom: 1px solid var(--accent); border-radius: 16px 16px 0 0; }
