@@ -47,6 +47,11 @@ function fakeBooks(){
         start:days?'2031-01-'+String(i+1).padStart(2,'0'):new Date(Date.UTC(2031,i-n+1,1)).toISOString().slice(0,10),total:(i+1)*3000,days:days?1:30,avg:days?(i+1)*3000:(i+1)*100}))})}
     if(kind==='ratio')return json(200,{year:q.p_year||2031,first_year:2029,months:Array.from({length:12},(_,i)=>({m:i+1,sales:i?0:1000,purchases:i?0:800}))});
     if(kind==='expiry')return json(200,{before:q.p_before,rows:rows.expiry});
+    // المشتريات «بالأصناف» و«مجمعة للاصناف» زي فارما فلاي
+    if(kind==='purchases'&&q.by==='item')return json(200,{from:q.from,to:q.to,rows:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',code:5,name:'DEMO TAB',
+      packs:2,units:1,bonus:1,price:30,unit_cost:20,total:50,sale_value:90,profit:44.44,balance_packs:4,balance_units:2,expiry:'2031-02-28'}]});
+    if(kind==='purchases'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,rows:[{code:5,name:'DEMO TAB',packs:2,units:1,bonus:1,total:50,sale_value:90,profit:44.44,
+      balance_packs:4,balance_units:0,invoices:1}]});
     // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه
     if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[Object.assign({},rows.stock[0],{cost:150})]});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
@@ -222,6 +227,21 @@ function fakeBooks(){
     await page.selectOption('#rpSup','3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1)[1].p,{from:'2031-01-15',to:'2031-01-15',unpaid:true,paid:false,by:'invoice',supplier_id:3});
     assert.equal(await page.textContent('.rg-sub'),'تقرير مشتريات من 15/01/2031 الى 15/01/2031 - الغير مسددة - المورد: مورد تجربة');
+    // «بالأصناف»: العبوات والوحدات، تكلفة القطعة، التكلفة، القيمة البيعية، الربحية، الرصيد الحالى
+    const ths=()=>page.$$eval('.rg-table thead th',t=>t.map(x=>x.textContent.trim().replace(/[▲▼]/g,'').trim()));
+    await act('back');await page.waitForSelector('#rpItemSum');
+    await page.check('#rpByItem');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.by,'item');
+    const hi=await ths();
+    for(const h of ['العبوات','الوحدات','تكلفة القطعة','التكلفة','القيمة البيعية','الربحية %','الرصيد الحالى'])assert.ok(hi.includes(h),h+' '+JSON.stringify(hi));
+    assert.equal((await col(hi.indexOf('الرصيد الحالى')))[0],'4 : 2');
+    // «مجمعة للاصناف»: سطر لكل صنف وعدد فواتيره
+    await act('back');await page.waitForSelector('#rpItemSum');
+    await page.check('#rpItemSum');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.by,'item_sum');
+    const hs=await ths();
+    assert.ok(hs.includes('عدد الفواتير')&&!hs.includes('رقم الفاتورة'),JSON.stringify(hs));
+    assert.equal((await col(hs.indexOf('الرصيد الحالى')))[0],'4');
 
     // الإيرادات والمصروفات: من أول الشهر
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير المصروفات والإيرادات');
