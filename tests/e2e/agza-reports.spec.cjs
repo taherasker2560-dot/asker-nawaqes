@@ -33,8 +33,8 @@ function fakeBooks(){
       sales:[sale(101,'مبيعات','نقدية',null,363,3,360,0),sale(102,'مبيعات','آجلة','عميل تجربة',49,0,0,49),sale(103,'مبيعات','نقدية',null,1200.5,0.5,1200,0),sale(104,'مرتجعات','نقدية',null,-20,0,-20,0)],
       purchases:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',total:500.25,settled:'غير مسددة',by:'مالك تجربة'}],
       expiry:[{code:5,name:'DEMO TAB',name_ar:null,price:30,expiry:'2031-02-28',packs:2,units:1,value:70,supplier:'مورد تجربة',category:'أقراص',store:'الرئيسى',alert_expiry:'2030-12-28'}],
-      items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة']),
-      moves:[{code:5,name:'DEMO TAB',day:'2031-01-15',time:'09:00',packs:-1,units:0,price:30,total:-30,expiry:'2031-02-28',op:'تعديل المخزون - نقصان',balance_packs:4,balance_units:2,party:null,store:'الرئيسى'}],
+      items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة',5,1,false,'أدوية','أقراص',3,i?0:5,7.5,8,20,true,'6220000000017']),
+      moves:[{code:5,name:'DEMO TAB',day:'2031-01-15',time:'09:00',packs:-1,units:0,price:30,total:-30,expiry:'2031-02-28',op:'تعديل المخزون - نقصان',balance_packs:4,balance_units:2,store_packs:3,store_units:0,party:null,seller:'صيدلي',store:'الرئيسى'}],
       stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
       unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
       profit:[{no:101,kind:'مبيعات',day:'2031-01-15',time:'10:01',total:360,cost:270,profit:90}],
@@ -183,6 +183,12 @@ function fakeBooks(){
     await count('Showing 1203 out of 1203');
     assert.equal(await page.textContent('#rgPage'),'1 of 3');
     assert.equal(await page.$$eval('.rg-table tbody tr',l=>l.length),500);
+    // أعمدة فارما فلاي: الخصم والضريبة والتصنيفين والأجزاء والرصيد والتكلفة والباركود؛ «نسبة المكسب» بقانون التكلفة
+    assert.deepEqual(await heads(),['كود','اسم الصنف','الاسم التفصيلى','سعر البيع','اسم المورد','الخصم','الخصم الإضافى','القيمة المضافة','التصنيف الرئيسى','التصنيف',
+      'عدد الاجزاء','الرصيد','متوسط التكلفة','تكلفة آخر شرا','نسبة المكسب %','له تاريخ صلاحية','الباركود']);
+    assert.deepEqual(await Promise.all([7,10,11,13,14,15].map(async i=>(await col(i))[0])),['لا','3','1 : 2','8.00','20.00','نعم']);
+    assert.equal((await col(11))[1],'0');
+    if(shots)await page.screenshot({path:path.join(shots,'reports-items-1366.png')});
     await act('next');assert.equal((await col(0))[0],'501');
     await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
 
@@ -233,6 +239,11 @@ function fakeBooks(){
     await page.keyboard.press('Shift+F4');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1)[1].p.kinds,['counts','adjust','waste','transfers']);
     assert.equal((await col(10))[0],'4 : 2');
+    // «الرصيد الجديد للمخزن» و«اسم البائع»، و«حركة التبادل» نوع لوحده
+    assert.deepEqual((await heads()).slice(10),['الرصيد الكلى الجديد','العميل او المورد','الرصيد الجديد للمخزن','اسم البائع','المخزن']);
+    assert.deepEqual([(await col(12))[0],(await col(13))[0]],['3','صيدلي']);
+    await act('back');await page.check('#rpK_exchange');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.deepEqual(db.calls.at(-1)[1].p.kinds,['counts','adjust','waste','transfers','exchange']);
 
     // المشتريات: مورد معين
     await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقارير المشتريات');

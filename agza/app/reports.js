@@ -64,10 +64,14 @@
   const UNSOLD_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1),
     C('value', 'القيمة سعر البيع', 'm', 1), C('cost', 'القيمة سعر تكلفة', 'm', 1), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_supplier', 'اخر شراء من'),
     C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('main_category', 'التصنيف الرئيسى')];
-  const ITEM_COLS = [C('code', 'كود'), C('name', 'اسم الصنف'), C('name_ar', 'الاسم التفصيلى'), C('price', 'سعر البيع', 'm'), C('supplier', 'اسم المورد')];
+  // «تقرير الأصناف» زي فارما فلاي: كل الأصناف (حتى رصيدها صفر)؛ «نسبة المكسب» بقانون التكلفة (تكلفة آخر شرا) مش متوسط التكلفة
+  const ITEM_COLS = [C('code', 'كود'), C('name', 'اسم الصنف'), C('name_ar', 'الاسم التفصيلى'), C('price', 'سعر البيع', 'm'), C('supplier', 'اسم المورد'),
+    C('disc', 'الخصم', 'm'), C('disc2', 'الخصم الإضافى', 'm'), C('vat', 'القيمة المضافة'), C('main_category', 'التصنيف الرئيسى'), C('category', 'التصنيف'),
+    C('parts', 'عدد الاجزاء', 'q'), C('balance', 'الرصيد'), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_cost', 'تكلفة آخر شرا', 'm'), C('margin', 'نسبة المكسب %', 'm'),
+    C('has_expiry', 'له تاريخ صلاحية'), C('barcode', 'الباركود')];
   const MOVE_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
     C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'تاريخ الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
-    C('party', 'العميل او المورد'), C('store', 'المخزن')];
+    C('party', 'العميل او المورد'), C('store_balance', 'الرصيد الجديد للمخزن'), C('seller', 'اسم البائع'), C('store', 'المخزن')];
   const PROFIT_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المبيعات', 'm', 1),
     C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
   const PROFIT_ITEM_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('packs', 'العبوات', 'q', 1), C('total', 'المبيعات', 'm', 1), C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];
@@ -186,19 +190,22 @@
       form: () => '',
       load: () => ui.call('/rpc/report_items', { method: 'POST', body: {} }).then((r) => ({
         sub: 'تقرير الأصناف', cols: ITEM_COLS,
-        rows: r.rows.map((x) => ({ code: x[0], name: x[1], name_ar: x[2], price: x[3], supplier: x[4] })) }))
+        rows: r.rows.map((x) => { const p = Number(x[10]) || 1, u = Number(x[11]) || 0, packs = Math.trunc(u / p), yes = (b) => (b == null ? '' : b ? 'نعم' : 'لا');
+          return { code: x[0], name: x[1], name_ar: x[2], price: x[3], supplier: x[4], disc: x[5], disc2: x[6], vat: yes(x[7]), main_category: x[8], category: x[9],
+            parts: x[10], balance: balance({ balance_packs: packs, balance_units: Math.round((u - packs * p) * 100) / 100 }), avg_cost: x[12], last_cost: x[13], margin: x[14],
+            has_expiry: yes(x[15]), barcode: x[16] }; }) }))
     },
     'rep-moves': {
       title: 'تقرير حركة الأصناف', who: STAFF,
       form: () => dates('', true) + '<div class="rp-box rp-two">' +
         check('rpK_sales', 'حركة المبيعات') + check('rpK_purchases', 'حركة المشتريات') + check('rpK_counts', 'حركة جرد الأصناف', 1) + check('rpK_adjust', 'حركة تعديل المخزون', 1) +
-        check('rpK_waste', 'حركة الهادر', 1) + check('rpK_transfers', 'تحويلات ما بين المخازن', 1) + check('rpK_other', 'متنوعات') + '</div>',
+        check('rpK_waste', 'حركة الهادر', 1) + check('rpK_transfers', 'تحويلات ما بين المخازن', 1) + check('rpK_exchange', 'حركة التبادل') + check('rpK_other', 'متنوعات') + '</div>',
       load: () => {
-        const kinds = ['sales', 'purchases', 'counts', 'adjust', 'waste', 'transfers', 'other'].filter((k) => on('rpK_' + k));
+        const kinds = ['sales', 'purchases', 'counts', 'adjust', 'waste', 'transfers', 'exchange', 'other'].filter((k) => on('rpK_' + k));
         if (!kinds.length) return Promise.reject(new Error('علّم على نوع حركة واحد على الأقل'));
         return ui.call('/rpc/report_moves', { method: 'POST', body: { p: Object.assign(range(), { kinds: kinds }) } }).then((r) => ({
           sub: 'حركة الأصناف من ' + dmy(r.from) + ' الى ' + dmy(r.to), cols: MOVE_COLS,
-          rows: r.rows.map((x) => Object.assign(x, { balance: x.balance_units ? qty(x.balance_packs) + ' : ' + qty(x.balance_units) : qty(x.balance_packs) })) }));
+          rows: r.rows.map((x) => Object.assign(x, { balance: balance(x), store_balance: x.store_packs == null ? '' : balance({ balance_packs: x.store_packs, balance_units: x.store_units }) })) }));
       }
     },
     'rep-profit': {
