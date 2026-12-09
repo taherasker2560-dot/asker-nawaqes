@@ -15,7 +15,7 @@ function fakeBooks(){
     '502':{id:502,name_en:'SAMPLE CREAM',name_ar:'كريم تجربة',price:25,pack_parts:1,active:true,track_stock:true,onhand:2,has_expiry:false,batches:[{expiry:null,qty:2}]},
     '503':{id:503,name_en:'EMPTY SYRUP',name_ar:'',price:40,pack_parts:1,active:true,track_stock:true,onhand:0,has_expiry:true,batches:[]},
     '1':{id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',price:0,pack_parts:1,active:true,track_stock:false,onhand:0,has_expiry:null,batches:[]}};
-  const db={saves:[],fail:false};
+  const db={saves:[],fail:false,asks:[]};
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
@@ -28,7 +28,8 @@ function fakeBooks(){
     if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
-    if(p==='/rpc/adjust_item')return json(200,items[body.q]||null);
+    if(p==='/rpc/adjust_item'){db.asks.push(body);return json(200,items[body.q]||null)}
+    if(p==='/rpc/store_list')return json(200,[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false}]);
     if(p==='/rpc/save_stock_adjust'){
       if(db.fail)return json(400,{message:'سطر 1: «TEST TAB 30» الكمية أكتر من الموجود بنفس تاريخ الصلاحية'});
       db.saves.push(body.p);const w=body.p.lines.some(l=>l.op==='waste');
@@ -62,6 +63,8 @@ function fakeBooks(){
     await login(page,'taher','test-pass-1');
     await page.keyboard.press('Control+KeyB');
     assert.match(await page.textContent('.ag-win-bar b'),/تعديل المخزون/);
+    // «المخزن» زي فارما فلاي: «المخزن الافتراضى - …»
+    await page.waitForFunction(()=>document.querySelector('[data-i="store"]').textContent==='المخزن الافتراضى - المخزن الرئيسي');
 
     // كود مش موجود، وصنف مالوش رصيد
     await type('code','999');await msgHas(/مفيش صنف/);
@@ -128,9 +131,25 @@ function fakeBooks(){
     assert.equal((await lines()).length,0);
     const p=db.saves[0];
     assert.match(p.client_uuid,/^[0-9a-f-]{36}$/);
+    assert.equal(p.location_id,null,'المخزن الافتراضي');assert.equal(db.asks[0].p_store,null);
     assert.deepEqual(p.lines,[{item_id:501,op:'deduct',units:4,expiry:'2028-01'},{item_id:502,op:'waste',units:1,expiry:null}]);
     // «جديد» على شاشة فاضية: يبدأ على طول ويستنى الكود
     await page.click('[data-act="new"]');await msgHas(/اكتب كود الصنف/);assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-step')),'code');
+    // زرار «..» يختار مخزن تاني: الرصيد والصلاحيات والحفظ على المخزن ده
+    await page.click('[data-act="store"]');await pop('store');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="store"] tbody tr',t=>t.map(r=>r.textContent.trim())),['المخزن الرئيسي (الافتراضى)','مخزن الهالك']);
+    if(shots)await shot('agza-adjust-store-1366');
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();
+    assert.equal(await page.textContent('[data-i="store"]'),'مخزن الهالك');await msgHas(/المخزن: مخزن الهالك/);
+    await page.fill('.aj-in','501');await page.keyboard.press('Enter');await pop('op');
+    assert.equal(db.asks.at(-1).p_store,2,'الصنف برصيده في المخزن المختار');
+    await page.keyboard.press('3');await pop('ask');await page.keyboard.press('KeyY');await page.waitForSelector('.aj-grid tr[data-i="0"]');
+    await page.click('[data-act="store"]');await msgHas(/احفظ السطور اللي فوق الأول/);   // فيه سطر ماتحفظش: مايتغيرش
+    await page.click('[data-act="exit"]');await pop('ask');await page.keyboard.press('Enter');await msgHas(/اتحفظ ADJ-2026-000001/);
+    assert.equal(db.saves.at(-1).location_id,2,'الحفظ على مخزن الهالك');
+    assert.equal(await page.textContent('[data-i="store"]'),'مخزن الهالك','المخزن بيفضل للتعديل اللي بعده');
+    await page.click('[data-act="store"]');await pop('store');await page.keyboard.press('1');await noPop();   // يرجع للافتراضي
+    assert.equal(await page.textContent('[data-i="store"]'),'المخزن الافتراضى - المخزن الرئيسي');
     await page.click('[data-act="exit"]');await page.waitForSelector('.aj-grid',{state:'detached'});   // فاضية: بتقفل على طول
 
     // إلغاء المدخلات
@@ -140,7 +159,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');
     await page.waitForSelector('.aj-grid tr[data-i="0"]');assert.deepEqual(await lines(),[['501','تصفير','4','1','']]);
     await page.keyboard.press('Escape');await pop('ask');await page.keyboard.press('KeyN');await page.keyboard.press('KeyY');
-    await page.waitForSelector('.aj-grid',{state:'detached'});assert.equal(db.saves.length,1);
+    await page.waitForSelector('.aj-grid',{state:'detached'});assert.equal(db.saves.length,2,'«الغاء المدخلات» ماحفظش (الاتنين اللي قبل: الافتراضي والهالك)');
 
     // الموبايل (412): مفيش سكرول للصفحة بالعرض، والجدول بيتسحب جوه مربعه وخانة الكتابة باينة
     await page.setViewportSize({width:412,height:860});

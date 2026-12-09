@@ -1155,7 +1155,17 @@ select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO M
 select tst.eq((select string_agg(x ->> 'store', ' | ') from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', (select m from mv_t))) x), 'الرئيسي', 'مخزن واحد: سطوره بس');
 select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null, (select w from mv_t))) x where x ->> 'name' = 'DEMO MOVE CAP'), 0::bigint, 'الصنف مش في أسامي مخزن رصيده فيه صفر');
 select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null, (select m from mv_t))) x where x ->> 'name' = 'DEMO MOVE CAP'), 1::bigint, 'وفي أسامي المخزن اللي فيه رصيده');
-select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', null)), 2, 'p_store فاضي = كل المخازن');select tst.eq((select (x ? 'price') and (x ? 'cat') from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), true, 'السالب فيه سعر البيع والفئة');
+select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', null)), 2, 'p_store فاضي = كل المخازن');
+select tst.eq((select (x ? 'price') and (x ? 'cat') from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), true, 'السالب فيه سعر البيع والفئة');
+-- 202612093900: «تعديل المخزون» على مخزن مختار زي فارما فلاي (فاضي = الافتراضي)
+select tst.eq(ph.adjust_item('700', (select m from mv_t)) ->> 'onhand', ph.adjust_item('700') ->> 'onhand', 'تعديل المخزون: من غير مخزن = الافتراضي');
+select tst.eq((ph.adjust_item('700', (select w from mv_t)) ->> 'onhand')::numeric, 0::numeric, 'رصيد الصنف في مخزن الانتظار صفر');
+create temp table aj_t as select (ph.adjust_item('700') ->> 'onhand')::numeric as main_before;
+select tst.eq(ph.save_stock_adjust(jsonb_build_object('location_id', (select w from mv_t), 'lines', jsonb_build_array(jsonb_build_object('item_id', 700, 'op', 'add', 'units', 3, 'expiry', '2031-03')))) ->> 'store', 'مخزن انتظار تجربة', 'الحفظ على المخزن المختار');
+select tst.eq((ph.adjust_item('700', (select w from mv_t)) ->> 'onhand')::numeric, 3::numeric, 'الإضافة نزلت في مخزن الانتظار');
+select tst.eq((ph.adjust_item('700') ->> 'onhand')::numeric, (select main_before from aj_t), 'والمخزن الافتراضي ماتغيرش');
+select tst.fails($$select ph.save_stock_adjust('{"location_id":999999,"lines":[{"item_id":700,"op":"zero"}]}')$$, 'المخزن ده مش موجود', 'مخزن مش موجود');
+drop table aj_t;
 reset role;
 drop table mv_t;
 
