@@ -19,7 +19,10 @@ function fakeBooks(){
     {id:202,name_en:'DEMOGEL 50G',name_ar:null,pack_parts:1,price:10,variable_price:true,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:0,batches:[]},
     {id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',pack_parts:1,price:10,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:4,
       batches:[{batch_id:31,expiry:'2027-09-30',qty:4}]},
-    {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]}],
+    {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]},
+    // «حظر بيع هذا الصنف» في كارته: البيع بيسأل الأول
+    {id:205,name_en:'QQ FROZEN SAMPLE',name_ar:null,pack_parts:1,price:8.25,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
+      batches:[{batch_id:51,expiry:'2028-06-30',qty:5}],sale_blocked:true}],
     bars:{'6220000000201':201},
     custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5}],
     sales:[],returns:[],calls:[],held:[]};
@@ -51,7 +54,7 @@ function fakeBooks(){
     if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
         variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches,
-        supplier:it.supplier||null,expired_units:0}:null)}
+        supplier:it.supplier||null,expired_units:0,sale_blocked:!!it.sale_blocked}:null)}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
     if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
       db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
@@ -480,6 +483,14 @@ function fakeBooks(){
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
     await pg3.waitForFunction(n=>/اتحفظت: فاتورة رقم S-/.test(document.querySelector('.sa-msg').textContent),nSales);
     assert.equal(db.sales.length,nSales+1);assert.equal(db.sales[nSales].discount,1,'«خصم 1» اتحفظ');
+    // صنف عليه «حظر بيع هذا الصنف»: «تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟»، «لا» = السطر بيطلع، «نعم» = بيتباع
+    await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
+    await pg3.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await pg3.textContent('.sa-qtext'),/تم حظر بيع هذا الصنف\. هل انت متأكد من بيعه؟/);
+    await pg3.keyboard.press('KeyN');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===0);
+    await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
+    await pg3.waitForSelector('.sa-pop[data-name="ask"]');await pg3.keyboard.press('KeyY');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===1);
     await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');

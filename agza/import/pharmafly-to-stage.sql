@@ -70,7 +70,8 @@ select i."ID", coalesce(nullif(btrim(i."name"), ''), 'ITEM ' || i."ID"),
        -- السعر أقل من نص قرش بيتقرّب لصفر والقاعدة بترفضه: يتساب فاضي
        greatest(1, coalesce(i."Parts", 1)), case when i."SalesPrice" >= 0.005 then i."SalesPrice" end, cat."name",
        coalesce(i."FridgeItem", false),
-       coalesce(i."IsActive", true) and not coalesce(i."Archived", false) and not coalesce(i."FreezedItem", false),
+       -- المحظور بيعه (FreezedItem) مش ملغى: بيفضل شغال وعليه «حظر بيع» (تحت، 2026-12-09)
+       coalesce(i."IsActive", true) and not coalesce(i."Archived", false),
        array(select distinct b from (
                select btrim(x."ref") as b from pf_raw."CrossRefrences" x where x."itemID" = i."ID" and coalesce(x."IsActive", true)
                union all
@@ -102,6 +103,15 @@ update stage.items s set reorder_visible = coalesce(i."ReOrderVisible", false),
        reorder_note = nullif(btrim(coalesce(i."ReOrderStatus", '')), '')
 from pf_raw."Items" i
 where i."ID" = s.code and (coalesce(i."ReOrderVisible", false) or coalesce(i."VendorIDBag", 0) > 0 or btrim(coalesce(i."ReOrderStatus", '')) <> '');
+-- كارت الصنف (2026-12-09، ph.import_item_card): الرف والدرج، «اقصى حد للمخزون» و«حجم كل طلب»، «اظهار بتقرير انتهاء الصلاحية
+-- قبل تاريخه بكام شهر»، «حظر بيع هذا الصنف»، والاسم القديم (NameOld)
+update stage.items s set rack = case when i."Rack" > 0 then i."Rack" end, drawer = case when i."Drawer" > 0 then i."Drawer" end,
+       max_stock = case when i."Maximum" > 0 then i."Maximum"::numeric end, order_size = case when i."OrderSize" > 0 then i."OrderSize"::numeric end,
+       expiry_alert_months = case when i."BeforeExpired" between 1 and 60 then i."BeforeExpired"::integer end,
+       sale_blocked = coalesce(i."FreezedItem", false), name_old = nullif(btrim(coalesce(i."NameOld", '')), '')
+from pf_raw."Items" i
+where i."ID" = s.code and (coalesce(i."Rack", 0) > 0 or coalesce(i."Drawer", 0) > 0 or coalesce(i."Maximum", 0) > 0 or coalesce(i."OrderSize", 0) > 0
+                           or coalesce(i."BeforeExpired", 0) > 0 or coalesce(i."FreezedItem", false) or btrim(coalesce(i."NameOld", '')) <> '');
 -- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
 -- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";

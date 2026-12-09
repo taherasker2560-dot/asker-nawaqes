@@ -18,6 +18,12 @@ select tst.eq((select concat_ws(' / ', reorder_general, min_stock) from ph.items
 select tst.eq((select concat_ws(' / ', i.reorder_visible, s.name, i.reorder_note) from ph.items i join ph.suppliers s on s.id = i.bag_id where i.id = 1060),
               't / مخزن AMG / طلب من AMG يوم 08-12', 'الاوجمنتين: كل الشركات + حقيبة المورد + الملاحظة');
 select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesce(bag_id::text, '-')) from ph.items where id = 2001), 't / f / -', 'العام مالوش حقيبة');
+create temp table card_result as select ph.import_item_card() as s;
+select tst.eq((select s::text from card_result), '{"rack": 1, "name_old": 1, "max_stock": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1}',
+              'كارت الصنف: الرف وأقصى حد وحجم الطلب والتنبيه والحظر والاسم القديم');
+select tst.eq((select concat_ws(' / ', rack, drawer, max_stock, order_size, expiry_alert_months, sale_blocked, active, name_old) from ph.items where id = 1060),
+              '3 / 12 / 20.00 / 6.00 / 3 / t / t / AUGMENTIN 1GM 14 TAB', 'الاوجمنتين: المحظور بيعه لسه شغال، والاسم القديم من غير مسافات');
+select tst.eq((select concat_ws(' / ', coalesce(name_old, '-'), max_stock) from ph.items where id = 1259), '- / 0.00', 'البنادول: الاسم القديم زي الحالي والحد بالسالب اتسابوا');
 create temp table gaps_result as select ph.import_ticket_gaps() as s;
 select tst.eq((select concat_ws(' / ', s ->> 'gaps', s ->> 'missing') from gaps_result), '2 / 3', 'فجوات الترقيم: فجوتين، 3 تذاكر ضاعت');
 select tst.eq((select string_agg(gap_from || '-' || gap_to || ' ' || to_char(after_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), ', ' order by gap_from)
@@ -216,6 +222,7 @@ select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
+select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');
 select tst.fails($$select ph.import_ticket_gaps()$$, 'permission denied', 'ولا فجوات التذاكر');
 select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ولا التصنيفات');
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');

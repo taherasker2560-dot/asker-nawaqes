@@ -480,7 +480,7 @@
       track: it.track_stock !== false && !pass, ctrl: !!it.is_controlled, onhand: Number(it.onhand || 0),
       batches: pass ? [] : bs, batch: one && !pass ? one.id : null, x: one && !pass ? one.x : null, packs: 1, units: 0, noStock: pass,
       off: Number(it.offer) || 0, offName: it.offer_name || '', offTo: it.offer_to || '',
-      supplier: it.supplier || '', expired: Number(it.expired_units) || 0
+      supplier: it.supplier || '', expired: Number(it.expired_units) || 0, blocked: !!it.sale_blocked
     };
   }
   async function fetchItem(code) {
@@ -527,6 +527,11 @@
   // اللي فارما فلاي بيسأل عنه وقت ما الصنف ينزل: مفيش رصيد (أو صلاحيته خلصت)، وبعدها الصلاحية لو أكتر من واحدة، وبعدها السعر
   // للصنف «سعر متغيّر». «لا» على سؤال الرصيد = undo (السطر بيطلع، أو البديل بيرجع الصنف الأصلي)
   function afterAdd(b, k, l, undo) {
+    // «حظر بيع هذا الصنف» في كارته: فارما فلاي بيسأل الأول، و«لا» = السطر بيطلع
+    if (k === 'sale' && l.blocked && !l.blockOk) {
+      ask('تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟', () => { l.blockOk = true; afterAdd(b, k, l, undo); }, undo);
+      return;
+    }
     const then = () => { if (l.vp || l.pass) openPrice(l); };
     const next = () => { if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then); else then(); };
     if (l.price === 0 && !l.vp && !l.pass) flash('هذا الصنف سعر بيعه = 0', true);   // تحذير فارما فلاي، والبيع يكمّل

@@ -1235,3 +1235,24 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq(ph.save_settings(ph.settings_get() || '{"max_discount": ""}'::jsonb) ->> 'max_discount', null::text, 'فاضي = مفيش حد');
 reset role;
 rollback;
+
+-- الدفعة 8: خانات كارت الصنف زي فارما فلاي (الرف والدرج، أقصى حد وحجم الطلب، التنبيه قبل الصلاحية، حظر البيع) والاسم القديم.
+-- في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+update ph.items set rack = 3, drawer = 12, max_stock = 20, order_size = 6, expiry_alert_months = 3, sale_blocked = true where id = 500;
+select tst.eq((select concat_ws(' / ', rack, drawer, max_stock, order_size, expiry_alert_months, sale_blocked) from ph.items where id = 500),
+              '3 / 12 / 20.00 / 6.00 / 3 / t', 'الصيدلي بيحفظ خانات الكارت');
+select tst.eq((ph.pos_item('500') ->> 'sale_blocked')::boolean, true, 'شاشة البيع بتعرف إن الصنف محظور بيعه (وبتسأل)');
+select tst.fails($$update ph.items set expiry_alert_months = 99 where id = 500$$, 'expiry_alert_months', 'التنبيه أكتر من 60 شهر بيترفض');
+select tst.fails($$update ph.items set max_stock = -1 where id = 500$$, 'max_stock', 'أقصى حد بالسالب بيترفض');
+-- الاسم القديم: تغيير الاسم بيحفظ اللي قبله، والرجوع بيبدّلهم
+update ph.items set name_en = name_en || ' X' where id = 500;
+select tst.eq((select name_en = name_old || ' X' from ph.items where id = 500), true, 'تغيير الاسم حفظ الاسم القديم');
+update ph.items set name_en = name_old where id = 500;
+select tst.eq((select name_old = name_en || ' X' from ph.items where id = 500), true, 'الرجوع للاسم القديم: الاتنين اتبدلوا');
+update ph.items set public_price = public_price where id = 500;
+select tst.eq((select name_old = name_en || ' X' from ph.items where id = 500), true, 'تعديل من غير الاسم مابيلمسش الاسم القديم');
+reset role;
+rollback;

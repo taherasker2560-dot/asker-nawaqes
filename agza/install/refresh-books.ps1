@@ -132,6 +132,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $cards = "$(Invoke-Sql $Next "select ph.import_card_extras()")" | ConvertFrom-Json
   $cashx = "$(Invoke-Sql $Next "select ph.import_cash_extras()")" | ConvertFrom-Json
   $flags = "$(Invoke-Sql $Next "select ph.import_item_flags()")" | ConvertFrom-Json
+  $card = "$(Invoke-Sql $Next "select ph.import_item_card()")" | ConvertFrom-Json
   $gaps = "$(Invoke-Sql $Next "select ph.import_ticket_gaps()")" | ConvertFrom-Json
   $quick = "$(Invoke-Sql $Next "select ph.import_quick_items()")" | ConvertFrom-Json
   $sci = "$(Invoke-Sql $Next "select ph.import_sci_names()")" | ConvertFrom-Json
@@ -144,6 +145,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
   Log ('النواقص: {0} صنف «نواقص عامة» و{1} «كل الشركات» و{2} في حقائب و{3} ليه حد طلب' -f $flags.reorder_general, $flags.reorder_visible, $flags.bags, $flags.min_stock)
+  Log ('كارت الصنف: {0} ليه رف/درج، {1} ليه أقصى حد، {2} ليه حجم طلب، {3} ليه تنبيه صلاحية، {4} محظور بيعه، {5} ليه اسم قديم' -f $card.rack, $card.max_stock, $card.order_size, $card.expiry_alert, $card.sale_blocked, $card.name_old)
   Log ('فجوات الترقيم: {0} تذكرة فارما فلاي ضاعت قبل الحفظ ({1} فجوة)' -f $gaps.missing, $gaps.gaps)
   Log ('الأصناف سريعة البيع: {0} زرار ({1} اتسابوا)' -f $quick.quick, $quick.skipped)
   Log ('بدائل الأصناف: {0} اسم علمى على {1} صنف ({2} اتسابوا)' -f $sci.names, $sci.items, $sci.skipped)

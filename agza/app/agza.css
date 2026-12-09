@@ -179,6 +179,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-bagrow { align-items: flex-end; }
 .it-bagrow .it-chk { flex: 0 0 auto; margin: 0 0 12px; }
 .it-f select:disabled { background: var(--accent-soft); color: var(--muted); }
+/* «الرجوع للاسم القديم» و«الرجوع لسعر البيع القديم» جنب خاناتهم (فارما فلاي) */
+.it-idrow .it-oldname, .it-row .it-oldprice { align-self: flex-end; flex: 0 0 auto; white-space: nowrap; margin-bottom: 1px; }
 .it-moves td, .it-moves th { white-space: nowrap; }
 @media (max-width: 700px) {
   .it-idrow { flex-direction: column; gap: 0; }

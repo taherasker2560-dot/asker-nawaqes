@@ -32,6 +32,11 @@ update stage.items set reorder_general = true, min_stock = 2 where code = 1259;
 -- الاوجمنتين «نواقص كل الشركات» ومتأجل في حقيبة V1 وعليه «طلب من …»، والترامادول عام وعليه حقيبة (العامة بتكسب: من غير حقيبة)
 update stage.items set reorder_visible = true, bag_code = 'V1', reorder_note = ' طلب من AMG يوم 08-12 ' where code = 1060;
 update stage.items set reorder_general = true, bag_code = 'V1' where code = 2001;
+-- كارت الصنف (ph.import_item_card): الاوجمنتين على رف 3 درج 12، أقصى حد 20 وحجم الطلب 6، تنبيه قبل الصلاحية بـ 3 شهور، محظور بيعه،
+-- واسمه القديم؛ البنادول اسمه القديم زي الحالي (مايتنقلش) وأقصى حد بالسالب (مايتنقلش)
+update stage.items set rack = 3, drawer = 12, max_stock = 20, order_size = 6, expiry_alert_months = 3, sale_blocked = true,
+       name_old = ' AUGMENTIN 1GM 14 TAB ' where code = 1060;
+update stage.items set name_old = 'panadol extra 24 tab', max_stock = -5 where code = 1259;
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
