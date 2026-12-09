@@ -341,7 +341,15 @@
         st.busy = false;
         close(p);
         const where = r.location_id && r.location_id !== st.draft.from ? ' (الفاتورة كانت على ' + r.location + ')' : '';
+        const before = st.draft.lines.length;
         addLoaded(r.lines, 'فاتورة ' + r.no + (r.supplier ? ' ' + r.supplier : '') + where);
+        // زي فارما فلاي: الملاحظات بتقول التحويل اتحمّل من أنهي فاتورة
+        const said = 'تم تحميل بيانات هذا التحويل من فاتورة مشتريات رقم ' + r.no;
+        if (st.draft.lines.length > before && st.draft.note.indexOf(said) < 0) {
+          st.draft.note = ((st.draft.note ? st.draft.note + ' · ' : '') + said).slice(0, 300);
+          const box = $q('#trNote'); if (box) box.value = st.draft.note;
+          keep();
+        }
       }).catch((e) => { st.busy = false; p.q('.sa-err').textContent = e.message; });
     };
     p.q('[data-ok]').onclick = ok;
