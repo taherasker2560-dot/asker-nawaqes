@@ -537,14 +537,16 @@
     }
     return n;
   }
-  async function addCode(code) {
+  // gs = الباركود المربع GS1 (gs1.js): الصنف بالباركود الدولي، والصلاحية من الملصق نفسه
+  async function addCode(code, gs) {
     const b = bill(), k = kind;
     let it = null;
-    try { it = await fetchItem(code); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
     if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
     if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى: مايتباعش', true); return; }
     if (it.price == null && !it.variable_price && !it.pass_through) { flash(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)', true); return; }
     const l = lineOf(it);
+    if (gs && gs.x && k === 'sale' && l.track && !l.noStock) l.label = gs.x;
     b.lines.push(l);
     if (b === bill() && k === kind) sel = b.lines.length - 1;
     changed();
@@ -561,7 +563,7 @@
       return;
     }
     const then = () => { if (l.vp || l.pass) openPrice(l); };
-    const next = () => { if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then); else then(); };
+    const next = () => { if (l.label) useLabel(l, then, undo); else if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then); else then(); };
     if (l.price === 0 && !l.vp && !l.pass) flash('هذا الصنف سعر بيعه = 0', true);   // تحذير فارما فلاي، والبيع يكمّل
     if (k === 'sale' && !l.noStock) findSubs(l);
     if (k === 'sale' && l.track && !l.noStock && avail(l) < need(l)) {
@@ -663,6 +665,22 @@
     mark();
     p.w.setAttribute('tabindex', '-1');
     p.w.focus();
+  }
+  // الصلاحية المقروية من الباركود المربع: زي فارما فلاي «Will use the given Expiry found on the label»؛ لو مش في الدفتر
+  // «تاريخ الصلاحية المدخل غير مسجل بالنظام» (نعم = الاختيار من الموجود، لا = السطر بيطلع). فيه أقرب عليها رصيد = الجدول الأصفر
+  function useLabel(l, then, undo) {
+    const want = l.label;
+    l.label = null;
+    const same = l.batches.filter((x) => x.x && String(x.x).slice(0, 7) === want);
+    const hit = same.filter((x) => x.q > 0)[0] || same[0];
+    const pickList = () => { if (l.batches.length > 1) openExp(l, then); else then(); };
+    if (!hit) {
+      ask('تاريخ الصلاحية المدخل (' + mmyy(want) + ') غير مسجل بالنظام. هل تريد المتابعة؟', pickList, undo);
+      return;
+    }
+    const take = () => { l.batch = hit.id; l.x = hit.x; changed(true); flash('Will use the given Expiry found on the label: ' + mmyy(hit.x)); then(); };
+    const before = l.batches.filter((y) => y !== hit && y.q > 0 && y.x && hit.x && y.x < hit.x);
+    if (before.length) warnEarlier(l, before, take, pickList); else take();
   }
   // الجدول الأصفر: الصلاحيات الأقرب اللي عليها رصيد (التاريخ / الكمية / الأجزاء)؛ «رجوع للاختيار» عليها المؤشر
   function warnEarlier(l, before, go, back) {
@@ -1541,7 +1559,9 @@
     if (c === 'Enter') {
       stop();
       cell.value = '';
+      const g = !empty && window.AgzaGs1 ? window.AgzaGs1.parse(ascii(text)) : null;
       if (empty) openSearch('');
+      else if (g) addCode(g.code, g);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
       else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
       else openSearch(text, true);
       return;

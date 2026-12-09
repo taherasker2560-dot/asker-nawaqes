@@ -23,7 +23,7 @@ function fakeBooks(){
     // «حظر بيع هذا الصنف» في كارته: البيع بيسأل الأول
     {id:205,name_en:'QQ FROZEN SAMPLE',name_ar:null,pack_parts:1,price:8.25,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
       batches:[{batch_id:51,expiry:'2028-06-30',qty:5}],sale_blocked:true}],
-    bars:{'6220000000201':201},
+    bars:{'6220000000201':201,'6220000000204':201},
     custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5}],
     sales:[],returns:[],calls:[],held:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
@@ -402,7 +402,18 @@ function fakeBooks(){
 
     // Shift+X يلغي العملية بعد «نعم»، وEsc يفضّي خانة الكود
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
-    await page.keyboard.type('20');await page.keyboard.press('Escape');
+    // الباركود المربع GS1 اللي على العلبة (01 + GTIN-14 + 17 + الصلاحية + 10 التشغيلة): الصنف بالباركود الدولي والصلاحية من الملصق نفسه
+    const gs1=(yymmdd)=>'0106220000000204'+'17'+yymmdd+'10LOT7';
+    await code(gs1('270331'));await msgHas(/Will use the given Expiry found on the label: 03\/2027/);await nRows(1);
+    assert.equal(await page.$('.sa-pop[data-name="exp"]'),null,'من غير «اختار الصلاحية»');
+    r=await rows();assert.deepEqual([r[0][1],r[0][7]],['201','03/2027']);
+    // صلاحية الملصق أبعد وفيه أقرب عليها رصيد: الجدول الأصفر، وY يكمّل بتاريخ الملصق
+    await code(gs1('280131'));await pop('early');await page.keyboard.press('KeyY');await noPop();await nRows(2);
+    r=await rows();assert.equal(r[1][7],'01/2028');
+    // صلاحية مش في الدفتر: «تاريخ الصلاحية المدخل غير مسجل بالنظام»، و«لا» = السطر بيطلع
+    await code(gs1('300600'));await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تاريخ الصلاحية المدخل \(06\/2030\) غير مسجل بالنظام/);
+    await page.keyboard.press('KeyN');await noPop();await nRows(2);
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);    await page.keyboard.type('20');await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
 
     // البحث بالاسم: النقطة بتفضل («2.5» مش «25»)، والقوس بيفصل الكلام مش بيلزقه
