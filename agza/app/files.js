@@ -301,7 +301,7 @@
   // ------------------------------------------------------------------ أنواع الوظائف
   function jobtypes(u) {
     const my = openScreen(u, 'jobtypes', 'أنواع الوظائف',
-      '<div class="fl fl-jobs"><div class="sa-list fl-list tl-list" tabindex="0"><table><thead><tr><th class="sc-id">ID</th><th>الوظيفة</th><th class="fl-n">عليها</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="fl fl-jobs"><div class="sa-list fl-list tl-list" tabindex="0"><table><thead><tr><th class="sc-id">ID</th><th>اسم الموظيفة</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="tl-acts">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', 'حذف') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
     if (!my) return;
     const here = () => (my.list || [])[my.sel] || null;
@@ -311,9 +311,10 @@
       const list = my.list || [];
       if (keepId != null) { const i = list.findIndex((r) => r.id === keepId); if (i >= 0) my.sel = i; }
       my.sel = clamp(my.sel, 0, Math.max(0, list.length - 1));
-      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + '><td dir="ltr" class="sc-id">' + esc(r.no) + '</td><td dir="auto">' + esc(r.name) +
-        '</td><td class="fl-n">' + (r.used ? u.num(r.used) + ' موظف' : '') + '</td></tr>').join('') ||
-        '<tr><td colspan="3" class="sc-empty">' + (my.list ? 'مفيش وظايف' : 'بجيب الوظايف…') + '</td></tr>';
+      // عمودين زي فارما فلاي (ID | اسم الموظيفة)؛ عدد الموظفين على الوظيفة في التلميح
+      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + (r.used ? ' title="' + esc(u.num(r.used) + ' موظف') + '"' : '') +
+        '><td dir="ltr" class="sc-id">' + esc(r.no) + '</td><td dir="auto">' + esc(r.name) + '</td></tr>').join('') ||
+        '<tr><td colspan="2" class="sc-empty">' + (my.list ? 'مفيش وظايف' : 'بجيب الوظايف…') + '</td></tr>';
       setOff('edit', !here());
       setOff('del', !here());
       showSel();
@@ -523,7 +524,7 @@
     const my = openScreen(u, 'settings', 'اعدادات فلاى',
       '<div class="fl fl-settings"><div class="cd-tabs fl-stabs" role="tablist">' + TABS.map((t, i) => '<button type="button" role="tab" data-st="' + t[0] + '"' + (i ? '' : ' class="on"') + '>' + t[1] + '</button>').join('') + '</div>' +
       '<div class="fl-panes"><p class="sc-empty">بجيب الإعدادات…</p></div>' +
-      '<div class="tl-acts">' + btn('save', 'حفظ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+      '<div class="tl-acts">' + btn('save', 'حفظ و خروج <kbd>F10</kbd>') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
     if (!my) return;
     my.pane = 'main';
     const box = (label, k, attr) => '<label class="sa-f"><span>' + label + '</span><input data-f="' + k + '" autocomplete="off" ' + (attr || 'type="text" dir="auto"') + ' value="' + val(my.s[k]) + '"' + (my.s.can_edit ? '' : ' disabled') + '></label>';
@@ -595,9 +596,9 @@
       rpc('save_settings', { p: p }).then((s) => {
         my.busy = false;
         if (st !== my || !mine()) return;
-        my.s = s; draw(); say('اتحفظت', 'ag-ok');
         const n = document.getElementById('pharmacyName');
         if (n) n.textContent = s.pharmacy_name;
+        u.closeWindow();   // «حفظ و خروج» زي فارما فلاي
       }).catch((e) => { my.busy = false; fail(e); });
     };
     my.home = () => {};

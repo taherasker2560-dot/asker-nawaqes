@@ -231,11 +231,13 @@ function fakeBooks(){
     await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.1"]').click()});
     await page.waitForSelector('.fl-list tbody tr[data-k]');
     assert.equal(await page.textContent('.ag-win-bar b'),'أنواع الوظائف');
-    assert.deepEqual(await rows(),[['1','صيدلى','1 موظف'],['2','مساعد','1 موظف']]);
+    assert.deepEqual(await page.$$eval('.fl-list th',t=>t.map(x=>x.textContent)),['ID','اسم الموظيفة'],'عنوان فارما فلاي');
+    assert.deepEqual(await rows(),[['1','صيدلى'],['2','مساعد']]);
+    assert.equal(await page.getAttribute('.fl-list tr[data-k="0"]','title'),'1 موظف');
     await page.click('[data-act="add"]');await page.fill('.sa-pop [data-box]','مساعد');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/موجودة/.test(document.querySelector('.sa-pop .sa-err').textContent));
     await page.fill('.sa-pop [data-box]','محاسب');await page.keyboard.press('Enter');await noPop();await msg('اتحفظت');
-    assert.deepEqual((await rows())[2],['3','محاسب','']);
+    assert.deepEqual((await rows())[2],['3','محاسب']);
     assert.equal(await page.$eval('.fl-list tr.on td:nth-child(2)',c=>c.textContent),'محاسب');
     await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="del"]');await page.click('[data-yes]');
     await msg('عليها 1 موظف');
@@ -323,7 +325,8 @@ function fakeBooks(){
     await page.fill('[data-dir="0"]','D:\\AgzaBackups');await page.fill('[data-dir="1"]','E:\\Copy');
     await page.selectOption('[data-f="backup_every_hours"]','2');await page.fill('[data-f="backup_keep"]','10');
     await shot('agza-settings-1366.png');
-    await page.keyboard.press('F10');await msg('اتحفظت');
+    assert.equal((await page.textContent('[data-act="save"]')).replace(/\s+/g,' ').trim(),'حفظ و خروج F10','زرار فارما فلاي');
+    await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
     assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
     assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
@@ -331,7 +334,6 @@ function fakeBooks(){
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
-    assert.equal(await page.isVisible('[data-pane="backup"]'),true,'فضل في نفس الصفحة بعد الحفظ');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
     await page.keyboard.press('Shift+F9');

@@ -1033,6 +1033,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .tl-tel select, .tl-tel input { padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
 .tl-tel select { flex: 0 0 96px; }
 .tl-tel input { flex: 1; min-width: 0; }
+.tl-telx { flex: 0 0 38px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--muted); font: inherit; font-size: 18px; cursor: pointer; }
+.tl-telx:hover, .tl-telx:focus-visible { color: var(--accent-ink); border-color: var(--accent); }
 .tl-tels td a { color: var(--accent-ink); font-weight: 700; text-decoration: none; }
 
 /* «تحويل بضائع من مخزن الى آخر» (transfer.js) */

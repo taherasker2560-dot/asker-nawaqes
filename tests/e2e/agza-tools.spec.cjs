@@ -103,7 +103,9 @@ function fakeBooks(){
     await page.click('[data-act="del"]');await page.keyboard.press('Enter');   // «لا» هي الافتراضي
     await noPop();
     assert.equal(db.calls.filter(c=>c[0]==='ndel').length,0);
-    await page.click('[data-act="del"]');await page.keyboard.press('KeyY');
+    await page.click('[data-act="del"]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من مسح الملاحظة «مذكرة اتعدلت»؟','نص فارما فلاي');
+    await page.keyboard.press('KeyY');
     await msg('اتمسحت');
     assert.deepEqual(await cells(),['كلّم المندوب','مذكرة تجربة']);
     await page.keyboard.press('Escape');await page.waitForSelector('.ag-win',{state:'detached'});
@@ -176,6 +178,21 @@ function fakeBooks(){
     await shot('agza-phones-1366.png');
     await page.click('[data-act="edit"]');
     assert.equal(await page.locator('.tl-tel').count(),2);
+    await page.keyboard.press('Escape');await noPop();   // من غير تغيير: بيقفل على طول
+    await page.click('[data-act="edit"]');
+    // زي فارما فلاي: حذف رقم بيسأل، والخروج وفيه تغيير بيسأل، والاسم لازم
+    await page.click('.tl-tel:nth-child(2) [data-telx]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من حذف هذا الرقم');
+    await page.keyboard.press('KeyN');
+    assert.equal(await page.locator('.tl-tel').count(),2,'«لا» = الرقم فاضل');
+    await page.click('.tl-tel:nth-child(2) [data-telx]');await page.keyboard.press('KeyY');
+    assert.equal(await page.locator('.tl-tel').count(),1);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.textContent('.sa-qtext'),'يوجد تغيير فى البيانات لم يتم حفظه، هل تريد الخروج بدون حفظ؟');
+    await page.keyboard.press('KeyN');
+    assert.equal(await page.locator('.tl-tel').count(),1,'«لا» = التعديل فاضل');
+    await page.fill('[data-name]','');await page.press('[data-name]','Enter');
+    assert.equal(await page.textContent('.sa-pop .sa-err'),'يجب ادخال اسم');
     await page.fill('[data-name]','كهربائى المثال');await page.press('[data-name]','Enter');
     await msg('اتحفظ');await noPop();
     assert.equal(await page.textContent('.tl-list tr.on td'),'كهربائى المثال');

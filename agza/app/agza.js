@@ -123,7 +123,11 @@
       try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
       $('loginPass').value = '';
       start();
-    }).catch(function (er) { $('loginErr').textContent = er.message; $('loginPass').select(); });
+    }).catch(function (er) {
+      // نص فارما فلاي («كلمة السر المدخلة خطأ، حاول مرة اخرى»)، وعندنا الاسم بيتكتب فبيتقال الاتنين
+      $('loginErr').textContent = er.message === 'اسم المستخدم أو كلمة السر غلط' ? 'اسم المستخدم أو كلمة السر المدخلة خطأ، حاول مرة اخرى' : er.message;
+      $('loginPass').select();
+    });
   });
 
   // ------------------------------------------------------------------ القوايم

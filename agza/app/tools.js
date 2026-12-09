@@ -30,8 +30,8 @@
     shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '"><div class="sa-popbar"><b dir="auto">' + esc(title) +
       '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
     $q('.sa-pops').appendChild(shade);
-    const p = { shade, key: null, q: (s) => shade.querySelector(s) };
-    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    const p = { shade, key: null, esc: null, q: (s) => shade.querySelector(s) };
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
     st.pops.push(p);
     return p;
   }
@@ -111,7 +111,8 @@
       (text) => rpc('note_save', { p_kind: k, p_id: row ? row.id : null, p_body: text }).then((r) => { if (st !== my) return; my.list = r.list; draw(r.id); say('اتحفظت', 'ag-ok'); }));
     const remove = () => {
       const r = here();
-      if (r) ask((shift ? 'مسح' : 'حذف') + ' المذكرة «' + r.body.slice(0, 60) + '»؟', () => load(my, 'note_delete', { p_id: r.id }, (list) => { my.list = list; draw(); say('اتمسحت', 'ag-ok'); }));
+      if (r) ask((shift ? 'متأكد من مسح الملاحظة' : 'حذف المذكرة') + ' «' + r.body.slice(0, 60) + '»؟',   // نص فارما فلاي في «مفكرة الأحوال»
+        () => load(my, 'note_delete', { p_id: r.id }, (list) => { my.list = list; draw(); say('اتمسحت', 'ag-ok'); }));
     };
     my.home = () => { const a = $q('[data-act="add"]'); if (a && !my.pops.length) a.focus({ preventScroll: true }); };
     my.click = (e) => {
@@ -252,7 +253,8 @@
       w.q('.sa-acts [data-close]').focus();
     };
     const line = (n) => '<div class="tl-tel"><select aria-label="النوع">' + my.kinds.map((k) => '<option value="' + k.id + '"' + (n && n.kind === k.id ? ' selected' : '') + '>' + esc(k.name) + '</option>').join('') +
-      '</select><input type="text" inputmode="tel" dir="ltr" autocomplete="off" maxlength="40" aria-label="التليفون" value="' + esc(n ? n.tel : '') + '"></div>';
+      '</select><input type="text" inputmode="tel" dir="ltr" autocomplete="off" maxlength="40" aria-label="التليفون" value="' + esc(n ? n.tel : '') + '">' +
+      '<button type="button" class="tl-telx" data-telx aria-label="حذف الرقم" title="حذف الرقم">×</button></div>';
     const write = (person) => {
       say('');
       const w = popup(person ? 'تعديل بيانات' : 'اضافة اسم', '<div class="mic-row"><label class="sa-f"><span>الأسم</span><input data-name type="text" dir="auto" autocomplete="off" maxlength="120" value="' +
@@ -260,8 +262,20 @@
         ((person && person.numbers.length ? person.numbers : [null]).map(line).join('')) + '</div><div class="sa-acts"><button type="button" class="it-btn it-soft" data-more>رقم كمان</button></div>' +
         '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
       const name = w.q('[data-name]');
+      // زي فارما فلاي: الخروج وفيه تغيير بيسأل، وحذف رقم بيسأل
+      const snap = () => name.value.trim() + '|' + Array.prototype.map.call(w.shade.querySelectorAll('.tl-tel'), (d) => d.querySelector('select').value + ':' + d.querySelector('input').value.trim()).filter((x) => !/:$/.test(x)).join(',');
+      const was = snap();
+      w.esc = () => { if (snap() !== was) ask('يوجد تغيير فى البيانات لم يتم حفظه، هل تريد الخروج بدون حفظ؟', () => close(w)); else close(w); };
+      w.shade.addEventListener('click', (e) => {
+        const x = e.target.closest('[data-telx]');
+        if (!x) return;
+        const d = x.closest('.tl-tel');
+        const go = () => { if (w.shade.querySelectorAll('.tl-tel').length > 1) d.remove(); else d.querySelector('input').value = ''; };
+        if (d.querySelector('input').value.trim()) ask('متأكد من حذف هذا الرقم', go); else go();
+      });
       const ok = () => {
         if (my.busy) return;
+        if (!name.value.trim()) { w.q('.sa-err').textContent = 'يجب ادخال اسم'; name.focus(); return; }
         my.busy = true;
         const numbers = Array.prototype.map.call(w.shade.querySelectorAll('.tl-tel'), (d) => ({ kind: Number(d.querySelector('select').value) || null, tel: d.querySelector('input').value.trim() }));
         rpc('phone_save', { p_id: person ? person.id : null, p_name: name.value, p_numbers: numbers }).then((r) => {
@@ -325,7 +339,7 @@
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
-      if (e.key === 'Escape') { stop(); close(top); return; }
+      if (e.key === 'Escape') { stop(); if (top.esc) top.esc(); else close(top); return; }
       if (e.key === 'Enter' && e.target.closest && e.target.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
       if (top.key && top.key(e)) { stop(); return; }
       if (e.key !== 'Tab') e.stopImmediatePropagation();
