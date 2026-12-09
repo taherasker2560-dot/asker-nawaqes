@@ -51,6 +51,7 @@ function fakeBooks(){
         {item_id:204,name_en:'PLACEBO DROPS',price:15,pack_parts:1,expiry:null,units:2,have:0},
         {item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2027-05',units:4,have:11}]});
     }
+    if(p==='/rpc/transfer_store_all'){db.calls.push(['all',body]);return json(200,[{item_id:203,name_en:'DEMOCAINE GEL',price:30,pack_parts:1,expiry:null,units:2,have:2},{item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2027-05',units:7,have:7}])}
     if(p==='/rpc/transfer_expiring'){db.calls.push(['exp',body]);return json(200,[{item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2026-10',units:3,have:3}])}
     // «اختار العملية المراد طباعتها»: المحفوظ، الأحدث الأول، والورقة بسطورها
     if(p==='/rpc/transfer_list'){const q=body.p_q||'';return json(200,db.saves.map((s,i)=>({id:i+1,no:'TR-'+(i+1),at:'2026-12-09T10:0'+i+':00Z',from:'S'+s.from,to:'S'+s.to,lines:s.lines.length,note:s.note})).filter(x=>!q||x.no.includes(q)||(x.note||'').includes(q)).reverse())}
@@ -232,13 +233,27 @@ function fakeBooks(){
     await page.waitForSelector('.st-list tbody tr[data-k]');
     await page.click('.st-list tbody tr[data-k="1"]');
     assert.equal(await page.isDisabled('[data-act="move"]'),false);
+    // زي فارما فلاي: سؤال الأول، و«لا» مابيفتحش حاجة
     await page.click('[data-act="move"]');
+    await page.waitForFunction(()=>/متأكد من نقل محتويات هذا المخزن الى مخزن آخر؟/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyN');
+    assert.equal(await page.$('.tr'),null,'«لا» = مفيش تحويل');
+    await page.click('[data-act="move"]');
+    await page.waitForFunction(()=>/متأكد من نقل محتويات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
     assert.equal(await out('from'),'مخزن الهالك');
     assert.deepEqual((await popRows()).map(r=>r[1]),['1','3']);
-    await page.keyboard.press('Enter');await step('code');
+    await page.keyboard.press('Enter');
+    // كل محتويات المخزن بصلاحياتها نزلت سطور (والتشغيلة اللي مالهاش تاريخ كمان)
+    await msg('#trMsg',/كل محتويات مخزن الهالك: اتحمّل 2 سطر/);
     assert.equal(await out('to'),'المخزن الرئيسي');
-    await page.keyboard.press('Escape');await msg('#trMsg',/اتلغى/);
+    assert.deepEqual(db.calls.filter(c=>c[0]==='all').map(c=>c[1]),[{p_from:2}]);
+    assert.equal((await lines()).length,2);
+    await shot('agza-transfer-all-1366');
+    await page.keyboard.press('Escape');await pop('ask');await page.keyboard.press('KeyN');
+    await page.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyY');await msg('#trMsg',/اتلغى/);
     await page.keyboard.press('Escape');await page.waitForSelector('.tr',{state:'detached'});
 
     // ================= الجرد: Ctrl+U
