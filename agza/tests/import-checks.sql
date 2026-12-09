@@ -41,6 +41,9 @@ select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "j
 select tst.eq((select string_agg(concat_ws(' / ', e.no, e.name, j.name, e.joined_on, e.salary, e.active), ' | ' order by e.no) from ph.employees e left join ph.job_types j on j.id = e.job_id),
               '501 / موظف تجربة / وظيفة تجربة / 2024-01-10 / 3000.00 / t | 502 / موظف ساب / وظيفة تانية / 2023-05-01 / 2500.00 / f | 503 / مندوب تجربة / 0.00 / t',
               'كل كارت برقمه في فارما فلاي ووظيفته وتاريخ التحاقه وراتبه');
+select tst.eq((select string_agg(concat_ws(' / ', e.no, e.city, e.pin, array_to_string(e.phones, ','), e.phone), ' | ' order by e.no) from ph.employees e),
+              '501 / مدينة تجربة / 7001 / 01000000001,01000000002 / 01000000001 | 502 /  | 503 / ',
+              'المدينة ورقم التعريف وأرقام التليفون؛ رقم التعريف المتكرر في فارما فلاي مابيتنقلش');
 select tst.eq((select string_agg(c.no || ':' || c.name_ar, ' | ' order by c.no) from ph.categories c), '5:Antibiotic | 7:Pain | 9:فئة فاضية', 'كل فئة برقمها، والفاضية كمان');
 select tst.eq((select concat_ws(' / ', m.no, i.buy_discount, i.buy_extra_discount, i.buy_tax) from ph.items i join ph.main_categories m on m.id = i.main_category_id where i.id = 1259),
               '1 / 25.00 / 2.00 / 0.50', 'البنادول تحت نوعه وبخصم كارته');

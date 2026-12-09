@@ -84,7 +84,7 @@ function fakeBooks(){
       const b=body.p;let id=b.id;
       if(id==null){id=db.emps.length+1;db.emps.push({id,no:600+id,kind:b.kind,active:true})}
       const x=db.emps.find(e=>e.id===id);
-      Object.assign(x,{name:b.name,job_id:b.job_id,joined_on:b.joined_on||null,salary:b.salary===''?null:Number(b.salary),phone:b.phone||null,married:b.married,notes:b.notes||null});
+      Object.assign(x,{name:b.name,job_id:b.job_id,joined_on:b.joined_on||null,salary:b.salary===''?null:Number(b.salary),phone:(b.phones||[])[0]||null,phones:b.phones||[],city:b.city||null,pin:b.pin||null,married:b.married,notes:b.notes||null});
       return json(200,{id,list:empList(b.kind)});
     }
     if(p==='/rpc/emp_delete'){const x=db.emps.find(e=>e.id===body.p_id);x.active=body.p_active;return json(200,empList(x.kind))}
@@ -282,18 +282,33 @@ function fakeBooks(){
     await page.fill('[data-f="joined_on"]','2026-12-01');await page.fill('[data-f="salary"]','٤٥٠٠');await page.selectOption('[data-f="job_id"]','2');
     await page.keyboard.press('F4');
     assert.equal(await page.isVisible('[data-pane="more"]'),true);assert.equal(await page.isVisible('[data-pane="job"]'),false);
-    await page.fill('[data-f="phone"]','01000000077');await page.selectOption('[data-f="married"]','true');await page.fill('[data-f="notes"]','ملاحظة تجربة');
+    // زي فارما فلاي: «ارقام التليفون» قايمة (اضافة بزرار أو Enter، وحذف)، «المدينة»، «رقم التعريف الشخصى» مستخبي، «متزوج / متزوجة» مربع
+    await page.fill('[data-tel]','01000000077');await page.click('[data-tel-add]');
+    await page.fill('[data-tel]','٠١٠٠٠٠٠٠٠٨٨');await page.keyboard.press('Enter');
+    await page.fill('[data-tel]','01000000099');await page.keyboard.press('Enter');
+    assert.deepEqual(await page.$$eval('[data-tels] option',o=>o.map(x=>x.value)),['01000000077','01000000088','01000000099']);
+    await page.selectOption('[data-tels]','01000000088');await page.click('[data-tel-del]');
+    assert.deepEqual(await page.$$eval('[data-tels] option',o=>o.map(x=>x.value)),['01000000077','01000000099']);
+    await page.fill('[data-f="city"]','مدينة تجربة');await page.fill('[data-f="pin"]','12ab');
+    assert.equal(await page.$eval('[data-f="pin"]',e=>getComputedStyle(e).webkitTextSecurity),'disc','رقم التعريف مستخبي');
+    await page.check('[data-f="married"]');await page.fill('[data-f="notes"]','ملاحظة تجربة');
     assert.ok(await page.$('[data-pane="more"] .mic-row'),'🎤 على العنوان والملاحظات');
     await shot('agza-empcard-1366.png');
     await page.keyboard.press('F3');assert.equal(await page.isVisible('[data-pane="job"]'),true);
+    await page.keyboard.press('F10');assert.match(await page.textContent('.sa-pop .sa-err'),/رقم التعريف الشخصى أرقام بس/);
+    assert.equal(await page.isVisible('[data-pane="more"]'),true,'بيفتح «بيانات اخرى» على الغلط');
+    await page.fill('[data-f="pin"]','٤٤٢١');
     await page.keyboard.press('F10');await noPop();await msg('«موظف جديد» اتحفظ');
     const e1=last('emp_save')[1].p;
     assert.equal(e1.kind,'employee');assert.equal(e1.id,null);assert.equal(e1.salary,'4500');assert.equal(e1.job_id,2);assert.equal(e1.married,true);
-    assert.equal(e1.joined_on,'2026-12-01');assert.equal(e1.phone,'01000000077');assert.equal(e1.notes,'ملاحظة تجربة');
+    assert.equal(e1.joined_on,'2026-12-01');assert.deepEqual(e1.phones,['01000000077','01000000099']);assert.equal(e1.notes,'ملاحظة تجربة');
+    assert.equal(e1.city,'مدينة تجربة');assert.equal(e1.pin,'4421');assert.equal('phone' in e1,false,'الأرقام في القايمة بس');
     assert.equal(await page.$eval('.fl-list tr.on td:nth-child(2) span',c=>c.textContent),'موظف جديد');
     // تعديل وخروج من غير حفظ: بيسأل
     await page.click('.fl-list tr[data-k="0"]');await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop [data-f="salary"]');
     assert.equal(await page.inputValue('[data-f="salary"]'),'3000');assert.equal(await page.inputValue('[data-f="start_time"]'),'09:00');
+    assert.deepEqual(await page.$$eval('[data-tels] option',o=>o.map(x=>x.value)),['01000000009'],'التليفون القديم في القايمة');
+    assert.equal(await page.isChecked('[data-f="married"]'),false);
     await page.fill('[data-f="salary"]','3200');await page.keyboard.press('Escape');
     await page.waitForSelector('.sa-qtext');assert.match(await page.textContent('.sa-qtext'),/من غير ما تحفظ/);
     await page.click('[data-no]');assert.equal(await page.inputValue('[data-f="salary"]'),'3200','لا = الكارت لسه مفتوح');

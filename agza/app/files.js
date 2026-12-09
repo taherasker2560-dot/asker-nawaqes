@@ -428,11 +428,16 @@
         '<div class="fl-pane" data-pane="job"><div class="fl-row">' + box('تاريخ الالتحاق', 'joined_on', 'type="date"') + box('الراتب الأساسى', 'salary', 'type="text" inputmode="decimal" dir="ltr"') + '</div>' +
           '<label class="sa-f"><span>الوظيفة</span><select data-f="job_id"><option value="">—</option>' + my.jobs.map((j) => '<option value="' + j.id + '"' + (j.id === c.job_id ? ' selected' : '') + '>' + esc(j.name) + '</option>').join('') + '</select></label>' +
           '<div class="fl-row">' + box('رقم تحقيق الشخصية', 'id_card', 'type="text" inputmode="numeric" dir="ltr" maxlength="30"') + box('رقم التأمينات', 'insurance_no', 'type="text" dir="ltr" maxlength="30"') + '</div></div>' +
+        // زي فارما فلاي «بيانات موظفين»: «متزوج / متزوجة» مربع، «المدينة»، «ارقام التليفون» قايمة باضافة وحذف، «رقم التعريف الشخصى» مستخبي
         '<div class="fl-pane" data-pane="more" hidden><div class="fl-row">' + box('تاريخ الميلاد', 'birth_date', 'type="date"') + box('الجنسية', 'nationality', 'type="text" dir="auto" maxlength="40"') +
-            '<label class="sa-f"><span>الحالة الاجتماعية</span><select data-f="married"><option value="">—</option><option value="true"' + (c.married === true ? ' selected' : '') + '>متزوج</option>' +
-            '<option value="false"' + (c.married === false ? ' selected' : '') + '>أعزب</option></select></label></div>' +
-          '<div class="fl-row">' + box('التليفون', 'phone', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + box('البريد الالكترونى', 'email', 'type="email" dir="ltr" maxlength="120"') + '</div>' +
+            '<label class="fl-check fl-married"><input data-f="married" type="checkbox"' + (c.married === true ? ' checked' : '') + '> <span>متزوج / متزوجة</span></label></div>' +
+          '<div class="fl-row">' + box('المدينة', 'city', 'type="text" dir="auto" maxlength="80"') +
+            box('رقم التعريف الشخصى', 'pin', 'type="text" class="fl-pin" inputmode="numeric" dir="ltr" maxlength="12"') + '</div>' +
           area('العنوان', 'address', 300) +
+          '<div class="fl-row"><div class="sa-f fl-tels"><span>ارقام التليفون</span><div class="fl-telrow"><input data-tel type="text" inputmode="tel" dir="ltr" maxlength="40" autocomplete="off">' +
+              '<button type="button" class="it-btn it-soft" data-tel-add>اضافة</button><button type="button" class="it-btn it-soft" data-tel-del>حذف</button></div>' +
+              '<select data-tels size="3" dir="ltr">' + (c.phones && c.phones.length ? c.phones : c.phone ? [c.phone] : []).map((t) => '<option>' + esc(t) + '</option>').join('') + '</select></div>' +
+            box('البريد الالكترونى', 'email', 'type="email" dir="ltr" maxlength="120"') + '</div>' +
           '<div class="fl-row">' + box('ميعاد الحضور', 'start_time', 'type="time"') + box('عدد ساعات العمل', 'work_hours', 'type="text" inputmode="decimal" dir="ltr"') +
             box('الأجازة الأسبوعية', 'weekly_off', 'type="text" dir="auto" maxlength="40"') + '</div>' +
           box('تاريخ ترك العمل', 'left_on', 'type="date"') + area('ملاحظات', 'notes', 500) + '</div>' +
@@ -448,7 +453,9 @@
       const read = () => {
         const out = { kind: kind, id: row ? row.id : null };
         w.shade.querySelectorAll('[data-f]').forEach((x) => { out[x.getAttribute('data-f')] = x.value.trim(); });
-        out.married = out.married === '' ? null : out.married === 'true';
+        out.married = f('married').checked;
+        out.phones = [...w.q('[data-tels]').options].map((o) => o.value);
+        out.pin = ascii(out.pin);
         out.job_id = out.job_id ? Number(out.job_id) : null;
         out.salary = ascii(out.salary).replace(/,/g, '');
         out.work_hours = ascii(out.work_hours);
@@ -462,6 +469,7 @@
         if (p.name.length < 2) { pane('job'); err('اكتب الاسم', f('name')); return; }
         if (p.salary !== '' && !(Number(p.salary) >= 0)) { pane('job'); err('الراتب رقم', f('salary')); return; }
         if (p.work_hours !== '' && !(Number(p.work_hours) >= 0 && Number(p.work_hours) <= 24)) { pane('more'); err('ساعات العمل من 0 لـ 24', f('work_hours')); return; }
+        if (p.pin !== '' && !/^\d{1,12}$/.test(p.pin)) { pane('more'); err('رقم التعريف الشخصى أرقام بس (لحد 12 رقم)', f('pin')); return; }
         my.busy = true;
         rpc('emp_save', { p: p }).then((r) => {
           my.busy = false;
@@ -476,12 +484,34 @@
         if (JSON.stringify(read()) === first) { close(w); return; }
         ask('تقفل الكارت من غير ما تحفظ اللي غيّرته؟', () => close(w));
       };
-      w.shade.addEventListener('click', (e) => { const t = e.target.closest('[data-ct]'); if (t) pane(t.getAttribute('data-ct')); else if (e.target.closest('[data-save]')) save(); });
+      // «ارقام التليفون»: اضافة (أو Enter في الخانة) وحذف المختار
+      const tels = w.q('[data-tels]'), tel = w.q('[data-tel]');
+      const telAdd = () => {
+        const t = ascii(tel.value).trim();
+        if (!t) { tel.focus(); return; }
+        if ([...tels.options].some((o) => o.value === t)) { err('الرقم ده موجود في القايمة', tel); return; }
+        if (tels.options.length >= 10) { err('عشر أرقام تليفون بالكتير', tel); return; }
+        const o = document.createElement('option'); o.textContent = t; tels.appendChild(o);
+        tel.value = ''; err(''); tel.focus();
+      };
+      const telDel = () => {
+        const i = tels.selectedIndex >= 0 ? tels.selectedIndex : tels.options.length - 1;
+        if (i < 0) return;
+        tels.remove(i);
+        tels.selectedIndex = Math.min(i, tels.options.length - 1);
+      };
+      w.shade.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-ct]');
+        if (t) pane(t.getAttribute('data-ct')); else if (e.target.closest('[data-save]')) save();
+        else if (e.target.closest('[data-tel-add]')) telAdd(); else if (e.target.closest('[data-tel-del]')) telDel();
+      });
       w.shade.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode="decimal"]')) e.target.select(); });
       w.key = (e) => {
         if (e.key === 'F3') { pane('job'); return true; }
         if (e.key === 'F4') { pane('more'); return true; }
         if (e.key === 'F10') { save(); return true; }
+        if (e.key === 'Enter' && e.target === tel) { telAdd(); return true; }
+        if (e.key === 'Delete' && e.target === tels) { telDel(); return true; }
         return false;
       };
       f('name').focus();

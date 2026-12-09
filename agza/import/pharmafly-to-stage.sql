@@ -134,14 +134,17 @@ insert into stage.phone_numbers (person_code, kind_code, tel) select n."PersonID
 -- قايمة «ملفات» (ph.import_staff_cards): «أنواع الوظائف» (JobsType)، و«كروت الموظفين» و«مندوبين التوصيل» (Cards IsEmployee / IsDeliveryBoy).
 -- الوظيفة في كارت الموظف = EmploymentStatus (رقمها في JobsType: مفيش عمود تاني فيه رقم لكروت الموظفين)
 insert into stage.job_types (code, name) select j."ID", j."Name" from pf_raw."JobsType" j;
+-- المدينة خانة لوحدها، ورقم التعريف (PinNumber)، وأرقام التليفون من Telephones (CustomerID = Cards.Id زي العملاء)
 insert into stage.staff_cards (code, kind, name, job_code, joined_on, salary, id_card, insurance_no, birth_date, nationality, married, address,
-                               email, start_time, work_hours, weekly_off, left_on, active)
+                               email, start_time, work_hours, weekly_off, left_on, active, city, pin, phones)
 select c."Id", case when coalesce(c."IsEmployee"::boolean, false) then 'employee' else 'delivery' end, c."Name", c."EmploymentStatus",
        c."JoiningDate", c."BasicSalary", c."IDCard", c."InsuranceNo", c."BirthDate", c."Nationality", c."Married"::boolean,
-       nullif(concat_ws(' ', nullif(btrim(c."City"), ''), nullif(btrim(c."District"), ''), nullif(btrim(c."StreetName"), ''),
+       nullif(concat_ws(' ', nullif(btrim(c."District"), ''), nullif(btrim(c."StreetName"), ''),
                         nullif(btrim(c."BuildingNum"), ''), nullif(btrim(c."Floor"), ''), nullif(btrim(c."Appartment"), ''),
                         nullif(btrim(c."AddressDetails"), '')), ''),
-       c."Email", c."StartingTime", c."WorkingHours", c."WeeklyVacation", c."FiringDate", coalesce(c."IsActive"::boolean, true)
+       c."Email", c."StartingTime", c."WorkingHours", c."WeeklyVacation", c."FiringDate", coalesce(c."IsActive"::boolean, true),
+       nullif(btrim(c."City"), ''), c."PinNumber",
+       coalesce(array(select t."Tel" from pf_raw."Telephones" t where t."CustomerID" = c."Id" and t."Tel" is not null order by t."ID"), '{}')
 from pf_raw."Cards" c where coalesce(c."IsEmployee"::boolean, false) or coalesce(c."IsDeliveryBoy"::boolean, false);
 -- «الأصناف سريعة البيع»: أسامي الفئات (HandItemsCats 1..6) والزراير (HandyItems: Division من 0 = الفئة الأولى)
 truncate stage.quick_pages, stage.quick_items;
