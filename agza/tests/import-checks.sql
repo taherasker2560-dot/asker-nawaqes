@@ -240,7 +240,8 @@ select tst.eq(jsonb_array_length(ph.note_save('shift', null, 'جديدة') -> 'l
 select tst.fails($$select ph.note_save('shift', null, '  ')$$, 'اكتب المذكرة', 'المذكرة الفاضية لأ');
 select tst.eq(jsonb_array_length(ph.note_delete((select (x ->> 'id')::bigint from jsonb_array_elements(ph.note_list('shift')) x where x ->> 'body' = 'جديدة'))), 2, 'ومسحها');
 select tst.eq(ph.task_done_all((select max((x ->> 'id')::bigint) from jsonb_array_elements(ph.task_list()) x)), 2, '«انهاء الكل»');
-select tst.eq(jsonb_array_length(ph.task_list()), 0, 'مفيش مهام مفتوحة');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.task_list()) x where not (x ->> 'done')::boolean), 0, 'مفيش مهام مفتوحة');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.task_list()) x where (x ->> 'done')::boolean), 2, 'واللي خلصت النهارده لسه ظاهرة تحت (زي فارما فلاي)');
 select tst.eq((select concat_ws(' / ', p ->> 'no', p ->> 'name', jsonb_array_length(p -> 'numbers'), p #>> '{numbers,0,tel}')
                from ph.phone_save(null, 'اسم جديد', '[{"kind":null,"tel":" 0100 "},{"kind":null,"tel":""}]') r, jsonb_array_elements(r #> '{list,people}') p
                where p ->> 'id' = r ->> 'id'), '3 / اسم جديد / 1 / 0100', 'اسم جديد في الدليل، والسطر الفاضي مايتسجلش');
