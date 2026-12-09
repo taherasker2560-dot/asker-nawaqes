@@ -400,11 +400,14 @@
     if (!st.draft.lines.length) { say('مفيش أصناف', 'ag-err'); return; }
     ask('هل تريد اتمام عملية الحفظ', () => save(), null, true);
   }
+  // «طباعة»: التحويل اللي على الشاشة، والشاشة فاضية = «اختار العملية المراد طباعتها» من المحفوظ زي فارما فلاي
   function print() {
-    const d = st.draft.lines.length ? { no: '', from: st.draft.from, to: st.draft.to, note: st.draft.note, lines: st.draft.lines, at: new Date() } : st.last;
-    if (!d) { say('مفيش تحويل تطبعه', 'ag-err'); return; }
+    if (st.draft.lines.length) { printDoc({ no: '', from: st.draft.from, to: st.draft.to, note: st.draft.note, lines: st.draft.lines, at: new Date() }); return; }
+    pickPrint();
+  }
+  function printDoc(d) {
     const sheet = $q('.tr-sheet');
-    sheet.innerHTML = '<h2>تحويل بضائع من ' + esc(storeName(d.from)) + ' الى ' + esc(storeName(d.to)) + '</h2>' +
+    sheet.innerHTML = '<h2>تحويل بضائع من ' + esc(d.fromName || storeName(d.from)) + ' الى ' + esc(d.toName || storeName(d.to)) + '</h2>' +
       '<p>' + (d.no ? 'رقم ' + esc(d.no) + ' — ' : 'لسه ماتحفظش — ') + esc(ui.when(d.at)) + '</p>' +
       '<table><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>تاريخ الصلاحية</th><th>عبوة</th><th>وحدة</th><th>ملاحظات</th></tr></thead><tbody>' +
       d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + l.item_id + '</td><td dir="ltr">' + esc(l.name) + '</td><td dir="ltr">' + money(l.price) + '</td><td dir="ltr">' +
@@ -414,7 +417,51 @@
     sheet.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); sheet.classList.remove('cd-print'); }
   }
-  function cancelOp() { st.draft = fresh(); st.sel = -1; keep(); reset('اتلغى'); }
+  function pickPrint() {
+    let list = [], at = 0, seq = 0;
+    const p = popup('prn', 'اختار العملية المراد طباعتها', '<label class="sa-f"><span>الرقم أو الملاحظات</span><input data-q type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>التاريخ</th><th>من</th><th>الى</th><th>سطور</th><th>ملاحظات</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter يطبعها · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    p.typing = true;
+    const box = p.q('[data-q]'), body = p.q('tbody'), count = p.q('.sa-count');
+    let lastQ = null;
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
+    const run = () => {
+      const q = box.value.trim(), my = ++seq;
+      lastQ = q;
+      count.textContent = 'بيدوّر…';
+      rpc('transfer_list', { p_q: q || null }).then((rows) => {
+        if (my !== seq || st.pops.indexOf(p) < 0) return;
+        list = rows || []; at = 0;
+        count.textContent = list.length ? 'عدد التحويلات: ' + list.length : 'مفيش تحويلات محفوظة' + (q ? ' بـ«' + q + '»' : '');
+        body.innerHTML = list.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.no || '') + '</td><td dir="ltr">' + esc(ui.when(x.at)) + '</td><td>' + esc(x.from) + '</td><td>' + esc(x.to) + '</td>' +
+          '<td dir="ltr">' + esc(x.lines) + '</td><td dir="auto">' + esc(x.note || '') + '</td></tr>').join('');
+        mark();
+      }).catch((e) => { if (my === seq) { count.textContent = e.message; count.classList.add('ag-err'); } });
+    };
+    const take = (i) => {
+      const r = list[i];
+      if (!r || st.busy) return;
+      st.busy = true;
+      rpc('transfer_view', { p_id: r.id }).then((v) => {
+        st.busy = false;
+        if (st.pops.indexOf(p) < 0) return;
+        close(p);
+        printDoc({ no: v.no, from: v.from, to: v.to, fromName: v.from_name, toName: v.to_name, note: v.note, at: v.at,
+          lines: (v.lines || []).map((l) => ({ item_id: l.item_id, name: l.name, price: l.price, parts: Math.max(1, Number(l.parts) || 1), expiry: l.expiry, units: Number(l.units), memo: l.memo })) });
+      }).catch((e) => { st.busy = false; count.textContent = e.message; count.classList.add('ag-err'); });
+    };
+    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); box.focus(); } });
+    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    p.key = (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+      if (step) { at = Math.max(0, Math.min(list.length - 1, at + step)); mark(); return true; }
+      if (e.key === 'Enter') { if (box.value.trim() !== lastQ) run(); else take(at); return true; }
+      return false;
+    };
+    run();
+    box.focus();
+  }  function cancelOp() { st.draft = fresh(); st.sel = -1; keep(); reset('اتلغى'); }
   // أول «خروج» بيلغي العملية، والتاني بيقفل الشاشة (زي فارما فلاي)
   function exit() {
     if (st.draft.lines.length) {

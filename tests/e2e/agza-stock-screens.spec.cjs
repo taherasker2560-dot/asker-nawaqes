@@ -52,7 +52,10 @@ function fakeBooks(){
         {item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2027-05',units:4,have:11}]});
     }
     if(p==='/rpc/transfer_expiring'){db.calls.push(['exp',body]);return json(200,[{item_id:201,name_en:'EXAMPLOL 500 20TAB',price:25,pack_parts:2,expiry:'2026-10',units:3,have:3}])}
-    if(p==='/rpc/save_transfer'){
+    // «اختار العملية المراد طباعتها»: المحفوظ، الأحدث الأول، والورقة بسطورها
+    if(p==='/rpc/transfer_list'){const q=body.p_q||'';return json(200,db.saves.map((s,i)=>({id:i+1,no:'TR-'+(i+1),at:'2026-12-09T10:0'+i+':00Z',from:'S'+s.from,to:'S'+s.to,lines:s.lines.length,note:s.note})).filter(x=>!q||x.no.includes(q)||(x.note||'').includes(q)).reverse())}
+    if(p==='/rpc/transfer_view'){const s=db.saves[body.p_id-1];return json(200,{id:body.p_id,no:'TR-'+body.p_id,at:'2026-12-09T10:00:00Z',from:s.from,to:s.to,from_name:null,to_name:null,note:s.note,
+      lines:s.lines.map(l=>({item_id:l.item_id,name:'DEMO '+l.item_id,price:10,parts:1,expiry:l.expiry,units:l.units,memo:l.memo}))})}    if(p==='/rpc/save_transfer'){
       if(body.p.from===body.p.to)return json(400,{message:'المخزن المنقول منه هو نفسه المنقول اليه'});
       db.saves.push(body.p);return json(200,{no:'TR-'+db.saves.length,lines:body.p.lines.length,repeat:false});
     }
@@ -186,9 +189,13 @@ function fakeBooks(){
     assert.equal((await lines()).length,0);
     assert.equal(await page.isHidden('[data-act="save"]'),true);
     assert.equal(await out('from'),'','بعد الحفظ بتبدأ من الأول');
-    // «طباعة» بعد الحفظ = آخر تحويل اتحفظ
-    await page.click('[data-act="print"]');
-    assert.equal(await page.evaluate(()=>window.__printed),1);
+    // «طباعة» والشاشة فاضية = «اختار العملية المراد طباعتها» من المحفوظ (الأحدث الأول)، وEnter يطبعه بسطوره
+    await page.click('[data-act="print"]');await page.waitForSelector('.sa-pop[data-name="prn"] tbody tr');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="prn"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['TR-1']);
+    assert.match(await page.textContent('.sa-pop[data-name="prn"] tbody tr'),/تحويل للرف/);
+    if(shots)await page.screenshot({path:path.join(shots,'transfer-print-pick-1366.png')});
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>window.__printed===1);
+    assert.equal(await page.$('.sa-pop[data-name="prn"]'),null);
     assert.match(await page.textContent('.tr-sheet'),/تحويل بضائع من المخزن الرئيسي الى مخزن الدور التاني.*رقم TR-1/);
     assert.equal(await page.$$eval('.tr-sheet tbody tr',t=>t.length),3);
 

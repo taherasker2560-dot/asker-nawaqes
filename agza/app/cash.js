@@ -626,7 +626,8 @@
           '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
-        sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="sups">متابعة المدفوعات لهذا المورد</button>' +
+        sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="inv">فتح الفاتورة</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="sups">متابعة المدفوعات لهذا المورد</button>' +
           '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
       '</div>');
     const tb = $q('#cpRows');
@@ -654,7 +655,7 @@
       if (kindNow() !== 'cash-supplier') return;
       // ترتيب فارما فلاي: الإشعارات (المرتجعات) الأول، وبعدها الفواتير بترتيب إدخالها
       const rows = ((r && r.rows) || []).slice().sort((a, b) => (b.doc_type === 'purchase_return') - (a.doc_type === 'purchase_return') || Number(a.doc_id) - Number(b.doc_id));
-      st.sup = s; st.rows = rows; st.picked = new Set(); st.typed = false; st.pctMode = false;
+      st.sup = s; st.rows = rows; st.picked = new Set(); st.cur = null; st.typed = false; st.pctMode = false;
       $q('#cpQ').value = s.name;
       $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b> · المديونية ' + signed(r && r.balance) + ' · فواتير لسه: <b dir="ltr">' + st.rows.length + '</b>';
@@ -669,7 +670,36 @@
         ask('هل تريد تغيير هذا المورد', go, { yesFirst: true, no: () => { $q('#cpQ').value = was.name; $q('#cpDisc').focus(); } });
       });
     // «متابعة المدفوعات لهذا المورد»: آخر مدفوعاته (من «خيارات مورد»)
-    const sups = () => {
+    // «فتح الفاتورة» (زرار فارما فلاي في الشاشة دي): الفاتورة أو الإشعار الحالي بسطوره، و«طباعة»
+    const openInv = () => {
+      if (!st.sup) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
+      const r = st.rows.find((x) => o.key(x) === st.cur) || (st.picked.size === 1 ? st.rows.find((x) => st.picked.has(o.key(x))) : null);
+      if (!r) { flash('دوس على الفاتورة الأول', true); return; }
+      const back = r.doc_type === 'purchase_return';
+      const p = popup('pinv', (back ? 'اشعار مرتجع مشتريات رقم ' : 'فاتورة مشتريات رقم ') + (r.no || ''), '<p class="sa-count">بيحمّل…</p>', true);
+      p.back = $q('#cpQ');
+      rpc('purchase_view', { p_kind: r.doc_type, p_id: r.doc_id }).then((v) => {
+        if (pops.indexOf(p) < 0) return;
+        if (!v) throw new Error('الفاتورة دي مش موجودة');
+        const mm = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
+        const num = (x) => (x == null || x === '' ? '' : String(Number(x)));
+        const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
+          : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع', 'الخصم', 'التكلفة', 'تاريخ الصلاحية', 'بونص', 'إجمالي التكلفة'];
+        const rows = (v.lines || []).map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.code) + '</td><td dir="auto">' + esc(l.name) + (l.returned ? ' <b>إشعار</b>' : '') + '</td>' +
+          (back ? '<td dir="ltr">' + mm(l.expiry) + '</td><td dir="ltr">' + num(l.units) + '</td><td class="num">' + money(l.price) + '</td><td dir="ltr">' + num(l.disc) + '</td>'
+            : '<td dir="ltr">' + num(l.packs) + '</td><td class="num">' + money(l.price) + '</td><td dir="ltr">' + num(l.disc) + '</td><td class="num">' + Number(l.cost || 0).toFixed(3) + '</td>' +
+              '<td dir="ltr">' + mm(l.expiry) + '</td><td dir="ltr">' + (Number(l.bonus) ? num(l.bonus) : '') + '</td>') +
+          '<td class="num">' + mon(l.total) + '</td></tr>').join('');
+        p.q('.sa-in').innerHTML = '<p class="cs-sub"><b dir="auto">' + esc(v.supplier || '') + '</b> · ' + esc(dmy(v.day)) + (v.our_no ? ' · رقمنا <span dir="ltr">' + esc(v.our_no) + '</span>' : '') +
+            ' · ' + (v.settled ? 'مسددة' : 'غير مسددة') + '</p>' +
+          '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr>' + heads.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+            (rows || '<tr><td colspan="' + heads.length + '" class="ag-muted">مفيش سطور</td></tr>') + '</tbody></table></div>' +
+          '<p class="cs-sub">' + (back ? 'اجمالي الاشعار ' : 'اجمالي الفاتورة ') + '<b>' + mon(v.total) + '</b></p>' +
+          '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
+        p.q('[data-print]').onclick = () => printEl(p.w);
+        p.q('[data-close]').focus();
+      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
+    };    const sups = () => {
       const s = st.sup;
       if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
       const p = popup('pays', 'متابعة المدفوعات: ' + s.name, '<p class="sa-count">بحسب…</p>', true);
@@ -689,7 +719,8 @@
     };
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
     const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
-    tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) toggle(tr.getAttribute('data-k')); });
+    // الضغط على الفاتورة بيعلّمها وبيخليها «الفاتورة الحالية» لـ «فتح الفاتورة»
+    tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { st.cur = tr.getAttribute('data-k'); toggle(st.cur); } });
     $q('#cpAll').addEventListener('change', (e) => all(e.target.checked));
     $q('#cpPaid').addEventListener('input', () => { st.typed = $q('#cpPaid').value.trim() !== ''; });
     $q('#cpDisc').addEventListener('input', () => { st.pctMode = false; refresh(); });
@@ -729,6 +760,7 @@
       const a = b.getAttribute('data-act');
       if (a === 'save') save();
       else if (a === 'sups') sups();
+      else if (a === 'inv') openInv();
       else if (a === 'refresh') { if (st.sup) loadSup(st.sup); else $q('#cpQ').focus(); }   // «Refresh»: فواتير المورد من الدفتر تاني
     });
     // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»
