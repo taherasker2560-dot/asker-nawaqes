@@ -297,6 +297,7 @@
   }
 
   // ------------------------------------------------------------------ «طباعة الحركة»
+  // بكلام ورقة فارما فلاي: «ملخص عمليات التبادل التى تمت على حساب …»، «قيمة البضائع المنصرفة / المستلمة»، «قيمة الخصم»، وترقيم «[ Page 1 of 2 ]»
   function printMoves() {
     const x = current();
     if (!x) { say('اختار العملية الأول', 'ag-err'); return; }
@@ -308,9 +309,9 @@
       const s = (rows) => rows.reduce((t, r) => t + cents(r.total), 0);
       const outC = s(m.out), inC = s(m.in), od = cents(m.out_discount), id = cents(m.in_discount);
       const sheet = $q('.xc-sheet');
-      sheet.innerHTML = (st.pharmacy ? '<p class="qt-ph">' + esc(st.pharmacy) + '</p>' : '') + '<h2>حركة عملية التبادل: ' + esc(m.name) + '</h2>' +
-        tbl('البضائع المنصرفة', m.out) + '<p>القيمة <b dir="ltr">' + n2(outC) + '</b>' + (od ? ' — الخصم <b dir="ltr">' + n2(od) + '</b>' : '') + ' — بعد الخصم <b dir="ltr">' + n2(outC - od) + '</b></p>' +
-        tbl('بضائع تم استلامها', m.in) + '<p>القيمة <b dir="ltr">' + n2(inC) + '</b>' + (id ? ' — الخصم <b dir="ltr">' + n2(id) + '</b>' : '') + ' — بعد الخصم <b dir="ltr">' + n2(inC - id) + '</b></p>' +
+      sheet.innerHTML = (st.pharmacy ? '<p class="qt-ph">' + esc(st.pharmacy) + '</p>' : '') + '<h2>ملخص عمليات التبادل التى تمت على حساب ' + esc(m.name) + '</h2>' +
+        tbl('البضائع المنصرفة', m.out) + '<p>قيمة البضائع المنصرفة <b dir="ltr">' + n2(outC) + '</b>' + (od ? ' — قيمة الخصم <b dir="ltr">' + n2(od) + '</b>' : '') + ' — قيمة البضائع المنصرفة بعد الخصم <b dir="ltr">' + n2(outC - od) + '</b></p>' +
+        tbl('بضائع تم استلامها', m.in) + '<p>قيمة البضائع المستلمة <b dir="ltr">' + n2(inC) + '</b>' + (id ? ' — قيمة الخصم <b dir="ltr">' + n2(id) + '</b>' : '') + ' — بعد الخصم <b dir="ltr">' + n2(inC - id) + '</b></p>' +
         '<p class="qt-tot">فرق القيمة: <b dir="ltr">' + n2((outC - od) - (inC - id)) + '</b>' + (m.settled ? ' — العملية خلصت' + (m.account ? ' على «' + esc(m.account) + '»' : '') : ' — لسه مفتوحة') + '</p>';
       document.body.classList.add('cd-printing');
       sheet.classList.add('cd-print');
