@@ -158,6 +158,24 @@ function fakeBooks(){
     assert.deepEqual(await heads(),['نوعية البيع','عدد السطور','المجموع','الخصم','المدفوع','الباقى']);
     assert.deepEqual(await col(2),['1,543.50','49.00']);
     await act('reset');await count('Showing 4 out of 4');
+    // «رسم بيانى» زي فارما فلاي: العمود المختار (أرقام) على السطور، بالأعمدة أو بالخط المنكسر، وطباعة
+    await page.click('.rg-table tbody tr:nth-child(1) td[data-col="2"]');await act('graph');
+    assert.match(await page.textContent('#rpMsg'),/عمود فيه أرقام/);
+    await page.click('.rg-table tbody tr:nth-child(1) td[data-col="7"]');await act('graph');
+    await page.waitForSelector('.rg-graph .rc-bar');
+    assert.equal(await page.$$eval('.rg-graph .rc-bar',l=>l.length),4,'عمود لكل سطر (والسالب تحت الصفر)');
+    assert.equal(await page.$$eval('.rg-graph .rc-zero',l=>l.length),1,'خط الصفر');
+    await page.hover('.rg-graph .rc-hit[data-i="2"]');
+    await page.waitForFunction(()=>!document.querySelector('.rg-graph .rc-tip').hidden);
+    assert.match(await page.textContent('.rg-graph .rc-tip'),/1,200\.50/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-graph-1366.png')});
+    await page.check('input[name="rgShape"][value="line"]');
+    await page.waitForSelector('.rg-graph .rc-line');
+    assert.equal(await page.$$eval('.rg-graph .rc-dot',l=>l.length),4);
+    await page.evaluate(()=>{window.__gp=[];window.print=()=>window.__gp.push(!!document.querySelector('.rg-graph.cd-print')&&document.body.classList.contains('cd-printing'))});
+    await page.click('.rg-graph [data-g="gprint"]');
+    assert.deepEqual(await page.evaluate(()=>window.__gp),[true]);
+    await page.keyboard.press('Escape');assert.equal(await page.$('.rg-graph'),null);assert.ok(await page.$('.rg'));
     // بحث في النتيجة
     await page.fill('#rgFind','عميل');await count('Showing 1 out of 4');
     await page.fill('#rgFind','zzqqxx');await count('Showing 0 out of 4');

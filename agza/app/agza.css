@@ -899,6 +899,12 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .rc-tip[hidden] { display: none; }
 .rc-tablewrap { max-height: 150px; overflow: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; }
 .rc-table thead th { position: sticky; top: 0; background: var(--card); }
+/* «رسم بيانى» من جدول التقارير: شباك فوق الجدول، خط الصفر أغمق لو فيه قيم سالبة */
+.sa-pop.rg-graph { max-width: 980px; }
+.rg-graph .rc-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 6px; }
+.rg-graph .rc-title small { font-size: 12px; font-weight: 400; }
+.rc-zero { stroke: var(--muted); stroke-width: 1; }
+.rg-gmore { margin: 6px 0 0; font-size: 12px; }
 
 /* ---------------- 🎤 وصور الأصناف (media.js) ---------------- */
 .vo-mic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 0; padding: 0; border: 1.5px solid var(--accent); border-radius: 50%; background: var(--accent-soft); font-size: 17px; line-height: 1; cursor: pointer; }
