@@ -879,6 +879,8 @@
   }
   // «مبيعات غير مكودة» (/): الكمية وسعر الوحدة، وبتنزل سطر على «أصناف متنوعة» (الكود 1) من غير حركة مخزون
   async function openUncoded() {
+    // فارما فلاي: المرتجع غير المكود للمشرف بس (المالك والمدير)
+    if (kind === 'return' && ui.session && !['owner', 'manager'].includes(ui.session.role)) { flash('لا يمكن قبول مرتجعات اصناف غير مكودة لغير المشرفين', true); return; }
     if (!misc) {
       try { misc = await fetchItem('1'); } catch (e) { flash(e.message, true); return; }
       if (!misc || !misc.pass_through) { misc = null; flash('مفيش «أصناف متنوعة» (الكود 1) في الدفتر', true); return; }
