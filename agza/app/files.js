@@ -131,7 +131,7 @@
       const note = $q('.fl-note');
       if (note) {
         note.innerHTML = !r ? '' : esc(ROLES[r.role] || r.role) + ' · ' +
-          (boss || !r.menus ? 'بيدخل كل القوايم' : 'بيدخل ' + u.num(r.menus.filter((k) => all.some((x) => x.key === k)).length) + ' بند من ' + u.num(all.length)) +
+          (boss || r.role === 'manager' || !r.menus ? 'بيدخل كل القوايم' : 'بيدخل ' + u.num(r.menus.filter((k) => all.some((x) => x.key === k)).length) + ' بند من ' + u.num(all.length)) +
           ' · آخر دخول: ' + (r.last_login ? '<bdi dir="ltr">' + esc(u.when(r.last_login)) + '</bdi>' : 'لسه مادخلش');
       }
       showSel();
@@ -184,6 +184,8 @@
     const menus = () => {
       const r = here();
       if (!r || r.role === 'owner' || r.me) return;
+      // زي فارما فلاي: المشرف بيدخل كل القوايم (والدفتر مابيقفلش عليه)
+      if (r.role === 'manager') { say('لا توجد حاجة لعمل تحديد القوائم لمشرف حيث ان المشرف يجب ان يدخل على كل القوائم', 'ag-err'); return; }
       const MENUS = (window.AgzaApp && window.AgzaApp.MENUS) || [];
       const items = menuItems();
       const chosen = new Set(r.menus ? r.menus : all.map((x) => x.key));

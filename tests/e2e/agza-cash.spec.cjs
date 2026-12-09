@@ -65,7 +65,8 @@ function fakeBooks(){
       balance:Math.max(0,250-body.p.amount-body.p.discount)});
     if(p==='/rpc/customer_statement'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{balance:250,opening:0,from:'2030-10-17',to:'2031-01-15',
       rows:[{day:'2031-01-05',type:'sale',no:'T-1',note:null,amount:190,after:190},{day:'2031-01-06',type:'payment',no:'RC-2031-000001',note:null,amount:-40,after:150}]})}
-    if(p==='/suppliers')return json(200,[{id:3,name:'مورد تجربة',legacy_id:'9',active:true}]);
+    if(p==='/suppliers')return json(200,decodeURIComponent(u.search).includes('تاني')?[{id:4,name:'مورد تاني تجربة',legacy_id:'10',active:true}]:[{id:3,name:'مورد تجربة',legacy_id:'9',active:true}]);
+    if(p==='/rpc/supplier_payments')return json(200,{n:1,total:300,rows:[{at:'2031-01-11T10:00:00+02:00',amount:300,no:'PY-2031-000009',receipt_no:'R-9',note:'دفعة تجربة',account:'خزنة تجربة'}]});
     if(p==='/rpc/supplier_unsettled')return json(200,{balance:1500,rows:[{doc_type:'purchase',doc_id:11,no:'A-1',day:'2031-01-10',kind:'مشتريات',value:950,total:1000},
       {doc_type:'purchase_return',doc_id:4,no:'اشعار->R-1',day:'2031-01-12',kind:'مرتجعات',value:-190,total:-200}]});
     if(p==='/rpc/pay_supplier')return json(200,{payment_id:2,no:'PY-2031-000001',repeat:false,settled:body.p.settle.length,settlement:'ST-2031-000001',balance:700});
@@ -275,7 +276,8 @@ function fakeBooks(){
     await page.waitForSelector('#cpRows tr[data-k]');
     assert.deepEqual(last('supplier_unsettled').body,{p_supplier:3});
     assert.match(await page.textContent('#cpWho'),/مورد تجربة · المديونية 1,500\.00 · فواتير لسه: 2/);
-    assert.deepEqual(await page.$$eval('#cpRows tr[data-k="purchase_return:4"] td',t=>t.slice(0,5).map(x=>x.textContent)),['2','اشعار->R-1','12/01/2031','-190.00','-200.00']);
+    // ترتيب فارما فلاي: الإشعار الأول وبعده الفواتير
+    assert.deepEqual(await page.$$eval('#cpRows tr[data-k="purchase_return:4"] td',t=>t.slice(0,5).map(x=>x.textContent)),['1','اشعار->R-1','12/01/2031','-190.00','-200.00']);
     assert.equal(await page.textContent('#cpOpen'),'800.00','القيمة الغير المسددة');
     assert.equal(await focused(page),'cpDisc','بعد المورد: الخصم');
     await page.click('#cpRows tr[data-k="purchase:11"]');
@@ -310,7 +312,7 @@ function fakeBooks(){
     await msg(page,/اتسجل PY-2031-000001: اتدفع 750\.00 لـ «مورد تجربة» · خصم 50\.00 · 2 فاتورة اتعلّمت مسددة · المديونية دلوقتي 700\.00/);
     const ps=last('pay_supplier').body.p;
     assert.equal(ps.supplier_id,3);assert.equal(ps.amount,750);assert.equal(ps.discount,50);assert.equal(ps.account_id,8);assert.equal(ps.receipt_no,'R-55');
-    assert.deepEqual(ps.settle,[{doc_type:'purchase',doc_id:11},{doc_type:'purchase_return',doc_id:4}]);
+    assert.deepEqual(ps.settle,[{doc_type:'purchase_return',doc_id:4},{doc_type:'purchase',doc_id:11}]);
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.equal(await page.textContent('.sa-qtext'),'هل تريد سداد مشتريات اخرى؟');
     await page.keyboard.press('KeyY');
@@ -318,12 +320,26 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('#cpN').textContent==='0');
     await page.click('#cpAll');
     assert.equal(await page.textContent('#cpN'),'2','«الكل»');
+    // «Refresh»: فواتير المورد من الدفتر تاني (والاختيار بيتمسح)
+    const nUns=db.calls.filter(c=>c.fn==='supplier_unsettled').length;
+    await page.click('[data-act="refresh"]');
+    await page.waitForFunction(()=>document.querySelector('#cpN').textContent==='0');
+    assert.equal(db.calls.filter(c=>c.fn==='supplier_unsettled').length,nUns+1);
+    // «متابعة المدفوعات لهذا المورد»
+    await page.click('[data-act="sups"]');await page.waitForSelector('.sa-pop[data-name="pays"] .cd-rtable tbody tr');
+    assert.deepEqual(last('supplier_payments').body,{p_id:3});
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="pays"] tbody tr:first-child td',t=>t.map(x=>x.textContent)),['11/01/2031','PY-2031-000009','R-9','300.00','خزنة تجربة','دفعة تجربة']);
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    // مورد تاني والأول مختار: «هل تريد تغيير هذا المورد» («لا» = يفضل الأول)
+    await page.fill('#cpQ','تاني');await page.waitForSelector('#cpHits:not(.hidden) button');await page.press('#cpQ','Enter');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await page.textContent('.sa-qtext'),'هل تريد تغيير هذا المورد');
+    await page.keyboard.press('KeyN');assert.equal(await page.inputValue('#cpQ'),'مورد تجربة');
 
     // ---------------------------------------------------------------- «تصفية مبيعات أجلة» (المالك: بخصم ولأي حساب)
     await menu(page,'4.4');
     await page.waitForSelector('#ccQ');
     assert.match(await title(page),/تصفية مبيعات أجلة/);
-    assert.deepEqual((await heads(page,'.cs-inv')).slice(0,8),['كود البيع','التاريخ','الوقت','قيمة البيع','الخصم','بعد الخصم','المدفوع','الباقي']);
+    assert.deepEqual((await heads(page,'.cs-inv')).slice(0,9),['كود البيع','مبيعات/مرتجعات','التاريخ','الوقت','قيمة البيع','الخصم','بعد الخصم','المدفوع','الباقي']);
     await page.fill('#ccQ','عميل');await page.waitForSelector('#ccHits:not(.hidden) button');
     await page.press('#ccQ','Enter');
     await page.waitForSelector('#ccRows tr[data-k]');
@@ -424,6 +440,7 @@ function fakeBooks(){
     assert.deepEqual(await heads(page,'.sa-pop .cs-moves'),['التاريخ','الوقت','القيمة','العميل / المورد','العملية','بيان الحركة','المستخدم']);
     assert.deepEqual(await page.$$eval('.sa-pop .cs-moves tbody tr:first-child td',t=>t.map(x=>x.textContent)),
       ['03/01/2031','09:30:00','-500.00','مورد تجربة','مدفوعات نقدية - سداد مشتريات','إيصال تجربة','مالك تجربة'],'الأحدث الأول');
+    assert.equal(await page.textContent('.sa-pop .cs-moves tbody tr:nth-child(2) td:nth-child(5)'),'تحويل نقدية بين الحسابات - ايداع','اسم التحويل زي فارما فلاي');
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-accounts-1366.png')});
     await page.keyboard.press('Escape');
     await page.keyboard.press('Insert');

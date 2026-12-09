@@ -200,6 +200,12 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'أمر شراء · مخزن تجربة');
     assert.deepEqual(await page.$$eval('.sh-po input[data-q]',l=>l.map(x=>x.value)),['3','2']);
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-q')),'0','المؤشر على أول كمية');
+    // الخروج من غير حفظ: «متأكد من الخروج بدون حفظ للطلبية؟» («لا» = يفضل)
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sa-pop .sa-qtext')].some(x=>x.textContent==='متأكد من الخروج بدون حفظ للطلبية؟'));
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>!document.querySelector('.sa-pop .sa-qtext')&&!!document.querySelector('.sa-pop .sh-po'));
+    await page.focus('.sh-po input[data-q="0"]');await page.keyboard.press('Control+A');
     await page.keyboard.type('5');
     await page.fill('.sh-po input[data-q="1"]','0');await page.press('.sh-po input[data-q="1"]','Enter');
     assert.match(await page.textContent('.sa-pop .sa-err'),/EXAMPLE CREAM/);

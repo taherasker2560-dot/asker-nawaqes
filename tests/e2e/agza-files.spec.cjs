@@ -174,7 +174,11 @@ function fakeBooks(){
     assert.equal(await page.isDisabled('[data-f="admin"]'),true);assert.equal(await page.isChecked('[data-f="admin"]'),true);
     await page.click('.sa-pop [data-close]');await noPop();
 
-    // ---------------- تحديد القوائم: نسخة من شريط القوايم، وقدام كل بند مربع
+    // ---------------- تحديد القوائم: المشرف بيدخل كل القوايم (رسالة فارما فلاي ومفيش شباك)
+    await page.click('.fl-list tr[data-k="1"]');await page.click('[data-act="menus"]');
+    await msg('لا توجد حاجة لعمل تحديد القوائم لمشرف حيث ان المشرف يجب ان يدخل على كل القوائم');
+    assert.equal(await page.$('.fl-bar'),null);
+    // نسخة من شريط القوايم، وقدام كل بند مربع
     await page.click('.fl-list tr[data-k="2"]');await page.click('[data-act="menus"]');
     await page.waitForSelector('.fl-bar');
     assert.deepEqual(await page.$$eval('.fl-bar button',b=>b.map(x=>x.textContent)),['ملفات','الأصناف','مبيعات','مشتريات','معاملات النقدية','أدوات','تقارير','مساعدة']);
