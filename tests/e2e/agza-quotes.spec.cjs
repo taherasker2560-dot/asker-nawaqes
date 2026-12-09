@@ -115,9 +115,15 @@ function fakeBooks(){
     assert.ok(await page.$eval('#qtCust',e=>e.classList.contains('qt-card')));
     await page.fill('#qtNote','صالح لمدة أسبوع');
     if(shots)await page.screenshot({path:path.join(shots,'agza-quotes-1366.png')});
-    // الحفظ
+    // الحفظ، وبعده «هل تود طباعة عرض السعر؟» زي فارما فلاي (Enter = نعم = طباعة)
+    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push(document.querySelector('.qt-sheet').textContent+'|'+document.body.className)});
     await page.click('.qt [data-act="save"]');
     await page.waitForFunction(()=>/اتحفظ العرض/.test(document.querySelector('#qtMsg').textContent));
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),'هل تود طباعة عرض السعر؟');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'نعم متعلّمة');
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});
+    assert.equal(await page.evaluate(()=>window.__printed.length),1,'اتطبع من السؤال');
     assert.deepEqual(db.saves[0],{id:null,client_uuid:db.saves[0].client_uuid,date:today,customer_id:100001,customer_name:'',discount:5,note:'صالح لمدة أسبوع',
       lines:[{item_id:500,packs:2,units:1,price:null},{item_id:600,packs:1,units:0,price:null},{item_id:9,packs:1,units:0,price:12.5}]});
     assert.match(db.saves[0].client_uuid,/^[0-9a-f-]{36}$/);
@@ -125,10 +131,10 @@ function fakeBooks(){
     assert.match(await msg(page),/اتحفظ العرض QT-2031-000001 — الاجمالي النهائي 127.50/);
     // حفظ تاني من غير تعديل: مفيش نداء
     await page.click('.qt [data-act="save"]');assert.equal(db.saves.length,1);assert.match(await msg(page),/متحفظ ومفيهوش تعديل/);
-    // الطباعة
-    await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push(document.querySelector('.qt-sheet').textContent+'|'+document.body.className)});
+    // الطباعة بالزرار
     await page.click('.qt [data-act="print"]');
-    const printed=await page.evaluate(()=>window.__printed[0]);
+    assert.equal(await page.evaluate(()=>window.__printed.length),2);
+    const printed=await page.evaluate(()=>window.__printed[1]);
     assert.match(printed,/^صيدلية تجربةعرض أسعار رقم QT-2031-000001/);assert.match(printed,/السيد\/ عميل تجربة/);
     assert.match(printed,/2 و1 شريط/);assert.match(printed,/الاجمالي النهائي: 127.50/);assert.match(printed,/ملاحظات: صالح لمدة أسبوع/);assert.match(printed,/cd-printing/);
     const exitBox=await page.locator('.qt [data-act="exit"]').boundingBox();
@@ -182,6 +188,25 @@ function fakeBooks(){
     await page.click('.sa-pop[data-name="ask"] [data-yes]');
     await page.waitForFunction(()=>document.querySelectorAll('.qt-grid tbody tr[data-i]').length===3);
     assert.equal(await page.textContent('[data-s="no"]'),'QT-2031-000001');
+    // «تحويل الى فاتورة بيع» (زي فارما فلاي «انهاء العملية وتحويلها الى مبيعات»): أصناف العرض بكمياتها في فاتورة بيع جديدة، والعرض بيفضى
+    const saves0=db.saves.length;
+    await page.click('.qt [data-act="tosale"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),'انهاء العملية وتحويلها الى مبيعات؟');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-win[data-kind="sales"]');
+    await page.waitForFunction(()=>/اتنقل 3 صنف من عرض أسعار رقم QT-2031-000001/.test((document.querySelector('.sa-msg')||{}).textContent||''));
+    assert.match(await page.textContent('.sa-msg'),/خصم العرض ماتنقلش: F2/);
+    const saleRows=await page.$$eval('.sa-rows tr',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim())).map(c=>[c[1],c[3],c[4],c[5]].join(' | ')));
+    assert.deepEqual(saleRows,['500 | 2 | 1 | 30.00','600 | 1 | 0 | 50.00','9 | 1 | 0 | 12.50'],'الكميات والسعر المتغيّر من العرض');
+    assert.equal(await page.textContent('.sa-total strong'),'132.50');
+    assert.match(await page.textContent('.sa-bill'),/فيها مذكرة/);
+    assert.equal(db.saves.length,saves0,'العرض متحفظ ومفيهوش تعديل: مااتحفظش تاني');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-quote-tosale-1366.png')});
+    // العرض فضي: «بحث» يجيبه تاني
+    await menu(page,'عرض أسعار');await page.waitForSelector('.ag-win[data-kind="quotes"] .qt');
+    assert.equal(await page.textContent('[data-s="no"]'),'جديد');assert.equal((await rows(page)).length,0);
+    await page.click('.qt [data-act="find"]');await page.waitForSelector('.sa-pop[data-name="quotes"] tbody tr.on');
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('.qt-grid tbody tr[data-i]').length===3);
     // «خروج»: الأولى تفضّي (العرض متحفظ)، والتانية تقفل
     await page.click('.qt [data-act="exit"]');
     assert.equal((await rows(page)).length,0);assert.equal(await page.textContent('[data-s="no"]'),'جديد');assert.equal(await page.inputValue('#qtCust'),'');
@@ -208,6 +233,6 @@ function fakeBooks(){
     if(shots)await p3.screenshot({path:path.join(shots,'agza-calc-412.png')});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html quotes (code/barcode/variable price/search/discount/customer/save/print/draft/find/exit), calculator Ctrl+Y over the screen, Ctrl+E message, role, 412');
+    console.log('PASS: agza.html quotes (code/barcode/variable price/search/discount/customer/save + print question/print/draft/find/to sale/exit), calculator Ctrl+Y over the screen, Ctrl+E message, role, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
