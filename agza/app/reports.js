@@ -340,7 +340,7 @@
     const g = st.grid = { sub: res.sub, all: res.rows || [], cols: res.cols };
     reset();
     const btns = [['reset', 'الحالة الاساسية'], ['filter', 'فلتر متقدم'], ['include', 'احتواء الخلية'], ['exclude', 'عدم احتواء الخلية'], ['hide', 'حذف العمود'],
-      ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['back', 'خروج']];
+      ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['graph', 'رسم بيانى'], ['back', 'خروج']];
     const pharmacy = (document.getElementById('pharmacyName') || {}).textContent || '';
     ui.openWindow((REPORTS[st.key] || st).title,
       '<div class="rg">' +
@@ -566,8 +566,88 @@
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); body.innerHTML = keepHtml; g.page = was; }
   }
 
-  function gridAct(a) {
-    const g = st.grid;
+  // ------------------------------------------------------------------ «رسم بيانى» من جدول النتيجة (GraphForm فى فارما فلاي)
+  // العمود المختار (أرقام) على السطور اللى ظاهرة بترتيبها: «تمثيل بالأعمدة» أو «تمثيل بالخط المنكسر»، و«طباعة».
+  // أعمدة رفيعة بلون واحد من خط الصفر (السالب تحته)، تحتها رقم السطر، وأكبر قيمة مكتوبة فوقها؛ الباقى بالوقوف على العمود.
+  const GRAPH_MAX = 200;
+  function graph() {
+    const g = st.grid, c = selected(false);
+    if (!c) return;
+    if (c.t !== 'm' && c.t !== 'q') { say('اختار عمود فيه أرقام (دوس على خلية فيه)', true); return; }
+    if (!g.rows.length) { say('لا توجد نتائج بهذا التقرير', true); return; }
+    const lab = g.view.find((x) => x.k === 'name') || g.view.find((x) => x !== c && x.t !== 'm' && x.t !== 'q') || null;
+    st.graph = { c: c, lab: lab, rows: g.rows.slice(0, GRAPH_MAX) };
+    pops().innerHTML = '<div class="sa-shade"><div class="sa-pop rg-graph" data-name="rpgraph" role="dialog" aria-label="رسم بيانى" tabindex="-1">' +
+      '<div class="sa-popbar"><b>رسم بيانى</b><button type="button" class="sa-x1" data-g="popclose" aria-label="قفل">×</button></div><div class="sa-in">' +
+      '<div class="rc-modes cd-noprint">' + radio('rgShape', 'bar', 'تمثيل بالأعمدة', true) + radio('rgShape', 'line', 'تمثيل بالخط المنكسر') + '</div>' +
+      '<h3 class="rc-title"><bdi>' + ui.esc(c.h) + '</bdi>' + (lab ? ' <small class="ag-muted">على <bdi>' + ui.esc(lab.h) + '</bdi></small>' : '') + '</h3>' +
+      '<p class="rc-sub"><bdi>' + ui.esc(g.sub || '') + '</bdi></p>' +
+      '<div class="rc-plot" dir="ltr"><svg class="rc-svg" role="img"></svg><div class="rc-tip" dir="rtl" hidden></div></div>' +
+      (g.rows.length > GRAPH_MAX ? '<p class="ag-muted rg-gmore">الرسم لأول ' + GRAPH_MAX + ' سطر من ' + g.rows.length + ': صغّر النتيجة بالفلتر</p>' : '') +
+      '<div class="it-bottom cd-noprint"><span class="it-sp"></span><button type="button" class="it-btn" data-g="gprint">طباعة</button>' +
+      '<button type="button" class="it-btn it-soft" data-g="popclose">خروج</button></div></div></div></div>';
+    drawGraph();
+    $q('.rg-graph').focus();
+  }
+  function drawGraph() {
+    const gr = st.graph, svg = $q('.rg-graph .rc-svg');
+    if (!gr || !svg) return;
+    const W = Math.max(260, $q('.rg-graph .rc-plot').clientWidth), H = 260, L = 64, R = 8, T = 20, B = 24, n = gr.rows.length;
+    const v = gr.rows.map((r) => Number(raw(r, gr.c)) || 0);
+    const hi = Math.max(0, Math.max.apply(null, v)), lo = Math.min(0, Math.min.apply(null, v)), span = hi - lo || 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(span))), step = [1, 2, 2.5, 5, 10].map((k) => k * mag / 2).find((s) => span / s <= 5) || mag * 5;
+    const top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step, range = top - bot || step;
+    const y = (x) => T + (H - T - B) * (top - x) / range, y0 = y(0);
+    const slot = (W - L - R) / n, bw = Math.max(1, Math.min(34, slot - 2));
+    const line = !!($q('input[name="rgShape"][value="line"]') || {}).checked;
+    const every = Math.max(1, Math.ceil(26 / slot));
+    svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('aria-label', 'رسم بيانى: ' + gr.c.h + ' (الأرقام فى الجدول)');
+    let out = '';
+    for (let i = 0; bot + i * step <= top + step / 2; i++) {
+      const k = Math.round((bot + i * step) * 100) / 100;
+      out += '<line class="' + (k === 0 && bot < 0 ? 'rc-zero' : 'rc-grid') + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(k) + '" y2="' + y(k) + '"></line>' +
+        '<text class="rc-axis" x="' + (L - 6) + '" y="' + (y(k) + 4) + '" text-anchor="end">' + qty(k) + '</text>';
+    }
+    const mid = (i) => L + slot * i + slot / 2;
+    if (line && n > 1) out += '<polyline class="rc-line" points="' + v.map((x, i) => mid(i) + ',' + y(x)).join(' ') + '"></polyline>';
+    const best = v.indexOf(Math.max.apply(null, v)), worst = v.indexOf(Math.min.apply(null, v));
+    v.forEach((x, i) => {
+      const left = L + slot * i + (slot - bw) / 2, h = Math.abs(y(x) - y0), rad = Math.min(4, bw / 2, h);
+      if (line) out += '<circle class="rc-dot" data-i="' + i + '" cx="' + mid(i) + '" cy="' + y(x) + '" r="' + (n > 60 ? 2.5 : 4) + '"></circle>';
+      else if (h > 0 && x > 0) out += '<path class="rc-bar" data-i="' + i + '" d="M' + left + ' ' + y0 + 'v' + -(h - rad) + 'q0 ' + -rad + ' ' + rad + ' ' + -rad + 'h' + (bw - 2 * rad) + 'q' + rad + ' 0 ' + rad + ' ' + rad + 'v' + (h - rad) + 'z"></path>';
+      else if (h > 0) out += '<path class="rc-bar" data-i="' + i + '" d="M' + left + ' ' + y0 + 'v' + (h - rad) + 'q0 ' + rad + ' ' + rad + ' ' + rad + 'h' + (bw - 2 * rad) + 'q' + rad + ' 0 ' + rad + ' ' + -rad + 'v' + -(h - rad) + 'z"></path>';
+      if ((i === best && x > 0) || (i === worst && x < 0)) {
+        out += '<text class="rc-val" x="' + Math.min(W - R - 26, Math.max(L + 26, mid(i))) + '" y="' + (x < 0 ? y(x) + 15 : y(x) - 6) + '" text-anchor="middle">' + qty(x) + '</text>';
+      }
+      if (i % every === 0) out += '<text class="rc-axis" x="' + mid(i) + '" y="' + (H - 7) + '" text-anchor="middle">' + (i + 1) + '</text>';
+      out += '<rect class="rc-hit" data-i="' + i + '" x="' + (L + slot * i) + '" y="' + T + '" width="' + slot + '" height="' + (H - T - B) + '"></rect>';
+    });
+    svg.innerHTML = out;
+  }
+  function graphTip(i) {
+    const t = $q('.rg-graph .rc-tip'), gr = st.graph;
+    if (!t || !gr) return;
+    $q('.rg-graph .rc-svg').querySelectorAll('.on').forEach((x) => x.classList.remove('on'));
+    if (i === null) { t.hidden = true; return; }
+    const r = gr.rows[i], mark = $q('.rg-graph [data-i="' + i + '"]:not(.rc-hit)'), hit = $q('.rg-graph .rc-hit[data-i="' + i + '"]');
+    if (mark) mark.classList.add('on');
+    t.innerHTML = '<b><bdi>' + ui.esc(gr.lab ? text(r, gr.lab) : 'سطر ' + (i + 1)) + '</bdi></b><span>' + ui.esc(gr.c.h) + ' <bdi>' + ui.esc(text(r, gr.c)) + '</bdi></span>';
+    t.hidden = false;
+    const x = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2;
+    t.style.left = Math.max(0, Math.min($q('.rg-graph .rc-plot').clientWidth - t.offsetWidth, x - t.offsetWidth / 2)) + 'px';
+  }
+  // «طباعة» الرسم لوحده (العنوان والفترة فوقه)
+  function printGraph() {
+    const el = $q('.rg-graph');
+    if (!el) return;
+    graphTip(null);
+    document.body.classList.add('cd-printing');
+    el.classList.add('cd-print');
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
+  }
+
+  function gridAct(a) {    const g = st.grid;
     say('');
     if (a === 'reset') { g.base = null; reset(); $q('#rgFind').value = ''; refresh(); } else
     if (a === 'filter') openFilter(); else
@@ -590,6 +670,8 @@
     if (a === 'excel') excel(); else
     if (a === 'print') print(); else
     if (a === 'group') group(); else
+    if (a === 'graph') graph(); else
+    if (a === 'gprint') printGraph(); else
     if (a === 'prev') { if (g.page) { g.page -= 1; draw(); $q('.rg-wrap').scrollTop = 0; } } else
     if (a === 'next') { if ((g.page + 1) * PAGE < g.rows.length) { g.page += 1; draw(); $q('.rg-wrap').scrollTop = 0; } } else
     if (a === 'popclose') closePop(); else
@@ -696,7 +778,7 @@
     const x = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2;
     t.style.left = Math.max(0, Math.min($q('.rc-plot').clientWidth - t.offsetWidth, x - t.offsetWidth / 2)) + 'px';
   }
-  window.addEventListener('resize', () => { if (ui && st && st.key === 'rep-charts' && mine()) draw1(); });
+  window.addEventListener('resize', () => { if (ui && st && st.key === 'rep-charts' && mine()) draw1(); if (ui && st && kind() === 'repgrid' && st.graph && $q('.rg-graph')) { graphTip(null); drawGraph(); } });
 
   // ------------------------------------------------------------------ «المشتريات بالنسبة للمبيعات»
   function openRatio() {
@@ -767,6 +849,7 @@
       if (e.target.id === 'rpYear' && st.key === 'rep-ratio') ratio(Number(e.target.value));
       if (st.key === 'rep-charts' && (e.target.id === 'rpYear' || e.target.id === 'rpMonth' || e.target.name === 'rpMode')) chart();
       if (st.key === 'rep-charts' && e.target.id === 'rpLine') { tip(null); draw1(); }
+      if (e.target.name === 'rgShape') { graphTip(null); drawGraph(); }
       if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
     });
     body.addEventListener('input', (e) => {
@@ -786,8 +869,10 @@
       }, 250);
     });
     const over = (e) => {
-      if (!mine() || st.key !== 'rep-charts') return;
+      if (!mine()) return;
       const hit = e.target.closest ? e.target.closest('.rc-hit') : null;
+      if (kind() === 'repgrid') { if (st.graph && $q('.rg-graph')) graphTip(hit ? Number(hit.dataset.i) : null); return; }
+      if (st.key !== 'rep-charts') return;
       tip(hit ? Number(hit.dataset.i) : null);
     };
     body.addEventListener('pointerover', over);
