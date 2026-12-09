@@ -19,7 +19,9 @@ select tst.eq((select concat_ws(' / ', i.reorder_visible, s.name, i.reorder_note
               't / مخزن AMG / طلب من AMG يوم 08-12', 'الاوجمنتين: كل الشركات + حقيبة المورد + الملاحظة');
 select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesce(bag_id::text, '-')) from ph.items where id = 2001), 't / f / -', 'العام مالوش حقيبة');
 create temp table card_result as select ph.import_item_card() as s;
-select tst.eq((select s::text from card_result), '{"rack": 1, "name_old": 1, "max_stock": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1}',
+select tst.eq((select string_agg(id || ':' || coalesce(has_expiry::text, '-'), ' ' order by id) from ph.items where id in (1060, 1259, 2001)),
+              '1060:true 1259:- 2001:false', '«تطبيق تاريخ للصلاحية» من فارما فلاي، واللي مالوش علامة فاضي');
+select tst.eq((select s::text from card_result), '{"rack": 1, "name_old": 1, "max_stock": 1, "no_expiry": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1}',
               'كارت الصنف: الرف وأقصى حد وحجم الطلب والتنبيه والحظر والاسم القديم');
 select tst.eq((select concat_ws(' / ', rack, drawer, max_stock, order_size, expiry_alert_months, sale_blocked, active, name_old) from ph.items where id = 1060),
               '3 / 12 / 20.00 / 6.00 / 3 / t / t / AUGMENTIN 1GM 14 TAB', 'الاوجمنتين: المحظور بيعه لسه شغال، والاسم القديم من غير مسافات');

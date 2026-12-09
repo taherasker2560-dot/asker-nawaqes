@@ -289,6 +289,18 @@ function fakeBooks(){
     await page.click('.it-ask [data-ask="no"]');assert.equal(db.writes.length,nw,'«لا»: ماحصلش حفظ');
     await page.check('input[name="itDiscBy"][value="pct"]');await page.fill('[data-f="buy_discount"]','33.33');
     assert.equal(await page.inputValue('#itCost'),'27.75');
+    // «تطبيق تاريخ للصلاحية»: متعلّم، والشيل بسؤال فارما فلاي («لا» بيسيبه)، و«نعم» بيتحفظ
+    await page.click('.it-card [data-tab="2"]');
+    assert.equal(await page.isChecked('[data-f="has_expiry"]'),true);
+    await page.click('[data-f="has_expiry"]');await page.waitForSelector('.it-ask');
+    assert.match(await page.textContent('.it-ask'),/متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف/);
+    await page.click('.it-ask [data-ask="no"]');assert.equal(await page.isChecked('[data-f="has_expiry"]'),true);
+    await page.click('[data-f="has_expiry"]');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
+    assert.equal(await page.isChecked('[data-f="has_expiry"]'),false);
+    nw=db.writes.length;
+    await page.click('[data-c="save"]');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[nw],{op:'PATCH items',id:101,body:{has_expiry:false}});
+    await page.click('.it-card [data-tab="0"]');
 
     // التاب التاني: الباركود (واحد موجود)، نضيف جديد ونمسح القديم
     await page.keyboard.press('F3');

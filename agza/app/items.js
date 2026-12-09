@@ -207,6 +207,8 @@
       rack: r.rack == null ? '' : String(r.rack), drawer: r.drawer == null ? '' : String(r.drawer),
       max_stock: r.max_stock ? String(Number(r.max_stock)) : '', order_size: r.order_size ? String(Number(r.order_size)) : '',
       expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked,
+      // «تطبيق تاريخ للصلاحية» (فاضي في الدفتر = متعلّم، زي أغلب الأصناف)
+      has_expiry: r.has_expiry !== false,
       // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
       buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
       buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '' };
@@ -434,6 +436,7 @@
       '<div class="it-pane" data-pane="2"' + (c.tab === 2 ? '' : ' hidden') + '>' +
         chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
         chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
+        chk('has_expiry', 'تطبيق تاريخ للصلاحية', f.has_expiry) +
         chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
@@ -494,7 +497,7 @@
       bag_id: f.bag_on && f.bag_id ? Number(f.bag_id) : null, min_stock: ms == null || !isFinite(ms) ? 0 : Math.round(ms * 100) / 100,
       reorder_note: String(f.reorder_note || '').trim() || null,
       rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
-      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked,
+      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax) };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
@@ -709,7 +712,7 @@
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
-      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax });
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -926,6 +929,11 @@
     if (k === 'reorder_general' && t.checked) c.wrap.querySelector('[data-f="reorder_visible"]').checked = false;
     if (k === 'reorder_visible' && t.checked) c.wrap.querySelector('[data-f="reorder_general"]').checked = false;
     if (k === 'bag_on') { var s = c.wrap.querySelector('[data-f="bag_id"]'); s.disabled = !t.checked; if (t.checked) s.focus(); }
+    // «تطبيق تاريخ للصلاحية» زي فارما فلاي: الشيل بسؤال، والتعليم على صنف له رصيد بيقول يتجرد بتواريخه
+    if (k === 'has_expiry') {
+      if (!t.checked) { t.checked = true; askCard('متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف', function () { t.checked = false; cmsg(''); }); }
+      else if (c.id && c.onhand > 0) cmsg('هذا الصنف له رصيد، يجب جرده لادخال الكميات بتواريخها');
+    }
   }
 
   window.AgzaScreens.items = function (u) {

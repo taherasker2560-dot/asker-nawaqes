@@ -37,6 +37,9 @@ update stage.items set reorder_general = true, bag_code = 'V1' where code = 2001
 update stage.items set rack = 3, drawer = 12, max_stock = 20, order_size = 6, expiry_alert_months = 3, sale_blocked = true,
        name_old = ' AUGMENTIN 1GM 14 TAB ' where code = 1060;
 update stage.items set name_old = 'panadol extra 24 tab', max_stock = -5 where code = 1259;
+-- «تطبيق تاريخ للصلاحية»: الترامادول من غير صلاحية، والاوجمنتين بيها
+update stage.items set has_expiry = false where code = 2001;
+update stage.items set has_expiry = true where code = 1060;
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
