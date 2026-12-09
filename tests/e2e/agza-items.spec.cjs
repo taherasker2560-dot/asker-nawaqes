@@ -196,6 +196,9 @@ function fakeBooks(){
     assert.equal(await page.inputValue('[data-f="name_ar"]'),'ديموكولد 500 مجم 20 قرص');
     assert.equal(await page.inputValue('[data-f="public_price"]'),'42.50');
     assert.equal(await page.inputValue('[data-f="pack_parts"]'),'2');
+    // «سعر القطعة» = سعر البيع ÷ الوحدات، وبيتحدّث وانت بتكتب
+    assert.equal(await page.inputValue('#itPartPrice'),'21.25');
+    assert.equal(await page.getAttribute('[data-f="name_ar"]','dir'),'auto','«اسم الصنف التفصيلى» مش لازم عربي');
     // «نوعية الصنف» و«فئة التصنيف» و«المورد / المصنع» زي فارما فلاي: الاسم وجنبه «..»
     assert.deepEqual(await page.$$eval('.it-pickrow output',o=>o.map(x=>x.textContent)),['أدوية تجربة','TABLETS + CAPSULES','DEMO SUPPLIER']);
     assert.deepEqual(await page.$$eval('.it-tab',t=>t.map(x=>x.textContent.replace(/\s+/g,' ').trim())),
@@ -208,6 +211,7 @@ function fakeBooks(){
 
     // تغيير السعر: سؤال زي فارما فلاي، «لا» ما بيحفظش، «نعم» بيحفظ والدفتر بيتغيّر
     await page.fill('[data-f="public_price"]','٤٥٫٧٥');   // أرقام عربي
+    assert.equal(await page.inputValue('#itPartPrice'),'22.88');
     await page.keyboard.press('F10');
     await page.waitForSelector('.it-ask');
     assert.match(await page.textContent('.it-ask'),/من 42\.50 إلى 45\.75/);

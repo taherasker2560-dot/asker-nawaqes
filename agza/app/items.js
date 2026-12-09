@@ -20,6 +20,9 @@
     return t === '' ? null : Number(t);
   }
   function money(n) { return n == null ? '' : Number(n).toFixed(2); }
+  // «سعر القطعة» زي فارما فلاي: سعر البيع ÷ الوحدات بالعبوة (ده اللي البيع بياخده في الجزء)
+  function partPrice(price, parts) { var p = parseNum(price), n = parseNum(parts); return p > 0 && n >= 1 ? money(p / n) : ''; }
+  function updPart() { var c = st && st.card, o = c && c.wrap.querySelector('#itPartPrice'); if (o) o.value = partPrice(c.wrap.querySelector('[data-f="public_price"]').value, c.wrap.querySelector('[data-f="pack_parts"]').value); }
   function qtyText(units, parts) {
     var u = Number(units || 0), p = Number(parts || 1);
     if (!u) return '0';
@@ -287,11 +290,12 @@
         return '<button type="button" role="tab" class="it-tab' + (i === c.tab ? ' on' : '') + '" data-tab="' + i + '">' + t + ' <kbd>[F' + (i + 2) + ']</kbd></button>';
       }).join('') + '</div>' +
       '<div class="it-pane" data-pane="0"' + (c.tab === 0 ? '' : ' hidden') + '>' +
-        '<label class="it-f">الاسم التفصيلي (بالعربي)<input data-f="name_ar" maxlength="250" value="' + esc(f.name_ar) + '" autocomplete="off"></label>' +
+        '<label class="it-f">اسم الصنف التفصيلى<input data-f="name_ar" dir="auto" maxlength="250" value="' + esc(f.name_ar) + '" autocomplete="off"></label>' +
         '<div class="it-row it-picks">' + pickBox('main', 'نوعية الصنف', ms, f.main_category_id) + pickBox('cat', 'فئة التصنيف', cs, f.category_id) + '</div>' +
         pickBox('sup', 'المورد / المصنع', ss, f.supplier_id) +
         '<div class="it-row"><label class="it-f">سعر البيع<input class="it-num it-lcd" data-f="public_price" inputmode="decimal" dir="ltr" value="' + esc(f.public_price) + '" autocomplete="off"></label>' +
           '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label>' +
+          '<label class="it-f">سعر القطعة<input id="itPartPrice" dir="ltr" readonly tabindex="-1" value="' + partPrice(f.public_price, f.pack_parts) + '"></label>' +
           (c.id ? '<button type="button" class="it-btn it-soft it-oldprice" data-c="oldprice">الرجوع لسعر البيع القديم</button>' : '') + '</div>' +
         '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + '</div>' +
         '<p class="ag-muted it-note">الضريبة وسعر التكلفة ونسب الخصم: لسه.</p></div>' +
@@ -558,7 +562,7 @@
       var p = Math.round(Number(x.old_price) * 100) / 100;
       askCard('متأكد من الرجوع لسعر البيع القديم؟ (' + money(p) + ')', function () {
         showTab(0);
-        c.wrap.querySelector('[data-f="public_price"]').value = money(p); c.revertPrice = p;
+        c.wrap.querySelector('[data-f="public_price"]').value = money(p); c.revertPrice = p; updPart();
         cmsg('رجع سعر البيع القديم ' + money(p) + ': احفظ بـ F10');
       });
     }).catch(function (e) { cmsg(err(e), true); });
@@ -766,6 +770,7 @@
     b.querySelector('#itOld').addEventListener('change', function (e) { st.old = e.target.checked; if (st.q) search(st.q); });
     u.win().addEventListener('click', function (e) { if (e.target.closest('.it-cardwrap')) onCardClick(e); });
     u.win().addEventListener('change', function (e) { if (e.target.closest('.it-cardwrap')) onCardChange(e); });
+    u.win().addEventListener('input', function (e) { var k = e.target.getAttribute && e.target.getAttribute('data-f'); if (k === 'public_price' || k === 'pack_parts') updPart(); });
     u.win().addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('it-num')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
     u.win().addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }
