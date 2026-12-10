@@ -1917,3 +1917,64 @@ select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(
 reset role;
 select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 701 and location_id = (select m from mv_t)), 1::numeric, 'الرصيد بقى 1');
 rollback;
+
+-- الدفعة 80: «محاولة تعديل الأرصدة السالبة آليا» زي فارما فلاي: تاريخ الصلاحية السالب بيبقى صفر، والنقص من آخر تاريخ للصنف في نفس المخزن
+-- (الخروج Ctrl+Q لكل الأصناف، كارت الصنف لصنف واحد، والنقل الليلي). في transaction بيترجع
+begin;
+create temp table mv_t as select (select id from ph.locations where is_default_sale) as m;
+grant select on mv_t to authenticated;
+create temp view neg_t as
+  select x.item_id, string_agg(to_char(bt.expiry, 'YYYY-MM') || '=' || round(x.q), ' | ' order by bt.expiry) as s
+  from (select item_id, batch_id, sum(qty_units) as q from ph.stock_balances where location_id = (select m from mv_t) group by 1, 2) x
+  join ph.batches bt on bt.id = x.batch_id group by x.item_id;
+grant select on neg_t to authenticated;
+-- صنف بأربع تواريخ: 2028-01 = 4، 2029-06 = −3، 2030-01 = 2، 2031-01 = 2
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.items (id, name_en, pack_parts, public_price) values (703, 'DEMO MINUS FOUR', 1, 30), (704, 'DEMO MINUS SHORT', 1, 30);
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values
+  (703, '2028-01-28', 30, 20, 'opening'), (703, '2029-06-28', 30, 20, 'opening'), (703, '2030-01-28', 30, 21, 'opening'), (703, '2031-01-28', 30, 22, 'opening'),
+  (704, '2029-01-28', 30, 20, 'opening'), (704, '2030-01-28', 30, 20, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select b.item_id, b.id, (select m from mv_t),
+         case to_char(b.expiry, 'YYYY-MM') when '2028-01' then 4 when '2029-06' then -3 when '2029-01' then -5 else 2 end, 'adjust', 0
+  from ph.batches b where b.item_id in (703, 704);
+update ph.settings set allow_negative_stock = false where id = 1;
+select tst.eq(has_function_privilege('authenticated', 'ph.fix_negative_expiry_run(bigint, timestamptz, text)', 'execute'), false,
+              'الشغل نفسه مقفول قدام الشاشات (من ph.fix_negative_batches بس)');
+
+-- كارت الصنف (صنف واحد)، والكاشير مسموحله زي فارما فلاي عند الخروج
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select concat_ws(' / ', r ->> 'negative', r ->> 'fixed', jsonb_array_length(r -> 'nos')) from (select ph.fix_negative_batches(701) as r) x),
+              '1 / 1 / 1', 'صلاحية سالبة واحدة واتظبطت، في مستند واحد');
+reset role;
+select tst.eq((select s from neg_t where item_id = 701), '2029-01=0 | 2031-01=3', 'السالب بقى صفر والنقص من آخر تاريخ (الإجمالي 3 زي ما هو)');
+select tst.eq((select s from neg_t where item_id = 703), '2028-01=4 | 2029-06=-3 | 2030-01=2 | 2031-01=2', 'الصنف التاني ماتلمسش (الزرار لصنف واحد)');
+select tst.eq((select concat_ws(' / ', a.reason, a.note, a.source) from ph.stock_adjustments a where a.reason = 'negative'),
+              'negative / محاولة تعديل الأرصدة السالبة آليا / ph', 'المستند: تعديل بسبب الأرصدة السالبة');
+select tst.eq((select string_agg(distinct ph.move_op(m.doc_type, a.reason, a.legacy_no, m.qty_units), ',')
+               from ph.stock_moves m join ph.stock_adjustments a on m.doc_type = 'adjust' and a.id = m.doc_id where a.reason = 'negative'),
+              'تعديل الأرصدة السالبة', 'في «تقرير حركة الأصناف» و«كارت الصنف»: «تعديل الأرصدة السالبة»');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select (x ->> 'x')::boolean from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MINUS', 'DEMO MINUS DROP')) x), false, 'علامة [X] راحت من الجرد');
+
+-- الخروج (كل الأصناف): النقص 3 من آخر تاريخ الأول: 2 من 2031 و1 من 2030، و2028 زي ما هو
+select tst.eq((select (r ->> 'fixed')::int from (select ph.fix_negative_batches(null) as r) x), 1, 'الخروج: الصنف التاني اتظبط');
+reset role;
+select tst.eq((select s from neg_t where item_id = 703), '2028-01=4 | 2029-06=0 | 2030-01=1 | 2031-01=0', 'النقص من آخر تاريخ الأول (زي فارما فلاي)');
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 703), 5::numeric, 'إجمالي الصنف مااتغيرش');
+-- الموجب مايكفيش والبيع بالسالب مقفول: التاريخ بيفضل زي ما هو (من غير نص تسوية)
+select tst.eq((select s from neg_t where item_id = 704), '2029-01=-5 | 2030-01=2', 'الموجب (2) مايكفيش السالب (5): مااتلمسش');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select (r ->> 'fixed')::int from (select ph.fix_negative_batches(704) as r) x), 0, 'مرة تانية: مفيش حاجة اتظبطت');
+reset role;
+-- البيع بالسالب مفتوح (زي إعداد الصيدلية): اللي يكفي بيتاخد، والباقي سالب. والنقل الليلي بيعلّم المستند «فارما فلاي»
+update ph.settings set allow_negative_stock = true where id = 1;
+select tst.eq((select concat_ws(' / ', r ->> 'negative', r ->> 'fixed') from (select ph.fix_negative_expiry_run(704, now(), 'pharmafly') as r) x), '1 / 0',
+              'من النقل: اتاخد اللي يكفي بس');
+select tst.eq((select s from neg_t where item_id = 704), '2029-01=-3 | 2030-01=0', 'الباقي فضل سالب (3)');
+select tst.eq((select count(*) from ph.stock_adjustments where reason = 'negative' and source = 'pharmafly'), 1::bigint, 'مستند النقل الليلي متعلّم «فارما فلاي»');
+update ph.settings set allow_negative_stock = false where id = 1;
+rollback;

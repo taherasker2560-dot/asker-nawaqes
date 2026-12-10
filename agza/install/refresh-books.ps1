@@ -143,6 +143,9 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
+  # «محاولة تعديل الأرصدة السالبة آليا»: فارما فلاي بيعملها وهو بيقفل (NegativeItemsAdjustmentOnExit)، والنسخة بتتاخد قبل القفل،
+  # فتواريخ الصلاحية اللي رصيدها سالب من بيع آخر يوم بتتظبط هنا بنفس قاعدته (بعد المطابقة، وإجمالي الصنف مابيتغيرش)
+  $neg = "$(Invoke-Sql $Next "select ph.fix_negative_expiry_run(null, least(now(), timestamp '$dataAt' + interval '1 hour'), 'pharmafly')")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
@@ -158,6 +161,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)
+  Log ('الأرصدة السالبة: {0} تاريخ صلاحية رصيده سالب، {1} اتظبط زي فارما فلاي عند الخروج' -f $neg.negative, $neg.fixed)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
   $json = "$(Invoke-Sql $Next "select ph.compare_with_pharmafly(timestamp '$dataAt')")"

@@ -51,6 +51,7 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:db.settings.pharmacy_name}]);
     if(p==='/rpc/my_access')return json(200,{name:user.name,role:user.role,menus:user.menus,perms:user.perms});
     if(p==='/rpc/log_out')return json(200,true);
+    if(p==='/rpc/fix_negative_batches')return json(200,{negative:0,fixed:0,nos:[]});   // «محاولة تعديل الأرصدة السالبة آليا» عند الخروج
     if(p==='/rpc/change_password'){
       if(body.p_old!=='test-pass-'+({[OWNER]:1,[SAMI]:2,[RANA]:3})[me])return json(400,{message:'كلمة السر القديمة غير صحيحة'});
       ME['tok-new']=me;return json(200,{token:'tok-new',expires_at:'2026-12-08T22:00:00+02:00'});
@@ -436,6 +437,9 @@ function fakeBooks(){
     assert.equal(await page.$('.ag-exit'),null);
     await page.waitForFunction(()=>true);for(let i=0;i<20&&!last('log_out');i++)await page.waitForTimeout(100);
     assert.deepEqual(last('log_out')[1],{p_log:77});
+    // قبل الخروج: «محاولة تعديل الأرصدة السالبة آليا» زي فارما فلاي، لكل الأصناف
+    const at=n=>db.calls.findLastIndex(c=>c[0]==='/rpc/'+n);
+    assert.deepEqual(last('fix_negative_batches')[1],{});assert.ok(at('fix_negative_batches')<at('log_out'),'الظبط قبل الخروج');
 
     // ---------------- سامي: قوايمه بندين بس (مبيعات ومرتجعات)، والباقي مستخبي ومفتاحه مابيعملش حاجة
     await login('sami','test-pass-2');
@@ -525,6 +529,7 @@ function fakeBooks(){
     await shot('agza-exit-412.png');
     await page.click('.ag-exit [data-x="backup"]');await page.waitForSelector('#login:not(.hidden)');
     assert.equal(asks(),n0+1);assert.deepEqual(last('request_refresh')[1],{p_kind:'backup'});
+    assert.ok(db.calls.findLastIndex(c=>c[0]==='/rpc/fix_negative_batches')<db.calls.findLastIndex(c=>c[0]==='/rpc/request_refresh'),'الظبط قبل النسخة');
     assert.match(await page.textContent('#loginErr'),/اتطلبت نسخة احتياطية كاملة/);
 
     assert.equal(await page.evaluate(()=>/بوت|دكتور/.test(document.body.innerText)),false);

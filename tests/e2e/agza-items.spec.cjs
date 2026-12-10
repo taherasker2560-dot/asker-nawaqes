@@ -122,6 +122,8 @@ function fakeBooks(){
     if(p==='/item_sci')return json(200,db.itemSci.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).map(x=>({sci_id:x.sci_id,concentration:x.concentration})));
     if(p==='/rpc/sci_item_set'){db.sciCalls.push(body);const iid=Number(body.p_item);db.itemSci=db.itemSci.filter(x=>!(x.sci_id===body.p_sci&&x.item_id===iid));
       if(!body.p_remove)db.itemSci.push({sci_id:body.p_sci,item_id:iid,concentration:body.p_concentration});return json(200,[])}
+    // «محاولة تعديل الأرصدة السالبة» (ph.fix_negative_batches)
+    if(p==='/rpc/fix_negative_batches'){db.negAsk=body;return json(200,Object.assign({nos:[]},db.neg||{negative:0,fixed:0}))}
     if(p==='/price_changes')return json(200,db.prices.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).reverse().slice(0,1));
     return json(404,{message:'not here: '+p});
   }
@@ -388,6 +390,12 @@ function fakeBooks(){
     db.noStock=false;await page.click('[data-c="labels4all"]');await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="0"]');
     assert.deepEqual(db.stockAdds.at(-1),{src:'كارت الصنف',rows:[{item_id:101,location_id:null}]});
     await page.keyboard.press('Escape');await lbAsk(/تفريغ حقيبة الملصقات/);await page.keyboard.press('KeyY');await lbGone();
+    // «محاولة تعديل الأرصدة السالبة» زي فارما فلاي: للصنف ده لوحده، وبعدها العدد
+    db.neg={negative:2,fixed:1};await page.click('[data-c="negfix"]');
+    await cardSays(/^عدد المدخلات ولها أرصدة سالبة 2 — عدد المدخلات التى تم ضبطها 1$/);
+    assert.deepEqual(db.negAsk,{p_item:101});
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-negfix-1366.png')});
+    db.neg={negative:0,fixed:0};await page.click('[data-c="negfix"]');await cardSays(/^لا توجد أرصدة سالبة لهذا الصنف$/);
 
     // «المواد الفعالة» (خيارات F4) زي فارما فلاي: الموجود، اضافة بجزء من الاسم + التركيز (لازم)، نفس الاسم مرتين، والغاء بسؤال
     await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
@@ -516,6 +524,13 @@ function fakeBooks(){
     await page.waitForFunction(()=>/جرد المخزون/.test(document.querySelector('.ag-win-bar b').textContent)&&/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test(document.getElementById('cnMsg').textContent));
     assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
     await page.click('[data-act="exit"]');assert.equal(await page.isVisible('#welcome'),true);
+    // «جرد هذا الصنف» من تاب «خيارات» في الكارت: نفس الشاشة على الصنف ده لوحده
+    await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
+    await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
+    db.countAsk=null;await page.keyboard.press('F4');await page.click('[data-c="count"]');
+    await page.waitForFunction(()=>/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test((document.getElementById('cnMsg')||{}).textContent||''));
+    assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
+    await page.click('[data-act="exit"]');assert.equal(await page.isVisible('#welcome'),true);
 
     // خانات فارما فلاي في الكارت (2026-12-09): الرجوع للاسم القديم ولسعر البيع القديم، الرف والدرج، أقصى حد وحجم الطلب والتنبيه
     // قبل الصلاحية، وحظر البيع؛ وعدد الأجزاء مايتغيّرش والرصيد فيه علبة مفتوحة
@@ -566,6 +581,10 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'الكارت: مفيش سحب للجنب: '+sw);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-card-412.png')});
+    // تاب «خيارات» بأزراره («جرد هذا الصنف» و«محاولة تعديل الأرصدة السالبة») على الموبايل
+    await page.keyboard.press('F4');await page.waitForSelector('[data-c="negfix"]');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'خيارات: مفيش سحب للجنب: '+sw);
+    if(shots){await page.locator('[data-c="negfix"]').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-options-412.png')})}
     // «المواد الفعالة» و«حركة الصنف» على الموبايل: الشباك جوه الشاشة (الجدول العريض بيتسحب جوه مربعه)
     await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'المواد الفعالة: مفيش سحب للجنب: '+sw);

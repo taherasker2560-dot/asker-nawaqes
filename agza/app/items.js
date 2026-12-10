@@ -443,8 +443,10 @@
           '<button type="button" class="it-btn" data-c="actives"' + (c.id ? '' : ' disabled') + '>المواد الفعالة</button>' +
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button>' +
           '<button type="button" class="it-btn" data-c="labels"' + (c.id ? '' : ' disabled') + '>طباعة لواصق <kbd>[F7]</kbd></button>' +
-          '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button></div>' +
-        '<p class="ag-muted it-note">جرد الصنف: F6 من قايمة الأصناف.</p></div>' +
+          '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button>' +
+          '<button type="button" class="it-btn" data-c="count"' + (c.id ? '' : ' disabled') + '>جرد هذا الصنف</button>' +
+          '<button type="button" class="it-btn" data-c="negfix"' + (c.id ? '' : ' disabled') + '>محاولة تعديل الأرصدة السالبة</button></div>' +
+        '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
@@ -723,7 +725,7 @@
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       var cv = c.wrap.querySelector('#itCode'); cv.value = c.id; cv.readOnly = true;
-      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
+      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       cmsg('اتحفظ ✓');
     }).catch(function (e) {
       c.busy = false;
@@ -776,6 +778,18 @@
     if (st.card && dirty(st.card)) { cmsg('احفظ الكارت الأول (F10) أو اخرج منه', true); return; }
     window.AgzaCountItem = { id: r.id, name: r.name_en };
     if (!ui.go('ctrl+u')) { window.AgzaCountItem = null; (st.card ? cmsg : msg)('ليس لديك حقوق لجرد هذا الصنف', true); }
+  }
+  // «محاولة تعديل الأرصدة السالبة» زي فارما فلاي: تاريخ الصلاحية اللي رصيده سالب بيبقى صفر، والنقص من آخر تاريخ للصنف في نفس المخزن
+  //   (إجمالي الصنف مابيتغيرش)، وبعدها «عدد المدخلات ولها أرصدة سالبة» و«عدد المدخلات التى تم ضبطها»
+  function negFix() {
+    var c = st.card; if (!c || !c.id) return;
+    cmsg('بيدوّر على الأرصدة السالبة…');
+    ui.call('/rpc/fix_negative_batches', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (r) {
+      if (st.card !== c) return;
+      var n = Number(r && r.negative) || 0, f = Number(r && r.fixed) || 0;
+      if (!n) { cmsg('لا توجد أرصدة سالبة لهذا الصنف'); return; }
+      cmsg('عدد المدخلات ولها أرصدة سالبة ' + n + ' — عدد المدخلات التى تم ضبطها ' + f, f < n);
+    }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
   }
   function closeCardQuiet() { var c = st.card; if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap); st.card = null; }
 
@@ -948,6 +962,7 @@
     else if (k === 'moves') moves(); else if (k === 'copy') askCard('متأكد من عمل نسخة اخرى من هذا الصنف؟', copyItem);
     else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases(); else if (k === 'actives') actives();
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
+    else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
