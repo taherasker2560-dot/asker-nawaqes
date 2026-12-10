@@ -10,12 +10,15 @@ function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{con
   r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
 function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
 
+// الـ14 صلاحية زي فارما فلاي (Users.Can*): الشباك بيبعتهم كلهم
+const PERMS={change_item:true,sell_credit:true,sell_hd:true,sell_cash:true,save_sales:true,cancel_sales:true,edit_wholesales:true,show_cost:true,
+  sell_zero_stock:true,sales_discount:true,exchange:true,edit_purchases:true,show_money_moves:true,show_account_moves:true};
 const OWNER='00000000-0000-0000-0000-0000000000a1',MONA='00000000-0000-0000-0000-0000000000a2',SAMI='00000000-0000-0000-0000-0000000000a3',RANA='00000000-0000-0000-0000-0000000000a4';
 function fakeBooks(){
   const db={calls:[],next:900,
     users:[{id:OWNER,no:1,username:'taher',name:'مالك تجربة',role:'owner',menus:null,perms:{},last_login:'2026-12-08T09:00:00+02:00'},
       {id:MONA,no:2,username:'mona',name:'مشرفة تجربة',role:'manager',menus:null,perms:{},last_login:null},
-      {id:SAMI,no:3,username:'sami',name:'صيدلى تجربة',role:'pharmacist',menus:['returns','sales'],perms:{sell_cash:true},last_login:'2026-12-07T20:00:00+02:00'},
+      {id:SAMI,no:3,username:'sami',name:'صيدلى تجربة',role:'pharmacist',menus:['returns','sales'],perms:{sell_cash:true,sales_discount:false},last_login:'2026-12-07T20:00:00+02:00'},
       {id:RANA,no:4,username:'rana',name:'صيدلانية تجربة',role:'pharmacist',menus:null,perms:{},last_login:null}],
     jobs:[{id:1,no:1,name:'صيدلى'},{id:2,no:2,name:'مساعد'}],
     emps:[{id:1,no:501,kind:'employee',name:'موظف تجربة',job_id:1,joined_on:'2024-01-10',salary:3000,phone:'01000000009',active:true,married:null,start_time:'09:00:00'},
@@ -157,9 +160,23 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop .sa-err'),/8 حروف/);
     await page.fill('[data-f="password"]','test-pass-9');await page.fill('[data-f="password2"]','test-pass-8');await page.click('.sa-pop [data-ok]');
     assert.match(await page.textContent('.sa-pop .sa-err'),/تأكيد كلمة السر/);
+    // صلاحيات فارما فلاي: «له حق الاشراف» و«يمكنه تعديل الاصناف» فوق، وتحتهم تابات «المبيعات / المشتريات / اخرى»، والجديد كله متعلّم
+    assert.deepEqual(await page.$$eval('.sa-pop .fl-top label',l=>l.map(x=>x.textContent.trim())),['له حق الاشراف','يمكنه تعديل الاصناف']);
+    assert.deepEqual(await page.$$eval('.sa-pop .fl-ptabs [data-pt]',b=>b.map(x=>x.textContent)),['المبيعات','المشتريات','اخرى']);
+    assert.equal(await page.$$eval('.sa-pop [data-perm]',c=>c.length),14);
+    assert.equal(await page.$$eval('.sa-pop [data-perm]',c=>c.every(x=>x.checked&&!x.disabled)),true,'الجديد: كل الصلاحيات متعلّمة');
+    assert.equal(await page.isVisible('[data-perm="sales_discount"]'),true);assert.equal(await page.isVisible('[data-perm="edit_purchases"]'),false);
+    assert.match(await page.textContent('label:has([data-perm="sell_hd"])'),/لسه/,'التوصيل لسه مش في أجزا');
+    assert.doesNotMatch(await page.textContent('label:has([data-perm="sell_cash"])'),/لسه/);
+    await page.uncheck('[data-perm="sales_discount"]');
+    await page.click('.sa-pop [data-pt="1"]');
+    assert.equal(await page.isVisible('[data-perm="edit_purchases"]'),true);assert.equal(await page.isVisible('[data-perm="sales_discount"]'),false);
+    await page.click('.sa-pop [data-pt="2"]');await page.uncheck('[data-perm="show_money_moves"]');
+    await shot('agza-user-perms-1366.png');
     await page.fill('[data-f="password2"]','test-pass-9');await page.check('[data-f="admin"]');await page.click('.sa-pop [data-ok]');
     await noPop();await msg('«nour.1» اتضاف');
-    assert.deepEqual(last('save_user')[1].p,{id:null,username:'nour.1',name:'نور التجربة',password:'test-pass-9',admin:true,perms:{}});
+    assert.deepEqual(last('save_user')[1].p,{id:null,username:'nour.1',name:'نور التجربة',password:'test-pass-9',admin:true,
+      perms:Object.assign({},PERMS,{sales_discount:false,show_money_moves:false})});
     assert.equal(await page.$eval('.fl-list tr.on td',c=>c.textContent.startsWith('nour.1')),true,'الجديد متعلّم');
     // نفس اسم الدخول تاني: الدفتر بيرفض والرسالة بتظهر
     await page.click('[data-act="add"]');await page.fill('[data-f="username"]','sami');await page.fill('[data-f="name"]','تاني');
@@ -171,12 +188,15 @@ function fakeBooks(){
     await page.click('.fl-list tr[data-k="2"]');await page.keyboard.press('Enter');
     await page.waitForSelector('.sa-pop [data-f="name"]');
     assert.equal(await page.inputValue('[data-f="username"]'),'sami');
+    assert.equal(await page.isChecked('[data-perm="sales_discount"]'),false,'الممنوع عليه بيظهر من غير علامة');
+    assert.equal(await page.isChecked('[data-perm="exchange"]'),true,'والمفتاح الناقص = مسموح');
     await page.fill('[data-f="name"]','صيدلى متعدّل');await page.keyboard.press('Enter');
     await noPop();await msg('اتحفظ');
-    assert.deepEqual(last('save_user')[1].p,{id:SAMI,username:'sami',name:'صيدلى متعدّل',password:'',admin:false,perms:{sell_cash:true}});
+    assert.deepEqual(last('save_user')[1].p,{id:SAMI,username:'sami',name:'صيدلى متعدّل',password:'',admin:false,perms:Object.assign({},PERMS,{sales_discount:false})});
     // المالك نفسه: «مشرف» مقفول
     await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="edit"]');
     assert.equal(await page.isDisabled('[data-f="admin"]'),true);assert.equal(await page.isChecked('[data-f="admin"]'),true);
+    assert.equal(await page.$$eval('.sa-pop [data-perm]',c=>c.every(x=>x.checked&&x.disabled)),true,'المالك: الصلاحيات كلها متعلّمة ومقفولة');
     await page.click('.sa-pop [data-close]');await noPop();
 
     // ---------------- تحديد القوائم: المشرف بيدخل كل القوايم (رسالة فارما فلاي ومفيش شباك)
@@ -479,6 +499,11 @@ function fakeBooks(){
     await page.click('.fl-list tr[data-k="2"]');await page.click('[data-act="menus"]');await page.waitForSelector('.fl-bar');
     w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'تحديد القوائم: '+w);
     await shot('agza-menus-412.png');
+    await page.keyboard.press('Escape');await noPop();
+    // تعديل مستخدم بالصلاحيات على الموبايل: مفيش سحب للجنب
+    await page.click('[data-act="edit"]');await page.waitForSelector('.sa-pop [data-perm="sales_discount"]');
+    w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'شباك المستخدم بالصلاحيات: '+w);
+    await shot('agza-user-perms-412.png');
     await page.keyboard.press('Escape');await noPop();
     await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.0"]').click()});
     await page.waitForSelector('.fl-list tbody tr[data-k]');

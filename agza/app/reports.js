@@ -230,7 +230,7 @@
       }
     },
     'rep-money': {
-      title: 'تقرير الإيرادات والمصروفات', who: MANAGERS,
+      title: 'تقرير الإيرادات والمصروفات', who: MANAGERS, perm: 'show_account_moves',
       form: () => dates(today().slice(0, 8) + '01', true),
       load: () => ui.call('/rpc/report_money', { method: 'POST', body: { p: range() } }).then((r) => ({
         sub: 'الإيرادات والمصروفات من ' + dmy(r.from) + ' الى ' + dmy(r.to), rows: r.rows, cols: MONEY_COLS }))
@@ -957,6 +957,12 @@
       const r = REPORTS[key], role = (u.session && u.session.role) || '';
       if (!r.who.test(role)) {
         u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">التقرير ده ' + (r.who === MANAGERS ? 'للمالك والمدير' : 'للمالك والمدير والصيدلى') + '</p><p>دورك (' + u.esc(role) + ') مايفتحوش.</p></div>', 'report-denied');
+        return;
+      }
+      // صلاحية من «برنامج المستخدمين» (مفتاح ناقص = مسموح، والمالك مسموحله)
+      const sp = (u.session && u.session.perms) || {};
+      if (r.perm && role !== 'owner' && sp[r.perm] === false) {
+        u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">ليس لديك الصلاحية لاتمام العملية</p><p>الصلاحية من «برنامج المستخدمين».</p></div>', 'report-denied');
         return;
       }
       if (r.ratio) { openRatio(); return; }

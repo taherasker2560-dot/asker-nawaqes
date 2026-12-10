@@ -32,6 +32,17 @@
   const today = () => { const d = new Date(), p = (x) => (x < 10 ? '0' : '') + x; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
   const val = (v) => esc(v == null ? '' : v);
+  // صلاحيات فارما فلاي (شباك UserData): «له حق الاشراف» و«يمكنه تعديل الاصناف» فوق، وتحتهم 3 تابات. الكلام بحروفه من فارما فلاي.
+  // soon = الشاشة بتاعتها لسه مش في أجزا (بيتحفظ وبيشتغل أول ما تتعمل)
+  const PERM_TABS = [
+    { name: 'المبيعات', perms: [['sell_credit', 'يمكنه اجراء مبيعات اجلة'], ['sell_hd', 'يمكنه اجراء مبيعات توصيل طلبات', 1], ['sell_cash', 'يمكنه اجراء مبيعات نقدية'],
+      ['save_sales', 'يمكنه حفظ المبيعات'], ['cancel_sales', 'يمكنه الغاء او حذف اصناف من المبيعات'], ['edit_wholesales', 'يمكنه تعديل مبيعات الجملة', 1],
+      ['show_cost', 'يمكنه الاطلاع على تكاليف الأصناف'], ['sell_zero_stock', 'يمكنه بيع اصناف ليس لها رصيد'], ['sales_discount', 'يمكنه عمل خصم على المبيعات'],
+      ['exchange', 'يمكنه اجراء عمليات تبادل']] },
+    { name: 'المشتريات', perms: [['edit_purchases', 'يمكنه تعديل فواتير الشراء', 1]] },
+    { name: 'اخرى', perms: [['show_money_moves', 'يمكنه الاطلاع على حركة الحسابات النقدية والبنوك'], ['show_account_moves', 'يمكنه الاطلاع على حركة المصروفات والمقبوضات']] }
+  ];
+  const PERM_KEYS = ['change_item'].concat(...PERM_TABS.map((t) => t.perms.map((x) => x[0])));
 
   // ------------------------------------------------------------------ الشبابيك الصغيرة (زي أدوات)
   function popup(title, inner, wide) {
@@ -141,18 +152,33 @@
     const write = (row) => {
       say('');
       const boss = !!row && row.role === 'owner', self = !!row && row.me;
+      // مربع صلاحية: مفتاح ناقص = مسموح (متعلّم). المالك: كله متعلّم ومقفول
+      const permBox = (k, label, soon) => '<label class="fl-check"><input data-perm="' + k + '" type="checkbox"' +
+        (boss || !(row && row.perms && row.perms[k] === false) ? ' checked' : '') + (boss ? ' disabled' : '') + '> <span>' + esc(label) + '</span>' +
+        (soon ? '<em>لسه</em>' : '') + '</label>';
       const w = popup(row ? 'تعديل مستخدم' : 'اضافة مستخدم',
         '<label class="sa-f"><span>اسم الدخول</span><input data-f="username" type="text" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" value="' + val(row && row.username) + '"></label>' +
         '<div class="mic-row"><label class="sa-f"><span>الاسم</span><input data-f="name" type="text" dir="auto" autocomplete="off" maxlength="80" value="' + val(row && row.name) + '"></label>' +
           M.mic('.sa-pop input[data-f="name"]', 'قول الاسم') + '</div>' +
-        '<label class="sa-f"><span>كلمة السر' + (row ? ' <small>(سيبها فاضية لو مش هتتغير)</small>' : '') + '</span><input data-f="password" type="password" dir="ltr" autocomplete="new-password" maxlength="72"></label>' +
-        '<label class="sa-f"><span>تأكيد كلمة السر</span><input data-f="password2" type="password" dir="ltr" autocomplete="new-password" maxlength="72"></label>' +
-        '<label class="fl-check"><input data-f="admin" type="checkbox"' + (row ? (row.admin ? ' checked' : '') : '') + (boss || self ? ' disabled' : '') + '> <span>مشرف</span></label>' +
-        '<p class="ag-muted fl-hint">' + (boss ? 'ده حساب المالك: بيدخل كل حاجة.' : self ? '«مشرف» مايتشالش من حسابك انت.' :
-          'مشرف: بيفتح المستخدمين والموظفين والإعدادات وتقارير المكسب. غير المشرف: صيدلى.') + '</p>' +
-        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+        '<div class="fl-row fl-pw"><label class="sa-f"><span>كلمة السر' + (row ? ' <small>(سيبها فاضية لو مش هتتغير)</small>' : '') + '</span><input data-f="password" type="password" dir="ltr" autocomplete="new-password" maxlength="72"></label>' +
+        '<label class="sa-f"><span>تأكيد كلمة السر</span><input data-f="password2" type="password" dir="ltr" autocomplete="new-password" maxlength="72"></label></div>' +
+        '<div class="fl-top"><label class="fl-check"><input data-f="admin" type="checkbox"' + (row ? (row.admin ? ' checked' : '') : '') + (boss || self ? ' disabled' : '') + '> <span>له حق الاشراف</span></label>' +
+          permBox('change_item', 'يمكنه تعديل الاصناف') + '</div>' +
+        '<div class="fl-bar fl-ptabs" role="tablist">' + PERM_TABS.map((t, i) => '<button type="button" role="tab" data-pt="' + i + '">' + esc(t.name) + '</button>').join('') + '</div>' +
+        PERM_TABS.map((t, i) => '<div class="fl-perms" role="tabpanel" data-pp="' + i + '"' + (i ? ' hidden' : '') + '>' + t.perms.map((x) => permBox(x[0], x[1], x[2])).join('') + '</div>').join('') +
+        '<p class="ag-muted fl-hint">' + (boss ? 'ده حساب المالك: بيدخل كل حاجة، والصلاحيات مابتتقفلش عليه.' : self ? '«له حق الاشراف» مايتشالش من حسابك انت.' :
+          'له حق الاشراف: بيفتح المستخدمين والموظفين والإعدادات وتقارير المكسب. من غيره: صيدلى.') +
+          (boss ? '' : ' المربع اللي جنبه «لسه»: شاشته لسه مش في أجزا، والعلامة بتتحفظ لحد ما تتعمل.') + '</p>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>', true);
       const f = (k) => w.q('[data-f="' + k + '"]');
+      const ptab = (n) => {
+        w.shade.querySelectorAll('[data-pt]').forEach((b) => { const on = Number(b.getAttribute('data-pt')) === n; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+        w.shade.querySelectorAll('[data-pp]').forEach((d) => { d.hidden = Number(d.getAttribute('data-pp')) !== n; });
+      };
+      ptab(0);
+      w.shade.addEventListener('click', (e) => { const b = e.target.closest('[data-pt]'); if (b) ptab(Number(b.getAttribute('data-pt'))); });
       const err = (t, el) => { w.q('.sa-err').textContent = t; if (el) el.focus(); };
+      const perms = () => { const o = {}; PERM_KEYS.forEach((k) => { const c = w.q('[data-perm="' + k + '"]'); if (c) o[k] = c.checked; }); return o; };
       const ok = () => {
         if (my.busy) return;
         const user = f('username').value.trim().toLowerCase(), name = f('name').value.trim(), p1 = f('password').value, p2 = f('password2').value;
@@ -162,7 +188,7 @@
         if (p1 && p1.length < 8) { err('كلمة السر لازم 8 حروف على الأقل', f('password')); return; }
         if (p1 !== p2) { err('تأكيد كلمة السر مش زيها', f('password2')); return; }
         my.busy = true;
-        rpc('save_user', { p: { id: row ? row.id : null, username: user, name: name, password: p1, admin: f('admin').checked, perms: (row && row.perms) || {} } }).then((r) => {
+        rpc('save_user', { p: { id: row ? row.id : null, username: user, name: name, password: p1, admin: f('admin').checked, perms: perms() } }).then((r) => {
           my.busy = false;
           if (st !== my) return;
           my.list = r.list; close(w); draw(r.id);

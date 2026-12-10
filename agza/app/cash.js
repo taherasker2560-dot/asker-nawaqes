@@ -1268,6 +1268,8 @@
       }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
     };
     const askN = (a) => {
+      const sp = (ui && ui.session && ui.session.perms) || {};
+      if (role() !== 'owner' && sp.show_money_moves === false) { flash('ليس لديك الصلاحية لاتمام العملية', true); return; }
       const p = popup('askn', 'الحركة: ' + a.name, '<label class="sa-f big"><span>ادخل عدد العمليات المراد متابعتها</span><input data-n inputmode="decimal" dir="ltr" autocomplete="off" value="1000"></label>' +
         '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       p.back = tb;
