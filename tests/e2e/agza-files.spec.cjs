@@ -208,9 +208,9 @@ function fakeBooks(){
     await page.click('.fl-list tr[data-k="2"]');await page.click('[data-act="menus"]');
     await page.waitForSelector('.fl-bar');
     assert.deepEqual(await page.$$eval('.fl-bar button',b=>b.map(x=>x.textContent)),['ملفات','الأصناف','مبيعات','مشتريات','معاملات النقدية','أدوات','تقارير','مساعدة']);
-    // «ملفات»: الخروج والدخول كمستخدم آخر دايمًا، وتصميم اللواصق لسه
+    // «ملفات»: الخروج والدخول كمستخدم آخر دايمًا، وتصميم الشيكات لسه
     assert.equal(await page.isChecked('.fl-mi input[data-key="logout"]'),true);assert.equal(await page.isDisabled('.fl-mi input[data-key="logout"]'),true);
-    assert.match(await page.textContent('.fl-drop'),/تصميم لواصق\s*لسه/);
+    assert.match(await page.textContent('.fl-drop'),/تصميم شيكات\s*لسه/);
     assert.equal(await page.isChecked('.fl-mi input[data-key="users"]'),false);
     assert.match(await page.textContent('.fl-subh'),/الموظفين/);
     // الشمال = القايمة اللي بعدها: «الأصناف» ثم «مبيعات»
