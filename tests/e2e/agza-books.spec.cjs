@@ -174,7 +174,8 @@ function fakeBooks(){
     assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),true,'لقى نسخة أحدث');
     await page.waitForTimeout(200);
     assert.equal(await page.$('.ag-upd'),null,'مايطلعش فوق شاشة مفتوحة');
-    await page.click('.ag-win .ag-close');
+    // كل الشاشات تتقفل (اللي كانت مفتوحة ورا بترجع لما اللي قدامها يتقفل، زي فارما فلاي)
+    while(await page.$('.ag-win'))await page.click('.ag-win .ag-close');
     assert.equal(await page.evaluate(()=>window.AgzaApp.checkUpdate()),true);
     await page.waitForSelector('.ag-upd');
     assert.equal(await page.textContent('.ag-upd .sa-popbar b'),'تم العثور على تحديث');

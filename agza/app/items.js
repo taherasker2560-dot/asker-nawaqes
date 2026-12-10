@@ -108,6 +108,7 @@
     return byName.then(function (rows) { return M.soundItems(ui, q, COLS, rows, { all: st.old, limit: 100 }); });   // العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function search(q) {
+    if (q == null && !$q('itQ')) return Promise.resolve();   // الشاشة اتقفلت قبل ما البحث يبدأ (كتب وقفل على طول)
     q = (q == null ? $q('itQ').value : q).trim();
     clearTimeout(st.timer);
     st.q = q; st.sel = -1; st.entered = false;
@@ -1063,7 +1064,7 @@
   document.addEventListener('keydown', function (e) {
     if (!st || !ui) return;
     var w = ui.win();
-    if (!w || w.getAttribute('data-kind') !== 'items') return;
+    if (!w || !w.isConnected || w.getAttribute('data-kind') !== 'items') return;   // مستخبية ورا شاشة تانية: مش ليها
     var k = e.key, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
     if (st.card) {
       if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }

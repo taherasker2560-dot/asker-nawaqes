@@ -183,7 +183,7 @@
   }
 
   // ------------------------------------------------------------------ الشاشة
-  const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'sales' || w.getAttribute('data-kind') === 'returns'); };
+  const isMine = () => { const w = ui && ui.win(); return !!w && w.isConnected && (w.getAttribute('data-kind') === 'sales' || w.getAttribute('data-kind') === 'returns'); };
   const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
   const codeBox = () => $q('#saCode');
   // ترتيب شاشة فارما فلاي (طلبه 2026-12-08: «هيئة الفاتورة بتاعت البيع»، «من الشمال لليمين»): «مبيعات» فوق على الشمال، الجدول من الشمال

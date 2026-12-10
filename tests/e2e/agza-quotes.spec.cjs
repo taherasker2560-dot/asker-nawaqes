@@ -210,7 +210,9 @@ function fakeBooks(){
     // «خروج»: الأولى تفضّي (العرض متحفظ)، والتانية تقفل
     await page.click('.qt [data-act="exit"]');
     assert.equal((await rows(page)).length,0);assert.equal(await page.textContent('[data-s="no"]'),'جديد');assert.equal(await page.inputValue('#qtCust'),'');
-    await page.click('.qt [data-act="exit"]');await page.waitForSelector('.ag-win',{state:'detached'});
+    // زي فارما فلاي: البيع كان مفتوح ورا العرض (شاشتين مع بعض)، والخروج من العرض بيرجّعه بفاتورته
+    await page.click('.qt [data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="quotes"]',{state:'detached'});
+    await page.waitForSelector('.ag-win[data-kind="sales"]');assert.equal((await page.$$('.sa-rows tr')).length>=3,true,'فاتورة البيع لسه فيها أصناف العرض');
     await ctx.close();
 
     // دور مالوش البيع

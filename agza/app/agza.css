@@ -1704,3 +1704,12 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.p
 .sa-chips .it-btn { min-height: 34px; padding: 4px 12px; font-size: 14px; }
 /* زرار الصلاحية في السطر المتحدد (البيع والمرتجع): أبيض على الأزرق */
 body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-link { color: var(--sel-ink); }
+
+/* «كذا شاشة مفتوحة مع بعض» (2026-12-10): الشاشات المستخبية تحت زي الشبابيك المتصغّرة في فارما فلاي */
+/* لاصق تحت الشاشة: بيبان من غير سكرول حتى لو الشباك طويل */
+.ag-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; position: sticky; bottom: 0; z-index: 5; padding: 6px 0; background: #fff; }
+.ag-tabs.hidden { display: none; }
+.ag-tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--accent, #217bab); border-radius: 10px;
+  background: var(--accent-soft, #eaf4fa); color: var(--accent-ink, #17587a); font: inherit; font-size: 13px; cursor: pointer; }
+.ag-tab i { font-style: normal; opacity: .7; }
+.ag-tab:hover, .ag-tab:focus-visible { background: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent-soft, #eaf4fa); }
