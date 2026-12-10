@@ -2838,3 +2838,38 @@ select tst.eq(case when :'ep_first' = 'none' then 'none' else ph.end_fiscal_peri
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/fiscal_periods_list', 'rpc/end_fiscal_period') and keys = '{endperiod}'), 2::bigint, 'من بند «انهاء الفترة المالية»');
 rollback;
+
+-- الدفعة 96: «ادوات ادارية للصيانة» زي فارما فلاي: تحديث بيانات البرنامج (ANALYZE)، وأرقام الموبايلات القديمة للنظام الجديد (2011)، للمالك بس
+select tst.eq(concat_ws(' ', ph.mobile_2011('0123456789'), ph.mobile_2011('0101234567'), ph.mobile_2011('0161234567'), ph.mobile_2011('0191234567')),
+              '01223456789 01001234567 01061234567 01091234567', 'موبايلات قديمة: 012←0122، 010←0100، 016←0106، 019←0109');
+select tst.eq(concat_ws(' ', ph.mobile_2011('0171234567'), ph.mobile_2011('0181234567'), ph.mobile_2011('0111234567'), ph.mobile_2011('0141234567')),
+              '01271234567 01281234567 01111234567 01141234567', 'و017←0127، 018←0128، 011←0111، 014←0114');
+select tst.eq(concat_ws(' ', ph.mobile_2011('20181234567'), ph.mobile_2011('+20111234567'), ph.mobile_2011('012-345 6789')),
+              '201281234567 201111234567 01223456789', 'الدولي (20) والمسافات والشَرط');
+select tst.eq(concat_ws('|', ph.mobile_2011('01001234567'), ph.mobile_2011('0151234567'), ph.mobile_2011('0223456789'), ph.mobile_2011(null)), '',
+              'الجديد والأرضي و015 مايتغيروش');
+begin;
+insert into ph.customers (name, phone) values ('عميل رقم قديم تجربة', '20109876543'), ('عميل رقمه اتاخد تجربة', '20123456789'),
+                                              ('عميل رقم جديد تجربة', '201223456789');
+insert into ph.phone_people (no, name) values (99001, 'دليل تجربة') returning id as pp_id \gset
+insert into ph.phone_numbers (person_id, tel) values (:pp_id, '019 111 2233');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.am', ph.admin_mobiles(false)::text, false);
+select tst.eq((select string_agg(concat_ws(' ', e ->> 'kind', e ->> 'old', e ->> 'new', e ->> 'taken'), ' / ' order by e ->> 'old')
+                 from jsonb_array_elements(current_setting('tst.am')::jsonb -> 'list') e where e ->> 'who' like '%تجربة%'),
+              'دليل التليفونات 019 111 2233 01091112233 false / عميل 20109876543 201009876543 false / عميل 20123456789 201223456789 true',
+              'بيوري القديم وجديده، والرقم اللي الجديد بتاعه لعميل تاني بيتعلم');
+select tst.eq((select count(*) from ph.customers where phone = '20109876543'), 1::bigint, 'العرض مابيغيرش حاجة');
+select set_config('tst.am', ph.admin_mobiles(true)::text, false);
+select tst.eq((select string_agg(phone, ' ' order by phone) from ph.customers where name like 'عميل % تجربة'),
+              '201009876543 201223456789 20123456789', 'التعديل: القديم بقى جديد، واللي رقمه الجديد متاخد فضل زي ما هو');
+select tst.eq((select tel from ph.phone_numbers where person_id = :pp_id), '01091112233', 'ودليل التليفونات اتعدل');
+select tst.eq((ph.admin_mobiles(false) -> 'list') @> '[{"old": "20109876543"}]'::jsonb, false, 'مرة تانية: مفيش القديم ده');
+select tst.eq((ph.admin_refresh_stats() ->> 'tables')::int > 50, true, 'تحديث بيانات البرنامج: كل جداول الدفتر');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.admin_mobiles(false)$$, 'مش مسموح', 'الصيدلي مايشوفهاش');
+select tst.fails($$select ph.admin_refresh_stats()$$, 'مش مسموح', 'ولا يحدث البيانات');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/admin_mobiles', 'rpc/admin_refresh_stats') and keys = '{admintools}'), 2::bigint, 'من بند «ادوات ادارية للصيانة»');
+rollback;

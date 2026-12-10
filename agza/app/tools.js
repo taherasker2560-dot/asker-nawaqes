@@ -3,6 +3,7 @@
    «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
    «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
    «انهاء الفترة المالية» (2026-12-10: الفترات بأرقامها، والإنهاء بسؤالين فارما فلاي؛ ph.fiscal_periods_list / end_fiscal_period)
+   «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches)
    الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
 (function () {
   'use strict';
@@ -434,6 +435,96 @@
     load(my, 'fiscal_periods_list', {}, (list) => { my.list = list || []; draw(); });
   }
 
+  // ------------------------------------------------------------------ ادوات ادارية للصيانة (زي فارما فلاي AdminUtilities، Shift+Ctrl+F1)
+  // نفس قايمة عمليات فارما فلاي بترتيبها. اللي ليه مقابل في أجزا بيشتغل بسؤال، والباقي بيقول ليه مش في أجزا. للمالك بس (فارما فلاي: بكلمة سر).
+  const WIPE = 'مش في أجزا عمدًا: بتمسح من الدفتر ومالهاش رجوع';
+  const ADMIN = [
+    ['ادخال جملة SQL على قاعدة البيانات', '', 'مش في أجزا عمدًا: جملة واحدة غلط بتبوظ الدفتر ومالهاش رجوع'],
+    ['عمل تحديث لبيانات للبرنامج', 'stats', 'بيحدّث إحصائيات الدفتر اللي البحث والتقارير ماشيين عليها'],
+    ['تصفير لبيانات البرنامج بدون حذف الأصناف', '', WIPE],
+    ['حذف كل محتويات قاعدة البيانات', '', WIPE],
+    ['تصفير لبيانات البرنامج بدون حذف الأصناف والمحافظة على النواقص', '', WIPE],
+    ['تغيير الرقم التعريفى لهذا الفرع', '', 'مش محتاجة: أجزا فرع واحد'],
+    ['تعديل متوسط تكلفة الأصناف بناءا على فواتير المشتريات', '', 'مش محتاجة: متوسط التكلفة بيتحسب على طول من فواتير المشتريات'],
+    ['البحث عن ارقام التليفون بدون عملاء', '', 'مش محتاجة: رقم العميل جوه كارته، مفيش رقم من غير عميل'],
+    ['تصفير المبيعات النقدية القديمة حتى تاريخ محدد', '', WIPE],
+    ['تعديل ارقام الموبايلات المسجلة حسب الانظمة الجديدة', 'mobiles', 'الأرقام القديمة (10 أرقام) للنظام الجديد (11 رقم): بيوريك الأول'],
+    ['ادخال اصناف من ملف اكسل', '', 'جاية في دفعة لوحدها'],
+    ['تحويل قاعدة البيانات لسيرفر باراكودا', '', 'مش في أجزا: ده سيرفر فارما فلاي'],
+    ['ضبط تكلفة الاصناف الغير صحيحة', '', 'مش محتاجة: الحسابات على آخر فاتورة شرا (قانون التكلفة)، وتكلفة الكارت بتفضل زي ما هي'],
+    ['محاولة تعديل الارصدة السالبة', 'negative', 'زي الخروج: تاريخ الصلاحية السالب يبقى صفر والنقص يتشال من آخر تاريخ']
+  ];
+  function adminTools(u) {
+    if (((u.session && u.session.role) || '') !== 'owner') {
+      ui = u; st = null;
+      u.openWindow('ادوات ادارية للصيانة', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك بس</p></div>', 'admintools-denied');
+      return;
+    }
+    const my = openScreen(u, 'admintools', 'ادوات ادارية للصيانة',
+      '<div class="tl tl-admin"><div class="sa-list tl-list adm-list" tabindex="0"><table><thead><tr><th>اسم العملية</th><th>في أجزا</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="tl-acts">' + btn('run', 'تنفيذ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+    my.list = ADMIN;
+    const draw = () => {
+      const body = $q('.adm-list tbody');
+      if (!body) return;
+      body.innerHTML = ADMIN.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + (r[1] ? ' data-run' : '') + '><td dir="auto">' + esc(r[0]) +
+        '</td><td dir="auto" class="adm-why">' + esc(r[2]) + '</td></tr>').join('');
+      setOff('run', !ADMIN[my.sel][1] || my.busy);
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const busy = (b, text) => { my.busy = b; say(text || ''); draw(); };
+    const done = (text) => { busy(false); if (st === my && mine()) say(text, 'ag-ok'); };
+    const oops = (e) => { busy(false); fail(e); };
+    const mobiles = () => {
+      busy(true, 'بدوّر على الأرقام القديمة…');
+      rpc('admin_mobiles', { p_apply: false }).then((r) => {
+        busy(false);
+        if (st !== my || !mine()) return;
+        if (!r.count) { say('مفيش أرقام موبايل قديمة: كل الأرقام على النظام الجديد', 'ag-ok'); return; }
+        const p = popup('تعديل ارقام الموبايلات', '<p class="sa-qtext">' + esc(u.num(r.count)) + ' رقم قديم' + (r.taken ? ' (' + esc(u.num(r.taken)) + ' منهم رقمه الجديد لعميل تاني فهيفضل زي ما هو)' : '') + ':</p>' +
+          '<div class="sa-list adm-mob"><table><thead><tr><th>مين</th><th>الاسم</th><th>القديم</th><th>الجديد</th></tr></thead><tbody>' +
+          r.list.map((x) => '<tr' + (x.taken ? ' class="adm-taken"' : '') + '><td>' + esc(x.kind) + '</td><td dir="auto">' + esc(x.who) + '</td><td dir="ltr">' + esc(x.old) +
+            '</td><td dir="ltr">' + (x.taken ? 'متاخد' : esc(x.new)) + '</td></tr>').join('') + '</tbody></table></div>' +
+          '<div class="sa-acts"><button type="button" class="it-btn" data-yes>تعديل</button><button type="button" class="it-btn it-soft" data-close data-no>Cancel</button></div>');
+        const y = p.q('[data-yes]');
+        y.onclick = () => {
+          close(p);
+          busy(true, 'بعدّل…');
+          rpc('admin_mobiles', { p_apply: true }).then((a) => done('اتعدل ' + u.num(a.applied) + ' رقم للنظام الجديد' + (a.taken ? '، و' + u.num(a.taken) + ' فضلوا زي ما هما' : ''))).catch(oops);
+        };
+        y.focus();
+        p.key = (e) => (e.key === 'Enter' && e.target === y ? (y.click(), true) : false);
+      }).catch(oops);
+    };
+    const run = () => {
+      const r = ADMIN[my.sel];
+      if (my.busy || my.pops.length) return;
+      if (!r[1]) { say(r[0] + ': ' + r[2]); return; }
+      if (r[1] === 'mobiles') { mobiles(); return; }
+      ask('متأكد من «' + r[0] + '»؟', () => {
+        if (r[1] === 'stats') {
+          busy(true, 'بحدّث بيانات البرنامج…');
+          rpc('admin_refresh_stats', {}).then((x) => done('اتحدثت بيانات البرنامج: ' + u.num(x.tables) + ' جدول')).catch(oops);
+        } else {
+          busy(true, 'بدوّر على الأرصدة السالبة…');
+          rpc('fix_negative_batches', {}).then((x) => done('عدد المدخلات ولها أرصدة سالبة: ' + u.num(x.negative || 0) + ' · عدد المدخلات التى تم ضبطها: ' + u.num(x.fixed || 0))).catch(oops);
+        }
+      });
+    };
+    my.home = () => { const l = $q('.adm-list'); if (l && !my.pops.length) l.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') u.closeWindow(); else if (a === 'run') run(); return; }
+      const tr = e.target.closest('.adm-list tr[data-k]');
+      if (tr) { my.sel = Number(tr.getAttribute('data-k')); say(''); draw(); if (e.detail === 2) run(); }
+    };
+    my.keys = (e) => (moveSel(e, ADMIN.length, draw) ? true : e.key === 'Enter' && !e.target.closest('button') ? (run(), true) : false);
+    wire(u);
+    draw();
+    my.home();
+  }
+
   function wire(u) {
     const my = st;
     // الضغطات على .tl بس: الشباك نفسه بيتفتح من جديد كل مرة، فالمستمع بيروح معاه
@@ -446,6 +537,7 @@
   window.AgzaScreens.tasks = tasks;
   window.AgzaScreens.phones = phones;
   window.AgzaScreens.endperiod = endPeriod;
+  window.AgzaScreens.admintools = adminTools;
 
   document.addEventListener('keydown', (e) => {
     if (!ui || !mine() || e.isComposing) return;

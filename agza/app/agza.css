@@ -1789,3 +1789,12 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .ep-list table { width: 100%; border-collapse: collapse; }
 .ep-list th, .ep-list td { white-space: nowrap; }
 .ep-list tr[data-open]:not(.on) td { color: var(--accent-ink); font-weight: 700; }
+
+/* «ادوات ادارية للصيانة» (tools.js، 2026-12-10): العملية وجنبها في أجزا بتعمل إيه أو ليه مش فيه */
+.adm-list { overflow: auto; max-height: min(60vh, 520px); }
+.adm-list table, .adm-mob table { width: 100%; border-collapse: collapse; }
+.adm-list tr:not([data-run]):not(.on) td { color: var(--muted); }
+.adm-list tr[data-run]:not(.on) td:first-child { color: var(--ink); font-weight: 700; }
+.adm-why { font-size: .86em; }
+.adm-mob { max-height: 50vh; overflow: auto; margin-bottom: 10px; }
+.adm-mob tr.adm-taken td { color: var(--muted); }
