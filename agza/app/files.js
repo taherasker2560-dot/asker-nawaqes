@@ -811,14 +811,23 @@
   // الطباعة نفسها في شباك «طباعة لواصق» (labels.js) بالتصميم اللي يتختار هناك.
   const CM = 96 / 2.54;   // بكسل في السنتي
   const LD_TYPES = ['اسم الصنف', 'الباركود', 'اسم الصيدلية', 'سعر البيع', 'المورد', 'تاريخ الصلاحية', 'كود الصنف',
-    'رسالة ثابتة 1', 'رسالة ثابتة 2', 'رسالة ثابتة 3', 'رسالة ثابتة 4', 'رسالة ثابتة 5'];
+    'رسالة ثابتة 1', 'رسالة ثابتة 2', 'رسالة ثابتة 3', 'رسالة ثابتة 4', 'رسالة ثابتة 5',
+    'تاريخ الاستحقاق', 'اسم المستفيد', 'المبلغ رقما', 'المبلغ كتابة', 'رقم الشيك', 'البيان'];
+  // «تصميم لواصق» و«تصميم شيكات» (2026-12-10): نفس الشاشة، والشيك صفحة واحدة بعناصره (فارما فلاي CheckDesign)
+  const LD_KIND = {
+    label: { screen: 'labeldesign', title: 'تصميم لواصق', head: 'تصميمات اللواصق', noun: 'اللاصق', one: 'لاصق', data: 'labels_data', file: 'label',
+      types: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], wrong: 'انت تحاول تحميل تصميم شيك فى تصاميم اللواصق' },
+    cheque: { screen: 'chequedesign', title: 'تصميم شيكات', head: 'تصميمات الشيكات', noun: 'الشيك', one: 'تصميم شيك', data: 'cheque_designs_data', file: 'check',
+      types: [12, 13, 14, 15, 16, 17, 2, 7, 8, 9, 10, 11], wrong: 'انت تحاول تحميل تصميم لاصق فى تصاميم الشيكات' }
+  };
   const LD_ALIGN = ['لليسار', 'للوسط', 'لليمين'];
   const LD_ZOOM = 'agza.ld.zoom';
   const numIn = (s) => { const t = ascii(s).replace(/[٫,]/g, '.').trim(); return t === '' ? NaN : Number(t); };
   const r2 = (n) => Math.round(n * 100) / 100;
   // عينة البيانات للمعاينة: «عينة بيانات للعنصر» لو مكتوبة، وإلا صنف تجربة
   function ldLine(els, pharmacy) {
-    const line = { name: 'DEMO ITEM 20 TAB', item_id: 1234, barcode: '6220000000017', price: 25.5, vendor: 'DEMO', expiry: '2028-07-01' };
+    const line = { name: 'DEMO ITEM 20 TAB', item_id: 1234, barcode: '6220000000017', price: 25.5, vendor: 'DEMO', expiry: '2028-07-01',
+      due: '2031-01-31', party: 'اسم المستفيد', amount: 1250.5, cheque_no: '000123', note: 'سداد فواتير' };
     let ph = pharmacy || 'الصيدلية';
     (els || []).forEach((el) => {
       const x = String(el.example || '').trim(), t = Number(el.type);
@@ -827,6 +836,11 @@
       else if (t === 3 && isFinite(numIn(x))) line.price = numIn(x); else if (t === 4) line.vendor = x;
       else if (t === 5) { const m = ascii(x).match(/^(\d{2})[-/](\d{2})$/); if (/^\d{4}-\d{2}/.test(x)) line.expiry = x; else if (m) line.expiry = '20' + m[2] + '-' + m[1] + '-01'; }
       else if (t === 6) line.item_id = x;
+      else if (t === 12) { const m = ascii(x).match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/); if (/^\d{4}-\d{2}-\d{2}$/.test(ascii(x))) line.due = ascii(x); else if (m) line.due = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2); }
+      else if (t === 13) line.party = x;
+      else if ((t === 14 || t === 15) && isFinite(numIn(x))) line.amount = numIn(x);
+      else if (t === 16) line.cheque_no = x;
+      else if (t === 17) line.note = x;
     });
     return { line, ph };
   }
@@ -846,14 +860,15 @@
     if (on) on.classList.add('on');
   }
 
-  function labelDesign(u) {
-    let z0 = 4;
-    try { z0 = clamp(Number(localStorage.getItem(LD_ZOOM)) || 4, 1, 4); } catch (e) { z0 = 4; }
-    const my = openScreen(u, 'labeldesign', 'تصميم لواصق',
+  function labelDesign(u, kind) {
+    const K = LD_KIND[kind] || LD_KIND.label, chq = K === LD_KIND.cheque;
+    let z0 = chq ? 1 : 4;
+    try { z0 = clamp(Number(localStorage.getItem(LD_ZOOM + (chq ? '.cheque' : ''))) || z0, 1, 4); } catch (e) { /* مفيش تخزين */ }
+    const my = openScreen(u, K.screen, K.title,
       '<div class="fl ld"><div class="ld-top"><label class="sa-f ld-zoom"><span>نسبة التكبير</span><select id="ldZoom">' +
         [1, 2, 3, 4].map((z) => '<option value="' + z + '"' + (z === z0 ? ' selected' : '') + '>تكبير ' + z * 100 + '%</option>').join('') + '</select></label>' +
         '<output class="ld-info" dir="auto"></output></div>' +
-      '<div class="ld-body"><div class="sa-list fl-list ld-list" tabindex="0"><table><thead><tr><th>تصميمات اللواصق</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="ld-body"><div class="sa-list fl-list ld-list" tabindex="0"><table><thead><tr><th>' + K.head + '</th></tr></thead><tbody></tbody></table></div>' +
         '<div class="ld-stage" dir="ltr"></div></div>' +
       '<div class="tl-acts">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', 'حذف') + btn('def', 'افتراضى') + btn('els', 'العناصر') +
         btn('imp', 'تحميل') + btn('exp', 'حفظ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div>' +
@@ -879,8 +894,8 @@
       const box = $q('.ld-stage'), info = $q('.ld-info');
       if (r) {
         ldCanvas(box, r, my.zoom, my.pharmacy, -1);
-        info.textContent = 'اللاصق ' + r.label_w + ' × ' + r.label_h + ' سم · الصفحة ' + r.page_w + ' × ' + r.page_h + ' سم · ' + r.cols + ' عمود × ' + r.rows + ' صف · ' +
-          (r.elements || []).length + ' عنصر';
+        info.textContent = K.noun + ' ' + r.label_w + ' × ' + r.label_h + ' سم · الصفحة ' + r.page_w + ' × ' + r.page_h + ' سم · ' +
+          (chq ? 'المسافة بالأعلى ' + r.top_margin + ' وعاليسار ' + r.left_margin + ' سم' : r.cols + ' عمود × ' + r.rows + ' صف') + ' · ' + (r.elements || []).length + ' عنصر';
       } else { box.innerHTML = ''; info.textContent = ''; }
       showSel();
     };
@@ -895,17 +910,21 @@
     const define = (row, preset) => {
       say('');
       const base = here() || {};
-      const c = preset || row || { name: '', label_w: base.label_w || 3.8, label_h: base.label_h || 2.5, cols: base.cols || 1, rows: base.rows || 1,
-        h_gap: base.h_gap || 0, v_gap: base.v_gap || 0, top_margin: base.top_margin || 0, left_margin: base.left_margin || 0, page_w: base.page_w || 4.1, page_h: base.page_h || 2.8 };
+      const c = preset || row || { name: '', label_w: base.label_w || (chq ? 17.5 : 3.8), label_h: base.label_h || (chq ? 8 : 2.5), cols: base.cols || 1, rows: base.rows || 1,
+        h_gap: base.h_gap || 0, v_gap: base.v_gap || 0, top_margin: base.top_margin || 0, left_margin: base.left_margin || 0, page_w: base.page_w || (chq ? 17.5 : 4.1), page_h: base.page_h || (chq ? 8 : 2.8) };
       const box = (k, label, cm) => '<label class="sa-f"><span>' + label + (cm ? ' <small>سم</small>' : '') + '</span><input data-d="' + k + '" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' +
         val(c[k]) + '"></label>';
-      const w = popup(row ? 'تعديل بيانات اللاصق' : preset ? 'تحميل تصميم لاصق' : 'لاصق جديد',
-        '<div class="mic-row"><label class="sa-f"><span>اسم اللاصق</span><input data-d="name" type="text" dir="auto" autocomplete="off" maxlength="60" value="' + val(c.name) + '"></label>' +
-          M.mic('.sa-pop input[data-d="name"]', 'قول اسم اللاصق') + '</div>' +
-        '<div class="fl-row">' + box('label_w', 'العرض', 1) + box('label_h', 'الطول', 1) + '</div>' +
-        '<div class="fl-row">' + box('cols', 'عدد الأعمدة') + box('rows', 'عدد الصفوف') + box('h_gap', 'بين الأعمدة', 1) + box('v_gap', 'بين الصفوف', 1) + '</div>' +
+      // الشيك صفحة واحدة: الأعمدة والصفوف 1 والمسافات صفر (مستخبيين)
+      const hid = (k, v) => '<input data-d="' + k + '" type="hidden" value="' + v + '">';
+      const w = popup(chq ? (row ? 'تعديل تصميم الشيك' : preset ? 'تحميل تصميم شيك' : 'تصميم شيك جديد') : (row ? 'تعديل بيانات اللاصق' : preset ? 'تحميل تصميم لاصق' : 'لاصق جديد'),
+        '<div class="mic-row"><label class="sa-f"><span>' + (chq ? 'اسم التصميم' : 'اسم اللاصق') + '</span><input data-d="name" type="text" dir="auto" autocomplete="off" maxlength="60" value="' + val(c.name) + '"></label>' +
+          M.mic('.sa-pop input[data-d="name"]', chq ? 'قول اسم التصميم' : 'قول اسم اللاصق') + '</div>' +
+        '<div class="fl-row">' + box('label_w', chq ? 'عرض الشيك' : 'العرض', 1) + box('label_h', chq ? 'طول الشيك' : 'الطول', 1) + '</div>' +
+        (chq ? hid('cols', 1) + hid('rows', 1) + hid('h_gap', 0) + hid('v_gap', 0)
+          : '<div class="fl-row">' + box('cols', 'عدد الأعمدة') + box('rows', 'عدد الصفوف') + box('h_gap', 'بين الأعمدة', 1) + box('v_gap', 'بين الصفوف', 1) + '</div>') +
         '<div class="fl-row">' + box('top_margin', 'المسافة بالأعلى', 1) + box('left_margin', 'المسافة عاليسار', 1) + box('page_w', 'عرض الصفحة', 1) + box('page_h', 'طول الصفحة', 1) + '</div>' +
-        (preset ? '<p class="fl-hint sa-muted">' + u.num((preset.elements || []).length) + ' عنصر هيتحفظوا مع اللاصق</p>' : '') +
+        (chq ? '<p class="fl-hint sa-muted">المسافة بالأعلى وعاليسار = مكان الشيك في الطابعة (لو الطباعة طالعة مزحولة زوّدها أو قللها)</p>' : '') +
+        (preset ? '<p class="fl-hint sa-muted">' + u.num((preset.elements || []).length) + ' عنصر هيتحفظوا مع ' + K.noun + '</p>' : '') +
         '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
       const err = (t, k) => { w.q('.sa-err').textContent = t; if (k) { const x = w.q('[data-d="' + k + '"]'); x.focus(); x.select(); } };
       const ok = () => {
@@ -918,16 +937,16 @@
         }
         if (!(p.cols >= 1 && p.cols <= 6 && p.cols === Math.floor(p.cols))) { err('عدد الأعمدة من 1 لـ 6', 'cols'); return; }
         if (!(p.rows >= 1 && p.rows <= 20 && p.rows === Math.floor(p.rows))) { err('عدد الصفوف من 1 لـ 20', 'rows'); return; }
-        if (p.label_w > p.page_w) { err('عرض اللاصق اكبر من عرض الصفحة', 'label_w'); return; }
-        if (p.label_h > p.page_h) { err('طول اللاصق اكبر من طول الصفحة', 'label_h'); return; }
-        if (row) p.id = row.id;
+        if (p.label_w > p.page_w) { err('عرض ' + K.noun + ' اكبر من عرض الصفحة', 'label_w'); return; }
+        if (p.label_h > p.page_h) { err('طول ' + K.noun + ' اكبر من طول الصفحة', 'label_h'); return; }
+        if (row) p.id = row.id; else if (chq) p.kind = 'cheque';   // من غير kind = لاصق
         if (preset) p.elements = preset.elements || [];
         my.busy = true;
         rpc('save_label_design', { p }).then((r) => {
           my.busy = false;
           if (st !== my) return;
           take(r); close(w); draw();
-          say(row ? 'اتحفظ' : preset ? 'اتحمّل التصميم «' + p.name + '»' : 'اتعمل لاصق «' + p.name + '»: دوس «العناصر» وحط عليه اللي يتطبع', 'ag-ok');
+          say(row ? 'اتحفظ' : preset ? 'اتحمّل التصميم «' + p.name + '»' : 'اتعمل ' + K.one + ' «' + p.name + '»: دوس «العناصر» وحط عليه اللي يتطبع', 'ag-ok');
         }).catch((e) => { my.busy = false; err(e.message); });
       };
       w.q('[data-ok]').onclick = ok;
@@ -937,14 +956,14 @@
     const remove = () => {
       const r = here();
       if (!r) return;
-      if (r.default) { say('انت تقوم بمسح اللاصق الافتراضى: اختار لاصق تاني «افتراضى» الأول', 'ag-err'); return; }
-      ask('متأكد من مسح اللاصق «' + r.name + '»؟', () => write('delete_label_design', { p_id: r.id }, 'اتمسح'));
+      if (r.default) { say('انت تقوم بمسح ' + K.noun + ' الافتراضى: اختار ' + (chq ? 'تصميم' : 'لاصق') + ' تاني «افتراضى» الأول', 'ag-err'); return; }
+      ask('متأكد من مسح ' + (chq ? 'تصميم الشيك' : 'اللاصق') + ' «' + r.name + '»؟', () => write('delete_label_design', { p_id: r.id }, 'اتمسح'));
     };
     // «حفظ»: التصميم في ملف .fld (بيروح فولدر التنزيلات)، و«تحميل» بيرجّعه لاصق جديد
     const exportFile = () => {
       const r = here();
       if (!r) return;
-      const o = { agza: 'label-design', v: 1, type: 'label', name: r.name };
+      const o = { agza: 'label-design', v: 1, type: K.file, name: r.name };
       ['page_w', 'page_h', 'label_w', 'label_h', 'cols', 'rows', 'left_margin', 'top_margin', 'h_gap', 'v_gap', 'elements'].forEach((k) => { o[k] = r[k]; });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }));
@@ -959,8 +978,8 @@
         if (st !== my || !mine()) return;
         let o = null;
         try { o = JSON.parse(t); } catch (e) { o = null; }
-        if (!o || o.agza !== 'label-design') { say('الملف ده مش تصميم لاصق من أجزا', 'ag-err'); return; }
-        if (o.type === 'check') { say('انت تحاول تحميل تصميم شيك فى تصاميم اللواصق', 'ag-err'); return; }
+        if (!o || o.agza !== 'label-design') { say('الملف ده مش ' + (chq ? 'تصميم شيك' : 'تصميم لاصق') + ' من أجزا', 'ag-err'); return; }
+        if ((o.type === 'check') !== chq) { say(K.wrong, 'ag-err'); return; }
         define(null, o);
       });
     };
@@ -977,12 +996,12 @@
       const z = Math.max(0.5, Math.min(4, Math.floor(Math.min(Math.min(680, colW) / (W * CM), 200 / (H * CM)) * 2) / 2));
       const fld = (k, label, attr) => '<label class="sa-f"><span>' + label + '</span><input data-k="' + k + '" autocomplete="off" ' + attr + '></label>';
       const dec = 'type="text" inputmode="decimal" dir="ltr"';
-      const w = popup('عناصر اللاصق «' + r.name + '»',
+      const w = popup('عناصر ' + K.noun + ' «' + r.name + '»',
         '<div class="ld-egrid"><div class="ld-ea"><div class="ld-pv" dir="ltr"></div>' +
         '<div class="sa-list ld-elist" tabindex="0"><table><thead><tr><th>النوع</th><th>X</th><th>Y</th><th>المحاذاة</th><th>حجم الخط</th><th>سميك</th><th>زاوية الميل</th><th>عينة البيانات</th></tr></thead>' +
           '<tbody></tbody></table></div></div>' +
         '<div class="ld-eb"><div class="ld-fsrow"><fieldset class="ld-fs"><legend>النوع و الاحداثيات</legend><label class="sa-f"><span>النوع</span><select data-k="type">' +
-            LD_TYPES.map((t, i) => '<option value="' + i + '">' + esc(t) + '</option>').join('') + '</select></label>' +
+            K.types.map((i) => '<option value="' + i + '">' + esc(LD_TYPES[i]) + '</option>').join('') + '</select></label>' +
             '<div class="fl-row">' + fld('x', 'X <small>سم</small>', dec) + fld('y', 'Y <small>سم</small>', dec) + '</div></fieldset>' +
           '<fieldset class="ld-fs"><legend>الخطوط و بيانات اخرى</legend><div class="ld-align" role="radiogroup" aria-label="المحاذاة">' +
             LD_ALIGN.map((a, i) => '<label><input type="radio" name="ldAlign" data-k="align" value="' + i + '"> ' + a + '</label>').join('') +
@@ -1018,7 +1037,7 @@
         w.q('.ld-elist tbody').innerHTML = E.list.map((x, i) => '<tr data-r="' + i + '"' + (i === E.sel && E.mode !== 'add' ? ' class="on"' : '') + '><td>' + esc(LD_TYPES[x.type] || x.type) +
           '</td><td dir="ltr">' + esc(x.x) + '</td><td dir="ltr">' + esc(x.y) + '</td><td>' + esc(LD_ALIGN[x.align || 0]) + '</td><td dir="ltr">' + esc(x.size) + '</td><td>' + (x.bold ? yes : '') +
           '</td><td dir="ltr">' + esc(x.angle || 0) + '</td><td dir="auto">' + esc(x.example || '') + '</td></tr>').join('') ||
-          '<tr><td colspan="8" class="sc-empty">اللاصق مالوش عناصر: دوس «اضافة»</td></tr>';
+          '<tr><td colspan="8" class="sc-empty">' + K.noun + ' مالوش عناصر: دوس «اضافة»</td></tr>';
         const on = w.q('.ld-elist tr.on');
         if (on) on.scrollIntoView({ block: 'nearest' });
       };
@@ -1046,8 +1065,8 @@
       };
       const act = {
         add() {
-          const used = E.list.map((x) => Number(x.type)), t = LD_TYPES.findIndex((x, i) => used.indexOf(i) < 0);
-          if (t < 0) { msg('كل أنواع العناصر موجودة في اللاصق'); return; }
+          const used = E.list.map((x) => Number(x.type)), t = K.types.filter((i) => used.indexOf(i) < 0)[0];
+          if (t == null) { msg('كل أنواع العناصر موجودة في ' + K.noun); return; }
           E.draft = { type: t, x: 0, y: 0, size: 8, bold: false, align: 0, angle: 0, example: '' };
           fill(E.draft); setMode('add'); msg(''); F('type').focus();
         },
@@ -1061,14 +1080,14 @@
           if (!E.mode) return;
           const d = read();
           const bad = (t, k) => { msg(t); const f = F(k); f.focus(); if (f.select) f.select(); };
-          if (!(d.type >= 0 && d.type < LD_TYPES.length)) { bad('اختار نوع العنصر', 'type'); return; }
-          if (E.list.some((x, i) => Number(x.type) === d.type && !(E.mode === 'edit' && i === E.sel))) { bad('العنصر ده موجود في اللاصق قبل كده', 'type'); return; }
+          if (K.types.indexOf(d.type) < 0) { bad('اختار نوع العنصر', 'type'); return; }
+          if (E.list.some((x, i) => Number(x.type) === d.type && !(E.mode === 'edit' && i === E.sel))) { bad('العنصر ده موجود في ' + K.noun + ' قبل كده', 'type'); return; }
           for (const k of ['x', 'y', 'size', 'angle']) if (!isFinite(d[k])) { bad('يجب ادخال قيمة رقمية فى هذا المجال', k); return; }
-          if (d.x < 0 || d.x > W) { bad('مكان العنصر بره اللاصق (العرض ' + W + ' سم)', 'x'); return; }
-          if (d.y < 0 || d.y > H) { bad('مكان العنصر بره اللاصق (الطول ' + H + ' سم)', 'y'); return; }
+          if (d.x < 0 || d.x > W) { bad('مكان العنصر بره ' + K.noun + ' (العرض ' + W + ' سم)', 'x'); return; }
+          if (d.y < 0 || d.y > H) { bad('مكان العنصر بره ' + K.noun + ' (الطول ' + H + ' سم)', 'y'); return; }
           if (d.size < 1 || d.size > 72) { bad('حجم الخط من 1 لـ 72', 'size'); return; }
           if (d.angle < -360 || d.angle > 360) { bad('زاوية الميل من -360 لـ 360', 'angle'); return; }
-          if (d.type >= 7 && !d.example) { bad('يجب ادخال قيمة فى عينة البيانات', 'example'); return; }
+          if (d.type >= 7 && d.type <= 11 && !d.example) { bad('يجب ادخال قيمة فى عينة البيانات', 'example'); return; }
           if (!d.example) delete d.example;
           const add = E.mode === 'add';
           persist(add ? E.list.concat([d]) : E.list.map((x, i) => (i === E.sel ? d : x)), add ? E.list.length : E.sel, 'اتحفظ');
@@ -1137,7 +1156,7 @@
     const zoomTo = (z) => {
       my.zoom = clamp(z, 1, 4);
       $q('#ldZoom').value = String(my.zoom);
-      try { localStorage.setItem(LD_ZOOM, String(my.zoom)); } catch (e) { /* مفيش تخزين */ }
+      try { localStorage.setItem(LD_ZOOM + (chq ? '.cheque' : ''), String(my.zoom)); } catch (e) { /* مفيش تخزين */ }
       draw();
     };
     $q('#ldZoom').addEventListener('change', (e) => zoomTo(Number(e.target.value)));
@@ -1152,7 +1171,7 @@
     };
     draw();
     my.home();
-    load(my, 'labels_data', {}, (r) => {
+    load(my, K.data, {}, (r) => {
       my.pharmacy = r && r.pharmacy;
       take({ designs: (r && r.designs) || [] });
       const d = my.list.findIndex((x) => x.default);
@@ -1167,7 +1186,8 @@
   window.AgzaScreens.delivery = (u) => staffCards(u, 'delivery');
   window.AgzaScreens.settings = settings;
   window.AgzaScreens.backup = backup;
-  window.AgzaScreens.labeldesign = labelDesign;
+  window.AgzaScreens.labeldesign = (u) => labelDesign(u, 'label');
+  window.AgzaScreens.chequedesign = (u) => labelDesign(u, 'cheque');
 
   // الكيبورد: الشباك الصغير اللي فوق ياخد المفاتيح الأول (وEsc يقفله هو بس)
   document.addEventListener('keydown', (e) => {

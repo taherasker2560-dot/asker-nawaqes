@@ -1538,8 +1538,9 @@
       const p = popup('chqday', 'الشيكات: ' + dmy(day), '<div class="cd-rwrap cs-chqday"><table class="cd-rtable"><thead><tr><th>م</th><th>رقم الشيك</th><th>النوع</th><th>الاسم</th>' +
           '<th class="num">القيمة</th><th>البنك</th><th>الحساب</th><th>الحالة</th><th>البيان</th></tr></thead><tbody></tbody></table></div>' +
         '<p class="sa-err ag-err" role="alert"></p>' +
-        '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-d="edit">تعديل بيانات الشيك</button><button type="button" class="it-btn it-soft" data-d="collect">اتصرف</button>' +
-          '<button type="button" class="it-btn it-soft" data-d="cancel">الغاء الشيك</button><button type="button" class="it-btn it-soft" data-d="print">طباعة</button>' +
+        '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-d="edit">تعديل بيانات الشيك</button><button type="button" class="it-btn it-soft" data-d="chq">طباعة الشيك</button>' +
+          '<button type="button" class="it-btn it-soft" data-d="collect">اتصرف</button>' +
+          '<button type="button" class="it-btn it-soft" data-d="cancel">الغاء الشيك</button><button type="button" class="it-btn it-soft" data-d="print">طباعة القايمة</button>' +
           '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
       p.back = back;
       const cur = () => s2.rows[s2.at];
@@ -1554,6 +1555,7 @@
         p.q('[data-d="edit"]').disabled = !x || x.status === 'cancelled';
         p.q('[data-d="collect"]').disabled = !x || x.status !== 'pending';
         p.q('[data-d="cancel"]').disabled = !x || x.status !== 'pending';
+        p.q('[data-d="chq"]').disabled = !x || x.direction !== 'out' || x.status === 'cancelled';   // بنطبع الشيكات اللي بنكتبها بس
       };
       const loadD = () => rpc('cheques_day', { p: { day } }).then((r) => { if (pops.indexOf(p) < 0) return; s2.rows = (r && r.rows) || []; drawD(); }).catch((e) => p.err(e.message));
       const after = (x, msg) => { p.err(''); flash(msg); loadD(); load(); loadAccounts().catch(() => {}); return x; };
@@ -1571,7 +1573,8 @@
           ask('الغاء الشيك رقم ' + x.cheque_no + ' (اترفض أو اترجع)؟ ' + money(x.amount) + ' هترجع على «' + (x.party || '') + '» في كشف حسابه',
             () => rpc('cheque_cancel', { p_id: x.id }).then((y) => after(y, 'الشيك رقم ' + x.cheque_no + ' اتلغى ورجع على «' + (x.party || '') + '»')).catch((e) => p.err(e.message)));
         },
-        print() { printEl(p.w); }
+        print() { printEl(p.w); },
+        chq() { const x = cur(); if (x && x.direction === 'out' && x.status !== 'cancelled') printCheque(x, p.q('[data-d="chq"]')); }
       };
       p.w.addEventListener('click', (e) => {
         const b = e.target.closest('[data-d]');
@@ -1587,6 +1590,50 @@
       };
       p.q('[data-close]').focus();
       loadD();
+    };
+    // «طباعة الشيك»: تصميم الشيك (من «تصميم شيكات»، الافتراضى أو آخر واحد اتطبع بيه) ومعاينة قبل الطباعة
+    const printCheque = (x, back) => {
+      const L = window.AgzaLabels;
+      const p = popup('chqprint', 'طباعة الشيك رقم ' + x.cheque_no,
+        '<label class="sa-f"><span>تصميم الشيك</span><select data-pd="design"><option>بيحمّل…</option></select></label>' +
+        '<div class="cq-pv" dir="ltr"></div><p class="cs-sub" data-pd="words" dir="auto"></p>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-pd="go" disabled>طباعة <kbd>Enter</kbd></button>' +
+        '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      p.back = back;
+      const line = { due: String(x.due).slice(0, 10), party: x.party || '', amount: Number(x.amount), cheque_no: x.cheque_no, note: x.note || '' };
+      const st2 = { list: [], ph: '' };
+      const sel = () => st2.list.find((d) => String(d.id) === p.q('[data-pd="design"]').value) || null;
+      const show = () => {
+        const d = sel(), box = p.q('.cq-pv');
+        if (!d || !L) { box.innerHTML = ''; return; }
+        const k = Math.min(1, (Math.min(window.innerWidth - 80, 760)) / (Number(d.label_w) * 96 / 2.54));
+        box.innerHTML = '<div class="cq-pvw" style="width:' + (Number(d.label_w) * k).toFixed(3) + 'cm;height:' + (Number(d.label_h) * k).toFixed(3) + 'cm">' +
+          '<div class="cq-pvl" style="width:' + d.label_w + 'cm;height:' + d.label_h + 'cm;transform:scale(' + k + ')">' + L.labelHtml(d, line, st2.ph) + '</div></div>';
+      };
+      p.q('[data-pd="words"]').textContent = L ? L.words(line.amount) : '';
+      rpc('cheque_designs_data').then((r) => {
+        if (pops.indexOf(p) < 0) return;
+        st2.list = (r && r.designs) || []; st2.ph = (r && r.pharmacy) || '';
+        if (!st2.list.length) { p.err('مفيش تصميمات شيكات: اعملها من «ملفات ← تصميم شيكات»'); return; }
+        let last = '';
+        try { last = localStorage.getItem('agza.cheque.design') || ''; } catch (e) { last = ''; }
+        const def = st2.list.find((d) => String(d.id) === last) || st2.list.find((d) => d.default) || st2.list[0];
+        p.q('[data-pd="design"]').innerHTML = st2.list.map((d) => '<option value="' + d.id + '"' + (d === def ? ' selected' : '') + '>' + esc(d.name) + (d.default ? ' (الافتراضى)' : '') + '</option>').join('');
+        p.q('[data-pd="go"]').disabled = false;
+        show();
+        p.q('[data-pd="go"]').focus();
+      }).catch((e) => p.err(e.message));
+      const go = () => {
+        const d = sel();
+        if (!d || !L) return;
+        try { localStorage.setItem('agza.cheque.design', String(d.id)); } catch (e) { /* مفيش تخزين */ }
+        L.print(L.sheet(d, [line], 0, st2.ph));
+        flash('الشيك رقم ' + x.cheque_no + ' راح للطباعة');
+        close(p);
+      };
+      p.w.addEventListener('change', (e) => { if (e.target.matches('[data-pd="design"]')) show(); });
+      p.w.addEventListener('click', (e) => { if (e.target.closest('[data-pd="go"]')) go(); });
+      p.key = (e) => { if (e.key === 'Enter' && !(e.target.matches && e.target.matches('select'))) { go(); return true; } return false; };
     };
     // «تعديل بيانات الشيك» (CheckData): القيمة، الاستحقاق، الرقم، المستفيد (والبنك لشيك العميل، والبيان)
     const editCheque = (x, back, done) => {

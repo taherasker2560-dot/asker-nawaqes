@@ -9,7 +9,9 @@
    اللي الطباعة تبدأ منهم في الصفحة، «Reversed Print»، «عدد الملصقات» و«صفحات». بعد الطباعة «تفريغ حقيبة الملصقات؟» بيشيل اللي اتطبع،
    والخروج بيسأل نفس السؤال عن الحقيبة كلها. الشباك فوق الشاشة اللي مفتوحة وبياخد الكيبورد لحد ما يتقفل.
    الطباعة من iframe بمقاس صفحة التصميم بالسنتي (طابعة اللواصق بتتختار من شباك الطباعة بتاع الجهاز)، والباركود Code 128.
-   الدفتر: ph.labels_data / ph.labels_bag_add / ph.labels_bag_set / ph.labels_bag_clear. */
+   الدفتر: ph.labels_data / ph.labels_bag_add / ph.labels_bag_set / ph.labels_bag_clear.
+   الشيكات (2026-12-10): نفس الورقة بعناصر الشيك (12 تاريخ الاستحقاق، 13 المستفيد، 14 المبلغ رقما، 15 المبلغ كتابة، 16 رقم الشيك، 17 البيان)؛
+   line = {due, party, amount, cheque_no, note}. AgzaLabels.words(1500) = «فقط ألف وخمسمائة جنيه لا غير» زي فارما فلاي. */
 (function () {
   'use strict';
   let S = null;   // { ui, data, design, off: Set (الأسطر اللي مش متعلّمة), row, col, rev, at, then, shade, pops }
@@ -19,6 +21,36 @@
   const rpc = (ui, name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const mmyy = (x) => (x ? x.slice(5, 7) + '-' + x.slice(2, 4) : '');
   const price = (n) => (n == null ? '' : String(Math.round(Number(n) * 100) / 100) + ' LE');
+  const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dmy = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(s || ''); };
+
+  // ------------------------------------------------------------------ المبلغ كتابة (فارما فلاي: «فقط … جنيه لا غير»)
+  const ONES = ['', 'واحد', 'اثنان', 'ثلاثة', 'اربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة', 'احدى عشر', 'اثنى عشر', 'ثلاثة عشر', 'اربعة عشر',
+    'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+  const TENS = ['', '', 'عشرون', 'ثلاثون', 'اربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+  const HUNDREDS = ['', 'مائة', 'مئتان', 'ثلاثمائة', 'اربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+  const SCALES = [null, ['ألف', 'ألفان', 'آلاف'], ['مليون', 'مليونان', 'ملايين'], ['مليار', 'ملياران', 'مليارات']];
+  function under1000(n) {
+    const h = Math.floor(n / 100), r = n % 100;
+    const rest = r < 20 ? ONES[r] : (r % 10 ? ONES[r % 10] + ' و' : '') + TENS[Math.floor(r / 10)];
+    return [HUNDREDS[h], rest].filter(Boolean).join(' و');
+  }
+  function intWords(n) {
+    if (!n) return 'صفر';
+    const parts = [];
+    for (let g = 0; n > 0 && g < SCALES.length; g++, n = Math.floor(n / 1000)) {
+      const k = n % 1000;
+      if (!k) continue;
+      const sc = SCALES[g];
+      parts.unshift(!sc ? under1000(k) : k === 1 ? sc[0] : k === 2 ? sc[1] : k <= 10 ? ONES[k] + ' ' + sc[2] : under1000(k) + ' ' + sc[0]);
+    }
+    return parts.join(' و');
+  }
+  function words(amount) {
+    const v = Math.round(Math.abs(Number(amount) || 0) * 100), le = Math.floor(v / 100), pt = v % 100;
+    if (!le && pt) return 'فقط ' + intWords(pt) + ' قرش لا غير';
+    return 'فقط ' + intWords(le) + ' جنيه' + (pt ? ' و' + intWords(pt) + ' قرش' : '') + ' لا غير';
+  }
 
   // ------------------------------------------------------------------ Code 128 (B للحروف، C للأرقام)
   const P = ['212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213', '221312', '231212', '112232', '122132',
@@ -64,6 +96,10 @@
   // ------------------------------------------------------------------ ورقة الطباعة
   // أنواع فارما فلاي (LabelItems.ItemType): 0 اسم الصنف، 1 الباركود، 2 الصيدلية، 3 السعر، 4 المورد، 5 الصلاحية، 6 كود الصنف، 7..11 رسالة ثابتة (كلامها في «عينة البيانات»)
   function elementText(t, line, pharmacy, el) {
+    if (t >= 12) {
+      return t === 12 ? dmy(line.due) : t === 13 ? (line.party || '') : t === 14 ? '#' + money(line.amount) + '#' : t === 15 ? words(line.amount) :
+        t === 16 ? String(line.cheque_no || '') : t === 17 ? (line.note || '') : '';
+    }
     return t === 0 ? line.name : t === 2 ? (pharmacy || '') : t === 3 ? price(line.price) : t === 4 ? (line.vendor || '') : t === 5 ? mmyy(line.expiry) : t === 6 ? String(line.item_id) :
       t >= 7 && t <= 11 ? ((el && el.example) || '') : '';
   }
@@ -427,5 +463,5 @@
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, isOpen: () => !!S || pops.length > 0 };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, print: printSheet, isOpen: () => !!S || pops.length > 0 };
 })();

@@ -2798,7 +2798,7 @@ select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.label_design_default(1)$$, 'مش مسموح', 'الصيدلي مايغيرش الافتراضى');
 select tst.fails($$select ph.save_label_design('{"name": "لاصق صيدلي"}')$$, 'مش مسموح', 'ولا يعمل لاصق');
 reset role;
-select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/save_label_design', 'rpc/label_design_default', 'rpc/delete_label_design') and keys = '{labeldesign}'), 3::bigint,
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/save_label_design', 'rpc/label_design_default', 'rpc/delete_label_design') and keys = '{labeldesign,chequedesign}'), 3::bigint,
               'من بند «تصميم لواصق»');
 rollback;
 
@@ -3106,5 +3106,44 @@ select tst.eq(ph.cheque_bank_save('{"name": "بنك تاني تجربة"}') ->> 
 select tst.eq(ph.cheque_bank_delete((select id from ph.cheque_banks where name = 'بنك تاني تجربة')) ->> 'hidden', 'false', 'البنك الفاضي بيتمسح');
 reset role;
 select tst.eq((select count(*) from ph.tasks where body like 'يوجد شيك لصالح: مورد شيكات تجربة%'), 1::bigint, 'التذكير في «قائمة المهام» مرة واحدة');
-select tst.eq((select count(*) from ph.menu_rpcs where path like 'rpc/cheque%'), 8::bigint, 'من قايمة «نتيجة الشيكات» والتصفيتين');
+select tst.eq((select count(*) from ph.menu_rpcs where path like 'rpc/cheque%' and path <> 'rpc/cheque_designs_data'), 8::bigint, 'من قايمة «نتيجة الشيكات» والتصفيتين');
+rollback;
+-- الدفعة 102: «تصميم شيكات» (نفس جدول اللواصق بنوع cheque وعناصر الشيك 12..17) والتصميم الجاهز، و«طباعة لواصق» بتشوف اللواصق بس
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.cheque_designs_data() -> 'designs') x where (x ->> 'default')::boolean),
+              'شيك (17.5 × 8 سم)', 'تصميم الشيك الجاهز افتراضى');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.labels_data() -> 'designs')), 4, '«طباعة لواصق» مابتشوفش الشيكات');
+select tst.eq((select string_agg(e ->> 'type', ',' order by (e ->> 'type')::int) from jsonb_array_elements(ph.cheque_designs_data() -> 'designs') x, jsonb_array_elements(x -> 'elements') e),
+              '12,13,14,15', 'التاريخ والمستفيد والمبلغ رقما وكتابة');
+-- تصميم شيك جديد: نفس الاسم مسموح بين النوعين، والعناصر بأنواع الشيك
+select (ph.save_label_design('{"kind": "cheque", "name": "zebra2", "page_w": 18, "page_h": 8.5, "label_w": 17, "label_h": 8, "cols": 1, "rows": 1, "left_margin": 0.3, "top_margin": 0.2, "h_gap": 0, "v_gap": 0}') ->> 'id')::int as cd1 \gset
+select tst.eq((select x ->> 'default' from jsonb_array_elements(ph.cheque_designs_data() -> 'designs') x where (x ->> 'id')::int = :cd1), 'false', 'الجديد مش افتراضى (فيه افتراضى)');
+select tst.fails($$select ph.save_label_design('{"kind": "cheque", "name": "ZEBRA2", "page_w": 18, "page_h": 8.5, "label_w": 17, "label_h": 8, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'تم استخدام هذا الاسم من قبل', 'الاسم مرة واحدة في الشيكات');
+select tst.fails($$select ph.save_label_design('{"kind": "cheque", "name": "شيك عريض", "page_w": 10, "page_h": 8.5, "label_w": 17, "label_h": 8, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'عرض الشيك اكبر من عرض الصفحة', 'رسالة الشيك');
+select tst.fails($$select ph.save_label_design('{"kind": "x", "name": "y", "page_w": 18, "page_h": 8.5, "label_w": 17, "label_h": 8, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'نوع التصميم مش معروف', 'نوع غلط');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 0, "x": 1, "y": 1, "size": 9, "angle": 0}]'::jsonb))$$, :cd1),
+                 'نوع العنصر مش معروف', 'اسم الصنف مش من عناصر الشيك');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 13, "x": 20, "y": 1, "size": 9, "angle": 0}]'::jsonb))$$, :cd1),
+                 'بره الشيك', 'مكان بره الشيك');
+select tst.eq(jsonb_array_length((select x -> 'elements' from jsonb_array_elements(ph.save_label_design(jsonb_build_object('id', :cd1, 'elements',
+                '[{"type": 12, "x": 12, "y": 1, "size": 11, "angle": 0}, {"type": 15, "x": 16, "y": 3, "size": 10, "align": 2, "angle": 0}, {"type": 2, "x": 1, "y": 7, "size": 8, "angle": 0},
+                  {"type": 7, "x": 1, "y": 6, "size": 8, "angle": 0, "example": "يصرف للمستفيد الأول"}]'::jsonb)) -> 'designs') x where (x ->> 'id')::int = :cd1)), 4,
+              'عناصر الشيك (ومعاها اسم الصيدلية ورسالة ثابتة)');
+select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.label_design_default(:cd1) -> 'designs') x where (x ->> 'default')::boolean), 'zebra2',
+              'افتراضى الشيكات لوحده');
+select tst.eq((select x ->> 'name' from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'default')::boolean), 'zebra2', 'وافتراضى اللواصق زي ما هو');
+select tst.fails(format($$select ph.delete_label_design(%s)$$, :cd1), 'انت تقوم بمسح الشيك الافتراضى', 'الافتراضى مايتمسحش');
+select ph.label_design_default((select (x ->> 'id')::int from jsonb_array_elements(ph.cheque_designs_data() -> 'designs') x where x ->> 'name' = 'شيك (17.5 × 8 سم)'));
+select tst.eq(jsonb_array_length(ph.delete_label_design(:cd1) -> 'designs'), 1, 'اتمسح ورجع التصميم الجاهز');
+select tst.fails(format($$select ph.delete_label_design(%s)$$, (select (x ->> 'id')::int from jsonb_array_elements(ph.cheque_designs_data() -> 'designs') x)),
+                 'انت تقوم بمسح الشيك الافتراضى', 'آخر تصميم شيك (الافتراضى) مايتمسحش');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.cheque_designs_data()$$, 'مش مسموح', 'تصميمات الشيكات للمالك والمدير');
+reset role;
+select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/cheque_designs_data'), '{checks,chequedesign}', 'من «نتيجة الشيكات» و«تصميم شيكات»');
 rollback;
