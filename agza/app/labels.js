@@ -62,8 +62,10 @@
   }
 
   // ------------------------------------------------------------------ ورقة الطباعة
-  function elementText(t, line, pharmacy) {
-    return t === 0 ? line.name : t === 2 ? (pharmacy || '') : t === 3 ? price(line.price) : t === 4 ? (line.vendor || '') : t === 5 ? mmyy(line.expiry) : t === 6 ? String(line.item_id) : '';
+  // أنواع فارما فلاي (LabelItems.ItemType): 0 اسم الصنف، 1 الباركود، 2 الصيدلية، 3 السعر، 4 المورد، 5 الصلاحية، 6 كود الصنف، 7..11 رسالة ثابتة (كلامها في «عينة البيانات»)
+  function elementText(t, line, pharmacy, el) {
+    return t === 0 ? line.name : t === 2 ? (pharmacy || '') : t === 3 ? price(line.price) : t === 4 ? (line.vendor || '') : t === 5 ? mmyy(line.expiry) : t === 6 ? String(line.item_id) :
+      t >= 7 && t <= 11 ? ((el && el.example) || '') : '';
   }
   // عرض الباركود اللي في النص: المسافة الفاضية بين العناصر اللي على جنبه في نفس الارتفاع (زي «zebra2»: الكود والتاريخ شمال، السعر والمورد يمين)
   function barcodeRoom(d, bar) {
@@ -79,9 +81,16 @@
     });
     return Math.max(0.5, Math.min(W * 0.92, 2 * Math.min(W / 2 - left, right - W / 2) - 0.1));
   }
-  function labelHtml(d, line, pharmacy) {
+  // tag: كل عنصر عليه data-e برقمه (المعاينة في «تصميم لواصق»)
+  function labelHtml(d, line, pharmacy, tag) {
     const W = Number(d.label_w);
-    return (d.elements || []).map((el) => {
+    return (d.elements || []).map((el, i) => {
+      const h = oneElement(d, el, W, line, pharmacy);
+      return tag && h ? h.replace('<div class="el"', '<div class="el" data-e="' + i + '"') : h;
+    }).join('');
+  }
+  function oneElement(d, el, W, line, pharmacy) {
+    {
       const t = Number(el.type), x = Number(el.x) || 0, y = Number(el.y) || 0, size = Number(el.size) || 6;
       const font = 'font-size:' + size + 'pt;font-weight:' + (el.bold ? 700 : 400) + ';';
       if (t === 1) {
@@ -89,12 +98,16 @@
         const left = Number(el.align) === 1 ? (W - b.width) / 2 : x;
         return '<div class="el" style="left:' + left.toFixed(3) + 'cm;top:' + y + 'cm">' + b.svg + '</div>';
       }
-      const txt = esc(elementText(t, line, pharmacy));
+      const txt = esc(elementText(t, line, pharmacy, el));
       if (!txt) return '';
-      if (Number(el.angle) === 90) return '<div class="el" style="left:' + x + 'cm;top:' + y + 'cm;' + font + 'transform:rotate(-90deg);transform-origin:0 0">' + txt + '</div>';
+      const ang = Number(el.angle) || 0;
+      // بزاوية (90 = بالطول لفوق زي فارما فلاي): بيلف حوالين أوله
+      if (ang) return '<div class="el" style="left:' + x + 'cm;top:' + y + 'cm;' + font + 'transform:rotate(' + (-ang) + 'deg);transform-origin:0 0">' + txt + '</div>';
       if (Number(el.align) === 1) return '<div class="el" style="left:0;width:' + W + 'cm;top:' + y + 'cm;' + font + 'text-align:center;overflow:hidden">' + txt + '</div>';
+      // لليمين: آخر الكلام عند X
+      if (Number(el.align) === 2) return '<div class="el" style="right:' + Math.max(0, W - x).toFixed(3) + 'cm;top:' + y + 'cm;' + font + 'text-align:right">' + txt + '</div>';
       return '<div class="el" style="left:' + x + 'cm;top:' + y + 'cm;' + font + '">' + txt + '</div>';
-    }).join('');
+    }
   }
   // كل لاصقة في مكانها: من (Row, Column) وماشي صف صف، و«Reversed Print» بيقلب الترتيب
   function sheet(d, list, start, pharmacy) {
@@ -414,5 +427,5 @@
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, isOpen: () => !!S || pops.length > 0 };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, isOpen: () => !!S || pops.length > 0 };
 })();

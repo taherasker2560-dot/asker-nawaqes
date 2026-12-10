@@ -2744,3 +2744,60 @@ reset role;
 select tst.eq(concat_ws(' / ', ph.offer_pct(796, now()), ph.offer_pct(797, now()), ph.offer_pct(798, now())), '0 / 0 / 5.00',
               'البيع: مفيش خصم على الاتنين اللي اتشالوا، والتالت بخصمه');
 rollback;
+-- الدفعة 94: «تصميم لواصق» (ملفات) زي فارما فلاي: لاصق جديد برسايل فارما فلاي، العناصر بأنواعها (والرسالة الثابتة)، تعديل البيانات،
+--   «افتراضى»، والحذف (الافتراضى مايتمسحش). للمالك والمشرف بس
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.save_label_design('{"name": " ", "page_w": 4, "page_h": 3, "label_w": 3, "label_h": 2, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'لم تدخل اسم مناسب', 'لاصق من غير اسم');
+select tst.fails($$select ph.save_label_design('{"name": "ZEBRA2", "page_w": 4, "page_h": 3, "label_w": 3, "label_h": 2, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'تم استخدام هذا الاسم من قبل', 'اسم موجود (من غير فرق الحروف الكبيرة)');
+select tst.fails($$select ph.save_label_design('{"name": "لاصق تجربة", "page_w": 4, "page_h": 3, "label_w": 5, "label_h": 2, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'عرض اللاصق اكبر من عرض الصفحة', 'اللاصق أعرض من الصفحة');
+select tst.fails($$select ph.save_label_design('{"name": "لاصق تجربة", "page_w": 4, "page_h": 3, "label_w": 3, "label_h": 4, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'طول اللاصق اكبر من طول الصفحة', 'اللاصق أطول من الصفحة');
+select tst.fails($$select ph.save_label_design('{"name": "لاصق تجربة", "page_w": "x", "page_h": 3, "label_w": 3, "label_h": 2, "cols": 1, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'يجب ادخال قيمة رقمية فى هذا المجال', 'رقم غلط');
+select tst.fails($$select ph.save_label_design('{"name": "لاصق تجربة", "page_w": 4, "page_h": 3, "label_w": 3, "label_h": 2, "cols": 7, "rows": 1, "left_margin": 0, "top_margin": 0, "h_gap": 0, "v_gap": 0}')$$,
+                 'عدد الأعمدة من 1 لـ 6', 'أعمدة كتير');
+select (ph.save_label_design('{"name": "لاصق تجربة", "page_w": 4.1, "page_h": 2.8, "label_w": 3.8, "label_h": 2.5, "cols": 1, "rows": 1, "left_margin": 0.2, "top_margin": 0, "h_gap": 0, "v_gap": 0}') ->> 'id')::int as ld1 \gset
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'default', x ->> 'label_w', x ->> 'label_h', jsonb_array_length(x -> 'elements'))
+               from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'id')::int = :ld1), 'لاصق تجربة / false / 3.80 / 2.50 / 0',
+              'لاصق جديد فاضي، مش الافتراضى');
+-- العناصر
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 7, "x": 0, "y": 0, "size": 6, "angle": 0}]'::jsonb))$$, :ld1),
+                 'يجب ادخال قيمة فى عينة البيانات', 'رسالة ثابتة من غير كلام');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 0, "x": 0, "y": 0, "size": 6, "angle": 0}, {"type": 0, "x": 0, "y": 1, "size": 6, "angle": 0}]'::jsonb))$$, :ld1),
+                 'موجود في اللاصق قبل كده', 'نفس النوع مرتين');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 0, "x": 5, "y": 0, "size": 6, "angle": 0}]'::jsonb))$$, :ld1),
+                 'بره اللاصق', 'مكان بره اللاصق');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 12, "x": 0, "y": 0, "size": 6, "angle": 0}]'::jsonb))$$, :ld1),
+                 'نوع العنصر مش معروف', 'نوع مش معروف');
+select tst.fails(format($$select ph.save_label_design(jsonb_build_object('id', %s, 'elements', '[{"type": 0, "x": 0, "y": 0, "size": 6, "angle": 0, "align": 4}]'::jsonb))$$, :ld1),
+                 'لليسار أو للوسط أو لليمين', 'محاذاة غلط');
+select tst.eq(jsonb_array_length((select x -> 'elements' from jsonb_array_elements(ph.save_label_design(jsonb_build_object('id', :ld1, 'elements',
+                '[{"type": 0, "x": 0, "y": 1.8, "size": 7, "bold": true, "align": 1, "angle": 0}, {"type": 8, "x": 3.6, "y": 0.2, "size": 5, "align": 2, "angle": 0, "example": "رسالة تجربة"}]'::jsonb)) -> 'designs') x
+              where (x ->> 'id')::int = :ld1)), 2, 'العنصرين اتحفظوا');
+select tst.eq((select concat_ws(' / ', e ->> 'type', e ->> 'align', e ->> 'example', e ->> 'bold') from jsonb_array_elements(ph.labels_data() -> 'designs') x, jsonb_array_elements(x -> 'elements') e
+               where (x ->> 'id')::int = :ld1 and e ->> 'type' = '8'), '8 / 2 / رسالة تجربة / false', 'الرسالة الثابتة بكلامها ولليمين');
+-- تعديل بيانات اللاصق: العناصر بتفضل
+select tst.eq((ph.save_label_design(jsonb_build_object('id', :ld1, 'name', 'لاصق تجربة 2', 'page_w', 4.1, 'page_h', 2.8, 'label_w', 3.8, 'label_h', 2.4, 'cols', 1, 'rows', 1,
+                 'left_margin', 0.2, 'top_margin', 0, 'h_gap', 0, 'v_gap', 0)) ->> 'id')::int, :ld1, 'تعديل بيانات اللاصق');
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'label_h', jsonb_array_length(x -> 'elements')) from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'id')::int = :ld1),
+              'لاصق تجربة 2 / 2.40 / 2', 'الاسم والطول اتغيروا والعناصر زي ما هي');
+-- «افتراضى» والحذف
+select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.label_design_default(:ld1) -> 'designs') x where (x ->> 'default')::boolean), 'لاصق تجربة 2',
+              'بقى الافتراضى (واحد بس)');
+select tst.fails(format($$select ph.delete_label_design(%s)$$, :ld1), 'انت تقوم بمسح اللاصق الافتراضى', 'الافتراضى مايتمسحش');
+select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.label_design_default((select (x ->> 'id')::int from jsonb_array_elements(ph.labels_data() -> 'designs') x
+                where x ->> 'name' = 'zebra2')) -> 'designs') x where (x ->> 'default')::boolean), 'zebra2', 'الافتراضى رجع zebra2');
+select tst.eq(jsonb_array_length(ph.delete_label_design(:ld1) -> 'designs'), 4, 'اتمسح ورجعوا الأربعة');
+select tst.fails($$select ph.delete_label_design(999999)$$, 'مش موجود', 'لاصق مش موجود');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.label_design_default(1)$$, 'مش مسموح', 'الصيدلي مايغيرش الافتراضى');
+select tst.fails($$select ph.save_label_design('{"name": "لاصق صيدلي"}')$$, 'مش مسموح', 'ولا يعمل لاصق');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/save_label_design', 'rpc/label_design_default', 'rpc/delete_label_design') and keys = '{labeldesign}'), 3::bigint,
+              'من بند «تصميم لواصق»');
+rollback;
