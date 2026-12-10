@@ -477,14 +477,22 @@
     el.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
   }
-  // «طباعة الأصناف»: ورقة الجرد (الكمية بعد فاضية للي لسه ماتعدّش)
+  // «طباعة الأصناف» = «تقرير جرد المخزون» زي قالب فارما فلاي (Templates\CountInventory.tml): اسم المنشأة فوق، و«كود | اسم الصنف | العد الفعلى |
+  // سعر البيع | الكمية» من الشمال؛ العد الفعلى «----:----» للي لسه ماتعدّش. المخزن جنب الاسم لو الجرد فيه أكتر من مخزن
   function printSheet() {
     const s = $q('.cn-sheet');
     if (st.rows.length > 5000) { say('النتيجة ' + st.rows.length + ' سطر: صغّرها (من صنف لصنف) قبل الطباعة', 'ag-err'); return; }
-    s.innerHTML = '<h2>جرد المخزون</h2><p>' + esc(ui.when(new Date())) + (st.range && st.range.from ? ' — ' + esc(st.range.from) + ' ← ' + esc(st.range.to || '') : '') + '</p>' +
-      '<table><thead><tr><th>كود</th><th>اسم الصنف</th><th>المخزن</th><th>الكمية قبل</th><th>الكمية بعد</th></tr></thead><tbody>' +
-      st.rows.map((r) => { const a = st.after[keyOf(r)]; return '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + esc(r.name) + (r.x ? ' [X]' : '') + '</td><td>' + esc(r.store) + '</td><td dir="ltr">' +
-        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + (a != null ? packs(a, r.parts) + (r.parts > 1 ? ' : ' + rest(a, r.parts) : '') : '') + '</td></tr>'; }).join('') +
+    const q = (u, parts) => packs(u, parts) + (parts > 1 ? ':' + rest(u, parts) : '');
+    const stores = Array.from(new Set(st.rows.map((r) => r.store)));
+    const firm = ((document.getElementById('pharmacyName') || {}).textContent || '').trim();
+    s.innerHTML = (firm ? '<h1 class="cn-firm" dir="auto">' + esc(firm) + '</h1>' : '') + '<h2>تقرير جرد المخزون</h2><p class="cn-ph">' + esc(ui.when(new Date())) +
+      (stores.length === 1 ? ' — ' + esc(stores[0]) : '') + (st.range && st.range.from ? ' — <bdi dir="ltr">' + esc(st.range.from) + '</bdi> ← <bdi dir="ltr">' + esc(st.range.to || '') + '</bdi>' : '') + '</p>' +
+      '<table dir="ltr"><thead><tr><th>كود</th><th>اسم الصنف</th><th>العد الفعلى</th><th>سعر البيع</th><th>الكمية</th></tr></thead><tbody>' +
+      st.rows.map((r) => {
+        const a = st.after[keyOf(r)];
+        return '<tr><td>' + r.item_id + '</td><td>' + esc(r.name) + (stores.length > 1 ? ' — <span dir="rtl">' + esc(r.store) + '</span>' : '') + (r.x ? ' [X]' : '') + '</td><td>' +
+          (a != null ? q(a, r.parts) : '----:----') + '</td><td>' + money(r.price) + '</td><td>' + q(Number(r.units), r.parts) + '</td></tr>';
+      }).join('') +
       '</tbody></table>';
     printEl(s);
   }

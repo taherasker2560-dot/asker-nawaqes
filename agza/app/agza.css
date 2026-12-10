@@ -1287,6 +1287,12 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .cn-mtab tr.cn-x td.cn-xc { color: var(--bad); font-weight: 800; }
 .cn-mtab tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
 .cn-mnew { width: 140px; text-align: center; }
+/* «تقرير جرد المخزون» زي قالب فارما فلاي: اسم المنشأة والعنوان في النص، والجدول من الشمال */
+.cn-sheet .cn-firm { margin: 0 0 2px; font-size: 18px; text-align: center; }
+.cn-sheet h2, .cn-sheet .cn-ph { text-align: center; }
+.cn-sheet .cn-ph { margin: 0 0 6px; }
+.cn-sheet table[dir="ltr"] th, .cn-sheet table[dir="ltr"] td { text-align: center; }
+.cn-sheet table[dir="ltr"] th:nth-child(2), .cn-sheet table[dir="ltr"] td:nth-child(2) { text-align: left; }
 @media (max-width: 700px) {
   .tr-grid th:nth-child(1), .tr-grid td:nth-child(1), .tr-grid th:nth-child(4), .tr-grid td:nth-child(4) { display: none; }
   .tr-grid th.tr-m { width: 56px; } .tr-grid th.aj-q { width: 44px; }

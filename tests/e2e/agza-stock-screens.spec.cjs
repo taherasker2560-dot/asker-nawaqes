@@ -401,6 +401,17 @@ function fakeBooks(){
     await page.click('[data-act="print"]');
     assert.equal(await page.evaluate(()=>window.__printed),2);
     assert.equal(await page.$$eval('.cn-sheet tbody tr',t=>t.length),3);
+    // «تقرير جرد المخزون» زي قالب فارما فلاي: اسم المنشأة، و«كود | اسم الصنف | العد الفعلى | سعر البيع | الكمية»، و«----:----» للي ماتعدّش
+    assert.equal(await page.textContent('.cn-sheet h1'),'صيدلية تجربة');
+    assert.equal(await page.textContent('.cn-sheet h2'),'تقرير جرد المخزون');
+    assert.deepEqual(await page.$$eval('.cn-sheet th',t=>t.map(x=>x.textContent)),['كود','اسم الصنف','العد الفعلى','سعر البيع','الكمية']);
+    assert.deepEqual(await page.$$eval('.cn-sheet tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent))),[
+      ['206','FAKEDRINE 10 TAB — المخزن الرئيسي','----:----','30.00','6:2'],
+      ['206','FAKEDRINE 10 TAB — مخزن الدور التاني','0:2','30.00','0:2'],
+      ['207','MOCKAZOLE 20 CAP — المخزن الرئيسي','----:----','12.50','3']]);
+    if(shots){await page.evaluate(()=>{document.body.classList.add('cd-printing');document.querySelector('.cn-sheet').classList.add('cd-print')});
+      await page.emulateMedia({media:'print'});await page.locator('.cn-sheet').screenshot({path:path.join(shots,'agza-count-print-1366.png')});await page.emulateMedia({media:'screen'});
+      await page.evaluate(()=>{document.body.classList.remove('cd-printing');document.querySelector('.cn-sheet').classList.remove('cd-print')})}
     // Del = يمسح المكتوب على السطر
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Delete');
     assert.match(await totals(),/اتكتب 0/);
