@@ -1050,7 +1050,26 @@ select tst.fails(format($$select ph.pay_supplier('{"supplier_id":%s,"amount":0}'
 -- «تصفية مبيعات أجلة»: فاتورة العميل الآجلة (30)، وتحصيل 25 بخصم 5 بيقفلها
 select tst.eq((select count(*) from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x
                where x ->> 'doc_type' = 'sale' and (x ->> 'rest')::numeric = 30), 1::bigint, 'فاتورة العميل الآجلة في «تصفية مبيعات أجلة»');
+-- الدفعة 78: «خيارات عميل آجل»: لوحة المديونية، وسطور المبيعات الغير مسددة بالأصناف والتكلفة للمالك
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', m ->> 'unsettled', (m ->> 'account')::numeric = 30 - (m ->> 'balance')::numeric)
+               from (select ph.customer_money((select id from ph.customers where name = 'عميل تجربة')) as m) x), '30.00 / t',
+              '«مبيعات غير مسددة» 30، و«رصيد بالحساب» = غير المسدد − المديونية');
+select tst.eq((select concat_ws(' / ', count(*), sum((x ->> 'total')::numeric), bool_and(x ->> 'kind' = 'مبيعات'), bool_and(x ->> 'cost' is not null))
+               from jsonb_array_elements(ph.customer_lines(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'unsettled', true)) -> 'rows') x),
+              (select concat_ws(' / ', count(*), sum(sl.line_total), true, true) from ph.sale_lines sl join ph.sales s on s.id = sl.sale_id
+                where s.customer_id = (select id from ph.customers where name = 'عميل تجربة') and s.on_credit > 0
+                  and not exists (select 1 from ph.settled_sales z where z.doc_type = 'sale' and z.doc_id = s.id)),
+              'سطور الفاتورة الآجلة الغير مسددة بالأصناف، والتكلفة ظاهرة للمالك');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select concat_ws(' / ', ph.customer_money((select id from ph.customers where name = 'عميل تجربة')) is null,
+                      bool_or(x ->> 'cost' is not null))
+               from jsonb_array_elements(ph.customer_lines(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'unsettled', true)) -> 'rows') x),
+              case when (select role from ph.staff where user_id = '00000000-0000-0000-0000-0000000000b1') in ('owner', 'manager') then 'f / t' else 't / f' end,
+              'غير المشرف: من غير فلوس ولا تكلفة');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.customer_lines('{"customer_id":%s,"unsettled":true}')$$, (select id from ph.customers where name = 'عميل تجربة')),
+                 'مش مسموح', 'الكاشير مايفتحش سطور العميل');
 select tst.fails(format($$select ph.collect_customer('{"customer_id":%s,"amount":1,"discount":1,"account_id":%s}')$$,
                  (select id from ph.customers where name = 'عميل تجربة'), (select drawer from cs_t)), 'للمالك والمدير', 'الكاشير مايخصمش');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
@@ -1060,6 +1079,9 @@ select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id 
                           from jsonb_array_elements(ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) -> 'rows') x))) ->> 'settled')::int, 1,
               'تحصيل 25 وخصم 5: الفاتورة اتعلّمت متحصّلة');
 select tst.eq((ph.customer_unsettled((select id from ph.customers where name = 'عميل تجربة')) ->> 'n')::int, 0, 'وخرجت من «تصفية مبيعات أجلة»');
+select tst.eq((select concat_ws(' / ', (r ->> 'n')::int, (ph.customer_money((select id from ph.customers where name = 'عميل تجربة')) ->> 'unsettled')::numeric)
+               from (select ph.customer_lines(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'unsettled', true)) as r) x),
+              '0 / 0', 'وخرجت من «خيارات عميل آجل» (مفيش غير مسدد)');
 select tst.eq((ph.collect_customer(jsonb_build_object('customer_id', (select id from ph.customers where name = 'عميل تجربة'), 'amount', 25,
                'account_id', (select drawer from cs_t), 'client_uuid', '55555555-0000-0000-0000-000000000005')) ->> 'repeat')::boolean, true, 'نفس التحصيل تاني مابيتسجلش');
 select tst.eq((select concat_ws(' / ', s.value, s.discount, s.paid) from ph.settlements s where s.client_uuid = '55555555-0000-0000-0000-000000000005'),

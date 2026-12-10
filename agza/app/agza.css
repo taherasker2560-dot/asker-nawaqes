@@ -673,6 +673,8 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-later input { opacity: 0.55; }
 .cd-who { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; text-align: center; }
 .cd-optbtns { display: flex; flex-direction: column; gap: 8px; }
+.cd-optbtns .it-btn { white-space: normal; text-align: start; }
+.cd-soon { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
 .cd-label { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .cd-tels { list-style: none; margin: 0 0 12px; padding: 6px 12px; min-height: 40px; border: 1px solid var(--line); border-radius: 12px; }
 .cd-money { display: grid; grid-template-columns: auto auto; gap: 6px 14px; margin: 0; align-items: center; }

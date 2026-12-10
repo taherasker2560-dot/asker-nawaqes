@@ -46,7 +46,7 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('debtors', 'تقرير كل المدينين') : '') +
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
       '<div class="cd-tabs" role="tablist"><button type="button" role="tab" data-tab="on" class="on">العمليات الحالية</button>' +
@@ -351,6 +351,7 @@
       if (w === 'total') total(); else if (w === 'csv') csv(); else print();
     });
     L.set = (r, n) => { rows = r; o.n = n; draw(); };
+    L.print = print;
     draw();
     if (!o.top) L.q('.cd-rq').focus();
     return L;
@@ -395,7 +396,8 @@
 
   // ------------------------------------------------------------------ العميل: «المديونية» و«تقرير كل المدينين»
   const TYPES = { opening: 'رصيد أول', sale: 'فاتورة بيع', sale_return: 'مرتجع', payment: 'تحصيل', adjust: 'تعديل' };
-  function openStatement() {
+  // printNow: «طباعة كشف حساب» من القايمة = كشف الفترة بيتفتح ويطبع على طول (زي فارما فلاي، زرار واحد)
+  function openStatement(printNow, stack) {
     const r = need();
     if (!r) return;
     const rows = (s) => [{ day: '', label: 'رصيد قبل الفترة', no: '', amount: null, after: s.opening }].concat(s.rows.map((x) => ({
@@ -405,12 +407,120 @@
       { h: 'عليه', v: (x) => (x.amount > 0 ? x.amount : ''), money: true }, { h: 'له', v: (x) => (x.amount < 0 ? -x.amount : ''), money: true },
       { h: 'الرصيد', v: (x) => x.after, money: true, noTotal: true }];
     rpc('customer_statement', { p_id: r.id }).then((s) => {
-      if (!mine() || st.layers.length) return;
+      if (!mine() || (!stack && st.layers.length)) return;
       const L = report({ name: 'statement', title: 'المديونية: ' + r.name, file: 'كشف حساب ' + r.code, rows: rows(s), cols,
         top: '<div class="cd-st"><span>المديونية دلوقتي</span><b dir="ltr">' + money(s.balance) + '</b>' +
           '<div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(s.from) + '"></label><label>إلى<input type="date" class="cd-to" value="' + esc(s.to) + '"></label></div></div>' });
       const again = () => rpc('customer_statement', { p_id: r.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null })
         .then((x) => L.set(rows(x))).catch(fail);
+      L.q('.cd-from').addEventListener('change', again);
+      L.q('.cd-to').addEventListener('change', again);
+      L.q('.cd-rq').focus();
+      if (printNow) L.print();
+    }).catch(fail);
+  }
+  // ------------------------------------------------------------------ «خيارات عميل آجل» (فارما فلاي CreditCustomerOption)
+  // الأزرار بكلام فارما فلاي، و«المديونية» على الجنب زي «خيارات مورد». جدولة المديونية والأقساط والعملاء التابعين: لسه (جداولهم فاضية عندك)
+  const isoDay = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const qtyCols = [{ h: 'عبوات', v: (x) => x.packs, ltr: true }, { h: 'وحدات', v: (x) => x.units, ltr: true }];
+  function groupByItem(rows) {
+    const m = new Map();
+    rows.forEach((x) => {
+      const g = m.get(x.item_id) || { code: x.code, name: x.name, parts: Number(x.parts) || 1, qty: 0, total: 0 };
+      g.qty += Number(x.qty) || 0; g.total += Number(x.total) || 0;
+      m.set(x.item_id, g);
+    });
+    return Array.from(m.values()).map((g) => {
+      const packs = Math.trunc(g.qty / g.parts);
+      return { code: g.code, name: g.name, packs, units: Math.round((g.qty - packs * g.parts) * 1000) / 1000, total: Math.round(g.total * 100) / 100 };
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  }
+  function openCustOptions() {
+    const r = need();
+    if (!r) return;
+    Promise.all([rpc('customer_card', { p_id: r.id }), rpc('customer_money', { p_id: r.id })]).then(([c, m]) => {
+      if (!mine() || st.layers.length || !c) return;
+      const btn = (k, label, off) => '<button type="button" class="it-btn" data-copt="' + k + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
+      const soon = (label) => '<button type="button" class="it-btn" disabled>' + label + ' <em class="cd-soon">لسه</em></button>';
+      const L = layer('copts', head('خيارات عميل آجل') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
+        '<div class="cd-two cd-opts"><div class="cd-optbtns">' +
+          btn('sales', 'متابعة المبيعات لهذا العميل', !window.AgzaScreens.salesfollow) + btn('pays', 'متابعة مدفوعات هذا العميل') +
+          btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
+          btn('group', 'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة') + btn('lines', 'طباعة الحركة بالأصناف للمبيعات الغير مسددة') +
+          btn('profit', 'تقرير الارباح للمبيعات', !manager()) +
+          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + soon('عملاء تابعون') +
+          '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>' +
+        '<div><div class="cd-label">ارقام التليفونات</div><ul class="cd-tels">' + (c.phones || []).map((p) => '<li dir="ltr">' + esc(p) + '</li>').join('') + '</ul>' +
+          '<div class="cd-label">المديونية</div>' + (m
+            ? '<dl class="cd-money"><dt>مبيعات غير مسددة</dt><dd data-m="unsettled" dir="ltr">' + money(m.unsettled) + '</dd>' +
+              '<dt>رصيد بالحساب</dt><dd data-m="account" dir="ltr">' + money(m.account) + '</dd>' +
+              '<dt class="debt">المديونية</dt><dd class="debt" data-m="balance" dir="ltr">' + money(m.balance) + '</dd></dl>'
+            : '<p class="ag-muted">المديونية للمالك أو المدير.</p>') + '</div></div>', false);
+      const who = { id: r.id, name: c.name, code: c.code };
+      L.el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-x]')) { close(L); return; }
+        const o = e.target.closest('[data-copt]');
+        if (!o || o.disabled) return;
+        const k = o.getAttribute('data-copt');
+        if (k === 'sales') window.AgzaScreens.salesfollow(ui, { customer: { id: who.id, name: who.name } });
+        else if (k === 'pays') custPayments(who);
+        else if (k === 'stmt') openStatement(false, true);
+        else if (k === 'profit') custProfit(who);
+        else custUnsettled(who, k);
+      });
+      L.q('[data-copt="pays"]').focus();
+    }).catch(fail);
+  }
+  // «متابعة مدفوعات هذا العميل»: التحصيلات والتعديلات من كشف حسابه، بفترة (افتراضي آخر 90 يوم)
+  function custPayments(c) {
+    const rows = (s) => (s.rows || []).filter((x) => x.type === 'payment' || x.type === 'adjust')
+      .map((x) => ({ day: day(x.day), no: x.no || '', label: (TYPES[x.type] || x.type) + (x.note ? ' · ' + x.note : ''), amount: -Number(x.amount), after: x.after }));
+    rpc('customer_statement', { p_id: c.id }).then((s) => {
+      if (!mine()) return;
+      const L = report({ name: 'cpays', title: 'متابعة مدفوعات: ' + c.name, file: 'مدفوعات ' + c.code, rows: rows(s),
+        cols: [{ h: 'التاريخ', v: (x) => x.day, ltr: true }, { h: 'الرقم', v: (x) => x.no, ltr: true }, { h: 'البيان', v: (x) => x.label },
+          { h: 'القيمة', v: (x) => x.amount, money: true }, { h: 'الرصيد بعدها', v: (x) => x.after, money: true, noTotal: true }],
+        top: '<div class="cd-st"><div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(s.from) + '"></label><label>إلى<input type="date" class="cd-to" value="' + esc(s.to) + '"></label></div></div>' });
+      const again = () => rpc('customer_statement', { p_id: c.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null })
+        .then((x) => L.set(rows(x))).catch(fail);
+      L.q('.cd-from').addEventListener('change', again);
+      L.q('.cd-to').addEventListener('change', again);
+      L.q('.cd-rq').focus();
+    }).catch(fail);
+  }
+  // المبيعات الآجلة الغير مسددة بالأصناف: «مجمع بالأصناف» (تقرير، أو كشف بيطبع على طول) و«الحركة بالأصناف» (بتطبع على طول)
+  function custUnsettled(c, k) {
+    rpc('customer_lines', { p: { customer_id: c.id, unsettled: true } }).then((res) => {
+      if (!mine()) return;
+      const lines = res.rows || [];
+      const more = res.n > lines.length ? ' (آخر ' + lines.length + ' سطر من ' + res.n + ')' : '';
+      let L;
+      if (k === 'lines') {
+        L = report({ name: 'clines', title: 'الحركة بالأصناف للمبيعات الغير مسددة: ' + c.name + more, file: 'حركة الأصناف الغير مسددة ' + c.code, rows: lines,
+          cols: [{ h: 'كود البيع', v: (x) => x.no, ltr: true }, { h: 'مبيعات/مرتجعات', v: (x) => x.kind }, { h: 'التاريخ', v: (x) => day(x.day), ltr: true },
+            { h: 'كود الصنف', v: (x) => x.code, ltr: true }, { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols,
+            [{ h: 'السعر', v: (x) => x.price, money: true, noTotal: true }, { h: 'الاجمالى', v: (x) => x.total, money: true }]) });
+      } else {
+        L = report({ name: 'cgroup', title: (k === 'groupprint' ? 'كشف حساب مجمع بالأصناف للمبيعات الغير مسددة: ' : 'مبيعات مجمع بالأصناف للمبيعات الغير مسددة: ') + c.name + more,
+          file: 'مجمع بالأصناف ' + c.code, rows: groupByItem(lines),
+          cols: [{ h: 'كود الصنف', v: (x) => x.code, ltr: true }, { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols, [{ h: 'الاجمالى', v: (x) => x.total, money: true }]) });
+      }
+      if (k !== 'group') L.print();
+    }).catch(fail);
+  }
+  // «تقرير الارباح للمبيعات»: مبيعات العميل في فترة (افتراضي من أول الشهر) بقانون التكلفة (آخر فاتورة شرا). للمالك والمدير
+  function custProfit(c) {
+    const now = new Date();
+    const load = (from, to) => rpc('customer_lines', { p: { customer_id: c.id, from, to } });
+    load(isoDay(new Date(now.getFullYear(), now.getMonth(), 1)), isoDay(now)).then((res) => {
+      if (!mine()) return;
+      const L = report({ name: 'cprofit', title: 'تقرير الارباح للمبيعات: ' + c.name, file: 'ارباح ' + c.code, rows: res.rows || [],
+        cols: [{ h: 'كود البيع', v: (x) => x.no, ltr: true }, { h: 'مبيعات/مرتجعات', v: (x) => x.kind }, { h: 'التاريخ', v: (x) => day(x.day), ltr: true },
+          { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols, [{ h: 'قيمة البيع', v: (x) => x.total, money: true },
+          { h: 'التكلفة', v: (x) => x.cost, money: true }, { h: 'الربح', v: (x) => x.profit, money: true }]),
+        top: '<div class="cd-st"><span>التكلفة: آخر فاتورة شرا قبل البيع</span><div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(res.from) + '"></label>' +
+          '<label>إلى<input type="date" class="cd-to" value="' + esc(res.to) + '"></label></div></div>' });
+      const again = () => load(L.q('.cd-from').value || null, L.q('.cd-to').value || null).then((x) => L.set(x.rows || [], x.n)).catch(fail);
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
@@ -434,6 +544,8 @@
     else if (a === 'del') remove();
     else if (a === 'options') openOptions();
     else if (a === 'debt') openStatement();
+    else if (a === 'stprint') openStatement(true);
+    else if (a === 'copts') openCustOptions();
     else if (a === 'debtors') openDebtors();
     else if (a === 'exit') ui.closeWindow();
   }

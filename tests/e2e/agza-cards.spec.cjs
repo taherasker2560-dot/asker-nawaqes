@@ -12,7 +12,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 
 // الدفتر المزيّف: 3 موردين (واحد في المحذوفة)، و3 عملاء (آجلين وتوصيل)، وكل الأرقام مصنوعة
 function fakeBooks(){
-  const db={calls:[],saves:[],actives:[],statements:[],
+  const db={calls:[],saves:[],actives:[],statements:[],lineCalls:[],
     suppliers:[
       {id:1,legacy_id:'11',short:'ALF',name:'مخزن الألف',phone:'201000000001',phones:['01000000001','034000001'],active:true,building:'5',street:'شارع التجربة',district:'حي أول',flat:'2',check_name:'شركة الألف',unsettled:900,balance:700},
       {id:2,legacy_id:'12',short:'BTA',name:'شركة بيتا للأدوية',phone:null,phones:[],active:true,unsettled:0,balance:0},
@@ -84,6 +84,15 @@ function fakeBooks(){
       return json(200,{from:body.p_from||'2026-09-08',to:body.p_to||'2026-12-07',opening:short?100:0,balance:120,n:short?1:2,rows:[
         ...(short?[]:[{id:1,at:'2026-10-01T10:00:00+03:00',day:'2026-10-01',type:'sale',amount:100,note:null,no:'S-2026-000001'}]),
         {id:2,at:'2026-12-02T10:00:00+02:00',day:'2026-12-02',type:'sale',amount:20,note:null,no:'S-2026-000002'}].map((r,i,a)=>({...r,after:(short?100:0)+a.slice(0,i+1).reduce((s,x)=>s+x.amount,0)}))});
+    }
+    if(p==='/rpc/customer_money')return json(200,owner?{unsettled:120,balance:100,account:20}:null);
+    if(p==='/rpc/customer_lines'){
+      db.lineCalls.push(body.p);
+      const L=(no,kind,day,code,name,parts,qty,total,cost)=>({no,kind,day,time:'10:00',item_id:code,code,name,parts,qty,packs:Math.trunc(qty/parts),units:qty-Math.trunc(qty/parts)*parts,
+        price:Math.round(total/qty*parts*100)/100,total,cost:owner?cost:null,profit:owner?total-cost:null});
+      const rows=[L('S-2026-000002','مبيعات','2026-12-02',1001,'TEST DRUG 10 TAB',2,3,30,20),L('S-2026-000001','مبيعات','2026-10-01',1001,'TEST DRUG 10 TAB',2,2,20,14),
+        L('S-2026-000001','مبيعات','2026-10-01',1002,'SAMPLE SYRUP',1,2,71,50)];
+      return json(200,{from:body.p.unsettled?null:body.p.from,to:body.p.unsettled?null:body.p.to,n:rows.length,cost:owner,rows});
     }
     if(p==='/rpc/debtors_report')return json(200,{n:2,total:120,rows:db.customers.filter(c=>c.active&&c.is_credit).map(c=>({id:c.id,code:c.legacy_id||String(c.id),name:c.name,phone:c.phone?show(c.phone):null,balance:c.balance}))});
     return json(404,{message:'not here: '+p});
@@ -235,6 +244,39 @@ function fakeBooks(){
     assert.equal(await page.textContent(inLayer('statement','.cd-rtotal')),'عليه: 20.00 · له: 0.00');
     await shot('agza-cards-statement-1366');
     await page.keyboard.press('Escape');await noLayer('statement');
+    // «طباعة كشف حساب»: زرار واحد من القايمة بيفتح الكشف ويطبعه على طول
+    await page.evaluate(()=>{window.__printed=0;window.print=()=>{window.__printed+=1}});
+    await page.click('[data-act="stprint"]');await layer('statement');
+    await page.waitForFunction(()=>window.__printed===1);
+    assert.equal(await page.textContent(inLayer('statement','.cd-st b')),'120.00');
+    await page.keyboard.press('Escape');await noLayer('statement');
+    // «خيارات عميل آجل» زي فارما فلاي: الأزرار بكلامهم، والمديونية على الجنب
+    await page.click('[data-act="copts"]');await layer('copts');
+    assert.deepEqual(await page.$$eval('.cd-layer[data-layer="copts"] .cd-optbtns .it-btn',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim())),
+      ['متابعة المبيعات لهذا العميل','متابعة مدفوعات هذا العميل','كشف حساب للعميل','طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة',
+       'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة','طباعة الحركة بالأصناف للمبيعات الغير مسددة','تقرير الارباح للمبيعات',
+       'جدولة المديونية لسه','اقساط مستحقة على العملاء لسه','عملاء تابعون لسه','خروج']);
+    assert.deepEqual(await page.$$eval('.cd-layer[data-layer="copts"] .cd-money dd',d=>d.map(x=>x.textContent)),['120.00','20.00','100.00']);
+    await shot('agza-cards-custoptions-1366');
+    // «تقرير مبيعات مجمع بالأصناف»: الصنف مرة واحدة بمجموعه (3 + 2 شريط من علبة 2 = علبتين وشريط)، من غير طباعة
+    await page.evaluate(()=>{window.__printed=0});
+    await page.click('[data-copt="group"]');await layer('cgroup');
+    assert.deepEqual(db.lineCalls.at(-1),{customer_id:7,unsettled:true});
+    assert.deepEqual((await rowsText('cgroup')).map(r=>r.join('|')),['1002|SAMPLE SYRUP|2|0|71.00','1001|TEST DRUG 10 TAB|2|1|50.00']);
+    assert.equal(await page.evaluate(()=>window.__printed),0);
+    await page.keyboard.press('Escape');await noLayer('cgroup');
+    // «طباعة الحركة بالأصناف»: كل سطر، وبتطبع على طول
+    await page.click('[data-copt="lines"]');await layer('clines');
+    await page.waitForFunction(()=>window.__printed===1);
+    assert.equal((await rowsText('clines')).length,3);
+    await page.keyboard.press('Escape');await noLayer('clines');
+    // «تقرير الارباح للمبيعات»: فترة من أول الشهر، والتكلفة والربح
+    await page.click('[data-copt="profit"]');await layer('cprofit');
+    assert.equal(db.lineCalls.at(-1).unsettled,undefined);assert.match(db.lineCalls.at(-1).from,/^\d{4}-\d{2}-01$/);
+    await page.click(inLayer('cprofit','[data-r="total"]'));
+    assert.equal(await page.textContent(inLayer('cprofit','.cd-rtotal')),'قيمة البيع: 121.00 · التكلفة: 84.00 · الربح: 37.00');
+    await page.keyboard.press('Escape');await noLayer('cprofit');
+    await page.keyboard.press('Escape');await noLayer('copts');
     // «تقرير كل المدينين»
     await page.click('[data-act="debtors"]');await layer('debtors');
     assert.equal(await page.textContent(inLayer('debtors','.cd-rn')),'Showing 2 out of 2');
@@ -271,6 +313,8 @@ function fakeBooks(){
     const [yTerms,yLimit]=await page.evaluate(()=>[document.querySelector('[data-f="terms"]').getBoundingClientRect().top,document.querySelector('[data-f="credit_limit"]').getBoundingClientRect().top]);
     assert.ok(yLimit>yTerms,'على الموبايل العمودين تحت بعض');
     await page.keyboard.press('Escape');await page.click('[data-act="debt"]');await layer('statement');await fits('المديونية');await shot('agza-cards-statement-412');
+    await page.keyboard.press('Escape');await noLayer('statement');
+    await page.click('[data-act="copts"]');await layer('copts');await fits('خيارات عميل آجل');await shot('agza-cards-custoptions-412');
     await ctx.close();
 
     // الصيدلي: الموردين قراية (من غير فلوس ولا إضافة)، والعملاء يعدّل فيهم بس مايحذفش
