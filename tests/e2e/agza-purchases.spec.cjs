@@ -2,7 +2,8 @@
 // بأصناف وموردين مصنوعين: مفيش PostgreSQL ولا أي طلب بره. بيجرب: رقم الفاتورة ← التاريخ ← المورد برقمه بـ Enter، السطر جوه الجدول
 // (الكمية ← الخصم من آخر شرا ← الصلاحية MMYYYY)، عمود البونص بدوسة على عنوانه، سؤال الصلاحية القريبة، «−» إشعار، I سعر جديد، البحث
 // بالاسم، الفاتورة بتفضل بعد ما الصفحة تتقفل، Esc «انهاء» باجمالي قيمة الفاتورة والفرق، اللي اتبعت للدفتر، والمرتجع من صلاحيات المخزن
-// ومايعدّيش الموجود. AGZA_SHOTS=<فولدر> = صور 1366 و412.
+// ومايعدّيش الموجود. و«تعديل» الفاتورة المحفوظة (2026-12-10): من «بحث» ← «تعديل الفاتورة»، السطر اللي رجع مقفول، تعديل ومسح وإضافة، و«انهاء»
+// بالإجمالي قبل التعديل، وShift+X. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
@@ -23,7 +24,7 @@ function fakeBooks(){
     {id:204,name_en:'DEMONEG CREAM',name_ar:'ديمو كريم',pack_parts:1,price:20,pass_through:false,track_stock:true,active:true,onhand:-2,negative:true,has_expiry:false,last:null,batches:{1:[],2:[]}}],
     sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true,short:'DMX'},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true,short:'DMX2'},{id:10003,name:'DMX موزع تجربة',legacy_id:'9003',kind:'warehouse',active:true,short:'ZZ'}],
     locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
-    buys:[],backs:[],calls:[],po:{10001:[203]}};
+    buys:[],backs:[],calls:[],po:{10001:[203]},edits:[],block:null};
   const item=id=>db.items.find(i=>i.id===Number(id));
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
@@ -87,9 +88,22 @@ function fakeBooks(){
       const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,
         cost:l.price*(100-l.disc)*(100-l.disc2)/10000,total:Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100,expiry:l.expiry,returned:!!l.returned}));
       const sum=lines.reduce((a,l)=>a+l.total,0);
+      const eds=db.edits.filter(e=>e.purchase_id===body.p_id);
       return json(200,{kind:'purchase',id:body.p_id,code:s.supplier_doc_no,our_no:'PI-'+body.p_id,day:s.invoice_date,supplier:'مخزن تجربة',supplier_no:'9001',location:'Main - الرئيسي',
         note:s.note,by:'م. طاهر',at:s.invoice_date+' 10:00',total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,settled:false,
+        source:'ph',edit_block:db.block,edits:eds.length,edited_at:eds.length?s.invoice_date+' 11:30':null,edited_by:eds.length?'م. طاهر':null,
         return_no:lines.some(l=>l.returned)?'~'+s.supplier_doc_no:null,lines})}
+    // «تعديل» فاتورة محفوظة (ph.purchase_edit_load / ph.edit_purchase): السطور برقمها، والسطر اللي رجع بإشعار متعلّم
+    if(p==='/rpc/purchase_edit_load'){const s=db.buys[body.p_id-1];if(!s)return json(400,{message:'الفاتورة دي مش موجودة'});
+      const sup=db.sups.find(x=>x.id===s.supplier_id);
+      const lines=s.lines.map((l,i)=>({line_id:101+i,item_id:l.item_id,name:item(l.item_id).name_en,ar:item(l.item_id).name_ar,parts:item(l.item_id).pack_parts,unit:'شريط',
+        packs:l.packs,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,expiry:l.expiry,returned:!!l.returned,card_price:item(l.item_id).price,
+        has_expiry:item(l.item_id).has_expiry,onhand:item(l.item_id).onhand}));
+      const sum=s.lines.reduce((a,l)=>a+Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100,0);
+      return json(200,{id:body.p_id,no:'PI-'+body.p_id,code:s.supplier_doc_no,day:s.invoice_date,location_id:s.location_id||1,supplier:{id:sup.id,name:sup.name,no:sup.legacy_id},
+        note:s.note,total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,has_return:lines.some(l=>l.returned),lines})}
+    if(p==='/rpc/edit_purchase'){const s=body.p;db.edits.push(s);
+      return json(200,{purchase_id:s.purchase_id,no:'PI-'+s.purchase_id,code:s.supplier_doc_no,total:s.net_total,old_total:db.buys[s.purchase_id-1].net_total,changes:3,repeat:false})}
     if(p==='/rpc/save_purchase_return'){const s=body.p;db.backs.push(s);
       const tot=s.lines.reduce((a,l)=>a+Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100),0);
       return json(200,{return_id:db.backs.length,no:'PR-'+db.backs.length,total:s.net_total,lines_total:tot/100,repeat:false})}
@@ -316,6 +330,57 @@ function fakeBooks(){
     await page.click('.sa-pop[data-name="pview"] [data-print]');assert.equal((await page.evaluate(()=>window.__printed)).length,2,'وزرار «طباعة الفاتورة»');
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="pview"]',{state:'detached'});await pop('find');
     await page.keyboard.press('Escape');await noPop();
+
+    // «تعديل» زي فارما فلاي: مش مسموح = السبب في شباك الفاتورة
+    const openSaved=async(code)=>{await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ',code);await page.keyboard.press('Enter');await pop('pview')};
+    db.block='غير مسموح لك بتعديل فواتير المشتريات';await openSaved('t-100');
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');
+    await page.waitForFunction(()=>/غير مسموح لك بتعديل فواتير المشتريات/.test(document.querySelector('.sa-pop[data-name="pview"] .sa-err').textContent));
+    assert.equal(db.calls.some(c=>c.includes('purchase_edit_load')),false,'مش مسموح: الفاتورة مانزلتش');
+    await page.keyboard.press('Escape');await pop('find');await page.keyboard.press('Escape');await noPop();db.block=null;
+    // «تعديل الفاتورة»: بتنزل في الشاشة بسطورها ورأسها، والعنوان «تعديل فاتورة مشتريات»
+    await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);await focusIs('#puCode');
+    assert.equal(await page.textContent('.sa-title'),'تعديل فاتورة مشتريات رقم T-100');
+    assert.equal(await page.inputValue('#puDoc'),'T-100');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
+    assert.equal(await page.textContent('#puLoc'),'مخزن انتظار تجربة','مخزن الفاتورة');
+    r=await rows();assert.deepEqual(r.map(x=>[x.code,x.qty,x.price,x.total]),[['201','2','30.00','45.00'],['203','3','12.00','32.40'],['201','1','30.00','22.50']]);
+    assert.match(r[2].name,/رجع للمورد بإشعار/);assert.equal(r[1].bonus,'1','البونص ظاهر');
+    assert.match(await page.textContent('.sa-bill'),/قبل التعديل 95\.00/);
+    // السطر اللي رجع بإشعار مايتعدلش، والمخزن مايتغيرش
+    await page.keyboard.press('Home');await msgHas(/السطر ده رجع للمورد بإشعار: مايتعدلش/);await focusIs('#puCode');
+    await page.keyboard.press('Minus');await msgHas(/رجع للمورد بإشعار قبل كده/);
+    await page.click('[data-key="loc"]');await msgHas(/مخزن الفاتورة مايتغيرش في التعديل/);assert.equal(await page.$('.sa-pop'),null);
+    // Delete على الشراب، وHome على السطر الأول: 4 علب
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Delete');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(2);
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="qty"]'),'2');
+    await type('4');await step('d1');await page.keyboard.press('Enter');await step('x');await page.keyboard.press('Enter');await step('bonus');await page.keyboard.press('Enter');
+    await focusIs('#puCode');r=await rows();assert.deepEqual(r.map(x=>[x.code,x.qty,x.total]),[['201','4','90.00'],['201','1','22.50']]);
+    // صنف جديد على الفاتورة
+    await type('203');await step('qty');await type('2');await step('d1');await page.keyboard.press('Enter');await step('x');await type('122030');await step('bonus');await page.keyboard.press('Enter');await nRows(3);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-edit-1366.png')})}
+    [side,below]=await fits();assert.ok(side<=1,'التعديل: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'التعديل: الأزرار جوه الشاشة: '+below);
+    // «انهاء»: السطور 132.50 والخصم اللي كان على الفاتورة (−4.90) جاهز = 127.60، والإجمالي قبل التعديل 95
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-popbar'),/انهاء تعديل فاتورة مشتريات/);
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'127.60');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-acct'),/اجمالي الفاتورة قبل التعديل95\.00/);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-edit-finish-1366.png')})}
+    await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتعدّلت: فاتورة مشتريات رقم T-100 · الإجمالي 127\.60 بدل 95\.00/);
+    const ed=db.edits[0];
+    assert.equal(ed.purchase_id,1);assert.equal(ed.supplier_doc_no,'T-100');assert.equal(ed.net_total,127.6);assert.equal(ed.location_id,2);assert.equal(ed.note,'ملاحظة تجربة');
+    assert.deepEqual(ed.lines.map(l=>[l.line_id||null,l.item_id,l.packs,l.disc,!!l.returned]),[[101,201,4,25,false],[103,201,1,25,false],[null,203,2,0,false]],
+      'السطور القديمة برقمها (والشراب الممسوح مش فيها)، والجديد من غير رقم');
+    assert.equal(await page.$('.sa-pop'),null,'التعديل: مفيش لواصق ولا سداد بعده');
+    await nRows(0);assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');assert.equal(await page.inputValue('#puDoc'),'');
+    // «آخر تعديل» في الفاتورة المحفوظة، وShift+X في التعديل = «متأكد من عدم حفظ التعديلات…»
+    await openSaved('t-100');assert.match(await page.textContent('.pu-vinfo'),/آخر تعديل\s*\d\d\/\d\d\/\d{4} 11:30 · م\. طاهر \(1 مرة\)/);
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);
+    await page.keyboard.press('Shift+KeyX');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية/);
+    await page.keyboard.press('KeyY');await noPop();await nRows(0);assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
+    assert.equal(db.edits.length,1,'الإلغاء مابعتش حاجة');
     await page.focus('#puDoc');
 
     // نفس رقم فاتورة المورد: بيتقال أول ما المورد يتختار، مش بعد ما الفاتورة تتكتب
@@ -386,7 +451,12 @@ function fakeBooks(){
     const wideV=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert.ok(wideV<=1,'412: الفاتورة المحفوظة من غير سكرول بالعرض: '+wideV);
     if(shots){await page.screenshot({path:path.join(shots,'purchases-view-412.png')})}
-    await page.keyboard.press('Escape');await page.keyboard.press('Escape');await noPop();
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);
+    assert.equal(await page.textContent('.sa-title'),'تعديل فاتورة مشتريات رقم T-101');
+    const wideE=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
+    assert.ok(wideE<=1,'412: التعديل من غير سكرول بالعرض: '+wideE);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-edit-412.png'),fullPage:true})}
+    await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('AGZA PURCHASES OK');

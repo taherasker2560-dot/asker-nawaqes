@@ -39,7 +39,7 @@
       ['save_sales', 'يمكنه حفظ المبيعات'], ['cancel_sales', 'يمكنه الغاء او حذف اصناف من المبيعات'], ['edit_wholesales', 'يمكنه تعديل مبيعات الجملة', 1],
       ['show_cost', 'يمكنه الاطلاع على تكاليف الأصناف'], ['sell_zero_stock', 'يمكنه بيع اصناف ليس لها رصيد'], ['sales_discount', 'يمكنه عمل خصم على المبيعات'],
       ['exchange', 'يمكنه اجراء عمليات تبادل']] },
-    { name: 'المشتريات', perms: [['edit_purchases', 'يمكنه تعديل فواتير الشراء', 1]] },
+    { name: 'المشتريات', perms: [['edit_purchases', 'يمكنه تعديل فواتير الشراء']] },
     { name: 'اخرى', perms: [['show_money_moves', 'يمكنه الاطلاع على حركة الحسابات النقدية والبنوك'], ['show_account_moves', 'يمكنه الاطلاع على حركة المصروفات والمقبوضات']] }
   ];
   const PERM_KEYS = ['change_item'].concat(...PERM_TABS.map((t) => t.perms.map((x) => x[0])));
