@@ -130,6 +130,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $law = "$(Invoke-Sql $Next "select ph.import_cost_points()")" | ConvertFrom-Json
   $rules = "$(Invoke-Sql $Next "select ph.import_sale_rules()")" | ConvertFrom-Json
   $cards = "$(Invoke-Sql $Next "select ph.import_card_extras()")" | ConvertFrom-Json
+  $cdisc = "$(Invoke-Sql $Next "select ph.import_customer_discounts()")" | ConvertFrom-Json
   $cashx = "$(Invoke-Sql $Next "select ph.import_cash_extras()")" | ConvertFrom-Json
   $flags = "$(Invoke-Sql $Next "select ph.import_item_flags()")" | ConvertFrom-Json
   $card = "$(Invoke-Sql $Next "select ph.import_item_card()")" | ConvertFrom-Json
@@ -148,6 +149,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $neg = "$(Invoke-Sql $Next "select ph.fix_negative_expiry_run(null, least(now(), timestamp '$dataAt' + interval '1 hour'), 'pharmafly')")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
+  Log ('خصم العملاء: {0} عميل على كارته «نسبة الخصم الممنوحة للعميل» ({1} نسبة غلط اتسابت)' -f $cdisc.with_discount, $cdisc.skipped)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
   Log ('النواقص: {0} صنف «نواقص عامة» و{1} «كل الشركات» و{2} في حقائب و{3} ليه حد طلب' -f $flags.reorder_general, $flags.reorder_visible, $flags.bags, $flags.min_stock)
   Log ('كارت الصنف: {0} ليه رف/درج، {1} ليه أقصى حد، {2} ليه حجم طلب، {3} ليه تنبيه صلاحية، {4} محظور بيعه، {5} ليه اسم قديم' -f $card.rack, $card.max_stock, $card.order_size, $card.expiry_alert, $card.sale_blocked, $card.name_old)

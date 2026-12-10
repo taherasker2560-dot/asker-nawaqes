@@ -18,7 +18,7 @@ function fakeBooks(){
       {id:2,legacy_id:'12',short:'BTA',name:'شركة بيتا للأدوية',phone:null,phones:[],active:true,unsettled:0,balance:0},
       {id:3,legacy_id:'13',short:'OLD',name:'مورد قديم',phone:null,phones:[],active:false,unsettled:0,balance:0}],
     customers:[
-      {id:7,legacy_id:'70',name:'عميل تجربة أحمد',phone:'201000000007',other_phones:[],area:'حي أول',address:'عنوان تجربة',terms:'',credit_limit:500,max_ticket:100,is_credit:true,is_delivery:false,active:true,balance:120},
+      {id:7,legacy_id:'70',name:'عميل تجربة أحمد',phone:'201000000007',other_phones:[],area:'حي أول',address:'عنوان تجربة',terms:'',credit_limit:500,max_ticket:100,discount_pct:5,is_credit:true,is_delivery:false,active:true,balance:120},
       {id:8,legacy_id:'80',name:'عميلة تجربة منى',phone:null,other_phones:[],area:'',address:'',terms:'',credit_limit:0,max_ticket:0,is_credit:true,is_delivery:true,active:true,balance:0},
       {id:9,legacy_id:'90',name:'توصيل تجربة',phone:'201000000009',other_phones:[],area:'',address:'برج 9',terms:'',credit_limit:0,max_ticket:0,is_credit:false,is_delivery:true,active:true,balance:0}]};
   const show=p=>String(p).replace(/^20(1[0125]\d{8})$/,'0$1');
@@ -51,7 +51,7 @@ function fakeBooks(){
     if(p==='/rpc/customer_card'){
       const c=cus(body.p_id);if(!c)return json(200,null);
       return json(200,{id:c.id,code:c.legacy_id,name:c.name,phones:[c.phone].concat(c.other_phones).filter(Boolean).map(show),area:c.area,address:c.address,terms:c.terms,
-        credit_limit:c.credit_limit,max_ticket:c.max_ticket,is_credit:c.is_credit,is_delivery:c.is_delivery,active:c.active,balance:c.balance});
+        credit_limit:c.credit_limit,max_ticket:c.max_ticket,discount_pct:c.discount_pct||0,is_credit:c.is_credit,is_delivery:c.is_delivery,active:c.active,balance:c.balance});
     }
     if(p==='/rpc/save_supplier'){
       const x=body.p;db.saves.push(x);
@@ -64,7 +64,7 @@ function fakeBooks(){
       const x=body.p;db.saves.push(x);
       let c=x.id?cus(x.id):null;if(!c){c={id:100+db.saves.length,legacy_id:null,active:true,balance:0,is_credit:!x.delivery,is_delivery:x.delivery};db.customers.push(c)}
       const dup=db.customers.find(o=>o!==c&&x.phones.some(n=>o.phone&&show(o.phone)===n));
-      Object.assign(c,{name:x.name,phone:x.phones[0]||null,other_phones:x.phones.slice(1),area:x.area,address:x.address,terms:x.terms,credit_limit:x.credit_limit,max_ticket:x.max_ticket});
+      Object.assign(c,{name:x.name,phone:x.phones[0]||null,other_phones:x.phones.slice(1),area:x.area,address:x.address,terms:x.terms,credit_limit:x.credit_limit,max_ticket:x.max_ticket});if('discount_pct' in x)c.discount_pct=x.discount_pct;
       return json(200,{id:c.id,name:c.name,warn:dup?'الرقم '+x.phones[0]+' متسجل كمان على «'+dup.name+'»':null});
     }
     if(p==='/rpc/card_set_active'){
@@ -225,12 +225,15 @@ function fakeBooks(){
     assert.equal(await val('credit_limit'),'500.00');assert.equal(await val('max_ticket'),'100.00');
     await page.click(inLayer('card','[data-f="max_ticket"]'));await page.keyboard.type('250');
     assert.equal(await val('max_ticket'),'250');
+    // «نسبة الخصم الممنوحة للعميل» (البيع الآجل بيتعمل بيها لوحده)
+    assert.equal(await val('discount_pct'),'5');
+    await page.fill(inLayer('card','[data-f="discount_pct"]'),'7.5');
     await page.fill(inLayer('card','[data-f="terms"]'),'يسدد أول كل شهر');
     assert.ok(await page.evaluate(()=>document.querySelector('.cd-layer [data-save]').getBoundingClientRect().bottom<=window.innerHeight),'«حفظ» باين من غير سكرول على 1366×768');
     await shot('agza-cards-customer-card-1366');
     await page.keyboard.press('F10');await noLayer('card');
     s=db.saves.at(-1);
-    assert.deepEqual([s.id,s.credit_limit,s.max_ticket,s.terms,s.delivery,s.phones],[7,500,250,'يسدد أول كل شهر',false,['01000000007']]);
+    assert.deepEqual([s.id,s.credit_limit,s.max_ticket,s.discount_pct,s.terms,s.delivery,s.phones],[7,500,250,7.5,'يسدد أول كل شهر',false,['01000000007']]);
 
     // «المديونية»: الرصيد وكشف الفترة، وتغيير التاريخ بيجيب من الدفتر
     await page.click('#cdRows tr:nth-child(1)');await page.click('[data-act="debt"]');await layer('statement');

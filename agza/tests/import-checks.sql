@@ -9,6 +9,8 @@ create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
+select tst.eq(ph.import_customer_discounts()::text, '{"skipped": 1, "with_discount": 1}', 'خصم العملاء: C1 بنسبته، وC3 (120%) اتساب');
+select tst.eq((select string_agg(legacy_id || ':' || discount_pct, ' ' order by legacy_id) from ph.customers), 'C1:7.50 C2:0.00 C3:0.00', 'نسبة الخصم على كارت العميل');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
@@ -225,6 +227,7 @@ select tst.fails($$select ph.import_history()$$, 'permission denied', 'النق�
 select tst.fails($$select ph.import_cash_history()$$, 'permission denied', 'ولا نقل الخزن');
 select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا قواعد البيع');
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
+select tst.fails($$select ph.import_customer_discounts()$$, 'permission denied', 'ولا خصم العملاء');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');
