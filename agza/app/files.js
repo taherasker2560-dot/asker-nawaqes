@@ -724,12 +724,12 @@
         .catch((e) => { my.busy = false; setOff('run', false); fail(e); });
     };
     // «استرجاع نسخة احتياطية» (فارما فلاي BackupRestore)، للمالك بس: النسخ اللي أجزا عملها وفاضلة في الأماكن، الأحدث الأول.
-    // الطلب بيروح للجهاز (watch-books.ps1 ← restore-books.ps1) والحالة بتتابع هنا كل 5 ثواني (الـ API بيقف ثواني وقت التبديل).
+    // الطلب بيروح للجهاز (watch-books.ps1 ← restore-books.ps1) والحالة بتتابع هنا كل 5 ثواني (الدفتر بيقف ثواني وقت التبديل بس).
     const restore = () => {
       say('');
       const w = popup('استرجاع نسخة احتياطية', '<p>اختار النسخة اللي الدفتر يرجع لها:</p>' +
         '<div class="sa-list fl-list fl-rlist" tabindex="0"><table><thead><tr><th>النسخة</th><th>الحجم</th><th>المكان</th></tr></thead><tbody></tbody></table></div>' +
-        '<p class="ag-muted fl-rnote">كل اللي اتسجل بعد وقت النسخة هيروح من الدفتر، والبرنامج بيقف دقيقة أو اتنين لحد ما الاسترجاع يخلص.</p>' +
+        '<p class="ag-muted fl-rnote">كل اللي اتسجل بعد وقت النسخة (ولحد ما الاسترجاع يخلص) هيروح من الدفتر. الاسترجاع بياخد كام دقيقة.</p>' +
         '<div class="fl-rstate"></div><p class="sa-err ag-err" role="alert"></p>' +
         '<div class="sa-acts"><button type="button" class="it-btn" data-go>استرجاع</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
       const R = { info: null, sel: 0, rt: 0 };
@@ -745,7 +745,7 @@
           '</td><td dir="ltr">' + esc(f.mb) + ' ميجا</td><td dir="ltr">' + esc(f.dirs) + '</td></tr>').join('') ||
           '<tr><td colspan="3" class="sc-empty">' + (R.info ? 'لسه مفيش نسخة اتعملت من أجزا: اعمل نسخة الأول' : 'بجيب النسخ…') + '</td></tr>';
         w.q('.fl-rstate').innerHTML =
-          (p ? '<p class="ag-wait">' + (p.state === 'شغال' ? 'يتم الان استرجاع قاعدة البيانات (نسخة <bdi dir="ltr">' + esc(fileAt(p.file)) + '</bdi>)… دقيقة أو اتنين'
+          (p ? '<p class="ag-wait">' + (p.state === 'شغال' ? 'يتم الان استرجاع قاعدة البيانات (نسخة <bdi dir="ltr">' + esc(fileAt(p.file)) + '</bdi>)… كام دقيقة'
             : 'اتطلب استرجاع نسخة <bdi dir="ltr">' + esc(fileAt(p.file)) + '</bdi>: هيبدأ في خلال دقيقتين') + '</p>' : '') +
           (d ? '<p class="' + (/^فشل/.test(d.result || '') ? 'ag-err' : 'ag-ok') + '">آخر استرجاع (' + when(d.done_at) + '): ' + ltr(d.result) + '</p>' : '');
         w.q('[data-go]').disabled = !!p || !list.length;
@@ -766,7 +766,7 @@
         const f = files()[R.sel];
         if (!f || my.busy || (R.info && R.info.pending)) return;
         ask('متأكد من استرجاع النسخة اللى اتعملت ' + ui.when(f.at) + '؟ كل اللى اتسجل بعدها هيروح من الدفتر', () =>
-          ask('البرنامج هيقف دقيقة أو اتنين لحد ما الاسترجاع يخلص. تكمل؟', () => {
+          ask('الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان. تكمل؟', () => {
             my.busy = true;
             rpc('request_restore', { p_file: f.file }).then(() => { my.busy = false; if (open()) { w.q('.fl-rlist').focus(); get(); } })
               .catch((e) => { my.busy = false; if (open()) w.q('.sa-err').textContent = e.message; });

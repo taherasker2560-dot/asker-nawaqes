@@ -76,7 +76,7 @@ function fakeBooks(){
     // الأحدث الأول، بالتاريخ والحجم والمكان
     assert.deepEqual(await rows(),['2026-12-04 10:00 | 1.5 ميجا | D:\\AgzaBackups','2026-12-03 10:00 | 1.4 ميجا | D:\\AgzaBackups، E:\\Copy']);
     assert.equal(await sel(),0);
-    assert.match(await page.textContent(P+' .fl-rnote'),/كل اللي اتسجل بعد وقت النسخة هيروح من الدفتر/);
+    assert.match(await page.textContent(P+' .fl-rnote'),/كل اللي اتسجل بعد وقت النسخة \(ولحد ما الاسترجاع يخلص\) هيروح من الدفتر/);
     assert.equal(await page.isDisabled(P+' [data-go]'),false);
     await shot('agza-restore-1366');
 
@@ -87,7 +87,7 @@ function fakeBooks(){
     await page.waitForSelector(Q);
     assert.match(await page.textContent(Q+' .sa-qtext'),/متأكد من استرجاع النسخة اللى اتعملت 2026-12-03 10:00؟ كل اللى اتسجل بعدها هيروح من الدفتر/);
     await page.click(Q+' [data-yes]');
-    await page.waitForFunction(s=>/البرنامج هيقف دقيقة أو اتنين/.test((document.querySelector(s)||{}).textContent||''),Q+' .sa-qtext');
+    await page.waitForFunction(s=>/الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان/.test((document.querySelector(s)||{}).textContent||''),Q+' .sa-qtext');
     assert.equal(db.asked,null,'لسه ماتطلبش');
     await page.click(Q+' [data-yes]');
     await waitState(/اتطلب استرجاع نسخة 2026-12-03 10:00: هيبدأ في خلال دقيقتين/);
