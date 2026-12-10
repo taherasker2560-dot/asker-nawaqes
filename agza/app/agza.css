@@ -1782,3 +1782,10 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .ld-stage { flex: 0 0 auto; min-height: 0; }
   .ld-list { flex-basis: auto; max-height: 170px; }
 }
+
+/* «انهاء الفترة المالية» (tools.js، 2026-12-10): الفترات بأرقامها، الشغالة بلون السيستم */
+.ep-now { margin: 0 0 8px; font-weight: 600; color: var(--ink); }
+.ep-list { overflow: auto; }
+.ep-list table { width: 100%; border-collapse: collapse; }
+.ep-list th, .ep-list td { white-space: nowrap; }
+.ep-list tr[data-open]:not(.on) td { color: var(--accent-ink); font-weight: 700; }

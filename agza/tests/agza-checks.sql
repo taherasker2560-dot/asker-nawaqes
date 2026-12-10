@@ -2801,3 +2801,39 @@ reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/save_label_design', 'rpc/label_design_default', 'rpc/delete_label_design') and keys = '{labeldesign}'), 3::bigint,
               'من بند «تصميم لواصق»');
 rollback;
+
+-- الدفعة 95: «انهاء الفترة المالية» زي فارما فلاي: الفترة الشغالة بتتقفل بأرقام «حساب المكسب والخسارة» وفترة جديدة بتبدأ بمخزون آخرها،
+--   ومفيش فترات = أول فترة من أول عملية. للمالك والمشرف بس
+begin;
+delete from ph.fiscal_periods;
+insert into ph.fiscal_periods (start_at, starting_stock) values (date_trunc('minute', now()) - interval '2 days', 100);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.ep', ph.end_fiscal_period()::text, false);
+select tst.eq(current_setting('tst.ep')::jsonb #>> '{closed,to}', (select current_setting('tst.ep')::jsonb ->> 'open_since'), 'الفترة اتقفلت دلوقتي والجديدة بدأت في نفس الدقيقة');
+select tst.eq((current_setting('tst.ep')::jsonb #>> '{closed,starting_stock}')::numeric, 100.00, 'مخزون أول الفترة زي ما كان');
+select tst.eq((select count(*) from jsonb_each(current_setting('tst.ep')::jsonb -> 'closed') e where e.value = 'null'::jsonb), 0::bigint,
+              'كل أرقام الفترة اتحسبت (المبيعات والمشتريات والمصروفات والمقبوضات والمخزون والدخل)');
+select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'open', x ->> 'to') from jsonb_array_elements(ph.fiscal_periods_list()) with ordinality a(x, n) where n = 1),
+              '2 / true', 'الفترة الجديدة فوق وشغالة');
+select tst.eq((ph.fiscal_periods_list() -> 0 ->> 'starting_stock')::numeric, (ph.fiscal_periods_list() -> 1 ->> 'ending_stock')::numeric,
+              'الجديدة بتبدأ بمخزون آخر اللي قبلها');
+select tst.eq((ph.fiscal_periods_list() -> 1 ->> 'days')::int, 2, 'الفترة اللي اتقفلت: يومين');
+select tst.fails($$select ph.end_fiscal_period()$$, 'لسه بادئة دلوقتي', 'مايتقفلش مرتين في نفس الدقيقة');
+select tst.eq((ph.fiscal_period_now() ->> 'time'), to_char(date_trunc('minute', now()) at time zone 'Africa/Cairo', 'HH24:MI'), '«حساب المكسب والخسارة» بيفتح من الفترة الجديدة');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.end_fiscal_period()$$, 'مش مسموح', 'الصيدلي مايقفلش الفترة');
+select tst.fails($$select ph.fiscal_periods_list()$$, 'مش مسموح', 'ولا يشوف الفترات');
+-- مفيش فترات خالص: أول فترة من أول عملية في الدفتر
+reset role;
+delete from ph.fiscal_periods;
+-- (لو أول عملية في الدفتر في نفس الدقيقة دي، الفترة مايتقفلش: الاختبار ده بيتخطى)
+select coalesce(to_char(x.t at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), 'none') as ep_first
+from (select nullif(date_trunc('minute', least((select min(s.at) from ph.sales s where s.status = 'posted'),
+        (select min(i.posted_at) from ph.purchase_invoices i where i.status = 'posted'))), date_trunc('minute', now())) as t) x \gset
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(case when :'ep_first' = 'none' then 'none' else ph.end_fiscal_period() #>> '{closed,from}' end, :'ep_first', 'مفيش فترات: أول فترة من أول عملية');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/fiscal_periods_list', 'rpc/end_fiscal_period') and keys = '{endperiod}'), 2::bigint, 'من بند «انهاء الفترة المالية»');
+rollback;

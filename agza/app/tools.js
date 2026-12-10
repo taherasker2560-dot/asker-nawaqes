@@ -2,6 +2,7 @@
    «مفكرة الأحوال» (قايمة «الموضوع»، اضافة / تعديل / مسح / خروج) · «مذكرات تقرير النواقص» (اضافة / تعديل / حذف / خروج)
    «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
    «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
+   «انهاء الفترة المالية» (2026-12-10: الفترات بأرقامها، والإنهاء بسؤالين فارما فلاي؛ ph.fiscal_periods_list / end_fiscal_period)
    الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
 (function () {
   'use strict';
@@ -373,6 +374,66 @@
     load(my, 'phone_list', {}, (r) => { my.kinds = r.kinds || []; my.list = r.people || []; draw(); });
   }
 
+  // ------------------------------------------------------------------ انهاء الفترة المالية (زي فارما فلاي EndOfPeriod)
+  // الفترات بأرقامها (الأحدث فوق، والشغالة «لسه شغالة»)، و«انهاء الفترة المالية» بسؤالين فارما فلاي. للمالك والمشرف.
+  function endPeriod(u) {
+    if (!/^(owner|manager)$/.test((u.session && u.session.role) || '')) {
+      ui = u; st = null;
+      u.openWindow('انهاء الفترة المالية', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمشرف</p></div>', 'endperiod-denied');
+      return;
+    }
+    const my = openScreen(u, 'endperiod', 'انهاء الفترة المالية',
+      '<div class="tl tl-period"><p class="ep-now" dir="auto"></p>' +
+      '<div class="sa-list tl-list ep-list" tabindex="0"><table><thead><tr><th>#</th><th>من</th><th>الى</th><th>صافى المبيعات</th><th>المشتريات</th><th>المصروفات</th>' +
+        '<th>المقبوضات</th><th>مخزون أول الفترة</th><th>مخزون آخر الفترة</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="fl-hint">الأرقام زي «حساب المكسب والخسارة» على قانون التكلفة (آخر شرا). بعد الإنهاء «حساب المكسب والخسارة» بيبدأ من الفترة الجديدة.</p>' +
+      '<div class="tl-acts">' + btn('end', 'انهاء الفترة المالية') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+    const dmy = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) + ' ' + s.slice(11, 16) : '');
+    const n = (v) => (v == null ? '—' : u.num(v));
+    const draw = () => {
+      const body = $q('.ep-list tbody');
+      if (!body) return;
+      const list = my.list || [];
+      my.sel = clamp(my.sel, 0, Math.max(0, list.length - 1));
+      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + (r.open ? ' data-open' : '') + '><td dir="ltr">' + esc(r.no) +
+        '</td><td dir="ltr">' + esc(dmy(r.from)) + '</td><td' + (r.open ? '>لسه شغالة' : ' dir="ltr">' + esc(dmy(r.to))) + '</td>' +
+        ['net_sales', 'purchases', 'expenses', 'revenues', 'starting_stock', 'ending_stock'].map((k) => '<td dir="ltr">' + (r.open && k !== 'starting_stock' ? '—' : esc(n(r[k]))) + '</td>').join('') +
+        '</tr>').join('') || '<tr><td colspan="9" class="sc-empty">' + (my.list ? 'مفيش فترات لسه: أول «انهاء» بيعمل أول فترة من أول عملية في الدفتر' : 'بجيب الفترات…') + '</td></tr>';
+      const open = list.filter((r) => r.open)[0];
+      $q('.ep-now').innerHTML = open ? 'الفترة المالية الحالية: من <b dir="ltr">' + esc(dmy(open.from)) + '</b> (' + esc(u.num(open.days)) + ' يوم)' : '';
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const run = () => {
+      if (my.busy) return;
+      my.busy = true;
+      setOff('end', true);
+      say('بقفل الفترة…');
+      rpc('end_fiscal_period', {}).then((r) => {
+        my.busy = false;
+        if (st !== my || !mine()) return;
+        setOff('end', false);
+        my.list = r.list || []; my.sel = 0; draw();
+        const c = r.closed || {};
+        say('اتقفلت الفترة من ' + dmy(c.from) + ' لـ ' + dmy(c.to) + ': صافى المبيعات ' + n(c.net_sales) + ' · المشتريات ' + n(c.purchases) + ' · المصروفات ' + n(c.expenses) +
+          ' · صافى الدخل ' + n(c.income) + '. والفترة الجديدة بدأت ' + dmy(r.open_since), 'ag-ok');
+      }).catch((e) => { my.busy = false; setOff('end', false); fail(e); });
+    };
+    const end = () => ask('متأكد من انهاء الفترة المالية الحالية؟', () => ask('انت على وشك البدء فى فترة مالية جديدة. تكمل؟', run));
+    my.home = () => { const b = $q('[data-act="end"]'); if (b && !my.pops.length) b.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') u.closeWindow(); else if (a === 'end') end(); return; }
+      const tr = e.target.closest('.ep-list tr[data-k]');
+      if (tr) { my.sel = Number(tr.getAttribute('data-k')); say(''); draw(); }
+    };
+    my.keys = (e) => moveSel(e, (my.list || []).length, draw);
+    wire(u);
+    draw();
+    my.home();
+    load(my, 'fiscal_periods_list', {}, (list) => { my.list = list || []; draw(); });
+  }
+
   function wire(u) {
     const my = st;
     // الضغطات على .tl بس: الشباك نفسه بيتفتح من جديد كل مرة، فالمستمع بيروح معاه
@@ -384,6 +445,7 @@
   window.AgzaScreens['reorder-notes'] = (u) => notes(u, 'reorder');
   window.AgzaScreens.tasks = tasks;
   window.AgzaScreens.phones = phones;
+  window.AgzaScreens.endperiod = endPeriod;
 
   document.addEventListener('keydown', (e) => {
     if (!ui || !mine() || e.isComposing) return;
