@@ -235,6 +235,12 @@ function fakeBooks(){
     assert.equal(await page.textContent(inLayer('statement','.cd-rtotal')),'عليه: 20.00 · له: 0.00');
     await shot('agza-cards-statement-1366');
     await page.keyboard.press('Escape');await noLayer('statement');
+    // «طباعة كشف حساب»: زرار واحد من القايمة بيفتح الكشف ويطبعه على طول
+    await page.evaluate(()=>{window.__printed=0;window.print=()=>{window.__printed+=1}});
+    await page.click('[data-act="stprint"]');await layer('statement');
+    await page.waitForFunction(()=>window.__printed===1);
+    assert.equal(await page.textContent(inLayer('statement','.cd-st b')),'120.00');
+    await page.keyboard.press('Escape');await noLayer('statement');
     // «تقرير كل المدينين»
     await page.click('[data-act="debtors"]');await layer('debtors');
     assert.equal(await page.textContent(inLayer('debtors','.cd-rn')),'Showing 2 out of 2');

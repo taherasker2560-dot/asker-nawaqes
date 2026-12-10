@@ -46,7 +46,7 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('debtors', 'تقرير كل المدينين') : '') +
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('debtors', 'تقرير كل المدينين') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
       '<div class="cd-tabs" role="tablist"><button type="button" role="tab" data-tab="on" class="on">العمليات الحالية</button>' +
@@ -351,6 +351,7 @@
       if (w === 'total') total(); else if (w === 'csv') csv(); else print();
     });
     L.set = (r, n) => { rows = r; o.n = n; draw(); };
+    L.print = print;
     draw();
     if (!o.top) L.q('.cd-rq').focus();
     return L;
@@ -395,7 +396,8 @@
 
   // ------------------------------------------------------------------ العميل: «المديونية» و«تقرير كل المدينين»
   const TYPES = { opening: 'رصيد أول', sale: 'فاتورة بيع', sale_return: 'مرتجع', payment: 'تحصيل', adjust: 'تعديل' };
-  function openStatement() {
+  // printNow: «طباعة كشف حساب» من القايمة = كشف الفترة بيتفتح ويطبع على طول (زي فارما فلاي، زرار واحد)
+  function openStatement(printNow) {
     const r = need();
     if (!r) return;
     const rows = (s) => [{ day: '', label: 'رصيد قبل الفترة', no: '', amount: null, after: s.opening }].concat(s.rows.map((x) => ({
@@ -414,6 +416,7 @@
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
+      if (printNow) L.print();
     }).catch(fail);
   }
   function openDebtors() {
@@ -434,6 +437,7 @@
     else if (a === 'del') remove();
     else if (a === 'options') openOptions();
     else if (a === 'debt') openStatement();
+    else if (a === 'stprint') openStatement(true);
     else if (a === 'debtors') openDebtors();
     else if (a === 'exit') ui.closeWindow();
   }
