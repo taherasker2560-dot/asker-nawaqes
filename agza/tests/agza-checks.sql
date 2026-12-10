@@ -2967,3 +2967,38 @@ select tst.eq(ph.exit_backup() ->> 'recent', 'true', 'نسخة خلصت من ش�
 select tst.fails($$select ph.save_settings(ph.settings_get() || '{"backup_on_exit": false}')$$, 'مش مسموح', 'الإعدادات للمالك بس');
 reset role;
 rollback;
+-- الدفعة 100: تاب «مكونات» في كارت الصنف بيتعدّل زي فارما فلاي: «اضافة» / «حذف» / «تحميل المكونات من صنف آخر» = القايمة كلها مرة واحدة
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (9100, 'DEMO BUNDLE', 1, 60), (9101, 'DEMO BOX TEN', 10, 50), (9102, 'DEMO LOOSE', 1, 5);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9101, "qty_units": 20}, {"item_id": 9102, "qty_units": "1.5"}]}') -> 0 ->> 'name',
+              'DEMO BOX TEN', 'الصيدلي بيحط المكونات، وبترجع بأسمائها');
+select tst.eq((select string_agg(item_id || '=' || qty_units, ' ' order by item_id) from ph.item_contents where master_item_id = 9100), '9101=20.0000 9102=1.5000',
+              'اتسجلت بالوحدات (العبوات × الأجزاء + الأجزاء)');
+select tst.eq(jsonb_array_length(ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9101, "qty_units": 10}]}')), 1, 'القايمة كلها بتتبدّل: «حذف» مكوّن');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9100, "qty_units": 1}]}')$$, 'مايبقاش مكوّن لنفسه', 'الصنف مش مكوّن لنفسه');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9101, "qty_units": 1}, {"item_id": 9101, "qty_units": 2}]}')$$, 'فيه مكوّن متكرر', 'المكوّن مرة واحدة');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9102, "qty_units": 0}]}')$$, 'كمية «DEMO LOOSE» مش مظبوطة', 'الكمية أكبر من صفر');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 99999999, "qty_units": 1}]}')$$, 'المكوّن رقم 1 مش موجود', 'المكوّن من الأصناف');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9101, "lines": [{"item_id": 9102, "qty_units": 1}]}')$$, 'مكوّن في «DEMO BUNDLE»', 'المكوّن مايبقاش له مكونات');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9102, "lines": [{"item_id": 9100, "qty_units": 1}]}')$$, '«DEMO BUNDLE» صنف له مكونات', 'والصنف اللي بمكونات مايبقاش مكوّن');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": []}')$$, 'مش مسموح', 'الكاشير مايعدّلش الأصناف');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.item_contents_set(jsonb_build_object('item_id', (select s.item_id from ph.v_stock s group by s.item_id having sum(s.qty_units) <> 0 order by 1 limit 1),
+                                                                   'lines', '[{"item_id": 9102, "qty_units": 1}]'::jsonb))$$,
+                 'الصنف ده عليه رصيد', 'الصنف اللي عليه رصيد مايبقاش له مكونات (زي اسم المربع: «ليس له رصيد»)');
+select tst.eq(ph.item_contents_set('{"item_id": 9100, "lines": []}'), '[]'::jsonb, 'القايمة فاضية = رجع صنف عادي');
+reset role;
+select tst.eq((select count(*) from ph.item_contents where master_item_id = 9100), 0::bigint, 'ومفيش مكونات عليه');
+select tst.eq((select keys from ph.menu_rpcs where path = 'rpc/item_contents_set'), '{items}'::text[], 'من قايمة الأصناف');
+update ph.staff set perms = '{"change_item": false}' where user_id = '00000000-0000-0000-0000-0000000000b1';
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('request.method', 'POST', false);
+select set_config('request.path', '/rpc/item_contents_set', false);
+select tst.fails($$select ph.menu_gate()$$, 'لا تمكنك من اجراء اى تعديلات على الاصناف', 'من غير «يمكنه تعديل الاصناف»: مايعدّلش المكونات');
+select set_config('request.path', '/item_contents', false);
+select tst.fails($$select ph.menu_gate()$$, 'لا تمكنك من اجراء اى تعديلات على الاصناف', 'ولا يكتب على الجدول على طول');
+select set_config('request.path', '', false);
+rollback;

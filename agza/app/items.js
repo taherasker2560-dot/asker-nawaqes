@@ -574,14 +574,157 @@
       });
     }).catch(function (e) { cmsg(err(e), true); });
   }
+  // ------------------------------------------------------------------ تاب «مكونات [F5]» زي فارما فلاي (ItemData + شباك «اضافة مكونات»)
+  // «صنف (ليس له رصيد) وله مكونات تخصم مع كل عملية بيع»: «اضافة» (اسم الصنف، العبوات، الأجزاء)، «حذف» («متأكد من حذف هذا المكون؟»)،
+  // و«تحميل المكونات من صنف آخر». كل تغيير بيتحفظ على طول (ph.item_contents_set) والبيع بيطلّع المكونات من أقرب صلاحية.
+  // الصنف اللي عليه رصيد مايبقاش له مكونات (رصيده كان هيفضل واقف)
+  var HAS_STOCK = 'الصنف ده عليه رصيد: الصنف اللي له مكونات مالوش رصيد (المكونات هي اللي بتتخصم مع كل عملية بيع)';
+  function partQty(p) {
+    var n = Math.max(1, Number(p.parts) || 1), q = Number(p.qty_units) || 0, packs = Math.floor(q / n + 1e-9);
+    return { packs: packs, units: Math.round((q - packs * n) * 10000) / 10000 };
+  }
   function renderParts() {
     var c = st.card, box = c.wrap.querySelector('#itParts');
-    if (!c.parts.length) {
-      box.innerHTML = '<p class="ag-muted">صنف عادي: ماله مكونات.</p>';
-    } else {
-      box.innerHTML = '<p class="ag-muted">الصنف ده بيتعمل من المكونات دي (الكمية بالوحدات)، والتعديل لسه.</p><table class="ag-table"><thead><tr><th>الكود</th><th>المكوّن</th><th>الكمية</th></tr></thead><tbody>' +
-        c.parts.map(function (p) { return '<tr><td dir="ltr">' + esc(p.item_id) + '</td><td>' + esc(p.name || '') + '</td><td>' + esc(ui.num(p.qty_units)) + '</td></tr>'; }).join('') + '</tbody></table>';
+    if (!box) return;
+    var on = c.parts.length > 0 || !!c.partsOn, edit = canEdit() && !!c.id;
+    c.psel = Math.min(Math.max(0, c.psel || 0), Math.max(0, c.parts.length - 1));
+    box.innerHTML = '<label class="it-chk it-container"><input type="checkbox" id="itContainer"' + (on ? ' checked' : '') + (edit ? '' : ' disabled') + '> صنف (ليس له رصيد) وله مكونات تخصم مع كل عملية بيع</label>' +
+      (!c.id ? '<p class="ag-muted">احفظ الصنف الأول (F10) وبعدين حط مكوناته</p>' : !canEdit() ? '<p class="ag-muted">' + NOEDIT + '</p>' : '') +
+      (on ? '<div class="it-gridwrap it-parts"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>العبوات</th><th>الأجزاء</th></tr></thead><tbody>' +
+        (c.parts.length ? c.parts.map(function (p, i) {
+          var q = partQty(p);
+          return '<tr data-pi="' + i + '"' + (i === c.psel ? ' class="sel"' : '') + '><td>' + esc(p.item_id) + '</td><td><span dir="auto">' + esc(p.name || '') + '</span></td><td>' + esc(ui.num(q.packs)) + '</td><td>' + esc(ui.num(q.units)) + '</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="sc-empty">مفيش مكونات لسه: «اضافة»</td></tr>') + '</tbody></table></div>' +
+        '<div class="it-ops"><button type="button" class="it-btn" data-c="partadd"' + (edit ? '' : ' disabled') + '>اضافة</button>' +
+          '<button type="button" class="it-btn" data-c="partdel"' + (edit && c.parts.length ? '' : ' disabled') + '>حذف</button>' +
+          '<button type="button" class="it-btn it-soft" data-c="partload"' + (edit ? '' : ' disabled') + '>تحميل المكونات من صنف آخر</button></div>' : '');
+  }
+  // القايمة كلها للدفتر مرة واحدة. keepOn: المربع يفضل متعلّم بعد حذف آخر مكوّن
+  function setParts(lines, done, keepOn, after) {
+    var c = st.card;
+    if (!c || !c.id || c.pbusy) return;
+    c.pbusy = true; cmsg('بيحفظ المكونات…');
+    ui.call('/rpc/item_contents_set', { method: 'POST', body: { p: { item_id: Number(c.id), lines: lines.map(function (p) { return { item_id: Number(p.item_id), qty_units: Number(p.qty_units) }; }) } } })
+      .then(function (r) {
+        c.pbusy = false;
+        if (st.card !== c) return;
+        c.parts = r || []; c.partsOn = !!keepOn;
+        renderParts(); cmsg(done);
+        if (after) after();
+      }).catch(function (e) { c.pbusy = false; if (st.card === c) cmsg(err(e), true); });
+  }
+  function containerToggle(box) {
+    var c = st.card;
+    if (!c) return;
+    if (box.checked) {
+      if (c.onhand) { box.checked = false; cmsg(HAS_STOCK, true); return; }
+      c.partsOn = true; renderParts(); cmsg('حط مكونات الصنف: «اضافة» أو «تحميل المكونات من صنف آخر»');
+      return;
     }
+    if (!c.parts.length) { c.partsOn = false; renderParts(); cmsg(''); return; }
+    box.checked = true;
+    askCard('متأكد من حذف كل المكونات؟ الصنف هيرجع صنف عادي ليه رصيد', function () { setParts([], 'المكونات اتحذفت: الصنف رجع صنف عادي', false); });
+  }
+  // البحث عن صنف جوه الشباك: الاسم أو الكود أو الباركود (نفس بحث القايمة)، الأسهم تختار وEnter أو الضغطة تاخده
+  function itemPicker(sub, onPick) {
+    var q = function (x) { return sub.querySelector(x); }, rows = [], sel = 0, seq = 0, timer = 0;
+    var input = q('#ipName'), body = q('.it-ipres tbody');
+    var draw = function () {
+      body.innerHTML = rows.length ? rows.slice(0, 40).map(function (r, i) {
+        return '<tr data-ri="' + i + '"' + (i === sel ? ' class="sel"' : '') + '><td>' + esc(r.id) + '</td><td>' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span></td></tr>';
+      }).join('') : '<tr><td colspan="2" class="sc-empty">' + (input.value.trim() ? 'مفيش صنف بالاسم ده' : 'اكتب حروف من اسم الصنف') + '</td></tr>';
+      var on = body.querySelector('tr.sel'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    var find = function () {
+      var t = input.value.trim(), my = ++seq;
+      if (!t) { rows = []; draw(); return; }
+      fetchRows(t).then(function (r) { if (my !== seq || !sub.parentNode) return; rows = r || []; sel = 0; draw(); }).catch(function () { /* البحث الجاي */ });
+    };
+    var take = function (i) { var r = rows[i]; if (r) onPick(r); };
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(find, 220); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) { sel = Math.min(Math.max(0, sel + (e.key === 'ArrowDown' ? 1 : -1)), Math.min(rows.length, 40) - 1); draw(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (rows.length && input.value.trim()) take(sel); else find(); }
+    });
+    body.addEventListener('click', function (e) { var tr = e.target.closest('tr[data-ri]'); if (tr) take(Number(tr.getAttribute('data-ri'))); });
+    q('[data-ip="find"]').addEventListener('click', function () { find(); input.focus(); });
+    draw(); input.focus();
+  }
+  var PICK_HTML = '<label class="it-f">اسم الصنف<span class="it-row it-iprow"><input id="ipName" dir="auto" autocomplete="off" placeholder="الاسم أو الكود أو الباركود">' +
+    '<button type="button" class="it-btn it-soft" data-ip="find" aria-label="بحث">..</button></span></label>' +
+    '<div class="it-gridwrap it-ipres"><table class="it-grid"><tbody></tbody></table></div>';
+  // شباك «اضافة مكونات» زي فارما فلاي: اسم الصنف، العبوات، الأجزاء، «اضافة» / «خروج»
+  function partAdd() {
+    var c = st.card;
+    if (!c || !c.id) return;
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    if (!c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
+    var sub = subWin('اضافة مكونات', true), pickd = null;
+    var q = function (x) { return sub.querySelector(x); };
+    sub.querySelector('.it-card > p.ag-muted').outerHTML = PICK_HTML +
+      '<p class="it-ippicked ag-muted">اختار الصنف من القايمة</p>' +
+      '<div class="it-row"><label class="it-f">العبوات<input id="ipPacks" class="it-num" inputmode="decimal" dir="ltr" value="0" autocomplete="off"></label>' +
+      '<label class="it-f">الأجزاء<input id="ipUnits" class="it-num" inputmode="decimal" dir="ltr" value="0" autocomplete="off"></label></div>' +
+      '<p id="ipMsg" class="it-msg" role="status"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-ip="add">اضافة</button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-ip="exit">خروج</button></div>';
+    var say = function (t, bad) { q('#ipMsg').textContent = t || ''; q('#ipMsg').className = 'it-msg' + (bad ? ' ag-err' : ''); };
+    var close = function () { if (sub.parentNode) sub.parentNode.removeChild(sub); };
+    itemPicker(sub, function (r) {
+      if (Number(r.id) === Number(c.id)) { say('الصنف مايبقاش مكوّن لنفسه', true); return; }
+      pickd = r;
+      q('.it-ippicked').innerHTML = 'المكوّن: <b dir="auto">' + esc(r.name_en) + '</b> <small class="ag-muted">(الكود ' + esc(r.id) + ' · ' + esc(Number(r.pack_parts) > 1 ? r.pack_parts + ' جزء في العبوة' : 'العبوة من غير أجزاء') + ')</small>';
+      q('.it-ippicked').classList.remove('ag-muted');
+      var had = c.parts.filter(function (p) { return Number(p.item_id) === Number(r.id); })[0];
+      if (had) { var hq = partQty(had); q('#ipPacks').value = hq.packs; q('#ipUnits').value = hq.units; say('الصنف ده مكوّن خلاص: الكمية الجديدة هتتكتب مكان القديمة'); } else say('');
+      q('#ipUnits').disabled = !(Number(r.pack_parts) > 1);
+      if (q('#ipUnits').disabled) q('#ipUnits').value = 0;
+      q('#ipPacks').focus(); q('#ipPacks').select();
+    });
+    var add = function () {
+      if (!pickd) { say('اختار الصنف الأول', true); q('#ipName').focus(); return; }
+      var n = Math.max(1, Number(pickd.pack_parts) || 1), packs = parseNum(q('#ipPacks').value) || 0, units = parseNum(q('#ipUnits').value) || 0;
+      if (packs < 0 || units < 0) { say('الكمية مش مظبوطة', true); return; }
+      var total = Math.round((packs * n + units) * 10000) / 10000;
+      if (!(total > 0)) { say('اكتب العبوات أو الأجزاء', true); q('#ipPacks').focus(); q('#ipPacks').select(); return; }
+      var lines = c.parts.filter(function (p) { return Number(p.item_id) !== Number(pickd.id); }).concat([{ item_id: pickd.id, qty_units: total }]);
+      setParts(lines, '«' + pickd.name_en + '» اتضاف للمكونات', true, close);
+    };
+    sub.addEventListener('click', function (e) { var b = e.target.closest('[data-ip]'); if (!b) return; var k = b.getAttribute('data-ip'); if (k === 'add') add(); else if (k === 'exit') close(); });
+    sub.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.target.id === 'ipPacks' || e.target.id === 'ipUnits')) { e.preventDefault(); add(); } });
+  }
+  function partDel() {
+    var c = st.card, p = c && c.parts[c.psel || 0];
+    if (!p) { if (c) cmsg('اختار المكوّن من الجدول الأول', true); return; }
+    askCard('متأكد من حذف هذا المكون؟ (' + (p.name || p.item_id) + ')', function () {
+      setParts(c.parts.filter(function (x) { return x !== p; }), 'المكوّن «' + (p.name || p.item_id) + '» اتحذف', true);
+    });
+  }
+  // «تحميل المكونات من صنف آخر»: مكونات الصنف التاني بكمياتها مكان اللي هنا
+  function partLoad() {
+    var c = st.card;
+    if (!c || !c.id) return;
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    if (!c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
+    var sub = subWin('تحميل المكونات من صنف آخر', true), busy = false;
+    var q = function (x) { return sub.querySelector(x); };
+    sub.querySelector('.it-card > p.ag-muted').outerHTML = PICK_HTML + '<p id="ipMsg" class="it-msg" role="status"></p>' +
+      '<div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-ip="exit">خروج</button></div>';
+    var say = function (t, bad) { q('#ipMsg').textContent = t || ''; q('#ipMsg').className = 'it-msg' + (bad ? ' ag-err' : ''); };
+    var close = function () { if (sub.parentNode) sub.parentNode.removeChild(sub); };
+    sub.addEventListener('click', function (e) { if (e.target.closest('[data-ip="exit"]')) close(); });
+    itemPicker(sub, function (r) {
+      if (busy) return;
+      if (Number(r.id) === Number(c.id)) { say('اختار صنف تاني', true); return; }
+      busy = true; say('بيجيب مكونات «' + r.name_en + '»…');
+      ui.call('/item_contents?master_item_id=eq.' + Number(r.id) + '&select=item_id,qty_units').then(function (lines) {
+        busy = false;
+        if (!sub.parentNode || st.card !== c) return;
+        if (!lines || !lines.length) { say('الصنف الذى قمت باختياره ليس له مكونات', true); return; }
+        var go = function () { setParts(lines, 'اتحمّل ' + lines.length + ' مكوّن من «' + r.name_en + '»', true); };
+        close();
+        if (c.parts.length) askCard('المكونات اللي هنا هتتبدل بمكونات «' + r.name_en + '» (' + lines.length + '). تكمل؟', go); else go();
+      }).catch(function (e) { busy = false; if (sub.parentNode) say(err(e), true); });
+    });
   }
   function showTab(i) {
     var c = st.card; c.tab = i;
@@ -700,9 +843,9 @@
         }).catch(function () { /* بيفضل «تلقائي» */ });
       }
       if (c.parts.length) {
-        ui.call('/items?select=id,name_en&id=in.(' + c.parts.map(function (p) { return Number(p.item_id); }).join(',') + ')').then(function (ns) {
-          var m = {}; (ns || []).forEach(function (n) { m[n.id] = n.name_en; });
-          c.parts.forEach(function (p) { p.name = m[p.item_id]; }); if (st.card === c) renderParts();
+        ui.call('/items?select=id,name_en,pack_parts&id=in.(' + c.parts.map(function (p) { return Number(p.item_id); }).join(',') + ')').then(function (ns) {
+          var m = {}; (ns || []).forEach(function (n) { m[n.id] = n; });
+          c.parts.forEach(function (p) { var n = m[p.item_id]; if (n) { p.name = n.name_en; p.parts = n.pack_parts; } }); if (st.card === c) renderParts();
         }).catch(function () { /* الأسماء مش ضرورية */ });
       }
     }).catch(function (e) { closeCard(); msg(err(e), true); });
@@ -1084,6 +1227,7 @@
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
     else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
+    else if (k === 'partadd') partAdd(); else if (k === 'partdel') partDel(); else if (k === 'partload') partLoad();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
@@ -1110,6 +1254,13 @@
     b.addEventListener('dblclick', onDblClick);
     b.querySelector('#itOld').addEventListener('change', function (e) { st.old = e.target.checked; if (st.q) search(st.q); });
     u.win().addEventListener('click', function (e) { if (e.target.closest('.it-cardwrap')) onCardClick(e); });
+    u.win().addEventListener('click', function (e) {
+      var tr = e.target.closest('#itParts tr[data-pi]');
+      if (!tr || !st.card) return;
+      st.card.psel = Number(tr.getAttribute('data-pi'));
+      Array.prototype.forEach.call(tr.parentNode.children, function (x) { x.classList.toggle('sel', x === tr); });
+    });
+    u.win().addEventListener('change', function (e) { if (e.target.id === 'itContainer') containerToggle(e.target); });
     u.win().addEventListener('change', function (e) { if (e.target.closest('.it-cardwrap')) onCardChange(e); });
     u.win().addEventListener('input', function (e) {
       var k = e.target.getAttribute && e.target.getAttribute('data-f');
