@@ -1811,3 +1811,13 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .adm-xl-sum b { color: var(--accent-ink); }
 .adm-xl tr.adm-exists td { color: var(--muted); }
 .adm-xl tr.adm-bad td:last-child { color: var(--bad); }
+/* الدفعة 100: تاب «مكونات [F5]» في كارت الصنف وشباك «اضافة مكونات» زي فارما فلاي */
+.it-container { margin-bottom: 10px; font-weight: 600; }
+.it-parts { max-height: 34vh; }
+.it-parts :is(td, th):nth-child(3), .it-parts :is(td, th):nth-child(4) { text-align: right; }
+.it-iprow { display: flex; gap: 8px; align-items: stretch; }
+.it-iprow input { flex: 1; min-width: 0; }
+.it-iprow .it-btn { min-width: 52px; }
+.it-ipres { max-height: min(34vh, 260px); margin: 8px 0; }
+.it-ipres tbody tr { cursor: pointer; }
+.it-ippicked { margin: 6px 0 4px; }

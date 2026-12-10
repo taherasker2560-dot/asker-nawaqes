@@ -103,6 +103,9 @@ function fakeBooks(){
         const del=db.bars.filter(x=>x.item_id===iid&&gone.includes(x.barcode));db.bars=db.bars.filter(x=>!del.includes(x));
         db.writes.push({op:'DELETE barcodes',gone});return json(200,del)}
     }
+    if(p==='/rpc/item_contents_set'){db.partSets=(db.partSets||[]).concat([body.p]);const mid=body.p.item_id;
+      db.contents=db.contents.filter(c=>c.master_item_id!==mid).concat(body.p.lines.map(l=>({master_item_id:mid,item_id:l.item_id,qty_units:l.qty_units})));
+      return json(200,db.contents.filter(c=>c.master_item_id===mid).sort((a,b)=>a.item_id-b.item_id).map(c=>{const i=db.items.find(x=>x.id===c.item_id);return {item_id:c.item_id,qty_units:c.qty_units,name:i.name_en,parts:i.pack_parts}}))}
     if(p==='/item_contents')return json(200,db.contents.filter(c=>c.master_item_id===Number(sp.get('master_item_id').slice(3))));
     if(p==='/v_item_card'){let mv=db.moves.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).sort((a,b)=>b.at.localeCompare(a.at));
       const dt=/^in\.\((.*)\)$/.exec(sp.get('doc_type')||'');if(dt)mv=mv.filter(x=>dt[1].split(',').includes(x.doc_type));
@@ -450,9 +453,11 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.deepEqual(db.sciCalls.at(-1),{p_sci:1002,p_item:'101',p_remove:true});
     await page.keyboard.press('Escape');assert.equal(await page.isVisible('.it-sci'),false);assert.equal(await page.isVisible('.it-card [data-f="name_en"]'),true);
 
-    // التاب الرابع: المكونات (الصنف ده عادي)
+    // التاب الرابع: المكونات (الصنف ده عادي وعليه رصيد): «صنف (ليس له رصيد) وله مكونات…» مايتعلّمش
     await page.keyboard.press('F5');
-    assert.match(await page.textContent('#itParts'),/ماله مكونات/);
+    assert.equal(await page.isChecked('#itContainer'),false);assert.equal(await page.isVisible('[data-c="partadd"]'),false);
+    await page.click('#itContainer');
+    assert.equal(await page.isChecked('#itContainer'),false);assert.match(await page.textContent('#itCardMsg'),/الصنف ده عليه رصيد/);
 
     // الخروج بعد الحفظ من غير سؤال، والقايمة بترجع بالسعر الجديد
     await page.keyboard.press('Escape');
@@ -528,7 +533,39 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('F4');assert.equal(await page.isChecked('[data-f="track_stock_off"]'),true,'خدمة من غير مخزون');
     await page.keyboard.press('F5');
     await page.waitForFunction(()=>/DEMOCOLD 500MG 20TAB/.test(document.getElementById('itParts').textContent));
-    assert.match(await page.textContent('#itParts'),/3/);
+    assert.equal(await page.isChecked('#itContainer'),true,'«صنف (ليس له رصيد) وله مكونات تخصم مع كل عملية بيع»');
+    // 3 وحدات من صنف عبوته جزئين = عبوة وجزء
+    assert.deepEqual(await page.$$eval('#itParts tbody tr td',t=>t.map(x=>x.textContent)),['101','DEMOCOLD 500MG 20TAB','1','1']);
+    // «اضافة» = شباك «اضافة مكونات»: اسم الصنف (بحث)، العبوات، الأجزاء
+    await page.click('[data-c="partadd"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','syrup');await page.waitForSelector('.it-ipres tr[data-ri]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/DEMOCOLD SYRUP 120ML/.test(document.querySelector('.it-ippicked').textContent));
+    assert.equal(await page.isDisabled('#ipUnits'),true,'الصنف من غير أجزاء: العبوات بس');
+    assert.equal(await page.evaluate(()=>document.activeElement&&document.activeElement.id),'ipPacks');
+    await page.keyboard.type('2');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-parts-add-1366.png')});
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});
+    assert.deepEqual(db.partSets.at(-1),{item_id:105,lines:[{item_id:101,qty_units:3},{item_id:102,qty_units:2}]},'القايمة كلها للدفتر');
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tbody tr[data-pi]').length===2);
+    assert.match(await page.textContent('#itCardMsg'),/اتضاف للمكونات/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-parts-1366.png')});
+    // «حذف» المكوّن المختار بسؤال فارما فلاي
+    await page.click('#itParts tr[data-pi="1"]');await page.click('[data-c="partdel"]');
+    await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف هذا المكون؟/);
+    await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tbody tr[data-pi]').length===1);
+    assert.deepEqual(db.partSets.at(-1).lines,[{item_id:101,qty_units:3}]);
+    // «تحميل المكونات من صنف آخر»: صنف من غير مكونات
+    await page.click('[data-c="partload"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','zinc');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/الصنف الذى قمت باختياره ليس له مكونات/.test(document.getElementById('ipMsg').textContent));
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-sub',{state:'detached'});
+    // شيل المربع وعليه مكونات: سؤال، و«لا» مابيمسحش حاجة
+    const sets=db.partSets.length;
+    await page.click('#itContainer');await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف كل المكونات؟/);
+    await page.click('.it-ask [data-ask="no"]');
+    assert.equal(await page.isChecked('#itContainer'),true);assert.equal(db.partSets.length,sets);
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // حذف F5 زي فارما فلاي: الصنف اللي اتباع مابيتلغيش («لا يمكن الغائه حيث تم استخدامه فى المبيعات»)؛ اللي مالوش حركة بيسأل
@@ -669,9 +706,20 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'حركة الصنف: مفيش سحب للجنب: '+sw);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-moves-412.png')});
     await page.keyboard.press('Escape');
+    // تاب «مكونات» وشباك «اضافة مكونات» على الموبايل
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
+    await find('demopack','105');
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
+    await page.keyboard.press('F5');await page.waitForSelector('#itParts tr[data-pi]');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'المكونات: مفيش سحب للجنب: '+sw);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-parts-412.png')});
+    await page.click('[data-c="partadd"]');await page.fill('#ipName','democold');await page.waitForSelector('.it-ipres tr[data-ri]');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'اضافة مكونات: مفيش سحب للجنب: '+sw);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-parts-add-412.png')});
+    await page.keyboard.press('Escape');
 
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts, delete');
+    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), delete');
   }catch(e){console.error('FAIL: agza items\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();
