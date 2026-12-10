@@ -3,6 +3,7 @@
 --   (صافى المبيعات، المشتريات، المصروفات، المقبوضات، المخزون أول وآخر الفترة على قانون التكلفة، نفس «حساب المكسب والخسارة»)
 --   وفترة جديدة بتبدأ دلوقتي بمخزون آخر اللي قبلها. «حساب المكسب والخسارة» بيفتح بعدها من أول الفترة الجديدة.
 --   مفيش فترات خالص = أول فترة من أول عملية في الدفتر (فارما فلاي: أقدم فاتورة مشتريات أو بيع) لحد دلوقتي.
+--   وزي فارما فلاي «نسخة كاملة» معاها: بيطلب نسخة احتياطية (ph.request_refresh('backup')، الشباك اللي بيعمل النسخ بياخدها).
 --   للمالك والمشرف.
 -- الرجوع: drop function ph.fiscal_periods_list(), ph.end_fiscal_period();
 --   delete from ph.menu_rpcs where path in ('rpc/fiscal_periods_list', 'rpc/end_fiscal_period').
@@ -56,12 +57,13 @@ begin
     revenues = round((v_p #>> '{revenues,total}')::numeric, 2)
   where x.id = f.id returning * into f;
   insert into ph.fiscal_periods (start_at, starting_stock) values (v_now, f.ending_stock);
+  perform ph.request_refresh('backup');
 
   return jsonb_build_object(
     'closed', jsonb_build_object('from', to_char(f.start_at at time zone v_tz, 'YYYY-MM-DD HH24:MI'), 'to', to_char(f.end_at at time zone v_tz, 'YYYY-MM-DD HH24:MI'),
                                  'net_sales', f.net_sales, 'purchases', f.purchases, 'expenses', f.expenses, 'revenues', f.revenues,
                                  'starting_stock', f.starting_stock, 'ending_stock', f.ending_stock, 'income', round((v_p ->> 'income')::numeric, 2)),
-    'open_since', to_char(v_now at time zone v_tz, 'YYYY-MM-DD HH24:MI'),
+    'open_since', to_char(v_now at time zone v_tz, 'YYYY-MM-DD HH24:MI'), 'backup', true,
     'list', ph.fiscal_periods_list());
 end $$;
 

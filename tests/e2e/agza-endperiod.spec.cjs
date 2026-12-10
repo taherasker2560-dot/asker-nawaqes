@@ -34,7 +34,7 @@ function fakeBooks(){
       const o=db.periods[0];Object.assign(o,{to:'2026-12-10 18:30',open:false,ending_stock:52000,net_sales:123456.5,purchases:98000,expenses:4500,revenues:300});
       db.periods.unshift({no:3,from:'2026-12-10 18:30',to:null,open:true,days:0,starting_stock:52000,ending_stock:null,net_sales:null,purchases:null,expenses:null,revenues:null});
       return json(200,{closed:{from:o.from,to:o.to,net_sales:o.net_sales,purchases:o.purchases,expenses:o.expenses,revenues:o.revenues,starting_stock:o.starting_stock,ending_stock:o.ending_stock,income:23256.5},
-        open_since:'2026-12-10 18:30',list:clone(db.periods)});
+        open_since:'2026-12-10 18:30',backup:true,list:clone(db.periods)});
     }
     return json(404,{message:'not here: '+p});
   }
@@ -77,7 +77,7 @@ function fakeBooks(){
     await ask(/^انت على وشك البدء فى فترة مالية جديدة\. تكمل؟$/);await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>/اتقفلت الفترة/.test((document.querySelector('#tlMsg')||{}).textContent||''));
     assert.equal(db.ends,1);
-    assert.equal(await page.textContent(W+' #tlMsg'),'اتقفلت الفترة من 01/11/2026 09:00 لـ 10/12/2026 18:30: صافى المبيعات 123,456.5 · المشتريات 98,000 · المصروفات 4,500 · صافى الدخل 23,256.5. والفترة الجديدة بدأت 10/12/2026 18:30');
+    assert.equal(await page.textContent(W+' #tlMsg'),'اتقفلت الفترة من 01/11/2026 09:00 لـ 10/12/2026 18:30: صافى المبيعات 123,456.5 · المشتريات 98,000 · المصروفات 4,500 · صافى الدخل 23,256.5. والفترة الجديدة بدأت 10/12/2026 18:30، واتطلبت نسخة احتياطية كاملة');
     assert.deepEqual((await rows()).slice(0,2),['3 | 10/12/2026 18:30 | لسه شغالة | — | — | — | — | 52,000 | —',
       '2 | 01/11/2026 09:00 | 10/12/2026 18:30 | 123,456.5 | 98,000 | 4,500 | 300 | 50,000 | 52,000']);
     assert.equal(await page.textContent(W+' .ep-now'),'الفترة المالية الحالية: من 10/12/2026 18:30 (0 يوم)');

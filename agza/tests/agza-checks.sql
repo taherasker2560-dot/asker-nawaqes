@@ -2819,6 +2819,7 @@ select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'open', x ->> 'to') fro
 select tst.eq((ph.fiscal_periods_list() -> 0 ->> 'starting_stock')::numeric, (ph.fiscal_periods_list() -> 1 ->> 'ending_stock')::numeric,
               'الجديدة بتبدأ بمخزون آخر اللي قبلها');
 select tst.eq((ph.fiscal_periods_list() -> 1 ->> 'days')::int, 2, 'الفترة اللي اتقفلت: يومين');
+select tst.eq((select count(*) from ph.refresh_requests q where q.kind = 'backup' and q.done_at is null) >= 1, true, 'وطلبت نسخة احتياطية كاملة زي فارما فلاي');
 select tst.fails($$select ph.end_fiscal_period()$$, 'لسه بادئة دلوقتي', 'مايتقفلش مرتين في نفس الدقيقة');
 select tst.eq((ph.fiscal_period_now() ->> 'time'), to_char(date_trunc('minute', now()) at time zone 'Africa/Cairo', 'HH24:MI'), '«حساب المكسب والخسارة» بيفتح من الفترة الجديدة');
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');

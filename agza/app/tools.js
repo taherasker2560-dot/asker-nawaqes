@@ -416,7 +416,7 @@
         my.list = r.list || []; my.sel = 0; draw();
         const c = r.closed || {};
         say('اتقفلت الفترة من ' + dmy(c.from) + ' لـ ' + dmy(c.to) + ': صافى المبيعات ' + n(c.net_sales) + ' · المشتريات ' + n(c.purchases) + ' · المصروفات ' + n(c.expenses) +
-          ' · صافى الدخل ' + n(c.income) + '. والفترة الجديدة بدأت ' + dmy(r.open_since), 'ag-ok');
+          ' · صافى الدخل ' + n(c.income) + '. والفترة الجديدة بدأت ' + dmy(r.open_since) + (r.backup ? '، واتطلبت نسخة احتياطية كاملة' : ''), 'ag-ok');
       }).catch((e) => { my.busy = false; setOff('end', false); fail(e); });
     };
     const end = () => ask('متأكد من انهاء الفترة المالية الحالية؟', () => ask('انت على وشك البدء فى فترة مالية جديدة. تكمل؟', run));
