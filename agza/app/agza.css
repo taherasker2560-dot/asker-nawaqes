@@ -1782,3 +1782,23 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .ld-stage { flex: 0 0 auto; min-height: 0; }
   .ld-list { flex-basis: auto; max-height: 170px; }
 }
+
+/* «انهاء الفترة المالية» (tools.js، 2026-12-10): الفترات بأرقامها، الشغالة بلون السيستم */
+.ep-now { margin: 0 0 8px; font-weight: 600; color: var(--ink); }
+.ep-list { overflow: auto; }
+.ep-list table { width: 100%; border-collapse: collapse; }
+.ep-list th, .ep-list td { white-space: nowrap; }
+.ep-list tr[data-open]:not(.on) td { color: var(--accent-ink); font-weight: 700; }
+
+/* «ادوات ادارية للصيانة» (tools.js، 2026-12-10): العملية وجنبها في أجزا بتعمل إيه أو ليه مش فيه */
+.adm-list { overflow: auto; max-height: min(60vh, 520px); }
+.adm-list table, .adm-mob table { width: 100%; border-collapse: collapse; }
+.adm-list tr:not([data-run]):not(.on) td { color: var(--muted); }
+.adm-list tr[data-run]:not(.on) td:first-child { color: var(--ink); font-weight: 700; }
+.adm-why { font-size: .86em; }
+.adm-mob { max-height: 50vh; overflow: auto; margin-bottom: 10px; }
+.adm-mob tr.adm-taken td { color: var(--muted); }
+.adm-xl-sum { margin: 4px 0 8px; }
+.adm-xl-sum b { color: var(--accent-ink); }
+.adm-xl tr.adm-exists td { color: var(--muted); }
+.adm-xl tr.adm-bad td:last-child { color: var(--bad); }

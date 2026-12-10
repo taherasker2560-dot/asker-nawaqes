@@ -2801,3 +2801,114 @@ reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/save_label_design', 'rpc/label_design_default', 'rpc/delete_label_design') and keys = '{labeldesign}'), 3::bigint,
               'من بند «تصميم لواصق»');
 rollback;
+
+-- الدفعة 95: «انهاء الفترة المالية» زي فارما فلاي: الفترة الشغالة بتتقفل بأرقام «حساب المكسب والخسارة» وفترة جديدة بتبدأ بمخزون آخرها،
+--   ومفيش فترات = أول فترة من أول عملية. للمالك والمشرف بس
+begin;
+delete from ph.fiscal_periods;
+insert into ph.fiscal_periods (start_at, starting_stock) values (date_trunc('minute', now()) - interval '2 days', 100);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.ep', ph.end_fiscal_period()::text, false);
+select tst.eq(current_setting('tst.ep')::jsonb #>> '{closed,to}', (select current_setting('tst.ep')::jsonb ->> 'open_since'), 'الفترة اتقفلت دلوقتي والجديدة بدأت في نفس الدقيقة');
+select tst.eq((current_setting('tst.ep')::jsonb #>> '{closed,starting_stock}')::numeric, 100.00, 'مخزون أول الفترة زي ما كان');
+select tst.eq((select count(*) from jsonb_each(current_setting('tst.ep')::jsonb -> 'closed') e where e.value = 'null'::jsonb), 0::bigint,
+              'كل أرقام الفترة اتحسبت (المبيعات والمشتريات والمصروفات والمقبوضات والمخزون والدخل)');
+select tst.eq((select concat_ws(' / ', x ->> 'no', x ->> 'open', x ->> 'to') from jsonb_array_elements(ph.fiscal_periods_list()) with ordinality a(x, n) where n = 1),
+              '2 / true', 'الفترة الجديدة فوق وشغالة');
+select tst.eq((ph.fiscal_periods_list() -> 0 ->> 'starting_stock')::numeric, (ph.fiscal_periods_list() -> 1 ->> 'ending_stock')::numeric,
+              'الجديدة بتبدأ بمخزون آخر اللي قبلها');
+select tst.eq((ph.fiscal_periods_list() -> 1 ->> 'days')::int, 2, 'الفترة اللي اتقفلت: يومين');
+select tst.eq((select count(*) from ph.refresh_requests q where q.kind = 'backup' and q.done_at is null) >= 1, true, 'وطلبت نسخة احتياطية كاملة زي فارما فلاي');
+select tst.fails($$select ph.end_fiscal_period()$$, 'لسه بادئة دلوقتي', 'مايتقفلش مرتين في نفس الدقيقة');
+select tst.eq((ph.fiscal_period_now() ->> 'time'), to_char(date_trunc('minute', now()) at time zone 'Africa/Cairo', 'HH24:MI'), '«حساب المكسب والخسارة» بيفتح من الفترة الجديدة');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.end_fiscal_period()$$, 'مش مسموح', 'الصيدلي مايقفلش الفترة');
+select tst.fails($$select ph.fiscal_periods_list()$$, 'مش مسموح', 'ولا يشوف الفترات');
+-- مفيش فترات خالص: أول فترة من أول عملية في الدفتر
+reset role;
+delete from ph.fiscal_periods;
+-- (لو أول عملية في الدفتر في نفس الدقيقة دي، الفترة مايتقفلش: الاختبار ده بيتخطى)
+select coalesce(to_char(x.t at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), 'none') as ep_first
+from (select nullif(date_trunc('minute', least((select min(s.at) from ph.sales s where s.status = 'posted'),
+        (select min(i.posted_at) from ph.purchase_invoices i where i.status = 'posted'))), date_trunc('minute', now())) as t) x \gset
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(case when :'ep_first' = 'none' then 'none' else ph.end_fiscal_period() #>> '{closed,from}' end, :'ep_first', 'مفيش فترات: أول فترة من أول عملية');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/fiscal_periods_list', 'rpc/end_fiscal_period') and keys = '{endperiod}'), 2::bigint, 'من بند «انهاء الفترة المالية»');
+rollback;
+
+-- الدفعة 96: «ادوات ادارية للصيانة» زي فارما فلاي: تحديث بيانات البرنامج (ANALYZE)، وأرقام الموبايلات القديمة للنظام الجديد (2011)، للمالك بس
+select tst.eq(concat_ws(' ', ph.mobile_2011('0123456789'), ph.mobile_2011('0101234567'), ph.mobile_2011('0161234567'), ph.mobile_2011('0191234567')),
+              '01223456789 01001234567 01061234567 01091234567', 'موبايلات قديمة: 012←0122، 010←0100، 016←0106، 019←0109');
+select tst.eq(concat_ws(' ', ph.mobile_2011('0171234567'), ph.mobile_2011('0181234567'), ph.mobile_2011('0111234567'), ph.mobile_2011('0141234567')),
+              '01271234567 01281234567 01111234567 01141234567', 'و017←0127، 018←0128، 011←0111، 014←0114');
+select tst.eq(concat_ws(' ', ph.mobile_2011('20181234567'), ph.mobile_2011('+20111234567'), ph.mobile_2011('012-345 6789')),
+              '201281234567 201111234567 01223456789', 'الدولي (20) والمسافات والشَرط');
+select tst.eq(concat_ws('|', ph.mobile_2011('01001234567'), ph.mobile_2011('0151234567'), ph.mobile_2011('0223456789'), ph.mobile_2011(null)), '',
+              'الجديد والأرضي و015 مايتغيروش');
+begin;
+insert into ph.customers (name, phone) values ('عميل رقم قديم تجربة', '20109876543'), ('عميل رقمه اتاخد تجربة', '20123456789'),
+                                              ('عميل رقم جديد تجربة', '201223456789');
+insert into ph.phone_people (no, name) values (99001, 'دليل تجربة') returning id as pp_id \gset
+insert into ph.phone_numbers (person_id, tel) values (:pp_id, '019 111 2233');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.am', ph.admin_mobiles(false)::text, false);
+select tst.eq((select string_agg(concat_ws(' ', e ->> 'kind', e ->> 'old', e ->> 'new', e ->> 'taken'), ' / ' order by e ->> 'old')
+                 from jsonb_array_elements(current_setting('tst.am')::jsonb -> 'list') e where e ->> 'who' like '%تجربة%'),
+              'دليل التليفونات 019 111 2233 01091112233 false / عميل 20109876543 201009876543 false / عميل 20123456789 201223456789 true',
+              'بيوري القديم وجديده، والرقم اللي الجديد بتاعه لعميل تاني بيتعلم');
+select tst.eq((select count(*) from ph.customers where phone = '20109876543'), 1::bigint, 'العرض مابيغيرش حاجة');
+select set_config('tst.am', ph.admin_mobiles(true)::text, false);
+select tst.eq((select string_agg(phone, ' ' order by phone) from ph.customers where name like 'عميل % تجربة'),
+              '201009876543 201223456789 20123456789', 'التعديل: القديم بقى جديد، واللي رقمه الجديد متاخد فضل زي ما هو');
+select tst.eq((select tel from ph.phone_numbers where person_id = :pp_id), '01091112233', 'ودليل التليفونات اتعدل');
+select tst.eq((ph.admin_mobiles(false) -> 'list') @> '[{"old": "20109876543"}]'::jsonb, false, 'مرة تانية: مفيش القديم ده');
+select tst.eq((ph.admin_refresh_stats() ->> 'tables')::int > 50, true, 'تحديث بيانات البرنامج: كل جداول الدفتر');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.admin_mobiles(false)$$, 'مش مسموح', 'الصيدلي مايشوفهاش');
+select tst.fails($$select ph.admin_refresh_stats()$$, 'مش مسموح', 'ولا يحدث البيانات');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/admin_mobiles', 'rpc/admin_refresh_stats') and keys = '{admintools}'), 2::bigint, 'من بند «ادوات ادارية للصيانة»');
+rollback;
+
+-- الدفعة 97: «ادخال اصناف من ملف اكسل» زي فارما فلاي: معاينة من غير ما يكتب، والموجود (باركود أو اسم وسعر) مابيتكررش، للمالك بس
+begin;
+insert into ph.items (id, name_en, public_price) values (970001, 'IMPORT TEST OLD 10 TAB', 30);
+insert into ph.item_barcodes (barcode, item_id) values ('6229970000017', 970001);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.rows', '[
+  {"name": "IMPORT TEST NEW  20 TAB", "price": "12.5", "barcode": "6229970000024", "parts": "2", "company": "شركة تجربة استيراد", "name_ar": "صنف تجربة جديد"},
+  {"name": "import test old 10 tab", "price": "30"},
+  {"name": "WHATEVER", "barcode": "6229970000017"},
+  {"name": "X"},
+  {"name": "IMPORT TEST BAD PRICE", "price": "-1"},
+  {"name": "IMPORT TEST NEW 20 TAB", "price": "12.50"},
+  {"name": "IMPORT TEST CODE", "code": "970001"},
+  {"name": "IMPORT TEST CODE FREE", "code": "970002", "price": "abc"}]', false);
+select set_config('tst.im', ph.import_items(jsonb_build_object('dry', true, 'rows', current_setting('tst.rows')::jsonb))::text, false);
+select tst.eq((select concat_ws(' / ', x ->> 'total', x ->> 'added', x ->> 'existing', x ->> 'bad') from (select current_setting('tst.im')::jsonb as x) a),
+              '8 / 1 / 3 / 4', 'المعاينة: 8 سطور، 1 جديد، 3 موجودين، 4 فيهم مشكلة');
+select tst.eq((select string_agg(concat_ws(' ', e ->> 'n', e ->> 'status', e ->> 'note', e ->> 'dup_of'), ' | ' order by (e ->> 'n')::int)
+                 from jsonb_array_elements(current_setting('tst.im')::jsonb -> 'rows') e),
+              '1 new | 2 exists موجود (كود 970001) | 3 exists موجود (كود 970001) | 4 bad اسم الصنف ناقص | 5 bad سعر البيع لازم يبقى أكبر من صفر | ' ||
+              '6 exists مكرر في الملف 1 | 7 bad الكود 970001 لصنف تاني | 8 bad رقم مش مظبوط في السعر أو الأجزاء أو الكود',
+              'كل سطر بحالته: الموجود بالاسم والسعر أو بالباركود، والمكرر في الملف، والكود المتاخد');
+select tst.eq((select count(*) from ph.items where name_en = 'IMPORT TEST NEW 20 TAB') + (select count(*) from ph.manufacturers where name = 'شركة تجربة استيراد'),
+              0::bigint, 'المعاينة مابتكتبش حاجة (ولا الشركة)');
+select set_config('tst.im', ph.import_items(jsonb_build_object('dry', false, 'rows', current_setting('tst.rows')::jsonb))::text, false);
+select tst.eq((current_setting('tst.im')::jsonb ->> 'added')::int, 1, 'الإدخال: صنف واحد');
+select tst.eq((select concat_ws(' / ', i.name_en, i.name_ar, i.public_price, i.pack_parts, m.name, b.barcode) from ph.items i
+                 left join ph.manufacturers m on m.id = i.manufacturer_id left join ph.item_barcodes b on b.item_id = i.id
+                where i.name_en like 'IMPORT TEST NEW%'),
+              'IMPORT TEST NEW 20 TAB / صنف تجربة جديد / 12.50 / 2 / شركة تجربة استيراد / 6229970000024', 'بالاسم (المسافات الزيادة اتشالت) والسعر والأجزاء والشركة والباركود');
+select tst.eq((ph.import_items(jsonb_build_object('dry', true, 'rows', current_setting('tst.rows')::jsonb)) ->> 'added')::int, 0, 'مرة تانية: مفيش جديد');
+select tst.fails($$select ph.import_items('{"dry": true, "rows": []}')$$, 'مفيش أصناف', 'ملف فاضي');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.import_items('{"dry": true, "rows": [{"name": "IMPORT TEST"}]}')$$, 'مش مسموح', 'الصيدلي مايدخلش أصناف من ملف');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/import_items' and keys = '{admintools}'), 1::bigint, 'من «ادوات ادارية للصيانة»');
+rollback;
