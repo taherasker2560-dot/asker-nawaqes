@@ -2585,3 +2585,44 @@ set role anon;
 select tst.fails($$select ph.sale_expiry_task('{"item_id": 722, "kind": "early"}')$$, 'permission denied', 'من برا البرنامج لأ');
 reset role;
 rollback;
+
+-- الدفعة 88: «الخصم» على المرتجع زي فارما فلاي: اللي بيرجع للعميل الصافي، والسطور بقيمتها
+-- في transaction بيترجع
+begin;
+select set_config('tst.cu', (select id from ph.customers where phone = '201000000009')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- مرتجع نقدي علبة × 30 بخصم 2.50: الدرج بيطلع منه 27.50
+select set_config('tst.r1', ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000001', 'refund', 'cash', 'discount', 2.5,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1, 'units', 0, 'expiry', to_char(current_date + 100, 'YYYY-MM'))))) ->> 'return_id', false);
+reset role;
+select tst.eq((select total::text from ph.sale_returns where id = current_setting('tst.r1')::bigint), '27.50', 'إجمالي المرتجع بالصافي');
+select tst.eq((select sum(value)::text from ph.sale_return_lines where return_id = current_setting('tst.r1')::bigint), '30.00', 'والسطر بقيمته قبل الخصم');
+select tst.eq((select sum(amount)::text from ph.money_moves where doc_type = 'sale_return' and doc_id = current_setting('tst.r1')::bigint), '-27.50', 'الدرج: الصافي بس');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000001', 'discount', 2.5,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1)))) ->> 'repeat', 'true', 'نفس المرتجع اتبعت تاني');
+-- مرتجع آجل بخصم: حساب العميل بالصافي
+select set_config('tst.r2', ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000002', 'refund', 'credit',
+  'customer_id', current_setting('tst.cu')::bigint, 'discount', '3',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1, 'units', 0, 'expiry', to_char(current_date + 100, 'YYYY-MM'))))) ->> 'return_id', false);
+reset role;
+select tst.eq((select sum(amount)::text from ph.party_ledger where doc_type = 'sale_return' and doc_id = current_setting('tst.r2')::bigint), '-27.00', 'حساب العميل: الصافي');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000003', 'discount', -1,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1))))$$, 'الخصم على المرتجع مايبقاش بالسالب', 'بالسالب لأ');
+select tst.fails($$select ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000004', 'discount', 31,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1))))$$, 'الخصم أكبر من قيمة المرتجع', 'أكبر من المرتجع لأ');
+select tst.fails($$select ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000005', 'discount', 'x',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1))))$$, 'الخصم أرقام بس', 'مش رقم لأ');
+select tst.fails(format($$select ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000006', 'discount', 1,
+  'sale_id', %s, 'lines', jsonb_build_array(jsonb_build_object('sale_line_id', 1, 'qty_units', 1))))$$,
+  (select id from ph.sales where status = 'posted' order by id limit 1)), 'بياخد خصمها لوحده', 'المرتجع من فاتورة: من غير خصم مكتوب');
+-- من غير خصم زي الأول
+select tst.eq(ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-0000-0000-0000-000000000007',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1, 'units', 0, 'expiry', to_char(current_date + 100, 'YYYY-MM'))))) ->> 'total', '30.00', 'من غير خصم: زي ما كان');
+reset role;
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات') and ok), 2::bigint, 'فحص الدفاتر سليم');
+rollback;

@@ -293,8 +293,10 @@
       return { id: l.item_id, name: l.name_en, price: cents(price), packs: packs, units: units, parts: p, unit: l.unit_name, total: cents(l.line_total), x: l.expiry ? expiryText(l.expiry) : '' };
     });
     var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0;
+    var gross = lines.reduce(function (s, l) { return s + l.total; }, 0);
+    // المرتجع اللي عليه خصم: الإجمالي بالصافي والسطور قبل الخصم (الخصم = الفرق)
     var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines,
-      gross: lines.reduce(function (s, l) { return s + l.total; }, 0), disc: ret ? 0 : cents(d.discount), total: cents(d.total),
+      gross: gross, disc: ret ? Math.max(0, gross - cents(d.total)) : cents(d.discount), total: cents(d.total),
       paid: ret ? 0 : cents(d.paid), change: 0, cust: d.customer ? { name: d.customer } : null };
     ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then(function (info) {
       if (info) window.AgzaReceipt.print(rc, info); else msg('بيانات الإيصال مش موجودة', true);
