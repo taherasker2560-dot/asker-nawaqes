@@ -517,6 +517,10 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-rows tr.back td[data-c="name"] span { text-decoration: line-through; }
 .pu-back, .pu-new { color: var(--accent-ink) !important; font-weight: 700; }
 .pu-new { display: inline !important; font-size: 11px; }
+/* «تعديل فاتورة مشتريات» (2026-12-10): العنوان بلون السيستم، وخط رفيع فوق الشاشة عشان مايتلخبطش مع فاتورة جديدة */
+.sa.pu.pu-editing .sa-title { color: var(--accent-ink); font-weight: 800; }
+.sa.pu.pu-editing .sa-title::before { content: '✎ '; color: var(--accent); }
+.sa.pu.pu-editing .pu-top { box-shadow: inset 0 3px 0 var(--accent-soft); border-radius: 10px; }
 .sa-list tr.pu-old td { color: var(--bad); }
 /* «بحث» عن فاتورة محفوظة وعرضها وطباعتها (F3) */
 .sa-pop.pu-vpop { max-width: 1040px; }
