@@ -97,11 +97,11 @@ function fakeBooks(){
     assert.equal(await page.isVisible('.ag-drop'),false);
 
     // البند بيفتح شباكه باسمه (نسخة شاشة فارما فلاي، لسه)، والاختصار نفس فارما فلاي
-    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');
-    await page.click('.ag-menu[data-menu="0"] .ag-item[data-path="0.4"]');
-    assert.match(await page.textContent('.ag-win-bar b'),/تصميم شيكات/);
-    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «تصميم شيكات»/);
-    assert.match(await page.textContent('.ag-win-body'),/المرحلة 5/);
+    await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
+    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.2"]',b=>b.click());   // «عمليات أخرى ← ضريبة القيمة المضافة» (لسه)
+    assert.match(await page.textContent('.ag-win-bar b'),/ضريبة القيمة المضافة/);
+    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «ضريبة القيمة المضافة»/);
+    assert.match(await page.textContent('.ag-win-body'),/المرحلة 3/);
     await page.click('.ag-close');
     assert.equal(await page.isVisible('#welcome'),true);
     await page.keyboard.press('Control+S');

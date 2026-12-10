@@ -2,6 +2,7 @@
 // بيجرب: تنبيه الفتح («يوجد شيك لصالح: …» + «قرب ميعادها») للمالك بس، «نتيجة الشيكات الشهرية» بمجموع كل يوم، «الشيكات» (اتصرف / الغاء الشيك /
 // تعديل بيانات الشيك)، [F3] الشيكات في «اختيار الحساب» من «تصفية مشتريات» (لمورد) و«تصفية مبيعات أجلة» (من عميل ببنكه، و«اختيار البنك
 // المسحوب عليه الشيك» اضافة)، ورسالة فارما فلاي في التحويل («البرنامج لا يسمح بتحويل شيكات»)، والعرض على 412 و1366. AGZA_SHOTS=<فولدر>.
+// الدفعة 102: «تصميم شيكات» (ملفات: نفس مصمم اللواصق بعناصر الشيك والمبلغ كتابة) و«طباعة الشيك» من «الشيكات» بمعاينة.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
@@ -12,7 +13,9 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 const pad=n=>(n<10?'0':'')+n;
 
 function fakeBooks(){
-  const db={calls:[],banks:[{id:1,name:'بنك عميل تجربة',n:2}],cheques:null};
+  const db={calls:[],banks:[{id:1,name:'بنك عميل تجربة',n:2}],cheques:null,next:20,designs:[{id:5,name:'شيك (17.5 × 8 سم)',default:true,kind:'cheque',page_w:17.5,page_h:8,label_w:17.5,label_h:8,
+    cols:1,rows:1,left_margin:0,top_margin:0,h_gap:0,v_gap:0,elements:[{type:12,x:12.6,y:0.9,size:11,bold:true,align:0,angle:0},{type:13,x:15.6,y:2.3,size:12,bold:true,align:2,angle:0},
+    {type:15,x:15.6,y:3.3,size:10,bold:true,align:2,angle:0},{type:14,x:12.4,y:4.4,size:12,bold:true,align:0,angle:0}]}]};
   const ACCOUNTS=[{id:7,name:'درج تجربة',tab:'cash',kind:'drawer',active:true,balance:300,n:10,code:'1',drawer:true,safe:false,cheques:0},
     {id:8,name:'خزنة تجربة',tab:'cash',kind:'safe',active:true,balance:5000,n:4,code:'2',drawer:false,safe:true,cheques:0},
     {id:9,name:'بنك تجربة',tab:'bank',kind:'bank',active:true,balance:10000,n:2,code:'3',drawer:false,safe:false,cheques:-1200,cheques_n:2}];
@@ -49,6 +52,11 @@ function fakeBooks(){
     if(p==='/rpc/cheque_banks_list')return json(200,db.banks);
     if(p==='/rpc/cheque_bank_save'){const b={id:db.banks.length+1,name:body.p.name,n:0};db.banks.push(b);return json(200,{id:b.id,name:b.name})}
     if(p==='/rpc/cheque_bank_delete'){db.banks=db.banks.filter(b=>b.id!==body.p_id);return json(200,{hidden:false})}
+    if(p==='/rpc/cheque_designs_data'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{pharmacy:'صيدلية تجربة',designs:JSON.parse(JSON.stringify(db.designs))})}
+    if(p==='/rpc/save_label_design'){const b=body.p;let d=b.id?db.designs.find(x=>x.id===b.id):null;
+      if(!d){d={id:db.next++,default:false,kind:b.kind,elements:[]};db.designs.push(d)}
+      ['name','page_w','page_h','label_w','label_h','cols','rows','left_margin','top_margin','h_gap','v_gap'].forEach(k=>{if(k in b)d[k]=b[k]});
+      if(b.elements)d.elements=b.elements;return json(200,{id:d.id,designs:JSON.parse(JSON.stringify(db.designs))})}
     if(p==='/suppliers')return json(200,[{id:3,name:'مورد تجربة',legacy_id:'9',active:true}]);
     if(p==='/rpc/supplier_unsettled')return json(200,{balance:1500,rows:[{doc_type:'purchase',doc_id:11,no:'A-1',day:'2031-01-10',kind:'مشتريات',value:950,total:1000}]});
     if(p==='/rpc/pay_supplier')return json(200,{payment_id:2,no:'PY-2031-000001',repeat:false,settled:0,settlement:'ST-2031-000001',cheque:body.p.cheque?'CQ-2031-000003':null,balance:1000});
@@ -109,6 +117,21 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="chqday"] tbody tr[data-i="1"] td',t=>t.slice(1,8).map(x=>x.textContent)),
       ['55','من عميل','عميل تجربة','300.00','بنك عميل تجربة','بنك تجربة','لسه']);
     if(shots)await page.screenshot({path:path.join(shots,'agza-cheques-day-1366.png')});
+    // «طباعة الشيك»: التصميم الافتراضى ومعاينة بالمبلغ كتابة، وشيك العميل مابيتطبعش
+    await page.click('.sa-pop[data-name="chqday"] tbody tr[data-i="1"]');
+    assert.equal(await page.$eval('.sa-pop[data-name="chqday"] [data-d="chq"]',b=>b.disabled),true,'شيك العميل مش بتاعنا نطبعه');
+    await page.click('.sa-pop[data-name="chqday"] tbody tr[data-i="0"]');
+    await page.click('.sa-pop[data-name="chqday"] [data-d="chq"]');
+    await page.waitForSelector('.sa-pop[data-name="chqprint"] .cq-pv .el');
+    assert.equal(await page.$eval('.sa-pop[data-name="chqprint"] [data-pd="design"]',s=>s.selectedOptions[0].textContent),'شيك (17.5 × 8 سم) (الافتراضى)');
+    const pv=await page.textContent('.sa-pop[data-name="chqprint"] .cq-pv');
+    assert.match(pv,/مورد تجربة/);assert.match(pv,/#1,500\.00#/);assert.match(pv,/فقط ألف وخمسمائة جنيه لا غير/);assert.match(pv,new RegExp('10/03/'+y));
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cheques-print-1366.png')});
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop[data-name="chqprint"]',{state:'detached'});
+    await msg(page,/الشيك رقم 000777 راح للطباعة/);
+    const sheet=await page.evaluate(()=>{const d=document.querySelector('iframe.ag-labels').contentDocument;return {css:d.querySelector('style').textContent,txt:d.body.textContent}});
+    assert.match(sheet.css,/@page\{size:17\.5cm 8cm;margin:0\}/);assert.match(sheet.txt,/فقط ألف وخمسمائة جنيه لا غير/);
     // «اتصرف» قبل ميعاده
     await page.click('.sa-pop[data-name="chqday"] [data-d="collect"]');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
@@ -224,6 +247,38 @@ function fakeBooks(){
     assert.equal(await page.$eval('.sa-pop[data-name="acc"] [data-ok]',b=>b.disabled),false);
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
 
+    // ---------------------------------------------------------------- «تصميم شيكات» (ملفات): نفس مصمم اللواصق بعناصر الشيك
+    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');
+    await page.click('.ag-menu[data-menu="0"] .ag-item[data-path="0.4"]');
+    await page.waitForSelector('.ld-list tr[data-k="0"]');
+    assert.equal(await kind(page),'chequedesign');
+    assert.equal(await page.textContent('.ld-list thead th'),'تصميمات الشيكات');
+    assert.match(await page.textContent('.ld-list tr[data-k="0"]'),/شيك \(17\.5 × 8 سم\)\s*\(الافتراضى\)/);
+    assert.match(await page.textContent('.ld-info'),/الشيك 17\.5 × 8 سم · الصفحة 17\.5 × 8 سم · المسافة بالأعلى 0 وعاليسار 0 سم · 4 عنصر/);
+    assert.match(await page.textContent('.ld-stage'),/فقط ألف ومئتان وخمسون جنيه وخمسون قرش لا غير/,'المعاينة بعينة بيانات');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cheques-design-1366.png')});
+    // «اضافة»: عرض وطول الشيك والمسافات من غير أعمدة وصفوف
+    await page.click('[data-act="add"]');await page.waitForSelector('.sa-pop [data-d="name"]');
+    assert.match(await page.textContent('.sa-pop .sa-popbar'),/تصميم شيك جديد/);
+    assert.match(await page.textContent('.sa-pop'),/عرض الشيك[\s\S]*طول الشيك/);
+    assert.equal(await page.isVisible('.sa-pop [data-d="cols"]'),false);
+    await page.fill('.sa-pop [data-d="name"]','شيك بنك تجربة');await page.fill('.sa-pop [data-d="top_margin"]','0.3');
+    await page.click('.sa-pop [data-ok]');await page.waitForSelector('.sa-pop',{state:'detached'});
+    const sv=last('save_label_design').body.p;
+    assert.deepEqual(sv,{name:'شيك بنك تجربة',label_w:17.5,label_h:8,cols:1,rows:1,h_gap:0,v_gap:0,top_margin:0.3,left_margin:0,page_w:17.5,page_h:8,kind:'cheque'});
+    // «العناصر»: أنواع الشيك بس
+    await page.click('[data-act="els"]');await page.waitForSelector('.ld-epop');
+    assert.deepEqual(await page.$$eval('.ld-epop [data-k="type"] option',o=>o.map(x=>x.textContent)),
+      ['تاريخ الاستحقاق','اسم المستفيد','المبلغ رقما','المبلغ كتابة','رقم الشيك','البيان','اسم الصيدلية','رسالة ثابتة 1','رسالة ثابتة 2','رسالة ثابتة 3','رسالة ثابتة 4','رسالة ثابتة 5']);
+    await page.click('.ld-epop [data-ea="add"]');
+    assert.equal(await page.inputValue('.ld-epop [data-k="type"]'),'12','أول نوع: تاريخ الاستحقاق');
+    await page.fill('.ld-epop [data-k="x"]','12');await page.fill('.ld-epop [data-k="y"]','1');
+    await page.click('.ld-epop [data-ea="save"]');
+    await page.waitForFunction(()=>/اتحفظ/.test(document.querySelector('.ld-emsg').textContent));
+    assert.deepEqual(last('save_label_design').body.p.elements,[{type:12,x:12,y:1,size:8,bold:false,align:0,angle:0}]);
+    await page.click('.ld-epop [data-ea="exit"]');await page.waitForSelector('.ld-epop',{state:'detached'});
+    await page.click('[data-act="exit"]');
+
     // ---------------------------------------------------------------- الكاشير: مفيش تنبيه شيكات
     const ctxC=await newCtx(),pc=await ctxC.newPage();pc.on('pageerror',e=>errs.push(e.message));
     const nDue=db.calls.filter(c=>c.fn==='cheques_due').length;
@@ -246,7 +301,13 @@ function fakeBooks(){
     await pm.click(`.cs-day.has[data-day="${day}"]`);await pm.waitForSelector('.sa-pop[data-name="chqday"] tbody tr[data-i="0"]');
     await noSideScroll(pm,'الشيكات');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cheques-day-412.png')});
-    await pm.keyboard.press('Escape');await pm.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await pm.click('.sa-pop[data-name="chqday"] [data-d="chq"]');await pm.waitForSelector('.sa-pop[data-name="chqprint"] .cq-pv .el');
+    await noSideScroll(pm,'طباعة الشيك');
+    if(shots)await pm.screenshot({path:path.join(shots,'agza-cheques-print-412.png')});
+    await pm.keyboard.press('Escape');await pm.keyboard.press('Escape');await pm.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await menu(pm,'0.4');await pm.waitForSelector('.ld-list tr[data-k="0"]');
+    await noSideScroll(pm,'تصميم شيكات');
+    if(shots)await pm.screenshot({path:path.join(shots,'agza-cheques-design-412.png'),fullPage:true});
     await menu(pm,'4.2');await pm.fill('#cpQ','مورد');await pm.waitForSelector('#cpHits:not(.hidden) button');await pm.press('#cpQ','Enter');
     await pm.waitForSelector('#cpRows tr[data-k]');await pm.waitForFunction(()=>document.querySelector('#cpAcc').value==='8');
     await pm.click('#cpAcc');await pm.waitForSelector('.sa-pop[data-name="acc"]');await pm.keyboard.press('F3');

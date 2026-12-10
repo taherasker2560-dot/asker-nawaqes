@@ -1841,3 +1841,9 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .ag-chqwarn ul { margin: 4px 0 8px; padding-inline-start: 20px; }
 .ag-chqwarn li { margin: 2px 0; }
 .ag-chqx { position: absolute; inset-inline-end: 8px; top: 6px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); cursor: pointer; }
+
+/* الدفعة 102: «طباعة الشيك» (المعاينة بمقاس التصميم) */
+.cq-pv { margin: 10px 0 4px; overflow: auto; }
+.cq-pvw { position: relative; overflow: hidden; margin: 0 auto; border: 1px dashed var(--line); border-radius: 6px; background: #fff; }
+.cq-pvl { position: absolute; top: 0; left: 0; transform-origin: 0 0; color: #000; font-family: Arial, Tahoma, sans-serif; }
+.cq-pvl .el { position: absolute; white-space: nowrap; line-height: 1; }
