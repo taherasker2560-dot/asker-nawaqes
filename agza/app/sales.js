@@ -659,7 +659,7 @@
     const done = (x) => {
       const before = x && x.x ? l.batches.filter((y) => y !== x && y.q > 0 && y.x && y.x < x.x) : [];
       if (!before.length) { take(x); return; }
-      warnEarlier(l, before, () => take(x), () => { p.w.focus(); });
+      warnEarlier(l, before, () => { expTask(l, { kind: 'early', batch_id: x.id }); take(x); }, () => { p.w.focus(); });
     };
     p.w.addEventListener('click', (e) => {
       if (e.target.closest('[data-pick]')) { done(l.batches[at]); return; }
@@ -714,12 +714,17 @@
     const hit = same.filter((x) => x.q > 0)[0] || same[0];
     const pickList = () => { if (l.batches.length > 1) openExp(l, then); else then(); };
     if (!hit) {
-      ask('تاريخ الصلاحية المدخل (' + mmyy(want) + ') غير مسجل بالنظام. هل تريد المتابعة؟', pickList, undo);
+      ask('تاريخ الصلاحية المدخل (' + mmyy(want) + ') غير مسجل بالنظام. هل تريد المتابعة؟', () => { expTask(l, { kind: 'unreg', month: want }); pickList(); }, undo);
       return;
     }
     const take = () => { l.batch = hit.id; l.x = hit.x; changed(true); flash('Will use the given Expiry found on the label: ' + mmyy(hit.x)); then(); };
     const before = l.batches.filter((y) => y !== hit && y.q > 0 && y.x && hit.x && y.x < hit.x);
-    if (before.length) warnEarlier(l, before, take, pickList); else take();
+    if (before.length) warnEarlier(l, before, () => { expTask(l, { kind: 'early', batch_id: hit.id }); take(); }, pickList); else take();
+  }
+  // زي فارما فلاي: البياع كمّل بعد التنبيه = مهمة في «قائمة المهام» («Expiry logic error» / «Non registered ExpiryDate»)
+  // ساعة السؤال. الدفتر بيتأكد من الشرط بنفسه، والبيع مايستناش الرد ولا يقف لو فشل
+  function expTask(l, x) {
+    ui.call('/rpc/sale_expiry_task', { method: 'POST', body: { p: Object.assign({ item_id: l.id }, x) } }).catch(() => { /* المهمة مش أهم من البيعة */ });
   }
   // الجدول الأصفر: الصلاحيات الأقرب اللي عليها رصيد (التاريخ / الكمية / الأجزاء)؛ «رجوع للاختيار» عليها المؤشر
   function warnEarlier(l, before, go, back) {
