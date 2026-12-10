@@ -25,7 +25,7 @@ function fakeBooks(){
     {id:204,name_en:'DEMONEG CREAM',name_ar:'ديمو كريم',pack_parts:1,price:20,pass_through:false,track_stock:true,active:true,onhand:-2,negative:true,has_expiry:false,last:null,batches:{1:[],2:[]}}],
     sups:[{id:10001,name:'مخزن تجربة',legacy_id:'9001',kind:'warehouse',active:true,short:'DMX'},{id:10002,name:'شركة تجربة',legacy_id:'9002',kind:'company',active:true,short:'DMX2'},{id:10003,name:'DMX موزع تجربة',legacy_id:'9003',kind:'warehouse',active:true,short:'ZZ'}],
     locs:[{id:1,name:'Main - الرئيسي',is_default_sale:true},{id:2,name:'مخزن انتظار تجربة',is_default_sale:false}],
-    buys:[],backs:[],calls:[],po:{10001:[203]},edits:[],block:null,dels:[],delBlock:null};
+    buys:[],backs:[],calls:[],po:{10001:[203]},edits:[],block:null,dels:[],delBlock:null,retEdits:[],retDels:[],retBlock:null};
   const item=id=>db.items.find(i=>i.id===Number(id));
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
@@ -81,11 +81,28 @@ function fakeBooks(){
       return json(200,{purchase_id:db.buys.length,no:'PI-'+db.buys.length,total:s.net_total,repeat:false,return_no:s.lines.some(l=>l.returned)?'PR-'+db.buys.length:null})}
     // «بحث» عن فاتورة محفوظة (ph.purchase_find): بالكود بالظبط، وبعدين جزء منه، وفاضي = آخر الفواتير
     if(p==='/rpc/purchase_find'){const f=body.p,q=String(f.q||'').trim().toLowerCase(),back=f.kind==='purchase_return';
-      const all=(back?db.backs:db.buys).map((s,i)=>({id:i+1,gone:!back&&db.dels.some(x=>x.purchase_id===i+1),code:back?s.credit_note_no:s.supplier_doc_no,our_no:(back?'PR-':'PI-')+(i+1),day:s.invoice_date||cairoDay(),supplier_id:s.supplier_id,supplier:db.sups.find(x=>x.id===s.supplier_id).name,value:s.net_total})).reverse();
+      const all=(back?db.backs:db.buys).map((s,i)=>({id:i+1,gone:back?db.retDels.some(x=>x.return_id===i+1):db.dels.some(x=>x.purchase_id===i+1),code:back?s.credit_note_no:s.supplier_doc_no,our_no:(back?'PR-':'PI-')+(i+1),day:s.invoice_date||cairoDay(),supplier_id:s.supplier_id,supplier:db.sups.find(x=>x.id===s.supplier_id).name,value:s.net_total})).reverse();
       all.splice(0,all.length,...all.filter(r=>!r.gone));
       if(!q)return json(200,{how:'last',rows:all});
       let rows=all.filter(r=>r.code.toLowerCase()===q||r.our_no.toLowerCase()===q);if(rows.length)return json(200,{how:'exact',rows});
       rows=all.filter(r=>r.code.toLowerCase().includes(q));return json(200,{how:rows.length?'part':'none',rows})}
+    // اشعار المرتجع المحفوظ (بعد آخر تعديل)، و«تعديل مرتجع مشتريات» / «حذف» (ph.purchase_return_edit_load / ph.edit_purchase_return / ph.delete_purchase_return)
+    const retNow=id=>{const s=db.backs[id-1],e=db.retEdits.filter(x=>x.return_id===id).pop();return s&&(e||s)};
+    const retBatch=(l,loc)=>item(l.item_id).batches[loc||1].find(b=>b.batch_id===l.batch_id);
+    if(p==='/rpc/purchase_view'&&body.p_kind==='purchase_return'){const s=retNow(body.p_id);if(!s||db.retDels.some(x=>x.return_id===body.p_id))return json(200,null);
+      const lines=s.lines.map(l=>{const it=item(l.item_id);return {code:it.id,name:it.name_en,expiry:retBatch(l,s.location_id).expiry,units:l.packs*it.pack_parts,parts:it.pack_parts,unit_name:'شريط',
+        packs:l.packs,price:l.price,disc:l.disc,total:Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100}});
+      return json(200,{kind:'purchase_return',id:body.p_id,code:s.credit_note_no,our_no:'PR-'+body.p_id,day:s.return_date,supplier:'مخزن تجربة',supplier_no:'9001',location:'Main - الرئيسي',
+        by:'م. طاهر',at:s.return_date+' 10:00',total:s.net_total,adjust:0,settled:false,source:'ph',edit_block:db.retBlock,edits:db.retEdits.filter(e=>e.return_id===body.p_id).length,lines})}
+    if(p==='/rpc/purchase_return_edit_load'){const s=retNow(body.p_id);if(!s)return json(400,{message:'اشعار المرتجع ده مش موجود'});
+      const lines=s.lines.map(l=>{const it=item(l.item_id),b=retBatch(l,s.location_id);return {item_id:it.id,name:it.name_en,ar:it.name_ar,parts:it.pack_parts,unit:'شريط',batch_id:l.batch_id,
+        expiry:b.expiry,units:l.packs*it.pack_parts,packs:l.packs,price:l.price,disc:l.disc,have:l.packs*it.pack_parts+b.qty,card_price:it.price,onhand:it.onhand}});
+      return json(200,{id:body.p_id,no:'PR-'+body.p_id,code:s.credit_note_no,day:s.return_date,location_id:s.location_id||1,location:'Main - الرئيسي',
+        supplier:{id:10001,name:'مخزن تجربة',no:'9001'},total:s.net_total,adjust:0,settled:false,lines})}
+    if(p==='/rpc/edit_purchase_return'){const s=body.p,old=retNow(s.return_id);db.retEdits.push(s);
+      return json(200,{return_id:s.return_id,no:'PR-'+s.return_id,code:s.credit_note_no,total:s.net_total,old_total:old.net_total,changes:2,repeat:false})}
+    if(p==='/rpc/delete_purchase_return'){const s=body.p,old=retNow(s.return_id);db.retDels.push(s);
+      return json(200,{return_id:s.return_id,no:'PR-'+s.return_id,code:old.credit_note_no,old_total:old.net_total,lines:old.lines.length,deleted:true,repeat:false})}
     if(p==='/rpc/purchase_view'){const s=db.buys[body.p_id-1];if(body.p_kind!=='purchase'||!s||db.dels.some(x=>x.purchase_id===body.p_id))return json(200,null);
       const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,
         cost:l.price*(100-l.disc)*(100-l.disc2)/10000,total:Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100,expiry:l.expiry,returned:!!l.returned}));
@@ -449,6 +466,53 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await msgHas(/اتحفظت: اشعار مرتجع رقم PR-1/);
     assert.deepEqual(db.backs[0].lines,[{item_id:201,batch_id:12,packs:2,bonus:0,price:30,disc:25,disc2:0}]);
     assert.equal(db.backs[0].location_id,1);assert.equal(db.backs[0].credit_note_no,'R-5');assert.equal(db.backs[0].net_total,45);
+    // «تعديل مرتجع مشتريات» زي فارما فلاي، على الموبايل 412 الأول: الاشعار المحفوظ و«تعديل الاشعار» من غير سكرول بالعرض، وShift+X يسيبه
+    await page.setViewportSize({width:412,height:860});
+    await openSaved('R-5');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="pview"] .sa-acts button',b=>b.map(x=>x.textContent)),['طباعة الفاتورة (Ctrl+P)','تعديل الاشعار','حذف الاشعار','خروج']);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الاشعار المحفوظ من غير سكرول بالعرض');
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-view-412.png')})}
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);
+    assert.equal(await page.textContent('.sa-title'),'تعديل مرتجع مشتريات رقم R-5');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: تعديل الاشعار من غير سكرول بالعرض');
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-edit-412.png'),fullPage:true})}
+    await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من عدم حفظ التعديلات على اشعار المرتجع الحالي/);
+    await page.keyboard.press('KeyY');await noPop();await nRows(0);assert.equal(await page.textContent('.sa-title'),'اشعار مرتجع مشتريات');
+    await page.setViewportSize({width:1366,height:768});
+    // وعلى 1366: بينزل بسطوره وصلاحياته، والسطر يزيد لحد الموجود + اللي في الاشعار، والحفظ بيبعت الاشعار الجديد
+    await openSaved('R-5');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);await focusIs('#puCode');
+    assert.equal(await page.textContent('.sa-title'),'تعديل مرتجع مشتريات رقم R-5');assert.equal(await page.inputValue('#puDoc'),'R-5');
+    r=await rows();assert.deepEqual([r[0].x,r[0].qty,r[0].d1,r[0].total],['01/2028','2','25','45.00']);
+    assert.match(await page.textContent('.sa-bill'),/قبل التعديل 45\.00/);
+    await page.click('[data-key="loc"]');await msgHas(/مخزن الاشعار مايتغيرش في التعديل/);assert.equal(await page.$('.sa-pop'),null);
+    await page.focus('#puCode');await page.keyboard.press('Home');await step('qty');assert.equal(await page.inputValue('.sa-entry input[data-s="qty"]'),'2');
+    await type('6');await step('d1');await page.keyboard.press('Enter');await msgHas(/الموجود من الصلاحية دي 5 بس/);await step('qty');
+    await type('3');await step('d1');await page.keyboard.press('Enter');await focusIs('#puCode');
+    // صنف يتضاف: صلاحية الاشعار بالموجود + اللي رجع فيها
+    await type('201');await pop('exp');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent).join('|'))),['03/2027|2','01/2028|5']);
+    await page.keyboard.press('Enter');await step('qty');await type('1');await step('d1');await page.keyboard.press('Enter');await nRows(2);
+    r=await rows();assert.deepEqual(r.map(x=>[x.x,x.qty,x.total]),[['01/2028','3','67.50'],['03/2027','1','22.50']]);
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-edit-1366.png')})}
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-popbar'),/انهاء تعديل اشعار مرتجع مشتريات/);
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'90.00');
+    assert.match(await page.textContent('.sa-pop[data-name="finish"] .sa-acct'),/اجمالي الاشعار قبل التعديل45\.00/);
+    await page.keyboard.press('Enter');await msgHas(/اتعدّل: اشعار مرتجع رقم R-5 · الإجمالي 90\.00 بدل 45\.00/);
+    const re=db.retEdits[0];assert.equal(re.return_id,1);assert.equal(re.location_id,1);assert.equal(re.net_total,90);assert.equal(re.credit_note_no,'R-5');
+    assert.deepEqual(re.lines.map(l=>[l.batch_id,l.packs,l.disc]),[[12,3,25],[11,1,25]]);
+    await nRows(0);assert.equal(await page.textContent('.sa-title'),'اشعار مرتجع مشتريات');
+    // «حذف الاشعار»: السؤال قبل الحذف، وأصنافه بترجع المخزون وقيمته بتتشال من حساب المورد
+    await openSaved('R-5');await page.click('.sa-pop[data-name="pview"] [data-del]');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من حذف اشعار المرتجع رقم \u2068R-5\u2069؟ أصنافه هترجع المخزون، وقيمته \(90\.00\) هتتشال من حساب المورد/);
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-delete-1366.png')})}
+    await page.keyboard.press('KeyY');await noPop();
+    await msgHas(/اتمسح: اشعار مرتجع رقم R-5 · أصنافه رجعت المخزون، و90\.00 اتشالت من حساب المورد/);
+    assert.equal(db.retDels.length,1);assert.equal(db.retDels[0].return_id,1);assert.ok(db.retDels[0].client_uuid,'client_uuid');
+    await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ','R-5');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/لا يوجد اشعار مرتجع له الكود المدخل/.test(document.querySelector('.sa-pop[data-name="find"] .sa-count').textContent));
+    await page.keyboard.press('Escape');await noPop();
 
     // الموبايل 412: الخانات تحت بعض والجدول بيتسحب جوه نفسه، والصفحة من غير سكرول بالعرض
     await page.setViewportSize({width:412,height:860});
