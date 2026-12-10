@@ -114,6 +114,20 @@
     else { home(); return; }
     prune(); sel = -1; keep(); render(); home();
   }
+  // «New Sales» و«Returns» على شاشة فارما فلاي (Alt+N / Alt+R): فاتورة مبيعات فاضية أو مرتجع فاضي، من البيع أو من المرتجع.
+  // لمستنا: لو فيه فاتورة فاضية مفتوحة بيروح لها بدل ما يفتح واحدة زيادة
+  function fresh(want) {
+    if (pops.length) return;
+    const bk = books[want];
+    if (filled(bk.bills[bk.cur] || newBill())) {
+      const empty = bk.bills.findIndex((x) => !filled(x));
+      if (empty >= 0) bk.cur = empty;
+      else if (bk.bills.length >= MAX[want]) { flash((want === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[want] + ': احفظ أو الغي واحدة', true); return; }
+      else { bk.bills.push(newBill()); bk.cur = bk.bills.length - 1; }
+    }
+    if (want !== kind) { keep(); open(want); return; }
+    prune(); sel = -1; keep(); render(); home();
+  }
   function stepBill(n) {
     const bk = book();
     if (bk.bills.length < 2) return;
@@ -206,7 +220,9 @@
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-hints">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div>' +
       '<div class="sa-under"><div class="sa-lead"><div class="sa-info"></div>' +
-          '<div class="sa-btns"><button type="button" class="it-btn it-soft" data-end>انهاء</button><button type="button" class="it-btn it-soft" data-opts>خيارات</button></div></div>' +
+          '<div class="sa-btns"><button type="button" class="it-btn it-soft" data-end>انهاء</button><button type="button" class="it-btn it-soft" data-opts>خيارات</button>' +
+            '<button type="button" class="it-btn it-soft" data-new="sale">مبيعات جديدة <kbd dir="ltr">Alt+N</kbd></button>' +
+            '<button type="button" class="it-btn it-soft" data-new="return">مرتجعات <kbd dir="ltr">Alt+R</kbd></button></div></div>' +
         '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
       '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('S', 'S', 'حفظ') +
@@ -346,6 +362,8 @@
     if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
     if (e.target.closest('[data-end]')) { openEnd(); return; }   // «انهاء»: شباك فارما فلاي (نقدية / آجلة / حفظ للإسترجاع / إلغاء / رجوع)
     if (e.target.closest('[data-opts]')) { openOptions(); return; }
+    const nb = e.target.closest('[data-new]');
+    if (nb) { fresh(nb.getAttribute('data-new')); return; }
     if (e.target.closest('[data-subs]')) { openSubs(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
@@ -1751,6 +1769,7 @@
       return;
     }
     if (c === 'Alt+KeyB') { stop(); openSubs(); return; }   // بدايل الصنف المختار
+    if (c === 'Alt+KeyN' || c === 'Alt+KeyR') { stop(); fresh(c === 'Alt+KeyN' ? 'sale' : 'return'); return; }   // «New Sales» / «Returns»
     if (e.altKey || e.ctrlKey) return;   // اختصارات القوايم (Ctrl+I…) والنسخ واللصق: زي أي حتة
     const cell = codeBox();
     if (!cell) return;

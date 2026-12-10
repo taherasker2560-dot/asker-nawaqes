@@ -284,7 +284,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-under > * { direction: rtl; min-width: 0; }
 .sa-lead { display: flex; flex-direction: column; gap: 8px; }
 .sa-lead .sa-info { flex: 1; }
-.sa-btns { display: flex; gap: 8px; direction: ltr; }
+.sa-btns { display: flex; flex-wrap: wrap; gap: 8px; direction: ltr; }
+.sa-btns [data-new] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }
 .sa-btns .it-btn { min-width: 110px; padding: 6px 16px; }
 .sa-sum { display: flex; flex-direction: column; gap: 6px; }
 .sa-sum .sa-total { flex: 1; }

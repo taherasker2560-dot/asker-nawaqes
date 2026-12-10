@@ -1392,7 +1392,10 @@
     const edit = (a) => {
       const p = popup('acc', a ? 'تعديل الحساب' : 'اضافة حساب',
         '<label class="sa-f"><span>اسم الحساب</span><input data-name maxlength="60" dir="auto" autocomplete="off" value="' + esc(a ? a.name : '') + '"></label>' +
-        (a ? '' : '<label class="sa-f"><span>الرصيد الأفتتاحي</span><input data-open inputmode="decimal" dir="ltr" autocomplete="off" value="0.00"></label>') +
+        '<label class="sa-f"><span>الرصيد الأفتتاحي</span><input data-open inputmode="decimal" dir="ltr" autocomplete="off" value="' + (a ? money(a.opening).replace(/,/g, '') : '0.00') + '"' +
+          (a && a.drawer ? ' disabled' : '') + '></label>' +
+        (a ? '<p class="cs-sub ca-openhint">' + (a.drawer ? 'درج الكاش: رصيده بيتظبط من «تسليم خزينة النقدية»'
+          : 'لو اتغيّر: رصيد الحساب بيتغيّر بالفرق، والتعديل بيتسجل في «الحركة» باسمك') + '</p>' : '') +
         '<div class="cs-kinds" role="radiogroup" aria-label="نوع الحساب"><label><input type="radio" name="caKind" value="cash"> حساب نقدي</label>' +
           '<label><input type="radio" name="caKind" value="bank"> حساب بنكي</label></div>' +
         (a ? '<label class="it-chk"><input type="checkbox" data-active' + (a.active ? ' checked' : '') + '> شغال</label>' : '') +
@@ -1405,13 +1408,15 @@
       const ok = () => {
         const b = { name: p.q('[data-name]').value.trim(), tab: (kinds.find((k) => k.checked) || {}).value || 'cash' };
         if (a) { b.id = a.id; b.active = p.q('[data-active]').checked; }
-        else {
-          const o = amount(p.q('[data-open]').value);
+        const o = a && a.drawer ? null : amount(p.q('[data-open]').value);
+        if (!(a && a.drawer)) {
           if (o === null) { p.err('يجب ادخال الرصيد الأفتتاحى للحساب'); p.q('[data-open]').focus(); return; }   // نص فارما فلاي
           if (isNaN(o)) { p.err('الرصيد الأفتتاحي رقم'); p.q('[data-open]').focus(); return; }
-          b.opening = o || 0;
         }
-        rpc('save_cash_account', { p: b }).then((r) => {
+        const was = a ? r2(a.opening) : 0, diff = a && !a.drawer ? r2(o - was) : 0;
+        if (!a) b.opening = o || 0;
+        else if (diff) b.opening = r2(o);
+        const send = () => rpc('save_cash_account', { p: b }).then((r) => {
           close(p);
           st.tab = b.tab;
           flash('اتحفظ الحساب «' + r.name + '»');
@@ -1422,6 +1427,9 @@
             draw();
           }).catch(fail);
         }).catch((e) => p.err(e.message));
+        // تعديل الرصيد الأفتتاحي = فلوس: يتأكد الأول
+        if (diff) ask('تعديل الرصيد الأفتتاحي لـ «' + a.name + '» من ' + money(was) + ' لـ ' + money(o) + '؟ رصيد الحساب هيتغيّر ' + (diff > 0 ? 'بزيادة ' : 'بنقص ') + money(Math.abs(diff)), send);
+        else send();
       };
       p.q('[data-ok]').onclick = ok;
       p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input[data-name], input[data-open]')) { ok(); return true; } return false; };
