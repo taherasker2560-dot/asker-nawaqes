@@ -27,7 +27,8 @@ function fakeBooks(){
     moves:[{item_id:101,business_day:'2026-12-05',doc_type:'sale',op:'مبيعات',qty_units:-2,balance_after:9,at:'2026-12-05T10:00:00',no:'S-17',party:'عميل تجربة'},
            {item_id:101,business_day:'2026-12-04',doc_type:'purchase',qty_units:11,balance_after:11,at:'2026-12-04T09:00:00',no:'P-4',party:'DEMO SUPPLIER'}],
     sci:[{id:1001,name:'Paracetamol'},{id:1002,name:'Pseudoephedrine'},{id:1003,name:'Chlorpheniramine'}],itemSci:[{sci_id:1001,item_id:101,concentration:500}],sciCalls:[],
-    prices:[],writes:[],calls:[],nextId:1000000};
+    prices:[],writes:[],calls:[],nextId:1000000,
+    offers:[{id:7,name:'عرض تجربة',pct:5,from:'2026-12-01T00:00',to:'2026-12-31T23:59',state:'running',user:'م. طاهر',ids:[101,102]}],offerSaves:[],offerDrops:[]};
   const listRow=i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.public_price,pack_parts:i.pack_parts,onhand_units:i.onhand_units,
     category:(db.cats.find(c=>c.id===i.category_id)||{}).name_ar||null,active:i.active});
   function idsOf(v){const m=/^in\.\((.*)\)$/.exec(v||'');return m?m[1].split(',').map(Number):null}
@@ -109,6 +110,10 @@ function fakeBooks(){
     // «كارت الصنف لـــ…» [F8] (ph.item_moves) و«حركة مشتريات هذا الصنف» [F9] (ph.item_purchases)
     if(p==='/rpc/item_moves')return json(200,db.moves.filter(x=>x.item_id===body.p_item).sort((a,b)=>b.at.localeCompare(a.at)).map(x=>({at:x.at.replace('T',' ').slice(0,16),day:x.business_day,
       type:x.doc_type,op:x.op,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
+    // عروض الصنف (ph.item_offers / item_offer_drop) و«عروض خصم سعر» (ph.save_offer)
+    if(p==='/rpc/item_offers')return json(200,db.offers.filter(o=>o.ids.includes(body.p_item)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,state:o.state,user:o.user,items:o.ids.length})));
+    if(p==='/rpc/item_offer_drop'){db.offerDrops.push(body.p);const o=db.offers.find(x=>x.id===body.p.offer_id),one=o.ids.length===1;if(one)o.state='stopped';else o.ids=o.ids.filter(i=>i!==body.p.item_id);return json(200,{id:o.id,name:o.name,stopped:one})}
+    if(p==='/rpc/save_offer'){db.offerSaves.push(body.p);const id=100+db.offerSaves.length;db.offers.unshift({id,name:body.p.name,pct:body.p.pct,from:body.p.from,to:body.p.to,state:'soon',user:'م. طاهر',ids:body.p.items});return json(200,{id,repeat:false})}
     if(p==='/rpc/item_costs')return json(200,body.p_item===101&&!db.noBuys?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
 // «تكلفة مخزون الصنف» (ph.item_stock_cost): الرصيد بكل مخزن وتاريخ وقيمته
 if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{name:'DEMOCOLD 500MG 20TAB',pack_parts:2,price:42.5,units:9,sale:191.25,cost:137.7,average:126.45,last_cost:30.6,avg_cost:28.1,law_missing:false,
@@ -557,6 +562,46 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.waitForFunction(()=>/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test((document.getElementById('cnMsg')||{}).textContent||''));
     assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"] .it-card [data-f="name_en"]');   // الكارت رجع بحالته
+
+    // عروض الصنف (تاب «أخرى» [F6]) زي فارما فلاي: العروض بالحالة و«المستخدم»، «عروض خصم سعر» = عرض بصنف واحد، و«متأكد من حذف هذا العرض؟»
+    const ofRows=()=>page.$$eval('#itOffers tbody tr',r=>r.map(x=>[...x.cells].slice(0,6).map(c=>c.textContent.trim())));
+    await page.keyboard.press('F6');await page.waitForSelector('#itOffers tbody tr');
+    assert.deepEqual(await ofRows(),[['عرض تجربة · 2 صنف','5%','2026-12-01 00:00','2026-12-31 23:59','شغال','م. طاهر']]);
+    await page.click('[data-c="offernew"]');await page.waitForSelector('.it-sub #ioPct');
+    assert.match(await page.textContent('.it-sub .it-cardbar'),/عروض خصم سعر/);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'ioPct');
+    await page.keyboard.press('Enter');assert.match(await page.textContent('#ioMsg'),/نسبة الخصم من 0 لـ 100/);assert.equal(db.offerSaves.length,0);
+    const pr=Number(await page.inputValue('[data-f="public_price"]'));await page.fill('#ioPct','10');assert.equal(await page.textContent('#ioAfter'),(Math.round(pr*90)/100).toFixed(2),'سعر الكارت ناقص 10%');
+    await page.fill('#ioFrom','2027-01-10');await page.fill('#ioTo','2027-01-01');await page.focus('#ioPct');await page.keyboard.press('Enter');
+    assert.match(await page.textContent('#ioMsg'),/الى تاريخ لازم يبقى بعد من تاريخ/);
+    await page.fill('#ioFrom','2027-01-01');await page.fill('#ioTo','2027-01-10');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-offer-new-1366.png')});
+    await page.focus('#ioPct');await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});
+    assert.equal(db.offerSaves.length,1);const sv=db.offerSaves[0];assert.match(sv.client_uuid,/^[0-9a-f-]{36}$/);delete sv.client_uuid;
+    assert.deepEqual(sv,{name:'خصم سعر: DEMOCOLD 500MG 20TAB',pct:10,from:'2027-01-01T00:00',to:'2027-01-10T23:59',items:[101]});
+    assert.match(await cardMsg(),/اتعمل عرض 10% على الصنف/);
+    await page.waitForFunction(()=>document.querySelectorAll('#itOffers tbody tr').length===2);
+    assert.deepEqual((await ofRows())[0],['خصم سعر: DEMOCOLD 500MG 20TAB','10%','2027-01-01 00:00','2027-01-10 23:59','لسه هيبدأ','م. طاهر']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-offers-1366.png')});
+    assert.ok(await page.$eval('#itOffers .it-ofgrid',g=>g.scrollWidth<=g.clientWidth+1),'الجدول كله باين في الكارت (من غير سحب)');
+    // العرض اللي فيه صنفين: السؤال بيقول إن الصنف ده بس هيخرج؛ «لا» مابيعملش حاجة
+    await page.click('#itOffers tbody tr:nth-child(2) [data-ofdrop]');await page.waitForSelector('.it-ask');
+    assert.match(await page.textContent('.it-ask'),/متأكد من حذف هذا العرض؟ \(العرض «عرض تجربة» فيه 2 صنف: الصنف ده بس هيخرج منه\)/);
+    await page.click('.it-ask [data-ask="no"]');assert.equal(db.offerDrops.length,0);
+    await page.click('#itOffers tbody tr:nth-child(2) [data-ofdrop]');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>document.querySelectorAll('#itOffers tbody tr').length===1);
+    assert.deepEqual(db.offerDrops,[{offer_id:7,item_id:101}]);assert.match(await cardMsg(),/الصنف خرج من العرض «عرض تجربة»/);
+    // عرض الصنف لوحده: بيقف، ومالوش × بعدها
+    await page.click('#itOffers [data-ofdrop]');await page.waitForSelector('.it-ask');
+    assert.equal((await page.textContent('.it-ask span')).trim(),'متأكد من حذف هذا العرض؟');
+    await page.click('.it-ask [data-ask="yes"]');await page.waitForFunction(()=>/اتوقف/.test(document.getElementById('itCardMsg').textContent));
+    await page.waitForFunction(()=>(document.querySelector('#itOffers tbody tr')||{}).textContent.includes('اتوقف'));
+    assert.equal(await page.$('#itOffers [data-ofdrop]'),null,'اللي اتوقف مالوش ×');
+    await page.setViewportSize({width:412,height:915});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=412,'عروض الصنف: مفيش سحب للجنب');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-offers-412.png')});
+    await page.setViewportSize({width:1366,height:768});
+    await page.keyboard.press('F2');
 
     // خانات فارما فلاي في الكارت (2026-12-09): الرجوع للاسم القديم ولسعر البيع القديم، الرف والدرج، أقصى حد وحجم الطلب والتنبيه
     // قبل الصلاحية، وحظر البيع؛ وعدد الأجزاء مايتغيّرش والرصيد فيه علبة مفتوحة
