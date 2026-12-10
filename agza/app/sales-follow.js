@@ -155,7 +155,7 @@
     else {
       if (Number(d.discount)) tot += '<p><span>قبل الخصم</span><b dir="ltr">' + money(d.subtotal) + '</b></p><p><span>خصم</span><b dir="ltr">' + money(d.discount) + '</b></p>';
       tot += '<p class="big"><span>الإجمالي</span><b dir="ltr">' + money(d.total) + '</b></p>';
-      (d.payments || []).forEach(function (p) { tot += '<p><span>مدفوع ' + esc(p.method) + '</span><b dir="ltr">' + money(p.amount) + '</b></p>'; });
+      (d.payments || []).forEach(function (p) { tot += '<p><span>مدفوع ' + esc(p.method) + (p.ref ? ' <small dir="ltr">#' + esc(p.ref) + '</small>' : '') + '</span><b dir="ltr">' + money(p.amount) + '</b></p>'; });
       if (Number(d.on_credit)) tot += '<p><span>آجل على العميل</span><b dir="ltr">' + money(d.on_credit) + '</b></p>';
       if (d.note) tot += '<p class="note">مذكرة: ' + esc(d.note) + '</p>';
     }

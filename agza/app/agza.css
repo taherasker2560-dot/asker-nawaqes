@@ -324,6 +324,9 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-quick kbd, .sa-round kbd { flex: 0 0 auto; margin: 0 auto; padding: 0 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1.5; }
 .sa-tip kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; color: var(--accent-ink); font-size: 11px; }
 .sa-extra { margin-top: 4px; }
+.sa-split { display: grid; gap: 6px; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.sa-prow { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.sa-pop [data-split] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }
 .sa-pop[data-name="cash"] .sa-f.huge input, .sa-pop[data-name="cash"] .sa-f.huge output { font-size: 28px; padding-block: 4px; }
 .sa-pop[data-name="cash"] .sa-f { margin-top: 6px; }
 .sa-info { min-height: 76px; padding: 10px 14px; border: 1.5px dashed var(--line); border-radius: 14px; }

@@ -52,7 +52,10 @@
     if (disc) box.push([disc > 0 ? 'الخصم' : 'زيادة', n2(Math.abs(disc))]);
     box.push(['المجموع', n2(r.total)]);
     if (res) { box.push(['مبلغ الحجز', n2(r.paid)]); box.push(['الباقى', n2(r.total - r.paid)]); }   // إيصال الحجز (PreOrderReceipt): العربون واللي فاضل على العميل
-    else if (!ret) { box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]); }   // في الآجل = اللي اتكتب على حسابه
+    else if (!ret) {
+      (Array.isArray(r.pays) ? r.pays : []).forEach((x) => box.push([x.name, n2(x.amount)]));   // كارت / محفظة / InstaPay
+      box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]);   // في الآجل = اللي اتكتب على حسابه
+    }
     const acct = credit && r.cust && r.cust.before != null
       ? '<table class="box acct"><tr><td>' + n2(r.cust.before) + '</td><th>المديونية السابقة</th></tr><tr><td>' + n2(r.cust.after) + '</td><th>المديونية الجديدة</th></tr></table>' : '';
     return '<section class="rc">' + (copy ? '<p class="copy">نسخة</p>' : '') +

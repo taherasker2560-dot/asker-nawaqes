@@ -1155,18 +1155,27 @@
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     const ret = kind === 'return';
     if (!ret && !allow('sell_cash')) return;
+    // كارت / محفظة / InstaPay (فارما فلاي «كروت ائتمان»: القيمة والرقم): طرق الدفع اللي ليها حساب في الدفتر، والباقي نقدي
+    const pms = !ret && rinfo && Array.isArray(rinfo.pay_methods) ? rinfo.pay_methods : [];
     const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
-      (ret ? '' : quickHtml()) + '<div class="sa-extra hidden">' + discFields(b) + '</div>' + (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge') + shown('الباقى', 'data-rest', 'huge')) +
-      acts('Ok (Enter)', '<button type="button" class="it-btn it-soft" data-extra dir="ltr">[F2] Extra</button>'));
-    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra');
+      (ret ? '' : quickHtml()) + '<div class="sa-extra hidden">' + discFields(b) + '</div>' +
+      (pms.length ? '<div class="sa-split hidden">' + pms.map((m) => '<div class="sa-prow">' + numField(esc(m.name), 'data-pm="' + esc(m.code) + '"', '') +
+        field('رقم الكارت / العملية', 'data-pref="' + esc(m.code) + '" maxlength="40" dir="ltr"', '') + '</div>').join('') + '</div>' : '') +
+      (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge sa-paidf') + shown('الباقى', 'data-rest', 'huge')) +
+      acts('Ok (Enter)', '<button type="button" class="it-btn it-soft" data-extra dir="ltr">[F2] Extra</button>' +
+        (pms.length ? '<button type="button" class="it-btn it-soft" data-split>كارت / محفظة <kbd dir="ltr">F3</kbd></button>' : '')));
+    const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra'), split = p.q('.sa-split');
+    // مبالغ الكارت / المحفظة بالقرش (NaN = مكتوب غلط)
+    const other = () => pms.reduce((s, m) => { const t = p.q('[data-pm="' + m.code + '"]').value.trim(); return s + (!t ? 0 : isNum(t) ? cents(num(t)) : NaN); }, 0);
     let typedPaid = false, d = null, bar = null;
     const discNow = () => (bar ? bar.value() : d ? d.value() : 0);
     const worth = () => {
       const v = discNow(), due = v == null ? null : grossC(b) - v;
       out.textContent = due == null ? '—' : n2(due);
       if (!paid) return;
-      if (!typedPaid && due != null) paid.value = n2(due);
-      const r = due != null && isNum(paid.value) ? cents(num(paid.value)) - due : null;
+      const o = other(), cashDue = due == null || isNaN(o) ? null : due - o;   // النقدي = القيمة ناقص الكارت / المحفظة
+      if (!typedPaid && cashDue != null) paid.value = n2(Math.max(0, cashDue));
+      const r = cashDue != null && isNum(paid.value) ? cents(num(paid.value)) - cashDue : null;
       rest.textContent = r == null ? '—' : n2(r);
       rest.classList.toggle('short', r != null && r < 0);
     };
@@ -1175,8 +1184,15 @@
     if (!ret) {
       bar = adjustBar(p, b, d, () => { p.err(''); worth(); back(); });
       paid.addEventListener('input', () => { typedPaid = true; p.err(''); worth(); });
+      if (split) split.addEventListener('input', () => { p.err(''); worth(); });
     }
     const more = () => { if (!extra) return; extra.classList.remove('hidden'); focusSel(d.pc); };
+    const showSplit = () => {
+      if (!split) return;
+      split.classList.remove('hidden');
+      p.q('.sa-paidf span').textContent = 'المدفوع نقدا';
+      focusSel(p.q('[data-pm]'));
+    };
     const ok = () => {
       const v = discNow();
       if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
@@ -1186,26 +1202,43 @@
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
       const due = grossC(b) - v;
       let change = 0;
-      if (paid) {
+      const pays = [];
+      for (const m of pms) {
+        const a = p.q('[data-pm="' + m.code + '"]'), t = a.value.trim();
+        if (!t) continue;
+        if (!isNum(t) || cents(num(t)) < 0) { p.err('اكتب مبلغ ' + m.name + ' أرقام بس'); showSplit(); focusSel(a); return; }
+        if (cents(num(t)) > 0) pays.push({ method: m.code, name: m.name, amount: cents(num(t)), ref: p.q('[data-pref="' + m.code + '"]').value.trim() });
+      }
+      const nonCash = pays.reduce((s, x) => s + x.amount, 0);
+      if (nonCash > due) { p.err('الكارت / المحفظة أكتر من قيمة المبيعات'); showSplit(); return; }
+      const cashDue = due - nonCash;
+      if (paid && !(cashDue === 0 && !paid.value.trim())) {
         if (!isNum(paid.value)) { p.err(/^\d{6,}$/.test(numText(paid.value)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس'); focusSel(paid); return; }
-        change = cents(num(paid.value)) - due;
+        change = cents(num(paid.value)) - cashDue;
         if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)'); focusSel(paid); return; }
       }
       const had = ret ? d.touched() : (bar.picked() || d.touched());
       if (had && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
       close(p);
       if (had) { b.disc = v / 100; keep(); render(); }
-      save({ how: 'cash', paid: due, change });
+      save({ how: 'cash', paid: due, change, pays });
     };
     p.q('[data-ok]').onclick = ok;
     if (extra) p.q('[data-extra]').onclick = more;
+    if (split) p.q('[data-split]').onclick = showSplit;
     p.key = (c, e) => {
       if (bar && bar.key(c, e)) return true;
       if (c === 'F2' && extra) { more(); return true; }
+      if (c === 'F3' && split) { showSplit(); return true; }
       const a = document.activeElement;
       if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }   // زي شباك الخصم
       if (c !== 'Enter') return false;
       if (a && a.hasAttribute('data-extra')) more();
+      else if (a && a.hasAttribute('data-split')) showSplit();
+      else if (a && a.matches('[data-pm], [data-pref]')) {   // Enter في الكارت / المحفظة: الخانة اللي بعدها، وآخرهم «المدفوع»
+        const boxes = Array.prototype.slice.call(split.querySelectorAll('input'));
+        focusSel(boxes[boxes.indexOf(a) + 1] || paid);
+      }
       else if (a && a.matches('[data-quick], [data-round]')) a.click();
       else if (d && (a === d.pc || a === d.am)) back();
       else ok();
@@ -1674,7 +1707,10 @@
     let path, body;
     if (k === 'sale') {
       path = '/rpc/post_sale';
-      body = { client_uuid: b.uuid, lines, discount: cents(b.disc) / 100, payments: opt.paid > 0 ? [{ method: 'cash', amount: opt.paid / 100 }] : [] };
+      // الكارت / المحفظة بمبالغها وأرقامها، والباقي نقدي
+      const pays = opt.pays || [], cashPart = (opt.paid || 0) - pays.reduce((s, x) => s + x.amount, 0);
+      body = { client_uuid: b.uuid, lines, discount: cents(b.disc) / 100,
+        payments: (cashPart > 0 ? [{ method: 'cash', amount: cashPart / 100 }] : []).concat(pays.map((x) => (x.ref ? { method: x.method, amount: x.amount / 100, ref: x.ref } : { method: x.method, amount: x.amount / 100 }))) };
       if (b.note) body.note = b.note;
       if (b.rx) body.rx = b.rx;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
@@ -1691,7 +1727,7 @@
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
-      cust: opt.how === 'credit' && opt.acct ? opt.acct : null };
+      cust: opt.how === 'credit' && opt.acct ? opt.acct : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })) };
     saving = true;
     flash('بيتحفظ…');
     let r = null;
@@ -1716,7 +1752,8 @@
     const total = cents(r && r.total), credit = cents(r && r.on_credit);
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
-      (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : ''));
+      (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
+      (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل: اللي اتدفع دلوقتي
     rc.change = opt.change || 0;
