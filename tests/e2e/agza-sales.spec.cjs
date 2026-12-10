@@ -59,6 +59,9 @@ function fakeBooks(){
         supplier:it.supplier||null,expired_units:0,sale_blocked:!!it.sale_blocked}:null)}
     // مهام «قائمة المهام» من البيع (ph.sale_expiry_task): بتتسجل هنا عشان الاختبار يشوف إمتى بتتبعت
     if(p==='/rpc/sale_expiry_task'){(db.tasks=db.tasks||[]).push(body.p);return json(200,{written:true})}
+    // «ارباح الفاتورة» (ph.bill_costs): الكاشير مابيشوفش التكاليف (null)؛ 201 تكلفة الجزء 7 بالقانون و8 بالمتوسط، 203 مالوش شرا
+    if(p==='/rpc/bill_costs'){db.costAsk=body.p;if(auth==='Bearer tok-2')return json(200,null);
+      return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8}:{item_id:id,law:null,avg:null}))}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
     if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
       db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
@@ -199,6 +202,27 @@ function fakeBooks(){
     await page.click('#agTabs .ag-tab');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
     assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية');assert.equal(await page.isVisible('#welcome'),false);
+    await page.waitForFunction(()=>document.activeElement.id==='saCode');
+    // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي، على قانون التكلفة: شريطين × تكلفة الجزء 7 = 14.00، الربح 6.00 (30.00%)
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
+    assert.deepEqual(db.costAsk,{items:[201]});
+    assert.match(await page.textContent('.sa-pbasis'),/التكلفة على: آخر فاتورة شرا \(قانون التكلفة\)/);
+    assert.deepEqual(await page.$$eval('.sa-profit tbody tr td',t=>t.map(x=>x.textContent)),['DEMOFLU 20 TAB','2 شريط','20.00','14.00','6.00','30.00']);
+    assert.match(await page.textContent('.sa-ptot'),/ارباح اجمالى المبيعات المسجلة/);
+    assert.deepEqual([await page.textContent('[data-pv]'),await page.textContent('[data-pp]')],['6.00','30.00%']);
+    if(shots){await page.screenshot({path:path.join(shots,'agza-sales-profit-1366.png')})}
+    // B: على «متوسط سعر التكلفة» (8 للجزء = 16.00، الربح 4.00 = 20.00%)، والشباك بيقول الأساس
+    await page.keyboard.press('KeyB');
+    assert.match(await page.textContent('.sa-pbasis'),/متوسط سعر التكلفة/);
+    assert.deepEqual([await page.textContent('[data-pv]'),await page.textContent('[data-pp]')],['4.00','20.00%']);
+    await page.setViewportSize({width:412,height:860});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الشباك من غير سكرول بالعرض');
+    if(shots){await page.screenshot({path:path.join(shots,'agza-sales-profit-412.png')})}
+    await page.setViewportSize({width:1366,height:768});
+    await page.keyboard.press('Enter');await noPop();
+    // ويفتح على القانون تاني كل مرة
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
+    assert.match(await page.textContent('.sa-pbasis'),/قانون التكلفة/);await page.keyboard.press('Escape');await noPop();
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
 
     // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
@@ -582,6 +606,7 @@ function fakeBooks(){
     await msg2(/اتبدّل «DEMOFLU 20 TAB» بـ «DEMOSYRUP 100ML»/);
     // الصلاحيات: الخصم، الآجل، الإلغاء، حذف صنف، و«حفظ للإسترجاع»؛ والنقدي مسموح
     await pg2.keyboard.press('F2');await msg2(/غير مصرح لك بعمل خصم/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.click('[data-opts]');await pop2('opts');await pg2.keyboard.press('Digit5');await msg2(/غير مسموح لك الاطلاع على تكاليف الاصناف/);assert.equal(await pg2.$('.sa-pop'),null);
     await pg2.keyboard.press('KeyR');await msg2(/غير مسموح لك اجراء مبيعات آجلة/);assert.equal(await pg2.$('.sa-pop'),null);
     await pg2.keyboard.press('Shift+KeyX');await msg2(/غير مسموح لك الغاء او حذف المبيعات/);assert.equal(await pg2.$('.sa-pop'),null);
     await pg2.keyboard.press('NumpadSubtract');await msg2(/غير مسموح لك الغاء او حذف المبيعات/);assert.equal(await pg2.$('.sa-pop'),null);

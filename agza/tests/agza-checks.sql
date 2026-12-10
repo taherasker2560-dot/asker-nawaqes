@@ -2678,3 +2678,29 @@ select tst.eq((select string_agg(x ->> 'op', ' | ') from jsonb_array_elements(ph
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 reset role;
 select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات') and ok), 2::bigint, 'فحص الدفاتر سليم');
+
+-- الدفعة 91: «ارباح الفاتورة» من شاشة البيع: تكلفة الوحدة بقانون التكلفة (آخر شرا) وبالمتوسط، لمين بيشوف التكاليف بس
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (794, 'DEMO PROFIT 2S', 2, 20, false), (795, 'DEMO PROFIT NONE', 1, 9, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- شرا أول: 4 علب × 20 بخصم 25% = 60 (العلبة 15، الجزء 7.50)؛ وبعده 2 علبة بخصم 50% = 20 (العلبة 10، الجزء 5)
+select ph.save_purchase(jsonb_build_object('client_uuid', '91919191-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-PROFIT1', 'net_total', 60,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 794, 'packs', 4, 'disc', 25)))) is not null;
+select ph.save_purchase(jsonb_build_object('client_uuid', '91919191-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-PROFIT2', 'net_total', 20,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 794, 'packs', 2, 'disc', 50)))) is not null;
+select set_config('tst.bc', ph.bill_costs('{"items": [794, 795, 794, 999999]}')::text, false);
+select tst.eq((select string_agg(x ->> 'item_id', ',') from jsonb_array_elements(current_setting('tst.bc')::jsonb) x), '794,795', 'صنف مرة واحدة، والكود اللي مش موجود مالوش سطر');
+select tst.eq((current_setting('tst.bc')::jsonb -> 0 ->> 'law')::numeric, 5.0000, 'القانون: آخر شرا (الجزء 5)');
+select tst.eq((current_setting('tst.bc')::jsonb -> 0 ->> 'avg')::numeric, 6.6667, 'المتوسط: 80 ÷ 12 جزء');
+select tst.eq(current_setting('tst.bc')::jsonb -> 1 ->> 'law', null, 'صنف مالوش شرا: من غير تكلفة');
+select tst.fails($$select ph.bill_costs('{"items": "794"}')$$, 'أصناف الفاتورة مش مبعوتة', 'لازم قايمة');
+select tst.fails($$select ph.bill_costs('{"items": ["x"]}')$$, 'كود الصنف أرقام بس', 'الكود أرقام');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.bill_costs('{"items": [794]}') -> 0 ->> 'law')::numeric, 5.0000, 'الصيدلي بيشوفها');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.bill_costs('{"items": [794]}'), null, 'الكاشير لأ');
+reset role;
+rollback;
