@@ -2943,3 +2943,27 @@ select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump')$$, 'م
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/restore_info', 'rpc/request_restore') and keys = '{backup}'), 2::bigint, 'من بند «عمل نسخة احتياطية»');
 rollback;
+-- الدفعة 99: «خيارات النسخ الاحتياطية» زي فارما فلاي: «نسخة عند الخروج» (أي مستخدم) و«نسخة احتياطية بعد ___ دقيقة من لا - عمل»
+begin;
+delete from ph.refresh_requests where kind = 'backup';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(concat_ws(' ', ph.settings_get() ->> 'backup_on_exit', ph.settings_get() ->> 'backup_idle_minutes'), 'false 0', 'الاتنين مقفولين في الأول');
+select tst.eq(ph.exit_backup() ->> 'asked', 'false', 'الخروج من غير الخيار: مفيش نسخة');
+select tst.eq((select concat_ws(' ', s ->> 'backup_on_exit', s ->> 'backup_idle_minutes')
+                 from (select ph.save_settings(ph.settings_get() || '{"backup_on_exit": true, "backup_idle_minutes": "30"}') as s) x),
+              'true 30', 'بيتحفظوا من «اعدادات فلاى»');
+select tst.eq((ph.save_settings(ph.settings_get() || '{"backup_idle_minutes": "9999"}') ->> 'backup_idle_minutes')::int, 600, 'الدقايق لحد 600');
+select tst.eq((ph.save_settings(ph.settings_get() - 'backup_on_exit' - 'backup_idle_minutes') ->> 'backup_on_exit')::boolean, true, 'حفظ من غيرهم مابيغيرهمش');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.exit_backup() ->> 'asked', 'true', 'الخروج (حتى الصيدلي) بيطلب نسخة');
+select tst.eq(ph.exit_backup() ->> 'repeat', 'true', 'خروج تاني والنسخة لسه مستنية: نفس الطلب');
+reset role;
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup' and done_at is null), 1::bigint, 'طلب واحد للجهاز');
+update ph.refresh_requests set done_at = now(), result = 'تم: Agza_2026-12-10_1200.dump (1.5 ميجا) في D:\AgzaBackups' where kind = 'backup';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.exit_backup() ->> 'recent', 'true', 'نسخة خلصت من شوية: مفيش نسخة تانية');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"backup_on_exit": false}')$$, 'مش مسموح', 'الإعدادات للمالك بس');
+reset role;
+rollback;

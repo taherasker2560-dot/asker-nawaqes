@@ -610,6 +610,10 @@
           '<div class="fl-row"><label class="sa-f"><span>نسخة كاملة كل</span><select data-f="backup_every_hours"' + off() + '>' +
             EVERY.map((h) => '<option value="' + h + '"' + (h === s.backup_every_hours ? ' selected' : '') + '>' + (h ? h + ' ساعة' : 'بالطلب بس (Shift+F9)') + '</option>').join('') + '</select></label>' +
           box('يحتفظ بآخر (نسخة في كل مكان)', 'backup_keep', 'type="number" min="1" max="60" dir="ltr"') + '</div>' +
+          // باقي خيارات فارما فلاي: IDLEBackup و BackupOnExit (الضغط مالوش مربع: النسخ عندنا مضغوطة دايمًا)
+          '<div class="fl-row">' + box('نسخة احتياطية بعد (دقيقة من لا - عمل على البرنامج)', 'backup_idle_minutes', 'type="text" inputmode="numeric" maxlength="3" dir="ltr" placeholder="0"') + '</div>' +
+          '<label class="fl-check"><input type="checkbox" data-c="backup_on_exit"' + (s.backup_on_exit ? ' checked' : '') + off() + '> نسخة احتياطية عند الخروج</label>' +
+          '<p class="ag-muted fl-bhint">الدقايق: 0 = مفيش. بعد آخر شغل على البرنامج بالمدة دي، الجهاز بيعمل نسخة لو فيه حاجة جديدة من آخر نسخة. و«عند الخروج»: «خروج» بيطلب نسخة كاملة لوحده لأي مستخدم.</p>' +
           '<div class="fl-bstate">' + backupState(s) + '</div></div>' +
         // «أقصى نسبة خصم» زي MaximumDiscount في إعدادات فارما فلاي: شاشة البيع بترفض الخصم الأعلى منها (المالك مستثنى)
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
@@ -648,6 +652,7 @@
       p.day_starts_at = Number(p.day_starts_at);
       p.backup_every_hours = Number(p.backup_every_hours);
       p.backup_keep = Number(ascii(p.backup_keep)) || 8;
+      p.backup_idle_minutes = Math.min(600, Math.max(0, Math.round(Number(ascii(p.backup_idle_minutes)) || 0)));
       p.backup_dirs = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-dir]'), (x) => x.value.trim()).filter(Boolean);
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
