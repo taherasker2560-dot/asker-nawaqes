@@ -3189,3 +3189,40 @@ select tst.eq((select (x ->> 'items_discount')::numeric from jsonb_array_element
                where x ->> 'kind' = 'sale' and (x ->> 'id')::bigint = :hds), 20.00::numeric, 'متابعة المبيعات: خصم الصنف 20');
 reset role;
 rollback;
+-- الدفعة 104: «عروض خصومات»: «[F10] حفظ» (العرض بيتحفظ ومابيبدأش: مالوش أثر في البيع ومابيقفلش الصنف) و«ابدأ»، و«كل العروض».
+--   في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (10401, 'OFFER DRAFT TAB', 1, 20);
+create temp table od_t as
+  select to_char(now() at time zone 'Africa/Cairo' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI') as f,
+         to_char(now() at time zone 'Africa/Cairo' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI') as t;
+grant select on od_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- «حفظ»: محفوظ ومابدأش، ومالوش خصم في البيع
+select (ph.save_offer(jsonb_build_object('name', 'عرض محفوظ', 'pct', 15, 'from', (select f from od_t), 'to', (select t from od_t), 'items', '[10401]'::jsonb,
+  'draft', true)) ->> 'id')::bigint as od1 \gset
+select tst.eq(concat_ws(' / ', ph.offer_get(:od1) ->> 'state', ph.pos_item('10401') ->> 'offer'), 'draft / 0',
+              '«حفظ»: محفوظ ومالوش أثر في البيع');
+select tst.eq((select x ->> 'state' from jsonb_array_elements(ph.offer_list('{}')) x where (x ->> 'id')::bigint = :od1), 'draft', 'وفي «العروض الحالية»');
+-- المحفوظ مابيقفلش الصنف: عرض تاني على نفس الصنف بيبدأ
+select (ph.save_offer(jsonb_build_object('name', 'عرض شغال', 'pct', 5, 'from', (select f from od_t), 'to', (select t from od_t), 'items', '[10401]'::jsonb)) ->> 'id')::bigint as od2 \gset
+select tst.eq(ph.pos_item('10401') ->> 'offer', '5.00', 'الشغال بس اللي بيتحسب');
+-- «ابدأ» على المحفوظ والصنف عليه عرض شغال: الشرط وقت «ابدأ»
+select tst.fails(format($$select ph.save_offer(jsonb_build_object('id', %s, 'name', 'عرض محفوظ', 'pct', 15, 'from', '%s', 'to', '%s', 'items', '[10401]'::jsonb))$$,
+  :od1, (select f from od_t), (select t from od_t)), 'عليه عرض «عرض شغال»', '«ابدأ»: الصنف في عرض واحد في نفس الوقت');
+select ph.stop_offer(jsonb_build_object('id', :od2));
+select tst.eq((ph.save_offer(jsonb_build_object('id', :od1, 'name', 'عرض محفوظ', 'pct', 15, 'from', (select f from od_t), 'to', (select t from od_t),
+  'items', '[10401]'::jsonb)) ->> 'draft'), 'false', '«ابدأ» بعد إيقاف التاني');
+select tst.eq(concat_ws(' / ', ph.offer_get(:od1) ->> 'state', ph.pos_item('10401') ->> 'offer'), 'running / 15.00',
+              'شغال في البيع');
+-- «حفظ» على عرض بدأ: التعديل بيتحفظ وهو شغال
+select ph.save_offer(jsonb_build_object('id', :od1, 'name', 'عرض محفوظ', 'pct', 12, 'from', (select f from od_t), 'to', (select t from od_t),
+  'items', '[10401]'::jsonb, 'draft', true));
+select tst.eq(concat_ws(' / ', ph.offer_get(:od1) ->> 'state', ph.pos_item('10401') ->> 'offer'), 'running / 12.00', '«حفظ» على عرض شغال مابيوقفوش');
+-- «كل العروض»: الشغال واللي اتوقف
+select tst.eq((select string_agg(x ->> 'state', ',' order by x ->> 'id') from jsonb_array_elements(ph.offer_list('{"all": true}')) x
+               where (x ->> 'id')::bigint in (:od1, :od2)), 'running,stopped', '«كل العروض» فيها الشغال واللي اتوقف');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.offer_list('{}')) x where (x ->> 'id')::bigint = :od2), 0, 'و«العروض الحالية» من غير اللي اتوقف');
+reset role;
+rollback;

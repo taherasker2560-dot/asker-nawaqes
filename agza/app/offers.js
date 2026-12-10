@@ -1,15 +1,16 @@
 /* أجزا (2026-12-09): «عروض وتخفيضات» (الأصناف ← عمليات أخرى): نسخة من شاشة فارما فلاي «عروض خصومات».
-   القايمة: العروض الشغالة واللي لسه هتبدأ (فارما فلاي بيعرض الشغال بس)، جديد / خروج. لمستنا: تاب «العروض اللي خلصت»، وEnter يفتح العرض.
-   العرض: بيان العرض · نسبة الخصم · من تاريخ + الوقت من · الى تاريخ + الوقت الى · جدول الأصناف · «ابدأ» (بيحفظه).
+   القايمة: العروض الشغالة واللي لسه هتبدأ والمحفوظة (فارما فلاي بيعرض الشغال بس)، جديد / خروج، و«كل العروض». لمستنا: تاب «العروض اللي خلصت»،
+   وEnter يفتح العرض.
+   العرض: بيان العرض · نسبة الخصم · من تاريخ + الوقت من · الى تاريخ + الوقت الى · جدول الأصناف · «[F10] حفظ» (بيتحفظ ومابيبدأش) و«ابدأ» (بيشغّله).
    الصنف بكوده أو باركوده أو اسمه (🎤 كمان) + Enter. لمستنا: السعر بعد الخصم قدام كل صنف، و«إيقاف العرض» قبل معاده.
    وقت العرض البيع بيحسب الصنف بسعره ناقص النسبة (الدفتر، ph.post_sale). للمالك والمدير. الدفتر: ph.offer_list / offer_get / save_offer / stop_offer. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
-  const STATE = { running: 'شغال', soon: 'لسه هيبدأ', ended: 'خلص', stopped: 'اتوقف' };
+  const STATE = { running: 'شغال', soon: 'لسه هيبدأ', ended: 'خلص', stopped: 'اتوقف', draft: 'محفوظ (مابدأش)' };
   let ui = null;
-  let st = null;      // { view: 'list'|'form', old, list, sel, form, row, pops, busy }
+  let st = null;      // { view: 'list'|'form', tab: 'now'|'old'|'all', list, sel, form, row, pops, busy }
   const esc = (s) => ui.esc(s);
   const role = () => (ui && ui.session && ui.session.role) || '';
   const mine = () => { const w = ui && ui.win(); return !!w && !!st && w.getAttribute('data-kind') === 'offers'; };
@@ -38,7 +39,8 @@
   // ------------------------------------------------------------------ القايمة «عروض خصومات»
   function listHtml() {
     return '<div class="sa of">' +
-      '<div class="of-tabs" role="tablist"><button type="button" role="tab" data-tab="now">العروض الحالية</button><button type="button" role="tab" data-tab="old">العروض اللي خلصت</button></div>' +
+      '<div class="of-tabs" role="tablist"><button type="button" role="tab" data-tab="now">العروض الحالية</button><button type="button" role="tab" data-tab="old">العروض اللي خلصت</button>' +
+        '<button type="button" role="tab" data-tab="all">كل العروض</button></div>' +
       '<div class="sa-grid of-list"><table><thead><tr><th>بيان العرض</th><th class="of-p">نسبة الخصم</th><th class="of-d">من</th><th class="of-d">الى</th>' +
         '<th class="of-p">الأصناف</th><th class="of-p">الحالة</th><th class="of-u">المستخدم</th></tr></thead><tbody class="of-rows"></tbody></table><p class="of-empty ag-muted"></p></div>' +
       '<p id="ofMsg" class="sa-msg" role="status"></p>' +
@@ -50,14 +52,15 @@
     const body = $q('.of-rows');
     if (!body) return;
     Array.prototype.forEach.call(ui.win().querySelectorAll('[data-tab]'), (b) => {
-      const on = (b.getAttribute('data-tab') === 'old') === st.old;
+      const on = b.getAttribute('data-tab') === st.tab;
       b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
     });
     st.sel = clamp(st.sel, 0, Math.max(0, st.list.length - 1));
     body.innerHTML = st.list.map((o, i) => '<tr data-k="' + i + '" class="' + (i === st.sel ? 'on' : '') + '"><td dir="auto">' + esc(o.name) + '</td>' +
       '<td dir="ltr">' + esc(Number(o.pct)) + '%</td><td dir="ltr">' + esc(show(o.from)) + '</td><td dir="ltr">' + esc(show(o.to)) + '</td>' +
       '<td dir="ltr">' + esc(o.items) + '</td><td><span class="of-st of-' + esc(o.state) + '">' + esc(STATE[o.state] || o.state) + '</span></td><td dir="auto">' + esc(o.user || '') + '</td></tr>').join('');
-    $q('.of-empty').textContent = st.list.length ? '' : st.old ? 'مفيش عروض خلصت في آخر سنة' : 'مفيش عروض شغالة دلوقتي: «جديد» يعمل عرض';
+    $q('.of-empty').textContent = st.list.length ? '' : st.tab === 'old' ? 'مفيش عروض خلصت في آخر سنة' : st.tab === 'all' ? 'مفيش عروض: «جديد» يعمل عرض'
+      : 'مفيش عروض شغالة دلوقتي: «جديد» يعمل عرض';
     const open = $q('[data-act="open"]');
     if (open) open.disabled = !st.list.length;
     const on = body.querySelector('tr.on');
@@ -72,7 +75,9 @@
   }
   function loadList(keepSel) {
     const mineNow = st;
-    return rpc('offer_list', { p: { old: st.old } }).then((rows) => {
+    const p = { old: st.tab === 'old' };
+    if (st.tab === 'all') p.all = true;
+    return rpc('offer_list', { p }).then((rows) => {
       if (st !== mineNow || !mine() || st.view !== 'list') return;
       st.list = rows || [];
       if (!keepSel) st.sel = 0;
@@ -109,6 +114,7 @@
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="back">خروج</button><button type="button" class="it-btn" data-act="new">جديد</button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="del" data-edit>حذف الصنف <kbd>[Del]</kbd></button>' +
         '<button type="button" class="it-btn it-soft" data-act="stop">إيقاف العرض</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="save" data-edit>حفظ <kbd>[F10]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="start" data-edit>ابدأ</button></div>' +
       '<div class="sa-pops"></div></div>';
   }
@@ -123,7 +129,7 @@
     const s = $q('[data-s="state"]');
     s.innerHTML = f.id ? '<span class="of-st of-' + esc(f.state) + '">' + esc(STATE[f.state] || '') + '</span>' +
       (f.state === 'stopped' && f.stoppedAt ? ' <span>من ' + esc(show(f.stoppedAt)) + '</span>' : '') +
-      (f.sold ? ' <span>· اتباع بيه في ' + esc(f.sold) + ' فاتورة</span>' : '') : '<span class="ag-muted">عرض جديد: اكتب البيان والنسبة والمدة والأصناف، وبعدين «ابدأ»</span>';
+      (f.sold ? ' <span>· اتباع بيه في ' + esc(f.sold) + ' فاتورة</span>' : '') : '<span class="ag-muted">عرض جديد: اكتب البيان والنسبة والمدة والأصناف، وبعدين «حفظ» (يتحفظ ومايبدأش) أو «ابدأ»</span>';
     st.row = clamp(st.row, -1, f.items.length - 1);
     body.innerHTML = f.items.map((it, i) => '<tr data-k="' + i + '" class="' + (i === st.row ? 'on' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(it.item_id) + '</td>' +
       '<td class="sa-name" dir="auto">' + M.pic(it.item_id) + '<span dir="auto">' + esc(it.name_en) + '</span>' + (it.name_ar && it.name_ar !== it.name_en ? '<small dir="auto">' + esc(it.name_ar) + '</small>' : '') + '</td>' +
@@ -134,7 +140,7 @@
     const del = $q('[data-act="del"]');
     if (del && !lock) del.disabled = st.row < 0;
     const stop = $q('[data-act="stop"]');
-    if (stop) stop.disabled = !f.id || lock;
+    if (stop) { stop.disabled = !f.id || lock; stop.textContent = f.state === 'draft' ? 'الغاء العرض' : 'إيقاف العرض'; }
     const entry = $q('.of-entry');
     if (entry) entry.hidden = lock;
   }
@@ -296,8 +302,9 @@
     if (input.value) run();
   }
 
-  // ------------------------------------------------------------------ «ابدأ» و«إيقاف العرض»
-  function start() {
+  // ------------------------------------------------------------------ «[F10] حفظ» و«ابدأ» و«إيقاف العرض»
+  // draft = «حفظ»: العرض الجديد بيتحفظ ومابيبدأش (مالوش أثر في البيع لحد «ابدأ»)، والعرض اللي بدأ بيتحفظ تعديله وهو شغال
+  function start(draft) {
     if (st.busy || locked()) return;
     readTop();
     const f = st.form, pct = num(f.pct);
@@ -308,6 +315,8 @@
     const body = { client_uuid: f.uuid, name: f.name.trim(), pct, from: f.fromD + 'T' + (f.fromT || '00:00'), to: f.toD + 'T' + (f.toT || '23:59'),
       items: f.items.map((x) => x.item_id) };
     if (f.id) body.id = f.id;
+    if (draft) body.draft = true;
+    const wasDraft = f.state === 'draft';
     st.busy = true;
     say('بيتحفظ…');
     rpc('save_offer', { p: body }).then((r) => {
@@ -317,18 +326,20 @@
       return rpc('offer_get', { p_id: r.id }).then((o) => {
         toForm(o);
         st.form.uuid = uuid();
-        say((was ? 'العرض اتعدّل' : 'العرض اتحفظ') + ': ' + (o.state === 'running' ? 'شغال من دلوقتي في البيع' : o.state === 'soon' ? 'هيبدأ ' + show(o.from) : ''), 'ag-ok');
+        say(o.state === 'draft' ? 'العرض اتحفظ ومابدأش: «ابدأ» يشغّله في البيع'
+          : (wasDraft ? 'العرض بدأ' : was ? 'العرض اتعدّل' : 'العرض اتحفظ') + ': ' + (o.state === 'running' ? 'شغال من دلوقتي في البيع' : o.state === 'soon' ? 'هيبدأ ' + show(o.from) : ''), 'ag-ok');
       });
     }).catch((e) => { st.busy = false; f.uuid = uuid(); fail(e); });
   }
   function stop() {
     const f = st.form;
     if (!f || !f.id || locked() || st.busy) return;
-    ask('إيقاف العرض «' + f.name + '» من دلوقتي؟ اللي اتباع بيه يفضل زي ما هو', () => {
+    const draft = f.state === 'draft';
+    ask(draft ? 'الغاء العرض «' + f.name + '»؟ لسه مابدأش، فمفيش حاجة اتباعت بيه' : 'إيقاف العرض «' + f.name + '» من دلوقتي؟ اللي اتباع بيه يفضل زي ما هو', () => {
       st.busy = true;
       rpc('stop_offer', { p: { id: f.id } }).then(() => rpc('offer_get', { p_id: f.id })).then((o) => {
         st.busy = false;
-        if (mine()) { toForm(o); say('العرض اتوقف: البيع رجع بالسعر كامل', 'ag-ok'); }
+        if (mine()) { toForm(o); say(draft ? 'العرض اتلغى' : 'العرض اتوقف: البيع رجع بالسعر كامل', 'ag-ok'); }
       }).catch((e) => { st.busy = false; fail(e); });
     });
   }
@@ -336,7 +347,7 @@
   // ------------------------------------------------------------------ الفتح
   function open(u) {
     ui = u;
-    st = { view: 'list', old: false, list: [], sel: 0, form: null, row: -1, pops: [], busy: false };
+    st = { view: 'list', tab: 'now', list: [], sel: 0, form: null, row: -1, pops: [], busy: false };
     if (!/^(owner|manager)$/.test(role())) {
       u.openWindow('عروض خصومات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'offers-denied');
       return;
@@ -353,13 +364,14 @@
         else if (a === 'open') { const o = st.list[st.sel]; if (o) openOffer(o.id); }
         else if (a === 'back') back();
         else if (a === 'del') removeItem(st.row);
-        else if (a === 'start') start();
+        else if (a === 'start') start(false);
+        else if (a === 'save') start(true);
         else if (a === 'stop') stop();
         return;
       }
       const tab = e.target.closest('[data-tab]');
       const list = () => { const g = $q('.of-list'); if (g) g.focus({ preventScroll: true }); };   // Enter والأسهم للجدول مش للزرار
-      if (tab) { st.old = tab.getAttribute('data-tab') === 'old'; st.list = []; drawList(); loadList(); list(); return; }
+      if (tab) { st.tab = tab.getAttribute('data-tab'); st.list = []; drawList(); loadList(); list(); return; }
       const rm = e.target.closest('[data-rm]');
       if (rm) { removeItem(Number(rm.getAttribute('data-rm'))); return; }
       const tr = e.target.closest('tr[data-k]');
@@ -401,6 +413,7 @@
     }
     // العرض: أول خروج (Esc) بيرجع للقايمة زي فارما فلاي (ولو فيه تغيير بيسأل)، والتاني بيقفل الشاشة
     if (e.key === 'Escape') { stopIt(); back(); return; }
+    if (e.key === 'F10') { stopIt(); if (!locked()) start(true); return; }   // «[F10] حفظ»
     if (e.key === 'Enter' && e.target.id === 'ofItem') { stopIt(); addItem(); return; }
     if (e.key === 'Enter' && inBox && e.target.closest('.of-top')) {
       stopIt();
