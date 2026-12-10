@@ -60,6 +60,9 @@ function fakeBooks(){
     // مهام «قائمة المهام» من البيع (ph.sale_expiry_task): بتتسجل هنا عشان الاختبار يشوف إمتى بتتبعت
     if(p==='/rpc/sale_expiry_task'){(db.tasks=db.tasks||[]).push(body.p);return json(200,{written:true})}
     // «ارباح الفاتورة» (ph.bill_costs): الكاشير مابيشوفش التكاليف (null)؛ 201 تكلفة الجزء 7 بالقانون و8 بالمتوسط، 203 مالوش شرا
+    // «حقيبة اللواصق» (ph.labels_bag_add / labels_data)
+    if(p==='/rpc/labels_bag_add'){(db.bagAdds=db.bagAdds||[]).push(body.p);(db.bag=db.bag||[]).push(...body.p.lines.map((l,i)=>({id:i+1,item_id:l.item_id,name:item(l.item_id).name_en,expiry:l.expiry,packs:l.packs,price:item(l.item_id).price,vendor:'DEMO',src:body.p.src})));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
+    if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[],bag:db.bag||[]});
     if(p==='/rpc/bill_costs'){db.costAsk=body.p;if(auth==='Bearer tok-2')return json(200,null);
       return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8}:{item_id:id,law:null,avg:null}))}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
@@ -223,6 +226,18 @@ function fakeBooks(){
     // ويفتح على القانون تاني كل مرة
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
     assert.match(await page.textContent('.sa-pbasis'),/قانون التكلفة/);await page.keyboard.press('Escape');await noPop();
+    // «ارسال الاصناف الي حقيبة اللواصق؟؟» (خيارات ← 6): «لا» مايبعتش، «نعم» = الصنف بصلاحيته (شريطين = علبة) وشباك «طباعة لواصق»
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit6');await page.waitForSelector('.lb-ask');
+    assert.match(await page.textContent('.lb-ask .sa-qtext'),/ارسال الاصناف الي حقيبة اللواصق؟؟/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>!document.querySelector('.lb-ask'));assert.equal(db.bagAdds,undefined,'«لا» مابعتش');
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit6');await page.waitForSelector('.lb-ask');await page.keyboard.press('KeyY');
+    await page.waitForSelector('.lb-pop');
+    assert.deepEqual(db.bagAdds,[{src:'مبيعات',supplier_id:null,lines:[{item_id:201,expiry:'2028-01',packs:1}]}]);
+    if(shots){await page.screenshot({path:path.join(shots,'agza-sales-labels-1366.png')})}
+    // الخروج زي فارما فلاي: «تفريغ حقيبة الملصقات؟» ← لا = الحقيبة بتفضل
+    await page.keyboard.press('Escape');await page.waitForSelector('.lb-ask');assert.match(await page.textContent('.lb-ask .sa-qtext'),/تفريغ حقيبة الملصقات؟/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>!document.querySelector('.lb-pop'));
+    await nRows(1);await page.waitForFunction(()=>document.activeElement.id==='saCode');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
 
     // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
