@@ -16,7 +16,7 @@ function fakeBooks(){
   const db={calls:[]};
   const ACCOUNTS=[{id:7,name:'درج تجربة',tab:'cash',kind:'drawer',active:true,balance:300,n:10,code:'1',drawer:true,safe:false},
     {id:8,name:'خزنة تجربة',tab:'cash',kind:'safe',active:true,balance:5000,n:4,code:'2',drawer:false,safe:true},
-    {id:9,name:'بنك تجربة',tab:'bank',kind:'bank',active:true,balance:10000,n:2,code:'3',drawer:false,safe:false}];
+    {id:9,name:'بنك تجربة',tab:'bank',kind:'bank',active:true,balance:10000,n:2,code:'3',drawer:false,safe:false,opening:1000}];
   const SHIFTS=[{id:42,no:42,open:true,start:'2031-01-15T06:00:00Z',end:null,expected:300,counted:null,left:null,diff:null,user:'مالك تجربة',machine:'أجزا',safe:null},
     {id:41,no:41,open:false,start:'2031-01-14T18:00:00Z',end:'2031-01-15T06:00:00Z',expected:1234.5,counted:1200,left:20,diff:-34.5,user:'كاشير تجربة',machine:'أجزا',safe:'خزنة تجربة'}];
   const PNL=b=>({from:b.from||'2031-01-01',to:b.to||'2031-01-15',from_time:b.from_time||'00:00',to_time:'23:59',basis:b.basis||'law',off_pnl:1,
@@ -593,6 +593,30 @@ function fakeBooks(){
     await page.click('.sa-pop [data-ok]');
     await msg(page,/اتحفظ الحساب «بنك جديد»/);
     assert.deepEqual(last('save_cash_account').body,{p:{name:'بنك جديد',tab:'bank',opening:250}});
+    // «تعديل الحساب» بيغيّر الرصيد الأفتتاحي كمان (زي فارما فلاي): الفرق بيتأكد الأول، ومن غير تغيير مابيتبعتش
+    await page.click('[data-act="edit"]');
+    await page.waitForSelector('.sa-pop[data-name="acc"] [data-open]');
+    assert.equal(await page.inputValue('.sa-pop [data-open]'),'1000.00');
+    assert.match(await page.textContent('.sa-pop .ca-openhint'),/بيتسجل في «الحركة» باسمك/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cash-account-opening-1366.png')});
+    await page.fill('.sa-pop [data-open]','1500');
+    await page.click('.sa-pop [data-ok]');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),'تعديل الرصيد الأفتتاحي لـ «بنك تجربة» من 1,000.00 لـ 1,500.00؟ رصيد الحساب هيتغيّر بزيادة 500.00');
+    await page.keyboard.press('KeyY');
+    await page.waitForSelector('.sa-pop[data-name="acc"]',{state:'detached'});await msg(page,/اتحفظ الحساب «بنك تجربة»/);
+    assert.deepEqual(last('save_cash_account').body,{p:{name:'بنك تجربة',tab:'bank',id:9,active:true,opening:1500}});
+    await page.click('[data-act="edit"]');
+    await page.waitForSelector('.sa-pop[data-name="acc"] [data-open]');
+    await page.click('.sa-pop [data-ok]');
+    await page.waitForSelector('.sa-pop[data-name="acc"]',{state:'detached'});
+    assert.deepEqual(last('save_cash_account').body,{p:{name:'بنك تجربة',tab:'bank',id:9,active:true}},'الأفتتاحي ماتغيّرش: مابيتبعتش');
+    // درج الكاش: الخانة مقفولة
+    await page.keyboard.press('F2');await page.click('#caRows tr[data-i="0"]');await page.click('[data-act="edit"]');
+    await page.waitForSelector('.sa-pop[data-name="acc"] [data-open]');
+    assert.equal(await page.isDisabled('.sa-pop [data-open]'),true);
+    assert.match(await page.textContent('.sa-pop .ca-openhint'),/تسليم خزينة النقدية/);
+    await page.keyboard.press('Escape');
 
     // ---------------------------------------------------------------- «حساب المكسب والخسارة» (Shift+Ctrl+F8)
     await page.keyboard.press('Control+Shift+F8');

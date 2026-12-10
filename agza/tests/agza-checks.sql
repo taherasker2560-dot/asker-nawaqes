@@ -3226,3 +3226,32 @@ select tst.eq((select string_agg(x ->> 'state', ',' order by x ->> 'id') from js
 select tst.eq((select count(*)::int from jsonb_array_elements(ph.offer_list('{}')) x where (x ->> 'id')::bigint = :od2), 0, 'و«العروض الحالية» من غير اللي اتوقف');
 reset role;
 rollback;
+-- الدفعة 105: «تعديل الحساب» بيغيّر الرصيد الأفتتاحي (الفرق حركة «رصيد افتتاحي» جديدة)، ودرج الكاش لأ
+begin;
+create temp table ao_t as select ph.cash_drawer_id() as d, (select name from ph.cash_accounts where id = ph.cash_drawer_id()) as n,
+  (select coalesce(sum(amount), 0) from ph.money_moves where account_id = ph.cash_drawer_id() and doc_type = 'opening') as o;
+grant select on ao_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select (ph.save_cash_account('{"name":"بنك افتتاحي 105","tab":"bank","opening":100}') ->> 'id')::smallint as ao1 \gset
+select tst.eq((select concat_ws(' / ', x ->> 'opening', x ->> 'balance') from jsonb_array_elements(ph.cash_accounts_list()) x where (x ->> 'id')::int = :ao1),
+              '100.00 / 100.00', 'القايمة فيها الرصيد الأفتتاحي');
+select ph.save_cash_account(jsonb_build_object('id', :ao1, 'name', 'بنك افتتاحي 105', 'tab', 'bank', 'active', true, 'opening', 150));
+select tst.eq((select concat_ws(' / ', x ->> 'opening', x ->> 'balance') from jsonb_array_elements(ph.cash_accounts_list()) x where (x ->> 'id')::int = :ao1),
+              '150.00 / 150.00', 'التعديل غيّر الأفتتاحي والرصيد');
+select tst.eq((select string_agg(amount::text || ' ' || note, ' | ' order by id) from ph.money_moves where account_id = :ao1 and doc_type = 'opening'),
+              '100.00 رصيد افتتاحي | 50.00 تعديل الرصيد الافتتاحي من 100.00 لـ 150.00', 'الفرق حركة جديدة والقديمة زي ما هي');
+-- من غير «opening» أو بنفس القيمة: مفيش حركة
+select ph.save_cash_account(jsonb_build_object('id', :ao1, 'name', 'بنك افتتاحي 105', 'tab', 'bank', 'active', true));
+select ph.save_cash_account(jsonb_build_object('id', :ao1, 'name', 'بنك افتتاحي 105', 'tab', 'bank', 'active', true, 'opening', 150));
+select tst.eq((select count(*)::int from ph.money_moves where account_id = :ao1), 2, 'نفس الرصيد: مفيش حركة');
+select ph.save_cash_account(jsonb_build_object('id', :ao1, 'name', 'بنك افتتاحي 105', 'tab', 'bank', 'active', true, 'opening', 0));
+select tst.eq((select concat_ws(' / ', x ->> 'opening', x ->> 'balance') from jsonb_array_elements(ph.cash_accounts_list()) x where (x ->> 'id')::int = :ao1),
+              '0.00 / 0.00', 'الأفتتاحي صفر');
+-- درج الكاش: الأفتتاحي مايتعدّلش من هنا
+select tst.fails(format($$select ph.save_cash_account(jsonb_build_object('id', %s, 'name', %L, 'tab', 'cash', 'active', true, 'opening', %s))$$,
+  (select d from ao_t), (select n from ao_t), (select o + 10 from ao_t)), 'ده درج الكاش', 'درج الكاش مايتعدّلش أفتتاحيه');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format($$select ph.save_cash_account(jsonb_build_object('id', %s, 'name', 'بنك افتتاحي 105', 'opening', 500))$$, :ao1), '', 'الصيدلي مايعدّلش الحسابات');
+reset role;
+rollback;

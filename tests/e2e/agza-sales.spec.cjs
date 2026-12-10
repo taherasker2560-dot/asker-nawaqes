@@ -498,6 +498,15 @@ function fakeBooks(){
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 1/);
     await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
     assert.equal(await page.evaluate(()=>document.getElementById('windows').classList.contains('ag-multi')),false);
+    // «مبيعات جديدة» Alt+N و«مرتجعات» Alt+R (زي زراير فارما فلاي): فاتورة فاضية، وفاتورة فاضية مفتوحة بيروح لها بدل ما يفتح زيادة
+    assert.match(await page.textContent('.sa-btns'),/مبيعات جديدة\s*Alt\+N\s*مرتجعات\s*Alt\+R/);
+    await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);await nRows(0);
+    await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);
+    await page.click('[data-new="return"]');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
+    await billIs(/مرتجع 1 من 1/);await nRows(0);
+    await page.keyboard.press('Alt+KeyN');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مبيعات');
+    await billIs(/فاتورة 2 من 2/);await nRows(0);
+    await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 1 من 1/);await nRows(1);
     // الشباك نفسه بيتسحب من عنوانه، ومكانه بيتفتكر لما يتقفل ويتفتح، ودبل كليك على العنوان بيرجّعه
     await dragBar('.ag-win > .ag-win-bar',-150,40,true);   // من النص: الـ × على الشمال
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px');
