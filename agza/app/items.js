@@ -445,7 +445,9 @@
           '<button type="button" class="it-btn" data-c="labels"' + (c.id ? '' : ' disabled') + '>طباعة لواصق <kbd>[F7]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="count"' + (c.id ? '' : ' disabled') + '>جرد هذا الصنف</button>' +
-          '<button type="button" class="it-btn" data-c="negfix"' + (c.id ? '' : ' disabled') + '>محاولة تعديل الأرصدة السالبة</button></div>' +
+          '<button type="button" class="it-btn" data-c="stockcost"' + (c.id ? '' : ' disabled') + '>تكلفة مخزون الصنف</button>' +
+          '<button type="button" class="it-btn" data-c="negfix"' + (c.id ? '' : ' disabled') + '>محاولة تعديل الأرصدة السالبة</button>' +
+          '<button type="button" class="it-btn" data-c="avgfix"' + (c.id ? '' : ' disabled') + '>تعديل متوسط التكلفة بناءا على المشتريات</button></div>' +
         '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
@@ -725,7 +727,7 @@
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       var cv = c.wrap.querySelector('#itCode'); cv.value = c.id; cv.readOnly = true;
-      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
+      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix', 'stockcost', 'avgfix'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       cmsg('اتحفظ ✓');
     }).catch(function (e) {
       c.busy = false;
@@ -791,6 +793,44 @@
       cmsg('عدد المدخلات ولها أرصدة سالبة ' + n + ' — عدد المدخلات التى تم ضبطها ' + f, f < n);
     }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
   }
+  // «تكلفة مخزون الصنف» زي فارما فلاي: الرصيد في كل مخزن وتاريخ صلاحية بقيمته بقانون التكلفة (اخر سعر تكلفة)، وتحته الإجمالي
+  //   بالقانون الأول، وبعده بمتوسط سعر التكلفة وبسعر البيع والربح المتوقع. لمين بيشوف التكاليف بس
+  function stockCost() {
+    var c = st.card; if (!c || !c.id) return;
+    if (!canCost()) { cmsg('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+    var sub = subWin('تكلفة مخزون الصنف: ' + ((c.orig && c.orig.name_en) || ''), true);
+    ui.call('/rpc/item_stock_cost', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (r) {
+      if (r == null) throw new Error('غير مسموح لك الاطلاع على تكاليف الاصناف');
+      var p = Number(r.pack_parts) || 1, rows = r.rows || [], box = sub.querySelector('.it-card > p');
+      if (!Number(r.units)) { box.textContent = 'الرصيد المسجل للصنف صفر'; return; }
+      var q = function (u) { return (Number(u) < 0 ? '−' : '') + qtyText(Math.abs(Number(u)), p); };
+      var line = function (cls, label, v) { return '<div class="it-sc-row' + cls + '"><span>' + label + '</span><b dir="ltr">' + (v == null ? '—' : esc(money(v))) + '</b></div>'; };
+      box.outerHTML = '<div class="it-gridwrap"><table class="it-grid it-stockcost"><thead><tr><th>المخزن</th><th>الصلاحية</th><th>الكمية</th><th>القيمة سعر تكلفة</th></tr></thead><tbody>' +
+        rows.map(function (x) {
+          return '<tr><td dir="auto">' + esc(x.store || '') + '</td><td>' + esc(x.expiry ? String(x.expiry).slice(0, 7) : '') + '</td><td>' + esc(q(x.units)) + '</td><td>' + esc(money(x.cost)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="it-sc"><div class="it-sc-row"><span>الكمية</span><b>' + esc(q(r.units)) + '</b></div>' +
+          line(' it-sc-main', r.law_missing ? 'القيمة سعر تكلفة (من الرصيد)' : 'القيمة سعر تكلفة (اخر سعر تكلفة ' + money(r.last_cost) + ')', r.cost) +
+          line('', 'القيمة بمتوسط سعر التكلفة' + (r.avg_cost == null ? '' : ' (' + money(r.avg_cost) + ')'), r.average) +
+          line('', 'القيمة سعر البيع', r.sale) +
+          line('', 'الربح المتوقع', Math.round((Number(r.sale) - Number(r.cost)) * 100) / 100) + '</div>' +
+        (r.law_missing ? '<p class="ag-muted">مفيش فواتير شرا للصنف ده، فالقيمة من تكلفة الرصيد المسجلة في الدفتر.</p>' : '');
+    }).catch(function (e) { var b = sub.querySelector('.it-card > p'); if (b) b.textContent = err(e); });
+  }
+  // «تعديل متوسط التكلفة بناءا على المشتريات»: فارما فلاي بيخزن المتوسط في الصنف وبيبوظ فبيترجّع لاخر سعر شرا. في أجزا المتوسط
+  //   مابيتخزنش: بيتحسب كل مرة من فواتير المشتريات المرحّلة، والحسابات ماشية على اخر سعر تكلفة (قانون التكلفة)، فالزرار بيعرضهم بس
+  function avgFix() {
+    var c = st.card; if (!c || !c.id) return;
+    if (!canCost()) { cmsg('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+    ui.call('/rpc/item_costs', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (k) {
+      if (st.card !== c) return;
+      if (k == null) { cmsg('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+      c.costs = k; showCosts();
+      if (k.avg_cost == null) { cmsg('لا توجد فواتير مشتريات لهذا الصنف', true); return; }
+      cmsg('متوسط سعر التكلفة ' + money(k.avg_cost) + ' بيتحسب لوحده من فواتير المشتريات، والحسابات ماشية على اخر سعر تكلفة ' +
+        (k.last_cost == null ? '—' : money(k.last_cost)) + ': مفيش حاجة محتاجة تتعدل');
+    }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+  }
   function closeCardQuiet() { var c = st.card; if (c && c.wrap.parentNode) c.wrap.parentNode.removeChild(c.wrap); st.card = null; }
 
   // شباك فرعي فوق الكارت (حركة الصنف / حركة المشتريات): Escape أو × يرجّع للكارت
@@ -799,6 +839,8 @@
     if (old) old.parentNode.removeChild(old);
     var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
     sub.innerHTML = '<div class="it-card' + (narrow ? '' : ' it-wide') + '"><div class="it-cardbar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
+    // الكارت متسحب لتحت (زرار من تاب «خيارات»): الشباك يتفتح في الجزء الظاهر، مش فوق بره الشاشة
+    if (wrap.scrollTop) { sub.style.top = wrap.scrollTop + 'px'; sub.style.bottom = -wrap.scrollTop + 'px'; }
     wrap.appendChild(sub);
     sub.querySelector('.ag-close').addEventListener('click', function () { if (sub.parentNode) sub.parentNode.removeChild(sub); });
     return sub;
@@ -963,6 +1005,7 @@
     else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases(); else if (k === 'actives') actives();
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
+    else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد

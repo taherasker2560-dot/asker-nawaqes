@@ -1978,3 +1978,49 @@ select tst.eq((select s from neg_t where item_id = 704), '2029-01=-3 | 2030-01=0
 select tst.eq((select count(*) from ph.stock_adjustments where reason = 'negative' and source = 'pharmafly'), 1::bigint, 'مستند النقل الليلي متعلّم «فارما فلاي»');
 update ph.settings set allow_negative_stock = false where id = 1;
 rollback;
+-- الدفعة 81: «تكلفة مخزون الصنف» في كارت الصنف: الرصيد بكل مخزن وتاريخ، وقيمته بقانون التكلفة الأول، والمتوسط وسعر البيع والربح المتوقع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (705, 'DEMO STOCK COST', 2, 40);
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values
+  (705, '2029-01-28', 44, 11, 'opening'), (705, '2028-01-28', 40, 10, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select b.item_id, b.id, (select id from ph.locations where is_default_sale), case when b.expiry < '2029-01-01' then 3 else 4 end, 'adjust', 0
+  from ph.batches b where b.item_id = 705;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- مالوش شرا: القيمة من تكلفة الرصيد (3 × 10 + 4 × 11 = 74)، والبيع بسعر كل تاريخ (3 × 40 ÷ 2 + 4 × 44 ÷ 2 = 148)
+select tst.eq((select concat_ws(' / ', r ->> 'units', r ->> 'cost', r ->> 'sale', coalesce(r ->> 'average', '-'), r ->> 'law_missing', jsonb_array_length(r -> 'rows'))
+               from (select ph.item_stock_cost(705) as r) x),
+              '7.00 / 74.00 / 148.00 / - / true / 2', 'من غير شرا: الكمية والقيمة من الرصيد وسعر البيع، ومفيش متوسط');
+select tst.eq((select concat_ws(' / ', r -> 'rows' -> 0 ->> 'expiry', r -> 'rows' -> 0 ->> 'units', r -> 'rows' -> 0 ->> 'cost')
+               from (select ph.item_stock_cost(705) as r) x),
+              '2028-01-28 / 3.00 / 30.00', 'السطور بالمخزن وبعدها التاريخ الأقدم الأول');
+reset role;
+-- بقانون التكلفة: آخر شرا 24 للعلبة (12 للوحدة) → 7 × 12 = 84
+insert into ph.item_cost_points (item_id, day, unit_cost) values (705, ph.business_day() - 1, 12);
+-- صنف 500 (عليه شرا مرحّل) ياخد رصيد 6 وحدات على أحدث تشغيلة ليه
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 500, (select max(id) from ph.batches where item_id = 500), (select id from ph.locations where is_default_sale), 6, 'adjust', 0;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', r ->> 'cost', r ->> 'last_cost', r ->> 'law_missing', r -> 'rows' -> 1 ->> 'cost')
+               from (select ph.item_stock_cost(705) as r) x),
+              '84.00 / 24.00 / false / 48.00', 'القيمة بقانون التكلفة (آخر شرا) لكل التواريخ');
+-- صنف بشرا مرحّل: المتوسط من سطور الشرا، ونفس «اخر سعر التكلفة» و«متوسط سعر التكلفة» اللي في الكارت
+select tst.eq((select (r ->> 'units')::numeric > 0 from (select ph.item_stock_cost(500) as r) x), true, 'الصنف 500 عليه رصيد');
+select tst.eq((select concat_ws(' / ', r ->> 'last_cost', r ->> 'avg_cost') from (select ph.item_stock_cost(500) as r) x),
+              (select concat_ws(' / ', k ->> 'last_cost', k ->> 'avg_cost') from (select ph.item_costs(500) as k) y),
+              'اخر سعر التكلفة ومتوسطه زي الكارت بالظبط');
+select tst.eq((select (r ->> 'average')::numeric from (select ph.item_stock_cost(500) as r) x),
+              (select round(sum(sb.qty_units) * (select sum(l.cost_total) / sum((l.packs + l.bonus_packs) * 3) from ph.purchase_invoice_lines l
+                 join ph.purchase_invoices v on v.id = l.invoice_id and v.status = 'posted' where l.item_id = 500), 2)
+               from ph.stock_balances sb where sb.item_id = 500 and sb.qty_units <> 0),
+              'القيمة بمتوسط التكلفة = الرصيد × متوسط تكلفة الوحدة من الشرا');
+select tst.eq((select (r ->> 'cost')::numeric from (select ph.item_stock_cost(500) as r) x),
+              (select round(sum(sb.qty_units) * ph.law_unit_cost(500, ph.business_day()), 2) from ph.stock_balances sb where sb.item_id = 500 and sb.qty_units <> 0),
+              'القيمة سعر تكلفة = الرصيد × آخر سعر شرا للوحدة');
+-- الكاشير مابيشوفش التكاليف
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.item_stock_cost(705), null::jsonb, 'الكاشير مابيشوفش تكلفة مخزون الصنف');
+reset role;
+rollback;
