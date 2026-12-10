@@ -2176,3 +2176,113 @@ reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/edit_purchase', 'rpc/purchase_edit_load') and keys = '{purchases}'), 2::bigint,
               'التعديل من قايمة «فواتير مشتريات»');
 rollback;
+
+-- الدفعة 83: «حذف» فاتورة مشتريات محفوظة بالكامل زي فارما فلاي: حركات عكسية في المخزون وحساب المورد، وقانون التكلفة يرجع للفاتورة
+-- اللي قبلها، والرأس بيفضل «deleted» (رقم المورد بيتفضى). مابتتمسحش: اتباع منها، عليها إشعار، اتسدد منها. في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (711, 'DEMO DEL TAB', 2, 20, false), (712, 'DEMO DEL SYRUP', 1, 10, false);
+update ph.staff set role = 'pharmacist', perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- A من 3 أيام: 5 شراب بخصم 50 = 25 (العلبة 5). C النهارده: 4 شراب بخصم 20 = 32 (العلبة 8). B: 3 علب DEMO DEL TAB بخصم 10 = 54
+select set_config('tst.da', ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-A', 'invoice_date', current_date - 3,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 5, 'disc', 50)))) ->> 'purchase_id', false);
+select set_config('tst.db', ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000002',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-B',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 711, 'packs', 3, 'disc', 10)))) ->> 'purchase_id', false);
+select set_config('tst.dc', ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000003',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-C',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 4, 'disc', 20)))) ->> 'purchase_id', false);
+reset role;
+select set_config('tst.dv1', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 1, 0), ph.offer_pct(i.id, now())) from ph.items i where i.id = 711)::text, false);
+select set_config('tst.dv2', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 1, 0), ph.offer_pct(i.id, now())) from ph.items i where i.id = 712)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- اتباعت علبة DEMO DEL TAB (من B)، وعلبة شراب (من تشغيلة A الأقدم): تكلفتها بالقانون 8 (آخر شرا = C)
+select ph.post_sale(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000011',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 711, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.dv1')::numeric))));
+select set_config('tst.dsale', ph.post_sale(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000012',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.dv2')::numeric)))) ->> 'sale_id', false);
+reset role;
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.dsale')::bigint),
+              8::numeric, 'قبل الحذف: تكلفة البيع بالقانون 8 (آخر شرا)');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000021',
+  'purchase_id', current_setting('tst.db')::bigint))$$, 'اتباع أو اتنقل', 'اتباع منها: الفاتورة مابتتمسحش');
+-- حذف C
+select set_config('tst.dr', ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000022',
+  'purchase_id', current_setting('tst.dc')::bigint))::text, false);
+reset role;
+select tst.eq((select concat_ws(' / ', x ->> 'code', x ->> 'old_total', x ->> 'lines', x ->> 'deleted', x ->> 'repeat') from (select current_setting('tst.dr')::jsonb as x) y),
+              'T-DEL-C / 32.00 / 1 / true / false', 'الفاتورة اتمسحت: إجماليها 32 وسطر واحد');
+select tst.eq((select concat_ws(' / ', status, coalesce(supplier_doc_no, '-'), total, header_adjust, no is not null,
+                                (select count(*) from ph.purchase_invoice_lines where invoice_id = i.id))
+               from ph.purchase_invoices i where i.id = current_setting('tst.dc')::bigint),
+              'deleted / - / 0.00 / 0.00 / t / 0', 'الرأس فاضل برقمه (الأرقام مسلسلة)، من غير سطور، ورقم المورد اتفضى');
+select tst.eq((select concat_ws(' / ', sum(qty_units), count(*)) from ph.stock_moves where doc_type = 'purchase' and doc_id = current_setting('tst.dc')::bigint),
+              '0.00 / 2', 'المخزون: اللي دخل طلع');
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 712), 4::numeric, 'رصيد الشراب: 5 − 1 اتباع = 4 (من A)');
+select tst.eq((select concat_ws(' / ', sum(amount), count(*)) from ph.party_ledger where party_type = 'supplier' and doc_type = 'purchase'
+                 and doc_id = current_setting('tst.dc')::bigint), '0.00 / 2', 'حساب المورد: الفاتورة طلعت منه');
+select tst.eq((select note from ph.party_ledger where doc_type = 'purchase' and doc_id = current_setting('tst.dc')::bigint and amount < 0),
+              'حذف فاتورة مشتريات', 'بيوصف الحركة');
+select tst.eq((select count(*) from ph.item_cost_points where purchase_id = current_setting('tst.dc')::bigint), 0::bigint, 'نقط قانون التكلفة بتاعتها اتشالت');
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.dsale')::bigint),
+              5::numeric, 'تكلفة البيع رجعت للفاتورة اللي قبلها (A = 5)');
+select tst.eq((select concat_ws(' / ', e.changes #>> '{0,kind}', e.before ->> 'code', e.old_total, e.new_total) from ph.purchase_edits e
+               where e.purchase_id = current_setting('tst.dc')::bigint), 'delete_invoice / T-DEL-C / 32.00 / 0.00', 'السجل: الفاتورة قبل الحذف');
+select tst.eq(ph.purchase_view('purchase', current_setting('tst.dc')::bigint) is null, true, '«بحث»: الممسوحة مابتظهرش');
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات', 'حساب فواتير الشرا مظبوط') and ok),
+              3::bigint, 'فحص الدفاتر سليم بعد الحذف');
+select tst.fails($$update ph.purchase_invoices set note = 'x' where id = current_setting('tst.dc')::bigint$$, 'اتمسح', 'الممسوحة مقفولة');
+select tst.fails($$insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, public_price, cost_total)
+  values (current_setting('tst.dc')::bigint, 712, 1, 10, 10)$$, 'مرحّل', 'ومافيش سطور تتضاف عليها');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000022')) ->> 'repeat')::boolean, true,
+              'نفس الحذف اتبعت تاني: بيرجّع اللي اتسجل');
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000023',
+  'purchase_id', current_setting('tst.dc')::bigint))$$, 'اتمسحت', 'اتمسحت قبل كده');
+select tst.fails($$select ph.purchase_edit_load(current_setting('tst.dc')::bigint)$$, 'اتمسحت', 'والممسوحة مابتتعدلش');
+-- رقم فاتورة المورد بيتدخل تاني صح
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000004',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-C',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 4, 'disc', 25)))) ->> 'purchase_id') is not null, true,
+              'نفس رقم فاتورة المورد اتدخل تاني بعد الحذف');
+-- عليها اشعار مرتجع، أو اتسدد منها: مابتتمسحش
+select set_config('tst.dd', ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000005',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-D',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 2, 'price', 10),
+                             jsonb_build_object('item_id', 711, 'packs', 1, 'price', 20, 'returned', true)))) ->> 'purchase_id', false);
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000024',
+  'purchase_id', current_setting('tst.dd')::bigint))$$, 'اشعار مرتجع', 'عليها اشعار مرتجع: مابتتمسحش');
+select set_config('tst.de', ph.save_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000006',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-DEL-E',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 712, 'packs', 1, 'price', 10)))) ->> 'purchase_id', false);
+reset role;
+insert into ph.settled_purchases (doc_type, doc_id) values ('purchase', current_setting('tst.de')::bigint);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000025',
+  'purchase_id', current_setting('tst.de')::bigint))$$, 'اتسدد منها', 'اتسدد منها: مابتتمسحش ولا للمالك');
+-- الصلاحيات زي التعديل: الكاشير لأ، والصيدلي من غير «يمكنه تعديل فواتير الشراء» لأ
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000026',
+  'purchase_id', current_setting('tst.da')::bigint))$$, 'مسموح', 'الكاشير مايمسحش فاتورة شرا');
+reset role;
+update ph.staff set perms = '{"edit_purchases": false}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.delete_purchase(jsonb_build_object('client_uuid', '83838383-0000-0000-0000-000000000027',
+  'purchase_id', current_setting('tst.da')::bigint))$$, 'غير مسموح لك بتعديل فواتير المشتريات', 'الصيدلي من غير الصلاحية');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/delete_purchase' and keys = '{purchases}'), 1::bigint, 'الحذف من قايمة «فواتير مشتريات»');
+rollback;

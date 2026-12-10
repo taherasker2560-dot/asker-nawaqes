@@ -10,6 +10,8 @@
    «تعديل» فاتورة محفوظة زي فارما فلاي (2026-12-10): «بحث» (F3) ← «تعديل الفاتورة»، والفاتورة بتنزل في الشاشة بسطورها (ph.purchase_edit_load)،
    وEsc «انهاء» يحفظ التعديل (ph.edit_purchase: الفرق بس في المخزون وحساب المورد). السطر اللي رجع بإشعار ومخزن الفاتورة مابيتعدلوش،
    وShift+X = «متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية».
+   «حذف الفاتورة» (2026-12-10) من نفس الشباك: ph.delete_purchase (أصنافها بتطلع من المخزون وإجماليها من حساب المورد، والرقم بيفضل).
+   مابتتمسحش لو اتباع منها أو اتنقل، أو عليها إشعار، أو اتسدد منها (السبب بيظهر في الشباك).
    فاتورة الشرا اللي الصفحة اتقفلت عليها قبل الحفظ بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي (PurchaseInvoiceAutoSave):
    «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟».
    «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي (chkPOFrom): متعلّم لوحده لما المورد عليه طلبية لسه ماجتش (ph.purchase_po_items)،
@@ -638,11 +640,17 @@
     const p = popup('pview', title, sheet +
       '<p class="sa-err ag-err cd-noprint" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn sa-ok" data-print>طباعة الفاتورة (Ctrl+P)</button>' +
-      (back ? '' : '<button type="button" class="it-btn it-soft" data-edit>تعديل الفاتورة</button>') +
+      (back ? '' : '<button type="button" class="it-btn it-soft" data-edit>تعديل الفاتورة</button><button type="button" class="it-btn it-soft pu-del" data-del>حذف الفاتورة</button>') +
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.w.classList.add('pu-vpop');
     const eb = p.q('[data-edit]');
     if (eb) eb.onclick = () => { if (v.edit_block) p.err(v.edit_block); else loadEdit(v.id); };
+    const xb = p.q('[data-del]');
+    if (xb) xb.onclick = () => {
+      if (v.edit_block) { p.err(v.edit_block); return; }
+      p.err('');
+      ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => delInvoice(v, p));
+    };
     p.print = () => {
       const name = (document.getElementById('pharmacyName') || {}).textContent || '';
       const paper = document.createElement('div');
@@ -655,6 +663,22 @@
     };
     p.q('[data-print]').onclick = () => p.print();
     p.q('[data-print]').focus();
+  }
+
+  // «حذف» فاتورة محفوظة زي فارما فلاي («Are you sure to delete this Invoice»): الحذف بيتكتب حركات عكسية، والسبب لو مابتتمسحش في الشباك
+  async function delInvoice(v, p) {
+    let r = null;
+    try { r = await ui.call('/rpc/delete_purchase', { method: 'POST', body: { p: { client_uuid: uuid(), purchase_id: v.id } } }); } catch (e) {
+      if (e.message === '401') return; if (pops.indexOf(p) >= 0) p.err(e.message); else flash(e.message, true); return;
+    }
+    if (!isMine()) return;
+    const d = books.buy;
+    if (d.edit && d.edit.id === v.id) {   // كانت مفتوحة للتعديل: الشاشة ترجع فاتورة جديدة
+      books.buy = newDraft(d, 'buy'); keep();
+      if (kind === 'buy') { entry = null; sel = -1; $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = ''; loadLocs(); render(); renderEntry(); }
+    }
+    while (pops.length) close(top());
+    flash((r && r.repeat ? 'اتمسحت قبل كده: ' : 'اتمسحت: ') + 'فاتورة مشتريات رقم ' + v.code + ' · أصنافها طلعت من المخزون، و' + n2(cents(r && r.old_total)) + ' طلعت من حساب المورد');
   }
 
   // «تعديل» فاتورة محفوظة زي فارما فلاي: بتنزل في الشاشة بسطورها، والحفظ بيكتب الفرق بس (ph.edit_purchase).
