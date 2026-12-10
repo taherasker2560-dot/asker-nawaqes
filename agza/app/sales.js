@@ -1490,6 +1490,7 @@
       ['فتح خزينة النقدية (محتاج درج متوصل بالجهاز)', '', null],
       [ret ? 'الرجوع للمرتجعات' : 'الرجوع للمبيعات', 'Esc', () => {}, ['Digit3', 'Numpad3']],
       ['طباعة آخر عملية بيع', '4', printLast, ['Digit4', 'Numpad4']],
+      !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       '-',
       ['خصم', 'F2', openDiscount, ['F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
@@ -1498,6 +1499,59 @@
       many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX']], ['انهاء', '', openEnd]
     ].filter(Boolean));
+  }
+
+  // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي: «ارباح اجمالى المبيعات المسجلة» وسطر كل صنف («ارباح مبيعات الصنف»: سعر البيع،
+  // التكلفة، الربحية، نسبة الربحية)، والسطر المختار متعلّم. لمين له «الاطلاع على تكاليف الاصناف» (الكاشير لأ).
+  // التكلفة على قانون التكلفة (آخر فاتورة شرا للصنف، ph.bill_costs)، وB بيبدّل لـ«متوسط سعر التكلفة» والشباك بيقول الأساس اللي شغال،
+  // وبيفتح على القانون كل مرة. صنف مالوش شرا: مالوش تكلفة وبرّه حساب الربح (ومكتوب كام صنف). خصم الفاتورة بينزل من الإجمالي
+  let profitWait = false;
+  async function openProfit() {
+    const b = bill(), s = (ui && ui.session) || {};
+    if (s.role !== 'owner' && (s.role === 'cashier' || (s.perms && s.perms.show_cost === false))) { flash('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+    if (!b.lines.length) { flash('الفاتورة فاضية: مفيش ارباح تتحسب', true); return; }
+    if (profitWait) return;
+    let rows = null;
+    profitWait = true;
+    try { rows = await ui.call('/rpc/bill_costs', { method: 'POST', body: { p: { items: b.lines.map((l) => Number(l.id)) } } }); } catch (e) { if (e.message !== '401') flash(e.message, true); return; } finally { profitWait = false; }
+    if (rows == null) { flash('غير مسموح لك الاطلاع على تكاليف الاصناف', true); return; }
+    if (!isMine() || pops.length || bill() !== b) return;
+    const by = {};
+    rows.forEach((r) => { by[r.item_id] = r; });
+    let basis = 'law';
+    const pc = (p, v) => (v ? (Math.round(p / v * 10000) / 100).toFixed(2) : '—');
+    const qty = (l) => (l.parts > 1 && l.units ? (l.packs ? l.packs + ' و' : '') + l.units + ' ' + (l.unit || 'جزء') : String(l.packs || 0));   // «2 شريط» / «1 و2 شريط»
+    const p = popup('profit', 'ارباح الفاتورة', '<p class="sa-pbasis"></p><div class="sa-list sa-held sa-profit"><table><thead><tr><th>اسم الصنف</th><th>الكمية</th>' +
+      '<th>سعر البيع</th><th>التكلفة</th><th>الربحية</th><th>نسبة الربحية %</th></tr></thead><tbody></tbody></table></div><div class="sa-ptot"></div>' +
+      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-basis></button><button type="button" class="it-btn sa-ok" data-close>خروج (Enter)</button></div>', true);
+    const draw = () => {
+      let sale = 0, cost = 0, miss = 0;
+      p.q('tbody').innerHTML = b.lines.map((l, i) => {
+        const r = by[l.id] || {}, u = r[basis], v = lineCents(l);
+        if (u == null) { miss += 1; return '<tr' + (i === sel ? ' class="on"' : '') + ' data-miss><td dir="auto">' + esc(l.name) + '</td><td dir="auto">' + esc(qty(l)) + '</td><td dir="ltr">' + n2(v) + '</td><td colspan="3">مالوش شرا: مالوش تكلفة</td></tr>'; }
+        const c = Math.round(need(l) * Number(u) * 100);
+        sale += v; cost += c;
+        return '<tr' + (i === sel ? ' class="on"' : '') + '><td dir="auto">' + esc(l.name) + '</td><td dir="auto">' + esc(qty(l)) + '</td><td dir="ltr">' + n2(v) + '</td><td dir="ltr">' + n2(c) + '</td>' +
+          '<td dir="ltr">' + n2(v - c) + '</td><td dir="ltr">' + pc(v - c, v) + '</td></tr>';
+      }).join('');
+      const d = Math.min(cents(b.disc), sale), net = sale - d;
+      p.q('.sa-pbasis').innerHTML = 'التكلفة على: <b>' + (basis === 'law' ? 'آخر فاتورة شرا (قانون التكلفة)' : 'متوسط سعر التكلفة') + '</b>';
+      p.q('[data-basis]').textContent = (basis === 'law' ? 'على متوسط سعر التكلفة' : 'على آخر فاتورة شرا') + ' (B)';
+      p.q('.sa-ptot').innerHTML = '<h4>ارباح اجمالى المبيعات المسجلة</h4><div class="sa-pnums">' +
+        '<span>المبيعات</span><b dir="ltr">' + n2(sale) + '</b>' + (d ? '<span>خصم الفاتورة</span><b dir="ltr">' + n2(-d) + '</b>' : '') +
+        '<span>التكلفة</span><b dir="ltr">' + n2(cost) + '</b><span>الربحية</span><b dir="ltr" data-pv>' + n2(net - cost) + '</b>' +
+        '<span>نسبة الربحية</span><b dir="ltr" data-pp>' + pc(net - cost, net) + '%</b></div>' +
+        (miss ? '<p class="ag-muted" data-pmiss>' + (miss === 1 ? 'صنف واحد مالوش شرا' : miss + ' أصناف مالهاش شرا') + ': برّه حساب الربح</p>' : '');
+    };
+    const flip = () => { basis = basis === 'law' ? 'avg' : 'law'; draw(); };
+    p.q('[data-basis]').onclick = flip;
+    p.key = (c) => {
+      if (c === 'KeyB') { flip(); return true; }
+      if (c === 'Enter') { close(p); return true; }
+      return false;
+    };
+    draw();
+    p.q('[data-close].sa-ok').focus();
   }
 
   // ------------------------------------------------------------------ الحفظ في الدفتر

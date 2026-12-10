@@ -1713,3 +1713,12 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   background: var(--accent-soft, #eaf4fa); color: var(--accent-ink, #17587a); font: inherit; font-size: 13px; cursor: pointer; }
 .ag-tab i { font-style: normal; opacity: .7; }
 .ag-tab:hover, .ag-tab:focus-visible { background: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent-soft, #eaf4fa); }
+
+/* «ارباح الفاتورة» في البيع (2026-12-10): الأساس فوق، والإجمالي تحت الجدول */
+.sa-pbasis { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.sa-pbasis b { color: var(--accent-ink, #17587a); }
+.sa-profit tr.on td { background: var(--accent, #217bab); color: #fff; }
+.sa-profit tr[data-miss] td:last-child { color: var(--muted); }
+.sa-ptot h4 { margin: 8px 0 4px; font-size: 14px; }
+.sa-pnums { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 14px; font-size: 14px; }
+.sa-pnums b { text-align: left; }
