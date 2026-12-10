@@ -109,7 +109,10 @@ function fakeBooks(){
     // «كارت الصنف لـــ…» [F8] (ph.item_moves) و«حركة مشتريات هذا الصنف» [F9] (ph.item_purchases)
     if(p==='/rpc/item_moves')return json(200,db.moves.filter(x=>x.item_id===body.p_item).sort((a,b)=>b.at.localeCompare(a.at)).map(x=>({at:x.at.replace('T',' ').slice(0,16),day:x.business_day,
       type:x.doc_type,op:x.op,no:x.no,qty:x.qty_units,balance:x.balance_after,store_balance:x.balance_after,store:'المخزن الرئيسي',party:x.party,user:'م. طاهر'})));
-    if(p==='/rpc/item_costs')return json(200,body.p_item===101?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
+    if(p==='/rpc/item_costs')return json(200,body.p_item===101&&!db.noBuys?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
+// «تكلفة مخزون الصنف» (ph.item_stock_cost): الرصيد بكل مخزن وتاريخ وقيمته
+if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{name:'DEMOCOLD 500MG 20TAB',pack_parts:2,price:42.5,units:9,sale:191.25,cost:137.7,average:126.45,last_cost:30.6,avg_cost:28.1,law_missing:false,
+  rows:[{store:'المخزن الرئيسي',expiry:'2027-08-31',units:6,sale:127.5,cost:91.8},{store:'المخزن الرئيسي',expiry:'2028-02-29',units:3,sale:63.75,cost:45.9}]})}
     if(p==='/rpc/item_purchases')return json(200,body.p_item===101?[{no:'P-4',doc_no:'INV-77',date:'2026-12-04',supplier:'DEMO SUPPLIER',packs:5,bonus:1,price:42.5,cost:30.6,net_cost:25.5,discount:40,expiry:'2027-08-31'}]:[]);
     // «المواد الفعالة» (ph.sci_list / item_sci / ph.sci_item_set)
     // اللواصق (labels.js): [F7] و«لكل كميات هذا الصنف»
@@ -396,6 +399,26 @@ function fakeBooks(){
     assert.deepEqual(db.negAsk,{p_item:101});
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-negfix-1366.png')});
     db.neg={negative:0,fixed:0};await page.click('[data-c="negfix"]');await cardSays(/^لا توجد أرصدة سالبة لهذا الصنف$/);
+    // «تكلفة مخزون الصنف» زي فارما فلاي: الرصيد بكل مخزن وتاريخ بقيمته بقانون التكلفة، وتحته المتوسط وسعر البيع والربح المتوقع
+    await page.click('[data-c="stockcost"]');await page.waitForSelector('.it-stockcost tbody tr');
+    assert.deepEqual(db.costAsk,{p_item:101});
+    assert.deepEqual(await page.$$eval('.it-stockcost tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent))),
+      [['المخزن الرئيسي','2027-08','3','91.80'],['المخزن الرئيسي','2028-02','1 و1 وحدة','45.90']]);
+    assert.deepEqual(await page.$$eval('.it-sc-row',t=>t.map(r=>r.textContent)),['الكمية4 و1 وحدة','القيمة سعر تكلفة (اخر سعر تكلفة 30.60)137.70',
+      'القيمة بمتوسط سعر التكلفة (28.10)126.45','القيمة سعر البيع191.25','الربح المتوقع53.55']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-stockcost-1366.png')});
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-sub',{state:'detached'});
+    assert.equal(await page.isVisible('[data-c="stockcost"]'),true,'Escape بيقفل الشباك بس والكارت فاضل');
+    // رصيد صفر: رسالة فارما فلاي
+    db.stockCost={name:'DEMOCOLD 500MG 20TAB',pack_parts:2,price:42.5,units:0,sale:0,cost:0,average:null,last_cost:30.6,avg_cost:28.1,law_missing:false,rows:[]};
+    await page.click('[data-c="stockcost"]');
+    await page.waitForFunction(()=>(document.querySelector('.it-sub .it-card > p')||{}).textContent==='الرصيد المسجل للصنف صفر');
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-sub',{state:'detached'});db.stockCost=null;
+    // «تعديل متوسط التكلفة بناءا على المشتريات»: المتوسط بيتحسب لوحده من الشرا والحسابات على اخر سعر تكلفة؛ مفيش شرا ← رسالة فارما فلاي
+    await page.click('[data-c="avgfix"]');
+    await cardSays(/^متوسط سعر التكلفة 28\.10 بيتحسب لوحده من فواتير المشتريات، والحسابات ماشية على اخر سعر تكلفة 30\.60: مفيش حاجة محتاجة تتعدل$/);
+    db.noBuys=true;await page.click('[data-c="avgfix"]');await cardSays(/^لا توجد فواتير مشتريات لهذا الصنف$/);
+    db.noBuys=false;await page.click('[data-c="avgfix"]');await cardSays(/مفيش حاجة محتاجة تتعدل$/);
 
     // «المواد الفعالة» (خيارات F4) زي فارما فلاي: الموجود، اضافة بجزء من الاسم + التركيز (لازم)، نفس الاسم مرتين، والغاء بسؤال
     await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
@@ -585,6 +608,11 @@ function fakeBooks(){
     await page.keyboard.press('F4');await page.waitForSelector('[data-c="negfix"]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'خيارات: مفيش سحب للجنب: '+sw);
     if(shots){await page.locator('[data-c="negfix"]').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-options-412.png')})}
+    // «تكلفة مخزون الصنف» على الموبايل
+    await page.click('[data-c="stockcost"]');await page.waitForSelector('.it-stockcost tbody tr');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'تكلفة مخزون الصنف: مفيش سحب للجنب: '+sw);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-stockcost-412.png')});
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-sub',{state:'detached'});
     // «المواد الفعالة» و«حركة الصنف» على الموبايل: الشباك جوه الشاشة (الجدول العريض بيتسحب جوه مربعه)
     await page.keyboard.press('F4');await page.click('[data-c="actives"]');await page.waitForSelector('.it-sci tbody tr[data-i]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'المواد الفعالة: مفيش سحب للجنب: '+sw);

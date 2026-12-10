@@ -186,6 +186,13 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-discby .it-chk { display: inline-flex; gap: 4px; margin: 6px 0 0; }
 .it-costinfo { margin-top: 10px; font-size: 13px; color: var(--muted); gap: 18px; }
 .it-costinfo b { color: var(--ink, #111); }
+/* «تكلفة مخزون الصنف»: سطور الإجمالي تحت الجدول، والقيمة بقانون التكلفة باللون */
+.it-sc { display: grid; gap: 6px; margin-top: 10px; }
+.it-sc-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.it-sc-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.it-sc-row.it-sc-main { border-color: var(--accent); background: var(--accent-soft); }
+.it-sc-row.it-sc-main b { color: var(--accent-ink); }
+.it-stockcost td:nth-child(n+2) { white-space: nowrap; }
 .it-bars { list-style: none; margin: 6px 0 10px; padding: 0; }
 .it-bars li { display: flex; align-items: center; justify-content: space-between; max-width: 340px; padding: 4px 12px; border-bottom: 1px solid var(--line); }
 .it-addbar { display: flex; gap: 8px; align-items: flex-end; max-width: 440px; }
