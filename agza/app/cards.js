@@ -165,7 +165,10 @@
     const left = area('شروط التعاقد', 'terms', c.terms) + area('العنوان', 'address', c.address) + field('المنطقة', 'area', c.area, 'dir="auto" maxlength="80"') + phonesBox('التليفونات');
     const right = field('قيمة حد الأجل <small>(0 = من غير حد)</small>', 'credit_limit', money(c.credit_limit).replace(/,/g, ''), 'inputmode="decimal" dir="ltr"') +
       field('أقصى حد لكل عملية بيع <small>(0 = من غير حد)</small>', 'max_ticket', money(c.max_ticket).replace(/,/g, ''), 'inputmode="decimal" dir="ltr"') +
-      later('اضافة قيمة ثابتة لكل المبيعات المسجلة لهذا العميل') + later('نسبة التحمل للعميل قبل الخصم') + later('نسبة الخصم الممنوحة للعميل') + later('نسبة التحمل للعميل بعد الخصم') +
+      later('اضافة قيمة ثابتة لكل المبيعات المسجلة لهذا العميل') + later('نسبة التحمل للعميل قبل الخصم') +
+      // «نسبة الخصم الممنوحة للعميل» (فارما فلاي DiscountRule): البيع الآجل ليه بيتعمل بيها لوحده. تغييرها للمالك والمدير (فلوس)
+      field('نسبة الخصم الممنوحة للعميل <small>(% على المبيعات الآجلة)</small>', 'discount_pct', String(Number(c.discount_pct) || 0),
+        'inputmode="decimal" dir="ltr"' + (manager() ? '' : ' disabled title="للمالك والمدير"')) + later('نسبة التحمل للعميل بعد الخصم') +
       '<p class="ag-muted it-note">«تطبيق أعضاء تابعون» و«نسبة التحمل متغيرة»: لسه.</p>';
     return head(hd ? 'بيانات عميل توصيل' : 'بيانات عميل أجل') + field('اسم العميل', 'name', c.name, 'dir="auto" maxlength="80"') +
       (hd ? left : '<div class="cd-two"><div>' + left + '</div><div>' + right + '</div></div>');
@@ -232,9 +235,12 @@
         if (twin) { tell('تمت اضافة اسم او اختصار هذا المورد من قبل («' + twin.name + '»' + (twin.short ? ' ' + twin.short : '') + ')', true); return; }
         p = { id, name: f.name, short: f.short, phones: f.phones, building: f.building, street: f.street, district: f.district, flat: f.flat, check_name: f.check_name };
       } else {
-        const lim = numOf(f.credit_limit), max = numOf(f.max_ticket);
+        const lim = numOf(f.credit_limit), max = numOf(f.max_ticket), disc = hd ? 0 : numOf(f.discount_pct);
         if (!(lim >= 0) || !(max >= 0)) { tell('الحدود أرقام بس', true); return; }
+        if (!(disc >= 0)) { tell('نسبة الخصم أرقام بس', true); return; }
+        if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); return; }
         p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, delivery: hd };
+        if (!hd && manager()) p.discount_pct = disc;   // غير كده الدفتر بيسيبها زي ما هي
       }
       saving = true; tell('بيتحفظ…');
       rpc(sup ? 'save_supplier' : 'save_customer', { p }).then((r) => {

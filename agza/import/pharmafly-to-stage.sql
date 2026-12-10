@@ -43,12 +43,12 @@ where coalesce(c."IsVendor", false) or c."Id" in (select "vendor_id" from pf_raw
 -- التليفون جوه الاسم (179 عميل) أو في Telephones
 create temp table t_cust on commit drop as
 select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."JoiningDate",
-       c."CreditMaximumTicketVolume", c."CreditConditions", c."IsCreditCustomer", c."IsHDCustomer", c."IsActive",
+       c."CreditMaximumTicketVolume", c."CreditConditions", c."IsCreditCustomer", c."IsHDCustomer", c."IsActive", c."DiscountRule",
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
-insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active)
+insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active, discount_pct)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
@@ -56,7 +56,7 @@ select c."Id"::text,
        nullif(c."CreditLimit", 0), nullif(btrim(c."District"), ''), nullif(btrim(c."AddressDetails"), ''),
        case when c."JoiningDate" >= (select lo from t_lim) then c."JoiningDate" end,
        c."CreditMaximumTicketVolume", c."CreditConditions", coalesce(c."IsCreditCustomer", false), coalesce(c."IsHDCustomer", false),
-       coalesce(c."IsActive", true)
+       coalesce(c."IsActive", true), nullif(c."DiscountRule", 0)
 from t_cust c;
 
 -- ---------------------------------------------------------------- الأصناف (صنف 1 «أصناف متنوعة» مايتنقلش)

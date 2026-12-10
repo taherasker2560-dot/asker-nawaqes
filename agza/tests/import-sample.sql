@@ -50,7 +50,8 @@ insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost
 -- خانات الكروت (ph.import_card_extras): مورد برمز وتليفون، ومورد متشال، وعميل بحد للبيعة وشروط، وعميل توصيل، وعميل متشال
 update stage.suppliers set short = 'AMG', phones = '{01012345678}', district = 'وسط', check_name = 'AMG GROUP' where code = 'V1';
 update stage.suppliers set active = false where code = 'V2';
-update stage.customers set max_ticket = 100, terms = 'شروط تجربة' where code = 'C1';
+update stage.customers set max_ticket = 100, terms = 'شروط تجربة', discount_pct = 7.5 where code = 'C1';
+update stage.customers set discount_pct = 120 where code = 'C3';   -- نسبة غلط: مابتتنقلش
 update stage.customers set is_credit = false, is_delivery = true where code = 'C2';
 update stage.customers set active = false where code = 'C3';
 update stage.items set supplier_code = 'V1' where code = 1259;

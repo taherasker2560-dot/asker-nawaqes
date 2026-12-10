@@ -24,7 +24,9 @@ function fakeBooks(){
     {id:205,name_en:'QQ FROZEN SAMPLE',name_ar:null,pack_parts:1,price:8.25,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
       batches:[{batch_id:51,expiry:'2028-06-30',qty:5}],sale_blocked:true}],
     bars:{'6220000000201':201,'6220000000204':201},
-    custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5}],
+    custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5,discount_pct:5},
+      // «نسبة الخصم الممنوحة للعميل» 15% (أعلى من «أقصى نسبة خصم» 10%): خصم الكارت مش خصم البياع
+      {id:9,name:'عميل خصم كارت',phone:'201000000009',credit_limit:0,balance:0,active:true,legacy_id:'66',discount_pct:15}],
     sales:[],returns:[],calls:[],held:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
   const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
@@ -272,9 +274,19 @@ function fakeBooks(){
     await page.keyboard.press('KeyR');await pop('credit');
     await page.keyboard.type('55');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميلة تانية');
+    // خصم الكارت (5%) اتحط لوحده: 10.00 − 0.50
+    assert.equal(await page.inputValue('.sa-pop[data-name="credit"] [data-pc]'),'5');assert.equal(await page.textContent('[data-v]'),'9.50');
+    assert.equal(await page.textContent('[data-cdisc]'),'5%');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sale-credit-carddisc-1366.png')});
     await page.keyboard.press('Enter');await page.keyboard.press('Enter');
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/تعدى حد المبيعات المخصص له \(5\.00\)/);
-    await page.keyboard.press('KeyN');await page.keyboard.press('Escape');await noPop();
+    await page.keyboard.press('KeyN');
+    // عميل تاني من غير نسبة في نفس الشباك: الخصم بيرجع زي ما كان
+    await page.fill('.sa-pop[data-name="credit"] [data-code]','7');await page.focus('.sa-pop[data-name="credit"] [data-code]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل تجربة');
+    assert.equal(await page.inputValue('.sa-pop[data-name="credit"] [data-pc]'),'');assert.equal(await page.textContent('[data-v]'),'10.00');
+    assert.equal(await page.textContent('[data-cdisc]'),'مفيش');
+    await page.keyboard.press('Escape');await noPop();
     assert.equal(db.sales.length,1,'«لا» مابتحفظش');
     await page.keyboard.press('KeyR');await pop('credit');
     await page.keyboard.type('7');await page.keyboard.press('Enter');
@@ -468,6 +480,13 @@ function fakeBooks(){
     const wide=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert.ok(wide<=1,'مفيش سكرول بالعرض: '+wide);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-412.png'),fullPage:true});
+    // شباك الآجل بخصم الكارت على الموبايل: جوه العرض
+    await page.keyboard.press('KeyR');await pop('credit');
+    await page.keyboard.type('55');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-cdisc]').textContent==='5%');
+    assert.ok(await page.$eval('.sa-pop[data-name="credit"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الآجل جوه 412');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sale-credit-carddisc-412.png')});
+    await page.keyboard.press('Escape');await noPop();
 
     // كاشير بصلاحيات برنامج المستخدمين (جهاز تاني): رسايل فارما فلاي، و«Select / Cancel» في شباك الصلاحية، والبدايل بـ Alt+B
     const ctx2=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
@@ -551,6 +570,19 @@ function fakeBooks(){
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await pg3.textContent('.sa-qtext'),/تم حظر بيع هذا الصنف\. هل انت متأكد من بيعه؟/);
     await pg3.keyboard.press('KeyN');
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===0);
+    await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
+    await pg3.waitForSelector('.sa-pop[data-name="ask"]');await pg3.keyboard.press('KeyY');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===1);
+    // آجل لعميل على كارته 15% (أعلى من الـ10% بتاعة البياع): بيتحفظ بخصم الكارت (8.25 × 15% = 1.24)
+    {const n=db.sales.length;
+    await pg3.keyboard.press('KeyR');await pg3.waitForSelector('.sa-pop[data-name="credit"]');
+    await pg3.keyboard.type('66');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل خصم كارت');
+    assert.equal(await pg3.inputValue('.sa-pop[data-name="credit"] [data-pc]'),'15');assert.equal(await pg3.textContent('[data-v]'),'7.01');
+    await pg3.keyboard.press('Enter');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    for(let i=0;i<50&&db.sales.length===n;i++)await pg3.waitForTimeout(100);
+    assert.equal(db.sales.length,n+1);assert.equal(db.sales[n].customer_id,9);assert.equal(db.sales[n].discount,1.24,'خصم الكارت اتحفظ');}
     await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');await pg3.keyboard.press('KeyY');
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===1);

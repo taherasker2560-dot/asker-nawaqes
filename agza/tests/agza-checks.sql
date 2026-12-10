@@ -2518,3 +2518,28 @@ select tst.fails($$select ph.change_purchase_total(jsonb_build_object('client_uu
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/change_purchase_total' and keys = '{paysupplier}'), 1::bigint, 'من قايمة «تصفية مشتريات»');
 rollback;
+
+-- الدفعة 86: «نسبة الخصم الممنوحة للعميل» على كارت العميل الآجل زي فارما فلاي (البيع الآجل بيتعمل بيها لوحده)
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.dc', ph.save_customer('{"name":"عميل خصم تجربة","phones":[],"credit_limit":500,"discount_pct":7.5}') ->> 'id', false);
+select tst.eq((ph.customer_card(current_setting('tst.dc')::bigint) ->> 'discount_pct')::numeric, 7.50::numeric, 'الكارت: نسبة الخصم 7.5');
+select tst.eq((select discount_pct from ph.v_customer_pick where id = current_setting('tst.dc')::bigint), 7.50::numeric, 'واختيار العميل في البيع شايفها');
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.dc')::bigint, 'name', 'عميل خصم تجربة', 'phones', '[]'::jsonb, 'credit_limit', 600));
+select tst.eq((ph.customer_card(current_setting('tst.dc')::bigint) ->> 'discount_pct')::numeric, 7.50::numeric, 'حفظ من غير النسبة: النسبة زي ما هي');
+select tst.fails($$select ph.save_customer(jsonb_build_object('id', current_setting('tst.dc')::bigint, 'name', 'عميل خصم تجربة', 'discount_pct', 101))$$, 'اكبر من 100', 'أكتر من 100% لأ');
+select tst.fails($$select ph.save_customer(jsonb_build_object('id', current_setting('tst.dc')::bigint, 'name', 'عميل خصم تجربة', 'discount_pct', -1))$$, 'بالسالب', 'بالسالب لأ');
+reset role;
+update ph.staff set role = 'pharmacist', perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.save_customer(jsonb_build_object('id', current_setting('tst.dc')::bigint, 'name', 'عميل خصم تجربة', 'discount_pct', 20))$$,
+                 'للمالك والمدير', 'الصيدلي مايغيّرش نسبة الخصم');
+select tst.fails($$select ph.save_customer('{"name":"عميل خصم تاني","discount_pct":5}')$$, 'للمالك والمدير', 'ولا يعمل عميل جديد بخصم');
+select tst.eq((ph.save_customer(jsonb_build_object('id', current_setting('tst.dc')::bigint, 'name', 'عميل خصم تجربة', 'area', 'منطقة تجربة', 'discount_pct', 7.5)) ->> 'name'),
+              'عميل خصم تجربة', 'الصيدلي يعدّل باقي الكارت والنسبة زي ما هي');
+select tst.eq((select concat_ws(' / ', area, discount_pct) from ph.customers where id = current_setting('tst.dc')::bigint), 'منطقة تجربة / 7.50', 'اتحفظ والنسبة زي ما هي');
+reset role;
+select tst.fails($$update ph.customers set discount_pct = 120 where id = current_setting('tst.dc')::bigint$$, 'check', 'الدفتر نفسه مايقبلش أكتر من 100');
+rollback;
