@@ -2444,3 +2444,77 @@ reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/edit_purchase_return', 'rpc/delete_purchase_return', 'rpc/purchase_return_edit_load')
                and keys = '{preturns}'), 3::bigint, 'التعديل والحذف من قايمة «مرتجع مشتريات»');
 rollback;
+
+-- الدفعة 85: «لتغيير قيمة الفاتورة» في «تصفية مشتريات» زي فارما فلاي: القيمة الآجلة الجديدة، والفرق على الفاتورة كلها وفي حساب المورد.
+-- في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (721, 'DEMO VAL TAB', 1, 10, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- فاتورة 4 علب × 10 = 40، واشعار علبة = 10
+select set_config('tst.vp', ph.save_purchase(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VAL-A',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 721, 'packs', 4)))) ->> 'purchase_id', false);
+reset role;
+select set_config('tst.vb', (select batch_id from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vp')::bigint)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vr', ph.save_purchase_return(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000002',
+  'supplier_id', current_setting('tst.sup')::int, 'credit_note_no', 'R-VAL',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 721, 'batch_id', current_setting('tst.vb')::bigint, 'packs', 1)))) ->> 'return_id', false);
+reset role;
+select set_config('tst.vbal', (select coalesce(balance, 0) from ph.party_balances where party_type = 'supplier' and party_id = current_setting('tst.sup')::int)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+
+-- الفاتورة: القيمة الآجلة 40 ← 37.50
+select set_config('tst.vc', ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000011',
+  'doc_type', 'purchase', 'doc_id', current_setting('tst.vp')::bigint, 'owed', 37.5))::text, false);
+select tst.eq((select concat_ws(' / ', x ->> 'code', x ->> 'total', x ->> 'old_total', x ->> 'repeat') from (select current_setting('tst.vc')::jsonb as x) y),
+              'T-VAL-A / 37.50 / 40.00 / false', 'قيمة الفاتورة اتغيرت: 37.50 بدل 40');
+reset role;
+select tst.eq((select concat_ws(' / ', total, header_adjust, (select sum(cost_total) from ph.purchase_invoice_lines where invoice_id = x.id))
+               from ph.purchase_invoices x where x.id = current_setting('tst.vp')::bigint), '37.50 / -2.50 / 40.00', 'الفرق على الفاتورة كلها، والسطور زي ما هي');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = current_setting('tst.sup')::int)
+               - current_setting('tst.vbal')::numeric, -2.50, 'حساب المورد قلّ 2.50');
+select tst.eq((select concat_ws(' / ', amount, note) from ph.party_ledger where doc_type = 'purchase' and doc_id = current_setting('tst.vp')::bigint order by id desc limit 1),
+              '-2.50 / تغيير قيمة الفاتورة', 'حركة الفرق في حساب المورد');
+select tst.eq((select concat_ws(' / ', c ->> 'kind', c ->> 'from', e.old_total, e.new_total) from ph.purchase_edits e, jsonb_array_elements(e.changes) c
+               where e.purchase_id = current_setting('tst.vp')::bigint), 'total / سداد مشتريات / 40.00 / 37.50', 'السجل: «سداد مشتريات»');
+select tst.eq((select count(*) from ph.item_cost_points where purchase_id = current_setting('tst.vp')::bigint and unit_cost = 10), 1::bigint, 'تكلفة الصنف (قانون التكلفة) زي ما هي');
+select tst.eq((select (x ->> 'total')::numeric from (select ph.supplier_unsettled(current_setting('tst.sup')::int) as u) y, jsonb_array_elements(y.u -> 'rows') x
+               where x ->> 'doc_type' = 'purchase' and (x ->> 'doc_id')::bigint = current_setting('tst.vp')::bigint), 37.50::numeric, '«تصفية مشتريات»: القيمة الآجلة الجديدة');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000011')) ->> 'repeat')::boolean, true, 'نفس التغيير اتبعت تاني');
+select tst.eq((ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000012',
+  'doc_type', 'purchase', 'doc_id', current_setting('tst.vp')::bigint, 'owed', 37.5)) ->> 'unchanged')::boolean, true, 'نفس القيمة: مفيش حاجة اتغيرت');
+select tst.fails($$select ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000013',
+  'doc_type', 'purchase', 'doc_id', current_setting('tst.vp')::bigint, 'owed', -1))$$, 'بالسالب', 'القيمة بالسالب لأ');
+
+-- الاشعار: 10 ← 12 (المورد عليه أكتر لينا)
+select tst.eq((ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000021',
+  'doc_type', 'purchase_return', 'doc_id', current_setting('tst.vr')::bigint, 'owed', 12)) ->> 'old_total')::numeric, 10::numeric, 'قيمة الاشعار اتغيرت');
+reset role;
+select tst.eq((select concat_ws(' / ', total, header_adjust) from ph.purchase_returns where id = current_setting('tst.vr')::bigint), '12.00 / 2.00', 'الاشعار: 12 والفرق على الاشعار كله');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = current_setting('tst.sup')::int)
+               - current_setting('tst.vbal')::numeric, -4.50, 'حساب المورد: −2.50 من الفاتورة و−2 من الاشعار');
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات') and ok), 2::bigint, 'فحص الدفاتر سليم');
+select tst.fails($$update ph.purchase_invoices set total = 1 where id = current_setting('tst.vp')::bigint$$, 'اترحّل', 'الفاتورة مقفولة من برا التغيير');
+
+-- المنقولة من فارما فلاي، والصلاحيات
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000031',
+  'doc_type', 'purchase', 'doc_id', current_setting('tst.vp')::bigint, 'owed', 30))$$, 'مسموح', 'الكاشير لأ');
+reset role;
+update ph.staff set role = 'manager', perms = '{"edit_purchases": false}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.change_purchase_total(jsonb_build_object('client_uuid', '85858585-0000-0000-0000-000000000032',
+  'doc_type', 'purchase', 'doc_id', current_setting('tst.vp')::bigint, 'owed', 30))$$, 'غير مسموح لك بتعديل فواتير المشتريات', 'المدير من غير الصلاحية');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/change_purchase_total' and keys = '{paysupplier}'), 1::bigint, 'من قايمة «تصفية مشتريات»');
+rollback;

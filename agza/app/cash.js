@@ -2,7 +2,8 @@
    «جرد خزينة النقدية» (Ctrl+D): «المبلغ الذى سيبقى بالخزينة» و«قيمة المبيعات» (اللي اتعد في الدرج، الخانة الكبيرة)، و«*» = «شاشة عد النقدية»
      (من ٥ قروش لـ ٥٠٠ جنيه). الكاشير مابيشوفش المفروض (زي فارما فلاي)، والمالك والمدير بيشوفوا المتوقع والعجز / الزيادة في سطر صغير.
    «متابعة خزينة النقدية» (Ctrl+F): مسلسل، البداية والإنتهاء (تاريخ ووقت)، المبلغ المتوقع والعد الفعلى والفارق، المستخدم والماكينة.
-   «تصفية مشتريات»: فواتير المورد اللي لسه («قيمة المنشأة للفاتورة» و«القيمة الآجلة للفاتورة») و«سدد»، والقيمة والخصم والمدفوع على الجنب.
+   «تصفية مشتريات»: فواتير المورد اللي لسه («قيمة المنشأة للفاتورة» و«القيمة الآجلة للفاتورة») و«سدد»، والقيمة والخصم والمدفوع على الجنب،
+     و«لتغيير قيمة الفاتورة» (ph.change_purchase_total: «ادخل قيمة الفاتورة الآجلة» ← «متأكد من تغيير قيمة الفاتورة»).
    «صرف / استلام نقدية متنوعة»: «العملية» (سحب أو تمويل صاحب المنشأة، وبعدها البنود)، «الحركة»، المبلغ، الحساب، «بيان الحركة».
    «تصفية مبيعات أجلة»: فواتير العميل الآجلة اللي لسه، والخصم (للمالك والمدير) والمدفوع، و«متابعة المدفوعات» و«متابعة المبيعات».
    «تعريف مجالات المصروفات و المقبوضات» (حساب دائن / مدين)، «تحويل نقدية بين الحسابات»، «نتيجة الشيكات الشهرية»، و«حسابات الأموال»
@@ -702,6 +703,7 @@
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
         sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="inv">فتح الفاتورة</button>' +
+          '<button type="button" class="it-btn it-soft" data-act="val">لتغيير قيمة الفاتورة</button>' +
           '<button type="button" class="it-btn it-soft" data-act="sups">متابعة المدفوعات لهذا المورد</button>' +
           '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
       '</div>');
@@ -774,7 +776,44 @@
         p.q('[data-print]').onclick = () => printEl(p.w);
         p.q('[data-close]').focus();
       }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
-    };    const sups = () => {
+    };
+    // «لتغيير قيمة الفاتورة» (زرار فارما فلاي في الشاشة دي): «ادخل قيمة الفاتورة الآجلة» ← «متأكد من تغيير قيمة الفاتورة»، للفاتورة
+    // أو الإشعار الحالي (آخر واحدة اتداس عليها). الفرق بيتحط على الفاتورة كلها وفي حساب المورد، والسطور وتكلفتها زي ما هي
+    const changeVal = () => {
+      if (!st.sup) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
+      const r = st.rows.find((x) => o.key(x) === st.cur) || (st.picked.size === 1 ? st.rows.find((x) => st.picked.has(o.key(x))) : null);
+      if (!r) { flash('دوس على الفاتورة الأول', true); return; }
+      const back = r.doc_type === 'purchase_return', now = Math.abs(r2(r.total));
+      const p = popup('pval', 'لتغيير قيمة الفاتورة',
+        '<p class="cs-sub">' + (back ? 'اشعار مرتجع' : 'فاتورة مشتريات') + ' رقم <b dir="auto">' + esc(r.no || '') + '</b> · القيمة الآجلة دلوقتي <b dir="ltr">' + money(now) + '</b></p>' +
+        '<label class="sa-f"><span>ادخل قيمة الفاتورة الآجلة</span><input data-val inputmode="decimal" dir="ltr" autocomplete="off" value="' + now.toFixed(2) + '"></label>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      p.back = $q('#cpQ');
+      const box = p.q('[data-val]');
+      const ok = () => {
+        const v = amount(box.value);
+        if (v === null || isNaN(v)) { p.err('ادخل قيمة الفاتورة الآجلة أرقام بس'); box.focus(); return; }
+        if (r2(v) === now) { close(p); flash('القيمة زي ما هي: مفيش حاجة اتغيرت'); return; }
+        ask('متأكد من تغيير قيمة الفاتورة', () => {
+          rpc('change_purchase_total', { p: { client_uuid: uuid(), doc_type: r.doc_type, doc_id: r.doc_id, owed: r2(v) } }).then(() => {
+            close(p);
+            if (kindNow() !== 'cash-supplier') return;
+            flash((back ? 'اتغيرت قيمة الاشعار ' : 'اتغيرت قيمة الفاتورة ') + (r.no || '') + ': ' + money(v) + ' بدل ' + money(now));
+            // الفواتير من الدفتر تاني، والاختيار زي ما هو
+            const keepPicked = new Set(st.picked), cur = st.cur;
+            loadSup(st.sup).then(() => {
+              if (kindNow() !== 'cash-supplier') return;
+              st.rows.forEach((y) => { if (keepPicked.has(o.key(y))) st.picked.add(o.key(y)); });
+              st.cur = cur; draw();
+            });
+          }).catch((e) => { if (pops.indexOf(p) >= 0) { p.err(e.message); box.focus(); } else fail(e); });
+        });
+      };
+      p.q('[data-ok]').onclick = ok;
+      p.key = (e) => { if (e.key === 'Enter' && e.target === box) { ok(); return true; } return false; };
+      box.focus();
+    };
+    const sups = () => {
       const s = st.sup;
       if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
       const p = popup('pays', 'متابعة المدفوعات: ' + s.name, '<p class="sa-count">بحسب…</p>', true);
@@ -836,6 +875,7 @@
       if (a === 'save') save();
       else if (a === 'sups') sups();
       else if (a === 'inv') openInv();
+      else if (a === 'val') changeVal();
       else if (a === 'refresh') { if (st.sup) loadSup(st.sup); else $q('#cpQ').focus(); }   // «Refresh»: فواتير المورد من الدفتر تاني
     });
     // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»

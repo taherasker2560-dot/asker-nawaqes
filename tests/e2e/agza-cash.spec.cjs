@@ -80,7 +80,9 @@ function fakeBooks(){
       {doc_type:'purchase_return',doc_id:4,no:'اشعار->R-1',day:'2031-01-12',kind:'مرتجعات',value:-190,total:-200}]});
     // «فتح الفاتورة» في «تصفية مشتريات»
     if(p==='/rpc/purchase_view'){const back=body.p_kind==='purchase_return';return json(200,{kind:body.p_kind,supplier:'مورد تجربة',day:back?'2031-01-12':'2031-01-10',our_no:back?'R-1':'P-11',settled:false,total:back?-200:1000,
-      lines:[{code:'201',name:'EXAMPLOL 500 20TAB',packs:back?null:4,units:back?2:null,price:250,disc:5,cost:237.5,expiry:'2032-06',bonus:back?0:1,total:back?-200:1000,returned:false}]})}    if(p==='/rpc/pay_supplier')return json(200,{payment_id:2,no:'PY-2031-000001',repeat:false,settled:body.p.settle.length,settlement:'ST-2031-000001',balance:700});
+      lines:[{code:'201',name:'EXAMPLOL 500 20TAB',packs:back?null:4,units:back?2:null,price:250,disc:5,cost:237.5,expiry:'2032-06',bonus:back?0:1,total:back?-200:1000,returned:false}]})}    // «لتغيير قيمة الفاتورة» في «تصفية مشتريات» (ph.change_purchase_total)
+    if(p==='/rpc/change_purchase_total'){if(body.p.owed>5000)return json(400,{message:'غير مسموح لك بتعديل فواتير المشتريات'});return json(200,{doc_type:body.p.doc_type,doc_id:body.p.doc_id,total:body.p.owed,old_total:200,repeat:false})}
+    if(p==='/rpc/pay_supplier')return json(200,{payment_id:2,no:'PY-2031-000001',repeat:false,settled:body.p.settle.length,settlement:'ST-2031-000001',balance:700});
     if(p==='/rpc/report_pnl'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,PNL(body.p))}
     return json(404,{message:'not here: '+p});
   }
@@ -346,7 +348,25 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="pinv"] .cd-rtable tbody tr td',t=>t.map(x=>x.textContent)),['1','201','EXAMPLOL 500 20TAB','06/2032','2','250.00','5','-200.00']);
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-supplier-inv-1366.png')});
     await page.click('.sa-pop[data-name="pinv"] [data-close]');await page.waitForSelector('.sa-pop',{state:'detached'});
-    assert.equal(await page.textContent('#cpN'),'2','الاختيار زي ما هو');    await page.fill('#cpDisc','50');
+    assert.equal(await page.textContent('#cpN'),'2','الاختيار زي ما هو');
+    // «لتغيير قيمة الفاتورة»: الإشعار الحالي، «ادخل قيمة الفاتورة الآجلة» ← «متأكد من تغيير قيمة الفاتورة»، والغلط بيفضل في الشباك
+    await page.click('[data-act="val"]');await page.waitForSelector('.sa-pop[data-name="pval"] [data-val]');
+    assert.match(await page.textContent('.sa-pop[data-name="pval"] .cs-sub'),/اشعار مرتجع رقم اشعار->R-1 · القيمة الآجلة دلوقتي 200\.00/);
+    assert.equal(await page.inputValue('.sa-pop[data-name="pval"] [data-val]'),'200.00');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-val')),true,'المؤشر في الخانة');
+    await page.keyboard.type('9000');await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await page.textContent('.sa-qtext'),'متأكد من تغيير قيمة الفاتورة');
+    await page.keyboard.press('KeyY');
+    await page.waitForFunction(()=>/غير مسموح لك بتعديل فواتير المشتريات/.test(document.querySelector('.sa-pop[data-name="pval"] .sa-err').textContent));
+    await page.fill('.sa-pop[data-name="pval"] [data-val]','190');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-cash-supplier-val-1366.png')});
+    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
+    await msg(page,/اتغيرت قيمة الاشعار اشعار->R-1: 190\.00 بدل 200\.00/);
+    assert.deepEqual(last('change_purchase_total').body.p.doc_type,'purchase_return');
+    {const cv=last('change_purchase_total').body.p;assert.equal(cv.doc_id,4);assert.equal(cv.owed,190);assert.ok(cv.client_uuid,'client_uuid')}
+    await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await page.waitForFunction(()=>document.querySelector('#cpN').textContent==='2');   // الفواتير من الدفتر تاني، والاختيار زي ما هو
+    assert.equal(await page.$$eval('#cpRows tr.cur',t=>t.map(x=>x.getAttribute('data-k')).join()),'purchase_return:4');    await page.fill('#cpDisc','50');
     assert.equal(await page.textContent('#cpNet'),'750.00');assert.equal(await page.inputValue('#cpPaid'),'750');
     // «نسبة الخصم %» جنب قيمته زي فارما فلاي: الاتنين بيحسبوا بعض
     assert.equal(await page.inputValue('#cpPct'),'6.25');
@@ -614,6 +634,11 @@ function fakeBooks(){
     await pm.waitForSelector('#cpRows tr[data-k]');await pm.click('#cpAll');
     await noSideScroll(pm,'تصفية مشتريات');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-supplier-412.png'),fullPage:true});
+    await pm.click('#cpRows tr[data-k="purchase:11"]');await pm.click('[data-act="val"]');await pm.waitForSelector('.sa-pop[data-name="pval"] [data-val]');
+    assert.equal(await pm.inputValue('.sa-pop[data-name="pval"] [data-val]'),'1000.00');
+    await noSideScroll(pm,'لتغيير قيمة الفاتورة');
+    if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-supplier-val-412.png')});
+    await pm.keyboard.press('Escape');await pm.waitForFunction(()=>!document.querySelector('.sa-pop'));
     await menu(pm,'4.4');await pm.fill('#ccQ','عميل');await pm.waitForSelector('#ccHits:not(.hidden) button');await pm.press('#ccQ','Enter');
     await pm.waitForSelector('#ccRows tr[data-k]');await pm.click('#ccAll');
     await noSideScroll(pm,'تصفية مبيعات أجلة');
