@@ -1278,6 +1278,15 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .cn-last { margin: 6px 2px 0; min-height: 1.2em; font-size: 13px; color: var(--muted); }
 .cn-last b { color: var(--ink); }
 .cn-neg { max-height: 50vh; }
+/* «جدول تعديل الكمية» (F2 في نتيجة الجرد): كمية لكل تاريخ صلاحية */
+.cn-mon { margin-inline-start: 4px; color: var(--accent); font-weight: 900; }
+.cn-mhead { margin: 0 0 8px; }
+.cn-mtab { max-height: 50vh; }
+.cn-mtab th, .cn-mtab td { text-align: center; white-space: nowrap; }
+.cn-mtab .cn-min { width: 72px; text-align: center; }
+.cn-mtab tr.cn-x td.cn-xc { color: var(--bad); font-weight: 800; }
+.cn-mtab tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.cn-mnew { width: 140px; text-align: center; }
 @media (max-width: 700px) {
   .tr-grid th:nth-child(1), .tr-grid td:nth-child(1), .tr-grid th:nth-child(4), .tr-grid td:nth-child(4) { display: none; }
   .tr-grid th.tr-m { width: 56px; } .tr-grid th.aj-q { width: 44px; }

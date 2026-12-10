@@ -1870,3 +1870,50 @@ select tst.eq((select concat_ws(' / ', reorder_visible, reorder_note is null, re
 select tst.eq((select concat_ws(' / ', reorder_visible, reorder_general) from ph.items where id = 806), 'f / t',
               'واللي في «النواقص العامة» فضل فيها زي ما هو');
 rollback;
+
+-- الدفعة 79: «جدول تعديل الكمية» في الجرد زي فارما فلاي: كمية لكل تاريخ صلاحية، والصنف اللي عليه [X] بيتصلح منه. في transaction بيترجع
+begin;
+create temp table mv_t as select (select id from ph.locations where is_default_sale) as m;
+grant select on mv_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format('select ph.count_months(701, %s)', (select m from mv_t)), 'مش مسموح', 'الصيدلي مايشوفش «جدول تعديل الكمية»');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(coalesce(x ->> 'month', '-') || '=' || round((x ->> 'units')::numeric) || case when (x ->> 'neg')::boolean then 'X' else '' end, ' | ' order by x ->> 'month')
+               from jsonb_array_elements(ph.count_months(701, (select m from mv_t))) x), '2029-01=-2X | 2031-01=5',
+              '«جدول تعديل الكمية»: صلاحيات الصنف في المخزن، والسالبة عليها X');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 4,
+  'months', jsonb_build_array(jsonb_build_object('month', '2029-01', 'units', 0), jsonb_build_object('month', '2031-01', 'units', 3)))))),
+  'مجموع التواريخ', 'مجموع التواريخ لازم يساوي «الكمية بعد»');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 5,
+  'months', jsonb_build_array(jsonb_build_object('month', '2029-01', 'units', 0), jsonb_build_object('month', '2031-01', 'units', 3), jsonb_build_object('month', '2031-01', 'units', 2)))))),
+  'التاريخ المدخل موجود، يجب اختيار تاريخ مختلف', 'نفس التاريخ مرتين مرفوض (رسالة فارما فلاي)');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 3,
+  'months', jsonb_build_array(jsonb_build_object('month', '2031-01', 'units', 3)))))),
+  'افتح «جدول تعديل الكمية» تاني', 'تاريخ فيه رصيد ناقص من الجدول = مرفوض');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 5,
+  'months', jsonb_build_array(jsonb_build_object('month', '2029-01', 'units', 0), jsonb_build_object('month', '13/2031', 'units', 5)))))),
+  'تاريخ الصلاحية مش مظبوط', 'التاريخ بييجي YYYY-MM');
+select tst.eq((ph.save_stock_count(jsonb_build_object('client_uuid', '79797979-0000-0000-0000-000000000001', 'rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 6,
+  'months', jsonb_build_array(jsonb_build_object('month', '2029-01', 'units', 0), jsonb_build_object('month', '2031-01', 'units', 4), jsonb_build_object('month', '2032-06', 'units', 2)))))) ->> 'changed')::int,
+  1, 'الصنف اللي عليه [X] اتجرد بالتواريخ');
+reset role;
+select tst.eq((select string_agg(to_char(bt.expiry, 'YYYY-MM') || '=' || round(x.q), ' | ' order by bt.expiry)
+               from (select batch_id, sum(qty_units) as q from ph.stock_balances where item_id = 701 and location_id = (select m from mv_t) group by 1 having sum(qty_units) <> 0) x
+               join ph.batches bt on bt.id = x.batch_id),
+              '2031-01=4 | 2032-06=2', 'بعد الحفظ: السالب بقى صفر، و2031 نقصت واحدة، و2032 اتضافت');
+select tst.eq((select count(*) from ph.stock_count_lines l join ph.stock_counts c on c.id = l.count_id where c.client_uuid = '79797979-0000-0000-0000-000000000001'),
+              3::bigint, '3 سطور جرد: تشغيلة لكل تاريخ اتغير');
+select tst.eq((select source from ph.batches where item_id = 701 and expiry = '2032-06-28'), 'unbatched', 'التاريخ الجديد تشغيلة «من غير فاتورة»');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select (x ->> 'x')::boolean from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MINUS', 'DEMO MINUS DROP')) x), false, 'وعلامة [X] راحت');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 6,
+  'months', jsonb_build_array(jsonb_build_object('month', '2031-01', 'units', 4), jsonb_build_object('month', '2032-06', 'units', 2)))))) ->> 'changed')::int,
+  0, 'نفس الأرقام تاني = مفيش فرق');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 1,
+  'months', jsonb_build_array(jsonb_build_object('month', '2031-01', 'units', 1), jsonb_build_object('month', '2032-06', 'units', 0)))))) ->> 'changed')::int,
+  1, 'نقص من تاريخين في جرد واحد');
+reset role;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 701 and location_id = (select m from mv_t)), 1::numeric, 'الرصيد بقى 1');
+rollback;

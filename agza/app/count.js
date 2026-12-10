@@ -3,15 +3,16 @@
    المراد جردها» + «أختيار الكل»، Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
    «نتيجة البحث لجرد المخزون»: «كود | اسم الصنف | الكمية قبل | الأجزاء | سعر البيع | القيمة البيعية | الكمية بعد | الأجزاء | X | المخزن | ☐»،
    سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
-   بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. صاحب [X] (صلاحية رصيدها سالب) مايتعدلش من هنا: «تعديل المخزون» (Ctrl+B).
+   بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. «جدول تعديل الكمية» (F2) زي فارما فلاي (frmCountUpdate): كمية لكل تاريخ صلاحية
+   للصنف في المخزن + «إضافة تاريخ» + «حفظ و خروج» (بيكتب «الكمية بعد» والتواريخ، والحفظ من «تعديل الكمية»)؛ صاحب [X] (صلاحية رصيدها سالب) بيتعدل من هنا بس.
    اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: الأصناف الظاهرة بتواريخها للحقيبة (labels.js). للمالك والمدير.
-   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_negative / save_stock_count. */
+   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_months / count_negative / save_stock_count (months لكل سطر). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   let ui = null;
-  let st = null;      // { step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, off {key: true}, sel, edit, pops, busy, uuid, user }
+  let st = null;      // { step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, months {key: [{month, units}]}, off {key: true}, sel, edit, pops, busy, uuid, user }
 
   const esc = (s) => ui.esc(s);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -37,7 +38,7 @@
   const keep = () => {
     try {
       if (!Object.keys(st.after).length) { localStorage.removeItem(lsKey()); return; }
-      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, store: st.store, cats: st.cats, range: st.range, after: st.after, off: st.off, uuid: st.uuid }));
+      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, store: st.store, cats: st.cats, range: st.range, after: st.after, months: st.months, off: st.off, uuid: st.uuid }));
     } catch (e) { /* مفيش تخزين */ }
   };
   const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); return d && d.after ? d : null; } catch (e) { return null; } };
@@ -195,7 +196,7 @@
       '<td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td>' +
       '<td dir="ltr">' + packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td>' +
       '<td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' + money(value(r.units, r)) + '</td>' +
-      '<td dir="ltr" class="cn-after">' + (ed ? box('p', st.edit.p != null ? st.edit.p : ap) : ap) + '</td>' +
+      '<td dir="ltr" class="cn-after">' + (ed ? box('p', st.edit.p != null ? st.edit.p : ap) : ap) + (has && st.months[k] && !ed ? '<span class="cn-mon" title="اتكتبت من «جدول تعديل الكمية»">•</span>' : '') + '</td>' +
       '<td dir="ltr" class="cn-after">' + (ed && r.parts > 1 ? box('u', st.edit.u != null ? st.edit.u : ar) : ar) + '</td>' +
       '<td class="cn-xc">' + (r.x ? 'X' : '') + '</td><td dir="auto">' + esc(r.store) + '</td>' +
       '<td><input type="checkbox" data-tick' + (on ? ' checked' : '') + (has ? '' : ' disabled') + ' aria-label="يتعدل"></td></tr>';
@@ -218,7 +219,8 @@
         (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">مفيش أصناف</td></tr>') + '</tbody></table></div>' +
       '<p class="cn-last" dir="auto"></p><div class="cn-totals"></div>' +
       '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>',
-      '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="months">جدول تعديل الكمية <small>F2</small></button>' +
+        '<button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
         '<button type="button" class="it-btn" data-act="labels">طباعة لواصق</button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
     totals();
     lastLine();
@@ -257,6 +259,7 @@
   function startEdit(first) {
     const r = st.rows[st.sel];
     if (!r) return;
+    if (r.x) { openMonths(); return; }   // صاحب [X] بيتعدل من «جدول تعديل الكمية» بس
     st.edit = { i: st.sel, part: 'p', p: first != null ? first : null, u: null };
     patch(st.sel);
     focusGrid();
@@ -272,13 +275,14 @@
     const k = keyOf(r);
     if (p == null && (u == null || u === 0)) delete st.after[k];
     else st.after[k] = (p || 0) * (r.parts > 1 ? r.parts : 1) + (u || 0);
+    delete st.months[k];
     delete st.off[k];
     const i = st.edit.i;
     st.edit = null;
     patch(i);
     keep();
     totals();
-    say(r.x && st.after[k] != null ? '«' + r.name + '» عليه [X]: مش هيتعدل من هنا، اعمله «تعديل المخزون» (Ctrl+B)' : '', r.x ? 'ag-err' : '');
+    say('');
     if (go) select(i + 1); else focusGrid();
     return true;
   }
@@ -333,19 +337,23 @@
   function apply() {
     if (st.edit && !commitEdit(false)) return;
     const pick = st.rows.filter((r) => st.after[keyOf(r)] != null && !st.off[keyOf(r)]);
-    const ok = pick.filter((r) => !r.x), xs = pick.length - ok.length;
-    if (!ok.length) { say(xs ? 'الأصناف اللي اتكتبت عليها [X]: اعملها «تعديل المخزون» (Ctrl+B)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
+    const ok = pick.filter((r) => !r.x || st.months[keyOf(r)]), xs = pick.length - ok.length;
+    if (!ok.length) { say(xs ? 'الأصناف اللي عليها [X]: اكتب كمياتها من «جدول تعديل الكمية» (F2)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
     const diff = ok.filter((r) => Math.abs(st.after[keyOf(r)] - Number(r.units)) >= 0.005).length;
     ask('تعديل كميات ' + ok.length + ' صنف (' + diff + ' فيهم فرق)' + (xs ? '؟ و' + xs + ' صنف عليهم [X] مش هيتعدلوا' : '؟'), () => {
       if (st.busy) return;
       st.busy = true;
       say('بيتحفظ…');
       const p = { client_uuid: st.uuid, scope: 'جرد المخزون' + (st.range && st.range.from ? ': ' + st.range.from + ' ← ' + (st.range.to || '') : ''),
-        rows: ok.map((r) => ({ item_id: r.item_id, location_id: r.location_id, units: st.after[keyOf(r)] })) };
+        rows: ok.map((r) => {
+          const k = keyOf(r), o = { item_id: r.item_id, location_id: r.location_id, units: st.after[k] };
+          if (st.months[k]) o.months = st.months[k].map((m) => ({ month: m.month, units: m.units }));
+          return o;
+        }) };
       rpc('save_stock_count', { p }).then((res) => {
         st.busy = false;
         const done = new Set(ok.map(keyOf));
-        Object.keys(st.after).forEach((k) => { if (done.has(k)) delete st.after[k]; });
+        Object.keys(st.after).forEach((k) => { if (done.has(k)) { delete st.after[k]; delete st.months[k]; } });
         st.off = {};
         st.uuid = uuid();
         keep();
@@ -356,6 +364,113 @@
         loadSheet(st.range, msg, 'ag-ok');
       }).catch((e) => { st.busy = false; if (mine()) say('ماتحفظش: ' + e.message, 'ag-err'); });
     });
+  }
+  // «جدول تعديل الكمية» زي فارما فلاي (frmCountUpdate): الصنف في المخزن، كمية لكل تاريخ صلاحية، «إضافة تاريخ» و«حفظ و خروج».
+  // بيكتب «الكمية بعد» (مجموع التواريخ) والتواريخ نفسها للسطر، والحفظ الفعلي من «تعديل الكمية» زي باقي الجرد
+  const mmYYYY = (m) => (m ? m.slice(5) + '/' + m.slice(0, 4) : 'بدون تاريخ');
+  function openMonths() {
+    if (st.edit && !commitEdit(false)) return;
+    const r = st.rows[st.sel];
+    if (!r || st.busy) return;
+    const k = keyOf(r), parts = r.parts > 1 ? r.parts : 1;
+    const p = popup('جدول تعديل الكمية', '<p class="cn-mhead"><b dir="ltr">' + esc(r.name) + '</b> <span class="ag-muted">' + esc(r.store) + '</span></p>' +
+      '<div class="sa-list cn-mtab"><table><thead><tr><th>تاريخ الصلاحية</th><th>الكمية قبل</th><th>الكمية</th>' + (parts > 1 ? '<th>الاجزاء</th>' : '') + '<th></th></tr></thead>' +
+      '<tbody><tr><td colspan="5">بجيب التواريخ…</td></tr></tbody><tfoot></tfoot></table></div><p class="sa-err ag-err" role="alert"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-add>إضافة تاريخ</button><button type="button" class="it-btn" data-save>حفظ و خروج</button>' +
+      '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    const err = (t) => { p.q('.sa-err').textContent = t || ''; };
+    let list = null;   // [{month, before, units, neg}]
+    const val = (u) => (u == null ? '' : String(u));
+    const draw = () => {
+      p.q('tbody').innerHTML = list.map((m, i) => '<tr data-m="' + i + '"' + (m.neg ? ' class="cn-x"' : '') + '><td dir="ltr">' + esc(mmYYYY(m.month)) + '</td>' +
+        '<td dir="ltr">' + packs(m.before, parts) + (parts > 1 ? ' : ' + rest(m.before, parts) : '') + '</td>' +
+        '<td><input class="aj-in cn-min" data-part="p" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الكمية" value="' + esc(val(packs(m.units, parts))) + '"></td>' +
+        (parts > 1 ? '<td><input class="aj-in cn-min" data-part="u" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الاجزاء" value="' + esc(val(rest(m.units, parts))) + '"></td>' : '') +
+        '<td class="cn-xc">' + (m.neg ? 'X' : '') + '</td></tr>').join('') || '<tr><td colspan="5">مفيش رصيد للصنف في المخزن ده: «إضافة تاريخ»</td></tr>';
+      sum();
+    };
+    // اللي مكتوب في الخانات ← وحدات لكل تاريخ (null = فيه غلط)
+    const read = () => {
+      const out = [];
+      for (let i = 0; i < list.length; i++) {
+        const tr = p.q('tr[data-m="' + i + '"]');
+        const a = whole(tr.querySelector('[data-part="p"]').value), b = parts > 1 ? whole(tr.querySelector('[data-part="u"]').value) : 0;
+        if (a === -1 || b === -1) { err(mmYYYY(list[i].month) + ': الكمية رقم صحيح'); return null; }
+        if (parts > 1 && b != null && b >= parts) { err(mmYYYY(list[i].month) + ': الأجزاء أقل من ' + parts); return null; }
+        out.push({ month: list[i].month, units: (a || 0) * parts + (b || 0) });
+      }
+      return out;
+    };
+    const sum = () => {
+      const got = read();
+      const before = list.reduce((s, m) => s + Number(m.before || 0), 0);
+      p.q('tfoot').innerHTML = '<tr><td>المجموع</td><td dir="ltr">' + packs(before, parts) + (parts > 1 ? ' : ' + rest(before, parts) : '') + '</td><td dir="ltr" colspan="' + (parts > 1 ? 2 : 1) + '">' +
+        (got ? (() => { const t = got.reduce((s, m) => s + m.units, 0); return packs(t, parts) + (parts > 1 ? ' : ' + rest(t, parts) : ''); })() : '—') + '</td><td></td></tr>';
+      if (got) err('');
+    };
+    const inputs = () => Array.from(p.shade.querySelectorAll('.cn-min'));
+    const focusAt = (i) => { const a = inputs(); if (!a.length) { p.q('[data-add]').focus(); return; } const el = a[Math.max(0, Math.min(a.length - 1, i))]; el.focus(); el.select(); };
+    p.shade.addEventListener('input', (e) => { if (e.target.closest('.cn-min')) sum(); });
+    p.shade.addEventListener('focusin', (e) => { const el = e.target.closest('.cn-min'); if (el) el.select(); });
+    const save = () => {
+      if (!list) return;
+      const got = read();
+      if (!got) return;
+      if (!got.length) { err('مفيش تواريخ: «إضافة تاريخ»'); return; }
+      st.after[k] = got.reduce((s, m) => s + m.units, 0);
+      st.months[k] = got;
+      delete st.off[k];
+      close(p);
+      patch(st.sel); keep(); totals();
+      say('«' + r.name + '»: اتكتبت كميته بالتواريخ (' + got.length + '). اضغط «تعديل الكمية» للحفظ', 'ag-ok');
+    };
+    // «إضافة تاريخ»: زي فارما فلاي «ادخل تاريخ صلاحية مناسب على هيئة 12/…» و«التاريخ المدخل موجود، يجب اختيار تاريخ مختلف»
+    const add = () => {
+      if (!list) return;
+      const got = read();
+      if (!got) return;
+      got.forEach((g, i) => { list[i].units = g.units; });
+      const y = new Date().getFullYear() + 1;
+      const a = popup('إضافة تاريخ', '<label class="sa-f"><span>ادخل تاريخ صلاحية مناسب على هيئة 12/' + y + '</span>' +
+        '<input class="aj-in cn-mnew" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="mm/yyyy"></label><p class="sa-err ag-err" role="alert"></p>' +
+        '<div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      const inp = a.q('.cn-mnew');
+      const ok = () => {
+        const t = ascii(inp.value).trim().match(/^(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})$/);
+        const mo = t ? Number(t[1]) : 0, yr = t ? (t[2].length === 2 ? 2000 + Number(t[2]) : Number(t[2])) : 0;
+        if (!t || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { a.q('.sa-err').textContent = 'ادخل تاريخ صلاحية مناسب على هيئة 12/' + y; inp.select(); return; }
+        const m = yr + '-' + String(mo).padStart(2, '0');
+        if (list.some((x) => x.month === m)) { a.q('.sa-err').textContent = 'التاريخ المدخل موجود، يجب اختيار تاريخ مختلف'; inp.select(); return; }
+        close(a);
+        list.push({ month: m, before: 0, units: 0, neg: false });
+        list.sort((x, z) => (x.month == null ? -1 : z.month == null ? 1 : x.month < z.month ? -1 : x.month > z.month ? 1 : 0));
+        draw();
+        focusAt(inputs().indexOf(p.q('tr[data-m="' + list.findIndex((x) => x.month === m) + '"] .cn-min')));
+      };
+      a.q('[data-ok]').onclick = ok;
+      a.key = (e) => { if (e.key === 'Enter') { ok(); return true; } return false; };
+      inp.focus();
+    };
+    p.q('[data-add]').onclick = add;
+    p.q('[data-save]').onclick = save;
+    p.key = (e) => {
+      const a = inputs(), at = a.indexOf(document.activeElement);
+      if (e.key === 'Insert') { add(); return true; }
+      if (e.key === 'Enter' && at >= 0) { if (at === a.length - 1) p.q('[data-save]').focus(); else focusAt(at + 1); return true; }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && at >= 0) { const per = parts > 1 ? 2 : 1; focusAt(at + (e.key === 'ArrowDown' ? per : -per)); return true; }
+      return false;
+    };
+    rpc('count_months', { p_item: r.item_id, p_store: r.location_id }).then((rows) => {
+      if (st.pops.indexOf(p) < 0) return;
+      const had = st.months[k] || null;
+      list = (rows || []).map((m) => ({ month: m.month || null, before: Number(m.units || 0), neg: !!m.neg, units: Math.max(0, Number(m.units || 0)) }));
+      if (had) {
+        had.forEach((h) => { const x = list.find((m) => m.month === h.month); if (x) x.units = h.units; else list.push({ month: h.month, before: 0, units: h.units, neg: false }); });
+        list.sort((x, z) => (x.month == null ? -1 : z.month == null ? 1 : x.month < z.month ? -1 : x.month > z.month ? 1 : 0));
+      }
+      draw();
+      focusAt(0);
+    }).catch((e) => { if (st.pops.indexOf(p) >= 0) { err(e.message); p.q('tbody').innerHTML = ''; } });
   }
   function printEl(el) {
     document.body.classList.add('cd-printing');
@@ -411,7 +526,7 @@
   // ------------------------------------------------------------------ الفتح والكيبورد
   function open(u) {
     ui = u;
-    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
+    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, months: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
       uuid: uuid(), user: (u.session && u.session.username) || '', range: null };
     if (!/^(owner|manager)$/.test(role())) {
       u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'stockcount-denied');
@@ -425,7 +540,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'neg') negatives();
-        else if (a === 'apply') apply(); else if (a === 'print') printSheet(); else if (a === 'labels') labels();
+        else if (a === 'apply') apply(); else if (a === 'print') printSheet(); else if (a === 'labels') labels(); else if (a === 'months') openMonths();
         else if (a === 'cal') { const d = $q('#cnSince'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch (er) { /* مش مدعوم */ } } }
         return;
       }
@@ -459,7 +574,7 @@
     draw();
     if (d) {
       ask('فيه جرد اتكتب فيه ' + Object.keys(d.after).length + ' صنف ولسه ماتعدلش. تكمّله؟', () => {
-        st.since = d.since || ''; st.store = d.store || null; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
+        st.since = d.since || ''; st.store = d.store || null; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.months = d.months || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
         loadSheet(d.range || null, 'رجّعت ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم قبل كده');
       }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } goOne(); });
     } else goOne();
@@ -502,12 +617,14 @@
     if (e.key === 'Home') { stop(); select(0); return; }
     if (e.key === 'End') { stop(); select(st.rows.length - 1); return; }
     if (e.key === 'Escape') { stop(); exit(); return; }
+    if (e.key === 'F2') { stop(); openMonths(); return; }
     if (e.key === 'Enter') { stop(); startEdit(null); return; }
     const dg = ascii(e.key);
     if (/^\d$/.test(dg)) { stop(); startEdit(dg); return; }
     if (e.key === 'Delete' && st.rows[st.sel]) {
       stop();
       delete st.after[keyOf(st.rows[st.sel])];
+      delete st.months[keyOf(st.rows[st.sel])];
       patch(st.sel); keep(); totals();
       return;
     }
