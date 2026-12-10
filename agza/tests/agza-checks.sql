@@ -2626,3 +2626,55 @@ select tst.eq(ph.post_sale_return(jsonb_build_object('client_uuid', '88888888-00
 reset role;
 select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات') and ok), 2::bigint, 'فحص الدفاتر سليم');
 rollback;
+
+-- الدفعة 89: أسماء حركات «تعديل فاتورة مشتريات» زي فارما فلاي في «تقرير حركة الأصناف» وكارت الصنف.
+-- من غير transaction (الحفظ والتعديل لازم يبقوا في عمليتين زي الشاشة)، وفي آخر الملف عشان مايأثرش على اللي قبله
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (790, 'DEMO MOVE A', 1, 10, false), (791, 'DEMO MOVE B', 1, 10, false), (792, 'DEMO MOVE C', 1, 10, false), (793, 'DEMO MOVE D', 1, 10, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.mv', ph.save_purchase(jsonb_build_object('client_uuid', '89898989-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-MOVES', 'net_total', 50,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 790, 'packs', 3), jsonb_build_object('item_id', 791, 'packs', 2)))) ->> 'purchase_id', false);
+select set_config('tst.mv2', ph.save_purchase(jsonb_build_object('client_uuid', '89898989-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-MOVES2', 'net_total', 10,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 793, 'packs', 1)))) ->> 'purchase_id', false);
+reset role;
+select set_config('tst.mv790', (select id from ph.purchase_invoice_lines where invoice_id = current_setting('tst.mv')::bigint and item_id = 790)::text, false);
+-- قبل التعديل: «مشتريات» زي الأول
+select tst.eq((select string_agg(coalesce(ph.move_edit_op(m.doc_type, m.doc_id, m.batch_id, m.at, m.qty_units), 'مشتريات'), ' | ' order by m.id)
+               from ph.stock_moves m where m.doc_type = 'purchase' and m.doc_id = current_setting('tst.mv')::bigint),
+              'مشتريات | مشتريات', 'حركة الحفظ مش تعديل');
+-- التعديل في عملية تانية: A بقى 5 علب، B اتمسح، C اتضاف
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.edit_purchase(jsonb_build_object('client_uuid', '89898989-0000-0000-0000-000000000003',
+  'purchase_id', current_setting('tst.mv')::bigint, 'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-MOVES', 'net_total', 60,
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.mv790')::bigint, 'item_id', 790, 'packs', 5, 'price', 10),
+    jsonb_build_object('item_id', 792, 'packs', 1, 'price', 10)))) is not null;
+select ph.delete_purchase(jsonb_build_object('client_uuid', '89898989-0000-0000-0000-000000000004', 'purchase_id', current_setting('tst.mv2')::bigint)) is not null;
+reset role;
+select tst.eq((select string_agg(i.name_en || ': ' || coalesce(ph.move_edit_op(m.doc_type, m.doc_id, m.batch_id, m.at, m.qty_units), 'مشتريات'), ' | ' order by m.id)
+               from ph.stock_moves m join ph.items i on i.id = m.item_id where m.doc_type = 'purchase' and m.doc_id = current_setting('tst.mv')::bigint),
+              'DEMO MOVE A: مشتريات | DEMO MOVE B: مشتريات | DEMO MOVE A: تعديل فاتورة مشتريات - تعديل الصنف | '
+              'DEMO MOVE C: تعديل فاتورة مشتريات - اضافة صنف جديد | DEMO MOVE B: تعديل فاتورة مشتريات - حذف الصنف',
+              'كل حركة تعديل باسمها زي فارما فلاي');
+select tst.eq((select string_agg(coalesce(ph.move_edit_op(m.doc_type, m.doc_id, m.batch_id, m.at, m.qty_units), 'مشتريات'), ' | ' order by m.id)
+               from ph.stock_moves m where m.doc_type = 'purchase' and m.doc_id = current_setting('tst.mv2')::bigint),
+              'مشتريات | تعديل فاتورة مشتريات - حذف الصنف', 'حذف الفاتورة كلها: «حذف الصنف» لكل سطر');
+select tst.eq(ph.move_edit_op('sale', 1, 1, now(), -1), null, 'البيع مالوش اسم تعديل');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- التقرير والكارت بالأسامي الجديدة (النوع «حركة المشتريات» زي ما هو)
+select tst.eq((select string_agg(x ->> 'op', ' | ' order by x ->> 'op')
+               from jsonb_array_elements(ph.report_moves(jsonb_build_object('from', ph.business_day() - 2, 'to', ph.business_day() + 1,
+                                                                            'kinds', jsonb_build_array('purchases'), 'item_id', 791)) -> 'rows') x),
+              'تعديل فاتورة مشتريات - حذف الصنف | مشتريات', 'التقرير: «حذف الصنف» في حركة المشتريات');
+select tst.eq((select string_agg(x ->> 'op', ' | ' order by x ->> 'op') from jsonb_array_elements(ph.item_moves(790)) x),
+              'تعديل فاتورة مشتريات - تعديل الصنف | مشتريات', 'كارت الصنف: «تعديل الصنف»');
+select tst.eq((select string_agg(x ->> 'op', ' | ') from jsonb_array_elements(ph.item_moves(792)) x),
+              'تعديل فاتورة مشتريات - اضافة صنف جديد', 'كارت الصنف: «اضافة صنف جديد»');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+reset role;
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات') and ok), 2::bigint, 'فحص الدفاتر سليم');
