@@ -3147,3 +3147,45 @@ select tst.fails($$select ph.cheque_designs_data()$$, 'مش مسموح', 'تصم
 reset role;
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/cheque_designs_data'), '{checks,chequedesign}', 'من «نتيجة الشيكات» و«تصميم شيكات»');
 rollback;
+-- الدفعة 103: «اضافة خصم على صنف» (فارما فلاي frmPosDiscount): نسبة على السطر بإيد البياع، بتبدّل العرض، والصنف اللي سعره صفر مايتخصمش.
+--   في transaction بيترجع (بيعمل فواتير)
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (10301, 'DISC TAB', 2, 40);
+insert into ph.items (id, name_en, pack_parts, public_price, variable_price) values (10302, 'DISC VARIABLE', 1, 5, true);
+create temp table hd_t as
+  select to_char(now() at time zone 'Africa/Cairo' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI') as f,
+         to_char(now() at time zone 'Africa/Cairo' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI') as t;
+grant select on hd_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 10301, 'packs', 6, 'expiry', current_date + 300, 'unit_cost', 25)));
+select (ph.save_offer(jsonb_build_object('name', 'عرض تجربة 103', 'pct', 10, 'from', (select f from hd_t), 'to', (select t from hd_t), 'items', '[10301]'::jsonb)) ->> 'id')::bigint as hdo \gset
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- علبتين 80، خصم 25٪ على الصنف بدل العرض (10٪) = 60، والنسبة على السطر ومعلّمة «بإيد البياع»
+select (ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000001", "lines": [{"item_id": 10301, "packs": 2, "disc": 25}],
+  "payments": [{"method": "cash", "amount": 60}]}') ->> 'sale_id')::bigint as hds \gset
+reset role;
+select tst.eq((select concat_ws(' ', s.total, (select string_agg(distinct sl.offer_pct::text || '/' || sl.hand_disc, ',') from ph.sale_lines sl where sl.sale_id = s.id))
+               from ph.sales s where s.id = :hds), '60.00 25.00/true', 'خصم على الصنف: 80 − 25٪ = 60 بدل العرض');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- علبة ونص (3 أجزاء = 60) بخصم 12.5٪ = 52.50
+select tst.eq(ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000002", "lines": [{"item_id": 10301, "packs": 1, "units": 1, "disc": 12.5}],
+  "payments": [{"method": "cash", "amount": 52.5}]}') ->> 'total', '52.50', 'الخصم على علبة وجزء');
+-- من غير خصم: العرض زي ما هو (80 − 10٪ = 72)
+select tst.eq(ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000003", "lines": [{"item_id": 10301, "packs": 2, "offer": 10}],
+  "payments": [{"method": "cash", "amount": 72}]}') ->> 'total', '72.00', 'من غير خصم الصنف: العرض شغال');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000004", "lines": [{"item_id": 10302, "packs": 1, "price": 0, "disc": 5}]}')$$,
+                 'لا يمكن عمل خصم على صنف سعر بيعه صفر', 'صنف «سعر متغيّر» اتكتب سعره صفر');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000005", "lines": [{"item_id": 10301, "packs": 1, "disc": 120}]}')$$,
+                 'لا يمكن ادخال نسبة خصم اكبر من 100%', 'أكتر من 100٪');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10310310-0000-0000-0000-000000000006", "lines": [{"item_id": 10301, "packs": 1, "disc": -5}]}')$$,
+                 'لازم تبقى أكبر من صفر', 'بالسالب');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- «اتباع بيه» في العرض: الفاتورة اللي اتباعت بالعرض بس، مش اللي اتخصمت بإيد البياع
+select tst.eq((ph.offer_get(:hdo) ->> 'sold')::int, 1, 'العرض اتباع بيه مرة (الخصم بإيد البياع مش محسوب)');
+-- «متابعة المبيعات»: خصم الأصناف = 80 − 60
+select tst.eq((select (x ->> 'items_discount')::numeric from jsonb_array_elements(ph.sales_follow('{"kind":"cash","limit":5000}') -> 'rows') x
+               where x ->> 'kind' = 'sale' and (x ->> 'id')::bigint = :hds), 20.00::numeric, 'متابعة المبيعات: خصم الصنف 20');
+reset role;
+rollback;
