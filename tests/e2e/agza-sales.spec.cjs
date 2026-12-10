@@ -93,7 +93,8 @@ function fakeBooks(){
     if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
     if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
       for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
-      db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:tot/100,repeat:false})}
+      const dc=Math.round((s.discount||0)*100);if(dc<0)return json(400,{message:'الخصم على المرتجع مايبقاش بالسالب'});if(dc>tot)return json(400,{message:'الخصم أكبر من قيمة المرتجع'});
+      db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:(tot-dc)/100,discount:dc/100,repeat:false})}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -466,15 +467,34 @@ function fakeBooks(){
     await page.click('.sa-chips [data-m="2028-01"]');await noPop();
     assert.equal(await page.textContent('.sa-rows tr td [data-x]'),'01/2028','اتغيّرت بدوسة على صلاحية معروفة');
     if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-1366.png')});
-    await page.keyboard.press('F2');await msgHas(/مفيش خصم على المرتجع/);
     // «مذكرة» (M) على المرتجع زي البيع: بتتبعت مع الحفظ
     await page.keyboard.press('KeyM');await pop('memo');await page.keyboard.type('مرتجع تجربة');await page.keyboard.press('Enter');await noPop();
-    await page.keyboard.press('KeyC');await pop('cash');
-    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'30.00');assert.equal(await page.$('[data-paid]'),null);
+    // F2 على المرتجع زي فارما فلاي: خانتين الخصم من غير أزرار «زوّد»، والسالب لأ
+    await page.keyboard.press('F2');await pop('disc');assert.equal(await page.$('.sa-pop[data-name="disc"] .sa-quick'),null,'مفيش أزرار سريعة على المرتجع');
+    await page.fill('.sa-pop[data-name="disc"] [data-am]','-1');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/الخصم على المرتجع مايبقاش بالسالب/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    await page.fill('.sa-pop[data-name="disc"] [data-am]','2.5');assert.equal(await page.textContent('.sa-pop[data-name="disc"] [data-v]'),'27.50');
     await page.keyboard.press('Enter');await noPop();
-    await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 30\.00/);
+    assert.equal(await page.textContent('.sa-total strong'),'27.50','إجمالي المرتجع بعد الخصم');
+    await page.keyboard.press('KeyC');await pop('cash');
+    assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'27.50');assert.equal(await page.$('[data-paid]'),null);
+    assert.ok(await page.$('.sa-pop[data-name="cash"] [data-extra]'),'«[F2] Extra» في المرتجع النقدي');
+    await page.keyboard.press('Enter');await noPop();
+    await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 27\.50/);
+    assert.equal(db.returns[0].discount,2.5,'الخصم اتبعت مع المرتجع');
     assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0,expiry:'2028-01'}],'الصلاحية المطبوعة بتتبعت مع السطر');assert.equal(db.returns[0].refund,'cash');
     assert.equal(db.returns[0].note,'مرتجع تجربة','مذكرة المرتجع اتبعتت');
+    await code('203');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    await page.keyboard.press('KeyR');await pop('credit');
+    assert.ok(await page.$('.sa-pop[data-name="credit"] [data-pc]'),'خانتين الخصم في المرتجع الآجل');assert.equal(await page.$('.sa-pop[data-name="credit"] [data-note]'),null);
+    await page.keyboard.type('55');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميلة تانية');
+    assert.equal(await page.inputValue('.sa-pop[data-name="credit"] [data-pc]'),'5');assert.equal(await page.textContent('.sa-pop[data-name="credit"] [data-v]'),'10.45');
+    assert.equal(await page.textContent('.sa-pop[data-name="credit"] [data-cdisc]'),'5%');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-return-credit-disc-1366.png')});
+    await page.keyboard.press('Enter');await noPop();
+    await msgHas(/اتحفظت: مرتجع رقم SR-2 · الإجمالي 10\.45/);
+    assert.deepEqual([db.returns[1].refund,db.returns[1].customer_id,db.returns[1].discount],['credit',8,0.55],'المرتجع الآجل بخصم الكارت');
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
     await page.setViewportSize({width:412,height:860});
@@ -483,6 +503,13 @@ function fakeBooks(){
     assert.ok(await page.$eval('.sa-pop[data-name="retx"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الصلاحية جوه 412');
     if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-412.png')});
     await page.keyboard.press('Escape');await noPop();await nRows(0);
+    await code('203');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    await page.keyboard.press('KeyR');await pop('credit');await page.keyboard.type('55');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-cdisc]').textContent==='5%');
+    assert.ok(await page.$eval('.sa-pop[data-name="credit"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك المرتجع الآجل جوه 412');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-return-credit-disc-412.png')});
+    await page.keyboard.press('Escape');await noPop();
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مبيعات');
     await code('203');await nRows(1);
