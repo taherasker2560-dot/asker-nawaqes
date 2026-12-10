@@ -180,6 +180,26 @@ function fakeBooks(){
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['1','1','40.000']);
     await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.type('2');await page.keyboard.press('ArrowDown');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.000'],'ورجعت شريطين');
+    // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): Ctrl+I يفتح الأصناف والبيع بيفضل مفتوح ورا بفاتورته، ومكتوب تحت
+    assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية في الأول');
+    await page.keyboard.press('Control+KeyI');await page.waitForSelector('#itQ');
+    assert.match(await page.textContent('#agTabs'),/مبيعات/,'البيع مكتوب تحت');assert.equal(await page.$('#saCode'),null,'البيع مستخبي');
+    await page.fill('#itQ','demo');
+    if(shots){await page.screenshot({path:path.join(shots,'agza-multi-1366.png')})}
+    await page.setViewportSize({width:412,height:860});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الشريط من غير سكرول بالعرض');
+    if(shots){await page.screenshot({path:path.join(shots,'agza-multi-412.png')})}
+    await page.setViewportSize({width:1366,height:768});
+    // Ctrl+F6 (زي شبابيك فارما فلاي): البيع راجع بسطره والمؤشر في الكود، والأصناف بقت تحت بالبحث اللي اتكتب
+    await page.keyboard.press('Control+F6');await page.waitForSelector('#saCode');await nRows(1);
+    r=await rows();assert.deepEqual([r[0][1],r[0][9]],['201','20.000'],'الفاتورة زي ما هي');
+    await page.waitForFunction(()=>document.activeElement.id==='saCode');
+    assert.match(await page.textContent('#agTabs'),/الأصناف/);
+    // دوسة على الأصناف تحت: راجعة بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يرجع مكانه
+    await page.click('#agTabs .ag-tab');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
+    await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
+    assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية');assert.equal(await page.isVisible('#welcome'),false);
+    await page.waitForFunction(()=>document.activeElement.id==='saCode');
 
     // اسم + Enter يفتح «بحث عن صنف» بالنتيجة (بداية الاسم، الملغى مش فيها)، ↓ وEnter ينزّل الصنف «سعر متغيّر» ← يسأل عن السعر
     await code('demo');await pop('search');

@@ -111,6 +111,7 @@
     clearInterval(pollTimer);
     clearInterval(clockTimer);
     closeMenus();
+    dropParked();    // الشاشات المستخبية بتتشال: اللي داخل بعده مايشوفهاش
     closeWindow();   // والترحيب يرجع للي داخل بعده
     showLogin(msg);
   }
@@ -249,13 +250,17 @@
 
   // ------------------------------------------------------------------ الشبابيك
   // الشاشات اللي اتبنت: كل شاشة ملف لوحده (agza/app/<اسمها>.js) بتسجّل نفسها في window.AgzaScreens باسمها اللي في البند (الخانة الرابعة)
+  // win()/body(): الشباك اللي قدام زي الأول، إلا لو شباك الشاشة دي نفسها مستخبي ورا («كذا شاشة مفتوحة مع بعض»): ساعتها شباكها هي
+  // (برة الصفحة، فالشغل اللي بيرجع متأخر بيروح عليها، وكيبورد الشاشات بيشوف إنها مش قدام: isConnected)
   function uiFor() {
-    return { call: call, esc: esc, num: num, when: when, session: session, openWindow: openWindow, closeWindow: closeWindow,
-      body: function () { return $('windows').querySelector('.ag-win-body'); },
-      win: function () { return $('windows').querySelector('.ag-win'); },
+    var u = { call: call, esc: esc, num: num, when: when, session: session, closeWindow: closeWindow,
+      openWindow: function (t, h, k) { openWindow(t, h, k); u.mine = $('windows').querySelector('.ag-win'); },
+      body: function () { var w = u.win(); return w ? w.querySelector('.ag-win-body') : null; },
+      win: function () { return u.mine && isParked(u.mine) ? u.mine : $('windows').querySelector('.ag-win'); },
       drag: draggable, place: place,
       // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية»)، بنفس صلاحيات القايمة
-      go: function (key) { var it = keys[String(key).toLowerCase()]; if (!it) return false; closeMenus(); run(it); return true; } };
+      go: function (key) { var it = keys[String(key).toLowerCase()]; if (!it) return false; closeMenus(); run(it, true); return true; } };
+    return u;
   }
 
   // الشبابيك بتتحرك زي فارما فلاي (طلبه 2026-12-08: «شاشات متحركة زي فارما فلاي»): الشباك بيتسحب من شريط العنوان بالماوس،
@@ -324,10 +329,18 @@
   // الفواتير طولها على قد الشاشة (agza.css): مكان أول الشبابيك تحت الراس، بيتقاس لما شباك يتفتح ولما الشاشة تتغير
   function winTop() { var w = $('windows'); if (w) document.documentElement.style.setProperty('--win-top', Math.round(w.getBoundingClientRect().top + window.scrollY) + 'px'); }
   window.addEventListener('resize', function () { winTop(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); });
-  function run(it) {
+  // fresh: شاشة فتحت شاشة تانية على حاجة معيّنة (ui.go: كارت صنف بعينه …): بتتفتح من جديد مش من المستخبية
+  function run(it, fresh) {
     if (!allowed(it)) return;
     var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
-    if (screen) { closeMenus(); screen(uiFor()); return; }
+    var f = frontInfo(), mod = KEEP[it[3]] || null;
+    if (!(f && f.kind === it[3])) {                       // شاشة تانية غير اللي قدام
+      var back = parked.filter(function (s) { return s.kind === it[3]; })[0];
+      if (f && f.mod && f.mod !== mod && it[3] !== 'logout' && it[3] !== 'switch') park();   // اللي قدام بتستخبى بحالتها
+      if (back && screen && !fresh) { closeMenus(); unpark(back); return; }
+      if (mod) parked = parked.filter(function (s) { return s.mod !== mod; });   // نفس الملف بشاشة تانية: بتبدأ من الأول
+    }
+    if (screen) { closeMenus(); screen(uiFor()); drawParked(); return; }
     if (it[2] === 0) {
       if (it[3] === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
       if (it[3] === 'logout') { openExit(); return; }
@@ -485,7 +498,80 @@
   function closeWindow() {
     $('windows').innerHTML = '';
     $('windows').classList.remove('ag-multi');
+    var s = parked[parked.length - 1];
+    if (s) { unpark(s); return; }                           // آخر شاشة مستخبية بترجع مكانها
     $('welcome').classList.remove('hidden');
+    drawParked();
+  }
+
+  // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): فارما فلاي بيسيب الشاشة مفتوحة لما تفتح غيرها. هنا البيع والمرتجع
+  // والمشتريات ومرتجعها والأصناف بيفضلوا بحالتهم (الفاتورة اللي بتتكتب، الصنف اللي واقف عليه) ورا الشاشة اللي بعدهم، ومكتوبين تحت
+  // زي الشبابيك المتصغّرة. دوسة عليهم، أو اختصارهم تاني، أو Ctrl+F6، أو قفل الشاشة اللي قدام = بيرجعوا. شاشة من نفس الملف
+  // (البيع ← المرتجع، المشتريات ← مرتجعها) بتبدأ من جديد زي الأول، والخروج بيشيلهم كلهم
+  var KEEP = { sales: 'sales', returns: 'sales', purchases: 'purchases', preturns: 'purchases', items: 'items' };
+  var parked = [];   // الأقدم الأول: { kind, mod, title, nodes, multi, focus }
+  function frontInfo() {
+    var w = $('windows').querySelector('.ag-win');
+    if (!w) return null;
+    var k = w.getAttribute('data-kind'), b = w.querySelector('.ag-win-bar b');
+    return { kind: k, mod: KEEP[k] || null, title: b ? b.textContent : '' };
+  }
+  function park() {
+    var f = frontInfo(), box = $('windows');
+    if (!f || !f.mod || document.querySelector('.sa-shade')) return false;   // شباك صغير مفتوح فوقها: تفضل زي ما هي
+    parked = parked.filter(function (s) { return s.mod !== f.mod; });
+    var a = document.activeElement;
+    parked.push({ kind: f.kind, mod: f.mod, title: f.title, nodes: Array.prototype.slice.call(box.childNodes),
+      multi: box.classList.contains('ag-multi'), focus: a && box.contains(a) ? a : null });
+    while (box.firstChild) box.removeChild(box.firstChild);
+    box.classList.remove('ag-multi');
+    return true;
+  }
+  function unpark(s) {
+    var box = $('windows');
+    parked = parked.filter(function (x) { return x !== s; });
+    box.innerHTML = '';
+    s.nodes.forEach(function (n) { box.appendChild(n); });
+    box.classList.toggle('ag-multi', s.multi);
+    $('welcome').classList.add('hidden');
+    winTop();
+    Array.prototype.forEach.call(box.querySelectorAll('.ag-movable'), place);
+    var to = s.focus && box.contains(s.focus) ? s.focus : box.querySelector('input:not([type=hidden]):not([disabled]):not([readonly])');
+    if (to) try { to.focus(); } catch (e) { /* مش مهم */ }
+    drawParked();
+  }
+  function dropParked() { parked = []; drawParked(); }
+  function isParked(el) { return parked.some(function (s) { return s.nodes.indexOf(el) >= 0; }); }
+  // دوسة على شاشة من اللي تحت: بترجع، واللي قدام (لو من اللي بيفضلوا مفتوحين) بتستخبى مكانها
+  $('agTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-park]'), s = b && parked[Number(b.getAttribute('data-park'))];
+    if (!s || document.querySelector('.sa-shade')) return;
+    closeMenus();
+    var f = frontInfo();
+    if (f && f.mod && !park()) return;
+    unpark(s);
+  });
+  // Ctrl+F6 قبل الشاشات (الأصناف عندها F6 = جرد الصنف، ومعالجها على الصفحة كلها): على الشباك نفسه عشان يتمسك في الأول
+  window.addEventListener('keydown', function (e) {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'F6' || !session || document.querySelector('.sa-shade')) return;
+    if (nextParked()) { e.preventDefault(); e.stopImmediatePropagation(); closeMenus(); }
+  }, true);
+  // Ctrl+F6 زي شبابيك فارما فلاي: الشاشة اللي بعدها (الأقدم المستخبية)، واللي قدام بتستخبى مكانها
+  function nextParked() {
+    var s = parked[0];
+    if (!s) return false;
+    var f = frontInfo();
+    if (f && f.mod && !park()) return true;
+    unpark(s);
+    return true;
+  }
+  function drawParked() {
+    var el = $('agTabs');
+    if (!el) return;
+    el.innerHTML = parked.map(function (s, i) {
+      return '<button type="button" class="ag-tab" data-park="' + i + '" title="رجّع الشاشة دي (Ctrl+F6)"><i aria-hidden="true">▭</i>' + esc(s.title) + '</button>';
+    }).join('');
+    el.classList.toggle('hidden', !parked.length);
   }
   function current() { var w = $('windows').querySelector('.ag-win'); return w ? w.getAttribute('data-kind') : ''; }
 
@@ -676,7 +762,7 @@
   function askUpdate() {
     clearTimeout(updWait);
     if (!updFound || !session || document.querySelector('.ag-upd')) return;
-    if (Date.now() < updLater || $('windows').querySelector('.ag-win') || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
+    if (Date.now() < updLater || $('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
       updWait = setTimeout(askUpdate, 30000);
       return;
     }

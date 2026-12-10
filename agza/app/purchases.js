@@ -117,7 +117,7 @@
   const allowed = () => (kind === 'back' ? /^(owner|manager)$/.test(role()) : /^(owner|manager|pharmacist)$/.test(role()));
 
   // ------------------------------------------------------------------ الشاشة
-  const isMine = () => { const w = ui && ui.win(); return !!w && (w.getAttribute('data-kind') === 'purchases' || w.getAttribute('data-kind') === 'preturns'); };
+  const isMine = () => { const w = ui && ui.win(); return !!w && w.isConnected && (w.getAttribute('data-kind') === 'purchases' || w.getAttribute('data-kind') === 'preturns'); };
   const $q = (s) => { const b = ui.body(); return b ? b.querySelector(s) : null; };
   const codeBox = () => $q('#puCode');
   // الأعمدة بالترتيب: [المفتاح، العنوان، كلاس العرض]
