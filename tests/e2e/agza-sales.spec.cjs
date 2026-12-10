@@ -57,6 +57,8 @@ function fakeBooks(){
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
         variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches,
         supplier:it.supplier||null,expired_units:0,sale_blocked:!!it.sale_blocked}:null)}
+    // مهام «قائمة المهام» من البيع (ph.sale_expiry_task): بتتسجل هنا عشان الاختبار يشوف إمتى بتتبعت
+    if(p==='/rpc/sale_expiry_task'){(db.tasks=db.tasks||[]).push(body.p);return json(200,{written:true})}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
     if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
       db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
@@ -109,6 +111,7 @@ function fakeBooks(){
     const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const rows=()=>page.$$eval('.sa-rows tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
     const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
+    const tasksN=async n=>{for(let i=0;i<50&&(db.tasks||[]).length<n;i++)await page.waitForTimeout(100);assert.equal((db.tasks||[]).length,n,'عدد المهام');};
     const total=()=>page.textContent('.sa-total strong');
     const totalIs=t=>page.waitForFunction(t=>document.querySelector('.sa-total strong').textContent===t,t);
     const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
@@ -145,7 +148,10 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="early"] tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' '))),['03/2027 2 0']);
     await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="early"]'));
     assert.ok(await page.$('.sa-pop[data-name="exp"]'),'رجع لـ«اختار الصلاحية»');
+    assert.equal((db.tasks||[]).length,0,'«رجوع للاختيار» مابيكتبش مهمة');
     await page.keyboard.press('Enter');await pop('early');await page.keyboard.press('KeyY');await noPop();
+    // كمّل بالتاريخ الأبعد: «Expiry logic error» على الصنف والتشغيلة اللي اتختارت
+    await tasksN(1);assert.deepEqual([db.tasks[0].item_id,db.tasks[0].kind,typeof db.tasks[0].batch_id],[201,'early','number']);
     let r=await rows();
     assert.deepEqual([r[0][0],r[0][1],r[0][3],r[0][4],r[0][5],r[0][7],r[0][9]],['1','201','1','0','30.000','01/2028','30.000'],'سطر العلبة بالصلاحية اللي اتختارت (السعر والمجموع بتلات أرقام زي فارما فلاي)');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');   // المؤشر رجع لخانة الكود
@@ -421,10 +427,15 @@ function fakeBooks(){
     r=await rows();assert.deepEqual([r[0][1],r[0][7]],['201','03/2027']);
     // صلاحية الملصق أبعد وفيه أقرب عليها رصيد: الجدول الأصفر، وY يكمّل بتاريخ الملصق
     await code(gs1('280131'));await pop('early');await page.keyboard.press('KeyY');await noPop();await nRows(2);
+    await tasksN(2);assert.equal(db.tasks[1].kind,'early','صلاحية الملصق الأبعد: «Expiry logic error»');
     r=await rows();assert.equal(r[1][7],'01/2028');
     // صلاحية مش في الدفتر: «تاريخ الصلاحية المدخل غير مسجل بالنظام»، و«لا» = السطر بيطلع
     await code(gs1('300600'));await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تاريخ الصلاحية المدخل \(06\/2030\) غير مسجل بالنظام/);
     await page.keyboard.press('KeyN');await noPop();await nRows(2);
+    await tasksN(2);   // «لا» مابيكتبش
+    // «نعم»: «Non registered ExpiryDate» بالشهر اللي على الملصق، وبعدها الاختيار من الموجود
+    await code(gs1('300600'));await pop('ask');await page.keyboard.press('KeyY');await pop('exp');await page.keyboard.press('Escape');await noPop();await nRows(3);
+    await tasksN(3);assert.deepEqual([db.tasks[2].item_id,db.tasks[2].kind,db.tasks[2].month],[201,'unreg','2030-06']);
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);    await page.keyboard.type('20');await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
 

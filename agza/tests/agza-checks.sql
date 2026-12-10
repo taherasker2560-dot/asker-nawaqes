@@ -2543,3 +2543,45 @@ select tst.eq((select concat_ws(' / ', area, discount_pct) from ph.customers whe
 reset role;
 select tst.fails($$update ph.customers set discount_pct = 120 where id = current_setting('tst.dc')::bigint$$, 'check', 'الدفتر نفسه مايقبلش أكتر من 100');
 rollback;
+
+-- الدفعة 87: البيع بيكتب «Expiry logic error» و«Non registered ExpiryDate» في «قائمة المهام» زي فارما فلاي، ساعة ما البياع يكمّل
+-- في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (722, 'DEMO EXP TAB', 1, 10, true);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- صلاحيتين عليهم رصيد: قريبة (+100 يوم) وبعيدة (+400 يوم)
+select ph.save_purchase(jsonb_build_object('client_uuid', '87878787-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-EXP-A',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 722, 'packs', 3, 'expiry', current_date + 100),
+                             jsonb_build_object('item_id', 722, 'packs', 2, 'expiry', current_date + 400))));
+reset role;
+select set_config('tst.near', (select id from ph.batches where item_id = 722 and expiry = current_date + 100)::text, false);
+select set_config('tst.far', (select id from ph.batches where item_id = 722 and expiry = current_date + 400)::text, false);
+select set_config('tst.other', (select min(id) from ph.batches where item_id = 500)::text, false);
+select set_config('tst.tk', (select coalesce(max(id), 0) from ph.tasks)::text, false);
+select tst.eq(jsonb_array_length(ph.pos_item('722') -> 'batches'), 2, 'الصنف عليه صلاحيتين في البيع');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.sale_expiry_task(jsonb_build_object('item_id', 722, 'kind', 'early', 'batch_id', current_setting('tst.far')::bigint)) ->> 'written',
+              'true', 'البعيدة وفيه أقرب عليها رصيد: «Expiry logic error»');
+select tst.eq(ph.sale_expiry_task(jsonb_build_object('item_id', 722, 'kind', 'early', 'batch_id', current_setting('tst.near')::bigint)) ->> 'written',
+              'false', 'الأقرب: مفيش مهمة');
+select tst.eq(ph.sale_expiry_task(jsonb_build_object('item_id', 722, 'kind', 'early', 'batch_id', current_setting('tst.other')::bigint)) ->> 'written',
+              'false', 'تشغيلة صنف تاني: مفيش مهمة');
+select tst.eq(ph.sale_expiry_task(jsonb_build_object('item_id', 722, 'kind', 'unreg', 'month', to_char(current_date + 700, 'YYYY-MM'))) ->> 'written',
+              'true', 'شهر مالوش تشغيلة: «Non registered ExpiryDate»');
+select tst.eq(ph.sale_expiry_task(jsonb_build_object('item_id', 722, 'kind', 'unreg', 'month', to_char(current_date + 100, 'YYYY-MM'))) ->> 'written',
+              'false', 'شهر مسجل: مفيش مهمة');
+select tst.fails($$select ph.sale_expiry_task('{"item_id": 722, "kind": "unreg", "month": "2028-13"}')$$, 'الصلاحية لازم تبقى زي', 'شهر غلط');
+select tst.fails($$select ph.sale_expiry_task('{"item_id": 722, "kind": "other"}')$$, 'نوع المهمة غلط', 'نوع غلط');
+select tst.fails($$select ph.sale_expiry_task('{"item_id": 999999, "kind": "early", "batch_id": 1}')$$, 'الصنف مش موجود', 'صنف مش موجود');
+reset role;
+select tst.eq((select string_agg(body || ':' || item_id, ' | ' order by id) from ph.tasks where id > current_setting('tst.tk')::bigint),
+              'Expiry logic error for [DEMO EXP TAB]:722 | Non registered ExpiryDate for [DEMO EXP TAB]:722', 'قائمة المهام: المهمتين بس');
+select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/sale_expiry_task'), '{sales}', 'بصلاحية البيع');
+set role anon;
+select tst.fails($$select ph.sale_expiry_task('{"item_id": 722, "kind": "early"}')$$, 'permission denied', 'من برا البرنامج لأ');
+reset role;
+rollback;
