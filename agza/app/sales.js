@@ -54,8 +54,12 @@
   const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
   // والعرض (عروض وتخفيضات) زي الدفتر (ph.offer_value): قيمة السطر × (1 − النسبة) مقرّبة لقرش، في البيع بس
   const offOf = (l) => (kind === 'sale' && !l.vp && !l.pass && !l.noStock ? Number(l.off) || 0 : 0);
+  // «اضافة خصم على صنف» (Shift+F2، فارما فلاي frmPosDiscount): نسبة على السطر بإيد البياع، بتبدّل العرض لو عليه عرض. في البيع بس
+  const handOf = (l) => (kind === 'sale' ? Number(l.hd) || 0 : 0);
+  const pctOf = (l) => handOf(l) || offOf(l);
+  const baseCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
   const lineCents = (l) => {
-    const v = Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l)), o = offOf(l);
+    const v = baseCents(l), o = pctOf(l);
     return o > 0 ? Math.round(v * (100 - o) / 100) : v;
   };
   const need = (l) => (l.packs || 0) * l.parts + (l.units || 0);
@@ -195,7 +199,7 @@
       '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
       '<div class="sa-grid"><table dir="ltr">' +
         '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
-        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th class="sa-x">خصم</th><th>تاريخ الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
+        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>تاريخ الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody>' +
         '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><div class="mic-row"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"><button type="button" class="vo-mic" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button></div></td><td colspan="7"></td></tr></tbody>' +
       '</table></div>' +
@@ -206,7 +210,7 @@
         '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
       '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('S', 'S', 'حفظ') +
-        k('M', 'M', 'مذكرة') + k('F2', 'F2', 'خصم') + k('X', 'Shift+X', 'إلغاء العملية') + '</div>' +
+        k('M', 'M', 'مذكرة') + k('F2', 'F2', 'خصم') + k('SF2', 'Shift+F2', 'خصم صنف') + k('X', 'Shift+X', 'إلغاء العملية') + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
   function open(k) {
@@ -284,7 +288,8 @@
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
       '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
       '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
-      (offOf(l) ? '<td class="sa-off" dir="ltr" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td class="sa-x">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
+      (handOf(l) ? '<td class="sa-hand" dir="ltr" data-c="d" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%</td>'
+        : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x">0</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
     $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
     const g = grossC(b), d = cents(b.disc);
@@ -316,7 +321,9 @@
     else if (over(l)) warn.push('<span class="ag-err">الكمية أكتر من الموجود</span>');
     if (l.ctrl && kind === 'sale') warn.push('<span class="sa-note">صنف جدول: هيتطلب اسم المريض والدكتور</span>');
     if (l.noStock) warn.push('<span class="sa-note">مبيعات غير مكودة: من غير حركة مخزون</span>');
-    if (offOf(l)) warn.push('<span class="sa-offer">عرض «' + esc(l.offName) + '»: خصم <b dir="ltr">' + esc(offOf(l)) + '%</b>' + (l.offTo ? ' لحد <b dir="ltr">' + esc(l.offTo) + '</b>' : '') + '</span>');
+    if (handOf(l)) warn.push('<span class="sa-offer sa-handnote">خصم على الصنف <b dir="ltr">' + esc(handOf(l)) + '%</b> = <b dir="ltr">' + n2(baseCents(l) - lineCents(l)) + '</b>' +
+      (offOf(l) ? ' (بدل عرض «' + esc(l.offName) + '»)' : '') + '</span>');
+    else if (offOf(l)) warn.push('<span class="sa-offer">عرض «' + esc(l.offName) + '»: خصم <b dir="ltr">' + esc(offOf(l)) + '%</b>' + (l.offTo ? ' لحد <b dir="ltr">' + esc(l.offTo) + '</b>' : '') + '</span>');
     box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
@@ -342,7 +349,7 @@
     if (e.target.closest('[data-subs]')) { openSubs(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
-      const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
+      const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
       if (f) f();
       return;
     }
@@ -353,6 +360,7 @@
       const l = bill().lines[sel];
       if (e.target.closest('[data-x]') && l) { if (kind === 'return') openRetExp(l); else openExp(l); return; }
       if (e.target.closest('[data-c="p"]') && l && (l.vp || l.pass)) { openPrice(l, true); return; }   // «أدخل سعر بيع جديد للصنف»
+      if (e.target.closest('[data-c="d"]') && l) { openItemDisc(l); return; }   // «اضافة خصم على صنف»
     }
     if (!pops.length && !e.target.closest('input, textarea, button, select')) home();
   }
@@ -1018,9 +1026,11 @@
   // «أقصى نسبة خصم» (اعدادات فلاى ← خيارات التشغيل، زي MaximumDiscount في فارما فلاي): الجملة لو الخصم أعلى منها، وإلا ''.
   // الزيادة (بالسالب) مالهاش حد، والمالك مستثنى زي باقي الصلاحيات
   function overMax(v, how) {
-    const max = rinfo ? Number(rinfo.max_discount) : 0, g = grossC(bill()), s = ui && ui.session;
+    const max = rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
+    // زي فارما فلاي (DiscountOnItems): الخصم على الأصناف بإيد البياع بيتحسب مع خصم الفاتورة من الإجمالي قبل الخصم
+    const hand = bill().lines.reduce((t, l) => t + (handOf(l) ? baseCents(l) - lineCents(l) : 0), 0), g = grossC(bill()) + hand;
     if (!(max > 0) || !(v > 0) || !(g > 0) || (s && s.role === 'owner')) return '';
-    if (v * 100 <= g * max + 0.5) return '';
+    if ((v + hand) * 100 <= g * max + 0.5) return '';
     return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
   }
   // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
@@ -1061,6 +1071,64 @@
     };
     worth();
     focusSel(d.pc);
+  }
+  // «اضافة خصم على صنف» (Shift+F2 أو دوسة على خانة «خصم» في السطر؛ فارما فلاي frmPosDiscount): نسبة أو قيمة على السطر المختار، وبتبدّل
+  // العرض لو عليه عرض. «لا يمكن عمل خصم على صنف سعر بيعه صفر» و«أقصى نسبة خصم» زي فارما فلاي. لمستنا: قيمة الصنف قبل وبعد، و«شيل الخصم»
+  function openItemDisc(line) {
+    const b = bill(), l = line || b.lines[chosen()];
+    if (kind === 'return') { flash('الخصم على صنف في البيع بس: المرتجع خصمه على الفاتورة كلها (F2)', true); return; }
+    if (!l) { flash('ضيف صنف الأول', true); return; }
+    if (!(cents(l.price) > 0)) { flash('لا يمكن عمل خصم على صنف سعر بيعه صفر', true); return; }
+    if (!allow('sales_discount')) return;
+    const base = baseCents(l), had = handOf(l);
+    const p = popup('ldisc', 'اضافة خصم على صنف', nameOut(l) +
+      '<div class="sa-two">' + numField('نسبة الخصم', 'data-pc', had ? String(had) : '') + numField('الخصم بالقيمة', 'data-am', '') + '</div>' +
+      (offOf(l) ? '<p class="sa-tip">عليه عرض «' + esc(l.offName) + '» <b dir="ltr">' + esc(offOf(l)) + '%</b>: الخصم ده بيبدّله</p>' : '') +
+      '<div class="sa-two">' + shown('قيمة الصنف', 'data-b') + shown('بعد الخصم', 'data-v', 'big') + '</div>' +
+      acts('موافق (Enter)', (had ? '<button type="button" class="it-btn it-soft" data-off>شيل الخصم</button>' : '') + '<button type="button" class="it-btn it-soft" data-close>خروج</button>'));
+    const pc = p.q('[data-pc]'), am = p.q('[data-am]'), out = p.q('[data-v]');
+    p.q('[data-b]').textContent = n2(base);
+    // النسبة برقمين بعد العلامة (زي عمود الخصم في الدفتر)، والقيمة بتتحوّل لنسبة من قيمة الصنف؛ null = كتابة غلط، 0 = فاضي
+    const pct = () => {
+      if (pc.value.trim()) return isNum(pc.value) ? Math.round(num(pc.value) * 100) / 100 : null;
+      if (am.value.trim()) return isNum(am.value) ? Math.round(cents(num(am.value)) * 10000 / base) / 100 : null;
+      return 0;
+    };
+    const after = (o) => (o > 0 ? Math.round(base * (100 - o) / 100) : base);
+    const worth = () => { const o = pct(); out.textContent = o == null ? '—' : n2(after(Math.min(Math.max(o, 0), 100))); p.err(''); };
+    pc.addEventListener('input', () => { am.value = ''; worth(); });
+    am.addEventListener('input', () => { pc.value = ''; worth(); });
+    const set = (o) => {
+      close(p);
+      const inv = !!b.disc;
+      l.hd = o > 0 ? o : 0;
+      changed();   // زي أي تغيير في السطور: خصم الفاتورة بيتشال
+      if (!inv) flash(o > 0 ? 'خصم ' + o + '% على ' + l.name : 'الخصم على ' + l.name + ' اتشال');
+    };
+    const ok = () => {
+      const o = pct();
+      if (o == null) { p.err('اكتب أرقام بس'); return; }
+      if (o < 0) { p.err('الخصم على الصنف مايبقاش بالسالب'); return; }
+      if (am.value.trim() && cents(num(am.value)) > base) { p.err('الخصم أكبر من قيمة الصنف'); return; }
+      if (o > 100) { p.err('لا يمكن ادخال نسبة خصم اكبر من 100%'); return; }
+      const max = rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
+      if (max > 0 && o > max && !(s && s.role === 'owner')) { p.err('نسبة الخصم اعلى من الخصم المسموح (' + max + '%): يجب تقليل نسبة الخصم'); return; }
+      if (o === had) { close(p); return; }
+      set(o);
+    };
+    p.q('[data-ok]').onclick = ok;
+    if (had) p.q('[data-off]').onclick = () => set(0);
+    p.key = (c) => {
+      const a = document.activeElement;
+      if (c === 'ArrowDown' && a === pc) { focusSel(am); return true; }   // زي شباك الخصم: ↓ من النسبة للقيمة، ↑ ترجع
+      if (c === 'ArrowUp' && a === am) { focusSel(pc); return true; }
+      if (c !== 'Enter') return false;
+      if (a && a.matches('[data-off]')) { a.click(); return true; }
+      if (a === pc && !pc.value.trim() && !had) focusSel(am); else ok();
+      return true;
+    };
+    worth();
+    focusSel(pc);
   }
   // «مبيعات نقدية» (C): القيمة، والأزرار السريعة، والمدفوع (جاهز ومتعلّم وبيمشي مع القيمة لحد ما يتكتب فيه)، والباقي؛ Enter يحفظ،
   // و«[F2] Extra» يفتح خانتين الخصم زي فارما فلاي
@@ -1493,7 +1561,7 @@
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
       '-',
-      ['خصم', 'F2', openDiscount, ['F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
+      ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
       [ret ? 'المرتجع اللي بعده (أو جديد)' : 'الفاتورة اللي بعدها (أو جديدة)', ret ? 'Ctrl+R' : 'Ctrl+S', nextBill],
       [ret ? 'تسجيل مبيعات' : 'تسجيل مرتجعات', ret ? 'Ctrl+S' : 'Ctrl+R', () => open(ret ? 'sale' : 'return')],
@@ -1581,7 +1649,8 @@
       if (l.vp || l.pass) x.price = l.price;
       if (l.noStock) x.no_stock = true;
       // العرض اللي الشاشة حسبت بيه: لو خلص من ساعة ما الصنف نزل الدفتر بيقول (ولو بدأ، المدفوع بيزيد عن الإجمالي)، والشاشة بتتحدّث
-      if (k === 'sale' && offOf(l) > 0) x.offer = offOf(l);
+      if (k === 'sale' && handOf(l) > 0) x.disc = handOf(l);   // «اضافة خصم على صنف»: بدل العرض
+      else if (k === 'sale' && offOf(l) > 0) x.offer = offOf(l);
       return x;
     });
     let path, body;
@@ -1701,6 +1770,7 @@
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
     if (c === 'PageDown' || c === 'PageUp') { stop(); stepBill(c === 'PageDown' ? 1 : -1); return; }
     if (c === 'F2') { stop(); opened = { c, at: Date.now() }; openDiscount(); return; }
+    if (c === 'Shift+F2') { stop(); opened = { c, at: Date.now() }; openItemDisc(); return; }
     if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
     if (empty) {
       const act = {

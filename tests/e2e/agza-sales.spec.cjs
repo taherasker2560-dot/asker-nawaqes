@@ -1,6 +1,6 @@
 // «أجزا» المرحلة 3 (2026-12-07): شاشة «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R) في agza.html. الدفتر (/rest/v1) مزيّف في
 // الذاكرة بأصناف وعملاء مصنوعين: مفيش PostgreSQL ولا أي طلب بره. بيجرب: الكود + Enter، «اختار الصلاحية»، + الأجزاء، البحث بالاسم،
-// «سعر متغيّر»، / غير المكودة، F2 خصم، C نقدي بالباقي (والفاتورة اللي اتبعتت = حساب الدفتر)، R آجل وتعدّي الحد بموافقة، فواتير
+// «سعر متغيّر»، / غير المكودة، F2 خصم، Shift+F2 «اضافة خصم على صنف»، C نقدي بالباقي (والفاتورة اللي اتبعتت = حساب الدفتر)، R آجل وتعدّي الحد بموافقة، فواتير
 // مفتوحة كتير (Ctrl+S / PgUp)، Shift+X، الفاتورة بتفضل بعد ما الصفحة تتقفل وسعرها بيتحدّث، والمرتجع. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -85,7 +85,10 @@ function fakeBooks(){
     }
     // الحفظ بنفس قواعد الدفتر (ph.post_sale): قيمة السطر، الخصم، المدفوع مايزيدش، الآجل محتاج عميل وحده
     if(p==='/rpc/post_sale'){const s=body.p;let sub=0;
-      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;sub+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
+      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price,v=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts));
+        // «اضافة خصم على صنف»: نسبة على السطر (زي العرض)
+        if(l.disc!=null&&!(l.disc>0&&l.disc<=100))return json(400,{message:'لا يمكن ادخال نسبة خصم اكبر من 100%'});
+        sub+=l.disc?Math.round(v*(100-l.disc)/100):v}
       const total=sub-Math.round((s.discount||0)*100),paid=(s.payments||[]).reduce((a,x)=>a+Math.round(x.amount*100),0),credit=total-paid;
       if(paid>total)return json(400,{message:`المدفوع (${paid/100}) أكتر من الإجمالي (${total/100}): سجّل اللي اتاخد بس`});
       if(credit>0&&!s.customer_id)return json(400,{message:`فاضل ${credit/100} ومفيش عميل: اختار العميل أو كمّل الدفع`});
@@ -298,6 +301,38 @@ function fakeBooks(){
     await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'40.00');
     assert.ok(await page.$('.sa-pop[data-name="cash"] [data-extra]'),'«[F2] Extra» زي فارما فلاي');
+    await page.keyboard.press('Escape');await noPop();
+
+    // «اضافة خصم على صنف» (فارما فلاي frmPosDiscount): العمود «خصم» باين، ودوسة على خانته أو Shift+F2 بتفتح الشباك (نسبة / قيمة)،
+    // والسطر بيتحسب بالنسبة، و«شيل الخصم» يرجّعه
+    assert.equal(await page.isVisible('.sa-grid thead th:nth-child(7)'),true,'عمود «خصم» باين زي جدول فارما فلاي');
+    assert.equal(await page.textContent('.sa-grid thead th:nth-child(7)'),'خصم');
+    await page.click('.sa-rows tr[data-i="0"] td[data-c="d"]');await pop('ldisc');
+    assert.equal(await page.textContent('.sa-pop[data-name="ldisc"] .sa-popbar b'),'اضافة خصم على صنف');
+    assert.equal(await page.textContent('.sa-pop[data-name="ldisc"] [data-b]'),'20.00');
+    await page.keyboard.type('25');assert.equal(await page.textContent('.sa-pop[data-name="ldisc"] [data-v]'),'15.00');
+    if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'agza-sales-itemdisc-1366.png')})}
+    await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[0][6],r[0][9]],['25%','15.000']);await totalIs('35.00');
+    assert.match(await page.textContent('.sa-info'),/خصم على الصنف\s*25%\s*=\s*5\.00/);
+    // بالقيمة: Shift+F2 على السطر المختار، ↓ للقيمة، 2 جنيه من 20 = 10%
+    await page.keyboard.press('Shift+F2');await pop('ldisc');
+    assert.equal(await page.inputValue('.sa-pop[data-name="ldisc"] [data-pc]'),'25');
+    await page.keyboard.press('ArrowDown');await page.keyboard.type('2');
+    assert.equal(await page.inputValue('.sa-pop[data-name="ldisc"] [data-pc]'),'');
+    assert.equal(await page.textContent('.sa-pop[data-name="ldisc"] [data-v]'),'18.00');
+    await page.keyboard.press('Enter');await noPop();
+    r=await rows();assert.deepEqual([r[0][6],r[0][9]],['10%','18.000']);await totalIs('38.00');
+    // القيمة أكبر من الصنف
+    await page.click('.sa-keys [data-key="SF2"]');await pop('ldisc');
+    await page.fill('.sa-pop[data-name="ldisc"] [data-am]','25');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/الخصم أكبر من قيمة الصنف/.test(document.querySelector('.sa-pop[data-name="ldisc"] .sa-err').textContent));
+    // «شيل الخصم»
+    await page.click('.sa-pop[data-name="ldisc"] [data-off]');await noPop();
+    r=await rows();assert.deepEqual([r[0][6],r[0][9]],['0','20.000']);await totalIs('40.00');await msgHas(/الخصم على DEMOFLU 20 TAB اتشال/);
+    // في «خيارات المبيعات» كمان
+    await page.click('[data-opts]');await pop('opts');
+    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/خصم على صنف\s*Shift\+F2/);
     await page.keyboard.press('Escape');await noPop();
 
     // F2 خصم: Enter من النسبة الفاضية يروح للقيمة، 1 جنيه
@@ -621,6 +656,7 @@ function fakeBooks(){
     await msg2(/اتبدّل «DEMOFLU 20 TAB» بـ «DEMOSYRUP 100ML»/);
     // الصلاحيات: الخصم، الآجل، الإلغاء، حذف صنف، و«حفظ للإسترجاع»؛ والنقدي مسموح
     await pg2.keyboard.press('F2');await msg2(/غير مصرح لك بعمل خصم/);assert.equal(await pg2.$('.sa-pop'),null);
+    await pg2.keyboard.press('Shift+F2');await msg2(/غير مصرح لك بعمل خصم/);assert.equal(await pg2.$('.sa-pop'),null,'ولا خصم على صنف');
     await pg2.click('[data-opts]');await pop2('opts');await pg2.keyboard.press('Digit5');await msg2(/غير مسموح لك الاطلاع على تكاليف الاصناف/);assert.equal(await pg2.$('.sa-pop'),null);
     await pg2.keyboard.press('KeyR');await msg2(/غير مسموح لك اجراء مبيعات آجلة/);assert.equal(await pg2.$('.sa-pop'),null);
     await pg2.keyboard.press('Shift+KeyX');await msg2(/غير مسموح لك الغاء او حذف المبيعات/);assert.equal(await pg2.$('.sa-pop'),null);
@@ -663,6 +699,21 @@ function fakeBooks(){
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
     await pg3.waitForFunction(n=>/اتحفظت: فاتورة رقم S-/.test(document.querySelector('.sa-msg').textContent),nSales);
     assert.equal(db.sales.length,nSales+1);assert.equal(db.sales[nSales].discount,1,'«خصم 1» اتحفظ');
+    // «اضافة خصم على صنف» بـ«أقصى نسبة خصم» 10%: 20% مرفوضة، و10% على 11.00 = 9.90 بتتحفظ على السطر (disc)
+    await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    await pg3.keyboard.press('Shift+F2');await pg3.waitForSelector('.sa-pop[data-name="ldisc"]');
+    await pg3.keyboard.type('20');await pg3.keyboard.press('Enter');
+    await err3('ldisc',/نسبة الخصم اعلى من الخصم المسموح \(10%\)/);
+    await pg3.fill('.sa-pop[data-name="ldisc"] [data-pc]','10');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    {const n=db.sales.length;
+    await pg3.keyboard.press('KeyC');await pg3.waitForSelector('.sa-pop[data-name="cash"]');
+    assert.equal(await pg3.textContent('.sa-pop[data-name="cash"] [data-v]'),'9.90');
+    await pg3.keyboard.press('Enter');await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    for(let i=0;i<50&&db.sales.length===n;i++)await pg3.waitForTimeout(100);
+    assert.equal(db.sales.length,n+1);assert.deepEqual(db.sales[n].lines.map(l=>[l.item_id,l.disc]),[[203,10]],'الخصم على الصنف اتبعت للدفتر');
+    assert.deepEqual(db.sales[n].payments,[{method:'cash',amount:9.9}]);}
     // صنف عليه «حظر بيع هذا الصنف»: «تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟»، «لا» = السطر بيطلع، «نعم» = بيتباع
     await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await pg3.textContent('.sa-qtext'),/تم حظر بيع هذا الصنف\. هل انت متأكد من بيعه؟/);
