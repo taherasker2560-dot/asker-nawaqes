@@ -12,6 +12,8 @@
    وShift+X = «متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية».
    «حذف الفاتورة» (2026-12-10) من نفس الشباك: ph.delete_purchase (أصنافها بتطلع من المخزون وإجماليها من حساب المورد، والرقم بيفضل).
    مابتتمسحش لو اتباع منها أو اتنقل، أو عليها إشعار، أو اتسدد منها (السبب بيظهر في الشباك).
+   اشعار مرتجع المشتريات (2026-12-10) زيها: «تعديل الاشعار» (ph.purchase_return_edit_load ← ph.edit_purchase_return: الزيادة بتطلع من المخزون
+   والنقص بيرجعه، والفرق في حساب المورد) و«حذف الاشعار» (ph.delete_purchase_return: أصنافه بترجع المخزون). المعمول من فاتورة («−») بيتبعها.
    فاتورة الشرا اللي الصفحة اتقفلت عليها قبل الحفظ بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي (PurchaseInvoiceAutoSave):
    «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟».
    «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي (chkPOFrom): متعلّم لوحده لما المورد عليه طلبية لسه ماجتش (ph.purchase_po_items)،
@@ -235,7 +237,7 @@
   }
   // «اختيار المخزن»: الأسهم تختار، Enter أو دوستين ياخدوه، والكود بعده. في المرتجع المخزن مايتغيّرش وفيه سطور (صلاحياتها من المخزن ده)
   async function openLocs() {
-    if (kind === 'buy' && draft().edit) { flash('مخزن الفاتورة مايتغيرش في التعديل: البضاعة اتحطت فيه، انقلها بـ«تحويل»', true); return null; }
+    if (draft().edit) { flash(kind === 'back' ? 'مخزن الاشعار مايتغيرش في التعديل: امسح الاشعار واعمله من المخزن الصح' : 'مخزن الفاتورة مايتغيرش في التعديل: البضاعة اتحطت فيه، انقلها بـ«تحويل»', true); return null; }
     if (!locs) await loadLocs();
     if (!locs || !isMine()) return null;
     const d = draft();
@@ -287,8 +289,8 @@
   function render() {
     if (!ui || !isMine()) return;
     poMark();
-    const d = draft(), ci = entry ? -1 : chosen(), back = kind === 'back', ed = !back && d.edit;
-    $q('.sa-title').textContent = ed ? 'تعديل فاتورة مشتريات رقم ' + ed.code : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
+    const d = draft(), ci = entry ? -1 : chosen(), back = kind === 'back', ed = d.edit;
+    $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + ed.code : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
     $q('.sa').classList.toggle('pu-editing', !!ed);
     $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (l.back ? ' back' : '') + '">' + cols().map((c) => tdOf(c[0]) + cell(l, c[0], i) + '</td>').join('') + '</tr>')).join('');
@@ -502,7 +504,7 @@
     $q('#puSup').value = s.no || s.id;
     render();
     if (kind === 'back') {   // زي فارما فلاي: المورد ← «..» المخزن ← الكود (وفيه سطور: الكود على طول)
-      if (!d.lines.length) openLocs(); else { entry = null; renderEntry(); focusSel(codeBox()); }
+      if (!d.lines.length && !d.edit) openLocs(); else { entry = null; renderEntry(); focusSel(codeBox()); }
       return;
     }
     entry = null; renderEntry(); focusSel(codeBox());
@@ -640,16 +642,17 @@
     const p = popup('pview', title, sheet +
       '<p class="sa-err ag-err cd-noprint" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn sa-ok" data-print>طباعة الفاتورة (Ctrl+P)</button>' +
-      (back ? '' : '<button type="button" class="it-btn it-soft" data-edit>تعديل الفاتورة</button><button type="button" class="it-btn it-soft pu-del" data-del>حذف الفاتورة</button>') +
+      '<button type="button" class="it-btn it-soft" data-edit>' + (back ? 'تعديل الاشعار' : 'تعديل الفاتورة') + '</button><button type="button" class="it-btn it-soft pu-del" data-del>' + (back ? 'حذف الاشعار' : 'حذف الفاتورة') + '</button>' +
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.w.classList.add('pu-vpop');
     const eb = p.q('[data-edit]');
-    if (eb) eb.onclick = () => { if (v.edit_block) p.err(v.edit_block); else loadEdit(v.id); };
+    if (eb) eb.onclick = () => { if (v.edit_block) p.err(v.edit_block); else if (back) loadReturnEdit(v.id); else loadEdit(v.id); };
     const xb = p.q('[data-del]');
     if (xb) xb.onclick = () => {
       if (v.edit_block) { p.err(v.edit_block); return; }
       p.err('');
-      ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => delInvoice(v, p));
+      if (back) ask('متأكد من حذف اشعار المرتجع رقم \u2068' + v.code + '\u2069؟ أصنافه هترجع المخزون، وقيمته (' + n2(cents(v.total)) + ') هتتشال من حساب المورد', () => delReturn(v, p));
+      else ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => delInvoice(v, p));
     };
     p.print = () => {
       const name = (document.getElementById('pharmacyName') || {}).textContent || '';
@@ -679,6 +682,53 @@
     }
     while (pops.length) close(top());
     flash((r && r.repeat ? 'اتمسحت قبل كده: ' : 'اتمسحت: ') + 'فاتورة مشتريات رقم ' + v.code + ' · أصنافها طلعت من المخزون، و' + n2(cents(r && r.old_total)) + ' طلعت من حساب المورد');
+  }
+
+  // «حذف» اشعار مرتجع محفوظ: أصنافه بترجع المخزون وقيمته بتتشال من حساب المورد (ph.delete_purchase_return)
+  async function delReturn(v, p) {
+    let r = null;
+    try { r = await ui.call('/rpc/delete_purchase_return', { method: 'POST', body: { p: { client_uuid: uuid(), return_id: v.id } } }); } catch (e) {
+      if (e.message === '401') return; if (pops.indexOf(p) >= 0) p.err(e.message); else flash(e.message, true); return;
+    }
+    if (!isMine()) return;
+    const d = books.back;
+    if (d.edit && d.edit.id === v.id) {   // كان مفتوح للتعديل: الشاشة ترجع اشعار جديد
+      books.back = newDraft(d, 'back'); keep();
+      if (kind === 'back') { entry = null; sel = -1; $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = ''; loadLocs(); render(); renderEntry(); }
+    }
+    while (pops.length) close(top());
+    flash((r && r.repeat ? 'اتمسح قبل كده: ' : 'اتمسح: ') + 'اشعار مرتجع رقم ' + v.code + ' · أصنافه رجعت المخزون، و' + n2(cents(r && r.old_total)) + ' اتشالت من حساب المورد');
+  }
+  // «تعديل مرتجع مشتريات» زي فارما فلاي: الاشعار بينزل في الشاشة بسطوره (كل سطر بصلاحيته)، والحفظ بيكتب الفرق بس (ph.edit_purchase_return).
+  // اللي في الاشعار بيتحسب مع الموجود: السطر يزيد لحد الموجود + اللي رجع فيه، والصنف اللي يتضاف من نفس الصلاحية كمان
+  async function loadReturnEdit(id) {
+    const d0 = books.back;
+    if (d0.lines.length && !(d0.edit && d0.edit.id === id)) {
+      ask(d0.edit ? 'متأكد من عدم حفظ التعديلات على اشعار المرتجع الحالي' : 'متأكد من عدم حفظ اشعار المرتجع الحالي', () => { books.back = newDraft(d0, 'back'); keep(); loadReturnEdit(id); });
+      return;
+    }
+    let v = null;
+    try { v = await ui.call('/rpc/purchase_return_edit_load', { method: 'POST', body: { p_id: id } }); } catch (e) {
+      const t = top(); if (e.message === '401') return; if (t && t.err) t.err(e.message); else flash(e.message, true); return;
+    }
+    if (!v || !isMine()) return;
+    const ls = v.lines || [];
+    const d = Object.assign(newDraft(books.back, 'back'), {
+      doc: v.code || '', day: v.day, sup: { id: v.supplier.id, name: v.supplier.name, no: v.supplier.no || '' }, loc: v.location_id,
+      edit: { id: v.id, no: v.no, code: v.code || v.no, totalC: cents(v.total), adjC: cents(v.adjust),
+        orig: ls.map((x) => ({ item: x.item_id, batch: x.batch_id, x: x.expiry || null, u: Number(x.units) })) },
+      lines: ls.map((x) => ({
+        id: x.item_id, name: x.name, ar: x.ar || '', parts: Math.max(1, Number(x.parts) || 1), unit: x.unit || 'شريط',
+        price: Number(x.price), cardPrice: x.card_price == null ? null : Number(x.card_price), setPrice: false, sup: '', onhand: Number(x.onhand || 0),
+        hasX: null, last: null, packs: Number(x.packs), bonus: 0, d1: Number(x.disc) || 0, d2: 0, x: x.expiry || null, back: false,
+        lineId: x.batch_id, batches: [{ id: x.batch_id, x: x.expiry || null, q: Number(x.have) }], batch: x.batch_id })) });
+    books.back = d; kind = 'back'; keep();
+    while (pops.length) close(top());
+    entry = null; sel = -1;
+    $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
+    loadLocs(); render(); renderEntry();
+    flash('تعديل مرتجع مشتريات رقم ' + d.edit.code + ': عدّل السطر (Home) أو امسحه (−) أو ضيف صنف، وEsc «انهاء» يحفظ التعديل');
+    focusSel(codeBox());
   }
 
   // «تعديل» فاتورة محفوظة زي فارما فلاي: بتنزل في الشاشة بسطورها، والحفظ بيكتب الفرق بس (ph.edit_purchase).
@@ -841,6 +891,13 @@
     const l = lineOf(it);
     if (gs && gs.x) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
     if (k === 'back') {
+      if (d.edit && d.edit.orig) {
+        d.edit.orig.filter((o) => o.item === l.id).forEach((o) => {
+          const b = l.batches.find((x) => x.id === o.batch);
+          if (b) b.q += o.u; else l.batches.push({ id: o.batch, x: o.x, q: o.u });
+        });
+        l.batches.sort((a, b) => (a.x ? 0 : 1) - (b.x ? 0 : 1) || String(a.x || '').localeCompare(String(b.x || '')) || a.id - b.id);
+      }
       if (!l.batches.length) { flash('مفيش رصيد من ' + l.name + ' في ' + locName(), true); return; }
       openBatch(l, () => start(l));
       return;
@@ -1015,7 +1072,7 @@
   function cancel() {
     const d = draft();
     if (!d.lines.length && !d.doc && !d.sup) return;
-    ask(d.edit ? 'متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية' : kind === 'back' ? 'تلغي اشعار المرتجع ده؟' : 'تلغي الفاتورة دي؟', () => {
+    ask(d.edit ? (kind === 'back' ? 'متأكد من عدم حفظ التعديلات على اشعار المرتجع الحالي' : 'متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية') : kind === 'back' ? 'تلغي اشعار المرتجع ده؟' : 'تلغي الفاتورة دي؟', () => {
       books[kind] = newDraft(d);
       entry = null; sel = -1; keep();
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
@@ -1081,10 +1138,10 @@
     if (entry) { flash('كمّل السطر اللي بتكتبه أو دوس Esc عليه الأول', true); return; }
     if (!d.lines.length) { flash('ضيف صنف الأول', true); return; }
     const s = sumC(d), r = backC(d);
-    const ed = !back && d.edit;
-    const p = popup('finish', back ? 'انهاء اشعار مرتجع مشتريات' : ed ? 'انهاء تعديل فاتورة مشتريات' : 'انهاء فاتورة مشتريات',
+    const ed = d.edit;
+    const p = popup('finish', back ? (ed ? 'انهاء تعديل اشعار مرتجع مشتريات' : 'انهاء اشعار مرتجع مشتريات') : ed ? 'انهاء تعديل فاتورة مشتريات' : 'انهاء فاتورة مشتريات',
       shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + (ed ? ed.adjC : 0)), 'huge') +
-      '<table class="sa-acct"><tbody>' + (ed ? '<tr><td>اجمالي الفاتورة قبل التعديل</td><td dir="ltr">' + n2(ed.totalC) + '</td></tr>' : '') +
+      '<table class="sa-acct"><tbody>' + (ed ? '<tr><td>' + (back ? 'اجمالي الاشعار قبل التعديل' : 'اجمالي الفاتورة قبل التعديل') + '</td><td dir="ltr">' + n2(ed.totalC) + '</td></tr>' : '') +
       '<tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
       (r ? '<tr><td>' + (ed ? 'الإشعار (رجع للمورد)' : 'الإشعار (بيرجع للمورد)') + '</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
       (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
@@ -1143,9 +1200,10 @@
         }) };
       if (d.edit) body.purchase_id = d.edit.id;
     } else {
-      path = '/rpc/save_purchase_return';
+      path = d.edit ? '/rpc/edit_purchase_return' : '/rpc/save_purchase_return';
       body = { client_uuid: d.uuid, supplier_id: d.sup.id, credit_note_no: d.doc.trim() || null, return_date: d.day, location_id: d.loc, net_total: netC / 100,
         lines: d.lines.map((l) => ({ item_id: l.id, batch_id: l.batch, packs: l.packs, bonus: l.bonus || 0, price: l.price, disc: l.d1 || 0, disc2: l.d2 || 0 })) };
+      if (d.edit) body.return_id = d.edit.id;
     }
     saving = true;
     flash('بيتحفظ…');
@@ -1168,10 +1226,10 @@
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry();
     }
-    if (k === 'buy' && d.edit) {   // التعديل: مفيش لواصق ولا سداد بعده
-      const code = (r && r.code) || d.doc.trim() || d.edit.code;
-      flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في فاتورة المشتريات رقم ' + code
-        : (r && r.repeat ? 'اتعدّلت قبل كده: ' : 'اتعدّلت: ') + 'فاتورة مشتريات رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)));
+    if (d.edit) {   // التعديل: مفيش لواصق ولا سداد بعده
+      const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
+      flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
+        : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)));
       focusSel($q('#puDoc'));
       return;
     }
