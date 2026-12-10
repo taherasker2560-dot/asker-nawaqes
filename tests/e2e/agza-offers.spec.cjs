@@ -1,6 +1,6 @@
 // «أجزا» (2026-12-09): «عروض وتخفيضات» (الأصناف ← عمليات أخرى) والعرض في شاشة البيع. الدفتر (/rest/v1) مزيّف بأصناف مصنوعة.
 // بيجرب: القايمة الفاضية، «جديد» (البيان والنسبة والمدة، الصنف بالكود وبالاسم، «سعر متغيّر» مرفوض، «بعد الخصم» بيتحسب مع النسبة، Del)،
-// «ابدأ»، القايمة وتاب «اللي خلصت» (مقفول)، البيع بالعرض (عمود «خصم» والإجمالي واللي اتبعت)، «إيقاف العرض» والفاتورة المفتوحة بتتحدّث،
+// «[F10] حفظ» (محفوظ مابدأش) و«ابدأ»، القايمة وتاب «اللي خلصت» (مقفول) و«كل العروض»، البيع بالعرض (عمود «خصم» والإجمالي واللي اتبعت)، «إيقاف العرض» والفاتورة المفتوحة بتتحدّث،
 // عرض خلص والفاتورة مفتوحة (الدفتر بيقول والشاشة بتتعدّل)، الصيدلي مايفتحش، وعرض 412. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -37,15 +37,17 @@ function fakeBooks(){
     if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
-    if(p==='/rpc/offer_list'){const old=!!(body.p&&body.p.old);
-      return json(200,db.offers.filter(o=>old?/ended|stopped/.test(o.state):/running|soon/.test(o.state)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,items:o.items.length,state:o.state,user:'مالك تجربة'})))}
+    if(p==='/rpc/offer_list'){const old=!!(body.p&&body.p.old),all=!!(body.p&&body.p.all);db.calls.push(['list',body.p]);
+      return json(200,db.offers.filter(o=>all||(old?/ended|stopped/.test(o.state):/running|soon|draft/.test(o.state))).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,items:o.items.length,state:o.state,user:'مالك تجربة'})))}
     if(p==='/rpc/offer_get')return json(200,view(db.offers.find(o=>o.id===body.p_id)));
     if(p==='/rpc/save_offer'){const s=body.p;db.calls.push(['save',s]);
       const bad=s.items.map(item).find(i=>i.variable_price);if(bad)return json(400,{message:'سعر '+bad.name_en+' بيتكتب ساعة البيع: مايدخلش في عرض'});
       let o=s.id&&db.offers.find(x=>x.id===s.id);
       if(!o){o={id:db.offers.length+1};db.offers.push(o)}
-      Object.assign(o,{name:s.name,pct:s.pct,from:s.from,to:s.to,items:s.items.map(Number),state:'running'});
-      return json(200,{id:o.id,repeat:false})}
+      // «[F10] حفظ» (draft): الجديد بيتحفظ مابدأش، واللي بدأ بيفضل شغال
+      const draft=!!s.draft&&(!o.state||o.state==='draft');
+      Object.assign(o,{name:s.name,pct:s.pct,from:s.from,to:s.to,items:s.items.map(Number),state:draft?'draft':'running'});
+      return json(200,{id:o.id,repeat:false,draft})}
     if(p==='/rpc/stop_offer'){const o=db.offers.find(x=>x.id===body.p.id);db.calls.push(['stop',body.p.id]);o.state='stopped';o.stopped_at='2026-12-09T10:30';return json(200,{id:o.id,name:o.name})}
     if(p==='/rpc/pos_item')return json(200,pos(item(/^\d+$/.test(String(body.q))?body.q:0)));
     if(p==='/v_item_list'){
@@ -125,10 +127,19 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-qtext'),'متأكد من الخروج بدون حفظ؟');
     await page.keyboard.press('Enter');assert.equal(await page.isVisible('#ofName'),true);await nRows(2);
 
-    // «ابدأ»
+    // «[F10] حفظ»: بيتحفظ ومابيبدأش («محفوظ (مابدأش)»)، و«إيقاف العرض» بقى «الغاء العرض»
+    assert.match(await page.textContent('.it-bottom'),/حفظ\s*\[F10\]\s*ابدأ/);
+    await page.click('#ofName');await page.keyboard.press('F10');
+    await msgHas(/العرض اتحفظ ومابدأش: «ابدأ» يشغّله في البيع/);
+    assert.equal(db.calls.filter(c=>c[0]==='save')[0][1].draft,true,'«حفظ» = draft');
+    assert.match(await page.textContent('[data-s="state"]'),/محفوظ \(مابدأش\)/);
+    assert.equal(await page.textContent('[data-act="stop"]'),'الغاء العرض');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-offers-draft-1366.png')});
+    // «ابدأ» على المحفوظ: بيشغّله
     await page.click('[data-act="start"]');
-    await msgHas(/العرض اتحفظ: شغال من دلوقتي في البيع/);
-    const sent=db.calls.find(c=>c[0]==='save')[1];
+    await msgHas(/العرض بدأ: شغال من دلوقتي في البيع/);
+    const sent=db.calls.filter(c=>c[0]==='save').at(-1)[1];assert.equal(sent.draft,undefined,'«ابدأ» من غير draft');
+    assert.equal(await page.textContent('[data-act="stop"]'),'إيقاف العرض');
     assert.equal(sent.name,'عرض الشتا');assert.equal(sent.pct,10);assert.deepEqual(sent.items,[102,101]);
     assert.match(sent.from,/^\d{4}-\d\d-\d\dT00:00$/);assert.match(sent.to,/^\d{4}-\d\d-\d\dT23:59$/);assert.ok(sent.client_uuid);
     assert.match(await page.textContent('[data-s="state"]'),/شغال/);
@@ -140,8 +151,13 @@ function fakeBooks(){
     r=await page.$$eval('.of-rows tr',t=>t.map(x=>[...x.children].map(c=>c.textContent.trim())));
     assert.deepEqual([r[0][0],r[0][1],r[0][4],r[0][5],r[0][6]],['عرض الشتا','10%','2','شغال','مالك تجربة']);   // «المستخدم» زي فارما فلاي
     if(shots)await page.screenshot({path:path.join(shots,'agza-offers-list-1366.png')});
+    // «كل العروض»: الشغال واللي خلص مع بعض
+    await page.click('[data-tab="all"]');
+    await page.waitForFunction(()=>/عرض قديم/.test(document.querySelector('.of-rows').textContent)&&/عرض الشتا/.test(document.querySelector('.of-rows').textContent));
+    assert.deepEqual(db.calls.filter(c=>c[0]==='list').at(-1)[1],{old:false,all:true});
+    assert.equal(await page.getAttribute('[data-tab="all"]','aria-selected'),'true');
     await page.click('[data-tab="old"]');
-    await page.waitForFunction(()=>/عرض قديم/.test(document.querySelector('.of-rows').textContent));
+    await page.waitForFunction(()=>/عرض قديم/.test(document.querySelector('.of-rows').textContent)&&!/عرض الشتا/.test(document.querySelector('.of-rows').textContent));
     await page.keyboard.press('Enter');
     await page.waitForSelector('#ofName');
     assert.equal(await page.isDisabled('#ofName'),true,'العرض اللي خلص مقفول');

@@ -1628,6 +1628,8 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .of-st.of-running { background: #e8f5ee; color: #1d6b43; }
 .of-st.of-soon { background: var(--accent-soft); color: var(--accent-ink); }
 .of-st.of-ended, .of-st.of-stopped { background: #f3f4f6; color: var(--muted); }
+.of-st.of-draft { background: #fff; color: var(--accent-ink); border: 1px dashed var(--accent); }
+@media (max-width: 600px) { .of-tabs button { padding: 7px 10px; } }
 .of-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
 .of-top .sa-f { margin-top: 0; }
 .of-name { flex: 1 1 260px; }
