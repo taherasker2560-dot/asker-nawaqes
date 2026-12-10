@@ -1377,6 +1377,15 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-bstate { margin-top: 10px; }
 .fl-dirs { margin: 6px 0 10px; padding-inline-start: 22px; font-weight: 700; }
 .fl-backup { max-width: 640px; }
+/* «استرجاع نسخة احتياطية» (المالك بس): قايمة النسخ في شباك صغير */
+.fl-backup .it-btn[hidden] { display: none; }
+.fl-rlist { max-height: min(46vh, 360px); }
+.fl-rlist table { width: 100%; border-collapse: collapse; }
+.fl-rlist td:nth-child(2) { width: 90px; text-align: center; }
+.fl-rnote { margin: 8px 0 4px; }
+.fl-rlist td.fl-rat { white-space: nowrap; }
+.ag-win[data-kind="backup"]:has(.sa-shade) { min-height: min(86vh, 600px); }   /* الشباك الصغير مايتقصّش */
+.fl-rstate p { margin: 6px 0 0; }
 .ag-win[data-kind="users"], .ag-win[data-kind="employees"], .ag-win[data-kind="delivery"], .ag-win[data-kind="settings"] { max-width: 1000px; min-height: min(84vh, 760px); }
 .ag-win[data-kind="jobtypes"] { max-width: 640px; min-height: min(70vh, 560px); }
 .ag-win[data-kind="backup"] { max-width: 760px; }

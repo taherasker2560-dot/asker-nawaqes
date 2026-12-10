@@ -85,4 +85,14 @@ if ($backup.Count -and -not $busy) {
   Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
     '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'backup-books.ps1') + '"'), '-Requests', $ids) | Out-Null
 }
+
+# «استرجاع نسخة احتياطية» (المالك، من شاشة النسخ): في الخلفية، ومش وقت تحديث داتا ولا نسخة شغالة أو مستنية (الدفتر بيتبدّل)
+$restore = @($rows | Where-Object { $_.kind -eq 'restore' -and $_.state -ne 'شغال' } | Select-Object -First 1)
+if ($restore.Count -and -not $busy -and -not $data.Count -and -not @($rows | Where-Object { $_.kind -eq 'backup' }).Count) {
+  $rid = $restore[0].id
+  Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id = $rid and done_at is null" | Out-Null
+  Log "طلب «استرجاع نسخة احتياطية» ($rid): بدأ"
+  Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
+    '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'restore-books.ps1') + '"'), '-Requests', $rid) | Out-Null
+}
 exit 0

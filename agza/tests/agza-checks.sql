@@ -2912,3 +2912,34 @@ select tst.fails($$select ph.import_items('{"dry": true, "rows": [{"name": "IMPO
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/import_items' and keys = '{admintools}'), 1::bigint, 'من «ادوات ادارية للصيانة»');
 rollback;
+
+-- الدفعة 98: «استرجاع نسخة احتياطية» زي فارما فلاي: النسخ اللي اتعملت (آخر كام نسخة)، وطلب للجهاز باسم الملف، للمالك بس
+begin;
+delete from ph.refresh_requests where kind in ('backup', 'restore');
+update ph.settings set backup_keep = 2 where id = 1;
+insert into ph.refresh_requests (kind, done_at, result) values
+  ('backup', '2026-12-01 10:00+02', 'تم: Agza_2026-12-01_1000.dump (1.2 ميجا) في D:\AgzaBackups'),
+  ('backup', '2026-12-02 10:00+02', 'فشل: pg_dump وقف'),
+  ('backup', '2026-12-03 10:00+02', 'تم: Agza_2026-12-03_1000.dump (1,4 ميجا) في D:\AgzaBackups، E:\Copy؛ ماتعملتش في: F:\X: مش موجود'),
+  ('backup', '2026-12-04 10:00+02', 'تم: Agza_2026-12-04_1000.dump (1.5 ميجا) في D:\AgzaBackups');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(' ', e ->> 'file', e ->> 'mb', e ->> 'dirs'), ' | ' order by e ->> 'file' desc)
+                 from jsonb_array_elements(ph.restore_info() -> 'files') e),
+              'Agza_2026-12-04_1000.dump 1.5 D:\AgzaBackups | Agza_2026-12-03_1000.dump 1.4 D:\AgzaBackups، E:\Copy',
+              'النسخ اللي نجحت بس، الأحدث الأول، وآخر «كام نسخة» اللي بتفضل في الأماكن');
+select tst.eq(ph.restore_info() -> 'pending', 'null'::jsonb, 'مفيش استرجاع مستني');
+select tst.fails($$select ph.request_restore('..\x.dump')$$, 'اختار نسخة من القايمة', 'اسم ملف غريب');
+select tst.fails($$select ph.request_restore('Agza_2026-12-09_1000.dump')$$, 'لم يتم العثور على ملف النسخة', 'نسخة أجزا ماعملهاش');
+select tst.eq(ph.request_restore('Agza_2026-12-04_1000.dump') ->> 'file', 'Agza_2026-12-04_1000.dump', 'الطلب اتسجل');
+select tst.eq((select concat_ws(' ', kind, arg, done_at is null) from ph.refresh_requests where kind = 'restore'), 'restore Agza_2026-12-04_1000.dump t',
+              'طلب للجهاز باسم الملف (watch-books.ps1 بيشغّل restore-books.ps1)');
+select tst.eq(ph.restore_info() -> 'pending' ->> 'file', 'Agza_2026-12-04_1000.dump', 'وبيبان مستني');
+select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump')$$, 'فيه استرجاع مستني', 'استرجاع واحد في المرة');
+select tst.fails($$select ph.request_refresh('restore')$$, 'نوع تحديث مش معروف', 'مش من زرار التحديث');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.restore_info()$$, 'مش مسموح', 'الصيدلي مايشوفهاش');
+select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump')$$, 'مش مسموح', 'ولا يرجّع نسخة');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/restore_info', 'rpc/request_restore') and keys = '{backup}'), 2::bigint, 'من بند «عمل نسخة احتياطية»');
+rollback;
