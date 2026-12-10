@@ -4,7 +4,7 @@
    «كروت الموظفين» و«كروت مندوبين التوصيل» (ID | الاسم، الحالية / المحذوفة؛ الكارت: «بيانات التوظيف F3» و«بيانات اخرى F4»)
    «أنواع الوظائف» (ID | الوظيفة) · «اعدادات فلاى» (بيانات المنشأة، تابع بيانات المنشأة، خيارات النسخ الاحتياطية)
    «عمل نسخة احتياطية» (Shift+F9): الطلب بيروح للجهاز (watch-books.ps1 ← backup-books.ps1) والنتيجة بتظهر هنا.
-   الدفتر: ph.user_list / save_user / delete_user / save_user_menus / login_report · job_* · emp_* · settings_get / save_settings · request_refresh('backup'). */
+   الدفتر: ph.user_list / save_user / delete_user / save_user_menus / login_report · job_* · emp_* · settings_get / save_settings · request_refresh('backup') · restore_info / request_restore («استرجاع نسخة» للمالك). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -610,6 +610,10 @@
           '<div class="fl-row"><label class="sa-f"><span>نسخة كاملة كل</span><select data-f="backup_every_hours"' + off() + '>' +
             EVERY.map((h) => '<option value="' + h + '"' + (h === s.backup_every_hours ? ' selected' : '') + '>' + (h ? h + ' ساعة' : 'بالطلب بس (Shift+F9)') + '</option>').join('') + '</select></label>' +
           box('يحتفظ بآخر (نسخة في كل مكان)', 'backup_keep', 'type="number" min="1" max="60" dir="ltr"') + '</div>' +
+          // باقي خيارات فارما فلاي: IDLEBackup و BackupOnExit (الضغط مالوش مربع: النسخ عندنا مضغوطة دايمًا)
+          '<div class="fl-row">' + box('نسخة احتياطية بعد (دقيقة من لا - عمل على البرنامج)', 'backup_idle_minutes', 'type="text" inputmode="numeric" maxlength="3" dir="ltr" placeholder="0"') + '</div>' +
+          '<label class="fl-check"><input type="checkbox" data-c="backup_on_exit"' + (s.backup_on_exit ? ' checked' : '') + off() + '> نسخة احتياطية عند الخروج</label>' +
+          '<p class="ag-muted fl-bhint">الدقايق: 0 = مفيش. بعد آخر شغل على البرنامج بالمدة دي، الجهاز بيعمل نسخة لو فيه حاجة جديدة من آخر نسخة. و«عند الخروج»: «خروج» بيطلب نسخة كاملة لوحده لأي مستخدم.</p>' +
           '<div class="fl-bstate">' + backupState(s) + '</div></div>' +
         // «أقصى نسبة خصم» زي MaximumDiscount في إعدادات فارما فلاي: شاشة البيع بترفض الخصم الأعلى منها (المالك مستثنى)
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
@@ -648,6 +652,7 @@
       p.day_starts_at = Number(p.day_starts_at);
       p.backup_every_hours = Number(p.backup_every_hours);
       p.backup_keep = Number(ascii(p.backup_keep)) || 8;
+      p.backup_idle_minutes = Math.min(600, Math.max(0, Math.round(Number(ascii(p.backup_idle_minutes)) || 0)));
       p.backup_dirs = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-dir]'), (x) => x.value.trim()).filter(Boolean);
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
@@ -697,8 +702,9 @@
     const my = openScreen(u, 'backup', 'عمل نسخة احتياطية',
       '<div class="fl fl-backup"><p>نسخة كاملة من دفتر أجزا (الأصناف والحركات والكروت والحسابات) في:</p><ul class="fl-dirs"><li class="ag-muted">…</li></ul>' +
       '<p class="ag-muted fl-keep"></p><div class="fl-bstate"></div>' +
-      '<div class="tl-acts">' + btn('run', 'ابدأ النسخ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+      '<div class="tl-acts">' + btn('run', 'ابدأ النسخ') + btn('restore', 'استرجاع نسخة…') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
     if (!my) return;
+    $q('[data-act="restore"]').hidden = true;   // بيبان للمالك بعد ما الإعدادات توصل
     const draw = () => {
       const s = my.s;
       $q('.fl-dirs').innerHTML = (s.backup_dirs || []).map((d) => '<li dir="ltr">' + esc(d) + '</li>').join('');
@@ -706,6 +712,8 @@
         (s.backup_every_hours ? 'وبتتعمل لوحدها كل ' + u.num(s.backup_every_hours) + ' ساعة. ' : '') + 'الأماكن بتتغير من «اعدادات فلاى».';
       $q('.fl-bstate').innerHTML = backupState(s);
       setOff('run', !!s.backup_pending);
+      const rb = $q('[data-act="restore"]');
+      if (rb) rb.hidden = !s.can_edit;   // الاسترجاع للمالك بس
     };
     const refresh = () => load(my, 'settings_get', {}, (s) => {
       my.s = s || {}; draw();
@@ -720,12 +728,77 @@
       rpc('request_refresh', { p_kind: 'backup' }).then(() => { my.busy = false; if (st === my && mine()) { say('اتطلبت', 'ag-ok'); refresh(); } })
         .catch((e) => { my.busy = false; setOff('run', false); fail(e); });
     };
+    // «استرجاع نسخة احتياطية» (فارما فلاي BackupRestore)، للمالك بس: النسخ اللي أجزا عملها وفاضلة في الأماكن، الأحدث الأول.
+    // الطلب بيروح للجهاز (watch-books.ps1 ← restore-books.ps1) والحالة بتتابع هنا كل 5 ثواني (الدفتر بيقف ثواني وقت التبديل بس).
+    const restore = () => {
+      say('');
+      const w = popup('استرجاع نسخة احتياطية', '<p>اختار النسخة اللي الدفتر يرجع لها:</p>' +
+        '<div class="sa-list fl-list fl-rlist" tabindex="0"><table><thead><tr><th>النسخة</th><th>الحجم</th><th>المكان</th></tr></thead><tbody></tbody></table></div>' +
+        '<p class="ag-muted fl-rnote">كل اللي اتسجل بعد وقت النسخة (ولحد ما الاسترجاع يخلص) هيروح من الدفتر. الاسترجاع بياخد كام دقيقة.</p>' +
+        '<div class="fl-rstate"></div><p class="sa-err ag-err" role="alert"></p>' +
+        '<div class="sa-acts"><button type="button" class="it-btn" data-go>استرجاع</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      const R = { info: null, sel: 0, rt: 0 };
+      const open = () => st === my && my.pops.indexOf(w) >= 0;
+      const when = (t) => '<bdi dir="ltr">' + esc(ui.when(t)) + '</bdi>';
+      const fileAt = (f) => String(f || '').replace(/^Agza_(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)\.dump$/, '$1 $2:$3');
+      const files = () => (R.info && R.info.files) || [];
+      const ltr = (s) => esc(s).replace(/(\d{4}-\d\d-\d\d \d\d:\d\d|Agza_[\w-]+\.dump)/g, '<bdi dir="ltr">$1</bdi>');   // التاريخ والملف وسط العربي
+      const draw = () => {
+        const i = R.info || {}, list = files(), p = i.pending, d = i.last;
+        R.sel = clamp(R.sel, 0, Math.max(0, list.length - 1));
+        w.q('tbody').innerHTML = list.map((f, k) => '<tr data-k="' + k + '"' + (k === R.sel ? ' class="on"' : '') + ' title="' + esc(f.file) + '"><td class="fl-rat">' + when(f.at) +
+          '</td><td dir="ltr">' + esc(f.mb) + ' ميجا</td><td dir="ltr">' + esc(f.dirs) + '</td></tr>').join('') ||
+          '<tr><td colspan="3" class="sc-empty">' + (R.info ? 'لسه مفيش نسخة اتعملت من أجزا: اعمل نسخة الأول' : 'بجيب النسخ…') + '</td></tr>';
+        w.q('.fl-rstate').innerHTML =
+          (p ? '<p class="ag-wait">' + (p.state === 'شغال' ? 'يتم الان استرجاع قاعدة البيانات (نسخة <bdi dir="ltr">' + esc(fileAt(p.file)) + '</bdi>)… كام دقيقة'
+            : 'اتطلب استرجاع نسخة <bdi dir="ltr">' + esc(fileAt(p.file)) + '</bdi>: هيبدأ في خلال دقيقتين') + '</p>' : '') +
+          (d ? '<p class="' + (/^فشل/.test(d.result || '') ? 'ag-err' : 'ag-ok') + '">آخر استرجاع (' + when(d.done_at) + '): ' + ltr(d.result) + '</p>' : '');
+        w.q('[data-go]').disabled = !!p || !list.length;
+        const on = w.q('tr.on');
+        if (on) on.scrollIntoView({ block: 'nearest' });
+      };
+      const get = () => rpc('restore_info').then((r) => {
+        if (!open()) return;
+        R.info = r || {}; w.q('.sa-err').textContent = ''; draw();
+        clearTimeout(R.rt);
+        if (R.info.pending) R.rt = setTimeout(get, 5000);
+      }).catch((e) => {
+        if (!open()) return;
+        // وقت التبديل الدفتر بيقف ثواني: نفضل نسأل لحد ما يرجع
+        if (R.info && R.info.pending) { clearTimeout(R.rt); R.rt = setTimeout(get, 5000); } else w.q('.sa-err').textContent = e.message;
+      });
+      const go = () => {
+        const f = files()[R.sel];
+        if (!f || my.busy || (R.info && R.info.pending)) return;
+        ask('متأكد من استرجاع النسخة اللى اتعملت ' + ui.when(f.at) + '؟ كل اللى اتسجل بعدها هيروح من الدفتر', () =>
+          ask('الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان. تكمل؟', () => {
+            my.busy = true;
+            rpc('request_restore', { p_file: f.file }).then(() => { my.busy = false; if (open()) { w.q('.fl-rlist').focus(); get(); } })
+              .catch((e) => { my.busy = false; if (open()) w.q('.sa-err').textContent = e.message; });
+          }));
+      };
+      w.q('[data-go]').onclick = go;
+      w.shade.addEventListener('click', (e) => {
+        const tr = e.target.closest('.fl-rlist tr[data-k]');
+        if (tr) { R.sel = Number(tr.getAttribute('data-k')); draw(); if (e.detail > 1) go(); }
+      });
+      w.key = (e) => {
+        const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
+        if (step) { R.sel = clamp(R.sel + step, 0, Math.max(0, files().length - 1)); draw(); return true; }
+        if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { go(); return true; }
+        return false;
+      };
+      w.exit = () => { clearTimeout(R.rt); close(w); };
+      draw();
+      w.q('.fl-rlist').focus();
+      get();
+    };
     my.home = () => { const b = $q('[data-act="run"]'); if (b && !b.disabled) b.focus({ preventScroll: true }); };
     my.click = (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
       const a = b.getAttribute('data-act');
-      if (a === 'exit') u.closeWindow(); else if (a === 'run') run();
+      if (a === 'exit') u.closeWindow(); else if (a === 'run') run(); else if (a === 'restore') restore();
     };
     my.keys = () => false;
     my.home();

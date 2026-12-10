@@ -25,7 +25,7 @@ function fakeBooks(){
       {id:2,no:502,kind:'employee',name:'موظف ساب',job_id:2,joined_on:'2023-05-01',salary:2500,active:false},
       {id:3,no:503,kind:'delivery',name:'مندوب تجربة',job_id:null,active:true}],
     settings:{id:1,pharmacy_name:'صيدلية تجربة',name_en:'Test Pharmacy',address:'شارع التجربة',city:'المدينة',tel:'0400000001',tel2:null,cashier_name:'POS',drawer_keep:0,
-      day_starts_at:6,time_zone:'Africa/Cairo',backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,
+      day_starts_at:6,time_zone:'Africa/Cairo',backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,backup_on_exit:false,backup_idle_minutes:0,
       backup_last:{done_at:'2026-12-07T23:00:00+02:00',result:'تم: Agza_2026-12-07_2300.dump (1.5 ميجا) في D:\\AgzaBackups'},backup_pending:null},
     backupAsk:0};
   const ME={'tok-owner':OWNER,'tok-sami':SAMI,'tok-rana':RANA};
@@ -52,6 +52,7 @@ function fakeBooks(){
     if(p==='/rpc/my_access')return json(200,{name:user.name,role:user.role,menus:user.menus,perms:user.perms});
     if(p==='/rpc/log_out')return json(200,true);
     if(p==='/rpc/fix_negative_batches')return json(200,{negative:0,fixed:0,nos:[]});   // «محاولة تعديل الأرصدة السالبة آليا» عند الخروج
+    if(p==='/rpc/exit_backup')return json(200,{asked:!!db.settings.backup_on_exit});   // «نسخة احتياطية عند الخروج»: أي مستخدم
     if(p==='/rpc/change_password'){
       if(body.p_old!=='test-pass-'+({[OWNER]:1,[SAMI]:2,[RANA]:3})[me])return json(400,{message:'كلمة السر القديمة غير صحيحة'});
       ME['tok-new']=me;return json(200,{token:'tok-new',expires_at:'2026-12-08T22:00:00+02:00'});
@@ -103,7 +104,7 @@ function fakeBooks(){
       const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
         day_starts_at:b.day_starts_at,backup_dirs:b.backup_dirs,backup_every_hours:b.backup_every_hours,backup_keep:b.backup_keep,
         receipt_after_cash:b.receipt_after_cash,receipt_after_credit:b.receipt_after_credit,receipt_copies:b.receipt_copies,receipt_order:b.receipt_order,receipt_lines:b.receipt_lines,
-        max_discount:b.max_discount?Number(b.max_discount):null,drawer_keep:Number(b.drawer_keep||0)});
+        max_discount:b.max_discount?Number(b.max_discount):null,drawer_keep:Number(b.drawer_keep||0),backup_on_exit:b.backup_on_exit,backup_idle_minutes:b.backup_idle_minutes});
       return json(200,settings(me));
     }
     if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
@@ -380,11 +381,15 @@ function fakeBooks(){
     await page.fill('[data-dir="0"]','');await page.click('[data-act="save"]');await msg('مكان واحد على الأقل');
     await page.fill('[data-dir="0"]','D:\\AgzaBackups');await page.fill('[data-dir="1"]','E:\\Copy');
     await page.selectOption('[data-f="backup_every_hours"]','2');await page.fill('[data-f="backup_keep"]','10');
+    // باقي خيارات فارما فلاي: «نسخة احتياطية بعد (دقيقة من لا - عمل على البرنامج)» و«نسخة احتياطية عند الخروج»
+    assert.equal(await page.inputValue('[data-f="backup_idle_minutes"]'),'0');assert.equal(await page.isChecked('[data-c="backup_on_exit"]'),false);
+    await page.fill('[data-f="backup_idle_minutes"]','٣٠');await page.check('[data-c="backup_on_exit"]');
     await shot('agza-settings-1366.png');
     assert.equal((await page.textContent('[data-act="save"]')).replace(/\s+/g,' ').trim(),'حفظ و خروج F10','زرار فارما فلاي');
     await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
     assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
+    assert.equal(sv.backup_idle_minutes,30,'الدقايق بالأرقام العربي اتبعتت 30');assert.equal(sv.backup_on_exit,true);
     assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
     assert.deepEqual([sv.receipt_after_cash,sv.receipt_after_credit,sv.receipt_copies,sv.receipt_order],[true,false,2,'abc_grouped']);
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
@@ -486,6 +491,8 @@ function fakeBooks(){
     // من غير «عمل نسخة احتياطية» في قوايمه: الشباك من غير زرار النسخة
     await menu('الخروج');await page.waitForSelector('.ag-exit');assert.deepEqual(await exitBtns(),['خروج','رجــوع']);
     await page.click('.ag-exit [data-x="out"]');await page.waitForSelector('#login:not(.hidden)');
+    // «نسخة احتياطية عند الخروج» متعلّمة: «خروج» طلب نسخة لوحده (حتى من غير بند النسخ في قوايمه)
+    assert.ok(db.calls.some(c=>c[0]==='/rpc/exit_backup'));assert.match(await page.textContent('#loginErr'),/اتطلبت نسخة احتياطية كاملة/);
 
     // ---------------- رنا: صيدلانية من غير تحديد قوايم: بتشوف البنود، بس الشاشات دي للمالك والمشرف
     await login('rana','test-pass-3');
@@ -519,6 +526,8 @@ function fakeBooks(){
     await menu('اعدادات فلاى');await page.waitForSelector('[data-f="pharmacy_name"]');
     w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'الإعدادات: '+w);
     await shot('agza-settings-412.png');
+    await page.click('[data-st="backup"]');w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'خيارات النسخ: '+w);
+    await shot('agza-settings-backup-412.png');
     await menu('تغيير كلمة السر');await page.waitForSelector('.ag-pw');
     w=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(w<=412,'تغيير كلمة السر: '+w);
     await shot('agza-passwd-412.png');

@@ -34,6 +34,32 @@ if (-not $busy) {
       "select 1 from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.done_at > now() - make_interval(hours => s.backup_every_hours::int)))") | Out-Null
   } catch {}   # الدفتر لسه من غير إعدادات النسخ (قبل تحديث البرنامج)
 }
+# «نسخة احتياطية بعد ___ دقيقة من لا - عمل على البرنامج» (IDLEBackup، 0 = مفيش): الكتابة في جداول الدفتر (من غير طلبات التحديث)
+# بتتعدّ كل دورة في agza-idle.txt (العدد|وقت آخر تغيير|فيه شغل من آخر نسخة). شغل جديد، ومحدش كتب حاجة من N دقيقة،
+# ومفيش نسخة اتطلبت بعده = طلب نسخة
+if (-not $busy) {
+  try {
+    $s = @("$(Invoke-Sql 'asker' ("select s.backup_idle_minutes || '|' || (select coalesce(sum(t.n_tup_ins + t.n_tup_upd + t.n_tup_del), 0) from pg_stat_user_tables t " +
+      "where t.schemaname = 'ph' and t.relname <> 'refresh_requests') || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
+      "max(coalesce(q.done_at, q.asked_at)))::bigint from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.result like 'تم:%')), 0) " +
+      "from ph.settings s where s.id = 1"))".Trim().Split('|'))
+    $idle = [int]$s[0]; $now = [long]$s[2]; $lastBk = [long]$s[3]
+    $idleFile = Join-Path $Root 'agza-idle.txt'
+    if ($idle -gt 0) {
+      $old = @(); if (Test-Path $idleFile) { $old = @("$(Get-Content $idleFile -Raw)".Trim().Split('|')) }
+      if ($old.Count -ne 3) { $st = @($s[1], $now, 0) }               # أول مرة: العدّ من دلوقتي
+      elseif ($old[0] -ne $s[1]) { $st = @($s[1], $now, 1) }          # فيه كتابة من الدورة اللي فاتت: شغل جديد
+      else { $st = @($old[0], [long]$old[1], [int]$old[2]) }
+      if ($st[2] -eq 1 -and $lastBk -ge [long]$st[1]) { $st[2] = 0 }   # نسخة اتطلبت بعد آخر شغل (بالطلب، أو كل كام ساعة)
+      if ($st[2] -eq 1 -and ($now - [long]$st[1]) -ge $idle * 60) {
+        Invoke-Sql 'asker' "insert into ph.refresh_requests (kind) select 'backup' where not exists (select 1 from ph.refresh_requests where kind = 'backup' and done_at is null)" | Out-Null
+        Log ('نسخة احتياطية بعد ' + $idle + ' دقيقة من غير شغل على البرنامج: اتطلبت')
+        $st[2] = 0
+      }
+      [IO.File]::WriteAllText($idleFile, ($st -join '|'), $utf8NoBom)
+    } elseif (Test-Path $idleFile) { Remove-Item $idleFile -Force }
+  } catch {}   # الدفتر لسه من غير الخيار ده (قبل تحديث البرنامج)
+}
 $rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
   Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
 if (-not $rows.Count) { exit 0 }
@@ -84,5 +110,15 @@ if ($backup.Count -and -not $busy) {
   Log "طلب «عمل نسخة احتياطية» ($ids): بدأ"
   Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
     '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'backup-books.ps1') + '"'), '-Requests', $ids) | Out-Null
+}
+
+# «استرجاع نسخة احتياطية» (المالك، من شاشة النسخ): في الخلفية، ومش وقت تحديث داتا ولا نسخة شغالة أو مستنية (الدفتر بيتبدّل)
+$restore = @($rows | Where-Object { $_.kind -eq 'restore' -and $_.state -ne 'شغال' } | Select-Object -First 1)
+if ($restore.Count -and -not $busy -and -not $data.Count -and -not @($rows | Where-Object { $_.kind -eq 'backup' }).Count) {
+  $rid = $restore[0].id
+  Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id = $rid and done_at is null" | Out-Null
+  Log "طلب «استرجاع نسخة احتياطية» ($rid): بدأ"
+  Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
+    '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'restore-books.ps1') + '"'), '-Requests', $rid) | Out-Null
 }
 exit 0

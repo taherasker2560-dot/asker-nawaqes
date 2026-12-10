@@ -414,7 +414,14 @@
       if (x === 'back') { done(); return; }
       btns.forEach(function (o) { o.disabled = true; });
       msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'بيظبط الأرصدة السالبة…';
-      if (x === 'out') { negFixOnExit().then(function () { sh.remove(); logout(''); }); return; }
+      // «نسخة احتياطية عند الخروج» (BackupOnExit) لو متعلّمة في «اعدادات فلاى»: «خروج» بيطلب نسخة لوحده (أي غلط أو تأخير مايوقفش الخروج)
+      if (x === 'out') {
+        negFixOnExit().then(function () {
+          return Promise.race([call('/rpc/exit_backup', { method: 'POST', body: {} }).catch(function () { return null; }),
+            new Promise(function (ok) { setTimeout(function () { ok(null); }, 4000); })]);
+        }).then(function (r) { sh.remove(); logout(r && r.asked ? 'اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين' : ''); });
+        return;
+      }
       negFixOnExit().then(function () {
         msg.textContent = 'بيطلب النسخة الاحتياطية…';
         return call('/rpc/request_refresh', { method: 'POST', body: { p_kind: 'backup' } });
