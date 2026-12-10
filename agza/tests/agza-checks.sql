@@ -3002,3 +3002,109 @@ select set_config('request.path', '/item_contents', false);
 select tst.fails($$select ph.menu_gate()$$, 'لا تمكنك من اجراء اى تعديلات على الاصناف', 'ولا يكتب على الجدول على طول');
 select set_config('request.path', '', false);
 rollback;
+-- الدفعة 101: الشيكات زي فارما فلاي: السداد بشيك ([F3] الشيكات)، «نتيجة الشيكات الشهرية» و«الشيكات» و«تعديل بيانات الشيك»، تنبيه الفتح،
+--   و«اختيار البنك المسحوب عليه الشيك». ولمستنا: شيك من عميل، الخزنة يوم الصرف، «اتصرف» و«الغاء الشيك»، و«قرب ميعاده»
+begin;
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد شيكات تجربة', 'warehouse', '99101');
+insert into ph.customers (name, phone, credit_limit) values ('عميل شيكات تجربة', '201000099101', 0);
+insert into ph.cash_accounts (branch_id, name, kind, tab) values (1, 'بنك شيكات تجربة', 'bank', 'bank'), (1, 'خزنة شيكات تجربة', 'safe', 'cash');
+create temp table chq_t as select (select id from ph.suppliers where name = 'مورد شيكات تجربة') as sup, (select id from ph.customers where name = 'عميل شيكات تجربة') as cust,
+  (select id from ph.cash_accounts where name = 'بنك شيكات تجربة') as bank, (select id from ph.cash_accounts where name = 'خزنة شيكات تجربة') as safe;
+create temp table chq_b as select coalesce((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from chq_t)), 0) as sup0;
+grant select on chq_t, chq_b to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- البنوك («ادخل اسم البنك» / تعديل / حذف)
+select tst.eq(ph.cheque_bank_save('{"name": "بنك  العميل تجربة"}') ->> 'name', 'بنك العميل تجربة', 'اضافة بنك (المسافات الزيادة بتتشال)');
+select tst.fails($$select ph.cheque_bank_save('{"name": "بنك العميل تجربة"}')$$, 'موجود قبل كده', 'البنك مرة واحدة');
+select tst.fails($$select ph.cheque_bank_save('{"name": "x"}')$$, 'ادخل اسم البنك', 'الاسم من حرفين');
+select tst.eq(ph.cheque_bank_save(jsonb_build_object('id', (select id from ph.cheque_banks where name = 'بنك العميل تجربة'), 'name', 'بنك عميل تجربة')) ->> 'name',
+              'بنك عميل تجربة', 'تعديل اسم البنك');
+-- سداد مورد بشيك: المورد بينزل ساعتها، والبنك لأ
+select tst.eq(left(ph.pay_supplier(jsonb_build_object('supplier_id', (select sup from chq_t), 'amount', 1500, 'account_id', (select bank from chq_t),
+                'cheque', jsonb_build_object('no', '000777', 'due', ph.business_day() + 10))) ->> 'cheque', 3), 'CQ-', 'السداد بشيك بيعمل شيك');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from chq_t)) - (select sup0 from chq_b), -1500.00,
+              'المورد نزل 1500 ساعة الشيك');
+select tst.eq((select coalesce(sum(amount), 0) from ph.money_moves where account_id = (select bank from chq_t)), 0::numeric, 'والبنك لسه ماتحركش (بيتحرك يوم الصرف)');
+select tst.eq((select note from ph.party_ledger where party_type = 'supplier' and party_id = (select sup from chq_t) order by id desc limit 1),
+              'شيك رقم 000777 مسحوب على بنك شيكات تجربة بتاريخ ' || to_char(ph.business_day() + 10, 'DD/MM/YYYY'), 'البيان زي فارما فلاي في كشف الحساب');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id": %s, "amount": 10, "account_id": %s, "cheque": {"no": "000777", "due": "%s"}}')$$,
+                 (select sup from chq_t), (select bank from chq_t), ph.business_day() + 5), 'متسجل قبل كده', 'نفس رقم الشيك من نفس البنك مرة واحدة');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id": %s, "amount": 10, "account_id": %s, "cheque": {"no": "1", "due": "%s"}}')$$,
+                 (select sup from chq_t), (select safe from chq_t), ph.business_day() + 5), 'من «البنوك»', 'الشيك من حساب بنك بس');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id": %s, "amount": 10, "account_id": %s, "cheque": {"no": "2"}}')$$,
+                 (select sup from chq_t), (select bank from chq_t)), 'ادخل تاريخ استحقاق الشيك', 'الاستحقاق لازم');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id": %s, "amount": 10, "account_id": %s, "cheque": {"due": "%s"}}')$$,
+                 (select sup from chq_t), (select bank from chq_t), ph.business_day()), 'ادخل رقم الشيك', 'الرقم لازم');
+select tst.fails(format($$select ph.pay_supplier('{"supplier_id": %s, "amount": 0, "account_id": %s, "cheque": {"no": "3", "due": "%s"}}')$$,
+                 (select sup from chq_t), (select bank from chq_t), ph.business_day()), 'اكتب قيمة الشيك', 'الشيك بقيمة');
+-- شيك من عميل (لمستنا)
+select tst.fails(format($$select ph.collect_customer('{"customer_id": %s, "amount": 300, "account_id": %s, "cheque": {"no": "55", "due": "%s"}}')$$,
+                 (select cust from chq_t), (select bank from chq_t), ph.business_day() + 10), 'اختار البنك المسحوب عليه الشيك', 'شيك العميل ببنكه');
+select tst.eq(left(ph.collect_customer(jsonb_build_object('customer_id', (select cust from chq_t), 'amount', 300, 'account_id', (select bank from chq_t),
+                'cheque', jsonb_build_object('no', '55', 'due', ph.business_day() + 10, 'bank_id', (select id from ph.cheque_banks where name = 'بنك عميل تجربة')))) ->> 'cheque', 3),
+              'CQ-', 'استلام شيك من عميل');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select cust from chq_t)), -300.00, 'العميل نزل 300 ساعتها');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format($$select ph.collect_customer('{"customer_id": %s, "amount": 5, "account_id": %s, "cheque": {"no": "56", "due": "%s", "bank_id": 1}}')$$,
+                 (select cust from chq_t), (select bank from chq_t), ph.business_day()), 'استلام الشيكات للمالك والمدير بس', 'الصيدلي مايستلمش شيكات');
+select tst.eq(ph.cheques_due(), '{"due": [], "soon": []}'::jsonb, 'تنبيه الفتح للمالك والمدير بس (والصيدلي من غير غلط)');
+select tst.fails($$select ph.cheques_month('{}')$$, 'مش مسموح', 'نتيجة الشيكات للمالك والمدير');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- «نتيجة الشيكات الشهرية» و«الشيكات»
+select tst.eq((select concat_ws(' ', d ->> 'n', d ->> 'total', d ->> 'out', d ->> 'in')
+                 from jsonb_array_elements(ph.cheques_month(jsonb_build_object('y', extract(year from ph.business_day() + 10), 'm', extract(month from ph.business_day() + 10))) -> 'days') d
+                where (d ->> 'day')::date = ph.business_day() + 10), '2 1800.00 1 1', 'يوم الاستحقاق: شيكين بـ 1800 (صادر وارد)');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'direction', x ->> 'party', x ->> 'cheque_no', x ->> 'status'), ' ' order by x ->> 'direction' desc)
+                 from jsonb_array_elements(ph.cheques_day(jsonb_build_object('day', ph.business_day() + 10)) -> 'rows') x),
+              'out:مورد شيكات تجربة:000777:pending in:عميل شيكات تجربة:55:pending', 'شيكات اليوم بأسمائها');
+select tst.eq((select (a ->> 'cheques')::numeric from jsonb_array_elements(ph.cash_accounts_list()) a where (a ->> 'id')::int = (select bank from chq_t)), -1200.00,
+              '«تحت الصرف» جنب البنك: -1500 + 300');
+-- «تعديل بيانات الشيك»
+reset role;
+create temp table chq_o as select id from ph.cheques where cheque_no = '000777';
+grant select on chq_o to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.cheque_update(jsonb_build_object('id', (select id from chq_o), 'amount', 1600, 'due', ph.business_day() + 10, 'cheque_no', '000777')) ->> 'amount')::numeric,
+              1600.00, 'تعديل القيمة');
+select tst.eq((select balance from ph.party_balances where party_type = 'supplier' and party_id = (select sup from chq_t)) - (select sup0 from chq_b), -1600.00,
+              'الفرق اتسجل في حساب المورد');
+select tst.fails(format($$select ph.cheque_update('{"id": %s, "amount": 0, "due": "%s", "cheque_no": "1"}')$$, (select id from chq_o), ph.business_day()),
+                 'أكبر من صفر', 'القيمة أكبر من صفر');
+-- الفتح بعد ميعاده: بيتصرف ويتكتب في قائمة المهام (مرة واحدة)
+select ph.cheque_update(jsonb_build_object('id', (select id from chq_o), 'amount', 1600, 'due', ph.business_day() - 1, 'cheque_no', '000777'));
+select tst.eq(ph.cheques_due() #>> '{due,0,text}', 'يوجد شيك لصالح: مورد شيكات تجربة قيمة الشيك: 1,600.00 بتاريخ: ' || to_char(ph.business_day() - 1, 'DD/MM/YYYY'),
+              'تنبيه الفتح زي فارما فلاي');
+select tst.eq((select coalesce(sum(amount), 0) from ph.money_moves where account_id = (select bank from chq_t)), -1600.00, 'البنك اتخصم يوم الصرف');
+select tst.eq(jsonb_array_length(ph.cheques_due() -> 'due'), 0, 'الفتح التاني مايصرفش تاني');
+select tst.fails(format($$select ph.cheque_update('{"id": %s, "amount": 1700, "due": "%s", "cheque_no": "000777"}')$$, (select id from chq_o), ph.business_day()),
+                 'اتصرف: القيمة والمستفيد مايتغيروش', 'بعد الصرف القيمة ماتتغيرش');
+select tst.fails(format($$select ph.cheque_cancel(%s)$$, (select id from chq_o)), 'اتصرف يوم', 'اللي اتصرف مايتلغيش');
+select tst.eq((select note from ph.cheques where id = (select id from chq_o)) is null and
+              (ph.cheque_update(jsonb_build_object('id', (select id from chq_o), 'amount', 1600, 'due', ph.business_day() - 1, 'cheque_no', '000778', 'note', 'اتكتب غلط')) ->> 'cheque_no') = '000778',
+              true, 'بعد الصرف: الرقم والبيان بيتعدّلوا');
+-- «الغاء الشيك» (اترفض): المديونية بترجع
+select tst.eq(ph.cheque_cancel((select id from ph.cheques where cheque_no = '55')) ->> 'status', 'cancelled', 'الغاء شيك العميل');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select cust from chq_t)), 0.00, 'ومديونيته رجعت');
+select tst.fails(format($$select ph.cheque_cancel(%s)$$, (select id from ph.cheques where cheque_no = '55')), 'اتلغى قبل كده', 'مرة واحدة');
+-- «اتصرف» بإيدك، و«قرب ميعاده»
+select ph.pay_supplier(jsonb_build_object('supplier_id', (select sup from chq_t), 'amount', 200, 'account_id', (select bank from chq_t),
+                       'cheque', jsonb_build_object('no', '000779', 'due', ph.business_day() + 2)));
+select tst.eq(ph.cheques_due() #>> '{soon,0,cheque_no}', '000779', 'الشيك اللي ميعاده بعد يومين في التنبيه');
+select tst.eq(ph.cheque_collect((select id from ph.cheques where cheque_no = '000779')) ->> 'status', 'collected', '«اتصرف» قبل ميعاده');
+select tst.eq((select coalesce(sum(amount), 0) from ph.money_moves where account_id = (select bank from chq_t)), -1800.00, 'والبنك اتخصم');
+select tst.fails(format($$select ph.cheque_collect(%s)$$, (select id from ph.cheques where cheque_no = '000779')), 'اتصرف قبل كده', 'مرة واحدة');
+select tst.eq((select string_agg(x ->> 'note', ' | ' order by x ->> 'no') from jsonb_array_elements(ph.supplier_payments((select sup from chq_t)::int) -> 'rows') x),
+              'شيك رقم 000777 مسحوب على بنك شيكات تجربة بتاريخ ' || to_char(ph.business_day() + 10, 'DD/MM/YYYY') ||
+              ' | شيك رقم 000779 مسحوب على بنك شيكات تجربة بتاريخ ' || to_char(ph.business_day() + 2, 'DD/MM/YYYY'), 'متابعة المدفوعات بالشيكات');
+-- حذف بنك عليه شيكات: بيستخبى بس، ولو اتكتب تاني بيرجع
+select tst.eq(ph.cheque_bank_delete((select id from ph.cheque_banks where name = 'بنك عميل تجربة')) ->> 'hidden', 'true', 'البنك اللي عليه شيكات بيستخبى');
+select tst.eq((select count(*) from jsonb_array_elements(ph.cheque_banks_list()) b where b ->> 'name' = 'بنك عميل تجربة'), 0::bigint, 'ومابيظهرش في القايمة');
+select tst.eq(ph.cheque_bank_save('{"name": "بنك عميل تجربة"}') ->> 'id', (select id::text from ph.cheque_banks where name = 'بنك عميل تجربة'), 'اسمه تاني = يرجع هو');
+select tst.eq(ph.cheque_bank_save('{"name": "بنك تاني تجربة"}') ->> 'name', 'بنك تاني تجربة', 'بنك جديد');
+select tst.eq(ph.cheque_bank_delete((select id from ph.cheque_banks where name = 'بنك تاني تجربة')) ->> 'hidden', 'false', 'البنك الفاضي بيتمسح');
+reset role;
+select tst.eq((select count(*) from ph.tasks where body like 'يوجد شيك لصالح: مورد شيكات تجربة%'), 1::bigint, 'التذكير في «قائمة المهام» مرة واحدة');
+select tst.eq((select count(*) from ph.menu_rpcs where path like 'rpc/cheque%'), 8::bigint, 'من قايمة «نتيجة الشيكات» والتصفيتين');
+rollback;

@@ -294,11 +294,11 @@ function fakeBooks(){
     assert.equal(await focused(page),'cmAcc','Enter بيودّي للخانة اللي بعدها («..» الحساب)');
     // «..» = «اختيار الحساب» زي فارما فلاي: [F2] النقدية / [F4] البنوك، والمؤشر على الحساب المختار
     await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]');
-    const accRows=()=>page.$$eval('.sa-pop[data-name="acc"] tbody tr',r=>r.map(x=>Array.from(x.children).map(c=>c.textContent).join('|')));
+    const accRows=()=>page.$$eval('.sa-pop[data-name="acc"] tbody tr',r=>r.map(x=>Array.from(x.children).filter(c=>getComputedStyle(c).display!=='none').map(c=>c.textContent).join('|')));   // «تحت الصرف» بيبان في البنوك (agza-cheques)
     assert.deepEqual(await accRows(),['1|درج تجربة|300.00','2|خزنة تجربة|5,000.00']);
     assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'خزنة تجربة');
     await page.keyboard.press('F4');
-    assert.deepEqual(await accRows(),['3|بنك تجربة|10,000.00']);
+    assert.deepEqual(await accRows(),['3|بنك تجربة|10,000.00|']);
     assert.equal(await page.$('.ag-calc, .calc-win, .ag-win[data-kind="calc"]'),null,'F4 / F2 جوه الشباك مش للآلة الحاسبة');
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-account-1366.png')});
     await page.keyboard.press('F2');assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'درج تجربة');

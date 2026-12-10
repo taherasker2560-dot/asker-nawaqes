@@ -9,7 +9,10 @@
    «تعريف مجالات المصروفات و المقبوضات» (حساب دائن / مدين)، «تحويل نقدية بين الحسابات»، «نتيجة الشيكات الشهرية»، و«حسابات الأموال»
    («الكاش داخل المنشأة» F2 / «البنوك» F3، والرصيد الأفتتاحي، و«الحركة» = آخر N عملية الأحدث الأول). 🎤 في خانات البحث والبيان.
    الدفتر: ph.handover_info / cash_handover / shift_list / supplier_unsettled / pay_supplier / customer_unsettled / collect_customer /
-   account_moves_last / … (202612080100 و202612080300). */
+   account_moves_last / … (202612080100 و202612080300).
+   الشيكات (2026-12-10، 202612108200): «اختيار الحساب» فيه [F3] الشيكات زي فارما فلاي (رقم الشيك، تاريخ الاستحقاق، وحساب البنك)، في
+   «تصفية مشتريات» (شيك لمورد) و«تصفية مبيعات أجلة» (شيك من عميل ببنكه: «اختيار البنك المسحوب عليه الشيك» اضافة / تعديل / حذف).
+   «نتيجة الشيكات الشهرية»: مجموع كل يوم بالاستحقاق، والدوسة على اليوم بتفتح «الشيكات» («تعديل بيانات الشيك»، «اتصرف»، «الغاء الشيك»). */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -150,10 +153,14 @@
   // «اختيار الحساب» زي فارما فلاي (CashAccountSelect): اسم الحساب وجنبه «..» بيفتح شباك بتابين [F2] النقدية / [F4] البنوك
   // ([F3] الشيكات مركونة). الزرار «..» شايل رقم الحساب في value، فالكود بيقرا $q('#id').value زي القايمة اللي كانت.
   // Enter على «..» بيفتح الشباك، وEnter في الشباك بياخد الحساب ويروح للخانة اللي بعده.
-  function accBox(id, label) {
+  function accBox(id, label, chq, noChq) {
     return '<div class="it-f cs-accf"><span>' + label + '</span><div class="it-pickrow cs-accrow"><output id="' + id + 'Name" dir="auto">—</output>' +
-      '<button type="button" class="it-btn it-soft" id="' + id + '" data-pickacc value="" aria-label="' + label + ': اختيار الحساب" title="اختيار الحساب">..</button></div></div>';
+      '<button type="button" class="it-btn it-soft" id="' + id + '" data-pickacc value=""' + (chq ? ' data-cheque="' + chq + '"' : '') +
+      (noChq ? ' data-nochq="' + esc(noChq) + '"' : '') + ' aria-label="' + label + ': اختيار الحساب" title="اختيار الحساب">..</button></div></div>';
   }
+  // الشيك المختار على زرار الحساب (data-chq): {no, due, bank_id, bank}
+  const chqOf = (id) => { const b = $q('#' + id); try { return b && b.dataset.chq ? JSON.parse(b.dataset.chq) : null; } catch (e) { return null; } };
+  const chqLine = (c, acc) => '🧾 شيك رقم ' + c.no + (c.bank ? ' · ' + c.bank : '') + ' · يستحق ' + dmy(c.due) + (acc ? ' · ' + acc : '');
   // الحساب المختار؛ لو مش موجود أو موقوف: أول حساب نقدية شغال (زي القايمة لما المختار مايبقاش فيها)
   function setAcc(id, v) {
     const b = $q('#' + id);
@@ -161,31 +168,71 @@
     const act = accounts.filter((a) => a.active);
     const a = act.find((x) => String(x.id) === String(v)) || act.find((x) => x.tab === 'cash') || act[0];
     b.value = a ? String(a.id) : '';
+    delete b.dataset.chq;
     const n = $q('#' + id + 'Name');
     if (n) n.textContent = a ? a.name : '—';
   }
   function pickAccount(btn) {
     const list = accounts.filter((a) => a.active);
-    let tab = (accOf(btn.value) || {}).tab === 'bank' ? 'bank' : 'cash';
-    const rows = () => list.filter((a) => a.tab === tab);
+    const mode = btn.getAttribute('data-cheque');   // out = شيك لمورد، in = شيك من عميل، فاضي = الشاشة دي مافيهاش شيكات
+    const was = chqOf(btn.id);
+    let tab = was ? 'chq' : (accOf(btn.value) || {}).tab === 'bank' ? 'bank' : 'cash';
+    const rows = () => list.filter((a) => a.tab === (tab === 'cash' ? 'cash' : 'bank'));
     let at = Math.max(0, rows().findIndex((a) => String(a.id) === String(btn.value)));
+    const bank = { id: was ? was.bank_id : null, name: was ? was.bank : '' };
     const p = popup('acc', 'اختيار الحساب',
-      '<div class="cd-tabs cs-acctabs"><button type="button" data-tab="cash">النقدية <kbd dir="ltr">F2</kbd></button><button type="button" data-tab="bank">البنوك <kbd dir="ltr">F4</kbd></button></div>' +
-      '<div class="cd-gridwrap cs-accgrid"><table class="cd-grid cs-grid"><thead><tr><th>الكود</th><th>اسم الحساب</th><th class="num">الرصيد</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="cd-tabs cs-acctabs"><button type="button" data-tab="cash">النقدية <kbd dir="ltr">F2</kbd></button>' +
+        '<button type="button" data-tab="chq">الشيكات <kbd dir="ltr">F3</kbd></button><button type="button" data-tab="bank">البنوك <kbd dir="ltr">F4</kbd></button></div>' +
+      (mode ? '<div class="cs-chqf hidden"><div class="fl-row">' +
+          '<label class="sa-f"><span>رقم الشيك</span><input data-cq="no" dir="ltr" maxlength="30" autocomplete="off" value="' + esc(was ? was.no : '') + '"></label>' +
+          '<label class="sa-f"><span>تاريخ الاستحقاق</span><input data-cq="due" type="date" value="' + esc(was ? was.due : '') + '"></label></div>' +
+          (mode === 'in' ? '<div class="sa-f"><span>البنك المسحوب عليه الشيك</span><div class="it-pickrow"><output data-cq="bankname" dir="auto">' + esc(bank.name || '—') + '</output>' +
+            '<button type="button" class="it-btn it-soft" data-cq="bank" title="اختيار البنك المسحوب عليه الشيك" aria-label="اختيار البنك المسحوب عليه الشيك">..</button></div></div>' : '') +
+          '<p class="cs-sub">' + (mode === 'out' ? 'يتصرف من حساب البنك اللي تحت' : 'يتودع في حساب البنك اللي تحت') + ': والخزنة بتتحرك يوم الصرف بس</p></div>'
+        : '<p class="cs-chqf cs-sub ag-err hidden">' + esc(btn.getAttribute('data-nochq') || 'الشيك بيتكتب من «تصفية مشتريات» (لمورد) أو «تصفية مبيعات أجلة» (من عميل)') + '</p>') +
+      '<div class="cd-gridwrap cs-accgrid"><table class="cd-grid cs-grid"><thead><tr><th>الكود</th><th>اسم الحساب</th><th class="num">الرصيد</th><th class="num cs-chqcol">تحت الصرف</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts"><button type="button" class="it-btn" data-ok>اختيار <kbd>Enter</kbd></button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     p.back = btn;
     const draw = () => {
       Array.prototype.forEach.call(p.w.querySelectorAll('[data-tab]'), (b) => b.classList.toggle('on', b.getAttribute('data-tab') === tab));
+      const f = p.q('.cs-chqf');
+      f.classList.toggle('hidden', tab !== 'chq');
+      p.w.classList.toggle('cs-chqtab', tab !== 'cash');
+      const off = tab === 'chq' && !mode;
+      p.q('.cs-accgrid').classList.toggle('hidden', off);
+      p.q('[data-ok]').disabled = off;
       const r = rows();
       at = Math.max(0, Math.min(at, r.length - 1));
       p.q('tbody').innerHTML = r.length ? r.map((a, i) => '<tr data-i="' + i + '"' + (i === at ? ' class="sel"' : '') + '><td dir="ltr">' + esc(a.code || '') + '</td>' +
-        '<td dir="auto">' + esc(a.name) + '</td><td class="num">' + mon(a.balance) + '</td></tr>').join('')
-        : '<tr><td colspan="3" class="ag-muted">' + (tab === 'bank' ? 'مفيش بنوك: اعملها من «حسابات الأموال»' : 'مفيش حسابات نقدية') + '</td></tr>';
+        '<td dir="auto">' + esc(a.name) + '</td><td class="num">' + mon(a.balance) + '</td>' +
+        '<td class="num cs-chqcol">' + (Number(a.cheques) ? mon(a.cheques) : '') + '</td></tr>').join('')
+        : '<tr><td colspan="4" class="ag-muted">' + (tab !== 'cash' ? 'مفيش بنوك: اعملها من «حسابات الأموال»' : 'مفيش حسابات نقدية') + '</td></tr>';
       const on = p.q('tr.sel');
       if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
+    const cq = (k) => p.q('[data-cq="' + k + '"]');
     const take = (byKey) => {
       const a = rows()[at];
+      if (tab === 'chq') {
+        if (!mode) return;
+        const no = ascii(cq('no').value).trim(), due = cq('due').value;
+        if (!no) { p.err('ادخل رقم الشيك'); cq('no').focus(); return; }
+        if (!due) { p.err('ادخل تاريخ استحقاق الشيك'); cq('due').focus(); return; }
+        if (mode === 'in' && !bank.id) { p.err('اختار البنك المسحوب عليه الشيك'); cq('bank').focus(); return; }
+        if (!a) { p.err('مفيش بنوك: اعملها من «حسابات الأموال»'); return; }
+        p.back = null;
+        close(p);
+        setAcc(btn.id, a.id);
+        const c = { no, due, bank_id: mode === 'in' ? bank.id : null, bank: mode === 'in' ? bank.name : '' };
+        btn.dataset.chq = JSON.stringify(c);
+        const n = $q('#' + btn.id + 'Name');
+        if (n) n.textContent = chqLine(c, a.name);
+        btn.dispatchEvent(new Event('change', { bubbles: true }));
+        btn.focus();
+        if (byKey && keyFor) keyFor({ key: 'Enter', target: btn });
+        return;
+      }
       if (!a) return;
       p.back = null;
       close(p);
@@ -194,10 +241,19 @@
       btn.focus();
       if (byKey && keyFor) keyFor({ key: 'Enter', target: btn });   // بالكيبورد: يروح للخانة اللي بعده زي Enter في باقي الخانات
     };
-    const go = (t) => { tab = t; at = 0; draw(); };
+    const go = (t) => {
+      const was2 = tab;
+      tab = t; p.err('');
+      if ((was2 === 'cash') !== (t === 'cash')) at = 0;   // زي قبل كده: التبويب التاني من أوله
+      draw();
+      if (t === 'chq' && mode) { const x = cq('no'); x.focus(); x.select(); } else p.q('[data-ok]').focus();
+    };
+    p.w.addEventListener('input', () => p.err(''));
+    const pickB = () => pickChequeBank(bank.id, (b) => { bank.id = b.id; bank.name = b.name; cq('bankname').textContent = b.name; p.err(''); p.q('[data-ok]').focus(); }, cq('bank'));
     p.w.addEventListener('click', (e) => {
       const t = e.target.closest('[data-tab]');
-      if (t) { go(t.getAttribute('data-tab')); p.q('[data-ok]').focus(); return; }
+      if (t) { go(t.getAttribute('data-tab')); return; }
+      if (e.target.closest('[data-cq="bank"]')) { pickB(); return; }
       const r = e.target.closest('tr[data-i]');
       if (r) { at = Number(r.getAttribute('data-i')); draw(); }
       if (e.target.closest('[data-ok]')) take(e.detail === 0);   // detail 0 = Enter على الزرار
@@ -205,14 +261,91 @@
     p.w.addEventListener('dblclick', (e) => { const r = e.target.closest('tr[data-i]'); if (r) { at = Number(r.getAttribute('data-i')); take(false); } });
     p.key = (e) => {
       if (e.key === 'F2') { go('cash'); return true; }
+      if (e.key === 'F3') { go('chq'); return true; }
       if (e.key === 'F4') { go('bank'); return true; }
+      const inBox = e.target.matches && e.target.matches('input');
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (step) { const n = rows().length; if (n) { at = Math.max(0, Math.min(n - 1, at + step)); draw(); } return true; }
-      if (e.key === 'Enter') { take(true); return true; }
+      if (step && !(inBox && e.target.type === 'date')) { const n = rows().length; if (n) { at = Math.max(0, Math.min(n - 1, at + step)); draw(); } return true; }
+      if (e.key === 'Enter') {
+        if (e.target === cq('no')) { cq('due').focus(); return true; }
+        if (e.target === cq('due') && mode === 'in' && !bank.id) { pickB(); return true; }
+        if (e.target === cq('bank')) { pickB(); return true; }
+        take(true); return true;
+      }
       return false;
     };
     draw();
-    p.q('[data-ok]').focus();
+    if (tab === 'chq' && mode) cq('no').focus(); else p.q('[data-ok]').focus();
+  }
+
+  // «اختيار البنك المسحوب عليه الشيك» (فارما فلاي IncomingChecksBanks): اضافة / تعديل / حذف، وEnter بياخد البنك
+  function pickChequeBank(cur, onPick, back) {
+    const st = { list: [], at: 0 };
+    const p = popup('chqbank', 'اختيار البنك المسحوب عليه الشيك',
+      '<div class="cd-gridwrap cs-accgrid"><table class="cd-grid cs-grid"><thead><tr><th>الاسم</th><th class="num">شيكات</th></tr></thead><tbody><tr><td colspan="2" class="ag-muted">بيحمّل…</td></tr></tbody></table></div>' +
+      '<p class="sa-err ag-err" role="alert"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-b="ok">اختيار <kbd>Enter</kbd></button><button type="button" class="it-btn it-soft" data-b="add">اضافة</button>' +
+        '<button type="button" class="it-btn it-soft" data-b="edit">تعديل</button><button type="button" class="it-btn it-soft" data-b="del">حذف</button>' +
+        '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    p.back = back;
+    const draw = () => {
+      st.at = Math.max(0, Math.min(st.at, st.list.length - 1));
+      p.q('tbody').innerHTML = st.list.length ? st.list.map((b, i) => '<tr data-i="' + i + '"' + (i === st.at ? ' class="sel"' : '') + '><td dir="auto">' + esc(b.name) + '</td>' +
+        '<td class="num" dir="ltr">' + (Number(b.n) || '') + '</td></tr>').join('') : '<tr><td colspan="2" class="ag-muted">مفيش بنوك: دوس «اضافة»</td></tr>';
+      const on = p.q('tr.sel');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    };
+    const load = (focusId) => rpc('cheque_banks_list').then((r) => {
+      if (pops.indexOf(p) < 0) return;
+      st.list = r || [];
+      const i = st.list.findIndex((b) => String(b.id) === String(focusId != null ? focusId : cur));
+      if (i >= 0) st.at = i;
+      draw();
+    }).catch((e) => p.err(e.message));
+    const name = (title, label, now, done) => {
+      const w = popup('chqbankname', title, '<label class="sa-f"><span>' + label + '</span><input data-n dir="auto" maxlength="60" autocomplete="off" value="' + esc(now || '') + '"></label>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      w.back = p.q('[data-b="ok"]');   // بعد الحفظ: Enter بياخد البنك اللي اتعلّم
+      const box = w.q('[data-n]');
+      const ok = () => {
+        const v = box.value.trim();
+        if (v.length < 2) { w.err(label); box.focus(); return; }
+        done(v).then(() => close(w)).catch((e) => { w.err(e.message); box.focus(); });
+      };
+      w.q('[data-ok]').onclick = ok;
+      w.key = (e) => { if (e.key === 'Enter' && e.target === box) { ok(); return true; } return false; };
+      box.focus(); box.select();
+    };
+    const act = {
+      ok() { const b = st.list[st.at]; if (!b) return; p.back = null; close(p); onPick(b); },
+      add() { name('بنك جديد', 'ادخل اسم البنك', '', (v) => rpc('cheque_bank_save', { p: { name: v } }).then((r) => load(r.id))); },
+      edit() {
+        const b = st.list[st.at];
+        if (!b) return;
+        name('تعديل البنك', 'قم بادخال الاسم المعدل للحساب', b.name, (v) => rpc('cheque_bank_save', { p: { id: b.id, name: v } }).then((r) => load(r.id)));
+      },
+      del() {
+        const b = st.list[st.at];
+        if (!b) return;
+        ask('هل تريد حذف البنك: ' + b.name, () => rpc('cheque_bank_delete', { p_id: b.id }).then(() => load()).catch((e) => p.err(e.message)));
+      }
+    };
+    p.w.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-b]');
+      if (b) { act[b.getAttribute('data-b')](); return; }
+      const r = e.target.closest('tr[data-i]');
+      if (r) { st.at = Number(r.getAttribute('data-i')); draw(); if (e.detail > 1) act.ok(); }
+    });
+    p.key = (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) { st.at += step; draw(); return true; }
+      if (e.key === 'Insert') { act.add(); return true; }
+      if (e.key === 'Delete') { act.del(); return true; }
+      if (e.key === 'Enter') { act.ok(); return true; }
+      return false;
+    };
+    p.q('[data-b="ok"]').focus();
+    load();
   }
 
   // الجنب زي فارما فلاي: القيمة، الخصم، القيمة بعد الخصم، رصيد بالحساب، المدفوع، وحفظ / خروج
@@ -537,7 +670,7 @@
           '<table class="cd-grid cs-grid"><tbody></tbody></table></div></div>' +
           '<button type="button" class="it-btn it-soft" data-act="moves">الحركة</button></div>' +
         '<label class="sa-f huge"><span>المبلغ</span><input id="cmAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        accBox('cmAcc', c.acc) +
+        accBox('cmAcc', c.acc, '', which === 'pay' ? 'الشيك للمورد بيتكتب من «تصفية مشتريات»' : 'استلام الشيك من «تصفية مبيعات أجلة» (شيك من عميل)') +
         '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cmNote', 'قول بيان الحركة') + '</div>' +
       '</div>' +
       '<p class="it-hint" id="cmHint"></p>' +
@@ -698,7 +831,7 @@
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="cpAll"> الكل <kbd>/</kbd></label>' +
           '<span>القيمة الغير المسددة <b id="cpOpen" dir="ltr">0.00</b></span><span>المختار <b id="cpN" dir="ltr">0</b></span></div>' +
         '<div class="cs-fields">' +
-          accBox('cpAcc', 'تخصم من حساب') +
+          accBox('cpAcc', 'تخصم من حساب', 'out') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
@@ -848,21 +981,24 @@
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع أو الخصم، أو علّم «سدد» على الفواتير', true); $q('#cpPaid').focus(); return; }
       if (paid && !acc) { flash('اختار الحساب', true); return; }
+      const chq = chqOf('cpAcc');
+      if (chq && !paid) { flash('اكتب قيمة الشيك في «المدفوع»', true); $q('#cpPaid').focus(); return; }
       // زي فارما فلاي: الفواتير اللي اتعلّمت لازم المدفوع والخصم يغطوها
       const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.total || 0), 0));
       if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(owedSel) + ')', true); $q('#cpPaid').focus(); return; }
-      ask('تصفية «' + s.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»' : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
+      ask('تصفية «' + s.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' بـ ' + money(paid) + ' من «' + accName(acc) + '» يستحق ' + dmy(chq.due)
+        : 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => {
         st.busy = true;
         rpc('pay_supplier', { p: { supplier_id: s.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#cpReceipt').value.trim(),
-          note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle } }).then((r) => {
+          note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due } : undefined } }).then((r) => {
           st.busy = false;
           if (kindNow() !== 'cash-supplier') return;
           st.uuid = uuid();
-          flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
+          flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = '';
-          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', acc); }).then(() => loadSup(s)).catch(() => {});
+          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', chq ? safeId() : acc); }).then(() => loadSup(s)).catch(() => {});
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
@@ -917,7 +1053,7 @@
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
           '<span>القيمة الغير المسددة <b id="ccOpen" dir="ltr">0.00</b></span><span>المختار <b id="ccN" dir="ltr">0</b></span></div>' +
         '<div class="cs-fields">' +
-          (big ? accBox('ccAcc', 'تضاف الى حساب') : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
+          (big ? accBox('ccAcc', 'تضاف الى حساب', 'in') : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
           '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
@@ -1037,25 +1173,28 @@
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع، أو علّم الفواتير اللي اتحصلت', true); $q('#ccPaid').focus(); return; }
       if (paid && !acc) { flash(big ? 'اختار الحساب' : 'مفيش درج للكاش يدخل فيه', true); return; }
+      const chq = big ? chqOf('ccAcc') : null;
+      if (chq && !paid) { flash('اكتب قيمة الشيك في «المدفوع»', true); $q('#ccPaid').focus(); return; }
       // زي فارما فلاي: البونات اللي اتعلّمت لازم المدفوع والخصم يغطوها
       const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.rest || 0), 0));
       if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية البونات التى تم اختيارها (' + money(owedSel) + ')', true); $q('#ccPaid').focus(); return; }
       const go = () => {
         st.busy = true;
         rpc('collect_customer', { p: { customer_id: c.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#ccReceipt').value.trim() || null,
-          note: $q('#ccNote').value.trim() || null, client_uuid: st.uuid, settle } }).then((r) => {
+          note: $q('#ccNote').value.trim() || null, client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due, bank_id: chq.bank_id } : undefined } }).then((r) => {
           st.busy = false;
           if (kindNow() !== 'cash-collect') return;
           st.uuid = uuid();
-          flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' : '') + (disc ? ' · خصم ' + money(disc) : '') +
+          flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
-          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', acc); }) : Promise.resolve())
+          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }) : Promise.resolve())
             .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
       };
       const owed = st.rows.reduce((s, r) => s + Number(r.rest || 0), 0);
-      const prompt = 'متأكد من أنهاء هذه العملية؟ تصفية «' + c.name + '»: ' + (paid ? 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
+      const prompt = 'متأكد من أنهاء هذه العملية؟ تصفية «' + c.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' (' + chq.bank + ') بـ ' + money(paid) + ' يتودع في «' + accName(acc) + '» يستحق ' + dmy(chq.due)
+        : 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '')) : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم متحصّلة' : '') + '؟';
       if (paid + disc > r2(owed) && r2(owed) > 0) ask('المدفوع أكبر من القيمة الغير المسددة (' + money(owed) + '): الزيادة هتبقى رصيد له. ' + prompt, go); else ask(prompt, go);
     };
@@ -1175,9 +1314,9 @@
     const st = { uuid: uuid(), busy: false };
     const body = shell('تحويل نقدية بين الحسابات', 'cash-transfer',
       '<div class="cs-fields cs-one">' +
-        accBox('ctFrom', 'تخصم من حساب') +
+        accBox('ctFrom', 'تخصم من حساب', '', 'البرنامج لا يسمح بتحويل شيكات') +
         '<label class="sa-f huge"><span>القيمة</span><input id="ctAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-        accBox('ctTo', 'تضاف الى حساب') +
+        accBox('ctTo', 'تضاف الى حساب', '', 'البرنامج لا يسمح بتحويل شيكات') +
       '</div>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>' +
@@ -1362,18 +1501,136 @@
         '<label class="it-f"><span>سنة</span><select id="chkY">' + years.map((y) => '<option value="' + y + '">' + y + '</option>').join('') + '</select></label></div>' +
       '<h3 class="cs-h" id="chkTitle"></h3>' +
       '<div class="cs-cal" id="chkCal"></div>' +
-      '<p class="cs-sub">المجموع: <b dir="ltr" id="chkSum">0.00</b> · مفيش شيكات متسجلة (الدفع والتحصيل في أجزا كاش أو تحويل بين الحسابات)</p>' +
+      '<p class="cs-sub">المجموع: <b dir="ltr" id="chkSum">0.00</b> <span id="chkSplit"></span></p>' +
+      '<p class="it-hint">دوس على اليوم عشان تشوف شيكاته («الشيكات»). الشيك بيتكتب من «تصفية مشتريات» (لمورد) و«تصفية مبيعات أجلة» (من عميل) بـ [F3] الشيكات</p>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
+    st.days = {};
+    st.sum = { total: 0, n: 0, out: 0, in: 0 };
+    const key = (d) => st.y + '-' + pad(st.m + 1) + '-' + pad(d);
     const draw = () => {
       const first = new Date(st.y, st.m, 1), days = new Date(st.y, st.m + 1, 0).getDate(), lead = (first.getDay() + 1) % 7;   // السبت أول الأسبوع
       const isNow = (d) => st.y === now.getFullYear() && st.m === now.getMonth() && d === now.getDate();
       let cells = WEEK.map((w) => '<b class="cs-calh">' + w + '</b>').join('');
       for (let i = 0; i < lead; i++) cells += '<span class="cs-day off"></span>';
-      for (let d = 1; d <= days; d++) cells += '<span class="cs-day' + (isNow(d) ? ' now' : '') + '"><i dir="ltr">' + d + '</i><small dir="ltr">0.00</small></span>';
+      for (let d = 1; d <= days; d++) {
+        const x = st.days[key(d)];
+        cells += x ? '<button type="button" class="cs-day has' + (isNow(d) ? ' now' : '') + (Number(x.pending) ? ' pend' : '') + '" data-day="' + key(d) + '" aria-label="شيكات يوم ' + d + '">' +
+            '<i dir="ltr">' + d + '</i><em>' + x.n + ' شيك</em><small dir="ltr">' + money(x.total) + '</small></button>'
+          : '<span class="cs-day' + (isNow(d) ? ' now' : '') + '"><i dir="ltr">' + d + '</i><small dir="ltr">0.00</small></span>';
+      }
       $q('#chkCal').innerHTML = cells;
       $q('#chkTitle').textContent = MONTHS[st.m] + ' ' + st.y;
-      $q('#chkSum').textContent = money(0);
+      $q('#chkSum').textContent = money(st.sum.total);
+      $q('#chkSplit').textContent = st.sum.n ? '· ' + st.sum.n + ' شيك (لموردين ' + money(st.sum.out) + ' · من عملاء ' + money(st.sum.in) + ')' : '· مفيش شيكات الشهر ده';
+    };
+    const load = () => rpc('cheques_month', { p: { y: st.y, m: st.m + 1 } }).then((r) => {
+      if (kindNow() !== 'cash-checks') return;
+      st.days = {};
+      ((r && r.days) || []).forEach((x) => { st.days[String(x.day).slice(0, 10)] = x; });
+      st.sum = { total: (r && r.total) || 0, n: (r && r.n) || 0, out: (r && r.out) || 0, in: (r && r.in) || 0 };
+      draw();
+    }).catch(fail);
+    // «الشيكات» (ChecksPerDay): شيكات اليوم، و«تعديل بيانات الشيك» / «اتصرف» / «الغاء الشيك»
+    const STATUS = { pending: 'لسه', collected: 'اتصرف', cancelled: 'اتلغى' };
+    const dayList = (day, back) => {
+      const s2 = { rows: [], at: 0 };
+      const p = popup('chqday', 'الشيكات: ' + dmy(day), '<div class="cd-rwrap cs-chqday"><table class="cd-rtable"><thead><tr><th>م</th><th>رقم الشيك</th><th>النوع</th><th>الاسم</th>' +
+          '<th class="num">القيمة</th><th>البنك</th><th>الحساب</th><th>الحالة</th><th>البيان</th></tr></thead><tbody></tbody></table></div>' +
+        '<p class="sa-err ag-err" role="alert"></p>' +
+        '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-d="edit">تعديل بيانات الشيك</button><button type="button" class="it-btn it-soft" data-d="collect">اتصرف</button>' +
+          '<button type="button" class="it-btn it-soft" data-d="cancel">الغاء الشيك</button><button type="button" class="it-btn it-soft" data-d="print">طباعة</button>' +
+          '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      p.back = back;
+      const cur = () => s2.rows[s2.at];
+      const drawD = () => {
+        s2.at = Math.max(0, Math.min(s2.at, s2.rows.length - 1));
+        p.q('tbody').innerHTML = s2.rows.length ? s2.rows.map((x, i) => '<tr data-i="' + i + '" class="' + (i === s2.at ? 'sel ' : '') + 'st-' + x.status + '"><td dir="ltr">' + (i + 1) + '</td>' +
+          '<td dir="ltr">' + esc(x.cheque_no) + '</td><td>' + (x.direction === 'out' ? 'لمورد' : 'من عميل') + '</td><td dir="auto">' + esc(x.party || '') + '</td>' +
+          '<td class="num">' + money(x.amount) + '</td><td dir="auto">' + esc(x.bank || '') + '</td><td dir="auto">' + esc(x.account || '') + '</td>' +
+          '<td>' + (STATUS[x.status] || x.status) + (x.status === 'collected' && x.collected_at ? ' <small dir="ltr">' + esc(dayOf(x.collected_at)) + '</small>' : '') + '</td>' +
+          '<td dir="auto">' + esc(x.note || '') + '</td></tr>').join('') : '<tr><td colspan="9" class="ag-muted">مفيش شيكات اليوم ده</td></tr>';
+        const x = cur();
+        p.q('[data-d="edit"]').disabled = !x || x.status === 'cancelled';
+        p.q('[data-d="collect"]').disabled = !x || x.status !== 'pending';
+        p.q('[data-d="cancel"]').disabled = !x || x.status !== 'pending';
+      };
+      const loadD = () => rpc('cheques_day', { p: { day } }).then((r) => { if (pops.indexOf(p) < 0) return; s2.rows = (r && r.rows) || []; drawD(); }).catch((e) => p.err(e.message));
+      const after = (x, msg) => { p.err(''); flash(msg); loadD(); load(); loadAccounts().catch(() => {}); return x; };
+      const act = {
+        edit() { const x = cur(); if (x && x.status !== 'cancelled') editCheque(x, p.q('[data-d="edit"]'), (y) => after(y, 'اتحفظت بيانات الشيك رقم ' + y.cheque_no)); },
+        collect() {
+          const x = cur();
+          if (!x || x.status !== 'pending') return;
+          ask('الشيك رقم ' + x.cheque_no + ' بـ ' + money(x.amount) + ' اتصرف؟ ' + (x.direction === 'out' ? 'هيتخصم من «' : 'هيتضاف لـ «') + x.account + '»',
+            () => rpc('cheque_collect', { p_id: x.id }).then((y) => after(y, 'الشيك رقم ' + x.cheque_no + ' اتصرف')).catch((e) => p.err(e.message)));
+        },
+        cancel() {
+          const x = cur();
+          if (!x || x.status !== 'pending') return;
+          ask('الغاء الشيك رقم ' + x.cheque_no + ' (اترفض أو اترجع)؟ ' + money(x.amount) + ' هترجع على «' + (x.party || '') + '» في كشف حسابه',
+            () => rpc('cheque_cancel', { p_id: x.id }).then((y) => after(y, 'الشيك رقم ' + x.cheque_no + ' اتلغى ورجع على «' + (x.party || '') + '»')).catch((e) => p.err(e.message)));
+        },
+        print() { printEl(p.w); }
+      };
+      p.w.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-d]');
+        if (b) { act[b.getAttribute('data-d')](); return; }
+        const r = e.target.closest('tr[data-i]');
+        if (r) { s2.at = Number(r.getAttribute('data-i')); drawD(); if (e.detail > 1) act.edit(); }
+      });
+      p.key = (e) => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+        if (step) { s2.at += step; drawD(); return true; }
+        if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { act.edit(); return true; }
+        return false;
+      };
+      p.q('[data-close]').focus();
+      loadD();
+    };
+    // «تعديل بيانات الشيك» (CheckData): القيمة، الاستحقاق، الرقم، المستفيد (والبنك لشيك العميل، والبيان)
+    const editCheque = (x, back, done) => {
+      const out = x.direction === 'out', paid = x.status === 'collected';
+      const ed = { party: { id: x.party_id, name: x.party }, bank: { id: x.bank_id, name: x.bank } };
+      const p = popup('chqedit', 'تعديل بيانات الشيك',
+        '<div class="fl-row"><label class="sa-f"><span>القيمة</span><input data-e="amount" inputmode="decimal" dir="ltr" autocomplete="off" value="' + Number(x.amount).toFixed(2) + '"' + (paid ? ' disabled' : '') + '></label>' +
+          '<label class="sa-f"><span>تاريخ الاستحقاق</span><input data-e="due" type="date" value="' + esc(String(x.due).slice(0, 10)) + '"></label></div>' +
+        '<label class="sa-f"><span>رقم الشيك</span><input data-e="no" dir="ltr" maxlength="30" autocomplete="off" value="' + esc(x.cheque_no) + '"></label>' +
+        '<div class="mic-row"><label class="sa-f"><span>' + (out ? 'المستفيد (المورد)' : 'العميل') + '</span><input data-e="party" dir="auto" autocomplete="off" value="' + esc(x.party || '') + '"' +
+          (paid ? ' disabled' : '') + '></label></div><div class="sa-hits hidden" data-e="hits"></div>' +
+        (out ? '' : '<div class="sa-f"><span>البنك المسحوب عليه الشيك</span><div class="it-pickrow"><output data-e="bankname" dir="auto">' + esc(x.bank || '—') + '</output>' +
+          '<button type="button" class="it-btn it-soft" data-e="bank" aria-label="اختيار البنك المسحوب عليه الشيك">..</button></div></div>') +
+        '<div class="mic-row"><label class="sa-f"><span>البيان</span><input data-e="note" dir="auto" maxlength="300" autocomplete="off" value="' + esc(x.note || '') + '"></label>' + M.dictate('.sa-pop input[data-e="note"]', 'قول البيان') + '</div>' +
+        (paid ? '<p class="cs-sub">الشيك اتصرف: القيمة والمستفيد مايتغيروش</p>' : '<p class="cs-sub">فرق القيمة أو تغيير المستفيد بيتسجل في كشف الحساب</p>') +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      p.back = back;
+      const E = (k) => p.q('[data-e="' + k + '"]');
+      const pk = picker(E('party'), E('hits'), out ? findSuppliers : findCustomers, (y) => '<span dir="auto">' + esc(y.name) + '</span><small dir="ltr">' + esc(y.legacy_id || y.id) + '</small>',
+        (y) => { ed.party = { id: y.id, name: y.name }; E('party').value = y.name; E('note').focus(); });
+      const save = () => {
+        const a = amount(E('amount').value), no = ascii(E('no').value).trim(), due = E('due').value;
+        if (a === null || isNaN(a) || a <= 0) { p.err('قيمة الشيك لازم تكون أكبر من صفر'); E('amount').focus(); return; }
+        if (!due) { p.err('ادخل تاريخ استحقاق الشيك'); E('due').focus(); return; }
+        if (!no) { p.err('ادخل رقم الشيك'); E('no').focus(); return; }
+        if (E('party').value.trim() !== ed.party.name) { p.err(out ? 'اختار المورد من القايمة' : 'اختار العميل من القايمة'); E('party').focus(); return; }
+        rpc('cheque_update', { p: { id: x.id, amount: a, due, cheque_no: no, party_id: ed.party.id, bank_id: out ? null : ed.bank.id, note: E('note').value.trim() } })
+          .then((y) => { close(p); done(y); }).catch((e) => p.err(e.message));
+      };
+      p.w.addEventListener('click', (e) => {
+        if (e.target.closest('[data-ok]')) save();
+        else if (e.target.closest('[data-e="bank"]')) pickChequeBank(ed.bank.id, (b) => { ed.bank = { id: b.id, name: b.name }; E('bankname').textContent = b.name; }, E('bank'));
+      });
+      p.key = (e) => {
+        if (pk.key(e)) return true;
+        if (e.key === 'Enter' && e.target.matches && e.target.matches('input')) {
+          const order = ['amount', 'due', 'no', 'party', 'note'].map(E).filter((y) => y && !y.disabled);
+          const i = order.indexOf(e.target);
+          if (i >= 0 && i < order.length - 1) order[i + 1].focus(); else save();
+          return true;
+        }
+        return false;
+      };
+      const f = paid ? E('due') : E('amount'); f.focus(); if (f.select) f.select();
     };
     $q('#chkM').value = String(st.m);
     $q('#chkY').value = String(st.y);
@@ -1381,10 +1638,18 @@
       if (e.target.id === 'chkM') st.m = Number(e.target.value);
       else if (e.target.id === 'chkY') st.y = Number(e.target.value);
       else return;
-      draw();
+      st.days = {}; st.sum = { total: 0, n: 0, out: 0, in: 0 };
+      draw(); load();
     });
-    body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="print"]'); if (b && !e.target.closest('.sa-pop')) printEl($q('.cs')); });
+    body.addEventListener('click', (e) => {
+      if (e.target.closest('.sa-pop')) return;
+      const b = e.target.closest('[data-act="print"]');
+      if (b) { printEl($q('.cs')); return; }
+      const d = e.target.closest('[data-day]');
+      if (d) dayList(d.getAttribute('data-day'), d);
+    });
     draw();
+    load();
     $q('#chkM').focus();
   }
 
