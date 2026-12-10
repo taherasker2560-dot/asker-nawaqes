@@ -372,6 +372,14 @@
   }
   // «الخروج» (Ctrl+Q) زي شباك فارما فلاي «الخروج من فلاى»: رجــوع / خروج / نسخة احتياطية كاملة قبل الخروج (للي مسموحله بالنسخ).
   // «نسخة + اغلاق الويندوز» مش هنا: البرنامج في المتصفح مايقفلش الجهاز. Esc = رجوع، والأسهم بين الأزرار.
+  // «محاولة تعديل الأرصدة السالبة آليا» عند الخروج زي فارما فلاي (NegativeItemsAdjustmentOnExit): تواريخ الصلاحية اللي رصيدها سالب
+  // بتبقى صفر والنقص من آخر تاريخ للصنف في نفس المخزن. أي غلط أو تأخير (أكتر من 4 ثواني) مايوقفش الخروج
+  function negFixOnExit() {
+    return Promise.race([
+      call('/rpc/fix_negative_batches', { method: 'POST', body: {} }).catch(function () {}),
+      new Promise(function (ok) { setTimeout(ok, 4000); })
+    ]);
+  }
   function openExit() {
     if (document.querySelector('.ag-exit')) return;
     closeMenus();
@@ -391,10 +399,13 @@
       if (!b || b.disabled) return;
       var x = b.getAttribute('data-x');
       if (x === 'back') { done(); return; }
-      if (x === 'out') { sh.remove(); logout(''); return; }
       btns.forEach(function (o) { o.disabled = true; });
-      msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'بيطلب النسخة الاحتياطية…';
-      call('/rpc/request_refresh', { method: 'POST', body: { p_kind: 'backup' } }).then(function () {
+      msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'بيظبط الأرصدة السالبة…';
+      if (x === 'out') { negFixOnExit().then(function () { sh.remove(); logout(''); }); return; }
+      negFixOnExit().then(function () {
+        msg.textContent = 'بيطلب النسخة الاحتياطية…';
+        return call('/rpc/request_refresh', { method: 'POST', body: { p_kind: 'backup' } });
+      }).then(function () {
         sh.remove(); logout('اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين');
       }).catch(function (er) {
         btns.forEach(function (o) { o.disabled = false; });
