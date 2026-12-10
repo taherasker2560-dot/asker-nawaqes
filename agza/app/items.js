@@ -451,7 +451,7 @@
           '<button type="button" class="it-btn" data-c="avgfix"' + (c.id ? '' : ' disabled') + '>تعديل متوسط التكلفة بناءا على المشتريات</button></div>' +
         '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
-      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><p class="ag-muted">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
+      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><div id="itOffers"></div><p class="ag-muted it-note">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -587,6 +587,82 @@
     var c = st.card; c.tab = i;
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-tab'), function (b, k) { b.classList.toggle('on', k === i); });
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-pane'), function (p, k) { p.hidden = k !== i; });
+    if (i === 4) loadOffers();
+  }
+  // ------------------------------------------------------------------ عروض الصنف (تاب «أخرى») زي فارما فلاي
+  // القايمة: العروض اللي عليها الصنف (نسبة الخصم، من، الى، الحالة، «المستخدم:»)، و«عروض خصم سعر» (ItemsPriceDiscount) = عرض بصنف واحد بنسبة
+  // من تاريخ لتاريخ، و× «متأكد من حذف هذا العرض؟» (عرض الصنف لوحده بيقف، وعرض فيه أصناف تانية الصنف بس بيخرج منه). للمالك والمدير
+  var OF_STATE = { running: 'شغال', soon: 'لسه هيبدأ', ended: 'خلص', stopped: 'اتوقف' };
+  function canOffer() { var r = (ui.session && ui.session.role) || ''; return r === 'owner' || r === 'manager'; }
+  function uid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var h = ''; for (var i = 0; i < 32; i++) h += Math.floor(Math.random() * 16).toString(16);
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20);
+  }
+  function loadOffers() {
+    var c = st.card, box = c && c.wrap.querySelector('#itOffers');
+    if (!box) return;
+    var head = '<div class="it-ofhead"><b>عروض الصنف</b><button type="button" class="it-btn it-soft" data-c="offernew"' + (c.id && canOffer() ? '' : ' disabled') + '>عروض خصم سعر</button></div>';
+    if (!c.id) { box.innerHTML = head + '<p class="ag-muted">احفظ الصنف الأول (F10) وبعدين اعمل له عرض</p>'; return; }
+    if (!canOffer()) { box.innerHTML = head + '<p class="ag-muted">يجب ان تكون مشرف لتتمكن من استخدام هذه الخاصية</p>'; return; }
+    if (!box.querySelector('table')) box.innerHTML = head + '<p class="ag-muted">بيحمّل…</p>';
+    ui.call('/rpc/item_offers', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (rows) {
+      if (st.card !== c) return;
+      c.offers = rows || [];
+      var when = function (t) { return esc(String(t || '').replace('T', ' ')); };
+      box.innerHTML = head + (c.offers.length ? '<div class="it-ofgrid"><table class="ag-table"><thead><tr><th>بيان العرض</th><th>نسبة الخصم</th><th>من</th><th>الى</th><th>الحالة</th><th>المستخدم</th><th></th></tr></thead><tbody>' +
+        c.offers.map(function (o, i) {
+          var live = o.state === 'running' || o.state === 'soon';
+          return '<tr><td dir="auto">' + esc(o.name) + (Number(o.items) > 1 ? ' <small class="ag-muted">· ' + esc(o.items) + ' صنف</small>' : '') + '</td><td dir="ltr">' + esc(Number(o.pct)) + '%</td><td dir="ltr">' + when(o.from) + '</td><td dir="ltr">' + when(o.to) + '</td>' +
+            '<td><span class="of-st of-' + esc(o.state) + '">' + esc(OF_STATE[o.state] || o.state) + '</span></td><td dir="auto">' + esc(o.user || '') + '</td>' +
+            '<td>' + (live ? '<button type="button" class="ag-close" data-ofdrop="' + i + '" aria-label="حذف العرض">×</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش عروض على الصنف ده</p>');
+    }).catch(function (e) { if (st.card === c) box.innerHTML = head + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
+  }
+  function dropOffer(i) {
+    var c = st.card, o = c && c.offers && c.offers[i];
+    if (!o) return;
+    askCard('متأكد من حذف هذا العرض؟' + (Number(o.items) > 1 ? ' (العرض «' + o.name + '» فيه ' + o.items + ' صنف: الصنف ده بس هيخرج منه)' : ''), function () {
+      ui.call('/rpc/item_offer_drop', { method: 'POST', body: { p: { offer_id: o.id, item_id: Number(c.id) } } }).then(function (r) {
+        if (st.card !== c) return;
+        cmsg(r && r.stopped ? 'العرض «' + o.name + '» اتوقف' : 'الصنف خرج من العرض «' + o.name + '»');
+        loadOffers();
+      }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+    });
+  }
+  // شباك «عروض خصم سعر» زي فارما فلاي: نسبة الخصم، من - تاريخ، الى - تاريخ (من أول اليوم لآخره). لمستنا: السعر بعد الخصم قدامك
+  function newOffer() {
+    var c = st.card; if (!c) return;
+    if (!c.id) { cmsg('احفظ الصنف الأول (F10)', true); return; }
+    if (!canOffer()) { cmsg('يجب ان تكون مشرف لتتمكن من استخدام هذه الخاصية', true); return; }
+    var price = parseNum(c.wrap.querySelector('[data-f="public_price"]').value), name = (c.orig && c.orig.name_en) || String(c.id), key = uid(), busy = false;
+    var day = function (n) { var d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    var sub = subWin('عروض خصم سعر', true);
+    sub.querySelector('.it-card > p.ag-muted').outerHTML = '<p class="ag-muted">' + esc(name) + (price > 0 ? ' · سعر البيع <b dir="ltr">' + money(price) + '</b>' : '') + '</p>' +
+      '<div class="it-row"><label class="it-f">نسبة الخصم %<input id="ioPct" class="it-num" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+      '<label class="it-f">من - تاريخ<input id="ioFrom" type="date" dir="ltr" value="' + day(0) + '"></label>' +
+      '<label class="it-f">الى - تاريخ<input id="ioTo" type="date" dir="ltr" value="' + day(7) + '"></label></div>' +
+      '<p class="it-ofafter">السعر بعد الخصم <b id="ioAfter" dir="ltr">—</b></p><p id="ioMsg" class="it-msg" role="status"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-io="save">حفظ</button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-io="exit">خروج</button></div>';
+    var q = function (s) { return sub.querySelector(s); };
+    var say = function (t, bad) { q('#ioMsg').textContent = t || ''; q('#ioMsg').className = 'it-msg' + (bad ? ' ag-err' : ''); };
+    var upd = function () { var p = parseNum(q('#ioPct').value); q('#ioAfter').textContent = price > 0 && p > 0 && p < 100 ? money(Math.round(price * (100 - p)) / 100) : '—'; };
+    var close = function () { if (sub.parentNode) sub.parentNode.removeChild(sub); };
+    var save = function () {
+      if (busy) return;
+      var p = parseNum(q('#ioPct').value), f = q('#ioFrom').value, t = q('#ioTo').value;
+      if (!(p > 0 && p < 100)) { say('نسبة الخصم من 0 لـ 100', true); q('#ioPct').focus(); return; }
+      if (!f || !t) { say('اكتب من تاريخ والى تاريخ', true); return; }
+      if (t < f) { say('الى تاريخ لازم يبقى بعد من تاريخ', true); return; }
+      p = Math.round(p * 100) / 100; busy = true; say('بيحفظ…');
+      ui.call('/rpc/save_offer', { method: 'POST', body: { p: { client_uuid: key, name: 'خصم سعر: ' + name, pct: p, from: f + 'T00:00', to: t + 'T23:59', items: [Number(c.id)] } } })
+        .then(function () { close(); if (st.card !== c) return; cmsg('اتعمل عرض ' + p + '% على الصنف'); loadOffers(); })
+        .catch(function (e) { busy = false; if (sub.parentNode) say(err(e), true); });
+    };
+    sub.addEventListener('input', upd);
+    sub.addEventListener('click', function (e) { var b = e.target.closest('[data-io]'); if (b) { if (b.getAttribute('data-io') === 'save') save(); else close(); } });
+    sub.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
+    q('#ioPct').focus();
   }
   function openCard(id, preset) {
     var win = ui.win(), wrap = document.createElement('div');
@@ -992,6 +1068,7 @@
   function onCardClick(e) {
     if (!st.card || !st.card.form) return;
     var t = e.target.closest('[data-tab]'); if (t) { showTab(Number(t.getAttribute('data-tab'))); return; }
+    var od = e.target.closest('[data-ofdrop]'); if (od) { dropOffer(Number(od.getAttribute('data-ofdrop'))); return; }
     var rm = e.target.closest('[data-rm]');
     if (rm) {
       var c = st.card, b = rm.getAttribute('data-rm');
@@ -1006,7 +1083,7 @@
     else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases(); else if (k === 'actives') actives();
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
-    else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix();
+    else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد

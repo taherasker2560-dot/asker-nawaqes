@@ -2704,3 +2704,43 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(ph.bill_costs('{"items": [794]}'), null, 'الكاشير لأ');
 reset role;
 rollback;
+
+-- الدفعة 93: عروض الصنف من كارته (فارما فلاي تاب «أخرى» و«عروض خصم سعر»): القايمة، و«متأكد من حذف هذا العرض؟»
+--   عرض الصنف لوحده بيقف، وعرض فيه أصناف تانية الصنف بس بيخرج منه. للمالك والمدير بس
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry)
+values (796, 'DEMO OFFER ONE', 1, 30, false), (797, 'DEMO OFFER TWO A', 1, 12, false), (798, 'DEMO OFFER TWO B', 1, 8, false);
+create temp table io_t as
+  select to_char(now() at time zone 'Africa/Cairo' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI') as f,
+         to_char(now() at time zone 'Africa/Cairo' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI') as t;
+grant select on io_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select (ph.save_offer(jsonb_build_object('name', 'خصم سعر: DEMO OFFER ONE', 'pct', 10, 'from', (select f from io_t), 'to', (select t from io_t),
+  'items', '[796]'::jsonb)) ->> 'id')::bigint as io1 \gset
+select (ph.save_offer(jsonb_build_object('name', 'عرض صنفين', 'pct', 5, 'from', (select f from io_t), 'to', (select t from io_t),
+  'items', '[797, 798]'::jsonb)) ->> 'id')::bigint as io2 \gset
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'pct', x ->> 'state', x ->> 'items', coalesce(x ->> 'user', '') <> '')
+               from jsonb_array_elements(ph.item_offers(796)) x), 'خصم سعر: DEMO OFFER ONE / 10.00 / running / 1 / t',
+              'كارت الصنف: عرضه بالنسبة والحالة وعدد الأصناف و«المستخدم»');
+select tst.eq((select string_agg(x ->> 'items', ',') from jsonb_array_elements(ph.item_offers(797)) x), '2', 'العرض اللي فيه صنفين');
+select tst.eq(jsonb_array_length(ph.item_offers(500)), 0, 'صنف مالوش عروض: قايمة فاضية');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.item_offers(796)$$, 'مش مسموح', 'الصيدلي مايشوفش عروض الصنف');
+select tst.fails(format($$select ph.item_offer_drop('{"offer_id": %s, "item_id": 796}')$$, :io1), 'مش مسموح', 'ولا يحذفها');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails(format($$select ph.item_offer_drop('{"offer_id": %s, "item_id": 796}')$$, :io2), 'مش في العرض', 'صنف مش في العرض');
+select tst.fails($$select ph.item_offer_drop('{"offer_id": 999999999, "item_id": 796}')$$, 'مش موجود', 'عرض مش موجود');
+-- عرض فيه صنفين: الصنف بس بيخرج، والتاني شغال
+select tst.eq(ph.item_offer_drop(jsonb_build_object('offer_id', :io2, 'item_id', 797)) ->> 'stopped', 'false', 'الصنف خرج من العرض');
+select tst.eq(jsonb_array_length(ph.item_offers(797)), 0, 'ومابقاش في كارته');
+select tst.eq((select concat_ws(' / ', o ->> 'state', o #>> '{items,0,item_id}', jsonb_array_length(o -> 'items')) from ph.offer_get(:io2) o), 'running / 798 / 1',
+              'العرض لسه شغال على الصنف التاني');
+-- عرض الصنف لوحده: بيقف
+select tst.eq(ph.item_offer_drop(jsonb_build_object('offer_id', :io1, 'item_id', 796)) ->> 'stopped', 'true', 'عرض الصنف لوحده اتوقف');
+select tst.eq((select string_agg(x ->> 'state', ',') from jsonb_array_elements(ph.item_offers(796)) x), 'stopped', 'وفي كارته «اتوقف»');
+select tst.fails(format($$select ph.item_offer_drop('{"offer_id": %s, "item_id": 796}')$$, :io1), 'اتوقف قبل كده', 'مايتحذفش مرتين');
+reset role;
+select tst.eq(concat_ws(' / ', ph.offer_pct(796, now()), ph.offer_pct(797, now()), ph.offer_pct(798, now())), '0 / 0 / 5.00',
+              'البيع: مفيش خصم على الاتنين اللي اتشالوا، والتالت بخصمه');
+rollback;

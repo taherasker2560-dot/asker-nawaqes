@@ -1722,3 +1722,10 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .sa-ptot h4 { margin: 8px 0 4px; font-size: 14px; }
 .sa-pnums { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 14px; font-size: 14px; }
 .sa-pnums b { text-align: left; }
+
+/* الدفعة 93: عروض الصنف في كارته (تاب «أخرى») وشباك «عروض خصم سعر» */
+.it-ofhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
+.it-ofgrid { overflow-x: auto; max-width: 100%; }
+.it-ofgrid td[dir="ltr"] { white-space: nowrap; }
+.it-ofafter { margin: 10px 0 0; }
+.it-ofafter b { color: var(--accent); }
