@@ -645,7 +645,11 @@
   }
   // رسالة فارما فلاي لما المستخدم مالوش حق يعدّل في الأصناف (الكاشير، أو الدفتر رفض)
   var NOEDIT = 'صلاحياتك كمستخدم لا تمكنك من اجراء اى تعديلات على الاصناف';
-  function canEdit() { return /^(owner|manager|pharmacist)$/.test((ui.session || {}).role || ''); }
+  // صلاحية «يمكنه تعديل الاصناف» من «برنامج المستخدمين» (مفتاح ناقص = مسموح، والمالك مسموحله)
+  function canEdit() {
+    var s = ui.session || {};
+    return s.role === 'owner' || (/^(manager|pharmacist)$/.test(s.role || '') && !(s.perms && s.perms.change_item === false));
+  }
   // كود الصنف الجديد: null = تلقائي (فاضي أو زي اللي جاي)، false = مش صالح، رقم = الكود المكتوب
   function wantedCode(c) {
     var ci = c.wrap.querySelector('#itCode');

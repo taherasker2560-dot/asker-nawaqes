@@ -1301,6 +1301,15 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-weight: 700; color: var(--ink); }
 .fl-check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .fl-hint { margin: 6px 0 0; font-size: 12px; }
+/* صلاحيات المستخدم زي فارما فلاي: «له حق الاشراف» و«يمكنه تعديل الاصناف» فوق، وتحتهم تابات «المبيعات / المشتريات / اخرى» */
+.fl-top { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.fl-row.fl-pw > .sa-f { flex-basis: 220px; }   /* كلمة السر وتأكيدها جنب بعض على الكمبيوتر، وتحت بعض على الموبايل */
+.fl-ptabs { margin-top: 12px; }
+.fl-perms { margin-top: 6px; padding: 2px 12px 10px; border: 1px solid var(--line); border-radius: 12px; min-height: 96px; }
+.fl-perms[hidden] { display: none; }
+.fl-perms .fl-check { margin-top: 8px; font-weight: 600; }
+.fl-check em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+@media (min-width: 900px) { .fl-perms { columns: 2; column-gap: 28px; } .fl-perms .fl-check { break-inside: avoid; } }
 .fl-row { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .fl-row > .sa-f { flex: 1 1 150px; min-width: 0; }
 /* كارت الموظف: «متزوج / متزوجة» جنب الميلاد، «رقم التعريف الشخصى» مستخبي زي فارما فلاي، و«ارقام التليفون» قايمة */

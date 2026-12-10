@@ -607,6 +607,11 @@
   function open(u) {
     ui = u;
     st = { mode: 'list', tab: 'cur', list: [], sel: 0, pops: [], busy: false, user: (u.session && u.session.username) || '', pharmacy: '', doc: null, cur: null, dsel: -1 };
+    const sp = (ui && ui.session && ui.session.perms) || {};
+    if (role() === 'manager' && sp.exchange === false) {
+      u.openWindow('عمليات تبادل البضائع', '<div class="ag-soon"><p class="ag-soon-h">غير مسموح لك اجراء تبادل</p><p>الصلاحية من «برنامج المستخدمين».</p></div>', 'exchange-denied');
+      return;
+    }
     if (!/^(owner|manager)$/.test(role())) {
       u.openWindow('عمليات تبادل البضائع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'exchange-denied');
       return;
