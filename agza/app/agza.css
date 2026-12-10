@@ -1821,3 +1821,23 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .it-ipres { max-height: min(34vh, 260px); margin: 8px 0; }
 .it-ipres tbody tr { cursor: pointer; }
 .it-ippicked { margin: 6px 0 4px; }
+
+/* الدفعة 101: الشيكات ([F3] في «اختيار الحساب»، «نتيجة الشيكات الشهرية»، «الشيكات»، تنبيه الفتح) */
+.cs-chqf { margin: 10px 0 6px; }
+.cs-chqf .fl-row { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.cs-chqf .fl-row > * { flex: 1 1 160px; }
+.cs-chqf input[type="date"] { direction: ltr; }
+.cs-chqcol { color: var(--muted); }
+.sa-pop:not(.cs-chqtab) .cs-chqcol { display: none; }
+.cs-day.has { cursor: pointer; font: inherit; text-align: start; background: #fff; border-color: var(--accent); color: inherit; }
+.cs-day.has em { font-style: normal; font-size: 12px; color: var(--accent-ink); }
+.cs-day.has small { color: var(--ink); font-weight: 700; }
+.cs-day.has.pend { box-shadow: inset 0 -3px 0 var(--accent); }
+.cs-day.has:hover, .cs-day.has:focus-visible { background: var(--accent-soft); }
+.cs-chqday tr.st-cancelled td { color: var(--muted); text-decoration: line-through; }
+.cs-chqday tr.st-collected td:nth-child(8) { color: var(--ok, #2e7d4f); font-weight: 700; }
+.ag-chqwarn { position: relative; margin: 0 auto 14px; max-width: 560px; padding: 10px 16px; border: 1.5px solid var(--accent); border-radius: 14px;
+  background: var(--accent-soft); text-align: start; }
+.ag-chqwarn ul { margin: 4px 0 8px; padding-inline-start: 20px; }
+.ag-chqwarn li { margin: 2px 0; }
+.ag-chqx { position: absolute; inset-inline-end: 8px; top: 6px; border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted); cursor: pointer; }

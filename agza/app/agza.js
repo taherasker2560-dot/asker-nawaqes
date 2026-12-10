@@ -675,6 +675,29 @@
     }).catch(function () { el.innerHTML = ''; /* دفتر قديم من غير الدالة */ });
   }
 
+  // وقت الفتح زي فارما فلاي: الشيكات اللي ميعادها جه بتتصرف وتتكتب في «قائمة المهام»، و«يوجد شيك لصالح: … قيمة الشيك: … بتاريخ: …».
+  // ومعاها (لمستنا) اللي ميعادها بعد يوم لـ 3 أيام. للمالك والمدير بس (الدفتر بيرجّع فاضي للباقي)
+  function loadChequeAlert() {
+    var el = $('welcomeChecks');
+    if (!el || !session || !/^(owner|manager)$/.test(session.role || '')) { if (el) el.innerHTML = ''; return; }
+    call('/rpc/cheques_due', { method: 'POST', body: {} }).then(function (r) {
+      var due = (r && r.due) || [], soon = (r && r.soon) || [];
+      if (!due.length && !soon.length) { el.innerHTML = ''; return; }
+      var money = function (n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+      var dmy = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+      var item = flat([].concat.apply([], MENUS.map(function (m) { return m.items; })), []).filter(function (it) { return it[3] === 'checks'; })[0];
+      el.innerHTML = '<div class="ag-chqwarn" role="alert"><button type="button" class="ag-chqx" aria-label="قفل">×</button>' +
+        (due.length ? '<b>🧾 شيكات ميعادها جه (اتصرفت واتكتبت في «قائمة المهام»):</b><ul>' + due.map(function (x) { return '<li dir="auto">' + esc(x.text) + '</li>'; }).join('') + '</ul>' : '') +
+        (soon.length ? '<b>⏰ قرب ميعادها:</b><ul>' + soon.map(function (x) {
+          return '<li dir="auto">' + (x.direction === 'out' ? 'شيك لصالح: ' : 'شيك من: ') + esc(x.party || '') + ' قيمة الشيك: ' + money(x.amount) + ' بتاريخ: ' + dmy(x.due) + '</li>';
+        }).join('') + '</ul>' : '') +
+        (item && allowed(item) ? '<button type="button" class="it-btn it-soft ag-chqgo">نتيجة الشيكات</button>' : '') + '</div>';
+      el.querySelector('.ag-chqx').addEventListener('click', function () { el.innerHTML = ''; });
+      var go = el.querySelector('.ag-chqgo');
+      if (go) go.addEventListener('click', function () { run(item); });
+    }).catch(function () { el.innerHTML = ''; /* دفتر قديم من غير الدالة */ });
+  }
+
   // ------------------------------------------------------------------ الكيبورد: نفس اختصارات فارما فلاي
   document.addEventListener('keydown', function (e) {
     if ($('app').classList.contains('hidden')) return;
@@ -828,6 +851,7 @@
     }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
     loadGapWarn();
+    loadChequeAlert();
     backupLine();
     updTimer = setTimeout(checkUpdate, 60000);
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
