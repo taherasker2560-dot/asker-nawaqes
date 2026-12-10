@@ -17,6 +17,9 @@ const ITEMS={
   '209':{id:209,name_en:'EMPTY DEMO CREAM',name_ar:'',price:40,pack_parts:1,active:true,track_stock:true,batches:[]},
   '1':{id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',price:0,pack_parts:1,active:true,track_stock:false,batches:[]}};
 const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'},{id:207,name:'MOCKAZOLE 20 CAP'},{id:208,name:'TESTOVIR 400 TAB'}];
+// «جدول تعديل الكمية»: صلاحيات الصنف في المخزن (item:store)
+const MONTHS={'207:1':[{month:'2029-01',units:-2,neg:true},{month:'2031-01',units:1,neg:false}],
+  '206:1':[{month:'2027-05',units:5,neg:false},{month:'2028-01',units:2,neg:false}]};
 function fakeBooks(){
   const db={calls:[],saves:[],counts:[],bag:[],bagAdds:[],stockAdds:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
@@ -67,10 +70,11 @@ function fakeBooks(){
     if(p==='/rpc/labels_bag_clear'){const k=db.bag.length;db.bag=[];return json(200,{removed:k,in_bag:0})}    if(p==='/rpc/cat_list')return json(200,[{id:1,no:2,name:'DROPS',active:true,items:1},{id:2,no:3,name:'TABLETS',active:true,items:3},{id:3,no:8,name:'فئة قديمة',active:false,items:0}]);
     if(p==='/rpc/count_names'){db.calls.push(['names',body]);return json(200,NAMES)}
     if(p==='/rpc/count_sheet'){db.calls.push(['sheet',body]);return json(200,db.sheet.map(r=>({...r})))}
+    if(p==='/rpc/count_months'){db.calls.push(['months',body]);return json(200,(MONTHS[body.p_item+':'+body.p_store]||[]).map(m=>({...m})))}
     if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,cat:'TABLETS',store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
     if(p==='/rpc/save_stock_count'){
       db.counts.push(body.p);
-      body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.units=r.units});
+      body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.units=r.units;if(r.months)s.x=false});
       return json(200,{nos:['CNT-'+db.counts.length],counted:body.p.rows.length,changed:1,repeat:false});
     }
     return json(404,{message:'not here: '+p});
@@ -326,8 +330,36 @@ function fakeBooks(){
     assert.match(await totals(),/بعد الجرد 207\.50.*اتكتب 1، هيتعدل 1/);
     await page.keyboard.press('Enter');await page.keyboard.type('0');await page.keyboard.press('Enter');await page.keyboard.type('2');await page.keyboard.press('Enter');
     await page.waitForSelector('.cn-grid tr[data-i="2"].on');
-    await page.keyboard.press('1');await page.waitForSelector('.cn-in[data-part="p"]');await page.keyboard.press('Enter');
-    await cmsg(/MOCKAZOLE 20 CAP» عليه \[X\]: مش هيتعدل من هنا.*Ctrl\+B/);
+    // صاحب [X]: الكتابة عليه بتفتح «جدول تعديل الكمية» زي فارما فلاي (كمية لكل تاريخ صلاحية)
+    await page.keyboard.press('1');
+    await page.waitForSelector('.cn-mtab tbody tr[data-m]');
+    assert.deepEqual(db.calls.filter(c=>c[0]==='months').at(-1),['months',{p_item:207,p_store:1}]);
+    assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'جدول تعديل الكمية');
+    const mrows=()=>page.$$eval('.cn-mtab tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.querySelector('input')?c.querySelector('input').value:c.textContent.trim())));
+    assert.deepEqual(await page.$$eval('.cn-mtab th',t=>t.map(x=>x.textContent)),['تاريخ الصلاحية','الكمية قبل','الكمية','']);
+    assert.deepEqual(await mrows(),[['01/2029','-2','0','X'],['01/2031','1','1','']],'السالب بيبدأ صفر');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-part')),'p','المؤشر على أول تاريخ');
+    // «إضافة تاريخ» (Insert): «ادخل تاريخ صلاحية مناسب على هيئة 12/…» و«التاريخ المدخل موجود، يجب اختيار تاريخ مختلف»
+    await page.keyboard.press('Insert');await page.waitForSelector('.cn-mnew');
+    assert.match(await page.textContent('.sa-pop:last-of-type .sa-f span'),/^ادخل تاريخ صلاحية مناسب على هيئة 12\/20\d\d$/);
+    await page.keyboard.type('1/2031');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/التاريخ المدخل موجود، يجب اختيار تاريخ مختلف/.test([...document.querySelectorAll('.sa-pop .sa-err')].map(e=>e.textContent).join('|')));
+    await page.fill('.cn-mnew','13/2031');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/ادخل تاريخ صلاحية مناسب/.test([...document.querySelectorAll('.sa-pop .sa-err')].map(e=>e.textContent).join('|')));
+    await page.fill('.cn-mnew','٦/٣٢');await page.keyboard.press('Enter');
+    await page.waitForSelector('.cn-mnew',{state:'detached'});
+    assert.deepEqual(await mrows(),[['01/2029','-2','0','X'],['01/2031','1','1',''],['06/2032','0','0','']],'التاريخ الجديد اتضاف بالترتيب');
+    await page.keyboard.type('2');
+    assert.match(await page.textContent('.cn-mtab tfoot'),/المجموع-13/);
+    await shot('agza-count-months-1366');
+    await page.click('.sa-pop [data-save]');
+    await page.waitForSelector('.cn-mtab',{state:'detached'});
+    await cmsg(/«MOCKAZOLE 20 CAP»: اتكتبت كميته بالتواريخ \(3\)/);
+    assert.deepEqual((await grid())[2].slice(6,9),['3•','','X'],'«الكمية بعد» = مجموع التواريخ، وعليها علامة');
+    // الجدول تاني: بيفتح بالمكتوب
+    await page.keyboard.press('F2');await page.waitForSelector('.cn-mtab tbody tr[data-m]');
+    assert.deepEqual((await mrows()).map(r=>r[2]),['0','1','2']);
+    await page.keyboard.press('Escape');await page.waitForSelector('.cn-mtab',{state:'detached'});
     assert.match(await totals(),/اتكتب 3، هيتعدل 3/);
     // Space = يشيل العلامة من السطر
     await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
@@ -345,31 +377,44 @@ function fakeBooks(){
     // «تعديل الكمية»: اللي عليه ☐ ومن غير [X]
     await page.click('[data-act="apply"]');
     await page.waitForSelector('.sa-qtext');
-    assert.equal(await page.textContent('.sa-qtext'),'تعديل كميات 1 صنف (1 فيهم فرق)؟ و1 صنف عليهم [X] مش هيتعدلوا');
+    assert.equal(await page.textContent('.sa-qtext'),'تعديل كميات 2 صنف (2 فيهم فرق)؟');
     await page.keyboard.press('KeyY');
-    await cmsg(/اتعدل: 1 صنف اتجرد، 1 فيهم فرق \(CNT-1\)/);
+    await cmsg(/اتعدل: 2 صنف اتجرد، 1 فيهم فرق \(CNT-1\)/);
     const c1=db.counts[0];
     assert.match(c1.client_uuid,/^[0-9a-f-]{36}$/);
-    assert.deepEqual({...c1,client_uuid:0},{client_uuid:0,scope:'جرد المخزون: FAKEDRINE 10 TAB ← MOCKAZOLE 20 CAP',rows:[{item_id:206,location_id:1,units:20}]});
+    assert.deepEqual({...c1,client_uuid:0},{client_uuid:0,scope:'جرد المخزون: FAKEDRINE 10 TAB ← MOCKAZOLE 20 CAP',rows:[{item_id:206,location_id:1,units:20},
+      {item_id:207,location_id:1,units:3,months:[{month:'2029-01',units:0},{month:'2031-01',units:1},{month:'2032-06',units:2}]}]},'صاحب [X] بيتحفظ بالتواريخ');
+    assert.deepEqual((await grid())[2].slice(6,9),['','',''],'وعلامة [X] راحت بعد الحفظ');
     assert.deepEqual((await grid())[0].slice(2,8),['6','2','30.00','200.00','',''],'النتيجة اتحمّلت تاني بعد التعديل');
     assert.deepEqual((await grid())[1].slice(6,8),['0','2'],'اللي ماتعدلش لسه مكتوب');
 
     // «خروج» وفيه كميات مكتوبة: بيسأل، وبتفضل لما يفتح تاني
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-qtext');
-    assert.match(await page.textContent('.sa-qtext'),/فيه 2 صنف اتكتبت كميتهم ولسه ماتعدلوش/);
+    assert.match(await page.textContent('.sa-qtext'),/فيه 1 صنف اتكتبت كميتهم ولسه ماتعدلوش/);
     await page.keyboard.press('KeyY');await page.waitForSelector('.cn',{state:'detached'});
     await menu(page,'جرد المخزون');
-    await page.waitForFunction(()=>/فيه جرد اتكتب فيه 2 صنف/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+    await page.waitForFunction(()=>/فيه جرد اتكتب فيه 1 صنف/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
     await page.keyboard.press('Enter');
-    await cmsg(/رجّعت 2 صنف/);
+    await cmsg(/رجّعت 1 صنف/);
     assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP',p_store:1}]);
-    assert.deepEqual((await grid()).map(r=>r.slice(6,8)),[['',''],['0','2'],['1','']]);
+    assert.deepEqual((await grid()).map(r=>r.slice(6,8)),[['',''],['0','2'],['','']]);
     await page.click('[data-act="print"]');
     assert.equal(await page.evaluate(()=>window.__printed),2);
     assert.equal(await page.$$eval('.cn-sheet tbody tr',t=>t.length),3);
+    // «تقرير جرد المخزون» زي قالب فارما فلاي: اسم المنشأة، و«كود | اسم الصنف | العد الفعلى | سعر البيع | الكمية»، و«----:----» للي ماتعدّش
+    assert.equal(await page.textContent('.cn-sheet h1'),'صيدلية تجربة');
+    assert.equal(await page.textContent('.cn-sheet h2'),'تقرير جرد المخزون');
+    assert.deepEqual(await page.$$eval('.cn-sheet th',t=>t.map(x=>x.textContent)),['كود','اسم الصنف','العد الفعلى','سعر البيع','الكمية']);
+    assert.deepEqual(await page.$$eval('.cn-sheet tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent))),[
+      ['206','FAKEDRINE 10 TAB — المخزن الرئيسي','----:----','30.00','6:2'],
+      ['206','FAKEDRINE 10 TAB — مخزن الدور التاني','0:2','30.00','0:2'],
+      ['207','MOCKAZOLE 20 CAP — المخزن الرئيسي','----:----','12.50','3']]);
+    if(shots){await page.evaluate(()=>{document.body.classList.add('cd-printing');document.querySelector('.cn-sheet').classList.add('cd-print')});
+      await page.emulateMedia({media:'print'});await page.locator('.cn-sheet').screenshot({path:path.join(shots,'agza-count-print-1366.png')});await page.emulateMedia({media:'screen'});
+      await page.evaluate(()=>{document.body.classList.remove('cd-printing');document.querySelector('.cn-sheet').classList.remove('cd-print')})}
     // Del = يمسح المكتوب على السطر
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Delete');
-    assert.match(await totals(),/اتكتب 1/);
+    assert.match(await totals(),/اتكتب 0/);
     await ctx.close();
 
     // ================= الأدوار: الصيدلي يحوّل ومايجردش، والكاشير ولا ده ولا ده
@@ -416,6 +461,10 @@ function fakeBooks(){
     const inner2=await pm.evaluate(()=>{const g=document.querySelector('.cn-grid');return g.scrollWidth-g.clientWidth});
     assert.ok(inner2<=1,'جدول الجرد من غير سحب بالعرض: '+inner2);
     await m.shot('agza-count-412');
+    await pm.keyboard.press('Escape');await pm.keyboard.press('F2');await pm.waitForSelector('.cn-mtab tbody tr[data-m]');
+    await fits('جدول تعديل الكمية');
+    assert.ok(await pm.evaluate(()=>{const p=document.querySelector('.sa-pop').getBoundingClientRect();return p.left>=0&&p.right<=window.innerWidth}),'الشباك جوه الشاشة');
+    await m.shot('agza-count-months-412');
     await c4.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
