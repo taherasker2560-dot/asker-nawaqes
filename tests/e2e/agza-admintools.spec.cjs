@@ -63,7 +63,7 @@ function fakeBooks(){
     await page.waitForSelector(W+' .adm-list tbody tr[data-k]');
     const rows=await page.$$eval(W+' .adm-list tbody tr',r=>r.map(x=>x.cells[0].textContent.trim()+(x.hasAttribute('data-run')?' ▶':'')));
     assert.equal(rows.length,14,'نفس قايمة فارما فلاي');
-    assert.deepEqual(rows.filter(r=>r.endsWith('▶')),['عمل تحديث لبيانات للبرنامج ▶','تعديل ارقام الموبايلات المسجلة حسب الانظمة الجديدة ▶','محاولة تعديل الارصدة السالبة ▶']);
+    assert.deepEqual(rows.filter(r=>r.endsWith('▶')),['عمل تحديث لبيانات للبرنامج ▶','تعديل ارقام الموبايلات المسجلة حسب الانظمة الجديدة ▶','ادخال اصناف من ملف اكسل ▶','محاولة تعديل الارصدة السالبة ▶']);
     assert.equal(rows[0],'ادخال جملة SQL على قاعدة البيانات');
     await shot('agza-admintools-1366');
 

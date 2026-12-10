@@ -1798,3 +1798,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .adm-why { font-size: .86em; }
 .adm-mob { max-height: 50vh; overflow: auto; margin-bottom: 10px; }
 .adm-mob tr.adm-taken td { color: var(--muted); }
+.adm-xl-sum { margin: 4px 0 8px; }
+.adm-xl-sum b { color: var(--accent-ink); }
+.adm-xl tr.adm-exists td { color: var(--muted); }
+.adm-xl tr.adm-bad td:last-child { color: var(--bad); }

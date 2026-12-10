@@ -2873,3 +2873,42 @@ select tst.fails($$select ph.admin_refresh_stats()$$, 'مش مسموح', 'ولا
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/admin_mobiles', 'rpc/admin_refresh_stats') and keys = '{admintools}'), 2::bigint, 'من بند «ادوات ادارية للصيانة»');
 rollback;
+
+-- الدفعة 97: «ادخال اصناف من ملف اكسل» زي فارما فلاي: معاينة من غير ما يكتب، والموجود (باركود أو اسم وسعر) مابيتكررش، للمالك بس
+begin;
+insert into ph.items (id, name_en, public_price) values (970001, 'IMPORT TEST OLD 10 TAB', 30);
+insert into ph.item_barcodes (barcode, item_id) values ('6229970000017', 970001);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.rows', '[
+  {"name": "IMPORT TEST NEW  20 TAB", "price": "12.5", "barcode": "6229970000024", "parts": "2", "company": "شركة تجربة استيراد", "name_ar": "صنف تجربة جديد"},
+  {"name": "import test old 10 tab", "price": "30"},
+  {"name": "WHATEVER", "barcode": "6229970000017"},
+  {"name": "X"},
+  {"name": "IMPORT TEST BAD PRICE", "price": "-1"},
+  {"name": "IMPORT TEST NEW 20 TAB", "price": "12.50"},
+  {"name": "IMPORT TEST CODE", "code": "970001"},
+  {"name": "IMPORT TEST CODE FREE", "code": "970002", "price": "abc"}]', false);
+select set_config('tst.im', ph.import_items(jsonb_build_object('dry', true, 'rows', current_setting('tst.rows')::jsonb))::text, false);
+select tst.eq((select concat_ws(' / ', x ->> 'total', x ->> 'added', x ->> 'existing', x ->> 'bad') from (select current_setting('tst.im')::jsonb as x) a),
+              '8 / 1 / 3 / 4', 'المعاينة: 8 سطور، 1 جديد، 3 موجودين، 4 فيهم مشكلة');
+select tst.eq((select string_agg(concat_ws(' ', e ->> 'n', e ->> 'status', e ->> 'note', e ->> 'dup_of'), ' | ' order by (e ->> 'n')::int)
+                 from jsonb_array_elements(current_setting('tst.im')::jsonb -> 'rows') e),
+              '1 new | 2 exists موجود (كود 970001) | 3 exists موجود (كود 970001) | 4 bad اسم الصنف ناقص | 5 bad سعر البيع لازم يبقى أكبر من صفر | ' ||
+              '6 exists مكرر في الملف 1 | 7 bad الكود 970001 لصنف تاني | 8 bad رقم مش مظبوط في السعر أو الأجزاء أو الكود',
+              'كل سطر بحالته: الموجود بالاسم والسعر أو بالباركود، والمكرر في الملف، والكود المتاخد');
+select tst.eq((select count(*) from ph.items where name_en = 'IMPORT TEST NEW 20 TAB') + (select count(*) from ph.manufacturers where name = 'شركة تجربة استيراد'),
+              0::bigint, 'المعاينة مابتكتبش حاجة (ولا الشركة)');
+select set_config('tst.im', ph.import_items(jsonb_build_object('dry', false, 'rows', current_setting('tst.rows')::jsonb))::text, false);
+select tst.eq((current_setting('tst.im')::jsonb ->> 'added')::int, 1, 'الإدخال: صنف واحد');
+select tst.eq((select concat_ws(' / ', i.name_en, i.name_ar, i.public_price, i.pack_parts, m.name, b.barcode) from ph.items i
+                 left join ph.manufacturers m on m.id = i.manufacturer_id left join ph.item_barcodes b on b.item_id = i.id
+                where i.name_en like 'IMPORT TEST NEW%'),
+              'IMPORT TEST NEW 20 TAB / صنف تجربة جديد / 12.50 / 2 / شركة تجربة استيراد / 6229970000024', 'بالاسم (المسافات الزيادة اتشالت) والسعر والأجزاء والشركة والباركود');
+select tst.eq((ph.import_items(jsonb_build_object('dry', true, 'rows', current_setting('tst.rows')::jsonb)) ->> 'added')::int, 0, 'مرة تانية: مفيش جديد');
+select tst.fails($$select ph.import_items('{"dry": true, "rows": []}')$$, 'مفيش أصناف', 'ملف فاضي');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.import_items('{"dry": true, "rows": [{"name": "IMPORT TEST"}]}')$$, 'مش مسموح', 'الصيدلي مايدخلش أصناف من ملف');
+reset role;
+select tst.eq((select count(*) from ph.menu_rpcs where path = 'rpc/import_items' and keys = '{admintools}'), 1::bigint, 'من «ادوات ادارية للصيانة»');
+rollback;

@@ -3,7 +3,7 @@
    «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
    «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
    «انهاء الفترة المالية» (2026-12-10: الفترات بأرقامها، والإنهاء بسؤالين فارما فلاي؛ ph.fiscal_periods_list / end_fiscal_period)
-   «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches)
+   «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches / import_items)
    الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
 (function () {
   'use strict';
@@ -449,11 +449,73 @@
     ['البحث عن ارقام التليفون بدون عملاء', '', 'مش محتاجة: رقم العميل جوه كارته، مفيش رقم من غير عميل'],
     ['تصفير المبيعات النقدية القديمة حتى تاريخ محدد', '', WIPE],
     ['تعديل ارقام الموبايلات المسجلة حسب الانظمة الجديدة', 'mobiles', 'الأرقام القديمة (10 أرقام) للنظام الجديد (11 رقم): بيوريك الأول'],
-    ['ادخال اصناف من ملف اكسل', '', 'جاية في دفعة لوحدها'],
+    ['ادخال اصناف من ملف اكسل', 'excel', 'من ملف اكسل أو CSV: اسم الصنف وسعر البيع والباركود والأجزاء والشركة والكود، وبيوريك الأول'],
     ['تحويل قاعدة البيانات لسيرفر باراكودا', '', 'مش في أجزا: ده سيرفر فارما فلاي'],
     ['ضبط تكلفة الاصناف الغير صحيحة', '', 'مش محتاجة: الحسابات على آخر فاتورة شرا (قانون التكلفة)، وتكلفة الكارت بتفضل زي ما هي'],
     ['محاولة تعديل الارصدة السالبة', 'negative', 'زي الخروج: تاريخ الصلاحية السالب يبقى صفر والنقص يتشال من آخر تاريخ']
   ];
+  // «ادخال اصناف من ملف اكسل»: xlsx / xls / csv، والأعمدة بتتعرف من أسمائها (عربي أو إنجليزي) في أول 10 سطور
+  const XL_COLS = {
+    name: ['اسم الصنف', 'الاسم', 'اسم', 'الصنف', 'الاسم الانجليزي', 'اسم انجليزي', 'name', 'item name', 'item', 'product name', 'product', 'english name', 'name en', 'description'],
+    name_ar: ['الاسم العربي', 'اسم عربي', 'الاسم بالعربي', 'arabic name', 'name ar'],
+    price: ['سعر البيع', 'السعر', 'سعر', 'سعر الجمهور', 'سعر العلبة', 'price', 'sales price', 'sale price', 'sell price', 'public price'],
+    barcode: ['الباركود', 'باركود', 'barcode', 'bar code', 'ean', 'gtin'],
+    code: ['كود الصنف', 'الكود', 'كود', 'code', 'item code', 'id'],
+    parts: ['عدد الاجزاء', 'الاجزاء', 'اجزاء', 'عدد الوحدات', 'الوحدات', 'parts', 'units', 'pack parts', 'units per pack'],
+    company: ['الشركة', 'شركة', 'الشركة المنتجة', 'company', 'manufacturer', 'maker']
+  };
+  const XL_NAMES = { name: 'اسم الصنف', name_ar: 'الاسم العربي', price: 'سعر البيع', barcode: 'الباركود', code: 'الكود', parts: 'الأجزاء', company: 'الشركة' };
+  const xlNorm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s_\-.:/\\()]+/g, '');
+  const XL_MAP = {};
+  Object.keys(XL_COLS).forEach((k) => XL_COLS[k].forEach((h) => { XL_MAP[xlNorm(h)] = k; }));
+  const xlDig = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).trim();
+  // الرقم من الخانة: الأرقام العربي، والفاصلة العشرية، و«25 ج.م»؛ خانة فيها كلام من غير رقم بتتبعت زي ما هي فالدفتر يقول فيها مشكلة
+  const xlNum = (v) => {
+    if (typeof v === 'number') return String(v);
+    const s = xlDig(v).replace(/٫/g, '.').replace(/[٬,](?=\d{3}(\D|$))/g, '').replace(/,/g, '.');
+    const m = s.match(/-?\d+(?:\.\d+)?/);
+    return m ? m[0] : s;
+  };
+  let xlLib = null;
+  function loadXl() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlLib) {
+      xlLib = new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/xlsx-0.20.3.full.min.js';
+        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('ملف الاكسل مااتقراش')));
+        s.onerror = () => { xlLib = null; no(new Error('ملف الاكسل مااتقراش')); };
+        document.head.appendChild(s);
+      });
+    }
+    return xlLib;
+  }
+  function readXl(file) {
+    return loadXl().then((X) => (/\.csv$/i.test(file.name) ? file.text().then((t) => X.read(t.replace(/^﻿/, ''), { type: 'string', raw: true }))
+      : file.arrayBuffer().then((b) => X.read(b, { type: 'array' })))
+      .then((wb) => { const ws = wb.Sheets[wb.SheetNames[0]]; return ws ? X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }) : []; }));
+  }
+  // سطر أسماء الأعمدة = أكتر سطر في أول 10 فيه أعمدة معروفة ومنها اسم الصنف
+  function xlRows(aoa) {
+    let head = -1, map = null, hits = 0;
+    for (let i = 0; i < Math.min(10, aoa.length); i++) {
+      const m = {};
+      let h = 0;
+      (aoa[i] || []).forEach((c, j) => { const k = XL_MAP[xlNorm(c)]; if (k && m[k] == null) { m[k] = j; h++; } });
+      if (m.name != null && h > hits) { head = i; map = m; hits = h; }
+    }
+    if (!map) return null;
+    const rows = [];
+    for (let i = head + 1; i < aoa.length; i++) {
+      const a = aoa[i] || [];
+      if (!a.some((c) => String(c).trim() !== '')) continue;
+      const g = (k) => (map[k] == null ? '' : a[map[k]]);
+      rows.push({ line: i + 1, name: String(g('name')).trim(), name_ar: String(g('name_ar')).trim(), price: xlNum(g('price')), barcode: xlDig(g('barcode')),
+        code: xlNum(g('code')), parts: xlNum(g('parts')), company: String(g('company')).trim() });
+    }
+    return { map: map, heads: aoa[head], rows: rows };
+  }
+
   function adminTools(u) {
     if (((u.session && u.session.role) || '') !== 'owner') {
       ui = u; st = null;
@@ -462,7 +524,7 @@
     }
     const my = openScreen(u, 'admintools', 'ادوات ادارية للصيانة',
       '<div class="tl tl-admin"><div class="sa-list tl-list adm-list" tabindex="0"><table><thead><tr><th>اسم العملية</th><th>في أجزا</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="tl-acts">' + btn('run', 'تنفيذ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div></div>');
+      '<div class="tl-acts">' + btn('run', 'تنفيذ') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div><input type="file" id="admFile" accept=".xlsx,.xls,.csv" hidden></div>');
     my.list = ADMIN;
     const draw = () => {
       const body = $q('.adm-list tbody');
@@ -497,11 +559,51 @@
         p.key = (e) => (e.key === 'Enter' && e.target === y ? (y.click(), true) : false);
       }).catch(oops);
     };
+    const excel = () => { const f = $q('#admFile'); if (f) { f.value = ''; f.click(); } };
+    const xlPreview = (name, x, r) => {
+      const cols = Object.keys(XL_NAMES).filter((k) => x.map[k] != null).map((k) => XL_NAMES[k] + ' ← «' + String(x.heads[x.map[k]]).trim() + '»').join(' · ');
+      const line = (n) => (x.rows[n - 1] ? x.rows[n - 1].line : n);
+      const what = (q) => (q.status === 'new' ? 'جديد' : q.dup_of ? 'مكرر في الملف (زي سطر ' + line(q.dup_of) + ')' : q.note || '');
+      const list = (r.rows || []).concat((r.problems || []).filter((q) => q.n > (r.rows || []).length));
+      const p = popup('ادخال اصناف من ملف اكسل', '<p class="sa-qtext" dir="auto">' + esc(name) + ': ' + esc(u.num(r.total)) + ' سطر</p>' +
+        '<p class="fl-hint adm-xl-cols" dir="auto">الأعمدة: ' + esc(cols) + '</p>' +
+        '<p class="adm-xl-sum">هيتضاف <b>' + esc(u.num(r.added)) + '</b> · موجود قبل كده <b>' + esc(u.num(r.existing)) + '</b> · فيه مشكلة <b>' + esc(u.num(r.bad)) + '</b></p>' +
+        '<div class="sa-list adm-mob adm-xl"><table><thead><tr><th>السطر</th><th>اسم الصنف</th><th>سعر البيع</th><th>الباركود</th><th>الحالة</th></tr></thead><tbody>' +
+        list.map((q) => {
+          const s = x.rows[q.n - 1] || {};
+          return '<tr class="adm-' + esc(q.status) + '"><td dir="ltr">' + esc(line(q.n)) + '</td><td dir="auto">' + esc(s.name || '') + '</td><td dir="ltr">' + esc(s.price || '') +
+            '</td><td dir="ltr">' + esc(s.barcode || '') + '</td><td dir="auto">' + esc(what(q)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="fl-hint">الأرصدة مش من هنا: بتتدخل من «جرد المخزون».</p>' +
+        '<div class="sa-acts"><button type="button" class="it-btn" data-yes' + (r.added ? '' : ' disabled') + '>ادخال</button><button type="button" class="it-btn it-soft" data-close data-no>Cancel</button></div>', true);
+      const y = p.q('[data-yes]');
+      y.onclick = () => {
+        close(p);
+        busy(true, 'بدخّل الأصناف…');
+        rpc('import_items', { p: { dry: false, rows: x.rows } }).then((a) => done('اتضاف ' + u.num(a.added) + ' صنف من «' + name + '»' +
+          (a.existing ? '، و' + u.num(a.existing) + ' كانوا موجودين' : '') + (a.bad ? '، و' + u.num(a.bad) + ' فيهم مشكلة' : ''))).catch(oops);
+      };
+      (r.added ? y : p.q('[data-no]')).focus();
+      p.key = (e) => (e.key === 'Enter' && e.target === y ? (y.click(), true) : false);
+    };
+    const gotFile = (file) => {
+      if (!file || my.busy) return;
+      busy(true, 'بقرا الملف…');
+      readXl(file).then((aoa) => {
+        const x = xlRows(aoa);
+        if (!x) throw new Error('مالقيتش عمود «اسم الصنف» في أول 10 سطور من الملف: أول سطر لازم يبقى فيه أسماء الأعمدة (اسم الصنف، سعر البيع، الباركود، …)');
+        if (!x.rows.length) throw new Error('الملف مفيهوش أصناف تحت أسماء الأعمدة');
+        if (x.rows.length > 20000) throw new Error('الملف فيه أكتر من 20,000 سطر: قسمه على أكتر من ملف');
+        say('بعاين الأصناف…');
+        return rpc('import_items', { p: { dry: true, rows: x.rows } }).then((r) => { busy(false); if (st === my && mine()) xlPreview(file.name, x, r); });
+      }).catch(oops);
+    };
     const run = () => {
       const r = ADMIN[my.sel];
       if (my.busy || my.pops.length) return;
       if (!r[1]) { say(r[0] + ': ' + r[2]); return; }
       if (r[1] === 'mobiles') { mobiles(); return; }
+      if (r[1] === 'excel') { excel(); return; }
       ask('متأكد من «' + r[0] + '»؟', () => {
         if (r[1] === 'stats') {
           busy(true, 'بحدّث بيانات البرنامج…');
@@ -521,6 +623,7 @@
     };
     my.keys = (e) => (moveSel(e, ADMIN.length, draw) ? true : e.key === 'Enter' && !e.target.closest('button') ? (run(), true) : false);
     wire(u);
+    $q('#admFile').addEventListener('change', (e) => gotFile(e.target.files && e.target.files[0]));
     draw();
     my.home();
   }
