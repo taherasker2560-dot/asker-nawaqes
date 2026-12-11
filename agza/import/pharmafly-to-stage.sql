@@ -454,9 +454,10 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- باليوم اللي قبله (2026-12-07: فاتورة أول الشهر كانت بتتحسب على الشهر اللي قبله في «المشتريات بالنسبة للمبيعات»)
 -- entered_at = وقت كتابتها (ztime): المكسب والخسارة بيحسب المشتريات بيه زي فارما فلاي
 -- «ضريبة» الفاتورة (VatValue) و«1% ضريبة» (applyonepercent / OnePercentValue): للشرا بس، ph.import_vat
--- «رقم المنشأة للفاتورة» (InvoiceRef2) و«خصم اضافى» / «تكاليف اضافية» (extradiscount / extracharge): ph.import_purchase_extras
+-- «رقم المنشأة للفاتورة» (InvoiceRef2) و«خصم اضافى» / «تكاليف اضافية» (extradiscount / extracharge) و«نوع الفاتورة» (InvoiceType:
+-- 1 = بحساب سعر التكلفة لكل صنف): ph.import_purchase_extras
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at,
-                             vat_total, one_pct, one_pct_value, ref2, extra_discount, extra_charge)
+                             vat_total, one_pct, one_pct_value, ref2, extra_discount, extra_charge, invoice_type)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end) + interval '12 hours',
@@ -469,7 +470,8 @@ select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_cod
        case when i."SalesReturn" <> 2 and i."OnePercentValue" > 0 then round(i."OnePercentValue"::numeric, 2) end,
        nullif(btrim(i."InvoiceRef2"), ''),
        case when i."SalesReturn" <> 2 and i."extradiscount" > 0 then round(i."extradiscount"::numeric, 2) end,
-       case when i."SalesReturn" <> 2 and i."extracharge" > 0 then round(i."extracharge"::numeric, 2) end
+       case when i."SalesReturn" <> 2 and i."extracharge" > 0 then round(i."extracharge"::numeric, 2) end,
+       case when i."SalesReturn" <> 2 then i."InvoiceType" end
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);

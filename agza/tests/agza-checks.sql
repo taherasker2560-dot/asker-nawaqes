@@ -4193,3 +4193,73 @@ select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.write
 select tst.eq(concat_ws(' / ', (select format_type(atttypid, atttypmod) from pg_attribute where attrelid = 'ph.purchase_invoice_lines'::regclass and attname = 'packs'),
                  (select count(*) from pg_trigger where tgname = 'purchase_invoice_lines_packs')), 'numeric / 1', 'الكمية لحد 6 أرقام، والعلب برقمين زي الأول (التريجر)');
 rollback;
+-- الدفعة 119: «نوع الفاتورة» زي فارما فلاي: «بحساب سعر التكلفة لكل صنف» (السطر بتكلفة العلبة والخصم بيتحسب منها، والإجمالي = العدد × التكلفة
+-- بالظبط)، و«نسبة الخصم» في الكارت لـ«تعديل سعر البيع». في transaction بيترجع
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, buy_discount, buy_extra_discount) values
+  (11901, 'DEMO COST TAB', 3, 30, false, 20, 5), (11902, 'DEMO COST BOX', 1, 12.35, false, 0, 0);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select concat_ws(' / ', v ->> 'card_disc', v ->> 'card_disc2') from (select ph.purchase_item('11901') as v) x), '20.00 / 5.00',
+              'الصنف في الشرا بنسبة الخصم والإضافى اللي في كارته');
+-- 3 × 19.823 = 59.469 ← 59.47؛ علبتين وجزء × 9 = 20.999997 ← 21؛ 12.345 ← 12.35 (نص القرش لفوق)؛ والتكلفة = السعر (خصم صفر)
+select set_config('tst.cp', ph.save_purchase(jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-COST', 'net_total', 105.17, 'cost_mode', true,
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 11901, 'packs', 3, 'cost', 19.823, 'disc', 99),
+    jsonb_build_object('item_id', 11901, 'packs', 2, 'units', 1, 'cost', 9),
+    jsonb_build_object('item_id', 11902, 'packs', 1, 'cost', 12.345),
+    jsonb_build_object('item_id', 11902, 'packs', 1, 'cost', 12.35))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'lines_total', v ->> 'header_adjust', v ->> 'total', v ->> 'cost_mode') from (select current_setting('tst.cp')::jsonb as v) x),
+              '105.17 / 0.00 / 105.17 / true', 'الحفظ بالتكلفة: السطور = العدد × التكلفة، والخصم اللي اتبعت جنبها مالوش دعوة');
+select set_config('tst.cpid', current_setting('tst.cp')::jsonb ->> 'purchase_id', false);
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11911911-0000-0000-0000-000000000011", "supplier_id": %s, "supplier_doc_no": "T-C11",
+                 "lines": [{"item_id": 11902, "packs": 1, "cost": 12.36}]}')$$, current_setting('tst.sup')), 'أعلى من سعر بيعه', 'التكلفة أعلى من سعر البيع: سعر البيع يتعدّل الأول');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11911911-0000-0000-0000-000000000012", "supplier_id": %s, "supplier_doc_no": "T-C12",
+                 "lines": [{"item_id": 11902, "packs": 1, "cost": -1}]}')$$, current_setting('tst.sup')), 'تكلفة غلط', 'التكلفة بالسالب: لأ');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11911911-0000-0000-0000-000000000013", "supplier_id": %s, "supplier_doc_no": "T-C13",
+                 "lines": [{"item_id": 11902, "packs": 1, "cost": "x"}]}')$$, current_setting('tst.sup')), 'رقم بس', 'التكلفة أرقام بس');
+select tst.eq((select concat_ws(' / ', v ->> 'cost_mode', v #>> '{lines,0,cost_exact}', v #>> '{lines,1,cost_exact}', v #>> '{lines,1,units}')
+               from (select ph.purchase_edit_load(current_setting('tst.cpid')::bigint) as v) y), 'true / 19.823333333333 / 9.000001285714 / 1',
+              'التعديل بينزّل نوع الفاتورة وتكلفة العلبة بالظبط');
+select tst.eq((ph.purchase_view('purchase', current_setting('tst.cpid')::bigint) ->> 'cost_mode'), 'true', 'والفاتورة في «بحث» عليها نوعها');
+reset role;
+select tst.eq((select string_agg(l.cost_total::text, ',' order by l.id) from ph.purchase_invoice_lines l where l.invoice_id = current_setting('tst.cpid')::bigint),
+              '59.47,21.00,12.35,12.35', 'تكلفة كل سطر بالقرش زي العدد × التكلفة');
+select set_config('tst.c1', (select min(id) from ph.purchase_invoice_lines where invoice_id = current_setting('tst.cpid')::bigint)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- نفس الفاتورة بتكلفة العلبة اللي نزلت: مفيش حاجة اتغيرت
+select tst.eq((ph.edit_purchase((select jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000002', 'purchase_id', current_setting('tst.cpid')::bigint,
+                 'supplier_doc_no', 'T-COST', 'net_total', 105.17, 'cost_mode', true,
+                 'lines', jsonb_agg(jsonb_build_object('line_id', x ->> 'line_id', 'item_id', x ->> 'item_id', 'packs', x ->> 'packs', 'units', x ->> 'units',
+                                                       'price', x ->> 'price', 'cost', x ->> 'cost_exact') order by o))
+                from jsonb_array_elements(ph.purchase_edit_load(current_setting('tst.cpid')::bigint) -> 'lines') with ordinality as t(x, o))) ->> 'unchanged'),
+              'true', 'التعديل بنفس التكلفة: مابيتكتبش حاجة');
+-- أول سطر بقى بـ 20 (60) والفاتورة رجعت «بحساب نسبة الخصم»: الفاتورة اتعدلت والنوع اتشال من جنبها
+select set_config('tst.ce', ph.edit_purchase((select jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000003', 'purchase_id', current_setting('tst.cpid')::bigint,
+                 'supplier_doc_no', 'T-COST', 'net_total', 105.70, 'cost_mode', false,
+                 'lines', jsonb_agg(jsonb_build_object('line_id', x ->> 'line_id', 'item_id', x ->> 'item_id', 'packs', x ->> 'packs', 'units', x ->> 'units',
+                                                       'price', x ->> 'price', 'cost', case when o = 1 then '20' else x ->> 'cost_exact' end) order by o))
+                from jsonb_array_elements(ph.purchase_edit_load(current_setting('tst.cpid')::bigint) -> 'lines') with ordinality as t(x, o)))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'lines_total', v ->> 'total', v ->> 'cost_mode') from (select current_setting('tst.ce')::jsonb as v) x),
+              '105.70 / 105.70 / false', 'تعديل التكلفة: السطر بالتكلفة الجديدة');
+-- السعر الجديد (set_price) والتكلفة عليه: السعر في الكارت والتكلفة زي ما اتكتبت
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000004', 'supplier_id', current_setting('tst.sup')::int,
+                 'supplier_doc_no', 'T-C4', 'net_total', 13, 'cost_mode', true,
+                 'lines', jsonb_build_array(jsonb_build_object('item_id', 11902, 'packs', 1, 'cost', 13, 'price', 15, 'set_price', true)))) ->> 'lines_total'),
+              '13.00', 'التكلفة على السعر الجديد');
+reset role;
+select tst.eq(concat_ws(' / ', (select public_price from ph.items where id = 11902),
+                 (select l.cost_total from ph.purchase_invoice_lines l where l.id = current_setting('tst.c1')::bigint),
+                 (select count(*) from ph.purchase_extras x where x.invoice_id = current_setting('tst.cpid')::bigint)), '15.00 / 60.00 / 0',
+              'السعر الجديد في الكارت، والسطر اللي اتعدل، ومفيش صف جنب الفاتورة لما رجعت بالخصم');
+select tst.eq((select string_agg(e.changes #>> '{0,kind}', ',' order by e.id) from ph.purchase_edits e where e.purchase_id = current_setting('tst.cpid')::bigint),
+              'edit,extras', 'سجل التعديل: السطر، وبعده نوع الفاتورة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',') from ph.health_check() where check_name = 'حساب فواتير الشرا مظبوط' and ok), 'حساب فواتير الشرا مظبوط',
+              'فحص الدفتر: الإجمالي = السطور + الفرق');
+select tst.eq(has_function_privilege('authenticated', 'ph.purchase_line_costs(jsonb)', 'execute')::text, 'false', 'التحويل جوه الحفظ والتعديل بس');
+rollback;

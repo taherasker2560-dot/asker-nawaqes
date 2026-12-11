@@ -602,6 +602,29 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 /* «حذف الفاتورة» (2026-12-10): زرار هادي بخط أحمر خفيف، مش بلوك مليان */
 .pu-vpop .it-btn.pu-del { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
 .sa-list tr.pu-old td { color: var(--bad); }
+/* (2026-12-11) «Options» و«نوع الفاتورة» و«تعديل سعر البيع» زي فارما فلاي: قوايم صغيرة بالأسهم، وشارة هادية لنوع الفاتورة */
+.sa-bill .pu-cm { padding: 1px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.pu-grid th.pu-on { box-shadow: inset 0 -3px 0 var(--accent); color: var(--accent-ink); }
+.pu-menu table { width: 100%; border-collapse: collapse; }
+.pu-menu td, .pu-menu th { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: start; }
+.pu-menu tbody tr { cursor: pointer; }
+.pu-menu td.pu-mk { width: 34px; color: var(--accent-ink); font-weight: 700; text-align: center; }
+.pu-menu td.pu-mv { color: var(--muted); font-size: 13px; text-align: end; }
+.pu-mnote { margin: 8px 2px 0; font-size: 12px; }
+.pu-keys table { width: 100%; border-collapse: collapse; }
+.pu-keys td { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pu-keys td:first-child { width: 120px; white-space: nowrap; }
+.pu-keys kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; background: #f6f9fb; font: 12px/1.5 inherit; }
+.sa-pop.pu-updpop { width: min(980px, 96vw); }
+.pu-upd-u { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pu-upd-u .it-chk { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--ink); font-weight: 500; cursor: pointer; }
+.pu-upd table { width: 100%; border-collapse: collapse; }
+.pu-upd th, .pu-upd td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 13px; }
+.pu-upd td.sa-name { white-space: normal; overflow-wrap: anywhere; }
+.pu-upd td .pu-in { width: 96px; }
+.pu-upd tr.pu-chg td:nth-child(6) .pu-in { background: var(--accent-soft); }
+.pu-upd tr.pu-neg td { color: var(--bad); }
+.sa-note.pu-warn { color: var(--bad); }
 /* «بحث» عن فاتورة محفوظة وعرضها وطباعتها (F3) */
 .sa-pop.pu-vpop { max-width: 1040px; }
 .pu-vh { margin: 0 0 8px; font-size: 16px; color: var(--accent-ink); }

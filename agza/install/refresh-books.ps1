@@ -176,7 +176,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)
   Log ('ضريبة القيمة المضافة: {0} نوع، {1} صنف عليه ضريبة، {2} سطر شرا و{3} فاتورة عليها ضريبة، {4} عليها «1% ضريبة»' -f $vat.types, $vat.items, $vat.lines, $vat.invoices, $vat.one_pct)
-  Log ('فواتير الشرا: {0} سطر عليه «رقم التشغيلة»، {1} فاتورة عليها «رقم المنشأة»، {2} عليها «خصم اضافى» و{3} «تكاليف اضافية»' -f $pextra.patches, $pextra.ref2, $pextra.extra_discount, $pextra.extra_charge)
+  Log ('فواتير الشرا: {0} سطر عليه «رقم التشغيلة»، {1} فاتورة عليها «رقم المنشأة»، {2} عليها «خصم اضافى» و{3} «تكاليف اضافية»، {4} «بحساب سعر التكلفة»' -f $pextra.patches, $pextra.ref2, $pextra.extra_discount, $pextra.extra_charge, $pextra.cost_mode)
   Log ('الأرصدة السالبة: {0} تاريخ صلاحية رصيده سالب، {1} اتظبط زي فارما فلاي عند الخروج' -f $neg.negative, $neg.fixed)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير
