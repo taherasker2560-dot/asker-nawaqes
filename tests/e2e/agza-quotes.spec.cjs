@@ -1,6 +1,6 @@
-// «أجزا» (2026-12-09): «عرض أسعار» و«الآلة الحاسبة» (Ctrl+Y) و«مبيعات توصيل لم تسلم» (Ctrl+E). الدفتر (/rest/v1) مزيّف بأرقام مصنوعة: مفيش PostgreSQL ولا طلب بره.
+// «أجزا» (2026-12-09): «عرض أسعار» و«الآلة الحاسبة» (Ctrl+Y). الدفتر (/rest/v1) مزيّف بأرقام مصنوعة: مفيش PostgreSQL ولا طلب بره.
 // بيجرب: الصنف بالكود (علبة وأجزاء)، صنف سعره متغيّر، الاسم + Enter = بحث، الخصم F2، كارت العميل «..»، الحفظ (اللي اتبعت للدفتر)، الطباعة، حذف السطر،
-// المسودة بعد إعادة التحميل، «بحث» عن عرض قديم، «خروج» مرتين، الآلة الحاسبة فوق الشاشة (200+15% = 230) ومفاتيحها مابتوصلش للشاشة، رسالة Ctrl+E،
+// المسودة بعد إعادة التحميل، «بحث» عن عرض قديم، «خروج» مرتين، الآلة الحاسبة فوق الشاشة (200+15% = 230) ومفاتيحها مابتوصلش للشاشة،
 // الدور اللي مالوش، وعرض 412. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -166,13 +166,7 @@ function fakeBooks(){
     // F2 = «الآلة الحاسبة» برّه الشاشات اللي بتستعمل F2: في عرض الأسعار F2 = الخصم، فمابتفتحش
     await page.keyboard.press('F2');await page.waitForTimeout(150);assert.equal(await page.$('.ca'),null,'F2 في عرض الأسعار = الخصم');
 
-    // «مبيعات توصيل لم تسلم»: رسالة فارما فلاي، والشاشة اللي تحتها مابتتقفلش
-    await page.keyboard.press('Control+KeyE');
-    await page.waitForSelector('.ag-msgbox');
-    assert.equal(await page.textContent('.ag-msgbox p'),'لا توجد طلبات غير منتهية');
-    if(shots)await page.screenshot({path:path.join(shots,'agza-undelivered-1366.png')});
-    await page.keyboard.press('Escape');await page.waitForSelector('.ag-msgshade',{state:'detached'});
-    assert.equal(await page.$$eval('.ag-win[data-kind="quotes"]',w=>w.length),1);
+    // («مبيعات توصيل لم تسلم» بقت شاشة لوحدها: agza-hdsale.spec.cjs)
 
     // تعديل بعد الحفظ، والمسودة بتفضل بعد إعادة التحميل
     await page.click('.qt-grid tr[data-i="2"]');await page.keyboard.press('Delete');

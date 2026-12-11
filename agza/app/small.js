@@ -2,8 +2,7 @@
    «الآلة الحاسبة» (أدوات، Ctrl+Y): بتفتح فوق الشاشة اللي شغال فيها (مابتقفلهاش)، وبتتسحب من عنوانها ومكانها بيتفتكر. الكيبورد وهي
      متعلّمة: الأرقام و + − * / و . و % و ( )، Enter أو = النتيجة، Backspace يمسح رقم، Delete أو C يمسح الكل، Esc أو Ctrl+Y يقفلها.
      200+15% = 230 و200*15% = 30 زي آلات المحلات. آخر 8 عمليات تحت، و«نسخ» بينسخ النتيجة.
-   «مبيعات توصيل لم تسلم» (مبيعات، Ctrl+E): زي فارما فلاي لما مفيش: رسالة «لا توجد طلبات غير منتهية». أجزا لسه مافيهوش توصيل
-     (مفيش بيعة بتستنى تسليم)، فالرسالة دي هي الحقيقة لحد ما التوصيل يتبني. */
+   («مبيعات توصيل لم تسلم» كانت هنا رسالة لحد ما التوصيل اتبنى: دلوقتي شاشة لوحدها في hd.js) */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -125,30 +124,10 @@
   }
   window.AgzaScreens.calc = openCalc;
 
-  // ------------------------------------------------------------------ «مبيعات توصيل لم تسلم»: رسالة فارما فلاي
-  let box = null;
-  function closeBox() { if (box) { box.remove(); box = null; } }
-  function openBox() {
-    closeBox();
-    box = document.createElement('div');
-    box.className = 'ag-msgshade';
-    box.innerHTML = '<div class="ag-msgbox" role="alertdialog" aria-label="مبيعات توصيل لم تسلم" tabindex="-1"><p>لا توجد طلبات غير منتهية</p>' +
-      '<button type="button" class="it-btn" data-ok>موافق</button></div>';
-    document.body.appendChild(box);
-    box.addEventListener('click', (e) => { if (e.target.closest('[data-ok]') || e.target === box) closeBox(); });
-    box.querySelector('[data-ok]').focus();
-  }
-  window.AgzaScreens.undelivered = openBox;
-
-  // الكيبورد قبل أي شاشة (على window): الرسالة بتاخد كل الأزرار لحد ما تتقفل، والآلة بتاخدها وهي متعلّمة بس
+  // الكيبورد قبل أي شاشة (على window): الآلة بتاخدها وهي متعلّمة بس
   window.addEventListener('keydown', (e) => {
-    if (appHidden()) { closeBox(); closeCalc(); return; }
+    if (appHidden()) { closeCalc(); return; }
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (box) {
-      if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') closeBox();
-      stop();
-      return;
-    }
     if (!el || !el.contains(document.activeElement) || e.isComposing) return;
     if (e.ctrlKey || e.metaKey || e.altKey) {
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyY') { closeCalc(); stop(); }

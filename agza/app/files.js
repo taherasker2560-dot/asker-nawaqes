@@ -61,7 +61,7 @@
   // صلاحيات فارما فلاي (شباك UserData): «له حق الاشراف» و«يمكنه تعديل الاصناف» فوق، وتحتهم 3 تابات. الكلام بحروفه من فارما فلاي.
   // soon = الشاشة بتاعتها لسه مش في أجزا (بيتحفظ وبيشتغل أول ما تتعمل)
   const PERM_TABS = [
-    { name: 'المبيعات', perms: [['sell_credit', 'يمكنه اجراء مبيعات اجلة'], ['sell_hd', 'يمكنه اجراء مبيعات توصيل طلبات', 1], ['sell_cash', 'يمكنه اجراء مبيعات نقدية'],
+    { name: 'المبيعات', perms: [['sell_credit', 'يمكنه اجراء مبيعات اجلة'], ['sell_hd', 'يمكنه اجراء مبيعات توصيل طلبات'], ['sell_cash', 'يمكنه اجراء مبيعات نقدية'],
       ['save_sales', 'يمكنه حفظ المبيعات'], ['cancel_sales', 'يمكنه الغاء او حذف اصناف من المبيعات'], ['edit_wholesales', 'يمكنه تعديل مبيعات الجملة', 1],
       ['show_cost', 'يمكنه الاطلاع على تكاليف الأصناف'], ['sell_zero_stock', 'يمكنه بيع اصناف ليس لها رصيد'], ['sales_discount', 'يمكنه عمل خصم على المبيعات'],
       ['exchange', 'يمكنه اجراء عمليات تبادل']] },
@@ -666,7 +666,9 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'add') card(null); else if (a === 'edit') { if (here()) card(here()); } else if (a === 'del') remove();
-        else if (a === 'sales') say('المبيعات في أجزا بتتسجل باسم المستخدم اللي باع، مش على كارت ' + (emp ? 'الموظف' : 'المندوب') + ': افتح «متابعة المبيعات» (Ctrl+M) واختار المستخدم.');
+        // المندوب: «متابعة المبيعات» على فواتير التوصيل اللي خرجت معاه (زي فارما فلاي)؛ الموظف: المبيعات باسم المستخدم اللي باع
+        else if (a === 'sales' && !emp && here() && window.AgzaScreens.salesfollow) window.AgzaScreens.salesfollow(u, { boy: { id: here().id, name: here().name } });
+        else if (a === 'sales') say(emp ? 'المبيعات في أجزا بتتسجل باسم المستخدم اللي باع، مش على كارت الموظف: افتح «متابعة المبيعات» (Ctrl+M) واختار المستخدم.' : 'اختار المندوب الأول');
         return;
       }
       const t = e.target.closest('[data-tab]');
@@ -731,8 +733,10 @@
           '<div class="fl-bstate">' + backupState(s) + '</div></div>' +
         // «أقصى نسبة خصم» زي MaximumDiscount في إعدادات فارما فلاي: شاشة البيع بترفض الخصم الأعلى منها (المالك مستثنى)
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
-          '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') + '</div>' +
-          '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل).</p>' +
+          '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') +
+            // HDDiscount في فارما فلاي: حد لوحده لشباك «توصيل طلبات» («نسبة الخصم اعلى من الخصم المسموح على مبيعات التوصيل»)
+            box('أقصى نسبة خصم على مبيعات التوصيل %', 'hd_max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="زي المبيعات"') + '</div>' +
+          '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل). التوصيل لو فاضي: نفس حد المبيعات. خصم كارت العميل مش داخل في الحد.</p>' +
           // UseCashCustomers و CashCustomerMust في فارما فلاي: «كود العميل» و«اسم العميل» في شباك «مبيعات نقدية»
           '<label class="fl-check"><input type="checkbox" data-c="use_cash_customers"' + (s.use_cash_customers ? ' checked' : '') + off() + '> استخدام العملاء النقدى (كود واسم العميل في «مبيعات نقدية»)</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="cash_customer_must"' + (s.cash_customer_must ? ' checked' : '') + off() + '> لازم يتختار عميل نقدى مع كل بيعة نقدية</label>' +
@@ -782,6 +786,10 @@
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
         show('run', false); say(Number(p.max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم رقم بس', 'ag-err'); $q('[data-f="max_discount"]').focus(); return;
+      }
+      p.hd_max_discount = ascii(p.hd_max_discount || '').replace(/[%٪\s]/g, '');
+      if (p.hd_max_discount && !(/^\d+(\.\d+)?$/.test(p.hd_max_discount) && Number(p.hd_max_discount) <= 100)) {
+        show('run', false); say(Number(p.hd_max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم على مبيعات التوصيل رقم بس', 'ag-err'); $q('[data-f="hd_max_discount"]').focus(); return;
       }
       p.drawer_keep = ascii(p.drawer_keep || '').replace(/[,\s]/g, '') || '0';
       if (!/^\d+(\.\d{1,2})?$/.test(p.drawer_keep) || Number(p.drawer_keep) >= 1000000) {

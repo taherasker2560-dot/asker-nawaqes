@@ -67,7 +67,8 @@
   const can = (k) => { const s = ui && ui.session; return !s || s.role === 'owner' || !s.perms || s.perms[k] !== false; };
   const NOT = {
     sell_cash: 'غير مسموح لك اجراء مبيعات نقدية', sell_credit: 'غير مسموح لك اجراء مبيعات آجلة', cancel_sales: 'غير مسموح لك الغاء او حذف المبيعات',
-    save_sales: 'غير مسموح لك حفظ المبيعات', sales_discount: 'غير مصرح لك بعمل خصم', sell_zero_stock: 'غير مسموح لك ببيع صنف بكمية اكثر من المسجلة'
+    save_sales: 'غير مسموح لك حفظ المبيعات', sales_discount: 'غير مصرح لك بعمل خصم', sell_zero_stock: 'غير مسموح لك ببيع صنف بكمية اكثر من المسجلة',
+    sell_hd: 'غير مسموح لك اجراء مبيعات توصيل طلبات'
   };
   const allow = (k) => { if (can(k)) return true; flash(NOT[k], true); return false; };
   const grossC = (b) => b.lines.reduce((s, l) => s + lineCents(l), 0);
@@ -227,7 +228,7 @@
             '<button type="button" class="it-btn it-soft" data-new="return">مرتجعات <kbd dir="ltr">Alt+R</kbd></button></div></div>' +
         '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
-      '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('S', 'S', 'حفظ') +
+      '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('H', 'H', '<span class="sa-hdk">توصيل طلبات</span>') + k('S', 'S', 'حفظ') +
         k('M', 'M', 'مذكرة') + k('F2', 'F2', 'خصم') + k('SF2', 'Shift+F2', 'خصم صنف') + k('X', 'Shift+X', 'إلغاء العملية') + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
@@ -373,7 +374,7 @@
     if (e.target.closest('[data-ccx]')) { const b = bill(); if (b.ccust) { flash('«' + b.ccust.name + '» اتشال من الفاتورة'); b.ccust = null; keep(); render(); } home(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
-      const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
+      const f = { C: openCash, R: openCredit, H: openHD, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
       if (f) f();
       return;
     }
@@ -1066,13 +1067,15 @@
   }
   // «أقصى نسبة خصم» (اعدادات فلاى ← خيارات التشغيل، زي MaximumDiscount في فارما فلاي): الجملة لو الخصم أعلى منها، وإلا ''.
   // الزيادة (بالسالب) مالهاش حد، والمالك مستثنى زي باقي الصلاحيات
+  // التوصيل: «أقصى نسبة خصم على مبيعات التوصيل» (HDDiscount) لو متسجلة، وغير كده زي باقي المبيعات
   function overMax(v, how) {
-    const max = rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
+    const hdMax = how === 'hd' && rinfo ? Number(rinfo.hd_max_discount) : 0;
+    const max = hdMax > 0 ? hdMax : rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
     // زي فارما فلاي (DiscountOnItems): الخصم على الأصناف بإيد البياع بيتحسب مع خصم الفاتورة من الإجمالي قبل الخصم
     const hand = bill().lines.reduce((t, l) => t + (handOf(l) ? baseCents(l) - lineCents(l) : 0), 0), g = grossC(bill()) + hand;
     if (!(max > 0) || !(v > 0) || !(g > 0) || (s && s.role === 'owner')) return '';
     if ((v + hand) * 100 <= g * max + 0.5) return '';
-    return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
+    return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : how === 'hd' ? ' على مبيعات التوصيل' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
   }
   // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
   const discErr = (d, v, how) => (d && d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : overMax(v, how));
@@ -1664,6 +1667,257 @@
       subLoad(cust);
     }
   }
+  // ------------------------------------------------------------------ «توصيل طلبات» (H، أو «انهاء ← توصيل طلبات»)
+  // فارما فلاي: H ← «بحث عن حساب» (frmCustomersHDSearch: جزء من الأسم، رقم التليفون) ← «مبيعات / مرتجعات توصيل للمنازل» (frmPOSHD): «عميل آخر [F5]»،
+  // «حساب جديد [F6]»، «تعديل [F7]»، «مندوب توصيل الطلبات» (في الخدمة / الكل)، نسبة الخصم والخصم بالقيمة، «المبلغ المتوقع دفعه» و«النقد المنصرف كباقى».
+  // الفاتورة كلها بتفضل على المندوب لحد «اتمام التوصيل» في «مبيعات توصيل لم تسلم» (Ctrl+E)، والفكة بتطلع مع المندوب من درج «نقدي» دلوقتي.
+  // لمستنا: البحث بجزء من الاسم من أي حتة وفي كل أرقام العميل والعنوان قدامه، جنب كل مندوب معاه كام طلب لسه برّه، أزرار المبالغ اللي العميل
+  // غالبًا هيدفع بيها، والإيصال بيتطبع دايمًا بالعنوان والتليفونات (للمندوب). المرتجع: نفس الشباك من غير فلوس متوقعة، مرتجع نقدي على العميل
+  const telOf = (t) => String(t == null ? '' : t).replace(/^20(1[0125]\d{8})$/, '0$1');
+  const fold = (s) => ascii(s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  const HDC = CUST + ',title,building,street,floor,flat,area,address,other_phones';
+  const hdOf = (r) => Object.assign(custOf(r), { title: r.title || '', building: r.building || '', street: r.street || '', area: r.area || '', floor: r.floor || '', flat: r.flat || '',
+    more: r.address || '', where: [[r.building, r.street].filter(Boolean).join(' '), r.floor ? 'الدور ' + r.floor : '', r.flat ? 'شقة ' + r.flat : '', r.area].filter(Boolean).join(' · '),
+    phones: [r.phone].concat(r.other_phones || []).filter(Boolean).map(telOf) });
+  // المبالغ اللي العميل غالبًا هيدفع بيها: الإجمالي بالظبط، وأقرب 5 و10 و50 و100 و200 و500 فوقه
+  function notesFor(due) {
+    const out = [due];
+    [500, 1000, 5000, 10000, 20000, 50000].forEach((s) => { const v = Math.ceil(due / s) * s; if (v > due && out.indexOf(v) < 0) out.push(v); });
+    return out.slice(0, 5);
+  }
+  function openHD() {
+    const b = bill(), ret = kind === 'return';
+    if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
+    if (!allow('sell_hd')) return;
+    const S = window.AgzaStaff;
+    let all = null, cust = null, hits = [], at = 0, boys = null, boy = null, scope = 'duty', autoExp = true, d = null, timer = 0;
+    const p = popup('hd', ret ? 'مرتجعات توصيل للمنازل' : 'مبيعات توصيل للمنازل',
+      '<div class="sa-hd"><div class="sa-hdcol"><h4 class="sa-hdh">بحث عن حساب</h4>' +
+        '<div class="mic-row">' + field('جزء من الأسم', 'data-hq dir="auto"', '') + M.mic('.sa-pop[data-name="hd"] input[data-hq]', 'قول اسم العميل') + '</div>' +
+        field('رقم التليفون', 'data-ht inputmode="tel" dir="ltr"', '') +
+        '<div class="sa-hits sa-hdhits hidden"></div><div class="sa-hdc" data-hdc></div>' +
+        '<div class="sa-hdbtns"><button type="button" class="it-btn it-soft" data-hother>عميل آخر <kbd>F5</kbd></button>' +
+          '<button type="button" class="it-btn it-soft" data-hnew>حساب جديد <kbd>F6</kbd></button>' +
+          '<button type="button" class="it-btn it-soft" data-hedit disabled>تعديل <kbd>F7</kbd></button></div>' +
+        '<div class="mic-row">' + field(ret ? 'مذكرة' : 'ملاحظات <kbd>F2</kbd>', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="hd"] input[data-note]', 'قول الملاحظة') + '</div>' +
+      '</div><div class="sa-hdcol"><h4 class="sa-hdh">مندوب توصيل الطلبات</h4>' +
+        '<div class="sa-hdscope" role="tablist"><button type="button" class="on" data-scope="duty">في الخدمة</button><button type="button" data-scope="all">الكل</button></div>' +
+        '<div class="sa-boys" data-boys><p class="ag-muted">بجيب…</p></div>' +
+        (ret ? '' : discFields(b) + '<div class="sa-two">' + shown('الاجمالي', 'data-v', 'big') + numField('المبلغ المتوقع دفعه', 'data-exp', '', 'big') + '</div>' +
+          '<div class="sa-notes" data-cashes></div>' + shown('النقد المنصرف كباقى', 'data-co', 'big')) +
+      '</div></div>' + acts(ret ? 'حفظ المرتجع' : 'حفظ وطباعة'), true);
+    const qn = p.q('[data-hq]'), qt = p.q('[data-ht]'), list = p.q('.sa-hdhits'), card = p.q('[data-hdc]'), edit = p.q('[data-hedit]');
+    const boxB = p.q('[data-boys]'), exp = p.q('[data-exp]'), note = p.q('[data-note]'), okB = p.q('[data-ok]');
+    const dueNow = () => { const v = d ? d.value() : cents(b.disc); return grossC(b) - (v == null ? 0 : v); };
+    const firstBoy = () => boxB.querySelector('[data-boy].on') || boxB.querySelector('[data-boy]');
+    // ---- العميل
+    const loadAll = () => (all ? Promise.resolve(all) : ui.call('/v_customer_pick?select=' + HDC + '&is_delivery=eq.true&active=eq.true&order=name.asc&limit=5000')
+      .then((r) => { all = (r || []).map(hdOf); return all; }));
+    const find = () => {
+      const q = fold(qn.value), t = ascii(qt.value).replace(/\D/g, '').replace(/^0+/, '');
+      if (!q && !t) return [];
+      const ws = q ? q.split(' ') : [];
+      let r = all.filter((c) => ws.every((w) => fold(c.name).indexOf(w) >= 0) && (!t || c.phones.some((x) => ascii(x).replace(/\D/g, '').indexOf(t) >= 0)));
+      if (!r.length && q && !t) r = M.soundNames(qn.value, all, (x) => x.name, 12);   // الاسم بالصوت أو بإملا تاني
+      return r.slice(0, 12);
+    };
+    const showHits = () => {
+      list.classList.toggle('hidden', !hits.length);
+      list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc((c.title ? c.title + ' ' : '') + c.name) + '</span><small>' +
+        esc(c.where || 'من غير عنوان') + (c.phones[0] ? ' · <bdi dir="ltr">' + esc(c.phones[0]) + '</bdi>' : '') + '</small></button>').join('');
+    };
+    const drawCust = () => {
+      edit.disabled = !cust;
+      card.classList.toggle('on', !!cust);
+      card.innerHTML = !cust ? '<p class="ag-muted">اكتب جزء من اسم العميل أو رقم تليفونه</p>'
+        : '<b dir="auto">' + esc((cust.title ? cust.title + ' ' : '') + cust.name) + '</b>' + (cust.where ? '<span dir="auto">' + esc(cust.where) + '</span>' : '<span class="ag-err">من غير عنوان: «تعديل» (F7)</span>') +
+          (cust.more ? '<small dir="auto">' + esc(cust.more) + '</small>' : '') +
+          (cust.phones.length ? '<small>' + cust.phones.map((x) => '<bdi dir="ltr">' + esc(x) + '</bdi>').join(' · ') + '</small>' : '') +
+          (cust.disc ? '<small>خصم العميل ' + esc(cust.disc) + '%</small>' : '');
+    };
+    // «خصم» من كارت العميل (زي الآجل): بيتحط لوحده لو مفيش خصم اتكتب على الفاتورة، وعميل تاني من غير خصم بيرجّع اللي كان
+    const cardDisc = (c) => {
+      if (!d) return;
+      if (c && c.disc > 0 && (d.card() || (!d.touched() && !cents(b.disc)))) d.byCard(c.disc);
+      else if (!(c && c.disc > 0) && d.card()) { d.reset(); worth(); }
+    };
+    const choose = (c) => {
+      if (!c.active) { p.err('العميل ده ملغى'); return; }
+      cust = c; hits = []; showHits(); p.err('');
+      qn.value = c.name; qt.value = c.phones[0] || '';
+      drawCust(); cardDisc(c); worth();
+      focusSel(boy ? (exp || note) : (firstBoy() || exp || note));
+    };
+    const search = () => {
+      cust = null; drawCust(); at = 0; clearTimeout(timer);
+      if (!qn.value.trim() && !qt.value.trim()) { hits = []; showHits(); p.err(''); return; }
+      timer = setTimeout(() => loadAll().then(() => {
+        if (pops.indexOf(p) < 0) return;
+        hits = find(); showHits();
+        p.err(hits.length ? '' : 'مفيش عميل توصيل بالاسم أو الرقم ده: «حساب جديد» (F6)');
+      }).catch((e) => { if (e.message !== '401') p.err(e.message); }), 120);
+    };
+    const other = () => {
+      cust = null; qn.value = ''; qt.value = ''; hits = []; showHits(); drawCust(); cardDisc(null); worth(); p.err(''); focusSel(qn);
+    };
+    // «حساب جديد» (F6) و«تعديل» (F7) من جوه البيع: كارت التوصيل (زي «كروت العملاء ← توصيل طلبات») والعميل بيتختار على طول
+    const form = (c) => {
+      if (!/^(owner|manager|pharmacist)$/.test((ui.session && ui.session.role) || '')) { p.err('إضافة وتعديل عملاء التوصيل للمالك أو المدير أو الصيدلي'); return; }
+      const v = c || { phones: [] };
+      if (!c && qt.value.trim()) v.phones = [ascii(qt.value).replace(/[\s()\-]/g, '')];   // الرقم اللي اتدور بيه
+      if (!c && !qt.value.trim() && qn.value.trim()) v.name = qn.value.trim();
+      const f = popup('hdform', c ? 'بيانات عميل توصيل' : 'حساب جديد',
+        '<div class="sa-two sa-hdname">' + field('اللقب', 'data-ft maxlength="30" dir="auto"', v.title) + field('الإســـم', 'data-fn maxlength="80" dir="auto"', v.name) + '</div>' +
+        '<div class="sa-two sa-hdname">' + field('رقم المبنى', 'data-fb maxlength="20" dir="auto"', v.building) + field('إسم الشارع', 'data-fs maxlength="120" dir="auto"', v.street) + '</div>' +
+        '<div class="sa-three">' + field('المنطقة', 'data-fa maxlength="80" dir="auto"', v.area) + field('رقم الدور', 'data-ff maxlength="20" dir="auto"', v.floor) +
+          field('رقم الشقة', 'data-fl maxlength="20" dir="auto"', v.flat) + '</div>' +
+        field('معلومات اخرى', 'data-fm maxlength="300" dir="auto"', v.more) +
+        field('أرقام التليفون <small>(أكتر من رقم: بينهم مسافة)</small>', 'data-fp inputmode="tel" dir="ltr"', (v.phones || []).join(' ')) + acts('حفظ (Enter)'));
+      const boxes = Array.prototype.slice.call(f.w.querySelectorAll('input'));
+      let busy = false;
+      const ok = () => {
+        if (busy) return;
+        const g = (k) => f.q('[data-' + k + ']').value.trim();
+        if (!g('fn')) { f.err('اكتب اسم العميل'); focusSel(f.q('[data-fn]')); return; }
+        const phones = ascii(g('fp')).split(/[\s,،;]+/).map((x) => x.replace(/[()\-]/g, '')).filter(Boolean);
+        if (phones.some((x) => !/^\+?\d{5,15}$/.test(x))) { f.err('رقم التليفون مش مظبوط'); focusSel(f.q('[data-fp]')); return; }
+        const body = { id: c ? c.id : null, delivery: true, name: g('fn'), phones, title: g('ft'), building: g('fb'), street: g('fs'), area: g('fa'), floor: g('ff'), flat: g('fl'), address: g('fm') };
+        if (!c) body.cash_ok = true;   // زي «حساب جديد» في الكروت: «تمكين العميل من الشراء نقدا» متعلّمة
+        busy = true; f.err('بيتحفظ…');
+        ui.call('/rpc/save_customer', { method: 'POST', body: { p: body } }).then((r) => {
+          close(f);
+          all = null;   // القايمة تتحمّل من جديد بالكارت الجديد
+          return loadAll().then(() => {
+            const x = all.find((y) => y.id === r.id);
+            if (x) choose(x);
+            if (r.warn) p.err('تنبيه: ' + r.warn);
+          });
+        }).catch((e) => { busy = false; if (e.message !== '401') f.err(e.message); });
+      };
+      f.q('[data-ok]').onclick = ok;
+      f.key = (k) => {
+        if (k !== 'Enter') return false;
+        const a = document.activeElement, i = boxes.indexOf(a);
+        if (i >= 0 && boxes[i + 1]) focusSel(boxes[i + 1]); else ok();
+        return true;
+      };
+      focusSel(f.q(c ? '[data-fn]' : v.name ? '[data-ft]' : '[data-fn]'));
+    };
+    // ---- المندوب: «في الخدمة» دلوقتي (ساعات الشغل وأيام العطلات من كارته) أو «الكل»
+    const shownBoys = () => (boys || []).filter((x) => scope === 'all' || (S && S.onDuty(x, new Date())));
+    const drawBoys = () => {
+      p.w.querySelectorAll('[data-scope]').forEach((x) => x.classList.toggle('on', x.getAttribute('data-scope') === scope));
+      if (!boys) return;
+      const l = shownBoys();
+      if (boy && !l.some((x) => x.id === boy.id)) boy = null;
+      if (!boy && l.length === 1) boy = l[0];
+      boxB.innerHTML = !boys.length ? '<p class="ag-err">لا يوجد بيانات مسجلة لمندوبين التوصيل</p><button type="button" class="it-btn it-soft" data-addboy>كروت مندوبين توصيل الطلبات</button>'
+        : !l.length ? '<p class="ag-muted">لا يوجد بيانات لمندوبين التوصيل في الوقت العمل: «الكل»</p>'
+        : l.map((x) => '<button type="button" class="sa-boy' + (boy && boy.id === x.id ? ' on' : '') + '" data-boy="' + esc(x.id) + '"><b dir="auto">' + esc(x.name) + '</b><small>' +
+            (Number(x.out) ? 'معاه ' + Number(x.out) + (Number(x.out) === 1 ? ' طلب' : ' طلبات') + ' برّه' : 'مفيش معاه طلبات') +
+            (x.phones && x.phones[0] ? ' · <bdi dir="ltr">' + esc(telOf(x.phones[0])) + '</bdi>' : '') + '</small></button>').join('');
+    };
+    ui.call('/rpc/delivery_boys', { method: 'POST', body: {} }).then((r) => {
+      if (pops.indexOf(p) < 0) return;
+      boys = r || [];
+      drawBoys();
+      if (boys.length && !shownBoys().length) {
+        ask('لا يوجد بيانات لمندوبين التوصيل في الوقت العمل. هل تود تحميل كل مندوبين التوصيل المتاحين؟', () => { scope = 'all'; drawBoys(); focusSel(cust ? firstBoy() || exp || note : qn); }, () => focusSel(qn));
+      }
+    }).catch((e) => { boys = []; if (e.message !== '401') boxB.innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
+    boxB.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-boy]');
+      if (x) { boy = boys.find((y) => String(y.id) === x.getAttribute('data-boy')) || null; drawBoys(); p.err(''); focusSel(exp || note); return; }
+      if (e.target.closest('[data-addboy]')) { close(p); if (!ui.go || !ui.go('delivery')) flash('«كروت مندوبين توصيل الطلبات» مش متاحة ليك', true); }
+    });
+    p.w.querySelectorAll('[data-scope]').forEach((x) => { x.onclick = () => { scope = x.getAttribute('data-scope'); drawBoys(); const f1 = firstBoy(); if (f1) f1.focus(); }; });
+    // ---- الفلوس: الاجمالي بعد الخصم، والمتوقع (بيمشي مع الاجمالي لحد ما يتكتب فيه)، والفكة اللي بتطلع مع المندوب
+    function worth() {
+      if (ret) return;
+      const due = dueNow();
+      p.q('[data-v]').textContent = n2(due);
+      if (autoExp) exp.value = n2(due);
+      const e = exp.value.trim() && isNum(exp.value) ? cents(num(exp.value)) : null, co = p.q('[data-co]');
+      co.textContent = e == null ? '—' : n2(e - due);
+      co.classList.toggle('short', e != null && e < due);
+      p.q('[data-cashes]').innerHTML = notesFor(due).map((v, i) => '<button type="button" class="' + (e === v ? 'on' : '') + '" data-cash="' + v + '">' +
+        (i ? '' : '<small>بالظبط</small> ') + '<b dir="ltr">' + n2(v) + '</b></button>').join('');
+    }
+    if (!ret) {
+      d = discBind(p, b, worth);
+      exp.addEventListener('input', () => { autoExp = false; p.err(''); worth(); });
+      p.q('[data-cashes]').addEventListener('click', (e) => {
+        const x = e.target.closest('[data-cash]');
+        if (!x) return;
+        const v = Number(x.getAttribute('data-cash'));
+        exp.value = n2(v); autoExp = v === dueNow(); worth(); okB.focus();
+      });
+    }
+    qn.addEventListener('input', search);
+    qt.addEventListener('input', search);
+    list.addEventListener('click', (e) => { const x = e.target.closest('[data-h]'); if (x) choose(hits[Number(x.getAttribute('data-h'))]); });
+    p.q('[data-hother]').onclick = other;
+    p.q('[data-hnew]').onclick = () => form(null);
+    edit.onclick = () => { if (cust) form(cust); };
+    const ok = () => {
+      if (!cust) { p.err('يجب اختيار عميل أولا'); focusSel(qn); return; }
+      if (!boy) { p.err(boys && !boys.length ? 'لا يوجد بيانات مسجلة لمندوبين التوصيل' : 'اختار مندوب التوصيل'); const f1 = firstBoy(); if (f1) f1.focus(); return; }
+      const hd = { id: cust.id, name: (cust.title ? cust.title + ' ' : '') + cust.name, where: cust.where, more: cust.more, phones: cust.phones, boy: boy.name, boyId: boy.id };
+      if (ret) {
+        b.note = note.value.trim();
+        close(p); keep(); render();
+        save({ how: 'delivery', paid: 0, change: 0, hd });
+        return;
+      }
+      const v = d.value();
+      if (v == null) { p.err('الخصم أرقام بس'); return; }
+      // خصم الكارت: نسبة المالك للعميل ده، مش خصم البياع (مالوش صلاحية ولا «أقصى نسبة خصم»)
+      const er = d.touched() && !d.card() && can('sales_discount') ? discErr(d, v, 'hd') : '';
+      if (er) { p.err(er); return; }
+      if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
+      if (d.touched() && !d.card() && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      const due = grossC(b) - v;
+      if (!exp.value.trim() || !isNum(exp.value)) { p.err('اكتب المبلغ المتوقع دفعه أرقام بس'); focusSel(exp); return; }
+      const e = cents(num(exp.value));
+      if (e < due) { p.err('المبلغ المتوقع دفعه يجب ان يكون اكبر من او يساوي الاجمالي'); focusSel(exp); return; }
+      if (d.touched()) b.disc = v / 100;
+      b.note = note.value.trim();
+      close(p); keep(); render();
+      save({ how: 'delivery', paid: 0, change: e - due, expected: e, hd });
+    };
+    okB.onclick = ok;
+    p.key = (c) => {
+      if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
+      if (c === 'F5') { other(); return true; }
+      if (c === 'F6') { form(null); return true; }
+      if (c === 'F7') { if (cust) form(cust); else p.err('يجب اختيار عميل أولا'); return true; }
+      if (c === 'F2') { focusSel(note); return true; }
+      const a = document.activeElement;
+      if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }
+      // بين المندوبين بالأسهم
+      if ((c === 'ArrowLeft' || c === 'ArrowRight' || c === 'ArrowDown' || c === 'ArrowUp') && a && a.hasAttribute('data-boy')) {
+        const bs = Array.prototype.slice.call(boxB.querySelectorAll('[data-boy]')), i = bs.indexOf(a);
+        const nx = bs[clamp(i + (c === 'ArrowLeft' || c === 'ArrowDown' ? 1 : -1), 0, bs.length - 1)];
+        if (nx) nx.focus();
+        return true;
+      }
+      if (c !== 'Enter') return false;
+      if (a === qn || a === qt) {
+        if (hits[at]) choose(hits[at]);
+        else if (cust) focusSel(firstBoy() || exp || note);
+        else if (a === qn && !qt.value.trim()) focusSel(qt);
+        else p.err('مفيش عميل توصيل بالاسم أو الرقم ده: «حساب جديد» (F6)');
+        return true;
+      }
+      if (a && a.matches('button:not([data-ok])')) { a.click(); return true; }
+      if (d && (a === d.pc || a === d.am)) { focusSel(exp); return true; }
+      ok();
+      return true;
+    };
+    drawCust();
+    worth();
+    focusSel(qn);
+  }
   // «مذكرة» (M): بتتحفظ مع الفاتورة، بيع أو مرتجع (زي xMemo في فارما فلاي)
   function openMemo() {
     const b = bill();
@@ -1731,7 +1985,7 @@
     if (btns[0]) btns[0].focus();
     return p;
   }
-  // «انهاء» (شباك فارما فلاي frmPOSEnd): نقــدية، آجـلة، حفظ للإسترجاع، إلغاء العملية، رجوع للبيع. (توصيل طلبات مش عندنا.)
+  // «انهاء» (شباك فارما فلاي frmPOSEnd): نقــدية، آجـلة، توصيل طلبات (cmdHD)، حفظ للإسترجاع، إلغاء العملية، رجوع للبيع.
   // الفاتورة فاضية: مفيش حاجة تنتهي، فالشاشة بتتقفل والفواتير المفتوحة التانية بتفضل
   function openEnd() {
     const ret = kind === 'return';
@@ -1739,6 +1993,7 @@
     menuPopup('end', 'انهاء', [
       [ret ? 'مرتجع نقدي' : toCashier() ? 'نقــدية (للكاشير)' : 'نقــدية', 'C', openCash, ['KeyC', 'Digit1', 'Numpad1']],
       [ret ? 'مرتجع آجل' : 'آجـلة', 'R', openCredit, ['KeyR', 'Digit2', 'Numpad2']],
+      [ret ? 'مرتجع توصيل طلبات' : 'توصيل طلبات', 'H', openHD, ['KeyH', 'Digit7', 'Numpad7']],
       ['حفظ للإسترجاع', '3', openHold, ['Digit3', 'Numpad3']],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX', 'Digit4', 'Numpad4']],
       !ret && ['حفظ مع استلام جزء من الثمن', 'P', () => openPartial(null), ['KeyP', 'Digit6', 'Numpad6']],
@@ -1901,6 +2156,7 @@
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
+      !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       '-',
       ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
@@ -1915,6 +2171,10 @@
   function openSaved() {
     window.AgzaScreens.unpaidKind = 'partial';
     if (!ui.go || !ui.go('unpaid')) { window.AgzaScreens.unpaidKind = ''; flash('«المبيعات المحفوظة» مش متاحة ليك', true); }
+  }
+  // «مبيعات توصيل لم تسلم» (Ctrl+E) من شاشة البيع: «اتمام التوصيل» لما المندوب يرجع، والفواتير المفتوحة بتفضل زي ما هي
+  function openPending() {
+    if (!ui.go || !ui.go('undelivered')) flash('«مبيعات توصيل لم تسلم» مش متاحة ليك', true);
   }
   // «ارسال الاصناف الي حقيبة اللواصق؟؟» زي فارما فلاي (من البيع أو المرتجع): أصناف الفاتورة المفتوحة بصلاحيتها، العلب والأجزاء الفاضلة علبة،
   // وبعدها شباك «طباعة لواصق». من «خيارات ← 6» عشان مايوقفش الكاشير بسؤال بعد كل فاتورة (إمتى فارما فلاي بيسأله مش باين في الـexe)
@@ -2013,6 +2273,8 @@
       if (opt.how === 'cash' && b.ccust) body.customer_id = b.ccust.id;   // العميل النقدي على الفاتورة (المدفوع كله)
       if (opt.how === 'partial') { body.open_kind = 'partial'; body.open_name = opt.name; }   // الباقي على اسم العملية
       if (opt.how === 'cashier') body.open_kind = 'cashier';   // الكاشير هو اللي بيستلم الفلوس
+      // «توصيل طلبات»: الفاتورة كلها على المندوب لحد «اتمام التوصيل»، والفكة بتطلع معاه من الدرج
+      if (opt.how === 'delivery') { body.open_kind = 'delivery'; body.customer_id = opt.hd.id; body.delivery_boy_id = opt.hd.boyId; body.expected = n2(opt.expected); }
       if (opt.override) body.override_limit = true;
     } else {
       path = '/rpc/post_sale_return';
@@ -2020,14 +2282,19 @@
       if (cents(b.disc)) body.discount = cents(b.disc) / 100;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
       if (b.note) body.note = b.note;
+      // مرتجع توصيل: نقدي على عميل التوصيل، والمندوب اللي رجّع البضاعة في المذكرة
+      if (opt.how === 'delivery') { body.customer_id = opt.hd.id; body.note = ['مرتجع توصيل · المندوب ' + opt.hd.boy, b.note].filter(Boolean).join(' · ').slice(0, 300); }
     }
-    if ((opt.how === 'cash' || opt.how === 'partial' || opt.how === 'cashier') && b.cust) { b.cust = null; b.sub = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
+    if ((opt.how === 'cash' || opt.how === 'partial' || opt.how === 'cashier' || opt.how === 'delivery') && b.cust) { b.cust = null; b.sub = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
       fee: opt.how === 'credit' ? opt.fee || 0 : 0,
-      cust: opt.how === 'credit' && opt.acct ? opt.acct : opt.how === 'cash' && b.ccust ? { name: b.ccust.name } : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '' };
+      cust: opt.how === 'credit' && opt.acct ? opt.acct : opt.how === 'cash' && b.ccust ? { name: b.ccust.name } : opt.how === 'delivery' ? { name: opt.hd.name } : null,
+      pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '',
+      // التوصيل: العنوان والتليفونات والمندوب على الإيصال (هو اللي بيروح مع الطلب)
+      hd: opt.how === 'delivery' ? { where: opt.hd.where, more: opt.hd.more, phones: opt.hd.phones, boy: opt.hd.boy } : null };
     saving = true;
     flash('بيتحفظ…');
     let r = null;
@@ -2054,15 +2321,19 @@
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
-      (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : ''));
+      (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
+      (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
+      (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     if (rc.cust && r && (r.sub_no || r.sub_name)) rc.cust.sub = [r.sub_name, r.sub_no].filter(Boolean).join(' · ');   // الرقم لوحده: الاسم من «عملاء تابعون»
-    rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي
-    rc.change = opt.change || 0;
+    // النقدي: اللي العميل إداه؛ التوصيل: اللي هيدفعه للمندوب (المتوقع)؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي
+    rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : opt.how === 'delivery' ? total + cents(r && r.change_out) : (opt.paid || 0);
+    rc.change = opt.how === 'delivery' ? cents(r && r.change_out) : opt.change || 0;
     if (r && r.coupon_left != null) rc.coupon_left = cents(r.coupon_left);
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
     // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
     if (k === 'sale' && opt.how === 'cashier' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
+    else if (k === 'sale' && opt.how === 'delivery' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // التوصيل دايمًا: الإيصال بيروح مع المندوب
     else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
     home();
   }
@@ -2139,7 +2410,7 @@
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
-      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyS: saveKey, KeyM: openMemo }[c]);
+      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo }[c]);
       if (act) { stop(); opened = { c, at: Date.now() }; act(); return; }   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
     }
     if (t !== cell && e.key && e.key.length === 1 && !typingIn(t)) cell.focus();   // الكتابة تروح لخانة الكود
