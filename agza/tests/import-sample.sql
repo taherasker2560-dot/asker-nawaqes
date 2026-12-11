@@ -101,6 +101,10 @@ insert into stage.customer_subs (customer_code, ext_no, name) values ('C1', '501
 update stage.sales set sub_no = '501', sub_name = 'موظف تجربة' where doc_key = 'T1002';
 update stage.sales set sub_name = ' موظف تاني ' where doc_key = 'T1006';
 update stage.sales set sub_name = 'مرتجع مالوش موظف' where doc_key = 'T1007';
+-- «جدولة المديونية» (ph.import_installments): قسط لسه وقسط اتحصل لـ C1، وعميل مش موجود وقيمة صفر بيتسابوا
+insert into stage.customer_installments (legacy_id, customer_code, due_on, amount, collected, paid_on) values
+  ('I1', 'C1', '2019-07-08', 200, false, null), ('I2', 'C9', '2019-07-08', 50, false, null),
+  ('I3', 'C1', '2019-08-08', 0, false, null), ('I4', 'C1', '2019-09-08', 75.5, true, '2019-09-10');
 
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) values
   ('PAY1', 'C-1', '2018-04-01 10:00', 'from_customer', 'C1', 60),

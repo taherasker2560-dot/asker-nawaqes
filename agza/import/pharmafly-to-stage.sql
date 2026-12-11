@@ -75,6 +75,19 @@ begin
   end if;
 end $$;
 
+-- «جدولة المديونية» (CreditInstallments: أقساط العميل الآجل). Collected بيت (boolean في النسخة)؛ لو الجدول مش موجود بنعدّي
+truncate stage.customer_installments;
+do $$
+begin
+  if to_regclass('pf_raw."CreditInstallments"') is not null then
+    insert into stage.customer_installments (legacy_id, customer_code, due_on, amount, collected, paid_on)
+    select i."ID"::text, i."CustomerID"::text, i."DueDate"::date, round(i."Amount"::numeric, 2),
+           coalesce(i."Collected"::text, '') in ('t', 'true', '1'), i."PaidOn"::date
+    from pf_raw."CreditInstallments" i
+    where i."CustomerID" > 0;
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------- الأصناف (صنف 1 «أصناف متنوعة» مايتنقلش)
 -- الباركود: CrossRefrences.ref + Items.barcode لو مش الرقم المتكرر على آلاف الأصناف
 create temp table t_badbar on commit drop as

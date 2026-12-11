@@ -3617,3 +3617,74 @@ reset role;
 select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/customer_subs_list', 'rpc/save_customer_sub')),
               'rpc/customer_subs_list={creditcards,sales} rpc/save_customer_sub={creditcards}', 'من «كروت العملاء ← آجلون» وشاشة البيع');
 rollback;
+
+-- الدفعة 112: «جدولة المديونية» و«اقساط مستحقة على العملاء» زي فارما فلاي (CreditInstallments)، و«تقسيط تلقائي» و«عليه قسط مستحق» في البيع
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price) values (11201, 'INST TAB', 1, 100);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11201, 'packs', 20, 'unit_cost', 60)));
+select set_config('tst.ic', ph.save_customer('{"name": "عميل أقساط تجربة"}') ->> 'id', false);
+select set_config('tst.icash', ph.save_customer('{"cash": true, "name": "عميل نقدي أقساط"}') ->> 'id', false);
+select ph.post_sale(format('{"client_uuid": "11211211-0000-0000-0000-000000000001", "customer_id": %s, "lines": [{"item_id": 11201, "packs": 3}]}', current_setting('tst.ic'))::jsonb);
+select tst.eq((select concat_ws(' ', s ->> 'balance', s ->> 'total', s ->> 'unscheduled', jsonb_array_length(s -> 'rows'), s ->> 'can_edit')
+               from ph.customer_schedule(current_setting('tst.ic')::bigint) s), '300.00 0 300.00 0 true', '«جدولة المديونية» فاضية: كل المديونية من غير جدولة');
+-- «تقسيط تلقائي»: يحسب من غير ما يحفظ، والكسور على آخر قسط
+select tst.eq((select string_agg(x ->> 'amount', ' ' order by o) from jsonb_array_elements(ph.split_installments(jsonb_build_object('customer_id', current_setting('tst.ic')::bigint,
+                 'count', 3, 'first_due', ph.business_day() + 30, 'preview', true)) -> 'rows') with ordinality t(x, o)), '100.00 100.00 100.00', 'تقسيم الـ300 على 3');
+select tst.eq((select string_agg(x ->> 'amount', ' ' order by o) from jsonb_array_elements(ph.split_installments(jsonb_build_object('customer_id', current_setting('tst.ic')::bigint,
+                 'count', 3, 'total', 100, 'first_due', ph.business_day() + 30, 'preview', true)) -> 'rows') with ordinality t(x, o)), '33.33 33.33 33.34', 'الكسور على آخر قسط');
+select tst.eq((select count(*)::int from ph.customer_installments where customer_id = current_setting('tst.ic')::bigint), 0, 'المعاينة مابتحفظش');
+select ph.split_installments(jsonb_build_object('customer_id', current_setting('tst.ic')::bigint, 'count', 2, 'first_due', date '2031-01-31', 'every', 'month'));
+select tst.eq((select string_agg(due_on || ':' || amount, ' ' order by due_on) from ph.customer_installments where customer_id = current_setting('tst.ic')::bigint),
+              '2031-01-31:150.00 2031-02-28:150.00', 'قسطين كل شهر (آخر الشهر بيفضل آخر الشهر)');
+select tst.eq((select concat_ws(' ', s ->> 'total', s ->> 'unscheduled') from ph.customer_schedule(current_setting('tst.ic')::bigint) s), '300.00 0.00', 'مجموع الاقساط = المديونية');
+select tst.fails(format($$select ph.split_installments('{"customer_id": %s, "count": 2, "first_due": "%s"}')$$, current_setting('tst.ic'), ph.business_day() + 30),
+                 'مفيش مديونية من غير جدولة', 'كل المديونية متجدولة');
+select tst.fails(format($$select ph.split_installments('{"customer_id": %s, "count": 0, "total": 50, "first_due": "%s"}')$$, current_setting('tst.ic'), ph.business_day() + 30),
+                 'عدد الأقساط من 1 لـ 120', 'عدد الأقساط');
+-- «بيانات قسط»: قسط فات ميعاده
+select set_config('tst.i1', ph.save_installment(jsonb_build_object('customer_id', current_setting('tst.ic')::bigint, 'due_on', ph.business_day() - 5, 'amount', 50)) ->> 'id', false);
+select tst.eq((select concat_ws(' ', x ->> 'amount', x ->> 'late_days', x ->> 'collected') from jsonb_array_elements(ph.customer_schedule(current_setting('tst.ic')::bigint) -> 'rows') x
+                where x ->> 'id' = current_setting('tst.i1')), '50.00 5 false', 'متأخر 5 أيام');
+select tst.eq((select concat_ws(' ', inst_late, inst_late_amount, inst_first_due = ph.business_day() - 5) from ph.v_customer_pick where id = current_setting('tst.ic')::bigint),
+              '1 50.00 t', 'شباك «مبيعات آجلة» بيعرف إن عليه قسط مستحق');
+select tst.eq((select concat_ws(' ', r ->> 'n', r ->> 'total', r -> 'rows' -> 0 ->> 'name', r -> 'rows' -> 0 ->> 'late_days') from ph.installments_due() r), '1 50.00 عميل أقساط تجربة 5',
+              '«اقساط مستحقة على العملاء» لحد النهارده');
+select tst.eq((select concat_ws(' ', r ->> 'n', r ->> 'total') from ph.installments_due(jsonb_build_object('to', '2031-02-01', 'customer_id', current_setting('tst.ic')::bigint)) r),
+              '2 200.00', 'لحد تاريخ ولعميل واحد');
+-- «اتحصل» ويرجع
+select ph.save_installment(jsonb_build_object('id', current_setting('tst.i1')::bigint, 'collected', true));
+select tst.eq((select concat_ws(' ', collected, paid_on = ph.business_day()) from ph.customer_installments where id = current_setting('tst.i1')::bigint), 't t', 'اتحصل النهارده');
+select tst.eq((select inst_late from ph.v_customer_pick where id = current_setting('tst.ic')::bigint), 0, 'المتحصل مش مستحق');
+select tst.eq((select (r ->> 'n')::int from ph.installments_due() r), 0, 'ولا في التقرير');
+select tst.eq((select concat_ws(' ', s ->> 'total', s ->> 'collected_total') from ph.customer_schedule(current_setting('tst.ic')::bigint) s), '300.00 50.00', 'المتحصل لوحده');
+select ph.save_installment(jsonb_build_object('id', current_setting('tst.i1')::bigint, 'collected', false));
+select tst.eq((select concat_ws(' ', collected, paid_on is null) from ph.customer_installments where id = current_setting('tst.i1')::bigint), 'f t', 'رجع لسه');
+select tst.fails(format($$select ph.save_installment('{"customer_id": %s, "due_on": "2031-03-01", "amount": 0}')$$, current_setting('tst.ic')), 'قيمة القسط لازم أكبر من صفر', 'قيمة صفر');
+select tst.fails(format($$select ph.save_installment('{"customer_id": %s, "amount": 10}')$$, current_setting('tst.ic')), 'اكتب تاريخ الاستحقاق', 'من غير تاريخ');
+select tst.fails(format($$select ph.save_installment('{"customer_id": %s, "due_on": "2031-03-01", "amount": 12.345}')$$, current_setting('tst.ic')), 'بالقرش بس', 'تلات أرقام بعد العلامة');
+select tst.fails(format($$select ph.save_installment('{"customer_id": %s, "due_on": "2031-03-01", "amount": 10}')$$, current_setting('tst.icash')), 'اختار عميل آجل', 'العميل النقدي مالوش جدولة');
+-- الصيدلي: بيشوف ومابيعدّلش، والكاشير: الشباك بس
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select s ->> 'can_edit' from ph.customer_schedule(current_setting('tst.ic')::bigint) s), 'false', 'الصيدلي بيشوف الجدولة');
+select tst.fails(format($$select ph.save_installment('{"customer_id": %s, "due_on": "2031-03-01", "amount": 10}')$$, current_setting('tst.ic')), '', 'الصيدلي مايضيفش قسط');
+select tst.eq((select (r ->> 'n')::int from ph.split_installments(jsonb_build_object('customer_id', current_setting('tst.ic')::bigint, 'count', 2, 'total', 10,
+                 'first_due', ph.business_day() + 30, 'preview', true)) r), 2, 'المعاينة مسموحة');
+select tst.fails(format($$select ph.split_installments('{"customer_id": %s, "count": 2, "total": 10, "first_due": "%s"}')$$, current_setting('tst.ic'), ph.business_day() + 30),
+                 '', 'الحفظ لأ');
+select tst.eq((select (r ->> 'n')::int from ph.installments_due() r), 1, 'الصيدلي بيشوف التقرير');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.customer_schedule(%s)$$, current_setting('tst.ic')), '', 'الكاشير مايفتحش الجدولة');
+select tst.eq((select inst_late from ph.v_customer_pick where id = current_setting('tst.ic')::bigint), 1, 'بس شباك البيع بيقوله');
+select tst.fails(format($$insert into ph.customer_installments (customer_id, due_on, amount) values (%s, '2031-03-01', 5)$$, current_setting('tst.ic')), '', 'الجدول للقراية بس');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.delete_installment(current_setting('tst.i1')::bigint);
+select tst.fails(format($$select ph.delete_installment(%s)$$, current_setting('tst.i1')), 'القسط ده مش موجود', 'اتحذف');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs
+                where path in ('rpc/customer_schedule', 'rpc/save_installment', 'rpc/delete_installment', 'rpc/split_installments', 'rpc/installments_due')),
+              'rpc/customer_schedule={creditcards} rpc/delete_installment={creditcards} rpc/installments_due={creditcards} rpc/save_installment={creditcards} rpc/split_installments={creditcards}',
+              'من «كروت العملاء ← آجلون»');
+rollback;

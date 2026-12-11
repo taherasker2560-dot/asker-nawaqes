@@ -48,7 +48,7 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('csubs', 'عملاء تابعون')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
@@ -365,6 +365,176 @@
     load().then(() => no.focus()).catch(fail);
   }
 
+  // ------------------------------------------------------------------ «جدولة المديونية» (فارما فلاي CreditCustomerInstallments + «بيانات قسط»)
+  // الجدول بتاريخ الاستحقاق والقيمة والحالة، ولوحة المديونية و«مجموع الاقساط». لمستنا: «من غير جدولة»، المتأخر بالأيام، «اتحصل» بدوسة، و«تقسيط تلقائي»
+  const isoOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const addMonths = (iso, n) => { const p = String(iso).split('-').map(Number), d = new Date(p[0], p[1] - 1 + n, 1), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(p[2], last)); return isoOf(d); };
+  function openSchedule(c) {
+    if (st.layers.some((x) => x.name === 'sched')) return;
+    const L = layer('sched', head('جدولة المديونية') + '<p class="cd-who" dir="auto"></p>' +
+      '<div class="cd-two cd-sched"><div><div class="cd-gridwrap cd-schgrid"><table class="cd-grid"><thead><tr><th>م</th><th>تاريخ الاستحقاق</th><th class="num">القيمة</th><th>الحالة</th></tr></thead>' +
+        '<tbody class="cd-schrows"></tbody></table></div></div>' +
+        '<div><dl class="cd-money cd-schmoney"></dl></div></div>' +
+      '<p class="it-msg cd-schmsg" role="status"></p><div class="cd-schask"></div>' +
+      '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-s="add">اضافة <kbd>Ins</kbd></button><button type="button" class="it-btn" data-s="edit">تعديل</button>' +
+        '<button type="button" class="it-btn" data-s="del">حذف <kbd>Del</kbd></button><button type="button" class="it-btn" data-s="paid">اتحصل</button>' +
+        '<button type="button" class="it-btn" data-s="split">تقسيط تلقائي</button><button type="button" class="it-btn" data-s="print">طباعة</button>' +
+        '<span class="it-sp"></span><button type="button" class="it-btn it-soft" data-x>خروج</button></div>', true);
+    let d = null, sel = -1;
+    const tell = (t, bad) => { const m = L.q('.cd-schmsg'); m.textContent = t || ''; m.className = 'it-msg cd-schmsg' + (bad ? ' ag-err' : ''); };
+    const state = (x) => (x.collected ? 'اتحصل' + (x.paid_on ? ' يوم ' + day(x.paid_on) : '')
+      : x.late_days ? 'متأخر ' + x.late_days + ' يوم' : x.due_on === d.today ? 'النهارده' : 'لسه');
+    const cur = () => (d && sel >= 0 ? d.rows[sel] : null);
+    const draw = () => {
+      L.q('.cd-who').textContent = d.name + ' · كود ' + d.code;
+      L.q('.cd-schrows').innerHTML = d.rows.length ? d.rows.map((x, i) => '<tr data-i="' + i + '" class="' + (i === sel ? 'sel' : '') + (x.collected ? ' cd-off' : x.late_days ? ' cd-late' : '') + '">' +
+        '<td>' + (i + 1) + '</td><td dir="ltr">' + esc(day(x.due_on)) + '</td><td class="num">' + money(x.amount) + '</td><td>' + esc(state(x)) + '</td></tr>').join('')
+        : '<tr><td colspan="4" class="ag-muted">مفيش أقساط للعميل ده: «اضافة» قسط قسط، أو «تقسيط تلقائي»</td></tr>';
+      const late = d.rows.filter((x) => !x.collected && x.late_days).reduce((a, x) => a + Number(x.amount), 0);
+      L.q('.cd-schmoney').innerHTML = '<dt>مبيعات غير مسددة</dt><dd dir="ltr">' + money(d.unsettled) + '</dd><dt>رصيد بالحساب</dt><dd dir="ltr">' + money(d.account) + '</dd>' +
+        '<dt class="debt">صافى المديونية</dt><dd class="debt" data-m="balance" dir="ltr">' + money(d.balance) + '</dd>' +
+        '<dt>مجموع الاقساط</dt><dd data-m="total" dir="ltr">' + money(d.total) + '</dd>' +
+        (Number(d.collected_total) ? '<dt>اتحصل منها</dt><dd dir="ltr">' + money(d.collected_total) + '</dd>' : '') +
+        '<dt>متأخر</dt><dd data-m="late" dir="ltr" class="' + (late ? 'cd-latev' : '') + '">' + money(late) + '</dd>' +
+        '<dt>من غير جدولة</dt><dd data-m="unscheduled" dir="ltr">' + money(d.unscheduled) + '</dd>';
+      ['add', 'edit', 'del', 'paid', 'split'].forEach((k) => { L.q('[data-s="' + k + '"]').disabled = !d.can_edit || ((k === 'edit' || k === 'del' || k === 'paid') && !cur()); });
+      const x = cur();
+      L.q('[data-s="paid"]').textContent = x && x.collected ? 'رجّعه لسه' : 'اتحصل';
+      const tr = L.q('.cd-schrows tr.sel'); if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
+    };
+    const load = (keep) => rpc('customer_schedule', { p_customer: c.id }).then((r) => {
+      d = r;
+      const at = keep == null ? -1 : d.rows.findIndex((x) => x.id === keep);
+      sel = at >= 0 ? at : d.rows.length ? Math.max(0, d.rows.findIndex((x) => !x.collected)) : -1;
+      draw();
+    });
+    const ask = (text, yes) => {
+      const box = L.q('.cd-schask');
+      box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>';
+      box.querySelector('[data-yes]').onclick = () => { box.innerHTML = ''; yes(); };
+      box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; };
+      box.querySelector('[data-no]').focus();
+    };
+    const fail2 = (e) => { if (e.message !== '401') tell(e.message, true); };
+    const del = () => { const x = cur(); if (!x || !d.can_edit) return; ask('متأكد من حذف هذا القسط؟ (' + day(x.due_on) + ' · ' + money(x.amount) + ')', () => rpc('delete_installment', { p_id: x.id }).then(() => load()).then(() => tell('القسط اتحذف')).catch(fail2)); };
+    const paid = () => { const x = cur(); if (!x || !d.can_edit) return; rpc('save_installment', { p: { id: x.id, collected: !x.collected } }).then((r) => load(r.id).then(() => tell(r.collected ? 'القسط اتعلّم «اتحصل»' : 'القسط رجع «لسه»'))).catch(fail2); };
+    // «بيانات قسط»: التاريخ والقيمة (ولمستنا: اتحصل ويوم إيه)
+    const one = (x) => {
+      if (!d.can_edit || st.layers.some((y) => y.name === 'inst')) return;
+      const next = d.rows.length ? addMonths(d.rows[d.rows.length - 1].due_on, 1) : addMonths(d.today, 1);
+      const I = layer('inst', head('بيانات قسط') + '<p class="cd-who" dir="auto">' + esc(d.name) + '</p>' +
+        '<div class="it-row"><label class="it-f it-grow">تاريخ الاستحقاق<input type="date" data-f="due_on" value="' + esc(x ? x.due_on : next) + '"></label>' +
+        field('القيمة', 'amount', x ? Number(x.amount).toFixed(2) : (Number(d.unscheduled) ? Number(d.unscheduled).toFixed(2) : ''), 'inputmode="decimal" dir="ltr"', 'it-grow') + '</div>' +
+        (x ? '<div class="it-row"><label class="fl-check"><input type="checkbox" data-col' + (x.collected ? ' checked' : '') + '> اتحصل</label>' +
+          '<label class="it-f">يوم التحصيل<input type="date" data-f="paid_on" value="' + esc(x.paid_on || d.today) + '"></label></div>' : '') +
+        '<p class="it-msg cd-instmsg" role="status"></p>' +
+        '<div class="it-bottom"><button type="button" class="it-btn" data-save>حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-x>خروج</button></div>', false);
+      const say2 = (t) => { const m = I.q('.cd-instmsg'); m.textContent = t; m.className = 'it-msg cd-instmsg ag-err'; };
+      const save = () => {
+        const due = I.q('[data-f="due_on"]').value, amt = numOf(I.q('[data-f="amount"]').value);
+        if (!due) { say2('اكتب تاريخ الاستحقاق'); I.q('[data-f="due_on"]').focus(); return; }
+        if (!(amt > 0)) { say2('قيمة القسط لازم أكبر من صفر'); I.q('[data-f="amount"]').focus(); return; }
+        const body = { due_on: due, amount: Math.round(amt * 100) / 100 };
+        if (x) { body.id = x.id; const cb = I.q('[data-col]'); body.collected = cb.checked; if (cb.checked) body.paid_on = I.q('[data-f="paid_on"]').value || ''; } else body.customer_id = c.id;
+        rpc('save_installment', { p: body }).then((r) => { close(I); return load(r.id).then(() => tell('القسط اتحفظ: ' + day(r.due_on) + ' · ' + money(r.amount))); })
+          .catch((e) => { if (e.message !== '401') say2(e.message); });
+      };
+      I.el.addEventListener('click', (e) => { if (e.target.closest('[data-save]')) save(); else if (e.target.closest('[data-x]')) close(I); });
+      I.key = (e) => {
+        if (e.key === 'F10') { save(); return true; }
+        if (e.key !== 'Enter') return false;
+        const a = document.activeElement;
+        if (a && a.matches && a.matches('[data-f="due_on"]')) { I.q('[data-f="amount"]').focus(); I.q('[data-f="amount"]').select(); return true; }
+        if (a && a.matches && a.matches('[data-f="amount"]')) { save(); return true; }
+        return false;
+      };
+      I.q('[data-f="due_on"]').focus();
+    };
+    // «تقسيط تلقائي»: القيمة (اللي من غير جدولة) على عدد أقساط، كل شهر / أسبوعين / أسبوع، وبيبان قبل الحفظ
+    const split = () => {
+      if (!d.can_edit || st.layers.some((y) => y.name === 'split')) return;
+      const S = layer('split', head('تقسيط تلقائي') + '<p class="cd-who" dir="auto">' + esc(d.name) + '</p>' +
+        '<div class="it-row">' + field('القيمة', 'total', Number(d.unscheduled) ? Number(d.unscheduled).toFixed(2) : '', 'inputmode="decimal" dir="ltr"', 'it-grow') +
+          field('عدد الأقساط', 'count', '3', 'inputmode="numeric" dir="ltr"', 'it-grow') + '</div>' +
+        '<div class="it-row"><label class="it-f it-grow">أول قسط<input type="date" data-f="first_due" value="' + esc(addMonths(d.today, 1)) + '"></label>' +
+          '<label class="it-f it-grow">كل<select data-f="every"><option value="month">شهر</option><option value="2weeks">أسبوعين</option><option value="week">أسبوع</option></select></label></div>' +
+        '<div class="cd-gridwrap cd-splitgrid"><table class="cd-grid"><thead><tr><th>م</th><th>تاريخ الاستحقاق</th><th class="num">القيمة</th></tr></thead><tbody class="cd-splitrows"></tbody></table></div>' +
+        '<p class="it-msg cd-splitmsg" role="status"></p>' +
+        '<div class="it-bottom"><button type="button" class="it-btn" data-save>حفظ الأقساط <kbd>[F10]</kbd></button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-x>خروج</button></div>', false);
+      const v = (k) => S.q('[data-f="' + k + '"]').value;
+      const say3 = (t, bad) => { const m = S.q('.cd-splitmsg'); m.textContent = t || ''; m.className = 'it-msg cd-splitmsg' + (bad ? ' ag-err' : ''); };
+      const body = () => ({ customer_id: c.id, total: numOf(v('total')) || '', count: Number(ascii(v('count'))) || 0, first_due: v('first_due'), every: v('every') });
+      let seq = 0, timer = 0, ready = false;
+      const preview = () => {
+        const t = ++seq; ready = false;
+        rpc('split_installments', { p: Object.assign(body(), { preview: true }) }).then((r) => {
+          if (t !== seq) return;
+          S.q('.cd-splitrows').innerHTML = r.rows.map((x, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(day(x.due_on)) + '</td><td class="num">' + money(x.amount) + '</td></tr>').join('');
+          say3(r.n + ' قسط · المجموع ' + money(r.total)); ready = true;
+        }).catch((e) => { if (t === seq) { S.q('.cd-splitrows').innerHTML = ''; say3(e.message, true); } });
+      };
+      const later = () => { clearTimeout(timer); timer = setTimeout(preview, 250); };
+      S.el.addEventListener('input', later); S.el.addEventListener('change', later);
+      const save = () => {
+        if (!ready) { preview(); return; }
+        rpc('split_installments', { p: body() }).then((r) => { close(S); return load().then(() => tell(r.n + ' قسط اتحفظوا · المجموع ' + money(r.total))); })
+          .catch((e) => { if (e.message !== '401') say3(e.message, true); });
+      };
+      S.el.addEventListener('click', (e) => { if (e.target.closest('[data-save]')) save(); else if (e.target.closest('[data-x]')) close(S); });
+      S.key = (e) => { if (e.key === 'F10') { save(); return true; } return false; };
+      S.el.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode]')) e.target.select(); });
+      preview();
+      S.q('[data-f="total"]').focus();
+    };
+    const print = () => {
+      document.body.classList.add('cd-printing'); L.el.classList.add('cd-print');
+      try { window.print(); } finally { document.body.classList.remove('cd-printing'); L.el.classList.remove('cd-print'); }
+    };
+    L.el.addEventListener('click', (e) => {
+      if (e.target.closest('[data-x]')) { close(L); return; }
+      const tr = e.target.closest('.cd-schrows tr[data-i]');
+      if (tr) { sel = Number(tr.getAttribute('data-i')); draw(); return; }
+      const b = e.target.closest('[data-s]');
+      if (!b || b.disabled || !d) return;
+      const k = b.getAttribute('data-s');
+      if (k === 'add') one(null); else if (k === 'edit') { if (cur()) one(cur()); } else if (k === 'del') del(); else if (k === 'paid') paid(); else if (k === 'split') split(); else print();
+    });
+    L.el.addEventListener('dblclick', (e) => { const tr = e.target.closest('.cd-schrows tr[data-i]'); if (tr && d && d.can_edit) one(d.rows[Number(tr.getAttribute('data-i'))]); });
+    L.key = (e) => {
+      if (!d) return false;
+      const a = document.activeElement;
+      if (a && a.closest && a.closest('.cd-schask')) return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (d.rows.length) { sel = Math.max(0, Math.min(d.rows.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); draw(); } return true; }
+      if (e.key === 'Insert') { one(null); return true; }
+      if (e.key === 'Delete') { del(); return true; }
+      if (e.key === 'Enter' && !(a && a.tagName === 'BUTTON')) { if (cur() && d.can_edit) one(cur()); return true; }
+      return false;
+    };
+    load().then(() => { tell(d.can_edit ? '' : 'الجدولة للعرض: التعديل للمالك والمدير'); L.q('[data-x]').focus(); }).catch((e) => { close(L); fail(e); });
+  }
+  // «اقساط مستحقة على العملاء حتى تاريخ» (كل العملاء من القايمة، أو عميل واحد من «خيارات عميل»): بالتليفون وأيام التأخير (لمستنا)
+  function openDue(c) {
+    const to = isoOf(new Date());
+    const title = (t) => (c ? 'اقساط مستحقة على العميل ' + c.name : 'اقساط مستحقة على العملاء') + ' حتى تاريخ ' + day(t);
+    const get = (t) => rpc('installments_due', { p: c ? { to: t, customer_id: c.id } : { to: t } });
+    say('بحمّل التقرير…');
+    get(to).then((r) => {
+      if (!mine()) return;
+      say('');
+      const L = report({ name: 'instdue', title: title(r.to), file: 'اقساط مستحقة ' + r.to, rows: r.rows, n: r.n,
+        top: '<div class="cd-st"><div class="cd-dates"><label>حتى تاريخ<input type="date" class="cd-to" value="' + esc(r.to) + '"></label></div></div>',
+        cols: [{ h: 'كود العميل', v: (x) => x.code, ltr: true }, { h: 'اسم العميل', v: (x) => x.name + (x.phone ? ' ' + x.phone : '') },
+          { h: 'تاريخ الاستحقاق', v: (x) => day(x.due_on), ltr: true }, { h: 'القيمة', v: (x) => x.amount, money: true },
+          { h: 'متأخر (يوم)', v: (x) => (x.late_days ? x.late_days : ''), ltr: true }] });
+      const box = L.q('.cd-to');
+      box.addEventListener('change', () => {
+        if (!box.value) return;
+        get(box.value).then((x) => { L.q('.it-cardbar b').textContent = title(x.to); L.set(x.rows, x.n); }).catch(fail);
+      });
+      box.focus();
+    }).catch(fail);
+  }
+
   // ------------------------------------------------------------------ «خيارات مورد»
   function openOptions() {
     const r = need();
@@ -535,14 +705,13 @@
     Promise.all([rpc('customer_card', { p_id: r.id }), rpc('customer_money', { p_id: r.id })]).then(([c, m]) => {
       if (!mine() || st.layers.length || !c) return;
       const btn = (k, label, off) => '<button type="button" class="it-btn" data-copt="' + k + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
-      const soon = (label) => '<button type="button" class="it-btn" disabled>' + label + ' <em class="cd-soon">لسه</em></button>';
       const L = layer('copts', head('خيارات عميل آجل') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
         '<div class="cd-two cd-opts"><div class="cd-optbtns">' +
           btn('sales', 'متابعة المبيعات لهذا العميل', !window.AgzaScreens.salesfollow) + btn('pays', 'متابعة مدفوعات هذا العميل') +
           btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
           btn('group', 'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة') + btn('lines', 'طباعة الحركة بالأصناف للمبيعات الغير مسددة') +
           btn('profit', 'تقرير الارباح للمبيعات', !manager()) +
-          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') +
+          btn('sched', 'جدولة المديونية') + btn('due', 'اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') +
           '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>' +
         '<div><div class="cd-label">ارقام التليفونات</div><ul class="cd-tels">' + (c.phones || []).map((p) => '<li dir="ltr">' + esc(p) + '</li>').join('') + '</ul>' +
           '<div class="cd-label">المديونية</div>' + (m
@@ -561,6 +730,8 @@
         else if (k === 'stmt') openStatement(false, true);
         else if (k === 'profit') custProfit(who);
         else if (k === 'subs') openSubs(who);
+        else if (k === 'sched') openSchedule(who);
+        else if (k === 'due') openDue(who);
         else custUnsettled(who, k);
       });
       L.q('[data-copt="pays"]').focus();
@@ -704,6 +875,7 @@
     else if (a === 'creport') openCashReport();
     else if (a === 'csales') cashSales();
     else if (a === 'csubs') { const r = need(); if (r) openSubs(r); }
+    else if (a === 'instdue') openDue(null);
     else if (a === 'exit') ui.closeWindow();
   }
   function open(u, k) {
