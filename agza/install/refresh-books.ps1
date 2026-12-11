@@ -142,6 +142,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $gaps = "$(Invoke-Sql $Next "select ph.import_ticket_gaps()")" | ConvertFrom-Json
   $quick = "$(Invoke-Sql $Next "select ph.import_quick_items()")" | ConvertFrom-Json
   $sci = "$(Invoke-Sql $Next "select ph.import_sci_names()")" | ConvertFrom-Json
+  $ingr = Import-IngredientLines $Next
   $groups = "$(Invoke-Sql $Next "select ph.import_item_groups()")" | ConvertFrom-Json
   $tools = "$(Invoke-Sql $Next "select ph.import_tools()")" | ConvertFrom-Json
   $counted = "$(Invoke-Sql $Next "select ph.import_last_counted()")" | ConvertFrom-Json
@@ -169,6 +170,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   Log ('فجوات الترقيم: {0} تذكرة فارما فلاي ضاعت قبل الحفظ ({1} فجوة)' -f $gaps.missing, $gaps.gaps)
   Log ('الأصناف سريعة البيع: {0} زرار ({1} اتسابوا)' -f $quick.quick, $quick.skipped)
   Log ('بدائل الأصناف: {0} اسم علمى على {1} صنف ({2} اتسابوا)' -f $sci.names, $sci.items, $sci.skipped)
+  if ($ingr) { Log ('بدائل من المواد الفعالة في السيستم: {0} مجموعة على {1} صنف ({2} متأكد، {3} اتأكد)؛ اتساب {4} عنده اسم علمي من فارما فلاي و{5} مش في الدفتر و{6} من غير مادة فعالة' -f $ingr.names, $ingr.items, $ingr.sure, $ingr.unsure, $ingr.has_pharmafly_names, $ingr.not_in_books, $ingr.blank) } else { Log 'بدائل من المواد الفعالة في السيستم: مفيش ملف فاتساب' }
   Log ('التصنيفات: {0} أساسي و{1} فرعي' -f $groups.main, $groups.sub)
   Log ('أدوات: {0} مذكرة، {1} مهمة مفتوحة، {2} اسم في دليل التليفونات' -f $tools.notes, $tools.tasks_open, $tools.phones)
   Log ('الجرد: {0} صنف ليه تاريخ آخر جرد' -f $counted.last_counted)

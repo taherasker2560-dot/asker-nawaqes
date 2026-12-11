@@ -52,6 +52,15 @@ select tst.eq((select string_agg(concat_ws(':', i.legacy_no, coalesce(x.ref2, '-
 select tst.eq(ph.import_purchase_extras()::text, '{"ref2": 1, "patches": 1, "cost_mode": 1, "extra_charge": 1, "extra_discount": 1}', 'والنقل مرتين مابيكررش');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
+create temp table ingr_result as select ph.import_ingredient_lines() as s;
+select tst.eq((select concat_ws(' / ', s ->> 'names', s ->> 'items', s ->> 'sure', s ->> 'unsure', s ->> 'has_pharmafly_names', s ->> 'not_in_books', s ->> 'blank', s ->> 'lines') from ingr_result),
+              '1 / 2 / 1 / 1 / 1 / 1 / 1 / 5', 'المواد الفعالة من السيستم: مجموعة واحدة على صنفين (واحد متأكد وواحد اتأكد)، واللي عنده اسم علمي من فارما فلاي والمش في الدفتر والفاضي اتساب');
+select tst.eq((select string_agg(x.item_id || ':' || n.name || ':' || x.sure || ':' || coalesce(x.concentration::text, '-'), ' | ' order by x.item_id) from ph.item_sci x join ph.sci_names n on n.id = x.sci_id where n.source = 'asker'),
+              '1060:testcillin 500mg · أقراص:true:- | 2001:testcillin 500mg · أقراص:false:-', 'الصنف بآخر سطر، والمسافات والحروف الكبيرة مابتفرقش مجموعة');
+select tst.eq((select string_agg(n.source || ':' || count, ' ' order by n.source) from (select n.source, count(*) from ph.item_sci x join ph.sci_names n on n.id = x.sci_id where x.item_id = 1259 group by n.source) n), 'pharmafly:2', 'أسماء فارما فلاي لصنف 1259 زي ما هي (مفيش اسم من السيستم اتضاف عليها)');
+select tst.eq(ph.import_ingredient_lines() ->> 'items', '2', 'النقل مرتين مابيكررش');
+select tst.eq((select count(*)::int from ph.sci_names where source = 'asker'), 1, 'والمجموعة ماتتكررش');
+
 create temp table flags_result as select ph.import_item_flags() as s;
 select tst.eq((select concat_ws(' / ', s ->> 'reorder_general', s ->> 'min_stock', s ->> 'reorder_visible', s ->> 'bags', s ->> 'notes') from flags_result),
               '2 / 1 / 1 / 1 / 1', 'النواقص: العامة وحد الطلب وكل الشركات والحقيبة والملاحظة من كارت الصنف');
@@ -108,7 +117,7 @@ select tst.eq((select concat_ws(' / ', s ->> 'hidden_accounts', s ->> 'settled_s
               'بعد النقل: «درج 1» (مش في فارما فلاي ومالوش حركة) اتخبى، و1002 متحصّلة، و1006 توصيل طلبات');
 select tst.eq((select listed from ph.cash_accounts where name = 'درج 1'), false, 'خزنة البداية مش في القوايم');
 select tst.eq((select s::text from sci_result), '{"items": 2, "names": 2, "skipped": 2}', 'بدائل الأصناف: اسمين على صنف، واتساب 2');
-select tst.eq((select string_agg(sci_id || ':' || item_id || ' ' || coalesce(concentration::text, '-'), ' | ' order by sci_id) from ph.item_sci), '23:1259 500.000 | 24:1259 -', 'كل صنف تحت اسمه بتركيزه');
+select tst.eq((select string_agg(sci_id || ':' || item_id || ' ' || coalesce(concentration::text, '-'), ' | ' order by sci_id) from ph.item_sci where sci_id in (select id from ph.sci_names where source = 'pharmafly')), '23:1259 500.000 | 24:1259 -', 'كل صنف تحت اسمه بتركيزه (أسماء فارما فلاي)');
 create temp table quick_result as select ph.import_quick_items() as s;
 select tst.eq((select s::text from quick_result), '{"quick": 2, "skipped": 2}', 'الأزرار: اتنقل 2 واتساب 2');
 select tst.eq((select string_agg(page || ':' || grid_row || ':' || grid_col || ' ' || item_id || ' ' || coalesce(label, '-'), ' | ' order by page) from ph.quick_items), '1:0:0 1259 بنادول زرار | 2:5:5 1060 -', 'كل زرار في خانته');

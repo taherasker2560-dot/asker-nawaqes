@@ -1525,6 +1525,22 @@ select tst.eq(jsonb_array_length(ph.pos_subs(1)), 0, 'صنف مالوش اسم �
 reset role;
 rollback;
 
+-- «اتأكد» من سطر السيستم: نفس المجموعة (من غير تركيز)، بس الصنف التاني سطره مش متأكد منه. في transaction بيترجع
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (901, 'DEMO LINE SURE', 1, 20), (902, 'DEMO LINE UNSURE', 1, 22);
+insert into ph.batches (item_id, expiry, public_price, source) select i, current_date + 400, 20, 'opening' from unnest(array[901, 902]) i;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select b.item_id, b.id, (select id from ph.locations where is_default_sale order by id limit 1), 4, 'adjust', 0 from ph.batches b where b.item_id in (901, 902);
+insert into ph.sci_names (id, name, source) values (90011, 'demoline 5mg · أقراص', 'asker');
+insert into ph.item_sci (sci_id, item_id, concentration, sure) values (90011, 500, null, true), (90011, 901, null, true), (90011, 902, null, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select string_agg((x ->> 'id') || ':' || (x ->> 'sure'), ',' order by ord) from jsonb_array_elements(ph.pos_subs(500)) with ordinality t (x, ord)),
+              '901:true,902:false', 'بدايل من سطور السيستم: المتأكد الأول، واللي سطره مش متأكد منه «اتأكد»');
+select tst.eq((select x ->> 'sure' from jsonb_array_elements(ph.pos_subs(902)) x where x ->> 'id' = '901'), 'false', 'والصنف اللي سطره مش متأكد منه: بدايله كلها «اتأكد»');
+reset role;
+rollback;
+
 -- إيصال البيع: «خيارات الطباعة» في «اعدادات فلاى» (المالك بيحفظ)، والبياع بيقرا اللي الإيصال محتاجه بس. في transaction بيترجع
 begin;
 set role authenticated;

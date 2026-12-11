@@ -193,6 +193,11 @@ insert into stage.quick_items (page, grid_row, grid_col, item_code, label) value
 -- «بدائل الأصناف» (ph.import_sci_names): اسمين، واسم فاضي، وصنف تحت اسمين، وصنف مش في الدفتر
 insert into stage.sci_names (code, name) values (23, 'Testazolamide'), (24, 'Testyclovir'), (25, ' ');
 insert into stage.item_sci (sci_code, item_code, concentration) values (23, 1259, 500), (24, 1259, 0), (23, 987654, 100), (25, 1060, 10);
+-- سطور المواد الفعالة من السيستم (ph.import_ingredient_lines): صنف بسطرين (الأخير هو اللي بيتاخد)، وصنف سطره مش متأكد منه (مسافات وحروف كبيرة)،
+-- وصنف عنده اسم علمي من فارما فلاي (بيتساب)، وصنف مش في الدفتر، وسطر من غير مادة فعالة
+insert into stage.ingredient_lines (item_code, form, ingredients, sure) values
+  (1060, 'cap', 'old text 1mg', true), (1060, 'tab', 'testcillin 500mg', true), (2001, 'TAB', '  Testcillin   500mg ', false),
+  (1259, 'tab', 'testcillin 500mg', true), (987654, 'tab', 'other 1mg', true), (424242, 'tab', '?', false);
 -- «التصنيف الأساسي / الفرعي» وخصم كارت الصنف (ph.import_item_groups): فئتين ليهم أصناف، وفئة فاضية، واسم قصير مايتنقلش
 insert into stage.main_categories (code, name, active) values (1, 'غير مخصص', true), (2, 'نوع تجربة', true);
 insert into stage.categories (code, name, active) values (5, 'Antibiotic', true), (7, 'Pain', true), (9, 'فئة فاضية', true), (11, 'x', true);
