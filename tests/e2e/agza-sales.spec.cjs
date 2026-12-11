@@ -48,7 +48,8 @@ function fakeBooks(){
     // خيارات الطباعة (ph.receipt_info): إيصال النقدي بعد الحفظ بنسختين، والآجل لأ؛ السطر 1 و2 فاضيين = اسم المنشأة والعنوان.
     // وأقصى نسبة خصم 10%
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
-      lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10});
+      lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10,
+      pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}]});
     // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
     if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
@@ -628,6 +629,31 @@ function fakeBooks(){
     assert.ok(await page.$eval('.sa-pop[data-name="credit"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الآجل جوه 412');
     if(shots)await page.screenshot({path:path.join(shots,'agza-sale-credit-carddisc-412.png')});
     await page.keyboard.press('Escape');await noPop();
+    // كارت / محفظة على الموبايل (فارما فلاي «كروت ائتمان» بالقيمة والرقم): F3 بيفتحها، والنقدي = الباقي من القيمة، والرقم بيتبعت للدفتر
+    {const t=Number(await total());
+    await page.keyboard.press('KeyC');await pop('cash');
+    assert.equal(await page.isHidden('.sa-split'),true);
+    await page.keyboard.press('F3');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-pm')),'card');
+    assert.equal(await page.textContent('.sa-paidf span'),'المدفوع نقدا');
+    await page.keyboard.type('6');
+    assert.equal(await page.inputValue('[data-paid]'),(t-6).toFixed(2),'النقدي = الباقي');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-pref')),'card');
+    await page.keyboard.type('4321');
+    await page.fill('[data-pm="wallet"]','50');
+    await page.click('.sa-pop[data-name="cash"] [data-ok]');
+    assert.match(await page.textContent('.sa-pop[data-name="cash"] .sa-err'),/الكارت \/ المحفظة أكتر من قيمة المبيعات/);
+    await page.fill('[data-pm="wallet"]','');
+    assert.equal(await page.inputValue('[data-paid]'),(t-6).toFixed(2));
+    assert.ok(await page.$eval('.sa-pop[data-name="cash"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك النقدي بالكارت جوه 412');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-card-412.png')});
+    await page.focus('[data-paid]');await page.keyboard.type(String(t-5));
+    assert.equal(await page.textContent('[data-rest]'),'1.00');
+    await page.keyboard.press('Enter');await noPop();
+    await msgHas(/فيزا 6\.00 · الباقي للعميل 1\.00/);
+    assert.deepEqual(db.sales.at(-1).payments,[{method:'cash',amount:t-6},{method:'card',amount:6,ref:'4321'}]);
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/فيزا\s*6\.00|6\.00\s*فيزا/.test(f.contentDocument.body.innerText)});}
 
     // كاشير بصلاحيات برنامج المستخدمين (جهاز تاني): رسايل فارما فلاي، و«Select / Cancel» في شباك الصلاحية، والبدايل بـ Alt+B
     const ctx2=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});

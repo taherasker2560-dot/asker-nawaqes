@@ -3255,3 +3255,39 @@ select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails(format($$select ph.save_cash_account(jsonb_build_object('id', %s, 'name', 'بنك افتتاحي 105', 'opening', 500))$$, :ao1), '', 'الصيدلي مايعدّلش الحسابات');
 reset role;
 rollback;
+-- الدفعة 106: البيع بكارت / محفظة جنب النقدي (فارما فلاي «كروت ائتمان» بالقيمة والرقم): كل طريقة لحسابها، والرقم بيتحفظ
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (10601, 'CARD PAY TAB', 1, 50);
+insert into ph.cash_accounts (branch_id, name, kind, tab) values ((select id from ph.branches order by id limit 1), 'بنك كروت 106', 'bank', 'bank');
+insert into ph.payment_methods values ('card', 'فيزا', (select id from ph.cash_accounts where name = 'بنك كروت 106')),
+                                      ('wallet', 'محفظة', (select id from ph.cash_accounts where name = 'بنك كروت 106'));
+create temp table cp_t as select (select id from ph.cash_accounts where name = 'بنك كروت 106') as bank;
+grant select on cp_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 10601, 'packs', 10, 'unit_cost', 30)));
+select tst.eq((select string_agg(x ->> 'code' || ':' || (x ->> 'name'), ',') from jsonb_array_elements(ph.receipt_info() -> 'pay_methods') x), 'card:فيزا,wallet:محفظة',
+              'شاشة البيع بتعرف طرق الدفع اللي ليها حساب');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- 3 علب = 150: 100 فيزا برقم + 50 نقدي
+select (ph.post_sale('{"client_uuid": "10610610-0000-0000-0000-000000000001", "lines": [{"item_id": 10601, "packs": 3}],
+  "payments": [{"method": "cash", "amount": 50}, {"method": "card", "amount": 100, "ref": " 4321 "}]}') ->> 'sale_id')::bigint as cps \gset
+reset role;
+select tst.eq((select string_agg(sp.method || ' ' || sp.amount || ' ' || coalesce(sp.ref, '-') || ' ' || (sp.account_id = (select bank from cp_t)), ' | ' order by sp.method)
+               from ph.sale_payments sp where sp.sale_id = :cps), 'card 100.00 4321 true | cash 50.00 - false', 'الفيزا لحساب البنك برقمها والباقي نقدي');
+select tst.eq((select sum(amount)::text from ph.money_moves where doc_type = 'sale' and doc_id = :cps and account_id = (select bank from cp_t)), '100.00', 'حركة الفيزا على البنك');
+select tst.eq((select concat_ws(' ', total, paid, on_credit) from ph.sales where id = :cps), '150.00 150.00 0.00', 'الفاتورة مدفوعة كلها');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(x ->> 'method' || ' ' || (x ->> 'amount') || ' ' || coalesce(x ->> 'ref', '-'), ' | ' order by x ->> 'method')
+               from jsonb_array_elements(ph.sale_follow_detail('sale', :cps) -> 'payments') x), 'فيزا 100.00 4321 | كاش 50.00 -', '«متابعة المبيعات» فيها الرقم');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- كلها محفظة من غير رقم
+select tst.eq(ph.post_sale('{"client_uuid": "10610610-0000-0000-0000-000000000002", "lines": [{"item_id": 10601, "packs": 1}],
+  "payments": [{"method": "wallet", "amount": 50}]}') ->> 'paid', '50', 'المحفظة لوحدها');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10610610-0000-0000-0000-000000000003", "lines": [{"item_id": 10601, "packs": 1}],
+  "payments": [{"method": "card", "amount": 60}]}')$$, 'أكتر من الإجمالي', 'الكارت أكتر من الفاتورة');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10610610-0000-0000-0000-000000000004", "lines": [{"item_id": 10601, "packs": 1}],
+  "payments": [{"method": "instapay", "amount": 50}]}')$$, 'طريقة دفع مش معروفة', 'طريقة مش متسجلة');
+reset role;
+rollback;
