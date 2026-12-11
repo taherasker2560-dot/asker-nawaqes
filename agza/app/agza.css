@@ -2139,3 +2139,28 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .mf-ff { grid-template-columns: 1fr 1fr; }
   .mf-ff .sa-f:first-child { grid-column: 1 / -1; }
 }
+
+/* الدفعة 132: «بحث عن مستند» (sales.js، خيارات ← 9): البحث، والنتيجة، والفاتورة بخانة «مرتجع» قصاد كل صنف */
+.sa-fnote, .sa-fwhat { margin: 6px 2px; font-size: 13px; }
+.sa-found { max-height: 52vh; }
+.sa-found td small { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-pop.wide[data-name="doc"], .sa-pop.wide[data-name="found"] { max-width: 980px; }
+.sa-dochd { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 2px 2px 8px; font-size: 14px; }
+.sa-dochd b { color: var(--accent-ink); }
+.sa-docret { margin: 0 2px 8px; font-size: 13px; }
+.sa-doc { max-height: 46vh; }
+.sa-doc td.sa-back { white-space: nowrap; }
+.sa-doc td.sa-back input { width: 64px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; text-align: center; color: var(--ink); background: #fff; }
+.sa-doc td.sa-back input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.sa-doc td.sa-back input + input { margin-inline-start: 6px; }
+.sa-doc tr.none td { color: var(--muted); }
+.sa-docsum { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.sa-docsum span { font-weight: 700; color: var(--muted); }
+.sa-docsum b { font-size: 22px; color: var(--accent-ink); }
+.sa-docsum small { color: var(--muted); }
+/* الموبايل: الفاتورة من غير الكود والسعر والصلاحية، عشان خانة «مرتجع» تبان من غير سكرول */
+@media (max-width: 600px) {
+  .sa-doc th:nth-child(1), .sa-doc td:nth-child(1), .sa-doc th:nth-child(4), .sa-doc td:nth-child(4), .sa-doc th:nth-child(6), .sa-doc td:nth-child(6) { display: none; }
+  .sa-doc td.sa-back input { display: block; width: 56px; }
+  .sa-doc td.sa-back input + input { margin: 4px 0 0; }
+}

@@ -4537,8 +4537,10 @@ select set_config('tst.pms', ph.post_sale(jsonb_build_object('client_uuid', '124
                              jsonb_build_object('item_id', 12403, 'packs', 1), jsonb_build_object('item_id', 12404, 'packs', 1)),
   'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.pmv')::numeric)))) ->> 'sale_id', false);
 select tst.fails($$select * from ph.sale_line_item_costs$$, 'permission denied', 'تكلفة «حساب الارباح» مش مقروءة مباشرة');
-select set_config('tst.pml', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum'))) ::text, false);
-select set_config('tst.pmi', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum', 'basis', 'item'))) ::text, false);
+-- يوم الصيدلية (القاهرة)، مش current_date بتاع السيرفر: CI بعد 22:00 UTC كان بيدوّر في اليوم اللي فات
+select set_config('tst.pmd', (now() at time zone 'Africa/Cairo')::date::text, false);
+select set_config('tst.pml', (ph.report_profit(jsonb_build_object('from', current_setting('tst.pmd'), 'to', current_setting('tst.pmd'), 'by', 'item_sum'))) ::text, false);
+select set_config('tst.pmi', (ph.report_profit(jsonb_build_object('from', current_setting('tst.pmd'), 'to', current_setting('tst.pmd'), 'by', 'item_sum', 'basis', 'item'))) ::text, false);
 select tst.fails($$select ph.report_profit('{"basis": "card"}')$$, 'أساس التكلفة', 'أساس مش معروف');
 reset role;
 select tst.eq((select string_agg(sl.item_id || ':' || round(c.law_cost * sl.qty_units, 2), ' ' order by sl.item_id)
@@ -5007,4 +5009,59 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.save_m
                                 has_table_privilege('authenticated', 'ph.item_recipes', 'insert'),
                                 (select count(*) from ph.menu_rpcs where keys = '{manufacture}'), (select count(*) from ph.menu_rpcs where path in ('rpc/item_recipe', 'rpc/item_recipe_set')))),
               'f / t / f / f / f / 4 / 2', 'الصلاحيات');
+rollback;
+
+-- الدفعة 132: «بحث عن مستند» (فارما فلاي TicketFinderForm): الفاتورة بكود البيع أو اليوم و«فيها صنف»، وتفاصيلها باللي رجع من كل صنف،
+-- والمرتجع المربوط بيها بنصيبه من خصمها، ومايترجعش أكتر من اللي فاضل
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock, sell_by_unit) values
+  (13201, 'DEMO FIND TAB', 10, 50, false, true, true), (13202, 'DEMO FIND SYRUP', 1, 30, false, true, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 13201, 'packs', 5, 'unit_cost', 30), jsonb_build_object('item_id', 13202, 'packs', 5, 'unit_cost', 20)));
+-- علبة و5 شرايط (75) + 2 شراب (60) = 135، وخصم 13.50 = 10%
+select set_config('tst.fs', ph.post_sale('{"client_uuid": "13213213-0000-0000-0000-000000000001", "lines": [{"item_id": 13201, "packs": 1, "units": 5}, {"item_id": 13202, "packs": 2}],
+  "discount": 13.50, "payments": [{"method": "cash", "amount": 121.50}]}')::text, false);
+select set_config('tst.fsid', current_setting('tst.fs')::jsonb ->> 'sale_id', false);
+select set_config('tst.fsno', (select no from ph.sales where id = current_setting('tst.fsid')::bigint), false);
+select tst.eq((select string_agg(x ->> 'no', ',') from jsonb_array_elements(ph.find_sale_doc(jsonb_build_object('q', current_setting('tst.fsno')))) x),
+              current_setting('tst.fsno'), 'بحث عن مستند: بكود البيع كامل');
+select tst.eq((select count(*)::text from jsonb_array_elements(ph.find_sale_doc(jsonb_build_object('q', ltrim(split_part(current_setting('tst.fsno'), '-', 3), '0')))) x
+               where x ->> 'no' = current_setting('tst.fsno')), '1', 'وبالرقم بس');
+select tst.eq(jsonb_array_length(ph.find_sale_doc('{"q": "S-1999-999999"}'))::text, '0', 'كود مش موجود: مفيش');
+select tst.eq((select concat_ws(' / ', x ->> 'lines', x ->> 'items', x ->> 'total', x ->> 'returned')
+               from jsonb_array_elements(ph.find_sale_doc(jsonb_build_object('day', ph.business_day(), 'item', 'demo find sy'))) x where x ->> 'no' = current_setting('tst.fsno')),
+              '2 / DEMO FIND TAB · DEMO FIND SYRUP / 121.50 / 0', 'باليوم و«فيها صنف» (أول الاسم)');
+select tst.eq((select count(*)::text from jsonb_array_elements(ph.find_sale_doc(jsonb_build_object('day', ph.business_day(), 'item', '13202'))) x
+               where x ->> 'no' = current_setting('tst.fsno')), '1', 'و«فيها صنف» بالكود');
+select tst.eq(jsonb_array_length(ph.find_sale_doc(jsonb_build_object('day', ph.business_day(), 'item', 'DEMO NOTHING')))::text, '0', 'صنف مش فيها: مفيش');
+select tst.fails($$select ph.find_sale_doc('{}')$$, 'اكتب كود البيع أو اختار التاريخ', 'من غير كود ولا تاريخ');
+select tst.fails($$select ph.find_sale_doc('{"day": "11-12-2026"}')$$, 'التاريخ غلط', 'تاريخ بشكل غلط');
+-- التفاصيل: نسبة اللي بيرجع من كل جنيه بعد خصم الفاتورة (0.9)، والسطور باللي اتباع واللي رجع
+select tst.eq((select concat_ws(' / ', round((d ->> 'factor')::numeric, 4), d ->> 'refund',
+                 (select string_agg(concat_ws(':', l ->> 'item_id', l ->> 'qty_units', l ->> 'line_total', l ->> 'returned'), ' ' order by (l ->> 'line_id')::bigint) from jsonb_array_elements(d -> 'lines') l))
+               from (select ph.sale_doc(current_setting('tst.fsid')::bigint) d) x),
+              '0.9000 / cash / 13201:15.00:75.00:0 13202:2.00:60.00:0', 'تفاصيل الفاتورة: نسبة الخصم والسطور');
+select tst.fails($$select ph.sale_doc(-1)$$, 'الفاتورة مش موجودة', 'فاتورة مش موجودة');
+-- مرتجع مربوط: 5 شرايط (75 × 5/15 × 0.9 = 22.50) + شراب (60 × 1/2 × 0.9 = 27) = 49.50
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.fr', ph.post_sale_return(format('{"client_uuid": "13213213-0000-0000-0000-000000000002", "sale_id": %s, "refund": "cash", "lines": [%s]}',
+  current_setting('tst.fsid'), (select string_agg(format('{"sale_line_id": %s, "qty_units": %s}', l.id, case l.item_id when 13201 then 5 else 1 end), ',' order by l.id)
+                                from ph.sale_lines l where l.sale_id = current_setting('tst.fsid')::bigint))::jsonb)::text, false);
+select tst.eq(round((current_setting('tst.fr')::jsonb ->> 'total')::numeric, 2)::text, '49.50', 'المرتجع من الفاتورة بنصيبه من خصمها');
+select tst.eq((select concat_ws(' / ', (select string_agg(concat_ws(':', l ->> 'item_id', l ->> 'returned'), ' ' order by (l ->> 'line_id')::bigint) from jsonb_array_elements(d -> 'lines') l),
+                                jsonb_array_length(d -> 'returns'), d -> 'returns' -> 0 ->> 'total')
+               from (select ph.sale_doc(current_setting('tst.fsid')::bigint) d) x), '13201:5.00 13202:1.00 / 1 / 49.50', 'التفاصيل بعد المرتجع: اللي رجع من كل صنف والمرتجع');
+select tst.eq((select x ->> 'returned' from jsonb_array_elements(ph.find_sale_doc(jsonb_build_object('q', current_setting('tst.fsno')))) x), '49.50', 'والبحث بيقول رجع منها كام');
+select tst.fails(format($$select ph.post_sale_return('{"client_uuid": "13213213-0000-0000-0000-000000000003", "sale_id": %s, "refund": "cash", "lines": [{"sale_line_id": %s, "qty_units": 11}]}')$$,
+                        current_setting('tst.fsid'), (select min(id) from ph.sale_lines where sale_id = current_setting('tst.fsid')::bigint and item_id = 13201)),
+                 'مايتنفعش ترجّع', 'مايترجعش أكتر من اللي فاضل (10 شرايط)');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.find_sale_doc('{"q": "1"}')$$, 'مش مسموح', 'الكاشير لأ');
+select tst.fails(format($$select ph.sale_doc(%s)$$, current_setting('tst.fsid')), 'مش مسموح', 'ولا يفتح الفاتورة');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.find_sale_doc(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.sale_doc(bigint)', 'execute'),
+                                (select string_agg(keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/find_sale_doc', 'rpc/sale_doc')))),
+              'f / t / {sales,returns,salesfollow} {sales,returns,salesfollow}', 'الصلاحيات');
 rollback;
