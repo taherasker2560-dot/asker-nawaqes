@@ -97,6 +97,9 @@ update stage.sales set collected = true where doc_key = 'T1002';
 update stage.sales set sale_type = 3 where doc_key = 'T1006';
 -- «عملاء تابعون» (ph.import_customer_subs): C1 عليه «تطبيق أعضاء تابعون» وفي قايمته موظف واحد، و1002 عليها رقم واسم الموظف، و1006 اسم بس
 update stage.customers set has_subs = true where code = 'C1';
+-- «نسبة التحمل» والدمغة (ph.import_customer_coverage): C1 عليه كلهم، وC3 نسبة غلط مابتتنقلش
+update stage.customers set pay_before = 5, pay_after = 15, fixed_fee = 2, pay_variable = true where code = 'C1';
+update stage.customers set pay_after = 150 where code = 'C3';
 insert into stage.customer_subs (customer_code, ext_no, name) values ('C1', '501', ' موظف تجربة '), ('C9', '7', 'عميل مش موجود'), ('C1', null, ' ');
 update stage.sales set sub_no = '501', sub_name = 'موظف تجربة' where doc_key = 'T1002';
 update stage.sales set sub_name = ' موظف تاني ' where doc_key = 'T1006';

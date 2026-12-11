@@ -1394,10 +1394,12 @@
     if (ccMust && !cc) focusSel(ccode); else back();
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
-  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due';
+  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due,pay_before,pay_after,pay_variable,fixed_fee';
   const custOf = (r) => ({ id: r.id, code: r.legacy_id || String(r.id), name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0,
     max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false, disc: Number(r.discount_pct) || 0, subs: !!r.has_subs,
-    late: Number(r.inst_late) || 0, lateAmt: Number(r.inst_late_amount) || 0, lateFrom: r.inst_first_due || '' });
+    late: Number(r.inst_late) || 0, lateAmt: Number(r.inst_late_amount) || 0, lateFrom: r.inst_first_due || '',
+    // «نسبة التحمل» قبل وبعد الخصم، «متغيرة»، والدمغة (كارت العميل): «أقل مبلغ واجب دفعه» في شباك الآجل
+    pb: Number(r.pay_before) || 0, pa: Number(r.pay_after) || 0, pvar: !!r.pay_variable, fee: Number(r.fixed_fee) || 0 });
   // cash = العملاء النقديين بس (شباك «مبيعات نقدية»)، ourId = الرقم ده رقم العميل في أجزا (من باركود الكارت)، مش كود فارما فلاي
   function findCustomers(q, byCode, cash, ourId) {
     const t = ascii(q).trim(), only = cash ? '&is_cash=eq.true' : '';
@@ -1460,7 +1462,12 @@
       (ret ? '' : '<div class="mic-row">' + field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="credit"] input[data-note]', 'قول الملاحظة') + '</div>') + discFields(b) +
       '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
       // زي شباك فارما فلاي: «قيمة المبيعات» قبل الخصم و«اقصى قيمة لكل عملية بيع» من كارت العميل، وزرارين متابعة العميل
-      '<table class="sa-acct"><tbody>' + (ret ? '' : '<tr><td>قيمة المبيعات</td><td data-gross dir="ltr"></td></tr>') +
+      '<table class="sa-acct"><tbody>' + (ret ? '' : '<tr><td>قيمة المبيعات</td><td data-gross dir="ltr"></td></tr>' +
+        // «نسبة التحمل» قبل وبعد الخصم والدمغة و«أقل مبلغ واجب دفعه» (frmPOSCredit lblBefore / lblAfter / lblFixed / lblMustPay): للعميل اللي على كارته بس
+        '<tr class="sa-cv hidden"><td>نسبة التحمل للعميل قبل الخصم</td><td data-pbv dir="ltr"></td></tr>' +
+        '<tr class="sa-cv hidden"><td>نسبة التحمل للعميل بعد الخصم</td><td dir="ltr"><input data-pct class="sa-pct hidden" inputmode="decimal" dir="ltr" aria-label="نسبة التحمل للعميل بعد الخصم %"> <span data-pav></span></td></tr>' +
+        '<tr class="sa-cv hidden"><td>قيمة ثابتة مضافة (دمغة) بالجنيه</td><td data-fee dir="ltr"></td></tr>' +
+        '<tr class="sa-cv sa-must hidden"><td>أقل مبلغ واجب دفعه</td><td data-must dir="ltr"></td></tr>') +
       '<tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
       '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr>' +
       (ret ? '' : '<tr><td>اقصى قيمة لكل عملية بيع</td><td data-max dir="ltr"></td></tr>') + '<tr><td>نسبة الخصم الممنوحة للعميل</td><td data-cdisc dir="ltr"></td></tr></tbody></table>' +
@@ -1468,7 +1475,7 @@
         '<button type="button" class="it-btn it-soft" data-cpays' + (watcher() ? '' : ' disabled') + '>متابعة المدفوعات</button><button type="button" class="it-btn it-soft" data-close>خروج</button>'), true);
     const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.sa-hits'), okB = p.q('[data-ok]');
     const sno = p.q('[data-sno]'), sname = p.q('[data-sname]'), slist = p.q('.sa-shits'), spick = p.q('[data-subpick]');
-    const inst = p.q('[data-inst]');
+    const inst = p.q('[data-inst]'), pct = p.q('[data-pct]');
     const instShow = (c) => {
       if (!inst) return;
       const on = !!(c && c.late);
@@ -1504,11 +1511,36 @@
       if (!shits.length) { p.err(subs.length ? 'مفيش موظف بالاسم ده في «عملاء تابعون»' : 'العميل ده مالوش موظفين متسجلين: اكتب الرقم والاسم'); focusSel(sname); return; }
       subShow(); sname.focus();
     };
-    let d = null;
-    const dueNow = () => { const v = d ? d.value() : 0; return grossC(b) - (v == null ? 0 : v); };
+    let d = null, autoPaid = false;
+    // الدمغة (قيمة ثابتة لكل مبيعة) على البيع الآجل بس، فوق القيمة بعد الخصم
+    const feeNow = () => (!ret && cust ? cents(cust.fee) : 0);
+    const dueNow = () => { const v = d ? d.value() : 0; return grossC(b) - (v == null ? 0 : v) + feeNow(); };
+    // نسبة التحمل بعد الخصم: من الكارت، أو اللي البياع كتبها لو «نسبة التحمل متغيرة»
+    const paNow = () => (!cust ? 0 : cust.pvar && pct && isNum(pct.value) ? Math.max(0, Math.min(100, num(pct.value))) : cust.pa);
+    // «أقل مبلغ واجب دفعه» = قيمة المبيعات × نسبة قبل الخصم + القيمة بعد الخصم × نسبة بعد الخصم + الدمغة (مايعدّيش الإجمالي)
+    const mustNow = () => {
+      if (ret || !cust) return 0;
+      const g = grossC(b), due = dueNow(), after = due - feeNow();
+      return Math.min(Math.round(g * cust.pb / 100) + Math.round(after * paNow() / 100) + feeNow(), due);
+    };
+    const covers = () => {
+      if (ret) return;
+      const on = !!(cust && (cust.pb || cust.pa || cust.pvar || cust.fee));
+      p.w.querySelectorAll('.sa-cv').forEach((x) => x.classList.toggle('hidden', !on));
+      if (!on) { if (paid && autoPaid) { paid.value = ''; autoPaid = false; } return; }
+      const g = grossC(b), after = dueNow() - feeNow(), m = mustNow();
+      p.q('[data-pbv]').textContent = cust.pb + '% = ' + n2(Math.round(g * cust.pb / 100));
+      pct.classList.toggle('hidden', !cust.pvar);
+      p.q('[data-pav]').textContent = (cust.pvar ? '% ' : cust.pa + '% ') + '= ' + n2(Math.round(after * paNow() / 100));
+      p.q('[data-fee]').textContent = n2(feeNow());
+      p.q('[data-must]').textContent = n2(m);
+      // المدفوع بيتكتب لوحده بأقل مبلغ (لحد ما البياع يكتب غيره)
+      if (paid && (autoPaid || !paid.value.trim())) { paid.value = m > 0 ? n2(m) : ''; autoPaid = m > 0; }
+    };
     const worth = () => {
+      covers();
       const due = dueNow(), given = paid && isNum(paid.value) ? cents(num(paid.value)) : 0;
-      p.q('[data-v]').textContent = n2(due);
+      p.q('[data-v]').textContent = n2(due - feeNow());
       const before = cust ? cents(cust.balance) : null, after = cust ? before + (ret ? -due : due - given) : null;
       p.q('[data-before]').textContent = cust ? n2(before) : '—';
       p.q('[data-rest]').textContent = n2(ret ? due : due - given);
@@ -1531,10 +1563,10 @@
       if (!c.active) { p.err('العميل ده ملغى'); return; }
       // الموظف تبع العميل اللي اتحمّلت قايمته (sfor): عميل تاني = الخانات بتفضى (حتى لو الكود اتكتب من جديد والعميل اتشال)
       const was = sfor;
-      cust = c; code.value = c.code; name.value = c.name; hide(); cardDisc(c); worth(); instShow(c);
+      cust = c; code.value = c.code; name.value = c.name; hide(); if (pct) pct.value = c.pvar ? String(c.pa) : ''; cardDisc(c); worth(); instShow(c);
       if (sno && was !== c.id) { if (was) { sno.value = ''; sname.value = ''; } subHide(); subLoad(c); }
       // العميل اللي عليه «تطبيق أعضاء تابعون»: المؤشر في رقم الموظف
-      focusSel(sno && c.subs ? sno : (paid || okB));
+      focusSel(sno && c.subs ? sno : (c.pvar && pct ? pct : (paid || okB)));
     };
     const showHits = () => {
       list.classList.toggle('hidden', !hits.length);
@@ -1547,7 +1579,8 @@
       if (q.length < 2) { hide(); return; }
       timer = setTimeout(() => findCustomers(q).then((r) => { if (my === seq) { hits = r; showHits(); } }).catch((e) => p.err(e.message)), 200);
     });
-    if (paid) paid.addEventListener('input', worth);
+    if (paid) paid.addEventListener('input', () => { autoPaid = false; worth(); });
+    if (pct) pct.addEventListener('input', () => { p.err(''); worth(); });
     list.addEventListener('click', (e) => { const x = e.target.closest('[data-h]'); if (x) choose(hits[Number(x.getAttribute('data-h'))]); });
     if (sno) {
       sname.addEventListener('input', () => { sat = 0; if (!subs.length) { subHide(); return; } shits = sname.value.trim().length < 1 ? [] : subMatch(sname.value); subShow(); });
@@ -1565,7 +1598,8 @@
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       if (d && d.touched() && !d.card() && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
-      const due = grossC(b) - v;
+      if (!ret && cust.pvar && pct && pct.value.trim() && !(isNum(pct.value) && num(pct.value) >= 0 && num(pct.value) <= 100)) { p.err('نسبة التحمل من 0 لـ 100%'); focusSel(pct); return; }
+      const due = grossC(b) - v + feeNow(), must = mustNow(), fee = feeNow();
       let given = 0;
       if (paid) {
         if (paid.value.trim() && !isNum(paid.value)) { p.err('اكتب المدفوع أرقام بس'); focusSel(paid); return; }
@@ -1583,11 +1617,13 @@
         keep(); render();
         // المديونية قبل وبعد للإيصال (زي OldBalance / NewBalance في قالب فارما فلاي)
         const before = cents(cust.balance);
-        save({ how: 'credit', paid: given, change: 0, acct: { name: cust.name, before, after: before + (ret ? -due : due - given), sub: sub ? [sub.name, sub.no].filter(Boolean).join(' · ') : '' } });
+        save({ how: 'credit', paid: given, change: 0, fee, acct: { name: cust.name, before, after: before + (ret ? -due : due - given), sub: sub ? [sub.name, sub.no].filter(Boolean).join(' · ') : '' } });
       };
       // «أقصى حد لكل عملية بيع» على كارت العميل: فارما فلاي بيسأل ويسيبك تكمّل
-      if (!ret && cust.max && due > cents(cust.max)) { ask('هذا العميل تعدى حد المبيعات المخصص له (' + n2(cents(cust.max)) + '). توافق على البيع؟', go); return; }
-      go();
+      // المدفوع أقل من «أقل مبلغ واجب دفعه»: فارما فلاي بيسأل ويسيبك تكمّل
+      const paidOk = () => (!ret && must > 0 && given < must ? ask('القيمة المدفوعة اقل من القيمة التى يجب دفعها (' + n2(must) + '). هل تريد الاستمرار؟', go) : go());
+      if (!ret && cust.max && due > cents(cust.max)) { ask('هذا العميل تعدى حد المبيعات المخصص له (' + n2(cents(cust.max)) + '). توافق على البيع؟', paidOk); return; }
+      paidOk();
     };
     okB.onclick = ok;
     p.q('[data-cfollow]').onclick = () => { if (cust) custSales(cust); else { p.err('اختار العميل الأول'); focusSel(code); } };
@@ -1612,7 +1648,7 @@
         if (x) subChoose(x); else focusSel(t ? sname : (note || paid || okB));
       } else if (sno && a === sname) {
         if (shits[sat]) subChoose(shits[sat]); else focusSel(note || paid || okB);
-      } else if (a === note || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);
+      } else if (a === note || (pct && a === pct) || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);
       else if (a === paid) okB.focus();
       else if (a && a.hasAttribute('data-close')) close(p);
       else if (a && (a.hasAttribute('data-cfollow') || a.hasAttribute('data-cpays'))) a.click();
@@ -1624,7 +1660,7 @@
     // عميل متسجل على الفاتورة من قبل: حسابه وحدوده من الدفتر دلوقتي
     if (cust) {
       const id = cust.id;
-      findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; cardDisc(x); worth(); instShow(x); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
+      findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; if (pct && !pct.value) pct.value = x.pvar ? String(x.pa) : ''; cardDisc(x); worth(); instShow(x); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
       subLoad(cust);
     }
   }
@@ -1972,7 +2008,7 @@
         payments: (cashPart > 0 ? [{ method: 'cash', amount: cashPart / 100 }] : []).concat(pays.map((x) => (x.ref ? { method: x.method, amount: x.amount / 100, ref: x.ref } : { method: x.method, amount: x.amount / 100 }))) };
       if (b.note) body.note = b.note;
       if (b.rx) body.rx = b.rx;
-      if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      if (opt.how === 'credit' && b.cust) { body.customer_id = b.cust.id; body.fee = (opt.fee || 0) / 100; }   // الدمغة اللي الشباك حسب بيها
       if (opt.how === 'credit' && b.cust && b.sub) { if (b.sub.no) body.sub_no = b.sub.no; if (b.sub.name) body.sub_name = b.sub.name; }   // «رقم / اسم الموظف»
       if (opt.how === 'cash' && b.ccust) body.customer_id = b.ccust.id;   // العميل النقدي على الفاتورة (المدفوع كله)
       if (opt.how === 'partial') { body.open_kind = 'partial'; body.open_name = opt.name; }   // الباقي على اسم العملية
@@ -1990,6 +2026,7 @@
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
+      fee: opt.how === 'credit' ? opt.fee || 0 : 0,
       cust: opt.how === 'credit' && opt.acct ? opt.acct : opt.how === 'cash' && b.ccust ? { name: b.ccust.name } : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '' };
     saving = true;
     flash('بيتحفظ…');

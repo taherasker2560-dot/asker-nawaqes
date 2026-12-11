@@ -40,7 +40,7 @@
     return Array.from(map.values()).sort(byName);
   }
   // r = { kind: sale|return، how: cash|credit، no، at، lines: [{id, name, price (قروش), packs, units, parts, unit, total (قروش), x}]، gross، disc، total،
-  //       paid، change، cust: {name, before, after}، seller } · info = ph.receipt_info
+  //       paid، change، cust: {name, before, after}، seller، fee (الدمغة في الآجل) } · info = ph.receipt_info
   function copyHtml(r, info, copy) {
     const ret = r.kind === 'return', credit = r.how === 'credit', res = r.kind === 'reservation', part = !ret && r.how === 'partial';
     const lines = Array.isArray(info.lines) ? info.lines : [];
@@ -51,6 +51,7 @@
     const disc = Number(r.disc || 0);
     const box = [];
     if (disc) box.push([disc > 0 ? 'الخصم' : 'زيادة', n2(Math.abs(disc))]);
+    if (Number(r.fee) > 0) box.push(['دمغة', n2(r.fee)]);   // «قيمة ثابتة مضافة (دمغة)» من كارت العميل الآجل (CreditFixedFees في قالب فارما فلاي)
     box.push(['المجموع', n2(r.total)]);
     if (res) { box.push(['مبلغ الحجز', n2(r.paid)]); box.push(['الباقى', n2(r.total - r.paid)]); }   // إيصال الحجز (PreOrderReceipt): العربون واللي فاضل على العميل
     else if (!ret) {

@@ -45,12 +45,13 @@ create temp table t_cust on commit drop as
 select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."JoiningDate",
        c."CreditMaximumTicketVolume", c."CreditConditions", c."IsCreditCustomer", c."IsHDCustomer", c."IsActive", c."DiscountRule",
        c."IsCashCustomer", c."City", c."Email", c."MayHaveSub",
+       c."CreditPercentToPayBeforeDiscount", c."CreditPercentToPayAfterDiscount", c."CreditAddOnFees", c."CreditPercentToPayIsVariable",
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
 insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active, discount_pct,
-                             is_cash, city, email, has_subs)
+                             is_cash, city, email, has_subs, pay_before, pay_after, fixed_fee, pay_variable)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
@@ -60,7 +61,10 @@ select c."Id"::text,
        c."CreditMaximumTicketVolume", c."CreditConditions", coalesce(c."IsCreditCustomer", false), coalesce(c."IsHDCustomer", false),
        coalesce(c."IsActive", true), nullif(c."DiscountRule", 0),
        coalesce(c."IsCashCustomer"::boolean, false), nullif(btrim(c."City"), ''), nullif(btrim(c."Email"), ''),   -- «كروت العملاء - نقدا»
-       coalesce(c."MayHaveSub", 0) <> 0   -- «تطبيق أعضاء تابعون» (رقم في النسخة)
+       coalesce(c."MayHaveSub", 0) <> 0,   -- «تطبيق أعضاء تابعون» (رقم في النسخة)
+       -- «نسبة التحمل» قبل وبعد الخصم، «اضافة قيمة ثابتة لكل المبيعات» (الدمغة)، و«نسبة التحمل متغيرة» (Bit)
+       nullif(c."CreditPercentToPayBeforeDiscount", 0), nullif(c."CreditPercentToPayAfterDiscount", 0), nullif(c."CreditAddOnFees", 0),
+       coalesce(c."CreditPercentToPayIsVariable"::text, '') in ('t', 'true', '1')
 from t_cust c;
 
 -- «عملاء تابعون» (SubCustomers: رقم العامل واسمه لكل عميل). الجدول بيتنسخ مع كل جداول فارما فلاي؛ لو مش موجود (نسخة قديمة) بنعدّي

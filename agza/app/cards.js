@@ -154,7 +154,6 @@
   const area = (label, key, value) => '<div class="mic-row"><label class="it-f">' + label + '<textarea data-f="' + key + '" rows="2" dir="auto" maxlength="300">' + esc(value || '') + '</textarea></label>' + M.dictate('textarea[data-f="' + key + '"]', 'قول ' + label) + '</div>';
   const phonesBox = (label) => '<div class="it-f">' + label + ' <small>[F2] إضافة · [Del] حذف رقم</small></div><ul class="it-bars cd-phones"></ul>' +
     '<div class="it-addbar"><input class="cd-phonein" dir="ltr" inputmode="tel" autocomplete="off" aria-label="رقم تليفون"><button type="button" class="it-btn" data-addphone>اضافة</button></div>';
-  const later = (label) => '<label class="it-f cd-later">' + label + ' <em>لسه</em><input disabled value="0.00" dir="ltr"></label>';
 
   function supplierForm(c) {
     return head('بيانات مورد') +
@@ -165,17 +164,22 @@
       field('إسم المورد كما يكتب على الشيكات', 'check_name', c.check_name, 'dir="auto" maxlength="120"');
   }
   function customerForm(c, hd) {
+    const money4mgr = 'inputmode="decimal" dir="ltr"' + (manager() ? '' : ' disabled title="للمالك والمدير"');
     const left = area('شروط التعاقد', 'terms', c.terms) + area('العنوان', 'address', c.address) + field('المنطقة', 'area', c.area, 'dir="auto" maxlength="80"') + phonesBox('التليفونات');
     const right = field('قيمة حد الأجل <small>(0 = من غير حد)</small>', 'credit_limit', money(c.credit_limit).replace(/,/g, ''), 'inputmode="decimal" dir="ltr"') +
       field('أقصى حد لكل عملية بيع <small>(0 = من غير حد)</small>', 'max_ticket', money(c.max_ticket).replace(/,/g, ''), 'inputmode="decimal" dir="ltr"') +
-      later('اضافة قيمة ثابتة لكل المبيعات المسجلة لهذا العميل') + later('نسبة التحمل للعميل قبل الخصم') +
+      // «اضافة قيمة ثابتة لكل المبيعات المسجلة لهذا العميل» (الدمغة) و«نسبة التحمل» قبل وبعد الخصم (فارما فلاي CreditAddOnFees /
+      // CreditPercentToPay…): شباك «مبيعات آجلة» بيحسب منهم «أقل مبلغ واجب دفعه». كلهم فلوس: تغييرهم للمالك والمدير
+      field('اضافة قيمة ثابتة لكل المبيعات المسجلة لهذا العميل <small>(دمغة بالجنيه)</small>', 'fixed_fee', Number(c.fixed_fee || 0).toFixed(2), money4mgr) +
+      field('نسبة التحمل للعميل قبل الخصم <small>(% من قيمة المبيعات)</small>', 'pay_before', String(Number(c.pay_before) || 0), money4mgr) +
       // «نسبة الخصم الممنوحة للعميل» (فارما فلاي DiscountRule): البيع الآجل ليه بيتعمل بيها لوحده. تغييرها للمالك والمدير (فلوس)
-      field('نسبة الخصم الممنوحة للعميل <small>(% على المبيعات الآجلة)</small>', 'discount_pct', String(Number(c.discount_pct) || 0),
-        'inputmode="decimal" dir="ltr"' + (manager() ? '' : ' disabled title="للمالك والمدير"')) + later('نسبة التحمل للعميل بعد الخصم') +
+      field('نسبة الخصم الممنوحة للعميل <small>(% على المبيعات الآجلة)</small>', 'discount_pct', String(Number(c.discount_pct) || 0), money4mgr) +
+      field('نسبة التحمل للعميل بعد الخصم <small>(% من القيمة بعد الخصم)</small>', 'pay_after', String(Number(c.pay_after) || 0), money4mgr) +
+      '<label class="fl-check cd-pvar"><input type="checkbox" data-pvar' + (c.pay_variable ? ' checked' : '') + (manager() ? '' : ' disabled title="للمالك والمدير"') +
+        '> نسبة التحمل متغيرة <small class="ag-muted">(البياع بيكتب نسبة بعد الخصم مع كل بيعة)</small></label>' +
       // «تطبيق أعضاء تابعون» (فارما فلاي MayHaveSub): قايمة موظفين العميل بتتستعمل في «مبيعات آجلة» (رقم الموظف بيجيب اسمه، والجديد بيتسجل لوحده)
       '<div class="cd-subs"><label class="fl-check"><input type="checkbox" data-subs' + (c.has_subs ? ' checked' : '') + '> تطبيق أعضاء تابعون</label>' +
-        (c.id ? '<button type="button" class="it-btn it-soft" data-subsopen>عملاء تابعون' + (c.subs_n ? ' (' + Number(c.subs_n) + ')' : '') + '</button>' : '') + '</div>' +
-      '<p class="ag-muted it-note">«نسبة التحمل متغيرة»: لسه.</p>';
+        (c.id ? '<button type="button" class="it-btn it-soft" data-subsopen>عملاء تابعون' + (c.subs_n ? ' (' + Number(c.subs_n) + ')' : '') + '</button>' : '') + '</div>';
     return head(hd ? 'بيانات عميل توصيل' : 'بيانات عميل أجل') + field('اسم العميل', 'name', c.name, 'dir="auto" maxlength="80"') +
       (hd ? left : '<div class="cd-two"><div>' + left + '</div><div>' + right + '</div></div>');
   }
@@ -196,7 +200,7 @@
   function openCard(id) {
     const sup = supplierScreen(), hd = st.k === 'hdcards';
     if (id == null && !canEdit()) { say(sup ? 'إضافة المورد للمالك أو المدير' : 'مفيش صلاحية تضيف', true); return; }
-    const got = id == null ? Promise.resolve({ phones: [], credit_limit: 0, max_ticket: 0, discount_pct: 0 })
+    const got = id == null ? Promise.resolve({ phones: [], credit_limit: 0, max_ticket: 0, discount_pct: 0, pay_before: 0, pay_after: 0, fixed_fee: 0, pay_variable: false })
       : rpc(sup ? 'supplier_card' : 'customer_card', { p_id: id });
     got.then((c) => {
       if (!mine() || st.layers.some((x) => x.name === 'card')) return;
@@ -231,6 +235,8 @@
       L.el.querySelectorAll('[data-f]').forEach((x) => { f[x.getAttribute('data-f')] = x.value.trim(); });
       const sb = L.q('[data-subs]');
       if (sb) f.has_subs = sb.checked;
+      const pv = L.q('[data-pvar]');
+      if (pv) f.pay_variable = pv.checked;
       return f;
     };
     drawPhones();
@@ -271,7 +277,13 @@
         if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); return; }
         p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, delivery: hd };
         if (!hd) p.subs = !!f.has_subs;
-        if (!hd && manager()) p.discount_pct = disc;   // غير كده الدفتر بيسيبها زي ما هي
+        if (!hd && manager()) {
+          // نسبة التحمل والدمغة: أرقام في حدودها، وللمالك والمدير بس (غير كده الدفتر بيسيبهم زي ما هما)
+          const pb = numOf(f.pay_before), pa = numOf(f.pay_after), fee = numOf(f.fixed_fee);
+          if (!(pb >= 0 && pb <= 100) || !(pa >= 0 && pa <= 100)) { tell('نسبة التحمل من 0 لـ 100%', true); L.q(!(pb >= 0 && pb <= 100) ? '[data-f="pay_before"]' : '[data-f="pay_after"]').focus(); return; }
+          if (!(fee >= 0 && fee <= 10000)) { tell('القيمة الثابتة لكل مبيعة من 0 لـ 10000', true); L.q('[data-f="fixed_fee"]').focus(); return; }
+          Object.assign(p, { discount_pct: disc, pay_before: pb, pay_after: pa, fixed_fee: fee, pay_variable: !!f.pay_variable });
+        }
       }
       saving = true; tell('بيتحفظ…');
       rpc(sup ? 'save_supplier' : 'save_customer', { p }).then((r) => {

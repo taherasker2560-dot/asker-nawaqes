@@ -3688,3 +3688,47 @@ select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) f
               'rpc/customer_schedule={creditcards} rpc/delete_installment={creditcards} rpc/installments_due={creditcards} rpc/save_installment={creditcards} rpc/split_installments={creditcards}',
               'من «كروت العملاء ← آجلون»');
 rollback;
+
+-- الدفعة 113: «نسبة التحمل» قبل وبعد الخصم، «متغيرة»، و«اضافة قيمة ثابتة لكل المبيعات» (الدمغة) زي فارما فلاي
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price) values (11301, 'COVER TAB', 1, 100);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11301, 'packs', 20, 'unit_cost', 60)));
+select set_config('tst.vc', ph.save_customer('{"name": "شركة تحمل تجربة", "pay_before": 10, "pay_after": 20, "fixed_fee": 1.5, "pay_variable": true}') ->> 'id', false);
+select tst.eq((select concat_ws(' ', c ->> 'pay_before', c ->> 'pay_after', c ->> 'fixed_fee', c ->> 'pay_variable') from ph.customer_card(current_setting('tst.vc')::bigint) c),
+              '10.00 20.00 1.50 true', 'الكارت: نسبة التحمل قبل وبعد الخصم والدمغة و«متغيرة»');
+select tst.eq((select concat_ws(' ', pay_before, pay_after, fixed_fee, pay_variable) from ph.v_customer_pick where id = current_setting('tst.vc')::bigint),
+              '10.00 20.00 1.50 t', 'شباك البيع بيعرفهم');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "name": "شركة تحمل تجربة", "pay_after": 120}')$$, current_setting('tst.vc')), 'نسبة التحمل من 0 لـ 100', 'نسبة فوق 100');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "name": "شركة تحمل تجربة", "fixed_fee": 20000}')$$, current_setting('tst.vc')), 'القيمة الثابتة لكل مبيعة', 'دمغة كبيرة');
+-- بيعة آجلة: 100 قبل الخصم، خصم 10، دمغة 1.50 → الإجمالي 91.50، والمريض دفع 30، والباقي على الحساب
+select set_config('tst.vs', ph.post_sale(format('{"client_uuid": "11311311-0000-0000-0000-000000000001", "customer_id": %s, "fee": 1.5, "discount": 10,
+   "lines": [{"item_id": 11301, "packs": 1}], "payments": [{"method": "cash", "amount": 30}]}', current_setting('tst.vc'))::jsonb)::text, false);
+select tst.eq((select concat_ws(' ', current_setting('tst.vs')::jsonb ->> 'total', current_setting('tst.vs')::jsonb ->> 'fee', current_setting('tst.vs')::jsonb ->> 'on_credit')),
+              '91.50 1.50 61.50', 'الدمغة فوق القيمة بعد الخصم، واللي مااتدفعش على الحساب');
+select tst.eq((select concat_ws(' ', subtotal, discount, fee, total, paid, on_credit) from ph.sales where id = (current_setting('tst.vs')::jsonb ->> 'sale_id')::bigint),
+              '100.00 10.00 1.50 91.50 30.00 61.50', 'الفاتورة بالدمغة');
+select tst.eq((select amount from ph.party_ledger where doc_type = 'sale' and doc_id = (current_setting('tst.vs')::jsonb ->> 'sale_id')::bigint), 61.50::numeric, 'حساب الشركة');
+select tst.eq((select d ->> 'fee' from ph.sale_follow_detail('sale', (current_setting('tst.vs')::jsonb ->> 'sale_id')::bigint) d), '1.50', 'تفاصيل الفاتورة فيها الدمغة');
+select tst.eq((select r ->> 'fee' from ph.post_sale(format('{"client_uuid": "11311311-0000-0000-0000-000000000001", "customer_id": %s, "fee": 1.5,
+   "lines": [{"item_id": 11301, "packs": 1}]}', current_setting('tst.vc'))::jsonb) r), '1.50', 'نفس الفاتورة تاني بترجع الدمغة');
+-- الكارت اتغيّر من ساعة ما الشباك حسب: بنقول
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11311311-0000-0000-0000-000000000002", "customer_id": %s, "fee": 2, "lines": [{"item_id": 11301, "packs": 1}]}')$$,
+                 current_setting('tst.vc')), 'الدمغة على العميل اتغيّرت (1.50 دلوقتي)', 'دمغة غير الكارت');
+-- بيع نقدي لنفس العميل (من غير fee): مالوش دمغة
+select tst.eq((select concat_ws(' ', r ->> 'total', r ->> 'fee') from ph.post_sale(format('{"client_uuid": "11311311-0000-0000-0000-000000000003", "customer_id": %s,
+   "lines": [{"item_id": 11301, "packs": 1}], "payments": [{"method": "cash", "amount": 100}]}', current_setting('tst.vc'))::jsonb) r), '100.00 0', 'النقدي مالوش دمغة');
+select tst.eq((select ok from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط'), true, 'الإجمالي = السطور − الخصم + الدمغة');
+-- الصيدلي: بيحفظ الكارت من غيرهم، ومايغيّرهمش
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select ph.save_customer(format('{"id": %s, "name": "شركة تحمل تجربة 2"}', current_setting('tst.vc'))::jsonb);
+select tst.eq((select concat_ws(' ', name, pay_before, pay_after, fixed_fee, pay_variable) from ph.customers where id = current_setting('tst.vc')::bigint),
+              'شركة تحمل تجربة 2 10.00 20.00 1.50 t', 'الصيدلي غيّر الاسم بس');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "name": "شركة تحمل تجربة", "pay_after": 25}')$$, current_setting('tst.vc')), 'للمالك والمدير بس', 'الصيدلي مايغيّرش نسبة التحمل');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "name": "شركة تحمل تجربة", "pay_variable": false}')$$, current_setting('tst.vc')), 'للمالك والمدير بس', 'ولا «متغيرة»');
+select ph.save_customer(format('{"id": %s, "name": "شركة تحمل تجربة", "pay_after": 20, "fixed_fee": 1.50}', current_setting('tst.vc'))::jsonb);
+select tst.eq((select name from ph.customers where id = current_setting('tst.vc')::bigint), 'شركة تحمل تجربة', 'نفس القيم من الصيدلي مش تغيير');
+reset role;
+rollback;
