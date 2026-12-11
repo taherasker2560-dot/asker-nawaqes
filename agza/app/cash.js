@@ -1049,7 +1049,7 @@
       '<p class="cs-sub" id="ccWho">اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا</p>' +
       '<div class="cs-pf"><div class="cs-pfmain">' +
         '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>كود البيع</th><th>مبيعات/مرتجعات</th><th>التاريخ</th><th>الوقت</th><th class="num">قيمة البيع</th><th class="num">الخصم</th>' +
-          '<th class="num">بعد الخصم</th><th class="num">المدفوع</th><th class="num">الباقي</th><th aria-label="اتحصلت"></th></tr></thead><tbody id="ccRows"></tbody></table></div>' +
+          '<th class="num">بعد الخصم</th><th class="num">المدفوع</th><th class="num">الباقي</th><th>اسم المشترك</th><th aria-label="اتحصلت"></th></tr></thead><tbody id="ccRows"></tbody></table></div>' +
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
           '<span>القيمة الغير المسددة <b id="ccOpen" dir="ltr">0.00</b></span><span>المختار <b id="ccN" dir="ltr">0</b></span></div>' +
         '<div class="cs-fields">' +
@@ -1079,8 +1079,8 @@
         return '<tr data-k="' + esc(k) + '" class="' + (on ? 'sel' : '') + (st.cur === k ? ' cur' : '') + '"><td dir="ltr">' + esc(r.no || '') + '</td><td>' + (r.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات') + '</td>' +
           '<td dir="ltr">' + esc(dmy(r.day)) + '</td><td dir="ltr">' + esc(r.time || '') + '</td>' +
           '<td class="num">' + mon(r.value) + '</td><td class="num">' + mon(r.discount) + '</td><td class="num">' + mon(r.net) + '</td><td class="num">' + mon(r.paid) + '</td>' +
-          '<td class="num"><b>' + mon(r.rest) + '</b></td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="اتحصلت"></td></tr>';
-      }).join('') : '<tr><td colspan="10" class="ag-muted">مفيش فواتير آجلة لسه للعميل ده</td></tr>';
+          '<td class="num"><b>' + mon(r.rest) + '</b></td><td dir="auto">' + esc(r.sub || '') + '</td><td><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="اتحصلت"></td></tr>';   // «اسم المشترك»: موظف الشركة على الفاتورة
+      }).join('') : '<tr><td colspan="11" class="ag-muted">مفيش فواتير آجلة لسه للعميل ده</td></tr>';
       $q('#ccOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.rest || 0), 0));
       refresh();
       const w = tb.closest('.cd-gridwrap');

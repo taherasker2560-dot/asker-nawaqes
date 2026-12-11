@@ -63,6 +63,7 @@
     return '<section class="rc">' + (copy ? '<p class="copy">نسخة</p>' : '') +
       (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') +
       '<p class="kind">' + title + '</p>' + (r.cust && r.cust.name ? '<p class="cust">' + esc(r.cust.name) + '</p>' : part && r.open_name ? '<p class="cust">' + esc(r.open_name) + '</p>' : '') +
+      (r.cust && r.cust.sub ? '<p class="cust">الموظف: ' + esc(r.cust.sub) + '</p>' : '') +   // «رقم / اسم الموظف» (عميل تابع لشركة)
       (res ? '<p class="no">رقم الحجز: <b dir="ltr">' + esc(r.no) + '</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(r.at)) + '</span></p>'
         : '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(r.no) + '</b></span><span>Time: ' + esc(when(r.at)) + '</span></p>') +
       '<table class="items" dir="ltr"><thead><tr><th class="nm">Item Name</th><th>Price</th><th>Qnt</th><th>Total</th></tr></thead><tbody>' + rows + '</tbody>' +

@@ -48,7 +48,7 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
@@ -172,7 +172,10 @@
       // «نسبة الخصم الممنوحة للعميل» (فارما فلاي DiscountRule): البيع الآجل ليه بيتعمل بيها لوحده. تغييرها للمالك والمدير (فلوس)
       field('نسبة الخصم الممنوحة للعميل <small>(% على المبيعات الآجلة)</small>', 'discount_pct', String(Number(c.discount_pct) || 0),
         'inputmode="decimal" dir="ltr"' + (manager() ? '' : ' disabled title="للمالك والمدير"')) + later('نسبة التحمل للعميل بعد الخصم') +
-      '<p class="ag-muted it-note">«تطبيق أعضاء تابعون» و«نسبة التحمل متغيرة»: لسه.</p>';
+      // «تطبيق أعضاء تابعون» (فارما فلاي MayHaveSub): قايمة موظفين العميل بتتستعمل في «مبيعات آجلة» (رقم الموظف بيجيب اسمه، والجديد بيتسجل لوحده)
+      '<div class="cd-subs"><label class="fl-check"><input type="checkbox" data-subs' + (c.has_subs ? ' checked' : '') + '> تطبيق أعضاء تابعون</label>' +
+        (c.id ? '<button type="button" class="it-btn it-soft" data-subsopen>عملاء تابعون' + (c.subs_n ? ' (' + Number(c.subs_n) + ')' : '') + '</button>' : '') + '</div>' +
+      '<p class="ag-muted it-note">«نسبة التحمل متغيرة»: لسه.</p>';
     return head(hd ? 'بيانات عميل توصيل' : 'بيانات عميل أجل') + field('اسم العميل', 'name', c.name, 'dir="auto" maxlength="80"') +
       (hd ? left : '<div class="cd-two"><div>' + left + '</div><div>' + right + '</div></div>');
   }
@@ -226,6 +229,8 @@
     const read = () => {
       const f = Object.assign({}, c, { phones: phones.slice() });
       L.el.querySelectorAll('[data-f]').forEach((x) => { f[x.getAttribute('data-f')] = x.value.trim(); });
+      const sb = L.q('[data-subs]');
+      if (sb) f.has_subs = sb.checked;
       return f;
     };
     drawPhones();
@@ -265,6 +270,7 @@
         if (!(disc >= 0)) { tell('نسبة الخصم أرقام بس', true); return; }
         if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); return; }
         p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, delivery: hd };
+        if (!hd) p.subs = !!f.has_subs;
         if (!hd && manager()) p.discount_pct = disc;   // غير كده الدفتر بيسيبها زي ما هي
       }
       saving = true; tell('بيتحفظ…');
@@ -279,6 +285,7 @@
       if (d) { delPhone(Number(d.getAttribute('data-delphone'))); return; }
       if (e.target.closest('[data-addphone]')) addPhone();
       else if (e.target.closest('[data-save]')) save();
+      else if (e.target.closest('[data-subsopen]')) openSubs({ id, name: c.name });
       else if (e.target.closest('[data-x]')) exit();
     });
     L.el.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode="decimal"]')) e.target.select(); });
@@ -300,6 +307,62 @@
     };
     const name = L.q('[data-f="name"]');
     name.focus(); name.select();
+  }
+
+  // ------------------------------------------------------------------ «عملاء تابعون» (فارما فلاي CreditCustomerSubs: رقم واسم العامل)
+  // القايمة + مبيعات كل موظف (عدد، قيمة، آخر شرا)، ولمستنا: الموظفين المكتوبين على فواتير العميل ومش في القايمة بيبانوا ويتضافوا بدوسة
+  function openSubs(c) {
+    if (st.layers.some((x) => x.name === 'subs')) return;
+    const ok = canEdit();
+    const L = layer('subs', head('عملاء تابعون') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
+      '<div class="cd-gridwrap cd-subgrid"><table class="cd-grid"><thead><tr><th>رقم الموظف</th><th>اسم الموظف</th><th class="num">عدد الفواتير</th><th class="num">المبيعات</th><th>آخر شرا</th><th></th></tr></thead>' +
+        '<tbody class="cd-subrows"></tbody></table></div>' +
+      '<div class="it-row cd-subadd">' + field('رقم الموظف', 'sub_no', '', 'dir="ltr" maxlength="30"', 'cd-code') +
+        '<div class="mic-row it-grow">' + field('اسم الموظف', 'sub_name', '', 'dir="auto" maxlength="60"', 'it-grow') + M.mic('.cd-layer[data-layer="subs"] input[data-f="sub_name"]', 'قول اسم الموظف') + '</div>' +
+        '<button type="button" class="it-btn" data-subsave' + (ok ? '' : ' disabled') + '>اضافة</button></div>' +
+      '<p class="it-msg cd-submsg" role="status"></p>' +
+      '<div class="it-bottom"><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-x>خروج</button></div>', true);
+    const no = L.q('[data-f="sub_no"]'), nm = L.q('[data-f="sub_name"]'), btn = L.q('[data-subsave]');
+    let rows = [], edit = null;
+    const tell = (t, bad) => { const m = L.q('.cd-submsg'); m.textContent = t || ''; m.className = 'it-msg cd-submsg' + (bad ? ' ag-err' : ''); };
+    const draw = () => {
+      L.q('.cd-subrows').innerHTML = rows.length ? rows.map((x, i) => '<tr data-r="' + i + '" class="' + (x.active === false ? 'cd-off' : '') + (edit === x ? ' sel' : '') + '">' +
+        '<td dir="ltr">' + esc(x.no || '') + '</td><td><span dir="auto">' + esc(x.name) + '</span>' + (x.id ? (x.active === false ? ' <small>(محذوف)</small>' : '') : ' <small>(مكتوب على الفواتير)</small>') + '</td>' +
+        '<td class="num">' + Number(x.sales_n || 0) + '</td><td class="num">' + (x.total == null ? '—' : money(x.total)) + '</td>' +
+        '<td dir="ltr">' + (x.last_at ? esc(day(isoDay(new Date(x.last_at)))) : '') + '</td><td class="cd-subact">' +
+        (!ok ? '' : x.id ? (x.active === false ? '<button type="button" class="it-btn it-soft" data-on="' + i + '">رجوع</button>'
+          : '<button type="button" class="it-btn it-soft" data-ed="' + i + '">تعديل</button><button type="button" class="it-btn it-soft" data-off="' + i + '">حذف</button>')
+          : '<button type="button" class="it-btn it-soft" data-add="' + i + '">اضافة للقايمة</button>') + '</td></tr>').join('')
+        : '<tr><td colspan="6" class="ag-muted">مفيش موظفين للعميل ده لسه: اكتب الرقم والاسم واضغط «اضافة»</td></tr>';
+    };
+    const load = () => rpc('customer_subs_list', { p_customer: c.id }).then((r) => { rows = (r && r.rows) || []; draw(); });
+    const reset = () => { edit = null; no.value = ''; nm.value = ''; btn.textContent = 'اضافة'; draw(); no.focus(); };
+    const put = (body, done) => rpc('save_customer_sub', { p: body }).then((r) => load().then(() => { tell(done(r)); reset(); })).catch((e) => { if (e.message !== '401') tell(e.message, true); });
+    const save = () => {
+      if (!ok) return;
+      const n = nm.value.trim(), x = ascii(no.value).trim();
+      if (!n) { tell('اكتب اسم الموظف', true); nm.focus(); return; }
+      put(edit ? { id: edit.id, no: x, name: n } : { customer_id: c.id, no: x, name: n }, (r) => '«' + r.name + '» اتحفظ');
+    };
+    L.el.addEventListener('click', (e) => {
+      const t = e.target;
+      if (t.closest('[data-x]')) { close(L); return; }
+      if (t.closest('[data-subsave]')) { save(); return; }
+      const ed = t.closest('[data-ed]'), of = t.closest('[data-off]'), on = t.closest('[data-on]'), ad = t.closest('[data-add]');
+      if (ed) { edit = rows[Number(ed.getAttribute('data-ed'))]; no.value = edit.no || ''; nm.value = edit.name; btn.textContent = 'حفظ التعديل'; draw(); nm.focus(); nm.select(); }
+      else if (of) { const x = rows[Number(of.getAttribute('data-off'))]; put({ id: x.id, active: false }, () => '«' + x.name + '» اتحذف (تقدر ترجّعه)'); }
+      else if (on) { const x = rows[Number(on.getAttribute('data-on'))]; put({ id: x.id, active: true }, () => '«' + x.name + '» رجع'); }
+      else if (ad) { const x = rows[Number(ad.getAttribute('data-add'))]; put({ customer_id: c.id, no: x.no || '', name: x.name }, () => '«' + x.name + '» اتضاف للقايمة'); }
+    });
+    L.esc = () => { if (edit) reset(); else close(L); };
+    L.key = (e) => {
+      if (e.key !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a === no) { nm.focus(); nm.select(); return true; }
+      if (a === nm) { save(); return true; }
+      return false;
+    };
+    load().then(() => no.focus()).catch(fail);
   }
 
   // ------------------------------------------------------------------ «خيارات مورد»
@@ -479,7 +542,7 @@
           btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
           btn('group', 'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة') + btn('lines', 'طباعة الحركة بالأصناف للمبيعات الغير مسددة') +
           btn('profit', 'تقرير الارباح للمبيعات', !manager()) +
-          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + soon('عملاء تابعون') +
+          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') +
           '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>' +
         '<div><div class="cd-label">ارقام التليفونات</div><ul class="cd-tels">' + (c.phones || []).map((p) => '<li dir="ltr">' + esc(p) + '</li>').join('') + '</ul>' +
           '<div class="cd-label">المديونية</div>' + (m
@@ -497,6 +560,7 @@
         else if (k === 'pays') custPayments(who);
         else if (k === 'stmt') openStatement(false, true);
         else if (k === 'profit') custProfit(who);
+        else if (k === 'subs') openSubs(who);
         else custUnsettled(who, k);
       });
       L.q('[data-copt="pays"]').focus();
@@ -639,6 +703,7 @@
     else if (a === 'cprintall') printAllCards();
     else if (a === 'creport') openCashReport();
     else if (a === 'csales') cashSales();
+    else if (a === 'csubs') { const r = need(); if (r) openSubs(r); }
     else if (a === 'exit') ui.closeWindow();
   }
   function open(u, k) {

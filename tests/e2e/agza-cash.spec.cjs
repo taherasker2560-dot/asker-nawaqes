@@ -60,7 +60,7 @@ function fakeBooks(){
     if(p==='/rpc/post_cash_transfer')return json(200,'CT-2031-000001');
     if(p==='/v_customer_pick')return json(200,[{id:5,name:'عميل تجربة',phone:'01000000000',balance:250,legacy_id:'77',active:true}]);
     if(p==='/rpc/customer_unsettled')return json(200,{balance:250,n:2,rows:[
-      {doc_type:'sale',doc_id:21,no:'T-1',day:'2031-01-10',time:'10:00',value:200,discount:10,net:190,paid:40,rest:150},
+      {doc_type:'sale',doc_id:21,no:'T-1',day:'2031-01-10',time:'10:00',value:200,discount:10,net:190,paid:40,rest:150,sub:'موظف تجربة · 501'},
       {doc_type:'sale',doc_id:22,no:'T-2',day:'2031-01-12',time:'11:30',value:100,discount:0,net:100,paid:0,rest:100}]});
     // «كشف حساب» (كل الفواتير، المسددة وغير المسددة) و«المبالغ المخصومة» و«متابعة المبيعات» لـ «فتح الفاتورة»
     if(p==='/rpc/customer_tickets'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{n:3,rows:[
@@ -426,6 +426,10 @@ function fakeBooks(){
     await page.press('#ccQ','Enter');
     await page.waitForSelector('#ccRows tr[data-k]');
     assert.deepEqual(last('customer_unsettled').body,{p_customer:5});
+    // «اسم المشترك» (موظف الشركة على الفاتورة، «عملاء تابعون»)
+    assert.equal((await heads(page,'.cs-inv'))[9],'اسم المشترك');
+    assert.equal(await page.textContent('#ccRows tr[data-k="sale:21"] td:nth-child(10)'),'موظف تجربة · 501');
+    assert.equal(await page.textContent('#ccRows tr[data-k="sale:22"] td:nth-child(10)'),'');
     assert.match(await page.textContent('#ccWho'),/عميل تجربة\s*كود 77[\s\S]*المديونية 250\.00 · فواتير لسه: 2/);
     assert.equal(await page.textContent('#ccOpen'),'250.00');
     assert.equal(await focused(page),'ccDisc');

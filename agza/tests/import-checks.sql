@@ -14,6 +14,11 @@ select tst.eq((select string_agg(legacy_id || ':' || discount_pct, ' ' order by 
 select tst.eq(ph.import_cash_customers()::text, '{"cash": 1, "with_city": 1, "cash_active": 1}', 'العملاء النقدي: C2 عميل نقدي ومدينته');
 select tst.eq((select string_agg(concat_ws(':', legacy_id, is_cash, city, email), ' ' order by legacy_id) from ph.customers),
               'C1:f C2:t:مدينة تجربة:c2@example.com C3:f', 'كارت العميل النقدي: المدينة والبريد');
+select tst.eq(ph.import_customer_subs()::text, '{"subs": 1, "cards": 1, "sales": 2}', 'العملاء التابعين: C1 وموظفه وفاتورتين (المرتجع والعميل اللي مش موجود اتسابوا)');
+select tst.eq((select string_agg(concat_ws(':', s.legacy_no, x.sub_no, x.sub_name), ' ' order by s.legacy_no) from ph.sale_subs x join ph.sales s on s.id = x.sale_id),
+              '1002:501:موظف تجربة 1006:موظف تاني', 'موظف كل فاتورة');
+select tst.eq((select string_agg(concat_ws(':', c.legacy_id, c.has_subs, s.ext_no, s.name), ' ') from ph.customer_subs s join ph.customers c on c.id = s.customer_id),
+              'C1:t:501:موظف تجربة', 'قايمة «عملاء تابعون»');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
@@ -232,6 +237,7 @@ select tst.fails($$select ph.import_sale_rules()$$, 'permission denied', 'ولا
 select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ولا خانات الكروت');
 select tst.fails($$select ph.import_customer_discounts()$$, 'permission denied', 'ولا خصم العملاء');
 select tst.fails($$select ph.import_cash_customers()$$, 'permission denied', 'ولا العملاء النقدي');
+select tst.fails($$select ph.import_customer_subs()$$, 'permission denied', 'ولا العملاء التابعين');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');

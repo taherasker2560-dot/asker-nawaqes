@@ -92,6 +92,10 @@ function fakeBooks(){
     const openCash=async page=>{await menu(page,'نقدا',2);await page.waitForSelector('.ag-win[data-kind="cashcards"] #cdRows tr')};
     const names=page=>page.$$eval('#cdRows tr td:first-child span',s=>s.map(x=>x.textContent));
     const cdMsg=(page,re)=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('#cdMsg').textContent),re.source);
+    // Enter = حفظ: استنى الدفتر يسجّل والفاتورة تفضى قبل الصنف الجاي (من غيرها الصنف بيتكتب على الفاتورة اللي لسه بتتحفظ)
+    const sold=async pg=>{const n=db.posted.length;await pg.keyboard.press('Enter');await pg.waitForFunction(()=>!document.querySelector('.sa-pop'));
+      for(let i=0;i<400&&db.posted.length===n;i++)await pg.waitForTimeout(25);assert.equal(db.posted.length,n+1,'اتحفظت');
+      await pg.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0)};
     const rcText=page=>page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');return f?f.contentDocument.body.textContent.replace(/\s+/g,''):''});
 
     const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
@@ -170,7 +174,7 @@ function fakeBooks(){
     assert.equal(await page.inputValue('.sa-pop[data-name="cash"] [data-paid]'),'95.00');
     assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-paid')),true,'بعد العميل: المدفوع');
     if(shots)await page.screenshot({path:path.join(shots,'agza-cashcust-sale-1366.png')});
-    await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await sold(page);
     let sent=db.posted.at(-1);
     assert.deepEqual([sent.customer_id,sent.discount,sent.payments],[100045,5,[{method:'cash',amount:95}]]);
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/عميلةنقديتجربة/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))});
@@ -185,7 +189,7 @@ function fakeBooks(){
     await page.focus('.sa-pop[data-name="cash"] [data-cname]');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/مالوش خصم على كارته/.test(document.querySelector('.sa-pop[data-name="cash"] [data-ccst]').textContent));
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'50.00');
-    await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await sold(page);
     sent=db.posted.at(-1);assert.equal(sent.customer_id,100046);assert.equal(sent.discount,0);
 
     // 7) الاسكانر على كارت العميل في خانة الصنف: العميل على الفاتورة، وخصمه بيتحط في «مبيعات نقدية»، و× بيشيله
@@ -200,7 +204,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyC');await page.waitForSelector('.sa-pop[data-name="cash"] [data-ccode]');
     assert.equal(await page.inputValue('.sa-pop[data-name="cash"] [data-ccode]'),'45');
     await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="cash"] [data-v]').textContent==='95.00');
-    await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await sold(page);
     sent=db.posted.at(-1);assert.deepEqual([sent.customer_id,sent.discount],[100045,5]);
     // «مبيعات نقدية» بكود الكارت المطبوع نفسه في خانة كود العميل
     await page.keyboard.type('302');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1);
@@ -228,7 +232,7 @@ function fakeBooks(){
     const over=await pg2.evaluate(()=>{const p=document.querySelector('.sa-pop[data-name="cash"]').getBoundingClientRect();return p.left<0||p.right>window.innerWidth+1});
     assert.equal(over,false,'الشباك جوه الشاشة على 412');
     if(shots)await pg2.screenshot({path:path.join(shots,'agza-cashcust-sale-412.png')});
-    await pg2.keyboard.press('Enter');await pg2.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    await sold(pg2);
     assert.deepEqual([db.posted.at(-1).customer_id,db.posted.at(-1).discount],[100045,5],'خصم الكارت مش محتاج صلاحية خصم البياع');
     await ctx2.close();
 

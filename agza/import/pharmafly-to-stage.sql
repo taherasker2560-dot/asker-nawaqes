@@ -44,13 +44,13 @@ where coalesce(c."IsVendor", false) or c."Id" in (select "vendor_id" from pf_raw
 create temp table t_cust on commit drop as
 select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."JoiningDate",
        c."CreditMaximumTicketVolume", c."CreditConditions", c."IsCreditCustomer", c."IsHDCustomer", c."IsActive", c."DiscountRule",
-       c."IsCashCustomer", c."City", c."Email",
+       c."IsCashCustomer", c."City", c."Email", c."MayHaveSub",
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
 insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active, discount_pct,
-                             is_cash, city, email)
+                             is_cash, city, email, has_subs)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
@@ -59,8 +59,21 @@ select c."Id"::text,
        case when c."JoiningDate" >= (select lo from t_lim) then c."JoiningDate" end,
        c."CreditMaximumTicketVolume", c."CreditConditions", coalesce(c."IsCreditCustomer", false), coalesce(c."IsHDCustomer", false),
        coalesce(c."IsActive", true), nullif(c."DiscountRule", 0),
-       coalesce(c."IsCashCustomer"::boolean, false), nullif(btrim(c."City"), ''), nullif(btrim(c."Email"), '')   -- «كروت العملاء - نقدا»
+       coalesce(c."IsCashCustomer"::boolean, false), nullif(btrim(c."City"), ''), nullif(btrim(c."Email"), ''),   -- «كروت العملاء - نقدا»
+       coalesce(c."MayHaveSub", 0) <> 0   -- «تطبيق أعضاء تابعون» (رقم في النسخة)
 from t_cust c;
+
+-- «عملاء تابعون» (SubCustomers: رقم العامل واسمه لكل عميل). الجدول بيتنسخ مع كل جداول فارما فلاي؛ لو مش موجود (نسخة قديمة) بنعدّي
+truncate stage.customer_subs;
+do $$
+begin
+  if to_regclass('pf_raw."SubCustomers"') is not null then
+    insert into stage.customer_subs (customer_code, ext_no, name)
+    select s."CustomerID"::text, nullif(s."ExternalID", 0)::text, btrim(s."Name")
+    from pf_raw."SubCustomers" s
+    where s."CustomerID" > 0 and nullif(btrim(s."Name"), '') is not null;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- الأصناف (صنف 1 «أصناف متنوعة» مايتنقلش)
 -- الباركود: CrossRefrences.ref + Items.barcode لو مش الرقم المتكرر على آلاف الأصناف
@@ -344,13 +357,14 @@ create temp table t_st on commit drop as
 select doc_key, sum(line_total) as st from stage.sale_lines where qty_units > 0 and line_total >= 0 group by 1;
 
 -- collected = «اتحصلت» (Collected) ماتظهرش في «تصفية مبيعات أجلة»، و sale_type = CustomerType (1 نقدية، 2 أجلة، 3 توصيل طلبات)
-insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, discount, paid, collected, sale_type)
+insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, discount, paid, collected, sale_type, sub_no, sub_name)
 select 'T' || t."ID", t."ID"::text, t.at_ok, coalesce(t."StoreID", 1)::text,
        case when t."CustomerID" > 0 then t."CustomerID"::text end,
        case when t."Total" < 0 then 'return' else 'sale' end,
        greatest(coalesce(s.st, 0) - round(abs(t."Total" - coalesce(t."Discount", 0))::numeric, 2), 0),
        round((case when t."Total" < 0 then -t.paid_eff else t.paid_eff end)::numeric, 2),
-       coalesce(t."Collected", false), t."CustomerType"::smallint
+       coalesce(t."Collected", false), t."CustomerType"::smallint,
+       nullif(btrim(t."SubCustomerX"), ''), nullif(btrim(t."subCustomer"), '')   -- «رقم الموظف» و«اسم الموظف» (عميل تابع لشركة)
 from t_tk t
 left join t_st s on s.doc_key = 'T' || t."ID"
 where t."Total" <> 0 and t.at_ok is not null;
