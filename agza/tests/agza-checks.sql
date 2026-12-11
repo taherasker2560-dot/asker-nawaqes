@@ -4607,3 +4607,71 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.item_s
                                 has_function_privilege('authenticated', 'ph.sale_return_serial()', 'execute'),
                                 has_function_privilege('authenticated', 'ph.sale_serials(jsonb)', 'execute'))), 'f / f / t', 'الصلاحيات');
 rollback;
+
+-- الدفعة 126: «ادخل رقم التعريف الخاص بك» مع كل بيعة (فارما فلاي UsePinNumberInSales): الفاتورة والمرتجع باسم الموظف، والرقم الغلط
+-- = مفيش فاتورة، والموظف اللي ساب رقمه مايتقبلش؛ «متابعة المبيعات» بالموظف؛ و«الوزن» في كارت الصنف
+begin;
+update ph.employees set pin = null where pin is not null;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12601, 'DEMO PIN ITEM', 1, 50, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.settings_get() ->> 'pin_in_sales', 'false', 'من الأول مقفول');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"pin_in_sales": true}')$$, 'مفيش موظف ليه «رقم التعريف الشخصى»', 'مايتفتحش من غير ولا رقم');
+select set_config('tst.e1', ph.emp_save('{"kind": "employee", "name": "موظف برقم", "pin": "4321"}') ->> 'id', false);
+select set_config('tst.e2', ph.emp_save('{"kind": "employee", "name": "موظف ساب برقم", "pin": "8765", "left_on": "2020-01-01"}') ->> 'id', false);
+select ph.emp_save('{"kind": "delivery", "name": "مندوب برقم", "pin": "5555"}');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"pin_in_sales": true}') ->> 'pin_in_sales', 'true', 'اتفتح');
+select tst.eq(ph.receipt_info() ->> 'pin_in_sales', 'true', 'شاشة البيع بتعرف');
+select ph.save_purchase(jsonb_build_object('client_uuid', '12612612-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-PIN-A', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12601, 'packs', 6, 'disc', 20))));
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.sale_pin_check(' 4321 ') ->> 'name', 'موظف برقم', 'الكاشير بيكتب رقمه والشاشة بتقول اسمه');
+select tst.fails($$select ph.sale_pin_check('1111')$$, 'رقم التعريف غير صحيح', 'رقم مش موجود');
+select tst.fails($$select ph.sale_pin_check('12a')$$, 'أرقام بس', 'حروف لأ');
+select tst.fails($$select ph.sale_pin_check('8765')$$, 'ساب الشغل', 'الموظف اللي ساب رقمه مايتقبلش');
+select tst.fails($$select ph.sale_pin_check('5555')$$, 'رقم التعريف غير صحيح', 'رقم المندوب مش رقم بياع');
+select tst.fails($$select ph.post_sale_pin('{"client_uuid": "12612612-0000-0000-0000-000000000011", "pin": "1111", "lines": [{"item_id": 12601, "packs": 1}], "payments": [{"method": "cash", "amount": 50}]}')$$,
+                 'رقم التعريف غير صحيح', 'الرقم الغلط: مفيش فاتورة');
+reset role;
+select tst.eq((select count(*) from ph.sales where client_uuid = '12612612-0000-0000-0000-000000000011'), 0::bigint, 'ماتحفظتش');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select set_config('tst.ps', ph.post_sale_pin('{"client_uuid": "12612612-0000-0000-0000-000000000012", "pin": "4321", "lines": [{"item_id": 12601, "packs": 2}], "payments": [{"method": "cash", "amount": 100}]}')::text, false);
+select tst.eq(current_setting('tst.ps')::jsonb ->> 'employee', 'موظف برقم', 'اتحفظت والرد فيه اسم الموظف');
+select tst.eq(ph.post_sale_pin('{"client_uuid": "12612612-0000-0000-0000-000000000012", "pin": "4321", "lines": [{"item_id": 12601, "packs": 2}], "payments": [{"method": "cash", "amount": 100}]}') ->> 'repeat',
+              'true', 'نفس الفاتورة تاني (النت قطع): مابتتكررش');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');   -- المرتجع للصيدلي وفوق
+select set_config('tst.pr', ph.post_sale_return_pin(jsonb_build_object('client_uuid', '12612612-0000-0000-0000-000000000021', 'pin', '4321',
+  'sale_id', (current_setting('tst.ps')::jsonb ->> 'sale_id')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', (select min(id) from ph.sale_lines where sale_id = (current_setting('tst.ps')::jsonb ->> 'sale_id')::bigint), 'qty_units', 1)))) ::text, false);
+select tst.eq(current_setting('tst.pr')::jsonb ->> 'employee', 'موظف برقم', 'المرتجع كمان باسم الموظف');
+select ph.post_sale(jsonb_build_object('client_uuid', '12612612-0000-0000-0000-000000000013', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12601, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 50))));
+reset role;
+select tst.eq((select concat_ws(' / ', (select e.name from ph.sales s join ph.sale_employees se on se.sale_id = s.id join ph.employees e on e.id = se.employee_id where s.client_uuid = '12612612-0000-0000-0000-000000000012'),
+                                (select e.name from ph.sale_returns r join ph.sale_return_employees re on re.return_id = r.id join ph.employees e on e.id = re.employee_id where r.client_uuid = '12612612-0000-0000-0000-000000000021'),
+                                (select count(*) from ph.sales s where s.client_uuid = '12612612-0000-0000-0000-000000000013' and not exists (select 1 from ph.sale_employees se where se.sale_id = s.id)))),
+              'موظف برقم / موظف برقم / 1', 'الفاتورة والمرتجع على الموظف، والبيع العادي من غير');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', x ->> 'sales_n', x ->> 'returns_n', x -> 'rows' -> 0 ->> 'emp')
+               from (select ph.sales_follow(jsonb_build_object('kind', 'all', 'employee_id', current_setting('tst.e1')::integer)) as x) y),
+              '1 / 1 / موظف برقم', '«كروت الموظفين ← متابعة المبيعات»: بيعته ومرتجعه بس');
+select tst.eq(ph.sales_follow(jsonb_build_object('kind', 'all', 'employee_id', current_setting('tst.e2')::integer)) ->> 'n', '0', 'والموظف التاني مالوش');
+-- «الوزن»
+update ph.items set weight = 0.25 where id = 12601;
+select tst.fails($$update ph.items set weight = -1 where id = 12601$$, 'check', 'الوزن مايبقاش بالسالب');
+reset role;
+select set_config('request.method', 'POST', true);
+select set_config('request.path', '/rpc/post_sale_pin', true);
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select ph.menu_gate();
+select set_config('request.path', '', true);
+select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.pin_employee(text)', 'execute'),
+                                has_function_privilege('anon', 'ph.post_sale_pin(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.post_sale_pin(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.post_sale_return_pin(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.sale_pin_check(text)', 'execute'),
+                                has_table_privilege('authenticated', 'ph.sale_employees', 'select'))), 'f / f / t / t / t / f', 'الصلاحيات');
+rollback;

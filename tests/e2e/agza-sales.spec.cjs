@@ -53,7 +53,9 @@ function fakeBooks(){
     // وأقصى نسبة خصم 10%
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
       lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10,
-      pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}],coupons:!!db.coupons});
+      pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}],coupons:!!db.coupons,pin_in_sales:!!db.pin});
+    // «ادخل رقم التعريف الخاص بك» (ph.sale_pin_check): 4321 = موظف تجربة، والباقي غلط
+    if(p==='/rpc/sale_pin_check')return body.p_pin==='4321'?json(200,{id:1,name:'موظف تجربة'}):json(400,{message:'رقم التعريف غير صحيح'});
     // «رصيد الكوبون» (ph.gift_card_info): 1001 عليه 5، وOLD-1 صلاحيته خلصت، والباقي مش موجود
     if(p==='/rpc/gift_card_info'){const sn=body.p_serial;
       if(sn==='1001')return json(200,{serial:'1001',holder:'عميل كوبون',balance:5,expires_on:null,expired:false});
@@ -96,7 +98,8 @@ function fakeBooks(){
       return json(200,rows);
     }
     // الحفظ بنفس قواعد الدفتر (ph.post_sale): قيمة السطر، الخصم، المدفوع مايزيدش، الآجل محتاج عميل وحده
-    if(p==='/rpc/post_sale'){const s=body.p;let sub=0;
+    if(p==='/rpc/post_sale'||p==='/rpc/post_sale_pin'){const s=body.p;let sub=0;
+      if(p==='/rpc/post_sale_pin'&&s.pin!=='4321')return json(400,{message:'رقم التعريف غير صحيح'});
       for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price,v=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts));
         // «اضافة خصم على صنف»: نسبة على السطر (زي العرض)
         if(l.disc!=null&&!(l.disc>0&&l.disc<=100))return json(400,{message:'لا يمكن ادخال نسبة خصم اكبر من 100%'});
@@ -110,7 +113,8 @@ function fakeBooks(){
       const cp=(s.payments||[]).find(x=>x.method==='coupon');
       if(cp&&cp.amount>5)return json(400,{message:'رصيد الكوبون 5.00 بس'});
       db.sales.push(s);
-      return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,coupon_left:cp?5-cp.amount:null,repeat:false})}
+      return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,coupon_left:cp?5-cp.amount:null,repeat:false,
+        employee:p==='/rpc/post_sale_pin'?'موظف تجربة':undefined})}
     // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل
     if(p==='/rpc/sales_follow'){db.follow=body.p;return json(200,{from:body.p.from,to:body.p.to,n:1,rows:[{kind:'sale',id:91,no:'S-2031-000091',legacy_no:null,at:'2031-01-02T10:00:00+02:00',total:40,paid:15,on_credit:25}]})}
     if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
@@ -874,7 +878,39 @@ function fakeBooks(){
     await pg4.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/5\.00كوبون/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))&&/0\.00رصيدالكوبون/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))});}
     await ctx4.close();
 
+    // «استخدام رقم التعريف فى المبيعات» (2026-12-11، فارما فلاي PosPIN): قبل الحفظ «ادخل رقم التعريف الخاص بك» (مستخبي)، الحروف والرقم الغلط
+    // مابيحفظوش، والصح (بالأرقام العربي كمان) بيحفظ بـ post_sale_pin، والرسالة والإيصال باسم الموظف
+    db.pin=true;
+    const ctx5=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx5.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const pg5=await ctx5.newPage();pg5.on('pageerror',e=>errs.push(e.message));
+    await pg5.goto(base+'agza.html');await pg5.waitForSelector('#login:not(.hidden)');
+    await pg5.fill('#loginUser','taher');await pg5.fill('#loginPass','test-pass-1');await pg5.click('#loginForm button[type=submit]');
+    await pg5.waitForSelector('#app:not(.hidden)');
+    await pg5.keyboard.press('Control+KeyS');await pg5.waitForSelector('#saCode');
+    await pg5.keyboard.type('203');await pg5.keyboard.press('Enter');
+    await pg5.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    {const n=db.sales.length,pp='.sa-pop[data-name="pin"]',errIs=re=>pg5.waitForFunction(([s,r])=>new RegExp(r).test(document.querySelector(s+' .sa-err').textContent),[pp,re.source]);
+    await pg5.keyboard.press('KeyC');await pg5.waitForSelector('.sa-pop[data-name="cash"]');await pg5.keyboard.press('Enter');
+    await pg5.waitForSelector(pp);
+    assert.match(await pg5.textContent(pp),/ادخل رقم التعريف الخاص بك/);
+    assert.equal(await pg5.getAttribute(pp+' [data-pin]','type'),'password','الرقم مستخبي');
+    assert.equal(await pg5.evaluate(()=>document.activeElement.hasAttribute('data-pin')),true,'المؤشر في الخانة');
+    await pg5.keyboard.type('12a');await pg5.keyboard.press('Enter');await errIs(/أرقام بس/);
+    await pg5.fill(pp+' [data-pin]','1111');await pg5.keyboard.press('Enter');await errIs(/رقم التعريف غير صحيح/);
+    assert.equal(db.sales.length,n,'الرقم الغلط: ماتحفظش');
+    if(shots){await pg5.screenshot({path:path.join(shots,'agza-sales-pin-1366.png')});await pg5.setViewportSize({width:412,height:860});
+      await pg5.screenshot({path:path.join(shots,'agza-sales-pin-412.png')});await pg5.setViewportSize({width:1366,height:768});}
+    await pg5.fill(pp+' [data-pin]','٤٣٢١');await pg5.keyboard.press('Enter');
+    for(let i=0;i<50&&db.sales.length===n;i++)await pg5.waitForTimeout(100);
+    assert.equal(db.sales.length,n+1,'اتحفظت');assert.equal(db.sales.at(-1).pin,'4321','بالرقم الإنجليزي');
+    await pg5.waitForFunction(()=>/اتحفظت: فاتورة رقم S-\d+.* · باسم موظف تجربة/.test(document.querySelector('.sa-msg').textContent));
+    await pg5.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/البائع\s*موظف تجربة/.test(f.contentDocument.body.innerText)});}
+    await ctx5.close();
+
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes');
+    console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes, PIN');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

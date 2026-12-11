@@ -210,7 +210,7 @@
       reorder_visible: !!r.reorder_visible, reorder_general: !!r.reorder_general, bag_on: r.bag_id != null, bag_id: r.bag_id == null ? '' : String(r.bag_id),
       min_stock: r.min_stock ? String(Number(r.min_stock)) : '', reorder_note: r.reorder_note || '',
       // خانات فارما فلاي (2026-12-09): الرف والدرج، أقصى حد وحجم الطلب، التنبيه قبل الصلاحية، حظر البيع
-      rack: r.rack == null ? '' : String(r.rack), drawer: r.drawer == null ? '' : String(r.drawer),
+      rack: r.rack == null ? '' : String(r.rack), drawer: r.drawer == null ? '' : String(r.drawer), weight: r.weight == null ? '' : String(Number(r.weight)),
       max_stock: r.max_stock ? String(Number(r.max_stock)) : '', order_size: r.order_size ? String(Number(r.order_size)) : '',
       expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked,
       // «تطبيق تاريخ للصلاحية» (فاضي في الدفتر = متعلّم، زي أغلب الأصناف)
@@ -429,7 +429,7 @@
           '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label>' +
           '<label class="it-f">سعر القطعة<input id="itPartPrice" dir="ltr" readonly tabindex="-1" value="' + partPrice(f.public_price, f.pack_parts) + '"></label>' +
           (c.id ? '<button type="button" class="it-btn it-soft it-oldprice" data-c="oldprice">الرجوع لسعر البيع القديم</button>' : '') + '</div>' +
-        '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + '</div>' +
+        '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + numBox('weight', 'الوزن', f.weight) + '</div>' +
         '<div class="it-costs"' + (canCost() ? '' : ' hidden') + '>' +
           '<div class="it-row it-discby"><span class="it-f">الخصم</span><label class="it-chk"><input type="radio" name="itDiscBy" value="pct" checked> خصم بالنسبة</label>' +
             '<label class="it-chk"><input type="radio" name="itDiscBy" value="val"> خصم بالقيمة</label></div>' +
@@ -562,6 +562,8 @@
     if (f.vat_on && !f.vat_id) { showTab(2); return (st.vats || []).length ? 'اختار نوع الضريبة لـ«تطبيق ضريبة القيمة المضافة»' : 'مفيش أنواع ضريبة: اعملها الأول من «الأصناف ← عمليات أخرى ← ضريبة القيمة المضافة»'; }
     var whole = function (k, lo, hi) { var n = parseNum(f[k]); return n == null || (isFinite(n) && n === Math.floor(n) && n >= lo && n <= hi); };
     if (!whole('rack', 1, 100000) || !whole('drawer', 1, 100000)) { showTab(0); return 'الرف والدرج أرقام صحيحة من 1 (أو سيبهم فاضيين)'; }
+    var wt = parseNum(f.weight);
+    if (wt != null && !(isFinite(wt) && wt >= 0 && wt <= 100000)) { showTab(0); return 'الوزن رقم من صفر لـ 100000 (أو سيبه فاضي)'; }
     var mx = parseNum(f.max_stock), os = parseNum(f.order_size);
     if ((mx != null && (!isFinite(mx) || mx < 0 || mx > 100000)) || (os != null && (!isFinite(os) || os < 0 || os > 100000))) { showTab(1); return 'اقصى حد للمخزون وحجم كل طلب أرقام من صفر وطالع (بالعلب)'; }
     if (!whole('expiry_alert_months', 1, 60)) { showTab(1); return 'التنبيه قبل انتهاء الصلاحية: عدد شهور من 1 لـ 60 (أو سيبه فاضي)'; }
@@ -586,7 +588,8 @@
       reorder_general: !!f.reorder_general, reorder_visible: !!f.reorder_visible && !f.reorder_general,
       bag_id: f.bag_on && f.bag_id ? Number(f.bag_id) : null, min_stock: ms == null || !isFinite(ms) ? 0 : Math.round(ms * 100) / 100,
       reorder_note: String(f.reorder_note || '').trim() || null,
-      rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
+      rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), weight: parseNum(f.weight) == null ? null : Math.round(parseNum(f.weight) * 1000) / 1000,
+      max_stock: packs(f.max_stock), order_size: packs(f.order_size),
       expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
       vat_id: f.vat_on && f.vat_id ? Number(f.vat_id) : null,
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax),
@@ -1161,7 +1164,7 @@
     openCard(null, { name_en: f.name_en, name_ar: f.name_ar, category_id: n.category_id, main_category_id: n.main_category_id, supplier_id: n.supplier_id, pack_parts: parseNum(f.pack_parts),
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
-      rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
+      rack: n.rack, drawer: n.drawer, weight: n.weight, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
       buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes,
       profit_method: n.profit_method, profit_value: n.profit_value, has_serial: n.has_serial, has_guaranty: n.has_guaranty, guaranty_info: n.guaranty_info });
   }

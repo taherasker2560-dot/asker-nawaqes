@@ -70,7 +70,7 @@
     var f = st.f, token = ++st.seq;
     f.from = $q('sfFrom').value || null; f.to = $q('sfTo').value || null; f.kind = $q('sfKind').value; f.no = clean($q('sfNo').value);
     msg('بدوّر…');
-    var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, boy_id: f.boy ? f.boy.id : null, q: f.no || null, limit: MAX };
+    var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, boy_id: f.boy ? f.boy.id : null, employee_id: f.emp ? f.emp.id : null, q: f.no || null, limit: MAX };
     return ui.call('/rpc/sales_follow', { method: 'POST', body: { p: p } }).then(function (r) {
       if (token !== st.seq) return;
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
@@ -84,6 +84,7 @@
   function renderSummary() {
     var r = st.res, parts = ['عدد الفواتير ' + r.sales_n, 'المبيعات ' + money(r.sales_total)];
     if (st.f.boy) parts.unshift('المندوب ' + st.f.boy.name);   // من «كروت مندوبين توصيل الطلبات ← متابعة المبيعات»
+    if (st.f.emp) parts.unshift('الموظف ' + st.f.emp.name);   // من «كروت الموظفين ← متابعة المبيعات» (رقم التعريف)
     if (Number(r.on_credit)) parts.push('منها آجل ' + money(r.on_credit));
     if (Number(r.open_left)) parts.push('نقدية لسه ماتسددتش ' + money(r.open_left));
     if (Number(r.deliv_left)) parts.push('توصيل لسه مع المندوبين ' + money(r.deliv_left));
@@ -111,7 +112,7 @@
         '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret ? '—' : Number(r.on_credit) ? money(r.on_credit) :
           Number(r.open_left) > 0 ? '<span class="sf-open" title="باقي على العملية">' + money(r.open_left) + '</span>' :
           Number(r.deliv_left) > 0 ? '<span class="sf-open" title="مع المندوب لحد «اتمام التوصيل»">' + money(r.deliv_left) + '</span>' : '—') + '</td>' +
-        extra + '<td>' + esc(r.by_name || '') + '</td><td class="sf-memo" title="' + esc(r.note || '') + '">' + esc(r.note || '') + '</td></tr>';
+        extra + '<td>' + (r.emp ? esc(r.emp) + ' <small class="sf-boy" title="المستخدم">' + esc(r.by_name || '') + '</small>' : esc(r.by_name || '')) + '</td><td class="sf-memo" title="' + esc(r.note || '') + '">' + esc(r.note || '') + '</td></tr>';
     }).join('');
   }
   function showSel() {
@@ -279,7 +280,7 @@
     go();
   }
   function today() {
-    st.f = { cust: null, item: null, boy: null };
+    st.f = { cust: null, item: null, boy: null, emp: null };
     ['sfFrom', 'sfTo', 'sfCust', 'sfItem', 'sfNo'].forEach(function (id) { $q(id).value = ''; });
     $q('sfKind').value = 'all';
     closePick();
@@ -362,9 +363,11 @@
 
   // opts.customer = { id, name }: من «تصفية مبيعات أجلة» ← «متابعة المبيعات»، الشاشة بتفتح على العميل ده وبتعرض لوحدها.
   // opts.boy = { id, name }: من «كروت مندوبين توصيل الطلبات ← متابعة المبيعات» (فارما فلاي)، فواتير التوصيل اللي مع المندوب ده («النهارده» بيشيل الفلتر)
+  // opts.emp = { id, name }: من «كروت الموظفين ← متابعة المبيعات»، الفواتير والمرتجعات اللي اتحفظت برقم التعريف بتاعه
   window.AgzaScreens.salesfollow = function (u, opts) {
     ui = u;
-    st = { f: { cust: null, item: null, boy: opts && opts.boy && opts.boy.id ? { id: opts.boy.id, name: opts.boy.name } : null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null, detail: null };
+    st = { f: { cust: null, item: null, boy: opts && opts.boy && opts.boy.id ? { id: opts.boy.id, name: opts.boy.name } : null,
+      emp: opts && opts.emp && opts.emp.id ? { id: opts.emp.id, name: opts.emp.name } : null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null, detail: null };
     var role = u.session && u.session.role;
     if (role && ['owner', 'manager', 'pharmacist'].indexOf(role) < 0) {
       u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');
@@ -379,6 +382,8 @@
     $q('sfCust').focus();
     if (opts && opts.customer && opts.customer.id) setFilter('cust', opts.customer);
     if (st.f.boy) $q('sfKind').value = 'delivery';
+    // الموظف: الشهر ده من أوله لحد النهارده
+    if (st.f.emp) { var d0 = new Date(), ym = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0'); $q('sfFrom').value = ym + '-01'; $q('sfTo').value = ym + '-' + String(d0.getDate()).padStart(2, '0'); }
     // opts.no + opts.day: «فتح الفاتورة» من «تصفية مبيعات أجلة». يوم البيع ويوم قبله (البيع بعد نص الليل بيتحسب على اليوم اللي قبله)
     if (opts && opts.no) {
       var d = new Date(String(opts.day) + 'T12:00:00Z');

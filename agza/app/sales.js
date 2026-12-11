@@ -835,6 +835,38 @@
     focusSel(box);
   }
 
+  // «ادخل رقم التعريف الخاص بك» (فارما فلاي PosPIN): الرقم من «كروت الموظفين»، والدفتر بيقول اسم صاحبه. الرقم بيتخبّى زي كلمة السر،
+  // والغلط مابيحفظش. Esc = رجوع للفاتورة
+  function openPin(done) {
+    const p = popup('pin', 'ادخل رقم التعريف الخاص بك', '<label class="sa-f big"><span>رقم التعريف</span><input data-pin type="password" inputmode="numeric" maxlength="12" autocomplete="off" dir="ltr"></label>' +
+      '<p class="ag-muted sa-pinwho" data-pinwho></p>' + acts('موافق (Enter)'));
+    const box = p.q('[data-pin]');
+    let asking = false;
+    const ok = async () => {
+      const v = ascii(box.value).replace(/\s/g, '');
+      if (!/^\d{1,12}$/.test(v)) { p.err('اكتب رقم التعريف (أرقام بس)'); focusSel(box); return; }
+      if (asking) return;
+      asking = true;
+      p.err('');
+      p.q('[data-pinwho]').textContent = 'بيتأكد…';
+      try {
+        const r = await ui.call('/rpc/sale_pin_check', { method: 'POST', body: { p_pin: v } });
+        asking = false;
+        if (pops.indexOf(p) < 0) return;
+        close(p);
+        done({ pin: v, name: (r && r.name) || '' });
+      } catch (e) {
+        asking = false;
+        if (e.message === '401') return;
+        p.q('[data-pinwho]').textContent = '';
+        p.err(e.message);
+        focusSel(box);
+      }
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
   // «ادخل الرقم المتسلسل للصنف» (صنف له رقم متسلسل) زي فارما فلاي، و«اختيار رقم متسلسل» من أرقام الكارت اللي لسه مااتباعتش.
   // الرقم اللي مش متسجل بيتسجل مع البيعة (ph.sale_serials)، و«من غير رقم» (Esc) السطر بيفضل من غير رقم. الرقم بيبان تحت اسم الصنف
   // وعلى الإيصال، وN على السطر بتغيّره
@@ -2333,6 +2365,8 @@
     if (k === 'sale' && b.lines.some((l) => l.ctrl) && !(b.rx && b.rx.patient && b.rx.doctor)) { openRx(() => save(opt)); return; }
     const noX = k === 'return' ? b.lines.find((l) => l.hasX && !l.noStock && !l.rx) : null;
     if (noX) { sel = b.lines.indexOf(noX); render(); openRetExp(noX, () => save(opt)); return; }
+    // «استخدام رقم التعريف فى المبيعات» (خيارات التشغيل): الفاتورة والمرتجع باسم الموظف صاحب الرقم
+    if (rinfo && rinfo.pin_in_sales && !opt.who) { openPin((who) => save(Object.assign({}, opt, { who }))); return; }
     const lines = b.lines.map((l) => {
       const x = { item_id: l.id, packs: l.packs || 0, units: l.units || 0 };
       if (l.batch && k === 'sale') x.batch_id = l.batch;
@@ -2371,9 +2405,10 @@
       // مرتجع توصيل: نقدي على عميل التوصيل، والمندوب اللي رجّع البضاعة في المذكرة
       if (opt.how === 'delivery') { body.customer_id = opt.hd.id; body.note = ['مرتجع توصيل · المندوب ' + opt.hd.boy, b.note].filter(Boolean).join(' · ').slice(0, 300); }
     }
+    if (opt.who) { body.pin = opt.who.pin; path += '_pin'; }   // post_sale_pin / post_sale_return_pin: الحفظ والموظف في عملية واحدة
     if ((opt.how === 'cash' || opt.how === 'partial' || opt.how === 'cashier' || opt.how === 'delivery') && b.cust) { b.cust = null; b.sub = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
-    const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc), vat: vatC(b),
+    const rc = { kind: k, how: opt.how, no: '', at: '', seller: (opt.who && opt.who.name) || (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc), vat: vatC(b),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '', sn: k === 'sale' ? l.serial || '' : '', gi: k === 'sale' ? l.gi || '' : '' })),
       fee: opt.how === 'credit' ? opt.fee || 0 : 0,
@@ -2415,7 +2450,7 @@
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
       (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
-      (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : ''));
+      (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     if (rc.cust && r && (r.sub_no || r.sub_name)) rc.cust.sub = [r.sub_name, r.sub_no].filter(Boolean).join(' · ');   // الرقم لوحده: الاسم من «عملاء تابعون»
     // النقدي: اللي العميل إداه؛ التوصيل: اللي هيدفعه للمندوب (المتوقع)؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي

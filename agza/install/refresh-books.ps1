@@ -146,7 +146,8 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $tools = "$(Invoke-Sql $Next "select ph.import_tools()")" | ConvertFrom-Json
   $counted = "$(Invoke-Sql $Next "select ph.import_last_counted()")" | ConvertFrom-Json
   $staffCards = "$(Invoke-Sql $Next "select ph.import_staff_cards()")" | ConvertFrom-Json
-  $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
+  $pins = "$(Invoke-Sql $Next "select ph.import_sale_pins()")" | ConvertFrom-Json
+$exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
   $vat = "$(Invoke-Sql $Next "select ph.import_vat()")" | ConvertFrom-Json
@@ -172,7 +173,8 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('أدوات: {0} مذكرة، {1} مهمة مفتوحة، {2} اسم في دليل التليفونات' -f $tools.notes, $tools.tasks_open, $tools.phones)
   Log ('الجرد: {0} صنف ليه تاريخ آخر جرد' -f $counted.last_counted)
   Log ('الموظفين: {0} كارت موظف، {1} مندوب توصيل، {2} نوع وظيفة' -f $staffCards.employees, $staffCards.delivery, $staffCards.job_types)
-  Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
+  Log ('رقم التعريف: {0} فاتورة و{1} مرتجع باسم موظف ({2} تذكرة كارتها مش موجود)' -f $pins.sales, $pins.returns, $pins.unknown)
+Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)
   Log ('ضريبة القيمة المضافة: {0} نوع، {1} صنف عليه ضريبة، {2} سطر شرا و{3} فاتورة عليها ضريبة، {4} عليها «1% ضريبة»' -f $vat.types, $vat.items, $vat.lines, $vat.invoices, $vat.one_pct)

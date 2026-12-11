@@ -751,6 +751,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.match(await page.textContent('.it-ask'),/متأكد من الرجوع لسعر البيع القديم؟ \(42\.50\)/);
     await page.click('.it-ask [data-ask="yes"]');assert.equal(await page.inputValue('[data-f="public_price"]'),'42.50');
     await page.fill('[data-f="rack"]','3');await page.fill('[data-f="drawer"]','12');
+    // «الوزن» (Items.Weight في فارما فلاي): رقم بكسور، والأرقام العربي والفاصلة العربي بتتقري
+    await page.fill('[data-f="weight"]','تقيل');await page.keyboard.press('F10');assert.match(await cardMsg(),/الوزن رقم من صفر لـ 100000/);
+    await page.fill('[data-f="weight"]','٠٫٢٥');
+    if(shots){await page.$eval('[data-f="weight"]',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-weight-1366.png')});}
     await page.keyboard.press('F3');
     await page.fill('[data-f="max_stock"]','20');await page.fill('[data-f="order_size"]','6');await page.fill('[data-f="expiry_alert_months"]','99');
     await page.keyboard.press('F10');assert.match(await cardMsg(),/عدد شهور من 1 لـ 60/);
@@ -761,7 +765,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('F10');
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.equal(await page.$('.it-ask'),null,'الرجوع للسعر القديم اتسأل عنه خلاص: مفيش سؤال تاني');
-    assert.deepEqual(db.writes[w1],{op:'PATCH items',id:101,body:{name_en:'DEMOCOLD 500MG 20 TABS',public_price:42.5,rack:3,drawer:12,max_stock:20,order_size:6,expiry_alert_months:3,sale_blocked:true}});
+    assert.deepEqual(db.writes[w1],{op:'PATCH items',id:101,body:{name_en:'DEMOCOLD 500MG 20 TABS',public_price:42.5,rack:3,drawer:12,weight:0.25,max_stock:20,order_size:6,expiry_alert_months:3,sale_blocked:true}});
     assert.equal(await page.isVisible('[data-c="oldname"]'),true,'بعد تغيير الاسم الزرار لسه ظاهر (الاسم اللي قبله)');
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
     // صنف جديد بنفس الاسم والسعر: «هذا الصنف مسجل بالبرنامج من قبل بنفس الاسم والسعر»، و«لا» = مايتحفظش
