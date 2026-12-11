@@ -103,6 +103,31 @@ run('Purchase robot stops answered from the page: what happened, nothing saved, 
  await page.waitForSelector(off+' .rv-answered');
  assert.equal((await page.evaluate(()=>window.__answers))[1].p_key,'on');
 });
+run('A paper in another pharmacy\'s name: rejected by the laptop, first at the top of «مراجعة الفواتير», a home row and the sentence out loud, two buttons and no box for words',async({page})=>{
+ await seed(page);
+ await page.evaluate(()=>{
+  window.__tables.ar_robot_reports.push({id:51,created_at:new Date().toISOString(),job:'purchases_reject',ref_id:'paper:00000000-0000-4000-8000-000000000051:notours',title:'مورد هـ 900009',details:'الورقة مكتوب عليها «صيدلية مثال»، مش باسمنا. ما اتجهزتش ومش هتتدخل.',status:'open',options:[{key:'drop',label:'✓ تمام، مش بتاعتنا'},{key:'ours',label:'↩️ لأ، دي بتاعتنا'}]});
+  window.__answers=[];window.__fakeRpcs=Object.assign(window.__fakeRpcs||{},{ar_robot_answer:(a)=>{window.__answers.push(a);const r=window.__tables.ar_robot_reports.find(x=>x.id===a.p_id);r.status='answered';r.answer_key=a.p_key;return {ok:true}}});
+  localStorage.setItem('asker-notify-seen',JSON.stringify({robot:1,robotbuy:1,notours:0}));
+ });
+ await page.evaluate(()=>window.AskerNotify.tick());
+ await page.waitForFunction(()=>/ورقة مش بتاعتنا اترفضت/.test(document.getElementById('todoList')?.textContent||''));
+ const todo=await texts(page,'#todoList .todo-row');
+ assert.match(todo[0],/^1\s*🚫 ورقة مش بتاعتنا اترفضت/);
+ assert.ok(todo.some(x=>/^1\s*🤖 الروبوت وقف عند فاتورة/.test(x)),'the robot\'s stop still counts by itself: '+todo.join('|'));
+ await page.waitForFunction(()=>window.__said.includes('فيه ورقة مش بتاعتنا، اترفضت'),null,{timeout:4000});
+ await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="docs"]');await page.waitForSelector('#rvStops .rb-card .rv-opt');
+ assert.equal((await texts(page,'#rvStops .rb-title'))[0],'🚫 ورقة مش بتاعتنا، رفضتها');
+ const box='#rvStops [data-rv-card="51"]';
+ assert.match((await texts(page,box))[0],/مورد هـ 900009 الورقة مكتوب عليها «صيدلية مثال»/);
+ assert.deepEqual(await page.$$eval(box+' .rv-opt b',x=>x.map(e=>e.textContent)),['✓ تمام، مش بتاعتنا','↩️ لأ، دي بتاعتنا']);
+ assert.equal(await page.$$eval(box+' [data-rv-say]',x=>x.length),0,'no box for words');
+ assert.equal(await page.$$eval(box+' .rv-safe',x=>x.length),0);
+ await page.click(box+' [data-rv-answer="51|ours"]');
+ await page.waitForSelector(box+' .rv-answered');
+ assert.deepEqual(await page.evaluate(()=>window.__answers),[{p_id:51,p_key:'ours',p_text:null}]);
+ assert.match((await texts(page,box))[0],/↩️ هتتجهز.*هتتجهز خلال دقايق/);
+},{home:true});
 run('Purchase robot stops: his own words without a button',async({page})=>{
  await seed(page);
  await page.evaluate(()=>{
