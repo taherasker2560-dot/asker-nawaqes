@@ -83,6 +83,12 @@ update stage.items set vat_code = 9 where code = 1259;   -- نوع مش موجو
 update stage.purchase_lines set tax = 11.9, vat_pct = 14 where doc_key = 'P4' and line_no = 1;
 update stage.purchases set vat_total = 119 where doc_key = 'P4';
 update stage.purchases set one_pct = true, one_pct_value = 21 where doc_key = 'P3';
+-- «رقم التشغيلة» و«رقم المنشأة» و«خصم اضافى» / «تكاليف اضافية» (ph.import_purchase_extras): سطر P4، وفاتورة P3، ورقم منشأة فاضي (بيتساب)
+update stage.purchase_lines set patch_no = ' LOT-7 ' where doc_key = 'P4' and line_no = 1;
+update stage.purchases set ref2 = ' REF-3 ', extra_discount = 4, extra_charge = 1.5 where doc_key = 'P3';
+update stage.purchases set ref2 = '  ' where doc_key = 'P1';
+update stage.purchases set invoice_type = 1 where doc_key = 'P4';   -- «نوع الفاتورة»: بحساب سعر التكلفة لكل صنف
+update stage.purchases set invoice_type = 0 where doc_key = 'P3';
 
 insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, ref_doc_key, discount, paid) values
   ('T1001', '1001', '2018-03-02 12:00', 'S1', null, 'sale', null, 0, 70),      -- اتدفع أقل ومفيش عميل

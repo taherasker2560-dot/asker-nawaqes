@@ -454,8 +454,10 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- باليوم اللي قبله (2026-12-07: فاتورة أول الشهر كانت بتتحسب على الشهر اللي قبله في «المشتريات بالنسبة للمبيعات»)
 -- entered_at = وقت كتابتها (ztime): المكسب والخسارة بيحسب المشتريات بيه زي فارما فلاي
 -- «ضريبة» الفاتورة (VatValue) و«1% ضريبة» (applyonepercent / OnePercentValue): للشرا بس، ph.import_vat
+-- «رقم المنشأة للفاتورة» (InvoiceRef2) و«خصم اضافى» / «تكاليف اضافية» (extradiscount / extracharge) و«نوع الفاتورة» (InvoiceType:
+-- 1 = بحساب سعر التكلفة لكل صنف): ph.import_purchase_extras
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at,
-                             vat_total, one_pct, one_pct_value)
+                             vat_total, one_pct, one_pct_value, ref2, extra_discount, extra_charge, invoice_type)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end) + interval '12 hours',
@@ -465,13 +467,18 @@ select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_cod
        case when i."ztime" between l.lo and l.hi then i."ztime" end,
        case when i."SalesReturn" <> 2 and i."VatValue" > 0 then round(i."VatValue"::numeric, 2) end,
        i."SalesReturn" <> 2 and coalesce(i."applyonepercent", 0) <> 0,
-       case when i."SalesReturn" <> 2 and i."OnePercentValue" > 0 then round(i."OnePercentValue"::numeric, 2) end
+       case when i."SalesReturn" <> 2 and i."OnePercentValue" > 0 then round(i."OnePercentValue"::numeric, 2) end,
+       nullif(btrim(i."InvoiceRef2"), ''),
+       case when i."SalesReturn" <> 2 and i."extradiscount" > 0 then round(i."extradiscount"::numeric, 2) end,
+       case when i."SalesReturn" <> 2 and i."extracharge" > 0 then round(i."extracharge"::numeric, 2) end,
+       case when i."SalesReturn" <> 2 then i."InvoiceType" end
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);
 
--- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat
-insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct)
+-- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat؛ «رقم التشغيلة» (PatchNumber)، ph.import_purchase_extras
+-- الكمية علب + «أجزاء» بالظبط (الدفتر بيشيل 6 أرقام بعد العلامة من 202612109800)
+insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no)
 select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p."ID"), p."item_id",
        case when p."expirydate" is not null then p."item_id" || ':' || to_char(p."expirydate", 'YYYY-MM-DD') end,
        abs(p."packs" + p."units"::numeric / coalesce(pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
@@ -481,7 +488,8 @@ select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p.
        round(abs(coalesce(p."CostPrice", p."sprice" * (1 - coalesce(p."trade_discount", 0) / 100), 0)
            * (p."packs" + p."units"::numeric / coalesce(pt.parts, 1)))::numeric, 2),
        p."expirydate"::date,
-       case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end
+       case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end,
+       nullif(btrim(p."PatchNumber"), '')
 from pf_raw."PurchaseItems" p
 join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"

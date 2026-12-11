@@ -103,24 +103,27 @@ function fakeBooks(){
       return json(200,{return_id:s.return_id,no:'PR-'+s.return_id,code:s.credit_note_no,total:s.net_total,old_total:old.net_total,changes:2,repeat:false})}
     if(p==='/rpc/delete_purchase_return'){const s=body.p,old=retNow(s.return_id);db.retDels.push(s);
       return json(200,{return_id:s.return_id,no:'PR-'+s.return_id,code:old.credit_note_no,old_total:old.net_total,lines:old.lines.length,deleted:true,repeat:false})}
+    // العلب + الأجزاء ÷ أجزاء العلبة زي الدفتر (ph.save_purchase)
+    const q=l=>l.packs+(l.units||0)/item(l.item_id).pack_parts;
     if(p==='/rpc/purchase_view'){const s=db.buys[body.p_id-1];if(body.p_kind!=='purchase'||!s||db.dels.some(x=>x.purchase_id===body.p_id))return json(200,null);
-      const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,
-        cost:l.price*(100-l.disc)*(100-l.disc2)/10000,total:Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100,expiry:l.expiry,returned:!!l.returned}));
+      const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,units:l.units||0,patch:l.patch||null,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,
+        cost:l.price*(100-l.disc)*(100-l.disc2)/10000,total:Math.round(q(l)*l.price*(100-l.disc)*(100-l.disc2)/100)/100,expiry:l.expiry,returned:!!l.returned}));
       const sum=lines.reduce((a,l)=>a+l.total,0);
       const eds=db.edits.filter(e=>e.purchase_id===body.p_id);
       return json(200,{kind:'purchase',id:body.p_id,code:s.supplier_doc_no,our_no:'PI-'+body.p_id,day:s.invoice_date,supplier:'مخزن تجربة',supplier_no:'9001',location:'Main - الرئيسي',
         note:s.note,by:'م. طاهر',at:s.invoice_date+' 10:00',total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,settled:false,
         source:'ph',edit_block:db.block,edits:eds.length,edited_at:eds.length?s.invoice_date+' 11:30':null,edited_by:eds.length?'م. طاهر':null,
-        return_no:lines.some(l=>l.returned)?'~'+s.supplier_doc_no:null,lines})}
+        return_no:lines.some(l=>l.returned)?'~'+s.supplier_doc_no:null,ref2:s.ref2||null,extra_discount:s.extra_discount||0,extra_charge:s.extra_charge||0,cost_mode:!!s.cost_mode,lines})}
     // «تعديل» فاتورة محفوظة (ph.purchase_edit_load / ph.edit_purchase): السطور برقمها، والسطر اللي رجع بإشعار متعلّم
     if(p==='/rpc/purchase_edit_load'){const s=db.buys[body.p_id-1];if(!s)return json(400,{message:'الفاتورة دي مش موجودة'});
       const sup=db.sups.find(x=>x.id===s.supplier_id);
       const lines=s.lines.map((l,i)=>({line_id:101+i,item_id:l.item_id,name:item(l.item_id).name_en,ar:item(l.item_id).name_ar,parts:item(l.item_id).pack_parts,unit:'شريط',
-        packs:l.packs,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,expiry:l.expiry,returned:!!l.returned,card_price:item(l.item_id).price,
-        has_expiry:item(l.item_id).has_expiry,onhand:item(l.item_id).onhand}));
-      const sum=s.lines.reduce((a,l)=>a+Math.round(l.packs*l.price*(100-l.disc)*(100-l.disc2)/100)/100,0);
+        packs:l.packs,units:l.units||0,patch:l.patch||null,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,expiry:l.expiry,returned:!!l.returned,card_price:item(l.item_id).price,
+        has_expiry:item(l.item_id).has_expiry,onhand:item(l.item_id).onhand,cost_exact:l.cost!=null?l.cost:l.price*(100-l.disc)*(100-l.disc2)/10000}));
+      const sum=s.lines.reduce((a,l)=>a+Math.round(q(l)*l.price*(100-l.disc)*(100-l.disc2)/100)/100,0);
       return json(200,{id:body.p_id,no:'PI-'+body.p_id,code:s.supplier_doc_no,day:s.invoice_date,location_id:s.location_id||1,supplier:{id:sup.id,name:sup.name,no:sup.legacy_id},
-        note:s.note,total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,has_return:lines.some(l=>l.returned),lines})}
+        note:s.note,total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,has_return:lines.some(l=>l.returned),ref2:s.ref2||null,extra_discount:s.extra_discount||0,extra_charge:s.extra_charge||0,
+        cost_mode:!!s.cost_mode,lines})}
     if(p==='/rpc/edit_purchase'){const s=body.p;db.edits.push(s);
       return json(200,{purchase_id:s.purchase_id,no:'PI-'+s.purchase_id,code:s.supplier_doc_no,total:s.net_total,old_total:db.buys[s.purchase_id-1].net_total,changes:3,repeat:false})}
     // «حذف» فاتورة محفوظة (ph.delete_purchase)
@@ -164,7 +167,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
     assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');
     assert.equal(await page.inputValue('#puDay'),cairoDay().split('-').reverse().join('/'),'التاريخ جاهز بالنهارده');
 
@@ -515,6 +518,130 @@ function fakeBooks(){
     await page.waitForFunction(()=>/لا يوجد اشعار مرتجع له الكود المدخل/.test(document.querySelector('.sa-pop[data-name="find"] .sa-count').textContent));
     await page.keyboard.press('Escape');await noPop();
 
+    // (2026-12-11، زي فارما فلاي) «أجزاء» و«رقم التشغيلة» بدوسة على عنوانهم، و«رقم المنشأة» فوق، و«خصم اضافى» / «تكاليف اضافية» في «انهاء»
+    await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');await focusIs('#puDoc');
+    await type('T-102');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    await page.click('#puRef2');await type('MN-77');await focusIs('#puCode');
+    await page.click('th[data-col="units"]');await page.click('th[data-col="lot"]');
+    assert.equal(await page.textContent('th[data-col="units"]'),'أجزاء *');assert.equal(await page.textContent('th[data-col="lot"]'),'رقم التشغيلة *');
+    // جزئين من علبة 3 أجزاء: الكمية 0 والأجزاء 2، و«الربحية» للسطر في المربع
+    await page.focus('#puCode');await type('201');await step('qty');
+    assert.match(await page.textContent('.sa-info'),/الربحية 25\.00%/);
+    await type('0');await step('units');await type('2');await step('d1');await page.keyboard.press('Enter');await step('x');
+    await type('052028');await step('lot');await type('LOT-A1');await step('bonus');await page.keyboard.press('Enter');await nRows(1);
+    r=await rows();assert.deepEqual([r[0].qty,r[0].units,r[0].lot,r[0].total],['0','2','LOT-A1','15.00']);
+    // صنف علبته جزء واحد: «أجزاء» مقفولة
+    await type('203');await step('qty');assert.equal(await page.isDisabled('.sa-entry input[data-s="units"]'),true,'الصنف ده مالوش أجزاء');
+    await type('1');await step('d1');await page.keyboard.press('Enter');await step('x');await type('122030');await step('lot');await page.keyboard.press('Enter');await step('bonus');await page.keyboard.press('Enter');await nRows(2);
+    // كسر علبة مع أجزاء: لأ؛ و4 أجزاء من علبة 3 = علبة زيادة وجزء
+    await type('201');await step('qty');await type('1.5');await step('units');await type('1');await msgHas(/صحّح الكمية الأول/);await step('qty');
+    await page.fill('.sa-entry input[data-s="qty"]','1');await page.keyboard.press('Enter');await step('units');
+    await page.fill('.sa-entry input[data-s="units"]','4');await page.keyboard.press('Enter');await step('d1');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="qty"]'),'2');assert.equal(await page.inputValue('.sa-entry input[data-s="units"]'),'1');
+    await page.keyboard.press('Enter');await step('x');await type('052028');await step('lot');await page.keyboard.press('Enter');await step('bonus');await page.keyboard.press('Enter');await nRows(3);
+    r=await rows();assert.deepEqual(r.map(x=>[x.qty,x.units,x.lot,x.total]),[['0','2','LOT-A1','15.00'],['1','','','10.00'],['2','1','','52.50']]);
+    assert.equal(await page.textContent('.sa-total strong'),'77.50');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-parts-1366.png')})}
+    [side,below]=await fits();assert.ok(side<=1,'الأعمدة الجديدة: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'الأعمدة الجديدة: الأزرار جوه الشاشة: '+below);
+    // «انهاء»: الخصم والتكاليف الإضافية بيعدّلوا الإجمالي، والفرق التاني صفر
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'77.50');
+    await page.fill('.sa-pop[data-name="finish"] [data-xd]','2.5');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'75.00');
+    await page.fill('.sa-pop[data-name="finish"] [data-xc]','1');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'76.00');
+    assert.equal(await page.textContent('.sa-pop[data-name="finish"] [data-diff]'),'0.00');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-extras-finish-1366.png')})}
+    await page.keyboard.press('Enter');await focusIs('.sa-pop[data-name="finish"] [data-net]');
+    await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-3 · الإجمالي 76\.00/);
+    const s3=db.buys[2];
+    assert.equal(s3.ref2,'MN-77');assert.equal(s3.extra_discount,2.5);assert.equal(s3.extra_charge,1);assert.equal(s3.net_total,76);
+    assert.deepEqual(s3.lines.map(l=>[l.item_id,l.packs,l.units,l.patch]),[[201,0,2,'LOT-A1'],[203,1,undefined,''],[201,2,1,'']]);
+    await lbAsk(/حقيبة اللواصق/);await page.keyboard.press('KeyN');await pop('ask');await page.keyboard.press('KeyN');await noPop();
+    assert.equal(await page.inputValue('#puRef2'),'','الفاتورة الجديدة من غير رقم منشأة');
+    // الفاتورة المحفوظة: «أجزاء» و«رقم التشغيلة» و«رقم المنشأة»، والخصم والتكاليف الإضافية لوحدهم تحت
+    await openSaved('T-102');
+    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','الخصم','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
+    assert.equal((await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))))[0],'1 | 201 | DEMOFLU 20 TAB | 0 | 2 | 30.00 | 25 | 22.500 | 05/2028 | LOT-A1 |  | 15.00');
+    assert.match(await page.textContent('.pu-vinfo'),/رقم المنشأة\s*MN-77/);
+    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور77.50خصم اضافى-2.50تكاليف اضافية1.00اجمالي الفاتورة76.00');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-parts-view-1366.png')})}
+    // «تعديل الفاتورة»: الأجزاء ورقم التشغيلة والمنشأة والخصم والتكاليف نازلين زي ما اتحفظوا
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);await focusIs('#puCode');
+    assert.equal(await page.inputValue('#puRef2'),'MN-77');assert.match(await page.textContent('.sa-bill'),/رقمنا PI-3/);
+    r=await rows();assert.deepEqual(r.map(x=>[x.qty,x.units,x.lot,x.total]),[['0','2','LOT-A1','15.00'],['1','','','10.00'],['2','1','','52.50']]);
+    await page.keyboard.press('Escape');await pop('finish');
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'76.00');
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-xd]'),'2.50');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-xc]'),'1.00');
+    await page.click('.sa-pop[data-name="finish"] [data-close]');await noPop();
+    await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
+    assert.equal(await page.inputValue('#puRef2'),'');
+
+    // (2026-12-11، زي فارما فلاي) «نوع الفاتورة»: أول Enter في رقم الفاتورة الفاضي ← «أختيار نوع فاتورة المشتريات» ← «بحساب سعر التكلفة لكل صنف»
+    for(const c of ['units','lot','tax','bonus','d2']){if(/\*$/.test(await page.textContent(`th[data-col="${c}"]`)))await page.click(`th[data-col="${c}"]`)}
+    await page.focus('#puDoc');await page.keyboard.press('Enter');await pop('type');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="type"] tbody td',t=>t.map(x=>x.textContent)),['بحساب نسبة الخصم للأصناف','بحساب سعر التكلفة لكل صنف']);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await noPop();await focusIs('#puDoc');
+    assert.match(await page.textContent('.sa-bill'),/بحساب سعر التكلفة لكل صنف/);
+    assert.equal(await page.textContent('th[data-h="cost"]'),'التكلفة *');
+    await type('T-103');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    // المؤشر بيقف عند «التكلفة» (جاهزة من آخر شرا 22.5)، والخصم بيتحسب منها
+    await type('201');await step('qty');await type('2');await step('cost');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="cost"]'),'22.5','التكلفة جاهزة من آخر شرا');
+    await page.fill('.sa-entry input[data-s="cost"]','19.5');
+    assert.equal(await page.textContent('.sa-entry [data-c="d1"]'),'35','الخصم بيتحسب من التكلفة وهي بتتكتب');
+    await page.keyboard.press('Enter');await step('x');await type('052028');await nRows(1);
+    r=await rows();assert.deepEqual([r[0].price,r[0].d1,r[0].cost,r[0].total],['30.00','35','19.500','39.00']);
+    // تكلفة أعلى من سعر البيع: تنبيه، و«انهاء» مايحفظش لحد ما سعر البيع يتعدّل
+    await type('203');await step('qty');await type('1');await step('cost');assert.equal(await page.inputValue('.sa-entry input[data-s="cost"]'),'10');
+    await type('12');await msgHas(/أعلى من سعر بيعه \(10\.00\)/);await step('x');await type('122030');await nRows(2);
+    await page.keyboard.press('Escape');await msgHas(/بعض الأصناف سعر تكلفتها أعلى من سعر بيعها \(DEMOSYRUP 100ML\)/);
+    assert.equal(await page.$('.sa-pop'),null,'مفيش «انهاء» والتكلفة أعلى من سعر البيع');
+    // «Options» (Alt+O): القايمة زي فارما فلاي، و5 = «تعديل سعر البيع»
+    await page.keyboard.press('Alt+KeyO');await pop('opts');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="opts"] tbody tr',t=>t.map(r=>r.children[1].textContent)),['نوع الفاتورة','خصم اضافى','تكاليف اضافية','ملاحظات على الفاتورة','تعديل سعر البيع','اختصارات']);
+    assert.match(await page.textContent('.sa-pop[data-name="opts"] tbody tr'),/بحساب سعر التكلفة لكل صنف/);
+    await page.keyboard.press('Digit5');await pop('upd');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sa-pop[data-name="upd"] [data-last]')].every(c=>c.textContent!=='…'));
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="upd"] thead th',h=>h.map(x=>x.textContent)),['الكود','اسم الصنف','التكلفة الجديدة','اخر سعر تكلفة','سعر البيع الحالى','سعر البيع الجديد','الربحية']);
+    assert.match(await page.textContent('.sa-pop[data-name="upd"] .sa-err'),/بعض الأصناف سعر تكلفتها أعلى من سعر بيعها/);
+    // «مع الحفاظ على نسبة الخصم»: خصم آخر شرا 25% ← 19.5 ÷ 0.75 = 26.00؛ الشراب مالوش خصم معروف فبيتكتب بإيد
+    await page.click('.sa-pop[data-name="upd"] [data-calc]');
+    assert.equal(await page.inputValue('.sa-pop[data-name="upd"] [data-np="0"]'),'26.00');
+    await page.fill('.sa-pop[data-name="upd"] [data-np="1"]','15');
+    assert.equal(await page.textContent('.sa-pop[data-name="upd"] .sa-err'),'');
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="upd"] [data-pr]',t=>t.map(x=>x.textContent)),['25.00%','20.00%']);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-cost-updater-1366.png')})}
+    await page.click('.sa-pop[data-name="upd"] [data-save]');await noPop();await msgHas(/عدد الاصناف اللتي تم تعديل سعر بيعها: 2/);
+    r=await rows();assert.deepEqual(r.map(x=>[x.price,x.d1,x.cost,x.total]),[['26.00 جديد','25','19.500','39.00'],['15.00 جديد','20','12.000','12.00']],'السعر الجديد (هيتكتب في الكارت) والتكلفة زي ما هي');
+    // «خصم اضافى» من «Options»: تحت الجدول، والمجموع الكلى بيقل
+    await page.keyboard.press('Alt+KeyO');await pop('opts');await page.keyboard.press('Digit2');await pop('amt');await type('1');await noPop();
+    assert.match(await page.textContent('.pu-vat'),/خصم اضافى -1\.00/);assert.equal(await page.textContent('.sa-total strong'),'50.00');
+    await page.keyboard.press('Alt+KeyO');await pop('opts');await page.keyboard.press('Digit6');await pop('keys');
+    assert.match(await page.textContent('.sa-pop[data-name="keys"]'),/Alt\+O/);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-keys-1366.png')})}
+    await page.keyboard.press('Escape');await noPop();
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-costmode-1366.png')})}
+    [side,below]=await fits();assert.ok(side<=1,'بحساب التكلفة: من غير سكرول بالعرض: '+side);assert.ok(below<=0,'بحساب التكلفة: الأزرار جوه الشاشة: '+below);
+    await page.focus('#puCode');await page.keyboard.press('Escape');await pop('finish');
+    assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'50.00');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-xd]'),'1.00');
+    await focusIs('.sa-pop[data-name="finish"] [data-net]');
+    await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-4 · الإجمالي 50\.00/);
+    const s4=db.buys[3];
+    assert.equal(s4.cost_mode,true);assert.equal(s4.extra_discount,1);assert.equal(s4.net_total,50);
+    assert.deepEqual(s4.lines.map(l=>[l.item_id,l.packs,l.price,l.cost,l.disc,l.disc2,!!l.set_price]),[[201,2,26,19.5,25,0,true],[203,1,15,12,20,0,true]]);
+    await lbAsk(/حقيبة اللواصق/);await page.keyboard.press('KeyN');await pop('ask');await page.keyboard.press('KeyN');await noPop();
+    assert.equal(await page.$('th[data-h="cost"].pu-on'),null,'الفاتورة الجديدة بحساب نسبة الخصم من الأول');
+    // الفاتورة المحفوظة عليها نوعها، والتعديل بينزل بالتكلفة (المؤشر عند «التكلفة» وقيمتها زي ما اتحفظت)
+    await openSaved('T-103');
+    assert.match(await page.textContent('.pu-vinfo'),/نوع الفاتورة\s*بحساب سعر التكلفة لكل صنف/);
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(2);
+    assert.match(await page.textContent('.sa-bill'),/بحساب سعر التكلفة لكل صنف/);assert.equal(await page.textContent('th[data-h="cost"]'),'التكلفة *');
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');await page.keyboard.press('Enter');await step('cost');
+    assert.equal(await page.inputValue('.sa-entry input[data-s="cost"]'),'19.5');
+    await page.keyboard.press('Escape');await nRows(2);
+    await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
+
     // الموبايل 412: الخانات تحت بعض والجدول بيتسحب جوه نفسه، والصفحة من غير سكرول بالعرض
     await page.setViewportSize({width:412,height:860});
     await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');   // Ctrl+P من المرتجع بيفتح الفاتورة
@@ -524,6 +651,11 @@ function fakeBooks(){
     const under=await page.evaluate(()=>getComputedStyle(document.querySelector('.pu .sa-under')).gridTemplateColumns);
     assert.equal(under.split(' ').length,1,'412: عمود واحد تحت الجدول: '+under);
     if(shots){await page.screenshot({path:path.join(shots,'purchases-412.png'),fullPage:true})}
+    // «نوع الفاتورة» على 412 (أول Enter في رقم الفاتورة الفاضي)، و«Esc» = «بحساب نسبة الخصم» زي ما هي
+    await page.focus('#puDoc');await page.keyboard.press('Enter');await pop('type');
+    const wideT=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(wideT<=1,'412: نوع الفاتورة من غير سكرول بالعرض: '+wideT);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-type-412.png')})}
+    await page.keyboard.press('Escape');await noPop();await focusIs('#puDoc');assert.equal(await page.$('th[data-h="cost"].pu-on'),null);
     // والفاتورة المحفوظة على 412: الجدول بيتسحب جوه نفسه، والصفحة من غير سكرول بالعرض
     await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ','T-101');await page.keyboard.press('Enter');await pop('pview');
     const wideV=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
@@ -534,6 +666,13 @@ function fakeBooks(){
     const wideE=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
     assert.ok(wideE<=1,'412: التعديل من غير سكرول بالعرض: '+wideE);
     if(shots){await page.screenshot({path:path.join(shots,'purchases-edit-412.png'),fullPage:true})}
+    // «Options» ← «تعديل سعر البيع» على 412: الجدول بيتسحب جوه نفسه، والصفحة من غير سكرول بالعرض
+    await page.focus('#puCode');await page.keyboard.press('Alt+KeyO');await pop('opts');
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-options-412.png')})}
+    await page.keyboard.press('Digit5');await pop('upd');
+    const wideU=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(wideU<=1,'412: تعديل سعر البيع من غير سكرول بالعرض: '+wideU);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-updater-412.png')})}
+    await page.keyboard.press('Escape');await noPop();
     await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
     await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ','T-101');await page.keyboard.press('Enter');await pop('pview');
     await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);

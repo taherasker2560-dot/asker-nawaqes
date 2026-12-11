@@ -98,7 +98,7 @@ function fakeBooks(){
     const focusIs=sel=>page.waitForFunction(s=>document.activeElement&&document.activeElement.matches(s),sel);
     const step=s=>focusIs(`.sa-entry input[data-s="${s}"]`);
     const type=async(t,key='Enter')=>{await page.keyboard.type(t);await page.keyboard.press(key)};
-    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.map(x=>[x.dataset.v,x.textContent])));
+    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.filter(x=>!x.closest('[hidden]')).map(x=>[x.dataset.v,x.textContent])));   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
     await page.goto(base+'agza.html');
     await page.waitForSelector('#login:not(.hidden)');
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
@@ -148,7 +148,7 @@ function fakeBooks(){
     // ------------------------------------------------ فاتورة الشرا: عمود «ضريبة» بعد «سعر البيع» زي فارما فلاي
     await page.keyboard.press('Control+KeyP');await page.waitForSelector('#puCode');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');await type('T-200');await focusIs('#puDay');await page.keyboard.press('Enter');await focusIs('#puSup');await type('9001');await focusIs('#puCode');
     // الصنف عليه نوع 14%: الضريبة جاهزة = التكلفة (100 − 20%) × 14% = 11.2، والمؤشر مابيقفش عندها
     await type('301');await step('qty');
