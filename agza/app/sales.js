@@ -2265,7 +2265,7 @@
   let xchBusy = false;
   async function openExchange() {
     const s = (ui && ui.session) || {}, b = bill(), out = kind === 'sale';
-    if (!/^(owner|manager)$/.test(s.role || '') || (s.role !== 'owner' && Array.isArray(s.menus) && s.menus.indexOf('exchange') < 0)) { flash('غير مسموح لك اجراء تبادل', true); return; }
+    if (!/^(owner|manager)$/.test(s.role || '') || !can('exchange')) { flash('غير مسموح لك اجراء تبادل', true); return; }
     if (!b.lines.length) { flash('مفيش أصناف في الفاتورة', true); return; }
     const bad = b.lines.find((l) => l.noStock || !l.track);
     if (bad) { sel = b.lines.indexOf(bad); render(); flash('«' + bad.name + '» مالوش رصيد في المخزن: مايدخلش في التبادل', true); return; }
