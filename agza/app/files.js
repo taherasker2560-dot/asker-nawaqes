@@ -582,6 +582,8 @@
     return (p ? '<p class="ag-wait">' + (p.state === 'شغال' ? 'النسخة شغالة دلوقتي… (دقيقة أو اتنين)' : 'اتطلبت ' + t(p.asked_at) + ': هتبدأ في خلال دقيقتين') + '</p>' : '') +
       (d ? '<p class="' + (/^فشل/.test(d.result || '') ? 'ag-err' : 'ag-ok') + '">آخر نسخة (' + t(d.done_at) + '): ' + esc(d.result) + '</p>' : '<p class="ag-muted">لسه مفيش نسخة اتعملت من أجزا.</p>');
   }
+  const DEV_CASHIER = 'agza.device.cashier';   // «كاشير منفصل» للجهاز ده (sales.js بيقراه)
+  function devCashier() { try { return localStorage.getItem(DEV_CASHIER) === '1'; } catch (e) { return false; } }
   function settings(u) {
     // الصفحات قايمة على الجنب بترتيب فارما فلاي: خيارات التشغيل، بيانات المنشأة، تابع، النسخ، الطباعة، اللغة (بتفتح على «بيانات المنشأة» زي الأول)
     const TABS = [['run', 'خيارات التشغيل'], ['main', 'بيانات المنشأة'], ['more', 'تابع بيانات المنشأة'], ['backup', 'خيارات النسخ الاحتياطية'], ['print', 'خيارات الطباعة'], ['lang', 'خيارات اللغة']];
@@ -622,6 +624,9 @@
           // MoneyLeftInCashDrawer في إعدادات فارما فلاي: «جرد خزينة النقدية» بيسيب المبلغ ده في الدرج، والباقي بيتسلم للخزنة
           '<p class="tl-sub">الخزينة</p><div class="fl-row">' + box('المبلغ الذى سيبقى بالخزينة', 'drawer_keep', 'type="text" inputmode="decimal" dir="ltr" placeholder="0.00"') + '</div>' +
           '<p class="ag-muted">«جرد خزينة النقدية» بيسيب المبلغ ده في الدرج بعد العد (فكة)، والباقي بيتسلم للخزنة. صفر = الدرج بيتسلم كله.</p>' +
+          // SeparateCashier في فارما فلاي: اعداد للجهاز نفسه (مش للصيدلية كلها)، فبيتحفظ على الجهاز ده
+          '<p class="tl-sub">الجهاز ده</p><label class="fl-check"><input type="checkbox" data-dev="cashier"' + (devCashier() ? ' checked' : '') + off() + '> كاشير منفصل</label>' +
+          '<p class="ag-muted">«نقدية» من شاشة البيع على الجهاز ده بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة، والكاشير بيستلم من «مبيعات ← مبيعات نقدية لم تسدد» بالاسكانر على البون. الإعداد للجهاز ده بس.</p>' +
           '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
         '<div class="fl-pane" data-pane="lang" hidden><p class="ag-muted">أجزا بالعربي، والبلد مصر (الجنيه، وتوقيت القاهرة).</p></div>' +
         // «خيارات الطباعة» زي فارما فلاي: الإيصال بعد الحفظ، عدد النسخ، «كيفية طباعة فاتورة / ايصال المبيعات»، وسطور الإيصال
@@ -656,6 +661,7 @@
       p.backup_dirs = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-dir]'), (x) => x.value.trim()).filter(Boolean);
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
+      const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -674,6 +680,7 @@
         if (st !== my || !mine()) return;
         const n = document.getElementById('pharmacyName');
         if (n) n.textContent = s.pharmacy_name;
+        try { localStorage.setItem(DEV_CASHIER, devOn ? '1' : ''); } catch (e) { /* مفيش تخزين: الجهاز بيفضل زي ما هو */ }
         u.closeWindow();   // «حفظ و خروج» زي فارما فلاي
       }).catch((e) => { my.busy = false; fail(e); });
     };

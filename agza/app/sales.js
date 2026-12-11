@@ -298,6 +298,7 @@
     $q('.sa-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
     const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
     if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    if (!ret && toCashier()) info.push('<span class="sa-tocash" title="البيع النقدي من الجهاز ده بيتحفظ مستني الكاشير">كاشير منفصل</span>');
     if (b.note) info.push('<span>فيها مذكرة</span>');
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
     $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
@@ -1150,11 +1151,15 @@
   }
   // «مبيعات نقدية» (C): القيمة، والأزرار السريعة، والمدفوع (جاهز ومتعلّم وبيمشي مع القيمة لحد ما يتكتب فيه)، والباقي؛ Enter يحفظ،
   // و«[F2] Extra» يفتح خانتين الخصم زي فارما فلاي
+  // «كاشير منفصل» (فارما فلاي SeparateCashier، اعداد للجهاز من «اعدادات فلاى ← خيارات التشغيل»): «نقدية» من الجهاز ده بتتحفظ مستنية الكاشير
+  // من غير فلوس، والبون بيتطبع برقم الفاتورة باركود؛ الكاشير بيستلم من «مبيعات نقدية لم تسدد» بالاسكانر
+  function toCashier() { try { return localStorage.getItem('agza.device.cashier') === '1'; } catch (e) { return false; } }
   function openCash() {
     const b = bill();
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     const ret = kind === 'return';
     if (!ret && !allow('sell_cash')) return;
+    if (!ret && toCashier()) { save({ how: 'cashier', paid: 0, change: 0, pays: [] }); return; }
     // كارت / محفظة / InstaPay (فارما فلاي «كروت ائتمان»: القيمة والرقم): طرق الدفع اللي ليها حساب في الدفتر، والباقي نقدي
     const cards = !ret && rinfo && Array.isArray(rinfo.pay_methods) ? rinfo.pay_methods : [];
     // كوبون هدية (فارما فلاي: رقم الكوبون ← «رصيد الكوبون: … باسم: …» وقيمة الكوبون): بيبان لو فيه كوبونات عليها رصيد
@@ -1552,7 +1557,7 @@
     const ret = kind === 'return';
     if (!bill().lines.length) { ui.closeWindow(); return; }
     menuPopup('end', 'انهاء', [
-      [ret ? 'مرتجع نقدي' : 'نقــدية', 'C', openCash, ['KeyC', 'Digit1', 'Numpad1']],
+      [ret ? 'مرتجع نقدي' : toCashier() ? 'نقــدية (للكاشير)' : 'نقــدية', 'C', openCash, ['KeyC', 'Digit1', 'Numpad1']],
       [ret ? 'مرتجع آجل' : 'آجـلة', 'R', openCredit, ['KeyR', 'Digit2', 'Numpad2']],
       ['حفظ للإسترجاع', '3', openHold, ['Digit3', 'Numpad3']],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX', 'Digit4', 'Numpad4']],
@@ -1825,6 +1830,7 @@
       if (b.rx) body.rx = b.rx;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
       if (opt.how === 'partial') { body.open_kind = 'partial'; body.open_name = opt.name; }   // الباقي على اسم العملية
+      if (opt.how === 'cashier') body.open_kind = 'cashier';   // الكاشير هو اللي بيستلم الفلوس
       if (opt.override) body.override_limit = true;
     } else {
       path = '/rpc/post_sale_return';
@@ -1833,7 +1839,7 @@
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
       if (b.note) body.note = b.note;
     }
-    if ((opt.how === 'cash' || opt.how === 'partial') && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
+    if ((opt.how === 'cash' || opt.how === 'partial' || opt.how === 'cashier') && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
@@ -1865,14 +1871,15 @@
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
-      (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : ''));
+      (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي
     rc.change = opt.change || 0;
     if (r && r.coupon_left != null) rc.coupon_left = cents(r.coupon_left);
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
     // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
-    if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
+    if (k === 'sale' && opt.how === 'cashier' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
+    else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
     home();
   }
   // ------------------------------------------------------------------ الإيصال

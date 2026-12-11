@@ -41,6 +41,10 @@ function fakeBooks(){
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:1,pack_name:'علبة',unit_name:'علبة',sell_by_unit:false,price:it.price,variable_price:false,
         pass_through:false,track_stock:true,is_controlled:false,needs_rx:false,active:true,onhand:it.onhand,batches:it.batches,supplier:null,expired_units:0,sale_blocked:false}:null)}
     if(p==='/rpc/pos_subs')return json(200,[]);
+    // «اعدادات فلاى»: «كاشير منفصل» بيتحفظ على الجهاز، مش في الدفتر
+    if(p==='/rpc/settings_get')return json(200,{pharmacy_name:'صيدلية تجربة',can_edit:true,day_starts_at:6,backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,
+      backup_idle_minutes:0,receipt_after_cash:true,receipt_after_credit:false,receipt_copies:1,receipt_lines:['','','','',''],drawer_keep:0});
+    if(p==='/rpc/save_settings'){db.settings=body.p;return json(200,{pharmacy_name:body.p.pharmacy_name})}
     // الحفظ بقواعد الدفتر (ph.post_sale): «جزء من الثمن» محتاج اسم، والباقي بيتسجل على العملية مش آجل
     if(p==='/rpc/post_sale'){const s=body.p;
       const sub=s.lines.reduce((a,l)=>a+(l.packs||0)*Math.round(item(l.item_id).price*100),0),total=sub-Math.round((s.discount||0)*100);
@@ -226,7 +230,33 @@ function fakeBooks(){
     assert.match((await rows(pg2))[0],/^عم سيد/);
     await ctx2.close();
 
+    // 6) «كاشير منفصل» للجهاز ده (اعدادات فلاى ← خيارات التشغيل): «نقدية» بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة باركود، وبتظهر عند الكاشير
+    const ctx3=await newCtx(),pg3=await ctx3.newPage();pg3.on('pageerror',e=>errs.push(e.message));
+    await login(pg3,'taher','test-pass-1');
+    await menu(pg3,'اعدادات فلاى',0);await pg3.waitForSelector('[data-st="run"]');await pg3.click('[data-st="run"]');
+    await pg3.waitForSelector('[data-dev="cashier"]');assert.equal(await pg3.isChecked('[data-dev="cashier"]'),false);
+    await pg3.check('[data-dev="cashier"]');await pg3.click('[data-act="save"]');
+    await pg3.waitForFunction(()=>localStorage.getItem('agza.device.cashier')==='1',null,{timeout:5000}).catch(async e=>{console.error('MSG:',await pg3.evaluate(()=>[...document.querySelectorAll('.ag-win .sa-msg, .ag-win [role=status], .ag-win .ag-err')].map(x=>x.textContent).join(' | ')), db.calls.slice(-5));throw e});
+    assert.equal(db.settings.cashier,undefined,'إعداد الجهاز مش في الدفتر');
+    await pg3.keyboard.press('Control+KeyS');await pg3.waitForSelector('#saCode');
+    await pg3.waitForFunction(()=>/كاشير منفصل/.test(document.querySelector('.sa-bill').textContent));
+    await pg3.keyboard.type('302');await pg3.keyboard.press('Enter');await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1);
+    await pg3.click('[data-end]');await pg3.waitForSelector('.sa-pop[data-name="end"]');
+    assert.ok((await pg3.textContent('.sa-pop[data-name="end"]')).includes('نقــدية (للكاشير)'));
+    await pg3.keyboard.press('KeyC');
+    await pg3.waitForFunction(()=>/مستنية الكاشير: البون اتطبع/.test(document.querySelector('.sa-msg').textContent));
+    const bon=db.posted.at(-1);assert.equal(bon.open_kind,'cashier');assert.deepEqual(bon.payments,[]);
+    const bonNo=db.sales.at(-1).no;
+    await pg3.waitForFunction(n=>{const f=document.querySelector('iframe.ag-receipt');return f&&/بونالكاشير/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))&&f.contentDocument.body.textContent.includes(n)},bonNo);
+    assert.ok(await pg3.evaluate(()=>!!document.querySelector('iframe.ag-receipt').contentDocument.querySelector('svg path')),'باركود رقم الفاتورة');
+    assert.match(await pg3.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.body.textContent.replace(/\s+/g,'')),/50\.00المطلوب/);
+    if(shots){const h=await pg3.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.documentElement.outerHTML);
+      const pv=await ctx3.newPage();await pv.setViewportSize({width:420,height:520});await pv.setContent(h);await pv.screenshot({path:path.join(shots,'agza-unpaid-bon.png')});await pv.close();}
+    await menu(pg3,'مبيعات نقدية لم تسدد');await pg3.waitForSelector('.ag-win[data-kind="unpaid"] .up');
+    await pg3.waitForFunction(n=>[...document.querySelectorAll('.up-list tbody tr')].some(r=>r.textContent.includes(n)&&/الكاشير/.test(r.textContent)),bonNo);
+    await ctx3.close();
+
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html partial-payment sales (انهاء / F4), «المبيعات المحفوظة» and «مبيعات نقدية لم تسدد»: collect, cashier bon scan, moves, receipts');
+    console.log('PASS: agza.html partial-payment sales (انهاء / F4), «المبيعات المحفوظة» and «مبيعات نقدية لم تسدد»: collect, cashier bon scan, moves, receipts, separate cashier device + bon');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
