@@ -387,6 +387,9 @@ tr.cd-late td { color: #b3261e; }
 tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .cd-latev { color: #b3261e; font-weight: 700; }
 .cd-splitgrid { max-height: 220px; overflow: auto; margin-top: 8px; }
+/* «نسبة التحمل» و«أقل مبلغ واجب دفعه» في «مبيعات آجلة» */
+.sa-acct .sa-pct { width: 64px; padding: 2px 6px; margin: 0; text-align: end; }
+.sa-acct tr.sa-must td { font-weight: 700; color: var(--accent, #217bab); }
 .sa-inst { margin: 2px 0 0; padding: 6px 10px; border-radius: 10px; background: #fdecea; color: #8c1d18; font-size: 13px; }
 .sa-pop input[data-amt] { font-size: 22px; font-weight: 700; padding: 8px 12px; }
 @media (max-width: 600px) { .up-list :is(th, td):is(:nth-child(3), :nth-child(7)) { display: none; } }   /* الموبايل: الباقى يبان من غير سحب (التاريخ في «الحركة») */
@@ -748,10 +751,9 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-phones { margin-bottom: 6px; }
 .cd-phones li button { border: 0; background: none; color: var(--bad); font-size: 18px; line-height: 1; cursor: pointer; }
 .cd-phones li:focus { outline: 2px solid var(--accent); }
-.cd-card .cd-later { display: flex; align-items: center; gap: 8px; }
-.cd-later em { margin-inline-end: auto; font-style: normal; font-weight: 400; font-size: 12px; }
-.cd-card .cd-later input { flex: 0 0 80px; width: 80px; margin: 0; padding: 5px 8px; }
-.cd-later input { opacity: 0.55; }
+/* «نسبة التحمل متغيرة» في كارت العميل الآجل */
+.cd-pvar { margin: 6px 0 2px; }
+.cd-pvar small { font-weight: 400; }
 .cd-who { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; text-align: center; }
 .cd-optbtns { display: flex; flex-direction: column; gap: 8px; }
 .cd-optbtns .it-btn { white-space: normal; text-align: start; }
