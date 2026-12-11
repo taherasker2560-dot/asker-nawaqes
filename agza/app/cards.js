@@ -3,7 +3,8 @@
    المورد: «بيانات مورد» و«خيارات مورد» (تقرير المدفوعات، الأصناف المسجلة، الخصومات الممنوحة، والمديونية = غير المسدد − رصيد بالحساب).
    العميل: «بيانات عميل أجل» (حد الأجل، أقصى حد لكل عملية بيع، شروط التعاقد، العنوان، التليفونات)، و«المديونية» (كشف الحساب)،
    و«تقرير كل المدينين». «حذف» مابيمسحش: الكارت بيروح للمحذوفة ويرجع من هناك.
-   كروت التوصيل و«المديونية» مفيش صورة لشاشتهم في فارما فلاي: شكلهم من باقي الكروت.
+   «المديونية» مفيش صورة لشاشتها في فارما فلاي: شكلها من باقي الكروت. كارت التوصيل زي «حساب جديد» (frmCustomersHDCollectData)،
+   والبحث فوق قايمته بخانتين زي «بحث عن حساب» (جزء من الأسم + رقم التليفون).
    «سداد مشتريات» بيفتح شاشة النقدية والمورد مختار (cash.js). الدفتر: ph.save_supplier / ph.save_customer / ph.card_set_active وأخواتهم. */
 (function () {
   'use strict';
@@ -37,13 +38,19 @@
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const say = (t, bad) => { const m = $q('#cdMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } };
   const fail = (e) => { if (e && e.message !== '401') say((e && e.message) || String(e), true); };
+  // عنوان عميل التوصيل في سطر: «12 ش النصر · الدور 3 · شقة 5 · المعادي»
+  const hdAddress = (c) => [[c.building, c.street].filter(Boolean).join(' '), c.floor ? 'الدور ' + c.floor : '', c.flat ? 'شقة ' + c.flat : '', c.area].filter(Boolean).join(' · ');
 
   // ------------------------------------------------------------------ القايمة
   function html() {
     const sup = supplierScreen();
     const b = (act, label, soft) => '<button type="button" class="it-btn' + (soft ? ' it-soft' : '') + '" data-act="' + act + '">' + label + '</button>';
     return '<div class="cd">' +
-      '<div class="mic-row cd-find"><label class="cd-search">اكتب جزء من الاسم المراد البحث عنه<input id="cdQ" type="search" autocomplete="off" spellcheck="false" dir="auto"></label>' + M.mic('#cdQ', sup ? 'قول اسم المورد' : 'قول اسم العميل') + '</div>' +
+      // كروت التوصيل: «بحث عن حساب» زي فارما فلاي بخانتين (جزء من الأسم + رقم التليفون)، والقايمة نفسها هي «نتيجة البحث»
+      (st.k === 'hdcards'
+        ? '<div class="cd-find cd-hdfind"><div class="mic-row"><label class="cd-search">جزء من الأسم <small class="ag-muted">(من أي حتة في الاسم)</small><input id="cdQ" type="search" autocomplete="off" spellcheck="false" dir="auto"></label>' + M.mic('#cdQ', 'قول اسم العميل') + '</div>' +
+          '<label class="cd-search cd-telq">رقم التليفون<input id="cdTel" type="search" inputmode="tel" autocomplete="off" dir="ltr"></label></div>'
+        : '<div class="mic-row cd-find"><label class="cd-search">اكتب جزء من الاسم المراد البحث عنه<input id="cdQ" type="search" autocomplete="off" spellcheck="false" dir="auto"></label>' + M.mic('#cdQ', sup ? 'قول اسم المورد' : 'قول اسم العميل') + '</div>') +
       '<div class="cd-main">' +
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
@@ -60,12 +67,14 @@
     const phones = supplierScreen() ? (r.phones && r.phones.length ? r.phones : r.phone ? [showPhone(r.phone)] : [])
       : [r.phone].concat(r.other_phones || []).filter(Boolean).map(showPhone);
     const code = String(r.legacy_id || r.id);
-    return { id: r.id, code, name: r.name, short: r.short || '', phones, active: r.active !== false, hay: plain([r.name, r.short, code].concat(phones).join(' ')) };
+    return { id: r.id, code, name: r.name, short: r.short || '', phones, active: r.active !== false, hay: plain([r.name, r.short, code].concat(phones).join(' ')),
+      where: st.k === 'hdcards' ? hdAddress(r) : '', digits: phones.map((p) => ascii(p).replace(/\D/g, '')).join(' ') };
   }
   function load(keepId) {
     const token = ++st.seq;
     const url = supplierScreen() ? '/suppliers?select=id,legacy_id,short,name,phone,phones,active&order=name.asc'
-      : '/customers?select=id,legacy_id,name,phone,other_phones,active&order=name.asc&' + (st.k === 'hdcards' ? 'is_delivery=eq.true' : st.k === 'cashcards' ? 'is_cash=eq.true' : 'is_credit=eq.true');
+      : st.k === 'hdcards' ? '/customers?select=id,legacy_id,name,phone,other_phones,active,title,building,street,floor,flat,area&order=name.asc&is_delivery=eq.true'
+      : '/customers?select=id,legacy_id,name,phone,other_phones,active&order=name.asc&' + (st.k === 'cashcards' ? 'is_cash=eq.true' : 'is_credit=eq.true');
     say('بحمّل…');
     return ui.call(url).then((rows) => {
       if (token !== st.seq || !mine()) return;
@@ -77,9 +86,10 @@
   function filter(keepId) {
     const words = plain($q('#cdQ').value).split(/\s+/).filter(Boolean);
     const on = st.tab === 'on';
-    st.view = st.rows.filter((r) => r.active === on && words.every((w) => r.hay.indexOf(w) >= 0));
+    const tel = $q('#cdTel') ? ascii($q('#cdTel').value).replace(/\D/g, '').replace(/^20(?=1)/, '0') : '';
+    st.view = st.rows.filter((r) => r.active === on && words.every((w) => r.hay.indexOf(w) >= 0) && (!tel || r.digits.indexOf(tel) >= 0));
     // مفيش بالحروف زي ما هي: بالنطق (اسم مورد إنجليزي اتقال بالعربي)
-    if (words.length && !st.view.length) st.view = M.soundNames($q('#cdQ').value, st.rows.filter((r) => r.active === on), (r) => r.name, 40);
+    if (words.length && !tel && !st.view.length) st.view = M.soundNames($q('#cdQ').value, st.rows.filter((r) => r.active === on), (r) => r.name, 40);
     const at = keepId == null ? -1 : st.view.findIndex((r) => r.id === keepId);
     st.sel = at >= 0 ? at : st.view.length ? 0 : -1;
     renderRows();
@@ -88,7 +98,8 @@
     const sup = supplierScreen();
     $q('#cdRows').innerHTML = st.view.map((r, i) => '<tr data-i="' + i + '"' + (i === st.sel ? ' class="sel"' : '') + '>' +
       (sup ? '<td class="cd-short" dir="ltr">' + esc(r.short) + '</td>' : '') +
-      '<td><span dir="auto">' + esc(r.name) + '</span>' + (!sup && r.phones[0] ? '<small dir="ltr">' + esc(r.phones[0]) + '</small>' : '') + '</td>' +
+      '<td><span dir="auto">' + esc(r.name) + '</span>' + (!sup && r.phones[0] ? '<small dir="ltr">' + esc(r.phones[0]) + '</small>' : '') +
+        (r.where ? '<small class="cd-where" dir="auto">' + esc(r.where) + '</small>' : '') + '</td>' +
       '<td class="cd-id" dir="ltr">' + esc(r.code) + '</td></tr>').join('');
     $q('#cdCount').textContent = st.view.length + (supplierScreen() ? ' مورد' : ' عميل');
     $q('[data-act="del"]').textContent = st.tab === 'on' ? 'حذف' : 'استرجاع';
@@ -163,7 +174,7 @@
       phonesBox('أرقام التليفون') +
       field('إسم المورد كما يكتب على الشيكات', 'check_name', c.check_name, 'dir="auto" maxlength="120"');
   }
-  function customerForm(c, hd) {
+  function customerForm(c) {
     const money4mgr = 'inputmode="decimal" dir="ltr"' + (manager() ? '' : ' disabled title="للمالك والمدير"');
     const left = area('شروط التعاقد', 'terms', c.terms) + area('العنوان', 'address', c.address) + field('المنطقة', 'area', c.area, 'dir="auto" maxlength="80"') + phonesBox('التليفونات');
     const right = field('قيمة حد الأجل <small>(0 = من غير حد)</small>', 'credit_limit', money(c.credit_limit).replace(/,/g, ''), 'inputmode="decimal" dir="ltr"') +
@@ -180,8 +191,22 @@
       // «تطبيق أعضاء تابعون» (فارما فلاي MayHaveSub): قايمة موظفين العميل بتتستعمل في «مبيعات آجلة» (رقم الموظف بيجيب اسمه، والجديد بيتسجل لوحده)
       '<div class="cd-subs"><label class="fl-check"><input type="checkbox" data-subs' + (c.has_subs ? ' checked' : '') + '> تطبيق أعضاء تابعون</label>' +
         (c.id ? '<button type="button" class="it-btn it-soft" data-subsopen>عملاء تابعون' + (c.subs_n ? ' (' + Number(c.subs_n) + ')' : '') + '</button>' : '') + '</div>';
-    return head(hd ? 'بيانات عميل توصيل' : 'بيانات عميل أجل') + field('اسم العميل', 'name', c.name, 'dir="auto" maxlength="80"') +
-      (hd ? left : '<div class="cd-two"><div>' + left + '</div><div>' + right + '</div></div>');
+    return head('بيانات عميل أجل') + field('اسم العميل', 'name', c.name, 'dir="auto" maxlength="80"') +
+      '<div class="cd-two"><div>' + left + '</div><div>' + right + '</div></div>';
+  }
+  // كارت عميل التوصيل زي فارما فلاي «حساب جديد» (frmCustomersHDCollectData): اللقب، الإسم، رقم المبنى، إسم الشارع، المنطقة، رقم الدور، رقم الشقة،
+  // معلومات اخرى، أرقام التليفون، خصم، «تمكين العميل من الشراء نقدا» (= العميل بيبان كمان في «كروت العملاء - نقدا» وفي «مبيعات نقدية»)
+  function hdForm(c) {
+    const mgr = manager();
+    return head(c.id ? 'بيانات عميل توصيل' : 'حساب جديد') +
+      '<div class="it-row">' + field('اللقب', 'title', c.title, 'dir="auto" maxlength="30"', 'cd-code') + field('الإســـم', 'name', c.name, 'dir="auto" maxlength="80"', 'it-grow') + '</div>' +
+      '<div class="it-row">' + field('رقم المبنى', 'building', c.building, 'dir="auto" maxlength="20"', 'cd-code') + field('إسم الشارع', 'street', c.street, 'dir="auto" maxlength="120"', 'it-grow') + '</div>' +
+      '<div class="it-row">' + field('المنطقة', 'area', c.area, 'dir="auto" maxlength="80"', 'it-grow') + field('رقم الدور', 'floor', c.floor, 'dir="auto" maxlength="20"', 'cd-code') +
+        field('رقم الشقة', 'flat', c.flat, 'dir="auto" maxlength="20"', 'cd-code') + '</div>' +
+      area('معلومات اخرى', 'address', c.address) +
+      phonesBox('أرقام التليفون') +
+      '<div class="it-row cd-hdmore">' + field('خصم <small>(%)</small>', 'discount_pct', String(Number(c.discount_pct) || 0), 'inputmode="decimal" dir="ltr"' + (mgr ? '' : ' disabled title="للمالك والمدير"'), 'cd-code') +
+        '<label class="fl-check cd-cashok"><input type="checkbox" data-cashok' + (c.id ? (c.is_cash ? ' checked' : '') : ' checked') + '> تمكين العميل من الشراء نقدا</label></div>';
   }
   // «بيانات عميل نقدى» زي فارما فلاي (اسم العميل، العنوان، المدينة، البريد الالكترونى، نسبة خصم على المبيعات) + التليفونات (لمستنا: البحث في البيع
   // بالرقم). الخصم بيتحط لوحده في «مبيعات نقدية» لما العميل يتختار، وتغييره للمالك والمدير (فلوس)
@@ -200,7 +225,7 @@
   function openCard(id) {
     const sup = supplierScreen(), hd = st.k === 'hdcards';
     if (id == null && !canEdit()) { say(sup ? 'إضافة المورد للمالك أو المدير' : 'مفيش صلاحية تضيف', true); return; }
-    const got = id == null ? Promise.resolve({ phones: [], credit_limit: 0, max_ticket: 0, discount_pct: 0, pay_before: 0, pay_after: 0, fixed_fee: 0, pay_variable: false })
+    const got = id == null ? Promise.resolve({ phones: [], credit_limit: 0, max_ticket: 0, discount_pct: 0, pay_before: 0, pay_after: 0, fixed_fee: 0, pay_variable: false, is_cash: hd })
       : rpc(sup ? 'supplier_card' : 'customer_card', { p_id: id });
     got.then((c) => {
       if (!mine() || st.layers.some((x) => x.name === 'card')) return;
@@ -211,7 +236,7 @@
   function showCard(c, id, sup, hd) {
     const ok = canEdit();
     const cash = st.k === 'cashcards';
-    const L = layer('card', (sup ? supplierForm(c) : cash ? cashForm(c) : customerForm(c, hd)) +
+    const L = layer('card', (sup ? supplierForm(c) : cash ? cashForm(c) : hd ? hdForm(c) : customerForm(c)) +
       '<p class="it-msg cd-cardmsg" role="status"></p><div class="cd-cardask"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-save' + (ok ? '' : ' disabled') + '>حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
       '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>', !sup && !hd && !cash);
@@ -237,6 +262,8 @@
       if (sb) f.has_subs = sb.checked;
       const pv = L.q('[data-pvar]');
       if (pv) f.pay_variable = pv.checked;
+      const co = L.q('[data-cashok]');
+      if (co) f.cash_ok = co.checked;
       return f;
     };
     drawPhones();
@@ -270,14 +297,21 @@
         if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) { tell('البريد الالكترونى مش مظبوط', true); L.q('[data-f="email"]').focus(); return; }
         p = { id, cash: true, name: f.name, phones: f.phones, address: f.address, city: f.city, email: f.email };
         if (manager()) p.discount_pct = disc;   // غير كده الدفتر بيسيبها زي ما هي
+      } else if (hd) {
+        const disc = numOf(f.discount_pct);
+        if (!(disc >= 0)) { tell('الخصم أرقام بس', true); L.q('[data-f="discount_pct"]').focus(); return; }
+        if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); L.q('[data-f="discount_pct"]').focus(); return; }
+        // حد الأجل وشروط التعاقد مش في كارت التوصيل: الدفتر بيسيبهم زي ما هما
+        p = { id, delivery: true, name: f.name, phones: f.phones, title: f.title, building: f.building, street: f.street, area: f.area,
+          floor: f.floor, flat: f.flat, address: f.address, cash_ok: !!f.cash_ok };
+        if (manager()) p.discount_pct = disc;
       } else {
-        const lim = numOf(f.credit_limit), max = numOf(f.max_ticket), disc = hd ? 0 : numOf(f.discount_pct);
+        const lim = numOf(f.credit_limit), max = numOf(f.max_ticket), disc = numOf(f.discount_pct);
         if (!(lim >= 0) || !(max >= 0)) { tell('الحدود أرقام بس', true); return; }
         if (!(disc >= 0)) { tell('نسبة الخصم أرقام بس', true); return; }
         if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); return; }
-        p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, delivery: hd };
-        if (!hd) p.subs = !!f.has_subs;
-        if (!hd && manager()) {
+        p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, subs: !!f.has_subs };
+        if (manager()) {
           // نسبة التحمل والدمغة: أرقام في حدودها، وللمالك والمدير بس (غير كده الدفتر بيسيبهم زي ما هما)
           const pb = numOf(f.pay_before), pa = numOf(f.pay_after), fee = numOf(f.fixed_fee);
           if (!(pb >= 0 && pb <= 100) || !(pa >= 0 && pa <= 100)) { tell('نسبة التحمل من 0 لـ 100%', true); L.q(!(pb >= 0 && pb <= 100) ? '[data-f="pay_before"]' : '[data-f="pay_after"]').focus(); return; }
@@ -910,6 +944,7 @@
     });
     body.addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-i]')) act('edit'); });
     $q('#cdQ').addEventListener('input', () => filter());
+    if ($q('#cdTel')) $q('#cdTel').addEventListener('input', () => filter());
     $q('#cdQ').focus();
     load();
   }

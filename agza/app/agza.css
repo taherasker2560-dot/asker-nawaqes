@@ -727,7 +727,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-grid { border-collapse: collapse; width: 100%; }
 .cd-grid th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: right; font-size: 13px; }
 .cd-grid td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
-.cd-grid td small { margin-inline-start: 10px; color: var(--muted); font-size: 12px; }
+.cd-grid td small { margin: 0 10px; color: var(--muted); font-size: 12px; }
 .cd-grid .cd-short { width: 80px; white-space: nowrap; }
 .cd-grid .cd-id { width: 72px; white-space: nowrap; text-align: left; }
 .cd-grid tbody tr { cursor: default; }
@@ -754,6 +754,14 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 /* «نسبة التحمل متغيرة» في كارت العميل الآجل */
 .cd-pvar { margin: 6px 0 2px; }
 .cd-pvar small { font-weight: 400; }
+/* كروت التوصيل: «بحث عن حساب» بخانتين، العنوان تحت الاسم، و«تمكين العميل من الشراء نقدا» جنب الخصم */
+.cd-hdfind { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; max-width: none; }
+.cd-hdfind .mic-row { flex: 1 1 300px; min-width: 0; }
+.cd-hdfind .cd-telq { flex: 0 1 220px; }
+.cd-search small { font-weight: 400; }
+.cd-grid td small.cd-where { display: block; margin: 2px 0 0; }
+.cd-hdmore { align-items: flex-end; }
+.cd-cashok { margin: 0 0 10px; }
 .cd-who { margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; text-align: center; }
 .cd-optbtns { display: flex; flex-direction: column; gap: 8px; }
 .cd-optbtns .it-btn { white-space: normal; text-align: start; }
@@ -787,6 +795,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
   .cd-side { flex: none; flex-direction: row; flex-wrap: wrap; }
   .cd-side .it-btn { flex: 1 1 40%; }
   .cd-two { grid-template-columns: 1fr; }
+  .cd-hdfind .cd-telq { flex: 1 1 100%; }
   .cd-layer { padding: 8px; }
   .cd-card { padding: 12px 10px 14px; }
   .cd-rtable th, .cd-rtable td { padding: 4px 3px; font-size: 11.5px; }
@@ -1418,6 +1427,16 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-telrow { display: flex; gap: 6px; }
 .fl-telrow input { flex: 1; min-width: 0; }
 .fl-tels select { width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 4px; font: inherit; background: #fff; }
+/* كارت مندوب التوصيل («مندوب توصيل طلبات»): الخانات على اليمين، و«ايام العطلات» جدول بعلامات على الشمال */
+.fl-boy { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: flex-start; }
+.fl-boyl { flex: 1 1 240px; min-width: 0; }
+.fl-off { flex: 0 1 200px; }
+.fl-days { width: 100%; margin-top: 4px; border-collapse: collapse; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.fl-days th { padding: 5px 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; text-align: right; }
+.fl-days td { padding: 4px 8px; border-top: 1px solid var(--line); font-weight: 400; color: var(--ink); }
+.fl-days td:first-child { width: 34px; text-align: center; }
+.fl-days input { width: 18px; height: 18px; accent-color: var(--accent); }
+.fl-duty { margin-inline-start: 8px; padding: 0 8px; border-radius: 8px; background: #e8f5ee; color: #1d6b43; font-style: normal; font-size: 12px; font-weight: 700; }
 .sa-f select { display: block; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
 .sa-f select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 .sa-f input:disabled, .sa-f select:disabled { background: #f4f7f9; color: var(--muted); }

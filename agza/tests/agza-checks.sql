@@ -3732,3 +3732,34 @@ select ph.save_customer(format('{"id": %s, "name": "شركة تحمل تجربة
 select tst.eq((select name from ph.customers where id = current_setting('tst.vc')::bigint), 'شركة تحمل تجربة', 'نفس القيم من الصيدلي مش تغيير');
 reset role;
 rollback;
+-- الدفعة 114: كارت عميل التوصيل زي فارما فلاي «حساب جديد» (اللقب، المبنى، الشارع، المنطقة، الدور، الشقة، معلومات اخرى، خصم،
+-- «تمكين العميل من الشراء نقدا»)
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.hd', ph.save_customer('{"delivery": true, "name": "عميل توصيل تجربة", "title": "أستاذ", "building": "12", "street": "شارع التجربة",
+   "area": "حي التجربة", "floor": "3", "flat": "5", "address": "جنب الصيدلية", "phones": ["01011223344"], "discount_pct": 5, "cash_ok": true}') ->> 'id', false);
+select tst.eq((select concat_ws('|', c ->> 'title', c ->> 'building', c ->> 'street', c ->> 'area', c ->> 'floor', c ->> 'flat', c ->> 'address', c ->> 'discount_pct', c ->> 'is_delivery', c ->> 'is_cash', c ->> 'is_credit')
+               from ph.customer_card(current_setting('tst.hd')::bigint) c),
+              'أستاذ|12|شارع التجربة|حي التجربة|3|5|جنب الصيدلية|5.00|true|true|false', 'الكارت: العنوان المفصّل والخصم و«تمكين العميل من الشراء نقدا»');
+select tst.eq((select count(*) from ph.v_customer_pick where id = current_setting('tst.hd')::bigint and is_cash), 1::bigint, 'بيتختار في «مبيعات نقدية»');
+-- حد الأجل وشروط التعاقد مش في كارت التوصيل: الحفظ مابيلمسهمش
+update ph.customers set credit_limit = 500, terms = 'شروط قديمة' where id = current_setting('tst.hd')::bigint;
+select ph.save_customer(format('{"id": %s, "delivery": true, "name": "عميل توصيل تجربة", "title": "", "building": "14", "street": "شارع التجربة", "area": "حي التجربة",
+   "floor": "", "flat": "", "address": "", "phones": ["01011223344"], "cash_ok": false}', current_setting('tst.hd'))::jsonb);
+select tst.eq((select concat_ws('|', coalesce(title, '-'), building, coalesce(floor, '-'), coalesce(address, '-'), is_cash, credit_limit, terms, discount_pct) from ph.customers where id = current_setting('tst.hd')::bigint),
+              '-|14|-|-|f|500.00|شروط قديمة|5.00', 'شيل العلامة بيشيله من النقدي، والحدود والخصم زي ما هما');
+-- كارت آجل عادي مابيبعتش «cash_ok»: النقدي بتاعه زي ما هو
+select set_config('tst.cc', ph.save_customer('{"cash": true, "name": "عميل نقدي وتوصيل"}') ->> 'id', false);
+select ph.save_customer(format('{"id": %s, "delivery": true, "name": "عميل نقدي وتوصيل", "building": "1"}', current_setting('tst.cc'))::jsonb);
+select tst.eq((select concat_ws(' ', is_cash, is_delivery) from ph.customers where id = current_setting('tst.cc')::bigint), 't t', 'من غير cash_ok النقدي بيفضل');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "delivery": true, "name": "عميل توصيل تجربة", "building": "123456789012345678901"}')$$, current_setting('tst.hd')),
+                 'رقم المبنى والدور والشقة', 'رقم مبنى طويل');
+-- الصيدلي: بيعدّل العنوان، ومايغيّرش الخصم
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select ph.save_customer(format('{"id": %s, "delivery": true, "name": "عميل توصيل تجربة", "building": "14", "street": "شارع تاني", "floor": "2"}', current_setting('tst.hd'))::jsonb);
+select tst.eq((select concat_ws(' ', street, floor, discount_pct) from ph.customers where id = current_setting('tst.hd')::bigint), 'شارع تاني 2 5.00', 'الصيدلي عدّل العنوان');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "delivery": true, "name": "عميل توصيل تجربة", "discount_pct": 9}')$$, current_setting('tst.hd')), 'للمالك والمدير بس', 'الصيدلي مايغيّرش الخصم');
+reset role;
+rollback;
