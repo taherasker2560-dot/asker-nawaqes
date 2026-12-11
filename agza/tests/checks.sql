@@ -295,7 +295,7 @@ select tst.eq((select status from ph.trial_notes where id = 1), 'open', 'الك�
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 update ph.trial_notes set status = 'fixed', fixed_note = 'اتصلح', fixed_at = now() where id = 1;
 select tst.eq((select status from ph.trial_notes where id = 1), 'fixed', 'المالك قفلها');
-select tst.eq((select count(*) from ph.health_check()), 10::bigint, 'المالك بيشغّل الفحص (10 قواعد)');
+select tst.eq((select count(*) from ph.health_check()), 11::bigint, 'المالك بيشغّل الفحص (11 قاعدة: آخرها تحصيل المبيعات الغير مسددة)');
 
 -- ---------------------------------------------------------------- «أصناف متنوعة» (pass_through): ربحها صفر
 -- حاجة اتشرت للعميل بنفس المبلغ: حتى لو ليها فاتورة شرا، تكلفتها بالقانون = سعرها
