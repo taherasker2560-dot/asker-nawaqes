@@ -693,6 +693,12 @@
 
   // ------------------------------------------------------------------ اعدادات فلاى
   const HOURS = (h) => (h === 0 ? '12 بالليل' : h < 12 ? h + ' الصبح' : '12 الضهر');
+  // «نهاية الشغل»: الساعة من نص ليل يوم الصيدلية (26 = 2 الصبح اليوم اللي بعده)
+  const CLOCK = (h) => { const c = h % 24; return (c === 0 ? '12 بالليل' : c < 12 ? c + ' الصبح' : c === 12 ? '12 الضهر' : c < 18 ? (c - 12) + ' العصر' : (c - 12) + ' بالليل') + (h >= 24 ? ' (اليوم اللي بعده)' : ''); };
+  const endOpts = (start, end) => '<option value="">24 ساعة: لحد ' + HOURS(start) + ' (اليوم اللي بعده)</option>' +
+    Array.from({ length: 23 }, (x, i) => start + 1 + i).map((h) => '<option value="' + h + '"' + (h === end ? ' selected' : '') + '>' + CLOCK(h) + '</option>').join('');
+  // «خيارات اللغة»: البلد والعملة (labels.js وcash.js بيقروا AgzaCurrency)
+  const CURRENCIES = [['EGP', 'مصر: جنيه / قرش'], ['SAR', 'السعودية: ريال / هللة'], ['AED', 'الإمارات: درهم / فلس']];
   const EVERY = [0, 1, 2, 3, 4, 6, 8, 12, 24];
   function backupState(s) {
     const p = s.backup_pending, d = s.backup_last;
@@ -702,6 +708,7 @@
   }
   const DEV_CASHIER = 'agza.device.cashier';   // «كاشير منفصل» للجهاز ده (sales.js بيقراه)
   function devCashier() { try { return localStorage.getItem(DEV_CASHIER) === '1'; } catch (e) { return false; } }
+  const noAsk = () => (window.AgzaNoAsk ? window.AgzaNoAsk.list() : []);
   function settings(u) {
     // الصفحات قايمة على الجنب بترتيب فارما فلاي: خيارات التشغيل، بيانات المنشأة، تابع، النسخ، الطباعة، اللغة (بتفتح على «بيانات المنشأة» زي الأول)
     const TABS = [['run', 'خيارات التشغيل'], ['main', 'بيانات المنشأة'], ['more', 'تابع بيانات المنشأة'], ['backup', 'خيارات النسخ الاحتياطية'], ['print', 'خيارات الطباعة'], ['lang', 'خيارات اللغة']];
@@ -722,8 +729,9 @@
           '<div class="fl-row">' + box('تليفون 1', 'tel', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + box('تليفون 2', 'tel2', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + '</div></div>' +
         '<div class="fl-pane" data-pane="more" hidden><div class="fl-row"><label class="sa-f"><span>بداية الشغل</span><select data-f="day_starts_at"' + off() + '>' +
             Array.from({ length: 13 }, (x, h) => '<option value="' + h + '"' + (h === s.day_starts_at ? ' selected' : '') + '>' + HOURS(h) + '</option>').join('') + '</select></label>' +
-          '<label class="sa-f"><span>نهاية الشغل</span><output data-end>' + HOURS(s.day_starts_at) + ' (اليوم اللي بعده)</output></label></div>' +
-          '<p class="ag-muted">يوم الصيدلية بيبدأ وبيخلص في الساعة دي: البيعة بعد نص الليل وقبلها بتتحسب على اليوم اللي قبله في التقارير والتقفيلة.</p>' +
+          '<label class="sa-f"><span>نهاية الشغل</span><select data-f="day_ends_at" data-end' + off() + '>' + endOpts(s.day_starts_at, s.day_ends_at) + '</select></label></div>' +
+          '<p class="ag-muted">يوم الصيدلية بيبدأ في «بداية الشغل»: البيعة بعد نص الليل وقبلها بتتحسب على اليوم اللي قبله في التقارير والتقفيلة. ' +
+          'لو اخترت «نهاية الشغل»: بعدها أجزا بيعمل نسخة احتياطية لوحده مرة في اليوم.</p>' +
           box('اسم الكاشير', 'cashier_name', 'type="text" dir="auto" maxlength="40"') + '</div>' +
         '<div class="fl-pane" data-pane="backup" hidden><p class="tl-sub">أماكن النسخ (من مكان لـ 3، أول مكان هو الأساسى)</p>' +
           dirs.map((d, i) => '<label class="sa-f"><span>المكان ' + (i + 1) + '</span><input data-dir="' + i + '" type="text" dir="ltr" autocomplete="off" maxlength="200" placeholder="' + (i ? '' : 'D:\\AgzaBackups') + '" value="' + val(d) + '"' + off() + '></label>').join('') +
@@ -756,9 +764,14 @@
           '<p class="ag-muted">من 4 لـ 32. بيمشي على كلمات السر الجديدة بس (المستخدم الجديد، وتغيير كلمة السر)، واللي اتعملت قبل كده زي ما هي.</p>' +
           // SeparateCashier في فارما فلاي: اعداد للجهاز نفسه (مش للصيدلية كلها)، فبيتحفظ على الجهاز ده
           '<p class="tl-sub">الجهاز ده</p><label class="fl-check"><input type="checkbox" data-dev="cashier"' + (devCashier() ? ' checked' : '') + off() + '> كاشير منفصل</label>' +
+          // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm): الرسايل اللي اتقفلت على الجهاز ده ترجع
+          '<div class="fl-row fl-noask"><p class="ag-muted">رسايل اخترت فيها «عدم اظهار هذه الرسالة مرة اخرى»: <b data-noask>' + noAsk().length + '</b></p>' +
+            '<button type="button" class="it-btn it-soft" data-act="noask"' + (noAsk().length ? '' : ' disabled') + '>رجّعها تظهر</button></div>' +
           '<p class="ag-muted">«نقدية» من شاشة البيع على الجهاز ده بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة، والكاشير بيستلم من «مبيعات ← مبيعات نقدية لم تسدد» بالاسكانر على البون. الإعداد للجهاز ده بس.</p>' +
           '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
-        '<div class="fl-pane" data-pane="lang" hidden><p class="ag-muted">أجزا بالعربي، والبلد مصر (الجنيه، وتوقيت القاهرة).</p></div>' +
+        '<div class="fl-pane" data-pane="lang" hidden><label class="sa-f"><span>البلد والعملة</span><select data-f="currency"' + off() + '>' +
+            CURRENCIES.map((c) => '<option value="' + c[0] + '"' + (c[0] === (s.currency || 'EGP') ? ' selected' : '') + '>' + c[1] + '</option>').join('') + '</select></label>' +
+          '<p class="ag-muted">العملة بتبان في «فقط … لا غير» على الشيكات، وفي فئات «شاشة عد النقدية». أجزا بالعربي، والمواعيد بتوقيت القاهرة.</p></div>' +
         // «خيارات الطباعة» زي فارما فلاي: الإيصال بعد الحفظ، عدد النسخ، «كيفية طباعة فاتورة / ايصال المبيعات»، وسطور الإيصال
         '<div class="fl-pane" data-pane="print" hidden><p class="tl-sub">ايصال المبيعات</p>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_cash"' + (s.receipt_after_cash ? ' checked' : '') + off() + '> طباعة ايصال المبيعات النقدية بعد الحفظ</label>' +
@@ -785,6 +798,7 @@
       const p = {};
       $q('.fl-panes').querySelectorAll('[data-f]').forEach((x) => { p[x.getAttribute('data-f')] = x.value.trim(); });
       p.day_starts_at = Number(p.day_starts_at);
+      p.day_ends_at = p.day_ends_at === '' ? null : Number(p.day_ends_at);
       p.backup_every_hours = Number(p.backup_every_hours);
       p.backup_keep = Number(ascii(p.backup_keep)) || 8;
       p.backup_idle_minutes = Math.min(600, Math.max(0, Math.round(Number(ascii(p.backup_idle_minutes)) || 0)));
@@ -826,14 +840,20 @@
     my.home = () => {};
     my.click = (e) => {
       const b = e.target.closest('[data-act]');
-      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') u.closeWindow(); else if (a === 'save') save(); return; }
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') u.closeWindow(); else if (a === 'save') save();
+        else if (a === 'noask') { if (window.AgzaNoAsk) window.AgzaNoAsk.clear(); $q('[data-noask]').textContent = '0'; b.disabled = true; say('الرسايل هترجع تظهر', 'ag-ok'); }
+        return;
+      }
       const t = e.target.closest('[data-st]');
       if (t) show(t.getAttribute('data-st'), true);
     };
     $q('.fl').addEventListener('change', (e) => {
       if (e.target.getAttribute('data-f') !== 'day_starts_at') return;
-      const o = $q('[data-end]');
-      if (o) o.textContent = HOURS(Number(e.target.value)) + ' (اليوم اللي بعده)';
+      // «نهاية الشغل» بتتعاد من البداية الجديدة: نفس الساعة لو لسه في الـ24 ساعة، وإلا «24 ساعة»
+      const o = $q('[data-end]'), st0 = Number(e.target.value), old = o && o.value !== '' ? Number(o.value) : null;
+      if (o) o.innerHTML = endOpts(st0, old !== null && old > st0 && old - st0 < 24 ? old : null);
     });
     my.keys = (e) => {
       if (e.key === 'F10') { save(); return true; }

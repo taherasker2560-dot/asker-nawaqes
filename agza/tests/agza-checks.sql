@@ -4404,3 +4404,32 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.reques
                                        has_function_privilege('authenticated', 'ph.staff_keep_supervisor()', 'execute'),
                                        has_function_privilege('authenticated', 'ph.request_restore(text, text)', 'execute'))), 'f / f / t', 'الصلاحيات');
 rollback;
+
+-- الدفعة 122: «نهاية الشغل» (txtCloseHour) ونسخة بعد القفل، و«خيارات اللغة» (العملة)
+begin;
+delete from ph.refresh_requests where kind = 'backup';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(concat_ws(' / ', coalesce(ph.settings_get() ->> 'day_ends_at', '-'), ph.settings_get() ->> 'currency'), '- / EGP', 'من الأول: 24 ساعة وجنيه');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 31}')$$, 'عدد ساعات العمل تعدت 24 ساعة يجب انقاصها', '25 ساعة لأ (نص فارما فلاي)');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 5}')$$, 'لازم تبقى بعد «بداية الشغل»', 'النهاية قبل البداية لأ');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_ends_at": "x"}')$$, 'ساعة بس', 'ساعة بس');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 23}') ->> 'day_ends_at', '23', '11 بالليل');
+select tst.eq(ph.save_settings((ph.settings_get() - 'day_ends_at') || '{"day_starts_at": 8}') ->> 'day_ends_at', '23', 'تغيير البداية من غير النهاية: النهاية زي ما هي');
+select tst.fails($$select ph.save_settings((ph.settings_get() - 'day_ends_at') || '{"day_starts_at": 0, "day_ends_at": 26}')$$, 'تعدت 24 ساعة', 'من 12 بالليل لـ 2 الصبح اللي بعده = 26 ساعة لأ');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 26}') ->> 'day_ends_at', '26', '2 الصبح اليوم اللي بعده');
+select tst.eq(coalesce(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": null}') ->> 'day_ends_at', '-'), '-', 'فاضي = 24 ساعة');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 23, "currency": "SAR"}') ->> 'currency', 'SAR', 'ريال سعودي');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"currency": "USD"}')$$, 'العملة مش معروفة', 'عملة مش في القايمة');
+select tst.fails($$select ph.close_backup_due()$$, 'permission denied', 'نسخة القفل للجهاز بس');
+reset role;
+-- البيع لحد 11 بالليل: قبلها مفيش نسخة، وبعدها نسخة واحدة (ولحد بداية اليوم الجديد مفيش تاني)
+select tst.eq(ph.close_backup_due('2026-12-10 22:00+02'), false, 'قبل نهاية الشغل: لأ');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup'), 0::bigint, 'ومفيش طلب');
+select tst.eq(ph.close_backup_due('2026-12-10 23:30+02'), true, 'بعد نهاية الشغل: نسخة');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup' and done_at is null), 1::bigint, 'طلب نسخة للجهاز');
+select tst.eq(ph.close_backup_due('2026-12-11 01:00+02'), false, 'بعد نص الليل (لسه نفس اليوم): مفيش تاني');
+update ph.settings set day_ends_at = null where id = 1;
+delete from ph.refresh_requests where kind = 'backup';
+select tst.eq(ph.close_backup_due('2026-12-10 23:30+02'), false, 'من غير «نهاية الشغل»: مفيش نسخة قفل');
+rollback;
