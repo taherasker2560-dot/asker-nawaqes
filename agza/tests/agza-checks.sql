@@ -3554,3 +3554,66 @@ select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) f
               'rpc/card_set_active={creditcards,hdcards,cashcards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards}',
               'من «كروت العملاء ← نقدا»');
 rollback;
+
+-- الدفعة 111: «عملاء تابعون» زي فارما فلاي (MayHaveSub، SubCustomers، «رقم / اسم الموظف» في «مبيعات آجلة»، «اسم المشترك» في التصفية)
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price) values (11101, 'SUB CUST TAB', 1, 40);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11101, 'packs', 10, 'unit_cost', 20)));
+select set_config('tst.sc', ph.save_customer('{"name": "شركة تجربة", "subs": true}') ->> 'id', false);
+select set_config('tst.sd', ph.save_customer('{"name": "عميل آجل عادي"}') ->> 'id', false);
+select tst.eq((select concat_ws(' ', has_subs, is_credit) from ph.customers where id = current_setting('tst.sc')::bigint), 't t', '«تطبيق أعضاء تابعون» اتعلّم');
+select tst.eq((select concat_ws(' ', c ->> 'has_subs', c ->> 'subs_n') from ph.customer_card(current_setting('tst.sc')::bigint) c), 'true 0', 'الكارت بيرجّع العلامة وعدد الموظفين');
+select tst.eq((select has_subs from ph.v_customer_pick where id = current_setting('tst.sc')::bigint), true, 'شباك «مبيعات آجلة» بيعرف');
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.sc')::bigint, 'name', 'شركة تجربة'));
+select tst.eq((select has_subs from ph.customers where id = current_setting('tst.sc')::bigint), true, 'من غير "subs" العلامة زي ما هي');
+-- «عملاء تابعون»: رقم العامل واسمه
+select ph.save_customer_sub(jsonb_build_object('customer_id', current_setting('tst.sc')::bigint, 'no', '101', 'name', 'موظف تجربة أول'));
+select tst.fails(format($$select ph.save_customer_sub('{"customer_id": %s, "no": "101", "name": "موظف تاني"}')$$, current_setting('tst.sc')),
+                 'رقم الموظف 101 متسجل لـ «موظف تجربة أول»', 'نفس الرقم لموظفين');
+select tst.fails(format($$select ph.save_customer_sub('{"customer_id": %s, "no": "109", "name": " "}')$$, current_setting('tst.sc')), 'اكتب اسم الموظف', 'الاسم لازم');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.s2', ph.save_customer_sub(jsonb_build_object('customer_id', current_setting('tst.sc')::bigint, 'no', '102', 'name', 'موظف تجربة تاني')) ->> 'id', false);
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.save_customer_sub('{"customer_id": %s, "name": "موظف الكاشير"}')$$, current_setting('tst.sc')), '', 'الكاشير مايضيفش موظفين');
+-- بيعة آجلة بالرقم بس: الاسم من القايمة، وموظف جديد بيتسجل في القايمة لوحده
+select set_config('tst.q1', ph.post_sale(format('{"client_uuid": "11111111-0000-0000-0000-000000000001", "customer_id": %s, "sub_no": " 101 ",
+  "lines": [{"item_id": 11101, "packs": 1}]}', current_setting('tst.sc'))::jsonb)::text, false);
+select tst.eq(concat_ws(' ', current_setting('tst.q1')::jsonb ->> 'sub_no', current_setting('tst.q1')::jsonb ->> 'sub_name', current_setting('tst.q1')::jsonb ->> 'on_credit'),
+              '101 موظف تجربة أول 40.00', 'الرقم جاب الاسم، والفاتورة آجل');
+select ph.post_sale(format('{"client_uuid": "11111111-0000-0000-0000-000000000002", "customer_id": %s, "sub_no": "103", "sub_name": "موظف جديد",
+  "lines": [{"item_id": 11101, "packs": 2}]}', current_setting('tst.sc'))::jsonb);
+select ph.post_sale(format('{"client_uuid": "11111111-0000-0000-0000-000000000003", "customer_id": %s, "sub_name": "موظف حر",
+  "lines": [{"item_id": 11101, "packs": 1}]}', current_setting('tst.sd'))::jsonb);
+select tst.fails($$select ph.post_sale('{"client_uuid": "11111111-0000-0000-0000-000000000004", "sub_no": "5", "lines": [{"item_id": 11101, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 40}]}')$$, 'رقم واسم الموظف بيتكتبوا مع عميل آجل', 'الموظف من غير عميل');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11111111-0000-0000-0000-000000000005", "customer_id": %s, "sub_name": "%s",
+  "lines": [{"item_id": 11101, "packs": 1}]}')$$, current_setting('tst.sc'), repeat('x', 61)), 'اسم الموظف: 60 حرف بالكتير', 'الاسم طويل');
+select tst.eq((select string_agg(concat_ws(':', ext_no, name), ' ' order by ext_no) from ph.customer_subs where customer_id = current_setting('tst.sc')::bigint),
+              '101:موظف تجربة أول 102:موظف تجربة تاني 103:موظف جديد', 'الموظف الجديد اتسجل في قايمة الشركة');
+select tst.eq((select count(*)::int from ph.customer_subs where customer_id = current_setting('tst.sd')::bigint), 0, 'العميل من غير «تطبيق أعضاء تابعون»: مفيش تسجيل');
+select tst.fails(format($$update ph.sale_subs set sub_name = 'تاني' where sale_id = %s$$, current_setting('tst.q1')::jsonb ->> 'sale_id'), '', 'موظف الفاتورة مايتعدّلش');
+-- القايمة: مبيعات كل موظف (الكاشير من غير مبالغ)، والمكتوبين على الفواتير ومش في القايمة
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'no', x ->> 'sales_n', x ->> 'total'), ' | ' order by x ->> 'no')
+               from jsonb_array_elements(ph.customer_subs_list(current_setting('tst.sc')::bigint) -> 'rows') x), '101 1 | 102 0 | 103 1', 'الكاشير بيشوف الأسماء والعدد بس');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'no', x ->> 'name', x ->> 'sales_n', x ->> 'total', x ->> 'last_at' is not null), ' | ' order by x ->> 'no')
+               from jsonb_array_elements(ph.customer_subs_list(current_setting('tst.sc')::bigint) -> 'rows') x),
+              '101 موظف تجربة أول 1 40.00 t | 102 موظف تجربة تاني 0 0 f | 103 موظف جديد 1 80.00 t', '«عملاء تابعون»: مبيعات كل موظف');
+select tst.eq((select concat_ws(' ', x ->> 'id' is null, x ->> 'name', x ->> 'sales_n')
+               from jsonb_array_elements(ph.customer_subs_list(current_setting('tst.sd')::bigint) -> 'rows') x), 't موظف حر 1', 'موظف مكتوب على الفاتورة ومش في القايمة');
+select ph.save_customer_sub(jsonb_build_object('id', current_setting('tst.s2')::bigint, 'active', false));
+select tst.eq((select concat_ws(' ', x ->> 'name', x ->> 'active') from jsonb_array_elements(ph.customer_subs_list(current_setting('tst.sc')::bigint) -> 'rows') x
+                where x ->> 'no' = '102'), 'موظف تجربة تاني false', 'الحذف = محذوف ويرجع');
+select tst.eq((select concat_ws(' ', c ->> 'has_subs', c ->> 'subs_n') from ph.customer_card(current_setting('tst.sc')::bigint) c), 'true 2', 'العدد من غير المحذوف');
+-- «تصفية مبيعات أجلة»: «اسم المشترك»، و«متابعة المبيعات»: الموظف على الفاتورة
+select tst.eq((select string_agg(coalesce(x ->> 'sub', '-'), ' | ' order by (x ->> 'doc_id')::bigint)
+               from jsonb_array_elements(ph.customer_unsettled(current_setting('tst.sc')::bigint) -> 'rows') x), 'موظف تجربة أول · 101 | موظف جديد · 103', '«اسم المشترك»');
+select tst.eq((select concat_ws(' ', d ->> 'sub_no', d ->> 'sub_name') from ph.sale_follow_detail('sale', (current_setting('tst.q1')::jsonb ->> 'sale_id')::bigint) d),
+              '101 موظف تجربة أول', 'تفاصيل الفاتورة فيها الموظف');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/customer_subs_list', 'rpc/save_customer_sub')),
+              'rpc/customer_subs_list={creditcards,sales} rpc/save_customer_sub={creditcards}', 'من «كروت العملاء ← آجلون» وشاشة البيع');
+rollback;

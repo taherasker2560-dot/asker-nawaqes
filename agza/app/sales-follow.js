@@ -304,7 +304,7 @@
     var got = (d.collections || []).reduce(function (s, x) { return s + cents(x.amount); }, 0);
     var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : part ? 'partial' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines, open_name: d.open_name || '',
       gross: gross, disc: ret ? Math.max(0, gross - cents(d.total)) : cents(d.discount), total: cents(d.total),
-      paid: ret ? 0 : cents(d.paid) + got, change: 0, cust: d.customer ? { name: d.customer } : null };
+      paid: ret ? 0 : cents(d.paid) + got, change: 0, cust: d.customer ? { name: d.customer, sub: [d.sub_name, d.sub_no].filter(Boolean).join(' · ') } : null };
     ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then(function (info) {
       if (info) window.AgzaReceipt.print(rc, info); else msg('بيانات الإيصال مش موجودة', true);
     }).catch(fail);

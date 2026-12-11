@@ -95,6 +95,12 @@ insert into stage.sale_lines (doc_key, line_no, item_code, batch_key, qty_units,
 -- «تصفية مبيعات أجلة» و«توصيل طلبات» (ph.import_cash_extras): 1002 اتعلّم عليها «اتحصلت» في فارما فلاي، و1006 تذكرة توصيل طلبات
 update stage.sales set collected = true where doc_key = 'T1002';
 update stage.sales set sale_type = 3 where doc_key = 'T1006';
+-- «عملاء تابعون» (ph.import_customer_subs): C1 عليه «تطبيق أعضاء تابعون» وفي قايمته موظف واحد، و1002 عليها رقم واسم الموظف، و1006 اسم بس
+update stage.customers set has_subs = true where code = 'C1';
+insert into stage.customer_subs (customer_code, ext_no, name) values ('C1', '501', ' موظف تجربة '), ('C9', '7', 'عميل مش موجود'), ('C1', null, ' ');
+update stage.sales set sub_no = '501', sub_name = 'موظف تجربة' where doc_key = 'T1002';
+update stage.sales set sub_name = ' موظف تاني ' where doc_key = 'T1006';
+update stage.sales set sub_name = 'مرتجع مالوش موظف' where doc_key = 'T1007';
 
 insert into stage.payments (doc_key, legacy_no, at, kind, party_code, amount) values
   ('PAY1', 'C-1', '2018-04-01 10:00', 'from_customer', 'C1', 60),
