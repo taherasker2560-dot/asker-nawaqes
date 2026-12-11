@@ -5,14 +5,17 @@
    سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
    بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. «جدول تعديل الكمية» (F2) زي فارما فلاي (frmCountUpdate): كمية لكل تاريخ صلاحية
    للصنف في المخزن + «إضافة تاريخ» + «حفظ و خروج» (بيكتب «الكمية بعد» والتواريخ، والحفظ من «تعديل الكمية»)؛ صاحب [X] (صلاحية رصيدها سالب) بيتعدل من هنا بس.
-   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: الأصناف الظاهرة بتواريخها للحقيبة (labels.js). للمالك والمدير.
-   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_months / count_negative / save_stock_count (months لكل سطر). */
+   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: الأصناف الظاهرة بتواريخها للحقيبة (labels.js). للمالك والمدير،
+   و«جرد مؤجل» زي فارما فلاي (اعدادات فلاى): الصيدلي والكاشير بيجردوا والكميات بتستنى موافقة المشرف («تعديل المخزون ← تعديلات تحتاج موافقة المشرف»).
+   الصنف اللي عليه تعديل مستني: «يوجد لهذا الصنف بعض عمليات تعديل الرصيد …» و«هل تود ازالة هذه التعديلات للبدء من جديد؟».
+   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_months / count_negative / save_stock_count (months لكل سطر)
+   / count_access (مؤجل؟ وكام تعديل مستني) / pending_count_clear. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   let ui = null;
-  let st = null;      // { step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, months {key: [{month, units}]}, off {key: true}, sel, edit, pops, busy, uuid, user }
+  let st = null;      // { deferred (جرد مؤجل: للموافقة), pending (كام تعديل مستني موافقة المشرف)، step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, months {key: [{month, units}]}, off {key: true}, sel, edit, pops, busy, uuid, user }
 
   const esc = (s) => ui.esc(s);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -63,7 +66,7 @@
         '<label class="cn-st"><input type="checkbox" id="cnOneStore"' + (st.store !== null ? ' checked' : '') + '> مخزن واحد ..</label>' +
         '<label class="cn-st"><span>اختيار مخزن</span><select id="cnStore"' + (st.store === null ? ' disabled' : '') + '><option value="0">—</option>' +
           (st.stores || []).map((s) => '<option value="' + s.id + '"' + (s.id === st.store ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label></div>' +
-        '<button type="button" class="it-btn it-soft" data-act="neg">طباعة قائمة بالأصناف ذات الأرصدة السالبة</button></div>', wizFoot());
+        '<button type="button" class="it-btn it-soft" data-act="neg">طباعة قائمة بالأصناف ذات الأرصدة السالبة</button>' + pendNote() + '</div>', wizFoot());
       const d = $q('#cnSince');
       d.addEventListener('change', () => { st.since = d.value || ''; });
       const all = $q('#cnAllStores'), one = $q('#cnOneStore'), sel = $q('#cnStore');
@@ -193,7 +196,7 @@
     const box = (part, v) => '<input class="aj-in cn-in" data-part="' + part + '" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الكمية بعد" value="' + esc(v) + '">';
     const ap = has ? packs(a, r.parts) : '', ar = has && r.parts > 1 ? rest(a, r.parts) : '';
     return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'on ' : '') + (r.x ? 'cn-x ' : '') + (has ? 'cn-done' : '') + '">' +
-      '<td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td>' +
+      '<td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + (r.pending ? ' <small class="cn-pend" dir="rtl" title="عليه تعديل جرد مستني موافقة المشرف">مستني موافقة</small>' : '') + '</td>' +
       '<td dir="ltr">' + packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td>' +
       '<td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' + money(value(r.units, r)) + '</td>' +
       '<td dir="ltr" class="cn-after">' + (ed ? box('p', st.edit.p != null ? st.edit.p : ap) : ap) + (has && st.months[k] && !ed ? '<span class="cn-mon" title="اتكتبت من «جدول تعديل الكمية»">•</span>' : '') + '</td>' +
@@ -218,7 +221,8 @@
       '<div class="sa-grid cn-grid" tabindex="0"><table><thead><tr>' + HEAD.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
         (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">مفيش أصناف</td></tr>') + '</tbody></table></div>' +
       '<p class="cn-last" dir="auto"></p><div class="cn-totals"></div>' +
-      '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>',
+      '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>' +
+      (st.deferred ? '<p class="cn-defer">جرد مؤجل: «تعديل الكمية» بيبعت الكميات لموافقة المشرف، والمخزون مابيتغيرش غير لما يوافق</p>' : ''),
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="months">جدول تعديل الكمية <small>F2</small></button>' +
         '<button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
         '<button type="button" class="it-btn" data-act="labels">طباعة لواصق</button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
@@ -259,6 +263,7 @@
   function startEdit(first) {
     const r = st.rows[st.sel];
     if (!r) return;
+    if (r.pending) { unlock(r, () => startEdit(first)); return; }
     if (r.x) { openMonths(); return; }   // صاحب [X] بيتعدل من «جدول تعديل الكمية» بس
     st.edit = { i: st.sel, part: 'p', p: first != null ? first : null, u: null };
     patch(st.sel);
@@ -320,7 +325,7 @@
     if (st.step === 4) focusGrid();
   }
   function ask(text, yes, no) {
-    const p = popup('تأكيد', '<p class="sa-qtext" dir="auto">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
+    const p = popup('تأكيد', '<p class="sa-qtext" dir="auto">' + esc(text).replace(/\n/g, '<br>') + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { close(p); yes(); };
     n.onclick = () => { close(p); if (no) no(); };
@@ -337,10 +342,10 @@
   function apply() {
     if (st.edit && !commitEdit(false)) return;
     const pick = st.rows.filter((r) => st.after[keyOf(r)] != null && !st.off[keyOf(r)]);
-    const ok = pick.filter((r) => !r.x || st.months[keyOf(r)]), xs = pick.length - ok.length;
-    if (!ok.length) { say(xs ? 'الأصناف اللي عليها [X]: اكتب كمياتها من «جدول تعديل الكمية» (F2)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
+    const ok = pick.filter((r) => (!r.x || st.months[keyOf(r)]) && !r.pending), xs = pick.filter((r) => r.x && !st.months[keyOf(r)]).length, held = pick.filter((r) => r.pending).length;
+    if (!ok.length) { say(held ? 'الأصناف دي عليها تعديلات لسه مستنية موافقة المشرف' : xs ? 'الأصناف اللي عليها [X]: اكتب كمياتها من «جدول تعديل الكمية» (F2)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
     const diff = ok.filter((r) => Math.abs(st.after[keyOf(r)] - Number(r.units)) >= 0.005).length;
-    ask('تعديل كميات ' + ok.length + ' صنف (' + diff + ' فيهم فرق)' + (xs ? '؟ و' + xs + ' صنف عليهم [X] مش هيتعدلوا' : '؟'), () => {
+    ask((st.deferred ? 'إرسال كميات ' + ok.length + ' صنف لموافقة المشرف (' : 'تعديل كميات ' + ok.length + ' صنف (') + diff + ' فيهم فرق)' + (xs ? '؟ و' + xs + ' صنف عليهم [X] مش هيتعدلوا' : '؟'), () => {
       if (st.busy) return;
       st.busy = true;
       say('بيتحفظ…');
@@ -360,6 +365,7 @@
         if (!mine()) return;
         const nos = (res.nos || []).join('، ');
         const msg = res.repeat ? 'الجرد ده كان متحفظ قبل كده' + (nos ? ' (' + nos + ')' : '')
+          : res.deferred ? 'اتبعت ' + res.pending + ' صنف لموافقة المشرف' + (res.same ? '، و' + res.same + ' مطابق اتسجل جرده' : '')
           : 'اتعدل: ' + res.counted + ' صنف اتجرد، ' + res.changed + ' فيهم فرق' + (nos ? ' (' + nos + ')' : '');
         loadSheet(st.range, msg, 'ag-ok');
       }).catch((e) => { st.busy = false; if (mine()) say('ماتحفظش: ' + e.message, 'ag-err'); });
@@ -372,6 +378,7 @@
     if (st.edit && !commitEdit(false)) return;
     const r = st.rows[st.sel];
     if (!r || st.busy) return;
+    if (r.pending) { unlock(r, openMonths); return; }
     const k = keyOf(r), parts = r.parts > 1 ? r.parts : 1;
     const p = popup('جدول تعديل الكمية', '<p class="cn-mhead"><b dir="ltr">' + esc(r.name) + '</b> <span class="ag-muted">' + esc(r.store) + '</span></p>' +
       '<div class="sa-list cn-mtab"><table><thead><tr><th>تاريخ الصلاحية</th><th>الكمية قبل</th><th>الكمية</th>' + (parts > 1 ? '<th>الاجزاء</th>' : '') + '<th></th></tr></thead>' +
@@ -496,6 +503,27 @@
       '</tbody></table>';
     printEl(s);
   }
+  // «جرد مؤجل» زي فارما فلاي: الصنف اللي عليه تعديل لسه مستني موافقة المشرف. «نعم» = التعديلات دي بتتشال ويبدأ من جديد
+  function unlock(r, then) {
+    ask('يوجد لهذا الصنف بعض عمليات تعديل الرصيد لم يتم الموافقة عليها بعد\nهل تود ازالة هذه التعديلات للبدء من جديد؟', () => {
+      if (st.busy) return;
+      st.busy = true;
+      rpc('pending_count_clear', { p_item: r.item_id, p_store: r.location_id }).then(() => {
+        st.busy = false;
+        r.pending = false;
+        if (!mine()) return;
+        patch(st.sel);
+        say('اتشالت التعديلات اللي كانت مستنية على «' + r.name + '»', 'ag-ok');
+        then();
+      }).catch((e) => { st.busy = false; fail(e); });
+    });
+  }
+  // Step 0: المؤجل بيعرف إن جرده هيستنى، والمالك/المشرف بيعرف إن فيه تعديلات مستنياه (وزرار يفتحها)
+  function pendNote() {
+    if (st.deferred) return '<p class="cn-defer">جرد مؤجل: الكميات اللي هتكتبها هتستنى موافقة المشرف قبل ما المخزون يتغير</p>';
+    if (!st.pending) return '';
+    return '<p class="cn-defer">فيه ' + st.pending + ' تعديل جرد مستني موافقتك <button type="button" class="it-btn it-soft" data-act="pending">تعديلات تحتاج موافقة المشرف</button></p>';
+  }
   // «طباعة قائمة بالأصناف ذات الأرصدة السالبة»
   function negatives() {
     // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة» بسعر البيع والصلاحية والفئة والمخزن
@@ -536,10 +564,27 @@
     ui = u;
     st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, months: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
       uuid: uuid(), user: (u.session && u.session.username) || '', range: null };
-    if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'stockcount-denied');
+    const denied = (on) => u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش' +
+      (on === false ? '، إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل» (الجرد بيستنى موافقة المشرف).' : '.') + '</p></div>', 'stockcount-denied');
+    if (/^(owner|manager)$/.test(role())) {
+      start(u);
+      // فيه تعديلات جرد مستنية موافقته؟ سطر في Step 0 بزرار يفتحها
+      rpc('count_access').then((a) => {
+        st.pending = (a && a.pending) || 0;
+        const box = mine() && st.step === 0 && st.pending ? $q('.cn-box') : null;
+        if (box && !box.querySelector('.cn-defer')) box.insertAdjacentHTML('beforeend', pendNote());
+      }).catch(() => { /* دفتر قديم: من غير السطر */ });
       return;
     }
+    // «جرد مؤجل» (اعدادات فلاى): الصيدلي والكاشير بيجردوا، والجرد بيستنى موافقة المشرف
+    if (!/^(pharmacist|cashier)$/.test(role())) { denied(); return; }
+    u.openWindow('جرد المخزون', '<p class="sc-empty">…</p>', 'stockcount');
+    rpc('count_access').then((a) => {
+      if (!mine()) return;
+      if (a && a.mode === 'deferred') { st.deferred = true; start(u); } else denied(!!(a && a.deferred_on));
+    }).catch(() => { if (mine()) denied(); });
+  }
+  function start(u) {
     u.openWindow('جرد المخزون', '', 'stockcount');
     const body = u.body();
     body.addEventListener('click', (e) => {
@@ -549,6 +594,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'neg') negatives();
         else if (a === 'apply') apply(); else if (a === 'print') printSheet(); else if (a === 'labels') labels(); else if (a === 'months') openMonths();
+        else if (a === 'pending') { window.AgzaPendingOpen = true; if (!ui.go('adjust')) { window.AgzaPendingOpen = false; say('«تعديل المخزون» مش من القوايم بتاعتك', 'ag-err'); } }
         else if (a === 'cal') { const d = $q('#cnSince'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch (er) { /* مش مدعوم */ } } }
         return;
       }

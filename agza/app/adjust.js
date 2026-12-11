@@ -3,7 +3,9 @@
    من اللي عليه رصيد ← الكمية ← الأجزاء ← في الإضافة الصلاحية MMYYYY. فوق: اسم الصنف، الكمية، له تاريخ، الاجزاء.
    «خروج» (أو Esc) ← «حفظ هذه التعديلات على المخزون؟» ← «لا» ← «الغاء المدخلات وعدم حفظها؟». السطور بتفضل لو الشباك اتقفل (localStorage).
    فوق كمان «المخزن» زي فارما فلاي: «المخزن الافتراضى - …» وزرار «..» يختار مخزن تاني (لما مفيش سطور ماتحفظتش).
-   «تعديلات تحتاج موافقة المشرف» والملصقات: لسه. للمالك والمدير. الدفتر: ph.store_list / ph.adjust_item(q, p_store) / ph.save_stock_adjust (location_id). */
+   «تعديلات تحتاج موافقة المشرف» زي فارما فلاي (PendingItemsWork «تعديلات للأصناف تحتاج لموافقة مشرف»): جرد الصيدلي والكاشير لما «جرد مؤجل»
+   مفتوح، بمربعات + الكل / لا شئ / حذف / حفظ / خروج؛ «حفظ» بيحط المعدود + اللي اتحرك بعد الجرد. للمالك والمدير.
+   الدفتر: ph.store_list / ph.adjust_item(q, p_store) / ph.save_stock_adjust (location_id) / count_access / pending_counts_list / pending_count_approve / pending_count_delete. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -64,7 +66,7 @@
         '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
       '<p id="ajMsg" class="sa-msg" role="status"></p>' +
-      '<div class="it-bottom"><button type="button" class="it-btn it-soft" disabled>تعديلات تحتاج موافقة المشرف <small>لسه</small></button><span class="it-sp"></span>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-soft" data-act="pending">تعديلات تحتاج موافقة المشرف <small class="aj-pn" data-i="pn"></small></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn" data-act="new">جديد</button>' +
         '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="exit">خروج</button></div>' +
@@ -348,6 +350,111 @@
     reset('');
   }
 
+  // ------------------------------------------------------------------ «تعديلات تحتاج موافقة المشرف» (جرد مؤجل)
+  const qty = (u, parts) => (parts > 1 ? stock(Number(u), parts) : String(Math.round(Number(u) * 100) / 100));
+  // عدد التعديلات المستنية جنب اسم الزرار
+  function pendingBadge(n) {
+    const set = (k) => { const e = $q('[data-i="pn"]'); if (e) e.textContent = k ? '(' + k + ')' : ''; };
+    if (n != null) { set(n); return; }
+    rpc('count_access').then((a) => { if (mine()) set((a && a.pending) || 0); }).catch(() => { /* دفتر قديم */ });
+  }
+  function openPending() {
+    if (st.busy || st.pops.length) return;
+    st.busy = true;
+    say('');
+    rpc('pending_counts_list').then((list) => {
+      st.busy = false;
+      if (!mine()) return;
+      pendingBadge((list || []).length);
+      if (!(list || []).length) { say('لا توجد اصناف تحتاج الى موافقة مشرف'); home(); return; }   // نص فارما فلاي
+      pendingPop(list);
+    }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say(e.message, 'ag-err'); home(); } });
+  }
+  // زي PendingItemsWork في فارما فلاي: مربع لكل تعديل + «الكل» / «لا شئ» / «حذف» / «حفظ» / «خروج». «هتبقى» = المعدود + اللي اتحرك بعد الجرد
+  function pendingPop(list) {
+    const p = popup('pending', 'تعديلات للأصناف تحتاج لموافقة مشرف', '<div class="sa-grid aj-pn-grid"><table><thead><tr><th>☐</th><th>المخزن</th><th>العملية</th><th>الكود</th>' +
+      '<th>اسم الصنف</th><th>الكمية قبل</th><th>الكمية بعد</th><th>الفرق</th><th>الرصيد دلوقتي</th><th>هتبقى</th><th>بواسطة</th><th>الوقت</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="ag-muted aj-pn-note">«الكمية قبل» = رصيد السيستم ساعة الجرد. «هتبقى» = اللي اتعدّ + اللي اتباع أو اتشرا من بعده، فالبيع اللي حصل قبل الموافقة مابيضيعش.</p>' +
+      '<p class="sa-msg aj-pn-msg" role="status"></p><p class="sa-err ag-err" role="alert"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-all>الكل</button><button type="button" class="it-btn it-soft" data-none>لا شئ</button>' +
+      '<button type="button" class="it-btn it-soft" data-del>حذف <kbd>Del</kbd></button><button type="button" class="it-btn" data-ok>حفظ <kbd>F10</kbd></button>' +
+      '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+    p.shade.querySelector('.sa-pop').classList.add('aj-pnpop');
+    let rows = list, at = 0, on = {};
+    const err = (t) => { p.q('.sa-err').textContent = t || ''; if (t) p.q('.aj-pn-msg').textContent = ''; };
+    const note = (t) => { const m = p.q('.aj-pn-msg'); m.textContent = t || ''; m.className = 'sa-msg aj-pn-msg' + (t ? ' ag-ok' : ''); };
+    const draw = () => {
+      p.q('tbody').innerHTML = rows.map((r, i) => {
+        const d = Number(r.units) - Number(r.before), moved = !r.stale && Number(r.now) !== Number(r.before);
+        return '<tr data-r="' + i + '" class="' + (i === at ? 'on ' : '') + (r.stale ? 'aj-pn-bad' : moved ? 'aj-pn-chg' : '') + '">' +
+          '<td><input type="checkbox" data-pick aria-label="اختيار"' + (on[r.id] ? ' checked' : '') + '></td>' +
+          '<td dir="auto">' + esc(r.store) + '</td><td dir="auto">' + esc(r.op) + (r.months ? ' <small>(بالتواريخ)</small>' : '') + '</td><td dir="ltr">' + r.item_id + '</td>' +
+          '<td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td dir="ltr">' + qty(r.before, r.parts) + '</td><td dir="ltr">' + qty(r.units, r.parts) + '</td>' +
+          '<td dir="ltr">' + (d > 0 ? '+' : d < 0 ? '-' : '') + qty(Math.abs(d), r.parts) + '</td><td dir="ltr">' + qty(r.now, r.parts) + '</td>' +
+          '<td dir="ltr">' + (r.stale ? '<span title="الرصيد اتغير من وقت الجرد بالتواريخ: امسحه واجرده تاني">اتغير</span>' : '<b>' + qty(r.apply, r.parts) + '</b>') + '</td>' +
+          '<td dir="auto">' + esc(r.by || '') + '</td><td dir="ltr">' + esc(r.at || '') + '</td></tr>';
+      }).join('');
+      const tr = p.q('tr.on');
+      if (tr) tr.scrollIntoView({ block: 'nearest' });
+    };
+    const picked = () => rows.filter((r) => on[r.id]);
+    const toggle = (i) => { const r = rows[i]; if (!r) return; on[r.id] = !on[r.id]; at = i; err(''); draw(); };
+    const every = (v) => { on = {}; if (v) rows.forEach((r) => { on[r.id] = true; }); err(''); draw(); };
+    // بعد الحفظ أو الحذف: القايمة من الدفتر تاني (والشباك بيتقفل لو فضيت)
+    const reload = (msg) => rpc('pending_counts_list').then((l) => {
+      if (st.pops.indexOf(p) < 0) return;
+      rows = l || []; on = {}; at = Math.min(at, Math.max(0, rows.length - 1));
+      pendingBadge(rows.length);
+      if (!rows.length) { close(p); say(msg + ' — لا توجد اصناف تحتاج الى موافقة مشرف', 'ag-ok'); return; }
+      draw(); err(''); note(msg);
+    }).catch((e) => { if (st.pops.indexOf(p) >= 0) err(e.message); });
+    const save = () => {
+      const pick = picked();
+      if (!pick.length) { err('لم يتم اختيار اى صنف'); return; }
+      const bad = pick.filter((r) => r.stale)[0];
+      if (bad) { err('«' + bad.name + '» رصيده اتغير من وقت الجرد: التعديل بالتواريخ مايتوافقش عليه، امسحه واجرده تاني'); return; }
+      ask('موافقة على تعديل ' + pick.length + ' صنف؟ المخزون هيتعدل دلوقتي', () => {
+        if (st.busy) return;
+        st.busy = true;
+        rpc('pending_count_approve', { p: { ids: pick.map((r) => r.id), client_uuid: uuid() } }).then((r) => {
+          st.busy = false;
+          reload('اتعدل ' + (r.approved || pick.length) + ' صنف' + ((r.nos || []).length ? ' (' + r.nos.join('، ') + ')' : ''));
+        }).catch((e) => { st.busy = false; if (st.pops.indexOf(p) >= 0) err(e.message); });
+      }, null, true);
+    };
+    const del = () => {
+      const pick = picked();
+      if (!pick.length) { err('لم يتم اختيار اى صنف'); return; }
+      ask('متأكد من حذف هذه العملية؟', () => {
+        if (st.busy) return;
+        st.busy = true;
+        rpc('pending_count_delete', { p_ids: pick.map((r) => r.id) }).then((r) => {
+          st.busy = false;
+          reload('اتشال ' + r.deleted + ' تعديل من غير ما المخزون يتغير');
+        }).catch((e) => { st.busy = false; if (st.pops.indexOf(p) >= 0) err(e.message); });
+      });
+    };
+    p.shade.addEventListener('click', (e) => {
+      if (e.target.closest('[data-all]')) every(true); else if (e.target.closest('[data-none]')) every(false);
+      else if (e.target.closest('[data-del]')) del(); else if (e.target.closest('[data-ok]')) save();
+      else {
+        const tr = e.target.closest('tr[data-r]');
+        if (!tr) return;
+        const i = Number(tr.getAttribute('data-r'));
+        if (e.target.closest('[data-pick]')) toggle(i); else { at = i; draw(); }
+      }
+    });
+    p.key = (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
+      if (e.key === 'Home' || e.key === 'End') { at = e.key === 'Home' ? 0 : rows.length - 1; draw(); return true; }
+      if (e.key === ' ' || e.key === 'Enter') { toggle(at); return true; }
+      if (e.key === 'F10') { save(); return true; }
+      if (e.key === 'Delete') { del(); return true; }
+      return false;
+    };
+    draw();
+  }
+
   // ------------------------------------------------------------------ الفتح والكيبورد
   function open(u) {
     ui = u;
@@ -362,7 +469,7 @@
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-shade')) return;
       const b = e.target.closest('[data-act]');
-      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') exit(); else if (a === 'new') fresh(); else if (a === 'store') chooseStore(); else removeLine(); return; }
+      if (b) { const a = b.getAttribute('data-act'); if (a === 'exit') exit(); else if (a === 'new') fresh(); else if (a === 'store') chooseStore(); else if (a === 'pending') openPending(); else removeLine(); return; }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }
@@ -376,6 +483,9 @@
       if (st.draft.store && !st.stores.some((s) => s.id === st.draft.store)) { st.draft.store = null; keep(); }
       if (mine()) showStore();
     }).catch(() => { /* المخزن الافتراضي */ });
+    pendingBadge();
+    // من «جرد المخزون»: «فيه … تعديل جرد مستني موافقتك» ← الشاشة دي على القايمة على طول
+    if (window.AgzaPendingOpen) { window.AgzaPendingOpen = false; openPending(); }
   }
   window.AgzaScreens.adjust = open;
 

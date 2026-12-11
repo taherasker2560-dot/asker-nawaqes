@@ -375,6 +375,8 @@ function fakeBooks(){
     assert.equal(await page.inputValue('[data-f="drawer_keep"]'),'0');
     await page.fill('[data-f="drawer_keep"]','كتير');await page.click('[data-act="save"]');await msg('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون');
     await page.fill('[data-f="drawer_keep"]','١٠٠');
+    // «جرد مؤجل» (DefferedCountInventory في فارما فلاي): مقفول من الأول
+    assert.equal(await page.isChecked('[data-c="deferred_count"]'),false);await page.check('[data-c="deferred_count"]');
     await shot('agza-settings-run-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
@@ -396,6 +398,7 @@ function fakeBooks(){
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
+    assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها

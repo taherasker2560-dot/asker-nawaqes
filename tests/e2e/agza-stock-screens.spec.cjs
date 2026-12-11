@@ -2,7 +2,8 @@
 // التحويل: «جديد» ← من ← الى (من غير الأول)، الكود ← اختيار الصلاحية ← عبوة ← وحدة، أكتر من الموجود، المحجوز في سطور فوق، M ملاحظة، Del،
 // «خيارات» (فاتورة مشتريات / صلاحية قبل تاريخ)، السطور بتفضل بعد قفل الشباك، الحفظ والطباعة، «خروج» ← «حفظ؟»، وزرار «بيانات المخازن».
 // الجرد: Step 0 (التاريخ + الأرصدة السالبة) ← الفئات ← أول صنف ← آخر صنف ← النتيجة، الكتابة في «الكمية بعد»، ☐، [X]، «تعديل الكمية»،
-// اللي اتكتب بيفضل، الطباعة. الأدوار وعرض 412. AGZA_SHOTS=<فولدر>.
+// اللي اتكتب بيفضل، الطباعة. الأدوار وعرض 412. «جرد مؤجل» (الصيدلي بيجرد، والمالك بيوافق أو يمسح من «تعديل المخزون ← تعديلات تحتاج
+// موافقة المشرف»، والصنف اللي عليه تعديل مستني). AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
@@ -21,7 +22,7 @@ const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'}
 const MONTHS={'207:1':[{month:'2029-01',units:-2,neg:true},{month:'2031-01',units:1,neg:false}],
   '206:1':[{month:'2027-05',units:5,neg:false},{month:'2028-01',units:2,neg:false}]};
 function fakeBooks(){
-  const db={calls:[],saves:[],counts:[],bag:[],bagAdds:[],stockAdds:[],
+  const db={calls:[],saves:[],counts:[],bag:[],bagAdds:[],stockAdds:[],deferred:false,pending:[],approves:[],deletes:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
     sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false,last_counted:'2026/11/20 14:05'},
       {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
@@ -72,6 +73,17 @@ function fakeBooks(){
     if(p==='/rpc/count_sheet'){db.calls.push(['sheet',body]);return json(200,db.sheet.map(r=>({...r})))}
     if(p==='/rpc/count_months'){db.calls.push(['months',body]);return json(200,(MONTHS[body.p_item+':'+body.p_store]||[]).map(m=>({...m})))}
     if(p==='/rpc/count_negative')return json(200,[{item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,cat:'TABLETS',store:'المخزن الرئيسي',units:-1,neg:'01/2029: -2.00'}]);
+    // «جرد مؤجل»: المالك على طول، والصيدلي/الكاشير لو الإعداد مفتوح
+    if(p==='/rpc/count_access'){const own=auth==='Bearer tok-owner';return json(200,{mode:own?'direct':(db.deferred?'deferred':null),deferred_on:db.deferred,pending:own?db.pending.length:null})}
+    if(p==='/rpc/pending_count_clear'){db.calls.push(['clear',body]);const s=db.sheet.find(x=>x.item_id===body.p_item&&x.location_id===body.p_store);if(s)s.pending=false;return json(200,1)}
+    if(p==='/rpc/pending_counts_list')return json(200,db.pending.map(x=>({...x})));
+    if(p==='/rpc/pending_count_approve'){db.approves.push(body.p);db.pending=db.pending.filter(x=>!body.p.ids.includes(x.id));return json(200,{approved:body.p.ids.length,nos:['CNT-9'],counted:body.p.ids.length,changed:1,repeat:false})}
+    if(p==='/rpc/pending_count_delete'){db.deletes.push(body.p_ids);db.pending=db.pending.filter(x=>!body.p_ids.includes(x.id));return json(200,{deleted:body.p_ids.length,left:db.pending.length})}
+    if(p==='/rpc/save_stock_count'&&auth!=='Bearer tok-owner'){
+      db.counts.push(body.p);
+      body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.pending=true});
+      return json(200,{deferred:true,pending:body.p.rows.length,same:0,counted:body.p.rows.length,changed:0,nos:[],repeat:false});
+    }
     if(p==='/rpc/save_stock_count'){
       db.counts.push(body.p);
       body.p.rows.forEach(r=>{const s=db.sheet.find(x=>x.item_id===r.item_id&&x.location_id===r.location_id);s.units=r.units;if(r.months)s.x=false});
@@ -423,12 +435,91 @@ function fakeBooks(){
     await p2.keyboard.press('Shift+F12');await p2.waitForSelector('.tr');
     await p2.keyboard.press('Control+KeyU');await p2.waitForSelector('.ag-soon-h');
     assert.match(await p2.textContent('.ag-soon-h'),/الشاشة دي للمالك والمدير$/);
+    assert.match(await p2.textContent('.ag-soon p:last-child'),/إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل»/);
     await c2.close();
     const c3=await newCtx(),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'cash','test-pass-2');
     await p3.keyboard.press('Shift+F12');await p3.waitForSelector('.ag-soon-h');
     assert.match(await p3.textContent('.ag-soon-h'),/للمالك والمدير والصيدلي/);
     await c3.close();
+
+    // ================= «جرد مؤجل» (اعدادات فلاى): الصيدلي بيجرد والكميات بتستنى موافقة المشرف، والصنف اللي عليه تعديل مستني
+    db.deferred=true;db.sheet[0].pending=true;
+    const c5=await newCtx(),p5=await c5.newPage();p5.on('pageerror',e=>errs.push(e.message));
+    const s5=helpers(p5).shot,cm5=re=>p5.waitForFunction(s=>new RegExp(s).test((document.querySelector('#cnMsg')||{}).textContent||''),re.source);
+    await login(p5,'phar','test-pass-3');
+    await p5.keyboard.press('Control+KeyU');await p5.waitForSelector('#cnSince');
+    assert.match(await p5.textContent('.cn-defer'),/^جرد مؤجل: الكميات اللي هتكتبها هتستنى موافقة المشرف/);
+    await p5.click('[data-act="next"]');await p5.waitForSelector('[data-cat]');
+    await p5.click('[data-act="next"]');await p5.waitForSelector('.cn-names tr[data-n]');
+    await p5.click('[data-act="next"]');await p5.click('[data-act="next"]');await p5.waitForSelector('.cn-grid tr[data-i]');
+    assert.match(await p5.textContent('.cn-grid tr[data-i="0"] td:nth-child(2)'),/FAKEDRINE 10 TAB مستني موافقة/);
+    assert.match(await p5.textContent('.cn-defer'),/جرد مؤجل: «تعديل الكمية» بيبعت الكميات لموافقة المشرف/);
+    // زي فارما فلاي: الكتابة على الصنف ده بتسأل الأول
+    await p5.keyboard.press('5');await p5.waitForSelector('.sa-qtext');
+    assert.equal(await p5.innerText('.sa-qtext'),'يوجد لهذا الصنف بعض عمليات تعديل الرصيد لم يتم الموافقة عليها بعد\nهل تود ازالة هذه التعديلات للبدء من جديد؟');
+    await s5('agza-count-pending-ask-1366');
+    await p5.keyboard.press('KeyY');
+    await p5.waitForSelector('.cn-in[data-part="p"]');
+    assert.deepEqual(db.calls.filter(c=>c[0]==='clear').at(-1),['clear',{p_item:206,p_store:1}]);
+    assert.equal(await p5.inputValue('.cn-in[data-part="p"]'),'5','الرقم اللي اتكتب بيفضل بعد «نعم»');
+    await cm5(/اتشالت التعديلات اللي كانت مستنية على «FAKEDRINE 10 TAB»/);
+    await p5.keyboard.press('Enter');await p5.keyboard.type('1');await p5.keyboard.press('Enter');
+    await p5.waitForSelector('.cn-grid tr[data-i="1"].on');
+    assert.doesNotMatch(await p5.textContent('.cn-grid tr[data-i="0"]'),/مستني موافقة/);
+    await p5.click('[data-act="apply"]');await p5.waitForSelector('.sa-qtext');
+    assert.equal(await p5.textContent('.sa-qtext'),'إرسال كميات 1 صنف لموافقة المشرف (1 فيهم فرق)؟');
+    await p5.keyboard.press('KeyY');
+    await cm5(/^اتبعت 1 صنف لموافقة المشرف$/);
+    assert.deepEqual(db.counts.at(-1).rows,[{item_id:206,location_id:1,units:16}]);
+    assert.match(await p5.textContent('.cn-grid tr[data-i="0"]'),/مستني موافقة/,'بعد الإرسال: عليه علامة');
+    await s5('agza-count-deferred-1366');
+    await c5.close();
+    // المالك: «فيه … تعديل جرد مستني موافقتك» في الجرد ← «تعديل المخزون ← تعديلات تحتاج موافقة المشرف»
+    db.pending=[{id:11,item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:16,before:20,now:18,months:null,stale:false,apply:14,by:'صيدلي',at:'2026/12/11 13:05'},
+      {id:12,item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:3,before:3,now:2,months:[{month:'2031-01',units:3}],stale:true,apply:3,by:'كاشير',at:'2026/12/11 13:20'}];
+    const c6=await newCtx(),p6=await c6.newPage();p6.on('pageerror',e=>errs.push(e.message));
+    const s6=helpers(p6).shot,am6=re=>p6.waitForFunction(s=>new RegExp(s).test((document.querySelector('#ajMsg')||{}).textContent||''),re.source);
+    const perr=re=>p6.waitForFunction(s=>new RegExp(s).test((document.querySelector('.sa-pop[data-name="pending"] .sa-err')||{}).textContent||''),re.source);
+    await login(p6,'taher','test-pass-1');
+    await p6.keyboard.press('Control+KeyU');await p6.waitForSelector('.cn-defer [data-act="pending"]');
+    assert.match(await p6.textContent('.cn-defer'),/^فيه 2 تعديل جرد مستني موافقتك/);
+    await p6.click('.cn-defer [data-act="pending"]');
+    await p6.waitForSelector('.sa-pop[data-name="pending"] tbody tr');
+    assert.equal(await p6.textContent('.sa-pop[data-name="pending"] .sa-popbar b'),'تعديلات للأصناف تحتاج لموافقة مشرف');
+    assert.equal((await p6.textContent('.aj [data-act="pending"]')).replace(/\s+/g,' ').trim(),'تعديلات تحتاج موافقة المشرف (2)');
+    assert.deepEqual(await p6.$$eval('.aj-pn-grid th',t=>t.map(x=>x.textContent)),['☐','المخزن','العملية','الكود','اسم الصنف','الكمية قبل','الكمية بعد','الفرق','الرصيد دلوقتي','هتبقى','بواسطة','الوقت']);
+    const prow=()=>p6.$$eval('.aj-pn-grid tbody tr',t=>t.map(r=>[...r.cells].slice(1).map(c=>c.textContent.trim())));
+    assert.deepEqual(await prow(),[
+      ['المخزن الرئيسي','جرد المخزون','206','FAKEDRINE 10 TAB','6 : 2','5 : 1','-1 : 1','6 : 0','4 : 2','صيدلي','2026/12/11 13:05'],
+      ['المخزن الرئيسي','جرد المخزون (بالتواريخ)','207','MOCKAZOLE 20 CAP','3','3','0','2','اتغير','كاشير','2026/12/11 13:20']],'«هتبقى» = 16 + (18 − 20) = 14 = 4 : 2');
+    await s6('agza-pending-1366');
+    // «حفظ» من غير اختيار، والجرد بالتواريخ اللي اتغير رصيده مايتوافقش عليه
+    await p6.keyboard.press('F10');await perr(/^لم يتم اختيار اى صنف$/);
+    await p6.keyboard.press('Space');await p6.keyboard.press('ArrowDown');await p6.keyboard.press('Space');
+    assert.deepEqual(await p6.$$eval('.aj-pn-grid [data-pick]',t=>t.map(x=>x.checked)),[true,true]);
+    await p6.keyboard.press('F10');await perr(/«MOCKAZOLE 20 CAP» رصيده اتغير من وقت الجرد/);
+    await p6.keyboard.press('Space');
+    await p6.keyboard.press('F10');await p6.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await p6.textContent('.sa-pop[data-name="ask"] .sa-qtext'),'موافقة على تعديل 1 صنف؟ المخزون هيتعدل دلوقتي');
+    await p6.keyboard.press('Enter');
+    await p6.waitForFunction(()=>/اتعدل 1 صنف \(CNT-9\)/.test((document.querySelector('.aj-pn-msg')||{}).textContent||''));
+    assert.deepEqual(db.approves.map(a=>a.ids),[[11]]);assert.match(db.approves[0].client_uuid,/^[0-9a-f-]{36}$/);
+    assert.equal((await prow()).length,1);
+    assert.equal((await p6.textContent('.aj [data-act="pending"]')).replace(/\s+/g,' ').trim(),'تعديلات تحتاج موافقة المشرف (1)');
+    // «الكل» ← «حذف» ← «متأكد من حذف هذه العملية؟»: القايمة فضيت والشباك اتقفل
+    await p6.click('.sa-pop[data-name="pending"] [data-all]');await p6.click('.sa-pop[data-name="pending"] [data-del]');
+    await p6.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.equal(await p6.textContent('.sa-pop[data-name="ask"] .sa-qtext'),'متأكد من حذف هذه العملية؟');
+    await p6.keyboard.press('KeyY');
+    await p6.waitForSelector('.sa-pop[data-name="pending"]',{state:'detached'});
+    assert.deepEqual(db.deletes,[[12]]);
+    await am6(/^اتشال 1 تعديل من غير ما المخزون يتغير — لا توجد اصناف تحتاج الى موافقة مشرف$/);
+    assert.equal((await p6.textContent('.aj [data-act="pending"]')).replace(/\s+/g,' ').trim(),'تعديلات تحتاج موافقة المشرف');
+    await p6.click('.aj [data-act="pending"]');await am6(/^لا توجد اصناف تحتاج الى موافقة مشرف$/);
+    await c6.close();
+    db.deferred=false;db.sheet.forEach(r=>{delete r.pending});
+    db.pending=[{id:13,item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:16,before:20,now:20,months:null,stale:false,apply:16,by:'صيدلي',at:'2026/12/11 13:05'}];
 
     // ================= الموبايل (412): مفيش سحب للصفحة بالعرض، وخانة الكتابة باينة
     const c4=await newCtx(412,860),pm=await c4.newPage();pm.on('pageerror',e=>errs.push(e.message));
@@ -465,6 +556,11 @@ function fakeBooks(){
     await fits('جدول تعديل الكمية');
     assert.ok(await pm.evaluate(()=>{const p=document.querySelector('.sa-pop').getBoundingClientRect();return p.left>=0&&p.right<=window.innerWidth}),'الشباك جوه الشاشة');
     await m.shot('agza-count-months-412');
+    await pm.keyboard.press('Escape');await pm.keyboard.press('Control+KeyB');await pm.waitForSelector('.aj [data-act="pending"]');
+    await pm.click('.aj [data-act="pending"]');await pm.waitForSelector('.sa-pop[data-name="pending"] tbody tr');
+    await fits('تعديلات تحتاج موافقة المشرف');
+    assert.ok(await pm.evaluate(()=>{const p=document.querySelector('.sa-pop[data-name="pending"]').getBoundingClientRect();return p.left>=0&&p.right<=window.innerWidth}),'شباك الموافقة جوه الشاشة');
+    await m.shot('agza-pending-412');
     await c4.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
