@@ -179,7 +179,7 @@ function fakeBooks(){
     assert.equal(await page.inputValue('[data-paid]'),'27.00');
     await page.keyboard.press('Enter');
     await msgHas(/اتحفظت: فاتورة رقم S-1/,'.sa-msg');
-    assert.deepEqual(db.sales[0].lines,[{item_id:102,packs:1,units:0,batch_id:1020,offer:10}]);
+    assert.deepEqual(db.sales[0].lines,[{item_id:102,packs:1,units:0,batch_id:1020,offer:10,vat:0}]);
     assert.deepEqual(db.sales[0].payments,[{method:'cash',amount:27}]);
 
     // فاتورة مفتوحة والعرض اتوقف: لما شاشة البيع تتفتح تاني السعر بيرجع كامل
@@ -206,7 +206,7 @@ function fakeBooks(){
     r=await rows();assert.equal(r[0][6],'0');
     await page.keyboard.press('KeyC');await page.waitForSelector('.sa-pop[data-name="cash"]');await page.keyboard.press('Enter');
     await msgHas(/اتحفظت: فاتورة رقم S-2/,'.sa-msg');
-    assert.deepEqual(db.sales[1].lines,[{item_id:102,packs:1,units:0,batch_id:1020}]);
+    assert.deepEqual(db.sales[1].lines,[{item_id:102,packs:1,units:0,batch_id:1020,vat:0}]);
 
     // عرض بدأ والفاتورة على الشاشة: المدفوع بقى أكتر من الإجمالي ← الشاشة بتتحدّث بالعرض، والحفظ بالنسبة
     await page.keyboard.type('102');await page.keyboard.press('Enter');
@@ -217,7 +217,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('.sa-total strong').textContent==='24.00');
     await page.keyboard.press('KeyC');await page.waitForSelector('.sa-pop[data-name="cash"]');await page.keyboard.press('Enter');
     await msgHas(/اتحفظت: فاتورة رقم S-3/,'.sa-msg');
-    assert.deepEqual(db.sales[2].lines,[{item_id:102,packs:1,units:0,batch_id:1020,offer:20}]);
+    assert.deepEqual(db.sales[2].lines,[{item_id:102,packs:1,units:0,batch_id:1020,offer:20,vat:0}]);
     assert.deepEqual(db.sales[2].payments,[{method:'cash',amount:24}]);    await ctx.close();
 
     // الصيدلي مايفتحش العروض

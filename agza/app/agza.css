@@ -291,6 +291,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-sum .sa-total { flex: 1; }
 .sa-vat { display: flex; align-items: center; justify-content: flex-end; gap: 10px; direction: ltr; font-size: 13px; font-weight: 600; color: var(--muted); }
 .sa-vat output { min-width: 96px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; text-align: left; font-variant-numeric: tabular-nums; }
+.sa-vat.on output { border-color: var(--accent); color: var(--accent); }   /* فيه ضريبة على الفاتورة */
 .sa-menu { display: flex; flex-direction: column; gap: 4px; }
 .sa-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); text-align: right; }
 .sa-menu button:hover, .sa-menu button:focus { background: var(--accent-soft); border-color: var(--accent); outline: none; }

@@ -158,7 +158,7 @@ function fakeBooks(){
     // تجميع المكرر على «نوعية البيع»
     await page.click('.rg-table tbody tr:nth-child(1) td[data-col="2"]');await act('group');
     await count('Showing 2 out of 2');
-    assert.deepEqual(await heads(),['نوعية البيع','عدد السطور','المجموع','الخصم','المدفوع','الباقى']);
+    assert.deepEqual(await heads(),['نوعية البيع','عدد السطور','المجموع','الخصم','الضريبة','المدفوع','الباقى']);
     assert.deepEqual(await col(2),['1,543.50','49.00']);
     await act('reset');await count('Showing 4 out of 4');
     // «رسم بيانى» زي فارما فلاي: العمود المختار (أرقام) على السطور، بالأعمدة أو بالخط المنكسر، وطباعة

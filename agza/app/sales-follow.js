@@ -167,9 +167,12 @@
         '<td dir="ltr">' + (after == null ? '—' : money(after)) + '</td><td dir="ltr">' + esc(expiryText(l.expiry)) + '</td><td dir="ltr">' + money(l.line_total) + '</td></tr>';
     }).join('');
     var tot = '';
-    if (ret) tot = '<p><span>إجمالي المرتجع</span><b dir="ltr">' + money(d.total) + '</b></p>';
+    var vat = Number(d.vat) || 0;   // «ضريبة مضافة» زي فارما فلاي (ph.sales.vat / ph.sale_returns.vat)
+    if (ret) tot = (vat ? '<p><span>ضريبة مضافة</span><b dir="ltr">' + money(vat) + '</b></p>' : '') + '<p><span>إجمالي المرتجع</span><b dir="ltr">' + money(d.total) + '</b></p>';
     else {
       if (Number(d.discount)) tot += '<p><span>قبل الخصم</span><b dir="ltr">' + money(d.subtotal) + '</b></p><p><span>خصم</span><b dir="ltr">' + money(d.discount) + '</b></p>';
+      else if (vat) tot += '<p><span>قبل الضريبة</span><b dir="ltr">' + money(d.subtotal) + '</b></p>';
+      if (vat) tot += '<p><span>ضريبة مضافة</span><b dir="ltr">' + money(vat) + '</b></p>';
       tot += '<p class="big"><span>الإجمالي</span><b dir="ltr">' + money(d.total) + '</b></p>';
       (d.payments || []).forEach(function (p) { tot += '<p><span>مدفوع ' + esc(p.method) + (p.ref ? ' <small dir="ltr">#' + esc(p.ref) + '</small>' : '') + '</span><b dir="ltr">' + money(p.amount) + '</b></p>'; });
       if (Number(d.on_credit)) tot += '<p><span>آجل على العميل</span><b dir="ltr">' + money(d.on_credit) + '</b></p>';

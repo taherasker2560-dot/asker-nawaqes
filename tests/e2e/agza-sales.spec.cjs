@@ -366,7 +366,7 @@ function fakeBooks(){
     await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
     await nRows(0);assert.equal(await total(),'0.00');
     const s1=db.sales[0];
-    assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12},{item_id:202,packs:1,units:0,price:12.5},{item_id:1,packs:1,units:0,price:7.5,no_stock:true}]);
+    assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12,vat:0},{item_id:202,packs:1,units:0,price:12.5,vat:0},{item_id:1,packs:1,units:0,price:7.5,no_stock:true,vat:0}]);
     assert.equal(s1.discount,1);assert.deepEqual(s1.payments,[{method:'cash',amount:39}]);
     assert.ok(s1.client_uuid&&/^[0-9a-f-]{36}$/.test(s1.client_uuid));
     // إيصال النقدي اتطبع لوحده (خيارات الطباعة) بترتيب قالب فارما فلاي، ونسختين: التانية مكتوب عليها «نسخة»
@@ -593,7 +593,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 27\.50/);
     assert.equal(db.returns[0].discount,2.5,'الخصم اتبعت مع المرتجع');
-    assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0,expiry:'2028-01'}],'الصلاحية المطبوعة بتتبعت مع السطر');assert.equal(db.returns[0].refund,'cash');
+    assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0,expiry:'2028-01',vat:0}],'الصلاحية المطبوعة بتتبعت مع السطر');assert.equal(db.returns[0].refund,'cash');
     assert.equal(db.returns[0].note,'مرتجع تجربة','مذكرة المرتجع اتبعتت');
     await code('203');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('KeyR');await pop('credit');
