@@ -1,7 +1,8 @@
 /* أجزا، المرحلة 5 (2026-12-08): قايمة «ملفات»، نسخة من شاشات فارما فلاي:
    «برنامج المستخدمين» (اسم الدخول | ID | مشرف؛ اضافة / تعديل / حذف / تحديد القوائم / تقرير الدخول والخروج / خروج)
    «تحديد القوائم» = نسخة من شريط القوايم بمربع قدام كل بند (Exit / Save & Exit). الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)
-   «كروت الموظفين» و«كروت مندوبين التوصيل» (ID | الاسم، الحالية / المحذوفة؛ الكارت: «بيانات التوظيف F3» و«بيانات اخرى F4»)
+   «كروت الموظفين» (ID | الاسم، الحالية / المحذوفة؛ الكارت: «بيانات التوظيف F3» و«بيانات اخرى F4») و«كروت مندوبين توصيل الطلبات» (نفس القايمة،
+   والكارت زي «مندوب توصيل طلبات»: الاسم، وقت بداية العمل، عدد ساعات العمل، ايام العطلات؛ و«في الخدمة» دلوقتي في القايمة)
    «أنواع الوظائف» (ID | الوظيفة) · «اعدادات فلاى» (بيانات المنشأة، تابع بيانات المنشأة، خيارات النسخ الاحتياطية)
    «عمل نسخة احتياطية» (Shift+F9): الطلب بيروح للجهاز (watch-books.ps1 ← backup-books.ps1) والنتيجة بتظهر هنا.
    الدفتر: ph.user_list / save_user / delete_user / save_user_menus / login_report · job_* · emp_* · settings_get / save_settings · request_refresh('backup') · restore_info / request_restore («استرجاع نسخة» للمالك). */
@@ -32,6 +33,31 @@
   const today = () => { const d = new Date(), p = (x) => (x < 10 ? '0' : '') + x; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
   const val = (v) => esc(v == null ? '' : v);
+  // ايام العطلات: بتتحفظ أسماء قصيرة («جمعة،سبت») عشان تتقري في كارت الموظف كمان. الترتيب زي الأسبوع عندنا (من السبت)
+  const DAYS = [['سبت', 'السبت'], ['أحد', 'الأحد'], ['اثنين', 'الاثنين'], ['ثلاثاء', 'الثلاثاء'], ['أربعاء', 'الأربعاء'], ['خميس', 'الخميس'], ['جمعة', 'الجمعة']];
+  const DAY_KEYS = ['سبت', 'احد', 'اثن|اتن', 'ثلا|تلا', 'ارب', 'خمي', 'جمع'];
+  function offDays(text) {
+    const out = [];
+    String(text || '').split(/[،,؛;\s/\-]+/).forEach((t) => {
+      const k = t.replace(/^و/, '').replace(/^ال/, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+      DAY_KEYS.forEach((p, i) => { if (k && new RegExp('^(' + p + ')').test(k) && out.indexOf(i) < 0) out.push(i); });
+    });
+    return out.sort((a, b) => a - b);
+  }
+  const dayIdx = (d) => (d.getDay() + 1) % 7;     // getDay: الأحد = 0 … السبت = 6؛ عندنا السبت = 0
+  // «في الخدمة» زي فارما فلاي (مندوبين التوصيل في وقت العمل): بعد وقت بدايته بأقل من ساعات شغله، والوردية مش في يوم عطلته
+  function onDuty(r, now) {
+    if (!r || !r.start_time || !(Number(r.work_hours) > 0)) return false;
+    const hm = String(r.start_time).slice(0, 5).split(':').map(Number);
+    const start = hm[0] * 60 + (hm[1] || 0), at = now.getHours() * 60 + now.getMinutes();
+    const back = (at - start + 1440) % 1440;               // الدقايق من بداية آخر وردية
+    if (back >= Number(r.work_hours) * 60) return false;
+    const began = new Date(now.getTime() - back * 60000);  // يوم بداية الوردية (ممكن امبارح لو بعد نص الليل)
+    return offDays(r.weekly_off).indexOf(dayIdx(began)) < 0;
+  }
+  const boyHours = (r) => [r.start_time ? 'من ' + String(r.start_time).slice(0, 5) : '', Number(r.work_hours) > 0 ? Number(r.work_hours) + ' ساعات' : '',
+    offDays(r.weekly_off).length ? 'عطلة: ' + offDays(r.weekly_off).map((i) => DAYS[i][1]).join(' و') : ''].filter(Boolean).join(' · ');
+  window.AgzaStaff = { onDuty, offDays, DAYS };   // شباك «توصيل طلبات» في البيع بيختار المندوبين اللي في الخدمة
   // صلاحيات فارما فلاي (شباك UserData): «له حق الاشراف» و«يمكنه تعديل الاصناف» فوق، وتحتهم 3 تابات. الكلام بحروفه من فارما فلاي.
   // soon = الشاشة بتاعتها لسه مش في أجزا (بيتحفظ وبيشتغل أول ما تتعمل)
   const PERM_TABS = [
@@ -401,7 +427,7 @@
   // ------------------------------------------------------------------ كروت الموظفين / كروت مندوبين التوصيل
   function staffCards(u, kind) {
     const emp = kind === 'employee';
-    const my = openScreen(u, emp ? 'employees' : 'delivery', emp ? 'كروت الموظفين' : 'كروت مندوبين التوصيل',
+    const my = openScreen(u, emp ? 'employees' : 'delivery', emp ? 'كروت الموظفين' : 'كروت مندوبين توصيل الطلبات',
       '<div class="fl sc fl-emps"><div class="sc-body"><div class="sc-side">' + btn('add', 'اضافة') + btn('edit', 'تعديل') + btn('del', 'حذف') +
         btn('sales', 'متابعة المبيعات') + btn('exit', 'خروج', 'it-soft') + '</div>' +
       '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الأسم المراد البحث عنه</span><input id="flFind" type="search" dir="auto" autocomplete="off"></label>' +
@@ -428,8 +454,12 @@
       const list = rows();
       if (keepId != null) { const i = list.findIndex((r) => r.id === keepId); if (i >= 0) my.sel = i; }
       my.sel = clamp(my.sel, 0, Math.max(0, list.length - 1));
+      const now = new Date();
       body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + '><td dir="ltr" class="sc-id">' + esc(r.no) + '</td><td><span dir="auto">' + esc(r.name) + '</span>' +
-        (jobName(r.job_id) || r.phone ? '<small dir="auto">' + esc([jobName(r.job_id), r.phone].filter(Boolean).join(' · ')) + '</small>' : '') + '</td></tr>').join('') ||
+        // المندوب: «في الخدمة» دلوقتي (من وقت بدايته وساعاته وعطلاته) + مواعيده
+        (!emp && r.active && onDuty(r, now) ? '<em class="fl-duty">في الخدمة</em>' : '') +
+        (emp ? (jobName(r.job_id) || r.phone ? '<small dir="auto">' + esc([jobName(r.job_id), r.phone].filter(Boolean).join(' · ')) + '</small>' : '')
+          : (boyHours(r) || r.phone ? '<small dir="auto">' + esc([boyHours(r), r.phone].filter(Boolean).join(' · ')) + '</small>' : '')) + '</td></tr>').join('') ||
         '<tr><td colspan="2" class="sc-empty">' + (!my.list ? 'بجيب الكروت…' : my.tab === 'on' ? 'مفيش كروت' : 'مفيش كروت محذوفة') + '</td></tr>';
       $q('.fl-count').textContent = my.list ? u.num(list.length) + (emp ? ' موظف' : ' مندوب') : '';
       $q('[data-act="del"]').textContent = my.tab === 'on' ? 'حذف' : 'استرجاع';
@@ -440,8 +470,90 @@
     };
     const take = (r) => { my.jobs = r.jobs || []; my.list = r.rows || []; };
 
+    // كارت المندوب زي فارما فلاي «مندوب توصيل طلبات» (DeliveryBoyData): الاسم، وقت بداية العمل (09:00)، عدد ساعات العمل، وايام العطلات بعلامات
+    // على الأيام. لمستنا: أرقام تليفونه (عشان تكلمه وهو في الطريق). الخانات اللي مش في كارته (لو اتنقلت من فارما فلاي) بتفضل زي ما هي
+    const boyCard = (row) => {
+      say('');
+      const c = row || {};
+      const off = offDays(c.weekly_off);
+      const odd = c.weekly_off && !off.length ? c.weekly_off : '';
+      const w = popup('مندوب توصيل طلبات',
+        '<div class="mic-row"><label class="sa-f"><span>اسم مندوب توصيل الطلبات</span><input data-f="name" type="text" dir="auto" autocomplete="off" maxlength="120" value="' + val(c.name) + '"></label>' +
+          M.mic('.sa-pop input[data-f="name"]', 'قول الاسم') + '</div>' +
+        '<div class="fl-boy"><div class="fl-boyl">' +
+          '<label class="sa-f"><span>وقت بداية العمل</span><input data-f="start_time" type="time" value="' + (c.start_time ? String(c.start_time).slice(0, 5) : row ? '' : '09:00') + '"></label>' +
+          '<label class="sa-f"><span>عدد ساعات العمل</span><input data-f="work_hours" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' + val(c.work_hours) + '"></label>' +
+          '<div class="sa-f fl-tels"><span>ارقام التليفون</span><div class="fl-telrow"><input data-tel type="text" inputmode="tel" dir="ltr" maxlength="40" autocomplete="off">' +
+            '<button type="button" class="it-btn it-soft" data-tel-add>اضافة</button><button type="button" class="it-btn it-soft" data-tel-del>حذف</button></div>' +
+            '<select data-tels size="3" dir="ltr">' + (c.phones && c.phones.length ? c.phones : c.phone ? [c.phone] : []).map((t) => '<option>' + esc(t) + '</option>').join('') + '</select></div></div>' +
+        '<div class="sa-f fl-off"><span>ايام العطلات</span><table class="fl-days"><thead><tr><th></th><th>اليوم</th></tr></thead><tbody>' +
+          DAYS.map((d, i) => '<tr><td><input type="checkbox" data-day="' + i + '"' + (off.indexOf(i) >= 0 ? ' checked' : '') + ' aria-label="' + d[1] + '"></td><td>' + d[1] + '</td></tr>').join('') + '</tbody></table>' +
+          (odd ? '<small class="ag-muted">مكتوبة في فارما فلاي: <bdi>' + esc(odd) + '</bdi></small>' : '') + '</div></div>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-save>حفظ <kbd>F10</kbd></button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      const f = (k) => w.q('[data-f="' + k + '"]');
+      const tels = w.q('[data-tels]'), tel = w.q('[data-tel]');
+      const read = () => {
+        const out = Object.assign({}, c, { kind: kind, id: row ? row.id : null });
+        delete out.active;
+        out.name = f('name').value.trim();
+        out.start_time = f('start_time').value;
+        out.work_hours = ascii(f('work_hours').value).trim();
+        const days = [...w.shade.querySelectorAll('[data-day]')].filter((x) => x.checked).map((x) => DAYS[Number(x.getAttribute('data-day'))][0]);
+        out.weekly_off = days.length ? days.join('،') : odd;
+        out.phones = [...tels.options].map((o) => o.value);
+        return out;
+      };
+      const first = JSON.stringify(read());
+      const err = (t, el) => { w.q('.sa-err').textContent = t; if (el) el.focus(); };
+      const save = () => {
+        if (my.busy) return;
+        const p = read();
+        if (p.name.length < 2) { err('اكتب اسم المندوب', f('name')); return; }
+        if (p.work_hours !== '' && !(Number(p.work_hours) >= 0 && Number(p.work_hours) <= 24)) { err('ساعات العمل من 0 لـ 24', f('work_hours')); return; }
+        if (w.shade.querySelectorAll('[data-day]:checked').length === 7) { err('كل الأيام عطلة؟ شيل يوم على الأقل', w.q('[data-day]')); return; }
+        my.busy = true;
+        rpc('emp_save', { p: p }).then((r) => {
+          my.busy = false;
+          if (st !== my) return;
+          take(r.list);
+          if (!row) { my.tab = 'on'; const q = $q('#flFind'); if (q) q.value = ''; }
+          w.exit = null; close(w); draw(r.id); say('«' + p.name + '» اتحفظ', 'ag-ok');
+        }).catch((e) => { my.busy = false; err(e.message); });
+      };
+      w.exit = () => {
+        if (JSON.stringify(read()) === first) { close(w); return; }
+        ask('تقفل الكارت من غير ما تحفظ اللي غيّرته؟', () => close(w));
+      };
+      const telAdd = () => {
+        const t = ascii(tel.value).trim();
+        if (!t) { tel.focus(); return; }
+        if ([...tels.options].some((o) => o.value === t)) { err('الرقم ده موجود في القايمة', tel); return; }
+        if (tels.options.length >= 10) { err('عشر أرقام تليفون بالكتير', tel); return; }
+        const o = document.createElement('option'); o.textContent = t; tels.appendChild(o);
+        tel.value = ''; err(''); tel.focus();
+      };
+      const telDel = () => {
+        const i = tels.selectedIndex >= 0 ? tels.selectedIndex : tels.options.length - 1;
+        if (i < 0) return;
+        tels.remove(i);
+        tels.selectedIndex = Math.min(i, tels.options.length - 1);
+      };
+      w.shade.addEventListener('click', (e) => {
+        if (e.target.closest('[data-save]')) save();
+        else if (e.target.closest('[data-tel-add]')) telAdd(); else if (e.target.closest('[data-tel-del]')) telDel();
+      });
+      w.shade.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode="decimal"]')) e.target.select(); });
+      w.key = (e) => {
+        if (e.key === 'F10') { save(); return true; }
+        if (e.key === 'Enter' && e.target === tel) { telAdd(); return true; }
+        if (e.key === 'Delete' && e.target === tels) { telDel(); return true; }
+        return false;
+      };
+      f('name').focus();
+    };
     // الكارت: الاسم فوق، وتحته «بيانات التوظيف F3» و«بيانات اخرى F4»
     const card = (row) => {
+      if (!emp) { boyCard(row); return; }
       say('');
       const c = row || {};
       const box = (label, k, attr) => '<label class="sa-f"><span>' + label + '</span><input data-f="' + k + '" autocomplete="off" ' + (attr || 'type="text" dir="auto"') + ' value="' + val(c[k]) + '"></label>';

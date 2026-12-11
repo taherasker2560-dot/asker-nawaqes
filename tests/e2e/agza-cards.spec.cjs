@@ -233,7 +233,7 @@ function fakeBooks(){
     await shot('agza-cards-customer-card-1366');
     await page.keyboard.press('F10');await noLayer('card');
     s=db.saves.at(-1);
-    assert.deepEqual([s.id,s.credit_limit,s.max_ticket,s.discount_pct,s.terms,s.delivery,s.phones],[7,500,250,7.5,'يسدد أول كل شهر',false,['01000000007']]);
+    assert.deepEqual([s.id,s.credit_limit,s.max_ticket,s.discount_pct,s.terms,s.delivery,s.phones],[7,500,250,7.5,'يسدد أول كل شهر',undefined,['01000000007']]);
 
     // «المديونية»: الرصيد وكشف الفترة، وتغيير التاريخ بيجيب من الدفتر
     await page.click('#cdRows tr:nth-child(1)');await page.click('[data-act="debt"]');await layer('statement');

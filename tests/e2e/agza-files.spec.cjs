@@ -343,7 +343,7 @@ function fakeBooks(){
     // كروت مندوبين التوصيل: نفس الشاشة على المندوبين بس
     await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.2"]').click()});
     await page.waitForSelector('.fl-list tbody tr[data-k]');
-    assert.equal(await page.textContent('.ag-win-bar b'),'كروت مندوبين التوصيل');
+    assert.equal(await page.textContent('.ag-win-bar b'),'كروت مندوبين توصيل الطلبات');
     assert.deepEqual(await rows(),[['503','مندوب تجربة']]);
     assert.equal(last('emp_list')[1].p_kind,'delivery');
 
