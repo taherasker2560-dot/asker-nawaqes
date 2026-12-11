@@ -62,7 +62,7 @@ select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesc
 create temp table card_result as select ph.import_item_card() as s;
 select tst.eq((select string_agg(id || ':' || coalesce(has_expiry::text, '-'), ' ' order by id) from ph.items where id in (1060, 1259, 2001)),
               '1060:true 1259:- 2001:false', '«تطبيق تاريخ للصلاحية» من فارما فلاي، واللي مالوش علامة فاضي');
-select tst.eq((select s::text from card_result), '{"rack": 1, "notes": 1, "name_old": 1, "max_stock": 1, "no_expiry": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1, "profit_method": 1}',
+select tst.eq((select s::text from card_result), '{"rack": 1, "notes": 1, "serials": 2, "name_old": 1, "max_stock": 1, "no_expiry": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1, "serial_items": 1, "profit_method": 1, "guaranty_items": 1}',
               'كارت الصنف: الرف وأقصى حد وحجم الطلب والتنبيه والحظر والاسم القديم');
 select tst.eq((select concat_ws(' / ', rack, drawer, max_stock, order_size, expiry_alert_months, sale_blocked, active, name_old) from ph.items where id = 1060),
               '3 / 12 / 20.00 / 6.00 / 3 / t / t / AUGMENTIN 1GM 14 TAB', 'الاوجمنتين: المحظور بيعه لسه شغال، والاسم القديم من غير مسافات');
@@ -71,6 +71,10 @@ select tst.eq((select string_agg(id || ':' || coalesce(notes, '-'), ' | ' order 
               '1060:DEMO: يتحفظ بعيد عن الشمس | 1259:-', '«ملاحظات» (xMemo) من غير المسافات، والفاضية مابتتنقلش');
 select tst.eq((select string_agg(id || ':' || coalesce(profit_method || ' ' || profit_value, '-'), ' | ' order by id) from ph.items where id in (1060, 1259)),
               '1060:fixed 5.00 | 1259:-', '«حساب الارباح»: القيمة الثابتة اتنقلت، والنسبة اللي برّه الحد لأ');
+select tst.eq((select concat_ws(' / ', has_serial, has_guaranty, guaranty_info) from ph.items where id = 1060), 't / t / DEMO: ضمان سنة من الوكيل',
+              'الرقم المتسلسل والضمان ومعلوماته من غير المسافات');
+select tst.eq((select string_agg(x.serial || ':' || x.sold || ':' || (x.customer_id is not null), ' | ' order by x.serial) from ph.item_serials x where x.item_id = 1060),
+              'DEMO-SN-1:true:true | DEMO-SN-2:false:false', '«ارقام متسلسلة»: المباع بعميله، والمتكرر بحروف تانية والصنف اللي مش موجود مابيتنقلوش');
 create temp table gaps_result as select ph.import_ticket_gaps() as s;
 select tst.eq((select concat_ws(' / ', s ->> 'gaps', s ->> 'missing') from gaps_result), '2 / 3', 'فجوات الترقيم: فجوتين، 3 تذاكر ضاعت');
 select tst.eq((select string_agg(gap_from || '-' || gap_to || ' ' || to_char(after_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), ', ' order by gap_from)

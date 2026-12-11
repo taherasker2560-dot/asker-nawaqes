@@ -313,7 +313,8 @@
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
     $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
-      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</td>' +
+      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') +
+        (l.serial ? '<small class="sa-sn" dir="ltr">S/N ' + esc(l.serial) + '</small>' : l.sn && kind === 'sale' ? '<small class="sa-sn sa-snmiss">من غير رقم متسلسل (N)</small>' : '') + '</td>' +
       '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
       (handOf(l) ? '<td class="sa-hand" dir="ltr" data-c="d" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%</td>'
         : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x" dir="ltr"' + (vatCents(l) ? ' title="ضريبة ' + esc(l.vat) + '%"' : '') + '>' + (vatCents(l) ? n3(vatCents(l)) : '0') + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
@@ -559,7 +560,9 @@
       supplier: it.supplier || '', expired: Number(it.expired_units) || 0, blocked: !!it.sale_blocked,
       // له صلاحية؟ علامة الكارت، ولو فاضية فمن التشغيلات. known = آخر الصلاحيات اللي اتسجلت عليه (المرتجع بيقترحها)
       hasX: !pass && it.track_stock !== false && (it.has_expiry === true || (it.has_expiry == null && bs.some((x) => x.x))),
-      known: Array.isArray(it.known_x) ? it.known_x.map(String) : []
+      known: Array.isArray(it.known_x) ? it.known_x.map(String) : [],
+      // «صنف له رقم متسلسل» (البيع بيسأل عنه) و«معلومات الضمان» (على الإيصال)
+      sn: !!it.has_serial, gi: it.guaranty || '', serial: ''
     };
   }
   async function fetchItem(code) {
@@ -634,7 +637,7 @@
       ask('تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟', () => { l.blockOk = true; afterAdd(b, k, l, undo); }, undo);
       return;
     }
-    const then = () => { if (l.vp || l.pass) openPrice(l); };
+    const then = () => { if (l.vp || l.pass) openPrice(l); else if (k === 'sale' && l.sn && !l.serial) openSerial(l); };
     const next = () => {
       if (l.label) useLabel(l, then, undo);
       else if (k === 'sale' && l.track && l.batches.length > 1) openExp(l, then);
@@ -828,6 +831,43 @@
       if (n > 1) flash('السعر ده اتطبق على كل سطور الصنف في الفاتورة');
     };
     p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(box);
+  }
+
+  // «ادخل الرقم المتسلسل للصنف» (صنف له رقم متسلسل) زي فارما فلاي، و«اختيار رقم متسلسل» من أرقام الكارت اللي لسه مااتباعتش.
+  // الرقم اللي مش متسجل بيتسجل مع البيعة (ph.sale_serials)، و«من غير رقم» (Esc) السطر بيفضل من غير رقم. الرقم بيبان تحت اسم الصنف
+  // وعلى الإيصال، وN على السطر بتغيّره
+  function openSerial(l) {
+    if (!l) { flash('ضيف صنف الأول', true); return; }
+    if (!l.sn) { flash('الصنف ده مالوش رقم متسلسل (علّم عليه من كارت الصنف)', true); return; }
+    const p = popup('serial', 'ادخل الرقم المتسلسل للصنف', nameOut(l) + field('الرقم المتسلسل', 'data-sn maxlength="25" dir="ltr"', l.serial || '', 'big') +
+      '<div class="sa-sns"><b>اختيار رقم متسلسل</b><div class="sa-snlist" data-snlist>بيتحمّل…</div></div>' +
+      acts('موافق (Enter)', '<button type="button" class="it-btn it-soft" data-close>من غير رقم (Esc)</button>'));
+    const box = p.q('[data-sn]');
+    let all = [];
+    const usedHere = () => new Set(bill().lines.filter((o) => o !== l && o.serial).map((o) => o.serial.toLowerCase()));
+    ui.call('/item_serials?item_id=eq.' + Number(l.id) + '&select=serial,sold&order=id.asc&limit=1000').then((r) => {
+      all = r || [];
+      const el = p.q('[data-snlist]');
+      if (!el) return;
+      const used = usedHere(), free = all.filter((x) => !x.sold && !used.has(String(x.serial).toLowerCase()));
+      el.innerHTML = free.length ? free.map((x) => '<button type="button" class="it-btn it-soft" data-snpick="' + esc(x.serial) + '" dir="ltr">' + esc(x.serial) + '</button>').join('')
+        : '<span class="ag-muted">مفيش أرقام فاضية في كارت الصنف: اكتب الرقم</span>';
+    }).catch(() => { const el = p.q('[data-snlist]'); if (el) el.textContent = ''; });
+    const ok = (v) => {
+      const s = String(v == null ? box.value : v).trim();
+      if (!s) { p.err('اكتب الرقم المتسلسل (أو «من غير رقم»)'); focusSel(box); return; }
+      if (s.length > 25) { p.err('الرقم المتسلسل لحد 25 حرف'); focusSel(box); return; }
+      if (usedHere().has(s.toLowerCase())) { p.err('الرقم ده على سطر تاني في الفاتورة'); focusSel(box); return; }
+      const hit = all.find((x) => String(x.serial).toLowerCase() === s.toLowerCase());
+      if (hit && hit.sold) { p.err('الرقم المتسلسل ده اتباع قبل كده'); focusSel(box); return; }
+      l.serial = hit ? hit.serial : s;
+      close(p);
+      changed();
+    };
+    p.q('[data-ok]').onclick = () => ok();
+    p.w.addEventListener('click', (e) => { const b = e.target.closest('[data-snpick]'); if (b) ok(b.getAttribute('data-snpick')); });
     p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
     focusSel(box);
   }
@@ -2174,7 +2214,7 @@
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       '-',
-      ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
+      ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], !ret && ['الرقم المتسلسل للصنف', 'N', () => openSerial(bill().lines[chosen()]), ['KeyN']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded], ['تطبيق الضريبة المضافة على الصنف', '', vatOn],
       [ret ? 'المرتجع اللي بعده (أو جديد)' : 'الفاتورة اللي بعدها (أو جديدة)', ret ? 'Ctrl+R' : 'Ctrl+S', nextBill],
       [ret ? 'تسجيل مبيعات' : 'تسجيل مرتجعات', ret ? 'Ctrl+S' : 'Ctrl+R', () => open(ret ? 'sale' : 'return')],
@@ -2335,7 +2375,7 @@
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc), vat: vatC(b),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
-        total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
+        total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '', sn: k === 'sale' ? l.serial || '' : '', gi: k === 'sale' ? l.gi || '' : '' })),
       fee: opt.how === 'credit' ? opt.fee || 0 : 0,
       cust: opt.how === 'credit' && opt.acct ? opt.acct : opt.how === 'cash' && b.ccust ? { name: b.ccust.name } : opt.how === 'delivery' ? { name: opt.hd.name } : null,
       pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '',
@@ -2362,6 +2402,12 @@
     }
     saving = false;
     dropBill(k, b);
+    // الأرقام المتسلسلة بعد الحفظ (زي «مهمة الصلاحية»): لو ماتسجلتش البيعة محفوظة، والشاشة بتقول
+    const sns = k === 'sale' ? b.lines.filter((l) => l.serial).map((l) => ({ item_id: l.id, serial: l.serial })) : [];
+    if (sns.length && r && r.sale_id) {
+      ui.call('/rpc/sale_serials', { method: 'POST', body: { p: { sale_id: r.sale_id, serials: sns } } })
+        .catch((e) => { if (e.message !== '401') flash('الفاتورة اتحفظت، بس الأرقام المتسلسلة ماتسجلتش: ' + e.message, true); });
+    }
     const total = cents(r && r.total), credit = cents(r && r.on_credit);
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
@@ -2456,7 +2502,8 @@
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
-      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo }[c]);
+      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo }[c])
+        || (busy && kind === 'sale' && c === 'KeyN' && b.lines.some((o) => o.sn) && (() => openSerial(b.lines[chosen()])));   // N: بس لو في الفاتورة صنف له رقم
       if (act) { stop(); opened = { c, at: Date.now() }; act(); return; }   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
     }
     if (t !== cell && e.key && e.key.length === 1 && !typingIn(t)) cell.focus();   // الكتابة تروح لخانة الكود

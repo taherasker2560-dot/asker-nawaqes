@@ -156,6 +156,16 @@ update stage.items s set notes = left(btrim(i."xMemo"), 4000) from pf_raw."Items
 -- «حساب الارباح» (Items.ProfitMethod: 0 متوسط، 1 آخر سعر للشراء، 2 قيمة ثابتة، 3 نسبة): الاتنين الأولانيين = القانون، فبيتنقل 2 و3 بس
 update stage.items s set profit_method = case i."ProfitMethod" when 2 then 'fixed' else 'pct' end, profit_value = i."ProfitValue"
 from pf_raw."Items" i where i."ID" = s.code and i."ProfitMethod" in (2, 3);
+-- «صنف له رقم متسلسل» و«صنف له ضمان» ومعلوماته (Items.HasSerialNumber / HasGuarantyInfo / GuarantyInfo)
+update stage.items s set has_serial = coalesce(i."HasSerialNumber", false), has_guaranty = coalesce(i."HasGuarantyInfo", false),
+                         guaranty_info = nullif(btrim(coalesce(i."GuarantyInfo", '')), '')
+from pf_raw."Items" i where i."ID" = s.code
+  and (coalesce(i."HasSerialNumber", false) or coalesce(i."HasGuarantyInfo", false) or btrim(coalesce(i."GuarantyInfo", '')) <> '');
+-- «ارقام متسلسلة» (SerialNumbers): الرقم والمباع وعميله (ph.import_item_card)
+truncate stage.item_serials;
+insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_code)
+select n."ID", n."ItemID", btrim(n."SerialNumber"), coalesce(n."Sold", false), n."CustomerID"::text
+from pf_raw."SerialNumbers" n where n."ItemID" in (select code from stage.items) and btrim(coalesce(n."SerialNumber", '')) <> '';
 -- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
 -- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";

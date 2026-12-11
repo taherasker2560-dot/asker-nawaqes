@@ -22,7 +22,11 @@ function fakeBooks(){
     {id:204,name_en:'DEMO OLD CREAM',name_ar:null,pack_parts:1,price:5,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:false,onhand:0,batches:[]},
     // «حظر بيع هذا الصنف» في كارته: البيع بيسأل الأول
     {id:205,name_en:'QQ FROZEN SAMPLE',name_ar:null,pack_parts:1,price:8.25,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
-      batches:[{batch_id:51,expiry:'2028-06-30',qty:5}],sale_blocked:true}],
+      batches:[{batch_id:51,expiry:'2028-06-30',qty:5}],sale_blocked:true},
+    // «صنف له رقم متسلسل» و«صنف له ضمان»: أرقام الكارت 1 (مباع) و2 و3
+    {id:206,name_en:'ZX SERIAL METER',name_ar:null,pack_parts:1,price:150,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
+      batches:[{batch_id:61,expiry:'2029-12-31',qty:5}],has_serial:true,guaranty:'DEMO: ضمان سنة'}],
+    sns:[{item_id:206,serial:'ZX-SN-1',sold:true},{item_id:206,serial:'ZX-SN-2',sold:false},{item_id:206,serial:'ZX-SN-3',sold:false}],snSales:[],
     bars:{'6220000000201':201,'6220000000204':201},
     custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5,discount_pct:5},
       // «نسبة الخصم الممنوحة للعميل» 15% (أعلى من «أقصى نسبة خصم» 10%): خصم الكارت مش خصم البياع
@@ -62,7 +66,9 @@ function fakeBooks(){
     if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
         variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches,
-        supplier:it.supplier||null,expired_units:0,sale_blocked:!!it.sale_blocked}:null)}
+        supplier:it.supplier||null,expired_units:0,sale_blocked:!!it.sale_blocked,has_serial:!!it.has_serial,guaranty:it.guaranty||null}:null)}
+    if(p==='/item_serials'){const iid=Number((sp.get('item_id')||'eq.0').slice(3));return json(200,db.sns.filter(x=>x.item_id===iid).map(x=>({serial:x.serial,sold:x.sold})))}
+    if(p==='/rpc/sale_serials'){db.snSales.push(body.p);return json(200,{saved:body.p.serials.length})}
     // مهام «قائمة المهام» من البيع (ph.sale_expiry_task): بتتسجل هنا عشان الاختبار يشوف إمتى بتتبعت
     if(p==='/rpc/sale_expiry_task'){(db.tasks=db.tasks||[]).push(body.p);return json(200,{written:true})}
     // «ارباح الفاتورة» (ph.bill_costs): الكاشير مابيشوفش التكاليف (null)؛ 201 تكلفة الجزء 7 بالقانون و8 بالمتوسط، 203 مالوش شرا
@@ -447,6 +453,33 @@ function fakeBooks(){
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
     assert.equal(await page.$('.sa-pop[data-name="ask"]'),null,'من غير سؤال');
     await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\./.test(k)).forEach(k=>localStorage.removeItem(k)));
+
+    // «صنف له رقم متسلسل» (2026-12-11): البيع بيسأل عن الرقم، و«اختيار رقم متسلسل» فيه أرقام الكارت اللي لسه مااتباعتش، المباع مرفوض،
+    // الرقم مايتكررش في الفاتورة، Esc = من غير رقم وN بتحطه، والأرقام بتتسجل بعد الحفظ (sale_serials) وبتطلع على الإيصال مع الضمان
+    {const sp='.sa-pop[data-name="serial"]',picks=()=>page.$$eval(sp+' [data-snpick]',b=>b.map(x=>x.textContent));
+    await code('206');await pop('serial');await page.waitForSelector(sp+' [data-snpick]');
+    assert.deepEqual(await picks(),['ZX-SN-2','ZX-SN-3'],'الفاضي بس');
+    await page.keyboard.type('zx-sn-1');await page.keyboard.press('Enter');
+    await page.waitForFunction(s=>/اتباع قبل كده/.test(document.querySelector(s+' .sa-err').textContent),sp);
+    if(shots){await page.screenshot({path:path.join(shots,'agza-sales-serial-1366.png')});await page.setViewportSize({width:412,height:860});
+      await page.screenshot({path:path.join(shots,'agza-sales-serial-412.png')});await page.setViewportSize({width:1366,height:768});}
+    await page.click(sp+' [data-snpick="ZX-SN-2"]');await noPop();await nRows(1);
+    assert.equal(await page.textContent('.sa-rows tr:nth-child(1) .sa-sn'),'S/N ZX-SN-2');
+    await code('206');await pop('serial');await page.waitForSelector(sp+' [data-snpick]');
+    assert.deepEqual(await picks(),['ZX-SN-3'],'رقم السطر الأول مش في القايمة');
+    await page.keyboard.type('ZX-SN-2');await page.keyboard.press('Enter');
+    await page.waitForFunction(s=>/على سطر تاني/.test(document.querySelector(s+' .sa-err').textContent),sp);
+    await page.keyboard.press('Escape');await noPop();await nRows(2);
+    assert.match(await page.textContent('.sa-rows tr:nth-child(2) .sa-sn'),/من غير رقم متسلسل \(N\)/);
+    await page.keyboard.press('KeyN');await pop('serial');await page.keyboard.type('ZX-NEW-9');await page.keyboard.press('Enter');await noPop();
+    assert.equal(await page.textContent('.sa-rows tr:nth-child(2) .sa-sn'),'S/N ZX-NEW-9');
+    const ns=db.sales.length;
+    await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Enter');await noPop();
+    await msgHas(/اتحفظت: فاتورة رقم S-/);
+    for(let i=0;i<50&&!db.snSales.length;i++)await page.waitForTimeout(100);
+    assert.deepEqual(db.snSales,[{sale_id:ns+1,serials:[{item_id:206,serial:'ZX-SN-2'},{item_id:206,serial:'ZX-NEW-9'}]}],'الأرقام اتسجلت بعد الحفظ');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');const t=f&&f.contentDocument.body.innerText.replace(/\s+/g,' ');return t&&/S\/N ZX-SN-2/.test(t)&&/S\/N ZX-NEW-9/.test(t)&&/الضمان: DEMO: ضمان سنة/.test(t)});
+    await page.waitForFunction(()=>document.activeElement.id==='saCode');}
 
     // فواتير مفتوحة كتير: Ctrl+S على فاتورة فيها حاجة = فاتورة جديدة، وعلى الأخيرة الفاضية = ترجع للأولى (والفاضية بتتشال)
     await code('203');await nRows(1);

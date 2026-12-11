@@ -46,6 +46,11 @@ update stage.items set notes = '   ' where code = 1259;
 -- «حساب الارباح»: الاوجمنتين 5 ثابتة في العلبة، والبنادول نسبة 150% (برّه الحد: مابتتنقلش)
 update stage.items set profit_method = 'fixed', profit_value = 5 where code = 1060;
 update stage.items set profit_method = 'pct', profit_value = 150 where code = 1259;
+-- الرقم المتسلسل والضمان: الاوجمنتين له رقم وضمان، وأرقامه 3 (واحد مباع لعميل، وواحد متكرر بحروف تانية مابيتنقلش)
+update stage.items set has_serial = true, has_guaranty = true, guaranty_info = '  DEMO: ضمان سنة من الوكيل ' where code = 1060;
+insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_code) values
+  (91, 1060, 'DEMO-SN-1', true, (select min(code) from stage.customers)), (92, 1060, 'DEMO-SN-2', false, null), (93, 1060, 'demo-sn-2', false, null),
+  (94, 999999, 'DEMO-SN-X', false, null);
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),

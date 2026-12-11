@@ -4539,3 +4539,71 @@ select tst.eq((select string_agg(x ->> 'code' || ':' || (x ->> 'cost'), ' ' orde
               '12401:10.00 12402:17.00 12403:15.00 12404:13.00 / item', 'ولما يختار «حساب الارباح»: بطريقة كل صنف، واللي مالوش على القانون');
 select tst.eq(round(ph.law_unit_cost(12404, ph.business_day()), 2), 16.00::numeric, 'والقانون للصنف ده لسه 16 (الشغل الأوتوماتيك عليه)');
 rollback;
+
+-- الدفعة 125: «صنف له رقم متسلسل» و«ارقام متسلسلة» و«صنف له ضمان»: الكارت بيضيف ويمسح، والبيع بيسجّل الرقم (واللي مش متسجل
+-- بيتسجل)، والمباع مايتمسحش ومايتباعش تاني، والمرتجع بيرجّعه
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, has_serial, has_guaranty, guaranty_info) values
+  (12501, 'DEMO SN DEVICE', 1, 100, false, true, true, 'DEMO: ضمان سنة');
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '12512512-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-SN-A', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12501, 'packs', 4, 'disc', 20))));
+select tst.eq(ph.item_serial_add(12501, '  SN-A1 ') ->> 'serial', 'SN-A1', 'رقم جديد من الكارت من غير المسافات');
+select ph.item_serial_add(12501, 'SN-A2');
+select tst.fails($$select ph.item_serial_add(12501, 'sn-a1')$$, 'متسجل للصنف قبل كده', 'نفس الرقم بحروف تانية لأ');
+select tst.fails($$select ph.item_serial_add(12501, '  ')$$, 'اكتب الرقم المتسلسل', 'فاضي لأ');
+select tst.fails($$select ph.item_serial_add(12501, repeat('x', 26))$$, 'لحد 25 حرف', 'أطول من 25 لأ');
+select tst.eq((select concat_ws(' / ', v ->> 'has_serial', v ->> 'guaranty') from (select ph.pos_item('12501') as v) x), 'true / DEMO: ضمان سنة',
+              'شاشة البيع بتعرف الرقم والضمان');
+reset role;
+select set_config('tst.snv', (select ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 1, 0), ph.offer_pct(i.id, now())) * 2 from ph.items i where i.id = 12501)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.item_serial_add(12501, 'SN-C')$$, 'مش مسموح', 'الكاشير مايضيفش أرقام');
+select set_config('tst.sns', ph.post_sale(jsonb_build_object('client_uuid', '12512512-0000-0000-0000-000000000011',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12501, 'packs', 1), jsonb_build_object('item_id', 12501, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.snv')::numeric)))) ->> 'sale_id', false);
+select set_config('tst.snp', jsonb_build_object('sale_id', current_setting('tst.sns')::bigint, 'serials', jsonb_build_array(
+  jsonb_build_object('item_id', 12501, 'serial', 'sn-a1'), jsonb_build_object('item_id', 12501, 'serial', 'SN-NEW')))::text, false);
+select tst.eq(ph.sale_serials(current_setting('tst.snp')::jsonb) ->> 'saved', '2', 'الكاشير بيسجّل رقمين مع البيعة: واحد من الكارت وواحد جديد');
+select tst.eq(ph.sale_serials(current_setting('tst.snp')::jsonb) ->> 'saved', '0', 'تاني مرة لنفس الفاتورة: مفيش حاجة بتتكرر');
+select tst.fails(format($$select ph.sale_serials('{"sale_id": %s, "serials": [{"item_id": 12501, "serial": "SN-A2"}]}')$$, current_setting('tst.sns')),
+                 'مش في الفاتورة دي', 'سطور الصنف كلها ليها أرقام');
+reset role;
+select tst.eq((select string_agg(x.serial || ':' || x.sold || ':' || (x.sale_line_id is not null), ' | ' order by x.serial) from ph.item_serials x where x.item_id = 12501),
+              'SN-A1:true:true | SN-A2:false:false | SN-NEW:true:true', 'المباع مربوط بسطر البيع، والتاني لسه');
+select tst.eq((select count(distinct x.sale_line_id) from ph.item_serials x where x.sale_id = current_setting('tst.sns')::bigint), 2::bigint, 'كل رقم على سطر');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails(format($$select ph.item_serial_delete(%s)$$, (select id from ph.item_serials where serial = 'SN-NEW')), 'اتباع: مايتمسحش', 'المباع مايتمسحش');
+select set_config('tst.sn2', ph.post_sale(jsonb_build_object('client_uuid', '12512512-0000-0000-0000-000000000012',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12501, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.snv')::numeric / 2)))) ->> 'sale_id', false);
+select tst.fails(format($$select ph.sale_serials('{"sale_id": %s, "serials": [{"item_id": 12501, "serial": "SN-NEW"}]}')$$, current_setting('tst.sn2')),
+                 'اتباع قبل كده', 'الرقم المباع مايتباعش تاني');
+-- مرتجع السطر اللي عليه SN-A1: الرقم بيرجع «مش مباع»
+select ph.post_sale_return(jsonb_build_object('client_uuid', '12512512-0000-0000-0000-000000000021', 'sale_id', current_setting('tst.sns')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', (select sale_line_id from ph.item_serials where serial = 'SN-A1'), 'qty_units', 1))));
+reset role;
+select tst.eq((select concat_ws(' / ', sold, sale_id is null, sale_line_id is null) from ph.item_serials where serial = 'SN-A1'), 'f / t / t', 'المرتجع رجّع الرقم');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.item_serial_delete((select id from ph.item_serials where serial = 'SN-A2')) ? 'deleted', true, 'اللي مااتباعش بيتمسح');
+select tst.fails($$select * from ph.item_serials where false; insert into ph.item_serials (item_id, serial) values (12501, 'SN-Z')$$, 'permission denied', 'ولا كتابة مباشرة');
+reset role;
+-- «يمكنه تعديل الاصناف» مقفولة: الأرقام كمان مرفوضة من الدفتر، والبيع شغال
+update ph.staff set role = 'pharmacist', perms = '{"change_item": false}' where user_id = '00000000-0000-0000-0000-0000000000b1';
+select set_config('request.method', 'POST', true);
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('request.path', '/rpc/item_serial_add', true);
+select tst.fails($$select ph.menu_gate()$$, 'لا تمكنك من اجراء اى تعديلات على الاصناف', 'من غير «يمكنه تعديل الاصناف»: مفيش أرقام');
+select set_config('request.path', '/rpc/sale_serials', true);
+select ph.menu_gate();
+select set_config('request.path', '', true);
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.item_serial_add(bigint, text)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.sale_return_serial()', 'execute'),
+                                has_function_privilege('authenticated', 'ph.sale_serials(jsonb)', 'execute'))), 'f / f / t', 'الصلاحيات');
+rollback;
