@@ -2245,6 +2245,7 @@
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
+      ['بحث عن مستند', '9', openFind, ['Digit9', 'Numpad9']],
       '-',
       ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], !ret && ['الرقم المتسلسل للصنف', 'N', () => openSerial(bill().lines[chosen()]), ['KeyN']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded], ['تطبيق الضريبة المضافة على الصنف', '', vatOn],
@@ -2253,6 +2254,207 @@
       many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX']], ['انهاء', '', openEnd]
     ].filter(Boolean));
+  }
+
+  // ------------------------------------------------------------------ «بحث عن مستند» (فارما فلاي TicketFinderForm)
+  // «خيارات ← 9»: «كود البيع» أو «التاريخ» (ولمستنا «فيها صنف»)، وبعدها «نتيجة البحث عن مستند» (تحميل / خروج). «تحميل» بيفتح الفاتورة
+  // بأصنافها واللي رجع منها قبل كده، ومنها: «مرتجع نقدي» / «مرتجع آجل» (نفس سعرها ونصيبها من خصمها وضريبتها، ومايترجعش أكتر من اللي
+  // اتباع: ph.post_sale_return بـ sale_id)، و«طباعة»، و«بيع نفس الأصناف» (فاتورة جديدة بأسعار النهارده). الدفتر: ph.find_sale_doc / ph.sale_doc
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const qtyOf = (u, parts, unit) => {
+    const x = Number(u) || 0, n = Math.max(1, Number(parts) || 1);
+    if (n === 1) return String(Math.round(x * 100) / 100);
+    const pk = Math.floor(x / n + 1e-9), rest = Math.round((x - pk * n) * 100) / 100;
+    return rest ? (pk ? pk + ' و' : '') + rest + ' ' + (unit || 'جزء') : String(pk);
+  };
+  let findLast = { q: '', day: '', item: '' }, findBusy = false, docBusy = false;
+  function openFind() {
+    const s = (ui && ui.session) || {};
+    if (s.role === 'cashier') { flash('غير مسموح لك البحث عن مستند: للصيدلي أو المدير أو المالك', true); return; }
+    const p = popup('find', 'بحث عن مستند', field('كود البيع', 'data-fq maxlength="40" dir="ltr"', findLast.q) +
+      '<label class="sa-f"><span>التاريخ</span><input data-fd type="date" dir="ltr" max="' + today() + '" value="' + esc(findLast.day || today()) + '"></label>' +
+      field('فيها صنف (الكود أو أول الاسم)', 'data-fi maxlength="60" dir="auto"', findLast.item) +
+      '<p class="ag-muted sa-fnote">كود البيع لوحده يكفي، ومن غيره البحث في يوم التاريخ</p>' + acts('بحث (Enter)'));
+    const q = p.q('[data-fq]'), d = p.q('[data-fd]'), it = p.q('[data-fi]');
+    const go = async () => {
+      const v = { q: ascii(q.value).trim(), day: d.value, item: it.value.trim() };
+      if (!v.q && !v.day) { p.err('اكتب كود البيع أو اختار التاريخ'); focusSel(q); return; }
+      if (findBusy) return;
+      findBusy = true;
+      p.err('');
+      let rows = null;
+      try { rows = await ui.call('/rpc/find_sale_doc', { method: 'POST', body: { p: { q: v.q, day: v.q ? '' : v.day, item: v.item } } }); } catch (e) { findBusy = false; if (e.message !== '401') p.err(e.message); return; }
+      findBusy = false;
+      if (pops.indexOf(p) < 0) return;
+      findLast = v;
+      close(p);
+      openFound(rows || [], (v.q ? 'كود البيع ' + v.q : 'يوم ' + v.day) + (v.item ? ' · فيها «' + v.item + '»' : ''));
+    };
+    p.q('[data-ok]').onclick = go;
+    p.key = (c) => (c === 'Enter' ? (go(), true) : false);
+    focusSel(q);
+  }
+  // «نتيجة البحث عن مستند» (فارما فلاي TicketFinderResults: تحميل / خروج)، ولمستنا «بحث تاني»
+  function openFound(rows, what) {
+    let at = 0;
+    const p = popup('found', 'نتيجة البحث عن مستند', (rows.length ?
+      '<p class="ag-muted sa-fwhat">' + (rows.length >= 300 ? 'أول 300 فاتورة' : rows.length === 1 ? 'فاتورة واحدة' : rows.length + ' فاتورة') + ' · ' + esc(what) + '</p>' +
+      '<div class="sa-list sa-found"><table><thead><tr><th>كود البيع</th><th>اليوم</th><th>الوقت</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>رجع منها</th></tr></thead><tbody>' +
+      rows.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.no) + (r.pf ? '<small>فارما فلاي</small>' : '') + '</td><td dir="ltr">' + esc(r.day) + '</td><td dir="ltr">' + esc(r.time) +
+        '</td><td dir="auto">' + esc(r.customer || (r.credit ? 'آجل' : 'نقدي')) + '</td><td dir="ltr">' + esc(r.lines) + '<small>' + esc(r.items || '') + '</small></td><td dir="ltr">' + n2(cents(r.total)) +
+        '</td><td dir="ltr">' + (Number(r.returned) ? n2(cents(r.returned)) : '') + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-load>تحميل (Enter)</button>'
+      : '<p class="sa-qtext">مفيش فاتورة بيع: ' + esc(what) + '</p><div class="sa-acts">') +
+      '<button type="button" class="it-btn it-soft" data-again>بحث تاني</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const trs = p.w.querySelectorAll('tbody tr');
+    const mark = () => Array.prototype.forEach.call(trs, (tr, i) => { tr.classList.toggle('on', i === at); if (i === at && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' }); });
+    const load = () => { const r = rows[at]; if (!r) return; close(p); openDoc(r.id); };
+    const again = () => { close(p); openFind(); };
+    p.w.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-k]');
+      if (tr) { at = Number(tr.getAttribute('data-k')); mark(); }
+      if (e.target.closest('[data-load]')) load();
+      if (e.target.closest('[data-again]')) again();
+    });
+    p.w.addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-k]')) load(); });
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { if (rows.length) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, rows.length - 1); mark(); } return true; }
+      if (c === 'Enter') { const a = document.activeElement; if (a && a.matches && a.matches('[data-again]')) again(); else if (rows.length) load(); else again(); return true; }
+      return false;
+    };
+    mark();
+    p.w.setAttribute('tabindex', '-1');
+    p.w.focus();
+  }
+  // الفاتورة نفسها («تحميل»): أصنافها، واللي رجع من كل صنف، وخانة «مرتجع» (علب، وأجزاء للصنف اللي بيتباع بيها) قصاد اللي لسه يترجع
+  async function openDoc(id) {
+    if (docBusy) return;
+    docBusy = true;
+    let d = null;
+    try { d = await ui.call('/rpc/sale_doc', { method: 'POST', body: { p_id: id } }); } catch (e) { docBusy = false; if (e.message !== '401') flash(e.message, true); return; }
+    docBusy = false;
+    if (!d || !isMine() || pops.length) return;
+    const ret = kind === 'return', f = Number(d.factor) || 0;
+    const L = (d.lines || []).map((l) => Object.assign({}, l, { parts: Math.max(1, Number(l.parts) || 1), left: Math.max(0, Math.round((Number(l.qty_units) - Number(l.returned || 0)) * 100) / 100), back: 0 }));
+    const any = L.some((l) => l.left > 0);
+    const two = (l) => l.parts > 1 && (l.sell_by_unit || Math.round(l.left * 100) % (l.parts * 100) !== 0);
+    // اللي هيرجع زي الدفتر بالظبط: نصيب الكمية من مجموع السطر بعد نصيبها من خصم الفاتورة، والضريبة على نصيبها قبل الخصم
+    const valC = (l, u) => Math.round(Number(l.line_total) * u / Number(l.qty_units) * f * 100);
+    const taxC = (l, u) => Math.round(Number(l.line_total) * u / Number(l.qty_units) * Number(l.vat_pct || 0));
+    const packP = (l) => Math.round(Number(l.unit_price) * l.parts * 100);
+    const split = (l, u) => { const pk = Math.floor(u / l.parts + 1e-9); return { packs: pk, units: l.parts > 1 ? Math.round((u - pk * l.parts) * 100) / 100 : 0 }; };
+    const dflt = d.refund === 'credit' && d.customer_id ? 'credit' : 'cash';
+    const btn = (attr, label, main) => '<button type="button" class="it-btn' + (main ? ' sa-ok' : ' it-soft') + '" ' + attr + '>' + label + '</button>';
+    const p = popup('doc', (d.pf ? 'تذكرة فارما فلاي ' : 'فاتورة مبيعات ') + d.no,
+      '<div class="sa-dochd"><span dir="ltr">' + esc(d.day) + ' ' + esc(d.time) + '</span><span>' + esc(d.customer ? (Number(d.on_credit) > 0 ? 'آجل: ' : 'عميل: ') + d.customer : 'نقدي') + '</span>' +
+        (d.by ? '<span>البائع: ' + esc(d.by) + '</span>' : '') + '<span>الإجمالي <b dir="ltr">' + n2(cents(d.total)) + '</b>' + (Number(d.discount) ? ' · خصم <b dir="ltr">' + n2(cents(d.discount)) + '</b>' : '') +
+        (Number(d.vat) ? ' · ضريبة <b dir="ltr">' + n2(cents(d.vat)) + '</b>' : '') + '</span></div>' +
+      ((d.returns || []).length ? '<p class="ag-muted sa-docret">رجع منها قبل كده: ' + d.returns.map((r) => '<bdi dir="ltr">' + esc(r.no) + '</bdi> (' + esc(r.day) + ') بـ ' + n2(cents(r.total))).join(' · ') + '</p>' : '') +
+      (d.note ? '<p class="ag-muted sa-docret">' + esc(d.note) + '</p>' : '') +
+      '<div class="sa-list sa-doc"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>سعر البيع</th><th>المجموع</th><th>الصلاحية</th><th>رجع</th><th>مرتجع</th></tr></thead><tbody>' +
+      L.map((l, i) => '<tr data-k="' + i + '"' + (l.left > 0 ? '' : ' class="none"') + '><td dir="ltr">' + esc(l.item_id) + '</td><td dir="ltr">' + esc(l.name) + '</td><td dir="ltr">' + esc(qtyOf(l.qty_units, l.parts, l.unit)) +
+        '</td><td dir="ltr">' + n2(packP(l)) + '</td><td dir="ltr">' + n2(cents(l.line_total)) + '</td><td dir="ltr">' + (l.expiry ? mmyy(l.expiry) : '') +
+        '</td><td dir="ltr">' + (Number(l.returned) ? esc(qtyOf(l.returned, l.parts, l.unit)) : '') + '</td><td class="sa-back">' + (l.left > 0
+          ? '<input data-bp="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="علب راجعة من ' + esc(l.name) + '" placeholder="0">' +
+            (two(l) ? '<input data-bu="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="' + esc(l.unit || 'أجزاء') + ' راجعة من ' + esc(l.name) + '" placeholder="' + esc(l.unit || 'جزء') + '">' : '')
+          : 'رجعت كلها') + '</td></tr>').join('') + '</tbody></table></div>' +
+      (any ? '<div class="sa-docsum"><span>قيمة المرتجع</span><b dir="ltr" data-sum>0.00</b><small data-sumv></small></div>' : '<p class="sa-qtext">الفاتورة دي رجعت كلها</p>') +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' +
+      (any ? btn('data-rc', 'مرتجع نقدي' + (dflt === 'cash' ? ' (F10)' : ''), dflt === 'cash') + (d.customer_id ? btn('data-rr', 'مرتجع آجل' + (dflt === 'credit' ? ' (F10)' : ''), dflt === 'credit') : '') +
+        btn('data-all', 'المتبقي كله') : '') + btn('data-print', 'طباعة') + (!ret ? btn('data-sell', 'بيع نفس الأصناف') : '') + btn('data-close', 'خروج') + '</div>', true);
+    const ins = Array.prototype.slice.call(p.w.querySelectorAll('[data-bp], [data-bu]'));
+    const read = () => {
+      let bad = null, sum = 0, vat = 0;
+      L.forEach((l, i) => {
+        const a = p.q('[data-bp="' + i + '"]'), b = p.q('[data-bu="' + i + '"]');
+        l.back = 0;
+        if (!a) return;
+        const ta = a.value.trim(), tb = b ? b.value.trim() : '';
+        if ((ta && !isNum(ta)) || (tb && !isNum(tb))) { bad = bad || [a, 'اكتب الكمية أرقام بس']; return; }
+        const u = Math.round(((ta ? num(ta) : 0) * l.parts + (tb ? num(tb) : 0)) * 100) / 100;
+        if (u < 0) { bad = bad || [a, 'الكمية مش بالسالب']; return; }
+        if (u > l.left + 1e-9) bad = bad || [a, 'مايتنفعش ترجّع أكتر من ' + qtyOf(l.left, l.parts, l.unit) + ' من ' + l.name];
+        l.back = u;
+        if (u > 0) { sum += valC(l, u); vat += taxC(l, u); }
+      });
+      const o = p.q('[data-sum]'), v = p.q('[data-sumv]');
+      if (o) o.textContent = n2(sum + vat);
+      if (v) v.textContent = vat ? 'منها ضريبة ' + n2(vat) : '';
+      return { bad, total: sum + vat };
+    };
+    const all = () => {
+      L.forEach((l, i) => {
+        const a = p.q('[data-bp="' + i + '"]'), b = p.q('[data-bu="' + i + '"]');
+        if (!a) return;
+        if (b) { const x = split(l, l.left); a.value = String(x.packs); b.value = x.units ? String(x.units) : ''; } else a.value = String(Math.round(l.left / l.parts * 100) / 100);
+      });
+      p.err('');
+      read();
+    };
+    let posting = false;
+    const post = async (refund, picked, who) => {
+      if (posting) return;
+      posting = true;
+      const body = { client_uuid: uuid(), sale_id: d.id, refund, lines: picked.map((l) => ({ sale_line_id: l.line_id, qty_units: l.back })) };
+      let path = '/rpc/post_sale_return';
+      if (who) { body.pin = who.pin; path += '_pin'; }   // «استخدام رقم التعريف فى المبيعات»: المرتجع باسم الموظف
+      let r = null;
+      try { r = await ui.call(path, { method: 'POST', body: { p: body } }); } catch (e) { posting = false; if (e.message !== '401') p.err(e.message); return; }
+      posting = false;
+      close(p);
+      const total = cents(r && r.total);
+      flash('اتحفظ: مرتجع رقم ' + ((r && r.no) || '—') + ' من الفاتورة ' + d.no + ' · الإجمالي ' + n2(total) + (refund === 'credit' ? ' · على حساب ' + d.customer : '') + (r && r.employee ? ' · باسم ' + r.employee : ''));
+      // «طباعة آخر عملية بيع» بتلاقيه
+      const rc = { kind: 'return', how: refund, no: (r && r.no) || '', at: new Date().toISOString(), seller: (who && who.name) || (ui.session && ui.session.name) || '',
+        gross: picked.reduce((s, l) => s + valC(l, l.back), 0), disc: 0, vat: cents(r && r.vat), total, paid: total, change: 0, fee: 0,
+        lines: picked.map((l) => Object.assign({ id: l.item_id, name: l.name, price: packP(l), parts: l.parts, unit: l.unit, total: valC(l, l.back), x: '', sn: '', gi: '' }, split(l, l.back))),
+        cust: refund === 'credit' ? { name: d.customer } : null, pays: [], open_name: '', hd: null };
+      try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيه */ }
+    };
+    const back = (refund) => {
+      const r = read();
+      if (r.bad) { p.err(r.bad[1]); focusSel(r.bad[0]); return; }
+      const picked = L.filter((l) => l.back > 0);
+      if (!picked.length) { p.err('اكتب الكمية اللي راجعة قصاد الصنف (أو «المتبقي كله»)'); if (ins[0]) focusSel(ins[0]); return; }
+      if (refund === 'credit' && !d.customer_id) { p.err('مرتجع آجل محتاج عميل: الفاتورة دي من غير عميل'); return; }
+      ask('حفظ ' + (refund === 'credit' ? 'مرتجع آجل على حساب ' + d.customer : 'مرتجع نقدي') + ' من الفاتورة ' + d.no + ' بـ ' + n2(r.total) + '؟', () => {
+        if (rinfo && rinfo.pin_in_sales) openPin((who) => post(refund, picked, who)); else post(refund, picked, null);
+      });
+    };
+    const print = () => receiptInfo(false).then((info) => {
+      if (!info || !window.AgzaReceipt) { p.err('الإيصال محتاج تحديث البرنامج'); return; }
+      window.AgzaReceipt.print({ kind: 'sale', how: Number(d.on_credit) > 0 ? 'credit' : 'cash', no: d.no, at: d.day + 'T' + d.time + ':00', seller: d.by || '',
+        gross: L.reduce((s, l) => s + cents(l.line_total), 0), disc: cents(d.discount), vat: cents(d.vat), total: cents(d.total), paid: cents(d.paid), change: 0, fee: cents(d.fee),
+        lines: L.map((l) => Object.assign({ id: l.item_id, name: l.name, price: packP(l), parts: l.parts, unit: l.unit, total: cents(l.line_total), x: l.expiry ? mmyy(l.expiry) : '', sn: '', gi: '' }, split(l, Number(l.qty_units)))),
+        cust: d.customer ? { name: d.customer } : null, pays: [], open_name: '', hd: null }, info, () => { if (pops.indexOf(p) >= 0) p.w.focus(); });
+    });
+    // «بيع نفس الأصناف»: زي «تحويل الى فاتورة بيع» من عرض الأسعار (أسعار النهارده، والسعر المتغيّر بسعر الفاتورة القديمة)
+    const sell = () => {
+      close(p);
+      fromQuote({ from: 'الفاتورة ' + d.no, note: 'نفس أصناف الفاتورة ' + d.no,
+        lines: L.map((l) => Object.assign({ id: l.item_id, price: l.variable ? packP(l) / 100 : null }, split(l, Number(l.qty_units)))) });
+    };
+    p.w.addEventListener('input', () => { p.err(''); read(); });
+    p.w.addEventListener('click', (e) => {
+      if (e.target.closest('[data-rc]')) back('cash');
+      else if (e.target.closest('[data-rr]')) back('credit');
+      else if (e.target.closest('[data-all]')) all();
+      else if (e.target.closest('[data-print]')) print();
+      else if (e.target.closest('[data-sell]')) sell();
+    });
+    p.key = (c) => {
+      const a = document.activeElement, i = ins.indexOf(a);
+      if (c === 'F10') { if (any) back(dflt); return true; }
+      if (c === 'Enter') {
+        if (a && a.matches && a.matches('button')) { a.click(); return true; }
+        if (i >= 0 && i < ins.length - 1) { focusSel(ins[i + 1]); return true; }
+        if (i >= 0) { const m = p.q('.sa-acts .sa-ok'); if (m) m.focus(); return true; }
+        return false;
+      }
+      if ((c === 'ArrowDown' || c === 'ArrowUp') && i >= 0) { focusSel(ins[clamp(i + (c === 'ArrowDown' ? 1 : -1), 0, ins.length - 1)]); return true; }
+      return false;
+    };
+    if (ins[0]) focusSel(ins[0]); else { p.w.setAttribute('tabindex', '-1'); p.w.focus(); }
   }
 
   // «تطبيق الضريبة المضافة على الصنف» (فارما فلاي: «متأكد من تطبيق الضريبة المضافة على هذا الصنف؟»): الصنف المختار بياخد أول نوع ضريبة
