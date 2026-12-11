@@ -3989,4 +3989,114 @@ select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.save_
                  has_function_privilege('authenticated', 'ph.edit_purchase_core(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.write_purchase_vat(bigint, jsonb, bigint)', 'execute')),
               'f / f / f', 'الحفظ والتعديل من غير الضريبة مش متاحين من البرنامج');
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/save_vat_type'), '{vat}', 'من بند «ضريبة القيمة المضافة»');
+rollback;-- الدفعة 117: «ضريبة القيمة المضافة» على المبيعات زي فارما فلاي: فوق السعر، الإجمالي بالضريبة، المرتجع، «تطبيق الضريبة المضافة على
+-- هذا الصنف» من البيع، «متابعة المبيعات» و«تقرير المبيعات» و«تقرير ضريبة القيمة المضافة». في transaction بيترجع
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (11701, 'DEMO SALE VAT TAB', 1, 100, false), (11702, 'DEMO SALE NOVAT TAB', 1, 50, false), (11703, 'DEMO LATER VAT TAB', 1, 40, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vt', (ph.save_vat_type('{"name": "ضريبة بيع تجربة", "pct": 14}') ->> 'id'), false);
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11701, 'packs', 20, 'unit_cost', 60),
+  jsonb_build_object('item_id', 11702, 'packs', 20, 'unit_cost', 30), jsonb_build_object('item_id', 11703, 'packs', 20, 'unit_cost', 20)));
+reset role;
+update ph.items set vat_id = current_setting('tst.vt')::smallint where id = 11701;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.pos_item('11701') ->> 'vat', '0', 'النوع مش «على المبيعات»: البيع من غير ضريبة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_vat_type(format('{"id": %s, "name": "ضريبة بيع تجربة", "pct": 14, "on_sales": true}', current_setting('tst.vt'))::jsonb);
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(concat_ws(' / ', ph.pos_item('11701') ->> 'vat', ph.pos_item('11702') ->> 'vat', ph.pos_item('11701') ->> 'name_en'), '14.00 / 0 / DEMO SALE VAT TAB',
+              'على المبيعات: الصنف بنسبة ضريبته في شاشة البيع، والباقي زي ما هو');
+-- علبتين × 100 بضريبة 14% (28) + علبة × 50 من غيرها: الإجمالي 278
+select set_config('tst.s1', ph.post_sale('{"client_uuid": "11711711-0000-0000-0000-000000000001", "lines": [{"item_id": 11701, "packs": 2, "vat": 14},
+  {"item_id": 11702, "packs": 1}], "payments": [{"method": "cash", "amount": 278}]}')::text, false);
+select tst.eq((select concat_ws(' / ', round((v ->> 'total')::numeric, 2), round((v ->> 'vat')::numeric, 2), round((v ->> 'on_credit')::numeric, 2))
+               from (select current_setting('tst.s1')::jsonb as v) x), '278.00 / 28.00 / 0.00', 'البيع: الضريبة فوق السعر، والإجمالي بيها');
+select set_config('tst.sid', current_setting('tst.s1')::jsonb ->> 'sale_id', false);
+select tst.eq((select concat_ws(' / ', subtotal, discount, vat, total, paid) from ph.sales where id = current_setting('tst.sid')::bigint),
+              '250.00 / 0.00 / 28.00 / 278.00 / 278.00', 'الفاتورة: السطور من غير الضريبة، والضريبة لوحدها جوه الإجمالي');
+select tst.eq((select string_agg(concat_ws(' ', l.item_id, v.vat_pct, v.vat), ', ') from ph.sale_line_vat v join ph.sale_lines l on l.id = v.line_id
+               where l.sale_id = current_setting('tst.sid')::bigint), '11701 14.00 28.00', 'ضريبة السطر: الصنف اللي عليه ضريبة بس');
+select tst.eq((ph.post_sale('{"client_uuid": "11711711-0000-0000-0000-000000000001", "lines": [{"item_id": 11702, "packs": 1}]}') ->> 'vat')::numeric,
+              28::numeric, 'نفس الفاتورة مرتين: ضريبتها زي ما هي');
+select tst.fails($$select ph.post_sale('{"client_uuid": "11711711-0000-0000-0000-000000000002", "lines": [{"item_id": 11701, "packs": 1, "vat": 0}],
+                 "payments": [{"method": "cash", "amount": 100}]}')$$, 'الضريبة على DEMO SALE VAT TAB اتغيّرت', 'الضريبة اتغيّرت من ساعة ما الصنف نزل');
+select tst.fails($$select ph.post_sale('{"client_uuid": "11711711-0000-0000-0000-000000000003", "lines": [{"item_id": 11701, "packs": 1}],
+                 "payments": [{"method": "cash", "amount": 100}]}')$$, 'ومفيش عميل', 'المدفوع من غير الضريبة: فاضل 14');
+-- خصم على الصنف 10% (90) وخصم الفاتورة 2.60: الضريبة على 90 قبل خصم الفاتورة (12.60)، والإجمالي 100
+select set_config('tst.s2', ph.post_sale('{"client_uuid": "11711711-0000-0000-0000-000000000004", "lines": [{"item_id": 11701, "packs": 1, "disc": 10, "vat": 14}],
+  "discount": 2.60, "payments": [{"method": "cash", "amount": 100}]}')::text, false);
+select tst.eq((select concat_ws(' / ', round((v ->> 'total')::numeric, 2), round((v ->> 'vat')::numeric, 2)) from (select current_setting('tst.s2')::jsonb as v) x),
+              '100.00 / 12.60', 'الضريبة بعد خصم الصنف وقبل خصم الفاتورة');
+-- آجل: الضريبة على حساب العميل مع الباقي
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vc', ph.save_customer('{"name": "عميل ضريبة تجربة"}') ->> 'id', false);
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((ph.post_sale(format('{"client_uuid": "11711711-0000-0000-0000-000000000005", "customer_id": %s, "lines": [{"item_id": 11701, "packs": 1, "vat": 14}]}',
+               current_setting('tst.vc'))::jsonb) ->> 'on_credit')::numeric, 114::numeric, 'الآجل بالضريبة');
+-- المرتجع لوحده: الضريبة بترجع مع القيمة
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.r1', ph.post_sale_return('{"client_uuid": "11711711-0000-0000-0000-000000000010", "refund": "cash",
+  "lines": [{"item_id": 11701, "packs": 1, "vat": 14}, {"item_id": 11702, "packs": 1}]}')::text, false);
+select tst.eq((select concat_ws(' / ', round((v ->> 'total')::numeric, 2), round((v ->> 'vat')::numeric, 2)) from (select current_setting('tst.r1')::jsonb as v) x),
+              '164.00 / 14.00', 'المرتجع لوحده: القيمة + ضريبة الصنف اللي عليه ضريبة');
+select tst.fails($$select ph.post_sale_return('{"client_uuid": "11711711-0000-0000-0000-000000000011", "refund": "cash", "lines": [{"item_id": 11701, "packs": 1, "vat": 5}]}')$$,
+                 'اتغيّرت', 'المرتجع: الضريبة اتغيّرت');
+-- المرتجع من الفاتورة: علبة من الاتنين بنسبة البيعة (14 على 100)
+select set_config('tst.r2', ph.post_sale_return(format('{"client_uuid": "11711711-0000-0000-0000-000000000012", "sale_id": %s, "refund": "cash",
+  "lines": [{"sale_line_id": %s, "qty_units": 1}]}', current_setting('tst.sid'),
+  (select min(l.id) from ph.sale_lines l where l.sale_id = current_setting('tst.sid')::bigint and l.item_id = 11701))::jsonb)::text, false);
+select tst.eq((select concat_ws(' / ', round((v ->> 'total')::numeric, 2), round((v ->> 'vat')::numeric, 2)) from (select current_setting('tst.r2')::jsonb as v) x),
+              '114.00 / 14.00', 'المرتجع من الفاتورة: ضريبة البيعة على الكمية اللي راجعة');
+reset role;
+select tst.eq((select string_agg(m.amount::text, ',' order by m.id) from ph.money_moves m join ph.sale_returns r on r.id = m.doc_id
+               where m.doc_type = 'sale_return' and r.client_uuid::text like '11711711-%'), '-164.00,-114.00', 'الفلوس اللي رجعت فيها الضريبة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',') from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط' and ok), 'حساب فواتير البيع مظبوط',
+              'فحص الدفتر: الإجمالي = السطور − الخصم + الضريبة، والضريبة = ضريبة السطور');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(concat_ws(' / ', ph.sale_follow_detail('sale', current_setting('tst.sid')::bigint) ->> 'vat',
+                 ph.sale_follow_detail('return', (current_setting('tst.r1')::jsonb ->> 'return_id')::bigint) ->> 'vat',
+                 ph.sale_follow_detail('sale', current_setting('tst.sid')::bigint) ->> 'total'), '28.00 / 14.00 / 278.00', '«متابعة المبيعات»: «ضريبة مضافة» في ملخص الفاتورة');
+select tst.eq((select concat_ws(' / ', x ->> 'total', x ->> 'discount', x ->> 'vat', x ->> 'paid') from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x
+               where x ->> 'no' = (select no from ph.sales where id = current_setting('tst.sid')::bigint)), '250.00 / 0.00 / 28.00 / 278.00', '«تقرير المبيعات»: عمود «الضريبة»');
+select tst.eq((select concat_ws(' / ', x ->> 'total', x ->> 'discount', x ->> 'vat') from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x
+               where x ->> 'no' = (select no from ph.sale_returns where id = (current_setting('tst.r2')::jsonb ->> 'return_id')::bigint)), '-100.00 / 0.00 / -14.00',
+              'المرتجع اللي عليه ضريبة: خصمه صفر مش الضريبة');
+-- «تقرير ضريبة القيمة المضافة»: علبتين بتكلفة 60 (ضريبة شرا 16.80) وضريبة بيع 28: الفرق 11.20
+select tst.eq((select concat_ws(' / ', x ->> 'packs', x ->> 'price', x ->> 'total', x ->> 'pct', x ->> 'purchase_vat', x ->> 'sales_vat', x ->> 'diff')
+               from jsonb_array_elements(ph.report_vat('{}') -> 'rows') x
+               where x ->> 'no' = (select no from ph.sales where id = current_setting('tst.sid')::bigint)), '2 / 100.00 / 200.00 / 14.00 / 16.80 / 28.00 / 11.20',
+              'تقرير الضريبة: سطر الصنف بضريبة الشرا والبيع والفرق');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_vat('{}') -> 'rows') x where x ->> 'code' = '11702'), 0::bigint,
+              'من الأول: الصنف اللي مالوش ضريبة مش ظاهر');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_vat('{"all": true}') -> 'rows') x where x ->> 'code' = '11702'), 2::bigint,
+              '«كل الأصناف»: البيعة والمرتجع بتوعه ظاهرين زي فارما فلاي');
+select tst.eq((select concat_ws(' / ', x ->> 'packs', x ->> 'sales_vat') from jsonb_array_elements(ph.report_vat('{}') -> 'rows') x
+               where x ->> 'no' = (select no from ph.sale_returns where id = (current_setting('tst.r2')::jsonb ->> 'return_id')::bigint)), '-1 / -14.00',
+              'المرتجع في التقرير بالسالب');
+-- «متأكد من تطبيق الضريبة المضافة على هذا الصنف؟» من البيع
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.item_vat_on(11703)$$, 'مش مسموح', 'الكاشير مايغيّرش كارت الصنف');
+select tst.fails($$select ph.report_vat('{}')$$, 'مش مسموح', 'ولا يشوف تقرير الضريبة');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select concat_ws(' / ', v ->> 'already', v ->> 'vat', v ->> 'name') from (select ph.item_vat_on(11703) as v) x), 'false / 14.00 / ضريبة بيع تجربة',
+              'الصيدلي طبّق الضريبة على الصنف من البيع: أول نوع شغال');
+select tst.eq(concat_ws(' / ', ph.item_vat_on(11703) ->> 'already', ph.pos_item('11703') ->> 'vat'), 'true / 14.00', 'المرة التانية: عليه أصلًا، وبقى بضريبة في البيع');
+reset role;
+update ph.vat_types set active = false;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.item_vat_on(11702)$$, 'لم تقم باعداد الضريبة المضافة', 'مفيش نوع ضريبة شغال (رسالة فارما فلاي)');
+select tst.eq(ph.pos_item('11701') ->> 'vat', '0', 'النوع اتوقف: البيع من غير ضريبة');
+reset role;
+select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.pos_item_core(text)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.sale_follow_detail_core(text, bigint)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.sale_vat_pct(bigint)', 'execute')), 'f / f / f', 'الدوال الأصلية من غير الضريبة مش متاحة من البرنامج');
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/item_vat_on', 'rpc/report_vat')),
+              'rpc/item_vat_on={sales,returns,items} rpc/report_vat={rep-vat}', 'من البيع والمرتجع والأصناف، والتقرير من بنده');
 rollback;
