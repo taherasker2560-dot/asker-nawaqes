@@ -3488,3 +3488,69 @@ reset role;
 select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path like 'rpc/open_sale%'),
               'rpc/open_sale_collect={sales,unpaid} rpc/open_sale_detail={sales,unpaid} rpc/open_sales_list={sales,unpaid}', 'من شاشة البيع ومن قايمة «مبيعات نقدية لم تسدد»');
 rollback;
+
+-- الدفعة 110: «كروت العملاء - نقدا» زي فارما فلاي (IsCashCustomer، «بيانات عميل نقدى»، «تقرير العملاء النقدي»، والعميل في «مبيعات نقدية»)
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price) values (11001, 'CASH CUST TAB', 1, 50);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11001, 'packs', 10, 'unit_cost', 30)));
+select tst.eq(concat_ws(' ', ph.receipt_info() ->> 'cash_customers', ph.receipt_info() ->> 'cash_customer_must'), 'false false',
+              'العملاء النقدي مقفولين لحد ما المالك يفتحهم من الإعدادات');
+-- كارت نقدي جديد من المالك: الخصم والمدينة والبريد
+select set_config('tst.cc', ph.save_customer('{"cash": true, "name": "عميل نقدي تجربة", "phones": ["01001112223"], "address": "شارع تجربة",
+  "city": " مدينة تجربة ", "email": "cash@example.com", "discount_pct": 5}') ->> 'id', false);
+select tst.eq((select concat_ws(' ', is_cash, is_credit, is_delivery, city, email, discount_pct) from ph.customers where id = current_setting('tst.cc')::bigint),
+              't f f مدينة تجربة cash@example.com 5.00', 'كارت نقدي: مش آجل ولا توصيل، وخصمه ومدينته وبريده');
+select tst.eq((select concat_ws(' ', c ->> 'is_cash', c ->> 'city', c ->> 'email', c ->> 'discount_pct') from ph.customer_card(current_setting('tst.cc')::bigint) c),
+              'true مدينة تجربة cash@example.com 5.00', '«بيانات عميل نقدى» بترجع خانات الكارت');
+select tst.eq((select is_cash from ph.v_customer_pick where id = current_setting('tst.cc')::bigint), true, 'الاختيار في البيع بيعرف إنه نقدي');
+select tst.fails($$select ph.save_customer('{"cash": true, "name": " عميل نقدي تجربة "}')$$, 'هذا الأسم تمت اضافته من قبل', 'نفس الاسم مرتين (رسالة فارما فلاي)');
+select tst.fails($$select ph.save_customer('{"cash": true, "name": "عميل بريد غلط", "email": "mail"}')$$, 'البريد الالكترونى مش مظبوط', 'البريد لازم فيه @');
+-- عميل آجل بقى نقدي كمان: المنطقة والحدود ماتتمسحش من كارت النقدي، وكارت الآجل بعدها مابيمسحش المدينة
+select set_config('tst.cr', ph.save_customer('{"name": "عميل آجل ونقدي", "area": "منطقة تجربة", "credit_limit": 300, "max_ticket": 50}') ->> 'id', false);
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.cr')::bigint, 'cash', true, 'name', 'عميل آجل ونقدي', 'address', 'عنوان', 'city', 'مدينة'));
+select tst.eq((select concat_ws(' ', is_cash, is_credit, area, credit_limit, max_ticket, city) from ph.customers where id = current_setting('tst.cr')::bigint),
+              't t منطقة تجربة 300.00 50.00 مدينة', 'الكارت الآجل اتعلّم نقدي وخاناته فضلت');
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.cr')::bigint, 'name', 'عميل آجل ونقدي', 'area', 'منطقة تجربة', 'credit_limit', 300, 'max_ticket', 50));
+select tst.eq((select city from ph.customers where id = current_setting('tst.cr')::bigint), 'مدينة', 'كارت الآجل سايب المدينة');
+-- الإعدادات: «استخدام العملاء النقدى» و«لازم يتختار»، و«لازم» من غير «استخدام» بيتقفل
+select tst.eq((select concat_ws(' ', s ->> 'use_cash_customers', s ->> 'cash_customer_must')
+               from ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "use_cash_customers": true, "cash_customer_must": true}') s),
+              'true true', 'المالك فتح العملاء النقدي وخلاه إجباري');
+select tst.eq(concat_ws(' ', ph.receipt_info() ->> 'cash_customers', ph.receipt_info() ->> 'cash_customer_must'), 'true true', 'شاشة البيع بتعرف');
+select tst.eq((select concat_ws(' ', s ->> 'use_cash_customers', s ->> 'cash_customer_must')
+               from ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "use_cash_customers": false, "cash_customer_must": true}') s),
+              'false false', '«لازم يتختار» بيتقفل مع «استخدام العملاء النقدى»');
+select ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "use_cash_customers": true}');
+select tst.eq(ph.receipt_info() ->> 'cash_customers', 'true', 'مفتوحين تاني');
+
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format($$select ph.save_customer('{"id": %s, "cash": true, "name": "عميل نقدي تجربة", "discount_pct": 9}')$$, current_setting('tst.cc')),
+                 'للمالك والمدير بس', 'الصيدلي مايغيرش خصم العميل');
+select tst.eq(ph.save_customer(format('{"id": %s, "cash": true, "name": "عميل نقدي تجربة", "address": "شارع تجربة", "city": "مدينة تجربة", "email": "cash@example.com"}',
+                                      current_setting('tst.cc'))::jsonb) ->> 'name', 'عميل نقدي تجربة', 'الصيدلي بيعدّل الكارت من غير الخصم');
+select tst.eq((select discount_pct::text from ph.customers where id = current_setting('tst.cc')::bigint), '5.00', 'والخصم فضل زي ما هو');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- بيعة نقدية بالعميل النقدي وخصمه من كارته (5% من 100 = 5)
+select set_config('tst.cs', ph.post_sale(format('{"client_uuid": "11011011-0000-0000-0000-000000000001", "customer_id": %s, "discount": 5,
+  "lines": [{"item_id": 11001, "packs": 2}], "payments": [{"method": "cash", "amount": 95}]}', current_setting('tst.cc'))::jsonb)::text, false);
+select tst.fails($$select ph.cash_customers_report()$$, '', 'الكاشير مايشوفش تقرير العملاء');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((select concat_ws(' ', customer_id = current_setting('tst.cc')::bigint, total, on_credit, open_kind is null) from ph.sales
+               where id = (current_setting('tst.cs')::jsonb ->> 'sale_id')::bigint), 't 95.00 0.00 t', 'بيعة نقدية عليها العميل ومفيش آجل');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'name', x ->> 'sales_n', x ->> 'total', x ->> 'city', x ->> 'discount_pct', x ->> 'last_at' is not null), ' | '
+                                 order by x ->> 'sales_n')
+               from jsonb_array_elements(ph.cash_customers_report()) x),
+              'عميل آجل ونقدي 0 0 مدينة 0.00 f | عميل نقدي تجربة 1 95.00 مدينة تجربة 5.00 t', '«تقرير العملاء النقدي»: مبيعات كل عميل وآخر شرا');
+select tst.eq((select x ->> 'sales_n' from jsonb_array_elements(ph.cash_customers_report(jsonb_build_object('from', ph.business_day() + 1))) x
+                where x ->> 'name' = 'عميل نقدي تجربة'), '0', 'بفترة: مفيش مبيعات بعد النهارده');
+select tst.eq((select x ->> 'kind' || ' ' || coalesce(x ->> 'customer', '') from jsonb_array_elements(ph.sales_follow('{"kind": "all"}') -> 'rows') x
+                where x ->> 'no' = current_setting('tst.cs')::jsonb ->> 'no'), 'sale عميل نقدي تجربة', '«متابعة المبيعات» فيها اسم العميل النقدي');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs
+                where path in ('rpc/save_customer', 'rpc/card_set_active', 'rpc/cash_customers_report')),
+              'rpc/card_set_active={creditcards,hdcards,cashcards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards}',
+              'من «كروت العملاء ← نقدا»');
+rollback;

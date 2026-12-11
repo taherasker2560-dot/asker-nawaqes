@@ -76,7 +76,8 @@
   const over = (l) => kind === 'sale' && l.track && !l.noStock && need(l) > avail(l);
 
   // ------------------------------------------------------------------ الفواتير المفتوحة
-  const newBill = () => ({ uuid: uuid(), lines: [], disc: 0, cust: null, note: '', rx: null });
+  // cust = العميل الآجل (R)، ccust = العميل النقدي (اتختار في «مبيعات نقدية» أو بالاسكانر على كارته): { id, code, name, disc }
+  const newBill = () => ({ uuid: uuid(), lines: [], disc: 0, cust: null, ccust: null, note: '', rx: null });
   const user = () => (ui && ui.session && ui.session.username) || '';
   const lsKey = () => 'agza.bills.' + user();
   function loadBooks() {
@@ -100,7 +101,7 @@
   // الفواتير الفاضية اللي مش قدامه بتتشال
   function prune() {
     const bk = book(), cur = bk.bills[bk.cur];
-    bk.bills = bk.bills.filter((x) => x === cur || x.lines.length || x.cust || x.note);
+    bk.bills = bk.bills.filter((x) => x === cur || x.lines.length || x.cust || x.ccust || x.note);
     bk.cur = Math.max(0, bk.bills.indexOf(cur));
   }
   // Ctrl+S على شاشة البيع نفسها: الفاتورة المفتوحة اللي بعدها (1 ← 2 ← 3 ← 1)، وعلى الأخيرة وفيها حاجة: فاتورة جديدة
@@ -139,7 +140,7 @@
   // الفاتورة اللي شغال فيها هي الشاشة الحقيقية، وكل فاتورة تانية فيها حاجة (مبيعات أو مرتجع) شباك للعرض بس جنبها: أصنافها وإجماليها.
   // مكان كل شباك برقمه (مبيعات 0-2، مرتجع 3-4) ومتدرّج زي فارما فلاي، وبيتسحب من عنوانه ومكانه بيتفتكر، ودوسة عليه تخليه هو الشغّال.
   const SLOT0 = { sale: 0, return: MAX.sale };
-  const filled = (b) => b.lines.length > 0 || !!b.cust || !!b.note;
+  const filled = (b) => b.lines.length > 0 || !!b.cust || !!b.ccust || !!b.note;
   let ghostSig = '', layoutKey = '', recent = [];
   function others() {
     const out = [];
@@ -153,6 +154,7 @@
       '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr">' + n3(cents(l.price)) + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
     const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (g.i + 1) + ' من ' + books[g.k].bills.length + '</span>'];
     if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    if (b.ccust) info.push('<span>عميل نقدي: <b>' + esc(b.ccust.name) + '</b></span>');
     if (b.note) info.push('<span>فيها مذكرة</span>');
     const due = grossC(b) - cents(b.disc), name = (ret ? 'تسجيل مرتجعات · مرتجع ' : 'تسجيل مبيعات · فاتورة ') + (g.i + 1);
     return '<section class="sa-g' + (ret ? ' ret' : '') + '" data-k="' + g.k + '" data-b="' + g.i + '" data-pos="bill-' + g.k + g.i + '" style="--i:' + (SLOT0[g.k] + g.i) + '" aria-label="' + esc(name) + '">' +
@@ -298,6 +300,8 @@
     $q('.sa-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
     const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
     if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    if (!ret && b.ccust) info.push('<span class="sa-ccust" title="عميل نقدي: خصمه بيتحط في «مبيعات نقدية»">عميل نقدي: <b>' + esc(b.ccust.name) + '</b>' +
+      (b.ccust.disc ? ' · خصم ' + esc(b.ccust.disc) + '%' : '') + ' <button type="button" class="sa-link" data-ccx aria-label="شيل العميل النقدي من الفاتورة">×</button></span>');
     if (!ret && toCashier()) info.push('<span class="sa-tocash" title="البيع النقدي من الجهاز ده بيتحفظ مستني الكاشير">كاشير منفصل</span>');
     if (b.note) info.push('<span>فيها مذكرة</span>');
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
@@ -366,6 +370,7 @@
     const nb = e.target.closest('[data-new]');
     if (nb) { fresh(nb.getAttribute('data-new')); return; }
     if (e.target.closest('[data-subs]')) { openSubs(); return; }
+    if (e.target.closest('[data-ccx]')) { const b = bill(); if (b.ccust) { flash('«' + b.ccust.name + '» اتشال من الفاتورة'); b.ccust = null; keep(); render(); } home(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
       const f = { C: openCash, R: openCredit, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
@@ -575,6 +580,7 @@
     const b = bill(), k = kind;
     let it = null;
     try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    if (!it && CARD_RX.test(code)) { scanCard(code); return; }   // كارت العميل النقدي (99 + رقمه): مش صنف
     if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
     if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى: مايتباعش', true); return; }
     if (it.price == null && !it.variable_price && !it.pass_through) { flash(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)', true); return; }
@@ -586,6 +592,22 @@
     const g = $q('.sa-grid');
     if (g) g.scrollTop = g.scrollHeight;
     afterAdd(b, k, l, () => { const i = b.lines.indexOf(l); if (i >= 0) b.lines.splice(i, 1); if (b === bill()) sel = -1; changed(true); });
+  }
+  // كارت العميل النقدي المطبوع (cards.js / receipt.js): الاسكانر على الباركود بيحط العميل على الفاتورة، وخصمه بيتحط لوحده في «مبيعات نقدية» (لمستنا)
+  const CARD_RX = /^99(\d{10})$/;
+  async function scanCard(code) {
+    const id = Number(CARD_RX.exec(code)[1]), b = bill(), k = kind;
+    if (k === 'return') { flash('كارت العميل للبيع بس', true); setTimeout(home, 0); return; }
+    if (!(rinfo && rinfo.cash_customers)) { flash('ده كارت عميل، والعملاء النقدي مقفولين: افتحهم من «اعدادات فلاى ← خيارات التشغيل»', true); setTimeout(home, 0); return; }
+    let r = null;
+    try { r = await findCustomers(String(id), true, true, true); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    const c = r && r[0];
+    if (!c) { flash('مفيش عميل نقدي بالكارت ده', true); setTimeout(home, 0); return; }
+    if (!c.active) { flash('العميل «' + c.name + '» محذوف: ارجعه من «كروت العملاء ← نقدا» الأول', true); setTimeout(home, 0); return; }
+    b.ccust = { id: c.id, code: c.code, name: c.name, disc: c.disc };
+    if (b === bill() && k === kind) { keep(); render(); }
+    flash('العميل النقدي: ' + c.name + (c.disc ? ' · خصمه ' + c.disc + '% هيتحط في «مبيعات نقدية»' : ''));
+    setTimeout(home, 0);
   }
   // اللي فارما فلاي بيسأل عنه وقت ما الصنف ينزل: مفيش رصيد (أو صلاحيته خلصت)، وبعدها الصلاحية لو أكتر من واحدة، وبعدها السعر
   // للصنف «سعر متغيّر». «لا» على سؤال الرصيد = undo (السطر بيطلع، أو البديل بيرجع الصنف الأصلي)
@@ -1166,7 +1188,12 @@
     const cpOn = !ret && !!(rinfo && rinfo.coupons);
     const pms = cpOn ? cards.concat([{ code: 'coupon', name: 'كوبون' }]) : cards;
     const splitName = (cards.length ? 'كارت / محفظة' : '') + (cpOn ? (cards.length ? ' / ' : '') + 'كوبون' : '');
-    const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
+    // «اختيار عميل نقدى» (فارما فلاي frmPOSCashIn: «كود العميل» و«اسم العميل»، وخصمه من كارته): لو «استخدام العملاء النقدى» مفتوح في الإعدادات
+    const ccOn = !ret && !!(rinfo && rinfo.cash_customers), ccMust = ccOn && !!rinfo.cash_customer_must;
+    const ccRow = !ccOn ? '' : '<div class="sa-two sa-ccrow">' + field('كود العميل' + (ccMust ? ' *' : ''), 'data-ccode inputmode="numeric" dir="ltr"', b.ccust ? b.ccust.code : '') +
+      '<div class="mic-row">' + field('اسم العميل', 'data-cname dir="auto"', b.ccust ? b.ccust.name : '') + M.mic('.sa-pop[data-name="cash"] input[data-cname]', 'قول اسم العميل') + '</div></div>' +
+      '<div class="sa-hits sa-chits hidden"></div><p class="sa-cpst" data-ccst role="status"></p>';
+    const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') + ccRow +
       (ret ? '' : quickHtml()) + '<div class="sa-extra hidden">' + discFields(b) + '</div>' +
       (pms.length ? '<div class="sa-split hidden">' + pms.map((m) => m.code === 'coupon'
         // الكوبون: الرقم الأول (الاسكانر بيكتبه من الباركود المطبوع عليه) وبعده القيمة
@@ -1228,6 +1255,46 @@
       paid.addEventListener('input', () => { typedPaid = true; p.err(''); worth(); });
       if (split) split.addEventListener('input', () => { p.err(''); worth(); });
     }
+    // العميل النقدي: بكوده (أو باركود كارته) أو بجزء من اسمه / تليفونه، وخصمه من كارته بيتحط لوحده لو مفيش خصم اتعمل (زي خصم العميل الآجل)
+    const ccode = p.q('[data-ccode]'), cname = p.q('[data-cname]'), clist = p.q('.sa-chits'), ccst = p.q('[data-ccst]');
+    let cc = ccOn && b.ccust ? b.ccust : null, chits = [], cat = 0, cseq = 0, ctimer = 0;
+    const ccSay = () => { if (ccst) ccst.textContent = cc ? 'العميل النقدي: ' + cc.name + (cc.disc ? ' · خصمه ' + cc.disc + '% على الفاتورة' : ' · مالوش خصم على كارته') : ''; };
+    const ccDisc = (c) => {
+      if (!d) return;
+      if (c && c.disc > 0 && (d.card() || (!d.touched() && !cents(b.disc) && !(bar && bar.picked())))) d.byCard(c.disc);
+      else if (!(c && c.disc > 0) && d.card()) d.reset();
+      worth();
+    };
+    const ccHide = () => { chits = []; if (clist) { clist.classList.add('hidden'); clist.innerHTML = ''; } };
+    const ccShow = () => {
+      clist.classList.toggle('hidden', !chits.length);
+      clist.innerHTML = chits.map((c, i) => '<button type="button" class="' + (i === cat ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.code) + '</bdi>' +
+        (c.disc ? ' · خصم ' + esc(c.disc) + '%' : '') + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
+    };
+    const ccChoose = (c) => {
+      if (!c.active) { p.err('العميل ده محذوف'); return; }
+      cc = { id: c.id, code: c.code, name: c.name, disc: c.disc };
+      ccode.value = c.code; cname.value = c.name; ccHide(); p.err(''); ccDisc(cc); ccSay();
+      focusSel(paid);
+    };
+    const ccDrop = () => { if (cc) { cc = null; ccDisc(null); ccSay(); } };
+    const ccByCode = () => {
+      const t = ascii(ccode.value).trim();
+      if (!t) { focusSel(cname); return; }
+      if (!/^\d+$/.test(t)) { p.err('الكود أرقام بس'); return; }
+      const m = CARD_RX.exec(t);   // باركود الكارت المطبوع
+      findCustomers(m ? String(Number(m[1])) : t, true, true, !!m).then((r) => { if (r[0]) ccChoose(r[0]); else p.err('مفيش عميل نقدي بالكود ده'); }).catch((e) => p.err(e.message));
+    };
+    if (ccode) {
+      ccode.addEventListener('input', () => { ccDrop(); ccHide(); });
+      cname.addEventListener('input', () => {
+        ccDrop(); cat = 0; clearTimeout(ctimer);
+        const q = cname.value.trim(), my = ++cseq;
+        if (q.length < 2) { ccHide(); return; }
+        ctimer = setTimeout(() => findCustomers(q, false, true).then((r) => { if (my === cseq) { chits = r; ccShow(); } }).catch((e) => p.err(e.message)), 200);
+      });
+      clist.addEventListener('click', (e) => { const x = e.target.closest('[data-h]'); if (x) ccChoose(chits[Number(x.getAttribute('data-h'))]); });
+    }
     const more = () => { if (!extra) return; extra.classList.remove('hidden'); focusSel(d.pc); };
     const showSplit = () => {
       if (!split) return;
@@ -1238,8 +1305,12 @@
     const ok = () => {
       const v = discNow();
       if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
+      if (ccMust && !cc) { p.err('لازم تختار العميل النقدى: كوده أو اسمه'); focusSel(ccode); return; }
+      if (ccOn && !cc && cname.value.trim()) { p.err('اختار العميل من القايمة، أو امسح اسمه'); focusSel(cname); return; }
+      // خصم كارت العميل النقدي: نسبة المالك للعميل ده، مش خصم البياع (مالوش صلاحية ولا «أقصى نسبة خصم»)
+      const byCard = d.card() && !bar.picked();
       const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < 0 ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
-        : (bar.picked() || d.touched()) && can('sales_discount') ? discErr(d, v, 'cash') : '';   // خصم اتعمل هنا (F2 اتفحص وقتها)
+        : (bar.picked() || (d.touched() && !byCard)) && can('sales_discount') ? discErr(d, v, 'cash') : '';   // خصم اتعمل هنا (F2 اتفحص وقتها)
       if (er) { p.err(er); more(); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
       const due = grossC(b) - v;
@@ -1267,9 +1338,10 @@
         if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)، أو احفظها باسم مع استلام جزء من الثمن (F4)'); focusSel(paid); return; }
       }
       const had = ret ? d.touched() : (bar.picked() || d.touched());
-      if (had && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      if (had && v !== cents(b.disc) && !can('sales_discount') && !(!ret && byCard)) { p.err(NOT.sales_discount); return; }
       close(p);
-      if (had) { b.disc = v / 100; keep(); render(); }
+      if (ccOn) b.ccust = cc;
+      if (had) { b.disc = v / 100; keep(); render(); } else if (ccOn) keep();
       save({ how: 'cash', paid: due, change, pays });
     };
     p.q('[data-ok]').onclick = ok;
@@ -1278,6 +1350,7 @@
     // «حفظ عملية البيع مع استلام جزء من الثمن»: من هنا بالخصم اللي اتعمل والمدفوع اللي اتكتب
     const toPart = () => {
       if (ret) return;
+      if (d.card() && !bar.picked()) { d.reset(); worth(); }   // جزء من الثمن مالوش عميل: خصم كارت العميل النقدي مايتنقلش
       const v = discNow();
       if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
       const er = (bar.picked() || d.touched()) && can('sales_discount') ? discErr(d, v, 'cash') : '';
@@ -1293,7 +1366,8 @@
     if (!ret) p.q('[data-part]').onclick = toPart;
     p.key = (c, e) => {
       // رقم الكارت / العملية / الكوبون ممكن يبقى فيه حروف: الحروف بتتكتب فيه، مش أزرار الخصم السريع
-      const inRef = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-pref]');
+      const inRef = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-pref], [data-ccode], [data-cname]');
+      if (chits.length && document.activeElement === cname && (c === 'ArrowDown' || c === 'ArrowUp')) { cat = clamp(cat + (c === 'ArrowDown' ? 1 : -1), 0, chits.length - 1); ccShow(); return true; }
       if (bar && !inRef && bar.key(c, e)) return true;
       if (c === 'F2' && extra) { more(); return true; }
       if (c === 'F3' && split) { showSplit(); return true; }
@@ -1303,6 +1377,8 @@
       if (c !== 'Enter') return false;
       if (a && a.hasAttribute('data-extra')) more();
       else if (a && a.hasAttribute('data-split')) showSplit();
+      else if (a && a === ccode) ccByCode();
+      else if (a && a === cname) { if (chits[cat]) ccChoose(chits[cat]); else if (cc || !cname.value.trim()) focusSel(paid); else p.err('مفيش عميل نقدي بالاسم ده'); }
       else if (a && a === cpRef) lookCpn().then(() => { if (!cpBad(cpn)) focusSel(cpAmt); });
       else if (a && a.matches('[data-pm], [data-pref]')) {   // Enter في الكارت / المحفظة: الخانة اللي بعدها، وآخرهم «المدفوع»
         const boxes = Array.prototype.slice.call(split.querySelectorAll('input'));
@@ -1314,24 +1390,26 @@
       return true;
     };
     worth();
-    back();
+    if (cc) { ccDisc(cc); ccSay(); }   // عميل اتختار بالاسكانر على كارته قبل الشباك
+    if (ccMust && !cc) focusSel(ccode); else back();
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
   const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct';
   const custOf = (r) => ({ id: r.id, code: r.legacy_id || String(r.id), name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0,
     max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false, disc: Number(r.discount_pct) || 0 });
-  function findCustomers(q, byCode) {
-    const t = ascii(q).trim();
+  // cash = العملاء النقديين بس (شباك «مبيعات نقدية»)، ourId = الرقم ده رقم العميل في أجزا (من باركود الكارت)، مش كود فارما فلاي
+  function findCustomers(q, byCode, cash, ourId) {
+    const t = ascii(q).trim(), only = cash ? '&is_cash=eq.true' : '';
     if (byCode) {
       if (!/^\d{1,15}$/.test(t)) return Promise.resolve([]);
-      return ui.call('/v_customer_pick?select=' + CUST + '&or=' + encodeURIComponent('(legacy_id.eq.' + t + ',id.eq.' + t + ')') + '&limit=3')
+      return ui.call('/v_customer_pick?select=' + CUST + only + (ourId ? '&id=eq.' + t : '&or=' + encodeURIComponent('(legacy_id.eq.' + t + ',id.eq.' + t + ')')) + '&limit=3')
         .then((r) => (r || []).map(custOf).sort((a, b) => (b.code === t) - (a.code === t)));
     }
     const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12')
-      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
+    return ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true&and=' + and + '&order=name.asc&limit=12')
+      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
       .then((r) => (r || []).map(custOf));
   }
   // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل (فارما فلاي cmdFollow / cmdCashFlow): شباك فوقه، والفاتورة زي ما هي.
@@ -1580,7 +1658,7 @@
     const b = bill(), k = kind;
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     if (!allow('save_sales')) return;
-    const p = popup('hold', 'حفظ للإسترجاع', '<div class="mic-row">' + field('ادخل اسم لتعريف تذكرة البيع', 'data-n maxlength="60" dir="auto"', b.cust ? b.cust.name : '') +
+    const p = popup('hold', 'حفظ للإسترجاع', '<div class="mic-row">' + field('ادخل اسم لتعريف تذكرة البيع', 'data-n maxlength="60" dir="auto"', b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') +
       M.mic('.sa-pop[data-name="hold"] input[data-n]', 'قول الاسم') + '</div>' + acts('حفظ (Enter)'));
     const box = p.q('[data-n]');
     let busy = false;
@@ -1591,7 +1669,7 @@
       busy = true;
       try {
         await ui.call('/rpc/hold_sale', { method: 'POST', body: { p: { kind: k, name, total: (grossC(b) - cents(b.disc)) / 100,
-          bill: { lines: b.lines, disc: b.disc, cust: b.cust, note: b.note, rx: b.rx } } } });
+          bill: { lines: b.lines, disc: b.disc, cust: b.cust, ccust: b.ccust || null, note: b.note, rx: b.rx } } } });
       } catch (e) { busy = false; if (e.message !== '401') p.err(e.message); return; }
       close(p);
       dropBill(k, b);
@@ -1610,7 +1688,7 @@
     if (kind !== 'sale' || !allow('sell_cash')) return;
     const due = grossC(b) - cents(b.disc);
     const p = popup('partial', 'حفظ عملية البيع مع استلام جزء من الثمن', '<div class="mic-row">' +
-      field('اسم العملية', 'data-n maxlength="80" dir="auto"', b.cust ? b.cust.name : '') + M.mic('.sa-pop[data-name="partial"] input[data-n]', 'قول اسم العملية') + '</div>' +
+      field('اسم العملية', 'data-n maxlength="80" dir="auto"', b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') + M.mic('.sa-pop[data-name="partial"] input[data-n]', 'قول اسم العملية') + '</div>' +
       shown('الاجمالى', 'data-v', 'huge') + numField('المدفوع', 'data-paid', typed != null && typed < due ? n2(typed) : '', 'huge') + shown('الباقى', 'data-rest', 'huge') +
       acts('حفظ (Enter)'));
     const box = p.q('[data-n]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]');
@@ -1669,7 +1747,7 @@
       try { got = await ui.call('/rpc/take_held', { method: 'POST', body: { p_id: r.id } }); } catch (e) { if (e.message !== '401') p.err(e.message); return; }
       close(p);
       const src = (got && got.bill) || {}, nb = newBill();
-      nb.lines = Array.isArray(src.lines) ? src.lines : []; nb.disc = Number(src.disc) || 0; nb.cust = src.cust || null; nb.note = src.note || ''; nb.rx = src.rx || null;
+      nb.lines = Array.isArray(src.lines) ? src.lines : []; nb.disc = Number(src.disc) || 0; nb.cust = src.cust || null; nb.ccust = src.ccust || null; nb.note = src.note || ''; nb.rx = src.rx || null;
       if (!cur.lines.length) bk.bills[bk.cur] = nb; else { bk.bills.push(nb); bk.cur = bk.bills.length - 1; }
       sel = -1; prune(); keep(); render();
       flash('اترجعت التذكرة «' + r.name + '»');
@@ -1829,6 +1907,7 @@
       if (b.note) body.note = b.note;
       if (b.rx) body.rx = b.rx;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      if (opt.how === 'cash' && b.ccust) body.customer_id = b.ccust.id;   // العميل النقدي على الفاتورة (المدفوع كله)
       if (opt.how === 'partial') { body.open_kind = 'partial'; body.open_name = opt.name; }   // الباقي على اسم العملية
       if (opt.how === 'cashier') body.open_kind = 'cashier';   // الكاشير هو اللي بيستلم الفلوس
       if (opt.override) body.override_limit = true;
@@ -1844,7 +1923,7 @@
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
-      cust: opt.how === 'credit' && opt.acct ? opt.acct : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '' };
+      cust: opt.how === 'credit' && opt.acct ? opt.acct : opt.how === 'cash' && b.ccust ? { name: b.ccust.name } : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '' };
     saving = true;
     flash('بيتحفظ…');
     let r = null;

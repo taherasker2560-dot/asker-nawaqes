@@ -123,6 +123,29 @@
       '<table class="who" dir="ltr"><tr><th>البائع</th><td>' + esc(r.seller || '') + '</td></tr><tr><th>عدد الاصناف</th><td>' + ((r.lines || []).length) + '</td></tr></table>' +
       '<table class="box"><tr><td dir="ltr">' + n2(r.total) + '</td><th>المطلوب</th></tr></table></section>');
   }
+  // «طباعة كارت للعميل» (كروت العملاء النقدي، فارما فلاي CashCustomersCardDesign): كارت قد كارت البنك (85.6 × 54 مم)، كل كارت في صفحة:
+  // اسم الصيدلية، اسم العميل وكوده، خصمه، وباركود «99 + رقمه» بيتقري في شاشة البيع فيختار العميل وخصمه لوحده (لمستنا)
+  const cardCode = (id) => '99' + String(id == null ? '' : id).replace(/\D/g, '').padStart(10, '0');
+  const CARD_CSS = '@page{size:85.6mm 54mm;margin:0}*{box-sizing:border-box}body{margin:0;font:11px/1.3 Tahoma,Arial,sans-serif;color:#0f2430;direction:rtl;' +
+    '-webkit-print-color-adjust:exact;print-color-adjust:exact}.cc{width:85.6mm;height:54mm;padding:3mm 4mm;display:flex;flex-direction:column;border:.4mm solid #217bab;' +
+    'border-radius:3mm;overflow:hidden;break-after:page;page-break-after:always}.cc:last-child{break-after:auto;page-break-after:auto}p{margin:0}' +
+    '.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:.3mm solid #217bab;padding-bottom:1mm}.ph{font-size:13px;font-weight:700;color:#217bab}' +
+    '.kd{font-size:9px;color:#4a6573}.nm{margin-top:2.5mm;font-size:15px;font-weight:700;text-align:center}.mid{display:flex;justify-content:center;gap:4mm;margin-top:1mm;font-size:10px}' +
+    '.disc{border:.3mm solid #217bab;border-radius:2mm;padding:0 2mm;color:#217bab;font-weight:700}.bc{margin-top:auto;text-align:center}.bc svg{display:block;margin:0 auto}' +
+    '.cd{font-size:10px;letter-spacing:.5px;direction:ltr}';
+  function cardHtml(c, info) {
+    const top1 = (Array.isArray(info.lines) && info.lines[0]) || info.pharmacy_name || '';
+    const disc = Number(c.disc) || 0, code = cardCode(c.id);
+    return '<section class="cc"><div class="top"><p class="ph">' + esc(top1) + '</p><p class="kd">كارت عميل</p></div>' +
+      '<p class="nm">' + esc(c.name || '') + '</p>' +
+      '<div class="mid"><span>كود العميل: <b dir="ltr">' + esc(c.code || c.id) + '</b></span>' + (disc ? '<span class="disc">خصم ' + esc(String(disc)) + '%</span>' : '') + '</div>' +
+      '<div class="bc">' + barcode(code).replace(/width:[\d.]+cm;height:1.2cm;display:block;margin:2mm auto 1mm/, 'width:5.6cm;height:.95cm') + '<p class="cd">' + esc(code) + '</p></div></section>';
+  }
+  function cardsHtml(list, info) {
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(list.length === 1 ? 'كارت ' + list[0].name : 'كروت العملاء') +
+      '</title><style>' + CARD_CSS + '</style></head><body>' + list.map((c) => cardHtml(c, info || {})).join('') + '</body></html>';
+  }
+  function printCards(list, info, back) { printHtml(cardsHtml(list || [], info || {}), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
   function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
   function printHtml(h, back) {
@@ -141,5 +164,5 @@
       if (back) back();
     }, 60);
   }
-  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml };
+  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards };
 })();
