@@ -4776,3 +4776,35 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', '
                                 has_function_privilege('authenticated', 'ph.po_lines_last_order()', 'execute'),
                                 (select count(*) from ph.menu_rpcs where path = 'rpc/shortage_old_to_general'))), 't / f / f / f / f / f / 1', 'الصلاحيات');
 rollback;
+
+-- الدفعة 129: «تقرير اصناف احتمال إنتهاء صلاحيتها»: أقرب صلاحية قبل نهاية السنة، المتوقع بيعه = متوسط 90 يوم × الأيام لحد الصلاحية،
+-- والمطلوب تصريفه = رصيد أقرب صلاحية ناقص المتوقع بيعه
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (12901, 'DEMO RISK A', 1, 10, true), (12902, 'DEMO RISK B', 2, 40, true), (12903, 'DEMO RISK NOEXP', 1, 10, false), (12904, 'DEMO RISK FAST', 1, 5, true);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 12901, 'packs', 40, 'expiry', ph.business_day() + 30, 'unit_cost', 5),
+  jsonb_build_object('item_id', 12901, 'packs', 5, 'expiry', ph.business_day() + 400, 'unit_cost', 5),
+  jsonb_build_object('item_id', 12902, 'packs', 4, 'expiry', ph.business_day() + 60, 'unit_cost', 20),
+  jsonb_build_object('item_id', 12903, 'packs', 3, 'expiry', ph.business_day() + 20, 'unit_cost', 5),
+  jsonb_build_object('item_id', 12904, 'packs', 32, 'expiry', ph.business_day() + 30, 'unit_cost', 2)));
+select ph.post_sale('{"client_uuid": "12912912-0000-0000-0000-000000000001", "lines": [{"item_id": 12901, "packs": 9}, {"item_id": 12904, "packs": 30}], "payments": [{"method": "cash", "amount": 240}]}');
+select set_config('tst.y', extract(year from ph.business_day() + 60)::text, false);
+select set_config('tst.r', ph.report_expiry_risk(jsonb_build_object('year', current_setting('tst.y')::int))::text, false);
+select tst.eq((select string_agg(concat_ws(':', r ->> 'code', r ->> 'balance', r ->> 'near', r ->> 'expected', r ->> 'to_sell', r ->> 'value'), ' | ' order by (r ->> 'expiry'), r ->> 'code')
+               from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') r where (r ->> 'code')::bigint between 12901 and 12904),
+              '12901:36.00:31.00:3.0:28.0:280.00 | 12902:4.00:4.00:0.0:4.0:160.00', 'المتوقع بيعه والمطلوب تصريفه (اللي بيتباع بسرعة واللي مالوش صلاحية برّه)');
+select tst.eq((select string_agg(concat_ws(':', r ->> 'code', r ->> 'to_sell'), ' | ' order by r ->> 'code')
+               from jsonb_array_elements(ph.report_expiry_risk(jsonb_build_object('year', current_setting('tst.y')::int, 'all', true)) -> 'rows') r
+               where (r ->> 'code')::bigint between 12901 and 12904), '12901:28.0 | 12902:4.0 | 12904:0.0', '«كل الأصناف»: اللي هيخلص قبل صلاحيته كمان');
+select tst.fails($$select ph.report_expiry_risk(jsonb_build_object('year', extract(year from ph.business_day())::int - 1))$$, 'السنة من', 'سنة عدّت');
+select tst.fails($$select ph.report_expiry_risk('{"year": "x"}')$$, 'ادخل السنة', 'السنة مش رقم');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.report_expiry_risk('{}')$$, 'مش مسموح', 'الكاشير لأ');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.report_expiry_risk(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.report_expiry_risk(jsonb)', 'execute'),
+                                (select count(*) from ph.menu_rpcs where path = 'rpc/report_expiry_risk'))), 'f / t / 1', 'الصلاحيات');
+rollback;

@@ -50,6 +50,8 @@ function fakeBooks(){
         start:days?'2031-01-'+String(i+1).padStart(2,'0'):new Date(Date.UTC(2031,i-n+1,1)).toISOString().slice(0,10),total:(i+1)*3000,days:days?1:30,avg:days?(i+1)*3000:(i+1)*100}))})}
     if(kind==='ratio')return json(200,{year:q.p_year||2031,first_year:2029,months:Array.from({length:12},(_,i)=>({m:i+1,sales:i?0:1000,purchases:i?0:800}))});
     if(kind==='expiry')return json(200,{before:q.p_before,rows:rows.expiry});
+    if(kind==='expiry_risk')return json(200,{year:q.year,all:q.all,today:'2031-01-15',days:90,rows:[{code:5,name:'DEMO TAB',price:30,balance:36,expiry:'2031-02-15',near:31,expected:3,to_sell:28,value:840},
+      {code:6,name:'DEMO SYRUP',price:40,balance:4,expiry:'2031-03-16',near:4,expected:0,to_sell:4,value:160}].concat(q.all?[{code:7,name:'DEMO FAST',price:5,balance:32,expiry:'2031-02-14',near:32,expected:90,to_sell:0,value:0}]:[])});
     // المشتريات «بالأصناف» و«مجمعة للاصناف» زي فارما فلاي
     if(kind==='purchases'&&q.by==='item')return json(200,{from:q.from,to:q.to,rows:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',code:5,name:'DEMO TAB',
       packs:2,units:1,bonus:1,price:30,unit_cost:20,total:50,sale_value:90,profit:44.44,balance_packs:4,balance_units:2,expiry:'2031-02-28'}]});
@@ -380,8 +382,24 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-reports-stockperiod-1366.png')});
     await act('back');await page.click('[data-act="exit"]');
 
-    // رسومات بيانية: أعمدة، القيمة على الأعلى، الوقوف على عمود، الجدول، وتغيير النوع
-    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=رسومات بيانية');
+    // «تقرير اصناف احتمال إنتهاء صلاحيتها»: «ادخل السنة؟»، كل الأصناف، أعمدة فارما فلاي + رصيد أقرب صلاحية وقيمة المطلوب تصريفه
+    await page.click('.ag-menu-btn >> text=تقارير');await page.click('.ag-item >> text=تقرير اصناف احتمال إنتهاء صلاحيتها');await page.waitForSelector('#rpYear');
+    assert.match(await page.textContent('.ag-win-body'),/ادخل السنة؟/);
+    assert.deepEqual(await page.$$eval('#rpYear option',l=>l.map(x=>x.value)),['2031','2032','2033','2034']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-expiryrisk-form-1366.png')});
+    await page.selectOption('#rpYear','2032');await page.check('#rpRiskAll');await page.click('[data-act="show"]');await count('Showing 3 out of 3');
+    assert.deepEqual(db.calls[db.calls.length-1],['expiry_risk',{p:{year:2032,all:true}}]);
+    assert.deepEqual(await heads(),['ID','اسم الصنف','سعر البيع','الرصيد','اقرب تاريخ صلاحية','رصيد اقرب صلاحية','المتوقع بيعه','المطلوب تصريفه','قيمة المطلوب تصريفه']);
+    assert.equal(await page.textContent('.rg-sub'),'تقرير اصناف احتمال إنتهاء صلاحيتها لحد نهاية 2032 - كل الأصناف');
+    assert.deepEqual(await col(4),['2031/02','2031/03','2031/02']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-expiryrisk-1366.png')});
+    await act('back');await page.uncheck('#rpRiskAll');await page.click('[data-act="show"]');await count('Showing 2 out of 2');
+    assert.deepEqual(db.calls[db.calls.length-1],['expiry_risk',{p:{year:2032,all:false}}]);
+    await act('back');await page.click('[data-act="exit"]');
+
+    // رسومات بيانية (قايمة فارما فلاي «رسومات بيانية توضيحية»: أربع بنود): أعمدة، القيمة على الأعلى، الوقوف على عمود، الجدول، وتغيير النوع
+    const charts=async(pg,t)=>{await pg.click('.ag-menu-btn >> text=تقارير');await pg.click('.ag-has-sub >> text=رسومات بيانية توضيحية');await pg.click('.ag-item >> text='+t)};
+    await charts(page,'بيان المبيعات لآخر 12 شهر');
     await page.waitForSelector('.rc-svg .rc-bar');
     assert.equal(await page.$$eval('.rc-bar',l=>l.length),12);
     assert.equal(await page.textContent('.rc-title'),'متوسط البيع فى اليوم');
@@ -410,6 +428,14 @@ function fakeBooks(){
     assert.deepEqual(await page.evaluate(()=>window.__pr),[[true,true,'اخر 24 شهر']]);
     assert.equal(await page.evaluate(()=>document.body.classList.contains('cd-printing')),false);
     await page.uncheck('#rpLine');await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===24&&!document.querySelector('.rc-line'));
+    // كل بند من الأربعة بيفتح على نوعه
+    await page.click('.rp-chart [data-act="exit"]');
+    await charts(page,'المبيعات اليومية لشهر');await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===15);
+    assert.equal(await page.isChecked('input[name="rpMode"][value="month"]'),true);await page.click('.rp-chart [data-act="exit"]');
+    await charts(page,'متوسطات المبيعات الشهرية لمدة 24 شهر');await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===24);
+    assert.equal(await page.isChecked('input[name="rpMode"][value="24"]'),true);await page.click('.rp-chart [data-act="exit"]');
+    await charts(page,'المبيعات الشهرية لسنة');await page.waitForFunction(()=>document.querySelectorAll('.rc-bar').length===1);
+    assert.equal(await page.isChecked('input[name="rpMode"][value="year"]'),true);
     await ctx.close();
 
     // الصيدلي: المبيعات أيوه، الأرباح لأ
@@ -439,11 +465,11 @@ function fakeBooks(){
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'طباعة محتويات المخزون: الاختيارات من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stockprint-412.png'),fullPage:true});
     await p3.click('[data-act="exit"]');
-    await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=رسومات بيانية');await p3.waitForSelector('.rc-bar');
+    await charts(p3,'بيان المبيعات لآخر 12 شهر');await p3.waitForSelector('.rc-bar');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&document.querySelector('.rc-svg').getBoundingClientRect().right<=412),'الرسم جوه الشاشة');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-chart-412.png'),fullPage:true});
     await c3.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, stock print, stock in a period, charts, roles, 412');
+    console.log('PASS: agza.html reports: forms, result grid (filter/cells/hide/total/group/pages/search/excel/print), ratio, old stock, stock print, stock in a period, expiry risk, charts (4 menu items), roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

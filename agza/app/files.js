@@ -134,11 +134,15 @@
   // ------------------------------------------------------------------ برنامج المستخدمين
   // كل البنود اللي ليها شاشة، بالترتيب: [{key, name, short, menu, sub}]
   function menuItems() {
-    const out = [];
+    const out = [], seen = {};
     const walk = (items, mi, sub) => items.forEach((it) => {
       if (it === '-') return;
       if (it.sub) { walk(it.sub, mi, it.name); return; }
-      out.push({ key: it[3] || '', name: it[0], short: it[1] || '', menu: mi, sub: sub || '' });
+      // كذا بند لنفس الشاشة (الرسومات الأربعة): مربع واحد «كل البنود» تحت اسم القايمة الفرعية
+      if (it[3] && seen[it[3]]) { if (seen[it[3]].sub) seen[it[3]].name = 'كل البنود'; return; }
+      const x = { key: it[3] || '', name: it[0], short: it[1] || '', menu: mi, sub: sub || '' };
+      if (x.key) seen[x.key] = x;
+      out.push(x);
     });
     ((window.AgzaApp && window.AgzaApp.MENUS) || []).forEach((m, mi) => walk(m.items, mi, ''));
     return out;
