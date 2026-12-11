@@ -98,7 +98,7 @@ function fakeBooks(){
     const focusIs=sel=>page.waitForFunction(s=>document.activeElement&&document.activeElement.matches(s),sel);
     const step=s=>focusIs(`.sa-entry input[data-s="${s}"]`);
     const type=async(t,key='Enter')=>{await page.keyboard.type(t);await page.keyboard.press(key)};
-    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.map(x=>[x.dataset.v,x.textContent])));
+    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.filter(x=>!x.closest('[hidden]')).map(x=>[x.dataset.v,x.textContent])));   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
     await page.goto(base+'agza.html');
     await page.waitForSelector('#login:not(.hidden)');
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
