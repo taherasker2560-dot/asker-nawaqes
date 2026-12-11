@@ -10,10 +10,11 @@ function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{con
   r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
 function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
 
-const row=(code,name,need,price,have,avg,supplier,extra)=>Object.assign({code,name,need,price,have,avg,min:0,supplier,supplier_name:'مخزن '+supplier,note:null,general:false,postponed:false,last_supplier:supplier,last_discount:12.5},extra||{});
+const row=(code,name,need,price,have,avg,supplier,extra)=>Object.assign({code,name,need,price,have,avg,min:0,supplier,supplier_name:'مخزن '+supplier,note:null,general:false,postponed:false,last_supplier:supplier,last_discount:12.5,
+  since:'2031-01-14T08:30:00+00:00',max:0,order_size:0,last_order:null,in_default:have},extra||{});
 function fakeBooks(){
   const db={calls:[],
-    all:[row(101,'DEMO TAB 500',3,30,0,6,'TST'),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01'}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
+    all:[row(101,'DEMO TAB 500',3,30,0,6,'TST',{max:10,order_size:4,last_order:'2031-01-10T07:05:00+00:00'}),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01'}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
     bag:[row(104,'TEST DROPS',2,15,0,4,'TST'),row(105,'TRIAL GEL',1,60,1,2,'TST',{postponed:true})],
     general:[row(106,'RARE AMPOULE',1,120,0,0.4,'DEMO',{general:true})],
     opts:{sales_days:30,shelf_days:15,stock_days:15}};
@@ -46,6 +47,8 @@ function fakeBooks(){
     const q=body.p||{};
     if(p==='/rpc/shortages'){
       if(q.only_default)return json(200,{day:'2031-01-15',list:q.list,only_default:true,rows:db.all.filter(r=>r.code===101).map(r=>({...r,have:0,other:2}))});
+      // «لاخر»: يوم واحد مفيش، وأي مدة تانية الصنف 101 بس واتنين أقدم منها
+      if(q.days)return json(200,{day:'2031-01-15',list:q.list,days:q.days,old:q.days===1?0:2,rows:q.days===1?[]:db.all.filter(r=>r.code===101)});
       const rows=q.list==='bag'?db.bag:q.list==='general'?db.general:q.list==='vendor'?db.all.filter(r=>q.id===21?r.supplier==='TST':r.supplier==='DEMO'):db.all;
       return json(200,{day:'2031-01-15',list:q.list,rows:q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows});
     }
@@ -54,6 +57,7 @@ function fakeBooks(){
     if(p==='/rpc/shortage_options_save'){if(role(auth)!=='owner')return json(400,{message:'مش مسموح'});db.opts={sales_days:q.sales_days,shelf_days:q.shelf_days,stock_days:q.stock_days};return json(200,{...db.opts,can_save:true})}
     if(p==='/rpc/shortage_move')return json(200,{n:q.ids.length,to:q.to,bag:q.to==='bag'?{21:'مخزن تجربة',22:'مورد المثال'}[q.bag_id]:null});
     if(p==='/rpc/shortage_general')return json(200,{on:q.on.length,off:q.off.length});
+    if(p==='/rpc/shortage_old_to_general')return json(200,{n:2,days:q.days});
     if(p==='/rpc/shortage_remove'){if(role(auth)!=='owner')return json(400,{message:'شيل صنف من النواقص للمالك بس'});return json(200,{id:q.id})}
     if(p==='/rpc/shortage_po')return json(200,{id:7,no:'PO-2031-000007',n:q.lines.length,supplier:'مخزن تجربة',note:'طلب من TST يوم 15-01',
       text:'أمر شراء PO-2031-000007\n'+q.lines.map(l=>l.id+' × '+l.packs).join('\n')});
@@ -226,6 +230,49 @@ function fakeBooks(){
     await page.click('.sh-acts [data-act="exit"]');await gen();
     assert.equal(await page.isChecked('#shOnlyDef'),true,'المولد فاكر الاختيار');
     await page.uncheck('#shOnlyDef');await page.keyboard.press('F2');await rep(3);
+
+    // ---------------- «أعمدة أكتر» (من استعلام فارما فلاي، مش في إكسيله): ناقص من، الحد الأدنى والأقصى، حجم الطلب، آخر وقت طلب، المخزن الافتراضى
+    assert.equal(await page.isChecked('#shMore'),false);
+    await page.check('#shMore');
+    assert.deepEqual((await page.$$eval('.sh-grid thead th',l=>l.map(x=>x.textContent))).slice(13),['ناقص من','الحد الأدنى','الحد الأقصى','حجم الطلب','آخر وقت طلب','فى المخزن الافتراضى']);
+    assert.deepEqual(await page.$$eval('.sh-grid tbody tr[data-k="0"] td',l=>l.slice(13).map(x=>x.textContent)),['14/01/2031 10:30','','10','4','10/01/2031 09:05','0'],'الوقت بساعة الصيدلية، والحد اللي مش متحدد فاضي');
+    await page.click('.sh-grid th[data-sort="since"]');assert.equal((await codes()).length,3,'الترتيب بالأعمدة الجديدة');
+    await shot('agza-shortages-more-1366.png');
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+
+    // ---------------- «لكل الشركات الموردة لاخر: …» زي فارما فلاي (ReorderDaysLimit)، و«تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة»
+    assert.deepEqual(await page.$$eval('#shDays option',l=>l.map(x=>x.textContent)),['1 يوم','2 يوم','3 ايام','5 ايام','اسبوع','10 ايام','اسبوعين','21 يوم','شهر','غير محدد']);
+    assert.equal(await page.inputValue('#shDays'),'','«غير محدد» من الأول');
+    await page.check('input[name="shList"][value="general"]');assert.equal(await page.isDisabled('#shDays'),true,'المدة لـ «لكل الشركات الموردة» بس');
+    await page.check('input[name="shList"][value="all"]');assert.equal(await page.isDisabled('#shDays'),false);
+    await page.selectOption('#shDays','7');
+    await shot('agza-shortages-days-1366.png');
+    await page.keyboard.press('F2');await rep(1);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'all',days:7}}]);
+    assert.equal(await page.textContent('.ag-win-bar b'),'تقرير النواقص · نواقص كل الشركات · لاخر اسبوع');
+    assert.match(await page.textContent('.sh-info'),/لاخر اسبوع/);
+    assert.equal(await page.isChecked('#shMore'),true,'«أعمدة أكتر» فاكرها');
+    assert.equal(await page.textContent('.sh-acts [data-act="old"]'),'تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة (2)');
+    await page.click('.sh-acts [data-act="old"]');await page.waitForSelector('.sa-pop [data-yes]');
+    assert.equal(await page.textContent('.sa-pop .sa-qtext'),'متأكد من ارسال الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة؟');
+    await page.keyboard.press('Enter');await noPop();
+    assert.equal(last('shortage_old_to_general'),undefined,'Enter على «لا» مابيحوّلش');
+    await page.click('.sh-acts [data-act="old"]');await page.waitForSelector('.sa-pop [data-yes]');
+    await shot('agza-shortages-old-1366.png');
+    await page.click('.sa-pop [data-yes]');await msg('عدد الاصناف التى تم ارسالها الى النواقص العامة = 2');
+    assert.deepEqual(last('shortage_old_to_general'),['shortage_old_to_general',{p:{days:7}}]);
+    assert.equal(await page.textContent('.sh-acts [data-act="old"]'),'تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة');
+    await page.click('.sh-acts [data-act="old"]');await msg('مفيش اصناف ناقصة من قبل «لاخر اسبوع»');
+    await page.uncheck('#shMore');assert.equal(await page.locator('.sh-grid thead th').count(),13);
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    assert.equal(await page.inputValue('#shDays'),'7','المولد فاكر المدة');
+    await page.selectOption('#shDays','1');await page.keyboard.press('F2');
+    await page.waitForFunction(()=>/لا توجد نواقص للفترة المختارة/.test((document.querySelector('.sh-grid tbody')||{}).textContent||''));
+    await page.click('.sh-acts [data-act="exit"]');await gen();
+    await page.selectOption('#shDays','');await page.keyboard.press('F2');await rep(3);
+    assert.deepEqual(last('shortages'),['shortages',{p:{list:'all'}}]);
+    assert.equal(await page.$('.sh-acts [data-act="old"]')!==null,true);
+    await page.click('.sh-acts [data-act="old"]');await msg('اختار المدة الأول من «لاخر» فى مولد التقرير');
 
     // ---------------- اكسل وطباعة
     const [dl]=await Promise.all([page.waitForEvent('download'),page.click('.sh-acts [data-act="excel"]')]);

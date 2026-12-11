@@ -147,6 +147,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $counted = "$(Invoke-Sql $Next "select ph.import_last_counted()")" | ConvertFrom-Json
   $staffCards = "$(Invoke-Sql $Next "select ph.import_staff_cards()")" | ConvertFrom-Json
   $pins = "$(Invoke-Sql $Next "select ph.import_sale_pins()")" | ConvertFrom-Json
+$rdates = "$(Invoke-Sql $Next "select ph.import_reorder_dates()")" | ConvertFrom-Json
 $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
@@ -174,6 +175,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   Log ('الجرد: {0} صنف ليه تاريخ آخر جرد' -f $counted.last_counted)
   Log ('الموظفين: {0} كارت موظف، {1} مندوب توصيل، {2} نوع وظيفة' -f $staffCards.employees, $staffCards.delivery, $staffCards.job_types)
   Log ('رقم التعريف: {0} فاتورة و{1} مرتجع باسم موظف ({2} تذكرة كارتها مش موجود)' -f $pins.sales, $pins.returns, $pins.unknown)
+Log ('النواقص: «ناقص من» اتظبط لـ {0} صنف، و«آخر وقت طلب» لـ {1} صنف' -f $rdates.reorder_at, $rdates.last_order)
 Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)

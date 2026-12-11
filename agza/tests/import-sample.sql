@@ -50,6 +50,9 @@ update stage.items set profit_method = 'pct', profit_value = 150 where code = 12
 update stage.items set has_serial = true, has_guaranty = true, guaranty_info = '  DEMO: ضمان سنة من الوكيل ' where code = 1060;
 -- «الوزن» (Items.Weight)
 update stage.items set weight = 12.3456 where code = 1060;
+-- «ناقص من» و«آخر وقت طلب» (ph.import_reorder_dates): الاوجمنتين ليه الاتنين، والبنادول تاريخه قديم أوي (مايتنقلش)
+update stage.items set reorder_at = '2026-11-30 13:45', last_order_at = '2026-11-28 10:05' where code = 1060;
+update stage.items set reorder_at = '1990-01-01' where code = 1259;
 insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_code) values
   (91, 1060, 'DEMO-SN-1', true, (select min(code) from stage.customers)), (92, 1060, 'DEMO-SN-2', false, null), (93, 1060, 'demo-sn-2', false, null),
   (94, 999999, 'DEMO-SN-X', false, null);

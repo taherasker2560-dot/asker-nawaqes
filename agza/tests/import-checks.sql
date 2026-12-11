@@ -92,6 +92,10 @@ select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "j
 select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "job_types": 2}', 'ولو اتنده تاني مابيكررش');
 select tst.eq(ph.import_sale_pins()::text, '{"new": 2, "sales": 1, "returns": 1, "unknown": 1}', '«رقم التعريف»: بيعة ومرتجع اتربطوا بالموظف، والكارت اللي مش موجود اتساب');
 select tst.eq(ph.import_sale_pins() ->> 'new', '0', 'ولو اتنده تاني مابيكررش');
+select tst.eq(ph.import_reorder_dates()::text, '{"last_order": 1, "reorder_at": 1}', '«ناقص من» و«آخر وقت طلب»: الاوجمنتين (والتاريخ القديم أوي اتساب)');
+select tst.eq((select to_char(reorder_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') || ' / ' || to_char(last_order_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from ph.items where id = 1060), '2026-11-30 13:45 / 2026-11-28 10:05', 'بنفس الساعة اللي في فارما فلاي');
+select tst.eq((select count(*) from ph.items where reorder_at is not null)::int, 1, 'والباقي فاضي (مش «دلوقتي» من رجوع النواقص)');
+select tst.eq(ph.import_reorder_dates()::text, '{"last_order": 0, "reorder_at": 0}', 'ولو اتنده تاني مابيغيرش حاجة');
 select tst.eq((select concat_ws(' / ', (select e.no from ph.sales s join ph.sale_employees se on se.sale_id = s.id join ph.employees e on e.id = se.employee_id where s.legacy_no = '1008'),
                                 (select e.no from ph.sale_returns r join ph.sale_return_employees re on re.return_id = r.id join ph.employees e on e.id = re.employee_id where r.legacy_no = '1007'),
                                 (select count(*) from ph.sales s where s.legacy_no = '1005' and not exists (select 1 from ph.sale_employees se where se.sale_id = s.id)))), '501 / 502 / 1', 'كل تذكرة على كارتها');
@@ -297,6 +301,7 @@ select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أد
 select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ولا آخر جرد');
 select tst.fails($$select ph.import_staff_cards()$$, 'permission denied', 'ولا الموظفين');
 select tst.fails($$select ph.import_sale_pins()$$, 'permission denied', 'ولا ربط رقم التعريف');
+select tst.fails($$select ph.import_reorder_dates()$$, 'permission denied', 'ولا «ناقص من»');
 -- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
 select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
               'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');
