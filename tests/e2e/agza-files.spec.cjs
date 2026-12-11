@@ -454,7 +454,8 @@ function fakeBooks(){
     const files=await page.$$eval('.ag-menu[data-menu="0"] .ag-drop > .ag-item:not(.ag-hide) span',s=>s.map(x=>x.textContent));
     assert.deepEqual(files,['تغيير كلمة السر','الدخول كمستخدم آخر','الخروج']);
     const sales=await page.$$eval('.ag-menu[data-menu="2"] .ag-drop .ag-item:not(.ag-hide):not(.ag-has-sub) span',s=>s.map(x=>x.textContent));
-    assert.deepEqual(sales,['تسجيل مبيعات','تسجيل مرتجعات']);
+    // «مبيعات نقدية لم تسدد» بتبان مع «تسجيل مبيعات»: اللي بيبيع بيستلم باقي «المبيعات المحفوظة» (الدفعة 108)
+    assert.deepEqual(sales,['تسجيل مبيعات','تسجيل مرتجعات','مبيعات نقدية لم تسدد']);
     await page.keyboard.press('Shift+F11');await page.keyboard.press('Shift+F9');await page.keyboard.press('Shift+F3');
     assert.equal(await page.$('.ag-win'),null,'المفاتيح اللي مش من قوايمه مابتفتحش حاجة');
     // بس بتطلّع رسالة فارما فلاي في شريط الرسايل تحت (جرد الخزينة بحروفها)
