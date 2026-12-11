@@ -110,6 +110,18 @@ function fakeBooks(){
       db.contents=db.contents.filter(c=>c.master_item_id!==mid).concat(body.p.lines.map(l=>({master_item_id:mid,item_id:l.item_id,qty_units:l.qty_units})));
       return json(200,db.contents.filter(c=>c.master_item_id===mid).sort((a,b)=>a.item_id-b.item_id).map(c=>{const i=db.items.find(x=>x.id===c.item_id);return {item_id:c.item_id,qty_units:c.qty_units,name:i.name_en,parts:i.pack_parts}}))}
     if(p==='/item_contents')return json(200,db.contents.filter(c=>c.master_item_id===Number(sp.get('master_item_id').slice(3))));
+    // «صنف (له رصيد) يصنع من المكونات التالية» (ph.item_recipe / item_recipe_set): الوصفة لعبوة بتكلفتها (أرقام مصنوعة)
+    if(p==='/item_recipes')return json(200,(db.recipes||[]).filter(r=>r.master===Number(sp.get('master_item_id').slice(3))).map(r=>({item_id:r.item_id,qty_units:r.qty_units})));
+    if(p==='/rpc/item_recipe'||p==='/rpc/item_recipe_set'){
+      const COST={101:5,102:10};
+      if(p==='/rpc/item_recipe_set'){db.recSets=(db.recSets||[]).concat([body.p]);const mi=db.items.find(i=>i.id===body.p.item_id);mi.manufactured=body.p.manufactured;
+        db.recipes=(db.recipes||[]).filter(r=>r.master!==mi.id).concat(body.p.lines.map(l=>({master:mi.id,item_id:l.item_id,qty_units:l.qty_units})))}
+      const rid=p==='/rpc/item_recipe'?body.p_item:body.p.item_id,ri=db.items.find(i=>i.id===rid);
+      const lines=(db.recipes||[]).filter(r=>r.master===rid).map(r=>{const c=db.items.find(i=>i.id===r.item_id),uc=COST[r.item_id];
+        return {item_id:r.item_id,name:c.name_en,parts:c.pack_parts,qty_units:r.qty_units,raw_material:r.item_id===101,unit_cost:uc==null?null:uc,cost:uc==null?null:Math.round(uc*r.qty_units*100)/100}})
+        .sort((a,b)=>a.name.localeCompare(b.name));
+      return json(200,{item_id:rid,manufactured:!!(ri&&ri.manufactured),raw_material:!!(ri&&ri.raw_material),lines,total_cost:lines.reduce((s,l)=>s+(l.cost||0),0),no_cost:lines.filter(l=>l.unit_cost==null).length});
+    }
     if(p==='/v_item_card'){let mv=db.moves.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).sort((a,b)=>b.at.localeCompare(a.at));
       const dt=/^in\.\((.*)\)$/.exec(sp.get('doc_type')||'');if(dt)mv=mv.filter(x=>dt[1].split(',').includes(x.doc_type));
       return json(200,mv.slice(0,Number(sp.get('limit')||1000)))}
@@ -591,6 +603,58 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('#itContainer');await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف كل المكونات؟/);
     await page.click('.it-ask [data-ask="no"]');
     assert.equal(await page.isChecked('#itContainer'),true);assert.equal(db.partSets.length,sets);
+    assert.equal(await page.isDisabled('#itMade'),true,'الصنف اللي مكوناته بتتخصم مع البيع مايتعلّمش «يصنع من المكونات»');
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
+
+    // «صنف (له رصيد) يصنع من المكونات التالية»: الوصفة لعبوة واحدة، بتتحفظ على طول، وتكلفتها بآخر فاتورة شرا لكل مكوّن
+    await find('samplezinc','103');
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
+    await page.keyboard.press('F5');await page.waitForSelector('#itMade');
+    assert.equal(await page.isChecked('#itMade'),false);assert.equal(await page.isDisabled('#itMade'),false);assert.equal(await page.isVisible('[data-c="recadd"]'),false);
+    await page.click('#itMade');
+    await page.waitForFunction(()=>/بقى «يصنع من المكونات»/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.recSets.at(-1),{item_id:103,manufactured:true,lines:[]});
+    assert.equal(await page.isDisabled('#itContainer'),true,'الاتنين مايجتمعوش على صنف');
+    await page.click('[data-c="recadd"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','syrup');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/DEMOCOLD SYRUP 120ML/.test(document.querySelector('.it-ippicked').textContent));
+    await page.keyboard.type('2');await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});
+    await page.waitForFunction(()=>/اتضاف للوصفة/.test(document.getElementById('itCardMsg').textContent));
+    // عبوة وجزء من صنف عبوته جزئين = 3 وحدات
+    await page.click('[data-c="recadd"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','20tab');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/DEMOCOLD 500MG 20TAB/.test(document.querySelector('.it-ippicked').textContent));
+    await page.keyboard.type('1');await page.fill('#ipUnits','1');await page.press('#ipUnits','Enter');await page.waitForSelector('.it-sub',{state:'detached'});
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tr[data-qi]').length===2);
+    assert.deepEqual(db.recSets.at(-1),{item_id:103,manufactured:true,lines:[{item_id:102,qty_units:2},{item_id:101,qty_units:3}]},'الوصفة كلها للدفتر');
+    assert.deepEqual(await page.$$eval('#itParts .it-recipe tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent).join(' | '))),
+      ['101 | DEMOCOLD 500MG 20TAB خام | 1 | 1 | 5.00 | 15.00','102 | DEMOCOLD SYRUP 120ML | 2 | 0 | 10.00 | 20.00']);
+    assert.match(await page.textContent('.it-rectotal'),/اجمالى تكلفة الاصناف.*35\.00/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-recipe-1366.png')});
+    // «حذف» المكوّن المختار
+    await page.click('#itParts tr[data-qi="1"]');await page.click('[data-c="recdel"]');
+    await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف هذا المكون؟/);
+    await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tr[data-qi]').length===1);
+    assert.deepEqual(db.recSets.at(-1).lines,[{item_id:101,qty_units:3}]);
+    // «تحميل المكونات من صنف آخر»: صنف مالوش وصفة بس له مكونات بتتخصم مع البيع = بتتاخد هي
+    await page.click('[data-c="recload"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','demopack');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
+    await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/هتتبدل بمكونات «DEMOPACK BOX» \(1\)/);
+    await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>/اتحمّل 1 مكوّن من «DEMOPACK BOX»/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.recSets.at(-1),{item_id:103,manufactured:true,lines:[{item_id:101,qty_units:3}]});
+    // «مادة خام تستخدم لصناعة صنف» بتتحفظ مع الكارت
+    const wr=db.writes.length;
+    await page.check('[data-f="raw_material"]');await page.keyboard.press('F10');
+    await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[wr],{op:'PATCH items',id:103,body:{raw_material:true}});
+    // شيل العلامة وعليه وصفة: سؤال، و«نعم» بيمسحها والصنف بيرجع صنف عادي
+    await page.click('#itMade');await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/متأكد من حذف وصفة الصنف؟/);
+    await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>/الوصفة اتحذفت/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.recSets.at(-1),{item_id:103,manufactured:false,lines:[]});
+    assert.equal(await page.isChecked('#itMade'),false);assert.equal(await page.isDisabled('#itContainer'),false);
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // حذف F5 زي فارما فلاي: الصنف اللي اتباع مابيتلغيش («لا يمكن الغائه حيث تم استخدامه فى المبيعات»)؛ اللي مالوش حركة بيسأل

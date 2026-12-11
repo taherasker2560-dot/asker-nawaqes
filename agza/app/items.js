@@ -223,7 +223,9 @@
       // تاب «أخرى»: «ملاحظات» (xMemo)، و«حساب الارباح» (فاضي = آخر فاتورة شرا: قانون التكلفة)
       notes: r.notes || '', profit_method: r.profit_method || '', profit_value: r.profit_value == null ? '' : String(Number(r.profit_value)),
       // «صنف له رقم متسلسل» و«صنف له ضمان» ومعلوماته
-      has_serial: !!r.has_serial, has_guaranty: !!r.has_guaranty, guaranty_info: r.guaranty_info || '' };
+      has_serial: !!r.has_serial, has_guaranty: !!r.has_guaranty, guaranty_info: r.guaranty_info || '',
+      // تاب «مكونات»: «مادة خام تستخدم لصناعة صنف» (بتتحفظ مع الكارت)
+      raw_material: !!r.raw_material };
   }
   // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
   function cardCost(price, d, e, t) {
@@ -467,7 +469,7 @@
           '<button type="button" class="it-btn" data-c="negfix"' + (c.id ? '' : ' disabled') + '>محاولة تعديل الأرصدة السالبة</button>' +
           '<button type="button" class="it-btn" data-c="avgfix"' + (c.id ? '' : ' disabled') + '>تعديل متوسط التكلفة بناءا على المشتريات</button></div>' +
         '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
-      '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
+      '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div>' + snChk('raw_material', 'مادة خام تستخدم لصناعة صنف', f.raw_material) + '</div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
         '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
         profitBox(f) + serialBox(f) +
@@ -596,7 +598,8 @@
       notes: String(f.notes || '').trim().slice(0, 4000) || null,
       profit_method: f.profit_method || null,
       profit_value: f.profit_method === 'fixed' || f.profit_method === 'pct' ? Math.round((parseNum(f.profit_value) || 0) * 100) / 100 : null,
-      has_serial: !!f.has_serial, has_guaranty: !!f.has_guaranty, guaranty_info: String(f.guaranty_info || '').trim().slice(0, 500) || null };
+      has_serial: !!f.has_serial, has_guaranty: !!f.has_guaranty, guaranty_info: String(f.guaranty_info || '').trim().slice(0, 500) || null,
+      raw_material: !!f.raw_material };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
   function showCosts() {
@@ -679,9 +682,9 @@
   function renderParts() {
     var c = st.card, box = c.wrap.querySelector('#itParts');
     if (!box) return;
-    var on = c.parts.length > 0 || !!c.partsOn, edit = canEdit() && !!c.id;
+    var on = c.parts.length > 0 || !!c.partsOn, edit = canEdit() && !!c.id, made = madeOn(c);
     c.psel = Math.min(Math.max(0, c.psel || 0), Math.max(0, c.parts.length - 1));
-    box.innerHTML = '<label class="it-chk it-container"><input type="checkbox" id="itContainer"' + (on ? ' checked' : '') + (edit ? '' : ' disabled') + '> صنف (ليس له رصيد) وله مكونات تخصم مع كل عملية بيع</label>' +
+    box.innerHTML = '<label class="it-chk it-container"><input type="checkbox" id="itContainer"' + (on ? ' checked' : '') + (edit && !made ? '' : ' disabled') + '> صنف (ليس له رصيد) وله مكونات تخصم مع كل عملية بيع</label>' +
       (!c.id ? '<p class="ag-muted">احفظ الصنف الأول (F10) وبعدين حط مكوناته</p>' : !canEdit() ? '<p class="ag-muted">' + NOEDIT + '</p>' : '') +
       (on ? '<div class="it-gridwrap it-parts"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>العبوات</th><th>الأجزاء</th></tr></thead><tbody>' +
         (c.parts.length ? c.parts.map(function (p, i) {
@@ -690,7 +693,58 @@
         }).join('') : '<tr><td colspan="4" class="sc-empty">مفيش مكونات لسه: «اضافة»</td></tr>') + '</tbody></table></div>' +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="partadd"' + (edit ? '' : ' disabled') + '>اضافة</button>' +
           '<button type="button" class="it-btn" data-c="partdel"' + (edit && c.parts.length ? '' : ' disabled') + '>حذف</button>' +
-          '<button type="button" class="it-btn it-soft" data-c="partload"' + (edit ? '' : ' disabled') + '>تحميل المكونات من صنف آخر</button></div>' : '');
+          '<button type="button" class="it-btn it-soft" data-c="partload"' + (edit ? '' : ' disabled') + '>تحميل المكونات من صنف آخر</button></div>' : '') +
+      recipeHtml(c, edit, on);
+  }
+  // ------------------------------------------------------------------ «صنف (له رصيد) يصنع من المكونات التالية» (فارما فلاي chkContainerItemManufactured)
+  // الوصفة لعبوة واحدة: المكوّن وعبواته وأجزاؤه، و«اجمالى تكلفة الاصناف» بقانون التكلفة (آخر فاتورة شرا للمكوّن). بتتحفظ على طول
+  // (ph.item_recipe_set)، و«تنفيذ أمر تصنيع» بيطلّع المكونات ويدخّل الصنف بتكلفتها. ومايجتمعش مع «صنف (ليس له رصيد)» على صنف واحد
+  function madeOn(c) { return !!(c.recipe && c.recipe.manufactured) || !!c.madeOn; }
+  function recLines(c) { return (c.recipe && c.recipe.lines) || []; }
+  function recipeHtml(c, edit, contOn) {
+    var r = c.recipe || {}, lines = recLines(c), on = madeOn(c), cost = canCost() && r.total_cost != null, cols = cost ? 6 : 4;
+    var noStock = !!(c.form && !c.form.track_stock);
+    c.rsel = Math.min(Math.max(0, c.rsel || 0), Math.max(0, lines.length - 1));
+    return '<label class="it-chk it-container it-made"><input type="checkbox" id="itMade"' + (on ? ' checked' : '') + (edit && !contOn && (on || !noStock) ? '' : ' disabled') + '> صنف (له رصيد) يصنع من المكونات التالية</label>' +
+      (on ? '<div class="it-gridwrap it-parts it-recipe"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>العبوات</th><th>الأجزاء</th>' +
+          (cost ? '<th>تكلفة الوحدة</th><th>التكلفة</th>' : '') + '</tr></thead><tbody>' +
+        (lines.length ? lines.map(function (p, i) {
+          var q = partQty(p);
+          return '<tr data-qi="' + i + '"' + (i === c.rsel ? ' class="sel"' : '') + '><td>' + esc(p.item_id) + '</td><td><span dir="auto">' + esc(p.name || '') + '</span>' +
+            (p.raw_material ? ' <small class="it-rawtag">خام</small>' : '') + '</td><td>' + esc(ui.num(q.packs)) + '</td><td>' + esc(ui.num(q.units)) + '</td>' +
+            (cost ? '<td>' + (p.unit_cost == null ? '—' : money(p.unit_cost)) + '</td><td>' + (p.cost == null ? '—' : money(p.cost)) + '</td>' : '') + '</tr>';
+        }).join('') : '<tr><td colspan="' + cols + '" class="sc-empty">مفيش مكونات لسه: «اضافة»</td></tr>') + '</tbody></table></div>' +
+        (cost ? '<p class="it-rectotal">اجمالى تكلفة الاصناف <small class="ag-muted">(لعبوة واحدة، بآخر فاتورة شرا لكل مكوّن)</small>: <b>' + money(r.total_cost) + '</b>' +
+          (r.no_cost ? ' <small class="ag-err">' + esc(r.no_cost) + ' مكوّن مالوش تكلفة معروفة</small>' : '') + '</p>' : '') +
+        '<div class="it-ops"><button type="button" class="it-btn" data-c="recadd"' + (edit ? '' : ' disabled') + '>اضافة</button>' +
+          '<button type="button" class="it-btn" data-c="recdel"' + (edit && lines.length ? '' : ' disabled') + '>حذف</button>' +
+          '<button type="button" class="it-btn it-soft" data-c="recload"' + (edit ? '' : ' disabled') + '>تحميل المكونات من صنف آخر</button></div>' : '');
+  }
+  function setRecipe(made, lines, done, after) {
+    var c = st.card;
+    if (!c || !c.id || c.rbusy) return;
+    c.rbusy = true; cmsg('بيحفظ الوصفة…');
+    ui.call('/rpc/item_recipe_set', { method: 'POST', body: { p: { item_id: Number(c.id), manufactured: !!made,
+      lines: lines.map(function (p) { return { item_id: Number(p.item_id), qty_units: Math.round(Number(p.qty_units) * 10000) / 10000 }; }) } } })
+      .then(function (r) {
+        c.rbusy = false;
+        if (st.card !== c) return;
+        c.recipe = r || { lines: [] }; c.madeOn = false;
+        renderParts(); cmsg(done);
+        if (after) after();
+      }).catch(function (e) { c.rbusy = false; if (st.card === c) { renderParts(); cmsg(err(e), true); } });
+  }
+  function madeToggle(box) {
+    var c = st.card;
+    if (!c) return;
+    if (box.checked) {
+      if (c.parts.length || c.partsOn) { box.checked = false; cmsg('الصنف ده له مكونات بتتخصم مع كل عملية بيع (ليس له رصيد): شيلها الأول', true); return; }
+      setRecipe(true, [], 'الصنف بقى «يصنع من المكونات»: حط وصفته لعبوة واحدة («اضافة»)، وبعدين «تنفيذ أمر تصنيع»');
+      return;
+    }
+    box.checked = true;
+    if (!recLines(c).length) { setRecipe(false, [], 'شلت العلامة: الصنف صنف عادي'); return; }
+    askCard('متأكد من حذف وصفة الصنف؟ الصنف هيفضل برصيده بس مش هيتصنع', function () { setRecipe(false, [], 'الوصفة اتحذفت: الصنف صنف عادي'); });
   }
   // القايمة كلها للدفتر مرة واحدة. keepOn: المربع يفضل متعلّم بعد حذف آخر مكوّن
   function setParts(lines, done, keepOn, after) {
@@ -746,13 +800,14 @@
   var PICK_HTML = '<label class="it-f">اسم الصنف<span class="it-row it-iprow"><input id="ipName" dir="auto" autocomplete="off" placeholder="الاسم أو الكود أو الباركود">' +
     '<button type="button" class="it-btn it-soft" data-ip="find" aria-label="بحث">..</button></span></label>' +
     '<div class="it-gridwrap it-ipres"><table class="it-grid"><tbody></tbody></table></div>';
-  // شباك «اضافة مكونات» زي فارما فلاي: اسم الصنف، العبوات، الأجزاء، «اضافة» / «خروج»
-  function partAdd() {
+  // شباك «اضافة مكونات» زي فارما فلاي: اسم الصنف، العبوات، الأجزاء، «اضافة» / «خروج». rec: وصفة الصنف اللي بيتصنع (لعبوة واحدة)
+  function partAdd(rec) {
     var c = st.card;
     if (!c || !c.id) return;
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
-    if (!c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
-    var sub = subWin('اضافة مكونات', true), pickd = null;
+    if (!rec && !c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
+    var list = rec ? recLines(c) : c.parts;
+    var sub = subWin(rec ? 'اضافة مكونات (لعبوة واحدة من الصنف)' : 'اضافة مكونات', true), pickd = null;
     var q = function (x) { return sub.querySelector(x); };
     sub.querySelector('.it-card > p.ag-muted').outerHTML = PICK_HTML +
       '<p class="it-ippicked ag-muted">اختار الصنف من القايمة</p>' +
@@ -767,7 +822,7 @@
       pickd = r;
       q('.it-ippicked').innerHTML = 'المكوّن: <b dir="auto">' + esc(r.name_en) + '</b> <small class="ag-muted">(الكود ' + esc(r.id) + ' · ' + esc(Number(r.pack_parts) > 1 ? r.pack_parts + ' جزء في العبوة' : 'العبوة من غير أجزاء') + ')</small>';
       q('.it-ippicked').classList.remove('ag-muted');
-      var had = c.parts.filter(function (p) { return Number(p.item_id) === Number(r.id); })[0];
+      var had = list.filter(function (p) { return Number(p.item_id) === Number(r.id); })[0];
       if (had) { var hq = partQty(had); q('#ipPacks').value = hq.packs; q('#ipUnits').value = hq.units; say('الصنف ده مكوّن خلاص: الكمية الجديدة هتتكتب مكان القديمة'); } else say('');
       q('#ipUnits').disabled = !(Number(r.pack_parts) > 1);
       if (q('#ipUnits').disabled) q('#ipUnits').value = 0;
@@ -779,25 +834,31 @@
       if (packs < 0 || units < 0) { say('الكمية مش مظبوطة', true); return; }
       var total = Math.round((packs * n + units) * 10000) / 10000;
       if (!(total > 0)) { say('اكتب العبوات أو الأجزاء', true); q('#ipPacks').focus(); q('#ipPacks').select(); return; }
-      var lines = c.parts.filter(function (p) { return Number(p.item_id) !== Number(pickd.id); }).concat([{ item_id: pickd.id, qty_units: total }]);
-      setParts(lines, '«' + pickd.name_en + '» اتضاف للمكونات', true, close);
+      var lines = list.filter(function (p) { return Number(p.item_id) !== Number(pickd.id); }).concat([{ item_id: pickd.id, qty_units: total }]);
+      if (rec) setRecipe(true, lines, '«' + pickd.name_en + '» اتضاف للوصفة', close);
+      else setParts(lines, '«' + pickd.name_en + '» اتضاف للمكونات', true, close);
     };
     sub.addEventListener('click', function (e) { var b = e.target.closest('[data-ip]'); if (!b) return; var k = b.getAttribute('data-ip'); if (k === 'add') add(); else if (k === 'exit') close(); });
     sub.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.target.id === 'ipPacks' || e.target.id === 'ipUnits')) { e.preventDefault(); add(); } });
   }
-  function partDel() {
-    var c = st.card, p = c && c.parts[c.psel || 0];
-    if (!p) { if (c) cmsg('اختار المكوّن من الجدول الأول', true); return; }
+  function partDel(rec) {
+    var c = st.card;
+    if (!c) return;
+    var list = rec ? recLines(c) : c.parts, p = list[(rec ? c.rsel : c.psel) || 0];
+    if (!p) { cmsg('اختار المكوّن من الجدول الأول', true); return; }
     askCard('متأكد من حذف هذا المكون؟ (' + (p.name || p.item_id) + ')', function () {
-      setParts(c.parts.filter(function (x) { return x !== p; }), 'المكوّن «' + (p.name || p.item_id) + '» اتحذف', true);
+      var rest = list.filter(function (x) { return x !== p; }), done = 'المكوّن «' + (p.name || p.item_id) + '» اتحذف';
+      if (rec) setRecipe(true, rest, done); else setParts(rest, done, true);
     });
   }
-  // «تحميل المكونات من صنف آخر»: مكونات الصنف التاني بكمياتها مكان اللي هنا
-  function partLoad() {
+  // «تحميل المكونات من صنف آخر»: مكونات الصنف التاني بكمياتها مكان اللي هنا (من وصفته أو من مكوناته اللي بتتخصم مع البيع، أيهم موجود)
+  function partLoad(rec) {
     var c = st.card;
     if (!c || !c.id) return;
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
-    if (!c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
+    if (!rec && !c.parts.length && c.onhand) { cmsg(HAS_STOCK, true); return; }
+    var have = rec ? recLines(c).length : c.parts.length;
+    var from = function (tb, id) { return ui.call('/' + tb + '?master_item_id=eq.' + Number(id) + '&select=item_id,qty_units'); };
     var sub = subWin('تحميل المكونات من صنف آخر', true), busy = false;
     var q = function (x) { return sub.querySelector(x); };
     sub.querySelector('.it-card > p.ag-muted').outerHTML = PICK_HTML + '<p id="ipMsg" class="it-msg" role="status"></p>' +
@@ -809,13 +870,16 @@
       if (busy) return;
       if (Number(r.id) === Number(c.id)) { say('اختار صنف تاني', true); return; }
       busy = true; say('بيجيب مكونات «' + r.name_en + '»…');
-      ui.call('/item_contents?master_item_id=eq.' + Number(r.id) + '&select=item_id,qty_units').then(function (lines) {
+      from(rec ? 'item_recipes' : 'item_contents', r.id).then(function (lines) {
+        return lines && lines.length ? lines : from(rec ? 'item_contents' : 'item_recipes', r.id);
+      }).then(function (lines) {
         busy = false;
         if (!sub.parentNode || st.card !== c) return;
         if (!lines || !lines.length) { say('الصنف الذى قمت باختياره ليس له مكونات', true); return; }
-        var go = function () { setParts(lines, 'اتحمّل ' + lines.length + ' مكوّن من «' + r.name_en + '»', true); };
+        var done = 'اتحمّل ' + lines.length + ' مكوّن من «' + r.name_en + '»';
+        var go = function () { if (rec) setRecipe(true, lines, done); else setParts(lines, done, true); };
         close();
-        if (c.parts.length) askCard('المكونات اللي هنا هتتبدل بمكونات «' + r.name_en + '» (' + lines.length + '). تكمل؟', go); else go();
+        if (have) askCard('المكونات اللي هنا هتتبدل بمكونات «' + r.name_en + '» (' + lines.length + '). تكمل؟', go); else go();
       }).catch(function (e) { busy = false; if (sub.parentNode) say(err(e), true); });
     });
   }
@@ -1018,7 +1082,8 @@
     var bars = id ? ui.call('/item_barcodes?item_id=eq.' + Number(id) + '&select=barcode&order=barcode.asc') : Promise.resolve([]);
     var parts = id ? ui.call('/item_contents?master_item_id=eq.' + Number(id) + '&select=item_id,qty_units') : Promise.resolve([]);
     var have = id ? ui.call('/v_item_list?select=onhand_units&id=eq.' + Number(id)).catch(function () { return []; }) : Promise.resolve([]);
-    Promise.all([cats(), row, bars, parts, sups(), have, mains(), vats()]).then(function (a) {
+    var recipe = id ? ui.call('/rpc/item_recipe', { method: 'POST', body: { p_item: Number(id) } }).catch(function () { return null; }) : Promise.resolve(null);
+    Promise.all([cats(), row, bars, parts, sups(), have, mains(), vats(), recipe]).then(function (a) {
       if (st.card !== c) return;
       var r = a[1] && a[1][0];
       if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
@@ -1028,6 +1093,7 @@
       c.orig = id ? fromRow(r) : fromRow({});   // الجديد: الأصل فاضي، فأي بيانات (حتى المنسوخة) بتتحسب تغيير
       c.bars = (a[2] || []).map(function (x) { return x.barcode; }); c.origBars = c.bars.slice();
       c.parts = a[3] || [];
+      c.recipe = a[8] || { manufactured: !!r.manufactured, lines: [] };
       wrap.innerHTML = cardHtml(c, a[0], a[4], a[6], a[7]);
       renderBars(); renderParts();
       if (id && canCost()) {
@@ -1435,6 +1501,7 @@
     else if (k === 'picadd') { var fi = st.card.wrap.querySelector('[data-pic-file]'); if (fi) fi.click(); }
     else if (k === 'snadd') snAdd();
     else if (k === 'partadd') partAdd(); else if (k === 'partdel') partDel(); else if (k === 'partload') partLoad();
+    else if (k === 'recadd') partAdd(true); else if (k === 'recdel') partDel(true); else if (k === 'recload') partLoad(true);
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
   // اليومية والعامة مابيجتمعوش (العامة مابتظهرش في غيرها)، و«نواقص مورد» بيفتح اختيار المورد
@@ -1470,12 +1537,12 @@
     b.querySelector('#itOld').addEventListener('change', function (e) { st.old = e.target.checked; if (st.q) search(st.q); });
     u.win().addEventListener('click', function (e) { if (e.target.closest('.it-cardwrap')) onCardClick(e); });
     u.win().addEventListener('click', function (e) {
-      var tr = e.target.closest('#itParts tr[data-pi]');
+      var tr = e.target.closest('#itParts tr[data-pi], #itParts tr[data-qi]');
       if (!tr || !st.card) return;
-      st.card.psel = Number(tr.getAttribute('data-pi'));
+      if (tr.hasAttribute('data-qi')) st.card.rsel = Number(tr.getAttribute('data-qi')); else st.card.psel = Number(tr.getAttribute('data-pi'));
       Array.prototype.forEach.call(tr.parentNode.children, function (x) { x.classList.toggle('sel', x === tr); });
     });
-    u.win().addEventListener('change', function (e) { if (e.target.id === 'itContainer') containerToggle(e.target); });
+    u.win().addEventListener('change', function (e) { if (e.target.id === 'itContainer') containerToggle(e.target); else if (e.target.id === 'itMade') madeToggle(e.target); });
     u.win().addEventListener('change', function (e) { if (e.target.closest('.it-cardwrap')) onCardChange(e); });
     u.win().addEventListener('input', function (e) {
       var k = e.target.getAttribute && e.target.getAttribute('data-f');

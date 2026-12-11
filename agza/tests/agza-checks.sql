@@ -4904,3 +4904,107 @@ reset role;
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.price_apply(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.price_apply(jsonb)', 'execute'),
                                 has_table_privilege('authenticated', 'ph.price_runs', 'select'), (select count(*) from ph.menu_rpcs where keys = '{pricedecree}'))), 'f / t / f / 5', 'الصلاحيات');
 rollback;
+
+-- الدفعة 131: «تنفيذ أمر تصنيع» و«صنف (له رصيد) يصنع من المكونات التالية»: الوصفة في الكارت بتكلفتها بالقانون، المكونات بتطلع بأقرب صلاحية،
+-- الصنف بيدخل بتكلفتها وأقرب صلاحية فيها، «تعديل امر تصنيع» بيرجّع الحركة القديمة، والبيع بياخد تكلفة الأمر
+begin;
+update ph.settings set allow_negative_stock = false where id = 1;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values
+  (13101, 'DEMO MADE CREAM', 1, 50, true, true), (13102, 'DEMO BASE', 10, 30, true, true), (13103, 'DEMO OIL', 1, 8, true, true),
+  (13104, 'DEMO KIT', 1, 9, false, false), (13105, 'DEMO SERVICE', 1, 5, false, false);
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (13104, 13103, 1);
+insert into ph.item_cost_points (item_id, day, unit_cost) values (13103, ph.business_day() - 1, 3);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 13102, 'packs', 5, 'expiry', ph.business_day() + 200, 'unit_cost', 2),
+  jsonb_build_object('item_id', 13102, 'packs', 2, 'expiry', ph.business_day() + 100, 'unit_cost', 2),
+  jsonb_build_object('item_id', 13103, 'packs', 10, 'expiry', ph.business_day() + 300, 'unit_cost', 4)));
+-- الكارت: الصنف اللي هيتصنع لسه مالوش علامة، فمكونات البيع لسه مسموحة؛ بعد العلامة لأ
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13101, "lines": [{"item_id": 13101, "qty_units": 1}]}')$$, 'مايبقاش مكوّن لنفسه', 'الوصفة: الصنف مش مكوّن لنفسه');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13101, "lines": [{"item_id": 13105, "qty_units": 1}]}')$$, 'مالوش رصيد في المخزن', 'المكوّن لازم له رصيد');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13101, "lines": [{"item_id": 13102, "qty_units": 0}]}')$$, 'كمية «DEMO BASE» مش مظبوطة', 'الكمية أكبر من صفر');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13104, "lines": [{"item_id": 13102, "qty_units": 1}]}')$$, 'له مكونات بتتخصم', 'الكارت اللي مكوناته بتتخصم مع البيع مايتصنعش');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13101, "manufactured": false, "lines": [{"item_id": 13102, "qty_units": 1}]}')$$, 'علّم «صنف (له رصيد)', 'الوصفة من غير العلامة');
+select set_config('tst.r', ph.item_recipe_set('{"item_id": 13101, "manufactured": true, "lines": [{"item_id": 13102, "qty_units": 15}, {"item_id": 13103, "qty_units": 1}]}')::text, false);
+select tst.eq((select concat_ws(' / ', r ->> 'manufactured', r ->> 'total_cost', (select string_agg(concat(x ->> 'item_id', ':', x ->> 'qty_units', ':', x ->> 'cost'), ' ' order by x ->> 'item_id')
+               from jsonb_array_elements(r -> 'lines') x)) from (select current_setting('tst.r')::jsonb r) y),
+              'true / 33.00 / 13102:15.0000:30.00 13103:1.0000:3.00', '«اجمالى تكلفة الاصناف» لعبوة: المكوّن بآخر فاتورة شرا، واللي مالوش بآخر تكلفة');
+select tst.fails($$select ph.item_contents_set('{"item_id": 13101, "lines": [{"item_id": 13103, "qty_units": 1}]}')$$, 'الصنف ده بيتصنع', 'الصنف المصنّع مايبقاش له مكونات بتتخصم مع البيع');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13102, "lines": [{"item_id": 13101, "qty_units": 1}]}')$$, 'بيتصنع من الصنف ده', 'مفيش لف: المكوّن مايتصنعش من الصنف بتاعه');
+-- «المطلوب والموجود» قبل الحفظ
+select set_config('tst.n', ph.manufacture_need('{"lines": [{"item_id": 13101, "packs": 4}]}')::text, false);
+select tst.eq((select concat_ws(' / ', n ->> 'total_cost', n ->> 'short', (select string_agg(concat(x ->> 'item_id', ':', x ->> 'need', ':', x ->> 'have', ':', x ->> 'short'), ' ' order by x ->> 'item_id')
+               from jsonb_array_elements(n -> 'parts') x)) from (select current_setting('tst.n')::jsonb n) y),
+              '132.00 / 0 / 13102:60.00:70.00:false 13103:4.00:10.00:false', 'المطلوب من كل مكوّن والموجود');
+select tst.eq((ph.manufacture_need('{"lines": [{"item_id": 13101, "packs": 5}]}') ->> 'short')::int, 1, 'والناقص');
+-- الحفظ
+select set_config('tst.o', ph.save_manufacture(jsonb_build_object('client_uuid', '13113113-0000-0000-0000-000000000001', 'no', '1', 'memo', ' DEMO تشغيلة ',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 13101, 'packs', 4, 'memo', 'DEMO سطر'))))::text, false);
+select tst.eq((current_setting('tst.o')::jsonb - 'id')::text, '{"no": "1", "lines": 1, "edited": false, "repeat": false, "total_cost": 132.00}', 'أمر التشغيل اتحفظ بتكلفة المكونات');
+select tst.eq((ph.save_manufacture(jsonb_build_object('client_uuid', '13113113-0000-0000-0000-000000000001', 'no', '1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 13101, 'packs', 4)))) ->> 'repeat')::boolean, true, 'الطلب مرتين مابيتكررش');
+reset role;
+select tst.eq((select string_agg(item_id || ':' || units, ' ' order by item_id) from (select s.item_id, sum(s.qty_units) as units from ph.stock_balances s where s.item_id between 13101 and 13103 group by 1) x),
+              '13101:4.00 13102:10.00 13103:6.00', 'المكونات طلعت والصنف دخل');
+select tst.eq((select string_agg(to_char(b.expiry - ph.business_day(), 'FM999') || '=' || s.qty_units, ' ' order by b.expiry) from ph.stock_balances s join ph.batches b on b.id = s.batch_id where s.item_id = 13102),
+              '100=0.00 200=10.00', 'بأقرب صلاحية الأول');
+select tst.eq((select concat_ws(' / ', b.source, b.unit_cost, b.expiry - ph.business_day(), (select c.unit_cost from ph.item_cost_points c where c.manufacture_id is not null and c.item_id = 13101))
+               from ph.batches b where b.item_id = 13101), 'manufacture / 33.0000 / 100 / 33.0000', 'تشغيلة الصنف: تكلفة المكونات وأقرب صلاحية فيها، ونقطة في قانون التكلفة');
+select tst.eq((select concat_ws(' / ', o.no, o.memo, o.total_cost, l.packs, l.memo, l.price) from ph.manufacture_orders o join ph.manufacture_lines l on l.order_id = o.id where o.no = '1'),
+              '1 / DEMO تشغيلة / 132.00 / 4 / DEMO سطر / 50.00', 'الأمر وسطره');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(x ->> 'op', ' | ') from jsonb_array_elements(ph.item_moves(13101)) x), 'امر تصنيع', 'حركة الصنف: «امر تصنيع»');
+select tst.eq((select string_agg(distinct x ->> 'op', ' | ') from jsonb_array_elements(ph.item_moves(13102)) x where (x ->> 'qty')::numeric < 0),
+              'صنف مستخدم كمكون فى عملية تصنيع', 'والمكوّن «صنف مستخدم كمكون فى عملية تصنيع»');
+select tst.eq((select x ->> 'no' from jsonb_array_elements(ph.item_moves(13101)) x limit 1), '1', 'برقم أمر التشغيل');
+select tst.fails($$select ph.save_manufacture('{"no": "1", "lines": [{"item_id": 13101, "packs": 1}]}')$$, 'متسجل قبل كده', 'الرقم مايتكررش');
+select tst.fails($$select ph.save_manufacture('{"no": "2", "lines": [{"item_id": 13103, "packs": 1}]}')$$, 'مش صنف بيتصنع', 'الصنف لازم عليه العلامة');
+select tst.fails($$select ph.save_manufacture('{"no": "2", "lines": [{"item_id": 13101, "packs": 1.5}]}')$$, 'عدد عبوات صحيح', 'العبوات عدد صحيح');
+select tst.fails($$select ph.save_manufacture(jsonb_build_object('no', '2', 'day', ph.business_day() + 1, 'lines', jsonb_build_array(jsonb_build_object('item_id', 13101, 'packs', 1))))$$,
+                 'بعد النهارده', 'التاريخ مش بعد النهارده');
+select tst.fails($$select ph.save_manufacture('{"no": " ", "lines": [{"item_id": 13101, "packs": 1}]}')$$, 'اكتب رقم أمر التشغيل', 'من غير رقم');
+select tst.fails($$select ph.save_manufacture('{"no": "2", "lines": [{"item_id": 13101, "packs": 1}]}')$$, 'الرصيد مايكفيش', 'المكونات مش مكفية');
+-- «تعديل امر تصنيع»: الحركة القديمة بترجع والجديدة بتتسجل
+select ph.save_manufacture(jsonb_build_object('id', (current_setting('tst.o')::jsonb ->> 'id')::bigint, 'no', '1', 'memo', 'DEMO بعد التعديل',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 13101, 'packs', 2))));
+reset role;
+select tst.eq((select string_agg(item_id || ':' || units, ' ' order by item_id) from (select s.item_id, sum(s.qty_units) as units from ph.stock_balances s where s.item_id between 13101 and 13103 group by 1) x),
+              '13101:2.00 13102:40.00 13103:8.00', 'بعد التعديل: المكونات رجعت وطلعت بالكمية الجديدة');
+select tst.eq((select count(*) from ph.item_cost_points c where c.item_id = 13101)::int, 1, 'ونقطة التكلفة اتكتبت تاني');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(x ->> 'op', ' | ') from jsonb_array_elements(ph.item_moves(13101)) x), 'تعديل امر تصنيع | تعديل امر تصنيع | امر تصنيع', '«تعديل امر تصنيع»');
+select set_config('tst.d', ph.manufacture_order((current_setting('tst.o')::jsonb ->> 'id')::bigint)::text, false);
+select tst.eq((select concat_ws(' / ', d ->> 'memo', d ->> 'edits', d ->> 'total_cost', (select string_agg(concat(x ->> 'item_id', ':', x ->> 'units'), ' ' order by x ->> 'item_id') from jsonb_array_elements(d -> 'parts') x))
+               from (select current_setting('tst.d')::jsonb d) y), 'DEMO بعد التعديل / 1 / 66.00 / 13102:30.00 13103:2.00', 'الأمر: الملاحظات والمكونات اللي اتصرفت فعلًا');
+-- بيع الصنف المصنّع: تكلفته بالقانون = تكلفة أمر التصنيع
+select ph.post_sale('{"client_uuid": "13113113-0000-0000-0000-000000000011", "lines": [{"item_id": 13101, "packs": 1}], "payments": [{"method": "cash", "amount": 50}]}');
+select tst.fails(format($$select ph.save_manufacture('{"id": %s, "no": "1", "lines": [{"item_id": 13101, "packs": 3}]}')$$, current_setting('tst.o')::jsonb ->> 'id'),
+                 'الرصيد مايكفيش', 'التعديل مايرجّعش أكتر من الموجود من الصنف (اتباع منه)');
+select tst.eq((select concat_ws(' / ', r ->> 'next_no', jsonb_array_length(r -> 'rows'), r -> 'rows' -> 0 ->> 'items', r -> 'rows' -> 0 ->> 'edited')
+               from (select ph.manufacture_list('{}') r) y), '2 / 1 / DEMO MADE CREAM / true', '«بحث»: الأوامر والرقم اللي بعده');
+select tst.eq(jsonb_array_length(ph.manufacture_list('{"q": "مش موجود"}') -> 'rows'), 0, 'والبحث بالرقم أو الملاحظة أو الصنف');
+reset role;
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id join ph.sales s on s.id = l.sale_id
+               where s.client_uuid = '13113113-0000-0000-0000-000000000011'), 33.0000::numeric, 'البيع: تكلفة الصنف المصنّع بالقانون = أمر التصنيع');
+select tst.fails($$update ph.items set track_stock = false where id = 13101$$, 'لازم له رصيد', 'الصنف المصنّع مايبقاش «ليس له رصيد» من الكارت');
+select tst.fails($$update ph.items set manufactured = true where id = 13104$$, 'له مكونات بتتخصم', 'ولا الكارت اللي مكوناته بتتخصم يتعلّم من غير الوصفة');
+-- الكاشير: الوصفة من غير تكلفة، ومن غير أوامر
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.item_recipe(13101) ->> 'total_cost', null, 'الكاشير بيشوف الوصفة من غير تكلفة');
+select tst.fails($$select ph.save_manufacture('{"no": "9", "lines": [{"item_id": 13101, "packs": 1}]}')$$, 'مش مسموح', 'الكاشير لأ');
+select tst.fails($$select ph.item_recipe_set('{"item_id": 13101, "lines": []}')$$, 'مش مسموح', 'ولا يعدّل الوصفة');
+-- شيل العلامة: الوصفة بتتمسح والصنف بيفضل برصيده
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.item_recipe_set('{"item_id": 13101, "manufactured": false, "lines": []}') -> 'lines', '[]'::jsonb, 'شيل العلامة = الوصفة فاضية');
+reset role;
+select tst.eq((select manufactured::text || ' / ' || (select sum(qty_units) from ph.stock_balances where item_id = 13101) from ph.items where id = 13101), 'false / 1.00', 'والرصيد زي ما هو');
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.save_manufacture(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.save_manufacture(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.import_manufacture()', 'execute'), has_table_privilege('authenticated', 'ph.manufacture_orders', 'select'),
+                                has_table_privilege('authenticated', 'ph.item_recipes', 'insert'),
+                                (select count(*) from ph.menu_rpcs where keys = '{manufacture}'), (select count(*) from ph.menu_rpcs where path in ('rpc/item_recipe', 'rpc/item_recipe_set')))),
+              'f / t / f / f / f / 4 / 2', 'الصلاحيات');
+rollback;
