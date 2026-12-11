@@ -53,7 +53,8 @@
     box.push(['المجموع', n2(r.total)]);
     if (res) { box.push(['مبلغ الحجز', n2(r.paid)]); box.push(['الباقى', n2(r.total - r.paid)]); }   // إيصال الحجز (PreOrderReceipt): العربون واللي فاضل على العميل
     else if (!ret) {
-      (Array.isArray(r.pays) ? r.pays : []).forEach((x) => box.push([x.name, n2(x.amount)]));   // كارت / محفظة / InstaPay
+      (Array.isArray(r.pays) ? r.pays : []).forEach((x) => box.push([x.name, n2(x.amount)]));   // كارت / محفظة / InstaPay / كوبون
+      if (r.coupon_left != null) box.push(['رصيد الكوبون', n2(r.coupon_left)]);   // اللي فاضل في كوبون الهدية
       box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]);   // في الآجل = اللي اتكتب على حسابه
     }
     const acct = credit && r.cust && r.cust.before != null
