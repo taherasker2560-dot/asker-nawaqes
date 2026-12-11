@@ -17,7 +17,9 @@
    فاتورة الشرا اللي الصفحة اتقفلت عليها قبل الحفظ بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي (PurchaseInvoiceAutoSave):
    «تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح» ← «اختار فاتورة مشتريات للتحميل» (تحميل / حذف / خروج)، أو «هل تريد حذف الفواتير الغير مكتملة؟».
    «[F2] البحث عن الأصناف المطلوبة من هذا المورد فقط» زي فارما فلاي (chkPOFrom): متعلّم لوحده لما المورد عليه طلبية لسه ماجتش (ph.purchase_po_items)،
-   والبحث بالاسم بيدوّر فيها الأول: الصنف المطلوب بينزل في السطر أول ما حرفين أو تلاتة يميزوه؛ ومش لاقي فيها = كل الأصناف. */
+   والبحث بالاسم بيدوّر فيها الأول: الصنف المطلوب بينزل في السطر أول ما حرفين أو تلاتة يميزوه؛ ومش لاقي فيها = كل الأصناف.
+   «ضريبة» (2026-12-11، زي فارما فلاي): عمود بعد «سعر البيع» (ضريبة العلبة جاهزة من نوع الضريبة في كارت الصنف، والمؤشر بيقف عنده بدوسة على عنوانه)،
+   وتحت الجدول «المجموع الأساسى» و«ضريبة» و☐ «1% ضريبة» و«المجموع الكلى»، و«انهاء» فيه «الاجمالى بدون ضرائب» و«ضريبة ارباح تجارية». الدفتر: ph.write_purchase_vat. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -94,10 +96,17 @@
   const backC = (b) => b.lines.reduce((s, l) => s + (l.back ? lineC(l) : 0), 0);
   const saleC = (b) => b.lines.reduce((s, l) => s + (l.back ? 0 : ((l.packs || 0) + (l.bonus || 0)) * cents(l.price)), 0);
   const units = (l) => ((l.packs || 0) + (l.bonus || 0)) * l.parts;
-
+  // «ضريبة القيمة المضافة» على الشرا (2026-12-11، زي فارما فلاي): ضريبة العلبة = تكلفتها × نسبة نوع الضريبة (من كارت الصنف) بـ 3 أرقام،
+  // إلا لو اتكتبت بإيد (taxSet). «ضريبة» الفاتورة = Σ ضريبة العلبة × العلب، و«1% ضريبة» (ضريبة ارباح تجارية) = 1% من المجموع الأساسى، زي الدفتر
+  const autoTax = (l) => Math.round(packCost(l) * (Number(l.vatPct) || 0) * 10) / 1000;
+  const fixTax = (l) => { if (!l.taxSet) l.tax = autoTax(l); return l; };
+  const taxText = (l) => String(Math.round((Number(l.tax) || 0) * 1000) / 1000);
+  const vatC = (b) => Math.round(b.lines.reduce((s, l) => s + Math.round((Number(l.tax) || 0) * 1000) * Math.round((Number(l.packs) || 0) * 100), 0) / 1000);
+  const oneC = (b) => (b.onePct ? Math.round(sumC(b) / 100) : 0);
+  const grandC = (b) => sumC(b) + vatC(b) - oneC(b);   // «المجموع الكلى»
   // ------------------------------------------------------------------ الفاتورة المفتوحة (واحدة لكل شاشة)
   const newDraft = (old, k) => ({ uuid: uuid(), doc: '', day: today(), sup: null, loc: (old && old.loc && (k || kind) === 'back') ? old.loc : null, lines: [], note: '',
-                               cols: (old && old.cols) || { d2: false, bonus: false } });
+                               cols: (old && old.cols) || { d2: false, bonus: false, tax: false }, onePct: false });
   const user = () => (ui && ui.session && ui.session.username) || '';
   const lsKey = () => 'agza.purchases.' + user();
   function loadBooks() {
@@ -124,9 +133,10 @@
   function cols() {
     const b = kind === 'back';
     return [['n', 'م', 'c-n'], ['code', 'الكود', 'c-code'], ['name', 'اسم الصنف', ''], b ? ['x', 'الصلاحية', 'c-x'] : null, ['qty', 'الكمية', 'c-q'],
-      ['price', 'سعر البيع', 'c-p'], ['d1', b ? 'خصم تجارى' : 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
+      ['price', 'سعر البيع', 'c-p'], b ? null : ['tax', 'ضريبة', 'c-d'], ['d1', b ? 'خصم تجارى' : 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
       ['bonus', 'بونص', 'c-q'], ['total', 'إجمالي التكلفة', 'c-t']].filter(Boolean);
   }
+  const TOG = { d2: 'خصم إضافي', bonus: 'بونص', tax: 'ضريبة' };   // العناوين اللي بدوسة المؤشر بيقف عندها
   function html() {
     const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
     const back = kind === 'back';
@@ -144,8 +154,10 @@
         '<div class="pu-f pu-sup pu-loc"><span>المخزن</span><div class="pu-supin"><button type="button" class="it-btn it-soft" data-key="loc" aria-label="اختيار المخزن">..</button><output id="puLoc" dir="auto"></output></div></div>' +
       '</div>' +
       '<div class="sa-grid pu-grid"><table><colgroup>' + cols().map((c) => '<col' + (c[2] ? ' class="' + c[2] + '"' : '') + '>').join('') + '</colgroup>' +
-        '<thead><tr>' + cols().map((c) => '<th' + (c[0] === 'd2' || c[0] === 'bonus' ? ' data-col="' + c[0] + '" class="pu-tog" title="دوس عشان المؤشر يقف عنده"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead>' +
+        '<thead><tr>' + cols().map((c) => '<th' + (TOG[c[0]] ? ' data-col="' + c[0] + '" class="pu-tog" title="دوس عشان المؤشر يقف عنده"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead>' +
         '<tbody class="sa-rows"></tbody><tbody class="sa-entry"></tbody></table></div>' +
+      (back ? '' : '<div class="pu-vat"><span>المجموع الأساسى <b dir="ltr" data-v="base">0.00</b></span><span>ضريبة <b dir="ltr" data-v="vat">0.00</b></span>' +
+        '<label class="it-chk"><input type="checkbox" id="puOne"> 1% ضريبة</label><b dir="ltr" data-v="one"></b><span>المجموع الكلى <b dir="ltr" data-v="all">0.00</b></span></div>') +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
       '<div class="sa-keys">' + (back ? '' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
@@ -173,6 +185,7 @@
     body.addEventListener('input', onInput);
     body.addEventListener('change', (e) => {
       if (e.target.id === 'puDay') { const x = parseDay(e.target.value); if (x && x <= today()) { draft().day = x; keep(); } }
+      if (e.target.id === 'puOne') { draft().onePct = e.target.checked; keep(); render(); home(); }   // «1% ضريبة» (ضريبة ارباح تجارية) على الفاتورة
     });
     const d = draft();
     $q('#puDoc').value = d.doc;
@@ -279,13 +292,14 @@
       case 'price': return n2(cents(l.price)) + (l.setPrice ? ' <small class="pu-new">جديد</small>' : '');
       case 'd1': return pct(l.d1);
       case 'd2': return pct(l.d2);
+      case 'tax': return l.tax ? n3(l.tax) : '0';
       case 'cost': return n3(packCost(l));
       case 'bonus': return esc(l.bonus || 0);
       case 'total': return n2(lineC(l));
       default: return '';
     }
   }
-  const tdOf = (c) => '<td' + (/^(code|x|qty|price|d1|d2|cost|bonus|total)$/.test(c) ? ' dir="ltr"' : '') + (c === 'name' ? ' class="sa-name"' : '') + ' data-c="' + c + '">';
+  const tdOf = (c) => '<td' + (/^(code|x|qty|price|tax|d1|d2|cost|bonus|total)$/.test(c) ? ' dir="ltr"' : '') + (c === 'name' ? ' class="sa-name"' : '') + ' data-c="' + c + '">';
   function render() {
     if (!ui || !isMine()) return;
     poMark();
@@ -297,7 +311,7 @@
     $q('.sa-grid thead').querySelectorAll('[data-col]').forEach((th) => {
       const on = !!d.cols[th.getAttribute('data-col')];
       th.classList.toggle('on', on);
-      th.textContent = (th.getAttribute('data-col') === 'd2' ? 'خصم إضافي' : 'بونص') + (on ? ' *' : '');
+      th.textContent = TOG[th.getAttribute('data-col')] + (on ? ' *' : '');
     });
     const info = [];
     if (d.sup) info.push('<span>المورد: <b>' + esc(d.sup.name) + '</b></span>');
@@ -308,8 +322,15 @@
     $q('#puSupName').textContent = d.sup ? d.sup.name : '';
     drawInfo();
     const s = sumC(d), r = backC(d), sale = saleC(d), keptCost = s - r;
-    $q('.sa-total small').textContent = back ? 'إجمالي المرتجع' : 'المجموع';
-    $q('.sa-total strong').textContent = n2(s);
+    // تحت الجدول زي فارما فلاي: «المجموع الأساسى» و«ضريبة» و«1% ضريبة» و«المجموع الكلى»؛ والإجمالي الكبير = المجموع الكلى لما فيه ضريبة
+    const vat = back ? 0 : vatC(d), one = back ? 0 : oneC(d), taxed = !!(vat || one);
+    if (!back) {
+      const v = (k, t) => { const x = $q('.pu-vat [data-v="' + k + '"]'); if (x) x.textContent = t; };
+      v('base', n2(s)); v('vat', n2(vat)); v('one', d.onePct ? '-' + n2(one) : ''); v('all', n2(s + vat - one));
+      const c1 = $q('#puOne'); if (c1) c1.checked = !!d.onePct;
+    }
+    $q('.sa-total small').textContent = back ? 'إجمالي المرتجع' : taxed ? 'المجموع الكلى' : 'المجموع';
+    $q('.sa-total strong').textContent = n2(s + vat - one);
     const sub = [];
     if (!back && sale) sub.push('<span>القيمة البيعية</span> <b dir="ltr">' + n2(sale) + '</b>', '<span>نسبة الربح</span> <b dir="ltr">' + (Math.round((sale - keptCost) / sale * 10000) / 100).toFixed(2) + '%</b>');
     if (r) sub.push('<span>الإشعار</span> <b dir="ltr">-' + n2(r) + '</b>');
@@ -326,6 +347,7 @@
       // زي مربع فارما فلاي: «سعر البيع» (اللي في الكارت) و«المورد الاساسى»
       '<span>سعر البيع <b dir="ltr">' + (l.cardPrice == null ? '—' : n2(cents(l.cardPrice))) + '</b></span>',
       '<span>المورد الاساسى <b dir="auto">' + (l.sup ? esc(l.sup) : '—') + '</b></span>'];
+    if (kind === 'buy' && l.vatPct) facts.push('<span>ضريبة القيمة المضافة <b dir="ltr">' + Number(l.vatPct) + '%</b></span>');
     const z = l.last;
     if (z) facts.push('<span>آخر شرا <b dir="ltr">' + dmy(z.day) + '</b> من <b>' + esc(z.supplier) + '</b> بخصم <b dir="ltr">' + pct(z.disc) + '%</b>' +
       (Number(z.bonus) ? ' وبونص <b dir="ltr">' + esc(z.bonus) + '</b> على <b dir="ltr">' + esc(z.packs) + '</b>' : '') + '</span>');
@@ -337,8 +359,8 @@
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
   // السطر اللي بيتكتب: خانة الكود لوحدها، أو الصنف بخانات الكمية والخصم والصلاحية والبونص
-  const STEPS = () => (kind === 'back' ? ['qty', 'd1', 'd2', 'bonus'] : ['qty', 'd1', 'd2', 'x', 'bonus']);
-  const stepOn = (s) => (s === 'd2' || s === 'bonus' ? !!draft().cols[s] : true);
+  const STEPS = () => (kind === 'back' ? ['qty', 'd1', 'd2', 'bonus'] : ['qty', 'tax', 'd1', 'd2', 'x', 'bonus']);
+  const stepOn = (s) => (TOG[s] ? !!draft().cols[s] : true);
   function renderEntry() {
     const t = $q('.sa-entry');
     if (!t) return;
@@ -349,10 +371,10 @@
     }
     const l = entry.l, i = entry.at < 0 ? n : entry.at;
     const box = (c, v) => '<input class="pu-in" data-s="' + c + '" type="text" inputmode="decimal" dir="ltr" autocomplete="off" value="' + esc(v) + '"' + (stepOn(c) ? '' : ' disabled') + '>';
-    const val = { qty: l.packs || '', d1: pct(l.d1), d2: pct(l.d2), x: l.x ? mmyy(l.x).replace('/', '') : '', bonus: l.bonus || 0 };
+    const val = { qty: l.packs || '', tax: taxText(l), d1: pct(l.d1), d2: pct(l.d2), x: l.x ? mmyy(l.x).replace('/', '') : '', bonus: l.bonus || 0 };
     t.innerHTML = '<tr class="on">' + all.map((c) => {
       const k = c[0];
-      if ((k === 'qty' || k === 'd1' || k === 'd2' || k === 'bonus' || (k === 'x' && kind === 'buy'))) return tdOf(k) + box(k, val[k]) + '</td>';
+      if ((k === 'qty' || k === 'd1' || k === 'd2' || k === 'bonus' || ((k === 'x' || k === 'tax') && kind === 'buy'))) return tdOf(k) + box(k, val[k]) + '</td>';
       return tdOf(k) + cell(l, k, i) + '</td>';
     }).join('') + '</tr>';
   }
@@ -370,11 +392,14 @@
     if (s === 'qty' && isNum(v)) l.packs = num(v);
     if ((s === 'd1' || s === 'd2') && isNum(v) && num(v) <= 100) l[s] = num(v);
     if (s === 'bonus' && isNum(v)) l.bonus = num(v);
+    if (s === 'tax' && isNum(v)) { l.tax = Math.round(num(v) * 1000) / 1000; l.taxSet = true; }
+    if (kind === 'buy' && s !== 'tax') fixTax(l);   // الضريبة ماشية مع التكلفة لحد ما تتكتب بإيد
     const tr = $q('.sa-entry tr');
     if (!tr) return;
-    const c = tr.querySelector('[data-c="cost"]'), t = tr.querySelector('[data-c="total"]');
+    const c = tr.querySelector('[data-c="cost"]'), t = tr.querySelector('[data-c="total"]'), tb = tr.querySelector('input[data-s="tax"]');
     if (c) c.textContent = n3(packCost(l));
     if (t) t.textContent = n2(lineC(l));
+    if (tb && s !== 'tax') tb.value = taxText(l);
   }
   function flash(t, bad) {
     const m = ui && isMine() && $q('.sa-msg');
@@ -618,13 +643,16 @@
     try { v = await ui.call('/rpc/purchase_view', { method: 'POST', body: { p_kind: doc, p_id: id } }); } catch (e) { flash(e.message, true); return; }
     if (!v || !isMine()) { if (!v) flash('الفاتورة دي مش موجودة', true); return; }
     const back = v.kind === 'purchase_return', title = (back ? 'اشعار مرتجع مشتريات رقم ' : 'فاتورة مشتريات رقم ') + v.code;
-    const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
-      : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع', 'الخصم', 'التكلفة', 'تاريخ الصلاحية', 'بونص', 'إجمالي التكلفة'];
     const lines = v.lines || [];
+    // «ضريبة» (عمود وصفوف تحت) لما الفاتورة عليها ضريبة أو «1% ضريبة»
+    const vatOn = !back && (Number(v.vat_total) > 0 || Number(v.one_pct_value) > 0 || lines.some((l) => Number(l.tax) > 0));
+    const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
+      : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع'].concat(vatOn ? ['ضريبة'] : [], ['الخصم', 'التكلفة', 'تاريخ الصلاحية', 'بونص', 'إجمالي التكلفة']);
     const rowsHtml = lines.map((l, i) => '<tr' + (l.returned ? ' class="pu-vback"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td>' +
       '<td class="pu-vname">' + esc(l.name) + (l.returned ? ' <b class="pu-back">إشعار</b>' : '') + '</td>' +
       (back ? '<td>' + esc(mmyy(l.expiry)) + '</td><td>' + esc(qtyText(l.units, l.parts, l.unit_name)) + '</td><td>' + n2(cents(l.price)) + '</td><td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td>'
-        : '<td>' + esc(String(Number(l.packs))) + '</td><td>' + n2(cents(l.price)) + '</td><td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td><td>' + n3(l.cost) + '</td>' +
+        : '<td>' + esc(String(Number(l.packs))) + '</td><td>' + n2(cents(l.price)) + '</td>' + (vatOn ? '<td>' + (Number(l.tax) ? n3(l.tax) : '') + '</td>' : '') +
+          '<td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td><td>' + n3(l.cost) + '</td>' +
           '<td>' + esc(mmyy(l.expiry)) + '</td><td>' + esc(Number(l.bonus) ? String(Number(l.bonus)) : '') + '</td>') +
       '<td>' + n2(cents(l.total)) + '</td></tr>').join('');
     const linesC = lines.reduce((s, l) => s + cents(l.total), 0), adj = cents(v.adjust);
@@ -633,8 +661,11 @@
       ['الحالة', v.settled ? 'مسددة' : 'غير مسددة'], back && v.purchase_no ? ['على فاتورة', v.purchase_no, 1] : null, !back && v.return_no ? ['اشعار المرتجع', v.return_no, 1] : null,
       v.edits ? ['آخر تعديل', (v.edited_at ? dmy(v.edited_at.slice(0, 10)) + ' ' + v.edited_at.slice(11) : '') + (v.edited_by ? ' · ' + v.edited_by : '') + ' (' + v.edits + ' مرة)'] : null,
       v.note ? ['ملاحظات', v.note] : null].filter(Boolean);
-    const sums = [['مجموع السطور', n2(linesC)], adj ? [adj < 0 ? 'خصم على الفاتورة' : 'تكاليف على الفاتورة', n2(adj)] : null,
-      [back ? 'اجمالي الاشعار' : 'اجمالي الفاتورة', n2(cents(v.total))]].filter(Boolean);
+    // الضريبة جزء من فرق الفاتورة: بتظهر لوحدها، والباقي «خصم» أو «تكاليف»
+    const vatV = vatOn ? cents(v.vat_total) : 0, oneV = vatOn ? cents(v.one_pct_value) : 0, rest = adj - vatV + oneV;
+    const sums = [['مجموع السطور', n2(linesC)], vatV ? ['ضريبة القيمة المضافة', n2(vatV)] : null, oneV ? ['ضريبة ارباح تجارية (1%)', '-' + n2(oneV)] : null,
+      rest ? [rest < 0 ? 'خصم على الفاتورة' : 'تكاليف على الفاتورة', n2(rest)] : null,
+      [back ? 'اجمالي الاشعار' : 'اجمالي الفاتورة', n2(cents(v.total))], vatOn ? ['الاجمالى بدون ضرائب', n2(cents(v.total_taxless))] : null].filter(Boolean);
     const sheet = '<div class="pu-view"><h3 class="pu-vh">' + esc(title) + '</h3>' +
       '<dl class="pu-vinfo">' + info.map((x) => '<div><dt>' + x[0] + '</dt><dd dir="' + (x[2] ? 'ltr' : 'auto') + '">' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
       '<div class="sa-list pu-vlist"><table class="pu-vtab"><thead><tr>' + heads.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
@@ -748,13 +779,19 @@
     if (!cur.edit && cur.lines.length) books.aside.push(cur);
     const d = Object.assign(newDraft(cur, 'buy'), {
       doc: v.code || '', day: v.day, sup: { id: v.supplier.id, name: v.supplier.name, no: v.supplier.no || '' }, loc: v.location_id, note: v.note || '', poOff: true,
-      edit: { id: v.id, no: v.no, code: v.code || '', totalC: cents(v.total), adjC: cents(v.adjust) },
-      lines: (v.lines || []).map((x) => ({
-        id: x.item_id, name: x.name, ar: x.ar || '', parts: Math.max(1, Number(x.parts) || 1), unit: x.unit || 'شريط',
-        price: Number(x.price), cardPrice: x.card_price == null ? null : Number(x.card_price), setPrice: false, sup: '', onhand: Number(x.onhand || 0),
-        hasX: x.has_expiry === true ? true : x.has_expiry === false ? false : null, last: null,
-        packs: Number(x.packs), bonus: Number(x.bonus) || 0, d1: Number(x.disc) || 0, d2: 0, x: x.expiry || null,
-        back: !!x.returned, lock: !!x.returned, lineId: x.line_id, batches: [], batch: null })) });
+      edit: { id: v.id, no: v.no, code: v.code || '', totalC: cents(v.total), adjC: cents(v.adjust), vatC: cents(v.vat_total), oneC: v.one_pct ? cents(v.one_pct_value) : 0 },
+      onePct: !!v.one_pct,
+      lines: (v.lines || []).map((x) => {
+        const l = {
+          id: x.item_id, name: x.name, ar: x.ar || '', parts: Math.max(1, Number(x.parts) || 1), unit: x.unit || 'شريط',
+          price: Number(x.price), cardPrice: x.card_price == null ? null : Number(x.card_price), setPrice: false, sup: '', onhand: Number(x.onhand || 0),
+          hasX: x.has_expiry === true ? true : x.has_expiry === false ? false : null, last: null,
+          packs: Number(x.packs), bonus: Number(x.bonus) || 0, d1: Number(x.disc) || 0, d2: 0, x: x.expiry || null,
+          back: !!x.returned, lock: !!x.returned, lineId: x.line_id, batches: [], batch: null,
+          vatPct: Number(x.vat_pct) || 0, tax: Number(x.tax) || 0 };
+        l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0005;   // الضريبة المحفوظة: لو غير المحسوبة تفضل زي ما هي
+        return l;
+      }) });
     if (d.lines.some((l) => l.bonus)) d.cols.bonus = true;   // بونص الفاتورة ظاهر ويتعدّل
     books.buy = d; kind = 'buy'; keep();
     while (pops.length) close(top());
@@ -846,13 +883,14 @@
   // ------------------------------------------------------------------ نزول الصنف
   function lineOf(it) {
     const z = it.last || null;
-    return {
+    return fixTax({
       id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), unit: it.unit_name || 'شريط',
       price: it.price == null ? 0 : Number(it.price), cardPrice: it.price == null ? null : Number(it.price), setPrice: false,
       sup: it.supplier || '', onhand: Number(it.onhand || 0), hasX: it.has_expiry === true ? true : it.has_expiry === false ? false : null, last: z,
       packs: 1, bonus: 0, d1: z ? Number(z.disc) || 0 : 0, d2: 0, x: null, back: false,
-      batches: (it.batches || []).map((b) => ({ id: b.batch_id, x: b.expiry || null, q: Number(b.qty) || 0 })), batch: null
-    };
+      batches: (it.batches || []).map((b) => ({ id: b.batch_id, x: b.expiry || null, q: Number(b.qty) || 0 })), batch: null,
+      vatPct: kind === 'buy' ? Number(it.vat_pct) || 0 : 0, tax: 0, taxSet: false   // نسبة نوع الضريبة من الكارت (ph.purchase_item)
+    });
   }
   async function fetchItem(code) {
     const d = draft(), body = { q: String(code) };
@@ -871,7 +909,7 @@
       if (!it) continue;
       d.lines.forEach((l) => {
         if (l.id !== id) return;
-        if (!l.setPrice && !l.lineId && it.price != null && cents(l.price) !== cents(it.price)) { l.price = Number(it.price); n += 1; }
+        if (!l.setPrice && !l.lineId && it.price != null && cents(l.price) !== cents(it.price)) { l.price = Number(it.price); fixTax(l); n += 1; }
         l.cardPrice = it.price == null ? null : Number(it.price);
         l.onhand = Number(it.onhand || 0);
       });
@@ -957,9 +995,16 @@
       if (!isNum(v) || !(num(v) > 0) || num(v) !== Math.round(num(v) * 100) / 100) { flash('القيمة المدخلة غير مقبولة: اكتب الكمية (علب)', true); focusSel(box); return; }
       if (num(v) > MAXQ) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }
       l.packs = num(v);
+    } else if (s === 'tax') {
+      // «ضريبة» العلبة زي الدفتر: من 0 لحد سعر البيع، والمكتوبة بإيد بتفضل لو الخصم اتغيّر
+      if (!isNum(v) || num(v) < 0 || num(v) > Number(l.price || 0)) { flash('الضريبة على العلبة من 0 لحد سعر البيع (' + n2(cents(l.price)) + ')', true); focusSel(box); return; }
+      l.tax = Math.round(num(v) * 1000) / 1000;
+      l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0005;
+      box.value = taxText(l);
     } else if (s === 'd1' || s === 'd2') {
       if (!isNum(v) || num(v) > 100) { flash('الخصم نسبة من 0 لـ 100', true); focusSel(box); return; }
       l[s] = num(v);
+      if (kind === 'buy') fixTax(l);
     } else if (s === 'bonus') {
       if (!isNum(v) || num(v) < 0 || num(v) !== Math.round(num(v) * 100) / 100) { flash('القيمة المدخلة غير مقبولة: البونص أرقام بس', true); focusSel(box); return; }
       if (num(v) > MAXQ) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }
@@ -1046,7 +1091,7 @@
       close(p);
       ask('حفظ السعر الجديد ' + n2(cents(v)) + ' للصنف ' + l.name + '؟', () => {
         const same = (o) => o.id === l.id;
-        [l].concat(d.lines.filter(same), entry && same(entry.l) ? [entry.l] : []).forEach((o) => { o.price = v; o.setPrice = cents(v) !== cents(o.cardPrice); });
+        [l].concat(d.lines.filter(same), entry && same(entry.l) ? [entry.l] : []).forEach((o) => { o.price = v; o.setPrice = cents(v) !== cents(o.cardPrice); fixTax(o); });
         keep(); render();
         if (entry) { const tr = $q('.sa-entry tr'); const c = tr && tr.querySelector('[data-c="price"]'); if (c) c.innerHTML = cell(entry.l, 'price', 0); onInput({ target: stepBox(entry.step) || { matches: () => false } }); }
         flash('السعر الجديد هيتكتب في كارت الصنف لما الفاتورة تتحفظ');
@@ -1139,9 +1184,15 @@
     if (!d.lines.length) { flash('ضيف صنف الأول', true); return; }
     const s = sumC(d), r = backC(d);
     const ed = d.edit;
+    // زي فارما فلاي (frmPurchaseInvoiceEnd): الإجمالي الجاهز = السطور + الضريبة − «1% ضريبة»، وتحته «الاجمالى بدون ضرائب» و«ضريبة ارباح تجارية».
+    // في التعديل: فرق الفاتورة القديم من غير ضريبتها القديمة، وعليه الضريبة دلوقتي
+    const vat = back ? 0 : vatC(d), one = back ? 0 : oneC(d);
+    const keepAdj = ed ? ed.adjC - (back ? 0 : (ed.vatC || 0) - (ed.oneC || 0)) : 0;
     const p = popup('finish', back ? (ed ? 'انهاء تعديل اشعار مرتجع مشتريات' : 'انهاء اشعار مرتجع مشتريات') : ed ? 'انهاء تعديل فاتورة مشتريات' : 'انهاء فاتورة مشتريات',
-      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + (ed ? ed.adjC : 0)), 'huge') +
+      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + keepAdj + vat - one), 'huge') +
       '<table class="sa-acct"><tbody>' + (ed ? '<tr><td>' + (back ? 'اجمالي الاشعار قبل التعديل' : 'اجمالي الفاتورة قبل التعديل') + '</td><td dir="ltr">' + n2(ed.totalC) + '</td></tr>' : '') +
+      (back ? '' : '<tr><td>ضريبة القيمة المضافة</td><td dir="ltr" data-vat>' + n2(vat) + '</td></tr><tr><td>ضريبة ارباح تجارية (1%)</td><td dir="ltr" data-one>' + (one ? '-' + n2(one) : n2(0)) + '</td></tr>' +
+        '<tr><td>الاجمالى بدون ضرائب</td><td dir="ltr" data-taxless></td></tr>') +
       '<tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
       (r ? '<tr><td>' + (ed ? 'الإشعار (رجع للمورد)' : 'الإشعار (بيرجع للمورد)') + '</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
       (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
@@ -1151,7 +1202,9 @@
     const net = p.q('[data-net]'), note = p.q('[data-note]');
     const worth = () => {
       const v = isNum(net.value) ? cents(num(net.value)) : null;
-      p.q('[data-diff]').textContent = v == null ? '—' : n2(v - s);
+      p.q('[data-diff]').textContent = v == null ? '—' : n2(v - s - vat + one);   // الفرق غير الضرايب
+      const tl = p.q('[data-taxless]');
+      if (tl) tl.textContent = v == null ? '—' : n2(v - vat + one);
       const a = p.q('[data-after]');
       if (a) a.textContent = v == null ? '—' : n2(v - r);
       p.err('');
@@ -1192,12 +1245,13 @@
       path = d.edit ? '/rpc/edit_purchase' : '/rpc/save_purchase';
       body = { client_uuid: d.uuid, supplier_id: d.sup.id, supplier_doc_no: d.doc.trim(), invoice_date: d.day, location_id: d.loc, net_total: netC / 100, note: d.note || null,
         lines: d.lines.map((l) => {
-          const x = { item_id: l.id, packs: l.packs, bonus: l.bonus || 0, disc: l.d1 || 0, disc2: l.d2 || 0, expiry: l.x, price: l.price };
+          const x = { item_id: l.id, packs: l.packs, bonus: l.bonus || 0, disc: l.d1 || 0, disc2: l.d2 || 0, expiry: l.x, price: l.price,
+            tax: Math.round((Number(l.tax) || 0) * 1000) / 1000, vat_pct: Number(l.vatPct) || 0 };   // ضريبة العلبة ونسبتها (ph.write_purchase_vat)
           if (l.setPrice) x.set_price = true;
           if (l.lineId) x.line_id = l.lineId;
           else if (l.back) x.returned = true;
           return x;
-        }) };
+        }), one_pct: !!d.onePct };
       if (d.edit) body.purchase_id = d.edit.id;
     } else {
       path = d.edit ? '/rpc/edit_purchase_return' : '/rpc/save_purchase_return';

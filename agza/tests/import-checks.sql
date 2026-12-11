@@ -29,6 +29,19 @@ select tst.eq((select string_agg(concat_ws(':', legacy_id, pay_before, pay_after
 select tst.eq(ph.import_hd_customers()::text, '{"hd": 1, "hd_cash": 1, "with_address": 1}', 'عملاء التوصيل: C2 بعنوانه ومسموح له يشتري نقدي');
 select tst.eq((select string_agg(concat_ws(':', legacy_id, coalesce(title, '-'), coalesce(building, '-'), coalesce(street, '-'), coalesce(floor, '-'), coalesce(flat, '-')), ' ' order by legacy_id) from ph.customers),
               'C1:-:-:-:-:- C2:أستاذ:7:شارع تجربة:2:- C3:-:-:-:-:-', 'اللقب والمبنى والشارع والدور (الشقة الفاضية مابتتنقلش)');
+select tst.eq(ph.import_vat()::text, '{"items": 1, "lines": 1, "types": 2, "one_pct": 1, "invoices": 1}',
+              'ضريبة القيمة المضافة: نوعين (النسبة الغلط اتسابت)، الاوجمنتين، سطر P4 وفاتورتها، و«1% ضريبة» على P3');
+select tst.eq((select string_agg(concat_ws(':', legacy_id, name, pct, active, on_purchases, on_sales), ' ' order by legacy_id) from ph.vat_types),
+              '1:Vat Egypt 14:14.00:t:t:f 2:ضريبة تجربة:5.00:f:f:t', 'الأنواع بنسبتها وعلى المشتريات / المبيعات');
+select tst.eq((select string_agg(i.id || ':' || t.legacy_id, ' ') from ph.items i join ph.vat_types t on t.id = i.vat_id), '1060:1',
+              '«تطبيق ضريبة القيمة المضافة» على الصنف (النوع اللي مش موجود اتساب)');
+select tst.eq((select string_agg(concat_ws(' / ', lv.tax, lv.vat_pct, l.cost_total), ' ') from ph.purchase_line_vat lv join ph.purchase_invoice_lines l on l.id = lv.line_id),
+              '11.900 / 14.00 / 850.00', 'ضريبة السطر في العلبة ونسبتها');
+select tst.eq((select string_agg(concat_ws(':', i.legacy_no, v.vat_total, v.one_pct, v.one_pct_value), ' ' order by i.legacy_no)
+               from ph.purchase_vat v join ph.purchase_invoices i on i.id = v.invoice_id), '504:0.00:t:21.00 505:119.00:f:0.00', 'ضريبة الفاتورة و«1% ضريبة»');
+select tst.eq((select concat_ws(' / ', total, header_adjust) from ph.purchase_invoices where legacy_no = '505'), '830.00 / -20.00',
+              'إجمالي الفاتورة وفرقها زي ما هم (الضريبة جوه الفرق زي فارما فلاي)');
+select tst.eq(ph.import_vat()::text, '{"items": 1, "lines": 1, "types": 2, "one_pct": 1, "invoices": 1}', 'والنقل مرتين مابيكررش');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
@@ -251,6 +264,7 @@ select tst.fails($$select ph.import_customer_subs()$$, 'permission denied', 'و�
 select tst.fails($$select ph.import_installments()$$, 'permission denied', 'ولا الأقساط');
 select tst.fails($$select ph.import_customer_coverage()$$, 'permission denied', 'ولا نسبة التحمل');
 select tst.fails($$select ph.import_hd_customers()$$, 'permission denied', 'ولا عنوان عملاء التوصيل');
+select tst.fails($$select ph.import_vat()$$, 'permission denied', 'ولا ضريبة القيمة المضافة');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');

@@ -156,8 +156,21 @@ update stage.items s set has_expiry = (i."expiry" = 1) from pf_raw."Items" i whe
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";
 insert into stage.categories (code, name, active) select "id", "name", coalesce("IsActive", true) from pf_raw."Categories";
 update stage.items s set main_category_code = i."MainCategoryID", buy_discount = i."trade_discount"::numeric,
-       buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric, last_counted = i."LastCounted"
+       buy_extra_discount = i."ExtraDiscount"::numeric, buy_tax = i."tax"::numeric, last_counted = i."LastCounted",
+       -- «تطبيق ضريبة القيمة المضافة» (IsVatEnabled) ونوعها (VatID)، ph.import_vat
+       vat_code = case when coalesce(i."IsVatEnabled"::text, '') in ('t', 'true', '1') and i."VatID" > 0 then i."VatID" end
 from pf_raw."Items" i where i."ID" = s.code;
+-- أنواع «ضريبة القيمة المضافة» (VatTypes)؛ لو الجدول مش في النسخة بنعدّي
+truncate stage.vat_types;
+do $$
+begin
+  if to_regclass('pf_raw."VatTypes"') is not null then
+    insert into stage.vat_types (code, name, pct, active, on_purchases, on_sales)
+    select v."ID", btrim(v."VatName"), v."VatPercent"::numeric, coalesce(v."IsActive"::text, 't') in ('t', 'true', '1'),
+           coalesce(v."OnPurchases"::text, '') in ('t', 'true', '1'), coalesce(v."OnSales"::text, '') in ('t', 'true', '1')
+    from pf_raw."VatTypes" v where v."ID" > 0;
+  end if;
+end $$;
 -- قايمة «أدوات» (ph.import_tools): مفكرة الأحوال (المفتوحة)، ملاحظات تقرير النواقص، قائمة المهام، دليل التليفونات
 insert into stage.notes (kind, code, body, at)
 select 'shift', r."ID", r."Remark", r."zTime" from pf_raw."Remarks" r where not coalesce(r."Settled"::boolean, false);
@@ -440,19 +453,25 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- الساعة 12 الظهر: تاريخ الفاتورة يوم من غير ساعة، والدفتر بياخد يومه بعد طرح ساعة بداية اليوم (6 الصبح)، فـ 00:00 كان بيسجّلها
 -- باليوم اللي قبله (2026-12-07: فاتورة أول الشهر كانت بتتحسب على الشهر اللي قبله في «المشتريات بالنسبة للمبيعات»)
 -- entered_at = وقت كتابتها (ztime): المكسب والخسارة بيحسب المشتريات بيه زي فارما فلاي
-insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at)
+-- «ضريبة» الفاتورة (VatValue) و«1% ضريبة» (applyonepercent / OnePercentValue): للشرا بس، ph.import_vat
+insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at,
+                             vat_total, one_pct, one_pct_value)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end) + interval '12 hours',
        coalesce(i."StoreID", 1)::text, i."SalesReturn" = 2, 0,
        round((case when i."SalesReturn" = 2 then -1 else 1 end * coalesce(i."AmountAdjustment", 0))::numeric, 2),
        coalesce(i."Settled", 0) <> 0,
-       case when i."ztime" between l.lo and l.hi then i."ztime" end
+       case when i."ztime" between l.lo and l.hi then i."ztime" end,
+       case when i."SalesReturn" <> 2 and i."VatValue" > 0 then round(i."VatValue"::numeric, 2) end,
+       i."SalesReturn" <> 2 and coalesce(i."applyonepercent", 0) <> 0,
+       case when i."SalesReturn" <> 2 and i."OnePercentValue" > 0 then round(i."OnePercentValue"::numeric, 2) end
 from pf_raw."PurchaseInvoices" i cross join t_lim l
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);
 
-insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry)
+-- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat
+insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct)
 select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p."ID"), p."item_id",
        case when p."expirydate" is not null then p."item_id" || ':' || to_char(p."expirydate", 'YYYY-MM-DD') end,
        abs(p."packs" + p."units"::numeric / coalesce(pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
@@ -461,7 +480,8 @@ select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p.
        -- بالقرش: إجمالي الفاتورة = مجموع السطور زي ما هي متسجلة (فحص health_check)
        round(abs(coalesce(p."CostPrice", p."sprice" * (1 - coalesce(p."trade_discount", 0) / 100), 0)
            * (p."packs" + p."units"::numeric / coalesce(pt.parts, 1)))::numeric, 2),
-       p."expirydate"::date
+       p."expirydate"::date,
+       case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end
 from pf_raw."PurchaseItems" p
 join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"

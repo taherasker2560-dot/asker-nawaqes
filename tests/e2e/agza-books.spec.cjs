@@ -28,6 +28,7 @@ function fakeBooks(){
     if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[about()]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    if(p==='/rpc/vat_types_list')return json(200,[{id:1,name:'ضريبة تجربة',pct:14,active:true,on_purchases:true,on_sales:false,items:3}]);
     if(p==='/rpc/request_refresh'){
       const open=db.requests.find(r=>r.kind===body.p_kind&&!r.done);
       if(open)return json(200,{id:open.id,asked_at:open.at,repeat:true});
@@ -96,12 +97,13 @@ function fakeBooks(){
     await page.keyboard.press('Escape');
     assert.equal(await page.isVisible('.ag-drop'),false);
 
-    // البند بيفتح شباكه باسمه (نسخة شاشة فارما فلاي، لسه)، والاختصار نفس فارما فلاي
+    // البند بيفتح شباكه باسمه، والاختصار نفس فارما فلاي. «ضريبة القيمة المضافة» كانت آخر بند «لسه» (اتبنت 12-11، vat.js)
     await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
-    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.2"]',b=>b.click());   // «عمليات أخرى ← ضريبة القيمة المضافة» (لسه)
+    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.2"]',b=>b.click());   // «عمليات أخرى ← ضريبة القيمة المضافة»
     assert.match(await page.textContent('.ag-win-bar b'),/ضريبة القيمة المضافة/);
-    assert.match(await page.textContent('.ag-win-body'),/نسخة من شاشة فارما فلاي «ضريبة القيمة المضافة»/);
-    assert.match(await page.textContent('.ag-win-body'),/المرحلة 3/);
+    await page.waitForSelector('.vt-list tbody tr[data-k]');
+    assert.deepEqual(await page.$$eval('.vt-list tbody tr[data-k] td',t=>t.map(x=>x.textContent.trim())),['ضريبة تجربة','14%','✓','—','3','شغالة']);
+    assert.equal(await page.isVisible('.ag-soon-h'),false,'مفيش «الشاشة دي لسه»');
     await page.click('.ag-close');
     assert.equal(await page.isVisible('#welcome'),true);
     await page.keyboard.press('Control+S');

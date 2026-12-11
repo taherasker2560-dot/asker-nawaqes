@@ -75,6 +75,14 @@ insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs,
   ('PR1', 1, 1259, 'W2', 2, 0, 80, 120, null),
   ('P3', 1, 1259, 'W3', 30, 0, 95, 2100, '2027-09-30'),
   ('P4', 1, 1060, 'W4', 10, 0, 118, 850, '2027-02-28');
+-- «ضريبة القيمة المضافة» (ph.import_vat): النوع 1 شغال على المشتريات، 2 موقوف وعلى المبيعات، 3 نسبته غلط (بيتساب)
+insert into stage.vat_types (code, name, pct, active, on_purchases, on_sales) values
+  (1, 'Vat Egypt 14', 14, true, true, false), (2, ' ضريبة تجربة ', 5, false, false, true), (3, 'غلط', 150, true, true, true);
+update stage.items set vat_code = 1 where code = 1060;
+update stage.items set vat_code = 9 where code = 1259;   -- نوع مش موجود: من غير ضريبة
+update stage.purchase_lines set tax = 11.9, vat_pct = 14 where doc_key = 'P4' and line_no = 1;
+update stage.purchases set vat_total = 119 where doc_key = 'P4';
+update stage.purchases set one_pct = true, one_pct_value = 21 where doc_key = 'P3';
 
 insert into stage.sales (doc_key, legacy_no, at, location_code, customer_code, kind, ref_doc_key, discount, paid) values
   ('T1001', '1001', '2018-03-02 12:00', 'S1', null, 'sale', null, 0, 70),      -- اتدفع أقل ومفيش عميل

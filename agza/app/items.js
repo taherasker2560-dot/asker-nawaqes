@@ -196,6 +196,11 @@
     if (st.sups) return Promise.resolve(st.sups);
     return ui.call('/suppliers?select=id,name,active&order=name.asc').then(function (r) { st.sups = r || []; return st.sups; }).catch(function () { return []; });
   }
+  // أنواع «ضريبة القيمة المضافة» لـ«تطبيق ضريبة القيمة المضافة» (vat.js)
+  function vats() {
+    if (st.vats) return Promise.resolve(st.vats);
+    return ui.call('/vat_types?select=id,name,pct,active&order=name.asc').then(function (r) { st.vats = r || []; return st.vats; }).catch(function () { return []; });
+  }
   function fromRow(r) {
     return { name_en: r.name_en || '', name_ar: r.name_ar || '', category_id: r.category_id == null ? '' : String(r.category_id),
       main_category_id: r.main_category_id == null ? '' : String(r.main_category_id), supplier_id: r.supplier_id == null ? '' : String(r.supplier_id),
@@ -210,6 +215,8 @@
       expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked,
       // «تطبيق تاريخ للصلاحية» (فاضي في الدفتر = متعلّم، زي أغلب الأصناف)
       has_expiry: r.has_expiry !== false,
+      // «تطبيق ضريبة القيمة المضافة» ونوعها (فاضي = من غير ضريبة)
+      vat_on: r.vat_id != null, vat_id: r.vat_id == null ? '' : String(r.vat_id),
       // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
       buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
       buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '' };
@@ -392,8 +399,12 @@
       msg(res.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : 'نتيجة البحث: ' + res.rows.length + ' صنف. الأسهم تختار، وEnter يفتح كارت الصنف');
     }).catch(function (e) { if (st.adv === a) { a.busy = false; if (e.message !== '401') amsg(err(e)); } });
   }
-  function cardHtml(c, cs, ss, ms) {
+  function cardHtml(c, cs, ss, ms, vs) {
     var f = c.form;
+    var live = (vs || []).filter(function (x) { return x.active !== false || String(x.id) === f.vat_id; });
+    var vopts = (live.length === 1 ? '' : '<option value="">— اختار نوع الضريبة —</option>') + live.map(function (x) {
+      return '<option value="' + x.id + '"' + (String(x.id) === f.vat_id ? ' selected' : '') + '>' + esc(x.name) + ' (' + Number(x.pct) + '%)</option>';
+    }).join('');
     var sopts = '<option value="">— اختار المورد —</option>' + (ss || []).filter(function (x) { return x.active !== false || String(x.id) === f.bag_id; }).map(function (x) {
       return '<option value="' + x.id + '"' + (String(x.id) === f.bag_id ? ' selected' : '') + '>' + esc(x.name) + '</option>';
     }).join('');
@@ -438,6 +449,8 @@
         chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
         chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
         chk('has_expiry', 'تطبيق تاريخ للصلاحية', f.has_expiry) +
+        '<div class="it-row it-bagrow">' + chk('vat_on', 'تطبيق ضريبة القيمة المضافة', f.vat_on) +
+          '<label class="it-f">نوع الضريبة<select data-f="vat_id"' + (f.vat_on ? '' : ' disabled') + '>' + (vopts || '<option value="">— مفيش أنواع ضريبة —</option>') + '</select></label></div>' +
         chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
@@ -478,6 +491,7 @@
     var ms = parseNum(f.min_stock);
     if (ms != null && (!isFinite(ms) || ms < 0 || ms > 100000)) { showTab(1); return 'حد الطلب رقم من صفر وطالع (بالعلب)'; }
     if (f.bag_on && !f.bag_id) { showTab(1); return 'اختار المورد لـ«اظهار بنواقص مورد»'; }
+    if (f.vat_on && !f.vat_id) { showTab(2); return (st.vats || []).length ? 'اختار نوع الضريبة لـ«تطبيق ضريبة القيمة المضافة»' : 'مفيش أنواع ضريبة: اعملها الأول من «الأصناف ← عمليات أخرى ← ضريبة القيمة المضافة»'; }
     var whole = function (k, lo, hi) { var n = parseNum(f[k]); return n == null || (isFinite(n) && n === Math.floor(n) && n >= lo && n <= hi); };
     if (!whole('rack', 1, 100000) || !whole('drawer', 1, 100000)) { showTab(0); return 'الرف والدرج أرقام صحيحة من 1 (أو سيبهم فاضيين)'; }
     var mx = parseNum(f.max_stock), os = parseNum(f.order_size);
@@ -503,6 +517,7 @@
       reorder_note: String(f.reorder_note || '').trim() || null,
       rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
       expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
+      vat_id: f.vat_on && f.vat_id ? Number(f.vat_id) : null,
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax) };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
@@ -818,7 +833,7 @@
     var bars = id ? ui.call('/item_barcodes?item_id=eq.' + Number(id) + '&select=barcode&order=barcode.asc') : Promise.resolve([]);
     var parts = id ? ui.call('/item_contents?master_item_id=eq.' + Number(id) + '&select=item_id,qty_units') : Promise.resolve([]);
     var have = id ? ui.call('/v_item_list?select=onhand_units&id=eq.' + Number(id)).catch(function () { return []; }) : Promise.resolve([]);
-    Promise.all([cats(), row, bars, parts, sups(), have, mains()]).then(function (a) {
+    Promise.all([cats(), row, bars, parts, sups(), have, mains(), vats()]).then(function (a) {
       if (st.card !== c) return;
       var r = a[1] && a[1][0];
       if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
@@ -828,7 +843,7 @@
       c.orig = id ? fromRow(r) : fromRow({});   // الجديد: الأصل فاضي، فأي بيانات (حتى المنسوخة) بتتحسب تغيير
       c.bars = (a[2] || []).map(function (x) { return x.barcode; }); c.origBars = c.bars.slice();
       c.parts = a[3] || [];
-      wrap.innerHTML = cardHtml(c, a[0], a[4], a[6]);
+      wrap.innerHTML = cardHtml(c, a[0], a[4], a[6], a[7]);
       renderBars(); renderParts();
       if (id && canCost()) {
         ui.call('/rpc/item_costs', { method: 'POST', body: { p_item: Number(id) } }).then(function (k) { if (st.card === c) { c.costs = k || {}; showCosts(); } }).catch(function () { /* الخانات بتفضل «—» */ });
@@ -965,7 +980,7 @@
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
-      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry });
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -1238,6 +1253,8 @@
     if (k === 'reorder_general' && t.checked) c.wrap.querySelector('[data-f="reorder_visible"]').checked = false;
     if (k === 'reorder_visible' && t.checked) c.wrap.querySelector('[data-f="reorder_general"]').checked = false;
     if (k === 'bag_on') { var s = c.wrap.querySelector('[data-f="bag_id"]'); s.disabled = !t.checked; if (t.checked) s.focus(); }
+    if (k === 'vat_on' || k === 'vat_id') cmsg('');
+    if (k === 'vat_on') { var vs = c.wrap.querySelector('[data-f="vat_id"]'); vs.disabled = !t.checked; if (t.checked) vs.focus(); }
     // «تطبيق تاريخ للصلاحية» زي فارما فلاي: الشيل بسؤال، والتعليم على صنف له رصيد بيقول يتجرد بتواريخه
     if (k === 'has_expiry') {
       if (!t.checked) { t.checked = true; askCard('متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف', function () { t.checked = false; cmsg(''); }); }
@@ -1247,7 +1264,7 @@
 
   window.AgzaScreens.items = function (u) {
     ui = u;
-    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, adv: null, card: null, timer: 0, entered: false };
+    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, vats: null, adv: null, card: null, timer: 0, entered: false };
     u.openWindow('الأصناف', listHtml(), 'items');
     var b = u.body();
     b.addEventListener('click', onClick);
