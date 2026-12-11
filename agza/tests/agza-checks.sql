@@ -4675,3 +4675,46 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', '
                                 has_function_privilege('authenticated', 'ph.sale_pin_check(text)', 'execute'),
                                 has_table_privilege('authenticated', 'ph.sale_employees', 'select'))), 'f / f / t / t / t / f', 'الصلاحيات');
 rollback;
+
+-- الدفعة 127: «اظهار الصنف بتقرير النواقص بعد بيعه» (فارما فلاي ReorderEnableViaSales): مقفول من الأول، ولما يتفتح البيع و«خروج بضائع»
+-- بيرجّعوا الصنف لـ «نواقص كل الشركات»؛ اللي في «النواقص العامة» بيفضل فيها، والخروج بيمسح ملاحظة الطلب زي فارما فلاي
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (12701, 'DEMO REORDER A', 1, 20, false), (12702, 'DEMO REORDER B', 1, 20, false), (12703, 'DEMO REORDER GEN', 1, 20, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '12712712-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-REORDER-A', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12701, 'packs', 6), jsonb_build_object('item_id', 12702, 'packs', 6),
+  jsonb_build_object('item_id', 12703, 'packs', 6))));
+reset role;
+update ph.items set reorder_visible = false, reorder_general = (id = 12703), reorder_note = case when id = 12702 then 'DEMO: اتطلب' end where id in (12701, 12702, 12703);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.settings_get() ->> 'reorder_via_sales', 'false', 'من الأول مقفول');
+select ph.post_sale('{"client_uuid": "12712712-0000-0000-0000-000000000011", "lines": [{"item_id": 12701, "packs": 1}], "payments": [{"method": "cash", "amount": 20}]}');
+reset role;
+select tst.eq((select reorder_visible from ph.items where id = 12701), false, 'مقفول: البيع مابيلمسش النواقص');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"reorder_via_sales": true}') ->> 'reorder_via_sales', 'true', 'اتفتح');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select ph.post_sale('{"client_uuid": "12712712-0000-0000-0000-000000000012", "lines": [{"item_id": 12701, "packs": 1}, {"item_id": 12702, "packs": 1}, {"item_id": 12703, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 60}]}');
+reset role;
+select tst.eq((select string_agg(id || ':' || reorder_visible || ':' || reorder_general || ':' || coalesce(reorder_note, '-'), ' | ' order by id) from ph.items where id in (12701, 12702, 12703)),
+              '12701:true:false:- | 12702:true:false:DEMO: اتطلب | 12703:false:true:-', 'البيع: الصنف في نواقص كل الشركات وملاحظته زي ما هي، والعام فضل عام');
+update ph.items set reorder_visible = false where id in (12701, 12702);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.ex', ph.save_exchange('{"name": "DEMO تبادل"}') ->> 'id', false);
+select ph.save_exchange_doc(jsonb_build_object('client_uuid', '12712712-0000-0000-0000-000000000021', 'exchange_id', current_setting('tst.ex')::bigint, 'direction', 'in',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12701, 'packs', 1))));
+select ph.save_exchange_doc(jsonb_build_object('client_uuid', '12712712-0000-0000-0000-000000000022', 'exchange_id', current_setting('tst.ex')::bigint, 'direction', 'out',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12702, 'packs', 1))));
+reset role;
+select tst.eq((select string_agg(id || ':' || reorder_visible || ':' || coalesce(reorder_note, '-'), ' | ' order by id) from ph.items where id in (12701, 12702)),
+              '12701:false:- | 12702:true:-', '«دخول بضائع» مابيلمسش، و«خروج بضائع» بيرجّعه للنواقص ويمسح ملاحظة الطلب');
+select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.reorder_after_sale()', 'execute'),
+                                has_function_privilege('authenticated', 'ph.reorder_after_exchange()', 'execute'))), 'f / f', 'الصلاحيات');
+rollback;

@@ -254,6 +254,12 @@ function fakeBooks(){
     await page.fill('#cmAmount','0');await page.click('[data-act="save"]');
     await msg(page,/يجب ادخال قيمة لا تساو صفر فى خانة المبلغ/);
     assert.equal(await page.$('.sa-pop'),null,'مفيش سؤال على مبلغ غلط');
+    // «بيان الحركة» لحد 300 حرف، وقرب الآخر بيقول فاضل كام (فارما فلاي 200)
+    await page.fill('#cmNote','س'.repeat(250));assert.equal(await page.textContent('#cmNote + .cm-left'),'فاضل 50 حرف');
+    await page.fill('#cmNote','س'.repeat(400));assert.equal((await page.inputValue('#cmNote')).length,300,'مايعدّيش 300');
+    assert.equal(await page.textContent('#cmNote + .cm-left'),'البيان وصل لآخره (300 حرف)');
+    if(process.env.AGZA_SHOTS)await page.screenshot({path:require('path').join(process.env.AGZA_SHOTS,'agza-cash-note-left-1366.png')});
+    await page.fill('#cmNote','');assert.equal(await page.textContent('#cmNote + .cm-left'),'','البيان القصير مالوش عدّاد');
     await page.fill('#cmAmount','65.5');await page.fill('#cmNote','فاتورة تجربة');
     await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-qtext'),/كهربا تجربة: 65\.50 من «خزنة تجربة»/);
@@ -265,6 +271,7 @@ function fakeBooks(){
     assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر');
     await page.keyboard.press('Enter');
     assert.equal(await page.$('.sa-pop'),null);assert.equal(await focused(page),'cmAmount','«نعم» = مبلغ تاني');
+    assert.equal(await page.inputValue('#cmNote'),'');assert.equal(await page.textContent('#cmNote + .cm-left'),'');
     const mp=last('save_misc_payment').body.p;
     assert.equal(mp.kind,'expense');assert.equal(mp.category_id,1);assert.equal(mp.amount,65.5);assert.equal(mp.account_id,8);assert.equal(mp.note,'فاتورة تجربة');
     assert.match(await page.textContent('#cmDone'),/EX-2031-000001\s*كهربا تجربة\s*65\.50/);
