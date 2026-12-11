@@ -4,6 +4,7 @@
    «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
    «انهاء الفترة المالية» (2026-12-10: الفترات بأرقامها، والإنهاء بسؤالين فارما فلاي؛ ph.fiscal_periods_list / end_fiscal_period)
    «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches / import_items)
+   «تعديل سعر بيع الاصناف حسب القرار» (2026-12-11: القرار بأرقامه ومنشور الوزارة، بمعاينة و«رجوع»؛ ph.price_decree_preview / price_list_match / price_apply / price_runs / price_run_undo)
    الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
 (function () {
   'use strict';
@@ -628,6 +629,201 @@
     my.home();
   }
 
+  // ------------------------------------------------------------------ تعديل سعر بيع الاصناف حسب القرار (زي فارما فلاي PriceChangeForm2016)
+  // فارما فلاي: «تغيير اسعار الاصناف اللتي يقل سعرها او يساوى 30 جنيه بنسبة 20 في المية او 2 جنيه حسب القرار من غير اعتبار لسعر الشريط»،
+  // و«تحديث الاسعار بنائا على التعليمات الجديدة والمنشورة على موقع الوزارة». عندنا القرار بأرقامه، والمنشور من ملف اكسل،
+  // والاتنين بمعاينة قبل التنفيذ، وكل تعديل عملية ليها «رجوع». الدفتر: 202612111000. للمالك والمشرف.
+  const PL_COLS = {
+    name: XL_COLS.name.concat(['الاسم التجاري', 'اسم تجاري', 'trade name', 'tradename', 'brand', 'brand name', 'drug name']),
+    price: ['السعر الجديد', 'سعر جديد', 'new price', 'newprice', 'new public price', 'price new', 'السعر', 'سعر', 'سعر البيع', 'سعر الجمهور', 'price', 'public price'],
+    old_price: ['السعر القديم', 'سعر قديم', 'old price', 'oldprice', 'old public price', 'price old'],
+    barcode: XL_COLS.barcode
+  };
+  const PL_NAMES = { name: 'اسم الصنف', price: 'السعر الجديد', old_price: 'السعر القديم', barcode: 'الباركود' };
+  const PL_MAP = {};
+  Object.keys(PL_COLS).forEach((k) => PL_COLS[k].forEach((h) => { PL_MAP[xlNorm(h)] = k; }));
+  function plRows(aoa) {
+    let head = -1, map = null, hits = 0;
+    for (let i = 0; i < Math.min(10, aoa.length); i++) {
+      const m = {};
+      let h = 0;
+      (aoa[i] || []).forEach((c, j) => { const k = PL_MAP[xlNorm(c)]; if (k && m[k] == null) { m[k] = j; h++; } });
+      if ((m.name != null || m.barcode != null) && m.price != null && h > hits) { head = i; map = m; hits = h; }
+    }
+    if (!map) return null;
+    const rows = [];
+    for (let i = head + 1; i < aoa.length; i++) {
+      const a = aoa[i] || [];
+      if (!a.some((c) => String(c).trim() !== '')) continue;
+      const g = (k) => (map[k] == null ? '' : a[map[k]]);
+      rows.push({ line: i + 1, name: String(g('name')).trim(), price: xlNum(g('price')), old_price: xlNum(g('old_price')), barcode: xlDig(g('barcode')) });
+    }
+    return { map: map, heads: aoa[head], rows: rows };
+  }
+  const ROUNDS = [['0', 'من غير تقريب'], ['0.25', 'لأقرب 25 قرش (لفوق)'], ['0.5', 'لأقرب 50 قرش (لفوق)'], ['1', 'لأقرب جنيه (لفوق)']];
+  const KINDS = { decree: 'بالقرار', list: 'من المنشور', undo: 'رجوع' };
+  function priceDecree(u) {
+    if (!/^(owner|manager)$/.test((u.session && u.session.role) || '')) {
+      ui = u; st = null;
+      u.openWindow('تعديل سعر بيع الاصناف حسب القرار', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمشرف</p></div>', 'pricedecree-denied');
+      return;
+    }
+    const num = (id, v, max) => '<input id="' + id + '" type="text" inputmode="decimal" dir="ltr" maxlength="' + (max || 7) + '" value="' + v + '">';
+    const my = openScreen(u, 'pricedecree', 'تعديل سعر بيع الاصناف حسب القرار',
+      '<div class="tl tl-price"><fieldset class="rp-box pd-box"><legend>بالقرار</legend>' +
+        '<p class="pd-rule">الأصناف اللي سعرها أقل من أو يساوى ' + num('pdLimit', '30') + ' جنيه تزيد بنسبة ' + num('pdPct', '20', 5) + ' % أو ' + num('pdMin', '2') +
+        ' جنيه (الأكبر فيهم)، من غير اعتبار لسعر الشريط</p>' +
+        '<div class="pd-opts"><label class="sa-f"><span>التقريب</span><select id="pdRound">' + ROUNDS.map((r) => '<option value="' + r[0] + '">' + r[1] + '</option>').join('') + '</select></label>' +
+        '<label class="sa-f"><span>التصنيف الرئيسى</span><select id="pdMain"><option value="">كل التصنيفات</option></select></label>' +
+        '<label class="pd-chk"><input type="checkbox" id="pdStock"> الأصناف اللي ليها رصيد بس</label></div>' +
+        '<p class="fl-hint">القيم الأولى هى قرار مايو 2016. الأصناف «سعر متغير» والخدمات مش داخلين.</p>' +
+        '<div class="tl-acts">' + btn('decree', 'معاينة القرار') + '</div></fieldset>' +
+      '<fieldset class="rp-box pd-box"><legend>من منشور الوزارة</legend>' +
+        '<p class="pd-rule">تحديث الاسعار بنائا على التعليمات الجديدة والمنشورة على موقع الوزارة: ملف اكسل أو CSV فيه اسم الصنف والسعر الجديد ' +
+        '(والسعر القديم والباركود لو موجودين).</p><div class="tl-acts">' + btn('list', 'اختيار ملف المنشور') + '</div></fieldset>' +
+      '<p class="tl-sub">عمليات تعديل الأسعار</p>' +
+      '<div class="sa-list tl-list pd-runs" tabindex="0"><table><thead><tr><th>#</th><th>النوع</th><th>الوقت</th><th>الأصناف</th><th>بواسطة</th><th>ملاحظة</th></tr></thead><tbody></tbody></table></div>' +
+      '<div class="tl-acts">' + btn('undo', 'رجوع عن العملية') + btn('exit', 'خروج', 'it-soft tl-gap') + '</div>' +
+      '<input type="file" id="pdFile" accept=".xlsx,.xls,.csv" hidden></div>');
+    const dmy = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) + ' ' + s.slice(11, 16) : '');
+    const money = (v) => (v == null ? '' : Number(v).toFixed(2));
+    const draw = () => {
+      const body = $q('.pd-runs tbody');
+      if (!body) return;
+      const list = my.list || [];
+      my.sel = clamp(my.sel, 0, Math.max(0, list.length - 1));
+      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === my.sel ? ' class="on"' : '') + (r.undone ? ' data-undone' : '') + '><td dir="ltr">' + esc(r.id) +
+        '</td><td>' + esc(KINDS[r.kind] || r.kind) + (r.undone ? ' (اترجع فيها)' : '') + '</td><td dir="ltr">' + esc(dmy(r.at)) + '</td><td dir="ltr">' + esc(u.num(r.items)) +
+        '</td><td dir="auto">' + esc(r.by || '') + '</td><td dir="auto">' + esc(r.note || '') + '</td></tr>').join('') ||
+        '<tr><td colspan="6" class="sc-empty">' + (my.list ? 'مفيش عمليات لسه' : 'بجيب العمليات…') + '</td></tr>';
+      const r = list[my.sel];
+      setOff('undo', my.busy || !r || r.undone || r.kind === 'undo');
+      setOff('decree', my.busy); setOff('list', my.busy);
+      const on = body.querySelector('tr.on');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    };
+    const runs = () => load(my, 'price_runs', {}, (l) => { my.list = l || []; draw(); });
+    const busy = (b, text) => { my.busy = b; say(text || ''); draw(); };
+    const oops = (e) => { busy(false); fail(e); };
+    // الشباك المشترك: سطور بمربع، والتنفيذ باللي متعلّم
+    const preview = (title, head, intro, rows, tail, kind, note) => {
+      const p = popup(title, '<div class="pd-intro">' + intro + '</div>' +
+        '<div class="sa-list adm-mob pd-prev"><table><thead><tr><th class="tl-box"><input type="checkbox" data-all checked aria-label="الكل"></th>' + head.map((h) => '<th>' + h + '</th>').join('') +
+        '</tr></thead><tbody>' + rows.map((r, i) => '<tr class="pd-' + esc(r.cls) + '">' + '<td class="tl-box">' + (r.pick != null ? '<input type="checkbox" data-i="' + i + '"' + (r.pick ? ' checked' : '') + '>' : '') +
+          '</td>' + r.cells.map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' + (tail || '') +
+        '<div class="sa-acts"><button type="button" class="it-btn" data-yes>تنفيذ</button><button type="button" class="it-btn it-soft" data-close data-no>Cancel</button></div>', true);
+      const y = p.q('[data-yes]');
+      const picked = () => Array.prototype.map.call(p.shade.querySelectorAll('input[data-i]:checked'), (b) => rows[Number(b.getAttribute('data-i'))]);
+      const count = () => { const n = picked().length; y.textContent = 'تنفيذ (' + u.num(n) + ' صنف)'; y.disabled = !n; };
+      p.shade.addEventListener('change', (e) => {
+        if (e.target.matches('[data-all]')) p.shade.querySelectorAll('input[data-i]').forEach((b) => { b.checked = e.target.checked; });
+        count();
+      });
+      count();
+      y.onclick = () => {
+        const list = picked().map((r) => ({ id: r.id, price: Number(r.price) }));
+        ask('متأكد من تعديل سعر بيع ' + u.num(list.length) + ' صنف؟', () => {
+          close(p);
+          busy(true, 'بعدّل الأسعار…');
+          rpc('price_apply', { p: { kind: kind, note: note, rows: list } }).then((a) => {
+            busy(false);
+            if (st !== my || !mine()) return;
+            say('اتعدل سعر ' + u.num(a.n) + ' صنف (العملية ' + a.run + '). لو فيه غلط: «رجوع عن العملية»', 'ag-ok');
+            my.sel = 0; runs();
+          }).catch(oops);
+        });
+      };
+      (y.disabled ? p.q('[data-no]') : y).focus();
+      p.key = (e) => (e.key === 'Enter' && e.target === y ? (y.click(), true) : false);
+    };
+    const decree = () => {
+      if (my.busy || my.pops.length) return;
+      const v = (id) => xlNum($q('#' + id).value);
+      const q = { limit: v('pdLimit'), pct: v('pdPct'), min_inc: v('pdMin'), round: Number($q('#pdRound').value), main_category_id: $q('#pdMain').value || null, stock_only: $q('#pdStock').checked };
+      busy(true, 'بحسب الأسعار الجديدة…');
+      rpc('price_decree_preview', { p: q }).then((r) => {
+        busy(false);
+        if (st !== my || !mine()) return;
+        if (!r.rows.length) { say('مفيش أصناف هيتغير سعرها بالقرار ده', 'ag-ok'); return; }
+        const main = $q('#pdMain'), mname = main.value ? main.options[main.selectedIndex].text : '';
+        const note = 'حتى ' + r.limit + ' جنيه: ' + r.pct + '% أو ' + r.min_inc + ' جنيه' + (mname ? ' · ' + mname : '');
+        preview('تعديل سعر بيع الاصناف حسب القرار', ['الكود', 'اسم الصنف', 'السعر القديم', 'السعر الجديد', 'الرصيد'],
+          '<p class="sa-qtext">' + esc(u.num(r.rows.length)) + ' صنف هيتغير سعره (' + esc(note) + '). شيل العلامة من اللي مش داخل فى القرار.</p>',
+          r.rows.map((x) => ({ id: x.id, price: x.new, pick: true, cls: 'change',
+            cells: [esc(x.id), esc(x.name), money(x.old), '<b>' + money(x.new) + '</b>', esc(u.num(x.stock))] })), '', 'decree', note);
+      }).catch(oops);
+    };
+    const gotFile = (file) => {
+      if (!file || my.busy) return;
+      busy(true, 'بقرا ملف المنشور…');
+      readXl(file).then((aoa) => {
+        const x = plRows(aoa);
+        if (!x) throw new Error('مالقيتش عمود «اسم الصنف» (أو الباركود) وعمود «السعر الجديد» في أول 10 سطور من الملف');
+        if (!x.rows.length) throw new Error('الملف مفيهوش أصناف تحت أسماء الأعمدة');
+        if (x.rows.length > 30000) throw new Error('الملف فيه أكتر من 30,000 سطر: قسمه على أكتر من ملف');
+        say('بدوّر على أصناف المنشور…');
+        return rpc('price_list_match', { p: { rows: x.rows } }).then((r) => {
+          busy(false);
+          if (st !== my || !mine()) return;
+          const cols = Object.keys(PL_NAMES).filter((k) => x.map[k] != null).map((k) => PL_NAMES[k] + ' ← «' + String(x.heads[x.map[k]]).trim() + '»').join(' · ');
+          const src = (q) => x.rows[q.n - 1] || {};
+          const rows = r.rows.filter((q) => q.status === 'change' || q.status === 'guess').map((q) => ({ id: q.id, price: q.new, pick: q.status === 'change', cls: q.status,
+            cells: [esc(src(q).line), esc(src(q).name || src(q).barcode), esc(q.item), money(q.old), '<b>' + money(q.new) + '</b>',
+              q.status === 'guess' ? 'أقرب اسم: علّم عليه لو هو' : 'اتلاقى'] }));
+          const lost = r.rows.filter((q) => q.status === 'none' || q.status === 'bad');
+          const tail = lost.length ? '<p class="tl-sub">الاصناف الموجودة فى المنشور ولم يستطيع أجزا ايجاد مثيل لها فى البيانات المسجلة (' + esc(u.num(lost.length)) + ')</p>' +
+            '<div class="sa-list adm-mob pd-lost"><table><thead><tr><th>السطر</th><th>اسم الصنف</th><th>السعر الجديد</th><th>ليه</th></tr></thead><tbody>' +
+            lost.map((q) => '<tr><td dir="ltr">' + esc(src(q).line) + '</td><td dir="auto">' + esc(src(q).name || src(q).barcode) + '</td><td dir="ltr">' + esc(src(q).price) +
+              '</td><td dir="auto">' + esc(q.note || 'مالوش مثيل') + '</td></tr>').join('') + '</tbody></table></div>' : '';
+          if (!rows.length) {
+            say(file.name + ': مفيش صنف سعره هيتغير (' + u.num(r.same) + ' زي ما هو، و' + u.num(r.none + r.bad) + ' مالوش مثيل)', 'ag-ok');
+            return;
+          }
+          preview('تحديث الاسعار من منشور الوزارة', ['السطر', 'فى المنشور', 'الصنف عندنا', 'السعر القديم', 'السعر الجديد', 'الحالة'],
+            '<p class="sa-qtext" dir="auto">' + esc(file.name) + ': ' + esc(u.num(r.total)) + ' سطر</p><p class="fl-hint" dir="auto">الأعمدة: ' + esc(cols) + '</p>' +
+            '<p class="adm-xl-sum">هيتغير سعره <b>' + esc(u.num(r.change)) + '</b> · أقرب اسم <b>' + esc(u.num(r.guess)) + '</b> · سعره زي ما هو <b>' + esc(u.num(r.same)) +
+            '</b> · مالوش مثيل <b>' + esc(u.num(r.none + r.bad)) + '</b></p>', rows, tail, 'list', file.name.slice(0, 300));
+        });
+      }).catch(oops);
+    };
+    const undo = () => {
+      const r = (my.list || [])[my.sel];
+      if (!r || r.undone || r.kind === 'undo' || my.busy || my.pops.length) return;
+      ask('متأكد من الرجوع عن العملية ' + r.id + '؟ الأصناف اللي سعرها لسه زي ما العملية سابته هترجع لسعرها القديم', () => {
+        busy(true, 'برجّع الأسعار…');
+        rpc('price_run_undo', { p: { id: r.id } }).then((a) => {
+          busy(false);
+          if (st !== my || !mine()) return;
+          say('رجع ' + u.num(a.n) + ' صنف لسعره القديم' + (a.skipped ? '، و' + u.num(a.skipped) + ' اتغير سعره بعد العملية فاتساب' : ''), 'ag-ok');
+          my.sel = 0; runs();
+        }).catch(oops);
+      });
+    };
+    my.home = () => { const b = $q('[data-act="decree"]'); if (b && !my.pops.length && !$q('.tl-price').contains(document.activeElement)) b.focus({ preventScroll: true }); };
+    my.click = (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) {
+        const a = b.getAttribute('data-act');
+        if (a === 'exit') u.closeWindow(); else if (a === 'decree') decree(); else if (a === 'undo') undo();
+        else if (a === 'list') { const f = $q('#pdFile'); if (f && !my.busy) { f.value = ''; f.click(); } }
+        return;
+      }
+      const tr = e.target.closest('.pd-runs tr[data-k]');
+      if (tr) { my.sel = Number(tr.getAttribute('data-k')); say(''); draw(); }
+    };
+    my.keys = (e) => (e.target.closest('.pd-runs') ? moveSel(e, (my.list || []).length, draw) : false);
+    wire(u);
+    $q('#pdFile').addEventListener('change', (e) => gotFile(e.target.files && e.target.files[0]));
+    draw();
+    my.home();
+    runs();
+    u.call('/main_categories?select=id,name&active=is.true&order=no').then((l) => {
+      const s = $q('#pdMain');
+      if (st !== my || !mine() || !s) return;
+      s.insertAdjacentHTML('beforeend', (l || []).map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join(''));
+    }).catch(() => {});
+  }
+
   function wire(u) {
     const my = st;
     // الضغطات على .tl بس: الشباك نفسه بيتفتح من جديد كل مرة، فالمستمع بيروح معاه
@@ -641,6 +837,7 @@
   window.AgzaScreens.phones = phones;
   window.AgzaScreens.endperiod = endPeriod;
   window.AgzaScreens.admintools = adminTools;
+  window.AgzaScreens.pricedecree = priceDecree;
 
   document.addEventListener('keydown', (e) => {
     if (!ui || !mine() || e.isComposing) return;
