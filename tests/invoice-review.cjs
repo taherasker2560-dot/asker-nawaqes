@@ -101,6 +101,9 @@ assert.deepEqual(L.buyRef({ ref_id: 'card:35:stop' }), { card: '35', kind: 'stop
 assert.deepEqual(L.buyRef({ ref_id: 'card:7:needs_helper' }), { card: '7', kind: 'needs_helper' });
 assert.equal(L.buyRef({ ref_id: 'x1' }), null, 'a sales robot question is not a stop');
 assert.equal(L.buyRef({ ref_id: 'card:35:other' }), null);
+assert.deepEqual(L.buyRef({ ref_id: 'paper:00000000-0000-4000-8000-000000000001:notours' }), { card: '', kind: 'notours' }, 'a paper rejected as not ours');
+assert.equal(L.buyRef({ ref_id: 'paper:x y:notours' }), null);
+assert.deepEqual(L.buyStops([{ id: 1, ref_id: 'card:1:stop', status: 'open' }, { id: 2, ref_id: 'paper:abc:notours', status: 'open' }]).map((s) => s.id), [2, 1], 'the rejected paper first');
 assert.equal(L.buyRef(null), null);
 const list = [stop(1, 'card:1:needs_helper', { job: 'purchases_wait' }), stop(2, 'card:2:check'), stop(3, 'card:3:stop'), stop(4, 'x9'), stop(5, 'card:5:stop', { status: 'done' }), stop(6, 'card:6:stop')];
 assert.deepEqual(L.buyStops(list).map((s) => s.id), [3, 6, 2, 1], 'stopped, then waiting for the check, then the helper\'s; done and foreign ones left out; oldest first inside each');
@@ -128,7 +131,7 @@ assert.equal(L.answerKind({ status: 'answered', answer_key: 'manual' }), 'manual
 assert.equal(L.answerKind({ status: 'answered', answer_key: null, answer_text: 'سيبها' }), 'text', 'his own words with no button');
 // the English of every new fixed line
 { global.window = global; require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN);
-  for (const s of [...Object.values(L.OPT_HELP), ...Object.values(L.ANSWER_HEAD), ...Object.values(L.ANSWER_NEXT), L.BUY_HEAD.off, 'رديت على الروبوت', 'رديت:', '✓ ما اتحفظش حاجة في فارمافلاي', 'شاشة فارمافلاي وقت الوقفة (دوسة تكبّرها)', 'أو اكتب له تعمل إيه…', 'اتبعت للروبوت ✓']) assert.doesNotMatch(I.translate(s), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s)); }
+  for (const s of [...Object.values(L.OPT_HELP), ...Object.values(L.ANSWER_HEAD), ...Object.values(L.ANSWER_NEXT), L.BUY_HEAD.off, L.BUY_HEAD.notours, 'ورقة مش بتاعتنا اترفضت', '🚫 ورقة مش بتاعتنا اترفضت', 'فيه ورقة مش بتاعتنا، اترفضت', 'ورق مش بتاعنا', 'رديت على الروبوت', 'رديت:', '✓ ما اتحفظش حاجة في فارمافلاي', 'شاشة فارمافلاي وقت الوقفة (دوسة تكبّرها)', 'أو اكتب له تعمل إيه…', 'اتبعت للروبوت ✓']) assert.doesNotMatch(I.translate(s), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s)); }
 // «صور الأصناف» (2026-11-27): each item once; no new item (it has its own box photo), no rejected line; the internet ones only once «تمام» can be kept
 const pr = { lines: [{ n: 1, id: 101, name: 'A' }, { n: 2, id: 102, name: 'B' }, { n: 3, id: 103, name: 'C' }, { n: 4, name: 'NEW' }, { n: 5, id: 101, name: 'A' }, { n: 6, id: 105, name: 'E' }], answers: { R6: { v: 'reject' } } };
 const stOf = (id) => ({ 101: 'none', 102: 'net', 103: 'ok', 105: 'none' })[id] || null;

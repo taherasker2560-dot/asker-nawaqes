@@ -108,17 +108,19 @@
   // the purchase robot's stops (owner 2026-11-25: «نظام في السيستم يقول لي الحاجات اللي هو واقف عندها مع الفواتير، وإشعار صوتي»). The laptop writes each one in ar_robot_reports
   // (job «purchases» = it stopped, or typed every line and waits for the check; job «purchases_wait» = a card it will not type, the helper enters it), ref_id «card:<card id>:<stop|check|needs_helper>»,
   // title = the invoice, details = what it stopped at (+ a second line with who has it). The card goes when the invoice is entered. Same look as «🤖 الروبوت محتاج رأيك» (ar/robot.js).
-  const BUY_HEAD = { stop: '🤖 الروبوت وقف عند فاتورة', check: '🤖 الروبوت كتب الفاتورة ومستني المراجعة', needs_helper: '🤖 الروبوت محتاج المساعد', off: '⏸️ الروبوت واقف بأمرك' };
+  // 2026-12-11 (owner: a paper made out to another pharmacy came in with ours): the laptop rejects it before it is prepared and says so here (job «purchases_reject», ref «paper:<photo id>:notours»)
+  const BUY_HEAD = { stop: '🤖 الروبوت وقف عند فاتورة', check: '🤖 الروبوت كتب الفاتورة ومستني المراجعة', needs_helper: '🤖 الروبوت محتاج المساعد', off: '⏸️ الروبوت واقف بأمرك', notours: '🚫 ورقة مش بتاعتنا، رفضتها' };
   const BUY_CHIP = { stop: 'وقف عندها الروبوت', check: 'مستنية المراجعة', needs_helper: 'مستنية المساعد' };
   const buyRef = (s) => {
     const ref = String((s && s.ref_id) || '');
     if (ref === 'robot:off') return { card: '', kind: 'off' };
+    if (/^paper:[\w-]{1,60}:notours$/.test(ref)) return { card: '', kind: 'notours' };
     const m = /^card:(\d+):(stop|check|needs_helper)$/.exec(ref);
     return m ? { card: m[1], kind: m[2] } : null;
   };
   // the stops to show: waiting for him (open) or being carried out by the laptop (answered), of the purchase robot: the ones that stopped first, then waiting for the check, then the helper's, then «off»
   const buyStops = (list) => {
-    const rank = { stop: 0, check: 1, needs_helper: 2, off: 3 };
+    const rank = { notours: 0, stop: 1, check: 2, needs_helper: 3, off: 4 };
     return (list || []).filter((s) => s && (s.status === 'open' || s.status === 'answered') && buyRef(s)).sort((a, b) => rank[buyRef(a).kind] - rank[buyRef(b).kind] || String(a.created_at || '').localeCompare(String(b.created_at || '')) || Number(a.id) - Number(b.id));
   };
   // ---- 2026-11-26 «متشوف الروبوت وقف ليه و اعملى اوبشن حوه السيستم  اعرف اتصرف» (mockup robot_stop_answers_2026-11-26): the card says what happened, that nothing was saved, whether the
@@ -142,8 +144,10 @@
     helper: 'محادثة الفواتير تكمّلها. لو مش شغالة، السطر اللي فوق بيقول.',
     off: 'ما يكتبش أي فاتورة لحد ما تدوس «شغّل الروبوت».',
     on: 'يرجع يكتب الفواتير المعتمدة.',
+    drop: 'تتشال من هنا. مش هتتجهز ولا تتدخل.',
+    ours: 'لو الورقة بتاعتنا فعلًا: ترجع تتجهز زي أي فاتورة.',
   };
-  const ANSWER_HEAD = { retry: '🔁 هيجرّب تاني', manual: '🙋 إنت هتدخلها', helper: '🧑‍💻 اتبعتت للمساعد', off: '⏸️ وقّفت الروبوت', on: '▶️ بيشتغل تاني', text: '✍️ كلامك اتبعت' };
+  const ANSWER_HEAD = { retry: '🔁 هيجرّب تاني', manual: '🙋 إنت هتدخلها', helper: '🧑‍💻 اتبعتت للمساعد', off: '⏸️ وقّفت الروبوت', on: '▶️ بيشتغل تاني', text: '✍️ كلامك اتبعت', drop: '✓ فضلت مرفوضة', ours: '↩️ هتتجهز' };
   const ANSWER_NEXT = {
     retry: 'هيعيدها أول ما الشاشة تتقفل ونسخة الصيدلية الجديدة تأكد إنها ما اتحفظتش.',
     manual: 'سابها ومستني الحفظ في فارمافلاي (بيشوفه بعد نسخة الصيدلية الجاية).',
@@ -151,6 +155,8 @@
     off: 'هيتوقف خلال دقيقتين.',
     on: 'هيشتغل خلال دقيقتين.',
     text: 'محادثة الفواتير هتقرا كلامك.',
+    drop: 'هتتشال من الصفحة خلال دقايق.',
+    ours: 'هتتجهز خلال دقايق وتلاقيها هنا.',
   };
   const answerKind = (s) => (s && s.status === 'answered' ? (ANSWER_HEAD[s.answer_key] ? s.answer_key : 'text') : '');
   const stopOptions = (s) => (Array.isArray(s && s.options) ? s.options : []).filter((o) => o && typeof o.key === 'string' && o.key && typeof o.label === 'string' && o.label).slice(0, 6);
@@ -612,7 +618,7 @@
       h += `<div class="rv-answered">${said ? `<span>رديت:</span> <b class="notr">«${esc(said)}»</b> ✓<br>` : ''}${esc(ANSWER_NEXT[a])}</div>`;
     } else if (opts.length) {
       h += `<div class="rv-opts">${opts.map((o, i) => `<button type="button" class="rv-opt${i === 0 ? ' rv-opt-main' : ''}" data-rv-answer="${esc(s.id)}|${esc(o.key)}"><b class="notr">${esc(o.label)}</b>${OPT_HELP[o.key] ? `<small>${esc(OPT_HELP[o.key])}</small>` : ''}</button>`).join('')}</div>`;
-      if (k !== 'off') h += `<div class="rb-own"><input type="text" maxlength="1000" autocomplete="off" placeholder="أو اكتب له تعمل إيه…" aria-label="اكتب للروبوت" data-rv-say="${esc(s.id)}" />${voice(`[data-rv-say="${esc(s.id)}"]`, 'قول للروبوت يعمل إيه')}<button type="button" class="secondary" data-rv-send="${esc(s.id)}">ابعت</button></div>`;
+      if (k !== 'off' && k !== 'notours') h += `<div class="rb-own"><input type="text" maxlength="1000" autocomplete="off" placeholder="أو اكتب له تعمل إيه…" aria-label="اكتب للروبوت" data-rv-say="${esc(s.id)}" />${voice(`[data-rv-say="${esc(s.id)}"]`, 'قول للروبوت يعمل إيه')}<button type="button" class="secondary" data-rv-send="${esc(s.id)}">ابعت</button></div>`;
     }
     return h + `<div class="rb-when">${esc(when(s.created_at))}</div></div>`;
   }
