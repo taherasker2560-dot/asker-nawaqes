@@ -378,6 +378,16 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .cd-subact { white-space: nowrap; }
 .cd-subact .it-btn { padding: 3px 10px; font-size: 12px; margin-inline-start: 4px; }
 tr.cd-off td { color: var(--muted); }
+/* «جدولة المديونية» و«تقسيط تلقائي» و«عليه قسط مستحق» في «مبيعات آجلة» */
+.cd-sched { align-items: flex-start; }
+.cd-schgrid { max-height: 320px; overflow: auto; }
+.cd-schgrid td[dir="ltr"], .cd-splitgrid td[dir="ltr"] { white-space: nowrap; }
+.cd-schrows tr { cursor: pointer; }
+tr.cd-late td { color: #b3261e; }
+tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
+.cd-latev { color: #b3261e; font-weight: 700; }
+.cd-splitgrid { max-height: 220px; overflow: auto; margin-top: 8px; }
+.sa-inst { margin: 2px 0 0; padding: 6px 10px; border-radius: 10px; background: #fdecea; color: #8c1d18; font-size: 13px; }
 .sa-pop input[data-amt] { font-size: 22px; font-weight: 700; padding: 8px 12px; }
 @media (max-width: 600px) { .up-list :is(th, td):is(:nth-child(3), :nth-child(7)) { display: none; } }   /* الموبايل: الباقى يبان من غير سحب (التاريخ في «الحركة») */
 .sa-pop [data-split] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }

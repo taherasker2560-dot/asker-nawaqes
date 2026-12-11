@@ -1394,9 +1394,10 @@
     if (ccMust && !cc) focusSel(ccode); else back();
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
-  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs';
+  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due';
   const custOf = (r) => ({ id: r.id, code: r.legacy_id || String(r.id), name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0,
-    max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false, disc: Number(r.discount_pct) || 0, subs: !!r.has_subs });
+    max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false, disc: Number(r.discount_pct) || 0, subs: !!r.has_subs,
+    late: Number(r.inst_late) || 0, lateAmt: Number(r.inst_late_amount) || 0, lateFrom: r.inst_first_due || '' });
   // cash = العملاء النقديين بس (شباك «مبيعات نقدية»)، ourId = الرقم ده رقم العميل في أجزا (من باركود الكارت)، مش كود فارما فلاي
   function findCustomers(q, byCode, cash, ourId) {
     const t = ascii(q).trim(), only = cash ? '&is_cash=eq.true' : '';
@@ -1449,6 +1450,8 @@
       '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') +
       '<div class="mic-row">' + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + M.mic('.sa-pop[data-name="credit"] input[data-name]', 'قول اسم العميل') + '</div></div>' +
       '<div class="sa-hits hidden"></div>' +
+      // العميل عليه قسط جه ميعاده ولسه («جدولة المديونية»): سطر تنبيه تحت العميل
+      (ret ? '' : '<p class="sa-inst hidden" data-inst role="status"></p>') +
       // «رقم الموظف» و«اسم الموظف» (فارما فلاي frmPOSCredit txtSubCustomer): العامل في شركة ليها حساب، و«اختيار» من «عملاء تابعون» بتوع العميل
       (ret ? '' : '<div class="sa-two sa-subrow">' + field('رقم الموظف', 'data-sno maxlength="30" dir="ltr"', b.sub ? b.sub.no : '') +
         '<div class="mic-row">' + field('اسم الموظف', 'data-sname maxlength="60" dir="auto"', b.sub ? b.sub.name : '') + M.mic('.sa-pop[data-name="credit"] input[data-sname]', 'قول اسم الموظف') +
@@ -1465,6 +1468,14 @@
         '<button type="button" class="it-btn it-soft" data-cpays' + (watcher() ? '' : ' disabled') + '>متابعة المدفوعات</button><button type="button" class="it-btn it-soft" data-close>خروج</button>'), true);
     const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.sa-hits'), okB = p.q('[data-ok]');
     const sno = p.q('[data-sno]'), sname = p.q('[data-sname]'), slist = p.q('.sa-shits'), spick = p.q('[data-subpick]');
+    const inst = p.q('[data-inst]');
+    const instShow = (c) => {
+      if (!inst) return;
+      const on = !!(c && c.late);
+      inst.classList.toggle('hidden', !on);
+      inst.textContent = on ? 'عليه ' + (c.late === 1 ? 'قسط مستحق' : c.late + ' أقساط مستحقة') + ' (' + n2(cents(c.lateAmt)) + ') من يوم ' +
+        String(c.lateFrom).split('-').reverse().join('/') + ' · «جدولة المديونية»' : '';
+    };
     // موظفين العميل («عملاء تابعون» + اللي اتكتبوا على فواتيره قبل كده): بيتحمّلوا لما العميل يتختار
     let subs = [], shits = [], sat = 0, sfor = 0;
     const subHide = () => { shits = []; if (slist) { slist.classList.add('hidden'); slist.innerHTML = ''; } };
@@ -1520,7 +1531,7 @@
       if (!c.active) { p.err('العميل ده ملغى'); return; }
       // الموظف تبع العميل اللي اتحمّلت قايمته (sfor): عميل تاني = الخانات بتفضى (حتى لو الكود اتكتب من جديد والعميل اتشال)
       const was = sfor;
-      cust = c; code.value = c.code; name.value = c.name; hide(); cardDisc(c); worth();
+      cust = c; code.value = c.code; name.value = c.name; hide(); cardDisc(c); worth(); instShow(c);
       if (sno && was !== c.id) { if (was) { sno.value = ''; sname.value = ''; } subHide(); subLoad(c); }
       // العميل اللي عليه «تطبيق أعضاء تابعون»: المؤشر في رقم الموظف
       focusSel(sno && c.subs ? sno : (paid || okB));
@@ -1529,9 +1540,9 @@
       list.classList.toggle('hidden', !hits.length);
       list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.code) + '</bdi>' + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
     };
-    code.addEventListener('input', () => { cust = null; hide(); worth(); });
+    code.addEventListener('input', () => { cust = null; hide(); worth(); instShow(null); });
     name.addEventListener('input', () => {
-      cust = null; at = 0; clearTimeout(timer); worth();
+      cust = null; at = 0; clearTimeout(timer); worth(); instShow(null);
       const q = name.value.trim(), my = ++seq;
       if (q.length < 2) { hide(); return; }
       timer = setTimeout(() => findCustomers(q).then((r) => { if (my === seq) { hits = r; showHits(); } }).catch((e) => p.err(e.message)), 200);
@@ -1613,7 +1624,7 @@
     // عميل متسجل على الفاتورة من قبل: حسابه وحدوده من الدفتر دلوقتي
     if (cust) {
       const id = cust.id;
-      findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; cardDisc(x); worth(); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
+      findCustomers(String(id), true).then((r) => { const x = r.find((y) => y.id === id); if (x && cust && cust.id === id) { cust = x; code.value = x.code; cardDisc(x); worth(); instShow(x); } }).catch(() => { /* الشباك هيفضل بالمتسجل */ });
       subLoad(cust);
     }
   }

@@ -19,6 +19,10 @@ select tst.eq((select string_agg(concat_ws(':', s.legacy_no, x.sub_no, x.sub_nam
               '1002:501:موظف تجربة 1006:موظف تاني', 'موظف كل فاتورة');
 select tst.eq((select string_agg(concat_ws(':', c.legacy_id, c.has_subs, s.ext_no, s.name), ' ') from ph.customer_subs s join ph.customers c on c.id = s.customer_id),
               'C1:t:501:موظف تجربة', 'قايمة «عملاء تابعون»');
+select tst.eq(ph.import_installments()::text, '{"open": 1, "skipped": 2, "installments": 2}', 'جدولة المديونية: قسطين لـ C1 (العميل اللي مش موجود والقيمة صفر اتسابوا)');
+select tst.eq((select string_agg(concat_ws(':', i.legacy_id, c.legacy_id, i.due_on, i.amount, i.collected, i.paid_on), ' ' order by i.legacy_id)
+               from ph.customer_installments i join ph.customers c on c.id = i.customer_id), 'I1:C1:2019-07-08:200.00:f I4:C1:2019-09-08:75.50:t:2019-09-10', 'الأقساط بتاريخها وقيمتها وتحصيلها');
+select tst.eq(ph.import_installments()::text, '{"open": 1, "skipped": 2, "installments": 2}', 'النقل مرتين مابيكررش');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
@@ -238,6 +242,7 @@ select tst.fails($$select ph.import_card_extras()$$, 'permission denied', 'ول�
 select tst.fails($$select ph.import_customer_discounts()$$, 'permission denied', 'ولا خصم العملاء');
 select tst.fails($$select ph.import_cash_customers()$$, 'permission denied', 'ولا العملاء النقدي');
 select tst.fails($$select ph.import_customer_subs()$$, 'permission denied', 'ولا العملاء التابعين');
+select tst.fails($$select ph.import_installments()$$, 'permission denied', 'ولا الأقساط');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');
