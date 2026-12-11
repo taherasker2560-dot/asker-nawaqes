@@ -148,7 +148,7 @@ function fakeBooks(){
     // ------------------------------------------------ فاتورة الشرا: عمود «ضريبة» بعد «سعر البيع» زي فارما فلاي
     await page.keyboard.press('Control+KeyP');await page.waitForSelector('#puCode');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');await type('T-200');await focusIs('#puDay');await page.keyboard.press('Enter');await focusIs('#puSup');await type('9001');await focusIs('#puCode');
     // الصنف عليه نوع 14%: الضريبة جاهزة = التكلفة (100 − 20%) × 14% = 11.2، والمؤشر مابيقفش عندها
     await type('301');await step('qty');
