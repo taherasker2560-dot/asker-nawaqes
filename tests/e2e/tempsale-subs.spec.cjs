@@ -66,3 +66,26 @@ run('Temp sale: a return has no «🔁 بدائل»',async({page})=>{
  await page.waitForSelector('#tsCart .ts-line[data-i="0"]');
  assert.equal(await page.$('#tsCart [data-ts-subs]'),null);
 });
+
+// a bill left open for hours (owner 2026-12-11): the ingredient list is read again in the background once it is older than 30 minutes, and the bill's buttons follow
+const later=(page,min)=>page.evaluate((m)=>{if(!window.__realNow)window.__realNow=Date.now.bind(Date);window.__skew=(window.__skew||0)+m*60000;Date.now=()=>window.__realNow()+window.__skew},min);
+run('Temp sale: a bill open for hours — the newer ingredient list reaches the «🔁 بدائل» button on its own',async({page})=>{
+ await seed(page);
+ await page.evaluate(()=>{window.__tables.ar_store_generic=window.__tables.ar_store_generic.filter(r=>r.item_id!==91003)});   // PANTO C has no ingredient line on the server yet
+ await openSale(page);
+ await page.waitForFunction(()=>{try{const c=JSON.parse(localStorage.getItem('asker-ts-batches'));return c&&Array.isArray(c.rows)&&c.rows.length===4}catch(e){return false}});
+ await addByName(page,'PANTO A','91001');
+ await page.waitForSelector('#tsCart .ts-line[data-i="0"] [data-ts-subs]');
+ assert.equal(await text(page,'#tsCart .ts-line[data-i="0"] [data-ts-subs]'),'🔁 بدائل (1)','only PANTO B: C is not known as the same ingredient yet');
+ // the line is uploaded; 40 minutes later the next thing done on the bill brings it (no reload)
+ await page.evaluate(()=>window.__tables.ar_store_generic.push({item_id:91003,gkey:'tab|pantoprazole 40mg',confident:true,ingredients:'pantoprazole 40mg',form:'tab'}));
+ await later(page,40);
+ await addByName(page,'PANTO D','91004');
+ await page.waitForFunction(()=>/\(2\)/.test(document.querySelector('#tsCart .ts-line[data-i="0"] [data-ts-subs]')?.textContent||''));
+ await page.click('#tsCart .ts-line[data-i="0"] [data-ts-subs]');
+ const rows=await page.$$eval('#tsCart .ts-line[data-i="0"] .ts-subs .hs-sub',r=>r.map(x=>x.children[0].textContent.trim()));
+ assert.deepEqual(rows,['PANTO B 40MG 14TAB','PANTO C 40MG 14TAB']);
+ await page.setViewportSize({width:412,height:900});
+ await page.$eval('#tsCart .ts-line[data-i="0"]',e=>e.scrollIntoView({block:'start'}));
+ await page.screenshot({path:'test-results/tempsale-subs-fresh.png'});
+});
