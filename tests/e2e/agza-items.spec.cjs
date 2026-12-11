@@ -665,6 +665,16 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.fill('[data-f="notes"]','DEMO: يتحفظ بعيد عن الشمس\nسطر تاني');
     const wn=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[wn],{op:'PATCH items',id:101,body:{notes:'DEMO: يتحفظ بعيد عن الشمس\nسطر تاني'}});
+    // «حساب الارباح»: فاضي = آخر فاتورة شرا (قانون التكلفة)، والقيمة مقفولة لحد ما يختار ثابتة أو نسبة، وبتتحفظ مع الصنف
+    assert.equal(await page.inputValue('[data-f="profit_method"]'),'');assert.equal(await page.isDisabled('[data-f="profit_value"]'),true);
+    assert.match(await page.textContent('.it-profit'),/حسب اخر سعر للشراء \(قانون التكلفة\)[\s\S]*بيفتحوا على آخر فاتورة شرا/);
+    await page.selectOption('[data-f="profit_method"]','fixed');await page.waitForFunction(()=>document.activeElement.getAttribute('data-f')==='profit_value');
+    assert.equal(await page.textContent('#itProfitUnit'),'الربح في العلبة');
+    await page.keyboard.press('F10');await page.waitForFunction(()=>/اكتب الربح في العلبة/.test(document.getElementById('itCardMsg').textContent));
+    await page.fill('[data-f="profit_value"]','3.5');
+    const wp=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[wp],{op:'PATCH items',id:101,body:{profit_method:'fixed',profit_value:3.5}});
+    if(shots){await page.$eval('.it-profit',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-profit-1366.png')})}
     const png=async(color,label)=>Buffer.from(await page.evaluate(([c,t])=>{const cv=document.createElement('canvas');cv.width=1600;cv.height=900;const g=cv.getContext('2d');
       g.fillStyle=c;g.fillRect(0,0,1600,900);g.fillStyle='#fff';g.font='bold 160px sans-serif';g.fillText(t,200,500);return cv.toDataURL('image/png').split(',')[1]},[color,label]),'base64');
     await page.setInputFiles('[data-pic-file]',{name:'demo1.png',mimeType:'image/png',buffer:await png('#217bab','DEMO 1')});
@@ -783,7 +793,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('Escape');
 
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), notes, pictures, delete');
+    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), notes, profit method, pictures, delete');
   }catch(e){console.error('FAIL: agza items\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();

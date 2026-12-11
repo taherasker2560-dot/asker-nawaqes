@@ -153,6 +153,9 @@ where i."ID" = s.code and (coalesce(i."Rack", 0) > 0 or coalesce(i."Drawer", 0) 
 update stage.items s set has_expiry = (i."expiry" = 1) from pf_raw."Items" i where i."ID" = s.code and i."expiry" is not null;
 -- «ملاحظات» (Items.xMemo، تاب «أخرى» في كارت الصنف)، ph.import_item_card
 update stage.items s set notes = left(btrim(i."xMemo"), 4000) from pf_raw."Items" i where i."ID" = s.code and btrim(coalesce(i."xMemo", '')) <> '';
+-- «حساب الارباح» (Items.ProfitMethod: 0 متوسط، 1 آخر سعر للشراء، 2 قيمة ثابتة، 3 نسبة): الاتنين الأولانيين = القانون، فبيتنقل 2 و3 بس
+update stage.items s set profit_method = case i."ProfitMethod" when 2 then 'fixed' else 'pct' end, profit_value = i."ProfitValue"
+from pf_raw."Items" i where i."ID" = s.code and i."ProfitMethod" in (2, 3);
 -- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
 -- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";

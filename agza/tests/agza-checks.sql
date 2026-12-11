@@ -4483,3 +4483,59 @@ select tst.eq((select count(*) from ph.item_pics where item_id = 12302), 0::bigi
 select tst.eq(concat_ws(' / ', has_function_privilege('anon', 'ph.item_pic_add(bigint, text)', 'execute'), has_table_privilege('authenticated', 'ph.item_pics', 'insert'),
                  has_function_privilege('authenticated', 'ph.item_pic_delete(bigint)', 'execute')), 'f / f / t', 'الصلاحيات');
 rollback;
+
+-- الدفعة 124: «حساب الارباح» لكل صنف: أساس بيختاره صاحب الصيدلية. القانون (آخر شرا) مابيتغيرش، وتكلفة البيعة بطريقة الصنف
+-- بتتسجل جنبه، و«تقرير أرباح المبيعات» بيحسب بيها لما يختار basis = 'item' بس
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (12401, 'DEMO PM LAW', 1, 20, false), (12402, 'DEMO PM FIXED', 2, 20, false), (12403, 'DEMO PM PCT', 1, 20, false), (12404, 'DEMO PM AVG', 1, 20, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- الأربعة بخصم 50 (العلبة 10)، وبعدها DEMO PM AVG تاني بخصم 20 (16): متوسطه 13 والقانون 16
+select ph.save_purchase(jsonb_build_object('client_uuid', '12412412-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-PM-A', 'invoice_date', current_date - 2,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12401, 'packs', 5, 'disc', 50), jsonb_build_object('item_id', 12402, 'packs', 5, 'disc', 50),
+                             jsonb_build_object('item_id', 12403, 'packs', 5, 'disc', 50), jsonb_build_object('item_id', 12404, 'packs', 5, 'disc', 50))));
+select ph.save_purchase(jsonb_build_object('client_uuid', '12412412-0000-0000-0000-000000000002', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-PM-B', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12404, 'packs', 5, 'disc', 20))));
+-- من الكارت (PATCH على الصنف): 3 في العلبة (العلبة جزئين)، 25%، المتوسط
+update ph.items set profit_method = 'fixed', profit_value = 3 where id = 12402;
+update ph.items set profit_method = 'pct', profit_value = 25 where id = 12403;
+update ph.items set profit_method = 'avg' where id = 12404;
+select tst.eq((select string_agg(id || ':' || coalesce(profit_method, '-'), ' ' order by id) from ph.items where id between 12401 and 12404),
+              '12401:- 12402:fixed 12403:pct 12404:avg', 'المالك بيحفظ «حساب الارباح» من الكارت');
+select tst.fails($$update ph.items set profit_method = 'pct', profit_value = 120 where id = 12401$$, 'items_profit_value_check', 'النسبة لحد 100');
+select tst.fails($$update ph.items set profit_method = 'fixed', profit_value = null where id = 12401$$, 'items_profit_value_check', 'القيمة الثابتة لازم رقم');
+select tst.fails($$update ph.items set profit_method = 'max' where id = 12401$$, 'violates check constraint', 'طريقة مش معروفة');
+select tst.eq((select string_agg(x ->> 'item_id' || ':' || coalesce(x ->> 'method', '-') || ':' || coalesce(x ->> 'value', '-') || ':' || (x ->> 'parts'), ' ')
+               from jsonb_array_elements(ph.bill_costs('{"items": [12401, 12402, 12403]}')) x),
+              '12401:-:-:1 12402:fixed:3.00:2 12403:pct:25.00:1', '«ارباح الفاتورة» بيعرف طريقة كل صنف');
+reset role;
+select set_config('tst.pmv', (select sum(ph.offer_value(ph.line_value(i.public_price, i.pack_parts, 1, 0), ph.offer_pct(i.id, now()))) from ph.items i
+                              where i.id between 12401 and 12404)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.pms', ph.post_sale(jsonb_build_object('client_uuid', '12412412-0000-0000-0000-000000000011',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12401, 'packs', 1), jsonb_build_object('item_id', 12402, 'packs', 1),
+                             jsonb_build_object('item_id', 12403, 'packs', 1), jsonb_build_object('item_id', 12404, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.pmv')::numeric)))) ->> 'sale_id', false);
+select tst.fails($$select * from ph.sale_line_item_costs$$, 'permission denied', 'تكلفة «حساب الارباح» مش مقروءة مباشرة');
+select set_config('tst.pml', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum'))) ::text, false);
+select set_config('tst.pmi', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum', 'basis', 'item'))) ::text, false);
+select tst.fails($$select ph.report_profit('{"basis": "card"}')$$, 'أساس التكلفة', 'أساس مش معروف');
+reset role;
+select tst.eq((select string_agg(sl.item_id || ':' || round(c.law_cost * sl.qty_units, 2), ' ' order by sl.item_id)
+               from ph.sale_line_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.pms')::bigint),
+              '12401:10.00 12402:10.00 12403:10.00 12404:16.00', 'القانون زي ما هو: آخر فاتورة شرا لكل الأصناف');
+select tst.eq((select string_agg(sl.item_id || ':' || c.method || ' ' || round(c.item_cost * sl.qty_units, 2), ' ' order by sl.item_id)
+               from ph.sale_line_item_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.pms')::bigint),
+              '12402:fixed 17.00 12403:pct 15.00 12404:avg 13.00', 'طريقة الصنف جنبه: الثابتة 20 − 3 = 17، النسبة 20 − 25% = 15، المتوسط 13 (والصنف اللي مالوش طريقة مالوش سطر)');
+select tst.eq((select string_agg(x ->> 'code' || ':' || (x ->> 'cost'), ' ' order by (x ->> 'code')::int) from jsonb_array_elements(current_setting('tst.pml')::jsonb -> 'rows') x
+               where (x ->> 'code')::int between 12401 and 12404) || ' / ' || (current_setting('tst.pml')::jsonb ->> 'basis'),
+              '12401:10.00 12402:10.00 12403:10.00 12404:16.00 / law', 'التقرير بيفتح على القانون');
+select tst.eq((select string_agg(x ->> 'code' || ':' || (x ->> 'cost'), ' ' order by (x ->> 'code')::int) from jsonb_array_elements(current_setting('tst.pmi')::jsonb -> 'rows') x
+               where (x ->> 'code')::int between 12401 and 12404) || ' / ' || (current_setting('tst.pmi')::jsonb ->> 'basis'),
+              '12401:10.00 12402:17.00 12403:15.00 12404:13.00 / item', 'ولما يختار «حساب الارباح»: بطريقة كل صنف، واللي مالوش على القانون');
+select tst.eq(round(ph.law_unit_cost(12404, ph.business_day()), 2), 16.00::numeric, 'والقانون للصنف ده لسه 16 (الشغل الأوتوماتيك عليه)');
+rollback;
