@@ -4718,3 +4718,61 @@ select tst.eq((select string_agg(id || ':' || reorder_visible || ':' || coalesce
 select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.reorder_after_sale()', 'execute'),
                                 has_function_privilege('authenticated', 'ph.reorder_after_exchange()', 'execute'))), 'f / f', 'الصلاحيات');
 rollback;
+-- الدفعة 128: «تقرير النواقص» زي فارما فلاي: «لكل الشركات الموردة لاخر …» (ناقص من = ReOrderDateRank)، و«تحويل الاصناف الناقصة منذ مدة كبيرة
+-- الى النواقص العامة»، والأعمدة الزيادة (الحد الأقصى، حجم الطلب، آخر وقت طلب، الموجود فى المخزن الافتراضى)
+begin;
+insert into ph.categories (code, name_ar) values ('demo_period', 'DEMO فئة المدة');
+select set_config('tst.cat', (select id from ph.categories where code = 'demo_period')::text, false);
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, max_stock, order_size, category_id) values
+  (12801, 'DEMO PERIOD NEW', 1, 20, false, 10, 4, current_setting('tst.cat')::smallint),
+  (12802, 'DEMO PERIOD OLD', 1, 20, false, 0, 0, current_setting('tst.cat')::smallint),
+  (12803, 'DEMO PERIOD NONE', 1, 20, false, 0, 0, current_setting('tst.cat')::smallint);
+update ph.items set reorder_visible = true, reorder_note = case when id = 12802 then 'DEMO: اتطلب' end where id in (12801, 12802, 12803);
+select tst.eq((select count(*) from ph.items where id in (12801, 12802, 12803) and reorder_at = now())::int, 3, 'رجوع النواقص = «ناقص من» دلوقتي');
+update ph.items set reorder_at = case id when 12801 then ph.shortage_cut(7) + interval '1 hour' when 12802 then ph.shortage_cut(7) - interval '1 hour' end
+where id in (12801, 12802, 12803);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+update ph.items set bag_id = current_setting('tst.sup')::int where id = 12802;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.r', ph.shortages(jsonb_build_object('list', 'all', 'days', 7, 'category_id', current_setting('tst.cat')::int))::text, false);
+select tst.eq((select string_agg(r ->> 'code', ',') from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') r), '12801', 'لاخر اسبوع: اللي «ناقص من» جوه المدة بس');
+select tst.eq((current_setting('tst.r')::jsonb ->> 'days') || ' / ' || (current_setting('tst.r')::jsonb ->> 'old'), '7 / 1', 'والعدد الأقدم من المدة (الفاضي مش محسوب)');
+select tst.eq((select concat_ws(' / ', r ->> 'max', r ->> 'order_size', r ->> 'in_default', (r ->> 'since') is not null, r ->> 'last_order')
+               from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') r), '10.00 / 4.00 / 0.0 / t', 'الأعمدة الزيادة');
+select tst.eq((select count(*) from jsonb_array_elements(ph.shortages(jsonb_build_object('list', 'all', 'category_id', current_setting('tst.cat')::int)) -> 'rows'))::int, 3, 'غير محدد: الكل');
+select tst.eq(ph.shortages(jsonb_build_object('list', 'general', 'days', 7, 'category_id', current_setting('tst.cat')::int)) ->> 'days', null, 'المدة لـ «لكل الشركات الموردة» بس');
+select tst.fails($$select ph.shortages('{"list": "all", "days": 0}')$$, 'المدة من 1 لـ 365', 'المدة صفر');
+select tst.fails($$select ph.shortage_old_to_general('{}')$$, 'اختار المدة الأول', 'التحويل من غير مدة');
+select tst.fails($$select ph.shortage_old_to_general('{"days": "x"}')$$, 'عدد أيام', 'المدة مش رقم');
+select tst.eq(ph.shortage_old_to_general(jsonb_build_object('days', 7, 'category_id', current_setting('tst.cat')::int)) ->> 'n', '1', '«عدد الاصناف التى تم ارسالها الى النواقص العامة = 1»');
+reset role;
+select tst.eq((select string_agg(id || ':' || reorder_visible || ':' || reorder_general || ':' || coalesce(bag_id::text, '-') || ':' || coalesce(reorder_note, '-'), ' | ' order by id)
+               from ph.items where id in (12801, 12802, 12803)),
+              '12801:true:false:-:- | 12802:false:true:-:- | 12803:true:false:-:-', 'زي فارما فلاي: العامة، من غير حقيبة ولا ملاحظة؛ والجديد والفاضي فضلوا');
+-- البيع بيسجل «ناقص من» (آخر بيع) حتى والاختيار مقفول، ومابيرجّعش الصنف للنواقص
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '12812812-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-PERIOD', 'lines', jsonb_build_array(jsonb_build_object('item_id', 12802, 'packs', 6))));
+select ph.post_sale('{"client_uuid": "12812812-0000-0000-0000-000000000011", "lines": [{"item_id": 12802, "packs": 1}], "payments": [{"method": "cash", "amount": 20}]}');
+reset role;
+select tst.eq((select (i.reorder_at = s.at)::text || ':' || i.reorder_visible || ':' || i.reorder_general from ph.items i, ph.sales s where i.id = 12802 and s.client_uuid = '12812812-0000-0000-0000-000000000011'),
+              'true:false:true', 'البيع: «ناقص من» = وقت البيعة، والصنف فضل في العامة');
+-- أمر شراء من التقرير = «آخر وقت طلب»
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.shortage_po(jsonb_build_object('supplier_id', current_setting('tst.sup')::int, 'lines', jsonb_build_array(jsonb_build_object('id', 12801, 'packs', 2))));
+select tst.eq((select (r ->> 'last_order') is not null from jsonb_array_elements(ph.shortages(jsonb_build_object('list', 'all', 'days', 7, 'category_id', current_setting('tst.cat')::int)) -> 'rows') r),
+              true, '«آخر وقت طلب» بعد أمر الشراء');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.shortage_old_to_general('{"days": 7}')$$, 'مش مسموح', 'الكاشير لأ');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.shortage_old_to_general(jsonb)', 'execute'),
+                                has_function_privilege('anon', 'ph.shortage_old_to_general(jsonb)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.shortage_cut(integer)', 'execute'),
+                                has_function_privilege('authenticated', 'ph.import_reorder_dates()', 'execute'),
+                                has_function_privilege('authenticated', 'ph.items_reorder_at()', 'execute'),
+                                has_function_privilege('authenticated', 'ph.po_lines_last_order()', 'execute'),
+                                (select count(*) from ph.menu_rpcs where path = 'rpc/shortage_old_to_general'))), 't / f / f / f / f / f / 1', 'الصلاحيات');
+rollback;

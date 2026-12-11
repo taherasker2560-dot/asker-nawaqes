@@ -1571,6 +1571,10 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-kinds .rp-check { padding: 4px 0; font-size: 15px; }
 .sh-chosen { margin: -2px 26px 4px 0; color: var(--accent-ink); font-weight: 700; font-size: 14px; }
 .sh-chosen:empty { display: none; }
+/* «لكل الشركات الموردة لاخر: …» جنب الاختيار، مقفولة مع باقي الاختيارات */
+.sh-days { display: flex; align-items: center; gap: 8px; margin: -2px 26px 6px 0; font-size: 14px; }
+.sh-days select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fff; }
+.sh-days select:disabled { opacity: .5; }
 .sh-cat { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .sh-cat select { flex: 1 1 200px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
 .ag-win[data-kind="shortrep"] { max-width: none; min-height: min(86vh, 760px); }
@@ -1579,6 +1583,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-info { margin: 0; font-size: 14px; }
 .sh-find { flex: 0 1 340px; }
 .sh-find input { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 12px; font: inherit; }
+.sh-more { font-size: 13px; white-space: nowrap; }
 .sh-grid { max-height: max(300px, calc(100vh - 290px)); }
 .sh-grid:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .sh-grid th, .sh-grid td { text-align: center; vertical-align: middle; white-space: nowrap; }
@@ -1609,7 +1614,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-potext { max-height: 30vh; overflow: auto; margin: 8px 0 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; font: inherit; font-size: 13px; white-space: pre-wrap; }
 @media print {
   body.cd-printing .sh-rep.cd-print .sh-grid { max-height: none; overflow: visible; border: 0; }
-  body.cd-printing .sh-rep.cd-print .sh-acts, body.cd-printing .sh-rep.cd-print .sh-find, body.cd-printing .sh-rep.cd-print .sa-pops,
+  body.cd-printing .sh-rep.cd-print .sh-acts, body.cd-printing .sh-rep.cd-print .sh-find, body.cd-printing .sh-rep.cd-print .sa-pops, body.cd-printing .sh-rep.cd-print .sh-more,
   body.cd-printing .sh-rep.cd-print .sh-x, body.cd-printing .sh-rep.cd-print .sh-box, body.cd-printing .sh-rep.cd-print .ph { display: none; }
 }
 

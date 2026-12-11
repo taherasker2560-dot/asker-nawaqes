@@ -9,12 +9,20 @@
      لما يتعلّم «ط»: «الى حقيبة مورد» (اختيار المورد بالاختصار)، «الى النواقص العادية» (تقرير الحقيبة)، «تحويل الى امر شراء»،
      والتحويل بيقفل التقرير من غير رسالة زي فارما فلاي. وفوقهم «طباعة التقرير» و«الى اكسيل» و«خروج».
    لمستنا: صورة الصنف جنب اسمه، وخانة «دوّر في التقرير» بـ 🎤، و«المطلوب» بيتعدّل في أمر الشراء قبل الحفظ.
-   الدفتر: ph.shortage_lists / shortages / shortage_move / shortage_general / shortage_remove / shortage_po / shortage_options(_save). فارما فلاي مابيتلمسش. */
+   (2026-12-11) «لكل الشركات الموردة لاخر: 1 يوم … شهر، غير محدد» (ReorderDaysLimit: محفوظة على الجهاز) = الصنف «ناقص من» جوه المدة،
+     و«تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة» بسؤاله وعدده، و«أعمدة أكتر» (ناقص من، الحد الأدنى والأقصى، حجم الطلب،
+     آخر وقت طلب، فى المخزن الافتراضى) من استعلام فارما فلاي.
+   الدفتر: ph.shortage_lists / shortages / shortage_move / shortage_general / shortage_remove / shortage_po / shortage_options(_save) / shortage_old_to_general. فارما فلاي مابيتلمسش. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   const LISTS = { all: 'نواقص كل الشركات', vendor: 'لشركة معينة', bag: 'حقيبة شركة', general: 'النواقص العامة' };
+  // «لاخر» زي قايمة فارما فلاي (DurationCombo)، و«غير محدد» = من غير مدة
+  const DAYS = [[1, '1 يوم'], [2, '2 يوم'], [3, '3 ايام'], [5, '5 ايام'], [7, 'اسبوع'], [10, '10 ايام'], [14, 'اسبوعين'], [21, '21 يوم'], [30, 'شهر']];
+  const daysName = (d) => ((DAYS.find((x) => x[0] === d) || [])[1] || '');
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) { /* مفيش تخزين */ } } };
+  const savedDays = () => { const d = Number(store.get('agza.shortDays')); return daysName(d) ? d : null; };
   let ui = null;
   let st = null;        // الشاشة المفتوحة: { kind: 'shortgen' | 'shortrep', pops, busy, ... }
   let last = null;      // آخر اختيار في المولد: { list, id, name, cat, catOn } (بيفضل لحد ما الصفحة تتقفل)
@@ -34,6 +42,8 @@
   const money = (n) => (n == null ? '' : Number(n).toFixed(2));
   const pct = (n) => (n == null ? '' : qty(n) + '%');
   const dmy = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || ''); };
+  // وقت بساعة الجهاز: «ناقص من» و«آخر وقت طلب»
+  const when = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const pad = (n) => (n < 10 ? '0' : '') + n;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const fold = (s) => (window.AskerFuzzy ? window.AskerFuzzy.fold(String(s || '')) : String(s || '').toLowerCase());
@@ -123,13 +133,16 @@
   // ------------------------------------------------------------------ «مولد تقرير النواقص»
   function generator(u, note) {
     ui = u;
-    const cur = last || { list: 'all', id: null, name: '', cat: '', catOn: false };
+    const cur = last || { list: 'all', id: null, name: '', cat: '', catOn: false, days: savedDays() };
     const radio = (v) => '<label class="rp-check"><input type="radio" name="shList" value="' + v + '"' + (cur.list === v ? ' checked' : '') + '><span>' +
       (v === 'all' ? 'لكل الشركات الموردة' : LISTS[v]) + '</span></label>';
     st = { kind: 'shortgen', pops: [], busy: false, cur: cur, lists: null, cats: null };
     const my = st;
     u.openWindow('مولد تقرير النواقص', '<div class="sh-gen">' +
-      '<fieldset class="rp-box sh-kinds">' + radio('all') + radio('vendor') + '<p class="sh-chosen" data-for="vendor"></p>' + radio('bag') + '<p class="sh-chosen" data-for="bag"></p>' + radio('general') + '</fieldset>' +
+      '<fieldset class="rp-box sh-kinds">' + radio('all') +
+        '<label class="sh-days"><span>لاخر</span><select id="shDays" aria-label="المدة"' + (cur.list === 'all' ? '' : ' disabled') + '>' +
+        DAYS.map((d) => '<option value="' + d[0] + '"' + (cur.days === d[0] ? ' selected' : '') + '>' + d[1] + '</option>').join('') +
+        '<option value=""' + (cur.days ? '' : ' selected') + '>غير محدد</option></select></label>' + radio('vendor') + '<p class="sh-chosen" data-for="vendor"></p>' + radio('bag') + '<p class="sh-chosen" data-for="bag"></p>' + radio('general') + '</fieldset>' +
       '<div class="rp-box sh-cat"><label class="rp-check"><input type="checkbox" id="shCatOn"' + (cur.catOn ? ' checked' : '') + '><span>مع اختيار فئة الصنف</span></label>' +
       '<select id="shCat" aria-label="فئة الصنف"' + (cur.catOn ? '' : ' disabled') + '><option value="">…</option></select></div>' +
       '<div class="rp-box"><label class="rp-check"><input type="checkbox" id="shOnlyDef"' + (cur.onlyDef ? ' checked' : '') + '><span>تقرير نواقص المخزن الأفتراضى ولها رصيد فى مخازن اخرى</span></label></div>' +
@@ -157,6 +170,7 @@
       if (cur.catOn && !cur.cat) { say('اختار فئة الصنف', 'ag-err'); return; }
       cur.catName = cur.cat ? $q('#shCat').selectedOptions[0].textContent : '';
       cur.onlyDef = !!($q('#shOnlyDef') || {}).checked;
+      if (k === 'all') { cur.days = Number(($q('#shDays') || {}).value) || null; store.set('agza.shortDays', cur.days); }
       last = cur;
       report(u, cur);
     };
@@ -174,7 +188,7 @@
     root.addEventListener('change', (e) => {
       if (st !== my) return;
       if (e.target.id === 'shCatOn') { $q('#shCat').disabled = !e.target.checked; if (e.target.checked) $q('#shCat').focus(); }
-      if (e.target.name === 'shList') { say(''); if (e.target.value === 'vendor' || e.target.value === 'bag') pick(e.target.value); }
+      if (e.target.name === 'shList') { say(''); $q('#shDays').disabled = e.target.value !== 'all'; if (e.target.value === 'vendor' || e.target.value === 'bag') pick(e.target.value); }
     });
     chosen();
     if (note) say(note, 'ag-ok');
@@ -225,33 +239,47 @@
     { k: 'code', h: 'الكود', t: 'n' }, { k: 'name', h: 'الاسم', t: 's' }, { k: 'need', h: 'المطلوب', t: 'n' }, { k: 'mark', h: 'ط', box: 1 },
     { k: 'price', h: 'السعر', t: 'n' }, { k: 'have', h: 'الموجود', t: 'n' }, { k: 'avg', h: 'المتوسط', t: 'n' }, { k: 'supplier', h: 'المورد', t: 's' },
     { k: 'note', h: 'ملاحظات', t: 's' }, { k: 'gen', h: 'ن', box: 1 }, { k: 'last_supplier', h: 'اخر شراء', t: 's' }, { k: 'last_discount', h: 'نسبة خصم اخر شراء', t: 'n' }];
-  const cellText = (r, k) => (k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'need' || k === 'have' || k === 'avg' || k === 'other' ? qty(r[k]) : String(r[k] == null ? '' : r[k]));
+  // «أعمدة أكتر»: من استعلام فارما فلاي (مش في إكسيله)؛ «فى المخزن الافتراضى» مش محتاجها لما «الموجود» نفسه المخزن الافتراضى
+  const MORE = [{ k: 'since', h: 'ناقص من', t: 'd' }, { k: 'min', h: 'الحد الأدنى', t: 'n' }, { k: 'max', h: 'الحد الأقصى', t: 'n' }, { k: 'order_size', h: 'حجم الطلب', t: 'n' },
+    { k: 'last_order', h: 'آخر وقت طلب', t: 'd' }, { k: 'in_default', h: 'فى المخزن الافتراضى', t: 'n' }];
+  const cellText = (r, k) => (k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'since' || k === 'last_order' ? when(r[k])
+    : (k === 'min' || k === 'max' || k === 'order_size') && !Number(r[k]) ? ''   // مش متحدد في كارت الصنف
+    : k === 'need' || k === 'have' || k === 'avg' || k === 'other' || k === 'min' || k === 'max' || k === 'order_size' || k === 'in_default' ? qty(r[k]) : String(r[k] == null ? '' : r[k]));
   // «المخزن الافتراضى ولها رصيد فى مخازن اخرى»: «الموجود» = المخزن الافتراضى، وجنبه رصيد المخازن التانية
-  const colsFor = (cur) => (cur.onlyDef ? COLS.reduce((a, c) => a.concat(c.k === 'have' ? [c, { k: 'other', h: 'فى مخازن اخرى', t: 'n' }] : [c]), []) : COLS);
+  const colsFor = (cur, more) => (cur.onlyDef ? COLS.reduce((a, c) => a.concat(c.k === 'have' ? [c, { k: 'other', h: 'فى مخازن اخرى', t: 'n' }] : [c]), []) : COLS)
+    .concat(more ? MORE.filter((c) => !(cur.onlyDef && c.k === 'in_default')) : []);
 
   function report(u, cur) {
     ui = u;
     const title = cur.list === 'all' ? LISTS.all : cur.list === 'general' ? LISTS.general : cur.list === 'bag' ? 'حقيبة ' + cur.name.replace(/ \(\d+\)$/, '') : cur.name;
-    st = { kind: 'shortrep', pops: [], busy: false, cur: cur, rows: null, view: [], sel: 0, mark: new Set(), gen: new Map(), sort: null, find: '', day: '', notes: [] };
+    const days = cur.list === 'all' ? cur.days || null : null;
+    st = { kind: 'shortrep', pops: [], busy: false, cur: cur, rows: null, view: [], sel: 0, mark: new Set(), gen: new Map(), sort: null, find: '', day: '', notes: [], old: null, more: store.get('agza.shortMore') === '1' };
     const my = st;
-    const COLS = colsFor(cur);
-    u.openWindow('تقرير النواقص · ' + title + (cur.onlyDef ? ' · المخزن الافتراضى' : ''), '<div class="sh-rep">' +
+    let COLS = colsFor(cur, my.more);
+    u.openWindow('تقرير النواقص · ' + title + (days ? ' · لاخر ' + daysName(days) : '') + (cur.onlyDef ? ' · المخزن الافتراضى' : ''), '<div class="sh-rep">' +
       '<div class="sh-head"><p class="sh-info ag-muted"></p><div class="mic-row sh-find"><input id="shFind" type="text" dir="auto" autocomplete="off" placeholder="دوّر في التقرير: اسم أو كود" aria-label="دوّر في التقرير">' +
-        M.mic('#shFind', 'قول اسم الصنف') + '</div></div>' +
-      '<div class="sh-grid sa-list" tabindex="0"><table><thead><tr><th class="sh-x" title="يشيل الصنف من النواقص نهائي (المالك بس)">✕</th>' +
-        COLS.map((c) => '<th' + (c.box ? ' class="sh-box"' : ' data-sort="' + c.k + '"') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>' +
+        M.mic('#shFind', 'قول اسم الصنف') + '</div><label class="rp-check sh-more"><input type="checkbox" id="shMore"' + (my.more ? ' checked' : '') + '><span>أعمدة أكتر</span></label></div>' +
+      '<div class="sh-grid sa-list" tabindex="0"><table><thead><tr></tr></thead><tbody></tbody></table></div>' +
       '<div class="tl-acts sh-acts"><span class="sh-ops">' + btn('bag', 'الى حقيبة مورد') + (cur.list === 'bag' ? btn('normal', 'الى النواقص العادية') : '') + btn('po', 'تحويل الى امر شراء') + '</span>' +
-        '<span class="sh-count ag-muted"></span>' + btn('stores', 'ارصدة الصنف بكل المخازن', 'it-soft tl-gap') + btn('print', 'طباعة التقرير', 'it-soft') + btn('excel', 'الى اكسيل', 'it-soft') + btn('exit', 'خروج', 'it-soft') + '</div></div>' + msg, 'shortrep');
+        '<span class="sh-count ag-muted"></span>' + (cur.list === 'all' ? btn('old', 'تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة', 'it-soft tl-gap') : '') +
+        btn('stores', 'ارصدة الصنف بكل المخازن', 'it-soft' + (cur.list === 'all' ? '' : ' tl-gap')) + btn('print', 'طباعة التقرير', 'it-soft') + btn('excel', 'الى اكسيل', 'it-soft') + btn('exit', 'خروج', 'it-soft') + '</div></div>' + msg, 'shortrep');
     const body = $q('.sh-grid tbody');
     const here = () => my.view[my.sel] || null;
     const info = () => {
       const el = $q('.sh-info');
       if (!el) return;
       el.innerHTML = (my.rows ? '<b>' + my.rows.length + '</b> صنف' : 'بجيب النواقص…') + (my.day ? ' · الداتا لحد <bdi dir="ltr">' + esc(dmy(my.day)) + '</bdi>' : '') +
-        (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (cur.onlyDef ? ' · الموجود = المخزن الافتراضى، واللي عليه رصيد فى مخازن اخرى بس' : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
+        (days ? ' · لاخر ' + esc(daysName(days)) : '') + (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (cur.onlyDef ? ' · الموجود = المخزن الافتراضى، واللي عليه رصيد فى مخازن اخرى بس' : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
       const n = my.mark.size;
       $q('.sh-ops').classList.toggle('hidden', !n);
       $q('.sh-count').textContent = n ? n + ' معلّم' : '';
+      // عدد اللي «ناقص من» قبل المدة: على الزرار نفسه
+      const ob = $q('.sh-acts [data-act="old"]');
+      if (ob) ob.textContent = 'تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة' + (my.old ? ' (' + my.old + ')' : '');
+    };
+    const head = () => {
+      $q('.sh-grid thead tr').innerHTML = '<th class="sh-x" title="يشيل الصنف من النواقص نهائي (المالك بس)">✕</th>' +
+        COLS.map((c) => '<th' + (c.box ? ' class="sh-box"' : ' data-sort="' + c.k + '"') + '>' + c.h + '</th>').join('');
     };
     const rowHtml = (r, i) => {
       const g = my.gen.has(r.code) ? my.gen.get(r.code) : !!r.general;
@@ -263,7 +291,7 @@
           if (c.k === 'name') return '<td class="sh-name">' + M.pic(r.code) + '<span dir="auto">' + esc(r.name) + '</span>' + (r.postponed && cur.list === 'bag' ? ' <small class="ag-muted">متأجل</small>' : '') + '</td>';
           if (c.k === 'have') return '<td dir="ltr" class="' + (Number(r.have) <= 0 ? 'sh-zero' : '') + '">' + esc(qty(r.have)) + '</td>';
           if (c.k === 'note') return '<td class="sh-note" dir="auto">' + esc(r.note || '') + '</td>';
-          return '<td' + (c.t === 'n' ? ' dir="ltr"' : '') + '>' + esc(cellText(r, c.k)) + '</td>';
+          return '<td' + (c.t === 'n' || c.t === 'd' ? ' dir="ltr"' : '') + '>' + esc(cellText(r, c.k)) + '</td>';
         }).join('') + '</tr>';
     };
     const filter = () => {
@@ -284,7 +312,7 @@
       if (!body) return;
       my.sel = clamp(my.sel, 0, Math.max(0, my.view.length - 1));
       body.innerHTML = my.view.map(rowHtml).join('') ||
-        '<tr><td class="sc-empty" colspan="' + (COLS.length + 1) + '">' + (my.rows ? (my.find ? 'مفيش صنف بالاسم ده في التقرير' : 'مفيش نواقص في القايمة دي') : 'بجيب النواقص…') + '</td></tr>';
+        '<tr><td class="sc-empty" colspan="' + (COLS.length + 1) + '">' + (my.rows ? (my.find ? 'مفيش صنف بالاسم ده في التقرير' : days ? 'لا توجد نواقص للفترة المختارة' : 'مفيش نواقص في القايمة دي') : 'بجيب النواقص…') + '</td></tr>';
       $q('.sh-grid thead').querySelectorAll('th[data-sort]').forEach((th) => {
         th.classList.toggle('up', !!my.sort && my.sort.k === th.getAttribute('data-sort') && my.sort.dir === 1);
         th.classList.toggle('down', !!my.sort && my.sort.k === th.getAttribute('data-sort') && my.sort.dir === -1);
@@ -394,7 +422,7 @@
     };
     const excel = () => {
       const aoa = [COLS.filter((c) => !c.box).map((c) => c.h)].concat(my.view.map((r) => COLS.filter((c) => !c.box).map((c) =>
-        (c.t === 'n' && r[c.k] != null && r[c.k] !== '' ? Number(r[c.k]) : String(r[c.k] == null ? '' : r[c.k])))));
+        (c.t === 'd' ? when(r[c.k]) : c.t === 'n' && r[c.k] != null && r[c.k] !== '' ? Number(r[c.k]) : String(r[c.k] == null ? '' : r[c.k])))));
       say('بجهز ملف اكسل…');
       loadXl().then((X) => {
         const wb = X.utils.book_new(), name = ('تقرير النواقص ' + (cur.list === 'bag' || cur.list === 'vendor' ? cur.name.replace(/ \(\d+\)$/, '') : LISTS[cur.list])).replace(/[\\/:*?"<>|[\]]/g, ' ');
@@ -427,6 +455,23 @@
         p.q('tbody').innerHTML = html + '<tr class="sh-tot"><td><b>الاجمالى</b></td><td dir="ltr"><b>' + qty(all / parts) + '</b></td><td></td></tr>';
       }).catch((e) => { if (st.pops.indexOf(p) >= 0) p.q('tbody').innerHTML = '<tr><td class="ag-err" colspan="3">' + esc(e.message) + '</td></tr>'; });
     };
+    // «تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة» (cmdSuspectedToDifficult): اللي «ناقص من» قبل المدة، بنفس فئة التقرير
+    const toGeneral = () => {
+      if (my.busy) return;
+      if (!days) { say('اختار المدة الأول من «لاخر» فى مولد التقرير', 'ag-err'); return; }
+      if (!my.old) { say('مفيش اصناف ناقصة من قبل «لاخر ' + daysName(days) + '»', 'ag-ok'); return; }
+      ask('متأكد من ارسال الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة؟', () => {
+        my.busy = true;
+        const p = { days: days };
+        if (cur.cat) p.category_id = Number(cur.cat);
+        rpc('shortage_old_to_general', { p: p }).then((r) => {
+          my.busy = false;
+          if (st !== my) return;
+          my.old = 0; info();
+          say('عدد الاصناف التى تم ارسالها الى النواقص العامة = ' + r.n, 'ag-ok');
+        }).catch((e) => { my.busy = false; fail(e); });
+      }, 'نعم', 'لا');
+    };
     const print = () => {
       const el = $q('.sh-rep');
       document.body.classList.add('cd-printing'); el.classList.add('cd-print');
@@ -438,7 +483,7 @@
       const b = e.target.closest('[data-act]');
       if (b) {
         const a = b.getAttribute('data-act');
-        if (a === 'exit') leave(); else if (a === 'stores') stores(); else if (a === 'print') print(); else if (a === 'excel') excel(); else if (a === 'po') purchaseOrder(); else if (a === 'normal') move('normal');
+        if (a === 'exit') leave(); else if (a === 'old') toGeneral(); else if (a === 'stores') stores(); else if (a === 'print') print(); else if (a === 'excel') excel(); else if (a === 'po') purchaseOrder(); else if (a === 'normal') move('normal');
         else if (a === 'bag') loadSups().then((list) => { if (st === my) pickSupplier('اختيار المورد', list, false, (s) => move('bag', s)); }).catch(fail);
         return;
       }
@@ -459,6 +504,7 @@
       say(''); draw();
     };
     my.keys = (e) => {
+      if (e.target && e.target.id === 'shMore' && e.key !== 'Escape') return false;
       if (e.target && e.target.id === 'shFind') {
         if (e.key === 'ArrowDown' || e.key === 'Enter') { $q('.sh-grid').focus(); return true; }
         if (e.key === 'Escape' && my.find) { e.target.value = ''; my.find = ''; redraw(); return true; }
@@ -474,18 +520,28 @@
     const root = $q('.sh-rep');
     root.addEventListener('click', (e) => { if (st === my && mine()) my.click(e); });
     $q('#shFind').addEventListener('input', (e) => { my.find = e.target.value; my.sel = 0; redraw(); });
+    // «أعمدة أكتر»: بتتفتكر على الجهاز
+    $q('#shMore').addEventListener('change', (e) => {
+      if (st !== my) return;
+      my.more = e.target.checked; store.set('agza.shortMore', my.more ? '1' : null);
+      COLS = colsFor(cur, my.more);
+      if (my.sort && !COLS.some((c) => c.k === my.sort.k)) my.sort = null;
+      head(); redraw(); my.home();
+    });
     // القفل بالـ × فوق: «ن» تتنفّذ برضه
     const x = ui.win().querySelector('.ag-close');
     if (x) x.addEventListener('click', () => { if (st === my) applyGen().catch(() => { /* اتقفل */ }); }, true);
-    draw();
+    head(); draw();
     const p = { list: cur.list };
     if (cur.id && (cur.list === 'vendor' || cur.list === 'bag')) p.id = cur.id;   // الحقيبة/الشركة اللي قبلها مابتتبعتش مع «كل الشركات» و«العامة»
     if (cur.cat) p.category_id = Number(cur.cat);
     if (cur.onlyDef) p.only_default = true;
+    if (days) p.days = days;
     Promise.all([rpc('shortages', { p: p }), rpc('note_list', { p_kind: 'reorder' }).catch(() => [])]).then(([r, notes]) => {
       if (st !== my || !mine()) return;
       my.rows = (r && r.rows) || [];
       my.day = r && r.day;
+      my.old = (r && r.old) || 0;
       my.notes = (notes || []).map((n) => n.body).filter(Boolean);
       redraw();
       my.home();

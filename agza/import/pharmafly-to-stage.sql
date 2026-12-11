@@ -163,6 +163,9 @@ from pf_raw."Items" i where i."ID" = s.code
   and (coalesce(i."HasSerialNumber", false) or coalesce(i."HasGuarantyInfo", false) or btrim(coalesce(i."GuarantyInfo", '')) <> '');
 -- «الوزن» (Items.Weight)، ph.import_item_card
 update stage.items s set weight = i."Weight" from pf_raw."Items" i where i."ID" = s.code and coalesce(i."Weight", 0) > 0;
+-- «ناقص من» (ReOrderDateRank = آخر بيع) و«آخر وقت طلب» (LastOrderTime) لتقرير النواقص، ph.import_reorder_dates
+update stage.items s set reorder_at = i."ReOrderDateRank", last_order_at = i."LastOrderTime" from pf_raw."Items" i
+where i."ID" = s.code and (i."ReOrderDateRank" is not null or i."LastOrderTime" is not null);
 -- «ارقام متسلسلة» (SerialNumbers): الرقم والمباع وعميله (ph.import_item_card)
 truncate stage.item_serials;
 insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_code)
