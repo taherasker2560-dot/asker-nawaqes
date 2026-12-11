@@ -289,7 +289,7 @@
   let catalog = null, catLoading = null, catFail = '';
   let buys = null, buysLoading = null; // «آخر شرا» (ar_item_buys): quiet when the table is not there yet
   let cancelRows = null, cancelMap = null, cancelLoading = null; // «الملغى» (ar_item_cancel_sets + ar_item_cancel_restored): quiet when the tables are not there yet
-  let subs = null, subsLoading = null; // «🔁 بدائل» (ar_store_generic): the owner and the staff the server lets read it; nobody else sees the box
+  let subs = null, subsLoading = null, subsAt = 0, subsAsking = false; // «🔁 بدائل» (ar_store_generic): the owner and the staff the server lets read it; nobody else sees the box. subsAt = when this copy was last read
   const subsOpen = new Set(); // the cards (in stock) whose «🔁 بدائل» he opened
   // the owner and the staff who may search read the cancelled lists; only the owner has «الملغى» and «ارجعه»
   const isOwner = () => !(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
@@ -393,15 +393,36 @@
       .finally(() => { cancelLoading = null; indexIds(); draw(); });
   }
   // the active ingredients (about 2,800 short rows), kept on the phone like the items; not readable (staff without the right) = no box, quietly
+  const readSubs = () => readAll('ar_store_generic', 'item_id,gkey,confident,ingredients,form', 'item_id');
+  // «البيع المؤقت» (ar/tempsale.js, its «🔁 بدائل» on a bill line) and the computer's cashier (ar/desk-pos.js, its side column) draw again when the list arrives
+  const subsTold = () => { try { root.dispatchEvent(new Event('asker-subs')); } catch (e) {} };
+  const setSubs = (rows) => { subs = buildSubs(rows); subsAt = Date.now(); };
+  const SUBS_RETRY_MS = 5 * 60 * 1000; // a read that failed is tried again after this, not after another 30 minutes
   function loadSubs() {
-    if (subs || subsLoading || !db()) return;
-    // «البيع المؤقت» draws its bill again when they arrive (its «🔁 بدائل» on a bill line, ar/tempsale.js)
-    const told = () => { try { root.dispatchEvent(new Event('asker-subs')); } catch (e) {} };
-    subsLoading = keptOrRead('hs-subs-v1', () => readAll('ar_store_generic', 'item_id,gkey,confident,ingredients,form', 'item_id'), (all) => { subs = buildSubs(all); draw(); told(); })
-      .then((all) => { subs = buildSubs(all); })
-      .catch(() => { subs = buildSubs([]); })
-      .finally(() => { subsLoading = null; draw(); told(); });
+    if (!db()) return;
+    if (subs) return refreshSubs();
+    if (subsLoading) return;
+    subsLoading = keptOrRead('hs-subs-v1', readSubs, (all) => { setSubs(all); draw(); subsTold(); })
+      .then(setSubs)
+      .catch(() => { setSubs([]); subsAt = Date.now() - FRESH_MS + SUBS_RETRY_MS; })
+      .finally(() => { subsLoading = null; draw(); subsTold(); });
   }
+  // «أجزا على الكمبيوتر» is one window left open for days (owner 2026-12-11: new ingredient lines never reached it): once the copy in memory is older than 30 minutes
+  // it is read again in the background (the old list keeps showing meanwhile), swapped in, kept on the machine, and what shows it is drawn again. Asked from
+  // loadSubs (the search, the cashier's line, Alt+B) and when the window comes back to the front; a cheap age check, so it may be asked often
+  function refreshSubs() {
+    if (!subs || subsLoading || subsAsking || !db() || Date.now() - subsAt < FRESH_MS) return;
+    subsAsking = true;
+    readSubs().then((rows) => {
+      // nothing at all over a list we hold = the server did not really answer (a lapsed login reads no rows): keep the old list, ask again soon
+      if (!rows.length && subs.byItem.size) throw new Error('empty');
+      cache() && cache().set('hs-subs-v1', { at: Date.now(), rows });
+      setSubs(rows); draw(); subsTold();
+    }).catch(() => { subsAt = Date.now() - FRESH_MS + SUBS_RETRY_MS; })
+      .finally(() => { subsAsking = false; });
+  }
+  root.addEventListener && root.addEventListener('focus', refreshSubs);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSubs(); });
   // «الملغى» is the owner's button (staff never see it)
   function showScopeChip() { const b = document.querySelector('#hsScope [data-scope="cancelled"]'); if (b) b.classList.toggle('hidden', !isOwner()); }
   function loadLines() {
@@ -719,7 +740,7 @@
     const box = $('hsQ');
     if (box && box.value) { box.value = ''; editing = null; draw(); }
   }
-  // subs(): the active ingredients for «البيع المؤقت» (read once, here; null until they arrive, then the event «asker-subs»)
+  // subs(): the active ingredients for «البيع المؤقت» (read here; null until they arrive, then the event «asker-subs»; read again in the background when older than 30 minutes, the event again)
   root.AskerHome = { draw, close, open: () => {}, idOf, subs: () => { loadSubs(); return subs; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();

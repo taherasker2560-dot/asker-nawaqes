@@ -2,7 +2,7 @@
 // open under an item with no stock, a button under an item in stock; same active ingredient + strength + form (ar_store_generic), stock only, cheapest first,
 // «أرخص بـ / أغلى بـ», an unsure line says «اتأكد»; a tap opens that item's card. «💊 بالمادة الفعالة» when an ingredient is typed.
 const {run,assert}=require('./harness.cjs');
-const seed=(page,withGeneric=true)=>page.evaluate((g)=>{
+const seed=(page,withGeneric=true,skip=[])=>page.evaluate(([g,skip])=>{
  const T={};
  T.ar_store_items=[
   {id:1,name:'PANTOLOC 40MG 14TAB',arabic_name:'بانتولوك ٤٠ مجم',price:102,status:'available',is_listed:true,hidden:false},
@@ -18,9 +18,9 @@ const seed=(page,withGeneric=true)=>page.evaluate((g)=>{
   {item_id:2,gkey:'tab|pantoprazole 40mg',confident:true,ingredients:'pantoprazole 40mg',form:'tab'},
   {item_id:3,gkey:'tab|pantoprazole 40mg',confident:false,ingredients:'pantoprazole 40mg',form:'tab'},
   {item_id:4,gkey:'tab|pantoprazole 20mg',confident:true,ingredients:'pantoprazole 20mg',form:'tab'},
- ];
+ ].filter(r=>!skip.includes(r.item_id));   // skip = lines the server does not have yet
  localStorage.setItem('__fakeTables',JSON.stringify(T));
-},withGeneric);
+},[withGeneric,skip]);
 const ready=(page)=>page.waitForFunction(()=>/\d/.test(document.getElementById('shStats')?.textContent||''));
 const subsOf=(page,name)=>page.evaluate((n)=>{const c=[...document.querySelectorAll('#hsItems .hs-item')].find(x=>x.querySelector('strong').textContent.includes(n));const b=c&&c.querySelector('.hs-subs');
  return b?[...b.querySelectorAll('.hs-sub')].map(r=>r.textContent.replace(/\s+/g,' ').trim()):null;},name);
@@ -72,4 +72,62 @@ run('substitutes: no ingredient list readable (staff without the right): no box,
  await page.fill('#hsQ','PANTOLOC 40');
  await page.waitForFunction(()=>/بانتولوك/.test(document.getElementById('hsItems').textContent));
  assert.equal(await page.$$eval('#hsItems .hs-subs, #hsItems [data-subs], #hsItems .hs-ing',x=>x.length),0);
+},{home:true});
+
+// the computer's «أجزا» is ONE window left open for days (owner 2026-12-11: ingredient lines uploaded to the server never reached it): the list read at load is read
+// again in the background once it is older than 30 minutes. The clock is moved by hand (Date.now only: the page asks its age from there)
+const later=(page,min)=>page.evaluate((m)=>{if(!window.__realNow)window.__realNow=Date.now.bind(Date);window.__skew=(window.__skew||0)+m*60000;Date.now=()=>window.__realNow()+window.__skew},min);
+// how many times the page asked the server for the ingredient table since this call (a read = one call of from('ar_store_generic'), the fake holds far less than a page)
+const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.from.bind(c);window.__gReads=0;c.from=(t)=>{if(t==='ar_store_generic')window.__gReads++;return f(t)}});
+const reads=(page)=>page.evaluate(()=>window.__gReads);
+const line1={item_id:1,gkey:'tab|pantoprazole 40mg',confident:true,ingredients:'pantoprazole 40mg',form:'tab'};
+const showing=(page)=>page.waitForFunction(()=>/بانتولوك/.test(document.getElementById('hsItems').textContent));
+run('substitutes: a page left open reads the list again after 30 minutes, the new lines reach it without a reload (typing asks)',async({page})=>{
+ await seed(page,true,[1]);await page.reload();await ready(page);
+ await page.fill('#hsQ','PANTOLOC 40');await showing(page);
+ assert.equal(await subsOf(page,'بانتولوك'),null,'the server has no ingredient line for PANTOLOC 40 yet: no box');
+ await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);   // uploaded to the server while the window stays open
+ await countReads(page);
+ // 10 minutes: too soon, the copy in memory is used as it is
+ await later(page,10);await page.fill('#hsQ','PANTOLOC 40 ');await page.waitForTimeout(400);
+ assert.equal(await subsOf(page,'بانتولوك'),null,'10 minutes is not old enough to read again');
+ assert.equal(await reads(page),0,'and the server was not asked');
+ // 35 minutes: the next search asks, the old list keeps showing meanwhile, then the new one is swapped in and the card is drawn again
+ await later(page,25);await page.fill('#hsQ','PANTOLOC 40');
+ await page.waitForFunction(()=>!!document.querySelector('#hsItems .hs-subs'));
+ assert.deepEqual(await subsOf(page,'بانتولوك'),['ZURCAL 40MG 14 TAB13 علبة96 جأرخص بـ 6 جاتأكد','CONTROLOC 40MG 14T29 علبة188 جأغلى بـ 86 ج']);
+ // the copy kept on the machine (IndexedDB) was renewed too, so the next opening starts from the new list
+ assert.equal(await page.evaluate(async()=>{const c=await window.AskerCache.get('hs-subs-v1');return c&&c.rows.length}),4);
+ // read once, not again at the next keystrokes
+ await page.fill('#hsQ','PANTOLOC 4');await page.fill('#hsQ','PANTOLOC 40');await showing(page);await page.waitForTimeout(300);
+ assert.equal(await reads(page),1,'one read for the whole stale spell');
+ assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.filter(w=>/ar_store_generic/.test(JSON.stringify(w)))),[],'nothing was written');
+},{home:true});
+run('substitutes: back on the window after 30 minutes (visibilitychange): the new line shows with no typing at all',async({page})=>{
+ await seed(page,true,[1]);await page.reload();await ready(page);
+ await page.fill('#hsQ','PANTOLOC 40');await showing(page);
+ assert.equal(await subsOf(page,'بانتولوك'),null);
+ await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);
+ await countReads(page);
+ await later(page,31);
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await page.waitForFunction(()=>!!document.querySelector('#hsItems .hs-subs'));
+ assert.equal((await subsOf(page,'بانتولوك')).length,2);
+ assert.equal(await reads(page),1);
+},{home:true});
+run('substitutes: the server answers nothing (a lapsed login): the old list stays, and it is asked again after 5 minutes',async({page})=>{
+ await seed(page);await page.reload();await ready(page);
+ await page.fill('#hsQ','PANTOLOC 40');
+ await page.waitForFunction(()=>!!document.querySelector('#hsItems .hs-subs'));
+ await page.evaluate(()=>{const t=window.__tables.ar_store_generic;window.__held=t.slice();t.length=0});
+ await countReads(page);
+ await later(page,31);await page.fill('#hsQ','PANTOLOC 40 ');await page.waitForFunction(()=>window.__gReads===1);await page.waitForTimeout(300);
+ assert.equal((await subsOf(page,'بانتولوك')||[]).length,2,'an empty answer never wipes the list we hold');
+ await later(page,2);await page.fill('#hsQ','PANTOLOC 40');await page.waitForTimeout(300);
+ assert.equal(await reads(page),1,'2 minutes after a failed read it is not asked again yet');
+ // it comes back, without ZURCAL; 6 minutes later (the retry time) the next search takes it
+ await page.evaluate(()=>{window.__tables.ar_store_generic.push(...window.__held.filter(r=>r.item_id!==3))});
+ await later(page,6);await page.fill('#hsQ','PANTOLOC 40');
+ await page.waitForFunction(()=>document.querySelectorAll('#hsItems .hs-subs .hs-sub').length===1);
+ assert.deepEqual(await subsOf(page,'بانتولوك'),['CONTROLOC 40MG 14T29 علبة188 جأغلى بـ 86 ج']);
 },{home:true});
