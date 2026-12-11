@@ -4263,3 +4263,101 @@ select tst.eq((select string_agg(check_name, ',') from ph.health_check() where c
               'فحص الدفتر: الإجمالي = السطور + الفرق');
 select tst.eq(has_function_privilege('authenticated', 'ph.purchase_line_costs(jsonb)', 'execute')::text, 'false', 'التحويل جوه الحفظ والتعديل بس');
 rollback;
+-- الدفعة 120: «جرد مؤجل» زي فارما فلاي (DefferedCountInventory): جرد الصيدلي والكاشير بيستنى موافقة المالك أو المشرف
+-- («تعديلات للأصناف تحتاج لموافقة مشرف»)، والموافقة بتحط المعدود + اللي اتحرك بعد الجرد. في transaction بيترجع
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12001, 'DEMO DEFER A', 1, 10, true), (12002, 'DEMO DEFER B', 2, 8, true);
+create temp table mv20 as select (select id from ph.locations where is_default_sale) as m;
+grant select on mv20 to authenticated;
+insert into ph.batches (item_id, expiry, public_price, source) values (12001, '2030-05-28', 10, 'opening'), (12002, '2030-06-28', 8, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select b.item_id, b.id, (select m from mv20), case b.item_id when 12001 then 10 else 6 end, 'adjust', 0 from ph.batches b where b.item_id in (12001, 12002);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.count_access() ->> 'mode', null, 'الإعداد مقفول: الصيدلي مايجردش');
+select tst.fails($$select ph.count_sheet(null, null, 'DEMO DEFER A', 'DEMO DEFER B')$$, 'مش مسموح', 'ولا يشوف الجرد');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"deferred_count": true}'::jsonb) ->> 'deferred_count', 'true', 'المالك فتح «جرد مؤجل» من «اعدادات فلاى»');
+select tst.eq(ph.count_access() ->> 'mode', 'direct', 'المالك بيجرد على طول');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.count_access() ->> 'mode', 'deferred', 'والصيدلي بقى يجرد مؤجل');
+select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO DEFER A', 'DEMO DEFER B', (select m from mv20))), 2, 'وبيشوف سطور الجرد');
+select tst.eq((select concat_ws(' / ', v ->> 'deferred', v ->> 'pending', v ->> 'same', v ->> 'changed')
+               from (select ph.save_stock_count(jsonb_build_object('client_uuid', '12012012-0000-0000-0000-000000000001', 'rows', jsonb_build_array(
+                 jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 7),
+                 jsonb_build_object('item_id', 12002, 'location_id', (select m from mv20), 'units', 6)))) as v) x),
+              'true / 1 / 1 / 0', 'جرد الصيدلي: صنف فيه فرق راح للموافقة، والمطابق اتسجل جرده بس');
+select tst.eq((ph.save_stock_count(jsonb_build_object('client_uuid', '12012012-0000-0000-0000-000000000001', 'rows', jsonb_build_array(
+                 jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 7)))) ->> 'repeat'), 'true', 'نفس الحفظ تاني مابيتسجلش مرتين');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 8)))),
+  'لم يتم الموافقة عليها بعد', 'جرد تاني على نفس الصنف قبل الموافقة مرفوض');
+select tst.eq((select string_agg((x ->> 'name') || '=' || (x ->> 'pending'), ' | ' order by x ->> 'name') from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO DEFER A', 'DEMO DEFER B', (select m from mv20))) x),
+              'DEMO DEFER A=true | DEMO DEFER B=false', 'سطر الجرد عليه علامة «مستني موافقة»');
+select tst.fails($$select ph.pending_counts_list()$$, 'مش مسموح', 'الصيدلي مايوافقش');
+select tst.eq((select count(*) from ph.pending_counts), 0::bigint, 'ولا يشوف جدول التعديلات');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.count_access() ->> 'pending')::int, 1, 'المالك شايف إن فيه تعديل مستنيه');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 8)))),
+  'لم يتم الموافقة عليها بعد', 'والمالك نفسه مايجردش عليه قبل ما يوافق أو يمسح');
+reset role;
+-- اتباع علبتين بعد الجرد
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 12001, b.id, (select m from mv20), -2, 'adjust', 0 from ph.batches b where b.item_id = 12001;
+select tst.eq((select concat_ws(' / ', sum(qty_units), (select last_counted is not null from ph.items where id = 12002)) from ph.stock_balances where item_id = 12001),
+              '8.00 / t', 'المخزون ماتغيرش من جرد الصيدلي، و«آخر جرد» للمطابق اتكتب');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'before', x ->> 'units', x ->> 'now', x ->> 'apply', x ->> 'by', x ->> 'stale')
+               from jsonb_array_elements(ph.pending_counts_list()) x),
+              'DEMO DEFER A / 10.00 / 7.00 / 8.00 / 5.00 / صيدلي / false', 'القايمة: قبل 10، اتعد 7، اتباع 2 بعده: هيبقى 5');
+select tst.fails($$select ph.pending_count_approve('{"ids": []}')$$, 'لم يتم اختيار اى صنف', 'حفظ من غير اختيار');
+select tst.eq((select concat_ws(' / ', v ->> 'approved', (v -> 'nos' ->> 0) like 'CNT-%')
+               from (select ph.pending_count_approve(jsonb_build_object('client_uuid', '12012012-0000-0000-0000-000000000002',
+                       'ids', (select jsonb_agg(x -> 'id') from jsonb_array_elements(ph.pending_counts_list()) x))) as v) y),
+              '1 / t', 'الموافقة: مستند جرد');
+select tst.eq((ph.pending_count_approve(jsonb_build_object('client_uuid', '12012012-0000-0000-0000-000000000002', 'ids', jsonb_build_array(1))) ->> 'repeat'), 'true',
+              'نفس الموافقة تاني مابتتسجلش مرتين');
+select tst.eq((select concat_ws(' / ', (select sum(qty_units) from ph.stock_balances where item_id = 12001), (select count(*) from ph.pending_counts),
+                 (select scope from ph.stock_counts order by id desc limit 1))),
+              '5.00 / 0 / موافقة المشرف: جرد المخزون', 'الرصيد 5 (البيع اللي بعد الجرد ماضاعش)، والقايمة فضيت');
+-- بالتواريخ: لو الرصيد اتغير بعد الجرد مايتوافقش عليه
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 5,
+                 'months', jsonb_build_array(jsonb_build_object('month', '2030-05', 'units', 3), jsonb_build_object('month', '2031-01', 'units', 2)))))) ->> 'pending'), '1',
+              'جرد بالتواريخ بيروح للموافقة حتى لو المجموع زي الرصيد');
+reset role;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+  select 12001, b.id, (select m from mv20), -1, 'adjust', 0 from ph.batches b where b.item_id = 12001;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select x ->> 'stale' from jsonb_array_elements(ph.pending_counts_list()) x), 'true', 'اتباع بعده: علامة «اتغير»');
+select tst.fails(format('select ph.pending_count_approve(%L)', jsonb_build_object('ids', (select jsonb_agg(x -> 'id') from jsonb_array_elements(ph.pending_counts_list()) x))),
+  'امسحه واجرده تاني', 'ومايتوافقش عليه');
+select tst.eq((ph.pending_count_delete((select array_agg((x ->> 'id')::bigint) from jsonb_array_elements(ph.pending_counts_list()) x)) ->> 'deleted'), '1', '«حذف»: اتشال');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12001, 'location_id', (select m from mv20), 'units', 5,
+                 'months', jsonb_build_array(jsonb_build_object('month', '2030-05', 'units', 2), jsonb_build_object('month', '2031-01', 'units', 3)))))) ->> 'pending'), '1',
+              'اتجرد تاني بالتواريخ');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.pending_count_approve(jsonb_build_object('ids', (select jsonb_agg(x -> 'id') from jsonb_array_elements(ph.pending_counts_list()) x))) ->> 'approved'), '1', 'واتوافق عليه');
+reset role;
+select tst.eq((select string_agg(coalesce(to_char(b.expiry, 'YYYY-MM'), '-') || '=' || s.q, ' | ' order by b.expiry)
+               from (select batch_id, sum(qty_units) as q from ph.stock_balances where item_id = 12001 group by 1 having sum(qty_units) <> 0) s join ph.batches b on b.id = s.batch_id),
+              '2030-05=2.00 | 2031-01=3.00', 'كل تاريخ بكميته');
+-- «هل تود ازالة هذه التعديلات للبدء من جديد؟» ← نعم، والكاشير بيجرد مؤجل كمان، والإعداد لو اتقفل
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.count_access() ->> 'mode', 'deferred', 'الكاشير بيجرد مؤجل كمان');
+select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12002, 'location_id', (select m from mv20), 'units', 4)))) ->> 'pending'), '1', 'الكاشير جرد');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.pending_count_clear(12002, (select m from mv20)), 1, '«ازالة هذه التعديلات للبدء من جديد»');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"deferred_count": false}'::jsonb) ->> 'deferred_count', 'false', 'المالك قفل الإعداد');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 12002, 'location_id', (select m from mv20), 'units', 4)))),
+  'مش مسموح', 'والصيدلي رجع مايجردش');
+reset role;
+select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.apply_stock_count(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.count_mode()', 'execute'),
+                 has_function_privilege('authenticated', 'ph.save_stock_count(jsonb)', 'execute')), 'f / f / t', 'التعديل على المخزون جوه الحفظ والموافقة بس');
+rollback;

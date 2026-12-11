@@ -863,6 +863,20 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .aj-pick tbody tr { cursor: pointer; }
 .aj-pick tbody tr:focus { outline: none; }
 .aj-pick td { padding: 9px 12px; }
+/* «تعديلات تحتاج موافقة المشرف» (جرد مؤجل): العدد جنب الزرار، والقايمة بمربعات */
+.aj-pn { color: var(--accent); font-weight: 700; }
+.sa-pop.aj-pnpop { width: min(1180px, 96vw); max-width: 96vw; }
+.aj-pn-grid { max-height: min(56vh, 480px); overflow: auto; }
+.aj-pn-grid th, .aj-pn-grid td { text-align: center; white-space: nowrap; }
+.aj-pn-grid td:nth-child(5) { text-align: left; }
+.aj-pn-grid tbody tr { cursor: pointer; }
+.aj-pn-grid tr.aj-pn-chg td:nth-child(9) { color: var(--accent-ink); font-weight: 700; }
+.aj-pn-grid tr.aj-pn-bad td:nth-child(10) { color: #b42318; font-weight: 700; }
+.aj-pn-note { font-size: 12.5px; margin: 6px 0 0; }
+/* «جرد المخزون»: الصنف اللي عليه تعديل مستني، وسطر «جرد مؤجل» */
+.cn-pend { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent-ink); background: var(--accent-soft); font-size: 11px; }
+.cn-defer { margin: 8px 0 0; padding: 6px 10px; border-inline-start: 3px solid var(--accent); background: var(--accent-soft); border-radius: 8px; font-size: 13px; }
+.cn-defer .it-btn { margin-inline-start: 8px; }
 @media (max-width: 700px) {
   .aj-grid th:nth-child(1), .aj-grid td:nth-child(1), .aj-grid th:nth-child(4), .aj-grid td:nth-child(4), .aj-grid th:nth-child(9), .aj-grid td:nth-child(9) { display: none; }
   .aj-grid table { table-layout: fixed; }
