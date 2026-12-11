@@ -9,7 +9,7 @@
   window.AgzaScreens = window.AgzaScreens || {};
   var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   var MAX = 2000;      // زي فارما فلاي: من الأقدم للأحدث ومن غير حد تقريبًا (الدفتر لحد 5000)
-  var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['return', 'مرتجع']];
+  var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['open', 'نقدية غير مسددة'], ['return', 'مرتجع']];
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
   var st = null;       // حالة الشباك المفتوح
 
@@ -30,7 +30,7 @@
   function $q(id) { var b = ui.body(); return b ? b.querySelector('#' + id) : null; }
   function msg(t, bad) { var m = $q('sfMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } }
   function fail(e) { if (e && e.message !== '401') msg((e && e.message) || String(e), true); }
-  function kindLabel(r) { return r.kind === 'return' ? 'مرتجع' : Number(r.on_credit) > 0 ? 'آجل' : 'نقدي'; }
+  function kindLabel(r) { return r.kind === 'return' ? 'مرتجع' : Number(r.on_credit) > 0 ? 'آجل' : Number(r.open_left) > 0 ? 'غير مسددة' : 'نقدي'; }
 
   function html() {
     return '<div class="sf">' +
@@ -81,6 +81,7 @@
   function renderSummary() {
     var r = st.res, parts = ['عدد الفواتير ' + r.sales_n, 'المبيعات ' + money(r.sales_total)];
     if (Number(r.on_credit)) parts.push('منها آجل ' + money(r.on_credit));
+    if (Number(r.open_left)) parts.push('نقدية لسه ماتسددتش ' + money(r.open_left));
     if (Number(r.returns_n)) parts.push('المرتجعات ' + r.returns_n + ' بقيمة ' + money(r.returns_total));
     parts.push('الصافي ' + money(Number(r.sales_total) - Number(r.returns_total)));
     if (Number(r.n) > st.rows.length) parts.push('معروض أحدث ' + st.rows.length + ' من ' + r.n + ': ضيّق الفلتر');
@@ -100,8 +101,9 @@
       var extra = ret ? '<td>—</td><td>—</td><td>—</td><td>—</td>' :
         '<td dir="ltr">' + money(disc) + '</td><td dir="ltr">' + pct(disc, sub) + '</td><td dir="ltr">' + money(items) + '</td><td dir="ltr">' + pct(disc + items, sub + items) + '</td>';
       return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'sel' : '') + (ret ? ' ret' : '') + '">' +
-        '<td>' + esc(kindLabel(r)) + '</td><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(rowWhen(r.at)) + '</td><td>' + esc(r.customer || '—') + '</td>' +
-        '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret || !Number(r.on_credit) ? '—' : money(r.on_credit)) + '</td>' +
+        '<td>' + esc(kindLabel(r)) + '</td><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(rowWhen(r.at)) + '</td><td>' + esc(r.customer || r.open_name || '—') + '</td>' +
+        '<td dir="ltr">' + (ret ? '−' : '') + money(r.total) + '</td><td dir="ltr">' + (ret ? '—' : money(r.paid)) + '</td><td dir="ltr">' + (ret ? '—' : Number(r.on_credit) ? money(r.on_credit) :
+          Number(r.open_left) > 0 ? '<span class="sf-open" title="باقي على العملية">' + money(r.open_left) + '</span>' : '—') + '</td>' +
         extra + '<td>' + esc(r.by_name || '') + '</td><td class="sf-memo" title="' + esc(r.note || '') + '">' + esc(r.note || '') + '</td></tr>';
     }).join('');
   }
@@ -140,6 +142,7 @@
       'العميل ' + esc(d.customer || '—'), 'الكاشير ' + esc(d.by || '—')];
     if (ret) { meta.push(d.refund === 'credit' ? 'رجّعت على حساب العميل' : 'رجّعت كاش'); if (d.sale_no) meta.push('فاتورة البيع <bdi dir="ltr">' + esc(d.sale_no) + '</bdi>'); }
     else if (d.rx_patient) meta.push('روشتة: ' + esc(d.rx_patient) + (d.rx_doctor ? ' / د. ' + esc(d.rx_doctor) : ''));
+    if (!ret && d.open_kind) meta.push(d.open_kind === 'cashier' ? 'بيعة للكاشير' : 'محفوظة باسم «' + esc(d.open_name || '') + '»');
     // زي فارما فلاي: سعر العلبة قبل الخصم، خصم الصنف %، والسعر بعد الخصم (السعر المتخزن على السطر بعد العرض)
     var lines = (d.lines || []).map(function (l, i) {
       var after = l.unit_price == null ? null : Number(l.unit_price) * Number(l.pack_parts || 1), off = Number(l.offer_pct || 0);
@@ -157,6 +160,9 @@
       tot += '<p class="big"><span>الإجمالي</span><b dir="ltr">' + money(d.total) + '</b></p>';
       (d.payments || []).forEach(function (p) { tot += '<p><span>مدفوع ' + esc(p.method) + (p.ref ? ' <small dir="ltr">#' + esc(p.ref) + '</small>' : '') + '</span><b dir="ltr">' + money(p.amount) + '</b></p>'; });
       if (Number(d.on_credit)) tot += '<p><span>آجل على العميل</span><b dir="ltr">' + money(d.on_credit) + '</b></p>';
+      // «جزء من الثمن» / «الكاشير»: كل استلام نقدية بعد البيع والباقي لسه
+      (d.collections || []).forEach(function (x) { tot += '<p><span>استلام نقدية <small dir="ltr">' + esc(ui.when(x.at)) + '</small>' + (x.by ? ' <small>' + esc(x.by) + '</small>' : '') + '</span><b dir="ltr">' + money(x.amount) + '</b></p>'; });
+      if (Number(d.open_left) > 0) tot += '<p class="sf-open"><span>الباقى على العملية</span><b dir="ltr">' + money(d.open_left) + '</b></p>';
       if (d.note) tot += '<p class="note">مذكرة: ' + esc(d.note) + '</p>';
     }
     box.innerHTML = '<h4>' + (ret ? 'مرتجع' : 'فاتورة بيع') + ' <bdi dir="ltr">' + esc(d.no) + '</bdi>' +
@@ -292,12 +298,13 @@
       var price = l.unit_price != null ? Number(l.unit_price) * p : (u ? Number(l.line_total) / (u / p) : 0);
       return { id: l.item_id, name: l.name_en, price: cents(price), packs: packs, units: units, parts: p, unit: l.unit_name, total: cents(l.line_total), x: l.expiry ? expiryText(l.expiry) : '' };
     });
-    var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0;
+    var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0, part = !ret && Number(d.open_left) > 0;
     var gross = lines.reduce(function (s, l) { return s + l.total; }, 0);
     // المرتجع اللي عليه خصم: الإجمالي بالصافي والسطور قبل الخصم (الخصم = الفرق)
-    var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines,
+    var got = (d.collections || []).reduce(function (s, x) { return s + cents(x.amount); }, 0);
+    var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : part ? 'partial' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines, open_name: d.open_name || '',
       gross: gross, disc: ret ? Math.max(0, gross - cents(d.total)) : cents(d.discount), total: cents(d.total),
-      paid: ret ? 0 : cents(d.paid), change: 0, cust: d.customer ? { name: d.customer } : null };
+      paid: ret ? 0 : cents(d.paid) + got, change: 0, cust: d.customer ? { name: d.customer } : null };
     ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then(function (info) {
       if (info) window.AgzaReceipt.print(rc, info); else msg('بيانات الإيصال مش موجودة', true);
     }).catch(fail);

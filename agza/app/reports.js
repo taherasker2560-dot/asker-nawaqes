@@ -103,17 +103,17 @@
       title: 'تقرير المبيعات', who: STAFF,
       form: () => dates('', true) +
         '<div class="rp-cols"><fieldset class="rp-box"><legend>اختيار انواع المبيعات</legend>' + check('rpCash', 'المبيعات النقدية', 1) + check('rpDeliv', 'مبيعات توصيل الطلبات', 1) +
-        check('rpCredit', 'المبيعات الأجلة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
+        check('rpCredit', 'المبيعات الأجلة', 1) + check('rpOpen', 'المبيعات النقدية الغير مسددة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
         check('rpReturns', 'اظهار المرتجعات', 1) + check('rpPaid', 'المسدد', 1) + check('rpUnpaid', 'غير المسدد', 1) + '</fieldset></div>' +
         '<div class="rp-box rp-pick"><div class="mic-row"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label>' + window.AgzaMedia.mic('#rpCust', 'قول اسم العميل') + '</div><div id="rpCustList" class="rp-list"></div></div>' +
         '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpAccum', 'مجمعة') + check('rpByCat', 'بفئة التصنيف') + check('rpByCust', 'مجمع للعملاء') + '</div>',
       load: () => {
         const by = on('rpByCat') ? 'category' : on('rpByItem') ? (on('rpAccum') ? 'item_sum' : 'item') : on('rpByCust') ? 'customer' : 'ticket';
-        const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), sales: on('rpSales'), returns: on('rpReturns'),
+        const p = Object.assign(range(), { cash: on('rpCash'), delivery: on('rpDeliv'), credit: on('rpCredit'), open: on('rpOpen'), sales: on('rpSales'), returns: on('rpReturns'),
           paid: on('rpPaid'), unpaid: on('rpUnpaid'), by: by });
         // نصوص فارما فلاي لما مفيش اختيار
         if (!p.sales && !p.returns) return Promise.reject(new Error('لم يتم اختيار نوع التقرير اذا كان مبيعات او مرتجعات'));
-        if (!p.cash && !p.delivery && !p.credit) return Promise.reject(new Error('لم يتم اختيار نوع المبيعات'));
+        if (!p.cash && !p.delivery && !p.credit && !p.open) return Promise.reject(new Error('لم يتم اختيار نوع المبيعات'));
         if (st.customer && val('rpCust') === st.customer.name) p.customer_id = st.customer.id;
         else if (val('rpCust')) return Promise.reject(new Error('اختار العميل من القايمة (أو امسح الخانة لكل العملاء)'));
         return ui.call('/rpc/report_sales', { method: 'POST', body: { p: p } }).then((r) => ({

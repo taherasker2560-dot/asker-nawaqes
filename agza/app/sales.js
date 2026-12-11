@@ -1171,7 +1171,8 @@
           field('رقم الكارت / العملية', 'data-pref="' + esc(m.code) + '" maxlength="40" dir="ltr"', '') + '</div>').join('') + '</div>' : '') +
       (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge sa-paidf') + shown('الباقى', 'data-rest', 'huge')) +
       acts('Ok (Enter)', '<button type="button" class="it-btn it-soft" data-extra dir="ltr">[F2] Extra</button>' +
-        (pms.length ? '<button type="button" class="it-btn it-soft" data-split>' + splitName + ' <kbd dir="ltr">F3</kbd></button>' : '')));
+        (pms.length ? '<button type="button" class="it-btn it-soft" data-split>' + splitName + ' <kbd dir="ltr">F3</kbd></button>' : '') +
+        (ret ? '' : '<button type="button" class="it-btn it-soft" data-part>جزء من الثمن <kbd dir="ltr">F4</kbd></button>')));
     const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra'), split = p.q('.sa-split');
     // مبالغ الكارت / المحفظة بالقرش (NaN = مكتوب غلط)
     const other = () => pms.reduce((s, m) => { const t = p.q('[data-pm="' + m.code + '"]').value.trim(); return s + (!t ? 0 : isNum(t) ? cents(num(t)) : NaN); }, 0);
@@ -1258,7 +1259,7 @@
       if (paid && !(cashDue === 0 && !paid.value.trim())) {
         if (!isNum(paid.value)) { p.err(/^\d{6,}$/.test(numText(paid.value)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس'); focusSel(paid); return; }
         change = cents(num(paid.value)) - cashDue;
-        if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)'); focusSel(paid); return; }
+        if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)، أو احفظها باسم مع استلام جزء من الثمن (F4)'); focusSel(paid); return; }
       }
       const had = ret ? d.touched() : (bar.picked() || d.touched());
       if (had && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
@@ -1269,12 +1270,29 @@
     p.q('[data-ok]').onclick = ok;
     if (extra) p.q('[data-extra]').onclick = more;
     if (split) p.q('[data-split]').onclick = showSplit;
+    // «حفظ عملية البيع مع استلام جزء من الثمن»: من هنا بالخصم اللي اتعمل والمدفوع اللي اتكتب
+    const toPart = () => {
+      if (ret) return;
+      const v = discNow();
+      if (v == null) { p.err('الخصم أرقام بس'); more(); return; }
+      const er = (bar.picked() || d.touched()) && can('sales_discount') ? discErr(d, v, 'cash') : '';
+      if (er) { p.err(er); more(); return; }
+      if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
+      const had = bar.picked() || d.touched();
+      if (had && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      const typed = typedPaid && isNum(paid.value) ? cents(num(paid.value)) : null;
+      close(p);
+      if (had) { b.disc = v / 100; keep(); render(); }
+      openPartial(typed);
+    };
+    if (!ret) p.q('[data-part]').onclick = toPart;
     p.key = (c, e) => {
       // رقم الكارت / العملية / الكوبون ممكن يبقى فيه حروف: الحروف بتتكتب فيه، مش أزرار الخصم السريع
       const inRef = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-pref]');
       if (bar && !inRef && bar.key(c, e)) return true;
       if (c === 'F2' && extra) { more(); return true; }
       if (c === 'F3' && split) { showSplit(); return true; }
+      if (c === 'F4' && !ret) { toPart(); return true; }
       const a = document.activeElement;
       if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }   // زي شباك الخصم
       if (c !== 'Enter') return false;
@@ -1538,8 +1556,9 @@
       [ret ? 'مرتجع آجل' : 'آجـلة', 'R', openCredit, ['KeyR', 'Digit2', 'Numpad2']],
       ['حفظ للإسترجاع', '3', openHold, ['Digit3', 'Numpad3']],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX', 'Digit4', 'Numpad4']],
+      !ret && ['حفظ مع استلام جزء من الثمن', 'P', () => openPartial(null), ['KeyP', 'Digit6', 'Numpad6']],
       ['رجوع للبيع', 'Esc', () => {}, ['Digit5', 'Numpad5']]
-    ]);
+    ].filter(Boolean));
   }
   // بعد الحفظ أو «حفظ للإسترجاع»: الفاتورة بتطلع من المفتوحة واللي بعدها تبقى الشغّالة
   function dropBill(k, b) {
@@ -1576,6 +1595,45 @@
     p.q('[data-ok]').onclick = ok;
     p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
     focusSel(box);
+  }
+  // «حفظ عملية البيع مع استلام جزء من الثمن» (فارما فلاي frmPosPartialSaveTicket: اسم العملية، الاجمالى، المدفوع، حفظ / خروج): البيعة بتتحفظ
+  // والبضاعة بتطلع، واللي اتدفع بيدخل الدرج، والباقي على اسم العملية لحد «استلام نقدية» من «خيارات ← المبيعات المحفوظة» أو «مبيعات نقدية لم تسدد».
+  // لمستنا: «الباقى» بيتحسب وانت بتكتب، والاسم بالصوت. typed = المدفوع اللي اتكتب في شباك «مبيعات نقدية» (بالقرش) لو جاي منه
+  function openPartial(typed) {
+    const b = bill();
+    if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
+    if (kind !== 'sale' || !allow('sell_cash')) return;
+    const due = grossC(b) - cents(b.disc);
+    const p = popup('partial', 'حفظ عملية البيع مع استلام جزء من الثمن', '<div class="mic-row">' +
+      field('اسم العملية', 'data-n maxlength="80" dir="auto"', b.cust ? b.cust.name : '') + M.mic('.sa-pop[data-name="partial"] input[data-n]', 'قول اسم العملية') + '</div>' +
+      shown('الاجمالى', 'data-v', 'huge') + numField('المدفوع', 'data-paid', typed != null && typed < due ? n2(typed) : '', 'huge') + shown('الباقى', 'data-rest', 'huge') +
+      acts('حفظ (Enter)'));
+    const box = p.q('[data-n]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]');
+    p.q('[data-v]').textContent = n2(due);
+    const calc = () => {
+      const t = paid.value.trim(), v = !t ? 0 : isNum(t) ? cents(num(t)) : null;
+      rest.textContent = v == null ? '—' : n2(due - v);
+      rest.classList.toggle('short', v != null && v >= due);
+      return v;
+    };
+    paid.addEventListener('input', () => { p.err(''); calc(); });
+    box.addEventListener('input', () => p.err(''));
+    const ok = () => {
+      const name = box.value.trim(), v = calc();
+      if (!name) { p.err('اكتب اسم العملية'); focusSel(box); return; }
+      if (v == null) { p.err('اكتب المدفوع أرقام بس'); focusSel(paid); return; }
+      if (v >= due) { p.err('المدفوع هو الإجمالي كله: احفظها مبيعات نقدية (C)'); focusSel(paid); return; }
+      close(p);
+      save({ how: 'partial', paid: v, change: 0, pays: [], name });
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => {
+      if (c !== 'Enter') return false;
+      if (document.activeElement === box && !paid.value.trim()) focusSel(paid); else ok();
+      return true;
+    };
+    calc();
+    focusSel(box.value ? paid : box);
   }
   // «تذاكر مبيعات محفوظة» (شباك فارما فلاي «استرجاع فاتورة مبيعات»: تحميل / الغاء / خروج)
   let heldWait = false;
@@ -1657,6 +1715,7 @@
       ['طباعة آخر عملية بيع', '4', printLast, ['Digit4', 'Numpad4']],
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
+      !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       '-',
       ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded],
@@ -1667,6 +1726,11 @@
     ].filter(Boolean));
   }
 
+  // «المبيعات المحفوظة» (فارما فلاي frmPosPartialSavedTickets): شاشة «مبيعات نقدية لم تسدد» على «جزء من الثمن»، والفواتير المفتوحة بتفضل زي ما هي
+  function openSaved() {
+    window.AgzaScreens.unpaidKind = 'partial';
+    if (!ui.go || !ui.go('unpaid')) { window.AgzaScreens.unpaidKind = ''; flash('«المبيعات المحفوظة» مش متاحة ليك', true); }
+  }
   // «ارسال الاصناف الي حقيبة اللواصق؟؟» زي فارما فلاي (من البيع أو المرتجع): أصناف الفاتورة المفتوحة بصلاحيتها، العلب والأجزاء الفاضلة علبة،
   // وبعدها شباك «طباعة لواصق». من «خيارات ← 6» عشان مايوقفش الكاشير بسؤال بعد كل فاتورة (إمتى فارما فلاي بيسأله مش باين في الـexe)
   function toLabels() {
@@ -1760,6 +1824,7 @@
       if (b.note) body.note = b.note;
       if (b.rx) body.rx = b.rx;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      if (opt.how === 'partial') { body.open_kind = 'partial'; body.open_name = opt.name; }   // الباقي على اسم العملية
       if (opt.override) body.override_limit = true;
     } else {
       path = '/rpc/post_sale_return';
@@ -1768,12 +1833,12 @@
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
       if (b.note) body.note = b.note;
     }
-    if (opt.how === 'cash' && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
+    if ((opt.how === 'cash' || opt.how === 'partial') && b.cust) { b.cust = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
     const rc = { kind: k, how: opt.how, no: '', at: '', seller: (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '' })),
-      cust: opt.how === 'credit' && opt.acct ? opt.acct : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })) };
+      cust: opt.how === 'credit' && opt.acct ? opt.acct : null, pays: (opt.pays || []).map((x) => ({ name: x.name, amount: x.amount })), open_name: opt.name || '' };
     saving = true;
     flash('بيتحفظ…');
     let r = null;
@@ -1799,14 +1864,15 @@
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
-      (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : ''));
+      (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
+      (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
-    rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل: اللي اتدفع دلوقتي
+    rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي
     rc.change = opt.change || 0;
     if (r && r.coupon_left != null) rc.coupon_left = cents(r.coupon_left);
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
     // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
-    if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'cash' ? rinfo.after_cash : rinfo.after_credit)) window.AgzaReceipt.print(rc, rinfo, home);
+    if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
     home();
   }
   // ------------------------------------------------------------------ الإيصال
