@@ -4523,8 +4523,10 @@ select set_config('tst.pms', ph.post_sale(jsonb_build_object('client_uuid', '124
                              jsonb_build_object('item_id', 12403, 'packs', 1), jsonb_build_object('item_id', 12404, 'packs', 1)),
   'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.pmv')::numeric)))) ->> 'sale_id', false);
 select tst.fails($$select * from ph.sale_line_item_costs$$, 'permission denied', 'تكلفة «حساب الارباح» مش مقروءة مباشرة');
-select set_config('tst.pml', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum'))) ::text, false);
-select set_config('tst.pmi', (ph.report_profit(jsonb_build_object('from', current_date, 'to', current_date, 'by', 'item_sum', 'basis', 'item'))) ::text, false);
+-- يوم الصيدلية (القاهرة)، مش current_date بتاع السيرفر: CI بعد 22:00 UTC كان بيدوّر في اليوم اللي فات
+select set_config('tst.pmd', (now() at time zone 'Africa/Cairo')::date::text, false);
+select set_config('tst.pml', (ph.report_profit(jsonb_build_object('from', current_setting('tst.pmd'), 'to', current_setting('tst.pmd'), 'by', 'item_sum'))) ::text, false);
+select set_config('tst.pmi', (ph.report_profit(jsonb_build_object('from', current_setting('tst.pmd'), 'to', current_setting('tst.pmd'), 'by', 'item_sum', 'basis', 'item'))) ::text, false);
 select tst.fails($$select ph.report_profit('{"basis": "card"}')$$, 'أساس التكلفة', 'أساس مش معروف');
 reset role;
 select tst.eq((select string_agg(sl.item_id || ':' || round(c.law_cost * sl.qty_units, 2), ' ' order by sl.item_id)
