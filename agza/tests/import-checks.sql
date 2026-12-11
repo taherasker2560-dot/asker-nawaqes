@@ -42,6 +42,13 @@ select tst.eq((select string_agg(concat_ws(':', i.legacy_no, v.vat_total, v.one_
 select tst.eq((select concat_ws(' / ', total, header_adjust) from ph.purchase_invoices where legacy_no = '505'), '830.00 / -20.00',
               'إجمالي الفاتورة وفرقها زي ما هم (الضريبة جوه الفرق زي فارما فلاي)');
 select tst.eq(ph.import_vat()::text, '{"items": 1, "lines": 1, "types": 2, "one_pct": 1, "invoices": 1}', 'والنقل مرتين مابيكررش');
+select tst.eq(ph.import_purchase_extras()::text, '{"ref2": 1, "patches": 1, "extra_charge": 1, "extra_discount": 1}',
+              'فواتير الشرا: رقم التشغيلة لسطر P4، ورقم المنشأة والخصم والتكاليف لـ P3 (رقم المنشأة الفاضي اتساب)');
+select tst.eq((select string_agg(concat_ws(' / ', pp.patch_no, l.cost_total), ' ') from ph.purchase_line_patch pp join ph.purchase_invoice_lines l on l.id = pp.line_id),
+              'LOT-7 / 850.00', 'رقم التشغيلة على سطره');
+select tst.eq((select string_agg(concat_ws(':', i.legacy_no, x.ref2, x.extra_discount, x.extra_charge), ' ') from ph.purchase_extras x join ph.purchase_invoices i on i.id = x.invoice_id),
+              '504:REF-3:4.00:1.50', 'رقم المنشأة والخصم والتكاليف على فاتورتها');
+select tst.eq(ph.import_purchase_extras()::text, '{"ref2": 1, "patches": 1, "extra_charge": 1, "extra_discount": 1}', 'والنقل مرتين مابيكررش');
 create temp table sci_result as select ph.import_sci_names() as s;
 create temp table cashx_result as select ph.import_cash_extras() as s;
 create temp table flags_result as select ph.import_item_flags() as s;
@@ -265,6 +272,7 @@ select tst.fails($$select ph.import_installments()$$, 'permission denied', 'ول
 select tst.fails($$select ph.import_customer_coverage()$$, 'permission denied', 'ولا نسبة التحمل');
 select tst.fails($$select ph.import_hd_customers()$$, 'permission denied', 'ولا عنوان عملاء التوصيل');
 select tst.fails($$select ph.import_vat()$$, 'permission denied', 'ولا ضريبة القيمة المضافة');
+select tst.fails($$select ph.import_purchase_extras()$$, 'permission denied', 'ولا رقم التشغيلة والمنشأة والخصم والتكاليف');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
 select tst.fails($$select ph.import_item_flags()$$, 'permission denied', 'ولا علامات النواقص');
 select tst.fails($$select ph.import_item_card()$$, 'permission denied', 'ولا خانات كارت الصنف');

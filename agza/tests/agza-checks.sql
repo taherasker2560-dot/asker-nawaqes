@@ -3989,7 +3989,8 @@ select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.save_
                  has_function_privilege('authenticated', 'ph.edit_purchase_core(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.write_purchase_vat(bigint, jsonb, bigint)', 'execute')),
               'f / f / f', 'الحفظ والتعديل من غير الضريبة مش متاحين من البرنامج');
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/save_vat_type'), '{vat}', 'من بند «ضريبة القيمة المضافة»');
-rollback;-- الدفعة 117: «ضريبة القيمة المضافة» على المبيعات زي فارما فلاي: فوق السعر، الإجمالي بالضريبة، المرتجع، «تطبيق الضريبة المضافة على
+rollback;
+-- الدفعة 117: «ضريبة القيمة المضافة» على المبيعات زي فارما فلاي: فوق السعر، الإجمالي بالضريبة، المرتجع، «تطبيق الضريبة المضافة على
 -- هذا الصنف» من البيع، «متابعة المبيعات» و«تقرير المبيعات» و«تقرير ضريبة القيمة المضافة». في transaction بيترجع
 begin;
 update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
@@ -4099,4 +4100,96 @@ select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.pos_i
                  has_function_privilege('authenticated', 'ph.sale_vat_pct(bigint)', 'execute')), 'f / f / f', 'الدوال الأصلية من غير الضريبة مش متاحة من البرنامج');
 select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/item_vat_on', 'rpc/report_vat')),
               'rpc/item_vat_on={sales,returns,items} rpc/report_vat={rep-vat}', 'من البيع والمرتجع والأصناف، والتقرير من بنده');
+rollback;
+-- الدفعة 118: أعمدة فاتورة الشرا زي فارما فلاي: «أجزاء» (الكمية علب + أجزاء بالظبط، والمخزون بالجزء)، «رقم التشغيلة»،
+-- «رقم المنشأة للفاتورة»، «خصم اضافى» و«تكاليف اضافية». في transaction بيترجع
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (11801, 'DEMO PARTS TAB', 3, 30, false), (11802, 'DEMO ONE BOX', 1, 10, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+select tst.eq(concat_ws(' / ', ph.packs_split(2.333333, 3)::text, ph.packs_split(2.5, 3)::text, ph.packs_split(4.00, 1)::text),
+              '{"packs": 2, "units": 1} / {"packs": 2.5, "units": 0} / {"packs": 4.00, "units": 0}', 'الكمية للشاشة: علب + أجزاء لما الكسر أجزاء صحيحة');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- علبتين وجزء (2.333333 علبة) × 30 بخصم 10 = 63، و5 × 10 = 50؛ خصم اضافى 5 وتكاليف 2: الإجمالي 110
+select set_config('tst.pp', ph.save_purchase(jsonb_build_object('client_uuid', '11811811-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-PARTS', 'net_total', 110,
+  'ref2', ' R2-118 ', 'extra_discount', 5, 'extra_charge', 2,
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 11801, 'packs', 2, 'units', 1, 'disc', 10, 'patch', ' L-118 '),
+    jsonb_build_object('item_id', 11802, 'packs', 5))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'lines_total', v ->> 'header_adjust', v ->> 'total', v ->> 'ref2', v ->> 'extra_discount', v ->> 'extra_charge')
+               from (select current_setting('tst.pp')::jsonb as v) x), '113.00 / -3.00 / 110.00 / R2-118 / 5.00 / 2.00',
+              'الحفظ: الأجزاء في التكلفة، والخصم والتكاليف جوه الفرق والإجمالي زي ما اتكتب');
+select set_config('tst.ppid', current_setting('tst.pp')::jsonb ->> 'purchase_id', false);
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '11811811-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+               'supplier_doc_no', 'T-PARTS', 'lines', '[]'::jsonb)) ->> 'ref2'), 'R2-118', 'نفس الفاتورة مرتين: رقم المنشأة زي ما هو');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000011", "supplier_id": %s, "supplier_doc_no": "T-P11",
+                 "lines": [{"item_id": 11802, "packs": 1, "units": 1}]}')$$, current_setting('tst.sup')), 'جزء واحد', 'الأجزاء لصنف علبته جزء واحد: لأ');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000012", "supplier_id": %s, "supplier_doc_no": "T-P12",
+                 "lines": [{"item_id": 11801, "packs": 1.5, "units": 1}]}')$$, current_setting('tst.sup')), 'علب صحيحة', 'الكمية مع الأجزاء علب صحيحة');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000013", "supplier_id": %s, "supplier_doc_no": "T-P13",
+                 "lines": [{"item_id": 11801, "packs": 1, "units": 1.5}]}')$$, current_setting('tst.sup')), 'عدد صحيح', 'الأجزاء عدد صحيح');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000014", "supplier_id": %s, "supplier_doc_no": "T-P14",
+                 "lines": [{"item_id": 11801, "packs": 1.333, "units": 0}]}')$$, current_setting('tst.sup')), 'كمية غلط', 'من غير أجزاء: الكمية لحد رقمين زي الأول');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000015", "supplier_id": %s, "supplier_doc_no": "T-P15",
+                 "lines": [{"item_id": 11801, "packs": 1, "patch": "12345678901234567890123456"}]}')$$, current_setting('tst.sup')), 'أقصاه 25 حرف', 'رقم التشغيلة لحد 25 حرف (زي فارما فلاي)');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000016", "supplier_id": %s, "supplier_doc_no": "T-P16",
+                 "ref2": "%s", "lines": [{"item_id": 11801, "packs": 1}]}')$$, current_setting('tst.sup'), repeat('x', 101)), 'أقصاه 100 حرف', 'رقم المنشأة لحد 100 حرف');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11811811-0000-0000-0000-000000000017", "supplier_id": %s, "supplier_doc_no": "T-P17",
+                 "extra_discount": -1, "lines": [{"item_id": 11801, "packs": 1}]}')$$, current_setting('tst.sup')), 'بالسالب', 'الخصم الإضافي مايبقاش بالسالب');
+select tst.eq((select concat_ws(' / ', v ->> 'ref2', v ->> 'extra_discount', v ->> 'extra_charge',
+                 (select string_agg(concat_ws(':', x ->> 'packs', x ->> 'units', coalesce(x ->> 'patch', '-'), x ->> 'parts'), ',' order by o)
+                  from jsonb_array_elements(v -> 'lines') with ordinality as t(x, o)))
+               from (select ph.purchase_view('purchase', current_setting('tst.ppid')::bigint) as v) y), 'R2-118 / 5.00 / 2.00 / 2:1:L-118:3,5.00:0:-:1',
+              'الفاتورة في «بحث»: علب + أجزاء ورقم التشغيلة، والمنشأة والخصم والتكاليف');
+select tst.eq((select concat_ws(' / ', v ->> 'ref2', v ->> 'extra_charge', v #>> '{lines,0,packs}', v #>> '{lines,0,units}', v #>> '{lines,0,patch}', v #>> '{lines,1,packs}')
+               from (select ph.purchase_edit_load(current_setting('tst.ppid')::bigint) as v) y), 'R2-118 / 2.00 / 2 / 1 / L-118 / 5.00',
+              'التعديل بينزّل الأجزاء ورقم التشغيلة والإضافات');
+reset role;
+select tst.eq((select concat_ws(' / ', l.packs, (select sum(m.qty_units) from ph.stock_moves m where m.doc_type = 'purchase' and m.doc_id = l.invoice_id and m.item_id = l.item_id))
+               from ph.purchase_invoice_lines l where l.invoice_id = current_setting('tst.ppid')::bigint and l.item_id = 11801), '2.333333 / 7.00',
+              'الكمية بالظبط، والمخزون دخل 7 أجزاء (مش 6.99)');
+select set_config('tst.pl1', (select min(id) from ph.purchase_invoice_lines where invoice_id = current_setting('tst.ppid')::bigint)::text, false);
+select set_config('tst.pl2', (select max(id) from ph.purchase_invoice_lines where invoice_id = current_setting('tst.ppid')::bigint)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- رقم التشغيلة والمنشأة بس اتغيّروا: الفاتورة زي ما هي، والتغيير في السجل
+select set_config('tst.pe', ph.edit_purchase(jsonb_build_object('client_uuid', '11811811-0000-0000-0000-000000000002',
+  'purchase_id', current_setting('tst.ppid')::bigint, 'supplier_doc_no', 'T-PARTS', 'net_total', 110, 'ref2', 'R2-118B', 'extra_discount', 5, 'extra_charge', 2,
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.pl1')::bigint, 'item_id', 11801, 'packs', 2, 'units', 1, 'disc', 10, 'price', 30, 'patch', 'L-118B'),
+    jsonb_build_object('line_id', current_setting('tst.pl2')::bigint, 'item_id', 11802, 'packs', 5, 'price', 10))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'unchanged', v ->> 'changes', v ->> 'total', v ->> 'ref2') from (select current_setting('tst.pe')::jsonb as v) x),
+              'false / 1 / 110.00 / R2-118B', 'رقم التشغيلة والمنشأة لوحدهم: بيتكتبوا والإجمالي زي ما هو');
+select tst.eq((ph.edit_purchase(jsonb_build_object('client_uuid', '11811811-0000-0000-0000-000000000002', 'purchase_id', current_setting('tst.ppid')::bigint)) ->> 'repeat'),
+              'true', 'نفس التعديل مرتين مايتكتبش تاني');
+-- الأجزاء بس (جزئين = 0.666667 علبة، 18) والتكاليف اتشالت: الإجمالي 63، والمخزون بيطلع 5 أجزاء
+select set_config('tst.pe2', ph.edit_purchase(jsonb_build_object('client_uuid', '11811811-0000-0000-0000-000000000003',
+  'purchase_id', current_setting('tst.ppid')::bigint, 'supplier_doc_no', 'T-PARTS', 'net_total', 63, 'extra_charge', 0,
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.pl1')::bigint, 'item_id', 11801, 'packs', 0, 'units', 2, 'disc', 10, 'price', 30, 'patch', 'L-118B'),
+    jsonb_build_object('line_id', current_setting('tst.pl2')::bigint, 'item_id', 11802, 'packs', 5, 'price', 10))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'lines_total', v ->> 'total', v ->> 'changes', v ->> 'extra_discount', v ->> 'extra_charge') from (select current_setting('tst.pe2')::jsonb as v) x),
+              '68.00 / 63.00 / 3 / 5.00 / 0.00', 'تعديل الأجزاء والتكاليف مع بعض: الفاتورة اتعدلت والتكاليف في سطر سجل لوحدها');
+reset role;
+select tst.eq((select concat_ws(' / ', l.packs, (select sum(m.qty_units) from ph.stock_moves m where m.doc_type = 'purchase' and m.doc_id = l.invoice_id and m.item_id = l.item_id),
+                 (select b.discount_pct from ph.v_item_buys b where b.item_id = 11801))
+               from ph.purchase_invoice_lines l where l.invoice_id = current_setting('tst.ppid')::bigint and l.item_id = 11801), '0.666667 / 2.00 / 10.00',
+              'بعد التعديل: جزئين في المخزون، والخصم الفعلي (الفيو) زي ما هو');
+select tst.eq((select string_agg(e.changes #>> '{0,kind}', ',' order by e.id) from ph.purchase_edits e where e.purchase_id = current_setting('tst.ppid')::bigint),
+              'extras,edit,extras', 'سجل التعديل: الإضافات لوحدها، وبعدين الأجزاء ومعاها التكاليف');
+select tst.eq((select concat_ws(' / ', coalesce(x.ref2, '-'), x.extra_discount, x.extra_charge, (select string_agg(pp.patch_no, ',') from ph.purchase_line_patch pp
+                 join ph.purchase_invoice_lines l on l.id = pp.line_id where l.invoice_id = x.invoice_id))
+               from ph.purchase_extras x where x.invoice_id = current_setting('tst.ppid')::bigint), 'R2-118B / 5.00 / 0.00 / L-118B', 'المنشأة والخصم ورقم التشغيلة بعد التعديل');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',') from ph.health_check() where check_name = 'حساب فواتير الشرا مظبوط' and ok), 'حساب فواتير الشرا مظبوط',
+              'فحص الدفتر: الإجمالي = السطور + الفرق زي الأول');
+select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.write_purchase_extras(bigint, jsonb, bigint)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.purchase_extras_state(bigint)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.save_purchase_core(jsonb)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.edit_purchase(jsonb)', 'execute')), 'f / f / f / t', 'الكتابة جوه الحفظ والتعديل بس');
+select tst.eq(concat_ws(' / ', (select format_type(atttypid, atttypmod) from pg_attribute where attrelid = 'ph.purchase_invoice_lines'::regclass and attname = 'packs'),
+                 (select count(*) from pg_trigger where tgname = 'purchase_invoice_lines_packs')), 'numeric / 1', 'الكمية لحد 6 أرقام، والعلب برقمين زي الأول (التريجر)');
 rollback;

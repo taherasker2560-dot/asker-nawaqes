@@ -150,6 +150,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
   $vat = "$(Invoke-Sql $Next "select ph.import_vat()")" | ConvertFrom-Json
+  $pextra = "$(Invoke-Sql $Next "select ph.import_purchase_extras()")" | ConvertFrom-Json
   # «محاولة تعديل الأرصدة السالبة آليا»: فارما فلاي بيعملها وهو بيقفل (NegativeItemsAdjustmentOnExit)، والنسخة بتتاخد قبل القفل،
   # فتواريخ الصلاحية اللي رصيدها سالب من بيع آخر يوم بتتظبط هنا بنفس قاعدته (بعد المطابقة، وإجمالي الصنف مابيتغيرش)
   $neg = "$(Invoke-Sql $Next "select ph.fix_negative_expiry_run(null, least(now(), timestamp '$dataAt' + interval '1 hour'), 'pharmafly')")" | ConvertFrom-Json
@@ -175,6 +176,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)
   Log ('ضريبة القيمة المضافة: {0} نوع، {1} صنف عليه ضريبة، {2} سطر شرا و{3} فاتورة عليها ضريبة، {4} عليها «1% ضريبة»' -f $vat.types, $vat.items, $vat.lines, $vat.invoices, $vat.one_pct)
+  Log ('فواتير الشرا: {0} سطر عليه «رقم التشغيلة»، {1} فاتورة عليها «رقم المنشأة»، {2} عليها «خصم اضافى» و{3} «تكاليف اضافية»' -f $pextra.patches, $pextra.ref2, $pextra.extra_discount, $pextra.extra_charge)
   Log ('الأرصدة السالبة: {0} تاريخ صلاحية رصيده سالب، {1} اتظبط زي فارما فلاي عند الخروج' -f $neg.negative, $neg.fixed)
 
   # 6) المقارنة بفارما فلاي (قبل ما pf_raw تتمسح) + تقرير

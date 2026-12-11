@@ -585,6 +585,12 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .pu-in { width: 100%; min-width: 0; padding: 6px 6px; border: 1.5px solid var(--accent); border-radius: 8px; font: inherit; text-align: center; background: #fff; }
 .pu-in:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .pu-in:disabled { border-color: var(--line); background: #f4f7f9; color: var(--muted); }
+/* (2026-12-11) «رقم التشغيلة» حروف وأرقام في نص الخانة، و«الربحية» للسطر في المربع (بالسالب بلون التحذير)، و«خصم اضافى» / «تكاليف اضافية» في «انهاء» */
+.pu-in[data-s="lot"] { text-align: start; }
+.sa-facts .pu-prof b { color: var(--accent-ink); }
+.sa-facts .pu-prof.neg b { color: var(--bad); }
+.pu-xtra { margin-top: 6px; }
+.pu-xtra .sa-f input { font-size: 15px; }
 .sa-rows tr.back td { background: #f6f8f9; color: var(--muted); }
 .sa-rows tr.back td[data-c="name"] span { text-decoration: line-through; }
 .pu-back, .pu-new { color: var(--accent-ink) !important; font-weight: 700; }
