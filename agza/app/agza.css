@@ -2158,3 +2158,9 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .sa-docsum span { font-weight: 700; color: var(--muted); }
 .sa-docsum b { font-size: 22px; color: var(--accent-ink); }
 .sa-docsum small { color: var(--muted); }
+/* الموبايل: الفاتورة من غير الكود والسعر والصلاحية، عشان خانة «مرتجع» تبان من غير سكرول */
+@media (max-width: 600px) {
+  .sa-doc th:nth-child(1), .sa-doc td:nth-child(1), .sa-doc th:nth-child(4), .sa-doc td:nth-child(4), .sa-doc th:nth-child(6), .sa-doc td:nth-child(6) { display: none; }
+  .sa-doc td.sa-back input { display: block; width: 56px; }
+  .sa-doc td.sa-back input + input { margin: 4px 0 0; }
+}

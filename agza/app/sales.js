@@ -2267,6 +2267,8 @@
     const pk = Math.floor(x / n + 1e-9), rest = Math.round((x - pk * n) * 100) / 100;
     return rest ? (pk ? pk + ' و' : '') + rest + ' ' + (unit || 'جزء') : String(pk);
   };
+  // التاريخ والكود الإنجليزي جوه جملة عربي: معزولين عشان مايتقلبوش (15-11-2026)
+  const ltrBits = (s) => esc(s).replace(/(\d{4}-\d{2}-\d{2}|[A-Za-z]+-\d{4}-\d+)/g, '<bdi dir="ltr">$1</bdi>');
   let findLast = { q: '', day: '', item: '' }, findBusy = false, docBusy = false;
   function openFind() {
     const s = (ui && ui.session) || {};
@@ -2298,13 +2300,13 @@
   function openFound(rows, what) {
     let at = 0;
     const p = popup('found', 'نتيجة البحث عن مستند', (rows.length ?
-      '<p class="ag-muted sa-fwhat">' + (rows.length >= 300 ? 'أول 300 فاتورة' : rows.length === 1 ? 'فاتورة واحدة' : rows.length + ' فاتورة') + ' · ' + esc(what) + '</p>' +
+      '<p class="ag-muted sa-fwhat">' + (rows.length >= 300 ? 'أول 300 فاتورة' : rows.length === 1 ? 'فاتورة واحدة' : rows.length + ' فاتورة') + ' · ' + ltrBits(what) + '</p>' +
       '<div class="sa-list sa-found"><table><thead><tr><th>كود البيع</th><th>اليوم</th><th>الوقت</th><th>العميل</th><th>الأصناف</th><th>الإجمالي</th><th>رجع منها</th></tr></thead><tbody>' +
       rows.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.no) + (r.pf ? '<small>فارما فلاي</small>' : '') + '</td><td dir="ltr">' + esc(r.day) + '</td><td dir="ltr">' + esc(r.time) +
         '</td><td dir="auto">' + esc(r.customer || (r.credit ? 'آجل' : 'نقدي')) + '</td><td dir="ltr">' + esc(r.lines) + '<small>' + esc(r.items || '') + '</small></td><td dir="ltr">' + n2(cents(r.total)) +
         '</td><td dir="ltr">' + (Number(r.returned) ? n2(cents(r.returned)) : '') + '</td></tr>').join('') + '</tbody></table></div>' +
       '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-load>تحميل (Enter)</button>'
-      : '<p class="sa-qtext">مفيش فاتورة بيع: ' + esc(what) + '</p><div class="sa-acts">') +
+      : '<p class="sa-qtext">مفيش فاتورة بيع: ' + ltrBits(what) + '</p><div class="sa-acts">') +
       '<button type="button" class="it-btn it-soft" data-again>بحث تاني</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const trs = p.w.querySelectorAll('tbody tr');
     const mark = () => Array.prototype.forEach.call(trs, (tr, i) => { tr.classList.toggle('on', i === at); if (i === at && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' }); });
@@ -2349,7 +2351,7 @@
       '<div class="sa-dochd"><span dir="ltr">' + esc(d.day) + ' ' + esc(d.time) + '</span><span>' + esc(d.customer ? (Number(d.on_credit) > 0 ? 'آجل: ' : 'عميل: ') + d.customer : 'نقدي') + '</span>' +
         (d.by ? '<span>البائع: ' + esc(d.by) + '</span>' : '') + '<span>الإجمالي <b dir="ltr">' + n2(cents(d.total)) + '</b>' + (Number(d.discount) ? ' · خصم <b dir="ltr">' + n2(cents(d.discount)) + '</b>' : '') +
         (Number(d.vat) ? ' · ضريبة <b dir="ltr">' + n2(cents(d.vat)) + '</b>' : '') + '</span></div>' +
-      ((d.returns || []).length ? '<p class="ag-muted sa-docret">رجع منها قبل كده: ' + d.returns.map((r) => '<bdi dir="ltr">' + esc(r.no) + '</bdi> (' + esc(r.day) + ') بـ ' + n2(cents(r.total))).join(' · ') + '</p>' : '') +
+      ((d.returns || []).length ? '<p class="ag-muted sa-docret">رجع منها قبل كده: ' + d.returns.map((r) => '<bdi dir="ltr">' + esc(r.no) + '</bdi> (<bdi dir="ltr">' + esc(r.day) + '</bdi>) بـ ' + n2(cents(r.total))).join(' · ') + '</p>' : '') +
       (d.note ? '<p class="ag-muted sa-docret">' + esc(d.note) + '</p>' : '') +
       '<div class="sa-list sa-doc"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>سعر البيع</th><th>المجموع</th><th>الصلاحية</th><th>رجع</th><th>مرتجع</th></tr></thead><tbody>' +
       L.map((l, i) => '<tr data-k="' + i + '"' + (l.left > 0 ? '' : ' class="none"') + '><td dir="ltr">' + esc(l.item_id) + '</td><td dir="ltr">' + esc(l.name) + '</td><td dir="ltr">' + esc(qtyOf(l.qty_units, l.parts, l.unit)) +

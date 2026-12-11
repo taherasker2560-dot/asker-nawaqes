@@ -176,7 +176,8 @@ function fakeBooks(){
     assert.equal(await page.inputValue(IL+' [data-f="amount"]'),'75.00');
     await page.fill(IL+' [data-f="amount"]','80');await page.keyboard.press('F10');await page.waitForSelector(IL,{state:'detached'});
     assert.deepEqual(db.saves.at(-1),{due_on:addMonths(addMonths(TODAY,1),1),amount:80,id:2,collected:false});
-    assert.match((await rows(page))[1],/80\.00/);
+    // الجدول بيترسم تاني بعد الحفظ: استنى السطر (على CI البطيء الحفظ بيرجع قبل الرسم)
+    await page.waitForFunction(s=>{const r=document.querySelectorAll(s)[1];return !!r&&/80\.00/.test(r.textContent)},SL+' .cd-schrows tr[data-i]');
     await page.keyboard.press('Escape');await page.waitForSelector(SL,{state:'detached'});
 
     // 7) «اقساط مستحقة على العملاء» من «خيارات عميل» (العميل ده بس) وبتاريخ

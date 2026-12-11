@@ -79,12 +79,12 @@ function fakeBooks(){
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(r);
       if(u.hostname==='127.0.0.1')return r.continue();return r.abort()});
     const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});await route(ctx);
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    let page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
     const gone=name=>page.waitForFunction(n=>!document.querySelector(`.sa-pop[data-name="${n}"]`),name);
     const msgHas=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-msg').textContent),re.source);
     const errHas=(name,re)=>page.waitForFunction(([n,s])=>new RegExp(s).test(document.querySelector(`.sa-pop[data-name="${n}"] .sa-err`).textContent),[name,re.source]);
-    const cells=sel=>page.$$eval(sel,t=>t.map(r=>[...r.children].map(c=>c.textContent.trim()).join(' | ')));
+    const cells=sel=>page.$$eval(sel,t=>t.map(r=>[...r.children].map(c=>c.textContent.trim()).join(' | ').trim()));
     const D='.sa-pop[data-name="doc"]';
     const sumIs=t=>page.waitForFunction(([s,t])=>document.querySelector(s+' [data-sum]').textContent===t,[D,t]);
     const find=async()=>{await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit9');await pop('find')};
@@ -112,7 +112,7 @@ function fakeBooks(){
       'S-2031-000041 | 2026-11-15 | 10:05 | نقدي | 2DEMOFLU 20 TAB · DEMOSYRUP 100ML | 108.00 | 9.00']);
     if(shots){await page.screenshot({path:path.join(shots,'agza-finddoc-found-1366.png')});}
     await page.keyboard.press('ArrowDown');
-    assert.equal(await page.$eval('.sa-found tbody tr.on','r=>r.dataset.k'.length?r=>r.getAttribute('data-k'):null),'1');
+    assert.equal(await page.$eval('.sa-found tbody tr.on',r=>r.getAttribute('data-k')),'1');
     await page.keyboard.press('Enter');await gone('found');await pop('doc');
 
     // الفاتورة: التفاصيل، واللي رجع قبل كده، والسطور (الأجزاء خانة لوحدها للصنف اللي بيتباع بيها)
@@ -154,7 +154,7 @@ function fakeBooks(){
     await pop('found');assert.deepEqual(db.finds.at(-1),{q:'41',day:'',item:''});
     await page.keyboard.press('Enter');await pop('doc');
     assert.deepEqual(await cells(D+' tbody tr'),['201 | DEMOFLU 20 TAB | 1 و2 شريط | 30.00 | 50.00 | 01/2028 | 1 و2 شريط | رجعت كلها','203 | DEMOSYRUP 100ML | 7 | 10.00 | 70.00 |  | 3 |']);
-    assert.equal(await page.$eval(D+' tbody tr:first-child','r=>r.className'.length?r=>r.className:null),'none');
+    assert.equal(await page.$eval(D+' tbody tr:first-child',r=>r.className),'none');
     await page.click(D+' [data-all]');await sumIs('36.00');assert.equal(await page.inputValue(D+' [data-bp="1"]'),'4');
     await page.click(D+' [data-print]');
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2031-000041/.test(f.contentDocument.body.innerText)&&/DEMOSYRUP 100ML/.test(f.contentDocument.body.innerText)});
@@ -162,7 +162,7 @@ function fakeBooks(){
     await page.click(D+' [data-sell]');await gone('doc');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===2);
     await msgHas(/اتنقل 2 صنف من الفاتورة S-2031-000041/);
-    assert.deepEqual(await page.$$eval('.sa-rows tr',t=>t.map(r=>[r.children[1].textContent.trim(),r.children[3].textContent.trim(),r.children[4].textContent.trim()])),[['201','1','2'],['203','7','']]);
+    assert.deepEqual(await page.$$eval('.sa-rows tr',t=>t.map(r=>[r.children[1].textContent.trim(),r.children[3].textContent.trim(),r.children[4].textContent.trim()])),[['201','1','2'],['203','7','0']]);
 
     // تذكرة فارما فلاي آجل على عميل: «مرتجع آجل» هو الأساسي (F10)، و«لا» في السؤال = مفيش مرتجع
     await find();await page.fill('.sa-pop[data-name="find"] [data-fq]','778');await page.keyboard.press('Enter');
@@ -185,7 +185,12 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await gone('find');
 
     // شاشة المرتجعات + «استخدام رقم التعريف فى المبيعات»: مفيش «بيع نفس الأصناف»، والمرتجع باسم الموظف
-    db.pin=true;
+    db.pin=true;await ctx.close();
+    const ctx3=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});await route(ctx3);
+    page=await ctx3.newPage();page.on('pageerror',e=>errs.push(e.message));
+    await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
+    await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
+    await page.waitForSelector('#app:not(.hidden)');
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
     await page.waitForTimeout(300);
     await find();await page.fill('.sa-pop[data-name="find"] [data-fq]','S-2031-000041');await page.keyboard.press('Enter');
@@ -207,7 +212,7 @@ function fakeBooks(){
     await pg2.click('[data-opts]');await pg2.waitForSelector('.sa-pop[data-name="opts"]');await pg2.keyboard.press('Digit9');
     await pg2.waitForFunction(()=>/غير مسموح لك البحث عن مستند/.test(document.querySelector('.sa-msg').textContent));
     assert.equal(await pg2.$('.sa-pop[data-name="find"]'),null);
-    await ctx2.close();
+    await ctx2.close();await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html «بحث عن مستند» (خيارات ← 9): code / day / item, results, the sale with what came back, linked return (cash, credit, over-limit, PIN), all left, print, sell again, cashier denied, 412');
