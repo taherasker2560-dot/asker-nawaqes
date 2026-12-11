@@ -221,7 +221,9 @@
       buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
       buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '',
       // تاب «أخرى»: «ملاحظات» (xMemo)، و«حساب الارباح» (فاضي = آخر فاتورة شرا: قانون التكلفة)
-      notes: r.notes || '', profit_method: r.profit_method || '', profit_value: r.profit_value == null ? '' : String(Number(r.profit_value)) };
+      notes: r.notes || '', profit_method: r.profit_method || '', profit_value: r.profit_value == null ? '' : String(Number(r.profit_value)),
+      // «صنف له رقم متسلسل» و«صنف له ضمان» ومعلوماته
+      has_serial: !!r.has_serial, has_guaranty: !!r.has_guaranty, guaranty_info: r.guaranty_info || '' };
   }
   // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
   function cardCost(price, d, e, t) {
@@ -468,8 +470,8 @@
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
         '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
-        profitBox(f) +
-        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">مبيعات الجملة والأرقام المتسلسلة: لسه.</p></div>' +
+        profitBox(f) + serialBox(f) +
+        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">مبيعات الجملة: مع عملاء الجملة.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -487,6 +489,54 @@
       '<label class="it-f"><span id="itProfitUnit">' + profitUnit(f.profit_method) + '</span><input class="it-num" data-f="profit_value" inputmode="decimal" dir="ltr" placeholder="0" value="' +
         esc(on ? f.profit_value : '') + '"' + (on ? '' : ' disabled') + ' autocomplete="off"></label></div>' +
       '<p class="ag-muted it-note">التقارير و«ارباح الفاتورة» بيفتحوا على آخر فاتورة شرا (قانون التكلفة)، والطريقة دي بتتحسب لما تختار «حساب الارباح في كارت الصنف».</p></div>';
+  }
+  // «صنف له رقم متسلسل» و«ارقام متسلسلة» و«صنف له ضمان» زي فارما فلاي: البيع بيسأل عن الرقم، والضمان بيطلع على الإيصال
+  function snChk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
+  function serialBox(f) {
+    return '<div class="it-serials"><div class="it-ofhead"><b>ارقام متسلسلة والضمان</b></div><div class="it-row">' +
+      snChk('has_serial', 'صنف له رقم متسلسل (البيع بيسأل عنه)', f.has_serial) + snChk('has_guaranty', 'صنف له ضمان', f.has_guaranty) + '</div>' +
+      '<label class="it-f it-notes">معلومات الضمان (بتطلع على الإيصال)<textarea data-f="guaranty_info" maxlength="500" rows="2" dir="auto"' + (f.has_guaranty ? '' : ' disabled') + '>' +
+        esc(f.guaranty_info) + '</textarea></label><div id="itSerials"></div></div>';
+  }
+  function loadSerials() {
+    var c = st.card, box = c && c.wrap.querySelector('#itSerials');
+    if (!box) return;
+    if (!c.id) { box.innerHTML = '<p class="ag-muted">احفظ الصنف الأول (F10) وبعدين ضيف أرقامه</p>'; return; }
+    var edit = canEdit();
+    var head = '<div class="it-row it-snadd"><label class="it-f">الرقم المتسلسل الجديد<input data-sn-new maxlength="25" dir="ltr" autocomplete="off"' + (edit ? '' : ' disabled') + '></label>' +
+      '<button type="button" class="it-btn it-soft" data-c="snadd"' + (edit ? '' : ' disabled') + '>إضافة رقم</button></div>';
+    if (!box.querySelector('table')) box.innerHTML = head + '<p class="ag-muted">بيحمّل…</p>';
+    ui.call('/item_serials?item_id=eq.' + Number(c.id) + '&select=id,serial,sold,customers(name)&order=sold.asc,id.asc&limit=1000').then(function (rows) {
+      if (st.card !== c) return;
+      c.serials = rows || [];
+      var sold = c.serials.filter(function (x) { return x.sold; }).length;
+      box.innerHTML = head + (c.serials.length ? '<p class="ag-muted it-sncount">' + c.serials.length + ' رقم · ' + sold + ' مباع</p><div class="it-ofgrid"><table class="ag-table"><thead><tr><th>الرقم المتسلسل</th><th>الحالة</th><th>العميل</th><th></th></tr></thead><tbody>' +
+        c.serials.map(function (x, i) {
+          return '<tr><td dir="ltr">' + esc(x.serial) + '</td><td>' + (x.sold ? 'مباع' : 'موجود') + '</td><td dir="auto">' + esc((x.customers && x.customers.name) || '') + '</td>' +
+            '<td>' + (!x.sold && edit ? '<button type="button" class="ag-close" data-sn-del="' + i + '" aria-label="حذف الرقم">×</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش أرقام للصنف ده. الرقم اللي يتكتب في البيع بيتسجل هنا لوحده.</p>');
+    }).catch(function (e) { if (st.card === c) box.innerHTML = head + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
+  }
+  // «ادخل الرقم المتسلسل الجديد»
+  function snAdd() {
+    var c = st.card, inp = c && c.wrap.querySelector('[data-sn-new]');
+    if (!inp || !c.id) return;
+    var v = inp.value.trim();
+    if (!v) { cmsg('اكتب الرقم المتسلسل', true); inp.focus(); return; }
+    ui.call('/rpc/item_serial_add', { method: 'POST', body: { p_item: Number(c.id), p_serial: v } }).then(function () {
+      if (st.card !== c) return;
+      cmsg('الرقم ' + v + ' اتضاف'); loadSerials();
+      setTimeout(function () { var x = c.wrap.querySelector('[data-sn-new]'); if (x) x.focus(); }, 0);
+    }).catch(function (e) { if (st.card === c) { cmsg(err(e), true); inp.focus(); inp.select(); } });
+  }
+  function snDel(i) {
+    var c = st.card, x = c && (c.serials || [])[i];
+    if (!x) return;
+    askCard('متأكد من حذف الرقم المتسلسل؟ (' + x.serial + ')', function () {
+      ui.call('/rpc/item_serial_delete', { method: 'POST', body: { p_id: Number(x.id) } }).then(function () {
+        if (st.card === c) { cmsg('الرقم ' + x.serial + ' اتحذف'); loadSerials(); }
+      }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+    });
   }
   function readForm() {
     var w = st.card.wrap, f = {};
@@ -542,7 +592,8 @@
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax),
       notes: String(f.notes || '').trim().slice(0, 4000) || null,
       profit_method: f.profit_method || null,
-      profit_value: f.profit_method === 'fixed' || f.profit_method === 'pct' ? Math.round((parseNum(f.profit_value) || 0) * 100) / 100 : null };
+      profit_value: f.profit_method === 'fixed' || f.profit_method === 'pct' ? Math.round((parseNum(f.profit_value) || 0) * 100) / 100 : null,
+      has_serial: !!f.has_serial, has_guaranty: !!f.has_guaranty, guaranty_info: String(f.guaranty_info || '').trim().slice(0, 500) || null };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
   function showCosts() {
@@ -769,7 +820,7 @@
     var c = st.card; c.tab = i;
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-tab'), function (b, k) { b.classList.toggle('on', k === i); });
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-pane'), function (p, k) { p.hidden = k !== i; });
-    if (i === 4) { loadPics(); loadOffers(); }
+    if (i === 4) { loadPics(); loadOffers(); loadSerials(); }
   }
   // ------------------------------------------------------------------ عروض الصنف (تاب «أخرى») زي فارما فلاي
   // القايمة: العروض اللي عليها الصنف (نسبة الخصم، من، الى، الحالة، «المستخدم:»)، و«عروض خصم سعر» (ItemsPriceDiscount) = عرض بصنف واحد بنسبة
@@ -1112,7 +1163,7 @@
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
       buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes,
-      profit_method: n.profit_method, profit_value: n.profit_value });
+      profit_method: n.profit_method, profit_value: n.profit_value, has_serial: n.has_serial, has_guaranty: n.has_guaranty, guaranty_info: n.guaranty_info });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -1359,6 +1410,7 @@
     if (!st.card || !st.card.form) return;
     var t = e.target.closest('[data-tab]'); if (t) { showTab(Number(t.getAttribute('data-tab'))); return; }
     var od = e.target.closest('[data-ofdrop]'); if (od) { dropOffer(Number(od.getAttribute('data-ofdrop'))); return; }
+    var sd = e.target.closest('[data-sn-del]'); if (sd) { snDel(Number(sd.getAttribute('data-sn-del'))); return; }
     var pd = e.target.closest('[data-pic-del]'); if (pd) { delPic(Number(pd.getAttribute('data-pic-del'))); return; }
     var pm = e.target.closest('[data-pic-main]'); if (pm) { mainPic(Number(pm.getAttribute('data-pic-main'))); return; }
     var pv = e.target.closest('[data-pic-view]'); if (pv) { if (M.view) M.view(pv.getAttribute('src')); return; }
@@ -1378,6 +1430,7 @@
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
     else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
     else if (k === 'picadd') { var fi = st.card.wrap.querySelector('[data-pic-file]'); if (fi) fi.click(); }
+    else if (k === 'snadd') snAdd();
     else if (k === 'partadd') partAdd(); else if (k === 'partdel') partDel(); else if (k === 'partload') partLoad();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
@@ -1396,6 +1449,7 @@
       c.wrap.querySelector('#itProfitUnit').textContent = profitUnit(t.value); pv.disabled = !use; cmsg('');
       if (!use) pv.value = ''; else { pv.focus(); pv.select(); }
     }
+    if (k === 'has_guaranty') { var gt = c.wrap.querySelector('[data-f="guaranty_info"]'); gt.disabled = !t.checked; if (t.checked) gt.focus(); }
     // «تطبيق تاريخ للصلاحية» زي فارما فلاي: الشيل بسؤال، والتعليم على صنف له رصيد بيقول يتجرد بتواريخه
     if (k === 'has_expiry') {
       if (!t.checked) { t.checked = true; askCard('متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف', function () { t.checked = false; cmsg(''); }); }
@@ -1444,6 +1498,7 @@
     u.win().addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('it-num')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
     u.win().addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }
+      else if (e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-sn-new')) { e.preventDefault(); e.stopPropagation(); snAdd(); }
     });
     var q = b.querySelector('#itQ'); q.focus();
     q.addEventListener('change', function (e) { if (!e.isTrusted) search(); });   // خلص كلامه في المايك: البحث يبدأ لوحده

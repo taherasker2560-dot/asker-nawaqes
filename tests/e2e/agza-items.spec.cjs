@@ -29,7 +29,8 @@ function fakeBooks(){
     sci:[{id:1001,name:'Paracetamol'},{id:1002,name:'Pseudoephedrine'},{id:1003,name:'Chlorpheniramine'}],itemSci:[{sci_id:1001,item_id:101,concentration:500}],sciCalls:[],
     prices:[],writes:[],calls:[],nextId:1000000,
     offers:[{id:7,name:'عرض تجربة',pct:5,from:'2026-12-01T00:00',to:'2026-12-31T23:59',state:'running',user:'م. طاهر',ids:[101,102]}],offerSaves:[],offerDrops:[],
-    pics:[],picAdds:[],picMains:[],picDels:[]};
+    pics:[],picAdds:[],picMains:[],picDels:[],
+      sns:[{id:801,item_id:101,serial:'DEMO-SN-OLD',sold:true,customers:{name:'عميل تجربة'}}],snAdds:[],snDels:[]};
   const listRow=i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.public_price,pack_parts:i.pack_parts,onhand_units:i.onhand_units,
     category:(db.cats.find(c=>c.id===i.category_id)||{}).name_ar||null,active:i.active});
   function idsOf(v){const m=/^in\.\((.*)\)$/.exec(v||'');return m?m[1].split(',').map(Number):null}
@@ -119,6 +120,11 @@ function fakeBooks(){
     if(p==='/rpc/item_offers')return json(200,db.offers.filter(o=>o.ids.includes(body.p_item)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,state:o.state,user:o.user,items:o.ids.length})));
     if(p==='/rpc/item_offer_drop'){db.offerDrops.push(body.p);const o=db.offers.find(x=>x.id===body.p.offer_id),one=o.ids.length===1;if(one)o.state='stopped';else o.ids=o.ids.filter(i=>i!==body.p.item_id);return json(200,{id:o.id,name:o.name,stopped:one})}
     if(p==='/rpc/save_offer'){db.offerSaves.push(body.p);const id=100+db.offerSaves.length;db.offers.unshift({id,name:body.p.name,pct:body.p.pct,from:body.p.from,to:body.p.to,state:'soon',user:'م. طاهر',ids:body.p.items});return json(200,{id,repeat:false})}
+    // «ارقام متسلسلة» (ph.item_serials و item_serial_add / item_serial_delete)
+    if(p==='/item_serials'){const iid=Number((sp.get('item_id')||'eq.0').slice(3));return json(200,db.sns.filter(x=>x.item_id===iid).sort((a,b)=>(a.sold-b.sold)||(a.id-b.id)))}
+    if(p==='/rpc/item_serial_add'){db.snAdds.push(body);const s=String(body.p_serial).trim();if(db.sns.some(x=>x.item_id===body.p_item&&x.serial.toLowerCase()===s.toLowerCase()))return json(400,{message:'الرقم المتسلسل ده متسجل للصنف قبل كده'});
+      const id=900+db.snAdds.length;db.sns.push({id,item_id:body.p_item,serial:s,sold:false,customers:null});return json(200,{id,serial:s})}
+    if(p==='/rpc/item_serial_delete'){db.snDels.push(body.p_id);db.sns=db.sns.filter(x=>x.id!==body.p_id);return json(200,{deleted:body.p_id})}
     // «صورة الصنف» (ph.item_pics و item_pic_add / item_pic_main / item_pic_delete)
     if(p==='/item_pics'){let rows=db.pics.slice();const iid=sp.get('item_id'),ids=idsOf(sp.get('id'));
       if(iid)rows=rows.filter(x=>x.item_id===Number(iid.slice(3)));if(sp.get('is_main')==='is.true')rows=rows.filter(x=>x.is_main);if(ids)rows=rows.filter(x=>ids.includes(x.id));
@@ -675,6 +681,22 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     const wp=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[wp],{op:'PATCH items',id:101,body:{profit_method:'fixed',profit_value:3.5}});
     if(shots){await page.$eval('.it-profit',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-profit-1366.png')})}
+    // «ارقام متسلسلة والضمان» (2026-12-11): العلامتين ومعلومات الضمان (مقفولة لحد «صنف له ضمان»)، والأرقام: إضافة بـ Enter، المكرر مرفوض،
+    // والمباع من غير ×، والموجود بيتمسح بسؤال
+    await page.waitForSelector('#itSerials table');
+    assert.deepEqual(await page.$$eval('#itSerials tbody tr td',t=>t.map(x=>x.textContent)),['DEMO-SN-OLD','مباع','عميل تجربة','']);
+    assert.equal(await page.isDisabled('[data-f="guaranty_info"]'),true);
+    await page.check('[data-f="has_serial"]');await page.check('[data-f="has_guaranty"]');
+    await page.waitForFunction(()=>document.activeElement.getAttribute('data-f')==='guaranty_info');await page.keyboard.type('DEMO: ضمان سنة');
+    await page.fill('[data-sn-new]','  DEMO-SN-1 ');await page.press('[data-sn-new]','Enter');await page.waitForFunction(()=>document.querySelectorAll('#itSerials tbody tr').length===2);
+    assert.deepEqual(db.snAdds.at(-1),{p_item:101,p_serial:'DEMO-SN-1'});assert.match(await page.textContent('#itCardMsg'),/الرقم DEMO-SN-1 اتضاف/);
+    assert.match(await page.textContent('.it-sncount'),/2 رقم · 1 مباع/);
+    await page.fill('[data-sn-new]','demo-sn-1');await page.click('[data-c="snadd"]');await page.waitForFunction(()=>/متسجل للصنف قبل كده/.test(document.getElementById('itCardMsg').textContent));
+    await page.click('[data-sn-del="0"]');assert.match(await page.textContent('#itCardAsk'),/متأكد من حذف الرقم المتسلسل؟ \(DEMO-SN-1\)/);
+    await page.click('#itCardAsk [data-ask="yes"]');await page.waitForFunction(()=>document.querySelectorAll('#itSerials tbody tr').length===1);assert.equal(db.snDels.length,1);
+    const wsn=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[wsn],{op:'PATCH items',id:101,body:{has_serial:true,has_guaranty:true,guaranty_info:'DEMO: ضمان سنة'}});
+    if(shots){await page.$eval('.it-serials',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-serials-1366.png')})}
     const png=async(color,label)=>Buffer.from(await page.evaluate(([c,t])=>{const cv=document.createElement('canvas');cv.width=1600;cv.height=900;const g=cv.getContext('2d');
       g.fillStyle=c;g.fillRect(0,0,1600,900);g.fillStyle='#fff';g.font='bold 160px sans-serif';g.fillText(t,200,500);return cv.toDataURL('image/png').split(',')[1]},[color,label]),'base64');
     await page.setInputFiles('[data-pic-file]',{name:'demo1.png',mimeType:'image/png',buffer:await png('#217bab','DEMO 1')});
@@ -793,7 +815,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('Escape');
 
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), notes, profit method, pictures, delete');
+    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), notes, profit method, serials, pictures, delete');
   }catch(e){console.error('FAIL: agza items\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();
