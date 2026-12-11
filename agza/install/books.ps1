@@ -159,3 +159,20 @@ function Invoke-Migrations([string]$db) {
     if ($r.Code -ne 0) { throw "فشل $v`: $($r.Err.Trim())" }
   }
 }
+
+# سطور المواد الفعالة من السيستم (2026-12-11): Store\generic\generic.txt على اللاب (id|form|ingredients|h/l|name، نفس اللي بيترفع للسيرفر)
+# → stage.ingredient_lines → ph.import_ingredient_lines() (بدايل الصنف Alt+B تشوف أصناف السيستم كمان). مفيش ملف = بيتساب وبس
+if (-not $IngredientsFile) { $IngredientsFile = $(if ($env:AGZA_INGREDIENTS_FILE) { $env:AGZA_INGREDIENTS_FILE } else { 'D:\pharmayaqez\Store\generic\generic.txt' }) }
+function Import-IngredientLines([string]$db) {
+  if (-not (Test-Path -LiteralPath $IngredientsFile)) { Log "ملف المواد الفعالة مش موجود ($IngredientsFile): اتساب"; return $null }
+  $vals = New-Object Collections.Generic.List[string]
+  foreach ($l in [IO.File]::ReadAllLines($IngredientsFile, [Text.Encoding]::UTF8)) {
+    if (-not $l.Trim() -or $l.StartsWith('#')) { continue }
+    $p = $l.Split('|')
+    if ($p.Count -lt 4 -or $p[0] -notmatch '^\d+$') { continue }
+    $vals.Add(('({0}, ''{1}'', ''{2}'', {3})' -f $p[0], $p[1].Replace("'", "''"), $p[2].Replace("'", "''"), $(if ($p[3] -eq 'h') { 'true' } else { 'false' })))
+  }
+  if (-not $vals.Count) { Log 'ملف المواد الفعالة فاضي: اتساب'; return $null }
+  $sql = "truncate stage.ingredient_lines;`ninsert into stage.ingredient_lines (item_code, form, ingredients, sure) values`n" + ($vals -join ",`n") + ";`nselect ph.import_ingredient_lines();"
+  return ("$(Invoke-Sql $db $sql)" | ConvertFrom-Json)
+}
