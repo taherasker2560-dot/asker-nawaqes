@@ -2085,6 +2085,7 @@
       ['حفظ للإسترجاع', '3', openHold, ['Digit3', 'Numpad3']],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX', 'Digit4', 'Numpad4']],
       !ret && ['حفظ مع استلام جزء من الثمن', 'P', () => openPartial(null), ['KeyP', 'Digit6', 'Numpad6']],
+      ['تبادل اصناف', 'K', openExchange, ['KeyK', 'Digit8', 'Numpad8']],
       ['رجوع للبيع', 'Esc', () => {}, ['Digit5', 'Numpad5']]
     ].filter(Boolean));
   }
@@ -2254,6 +2255,89 @@
       many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX']], ['انهاء', '', openEnd]
     ].filter(Boolean));
+  }
+
+  // ------------------------------------------------------------------ «تبادل اصناف» (فارما فلاي frmPosExchange، K)
+  // الفاتورة اللي على الشاشة بتتسجل على «عملية تبادل» بدل البيع: شاشة البيع = «خروج بضائع» (من الصلاحية اللي اتختارت)، وشاشة المرتجعات =
+  // «دخول بضائع» (بالصلاحية اللي اتكتبت). «اختيار حساب تبادل»: العمليات الحالية بالمنصرف والمستلم، أو «عملية جديدة» باسمها
+  // («ادخل اسم مناسب لعملية التبادل»). القيمة بسعر البيع من غير خصم: خصم كل ناحية بيتحط في «انهاء عملية التبادل» (Ctrl+K).
+  // للمالك والمدير اللي «يمكنه اجراء عمليات تبادل». الدفتر: ph.exchange_list / ph.save_exchange / ph.save_exchange_doc
+  let xchBusy = false;
+  async function openExchange() {
+    const s = (ui && ui.session) || {}, b = bill(), out = kind === 'sale';
+    if (!/^(owner|manager)$/.test(s.role || '') || (s.role !== 'owner' && Array.isArray(s.menus) && s.menus.indexOf('exchange') < 0)) { flash('غير مسموح لك اجراء تبادل', true); return; }
+    if (!b.lines.length) { flash('مفيش أصناف في الفاتورة', true); return; }
+    const bad = b.lines.find((l) => l.noStock || !l.track);
+    if (bad) { sel = b.lines.indexOf(bad); render(); flash('«' + bad.name + '» مالوش رصيد في المخزن: مايدخلش في التبادل', true); return; }
+    // دخول بضائع: الصنف اللي له صلاحية لازم صلاحيته تتكتب (زي المرتجع)
+    const noX = !out ? b.lines.find((l) => l.hasX && !l.rx) : null;
+    if (noX) { sel = b.lines.indexOf(noX); render(); openRetExp(noX, openExchange); return; }
+    if (xchBusy) return;
+    xchBusy = true;
+    let rows = null;
+    try { rows = await ui.call('/rpc/exchange_list', { method: 'POST', body: {} }); } catch (e) { xchBusy = false; if (e.message !== '401') flash(e.message, true); return; }
+    xchBusy = false;
+    if (!isMine() || pops.length || bill() !== b) return;
+    const ops = (rows || []).filter((r) => !r.settled);
+    const listC = b.lines.reduce((sum, l) => sum + Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), 0);
+    const lost = cents(b.disc) > 0 || b.lines.some((l) => handOf(l) > 0 || offOf(l) > 0);
+    let at = ops.length ? 0 : -1;
+    const p = popup('xch', 'تبادل اصناف', '<p class="ag-muted sa-fnote">' + (out ? 'الأصناف دي هتطلع «خروج بضائع» على عملية التبادل، مش بيعة' : 'الأصناف دي هتدخل «دخول بضائع» من عملية التبادل، مش مرتجع') + '</p>' +
+      (ops.length ? '<div class="sa-list sa-xlist"><table><thead><tr><th>اختيار حساب تبادل</th><th>المنصرف</th><th>المستلم</th><th>الفرق</th></tr></thead><tbody>' +
+        ops.map((r, i) => '<tr data-k="' + i + '"><td dir="auto">' + esc(r.name) + '</td><td dir="ltr">' + n2(cents(r.out_total)) + '</td><td dir="ltr">' + n2(cents(r.in_total)) +
+          '</td><td dir="ltr">' + n2(cents(r.out_total) - cents(r.in_total)) + '</td></tr>').join('') + '</tbody></table></div>'
+        : '<p class="sa-qtext">مفيش عملية تبادل مفتوحة: اكتب اسم العملية الجديدة</p>') +
+      field(ops.length ? 'أو عملية جديدة باسم' : 'اسم عملية التبادل', 'data-xname maxlength="80" dir="auto"', '') +
+      '<div class="sa-docsum"><span>' + (out ? 'قيمة البضائع المنصرفة' : 'قيمة البضائع المستلمة') + '</span><b dir="ltr">' + n2(listC) + '</b><small>' + b.lines.length + ' صنف بسعر البيع</small></div>' +
+      (lost ? '<p class="ag-muted sa-fnote">خصم الفاتورة والعروض مابيتنقلوش: خصم التبادل بيتحط في «انهاء عملية التبادل»</p>' : '') +
+      acts('حفظ (F10)'), true);
+    const nameBox = p.q('[data-xname]'), trs = p.w.querySelectorAll('.sa-xlist tbody tr');
+    const mark = () => Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === at && !nameBox.value.trim()));
+    let posting = false;
+    const go = async () => {
+      if (posting) return;
+      const name = nameBox.value.trim();
+      if (!name && at < 0) { p.err('ادخل اسم مناسب لعملية التبادل'); focusSel(nameBox); return; }
+      posting = true;
+      p.err('');
+      let op = name ? null : ops[at];
+      try {
+        if (!op) { const r = await ui.call('/rpc/save_exchange', { method: 'POST', body: { p: { name } } }); op = { id: r.id, name: r.name }; }
+        const body = { client_uuid: b.uuid, exchange_id: op.id, direction: out ? 'out' : 'in',
+          lines: b.lines.map((l) => ({ item_id: l.id, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, price: l.vp ? l.price : null,
+            expiry: out ? (l.x ? String(l.x).slice(0, 7) : null) : (l.rx || null) })) };
+        const r = await ui.call('/rpc/save_exchange_doc', { method: 'POST', body: { p: body } });
+        posting = false;
+        close(p);
+        dropBill(kind, b);
+        const total = cents(r && r.total);
+        flash((r && r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + (out ? 'خروج بضائع' : 'دخول بضائع') + ' رقم ' + ((r && r.no) || '—') + ' على «' + op.name + '» · القيمة ' + n2(total) + ' · المتابعة من «عمليات تبادل البضائع» (Ctrl+K)');
+        // «ايصال تبادل بضائع - صرف / استقبال»: «طباعة آخر عملية بيع» بتلاقيه
+        const rc = { kind: 'exchange', how: out ? 'out' : 'in', no: (r && r.no) || '', at: new Date().toISOString(), seller: (ui.session && ui.session.name) || '',
+          gross: total, disc: 0, vat: 0, total, paid: total, change: 0, fee: 0, cust: { name: op.name }, pays: [], open_name: '', hd: null,
+          lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
+            total: Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), x: out ? (l.x ? mmyy(l.x) : '') : (l.rx ? mmyy(l.rx) : ''), sn: '', gi: '' })) };
+        try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين */ }
+      } catch (e) {
+        posting = false;
+        if (e.message !== '401') p.err(e.message);
+      }
+    };
+    p.w.addEventListener('click', (e) => {
+      const tr = e.target.closest('.sa-xlist tr[data-k]');
+      if (tr) { at = Number(tr.getAttribute('data-k')); nameBox.value = ''; mark(); }
+      if (e.target.closest('[data-ok]')) go();
+    });
+    p.w.addEventListener('dblclick', (e) => { if (e.target.closest('.sa-xlist tr[data-k]')) go(); });
+    nameBox.addEventListener('input', () => { p.err(''); mark(); });
+    p.key = (c) => {
+      if (c === 'F10') { go(); return true; }
+      if ((c === 'ArrowDown' || c === 'ArrowUp') && ops.length && document.activeElement !== nameBox) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, ops.length - 1); mark(); return true; }
+      if (c === 'Enter') { const a = document.activeElement; if (a && a.matches && a.matches('button')) { a.click(); return true; } go(); return true; }
+      return false;
+    };
+    mark();
+    if (ops.length) { p.w.setAttribute('tabindex', '-1'); p.w.focus(); } else focusSel(nameBox);
   }
 
   // ------------------------------------------------------------------ «بحث عن مستند» (فارما فلاي TicketFinderForm)
@@ -2741,7 +2825,7 @@
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
-      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo }[c])
+      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo, KeyK: openExchange }[c])
         || (busy && kind === 'sale' && c === 'KeyN' && b.lines.some((o) => o.sn) && (() => openSerial(b.lines[chosen()])));   // N: بس لو في الفاتورة صنف له رقم
       if (act) { stop(); opened = { c, at: Date.now() }; act(); return; }   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
     }
