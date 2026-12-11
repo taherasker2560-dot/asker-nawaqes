@@ -2922,6 +2922,8 @@ insert into ph.refresh_requests (kind, done_at, result) values
   ('backup', '2026-12-02 10:00+02', 'فشل: pg_dump وقف'),
   ('backup', '2026-12-03 10:00+02', 'تم: Agza_2026-12-03_1000.dump (1,4 ميجا) في D:\AgzaBackups، E:\Copy؛ ماتعملتش في: F:\X: مش موجود'),
   ('backup', '2026-12-04 10:00+02', 'تم: Agza_2026-12-04_1000.dump (1.5 ميجا) في D:\AgzaBackups');
+-- الدفعة 121: الاسترجاع بكلمة سر المالك («ادخل كلمة السر الخاصة بهذه العملية»)
+update auth.users set password_hash = extensions.crypt('owner-pass-7', extensions.gen_salt('bf', 4)) where id = '00000000-0000-0000-0000-0000000000a1';
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select string_agg(concat_ws(' ', e ->> 'file', e ->> 'mb', e ->> 'dirs'), ' | ' order by e ->> 'file' desc)
@@ -2930,16 +2932,19 @@ select tst.eq((select string_agg(concat_ws(' ', e ->> 'file', e ->> 'mb', e ->> 
               'النسخ اللي نجحت بس، الأحدث الأول، وآخر «كام نسخة» اللي بتفضل في الأماكن');
 select tst.eq(ph.restore_info() -> 'pending', 'null'::jsonb, 'مفيش استرجاع مستني');
 select tst.fails($$select ph.request_restore('..\x.dump')$$, 'اختار نسخة من القايمة', 'اسم ملف غريب');
-select tst.fails($$select ph.request_restore('Agza_2026-12-09_1000.dump')$$, 'لم يتم العثور على ملف النسخة', 'نسخة أجزا ماعملهاش');
-select tst.eq(ph.request_restore('Agza_2026-12-04_1000.dump') ->> 'file', 'Agza_2026-12-04_1000.dump', 'الطلب اتسجل');
+select tst.fails($$select ph.request_restore('Agza_2026-12-04_1000.dump')$$, 'ادخل كلمة السر الخاصة بهذه العملية', 'من غير كلمة السر');
+select tst.fails($$select ph.request_restore('Agza_2026-12-04_1000.dump', 'wrong-pass-1')$$, 'كلمة السر المدخلة خطأ، حاول مرة اخرى', 'كلمة سر غلط');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'restore'), 0::bigint, 'ومفيش طلب اتسجل');
+select tst.fails($$select ph.request_restore('Agza_2026-12-09_1000.dump', 'owner-pass-7')$$, 'لم يتم العثور على ملف النسخة', 'نسخة أجزا ماعملهاش');
+select tst.eq(ph.request_restore('Agza_2026-12-04_1000.dump', 'owner-pass-7') ->> 'file', 'Agza_2026-12-04_1000.dump', 'الطلب اتسجل');
 select tst.eq((select concat_ws(' ', kind, arg, done_at is null) from ph.refresh_requests where kind = 'restore'), 'restore Agza_2026-12-04_1000.dump t',
               'طلب للجهاز باسم الملف (watch-books.ps1 بيشغّل restore-books.ps1)');
 select tst.eq(ph.restore_info() -> 'pending' ->> 'file', 'Agza_2026-12-04_1000.dump', 'وبيبان مستني');
-select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump')$$, 'فيه استرجاع مستني', 'استرجاع واحد في المرة');
+select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump', 'owner-pass-7')$$, 'فيه استرجاع مستني', 'استرجاع واحد في المرة');
 select tst.fails($$select ph.request_refresh('restore')$$, 'نوع تحديث مش معروف', 'مش من زرار التحديث');
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.restore_info()$$, 'مش مسموح', 'الصيدلي مايشوفهاش');
-select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump')$$, 'مش مسموح', 'ولا يرجّع نسخة');
+select tst.fails($$select ph.request_restore('Agza_2026-12-03_1000.dump', 'owner-pass-7')$$, 'مش مسموح', 'ولا يرجّع نسخة (حتى بكلمة سر المالك)');
 reset role;
 select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/restore_info', 'rpc/request_restore') and keys = '{backup}'), 2::bigint, 'من بند «عمل نسخة احتياطية»');
 rollback;
@@ -4360,4 +4365,71 @@ select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('ro
 reset role;
 select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.apply_stock_count(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.count_mode()', 'execute'),
                  has_function_privilege('authenticated', 'ph.save_stock_count(jsonb)', 'execute')), 'f / f / t', 'التعديل على المخزون جوه الحفظ والموافقة بس');
+rollback;
+
+-- الدفعة 121: كلمة السر والإشراف زي فارما فلاي: «أقل عدد حروف لكلمة السر»، لازم يفضل مشرف، و«لتقوم بعملية الحذف يجب ان تكون مشرف»
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.settings_get() ->> 'password_min'), '8', 'أقل عدد حروف 8 من الأول');
+select tst.fails($$select ph.save_user('{"username":"pin.user","name":"كاشير","password":"1234"}')$$, 'كلمة السر لازم 8 حروف على الأقل', '4 حروف مرفوضة على 8');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"password_min": 3}')$$, 'من 4 لـ 32', 'أقل من 4 لأ');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"password_min": "كتير"}')$$, 'من 4 لـ 32', 'رقم بس');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"password_min": 4}') ->> 'password_min', '4', 'المالك خلاها 4 (زي فارما فلاي: من غير حد كبير)');
+select set_config('tst.pin', ph.save_user('{"username":"pin.user","name":"كاشير","password":"1234"}') ->> 'id', true);
+select tst.eq((select count(*) from ph.staff where user_id = current_setting('tst.pin')::uuid and active), 1::bigint, 'اتعمل بكلمة سر 4 أرقام');
+select tst.fails($$select ph.save_user('{"username":"pin.user2","name":"كاشير","password":"123"}')$$, 'كلمة السر لازم 4 حروف على الأقل', '3 لأ');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"password_min": 12}') ->> 'password_min', '12', 'ولو 12');
+select tst.fails(format($$select ph.save_user(jsonb_build_object('id', %L, 'username', 'pin.user', 'name', 'كاشير', 'password', 'eleven-char'))$$, current_setting('tst.pin')), 'لازم 12 حرف على الأقل', 'كلمة جديدة 11 حرف لأ على 12');
+select tst.eq(ph.save_user(jsonb_build_object('id', current_setting('tst.pin'), 'username', 'pin.user', 'name', 'كاشير متعدّل')) ->> 'id', current_setting('tst.pin'), 'تعديل من غير كلمة سر بيعدّي (القديمة زي ما هي)');
+select tst.eq(ph.save_settings(ph.settings_get() - 'password_min') ->> 'password_min', '12', 'من غير المفتاح: زي ما هي');
+-- «لتقوم بعملية الحذف يجب ان تكون مشرف»
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format('select ph.delete_user(%L)', current_setting('tst.pin')), 'لتقوم بعملية الحذف يجب ان تكون مشرف', 'الصيدلي مايحذفش مستخدم');
+select tst.fails($$select ph.delete_exchange(1)$$, 'لتقوم بعملية الحذف يجب ان تكون مشرف', 'ولا عملية تبادل');
+-- لازم يفضل مشرف: المالك الوحيد لو اتقفل حسابه (من الدفتر)، أو آخر مدير بقى صيدلي والمالك مقفول
+reset role;
+select tst.fails($$update auth.users set active = false where id = '00000000-0000-0000-0000-0000000000a1'$$,
+                 'لا يمكن اجراء هذه العملية حيث انه لا يوجد اى حساب للمستخدمين له حق الاشراف', 'المالك الوحيد مايتقفلش');
+update ph.staff set role = 'manager' where user_id = '00000000-0000-0000-0000-0000000000b1';
+update auth.users set active = false where id = '00000000-0000-0000-0000-0000000000a1';
+select tst.fails($$update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1'$$,
+                 'لا يوجد اى حساب للمستخدمين له حق الاشراف', 'آخر مشرف مايبقاش صيدلي');
+select tst.fails($$update ph.staff set active = false where user_id = '00000000-0000-0000-0000-0000000000b1'$$,
+                 'لا يوجد اى حساب للمستخدمين له حق الاشراف', 'ولا يتقفل');
+update auth.users set active = true where id = '00000000-0000-0000-0000-0000000000a1';
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+select tst.eq((select role from ph.staff where user_id = '00000000-0000-0000-0000-0000000000b1'), 'pharmacist', 'والمالك شغال: عادي');
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.request_restore(text, text)', 'execute'),
+                                       has_function_privilege('authenticated', 'ph.staff_keep_supervisor()', 'execute'),
+                                       has_function_privilege('authenticated', 'ph.request_restore(text, text)', 'execute'))), 'f / f / t', 'الصلاحيات');
+rollback;
+
+-- الدفعة 122: «نهاية الشغل» (txtCloseHour) ونسخة بعد القفل، و«خيارات اللغة» (العملة)
+begin;
+delete from ph.refresh_requests where kind = 'backup';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(concat_ws(' / ', coalesce(ph.settings_get() ->> 'day_ends_at', '-'), ph.settings_get() ->> 'currency'), '- / EGP', 'من الأول: 24 ساعة وجنيه');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 31}')$$, 'عدد ساعات العمل تعدت 24 ساعة يجب انقاصها', '25 ساعة لأ (نص فارما فلاي)');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 5}')$$, 'لازم تبقى بعد «بداية الشغل»', 'النهاية قبل البداية لأ');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"day_ends_at": "x"}')$$, 'ساعة بس', 'ساعة بس');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 23}') ->> 'day_ends_at', '23', '11 بالليل');
+select tst.eq(ph.save_settings((ph.settings_get() - 'day_ends_at') || '{"day_starts_at": 8}') ->> 'day_ends_at', '23', 'تغيير البداية من غير النهاية: النهاية زي ما هي');
+select tst.fails($$select ph.save_settings((ph.settings_get() - 'day_ends_at') || '{"day_starts_at": 0, "day_ends_at": 26}')$$, 'تعدت 24 ساعة', 'من 12 بالليل لـ 2 الصبح اللي بعده = 26 ساعة لأ');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 26}') ->> 'day_ends_at', '26', '2 الصبح اليوم اللي بعده');
+select tst.eq(coalesce(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": null}') ->> 'day_ends_at', '-'), '-', 'فاضي = 24 ساعة');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"day_starts_at": 6, "day_ends_at": 23, "currency": "SAR"}') ->> 'currency', 'SAR', 'ريال سعودي');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"currency": "USD"}')$$, 'العملة مش معروفة', 'عملة مش في القايمة');
+select tst.fails($$select ph.close_backup_due()$$, 'permission denied', 'نسخة القفل للجهاز بس');
+reset role;
+-- البيع لحد 11 بالليل: قبلها مفيش نسخة، وبعدها نسخة واحدة (ولحد بداية اليوم الجديد مفيش تاني)
+select tst.eq(ph.close_backup_due('2026-12-10 22:00+02'), false, 'قبل نهاية الشغل: لأ');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup'), 0::bigint, 'ومفيش طلب');
+select tst.eq(ph.close_backup_due('2026-12-10 23:30+02'), true, 'بعد نهاية الشغل: نسخة');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup' and done_at is null), 1::bigint, 'طلب نسخة للجهاز');
+select tst.eq(ph.close_backup_due('2026-12-11 01:00+02'), false, 'بعد نص الليل (لسه نفس اليوم): مفيش تاني');
+update ph.settings set day_ends_at = null where id = 1;
+delete from ph.refresh_requests where kind = 'backup';
+select tst.eq(ph.close_backup_due('2026-12-10 23:30+02'), false, 'من غير «نهاية الشغل»: مفيش نسخة قفل');
 rollback;

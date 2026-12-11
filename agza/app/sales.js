@@ -441,11 +441,16 @@
   const nameOut = (l) => '<div class="sa-f"><span>اسم الصنف</span><output dir="auto">' + esc(l.name) + '</output></div>';
 
   // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
-  function ask(text, yes, no) {
-    const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft sa-ok" data-no>لا</button></div>');
-    const y = p.q('[data-yes]'), n = p.q('[data-no]');
-    y.onclick = () => { close(p); yes(); };
-    n.onclick = () => { close(p); if (no) no(); };
+  // once = مفتاح للرسالة: مربع «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm)، والإجابة بتتحفظ للمستخدم على الجهاز ده
+  function ask(text, yes, no, once) {
+    const NA = once && window.AgzaNoAsk, kept = NA ? NA.get(once) : '';
+    if (kept === 'y') { yes(); return; }
+    if (kept === 'n') { if (no) no(); return; }
+    const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p>' + (NA ? '<label class="sa-once"><input type="checkbox" data-once> عدم اظهار هذه الرسالة مرة اخرى</label>' : '') +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft sa-ok" data-no>لا</button></div>');
+    const y = p.q('[data-yes]'), n = p.q('[data-no]'), keep = (v) => { const c = p.q('[data-once]'); if (c && c.checked) NA.set(once, v); };
+    y.onclick = () => { keep('y'); close(p); yes(); };
+    n.onclick = () => { keep('n'); close(p); if (no) no(); };
     p.esc = () => n.click();   // Esc = «لا»
     n.focus();
     p.key = (c) => {
@@ -1833,7 +1838,7 @@
       boys = r || [];
       drawBoys();
       if (boys.length && !shownBoys().length) {
-        ask('لا يوجد بيانات لمندوبين التوصيل في الوقت العمل. هل تود تحميل كل مندوبين التوصيل المتاحين؟', () => { scope = 'all'; drawBoys(); focusSel(cust ? firstBoy() || exp || note : qn); }, () => focusSel(qn));
+        ask('لا يوجد بيانات لمندوبين التوصيل في الوقت العمل. هل تود تحميل كل مندوبين التوصيل المتاحين؟', () => { scope = 'all'; drawBoys(); focusSel(cust ? firstBoy() || exp || note : qn); }, () => focusSel(qn), 'sale.boys-all');
       }
     }).catch((e) => { boys = []; if (e.message !== '401') boxB.innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
     boxB.addEventListener('click', (e) => {
@@ -2379,7 +2384,7 @@
     if (!rc || !Array.isArray(rc.lines)) { flash('مفيش عملية بيع اتحفظت على الجهاز ده لسه', true); return; }
     ask('متأكد من طباعة آخر عملية بيع؟', () => receiptInfo(false).then((info) => {
       if (info && window.AgzaReceipt) window.AgzaReceipt.print(rc, info, home); else flash('الإيصال محتاج تحديث البرنامج', true);
-    }));
+    }), home, 'sale.print-last');
   }
 
   // ------------------------------------------------------------------ الكيبورد: قبل معالج agza.js العام، وللشاشة دي بس

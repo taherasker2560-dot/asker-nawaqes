@@ -34,6 +34,12 @@ if (-not $busy) {
       "select 1 from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.done_at > now() - make_interval(hours => s.backup_every_hours::int)))") | Out-Null
   } catch {}   # الدفتر لسه من غير إعدادات النسخ (قبل تحديث البرنامج)
 }
+# «نهاية الشغل» (اعدادات فلاى): بعد معاد القفل نسخة احتياطية لوحدها مرة في اليوم (ph.close_backup_due بتقرر وبتطلب)
+if (-not $busy) {
+  try {
+    if ("$(Invoke-Sql 'asker' 'select ph.close_backup_due()')".Trim() -eq 't') { Log 'نهاية الشغل: نسخة احتياطية اتطلبت' }
+  } catch {}   # الدفتر لسه من غير «نهاية الشغل» (قبل تحديث البرنامج)
+}
 # «نسخة احتياطية بعد ___ دقيقة من لا - عمل على البرنامج» (IDLEBackup، 0 = مفيش): الكتابة في جداول الدفتر (من غير طلبات التحديث)
 # بتتعدّ كل دورة في agza-idle.txt (العدد|وقت آخر تغيير|فيه شغل من آخر نسخة). شغل جديد، ومحدش كتب حاجة من N دقيقة،
 # ومفيش نسخة اتطلبت بعده = طلب نسخة

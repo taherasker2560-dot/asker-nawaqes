@@ -474,7 +474,8 @@
       if (busy) return;
       var o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
       if (!o) { say('اكتب كلمة السر القديمة', true); $('pwOld').focus(); return; }
-      if (n.length < 8) { say('كلمة السر لازم 8 حروف على الأقل', true); $('pwNew').focus(); return; }
+      // أقل عدد حروف من «اعدادات فلاى» (4 لـ 32): الدفتر بيقول الرقم لو أقل
+      if (n.length < 4) { say('كلمة السر لازم 4 حروف على الأقل', true); $('pwNew').focus(); return; }
       if (n !== n2) { say('كلمة السر الجديدة والمرة التانية مش زي بعض', true); $('pwNew2').select(); return; }
       busy = true; say('');
       call('/rpc/change_password', { method: 'POST', body: { p_old: o, p_new: n } }).then(function (r) {
@@ -491,6 +492,7 @@
         if (er.message === '401') return;
         say(er.message, true);
         if (/القديمة غير صحيحة/.test(er.message)) $('pwOld').select();
+        else if (/حروف على الأقل|حرف على الأقل/.test(er.message)) $('pwNew').select();
       });
     });
     $('pwOld').focus();
@@ -862,6 +864,8 @@
     backupLine();
     updTimer = setTimeout(checkUpdate, 60000);
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
+    // «خيارات اللغة»: العملة (الشيكات و«شاشة عد النقدية»). سؤال لوحده: دفتر قديم من غير العمود = جنيه
+    call('/settings?select=currency').then(function (r) { window.AgzaCurrency = (r && r[0] && r[0].currency) || 'EGP'; }).catch(function () { window.AgzaCurrency = 'EGP'; });
   }
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });
   $('sideKeys').addEventListener('click', function (e) { var b = e.target.closest('[data-side]'), it = b && keys[b.getAttribute('data-side')]; if (it) { closeMenus(); run(it); } });
@@ -871,4 +875,17 @@
   if (session && session.token) start(); else showLogin('');
 
   window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; }, checkUpdate: checkUpdate };
+  // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي MessageBox ChkConfirm): الإجابة بتتحفظ على الجهاز ده للمستخدم ده،
+  // والرسالة بعد كده بتمشي عليها من غير ما تظهر. «اعدادات فلاى ← خيارات التشغيل ← الجهاز ده» بترجّعها
+  window.AgzaNoAsk = {
+    pre: function () { return 'agza.noask.' + ((session && session.username) || '-') + '.'; },
+    get: function (k) { try { return localStorage.getItem(this.pre() + k) || ''; } catch (e) { return ''; } },
+    set: function (k, v) { try { localStorage.setItem(this.pre() + k, v); } catch (e) { /* مفيش تخزين: الرسالة بتفضل تظهر */ } },
+    list: function () {
+      var p = this.pre(), out = [];
+      try { for (var i = 0; i < localStorage.length; i++) { var x = localStorage.key(i); if (x && x.indexOf(p) === 0) out.push(x); } } catch (e) { /* مفيش تخزين */ }
+      return out;
+    },
+    clear: function () { this.list().forEach(function (x) { try { localStorage.removeItem(x); } catch (e) { /* مفيش تخزين */ } }); }
+  };
 })();

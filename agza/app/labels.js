@@ -46,10 +46,13 @@
     }
     return parts.join(' و');
   }
-  function words(amount) {
+  // العملة من «اعدادات فلاى ← خيارات اللغة» (فارما فلاي فيه ريال/هللة كمان)
+  const CUR = { EGP: ['جنيه', 'قرش'], SAR: ['ريال', 'هللة'], AED: ['درهم', 'فلس'] };
+  function words(amount, cur) {
+    const c = CUR[cur || window.AgzaCurrency] || CUR.EGP;
     const v = Math.round(Math.abs(Number(amount) || 0) * 100), le = Math.floor(v / 100), pt = v % 100;
-    if (!le && pt) return 'فقط ' + intWords(pt) + ' قرش لا غير';
-    return 'فقط ' + intWords(le) + ' جنيه' + (pt ? ' و' + intWords(pt) + ' قرش' : '') + ' لا غير';
+    if (!le && pt) return 'فقط ' + intWords(pt) + ' ' + c[1] + ' لا غير';
+    return 'فقط ' + intWords(le) + ' ' + c[0] + (pt ? ' و' + intWords(pt) + ' ' + c[1] : '') + ' لا غير';
   }
 
   // ------------------------------------------------------------------ Code 128 (B للحروف، C للأرقام)

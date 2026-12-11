@@ -18,7 +18,13 @@
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [] };
   const KINDS = ['cash-handover', 'cash-follow', 'cash-pay', 'cash-receive', 'cash-collect', 'cash-supplier', 'cash-cats', 'cash-transfer', 'cash-accounts', 'cash-checks'];
-  const DENOMS = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 5, 10, 20, 50, 100, 200, 500];   // «شاشة عد النقدية» زي فارما فلاي: الأصغر الأول
+  // «شاشة عد النقدية» زي فارما فلاي: الأصغر الأول. الفئات بالعملة اللي في «اعدادات فلاى ← خيارات اللغة» (AgzaCurrency)
+  const DENOMS_BY = {
+    EGP: [[0.05, 0.1, 0.2, 0.25, 0.5, 1, 5, 10, 20, 50, 100, 200, 500], 'قرشا', 'جنيه'],
+    SAR: [[0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 50, 100, 200, 500], 'هللة', 'ريال'],
+    AED: [[0.25, 0.5, 1, 5, 10, 20, 50, 100, 200, 500, 1000], 'فلس', 'درهم']
+  };
+  const curMoney = () => DENOMS_BY[window.AgzaCurrency] || DENOMS_BY.EGP;
   const CATKIND = { out: 'حساب دائن (مدفوعات)', in: 'حساب مدين (مقبوضات)' };
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const WEEK = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
@@ -40,7 +46,7 @@
   const timeOf = (t) => { const d = at(t); return d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : '—'; };
   const stamp = (t) => (ui && t ? ui.when(t) : '—');
   const arDigits = (s) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
-  const denomName = (d) => (d < 1 ? '× ( ' + arDigits(Math.round(d * 100)) + ' ) قرشا' : '× ( ' + arDigits(d) + ' ) جنيه');
+  const denomName = (d) => (d < 1 ? '× ( ' + arDigits(Math.round(d * 100)) + ' ) ' + curMoney()[1] : '× ( ' + arDigits(d) + ' ) ' + curMoney()[2]);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
     .replace(/[٫,]/g, (c) => (c === '٫' ? '.' : ''));
   const amount = (v) => { const t = ascii(v).trim(); return t === '' ? null : (/^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
@@ -365,6 +371,7 @@
 
   // ------------------------------------------------------------------ «جرد خزينة النقدية» (Ctrl+D)
   function denomsPopup(onTake) {
+    const DENOMS = curMoney()[0];
     const p = popup('denoms', 'شاشة عد النقدية',
       '<table class="cs-den"><thead><tr><th>العدد</th><th>الفئة</th><th class="num">القيمة</th></tr></thead><tbody>' +
       DENOMS.map((d, i) => '<tr><td><input data-d="' + i + '" inputmode="decimal" dir="ltr" autocomplete="off" aria-label="عدد ' + esc(denomName(d)) + '"></td>' +

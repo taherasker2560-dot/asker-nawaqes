@@ -349,6 +349,8 @@ function fakeBooks(){
     assert.equal(last('emp_list')[1].p_kind,'delivery');
 
     // ---------------- اعدادات فلاى: الصفحات، والحفظ للمالك
+    // «رجّعها تظهر»: رسالة اتقفلت قبل كده بـ«عدم اظهار هذه الرسالة مرة اخرى» على الجهاز ده
+    await page.evaluate(()=>localStorage.setItem('agza.noask.taher.sale.print-last','y'));
     await menu('اعدادات فلاى');
     await page.waitForSelector('.fl-settings [data-f="pharmacy_name"]');
     assert.deepEqual(await page.$$eval('.fl-stabs button',b=>b.map(x=>x.textContent)),['خيارات التشغيل','بيانات المنشأة','تابع بيانات المنشأة','خيارات النسخ الاحتياطية','خيارات الطباعة','خيارات اللغة'],'قايمة على الجنب بترتيب فارما فلاي');
@@ -358,8 +360,19 @@ function fakeBooks(){
     assert.equal(await page.inputValue('[data-f="pharmacy_name"]'),'صيدلية تجربة');
     await page.fill('[data-f="pharmacy_name"]','صيدلية تجربة 2');await page.fill('[data-f="tel2"]','0400000002');
     await page.click('[data-st="more"]');
-    assert.equal(await page.inputValue('[data-f="day_starts_at"]'),'6');assert.match(await page.textContent('[data-end]'),/6 الصبح/);
+    // «نهاية الشغل» (txtCloseHour): «24 ساعة» من الأول، والساعات من بعد البداية لحد 23 ساعة بعدها
+    assert.equal(await page.inputValue('[data-f="day_starts_at"]'),'6');assert.equal(await page.inputValue('[data-f="day_ends_at"]'),'');
+    assert.equal(await page.textContent('[data-f="day_ends_at"] option:checked'),'24 ساعة: لحد 6 الصبح (اليوم اللي بعده)');
+    const endTexts=await page.$$eval('[data-f="day_ends_at"] option',o=>o.map(x=>x.textContent));
+    assert.equal(endTexts.length,24);assert.deepEqual([endTexts[1],endTexts[7],endTexts[12],endTexts[17],endTexts[19]],['7 الصبح','1 العصر','6 بالليل','11 بالليل','1 الصبح (اليوم اللي بعده)']);
+    await page.selectOption('[data-f="day_ends_at"]','23');
     await page.selectOption('[data-f="day_starts_at"]','5');assert.match(await page.textContent('[data-end]'),/5 الصبح/);
+    assert.equal(await page.inputValue('[data-f="day_ends_at"]'),'23','النهاية فضلت 11 بالليل بعد تغيير البداية');
+    await shot('agza-settings-hours-1366.png');
+    // «خيارات اللغة»: البلد والعملة
+    await page.click('[data-st="lang"]');assert.equal(await page.inputValue('[data-f="currency"]'),'EGP');
+    assert.deepEqual(await page.$$eval('[data-f="currency"] option',o=>o.map(x=>x.textContent)),['مصر: جنيه / قرش','السعودية: ريال / هللة','الإمارات: درهم / فلس']);
+    await page.selectOption('[data-f="currency"]','SAR');
     // «خيارات الطباعة»: إيصال المبيعات بعد الحفظ، عدد النسخ، ترتيب الأصناف، وسطور الإيصال (السطر 1 فاضي = اسم المنشأة)
     await page.click('[data-st="print"]');
     assert.equal(await page.getAttribute('[data-line="0"]','placeholder'),'صيدلية تجربة','السطر 1 فاضي = اسم المنشأة المحفوظ');
@@ -377,6 +390,13 @@ function fakeBooks(){
     await page.fill('[data-f="drawer_keep"]','١٠٠');
     // «جرد مؤجل» (DefferedCountInventory في فارما فلاي): مقفول من الأول
     assert.equal(await page.isChecked('[data-c="deferred_count"]'),false);await page.check('[data-c="deferred_count"]');
+    // «أقل عدد حروف لكلمة السر» (فارما فلاي مالوش حد): 8 من الأول، ومن 4 لـ 32
+    assert.equal(await page.getAttribute('[data-f="password_min"]','placeholder'),'8');
+    await page.fill('[data-f="password_min"]','3');await page.click('[data-act="save"]');await msg('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32');
+    await page.fill('[data-f="password_min"]','٦');
+    assert.equal(await page.textContent('[data-noask]'),'1');await page.click('[data-act="noask"]');
+    assert.equal(await page.textContent('[data-noask]'),'0');assert.equal(await page.isDisabled('[data-act="noask"]'),true);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('agza.noask.taher.sale.print-last')),null,'الرسالة هترجع تظهر');
     await shot('agza-settings-run-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
@@ -399,6 +419,8 @@ function fakeBooks(){
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
     assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');
+    assert.equal(sv.password_min,6,'أقل عدد حروف اتبعت 6 (أرقام عربي)');
+    assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها

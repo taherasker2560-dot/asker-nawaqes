@@ -1,6 +1,6 @@
 // «أجزا» (2026-12-10): «استرجاع نسخة احتياطية» زي فارما فلاي (BackupRestore)، زرار في شاشة «عمل نسخة احتياطية» (Shift+F9) للمالك بس.
 // الدفتر (/rest/v1) مزيّف في الذاكرة بأسماء وأرقام مصنوعة: مفيش PostgreSQL ولا أي طلب بره. بيجرب: النسخ الأحدث الأول، الاختيار بالأسهم،
-// سؤالين قبل الطلب، الطلب باسم الملف، متابعة الحالة (مستني ← شغال ← الدفتر واقف ثواني ← تم) من غير غلط على الشاشة، المشرف مايشوفش الزرار،
+// سؤالين قبل الطلب، و«ادخل كلمة السر الخاصة بهذه العملية» (كلمة سر المالك، والغلط بيتقال في نفس الشباك)، الطلب باسم الملف، متابعة الحالة (مستني ← شغال ← الدفتر واقف ثواني ← تم) من غير غلط على الشاشة، المشرف مايشوفش الزرار،
 // وعرض 412. AGZA_SHOTS=<فولدر> = صور.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -42,7 +42,7 @@ function fakeBooks(){
       can_edit:who[2]==='owner',backup_last:{done_at:'2026-12-04T10:00:00+02:00',result:'تم: Agza_2026-12-04_1000.dump (1.5 ميجا) في D:\\AgzaBackups'},backup_pending:null});
     if(who[2]!=='owner')return json(403,{message:'مش مسموح'});
     if(p==='/rpc/restore_info'){const r=info();if(r==='down')return route.fulfill({status:503,body:''});return json(200,r)}
-    if(p==='/rpc/request_restore'){if(db.asked)return json(400,{message:'فيه استرجاع مستني'});db.asked=body.p_file;return json(200,{id:7,file:body.p_file})}
+    if(p==='/rpc/request_restore'){if(body.p_password!=='test-pass-1')return json(400,{message:'كلمة السر المدخلة خطأ، حاول مرة اخرى'});if(db.asked)return json(400,{message:'فيه استرجاع مستني'});db.asked=body.p_file;return json(200,{id:7,file:body.p_file})}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -90,6 +90,18 @@ function fakeBooks(){
     await page.waitForFunction(s=>/الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان/.test((document.querySelector(s)||{}).textContent||''),Q+' .sa-qtext');
     assert.equal(db.asked,null,'لسه ماتطلبش');
     await page.click(Q+' [data-yes]');
+    // كلمة السر الخاصة بالعملية: فاضية، غلط (في نفس الشباك ومفيش طلب)، وبعدين صح بـEnter
+    const K=W+' .sa-pop[aria-label="كلمة السر"]';
+    await page.waitForSelector(K+' [data-op-pass]');
+    assert.equal(await page.textContent(K+' .sa-f span'),'ادخل كلمة السر الخاصة بهذه العملية');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-op-pass')),'','المؤشر في الخانة');
+    await page.keyboard.press('Enter');assert.equal(await page.textContent(K+' .sa-err'),'ادخل كلمة السر الخاصة بهذه العملية');
+    await page.keyboard.type('wrong-pass-1');await page.keyboard.press('Enter');
+    await page.waitForFunction(s=>(document.querySelector(s)||{}).textContent==='كلمة السر المدخلة خطأ، حاول مرة اخرى',K+' .sa-err');
+    assert.equal(db.asked,null,'لسه ماتطلبش');
+    await shot('agza-restore-pass-1366');
+    await page.keyboard.type('test-pass-1');await page.keyboard.press('Enter');
+    await page.waitForSelector(K,{state:'detached'});
     await waitState(/اتطلب استرجاع نسخة 2026-12-03 10:00: هيبدأ في خلال دقيقتين/);
     assert.equal(db.asked,'Agza_2026-12-03_1000.dump');
     assert.equal(await page.isDisabled(P+' [data-go]'),true,'مفيش طلب تاني وهو مستني');
@@ -125,6 +137,6 @@ function fakeBooks(){
     assert.equal(await p2.isVisible(W+' [data-act="restore"]'),false,'المشرف مايشوفش زرار الاسترجاع');
 
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html «استرجاع نسخة احتياطية» like PharmaFly: owner button in Shift+F9, newest first, arrows + Enter, two asks, request by file name, waiting → running → books down a few seconds → done, manager cannot, 412');
+    console.log('PASS: agza.html «استرجاع نسخة احتياطية» like PharmaFly: owner button in Shift+F9, newest first, arrows + Enter, two asks, operation password (the owner own one, wrong stays in the window), request by file name, waiting → running → books down a few seconds → done, manager cannot, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

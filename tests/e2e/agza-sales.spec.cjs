@@ -426,11 +426,21 @@ function fakeBooks(){
     assert.match(await receipt(),/Ticket ID: S-1/);
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/متأكد من طباعة آخر عملية بيع؟/);
+    // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm): الإجابة بتتحفظ للمستخدم على الجهاز ده
+    assert.equal((await page.textContent('.sa-pop[data-name="ask"] .sa-once')).trim(),'عدم اظهار هذه الرسالة مرة اخرى');
+    await page.check('.sa-pop[data-name="ask"] [data-once]');
     await page.keyboard.press('KeyY');await noPop();
+    assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\..+\.sale\.print-last$/.test(k)).map(k=>localStorage.getItem(k))),['y']);
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
     rt=await receipt();
     for(const re of [/مبيعات آجلة عميل تجربة/,/10\.00 المجموع 0\.00 المدفوع 10\.00 الباقى/,/95\.00 المديونية السابقة 105\.00 المديونية الجديدة/])assert.match(rt,re);
     if(shots)await page.$eval('iframe.ag-receipt',f=>f.contentDocument.documentElement.outerHTML).then(h=>fs.writeFileSync(path.join(shots,'agza-receipt.html'),h));
+    // المرة الجاية: بيطبع على طول من غير السؤال
+    await page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');if(f)f.remove()});
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
+    assert.equal(await page.$('.sa-pop[data-name="ask"]'),null,'من غير سؤال');
+    await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\./.test(k)).forEach(k=>localStorage.removeItem(k)));
 
     // فواتير مفتوحة كتير: Ctrl+S على فاتورة فيها حاجة = فاتورة جديدة، وعلى الأخيرة الفاضية = ترجع للأولى (والفاضية بتتشال)
     await code('203');await nRows(1);
