@@ -149,7 +149,8 @@
     return '<i class="ph' + (cls ? ' ' + cls : '') + (index && src === '' ? ' none' : '') + '" data-ph="' + n + '"' + (index ? ' data-src="' + esc(src || '') + '"' : '') + '>' + imgHtml(src || '', back) + '</i>';
   }
   function fill() {
-    const slots = document.querySelectorAll('[data-ph]');
+    // أماكن الصور بتاعتنا بس (i.ph): أرقام التليفون في الكروت عليها data-ph برضه وكانت بتتمسح
+    const slots = document.querySelectorAll('i.ph[data-ph]');
     if (!slots.length) return;
     if (!asked) { load(); return; }
     loadBooks();

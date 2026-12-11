@@ -32,6 +32,9 @@ select tst.eq((select string_agg(concat_ws(':', legacy_id, coalesce(title, '-'),
 select tst.eq(ph.import_patient_customers()::text, '{"patients": 2, "with_birth": 1}', 'عملاء المستشفى: C1 وC3 (سنة ميلاد C1 غلط اتسابت)');
 select tst.eq((select string_agg(concat_ws(':', legacy_id, is_patient, coalesce(birth_year::text, '-'), coalesce(nationality, '-')), ' ' order by legacy_id) from ph.customers),
               'C1:t:-:- C2:f:-:- C3:t:1985:جنسية تجربة', 'سنة الميلاد والجنسية على الكارت');
+select tst.eq(ph.import_wholesale_customers()::text, '{"taxed": 1, "priced": 1, "wholesale": 1}', 'عملاء الجملة: C2 بسعر الجملة وضريبة');
+select tst.eq((select string_agg(concat_ws(':', legacy_id, is_wholesale, pricing_type, line_discount, extra_discount, extra_charge, tax_enabled, coalesce(pay_method, '-')), ' ' order by legacy_id) from ph.customers),
+              'C1:f:1:0.00:0.00:0.00:f:- C2:t:2:4.50:0.00:1.00:t:credit C3:f:1:0.00:0.00:0.00:f:-', 'نوع التسعير والخصومات (الخصم الاضافى الغلط اتساب) وطريقة الدفع آجل');
 select tst.eq(ph.import_vat()::text, '{"items": 1, "lines": 1, "types": 2, "one_pct": 1, "invoices": 1}',
               'ضريبة القيمة المضافة: نوعين (النسبة الغلط اتسابت)، الاوجمنتين، سطر P4 وفاتورتها، و«1% ضريبة» على P3');
 select tst.eq((select string_agg(concat_ws(':', legacy_id, name, pct, active, on_purchases, on_sales), ' ' order by legacy_id) from ph.vat_types),
@@ -302,6 +305,7 @@ select tst.fails($$select ph.import_installments()$$, 'permission denied', 'ول
 select tst.fails($$select ph.import_customer_coverage()$$, 'permission denied', 'ولا نسبة التحمل');
 select tst.fails($$select ph.import_hd_customers()$$, 'permission denied', 'ولا عنوان عملاء التوصيل');
 select tst.fails($$select ph.import_patient_customers()$$, 'permission denied', 'ولا عملاء المستشفى');
+select tst.fails($$select ph.import_wholesale_customers()$$, 'permission denied', 'ولا عملاء الجملة');
 select tst.fails($$select ph.import_vat()$$, 'permission denied', 'ولا ضريبة القيمة المضافة');
 select tst.fails($$select ph.import_purchase_extras()$$, 'permission denied', 'ولا رقم التشغيلة والمنشأة والخصم والتكاليف');
 select tst.fails($$select ph.import_cash_extras()$$, 'permission denied', 'ولا ترتيب النقدية بعد النقل');
