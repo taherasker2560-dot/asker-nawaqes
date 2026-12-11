@@ -61,7 +61,7 @@ function fakeBooks(){
     // أرباح المبيعات «بالأصناف» زي فارما فلاي: بند الفاتورة في السطر
     if(kind==='profit'&&q.by==='item')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{no:101,kind:'مبيعات',type:'آجلة',customer:'عميل تجربة',day:'2031-01-15',code:5,name:'DEMO TAB',
       price:30,unit_cost:20,packs:1,units:1,total:45,cost:30,profit:15,main_category:'أدوية',category:'أقراص',supplier:'مورد تجربة'}]});
-    if(kind==='profit'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{code:5,name:'DEMO TAB',packs:1.5,total:45,cost:30,profit:15}]});
+    if(kind==='profit'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,discount:3.5,basis:q.basis,rows:[{code:5,name:'DEMO TAB',packs:1.5,total:45,cost:30,profit:15}]});
     return json(200,{from:q.from||'2031-01-15',to:q.to||'2031-01-15',discount:3.5,rows:rows[kind]});
   }
   return {db,handle};
@@ -260,7 +260,7 @@ function fakeBooks(){
 
     // أرباح المبيعات (Shift+F3) وحركة الأصناف (Shift+F4)
     await page.keyboard.press('Shift+F3');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
-    assert.equal(db.calls.at(-1)[1].p.by,'ticket');assert.equal((await col(6))[0],'90.00');
+    assert.equal(db.calls.at(-1)[1].p.by,'ticket');assert.equal(db.calls.at(-1)[1].p.basis,'law','بيفتح على قانون التكلفة');assert.equal((await col(6))[0],'90.00');
     await act('back');await page.check('#rpByItem');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.equal(db.calls.at(-1)[1].p.by,'item');
     assert.deepEqual(await heads(),['كود البيع','مبيعات؟','نوع البيع','العميل','التاريخ','ID','اسم الصنف','السعر بعد الخصم','التكلفة','العبوات','الوحدات','البيع','اجمالي التكلفة','الربح',
@@ -269,6 +269,10 @@ function fakeBooks(){
     assert.match(await page.textContent('.rg-sub'),/^تقرير ارباح المبيعات بالاصناف من 15\/01\/2031 الى 15\/01\/2031 · قبل خصم الفواتير 3\.50$/);
     await act('back');await page.check('#rpProfitSum');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.equal(db.calls.at(-1)[1].p.by,'item_sum');assert.deepEqual(await heads(),['ID','اسم الصنف','العبوات','المبيعات','التكلفة','الربح']);
+    assert.doesNotMatch(await page.textContent('.rg-sub'),/حساب الارباح/);
+    // «التكلفة حسب «حساب الارباح» في كارت الصنف» (2026-12-11): بالعلامة بس، والعنوان بيقول الأساس
+    await act('back');assert.match(await page.textContent('.rp-note'),/قانون التكلفة/);await page.check('#rpProfitWay');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+    assert.equal(db.calls.at(-1)[1].p.basis,'item');assert.match(await page.textContent('.rg-sub'),/ · التكلفة: حساب الارباح في كارت الصنف$/);
     await page.keyboard.press('Shift+F4');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1)[1].p.kinds,['counts','adjust','waste','transfers']);
     assert.equal((await col(10))[0],'4 : 2');

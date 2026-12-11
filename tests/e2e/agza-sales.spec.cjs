@@ -70,7 +70,7 @@ function fakeBooks(){
     if(p==='/rpc/labels_bag_add'){(db.bagAdds=db.bagAdds||[]).push(body.p);(db.bag=db.bag||[]).push(...body.p.lines.map((l,i)=>({id:i+1,item_id:l.item_id,name:item(l.item_id).name_en,expiry:l.expiry,packs:l.packs,price:item(l.item_id).price,vendor:'DEMO',src:body.p.src})));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
     if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[],bag:db.bag||[]});
     if(p==='/rpc/bill_costs'){db.costAsk=body.p;if(auth==='Bearer tok-2')return json(200,null);
-      return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8}:{item_id:id,law:null,avg:null}))}
+      return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8,method:'pct',value:40,parts:10}:{item_id:id,law:null,avg:null,method:null}))}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
     if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
       db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
@@ -229,6 +229,12 @@ function fakeBooks(){
     await page.keyboard.press('KeyB');
     assert.match(await page.textContent('.sa-pbasis'),/متوسط سعر التكلفة/);
     assert.deepEqual([await page.textContent('[data-pv]'),await page.textContent('[data-pp]')],['4.00','20.00%']);
+    // B تاني: «حساب الارباح في كارت الصنف» (الصنف ده نسبة 40% من اللي اتدفع: التكلفة 12.00، الربح 8.00)، وبعده القانون
+    assert.match(await page.textContent('[data-basis]'),/على حساب الارباح للصنف \(B\)/);await page.keyboard.press('KeyB');
+    assert.match(await page.textContent('.sa-pbasis'),/التكلفة على: حساب الارباح في كارت الصنف \(الصنف اللي مالوش طريقة: على آخر فاتورة شرا\)/);
+    assert.deepEqual(await page.$$eval('.sa-profit tbody tr td',t=>t.map(x=>x.textContent)),['DEMOFLU 20 TAB','2 شريط','20.00','12.00','8.00','40.00']);
+    assert.deepEqual([await page.textContent('[data-pv]'),await page.textContent('[data-pp]')],['8.00','40.00%']);
+    assert.match(await page.textContent('[data-basis]'),/على آخر فاتورة شرا \(B\)/);
     await page.setViewportSize({width:412,height:860});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الشباك من غير سكرول بالعرض');
     if(shots){await page.screenshot({path:path.join(shots,'agza-sales-profit-412.png')})}

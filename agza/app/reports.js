@@ -229,12 +229,15 @@
     },
     'rep-profit': {
       title: 'تقرير أرباح المبيعات', who: MANAGERS,
-      form: () => dates('', true) + '<div class="rp-box">' + check('rpByItem', 'بالأصناف') + check('rpProfitSum', 'مجمعة للاصناف') + '</div>' +
-        '<p class="ag-muted rp-note">التكلفة = اخر فاتورة شرا للصنف.</p>',
+      // التكلفة على قانون التكلفة، و«حساب الارباح في كارت الصنف» (طريقة كل صنف وقت البيع) لما يعلّم عليه بس؛ العنوان بيقول الأساس
+      form: () => dates('', true) + '<div class="rp-box">' + check('rpByItem', 'بالأصناف') + check('rpProfitSum', 'مجمعة للاصناف') +
+        check('rpProfitWay', 'التكلفة حسب «حساب الارباح» في كارت الصنف') + '</div>' +
+        '<p class="ag-muted rp-note">التكلفة = اخر فاتورة شرا للصنف (قانون التكلفة). بالعلامة: الصنف اللي ليه «حساب الارباح» بيتحسب بطريقته، والباقي على اخر فاتورة شرا.</p>',
       load: () => {
-        const p = Object.assign(range(), { by: on('rpProfitSum') ? 'item_sum' : on('rpByItem') ? 'item' : 'ticket' });
+        const p = Object.assign(range(), { by: on('rpProfitSum') ? 'item_sum' : on('rpByItem') ? 'item' : 'ticket', basis: on('rpProfitWay') ? 'item' : 'law' });
         return ui.call('/rpc/report_profit', { method: 'POST', body: { p: p } }).then((r) => ({
-          sub: (p.by === 'item' ? 'تقرير ارباح المبيعات بالاصناف' : 'ارباح المبيعات') + ' من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (p.by !== 'ticket' && Number(r.discount) ? ' · قبل خصم الفواتير ' + money(r.discount) : ''),
+          sub: (p.by === 'item' ? 'تقرير ارباح المبيعات بالاصناف' : 'ارباح المبيعات') + ' من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (p.by !== 'ticket' && Number(r.discount) ? ' · قبل خصم الفواتير ' + money(r.discount) : '') +
+            (r.basis === 'item' ? ' · التكلفة: حساب الارباح في كارت الصنف' : ''),
           rows: r.rows, cols: p.by === 'item' ? PROFIT_ITEM_COLS : p.by === 'item_sum' ? PROFIT_SUM_COLS : PROFIT_COLS }));
       }
     },

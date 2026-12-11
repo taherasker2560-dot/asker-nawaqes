@@ -220,8 +220,8 @@
       // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
       buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
       buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '',
-      // تاب «أخرى»: «ملاحظات» (xMemo)
-      notes: r.notes || '' };
+      // تاب «أخرى»: «ملاحظات» (xMemo)، و«حساب الارباح» (فاضي = آخر فاتورة شرا: قانون التكلفة)
+      notes: r.notes || '', profit_method: r.profit_method || '', profit_value: r.profit_value == null ? '' : String(Number(r.profit_value)) };
   }
   // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
   function cardCost(price, d, e, t) {
@@ -468,11 +468,25 @@
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
         '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
-        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">حساب الارباح، مبيعات الجملة والأرقام المتسلسلة: لسه.</p></div>' +
+        profitBox(f) +
+        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">مبيعات الجملة والأرقام المتسلسلة: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
     '</div>';
+  }
+  // «حساب الارباح» زي فارما فلاي (تاب «أخرى»): طريقة كل صنف. التقارير و«ارباح الفاتورة» بيفتحوا على قانون التكلفة، والطريقة دي
+  // بتتحسب لما يختار «حساب الارباح في كارت الصنف» (ph.sale_line_item_costs). لمين بيشوف التكاليف بس
+  var PROFIT_WAYS = [['', 'حسب اخر سعر للشراء (قانون التكلفة)'], ['avg', 'حسب متوسط سعر التكلفة'], ['fixed', 'قيمة نقدية ثابتة مع كل بيع'], ['pct', 'نسبة مئوية من سعر البيع']];
+  function profitUnit(m) { return m === 'fixed' ? 'الربح في العلبة' : m === 'pct' ? 'نسبة الربح %' : 'القيمة'; }
+  function profitBox(f) {
+    var on = f.profit_method === 'fixed' || f.profit_method === 'pct';
+    return '<div class="it-profit"' + (canCost() ? '' : ' hidden') + '><div class="it-ofhead"><b>حساب الارباح</b></div><div class="it-row">' +
+      '<label class="it-f">طريقة الحساب<select data-f="profit_method">' + PROFIT_WAYS.map(function (w) {
+        return '<option value="' + w[0] + '"' + (w[0] === (f.profit_method || '') ? ' selected' : '') + '>' + w[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="it-f"><span id="itProfitUnit">' + profitUnit(f.profit_method) + '</span><input class="it-num" data-f="profit_value" inputmode="decimal" dir="ltr" placeholder="0" value="' +
+        esc(on ? f.profit_value : '') + '"' + (on ? '' : ' disabled') + ' autocomplete="off"></label></div>' +
+      '<p class="ag-muted it-note">التقارير و«ارباح الفاتورة» بيفتحوا على آخر فاتورة شرا (قانون التكلفة)، والطريقة دي بتتحسب لما تختار «حساب الارباح في كارت الصنف».</p></div>';
   }
   function readForm() {
     var w = st.card.wrap, f = {};
@@ -505,6 +519,9 @@
     var bd = parseNum(f.buy_discount), be = parseNum(f.buy_extra_discount), bt = parseNum(f.buy_tax);
     if ((bd != null && (!isFinite(bd) || bd > 100 || bd < -9999)) || (be != null && (!isFinite(be) || be < 0 || be > 100))) { showTab(0); return 'نسبة الخصم والإضافى لحد 100%'; }
     if (bt != null && (!isFinite(bt) || bt < 0 || bt > 1e9)) { showTab(0); return 'الضريبة قيمة من صفر وطالع'; }
+    var pm = f.profit_method, pv = parseNum(f.profit_value);
+    if (pm === 'fixed' && (pv == null || !isFinite(pv) || pv < 0 || pv > 100000)) { showTab(4); return 'اكتب الربح في العلبة (قيمة من صفر وطالع)'; }
+    if (pm === 'pct' && (pv == null || !isFinite(pv) || pv < 0 || pv > 100)) { showTab(4); return 'نسبة الربح من صفر لـ 100%'; }
     return '';
   }
   function intOrNull(s) { var n = parseNum(s); return n == null || !isFinite(n) ? null : n; }
@@ -523,7 +540,9 @@
       expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
       vat_id: f.vat_on && f.vat_id ? Number(f.vat_id) : null,
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax),
-      notes: String(f.notes || '').trim().slice(0, 4000) || null };
+      notes: String(f.notes || '').trim().slice(0, 4000) || null,
+      profit_method: f.profit_method || null,
+      profit_value: f.profit_method === 'fixed' || f.profit_method === 'pct' ? Math.round((parseNum(f.profit_value) || 0) * 100) / 100 : null };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
   function showCosts() {
@@ -1092,7 +1111,8 @@
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
-      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes });
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes,
+      profit_method: n.profit_method, profit_value: n.profit_value });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -1371,6 +1391,11 @@
     if (k === 'bag_on') { var s = c.wrap.querySelector('[data-f="bag_id"]'); s.disabled = !t.checked; if (t.checked) s.focus(); }
     if (k === 'vat_on' || k === 'vat_id') cmsg('');
     if (k === 'vat_on') { var vs = c.wrap.querySelector('[data-f="vat_id"]'); vs.disabled = !t.checked; if (t.checked) vs.focus(); }
+    if (k === 'profit_method') {   // القيمة للثابتة والنسبة بس
+      var pv = c.wrap.querySelector('[data-f="profit_value"]'), use = t.value === 'fixed' || t.value === 'pct';
+      c.wrap.querySelector('#itProfitUnit').textContent = profitUnit(t.value); pv.disabled = !use; cmsg('');
+      if (!use) pv.value = ''; else { pv.focus(); pv.select(); }
+    }
     // «تطبيق تاريخ للصلاحية» زي فارما فلاي: الشيل بسؤال، والتعليم على صنف له رصيد بيقول يتجرد بتواريخه
     if (k === 'has_expiry') {
       if (!t.checked) { t.checked = true; askCard('متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف', function () { t.checked = false; cmsg(''); }); }

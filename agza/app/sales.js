@@ -2222,7 +2222,8 @@
   }
   // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي: «ارباح اجمالى المبيعات المسجلة» وسطر كل صنف («ارباح مبيعات الصنف»: سعر البيع،
   // التكلفة، الربحية، نسبة الربحية)، والسطر المختار متعلّم. لمين له «الاطلاع على تكاليف الاصناف» (الكاشير لأ).
-  // التكلفة على قانون التكلفة (آخر فاتورة شرا للصنف، ph.bill_costs)، وB بيبدّل لـ«متوسط سعر التكلفة» والشباك بيقول الأساس اللي شغال،
+  // التكلفة على قانون التكلفة (آخر فاتورة شرا للصنف، ph.bill_costs)، وB بيبدّل لـ«متوسط سعر التكلفة» وبعده «حساب الارباح في كارت الصنف»
+  // (طريقة كل صنف: قيمة ثابتة في العلبة أو نسبة من اللي اتدفع أو المتوسط؛ اللي مالوش طريقة على القانون)، والشباك بيقول الأساس اللي شغال،
   // وبيفتح على القانون كل مرة. صنف مالوش شرا: مالوش تكلفة وبرّه حساب الربح (ومكتوب كام صنف). خصم الفاتورة بينزل من الإجمالي
   let profitWait = false;
   async function openProfit() {
@@ -2238,6 +2239,17 @@
     const by = {};
     rows.forEach((r) => { by[r.item_id] = r; });
     let basis = 'law';
+    const NAME = { law: 'آخر فاتورة شرا (قانون التكلفة)', avg: 'متوسط سعر التكلفة', item: 'حساب الارباح في كارت الصنف' };
+    const SHORT = { law: 'آخر فاتورة شرا', avg: 'متوسط سعر التكلفة', item: 'حساب الارباح للصنف' }, NEXT = { law: 'avg', avg: 'item', item: 'law' };
+    // تكلفة الجزء على الأساس اللي شغال (زي ph.sale_line_item_costs وقت البيع)
+    const unitCost = (l, r, v) => {
+      if (basis !== 'item') return r[basis];
+      const q = need(l), paid = q ? v / 100 / q : 0, x = Number(r.value) || 0;
+      if (r.method === 'fixed') return Math.max(0, paid - x / (Number(r.parts) || 1));
+      if (r.method === 'pct') return paid * (1 - x / 100);
+      if (r.method === 'avg' && r.avg != null) return r.avg;
+      return r.law;
+    };
     const pc = (p, v) => (v ? (Math.round(p / v * 10000) / 100).toFixed(2) : '—');
     const qty = (l) => (l.parts > 1 && l.units ? (l.packs ? l.packs + ' و' : '') + l.units + ' ' + (l.unit || 'جزء') : String(l.packs || 0));   // «2 شريط» / «1 و2 شريط»
     const p = popup('profit', 'ارباح الفاتورة', '<p class="sa-pbasis"></p><div class="sa-list sa-held sa-profit"><table><thead><tr><th>اسم الصنف</th><th>الكمية</th>' +
@@ -2246,7 +2258,7 @@
     const draw = () => {
       let sale = 0, cost = 0, miss = 0;
       p.q('tbody').innerHTML = b.lines.map((l, i) => {
-        const r = by[l.id] || {}, u = r[basis], v = lineCents(l);
+        const r = by[l.id] || {}, v = lineCents(l), u = unitCost(l, r, v);
         if (u == null) { miss += 1; return '<tr' + (i === sel ? ' class="on"' : '') + ' data-miss><td dir="auto">' + esc(l.name) + '</td><td dir="auto">' + esc(qty(l)) + '</td><td dir="ltr">' + n2(v) + '</td><td colspan="3">مالوش شرا: مالوش تكلفة</td></tr>'; }
         const c = Math.round(need(l) * Number(u) * 100);
         sale += v; cost += c;
@@ -2254,15 +2266,15 @@
           '<td dir="ltr">' + n2(v - c) + '</td><td dir="ltr">' + pc(v - c, v) + '</td></tr>';
       }).join('');
       const d = Math.min(cents(b.disc), sale), net = sale - d;
-      p.q('.sa-pbasis').innerHTML = 'التكلفة على: <b>' + (basis === 'law' ? 'آخر فاتورة شرا (قانون التكلفة)' : 'متوسط سعر التكلفة') + '</b>';
-      p.q('[data-basis]').textContent = (basis === 'law' ? 'على متوسط سعر التكلفة' : 'على آخر فاتورة شرا') + ' (B)';
+      p.q('.sa-pbasis').innerHTML = 'التكلفة على: <b>' + NAME[basis] + '</b>' + (basis === 'item' ? ' <span data-pnote>(الصنف اللي مالوش طريقة: على آخر فاتورة شرا)</span>' : '');
+      p.q('[data-basis]').textContent = 'على ' + SHORT[NEXT[basis]] + ' (B)';
       p.q('.sa-ptot').innerHTML = '<h4>ارباح اجمالى المبيعات المسجلة</h4><div class="sa-pnums">' +
         '<span>المبيعات</span><b dir="ltr">' + n2(sale) + '</b>' + (d ? '<span>خصم الفاتورة</span><b dir="ltr">' + n2(-d) + '</b>' : '') +
         '<span>التكلفة</span><b dir="ltr">' + n2(cost) + '</b><span>الربحية</span><b dir="ltr" data-pv>' + n2(net - cost) + '</b>' +
         '<span>نسبة الربحية</span><b dir="ltr" data-pp>' + pc(net - cost, net) + '%</b></div>' +
         (miss ? '<p class="ag-muted" data-pmiss>' + (miss === 1 ? 'صنف واحد مالوش شرا' : miss + ' أصناف مالهاش شرا') + ': برّه حساب الربح</p>' : '');
     };
-    const flip = () => { basis = basis === 'law' ? 'avg' : 'law'; draw(); };
+    const flip = () => { basis = NEXT[basis]; draw(); };
     p.q('[data-basis]').onclick = flip;
     p.key = (c) => {
       if (c === 'KeyB') { flip(); return true; }
