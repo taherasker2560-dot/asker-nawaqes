@@ -104,8 +104,27 @@
       '<table class="box">' + box.map((b) => '<tr><td dir="ltr">' + b[1] + '</td><th>' + b[0] + '</th></tr>').join('') + '</table></section>');
   }
   function printCollect(c, info, back) { printHtml(collectHtml(c, info || {}), back); }
+  // باركود Code 128 لرقم الفاتورة (labels.js)، والاسكانر عند الكاشير بيكتبه في «مبيعات نقدية لم تسدد»
+  function barcode(text) {
+    const L = window.AgzaLabels;
+    if (!L || !L.code128) return '';
+    const w = L.code128(String(text || ''));
+    let x = 0, path = '';
+    for (let i = 0; i < w.length; i++) { const d = Number(w[i]); if (i % 2 === 0) path += 'M' + x + ' 0h' + d + 'v1h-' + d + 'z'; x += d; }
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + x + ' 1" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:' +
+      Math.min(7, x * 0.03).toFixed(2) + 'cm;height:1.2cm;display:block;margin:2mm auto 1mm"><path d="' + path + '" fill="#000"/></svg>';
+  }
+  // «بون الكاشير» (كاشير منفصل): رقم الفاتورة باركود، المطلوب، البائع وعدد الاصناف. الإيصال الكامل بأصنافه بيتطبع عند الكاشير بعد الدفع
+  function bonHtml(r, info) {
+    const lines = Array.isArray(info.lines) ? info.lines : [];
+    const top1 = lines[0] || info.pharmacy_name || '';
+    return page(r.no, '<section class="rc">' + (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + '<p class="kind">بون الكاشير: ادفع عند الكاشير</p>' +
+      barcode(r.no) + '<p class="id" dir="ltr" style="display:block;text-align:center;font-size:14px"><b>' + esc(r.no || '') + '</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(r.at)) + '</span></p>' +
+      '<table class="who" dir="ltr"><tr><th>البائع</th><td>' + esc(r.seller || '') + '</td></tr><tr><th>عدد الاصناف</th><td>' + ((r.lines || []).length) + '</td></tr></table>' +
+      '<table class="box"><tr><td dir="ltr">' + n2(r.total) + '</td><th>المطلوب</th></tr></table></section>');
+  }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
-  function print(r, info, back) { printHtml(html(r, info), back); }
+  function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
   function printHtml(h, back) {
     const old = document.querySelector('iframe.ag-receipt');
     if (old) old.remove();
@@ -122,5 +141,5 @@
       if (back) back();
     }, 60);
   }
-  window.AgzaReceipt = { html, print, collectHtml, printCollect };
+  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml };
 })();
