@@ -4,7 +4,8 @@
       (ar/fuzzy.js زي السيستم): «كونجستال» تلاقي CONGESTAL، والمكتوب بالعربي كمان. أي مفتاح أو ضغطة تانية بتوقف السمع، عشان
       كلمة متأخرة ماتغيّرش حاجة.
    الصور: store/img (نفس صور السيستم والموقع، على الجهاز نفسه)، وفوقها تعديلات صاحب الصيدلية على الصور من السحابة لو فيه نت
-      (قراية بس، ومفيش حاجة من الدفتر بتطلع). ضغطة على الصورة تكبّرها. */
+      (قراية بس، ومفيش حاجة من الدفتر بتطلع). ضغطة على الصورة تكبّرها.
+      وفوق الكل (2026-12-11): «صورة الصنف» الأساسية اللي اتحفظت جوه الدفتر (كارت الصنف ← أخرى، ph.item_pics). */
 (function () {
   'use strict';
   const CLOUD = 'https://qwrzdjdgvanmhaicncuk.supabase.co';
@@ -80,7 +81,43 @@
 
   // ------------------------------------------------------------------ صور الأصناف
   let index = null, edits = new Map(), asked = false;
-  function srcOf(id) {   // [الصورة، البديلة لو ماجتش]
+  // صور الدفتر نفسه («صورة الصنف» الأساسية): القايمة (رقم الصنف ← رقم الصورة) كل 5 دقايق، والصورة نفسها للي ظاهر بس، 20 في المرة
+  let books = null, booksAt = 0, booksJob = null, booksGet = null;
+  const booksUrl = new Map(), booksWant = new Set();
+  const call = () => (window.AgzaBooks && window.AgzaBooks.signedIn() ? window.AgzaBooks.call : null);
+  function loadBooks(force) {
+    const c = call();
+    if (!c || booksJob || (!force && books && Date.now() - booksAt < FRESH)) return;
+    booksJob = c('/item_pics?select=item_id,id&is_main=is.true').then((rows) => {
+      books = new Map((rows || []).map((r) => [Number(r.item_id), Number(r.id)]));
+    }).catch(() => { books = books || new Map(); }).then(() => { booksAt = Date.now(); booksJob = null; fill(); });
+  }
+  function blobUrl(d) {   // data:image/…;base64 ← رابط blob قصير (الصفحة مابتشيلش النص الطويل في كل مكان)
+    const i = d.indexOf(','), bin = atob(d.slice(i + 1)), a = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+    return URL.createObjectURL(new Blob([a], { type: d.slice(5, d.indexOf(';')) }));
+  }
+  function getBooks() {
+    const c = call();
+    if (booksGet || !booksWant.size || !c) return;
+    const ids = Array.from(booksWant).slice(0, 20);
+    ids.forEach((k) => booksWant.delete(k));
+    booksGet = c('/item_pics?select=id,data&id=in.(' + ids.join(',') + ')').then((rows) => {
+      (rows || []).forEach((r) => { try { booksUrl.set(Number(r.id), blobUrl(r.data)); } catch (e) { booksUrl.set(Number(r.id), ''); } });
+    }).catch(() => { /* من غير الدفتر: صورة السيستم */ }).then(() => {
+      ids.forEach((k) => { if (!booksUrl.has(k)) booksUrl.set(k, ''); });
+      booksGet = null; fill(); getBooks();
+    });
+  }
+  // كارت الصنف غيّر صور صنف: القايمة من الأول
+  function picsChanged() { booksAt = 0; loadBooks(true); }
+  function srcOf(id) {   // [الصورة، البديلة لو ماجتش]؛ null = صورة الدفتر لسه بتتحمّل
+    const b = books && books.get(id);
+    if (b) {
+      const u = booksUrl.get(b);
+      if (u) return [u, ''];
+      if (u === undefined) { booksWant.add(b); return [null, '']; }
+    }
     const e = edits.get(id), own = index && index[id] ? 'store/img/' + index[id] : '';
     if (e && e.off) return ['', ''];
     if (e && e.img) return [CLOUD + '/storage/v1/object/public/ar-store-img/' + encodeURI(e.img), own];
@@ -109,20 +146,23 @@
   function pic(id, cls) {
     const n = Number(id) || 0;
     const [src, back] = index ? srcOf(n) : ['', ''];
-    return '<i class="ph' + (cls ? ' ' + cls : '') + (index && !src ? ' none' : '') + '" data-ph="' + n + '"' + (index ? ' data-src="' + esc(src) + '"' : '') + '>' + imgHtml(src, back) + '</i>';
+    return '<i class="ph' + (cls ? ' ' + cls : '') + (index && src === '' ? ' none' : '') + '" data-ph="' + n + '"' + (index ? ' data-src="' + esc(src || '') + '"' : '') + '>' + imgHtml(src || '', back) + '</i>';
   }
   function fill() {
     const slots = document.querySelectorAll('[data-ph]');
     if (!slots.length) return;
     if (!asked) { load(); return; }
+    loadBooks();
     if (!index) return;
     Array.prototype.forEach.call(slots, (el) => {
       const [src, back] = srcOf(Number(el.getAttribute('data-ph')));
-      if (el.getAttribute('data-src') === src) return;
-      el.setAttribute('data-src', src);
-      el.classList.toggle('none', !src);
-      el.innerHTML = imgHtml(src, back);
+      const s = src || '';
+      if (el.getAttribute('data-src') === s && el.classList.contains('none') === (src === '')) return;
+      el.setAttribute('data-src', s);
+      el.classList.toggle('none', src === '');
+      el.innerHTML = imgHtml(s, back);
     });
+    getBooks();
   }
   let viewer = null;
   function unview() { if (viewer) { viewer.remove(); viewer = null; } }
@@ -167,5 +207,5 @@
     new MutationObserver(() => { if (due) return; due = true; requestAnimationFrame(() => { due = false; fill(); }); }).observe(host, { childList: true, subtree: true });
   }
 
-  window.AgzaMedia = { mic, dictate, say, hush, soundItems, soundNames, pic };
+  window.AgzaMedia = { mic, dictate, say, hush, soundItems, soundNames, pic, view, picsChanged };
 })();

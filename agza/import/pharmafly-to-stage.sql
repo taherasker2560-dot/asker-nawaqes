@@ -151,6 +151,8 @@ where i."ID" = s.code and (coalesce(i."Rack", 0) > 0 or coalesce(i."Drawer", 0) 
                            or coalesce(i."BeforeExpired", 0) > 0 or coalesce(i."FreezedItem", false) or btrim(coalesce(i."NameOld", '')) <> '');
 -- «تطبيق تاريخ للصلاحية» (Items.expiry: 1 = له صلاحية) لكل الأصناف، ph.import_item_card
 update stage.items s set has_expiry = (i."expiry" = 1) from pf_raw."Items" i where i."ID" = s.code and i."expiry" is not null;
+-- «ملاحظات» (Items.xMemo، تاب «أخرى» في كارت الصنف)، ph.import_item_card
+update stage.items s set notes = left(btrim(i."xMemo"), 4000) from pf_raw."Items" i where i."ID" = s.code and btrim(coalesce(i."xMemo", '')) <> '';
 -- «التصنيف الأساسي» (MainCategories) و«الفرعي» (Categories) بأرقامهم، ونسبة الخصم والإضافى والضريبة من كارت الصنف،
 -- و«آخر جرد» (LastCounted: «جرد الأصناف التى لم يتم جردها منذ»، ph.import_last_counted)
 insert into stage.main_categories (code, name, active) select "ID", "Name", coalesce("IsActive", true) from pf_raw."MainCategories";

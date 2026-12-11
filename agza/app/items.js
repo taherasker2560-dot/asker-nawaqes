@@ -219,7 +219,9 @@
       vat_on: r.vat_id != null, vat_id: r.vat_id == null ? '' : String(r.vat_id),
       // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
       buy_discount: r.buy_discount ? String(Number(r.buy_discount)) : '', buy_extra_discount: r.buy_extra_discount ? String(Number(r.buy_extra_discount)) : '',
-      buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '' };
+      buy_tax: r.buy_tax ? String(Number(r.buy_tax)) : '',
+      // تاب «أخرى»: «ملاحظات» (xMemo)
+      notes: r.notes || '' };
   }
   // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
   function cardCost(price, d, e, t) {
@@ -464,7 +466,9 @@
           '<button type="button" class="it-btn" data-c="avgfix"' + (c.id ? '' : ' disabled') + '>تعديل متوسط التكلفة بناءا على المشتريات</button></div>' +
         '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div></div>' +
-      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '><div id="itOffers"></div><p class="ag-muted it-note">الملاحظات وطريقة حساب الربح: لسه.</p></div>' +
+      '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
+        '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
+        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">حساب الارباح، مبيعات الجملة والأرقام المتسلسلة: لسه.</p></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -518,7 +522,8 @@
       rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), max_stock: packs(f.max_stock), order_size: packs(f.order_size),
       expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
       vat_id: f.vat_on && f.vat_id ? Number(f.vat_id) : null,
-      buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax) };
+      buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax),
+      notes: String(f.notes || '').trim().slice(0, 4000) || null };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
   function showCosts() {
@@ -745,7 +750,7 @@
     var c = st.card; c.tab = i;
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-tab'), function (b, k) { b.classList.toggle('on', k === i); });
     Array.prototype.forEach.call(c.wrap.querySelectorAll('.it-pane'), function (p, k) { p.hidden = k !== i; });
-    if (i === 4) loadOffers();
+    if (i === 4) { loadPics(); loadOffers(); }
   }
   // ------------------------------------------------------------------ عروض الصنف (تاب «أخرى») زي فارما فلاي
   // القايمة: العروض اللي عليها الصنف (نسبة الخصم، من، الى، الحالة، «المستخدم:»)، و«عروض خصم سعر» (ItemsPriceDiscount) = عرض بصنف واحد بنسبة
@@ -777,7 +782,114 @@
         }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش عروض على الصنف ده</p>');
     }).catch(function (e) { if (st.card === c) box.innerHTML = head + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
   }
-  function dropOffer(i) {
+  // ------------------------------------------------------------------ «صورة الصنف» (تاب «أخرى») زي فارما فلاي (ItemsPics)
+  // فارما فلاي بيحفظ مسار الملف في فولدر لازم يتعمل له اعداد. أجزا بيصغّر الصورة (أطول ضلع 1000 نقطة، JPEG) ويحفظها جوه الدفتر:
+  // بتظهر على كل الأجهزة وبتتنسخ مع النسخة الاحتياطية. لمستنا: لحد 10 صور، و«الأساسية» بتظهر في كل الشاشات بدل صورة السيستم،
+  // والصورة تتلصق (Ctrl+V) أو تتسحب على الكارت
+  var PIC_MAX = 10, NOT_PIC = 'الملف ده مش صورة: اختار صورة (JPG أو PNG أو BMP أو GIF)';
+  function hasFiles(dt) { return !!(dt && dt.types && Array.prototype.indexOf.call(dt.types, 'Files') >= 0); }
+  function imageFiles(dt) {
+    var out = [];
+    if (!dt) return out;
+    Array.prototype.forEach.call(dt.files || [], function (f) { if (/^image\//.test(f.type || '')) out.push(f); });
+    if (!out.length && dt.items) Array.prototype.forEach.call(dt.items, function (x) { if (x.kind === 'file' && /^image\//.test(x.type || '')) { var f = x.getAsFile(); if (f) out.push(f); } });
+    return out;
+  }
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      if (!file || !/^image\//.test(file.type || '')) { bad(new Error(NOT_PIC)); return; }
+      var u = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, 1000 / Math.max(w, h, 1)), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);   // الشفاف بيبقى أبيض
+        URL.revokeObjectURL(u); ok(cv.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); bad(new Error(NOT_PIC)); };
+      img.src = u;
+    });
+  }
+  function loadPics() {
+    var c = st.card, box = c && c.wrap.querySelector('#itPics');
+    if (!box) return;
+    if (!c.id) { box.innerHTML = picHead(c) + '<p class="ag-muted">احفظ الصنف الأول (F10) وبعدين حط صوره</p>'; return; }
+    if (!box.querySelector('.it-picgrid')) box.innerHTML = picHead(c) + '<p class="ag-muted">بيحمّل…</p>';
+    ui.call('/item_pics?item_id=eq.' + Number(c.id) + '&select=id,is_main,data&order=is_main.desc,id.asc').then(function (rows) {
+      if (st.card !== c) return;
+      c.pics = rows || [];
+      drawPics();
+    }).catch(function (e) { if (st.card === c) box.innerHTML = picHead(c) + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
+  }
+  function picHead(c) {
+    var add = c.id && canEdit() && (c.pics || []).length < PIC_MAX;
+    return '<div class="it-ofhead"><b>صورة الصنف</b><button type="button" class="it-btn it-soft" data-c="picadd"' + (add ? '' : ' disabled') + '>إضافة صورة…</button>' +
+      '<input type="file" accept="image/*" multiple hidden data-pic-file></div>';
+  }
+  function drawPics() {
+    var c = st.card, box = c && c.wrap.querySelector('#itPics');
+    if (!box) return;
+    var edit = canEdit(), pics = c.pics || [];
+    var tip = '<p class="ag-muted it-note">' + (!edit ? NOEDIT : (pics.length < PIC_MAX ? 'أو الصق صورة (Ctrl+V) أو اسحبها على الكارت. ' : 'للصنف ' + PIC_MAX + ' صور: احذف صورة عشان تضيف. ') +
+      'الصورة بتتصغّر وتتحفظ جوه الدفتر (بتظهر على كل الأجهزة وبتتنسخ مع النسخة الاحتياطية)، و«الأساسية» هي اللي بتظهر في كل الشاشات.') + '</p>';
+    if (!pics.length) {
+      box.innerHTML = picHead(c) + '<div class="it-picgrid"><figure class="it-pic it-picsys">' + M.pic(c.id, 'big') + '<figcaption>صورة السيستم (لو موجودة)، واللي هتضيفها هتظهر بدلها</figcaption></figure></div>' + tip;
+      return;
+    }
+    box.innerHTML = picHead(c) + '<div class="it-picgrid">' + pics.map(function (p, i) {
+      return '<figure class="it-pic' + (p.is_main ? ' main' : '') + '"><img alt="صورة ' + (i + 1) + '" src="' + esc(p.data) + '" data-pic-view="' + i + '"><figcaption>' +
+        (p.is_main ? '<b>★ الأساسية</b>' : (edit ? '<button type="button" class="it-btn it-soft" data-pic-main="' + i + '">خليها الأساسية</button>' : '')) +
+        (edit ? '<button type="button" class="ag-close" data-pic-del="' + i + '" aria-label="حذف الصورة">×</button>' : '') + '</figcaption></figure>';
+    }).join('') + '</div>' + tip;
+  }
+  function picsChanged(c) { loadPics(); if (M.picsChanged) M.picsChanged(c.id); }
+  function addPics(files) {
+    var c = st.card;
+    if (!c || !c.form) return;
+    if (!c.id) { cmsg('احفظ الصنف الأول (F10)', true); return; }
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    if (c.picBusy || !files.length) return;
+    var room = PIC_MAX - (c.pics || []).length;
+    if (room <= 0) { cmsg('للصنف ' + PIC_MAX + ' صور: احذف صورة الأول', true); return; }
+    var skip = Math.max(0, files.length - room), n = 0, p = Promise.resolve();
+    files = files.slice(0, room);
+    c.picBusy = true; cmsg('بيحفظ الصورة…');
+    files.forEach(function (f) {
+      p = p.then(function () { return shrink(f); })
+        .then(function (d) { return ui.call('/rpc/item_pic_add', { method: 'POST', body: { p_item: Number(c.id), p_data: d } }); })
+        .then(function () { n++; });
+    });
+    p.then(function () {
+      c.picBusy = false;
+      if (st.card !== c) return;
+      cmsg((n === 1 ? 'الصورة اتحفظت' : 'اتحفظت ' + n + ' صور') + (skip ? ' (والباقي لأ: للصنف ' + PIC_MAX + ' صور بالكتير)' : ''));
+      picsChanged(c);
+    }).catch(function (e) {
+      c.picBusy = false;
+      if (st.card !== c) return;
+      cmsg(err(e), true);
+      if (n) picsChanged(c);
+    });
+  }
+  function delPic(i) {
+    var c = st.card, p = c && c.pics && c.pics[i];
+    if (!p) return;
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    askCard('متأكد من حذف هذه الصورة؟', function () {
+      ui.call('/rpc/item_pic_delete', { method: 'POST', body: { p_id: p.id } }).then(function () {
+        if (st.card !== c) return;
+        cmsg('الصورة اتحذفت'); picsChanged(c);
+      }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+    });
+  }
+  function mainPic(i) {
+    var c = st.card, p = c && c.pics && c.pics[i];
+    if (!p) return;
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    ui.call('/rpc/item_pic_main', { method: 'POST', body: { p_id: p.id } }).then(function () {
+      if (st.card !== c) return;
+      cmsg('دي بقت الصورة الأساسية للصنف'); picsChanged(c);
+    }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+  }  function dropOffer(i) {
     var c = st.card, o = c && c.offers && c.offers[i];
     if (!o) return;
     askCard('متأكد من حذف هذا العرض؟' + (Number(o.items) > 1 ? ' (العرض «' + o.name + '» فيه ' + o.items + ' صنف: الصنف ده بس هيخرج منه)' : ''), function () {
@@ -980,7 +1092,7 @@
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
-      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id });
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -1227,6 +1339,9 @@
     if (!st.card || !st.card.form) return;
     var t = e.target.closest('[data-tab]'); if (t) { showTab(Number(t.getAttribute('data-tab'))); return; }
     var od = e.target.closest('[data-ofdrop]'); if (od) { dropOffer(Number(od.getAttribute('data-ofdrop'))); return; }
+    var pd = e.target.closest('[data-pic-del]'); if (pd) { delPic(Number(pd.getAttribute('data-pic-del'))); return; }
+    var pm = e.target.closest('[data-pic-main]'); if (pm) { mainPic(Number(pm.getAttribute('data-pic-main'))); return; }
+    var pv = e.target.closest('[data-pic-view]'); if (pv) { if (M.view) M.view(pv.getAttribute('src')); return; }
     var rm = e.target.closest('[data-rm]');
     if (rm) {
       var c = st.card, b = rm.getAttribute('data-rm');
@@ -1242,6 +1357,7 @@
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
     else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
+    else if (k === 'picadd') { var fi = st.card.wrap.querySelector('[data-pic-file]'); if (fi) fi.click(); }
     else if (k === 'partadd') partAdd(); else if (k === 'partdel') partDel(); else if (k === 'partload') partLoad();
     else if (k.indexOf('pick-') === 0) pick(k.slice(5));
   }
@@ -1287,6 +1403,19 @@
       else if (e.target.id === 'itCost') updCost('cost');
     });
     u.win().addEventListener('change', function (e) { if (e.target.name === 'itDiscBy') setDiscBy(); });
+    u.win().addEventListener('change', function (e) { if (e.target.hasAttribute && e.target.hasAttribute('data-pic-file')) { var fs = e.target.files; addPics(fs ? Array.prototype.slice.call(fs) : []); e.target.value = ''; } });
+    // صورة من الحافظة (Ctrl+V) أو اتسحبت على الكارت: «صورة الصنف» على طول
+    u.win().addEventListener('paste', function (e) {
+      if (!st.card || !st.card.form || !e.target.closest || !e.target.closest('.it-cardwrap')) return;
+      var fs = imageFiles(e.clipboardData); if (!fs.length) return;
+      e.preventDefault(); showTab(4); addPics(fs);
+    });
+    u.win().addEventListener('dragover', function (e) { if (st.card && st.card.form && e.target.closest && e.target.closest('.it-cardwrap') && hasFiles(e.dataTransfer)) e.preventDefault(); });
+    u.win().addEventListener('drop', function (e) {
+      if (!st.card || !st.card.form || !e.target.closest || !e.target.closest('.it-cardwrap')) return;
+      var fs = imageFiles(e.dataTransfer); if (!hasFiles(e.dataTransfer)) return;
+      e.preventDefault(); showTab(4); if (fs.length) addPics(fs); else cmsg('الملف ده مش صورة: اختار صورة (JPG أو PNG أو BMP أو GIF)', true);
+    });
     u.win().addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('it-num')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
     u.win().addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.id === 'itBarIn') { e.preventDefault(); e.stopPropagation(); addBar(); }

@@ -44,6 +44,8 @@ function fakeBooks(){
     if(p==='/item_sci')return json(200,[{sci_id:1,concentration:500},{sci_id:2,concentration:null}]);
     if(p==='/rpc/sci_list')return json(200,[{id:1,name:'DEMOCETAMOL'},{id:2,name:'SAMPLEINE'}]);
     if(p==='/item_contents')return json(200,[]);
+    // «ملاحظات» الصنف (كارت الصنف ← أخرى): 101 ليه ملاحظة بسطرين
+    if(p==='/items'&&u.searchParams.get('select')==='notes')return json(200,u.searchParams.get('id')==='eq.101'?[{notes:'DEMO: يتحفظ في التلاجة\nبعد الفتح شهر'}]:[{notes:null}]);
     if(p==='/rpc/pos_item')return json(200,pos(ITEMS.find(i=>String(i.id)===body.q))||null);
     if(p==='/v_item_list'){
       const and=u.searchParams.get('and')||'';const word=(/name_en\.ilike\.\*?([^*,)]+)\*/.exec(and)||[])[1]||'';
@@ -131,6 +133,8 @@ function fakeBooks(){
     await page.waitForFunction(()=>!/…/.test(document.querySelector('.sa-pop[data-name="info"] [data-sci]').textContent+document.querySelector('.sa-pop[data-name="info"] [data-parts]').textContent));
     assert.equal(await page.textContent('.sa-pop[data-name="info"] [data-sci]'),'DEMOCETAMOL 500 + SAMPLEINE');
     assert.equal(await page.textContent('.sa-pop[data-name="info"] [data-parts]'),'لا يوجد');
+    await page.waitForSelector('.sa-pop[data-name="info"] [data-notes]:not([hidden])');
+    assert.equal(await page.textContent('.sa-pop[data-name="info"] [data-notes]'),'📝 DEMO: يتحفظ في التلاجة\nبعد الفتح شهر','ملاحظات الصنف فوق');
     assert.equal(await page.locator('.sa-pop[data-name="info"] .ph.big').count(),1,'صورة الصنف');
     if(shots)await page.screenshot({path:path.join(shots,'agza-quick-info-1366.png')});
     await page.keyboard.press('Escape');

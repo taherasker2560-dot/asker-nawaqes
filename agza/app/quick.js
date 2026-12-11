@@ -188,11 +188,16 @@
     const more = (label, key) => '<div class="sa-f"><span>' + label + '</span><div class="qk-more" dir="auto" data-' + key + '>…</div></div>';
     const p = popup('info', 'بيانات الصنف', '<div class="qk-info">' + window.AgzaMedia.pic(it.id, 'big') + '<div>' +
       row('اسم الصنف', it.name_en, 'auto') + row('الكود', it.id) + row('سعر البيع', price(it.price)) + row('الموجود', fmt(it.onhand)) + '</div></div>' +
-      (it.active === false ? '<p class="ag-err">الصنف ده ملغى</p>' : '') + more('المواد الفعالة', 'sci') + more('المكونات', 'parts') +
+      (it.active === false ? '<p class="ag-err">الصنف ده ملغى</p>' : '') + '<p class="qk-notes" dir="auto" data-notes hidden></p>' + more('المواد الفعالة', 'sci') + more('المكونات', 'parts') +
       '<div class="sa-list qk-cons"><table><thead><tr><th>استهلاك الشهر ده</th><th>الشهر اللي فات</th><th>اللي قبله</th></tr></thead><tbody><tr data-cons><td colspan="3">…</td></tr></tbody></table></div>' +
       '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.q('.sa-acts button').focus();
     const set = (sel, html) => { const el = p.q(sel); if (el && st.pops.indexOf(p) >= 0) el.innerHTML = html; };
+    // «ملاحظات» الصنف (كارت الصنف ← أخرى): لو فيه بتبان فوق
+    ui.call('/items?id=eq.' + Number(it.id) + '&select=notes').then((r) => {
+      const el = p.q('[data-notes]'), t = r && r[0] && r[0].notes;
+      if (el && t && st.pops.indexOf(p) >= 0) { el.textContent = '📝 ' + t; el.hidden = false; }
+    }).catch(() => {});
     rpc('item_consumption', { p_item: it.id }).then((r) => {
       const m = (r && r.months) || [];
       set('[data-cons]', [0, 1, 2].map((k) => '<td dir="ltr">' + esc(fmt(m[k] || 0)) + '</td>').join(''));

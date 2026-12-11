@@ -93,6 +93,9 @@
       }, function () { throw new Error('الدفتر مش بيرد: البرنامج شغال على الجهاز ده؟'); });
   }
 
+  // صور الأصناف اللي جوه الدفتر (media.js): نفس الطلب بمفتاح الدخول، وبعد الدخول بس
+  window.AgzaBooks = { call: call, signedIn: function () { return !!(session && session.token); } };
+
   // ------------------------------------------------------------------ الدخول
   function showLogin(msg) {
     $('app').classList.add('hidden');

@@ -40,6 +40,9 @@ update stage.items set name_old = 'panadol extra 24 tab', max_stock = -5 where c
 -- «تطبيق تاريخ للصلاحية»: الترامادول من غير صلاحية، والاوجمنتين بيها
 update stage.items set has_expiry = false where code = 2001;
 update stage.items set has_expiry = true where code = 1060;
+-- «ملاحظات» (xMemo): الاوجمنتين ليه ملاحظة بمسافات حواليها، والبنادول مسافات بس (مابتتنقلش)
+update stage.items set notes = '  DEMO: يتحفظ بعيد عن الشمس  ' where code = 1060;
+update stage.items set notes = '   ' where code = 1259;
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),

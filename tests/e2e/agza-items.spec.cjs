@@ -28,7 +28,8 @@ function fakeBooks(){
            {item_id:101,business_day:'2026-12-04',doc_type:'purchase',qty_units:11,balance_after:11,at:'2026-12-04T09:00:00',no:'P-4',party:'DEMO SUPPLIER'}],
     sci:[{id:1001,name:'Paracetamol'},{id:1002,name:'Pseudoephedrine'},{id:1003,name:'Chlorpheniramine'}],itemSci:[{sci_id:1001,item_id:101,concentration:500}],sciCalls:[],
     prices:[],writes:[],calls:[],nextId:1000000,
-    offers:[{id:7,name:'عرض تجربة',pct:5,from:'2026-12-01T00:00',to:'2026-12-31T23:59',state:'running',user:'م. طاهر',ids:[101,102]}],offerSaves:[],offerDrops:[]};
+    offers:[{id:7,name:'عرض تجربة',pct:5,from:'2026-12-01T00:00',to:'2026-12-31T23:59',state:'running',user:'م. طاهر',ids:[101,102]}],offerSaves:[],offerDrops:[],
+    pics:[],picAdds:[],picMains:[],picDels:[]};
   const listRow=i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.public_price,pack_parts:i.pack_parts,onhand_units:i.onhand_units,
     category:(db.cats.find(c=>c.id===i.category_id)||{}).name_ar||null,active:i.active});
   function idsOf(v){const m=/^in\.\((.*)\)$/.exec(v||'');return m?m[1].split(',').map(Number):null}
@@ -118,6 +119,15 @@ function fakeBooks(){
     if(p==='/rpc/item_offers')return json(200,db.offers.filter(o=>o.ids.includes(body.p_item)).map(o=>({id:o.id,name:o.name,pct:o.pct,from:o.from,to:o.to,state:o.state,user:o.user,items:o.ids.length})));
     if(p==='/rpc/item_offer_drop'){db.offerDrops.push(body.p);const o=db.offers.find(x=>x.id===body.p.offer_id),one=o.ids.length===1;if(one)o.state='stopped';else o.ids=o.ids.filter(i=>i!==body.p.item_id);return json(200,{id:o.id,name:o.name,stopped:one})}
     if(p==='/rpc/save_offer'){db.offerSaves.push(body.p);const id=100+db.offerSaves.length;db.offers.unshift({id,name:body.p.name,pct:body.p.pct,from:body.p.from,to:body.p.to,state:'soon',user:'م. طاهر',ids:body.p.items});return json(200,{id,repeat:false})}
+    // «صورة الصنف» (ph.item_pics و item_pic_add / item_pic_main / item_pic_delete)
+    if(p==='/item_pics'){let rows=db.pics.slice();const iid=sp.get('item_id'),ids=idsOf(sp.get('id'));
+      if(iid)rows=rows.filter(x=>x.item_id===Number(iid.slice(3)));if(sp.get('is_main')==='is.true')rows=rows.filter(x=>x.is_main);if(ids)rows=rows.filter(x=>ids.includes(x.id));
+      rows.sort((a,b)=>(b.is_main-a.is_main)||(a.id-b.id));const cols=(sp.get('select')||'').split(',');return json(200,rows.map(x=>Object.fromEntries(cols.map(c=>[c,x[c]]))))}
+    if(p==='/rpc/item_pic_add'){db.picAdds.push(body);const n=db.pics.filter(x=>x.item_id===body.p_item).length;if(n>=10)return json(400,{message:'للصنف 10 صور: احذف صورة الأول'});
+      const id=500+db.picAdds.length;db.pics.push({id,item_id:body.p_item,data:body.p_data,is_main:n===0});return json(200,{id,main:n===0,count:n+1})}
+    if(p==='/rpc/item_pic_main'){db.picMains.push(body.p_id);const x=db.pics.find(q=>q.id===body.p_id);db.pics.forEach(q=>{if(q.item_id===x.item_id)q.is_main=q.id===x.id});return json(200,{item_id:x.item_id,main:x.id})}
+    if(p==='/rpc/item_pic_delete'){db.picDels.push(body.p_id);const x=db.pics.find(q=>q.id===body.p_id);db.pics=db.pics.filter(q=>q!==x);
+      if(x.is_main){const nx=db.pics.find(q=>q.item_id===x.item_id);if(nx)nx.is_main=true}return json(200,{item_id:x.item_id})}
     if(p==='/rpc/item_costs')return json(200,body.p_item===101&&!db.noBuys?{last_cost:30.6,avg_cost:28.1}:{last_cost:null,avg_cost:null});
 // «تكلفة مخزون الصنف» (ph.item_stock_cost): الرصيد بكل مخزن وتاريخ وقيمته
 if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{name:'DEMOCOLD 500MG 20TAB',pack_parts:2,price:42.5,units:9,sale:191.25,cost:137.7,average:126.45,last_cost:30.6,avg_cost:28.1,law_missing:false,
@@ -649,6 +659,51 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.setViewportSize({width:1366,height:768});
     await page.keyboard.press('F2');
 
+    // تاب «أخرى» (2026-12-11): «ملاحظات» بتتحفظ بـ F10، و«صورة الصنف» جوه الدفتر: إضافة (ملف أو لصق)، «خليها الأساسية»، حذف، ولحد 10
+    await page.keyboard.press('F6');await page.waitForSelector('#itPics .it-picsys');
+    assert.match(await page.textContent('#itPics'),/صورة السيستم \(لو موجودة\)، واللي هتضيفها هتظهر بدلها/);
+    await page.fill('[data-f="notes"]','DEMO: يتحفظ بعيد عن الشمس\nسطر تاني');
+    const wn=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[wn],{op:'PATCH items',id:101,body:{notes:'DEMO: يتحفظ بعيد عن الشمس\nسطر تاني'}});
+    const png=async(color,label)=>Buffer.from(await page.evaluate(([c,t])=>{const cv=document.createElement('canvas');cv.width=1600;cv.height=900;const g=cv.getContext('2d');
+      g.fillStyle=c;g.fillRect(0,0,1600,900);g.fillStyle='#fff';g.font='bold 160px sans-serif';g.fillText(t,200,500);return cv.toDataURL('image/png').split(',')[1]},[color,label]),'base64');
+    await page.setInputFiles('[data-pic-file]',{name:'demo1.png',mimeType:'image/png',buffer:await png('#217bab','DEMO 1')});
+    await page.waitForSelector('#itPics .it-pic.main img');
+    assert.equal(db.picAdds.length,1);assert.equal(db.picAdds[0].p_item,101);assert.match(db.picAdds[0].p_data,/^data:image\/jpeg;base64,/,'اتصغّرت JPEG');
+    assert.deepEqual(await page.evaluate(d=>new Promise(ok=>{const i=new Image();i.onload=()=>ok([i.naturalWidth,i.naturalHeight]);i.src=d}),db.picAdds[0].p_data),[1000,563],'أطول ضلع 1000');
+    assert.match(await cardMsg(),/الصورة اتحفظت/);assert.match(await page.textContent('#itPics .it-pic.main figcaption'),/★ الأساسية/);
+    await page.waitForSelector('.it-idrow .ph img[src^="blob:"]');   // الأساسية بقت صورة الصنف في كل الشاشات (من الدفتر)
+    // صورة من الحافظة (Ctrl+V) جوه الكارت
+    const b64=(await png('#5aa9d6','DEMO 2')).toString('base64');
+    await page.evaluate(b=>{const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);const dt=new DataTransfer();dt.items.add(new File([a],'demo2.png',{type:'image/png'}));
+      document.querySelector('[data-f="notes"]').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))},b64);
+    await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===2);
+    assert.equal(db.picAdds.length,2);assert.equal(await page.inputValue('[data-f="notes"]'),'DEMO: يتحفظ بعيد عن الشمس\nسطر تاني','اللصق ماكتبش حاجة في الملاحظات');
+    // ملف مش صورة
+    await page.setInputFiles('[data-pic-file]',{name:'demo.txt',mimeType:'text/plain',buffer:Buffer.from('demo')});
+    await page.waitForFunction(()=>/الملف ده مش صورة/.test(document.getElementById('itCardMsg').textContent));assert.equal(db.picAdds.length,2);
+    // «خليها الأساسية»
+    const second=db.pics.find(x=>!x.is_main).id;
+    await page.click('#itPics [data-pic-main="1"]');await page.waitForFunction(()=>/دي بقت الصورة الأساسية للصنف/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.picMains,[second]);await page.waitForFunction(()=>document.querySelector('#itPics .it-pic:first-child').classList.contains('main'));
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-pics-1366.png')});
+    // 10 صور: الإضافة مقفولة
+    for(let i=0;i<8;i++)db.pics.push({id:900+i,item_id:101,data:db.pics[0].data,is_main:false});
+    await page.keyboard.press('F2');await page.keyboard.press('F6');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===10);
+    assert.equal(await page.isDisabled('[data-c="picadd"]'),true);assert.match(await page.textContent('#itPics'),/للصنف 10 صور: احذف صورة عشان تضيف/);
+    db.pics=db.pics.filter(x=>x.id<900);
+    await page.keyboard.press('F2');await page.keyboard.press('F6');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===2);
+    // «حذف»: «متأكد من حذف هذه الصورة؟»، واللي بعدها بقت الأساسية
+    await page.click('#itPics .it-pic.main [data-pic-del]');await page.waitForSelector('.it-ask');
+    assert.equal((await page.textContent('.it-ask span')).trim(),'متأكد من حذف هذه الصورة؟');
+    await page.click('.it-ask [data-ask="yes"]');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===1);
+    assert.deepEqual(db.picDels,[second]);assert.equal(db.pics.length,1);assert.equal(db.pics[0].is_main,true,'اللي فاضلة بقت الأساسية');
+    await page.setViewportSize({width:412,height:915});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=412,'صورة الصنف: مفيش سحب للجنب');
+    if(shots){await page.locator('#itPics').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-pics-412.png')})}
+    await page.setViewportSize({width:1366,height:768});
+    await page.keyboard.press('F2');
+
     // خانات فارما فلاي في الكارت (2026-12-09): الرجوع للاسم القديم ولسعر البيع القديم، الرف والدرج، أقصى حد وحجم الطلب والتنبيه
     // قبل الصلاحية، وحظر البيع؛ وعدد الأجزاء مايتغيّرش والرصيد فيه علبة مفتوحة
     await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
@@ -728,7 +783,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('Escape');
 
     assert.deepEqual(errs,[],'no page errors');
-    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), delete');
+    console.log('PASS: agza.html items screen (Ctrl+I): search, card, barcodes, new, copy, moves, purchases, actives, parts (add, delete, load, container box), notes, pictures, delete');
   }catch(e){console.error('FAIL: agza items\n',e);process.exitCode=1}
   finally{await browser.close();srv.close()}
 })();

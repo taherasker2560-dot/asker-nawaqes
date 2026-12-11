@@ -4433,3 +4433,53 @@ update ph.settings set day_ends_at = null where id = 1;
 delete from ph.refresh_requests where kind = 'backup';
 select tst.eq(ph.close_backup_due('2026-12-10 23:30+02'), false, 'من غير «نهاية الشغل»: مفيش نسخة قفل');
 rollback;
+
+-- الدفعة 123: تاب «أخرى» في كارت الصنف: «ملاحظات» و«صورة الصنف» (الصور جوه الدفتر، لحد 10، والأساسية)
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12301, 'DEMO PIC TAB', 1, 10, false), (12302, 'DEMO PIC SYRUP', 1, 20, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select coalesce(notes, '-') from ph.items where id = 12301), '-', 'من غير ملاحظات من الأول');
+update ph.items set notes = 'DEMO: يتحفظ في التلاجة' where id = 12301;
+select tst.eq((select notes from ph.items where id = 12301), 'DEMO: يتحفظ في التلاجة', 'الملاحظات بتتحفظ من الكارت');
+select tst.fails($$update ph.items set notes = repeat('x', 4001) where id = 12301$$, 'violates check constraint', 'لحد 4000 حرف (زي xMemo)');
+select set_config('tst.p1', ph.item_pic_add(12301, 'data:image/jpeg;base64,/9j/AAAA') ->> 'id', true);
+select tst.eq((select concat_ws(' / ', count(*), bool_and(is_main)) from ph.item_pics where item_id = 12301), '1 / t', 'أول صورة بقت الأساسية لوحدها');
+select set_config('tst.p2', ph.item_pic_add(12301, 'data:image/png;base64,iVBORw0KGgo=') ->> 'id', true);
+select tst.eq((select string_agg(is_main::text, ',' order by id) from ph.item_pics where item_id = 12301), 'true,false', 'التانية مش أساسية');
+select tst.fails($$select ph.item_pic_add(12301, 'data:text/html;base64,PGI+')$$, 'الملف ده مش صورة', 'ملف مش صورة');
+select tst.fails($$select ph.item_pic_add(12301, 'not a picture')$$, 'الملف ده مش صورة', 'ولا كلام');
+select tst.fails(format('select ph.item_pic_add(12301, %L)', 'data:image/jpeg;base64,' || repeat('A', 1500001)), 'الصورة كبيرة', 'أكبر من الحد');
+select tst.fails($$select ph.item_pic_add(99999999, 'data:image/jpeg;base64,/9j/')$$, 'الصنف ده مش موجود', 'صنف مش موجود');
+select count(ph.item_pic_add(12301, 'data:image/jpeg;base64,/9j/BBBB')) from generate_series(1, 8);
+select tst.eq((select count(*) from ph.item_pics where item_id = 12301), 10::bigint, '10 صور');
+select tst.fails($$select ph.item_pic_add(12301, 'data:image/jpeg;base64,/9j/CCCC')$$, 'للصنف 10 صور: احذف صورة الأول', 'الحادية عشر لأ');
+-- «خليها الأساسية» و«حذف»
+select tst.eq(ph.item_pic_main(current_setting('tst.p2')::bigint) ->> 'main', current_setting('tst.p2'), 'التانية بقت الأساسية');
+select tst.eq((select string_agg(id::text, ',') from ph.item_pics where item_id = 12301 and is_main), current_setting('tst.p2'), 'أساسية واحدة بس');
+select tst.eq(ph.item_pic_delete(current_setting('tst.p2')::bigint) ->> 'main', current_setting('tst.p1'), 'حذف الأساسية: الأقدم بقت الأساسية');
+select tst.eq((select concat_ws(' / ', count(*), count(*) filter (where is_main)) from ph.item_pics where item_id = 12301), '9 / 1', '9 صور وأساسية واحدة');
+select tst.fails(format('select ph.item_pic_delete(%s)', current_setting('tst.p2')), 'مش موجودة', 'الحذف مرتين');
+select tst.eq(concat_ws(' / ', ph.item_pics_stats() ->> 'items', ph.item_pics_stats() ->> 'pics'), '1 / 9', 'المالك بيشوف عددها في الإعدادات');
+-- الكاشير بيشوف بس، والصيدلي بيضيف
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select count(*) from ph.item_pics where item_id = 12301), 9::bigint, 'الكاشير بيشوف الصور');
+select tst.fails($$select ph.item_pic_add(12302, 'data:image/jpeg;base64,/9j/')$$, 'مش مسموح', 'ومايضيفش');
+select tst.eq(ph.item_pics_stats() is null, true, 'ومالوش الإحصائية');
+select tst.fails($$insert into ph.item_pics (item_id, data) values (12302, 'data:image/jpeg;base64,/9j/')$$, 'permission denied', 'ولا كتابة مباشرة على الجدول');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.item_pic_add(12302, 'data:image/webp;base64,UklGRg==') ->> 'main', 'true', 'الصيدلي بيضيف صورة');
+reset role;
+-- «يمكنه تعديل الاصناف» مقفولة: الصور كمان مرفوضة من الدفتر
+update ph.staff set perms = coalesce(perms, '{}') || '{"change_item": false}' where user_id = '00000000-0000-0000-0000-0000000000b1';
+select set_config('request.method', 'POST', true);
+select set_config('request.path', '/rpc/item_pic_add', true);
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.menu_gate()$$, 'لا تمكنك من اجراء اى تعديلات على الاصناف', 'من غير «يمكنه تعديل الاصناف»: مفيش صور');
+select set_config('request.path', '', true);
+-- الصنف لو اتمسح صوره بتتمسح معاه
+delete from ph.items where id = 12302;
+select tst.eq((select count(*) from ph.item_pics where item_id = 12302), 0::bigint, 'الصنف اتمسح وصوره معاه');
+select tst.eq(concat_ws(' / ', has_function_privilege('anon', 'ph.item_pic_add(bigint, text)', 'execute'), has_table_privilege('authenticated', 'ph.item_pics', 'insert'),
+                 has_function_privilege('authenticated', 'ph.item_pic_delete(bigint)', 'execute')), 'f / f / t', 'الصلاحيات');
+rollback;
