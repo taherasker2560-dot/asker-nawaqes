@@ -4808,3 +4808,83 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.report
                                 has_function_privilege('authenticated', 'ph.report_expiry_risk(jsonb)', 'execute'),
                                 (select count(*) from ph.menu_rpcs where path = 'rpc/report_expiry_risk'))), 'f / t / 1', 'الصلاحيات');
 rollback;
+
+-- الدفعة 130: «تعديل سعر بيع الاصناف حسب القرار»: معاينة القرار (النسبة أو أقل زيادة، الأكبر)، المنشور (باركود / اسم / سعر قديم / أقرب اسم)،
+-- التنفيذ كعملية في سجل الأسعار، و«رجوع» بيرجّع اللي لسه زي ما هو بس
+begin;
+insert into ph.main_categories (no, name) values (13001, 'demo decree');
+select set_config('tst.mc', (select id from ph.main_categories where no = 13001)::text, false);
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, variable_price, main_category_id) values
+  (13001, 'DEMO DECREE A', 1, 5, false, false, current_setting('tst.mc')::smallint),
+  (13002, 'DEMO DECREE B', 2, 25, true, false, current_setting('tst.mc')::smallint),
+  (13003, 'DEMO DECREE C', 1, 30, false, false, current_setting('tst.mc')::smallint),
+  (13004, 'DEMO DECREE D', 1, 31, false, false, current_setting('tst.mc')::smallint),
+  (13005, 'DEMO DECREE E', 1, 10, false, true, current_setting('tst.mc')::smallint),
+  (13006, 'DEMO DECREE F', 1, 12.10, false, false, current_setting('tst.mc')::smallint),
+  (13007, 'DEMO TWIN', 1, 10, false, false, null), (13008, 'DEMO TWIN', 1, 20, false, false, null);
+insert into ph.item_barcodes values ('6221300100013', 13003);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 13002, 'packs', 3, 'expiry', ph.business_day() + 300, 'unit_cost', 10)));
+select set_config('tst.r', ph.price_decree_preview(jsonb_build_object('main_category_id', current_setting('tst.mc')::int))::text, false);
+select tst.eq((select string_agg(concat(r ->> 'id', ':', r ->> 'old', '>', r ->> 'new'), ' | ') from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') r),
+              '13001:5.00>7.00 | 13002:25.00>30.00 | 13003:30.00>36.00 | 13006:12.10>14.52', 'القرار: 30 جنيه، 20% أو 2 جنيه (الأكبر)، من غير اللي فوق 30 والسعر المتغير');
+select tst.eq((select string_agg(concat(r ->> 'id', ':', r ->> 'new'), ' | ') from jsonb_array_elements(ph.price_decree_preview(jsonb_build_object(
+                 'main_category_id', current_setting('tst.mc')::int, 'round', 0.25, 'stock_only', false, 'pct', 10, 'min_inc', 0, 'limit', 13)) -> 'rows') r),
+              '13001:5.50 | 13006:13.50', 'نسبة تانية وحد تاني والتقريب لأقرب 25 قرش لفوق');
+select tst.eq((select string_agg(concat(r ->> 'id', ':', r ->> 'stock'), ' | ') from jsonb_array_elements(ph.price_decree_preview(jsonb_build_object(
+                 'main_category_id', current_setting('tst.mc')::int, 'stock_only', true)) -> 'rows') r), '13002:3.00', 'اللي ليه رصيد بس');
+select tst.fails($$select ph.price_decree_preview('{"pct": 0, "min_inc": 0}')$$, 'اكتب النسبة', 'من غير زيادة');
+select tst.fails($$select ph.price_decree_preview('{"round": 0.3}')$$, 'التقريب', 'تقريب مش من الاختيارات');
+select tst.fails($$select ph.price_decree_preview('{"limit": "x"}')$$, 'الأرقام مش مظبوطة', 'حد السعر مش رقم');
+select set_config('tst.run1', (ph.price_apply(jsonb_build_object('kind', 'decree', 'note', 'قرار تجربة',
+  'rows', (select jsonb_agg(jsonb_build_object('id', (r ->> 'id')::bigint, 'price', (r ->> 'new')::numeric)) from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') r))) ->> 'run'), false);
+-- المنشور
+select set_config('tst.m', ph.price_list_match(jsonb_build_object('rows', jsonb_build_array(
+  jsonb_build_object('name', 'demo  decree-a', 'price', '8'),
+  jsonb_build_object('name', 'DEMO DECREE B.', 'price', 30),
+  jsonb_build_object('name', 'OTHER NAME', 'barcode', '6221300100013', 'price', 40),
+  jsonb_build_object('name', 'DEMO TWIN', 'old_price', 20, 'price', 22),
+  jsonb_build_object('name', 'DEMO DECREE FF', 'price', 15),
+  jsonb_build_object('name', 'QWXYZ PLMK', 'price', 9),
+  jsonb_build_object('name', 'DEMO DECREE G', 'price', 'abc'))))::text, false);
+select tst.eq((select string_agg(concat(r ->> 'n', ':', r ->> 'status', ':', coalesce(r ->> 'id', '-')), ' | ') from jsonb_array_elements(current_setting('tst.m')::jsonb -> 'rows') r),
+              '1:change:13001 | 2:same:13002 | 3:change:13003 | 4:change:13008 | 5:guess:13006 | 6:none:- | 7:bad:-', 'المنشور: الاسم من غير علامات، الباركود، السعر القديم، أقرب اسم');
+select tst.eq((select concat_ws(' / ', m ->> 'change', m ->> 'same', m ->> 'guess', m ->> 'none', m ->> 'bad') from (select current_setting('tst.m')::jsonb m) x), '3 / 1 / 1 / 1 / 1', 'العدد');
+select set_config('tst.run2', (ph.price_apply(jsonb_build_object('kind', 'list',
+  'rows', (select jsonb_agg(jsonb_build_object('id', (r ->> 'id')::bigint, 'price', (r ->> 'new')::numeric)) from jsonb_array_elements(current_setting('tst.m')::jsonb -> 'rows') r where r ->> 'status' = 'change'))) ->> 'run'), false);
+select tst.fails($$select ph.price_apply('{"kind": "list", "rows": [{"id": 13001, "price": 8}]}')$$, 'مفيش صنف سعره اتغير', 'الأسعار زي ما هي');
+select tst.fails($$select ph.price_apply('{"kind": "list", "rows": [{"id": 13001, "price": 0}]}')$$, 'فيه سعر مش مظبوط', 'سعر صفر');
+select tst.fails($$select ph.price_apply('{"kind": "list", "rows": [{"id": 13001, "price": 9}, {"id": 13001, "price": 10}]}')$$, 'متكرر', 'صنف مرتين');
+reset role;
+select tst.eq((select string_agg(id || ':' || public_price, ' | ' order by id) from ph.items where id between 13001 and 13008),
+              '13001:8.00 | 13002:30.00 | 13003:40.00 | 13004:31.00 | 13005:10.00 | 13006:14.52 | 13007:10.00 | 13008:22.00', 'الأسعار بعد القرار والمنشور');
+select tst.eq((select string_agg(source || ':' || count, ' | ' order by source) from (select source, count(*) from ph.price_changes where item_id between 13001 and 13008 group by 1) x),
+              'decree:4 | list:3', 'سجل الأسعار: المصدر');
+select tst.eq((select count(*) from ph.price_changes where run_id = current_setting('tst.run1')::bigint)::int, 4, 'وكل سطر برقم عمليته');
+-- «رجوع»: المنشور كله، وبعدين القرار (والصنف اللي اتغير بإيده بعده بيفضل)
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.price_run_undo(jsonb_build_object('id', current_setting('tst.run2')::bigint)) - 'run')::text, '{"n": 3, "skipped": 0}', 'رجوع عن المنشور');
+reset role;
+update ph.items set public_price = 33 where id = 13002;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.u', ph.price_run_undo(jsonb_build_object('id', current_setting('tst.run1')::bigint))::text, false);
+select tst.eq((current_setting('tst.u')::jsonb - 'run')::text, '{"n": 3, "skipped": 1}', 'رجوع عن القرار: اللي اتغير بعده بيفضل');
+select tst.fails(format($$select ph.price_run_undo('{"id": %s}')$$, current_setting('tst.run1')), 'اترجع فيها قبل كده', 'رجوع مرتين');
+select tst.fails(format($$select ph.price_run_undo('{"id": %s}')$$, current_setting('tst.u')::jsonb ->> 'run'), 'مفيش رجوع عن الرجوع', 'رجوع عن الرجوع');
+select tst.eq((select string_agg(concat(r ->> 'kind', ':', r ->> 'items', ':', r ->> 'undone'), ' | ') from jsonb_array_elements(ph.price_runs()) r),
+              'undo:3:false | undo:3:false | list:3:true | decree:4:true', 'العمليات: الأحدث فوق');
+reset role;
+select tst.eq((select string_agg(id || ':' || public_price, ' | ' order by id) from ph.items where id in (13001, 13002, 13003, 13006, 13008)),
+              '13001:5.00 | 13002:33.00 | 13003:30.00 | 13006:12.10 | 13008:20.00', 'الأسعار رجعت');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.price_decree_preview('{}')$$, 'مش مسموح', 'الكاشير لأ (معاينة)');
+select tst.fails($$select ph.price_apply('{"kind": "decree", "rows": [{"id": 13001, "price": 9}]}')$$, 'مش مسموح', 'الكاشير لأ (تنفيذ)');
+select tst.eq(ph.price_runs(), '[]'::jsonb, 'والعمليات مش ليه');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.price_apply(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.price_apply(jsonb)', 'execute'),
+                                has_table_privilege('authenticated', 'ph.price_runs', 'select'), (select count(*) from ph.menu_rpcs where keys = '{pricedecree}'))), 'f / t / f / 5', 'الصلاحيات');
+rollback;
