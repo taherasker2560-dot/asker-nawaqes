@@ -2168,3 +2168,9 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* الدفعة 133: «تبادل اصناف» من شاشة البيع (K): اختيار حساب التبادل */
 .sa-xlist { max-height: 36vh; }
 .sa-xlist tbody tr { cursor: pointer; }
+/* «مبيعات آجلة مع الاستبدال»: اسم العملية الجديدة والعميل الآجل جنب بعض، والعميل المختار تحتهم */
+.sa-xnew { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.sa-xcusts { max-height: 24vh; }
+.sa-xcusts tbody tr { cursor: pointer; }
+.sa-xwho { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-soft); }
+@media (max-width: 600px) { .sa-xnew { grid-template-columns: 1fr; } }

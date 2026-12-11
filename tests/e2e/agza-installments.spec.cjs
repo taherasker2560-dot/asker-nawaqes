@@ -61,6 +61,9 @@ function fakeBooks(){
         has_subs:false,inst_late:l.length,inst_late_amount:l.length?l.reduce((a,x)=>a+x.amount,0):null,inst_first_due:l.length?l.map(x=>x.due_on).sort()[0]:null}}))}
     if(p==='/customers'){assert.equal(sp.get('is_credit'),'eq.true');return json(200,db.customers.map(c=>({id:c.id,legacy_id:c.legacy_id,name:c.name,phone:c.phone,other_phones:[],active:true})))}
     if(p==='/rpc/customer_card'){const c=cust(body.p_id);return json(200,{id:c.id,code:c.legacy_id,name:c.name,phones:['0'+c.phone.slice(2)],credit_limit:0,max_ticket:0,discount_pct:0,is_credit:true,active:true,balance:c.balance,has_subs:false,subs_n:0})}
+    // «مديونية التبادل» (الدفعة 134): عملية مفتوحة وعملية اتقفلت
+    if(p==='/rpc/customer_exchange_debt')return json(200,owner?{customer_id:body.p_id,debt:25,ops:[{id:7,name:'آجل مع الاستبدال: عميل أقساط تجربة',settled:false,settled_at:null,out_total:40,in_total:15,docs:3},
+      {id:6,name:'آجل مع الاستبدال: عميل أقساط تجربة',settled:true,settled_at:'2031-01-05T10:00:00+02:00',out_total:20,in_total:20,docs:2}]}:null);
     if(p==='/rpc/customer_money')return json(200,owner?(()=>{const c=cust(body.p_id);return {unsettled:c.unsettled,account:c.unsettled-c.balance,balance:c.balance}})():null);
     if(p==='/rpc/customer_schedule')return json(200,sched(body.p_customer,role));
     if(p==='/rpc/save_installment'){if(!owner)return json(400,{message:'مش مسموح'});const x=body.p;db.saves.push(x);
@@ -179,6 +182,14 @@ function fakeBooks(){
     // الجدول بيترسم تاني بعد الحفظ: استنى السطر (على CI البطيء الحفظ بيرجع قبل الرسم)
     await page.waitForFunction(s=>{const r=document.querySelectorAll(s)[1];return !!r&&/80\.00/.test(r.textContent)},SL+' .cd-schrows tr[data-i]');
     await page.keyboard.press('Escape');await page.waitForSelector(SL,{state:'detached'});
+
+    // 6ب) «مديونية التبادل» (مبيعات آجلة مع الاستبدال): عملياته، والمديونية من المفتوحة بس
+    await page.click('[data-copt="xdebt"]');await page.waitForSelector('.cd-layer[data-layer="cxdebt"] tbody tr');
+    assert.match(await page.textContent('.cd-layer[data-layer="cxdebt"] .it-cardbar b'),/مديونية عميل تبادل: عميل أقساط تجربة/);
+    assert.match(await page.textContent('.cd-layer[data-layer="cxdebt"] .cd-who'),/مديونية التبادل: 25\.00/);
+    assert.deepEqual(await page.$$eval('.cd-layer[data-layer="cxdebt"] tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()).join(' | '))),
+      ['آجل مع الاستبدال: عميل أقساط تجربة | مفتوحة | 40.00 | 15.00 | 25.00','آجل مع الاستبدال: عميل أقساط تجربة | اتقفلت 05/01/2031 | 20.00 | 20.00 | 0.00']);
+    await page.keyboard.press('Escape');await page.waitForSelector('.cd-layer[data-layer="cxdebt"]',{state:'detached'});
 
     // 7) «اقساط مستحقة على العملاء» من «خيارات عميل» (العميل ده بس) وبتاريخ
     await page.click('[data-copt="due"]');await page.waitForSelector('.cd-layer[data-layer="instdue"] tbody tr');

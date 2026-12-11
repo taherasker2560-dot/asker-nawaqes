@@ -1334,6 +1334,8 @@ select set_config('request.path', '/rpc/save_exchange', false);
 select tst.fails($$select ph.menu_gate()$$, 'غير مسموح لك اجراء تبادل', 'من غير «يمكنه اجراء عمليات تبادل»: مايحفظش تبادل');
 select set_config('request.path', '/rpc/finish_exchange', false);
 select tst.fails($$select ph.menu_gate()$$, 'غير مسموح لك اجراء تبادل', 'ولا ينهي عملية تبادل');
+select set_config('request.path', '/rpc/customer_exchange', false);
+select tst.fails($$select ph.menu_gate()$$, 'غير مسموح لك اجراء تبادل', 'ولا يفتح «مبيعات آجلة مع الاستبدال»');
 select set_config('request.path', '/rpc/account_moves_last', false);
 select tst.fails($$select ph.menu_gate()$$, 'ليس لديك الصلاحية لاتمام العملية', 'من غير «حركة الحسابات النقدية والبنوك»: مفيش «الحركة»');
 select set_config('request.path', '/rpc/report_money', false);
@@ -5046,4 +5048,43 @@ reset role;
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.find_sale_doc(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.sale_doc(bigint)', 'execute'),
                                 (select string_agg(keys::text, ' ' order by path) from ph.menu_rpcs where path in ('rpc/find_sale_doc', 'rpc/sale_doc')))),
               'f / t / {sales,returns,salesfollow} {sales,returns,salesfollow}', 'الصلاحيات');
+rollback;
+
+-- الدفعة 134: «مبيعات آجلة مع الاستبدال» و«مديونية عميل تبادل» (فارما فلاي PosCreditExchange / PosCreditExchangeBalance): عملية تبادل خاصة
+-- بالعميل الآجل، ومديونيتها = المنصرف − المستلم في المفتوحة، لوحدها بعيد عن مديونية الآجل
+begin;
+insert into ph.customers (id, name, phone, credit_limit) values (13401, 'عميل تبادل تجربة', '201000013401', 500), (13402, 'عميل موقوف تجربة', '201000013402', 0);
+update ph.customers set active = false where id = 13402;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock, sell_by_unit) values (13401, 'DEMO XC TAB', 1, 20, false, true, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 13401, 'packs', 10, 'unit_cost', 12)));
+select set_config('tst.xc', ph.customer_exchange('{"customer_id": 13401}')::text, false);
+select set_config('tst.xcid', current_setting('tst.xc')::jsonb ->> 'id', false);
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'customer', x ->> 'out_total', x ->> 'debt') from (select current_setting('tst.xc')::jsonb x) q),
+              'آجل مع الاستبدال: عميل تبادل تجربة / عميل تبادل تجربة / 0 / 0', 'أول مرة: عملية تبادل باسم العميل');
+select tst.eq(ph.customer_exchange('{"customer_id": 13401}') ->> 'id', current_setting('tst.xcid'), 'تاني مرة: نفس العملية المفتوحة');
+select ph.save_exchange_doc(format('{"client_uuid": "13413413-0000-0000-0000-000000000001", "exchange_id": %s, "direction": "out", "lines": [{"item_id": 13401, "packs": 3}]}',
+                                   current_setting('tst.xcid'))::jsonb);
+select ph.save_exchange_doc(format('{"client_uuid": "13413413-0000-0000-0000-000000000002", "exchange_id": %s, "direction": "in", "lines": [{"item_id": 13401, "packs": 1}]}',
+                                   current_setting('tst.xcid'))::jsonb);
+select tst.eq(ph.customer_exchange('{"customer_id": 13401}') ->> 'debt', '40.00', 'مديونية التبادل = المنصرف (60) − المستلم (20)');
+select tst.eq((select concat_ws(' / ', d ->> 'debt', jsonb_array_length(d -> 'ops'), d -> 'ops' -> 0 ->> 'out_total', d -> 'ops' -> 0 ->> 'in_total', d -> 'ops' -> 0 ->> 'settled')
+               from (select ph.customer_exchange_debt(13401) d) q), '40.00 / 1 / 60.00 / 20.00 / false', '«مديونية عميل تبادل»');
+select tst.eq((select x ->> 'customer' from jsonb_array_elements(ph.exchange_list()) x where x ->> 'id' = current_setting('tst.xcid')), 'عميل تبادل تجربة',
+              '«عمليات تبادل البضائع» بتقول العميل');
+select tst.eq((select sum(qty_units)::text from ph.stock_balances where item_id = 13401), '8.00', 'الرصيد: 10 − 3 + 1');
+select ph.finish_exchange(format('{"id": %s, "out_discount": 0, "in_discount": 0}', current_setting('tst.xcid'))::jsonb);
+select tst.eq(ph.customer_exchange_debt(13401) ->> 'debt', '0', 'بعد «انهاء عملية التبادل»: مفيش مديونية مفتوحة');
+select tst.eq(((ph.customer_exchange('{"customer_id": 13401}') ->> 'id') <> current_setting('tst.xcid'))::text, 'true', 'وأول حركة بعدها: عملية جديدة له');
+select tst.eq(jsonb_array_length(ph.customer_exchange_debt(13401) -> 'ops')::text, '2', 'والقديمة فاضلة في «مديونية عميل تبادل»');
+select tst.fails($$select ph.customer_exchange('{"customer_id": 13402}')$$, 'موقوف', 'عميل موقوف لأ');
+select tst.fails($$select ph.customer_exchange('{}')$$, 'اختار العميل', 'من غير عميل');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.customer_exchange('{"customer_id": 13401}')$$, 'مش مسموح', 'الصيدلي لأ');
+select tst.fails($$select ph.customer_exchange_debt(13401)$$, 'مش مسموح', 'ولا يشوف مديونية التبادل');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.customer_exchange(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.customer_exchange_debt(bigint)', 'execute'),
+                                (select count(*) from ph.menu_rpcs where path in ('rpc/customer_exchange', 'rpc/customer_exchange_debt')))),
+              'f / t / 2', 'الصلاحيات');
 rollback;

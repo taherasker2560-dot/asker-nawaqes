@@ -757,7 +757,7 @@
           btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
           btn('group', 'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة') + btn('lines', 'طباعة الحركة بالأصناف للمبيعات الغير مسددة') +
           btn('profit', 'تقرير الارباح للمبيعات', !manager()) +
-          btn('sched', 'جدولة المديونية') + btn('due', 'اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') +
+          btn('sched', 'جدولة المديونية') + btn('due', 'اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') + btn('xdebt', 'مديونية التبادل', !manager()) +
           '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>' +
         '<div><div class="cd-label">ارقام التليفونات</div><ul class="cd-tels">' + (c.phones || []).map((p) => '<li dir="ltr">' + esc(p) + '</li>').join('') + '</ul>' +
           '<div class="cd-label">المديونية</div>' + (m
@@ -778,9 +778,22 @@
         else if (k === 'subs') openSubs(who);
         else if (k === 'sched') openSchedule(who);
         else if (k === 'due') openDue(who);
+        else if (k === 'xdebt') custExchangeDebt(who);
         else custUnsettled(who, k);
       });
       L.q('[data-copt="pays"]').focus();
+    }).catch(fail);
+  }
+  // «مديونية التبادل» (فارما فلاي «مديونية عميل تبادل»): عمليات «مبيعات آجلة مع الاستبدال» بتاعة العميل (K في شاشة البيع)، بالمنصرف
+  // والمستلم؛ المديونية = المنصرف − المستلم في العملية المفتوحة بس (اللي اتقفلت اتسوّت في «انهاء عملية التبادل»). لوحدها بعيد عن مديونية الآجل
+  function custExchangeDebt(c) {
+    rpc('customer_exchange_debt', { p_id: c.id }).then((d) => {
+      if (!mine() || !d) return;
+      report({ name: 'cxdebt', title: 'مديونية عميل تبادل: ' + c.name, file: 'مديونية التبادل ' + c.code, rows: d.ops || [],
+        top: '<p class="cd-who">مديونية التبادل: <b dir="ltr">' + money(d.debt) + '</b>' + ((d.ops || []).length ? '' : ' · مفيش عمليات تبادل للعميل ده (K في شاشة البيع ← عميل آجل)') + '</p>',
+        cols: [{ h: 'العملية', v: (x) => x.name }, { h: 'الحالة', v: (x) => (x.settled ? 'اتقفلت ' + day(String(x.settled_at || '').slice(0, 10)) : 'مفتوحة') },
+          { h: 'المنصرف', v: (x) => x.out_total, money: true, noTotal: true }, { h: 'المستلم', v: (x) => x.in_total, money: true, noTotal: true },
+          { h: 'المديونية', v: (x) => (x.settled ? 0 : Math.round((Number(x.out_total) - Number(x.in_total)) * 100) / 100), money: true }] });
     }).catch(fail);
   }
   // «متابعة مدفوعات هذا العميل»: التحصيلات والتعديلات من كشف حسابه، بفترة (افتراضي آخر 90 يوم)

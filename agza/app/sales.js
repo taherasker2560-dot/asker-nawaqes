@@ -2281,28 +2281,60 @@
     const ops = (rows || []).filter((r) => !r.settled);
     const listC = b.lines.reduce((sum, l) => sum + Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), 0);
     const lost = cents(b.disc) > 0 || b.lines.some((l) => handOf(l) > 0 || offOf(l) > 0);
-    let at = ops.length ? 0 : -1;
+    let at = ops.length ? 0 : -1, cust = null, found = [];
+    // «مبيعات آجلة مع الاستبدال» (فارما فلاي PosCreditExchange، «آجل مع التبادل»): عميل آجل بياخد ويرجّع بضاعة على عملية تبادل باسمه
+    // (ph.customer_exchange بيفتحها أول مرة)، ومديونيتها لوحدها («مديونية التبادل» في «خيارات عميل آجل»). عميل الفاتورة (R) بييجي متختار
     const p = popup('xch', 'تبادل اصناف', '<p class="ag-muted sa-fnote">' + (out ? 'الأصناف دي هتطلع «خروج بضائع» على عملية التبادل، مش بيعة' : 'الأصناف دي هتدخل «دخول بضائع» من عملية التبادل، مش مرتجع') + '</p>' +
       (ops.length ? '<div class="sa-list sa-xlist"><table><thead><tr><th>اختيار حساب تبادل</th><th>المنصرف</th><th>المستلم</th><th>الفرق</th></tr></thead><tbody>' +
         ops.map((r, i) => '<tr data-k="' + i + '"><td dir="auto">' + esc(r.name) + '</td><td dir="ltr">' + n2(cents(r.out_total)) + '</td><td dir="ltr">' + n2(cents(r.in_total)) +
           '</td><td dir="ltr">' + n2(cents(r.out_total) - cents(r.in_total)) + '</td></tr>').join('') + '</tbody></table></div>'
-        : '<p class="sa-qtext">مفيش عملية تبادل مفتوحة: اكتب اسم العملية الجديدة</p>') +
-      field(ops.length ? 'أو عملية جديدة باسم' : 'اسم عملية التبادل', 'data-xname maxlength="80" dir="auto"', '') +
+        : '<p class="sa-qtext">مفيش عملية تبادل مفتوحة: اكتب اسم العملية الجديدة أو اختار عميل آجل</p>') +
+      '<div class="sa-xnew">' + field(ops.length ? 'أو عملية جديدة باسم' : 'اسم عملية التبادل', 'data-xname maxlength="80" dir="auto"', '') +
+        field('أو عميل آجل (مبيعات آجلة مع الاستبدال): الكود أو الاسم + Enter', 'data-xcust maxlength="60" dir="auto"', '') + '</div>' +
+      '<div class="sa-list sa-xcusts" hidden><table><tbody></tbody></table></div><p class="sa-xwho" data-xwho hidden></p>' +
       '<div class="sa-docsum"><span>' + (out ? 'قيمة البضائع المنصرفة' : 'قيمة البضائع المستلمة') + '</span><b dir="ltr">' + n2(listC) + '</b><small>' + b.lines.length + ' صنف بسعر البيع</small></div>' +
       (lost ? '<p class="ag-muted sa-fnote">خصم الفاتورة والعروض مابيتنقلوش: خصم التبادل بيتحط في «انهاء عملية التبادل»</p>' : '') +
       acts('حفظ (F10)'), true);
-    const nameBox = p.q('[data-xname]'), trs = p.w.querySelectorAll('.sa-xlist tbody tr');
-    const mark = () => Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === at && !nameBox.value.trim()));
+    const nameBox = p.q('[data-xname]'), custBox = p.q('[data-xcust]'), trs = p.w.querySelectorAll('.sa-xlist tbody tr');
+    const mark = () => Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === at && !nameBox.value.trim() && !cust));
+    const who = p.q('[data-xwho]'), cl = p.q('.sa-xcusts');
+    const pick = (c) => {
+      cust = c;
+      nameBox.value = '';
+      cl.hidden = true;
+      who.hidden = false;
+      who.innerHTML = 'العميل: <b dir="auto">' + esc(c.name) + '</b> <bdi dir="ltr">' + esc(c.code) + '</bdi> · مديونية التبادل <b dir="ltr" data-xdebt>…</b>' +
+        ' <button type="button" class="sa-link" data-xdrop>شيل العميل</button>';
+      mark();
+      ui.call('/rpc/customer_exchange_debt', { method: 'POST', body: { p_id: c.id } })
+        .then((d) => { const o = p.q('[data-xdebt]'); if (o && cust === c) o.textContent = n2(cents(d && d.debt)); })
+        .catch(() => { const o = p.q('[data-xdebt]'); if (o) o.textContent = '—'; });
+    };
+    const drop = () => { cust = null; who.hidden = true; who.innerHTML = ''; mark(); };
+    const search = async () => {
+      const q = custBox.value.trim();
+      if (!q) return;
+      p.err('');
+      let rows = [];
+      try { rows = await findCustomers(q, /^\d+$/.test(ascii(q))); } catch (e) { if (e.message !== '401') p.err(e.message); return; }
+      if (pops.indexOf(p) < 0) return;
+      found = rows.filter((c) => c.active);
+      if (found.length === 1) { custBox.value = ''; pick(found[0]); return; }
+      if (!found.length) { cl.hidden = true; p.err('مفيش عميل آجل بالكود أو الاسم ده'); return; }
+      cl.querySelector('tbody').innerHTML = found.map((c, i) => '<tr data-c="' + i + '"><td dir="ltr">' + esc(c.code) + '</td><td dir="auto">' + esc(c.name) + '</td><td dir="ltr">' + esc(c.phone) + '</td></tr>').join('');
+      cl.hidden = false;
+    };
     let posting = false;
     const go = async () => {
       if (posting) return;
       const name = nameBox.value.trim();
-      if (!name && at < 0) { p.err('ادخل اسم مناسب لعملية التبادل'); focusSel(nameBox); return; }
+      if (!cust && !name && at < 0) { p.err('ادخل اسم مناسب لعملية التبادل'); focusSel(nameBox); return; }
       posting = true;
       p.err('');
-      let op = name ? null : ops[at];
+      let op = cust || name ? null : ops[at], debt = null;
       try {
-        if (!op) { const r = await ui.call('/rpc/save_exchange', { method: 'POST', body: { p: { name } } }); op = { id: r.id, name: r.name }; }
+        if (cust) { const r = await ui.call('/rpc/customer_exchange', { method: 'POST', body: { p: { customer_id: cust.id } } }); op = { id: r.id, name: r.customer, cust: true }; debt = cents(r.debt); }
+        else if (!op) { const r = await ui.call('/rpc/save_exchange', { method: 'POST', body: { p: { name } } }); op = { id: r.id, name: r.name }; }
         const body = { client_uuid: b.uuid, exchange_id: op.id, direction: out ? 'out' : 'in',
           lines: b.lines.map((l) => ({ item_id: l.id, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, price: l.vp ? l.price : null,
             expiry: out ? (l.x ? String(l.x).slice(0, 7) : null) : (l.rx || null) })) };
@@ -2311,7 +2343,9 @@
         close(p);
         dropBill(kind, b);
         const total = cents(r && r.total);
-        flash((r && r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + (out ? 'خروج بضائع' : 'دخول بضائع') + ' رقم ' + ((r && r.no) || '—') + ' على «' + op.name + '» · القيمة ' + n2(total) + ' · المتابعة من «عمليات تبادل البضائع» (Ctrl+K)');
+        const after = debt == null ? '' : ' · مديونية التبادل ' + n2(r && r.repeat ? debt : debt + (out ? total : -total));
+        flash((r && r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + (out ? 'خروج بضائع' : 'دخول بضائع') + ' رقم ' + ((r && r.no) || '—') +
+          (op.cust ? ' على حساب ' + op.name + ' (آجل مع الاستبدال)' : ' على «' + op.name + '»') + ' · القيمة ' + n2(total) + after + ' · المتابعة من «عمليات تبادل البضائع» (Ctrl+K)');
         // «ايصال تبادل بضائع - صرف / استقبال»: «طباعة آخر عملية بيع» بتلاقيه
         const rc = { kind: 'exchange', how: out ? 'out' : 'in', no: (r && r.no) || '', at: new Date().toISOString(), seller: (ui.session && ui.session.name) || '',
           gross: total, disc: 0, vat: 0, total, paid: total, change: 0, fee: 0, cust: { name: op.name }, pays: [], open_name: '', hd: null,
@@ -2325,19 +2359,29 @@
     };
     p.w.addEventListener('click', (e) => {
       const tr = e.target.closest('.sa-xlist tr[data-k]');
-      if (tr) { at = Number(tr.getAttribute('data-k')); nameBox.value = ''; mark(); }
+      if (tr) { at = Number(tr.getAttribute('data-k')); nameBox.value = ''; drop(); }
+      const c = e.target.closest('.sa-xcusts tr[data-c]');
+      if (c) { custBox.value = ''; pick(found[Number(c.getAttribute('data-c'))]); }
+      if (e.target.closest('[data-xdrop]')) drop();
       if (e.target.closest('[data-ok]')) go();
     });
     p.w.addEventListener('dblclick', (e) => { if (e.target.closest('.sa-xlist tr[data-k]')) go(); });
-    nameBox.addEventListener('input', () => { p.err(''); mark(); });
+    nameBox.addEventListener('input', () => { p.err(''); if (nameBox.value.trim()) drop(); else mark(); });
+    custBox.addEventListener('input', () => p.err(''));
     p.key = (c) => {
+      const a = document.activeElement;
       if (c === 'F10') { go(); return true; }
-      if ((c === 'ArrowDown' || c === 'ArrowUp') && ops.length && document.activeElement !== nameBox) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, ops.length - 1); mark(); return true; }
-      if (c === 'Enter') { const a = document.activeElement; if (a && a.matches && a.matches('button')) { a.click(); return true; } go(); return true; }
+      if ((c === 'ArrowDown' || c === 'ArrowUp') && ops.length && a !== nameBox && a !== custBox) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, ops.length - 1); drop(); return true; }
+      if (c === 'Enter') {
+        if (a && a.matches && a.matches('button')) { a.click(); return true; }
+        if (a === custBox && custBox.value.trim()) { search(); return true; }
+        go(); return true;
+      }
       return false;
     };
+    if (b.cust && b.cust.id) pick({ id: b.cust.id, code: b.cust.code || String(b.cust.id), name: b.cust.name });
     mark();
-    if (ops.length) { p.w.setAttribute('tabindex', '-1'); p.w.focus(); } else focusSel(nameBox);
+    if (ops.length || cust) { p.w.setAttribute('tabindex', '-1'); p.w.focus(); } else focusSel(nameBox);
   }
 
   // ------------------------------------------------------------------ «بحث عن مستند» (فارما فلاي TicketFinderForm)
