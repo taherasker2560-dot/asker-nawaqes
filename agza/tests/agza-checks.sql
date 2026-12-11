@@ -5090,3 +5090,68 @@ select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.custom
                                 (select count(*) from ph.menu_rpcs where path in ('rpc/customer_exchange', 'rpc/customer_exchange_debt')))),
               'f / t / 2', 'الصلاحيات');
 rollback;
+
+-- الدفعة 135: «فاتورة مبيعات غير مرصدة» و«متابعتها» (فارما فلاي frmPosFakeSales): فاتورة باسم العميل وتاريخ ووقت، بالأصناف وخصم،
+-- مابتأثرش على الأرصدة ولا الخزنة، ومربوطة بفاتورة البيع الأصلية لو اتكتبت. للمالك والمدير، والحذف للمالك بس
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock, sell_by_unit) values
+  (13501, 'DEMO UNP TAB', 2, 30, false, true, true), (13502, 'DEMO UNP SYRUP', 1, 10, false, true, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 13501, 'packs', 10, 'unit_cost', 20), jsonb_build_object('item_id', 13502, 'packs', 5, 'unit_cost', 6)));
+select set_config('tst.uss', ph.post_sale(jsonb_build_object('client_uuid', '13513513-0000-0000-0000-000000000001',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 13501, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 30)))) ->> 'sale_id', false);
+reset role;
+select set_config('tst.usno', (select coalesce(legacy_no, no) from ph.sales where id = current_setting('tst.uss')::bigint), false);
+select set_config('tst.usmm', (select count(*) from ph.money_moves)::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.us', ph.save_unposted_sale(jsonb_build_object('client_uuid', '13513513-0000-0000-0000-000000000011', 'customer_name', '  عميل   فاتورة ',
+  'doc_at', '2026-11-01T10:30:00+02:00', 'discount', 5, 'sale_no', current_setting('tst.usno'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 13501, 'packs', 1, 'units', 1, 'price', 30), jsonb_build_object('item_id', 13502, 'packs', 2))))::text, false);
+select tst.eq((select concat_ws(' / ', left(x ->> 'no', 3), x ->> 'gross', x ->> 'discount', x ->> 'net', x ->> 'repeat') from (select current_setting('tst.us')::jsonb x) q),
+              'US- / 65.00 / 5.00 / 60.00 / false', 'الإجمالي (علبة وشريط 30 + 15 وشرابين 20) والخصم وبعد الخصم');
+select tst.eq((ph.save_unposted_sale(jsonb_build_object('client_uuid', '13513513-0000-0000-0000-000000000011', 'customer_name', 'x', 'doc_at', now(), 'lines', '[{"item_id": 13502, "packs": 1}]'))
+               ->> 'no') || ' ' || (current_setting('tst.us')::jsonb ->> 'no'), (current_setting('tst.us')::jsonb ->> 'no') || ' ' || (current_setting('tst.us')::jsonb ->> 'no'),
+              'نفس الطلب مرتين: نفس الفاتورة');
+reset role;
+select tst.eq((select concat_ws(' / ', (select sum(qty_units) from ph.stock_balances where item_id = 13501), (select sum(qty_units) from ph.stock_balances where item_id = 13502),
+                                (select count(*) from ph.money_moves)::text = current_setting('tst.usmm'))),
+              '18.00 / 5.00 / t', 'غير مرصدة: الأرصدة زي ما هي بعد البيعة الأصلية، ومفيش حركة خزنة');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', x ->> 'customer', x ->> 'day', x ->> 'time', x ->> 'net', x ->> 'lines', x ->> 'sale_no' = current_setting('tst.usno'), x ->> 'by')
+               from jsonb_array_elements(ph.unposted_sales_list('{"from": "2026-11-01", "to": "2026-11-01"}')) x),
+              'عميل فاتورة / 2026-11-01 / 10:30 / 60.00 / 2 / t / المالك', '«متابعة فواتير المبيعات الغير مرصدة»: بالتاريخ المطبوع وفاتورة البيع ومين عملها');
+select tst.eq(jsonb_array_length(ph.unposted_sales_list('{"from": "2026-11-02", "to": "2026-11-30"}'))::text, '0', 'بره الفترة مابتطلعش');
+select tst.eq(jsonb_array_length(ph.unposted_sales_list('{"from": "2026-11-01", "to": "2026-11-01", "q": "فاتورة"}'))::text, '1', 'بحث بالاسم');
+select tst.eq((select concat_ws(' / ', d ->> 'at', jsonb_array_length(d -> 'lines'), d -> 'lines' -> 0 ->> 'name', d -> 'lines' -> 0 ->> 'value', d -> 'lines' -> 1 ->> 'price')
+               from (select ph.unposted_sale((current_setting('tst.us')::jsonb ->> 'id')::bigint) d) q),
+              '2026-11-01T10:30:00 / 2 / DEMO UNP TAB / 45.00 / 10.00', 'الفاتورة للطباعة تاني (السعر الفاضي = سعر الصنف)');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": " ", "doc_at": "2026-11-01T10:00:00+02:00", "lines": [{"item_id": 13502, "packs": 1}]}')$$, 'اكتب اسم العميل', 'من غير اسم');
+select tst.fails($$select ph.save_unposted_sale(jsonb_build_object('customer_name', 'أ', 'doc_at', now() + interval '1 day', 'lines', '[{"item_id": 13502, "packs": 1}]'::jsonb))$$, 'لسه ماجاش', 'تاريخ بعدين');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": "أ", "doc_at": "2026-11-01T10:00:00+02:00", "discount": 11, "lines": [{"item_id": 13502, "packs": 1}]}')$$, 'الخصم أكبر من الفاتورة', 'خصم أكبر من الفاتورة');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": "أ", "doc_at": "2026-11-01T10:00:00+02:00", "sale_no": "NO-SUCH-1", "lines": [{"item_id": 13502, "packs": 1}]}')$$, 'مفيش فاتورة بيع بالرقم ده', 'رقم بيع مش موجود');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": "أ", "doc_at": "2026-11-01T10:00:00+02:00", "lines": []}')$$, 'مفيش أصناف', 'من غير أصناف');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": "أ", "doc_at": "2026-11-01T10:00:00+02:00", "lines": [{"item_id": 13502, "packs": 0}]}')$$, 'الكمية لازم أكبر من صفر', 'كمية صفر');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.save_unposted_sale('{"customer_name": "أ", "doc_at": "2026-11-01T10:00:00+02:00", "lines": [{"item_id": 13502, "packs": 1}]}')$$, 'مش مسموح', 'الصيدلي لأ');
+select tst.fails($$select ph.unposted_sales_list('{}')$$, 'مش مسموح', 'ولا يشوف المتابعة');
+reset role;
+update ph.staff set role = 'manager' where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(left(ph.save_unposted_sale('{"customer_name": "عميل المدير", "doc_at": "2026-11-01T11:00:00+02:00", "lines": [{"item_id": 13502, "packs": 1}]}') ->> 'no', 3), 'US-', 'المدير يعمل فاتورة');
+select tst.fails(format('select ph.delete_unposted_sale(%s)', current_setting('tst.us')::jsonb ->> 'id'), 'مش مسموح', 'والحذف للمالك بس');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.delete_unposted_sale((current_setting('tst.us')::jsonb ->> 'id')::bigint);
+select tst.eq(jsonb_array_length(ph.unposted_sales_list('{"from": "2026-11-01", "to": "2026-11-01"}'))::text || ' / ' ||
+              (select x ->> 'deleted' from jsonb_array_elements(ph.unposted_sales_list('{"from": "2026-11-01", "to": "2026-11-01", "deleted": true}')) x where x ->> 'customer' = 'عميل فاتورة'),
+              '1 / true', 'المحذوفة بتختفي من المتابعة وبتفضل متعلّم عليها');
+select tst.fails(format('select ph.delete_unposted_sale(%s)', current_setting('tst.us')::jsonb ->> 'id'), 'اتحذفت قبل كده', 'مرتين لأ');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.save_unposted_sale(jsonb)', 'execute'), has_table_privilege('authenticated', 'ph.unposted_sales', 'select'),
+                                (select count(*) from ph.menu_rpcs where path like 'rpc/%unposted_sale%'))),
+              'f / f / 4', 'الصلاحيات');
+rollback;

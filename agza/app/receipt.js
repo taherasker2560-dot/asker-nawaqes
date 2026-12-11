@@ -47,7 +47,9 @@
     const lines = Array.isArray(info.lines) ? info.lines : [];
     const top1 = lines[0] || info.pharmacy_name || '', top2 = lines[1] || [info.address, info.tel, info.tel2].filter(Boolean).join(' · ');
     // «تبادل اصناف» من شاشة البيع (K): «تبادل بضائع - صرف» / «تبادل بضائع - استقبال» زي فارما فلاي
-    const title = r.kind === 'exchange' ? 'تبادل بضائع - ' + (r.how === 'in' ? 'استقبال' : 'صرف') : res ? 'حجز بضائع' : ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : part ? 'مبيعات نقدية - جزء من الثمن' : 'مبيعات نقدية');
+    // «فاتورة مبيعات غير مرصدة» (قالب FakeSalesInvoiceTemplate): «فاتورة مبيعات» باسم العميل، الإجمالي والخصم وبعد الخصم من غير مدفوع وباقي
+    const unp = r.kind === 'unposted';
+    const title = unp ? 'فاتورة مبيعات' : r.kind === 'exchange' ? 'تبادل بضائع - ' + (r.how === 'in' ? 'استقبال' : 'صرف') : res ? 'حجز بضائع' : ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : part ? 'مبيعات نقدية - جزء من الثمن' : 'مبيعات نقدية');
     const rows = ordered(r.lines, info.order).map((l) => '<tr><td class="nm">' + esc(l.name) + (l.x ? '<small>Exp ' + esc(l.x) + '</small>' : '') +
       (l.sn ? '<small>S/N ' + esc(l.sn) + '</small>' : '') + (l.gi ? '<small>الضمان: ' + esc(l.gi) + '</small>' : '') + '</td><td>' + n2(l.price) +
       '</td><td><bdi dir="rtl">' + esc(qty(l)) + '</bdi></td><td>' + n2(l.total) + '</td></tr>').join('');
@@ -58,7 +60,7 @@
     if (Number(r.fee) > 0) box.push(['دمغة', n2(r.fee)]);   // «قيمة ثابتة مضافة (دمغة)» من كارت العميل الآجل (CreditFixedFees في قالب فارما فلاي)
     box.push(['المجموع', n2(r.total)]);
     if (res) { box.push(['مبلغ الحجز', n2(r.paid)]); box.push(['الباقى', n2(r.total - r.paid)]); }   // إيصال الحجز (PreOrderReceipt): العربون واللي فاضل على العميل
-    else if (!ret) {
+    else if (!ret && !unp) {
       (Array.isArray(r.pays) ? r.pays : []).forEach((x) => box.push([x.name, n2(x.amount)]));   // كارت / محفظة / InstaPay / كوبون
       if (r.coupon_left != null) box.push(['رصيد الكوبون', n2(r.coupon_left)]);   // اللي فاضل في كوبون الهدية
       box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit || part ? r.total - r.paid : r.change)]);   // في الآجل = اللي اتكتب على حسابه، وفي «جزء من الثمن» = اللي لسه هيتدفع

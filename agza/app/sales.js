@@ -2247,6 +2247,8 @@
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       ['بحث عن مستند', '9', openFind, ['Digit9', 'Numpad9']],
+      !ret && ['فاتورة مبيعات غير مرصدة', '0', openUnposted, ['Digit0', 'Numpad0']],
+      !ret && ['متابعة فواتير المبيعات الغير مرصدة', 'U', openUnpostedList, ['KeyU']],
       '-',
       ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], !ret && ['الرقم المتسلسل للصنف', 'N', () => openSerial(bill().lines[chosen()]), ['KeyN']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
       ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded], ['تطبيق الضريبة المضافة على الصنف', '', vatOn],
@@ -2382,6 +2384,163 @@
     if (b.cust && b.cust.id) pick({ id: b.cust.id, code: b.cust.code || String(b.cust.id), name: b.cust.name });
     mark();
     if (ops.length || cust) { p.w.setAttribute('tabindex', '-1'); p.w.focus(); } else focusSel(nameBox);
+  }
+
+  // ------------------------------------------------------------------ «فاتورة مبيعات غير مرصدة» (فارما فلاي frmPosFakeSales)
+  // «خيارات ← 0»: الأصناف اللي على الشاشة بتتطبع «فاتورة مبيعات» باسم العميل وبالتاريخ والوقت اللي يتكتبوا، بخصم (نسبة أو قيمة)، ومابتأثرش على
+  // الأرصدة ولا الخزنة. مثال: عميل اشترى قبل كده من غير اسم وعايز فاتورة باسمه. لمستنا: «رقم فاتورة البيع الأصلية» بيربطها بالبيعة الحقيقية.
+  // «خيارات ← U» = «متابعة فواتير المبيعات الغير مرصدة»: طباعة تاني، وحذف للمالك. للمالك والمدير (AllowFakeSales). الدفتر: ph.save_unposted_sale
+  const isBoss = () => /^(owner|manager)$/.test(((ui && ui.session) || {}).role || '');
+  const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const unpRc = (d) => ({ kind: 'unposted', how: 'cash', no: d.no, at: d.at, seller: (ui.session && ui.session.name) || '',
+    gross: cents(d.gross), disc: cents(d.discount), vat: 0, total: cents(d.net), paid: cents(d.net), change: 0, fee: 0, cust: { name: d.customer }, pays: [], open_name: '', hd: null,
+    lines: (d.lines || []).map((l) => ({ id: l.item_id, name: l.name, price: cents(l.price), packs: Number(l.packs) || 0, units: Number(l.units) || 0, parts: Number(l.parts) || 1,
+      unit: l.unit || '', total: cents(l.value), x: '', sn: '', gi: '' })) });
+  const printUnp = (d, back) => receiptInfo(false).then((info) => {
+    if (info && window.AgzaReceipt) window.AgzaReceipt.print(unpRc(d), info, back || home); else flash('الإيصال محتاج تحديث البرنامج', true);
+  });
+  let unpBusy = false;
+  function openUnposted() {
+    if (!isBoss()) { flash('غير مسموح لك عمل فاتورة مبيعات غير مرصدة: للمالك والمدير', true); return; }
+    const b = bill();
+    if (!b.lines.length) { flash('الفاتورة فاضية: ضيف الأصناف اللي هتتطبع في الفاتورة الأول', true); return; }
+    const gross = b.lines.reduce((s, l) => s + Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), 0);
+    const disc0 = clamp(cents(b.disc), 0, gross);
+    const p = popup('unp', 'فاتورة مبيعات غير مرصدة',
+      '<p class="ag-muted sa-fnote">فاتورة مبيعات مطبوعة بالأصناف اللي على الشاشة: مابتخصمش من المخزون ومابتدخلش فلوس الخزنة</p>' +
+      '<div class="sa-unp">' + field('اسم العميل', 'data-un maxlength="80" dir="auto"', (b.cust && b.cust.name) || '') +
+        '<label class="sa-f"><span>تاريخ الفاتورة</span><input data-ud type="date" dir="ltr" max="' + today() + '" value="' + today() + '"></label>' +
+        '<label class="sa-f"><span>الوقت</span><input data-ut type="time" dir="ltr" value="' + nowHM() + '"></label>' +
+        field('رقم فاتورة البيع الأصلية (لو فيه)', 'data-us maxlength="40" dir="ltr"', '') +
+        field('الخصم %', 'data-up inputmode="decimal" dir="ltr"', disc0 && gross ? String(Math.round(disc0 * 10000 / gross) / 100) : '') +
+        field('قيمة الخصم', 'data-uv inputmode="decimal" dir="ltr"', disc0 ? n2(disc0) : '') + '</div>' +
+      '<div class="sa-docsum sa-unpsum"><span>الإجمالي <b dir="ltr">' + n2(gross) + '</b></span><span>الخصم <b dir="ltr" data-ux>' + n2(disc0) + '</b></span>' +
+        '<span>بعد الخصم <b dir="ltr" data-un2>' + n2(gross - disc0) + '</b></span><small>' + b.lines.length + ' صنف</small></div>' +
+      acts('حفظ وطباعة (F10)'), true);
+    const nm = p.q('[data-un]'), dd = p.q('[data-ud]'), tt = p.q('[data-ut]'), sn = p.q('[data-us]'), pc = p.q('[data-up]'), vl = p.q('[data-uv]');
+    let disc = disc0;
+    const show = () => { p.q('[data-ux]').textContent = n2(disc); p.q('[data-un2]').textContent = n2(gross - disc); };
+    // النسبة والقيمة مربوطين: اللي بيتكتب فيه بيحسب التاني
+    pc.addEventListener('input', () => {
+      p.err('');
+      const v = pc.value.trim();
+      if (v && !(isNum(v) && num(v) >= 0 && num(v) <= 100)) { p.err('النسبة من 0 لـ 100'); return; }
+      disc = v ? Math.round(gross * num(v) / 100) : 0;
+      vl.value = disc ? n2(disc) : '';
+      show();
+    });
+    vl.addEventListener('input', () => {
+      p.err('');
+      const v = vl.value.trim();
+      if (v && !(isNum(v) && cents(num(v)) >= 0)) { p.err('اكتب الخصم أرقام بس'); return; }
+      disc = v ? cents(num(v)) : 0;
+      if (disc > gross) { p.err('الخصم أكبر من الفاتورة'); return; }
+      pc.value = disc && gross ? String(Math.round(disc * 10000 / gross) / 100) : '';
+      show();
+    });
+    nm.addEventListener('input', () => p.err(''));
+    const go = async () => {
+      if (unpBusy) return;
+      const name = nm.value.trim().replace(/\s+/g, ' ');
+      if (!name) { p.err('اكتب اسم العميل'); focusSel(nm); return; }
+      if (!dd.value) { p.err('اختار تاريخ الفاتورة'); dd.focus(); return; }
+      if (!/^\d{2}:\d{2}/.test(tt.value)) { p.err('اكتب الوقت'); tt.focus(); return; }
+      if (disc < 0 || disc > gross) { p.err('الخصم أكبر من الفاتورة'); focusSel(vl); return; }
+      const at = dd.value + 'T' + tt.value.slice(0, 5) + ':00';
+      if (new Date(at).getTime() > Date.now() + 5 * 60000) { p.err('تاريخ الفاتورة لسه ماجاش'); dd.focus(); return; }
+      unpBusy = true;
+      p.err('');
+      const body = { client_uuid: b.uuid, customer_name: name, customer_id: (b.cust && b.cust.id) || null, doc_at: new Date(at).toISOString(), discount: disc / 100,
+        sale_no: ascii(sn.value).trim(), lines: b.lines.map((l) => ({ item_id: l.id, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, price: l.price })) };
+      let r = null;
+      try { r = await ui.call('/rpc/save_unposted_sale', { method: 'POST', body: { p: body } }); } catch (e) { unpBusy = false; if (e.message !== '401') p.err(e.message); return; }
+      unpBusy = false;
+      close(p);
+      dropBill(kind, b);
+      flash((r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + 'فاتورة مبيعات غير مرصدة رقم ' + r.no + ' باسم ' + name + ' · بعد الخصم ' + n2(cents(r.net)) +
+        ' · مابتأثرش على المخزون ولا الخزنة · المتابعة من «خيارات» ← U');
+      printUnp({ no: r.no, at, customer: name, gross: r.gross, discount: r.discount, net: r.net,
+        lines: b.lines.map((l) => ({ item_id: l.id, name: l.name, price: l.price, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
+          value: Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts) / 100 })) });
+    };
+    p.w.addEventListener('click', (e) => { if (e.target.closest('[data-ok]')) go(); });
+    p.key = (c) => {
+      if (c === 'F10') { go(); return true; }
+      if (c === 'Enter') { const a = document.activeElement; if (a && a.matches && a.matches('button')) { a.click(); return true; } go(); return true; }
+      return false;
+    };
+    focusSel(nm);
+  }
+  // «متابعة فواتير المبيعات الغير مرصدة» (زرار «خيارات المبيعات» في فارما فلاي): من / إلى، وبحث بالرقم أو الاسم؛ «طباعة» و«حذف» (المالك)
+  let unpLast = { from: '', to: '', q: '' };
+  function openUnpostedList() {
+    if (!isBoss()) { flash('غير مسموح لك: متابعة الفواتير الغير مرصدة للمالك والمدير', true); return; }
+    const owner = ((ui && ui.session) || {}).role === 'owner';
+    const from0 = unpLast.from || (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    let rows = [], at = 0;
+    const p = popup('unpl', 'متابعة فواتير المبيعات الغير مرصدة',
+      '<div class="sa-unpbar"><label class="sa-f"><span>من</span><input data-lf type="date" dir="ltr" value="' + esc(from0) + '"></label>' +
+        '<label class="sa-f"><span>إلى</span><input data-lt type="date" dir="ltr" value="' + esc(unpLast.to || today()) + '"></label>' +
+        field('الرقم أو اسم العميل', 'data-lq maxlength="60" dir="auto"', unpLast.q) + '</div>' +
+      '<p class="ag-muted sa-fwhat" data-lw></p>' +
+      '<div class="sa-list sa-unpl"><table><thead><tr><th>الرقم</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>الخصم</th><th>بعد الخصم</th><th>فاتورة البيع</th><th>اتعملت</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-lp>طباعة (Enter)</button>' +
+      (owner ? '<button type="button" class="it-btn it-soft" data-ldel>حذف (Delete)</button>' : '') +
+      '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const lf = p.q('[data-lf]'), lt = p.q('[data-lt]'), lq = p.q('[data-lq]'), tb = p.q('.sa-unpl tbody');
+    const mark = () => Array.prototype.forEach.call(tb.querySelectorAll('tr[data-k]'), (tr, i) => { tr.classList.toggle('on', i === at); if (i === at && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' }); });
+    const draw = () => {
+      tb.innerHTML = rows.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(r.day) + ' ' + esc(r.time) + '</td><td dir="auto">' + esc(r.customer) +
+        '</td><td dir="ltr">' + n2(cents(r.gross)) + '</td><td dir="ltr">' + (Number(r.discount) ? n2(cents(r.discount)) : '') + '</td><td dir="ltr">' + n2(cents(r.net)) +
+        '</td><td dir="ltr">' + esc(r.sale_no || '') + '</td><td dir="auto"><small>' + esc(r.by || '') + ' · <bdi dir="ltr">' + esc(r.made_at) + '</bdi></small></td></tr>').join('') ||
+        '<tr><td colspan="8" class="ag-muted">مفيش فواتير غير مرصدة في الفترة دي</td></tr>';
+      const net = rows.reduce((s, r) => s + cents(r.net), 0);
+      p.q('[data-lw]').textContent = rows.length ? rows.length + ' فاتورة · بعد الخصم ' + n2(net) : '';
+      at = clamp(at, 0, Math.max(0, rows.length - 1));
+      mark();
+    };
+    let seq = 0;
+    const load = async () => {
+      unpLast = { from: lf.value, to: lt.value, q: lq.value.trim() };
+      const my = (seq += 1);
+      try { rows = (await ui.call('/rpc/unposted_sales_list', { method: 'POST', body: { p: { from: lf.value, to: lt.value, q: ascii(lq.value).trim() } } })) || []; }
+      catch (e) { if (e.message !== '401') p.err(e.message); return; }
+      if (my !== seq || pops.indexOf(p) < 0) return;
+      draw();
+    };
+    const printIt = async () => {
+      const r = rows[at];
+      if (!r) return;
+      try { const d = await ui.call('/rpc/unposted_sale', { method: 'POST', body: { p_id: r.id } }); printUnp(d, () => { if (pops.indexOf(p) >= 0) p.w.focus(); }); }
+      catch (e) { if (e.message !== '401') p.err(e.message); }
+    };
+    const del = () => {
+      const r = rows[at];
+      if (!owner || !r) return;
+      ask('متأكد من حذف الفاتورة الغير مرصدة ' + r.no + ' باسم ' + r.customer + '؟', async () => {
+        try { await ui.call('/rpc/delete_unposted_sale', { method: 'POST', body: { p_id: r.id } }); flash('اتحذفت الفاتورة ' + r.no); load(); }
+        catch (e) { if (e.message !== '401') flash(e.message, true); }
+      }, () => { if (pops.indexOf(p) >= 0) p.w.focus(); });
+    };
+    lf.addEventListener('change', load); lt.addEventListener('change', load);
+    let qt = null;
+    lq.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(load, 300); });
+    p.w.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-k]');
+      if (tr) { at = Number(tr.getAttribute('data-k')); mark(); }
+      if (e.target.closest('[data-lp]')) printIt();
+      if (e.target.closest('[data-ldel]')) del();
+    });
+    p.w.addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-k]')) printIt(); });
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { if (rows.length) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, rows.length - 1); mark(); } return true; }
+      if (c === 'Enter') { const a = document.activeElement; if (a && a.matches && a.matches('button')) { a.click(); return true; } printIt(); return true; }
+      if (c === 'Delete' && document.activeElement !== lq) { del(); return true; }
+      return false;
+    };
+    p.w.setAttribute('tabindex', '-1');
+    p.w.focus();
+    load();
   }
 
   // ------------------------------------------------------------------ «بحث عن مستند» (فارما فلاي TicketFinderForm)
