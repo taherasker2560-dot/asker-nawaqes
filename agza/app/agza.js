@@ -29,7 +29,7 @@
     { name: 'مبيعات', items: [
       ['تسجيل مبيعات', 'Ctrl+S', 3, 'sales'], ['تسجيل مرتجعات', 'Ctrl+R', 3, 'returns'],
       { name: 'كروت العملاء', sub: [['آجلون', 'Ctrl+Z', 3, 'creditcards'], ['توصيل طلبات', 'Ctrl+H', 3, 'hdcards']] },
-      ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3, 'undelivered'], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3, 'month'],['متابعة المبيعات', 'Ctrl+M', 3, 'salesfollow'],
+      ['مبيعات نقدية لم تسدد', '', 3, 'unpaid'], ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3, 'undelivered'], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3, 'month'],['متابعة المبيعات', 'Ctrl+M', 3, 'salesfollow'],
       ['حجز بضائع من عميل', '', 3, 'reserve'], ['عرض أسعار', '', 3, 'quotes'], ['كوبونات الهدايا', '', 3, 'coupons'],
       // بتاعتنا (مش في فارما فلاي): طلبه 2026-12-08 «لو في بيعة سقطت»
       '-', ['فجوات الترقيم', '', 3, 'gaps']] },
@@ -151,7 +151,8 @@
   function allowed(it) {
     var m = session && session.role !== 'owner' && session.menus;
     if (!m) return true;
-    return !!it[3] && (ALWAYS.indexOf(it[3]) >= 0 || m.indexOf(it[3]) >= 0);
+    return !!it[3] && (ALWAYS.indexOf(it[3]) >= 0 || m.indexOf(it[3]) >= 0 ||
+      (it[3] === 'unpaid' && m.indexOf('sales') >= 0));   // «المبيعات المحفوظة» من شاشة البيع: اللي بيبيع بيستلم باقيها
   }
   function anyAllowed(items) { return flat(items, []).some(allowed); }
   function itemHtml(it, mi, path) {
@@ -252,6 +253,11 @@
   // الشاشات اللي اتبنت: كل شاشة ملف لوحده (agza/app/<اسمها>.js) بتسجّل نفسها في window.AgzaScreens باسمها اللي في البند (الخانة الرابعة)
   // win()/body(): الشباك اللي قدام زي الأول، إلا لو شباك الشاشة دي نفسها مستخبي ورا («كذا شاشة مفتوحة مع بعض»): ساعتها شباكها هي
   // (برة الصفحة، فالشغل اللي بيرجع متأخر بيروح عليها، وكيبورد الشاشات بيشوف إنها مش قدام: isConnected)
+  function byKind(k) {
+    var hit = null;
+    MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (!hit && it[3] === k) hit = it; }); });
+    return hit;
+  }
   function uiFor() {
     var u = { call: call, esc: esc, num: num, when: when, session: session, closeWindow: closeWindow,
       openWindow: function (t, h, k) { openWindow(t, h, k); u.mine = $('windows').querySelector('.ag-win'); },
@@ -259,7 +265,8 @@
       win: function () { return u.mine && isParked(u.mine) ? u.mine : $('windows').querySelector('.ag-win'); },
       drag: draggable, place: place,
       // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية»)، بنفس صلاحيات القايمة
-      go: function (key) { var it = keys[String(key).toLowerCase()]; if (!it) return false; closeMenus(); run(it, true); return true; } };
+      // أو باسمها (شاشة من غير اختصار، زي «خيارات المبيعات ← المبيعات المحفوظة»)
+      go: function (key) { var it = keys[String(key).toLowerCase()] || byKind(key); if (!it || !allowed(it)) return false; closeMenus(); run(it, true); return true; } };
     return u;
   }
 

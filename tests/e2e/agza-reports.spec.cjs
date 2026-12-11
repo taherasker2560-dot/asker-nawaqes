@@ -98,14 +98,14 @@ function fakeBooks(){
     await page.uncheck('#rpSales');await page.uncheck('#rpReturns');await page.click('[data-act="show"]');
     await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لم يتم اختيار نوع التقرير اذا كان مبيعات او مرتجعات');
     await page.check('#rpSales');await page.check('#rpReturns');
-    for(const c of ['#rpCash','#rpDeliv','#rpCredit'])await page.uncheck(c);
+    for(const c of ['#rpCash','#rpDeliv','#rpCredit','#rpOpen'])await page.uncheck(c);
     await page.click('[data-act="show"]');
     await page.waitForFunction(()=>document.querySelector('#rpMsg').textContent==='لم يتم اختيار نوع المبيعات');
-    for(const c of ['#rpCash','#rpDeliv','#rpCredit'])await page.check(c);
+    for(const c of ['#rpCash','#rpDeliv','#rpCredit','#rpOpen'])await page.check(c);
     assert.equal(db.calls.length,0,'مفيش طلب اتبعت');
     await page.focus('#rpCredit');await page.keyboard.press('Enter');   // Enter في الشاشة = «عرض التقرير»
     await count('Showing 4 out of 4');
-    assert.deepEqual(db.calls[0],['sales',{p:{from:'2031-01-15',to:'2031-01-15',from_time:'00:00',to_time:'23:59',cash:true,delivery:true,credit:true,
+    assert.deepEqual(db.calls[0],['sales',{p:{from:'2031-01-15',to:'2031-01-15',from_time:'00:00',to_time:'23:59',cash:true,delivery:true,credit:true,open:true,
       sales:true,returns:true,paid:true,unpaid:true,by:'ticket',customer_id:7}}]);
     assert.equal((await heads())[0],'كود البيع');
     // الجدول من الشمال: أول عمود على الشمال، والزراير على يمين الجدول

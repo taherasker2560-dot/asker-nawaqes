@@ -342,6 +342,21 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .gc-form small { font-weight: 400; color: var(--muted, #5b6b78); }
 .gc-form select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
 .gc-moves td.gc-neg { color: var(--bad, #b42318); }
+/* «مبيعات نقدية لم تسدد» / «المبيعات المحفوظة» (unpaid.js) */
+.up-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 2px 0 6px; }
+.up-tools .gc-all { margin: 0; }
+.up-kindf { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted, #5b6b78); }
+.up-kindf select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; color: var(--ink, #111); }
+.up-list tr.up-done td { color: var(--muted, #5b6b78); }
+.up-list tbody tr.on .gc-st { background: transparent; border-color: rgba(255, 255, 255, 0.75); color: #fff; }
+.up-list tfoot th { text-align: start; font-weight: 600; }
+.ag-win[data-kind="unpaid"] .up { min-height: 520px; }
+.up-who { margin: 0 0 8px; font-weight: 600; }
+.up-big { display: block; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 22px; font-weight: 700; text-align: start; }
+.up-big.short { color: var(--bad, #b42318); }
+.sf-open { color: var(--accent-ink); font-weight: 600; }
+.sa-pop input[data-amt] { font-size: 22px; font-weight: 700; padding: 8px 12px; }
+@media (max-width: 600px) { .up-list :is(th, td):is(:nth-child(3), :nth-child(7)) { display: none; } }   /* الموبايل: الباقى يبان من غير سحب (التاريخ في «الحركة») */
 .sa-pop [data-split] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }
 .sa-pop[data-name="cash"] .sa-f.huge input, .sa-pop[data-name="cash"] .sa-f.huge output { font-size: 28px; padding-block: 4px; }
 .sa-pop[data-name="cash"] .sa-f { margin-top: 6px; }

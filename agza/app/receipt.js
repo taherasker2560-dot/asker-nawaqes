@@ -6,6 +6,7 @@
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);
+  const cents = (n) => Math.round(Number(n || 0) * 100);
   const pad = (x) => String(x).padStart(2, '0');
   function when(iso) {
     const d = new Date(iso || Date.now());
@@ -41,10 +42,10 @@
   // r = { kind: sale|return، how: cash|credit، no، at، lines: [{id, name, price (قروش), packs, units, parts, unit, total (قروش), x}]، gross، disc، total،
   //       paid، change، cust: {name, before, after}، seller } · info = ph.receipt_info
   function copyHtml(r, info, copy) {
-    const ret = r.kind === 'return', credit = r.how === 'credit', res = r.kind === 'reservation';
+    const ret = r.kind === 'return', credit = r.how === 'credit', res = r.kind === 'reservation', part = !ret && r.how === 'partial';
     const lines = Array.isArray(info.lines) ? info.lines : [];
     const top1 = lines[0] || info.pharmacy_name || '', top2 = lines[1] || [info.address, info.tel, info.tel2].filter(Boolean).join(' · ');
-    const title = res ? 'حجز بضائع' : ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : 'مبيعات نقدية');
+    const title = res ? 'حجز بضائع' : ret ? (credit ? 'مرتجع آجل' : 'مرتجع نقدي') : (credit ? 'مبيعات آجلة' : part ? 'مبيعات نقدية - جزء من الثمن' : 'مبيعات نقدية');
     const rows = ordered(r.lines, info.order).map((l) => '<tr><td class="nm">' + esc(l.name) + (l.x ? '<small>Exp ' + esc(l.x) + '</small>' : '') + '</td><td>' + n2(l.price) +
       '</td><td><bdi dir="rtl">' + esc(qty(l)) + '</bdi></td><td>' + n2(l.total) + '</td></tr>').join('');
     const disc = Number(r.disc || 0);
@@ -55,13 +56,13 @@
     else if (!ret) {
       (Array.isArray(r.pays) ? r.pays : []).forEach((x) => box.push([x.name, n2(x.amount)]));   // كارت / محفظة / InstaPay / كوبون
       if (r.coupon_left != null) box.push(['رصيد الكوبون', n2(r.coupon_left)]);   // اللي فاضل في كوبون الهدية
-      box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit ? r.total - r.paid : r.change)]);   // في الآجل = اللي اتكتب على حسابه
+      box.push(['المدفوع', n2(r.paid)]); box.push(['الباقى', n2(credit || part ? r.total - r.paid : r.change)]);   // في الآجل = اللي اتكتب على حسابه، وفي «جزء من الثمن» = اللي لسه هيتدفع
     }
     const acct = credit && r.cust && r.cust.before != null
       ? '<table class="box acct"><tr><td>' + n2(r.cust.before) + '</td><th>المديونية السابقة</th></tr><tr><td>' + n2(r.cust.after) + '</td><th>المديونية الجديدة</th></tr></table>' : '';
     return '<section class="rc">' + (copy ? '<p class="copy">نسخة</p>' : '') +
       (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') +
-      '<p class="kind">' + title + '</p>' + (r.cust && r.cust.name ? '<p class="cust">' + esc(r.cust.name) + '</p>' : '') +
+      '<p class="kind">' + title + '</p>' + (r.cust && r.cust.name ? '<p class="cust">' + esc(r.cust.name) + '</p>' : part && r.open_name ? '<p class="cust">' + esc(r.open_name) + '</p>' : '') +
       (res ? '<p class="no">رقم الحجز: <b dir="ltr">' + esc(r.no) + '</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(r.at)) + '</span></p>'
         : '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(r.no) + '</b></span><span>Time: ' + esc(when(r.at)) + '</span></p>') +
       '<table class="items" dir="ltr"><thead><tr><th class="nm">Item Name</th><th>Price</th><th>Qnt</th><th>Total</th></tr></thead><tbody>' + rows + '</tbody>' +
@@ -82,14 +83,30 @@
     '.who{margin-top:4px;margin-right:auto;width:55%}.who th,.who td{padding:1px 2px;font-size:11px}.who th{text-align:right;font-weight:700;width:48%}.who td{text-align:left;padding-left:8px}' +
     '.box{margin:6px 0 0 auto;width:52%;border:1px solid #000}.box th,.box td{border:1px solid #000;padding:2px 4px;font-size:12px}.box th{text-align:right;white-space:nowrap}.acct{width:66%}.box td{text-align:center;font-weight:700}' +
     '.l3{margin-top:8px;font-size:15px;font-weight:700}.l4,.l5{font-size:13px}';
+  function page(no, body) {
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc('إيصال ' + (no || '')) + '</title><style>' + CSS + '</style></head><body>' + body + '</body></html>';
+  }
   function html(r, info) {
     const n = Math.max(1, Math.min(5, Number(info.copies) || 1));
     let body = '';
     for (let i = 0; i < n; i += 1) body += copyHtml(r, info, i > 0);
-    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc('إيصال ' + (r.no || '')) + '</title><style>' + CSS + '</style></head><body>' + body + '</body></html>';
+    return page(r.no, body);
   }
+  // إيصال «استلام نقدية» على بيعة محفوظة (جزء من الثمن): c = ph.open_sale_collect + { at, by }
+  function collectHtml(c, info) {
+    const lines = Array.isArray(info.lines) ? info.lines : [];
+    const top1 = lines[0] || info.pharmacy_name || '', top2 = lines[1] || [info.address, info.tel, info.tel2].filter(Boolean).join(' · ');
+    const box = [['اجمالى الفاتورة', n2(cents(c.total))], ['اتدفع قبل كده', n2(cents(c.before))], ['المدفوع', n2(cents(c.amount))], ['الباقى', n2(cents(c.left))]];
+    return page(c.no, '<section class="rc">' + (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') +
+      '<p class="kind">استلام نقدية - مبيعات محفوظة</p>' + (c.name ? '<p class="cust">' + esc(c.name) + '</p>' : '') +
+      '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(c.no || '') + '</b></span><span>Time: ' + esc(when(c.at)) + '</span></p>' +
+      '<table class="who" dir="ltr"><tr><th>المستخدم</th><td>' + esc(c.by || '') + '</td></tr></table>' +
+      '<table class="box">' + box.map((b) => '<tr><td dir="ltr">' + b[1] + '</td><th>' + b[0] + '</th></tr>').join('') + '</table></section>');
+  }
+  function printCollect(c, info, back) { printHtml(collectHtml(c, info || {}), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
-  function print(r, info, back) {
+  function print(r, info, back) { printHtml(html(r, info), back); }
+  function printHtml(h, back) {
     const old = document.querySelector('iframe.ag-receipt');
     if (old) old.remove();
     const f = document.createElement('iframe');
@@ -98,12 +115,12 @@
     f.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
     const d = f.contentDocument;
-    d.open(); d.write(html(r, info)); d.close();
+    d.open(); d.write(h); d.close();
     setTimeout(() => {
       // من غير focus للإيصال: المؤشر مايتسرقش من خانة الكود لو البياع بيكتب
       try { f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت: الإيصال لسه في «طباعة آخر عملية بيع» */ }
       if (back) back();
     }, 60);
   }
-  window.AgzaReceipt = { html, print };
+  window.AgzaReceipt = { html, print, collectHtml, printCollect };
 })();

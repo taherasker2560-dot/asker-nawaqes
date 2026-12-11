@@ -3381,3 +3381,110 @@ select tst.eq((select string_agg(x ->> 'serial' || ':' || (x ->> 'state'), ',') 
 reset role;
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/gift_card_info'), '{sales,coupons}', 'رصيد الكوبون من البيع ومن الشاشة');
 rollback;
+-- الدفعة 108: «حفظ عملية البيع مع استلام جزء من الثمن» و«المبيعات المحفوظة» (استلام نقدية) و«مبيعات نقدية لم تسدد» (كاشير منفصل)، زي فارما فلاي
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (10801, 'OPEN SALE TAB', 1, 50);
+create temp table os_t as select (select account_id from ph.payment_methods where code = 'cash') as acc;
+grant select on os_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 10801, 'packs', 10, 'unit_cost', 30)));
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- علبتين = 100: اتدفع 30 والباقي على «اسم العملية»
+select set_config('tst.op', ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000001", "lines": [{"item_id": 10801, "packs": 2}],
+  "payments": [{"method": "cash", "amount": 30}], "open_kind": "partial", "open_name": " عميلة باقي تجربة "}')::text, false);
+select tst.eq(concat_ws(' ', current_setting('tst.op')::jsonb ->> 'paid', current_setting('tst.op')::jsonb ->> 'unpaid', current_setting('tst.op')::jsonb ->> 'on_credit'),
+              '30 70.00 0', 'المدفوع 30 والباقي 70 على الفاتورة، مش آجل');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000002", "lines": [{"item_id": 10801, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 10}], "open_kind": "partial", "open_name": "  "}')$$, 'اكتب اسم العملية', 'لازم اسم العملية');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000003", "lines": [{"item_id": 10801, "packs": 1}],
+  "open_kind": "later", "open_name": "س"}')$$, 'نوع البيعة الغير مسددة مش معروف', 'نوع غلط');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000004", "lines": [{"item_id": 10801, "packs": 1}],
+  "customer_id": %s, "open_kind": "partial", "open_name": "س"}')$$, (select id from ph.customers order by id limit 1)), 'من غير عميل آجل', 'يا آجل على العميل يا على اسم العملية');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000005", "lines": [{"item_id": 10801, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 50}], "open_kind": "cashier"}')$$, 'هو اللي بيستلم الفلوس', 'الكاشير المنفصل: البياع مابيستلمش');
+-- كاشير منفصل: البياع بيحفظ من غير فلوس
+select set_config('tst.oc', ph.post_sale('{"client_uuid": "10810810-0000-0000-0000-000000000006", "lines": [{"item_id": 10801, "packs": 1}],
+  "open_kind": "cashier"}')::text, false);
+select tst.eq(current_setting('tst.oc')::jsonb ->> 'unpaid', '50.00', 'الفاتورة كلها مستنية الكاشير');
+reset role;
+select tst.eq((select concat_ws(' ', s.open_kind, s.open_name, s.paid, s.on_credit, s.unpaid, s.customer_id is null) from ph.sales s
+               where s.id = (current_setting('tst.op')::jsonb ->> 'sale_id')::bigint), 'partial عميلة باقي تجربة 30.00 0.00 70.00 t', 'الفاتورة باسم العملية والباقي عليها');
+select tst.eq((select coalesce(sum(amount), 0)::text from ph.money_moves where doc_type = 'sale'
+                and doc_id in ((current_setting('tst.op')::jsonb ->> 'sale_id')::bigint, (current_setting('tst.oc')::jsonb ->> 'sale_id')::bigint)), '30.00',
+              'الدرج دخله اللي اتدفع بس');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select ok from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط'), true, 'المدفوع + الآجل + الغير مسدد = الإجمالي');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- «تقرير المبيعات» و«متابعة المبيعات»: نوع «نقدية غير مسددة»
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'paid', x ->> 'remaining'), ' | ' order by x ->> 'remaining')
+               from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x where x ->> 'type' = 'نقدية غير مسددة'), '0.00 50.00 | 30.00 70.00',
+              'تقرير المبيعات: النوع والمدفوع والباقي');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_sales('{"open": false}') -> 'rows') x where x ->> 'type' = 'نقدية غير مسددة'), 0::bigint,
+              'من غير «المبيعات النقدية الغير مسددة»');
+select tst.eq((ph.sales_follow('{"kind": "open"}') ->> 'sales_n') || ' ' || (ph.sales_follow('{"kind": "open"}') ->> 'open_left'), '2 120.00', 'متابعة المبيعات: فلتر «نقدية غير مسددة»');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'name', x ->> 'paid', x ->> 'left'), ' | ') from jsonb_array_elements(ph.open_sales_list('{"kind": "partial"}')) x),
+              'عميلة باقي تجربة 30.00 70.00', '«المبيعات المحفوظة»');
+select tst.eq(jsonb_array_length(ph.open_sales_list('{"kind": "partial", "q": "باقي"}')) || ' ' || jsonb_array_length(ph.open_sales_list('{"kind": "partial", "q": "zzz"}')),
+              '1 0', 'البحث بجزء من الاسم');
+select tst.eq((select string_agg(x ->> 'left', ',') from jsonb_array_elements(ph.open_sales_list(jsonb_build_object('kind', 'cashier',
+               'q', current_setting('tst.oc')::jsonb ->> 'no'))) x), '50.00', 'الكاشير: برقم الفاتورة (من البون)');
+-- «استلام نقدية»
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "10810810-0000-0000-0000-000000000011", "sale_id": %s, "amount": "abc"}')$$,
+                 current_setting('tst.op')::jsonb ->> 'sale_id'), 'اكتب المبلغ أرقام بس', 'المبلغ أرقام');
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "10810810-0000-0000-0000-000000000012", "sale_id": %s, "amount": "0"}')$$,
+                 current_setting('tst.op')::jsonb ->> 'sale_id'), 'أكبر من صفر', 'صفر');
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "10810810-0000-0000-0000-000000000013", "sale_id": %s, "amount": "80"}')$$,
+                 current_setting('tst.op')::jsonb ->> 'sale_id'), 'المبلغ (80.00) أكتر من الباقي على العملية (70.00)', 'أكتر من الباقي');
+select set_config('tst.c1', ph.open_sale_collect(jsonb_build_object('client_uuid', '10810810-0000-0000-0000-000000000014',
+  'sale_id', (current_setting('tst.op')::jsonb ->> 'sale_id')::bigint, 'amount', 50))::text, false);
+select tst.eq(concat_ws(' ', current_setting('tst.c1')::jsonb ->> 'before', current_setting('tst.c1')::jsonb ->> 'amount', current_setting('tst.c1')::jsonb ->> 'left'),
+              '30.00 50 20.00', 'اتدفع 50 من الباقي');
+select tst.eq(ph.open_sale_collect(jsonb_build_object('client_uuid', '10810810-0000-0000-0000-000000000014',
+  'sale_id', (current_setting('tst.op')::jsonb ->> 'sale_id')::bigint, 'amount', 50)) ->> 'repeat', 'true', 'نفس الاستلام اتبعت تاني: مايتسجلش مرتين');
+select tst.eq(ph.open_sale_collect(jsonb_build_object('client_uuid', '10810810-0000-0000-0000-000000000015',
+  'sale_id', (current_setting('tst.op')::jsonb ->> 'sale_id')::bigint, 'amount', '20.00')) ->> 'left', '0.00', 'خلص الباقي');
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "10810810-0000-0000-0000-000000000016", "sale_id": %s, "amount": "1"}')$$,
+                 current_setting('tst.op')::jsonb ->> 'sale_id'), 'تم التحصيل لهذا البون من قبل', 'مفيش باقي (رسالة فارما فلاي)');
+select tst.eq(jsonb_array_length(ph.open_sales_list('{"kind": "partial"}')) || ' ' ||
+              (select concat_ws(' ', x ->> 'left', x ->> 'collected') from jsonb_array_elements(ph.open_sales_list('{"kind": "partial", "all": true}')) x),
+              '0 0.00 2', 'اتسددت: تطلع من القايمة وتبان في «الكل»');
+-- الكاشير بيقفل البيعة مرة واحدة
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "10810810-0000-0000-0000-000000000017", "sale_id": %s, "amount": "10"}')$$,
+                 current_setting('tst.oc')::jsonb ->> 'sale_id'), 'بتتقفل مرة واحدة', 'الكاشير: المبلغ كله');
+select tst.eq(ph.open_sale_collect(jsonb_build_object('client_uuid', '10810810-0000-0000-0000-000000000018',
+  'sale_id', (current_setting('tst.oc')::jsonb ->> 'sale_id')::bigint, 'amount', '50')) ->> 'left', '0.00', 'الكاشير استلم');
+select tst.eq(jsonb_array_length(ph.open_sales_list('{"kind": "cashier"}')), 0, 'مفيش حاجة مستنية الكاشير');
+reset role;
+select tst.eq((select string_agg(m.amount || ' ' || split_part(m.note, ' · ', 1) || ' ' || (m.account_id = (select acc from os_t)), ' | ' order by m.id)
+               from ph.money_moves m where m.doc_type = 'sale_rest'),
+              '50.00 استلام نقدية - مبيعات محفوظة true | 20.00 استلام نقدية - مبيعات محفوظة true | 50.00 مبيعات نقدية true', 'الفلوس دخلت درج «نقدي» ساعة الاستلام');
+select tst.eq((select note like '%باسم عميلة باقي تجربة' from ph.money_moves where doc_type = 'sale_rest' order by id limit 1), true, 'البيان فيه رقم الفاتورة والاسم');
+select tst.fails($$update ph.sale_collections set amount = 1$$, '', 'الاستلام مايتعدّلش');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',') from ph.health_check()
+               where check_name in ('حساب فواتير البيع مظبوط', 'تحصيل المبيعات الغير مسددة مظبوط') and ok), 'حساب فواتير البيع مظبوط,تحصيل المبيعات الغير مسددة مظبوط',
+              'فحص الدفاتر سليم');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'what', x ->> 'amount', x ->> 'left'), ' | ')
+               from jsonb_array_elements(ph.open_sale_detail((current_setting('tst.op')::jsonb ->> 'sale_id')::bigint) -> 'moves') x),
+              'وقت البيع 30.00 70.00 | استلام نقدية 50.00 20.00 | استلام نقدية 20.00 0.00', 'الحركة: وقت البيع وكل استلام والباقي بعده');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'item_id', x ->> 'qty', x ->> 'total'), ' | ')
+               from jsonb_array_elements(ph.open_sale_detail((current_setting('tst.op')::jsonb ->> 'sale_id')::bigint) -> 'lines') x), '10801 2.00 100.00',
+              'سطور الفاتورة للإيصال');
+select tst.eq((select concat_ws(' ', d ->> 'paid', d ->> 'open_left', jsonb_array_length(d -> 'collections'))
+               from ph.sale_follow_detail('sale', (current_setting('tst.op')::jsonb ->> 'sale_id')::bigint) d), '30.00 0.00 2',
+              '«متابعة المبيعات»: المدفوع وقت البيع والاستلامات');
+select tst.eq((ph.sales_follow('{"kind": "open"}') ->> 'sales_n'), '0', 'مفيش «نقدية غير مسددة» بعد الاستلام');
+select tst.eq((select x ->> 'type' from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x
+                where x ->> 'no' = current_setting('tst.op')::jsonb ->> 'no'), 'نقدية', 'اتسددت: نقدية في التقرير');
+select tst.fails(format($$select ph.open_sale_detail(%s)$$, (select max(id) from ph.sales where open_kind is null)), 'مش من المبيعات الغير مسددة', 'بيعة عادية');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path like 'rpc/open_sale%'),
+              'rpc/open_sale_collect={sales,unpaid} rpc/open_sale_detail={sales,unpaid} rpc/open_sales_list={sales,unpaid}', 'من شاشة البيع ومن قايمة «مبيعات نقدية لم تسدد»');
+rollback;
