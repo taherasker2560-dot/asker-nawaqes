@@ -53,6 +53,7 @@ update stage.suppliers set active = false where code = 'V2';
 update stage.customers set max_ticket = 100, terms = 'شروط تجربة', discount_pct = 7.5 where code = 'C1';
 update stage.customers set discount_pct = 120 where code = 'C3';   -- نسبة غلط: مابتتنقلش
 update stage.customers set is_credit = false, is_delivery = true where code = 'C2';
+update stage.customers set is_cash = true, city = ' مدينة تجربة ', email = 'c2@example.com' where code = 'C2';   -- «كروت العملاء - نقدا»
 update stage.customers set active = false where code = 'C3';
 update stage.items set supplier_code = 'V1' where code = 1259;
 

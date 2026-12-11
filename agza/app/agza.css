@@ -356,6 +356,10 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .up-big.short { color: var(--bad, #b42318); }
 .sf-open { color: var(--accent-ink); font-weight: 600; }
 .sa-tocash { font-size: 12px; padding: 1px 8px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent-ink); background: #fff; }
+/* العميل النقدي على الفاتورة (اتختار أو بالاسكانر على كارته) */
+.sa-ccust { font-size: 12px; padding: 1px 4px 1px 8px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+.sa-ccust .sa-link { padding: 0 4px; font-size: 14px; line-height: 1; }
+.sa-ccrow { margin-top: 4px; }
 .sa-pop input[data-amt] { font-size: 22px; font-weight: 700; padding: 8px 12px; }
 @media (max-width: 600px) { .up-list :is(th, td):is(:nth-child(3), :nth-child(7)) { display: none; } }   /* الموبايل: الباقى يبان من غير سحب (التاريخ في «الحركة») */
 .sa-pop [data-split] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }

@@ -621,6 +621,10 @@
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
           '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') + '</div>' +
           '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل).</p>' +
+          // UseCashCustomers و CashCustomerMust في فارما فلاي: «كود العميل» و«اسم العميل» في شباك «مبيعات نقدية»
+          '<label class="fl-check"><input type="checkbox" data-c="use_cash_customers"' + (s.use_cash_customers ? ' checked' : '') + off() + '> استخدام العملاء النقدى (كود واسم العميل في «مبيعات نقدية»)</label>' +
+          '<label class="fl-check"><input type="checkbox" data-c="cash_customer_must"' + (s.cash_customer_must ? ' checked' : '') + off() + '> لازم يتختار عميل نقدى مع كل بيعة نقدية</label>' +
+          '<p class="ag-muted">العملاء من «ملفات ← كروت العملاء ← نقدا»: خصم كارت العميل بيتحط لوحده لما يتختار، والاسكانر على «كارت العميل» المطبوع بيختاره من شاشة البيع.</p>' +
           // MoneyLeftInCashDrawer في إعدادات فارما فلاي: «جرد خزينة النقدية» بيسيب المبلغ ده في الدرج، والباقي بيتسلم للخزنة
           '<p class="tl-sub">الخزينة</p><div class="fl-row">' + box('المبلغ الذى سيبقى بالخزينة', 'drawer_keep', 'type="text" inputmode="decimal" dir="ltr" placeholder="0.00"') + '</div>' +
           '<p class="ag-muted">«جرد خزينة النقدية» بيسيب المبلغ ده في الدرج بعد العد (فكة)، والباقي بيتسلم للخزنة. صفر = الدرج بيتسلم كله.</p>' +
