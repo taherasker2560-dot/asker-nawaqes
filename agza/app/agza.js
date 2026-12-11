@@ -474,7 +474,8 @@
       if (busy) return;
       var o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
       if (!o) { say('اكتب كلمة السر القديمة', true); $('pwOld').focus(); return; }
-      if (n.length < 8) { say('كلمة السر لازم 8 حروف على الأقل', true); $('pwNew').focus(); return; }
+      // أقل عدد حروف من «اعدادات فلاى» (4 لـ 32): الدفتر بيقول الرقم لو أقل
+      if (n.length < 4) { say('كلمة السر لازم 4 حروف على الأقل', true); $('pwNew').focus(); return; }
       if (n !== n2) { say('كلمة السر الجديدة والمرة التانية مش زي بعض', true); $('pwNew2').select(); return; }
       busy = true; say('');
       call('/rpc/change_password', { method: 'POST', body: { p_old: o, p_new: n } }).then(function (r) {
@@ -491,6 +492,7 @@
         if (er.message === '401') return;
         say(er.message, true);
         if (/القديمة غير صحيحة/.test(er.message)) $('pwOld').select();
+        else if (/حروف على الأقل|حرف على الأقل/.test(er.message)) $('pwNew').select();
       });
     });
     $('pwOld').focus();

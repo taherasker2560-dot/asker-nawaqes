@@ -377,6 +377,10 @@ function fakeBooks(){
     await page.fill('[data-f="drawer_keep"]','١٠٠');
     // «جرد مؤجل» (DefferedCountInventory في فارما فلاي): مقفول من الأول
     assert.equal(await page.isChecked('[data-c="deferred_count"]'),false);await page.check('[data-c="deferred_count"]');
+    // «أقل عدد حروف لكلمة السر» (فارما فلاي مالوش حد): 8 من الأول، ومن 4 لـ 32
+    assert.equal(await page.getAttribute('[data-f="password_min"]','placeholder'),'8');
+    await page.fill('[data-f="password_min"]','3');await page.click('[data-act="save"]');await msg('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32');
+    await page.fill('[data-f="password_min"]','٦');
     await shot('agza-settings-run-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
@@ -399,6 +403,7 @@ function fakeBooks(){
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
     assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');
+    assert.equal(sv.password_min,6,'أقل عدد حروف اتبعت 6 (أرقام عربي)');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها

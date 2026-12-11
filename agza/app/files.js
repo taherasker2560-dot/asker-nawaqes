@@ -69,6 +69,8 @@
     { name: 'اخرى', perms: [['show_money_moves', 'يمكنه الاطلاع على حركة الحسابات النقدية والبنوك'], ['show_account_moves', 'يمكنه الاطلاع على حركة المصروفات والمقبوضات']] }
   ];
   const PERM_KEYS = ['change_item'].concat(...PERM_TABS.map((t) => t.perms.map((x) => x[0])));
+  // نفس كلام الدفتر (auth.hash_password): «8 حروف» و«12 حرف»
+  const pwRule = (n) => 'كلمة السر لازم ' + n + (n <= 10 ? ' حروف' : ' حرف') + ' على الأقل';
 
   // ------------------------------------------------------------------ الشبابيك الصغيرة (زي أدوات)
   function popup(title, inner, wide) {
@@ -211,7 +213,7 @@
         if (!/^[a-z0-9_.-]{3,40}$/.test(user)) { err('اسم الدخول: حروف إنجليزي صغيرة وأرقام، من 3 لـ 40', f('username')); return; }
         if (name.length < 2) { err('اكتب الاسم', f('name')); return; }
         if (!row && !p1) { err('اكتب كلمة السر', f('password')); return; }
-        if (p1 && p1.length < 8) { err('كلمة السر لازم 8 حروف على الأقل', f('password')); return; }
+        if (p1 && p1.length < (my.pwMin || 8)) { err(pwRule(my.pwMin || 8), f('password')); return; }
         if (p1 !== p2) { err('تأكيد كلمة السر مش زيها', f('password2')); return; }
         my.busy = true;
         rpc('save_user', { p: { id: row ? row.id : null, username: user, name: name, password: p1, admin: f('admin').checked, perms: perms() } }).then((r) => {
@@ -355,6 +357,8 @@
     draw();
     my.home();
     load(my, 'user_list', {}, (list) => { my.list = list || []; const i = my.list.findIndex((r) => r.me); if (i >= 0) my.sel = i; draw(); });
+    // «أقل عدد حروف لكلمة السر» من «اعدادات فلاى» (الدفتر بيتأكد برضه)
+    rpc('settings_get').then((s) => { if (s && s.password_min) my.pwMin = Number(s.password_min); }).catch(() => {});
   }
 
   // ------------------------------------------------------------------ أنواع الوظائف
@@ -747,6 +751,9 @@
           // DefferedCountInventory في فارما فلاي: جرد غير المشرف بيستنى موافقته
           '<p class="tl-sub">المخزون</p><label class="fl-check"><input type="checkbox" data-c="deferred_count"' + (s.deferred_count ? ' checked' : '') + off() + '> جرد مؤجل: جرد الصيدلي والكاشير يستنى موافقة المشرف</label>' +
           '<p class="ag-muted">«جرد المخزون» بيفتح للصيدلي والكاشير، وكمياتهم بتروح «تعديل المخزون ← تعديلات تحتاج موافقة المشرف» لحد ما المالك أو المدير يوافق أو يمسح. المالك والمدير بيجردوا على طول.</p>' +
+          // فارما فلاي مالوش حد لكلمة السر؛ أجزا 8 من الأول والمالك يختار (4 لـ 32)
+          '<p class="tl-sub">المستخدمين</p><div class="fl-row">' + box('أقل عدد حروف لكلمة السر', 'password_min', 'type="text" inputmode="numeric" maxlength="2" dir="ltr" placeholder="8"') + '</div>' +
+          '<p class="ag-muted">من 4 لـ 32. بيمشي على كلمات السر الجديدة بس (المستخدم الجديد، وتغيير كلمة السر)، واللي اتعملت قبل كده زي ما هي.</p>' +
           // SeparateCashier في فارما فلاي: اعداد للجهاز نفسه (مش للصيدلية كلها)، فبيتحفظ على الجهاز ده
           '<p class="tl-sub">الجهاز ده</p><label class="fl-check"><input type="checkbox" data-dev="cashier"' + (devCashier() ? ' checked' : '') + off() + '> كاشير منفصل</label>' +
           '<p class="ag-muted">«نقدية» من شاشة البيع على الجهاز ده بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة، والكاشير بيستلم من «مبيعات ← مبيعات نقدية لم تسدد» بالاسكانر على البون. الإعداد للجهاز ده بس.</p>' +
@@ -798,6 +805,11 @@
       if (!/^\d+(\.\d{1,2})?$/.test(p.drawer_keep) || Number(p.drawer_keep) >= 1000000) {
         show('run', false); say('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون', 'ag-err'); $q('[data-f="drawer_keep"]').focus(); return;
       }
+      p.password_min = ascii(p.password_min || '').replace(/\s/g, '') || '8';
+      if (!/^\d{1,2}$/.test(p.password_min) || Number(p.password_min) < 4 || Number(p.password_min) > 32) {
+        show('run', false); say('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32', 'ag-err'); $q('[data-f="password_min"]').focus(); return;
+      }
+      p.password_min = Number(p.password_min);
       if (p.pharmacy_name.length < 2) { show('main', false); say('اكتب اسم المنشأة', 'ag-err'); $q('[data-f="pharmacy_name"]').focus(); return; }
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
       my.busy = true;
@@ -905,11 +917,29 @@
         const f = files()[R.sel];
         if (!f || my.busy || (R.info && R.info.pending)) return;
         ask('متأكد من استرجاع النسخة اللى اتعملت ' + ui.when(f.at) + '؟ كل اللى اتسجل بعدها هيروح من الدفتر', () =>
-          ask('الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان. تكمل؟', () => {
-            my.busy = true;
-            rpc('request_restore', { p_file: f.file }).then(() => { my.busy = false; if (open()) { w.q('.fl-rlist').focus(); get(); } })
-              .catch((e) => { my.busy = false; if (open()) w.q('.sa-err').textContent = e.message; });
-          }));
+          ask('الاسترجاع بياخد كام دقيقة، وأي حاجة تتسجل لحد ما يخلص هتروح هي كمان. تكمل؟', () => pass(f)));
+      };
+      // «ادخل كلمة السر الخاصة بهذه العملية» (فارما فلاي): هنا كلمة سر المالك نفسه، والدفتر هو اللي بيتأكد منها
+      const pass = (f) => {
+        const p = popup('كلمة السر', '<label class="sa-f"><span>ادخل كلمة السر الخاصة بهذه العملية</span><input data-op-pass type="password" dir="ltr" autocomplete="current-password" maxlength="72"></label>' +
+          '<p class="ag-muted">كلمة سر دخولك انت (المالك): عشان محدش يرجّع الدفتر من جهاز سايبه مفتوح.</p><p class="sa-err ag-err" role="alert"></p>' +
+          '<div class="sa-acts"><button type="button" class="it-btn" data-yes>استرجاع</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+        const inp = p.q('[data-op-pass]'), bad = (t) => { p.q('.sa-err').textContent = t; inp.select(); inp.focus(); };
+        const ok = () => {
+          if (my.busy) return;
+          if (!inp.value) { bad('ادخل كلمة السر الخاصة بهذه العملية'); return; }
+          my.busy = true;
+          rpc('request_restore', { p_file: f.file, p_password: inp.value }).then(() => {
+            my.busy = false; close(p); if (open()) { w.q('.fl-rlist').focus(); get(); }
+          }).catch((e) => {
+            my.busy = false;
+            if (my.pops.indexOf(p) >= 0 && /كلمة السر/.test(e.message)) { bad(e.message); return; }
+            close(p); if (open()) w.q('.sa-err').textContent = e.message;
+          });
+        };
+        p.q('[data-yes]').onclick = ok;
+        p.key = (e) => { if (e.key === 'Enter') { ok(); return true; } return false; };
+        inp.focus();
       };
       w.q('[data-go]').onclick = go;
       w.shade.addEventListener('click', (e) => {
