@@ -47,12 +47,15 @@ select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."J
        c."IsCashCustomer", c."City", c."Email", c."MayHaveSub",
        c."CreditPercentToPayBeforeDiscount", c."CreditPercentToPayAfterDiscount", c."CreditAddOnFees", c."CreditPercentToPayIsVariable",
        c."Title", c."BuildingNum", c."StreetName", c."Floor", c."Appartment",
+       -- «بيانات عميل مستشفى»: الأعمدة دي فارما فلاي بيضيفها لما الشاشة تتفتح (Alter Table Cards Add IsPatient)، فبنقراها من غير ما نوقع لو مش موجودة
+       to_jsonb(c) ->> 'IsPatient' as pat_raw, to_jsonb(c) ->> 'BirthDate' as birth_raw, to_jsonb(c) ->> 'Nationality' as nat_raw,
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
 insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active, discount_pct,
-                             is_cash, city, email, has_subs, pay_before, pay_after, fixed_fee, pay_variable, title, building, street, floor, flat)
+                             is_cash, city, email, has_subs, pay_before, pay_after, fixed_fee, pay_variable, title, building, street, floor, flat,
+                             is_patient, birth_year, nationality)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
@@ -68,7 +71,11 @@ select c."Id"::text,
        coalesce(c."CreditPercentToPayIsVariable"::text, '') in ('t', 'true', '1'),
        -- كارت عميل التوصيل: «اللقب»، «رقم المبنى»، «إسم الشارع»، «رقم الدور»، «رقم الشقة»
        nullif(btrim(c."Title"), ''), nullif(btrim(c."BuildingNum"), ''), nullif(btrim(c."StreetName"), ''), nullif(btrim(c."Floor"), ''),
-       nullif(btrim(c."Appartment"), '')
+       nullif(btrim(c."Appartment"), ''),
+       -- عميل المستشفى: سنة الميلاد من BirthDate (تاريخ)، والجنسية
+       coalesce(c.pat_raw, '') in ('t', 'true', '1'),
+       case when left(btrim(coalesce(c.birth_raw, '')), 4) ~ '^(19|20)[0-9][0-9]$' then left(btrim(c.birth_raw), 4)::integer end,
+       nullif(btrim(c.nat_raw), '')
 from t_cust c;
 
 -- «عملاء تابعون» (SubCustomers: رقم العامل واسمه لكل عميل). الجدول بيتنسخ مع كل جداول فارما فلاي؛ لو مش موجود (نسخة قديمة) بنعدّي

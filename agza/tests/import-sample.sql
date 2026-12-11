@@ -80,6 +80,8 @@ update stage.customers set is_credit = false, is_delivery = true where code = 'C
 update stage.customers set is_cash = true, city = ' مدينة تجربة ', email = 'c2@example.com' where code = 'C2';   -- «كروت العملاء - نقدا»
 update stage.customers set active = false where code = 'C3';
 update stage.customers set title = ' أستاذ ', building = '7', street = 'شارع تجربة', floor = '2', flat = ' ' where code = 'C2';   -- كارت عميل التوصيل
+update stage.customers set is_patient = true, birth_year = 1985, nationality = ' جنسية تجربة ' where code = 'C3';   -- «بيانات عميل مستشفى»
+update stage.customers set is_patient = true, birth_year = 1500 where code = 'C1';   -- سنة غلط: مابتتنقلش
 update stage.items set supplier_code = 'V1' where code = 1259;
 
 -- amount = إجمالي فارما فلاي (AmountAdjustment): P4 عليها خصم 20 على الفاتورة كلها، PR1 خصم 10، و P5 فاتورة قيمة من غير سطور

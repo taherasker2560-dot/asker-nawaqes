@@ -3558,7 +3558,7 @@ select tst.eq((select x ->> 'kind' || ' ' || coalesce(x ->> 'customer', '') from
 reset role;
 select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs
                 where path in ('rpc/save_customer', 'rpc/card_set_active', 'rpc/cash_customers_report')),
-              'rpc/card_set_active={creditcards,hdcards,cashcards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards}',
+              'rpc/card_set_active={creditcards,hdcards,cashcards,patientcards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards,patientcards}',
               'من «كروت العملاء ← نقدا»');
 rollback;
 
@@ -5154,4 +5154,32 @@ reset role;
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.save_unposted_sale(jsonb)', 'execute'), has_table_privilege('authenticated', 'ph.unposted_sales', 'select'),
                                 (select count(*) from ph.menu_rpcs where path like 'rpc/%unposted_sale%'))),
               'f / f / 4', 'الصلاحيات');
+rollback;
+
+-- الدفعة 136: «بيانات عميل مستشفى» (فارما فلاي PatientData، Cards.IsPatient): اللقب، الاسم، سنة الميلاد، الجنسية، العنوان، المدينة،
+-- والاسم المكرر بين المرضى مرفوض. «تمكين العميل من الشراء نقدا» زي كارت التوصيل
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.pat', (ph.save_customer('{"patient": true, "name": "  مريض تجربة ", "title": "أستاذ", "birth_year": "1985", "nationality": " جنسية تجربة ",
+  "city": "مدينة تجربة", "address": "عنوان تجربة", "phones": ["01001360001"], "cash_ok": true}') ->> 'id'), false);
+select tst.eq((select concat_ws(':', name, is_patient, is_cash, is_credit, is_delivery, birth_year, nationality, city, title, address) from ph.customers where id = current_setting('tst.pat')::bigint),
+              'مريض تجربة:t:t:f:f:1985:جنسية تجربة:مدينة تجربة:أستاذ:عنوان تجربة', 'كارت المريض: مش آجل ولا توصيل، ومسموح له يشتري نقدي');
+select tst.eq((select concat_ws(':', c ->> 'is_patient', c ->> 'birth_year', c ->> 'nationality') from (select ph.customer_card(current_setting('tst.pat')::bigint) c) q),
+              'true:1985:جنسية تجربة', 'الكارت بيرجع سنة الميلاد والجنسية');
+select tst.fails($$select ph.save_customer('{"patient": true, "name": "مريض تجربة ", "phones": []}')$$, 'يوجد عميل مسجل بنفس الأسم من قبل', 'اسم مريض مكرر مرفوض (زي فارما فلاي)');
+select tst.eq((ph.save_customer('{"name": "مريض تجربة", "phones": []}') ->> 'name'), 'مريض تجربة', 'عميل آجل بنفس الاسم عادي');
+select tst.fails($$select ph.save_customer('{"patient": true, "name": "مريض قديم", "birth_year": "1850", "phones": []}')$$, 'سنة الميلاد مش مظبوطة', 'سنة قبل 1900');
+select tst.fails($$select ph.save_customer('{"patient": true, "name": "مريض بكرة", "birth_year": "2999", "phones": []}')$$, 'سنة الميلاد مش مظبوطة', 'سنة لسه ماجتش');
+select tst.fails($$select ph.save_customer('{"patient": true, "name": "مريض جنسية", "nationality": "جنسية طويلة جدا جدا جدا جدا جدا", "phones": []}')$$, 'الجنسية: 25 حرف', 'جنسية طويلة');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.pat')::bigint, 'patient', true, 'name', 'مريض تجربة', 'title', '', 'birth_year', '',
+  'nationality', 'جنسية تجربة', 'city', 'مدينة تجربة', 'address', 'عنوان تجربة', 'phones', jsonb_build_array('01001360001'), 'cash_ok', false));
+select tst.eq((select concat_ws(':', is_patient, is_cash, coalesce(birth_year::text, '-'), coalesce(title, '-'), phone) from ph.customers where id = current_setting('tst.pat')::bigint),
+              't:f:-:-:201001360001', 'الصيدلي يعدّل: بنفس الاسم عادي، وسنة الميلاد اتشالت، و«الشراء نقدا» اتشال');
+reset role;
+select tst.eq((select concat_ws(' / ', (select 'patientcards' = any (keys) from ph.menu_rpcs where path = 'rpc/save_customer'),
+                                       (select 'patientcards' = any (keys) from ph.menu_rpcs where path = 'rpc/card_set_active'),
+                                       has_function_privilege('authenticated', 'ph.import_patient_customers()', 'execute'))),
+              't / t / f', 'الشاشة في القوايم، والنقل من فارما فلاي مش للمستخدمين');
 rollback;
