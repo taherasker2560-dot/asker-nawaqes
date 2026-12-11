@@ -64,6 +64,7 @@ function fakeBooks(){
       return json(200,{id:c.id,code:c.legacy_id,name:c.name,phones:['0'+c.phone.slice(2)],area:null,address:null,terms:null,credit_limit:c.credit_limit,max_ticket:c.max_ticket,
         discount_pct:c.discount_pct,city:null,email:null,is_credit:true,is_delivery:false,is_cash:false,active:c.active,balance:0,has_subs:c.has_subs,
         subs_n:db.subs.filter(x=>x.customer_id===c.id&&x.active).length})}
+    if(p==='/rpc/customer_money')return json(200,{unsettled:0,account:0,balance:0});
     if(p==='/rpc/save_customer'){const x=body.p;db.saved.push(x);const c=cust(x.id);if(x.subs!=null)c.has_subs=x.subs;return json(200,{id:c.id,name:x.name,warn:null})}
     if(p==='/rpc/post_sale'){const s=body.p;
       const total=s.lines.reduce((a,l)=>a+(l.packs||0)*Math.round(item(l.item_id).price*100),0)-Math.round((s.discount||0)*100);
@@ -204,7 +205,12 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await page.waitForSelector('.cd-layer[data-layer="card"]',{state:'detached'});
     // من الزرار الجانبي على العميل المختار
     await page.click('#cdRows tr:has-text("شركة تجربة")');await page.click('[data-act="csubs"]');await page.waitForSelector(SL+' .cd-subrows tr[data-r]');
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');await page.waitForSelector(SL,{state:'detached'});
+    // ومن «خيارات العميل» (زي فارما فلاي)
+    await page.click('[data-act="copts"]');await page.waitForSelector('.cd-layer[data-layer="copts"] [data-copt="subs"]');
+    await page.click('[data-copt="subs"]');await page.waitForSelector(SL+' .cd-subrows tr[data-r]');
+    assert.match(await page.textContent(SL+' .cd-who'),/شركة تجربة/);
+    await page.keyboard.press('Escape');await page.waitForSelector(SL,{state:'detached'});await page.keyboard.press('Escape');
     await ctx.close();
 
     // 4) الموبايل (412): شباك الآجل بالموظف وشاشة «عملاء تابعون» جوه الشاشة

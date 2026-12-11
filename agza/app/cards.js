@@ -542,7 +542,7 @@
           btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
           btn('group', 'تقرير مبيعات مجمع بالأصناف للمبيعات الغير مسددة') + btn('lines', 'طباعة الحركة بالأصناف للمبيعات الغير مسددة') +
           btn('profit', 'تقرير الارباح للمبيعات', !manager()) +
-          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + soon('عملاء تابعون') +
+          soon('جدولة المديونية') + soon('اقساط مستحقة على العملاء') + btn('subs', 'عملاء تابعون') +
           '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>' +
         '<div><div class="cd-label">ارقام التليفونات</div><ul class="cd-tels">' + (c.phones || []).map((p) => '<li dir="ltr">' + esc(p) + '</li>').join('') + '</ul>' +
           '<div class="cd-label">المديونية</div>' + (m
@@ -560,6 +560,7 @@
         else if (k === 'pays') custPayments(who);
         else if (k === 'stmt') openStatement(false, true);
         else if (k === 'profit') custProfit(who);
+        else if (k === 'subs') openSubs(who);
         else custUnsettled(who, k);
       });
       L.q('[data-copt="pays"]').focus();
