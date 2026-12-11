@@ -19,7 +19,7 @@ function fakeBooks(){
     {kind:'sale',id:1,no:'S-2026-000001',legacy_no:'4001',at:'2026-12-06T08:00:00Z',day:'2026-12-06',customer_id:null,total:27.5,paid:27.5,on_credit:0,discount:0,subtotal:27.5,
       by:'كاشير تجربة',lines:[L(201,2,3.3333,20,'2027-03-31'),L(202,1,7.5,7.5,null,10)],payments:[{method:'كاش',amount:27.5}]},
     {kind:'sale',id:2,no:'S-2026-000002',legacy_no:'4002',at:'2026-12-06T09:00:00Z',day:'2026-12-06',customer_id:7,total:30,paid:0,on_credit:30,discount:2,subtotal:32,
-      by:'كاشير تجربة',lines:[L(201,3,10,30,'2028-01-31')],payments:[],note:'يدفع آخر الشهر'},
+      by:'كاشير تجربة',emp:'موظف تجربة',lines:[L(201,3,10,30,'2028-01-31')],payments:[],note:'يدفع آخر الشهر'},   // اتحفظت برقم التعريف
     {kind:'return',id:1,no:'SR-2026-000001',legacy_no:null,at:'2026-12-06T10:00:00Z',day:'2026-12-06',customer_id:null,total:30,paid:0,on_credit:0,discount:0,refund:'cash',
       by:'صيدلي تجربة',lines:[{item_id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,unit_name:'شريط',qty_units:3,unit_price:null,line_total:30,expiry:'2028-01-31',content_of:null}]},
     {kind:'sale',id:3,no:'S-2026-000003',legacy_no:'4003',at:'2026-12-05T07:00:00Z',day:'2026-12-05',customer_id:11,total:12.5,paid:12.5,on_credit:0,discount:0,subtotal:12.5,
@@ -41,7 +41,7 @@ function fakeBooks(){
     const itemsDisc=d=>d.kind!=='sale'?0:Math.round(d.lines.reduce((x,l)=>x+(l.offer_pct?Math.round(l.line_total/(1-l.offer_pct/100)*100)/100-l.line_total:0),0)*100)/100;
     const sales=m.filter(d=>d.kind==='sale'),rets=m.filter(d=>d.kind==='return'),sum=a=>a.reduce((x,d)=>x+d.total,0);
     return {from,to,kind:p.kind||'all',limit:p.limit,n:m.length,sales_n:sales.length,sales_total:sum(sales),on_credit:sales.reduce((x,d)=>x+d.on_credit,0),returns_n:rets.length,returns_total:sum(rets),
-      rows:shown.map(d=>({kind:d.kind,id:d.id,no:d.no,legacy_no:d.legacy_no,at:d.at,day:d.day,customer_id:d.customer_id,customer:d.customer_name||cname(d.customer_id),subtotal:d.kind==='sale'?d.subtotal:d.total,total:d.total,paid:d.paid,on_credit:d.on_credit,discount:d.discount,items_discount:itemsDisc(d),refund:d.refund||null,note:d.note||null,by_name:d.by}))};
+      rows:shown.map(d=>({kind:d.kind,id:d.id,no:d.no,legacy_no:d.legacy_no,at:d.at,day:d.day,customer_id:d.customer_id,customer:d.customer_name||cname(d.customer_id),subtotal:d.kind==='sale'?d.subtotal:d.total,total:d.total,paid:d.paid,on_credit:d.on_credit,discount:d.discount,items_discount:itemsDisc(d),refund:d.refund||null,note:d.note||null,by_name:d.by,emp:d.emp||null}))};
   }
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams;
@@ -118,8 +118,9 @@ function fakeBooks(){
       [['نقدي','—','27.50'],['آجل','عميل تجربة','30.00'],['مرتجع','—','−30.00']]);
     // خصم الفاتورة ونسبته من قبل الخصم، خصم الأصناف (العرض 10٪ على سطر 7.50 = 0.83)، النسبة الكلية، البائع والمذكرة
     assert.deepEqual(await page.$$eval('#sfRows tr',t=>t.map(r=>[...r.children].slice(7).map(c=>c.textContent))),
-      [['0.00','0.00%','0.83','2.93%','كاشير تجربة',''],['2.00','6.25%','0.00','6.25%','كاشير تجربة','يدفع آخر الشهر'],['—','—','—','—','صيدلي تجربة','']]);
+      [['0.00','0.00%','0.83','2.93%','كاشير تجربة',''],['2.00','6.25%','0.00','6.25%','موظف تجربة كاشير تجربة','يدفع آخر الشهر'],['—','—','—','—','صيدلي تجربة','']]);
     assert.equal(await page.$eval('#sfRows tr:nth-child(1) td:nth-child(3)',e=>e.textContent),'10:00','يوم واحد: الساعة بس، بتوقيت القاهرة');
+    assert.equal(await page.$eval('#sfRows tr:nth-child(2) td:nth-child(12) small',e=>e.title),'المستخدم','رقم التعريف: الموظف، وتحته المستخدم اللي كان فاتح');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'sfCust','المؤشر في خانة العميل');
     assert.equal(db.follows[0].from,null,'أول فتحة من غير تاريخ: الدفتر يختار يوم الصيدلية');
     assert.equal(db.follows[0].limit,2000,'لحد 2000 فاتورة بدل أحدث 200');

@@ -107,6 +107,8 @@ function fakeBooks(){
         max_discount:b.max_discount?Number(b.max_discount):null,drawer_keep:Number(b.drawer_keep||0),backup_on_exit:b.backup_on_exit,backup_idle_minutes:b.backup_idle_minutes});
       return json(200,settings(me));
     }
+    // «كروت الموظفين ← متابعة المبيعات» (رقم التعريف): الفواتير اللي اتحفظت باسم الموظف
+    if(p==='/rpc/sales_follow')return json(200,{from:body.p.from,to:body.p.to,kind:'all',limit:2000,n:0,sales_n:0,sales_total:0,on_credit:0,returns_n:0,returns_total:0,rows:[]});
     if(p==='/rpc/request_refresh'){db.settings.backup_pending={asked_at:'2026-12-08T10:00:00+02:00',state:null};db.backupAsk=0;return json(200,{id:5,asked_at:'2026-12-08T10:00:00+02:00',repeat:false})}
     return json(404,{message:'not here: '+p});
   }
@@ -293,10 +295,15 @@ function fakeBooks(){
     await page.click('[data-tab="on"]');assert.deepEqual((await rows()).map(r=>r[0]),['501','502']);
     await page.fill('#flFind','مساعد');assert.deepEqual((await rows()).map(r=>r[0]),['502'],'البحث بالوظيفة كمان');
     await page.fill('#flFind','');
-    // «متابعة المبيعات»: المبيعات على المستخدم مش الكارت
-    await page.click('[data-act="sales"]');await msg('بتتسجل باسم المستخدم اللي باع');
     await shot('agza-employees-1366.png');
-
+    // «متابعة المبيعات» (زي فارما فلاي): الفواتير والمرتجعات اللي اتحفظت برقم التعريف بتاعه، الشهر ده من أوله
+    await page.click('.fl-list tr[data-k="0"]');await page.click('[data-act="sales"]');
+    await page.waitForFunction(()=>/الموظف موظف تجربة/.test((document.querySelector('#sfSum')||{}).textContent||''));
+    assert.match(await page.textContent('.ag-win-bar b'),/متابعة المبيعات/);
+    {const sf=last('sales_follow')[1].p,m0=await page.evaluate(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'});
+    assert.equal(sf.employee_id,1,'على كارت 501');assert.equal(sf.boy_id,null);assert.equal(sf.from,m0,'من أول الشهر');}
+    await page.evaluate(()=>{document.querySelector('.ag-menu[data-menu="0"] .ag-menu-btn').click();document.querySelector('.ag-item[data-path="0.2.0"]').click()});
+    await page.waitForSelector('.fl-list tbody tr[data-k]');
     // كارت جديد: «بيانات التوظيف F3» و«بيانات اخرى F4»، والحفظ بـ F10
     await page.click('[data-act="add"]');await page.waitForSelector('.sa-pop [data-f="name"]');
     assert.equal(await page.isVisible('[data-pane="job"]'),true);assert.equal(await page.isVisible('[data-pane="more"]'),false);
@@ -390,6 +397,9 @@ function fakeBooks(){
     await page.fill('[data-f="drawer_keep"]','١٠٠');
     // «جرد مؤجل» (DefferedCountInventory في فارما فلاي): مقفول من الأول
     assert.equal(await page.isChecked('[data-c="deferred_count"]'),false);await page.check('[data-c="deferred_count"]');
+    // «استخدام رقم التعريف فى المبيعات» (UsePinNumberInSales): مقفول من الأول
+    assert.equal(await page.isChecked('[data-c="pin_in_sales"]'),false);await page.check('[data-c="pin_in_sales"]');
+    await page.$eval('[data-c="pin_in_sales"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-pin-1366.png');
     // «أقل عدد حروف لكلمة السر» (فارما فلاي مالوش حد): 8 من الأول، ومن 4 لـ 32
     assert.equal(await page.getAttribute('[data-f="password_min"]','placeholder'),'8');
     await page.fill('[data-f="password_min"]','3');await page.click('[data-act="save"]');await msg('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32');
@@ -418,7 +428,7 @@ function fakeBooks(){
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
-    assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');
+    assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');assert.equal(sv.pin_in_sales,true,'«رقم التعريف فى المبيعات» اتبعت');
     assert.equal(sv.password_min,6,'أقل عدد حروف اتبعت 6 (أرقام عربي)');
     assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');

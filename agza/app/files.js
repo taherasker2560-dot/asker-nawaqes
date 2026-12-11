@@ -670,9 +670,9 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'add') card(null); else if (a === 'edit') { if (here()) card(here()); } else if (a === 'del') remove();
-        // المندوب: «متابعة المبيعات» على فواتير التوصيل اللي خرجت معاه (زي فارما فلاي)؛ الموظف: المبيعات باسم المستخدم اللي باع
-        else if (a === 'sales' && !emp && here() && window.AgzaScreens.salesfollow) window.AgzaScreens.salesfollow(u, { boy: { id: here().id, name: here().name } });
-        else if (a === 'sales') say(emp ? 'المبيعات في أجزا بتتسجل باسم المستخدم اللي باع، مش على كارت الموظف: افتح «متابعة المبيعات» (Ctrl+M) واختار المستخدم.' : 'اختار المندوب الأول');
+        // المندوب: «متابعة المبيعات» على فواتير التوصيل اللي خرجت معاه، والموظف: الفواتير اللي اتحفظت برقم التعريف بتاعه (زي فارما فلاي)
+        else if (a === 'sales' && here() && window.AgzaScreens.salesfollow) window.AgzaScreens.salesfollow(u, emp ? { emp: { id: here().id, name: here().name } } : { boy: { id: here().id, name: here().name } });
+        else if (a === 'sales') say(emp ? 'اختار الموظف الأول' : 'اختار المندوب الأول');
         return;
       }
       const t = e.target.closest('[data-tab]');
@@ -753,6 +753,9 @@
           '<label class="fl-check"><input type="checkbox" data-c="use_cash_customers"' + (s.use_cash_customers ? ' checked' : '') + off() + '> استخدام العملاء النقدى (كود واسم العميل في «مبيعات نقدية»)</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="cash_customer_must"' + (s.cash_customer_must ? ' checked' : '') + off() + '> لازم يتختار عميل نقدى مع كل بيعة نقدية</label>' +
           '<p class="ag-muted">العملاء من «ملفات ← كروت العملاء ← نقدا»: خصم كارت العميل بيتحط لوحده لما يتختار، والاسكانر على «كارت العميل» المطبوع بيختاره من شاشة البيع.</p>' +
+          // UsePinNumberInSales في فارما فلاي: كل بيعة ومرتجع باسم الموظف صاحب «رقم التعريف الشخصى» (كروت الموظفين)
+          '<label class="fl-check"><input type="checkbox" data-c="pin_in_sales"' + (s.pin_in_sales ? ' checked' : '') + off() + '> استخدام رقم التعريف فى المبيعات (البيع والمرتجع بيسألوا عن رقم الموظف قبل الحفظ)</label>' +
+          '<p class="ag-muted">الرقم من «ملفات ← كروت الموظفين ← رقم التعريف الشخصى»، والفاتورة بتتسجل باسم الموظف وبيطلع على الإيصال، و«متابعة المبيعات» من كارته بتعرض بيعه. الموظف اللي ساب الشغل رقمه مايتقبلش.</p>' +
           // MoneyLeftInCashDrawer في إعدادات فارما فلاي: «جرد خزينة النقدية» بيسيب المبلغ ده في الدرج، والباقي بيتسلم للخزنة
           '<p class="tl-sub">الخزينة</p><div class="fl-row">' + box('المبلغ الذى سيبقى بالخزينة', 'drawer_keep', 'type="text" inputmode="decimal" dir="ltr" placeholder="0.00"') + '</div>' +
           '<p class="ag-muted">«جرد خزينة النقدية» بيسيب المبلغ ده في الدرج بعد العد (فكة)، والباقي بيتسلم للخزنة. صفر = الدرج بيتسلم كله.</p>' +

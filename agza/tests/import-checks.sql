@@ -62,7 +62,7 @@ select tst.eq((select concat_ws(' / ', reorder_general, reorder_visible, coalesc
 create temp table card_result as select ph.import_item_card() as s;
 select tst.eq((select string_agg(id || ':' || coalesce(has_expiry::text, '-'), ' ' order by id) from ph.items where id in (1060, 1259, 2001)),
               '1060:true 1259:- 2001:false', '«تطبيق تاريخ للصلاحية» من فارما فلاي، واللي مالوش علامة فاضي');
-select tst.eq((select s::text from card_result), '{"rack": 1, "notes": 1, "serials": 2, "name_old": 1, "max_stock": 1, "no_expiry": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1, "serial_items": 1, "profit_method": 1, "guaranty_items": 1}',
+select tst.eq((select s::text from card_result), '{"rack": 1, "notes": 1, "weight": 1, "serials": 2, "name_old": 1, "max_stock": 1, "no_expiry": 1, "order_size": 1, "expiry_alert": 1, "sale_blocked": 1, "serial_items": 1, "profit_method": 1, "guaranty_items": 1}',
               'كارت الصنف: الرف وأقصى حد وحجم الطلب والتنبيه والحظر والاسم القديم');
 select tst.eq((select concat_ws(' / ', rack, drawer, max_stock, order_size, expiry_alert_months, sale_blocked, active, name_old) from ph.items where id = 1060),
               '3 / 12 / 20.00 / 6.00 / 3 / t / t / AUGMENTIN 1GM 14 TAB', 'الاوجمنتين: المحظور بيعه لسه شغال، والاسم القديم من غير مسافات');
@@ -75,6 +75,7 @@ select tst.eq((select concat_ws(' / ', has_serial, has_guaranty, guaranty_info) 
               'الرقم المتسلسل والضمان ومعلوماته من غير المسافات');
 select tst.eq((select string_agg(x.serial || ':' || x.sold || ':' || (x.customer_id is not null), ' | ' order by x.serial) from ph.item_serials x where x.item_id = 1060),
               'DEMO-SN-1:true:true | DEMO-SN-2:false:false', '«ارقام متسلسلة»: المباع بعميله، والمتكرر بحروف تانية والصنف اللي مش موجود مابيتنقلوش');
+select tst.eq((select string_agg(id || ':' || coalesce(weight::text, '-'), ' | ' order by id) from ph.items where id in (1060, 1259)), '1060:12.346 | 1259:-', '«الوزن» بتلات أرقام عشرية');
 create temp table gaps_result as select ph.import_ticket_gaps() as s;
 select tst.eq((select concat_ws(' / ', s ->> 'gaps', s ->> 'missing') from gaps_result), '2 / 3', 'فجوات الترقيم: فجوتين، 3 تذاكر ضاعت');
 select tst.eq((select string_agg(gap_from || '-' || gap_to || ' ' || to_char(after_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI'), ', ' order by gap_from)
@@ -89,6 +90,11 @@ select tst.eq((select to_char(last_counted at time zone 'Africa/Cairo', 'YYYY-MM
 select tst.eq((ph.import_last_counted() ->> 'last_counted')::int, 0, 'ولو اتنده تاني مابيغيرش حاجة');
 select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "job_types": 2}', 'الموظفين: موظفين ومندوب ووظيفتين (الفاضي والقصير اتسابوا)');
 select tst.eq(ph.import_staff_cards()::text, '{"delivery": 1, "employees": 2, "job_types": 2}', 'ولو اتنده تاني مابيكررش');
+select tst.eq(ph.import_sale_pins()::text, '{"new": 2, "sales": 1, "returns": 1, "unknown": 1}', '«رقم التعريف»: بيعة ومرتجع اتربطوا بالموظف، والكارت اللي مش موجود اتساب');
+select tst.eq(ph.import_sale_pins() ->> 'new', '0', 'ولو اتنده تاني مابيكررش');
+select tst.eq((select concat_ws(' / ', (select e.no from ph.sales s join ph.sale_employees se on se.sale_id = s.id join ph.employees e on e.id = se.employee_id where s.legacy_no = '1008'),
+                                (select e.no from ph.sale_returns r join ph.sale_return_employees re on re.return_id = r.id join ph.employees e on e.id = re.employee_id where r.legacy_no = '1007'),
+                                (select count(*) from ph.sales s where s.legacy_no = '1005' and not exists (select 1 from ph.sale_employees se where se.sale_id = s.id)))), '501 / 502 / 1', 'كل تذكرة على كارتها');
 select tst.eq((select string_agg(concat_ws(' / ', e.no, e.name, j.name, e.joined_on, e.salary, e.active), ' | ' order by e.no) from ph.employees e left join ph.job_types j on j.id = e.job_id),
               '501 / موظف تجربة / وظيفة تجربة / 2024-01-10 / 3000.00 / t | 502 / موظف ساب / وظيفة تانية / 2023-05-01 / 2500.00 / f | 503 / مندوب تجربة / 0.00 / t',
               'كل كارت برقمه في فارما فلاي ووظيفته وتاريخ التحاقه وراتبه');
@@ -290,6 +296,7 @@ select tst.fails($$select ph.import_item_groups()$$, 'permission denied', 'ول�
 select tst.fails($$select ph.import_tools()$$, 'permission denied', 'ولا أدوات');
 select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ولا آخر جرد');
 select tst.fails($$select ph.import_staff_cards()$$, 'permission denied', 'ولا الموظفين');
+select tst.fails($$select ph.import_sale_pins()$$, 'permission denied', 'ولا ربط رقم التعريف');
 -- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
 select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
               'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');

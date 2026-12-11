@@ -48,6 +48,8 @@ update stage.items set profit_method = 'fixed', profit_value = 5 where code = 10
 update stage.items set profit_method = 'pct', profit_value = 150 where code = 1259;
 -- الرقم المتسلسل والضمان: الاوجمنتين له رقم وضمان، وأرقامه 3 (واحد مباع لعميل، وواحد متكرر بحروف تانية مابيتنقلش)
 update stage.items set has_serial = true, has_guaranty = true, guaranty_info = '  DEMO: ضمان سنة من الوكيل ' where code = 1060;
+-- «الوزن» (Items.Weight)
+update stage.items set weight = 12.3456 where code = 1060;
 insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_code) values
   (91, 1060, 'DEMO-SN-1', true, (select min(code) from stage.customers)), (92, 1060, 'DEMO-SN-2', false, null), (93, 1060, 'demo-sn-2', false, null),
   (94, 999999, 'DEMO-SN-X', false, null);
@@ -217,6 +219,10 @@ insert into stage.staff_cards (code, kind, name, job_code, joined_on, salary, ma
   (502, 'employee', 'موظف ساب', 2, '2023-05-01 00:00', 2500, false, false, '2025-06-30 00:00', null, 7002, null),
   (503, 'delivery', 'مندوب تجربة', null, null, null, null, true, null, null, 7002, '{}'),
   (504, 'employee', 'x', null, null, null, null, true, null, null, null, null);
+-- «رقم التعريف» على التذاكر (posTickets.PinNumber = كارت الموظف): بيعة باسم 501، ومرتجع باسم 502 (ساب بعدها)، وكارت مش موجود
+update stage.sales set pin_code = 501 where doc_key = 'T1008';
+update stage.sales set pin_code = 502 where doc_key = 'T1007';
+update stage.sales set pin_code = 999 where doc_key = 'T1005';
 -- «فجوات الترقيم» (ph.import_ticket_gaps): من كل أرقام posTickets (التحصيل والتذاكر الصفر كمان، اللي مابيتنقلوش):
 -- 1004 ضاعت بين 1003 و1005، و1010-1011 ضاعوا بعد تحصيل 1009
 insert into stage.ticket_gaps (gap_from, gap_to, before_at, after_at) values
