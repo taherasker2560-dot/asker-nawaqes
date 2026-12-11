@@ -3291,3 +3291,93 @@ select tst.fails($$select ph.post_sale('{"client_uuid": "10610610-0000-0000-0000
   "payments": [{"method": "instapay", "amount": 50}]}')$$, 'طريقة دفع مش معروفة', 'طريقة مش متسجلة');
 reset role;
 rollback;
+
+-- الدفعة 107: «كوبونات الهدايا» والدفع بالكوبون زي فارما فلاي (GiftCards، و«رصيد الكوبون» في شباك الدفع)
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price) values (10701, 'COUPON PAY TAB', 1, 40);
+insert into ph.cash_accounts (branch_id, name, kind, tab) values ((select id from ph.branches order by id limit 1), 'خزنة كوبونات 107', 'safe', 'cash');
+insert into ph.gift_cards (serial, holder, initial_value, balance, expires_on) values ('OLD-1', 'كوبون قديم تجربة', 50, 50, ph.business_day() - 1);
+create temp table gc_t as select (select id from ph.cash_accounts where name = 'خزنة كوبونات 107') as safe;
+grant select on gc_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 10701, 'packs', 10, 'unit_cost', 25)));
+select tst.eq(ph.receipt_info() ->> 'coupons', 'false', 'مفيش كوبون عليه رصيد شغال: شباك الدفع مايعرضش سطر الكوبون');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.gift_card_save('{"value": 100}')$$, '', 'الكاشير مابيصدرش كوبونات');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- كوبون اتدفع تمنه في الخزنة، والرقم لوحده
+select set_config('tst.gc', ph.gift_card_save(jsonb_build_object('value', '100', 'holder', ' عميل كوبون تجربة ', 'account_id', (select safe from gc_t),
+  'client_uuid', '10710710-0000-0000-0000-000000000001'))::text, false);
+select tst.eq((select concat_ws(' ', x ->> 'serial', x ->> 'holder', x ->> 'initial', x ->> 'balance', x ->> 'state', x ->> 'account')
+               from (select current_setting('tst.gc')::jsonb x) q), '1001 عميل كوبون تجربة 100.00 100.00 active خزنة كوبونات 107', 'الرقم لوحده من 1001');
+select tst.eq(ph.gift_card_save(jsonb_build_object('value', '100', 'client_uuid', '10710710-0000-0000-0000-000000000001')) ->> 'repeat', 'true',
+              'نفس الطلب اتبعت تاني: مايتعملش كوبون تاني');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((ph.gift_card_info('1001') ->> 'balance') || ' ' || (ph.gift_card_info(' 1001 ') ->> 'holder'), '100.00 عميل كوبون تجربة',
+              '«رصيد الكوبون: … باسم: …» للكاشير');
+select tst.eq(ph.gift_card_info('9999') is null, true, 'رقم مش موجود');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- كوبون هدية من الصيدلية برقم مكتوب، من غير فلوس
+select tst.eq((ph.gift_card_save('{"serial": "GIFT-7", "value": 30, "expires_on": "2099-12-31"}') ->> 'account') is null, true, 'الهدية مالهاش حساب');
+select tst.fails($$select ph.gift_card_save('{"serial": "GIFT-7", "value": 10}')$$, 'تمت اضافة كوبون له هذاالرقم المتسلسل من قبل', 'الرقم مايتكررش (رسالة فارما فلاي)');
+select tst.fails($$select ph.gift_card_save('{"value": 10, "expires_on": "2000-01-01"}')$$, 'تاريخ الصلاحية فات', 'صلاحية فاتت');
+select tst.fails($$select ph.gift_card_save('{"value": "abc"}')$$, 'اكتب قيمة الكوبون', 'القيمة أرقام');
+select tst.fails($$select ph.gift_card_save('{"serial": "١٢ ٣", "value": 10}')$$, 'رقم الكوبون أرقام وحروف انجليزي', 'الرقم انجليزي');
+select tst.eq(ph.receipt_info() ->> 'coupons', 'true', 'فيه كوبونات: سطر الكوبون بيبان');
+reset role;
+select tst.eq((select string_agg(m.amount || ' ' || m.doc_type || ' ' || m.note, ' | ' order by m.id) from ph.money_moves m
+                where m.doc_type = 'coupon'), '100.00 coupon بيع كوبون هدية · رقم 1001 باسم عميل كوبون تجربة', 'فلوس الكوبون المدفوع بس دخلت الخزنة');
+select tst.eq((select account_id from ph.money_moves where doc_type = 'coupon') = (select safe from gc_t), true, 'في الحساب اللي اتختار');
+select tst.eq((select string_agg(g.serial || ':' || m.note, ' | ' order by m.id) from ph.gift_card_moves m join ph.gift_cards g on g.id = m.card_id
+                where m.doc_type = 'issue'), '1001:اتدفع تمنه في خزنة كوبونات 107 | GIFT-7:هدية من الصيدلية', 'سجل الإصدار');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- 3 علب = 120: 100 من الكوبون + 20 نقدي
+select set_config('tst.gs', ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000011", "lines": [{"item_id": 10701, "packs": 3}],
+  "payments": [{"method": "cash", "amount": 20}, {"method": "coupon", "amount": 100, "ref": "1001"}]}')::text, false);
+select tst.eq((current_setting('tst.gs')::jsonb ->> 'coupon_left') || ' ' || (current_setting('tst.gs')::jsonb ->> 'paid'), '0.00 120', 'الكوبون خلص والفاتورة مدفوعة');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000012", "lines": [{"item_id": 10701, "packs": 1}],
+  "payments": [{"method": "coupon", "amount": 10, "ref": "1001"}]}')$$, 'رصيد الكوبون 0.00 بس', 'الرصيد مايكفيش');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000013", "lines": [{"item_id": 10701, "packs": 1}],
+  "payments": [{"method": "coupon", "amount": 10, "ref": "NOPE"}]}')$$, 'مفيش كوبون رقمه NOPE', 'رقم مش موجود');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000014", "lines": [{"item_id": 10701, "packs": 1}],
+  "payments": [{"method": "coupon", "amount": 10}]}')$$, 'اكتب رقم الكوبون', 'من غير رقم');
+select tst.fails($$select ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000015", "lines": [{"item_id": 10701, "packs": 1}],
+  "payments": [{"method": "coupon", "amount": 10, "ref": "OLD-1"}]}')$$, 'صلاحيته خلصت', 'كوبون صلاحيته خلصت');
+-- كوبون الهدية + نقدي
+select tst.eq(ph.post_sale('{"client_uuid": "10710710-0000-0000-0000-000000000016", "lines": [{"item_id": 10701, "packs": 1}],
+  "payments": [{"method": "coupon", "amount": 30, "ref": "GIFT-7"}, {"method": "cash", "amount": 10}]}') ->> 'coupon_left', '0.00', 'كوبون الهدية في فاتورة تانية');
+reset role;
+select tst.eq((select string_agg(sp.method || ' ' || sp.amount || ' ' || coalesce(sp.ref, '-') || ' ' || coalesce(sp.account_id::text, 'null'), ' | ' order by sp.method)
+               from ph.sale_payments sp where sp.sale_id = (current_setting('tst.gs')::jsonb ->> 'sale_id')::bigint) like 'cash 20.00 - % | coupon 100.00 1001 null',
+              true, 'الكوبون برقمه ومن غير حساب');
+select tst.eq((select sum(amount)::text from ph.money_moves where doc_type = 'sale' and doc_id = (current_setting('tst.gs')::jsonb ->> 'sale_id')::bigint), '20.00',
+              'الخزنة دخلها النقدي بس');
+select tst.eq((select balance::text from ph.gift_cards where serial = '1001'), '0.00', 'رصيد الكوبون اتخصم');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'kind', x ->> 'amount', x ->> 'after', (x ->> 'no') is not null), ' | ')
+               from jsonb_array_elements(ph.gift_card_moves_list((select (current_setting('tst.gc')::jsonb ->> 'id')::bigint))) x),
+              'issue 100.00 100.00 f | sale -100.00 0.00 t', '«الحركة»: الإصدار والفاتورة برقمها والرصيد بعدها');
+select tst.eq((select string_agg(x ->> 'method' || ' ' || (x ->> 'amount') || ' ' || coalesce(x ->> 'ref', '-'), ' | ' order by x ->> 'method')
+               from jsonb_array_elements(ph.sale_follow_detail('sale', (current_setting('tst.gs')::jsonb ->> 'sale_id')::bigint) -> 'payments') x),
+              'كاش 20.00 - | كوبون 100.00 1001', '«متابعة المبيعات» فيها الكوبون برقمه');
+-- التعديل: الرصيد مايعدّيش الأفتتاحى، والقيمة الأصلية ثابتة، والتعديل في السجل
+select set_config('tst.g7', (select (x ->> 'id') from jsonb_array_elements(ph.gift_card_list('{"all": true, "q": "gift"}')) x), false);
+select tst.fails(format($$select ph.gift_card_save('{"id": %s, "serial": "GIFT-7", "balance": 40}')$$, current_setting('tst.g7')),
+                 'الرصيد الحالى للكوبون أكبر من الرصيد الأفتتاحى', 'رسالة فارما فلاي');
+select tst.fails(format($$select ph.gift_card_save('{"id": %s, "serial": "GIFT-7", "value": 50}')$$, current_setting('tst.g7')), 'مابيتغيرش', 'القيمة الأصلية ثابتة');
+select tst.eq(ph.gift_card_save(jsonb_build_object('id', current_setting('tst.g7')::bigint, 'serial', 'GIFT-8', 'holder', 'هدية تجربة', 'balance', '25'))
+              ->> 'balance', '25.00', 'رجّعنا له رصيد');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'kind', x ->> 'amount', x ->> 'after', x ->> 'note'), ' | ')
+               from jsonb_array_elements(ph.gift_card_moves_list(current_setting('tst.g7')::bigint)) x where x ->> 'kind' = 'adjust'),
+              'adjust 25.00 25.00 تعديل الرصيد من 0.00 لـ 25.00', 'التعديل باسم اللي عمله في السجل');
+select tst.eq((select string_agg(x ->> 'serial', ',') from jsonb_array_elements(ph.gift_card_list()) x), 'GIFT-8', 'القايمة: اللي عليه رصيد وصلاحيته شغالة بس');
+select tst.eq((select string_agg(x ->> 'serial' || ':' || (x ->> 'state'), ',') from jsonb_array_elements(ph.gift_card_list('{"all": true}')) x),
+              'GIFT-8:active,1001:used,OLD-1:expired', '«كل الكوبونات» بحالتها');
+reset role;
+select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/gift_card_info'), '{sales,coupons}', 'رصيد الكوبون من البيع ومن الشاشة');
+rollback;

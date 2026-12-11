@@ -1156,14 +1156,22 @@
     const ret = kind === 'return';
     if (!ret && !allow('sell_cash')) return;
     // كارت / محفظة / InstaPay (فارما فلاي «كروت ائتمان»: القيمة والرقم): طرق الدفع اللي ليها حساب في الدفتر، والباقي نقدي
-    const pms = !ret && rinfo && Array.isArray(rinfo.pay_methods) ? rinfo.pay_methods : [];
+    const cards = !ret && rinfo && Array.isArray(rinfo.pay_methods) ? rinfo.pay_methods : [];
+    // كوبون هدية (فارما فلاي: رقم الكوبون ← «رصيد الكوبون: … باسم: …» وقيمة الكوبون): بيبان لو فيه كوبونات عليها رصيد
+    const cpOn = !ret && !!(rinfo && rinfo.coupons);
+    const pms = cpOn ? cards.concat([{ code: 'coupon', name: 'كوبون' }]) : cards;
+    const splitName = (cards.length ? 'كارت / محفظة' : '') + (cpOn ? (cards.length ? ' / ' : '') + 'كوبون' : '');
     const p = popup('cash', ret ? 'مرتجع نقدي' : 'مبيعات نقدية', shown(ret ? 'قيمة المرتجع' : 'قيمة المبيعات', 'data-v', 'huge') +
       (ret ? '' : quickHtml()) + '<div class="sa-extra hidden">' + discFields(b) + '</div>' +
-      (pms.length ? '<div class="sa-split hidden">' + pms.map((m) => '<div class="sa-prow">' + numField(esc(m.name), 'data-pm="' + esc(m.code) + '"', '') +
-        field('رقم الكارت / العملية', 'data-pref="' + esc(m.code) + '" maxlength="40" dir="ltr"', '') + '</div>').join('') + '</div>' : '') +
+      (pms.length ? '<div class="sa-split hidden">' + pms.map((m) => m.code === 'coupon'
+        // الكوبون: الرقم الأول (الاسكانر بيكتبه من الباركود المطبوع عليه) وبعده القيمة
+        ? '<div class="sa-prow sa-cprow">' + field('رقم الكوبون', 'data-pref="coupon" maxlength="30" dir="ltr"', '') + numField('قيمة الكوبون', 'data-pm="coupon"', '') +
+          '</div><p class="sa-cpst" data-cpst role="status"></p>'
+        : '<div class="sa-prow">' + numField(esc(m.name), 'data-pm="' + esc(m.code) + '"', '') +
+          field('رقم الكارت / العملية', 'data-pref="' + esc(m.code) + '" maxlength="40" dir="ltr"', '') + '</div>').join('') + '</div>' : '') +
       (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge sa-paidf') + shown('الباقى', 'data-rest', 'huge')) +
       acts('Ok (Enter)', '<button type="button" class="it-btn it-soft" data-extra dir="ltr">[F2] Extra</button>' +
-        (pms.length ? '<button type="button" class="it-btn it-soft" data-split>كارت / محفظة <kbd dir="ltr">F3</kbd></button>' : '')));
+        (pms.length ? '<button type="button" class="it-btn it-soft" data-split>' + splitName + ' <kbd dir="ltr">F3</kbd></button>' : '')));
     const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra'), split = p.q('.sa-split');
     // مبالغ الكارت / المحفظة بالقرش (NaN = مكتوب غلط)
     const other = () => pms.reduce((s, m) => { const t = p.q('[data-pm="' + m.code + '"]').value.trim(); return s + (!t ? 0 : isNum(t) ? cents(num(t)) : NaN); }, 0);
@@ -1180,6 +1188,34 @@
       rest.classList.toggle('short', r != null && r < 0);
     };
     const back = () => focusSel(paid || p.q('[data-ok]'));
+    const cpRef = p.q('[data-pref="coupon"]'), cpAmt = p.q('[data-pm="coupon"]'), cpSt = p.q('[data-cpst]');
+    let cpn = null;   // آخر كوبون اتدوّر عليه: { serial, balance, holder, expired } أو { serial, none }
+    const cpText = (c) => (c.none ? 'مفيش كوبون بالرقم ده' : c.expired ? 'الكوبون ده صلاحيته خلصت' : Number(c.balance) <= 0 ? 'الكوبون ده رصيده خلص'
+      : 'رصيد الكوبون: ' + n2(cents(c.balance)) + (c.holder ? '   باسم: ' + c.holder : ''));
+    const cpBad = (c) => !c || c.none || c.expired || Number(c.balance) <= 0;
+    const lookCpn = () => {
+      const sn = cpRef ? cpRef.value.trim() : '';
+      if (!sn) { cpn = null; if (cpSt) { cpSt.textContent = ''; cpSt.classList.remove('ag-err'); } return Promise.resolve(null); }
+      if (cpn && cpn.serial === sn) return Promise.resolve(cpn);
+      cpSt.textContent = 'بدوّر على الكوبون…';
+      cpSt.classList.remove('ag-err');
+      return ui.call('/rpc/gift_card_info', { method: 'POST', body: { p_serial: sn } }).then((r) => {
+        if (cpRef.value.trim() !== sn) return cpn;   // الرقم اتغيّر وهو بيدوّر
+        cpn = r && r.serial ? r : { serial: sn, none: true };
+        cpSt.textContent = cpText(cpn);
+        cpSt.classList.toggle('ag-err', cpBad(cpn));
+        // القيمة لوحدها: على قد رصيد الكوبون أو اللي فاضل على الفاتورة
+        if (!cpBad(cpn) && !cpAmt.value.trim()) {
+          const v = discNow(), rest = v == null ? 0 : grossC(b) - v - other();
+          if (!isNaN(rest)) { cpAmt.value = n2(Math.max(0, Math.min(cents(cpn.balance), rest))); worth(); }
+        }
+        return cpn;
+      }).catch((e) => { if (e && e.message !== '401') { cpSt.textContent = e.message || String(e); cpSt.classList.add('ag-err'); } return null; });
+    };
+    if (cpRef) {
+      cpRef.addEventListener('input', () => { cpn = null; cpSt.textContent = ''; cpSt.classList.remove('ag-err'); });
+      cpRef.addEventListener('change', () => { lookCpn(); });
+    }
     d = discBind(p, b, () => { if (bar) bar.clear(); p.err(''); worth(); });
     if (!ret) {
       bar = adjustBar(p, b, d, () => { p.err(''); worth(); back(); });
@@ -1209,8 +1245,15 @@
         if (!isNum(t) || cents(num(t)) < 0) { p.err('اكتب مبلغ ' + m.name + ' أرقام بس'); showSplit(); focusSel(a); return; }
         if (cents(num(t)) > 0) pays.push({ method: m.code, name: m.name, amount: cents(num(t)), ref: p.q('[data-pref="' + m.code + '"]').value.trim() });
       }
+      const cp = pays.find((x) => x.method === 'coupon');
+      if (cp) {
+        if (!cp.ref) { p.err('اكتب رقم الكوبون'); showSplit(); focusSel(cpRef); return; }
+        if (!cpn || cpn.serial !== cp.ref) { lookCpn().then((c) => { if (c && pops.indexOf(p) >= 0) ok(); }); return; }   // لسه ماتدوّرش عليه
+        if (cpBad(cpn)) { p.err(cpText(cpn)); showSplit(); focusSel(cpRef); return; }
+        if (cp.amount > cents(cpn.balance)) { p.err('رصيد الكوبون ' + n2(cents(cpn.balance)) + ' بس'); showSplit(); focusSel(cpAmt); return; }
+      }
       const nonCash = pays.reduce((s, x) => s + x.amount, 0);
-      if (nonCash > due) { p.err('الكارت / المحفظة أكتر من قيمة المبيعات'); showSplit(); return; }
+      if (nonCash > due) { p.err((cards.length ? 'الكارت / المحفظة' : '') + (cpOn ? (cards.length ? ' / ' : '') + 'الكوبون' : '') + ' أكتر من قيمة المبيعات'); showSplit(); return; }
       const cashDue = due - nonCash;
       if (paid && !(cashDue === 0 && !paid.value.trim())) {
         if (!isNum(paid.value)) { p.err(/^\d{6,}$/.test(numText(paid.value)) ? 'ده رقم ملصق مش مبلغ' : 'اكتب المدفوع أرقام بس'); focusSel(paid); return; }
@@ -1227,7 +1270,9 @@
     if (extra) p.q('[data-extra]').onclick = more;
     if (split) p.q('[data-split]').onclick = showSplit;
     p.key = (c, e) => {
-      if (bar && bar.key(c, e)) return true;
+      // رقم الكارت / العملية / الكوبون ممكن يبقى فيه حروف: الحروف بتتكتب فيه، مش أزرار الخصم السريع
+      const inRef = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-pref]');
+      if (bar && !inRef && bar.key(c, e)) return true;
       if (c === 'F2' && extra) { more(); return true; }
       if (c === 'F3' && split) { showSplit(); return true; }
       const a = document.activeElement;
@@ -1235,6 +1280,7 @@
       if (c !== 'Enter') return false;
       if (a && a.hasAttribute('data-extra')) more();
       else if (a && a.hasAttribute('data-split')) showSplit();
+      else if (a && a === cpRef) lookCpn().then(() => { if (!cpBad(cpn)) focusSel(cpAmt); });
       else if (a && a.matches('[data-pm], [data-pref]')) {   // Enter في الكارت / المحفظة: الخانة اللي بعدها، وآخرهم «المدفوع»
         const boxes = Array.prototype.slice.call(split.querySelectorAll('input'));
         focusSel(boxes[boxes.indexOf(a) + 1] || paid);
@@ -1753,10 +1799,11 @@
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
     flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
-      (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : ''));
+      (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : ''));
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     rc.paid = opt.how === 'cash' ? total + (opt.change || 0) : (opt.paid || 0);   // النقدي: اللي العميل إداه؛ الآجل: اللي اتدفع دلوقتي
     rc.change = opt.change || 0;
+    if (r && r.coupon_left != null) rc.coupon_left = cents(r.coupon_left);
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
     // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
     if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'cash' ? rinfo.after_cash : rinfo.after_credit)) window.AgzaReceipt.print(rc, rinfo, home);

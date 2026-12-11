@@ -49,7 +49,12 @@ function fakeBooks(){
     // وأقصى نسبة خصم 10%
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
       lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10,
-      pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}]});
+      pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}],coupons:!!db.coupons});
+    // «رصيد الكوبون» (ph.gift_card_info): 1001 عليه 5، وOLD-1 صلاحيته خلصت، والباقي مش موجود
+    if(p==='/rpc/gift_card_info'){const sn=body.p_serial;
+      if(sn==='1001')return json(200,{serial:'1001',holder:'عميل كوبون',balance:5,expires_on:null,expired:false});
+      if(sn==='OLD-1')return json(200,{serial:'OLD-1',holder:null,balance:20,expires_on:'2030-01-01',expired:true});
+      return json(200,null)}
     // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
     if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
@@ -96,8 +101,10 @@ function fakeBooks(){
       const c=s.customer_id&&db.custs.find(x=>x.id===s.customer_id);
       if(credit>0&&c.credit_limit>0&&c.balance*100+credit>c.credit_limit*100&&!s.override_limit)
         return json(400,{message:`العميل ${c.name} هيعدّي حده: الحد ${c.credit_limit} وعليه ${c.balance} والفاتورة دي ${credit/100}`,code:'23514'});
+      const cp=(s.payments||[]).find(x=>x.method==='coupon');
+      if(cp&&cp.amount>5)return json(400,{message:'رصيد الكوبون 5.00 بس'});
       db.sales.push(s);
-      return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,repeat:false})}
+      return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,coupon_left:cp?5-cp.amount:null,repeat:false})}
     // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل
     if(p==='/rpc/sales_follow'){db.follow=body.p;return json(200,{from:body.p.from,to:body.p.to,n:1,rows:[{kind:'sale',id:91,no:'S-2031-000091',legacy_no:null,at:'2031-01-02T10:00:00+02:00',total:40,paid:15,on_credit:25}]})}
     if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
@@ -776,6 +783,47 @@ function fakeBooks(){
     await pg3.waitForFunction(()=>/لا يمكن قبول مرتجعات اصناف غير مكودة لغير المشرفين/.test(document.querySelector('.sa-msg').textContent));
     assert.equal(await pg3.$('.sa-pop'),null,'مفيش شباك «مبيعات غير مكودة» للصيدلي في المرتجع');
     await ctx3.close();
+
+    // كوبون الهدية (فارما فلاي: رقم الكوبون ← «رصيد الكوبون: … باسم: …» والقيمة): F3، الرقم الغلط والمنتهي، القيمة لوحدها على قد الرصيد، الزيادة مرفوضة،
+    // والنقدي = الباقي؛ واللي اتبعت للدفتر، و«رصيد الكوبون» في الرسالة والإيصال
+    db.coupons=true;
+    const ctx4=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx4.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const pg4=await ctx4.newPage();pg4.on('pageerror',e=>errs.push(e.message));
+    await pg4.goto(base+'agza.html');await pg4.waitForSelector('#login:not(.hidden)');
+    await pg4.fill('#loginUser','taher');await pg4.fill('#loginPass','test-pass-1');await pg4.click('#loginForm button[type=submit]');
+    await pg4.waitForSelector('#app:not(.hidden)');
+    await pg4.keyboard.press('Control+KeyS');await pg4.waitForSelector('#saCode');
+    await pg4.keyboard.type('203');await pg4.keyboard.press('Enter');
+    await pg4.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    {const n=db.sales.length,cps='.sa-pop[data-name="cash"]',st4=()=>pg4.textContent(cps+' [data-cpst]');
+    await pg4.keyboard.press('KeyC');await pg4.waitForSelector(cps);
+    assert.match(await pg4.textContent(cps+' [data-split]'),/كارت \/ محفظة \/ كوبون/);
+    await pg4.keyboard.press('F3');await pg4.waitForSelector(cps+' .sa-split:not(.hidden)');
+    await pg4.click(cps+' [data-pref="coupon"]');await pg4.keyboard.type('NOPE');await pg4.keyboard.press('Enter');
+    await pg4.waitForFunction(s=>document.querySelector(s).textContent==='مفيش كوبون بالرقم ده',cps+' [data-cpst]');
+    await pg4.fill(cps+' [data-pref="coupon"]','OLD-1');await pg4.keyboard.press('Enter');
+    await pg4.waitForFunction(s=>document.querySelector(s).textContent==='الكوبون ده صلاحيته خلصت',cps+' [data-cpst]');
+    await pg4.fill(cps+' [data-pref="coupon"]','1001');await pg4.keyboard.press('Enter');
+    await pg4.waitForFunction(s=>/^رصيد الكوبون: 5\.00 +باسم: عميل كوبون$/.test(document.querySelector(s).textContent),cps+' [data-cpst]');
+    assert.equal(await pg4.inputValue(cps+' [data-pm="coupon"]'),'5.00','القيمة لوحدها على قد الرصيد');
+    assert.equal(await pg4.evaluate(()=>document.activeElement.getAttribute('data-pm')),'coupon','Enter في الرقم بيروح للقيمة');
+    const t4=Number(await pg4.textContent(cps+' [data-v]'));assert.ok(t4>5,'الفاتورة أكبر من رصيد الكوبون');
+    assert.equal(await pg4.inputValue(cps+' [data-paid]'),(t4-5).toFixed(2),'النقدي = الباقي');
+    if(shots){await pg4.screenshot({path:path.join(shots,'agza-sales-coupon-1366.png')});await pg4.setViewportSize({width:412,height:900});
+      await pg4.screenshot({path:path.join(shots,'agza-sales-coupon-412.png')});await pg4.setViewportSize({width:1366,height:768});}
+    await pg4.fill(cps+' [data-pm="coupon"]','9');await pg4.click(cps+' [data-ok]');
+    await pg4.waitForFunction(s=>/رصيد الكوبون 5\.00 بس/.test(document.querySelector(s).textContent),cps+' .sa-err');
+    assert.equal(db.sales.length,n,'ماتحفظش');
+    await pg4.fill(cps+' [data-pm="coupon"]','5');await pg4.fill(cps+' [data-paid]',t4.toFixed(2));await pg4.click(cps+' [data-ok]');
+    await pg4.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    for(let i=0;i<50&&db.sales.length===n;i++)await pg4.waitForTimeout(100);
+    assert.deepEqual(db.sales.at(-1).payments,[{method:'cash',amount:Math.round((t4-5)*100)/100},{method:'coupon',amount:5,ref:'1001'}],'الكوبون برقمه والنقدي الباقي');
+    await pg4.waitForFunction(()=>/كوبون 5\.00 · الباقي للعميل 5\.00 · رصيد الكوبون 0\.00/.test(document.querySelector('.sa-msg').textContent));
+    await pg4.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/5\.00كوبون/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))&&/0\.00رصيدالكوبون/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))});}
+    await ctx4.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes');

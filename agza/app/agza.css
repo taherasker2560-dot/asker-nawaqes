@@ -326,6 +326,22 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .sa-extra { margin-top: 4px; }
 .sa-split { display: grid; gap: 6px; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .sa-prow { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+/* كوبون الهدية في شباك الدفع: الرقم الأول (الاسكانر) وبعده القيمة، وتحت «رصيد الكوبون: … باسم: …» */
+.sa-cprow { grid-template-columns: 1.4fr 1fr; }
+.sa-cpst { margin: -2px 2px 0; min-height: 1.2em; font-size: 13px; color: var(--accent-ink); }
+.sa-cpst.ag-err { color: var(--bad, #b42318); }
+/* «كوبونات الهدايا» */
+.gc-all { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; font-size: 13px; color: var(--muted, #5b6b78); }
+.gc-list tr.gc-off td { color: var(--muted, #5b6b78); }
+.gc-list tbody tr.on :is(.gc-gift, .gc-st) { background: transparent; border-color: rgba(255, 255, 255, 0.75); }   /* السطر المختار أزرق والكلام أبيض */
+.ag-win[data-kind="coupons"] .gc { min-height: 560px; }   /* شباك «اضافة كوبون» يبان كله من غير ما يتقص */
+.gc-gift, .gc-st { font-size: 11px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--accent); color: var(--accent-ink); background: #fff; }
+.gc-st { border-color: var(--line); color: var(--muted, #5b6b78); }
+.gc-list tfoot th { text-align: start; font-weight: 600; }
+.gc-form { display: grid; gap: 8px; min-width: min(420px, 80vw); }
+.gc-form small { font-weight: 400; color: var(--muted, #5b6b78); }
+.gc-form select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
+.gc-moves td.gc-neg { color: var(--bad, #b42318); }
 .sa-pop [data-split] kbd { font-size: 11px; margin-inline-start: 4px; color: var(--muted); }
 .sa-pop[data-name="cash"] .sa-f.huge input, .sa-pop[data-name="cash"] .sa-f.huge output { font-size: 28px; padding-block: 4px; }
 .sa-pop[data-name="cash"] .sa-f { margin-top: 6px; }
