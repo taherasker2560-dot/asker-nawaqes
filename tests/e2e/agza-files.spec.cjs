@@ -399,7 +399,10 @@ function fakeBooks(){
     assert.equal(await page.isChecked('[data-c="deferred_count"]'),false);await page.check('[data-c="deferred_count"]');
     // «استخدام رقم التعريف فى المبيعات» (UsePinNumberInSales): مقفول من الأول
     assert.equal(await page.isChecked('[data-c="pin_in_sales"]'),false);await page.check('[data-c="pin_in_sales"]');
+    // «اظهار الصنف بتقرير النواقص بعد بيعه» (ReorderEnableViaSales): مقفول من الأول
+    assert.equal(await page.isChecked('[data-c="reorder_via_sales"]'),false);await page.check('[data-c="reorder_via_sales"]');
     await page.$eval('[data-c="pin_in_sales"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-pin-1366.png');
+    await page.$eval('[data-c="reorder_via_sales"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-reorder-1366.png');
     // «أقل عدد حروف لكلمة السر» (فارما فلاي مالوش حد): 8 من الأول، ومن 4 لـ 32
     assert.equal(await page.getAttribute('[data-f="password_min"]','placeholder'),'8');
     await page.fill('[data-f="password_min"]','3');await page.click('[data-act="save"]');await msg('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32');
@@ -428,7 +431,7 @@ function fakeBooks(){
     assert.deepEqual(sv.receipt_lines,['','','شكرا لزيارتكم','','']);
     assert.equal(sv.max_discount,'10','أقصى نسبة خصم اتبعتت 10');
     assert.equal(sv.drawer_keep,'100','المبلغ اللي بيفضل في الدرج اتبعت 100');
-    assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');assert.equal(sv.pin_in_sales,true,'«رقم التعريف فى المبيعات» اتبعت');
+    assert.equal(sv.deferred_count,true,'«جرد مؤجل» اتبعت');assert.equal(sv.pin_in_sales,true,'«رقم التعريف فى المبيعات» اتبعت');assert.equal(sv.reorder_via_sales,true,'«النواقص بعد البيع» اتبعت');
     assert.equal(sv.password_min,6,'أقل عدد حروف اتبعت 6 (أرقام عربي)');
     assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');

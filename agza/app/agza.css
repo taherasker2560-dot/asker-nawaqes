@@ -2066,3 +2066,6 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .it-snadd input { min-width: 200px; }
 .it-snadd .it-btn { align-self: flex-end; }
 .it-sncount { margin: 4px 2px; }
+/* «بيان الحركة»: فاضل كام حرف قرب الآخر (cash.js noteLeft) */
+.it-f small.cm-left { display: block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.it-f small.cm-left:empty { display: none; }

@@ -17,6 +17,15 @@
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [] };
+  // «بيان الحركة»: لحد 300 حرف (فارما فلاي 200، CashFlow.zMemo)، وقرب الآخر الخانة بتقول فاضل كام حرف
+  const NOTES = { cmNote: 1, cpNote: 1, ccNote: 1 };
+  function noteLeft(t) {
+    const s = t && t.parentNode && t.parentNode.querySelector('.cm-left');
+    if (!s) return;
+    const left = (Number(t.getAttribute('maxlength')) || 300) - t.value.length;
+    s.textContent = left > 60 ? '' : left > 0 ? 'فاضل ' + left + ' حرف' : 'البيان وصل لآخره (300 حرف)';
+  }
+  document.addEventListener('input', (e) => { if (e.target && NOTES[e.target.id]) noteLeft(e.target); });
   const KINDS = ['cash-handover', 'cash-follow', 'cash-pay', 'cash-receive', 'cash-collect', 'cash-supplier', 'cash-cats', 'cash-transfer', 'cash-accounts', 'cash-checks'];
   // «شاشة عد النقدية» زي فارما فلاي: الأصغر الأول. الفئات بالعملة اللي في «اعدادات فلاى ← خيارات اللغة» (AgzaCurrency)
   const DENOMS_BY = {
@@ -678,7 +687,7 @@
           '<button type="button" class="it-btn it-soft" data-act="moves">الحركة</button></div>' +
         '<label class="sa-f huge"><span>المبلغ</span><input id="cmAmount" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
         accBox('cmAcc', c.acc, '', which === 'pay' ? 'الشيك للمورد بيتكتب من «تصفية مشتريات»' : 'استلام الشيك من «تصفية مبيعات أجلة» (شيك من عميل)') +
-        '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cmNote', 'قول بيان الحركة') + '</div>' +
+        '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cmNote" maxlength="300" dir="auto" autocomplete="off"><small class="cm-left" aria-live="polite"></small></label>' + M.dictate('#cmNote', 'قول بيان الحركة') + '</div>' +
       '</div>' +
       '<p class="it-hint" id="cmHint"></p>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button>' +
@@ -730,7 +739,7 @@
           if (done.querySelector('.ag-muted')) done.innerHTML = '';
           done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(r.no) + '</td><td dir="auto">' + esc(what) + '</td><td class="num" dir="ltr">' + money(a) + '</td>' +
             '<td dir="auto">' + esc(accName(acc)) + '</td><td dir="auto">' + esc(note) + '</td></tr>');
-          $q('#cmAmount').value = ''; $q('#cmNote').value = '';
+          $q('#cmAmount').value = ''; $q('#cmNote').value = ''; noteLeft($q('#cmNote'));
           loadAccounts().then(() => { if (kindNow() === c.kind) fillAcc(acc); }).catch(() => {});
           // زي فارما فلاي: «تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟» («لا» بتقفل الشاشة)
           ask(which === 'pay' ? 'تمت العملية هل تريد اجراء مدفوعات لمبلغ آخر؟' : 'تمت العملية هل تريد استلام مبلغ آخر؟',
@@ -840,7 +849,7 @@
         '<div class="cs-fields">' +
           accBox('cpAcc', 'تخصم من حساب', 'out') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="cpReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
-          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
+          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="cpNote" maxlength="300" dir="auto" autocomplete="off"><small class="cm-left" aria-live="polite"></small></label>' + M.dictate('#cpNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
         sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="inv">فتح الفاتورة</button>' +
           '<button type="button" class="it-btn it-soft" data-act="val">لتغيير قيمة الفاتورة</button>' +
@@ -1004,7 +1013,7 @@
           st.uuid = uuid();
           flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
-          $q('#cpReceipt').value = ''; $q('#cpNote').value = '';
+          $q('#cpReceipt').value = ''; $q('#cpNote').value = ''; noteLeft($q('#cpNote'));
           loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', chq ? safeId() : acc); }).then(() => loadSup(s)).catch(() => {});
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
@@ -1062,7 +1071,7 @@
         '<div class="cs-fields">' +
           (big ? accBox('ccAcc', 'تضاف الى حساب', 'in') : '<div class="it-f"><span>تضاف الى حساب</span><output id="ccDrawer">…</output></div>') +
           '<label class="it-f"><span>رقم الإيصال</span><input id="ccReceipt" dir="auto" maxlength="40" autocomplete="off"></label>' +
-          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
+          '<div class="mic-row"><label class="it-f"><span>بيان الحركة</span><input id="ccNote" maxlength="300" dir="auto" autocomplete="off"><small class="cm-left" aria-live="polite"></small></label>' + M.dictate('#ccNote', 'قول بيان الحركة') + '</div>' +
         '</div></div>' +
         // زرار فارما فلاي في الشاشة دي: كشف حساب، فتح الفاتورة، المبالغ المخصومة، تغيير العميل، Refresh
         sideHtml('cc', big, '<button type="button" class="it-btn it-soft" data-act="stmt"' + notCashier + '>كشف حساب</button>' +
@@ -1194,7 +1203,7 @@
           st.uuid = uuid();
           flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
-          $q('#ccReceipt').value = ''; $q('#ccNote').value = '';
+          $q('#ccReceipt').value = ''; $q('#ccNote').value = ''; noteLeft($q('#ccNote'));
           (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }) : Promise.resolve())
             .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
