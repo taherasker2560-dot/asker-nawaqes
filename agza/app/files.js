@@ -768,7 +768,10 @@
           '<div class="fl-row fl-noask"><p class="ag-muted">رسايل اخترت فيها «عدم اظهار هذه الرسالة مرة اخرى»: <b data-noask>' + noAsk().length + '</b></p>' +
             '<button type="button" class="it-btn it-soft" data-act="noask"' + (noAsk().length ? '' : ' disabled') + '>رجّعها تظهر</button></div>' +
           '<p class="ag-muted">«نقدية» من شاشة البيع على الجهاز ده بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة، والكاشير بيستلم من «مبيعات ← مبيعات نقدية لم تسدد» بالاسكانر على البون. الإعداد للجهاز ده بس.</p>' +
-          '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم، وصور الأصناف من السيستم.</p></div>' +
+          // ItemsPicturesFolder في فارما فلاي (فولدر لازم يتعمل له اعداد): أجزا بيحفظ الصور جوه الدفتر، فمفيش مكان يتختار
+          '<p class="tl-sub">صور الأصناف</p><p class="ag-muted">«كارت الصنف ← أخرى ← صورة الصنف» بيحفظ الصورة جوه الدفتر نفسه: بتظهر على كل الأجهزة وبتتنسخ مع النسخة الاحتياطية، ' +
+            'والصنف اللي مالوش صورة بتظهر له صورة السيستم. <b data-picstats></b></p>' +
+          '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم.</p></div>' +
         '<div class="fl-pane" data-pane="lang" hidden><label class="sa-f"><span>البلد والعملة</span><select data-f="currency"' + off() + '>' +
             CURRENCIES.map((c) => '<option value="' + c[0] + '"' + (c[0] === (s.currency || 'EGP') ? ' selected' : '') + '>' + c[1] + '</option>').join('') + '</select></label>' +
           '<p class="ag-muted">العملة بتبان في «فقط … لا غير» على الشيكات، وفي فئات «شاشة عد النقدية». أجزا بالعربي، والمواعيد بتوقيت القاهرة.</p></div>' +
@@ -785,6 +788,12 @@
           '<p class="ag-muted">السطر 1 و2 لو فاضيين: اسم المنشأة والعنوان والتليفون. الطابعة بتتختار من شباك الطباعة بتاع الجهاز.</p></div>';
       show(my.pane, false);
       setOff('save', !s.can_edit);
+      // كام صنف ليه صور جوه الدفتر وحجمها (المالك والمدير)
+      rpc('item_pics_stats').then((r) => {
+        const el = $q('[data-picstats]');
+        if (!el || !r) return;
+        el.textContent = Number(r.pics) ? 'دلوقتي: ' + r.items + ' صنف ليهم ' + r.pics + ' صورة (' + (Math.round(Number(r.bytes) / 104857.6) / 10) + ' ميجا).' : 'لسه مفيش صور اتحفظت.';
+      }).catch(() => {});
     };
     const show = (k, focus) => {
       my.pane = k;

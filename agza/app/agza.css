@@ -1111,6 +1111,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 /* «بيانات الصنف»: الصورة جنب البيانات، والاستهلاك جدول صغير */
 .qk-info { display: flex; gap: 12px; align-items: flex-start; }
 .qk-info > div { flex: 1; min-width: 0; }
+.qk-notes { margin: 8px 0 0; padding: 8px 12px; border-inline-start: 3px solid var(--accent); border-radius: 10px; background: var(--accent-soft); white-space: pre-line; font-size: 14px; }
 .qk-more { padding: 4px 0; line-height: 1.6; }
 .qk-cons th, .qk-cons td { text-align: center; }
 .ph-view { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(31, 45, 54, 0.6); cursor: zoom-out; }
@@ -1878,7 +1879,18 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .it-ofgrid td[dir="ltr"] { white-space: nowrap; }
 .it-ofafter { margin: 10px 0 0; }
 .it-ofafter b { color: var(--accent); }
-
+/* الدفعة 123: تاب «أخرى»: «ملاحظات» و«صورة الصنف» (الصور جوه الدفتر، والأساسية بإطار أزرق) */
+.it-notes textarea { display: block; width: 100%; min-height: 64px; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--ink); background: #fff; resize: vertical; }
+.it-pics, #itOffers { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
+.it-picgrid { display: flex; flex-wrap: wrap; gap: 10px; }
+.it-pic { width: 132px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.it-pic > img { display: block; width: 100%; height: 110px; object-fit: contain; border-radius: 10px; cursor: zoom-in; }
+.it-pic.main { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.it-pic figcaption { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 30px; margin-top: 6px; font-size: 12px; }
+.it-pic figcaption b { color: var(--accent-ink); }
+.it-pic figcaption .it-btn { padding: 4px 8px; font-size: 12px; }
+.it-pic.it-picsys { display: flex; align-items: center; gap: 8px; width: auto; max-width: 300px; }
+.it-picsys figcaption { min-height: 0; margin: 0; color: var(--muted); }
 /* «تصميم لواصق» (files.js، 2026-12-10) زي فارما فلاي frmLabelDesigner: التصميمات يمين، «نسبة التكبير» فوق، المسطرة والمعاينة في النص */
 .ld-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 14px; }
 .ld-zoom { flex: 0 0 170px; }
