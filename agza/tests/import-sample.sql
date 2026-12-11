@@ -57,6 +57,14 @@ insert into stage.item_serials (legacy_id, item_code, serial, sold, customer_cod
   (91, 1060, 'DEMO-SN-1', true, (select min(code) from stage.customers)), (92, 1060, 'DEMO-SN-2', false, null), (93, 1060, 'demo-sn-2', false, null),
   (94, 999999, 'DEMO-SN-X', false, null);
 insert into stage.item_contents (master_code, item_code, qty_units) values (3001, 1259, 1);
+-- التصنيع (ph.import_manufacture): الترامادول «يصنع من المكونات» بـ 3 وحدات بنادول للعبوة، والبنادول «مادة خام»؛ مكوّن مش موجود وصنف مش بيتصنع
+-- مابيتنقلوش. أمرين تشغيل: واحد برقم بمسافات وسطرين (صنف مش موجود يتساب)، وواحد من غير رقم وسطره عبواته صفر
+update stage.items set manufactured = true where code = 2001;
+update stage.items set raw_material = true where code = 1259;
+insert into stage.item_recipes (master_code, item_code, qty_units) values (2001, 1259, 3), (2001, 999999, 1), (1060, 1259, 1);
+insert into stage.manufacture_orders (code, no, run_day, memo) values (7001, ' 15 ', '2026-10-01 10:00', ' DEMO تشغيلة '), (7002, '', '2026-10-02 09:00', null);
+insert into stage.manufacture_lines (order_code, line_no, item_code, price, packs, memo) values
+  (7001, 1, 2001, 50, 5, ' DEMO '), (7001, 2, 999999, 1, 1, null), (7002, 1, 2001, 50, 0, null);
 insert into stage.batches (batch_key, item_code, expiry, public_price, unit_cost) values
   ('W1', 1259, '2019-12-31', 60, 13.6364),
   ('W2', 1259, '2024-06-30', 80, 20),

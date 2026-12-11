@@ -149,6 +149,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $pins = "$(Invoke-Sql $Next "select ph.import_sale_pins()")" | ConvertFrom-Json
 $rdates = "$(Invoke-Sql $Next "select ph.import_reorder_dates()")" | ConvertFrom-Json
 $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
+  $manu = "$(Invoke-Sql $Next "select ph.import_manufacture()")" | ConvertFrom-Json
   $pnlx = "$(Invoke-Sql $Next "select ph.import_pnl_extras()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
   $vat = "$(Invoke-Sql $Next "select ph.import_vat()")" | ConvertFrom-Json
@@ -177,6 +178,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   Log ('رقم التعريف: {0} فاتورة و{1} مرتجع باسم موظف ({2} تذكرة كارتها مش موجود)' -f $pins.sales, $pins.returns, $pins.unknown)
 Log ('النواقص: «ناقص من» اتظبط لـ {0} صنف، و«آخر وقت طلب» لـ {1} صنف' -f $rdates.reorder_at, $rdates.last_order)
 Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر صنفه مش موجود)' -f $exch.operations, $exch.docs, $exch.lines_skipped)
+  Log ('التصنيع: {0} صنف بيتصنع ({1} سطر وصفة)، {2} مادة خام، {3} أمر تشغيل و{4} سطر ({5} سطر اتساب)' -f $manu.manufactured, $manu.recipes, $manu.raw_material, $manu.orders, $manu.lines, $manu.lines_skipped)
   Log ('المكسب والخسارة: {0} بند برّه «حساب ربح وخسارة»، {1} فترة مالية، الشغالة من {2}' -f $pnlx.heads_off_pnl, $pnlx.periods, $pnlx.open_since)
   Log ('سجل الأسعار: {0} تغيير سعر من كارت الصنف' -f $prices.changes)
   Log ('ضريبة القيمة المضافة: {0} نوع، {1} صنف عليه ضريبة، {2} سطر شرا و{3} فاتورة عليها ضريبة، {4} عليها «1% ضريبة»' -f $vat.types, $vat.items, $vat.lines, $vat.invoices, $vat.one_pct)

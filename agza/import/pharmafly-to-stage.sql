@@ -124,9 +124,14 @@ update stage.items set pass_through = true where code = 1;
 -- الأصناف اللي فارما فلاي مابيشيلش ليها رصيد: كارت «بالقرص / بالقطعة» (ContainerItem، والماستر في Ingredients) والخدمة
 -- (ServiceItem). كارت «بالقرص» بيطلّع من العلبة الأصلية على سطر المحتوى (بسعر صفر) في نفس التذكرة. «أصناف متنوعة» ليها رصيد
 -- (البيع بكودها بيطلّع منه)، بس البيع بـ «/» مابيلمسوش: ده في دفتر الحركة تحت (2026-12-07)
+-- «صنف (له رصيد) يصنع من المكونات التالية» (Manufactured، وفارما فلاي بيعلّمه ContainerItem كمان) ليه رصيد: بيدخل بأمر تصنيع
 update stage.items set track_stock = false
-where code in (select "MasterItemID" from pf_raw."Ingredients")
-   or code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false));
+where (code in (select "MasterItemID" from pf_raw."Ingredients")
+       or code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false)))
+  and code not in (select "ID" from pf_raw."Items" where coalesce("Manufactured", false) and not coalesce("ServiceItem", false));
+-- «تنفيذ أمر تصنيع» (ph.import_manufacture): العلامة دي، و«مادة خام تستخدم لصناعة صنف» (ContentItem)
+update stage.items s set manufactured = coalesce(i."Manufactured", false), raw_material = coalesce(i."ContentItem", false)
+from pf_raw."Items" i where i."ID" = s.code and (coalesce(i."Manufactured", false) or coalesce(i."ContentItem", false));
 -- «سعر متغيّر»: الكاشير يكتب سعر البيع (فارما فلاي بيسأل «أدخل سعر البيع للصنف»)
 update stage.items set variable_price = true where code in (select "ID" from pf_raw."Items" where coalesce("VariableSalesPrice", false));
 -- المورد المسجل في كارت الصنف («الأصناف المسجلة لهذا المورد»)
@@ -249,12 +254,29 @@ truncate stage.item_contents;
 insert into stage.item_contents (master_code, item_code, qty_units)
 select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))
 from pf_raw."Ingredients" g
-join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false)
+join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false) and not coalesce(m."Manufactured", false)
 join t_parts mt on mt.id = g."MasterItemID"
 join t_parts pt on pt.id = g."IngItemID"
 where g."MasterItemID" <> g."IngItemID"
 group by 1, 2
 having sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0)) > 0;
+-- وصفة الصنف المصنّع (ph.import_manufacture): لكل عبوة من الصنف = Packs علبة + Units وحدة من المكوّن
+truncate stage.item_recipes;
+insert into stage.item_recipes (master_code, item_code, qty_units)
+select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))
+from pf_raw."Ingredients" g
+join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."Manufactured", false)
+join t_parts pt on pt.id = g."IngItemID"
+where g."MasterItemID" <> g."IngItemID"
+group by 1, 2
+having sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0)) > 0;
+-- أوامر التصنيع وسطورها للعرض (Manufact / ManufactItems، Qnt = عبوات)
+truncate stage.manufacture_orders, stage.manufacture_lines;
+insert into stage.manufacture_orders (code, no, run_day, memo)
+select "ID", nullif(btrim("DocumentNumber"), ''), "DocumentDate", nullif(btrim("DocumentMemo"), '') from pf_raw."Manufact";
+insert into stage.manufacture_lines (order_code, line_no, item_code, price, packs, memo)
+select "TicketID", row_number() over (partition by "TicketID" order by "ID"), "ItemID", "SalesPrice", "Qnt", nullif(btrim("LineMemo"), '')
+from pf_raw."ManufactItems" where "TicketID" in (select "ID" from pf_raw."Manufact");
 
 -- ---------------------------------------------------------------- التذاكر: تاريخ مظبوط لكل تذكرة
 create temp table t_tk on commit drop as
@@ -551,8 +573,8 @@ truncate stage.stock_ledger;
 -- و«أصناف متنوعة» (صنف 1): سطر «/» رصيده من صفر كده، والبيع بكودها والشرا بيمشوا مع السلسلة
 create temp table t_fz on commit drop as
 select i."ID" as item from pf_raw."Items" i
-where coalesce(i."ContainerItem", false) or coalesce(i."ServiceItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients")
-   or i."ID" = 1;
+where ((coalesce(i."ContainerItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients")) and not coalesce(i."Manufactured", false))
+   or coalesce(i."ServiceItem", false) or i."ID" = 1;
 create index on t_fz (item);
 create temp table t_mv on commit drop as
 select 2 as src, p."ID" as rid, p."TicketID" as tk, p."ItemID" as item, coalesce(p."StoreID", 1) as st,

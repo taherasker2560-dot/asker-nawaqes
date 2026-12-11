@@ -96,6 +96,14 @@ select tst.eq(ph.import_reorder_dates()::text, '{"last_order": 1, "reorder_at": 
 select tst.eq((select to_char(reorder_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') || ' / ' || to_char(last_order_at at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') from ph.items where id = 1060), '2026-11-30 13:45 / 2026-11-28 10:05', 'بنفس الساعة اللي في فارما فلاي');
 select tst.eq((select count(*) from ph.items where reorder_at is not null)::int, 1, 'والباقي فاضي (مش «دلوقتي» من رجوع النواقص)');
 select tst.eq(ph.import_reorder_dates()::text, '{"last_order": 0, "reorder_at": 0}', 'ولو اتنده تاني مابيغيرش حاجة');
+-- التصنيع (ph.import_manufacture): الترامادول «يصنع من المكونات» (من البنادول)، البنادول «مادة خام»، وأمرين تشغيل للعرض
+select tst.eq(ph.import_manufacture()::text, '{"lines": 1, "orders": 2, "recipes": 1, "manufactured": 1, "raw_material": 1, "lines_skipped": 2}',
+              'التصنيع: العلامتين والوصفة (المكوّن اللي مش موجود والصنف اللي مش بيتصنع اتسابوا) والأوامر');
+select tst.eq((select string_agg(concat_ws(' / ', o.no, o.run_day, o.source, coalesce(o.memo, '-'), (select string_agg(l.item_id || ':' || l.packs || ':' || coalesce(l.memo, '-'), ',') from ph.manufacture_lines l where l.order_id = o.id)), ' | ' order by o.pf_code)
+               from ph.manufacture_orders o), '15 / 2026-10-01 / pharmafly / DEMO تشغيلة / 2001:5:DEMO | PF-7002 / 2026-10-02 / pharmafly / -',
+              'الأمر برقمه من غير مسافات، واللي من غير رقم بكوده، والسطر اللي صنفه مش موجود أو عبواته صفر اتساب');
+select tst.eq((select string_agg(master_item_id || '<' || item_id || ':' || qty_units, ' ') from ph.item_recipes), '2001<1259:3.0000', 'الوصفة');
+select tst.eq(ph.import_manufacture() ->> 'orders', '0', 'ولو اتنده تاني مابيكررش');
 select tst.eq((select concat_ws(' / ', (select e.no from ph.sales s join ph.sale_employees se on se.sale_id = s.id join ph.employees e on e.id = se.employee_id where s.legacy_no = '1008'),
                                 (select e.no from ph.sale_returns r join ph.sale_return_employees re on re.return_id = r.id join ph.employees e on e.id = re.employee_id where r.legacy_no = '1007'),
                                 (select count(*) from ph.sales s where s.legacy_no = '1005' and not exists (select 1 from ph.sale_employees se where se.sale_id = s.id)))), '501 / 502 / 1', 'كل تذكرة على كارتها');
@@ -302,6 +310,7 @@ select tst.fails($$select ph.import_last_counted()$$, 'permission denied', 'ول
 select tst.fails($$select ph.import_staff_cards()$$, 'permission denied', 'ولا الموظفين');
 select tst.fails($$select ph.import_sale_pins()$$, 'permission denied', 'ولا ربط رقم التعريف');
 select tst.fails($$select ph.import_reorder_dates()$$, 'permission denied', 'ولا «ناقص من»');
+select tst.fails($$select ph.import_manufacture()$$, 'permission denied', 'ولا التصنيع');
 -- قايمة «أدوات»: المفكرة الأحدث فوق، المهام المفتوحة بس، والدليل بأرقامه
 select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.note_list('shift')) with ordinality e (x, n)),
               'مذكرة أحدث | مذكرة تجربة', 'مفكرة الأحوال');

@@ -2091,3 +2091,51 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .pd-prev tr.pd-guess td:last-child { color: var(--accent-ink); }
 .pd-lost { max-height: 22vh; }
 .pd-intro .sa-qtext { margin-bottom: 4px; }
+
+/* الدفعة 131: «تنفيذ أمر تصنيـــــع» و«صنف (له رصيد) يصنع من المكونات التالية» في تاب «مكونات» بكارت الصنف */
+.it-made { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.it-recipe :is(td, th):nth-child(n+3) { text-align: right; }
+.it-rectotal { margin: 8px 2px 0; font-size: 14px; color: var(--ink); }
+.it-rectotal b { color: var(--accent-ink); font-size: 16px; }
+.it-rawtag { display: inline-block; margin-inline-start: 4px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.sa-grid td small.it-rawtag, .sa-list td small.it-rawtag { display: inline-block; }
+.mf-head { display: grid; grid-template-columns: minmax(140px, 200px) minmax(150px, 190px) 1fr; gap: 10px; align-items: end; }
+.mf-head .sa-f { margin: 0; }
+.mf-head .sa-f > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.mf-head input:disabled { background: #f6f9fb; color: var(--ink); }
+.mf-state { min-height: 1.2em; margin: 6px 2px; font-size: 13px; color: var(--muted); }
+.mf-state.on { color: var(--accent-ink); font-weight: 600; }
+.mf-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; direction: ltr; }   /* «المطلوب والموجود» تحت الجدول، وجنبه في الشاشة العريضة */
+.mf-body > * { min-width: 0; }
+.mf-body > .mf-need { direction: rtl; }   /* الجدول نفسه LTR زي باقي الشاشات: السكرول بالعرض بيبدأ من م والكود */
+.mf-grid { max-height: max(150px, calc(100vh - 560px)); }
+.mf-grid th.mf-n { width: 36px; } .mf-grid th.mf-code { width: 120px; } .mf-grid th.mf-q { width: 74px; } .mf-grid th.mf-p { width: 90px; } .mf-grid th.mf-e { width: 76px; }
+.mf-grid table { min-width: 760px; }
+.mf-grid .aj-say { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+.mf-need { padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdfe; }
+.mf-nh { margin: 0 0 8px; font-size: 15px; color: var(--accent-ink); }
+.mf-need .sa-grid { max-height: max(110px, calc(100vh - 600px)); }
+@media (min-width: 1500px) {
+  .mf-body { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
+  .mf-grid { max-height: max(180px, calc(100vh - 430px)); }
+  .mf-need .sa-grid { max-height: max(140px, calc(100vh - 480px)); }
+}
+.mf-need th.mf-u, .mf-need td.mf-u { text-align: right; white-space: nowrap; }
+.mf-need tr.mf-short td { color: var(--bad); }
+.mf-need tr.mf-short td small { color: var(--bad); font-weight: 700; }
+.mf-sum { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+.mf-sum.ag-err { color: var(--bad); font-weight: 700; }
+.mf-total { display: flex; align-items: baseline; gap: 10px; padding: 4px 14px; border: 1.5px solid var(--accent); border-radius: 14px; background: #fff; }   /* في شريط الأزرار */
+.mf-total span { font-weight: 700; color: var(--muted); font-size: 13px; }
+.mf-total b { font-size: 22px; color: var(--accent-ink); }
+.mf-btns { flex-wrap: wrap; align-items: center; }
+.mf-ff { display: grid; grid-template-columns: 1fr minmax(130px, 160px) minmax(130px, 160px); gap: 8px; align-items: end; }
+.mf-ff .sa-f > span { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.mf-flist { max-height: 52vh; margin-top: 10px; }
+@media (max-width: 760px) {
+  .mf-head { grid-template-columns: 1fr 1fr; }
+  .mf-head .mf-memo { grid-column: 1 / -1; }
+  .mf-grid { max-height: 46vh; }
+  .mf-ff { grid-template-columns: 1fr 1fr; }
+  .mf-ff .sa-f:first-child { grid-column: 1 / -1; }
+}
