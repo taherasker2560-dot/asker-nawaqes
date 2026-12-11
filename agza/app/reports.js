@@ -60,6 +60,10 @@
   const EXP_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('name_ar', 'اسم الصنف التفصيلى'), C('price', 'سعر البيع', 'm'), C('expiry', 'الصلاحية الفعلية', 'e'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('value', 'القيمة', 'm', 1), C('supplier', 'المورد الأساسى'), C('category', 'التصنيف'), C('store', 'المخزن'),
     C('alert_expiry', 'الصلاحية الافتراضية', 'e')];
+  // «تقرير اصناف احتمال إنتهاء صلاحيتها» بأعمدة فارما فلاي (الكود، الاسم، السعر، الرصيد، اقرب تاريخ صلاحية، المتوقع بيعه، المطلوب تصريفه)
+  // ولمستنا: رصيد أقرب صلاحية نفسها، وقيمة المطلوب تصريفه بسعر البيع
+  const RISK_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('balance', 'الرصيد', 'q', 1), C('expiry', 'اقرب تاريخ صلاحية', 'e'),
+    C('near', 'رصيد اقرب صلاحية', 'q', 1), C('expected', 'المتوقع بيعه', 'q', 1), C('to_sell', 'المطلوب تصريفه', 'q', 1), C('value', 'قيمة المطلوب تصريفه', 'm', 1)];
   // «تقرير حركة المخزون فى فترة» زي فارما فلاي (ReportStockFromTo): بالعبوة، والأجزاء كسر من العبوة
   const PERIOD_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('price', 'سعر البيع', 'm'), C('open', 'المخزون اول المدة', 'q', 1), C('purchases', 'مشتريات', 'q', 1),
     C('sales', 'مبيعات', 'q', 1), C('other', 'عمليات اخرى', 'q', 1), C('close', 'المخزون اخر المدة', 'q', 1)];
@@ -300,6 +304,20 @@
       form: () => dates('', true) + '<div class="rp-box rp-row">' + check('rpVatAll', 'كل الأصناف (حتى اللي مالهاش ضريبة)') + '</div>',
       load: () => ui.call('/rpc/report_vat', { method: 'POST', body: { p: Object.assign(range(), { all: on('rpVatAll') }) } }).then((r) => ({
         sub: 'تقرير ضريبة القيمة المضافة من ' + dmy(r.from) + ' الى ' + dmy(r.to) + (r.all ? ' - كل الأصناف' : ''), rows: r.rows, cols: VAT_COLS }))
+    },
+    // «تقرير اصناف احتمال إنتهاء صلاحيتها» (فارما فلاي بيسأل «ادخل السنة؟»): الحساب في 202612110900
+    'rep-expiryrisk': {
+      title: 'تقرير اصناف احتمال إنتهاء صلاحيتها', who: STAFF,
+      form: () => {
+        const y = new Date().getFullYear(), years = [];
+        for (let i = y; i <= y + 3; i++) years.push('<option>' + i + '</option>');
+        return '<p class="rp-lead">ادخل السنة؟</p><div class="rp-box rp-dates"><label>السنة<select id="rpYear">' + years.join('') + '</select></label></div>' +
+          '<div class="rp-box">' + check('rpRiskAll', 'كل الأصناف (حتى اللي هيتباع قبل صلاحيته)') + '</div>' +
+          '<p class="ag-muted rp-note">الأصناف اللي أقرب صلاحية عليها رصيد قبل نهاية السنة. المتوقع بيعه = متوسط بيع اليوم في آخر 90 يوم × الأيام لحد أقرب صلاحية، ' +
+          'والمطلوب تصريفه = رصيد أقرب صلاحية ناقص المتوقع بيعه (اللي هيفضل لما الصلاحية تخلص).</p>';
+      },
+      load: () => ui.call('/rpc/report_expiry_risk', { method: 'POST', body: { p: { year: Number(val('rpYear')), all: on('rpRiskAll') } } }).then((r) => ({
+        sub: 'تقرير اصناف احتمال إنتهاء صلاحيتها لحد نهاية ' + r.year + (r.all ? ' - كل الأصناف' : ''), rows: r.rows, cols: RISK_COLS }))
     },
     'rep-charts': { title: 'رسومات بيانية', who: MANAGERS, charts: true },
     'rep-ratio': { title: 'تقرير مقارنة المشتريات بالنسبة للمبيعات', who: MANAGERS, ratio: true }
@@ -759,11 +777,12 @@
 
   // ------------------------------------------------------------------ «رسومات بيانية»: متوسط البيع فى اليوم (24 شهر / 12 / سنة) أو أيام شهر
   const whole = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
-  function openCharts() {
-    const d = new Date();
+  // mode: من القايمة («رسومات بيانية توضيحية» ← البند)، ومن غيرها «اخر 12 شهر»
+  function openCharts(mode) {
+    const d = new Date(), m = ['24', '12', 'year', 'month'].indexOf(mode) >= 0 ? mode : '12';
     ui.openWindow(REPORTS['rep-charts'].title,
-      '<div class="rp rp-chart"><div class="rp-box rc-modes cd-noprint">' + radio('rpMode', '24', 'اخر 24 شهر') + radio('rpMode', '12', 'اخر 12 شهر', true) +
-      radio('rpMode', 'year', 'شهور سنة') + radio('rpMode', 'month', 'ايام شهر') +
+      '<div class="rp rp-chart"><div class="rp-box rc-modes cd-noprint">' + radio('rpMode', '24', 'اخر 24 شهر', m === '24') + radio('rpMode', '12', 'اخر 12 شهر', m === '12') +
+      radio('rpMode', 'year', 'شهور سنة', m === 'year') + radio('rpMode', 'month', 'ايام شهر', m === 'month') +
       '<select id="rpMonth" aria-label="الشهر">' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '"' + (i === d.getMonth() ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>' +
       '<select id="rpYear" aria-label="السنة"><option>' + d.getFullYear() + '</option></select>' + check('rpLine', 'تمثيل بالخط المنكسر') + '</div>' +
       '<h3 class="rc-title"></h3><p class="rc-sub"></p><div class="rc-plot" dir="ltr"><svg class="rc-svg" role="img"></svg><div class="rc-tip" dir="rtl" hidden></div></div>' +
@@ -973,7 +992,7 @@
   }, true);
 
   function open(key) {
-    return (u) => {
+    return (u, arg) => {
       ui = u;
       st = { key: key, seq: 0, opts: null, grid: null, customer: null };
       const r = REPORTS[key], role = (u.session && u.session.role) || '';
@@ -988,7 +1007,7 @@
         return;
       }
       if (r.ratio) { openRatio(); return; }
-      if (r.charts) { openCharts(); return; }
+      if (r.charts) { openCharts(arg); return; }
       openForm();
       if (r.direct) show();
     };
