@@ -1988,3 +1988,11 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .sa-three { grid-template-columns: 1fr 1fr; }
   .hdp-list :is(th, td):is(:nth-child(4), :nth-child(7)) { display: none; }
 }
+/* «ضريبة القيمة المضافة» (vat.js) وعمود «ضريبة» في فاتورة الشرا (2026-12-11) */
+.vt-list tbody tr[data-off] td { color: var(--muted); }
+.vt-list tbody tr.on[data-off] td { color: inherit; }
+.vt-yes { color: var(--accent); font-weight: 700; }
+.vt-note, .vt-eg { margin: 8px 0 0; font-size: 13px; }
+.pu-vat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 0; font-size: 13px; }
+.pu-vat b { font-weight: 700; color: var(--ink); }
+.pu-vat .it-chk { display: inline-flex; align-items: center; gap: 4px; margin: 0; cursor: pointer; }

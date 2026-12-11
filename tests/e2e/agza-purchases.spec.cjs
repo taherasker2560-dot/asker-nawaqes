@@ -164,7 +164,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
     assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','سعر البيع','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');
     assert.equal(await page.inputValue('#puDay'),cairoDay().split('-').reverse().join('/'),'التاريخ جاهز بالنهارده');
 

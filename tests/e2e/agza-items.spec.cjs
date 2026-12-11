@@ -47,6 +47,7 @@ function fakeBooks(){
     if(p==='/categories')return json(200,db.cats);
     if(p==='/main_categories')return json(200,db.mains);
     if(p==='/suppliers')return json(200,db.sups);
+    if(p==='/vat_types')return json(200,[{id:1,name:'ضريبة تجربة',pct:14,active:true}]);   // «تطبيق ضريبة القيمة المضافة» (vat.js)
     // «جرد الصنف [F6]»: شاشة الجرد بتطلب نتيجة الصنف ده لوحده (من = لحد = اسمه)
     if(p==='/rpc/count_sheet'){db.countAsk=body;const it=db.items.find(i=>i.name_en===body.p_from);
       return json(200,it?[{item_id:it.id,name:it.name_en,parts:it.pack_parts,price:it.public_price,location_id:1,store:'المخزن الرئيسي',units:it.onhand_units,x:false}]:[])}
@@ -315,6 +316,14 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     nw=db.writes.length;
     await page.click('[data-c="save"]');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[nw],{op:'PATCH items',id:101,body:{has_expiry:false}});
+    // «تطبيق ضريبة القيمة المضافة» ونوعها: النوع مقفول لحد ما المربع يتعلّم، ونوع واحد = مختار لوحده، والحفظ بيبعت النوع بس
+    assert.equal(await page.isChecked('[data-f="vat_on"]'),false);assert.equal(await page.isDisabled('[data-f="vat_id"]'),true);
+    await page.check('[data-f="vat_on"]');assert.equal(await page.isDisabled('[data-f="vat_id"]'),false);
+    assert.deepEqual(await page.$$eval('[data-f="vat_id"] option',o=>o.map(x=>x.textContent)),['ضريبة تجربة (14%)']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-vat-1366.png')});
+    nw=db.writes.length;
+    await page.click('[data-c="save"]');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[nw],{op:'PATCH items',id:101,body:{vat_id:1}});
     await page.click('.it-card [data-tab="0"]');
 
     // التاب التاني: الباركود (واحد موجود)، نضيف جديد ونمسح القديم

@@ -3903,3 +3903,90 @@ select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) f
               'rpc/delivery_boys={sales,undelivered} rpc/delivery_change={undelivered} rpc/delivery_detail={undelivered} rpc/delivery_done={undelivered} rpc/delivery_list={undelivered}',
               'من «مبيعات توصيل لم تسلم» والمندوبين من شاشة البيع');
 rollback;
+-- الدفعة 116: «ضريبة القيمة المضافة» في الشرا زي فارما فلاي: الأنواع، علامة الصنف، ضريبة السطر والفاتورة و«1% ضريبة»،
+-- والإجمالي زي ما هو (الضريبة جوه الفرق). في transaction بيترجع
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vt', (ph.save_vat_type('{"name": " Vat Egypt 14 ", "pct": 14}') ->> 'id'), false);
+select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'pct', x ->> 'active', x ->> 'on_purchases', x ->> 'on_sales', x ->> 'items')
+               from jsonb_array_elements(ph.vat_types_list()) x where x ->> 'id' = current_setting('tst.vt')), 'Vat Egypt 14 / 14.00 / true / true / false / 0',
+              'نوع ضريبة جديد: على المشتريات من الأول');
+select tst.fails($$select ph.save_vat_type('{"name": "vat egypt 14", "pct": 5}')$$, 'بنفس الاسم', 'الاسم مايتكررش');
+select tst.fails($$select ph.save_vat_type('{"name": "x", "pct": 120}')$$, 'من 0 لـ 100', 'النسبة لحد 100');
+select tst.fails($$select ph.save_vat_type('{"name": "x", "pct": "abc"}')$$, 'رقم بس', 'النسبة رقم');
+select tst.eq((select concat_ws(' / ', x ->> 'on_sales', x ->> 'active') from jsonb_array_elements((ph.save_vat_type(format('{"id": %s, "name": "Vat Egypt 14", "pct": 14, "on_sales": true}',
+               current_setting('tst.vt'))::jsonb) -> 'list')) x where x ->> 'id' = current_setting('tst.vt')), 'true / true', 'التعديل: على المبيعات كمان');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.save_vat_type('{"name": "y", "pct": 1}')$$, 'مش مسموح', 'الصيدلي مايعدّلش الأنواع');
+select tst.eq(jsonb_array_length(ph.vat_types_list()) >= 1, true, 'بس بيشوفها (كارت الصنف)');
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, vat_id) values
+  (11601, 'DEMO VAT TAB', 1, 100, false, current_setting('tst.vt')::smallint), (11602, 'DEMO NOVAT TAB', 1, 50, false, null);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(concat_ws(' / ', ph.purchase_item('11601') ->> 'vat_pct', ph.purchase_item('11602') ->> 'vat_pct'), '14.00 / 0', 'الصنف في الشرا بنسبة ضريبته');
+-- علبتين × 100 بخصم 20 (160) وضريبة 11.2 في العلبة، و4 × 50 بخصم 10 (180) من غير ضريبة: الضريبة 22.40، و«1% ضريبة» 3.40، والإجمالي 359
+select set_config('tst.vp', ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VAT', 'net_total', 359, 'one_pct', true,
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 11601, 'packs', 2, 'disc', 20, 'tax', 11.2, 'vat_pct', 14),
+    jsonb_build_object('item_id', 11602, 'packs', 4, 'disc', 10, 'tax', 0))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'total', v ->> 'lines_total', v ->> 'header_adjust', v ->> 'vat_total', v ->> 'one_pct_value', v ->> 'total_taxless')
+               from (select current_setting('tst.vp')::jsonb as v) x), '359.00 / 340.00 / 19.00 / 22.40 / 3.40 / 340.00',
+              'الحفظ: الإجمالي = السطور + الفرق (الضريبة − الـ1%)، والاجمالى بدون ضرائب = المجموع الأساسى');
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+               'supplier_doc_no', 'T-VAT', 'lines', '[]'::jsonb)) ->> 'vat_total'), '22.40', 'نفس الفاتورة مرتين: ضريبتها زي ما هي');
+select tst.fails(format($$select ph.save_purchase('{"client_uuid": "11611611-0000-0000-0000-000000000009", "supplier_id": %s, "supplier_doc_no": "T-VAT9",
+                 "lines": [{"item_id": 11601, "packs": 1, "tax": 120}]}')$$, current_setting('tst.sup')), 'لحد سعر العلبة', 'الضريبة أكبر من سعر العلبة');
+select set_config('tst.vpid', current_setting('tst.vp')::jsonb ->> 'purchase_id', false);
+select tst.eq((select concat_ws(' / ', v ->> 'vat_total', v ->> 'one_pct_value', v ->> 'total_taxless',
+                 (select string_agg(x ->> 'tax', ',' order by o) from jsonb_array_elements(v -> 'lines') with ordinality as t(x, o)))
+               from (select ph.purchase_view('purchase', current_setting('tst.vpid')::bigint) as v) y), '22.40 / 3.40 / 340.00 / 11.200,0',
+              'الفاتورة في «بحث» بضريبة كل سطر');
+reset role;
+select set_config('tst.vl1', (select min(id) from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpid')::bigint)::text, false);
+select set_config('tst.vl2', (select max(id) from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpid')::bigint)::text, false);
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',') from ph.health_check() where check_name = 'حساب فواتير الشرا مظبوط' and ok), 'حساب فواتير الشرا مظبوط',
+              'فحص الدفتر: الإجمالي = السطور + الفرق زي الأول');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', x ->> 'vat_total', x ->> 'one_pct', x #>> '{lines,0,tax}', x #>> '{lines,0,vat_pct}', x #>> '{lines,1,tax}')
+               from (select ph.purchase_edit_load(current_setting('tst.vpid')::bigint) as x) y), '22.40 / true / 11.200 / 14.00 / 0', 'التعديل بينزّل الضريبة');
+-- الضريبة بس اتغيّرت (السطر التاني 7 في العلبة) والإجمالي زي ما هو: بتتكتب وفي السجل
+select set_config('tst.ve', ph.edit_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000002',
+  'purchase_id', current_setting('tst.vpid')::bigint, 'supplier_doc_no', 'T-VAT', 'net_total', 359, 'one_pct', true,
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.vl1')::bigint, 'item_id', 11601, 'packs', 2, 'disc', 20, 'price', 100, 'tax', 11.2, 'vat_pct', 14),
+    jsonb_build_object('line_id', current_setting('tst.vl2')::bigint, 'item_id', 11602, 'packs', 4, 'disc', 10, 'price', 50, 'tax', 7, 'vat_pct', 14))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'unchanged', v ->> 'changes', v ->> 'vat_total', v ->> 'total') from (select current_setting('tst.ve')::jsonb as v) x),
+              'false / 1 / 50.40 / 359.00', 'الضريبة بس اتغيّرت: بتتكتب، والإجمالي زي ما هو');
+select tst.eq((ph.edit_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000002', 'purchase_id', current_setting('tst.vpid')::bigint)) ->> 'repeat'),
+              'true', 'نفس التعديل مرتين مايتكتبش تاني');
+-- السطر التاني اتمسح وسطر جديد اتضاف بضريبته: الضريبة 33.60، الـ1% 2.40، الإجمالي 271.20
+select set_config('tst.ve2', ph.edit_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000003',
+  'purchase_id', current_setting('tst.vpid')::bigint, 'supplier_doc_no', 'T-VAT', 'net_total', 271.20, 'one_pct', true,
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.vl1')::bigint, 'item_id', 11601, 'packs', 2, 'disc', 20, 'price', 100, 'tax', 11.2, 'vat_pct', 14),
+    jsonb_build_object('item_id', 11601, 'packs', 1, 'disc', 20, 'price', 100, 'tax', 11.2, 'vat_pct', 14))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'vat_total', v ->> 'one_pct_value', v ->> 'total', v ->> 'total_taxless') from (select current_setting('tst.ve2')::jsonb as v) x),
+              '33.60 / 2.40 / 271.20 / 240.00', 'تعديل: سطر اتمسح وسطر اتضاف بضريبته');
+select tst.eq((select concat_ws(' / ', x ->> 'taxless', x ->> 'vat', (x ->> 'by') is distinct from (x ->> 'edited_by'), x ->> 'edited_by' is not null)
+               from jsonb_array_elements(ph.report_purchases(jsonb_build_object('from', ph.business_day() - 1, 'to', ph.business_day() + 1)) -> 'rows') x where x ->> 'no' = 'T-VAT'), '240.00 / 33.60 / t / t',
+              'تقرير المشتريات: المجموع بدون ضريبة والضريبة، و«اول ادخال» غير «اخر تعديل»');
+select tst.eq((select sum((x ->> 'total')::numeric - (x ->> 'taxless')::numeric) from jsonb_array_elements(ph.report_purchases(jsonb_build_object('from', ph.business_day() - 1, 'to', ph.business_day() + 1) || '{"by": "supplier"}') -> 'rows') x),
+              31.20::numeric, 'مجمعة للشركات: المجموع بدون ضريبة');
+select tst.eq((select string_agg(x ->> 'tax', ',' order by x ->> 'tax') from jsonb_array_elements(ph.report_purchases(jsonb_build_object('from', ph.business_day() - 1, 'to', ph.business_day() + 1) || '{"by": "item"}') -> 'rows') x where x ->> 'no' = 'T-VAT'),
+              '11.200,11.200', 'بالأصناف: ضريبة كل سطر');
+reset role;
+select tst.eq((select count(*) from ph.purchase_line_vat lv join ph.purchase_invoice_lines l on l.id = lv.line_id where l.invoice_id = current_setting('tst.vpid')::bigint),
+              2::bigint, 'ضريبة السطر الممسوح اتشالت معاه');
+select tst.eq((select string_agg(e.changes #>> '{0,kind}', ',' order by e.id) from ph.purchase_edits e where e.purchase_id = current_setting('tst.vpid')::bigint),
+              'vat,add', 'سجل التعديل: الضريبة لوحدها، وبعدين الإضافة والمسح');
+select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.save_purchase_core(jsonb)', 'execute'),
+                 has_function_privilege('authenticated', 'ph.edit_purchase_core(jsonb)', 'execute'), has_function_privilege('authenticated', 'ph.write_purchase_vat(bigint, jsonb, bigint)', 'execute')),
+              'f / f / f', 'الحفظ والتعديل من غير الضريبة مش متاحين من البرنامج');
+select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/save_vat_type'), '{vat}', 'من بند «ضريبة القيمة المضافة»');
+rollback;
