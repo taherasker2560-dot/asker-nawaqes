@@ -1944,3 +1944,47 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .sa-rows tr:not(.on) td[data-c="d"]:hover { background: #eaf4fa; }
 .sa-hand { color: var(--accent-ink); font-weight: 700; }
 .sa-handnote { background: #e7f1f8; color: var(--accent-ink); }
+
+/* الدفعة 115: شباك «توصيل طلبات» (H) زي فارما فلاي frmPOSHD: العميل على اليمين والمندوب والفلوس على الشمال، و«مبيعات توصيل لم تسلم» */
+.sa-pop.wide:has(.sa-hd) { max-width: 940px; }
+.sa-hd { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; }
+.sa-hdcol { min-width: 0; }
+.sa-hdh { margin: 2px 0 6px; font-size: 14px; color: var(--accent-ink); }
+.sa-hdc { margin-top: 8px; padding: 9px 12px; border: 1px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 3px; min-height: 52px; }
+.sa-hdc.on { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.sa-hdc b { font-size: 15px; }
+.sa-hdc small { color: var(--muted); }
+.sa-hdbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sa-hdbtns .it-btn { flex: 1 1 auto; }
+.sa-hdscope { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 6px; }
+.sa-hdscope button { padding: 4px 14px; border: 0; background: #fff; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }
+.sa-hdscope button.on { background: var(--accent); color: #fff; }
+.sa-boys { display: flex; flex-wrap: wrap; gap: 6px; }
+.sa-boy { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; text-align: start; cursor: pointer; }
+.sa-boy small { color: var(--muted); font-size: 12px; }
+.sa-boy:hover, .sa-boy:focus-visible { border-color: var(--accent); }
+.sa-boy.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sa-boy.on small { color: rgba(255, 255, 255, 0.85); }
+.sa-notes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sa-notes button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; cursor: pointer; }
+.sa-notes button small { color: var(--muted); }
+.sa-notes button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.sa-three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 10px; }
+.sa-hdk { color: var(--accent-ink); }
+.hdp-list { max-height: max(220px, calc(100vh - 520px)); }
+.hdp-late { color: var(--bad, #b42318); font-weight: 700; }
+.hdp-list td:is(:nth-child(1), :nth-child(2), :nth-child(9)) { white-space: nowrap; }
+.hdp-where { min-height: 22px; margin: 8px 0 4px; font-size: 14px; }
+.hdp-where span, .hdp-where small { color: var(--muted); }
+.hdp-lines { max-height: 190px; overflow: auto; }
+.hdp-lines table { width: 100%; border-collapse: collapse; }
+.hdp-lines td.nm { text-align: left; }
+.hdp-boyq { margin: 0 0 8px; }
+.sf-boy { color: var(--muted); font-size: 12px; }
+.rp-ckind { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.rp-ckind select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
+@media (max-width: 600px) {
+  .sa-hd { grid-template-columns: 1fr; }
+  .sa-three { grid-template-columns: 1fr 1fr; }
+  .hdp-list :is(th, td):is(:nth-child(4), :nth-child(7)) { display: none; }
+}

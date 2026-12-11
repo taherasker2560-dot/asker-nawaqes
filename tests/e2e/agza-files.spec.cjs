@@ -168,7 +168,8 @@ function fakeBooks(){
     assert.equal(await page.$$eval('.sa-pop [data-perm]',c=>c.length),14);
     assert.equal(await page.$$eval('.sa-pop [data-perm]',c=>c.every(x=>x.checked&&!x.disabled)),true,'الجديد: كل الصلاحيات متعلّمة');
     assert.equal(await page.isVisible('[data-perm="sales_discount"]'),true);assert.equal(await page.isVisible('[data-perm="edit_purchases"]'),false);
-    assert.match(await page.textContent('label:has([data-perm="sell_hd"])'),/لسه/,'التوصيل لسه مش في أجزا');
+    assert.doesNotMatch(await page.textContent('label:has([data-perm="sell_hd"])'),/لسه/,'التوصيل اتبنى (الدفعة 115)');
+    assert.match(await page.textContent('label:has([data-perm="edit_wholesales"])'),/لسه/,'الجملة لسه مش في أجزا');
     assert.doesNotMatch(await page.textContent('label:has([data-perm="sell_cash"])'),/لسه/);
     await page.uncheck('[data-perm="sales_discount"]');
     await page.click('.sa-pop [data-pt="1"]');

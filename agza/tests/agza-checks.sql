@@ -3763,3 +3763,143 @@ select tst.eq((select concat_ws(' ', street, floor, discount_pct) from ph.custom
 select tst.fails(format($$select ph.save_customer('{"id": %s, "delivery": true, "name": "عميل توصيل تجربة", "discount_pct": 9}')$$, current_setting('tst.hd')), 'للمالك والمدير بس', 'الصيدلي مايغيّرش الخصم');
 reset role;
 rollback;
+-- الدفعة 115: «توصيل طلبات» زي فارما فلاي (frmPOSHD: عميل توصيل، مندوب، «المبلغ المتوقع دفعه» و«النقد المنصرف كباقى») و«مبيعات توصيل لم تسلم»
+-- (frmPOSHDPending: «اتمام التوصيل»، «تغيير العميل»، «تغيير مندوب التوصيل»)، والتوصيل في «متابعة المبيعات» و«تقرير المبيعات» و«المبيعات الشهرية»
+begin;
+update ph.staff set role = 'pharmacist' where user_id = '00000000-0000-0000-0000-0000000000b1';
+insert into ph.items (id, name_en, pack_parts, public_price) values (11501, 'DELIVERY TAB', 1, 100);
+create temp table hd_t as select (select account_id from ph.payment_methods where code = 'cash') as acc;
+grant select on hd_t to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 11501, 'packs', 20, 'unit_cost', 60)));
+select set_config('tst.b1', ph.emp_save('{"kind": "delivery", "name": "مندوب توصيل أول", "phones": ["01022223333"]}') ->> 'id', false);
+select set_config('tst.b2', ph.emp_save('{"kind": "delivery", "name": "مندوب توصيل تاني"}') ->> 'id', false);
+select set_config('tst.h1', ph.save_customer('{"delivery": true, "name": "عميل توصيل أول", "title": "أستاذ", "building": "7", "street": "شارع التجربة",
+   "area": "حي التجربة", "floor": "3", "flat": "5", "phones": ["01011112222"]}') ->> 'id', false);
+select set_config('tst.h2', ph.save_customer('{"delivery": true, "name": "عميل توصيل تاني", "street": "شارع تاني"}') ->> 'id', false);
+select set_config('tst.hc', ph.save_customer('{"name": "عميل آجل مش توصيل"}') ->> 'id', false);
+select tst.eq((select concat_ws(' ', is_delivery, is_credit, building, street) from ph.v_customer_pick where id = current_setting('tst.h1')::bigint),
+              't f 7 شارع التجربة', 'شباك «توصيل طلبات» بيعرف عميل التوصيل وعنوانه');
+-- «أقصى نسبة خصم على مبيعات التوصيل»
+select tst.eq((select s ->> 'hd_max_discount' from ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "hd_max_discount": "7"}') s),
+              '7.00', 'المالك حط حد خصم التوصيل');
+select tst.eq(ph.receipt_info() ->> 'hd_max_discount', '7.00', 'شاشة البيع بتعرفه');
+select tst.fails($$select ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "hd_max_discount": "120"}')$$,
+                 'لا يمكن ادخال نسبة خصم اكبر من 100%', 'أكبر من 100 (رسالة فارما فلاي)');
+select tst.eq((select s ->> 'hd_max_discount' from ph.save_settings('{"pharmacy_name": "صيدلية تجربة", "backup_dirs": ["D:\\AgzaBackups"], "hd_max_discount": ""}') s) is null,
+              true, 'فاضي = زي حد المبيعات');
+
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select string_agg(concat_ws(' ', x ->> 'name', x ->> 'out', x -> 'phones' ->> 0), ' | ' order by x ->> 'name') from jsonb_array_elements(ph.delivery_boys()) x),
+              'مندوب توصيل أول 0 01022223333 | مندوب توصيل تاني 0', 'المندوبين للشباك (الكاشير كمان)');
+select tst.fails($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000001", "open_kind": "delivery", "expected": 200,
+   "lines": [{"item_id": 11501, "packs": 2}]}')$$, 'يجب اختيار عميل أولا', 'من غير عميل (رسالة فارما فلاي)');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000002", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": 200, "lines": [{"item_id": 11501, "packs": 2}]}')$$, current_setting('tst.hc'), current_setting('tst.b1')), 'مش عميل توصيل', 'عميل آجل');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000003", "open_kind": "delivery", "customer_id": %s,
+   "expected": 200, "lines": [{"item_id": 11501, "packs": 2}]}')$$, current_setting('tst.h1')), 'اختار مندوب التوصيل', 'من غير مندوب');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000004", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": 150, "lines": [{"item_id": 11501, "packs": 2}]}')$$, current_setting('tst.h1'), current_setting('tst.b1')),
+                 'المبلغ المتوقع دفعه يجب ان يكون اكبر من او يساوي الاجمالي', 'المتوقع أقل من الفاتورة (رسالة فارما فلاي)');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000005", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": "ميتين", "lines": [{"item_id": 11501, "packs": 2}]}')$$, current_setting('tst.h1'), current_setting('tst.b1')),
+                 'اكتب المبلغ المتوقع دفعه أرقام بس', 'المتوقع أرقام');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000006", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": 200, "lines": [{"item_id": 11501, "packs": 2}], "payments": [{"method": "cash", "amount": 200}]}')$$,
+                 current_setting('tst.h1'), current_setting('tst.b1')), 'مفيش دفع دلوقتي', 'التوصيل بيتحاسب لما المندوب يرجع');
+-- علبتين = 200، خصم 10، والعميل هيدفع 200: الفكة 10 بتطلع مع المندوب من الدرج
+select set_config('tst.d1', ph.post_sale(format('{"client_uuid": "11511511-0000-0000-0000-000000000010", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": "200", "discount": 10, "lines": [{"item_id": 11501, "packs": 2}]}', current_setting('tst.h1'), current_setting('tst.b1'))::jsonb)::text, false);
+select tst.eq(concat_ws(' ', current_setting('tst.d1')::jsonb ->> 'total', current_setting('tst.d1')::jsonb ->> 'unpaid', current_setting('tst.d1')::jsonb ->> 'expected',
+                        current_setting('tst.d1')::jsonb ->> 'change_out', current_setting('tst.d1')::jsonb ->> 'boy'),
+              '190.00 190.00 200 10.00 مندوب توصيل أول', 'الفاتورة كلها مع المندوب، والفكة 10');
+select tst.eq((select concat_ws(' ', r ->> 'repeat', r ->> 'expected', r ->> 'change_out') from ph.post_sale(format('{"client_uuid": "11511511-0000-0000-0000-000000000010",
+   "open_kind": "delivery", "customer_id": %s, "delivery_boy_id": %s, "expected": "200", "discount": 10, "lines": [{"item_id": 11501, "packs": 2}]}',
+   current_setting('tst.h1'), current_setting('tst.b1'))::jsonb) r), 'true 200.00 10.00', 'نفس الفاتورة تاني بترجع المتوقع والفكة');
+select tst.eq((select x ->> 'out' from jsonb_array_elements(ph.delivery_boys()) x where x ->> 'id' = current_setting('tst.b1')), '1', 'المندوب معاه طلب برّه');
+select tst.eq((select string_agg(concat_ws('|', x ->> 'no', x ->> 'total', x ->> 'expected', x ->> 'change_out', x ->> 'title', x ->> 'customer', x ->> 'address', x ->> 'phone', x ->> 'boy'), ' ')
+               from jsonb_array_elements(ph.delivery_list()) x),
+              concat_ws('|', current_setting('tst.d1')::jsonb ->> 'no', '190.00', '200.00', '10.00', 'أستاذ', 'عميل توصيل أول', '7 شارع التجربة · الدور 3 · شقة 5 · حي التجربة',
+                        '01011112222', 'مندوب توصيل أول'), '«مبيعات توصيل لم تسلم»: الطلب بعنوانه ومندوبه');
+select tst.eq((select concat_ws(' ', d ->> 'boy', jsonb_array_length(d -> 'lines'), d -> 'lines' -> 0 ->> 'item_id', d -> 'phones' ->> 0)
+               from ph.delivery_detail((current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint) d), 'مندوب توصيل أول 1 11501 01011112222', 'أصناف الطلب للجدول التاني والإيصال');
+select tst.eq(jsonb_array_length(ph.open_sales_list('{"kind": "cashier"}')) + jsonb_array_length(ph.open_sales_list('{"kind": "partial"}')), 0, 'التوصيل مش في «المبيعات المحفوظة» ولا الكاشير');
+select tst.fails(format($$select ph.open_sale_collect('{"client_uuid": "11511511-0000-0000-0000-000000000011", "sale_id": %s, "amount": "190"}')$$,
+                 current_setting('tst.d1')::jsonb ->> 'sale_id'), 'دي بيعة توصيل', 'بيتقفل من «اتمام التوصيل» بس');
+-- «تغيير العميل» و«تغيير مندوب التوصيل»
+select tst.fails(format($$select ph.delivery_change('{"sale_id": %s, "customer_id": %s}')$$, current_setting('tst.d1')::jsonb ->> 'sale_id', current_setting('tst.hc')),
+                 'اختار عميل توصيل', 'عميل آجل مايبقاش عميل الطلب');
+select tst.eq((select concat_ws(' ', r ->> 'customer', r ->> 'boy') from ph.delivery_change(jsonb_build_object('sale_id', (current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint,
+                 'customer_id', current_setting('tst.h2')::bigint, 'boy_id', current_setting('tst.b2')::integer)) r), 'عميل توصيل تاني مندوب توصيل تاني', 'العميل والمندوب اتغيّروا');
+select tst.eq((select string_agg(x ->> 'name' || ' ' || (x ->> 'out'), ' | ' order by x ->> 'name') from jsonb_array_elements(ph.delivery_boys()) x),
+              'مندوب توصيل أول 0 | مندوب توصيل تاني 1', 'الطلب بقى مع المندوب التاني');
+
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select ok from ph.health_check() where check_name = 'حساب مبيعات التوصيل مظبوط'), true, 'الفكة طلعت والفاتورة لسه مع المندوب');
+select tst.eq((select ok from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط'), true, 'المدفوع + الآجل + الغير مسدد = الإجمالي');
+select tst.eq(concat_ws(' ', ph.sales_follow('{"kind": "delivery"}') ->> 'sales_n', ph.sales_follow('{"kind": "delivery"}') ->> 'deliv_left',
+                        ph.sales_follow('{"kind": "open"}') ->> 'sales_n'), '1 190.00 0', '«متابعة المبيعات»: «توصيل الطلبات» واللي لسه مع المندوب، ومش «غير مسددة»');
+select tst.eq((select concat_ws(' ', x ->> 'delivery', x ->> 'boy', x ->> 'deliv_left') from jsonb_array_elements(ph.sales_follow('{"kind": "delivery"}') -> 'rows') x),
+              'true مندوب توصيل تاني 190.00', 'الصف فيه المندوب');
+select tst.eq(concat_ws(' ', ph.sales_follow(jsonb_build_object('kind', 'all', 'boy_id', current_setting('tst.b2')::integer)) ->> 'sales_n',
+                        ph.sales_follow(jsonb_build_object('kind', 'all', 'boy_id', current_setting('tst.b1')::integer)) ->> 'sales_n'), '1 0',
+              'من كارت المندوب: فواتيره بس');
+select tst.eq((select concat_ws(' ', d ->> 'delivery', d ->> 'boy', d ->> 'expected', d ->> 'change_out', d ->> 'delivered_at' is null)
+               from ph.sale_follow_detail('sale', (current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint) d), 'true مندوب توصيل تاني 200.00 10.00 t', 'تفاصيل الفاتورة');
+select tst.eq((select concat_ws(' ', x ->> 'type', x ->> 'boy', x ->> 'remaining') from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x where x ->> 'no' = current_setting('tst.d1')::jsonb ->> 'no'),
+              'توصيل مندوب توصيل تاني 190.00', '«تقرير المبيعات»: النوع توصيل، و«مندوب التوصيل»، والباقى مع المندوب');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_sales('{"delivery": false}') -> 'rows') x where x ->> 'no' = current_setting('tst.d1')::jsonb ->> 'no'), 0::bigint,
+              'من غير «مبيعات توصيل الطلبات»');
+select tst.eq(concat_ws(' ', ph.month_sales(null, null, 'delivery') ->> 'n', ph.month_sales(null, null, 'delivery') ->> 'total'), '1 190.00', '«المبيعات الشهرية»: «مبيعات التوصيـل»');
+
+-- «اتمام التوصيل»: المندوب رجع بالـ200 (الفاتورة + الفكة)
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select set_config('tst.dd', ph.delivery_done(jsonb_build_object('client_uuid', '11511511-0000-0000-0000-000000000020',
+   'sale_id', (current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint))::text, false);
+select tst.eq(concat_ws(' ', current_setting('tst.dd')::jsonb ->> 'expected', current_setting('tst.dd')::jsonb ->> 'boy', current_setting('tst.dd')::jsonb ->> 'repeat'),
+              '200.00 مندوب توصيل تاني false', 'اتسلم من المندوب');
+select tst.eq(ph.delivery_done(jsonb_build_object('client_uuid', '11511511-0000-0000-0000-000000000020',
+   'sale_id', (current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint)) ->> 'repeat', 'true', 'نفس التسليم اتبعت تاني: مايتسجلش مرتين');
+select tst.fails(format($$select ph.delivery_done('{"client_uuid": "11511511-0000-0000-0000-000000000021", "sale_id": %s}')$$, current_setting('tst.d1')::jsonb ->> 'sale_id'),
+                 'الطلب ده اتسلم قبل كده', 'تسليم تاني');
+select tst.fails(format($$select ph.delivery_change('{"sale_id": %s, "boy_id": %s}')$$, current_setting('tst.d1')::jsonb ->> 'sale_id', current_setting('tst.b1')),
+                 'اتسلم', 'اللي اتسلم مايتغيّرش');
+select tst.eq(jsonb_array_length(ph.delivery_list()) || ' ' || (select count(*) from jsonb_array_elements(ph.delivery_list('{"all": true}')) x where x ->> 'delivered_at' is not null),
+              '0 1', 'خرج من القايمة وبيبان في «واللي اتسلم آخر 7 أيام»');
+-- من غير فكة: المتوقع = الفاتورة، مفيش حركة وقت البيع
+select set_config('tst.d2', ph.post_sale(format('{"client_uuid": "11511511-0000-0000-0000-000000000030", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": 100, "lines": [{"item_id": 11501, "packs": 1}]}', current_setting('tst.h1'), current_setting('tst.b1'))::jsonb)::text, false);
+select tst.eq(current_setting('tst.d2')::jsonb ->> 'change_out', '0.00', 'مفيش فكة');
+-- «يمكنه اجراء مبيعات توصيل طلبات» مقفولة للكاشير
+reset role;
+update ph.staff set perms = coalesce(perms, '{}'::jsonb) || '{"sell_hd": false}' where user_id = '00000000-0000-0000-0000-0000000000c1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "11511511-0000-0000-0000-000000000040", "open_kind": "delivery", "customer_id": %s,
+   "delivery_boy_id": %s, "expected": 100, "lines": [{"item_id": 11501, "packs": 1}]}')$$, current_setting('tst.h1'), current_setting('tst.b1')),
+                 'غير مسموح لك اجراء مبيعات توصيل طلبات', 'من غير الصلاحية (رسالة فارما فلاي)');
+-- مرتجع توصيل: نقدي على عميل التوصيل (المرتجع من غير فاتورة للصيدلي وفوق)
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.r1', ph.post_sale_return(format('{"client_uuid": "11511511-0000-0000-0000-000000000050", "refund": "cash", "customer_id": %s,
+   "note": "مرتجع توصيل · المندوب مندوب توصيل أول", "lines": [{"item_id": 11501, "packs": 1}]}', current_setting('tst.h1'))::jsonb)::text, false);
+reset role;
+select tst.eq((select concat_ws(' ', customer_id = current_setting('tst.h1')::bigint, refund) from ph.sale_returns where client_uuid = '11511511-0000-0000-0000-000000000050'),
+              't cash', 'المرتجع على عميل التوصيل وفلوسه كاش');
+select tst.eq((select string_agg(m.amount || ' ' || split_part(m.note, ' · ', 1) || ' ' || (m.account_id = (select acc from hd_t)), ' | ' order by m.id)
+               from ph.money_moves m where m.doc_type = 'delivery'),
+              '-10.00 النقد المنصرف كباقى true | 200.00 استلام نقدية - تسوية مبيعات توصيل طلبات true', 'درج «نقدي»: الفكة طلعت وبعدين المتوقع دخل');
+select tst.eq((select concat_ws(' ', sum(amount), count(*)) from ph.sale_collections where sale_id = (current_setting('tst.d1')::jsonb ->> 'sale_id')::bigint), '190.00 1',
+              'التحصيل بالفاتورة');
+select tst.fails(format($$with x as (select set_config('ph.editing_delivery', '%1$s', true) as v) update ph.sales set total = 1 where id = %1$s and exists (select 1 from x)$$,
+                 current_setting('tst.d2')::jsonb ->> 'sale_id'), 'اترحّل', 'القفل: التوصيل بيفتح العميل والمندوب والتسليم بس، مش الإجمالي');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(check_name, ',' order by check_name) from ph.health_check()
+               where check_name in ('حساب مبيعات التوصيل مظبوط', 'تحصيل المبيعات الغير مسددة مظبوط', 'حساب فواتير البيع مظبوط') and ok),
+              'تحصيل المبيعات الغير مسددة مظبوط,حساب فواتير البيع مظبوط,حساب مبيعات التوصيل مظبوط', 'فحص الدفاتر سليم بعد التسليم');
+select tst.eq((select count(*) from jsonb_array_elements(ph.report_sales('{}') -> 'rows') x where x ->> 'type' = 'توصيل'), 2::bigint, 'الطلبين في التقرير');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs where path like 'rpc/delivery_%'),
+              'rpc/delivery_boys={sales,undelivered} rpc/delivery_change={undelivered} rpc/delivery_detail={undelivered} rpc/delivery_done={undelivered} rpc/delivery_list={undelivered}',
+              'من «مبيعات توصيل لم تسلم» والمندوبين من شاشة البيع');
+rollback;

@@ -22,7 +22,7 @@
         '<label>شهر<select id="msMonth">' + options(MONTHS.map((m, i) => [i + 1, m])) + '</select></label>' +
         '<label>سنة<select id="msYear"></select></label>' +
         '<label>نوع العرض<select id="msShow">' + options([['amount', 'مبلغ المبيعات'], ['n', 'عدد المبيعات'], ['hours', 'ساعات البيع']]) + '</select></label>' +
-        '<label>نوع البيع<select id="msKind">' + options([['all', 'كل انواع المبيعات'], ['cash', 'المبيعات النقدية'], ['credit', 'المبيعات الآجــلة']]) + '</select></label>' +
+        '<label>نوع البيع<select id="msKind">' + options([['all', 'كل انواع المبيعات'], ['cash', 'المبيعات النقدية'], ['delivery', 'مبيعات التوصيـل'], ['credit', 'المبيعات الآجــلة']]) + '</select></label>' +
       '</div>' +
       '<p class="ms-title" id="msTitle"></p>' +
       '<div class="ms-grid" id="msWeek">' + WEEK.map((d) => '<div class="ms-week">' + d + '</div>').join('') + '</div>' +

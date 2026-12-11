@@ -439,10 +439,10 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyS');
     await page.waitForFunction(()=>/فاتورة 1 من 1/.test(document.querySelector('.sa-bill').textContent));await nRows(1);
 
-    // «انهاء» = شباك فارما فلاي: نقــدية، آجـلة، حفظ للإسترجاع، إلغاء العملية، رجوع للبيع. «حفظ للإسترجاع» بالاسم بيشيل الفاتورة من الشاشة
+    // «انهاء» = شباك فارما فلاي: نقــدية، آجـلة، توصيل طلبات، حفظ للإسترجاع، إلغاء العملية، رجوع للبيع. «حفظ للإسترجاع» بالاسم بيشيل الفاتورة من الشاشة
     // وبتتحفظ في الدفتر، وترجع من «خيارات ← تذاكر مبيعات محفوظة» (تحميل)
     await page.click('[data-end]');await pop('end');
-    assert.deepEqual(await page.$$eval('.sa-pop[data-name="end"] [data-o] span',s=>s.map(x=>x.textContent)),['نقــدية','آجـلة','حفظ للإسترجاع','إلغاء العملية','حفظ مع استلام جزء من الثمن','رجوع للبيع']);
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="end"] [data-o] span',s=>s.map(x=>x.textContent)),['نقــدية','آجـلة','توصيل طلبات','حفظ للإسترجاع','إلغاء العملية','حفظ مع استلام جزء من الثمن','رجوع للبيع']);
     await page.keyboard.press('Digit3');await pop('hold');
     assert.match(await page.textContent('.sa-pop[data-name="hold"]'),/ادخل اسم لتعريف تذكرة البيع/);
     await page.keyboard.press('Enter');assert.match(await page.textContent('.sa-pop[data-name="hold"] .sa-err'),/ادخل اسم/);

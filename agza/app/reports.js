@@ -27,7 +27,7 @@
   const C = (k, h, t, s) => ({ k: k, h: h, t: t || '', s: !!s });
   const SALES_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('type', 'نوعية البيع'), C('customer_code', 'كود العميل'), C('customer', 'اسم العميل'),
     C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة'),
-    C('store', 'المخزن')];
+    C('store', 'المخزن'), C('boy', 'مندوب التوصيل')];
   // «بالأصناف» زي فارما فلاي: العبوات والوحدات، سعر الوحدة، الصلاحية، التصنيفين، نوع البيع، العميل، المستخدم، المخزن
   const SALES_ITEM_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('code', 'ID'), C('name', 'اسم الصنف'),
     C('packs', 'العبوات', 'q', 1), C('units', 'الوحدات', 'q', 1), C('price', 'سعر الوحدة', 'm'), C('total', 'المجموع', 'm', 1), C('expiry', 'الصلاحية', 'e'),
@@ -105,7 +105,10 @@
         '<div class="rp-cols"><fieldset class="rp-box"><legend>اختيار انواع المبيعات</legend>' + check('rpCash', 'المبيعات النقدية', 1) + check('rpDeliv', 'مبيعات توصيل الطلبات', 1) +
         check('rpCredit', 'المبيعات الأجلة', 1) + check('rpOpen', 'المبيعات النقدية الغير مسددة', 1) + '</fieldset><fieldset class="rp-box"><legend>مبيعات او مرتجعات</legend>' + check('rpSales', 'اظهار المبيعات', 1) +
         check('rpReturns', 'اظهار المرتجعات', 1) + check('rpPaid', 'المسدد', 1) + check('rpUnpaid', 'غير المسدد', 1) + '</fieldset></div>' +
-        '<div class="rp-box rp-pick"><div class="mic-row"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label>' + window.AgzaMedia.mic('#rpCust', 'قول اسم العميل') + '</div><div id="rpCustList" class="rp-list"></div></div>' +
+        // زي فارما فلاي: العميل من «عميل آجل» أو «عميل توصيل طلبات» (القايمة بتدوّر في النوع ده بس)
+        '<div class="rp-box rp-pick"><label class="rp-ckind">نوع العميل<select id="rpCustKind"><option value="">كل العملاء</option><option value="credit">عميل آجل</option>' +
+          '<option value="delivery">عميل توصيل طلبات</option></select></label>' +
+          '<div class="mic-row"><label>اختيار عميل<input type="text" id="rpCust" autocomplete="off" placeholder="اسم العميل (فاضى = الكل)"></label>' + window.AgzaMedia.mic('#rpCust', 'قول اسم العميل') + '</div><div id="rpCustList" class="rp-list"></div></div>' +
         '<div class="rp-box rp-row">' + check('rpByItem', 'بالأصناف') + check('rpAccum', 'مجمعة') + check('rpByCat', 'بفئة التصنيف') + check('rpByCust', 'مجمع للعملاء') + '</div>',
       load: () => {
         const by = on('rpByCat') ? 'category' : on('rpByItem') ? (on('rpAccum') ? 'item_sum' : 'item') : on('rpByCust') ? 'customer' : 'ticket';
@@ -909,6 +912,7 @@
       if (st.key === 'rep-charts' && e.target.id === 'rpLine') { tip(null); draw1(); }
       if (e.target.name === 'rgShape') { graphTip(null); drawGraph(); }
       if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
+      if (e.target.id === 'rpCustKind') { st.customer = null; $q('#rpCust').value = ''; $q('#rpCustList').innerHTML = ''; $q('#rpCust').focus(); }   // نوع تاني: العميل يتختار من جديد
     });
     body.addEventListener('input', (e) => {
       if (!mine()) return;
@@ -918,11 +922,12 @@
       st.customer = null;
       const q = e.target.value.trim();
       if (q.length < 2) { $q('#rpCustList').innerHTML = ''; return; }
+      const ck = ($q('#rpCustKind') || {}).value, only = ck === 'credit' ? '&is_credit=eq.true' : ck === 'delivery' ? '&is_delivery=eq.true' : '';
       custTimer = setTimeout(() => {
-        ui.call('/v_customer_pick?select=id,name,phone&name=ilike.*' + encodeURIComponent(q.replace(/[*(),]/g, ' ')) + '*&order=name&limit=8').then((rows) => (rows.length ? rows : ui.call('/v_customer_pick?select=id,name,phone').then((all) => window.AgzaMedia.soundNames(q, all, (x) => x.name, 8)))).then((rows) => {
+        ui.call('/v_customer_pick?select=id,name,phone' + only + '&name=ilike.*' + encodeURIComponent(q.replace(/[*(),]/g, ' ')) + '*&order=name&limit=8').then((rows) => (rows.length ? rows : ui.call('/v_customer_pick?select=id,name,phone' + only).then((all) => window.AgzaMedia.soundNames(q, all, (x) => x.name, 8)))).then((rows) => {
           if (!mine() || val('rpCust') !== q) return;
           $q('#rpCustList').innerHTML = rows.map((x) => '<button type="button" data-cust="' + x.id + '" data-name="' + ui.esc(x.name) + '">' + ui.esc(x.name) + '</button>').join('') ||
-            '<p class="ag-muted">مفيش عميل بالاسم ده</p>';
+            '<p class="ag-muted">' + (ck === 'delivery' ? 'مفيش عميل توصيل بالاسم ده' : ck === 'credit' ? 'مفيش عميل آجل بالاسم ده' : 'مفيش عميل بالاسم ده') + '</p>';
         }).catch(() => { /* القايمة مش ضرورية */ });
       }, 250);
     });

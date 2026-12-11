@@ -39,8 +39,9 @@
     });
     return Array.from(map.values()).sort(byName);
   }
-  // r = { kind: sale|return، how: cash|credit، no، at، lines: [{id, name, price (قروش), packs, units, parts, unit, total (قروش), x}]، gross، disc، total،
-  //       paid، change، cust: {name, before, after}، seller، fee (الدمغة في الآجل) } · info = ph.receipt_info
+  // r = { kind: sale|return، how: cash|credit|delivery، no، at، lines: [{id, name, price (قروش), packs, units, parts, unit, total (قروش), x}]، gross، disc، total،
+  //       paid، change، cust: {name, before, after}، seller، fee (الدمغة في الآجل)، hd: {where, more, phones, boy} (التوصيل: المدفوع = المتوقع والباقى = الفكة) }
+  //       · info = ph.receipt_info. التوصيل عنوانه «مبيعات نقدية» (الكلمة «توصيل» مابتتطبعش للعميل)
   function copyHtml(r, info, copy) {
     const ret = r.kind === 'return', credit = r.how === 'credit', res = r.kind === 'reservation', part = !ret && r.how === 'partial';
     const lines = Array.isArray(info.lines) ? info.lines : [];
@@ -65,13 +66,16 @@
       (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') +
       '<p class="kind">' + title + '</p>' + (r.cust && r.cust.name ? '<p class="cust">' + esc(r.cust.name) + '</p>' : part && r.open_name ? '<p class="cust">' + esc(r.open_name) + '</p>' : '') +
       (r.cust && r.cust.sub ? '<p class="cust">الموظف: ' + esc(r.cust.sub) + '</p>' : '') +   // «رقم / اسم الموظف» (عميل تابع لشركة)
+      // «توصيل طلبات»: العنوان والتليفونات (الإيصال بيروح مع المندوب)
+      (r.hd ? (r.hd.where ? '<p class="cust">' + esc(r.hd.where) + '</p>' : '') + (r.hd.more ? '<p class="cust">' + esc(r.hd.more) + '</p>' : '') +
+        (r.hd.phones && r.hd.phones.length ? '<p class="cust" dir="ltr">' + esc(r.hd.phones.join(' · ')) + '</p>' : '') : '') +
       (res ? '<p class="no">رقم الحجز: <b dir="ltr">' + esc(r.no) + '</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(r.at)) + '</span></p>'
         : '<p class="id" dir="ltr"><span>Ticket ID: <b>' + esc(r.no) + '</b></span><span>Time: ' + esc(when(r.at)) + '</span></p>') +
       '<table class="items" dir="ltr"><thead><tr><th class="nm">Item Name</th><th>Price</th><th>Qnt</th><th>Total</th></tr></thead><tbody>' + rows + '</tbody>' +
       '<tfoot><tr><td colspan="3"></td><td>' + n2(r.gross) + '</td></tr></tfoot></table>' +
       // زي القالب: «عدد الاصناف / البائع / الكاشيير» على الشمال والقيمة جنبها، ومربع المبالغ على اليمين والقيمة في آخره
       '<table class="who" dir="ltr"><tr><th>عدد الاصناف</th><td>' + r.lines.length + '</td></tr><tr><th>البائع</th><td>' + esc(r.seller || '') + '</td></tr>' +
-        '<tr><th>الكاشيير</th><td>' + esc(info.cashier_name || '') + '</td></tr></table>' +
+        '<tr><th>الكاشيير</th><td>' + esc(info.cashier_name || '') + '</td></tr>' + (r.hd && r.hd.boy ? '<tr><th>المندوب</th><td>' + esc(r.hd.boy) + '</td></tr>' : '') + '</table>' +
       '<table class="box">' + box.map((b) => '<tr><td dir="ltr">' + b[1] + '</td><th>' + b[0] + '</th></tr>').join('') + '</table>' + acct +
       [lines[2], lines[3], lines[4]].map((t, i) => (t ? '<p class="l' + (i + 3) + '">' + esc(t) + '</p>' : '')).join('') +
       '</section>';
