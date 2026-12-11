@@ -289,7 +289,8 @@
   let catalog = null, catLoading = null, catFail = '';
   let buys = null, buysLoading = null; // «آخر شرا» (ar_item_buys): quiet when the table is not there yet
   let cancelRows = null, cancelMap = null, cancelLoading = null; // «الملغى» (ar_item_cancel_sets + ar_item_cancel_restored): quiet when the tables are not there yet
-  let subs = null, subsLoading = null, subsAt = 0, subsAsking = false; // «🔁 بدائل» (ar_store_generic): the owner and the staff the server lets read it; nobody else sees the box. subsAt = when this copy was last read
+  let subs = null, subsRows = null, subsLoading = null; // «🔁 بدائل» (ar_store_generic): the owner and the staff the server lets read it; nobody else sees the box. subsRows = the rows it was built from
+  let nameEdits = 0; // Arabic names fixed on the item sheet (a catalog read that started before one of them is dropped, see keepFresh)
   const subsOpen = new Set(); // the cards (in stock) whose «🔁 بدائل» he opened
   // the owner and the staff who may search read the cancelled lists; only the owner has «الملغى» and «ارجعه»
   const isOwner = () => !(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
@@ -301,7 +302,7 @@
     el.textContent = text || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
-  // a whole owner-only table, 1000 a page, 4 pages at a time (read once, kept until the page is closed)
+  // a whole owner-only table, 1000 a page, 4 pages at a time (kept on the phone; read again in the background after 30 minutes, see keepFresh)
   async function readCatalog() { return readAll('ar_store_items', ITEM_COLS, 'id'); }
   async function readAll(table, cols, orderBy) {
     // a stable order (every key column), so pages never skip or repeat a row
@@ -335,6 +336,28 @@
     }
     return reread();
   }
+  // a list read once and held in memory is read again in the background once the copy is older than FRESH_MS: the old one keeps showing meanwhile, the new one is swapped in
+  // only when it differs (no redraw of 30,000 items for nothing) and kept on the machine. rows() = what is held (null before it arrived), take(rows) = swap in and draw (it may
+  // throw to drop the answer), busy() = the first read is still going. ask() is an age compare. An empty answer over a list we hold is not taken (a lapsed login reads no rows)
+  const RETRY_MS = 5 * 60 * 1000; // a read that failed is tried again after this, not after another 30 minutes
+  const sameRow = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((x) => a[x] === b[x]); };
+  const sameRows = (a, b) => a.length === b.length && a.every((r, i) => sameRow(r, b[i]));
+  function keepFresh({ key, rows, take, read, busy }) {
+    let at = 0, asking = false;
+    const stamp = () => { at = Date.now(); };
+    const soon = () => { at = Date.now() - FRESH_MS + RETRY_MS; };
+    function ask() {
+      const cur = rows();
+      if (!cur || asking || busy() || !db() || Date.now() - at < FRESH_MS) return;
+      asking = true;
+      read().then((next) => {
+        if (!next.length && cur.length) throw new Error('empty');
+        if (!sameRows(cur, next)) { take(next); cache() && cache().set(key, { at: Date.now(), rows: next }); }
+        stamp();
+      }).catch(soon).finally(() => { asking = false; });
+    }
+    return { stamp, soon, ask };
+  }
   function keepCatalog() { if (catalog && cache()) cache().set('hs-catalog-v1', { at: Date.now(), rows: catalog }); }
   // the item that has exactly a PharmaFly name (owner 2026-11-21: the lists that carry only the NAME, like the shortages, show the item's photo too): nk(name) -> id; of two cards with the same name
   // the one that is not cancelled (parseCancel) wins, else the first. Rebuilt when the items or the cancelled lists arrive; the lists that looked ids up are told to draw again.
@@ -355,17 +378,22 @@
   }
   const idOf = (name) => (catIds && name ? catIds.m.get(catIds.key(name)) ?? null : null);
   function loadCatalog() {
-    if (catalog || catLoading || !db()) return;
-    catLoading = keptOrRead('hs-catalog-v1', readCatalog, (all) => { catalog = all; indexIds(); draw(); })
-      .then((all) => { catalog = all; catFail = ''; indexIds(); })
+    if (!db()) return;
+    if (catalog) return catF.ask();
+    if (catLoading) return;
+    catLoading = keptOrRead('hs-catalog-v1', readCatalog, (all) => { catalog = all; catF.stamp(); indexIds(); draw(); })
+      .then((all) => { catalog = all; catF.stamp(); catFail = ''; indexIds(); })
       .catch((e) => { catFail = 'أصناف السيستم ماتحمّلتش: ' + ((e && e.message) || e); })
       .finally(() => { catLoading = null; draw(); });
   }
+  const readBuys = () => readAll('ar_item_buys', 'item_id,supplier,last_date,discount_pct,bonus', 'item_id,supplier');
   function loadBuys() {
-    if (buys || buysLoading || !db()) return;
-    buysLoading = keptOrRead('hs-buys-v1', () => readAll('ar_item_buys', 'item_id,supplier,last_date,discount_pct,bonus', 'item_id,supplier'), (all) => { buys = all; draw(); })
-      .then((all) => { buys = all; })
-      .catch(() => { buys = []; }) // not there yet (before its migration) or not readable: the cards just have no «آخر شرا»
+    if (!db()) return;
+    if (buys) return buysF.ask();
+    if (buysLoading) return;
+    buysLoading = keptOrRead('hs-buys-v1', readBuys, (all) => { buys = all; buysF.stamp(); draw(); })
+      .then((all) => { buys = all; buysF.stamp(); })
+      .catch(() => { buys = []; buysF.soon(); }) // not there yet (before its migration) or not readable: the cards just have no «آخر شرا»
       .finally(() => { buysLoading = null; draw(); });
   }
   // the laptop's cancelled lists (3 short rows of text) + the ids the owner put back: one small read, kept on the phone like the other lists
@@ -396,33 +424,28 @@
   const readSubs = () => readAll('ar_store_generic', 'item_id,gkey,confident,ingredients,form', 'item_id');
   // «البيع المؤقت» (ar/tempsale.js, its «🔁 بدائل» on a bill line) and the computer's cashier (ar/desk-pos.js, its side column) draw again when the list arrives
   const subsTold = () => { try { root.dispatchEvent(new Event('asker-subs')); } catch (e) {} };
-  const setSubs = (rows) => { subs = buildSubs(rows); subsAt = Date.now(); };
-  const SUBS_RETRY_MS = 5 * 60 * 1000; // a read that failed is tried again after this, not after another 30 minutes
+  const setSubs = (rows) => { subsRows = rows; subs = buildSubs(rows); subsF.stamp(); };
   function loadSubs() {
     if (!db()) return;
-    if (subs) return refreshSubs();
+    if (subs) return subsF.ask();
     if (subsLoading) return;
     subsLoading = keptOrRead('hs-subs-v1', readSubs, (all) => { setSubs(all); draw(); subsTold(); })
       .then(setSubs)
-      .catch(() => { setSubs([]); subsAt = Date.now() - FRESH_MS + SUBS_RETRY_MS; })
+      .catch(() => { setSubs([]); subsF.soon(); })
       .finally(() => { subsLoading = null; draw(); subsTold(); });
   }
-  // «أجزا على الكمبيوتر» is one window left open for days (owner 2026-12-11: new ingredient lines never reached it): once the copy in memory is older than 30 minutes
-  // it is read again in the background (the old list keeps showing meanwhile), swapped in, kept on the machine, and what shows it is drawn again. Asked from
-  // loadSubs (the search, the cashier's line, Alt+B) and when the window comes back to the front; a cheap age check, so it may be asked often
-  function refreshSubs() {
-    if (!subs || subsLoading || subsAsking || !db() || Date.now() - subsAt < FRESH_MS) return;
-    subsAsking = true;
-    readSubs().then((rows) => {
-      // nothing at all over a list we hold = the server did not really answer (a lapsed login reads no rows): keep the old list, ask again soon
-      if (!rows.length && subs.byItem.size) throw new Error('empty');
-      cache() && cache().set('hs-subs-v1', { at: Date.now(), rows });
-      setSubs(rows); draw(); subsTold();
-    }).catch(() => { subsAt = Date.now() - FRESH_MS + SUBS_RETRY_MS; })
-      .finally(() => { subsAsking = false; });
-  }
-  root.addEventListener && root.addEventListener('focus', refreshSubs);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSubs(); });
+  // ---------- the lists a window left open for days (owner 2026-12-11: «أجزا على الكمبيوتر» never saw the ingredient lines uploaded after it opened) ----------
+  // the items, the last purchases and the ingredients are read again in the background once the copy in memory is older than 30 minutes (keepFresh, above). Asked by the
+  // loaders (every search, the cashier's line, Alt+B) and when the window comes back to the front; an age compare, so it may be asked as often as you like
+  const catF = keepFresh({ key: 'hs-catalog-v1', rows: () => catalog, busy: () => !!catLoading,
+    // a name fixed on the item sheet while this read was on its way: the answer may still hold the old name, so it is dropped (asked again in 5 minutes)
+    read: () => { const n = nameEdits; return readCatalog().then((r) => { if (nameEdits !== n) throw new Error('a name was fixed meanwhile'); return r; }); },
+    take: (r) => { catalog = r; indexIds(); draw(); } });
+  const buysF = keepFresh({ key: 'hs-buys-v1', rows: () => buys, busy: () => !!buysLoading, read: readBuys, take: (r) => { buys = r; draw(); } });
+  const subsF = keepFresh({ key: 'hs-subs-v1', rows: () => subsRows, busy: () => !!subsLoading, read: readSubs, take: (r) => { setSubs(r); draw(); subsTold(); } });
+  const askFresh = () => { catF.ask(); buysF.ask(); subsF.ask(); };
+  root.addEventListener && root.addEventListener('focus', askFresh);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) askFresh(); });
   // «الملغى» is the owner's button (staff never see it)
   function showScopeChip() { const b = document.querySelector('#hsScope [data-scope="cancelled"]'); if (b) b.classList.toggle('hidden', !isOwner()); }
   function loadLines() {
@@ -436,6 +459,7 @@
   root.addEventListener && root.addEventListener('asker-item-name', (e) => {
     const d = e.detail || {};
     if (d.id == null) return;
+    nameEdits++;
     const it = index && index.items.find((x) => String(x.id) === String(d.id));
     if (it) { it.ar = d.ar || ''; it._h = [fz().fold(it.ar), fz().fold(it.en)]; it._s = fz().arabize ? fz().fold(fz().arabize(it.en)) : ''; }
     const c = catalog && catalog.find((r) => String(r.id) === String(d.id));
