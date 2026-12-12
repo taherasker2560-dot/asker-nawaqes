@@ -942,7 +942,7 @@ function fakeBooks(){
     await pg6.waitForFunction(()=>document.querySelectorAll('#itRows tr').length===3);
     assert.match(await pg6.textContent('#itStat'),/الصنف: DEMOFLU 20 TAB · كود 201 · سعر البيع 30\.00/);
     await pg6.keyboard.press('ArrowDown');await pg6.keyboard.press('ArrowDown');
-    assert.match(await pg6.textContent('#itStat'),/الصنف: DEMOSYRUP 100ML · كود 203 · سعر البيع 10\.00/);
+    assert.match(await pg6.textContent('#itStat'),/الصنف: DEMOSYRUP 100ML · كود 203 · سعر البيع \d+\.\d\d · الموجود \d/);   // سعره بيتغير في جزء قبله لما الملف يشتغل كله
     await pg6.keyboard.press('ArrowUp');await pg6.keyboard.press('ArrowUp');
     if(shots){await pg6.screenshot({path:path.join(shots,'agza-items-pick-1366.png')});await pg6.setViewportSize({width:412,height:860});
       await pg6.screenshot({path:path.join(shots,'agza-items-pick-412.png')});await pg6.setViewportSize({width:1366,height:768});}
