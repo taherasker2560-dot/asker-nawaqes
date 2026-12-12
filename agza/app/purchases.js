@@ -187,7 +187,9 @@
         '<span>المجموع الكلى <b dir="ltr" data-v="all">0.00</b></span></div>') +
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
-      '<div class="sa-keys">' + (back ? '' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
+      // «حصر البحث عن صنف فى المخزن المختار فقط» في المرتجع زي فارما فلاي (متعلّم من الأول)، و«المطلوبة من هذا المورد» في الفاتورة
+      '<div class="sa-keys">' + (back ? '<button type="button" data-key="inloc" class="pu-po" role="checkbox" aria-checked="true"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
+        '<span>حصر البحث عن صنف فى المخزن المختار فقط</span></button>' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
         '<span>البحث عن الأصناف المطلوبة من هذا المورد فقط</span><small id="puPoN" dir="ltr"></small></button>') + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
         k('U', 'U', 'جرد الصنف') + k('edit', 'Home', 'تعديل') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') +
         (back ? '' : k('opt', 'Alt+O', 'Options')) + '</div>' +
@@ -246,11 +248,22 @@
   }
   const poOn = () => { const d = draft(); return kind === 'buy' && !!d.sup && po.sup === d.sup.id && po.rows.length > 0 && !d.poOff; };
   function poMark() {
+    const il = $q('[data-key="inloc"]');
+    if (il) il.setAttribute('aria-checked', String(inLocOn()));
     const b = $q('[data-key="po"]');
     if (!b) return;
     const d = draft();
     b.setAttribute('aria-checked', String(poOn()));
     $q('#puPoN').textContent = d.sup && po.sup === d.sup.id ? '(' + po.rows.length + ')' : '';
+  }
+  // المرتجع: البحث بالاسم بيجيب الأصناف اللي عليها رصيد في المخزن المختار بس (والموجود فيه هو)، إلا لو العلامة اتشالت (لكل اشعار)
+  const inLocOn = () => kind === 'back' && !draft().allLocs;
+  function toggleInLoc() {
+    if (kind !== 'back') return false;
+    const d = draft();
+    d.allLocs = !d.allLocs; keep(); poMark();
+    flash(d.allLocs ? 'البحث في كل الأصناف: الصنف اللي مالوش رصيد في ' + locName() + ' مايرجعش منه' : 'البحث في الأصناف اللي عليها رصيد في ' + locName() + ' بس');
+    return true;
   }
   // F2 أو دوسة على المربع: يعلّم / يشيل العلامة (لكل فاتورة)
   function togglePo() {
@@ -491,7 +504,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { po: togglePo, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countItem, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers(''),
+      const f = { po: togglePo, inloc: toggleInLoc, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countItem, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers(''),
         opt: openOptions,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
@@ -887,21 +900,42 @@
     return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
       .then((rows) => M.soundItems(ui, q, COLS, rows));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
+  async function locFind(q, mid) {
+    const d = draft(), ts = words(q).slice(0, 6);
+    if (!ts.length || !d.loc) return [];
+    const have = new Map(), add = (st) => (st || []).forEach((r) => have.set(r.item_id, (have.get(r.item_id) || 0) + Number(r.qty_units)));
+    const at = '/v_stock?select=item_id,qty_units&location_id=eq.' + d.loc + '&qty_units=gt.0';
+    const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
+    add(await ui.call(at + '&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&limit=3000'));
+    let rows;
+    if (have.size) {
+      rows = (await ui.call('/v_item_list?select=' + COLS + '&active=eq.true&id=in.(' + Array.from(have.keys()).slice(0, 300).join(',') + ')&order=name_en.asc&limit=101')) || [];
+    } else {   // مفيش بالحروف: بالنطق (الكلام العربي) من كل الأصناف، والموجود منها في المخزن
+      const all = (await fetchNames(q, mid)) || [];
+      if (all.length) add(await ui.call(at + '&item_id=in.(' + all.slice(0, 101).map((r) => r.id).join(',') + ')'));
+      rows = all.filter((r) => have.has(r.id));
+      rows.bySound = all.bySound;
+    }
+    rows.forEach((r) => { r.onhand_units = have.get(r.id) || 0; });
+    rows.inLoc = true;
+    return rows;
+  }
   function openSearch(text, auto) {
     let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
     const p = popup('search', 'بحث عن صنف',
       '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puQ', 'قول اسم الصنف') +
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
-      (kind === 'buy' ? '<button type="button" class="it-btn it-soft sa-byp sa-po" aria-pressed="false">المطلوبة من المورد [F2]</button>' : '') + '</div>' +
+      (kind === 'buy' ? '<button type="button" class="it-btn it-soft sa-byp sa-po" aria-pressed="false">المطلوبة من المورد [F2]</button>' :
+        '<button type="button" class="it-btn it-soft sa-byp sa-inloc" aria-pressed="false">المخزن المختار فقط [F2]</button>') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-    const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), poB = p.q('.sa-po');
-    const poShow = () => { if (poB) { poB.setAttribute('aria-pressed', String(poOn())); poB.classList.toggle('on', poOn()); } };
+    const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), poB = p.q('.sa-po'), locB = p.q('.sa-inloc');
+    const poShow = () => { if (poB) { poB.setAttribute('aria-pressed', String(poOn())); poB.classList.toggle('on', poOn()); } if (locB) { locB.setAttribute('aria-pressed', String(inLocOn())); locB.classList.toggle('on', inLocOn()); } };
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const draw = () => {
       const q = input.value.trim();
       count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>' +
-        (list.fromPo ? ' · من الأصناف المطلوبة من المورد' : list.notPo ? ' · مش في المطلوب من المورد: من كل الأصناف' : '');
+        (list.fromPo ? ' · من الأصناف المطلوبة من المورد' : list.notPo ? ' · مش في المطلوب من المورد: من كل الأصناف' : list.inLoc ? (list.length ? ' · الموجود في ' + esc(locName()) : ' · مفيش منه رصيد في ' + esc(locName()) + ': F2 يدوّر في كل الأصناف') : '');
       body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
         '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
         '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
@@ -916,7 +950,7 @@
       loading = true;
       count.textContent = 'بدوّر…';
       const usePo = poOn();
-      (usePo ? Promise.resolve(poFind(q, mid)) : fetchNames(q, mid)).then((rows) => {
+      (usePo ? Promise.resolve(poFind(q, mid)) : inLocOn() ? locFind(q, mid) : fetchNames(q, mid)).then((rows) => {
         if (!usePo) return rows;
         if (rows.length) { rows.fromPo = true; return rows; }
         return fetchNames(q, mid).then((all) => { all = all || []; all.notPo = true; return all; });   // مش في المطلوب من المورد: كل الأصناف
@@ -935,11 +969,14 @@
     midB.onclick = toggle;
     const togglePoHere = () => { if (togglePo()) { poShow(); moved = false; run(); } input.focus(); };
     if (poB) { poB.onclick = togglePoHere; poShow(); }
+    const toggleLocHere = () => { if (toggleInLoc()) { poShow(); moved = false; run(); } input.focus(); };
+    if (locB) { locB.onclick = toggleLocHere; poShow(); }
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
       if (c === 'F3') { toggle(); return true; }
       if (c === 'F2' && poB) { togglePoHere(); return true; }
+      if (c === 'F2' && locB) { toggleLocHere(); return true; }
       if (c !== 'Enter') return false;
       const q = ascii(input.value).trim();
       if (/^\d+$/.test(q)) { close(p); addCode(q); return true; }
@@ -1398,7 +1435,7 @@
   function openKeys() {
     const rows = [['Enter', 'الصنف بالكود أو الباركود أو الاسم، وفي السطر الخانة اللي بعدها'], ['+', 'نفس الصنف اللي فات'], ['−', 'إشعار: السطر يرجع للمورد على نفس الفاتورة'],
       ['Delete', 'حذف سطر'], ['I', 'سعر الصنف وبيانات الصنف'], ['U', 'جرد الصنف'], ['Home', 'تعديل السطر المختار (أو دبل كليك)'], ['↑ ↓', 'اختيار سطر'],
-      ['F2', 'البحث عن الأصناف المطلوبة من هذا المورد فقط'], ['F3', 'بحث عن فاتورة محفوظة'], ['Esc', 'انهاء: حفظ / عدم الحفظ / رجوع'], ['Shift+X', 'إلغاء الفاتورة'],
+      ['F2', kind === 'back' ? 'حصر البحث عن صنف فى المخزن المختار فقط' : 'البحث عن الأصناف المطلوبة من هذا المورد فقط'], ['F3', 'بحث عن فاتورة محفوظة'], ['Esc', 'انهاء: حفظ / عدم الحفظ / رجوع'], ['Shift+X', 'إلغاء الفاتورة'],
       ['Alt+O', 'Options'], ['Ctrl+P', 'طباعة الفاتورة المفتوحة من «بحث»'], ['عنوان العمود', '«أجزاء» و«ضريبة» و«خصم إضافي» و«رقم التشغيلة» و«بونص»: دوسة = المؤشر يقف عنده']];
     const p = popup('keys', 'اختصارات', '<div class="sa-list pu-keys"><table><tbody>' +
       rows.map((r) => '<tr><td dir="ltr"><kbd>' + esc(r[0]) + '</kbd></td><td>' + esc(r[1]) + '</td></tr>').join('') + '</tbody></table></div>' +
@@ -1739,7 +1776,8 @@
       return;
     }
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
-    if (c === 'F2' && kind === 'buy') { stop(); togglePo(); return; }   // «البحث عن الأصناف المطلوبة من هذا المورد فقط»
+    if (c === 'F2' && kind === 'buy') { stop(); togglePo(); return; }
+    if (c === 'F2' && kind === 'back') { stop(); toggleInLoc(); return; }   // «حصر البحث عن صنف فى المخزن المختار فقط»   // «البحث عن الأصناف المطلوبة من هذا المورد فقط»
     if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
     if (empty) {
       const act = {

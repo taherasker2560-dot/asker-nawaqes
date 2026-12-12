@@ -63,6 +63,12 @@ function fakeBooks(){
     // كارت الصنف («بيانات الصنف» من شباك I)
     if(p==='/items'){const it=item((sp.get('id')||'').replace('eq.',''));return json(200,it?[{id:it.id,name_en:it.name_en,name_ar:it.name_ar,public_price:it.price,pack_parts:it.pack_parts,active:true,track_stock:true}]:[])}
     if(p==='/categories'||p==='/item_barcodes'||p==='/item_contents'||p==='/main_categories')return json(200,[]);
+    // الرصيد في مخزن (ph.v_stock): «حصر البحث عن صنف فى المخزن المختار فقط» في المرتجع
+    if(p==='/v_stock'){const loc=Number((sp.get('location_id')||'').replace('eq.','')),and=sp.get('and')||'',ids=(sp.get('item_id')||'').match(/^in\.\((.*)\)$/);
+      const ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()})),rows=[];
+      db.items.forEach(i=>{if(ids&&!ids[1].split(',').map(Number).includes(i.id))return;if(!ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))))return;
+        (i.batches[loc]||[]).forEach(b=>{if(b.qty>0)rows.push({item_id:i.id,qty_units:b.qty})})});
+      return json(200,rows)}
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const ids=(sp.get('id')||'').match(/^in\.\((.*)\)$/);
@@ -456,6 +462,28 @@ function fakeBooks(){
     await pop('loc');assert.equal(await page.textContent('.sa-pop[data-name="loc"] tbody tr.on td:nth-child(2)'),await page.textContent('#puLoc'));
     if(shots){await page.screenshot({path:path.join(shots,'preturns-store-1366.png')})}
     await page.keyboard.press('Enter');await focusIs('#puCode');
+    // «حصر البحث عن صنف فى المخزن المختار فقط» زي فارما فلاي: متعلّم من الأول، والبحث بيجيب اللي عليه رصيد في المخزن بس، والموجود هو اللي فيه
+    assert.equal(await page.getAttribute('[data-key="inloc"]','aria-checked'),'true');
+    await page.keyboard.press('Enter');await pop('search');
+    assert.equal(await page.getAttribute('.sa-pop[data-name="search"] .sa-inloc','aria-pressed'),'true');
+    await page.keyboard.type('demo');
+    await page.waitForFunction(()=>/الموجود في Main - الرئيسي/.test(document.querySelector('.sa-count').textContent));
+    assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr',t=>t.map(r=>r.children[0].textContent+'|'+r.children[3].textContent)),['201|5'],'15 جزء في المخزن = 5 علب');
+    await page.fill('#puQ','demos');
+    await page.waitForFunction(()=>/مفيش منه رصيد في Main - الرئيسي: F2 يدوّر في كل الأصناف/.test(document.querySelector('.sa-count').textContent));
+    // F2 جوه البحث: كل الأصناف (3)، وF2 تاني يرجّع العلامة
+    await page.fill('#puQ','demo');await page.keyboard.press('F2');
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===3);
+    assert.doesNotMatch(await page.textContent('.sa-count'),/الموجود في/);assert.equal(await page.getAttribute('[data-key="inloc"]','aria-checked'),'false');
+    if(shots){await page.screenshot({path:path.join(shots,'preturns-search-all-1366.png')})}
+    await page.keyboard.press('F2');await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===1);
+    await page.keyboard.press('Escape');await noPop();
+    assert.equal(await page.getAttribute('[data-key="inloc"]','aria-checked'),'true');
+    // F2 على الشاشة بيشيل العلامة ويرجّعها
+    await page.focus('#puCode');await page.keyboard.press('F2');assert.equal(await page.getAttribute('[data-key="inloc"]','aria-checked'),'false');
+    await msgHas(/البحث في كل الأصناف/);await page.keyboard.press('F2');assert.equal(await page.getAttribute('[data-key="inloc"]','aria-checked'),'true');
+    // بالاسم وEnter: نتيجة واحدة في المخزن بتنزل على طول
+    await page.focus('#puCode');await type('demo');await pop('exp');await page.keyboard.press('Escape');await noPop();await focusIs('#puCode');
     await type('203');await msgHas(/مفيش رصيد من DEMOSYRUP 100ML في Main - الرئيسي/);
     await type('201');await pop('exp');
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="exp"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['03/2027','01/2028']);
