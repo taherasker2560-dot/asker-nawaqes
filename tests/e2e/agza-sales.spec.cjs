@@ -295,6 +295,9 @@ function fakeBooks(){
     await pop('price');await page.keyboard.type('12.5');await page.keyboard.press('Enter');await noPop();
     assert.match(await page.textContent('.sa-info'),/مفيش رصيد: هيتباع من غير رصيد/);
     await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.500','12.500']);
+    // «المساحات صغيرة برضه» (2026-12-12): سطر الصنف سطر واحد واطي زي فارما فلاي (العربي جنب الإنجليزي)، فالجدول بيشيل ضعف الأصناف
+    const tall=await page.$$eval('.sa-rows tr',t=>t.map(x=>Math.round(x.getBoundingClientRect().height)));
+    assert.ok(tall.every(h=>h<=30),'سطر الصنف عالي: '+tall.join(','));
 
     // / : مبيعات غير مكودة على «أصناف متنوعة» (الكود 1)
     await page.keyboard.press('NumpadDivide');await pop('uncoded');

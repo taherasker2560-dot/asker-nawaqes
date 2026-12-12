@@ -200,6 +200,9 @@ function fakeBooks(){
     await type('5/2028');await nRows(1);await focusIs('#puCode');
     let r=await rows();
     assert.deepEqual([r[0].n,r[0].code,r[0].qty,r[0].price,r[0].d1,r[0].cost,r[0].x,r[0].total],['1','201','2','30.00','25','22.500','05/2028','45.00']);
+    // «المساحات صغيرة برضه» (2026-12-12): سطر واحد واطي زي فارما فلاي، واسم الصنف واخد عرض (الخانات قد أرقامها)
+    const tall=await page.$eval('.sa-rows tr',x=>Math.round(x.getBoundingClientRect().height)),nameW=await page.$eval('.pu-grid thead th:nth-child(3)',x=>Math.round(x.getBoundingClientRect().width));
+    assert.ok(tall<=30,'سطر المشتريات عالي: '+tall);assert.ok(nameW>=250,'عمود اسم الصنف ضيق: '+nameW);
     assert.equal(await page.textContent('.sa-total strong'),'45.00');
     assert.match(await page.textContent('.sa-sub'),/القيمة البيعية 60\.00 · نسبة الربح 25\.00%/);
 
