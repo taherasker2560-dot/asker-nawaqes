@@ -371,6 +371,11 @@ function fakeBooks(){
 
     if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'agza-sales-1366.png')})}
 
+    // «فتح درج النقدية» (اعدادات فلاى، للجهاز ده) زي فارما فلاي بعد الحفظ: النقدي بيفتح الدرج، والآجل من غير مقدم لأ
+    const drawerOpens=[];let drawerDown=false;
+    await page.route('http://127.0.0.1:8092/drawer/**',r=>{if(drawerDown)return r.abort();drawerOpens.push(JSON.parse(r.request().postData()||'null'));
+      r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'});});
+    await page.evaluate(()=>localStorage.setItem('agza.device.drawer',JSON.stringify({on:true,port:'printer',printer:'POS-80'})));
     // C نقدي: المدفوع جاهز بالإجمالي ومتعلّم، 50 ← الباقي 11؛ Enter يحفظ، والفاتورة اللي اتبعتت = حساب الدفتر
     await page.keyboard.press('KeyC');await pop('cash');
     assert.equal(await page.inputValue('[data-paid]'),'39.00');
@@ -385,6 +390,8 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-cash-1366.png')});
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
+    for(let i=0;i<50&&!drawerOpens.length;i++)await page.waitForTimeout(100);
+    assert.deepEqual(drawerOpens,[{port:'printer',printer:'POS-80'}],'الدرج اتفتح بعد البيعة النقدية');
     await nRows(0);assert.equal(await total(),'0.00');
     const s1=db.sales[0];
     assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12,vat:0},{item_id:202,packs:1,units:0,price:12.5,vat:0},{item_id:1,packs:1,units:0,price:7.5,no_stock:true,vat:0}]);
@@ -443,6 +450,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-2.*آجل 10\.00/);
     assert.equal(db.sales.length,2);assert.equal(db.sales[1].customer_id,7);assert.equal(db.sales[1].override_limit,true);assert.deepEqual(db.sales[1].payments,[]);
+    await page.waitForTimeout(400);assert.equal(drawerOpens.length,1,'الآجل من غير مقدم مابيفتحش الدرج');
     // الآجل مش متعلّم «اطبع بعد الحفظ»: الإيصال اللي موجود لسه بتاع S-1. «خيارات ← طباعة آخر عملية بيع» بتسأل وبتطبع S-2 بالمديونية
     assert.match(await receipt(),/Ticket ID: S-1/);
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
@@ -482,9 +490,10 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-rows tr:nth-child(2) .sa-sn'),/من غير رقم متسلسل \(N\)/);
     await page.keyboard.press('KeyN');await pop('serial');await page.keyboard.type('ZX-NEW-9');await page.keyboard.press('Enter');await noPop();
     assert.equal(await page.textContent('.sa-rows tr:nth-child(2) .sa-sn'),'S/N ZX-NEW-9');
-    const ns=db.sales.length;
+    const ns=db.sales.length;drawerDown=true;   // برنامج الدرج مش شغال: البيعة محفوظة، والشاشة بتقول رسالة فارما فلاي
     await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-/);
+    await msgHas(/اتحفظت: فاتورة رقم S-\d+.* · يوجد مشكلة فى فتح درج النقدية: برنامج الدرج مش شغال على الجهاز ده/);drawerDown=false;
     for(let i=0;i<50&&!db.snSales.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(db.snSales,[{sale_id:ns+1,serials:[{item_id:206,serial:'ZX-SN-2'},{item_id:206,serial:'ZX-NEW-9'}]}],'الأرقام اتسجلت بعد الحفظ');
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');const t=f&&f.contentDocument.body.innerText.replace(/\s+/g,' ');return t&&/S\/N ZX-SN-2/.test(t)&&/S\/N ZX-NEW-9/.test(t)&&/الضمان: DEMO: ضمان سنة/.test(t)});

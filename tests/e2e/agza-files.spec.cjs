@@ -359,6 +359,11 @@ function fakeBooks(){
     // ---------------- اعدادات فلاى: الصفحات، والحفظ للمالك
     // «رجّعها تظهر»: رسالة اتقفلت قبل كده بـ«عدم اظهار هذه الرسالة مرة اخرى» على الجهاز ده
     await page.evaluate(()=>localStorage.setItem('agza.noask.taher.sale.print-last','y'));
+    // «فتح درج النقدية» (OpenCashDrawer / CashDrawerPort): البرنامج الصغير على الجهاز (drawer.ps1) بيرد بالمنافذ والطابعات، و«تجربة فتح الدرج» بتبعت له
+    const drawerHits=[];let drawerFail=false;
+    await page.route('http://127.0.0.1:8092/drawer/**',r=>{const u=new URL(r.request().url()),b=r.request().postData();drawerHits.push([u.pathname,b?JSON.parse(b):null]);
+      const body=u.pathname==='/drawer/ports'?{ok:true,com:['COM1','COM6'],printers:['POS-80','Office'],default:'Office'}:drawerFail?{ok:false,error:'POS-80: The printer name is invalid'}:{ok:true};
+      r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(body)});});
     await menu('اعدادات فلاى');
     await page.waitForSelector('.fl-settings [data-f="pharmacy_name"]');
     assert.deepEqual(await page.$$eval('.fl-stabs button',b=>b.map(x=>x.textContent)),['خيارات التشغيل','بيانات المنشأة','تابع بيانات المنشأة','خيارات النسخ الاحتياطية','خيارات الطباعة','خيارات اللغة'],'قايمة على الجنب بترتيب فارما فلاي');
@@ -386,6 +391,21 @@ function fakeBooks(){
     assert.equal(await page.getAttribute('[data-line="0"]','placeholder'),'صيدلية تجربة','السطر 1 فاضي = اسم المنشأة المحفوظ');
     await page.check('[data-c="receipt_after_cash"]');await page.fill('[data-f="receipt_copies"]','2');
     await page.selectOption('[data-f="receipt_order"]','abc_grouped');await page.fill('[data-line="2"]','شكرا لزيارتكم');
+    // درج النقدية (الجهاز ده): مقفول من الأول، والمنافذ والطابعات من الجهاز نفسه
+    assert.equal(await page.isChecked('[data-dev="drawer"]'),false,'الدرج مقفول من الأول');
+    await page.waitForFunction(()=>/برنامج الدرج شغال/.test(document.querySelector('[data-dstate]').textContent));
+    assert.equal(await page.textContent('[data-dstate]'),'برنامج الدرج شغال على الجهاز ده · منافذ COM الموجودة: COM1، COM6');
+    assert.deepEqual(await page.$$eval('[data-dev="dport"] option',o=>o.map(x=>x.value)),['printer','com1','com2','com3','com4','lpt1','com6'],'منافذ فارما فلاي + COM6 اللي على الجهاز');
+    assert.deepEqual(await page.$$eval('[data-dev="dprinter"] option',o=>o.map(x=>x.textContent)),['الطابعة الافتراضية للجهاز (Office)','POS-80','Office']);
+    await page.check('[data-dev="drawer"]');await page.selectOption('[data-dev="dprinter"]','POS-80');
+    await page.$eval('[data-dev="drawer"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-drawer-1366.png');
+    await page.click('[data-act="dtest"]');await msg('الإشارة وصلت للدرج');
+    assert.deepEqual(drawerHits.filter(h=>h[0]==='/drawer/open').pop()[1],{port:'printer',printer:'POS-80'});
+    drawerFail=true;await page.click('[data-act="dtest"]');await msg('يوجد مشكلة فى فتح درج النقدية: POS-80: The printer name is invalid');drawerFail=false;
+    await page.selectOption('[data-dev="dport"]','com6');assert.equal(await page.isHidden('[data-dprinter]'),true,'الطابعة بتستخبى مع المنفذ');
+    await page.click('[data-act="dtest"]');await msg('الإشارة وصلت للدرج');
+    assert.deepEqual(drawerHits.filter(h=>h[0]==='/drawer/open').pop()[1],{port:'com6',printer:'POS-80'});
+    assert.equal(await page.evaluate(()=>localStorage.getItem('agza.device.drawer')),null,'لسه ماتحفظش (بيتحفظ مع «حفظ و خروج»)');
     await shot('agza-settings-print-1366.png');
     // «خيارات التشغيل»: أقصى نسبة خصم (MaximumDiscount في فارما فلاي)؛ فوق 100% بيترفض بجملة فارما فلاي
     await page.click('[data-st="run"]');
@@ -436,6 +456,7 @@ function fakeBooks(){
     assert.equal(sv.password_min,6,'أقل عدد حروف اتبعت 6 (أرقام عربي)');
     assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
+    assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.drawer'))),{on:true,port:'com6',printer:'POS-80'},'الدرج اتحفظ للجهاز ده');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
     // وشريط تحت زي الشاشة الرئيسية في فارما فلاي: آخر نسخة، و«جاري عمل نسخة احتياطية…» وهي شغالة

@@ -526,6 +526,8 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .sa-once input { width: 16px; height: 16px; accent-color: var(--accent); }
 .fl-noask { align-items: center; gap: 12px; margin-top: 8px; }
 .fl-noask p { margin: 0; }
+/* «منفذ الدرج» مش «طابعة الإيصالات»: خانة الطابعة بتستخبى (.sa-f بيحط display فوق hidden) */
+.fl-settings [data-dprinter][hidden] { display: none; }
 .sa-tip { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 .sa-line { display: flex; align-items: center; gap: 8px; }
 .sa-line label { font-weight: 700; color: var(--muted); }

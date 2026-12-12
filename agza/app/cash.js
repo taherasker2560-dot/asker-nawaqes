@@ -492,8 +492,11 @@
           st.busy = false;
           if (kindNow() !== 'cash-handover') return;
           st.uuid = uuid();
-          flash('اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
-            (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : ''));
+          const done = 'اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
+            (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : '');
+          flash(done);
+          // «فتح درج النقدية» بعد الجرد زي فارما فلاي (اعدادات فلاى، للجهاز ده): الفلوس بتطلع من الدرج للخزنة
+          if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok && kindNow() === 'cash-handover') flash(done + ' · ' + d.error, true); });
           counted.value = '';
           load();
           counted.focus();

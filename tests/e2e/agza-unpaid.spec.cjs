@@ -211,9 +211,16 @@ function fakeBooks(){
     await page.waitForFunction(s=>/المدفوع أقل من قيمة المبيعات/.test(document.querySelector(s+' .sa-err').textContent),cc);
     await page.fill(cc+' [data-amt]','50');assert.equal(await page.textContent(cc+' [data-rest]'),'26.00','الباقى للعميل');
     if(shots){await page.setViewportSize({width:412,height:900});await page.screenshot({path:path.join(shots,'agza-unpaid-cashier-412.png')});await page.setViewportSize({width:1366,height:768});}
+    // «فتح درج النقدية» (اعدادات فلاى، للجهاز ده): الكاشير بيستلم = الدرج بيتفتح
+    const drawerOpens=[];
+    await page.route('http://127.0.0.1:8092/drawer/**',r=>{drawerOpens.push(JSON.parse(r.request().postData()||'null'));
+      r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'});});
+    await page.evaluate(()=>localStorage.setItem('agza.device.drawer',JSON.stringify({on:true,port:'lpt1',printer:''})));
     await page.keyboard.press('Enter');
     await upMsg(page,/اتسجل: استلام 24\.00 · فاتورة S-2031-000001 · اتسددت · الباقى للعميل 26\.00/);
     assert.equal(db.collects.at(-1).amount,'24.00','الكاشير بيستلم قيمة البيعة بس');
+    for(let i=0;i<50&&!drawerOpens.length;i++)await page.waitForTimeout(100);
+    assert.deepEqual(drawerOpens,[{port:'lpt1',printer:''}],'الدرج اتفتح مع استلام الكاشير');
     // البون اتقفل: إيصال البيعة بأصنافها اتطبع عند الكاشير
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/DEMOTAB10/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))&&/S-2031-000001/.test(f.contentDocument.body.textContent)});
     // نفس البون تاني: «تم التحصيل لهذا البون من قبل»

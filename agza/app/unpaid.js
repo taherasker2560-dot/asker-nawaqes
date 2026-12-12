@@ -157,8 +157,11 @@
         st.busy = false;
         close(p);
         const change = cash ? v - left : 0;
-        say((r.repeat ? 'الاستلام ده اتسجل قبل كده: ' : 'اتسجل: ') + 'استلام ' + money(r.amount) + ' · فاتورة ' + r.no +
-          (Number(r.left) > 0 ? ' · الباقى ' + money(r.left) : ' · اتسددت') + (change > 0 ? ' · الباقى للعميل ' + money(change / 100) : ''), 'ag-ok');
+        const done = (r.repeat ? 'الاستلام ده اتسجل قبل كده: ' : 'اتسجل: ') + 'استلام ' + money(r.amount) + ' · فاتورة ' + r.no +
+          (Number(r.left) > 0 ? ' · الباقى ' + money(r.left) : ' · اتسددت') + (change > 0 ? ' · الباقى للعميل ' + money(change / 100) : '');
+        say(done, 'ag-ok');
+        // «فتح درج النقدية» (اعدادات فلاى، للجهاز ده): الفلوس اللي اتاستلمت داخلة الدرج
+        if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok) say(done + ' · ' + d.error, 'ag-err'); });
         return load(row.id).then(() => {
           if (cash) return info().then((i) => { if (i.after_cash !== false) printSale(row.id, i); });   // البون اتقفل: الإيصال بأصنافه عند الكاشير
           ask('تطبع إيصال الاستلام؟', () => info().then((i) => window.AgzaReceipt && window.AgzaReceipt.printCollect(Object.assign({ at: new Date().toISOString(),
