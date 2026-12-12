@@ -60,9 +60,9 @@ function fakeBooks(){
     // «اختار العملية المراد طباعتها»: المحفوظ، الأحدث الأول، والورقة بسطورها
     if(p==='/rpc/transfer_list'){const q=body.p_q||'';return json(200,db.saves.map((s,i)=>({id:i+1,no:'TR-'+(i+1),at:'2026-12-09T10:0'+i+':00Z',from:'S'+s.from,to:'S'+s.to,lines:s.lines.length,note:s.note})).filter(x=>!q||x.no.includes(q)||(x.note||'').includes(q)).reverse())}
     if(p==='/rpc/transfer_view'){const s=db.saves[body.p_id-1];return json(200,{id:body.p_id,no:'TR-'+body.p_id,at:'2026-12-09T10:00:00Z',from:s.from,to:s.to,from_name:null,to_name:null,note:s.note,
-      lines:s.lines.map(l=>({item_id:l.item_id,name:'DEMO '+l.item_id,price:10,parts:1,expiry:l.expiry,units:l.units,memo:l.memo}))})}    if(p==='/rpc/save_transfer'){
+      lines:s.lines.map(l=>({item_id:l.item_id,name:'DEMO '+l.item_id,price:10,parts:1,expiry:l.expiry,units:l.units,memo:l.memo,drop:!!l.drop}))})}    if(p==='/rpc/save_transfer'){
       if(body.p.from===body.p.to)return json(400,{message:'المخزن المنقول منه هو نفسه المنقول اليه'});
-      db.saves.push(body.p);return json(200,{no:'TR-'+db.saves.length,lines:body.p.lines.length,repeat:false});
+      db.saves.push(body.p);return json(200,{no:'TR-'+db.saves.length,lines:body.p.lines.length,repeat:false,dropped:body.p.lines.filter(l=>l.drop).length});
     }
     // «حقيبة اللواصق» (labels.js)
     if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[{id:1,name:'zebra2',default:true,page_w:4.1,page_h:2.8,label_w:3.8,label_h:1.25,cols:1,rows:2,left_margin:0.2,top_margin:0,h_gap:0,v_gap:0,elements:[{type:0,x:0.1,y:0.05,size:7},{type:5,x:2.7,y:0.9,size:7},{type:1,x:0.5,y:0.4,size:12,align:1}]}],bag:db.bag});
@@ -164,6 +164,7 @@ function fakeBooks(){
     await page.fill('.aj-in','202');await page.keyboard.press('Enter');await type('qty','2');
     await page.waitForSelector('.tr-grid tr[data-i="2"]');
     assert.deepEqual(await lines(),[['201','05/2027','5','1',''],['201','10/2026','1','1',''],['202','من غير تاريخ','2','','']]);
+    assert.equal(await page.$('.tr-grid th.tr-drop'),null,'تحويل لمخزن عادي: مفيش عمود «النواقص»');
 
     // M = ملاحظة على السطر المختار، وDel يمسحه
     await step('code');await page.keyboard.press('KeyM');await pop('memo');
@@ -225,13 +226,28 @@ function fakeBooks(){
     await page.fill('[data-d]','2027-01-01');await page.keyboard.press('Enter');await noPop();
     await msg('#trMsg',/صلاحيته قبل 2027-01-01: اتحمّل 1 سطر/);
     assert.deepEqual(db.calls.find(c=>c[0]==='exp'),['exp',{p_from:1,p_before:'2027-01-01'}]);
+    // المنقول اليه مخزن الهالك (المالك): السطر نازل «يتشال» من تقرير النواقص، وR تلغي ودوسة تانية ترجّع (فارما فلاي RemoveFromReorder)
+    const dropCells=()=>page.$$eval('.tr-grid tr[data-i]',t=>t.map(r=>(r.children[8]||{}).textContent));
+    assert.equal(await page.textContent('.tr-grid th.tr-drop'),'النواقص');
+    assert.deepEqual(await dropCells(),['يتشال']);
+    assert.match(await page.textContent('.tr-notes'),/الغاء حذف الصنف من تقرير النواقص - R/);
+    await shot('agza-transfer-drop-1366');
+    await step('code');await page.keyboard.press('KeyR');
+    await msg('#trMsg',/«EXAMPLOL 500 20TAB» مش هيتشال من تقرير النواقص/);
+    assert.deepEqual(await dropCells(),['']);
+    await page.keyboard.press('KeyR');await msg('#trMsg',/هيتشال من تقرير النواقص بعد الحفظ/);
+    assert.deepEqual(await dropCells(),['يتشال']);
     await step('code');await page.keyboard.press('Escape');await pop('ask');
-    assert.match(await page.textContent('.sa-qtext'),/حفظ هذا التحويل؟/);
+    assert.match(await page.textContent('.sa-qtext'),/^حفظ هذا التحويل؟ — وصنف واحد هيتشال من تقرير النواقص \(R على السطر تلغي\)$/);
     await page.keyboard.press('Enter');
-    await msg('#trMsg',/اتحفظ التحويل TR-2 \(1 سطر\)/);
+    await msg('#trMsg',/اتحفظ التحويل TR-2 \(1 سطر\)، واتشال من تقرير النواقص صنف واحد \(بيرجع بإيدك لو اتطلب\)/);
     await lbAsk(/حقيبة اللواصق/);await page.keyboard.press('KeyN');await lbGone();   // «لا» والحقيبة فاضية: مفيش شباك
     assert.equal(db.bagAdds.length,1);
-    assert.deepEqual({...db.saves[1],client_uuid:0},{client_uuid:0,from:1,to:2,note:'',lines:[{item_id:201,expiry:'2026-10',units:3,memo:''}]});
+    assert.deepEqual({...db.saves[1],client_uuid:0},{client_uuid:0,from:1,to:2,note:'',lines:[{item_id:201,expiry:'2026-10',units:3,memo:'',drop:true}]});
+    // ورقة التحويل المحفوظ فيها عمود «النواقص»: «اتشال»
+    await page.click('[data-act="print"]');await page.waitForSelector('.sa-pop[data-name="prn"] tbody tr');
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>window.__printed===2);
+    assert.deepEqual(await page.$$eval('.tr-sheet tr',t=>t.map(r=>r.lastElementChild.textContent)),['النواقص','اتشال']);
     assert.notEqual(db.saves[1].client_uuid,s1.client_uuid);
 
     // «خروج» ← «لا» ← «الغاء المدخلات؟» ← «نعم» = اتلغى من غير حفظ
@@ -411,7 +427,7 @@ function fakeBooks(){
     assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP',p_store:1}]);
     assert.deepEqual((await grid()).map(r=>r.slice(6,8)),[['',''],['0','2'],['','']]);
     await page.click('[data-act="print"]');
-    assert.equal(await page.evaluate(()=>window.__printed),2);
+    assert.equal(await page.evaluate(()=>window.__printed),3);
     assert.equal(await page.$$eval('.cn-sheet tbody tr',t=>t.length),3);
     // «تقرير جرد المخزون» زي قالب فارما فلاي: اسم المنشأة، و«كود | اسم الصنف | العد الفعلى | سعر البيع | الكمية»، و«----:----» للي ماتعدّش
     assert.equal(await page.textContent('.cn-sheet h1'),'صيدلية تجربة');
@@ -433,6 +449,20 @@ function fakeBooks(){
     const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'phar','test-pass-3');
     await p2.keyboard.press('Shift+F12');await p2.waitForSelector('.tr');
+    // الصيدلي يحوّل للهالك بس مايشيلش من النواقص: مفيش علامة ولا عمود، وR بتقول للمالك بس
+    {const h=helpers(p2);
+      assert.doesNotMatch(await p2.textContent('.tr-notes'),/تقرير النواقص/);
+      await p2.click('[data-act="new"]');await h.pop('store');await p2.keyboard.press('Enter');
+      await p2.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+      await p2.keyboard.press('Enter');await h.step('code');
+      assert.equal(await p2.textContent('[data-s="to"]'),'مخزن الهالك');
+      await p2.keyboard.type('202');await p2.keyboard.press('Enter');await h.step('qty');await p2.keyboard.type('1');await p2.keyboard.press('Enter');
+      await p2.waitForSelector('.tr-grid tr[data-i="0"]');
+      assert.equal(await p2.$('.tr-grid th.tr-drop'),null);
+      await h.step('code');await p2.keyboard.press('KeyR');await h.msg('#trMsg',/^شيل صنف من النواقص للمالك بس$/);
+      await p2.keyboard.press('Escape');await h.pop('ask');assert.equal(await p2.textContent('.sa-qtext'),'حفظ هذا التحويل؟');
+      await p2.keyboard.press('KeyN');await p2.waitForFunction(()=>/الغاء المدخلات/.test((document.querySelector('.sa-qtext')||{}).textContent||''));
+      await p2.keyboard.press('KeyY');await h.msg('#trMsg',/اتلغى/)}
     await p2.keyboard.press('Control+KeyU');await p2.waitForSelector('.ag-soon-h');
     assert.match(await p2.textContent('.ag-soon-h'),/الشاشة دي للمالك والمدير$/);
     assert.match(await p2.textContent('.ag-soon p:last-child'),/إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل»/);

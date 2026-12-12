@@ -1418,6 +1418,10 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .tr-opts { margin-inline-start: auto; }
 .tr-grid { max-height: max(220px, calc(100vh - 470px)); height: max(220px, calc(100vh - 470px)); }
 .tr-grid th.tr-m { width: 160px; }
+/* «النواقص» (RemoveFromReorder): يتشال من تقرير النواقص مع الحفظ، وR تلغي */
+.tr-grid th.tr-drop { width: 70px; }
+.tr-drop-on { color: var(--accent-ink); font-weight: 600; }
+.tr-grid tr.on .tr-drop-on { color: inherit; }
 .tr-grid td:nth-child(8) { font-size: 12px; color: var(--muted); text-align: left; }
 .tr-notes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 16px; margin-top: 8px; }
 .tr-notes .sa-f { flex: 1 1 320px; margin-top: 0; }
