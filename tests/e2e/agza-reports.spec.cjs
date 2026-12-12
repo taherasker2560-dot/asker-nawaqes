@@ -57,8 +57,8 @@ function fakeBooks(){
       packs:2,units:1,bonus:1,price:30,unit_cost:20,total:50,sale_value:90,profit:44.44,balance_packs:4,balance_units:2,expiry:'2031-02-28'}]});
     if(kind==='purchases'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,rows:[{code:5,name:'DEMO TAB',packs:2,units:1,bonus:1,total:50,sale_value:90,profit:44.44,
       balance_packs:4,balance_units:0,invoices:1}]});
-    // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه
-    if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[Object.assign({},rows.stock[0],{cost:150})]});
+    // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه، وصنف سليم
+    if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[rows.stock[0],Object.assign({},rows.stock[0],{code:6,name:'DEMO LOSS',cost:150})]});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
     // أرباح المبيعات «بالأصناف» زي فارما فلاي: بند الفاتورة في السطر
     if(kind==='profit'&&q.by==='item')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{no:101,kind:'مبيعات',type:'آجلة',customer:'عميل تجربة',day:'2031-01-15',code:5,name:'DEMO TAB',
@@ -266,8 +266,20 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-win-bar b'),'تقرير المخزون');assert.equal(await page.isDisabled('[data-act="show"]'),false);
     // «نعم» (Enter) = النتيجة
     await page.click('[data-act="show"]');await page.waitForSelector('.rp-ask .sa-qtext');await page.keyboard.press('Enter');
-    await count('Showing 1 out of 1');
+    await count('Showing 2 out of 2');
     assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة بالخصم الاساسى - /);
+    await act('back');await page.waitForSelector('input[name="rpHow"]');
+    // «اعرضهم» (أجزا): الأصناف اللي تكلفتها أعلى من سعر بيعها بس، في نفس شاشة النتيجة؛ الشمال من «نعم» = اعرضهم، وS كمان
+    await page.click('[data-act="show"]');await page.waitForSelector('.rp-ask [data-ask="list"]');
+    assert.match(await page.textContent('.rp-ask [data-ask="list"]'),/^اعرضهم \(1\)/);
+    if(process.env.AGZA_SHOTS){await page.screenshot({path:path.join(process.env.AGZA_SHOTS,'reports-stock-ask-1366.png')})}
+    await page.keyboard.press('ArrowLeft');assert.equal(await page.evaluate(()=>document.activeElement.dataset.ask),'list');
+    await page.keyboard.press('Enter');await count('Showing 1 out of 1');
+    assert.deepEqual((await col(1)),['DEMO LOSS']);
+    assert.match(await page.textContent('.rg-sub'),/ - الأصناف اللي سعر تكلفتها أعلى من سعر بيعها$/);
+    if(process.env.AGZA_SHOTS){await page.screenshot({path:path.join(process.env.AGZA_SHOTS,'reports-stock-loss-1366.png')})}
+    await act('back');await page.waitForSelector('input[name="rpHow"]');
+    await page.click('[data-act="show"]');await page.waitForSelector('.rp-ask');await page.keyboard.press('KeyS');await count('Showing 1 out of 1');
     await act('back');await page.waitForSelector('input[name="rpHow"]');
     await page.check('input[name="rpHow"][value="invoices"]');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
@@ -472,6 +484,13 @@ function fakeBooks(){
     const first=await p3.locator('.rg-table th[data-col="0"]').boundingBox();
     assert.ok(first.x>=0&&first.x+first.width<=412,'أول عمود باين من غير سحب');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-grid-412.png'),fullPage:true});
+    await p3.click('.rg [data-g="back"]');await p3.click('[data-act="exit"]');
+    // تحذير تقرير المخزون بزراره التلاتة جوه الشاشة
+    await p3.keyboard.press('F7');await p3.check('input[name="rpHow"][value="card"]');await p3.click('[data-act="show"]');await p3.waitForSelector('.rp-ask [data-ask="list"]');
+    assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412&&[...document.querySelectorAll('.rp-ask [data-ask]')].every(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=412})),'زراير التحذير جوه الشاشة');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stock-ask-412.png'),fullPage:true});
+    await p3.click('.rp-ask [data-ask="list"]');await p3.waitForSelector('.rg-table tbody tr');
+    if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-stock-loss-412.png'),fullPage:true});
     await p3.click('.rg [data-g="back"]');await p3.click('[data-act="exit"]');
     await p3.click('.ag-menu-btn >> text=تقارير');await p3.click('.ag-item >> text=تقرير حركة المخزون فى فترة');await p3.waitForSelector('#rpToT');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'حركة المخزون فى فترة: الاختيارات من غير سحب');
