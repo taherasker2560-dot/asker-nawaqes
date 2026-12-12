@@ -543,7 +543,9 @@ where i."vendor_id" > 0
 
 -- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat؛ «رقم التشغيلة» (PatchNumber)، ph.import_purchase_extras
 -- الكمية علب + «أجزاء» بالظبط (الدفتر بيشيل 6 أرقام بعد العلامة من 202612109800)
-insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no)
+-- «Returned» = رقم فاتورة المرتجع «~» اللي رجّعت السطر للمورد: ph.import_return_links بيربط المرتجع بفاتورته (202612122700)
+insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no,
+                                  returned_legacy)
 select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p."ID"), p."item_id",
        case when p."expirydate" is not null then p."item_id" || ':' || to_char(p."expirydate", 'YYYY-MM-DD') end,
        abs(p."packs" + p."units"::numeric / coalesce(pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
@@ -554,7 +556,8 @@ select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p.
            * (p."packs" + p."units"::numeric / coalesce(pt.parts, 1)))::numeric, 2),
        p."expirydate"::date,
        case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end,
-       nullif(btrim(p."PatchNumber"), '')
+       nullif(btrim(p."PatchNumber"), ''),
+       case when coalesce(p."Returned", 0) > 0 then p."Returned"::text end
 from pf_raw."PurchaseItems" p
 join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"

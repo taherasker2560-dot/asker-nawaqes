@@ -9,6 +9,11 @@ create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
+select tst.eq(ph.import_return_links()::text, '{"linked": 1, "returns": 1}', 'المرتجع للمورد اتربط بفاتورته من علامة فارما فلاي على السطر (Returned)');
+select tst.eq((select i.legacy_no from ph.purchase_returns r join ph.purchase_invoices i on i.id = r.purchase_id where r.legacy_no = '503'), '502',
+              'المرتجع 503 على الفاتورة 502');
+select tst.eq(ph.import_return_links()::text, '{"linked": 1, "returns": 1}', 'الربط مرتين مابيغيّرش');
+select tst.fails($$update ph.purchase_returns set total = 1 where legacy_no = '503'$$, 'اترحّل', 'وبعد الربط المرتجع لسه مقفول');
 select tst.eq(ph.import_customer_discounts()::text, '{"skipped": 1, "with_discount": 1}', 'خصم العملاء: C1 بنسبته، وC3 (120%) اتساب');
 select tst.eq((select string_agg(legacy_id || ':' || discount_pct, ' ' order by legacy_id) from ph.customers), 'C1:7.50 C2:0.00 C3:0.00', 'نسبة الخصم على كارت العميل');
 select tst.eq(ph.import_cash_customers()::text, '{"cash": 1, "with_city": 1, "cash_active": 1}', 'العملاء النقدي: C2 عميل نقدي ومدينته');

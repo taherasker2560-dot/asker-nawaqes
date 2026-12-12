@@ -58,7 +58,9 @@ function fakeBooks(){
     if(kind==='purchases'&&q.by==='item_sum')return json(200,{from:q.from,to:q.to,rows:[{code:5,name:'DEMO TAB',packs:2,units:1,bonus:1,total:50,sale_value:90,profit:44.44,
       balance_packs:4,balance_units:0,invoices:1}]});
     // «بالخصم الأساسى» في التجربة: صنف تكلفته أعلى من سعر بيعه، وصنف سليم
-    if(kind==='stock'&&q.p_method==='card')return json(200,{rows:[rows.stock[0],Object.assign({},rows.stock[0],{code:6,name:'DEMO LOSS',cost:150})]});
+    if(kind==='stock'&&q.p_method==='card')return json(200,{store:'الرئيسى',rows:[rows.stock[0],Object.assign({},rows.stock[0],{code:6,name:'DEMO LOSS',cost:150})]});
+    // F7 = المخزن الافتراضى بس (2026-12-12): الدفتر بيرجّع اسمه
+    if(kind==='stock')return json(200,{store:'الرئيسى',rows:rows.stock});
     if(kind==='unsold')return json(200,{days:q.p_days,rows:rows.unsold});
     // أرباح المبيعات «بالأصناف» زي فارما فلاي: بند الفاتورة في السطر
     if(kind==='profit'&&q.by==='item')return json(200,{from:q.from,to:q.to,discount:3.5,rows:[{no:101,kind:'مبيعات',type:'آجلة',customer:'عميل تجربة',day:'2031-01-15',code:5,name:'DEMO TAB',
@@ -256,6 +258,7 @@ function fakeBooks(){
     await page.keyboard.press('F7');
     // ترتيب اختيارات فارما فلاي: «اخر فواتير» الأول
     assert.deepEqual(await page.$$eval('input[name="rpHow"]',l=>l.map(x=>x.value)),['invoices','card','average']);
+    assert.equal(await page.textContent('#rpStore'),'المخزن الافتراضى','F7 من القايمة على المخزن الافتراضى بس');
     // صنف تكلفته أعلى من سعر بيعه: سؤال فارما فلاي قبل النتيجة؛ «لا» = الشاشة زي ما هي
     await page.check('input[name="rpHow"][value="card"]');await page.click('[data-act="show"]');
     await page.waitForSelector('.rp-ask .sa-qtext');
@@ -282,8 +285,9 @@ function fakeBooks(){
     await page.click('[data-act="show"]');await page.waitForSelector('.rp-ask');await page.keyboard.press('KeyS');await count('Showing 1 out of 1');
     await act('back');await page.waitForSelector('input[name="rpHow"]');
     await page.check('input[name="rpHow"][value="invoices"]');await page.click('[data-act="show"]');await count('Showing 1 out of 1');
-    assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices'}]);
-    assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة حسب اخر فواتير للمشتريات - \d{2}\/\d{2}\/\d{4}$/,'عنوان فارما فلاي');
+    // F7 من القايمة = المخزن الافتراضى (p_store فاضي)، والعنوان بيقول المخزن
+    assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices',p_store:null}]);
+    assert.match(await page.textContent('.rg-sub'),/^تقرير المخزون بالمنشأة حسب اخر فواتير للمشتريات - \d{2}\/\d{2}\/\d{4} - المخزن: الرئيسى$/,'عنوان فارما فلاي + المخزن');
     assert.deepEqual(await heads(),['ID','اسم الصنف','سعر البيع','العبوات','الأجزاء','المورد الأساسى','التصنيف','القيمة سعر البيع','القيمة سعر تكلفة','الربح المتوقع','نسبة المكسب %','اخر مورد','المخزن']);
     assert.deepEqual([(await col(4))[0],(await col(9))[0],(await col(10))[0],(await col(11))[0],(await col(12))[0]],['2','50.00','35.71','مخزن تجربة','الرئيسى']);
     if(process.env.AGZA_SHOTS){await page.screenshot({path:path.join(process.env.AGZA_SHOTS,'reports-stock-1366.png')})}

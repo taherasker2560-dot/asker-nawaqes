@@ -1142,6 +1142,13 @@ select tst.eq((select concat_ws(' / ', v.location_id = (select w from mv_t),
                   where l.invoice_id = v.id and sb.location_id = (select w from mv_t)))
                from ph.purchase_invoices v where v.id = current_setting('tst.pst')::bigint),
               't / 3.00', 'فاتورة شرا على «مخزن انتظار تجربة»: الفاتورة والرصيد هناك');
+-- «تقرير المخزون» (F7) = المخزن الافتراضى بس زي فارما فلاي (202612122600)، والمخزن التاني لما يتفتح من «بيانات المخازن»
+select tst.eq((select concat_ws(' / ', z.r ->> 'store', (select count(*) from jsonb_array_elements(z.r -> 'rows') x where (x ->> 'code')::bigint in (700, 702)))
+               from (select ph.report_stock('invoices') as r) z), 'الرئيسي / 0', 'F7 من غير مخزن: الافتراضى بس، وأصناف مخزن الانتظار مش فيه');
+select tst.eq((select concat_ws(' / ', z.r ->> 'store', x ->> 'packs', x ->> 'store')
+               from (select ph.report_stock('invoices', (select w from mv_t)) as r) z, jsonb_array_elements(z.r -> 'rows') x where (x ->> 'code')::bigint = 702),
+              'مخزن انتظار تجربة / 3 / مخزن انتظار تجربة', 'F7 من «بيانات المخازن»: أصناف المخزن ده لوحده');
+select tst.fails($$select ph.report_stock('card', 32000)$$, 'مش موجود', 'F7: مخزن مش موجود');
 select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000078',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-STORE2', 'location_id', 32000,
   'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 1))))$$, 'اختار المخزن', 'مخزن مش موجود مرفوض');
@@ -5629,5 +5636,28 @@ select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '15400000-0000
   'lines', jsonb_build_array(jsonb_build_object('item_id', 7542, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 3, 'drop', true)))) ->> 'dropped')::int, 0,
   'نفس الحفظ تاني مابيشيلش حاجة');
 select tst.eq((select reorder_general from ph.items where id = 7542), true, 'والصنف فضل مكانه');
+reset role;
+rollback;
+-- الدفعة 155: «تقرير المخزون» «حسب اخر فواتير» و«حسب المتوسط»: السطر اللي رجع للمورد (مرتجع مربوط بالفاتورة) مش شرا (قانون التكلفة)
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (7551, 'DEMO BACK TAB', 1, 10, false), (7552, 'DEMO BACK GEL', 1, 20, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- الفاتورة الأقدم: 5 علب × 10 بخصم 20 = 40 (8 للعلبة)
+select ph.save_purchase(jsonb_build_object('client_uuid', '15500000-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-BACK-1', 'net_total', 40,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7551, 'packs', 5, 'disc', 20))));
+-- الأحدث: علبتين من غير خصم (10 للعلبة) رجعوا للمورد على نفس الفاتورة («−»)، وعلبة جل عادية
+select ph.save_purchase(jsonb_build_object('client_uuid', '15500000-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-BACK-2', 'net_total', 40,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7552, 'packs', 1),
+                             jsonb_build_object('item_id', 7551, 'packs', 2, 'returned', true))));
+-- قبل كده: «حسب اخر فواتير» = 2 × 10 + 3 × 8 = 44، و«حسب المتوسط» = (40 + 20) ÷ 7 × 5 = 42.86
+select tst.eq((select string_agg(m || '=' || (x ->> 'packs') || ':' || (x ->> 'cost'), ' | ' order by m)
+               from unnest(array['average', 'invoices']) m, jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 7551),
+              'average=5:40.00 | invoices=5:40.00', 'تقرير المخزون: العلبتين اللي رجعوا للمورد مش شرا (5 × 8)');
+select tst.eq((select string_agg(m || '=' || (x ->> 'cost'), ' | ' order by m)
+               from unnest(array['average', 'invoices']) m, jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 7552),
+              'average=20.00 | invoices=20.00', 'والسطر اللي مارجعش من نفس الفاتورة بيتحسب عادي');
 reset role;
 rollback;

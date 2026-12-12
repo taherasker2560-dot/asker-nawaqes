@@ -64,6 +64,9 @@ function fakeBooks(){
     if(p==='/rpc/store_default'){db.calls.push(['sdef',body]);db.stores.forEach(s=>{s.default=s.id===body.p_id});return json(200,stores())}
     if(p==='/rpc/store_expired'){db.calls.push(['sexp',body]);db.stores.find(s=>s.id===body.p_id).expired=body.p_on;return json(200,stores())}
     if(p==='/rpc/store_value')return json(200,[{no:1,name:'المخزن الرئيسي',expired:false,items:2,sales:150,cost:90.5},{no:2,name:'مخزن الهالك',expired:true,items:1,sales:50,cost:30}]);
+    // «تقرير المخزون» (F7): المخزن الافتراضى، أو المخزن المبعوت (من «بيانات المخازن»)
+    if(p==='/rpc/report_stock'){db.calls.push(['stock',body]);const s=body.p_store==null?db.stores.find(x=>x.default):db.stores.find(x=>x.id===body.p_store);
+      return json(200,{method:body.p_method,store_id:s.id,store:s.name,rows:[{code:5,name:'DEMO TAB',price:30,packs:2,units:0,value:60,cost:40,profit:20,margin:33.33,store:s.name}]})}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -212,9 +215,17 @@ function fakeBooks(){
     assert.equal(await page.locator('.ag-win').count(),1,'Esc قفل الشباك الصغير بس');
     // زي فارما فلاي: «تقرير قيمة المخزون» بيوصل لشاشة «تقرير المخزون» بالأصناف (3 أسس، طباعة، اكسل)
     await page.click('[data-act="value"]');await page.waitForSelector('.st-value tfoot th');
+    // على المخزن المختار في القايمة بس (طلبه 2026-12-12: المخازن التانية بتتفتح من المخازن نفسها، وF7 لوحده = الافتراضى)
+    const pick=await page.evaluate(()=>{const t=document.querySelector('.st-list tr.on td');return t.firstChild.textContent.trim()});
+    assert.equal(await page.textContent('.sa-pop [data-items] span'),pick,'الزرار باسم المخزن المختار');
     await page.click('.sa-pop [data-items]');await page.waitForSelector('input[name="rpHow"]');
     assert.equal(await page.isChecked('input[name="rpHow"][value="invoices"]'),true);
     assert.equal(await page.locator('.ag-win').count(),1);assert.match(await page.textContent('.ag-win'),/تقرير المخزون/);
+    assert.equal(await page.textContent('#rpStore'),pick,'التقرير مكتوب فيه المخزن');
+    await page.click('[data-act="show"]');await page.waitForFunction(()=>/المخزن: /.test((document.querySelector('.rg-sub')||{}).textContent||''));
+    const pickId=db.stores.find(s=>s.name===pick).id;
+    assert.deepEqual(db.calls.at(-1),['stock',{p_method:'invoices',p_store:pickId}]);
+    assert.match(await page.textContent('.rg-sub'),new RegExp(' - المخزن: '+pick+'$'));
     await ctx.close();
 
     // ---------------- الكاشير: يشوف ومايعدلش ومفيش تكلفة

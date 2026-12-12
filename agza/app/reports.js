@@ -182,8 +182,8 @@
     },
     'rep-stock': {
       title: 'تقرير المخزون', who: MANAGERS,
-      // ترتيب فارما فلاي: «اخر فواتير» الأول
-      form: () => '<div class="rp-box">' +
+      // ترتيب فارما فلاي: «اخر فواتير» الأول. المخزن الافتراضى بس زي فارما فلاي (طلبه 2026-12-12)، والمخزن التاني من «بيانات المخازن»
+      form: () => '<p class="rp-lead">المخزن: <b dir="auto" id="rpStore">' + ui.esc((st.arg && st.arg.store && st.arg.store.name) || 'المخزن الافتراضى') + '</b></p><div class="rp-box">' +
         radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') +
         radio('rpHow', 'card', 'المخزون بالخصم الأساسى', false, 'تكلفة كل صلاحية زى ما هى مسجلة') +
         radio('rpHow', 'average', 'المخزون حسب متوسط سعر التكلفة', false, 'متوسط سعر التكلفة من فواتير المشتريات') + '</div>',
@@ -194,8 +194,9 @@
         const m = $q('input[name="rpHow"]:checked').value;
         // عنوان فارما فلاي: «تقرير المخزون بالمنشأة <الطريقة> - <التاريخ>»
         const how = { card: 'بالخصم الاساسى', average: 'حسب متوسط سعر التكلفة', invoices: 'حسب اخر فواتير للمشتريات' }[m];
-        return ui.call('/rpc/report_stock', { method: 'POST', body: { p_method: m } }).then((r) => ({
-          sub: 'تقرير المخزون بالمنشأة ' + how + ' - ' + dmy(today()), rows: r.rows, cols: STOCK_F7_COLS }));
+        const store = st.arg && st.arg.store;
+        return ui.call('/rpc/report_stock', { method: 'POST', body: { p_method: m, p_store: store ? store.id : null } }).then((r) => ({
+          sub: 'تقرير المخزون بالمنشأة ' + how + ' - ' + dmy(today()) + (r.store ? ' - المخزن: ' + r.store : ''), rows: r.rows, cols: STOCK_F7_COLS }));
       }
     },
     'rep-unsold': {
@@ -1057,7 +1058,7 @@
   function open(key) {
     return (u, arg) => {
       ui = u;
-      st = { key: key, seq: 0, opts: null, grid: null, customer: null };
+      st = { key: key, seq: 0, opts: null, grid: null, customer: null, arg: arg || null };
       const r = REPORTS[key], role = (u.session && u.session.role) || '';
       if (!r.who.test(role)) {
         u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">التقرير ده ' + (r.who === MANAGERS ? 'للمالك والمدير' : 'للمالك والمدير والصيدلى') + '</p><p>دورك (' + u.esc(role) + ') مايفتحوش.</p></div>', 'report-denied');
