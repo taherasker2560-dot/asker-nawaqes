@@ -5616,7 +5616,7 @@ select set_config('tst.tr154', ph.save_transfer(jsonb_build_object('client_uuid'
     jsonb_build_object('item_id', 7543, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 3, 'drop', true))))::text, false);
 select tst.eq((current_setting('tst.tr154')::jsonb ->> 'dropped')::int, 1, 'المالك: اتشال صنف واحد (اللي كان في النواقص، مرة واحدة حتى لو في سطرين)');
 select tst.eq((select string_agg(concat_ws(':', id, reorder_visible, reorder_general, coalesce(reorder_note, '-')), ' | ' order by id) from ph.items where id in (7541, 7542, 7543)),
-  '7541:false:false:- | 7542:false:true:- | 7543:false:false:-', 'المعلّم اتشال من النواقص وملاحظة الطلب اتمسحت؛ اللي R لغت علامته فضل في النواقص العامة');
+  '7541:f:f:- | 7542:f:t:- | 7543:f:f:-', 'المعلّم اتشال من النواقص وملاحظة الطلب اتمسحت؛ اللي R لغت علامته فضل في النواقص العامة');
 select tst.eq((select string_agg((x ->> 'drop'), ',' order by n)
                from jsonb_array_elements(ph.transfer_view((select id from ph.transfers where client_uuid = '15400000-0000-0000-0000-000000000001')) -> 'lines') with ordinality y (x, n)),
   'true,true,false,true', 'ورقة التحويل بتقول مين اتشال من النواقص');
