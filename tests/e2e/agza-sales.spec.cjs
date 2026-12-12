@@ -298,6 +298,8 @@ function fakeBooks(){
     // «المساحات صغيرة برضه» (2026-12-12): سطر الصنف سطر واحد واطي زي فارما فلاي (العربي جنب الإنجليزي)، فالجدول بيشيل ضعف الأصناف
     const tall=await page.$$eval('.sa-rows tr',t=>t.map(x=>Math.round(x.getBoundingClientRect().height)));
     assert.ok(tall.every(h=>h<=30),'سطر الصنف عالي: '+tall.join(','));
+    // «مفيش اسم عربي جنب الاسم الانجليزي اصلا»: السطر بالإنجليزي بس زي فارما فلاي
+    assert.equal(await page.$$eval('.sa-rows td.sa-name small:not([class])',s=>s.filter(x=>x.offsetParent).length),0,'اسم عربي ظاهر في السطر');
 
     // / : مبيعات غير مكودة على «أصناف متنوعة» (الكود 1)
     await page.keyboard.press('NumpadDivide');await pop('uncoded');

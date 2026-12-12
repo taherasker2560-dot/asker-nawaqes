@@ -1948,12 +1948,14 @@ html:has(#agTabs:not(.hidden)) { --tabs-h: 40px; }
   .ag-win .sa.pu .pu-vat { margin-top: 3px; }
   /* «المساحات صغيرة برضه فى الاتنين» (طلبه 2026-12-12 بعد #719): طول الجدول بقى قد جدول فارما فلاي بالبكسل، بس سطر الصنف كان ضعف سطره
      (الاسم الإنجليزي والعربي فوق بعض وصورة 36)، فالجدول كان بيشيل نص اللي بيشيله فارما فلاي. السطر دلوقتي سطر واحد واطي زي فارما فلاي:
-     العربي جنب الإنجليزي، الصورة صغيرة، وخانة الكتابة أوطى. اسم طويل في المشتريات (العمود ضيق) بس اللي بينزل سطر تاني. */
+     الاسم الإنجليزي بس، الصورة صغيرة، وخانة الكتابة أوطى. اسم طويل أوي في المشتريات بس اللي بينزل سطر تاني. */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid th { padding: 5px 6px; line-height: 1.25; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td { padding: 2px 6px; line-height: 20px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { float: none; width: 20px; height: 20px; margin-inline-end: 6px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph img { border-radius: 4px; }
-  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name small { display: inline; margin-left: 12px; }   /* الخانة شمال ليمين والعربي يمين لشمال: المسافة بالشمال */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name small { display: inline; margin-left: 12px; }   /* الرقم المتسلسل وعلامة الإشعار جنب الاسم */
+  /* «مفيش اسم عربي جنب الاسم الانجليزي اصلا» (2026-12-12): السطر بالاسم الإنجليزي بس زي فارما فلاي؛ العربي (لو موجود) في المربع اللي تحت */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name small:not([class]) { display: none; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { padding: 1px 8px; border-radius: 8px; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .vo-mic { width: 24px; height: 24px; font-size: 12px; }
   .ag-win .sa.pu .sa-grid .pu-in { padding: 0 4px; border-radius: 6px; }
