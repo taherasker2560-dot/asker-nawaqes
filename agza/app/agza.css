@@ -1907,6 +1907,46 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.p
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body > .sa > .sa-grid {
     flex: 1 1 0; min-height: 120px; max-height: none; overflow-y: auto; }   /* السكرول بيظهر لما الأصناف تعدّي الجدول، زي فارما فلاي */
 }
+/* «مساحة الأصناف قد فارما فلاي» (طلبه 2026-12-12: «المساحة … اللي بنكتب فيه الاصناف، انت مصغرهم كده خالص … خلي لي حجمهم هنا نفس
+   الحجم بتاع فارما فلاي، وادمج بقى الحاجات من فوق ومن تحت»): جدول البيع في فارما فلاي حوالي 58% من الشباك والمشتريات حوالي 45%، وهنا
+   كانوا 42% و37%. اللي فوق الجدول وتحته بقى أصغر (عنوان الشباك، الهوامش، سطر + − * /، الزراير، الإجمالي)، والجدول بياخد الباقي.
+   والشاشات المتصغّرة تحت (agTabs) كانت بتغطي آخر الشباك (سطر الاختصارات): دلوقتي الشباك بيقصر قدها. الموبايل زي ما هو. */
+html:has(#agTabs:not(.hidden)) { --tabs-h: 40px; }
+@media (min-width: 900px) and (min-height: 560px) {
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
+    height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px)); }
+  #windows.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows.ag-multi > .sa-g {
+    height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px) - var(--i, 0) * var(--sy, 34px)); }
+  #windows.ag-multi { min-height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px)); }
+  .ag-tabs { margin-top: 4px; padding: 4px 0; }
+  .ag-tab { padding: 3px 10px; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-bar { padding-block: 4px; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body { padding-top: 6px; padding-bottom: 8px; }
+  .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) .sa { --sa-gap: 4px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-head { margin-bottom: var(--sa-gap); }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-h { font-size: 22px; line-height: 1.2; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-msg { min-height: 18px; margin-top: 0; font-size: 13px; line-height: 18px; }
+  .ag-win .sa:is(.sa-pos, .pu) :is(.sa-hints, .sa-keys) { margin-top: var(--sa-gap); gap: 4px 6px; }
+  .ag-win .sa:is(.sa-pos, .pu) :is(.sa-hints, .sa-keys) button { padding: 3px 10px; }
+  .ag-win .sa.sa-pos .sa-hints { padding: 0 6px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-under { margin-top: var(--sa-gap); gap: 10px; }
+  .ag-win .sa.sa-pos .sa-lead { gap: 6px; }
+  /* مربع الصنف المختار: الاسم الإنجليزي والعربي في سطر واحد، عشان أول صنف يتكتب مايصغّرش الجدول (الطول فاضي = الطول بصنف) */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-info { min-height: 70px; padding: 5px 12px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-nm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-nm small { display: inline; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-info p { margin: 2px 0; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-info .ph.big { width: 52px; height: 52px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-facts { margin-top: 2px; gap: 1px 14px; line-height: 1.35; }
+  .ag-win .sa.sa-pos .sa-btns .it-btn { padding: 4px 14px; }
+  .ag-win .sa.sa-pos .sa-sum { gap: 4px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-total { padding: 4px 12px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-total strong { font-size: 30px; line-height: 1.15; }
+  .ag-win .sa.pu .pu-top { margin-bottom: var(--sa-gap); gap: 4px 12px; }
+  .ag-win .sa.pu .pu-f { gap: 2px; }
+  .ag-win .sa.pu .pu-f input, .ag-win .sa.pu .pu-f select { padding: 5px 10px; }
+  .ag-win .sa.pu .pu-vat { margin-top: 3px; }
+}
 
 /* المرتجع: الصلاحيات المعروفة للصنف بدوسة */
 .sa-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }

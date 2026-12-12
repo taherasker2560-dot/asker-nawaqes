@@ -176,6 +176,9 @@ function fakeBooks(){
       ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');
     assert.equal(await page.inputValue('#puDay'),cairoDay().split('-').reverse().join('/'),'التاريخ جاهز بالنهارده');
+    // «مساحة الأصناف قد فارما فلاي» (2026-12-12): جدول الأصناف ~45% من الشباك زي فارما فلاي (وكان هنا ~35%)
+    const share=await page.evaluate(()=>{const w=document.querySelector('.ag-win').getBoundingClientRect(),g=document.querySelector('.ag-win .pu-grid').getBoundingClientRect();return Math.round(g.height/w.height*100)/100});
+    assert.ok(share>=0.44,'جدول المشتريات صغير: '+share);
 
     // صنف قبل المورد: لأ
     await page.click('#puCode');await type('201');await msgHas(/اختار المورد الأول/);await focusIs('#puSup');

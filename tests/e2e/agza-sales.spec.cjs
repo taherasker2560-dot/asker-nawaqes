@@ -162,6 +162,9 @@ function fakeBooks(){
     const keys=await page.textContent('.sa-keys');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     assert.equal(await total(),'0.00');
+    // «مساحة الأصناف قد فارما فلاي» (2026-12-12): جدول الأصناف أكتر من نص الشباك (في فارما فلاي ~58%، وكان هنا ~40%)
+    const share=()=>page.evaluate(()=>{const w=document.querySelector('.ag-win').getBoundingClientRect(),g=document.querySelector('.ag-win .sa-grid').getBoundingClientRect();return Math.round(g.height/w.height*100)/100});
+    assert.ok(await share()>=0.53,'الجدول صغير: '+await share());
 
     // كود مش موجود
     await code('999');await msgHas(/مفيش صنف بالكود 999/);
@@ -224,6 +227,11 @@ function fakeBooks(){
     r=await rows();assert.deepEqual([r[0][1],r[0][9]],['201','20.000'],'الفاتورة زي ما هي');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
     assert.match(await page.textContent('#agTabs'),/الأصناف/);
+    // الشاشة المستخبية تحت ماتغطيش آخر الشباك (سطر الاختصارات): الشباك بيقصر قدها، والجدول لسه نص الشباك
+    const cover=await page.evaluate(()=>({keys:document.querySelector('.ag-win .sa-keys').getBoundingClientRect().bottom,win:document.querySelector('.ag-win').getBoundingClientRect().bottom,
+      tabs:document.getElementById('agTabs').getBoundingClientRect().top,vh:innerHeight}));
+    assert.ok(cover.keys<=cover.win&&cover.win<=cover.tabs&&cover.tabs<cover.vh,'الشاشات اللي تحت مغطية الشباك: '+JSON.stringify(cover));
+    assert.ok(await share()>=0.5,'الجدول مع الشاشة المستخبية: '+await share());
     // دوسة على الأصناف تحت: راجعة بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يرجع مكانه
     await page.click('#agTabs .ag-tab');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
