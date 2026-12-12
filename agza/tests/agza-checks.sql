@@ -5462,3 +5462,31 @@ select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) f
               'rpc/quote_list={quotes,wsquote} rpc/save_wholesale_quote={wsquote} rpc/wholesale_line={wholesale,wsquote} rpc/wholesale_quote_done={wholesale} rpc/wholesale_quote_get={wsquote,wholesale}',
               'القوايم: «عرض أسعار جملة»');
 rollback;
+
+-- الدفعة 146: «قائمة المهام» بـ«تاريخ الاستحقاق» و«المخزن» (فارما فلاي TaskData: «كل المخازن / مخزن واحد»)، وتعديل المهمة
+begin;
+insert into ph.locations (branch_id, name, kind) values (1, 'مخزن مهام 146', 'main');
+select set_config('tst.tl', (select id::text from ph.locations where name = 'مخزن مهام 146'), false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select set_config('tst.t1', ph.task_add('مهمة من غير ميعاد 146') ->> 'id', false);
+select tst.eq((select concat_ws(' / ', x ->> 'body', coalesce(x ->> 'due', '-'), coalesce(x ->> 'loc_name', 'كل المخازن'))
+               from (select ph.task_add('مهمة بعد بكره 146', ph.business_day() + 2, current_setting('tst.tl')::int) x) y),
+              'مهمة بعد بكره 146 / ' || (ph.business_day() + 2)::text || ' / مخزن مهام 146', 'الكاشير بيضيف مهمة بميعاد ومخزن');
+select tst.eq(ph.task_add('مهمة متأخرة 146', ph.business_day() - 1) ->> 'due', (ph.business_day() - 1)::text, 'ومهمة ميعادها عدّى');
+select tst.eq((select string_agg(x ->> 'body', ' | ' order by n) from jsonb_array_elements(ph.task_list()) with ordinality a (x, n) where x ->> 'body' like '% 146'),
+              'مهمة متأخرة 146 | مهمة بعد بكره 146 | مهمة من غير ميعاد 146', 'اللي ليها ميعاد فوق بالأقرب، وبعدها اللي من غير ميعاد');
+select tst.fails($$select ph.task_add('مهمة', null, 32000)$$, 'المخزن مش موجود', 'مخزن مش موجود مرفوض');
+select tst.fails(format($$select ph.task_edit(%s, 'تعديل كاشير')$$, current_setting('tst.t1')), 'مش مسموح', 'الكاشير مايعدّلش المهمة');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', x ->> 'body', x ->> 'due', x ->> 'loc_name')
+               from (select ph.task_edit(current_setting('tst.t1')::bigint, ' مهمة اتعدّلت 146 ', ph.business_day(), current_setting('tst.tl')::int) x) y),
+              'مهمة اتعدّلت 146 / ' || ph.business_day()::text || ' / مخزن مهام 146', 'المالك بيعدّل الكلام والميعاد والمخزن');
+select tst.eq((select concat_ws(' / ', x ->> 'body', coalesce(x ->> 'due', '-'), coalesce(x ->> 'loc', '-'))
+               from (select ph.task_edit(current_setting('tst.t1')::bigint, 'مهمة اتعدّلت 146', null, null) x) y),
+              'مهمة اتعدّلت 146 / - / -', 'ويشيل الميعاد والمخزن');
+select tst.fails($$select ph.task_edit(99999999, 'مفيش')$$, 'المهمة مش موجودة', 'مهمة مش موجودة');
+select tst.fails(format($$select ph.task_edit(%s, '  ')$$, current_setting('tst.t1')), 'اكتب المهمة', 'المهمة الفاضية مرفوضة');
+reset role;
+select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/task_edit'), '{tasks}', 'القوايم: «تعديل» المهمة من «قائمة المهام»');
+rollback;

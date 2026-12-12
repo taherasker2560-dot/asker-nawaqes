@@ -39,8 +39,12 @@ function fakeBooks(){
     }
     if(p==='/rpc/note_delete'){db.calls.push(['ndel',body]);const k=db.shift.some(n=>n.id===body.p_id)?'shift':'reorder';db[k]=db[k].filter(n=>n.id!==body.p_id);return json(200,db[k])}
     // زي الدفتر: المفتوحة وبعدها اللي خلصت النهارده (القديمة لأ)
-    if(p==='/rpc/task_list')return json(200,db.tasks.filter(t=>!t.old).sort((a,b)=>(!!a.done-!!b.done)||(b.id-a.id)).map(({id,body,item,done})=>({id,body,item,done:!!done})));
-    if(p==='/rpc/task_add'){db.calls.push(['tadd',body]);const t={id:db.next++,body:body.p_body.trim(),item:null};db.tasks.unshift(t);return json(200,t)}
+    // المفتوحة: اللي ليها ميعاد بالأقرب، وبعدها الأحدث؛ و«المخزن» باسمه (فاضي = كل المخازن)
+    const LOCS={1:'مخزن تجربة 1',2:'مخزن تجربة 2'},out=({id,body,item,done,due,loc})=>({id,body,item,done:!!done,due:due||null,loc:loc||null,loc_name:loc?LOCS[loc]:null});
+    if(p==='/locations')return json(200,[{id:1,name:LOCS[1]},{id:2,name:LOCS[2]}]);
+    if(p==='/rpc/task_list')return json(200,db.tasks.filter(t=>!t.old).sort((a,b)=>(!!a.done-!!b.done)||((a.due?0:1)-(b.due?0:1))||String(a.due||'').localeCompare(String(b.due||''))||(b.id-a.id)).map(out));
+    if(p==='/rpc/task_add'){db.calls.push(['tadd',body]);const t={id:db.next++,body:body.p_body.trim(),item:null,due:body.p_due,loc:body.p_loc};db.tasks.unshift(t);return json(200,out(t))}
+    if(p==='/rpc/task_edit'){db.calls.push(['tedit',body]);const t=db.tasks.find(x=>x.id===body.p_id);Object.assign(t,{body:body.p_body.trim(),due:body.p_due,loc:body.p_loc});return json(200,out(t))}
     if(p==='/rpc/task_done'){db.calls.push(['tdone',body]);db.tasks.find(t=>t.id===body.p_id).done=body.p_done;return json(200,body.p_done)}
     if(p==='/rpc/task_done_all'){db.calls.push(['tall',body]);const open=db.tasks.filter(t=>!t.done&&t.id<=body.p_upto);open.forEach(t=>{t.done=true});return json(200,open.length)}
     if(p==='/rpc/phone_list')return json(200,book());
@@ -82,7 +86,8 @@ function fakeBooks(){
       [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.includes(t)).click()},[text,m]);
     const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
-    const cells=()=>page.$$eval('.tl-list tbody tr[data-k] td:last-child',c=>c.map(x=>x.textContent));
+    // المهام: عمود Task Description (بعده الميعاد والمخزن)؛ الباقي: آخر عمود
+    const cells=()=>page.$$eval('.tl-list tbody tr[data-k]',r=>r.map(x=>(x.closest('.tl-tasks')?x.children[1]:x.lastElementChild).textContent));
     const msg=t=>page.waitForFunction(x=>((document.querySelector('#tlMsg')||{}).textContent||'').includes(x),t);
     const noPop=()=>page.waitForSelector('.sa-pop',{state:'detached'});
     await login(page,'taher','test-pass-1');
@@ -167,6 +172,32 @@ function fakeBooks(){
     await page.waitForFunction(()=>{const r=[...document.querySelectorAll('.tl-list tr[data-k]')];return r.length===4&&r.every(x=>x.classList.contains('done'))});
     assert.equal(await page.textContent('.tl-count'),'0 مهمة مفتوحة');
     assert.equal(await page.isDisabled('[data-act="all"]'),true);
+    // «تاريخ الاستحقاق» و«المخزن» (فارما فلاي TaskData: «كل المخازن / مخزن واحد»): مهمة ميعادها امبارح في «مخزن تجربة 2» = «متأخرة» وفوق،
+    // فلتر المخزن، وضغطتين على المهمة = «تعديل» (والتاريخ يتشال)
+    const yday=await page.evaluate(()=>{const d=new Date(Date.now()-864e5),p=x=>(x<10?'0':'')+x;return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())});
+    await page.waitForSelector('.tl-taskbar:not(.hidden)');
+    assert.equal(await page.isDisabled('[data-act="edit"]'),true,'«تعديل» محتاج مهمة متعلّمة');
+    await page.dblclick('.tl-new');await page.waitForSelector('[data-box]');
+    await page.fill('[data-box]','اطلب من المخزن');await page.fill('[data-due]',yday);await page.selectOption('[data-locin]','2');
+    await page.click('[data-ok]');await msg('اتضافت');await noPop();
+    assert.deepEqual(db.calls.filter(c=>c[0]==='tadd').at(-1),['tadd',{p_body:'اطلب من المخزن',p_due:yday,p_loc:2}]);
+    await page.waitForFunction(()=>{const r=document.querySelector('.tl-list tr[data-k]');return r&&/متأخرة/.test(r.querySelector('td.tl-due').textContent)});
+    assert.equal(await page.textContent('.tl-list tr[data-k] td.tl-lc'),'مخزن تجربة 2');
+    assert.equal(await page.textContent('.tl-count'),'1 مهمة مفتوحة · 1 متأخرة');
+    await shot('agza-tasks-due-1366.png');
+    await page.selectOption('[data-loc]','1');
+    await page.waitForFunction(()=>![...document.querySelectorAll('.tl-list tr[data-k] span')].some(s=>s.textContent==='اطلب من المخزن'));
+    assert.equal(await page.textContent('.tl-count'),'0 مهمة مفتوحة في المخزن ده');
+    await page.selectOption('[data-loc]','2');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.tl-list tr[data-k] span')].some(s=>s.textContent==='اطلب من المخزن'));
+    await page.dblclick('.tl-list tr[data-k] span:text-is("اطلب من المخزن")');await page.waitForSelector('[data-box]');
+    assert.equal(await page.inputValue('[data-box]'),'اطلب من المخزن');assert.equal(await page.inputValue('[data-due]'),yday);assert.equal(await page.inputValue('[data-locin]'),'2');
+    await page.fill('[data-due]','');await page.fill('[data-box]','اطلب من المخزن بكره');await page.keyboard.press('Enter');
+    await msg('اتعدّلت');await noPop();
+    const tid=db.tasks.find(x=>x.body==='اطلب من المخزن بكره').id;
+    assert.deepEqual(db.calls.at(-1),['tedit',{p_body:'اطلب من المخزن بكره',p_due:null,p_loc:2,p_id:tid}]);
+    await page.waitForFunction(()=>{const r=document.querySelector('.tl-list tr[data-k]');return r&&r.querySelector('span').textContent==='اطلب من المخزن بكره'&&r.querySelector('td.tl-due').textContent===''});
+    await page.selectOption('[data-loc]','');
 
     // ---------------- دليل التليفونات: Shift+Ctrl+F7
     await page.keyboard.press('Control+Shift+F7');
@@ -269,7 +300,7 @@ function fakeBooks(){
     assert.equal(await off(),'add:1 edit:0 del:0 exit:1');
     db.tasks.push({id:99,body:'مهمة للكاشير',item:null});
     await menu(p2,'قائمة المهام');await p2.waitForSelector('.tl-list tbody tr[data-k]');
-    assert.equal(await off(),'print:1 all:0 exit:1');
+    assert.equal(await off(),'edit:0 print:1 all:0 exit:1');
     await menu(p2,'دليل التليفونات');await p2.waitForSelector('.tl-list tbody tr[data-k]');
     assert.equal(await off(),'add:0 edit:0 del:0 data:1 kinds:0 print:1 exit:1');
     await c2.close();

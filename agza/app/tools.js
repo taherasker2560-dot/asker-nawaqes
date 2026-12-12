@@ -137,36 +137,99 @@
   }
 
   // ------------------------------------------------------------------ قائمة المهام
+  // «تاريخ الاستحقاق» و«المخزن» (فارما فلاي TaskData: «كل المخازن / مخزن واحد»)، و«تعديل» المهمة (Update TaskList Set Description):
+  // اللي ليها ميعاد فوق بالأقرب، والمتأخرة بتبان بلون. المهمة من غير مخزن = لكل المخازن، وفلتر المخزن بيبان لو فيه أكتر من مخزن
   function tasks(u) {
     const my = openScreen(u, 'tasks', 'قائمة المهام',
-      '<div class="tl tl-tasks"><div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>Task Description</th></tr></thead><tbody></tbody></table></div>' +
-      '<p class="tl-count ag-muted" dir="rtl"></p><div class="tl-acts">' + btn('print', 'طباعة') + btn('all', 'انهاء الكل', 'tl-gap') + btn('exit', 'خروج', 'it-soft') + '</div></div>');
+      '<div class="tl tl-tasks"><div class="tl-taskbar hidden"><label class="sa-f tl-locf"><span>المخزن</span><select data-loc><option value="">كل المخازن</option></select></label></div>' +
+      '<div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>Task Description</th><th class="tl-due" dir="rtl">تاريخ الاستحقاق</th>' +
+      '<th class="tl-lc hidden" dir="rtl">المخزن</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="tl-count ag-muted" dir="rtl"></p><div class="tl-acts">' + btn('edit', 'تعديل') + btn('print', 'طباعة') + btn('all', 'انهاء الكل', 'tl-gap') + btn('exit', 'خروج', 'it-soft') + '</div></div>');
     // اللي خلص: زي فارما فلاي، اللي خلص النهارده بيفضل ظاهر متشطوب تحت المفتوحة، وشيل العلامة يرجّعه
     my.done = new Set();
+    my.locs = []; my.loc = ''; my.view = [];
+    const pad = (n) => (n < 10 ? '0' : '') + n;
+    const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    const dmy = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '');
+    const many = () => my.locs.length > 1;
     const got = (list) => { my.list = list || []; my.done = new Set(my.list.filter((r) => r.done).map((r) => r.id)); };
-    const row = (r, i) => '<tr data-k="' + i + '"' + (i + 1 === my.sel ? ' class="on' + (my.done.has(r.id) ? ' done' : '') + '"' : my.done.has(r.id) ? ' class="done"' : '') +
-      '><td class="tl-box"><input type="checkbox" data-done="' + i + '"' + (my.done.has(r.id) ? ' checked' : '') + ' aria-label="خلصت"></td><td>' + (r.item ? M.pic(r.item) : '') + '<span dir="auto">' + esc(r.body) + '</span></td></tr>';
+    const dueCell = (r) => {
+      if (!r.due) return '<td class="tl-due"></td>';
+      const t = today(), open = !my.done.has(r.id);
+      const late = open && r.due < t, now = open && r.due === t;
+      return '<td class="tl-due' + (late ? ' tl-late' : now ? ' tl-now' : '') + '" dir="rtl">' + esc(dmy(r.due)) + (late ? ' <small>متأخرة</small>' : now ? ' <small>النهارده</small>' : '') + '</td>';
+    };
+    const row = (r, i, pos) => '<tr data-k="' + i + '"' + (pos + 1 === my.sel ? ' class="on' + (my.done.has(r.id) ? ' done' : '') + '"' : my.done.has(r.id) ? ' class="done"' : '') +
+      '><td class="tl-box"><input type="checkbox" data-done="' + i + '"' + (my.done.has(r.id) ? ' checked' : '') + ' aria-label="خلصت"></td><td>' + (r.item ? M.pic(r.item) : '') + '<span dir="auto">' + esc(r.body) + '</span>' +
+      (r.loc_name && many() ? '<small class="tl-lcs" dir="rtl">المخزن: ' + esc(r.loc_name) + '</small>' : '') + '</td>' +   // الموبايل: المخزن تحت المهمة
+      dueCell(r) + '<td class="tl-lc' + (many() ? '' : ' hidden') + '" dir="rtl">' + esc(r.loc_name || '') + '</td></tr>';   // فاضي = كل المخازن
+    // الفلتر: مهام المخزن ده + اللي لكل المخازن
+    const shown = () => (my.list || []).map((r, i) => i).filter((i) => !my.loc || !my.list[i].loc || String(my.list[i].loc) === my.loc);
+    const here = () => (my.sel > 0 && my.list ? my.list[my.view[my.sel - 1]] || null : null);
     const count = () => {
       const c = $q('.tl-count');
-      if (c) c.textContent = my.list ? u.num(my.list.length - my.done.size) + ' مهمة مفتوحة' : '';
+      if (c) {
+        const open = my.list ? my.view.filter((i) => !my.done.has(my.list[i].id)).length : 0;
+        const late = my.list ? my.view.filter((i) => { const r = my.list[i]; return !my.done.has(r.id) && r.due && r.due < today(); }).length : 0;
+        c.textContent = my.list ? u.num(open) + ' مهمة مفتوحة' + (late ? ' · ' + u.num(late) + ' متأخرة' : '') + (my.loc ? ' في المخزن ده' : '') : '';
+      }
       setOff('all', !manager() || !(my.list || []).some((r) => !my.done.has(r.id)));
+      setOff('edit', !editor() || !here());
     };
     const mark = () => {   // السطر 0 = «اضافة مهمة»
       const trs = $q('.tl-list tbody').children;
       Array.prototype.forEach.call(trs, (tr, i) => tr.classList.toggle('on', i === my.sel));
       if (trs[my.sel]) trs[my.sel].scrollIntoView({ block: 'nearest' });
+      setOff('edit', !editor() || !here());
     };
     const draw = () => {
       const body = $q('.tl-list tbody');
       if (!body) return;
-      body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i>Double click here to add a new task</i></td></tr>' +
-        (my.list ? my.list.map(row).join('') : '<tr><td></td><td class="sc-empty">بجيب المهام…</td></tr>');
+      my.view = shown();
+      my.sel = clamp(my.sel, 0, my.view.length);
+      body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i>Double click here to add a new task</i></td><td class="tl-due"></td>' +
+        '<td class="tl-lc' + (many() ? '' : ' hidden') + '"></td></tr>' +
+        (my.list ? my.view.map((i, pos) => row(my.list[i], i, pos)).join('') : '<tr><td></td><td class="sc-empty">بجيب المهام…</td><td></td><td class="tl-lc hidden"></td></tr>');
       setOff('all', !manager() || !(my.list || []).some((r) => !my.done.has(r.id)));
-      setOff('print', !(my.list || []).length);
+      setOff('print', !my.view.length);
       count();
     };
-    const add = () => oneBox('مهمة جديدة', 'Task Description', '', 'قول المهمة',
-      (text) => rpc('task_add', { p_body: text }).then((r) => { if (st !== my) return; my.list = [r].concat(my.list || []); my.sel = 1; draw(); say('اتضافت', 'ag-ok'); }));
+    // «مهمة جديدة» / «تعديل المهمة»: Task Description و«تاريخ الاستحقاق» (اختياري) و«المخزن» (لو فيه أكتر من مخزن)
+    const write = (r) => {
+      say('');
+      const opts = '<option value="">كل المخازن</option>' + my.locs.map((l) => '<option value="' + esc(l.id) + '"' + (r && String(r.loc) === String(l.id) ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('');
+      const p = popup(r ? 'تعديل المهمة' : 'مهمة جديدة', '<div class="mic-row"><label class="sa-f"><span>Task Description</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="500" value="' +
+        esc(r ? r.body : '') + '"></label>' + M.dictate('.sa-pop input[data-box]', 'قول المهمة') + '</div>' +
+        '<div class="tl-two"><label class="sa-f"><span>تاريخ الاستحقاق</span><input data-due type="date" value="' + esc((r && r.due) || '') + '"></label>' +
+        (many() ? '<label class="sa-f"><span>المخزن</span><select data-locin>' + opts + '</select></label>' : '') + '</div>' +
+        '<p class="ag-muted tl-hint">من غير تاريخ = مهمة من غير ميعاد' + (many() ? '، ومن غير مخزن = لكل المخازن' : '') + '</p>' +
+        '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+      const box = p.q('[data-box]'), due = p.q('[data-due]'), lc = p.q('[data-locin]');
+      if (!r && lc && my.loc) lc.value = my.loc;   // جديدة والفلتر على مخزن: نفس المخزن
+      const ok = () => {
+        if (my.busy) return;
+        if (!box.value.trim()) { p.q('.sa-err').textContent = 'اكتب المهمة'; box.focus(); return; }
+        const body = { p_body: box.value, p_due: due.value || null, p_loc: lc && lc.value ? Number(lc.value) : null };
+        if (r) body.p_id = r.id;
+        my.busy = true;
+        rpc(r ? 'task_edit' : 'task_add', body).then((x) => {
+          my.busy = false;
+          if (st !== my) return;
+          close(p);
+          if (r) { const k = my.list.indexOf(r); if (k >= 0) my.list[k] = Object.assign({}, r, x); }
+          else { my.list = [x].concat(my.list || []); my.sel = 1; }
+          draw(); mark();
+          // الترتيب زي الدفتر: اللي ليها ميعاد بالأقرب فوق
+          load(my, 'task_list', {}, (list) => { got(list); const v = shown(); const at = v.findIndex((i) => my.list[i].id === x.id); my.sel = at >= 0 ? at + 1 : 0; draw(); mark(); });
+          say(r ? 'اتعدّلت' : 'اتضافت', 'ag-ok');
+        }).catch((e) => { my.busy = false; p.q('.sa-err').textContent = e.message; });
+      };
+      p.q('[data-ok]').onclick = ok;
+      p.key = (e) => (e.key === 'Enter' && (e.target === box || e.target === due) ? (ok(), true) : false);
+      box.focus(); box.select();
+    };
+    const add = () => write(null);
+    const edit = () => { const r = here(); if (r && editor()) write(r); };
     const tick = (i, on) => {
       const r = my.list[i];
       if (!r) return;
@@ -176,6 +239,7 @@
         if (!tr) return;
         tr.classList.toggle('done', my.done.has(r.id));
         tr.querySelector('input').checked = my.done.has(r.id);
+        const d = tr.querySelector('td.tl-due'); if (d) d.outerHTML = dueCell(r);
         count();
       };
       set(on); show();
@@ -186,14 +250,18 @@
         say(u.num(n) + ' مهمة خلصت', 'ag-ok');
         load(my, 'task_list', {}, (list) => { got(list); my.sel = 0; draw(); });
       }));
-    const print = () => window.AgzaGrid(u, { title: 'قائمة المهام', sub: 'المهام المفتوحة', rows: my.list.filter((r) => !my.done.has(r.id)),
-      cols: [{ k: 'body', h: 'Task Description' }], back: () => tasks(u) });
+    const print = () => {
+      const rows = my.view.map((i) => my.list[i]).filter((r) => !my.done.has(r.id)).map((r) => ({ body: r.body, due: dmy(r.due), loc: r.loc_name || 'كل المخازن' }));
+      const cols = [{ k: 'body', h: 'Task Description' }, { k: 'due', h: 'تاريخ الاستحقاق' }].concat(many() ? [{ k: 'loc', h: 'المخزن' }] : []);
+      const lname = my.loc ? (my.locs.find((l) => String(l.id) === my.loc) || {}).name : '';
+      window.AgzaGrid(u, { title: 'قائمة المهام', sub: 'المهام المفتوحة' + (lname ? ': ' + lname : ''), rows, cols, back: () => tasks(u) });
+    };
     my.home = () => { const x = $q('.tl-list'); if (x && !my.pops.length) x.focus({ preventScroll: true }); };
     my.click = (e) => {
       const b = e.target.closest('[data-act]');
       if (b) {
         const a = b.getAttribute('data-act');
-        if (a === 'exit') u.closeWindow(); else if (a === 'all') all(); else if (a === 'print') print();
+        if (a === 'exit') u.closeWindow(); else if (a === 'all') all(); else if (a === 'print') print(); else if (a === 'edit') edit();
         return;
       }
       const box = e.target.closest('input[data-done]');
@@ -202,21 +270,34 @@
       if (!tr) return;
       my.sel = Array.prototype.indexOf.call(tr.parentNode.children, tr);
       mark();
-      // على الموبايل مفيش ضغطتين: ضغطة واحدة على «اضافة مهمة» تكفي
+      // على الموبايل مفيش ضغطتين: ضغطة واحدة على «اضافة مهمة» تكفي؛ وضغطتين على مهمة = «تعديل»
       if (tr.hasAttribute('data-new') && (e.detail > 1 || window.matchMedia('(pointer: coarse)').matches)) add();
+      else if (!tr.hasAttribute('data-new') && e.detail > 1) edit();
     };
     my.keys = (e) => {
-      if (moveSel(e, (my.list || []).length + 1, mark)) return true;
-      if (e.key === 'Enter' && my.sel === 0 && !(e.target.closest && e.target.closest('button'))) { add(); return true; }
-      if (e.key === ' ' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input'))) { tick(my.sel - 1, !my.done.has(my.list[my.sel - 1].id)); return true; }
+      if (moveSel(e, my.view.length + 1, mark)) return true;
+      if (e.key === 'Enter' && my.sel === 0 && !(e.target.closest && e.target.closest('button, select'))) { add(); return true; }
+      if (e.key === 'Enter' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input, select')) && editor()) { edit(); return true; }
+      if (e.key === ' ' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input, select'))) { const r = here(); if (r) tick(my.list.indexOf(r), !my.done.has(r.id)); return true; }
       return false;
     };
     wire(u);
+    const sel = $q('[data-loc]');
+    sel.addEventListener('change', () => { if (st !== my) return; my.loc = sel.value; my.sel = 0; draw(); my.home(); });
     draw();
     my.home();
     load(my, 'task_list', {}, (list) => { got(list); draw(); });
+    // المخازن: الفلتر وعمود «المخزن» بيبانوا لو فيه أكتر من مخزن
+    u.call('/locations?select=id,name&order=id').then((l) => {
+      if (st !== my || !mine()) return;
+      my.locs = l || [];
+      if (!many()) return;
+      sel.insertAdjacentHTML('beforeend', my.locs.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>').join(''));
+      $q('.tl-taskbar').classList.remove('hidden');
+      $q('th.tl-lc').classList.remove('hidden');
+      draw();
+    }).catch(() => {});
   }
-
   // ------------------------------------------------------------------ دليل التليفونات
   function phones(u) {
     const my = openScreen(u, 'phones', 'دليل التليفونات',
