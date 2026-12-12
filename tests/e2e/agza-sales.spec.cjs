@@ -89,7 +89,7 @@ function fakeBooks(){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       let rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
-      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier||null})));
+      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier||null,active:i.active,category:i.category||null})));
     }
     if(p==='/v_customer_pick'){
       const or=sp.get('or'),and=sp.get('and')||'';let rows=db.custs;
@@ -918,6 +918,43 @@ function fakeBooks(){
     await pg5.waitForFunction(()=>/اتحفظت: فاتورة رقم S-\d+.* · باسم موظف تجربة/.test(document.querySelector('.sa-msg').textContent));
     await pg5.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/البائع\s*موظف تجربة/.test(f.contentDocument.body.innerText)});}
     await ctx5.close();
+
+    // «شاشة الأصناف [F6]» من «بحث عن صنف» (فارما فلاي Items cmdSelect): الأصناف بتتفتح للاختيار والبيع مستخبي بحالته، سطر الحالة
+    // تحت الجدول بالصنف المعلّم، و«اختيار» (أو Enter) بيقفل الأصناف ويرجّع الصنف لسطر البيع
+    db.pin=false;
+    const ctx6=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx6.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const pg6=await ctx6.newPage();pg6.on('pageerror',e=>errs.push(e.message));
+    await pg6.goto(base+'agza.html');await pg6.waitForSelector('#login:not(.hidden)');
+    await pg6.fill('#loginUser','taher');await pg6.fill('#loginPass','test-pass-1');await pg6.click('#loginForm button[type=submit]');
+    await pg6.waitForSelector('#app:not(.hidden)');
+    await pg6.keyboard.press('Control+KeyS');await pg6.waitForSelector('#saCode');
+    await pg6.keyboard.type('203');await pg6.keyboard.press('Enter');
+    await pg6.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    await pg6.keyboard.type('demo');await pg6.keyboard.press('Enter');
+    await pg6.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="search"] tbody tr').length===3);
+    await pg6.keyboard.press('F6');
+    await pg6.waitForSelector('.ag-win[data-kind="items"] [data-act="pick"]');
+    assert.match(await pg6.textContent('.ag-win[data-kind="items"] .ag-win-bar b'),/الأصناف: اختيار صنف للبيع/);
+    assert.equal(await pg6.inputValue('#itQ'),'demo','اللي اتكتب في البحث راح معاه');
+    await pg6.waitForFunction(()=>document.querySelectorAll('#itRows tr').length===3);
+    assert.match(await pg6.textContent('#itStat'),/الصنف: DEMOFLU 20 TAB · كود 201 · سعر البيع 30\.00/);
+    await pg6.keyboard.press('ArrowDown');await pg6.keyboard.press('ArrowDown');
+    assert.match(await pg6.textContent('#itStat'),/الصنف: DEMOSYRUP 100ML · كود 203 · سعر البيع 10\.00/);
+    await pg6.keyboard.press('ArrowUp');await pg6.keyboard.press('ArrowUp');
+    if(shots){await pg6.screenshot({path:path.join(shots,'agza-items-pick-1366.png')});await pg6.setViewportSize({width:412,height:860});
+      await pg6.screenshot({path:path.join(shots,'agza-items-pick-412.png')});await pg6.setViewportSize({width:1366,height:768});}
+    assert.match(await pg6.textContent('.ag-win[data-kind="items"] .it-hint'),/Enter يختار الصنف ويرجّعه للبيع/);
+    await pg6.click('.ag-win[data-kind="items"] [data-act="pick"]');
+    // الأصناف اتقفلت والبيع رجع بسطره، والصنف المختار نازل: ليه أكتر من صلاحية فبيسأل «اختار الصلاحية» زي الكود بالظبط
+    await pg6.waitForSelector('.sa-pop[data-name="exp"]');
+    assert.equal(await pg6.$('.ag-win[data-kind="items"]'),null,'الأصناف اتقفلت');
+    await pg6.keyboard.press('Enter');
+    await pg6.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===2);
+    assert.deepEqual(await pg6.$$eval('.sa-rows tr td:nth-child(2)',t=>t.map(x=>x.textContent.trim())),['203','201'],'البيع رجع بسطره القديم والصنف المختار نزل');
+    await ctx6.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes, PIN');

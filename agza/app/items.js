@@ -63,10 +63,14 @@
         '<span class="it-count">عدد أصناف نتيجة البحث <output id="itCount">0</output></span>' +
         '<button type="button" class="it-btn it-soft" data-act="count">جرد الصنف <kbd>[F6]</kbd></button>' +
       '</div>' +
-      '<p class="it-hint">اكتب حروف من اسم الصنف: الأصناف القريبة بتظهر وانت بتكتب (اللي بتبدأ بيها الأول). الأسهم تختار، وEnter يفتح كارت الصنف. للبحث بالباركود الدولي ادخل علامة @ ثم الباركود.</p>' +
+      '<p class="it-hint">اكتب حروف من اسم الصنف: الأصناف القريبة بتظهر وانت بتكتب (اللي بتبدأ بيها الأول). الأسهم تختار، وEnter ' + (st.pick ? 'يختار الصنف ويرجّعه ' + toFrom() : 'يفتح كارت الصنف') + '. للبحث بالباركود الدولي ادخل علامة @ ثم الباركود.</p>' +
       '<div class="it-gridwrap"><table class="it-grid"><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody id="itRows"></tbody></table></div>' +
+      // سطر الحالة تحت الجدول (فارما فلاي frmItemsResults lblStatus): الصنف المعلّم بسعره ورصيده وفئته
+      '<p id="itStat" class="it-stat" aria-live="polite"></p>' +
       '<p id="itMsg" class="it-msg" role="status"></p><div id="itAsk"></div>' +
       '<div class="it-bottom">' +
+        // «اختيار» (فارما فلاي Items cmdSelect): لما الشاشة تتفتح من شاشة تانية تختار منها صنف
+        (st.pick ? '<button type="button" class="it-btn it-main" data-act="pick">اختيار <kbd>[Enter]</kbd></button>' : '') +
         '<button type="button" class="it-btn" data-act="new">جديد <kbd>[F3]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="edit">تعديل <kbd>[F4]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="del">حذف <kbd>[F5]</kbd></button>' +
@@ -132,6 +136,22 @@
         '<td dir="ltr">' + esc(money(r.public_price)) + '</td><td class="' + (neg ? 'ag-bad' : '') + '">' + (neg ? '<bdi dir="ltr">' + esc(stockText(r)) + '</bdi>' : esc(stockText(r))) + '</td></tr>';
     }).join('');
     $q('itCount').textContent = st.rows.length > MAX ? MAX + '+' : String(st.rows.length);
+    drawStat();
+  }
+  // «ل» + «البيع» = «للبيع»
+  function toFrom() { var f = (st.pick && st.pick.from) || 'الشاشة اللي قبلها'; return f.indexOf('ال') === 0 ? 'ل' + f.slice(1) : 'ل' + f; }
+  function drawStat() {
+    var s = $q('itStat'), r = selected(); if (!s) return;
+    s.textContent = r ? 'الصنف: ' + r.name_en + ' · كود ' + r.id + ' · سعر البيع ' + money(r.public_price) + ' · الموجود ' + stockText(r) + (r.category ? ' · ' + r.category : '') + (r.active ? '' : ' · ملغى') : '';
+  }
+  // «اختيار»: الصنف المعلّم يرجع للشاشة اللي فتحت الأصناف (st.pick)، والأصناف بتتقفل
+  function pickNow() {
+    var r = selected(), p = st.pick;
+    if (!p) return false;
+    if (!r) { msg('اختار صنف من القايمة الأول', true); return true; }
+    if (!r.active) { msg('الصنف ده ملغى: مايتختارش', true); return true; }
+    st.pick = null; ui.closeWindow(); p.take(r);
+    return true;
   }
   function moveSel(d) {
     if (!st.rows.length) return;
@@ -140,6 +160,7 @@
     Array.prototype.forEach.call($q('itRows').children, function (tr, i) { tr.classList.toggle('sel', i === st.sel); });
     var tr = $q('itRows').children[st.sel];
     if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' });
+    drawStat();
   }
   function selected() { return st.sel >= 0 ? st.rows[st.sel] : null; }
 
@@ -419,7 +440,7 @@
       st.rows = res.rows; st.sel = 0; st.entered = true;
       renderRows();
       advClose();
-      msg(res.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : 'نتيجة البحث: ' + res.rows.length + ' صنف. الأسهم تختار، وEnter يفتح كارت الصنف');
+      msg(res.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : 'نتيجة البحث: ' + res.rows.length + ' صنف. الأسهم تختار، وEnter ' + (st.pick ? 'يختار الصنف' : 'يفتح كارت الصنف'));
     }).catch(function (e) { if (st.adv === a) { a.busy = false; if (e.message !== '401') amsg(err(e)); } });
   }
   function cardHtml(c, cs, ss, ms, vs) {
@@ -1486,6 +1507,7 @@
       else if (a === 'del') deleteItem();
       else if (a === 'count') countItem();
       else if (a === 'exit') ui.closeWindow();
+      else if (a === 'pick') pickNow();
       return;
     }
     var tr = e.target.closest('#itRows tr');
@@ -1493,7 +1515,7 @@
   }
   function onDblClick(e) {
     var tr = e.target.closest('#itRows tr');
-    if (tr) { st.sel = Number(tr.getAttribute('data-i')); openCard(st.rows[st.sel].id); }
+    if (tr) { st.sel = Number(tr.getAttribute('data-i')); if (st.pick) pickNow(); else openCard(st.rows[st.sel].id); }
   }
   function onCardClick(e) {
     if (!st.card || !st.card.form) return;
@@ -1549,8 +1571,9 @@
 
   window.AgzaScreens.items = function (u) {
     ui = u;
-    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, vats: null, adv: null, card: null, timer: 0, entered: false };
-    u.openWindow('الأصناف', listHtml(), 'items');
+    var pick = window.AgzaItemsPick; window.AgzaItemsPick = null;
+    st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, vats: null, adv: null, card: null, timer: 0, entered: false, pick: pick && typeof pick.take === 'function' ? pick : null };
+    u.openWindow(st.pick ? 'الأصناف: اختيار صنف ' + toFrom() : 'الأصناف', listHtml(), 'items');
     var b = u.body();
     b.addEventListener('click', onClick);
     b.addEventListener('dblclick', onDblClick);
@@ -1599,7 +1622,8 @@
       st.entered = false;
       st.timer = setTimeout(function () { if (q.value.trim() !== st.q) search(); }, 220);
     });
-    msg('اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
+    msg(st.pick ? 'دوّر على الصنف (أو [F2] بحث بالمورد والفئة والسعر)، وEnter أو «اختيار» يرجّعه ' + toFrom() : 'اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
+    if (st.pick && st.pick.q) { q.value = st.pick.q; search(); }
     // «بيانات الصنف ( I )» من فاتورة الشرا: كارت الصنف على طول
     var pre = window.AgzaItemOpen; window.AgzaItemOpen = null;
     if (pre && pre.id) openCard(pre.id);
@@ -1637,8 +1661,8 @@
     else if (k === 'Enter' && e.target && e.target.id === 'itQ') {
       // Enter: بحث لو الكلام اتغيّر (أو البحث لسه مابدأش)؛ ولو القايمة ظاهرة: صنف واحد أو اختار بالأسهم = كارته، وإلا أول Enter بيدخل القايمة
       if (e.target.value.trim() !== st.q || !selected()) search().then(function () { st.entered = true; });   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
-      else if (st.entered || st.rows.length === 1) openCard(selected().id);
-      else { st.entered = true; msg('Enter تاني يفتح كارت الصنف المعلّم، أو الأسهم تختار'); }
+      else if (st.entered || st.rows.length === 1) { if (!pickNow()) openCard(selected().id); }
+      else { st.entered = true; msg(st.pick ? 'Enter تاني يختار الصنف المعلّم، أو الأسهم تختار' : 'Enter تاني يفتح كارت الصنف المعلّم، أو الأسهم تختار'); }
       stop();
     }
   }, true);
