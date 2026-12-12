@@ -1946,6 +1946,25 @@ html:has(#agTabs:not(.hidden)) { --tabs-h: 40px; }
   .ag-win .sa.pu .pu-f { gap: 2px; }
   .ag-win .sa.pu .pu-f input, .ag-win .sa.pu .pu-f select { padding: 5px 10px; }
   .ag-win .sa.pu .pu-vat { margin-top: 3px; }
+  /* «المساحات صغيرة برضه فى الاتنين» (طلبه 2026-12-12 بعد #719): طول الجدول بقى قد جدول فارما فلاي بالبكسل، بس سطر الصنف كان ضعف سطره
+     (الاسم الإنجليزي والعربي فوق بعض وصورة 36)، فالجدول كان بيشيل نص اللي بيشيله فارما فلاي. السطر دلوقتي سطر واحد واطي زي فارما فلاي:
+     الاسم الإنجليزي بس، الصورة صغيرة، وخانة الكتابة أوطى. اسم طويل أوي في المشتريات بس اللي بينزل سطر تاني. */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid th { padding: 5px 6px; line-height: 1.25; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td { padding: 2px 6px; line-height: 20px; vertical-align: middle; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { float: none; width: 20px; height: 20px; margin-inline-end: 6px; vertical-align: middle; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph img { border-radius: 4px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name small { display: inline; margin-left: 12px; }   /* الرقم المتسلسل وعلامة الإشعار جنب الاسم */
+  /* «مفيش اسم عربي جنب الاسم الانجليزي اصلا» (2026-12-12): السطر بالاسم الإنجليزي بس زي فارما فلاي؛ العربي (لو موجود) في المربع اللي تحت */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name small:not([class]) { display: none; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { padding: 1px 8px; border-radius: 8px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid .vo-mic { width: 24px; height: 24px; font-size: 12px; }
+  .ag-win .sa.pu .sa-grid .pu-in { padding: 0 4px; border-radius: 6px; }
+  /* المشتريات: خانات الأرقام كانت واخدة العرض كله واسم الصنف ~120 بكسل (بينزل 3 سطور). الخانات أضيق قد أرقامها، والعناوين بتنزل سطرين
+     زي فارما فلاي («خصم / أساسي»، «تاريخ / الصلاحية»)، والاسم بياخد الباقي (~360 على شاشة اللاب) */
+  .ag-win .sa.pu .pu-grid th { white-space: normal; vertical-align: bottom; }
+  .ag-win .sa.pu .pu-grid col.c-n { width: 34px; } .ag-win .sa.pu .pu-grid col.c-code { width: 66px; }
+  .ag-win .sa.pu .pu-grid col.c-q { width: 52px; } .ag-win .sa.pu .pu-grid col.c-p { width: 72px; } .ag-win .sa.pu .pu-grid col.c-d { width: 60px; }
+  .ag-win .sa.pu .pu-grid col.c-x { width: 80px; } .ag-win .sa.pu .pu-grid col.c-t { width: 88px; }
 }
 
 /* المرتجع: الصلاحيات المعروفة للصنف بدوسة */
