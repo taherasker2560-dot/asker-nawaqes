@@ -5638,3 +5638,26 @@ select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '15400000-0000
 select tst.eq((select reorder_general from ph.items where id = 7542), true, 'والصنف فضل مكانه');
 reset role;
 rollback;
+-- الدفعة 155: «تقرير المخزون» «حسب اخر فواتير» و«حسب المتوسط»: السطر اللي رجع للمورد (مرتجع مربوط بالفاتورة) مش شرا (قانون التكلفة)
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (7551, 'DEMO BACK TAB', 1, 10, false), (7552, 'DEMO BACK GEL', 1, 20, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- الفاتورة الأقدم: 5 علب × 10 بخصم 20 = 40 (8 للعلبة)
+select ph.save_purchase(jsonb_build_object('client_uuid', '15500000-0000-0000-0000-000000000001',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-BACK-1', 'net_total', 40,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7551, 'packs', 5, 'disc', 20))));
+-- الأحدث: علبتين من غير خصم (10 للعلبة) رجعوا للمورد على نفس الفاتورة («−»)، وعلبة جل عادية
+select ph.save_purchase(jsonb_build_object('client_uuid', '15500000-0000-0000-0000-000000000002',
+  'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-BACK-2', 'net_total', 40,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7552, 'packs', 1),
+                             jsonb_build_object('item_id', 7551, 'packs', 2, 'returned', true))));
+-- قبل كده: «حسب اخر فواتير» = 2 × 10 + 3 × 8 = 44، و«حسب المتوسط» = (40 + 20) ÷ 7 × 5 = 42.86
+select tst.eq((select string_agg(m || '=' || (x ->> 'packs') || ':' || (x ->> 'cost'), ' | ' order by m)
+               from unnest(array['average', 'invoices']) m, jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 7551),
+              'average=5:40.00 | invoices=5:40.00', 'تقرير المخزون: العلبتين اللي رجعوا للمورد مش شرا (5 × 8)');
+select tst.eq((select string_agg(m || '=' || (x ->> 'cost'), ' | ' order by m)
+               from unnest(array['average', 'invoices']) m, jsonb_array_elements(ph.report_stock(m) -> 'rows') x where (x ->> 'code')::bigint = 7552),
+              'average=20.00 | invoices=20.00', 'والسطر اللي مارجعش من نفس الفاتورة بيتحسب عادي');
+reset role;
+rollback;
