@@ -34,7 +34,7 @@ function fakeBooks(){
       sales:[sale(101,'مبيعات','نقدية',null,363,3,360,0),sale(102,'مبيعات','آجلة','عميل تجربة',49,0,0,49),sale(103,'مبيعات','نقدية',null,1200.5,0.5,1200,0),sale(104,'مرتجعات','نقدية',null,-20,0,-20,0)],
       purchases:[{no:'T-9',day:'2031-01-14',kind:'مشتريات',supplier:'مورد تجربة',total:500.25,settled:'غير مسددة',by:'مالك تجربة'}],
       expiry:[{code:5,name:'DEMO TAB',name_ar:null,price:30,expiry:'2031-02-28',packs:2,units:1,value:70,supplier:'مورد تجربة',category:'أقراص',store:'الرئيسى',alert_expiry:'2030-12-28'}],
-      items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة',5,1,false,'أدوية','أقراص',3,i?0:5,7.5,8,20,true,'6220000000017']),
+      items:Array.from({length:1203},(_,i)=>[i+1,'DEMO ITEM '+(i+1),null,10,'مورد تجربة',5,1,false,'أدوية',i%3===2?null:i%3?'شراب':'أقراص',3,i?0:5,7.5,8,20,true,'6220000000017']),
       moves:[{code:5,name:'DEMO TAB',day:'2031-01-15',time:'09:00',packs:-1,units:0,price:30,total:-30,expiry:'2031-02-28',op:'تعديل المخزون - نقصان',balance_packs:4,balance_units:2,store_packs:3,store_units:0,party:null,seller:'صيدلي',store:'الرئيسى'}],
       stock:[{code:5,name:'DEMO TAB',price:30,packs:4,units:2,value:140,cost:90,profit:50,margin:35.71,supplier:'مورد تجربة',category:'أقراص',last_supplier:'مخزن تجربة',store:'الرئيسى'}],
       unsold:[{code:6,name:'DEMO SYRUP',price:50,packs:1,units:0,value:50,cost:40,avg_cost:38.5,last_supplier:'مخزن تجربة',supplier:'مورد تجربة',category:'شراب',main_category:'أدوية'}],
@@ -119,6 +119,7 @@ function fakeBooks(){
     await act('total');
     assert.equal(await page.textContent('.rg-table tfoot td:nth-child(8)'),'1,592.50');
     if(shots)await page.screenshot({path:path.join(shots,'agza-reports-grid-1366.png')});
+    assert.equal(await page.$('.rg [data-g="cats"]'),null,'مفيش عمود تصنيف = مفيش «فئات الأصناف»');
 
     // احتواء الخلية / عدم احتوائها، والاجمالى بيتغير معاهم
     await act('include');assert.match(await page.textContent('#rpMsg'),/دوس على خلية/);
@@ -217,6 +218,21 @@ function fakeBooks(){
     assert.equal((await col(11))[1],'0');
     if(shots)await page.screenshot({path:path.join(shots,'reports-items-1366.png')});
     await act('next');assert.equal((await col(0))[0],'501');
+    // «فئات الأصناف» (فارما فلاي CatsSelect): علامات صح قدام فئات النتيجة بعدد سطورها، و«أختيار الكل»؛ النتيجة والعنوان على المعلّم بس
+    await act('cats');await page.waitForSelector('.rg-cats');
+    assert.deepEqual(await page.$$eval('.rg-cats .rc-list label',l=>l.map(x=>x.textContent)),['أقراص401','شراب401','من غير تصنيف401']);
+    assert.equal(await page.isChecked('#rcAll'),true,'الكل متعلّم من الأول');
+    await page.uncheck('#rcAll');assert.equal(await page.$$eval('.rg-cats input[name="rcCat"]:checked',l=>l.length),0);
+    await page.click('.rg-cats [data-g="catsgo"]');assert.equal(await page.textContent('.rc-err'),'اختار فئة واحدة على الأقل');
+    await page.check('.rg-cats input[value="شراب"]');await page.check('.rg-cats input[value="من غير تصنيف"]');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-reports-cats-1366.png')});
+    await page.keyboard.press('Enter');   // Enter = «موافق»
+    await count('Showing 802 out of 1203');assert.equal(await page.textContent('#rgPage'),'1 of 2');
+    assert.match(await page.textContent('.rg-sub'),/ · التصنيف: شراب، من غير تصنيف$/,'العنوان (والطباعة) بيقول الفئات');
+    assert.deepEqual([(await col(9))[0],(await col(9))[1]],['شراب',''],'أقراص اتشالت');
+    await act('cats');assert.equal(await page.isChecked('.rg-cats input[value="أقراص"]'),false,'المعلّم فاضل زي ما هو');assert.equal(await page.isChecked('#rcAll'),false);
+    await page.check('#rcAll');await page.click('.rg-cats [data-g="catsgo"]');await count('Showing 1203 out of 1203');
+    assert.doesNotMatch(await page.textContent('.rg-sub'),/التصنيف:/,'الكل = من غير فلتر');
     await act('back');await page.waitForSelector('.ag-win',{state:'detached'});
 
     // الصلاحية (Ctrl+F7)
