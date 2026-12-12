@@ -2164,3 +2164,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .sa-doc td.sa-back input { display: block; width: 56px; }
   .sa-doc td.sa-back input + input { margin: 4px 0 0; }
 }
+
+/* الدفعة 133: «تبادل اصناف» من شاشة البيع (K): اختيار حساب التبادل */
+.sa-xlist { max-height: 36vh; }
+.sa-xlist tbody tr { cursor: pointer; }
