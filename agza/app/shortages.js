@@ -12,6 +12,8 @@
    (2026-12-11) «لكل الشركات الموردة لاخر: 1 يوم … شهر، غير محدد» (ReorderDaysLimit: محفوظة على الجهاز) = الصنف «ناقص من» جوه المدة،
      و«تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة» بسؤاله وعدده، و«أعمدة أكتر» (ناقص من، الحد الأدنى والأقصى، حجم الطلب،
      آخر وقت طلب، فى المخزن الافتراضى) من استعلام فارما فلاي.
+   (2026-12-12) «معاملة الاصناف اللتى طلبت ولم تصل» فى الخيارات (chkOldReordered): الصنف اللي اتعمله أمر شراء وعدّى عليه كام يوم
+     من غير فاتورة شراء بيتعلّم «طلبت ولم تصل» فى «ملاحظات» ويطلع فوق، وعددهم فى السطر اللي فوق التقرير.
    الدفتر: ph.shortage_lists / shortages / shortage_move / shortage_general / shortage_remove / shortage_po / shortage_options(_save) / shortage_old_to_general. فارما فلاي مابيتلمسش. */
 (function () {
   'use strict';
@@ -211,19 +213,29 @@
         f('sales_days', 'هذا التقرير يقوم بدراسة استهلاك المنشأة للأصناف الناقصة - كم عدد أيام المبيعات التى يجب ان يدرسها هذا التقرير؟') +
         f('shelf_days', 'هذا التقرير يعتبر ان الأصناف الناقصة هى الأصناف التى تقل كميتها بالمنشأة عن استهلاك مدة معينة - كم عدد أيام هذه المدة؟') +
         f('stock_days', 'هذا التقرير يقترح الكميات المطلوبة لتغطية المنشأة لمدة معينة - كم عدد أيام هذه المدة التى يجب ان يعتبرها النظام؟') +
+        // chkOldReordered: الصنف اللي اتعمله أمر شراء وعدّى عليه المدة دي من غير فاتورة شرا بيتعلّم «طلبت ولم تصل» ويطلع فوق
+        '<label class="rp-check sh-late-on"><input type="checkbox" data-late' + (o.late_on ? ' checked' : '') + (ro ? ' disabled' : '') + '><span>معاملة الاصناف اللتى طلبت ولم تصل: تتعلّم «طلبت ولم تصل» وتطلع فوق التقرير عشان تتطلب تانى</span></label>' +
+        '<label class="sa-f sh-opt"><span>الصنف يبقى «طلبت ولم تصل» لو عدّى على أمر الشراء بتاعه كام يوم من غير فاتورة شراء؟</span><input data-ld type="text" inputmode="numeric" dir="ltr" maxlength="2" value="' + esc(o.late_days == null ? 3 : o.late_days) + '"' + (ro || !o.late_on ? ' disabled' : '') + '></label>' +
         (ro ? '<p class="ag-muted sh-opt-ro">تغيير الخيارات للمالك أو المدير</p>' : '') +
         '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' + (ro ? '' : '<button type="button" class="it-btn" data-ok>حفظ</button>') +
         '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       const err = (t) => { p.q('.sa-err').textContent = t || ''; };
       p.shade.addEventListener('input', () => err(''));
+      const late = p.q('[data-late]'), ld = p.q('[data-ld]');
+      if (!ro) late.onchange = () => { ld.disabled = !late.checked; };
+      const digits = (x) => String(x).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
       const save = () => {
         const v = {};
         let bad = '';
         p.shade.querySelectorAll('[data-o]').forEach((i) => {
-          const t = String(i.value).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+          const t = digits(i.value);
           if (!/^\d{1,3}$/.test(t) || Number(t) < 1 || Number(t) > 365) bad = bad || 'عدد الأيام من 1 لـ 365';
           v[i.getAttribute('data-o')] = Number(t);
         });
+        v.late_on = late.checked;
+        const t = digits(ld.value);
+        if (!/^\d{1,2}$/.test(t) || Number(t) < 1 || Number(t) > 60) bad = bad || 'أيام «طلبت ولم تصل» من 1 لـ 60';
+        v.late_days = Number(t);
         if (bad) { err(bad); return; }
         rpc('shortage_options_save', { p: v }).then(() => { if (st !== my) return; close(p); say('اتحفظت خيارات تقرير النواقص', 'ag-ok'); }).catch((e) => err(e.message));
       };
@@ -242,7 +254,8 @@
   // «أعمدة أكتر»: من استعلام فارما فلاي (مش في إكسيله)؛ «فى المخزن الافتراضى» مش محتاجها لما «الموجود» نفسه المخزن الافتراضى
   const MORE = [{ k: 'since', h: 'ناقص من', t: 'd' }, { k: 'min', h: 'الحد الأدنى', t: 'n' }, { k: 'max', h: 'الحد الأقصى', t: 'n' }, { k: 'order_size', h: 'حجم الطلب', t: 'n' },
     { k: 'last_order', h: 'آخر وقت طلب', t: 'd' }, { k: 'in_default', h: 'فى المخزن الافتراضى', t: 'n' }];
-  const cellText = (r, k) => (k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'since' || k === 'last_order' ? when(r[k])
+  const LATE = 'طلبت ولم تصل';
+  const cellText = (r, k) => (k === 'note' ? [r.late ? LATE : '', r.note || ''].filter(Boolean).join(' · ') : k === 'price' ? money(r.price) : k === 'last_discount' ? pct(r.last_discount) : k === 'since' || k === 'last_order' ? when(r[k])
     : (k === 'min' || k === 'max' || k === 'order_size') && !Number(r[k]) ? ''   // مش متحدد في كارت الصنف
     : k === 'need' || k === 'have' || k === 'avg' || k === 'other' || k === 'min' || k === 'max' || k === 'order_size' || k === 'in_default' ? qty(r[k]) : String(r[k] == null ? '' : r[k]));
   // «المخزن الافتراضى ولها رصيد فى مخازن اخرى»: «الموجود» = المخزن الافتراضى، وجنبه رصيد المخازن التانية
@@ -253,7 +266,7 @@
     ui = u;
     const title = cur.list === 'all' ? LISTS.all : cur.list === 'general' ? LISTS.general : cur.list === 'bag' ? 'حقيبة ' + cur.name.replace(/ \(\d+\)$/, '') : cur.name;
     const days = cur.list === 'all' ? cur.days || null : null;
-    st = { kind: 'shortrep', pops: [], busy: false, cur: cur, rows: null, view: [], sel: 0, mark: new Set(), gen: new Map(), sort: null, find: '', day: '', notes: [], old: null, more: store.get('agza.shortMore') === '1' };
+    st = { kind: 'shortrep', pops: [], busy: false, cur: cur, rows: null, view: [], sel: 0, mark: new Set(), gen: new Map(), sort: null, find: '', day: '', notes: [], old: null, late: 0, lateDays: 3, more: store.get('agza.shortMore') === '1' };
     const my = st;
     let COLS = colsFor(cur, my.more);
     u.openWindow('تقرير النواقص · ' + title + (days ? ' · لاخر ' + daysName(days) : '') + (cur.onlyDef ? ' · المخزن الافتراضى' : ''), '<div class="sh-rep">' +
@@ -269,7 +282,7 @@
       const el = $q('.sh-info');
       if (!el) return;
       el.innerHTML = (my.rows ? '<b>' + my.rows.length + '</b> صنف' : 'بجيب النواقص…') + (my.day ? ' · الداتا لحد <bdi dir="ltr">' + esc(dmy(my.day)) + '</bdi>' : '') +
-        (days ? ' · لاخر ' + esc(daysName(days)) : '') + (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (cur.onlyDef ? ' · الموجود = المخزن الافتراضى، واللي عليه رصيد فى مخازن اخرى بس' : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
+        (days ? ' · لاخر ' + esc(daysName(days)) : '') + (my.late ? ' · <b class="sh-late">' + my.late + '</b> ' + LATE + ' (اتطلبت من اكتر من ' + my.lateDays + ' ايام ومفيش فاتورة: فوق)' : '') + (cur.catName ? ' · فئة ' + esc(cur.catName) : '') + (cur.onlyDef ? ' · الموجود = المخزن الافتراضى، واللي عليه رصيد فى مخازن اخرى بس' : '') + (my.notes.length ? ' · ملاحظات التقرير: ' + esc(my.notes.join(' · ')) : '');
       const n = my.mark.size;
       $q('.sh-ops').classList.toggle('hidden', !n);
       $q('.sh-count').textContent = n ? n + ' معلّم' : '';
@@ -290,7 +303,7 @@
           if (c.k === 'gen') return '<td class="sh-box"><input type="checkbox" class="sh-gen" data-gen' + (g ? ' checked' : '') + ' aria-label="ن"></td>';
           if (c.k === 'name') return '<td class="sh-name">' + M.pic(r.code) + '<span dir="auto">' + esc(r.name) + '</span>' + (r.postponed && cur.list === 'bag' ? ' <small class="ag-muted">متأجل</small>' : '') + '</td>';
           if (c.k === 'have') return '<td dir="ltr" class="' + (Number(r.have) <= 0 ? 'sh-zero' : '') + '">' + esc(qty(r.have)) + '</td>';
-          if (c.k === 'note') return '<td class="sh-note" dir="auto">' + esc(r.note || '') + '</td>';
+          if (c.k === 'note') return '<td class="sh-note" dir="auto">' + (r.late ? '<b class="sh-late">' + LATE + '</b> ' : '') + esc(r.note || '') + '</td>';
           return '<td' + (c.t === 'n' || c.t === 'd' ? ' dir="ltr"' : '') + '>' + esc(cellText(r, c.k)) + '</td>';
         }).join('') + '</tr>';
     };
@@ -389,7 +402,8 @@
               my.busy = false;
               if (st !== my) return;
               close(p);
-              rows.forEach((x) => { x.note = r.note; });
+              // اتطلبت تانى دلوقتي: مابقتش «طلبت ولم تصل»
+              rows.forEach((x) => { if (x.late) my.late = Math.max(0, my.late - 1); x.late = false; x.note = r.note; });
               my.mark.clear(); redraw();
               done(r);
             }).catch((e) => { my.busy = false; p.q('.sa-err').textContent = e.message; });
@@ -422,7 +436,7 @@
     };
     const excel = () => {
       const aoa = [COLS.filter((c) => !c.box).map((c) => c.h)].concat(my.view.map((r) => COLS.filter((c) => !c.box).map((c) =>
-        (c.t === 'd' ? when(r[c.k]) : c.t === 'n' && r[c.k] != null && r[c.k] !== '' ? Number(r[c.k]) : String(r[c.k] == null ? '' : r[c.k])))));
+        (c.k === 'note' ? cellText(r, 'note') : c.t === 'd' ? when(r[c.k]) : c.t === 'n' && r[c.k] != null && r[c.k] !== '' ? Number(r[c.k]) : String(r[c.k] == null ? '' : r[c.k])))));
       say('بجهز ملف اكسل…');
       loadXl().then((X) => {
         const wb = X.utils.book_new(), name = ('تقرير النواقص ' + (cur.list === 'bag' || cur.list === 'vendor' ? cur.name.replace(/ \(\d+\)$/, '') : LISTS[cur.list])).replace(/[\\/:*?"<>|[\]]/g, ' ');
@@ -542,6 +556,8 @@
       my.rows = (r && r.rows) || [];
       my.day = r && r.day;
       my.old = (r && r.old) || 0;
+      my.late = (r && r.late_n) || 0;
+      my.lateDays = (r && r.late_days) || 3;
       my.notes = (notes || []).map((n) => n.body).filter(Boolean);
       redraw();
       my.home();
