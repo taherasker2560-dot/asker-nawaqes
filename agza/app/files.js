@@ -741,6 +741,21 @@
         '<p class="ag-muted">الدرج المتوصل بطابعة الإيصالات: الإشارة بتروح للطابعة اللي تختارها. المتوصل بمنفذ: اختار المنفذ. البيعة بالكارت أو المحفظة من غير فكة، والآجل من غير مقدم، و«نقدية» للكاشير مابيفتحوش الدرج. ' +
           'لو الدرج مافتحش، البيعة بتفضل محفوظة والشاشة بتقول «' + D.MSG + '». الإعداد للجهاز ده بس.</p>';
     };
+    // «الوان النوافذ» و«شفافية النوافذ» و«بالامكان فتح اكثر من نسخة من البرنامج» و«اظهار اعلانات فلاى» (Settings SkinsCombo / txtTransparency /
+    // chkAdEnabled في فارما فلاي): للجهاز ده (device.js)، والإعلانات عندنا «نصايح أجزا»
+    const lookPane = () => {
+      const V = window.AgzaDevice;
+      if (!V) return '';
+      const c = V.conf();
+      return '<p class="tl-sub">شكل البرنامج (الجهاز ده)</p><div class="fl-row"><label class="sa-f"><span>الوان النوافذ</span><select data-dev="skin"' + off() + '>' +
+          V.SKINS.map((s) => '<option value="' + s[0] + '"' + (s[0] === c.skin ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('') + '</select></label>' +
+        '<label class="sa-f"><span>شفافية النوافذ</span><select data-dev="opacity"' + off() + '>' +
+          V.OPACITY.map((o) => '<option value="' + o + '"' + (o === c.opacity ? ' selected' : '') + '>' + (o ? o + '%' : 'من غير شفافية') + '</option>').join('') + '</select></label></div>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="multi"' + (c.multi ? ' checked' : '') + off() + '> بالامكان فتح اكثر من نسخة من البرنامج</label>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="tips"' + (c.tips ? ' checked' : '') + off() + '> اظهار نصايح أجزا في الشاشة الرئيسية (مكان «اظهار اعلانات فلاى»)</label>' +
+        '<p class="ag-muted">«تباين عالي»: نفس الأزرق بكتابة أغمق وخطوط أوضح، للشاشة اللي عليها نور جامد. الشفافية لشباك أجزا كله، وبيعملها برنامج أجزا الصغير على الجهاز. ' +
+          'لو «اكثر من نسخة» مش متعلّمة: الشباك التاني بيقول إن أجزا مفتوح وتختار تشتغل فين، فعمر ما يبقى فيه شباكين شغالين. النصايح مفاتيح وحاجات موجودة في أجزا، ودوسة عليها بتجيب اللي بعدها. الإعداد للجهاز ده بس.</p>';
+    };
     const dconf = () => ({ on: true, port: ($q('[data-dev="dport"]') || {}).value || 'printer', printer: ($q('[data-dev="dprinter"]') || {}).value || '' });
     // البرنامج الصغير شغال؟ والمنافذ والطابعات اللي على الجهاز فعلًا
     const drawerState = () => {
@@ -818,7 +833,7 @@
           // ItemsPicturesFolder في فارما فلاي (فولدر لازم يتعمل له اعداد): أجزا بيحفظ الصور جوه الدفتر، فمفيش مكان يتختار
           '<p class="tl-sub">صور الأصناف</p><p class="ag-muted">«كارت الصنف ← أخرى ← صورة الصنف» بيحفظ الصورة جوه الدفتر نفسه: بتظهر على كل الأجهزة وبتتنسخ مع النسخة الاحتياطية، ' +
             'والصنف اللي مالوش صورة بتظهر له صورة السيستم. <b data-picstats></b></p>' +
-          '<p class="ag-muted">أجزا بيفتح في شباك واحد بشكل السيستم.</p></div>' +
+          lookPane() + '</div>' +
         '<div class="fl-pane" data-pane="lang" hidden><label class="sa-f"><span>البلد والعملة</span><select data-f="currency"' + off() + '>' +
             CURRENCIES.map((c) => '<option value="' + c[0] + '"' + (c[0] === (s.currency || 'EGP') ? ' selected' : '') + '>' + c[1] + '</option>').join('') + '</select></label>' +
           '<p class="ag-muted">العملة بتبان في «فقط … لا غير» على الشيكات، وفي فئات «شاشة عد النقدية». أجزا بالعربي، والمواعيد بتوقيت القاهرة.</p></div>' +
@@ -864,6 +879,8 @@
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
+      const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
+        multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked } : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -893,6 +910,11 @@
         if (n) n.textContent = s.pharmacy_name;
         try { localStorage.setItem(DEV_CASHIER, devOn ? '1' : ''); } catch (e) { /* مفيش تخزين: الجهاز بيفضل زي ما هو */ }
         if (dd && window.AgzaDrawer) window.AgzaDrawer.save(dd);
+        if (lk) {
+          const was = window.AgzaDevice.conf().opacity;
+          window.AgzaDevice.save(lk);
+          if (lk.opacity !== was) window.AgzaDevice.applyOpacity(true).then((r) => { if (!r.ok && window.AgzaStatus) window.AgzaStatus.msg(r.error, true); });
+        }
         u.closeWindow();   // «حفظ و خروج» زي فارما فلاي
       }).catch((e) => { my.busy = false; fail(e); });
     };

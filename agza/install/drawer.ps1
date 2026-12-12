@@ -7,8 +7,12 @@
 # GET  /drawer/ping  → {ok, version}            (الشاشة بتعرف إنه شغال)
 # GET  /drawer/ports → {com: [...], printers: [...], default}   (الإعدادات بتعرض الموجود فعلًا على الجهاز)
 # POST /drawer/open  {port, printer} → {ok} أو {ok: false, error}
+# POST /drawer/window {opacity: 0.6 … 1} → {ok, windows}   «شفافية النوافذ» (اعدادات فلاى ← خيارات التشغيل، فارما فلاي txtTransparency):
+#      صفحة المتصفح ماتقدرش تخلي شباكها شفاف، فهنا بيتعمل لشباك أجزا (Chrome --app، عنوانه «أجزا») على الجهاز ده بس
 # watch-books.ps1 بيقومه لو مش شغال (كل دقيقتين)، وهو بيقفل نفسه لو ملفه اتغيّر (بعد «تحديث البرنامج») عشان يقوم بالجديد.
-param([int]$Port = 8092, [string]$TestFile = '')   # TestFile: بدل المنفذ، الإشارة بتتكتب في ملف (للتجربة من غير درج)
+param([int]$Port = 8092, [string]$TestFile = '', [string]$WinClass = 'Chrome_WidgetWin_1')
+# TestFile: بدل المنفذ، الإشارة بتتكتب في ملف (للتجربة من غير درج). WinClass: نوع شباك أجزا (التجربة بتدّي شباك تجربة بنفس العنوان)
+$AgzaTitle = 'أجزا'
 $ErrorActionPreference = 'Stop'
 $Kick = [byte[]](27, 112, 0, 25, 250)
 $Me = $MyInvocation.MyCommand.Path
@@ -21,6 +25,30 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 public static class AgzaDrawerIo {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+  // «شفافية النوافذ»: كل شباك ظاهر عنوانه «أجزا» بالظبط ونوعه شباك Chrome بيبقى layered بالشفافية دي (255 = من غير شفافية)
+  public static int Opacity(string title, string cls, byte alpha) {
+    int n = 0;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var t = new System.Text.StringBuilder(256); GetWindowText(h, t, 256);
+      var c = new System.Text.StringBuilder(256); GetClassName(h, c, 256);
+      if (t.ToString() != title || !c.ToString().StartsWith(cls)) return true;
+      int ex = GetWindowLong(h, -20);
+      if ((ex & 0x80000) == 0) SetWindowLong(h, -20, ex | 0x80000);
+      SetLayeredWindowAttributes(h, 0, alpha, 2);
+      n++;
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
   [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
   static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr sec, uint mode, uint flags, IntPtr tmpl);
   public static void WriteDevice(string dev, byte[] data) {
@@ -123,6 +151,16 @@ function Invoke-Request($client) {
       $q = $null; if ($text) { $q = $text | ConvertFrom-Json }
       Open-Drawer ([string]$q.port) ([string]$q.printer)
       Send-Json $s 200 @{ ok = $true } $origin
+    } catch { $x = $_.Exception; if ($x.InnerException) { $x = $x.InnerException }; Send-Json $s 200 @{ ok = $false; error = $x.Message } $origin }
+    return
+  }
+  if ($method -eq 'POST' -and $path -eq '/drawer/window') {
+    try {
+      $q = $null; if ($text) { $q = $text | ConvertFrom-Json }
+      $op = [double]$q.opacity
+      if (-not ($op -ge 0.5 -and $op -le 1)) { throw 'الشفافية من صفر لـ 50% بس' }
+      $n = [AgzaDrawerIo]::Opacity($AgzaTitle, $WinClass, [byte][Math]::Round($op * 255))
+      Send-Json $s 200 @{ ok = $true; windows = $n } $origin
     } catch { $x = $_.Exception; if ($x.InnerException) { $x = $x.InnerException }; Send-Json $s 200 @{ ok = $false; error = $x.Message } $origin }
     return
   }

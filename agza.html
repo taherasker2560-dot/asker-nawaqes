@@ -9,7 +9,7 @@
 <!-- أجزا (2026-12-06): البرنامج المجاني على الجهاز: قوايم فارما فلاي الـ8، وكل بند بيفتح نسخة من شاشة فارما فلاي على دفتر
      أجزا (PostgreSQL على الجهاز، عن طريق /rest/v1). شغل السيستم (المدفوع) مستقل ومفتوح من «شغلنا (السيستم)». -->
 <link rel="stylesheet" href="ar/bars.css?v=20261206a">
-<link rel="stylesheet" href="agza/app/agza.css?v=20261212r">
+<link rel="stylesheet" href="agza/app/agza.css?v=20261212t">
 </head>
 <body>
 <div id="login" class="ag-login hidden">
@@ -38,6 +38,8 @@
       <ul id="sideKeys" class="ag-keys"></ul>
       <!-- زي الشاشة الرئيسية في فارما فلاي: حالة النسخ الاحتياطي (للمالك والمدير) -->
       <p id="agBackup" class="ag-stbk"></p>
+      <!-- «نصايح أجزا» (مكان «اظهار اعلانات فلاى»): «اعدادات فلاى ← خيارات التشغيل» بتقفلها -->
+      <button type="button" id="agTip" class="ag-tip" title="نصيحة تانية" hidden></button>
     </aside>
     <div class="ag-deskmain">
       <section id="welcome" class="ag-welcome">
@@ -63,6 +65,8 @@
   <p class="agza-sign" dir="ltr"><i></i><span>Agza<b>tm</b></span><i></i></p>
 </div>
 <!-- 🎤 وصور الأصناف: قبل الشاشات (مستمعينهم لازم يشتغلوا الأول) -->
+<!-- شكل البرنامج والنسخة الواحدة للجهاز ده: قبل الشاشات (مفاتيحها مابتوصلش لو الشباك ده واقف) -->
+<script src="agza/app/device.js?v=20261212t"></script>
 <script src="ar/fuzzy.js?v=voicesale-20261122a"></script>
 <script src="ar/voice.js?v=pfx-20261206a"></script>
 <script src="agza/app/media.js?v=20261212e"></script>
@@ -90,7 +94,7 @@
 <script src="agza/app/tools.js?v=20261212n"></script>
 <script src="agza/app/cash.js?v=20261212q"></script>
 <script src="agza/app/pnl.js?v=20261209zn"></script>
-<script src="agza/app/files.js?v=20261212q"></script>
+<script src="agza/app/files.js?v=20261212t"></script>
 <script src="agza/app/wholesale.js?v=20261212h"></script>
 <script src="agza/app/quotes.js?v=20261209zm"></script>
 <script src="agza/app/small.js?v=20261211m"></script>
