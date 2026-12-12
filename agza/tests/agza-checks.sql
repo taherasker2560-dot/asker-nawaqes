@@ -2006,10 +2006,15 @@ insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type,
   from ph.batches b where b.item_id = 705;
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
--- مالوش شرا: القيمة من تكلفة الرصيد (3 × 10 + 4 × 11 = 74)، والبيع بسعر كل تاريخ (3 × 40 ÷ 2 + 4 × 44 ÷ 2 = 148)
+-- مالوش شرا: القيمة من تكلفة الرصيد (3 × 10 + 4 × 11 = 74)، والبيع بسعر الكارت لكل التواريخ (7 × 40 ÷ 2 = 140) زي البيع نفسه،
+-- مش بسعر التشغيلة (44 على التاريخ التاني): 202612122500
 select tst.eq((select concat_ws(' / ', r ->> 'units', r ->> 'cost', r ->> 'sale', coalesce(r ->> 'average', '-'), r ->> 'law_missing', jsonb_array_length(r -> 'rows'))
                from (select ph.item_stock_cost(705) as r) x),
-              '7.00 / 74.00 / 148.00 / - / true / 2', 'من غير شرا: الكمية والقيمة من الرصيد وسعر البيع، ومفيش متوسط');
+              '7.00 / 74.00 / 140.00 / - / true / 2', 'من غير شرا: الكمية والقيمة من الرصيد وسعر الكارت، ومفيش متوسط');
+select tst.eq((select sum((x ->> 'value')::numeric) from jsonb_array_elements(ph.report_stock('card') -> 'rows') x where (x ->> 'code')::bigint = 705), 140.00,
+              'تقرير المخزون: القيمة سعر البيع بسعر الكارت، مش سعر تشغيلة قديمة');
+select tst.eq((select sum((x ->> 'value')::numeric) from jsonb_array_elements(ph.report_unsold(30) -> 'rows') x where (x ->> 'code')::bigint = 705), 140.00,
+              'لم تباع: نفس القيمة بسعر الكارت');
 select tst.eq((select concat_ws(' / ', r -> 'rows' -> 0 ->> 'expiry', r -> 'rows' -> 0 ->> 'units', r -> 'rows' -> 0 ->> 'cost')
                from (select ph.item_stock_cost(705) as r) x),
               '2028-01-28 / 3.00 / 30.00', 'السطور بالمخزن وبعدها التاريخ الأقدم الأول');
