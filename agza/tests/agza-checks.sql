@@ -1775,7 +1775,7 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select ph.post_sale(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-000000000093',
   'lines', jsonb_build_array(jsonb_build_object('item_id', 801, 'packs', 3)),
   'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', current_setting('tst.a3')::numeric))));
-select tst.eq(ph.shortage_options() - 'can_save', '{"sales_days":30,"shelf_days":15,"stock_days":15}'::jsonb, 'الخيارات من الأول 30 / 15 / 15 = التقرير زي ما كان');
+select tst.eq(ph.shortage_options() - 'can_save' - 'late_on' - 'late_days', '{"sales_days":30,"shelf_days":15,"stock_days":15}'::jsonb, 'الخيارات من الأول 30 / 15 / 15 = التقرير زي ما كان');
 select tst.eq((select count(*) from jsonb_array_elements(ph.shortages('{"list":"all"}') -> 'rows') x where x ->> 'code' = '801'), 0::bigint,
   'الموجود 7 مش أقل من استهلاك 15 يوم (اتباع 3 في الشهر)');
 select tst.fails($$select ph.shortage_options_save('{"sales_days":0,"shelf_days":15,"stock_days":15}')$$, 'من 1 لـ 365', 'صفر يوم مرفوض');
@@ -5489,4 +5489,46 @@ select tst.fails($$select ph.task_edit(99999999, 'مفيش')$$, 'المهمة م
 select tst.fails(format($$select ph.task_edit(%s, '  ')$$, current_setting('tst.t1')), 'اكتب المهمة', 'المهمة الفاضية مرفوضة');
 reset role;
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/task_edit'), '{tasks}', 'القوايم: «تعديل» المهمة من «قائمة المهام»');
+rollback;
+
+-- الدفعة 147: «معاملة الاصناف اللتى طلبت ولم تصل» في «خيارات تقرير النواقص» (فارما فلاي chkOldReordered)
+begin;
+insert into ph.categories (code, name_ar) values ('demo_late', 'DEMO فئة اتطلب ولم يصل');
+select set_config('tst.cat', (select id from ph.categories where code = 'demo_late')::text, false);
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, min_stock, category_id) values
+  (14701, 'DEMO LATE B', 1, 20, false, 0, current_setting('tst.cat')::smallint),
+  (14702, 'DEMO LATE A', 1, 20, false, 10, current_setting('tst.cat')::smallint),
+  (14703, 'DEMO LATE C', 1, 20, false, 0, current_setting('tst.cat')::smallint),
+  (14704, 'DEMO LATE D', 1, 20, false, 0, current_setting('tst.cat')::smallint);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '14714714-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-LATE', 'lines', jsonb_build_array(jsonb_build_object('item_id', 14702, 'packs', 2))));
+select ph.post_sale('{"client_uuid": "14714714-0000-0000-0000-000000000011", "lines": [{"item_id": 14702, "packs": 1}], "payments": [{"method": "cash", "amount": 20}]}');
+reset role;
+-- اتطلبوا من 5 أيام (14701 ماوصلش، 14702 وصلته فاتورة النهارده)، و14703 من يومين، و14704 من 40 يوم (قبل أيام دراسة المبيعات)
+update ph.items set reorder_visible = true,
+                    last_order_at = now() - case id when 14703 then interval '2 days' when 14704 then interval '40 days' else interval '5 days' end
+where id between 14701 and 14704;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.r', ph.shortages(jsonb_build_object('list', 'all', 'category_id', current_setting('tst.cat')::int))::text, false);
+select tst.eq((select string_agg((r ->> 'code') || ':' || (r ->> 'late'), ' | ' order by n) from jsonb_array_elements(current_setting('tst.r')::jsonb -> 'rows') with ordinality a (r, n)),
+              '14701:true | 14702:false | 14703:false | 14704:false', 'اتطلب من 5 أيام وماوصلش = فوق؛ اللي وصلته فاتورة واللي اتطلب من يومين واللي طلبه قديم = لأ');
+select tst.eq(concat_ws(' / ', current_setting('tst.r')::jsonb ->> 'late_on', current_setting('tst.r')::jsonb ->> 'late_days', current_setting('tst.r')::jsonb ->> 'late_n'),
+              'true / 3 / 1', 'المربع مفتوح من الأول على 3 أيام، والعدد');
+select tst.eq(concat_ws(' / ', ph.shortage_options() ->> 'late_on', ph.shortage_options() ->> 'late_days'), 'true / 3', 'الخيارات فيها المربع والأيام');
+select tst.eq(ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_on":true,"late_days":1}') ->> 'late_days', '1', 'المالك بيغيّر الأيام');
+select tst.eq((select string_agg(r ->> 'code', ',' order by n) from jsonb_array_elements(ph.shortages(jsonb_build_object('list', 'all', 'category_id', current_setting('tst.cat')::int)) -> 'rows') with ordinality a (r, n)
+               where (r ->> 'late')::boolean), '14701,14703', 'على يوم واحد: اللي اتطلب من يومين كمان');
+select tst.eq(ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15}') ->> 'late_days', '1', 'الحفظ من غير الخانات الجديدة سايبها زي ما هي');
+select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_on":false}');
+select tst.eq((select concat_ws(' / ', x ->> 'late_n', (select count(*) from jsonb_array_elements(x -> 'rows') r where (r ->> 'late')::boolean))
+               from (select ph.shortages(jsonb_build_object('list', 'all', 'category_id', current_setting('tst.cat')::int)) x) y), '0 / 0', 'المربع مقفول: ولا صنف متعلّم');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_days":0}')$$, 'من 1 لـ 60', 'صفر يوم مرفوض');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_on":"x"}')$$, 'يا مفتوح يا مقفول', 'المربع لازم مفتوح أو مقفول');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_on":true}')$$, 'مش مسموح', 'الصيدلي مايغيّرهاش');
+reset role;
 rollback;

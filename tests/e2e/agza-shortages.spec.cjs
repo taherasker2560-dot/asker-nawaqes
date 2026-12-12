@@ -14,10 +14,10 @@ const row=(code,name,need,price,have,avg,supplier,extra)=>Object.assign({code,na
   since:'2031-01-14T08:30:00+00:00',max:0,order_size:0,last_order:null,in_default:have},extra||{});
 function fakeBooks(){
   const db={calls:[],
-    all:[row(101,'DEMO TAB 500',3,30,0,6,'TST',{max:10,order_size:4,last_order:'2031-01-10T07:05:00+00:00'}),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01'}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
+    all:[row(101,'DEMO TAB 500',3,30,0,6,'TST',{max:10,order_size:4,last_order:'2031-01-10T07:05:00+00:00'}),row(102,'SAMPLE SYRUP',1,45.5,2,3,'DEMO',{note:'طلب من DEMO يوم 10-01',late:true}),row(103,'EXAMPLE CREAM',2,20,-1,4,'TST',{last_supplier:null,last_discount:null})],
     bag:[row(104,'TEST DROPS',2,15,0,4,'TST'),row(105,'TRIAL GEL',1,60,1,2,'TST',{postponed:true})],
     general:[row(106,'RARE AMPOULE',1,120,0,0.4,'DEMO',{general:true})],
-    opts:{sales_days:30,shelf_days:15,stock_days:15}};
+    opts:{sales_days:30,shelf_days:15,stock_days:15,late_on:true,late_days:3}};
   const role=auth=>auth==='Bearer tok-owner'?'owner':auth==='Bearer tok-phar'?'pharmacist':'cashier';
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
@@ -50,11 +50,12 @@ function fakeBooks(){
       // «لاخر»: يوم واحد مفيش، وأي مدة تانية الصنف 101 بس واتنين أقدم منها
       if(q.days)return json(200,{day:'2031-01-15',list:q.list,days:q.days,old:q.days===1?0:2,rows:q.days===1?[]:db.all.filter(r=>r.code===101)});
       const rows=q.list==='bag'?db.bag:q.list==='general'?db.general:q.list==='vendor'?db.all.filter(r=>q.id===21?r.supplier==='TST':r.supplier==='DEMO'):db.all;
-      return json(200,{day:'2031-01-15',list:q.list,rows:q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows});
+      const rs=q.category_id===2?rows.filter(r=>/SYRUP/.test(r.name)):rows;
+      return json(200,{day:'2031-01-15',list:q.list,late_on:db.opts.late_on,late_days:db.opts.late_days,late_n:rs.filter(r=>r.late).length,rows:rs});
     }
     // «خيارات تقرير النواقص» (ph.shortage_options / shortage_options_save): الحفظ للمالك والمدير
     if(p==='/rpc/shortage_options')return json(200,{...db.opts,can_save:role(auth)==='owner'});
-    if(p==='/rpc/shortage_options_save'){if(role(auth)!=='owner')return json(400,{message:'مش مسموح'});db.opts={sales_days:q.sales_days,shelf_days:q.shelf_days,stock_days:q.stock_days};return json(200,{...db.opts,can_save:true})}
+    if(p==='/rpc/shortage_options_save'){if(role(auth)!=='owner')return json(400,{message:'مش مسموح'});db.opts={sales_days:q.sales_days,shelf_days:q.shelf_days,stock_days:q.stock_days,late_on:q.late_on,late_days:q.late_days};return json(200,{...db.opts,can_save:true})}
     if(p==='/rpc/shortage_move')return json(200,{n:q.ids.length,to:q.to,bag:q.to==='bag'?{21:'مخزن تجربة',22:'مورد المثال'}[q.bag_id]:null});
     if(p==='/rpc/shortage_general')return json(200,{on:q.on.length,off:q.off.length});
     if(p==='/rpc/shortage_old_to_general')return json(200,{n:2,days:q.days});
@@ -101,6 +102,14 @@ function fakeBooks(){
     // ---------------- «خيارات تقرير النواقص» زي فارما فلاي: أيام دراسة المبيعات / الناقص / التغطية (30 / 15 / 15)
     await page.click('.sh-gen [data-act="opts"]');await page.waitForSelector('.sa-pop [data-o="sales_days"]');
     assert.deepEqual(await page.$$eval('.sa-pop [data-o]',l=>l.map(x=>x.value)),['30','15','15']);
+    // «معاملة الاصناف اللتى طلبت ولم تصل» (chkOldReordered): مفتوح على 3 أيام، وقفله بيقفل الأيام
+    assert.deepEqual([await page.isChecked('.sa-pop [data-late]'),await page.inputValue('.sa-pop [data-ld]'),await page.isDisabled('.sa-pop [data-ld]')],[true,'3',false]);
+    assert.match(await page.textContent('.sa-pop .sh-late-on'),/معاملة الاصناف اللتى طلبت ولم تصل/);
+    await page.uncheck('.sa-pop [data-late]');assert.equal(await page.isDisabled('.sa-pop [data-ld]'),true);await page.check('.sa-pop [data-late]');
+    await page.fill('.sa-pop [data-ld]','70');await page.click('.sa-pop [data-ok]');
+    await page.waitForFunction(()=>/من 1 لـ 60/.test(document.querySelector('.sa-pop .sa-err').textContent));
+    assert.equal(last('shortage_options_save'),undefined,'أيام «طلبت ولم تصل» الغلط مابتتبعتش');
+    await page.fill('.sa-pop [data-ld]','٥');
     assert.match(await page.textContent('.sa-pop'),/كم عدد أيام المبيعات التى يجب ان يدرسها هذا التقرير/);
     await page.fill('.sa-pop [data-o="shelf_days"]','400');await page.click('.sa-pop [data-ok]');
     await page.waitForFunction(()=>/من 1 لـ 365/.test(document.querySelector('.sa-pop .sa-err').textContent));
@@ -108,7 +117,7 @@ function fakeBooks(){
     await page.fill('.sa-pop [data-o="shelf_days"]','20');
     await shot('agza-shortages-opts-1366.png');
     await page.keyboard.press('Enter');await noPop();await msg('اتحفظت خيارات تقرير النواقص');
-    assert.deepEqual(last('shortage_options_save'),['shortage_options_save',{p:{sales_days:30,shelf_days:20,stock_days:15}}]);
+    assert.deepEqual(last('shortage_options_save'),['shortage_options_save',{p:{sales_days:30,shelf_days:20,stock_days:15,late_on:true,late_days:5}}]);
 
     // ---------------- F2: «نواقص كل الشركات» بأعمدة فارما فلاي
     await page.keyboard.press('F2');await rep(3);
@@ -117,9 +126,12 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sh-grid thead th',l=>l.map(x=>x.textContent)),
       ['✕','الكود','الاسم','المطلوب','ط','السعر','الموجود','المتوسط','المورد','ملاحظات','ن','اخر شراء','نسبة خصم اخر شراء']);
     assert.deepEqual(await page.$$eval('.sh-grid tbody tr[data-k="1"] td',l=>l.map(x=>x.textContent.trim())),
-      ['','102','SAMPLE SYRUP','1','','45.50','2','3','DEMO','طلب من DEMO يوم 10-01','','DEMO','12.5%']);
+      ['','102','SAMPLE SYRUP','1','','45.50','2','3','DEMO','طلبت ولم تصل طلب من DEMO يوم 10-01','','DEMO','12.5%']);
     const info=await page.textContent('.sh-info');
     assert.match(info,/3 صنف/);assert.match(info,/الداتا لحد 15\/01\/2031/);assert.match(info,/ملاحظات التقرير: اطلب قبل الخميس/);
+    // «طلبت ولم تصل»: العلامة فى «ملاحظات» بلون التنبيه، والعدد فوق
+    assert.match(info,/1 طلبت ولم تصل \(اتطلبت من اكتر من 5 ايام ومفيش فاتورة: فوق\)/);
+    assert.equal(await page.$eval('.sh-grid tbody tr[data-k="1"] td.sh-note .sh-late',x=>getComputedStyle(x).color),await page.$eval('.sh-grid tbody tr[data-k="2"] td.sh-zero',x=>getComputedStyle(x).color),'بلون التنبيه زي الموجود صفر');
     assert.equal(await page.locator('.sh-grid .sh-name .ph').count(),3,'صورة الصنف جنب اسمه');
     assert.equal(await page.isVisible('.sh-ops'),false,'زراير التحويل مستخبية لحد ما يتعلّم «ط»');
     assert.equal(await page.locator('.sh-grid td.sh-zero').count(),2,'الموجود صفر أو أقل متعلّم');
@@ -312,7 +324,7 @@ function fakeBooks(){
     await page.click('.sa-pop [data-print]');assert.deepEqual(await page.evaluate(()=>window.__printed),[true]);
     await shot('agza-shortages-po-done-1366.png');
     await page.click('.sa-pop [data-close]');await noPop();
-    assert.deepEqual(await page.$$eval('.sh-grid td.sh-note',l=>l.map(x=>x.textContent)),['طلب من TST يوم 15-01','طلب من DEMO يوم 10-01','طلب من TST يوم 15-01']);
+    assert.deepEqual(await page.$$eval('.sh-grid td.sh-note',l=>l.map(x=>x.textContent)),['طلب من TST يوم 15-01','طلبت ولم تصل طلب من DEMO يوم 10-01','طلب من TST يوم 15-01']);
     assert.equal(await page.isVisible('.sh-ops'),false,'العلامات اتشالت بعد الحفظ');
     // القفل بالـ × فوق: «ن» تتنفّذ برضه
     await page.click('.sh-grid tr[data-k="2"] [data-gen]');

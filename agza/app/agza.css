@@ -1627,6 +1627,11 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-grid td.sh-name .ph { width: 26px; height: 26px; }
 .sh-grid td.sh-note { color: var(--muted); font-size: 13px; }
 .sh-grid td.sh-zero { color: var(--bad); font-weight: 700; }
+/* «طلبت ولم تصل» (خيارات تقرير النواقص) */
+.sh-late { color: var(--bad); font-weight: 700; }
+.sh-grid td.sh-note .sh-late { font-size: 12.5px; }
+.rp-check.sh-late-on { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 2px; line-height: 1.5; font-size: 13px; font-weight: 600; color: var(--ink, #1f2a33); }
+.rp-check.sh-late-on input { margin-top: 4px; }
 .sh-box, .sh-x { width: 34px; }
 .sh-box input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
 .sh-box input.sh-gen { accent-color: #5d7386; }
