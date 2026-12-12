@@ -2202,7 +2202,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* سطرين خانات فوق: الجدول أقصر عشان الزراير تفضل باينة (الفاتورة على قد الشاشة) */
 .ws .qt-grid { max-height: max(150px, calc(100vh - 570px)); height: max(150px, calc(100vh - 570px)); }
 .ws .it-bottom { gap: 6px; margin-top: 8px; }
-.ws .it-bottom .it-btn { padding: 7px 11px; }
+.ws .it-bottom .it-btn { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
 .ws .it-bottom kbd { margin-inline-start: 2px; font-size: 11px; }
 .ws .ws-facts { margin: 0 0 6px; }
 .ws-sheet .ws-head, .ws-sheet .ws-tot { width: auto; margin: 6px 0; }

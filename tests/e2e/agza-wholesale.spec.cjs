@@ -19,7 +19,7 @@ function fakeBooks(){
         sales_rep_id:1,credit_limit:5000,line_discount:5,extra_discount:2,extra_charge:1,fixed_fee:3,tax_enabled:true,balance:120},
       {id:62,legacy_id:null,name:'عميل جملة تاني',phone:null,active:true,city:null,area:null,address:null,pricing_type:1,pay_method:'cash',
         sales_rep_id:null,credit_limit:0,line_discount:0,extra_discount:0,extra_charge:0,fixed_fee:0,tax_enabled:false,balance:0}],
-    posts:[],lines:[],bad:1,miss:[],saved:null};
+    posts:[],edits:[],docs:{},lines:[],bad:1,miss:[],saved:null};
   const cust=id=>db.customers.find(c=>c.id===Number(id));
   const discOf=(c,it,pr)=>pr===2&&it.ws?it.ws:pr===3&&it.dist?it.dist:c.line_discount;
   async function handle(route){
@@ -53,10 +53,15 @@ function fakeBooks(){
       db.saved={sale_id:900,no:'S-2026-000900',code:w.code,date:w.date,customer_id:c.id,customer:c.name,customer_code:c.legacy_id,address:c.address,city:c.city,
         pricing_type:w.pricing_type,pay_method:w.pay_method,pay_name:'آجل',rep_id:w.sales_rep_id,rep:'مندوب أول',location_id:x.location_id,tax_enabled:w.tax,tax_pct:14,
         tax:34.50,extra_disc_pct:2,discount:4.98,charge_pct:1,charge:2.44,fixed_fee:3,subtotal:249,total:w.total,paid:0,on_credit:w.total,
-        lines:[{n:1,item_id:801,name_en:'DEMO WS TAB',name_ar:'',pack_parts:1,unit_name:'',packs:2,units:0,price:100,disc:10,value:180,public_value:200},
-          {n:2,item_id:802,name_en:'DEMO WS SYRUP',name_ar:'',pack_parts:10,unit_name:'شريط',packs:1,units:5,price:50,disc:8,value:69,public_value:75}]};
+        lines:[{n:1,item_id:801,name_en:'DEMO WS TAB',name_ar:'',pack_parts:1,unit_name:'',packs:2,units:0,price:100,disc:10,hand:false,value:180,public_value:200},
+          {n:2,item_id:802,name_en:'DEMO WS SYRUP',name_ar:'',pack_parts:10,unit_name:'شريط',packs:1,units:5,price:50,disc:8,hand:true,value:69,public_value:75}]};
+      db.docs[900]=db.saved;
       return json(200,{sale_id:900,no:'S-2026-000900',total:w.total,on_credit:w.total,paid:0,invoice_code:w.code,repeat:false})}
-    if(p==='/rpc/wholesale_get')return body.p_id===900&&db.saved?json(200,db.saved):json(200,null);
+    if(p==='/rpc/wholesale_get')return json(200,db.docs[body.p_id]||null);
+    if(p==='/rpc/wholesale_edit'){const x=body.p;db.edits.push(x);const old=db.docs[x.sale_id];old.replaced=true;old.replaced_by='S-2026-000901';
+      db.docs[901]=Object.assign({},old,{sale_id:901,no:'S-2026-000901',total:x.wholesale.total,on_credit:x.wholesale.total,edit_of:old.no,replaced:false,replaced_by:null,
+        lines:old.lines.concat([{n:3,item_id:801,name_en:'DEMO WS TAB',name_ar:'',pack_parts:1,unit_name:'',packs:1,units:0,price:100,disc:10,hand:false,value:90,public_value:100}])});
+      return json(200,{sale_id:901,no:'S-2026-000901',total:x.wholesale.total,on_credit:x.wholesale.total,paid:0,invoice_code:old.code,edit_of:old.no,return_no:'SR-2026-000001',repeat:false})}
     if(p==='/rpc/wholesale_list')return json(200,db.saved?[{sale_id:900,code:db.saved.code,date:db.saved.date,customer:db.saved.customer,lines:2,total:db.saved.total}]:[]);
     db.miss.push(req.method()+' '+p);
     return json(404,{message:'not here: '+p});
@@ -125,7 +130,10 @@ function fakeBooks(){
     assert.deepEqual(await rows(page),['1|801|DEMO WS TAB|2|0|100.00|10|180.00','2|802|DEMO WS SYRUP|1|5|50.00|8*|69.00']);
     assert.equal(await val(page,'total'),'283.96');
     const btm=await page.evaluate(()=>document.querySelector('.ws [data-act="save"]').getBoundingClientRect().bottom);
-    assert.ok(btm<=768,'زرار الحفظ باين من غير سكرول: '+btm);
+    // زراير الشريط اللي تحت في سطر واحد
+    const tops=await page.evaluate(()=>[...new Set([...document.querySelectorAll('.ws .it-bottom .it-btn')].map((b)=>Math.round(b.getBoundingClientRect().top)))]);
+    assert.ok(btm<=768,'زرار الحفظ باين من غير سكرول: '+btm+' '+JSON.stringify(tops));
+    assert.equal(tops.length,1,'زراير الشريط اللي تحت في سطر واحد: '+JSON.stringify(tops));
     if(shots)await page.screenshot({path:path.join(shots,'agza-wholesale-1366.png')});
 
     // 5) الحفظ: الدفتر حسب غير الشاشة أول مرة (الأسعار بتتحدّث)، والتانية بتتحفظ وتسأل عن الطباعة
@@ -152,6 +160,25 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop[data-name="found"] tbody'),/5[\s\S]*عميل جملة أول[\s\S]*283\.96/);
     await page.keyboard.press('Enter');await msgIs(page,/فاتورة 5 \(S-2026-000900\)/);
     assert.equal(await val(page,'total'),'283.96');assert.equal(await page.inputValue('#wsCode'),'5');
+
+    // 7) «تعديل»: الفاتورة المتحفظة بتتفتح للكتابة، الخصم اللي كان بالإيد بيفضل، والحفظ بيروح wholesale_edit بنفس الكود
+    await page.click('.ws [data-act="edit"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تعديل فاتورة الجملة 5؟ القديمة هترجع كلها/);
+    await page.click('.sa-pop[data-name="ask"] [data-yes]');
+    await msgIs(page,/الخصم اللي كان بالإيد فضل/);
+    assert.match(await page.textContent('.ws [data-s="facts"]'),/تعديل فاتورة 5 \(S-2026-000900\)/);
+    assert.deepEqual(await rows(page),['1|801|DEMO WS TAB|2|0|100.00|10|180.00','2|802|DEMO WS SYRUP|1|5|50.00|8*|69.00']);
+    await type(page,'code','801');await type(page,'qty','1');
+    assert.equal(await val(page,'total'),'385.52');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-wholesale-edit-1366.png')});
+    await page.keyboard.press('F10');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.deepEqual(db.edits[0],{sale_id:900,client_uuid:db.edits[0].client_uuid,customer_id:61,location_id:1,
+      lines:[{item_id:801,packs:2,units:0},{item_id:802,packs:1,units:5,disc:8},{item_id:801,packs:1,units:0}],
+      wholesale:{code:'5',date:'2026-12-12',pricing_type:2,pay_method:'credit',sales_rep_id:1,tax:true,total:385.52}});
+    await page.click('.sa-pop[data-name="ask"] [data-no]');
+    await msgIs(page,/اتعدّلت فاتورة الجملة 5 \(القديمة رجعت كلها SR-2026-000001\)/);
+    assert.match(await page.textContent('.ws [data-s="facts"]'),/فاتورة 5 متحفظة \(S-2026-000901\) تعديل لـ S-2026-000900/);
+    // القديمة: «تعديل» تاني مرفوض
     await ctx.close();
 
     // 7) الصيدلي على الموبايل (412): نوع التسعير مقفول، ومن غير «يمكنه اجراء خصم» مفيش F2
@@ -167,7 +194,7 @@ function fakeBooks(){
     await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html wholesale invoice: next code, wholesale customers only, pricing / pay method / rep / tax from the card, wholesale / distributor / line discounts, re-price on pricing change, F2 hand discount, totals like the books, stale total refreshed, save + print like PharmaFly, new + find, pharmacist locked at 412');
+    console.log('PASS: agza.html wholesale invoice: next code, wholesale customers only, pricing / pay method / rep / tax from the card, wholesale / distributor / line discounts, re-price on pricing change, F2 hand discount, totals like the books, stale total refreshed, save + print like PharmaFly, new + find, edit (same code, hand discounts kept), pharmacist locked at 412');
   }catch(e){if(books)console.error('missing fake routes:',books.db.miss.join(', '));throw e}
   finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
