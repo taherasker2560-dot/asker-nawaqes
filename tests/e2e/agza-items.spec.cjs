@@ -685,7 +685,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
     await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
     db.countAsk=null;await page.keyboard.press('F4');await page.click('[data-c="count"]');
-    await page.waitForFunction(()=>/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test((document.getElementById('cnMsg')||{}).textContent||''));
+    // لو الكارت رفض («احفظ الكارت الأول» / الحقوق) الرسالة بتبان في الغلطة بدل مهلة 30 ثانية (وقعت مرة على CI)
+    const cnText=()=>page.evaluate(()=>((document.getElementById('cnMsg')||{}).textContent||'')+' | الكارت: '+((document.getElementById('itCardMsg')||{}).textContent||''));
+    await page.waitForFunction(()=>/جرد الصنف «DEMOCOLD 500MG 20TAB»|احفظ الكارت|ليس لديك/.test(((document.getElementById('cnMsg')||{}).textContent||'')+((document.getElementById('itCardMsg')||{}).textContent||''))).catch(async e=>{throw new Error('جرد هذا الصنف: '+await cnText())});
+    assert.match(await cnText(),/جرد الصنف «DEMOCOLD 500MG 20TAB»/);
     assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"] .it-card [data-f="name_en"]');   // الكارت رجع بحالته
 
