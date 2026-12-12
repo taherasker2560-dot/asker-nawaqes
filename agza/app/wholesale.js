@@ -4,7 +4,8 @@
    (ph.wholesale_line: خصم الجملة / الموزع من كارت الصنف، أو آخر خصم للعميل، أو «خصم السطر»)، وF2 = خصم بالإيد («يمكنه اجراء خصم»).
    تحت: اجمالي جمهور · الاجمالي · خصم اضافى · اضافة · قيمة مضافة · ضريبة المبيعات · قيمة الفاتورة. الحساب نفس ph.post_sale (p.wholesale)،
    والدفتر بيرجع يحسب ويرفض لو اختلف. مبيعات (جديدة) / بحث / طباعة الفاتورة (InvoicePritingW4Discount) / تغيير العميل / مرتجعات / حفظ.
-   المسودة بتفضل لو الشباك اتقفل (localStorage). «تعديل» فاتورة متحفظة في الدفعة الجاية. */
+   المسودة بتفضل لو الشباك اتقفل (localStorage). «تعديل» فاتورة متحفظة (ph.wholesale_edit، «يمكنه تعديل مبيعات الجملة»): القديمة بترجع كلها
+   في الدفتر والجديدة بنفس الكود؛ الخصم اللي كان بالإيد بيفضل، والباقي بيتحسب من كارت الصنف والعميل دلوقتي. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -43,7 +44,7 @@
   const say = (t, kind) => { const m = $q('#wsMsg'); if (m) { m.textContent = t || ''; m.className = 'sa-msg' + (kind ? ' ' + kind : ''); } };
   const lsKey = () => 'agza.wholesale.' + st.user;
   const keep = () => { try { localStorage.setItem(lsKey(), JSON.stringify(st.draft)); } catch (e) { /* مفيش تخزين */ } };
-  const fresh = () => ({ uuid: uuid(), saved: null, cust: null, code: '', date: today(), pricing: 1, pay: '', rep: '', loc: '', tax: false, lines: [] });
+  const fresh = () => ({ uuid: uuid(), saved: null, edit_of: null, edit_no: '', cust: null, code: '', date: today(), pricing: 1, pay: '', rep: '', loc: '', tax: false, lines: [] });
   function loadDraft() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
@@ -93,7 +94,7 @@
       '<p id="wsMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="exit">خروج</button><button type="button" class="it-btn" data-act="new">مبيعات</button>' +
         '<button type="button" class="it-btn" data-act="find">بحث</button><button type="button" class="it-btn" data-act="print">طباعة الفاتورة</button>' +
-        '<button type="button" class="it-btn it-soft" data-act="cust2">تغيير العميل</button><button type="button" class="it-btn it-soft" data-act="returns">مرتجعات</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="edit">تعديل</button><button type="button" class="it-btn it-soft" data-act="cust2">تغيير العميل</button><button type="button" class="it-btn it-soft" data-act="returns">مرتجعات</button>' +
         '<span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="disc">خصم الصنف <kbd>[F2]</kbd></button>' +
         '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
@@ -123,7 +124,8 @@
     const cust = $q('#wsCust');
     if (cust) { cust.value = c ? c.name : ''; cust.classList.toggle('qt-card', !!c); }
     fillTop();
-    set('facts', c ? [d.saved ? 'فاتورة ' + d.saved.code + ' متحفظة (' + d.saved.no + ')' : '', c.address || '', c.city || '',
+    set('facts', c ? [d.saved ? 'فاتورة ' + d.saved.code + ' متحفظة (' + d.saved.no + ')' + (d.saved.edit_of ? ' تعديل لـ ' + d.saved.edit_of : '') + (d.saved.replaced ? ' — اتعدّلت: الجديدة ' + (d.saved.replaced_by || '') : '') :
+        d.edit_of ? 'تعديل فاتورة ' + d.code + ' (' + d.edit_no + '): القديمة هترجع كلها والجديدة تتسجل بنفس الكود' : '', c.address || '', c.city || '',
       'حد الائتمان ' + (Number(c.credit_limit) > 0 ? n2(cents(c.credit_limit)) : 'من غير حد'), c.balance != null ? 'المديونية ' + n2(cents(c.balance)) : ''].filter(Boolean).join(' · ')
       : 'اختار عميل الجملة الأول (..)');
     const rows = d.lines.map((l, i) => '<tr data-i="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '>' +
@@ -406,7 +408,7 @@
     cust: { id: g.customer_id, name: g.customer, code: g.customer_code, address: g.address || '', city: g.city || '', pricing_type: g.pricing_type,
       extra_discount: Number(g.extra_disc_pct) || 0, extra_charge: Number(g.charge_pct) || 0, fixed_fee: Number(g.fixed_fee) || 0, credit_limit: 0, balance: null },
     lines: (g.lines || []).map((l) => ({ item_id: l.item_id, name: l.name_en, ar: l.name_ar || '', parts: Number(l.pack_parts) || 1, unit: l.unit_name || '',
-      price: Number(l.price), packs: Number(l.packs) || 0, units: Number(l.units) || 0, disc: Number(l.disc) || 0, hand: false })) });
+      price: Number(l.price), packs: Number(l.packs) || 0, units: Number(l.units) || 0, disc: Number(l.disc) || 0, hand: !!l.hand })) });
   function load(id) {
     const go = () => {
       st.busy = true;
@@ -441,14 +443,15 @@
       lines: d.lines.map((l) => Object.assign({ item_id: l.item_id, packs: l.packs || 0, units: l.units || 0 }, l.hand ? { disc: l.disc } : {}, l.variable ? { price: l.price } : {})),
       wholesale: { code: codeTxt, date: d.date || today(), pricing_type: Number(d.pricing), pay_method: d.pay, sales_rep_id: d.rep ? Number(d.rep) : null, tax: !!d.tax,
         total: Number(n2(s.total)) } };
-    rpc('post_sale', { p }).then((r) => rpc('wholesale_get', { p_id: r.sale_id }).then((g) => {
+    const editing = d.edit_of;
+    rpc(editing ? 'wholesale_edit' : 'post_sale', { p: editing ? Object.assign({ sale_id: editing }, p) : p }).then((r) => rpc('wholesale_get', { p_id: r.sale_id }).then((g) => {
       st.busy = false;
       st.draft = fromServer(g);
       st.sel = -1;
       keep();
       nextCode();
       if (!mine()) return;
-      reset('اتحفظت فاتورة الجملة ' + g.code + ' — ' + n2(cents(g.total)) + (Number(g.on_credit) > 0 ? ' على حساب العميل' : ' ' + (g.pay_name || '')) + (r.repeat ? ' (كانت متحفظة قبل كده)' : ''), 'ag-ok');
+      reset((editing ? 'اتعدّلت فاتورة الجملة ' + g.code + ' (القديمة رجعت كلها ' + (r.return_no || '') + ')' : 'اتحفظت فاتورة الجملة ' + g.code) + ' — ' + n2(cents(g.total)) + (Number(g.on_credit) > 0 ? ' على حساب العميل' : ' ' + (g.pay_name || '')) + (r.repeat ? ' (كانت متحفظة قبل كده)' : ''), 'ag-ok');
       ask('هل تود طباعة الفاتورة؟', print, null, true);
     })).catch((e) => {
       st.busy = false;
@@ -484,6 +487,22 @@
     sheet.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); sheet.classList.remove('cd-print'); }
   }
+  // «تعديل» فاتورة متحفظة: نفس الشاشة مفتوحة للكتابة على الفاتورة دي، والحفظ بيرجّع القديمة كلها ويسجل الجديدة بنفس الكود
+  function editSaved() {
+    const d = st.draft, v = d.saved;
+    if (!v) { say(d.edit_of ? 'إنت بتعدّل الفاتورة دي: عدّل واحفظ (F10)' : 'افتح فاتورة متحفظة الأول (بحث)', 'ag-err'); return; }
+    if (v.replaced) { say('الفاتورة دي اتعدّلت قبل كده: الجديدة ' + (v.replaced_by || ''), 'ag-err'); return; }
+    if (v.returned) { say('الفاتورة دي اترجع منها قبل كده: التعديل مش هينفع، اعمل مرتجع', 'ag-err'); return; }
+    if (!/^(owner|manager|pharmacist)$/.test(role()) || !can('edit_wholesales')) { say('غير مسموح لك تعديل مبيعات الجملة', 'ag-err'); return; }
+    ask('تعديل فاتورة الجملة ' + v.code + '؟ القديمة هترجع كلها في الدفتر وتتسجل الجديدة بنفس الكود', () => {
+      d.edit_of = v.sale_id; d.edit_no = v.no; d.code = v.code; d.date = v.date || d.date; d.saved = null; d.uuid = uuid();
+      st.sel = -1;
+      keep();
+      reset('عدّل الأصناف والكميات واحفظ (F10)');
+      // كارت العميل دلوقتي (الخصم الاضافى والاضافة والدمغة) وخصومات الأصناف اللي ماكانتش بالإيد
+      takeCustomer(d.cust.id, true).then(() => { if (mine()) say('عدّل الأصناف والكميات واحفظ (F10): الخصم اللي كان بالإيد فضل زي ما هو'); });
+    });
+  }
   // «مرتجعات»: شاشة المرتجع على الفاتورة دي («بحث عن مستند» بكود البيع)
   function returns() {
     const d = st.draft;
@@ -502,6 +521,7 @@
     if (old && old.saved) nextCode();
   }
   function askNew() {
+    if (st.draft.edit_of && !locked()) { ask('الغاء التعديل؟ (الفاتورة القديمة هتفضل زي ما هي)', () => startNew()); return; }
     if (st.draft.lines.length && !locked()) { ask('الغاء الفاتورة الحالية وعدم حفظها؟', () => startNew()); return; }
     startNew();
   }
@@ -533,7 +553,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'new') askNew(); else if (a === 'find') findInvoices(); else if (a === 'print') print();
         else if (a === 'del') removeLine(); else if (a === 'save') save(); else if (a === 'cust' || a === 'cust2') pickCustomer();
-        else if (a === 'returns') returns(); else if (a === 'disc') lineDisc();
+        else if (a === 'returns') returns(); else if (a === 'disc') lineDisc(); else if (a === 'edit') editSaved();
         return;
       }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
