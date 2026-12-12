@@ -1157,6 +1157,13 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs .sa-hits { max-width: 560px; }
 .cs-who { max-width: 560px; margin-top: 8px; min-height: 0; }
 .cs-sub { margin: 4px 2px 8px; font-size: 14px; color: var(--muted); }
+/* «مذكرات الوردية» (مفكرة الأحوال) في «جرد خزينة النقدية» و«تفاصيل الوردية» */
+.cs-notes { margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--line, #d7e6ef); border-radius: 14px; background: #fff; }
+.cs-notes b small { font-weight: 400; color: var(--muted); }
+.cs-notes ul { margin: 6px 0 0; padding: 0 18px 0 0; max-height: 160px; overflow: auto; }
+.cs-notes li { margin: 3px 0; }
+.cs-notes li span[dir="ltr"] { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.cs-notes p { margin: 6px 0 0; }
 .cs-sub b { color: var(--ink); }
 .cs-neg { color: var(--bad); }
 .cs-pos { color: var(--good); }

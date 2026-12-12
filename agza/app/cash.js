@@ -419,6 +419,17 @@
     boxes[0].focus();
   }
 
+  // «مذكرات الوردية»: «مفكرة الأحوال» اللي اتكتبت من بداية الوردية لحد آخرها (فارما فلاي بيجيب المذكرات من تاريخ معيّن:
+  // «Remarks where Settled = 0 and ztime >= …»)، عشان اللي مستلم الوردية يعرف اللي حصل فيها
+  function shiftNotes(from, to) {
+    const ms = (x) => new Date(x).getTime(), a = from ? ms(from) : null, b = to ? ms(to) : null;
+    return rpc('note_list', { p_kind: 'shift' }).then((list) => (list || []).filter((n) => (a == null || ms(n.at) >= a) && (b == null || ms(n.at) <= b)).reverse());
+  }
+  function notesHtml(list) {
+    return '<div class="cs-notes"><b>مذكرات الوردية <small>(مفكرة الأحوال)</small></b>' + (list.length
+      ? '<ul>' + list.map((n) => '<li><span dir="ltr">' + esc(stamp(n.at)) + '</span> <span dir="auto">' + esc(n.body) + '</span></li>').join('') + '</ul>'
+      : '<p class="ag-muted">مفيش مذكرات اتكتبت في الوردية دي</p>') + '</div>';
+  }
   function openHandover(u) {
     ui = u;
     const big = boss();
@@ -436,6 +447,7 @@
         '<p class="cs-star">اضغط <kbd>*</kbd> لاظهار شاشة عد النقدية</p>' +
         '<p class="cs-sub" id="chLine"></p>' +
       '</div>' +
+      '<div id="chNotes"></div>' +
       '<div class="it-bottom cd-noprint"><button type="button" class="it-btn" data-act="save">اتمام عملية الجرد <kbd>Enter</kbd></button>' +
         '<button type="button" class="it-btn it-soft" data-act="denoms"><kbd>*</kbd> شاشة عد النقدية</button>' +
         (big ? '<button type="button" class="it-btn it-soft" data-act="follow">متابعة خزينة النقدية <kbd dir="ltr">Ctrl+F</kbd></button>' : '') +
@@ -463,6 +475,7 @@
       $q('#chSales').textContent = st.info.sales == null ? '0' : st.info.sales;
       left.value = Number(st.info.keep || 0).toFixed(2);
       calc();
+      shiftNotes(st.info.since, null).then((list) => { const box = $q('#chNotes'); if (box && kindNow() === 'cash-handover') box.innerHTML = notesHtml(list); }).catch(() => {});
     }).catch(fail);
     const save = () => {
       if (st.busy) return;
@@ -617,7 +630,7 @@
   }
   function shiftDetail(r, andPrint) {
     const p = popup('detail', 'تفاصيل الوردية ' + r.no, '<p class="sa-count">بحسب…</p>', true);
-    rpc('shift_detail', { p_shift: r.id }).then((d) => {
+    rpc('shift_detail', { p_shift: r.id }).then((d) => shiftNotes(d.shift && d.shift.start, d.shift && !d.shift.open ? d.shift.end : null).catch(() => null).then((notes) => {
       if (pops.indexOf(p) < 0) return;
       const s = d.shift || {};
       p.q('.sa-in').innerHTML =
@@ -634,12 +647,12 @@
           ((d.rows || []).length ? d.rows.map((x) => '<tr><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td><td dir="auto">' + esc(x.head) + '</td>' +
             '<td dir="auto">' + esc(x.note || '') + '</td><td class="num">' + (Number(x.in) ? money(x.in) : '') + '</td><td class="num">' + (Number(x.out) ? money(x.out) : '') + '</td>' +
             '<td dir="auto">' + esc(x.by || '') + '</td></tr>').join('') : '<tr><td colspan="7" class="ag-muted">مفيش حركات في الوردية دي</td></tr>') +
-        '</tbody></table></div>' +
+        '</tbody></table></div>' + (notes ? notesHtml(notes) : '') +
         '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
       p.q('[data-print]').onclick = () => printEl(p.w);
       p.q('[data-close]').focus();
       if (andPrint) printEl(p.w);
-    }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
+    })).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
   }
 
   // ------------------------------------------------------------------ «الحركة» على بند أو على سحب / تمويل صاحب المنشأة

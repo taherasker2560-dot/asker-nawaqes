@@ -39,6 +39,8 @@ function fakeBooks(){
     if(p.startsWith('/rpc/'))db.calls.push({fn:p.slice(5),body,who:auth.slice(11)});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    // «مفكرة الأحوال»: الأحدث الأول؛ واحدة في الوردية الشغالة (42)، وواحدة في 41، وواحدة قبلها
+    if(p==='/rpc/note_list')return json(200,[{id:3,body:'مذكرة تجربة: الثلاجة اتصلحت',at:'2031-01-15T09:30:00+02:00'},{id:2,body:'مذكرة تجربة: العميل هيرجع بكرة',at:'2031-01-14T23:00:00+02:00'},{id:1,body:'مذكرة تجربة قديمة',at:'2031-01-10T10:00:00+02:00'}]);
     if(p==='/rpc/handover_info')return json(200,{drawer:'درج تجربة',drawer_id:7,safe:'خزنة تجربة',shift_no:42,since:'2031-01-15T06:00:00Z',sales:12,keep:50,expected:owner?1234.5:null});
     if(p==='/rpc/cash_handover'){const c=body.p.counted,l=body.p.left;return json(200,{shift_no:42,repeat:false,counted:c,left:l,safe:'خزنة تجربة',expected:owner?1234.5:null,diff:owner?Math.round((c-1234.5)*100)/100:null})}
     if(p==='/rpc/shift_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{drawer:'درج تجربة',rows:body.p.before_id?[]:SHIFTS})}
@@ -129,6 +131,10 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#chLeft'),'50.00','«المبلغ الذى سيبقى بالخزينة» من «اعدادات فلاى»');
     assert.equal(await page.$eval('#chLeft',e=>e.readOnly),true,'رقم ثابت زي فارما فلاي، مش خانة بتتكتب');
     assert.equal(await focused(page),'chCounted','المؤشر في «قيمة المبيعات»');
+    // «مذكرات الوردية»: «مفكرة الأحوال» من بداية الوردية بس
+    await page.waitForSelector('#chNotes .cs-notes');
+    assert.match(await page.textContent('#chNotes'),/مذكرات الوردية[\s\S]*الثلاجة اتصلحت/);
+    assert.doesNotMatch(await page.textContent('#chNotes'),/هيرجع بكرة|قديمة/);
     await page.keyboard.press('NumpadMultiply');
     await page.waitForSelector('.sa-pop[data-name="denoms"]');
     assert.equal(await page.inputValue('#chCounted'),'','«*» مابيتكتبش في الخانة');
@@ -218,6 +224,10 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop .cs-heads'),/مبيعات نقدية\s*3\s*1,300\.00/);
     assert.match(await page.textContent('.sa-pop .cs-facts'),/فضل بالخزينة\s*20\.00/);
     assert.equal(await page.$$eval('.sa-pop .cd-rtable tbody tr',r=>r.length),2);
+    // الوردية 41 المقفولة: مذكراتها بين بدايتها وآخرها بس
+    assert.match(await page.textContent('.sa-pop .cs-notes'),/العميل هيرجع بكرة/);
+    assert.doesNotMatch(await page.textContent('.sa-pop .cs-notes'),/الثلاجة|قديمة/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-shift-notes-1366.png')});
     await page.keyboard.press('Escape');
     assert.equal(await kind(page),'cash-follow');
     // والمقفولة: «طباعة كشف» بتطبع إيصال الوردية المختارة (تفاصيلها)
