@@ -446,7 +446,7 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .sa-shade { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-start; justify-content: center; padding: 28px 12px 12px; background: rgba(255, 255, 255, 0.72); overflow: auto; }
 .sa-shade + .sa-shade { background: rgba(255, 255, 255, 0.4); }
 /* «الخروج من أجزا» (Ctrl+Q): فوق كل حاجة، والأزرار تحت بعض زي شباك فارما فلاي */
-.sa-shade.ag-exit, .sa-shade.ag-upd { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
+.sa-shade.ag-exit, .sa-shade.ag-upd, .sa-shade.ag-updbk { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
 /* «طباعة لواصق» (labels.js): فوق الشاشة اللي مفتوحة */
 .sa-shade.ag-lbl { position: fixed; z-index: 60; align-items: center; background: rgba(31, 45, 54, 0.28); }
 .sa-shade.ag-lbl.lb-q { background: rgba(31, 45, 54, 0.12); }
@@ -473,7 +473,7 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .lb-rev { display: inline-flex; gap: 6px; align-items: center; }
 .lb-num { width: 100%; margin: 4px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 16px; text-align: center; }
 .lb-pick li small { display: inline; margin-inline-start: 10px; }
-@media (max-width: 700px) { .lb-body { flex-wrap: wrap; } .lb-side { flex: 1 1 100%; } }.ag-exit .sa-pop, .ag-upd .sa-pop { max-width: 380px; }
+@media (max-width: 700px) { .lb-body { flex-wrap: wrap; } .lb-side { flex: 1 1 100%; } }.ag-exit .sa-pop, .ag-upd .sa-pop, .ag-updbk .sa-pop { max-width: 380px; }
 .ag-upd .ag-upd-new { margin: 0 0 4px; font-size: 15px; }
 .ag-upd .ag-muted { margin: 0 0 14px; }
 .ag-exit-acts { flex-direction: column; }
@@ -2249,3 +2249,6 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .ws-sums > div { flex: 1 1 30%; min-width: 0; }
   .ws .qt-grid th:nth-child(5), .ws .qt-grid td:nth-child(5) { display: none; }
 }
+/* «هل تود عمل نسخة احتياطية الان؟» بعد تحديث غيّر في الدفتر */
+.ag-updbk-q { line-height: 1.9; margin: 4px 0 6px; }
+.ag-updbk .ag-muted { margin: 0 0 14px; font-size: 13px; }

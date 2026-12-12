@@ -5532,3 +5532,54 @@ select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.shortage_options_save('{"sales_days":30,"shelf_days":15,"stock_days":15,"late_on":true}')$$, 'مش مسموح', 'الصيدلي مايغيّرهاش');
 reset role;
 rollback;
+
+-- الدفعة 148: بعد «تحديث البرنامج» اللي غيّر في الدفتر: «بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية / هل تود عمل نسخة احتياطية الان؟»
+begin;
+delete from ph.refresh_requests where kind = 'backup';   -- نسخ اتطلبت في أجزاء قبله (الفحص كله بيشتغل في نفس الدقايق)
+insert into ph.refresh_requests (kind, asked_at, done_at, result, book_changed) values
+  ('program', now() - interval '10 days', now() - interval '10 days', 'تم: النسخة قديمة', true),
+  ('program', now() - interval '2 hours', now() - interval '2 hours', 'تم: النسخة 148a', true),
+  ('program', now() - interval '1 hour', now() - interval '1 hour', 'فشل: git pull', true),
+  ('program', now() - interval '30 minutes', now() - interval '30 minutes', 'تم: النسخة من غير دفتر', false);
+select set_config('tst.p1', (select id::text from ph.refresh_requests where result = 'تم: النسخة 148a'), false);
+select set_config('tst.p0', (select id::text from ph.refresh_requests where result = 'تم: النسخة قديمة'), false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.update_backup_due() ->> 'id', current_setting('tst.p1'), 'التحديث اللي غيّر الدفتر بيسأل (مش الفاشل، ولا اللي من غير دفتر، ولا اللي عدّى عليه أسبوع)');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.eq(ph.update_backup_due(), null::jsonb, 'الصيدلي مابيتسألش');
+select tst.fails(format($$select ph.update_backup_answer(%s, true)$$, current_setting('tst.p1')), 'مش مسموح', 'ولا يرد');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.update_backup_answer(current_setting('tst.p1')::bigint, false) ->> 'answer', 'no', '«لا»');
+select tst.eq(ph.update_backup_due(), null::jsonb, 'بعد «لا» مايسألش تاني على التحديث ده');
+reset role;
+select tst.eq((select string_agg(coalesce(backup_answer, '-'), ',' order by id) from ph.refresh_requests where id in (current_setting('tst.p0')::bigint, current_setting('tst.p1')::bigint)),
+              'no,no', 'والرد بيتسجل على اللي قبله كمان');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup' and asked_at = now())::int, 0, '«لا» مابتطلبش نسخة');
+-- تحديث تاني، ونسخة اتطلبت بعده (بالطلب أو كل كام ساعة) = مفيش سؤال؛ و«نعم» مابتطلبش نسخة تانية جنب اللي مستنية
+insert into ph.refresh_requests (kind, asked_at, done_at, result, book_changed) values ('program', now() - interval '10 minutes', now() - interval '10 minutes', 'تم: النسخة 148b', true);
+select set_config('tst.p2', (select id::text from ph.refresh_requests where result = 'تم: النسخة 148b'), false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.update_backup_due() ->> 'id', current_setting('tst.p2'), 'التحديث الجديد بيسأل');
+reset role;
+insert into ph.refresh_requests (kind) values ('backup');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.update_backup_due(), null::jsonb, 'نسخة اتطلبت بعد التحديث = مايسألش');
+select tst.eq((select concat_ws(' / ', x ->> 'answer', x ->> 'new', (x ->> 'backup_id') = (select max(id)::text from ph.refresh_requests where kind = 'backup'))
+               from (select ph.update_backup_answer(current_setting('tst.p2')::bigint, true) x) y), 'yes / false / t', '«نعم» والنسخة مستنية: نفس الطلب');
+reset role;
+update ph.refresh_requests set done_at = now(), result = 'تم: نسخة تجربة' where kind = 'backup' and done_at is null;
+insert into ph.refresh_requests (kind, asked_at, done_at, result, book_changed) values ('program', now() + interval '1 minute', now() + interval '1 minute', 'تم: النسخة 148c', true);
+select set_config('tst.p3', (select id::text from ph.refresh_requests where result = 'تم: النسخة 148c'), false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.update_backup_answer(current_setting('tst.p3')::bigint, true) ->> 'new', 'true', '«نعم» = طلب نسخة احتياطية كاملة');
+select tst.eq((select count(*) from ph.refresh_requests where kind = 'backup' and done_at is null)::int, 1, 'والطلب مستني الجهاز');
+select tst.fails($$select ph.update_backup_answer(99999999, true)$$, 'التحديث ده مش موجود', 'تحديث مش موجود');
+select tst.fails(format($$select ph.update_backup_answer(%s, null)$$, current_setting('tst.p3')), 'يا نعم يا لا', 'من غير رد');
+reset role;
+select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.update_backup_due()', 'execute'), has_function_privilege('anon', 'ph.update_backup_due()', 'execute'),
+                                has_function_privilege('anon', 'ph.update_backup_answer(bigint, boolean)', 'execute'))), 't / f / f', 'الصلاحيات');
+rollback;
