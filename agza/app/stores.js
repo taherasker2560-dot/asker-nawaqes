@@ -128,12 +128,13 @@
   function value() {
     const p = popup('تقرير قيمة المخزون', '<div class="sa-list st-value"><table><thead><tr><th>المخزن</th><th>الأصناف</th><th>القيمة بسعر البيع</th><th>القيمة بالتكلفة</th></tr></thead><tbody><tr><td colspan="4">بحسب…</td></tr></tbody><tfoot></tfoot></table></div>' +
       '<p class="ag-muted">الموجود بس (الرصيد السالب مايطرحش). التكلفة من آخر فاتورة شرا للصنف.</p><p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' +
-      (window.AgzaScreens['rep-stock'] ? '<button type="button" class="it-btn it-soft" data-items>تقرير المخزون بالأصناف</button>' : '') +
+      (window.AgzaScreens['rep-stock'] && here() ? '<button type="button" class="it-btn it-soft" data-items>تقرير المخزون بالأصناف: <span dir="auto">' + esc(here().name) + '</span></button>' : '') +
       '<button type="button" class="it-btn" data-close>خروج</button></div>', true);
     p.q('.sa-acts [data-close]').focus();
-    // زي فارما فلاي: من هنا لشاشة «تقرير المخزون» (اخر فواتير / الخصم الأساسى / متوسط التكلفة) بجدول الأصناف والطباعة والاكسل
-    const items = p.q('[data-items]');
-    if (items) items.onclick = () => window.AgzaScreens['rep-stock'](ui);
+    // زي فارما فلاي: من هنا لشاشة «تقرير المخزون» (اخر فواتير / الخصم الأساسى / متوسط التكلفة) بجدول الأصناف والطباعة والاكسل،
+    // لأصناف المخزن المختار في القايمة بس (طلبه 2026-12-12: المخازن التانية بتتفتح من المخازن نفسها؛ F7 لوحده = الافتراضى)
+    const items = p.q('[data-items]'), pick = here();
+    if (items) items.onclick = () => window.AgzaScreens['rep-stock'](ui, { store: { id: pick.id, name: pick.name } });
     rpc('store_value').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
       const tr = (name, n, s, c, tag) => '<tr><' + (tag || 'td') + ' dir="auto">' + esc(name) + '</' + (tag || 'td') + '><td dir="ltr">' + n + '</td><td dir="ltr">' + money(s) + '</td><td dir="ltr">' + money(c) + '</td></tr>';
