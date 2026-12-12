@@ -8,6 +8,7 @@ if (-not $Root) { $Root = 'D:\AskerTrial' }
 if (-not $PgPort) { $PgPort = 5433 }
 if (-not $ApiPort) { $ApiPort = 3010 }
 if (-not $WebPort) { $WebPort = 8090 }   # 8080 للبرنامج القديم «صيدلية عسكر»
+if (-not $DrawerPort) { $DrawerPort = 8092 }   # «فتح درج النقدية» (drawer.ps1)
 $env:PGCLIENTENCODING = 'UTF8'
 $env:PGOPTIONS = '-c client_min_messages=warning'
 $Agza    = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path      # فولدر agza في نسخة الريبو
@@ -146,6 +147,17 @@ function Start-Web {
   for ($i = 0; $i -lt 40 -and -not (Test-Port $WebPort); $i++) { Start-Sleep -Milliseconds 500 }
   if (-not (Test-Port $WebPort)) { throw 'Caddy (أجزا) ماقامش: شوف D:\AskerTrial\logs\agza-caddy.log' }
   Log "Caddy أجزا قام على $WebPort"
+}
+
+# «فتح درج النقدية» زي فارما فلاي: البرنامج صفحة في المتصفح، فالدرج بيتفتح من برنامج صغير على الجهاز (drawer.ps1 على 127.0.0.1:8092 بس).
+# بيقفل نفسه بعد «تحديث البرنامج» لو ملفه اتغيّر، والدورة اللي بعدها بتقومه بالجديد
+function Start-Drawer {
+  if (Test-Port $DrawerPort) { return }
+  $f = Join-Path $PSScriptRoot 'drawer.ps1'
+  if (-not (Test-Path $f)) { return }
+  Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
+    '-ExecutionPolicy', 'Bypass', '-File', ('"' + $f + '"'), '-Port', "$DrawerPort") | Out-Null
+  Log "برنامج درج النقدية قام على $DrawerPort"
 }
 
 # تعديلات القاعدة (agza\db\migrations): اللي لسه ماتطبقش بس، كل ملف في عملية واحدة ومتسجل في ph.schema_migrations

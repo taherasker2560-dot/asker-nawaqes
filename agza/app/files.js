@@ -724,6 +724,43 @@
     my.pane = 'main';
     const box = (label, k, attr) => '<label class="sa-f"><span>' + label + '</span><input data-f="' + k + '" autocomplete="off" ' + (attr || 'type="text" dir="auto"') + ' value="' + val(my.s[k]) + '"' + (my.s.can_edit ? '' : ' disabled') + '></label>';
     const off = () => (my.s.can_edit ? '' : ' disabled');
+    // «فتح درج النقدية» و«منفذ الدرج» (OpenCashDrawer / CashDrawerPort في فارما فلاي): للجهاز ده زي «كاشير منفصل»، والبرنامج الصغير drawer.ps1 بيبعت للدرج
+    const drawerPane = () => {
+      const D = window.AgzaDrawer;
+      if (!D) return '';
+      const c = D.conf(), list = D.PORTS.slice();
+      if (!list.some((x) => x[0] === c.port)) list.push([c.port, c.port.toUpperCase()]);
+      return '<p class="tl-sub">درج النقدية (الجهاز ده)</p>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="drawer"' + (c.on ? ' checked' : '') + off() + '> فتح درج النقدية بعد البيعة النقدية والمرتجع النقدي وجرد الخزينة وتحصيل الكاشير</label>' +
+        '<div class="fl-row"><label class="sa-f"><span>منفذ الدرج</span><select data-dev="dport"' + off() + '>' +
+          list.map((x) => '<option value="' + x[0] + '"' + (x[0] === c.port ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></label>' +
+        '<label class="sa-f" data-dprinter' + (c.port === 'printer' ? '' : ' hidden') + '><span>طابعة الإيصالات</span><select data-dev="dprinter"' + off() + '><option value="">الطابعة الافتراضية للجهاز</option>' +
+          (c.printer ? '<option value="' + val(c.printer) + '" selected>' + esc(c.printer) + '</option>' : '') + '</select></label></div>' +
+        '<div class="fl-row fl-noask"><p class="ag-muted" data-dstate>بشوف برنامج الدرج على الجهاز…</p>' +
+          '<button type="button" class="it-btn it-soft" data-act="dtest"' + off() + '>تجربة فتح الدرج</button></div>' +
+        '<p class="ag-muted">الدرج المتوصل بطابعة الإيصالات: الإشارة بتروح للطابعة اللي تختارها. المتوصل بمنفذ: اختار المنفذ. البيعة بالكارت أو المحفظة من غير فكة، والآجل من غير مقدم، و«نقدية» للكاشير مابيفتحوش الدرج. ' +
+          'لو الدرج مافتحش، البيعة بتفضل محفوظة والشاشة بتقول «' + D.MSG + '». الإعداد للجهاز ده بس.</p>';
+    };
+    const dconf = () => ({ on: true, port: ($q('[data-dev="dport"]') || {}).value || 'printer', printer: ($q('[data-dev="dprinter"]') || {}).value || '' });
+    // البرنامج الصغير شغال؟ والمنافذ والطابعات اللي على الجهاز فعلًا
+    const drawerState = () => {
+      const D = window.AgzaDrawer;
+      if (!D) return;
+      D.ports().then((r) => {
+        const el = $q('[data-dstate]');
+        if (!el) return;
+        if (!r || !r.ok) throw new Error('');
+        el.textContent = 'برنامج الدرج شغال على الجهاز ده' + ((r.com || []).length ? ' · منافذ COM الموجودة: ' + r.com.join('، ') : ' · مفيش منافذ COM على الجهاز');
+        const ps = $q('[data-dev="dprinter"]'), sp = $q('[data-dev="dport"]'), names = r.printers || [];
+        if (ps) {
+          const cur = ps.value;
+          ps.innerHTML = '<option value="">الطابعة الافتراضية للجهاز' + (r.default ? ' (' + esc(r.default) + ')' : '') + '</option>' +
+            names.map((n) => '<option value="' + val(n) + '"' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>').join('') +
+            (cur && names.indexOf(cur) < 0 ? '<option value="' + val(cur) + '" selected>' + esc(cur) + ' (مش موجودة على الجهاز)</option>' : '');
+        }
+        if (sp) (r.com || []).forEach((n) => { const v = String(n).toLowerCase(); if (/^com\d+$/.test(v) && !sp.querySelector('option[value="' + v + '"]')) sp.insertAdjacentHTML('beforeend', '<option value="' + v + '">' + esc(n) + '</option>'); });
+      }).catch(() => { const el = $q('[data-dstate]'); if (el) { el.textContent = D.NOAPP; el.className = 'ag-wait'; } });
+    };
     const draw = () => {
       const s = my.s, dirs = (s.backup_dirs || []).concat(['', '', '']).slice(0, 3);
       $q('.fl-panes').innerHTML =
@@ -795,9 +832,10 @@
           '<p class="tl-sub">سطور الإيصال (اتنين فوق وتلاتة تحت)</p>' +
           [0, 1, 2, 3, 4].map((i) => '<label class="sa-f"><span>السطر ' + (i + 1) + '</span><input data-line="' + i + '" type="text" dir="auto" autocomplete="off" maxlength="60" placeholder="' +
             val(i === 0 ? s.pharmacy_name : i === 1 ? [s.address, s.tel].filter(Boolean).join(' · ') : '') + '" value="' + val((s.receipt_lines || [])[i]) + '"' + off() + '></label>').join('') +
-          '<p class="ag-muted">السطر 1 و2 لو فاضيين: اسم المنشأة والعنوان والتليفون. الطابعة بتتختار من شباك الطباعة بتاع الجهاز.</p></div>';
+          '<p class="ag-muted">السطر 1 و2 لو فاضيين: اسم المنشأة والعنوان والتليفون. الطابعة بتتختار من شباك الطباعة بتاع الجهاز.</p>' + drawerPane() + '</div>';
       show(my.pane, false);
       setOff('save', !s.can_edit);
+      drawerState();
       // كام صنف ليه صور جوه الدفتر وحجمها (المالك والمدير)
       rpc('item_pics_stats').then((r) => {
         const el = $q('[data-picstats]');
@@ -825,6 +863,7 @@
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
+      const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -853,6 +892,7 @@
         const n = document.getElementById('pharmacyName');
         if (n) n.textContent = s.pharmacy_name;
         try { localStorage.setItem(DEV_CASHIER, devOn ? '1' : ''); } catch (e) { /* مفيش تخزين: الجهاز بيفضل زي ما هو */ }
+        if (dd && window.AgzaDrawer) window.AgzaDrawer.save(dd);
         u.closeWindow();   // «حفظ و خروج» زي فارما فلاي
       }).catch((e) => { my.busy = false; fail(e); });
     };
@@ -862,13 +902,17 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'save') save();
-        else if (a === 'noask') { if (window.AgzaNoAsk) window.AgzaNoAsk.clear(); $q('[data-noask]').textContent = '0'; b.disabled = true; say('الرسايل هترجع تظهر', 'ag-ok'); }
+        else if (a === 'dtest') {
+          b.disabled = true; say('بيبعت للدرج…');
+          window.AgzaDrawer.open(dconf()).then((d) => { b.disabled = false; say(d.ok ? 'الإشارة وصلت للدرج: المفروض يكون اتفتح' : d.error, d.ok ? 'ag-ok' : 'ag-err'); });
+        } else if (a === 'noask') { if (window.AgzaNoAsk) window.AgzaNoAsk.clear(); $q('[data-noask]').textContent = '0'; b.disabled = true; say('الرسايل هترجع تظهر', 'ag-ok'); }
         return;
       }
       const t = e.target.closest('[data-st]');
       if (t) show(t.getAttribute('data-st'), true);
     };
     $q('.fl').addEventListener('change', (e) => {
+      if (e.target.getAttribute('data-dev') === 'dport') { const l = $q('[data-dprinter]'); if (l) l.hidden = e.target.value !== 'printer'; return; }
       if (e.target.getAttribute('data-f') !== 'day_starts_at') return;
       // «نهاية الشغل» بتتعاد من البداية الجديدة: نفس الساعة لو لسه في الـ24 ساعة، وإلا «24 ساعة»
       const o = $q('[data-end]'), st0 = Number(e.target.value), old = o && o.value !== '' ? Number(o.value) : null;

@@ -1,5 +1,5 @@
 ﻿# أجزا (2026-12-06): بيشتغل كل دقيقتين وأول ما الويندوز يفتح (المهمة PharmaYaqez_Agza_Watch):
-#   1) الدفتر والبوابة شغالين؟ لو لأ يقومهم (بعد ريستارت، أو لو أيقونة البرنامج القديم قفلت بتاعنا).
+#   1) الدفتر والبوابة وبرنامج درج النقدية شغالين؟ لو لأ يقومهم (بعد ريستارت، أو لو أيقونة البرنامج القديم قفلت بتاعنا).
 #   2) زرار «حدّث الداتا من فارما فلاي دلوقتي» → يشغّل refresh-books.ps1 لوحده في الخلفية.
 #   3) زرار «تحديث البرنامج» → git pull لنسخة الصفحات + تعديلات القاعدة الجديدة لو فيه.
 #      ولو فيه تعديلات في الدفتر بيعلّم الطلب (book_changed) عشان البرنامج يسأل «هل تود عمل نسخة احتياطية الان؟».
@@ -15,6 +15,7 @@ try { $fs = [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate
 Start-Postgres
 if (-not $busy) { Start-Api }
 Start-Web
+Start-Drawer   # «فتح درج النقدية» (drawer.ps1)
 
 $dbs = "$(Invoke-Sql 'postgres' "select string_agg(datname || ':' || datallowconn, ',') from pg_database where datname in ('asker', 'asker_prev')")"
 if (-not $busy -and $dbs -notmatch 'asker:' -and $dbs -match 'asker_prev:') {

@@ -152,6 +152,11 @@ function fakeBooks(){
     assert.equal(await focused(page),'chCounted');
     assert.match(await page.textContent('#chLine'),/هيتسلم لـ «خزنة تجربة»: 1,200\.20 · المتوقع 1,234\.50 · زيادة 15\.70/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-handover-1366.png')});
+    // «فتح درج النقدية» بعد الجرد (اعدادات فلاى، للجهاز ده) زي فارما فلاي: الدرج على منفذ مش موجود = الجرد محفوظ والرسالة بتقول
+    const drawerOpens=[];
+    await page.route('http://127.0.0.1:8092/drawer/**',r=>{drawerOpens.push(JSON.parse(r.request().postData()||'null'));
+      r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({ok:false,error:'المنفذ COM3 مش موجود على الجهاز ده (الموجود: مفيش)'})});});
+    await page.evaluate(()=>localStorage.setItem('agza.device.drawer',JSON.stringify({on:true,port:'com3',printer:''})));
     await page.keyboard.press('Enter');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     // نص فارما فلاي، والعجز / الزيادة للمالك والمدير
@@ -164,6 +169,8 @@ function fakeBooks(){
     assert.equal(h.counted,1250.2);assert.equal(h.left,50);assert.match(h.client_uuid,/^[0-9a-f-]{36}$/);
     assert.match(await page.textContent('#csMsg'),/استلمت 1,200\.20، وفضل بالخزينة 50\.00 · المتوقع 1,234\.50 · زيادة 15\.70/);
     assert.equal(await page.inputValue('#chCounted'),'','الخانة فضيت للوردية الجاية');assert.equal(await page.inputValue('#chLeft'),'50.00');
+    await msg(page,/استلمت 1,200\.20.* · يوجد مشكلة فى فتح درج النقدية: المنفذ COM3 مش موجود على الجهاز ده/);
+    assert.deepEqual(drawerOpens,[{port:'com3',printer:''}],'الدرج اتطلب يتفتح بعد الجرد');
     // اللي اتعد أقل من اللي بيفضل في الدرج: مايتقفلش
     await page.fill('#chCounted','20');await page.keyboard.press('Enter');
     await msg(page,/المبلغ اللي اتعد أقل من «المبلغ الذى سيبقى بالخزينة» 50\.00/);

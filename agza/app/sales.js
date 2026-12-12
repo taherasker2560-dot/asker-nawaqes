@@ -2888,11 +2888,12 @@
       x.vat = Number(l.vat) || 0;   // ضريبة الصنف اللي الشاشة حسبت بيها: لو اتغيّرت الدفتر بيقول والشاشة بتتحدّث
       return x;
     });
-    let path, body;
+    let path, body, cashIn = 0;
     if (k === 'sale') {
       path = '/rpc/post_sale';
       // الكارت / المحفظة بمبالغها وأرقامها، والباقي نقدي
       const pays = opt.pays || [], cashPart = (opt.paid || 0) - pays.reduce((s, x) => s + x.amount, 0);
+      cashIn = cashPart;
       body = { client_uuid: b.uuid, lines, discount: cents(b.disc) / 100,
         payments: (cashPart > 0 ? [{ method: 'cash', amount: cashPart / 100 }] : []).concat(pays.map((x) => (x.ref ? { method: x.method, amount: x.amount / 100, ref: x.ref } : { method: x.method, amount: x.amount / 100 }))) };
       if (b.note) body.note = b.note;
@@ -2954,12 +2955,13 @@
     }
     const total = cents(r && r.total), credit = cents(r && r.on_credit);
     const what = (k === 'sale' ? 'فاتورة' : 'مرتجع') + ' رقم ' + ((r && r.no) || '—');
-    flash((r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
+    const savedMsg = (r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
       (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
-      (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : ''));
+      (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : '');
+    flash(savedMsg);
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     if (rc.cust && r && (r.sub_no || r.sub_name)) rc.cust.sub = [r.sub_name, r.sub_no].filter(Boolean).join(' · ');   // الرقم لوحده: الاسم من «عملاء تابعون»
     // النقدي: اللي العميل إداه؛ التوصيل: اللي هيدفعه للمندوب (المتوقع)؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي
@@ -2971,6 +2973,10 @@
     if (k === 'sale' && opt.how === 'cashier' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
     else if (k === 'sale' && opt.how === 'delivery' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // التوصيل دايمًا: الإيصال بيروح مع المندوب
     else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
+    // «فتح درج النقدية» (اعدادات فلاى ← خيارات الطباعة، للجهاز ده) زي فارما فلاي بعد الحفظ: البيعة اللي فيها فلوس نقدي داخلة أو فكة خارجة،
+    // والمرتجع النقدي. «نقدية» للكاشير مابتفتحش (الكاشير بيفتحه وهو بيستلم)، والكارت / المحفظة من غير فكة مالهاش دعوة بالدرج
+    const toDrawer = k === 'sale' ? opt.how !== 'cashier' && (cashIn > 0 || rc.change > 0) : opt.how !== 'credit';
+    if (toDrawer && window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok) flash(savedMsg + ' · ' + d.error, true); });
     home();
   }
   // ------------------------------------------------------------------ الإيصال
