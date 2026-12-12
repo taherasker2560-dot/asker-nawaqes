@@ -4,7 +4,9 @@
    عليه رصيد في المنقول منه (المنتهي كمان) ← العبوة ← الوحدة. M على السطر = ملاحظة على الصنف. «خيارات»: «تحميل الأصناف من فاتورة
    مشتريات معلوم رقمها» و«تحميل الأصناف التى يقل تاريخ صلاحيتها عن تاريخ معين». أول «خروج» بيلغي العملية (ويسأل عن الحفظ لو فيه
    سطور)، والتاني بيقفل. السطور بتفضل لو الشباك اتقفل (localStorage). للمالك والمدير والصيدلي. الدفتر: ph.transfer_item /
-   transfer_from_invoice / transfer_expiring / save_transfer. «بيانات المخازن» ← «تحويل بضائع المخزن الى آخر» بيفتحها والمخزن مختار. */
+   transfer_from_invoice / transfer_expiring / save_transfer. «بيانات المخازن» ← «تحويل بضائع المخزن الى آخر» بيفتحها والمخزن مختار.
+   2026-12-12: الشيل من النواقص زي فارما فلاي (RemoveFromReorder): للمالك، لما المنقول اليه مخزن الهالك السطور بتنزل متعلّمة «يتشال»
+   (عمود «النواقص»)، وR على السطر = «الغاء حذف الصنف من تقرير النواقص» ودوسة تانية ترجّعه. الحفظ بيقول كام صنف اتشال. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -43,6 +45,13 @@
     return d && d.uuid && Array.isArray(d.lines) ? d : fresh();
   }
   const started = () => !!(st.draft.from && st.draft.to);
+  // الشيل من النواقص (فارما فلاي RemoveFromReorder): للمالك بس زي «شيل صنف من النواقص»؛ المنقول اليه مخزن الهالك = السطور متعلّمة من الأول
+  const owner = () => role() === 'owner';
+  const toWaste = () => !!(st.draft.to && (store(st.draft.to) || {}).expired);
+  const autoDrop = () => owner() && toWaste();
+  const dropCol = () => started() && owner() && (toWaste() || st.draft.lines.some((l) => l.drop));
+  const dropN = () => st.draft.lines.filter((l) => l.drop).length;
+  const dropSay = () => { const n = dropN(); return n ? ' — و' + (n === 1 ? 'صنف واحد هيتشال' : n + ' أصناف هيتشالوا') + ' من تقرير النواقص (R على السطر تلغي)' : ''; };
 
   // ------------------------------------------------------------------ الشاشة
   function html() {
@@ -51,11 +60,11 @@
     return '<div class="sa tr">' +
       '<div class="tr-top">' + side('from', 'من') + side('to', 'الى') +
         '<button type="button" class="it-btn it-soft tr-opts" data-act="opts">خيارات ▾</button></div>' +
-      '<div class="sa-grid aj-grid tr-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود*</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
-        '<th class="aj-x">تاريخ الصلاحية</th><th class="aj-q">عبوة</th><th class="aj-q">وحدة</th><th class="tr-m">M</th></tr></thead>' +
+      '<div class="sa-grid aj-grid tr-grid"><table><thead><tr></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
       '<div class="tr-notes"><label class="sa-f"><span>ملاحظات</span><span class="mic-row"><input id="trNote" type="text" dir="auto" maxlength="300" autocomplete="off">' +
-        M.mic('#trNote', 'قول الملاحظة') + '</span></label><span class="ag-muted">لعمل ملاحظات على صنف - <kbd>M</kbd></span></div>' +
+        M.mic('#trNote', 'قول الملاحظة') + '</span></label><span class="ag-muted">لعمل ملاحظات على صنف - <kbd>M</kbd>' +
+        (owner() ? '<br>الغاء حذف الصنف من تقرير النواقص - <kbd>R</kbd>' : '') + '</span></div>' +
       '<p id="trMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="exit">خروج</button><button type="button" class="it-btn" data-act="new">جديد</button>' +
         '<button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
@@ -65,10 +74,15 @@
   }
   const cells = (v) => v.map((c, i) => '<td' + (i === 1 || i === 3 || i === 4 || i === 5 || i === 6 ? ' dir="ltr"' : ' dir="auto"') + ' data-c="' + i + '">' + c + '</td>').join('');
   const expText = (x) => (x ? mmyy(x) : 'من غير تاريخ');
+  const dropCell = (l) => (l.drop ? '<b class="tr-drop-on">يتشال</b>' : '');
   function render() {
     const body = $q('.sa-rows');
     if (!body) return;
     const d = st.draft;
+    const dc = dropCol();
+    const head = $q('.tr-grid thead tr');
+    if (head) head.innerHTML = '<th class="aj-n">م</th><th class="aj-code">الكود*</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th><th class="aj-x">تاريخ الصلاحية</th>' +
+      '<th class="aj-q">عبوة</th><th class="aj-q">وحدة</th><th class="tr-m">M</th>' + (dc ? '<th class="tr-drop" title="الغاء حذف الصنف من تقرير النواقص - R">النواقص</th>' : '');
     const set = (k, v) => { const e = $q('[data-s="' + k + '"]'); if (e) e.textContent = v; };
     set('from', storeName(d.from));
     set('to', storeName(d.to));
@@ -76,7 +90,7 @@
     if (note && document.activeElement !== note) note.value = d.note || '';
     if (note) note.disabled = !started();
     const rows = d.lines.map((l, i) => '<tr data-i="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '>' +
-      cells([i + 1, l.item_id, M.pic(l.item_id) + esc(l.name), money(l.price), expText(l.expiry), packs(l.units, l.parts), rest(l.units, l.parts) || '', esc(l.memo || '')]) + '</tr>');
+      cells([i + 1, l.item_id, M.pic(l.item_id) + esc(l.name), money(l.price), expText(l.expiry), packs(l.units, l.parts), rest(l.units, l.parts) || '', esc(l.memo || '')].concat(dc ? [dropCell(l)] : [])) + '</tr>');
     let entry = '';
     if (started()) {
       const c = st.cur, n = d.lines.length + 1;
@@ -89,9 +103,9 @@
         entry = cells([n, c.item.id, M.pic(c.item.id) + esc(c.item.name_en), money(c.item.price), expText(c.expiry), box('qty', c.qty == null ? '' : c.qty, 'عبوة'),
           parts > 1 ? box('parts', c.parts == null ? '' : c.parts, 'وحدة') : '', 'الموجود: ' + stock(c.have, parts)]);
       }
-      entry = '<tr class="sa-entry">' + entry + '</tr>';
+      entry = '<tr class="sa-entry">' + entry + (dc ? '<td data-c="8"></td>' : '') + '</tr>';
     }
-    body.innerHTML = rows.join('') + entry || '<tr><td colspan="8" class="sc-empty">اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه</td></tr>';
+    body.innerHTML = rows.join('') + entry || '<tr><td colspan="' + (dc ? 9 : 8) + '" class="sc-empty">اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه</td></tr>';
     const save = $q('[data-act="save"]');
     if (save) save.hidden = !d.lines.length;
     home();
@@ -276,7 +290,7 @@
     const u = (c.qty || 0) * (parts > 1 ? parts : 1) + (c.parts || 0);
     if (u <= 0) { c.step = 'qty'; render(); say('اكتب الكمية', 'ag-err'); return; }
     if (u > c.have) { c.step = 'qty'; c.parts = null; render(); say('الكمية المدخلة اكبر من الكمية الموجودة ولها نفس تاريخ الصلاحية', 'ag-err'); return; }
-    push({ item_id: c.item.id, name: c.item.name_en, price: c.item.price, parts, expiry: c.expiry, units: u, memo: '' });
+    push({ item_id: c.item.id, name: c.item.name_en, price: c.item.price, parts, expiry: c.expiry, units: u, memo: '', drop: autoDrop() });
     reset('');
   }
   function push(line) {
@@ -307,6 +321,17 @@
     p.key = (e) => (e.key === 'Enter' ? (ok(), true) : false);
     box.focus(); box.select();
   }
+  // R: «الغاء حذف الصنف من تقرير النواقص» على السطر اللي عليه العلامة، ودوسة تانية ترجّع الحذف (اختياري زي فارما فلاي)
+  function toggleDrop() {
+    if (!owner()) { say('شيل صنف من النواقص للمالك بس', 'ag-err'); return; }
+    const l = st.draft.lines[st.sel];
+    if (!l) { say('اختار السطر الأول (بالأسهم) وبعدين R', 'ag-err'); return; }
+    l.drop = !l.drop;
+    st.draft.uuid = uuid();
+    keep();
+    render();
+    say('«' + l.name + '» ' + (l.drop ? 'هيتشال من تقرير النواقص بعد الحفظ' : 'مش هيتشال من تقرير النواقص'), l.drop ? '' : 'ag-ok');
+  }
 
   // ------------------------------------------------------------------ «خيارات»
   function options() {
@@ -322,7 +347,7 @@
       const units = Math.min(Number(r.units), have);
       if (units <= 0) { none++; return; }
       if (units < Number(r.units)) cut++;
-      st.draft.lines.push({ item_id: r.item_id, name: r.name_en, price: r.price, parts: r.pack_parts, expiry: r.expiry || null, units, memo: '' });
+      st.draft.lines.push({ item_id: r.item_id, name: r.name_en, price: r.price, parts: r.pack_parts, expiry: r.expiry || null, units, memo: '', drop: autoDrop() });
       added++;
     });
     st.draft.uuid = uuid();
@@ -397,7 +422,7 @@
     say('بيتحفظ…');
     const d = st.draft;
     const p = { client_uuid: d.uuid, from: d.from, to: d.to, note: d.note || '',
-      lines: d.lines.map((l) => ({ item_id: l.item_id, expiry: l.expiry || null, units: l.units, memo: l.memo || '' })) };
+      lines: d.lines.map((l) => Object.assign({ item_id: l.item_id, expiry: l.expiry || null, units: l.units, memo: l.memo || '' }, l.drop ? { drop: true } : {})) };
     rpc('save_transfer', { p }).then((r) => {
       st.busy = false;
       st.last = { no: r.no, from: d.from, to: d.to, note: d.note, lines: d.lines, at: new Date() };
@@ -405,7 +430,8 @@
       st.sel = -1;
       keep();
       if (!mine()) return;
-      reset('اتحفظ التحويل ' + r.no + ' (' + r.lines + ' سطر)' + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
+      reset('اتحفظ التحويل ' + r.no + ' (' + r.lines + ' سطر)' + (r.repeat ? ' (كان متحفظ قبل كده)' : '') +
+        (r.dropped ? '، واتشال من تقرير النواقص ' + (r.dropped === 1 ? 'صنف واحد' : r.dropped + ' أصناف') + ' (بيرجع بإيدك لو اتطلب)' : ''), 'ag-ok');
       // زي فارما فلاي: «ارسال الأصناف الى حقيبة اللواصق؟» (العلب، والأجزاء الفاضلة علبة) ← شباك «طباعة لواصق»
       const L = window.AgzaLabels;
       if (L && !r.repeat) {
@@ -419,7 +445,7 @@
   function askSave() {
     if (st.busy) return;
     if (!st.draft.lines.length) { say('مفيش أصناف', 'ag-err'); return; }
-    ask('هل تريد اتمام عملية الحفظ', () => save(), null, true);
+    ask('هل تريد اتمام عملية الحفظ' + dropSay(), () => save(), null, true);
   }
   // «طباعة»: التحويل اللي على الشاشة، والشاشة فاضية = «اختار العملية المراد طباعتها» من المحفوظ زي فارما فلاي
   function print() {
@@ -428,11 +454,14 @@
   }
   function printDoc(d) {
     const sheet = $q('.tr-sheet');
+    const dc = d.lines.some((l) => l.drop);
     sheet.innerHTML = '<h2>تحويل بضائع من ' + esc(d.fromName || storeName(d.from)) + ' الى ' + esc(d.toName || storeName(d.to)) + '</h2>' +
       '<p>' + (d.no ? 'رقم ' + esc(d.no) + ' — ' : 'لسه ماتحفظش — ') + esc(ui.when(d.at)) + '</p>' +
-      '<table><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>تاريخ الصلاحية</th><th>عبوة</th><th>وحدة</th><th>ملاحظات</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>تاريخ الصلاحية</th><th>عبوة</th><th>وحدة</th><th>ملاحظات</th>' +
+        (dc ? '<th>النواقص</th>' : '') + '</tr></thead><tbody>' +
       d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + l.item_id + '</td><td dir="ltr">' + esc(l.name) + '</td><td dir="ltr">' + money(l.price) + '</td><td dir="ltr">' +
-        expText(l.expiry) + '</td><td>' + packs(l.units, l.parts) + '</td><td>' + (rest(l.units, l.parts) || '') + '</td><td>' + esc(l.memo || '') + '</td></tr>').join('') + '</tbody></table>' +
+        expText(l.expiry) + '</td><td>' + packs(l.units, l.parts) + '</td><td>' + (rest(l.units, l.parts) || '') + '</td><td>' + esc(l.memo || '') + '</td>' +
+        (dc ? '<td>' + (l.drop ? (d.no ? 'اتشال' : 'يتشال') : '') + '</td>' : '') + '</tr>').join('') + '</tbody></table>' +
       (d.note ? '<p>ملاحظات: ' + esc(d.note) + '</p>' : '');
     document.body.classList.add('cd-printing');
     sheet.classList.add('cd-print');
@@ -469,7 +498,7 @@
         if (st.pops.indexOf(p) < 0) return;
         close(p);
         printDoc({ no: v.no, from: v.from, to: v.to, fromName: v.from_name, toName: v.to_name, note: v.note, at: v.at,
-          lines: (v.lines || []).map((l) => ({ item_id: l.item_id, name: l.name, price: l.price, parts: Math.max(1, Number(l.parts) || 1), expiry: l.expiry, units: Number(l.units), memo: l.memo })) });
+          lines: (v.lines || []).map((l) => ({ item_id: l.item_id, name: l.name, price: l.price, parts: Math.max(1, Number(l.parts) || 1), expiry: l.expiry, units: Number(l.units), memo: l.memo, drop: !!l.drop })) });
       }).catch((e) => { st.busy = false; count.textContent = e.message; count.classList.add('ag-err'); });
     };
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); box.focus(); } });
@@ -486,7 +515,7 @@
   // أول «خروج» بيلغي العملية، والتاني بيقفل الشاشة (زي فارما فلاي)
   function exit() {
     if (st.draft.lines.length) {
-      ask('حفظ هذا التحويل؟', () => save(), () => ask('الغاء المدخلات وعدم حفظها؟', cancelOp), true);
+      ask('حفظ هذا التحويل؟' + dropSay(), () => save(), () => ask('الغاء المدخلات وعدم حفظها؟', cancelOp), true);
       return;
     }
     if (st.draft.from || st.draft.to) { cancelOp(); return; }
@@ -556,5 +585,6 @@
       stop();
     } else if (e.key === 'Delete' && (!input || !input.value)) { removeLine(); stop(); }
     else if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && (!input || !input.value) && st.draft.lines.length) { memo(); stop(); }
+    else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && (!input || !input.value) && st.draft.lines.length) { toggleDrop(); stop(); }
   }, true);
 })();

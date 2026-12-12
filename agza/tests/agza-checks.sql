@@ -5583,3 +5583,46 @@ reset role;
 select tst.eq((select concat_ws(' / ', has_function_privilege('authenticated', 'ph.update_backup_due()', 'execute'), has_function_privilege('anon', 'ph.update_backup_due()', 'execute'),
                                 has_function_privilege('anon', 'ph.update_backup_answer(bigint, boolean)', 'execute'))), 't / f / f', 'الصلاحيات');
 rollback;
+-- الدفعة 154: «تحويل بين المخازن» بيشيل من النواقص زي فارما فلاي (RemoveFromReorder + R): السطر المعلّم بس، وللمالك بس
+begin;
+insert into ph.locations (branch_id, name, kind) values (1, 'انتظار 154', 'main'), (1, 'هالك 154', 'damaged');
+insert into ph.items (id, name_en, pack_parts, public_price) values (7541, 'DEMO EXPIRED CAP', 1, 30), (7542, 'DEMO KEEP CAP', 1, 30), (7543, 'DEMO OFFLIST CAP', 1, 30);
+update ph.items set reorder_visible = true, reorder_note = 'طلب من DEMO' where id = 7541;
+update ph.items set reorder_general = true where id = 7542;
+create temp table t154 as select (select id from ph.locations where name = 'انتظار 154') as w, (select id from ph.locations where name = 'هالك 154') as d;
+grant select on t154 to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock((select w from t154), jsonb_build_array(
+  jsonb_build_object('item_id', 7541, 'packs', 3, 'expiry', current_date - 40, 'unit_cost', 10),
+  jsonb_build_object('item_id', 7542, 'packs', 3, 'expiry', current_date - 40, 'unit_cost', 10),
+  jsonb_build_object('item_id', 7543, 'packs', 3, 'expiry', current_date - 40, 'unit_cost', 10)));
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from t154), 'to', (select d from t154),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7541, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 1, 'drop', true)))),
+  'للمالك بس', 'الصيدلي يحوّل للهالك بس مايشيلش من النواقص');
+select tst.eq((ph.save_transfer(jsonb_build_object('from', (select w from t154), 'to', (select d from t154),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7541, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 1)))) ->> 'dropped')::int, 0,
+  'ومن غير علامة التحويل بيتحفظ والصنف مكانه');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails(format('select ph.save_transfer(%L)', jsonb_build_object('from', (select w from t154), 'to', (select d from t154),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7541, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 1, 'drop', 'yes')))),
+  'يا اه يا لا', 'العلامة اه أو لا بس');
+select set_config('tst.tr154', ph.save_transfer(jsonb_build_object('client_uuid', '15400000-0000-0000-0000-000000000001', 'from', (select w from t154), 'to', (select d from t154),
+  'lines', jsonb_build_array(
+    jsonb_build_object('item_id', 7541, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 1, 'drop', true),
+    jsonb_build_object('item_id', 7541, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 1, 'drop', true),
+    jsonb_build_object('item_id', 7542, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 3, 'drop', false),
+    jsonb_build_object('item_id', 7543, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 3, 'drop', true))))::text, false);
+select tst.eq((current_setting('tst.tr154')::jsonb ->> 'dropped')::int, 1, 'المالك: اتشال صنف واحد (اللي كان في النواقص، مرة واحدة حتى لو في سطرين)');
+select tst.eq((select string_agg(concat_ws(':', id, reorder_visible, reorder_general, coalesce(reorder_note, '-')), ' | ' order by id) from ph.items where id in (7541, 7542, 7543)),
+  '7541:false:false:- | 7542:false:true:- | 7543:false:false:-', 'المعلّم اتشال من النواقص وملاحظة الطلب اتمسحت؛ اللي R لغت علامته فضل في النواقص العامة');
+select tst.eq((select string_agg((x ->> 'drop'), ',' order by n)
+               from jsonb_array_elements(ph.transfer_view((select id from ph.transfers where client_uuid = '15400000-0000-0000-0000-000000000001')) -> 'lines') with ordinality y (x, n)),
+  'true,true,false,true', 'ورقة التحويل بتقول مين اتشال من النواقص');
+select tst.eq((ph.save_transfer(jsonb_build_object('client_uuid', '15400000-0000-0000-0000-000000000001', 'from', (select w from t154), 'to', (select d from t154),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 7542, 'expiry', to_char(current_date - 40, 'YYYY-MM'), 'units', 3, 'drop', true)))) ->> 'dropped')::int, 0,
+  'نفس الحفظ تاني مابيشيلش حاجة');
+select tst.eq((select reorder_general from ph.items where id = 7542), true, 'والصنف فضل مكانه');
+reset role;
+rollback;
