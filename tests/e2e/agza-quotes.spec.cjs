@@ -61,7 +61,8 @@ function fakeBooks(){
     const login=async(page,u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
       await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
     const menu=(page,text,m=2)=>page.evaluate(([t,i])=>{document.querySelector(`.ag-menu[data-menu="${i}"] .ag-menu-btn`).click();
-      [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.includes(t)).click()},[text,m]);
+      // أقصر بند فيه الكلام: «عرض أسعار» مش «عرض أسعار جملة»
+      [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].filter(b=>b.textContent.includes(t)).sort((a,b)=>a.textContent.length-b.textContent.length)[0].click()},[text,m]);
     const rows=page=>page.$$eval('.qt-grid tbody tr[data-i]',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim()).join(' | ')));
     const step=async(page,s,v)=>{const sel=`.qt .aj-in[data-step="${s}"]`;await page.waitForSelector(sel);await page.fill(sel,v);await page.press(sel,'Enter')};
     const msg=page=>page.textContent('#qtMsg');
