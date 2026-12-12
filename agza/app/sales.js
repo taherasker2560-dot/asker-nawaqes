@@ -729,12 +729,16 @@
     afterAdd(b, k, n, () => { const j = b.lines.indexOf(n); if (j >= 0) b.lines[j] = l; changed(true); });
   }
   // «اختار الصلاحية»: الصلاحيات اللي عليها رصيد في مكان البيع، الأقرب الأول؛ Esc = الأقرب (الدفتر بيختار)
+  // وتحتها «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» زي فارما فلاي: المكتوب بيمشي زي صلاحية الباركود المربع (useLabel):
+  // موجودة = بتتاخد (والجدول الأصفر لو فيه أقرب)، مش مسجلة = «غير مسجل بالنظام / هل تريد المتابعة؟»، و«لا» بترجع للاختيار
   function openExp(l, then) {
     let at = Math.max(0, l.batches.findIndex((x) => x.id === l.batch));
     const p = popup('exp', 'اختار الصلاحية', nameOut(l) +
       '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
       l.batches.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
       '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc = الأقرب صلاحية</span></div>' +
+      field('أو ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy', 'data-xt inputmode="numeric" dir="ltr" placeholder="mm/yyyy" maxlength="8"', '', 'sa-xtype') +
+      '<p class="sa-err ag-err" role="alert"></p>' +
       // زرارين شباك فارما فلاي «اختيار تاريخ الصلاحية»
       '<div class="sa-acts"><button type="button" class="it-btn sa-ok" data-pick dir="ltr">Select (Enter)</button><button type="button" class="it-btn it-soft" data-nearest dir="ltr">Cancel (Esc)</button></div>');
     const rows = p.w.querySelectorAll('tbody tr');
@@ -746,6 +750,16 @@
       if (!before.length) { take(x); return; }
       warnEarlier(l, before, () => { expTask(l, { kind: 'early', batch_id: x.id }); take(x); }, () => { p.w.focus(); });
     };
+    const xt = p.q('[data-xt]');
+    const typed = () => {
+      const v = ascii(xt.value).trim(), m = /^(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})$/.exec(v) || /^(\d{2})(\d{2}|\d{4})$/.exec(v);
+      const mo = m ? Number(m[1]) : 0, yr = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
+      if (!m || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(xt); return; }
+      close(p);
+      l.label = yr + '-' + String(mo).padStart(2, '0');
+      useLabel(l, then || (() => {}), () => openExp(l, then));
+    };
+    xt.addEventListener('input', () => p.err(''));
     p.w.addEventListener('click', (e) => {
       if (e.target.closest('[data-pick]')) { done(l.batches[at]); return; }
       if (e.target.closest('[data-nearest]')) { take(null); return; }
@@ -754,7 +768,9 @@
     });
     p.key = (c) => {
       if (c === 'ArrowDown' || c === 'ArrowUp') { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, l.batches.length - 1); mark(); return true; }
-      if (c === 'Enter') { if (document.activeElement && document.activeElement.hasAttribute('data-nearest')) take(null); else done(l.batches[at]); return true; }
+      // رقم وانت على الجدول = بتكتب الصلاحية المطبوعة (الرقم بيروح للخانة)
+      if (/^(Digit|Numpad)[0-9]$/.test(c) && document.activeElement !== xt) { xt.focus(); return false; }
+      if (c === 'Enter') { if (xt.value.trim()) typed(); else if (document.activeElement && document.activeElement.hasAttribute('data-nearest')) take(null); else done(l.batches[at]); return true; }
       return false;
     };
     p.esc = () => take(null);

@@ -615,6 +615,20 @@ function fakeBooks(){
     // «نعم»: «Non registered ExpiryDate» بالشهر اللي على الملصق، وبعدها الاختيار من الموجود
     await code(gs1('300600'));await pop('ask');await page.keyboard.press('KeyY');await pop('exp');await page.keyboard.press('Escape');await noPop();await nRows(3);
     await tasksN(3);assert.deepEqual([db.tasks[2].item_id,db.tasks[2].kind,db.tasks[2].month],[201,'unreg','2030-06']);
+    // «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» في «اختار الصلاحية»: الرقم بيروح للخانة، والمكتوب بيمشي زي صلاحية الملصق
+    await code('201');await pop('exp');
+    assert.match(await page.textContent('.sa-pop[data-name="exp"] .sa-xtype'),/ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm\/yyyy/);
+    await page.keyboard.type('13/27');assert.equal(await page.inputValue('.sa-pop[data-name="exp"] [data-xt]'),'13/27','الأرقام راحت للخانة');
+    await page.keyboard.press('Enter');assert.equal(await page.textContent('.sa-pop[data-name="exp"] .sa-err'),'اكتب الصلاحية زي 03/2028');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-typed-expiry-1366.png')});
+    await page.fill('.sa-pop[data-name="exp"] [data-xt]','0327');await page.keyboard.press('Enter');
+    await msgHas(/Will use the given Expiry found on the label: 03\/2027/);await noPop();await nRows(4);
+    r=await rows();assert.equal(r[3][7],'03/2027','الصلاحية المكتوبة اتاخدت');
+    // مش مسجلة (أرقام عربي): «غير مسجل بالنظام»، و«لا» بترجع للاختيار والسطر فاضل
+    await code('201');await pop('exp');await page.fill('.sa-pop[data-name="exp"] [data-xt]','٠٦/٢٠٣٠');await page.keyboard.press('Enter');
+    await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تاريخ الصلاحية المدخل \(06\/2030\) غير مسجل بالنظام/);
+    await page.keyboard.press('KeyN');await pop('exp');await page.keyboard.press('Escape');await noPop();await nRows(5);
+    await tasksN(3);   // «لا» مابيكتبش مهمة
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);    await page.keyboard.type('20');await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
 
