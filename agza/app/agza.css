@@ -1,7 +1,7 @@
 /* أجزا (2026-12-06): البرنامج المجاني على الجهاز. الشكل الهادي بالأزرق #217bab (الهيدر باللون وموجة في آخره، والصفحة بيضا
    بهوا، واللون في لمسات صغيرة)، وجوّاه ترتيب فارما فلاي: شريط القوايم فوق، والبند بيفتح شباك. */
 :root {
-  --accent: #217bab; --accent-ink: #1a6690; --accent-soft: #ebf4f9; --line: #e3eaef; --ink: #1f2d36; --muted: #6b7f8c;
+  --accent: #217bab; --accent-ink: color-mix(in srgb, var(--accent) 84%, #000); --accent-soft: color-mix(in srgb, var(--accent) 9%, #fff); --accent-hover: color-mix(in srgb, var(--accent) 16%, #fff); --accent-faint: color-mix(in srgb, var(--accent) 4%, #fff); --line: #e3eaef; --ink: #1f2d36; --muted: #6b7f8c;
   --card: #fff; --page: #fff; --bad: #b4532a; --good: #2f7d4f;
 }
 * { box-sizing: border-box; }
@@ -14,12 +14,12 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-ok { color: var(--good); margin: 6px 0; }
 .ag-main { display: block; width: 100%; max-width: 420px; padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--accent);
   background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
-.ag-main:hover { background: #dcecf5; }
+.ag-main:hover { background: var(--accent-hover); }
 .ag-main:disabled { opacity: 0.55; cursor: default; }
 
 /* الدخول */
 .ag-login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--accent-soft); }
-.ag-card { width: 100%; max-width: 360px; background: var(--card); border-radius: 18px; padding: 28px 24px; box-shadow: 0 10px 30px rgba(33, 123, 171, 0.12); text-align: center; }
+.ag-card { width: 100%; max-width: 360px; background: var(--card); border-radius: 18px; padding: 28px 24px; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 12%, transparent); text-align: center; }
 .ag-card h1 { margin: 6px 0 0; color: var(--accent); font-size: 26px; }
 .ag-logo { width: 64px; height: 64px; border-radius: 16px; }
 .ag-card label { display: block; text-align: right; margin: 14px 0 0; font-weight: 600; font-size: 14px; }
@@ -117,7 +117,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-win[data-kind="items"] { min-height: min(80vh, 720px); }
 .it-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .it-btn { padding: 8px 16px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; white-space: nowrap; }
-.it-btn:hover { background: #dcecf5; }
+.it-btn:hover { background: var(--accent-hover); }
 .it-btn:disabled { opacity: 0.5; cursor: default; }
 .it-btn kbd { color: inherit; opacity: 0.7; margin-inline-start: 4px; }
 .it-soft { background: #fff; border-color: var(--line); color: var(--muted); }
@@ -135,7 +135,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-grid th { position: sticky; top: 0; padding: 8px 10px; background: var(--accent-soft); color: var(--accent-ink); text-align: left; font-size: 13px; }
 .it-grid td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: top; text-align: left; }
 .it-grid tbody tr { cursor: default; }
-.it-grid tbody tr:hover { background: #f6fafc; }
+.it-grid tbody tr:hover { background: var(--accent-faint); }
 .it-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .it-grid tr.off { color: var(--muted); }
 .it-grid td small { display: block; color: var(--muted); font-size: 12px; }
@@ -539,7 +539,7 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .sa-foot [data-pick] { margin-inline-start: auto; }
 .sa-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 .sa-list tbody tr { cursor: default; }
-.sa-list tbody tr:hover { background: #f6fafc; }
+.sa-list tbody tr:hover { background: var(--accent-faint); }
 .sa-list tr.none { color: var(--muted); }
 .sa-exp { margin-top: 8px; max-height: 260px; }
 .sa-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
@@ -722,7 +722,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .sf-grid td { font-size: 14px; }
 .sf-grid td:nth-child(4) { overflow-wrap: anywhere; }   /* اسم عميل ملزوق من غير مسافات ما يزقّش «الآجل» برّه */
 .sf-grid tbody tr { cursor: default; }
-.sf-grid tbody tr:hover { background: #f6fafc; }
+.sf-grid tbody tr:hover { background: var(--accent-faint); }
 .sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .sf-grid tr.ret td { color: var(--bad); }
 .sf-detail h4 { margin: 0 0 4px; color: var(--accent-ink); font-size: 16px; }
@@ -778,7 +778,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-grid .cd-short { width: 80px; white-space: nowrap; }
 .cd-grid .cd-id { width: 72px; white-space: nowrap; text-align: left; }
 .cd-grid tbody tr { cursor: default; }
-.cd-grid tbody tr:hover { background: #f6fafc; }
+.cd-grid tbody tr:hover { background: var(--accent-faint); }
 .cd-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
 .cd-side { display: flex; flex-direction: column; gap: 8px; flex: 0 0 170px; }
 .cd-side .it-btn { white-space: normal; line-height: 1.35; }
@@ -940,7 +940,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .qk-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; margin: 0; padding: 3px 4px; border: 0 solid var(--line); border-width: 0 1px 1px 0; border-radius: 0; background: #fff; font-family: inherit; font-size: 12px; color: var(--ink); cursor: pointer; overflow: hidden; }
 .qk-cell span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
 .qk-cell b { color: var(--accent-ink); }
-.qk-cell:hover { background: #f6fafc; }
+.qk-cell:hover { background: var(--accent-faint); }
 .qk-cell.on { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .qk-cell.off span { color: var(--muted); text-decoration: line-through; }
 .qk-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1048,7 +1048,7 @@ body.cd-printing .rp-stab td.rp-sp, body.cd-printing .rp-stab th:nth-child(even)
 .rg-table th, .rg-table td { padding: 5px 10px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); white-space: nowrap; text-align: left; }
 .rg-table td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .rg-table thead th { position: sticky; top: 0; background: var(--accent-soft); color: var(--accent-ink); text-align: center; cursor: pointer; user-select: none; }
-.rg-table thead th.sel { background: #dcecf5; }
+.rg-table thead th.sel { background: var(--accent-hover); }
 .rg-table tbody td { cursor: default; }
 .rg-table tbody tr:hover td { background: #f7fbfd; }
 .rg-table td.sel, .rg-table tbody tr:hover td.sel { background: #cfe5f2; }
@@ -1111,7 +1111,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 /* ---------------- 🎤 وصور الأصناف (media.js) ---------------- */
 .vo-mic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin: 0; padding: 0; border: 1.5px solid var(--accent); border-radius: 50%; background: var(--accent-soft); font-size: 17px; line-height: 1; cursor: pointer; }
 .vo-mic.rec { background: var(--accent); animation: vo-breathe 1.1s ease-in-out infinite; }
-@keyframes vo-breathe { 50% { box-shadow: 0 0 0 7px rgba(33, 123, 171, 0.18); } }
+@keyframes vo-breathe { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 18%, transparent); } }
 .vo-toast { position: fixed; z-index: 90; inset-inline: 16px; bottom: 56px; max-width: 420px; margin: 0 auto; padding: 10px 14px; border: 1.5px solid var(--accent); border-radius: 14px; background: #fff; color: var(--ink); text-align: center; box-shadow: 0 12px 28px rgba(31, 45, 54, 0.18); opacity: 0; visibility: hidden; transition: opacity 0.2s; }
 .vo-toast.on { opacity: 1; visibility: visible; }
 .mic-row { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
@@ -1144,7 +1144,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
   .qk-cell .ph { width: 28px; height: 28px; }
   .sa-line input { flex: 1 1 150px; min-width: 150px; }   /* المايك مايعصرش خانة الاسم: زرار «وسط الاسم» ينزل سطر */
 }
-@media (prefers-reduced-motion: reduce) { .vo-mic.rec { animation: none; box-shadow: 0 0 0 5px rgba(33, 123, 171, 0.25); } }
+@media (prefers-reduced-motion: reduce) { .vo-mic.rec { animation: none; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent); } }
 @media print { .ph, .vo-mic, .vo-toast, .ph-view { display: none !important; } }
 
 /* «معاملات النقدية» (المرحلة 4، 2026-12-08) */
@@ -1186,7 +1186,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs-grid td { white-space: nowrap; }
 .cs-grid th, .cs-grid td { padding: 6px 7px; font-size: 13.5px; }
 .ag-win[data-kind="cash-follow"] { max-width: 1240px; }
-.cs-grid tr.open td { background: #f6fafc; font-weight: 600; }
+.cs-grid tr.open td { background: var(--accent-faint); font-weight: 600; }
 .cs-grid tr.sel td { background: var(--accent-soft); }
 /* «الفاتورة الحالية» في «تصفية مبيعات أجلة» (آخر واحدة اتضغط عليها) لـ «فتح الفاتورة» */
 .cs-grid tr.cur td { box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
@@ -1218,7 +1218,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs-big > span { display: block; margin-bottom: 6px; }
 .cs-big input { display: block; width: 100%; padding: 10px 16px; border: 1.5px solid var(--accent); border-radius: 16px; background: var(--accent-soft);
   color: var(--accent-ink); font: 700 44px/1.2 ui-monospace, Consolas, monospace; text-align: center; letter-spacing: 2px; }
-.cs-big input:focus { outline: 3px solid rgba(33, 123, 171, 0.25); }
+.cs-big input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 25%, transparent); }
 .cs-star { margin: 4px 2px 10px; color: var(--muted); font-size: 14px; }
 .cs-grid td.cs-green { color: var(--good); font-weight: 700; }
 /* التصفية: الجدول وتحته، والجنب (القيمة، الخصم، بعد الخصم، رصيد بالحساب، المدفوع، حفظ / خروج) زي فارما فلاي */
@@ -1544,7 +1544,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-bar button.on { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .fl-drop { max-height: max(180px, calc(100vh - 440px)); overflow: auto; margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; }
 .fl-mi { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; cursor: pointer; }
-.fl-mi:hover { background: #f6fafc; }
+.fl-mi:hover { background: var(--accent-faint); }
 .fl-mi.in { margin-inline-start: 22px; }
 .fl-mi input { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
 .fl-mi span { flex: 1; }
@@ -1636,7 +1636,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .sh-grid th.up::after { content: ' ▲'; font-size: 10px; }
 .sh-grid th.down::after { content: ' ▼'; font-size: 10px; }
 .sh-grid tbody tr { cursor: pointer; }
-.sh-grid tr.mk { background: #eaf4fa; }
+.sh-grid tr.mk { background: var(--accent-soft); }
 .sh-grid td.sh-name { text-align: left; white-space: normal; min-width: 220px; }
 .sh-grid td.sh-name .ph { width: 26px; height: 26px; }
 .sh-grid td.sh-note { color: var(--muted); font-size: 13px; }
@@ -1719,8 +1719,8 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .ca-res.ca-done { color: var(--accent-ink); }
 .ca-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
 .ca-keys button { padding: 10px 0; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 18px; color: var(--ink); cursor: pointer; }
-.ca-keys button:hover { background: #f6fafc; }
-.ca-keys .ca-op, .ca-keys .ca-fn { background: #f6fafc; color: var(--accent-ink); }
+.ca-keys button:hover { background: var(--accent-faint); }
+.ca-keys .ca-op, .ca-keys .ca-fn { background: var(--accent-faint); color: var(--accent-ink); }
 .ca-keys .ca-eq { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
 .ca-keys .ca-zero { grid-column: span 2; }
 .ca-under { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; }
@@ -1872,7 +1872,7 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
    4. كتابة الأصناف في الجداول أسود غامق، والخط اللي بين صنف والتاني في الفواتير غامق.
    5. الفواتير (البيع والمرتجع والمشتريات ومرتجعها) طولها على قد الشاشة: جدول الأصناف بياخد اللي فاضل وبيتحرك جوه نفسه بسكرول
       ظاهر على الجنب (والأسهم من خانة الكود بتجيب اللي فوق واللي تحت)، والإعدادات والإجمالي تحت ظاهرين على طول. */
-:root { --win-bg: #e9f3f9; --sel-bg: #217bab; --sel-ink: #fff; --row-line: #56666f; --item-ink: #000; --item-ink2: #26343d; }
+:root { --win-bg: color-mix(in srgb, var(--accent) 10%, #fff); --sel-bg: var(--accent); --sel-ink: #fff; --row-line: #56666f; --item-ink: #000; --item-ink2: #26343d; }
 .ag-win, .sa-g, .sa-pop, .it-card { border: 1px solid var(--accent); }
 .ag-win, .sa-g { background: var(--win-bg); }
 .ag-win > .ag-win-bar, .sa-g > .ag-win-bar { border-bottom-color: var(--accent); }
@@ -2030,10 +2030,10 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .ld-r b { position: absolute; font: 600 10px/1 Arial, sans-serif; color: #44515c; }
 .ld-rh b { left: 3px; top: 2px; }
 .ld-rv b { top: 3px; left: 2px; }
-.ld-lblw { position: relative; outline: 1px dashed #8fb3c9; background: #fff; }
+.ld-lblw { position: relative; outline: 1px dashed color-mix(in srgb, var(--accent) 50%, #fff); background: #fff; }
 .ld-lbl { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; color: #000; font-family: Arial, Tahoma, sans-serif; }
 .ld-lbl .el { position: absolute; white-space: nowrap; line-height: 1; }
-.ld-lbl .el.on { outline: 0.5px solid #217bab; background: rgba(33, 123, 171, 0.14); }
+.ld-lbl .el.on { outline: 0.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 /* العناصر (frmLabelElements) */
 .sa-pop.ld-epop { max-width: 1100px; }
 .ld-egrid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 14px; align-items: start; }
@@ -2120,7 +2120,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 
 /* الدفعة 103: «اضافة خصم على صنف»: خانة «خصم» في السطر بتتداس، والخصم اللي بإيد البياع لونه غير العرض */
 .sa-rows td[data-c="d"] { cursor: pointer; }
-.sa-rows tr:not(.on) td[data-c="d"]:hover { background: #eaf4fa; }
+.sa-rows tr:not(.on) td[data-c="d"]:hover { background: var(--accent-soft); }
 .sa-hand { color: var(--accent-ink); font-weight: 700; }
 .sa-handnote { background: #e7f1f8; color: var(--accent-ink); }
 
@@ -2328,7 +2328,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 
 /* «اعدادات فلاى ← خيارات التشغيل» للجهاز ده (device.js، 2026-12-13) */
 /* «الوان النوافذ ← أزرق بتباين عالي»: نفس الأزرق، والكتابة أغمق والخطوط أوضح (للشاشة اللي عليها نور جامد) */
-html.ag-contrast { --ink: #000; --muted: #2f4350; --line: #9db2bf; --accent-ink: #0f4d6e; --win-bg: #dcebf4; --row-line: #1f2d36; --item-ink2: #000; }
+html.ag-contrast { --ink: #000; --muted: #2f4350; --line: #9db2bf; --accent-ink: color-mix(in srgb, var(--accent) 62%, #000); --win-bg: color-mix(in srgb, var(--accent) 15%, #fff); --row-line: #1f2d36; --item-ink2: #000; }
 html.ag-contrast .ag-win, html.ag-contrast .sa-g, html.ag-contrast .sa-pop, html.ag-contrast .it-card { border-width: 2px; }
 html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 /* «نصايح أجزا» (مكان «اظهار اعلانات فلاى»): سطر صغير تحت المفاتيح في الشاشة الرئيسية، ودوسة = اللي بعدها */

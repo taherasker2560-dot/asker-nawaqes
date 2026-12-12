@@ -434,8 +434,26 @@ function fakeBooks(){
     await shot('agza-settings-run-1366.png');
     // «الوان النوافذ» و«شفافية النوافذ» و«بالامكان فتح اكثر من نسخة من البرنامج» و«اظهار اعلانات فلاى» (نصايح أجزا): للجهاز ده
     assert.deepEqual([await page.inputValue('[data-dev="skin"]'),await page.inputValue('[data-dev="opacity"]'),await page.isChecked('[data-dev="multi"]'),await page.isChecked('[data-dev="tips"]')],['blue','0',true,true],'زي ما هو من الأول');
+    // «تصميم البرنامج» و«الوان النوافذ» و«لمسة اللون» (طلبه 2026-12-13): كلاسيك ولبني ودهبي من الأول، وبيتجربوا قدامه أول ما يختار (من غير حفظ)
+    const html=()=>page.evaluate(()=>[['classic','side','pos','ribbon'].filter(d=>document.documentElement.classList.contains('ag-d-'+d)).join(),
+      document.documentElement.style.getPropertyValue('--accent'),document.documentElement.style.getPropertyValue('--gold')]);
+    assert.deepEqual([await page.inputValue('[data-dev="design"]'),await page.inputValue('[data-dev="color"]'),await page.inputValue('[data-dev="touch"]'),await page.isHidden('.fl-own')],
+      ['classic','calmsky','gold',true]);
+    assert.deepEqual(await html(),['classic','#217bab','#c5a253']);
+    assert.deepEqual(await page.$$eval('[data-dev="design"] option',o=>o.map(x=>x.textContent)),['كلاسيك فخم','شريط جانبي','كاشير عصري','شريط أوامر']);
+    await page.selectOption('[data-dev="design"]','ribbon');await page.selectOption('[data-dev="color"]','crimson');
+    assert.deepEqual(await html(),['ribbon','#7d1028','#c5a253'],'اتجرب على طول');
+    assert.equal(await page.isVisible('.ag-menu.rb-on > .ag-drop'),true,'«شريط أوامر»: بنود التبويب ظاهرة');
+    // «لون من اختيارك»: اللون الفاتح بيتغمّق لوحده لحد ما الكتابة البيضا عليه تتقري
+    await page.selectOption('[data-dev="color"]','own');assert.equal(await page.isVisible('.fl-own'),true);
+    await page.fill('[data-dev="own"]','#00ff00');
+    const own=(await html())[1];assert.notEqual(own,'#00ff00');
+    assert.ok(await page.evaluate(c=>{const L=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]};return 1.05/(L(c)+0.05)>=4.5},own),'الأبيض عليه 4.5:1');
+    await page.selectOption('[data-dev="color"]','crimson');await page.selectOption('[data-dev="touch"]','silver');
+    assert.deepEqual(await html(),['ribbon','#7d1028','#aeb6bf']);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('agza.device.look')),null,'لسه ماتحفظش');
     await page.selectOption('[data-dev="skin"]','contrast');await page.selectOption('[data-dev="opacity"]','20');await page.uncheck('[data-dev="multi"]');await page.uncheck('[data-dev="tips"]');
-    await page.$eval('[data-dev="skin"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-look-1366.png');
+    await page.$eval('[data-dev="design"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-look-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
     assert.match(await page.textContent('.fl-bstate'),/آخر نسخة \(2026-12-07 23:00\): تم/);
@@ -461,8 +479,11 @@ function fakeBooks(){
     assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
     assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.drawer'))),{on:true,port:'com6',printer:'POS-80'},'الدرج اتحفظ للجهاز ده');
-    assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.look'))),{skin:'contrast',opacity:20,multi:false,tips:false},'شكل البرنامج اتحفظ للجهاز ده');
+    assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.look'))),
+      {skin:'contrast',opacity:20,multi:false,tips:false,design:'ribbon',color:'crimson',own:'#00ff00',touch:'silver'},'شكل البرنامج اتحفظ للجهاز ده');
     assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-contrast')),true,'التباين العالي اتطبق');
+    assert.deepEqual(await html(),['ribbon','#7d1028','#aeb6bf'],'التصميم واللون فضلوا بعد الحفظ');
+    assert.equal(await page.getAttribute('meta[name="theme-color"]','content'),'#7d1028');
     for(let i=0;i<50&&!drawerHits.some(h=>h[0]==='/drawer/window');i++)await page.waitForTimeout(100);
     assert.deepEqual(drawerHits.filter(h=>h[0]==='/drawer/window').pop()[1],{opacity:0.8},'الشفافية 20% اتبعتت لبرنامج الجهاز');
     assert.equal(await page.isHidden('#agTip'),true,'النصايح اتقفلت');
@@ -479,6 +500,14 @@ function fakeBooks(){
     // النصايح ترجع: سطر «نصيحة» تحت المفاتيح، ودوسة = اللي بعدها
     await page.evaluate(()=>window.AgzaDevice.save({skin:'blue',opacity:0,multi:true,tips:true}));
     assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-contrast')),false);
+    // تجربة تصميم من غير «حفظ و خروج»: قفل الشاشة بيرجّع المحفوظ
+    await menu('اعدادات فلاى');await page.waitForSelector('[data-st="run"]');await page.click('[data-st="run"]');
+    await page.selectOption('[data-dev="design"]','side');await page.selectOption('[data-dev="color"]','emerald');
+    assert.deepEqual(await html(),['side','#00796b','#aeb6bf']);
+    await page.click('.fl [data-act="exit"]');await page.waitForSelector('.ag-win',{state:'detached'});
+    assert.deepEqual(await html(),['ribbon','#7d1028','#aeb6bf'],'رجع المحفوظ');
+    await page.evaluate(()=>window.AgzaDevice.save({design:'classic',color:'calmsky',touch:'gold'}));
+    assert.deepEqual(await html(),['classic','#217bab','#c5a253']);
     const tip1=await page.textContent('#agTip');assert.match(tip1,/^نصيحة/);await page.click('#agTip');assert.notEqual(await page.textContent('#agTip'),tip1,'دوسة جابت نصيحة تانية');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
