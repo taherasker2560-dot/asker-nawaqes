@@ -530,6 +530,9 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .sa-line input { flex: 1; }
 .sa-mid.on, .sa-byp.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .sa-count { min-height: 1.2em; margin: 8px 2px; font-size: 13px; color: var(--muted); }
+/* سطر الحالة تحت نتيجة «بحث عن صنف» (فارما فلاي lblStatus) وزرار «اختيار» جنب «خروج» */
+.sa-stat { min-height: 1.2em; margin: 6px 2px 0; font-size: 13px; color: var(--ink, #1d2b36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa-foot [data-pick] { margin-inline-start: auto; }
 .sa-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
 .sa-list tbody tr { cursor: default; }
 .sa-list tbody tr:hover { background: #f6fafc; }

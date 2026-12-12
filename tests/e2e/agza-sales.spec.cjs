@@ -274,7 +274,12 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] thead th',t=>t.map(x=>x.textContent)),['الكود','اسم الصنف','سعر البيع','المورد','الموجود']);
     assert.equal(await page.textContent('.sa-pop[data-name="search"] tbody tr:first-child .sa-sup'),'مخزن تجربة');
     // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («لا» عليها المؤشر)، و«نعم» ← السعر («سعر متغيّر»)
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    // سطر الحالة بالصنف المختار، و«اختيار» ينزّله زي Enter (فارما فلاي «نتيجة البحث عن صنف»)
+    assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOFLU 20 TAB · سعر البيع 30\.00/);
+    await page.keyboard.press('ArrowDown');
+    assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOGEL 50G/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-search-1366.png')});
+    await page.click('.sa-pop[data-name="search"] [data-pick]');
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/لا يوجد رصيد مسجل لهذا الصنف/);
     await page.keyboard.press('KeyY');
     await pop('price');await page.keyboard.type('12.5');await page.keyboard.press('Enter');await noPop();

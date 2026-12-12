@@ -484,12 +484,16 @@
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
       '<button type="button" class="it-btn it-soft sa-byp" aria-pressed="false" dir="ltr">By price [F4]</button></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>المورد</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-    const input = p.q('#saQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), bypB = p.q('.sa-byp');
+      // سطر الحالة وزرارين «اختيار» و«خروج» زي «نتيجة البحث عن صنف» في فارما فلاي (frmItemsResults)، والبحث نفسه بيتملي وانت بتكتب
+      '<p class="sa-stat" role="status"></p>' +
+      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn" data-pick>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const input = p.q('#saQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), bypB = p.q('.sa-byp'), stat = p.q('.sa-stat');
     const mark = () => {
       Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
       const on = body.children[at];
       if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+      const r = list[at];
+      stat.textContent = r ? 'المختار: ' + r.name_en + ' · سعر البيع ' + (r.public_price == null ? '—' : n2(cents(r.public_price))) + ' · الموجود ' + qtyText(r.onhand_units, r.pack_parts) + (r.supplier ? ' · ' + r.supplier : '') : '';
     };
     const draw = () => {
       const q = input.value.trim();
@@ -527,6 +531,7 @@
     };
     midB.onclick = toggle;
     bypB.onclick = togglePrice;
+    p.q('[data-pick]').onclick = () => { if (list[at]) take(at); else { count.textContent = input.value.trim() ? 'مفيش صنف تختاره' : 'اكتب اسم الصنف الأول'; input.focus(); } };
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
