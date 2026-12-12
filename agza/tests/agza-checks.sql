@@ -5379,3 +5379,70 @@ select tst.eq((select ok::text from ph.health_check() where check_name = 'حسا
 reset role;
 select tst.eq((select keys::text from ph.menu_rpcs where path = 'rpc/wholesale_edit'), '{wholesale}', 'التعديل من قايمة «مبيعات الجملة»');
 rollback;
+
+-- الدفعة 140: «عرض أسعار جملة» (فارما فلاي Quotation): نفس حساب فاتورة الجملة، من غير رصيد ولا فلوس، و«تحويل الى فاتورة»
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock, sell_by_unit, wholesale_disc, dist_disc) values
+  (14001, 'DEMO WQ TAB', 1, 100, false, true, false, 10, 20), (14002, 'DEMO WQ SYRUP', 10, 50, false, true, true, 0, 0);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 14001, 'packs', 10, 'unit_cost', 60), jsonb_build_object('item_id', 14002, 'packs', 10, 'unit_cost', 30)));
+select set_config('tst.qc', (ph.save_customer('{"wholesale": true, "name": "عميل جملة 140", "pricing_type": 2, "pay_method": "credit",
+  "credit_limit": 0, "line_discount": 5, "extra_discount": 2, "extra_charge": 1, "fixed_fee": 3, "tax_enabled": true, "phones": []}') ->> 'id'), false);
+select set_config('tst.qp', (ph.save_customer('{"name": "عميل عادي 140", "phones": []}') ->> 'id'), false);
+-- العرض: 14001 علبتين بخصم الجملة 10٪ = 180؛ 14002 علبة و5 بـ«خصم السطر» 5٪ = 71.25؛ خصم 5.03؛ اضافة 2.46؛ ضريبة 34.82؛ دمغة 3 ← 286.50
+select set_config('tst.q1', ph.save_wholesale_quote(format('{"client_uuid": "14014014-0000-0000-0000-000000000001", "customer_id": %s,
+  "lines": [{"item_id": 14001, "packs": 2}, {"item_id": 14002, "packs": 1, "units": 5}]}', current_setting('tst.qc'))::jsonb)::text, false);
+select tst.eq((current_setting('tst.q1')::jsonb ->> 'total'), '286.50', 'عرض أسعار جملة بنفس حساب فاتورة الجملة');
+select set_config('tst.qid', current_setting('tst.q1')::jsonb ->> 'id', false);
+select tst.eq((select concat_ws(' / ', g ->> 'subtotal', g ->> 'discount', g ->> 'charge', g ->> 'tax', g ->> 'fixed_fee', g ->> 'pricing_type', g ->> 'pay_method', g ->> 'tax_enabled')
+               from (select ph.wholesale_quote_get(current_setting('tst.qid')::bigint) g) x), '251.25 / 5.03 / 2.46 / 34.82 / 3.00 / 2 / credit / true',
+              'العرض: نوع التسعير وطريقة الدفع والضريبة من كارت العميل');
+select tst.eq((select string_agg(concat_ws(':', l ->> 'n', l ->> 'item_id', l ->> 'packs', l ->> 'units', l ->> 'price', l ->> 'disc', l ->> 'value', l ->> 'hand'), ' ' order by (l ->> 'n')::int)
+               from jsonb_array_elements(ph.wholesale_quote_get(current_setting('tst.qid')::bigint) -> 'lines') l),
+              '1:14001:2.00:0.00:100.00:10.00:180.00:false 2:14002:1.00:5.00:50.00:5.00:71.25:false', 'سطور العرض بسعر الجمهور والخصم');
+select tst.eq((ph.save_wholesale_quote(format('{"client_uuid": "14014014-0000-0000-0000-000000000001", "customer_id": %s, "lines": [{"item_id": 14001, "packs": 9}]}',
+  current_setting('tst.qc'))::jsonb) ->> 'repeat'), 'true', 'نفس الطلب تاني: نفس العرض');
+-- تعديل العرض: خصم 15٪ بالإيد على 14002 ← 63.75؛ الاجمالي 243.75؛ خصم 4.88؛ اضافة 2.39؛ ضريبة 33.78؛ دمغة 3 ← 278.04
+select tst.eq((ph.save_wholesale_quote(format('{"id": %s, "client_uuid": "14014014-0000-0000-0000-000000000002", "customer_id": %s,
+  "lines": [{"item_id": 14001, "packs": 2}, {"item_id": 14002, "packs": 1, "units": 5, "disc": 15}], "wholesale": {"date": "2026-12-30"}}',
+  current_setting('tst.qid'), current_setting('tst.qc'))::jsonb) ->> 'total'), '278.04', 'تعديل العرض وخصم بالإيد');
+select tst.eq((select concat_ws(' / ', g ->> 'date', (g -> 'lines' -> 1) ->> 'hand', g ->> 'no' like 'QT%') from (select ph.wholesale_quote_get(current_setting('tst.qid')::bigint) g) x),
+              '2026-12-30 / true / t', 'تاريخ العرض والخصم بالإيد متعلّم');
+reset role;
+select tst.eq((select concat_ws(' / ', (select sum(qty_units) from ph.stock_moves where item_id in (14001, 14002))::text,
+                                (select count(*) from ph.party_ledger where party_type = 'customer' and party_id = current_setting('tst.qc')::bigint)::text)),
+              '110.00 / 0', 'العرض مابيحرّكش رصيد ولا حساب العميل');
+-- الصيدلي: من غير «يمكنه اجراء خصم» الخصم بالإيد مرفوض، ونوع التسعير مايتغيّرش
+update ph.staff set perms = coalesce(perms, '{}') || '{"sales_discount": false}' where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails(format($$select ph.save_wholesale_quote('{"customer_id": %s, "lines": [{"item_id": 14001, "packs": 1, "disc": 50}]}')$$, current_setting('tst.qc')),
+  'غير مصرح لك بعمل خصم', 'الخصم بالإيد محتاج «يمكنه اجراء خصم»');
+select tst.fails(format($$select ph.save_wholesale_quote('{"customer_id": %s, "lines": [{"item_id": 14001, "packs": 1}], "wholesale": {"pricing_type": 3}}')$$, current_setting('tst.qc')),
+  'للمالك والمدير بس', 'نوع التسعير للمالك والمدير');
+select tst.fails(format($$select ph.save_wholesale_quote('{"customer_id": %s, "lines": [{"item_id": 14001, "packs": 1}]}')$$, current_setting('tst.qp')),
+  'مش عميل جملة', 'العرض لعميل جملة بس');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'total', x ->> 'lines'), ' ') from jsonb_array_elements(ph.quote_list('{"q": "عميل جملة 140", "kind": "wholesale"}')) x),
+              '278.04:2', 'بحث عروض الجملة');
+select tst.eq((select count(*)::text from jsonb_array_elements(ph.quote_list('{"q": "عميل جملة 140"}')) x), '0', '«عرض أسعار» العادي مابيجيبش عروض الجملة');
+-- «تحويل الى فاتورة»: فاتورة الجملة بنفس السطور (والخصم اللي بالإيد بيفضل)، والعرض بيتعلّم عليه كودها
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.qs', ph.post_sale(format('{"client_uuid": "14014014-0000-0000-0000-000000000003", "customer_id": %s,
+  "lines": [{"item_id": 14001, "packs": 2}, {"item_id": 14002, "packs": 1, "units": 5, "disc": 15}], "wholesale": {"code": "Q140", "total": 278.04}}',
+  current_setting('tst.qc'))::jsonb) ->> 'sale_id', false);
+select tst.fails(format($$select ph.wholesale_quote_done(%s, %s)$$, current_setting('tst.qid'),
+  (ph.post_sale(format('{"client_uuid": "14014014-0000-0000-0000-000000000004", "customer_id": %s, "lines": [{"item_id": 14001, "packs": 1}]}', current_setting('tst.qp'))::jsonb) ->> 'sale_id')),
+  'مش فاتورة جملة', 'العرض بيتعلّم بفاتورة جملة بس');
+select tst.eq((ph.wholesale_quote_done(current_setting('tst.qid')::bigint, current_setting('tst.qs')::bigint) ->> 'code'), 'Q140', 'العرض اتحوّل لفاتورة');
+select tst.eq((select concat_ws(' / ', g ->> 'sale_code', (select x ->> 'sale_code' from jsonb_array_elements(ph.quote_list('{"q": "عميل جملة 140", "kind": "wholesale"}')) x))
+               from (select ph.wholesale_quote_get(current_setting('tst.qid')::bigint) g) y), 'Q140 / Q140', 'العرض والبحث بيقولوا اتحوّل لفاتورة إيه');
+select tst.fails(format($$select ph.save_wholesale_quote('{"id": %s, "customer_id": %s, "lines": [{"item_id": 14001, "packs": 1}]}')$$, current_setting('tst.qid'), current_setting('tst.qc')),
+  'اتحوّل لفاتورة جملة', 'العرض اللي اتحوّل مايتعدّلش');
+reset role;
+select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs
+               where path in ('rpc/save_wholesale_quote', 'rpc/wholesale_quote_get', 'rpc/wholesale_quote_done', 'rpc/quote_list', 'rpc/wholesale_line')),
+              'rpc/quote_list={quotes,wsquote} rpc/save_wholesale_quote={wsquote} rpc/wholesale_line={wholesale,wsquote} rpc/wholesale_quote_done={wholesale} rpc/wholesale_quote_get={wsquote,wholesale}',
+              'القوايم: «عرض أسعار جملة»');
+rollback;
