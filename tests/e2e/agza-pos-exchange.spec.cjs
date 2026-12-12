@@ -1,6 +1,6 @@
 // «أجزا» الدفعة 133 (2026-12-12): «تبادل اصناف» (K) من شاشة البيع والمرتجعات زي فارما فلاي (frmPosExchange): الفاتورة بتتسجل «خروج بضائع» /
 // «دخول بضائع» على عملية تبادل («اختيار حساب تبادل» أو عملية جديدة)، والفاتورة بتتشال، و«ايصال تبادل بضائع - صرف» من «طباعة آخر عملية بيع».
-// الصيدلي لأ («غير مسموح لك اجراء تبادل»). الدفتر (/rest/v1) مزيّف في الذاكرة بداتا مصنوعة. AGZA_SHOTS=<فولدر> = صور 1366 و412.
+// الدفعة 134: «مبيعات آجلة مع الاستبدال» (عميل آجل بدل العملية) ومديونية التبادل. الصيدلي لأ («غير مسموح لك اجراء تبادل»). الدفتر (/rest/v1) مزيّف في الذاكرة بداتا مصنوعة. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
@@ -15,7 +15,13 @@ function fakeBooks(){
     205:{id:205,name_en:'DEMO GAUZE',pack_parts:1,price:4,onhand:0,batches:[]},
     206:{id:206,name_en:'DEMO SERVICE',pack_parts:1,price:5,onhand:0,batches:[],pass:true}};
   const db={ops:[{id:1,name:'صيدلية تجربة أ',settled:false,out_total:120,in_total:45},{id:2,name:'صيدلية تجربة ب',settled:false,out_total:0,in_total:30},
-    {id:3,name:'عملية قديمة',settled:true,out_total:10,in_total:10}],docs:[],newOps:[],n:0};
+    {id:3,name:'عملية قديمة',settled:true,out_total:10,in_total:10}],docs:[],newOps:[],n:0,custX:[]};
+  // «مبيعات آجلة مع الاستبدال»: عملاء آجل، وكل عميل له عملية تبادل (المديونية = اللي قبل + المنصرف − المستلم)
+  const CUSTS=[{id:9001,legacy_id:'501',name:'عميل تبادل تجربة',phone:'201000000501',active:true,credit_limit:500},
+    {id:9002,legacy_id:'502',name:'عميل تبادل تاني',phone:'201000000502',active:true,credit_limit:0}];
+  const CX={9001:{id:50,base:15},9002:{id:51,base:0}};
+  const totOf=s=>s.lines.reduce((a,l)=>{const it=ITEMS[l.item_id];return a+Math.round(l.packs*it.price*100+l.units*it.price*100/it.pack_parts)},0)/100;
+  const debtOf=cid=>{const x=CX[cid];return db.docs.filter(d=>d.exchange_id===x.id).reduce((a,d)=>a+(d.direction==='out'?1:-1)*totOf(d),x.base)};
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
@@ -33,12 +39,16 @@ function fakeBooks(){
     if(p==='/rpc/pos_item'){const it=ITEMS[Number(String(body.q).trim())];
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:null,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,variable_price:false,pass_through:!!it.pass,
         track_stock:!it.pass,is_controlled:false,needs_rx:false,active:true,onhand:it.onhand,batches:it.batches,supplier:null,expired_units:0,sale_blocked:false,has_serial:false,guaranty:null}:null)}
+    if(p==='/v_customer_pick'){const qs=decodeURIComponent(u.search),code=qs.match(/legacy_id\.eq\.(\d+)/),ws=[...qs.matchAll(/name\.ilike\.\*([^*]+)\*/g)].map(m=>m[1]);
+      return json(200,CUSTS.filter(c=>code?c.legacy_id===code[1]:ws.every(x=>c.name.includes(x))))}
+    if(p==='/rpc/customer_exchange'){const c=CUSTS.find(x=>x.id===body.p.customer_id);db.custX.push(body.p);
+      return json(200,{id:CX[c.id].id,name:'آجل مع الاستبدال: '+c.name,customer_id:c.id,customer:c.name,debt:debtOf(c.id)})}
+    if(p==='/rpc/customer_exchange_debt')return json(200,{customer_id:body.p_id,debt:debtOf(body.p_id),ops:[]});
     if(p==='/rpc/exchange_list')return auth==='Bearer tok-3'?json(403,{message:'مش مسموح'}):json(200,db.ops);
     if(p==='/rpc/save_exchange'){const o={id:10+db.newOps.length,name:body.p.name.trim(),settled:false,out_total:0,in_total:0};db.newOps.push(body.p);db.ops.push(o);return json(200,{id:o.id,name:o.name})}
     // زي ph.save_exchange_doc: القيمة بسعر البيع (العلبة + الأجزاء بنصيبها)
     if(p==='/rpc/save_exchange_doc'){const s=body.p;db.docs.push(s);db.n+=1;
-      const tot=s.lines.reduce((a,l)=>{const it=ITEMS[l.item_id];return a+Math.round(l.packs*it.price*100+l.units*it.price*100/it.pack_parts)},0);
-      return json(200,{id:db.n,no:(s.direction==='out'?'XO':'XI')+'-2031-00000'+db.n,total:tot/100,repeat:false})}
+      return json(200,{id:db.n,no:(s.direction==='out'?'XO':'XI')+'-2031-00000'+db.n,total:totOf(s),repeat:false})}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -121,6 +131,44 @@ function fakeBooks(){
     assert.deepEqual({e:db.docs.at(-1).exchange_id,d:db.docs.at(-1).direction,l:db.docs.at(-1).lines},{e:1,d:'in',l:[{item_id:205,packs:1,units:0,price:null,expiry:null}]});
     await msgHas(/اتسجلت: دخول بضائع رقم XI-2031-000003 على «صيدلية تجربة أ»/);
 
+    // «مبيعات آجلة مع الاستبدال»: عميل آجل بالاسم (اتنين: يختار) بدل العملية، والحركة على عمليته ومديونية التبادل بعدها
+    await page.keyboard.press('Control+KeyS');await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent!=='مرتجعات');
+    await page.waitForTimeout(300);
+    await add('201');await nRows(1);
+    await page.keyboard.press('KeyK');await pop('xch');
+    await page.fill(X+' [data-xcust]','تبادل');await page.focus(X+' [data-xcust]');await page.keyboard.press('Enter');
+    await page.waitForSelector(X+' .sa-xcusts:not([hidden]) tr[data-c]');
+    assert.deepEqual(await page.$$eval(X+' .sa-xcusts tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()).join(' | '))),
+      ['501 | عميل تبادل تجربة | 201000000501','502 | عميل تبادل تاني | 201000000502']);
+    await page.click(X+' .sa-xcusts tr[data-c="0"]');
+    await page.waitForFunction(s=>{const o=document.querySelector(s+' [data-xdebt]');return o&&o.textContent==='15.00'},X);
+    assert.match(await page.textContent(X+' [data-xwho]'),/العميل: عميل تبادل تجربة\s*501 · مديونية التبادل 15\.00/);
+    assert.equal(await page.$(X+' .sa-xlist tr.on'),null,'العميل بيشيل اختيار العملية');
+    assert.equal(await page.isHidden(X+' .sa-xcusts'),true);
+    if(shots){await page.screenshot({path:path.join(shots,'agza-pos-exchange-cust-1366.png')});await page.setViewportSize({width:412,height:860});
+      await page.screenshot({path:path.join(shots,'agza-pos-exchange-cust-412.png')});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,'مفيش سكرول بالعرض على 412');
+      await page.setViewportSize({width:1366,height:768});}
+    await page.keyboard.press('F10');await gone('xch');
+    assert.deepEqual(db.custX,[{customer_id:9001}]);
+    assert.deepEqual({e:db.docs.at(-1).exchange_id,d:db.docs.at(-1).direction},{e:50,d:'out'});
+    await msgHas(/اتسجلت: خروج بضائع رقم XO-2031-000004 على حساب عميل تبادل تجربة \(آجل مع الاستبدال\) · القيمة 30\.00 · مديونية التبادل 45\.00/);
+    // مرتجع من العميل بالكود: «شيل العميل» بيرجّع اختيار العملية، والكود تاني بيختاره على طول
+    await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
+    await page.waitForTimeout(300);
+    await add('203');await pop('retx');await page.keyboard.press('Enter');await nRows(1);   // صلاحية المرتجع
+    await page.keyboard.press('KeyK');await pop('xch');
+    await page.fill(X+' [data-xcust]','502');await page.focus(X+' [data-xcust]');await page.keyboard.press('Enter');
+    await page.waitForFunction(s=>/عميل تبادل تاني/.test((document.querySelector(s+' [data-xwho]')||{}).textContent||''),X);
+    await page.click(X+' [data-xdrop]');assert.equal(await page.isHidden(X+' [data-xwho]'),true);
+    assert.equal(await page.$eval(X+' .sa-xlist tr.on',r=>r.getAttribute('data-k')),'0','رجع اختيار العملية');
+    await page.fill(X+' [data-xcust]','501');await page.focus(X+' [data-xcust]');await page.keyboard.press('Enter');
+    await page.waitForFunction(s=>{const o=document.querySelector(s+' [data-xdebt]');return o&&o.textContent==='45.00'},X);
+    await page.keyboard.press('Enter');await gone('xch');
+    assert.deepEqual(db.custX.at(-1),{customer_id:9001});
+    assert.deepEqual({e:db.docs.at(-1).exchange_id,d:db.docs.at(-1).direction},{e:51-1,d:'in'});
+    await msgHas(/اتسجلت: دخول بضائع رقم XI-2031-000005 على حساب عميل تبادل تجربة \(آجل مع الاستبدال\) · القيمة 10\.00 · مديونية التبادل 35\.00/);
+
     // الصيدلي: «غير مسموح لك اجراء تبادل»
     const ctx2=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});await route(ctx2);
     const pg2=await login(ctx2,'demo.pharm','test-pass-3');
@@ -133,6 +181,6 @@ function fakeBooks(){
     await ctx2.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html «تبادل اصناف» (K) from sales and returns: pick or new exchange account, out / in doc, bill cleared, exchange receipt, no-stock item refused, pharmacist refused, 412');
+    console.log('PASS: agza.html «تبادل اصناف» (K) from sales and returns: pick or new exchange account, credit customer «آجل مع الاستبدال» with its exchange debt, out / in doc, bill cleared, exchange receipt, no-stock item refused, pharmacist refused, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
