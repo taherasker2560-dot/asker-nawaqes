@@ -3574,7 +3574,7 @@ select tst.eq((select x ->> 'kind' || ' ' || coalesce(x ->> 'customer', '') from
 reset role;
 select tst.eq((select string_agg(path || '=' || keys::text, ' ' order by path) from ph.menu_rpcs
                 where path in ('rpc/save_customer', 'rpc/card_set_active', 'rpc/cash_customers_report')),
-              'rpc/card_set_active={creditcards,hdcards,cashcards,patientcards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards,patientcards}',
+              'rpc/card_set_active={creditcards,hdcards,cashcards,patientcards,wholesalecards,suppliers} rpc/cash_customers_report={cashcards} rpc/save_customer={creditcards,hdcards,cashcards,patientcards,wholesalecards}',
               'من «كروت العملاء ← نقدا»');
 rollback;
 
@@ -5198,4 +5198,44 @@ select tst.eq((select concat_ws(' / ', (select 'patientcards' = any (keys) from 
                                        (select 'patientcards' = any (keys) from ph.menu_rpcs where path = 'rpc/card_set_active'),
                                        has_function_privilege('authenticated', 'ph.import_patient_customers()', 'execute'))),
               't / t / f', 'الشاشة في القوايم، والنقل من فارما فلاي مش للمستخدمين');
+rollback;
+
+-- الدفعة 137: «بيانات عميل» الجملة (فارما فلاي CustomersWholeSalesData، Cards.IsCustomer): نوع التسعير وطريقة الدفع لازم، والاسم المكرر مرفوض،
+-- والمندوبين من كروت الموظفين، والخصومات ونوع التسعير والضريبة للمالك والمدير بس
+begin;
+insert into ph.employees (id, no, name) values (13701, 13701, 'مندوب جملة تجربة'), (13702, 13702, 'مندوب موقوف تجربة');
+update ph.employees set active = false where id = 13702;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', jsonb_array_length(l -> 'pay_methods') = (select count(*) from ph.payment_methods), l -> 'pay_methods' -> 0 ->> 'code', (select count(*) from jsonb_array_elements(l -> 'reps') r where r ->> 'name' like 'مندوب%تجربة'))
+               from (select ph.wholesale_lists() l) q), 't / credit / 1', 'القوايم: طرق الدفع (آجل الأول) والموظفين الشغالين بس');
+select tst.fails($$select ph.save_customer('{"wholesale": true, "name": "عميل جملة تجربة", "pay_method": "credit", "phones": []}')$$, 'لم يتم اختيار نوع التسعير', 'من غير نوع تسعير');
+select tst.fails($$select ph.save_customer('{"wholesale": true, "name": "عميل جملة تجربة", "pricing_type": 2, "phones": []}')$$, 'لم يتم اختيار طريقة الدفع', 'من غير طريقة دفع');
+select tst.fails($$select ph.save_customer('{"wholesale": true, "name": "عميل جملة تجربة", "pricing_type": 2, "pay_method": "credit", "line_discount": 120, "phones": []}')$$, 'من 0 لـ 100', 'خصم سطر 120%');
+select tst.fails($$select ph.save_customer('{"wholesale": true, "name": "عميل جملة تجربة", "pricing_type": 2, "pay_method": "credit", "sales_rep_id": 13702, "phones": []}')$$, 'المندوب مش موجود أو موقوف', 'مندوب موقوف');
+select set_config('tst.ws', (ph.save_customer('{"wholesale": true, "name": " عميل جملة تجربة ", "pricing_type": 2, "pay_method": "credit", "sales_rep_id": 13701,
+  "credit_limit": 5000, "line_discount": 4.5, "extra_discount": 2, "extra_charge": 1, "fixed_fee": 3, "tax_enabled": true, "prefer_last_price": true,
+  "address": "عنوان جملة", "city": "مدينة جملة", "area": "منطقة جملة", "phones": ["01001370001"]}') ->> 'id'), false);
+select tst.eq((select concat_ws(':', name, is_wholesale, is_credit, is_cash, pricing_type, pay_method, sales_rep_id, dist_rep_id is null, credit_limit, line_discount, extra_discount, extra_charge, fixed_fee, tax_enabled, prefer_last_price, area, city)
+               from ph.customers where id = current_setting('tst.ws')::bigint),
+              'عميل جملة تجربة:t:f:f:2:credit:13701:t:5000.00:4.50:2.00:1.00:3.00:t:t:منطقة جملة:مدينة جملة', 'كارت الجملة: مش آجل ولا نقدي، بكل بياناته');
+select tst.eq((select concat_ws(':', c ->> 'is_wholesale', c ->> 'pricing_type', c ->> 'pay_method', c ->> 'sales_rep_id', c ->> 'line_discount', c ->> 'tax_enabled') from (select ph.customer_card(current_setting('tst.ws')::bigint) c) q),
+              'true:2:credit:13701:4.50:true', 'الكارت بيرجع بيانات الجملة');
+select tst.fails($$select ph.save_customer('{"wholesale": true, "name": "عميل جملة تجربة", "pricing_type": 1, "pay_method": "credit", "phones": []}')$$, 'تم تسجيل اسم هذا العميل من قبل', 'اسم مكرر (زي فارما فلاي)');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+-- الصيدلي: يعدّل العنوان والمندوب (والباقي مبعوت زي ما هو أو مش مبعوت) لكن مايغيّرش الخصومات ولا نوع التسعير
+select ph.save_customer(jsonb_build_object('id', current_setting('tst.ws')::bigint, 'wholesale', true, 'name', 'عميل جملة تجربة', 'pay_method', 'cash', 'sales_rep_id', null,
+  'credit_limit', 5000, 'address', 'عنوان جديد', 'city', 'مدينة جملة', 'area', 'منطقة جملة', 'phones', jsonb_build_array('01001370001')));
+select tst.eq((select concat_ws(':', pricing_type, pay_method, coalesce(sales_rep_id::text, '-'), line_discount, extra_discount, fixed_fee, tax_enabled, address) from ph.customers where id = current_setting('tst.ws')::bigint),
+              '2:cash:-:4.50:2.00:3.00:t:عنوان جديد', 'الصيدلي غيّر العنوان وطريقة الدفع والمندوب، والخصومات زي ما هي');
+select tst.fails(format('select ph.save_customer(%L::jsonb)', jsonb_build_object('id', current_setting('tst.ws')::bigint, 'wholesale', true, 'name', 'عميل جملة تجربة',
+  'pricing_type', 3, 'pay_method', 'cash', 'phones', '[]'::jsonb)), 'للمالك والمدير بس', 'والصيدلي مايغيّرش نوع التسعير');
+select tst.fails(format('select ph.save_customer(%L::jsonb)', jsonb_build_object('id', current_setting('tst.ws')::bigint, 'wholesale', true, 'name', 'عميل جملة تجربة',
+  'line_discount', 10, 'pay_method', 'cash', 'phones', '[]'::jsonb)), 'للمالك والمدير بس', 'ولا خصم السطر');
+reset role;
+select tst.eq((select concat_ws(' / ', (select 'wholesalecards' = any (keys) from ph.menu_rpcs where path = 'rpc/save_customer'),
+                                       (select keys::text from ph.menu_rpcs where path = 'rpc/wholesale_lists'),
+                                       has_function_privilege('authenticated', 'ph.import_wholesale_customers()', 'execute'),
+                                       has_function_privilege('anon', 'ph.wholesale_lists()', 'execute'))),
+              't / {wholesalecards} / f / f', 'الصلاحيات');
 rollback;

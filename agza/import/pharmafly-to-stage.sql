@@ -49,13 +49,17 @@ select c."Id", c."Name", c."CreditLimit", c."District", c."AddressDetails", c."J
        c."Title", c."BuildingNum", c."StreetName", c."Floor", c."Appartment",
        -- «بيانات عميل مستشفى»: الأعمدة دي فارما فلاي بيضيفها لما الشاشة تتفتح (Alter Table Cards Add IsPatient)، فبنقراها من غير ما نوقع لو مش موجودة
        to_jsonb(c) ->> 'IsPatient' as pat_raw, to_jsonb(c) ->> 'BirthDate' as birth_raw, to_jsonb(c) ->> 'Nationality' as nat_raw,
+       -- «بيانات عميل» الجملة (CustomersWholeSalesData): نفس الكلام، الأعمدة دي بتتضاف لما الشاشة تتفتح
+       to_jsonb(c) ->> 'IsCustomer' as ws_raw, to_jsonb(c) ->> 'PricingID' as price_raw, to_jsonb(c) ->> 'LineDiscount' as ldisc_raw,
+       to_jsonb(c) ->> 'Extra_Discount' as xdisc_raw, to_jsonb(c) ->> 'Extra_Charge' as xchg_raw, to_jsonb(c) ->> 'Taxable' as tax_raw,
+       to_jsonb(c) ->> 'WholeSalesPreferLastSellingPrice' as plast_raw,
        array(select m[1] from regexp_matches(coalesce(c."Name", ''), '(01[0125][0-9]{8})', 'g') m) as name_phones
 from pf_raw."Cards" c
 where not coalesce(c."IsVendor", false) and c."Id" not in (select code::bigint from stage.suppliers);
 
 insert into stage.customers (code, name, phones, credit_limit, area, address, created_at, max_ticket, terms, is_credit, is_delivery, active, discount_pct,
                              is_cash, city, email, has_subs, pay_before, pay_after, fixed_fee, pay_variable, title, building, street, floor, flat,
-                             is_patient, birth_year, nationality)
+                             is_patient, birth_year, nationality, is_wholesale, pricing_type, line_discount, extra_discount, extra_charge, tax_enabled, prefer_last_price)
 select c."Id"::text,
        coalesce(nullif(btrim(regexp_replace(regexp_replace(coalesce(c."Name", ''), '01[0125][0-9]{8}', '', 'g'), '^[\s\-_/.:,]+|[\s\-_/.:,]+$', '', 'g')), ''),
                 nullif(btrim(c."Name"), ''), 'عميل ' || c."Id"),
@@ -75,7 +79,14 @@ select c."Id"::text,
        -- عميل المستشفى: سنة الميلاد من BirthDate (تاريخ)، والجنسية
        coalesce(c.pat_raw, '') in ('t', 'true', '1'),
        case when left(btrim(coalesce(c.birth_raw, '')), 4) ~ '^(19|20)[0-9][0-9]$' then left(btrim(c.birth_raw), 4)::integer end,
-       nullif(btrim(c.nat_raw), '')
+       nullif(btrim(c.nat_raw), ''),
+       -- عميل الجملة: نوع التسعير والخصومات والضريبة (الأرقام الغلط بتتساب في ph.import_wholesale_customers)
+       coalesce(c.ws_raw, '') in ('t', 'true', '1'),
+       case when btrim(coalesce(c.price_raw, '')) ~ '^[0-9]{1,4}$' then btrim(c.price_raw)::integer end,
+       case when btrim(coalesce(c.ldisc_raw, '')) ~ '^-?[0-9]+(\.[0-9]+)?$' then btrim(c.ldisc_raw)::numeric end,
+       case when btrim(coalesce(c.xdisc_raw, '')) ~ '^-?[0-9]+(\.[0-9]+)?$' then btrim(c.xdisc_raw)::numeric end,
+       case when btrim(coalesce(c.xchg_raw, '')) ~ '^-?[0-9]+(\.[0-9]+)?$' then btrim(c.xchg_raw)::numeric end,
+       coalesce(c.tax_raw, '') in ('t', 'true', '1'), coalesce(c.plast_raw, '') in ('t', 'true', '1')
 from t_cust c;
 
 -- «عملاء تابعون» (SubCustomers: رقم العامل واسمه لكل عميل). الجدول بيتنسخ مع كل جداول فارما فلاي؛ لو مش موجود (نسخة قديمة) بنعدّي
