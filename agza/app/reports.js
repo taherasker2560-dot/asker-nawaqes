@@ -187,8 +187,9 @@
         radio('rpHow', 'invoices', 'المخزون حسب اخر فواتير للمشتريات', true, 'على اخر فواتير للمشتريات اللى تغطى الكمية الموجودة') +
         radio('rpHow', 'card', 'المخزون بالخصم الأساسى', false, 'تكلفة كل صلاحية زى ما هى مسجلة') +
         radio('rpHow', 'average', 'المخزون حسب متوسط سعر التكلفة', false, 'متوسط سعر التكلفة من فواتير المشتريات') + '</div>',
-      // سؤال فارما فلاي قبل النتيجة لو فيه صنف تكلفته أعلى من سعر بيعه
-      warn: (res) => ((res.rows || []).some((x) => Number(x.value) > 0 && Number(x.cost) > Number(x.value)) ? 'بعض الأصناف سعر تكلفتها أعلى من سعر بيعها هل تود فى الأستمرار؟' : ''),
+      // سؤال فارما فلاي قبل النتيجة لو فيه صنف تكلفته أعلى من سعر بيعه، وزرار «اعرضهم» بيفتح الأصناف دي بس (أجزا)
+      warn: (res) => (stockLoss(res).length ? 'بعض الأصناف سعر تكلفتها أعلى من سعر بيعها هل تود فى الأستمرار؟' : ''),
+      warnRows: stockLoss, warnSub: ' - الأصناف اللي سعر تكلفتها أعلى من سعر بيعها',
       load: () => {
         const m = $q('input[name="rpHow"]:checked').value;
         // عنوان فارما فلاي: «تقرير المخزون بالمنشأة <الطريقة> - <التاريخ>»
@@ -376,7 +377,13 @@
       if (!r.direct && !(res.rows || []).length) { if (btn) btn.disabled = false; say('لا توجد نتائج بهذا التقرير', true); return; }
       if (r.printer) { if (btn) btn.disabled = false; printList(res); return; }
       const warn = r.warn && r.warn(res);
-      if (warn) { say(''); askForm(warn, () => openGrid(res), () => { if (btn) btn.disabled = false; }); return; }
+      if (warn) {
+        say('');
+        const bad = r.warnRows ? r.warnRows(res) : [];
+        askForm(warn, () => openGrid(res), () => { if (btn) btn.disabled = false; },
+          bad.length ? ['اعرضهم (' + bad.length + ')', () => openGrid(Object.assign({}, res, { sub: res.sub + r.warnSub, rows: bad }))] : null);
+        return;
+      }
       openGrid(res);
     }).catch((e) => {
       if (e.message === '401' || token !== st.seq || !mine()) return;
@@ -402,24 +409,34 @@
     say('اتبعت للطباعة: ' + rows.length + ' صنف');
   }
 
-  // سؤال نعم/لا فوق شباك الاختيارات (Y / N / Enter / Esc = لا، والأسهم بين الزرارين)، زي رسايل فارما فلاي
-  function askForm(text, yes, no) {
+  // الأصناف اللي تكلفتها أعلى من قيمة بيعها في تقرير المخزون، الأكبر فرق الأول
+  function stockLoss(res) {
+    const gap = (x) => Number(x.cost) - Number(x.value);
+    return (res.rows || []).filter((x) => Number(x.value) > 0 && gap(x) > 0).sort((a, b) => gap(b) - gap(a));
+  }
+
+  // سؤال نعم/لا فوق شباك الاختيارات (Y / N / Enter / Esc = لا، والأسهم بين الزراير)، زي رسايل فارما فلاي.
+  // extra = [اسم، دالة]: زرار تالت بين نعم ولا (S)، زي «اعرضهم» في تحذير تقرير المخزون
+  function askForm(text, yes, no, extra) {
     const w = ui.body();
     if (!w) return;
     const box = document.createElement('div');
     box.className = 'sa-shade rp-ask';
     box.innerHTML = '<div class="sa-pop" role="alertdialog" aria-label="تأكيد"><div class="sa-popbar"><b>تأكيد</b></div><div class="sa-in">' +
       '<p class="sa-qtext">' + ui.esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-ask="yes">نعم</button>' +
+      (extra ? '<button type="button" class="it-btn it-soft" data-ask="list">' + ui.esc(extra[0]) + ' <kbd dir="ltr">S</kbd></button>' : '') +
       '<button type="button" class="it-btn it-soft" data-ask="no">لا</button></div></div></div>';
     w.appendChild(box);
-    const done = (ok) => { box.remove(); if (ok) yes(); else no(); };
-    box.addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) { e.stopPropagation(); done(b.dataset.ask === 'yes'); } });
+    const done = (a) => { box.remove(); if (a === 'yes') yes(); else if (a === 'list') extra[1](); else no(); };
+    box.addEventListener('click', (e) => { const b = e.target.closest('[data-ask]'); if (b) { e.stopPropagation(); done(b.dataset.ask); } });
     box.rpKey = (e) => {
-      const y = box.querySelector('[data-ask="yes"]'), n = box.querySelector('[data-ask="no"]');
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') (document.activeElement === y ? n : y).focus();
-      else if (e.code === 'KeyY') done(true);
-      else if (e.code === 'KeyN' || e.key === 'Escape') done(false);
-      else if (e.key === 'Enter') done(document.activeElement !== n);
+      const bs = Array.from(box.querySelectorAll('[data-ask]')), i = bs.indexOf(document.activeElement);
+      // الشاشة يمين لشمال: الشمال = الزرار اللي بعده
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') bs[(i + ((e.key === 'ArrowRight' || (e.key === 'Tab' && e.shiftKey)) ? bs.length - 1 : 1)) % bs.length].focus();
+      else if (e.code === 'KeyY') done('yes');
+      else if (e.code === 'KeyS' && extra) done('list');
+      else if (e.code === 'KeyN' || e.key === 'Escape') done('no');
+      else if (e.key === 'Enter') done(i < 0 ? 'yes' : bs[i].dataset.ask);
       else return;
       e.preventDefault();
       e.stopPropagation();
