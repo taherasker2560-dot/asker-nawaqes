@@ -911,6 +911,8 @@
   function openParts() {
     const b = bill(), i = chosen(), l = b.lines[i];
     if (!l) { flash('ضيف صنف الأول', true); return; }
+    // زي فارما فلاي: صنف له تاريخ صلاحية وفي العبوة جزء واحد، كميته مابتتغيّرش غير بالمشرف (المالك أو المدير)؛ الباقي كل علبة بتنزل لوحدها بصلاحيتها
+    if (l.hasX && l.parts === 1 && !isBoss()) { flash('هذا الصنف له تاريخ للصلاحية وموجود بالعبوة جزء واحد فلا يجوذ تغيير كميته لغير المشرفين', true); return; }
     const parts = l.parts > 1 && l.byUnit;
     const p = popup('parts', 'تغيير الكمية ـ الوحدة', nameOut(l) +
       '<div class="sa-two">' + numField('أجزاء', 'data-w' + (parts ? '' : ' readonly'), parts ? 1 : 0, 'big') + numField('العبوات', 'data-q', parts ? 0 : (l.packs || 1), 'big') + '</div>' +

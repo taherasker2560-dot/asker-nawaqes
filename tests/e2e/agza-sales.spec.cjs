@@ -777,6 +777,10 @@ function fakeBooks(){
     await pg3.keyboard.press('Control+KeyS');await pg3.waitForSelector('#saCode');
     await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');
     await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+    // زي فارما فلاي: صنف له صلاحية وجزء واحد في العبوة، «تغيير الكمية» (+) للمشرفين بس
+    await pg3.keyboard.press('NumpadAdd');
+    await pg3.waitForFunction(()=>/هذا الصنف له تاريخ للصلاحية وموجود بالعبوة جزء واحد فلا يجوذ تغيير كميته لغير المشرفين/.test(document.querySelector('.sa-msg').textContent));
+    assert.equal(await pg3.$('.sa-pop'),null,'شباك الكمية مافتحش');
     await pg3.keyboard.press('F2');await pg3.waitForSelector('.sa-pop[data-name="disc"]');
     await pg3.keyboard.type('20');await pg3.keyboard.press('Enter');
     await err3('disc',/نسبة الخصم اعلى من الخصم المسموح \(10%\): يجب تقليل نسبة الخصم/);
