@@ -179,6 +179,10 @@ update stage.items s set notes = left(btrim(i."xMemo"), 4000) from pf_raw."Items
 -- «حساب الارباح» (Items.ProfitMethod: 0 متوسط، 1 آخر سعر للشراء، 2 قيمة ثابتة، 3 نسبة): الاتنين الأولانيين = القانون، فبيتنقل 2 و3 بس
 update stage.items s set profit_method = case i."ProfitMethod" when 2 then 'fixed' else 'pct' end, profit_value = i."ProfitValue"
 from pf_raw."Items" i where i."ID" = s.code and i."ProfitMethod" in (2, 3);
+-- «مبيعات الجملة» (Items.Discount1 خصم الجملة / Discount2 خصم الموزع)، ph.import_item_wholesale (بـ to_jsonb: نسخة من غير العمودين ماتقعش)
+update stage.items s set wholesale_disc = nullif(to_jsonb(i) ->> 'Discount1', '')::numeric, dist_disc = nullif(to_jsonb(i) ->> 'Discount2', '')::numeric
+from pf_raw."Items" i where i."ID" = s.code
+  and (coalesce(nullif(to_jsonb(i) ->> 'Discount1', '')::numeric, 0) <> 0 or coalesce(nullif(to_jsonb(i) ->> 'Discount2', '')::numeric, 0) <> 0);
 -- «صنف له رقم متسلسل» و«صنف له ضمان» ومعلوماته (Items.HasSerialNumber / HasGuarantyInfo / GuarantyInfo)
 update stage.items s set has_serial = coalesce(i."HasSerialNumber", false), has_guaranty = coalesce(i."HasGuarantyInfo", false),
                          guaranty_info = nullif(btrim(coalesce(i."GuarantyInfo", '')), '')

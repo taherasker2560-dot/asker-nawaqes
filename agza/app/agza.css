@@ -1891,7 +1891,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .it-ofafter b { color: var(--accent); }
 /* الدفعة 123: تاب «أخرى»: «ملاحظات» و«صورة الصنف» (الصور جوه الدفتر، والأساسية بإطار أزرق) */
 .it-notes textarea { display: block; width: 100%; min-height: 64px; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--ink); background: #fff; resize: vertical; }
-.it-pics, #itOffers, .it-profit, .it-serials { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
+.it-pics, #itOffers, .it-profit, .it-serials, .it-ws { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
 .it-picgrid { display: flex; flex-wrap: wrap; gap: 10px; }
 .it-pic { width: 132px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .it-pic > img { display: block; width: 100%; height: 110px; object-fit: contain; border-radius: 10px; cursor: zoom-in; }
@@ -2189,4 +2189,28 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
   .sa-unp .sa-f:first-child { grid-column: span 2; }
   .sa-unpbar .sa-f:last-child { grid-column: span 2; }
   .sa-unpl th:nth-child(4), .sa-unpl td:nth-child(4), .sa-unpl th:nth-child(5), .sa-unpl td:nth-child(5), .sa-unpl th:nth-child(7), .sa-unpl td:nth-child(7) { display: none; }
+}
+/* «مبيعات الجملة» (wholesale.js): نفس شكل «عرض أسعار» + خانات فارما فلاي فوق، وسطر الحساب السبعة تحت */
+.ws-code { flex: 0 1 140px; }
+.ws-pick { flex: 0 1 170px; }
+.ws-pick select { display: block; width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); background: #fff; }
+.ws-pick select:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.ws-pick select:disabled { background: #f6f9fb; color: var(--ink); opacity: 1; }
+.ws-tax { flex: 1 1 260px; align-self: center; margin: 0; }
+.ws .qt-top input[readonly] { background: #f6f9fb; }
+.ws-sums > div { min-width: 104px; }
+/* سطرين خانات فوق: الجدول أقصر عشان الزراير تفضل باينة (الفاتورة على قد الشاشة) */
+.ws .qt-grid { max-height: max(150px, calc(100vh - 570px)); height: max(150px, calc(100vh - 570px)); }
+.ws .it-bottom { gap: 6px; margin-top: 8px; }
+.ws .it-bottom .it-btn { padding: 7px 11px; }
+.ws .it-bottom kbd { margin-inline-start: 2px; font-size: 11px; }
+.ws .ws-facts { margin: 0 0 6px; }
+.ws-sheet .ws-head, .ws-sheet .ws-tot { width: auto; margin: 6px 0; }
+.ws-sheet .ws-head th, .ws-sheet .ws-tot th { text-align: start; padding-inline-end: 14px; }
+.ws-sheet .ws-tot { margin-inline-start: auto; }
+@media (max-width: 700px) {
+  .ws-code, .ws-pick { flex: 1 1 140px; }
+  .ws-sums { flex-wrap: wrap; }
+  .ws-sums > div { flex: 1 1 30%; min-width: 0; }
+  .ws .qt-grid th:nth-child(5), .ws .qt-grid td:nth-child(5) { display: none; }
 }

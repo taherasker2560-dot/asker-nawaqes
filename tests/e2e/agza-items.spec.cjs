@@ -761,6 +761,15 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     const wsn=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.writes[wsn],{op:'PATCH items',id:101,body:{has_serial:true,has_guaranty:true,guaranty_info:'DEMO: ضمان سنة'}});
     if(shots){await page.$eval('.it-serials',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-serials-1366.png')})}
+    // «مبيعات الجملة» (2026-12-12، فارما فلاي Discount1 / Discount2): خصم الجملة والموزع، والسعر بعد الخصم قصادهم، و150٪ مرفوضة
+    assert.deepEqual([await page.inputValue('[data-f="wholesale_disc"]'),await page.inputValue('#itWsPrice'),await page.inputValue('#itDistPrice')],['','45.75','45.75']);
+    await page.fill('[data-f="wholesale_disc"]','12.5');await page.fill('[data-f="dist_disc"]','150');
+    assert.equal(await page.inputValue('#itWsPrice'),'40.03');
+    await page.keyboard.press('F10');await page.waitForFunction(()=>/لا يمكن ادخال نسبة خصم اكبر من 100%/.test(document.getElementById('itCardMsg').textContent));
+    await page.fill('[data-f="dist_disc"]','20');assert.equal(await page.inputValue('#itDistPrice'),'36.60');
+    const wws=db.writes.length;await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    assert.deepEqual(db.writes[wws],{op:'PATCH items',id:101,body:{wholesale_disc:12.5,dist_disc:20}});
+    if(shots){await page.$eval('.it-ws',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:path.join(shots,'agza-items-wholesale-1366.png')})}
     const png=async(color,label)=>Buffer.from(await page.evaluate(([c,t])=>{const cv=document.createElement('canvas');cv.width=1600;cv.height=900;const g=cv.getContext('2d');
       g.fillStyle=c;g.fillRect(0,0,1600,900);g.fillStyle='#fff';g.font='bold 160px sans-serif';g.fillText(t,200,500);return cv.toDataURL('image/png').split(',')[1]},[color,label]),'base64');
     await page.setInputFiles('[data-pic-file]',{name:'demo1.png',mimeType:'image/png',buffer:await png('#217bab','DEMO 1')});

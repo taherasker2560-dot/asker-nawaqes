@@ -5223,3 +5223,89 @@ select tst.eq((select concat_ws(' / ', (select 'wholesalecards' = any (keys) fro
                                        has_function_privilege('anon', 'ph.wholesale_lists()', 'execute'))),
               't / {wholesalecards} / f / f', 'الصلاحيات');
 rollback;
+
+-- الدفعة 138: «مبيعات الجملة» (فارما فلاي wholeSales2): سعر الصنف من خصم الجملة / الموزع (أو «خصم السطر» أو آخر خصم للعميل)، من غير عروض،
+-- و«خصم اضافى» و«اضافة» و«قيمة مضافة» و«ضريبة المبيعات» في الإجمالي، والدفع بطريقة الفاتورة
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock, sell_by_unit, wholesale_disc, dist_disc) values
+  (13801, 'DEMO WS TAB', 1, 100, false, true, false, 10, 20), (13802, 'DEMO WS SYRUP', 10, 50, false, true, true, 0, 0);
+insert into ph.employees (id, no, name) values (13801, 13801, 'مندوب جملة 138');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 13801, 'packs', 10, 'unit_cost', 60), jsonb_build_object('item_id', 13802, 'packs', 10, 'unit_cost', 30)));
+-- عرض 30٪ على الشراب: البيع العادي بس
+select ph.save_offer(jsonb_build_object('client_uuid', '13813813-0000-0000-0000-000000000009', 'name', 'عرض 138', 'pct', 30,
+  'from', to_char(now() at time zone 'Africa/Cairo' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI'),
+  'to', to_char(now() at time zone 'Africa/Cairo' + interval '2 days', 'YYYY-MM-DD"T"HH24:MI'), 'items', '[13802]'::jsonb));
+select set_config('tst.wc', (ph.save_customer('{"wholesale": true, "name": "عميل جملة 138", "pricing_type": 2, "pay_method": "credit", "sales_rep_id": 13801,
+  "credit_limit": 0, "line_discount": 5, "extra_discount": 2, "extra_charge": 1, "fixed_fee": 3, "tax_enabled": true, "prefer_last_price": true, "phones": []}') ->> 'id'), false);
+select set_config('tst.nc', (ph.save_customer('{"name": "عميل آجل 138", "phones": []}') ->> 'id'), false);
+select tst.eq((select concat_ws(' / ', s ->> 'tax_pct', s ->> 'next_code', s -> 'pay_methods' -> 0 ->> 'code',
+                                (select count(*) from jsonb_array_elements(s -> 'reps') r where r ->> 'name' = 'مندوب جملة 138'))
+               from (select ph.wholesale_setup() s) q), '14.00 / 1 / credit / 1', 'الشاشة: ضريبة المبيعات 14٪ والكود 1 وآجل الأول والمندوب');
+select tst.eq((select concat_ws(' / ', ph.wholesale_line('13801', current_setting('tst.wc')::bigint, 2::smallint) ->> 'disc',
+                                       ph.wholesale_line('13801', current_setting('tst.wc')::bigint, 3::smallint) ->> 'disc',
+                                       ph.wholesale_line('13802', current_setting('tst.wc')::bigint, 2::smallint) ->> 'disc',
+                                       ph.wholesale_line('13801', current_setting('tst.wc')::bigint, 1::smallint) ->> 'disc')),
+              '10.00 / 20.00 / 5.00 / 5.00', 'خصم الصنف: الجملة 10 والموزع 20، ومن غير خصم = «خصم السطر» 5');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.set_wholesale_tax(10)$$, 'مش مسموح', 'نسبة الضريبة للمالك والمدير');
+-- علبتين 13801 (200 − 10٪ = 180) + علبة و5 شرايط 13802 (75 − 5٪ = 71.25، من غير العرض) = 251.25؛ خصم اضافى 2٪ = 5.03؛ اضافة 1٪ = 2.46؛
+-- ضريبة 14٪ على 248.68 = 34.82؛ قيمة مضافة 3 ← الإجمالي 286.50 آجل
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000001", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1}],
+  "wholesale": {"total": 1}}')$$, current_setting('tst.nc')), 'مش عميل جملة', 'عميل مش جملة');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000001", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1}],
+  "wholesale": {"pricing_type": 3}}')$$, current_setting('tst.wc')), 'للمالك والمدير بس', 'الصيدلي مايغيّرش نوع التسعير في الفاتورة');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000001", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1}],
+  "wholesale": {"date": "2999-01-01"}}')$$, current_setting('tst.wc')), 'تاريخ الفاتورة مش مظبوط', 'تاريخ قدام');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000001", "customer_id": %s,
+  "lines": [{"item_id": 13801, "packs": 2}, {"item_id": 13802, "packs": 1, "units": 5}], "wholesale": {"total": 280}}')$$, current_setting('tst.wc')),
+  'حساب الفاتورة اتغيّر (الاجمالي 286.50', 'الإجمالي اللي الشاشة حسبته غلط');
+select set_config('tst.ws1', ph.post_sale(format('{"client_uuid": "13813813-0000-0000-0000-000000000001", "customer_id": %s,
+  "lines": [{"item_id": 13801, "packs": 2}, {"item_id": 13802, "packs": 1, "units": 5}], "wholesale": {"total": 286.50}}', current_setting('tst.wc'))::jsonb)::text, false);
+select set_config('tst.ws1id', current_setting('tst.ws1')::jsonb ->> 'sale_id', false);
+select tst.eq((select concat_ws(' / ', r ->> 'total', r ->> 'on_credit', r ->> 'paid', r ->> 'invoice_code') from (select current_setting('tst.ws1')::jsonb r) q),
+              '286.50 / 286.50 / 0 / 1', 'فاتورة الجملة: 286.50 على الحساب، والكود 1');
+reset role;
+select tst.eq((select concat_ws(' / ', s.subtotal, s.discount, s.fee, s.vat, w.pricing_type, w.pay_method, w.sales_rep_id, w.charge, w.tax_pct, w.tax, w.fixed_fee)
+               from ph.sales s join ph.sale_wholesale w on w.sale_id = s.id where s.id = current_setting('tst.ws1id')::bigint),
+              '251.25 / 5.03 / 40.28 / 0.00 / 2 / credit / 13801 / 2.46 / 14.00 / 34.82 / 3.00', 'الرأس: الخصم والاضافة والضريبة والدمغة (من كارت العميل)');
+select tst.eq((select string_agg(concat_ws(':', n, item_id, packs, units, public_price, disc_pct, value), ' ' order by n) from ph.sale_wholesale_lines where sale_id = current_setting('tst.ws1id')::bigint),
+              '1:13801:2.00:0.00:100.00:10.00:180.00 2:13802:1.00:5.00:50.00:5.00:71.25', 'السطور: سعر الجمهور والخصم والقيمة');
+select tst.eq((select count(*)::text from ph.sale_lines where sale_id = current_setting('tst.ws1id')::bigint and (offer_pct is not null or hand_disc)), '0', 'مفيش عرض ولا خصم بالإيد');
+select tst.eq((select balance::text from ph.party_balances where party_type = 'customer' and party_id = current_setting('tst.wc')::bigint), '286.50', 'رصيد العميل');
+set role authenticated;
+select tst.eq((select concat_ws(' / ', g ->> 'code', g ->> 'customer', g ->> 'rep', g ->> 'pay_name', jsonb_array_length(g -> 'lines'), g #>> '{lines,1,public_value}', g ->> 'total')
+               from (select ph.wholesale_get(current_setting('tst.ws1id')::bigint) g) q),
+              '1 / عميل جملة 138 / مندوب جملة 138 / آجل / 2 / 75.00 / 286.50', 'الفاتورة للطباعة');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000002", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1}],
+  "wholesale": {"code": "1"}}')$$, current_setting('tst.wc')), 'مسجل على فاتورة تانية', 'الكود مايتكررش');
+reset role;
+update ph.staff set perms = coalesce(perms, '{}') || '{"sales_discount": false}' where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000002", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1, "disc": 15}],
+  "wholesale": {}}')$$, current_setting('tst.wc')), 'غير مصرح لك بعمل خصم', 'خصم غير خصم الجملة: «يمكنه اجراء خصم»');
+-- المالك: خصم 15٪ بالإيد، كود 7، كاش، من غير ضريبة: 85 − 1.70 + 0.83 + 3 = 87.13
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.ws2', ph.post_sale(format('{"client_uuid": "13813813-0000-0000-0000-000000000003", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1, "disc": 15}],
+  "wholesale": {"code": "7", "pay_method": "cash", "tax": false, "sales_rep_id": null, "total": 87.13}}', current_setting('tst.wc'))::jsonb)::text, false);
+reset role;
+select tst.eq((select concat_ws(' / ', r ->> 'total', r ->> 'paid', r ->> 'on_credit', w.tax, w.sales_rep_id is null, (select bool_and(hand_disc) from ph.sale_lines x where x.sale_id = w.sale_id))
+               from (select current_setting('tst.ws2')::jsonb r) q join ph.sale_wholesale w on w.sale_id = (r ->> 'sale_id')::bigint),
+              '87.13 / 87.13 / 0.00 / 0.00 / t / t', 'كاش من غير ضريبة ولا مندوب، والخصم بالإيد متعلّم');
+set role authenticated;
+select tst.eq((select concat_ws(' / ', ph.wholesale_line('13801', current_setting('tst.wc')::bigint, 2::smallint) ->> 'disc', ph.wholesale_setup() ->> 'next_code')),
+              '15.00 / 8', '«تفضيل اخر سعر»: آخر خصم للعميل (15)، والكود اللي جاي 8');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'code', x ->> 'lines', x ->> 'total'), ' ' order by x ->> 'code') from jsonb_array_elements(ph.wholesale_list('{"q": "عميل جملة 138"}')) x),
+              '1:2:286.50 7:1:87.13', 'بحث بالاسم');
+select tst.eq(jsonb_array_length(ph.wholesale_list('{"q": "7"}'))::text, '1', 'وبالكود');
+select tst.eq((select ok::text from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط'), 'true', 'فحص الحساب سليم (الدمغة + الاضافة + الضريبة في fee)');
+select tst.eq(ph.set_wholesale_tax(10)::text, '10.00', 'المالك غيّر نسبة الضريبة');
+reset role;
+select tst.eq((select concat_ws(' / ', (select keys::text from ph.menu_rpcs where path = 'rpc/post_sale'), (select keys::text from ph.menu_rpcs where path = 'rpc/wholesale_get'),
+                                       has_function_privilege('authenticated', 'ph.import_item_wholesale()', 'execute'),
+                                       has_function_privilege('anon', 'ph.wholesale_get(bigint)', 'execute'),
+                                       has_table_privilege('authenticated', 'ph.sale_wholesale', 'select'))),
+              '{sales,wholesale} / {wholesale} / f / f / f', 'الصلاحيات');
+rollback;
