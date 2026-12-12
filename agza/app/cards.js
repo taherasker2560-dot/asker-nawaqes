@@ -16,7 +16,9 @@
     creditcards: { title: 'كروت العملاء الآجلون', party: 'customer' },
     hdcards: { title: 'كروت عملاء التوصيل', party: 'customer' },
     // «كروت العملاء - نقدا» (فارما فلاي «قائمة العملاء النقدى» و«بيانات عميل نقدى»): العميل بيتختار في «مبيعات نقدية» وخصمه بيتحط من كارته
-    cashcards: { title: 'كروت العملاء النقدي', party: 'customer' }
+    cashcards: { title: 'كروت العملاء النقدي', party: 'customer' },
+    // «بيانات عميل مستشفى» (فارما فلاي PatientData، Cards.IsPatient): اللقب، الاسم، سنة الميلاد، الجنسية، العنوان، المدينة. لمستنا: السن جنب الاسم
+    patientcards: { title: 'كروت عملاء المستشفى', party: 'customer' }
   };
   let ui = null;
   let st = null;      // { k, rows, view, sel, tab, layers, seq }
@@ -40,6 +42,9 @@
   const fail = (e) => { if (e && e.message !== '401') say((e && e.message) || String(e), true); };
   // عنوان عميل التوصيل في سطر: «12 ش النصر · الدور 3 · شقة 5 · المعادي»
   const hdAddress = (c) => [[c.building, c.street].filter(Boolean).join(' '), c.floor ? 'الدور ' + c.floor : '', c.flat ? 'شقة ' + c.flat : '', c.area].filter(Boolean).join(' · ');
+  // سطر عميل المستشفى: «أستاذ · السن 41 · الجنسية · المدينة»
+  const ageOf = (y) => { const n = Number(y); return n >= 1900 ? new Date().getFullYear() - n : null; };
+  const patLine = (c) => [c.title, ageOf(c.birth_year) != null ? 'السن ' + ageOf(c.birth_year) : '', c.nationality, c.city].filter(Boolean).join(' · ');
 
   // ------------------------------------------------------------------ القايمة
   function html() {
@@ -56,7 +61,8 @@
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
           (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
-            : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات') : '') +
+            : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
+            : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
       '<div class="cd-tabs" role="tablist"><button type="button" role="tab" data-tab="on" class="on">العمليات الحالية</button>' +
@@ -68,12 +74,13 @@
       : [r.phone].concat(r.other_phones || []).filter(Boolean).map(showPhone);
     const code = String(r.legacy_id || r.id);
     return { id: r.id, code, name: r.name, short: r.short || '', phones, active: r.active !== false, hay: plain([r.name, r.short, code].concat(phones).join(' ')),
-      where: st.k === 'hdcards' ? hdAddress(r) : '', digits: phones.map((p) => ascii(p).replace(/\D/g, '')).join(' ') };
+      where: st.k === 'hdcards' ? hdAddress(r) : st.k === 'patientcards' ? patLine(r) : '', title: r.title || '', nationality: r.nationality || '', city: r.city || '', digits: phones.map((p) => ascii(p).replace(/\D/g, '')).join(' ') };
   }
   function load(keepId) {
     const token = ++st.seq;
     const url = supplierScreen() ? '/suppliers?select=id,legacy_id,short,name,phone,phones,active&order=name.asc'
       : st.k === 'hdcards' ? '/customers?select=id,legacy_id,name,phone,other_phones,active,title,building,street,floor,flat,area&order=name.asc&is_delivery=eq.true'
+      : st.k === 'patientcards' ? '/customers?select=id,legacy_id,name,phone,other_phones,active,title,birth_year,nationality,city&order=name.asc&is_patient=eq.true'
       : '/customers?select=id,legacy_id,name,phone,other_phones,active&order=name.asc&' + (st.k === 'cashcards' ? 'is_cash=eq.true' : 'is_credit=eq.true');
     say('بحمّل…');
     return ui.call(url).then((rows) => {
@@ -220,26 +227,42 @@
       phonesBox('التليفونات') +
       (c.id ? '<p class="ag-muted it-note">كود الكارت للاسكانر: <bdi dir="ltr">' + esc(cardCode(c.id)) + '</bdi> (مطبوع باركود على «طباعة كارت للعميل»)</p>' : '');
   }
+  // «بيانات عميل مستشفى» زي فارما فلاي (PatientData): اللقب، الإسم، سنة الميلاد، الجنسية، العنوان، المدينة. اللقب والجنسية والمدينة بيكمّلوا
+  // من اللي اتكتب قبل كده (زي ZAutoComplete فيه). لمستنا: السن بيتحسب جنب سنة الميلاد، والتليفونات، و«تمكين العميل من الشراء نقدا» زي كارت التوصيل
+  function patientForm(c) {
+    const opts = (k) => Array.from(new Set((st.rows || []).map((r) => r[k]).filter(Boolean))).sort().slice(0, 60).map((v) => '<option value="' + esc(v) + '">').join('');
+    const age = ageOf(c.birth_year);
+    return head('بيانات عميل مستشفى') +
+      '<div class="it-row">' + field('اللقب', 'title', c.title, 'dir="auto" maxlength="30" list="cdPatTitle"', 'cd-code') + field('الإسم', 'name', c.name, 'dir="auto" maxlength="80"', 'it-grow') + '</div>' +
+      '<div class="it-row">' + field('سنة الميلاد <small class="cd-age" data-age>' + (age != null ? '(السن ' + age + ')' : '') + '</small>', 'birth_year', c.birth_year || '', 'inputmode="numeric" dir="ltr" maxlength="4" placeholder="1980"', 'cd-code') +
+        field('الجنسية', 'nationality', c.nationality, 'dir="auto" maxlength="25" list="cdPatNat"', 'it-grow') + '</div>' +
+      area('العنوان', 'address', c.address) +
+      field('المدينة', 'city', c.city, 'dir="auto" maxlength="80" list="cdPatCity"') +
+      phonesBox('التليفونات') +
+      '<label class="fl-check cd-cashok"><input type="checkbox" data-cashok' + (c.id ? (c.is_cash ? ' checked' : '') : ' checked') + '> تمكين العميل من الشراء نقدا <small class="ag-muted">(يبان في «مبيعات نقدية» وفاتورته تطلع باسمه)</small></label>' +
+      '<datalist id="cdPatTitle">' + opts('title') + '</datalist><datalist id="cdPatNat">' + opts('nationality') + '</datalist><datalist id="cdPatCity">' + opts('city') + '</datalist>' +
+      (c.id ? '<p class="ag-muted it-note">كود الكارت للاسكانر: <bdi dir="ltr">' + esc(cardCode(c.id)) + '</bdi> (مطبوع باركود على «طباعة كارت للعميل»)</p>' : '');
+  }
   // باركود كارت العميل النقدي: 99 + رقم العميل في أجزا 10 أرقام (أرقام بس عشان الاسكانر يكتبه صح والكيبورد عربي)
   const cardCode = (id) => (window.AgzaReceipt && window.AgzaReceipt.cardCode ? window.AgzaReceipt.cardCode(id) : '99' + String(id).padStart(10, '0'));
   function openCard(id) {
-    const sup = supplierScreen(), hd = st.k === 'hdcards';
+    const sup = supplierScreen(), hd = st.k === 'hdcards', pat = st.k === 'patientcards';
     if (id == null && !canEdit()) { say(sup ? 'إضافة المورد للمالك أو المدير' : 'مفيش صلاحية تضيف', true); return; }
     const got = id == null ? Promise.resolve({ phones: [], credit_limit: 0, max_ticket: 0, discount_pct: 0, pay_before: 0, pay_after: 0, fixed_fee: 0, pay_variable: false, is_cash: hd })
       : rpc(sup ? 'supplier_card' : 'customer_card', { p_id: id });
     got.then((c) => {
       if (!mine() || st.layers.some((x) => x.name === 'card')) return;
       if (!c) { say('الكارت مش موجود', true); return; }
-      showCard(c, id, sup, hd);
+      showCard(c, id, sup, hd, pat);
     }).catch(fail);
   }
-  function showCard(c, id, sup, hd) {
+  function showCard(c, id, sup, hd, pat) {
     const ok = canEdit();
     const cash = st.k === 'cashcards';
-    const L = layer('card', (sup ? supplierForm(c) : cash ? cashForm(c) : hd ? hdForm(c) : customerForm(c)) +
+    const L = layer('card', (sup ? supplierForm(c) : cash ? cashForm(c) : hd ? hdForm(c) : pat ? patientForm(c) : customerForm(c)) +
       '<p class="it-msg cd-cardmsg" role="status"></p><div class="cd-cardask"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-save' + (ok ? '' : ' disabled') + '>حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
-      '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>', !sup && !hd && !cash);
+      '<button type="button" class="it-btn it-soft" data-x>خروج</button></div>', !sup && !hd && !cash && !pat);
     let phones = (c.phones || []).slice();
     const tell = (t, bad) => { const m = L.q('.cd-cardmsg'); m.textContent = t || ''; m.className = 'it-msg cd-cardmsg' + (bad ? ' ag-err' : ''); };
     const pin = L.q('.cd-phonein');
@@ -267,6 +290,8 @@
       return f;
     };
     drawPhones();
+    const by = L.q('[data-f="birth_year"]');
+    if (pat && by) by.addEventListener('input', () => { const a = /^\d{4}$/.test(ascii(by.value).trim()) ? ageOf(ascii(by.value).trim()) : null; L.q('[data-age]').textContent = a != null && a >= 0 && a < 130 ? '(السن ' + a + ')' : ''; });
     const first = JSON.stringify(read());
     const dirty = () => JSON.stringify(read()) !== first || !!pin.value.trim();
     const exit = () => {
@@ -297,6 +322,13 @@
         if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) { tell('البريد الالكترونى مش مظبوط', true); L.q('[data-f="email"]').focus(); return; }
         p = { id, cash: true, name: f.name, phones: f.phones, address: f.address, city: f.city, email: f.email };
         if (manager()) p.discount_pct = disc;   // غير كده الدفتر بيسيبها زي ما هي
+      } else if (pat) {
+        // فارما فلاي: «يوجد عميل مسجل بنفس الأسم من قبل يجب ادخال اسم اخر» (والدفتر بيتأكد تاني)
+        const low = (s) => plain(String(s || '').trim());
+        if ((st.rows || []).some((r) => r.id !== id && low(r.name) === low(f.name))) { tell('يوجد عميل مسجل بنفس الأسم من قبل يجب ادخال اسم اخر', true); L.q('[data-f="name"]').focus(); return; }
+        const by = ascii(f.birth_year).trim();
+        if (by && (!/^\d{4}$/.test(by) || Number(by) < 1900 || Number(by) > new Date().getFullYear())) { tell('سنة الميلاد مش مظبوطة (4 أرقام زي 1980)', true); L.q('[data-f="birth_year"]').focus(); return; }
+        p = { id, patient: true, name: f.name, phones: f.phones, title: f.title, birth_year: by, nationality: f.nationality, address: f.address, city: f.city, cash_ok: !!f.cash_ok };
       } else if (hd) {
         const disc = numOf(f.discount_pct);
         if (!(disc >= 0)) { tell('الخصم أرقام بس', true); L.q('[data-f="discount_pct"]').focus(); return; }
@@ -965,6 +997,7 @@
   window.AgzaScreens.creditcards = (u) => open(u, 'creditcards');
   window.AgzaScreens.hdcards = (u) => open(u, 'hdcards');
   window.AgzaScreens.cashcards = (u) => open(u, 'cashcards');
+  window.AgzaScreens.patientcards = (u) => open(u, 'patientcards');
 
   // الكيبورد: قبل معالج agza.js العام، ولأن الشباك المفتوح بس
   document.addEventListener('keydown', (e) => {

@@ -134,6 +134,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $ccash = "$(Invoke-Sql $Next "select ph.import_cash_customers()")" | ConvertFrom-Json
   $ccov = "$(Invoke-Sql $Next "select ph.import_customer_coverage()")" | ConvertFrom-Json
   $chd = "$(Invoke-Sql $Next "select ph.import_hd_customers()")" | ConvertFrom-Json
+  $cpat = "$(Invoke-Sql $Next "select ph.import_patient_customers()")" | ConvertFrom-Json
   $csubs = "$(Invoke-Sql $Next "select ph.import_customer_subs()")" | ConvertFrom-Json
   $insts = "$(Invoke-Sql $Next "select ph.import_installments()")" | ConvertFrom-Json
   $cashx = "$(Invoke-Sql $Next "select ph.import_cash_extras()")" | ConvertFrom-Json
@@ -164,6 +165,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   Log ('العملاء النقدي: {0} كارت ({1} شغال)، {2} عميل ليه مدينة' -f $ccash.cash, $ccash.cash_active, $ccash.with_city)
   Log ('نسبة التحمل والدمغة: {0} عميل عليه نسبة تحمل، {1} نسبته متغيرة، {2} عليه قيمة ثابتة لكل مبيعة، {3} اتساب (رقم برا الحدود)' -f $ccov.coverage, $ccov.variable, $ccov.fee, $ccov.skipped)
   Log ('عملاء التوصيل: {0} كارت ({1} مسموح له يشتري نقدي)، {2} عميل ليه عنوان مفصّل (مبنى / شارع / دور / شقة)' -f $chd.hd, $chd.hd_cash, $chd.with_address)
+  Log ('عملاء المستشفى: {0} كارت ({1} بسنة الميلاد)' -f $cpat.patients, $cpat.with_birth)
   Log ('العملاء التابعين: {0} كارت عليه «تطبيق أعضاء تابعون»، {1} موظف في القوايم، {2} فاتورة عليها موظف' -f $csubs.cards, $csubs.subs, $csubs.sales)
   Log ('جدولة المديونية: {0} قسط ({1} لسه ماتحصّلش)، {2} اتساب (عميل مش موجود أو قيمة صفر)' -f $insts.installments, $insts.open, $insts.skipped)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)
