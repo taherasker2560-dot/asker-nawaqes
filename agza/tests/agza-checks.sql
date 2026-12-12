@@ -1142,6 +1142,13 @@ select tst.eq((select concat_ws(' / ', v.location_id = (select w from mv_t),
                   where l.invoice_id = v.id and sb.location_id = (select w from mv_t)))
                from ph.purchase_invoices v where v.id = current_setting('tst.pst')::bigint),
               't / 3.00', 'فاتورة شرا على «مخزن انتظار تجربة»: الفاتورة والرصيد هناك');
+-- «تقرير المخزون» (F7) = المخزن الافتراضى بس زي فارما فلاي (202612122600)، والمخزن التاني لما يتفتح من «بيانات المخازن»
+select tst.eq((select concat_ws(' / ', z.r ->> 'store', (select count(*) from jsonb_array_elements(z.r -> 'rows') x where (x ->> 'code')::bigint in (700, 702)))
+               from (select ph.report_stock('invoices') as r) z), 'الرئيسي / 0', 'F7 من غير مخزن: الافتراضى بس، وأصناف مخزن الانتظار مش فيه');
+select tst.eq((select concat_ws(' / ', z.r ->> 'store', x ->> 'packs', x ->> 'store')
+               from (select ph.report_stock('invoices', (select w from mv_t)) as r) z, jsonb_array_elements(z.r -> 'rows') x where (x ->> 'code')::bigint = 702),
+              'مخزن انتظار تجربة / 3 / مخزن انتظار تجربة', 'F7 من «بيانات المخازن»: أصناف المخزن ده لوحده');
+select tst.fails($$select ph.report_stock('card', 32000)$$, 'مش موجود', 'F7: مخزن مش موجود');
 select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000078',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-STORE2', 'location_id', 32000,
   'lines', jsonb_build_array(jsonb_build_object('item_id', 702, 'packs', 1))))$$, 'اختار المخزن', 'مخزن مش موجود مرفوض');
