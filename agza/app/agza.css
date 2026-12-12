@@ -2262,3 +2262,21 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* «هل تود عمل نسخة احتياطية الان؟» بعد تحديث غيّر في الدفتر */
 .ag-updbk-q { line-height: 1.9; margin: 4px 0 6px; }
 .ag-updbk .ag-muted { margin: 0 0 14px; font-size: 13px; }
+
+/* «اعدادات فلاى ← خيارات التشغيل» للجهاز ده (device.js، 2026-12-13) */
+/* «الوان النوافذ ← أزرق بتباين عالي»: نفس الأزرق، والكتابة أغمق والخطوط أوضح (للشاشة اللي عليها نور جامد) */
+html.ag-contrast { --ink: #000; --muted: #2f4350; --line: #9db2bf; --accent-ink: #0f4d6e; --win-bg: #dcebf4; --row-line: #1f2d36; --item-ink2: #000; }
+html.ag-contrast .ag-win, html.ag-contrast .sa-g, html.ag-contrast .sa-pop, html.ag-contrast .it-card { border-width: 2px; }
+html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
+/* «نصايح أجزا» (مكان «اظهار اعلانات فلاى»): سطر صغير تحت المفاتيح في الشاشة الرئيسية، ودوسة = اللي بعدها */
+.ag-tip { display: block; width: 100%; margin: 12px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: right;
+  font-size: 13px; line-height: 1.6; color: var(--ink); }
+.ag-tip[hidden] { display: none; }
+.ag-tip b { display: block; color: var(--accent); font-size: 12px; }
+.ag-tip:hover span, .ag-tip:focus-visible span { color: var(--accent-ink); }
+/* «بالامكان فتح اكثر من نسخة من البرنامج» مقفولة: الشباك التاني واقف ورا الرسالة */
+.ag-one { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(233, 243, 249, 0.96); }
+.ag-one .ag-card p { margin: 10px 0 0; }
+.ag-one .ag-main { margin-top: 16px; max-width: none; }
+.ag-one-close { display: block; width: 100%; margin-top: 8px; padding: 10px 16px; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.ag-one-close:hover { background: var(--accent-soft); }

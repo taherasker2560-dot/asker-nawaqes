@@ -432,6 +432,10 @@ function fakeBooks(){
     assert.equal(await page.textContent('[data-noask]'),'0');assert.equal(await page.isDisabled('[data-act="noask"]'),true);
     assert.equal(await page.evaluate(()=>localStorage.getItem('agza.noask.taher.sale.print-last')),null,'الرسالة هترجع تظهر');
     await shot('agza-settings-run-1366.png');
+    // «الوان النوافذ» و«شفافية النوافذ» و«بالامكان فتح اكثر من نسخة من البرنامج» و«اظهار اعلانات فلاى» (نصايح أجزا): للجهاز ده
+    assert.deepEqual([await page.inputValue('[data-dev="skin"]'),await page.inputValue('[data-dev="opacity"]'),await page.isChecked('[data-dev="multi"]'),await page.isChecked('[data-dev="tips"]')],['blue','0',true,true],'زي ما هو من الأول');
+    await page.selectOption('[data-dev="skin"]','contrast');await page.selectOption('[data-dev="opacity"]','20');await page.uncheck('[data-dev="multi"]');await page.uncheck('[data-dev="tips"]');
+    await page.$eval('[data-dev="skin"]',e=>e.scrollIntoView({block:'center'}));await shot('agza-settings-look-1366.png');
     await page.click('[data-st="backup"]');
     assert.equal(await page.inputValue('[data-dir="0"]'),'D:\\AgzaBackups');
     assert.match(await page.textContent('.fl-bstate'),/آخر نسخة \(2026-12-07 23:00\): تم/);
@@ -457,6 +461,25 @@ function fakeBooks(){
     assert.equal(sv.day_ends_at,23,'«نهاية الشغل» اتبعتت');assert.equal(sv.currency,'SAR','العملة اتبعتت');
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
     assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.drawer'))),{on:true,port:'com6',printer:'POS-80'},'الدرج اتحفظ للجهاز ده');
+    assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.look'))),{skin:'contrast',opacity:20,multi:false,tips:false},'شكل البرنامج اتحفظ للجهاز ده');
+    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-contrast')),true,'التباين العالي اتطبق');
+    for(let i=0;i<50&&!drawerHits.some(h=>h[0]==='/drawer/window');i++)await page.waitForTimeout(100);
+    assert.deepEqual(drawerHits.filter(h=>h[0]==='/drawer/window').pop()[1],{opacity:0.8},'الشفافية 20% اتبعتت لبرنامج الجهاز');
+    assert.equal(await page.isHidden('#agTip'),true,'النصايح اتقفلت');
+    // «بالامكان فتح اكثر من نسخة» مقفولة: الشباك التاني بيقول إن أجزا مفتوح؛ «اشتغل هنا» بيوقف الأولاني، ومفاتيحه مابتشتغلش
+    const pg2=await ctx.newPage();pg2.on('pageerror',e=>errs.push(e.message));await pg2.goto(base+'agza.html');
+    await pg2.waitForSelector('#agOne');assert.match(await pg2.textContent('#agOne'),/أجزا مفتوح بالفعل في شباك تاني على الجهاز ده/);
+    if(shots)await pg2.screenshot({path:path.join(shots,'agza-one-instance-1366.png')});
+    await pg2.click('[data-one="here"]');await pg2.waitForSelector('#agOne',{state:'detached'});
+    await page.waitForSelector('#agOne');assert.match(await page.textContent('#agOne'),/أجزا اتفتح في شباك تاني على الجهاز ده، والشغل بقى هناك/);
+    await page.keyboard.press('Shift+F9');await page.waitForTimeout(300);
+    assert.equal(await page.$('.fl-backup'),null,'Shift+F9 ماوصلش للشاشة الواقفة');
+    await page.click('[data-one="here"]');await page.waitForSelector('#agOne',{state:'detached'});await pg2.waitForSelector('#agOne');
+    assert.match(await pg2.textContent('#agOne'),/والشغل بقى هناك/);await pg2.close();
+    // النصايح ترجع: سطر «نصيحة» تحت المفاتيح، ودوسة = اللي بعدها
+    await page.evaluate(()=>window.AgzaDevice.save({skin:'blue',opacity:0,multi:true,tips:true}));
+    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-contrast')),false);
+    const tip1=await page.textContent('#agTip');assert.match(tip1,/^نصيحة/);await page.click('#agTip');assert.notEqual(await page.textContent('#agTip'),tip1,'دوسة جابت نصيحة تانية');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
     // وشريط تحت زي الشاشة الرئيسية في فارما فلاي: آخر نسخة، و«جاري عمل نسخة احتياطية…» وهي شغالة
