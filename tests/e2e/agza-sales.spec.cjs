@@ -65,6 +65,8 @@ function fakeBooks(){
     if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
+    // الرف والدرج من كارت الصنف («تحضير الأصناف بالرف»)
+    if(p==='/items'&&/select=id,rack,drawer/.test(u.search))return json(200,[{id:201,rack:3,drawer:2},{id:202,rack:1,drawer:null},{id:1,rack:null,drawer:null}]);
     if(p==='/rpc/pos_item'){const q=String(body.q).trim(),id=db.bars[q]||(/^\d+$/.test(q)?Number(q):null),it=id&&item(id);
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,
         variable_price:it.variable_price,pass_through:it.pass_through,track_stock:it.track_stock,is_controlled:it.is_controlled,needs_rx:false,active:it.active,onhand:it.onhand,batches:it.batches,
@@ -363,6 +365,16 @@ function fakeBooks(){
     await page.click('[data-opts]');await pop('opts');
     assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/خصم على صنف\s*Shift\+F2/);
     await page.keyboard.press('Escape');await noPop();
+    // «تحضير الأصناف بالرف» (P في «خيارات»، فارما فلاي Order [Prepare]): بالرف وبعده الدرج من كارت الصنف، واللي مالوش رف في الآخر، وبتتطبع
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyP');await pop('prep');
+    const prep=await page.$$eval('.sa-pop[data-name="prep"] tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim()).join('|')));
+    assert.deepEqual(prep.slice(0,2),['1|—|DEMOGEL 50G|1 علبة','3|2|DEMOFLU 20 TAB|2 شريط']);assert.match(prep[2],/^—\|—\|/,'اللي مالوش رف في الآخر');
+    assert.match(await page.textContent('.sa-pop[data-name="prep"] .sa-foot'),/صنف واحد مالوش رف/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-prepare-1366.png')});
+    await page.keyboard.press('Enter');await noPop();
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');const t=f&&f.contentDocument.body.innerText.replace(/\s+/g,' ');return t&&/تحضير الأصناف بالرف/.test(t)&&t.indexOf('DEMOGEL 50G')<t.indexOf('DEMOFLU 20 TAB')});
+    // «فتح خزينة النقدية» (O في «خيارات»): الدرج مقفول على الجهاز ده = بيقول يتفتح منين
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyO');await noPop();await msgHas(/درج النقدية مقفول على الجهاز ده/);
 
     // F2 خصم: Enter من النسبة الفاضية يروح للقيمة، 1 جنيه
     await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('Enter');
@@ -392,6 +404,8 @@ function fakeBooks(){
     await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
     for(let i=0;i<50&&!drawerOpens.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(drawerOpens,[{port:'printer',printer:'POS-80'}],'الدرج اتفتح بعد البيعة النقدية');
+    await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyO');await noPop();await msgHas(/^اتفتح درج النقدية$/);
+    assert.equal(drawerOpens.length,2,'«فتح خزينة النقدية» من «خيارات» فتح الدرج');
     await nRows(0);assert.equal(await total(),'0.00');
     const s1=db.sales[0];
     assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12,vat:0},{item_id:202,packs:1,units:0,price:12.5,vat:0},{item_id:1,packs:1,units:0,price:7.5,no_stock:true,vat:0}]);
@@ -450,7 +464,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyY');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-2.*آجل 10\.00/);
     assert.equal(db.sales.length,2);assert.equal(db.sales[1].customer_id,7);assert.equal(db.sales[1].override_limit,true);assert.deepEqual(db.sales[1].payments,[]);
-    await page.waitForTimeout(400);assert.equal(drawerOpens.length,1,'الآجل من غير مقدم مابيفتحش الدرج');
+    await page.waitForTimeout(400);assert.equal(drawerOpens.length,2,'الآجل من غير مقدم مابيفتحش الدرج');
     // الآجل مش متعلّم «اطبع بعد الحفظ»: الإيصال اللي موجود لسه بتاع S-1. «خيارات ← طباعة آخر عملية بيع» بتسأل وبتطبع S-2 بالمديونية
     assert.match(await receipt(),/Ticket ID: S-1/);
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
