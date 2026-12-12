@@ -1367,6 +1367,24 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .tl-tasks .tl-box { width: 40px; text-align: center; }
 .tl-tasks .tl-box input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 .tl-tasks tr.done td span { text-decoration: line-through; color: var(--muted); }
+/* «تاريخ الاستحقاق» و«المخزن» (فارما فلاي TaskData): المتأخرة بلون التنبيه، والنهارده بلون البرنامج */
+.tl-tasks .tl-list td.tl-due, .tl-tasks .tl-list th.tl-due { width: 130px; text-align: right; white-space: nowrap; }
+.tl-tasks .tl-list td.tl-lc, .tl-tasks .tl-list th.tl-lc { width: 120px; text-align: right; color: var(--muted); }
+.tl-tasks td.tl-due small { font-size: 11px; font-weight: 700; }
+.tl-tasks td.tl-late { color: #b42318; }
+.tl-tasks td.tl-now { color: var(--accent-ink, #217bab); }
+.tl-tasks tr.on td.tl-late, .tl-tasks tr.on td.tl-now, .tl-tasks tr.on td.tl-lc { color: inherit; }
+.tl-tasks tr.done td.tl-due { color: var(--muted); }
+.tl-taskbar { display: flex; justify-content: flex-start; margin-bottom: 8px; }
+.tl-taskbar .tl-locf { max-width: 260px; }
+.tl-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.tl-hint { margin: 6px 2px 0; font-size: 12px; }
+.tl-tasks .tl-lcs { display: none; font-size: 11px; color: var(--muted); }
+@media (max-width: 600px) {
+  .tl-tasks .tl-list td.tl-due, .tl-tasks .tl-list th.tl-due { width: 84px; white-space: normal; }
+  .tl-tasks .tl-list .tl-lc { display: none; }
+  .tl-tasks .tl-lcs { display: block; }
+}
 .tl-new i { color: var(--muted); }
 .tl-count { margin: 6px 2px 0; font-size: 13px; }
 .tl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
