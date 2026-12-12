@@ -2174,3 +2174,19 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .sa-xcusts tbody tr { cursor: pointer; }
 .sa-xwho { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-soft); }
 @media (max-width: 600px) { .sa-xnew { grid-template-columns: 1fr; } }
+
+/* «فاتورة مبيعات غير مرصدة» و«متابعتها» (الدفعة 135) */
+.sa-unp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
+.sa-unp .sa-f:first-child { grid-column: span 2; }
+.sa-unpsum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+.sa-unpbar { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 0 12px; }
+.sa-unpl { max-height: 46vh; }
+.sa-unpl tbody tr { cursor: pointer; }
+.sa-unpl small { color: var(--muted); }
+.sa-pop.wide[data-name="unpl"] { max-width: 1040px; }
+@media (max-width: 600px) {
+  .sa-unp, .sa-unpbar { grid-template-columns: 1fr 1fr; }
+  .sa-unp .sa-f:first-child { grid-column: span 2; }
+  .sa-unpbar .sa-f:last-child { grid-column: span 2; }
+  .sa-unpl th:nth-child(4), .sa-unpl td:nth-child(4), .sa-unpl th:nth-child(5), .sa-unpl td:nth-child(5), .sa-unpl th:nth-child(7), .sa-unpl td:nth-child(7) { display: none; }
+}
