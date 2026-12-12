@@ -141,6 +141,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $cashx = "$(Invoke-Sql $Next "select ph.import_cash_extras()")" | ConvertFrom-Json
   $flags = "$(Invoke-Sql $Next "select ph.import_item_flags()")" | ConvertFrom-Json
   $card = "$(Invoke-Sql $Next "select ph.import_item_card()")" | ConvertFrom-Json
+  $iws = "$(Invoke-Sql $Next "select ph.import_item_wholesale()")" | ConvertFrom-Json
   $gaps = "$(Invoke-Sql $Next "select ph.import_ticket_gaps()")" | ConvertFrom-Json
   $quick = "$(Invoke-Sql $Next "select ph.import_quick_items()")" | ConvertFrom-Json
   $sci = "$(Invoke-Sql $Next "select ph.import_sci_names()")" | ConvertFrom-Json
@@ -168,6 +169,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   Log ('عملاء التوصيل: {0} كارت ({1} مسموح له يشتري نقدي)، {2} عميل ليه عنوان مفصّل (مبنى / شارع / دور / شقة)' -f $chd.hd, $chd.hd_cash, $chd.with_address)
   Log ('عملاء المستشفى: {0} كارت ({1} بسنة الميلاد)' -f $cpat.patients, $cpat.with_birth)
   Log ('عملاء الجملة: {0} كارت ({1} بنوع تسعير غير الجمهور، {2} عليه ضريبة مبيعات)' -f $cws.wholesale, $cws.priced, $cws.taxed)
+  Log ('خصم الجملة / الموزع في كارت الصنف: {0} / {1} صنف' -f $iws.wholesale, $iws.dist)
   Log ('العملاء التابعين: {0} كارت عليه «تطبيق أعضاء تابعون»، {1} موظف في القوايم، {2} فاتورة عليها موظف' -f $csubs.cards, $csubs.subs, $csubs.sales)
   Log ('جدولة المديونية: {0} قسط ({1} لسه ماتحصّلش)، {2} اتساب (عميل مش موجود أو قيمة صفر)' -f $insts.installments, $insts.open, $insts.skipped)
   Log ('النقدية: {0} خزنة بداية متخبية، {1} فاتورة عميل متحصّلة، {2} تذكرة توصيل طلبات' -f $cashx.hidden_accounts, $cashx.settled_sales, $cashx.delivery_sales)

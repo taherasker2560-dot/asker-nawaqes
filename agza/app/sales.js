@@ -257,6 +257,8 @@
     home();
     if (k === 'return' && ui.session && ui.session.role === 'cashier') flash('المرتجع للصيدلي أو المدير أو المالك: الكاشير مايسجلش مرتجع', true);
     if (k === 'sale' && window.AgzaSaleFrom) { const f = window.AgzaSaleFrom; window.AgzaSaleFrom = null; fromQuote(f); }
+    // «مرتجعات» من «مبيعات الجملة»: الفاتورة نفسها تفتح على طول (زي «بحث عن مستند» ← «تحميل»)
+    if (k === 'return' && window.AgzaReturnDoc) { const d = window.AgzaReturnDoc; window.AgzaReturnDoc = null; openDoc(d.sale_id); }
   }
   // «تحويل الى فاتورة بيع» من «عرض أسعار» (زي فارما فلاي): أصناف العرض بكمياتها بتنزل فاتورة جديدة، بأسعار النهارده (السعر المتغيّر = سعر العرض)،
   // والمذكرة = رقم العرض واسم العميل. الرصيد والصلاحية زي أي فاتورة: السطر اللي أكتر من الموجود بيبان، والصلاحية الأقرب لو ماتختارتش.

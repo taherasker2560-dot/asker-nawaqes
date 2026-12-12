@@ -225,7 +225,9 @@
       // «صنف له رقم متسلسل» و«صنف له ضمان» ومعلوماته
       has_serial: !!r.has_serial, has_guaranty: !!r.has_guaranty, guaranty_info: r.guaranty_info || '',
       // تاب «مكونات»: «مادة خام تستخدم لصناعة صنف» (بتتحفظ مع الكارت)
-      raw_material: !!r.raw_material };
+      raw_material: !!r.raw_material,
+      // «مبيعات الجملة» (فارما فلاي Discount1 / Discount2): خصم الجملة وخصم الموزع على سعر الجمهور
+      wholesale_disc: r.wholesale_disc ? String(Number(r.wholesale_disc)) : '', dist_disc: r.dist_disc ? String(Number(r.dist_disc)) : '' };
   }
   // «سعر التكلفة» في الكارت زي فارما فلاي: (السعر − الضريبة) × (1 − الخصم%) × (1 − الإضافى%) + الضريبة
   function cardCost(price, d, e, t) {
@@ -235,6 +237,21 @@
   }
   // مين يشوف التكاليف: نفس «حركة مشتريات هذا الصنف» [F9]
   function canCost() { var s = ui.session || {}; return s.role === 'owner' || (s.role !== 'cashier' && !(s.perms && s.perms.show_cost === false)); }
+  // «مبيعات الجملة»: السعر بعد الخصم (للعرض بس؛ الفاتورة بتحسبه من الدفتر)
+  function wsPrice(price, d) { var p = parseNum(price), x = parseNum(d) || 0; return p == null || !isFinite(p) || p <= 0 || !isFinite(x) ? '' : money(Math.round(p * (100 - x)) / 100); }
+  function wsBox(f) {
+    var row = function (k, label, out, plabel) {
+      return '<div class="it-row">' + numBox(k, label, f[k]) + '<label class="it-f">' + plabel + '<input id="' + out + '" class="it-num" dir="ltr" readonly tabindex="-1" value="' + esc(wsPrice(f.public_price, f[k])) + '"></label></div>';
+    };
+    return '<div class="it-ws"><div class="it-ofhead"><b>مبيعات الجملة</b></div>' + row('wholesale_disc', 'خصم الجملة %', 'itWsPrice', 'سعر الجملة') + row('dist_disc', 'خصم الموزع %', 'itDistPrice', 'سعر الموزع') +
+      '<p class="ag-muted it-note">بيتحسب في «مبيعات الجملة» لعميل نوع تسعيره «سعر الجملة» أو «سعر الموزع». الخصم الفاضي = «خصم السطر» اللي في كارت العميل.</p></div>';
+  }
+  function updWs() {
+    var c = st && st.card; if (!c || !c.wrap) return;
+    var q = function (k) { return c.wrap.querySelector('[data-f="' + k + '"]'); }, a = c.wrap.querySelector('#itWsPrice'), b = c.wrap.querySelector('#itDistPrice');
+    if (a) a.value = wsPrice(q('public_price').value, q('wholesale_disc').value);
+    if (b) b.value = wsPrice(q('public_price').value, q('dist_disc').value);
+  }
   function numBox(k, label, v, whole) {   // whole: رقم صحيح (الرف والدرج والشهور)، وإلا علب بكسور
     return '<label class="it-f">' + label + '<input class="it-num" data-f="' + k + '" inputmode="' + (whole ? 'numeric' : 'decimal') + '" dir="ltr" value="' + esc(v) + '"' +
       (whole ? '' : ' placeholder="0"') + ' autocomplete="off"></label>';
@@ -473,7 +490,7 @@
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
         '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
         profitBox(f) + serialBox(f) +
-        '<div id="itPics" class="it-pics"></div><div id="itOffers"></div><p class="ag-muted it-note">مبيعات الجملة: مع عملاء الجملة.</p></div>' +
+        wsBox(f) + '<div id="itPics" class="it-pics"></div><div id="itOffers"></div></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -576,6 +593,8 @@
     var pm = f.profit_method, pv = parseNum(f.profit_value);
     if (pm === 'fixed' && (pv == null || !isFinite(pv) || pv < 0 || pv > 100000)) { showTab(4); return 'اكتب الربح في العلبة (قيمة من صفر وطالع)'; }
     if (pm === 'pct' && (pv == null || !isFinite(pv) || pv < 0 || pv > 100)) { showTab(4); return 'نسبة الربح من صفر لـ 100%'; }
+    var wd = parseNum(f.wholesale_disc), dd = parseNum(f.dist_disc);
+    if ((wd != null && (!isFinite(wd) || wd < 0 || wd > 100)) || (dd != null && (!isFinite(dd) || dd < 0 || dd > 100))) { showTab(4); return 'لا يمكن ادخال نسبة خصم اكبر من 100% (خصم الجملة والموزع)'; }
     return '';
   }
   function intOrNull(s) { var n = parseNum(s); return n == null || !isFinite(n) ? null : n; }
@@ -599,7 +618,7 @@
       profit_method: f.profit_method || null,
       profit_value: f.profit_method === 'fixed' || f.profit_method === 'pct' ? Math.round((parseNum(f.profit_value) || 0) * 100) / 100 : null,
       has_serial: !!f.has_serial, has_guaranty: !!f.has_guaranty, guaranty_info: String(f.guaranty_info || '').trim().slice(0, 500) || null,
-      raw_material: !!f.raw_material };
+      raw_material: !!f.raw_material, wholesale_disc: packs(f.wholesale_disc), dist_disc: packs(f.dist_disc) };
   }
   // «اخر سعر التكلفة» (قانون التكلفة) و«متوسط سعر التكلفة» من الدفتر، و«نسبة المكسب» على آخر شرا بالسعر اللي في الخانة
   function showCosts() {
@@ -1232,7 +1251,8 @@
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, weight: n.weight, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
       buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes,
-      profit_method: n.profit_method, profit_value: n.profit_value, has_serial: n.has_serial, has_guaranty: n.has_guaranty, guaranty_info: n.guaranty_info });
+      profit_method: n.profit_method, profit_value: n.profit_value, has_serial: n.has_serial, has_guaranty: n.has_guaranty, guaranty_info: n.guaranty_info,
+      wholesale_disc: n.wholesale_disc, dist_disc: n.dist_disc });
   }
   // «الرجوع للاسم القديم» (فارما فلاي cmdUndoName): الاسم القديم في الخانة، والحفظ بـ F10
   function oldName() {
@@ -1547,6 +1567,7 @@
     u.win().addEventListener('input', function (e) {
       var k = e.target.getAttribute && e.target.getAttribute('data-f');
       if (k === 'public_price' || k === 'pack_parts') updPart();
+      if (k === 'public_price' || k === 'wholesale_disc' || k === 'dist_disc') updWs();
       if (k === 'public_price' || k === 'buy_extra_discount' || k === 'buy_tax') updCost();
       else if (k === 'buy_discount') updCost('discount');
       else if (e.target.id === 'itCost') updCost('cost');
