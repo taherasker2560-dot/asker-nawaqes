@@ -11,7 +11,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 
 // الدفتر المزيّف: نفس ردود PostgREST للدوال والجداول اللي الصفحة بتستعملها
 function fakeBooks(){
-  const db={requests:[],calls:[]};
+  const db={requests:[],calls:[],updBk:null,answers:[]};
   const about=()=>({last_import:{source:'pharmafly 2026-12-06 16:20:09',started_at:'2026-12-06T17:00:00+02:00',finished_at:'2026-12-06T17:09:00+02:00'},
     last_compare:{at:'2026-12-06T17:08:00+02:00',data_at:'2026-12-06T16:20:09+02:00',summary:{stock:{items:20510,differ:0,fixed_from_history:412},customers:{customers:1040,differ:0,fixed_from_history:7},
       suppliers:{suppliers:55,differ:3},cash:{boxes:4,differ:0,abs_diff:0,fixed_from_history:1,history_abs_diff:50}}},
@@ -29,6 +29,9 @@ function fakeBooks(){
     if(p==='/v_about')return json(200,[about()]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/vat_types_list')return json(200,[{id:1,name:'ضريبة تجربة',pct:14,active:true,on_purchases:true,on_sales:false,items:3}]);
+    // «هل تود عمل نسخة احتياطية الان؟» بعد تحديث غيّر في الدفتر (ph.update_backup_due / update_backup_answer)
+    if(p==='/rpc/update_backup_due')return json(200,db.updBk);
+    if(p==='/rpc/update_backup_answer'){db.answers.push(body);db.updBk=null;return json(200,{answer:body.p_yes?'yes':'no',backup_id:body.p_yes?9:null,new:!!body.p_yes})}
     if(p==='/rpc/request_refresh'){
       const open=db.requests.find(r=>r.kind===body.p_kind&&!r.done);
       if(open)return json(200,{id:open.id,asked_at:open.at,repeat:true});
@@ -200,7 +203,27 @@ function fakeBooks(){
     await page.evaluate(()=>window.AgzaApp.checkUpdate());await page.waitForTimeout(200);
     assert.equal(await page.$('.ag-upd'),null,'«خروج» = يسأل بعد نص ساعة');
     await page.unroute(/\/agza\.html(\?.*)?$/);
-    // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
+    // بعد تحديث غيّر في الدفتر: «بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية / هل تود عمل نسخة احتياطية الان؟» (نعم / لا)
+    books.db.updBk={id:5,at:'2026-12-06T17:35:00+02:00',result:'تم: النسخة 1a2b3c4·2026-12-06_17:35'};
+    await page.reload();await page.waitForSelector('.ag-updbk');
+    assert.equal(await page.textContent('.ag-updbk .sa-popbar b'),'نسخة احتياطية بعد التحديث');
+    assert.equal(await page.textContent('.ag-updbk .ag-updbk-q'),'بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطيةهل تود عمل نسخة احتياطية الان؟');
+    assert.match(await page.textContent('.ag-updbk .ag-muted'),/التحديث: 2026-12-06 17:35 · النسخة بتتعمل في الخلفية/);
+    assert.deepEqual(await page.$$eval('.ag-updbk button',b=>b.map(x=>x.textContent)),['نعم','لا']);
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'نعم');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-update-backup-1366.png')});
+    await page.keyboard.press('Escape');assert.equal(await page.$('.ag-updbk'),null,'Esc = بعدين');
+    assert.deepEqual(books.db.answers,[],'Esc مابيردّش');
+    await page.reload();await page.waitForSelector('.ag-updbk');   // البرنامج اتفتح تاني: بيسأل تاني
+    await page.click('.ag-updbk [data-b="no"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
+    assert.deepEqual(books.db.answers,[{p_id:5,p_yes:false}]);
+    await page.reload();await page.waitForSelector('#app:not(.hidden)');await page.waitForTimeout(2200);
+    assert.equal(await page.$('.ag-updbk'),null,'بعد «لا» مابيسألش');
+    books.db.updBk={id:6,at:'2026-12-06T18:00:00+02:00',result:'تم: النسخة 5d6e7f8'};
+    await page.reload();await page.waitForSelector('.ag-updbk');
+    await page.click('.ag-updbk [data-b="yes"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
+    assert.deepEqual(books.db.answers.at(-1),{p_id:6,p_yes:true});
+    assert.equal(await page.textContent('#agMsg'),'اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين');    // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
     await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-path="0.9"]');   // «الخروج» بعد «تغيير كلمة السر» و«الدخول كمستخدم آخر»
     await page.waitForSelector('.ag-exit');await page.click('.ag-exit [data-x="out"]');   // شباك «الخروج من أجزا»
     await page.waitForSelector('#login:not(.hidden)');
@@ -208,7 +231,11 @@ function fakeBooks(){
 
     // الموبايل (412): القوايم بتتسحب، والبند بيفتح عادي
     await page.setViewportSize({width:412,height:915});
+    books.db.updBk={id:7,at:'2026-12-06T18:10:00+02:00',result:'تم: النسخة 9a8b7c6'};
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');   // (بعد «تحميل» الصفحة اتفتحت من جديد: الاسم مش متكتب)
+    await page.waitForSelector('.ag-updbk');   // السؤال بعد الدخول كمان
+    if(shots)await page.screenshot({path:path.join(shots,'agza-update-backup-412.png')});
+    await page.click('.ag-updbk [data-b="no"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
     assert.equal(await page.isVisible('#homeSide'),false,'العمود مش في الموبايل');
     assert.equal(await page.isVisible('#welcome'),true,'الخروج والشباك مفتوح مابيخبيش الترحيب عن اللي داخل بعده');
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-412.png')});

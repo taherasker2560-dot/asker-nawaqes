@@ -2,6 +2,7 @@
 #   1) الدفتر والبوابة شغالين؟ لو لأ يقومهم (بعد ريستارت، أو لو أيقونة البرنامج القديم قفلت بتاعنا).
 #   2) زرار «حدّث الداتا من فارما فلاي دلوقتي» → يشغّل refresh-books.ps1 لوحده في الخلفية.
 #   3) زرار «تحديث البرنامج» → git pull لنسخة الصفحات + تعديلات القاعدة الجديدة لو فيه.
+#      ولو فيه تعديلات في الدفتر بيعلّم الطلب (book_changed) عشان البرنامج يسأل «هل تود عمل نسخة احتياطية الان؟».
 # مابيكتبش في اللوج غير لما يعمل حاجة.
 . (Join-Path $PSScriptRoot 'books.ps1')
 $Git = 'D:\tools\git\cmd\git.exe'
@@ -88,6 +89,8 @@ if ($prog.Count -and -not $busy) {
       for ($i = 0; $i -lt 20 -and (Test-Port $ApiPort); $i++) { Start-Sleep -Milliseconds 250 }
       Start-Api
       Log 'PostgREST اتقام من الأول عشان يقرا التعديلات الجديدة'
+      # «بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية»: البرنامج بيسأل المالك أو المدير (ph.update_backup_due)
+      try { Invoke-Sql 'asker' "update ph.refresh_requests set book_changed = true where id in ($ids)" | Out-Null } catch {}   # دفتر قبل العمود
     }
     $sha = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' log -1 --format=%h·%cd --date=format:%Y-%m-%d_%H:%M')).Out.Trim()
     $res = 'تم: النسخة ' + $sha

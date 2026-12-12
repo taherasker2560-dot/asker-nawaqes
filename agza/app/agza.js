@@ -849,6 +849,62 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && session) checkUpdate(); });
 
+  // «بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية / هل تود عمل نسخة احتياطية الان؟» زي فارما فلاي بعد التحديث:
+  // التحديث اللي غيّر في الدفتر (ph.update_backup_due) بيسأل المالك أو المدير أول ما البرنامج يتفتح على الشاشة الرئيسية.
+  // «نعم» = نسخة احتياطية كاملة في الخلفية، «لا» = مايسألش تاني على التحديث ده، Esc = يسأل المرة الجاية اللي البرنامج يتفتح فيها
+  var bkAskWait = 0, bkAskDone = false;
+  function askUpdateBackup() {
+    clearTimeout(bkAskWait);
+    if (bkAskDone || !session || !/^(owner|manager)$/.test(session.role || '') || document.querySelector('.ag-updbk')) return;
+    if ($('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
+      bkAskWait = setTimeout(askUpdateBackup, 30000);
+      return;
+    }
+    call('/rpc/update_backup_due', { method: 'POST', body: {} }).then(function (u) {
+      if (!u || !u.id || bkAskDone || document.querySelector('.ag-updbk')) return;
+      if ($('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade')) { bkAskWait = setTimeout(askUpdateBackup, 30000); return; }
+      bkAskDone = true;
+      closeMenus();
+      var back = document.activeElement;
+      var sh = document.createElement('div');
+      sh.className = 'sa-shade ag-updbk';
+      sh.innerHTML = '<div class="sa-pop" role="dialog" aria-label="نسخة احتياطية بعد التحديث"><div class="sa-popbar"><b>نسخة احتياطية بعد التحديث</b></div><div class="sa-in">' +
+        '<p class="ag-updbk-q"><b>بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية</b><br>هل تود عمل نسخة احتياطية الان؟</p>' +
+        '<p class="ag-muted">التحديث: <bdi dir="ltr">' + esc(when(u.at)) + '</bdi> · النسخة بتتعمل في الخلفية (دقيقة أو اتنين) والبرنامج شغال عادي</p>' +
+        '<div class="sa-acts ag-exit-acts"><button type="button" class="it-btn" data-b="yes">نعم</button>' +
+        '<button type="button" class="it-btn it-soft" data-b="no">لا</button></div><p class="ag-exit-msg" role="status"></p></div></div>';
+      document.body.appendChild(sh);
+      var btns = Array.prototype.slice.call(sh.querySelectorAll('button')), msg = sh.querySelector('.ag-exit-msg');
+      function done(t) { sh.remove(); if (t) stMsg(t); if (back && back.focus && document.contains(back)) back.focus(); }
+      sh.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-b]');
+        if (!b || b.disabled) return;
+        var yes = b.getAttribute('data-b') === 'yes';
+        btns.forEach(function (o) { o.disabled = true; });
+        msg.className = 'ag-exit-msg ag-wait'; msg.textContent = yes ? 'بيطلب النسخة الاحتياطية…' : '';
+        call('/rpc/update_backup_answer', { method: 'POST', body: { p_id: u.id, p_yes: yes } }).then(function () {
+          done(yes ? 'اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين' : '');
+          if (yes) backupLine();
+        }).catch(function (er) {
+          btns.forEach(function (o) { o.disabled = false; });
+          msg.className = 'ag-exit-msg ag-err'; msg.textContent = er.message === '401' ? '' : er.message;
+        });
+      });
+      sh.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        if (e.key === 'Escape') { e.preventDefault(); done(''); return; }
+        if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
+          e.preventDefault();
+          var on = btns.filter(function (o) { return !o.disabled; }), i = on.indexOf(document.activeElement);
+          if (on.length) on[i < 0 ? 0 : (i + 1) % on.length].focus();
+          return;
+        }
+        if (e.key === 'Tab') return;
+        if (e.key !== 'Enter' && e.key !== ' ') e.preventDefault();
+      });
+      btns[0].focus();
+    }).catch(function () { /* دفتر قديم من غير الدالة */ });
+  }
   function start() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -870,6 +926,7 @@
     loadGapWarn();
     loadChequeAlert();
     backupLine();
+    bkAskDone = false; bkAskWait = setTimeout(askUpdateBackup, 1500);
     updTimer = setTimeout(checkUpdate, 60000);
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
     // «خيارات اللغة»: العملة (الشيكات و«شاشة عد النقدية»). سؤال لوحده: دفتر قديم من غير العمود = جنيه
