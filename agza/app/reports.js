@@ -435,8 +435,8 @@
   function openGrid(res) {
     const g = st.grid = { sub: res.sub, all: res.rows || [], cols: res.cols };
     reset();
-    const btns = [['reset', 'الحالة الاساسية'], ['filter', 'فلتر متقدم'], ['include', 'احتواء الخلية'], ['exclude', 'عدم احتواء الخلية'], ['hide', 'حذف العمود'],
-      ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['graph', 'رسم بيانى'], ['back', 'خروج']];
+    const btns = [['reset', 'الحالة الاساسية'], ['filter', 'فلتر متقدم']].concat(catCol(g.cols) ? [['cats', 'فئات الأصناف']] : []).concat([['include', 'احتواء الخلية'], ['exclude', 'عدم احتواء الخلية'], ['hide', 'حذف العمود'],
+      ['total', 'الاجمالى'], ['excel', 'تحويل الى اكسل'], ['print', 'طباعة'], ['group', 'حذف المكرر وتجميع المحتوى'], ['graph', 'رسم بيانى'], ['back', 'خروج']]);
     const pharmacy = (document.getElementById('pharmacyName') || {}).textContent || '';
     ui.openWindow((REPORTS[st.key] || st).title,
       '<div class="rg">' +
@@ -457,7 +457,7 @@
 
   function reset() {
     const g = st.grid;
-    g.rows = g.all.slice(); g.view = g.cols.slice(); g.filters = []; g.sel = null; g.sort = null; g.totals = false; g.page = 0; g.find = ''; g.grouped = false;
+    g.rows = g.all.slice(); g.view = g.cols.slice(); g.filters = []; g.sel = null; g.sort = null; g.totals = false; g.page = 0; g.find = ''; g.grouped = false; g.cats = null;
     g.baseCols = g.cols;
   }
   const raw = (row, c) => { const v = row[c.k]; return v === null || v === undefined ? '' : v; };
@@ -475,6 +475,7 @@
     const g = st.grid;
     let rows = g.base || g.all;
     g.filters.forEach((f) => { rows = rows.filter(f); });
+    if (g.cats) rows = rows.filter((r) => g.cats.has(catOf(r, g.cats.col)));
     if (g.find) {
       const q = g.find.toLowerCase();
       const hit = rows.filter((r) => g.view.some((c) => text(r, c).toLowerCase().indexOf(q) >= 0));
@@ -507,6 +508,8 @@
       return '<td>' + (i === 0 ? '<bdi>الاجمالى</bdi>' : '') + '</td>';
     }).join('') + '</tr>' : '';
     $q('#rgCount').textContent = 'Showing ' + g.rows.length + ' out of ' + (g.base || g.all).length;
+    const cn = g.cats ? Array.from(g.cats) : [];
+    $q('.rg-sub').textContent = (g.sub || '') + (cn.length ? ' · ' + g.cats.col.h + ': ' + cn.slice(0, 3).join('، ') + (cn.length > 3 ? ' و' + (cn.length - 3) + ' غيرهم' : '') : '');
     $q('.rg-pager').classList.toggle('hidden', pages < 2);
     $q('#rgPage').textContent = (g.page + 1) + ' of ' + pages;
     const td = g.sel && g.sel.r !== null ? $q('td[data-r="' + g.sel.r + '"][data-col="' + cols.findIndex((c) => c.k === g.sel.col) + '"]') : null;
@@ -535,7 +538,7 @@
     });
     g.base = Array.from(map.values()).map((o) => { sums.forEach((s) => { o[s.k] = Math.round(o[s.k] * 100) / 100; }); return o; });
     g.view = [c, C('_n', 'عدد السطور', 'q', 1)].concat(sums);
-    g.filters = []; g.sort = null; g.find = ''; g.sel = null; g.grouped = true;
+    g.filters = []; g.sort = null; g.find = ''; g.sel = null; g.grouped = true; g.cats = null;
     $q('#rgFind').value = '';
     refresh();
   }
@@ -615,6 +618,44 @@
         return cmp(x, lo) >= 0 && cmp(x, hi) <= 0;
       });
     }
+    closePop();
+    refresh();
+  }
+
+  // «فئات الأصناف» (فارما فلاي CatsSelect): «ضع علامة صح امام فئات الأصناف» + «أختيار الكل»، من الفئات اللي في النتيجة نفسها بعدد سطورها.
+  // «موافق» = النتيجة على الفئات المعلّمة بس (والإجمالي والطباعة والاكسل عليها)، والعنوان بيقول الفئات. الكل = من غير فلتر
+  const NOCAT = 'من غير تصنيف';
+  const catCol = (cols) => cols.find((x) => x.k === 'category') || cols.find((x) => x.k === 'main_category') || null;
+  const catOf = (r, c) => text(r, c) || NOCAT;
+  function openCats() {
+    const g = st.grid, c = catCol(g.view);
+    if (!c) { say(g.grouped ? 'النتيجة متجمعة على عمود تانى: «الحالة الاساسية» الأول' : 'عمود التصنيف اتحذف: «الحالة الاساسية» الأول', true); return; }
+    const n = new Map();
+    let rows = g.base || g.all;
+    g.filters.forEach((f) => { rows = rows.filter(f); });
+    rows.forEach((r) => { const k = catOf(r, c); n.set(k, (n.get(k) || 0) + 1); });
+    const keys = Array.from(n.keys()).sort((a, b) => (a === NOCAT) - (b === NOCAT) || a.localeCompare(b, 'ar', { numeric: true }));
+    const on1 = (k) => !g.cats || g.cats.col !== c || g.cats.has(k);
+    pops().innerHTML = '<div class="sa-shade"><div class="sa-pop rg-cats" data-name="rpcats" role="dialog" aria-label="فئات الأصناف" tabindex="-1">' +
+      '<div class="sa-popbar"><b>فئات الأصناف</b><button type="button" class="sa-x1" data-g="popclose" aria-label="قفل">×</button></div><div class="sa-in">' +
+      '<p class="rc-q">ضع علامة صح امام فئات الأصناف المطلوبة <small class="ag-muted">(' + ui.esc(c.h) + ')</small></p>' +
+      '<label class="rp-check rc-all"><input type="checkbox" id="rcAll"' + (keys.every(on1) ? ' checked' : '') + '><span>أختيار الكل</span></label>' +
+      '<div class="rp-picks rc-list" role="group" aria-label="الفئات">' + keys.map((k) => '<label class="rp-check"><input type="checkbox" name="rcCat" value="' + ui.esc(k) + '"' + (on1(k) ? ' checked' : '') + '>' +
+        '<span dir="auto">' + ui.esc(k) + '</span><small class="ag-muted" dir="ltr">' + n.get(k) + '</small></label>').join('') + '</div>' +
+      '<p class="sa-err ag-err rc-err" role="alert"></p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-g="catsgo">موافق <kbd dir="ltr">Enter</kbd></button><span class="it-sp"></span>' +
+      '<button type="button" class="it-btn it-soft" data-g="popclose">خروج</button></div></div></div></div>';
+    st.catCol = c;
+    const first = $q('.rg-cats input[name="rcCat"]');
+    (first || $q('.rg-cats')).focus();
+  }
+  function catsGo() {
+    const g = st.grid, box = $q('.rg-cats');
+    if (!box) return;
+    const all = [...box.querySelectorAll('input[name="rcCat"]')], on = all.filter((e) => e.checked).map((e) => e.value);
+    if (!on.length) { box.querySelector('.rc-err').textContent = 'اختار فئة واحدة على الأقل'; return; }
+    if (on.length === all.length) g.cats = null;
+    else { g.cats = new Set(on); g.cats.col = st.catCol; }
     closePop();
     refresh();
   }
@@ -747,6 +788,8 @@
     say('');
     if (a === 'reset') { g.base = null; reset(); $q('#rgFind').value = ''; refresh(); } else
     if (a === 'filter') openFilter(); else
+    if (a === 'cats') openCats(); else
+    if (a === 'catsgo') catsGo(); else
     if (a === 'include' || a === 'exclude') {
       const c = selected(true);
       if (!c) return;
@@ -947,6 +990,8 @@
       if (st.key === 'rep-charts' && (e.target.id === 'rpYear' || e.target.id === 'rpMonth' || e.target.name === 'rpMode')) chart();
       if (st.key === 'rep-charts' && e.target.id === 'rpLine') { tip(null); draw1(); }
       if (e.target.name === 'rgShape') { graphTip(null); drawGraph(); }
+      if (e.target.id === 'rcAll') $q('.rg-cats').querySelectorAll('input[name="rcCat"]').forEach((x) => { x.checked = e.target.checked; });
+      if (e.target.name === 'rcCat') { const l = [...$q('.rg-cats').querySelectorAll('input[name="rcCat"]')]; $q('#rcAll').checked = l.every((x) => x.checked); $q('.rc-err').textContent = ''; }
       if (e.target.id === 'rpSup' && e.target.value) $q('input[name="rpWho"][value="one"]').checked = true;
       if (e.target.id === 'rpCustKind') { st.customer = null; $q('#rpCust').value = ''; $q('#rpCustList').innerHTML = ''; $q('#rpCust').focus(); }   // نوع تاني: العميل يتختار من جديد
     });
@@ -978,6 +1023,7 @@
     body.addEventListener('click', over);
     body.addEventListener('keydown', (e) => {
       if (!mine() || e.key !== 'Enter' || e.ctrlKey || e.altKey) return;
+      if (e.target.closest && e.target.closest('.rg-cats') && e.target.tagName !== 'BUTTON') { e.preventDefault(); catsGo(); return; }
       if (e.target.id === 'rfVal' || e.target.id === 'rfVal2') { e.preventDefault(); if (e.target.id === 'rfVal' && val('rfOp') === 'between' && !val('rfVal2')) $q('#rfVal2').focus(); else addFilter(); return; }
       if (kind() === 'report' && st.key !== 'rep-ratio' && st.key !== 'rep-charts' && e.target.tagName !== 'BUTTON') { e.preventDefault(); show(); }
     });

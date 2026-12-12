@@ -1007,6 +1007,14 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .rp-list p { margin: 4px 0 0; font-size: 13px; }
 .rp-picks { max-height: 190px; overflow: auto; margin: 4px 0 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
 .rp-picks .rp-check { font-size: 13px; }
+/* «فئات الأصناف» في نتيجة التقرير (فارما فلاي CatsSelect): علامات صح، وعدد السطور على الطرف */
+.rg-cats { width: min(440px, 94vw); }
+.rg-cats .rc-q { margin: 0 0 8px; font-weight: 600; }
+.rg-cats .rc-all { font-weight: 600; margin-bottom: 4px; }
+.rg-cats .rc-list { max-height: min(340px, 50vh); }
+.rg-cats .rc-list .rp-check { align-items: center; }
+.rg-cats .rc-list .rp-check input { margin-top: 0; }
+.rg-cats .rc-list .rp-check small { display: inline; margin-inline-start: auto; }
 /* «طباعة محتويات المخزون»: الورقة بس، صنفين في السطر */
 .rp-sheet { display: none; }
 body.cd-printing .rp-sheet.cd-print { display: block; direction: ltr; font-size: 11px; color: #000; }
