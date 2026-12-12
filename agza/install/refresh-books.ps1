@@ -128,6 +128,7 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
   $cashJson = "$(Invoke-Sql $Next "select ph.import_cash_history(least(now(), timestamp '$dataAt' + interval '1 hour'))")"
   $cash = $cashJson | ConvertFrom-Json
   $law = "$(Invoke-Sql $Next "select ph.import_cost_points()")" | ConvertFrom-Json
+  $links = "$(Invoke-Sql $Next "select ph.import_return_links()")" | ConvertFrom-Json
   $rules = "$(Invoke-Sql $Next "select ph.import_sale_rules()")" | ConvertFrom-Json
   $cards = "$(Invoke-Sql $Next "select ph.import_card_extras()")" | ConvertFrom-Json
   $cdisc = "$(Invoke-Sql $Next "select ph.import_customer_discounts()")" | ConvertFrom-Json
@@ -162,6 +163,7 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   # فتواريخ الصلاحية اللي رصيدها سالب من بيع آخر يوم بتتظبط هنا بنفس قاعدته (بعد المطابقة، وإجمالي الصنف مابيتغيرش)
   $neg = "$(Invoke-Sql $Next "select ph.fix_negative_expiry_run(null, least(now(), timestamp '$dataAt' + interval '1 hour'), 'pharmafly')")" | ConvertFrom-Json
   Log ('النقل خلص (الخزن: {0} خزنة، {1} حركة، {2} مصروف؛ قانون التكلفة: {3} من {4} سطر بيع ليهم شرا قبلهم؛ قواعد البيع: {5} صنف سعره متغيّر، {6} محتوى كارت، البيع بالسالب {7})' -f $cash.accounts, $cash.moves, $cash.expenses, $law.with_law_cost, $law.lines, $rules.variable_price, $rules.contents, $rules.allow_negative_stock)
+  Log ('المرتجع للمورد: {0} من {1} مرتجع مربوط بفاتورة الشرا بتاعته (علامة فارما فلاي على السطر)' -f $links.linked, $links.returns)
   Log ('الكروت: {0} مورد و{1} عميل متشالين، {2} صنف ليه مورد، {3} مستند مورد مسدد' -f $cards.suppliers_off, $cards.customers_off, $cards.items_with_supplier, $cards.settled_docs)
   Log ('خصم العملاء: {0} عميل على كارته «نسبة الخصم الممنوحة للعميل» ({1} نسبة غلط اتسابت)' -f $cdisc.with_discount, $cdisc.skipped)
   Log ('العملاء النقدي: {0} كارت ({1} شغال)، {2} عميل ليه مدينة' -f $ccash.cash, $ccash.cash_active, $ccash.with_city)

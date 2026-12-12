@@ -115,6 +115,8 @@ update stage.purchases set vat_total = 119 where doc_key = 'P4';
 update stage.purchases set one_pct = true, one_pct_value = 21 where doc_key = 'P3';
 -- «رقم التشغيلة» و«رقم المنشأة» و«خصم اضافى» / «تكاليف اضافية» (ph.import_purchase_extras): سطر P4، وفاتورة P3، ورقم منشأة فاضي (بيتساب)
 update stage.purchase_lines set patch_no = ' LOT-7 ' where doc_key = 'P4' and line_no = 1;
+-- «Returned» على سطر الشرا (ph.import_return_links): المرتجع PR1 رجّع من سطر P2 الأول
+update stage.purchase_lines set returned_legacy = '503' where doc_key = 'P2' and line_no = 1;
 update stage.purchases set ref2 = ' REF-3 ', extra_discount = 4, extra_charge = 1.5 where doc_key = 'P3';
 update stage.purchases set ref2 = '  ' where doc_key = 'P1';
 update stage.purchases set invoice_type = 1 where doc_key = 'P4';   -- «نوع الفاتورة»: بحساب سعر التكلفة لكل صنف
