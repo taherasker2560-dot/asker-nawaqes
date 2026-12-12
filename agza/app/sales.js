@@ -482,7 +482,9 @@
     const p = popup('search', 'بحث عن صنف',
       '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#saQ', 'قول اسم الصنف') +
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
-      '<button type="button" class="it-btn it-soft sa-byp" aria-pressed="false" dir="ltr">By price [F4]</button></div>' +
+      '<button type="button" class="it-btn it-soft sa-byp" aria-pressed="false" dir="ltr">By price [F4]</button>' +
+      // شاشة «الأصناف» كلها (بحثها بالمورد والفئة والسعر [F2])، و«اختيار» فيها بيرجّع الصنف للسطر (فارما فلاي Items cmdSelect)
+      '<button type="button" class="it-btn it-soft sa-itwin">شاشة الأصناف [F6]</button></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>المورد</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       // سطر الحالة وزرارين «اختيار» و«خروج» زي «نتيجة البحث عن صنف» في فارما فلاي (frmItemsResults)، والبحث نفسه بيتملي وانت بتكتب
       '<p class="sa-stat" role="status"></p>' +
@@ -531,12 +533,19 @@
     };
     midB.onclick = toggle;
     bypB.onclick = togglePrice;
+    const toItems = () => {
+      window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: byPrice ? '' : input.value.trim(), take: (r) => addCode(String(r.id)) };
+      close(p);
+      if (!ui.go || !ui.go('items')) { window.AgzaItemsPick = null; flash('شاشة «الأصناف» مش متاحة ليك', true); }
+    };
+    p.q('.sa-itwin').onclick = toItems;
     p.q('[data-pick]').onclick = () => { if (list[at]) take(at); else { count.textContent = input.value.trim() ? 'مفيش صنف تختاره' : 'اكتب اسم الصنف الأول'; input.focus(); } };
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
       if (c === 'F3') { toggle(); return true; }
       if (c === 'F4') { togglePrice(); return true; }
+      if (c === 'F6') { toItems(); return true; }
       if (c !== 'Enter') return false;
       const q = ascii(input.value).trim();
       if (!byPrice && /^\d+$/.test(q)) { close(p); addCode(q); return true; }          // كود أو باركود اتكتب في البحث (بالسعر: الرقم سعر)

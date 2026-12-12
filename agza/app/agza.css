@@ -141,6 +141,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-grid td small { display: block; color: var(--muted); font-size: 12px; }
 .it-grid td em { margin-inline-start: 8px; font-style: normal; font-size: 12px; color: var(--bad); }
 .it-grid td:first-child, .it-grid td:nth-child(3), .it-grid td:nth-child(4) { white-space: nowrap; }
+/* سطر الحالة تحت جدول الأصناف (فارما فلاي lblStatus) */
+.it-stat { min-height: 1.3em; margin: 6px 2px 0; font-size: 13px; color: var(--ink, #1d2b36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .it-msg { min-height: 1.3em; margin: 8px 2px 0; font-size: 14px; color: var(--muted); }
 .it-msg.ag-err { color: var(--bad); }
 .it-bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
