@@ -2273,11 +2273,12 @@
     menuPopup('opts', ret ? 'خيارات المرتجعات' : 'خيارات المبيعات', [
       ['تسليم خزينة النقدية', 'Ctrl+D', handover, ['Digit1', 'Numpad1']],
       [ret ? 'تذاكر مرتجعات محفوظة' : 'تذاكر مبيعات محفوظة', '2', openHeld, ['Digit2', 'Numpad2']],
-      ['فتح خزينة النقدية (محتاج درج متوصل بالجهاز)', '', null],
+      ['فتح خزينة النقدية', 'O', openDrawerNow, ['KeyO']],
       [ret ? 'الرجوع للمرتجعات' : 'الرجوع للمبيعات', 'Esc', () => {}, ['Digit3', 'Numpad3']],
       ['طباعة آخر عملية بيع', '4', printLast, ['Digit4', 'Numpad4']],
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
+      ['تحضير الأصناف بالرف', 'P', openPrepare, ['KeyP']],
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       ['بحث عن مستند', '9', openFind, ['Digit9', 'Numpad9']],
@@ -2291,6 +2292,43 @@
       many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
       ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX']], ['انهاء', '', openEnd]
     ].filter(Boolean));
+  }
+
+  // «فتح خزينة النقدية» (خيارات المبيعات زي فارما فلاي): الدرج من غير بيعة، بإعداد الجهاز ده («اعدادات فلاى ← خيارات الطباعة»)
+  function openDrawerNow() {
+    const D = window.AgzaDrawer;
+    if (!D || !D.conf().on) { flash('درج النقدية مقفول على الجهاز ده: افتحه من «اعدادات فلاى ← خيارات الطباعة ← درج النقدية»', true); return; }
+    flash('بيفتح الدرج…');
+    D.open().then((d) => flash(d.ok ? 'اتفتح درج النقدية' : d.error, !d.ok));
+  }
+  // «تحضير الأصناف بالرف» (فارما فلاي Order [Prepare] مع أدراج RackMisr): أصناف الفاتورة مترتبة بالرف والدرج من كارت الصنف، عشان اللي
+  // بيحضّر الطلب يلف الرفوف مرة واحدة، وبتتطبع على ورقة الإيصال. اللي مالوش رف في الآخر. (جهاز الأدراج نفسه بروتوكوله مش معروف: الورقة بتعمل شغله)
+  async function openPrepare() {
+    const b = bill();
+    if (!b.lines.length) { flash('مفيش أصناف في الفاتورة', true); return; }
+    const ids = Array.from(new Set(b.lines.map((l) => Number(l.id)).filter((x) => x > 0))), at = {};
+    try {
+      const rows = ids.length ? await ui.call('/items?select=id,rack,drawer&id=in.(' + ids.join(',') + ')') : [];
+      (rows || []).forEach((r) => { at[r.id] = r; });
+    } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    const qty = (l) => [l.packs ? l.packs + ' علبة' : '', l.units ? l.units + ' ' + (l.unit || 'وحدة') : ''].filter(Boolean).join(' و') || '0';
+    const list = b.lines.map((l, i) => ({ i, name: l.name, qty: qty(l), rack: at[l.id] ? at[l.id].rack : null, drawer: at[l.id] ? at[l.id].drawer : null }))
+      .sort((x, y) => (x.rack == null) - (y.rack == null) || (x.rack || 0) - (y.rack || 0) || (x.drawer || 0) - (y.drawer || 0) || x.i - y.i);
+    const none = list.filter((x) => x.rack == null).length;
+    const cell = (v) => (v == null ? '<span class="ag-muted">—</span>' : esc(v));
+    const p = popup('prep', 'تحضير الأصناف بالرف', '<div class="sa-list sa-prep"><table><thead><tr><th>الرف</th><th>الدرج</th><th>اسم الصنف</th><th>الكمية</th></tr></thead><tbody>' +
+      list.map((x) => '<tr><td dir="ltr">' + cell(x.rack) + '</td><td dir="ltr">' + cell(x.drawer) + '</td><td class="sa-name"><span dir="auto">' + esc(x.name) + '</span></td><td>' + esc(x.qty) + '</td></tr>').join('') +
+      '</tbody></table></div><div class="sa-foot"><span>' + (none ? (none === 1 ? 'صنف واحد مالوش رف' : none + ' أصناف مالهاش رف') + ': في الآخر · الرف والدرج من كارت الصنف' : 'مترتبة بالرف وبعده الدرج') + '</span></div>' +
+      '<div class="sa-acts"><button type="button" class="it-btn sa-ok" data-pprint>طباعة (Enter)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const print = () => receiptInfo(false).then((info) => {
+      if (!window.AgzaReceipt) return;
+      window.AgzaReceipt.printPrep({ no: 'فاتورة ' + (book().bills.indexOf(b) + 1), at: new Date().toISOString(), by: (ui.session && ui.session.name) || '', rows: list }, info || {}, home);
+      close(p);
+    });
+    p.q('[data-pprint]').onclick = print;
+    p.key = (c) => (c === 'Enter' ? (print(), true) : false);
+    p.w.setAttribute('tabindex', '-1');
+    p.w.focus();
   }
 
   // ------------------------------------------------------------------ «تبادل اصناف» (فارما فلاي frmPosExchange، K)

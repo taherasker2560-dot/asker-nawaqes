@@ -157,6 +157,21 @@
       '</title><style>' + CARD_CSS + '</style></head><body>' + list.map((c) => cardHtml(c, info || {})).join('') + '</body></html>';
   }
   function printCards(list, info, back) { printHtml(cardsHtml(list || [], info || {}), back); }
+  // «تحضير الأصناف بالرف» (فارما فلاي Order [Prepare]): ورقة على عرض الإيصال، الأصناف مترتبة بالرف والدرج عشان اللي بيحضّر يلف الرفوف مرة
+  // p = { no, at, by, rows: [{ rack, drawer, name, qty }] }
+  function prepHtml(p, info) {
+    const top1 = (Array.isArray(info.lines) && info.lines[0]) || info.pharmacy_name || '';
+    const cell = (v) => (v == null || v === '' ? '—' : esc(v));
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تحضير الأصناف</title><style>' + CSS +
+      '.prep{width:100%;border-collapse:collapse;margin-top:4px}.prep th,.prep td{border-bottom:1px dashed #000;padding:3px 2px;font-size:12px;text-align:right;vertical-align:top}' +
+      '.prep th{border-bottom:1px solid #000;white-space:nowrap}.prep .n{text-align:center;font-weight:700;white-space:nowrap;direction:ltr}.prep .q{white-space:nowrap}</style></head><body>' +
+      '<section class="rc">' + (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + '<p class="kind">تحضير الأصناف بالرف</p>' +
+      '<p class="id" dir="ltr"><span>' + esc(p.no || '') + '</span><span>Time: ' + esc(when(p.at)) + '</span></p>' +
+      '<table class="prep"><thead><tr><th>الرف</th><th>الدرج</th><th>اسم الصنف</th><th>الكمية</th></tr></thead><tbody>' +
+      (p.rows || []).map((r) => '<tr><td class="n">' + cell(r.rack) + '</td><td class="n">' + cell(r.drawer) + '</td><td dir="auto">' + esc(r.name || '') + '</td><td class="q">' + esc(r.qty || '') + '</td></tr>').join('') +
+      '</tbody></table>' + (p.by ? '<p class="l4">' + esc(p.by) + '</p>' : '') + '</section></body></html>';
+  }
+  function printPrep(p, info, back) { printHtml(prepHtml(p || {}, info || {}), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
   function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
   function printHtml(h, back) {
@@ -175,5 +190,5 @@
       if (back) back();
     }, 60);
   }
-  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards };
+  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
 })();
