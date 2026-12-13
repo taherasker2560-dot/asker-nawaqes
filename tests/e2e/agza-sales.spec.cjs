@@ -315,7 +315,9 @@ function fakeBooks(){
     assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
     assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
     assert.equal(await page.textContent('.sa-vat output'),'0.00');
-    assert.equal(await page.$eval('.ag-win > .ag-win-bar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)');
+    // «ملكي» (الأساسي من 12-13): اللون في شريطة العنوان المتعلّقة (تدرّج)، مش في الراس كله
+    const paint=e=>[e,e.querySelector('b')].filter(Boolean).map(x=>{const s=getComputedStyle(x);return s.backgroundColor+' '+s.backgroundImage}).join(' ');
+    assert.match(await page.$eval('.ag-win > .ag-win-bar',paint),/rgb\(33, 123, 171\)/);
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
     // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وتحتها كل مفاتيح الشاشة، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
@@ -324,7 +326,7 @@ function fakeBooks(){
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
-    assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',b=>getComputedStyle(b).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق');
+    assert.match(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',paint),/rgb\(33, 123, 171\)/,'الشباك الصغير اللي فوق راسه أزرق');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
     await page.keyboard.press('F2');await pop('disc');

@@ -8,14 +8,21 @@
 // «تصميم البرنامج» و«الوان النوافذ» و«لمسة اللون» (طلبه 2026-12-13: «اعمل لي التصميمات الاربعه وتشكيله الوان محترمه كده، وتخليهم في
 //   الاعدادات ان انا اقدر اغيرهم»): أربع تصميمات (looks.css) وتشكيلة ألوان من ألوان السيستم، أو لون من اختياره. اللون بيتغمّق
 //   لوحده لحد ما الكتابة البيضا عليه تتقري (4.5:1). «الوان النوافذ» القديمة (أزرق أجزا / بتباين عالي) بقت «وضوح الكتابة».
+//   وبعدها نفس اليوم: «ملكي» (ترتيب فارما فلاي بتشطيب فخم) بقى تصميم خامس وهو الأساسي في كل الشاشات («عاوزة استايل عام فى كل
+//   شاشات البرنامج»)، والبرتقالي الهادي والفاقع اتزادوا على الألوان.
 (function () {
   'use strict';
   const KEY = 'agza.device.look';
   const SKINS = [['blue', 'عادي'], ['contrast', 'تباين عالي']];
-  const DESIGNS = [['classic', 'كلاسيك فخم'], ['side', 'شريط جانبي'], ['pos', 'كاشير عصري'], ['ribbon', 'شريط أوامر']];
+  // «ملكي» (طلبه 2026-12-13: «عاوز الاستايل الاخير ده … استايل عام فى كل شاشات البرنامج»): ترتيب فارما فلاي بتشطيب فخم، وهو الأساسي
+  const DESIGNS = [['royal', 'ملكي'], ['classic', 'كلاسيك فخم'], ['side', 'شريط جانبي'], ['pos', 'كاشير عصري'], ['ribbon', 'شريط أوامر']];
+  // اللون التالت (لو موجود) = الغامق بتاعه: البرتقالي لو اتغمّق بالأسود بيبقى بني، فغامقه أحمر برتقاني
   const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
     ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
-    ['charcoal', 'فحمي', '#263238'], ['own', 'لون من اختيارك', '']];
+    ['charcoal', 'فحمي', '#263238'], ['orangesoft', 'برتقالي هادي', '#c0622b', '#8a2e12'], ['orange', 'برتقالي فاقع', '#e65100', '#a12a00'],
+    ['own', 'لون من اختيارك', '']];
+  // نسخة الشكل: 2 = «ملكي» بقى الأساسي، فأي جهاز كان محفوظ عليه تصميم قبل كده بيفتح على «ملكي» مرة واحدة، وبعدها اختياره بيتحفظ
+  const LOOK_V = 2;
   const TOUCHES = [['gold', 'دهبي', '#c5a253'], ['silver', 'فضي', '#aeb6bf'], ['same', 'نفس اللون', '']];
   const HEX = /^#[0-9a-f]{6}$/i;
   // الكتابة البيضا على اللون لازم تتقري: بنغمّقه (نفس الدرجة) لحد 4.5:1
@@ -51,7 +58,7 @@
       opacity: OPACITY.indexOf(Number(c.opacity)) >= 0 ? Number(c.opacity) : 0,
       multi: c.multi !== false,
       tips: c.tips !== false,
-      design: DESIGNS.some((d) => d[0] === c.design) ? c.design : 'classic',
+      design: Number(c.v) >= LOOK_V && DESIGNS.some((d) => d[0] === c.design) ? c.design : 'royal',
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
       touch: TOUCHES.some((t) => t[0] === c.touch) ? c.touch : 'gold'
@@ -66,6 +73,9 @@
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
+    const dp = k.color !== 'own' && (COLORS.find((x) => x[0] === k.color) || [])[3];
+    if (dp) { r.style.setProperty('--deep', dp); r.style.setProperty('--deeper', 'color-mix(in srgb, ' + dp + ' 78%, #0b0f14)'); }
+    else { r.style.removeProperty('--deep'); r.style.removeProperty('--deeper'); }
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', main);
     window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, main } }));
@@ -86,7 +96,7 @@
   function save(c) {
     const k = Object.assign(conf(), c || {});
     try {
-      localStorage.setItem(KEY, JSON.stringify({ skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
+      localStorage.setItem(KEY, JSON.stringify({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
         design: k.design, color: k.color, own: k.own, touch: k.touch }));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
