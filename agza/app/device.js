@@ -5,10 +5,40 @@
 //   «بالامكان فتح اكثر من نسخة من البرنامج»: لو مقفولة، الشباك التاني بيقول إن أجزا مفتوح وتختار تشتغل فين (عمر ما يبقى فيه شباكين
 //                                          شغالين: فاتورة مفتوحة هنا وهناك)
 //   «اظهار اعلانات فلاى» (chkAdEnabled)  : عندنا «نصايح أجزا» بدل الإعلانات: سطر في الشاشة الرئيسية بمفتاح أو ميزة، بيتغير لوحده
+// «تصميم البرنامج» و«الوان النوافذ» و«لمسة اللون» (طلبه 2026-12-13: «اعمل لي التصميمات الاربعه وتشكيله الوان محترمه كده، وتخليهم في
+//   الاعدادات ان انا اقدر اغيرهم»): أربع تصميمات (looks.css) وتشكيلة ألوان من ألوان السيستم، أو لون من اختياره. اللون بيتغمّق
+//   لوحده لحد ما الكتابة البيضا عليه تتقري (4.5:1). «الوان النوافذ» القديمة (أزرق أجزا / بتباين عالي) بقت «وضوح الكتابة».
 (function () {
   'use strict';
   const KEY = 'agza.device.look';
-  const SKINS = [['blue', 'أزرق أجزا'], ['contrast', 'أزرق بتباين عالي']];
+  const SKINS = [['blue', 'عادي'], ['contrast', 'تباين عالي']];
+  const DESIGNS = [['classic', 'كلاسيك فخم'], ['side', 'شريط جانبي'], ['pos', 'كاشير عصري'], ['ribbon', 'شريط أوامر']];
+  const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
+    ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
+    ['charcoal', 'فحمي', '#263238'], ['own', 'لون من اختيارك', '']];
+  const TOUCHES = [['gold', 'دهبي', '#c5a253'], ['silver', 'فضي', '#aeb6bf'], ['same', 'نفس اللون', '']];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  // الكتابة البيضا على اللون لازم تتقري: بنغمّقه (نفس الدرجة) لحد 4.5:1
+  function lum(hex) {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function readable(hex) {
+    let h = String(hex || '').toLowerCase();
+    if (!HEX.test(h)) return '#217bab';
+    for (let i = 0; i < 40 && 1.05 / (lum(h) + 0.05) < 4.5; i++) {
+      h = '#' + [1, 3, 5].map((j) => Math.max(0, Math.round(parseInt(h.slice(j, j + 2), 16) * 0.92)).toString(16).padStart(2, '0')).join('');
+    }
+    return h;
+  }
+  function mainOf(c) {
+    if (c.color === 'own') return readable(c.own);
+    return (COLORS.find((x) => x[0] === c.color) || COLORS[0])[2];
+  }
+  function touchOf(c, main) {
+    const t = TOUCHES.find((x) => x[0] === c.touch) || TOUCHES[0];
+    return t[2] || 'color-mix(in srgb, ' + main + ' 55%, #fff)';
+  }
   const OPACITY = [0, 10, 20, 30, 40];
   const BASE = 'http://127.0.0.1:8092/drawer/';
   const NOAPP = 'شفافية النوافذ محتاجة برنامج أجزا الصغير على الجهاز ده (بيقوم لوحده مع أجزا في خلال دقيقتين)';
@@ -20,10 +50,30 @@
       skin: SKINS.some((s) => s[0] === c.skin) ? c.skin : 'blue',
       opacity: OPACITY.indexOf(Number(c.opacity)) >= 0 ? Number(c.opacity) : 0,
       multi: c.multi !== false,
-      tips: c.tips !== false
+      tips: c.tips !== false,
+      design: DESIGNS.some((d) => d[0] === c.design) ? c.design : 'classic',
+      color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
+      own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
+      touch: TOUCHES.some((t) => t[0] === c.touch) ? c.touch : 'gold'
     };
   }
-  function applySkin() { document.documentElement.classList.toggle('ag-contrast', conf().skin === 'contrast'); }
+  // الشكل على الصفحة: التصميم (class على <html>) واللون ولمسته (--accent و--gold) ولون شريط الموبايل. preview = تجربة من غير حفظ
+  let previewing = false;
+  function applyLook(c) {
+    const k = Object.assign(conf(), c || {}), r = document.documentElement, main = mainOf(k);
+    previewing = !!c;
+    DESIGNS.forEach((d) => r.classList.toggle('ag-d-' + d[0], d[0] === k.design));
+    r.classList.toggle('ag-contrast', k.skin === 'contrast');
+    r.style.setProperty('--accent', main);
+    r.style.setProperty('--gold', touchOf(k, main));
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', main);
+    window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, main } }));
+    return k;
+  }
+  function applySkin() { applyLook(); }
+  // الإعدادات اتقفلت من غير حفظ: يرجع الشكل المحفوظ
+  function restore() { if (previewing) applyLook(); }
   // الشفافية: من غير شفافية ومحدش غيّرها = مفيش حاجة تتبعت (الشباك الجديد مش شفاف أصلًا)
   function applyOpacity(force) {
     const op = conf().opacity;
@@ -34,7 +84,11 @@
       .catch(() => ({ ok: false, error: NOAPP }));
   }
   function save(c) {
-    try { localStorage.setItem(KEY, JSON.stringify({ skin: c.skin, opacity: Number(c.opacity) || 0, multi: c.multi !== false, tips: c.tips !== false })); } catch (e) { /* مفيش تخزين */ }
+    const k = Object.assign(conf(), c || {});
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
+        design: k.design, color: k.color, own: k.own, touch: k.touch }));
+    } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();
   }
@@ -128,5 +182,5 @@
   const tip = document.getElementById('agTip');
   if (tip) tip.addEventListener('click', () => { tipAt += 1; drawTip(); });
   applyOpacity(false);
-  window.AgzaDevice = { KEY, SKINS, OPACITY, TIPS, conf, save, applyOpacity, drawTip };
+  window.AgzaDevice = { KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
 })();
