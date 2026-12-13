@@ -164,7 +164,8 @@
       '.lb{position:absolute;width:' + d.label_w + 'cm;height:' + d.label_h + 'cm;overflow:hidden}.el{position:absolute;white-space:nowrap;line-height:1}</style></head><body>' +
       pages.map((p) => '<div class="pg">' + p.join('') + '</div>').join('') + '</body></html>';
   }
-  function printSheet(html) {
+  // before(doc): قبل الطباعة على الورقة نفسها (ملصق الاستخدام بيصغّر الخط لحد ما الكلام ييجي في مكانه)
+  function printSheet(html, before) {
     const old = document.querySelector('iframe.ag-labels');
     if (old) old.remove();
     const f = document.createElement('iframe');
@@ -174,7 +175,59 @@
     document.body.appendChild(f);
     const doc = f.contentDocument;
     doc.open(); doc.write(html); doc.close();
-    setTimeout(() => { try { f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت */ } }, 60);
+    setTimeout(() => { try { if (before) before(doc); f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت */ } }, 60);
+  }
+
+  // ------------------------------------------------------------------ ملصق «استخدام الأدوية» (من فاتورة البيع، Ctrl+L، طلبه 2026-12-14)
+  // ملصق لكل صنف = صفحة من ورق الباركود بالتصميم اللي اتختار على الجهاز ده (أو الافتراضى). الصفحة اللي فيها لاصقتين (zebra2 = اتنين
+  // فوق بعض، أو جنب بعض): الأولانية اسم الصيدلية واسم الصنف، والتانية الاستخدام بخط كبير. لاصقة واحدة في الصفحة: الاسمين فوق والاستخدام
+  // تحتهم. الخط بيبدأ كبير ويصغر لوحده لحد ما الكلام ييجي جوه اللاصقة (fitUsage). list: [{name, text}]
+  const PT = 28.3465;   // نقطة في السنتي
+  function usageBoxes(d) {
+    const L = Number(d.left_margin) || 0, T = Number(d.top_margin) || 0, W = Number(d.label_w), H = Number(d.label_h);
+    if (d.cols * d.rows >= 2) {
+      const second = d.cols >= 2 ? { x: L + W + (Number(d.h_gap) || 0), y: T } : { x: L, y: T + H + (Number(d.v_gap) || 0) };
+      return [{ x: L, y: T, w: W, h: H }, { x: second.x, y: second.y, w: W, h: H }];
+    }
+    const top = Math.min(H * 0.42, 1.1);
+    return [{ x: L, y: T, w: W, h: top }, { x: L, y: T + top, w: W, h: H - top }];
+  }
+  function usageSheet(d, list, pharmacy) {
+    const b = usageBoxes(d), box = (r, inner) => '<div class="st" style="left:' + r.x.toFixed(3) + 'cm;top:' + r.y.toFixed(3) + 'cm;width:' + r.w.toFixed(3) + 'cm;height:' + r.h.toFixed(3) + 'cm">' + inner + '</div>';
+    const head = Math.max(6, Math.min(10, b[0].h * PT / 3.2)), use = Math.max(7, Math.min(20, b[1].h * PT / 2.35));
+    const pages = list.map((l) => '<div class="pg">' +
+      box(b[0], (pharmacy ? '<div class="ph fit" data-max="' + head.toFixed(1) + '">' + esc(pharmacy) + '</div>' : '') +
+        '<div class="nm fit" dir="ltr" data-max="' + (head * 0.85).toFixed(1) + '">' + esc(l.name) + '</div>') +
+      box(b[1], '<div class="us fit" dir="rtl" data-max="' + use.toFixed(1) + '">' + esc(l.text) + '</div>') + '</div>');
+    return '<!doctype html><html dir="rtl"><head><meta charset="utf-8"><title>استخدام الأدوية</title><style>@page{size:' + d.page_w + 'cm ' + d.page_h + 'cm;margin:0}' +
+      '*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Arial,Tahoma,sans-serif;color:#000}' +
+      '.pg{position:relative;width:' + d.page_w + 'cm;height:' + d.page_h + 'cm;overflow:hidden;page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}' +
+      '.st{position:absolute;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0.04cm 0.12cm}' +
+      '.fit{width:100%;font-weight:700;overflow:hidden}.ph,.nm{white-space:nowrap;line-height:1.15}.nm{border-top:0.03cm solid #000;margin-top:0.03cm;padding-top:0.02cm}' +
+      '.us{line-height:1.15;overflow-wrap:anywhere}</style></head><body>' + pages.join('') + '</body></html>';
+  }
+  // الخط من data-max ونازل نص نقطة لحد ما الكلام ييجي جوه اللاصقة (بالعرض وبالطول)، ومايقلّش عن 5 نقط
+  function fitUsage(doc) {
+    doc.querySelectorAll('.fit').forEach((el) => {
+      const st = el.closest('.st');
+      let s = Number(el.getAttribute('data-max')) || 10;
+      // الخانة نفسها بتنكمش على قد اللاصقة وبتخبي الزيادة: الزيادة بتتقاس فيها هي واللاصقة الاتنين
+      const over = () => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 0.5 || st.scrollHeight > st.clientHeight + 0.5;
+      el.style.fontSize = s + 'pt';
+      while (s > 5 && over()) { s -= 0.5; el.style.fontSize = s + 'pt'; }
+    });
+  }
+  // then(msg, bad)
+  function usage(ui, list, then) {
+    rpc(ui, 'labels_data').then((d) => {
+      const ds = (d && d.designs) || [];
+      let keep = null;
+      try { keep = Number(localStorage.getItem(LS)) || null; } catch (e) { keep = null; }
+      const des = ds.filter((x) => x.id === keep)[0] || ds.filter((x) => x.default)[0] || ds[0];
+      if (!des) { if (then) then('لا توجد بيانات لتعريف اللواصق: اعمل تصميم من «ملفات ← تصميم لواصق»', true); return; }
+      printSheet(usageSheet(des, list, d.pharmacy), fitUsage);
+      if (then) then('اتبعت ' + list.length + (list.length === 1 ? ' ملصق استخدام' : ' ملصقات استخدام') + ' لطابعة الباركود');
+    }).catch((e) => { if (then) then(e.message, true); });
   }
 
   // ------------------------------------------------------------------ الشبابيك
@@ -466,5 +519,5 @@
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, print: printSheet, isOpen: () => !!S || pops.length > 0 };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, usage, print: printSheet, isOpen: () => !!S || pops.length > 0 };
 })();
