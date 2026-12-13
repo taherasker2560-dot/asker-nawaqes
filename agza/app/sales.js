@@ -1,7 +1,8 @@
 /* أجزا، المرحلة 3 (2026-12-07): «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R): نسخة من شاشة فارما فلاي على دفتر أجزا.
    الجدول بأعمدة فارما فلاي، والكتابة في خانة «الكود» على طول: كود أو باركود + Enter ينزّل الصنف، واسم + Enter يفتح «بحث عن صنف».
    المفاتيح بمكانها على الكيبورد (فالعربي شغال): + الكمية والأجزاء، − حذف صنف، * أصناف سريعة البيع، / مبيعات غير مكودة، F2 خصم،
-   C نقدي، R آجل، S حفظ، M مذكرة، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة.
+   C نقدي، R آجل، S حفظ، M مذكرة، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة،
+   Ctrl+L «استخدام الأدوية» (لمستنا: ملصق الاستخدام على طابعة الباركود، openUsage).
    الصنف اللي ليه أكتر من صلاحية عليها رصيد: بيسأل «اختار الصلاحية» (Esc = الأقرب). «سعر متغيّر» و«أصناف متنوعة»: بيسأل عن السعر.
    الحفظ: ph.post_sale / ph.post_sale_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). القيمة على الشاشة
    بنفس حساب الدفتر (ph.line_value) بالقروش. الفواتير المفتوحة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي. */
@@ -2279,6 +2280,7 @@
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
       ['تحضير الأصناف بالرف', 'P', openPrepare, ['KeyP']],
+      !ret && ['استخدام الأدوية (ملصق على طابعة الباركود)', 'Ctrl+L', openUsage, ['KeyL']],
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       ['بحث عن مستند', '9', openFind, ['Digit9', 'Numpad9']],
@@ -2855,6 +2857,142 @@
     if (!lines.length) { flash('مفيش أصناف في الفاتورة تتبعت لحقيبة اللواصق', true); return; }
     L.afterSave(ui, { question: 'ارسال الاصناف الي حقيبة اللواصق؟؟', src: ret ? 'مرتجعات' : 'مبيعات', lines }, () => { if (isMine()) home(); });
   }
+  // ------------------------------------------------------------------ «استخدام الأدوية» (Ctrl+L، لمستنا، طلبه 2026-12-14)
+  // أسامي أصناف الفاتورة، وجنب كل صنف خانة يتكتب فيها استخدامه. المؤشر على أول صنف، وEnter ينزل على اللي بعده (وبعد الأخير على «طباعة»).
+  // تحت الخانة اقتراحات الصنف ده: الجمل اللي اتطبعت له قبل كده، الأكتر الأول (ph.usage_list)؛ الأسهم تختار وEnter ياخدها، أو يكتب براحته
+  // (الكتابة بتفلتر الاقتراحات). Delete على اقتراح متعلّم = يتشال (ph.usage_drop: المالك والمدير والصيدلي). Ctrl+P = ملصق لكل صنف خانته
+  // مليانة، بعدد «ملصقات»، على طابعة الباركود (AgzaLabels.usage)، واللي اتطبع بيتحفظ (ph.usage_save). المكتوب بيفضل مع الفاتورة (b.use)
+  // لو الشباك اتقفل. الفاتورة فاضية: أصناف آخر بيعة اتحفظت على الجهاز ده (البيعة اتحفظت والعميل لسه واقف).
+  let lastUse = { no: null, use: {} };
+  function openUsage() {
+    if (kind !== 'sale') { flash('استخدام الأدوية من شاشة البيع (Ctrl+S)', true); return; }
+    const b = bill();
+    let src = b.lines.filter((l) => !l.noStock && Number(l.id) > 0), from = 'الفاتورة اللي مفتوحة', store = null;
+    if (src.length) { b.use = b.use || {}; store = b.use; }
+    else {
+      let rc = null;
+      try { rc = JSON.parse(localStorage.getItem(lastKey()) || 'null'); } catch (e) { rc = null; }
+      src = rc && rc.kind === 'sale' && Array.isArray(rc.lines) ? rc.lines.filter((l) => Number(l.id) > 0) : [];
+      if (!src.length) { flash('مفيش أصناف في الفاتورة: ضيف الأصناف الأول', true); return; }
+      if (lastUse.no !== rc.no) lastUse = { no: rc.no, use: {} };
+      store = lastUse.use;
+      from = 'آخر بيعة اتحفظت' + (rc.no ? ' (فاتورة ' + rc.no + ')' : '');
+    }
+    const seen = new Set(), rows = [];
+    src.forEach((l) => { const id = Number(l.id); if (!seen.has(id)) { seen.add(id); rows.push({ id, name: l.name, ar: l.ar && l.ar !== l.name ? l.ar : '' }); } });
+    const p = popup('usage', 'استخدام الأدوية', '<p class="sa-usrc">' + esc(from) + ' · ' + rows.length + (rows.length === 1 ? ' صنف' : rows.length <= 10 ? ' أصناف' : ' صنف') + '</p>' +
+      '<div class="sa-list sa-use"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>الاستخدام</th><th>ملصقات</th></tr></thead><tbody>' +
+      rows.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td class="sa-name"><span dir="auto">' + esc(r.name) + '</span>' + (r.ar ? '<small dir="auto">' + esc(r.ar) + '</small>' : '') + '</td>' +
+        '<td class="sa-ucell"><input class="sa-uin" type="text" dir="rtl" maxlength="160" autocomplete="off" spellcheck="false" aria-label="استخدام ' + esc(r.name) + '" value="' + esc(store[r.id] || '') + '"></td>' +
+        '<td class="sa-ucnt"><input class="sa-un" type="text" inputmode="numeric" dir="ltr" maxlength="2" aria-label="عدد ملصقات ' + esc(r.name) + '" value="' + esc(store['n' + r.id] == null ? 1 : store['n' + r.id]) + '"></td></tr>').join('') +
+      '</tbody></table></div><div class="sa-usug" role="listbox" aria-label="اقتراحات الصنف" hidden></div>' +
+      '<div class="sa-foot"><span><kbd dir="ltr">Enter</kbd> اللي بعده · <kbd dir="ltr">↓ ↑</kbd> تختار من الاقتراحات · <kbd dir="ltr">Ctrl+P</kbd> طباعة · <kbd dir="ltr">Delete</kbd> على الاقتراح يشيله · الخانة الفاضية مالهاش ملصق</span></div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-uprint>طباعة على طابعة الباركود (Ctrl+P)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const ins = Array.prototype.slice.call(p.w.querySelectorAll('.sa-uin')), cnts = Array.prototype.slice.call(p.w.querySelectorAll('.sa-un'));
+    const box = p.q('.sa-usug'), trs = p.w.querySelectorAll('tbody tr');
+    let at = 0, sat = -1, shown = [], list = {}, busy = false;
+    const fold = (s) => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+    const uses = (n) => (n === 1 ? 'مرة' : n === 2 ? 'مرتين' : n <= 10 ? n + ' مرات' : n + ' مرة');
+    // الاقتراحات تحت الخانة: مكانها من مكان الخانة جوه الشباك (اللستة بتتسكرل)
+    const place = () => {
+      if (box.hidden) return;
+      const par = box.offsetParent || p.shade, pr = par.getBoundingClientRect(), ir = ins[at].getBoundingClientRect();
+      box.style.top = (ir.bottom - pr.top + par.scrollTop + 2) + 'px';
+      box.style.left = (ir.left - pr.left + par.scrollLeft) + 'px';
+      box.style.width = ir.width + 'px';
+    };
+    const draw = () => {
+      const r = rows[at], inp = ins[at], q = fold(inp.value), all = list[r.id] || [];
+      shown = all.filter((x) => { const t = fold(x.text); return !q || (t.indexOf(q) >= 0 && t !== q); });
+      if (sat >= shown.length) sat = shown.length - 1;
+      if (!shown.length || document.activeElement !== inp) { box.hidden = true; return; }
+      box.innerHTML = '<p>اتكتب للصنف ده قبل كده (الأكتر الأول)</p>' + shown.map((x, i) => '<div role="option" data-s="' + i + '"' + (i === sat ? ' class="on" aria-selected="true"' : '') + '>' +
+        '<span dir="rtl">' + esc(x.text) + '</span><small>' + uses(Number(x.uses) || 1) + '</small></div>').join('');
+      box.hidden = false;
+      place();
+    };
+    const mark = (i) => {
+      at = clamp(i, 0, rows.length - 1); sat = -1;
+      Array.prototype.forEach.call(trs, (tr, k) => tr.classList.toggle('on', k === at));
+      const inp = ins[at], n = inp.value.length;
+      inp.focus();
+      try { inp.setSelectionRange(n, n); } catch (e) { /* مش خانة كلام */ }
+      draw();
+    };
+    const next = () => { if (at < rows.length - 1) mark(at + 1); else { box.hidden = true; p.q('[data-uprint]').focus(); } };
+    const take = () => {
+      const x = shown[sat];
+      if (!x) return;
+      ins[at].value = x.text; store[rows[at].id] = x.text; keep();
+      next();
+    };
+    const count = (i) => { const v = ascii(cnts[i].value).trim(), n = v === '' ? 0 : Number(v); return /^\d{1,2}$/.test(v || '0') && n <= 20 ? n : -1; };
+    const drop = (x) => {
+      const r = rows[at];
+      ui.call('/rpc/usage_drop', { method: 'POST', body: { p_item: r.id, p_text: x.text } }).then(() => {
+        list[r.id] = (list[r.id] || []).filter((y) => y.text !== x.text);
+        sat = -1; p.err('الاقتراح اتشال: مش هيطلع للصنف ده تاني'); if (pops.indexOf(p) >= 0) draw();
+      }).catch((e) => { if (e.message !== '401') p.err(e.message); });
+    };
+    const print = () => {
+      if (busy) return;
+      const L = window.AgzaLabels;
+      if (!L || !L.usage) { p.err('الطباعة محتاجة تحديث البرنامج'); return; }
+      const out = [], save = [];
+      for (let i = 0; i < rows.length; i++) {
+        const text = ins[i].value.replace(/\s+/g, ' ').trim(), n = count(i);
+        if (n < 0) { p.err('عدد الملصقات من 0 لـ 20'); cnts[i].focus(); cnts[i].select(); return; }
+        if (!text || !n) continue;
+        save.push({ item_id: rows[i].id, text });
+        for (let k = 0; k < n; k++) out.push({ name: rows[i].name, text });
+      }
+      if (!out.length) { p.err('اكتب استخدام صنف واحد على الأقل'); mark(at); return; }
+      busy = true; p.err('');
+      L.usage(ui, out, (m, bad) => {
+        busy = false;
+        if (bad) { p.err(m); return; }
+        close(p); flash(m);
+        ui.call('/rpc/usage_save', { method: 'POST', body: { p: { lines: save } } })
+          .catch((e) => { if (e.message !== '401') flash(m + ' · بس الاستخدامات ماتحفظتش للاقتراحات: ' + e.message, true); });
+      });
+    };
+    p.w.addEventListener('input', (e) => {
+      const i = ins.indexOf(e.target), j = cnts.indexOf(e.target);
+      if (i >= 0) { store[rows[i].id] = e.target.value; sat = -1; keep(); draw(); }
+      if (j >= 0) { store['n' + rows[j].id] = e.target.value; keep(); }
+    });
+    p.w.addEventListener('focusin', (e) => {
+      const i = ins.indexOf(e.target), j = cnts.indexOf(e.target), k = i >= 0 ? i : j;
+      if (k >= 0 && k !== at) { at = k; sat = -1; Array.prototype.forEach.call(trs, (tr, n) => tr.classList.toggle('on', n === at)); }
+      if (i >= 0) draw(); else box.hidden = true;
+    });
+    box.addEventListener('mousedown', (e) => { const d = e.target.closest('[data-s]'); if (d) { e.preventDefault(); sat = Number(d.getAttribute('data-s')); take(); } });
+    p.q('.sa-use').addEventListener('scroll', place);
+    p.q('[data-uprint]').onclick = print;
+    p.esc = () => { if (sat >= 0) { sat = -1; draw(); } else close(p); };
+    p.key = (c) => {
+      const a = document.activeElement, inUse = ins.indexOf(a) >= 0, inCnt = cnts.indexOf(a) >= 0;
+      if (c === 'Ctrl+KeyP') { print(); return true; }
+      if (c === 'Enter') {
+        if (a && a.matches && a.matches('[data-uprint]')) { print(); return true; }
+        if (inUse && sat >= 0 && !box.hidden) { take(); return true; }
+        if (inUse || inCnt) { next(); return true; }
+        return false;
+      }
+      if (c === 'ArrowDown' || c === 'ArrowUp') {
+        const down = c === 'ArrowDown';
+        if (inUse && !box.hidden && (down || sat >= 0)) { sat = clamp(sat + (down ? 1 : -1), -1, shown.length - 1); draw(); return true; }
+        if (inUse || inCnt) { mark(at + (down ? 1 : -1)); return true; }
+        return false;
+      }
+      if (c === 'Delete' && inUse && !box.hidden && sat >= 0) { drop(shown[sat]); return true; }
+      return false;
+    };
+    mark(0);
+    ui.call('/rpc/usage_list', { method: 'POST', body: { p_items: rows.map((r) => r.id) } })
+      .then((m) => { list = m || {}; if (pops.indexOf(p) >= 0) draw(); })
+      .catch((e) => { if (e.message !== '401' && pops.indexOf(p) >= 0) p.err('الاقتراحات ماتجابتش: ' + e.message); });
+  }
   // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي: «ارباح اجمالى المبيعات المسجلة» وسطر كل صنف («ارباح مبيعات الصنف»: سعر البيع،
   // التكلفة، الربحية، نسبة الربحية)، والسطر المختار متعلّم. لمين له «الاطلاع على تكاليف الاصناف» (الكاشير لأ).
   // التكلفة على قانون التكلفة (آخر فاتورة شرا للصنف، ph.bill_costs)، وB بيبدّل لـ«متوسط سعر التكلفة» وبعده «حساب الارباح في كارت الصنف»
@@ -3078,6 +3216,7 @@
     }
     if (c === 'Alt+KeyB') { stop(); openSubs(); return; }   // بدايل الصنف المختار
     if (c === 'Alt+KeyN' || c === 'Alt+KeyR') { stop(); fresh(c === 'Alt+KeyN' ? 'sale' : 'return'); return; }   // «New Sales» / «Returns»
+    if (c === 'Ctrl+KeyL') { stop(); openUsage(); return; }   // «استخدام الأدوية»: ملصق على طابعة الباركود (المتصفح كان بياخدها لخانة العنوان)
     if (e.altKey || e.ctrlKey) return;   // اختصارات القوايم (Ctrl+I…) والنسخ واللصق: زي أي حتة
     const cell = codeBox();
     if (!cell) return;

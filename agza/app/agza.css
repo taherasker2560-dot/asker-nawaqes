@@ -2343,3 +2343,23 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 .ag-one .ag-main { margin-top: 16px; max-width: none; }
 .ag-one-close { display: block; width: 100%; margin-top: 8px; padding: 10px 16px; border-radius: 14px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
 .ag-one-close:hover { background: var(--accent-soft); }
+
+/* «استخدام الأدوية» (Ctrl+L من شاشة البيع، 2026-12-14): خانة الاستخدام عريضة وكلامها أسود، واقتراحات الصنف تحتها بلون البرنامج */
+.sa-pop.wide[data-name="usage"] { max-width: 1000px; }
+.sa-usrc { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.sa-use { max-height: 52vh; }
+.sa-use td { vertical-align: middle; }
+.sa-use td.sa-ucell { width: 52%; }
+.sa-use td.sa-ucnt { width: 74px; text-align: center; }
+.sa-use :is(.sa-uin, .sa-un) { padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: #000; font: inherit; }
+.sa-use .sa-uin { width: 100%; direction: rtl; text-align: right; font-size: 15px; font-weight: 600; }
+.sa-use .sa-un { width: 52px; padding: 6px 4px; text-align: center; }
+.sa-use :is(.sa-uin, .sa-un):focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-hover); }
+.sa-usug { position: absolute; z-index: 6; max-height: 260px; overflow: auto; direction: rtl; background: #fff; border: 1.5px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 24px rgba(31, 45, 54, 0.18); }
+.sa-usug p { margin: 0; padding: 5px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.sa-usug [data-s] { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; color: #000; font-size: 14px; cursor: pointer; }
+.sa-usug [data-s] small { color: var(--muted); white-space: nowrap; }
+.sa-usug [data-s]:hover:not(.on) { background: var(--accent-soft); }
+.sa-usug [data-s].on { background: var(--accent); color: #fff; }
+.sa-usug [data-s].on small { color: rgba(255, 255, 255, 0.85); }
+.sa-pop[data-name="usage"] .sa-foot kbd { padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--accent-faint); color: var(--accent-ink); font-size: 11px; }

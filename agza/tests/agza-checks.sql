@@ -5661,3 +5661,25 @@ select tst.eq((select string_agg(m || '=' || (x ->> 'cost'), ' | ' order by m)
               'average=20.00 | invoices=20.00', 'والسطر اللي مارجعش من نفس الفاتورة بيتحسب عادي');
 reset role;
 rollback;
+-- «استخدام الأدوية» من فاتورة البيع (2026-12-14): اللي اتطبع بيتحفظ للصنف وبيطلع اقتراح له (الأكتر الأول)، والمالك بيشيل الاقتراح الغلط
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (7561, 'DEMO USE TAB', 1, 10, false), (7562, 'DEMO USE SYR', 1, 20, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');   -- الكاشير بيطبع ويحفظ
+select tst.eq((ph.usage_save('{"lines": [{"item_id": 7561, "text": "  قرص   مرة يوميا  "}, {"item_id": 7561, "text": "قرص مرة يوميا"},
+  {"item_id": 7562, "text": "معلقة صغيرة 3 مرات"}, {"item_id": 7562, "text": "   "}, {"item_id": 99999999, "text": "صنف مش موجود"}]}'::jsonb) ->> 'saved')::int, 2,
+  'الاستخدام: المسافات الزيادة بتتشال، نفس الجملة مرتين = مرة، والفاضي والصنف اللي مش في الدفتر بيتعدّوا');
+select ph.usage_save('{"lines": [{"item_id": 7561, "text": "قرص مرتين يوميا"}]}');
+select ph.usage_save('{"lines": [{"item_id": 7561, "text": "قرص مرة يوميا"}]}');
+select tst.eq(ph.usage_list(array[7561, 7562, 7563]::bigint[]),
+  '{"7561": [{"text": "قرص مرة يوميا", "uses": 2}, {"text": "قرص مرتين يوميا", "uses": 1}], "7562": [{"text": "معلقة صغيرة 3 مرات", "uses": 1}]}'::jsonb,
+  'الاقتراحات لكل صنف: الأكتر استخدامًا الأول، والصنف اللي ماتكتبلوش حاجة مش موجود');
+select tst.eq(ph.usage_list(null), '{}'::jsonb, 'من غير أصناف: فاضي');
+select tst.fails('select ph.usage_drop(7561, ''قرص مرتين يوميا'')', 'مش مسموح', 'الكاشير مايشيلش اقتراح');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.usage_drop(7561, ' قرص  مرتين يوميا') ->> 'removed')::int, 1, 'المالك بيشيل الاقتراح الغلط (بنفس تنضيف المسافات)');
+select tst.eq(jsonb_array_length(ph.usage_list(array[7561]::bigint[]) -> '7561'), 1, 'وماطلعش تاني');
+select tst.as_user('00000000-0000-0000-0000-0000000000ff');
+select tst.fails('select ph.usage_list(array[7561]::bigint[])', 'مش مسموح', 'اللي مش موظف مايشوفش الاقتراحات');
+reset role;
+rollback;
