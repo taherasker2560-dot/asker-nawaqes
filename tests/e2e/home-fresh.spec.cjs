@@ -77,6 +77,8 @@ run('search lists: nothing changed on the server: the window comes back after 30
 run('search lists: an Arabic name fixed while the items are being read again is not undone by that answer',async({page})=>{
  await seed(page);await page.reload();await ready(page);
  await search(page,'BRUFEN');
+ // the first card may come from the shortages list (English name only) before the items arrive: wait for the items' Arabic name (on a slow CI the read came after it)
+ await page.waitForFunction(()=>document.querySelector('#hsItems .hs-item strong')?.textContent.trim()==='بروفين ٤٠٠ مجم');
  assert.deepEqual(await names(page),['بروفين ٤٠٠ مجم']);
  await page.waitForTimeout(500);
  await countReads(page);
