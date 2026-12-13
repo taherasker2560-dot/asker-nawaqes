@@ -348,9 +348,11 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   /* الجدول: راس باللون الغامق وخط دهب تحته، خلايا بيضا بخطوط دافية في كل اتجاه، وسطر عاجي بين سطر وسطر */
   html.ag-d-royal :is(.ag-win, .sa-g) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border: 1px solid var(--cell); border-radius: 10px; background: var(--empty);
     box-shadow: inset 0 1px 3px rgba(20, 14, 2, 0.06); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--royal); color: #fff; font-weight: 600;
-    border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 -3px 0 var(--gold); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) td { background: #fff; border: 1px solid var(--cell); }
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--royal); color: #fff; font-weight: 600; border-color: transparent; box-shadow: inset 0 -3px 0 var(--gold); }
+  html.ag-d-royal :is(.sa-list, .it-grid) td { background: #fff; border-color: var(--cell); }
+  /* جدول البيع: خطوط في كل اتجاه زي فارما فلاي */
+  html.ag-d-royal .sa-grid th { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.16); }
+  html.ag-d-royal .sa-grid td { background: #fff; border: 1px solid var(--cell); }
   /* الخط الكبير لجدول البيع والمرتجع والمشتريات بس زي فارما فلاي؛ باقي الجداول بمقاسها عشان تفضل على قد الشاشة من غير سحب */
   html.ag-d-royal .sa-grid th { padding: 10px 8px; font-size: 15px; }
   html.ag-d-royal .sa-grid td { font-size: 15.5px; }
@@ -403,8 +405,17 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th { background: var(--royal); color: #fff; font-weight: 600;
     border-color: color-mix(in srgb, var(--accent) 60%, #000); box-shadow: inset 0 -2px 0 var(--gold); }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th :is(small, kbd, .ag-muted) { color: rgba(255, 255, 255, 0.78); }
-  /* خلايا جداول البيانات: خطوط في كل اتجاه وسطر عاجي بين سطر وسطر */
-  html.ag-d-royal :is(.cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) td { border: 1px solid var(--cell); }
+  /* خلايا جداول البيانات: خطوط بين الأعمدة من غير ما تعرّض الجدول (ظل جوه الخانة، مش برواز)، عشان كل جدول يفضل على قد الشاشة
+     زي باقي التصميمات، وسطر عاجي بين سطر وسطر */
+  html.ag-d-royal :is(.sa-list, .it-grid, .cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) td { border-color: var(--cell); }
+  /* الجداول اللي من اليمين للشمال: الخط على يمين الخانة؛ واللي من الشمال لليمين (زي فارما فلاي): على شمالها */
+  html.ag-d-royal :is(.cd-grid, .cs-grid, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:not(.on, .sel) > td + td { box-shadow: inset -1px 0 0 var(--cell); }
+  html.ag-d-royal :is(.sa-list, .it-grid, .sf-grid, .sf-lines, .rg-table) tbody tr:not(.on, .sel) > td + td,
+  html.ag-d-royal table[dir="ltr"]:is(.cd-grid, .cs-grid, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:not(.on, .sel) > td + td { box-shadow: inset 1px 0 0 var(--cell); }
+  /* البرواز الدهب أتخن من التصميمات التانية: اللي جوه الشباك بياخد نفس العرض بالظبط (الحتة الزيادة من الهامش الفاضي) */
+  html.ag-d-royal .ag-win > .ag-win-body { margin-inline: -2px; }
+  html.ag-d-royal .sa-pop > .sa-in { margin-inline: -1px; }
+  html.ag-d-royal :is(.ag-win, .sa-g) .sa-shade { inset-inline: -2px; }
   html.ag-d-royal :is(.cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
   /* الخانات */
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { border-radius: 8px; }
