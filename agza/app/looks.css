@@ -283,7 +283,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
     background: radial-gradient(1100px 620px at 88% -8%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
       radial-gradient(900px 520px at 0% 105%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 60%), var(--page);
     background-attachment: fixed; }
-  html.ag-d-royal body { font-size: 15.5px; color: var(--ink); }
+  html.ag-d-royal body { color: var(--ink); }   /* نفس مقاس الخط بتاع باقي التصميمات: الجداول بتفضل على قد الشاشة من غير سحب */
 
   /* الهيدر: اللون غامق بلمعة، وخط دهب معدني تحته، والشعار «أ» في حلقة دهب */
   html.ag-d-royal .ag-top { padding: 0 18px; background: var(--royal); color: #fff; border-bottom: 0; box-shadow: 0 3px 14px rgba(10, 8, 2, 0.28); position: relative; }
@@ -348,9 +348,12 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   /* الجدول: راس باللون الغامق وخط دهب تحته، خلايا بيضا بخطوط دافية في كل اتجاه، وسطر عاجي بين سطر وسطر */
   html.ag-d-royal :is(.ag-win, .sa-g) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border: 1px solid var(--cell); border-radius: 10px; background: var(--empty);
     box-shadow: inset 0 1px 3px rgba(20, 14, 2, 0.06); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { padding: 10px 8px; background: var(--royal); color: #fff; font-size: 15px; font-weight: 600;
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--royal); color: #fff; font-weight: 600;
     border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 -3px 0 var(--gold); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) td { background: #fff; border: 1px solid var(--cell); padding: 6px 8px; font-size: 15.5px; }
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) td { background: #fff; border: 1px solid var(--cell); }
+  /* الخط الكبير لجدول البيع والمرتجع والمشتريات بس زي فارما فلاي؛ باقي الجداول بمقاسها عشان تفضل على قد الشاشة من غير سحب */
+  html.ag-d-royal .sa-grid th { padding: 10px 8px; font-size: 15px; }
+  html.ag-d-royal .sa-grid td { font-size: 15.5px; }
   html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
   html.ag-d-royal .sa-grid tbody tr:last-child td { border-bottom: 1px solid var(--cell); }
   html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:hover:not(.on, .sel) td { background: color-mix(in srgb, var(--accent) 8%, #fff); }
