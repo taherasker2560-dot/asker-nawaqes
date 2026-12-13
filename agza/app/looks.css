@@ -457,6 +457,18 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal .ag-top { padding: 8px 14px 4px; }
   html.ag-d-royal .ag-side { width: auto; }
 }
+/* لون فاتح زي البرتقالي (طلبه: «ده مش برتقالى … الطبقه اللى تحته ماثرة»): الدهب اللي مكتوب على اللون بيبهت عليه، فبيبقى كريمي أو أبيض.
+   device.js بيحط ag-c-light لما اللون نفسه فاتح (مش لون كحلي أو غامق). */
+@media screen {
+  html.ag-d-royal.ag-c-light { --on-color: #fff3d4; }
+  html.ag-d-royal.ag-c-light :is(.ag-title > .ag-en, .ag-emb, .ag-clock sup, .ag-side h3, .ag-keys button span, .ag-side .ag-tip b,
+    .ag-item:hover :is(kbd, i), .ag-item:focus :is(kbd, i), .sa-popbar b, .sa-popbar .ag-close) { color: var(--on-color); }
+  html.ag-d-royal.ag-c-light :is(.ag-win, .sa-g) > .ag-win-bar b { color: #fff; }
+  html.ag-d-royal.ag-c-light .ag-side::before { background: linear-gradient(180deg, #fff 0%, var(--on-color) 100%); -webkit-background-clip: text; background-clip: text; }
+  html.ag-d-royal.ag-c-light .ag-side h3 { border-top-color: rgba(255, 255, 255, 0.35); }
+  html.ag-d-royal.ag-c-light :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"], .fl-bar button.on,
+    .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on) { color: #fff; }
+}
 /* ترتيب فارما فلاي: شباك البيع والمرتجع على الشمال، والشعار والساعة والمفاتيح فاضلين ظاهرين على اليمين (الشاشة العريضة بس) */
 @media screen and (min-width: 1400px) and (min-height: 700px) {
   html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side { display: block; width: 286px; }

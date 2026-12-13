@@ -16,10 +16,10 @@
   const SKINS = [['blue', 'عادي'], ['contrast', 'تباين عالي']];
   // «ملكي» (طلبه 2026-12-13: «عاوز الاستايل الاخير ده … استايل عام فى كل شاشات البرنامج»): ترتيب فارما فلاي بتشطيب فخم، وهو الأساسي
   const DESIGNS = [['royal', 'ملكي'], ['classic', 'كلاسيك فخم'], ['side', 'شريط جانبي'], ['pos', 'كاشير عصري'], ['ribbon', 'شريط أوامر']];
-  // اللون التالت (لو موجود) = الغامق بتاعه: البرتقالي لو اتغمّق بالأسود بيبقى بني، فغامقه أحمر برتقاني
+  // اللون التالت والرابع (لو موجودين) = الغامق والأغمق بتاعه: البرتقالي لو اتغمّق بالأسود أو بالأحمر بيطلع بني (طلبه: «ده مش برتقالى …
   const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
     ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
-    ['charcoal', 'فحمي', '#263238'], ['orangesoft', 'برتقالي هادي', '#c0622b', '#8a2e12'], ['orange', 'برتقالي فاقع', '#e65100', '#a12a00'],
+    ['charcoal', 'فحمي', '#263238'], ['orangesoft', 'برتقالي هادي', '#e07a2e', '#cc6a20', '#b85d18'], ['orange', 'برتقالي فاقع', '#f05a00', '#dc5000', '#c44700'],
     ['own', 'لون من اختيارك', '']];
   // نسخة الشكل: 2 = «ملكي» بقى الأساسي، فأي جهاز كان محفوظ عليه تصميم قبل كده بيفتح على «ملكي» مرة واحدة، وبعدها اختياره بيتحفظ
   const LOOK_V = 2;
@@ -73,9 +73,12 @@
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
-    const dp = k.color !== 'own' && (COLORS.find((x) => x[0] === k.color) || [])[3];
-    if (dp) { r.style.setProperty('--deep', dp); r.style.setProperty('--deeper', 'color-mix(in srgb, ' + dp + ' 78%, #0b0f14)'); }
+    const ce = k.color !== 'own' && COLORS.find((x) => x[0] === k.color), dp = ce && ce[3];
+    if (dp) { r.style.setProperty('--deep', dp); r.style.setProperty('--deeper', ce[4] || 'color-mix(in srgb, ' + dp + ' 78%, #0b0f14)'); }
     else { r.style.removeProperty('--deep'); r.style.removeProperty('--deeper'); }
+    // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light)
+    const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    r.classList.toggle('ag-c-light', /^#[0-9a-f]{6}$/i.test(main) && lum(main) > 0.2);
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', main);
     window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, main } }));
@@ -194,3 +197,4 @@
   applyOpacity(false);
   window.AgzaDevice = { KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
 })();
+  // الطبقه اللى تحته ماثرة»)، فغامقه برتقاني أغمق سنة من نفس اللون

@@ -441,10 +441,10 @@ function fakeBooks(){
       ['royal','calmsky','gold',true]);
     assert.deepEqual(await html(),['royal','#217bab','#c5a253']);
     assert.deepEqual(await page.$$eval('[data-dev="design"] option',o=>o.map(x=>x.textContent)),['ملكي','كلاسيك فخم','شريط جانبي','كاشير عصري','شريط أوامر']);
-    // البرتقالي الهادي والفاقع (طلبه: «تزود البرتقالى الهادى و الفاقع كمان»): غامقهم أحمر برتقاني مش بني
+    // البرتقالي الهادي والفاقع (طلبه: «تزود البرتقالى الهادى و الفاقع كمان»، وبعدها «ده مش برتقالى … الطبقه اللى تحته ماثرة»): غامقهم برتقاني من نفس اللون
     assert.deepEqual((await page.$$eval('[data-dev="color"] option',o=>o.map(x=>x.textContent))).slice(-3),['برتقالي هادي','برتقالي فاقع','لون من اختيارك']);
     await page.selectOption('[data-dev="color"]','orange');
-    assert.deepEqual(await page.evaluate(()=>[document.documentElement.style.getPropertyValue('--accent'),document.documentElement.style.getPropertyValue('--deep')]),['#e65100','#a12a00']);
+    assert.deepEqual(await page.evaluate(()=>[document.documentElement.style.getPropertyValue('--accent'),document.documentElement.style.getPropertyValue('--deep'),document.documentElement.classList.contains('ag-c-light')]),['#f05a00','#dc5000',true],'برتقالي بغامق برتقالي (مش بني) وكتابة كريمي عليه');
     await page.selectOption('[data-dev="design"]','ribbon');await page.selectOption('[data-dev="color"]','crimson');
     assert.deepEqual(await html(),['ribbon','#7d1028','#c5a253'],'اتجرب على طول');
     assert.equal(await page.isVisible('.ag-menu.rb-on > .ag-drop'),true,'«شريط أوامر»: بنود التبويب ظاهرة');
