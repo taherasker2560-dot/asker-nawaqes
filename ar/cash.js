@@ -179,7 +179,7 @@
     moves = data || []; note = '';
   }
   async function openBox(id) {
-    open = Number(id); filter = 'all'; moves = []; draw();
+    open = Number(id); filter = 'all'; moves = []; root.AskerTransfer?.hide(); draw();
     try { await loadMoves(); } catch (e) { note = 'مقدرتش أجيب الحركات: ' + (e && e.message); }
     draw();
     root.scrollTo && root.scrollTo({ top: 0, behavior: 'smooth' });
@@ -187,12 +187,12 @@
   function bind() {
     $('cashPanel')?.addEventListener('click', (e) => {
       const o = e.target.closest('[data-cs-open]'); if (o) return openBox(o.dataset.csOpen);
-      if (e.target.closest('[data-cs-back]')) { open = null; draw(); return; }
+      if (e.target.closest('[data-cs-back]')) { open = null; root.AskerTransfer?.show(); draw(); return; }
       const f = e.target.closest('[data-cs-filter]'); if (f) { filter = f.dataset.csFilter; draw(); }
     });
     $('csRefresh')?.addEventListener('click', load);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   // opening the tab always starts on the list (and reads the latest)
-  root.AskerCash = { open: () => { open = null; load(); draw(); }, list: () => accounts };
+  root.AskerCash = { open: () => { open = null; root.AskerTransfer?.show(); load(); draw(); }, list: () => accounts };   // «🔁 تحويل بين الخزن» (ar/transfer.js) sits above the list
 })(typeof window === 'undefined' ? globalThis : window);
