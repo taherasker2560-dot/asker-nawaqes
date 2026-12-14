@@ -1531,7 +1531,9 @@
       if (e.key === 'F3') { tab('bank'); return true; }
       if (step && l.length) { st.sel = Math.max(0, Math.min(l.length - 1, st.sel + step)); draw(); return true; }
       if (e.key === 'Insert') { edit(null); return true; }
-      if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) askN(l[st.sel]); return true; }
+      // Enter = «الحركة» للحساب المختار. لو المؤشر واقف على زرار التبويب (F2 / F3) Enter كان بيدوسه تاني ويرجّع للكاش (2026-12-15)
+      const onBtn = e.target.closest && e.target.closest('button');
+      if (e.key === 'Enter' && (!onBtn || onBtn.hasAttribute('data-tab'))) { if (l[st.sel]) askN(l[st.sel]); return true; }
       return false;
     };
     load();
