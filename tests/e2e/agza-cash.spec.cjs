@@ -162,7 +162,7 @@ function fakeBooks(){
     // نص فارما فلاي، والعجز / الزيادة للمالك والمدير
     assert.equal(await page.textContent('.sa-qtext'),'متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: 1,250.20\nالمبلغ الذى سيبقى بالخزينة: 50.00\nالزيادة بخزينة النقدية: ( 15.70 )\n«خزنة تجربة» تستلم 1,200.20');
     assert.equal(await page.$eval('.sa-qtext',e=>getComputedStyle(e).whiteSpace),'pre-line','كل جملة في سطر');
-    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-no')),true,'«لا» عليها المؤشر');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم»)');
     await page.keyboard.press('KeyY');
     await msg(page,/اتقفلت الوردية 42/);
     const h=last('cash_handover').body.p;

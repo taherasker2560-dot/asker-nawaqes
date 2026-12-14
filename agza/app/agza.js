@@ -310,12 +310,35 @@
   function movable() { return window.matchMedia('(min-width: 900px)').matches; }
   function posKey(w) { return w.getAttribute('data-pos') || w.getAttribute('data-kind') || ''; }
   function lim(v, a, b) { return Math.max(a, Math.min(Math.max(a, b), v)); }
-  // يحط الشباك على بعد (x, y) من مكانه الأصلي، والعنوان جوه الشاشة
-  function seat(w, bar, x, y) {
+  // المساحة اللي الشبابيك بتتحرك فيها: تحت الهيدر لو هو شريط فوق، وجنبه لو هو شريط جانبي (تصميم «شريط جانبي»).
+  // 2026-12-14: الشريط الجانبي طوله الشاشة كلها، فـ«تحت الهيدر» كان بيرمي أي شباك اتحرك تحت آخر الشاشة (المبيعات «مابتفتحش» والشباك «بيختفي»)
+  function freeArea() {
+    var a = { top: 4, left: 0, right: window.innerWidth, bottom: window.innerHeight };
+    var head = document.querySelector('.ag-top'), h = head ? head.getBoundingClientRect() : null;
+    if (!h || !h.width || !h.height) return a;
+    if (h.height < window.innerHeight / 2) a.top = Math.max(4, h.bottom - 14);   // هيدر فوق: مايستخباش تحته
+    else if (h.left > window.innerWidth / 2) a.right = h.left;                    // شريط جانبي يمين
+    else if (h.right < window.innerWidth / 2) a.left = h.right;                   // شريط جانبي شمال
+    // سطر الحالة تحت والشاشات المتصغّرة: الشباك اللي بيتفتح بمكانه مايقعدش فوقهم
+    [document.querySelector('footer.ag-status'), document.getElementById('agTabs')].forEach(function (b) {
+      var r = b && !b.classList.contains('hidden') ? b.getBoundingClientRect() : null;
+      if (r && r.height && r.top > window.innerHeight / 2) a.bottom = Math.min(a.bottom, r.top);
+    });
+    return a;
+  }
+  // يحط الشباك على بعد (x, y) من مكانه الأصلي، والعنوان جوه الشاشة.
+  // fit (لما الشاشة تتفتح بمكانها المحفوظ): الشباك كله جوه المساحة لو يساعها، فمكان قديم بعيد مايفتحهوش مستخبي تحت أو برّه
+  function seat(w, bar, x, y, fit) {
     w.style.setProperty('--dx', '0px'); w.style.setProperty('--dy', '0px');
-    var r = bar.getBoundingClientRect(), head = document.querySelector('.ag-top');
-    var top = Math.max(4, head ? head.getBoundingClientRect().bottom - 14 : 4);   // مايستخباش تحت الهيدر
-    var o = [Math.round(lim(x, 120 - r.right, window.innerWidth - 120 - r.left)), Math.round(lim(y, top - r.top, window.innerHeight - 44 - r.top))];
+    var r = bar.getBoundingClientRect(), a = freeArea(), wr = fit ? w.getBoundingClientRect() : null;
+    var x1 = a.left + 120 - r.right, x2 = a.right - 120 - r.left, y1 = a.top - r.top, y2 = a.bottom - 44 - r.top;
+    // الشباك وهو بيتفتح: تحته مايعديش سطر الحالة، ومايدخلش تحت الشريط الجانبي (من ناحية الشاشة مكانه زي ما سابه)
+    if (wr) {
+      if (a.left > 0) x1 = Math.max(x1, Math.min(a.left - wr.left, 0));
+      if (a.right < window.innerWidth) x2 = Math.min(x2, Math.max(a.right - wr.right, 0));
+      y2 = Math.min(y2, Math.max(a.bottom - wr.bottom, y1));
+    }
+    var o = [Math.round(lim(x, x1, x2)), Math.round(lim(y, y1, y2))];
     w.style.setProperty('--dx', o[0] + 'px'); w.style.setProperty('--dy', o[1] + 'px');
     return o;
   }
@@ -323,7 +346,7 @@
     var bar = w && w.querySelector('.ag-win-bar');
     if (!bar) return;
     var o = positions()[posKey(w)];
-    if (o && movable()) seat(w, bar, Number(o[0]) || 0, Number(o[1]) || 0);
+    if (o && movable()) seat(w, bar, Number(o[0]) || 0, Number(o[1]) || 0, true);
     else { w.style.removeProperty('--dx'); w.style.removeProperty('--dy'); }
   }
   // done(far): الدوسة اتحركت فعلًا؟ (دوسة من غير حركة = كليك)
@@ -366,6 +389,49 @@
   function relayout() { winTop(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); }
   window.addEventListener('resize', relayout);
   window.addEventListener('agza-look', relayout);   // تصميم تاني = الهيدر اتغير طوله: الشبابيك بتتحسب تاني
+  // «تأكيد» بـ«نعم» و«لا» (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم … والحاجات اللي زي كده أنا بحبها كلها كده»):
+  // أي رسالة من دول في أي شاشة بتفتح والمؤشر على «نعم»، فـEnter = نعم. Esc = لا والسهمين بيبدّلوا زي ما هم.
+  // بيمسك أول تركيز جوه الرسالة بس: لو راح على «لا» يتنقل لـ«نعم»، وبعد كده المستخدم يتنقل براحته
+  var YES_B = 'button[data-yes], button[data-ask="yes"], button[data-b="yes"]', NO_B = 'button[data-no], button[data-ask="no"], button[data-b="no"]';
+  document.addEventListener('focusin', function (e) {
+    var t = e.target, box = t && t.closest ? t.closest('.sa-acts, .it-ask, .ag-exit-acts') : null;
+    if (!box || box.agAsked || !box.querySelector(YES_B) || !box.querySelector(NO_B)) return;
+    box.agAsked = true;
+    if (!t.matches(NO_B)) return;
+    var y = box.querySelector(YES_B);
+    if (y.disabled || y.offsetParent === null) return;
+    // أول ما كود الرسالة يخلص (من غير مؤقّت): المؤشر على «نعم» قبل ما أي زرار يتداس
+    Promise.resolve().then(function () { if (document.activeElement === t) y.focus(); });
+  }, true);
+  // أي قايمة بتمشي فيها بالأسهم (أو PageUp/PageDown/Home/End): السطر المختار بيفضل باين جوه قايمته، في كل الشاشات والشبابيك الصغيرة.
+  // 2026-12-14: البدايل 14 صنف والسهم مابينزّلش القايمة، و«اكيد فيه حاجات زيه». بيحرّك القايمة نفسها بس، مش الصفحة ولا الشباك
+  var NAV_KEY = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
+  function scroller(el) {
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var oy = getComputedStyle(p).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return null;
+  }
+  function keepSeen(row) {
+    var box = scroller(row);
+    if (!box) return;
+    var r = row.getBoundingClientRect(), b = box.getBoundingClientRect(), top = b.top + box.clientTop, bottom = top + box.clientHeight;
+    var tb = row.closest('table'), head = tb && tb.querySelector('thead'), th = head && head.querySelector('th');
+    if (th && box.contains(head) && getComputedStyle(th).position === 'sticky') top += head.getBoundingClientRect().height;   // راس الجدول الثابت مايغطيش السطر
+    if (r.top < top) box.scrollTop -= top - r.top;
+    else if (r.bottom > bottom) box.scrollTop += Math.min(r.bottom - bottom, r.top - top);
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!NAV_KEY.test(e.key) || e.altKey || e.ctrlKey) return;
+    var t = e.target;
+    requestAnimationFrame(function () {   // بعد ما الشاشة نفسها تحرّك اختيارها
+      var a = document.activeElement, pick = function (x) { return x && x.closest ? x.closest('.sa-pop, .ag-win, .ag-shade') : null; };
+      var scope = pick(a) || pick(t);
+      if (!scope) return;
+      Array.prototype.forEach.call(scope.querySelectorAll('tr.on, tr.sel, li.on, li.sel'), function (row) { if (row.offsetParent !== null) keepSeen(row); });
+    });
+  }, true);
   // fresh: شاشة فتحت شاشة تانية على حاجة معيّنة (ui.go: كارت صنف بعينه …): بتتفتح من جديد مش من المستخبية
   // شاشات بتفتح والكيبورد برّه شباكها (المفاتيح ميتة لحد دوسة ماوس): بعد رسم الشاشة (ومرة تانية بعد شوية للي بتحمّل من الدفتر)
   // لو التركيز مش جوه الشباك: أول خانة ظاهرة، وإلا أول جدول/قايمة بتتركّز، وإلا أول زرار (مش ×). اللي الشاشة ركّزته جوه شباكها مايتلمسش

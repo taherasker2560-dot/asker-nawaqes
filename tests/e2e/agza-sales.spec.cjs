@@ -61,8 +61,9 @@ function fakeBooks(){
       if(sn==='1001')return json(200,{serial:'1001',holder:'عميل كوبون',balance:5,expires_on:null,expired:false});
       if(sn==='OLD-1')return json(200,{serial:'OLD-1',holder:null,balance:20,expires_on:'2030-01-01',expired:true});
       return json(200,null)}
-    // «بدايل الصنف» (ph.pos_subs): للصنف 201 بديل واحد عليه رصيد بتركيز مختلف («اتأكد»)
-    if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]:[]);
+    // «بدايل الصنف» (ph.pos_subs): للصنف 201 أول بديل عليه رصيد بتركيز مختلف («اتأكد»)، و13 تانيين (14 أطول من القايمة: السهم لازم ينزّلها)
+    if(p==='/rpc/pos_subs')return json(200,body.p_item===201?[{id:203,name_en:'DEMOSYRUP 100ML',name_ar:'ديمو شراب',price:10,pack_parts:1,onhand:4,sure:false}]
+      .concat(Array.from({length:13},(_,i)=>({id:3001+i,name_en:'DEMO SUB '+(i+2),name_ar:'',price:12+i,pack_parts:1,onhand:2,sure:true}))):[]);
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     // الرف والدرج من كارت الصنف («تحضير الأصناف بالرف»)
@@ -289,7 +290,7 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['201','202','203']);
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] thead th',t=>t.map(x=>x.textContent)),['الكود','اسم الصنف','سعر البيع','المورد','الموجود']);
     assert.equal(await page.textContent('.sa-pop[data-name="search"] tbody tr:first-child .sa-sup'),'مخزن تجربة');
-    // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («لا» عليها المؤشر)، و«نعم» ← السعر («سعر متغيّر»)
+    // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («نعم» عليها المؤشر من 2026-12-14)، و«نعم» ← السعر («سعر متغيّر»)
     // سطر الحالة بالصنف المختار، و«اختيار» ينزّله زي Enter (فارما فلاي «نتيجة البحث عن صنف»)
     assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOFLU 20 TAB · سعر البيع 30\.00/);
     await page.keyboard.press('ArrowDown');
@@ -395,6 +396,7 @@ function fakeBooks(){
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-prepare-1366.png')});
     await page.keyboard.press('Enter');await noPop();
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');const t=f&&f.contentDocument.body.innerText.replace(/\s+/g,' ');return t&&/تحضير الأصناف بالرف/.test(t)&&t.indexOf('DEMOGEL 50G')<t.indexOf('DEMOFLU 20 TAB')});
+    await page.waitForTimeout(200);   // الطباعة بتخلص بعد 60 مللي وبترجّع المؤشر للكود: من غير الاستنا ده «خيارات» اللي بعدها بتتقفل لوحدها
     // «فتح خزينة النقدية» (O في «خيارات»): الدرج مقفول على الجهاز ده = بيقول يتفتح منين
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyO');await noPop();await msgHas(/درج النقدية مقفول على الجهاز ده/);
 
@@ -579,18 +581,21 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyS');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
     assert.match(await bills(),/فاتورة 3 من 3/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-wins-1366.png')});
-    // دوسة على عنوان شباك فاتورة 1 (الجزء الباين منه): بقت هي الشغالة، و3 بقت شباك
-    await dragBar('.sa-g[data-b="0"] .ag-win-bar',0,0);await billIs(/فاتورة 1 من 3/);
+    // كل الشبابيك بنفس حجم الشاشة الأساسية ومكانها (طلبه 2026-12-15: «حجمها بيصغر. لا، انا عايزها حجمها تبقى نفس الحجم»)، والتانيين وراها
+    const rect=s=>page.$eval(s,x=>{const r=x.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]});
+    assert.deepEqual(await rect('.sa-g[data-b="0"]'),await rect('.ag-win'),'نفس الحجم والمكان');
+    // PgDn: الفاتورة اللي بعدها (بعد 3 = 1) بقت هي الشغالة، و3 بقت ورا
+    await page.keyboard.press('PageDown');await billIs(/فاتورة 1 من 3/);
     assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale2','sale3']);
-    // سحب شباك فاتورة 2 من عنوانه: بيتحرك ومكانه بيتفتكر، والسحب مش دوسة
-    await dragBar('.sa-g[data-b="1"] .ag-win-bar',-200,150);
+    // سحب الشباك الشغال من عنوانه: بيتحرك ومكانه بيتفتكر، والسحب مش دوسة؛ اللي وراه بيبان ودوسة عليه تخليه هو الشغال
+    await dragBar('.ag-win > .ag-win-bar',-200,150,true);
     assert.match(await bills(),/فاتورة 1 من 3/,'السحب ماغيّرش الفاتورة الشغالة');
-    assert.equal(await page.$eval('.sa-g[data-b="1"]',g=>g.style.getPropertyValue('--dx')),'-200px');
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale1']),[-200,150]);
+    assert.equal(await page.$eval('.ag-win',g=>g.style.getPropertyValue('--dx')),'-200px');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale0']),[-200,150]);
     // المرتجع: 2 بالكتير، وفواتير البيع بتفضل شبابيك جنبه
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
     assert.equal(await page.locator('.sa-g').count(),3,'التلات فواتير شبابيك جنب المرتجع');
-    assert.equal(await page.$eval('.sa-g[data-b="1"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 2 زي ما سابه');
+    assert.equal(await page.$eval('.sa-g[data-k="sale"][data-b="0"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
@@ -665,7 +670,13 @@ function fakeBooks(){
     await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/تاريخ الصلاحية المدخل \(06\/2030\) غير مسجل بالنظام/);
     await page.keyboard.press('KeyN');await pop('exp');await page.keyboard.press('Escape');await noPop();await nRows(5);
     await tasksN(3);   // «لا» مابيكتبش مهمة
-    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);    await page.keyboard.type('20');await page.keyboard.press('Escape');
+    // «حذف صنف» (−): رقم الصف و1 جاهز، وEnter = «موافق» من غير الماوس (طلبه 2026-12-14)
+    await page.keyboard.press('Minus');await pop('remove');
+    assert.equal(await page.inputValue('.sa-pop[data-name="remove"] [data-n]'),'1');assert.equal(await page.textContent('.sa-pop[data-name="remove"] [data-ok]'),'موافق (Enter)');
+    await page.keyboard.type('5');await page.keyboard.press('Enter');await noPop();await nRows(4);
+    // «إلغاء العملية» (Shift+X): «نعم» عليها المؤشر، وEnter = نعم (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم»)
+    await page.keyboard.press('Shift+KeyX');await pop('ask');assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر');
+    await page.keyboard.press('Enter');await noPop();await nRows(0);    await page.keyboard.type('20');await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#saCode'),'');assert.ok(await page.$('#saCode'),'الشاشة لسه مفتوحة');
 
     // البحث بالاسم: النقطة بتفضل («2.5» مش «25»)، والقوس بيفصل الكلام مش بيلزقه
@@ -803,11 +814,18 @@ function fakeBooks(){
     await pg2.click('.sa-pop[data-name="exp"] [data-nearest]');await noPop2();
     assert.equal((await rows2())[0][7],'الأقرب');
     // البدايل: «بدايل (1)» في مربع الصنف، وAlt+B يفتح الشباك («اتأكد من التركيز»، «القرار للصيدلي»)، وEnter ينزّل البديل مكان السطر بكميته
-    await pg2.waitForSelector('.sa-info [data-subs]');assert.match(await pg2.textContent('.sa-info [data-subs]'),/بدايل \(1\)/);
+    await pg2.waitForSelector('.sa-info [data-subs]');assert.match(await pg2.textContent('.sa-info [data-subs]'),/بدايل \(14\)/);
     await pg2.keyboard.press('Alt+KeyB');await pop2('subs');
     assert.match(await pg2.textContent('.sa-pop[data-name="subs"]'),/اتأكد من التركيز/);
     assert.match(await pg2.textContent('.sa-pop[data-name="subs"] .sa-foot'),/القرار للصيدلي/);
+    // 2026-12-14 طلبه: «باجي انزل بالسهم في الاصناف البدائل … ما بينزلش ويبين لي الحاجات اللي تحت»: السطر المختار بيفضل باين جوه القايمة
+    const subSeen=()=>pg2.$eval('.sa-pop[data-name="subs"]',w=>{const l=w.querySelector('.sa-subs'),on=w.querySelector('tbody tr.on'),h=w.querySelector('thead').getBoundingClientRect(),a=l.getBoundingClientRect(),r=on.getBoundingClientRect();
+      return {i:Number(on.getAttribute('data-k')),seen:r.top>=h.bottom-1&&r.bottom<=a.bottom+1,scroll:l.scrollHeight>l.clientHeight};});
+    assert.equal((await subSeen()).scroll,true,'14 بديل أطول من القايمة');
+    for(let i=0;i<13;i++)await pg2.keyboard.press('ArrowDown');
+    let ss=await subSeen();assert.deepEqual([ss.i,ss.seen],[13,true],'آخر بديل باين بالسهم');
     if(shots)await pg2.screenshot({path:path.join(shots,'agza-sales-subs-1366.png')});
+    await pg2.keyboard.press('Home');ss=await subSeen();assert.deepEqual([ss.i,ss.seen],[0,true],'Home = أول بديل وباين تحت الراس');
     await pg2.keyboard.press('Enter');await noPop2();
     await pg2.waitForFunction(()=>{const r=document.querySelector('.sa-rows tr');return r&&r.children[1].textContent==='203'});
     // السعر من الدفتر وقت التبديل (11.00: اتغيّر فوق في الكارت)، مش من قايمة البدايل

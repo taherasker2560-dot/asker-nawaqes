@@ -137,8 +137,8 @@
     if (p.back && p.back.focus) setTimeout(() => p.back.focus(), 0);
   }
   const top = () => pops[pops.length - 1];
-  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
-  // o = { no: بعد «لا», yesFirst: «نعم» عليها المؤشر (لأسئلة «عملية تانية؟») }
+  // «تأكيد»: «نعم» عليها المؤشر (طلبه 2026-12-14؛ كان «لا» زي فارما فلاي)؛ Y / N والأسهم وEnter
+  // o = { no: بعد «لا» } (yesFirst فاضل للنداءات القديمة)
   function ask(text, yes, o) {
     const opt = o || {};
     const back = document.activeElement;
@@ -147,7 +147,7 @@
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { p.back = null; close(p); yes(); };
     n.onclick = () => { close(p); if (opt.no) opt.no(); };
-    (opt.yesFirst ? y : n).focus();
+    y.focus();
     p.key = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (e.code === 'KeyY') { y.click(); return true; }

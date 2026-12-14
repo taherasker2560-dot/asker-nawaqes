@@ -177,7 +177,8 @@
 
   // ------------------------------------------------------------------ كل فاتورة شباك (على الكمبيوتر)
   // الفاتورة اللي شغال فيها هي الشاشة الحقيقية، وكل فاتورة تانية فيها حاجة (مبيعات أو مرتجع) شباك للعرض بس جنبها: أصنافها وإجماليها.
-  // مكان كل شباك برقمه (مبيعات 0-2، مرتجع 3-4) ومتدرّج زي فارما فلاي، وبيتسحب من عنوانه ومكانه بيتفتكر، ودوسة عليه تخليه هو الشغّال.
+  // كل الشبابيك بنفس حجم الشاشة الأساسية ومكانها (طلبه 2026-12-15؛ كانت متدرّجة وأصغر)، والتانيين وراها: PgDn / PgUp بيتنقل بينهم.
+  // مكان كل شباك برقمه (مبيعات 0-2، مرتجع 3-4)، وبيتسحب من عنوانه ومكانه بيتفتكر، ودوسة على الجزء الباين منه تخليه هو الشغّال.
   const SLOT0 = { sale: 0, return: MAX.sale };
   const filled = (b) => b.lines.length > 0 || !!b.cust || !!b.ccust || !!b.note;
   let ghostSig = '', layoutKey = '', recent = [];
@@ -510,7 +511,7 @@
   const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
   const nameOut = (l) => '<div class="sa-f"><span>اسم الصنف</span><output dir="auto">' + esc(l.name) + '</output></div>';
 
-  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
+  // «تأكيد»: «نعم» عليها المؤشر (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم»؛ كان «لا» زي فارما فلاي)؛ Y / N والأسهم وEnter، وEsc = لا
   // once = مفتاح للرسالة: مربع «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm)، والإجابة بتتحفظ للمستخدم على الجهاز ده
   function ask(text, yes, no, once) {
     const NA = once && window.AgzaNoAsk, kept = NA ? NA.get(once) : '';
@@ -525,7 +526,7 @@
     y.onclick = () => { keep('y'); close(p); yes(); };
     n.onclick = () => { keep('n'); close(p); if (no) no(); };
     p.esc = () => n.click();   // Esc = «لا»
-    n.focus();
+    y.focus();
     p.key = (c) => {
       if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (c === 'KeyY') { y.click(); return true; }
@@ -771,12 +772,15 @@
         '<td>' + (s.sure ? 'نفس التركيز' : '<span class="sa-note">اتأكد من التركيز</span>') + '</td></tr>').join('') +
       '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ينزّل البديل مكان الصنف بكميته · القرار للصيدلي</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const rows = p.w.querySelectorAll('tbody tr');
-    const mark = () => Array.prototype.forEach.call(rows, (tr, i) => tr.classList.toggle('on', i === at));
+    // السطر المختار بيفضل باين: 14 بديل أطول من القايمة والسهم كان بينزل تحت من غير ما القايمة تمشي معاه (طلبه 2026-12-14)
+    const mark = () => Array.prototype.forEach.call(rows, (tr, i) => { tr.classList.toggle('on', i === at); if (i === at && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' }); });
     const take = () => { const s = l.subs[at]; if (!s) return; close(p); swap(l, s); };
     p.w.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); } });
     p.w.addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-k]')) take(); });
     p.key = (c) => {
       if (c === 'ArrowDown' || c === 'ArrowUp') { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, l.subs.length - 1); mark(); return true; }
+      if (c === 'PageDown' || c === 'PageUp') { at = clamp(at + (c === 'PageDown' ? 8 : -8), 0, l.subs.length - 1); mark(); return true; }
+      if (c === 'Home' || c === 'End') { at = c === 'Home' ? 0 : l.subs.length - 1; mark(); return true; }
       if (c === 'Enter') { take(); return true; }
       return false;
     };
@@ -1097,13 +1101,14 @@
     focusSel(parts ? w : q);
     if (!parts && l.parts > 1) p.err('الصنف ده مابيتباعش بالـ' + l.unit);
   }
-  // «حذف صنف» (−): رقم صف الصنف، و1 جاهز زي فارما فلاي
+  // «حذف صنف» (−): رقم صف الصنف، و1 جاهز زي فارما فلاي. Enter = «موافق» على طول من غير الماوس (طلبه 2026-12-14: «عايزك تحفز لي النعم
+  // بحيث لما ادوس انتر»)، والزرار مكتوب عليه كده
   function openRemove() {
     const b = bill(), n = b.lines.length;
     if (!n) return;
     if (!allow('cancel_sales')) return;   // «الغاء او حذف المبيعات»: وإلا السطور تتمسح واحد واحد بدل الإلغاء
     if (locked(b)) return;
-    const p = popup('remove', 'حذف صنف', numField('ادخل رقم صف الصنف المراد ازالته', 'data-n', 1, 'big') + acts('موافق', '<button type="button" class="it-btn it-soft" data-close>إلغاء</button>'));
+    const p = popup('remove', 'حذف صنف', numField('ادخل رقم صف الصنف المراد ازالته', 'data-n', 1, 'big') + acts('موافق (Enter)', '<button type="button" class="it-btn it-soft" data-close>إلغاء (Esc)</button>'));
     const box = p.q('[data-n]');
     const ok = () => {
       const k = num(box.value);

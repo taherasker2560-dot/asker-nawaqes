@@ -206,9 +206,13 @@ function fakeBooks(){
     // 2026-12-14 طلبه: «عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه» (كان ≤30 من 12-12): سطر واحد، أعلى 3 مللي
     assert.ok(tall>=34&&tall<=44,'سطر المشتريات: '+tall);assert.ok(nameW>=250,'عمود اسم الصنف ضيق: '+nameW);
     assert.equal(await page.textContent('.sa-total strong'),'45.00');
-    // «إجمالى سعر الجمهور» و«صافى نسبة ربح الفاتورة» تحت الجدول (مكان «القيمة البيعية» و«نسبة الربح» اللي كانوا في المربع الكبير)
-    assert.equal(await page.textContent('.pu-vat [data-v="pub"]'),'60.00');
-    assert.equal(await page.textContent('.pu-vat [data-v="np"]'),'25.00%');
+    // «إجمالى سعر الجمهور» في مربع زي «المجموع» جنبه، وتحته «نسبة الخصم الصافية» (طلبه 2026-12-14)؛ «المجموع» فاضل أول .sa-total
+    assert.equal(await page.textContent('.pu-pubt small'),'إجمالى سعر الجمهور');
+    assert.equal(await page.textContent('.pu-pubt [data-v="pub"]'),'60.00');
+    assert.equal(await page.textContent('.pu-pubt [data-v="np"]'),'25.00%');
+    assert.equal(await page.$('.pu-vat [data-v="pub"]'),null,'مش مكرر في السطر الرفيع');
+    const boxes=await page.$$eval('.sa-under > .sa-total',b=>b.map(x=>{const r=x.getBoundingClientRect();return [x.classList.contains('pu-pubt'),Math.round(r.left),Math.round(r.top)];}));
+    assert.ok(boxes.length===2&&boxes[1][0]&&boxes[1][1]<boxes[0][1]&&boxes[1][2]===boxes[0][2],'مربع الجمهور على شمال «المجموع» في نفس الصف: '+JSON.stringify(boxes));
 
     // الصفحة اتقفلت قبل الحفظ: الفاتورة بتتشال على جنب وفارما فلاي بيسأل عليها. «لا» ← «هل تريد حذف الفواتير الغير مكتملة؟» ← «لا» = بتفضل
     await page.reload();await page.waitForSelector('#app:not(.hidden)');
@@ -327,10 +331,10 @@ function fakeBooks(){
     await lbAsk(/^ارسال الاصناف الى حقيبة اللواصق؟$/);await page.keyboard.press('Enter');
     await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="1"]');
     assert.deepEqual(db.bagAdds,[{src:'فاتورة مشتريات PI-1',supplier_id:10001,lines:[{item_id:201,expiry:'2028-05',packs:2},{item_id:203,expiry:'2030-12',packs:4}]}]);
-    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('Enter');await page.waitForSelector('.ag-lbl',{state:'detached'});
-    // وبعدها «هل تود سداد هذه الفاتورة؟» (المؤشر على «لا»)
+    await page.keyboard.press('Escape');await lbAsk(/^تفريغ حقيبة الملصقات؟$/);await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});
+    // وبعدها «هل تود سداد هذه الفاتورة؟» (المؤشر على «نعم» من 2026-12-14، و«لا» بحرف N)
     await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/هل تود سداد هذه الفاتورة؟/);
-    await page.keyboard.press('Enter');await noPop();
+    await page.keyboard.press('KeyN');await noPop();
     await nRows(0);assert.equal(await page.inputValue('#puDoc'),'');await focusIs('#puDoc');
     // «طباعة لواصق» و«حذف كل الملصقات» فوق زي فارما فلاي
     await page.click('[data-key="labels"]');await page.waitForSelector('.ag-lbl .lb-grid tr[data-i="1"]');
@@ -361,7 +365,7 @@ function fakeBooks(){
       '1 | 201 | DEMOFLU 20 TAB | 2 | 30.00 | 25 | 22.500 | 05/2028 |  | 45.00','2 | 203 | DEMOSYRUP 100ML | 3 | 12.00 | 10 | 10.800 | 12/2030 | 1 | 32.40',
       '3 | 201 | DEMOFLU 20 TAB إشعار | 1 | 30.00 | 25 | 22.500 | '+s.lines[2].expiry.slice(5,7)+'/'+s.lines[2].expiry.slice(0,4)+' |  | 22.50']);
     // «إجمالى سعر الجمهور» = (2 + 3 وبونص 1) بسعر البيع من غير السطر اللي رجع = 60 + 48، والصافي = 45 + 32.40 − 4.90 = 72.50 → (108 − 72.50) ÷ 108
-    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور99.90خصم على الفاتورة-4.90اجمالي الفاتورة95.00إجمالى سعر الجمهور108.00صافى نسبة ربح الفاتورة32.87%');
+    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور99.90خصم على الفاتورة-4.90اجمالي الفاتورة95.00إجمالى سعر الجمهور108.00نسبة الخصم الصافية32.87%');
     await focusIs('.sa-pop[data-name="pview"] [data-print]');
     if(shots){await page.screenshot({path:path.join(shots,'purchases-view-1366.png')})}
     await page.evaluate(()=>{window.__printed=[];window.print=()=>{const x=document.querySelector('.pu-sheet.cd-print');window.__printed.push([document.body.classList.contains('cd-printing'),x?x.textContent:''])}});
@@ -424,12 +428,12 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية/);
     await page.keyboard.press('KeyY');await noPop();await nRows(0);assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
     assert.equal(db.edits.length,1,'الإلغاء مابعتش حاجة');
-    // «حذف الفاتورة»: السؤال قبل الحذف و«لا» عليها المؤشر، و«لا» مابتبعتش حاجة
+    // «حذف الفاتورة»: السؤال قبل الحذف و«نعم» عليها المؤشر (طلبه 2026-12-14)، و«لا» (N) مابتبعتش حاجة
     await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-del]');await pop('ask');
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من حذف فاتورة المشتريات رقم \u2068T-100\u2069؟ أصنافها هتطلع من المخزون، وإجماليها \(95\.00\) هيطلع من حساب المورد/);
-    await focusIs('.sa-pop[data-name="ask"] [data-no]');
+    await focusIs('.sa-pop[data-name="ask"] [data-yes]');
     if(shots){await page.screenshot({path:path.join(shots,'purchases-delete-1366.png')})}
-    await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});await pop('pview');
+    await page.keyboard.press('KeyN');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});await pop('pview');
     assert.equal(db.calls.some(c=>c.includes('delete_purchase')),false,'«لا»: مااتبعتش حذف');
     await page.keyboard.press('Escape');await pop('find');await page.keyboard.press('Escape');await noPop();
     await page.focus('#puDoc');
@@ -603,7 +607,7 @@ function fakeBooks(){
     assert.equal((await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))))[0],'1 | 201 | DEMOFLU 20 TAB | 0 | 2 | 30.00 | 25 | 22.500 | 05/2028 | LOT-A1 |  | 15.00');
     assert.match(await page.textContent('.pu-vinfo'),/رقم المنشأة\s*MN-77/);
     // الجمهور: (2 شريط من 3 = ثلثين علبة) × 30 + 1 × 10 + (2 وشريط) × 30 = 100، والصافي 77.50 − 2.50 + 1 = 76 → 24%
-    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور77.50خصم اضافى-2.50تكاليف اضافية1.00اجمالي الفاتورة76.00إجمالى سعر الجمهور100.00صافى نسبة ربح الفاتورة24.00%');
+    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور77.50خصم اضافى-2.50تكاليف اضافية1.00اجمالي الفاتورة76.00إجمالى سعر الجمهور100.00نسبة الخصم الصافية24.00%');
     if(shots){await page.screenshot({path:path.join(shots,'purchases-parts-view-1366.png')})}
     // «تعديل الفاتورة»: الأجزاء ورقم التشغيلة والمنشأة والخصم والتكاليف نازلين زي ما اتحفظوا
     await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);await focusIs('#puCode');
