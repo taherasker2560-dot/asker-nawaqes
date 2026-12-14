@@ -98,7 +98,8 @@ function fakeBooks(){
     const focusIs=sel=>page.waitForFunction(s=>document.activeElement&&document.activeElement.matches(s),sel);
     const step=s=>focusIs(`.sa-entry input[data-s="${s}"]`);
     const type=async(t,key='Enter')=>{await page.keyboard.type(t);await page.keyboard.press(key)};
-    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.filter(x=>!x.closest('[hidden]')).map(x=>[x.dataset.v,x.textContent])));   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
+    const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.filter(x=>!x.closest('[hidden]')&&!['pub','np'].includes(x.dataset.v)).map(x=>[x.dataset.v,x.textContent])));
+    const pubNp=()=>page.$$eval('.pu-vat [data-v="pub"], .pu-vat [data-v="np"]',b=>b.map(x=>x.textContent));   // «إجمالى سعر الجمهور» و«صافى نسبة ربح الفاتورة» (2026-12-14)   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
     await page.goto(base+'agza.html');
     await page.waitForSelector('#login:not(.hidden)');
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
@@ -159,6 +160,8 @@ function fakeBooks(){
     let r=await rows();
     assert.deepEqual([r[0].qty,r[0].price,r[0].tax,r[0].d1,r[0].cost,r[0].total],['2','100.00','11.200','20','80.000','160.00']);
     assert.deepEqual(await under(),{base:'160.00',vat:'22.40',one:'',all:'182.40'});
+    // الجمهور 2 × 100 = 200، والصافي بالضريبة 182.40 → (200 − 182.40) ÷ 200 = 8.80%
+    assert.deepEqual(await pubNp(),['200.00','8.80%']);
     assert.equal(await page.textContent('.sa-total small'),'المجموع الكلى');assert.equal(await page.textContent('.sa-total strong'),'182.40');
     // عنوان «ضريبة» بدوسة: * والمؤشر بيقف عندها؛ صنف من غير نوع = 0، وتتكتب بإيد (فوق سعر البيع = غلط)
     await page.click('th[data-col="tax"]');assert.equal(await page.textContent('th[data-col="tax"]'),'ضريبة *');
@@ -207,7 +210,7 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','الخصم','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
     assert.deepEqual(await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))),[
       '1 | 301 | DEMOVAT GEL | 2 | 100.00 | 10.500 | 25 | 75.000 | 05/2028 |  | 150.00','2 | 302 | DEMOPLAIN TAB | 1 | 50.00 | 3.000 | 10 | 45.000 | 12/2029 |  | 45.00']);
-    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00');
+    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00إجمالى سعر الجمهور250.00صافى نسبة ربح الفاتورة12.40%');
     if(shots)await page.screenshot({path:path.join(shots,'agza-vat-view-1366.png')});
     // «تعديل الفاتورة»: الضريبة و«1% ضريبة» راجعين، والإجمالي الجاهز زي ما هو؛ شيل الـ1% = الإجمالي من غيرها
     await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(2);

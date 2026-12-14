@@ -691,7 +691,9 @@ function fakeBooks(){
     await noSideScroll(pm,'لتغيير قيمة الفاتورة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-supplier-val-412.png')});
     await pm.keyboard.press('Escape');await pm.waitForFunction(()=>!document.querySelector('.sa-pop'));
-    await menu(pm,'4.4');await pm.fill('#ccQ','عميل');await pm.waitForSelector('#ccHits:not(.hidden) button');await pm.press('#ccQ','Enter');
+    // فيه فواتير متعلّمة لسه ماتحفظتش: القايمة بتسأل «متأكد من الخروج وعدم الحفظ؟» الأول (زي ×)، و«نعم» بيكمّل للشاشة التانية
+    await menu(pm,'4.4');await pm.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await pm.textContent('.sa-qtext'),'متأكد من الخروج وعدم الحفظ؟');
+    await pm.keyboard.press('KeyY');await pm.fill('#ccQ','عميل');await pm.waitForSelector('#ccHits:not(.hidden) button');await pm.press('#ccQ','Enter');
     await pm.waitForSelector('#ccRows tr[data-k]');await pm.click('#ccAll');
     await noSideScroll(pm,'تصفية مبيعات أجلة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-collect-412.png'),fullPage:true});
