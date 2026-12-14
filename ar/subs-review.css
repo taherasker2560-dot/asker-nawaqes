@@ -1,0 +1,32 @@
+/* «🔁 مراجعة البدائل» (owner only, 2026-12-15, ar/subs-review.js): the airy look: a white page, a light line around the group, the color only in small touches (the main button, the number),
+   soft 14px buttons, no solid blocks. The colors are the tokens only. On the computer (html.desk-in, ar/desk.js) the members sit in two columns. */
+#hsSubsRev { margin-top: 0; }
+#subsReviewPanel .sr-prog { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 2px 2px 8px; font-size: 13px; color: var(--muted); }
+#subsReviewPanel .sr-left { font-weight: 700; color: var(--crimson-ink); }
+#subsReviewPanel .sr-group { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--card); }
+#subsReviewPanel .sr-pos { font-size: 13px; font-weight: 700; color: var(--crimson-ink); }
+#subsReviewPanel .sr-why { margin: 6px 2px 10px; font-size: 14px; line-height: 1.7; color: var(--ink); }
+#subsReviewPanel .sr-why b { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-weight: 700; unicode-bidi: isolate; }
+#subsReviewPanel .sr-members { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#subsReviewPanel .sr-m { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+#subsReviewPanel .sr-m.sug { border-color: var(--rose-line); background: var(--rose); }
+#subsReviewPanel .sr-m .im-th { flex: 0 0 52px; width: 52px; height: 52px; margin: 0; border-radius: 12px; }
+/* no photo = a plain grey box (no colored square, no letters) */
+#subsReviewPanel .sr-m .im-th.im-none { border: 1px solid var(--line); background: var(--line); color: transparent; }
+#subsReviewPanel .sr-m .im-th.im-none span { display: none; }
+#subsReviewPanel .sr-mb { flex: 1; min-width: 0; }
+#subsReviewPanel .sr-nm { font-size: 14.5px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; color: var(--ink); }
+#subsReviewPanel .sr-en { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; text-align: left; }
+#subsReviewPanel .sr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 2px; }
+#subsReviewPanel .sr-btns, #subsReviewPanel .sr-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#subsReviewPanel .sr-actions { margin-top: 12px; }
+#subsReviewPanel button.sr-btn { flex: 1 1 auto; width: auto; min-width: 0; min-height: 44px; margin: 0; padding: 8px 12px; border: 1.5px solid var(--line) !important; border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: none; font: inherit; font-size: 14px; cursor: pointer; }
+#subsReviewPanel button.sr-btn.yes { border-color: var(--crimson) !important; background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
+#subsReviewPanel button.sr-btn.no { color: var(--bad); }
+#subsReviewPanel button.sr-btn.later { flex: 0 1 auto; border-color: transparent !important; background: none; color: var(--muted); }
+#subsReviewPanel button.sr-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+#subsReviewPanel button.sr-btn[hidden] { display: none; }
+#subsReviewPanel #srErr { margin: 8px 2px 0; }
+#subsReviewPanel #srErr:empty { display: none; }
+html.desk-in #subsReviewPanel .sr-members { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.desk-in #subsReviewPanel .sr-group { max-width: 980px; }
