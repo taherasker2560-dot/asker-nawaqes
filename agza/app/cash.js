@@ -137,8 +137,8 @@
     if (p.back && p.back.focus) setTimeout(() => p.back.focus(), 0);
   }
   const top = () => pops[pops.length - 1];
-  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي؛ Y / N والأسهم وEnter
-  // o = { no: بعد «لا», yesFirst: «نعم» عليها المؤشر (لأسئلة «عملية تانية؟») }
+  // «تأكيد»: «نعم» عليها المؤشر (طلبه 2026-12-14؛ كان «لا» زي فارما فلاي)؛ Y / N والأسهم وEnter
+  // o = { no: بعد «لا» } (yesFirst فاضل للنداءات القديمة)
   function ask(text, yes, o) {
     const opt = o || {};
     const back = document.activeElement;
@@ -147,7 +147,7 @@
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { p.back = null; close(p); yes(); };
     n.onclick = () => { close(p); if (opt.no) opt.no(); };
-    (opt.yesFirst ? y : n).focus();
+    y.focus();
     p.key = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (e.code === 'KeyY') { y.click(); return true; }
@@ -1531,7 +1531,9 @@
       if (e.key === 'F3') { tab('bank'); return true; }
       if (step && l.length) { st.sel = Math.max(0, Math.min(l.length - 1, st.sel + step)); draw(); return true; }
       if (e.key === 'Insert') { edit(null); return true; }
-      if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { if (l[st.sel]) askN(l[st.sel]); return true; }
+      // Enter = «الحركة» للحساب المختار. لو المؤشر واقف على زرار التبويب (F2 / F3) Enter كان بيدوسه تاني ويرجّع للكاش (2026-12-15)
+      const onBtn = e.target.closest && e.target.closest('button');
+      if (e.key === 'Enter' && (!onBtn || onBtn.hasAttribute('data-tab'))) { if (l[st.sel]) askN(l[st.sel]); return true; }
       return false;
     };
     load();

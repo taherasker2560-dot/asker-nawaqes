@@ -175,7 +175,12 @@
     document.body.appendChild(f);
     const doc = f.contentDocument;
     doc.open(); doc.write(html); doc.close();
-    setTimeout(() => { try { if (before) before(doc); f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت */ } }, 60);
+    // بعد الطباعة المؤشر بيرجع مكانه (السؤال اللي بعدها): من غير كده Enter بيروح لورقة الطباعة ومابيحصلش حاجة
+    setTimeout(() => {
+      const was = document.activeElement;
+      try { if (before) before(doc); f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت */ }
+      if (was && was !== document.body && was.isConnected && document.activeElement !== was) try { was.focus(); } catch (e) { /* اتقفل */ }
+    }, 60);
   }
 
   // ------------------------------------------------------------------ ملصق «استخدام الأدوية» (من فاتورة البيع، Ctrl+L، طلبه 2026-12-14)

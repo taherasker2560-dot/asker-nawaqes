@@ -551,13 +551,15 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total .sa-sub { font-size: 12px; line-height: 1.3; text-align: center; }
   html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total .sa-sub:empty { display: none; }
 
+  /* الراس أعلى 1 سم «عشان الهيئه»، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
+     التكبير لكتابة الأصناف بس: «الاصناف هي اللي انا عايز اضخم كتابة اصناف عشان تبقى واضحة في الفاتورة» */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th {
-    height: calc(29px + 1cm); padding: 3px 6px; font-size: 20px; font-weight: 700; line-height: 1.12; white-space: normal; overflow-wrap: normal; vertical-align: middle; }
-  .ag-win .sa.pu .sa-grid thead th, html.ag-d-royal .ag-win .sa.pu .sa-grid thead th { font-size: 17px; padding-inline: 4px; }
+    height: calc(29px + 1cm); padding-block: 3px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
-    height: calc(27px + 3mm); padding-block: 2px; font-size: 20px; line-height: 24px; vertical-align: middle; }
-  .ag-win .sa.pu .sa-grid td, html.ag-d-royal .ag-win .sa.pu .sa-grid td { font-size: 18px; }
-  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { width: 26px; height: 26px; }
-  .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { font-size: 18px; }
+    height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }
+  .ag-win .sa.pu .sa-grid td, html.ag-d-royal .ag-win .sa.pu .sa-grid td { font-size: 21px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name { font-weight: 600; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { width: 28px; height: 28px; }
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { font-size: 20px; }
   .ag-win .sa:is(.sa-pos, .pu) :is(.sa-grid, .sa-list) { scroll-padding-top: calc(31px + 1cm); }
 }

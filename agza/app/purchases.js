@@ -185,13 +185,15 @@
         '<tbody class="sa-rows"></tbody><tbody class="sa-entry"></tbody></table></div>' +
       (back ? '' : '<div class="pu-vat"><span>المجموع الأساسى <b dir="ltr" data-v="base">0.00</b></span><span>ضريبة <b dir="ltr" data-v="vat">0.00</b></span>' +
         '<label class="it-chk"><input type="checkbox" id="puOne"> 1% ضريبة</label><b dir="ltr" data-v="one"></b>' +
-        // «إجمالى سعر الجمهور» و«صافى نسبة ربح الفاتورة»: بتتحسب مع الكتابة (ومعاها السطر اللي بيتكتب)
-        '<span class="pu-pub">إجمالى سعر الجمهور <b dir="ltr" data-v="pub">0.00</b></span><span class="pu-np">صافى نسبة ربح الفاتورة <b dir="ltr" data-v="np"></b></span>' +
         // «خصم اضافى» و«تكاليف اضافية» تحت الجدول زي فارما فلاي (lblExtraDiscount / lblExtraCharge)، بيتكتبوا من «Options» أو «انهاء»
         '<span data-x="xd" hidden>خصم اضافى <b dir="ltr" data-v="xd"></b></span><span data-x="xc" hidden>تكاليف اضافية <b dir="ltr" data-v="xc"></b></span>' +
         '<span>المجموع الكلى <b dir="ltr" data-v="all">0.00</b></span></div>') +
       '<p class="sa-msg" role="status"></p>' +
-      '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div>' +
+      '<div class="sa-under"><div class="sa-info"></div><div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div>' +
+        // «إجمالى سعر الجمهور» في مربع زي «المجموع»، وتحته «نسبة الخصم الصافية» (طلبه 2026-12-14: «زي ما بتعمل اجمالي تكلفته، وبيبقى تحت ايه نسبة الخصم الصافية»)
+        // بيتحسبوا مع الكتابة (ومعاها السطر اللي بيتكتب). بعد «المجموع» في الصفحة عشان «.sa-total» الأولاني يفضل هو المجموع
+        (back ? '' : '<div class="sa-total pu-pubt"><small>إجمالى سعر الجمهور</small><strong dir="ltr" data-v="pub">0.00</strong>' +
+          '<span class="pu-np">نسبة الخصم الصافية <b dir="ltr" data-v="np"></b></span></div>') + '</div>' +
       // «حصر البحث عن صنف فى المخزن المختار فقط» في المرتجع زي فارما فلاي (متعلّم من الأول)، و«المطلوبة من هذا المورد» في الفاتورة
       '<div class="sa-keys">' + (back ? '<button type="button" data-key="inloc" class="pu-po" role="checkbox" aria-checked="true"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
         '<span>حصر البحث عن صنف فى المخزن المختار فقط</span></button>' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
@@ -414,12 +416,13 @@
       const sx = (k, on) => { const x = $q('.pu-vat [data-x="' + k + '"]'); if (x) x.hidden = !on; };
       sx('xd', xd > 0); sx('xc', xc > 0);
       const c1 = $q('#puOne'); if (c1) c1.checked = !!d.onePct;
-      // «إجمالى سعر الجمهور» = Σ (العلب + البونص) × سعر بيع السطر (من غير السطر اللي بيرجع للمورد)، و«صافى نسبة ربح الفاتورة» = (الجمهور − صافي التكلفة) ÷ الجمهور
+      // «إجمالى سعر الجمهور» = Σ (العلب + البونص) × سعر بيع السطر (من غير السطر اللي بيرجع للمورد)، و«نسبة الخصم الصافية» = (الجمهور − صافي التكلفة) ÷ الجمهور
       // صافي التكلفة = تكلفة السطور الباقية + الضريبة − الخصم الإضافي + التكاليف الإضافية. «1% ضريبة» مش بتتخصم: دي ضريبة بتتحجز من المورد مش توفير
       const kept = { lines: d.lines.filter((l) => !l.back) }, pub = saleC(d), netCost = sumC(kept) + vatC(kept) - xd + xc;
-      v('pub', n2(pub));
-      v('np', pub > 0 ? (Math.round((pub - netCost) / pub * 10000) / 100).toFixed(2) + '%' : '');
-      const npb = $q('.pu-vat [data-v="np"]'); if (npb) npb.classList.toggle('neg', pub > 0 && pub < netCost);
+      const pv = (k, t) => { const x = $q('.pu-pubt [data-v="' + k + '"]'); if (x) x.textContent = t; };
+      pv('pub', n2(pub));
+      pv('np', pub > 0 ? (Math.round((pub - netCost) / pub * 10000) / 100).toFixed(2) + '%' : '');
+      const npb = $q('.pu-pubt [data-v="np"]'); if (npb) npb.classList.toggle('neg', pub > 0 && pub < netCost);
     }
     $q('.sa-total small').textContent = back ? 'إجمالي المرتجع' : taxed ? 'المجموع الكلى' : 'المجموع';
     $q('.sa-total strong').textContent = n2(s + vat - one - xd + xc);
@@ -596,19 +599,19 @@
   const numField = (label, attr, value, cls) => field(label, attr + ' inputmode="decimal" dir="ltr"', value, cls);
   const shown = (label, attr, cls) => '<div class="sa-f' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><output ' + attr + ' dir="ltr"></output></div>';
   const nameOut = (l) => '<div class="sa-f"><span>اسم الصنف</span><output dir="auto">' + esc(l.name) + '</output></div>';
-  // «تأكيد»: «لا» عليها المؤشر زي أسئلة فارما فلاي (إلا لو yesFirst)؛ Y / N والأسهم وEnter
+  // «تأكيد»: «نعم» عليها المؤشر (طلبه 2026-12-14؛ كان «لا» زي فارما فلاي)؛ Y / N والأسهم وEnter، وEsc = لا. yesFirst فاضل للنداءات القديمة
   // once = مفتاح للرسالة: مربع «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm)، والإجابة بتتحفظ للمستخدم على الجهاز ده
   function ask(text, yes, no, yesFirst, once) {
     const NA = once && window.AgzaNoAsk, kept = NA ? NA.get(once) : '';
     if (kept === 'y') { yes(); return; }
     if (kept === 'n') { if (no) no(); return; }
     const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p>' + (NA ? '<label class="sa-once"><input type="checkbox" data-once> عدم اظهار هذه الرسالة مرة اخرى</label>' : '') +
-      '<div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft sa-ok" data-no>لا</button></div>');
+      '<div class="sa-acts"><button type="button" class="it-btn sa-ok" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
     const y = p.q('[data-yes]'), n = p.q('[data-no]'), keep = (v) => { const c = p.q('[data-once]'); if (c && c.checked) NA.set(once, v); };
     y.onclick = () => { keep('y'); close(p); yes(); };
     n.onclick = () => { keep('n'); close(p); if (no) no(); };
     p.esc = () => n.click();
-    (yesFirst ? y : n).focus();
+    y.focus();
     p.key = (c) => {
       if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (c === 'KeyY') { y.click(); return true; }
@@ -792,7 +795,7 @@
     // الضريبة و«خصم اضافى» و«تكاليف اضافية» جزء من فرق الفاتورة: بيظهروا لوحدهم، والباقي «خصم» أو «تكاليف»
     const vatV = vatOn ? cents(v.vat_total) : 0, oneV = vatOn ? cents(v.one_pct_value) : 0;
     const xdV = back ? 0 : cents(v.extra_discount), xcV = back ? 0 : cents(v.extra_charge), rest = adj - vatV + oneV + xdV - xcV;
-    // «إجمالى سعر الجمهور» و«صافى نسبة ربح الفاتورة» زي الشاشة (من غير السطر اللي رجع للمورد بإشعار؛ «1% ضريبة» مش بتتخصم)
+    // «إجمالى سعر الجمهور» و«نسبة الخصم الصافية» زي الشاشة (من غير السطر اللي رجع للمورد بإشعار؛ «1% ضريبة» مش بتتخصم)
     let pubC = 0, keptC = 0;
     if (!back) {
       lines.forEach((l) => {
@@ -811,7 +814,7 @@
       rest ? [rest < 0 ? 'خصم على الفاتورة' : 'تكاليف على الفاتورة', n2(rest)] : null,
       [back ? 'اجمالي الاشعار' : 'اجمالي الفاتورة', n2(cents(v.total))], vatOn ? ['الاجمالى بدون ضرائب', n2(cents(v.total_taxless))] : null,
       pubOn ? ['إجمالى سعر الجمهور', n2(pubC)] : null,
-      pubOn ? ['صافى نسبة ربح الفاتورة', (Math.round((pubC - netC) / pubC * 10000) / 100).toFixed(2) + '%'] : null].filter(Boolean);
+      pubOn ? ['نسبة الخصم الصافية', (Math.round((pubC - netC) / pubC * 10000) / 100).toFixed(2) + '%'] : null].filter(Boolean);
     const sheet = '<div class="pu-view"><h3 class="pu-vh">' + esc(title) + '</h3>' +
       '<dl class="pu-vinfo">' + info.map((x) => '<div><dt>' + x[0] + '</dt><dd dir="' + (x[2] ? 'ltr' : 'auto') + '">' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
       '<div class="sa-list pu-vlist"><table class="pu-vtab"><thead><tr>' + heads.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +

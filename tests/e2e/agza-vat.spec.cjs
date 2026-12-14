@@ -99,7 +99,7 @@ function fakeBooks(){
     const step=s=>focusIs(`.sa-entry input[data-s="${s}"]`);
     const type=async(t,key='Enter')=>{await page.keyboard.type(t);await page.keyboard.press(key)};
     const under=()=>page.$$eval('.pu-vat [data-v]',b=>Object.fromEntries(b.filter(x=>!x.closest('[hidden]')&&!['pub','np'].includes(x.dataset.v)).map(x=>[x.dataset.v,x.textContent])));
-    const pubNp=()=>page.$$eval('.pu-vat [data-v="pub"], .pu-vat [data-v="np"]',b=>b.map(x=>x.textContent));   // «إجمالى سعر الجمهور» و«صافى نسبة ربح الفاتورة» (2026-12-14)   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
+    const pubNp=()=>page.$$eval('.pu-pubt [data-v="pub"], .pu-pubt [data-v="np"]',b=>b.map(x=>x.textContent));   // «إجمالى سعر الجمهور» و«نسبة الخصم الصافية» (2026-12-14)   // اللي ظاهر بس («خصم اضافى» و«تكاليف اضافية» لما يبقوا موجودين)
     await page.goto(base+'agza.html');
     await page.waitForSelector('#login:not(.hidden)');
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
@@ -198,7 +198,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
     // «ارسال الاصناف الى حقيبة اللواصق؟» لا، و«هل تود سداد هذه الفاتورة؟» لا
     await page.waitForSelector('.ag-lbl .lb-ask');await page.keyboard.press('KeyN');
-    await pop('ask');await page.keyboard.press('Enter');await noPop();
+    await pop('ask');await page.keyboard.press('KeyN');await noPop();   // «نعم» عليها المؤشر (طلبه 2026-12-14)، فـ«لا» بحرف N
     await msgHas(/اتحفظت: فاتورة مشتريات رقم PI-1 · الإجمالي 217\.05/);
     const s=db.buys[0];
     assert.equal(s.net_total,217.05);assert.equal(s.one_pct,true);assert.equal(s.invoice_date,cairoDay());
@@ -210,7 +210,7 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','الخصم','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
     assert.deepEqual(await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))),[
       '1 | 301 | DEMOVAT GEL | 2 | 100.00 | 10.500 | 25 | 75.000 | 05/2028 |  | 150.00','2 | 302 | DEMOPLAIN TAB | 1 | 50.00 | 3.000 | 10 | 45.000 | 12/2029 |  | 45.00']);
-    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00إجمالى سعر الجمهور250.00صافى نسبة ربح الفاتورة12.40%');
+    assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00إجمالى سعر الجمهور250.00نسبة الخصم الصافية12.40%');
     if(shots)await page.screenshot({path:path.join(shots,'agza-vat-view-1366.png')});
     // «تعديل الفاتورة»: الضريبة و«1% ضريبة» راجعين، والإجمالي الجاهز زي ما هو؛ شيل الـ1% = الإجمالي من غيرها
     await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(2);

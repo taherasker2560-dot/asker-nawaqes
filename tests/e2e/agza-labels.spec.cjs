@@ -130,10 +130,10 @@ function fakeBooks(){
     await askHas(/^طباعة الملصقات؟$/);await page.keyboard.press('KeyN');
     await page.waitForSelector('.lb-grid tr[data-i="0"]');assert.equal(db.adds.length,1,'«لا» مابينزلش حاجة');
     assert.equal(await page.evaluate(()=>document.querySelector('.lb-designs li.on').getAttribute('data-d')),'3','التصميم اللي اتختار المرة اللي فاتت');
-    // Esc ← «تفريغ حقيبة الملصقات؟» («لا» عليها المؤشر) ← لا = الحقيبة زي ما هي
+    // Esc ← «تفريغ حقيبة الملصقات؟» («نعم» عليها المؤشر من 2026-12-14) ← لا (N) = الحقيبة زي ما هي
     await page.keyboard.press('Escape');await askHas(/^تفريغ حقيبة الملصقات؟$/);
-    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-no')),true);
-    await page.keyboard.press('Enter');await page.waitForSelector('.ag-lbl',{state:'detached'});assert.equal(db.bag.length,1);
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true);
+    await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});assert.equal(db.bag.length,1);
     // تاني: «تفريغ الحقيبة»
     await page.fill('.aj-in','502');await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="op"]');await page.keyboard.press('2');
     await type('qty','1');await page.waitForSelector('.aj-grid tr[data-i="0"]');

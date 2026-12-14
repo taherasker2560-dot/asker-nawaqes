@@ -186,7 +186,10 @@
     d.open(); d.write(h); d.close();
     setTimeout(() => {
       // من غير focus للإيصال: المؤشر مايتسرقش من خانة الكود لو البياع بيكتب
+      const was = document.activeElement;
       try { f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت: الإيصال لسه في «طباعة آخر عملية بيع» */ }
+      // المؤشر بيرجع مكانه بعد الطباعة (مايفضلش في ورقة الإيصال، وإلا Enter بعدها مابيعملش حاجة)
+      if (was && was !== document.body && was.isConnected && document.activeElement !== was) try { was.focus(); } catch (e) { /* اتقفل */ }
       if (back) back();
     }, 60);
   }
