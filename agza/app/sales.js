@@ -231,7 +231,8 @@
       '<div class="sa-under"><div class="sa-lead"><div class="sa-info"></div>' +
           '<div class="sa-btns"><button type="button" class="it-btn it-soft" data-end>انهاء</button><button type="button" class="it-btn it-soft" data-opts>خيارات</button>' +
             '<button type="button" class="it-btn it-soft" data-new="sale">مبيعات جديدة <kbd dir="ltr">Alt+N</kbd></button>' +
-            '<button type="button" class="it-btn it-soft" data-new="return">مرتجعات <kbd dir="ltr">Alt+R</kbd></button></div></div>' +
+            '<button type="button" class="it-btn it-soft" data-new="return">مرتجعات <kbd dir="ltr">Alt+R</kbd></button>' +
+            '<button type="button" class="it-btn it-soft" data-use>استخدام الأدوية <kbd dir="ltr">Ctrl+L</kbd></button></div></div>' +
         '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
       '<div class="sa-keys">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('H', 'H', '<span class="sa-hdk">توصيل طلبات</span>') + k('S', 'S', 'حفظ') +
@@ -379,6 +380,7 @@
     if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
     if (e.target.closest('[data-end]')) { openEnd(); return; }   // «انهاء»: شباك فارما فلاي (نقدية / آجلة / حفظ للإسترجاع / إلغاء / رجوع)
     if (e.target.closest('[data-opts]')) { openOptions(); return; }
+    if (e.target.closest('[data-use]')) { openUsage(); return; }   // زرار «استخدام الأدوية» (زي Ctrl+L)
     const nb = e.target.closest('[data-new]');
     if (nb) { fresh(nb.getAttribute('data-new')); return; }
     if (e.target.closest('[data-subs]')) { openSubs(); return; }

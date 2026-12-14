@@ -603,7 +603,7 @@ function fakeBooks(){
     await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
     assert.equal(await page.evaluate(()=>document.getElementById('windows').classList.contains('ag-multi')),false);
     // «مبيعات جديدة» Alt+N و«مرتجعات» Alt+R (زي زراير فارما فلاي): فاتورة فاضية، وفاتورة فاضية مفتوحة بيروح لها بدل ما يفتح زيادة
-    assert.match(await page.textContent('.sa-btns'),/مبيعات جديدة\s*Alt\+N\s*مرتجعات\s*Alt\+R/);
+    assert.match(await page.textContent('.sa-btns'),/مبيعات جديدة\s*Alt\+N\s*مرتجعات\s*Alt\+R\s*استخدام الأدوية\s*Ctrl\+L/);
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);await nRows(0);
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);
     await page.click('[data-new="return"]');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
