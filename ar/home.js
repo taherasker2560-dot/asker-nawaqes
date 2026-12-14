@@ -652,6 +652,7 @@
       cx.classList.toggle('hidden', !n);
       cx.textContent = n ? `وفيه ${n} في «الملغى» بالاسم ده · شوفهم` : '';
     }
+    root.AskerSubsReview && root.AskerSubsReview.note(); // «🔁 فيه N مجموعة بدائل محتاجة مراجعتك» (ar/subs-review.js, owner only)
     if (editing && shown.has(editing)) openEditor(editing);
     $('hsLines').innerHTML = extra.map(line).join('');
     $('hsLinesBox').classList.toggle('hidden', !extra.length);
@@ -765,7 +766,11 @@
     if (box && box.value) { box.value = ''; editing = null; draw(); }
   }
   // subs(): the active ingredients for «البيع المؤقت» (read here; null until they arrive, then the event «asker-subs»; read again in the background when older than 30 minutes, the event again)
-  root.AskerHome = { draw, close, open: () => {}, idOf, subs: () => { loadSubs(); return subs; } };
+  // review(): for «🔁 مراجعة البدائل» (ar/subs-review.js, owner only): the lines held (null until they arrive), the item by id (name, stock) once the items are here too;
+  // setSubsRows(rows): his decision swapped in, kept on the phone like a fresh read, the search and the cashier drawn again
+  root.AskerHome = { draw, close, open: () => {}, idOf, subs: () => { loadSubs(); return subs; },
+    review: () => { loadSubs(); loadCatalog(); askStock(); return { rows: subsRows, ready: !!(subsRows && catalog), item: (id) => currentIndex().byId.get(String(id)) || null }; },
+    setSubsRows: (rows) => { setSubs(rows); cache() && cache().set('hs-subs-v1', { at: Date.now(), rows }); draw(); subsTold(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 })(typeof window === 'undefined' ? globalThis : window);

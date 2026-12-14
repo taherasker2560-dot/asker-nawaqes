@@ -23,11 +23,12 @@
     <link rel="stylesheet" href="ar/bars.css?v=bars-20261121a" />
     <link rel="stylesheet" href="ar/airy.css?v=bars-20261121f" />
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261201a" />
+<link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=pfy-20261207a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=transfer-20261213a"></script>
+    <script src="ar/i18n-en.js?v=subsrev-20261215a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -164,6 +165,8 @@
           <div id="hsOut" class="hs-out hidden">
             <p id="hsStatus" class="status"></p>
             <button id="hsCx" type="button" class="hs-cx hidden"></button>
+            <!-- «🔁 فيه N مجموعة بدائل محتاجة مراجعتك · راجعها» (owner only, ar/subs-review.js): opens «🔁 مراجعة البدائل» -->
+            <button id="hsSubsRev" type="button" class="hs-cx hidden"></button>
             <div id="hsItems"></div>
             <div id="hsLinesBox" class="hidden">
               <h3 class="hs-h">في قوايم المخازن بس (مش متسجّل عندنا)</h3>
@@ -297,6 +300,12 @@
               بيظهر في النواقص والمخزون والموقع.
             </p>
           </details>
+        </section>
+
+        <!-- «🔁 مراجعة البدائل» (owner only, 2026-12-15, ar/subs-review.js): the substitute groups the system is not sure of, one at a time, with ✓ / ✕ for each suggested item; opened from the note under the search, «‹ رجوع» returns to it -->
+        <section id="subsReviewPanel" class="card hidden">
+          <div class="sa-head"><h2>🔁 مراجعة البدائل</h2><button type="button" class="secondary small" data-sr="back">‹ رجوع</button></div>
+          <div id="srMain"></div>
         </section>
 
         <section id="shortPanel" class="card hidden">
@@ -1115,7 +1124,7 @@
     <script src="ar/data-age.js?v=times-20261113a"></script>
     <script src="ar/fuzzy.js?v=voicesale-20261122a"></script>
     <script src="ar/cache.js?v=wait-20261121a"></script>
-    <script src="ar/app.js?v=before-20261203a"></script>
+    <script src="ar/app.js?v=subsrev-20261215a"></script>
     <script src="ar/staff.js?v=pf-20261205b"></script>
     <script src="ar/suppliers.js?v=lists2-20261121a"></script>
     <script src="ar/docs.js?v=docs-20261108a"></script>
@@ -1144,7 +1153,8 @@
     <script src="ar/item-media.js?v=approve-20261127c"></script>
     <script src="ar/photo-want.js?v=boxok-20261130a"></script>
     <script src="ar/stock.js?v=qtymix-20261205a"></script>
-    <script src="ar/home.js?v=listsfresh-20261211b"></script>
+    <script src="ar/home.js?v=subsrev-20261215a"></script>
+    <script src="ar/subs-review.js?v=subsrev-20261215a"></script>
     <script src="ar/look.js?v=before-20261203a"></script>
     <script src="ar/shortcuts.js?v=before-20261203a"></script>
     <script src="ar/barhide.js?v=typing-20261121a" defer></script>

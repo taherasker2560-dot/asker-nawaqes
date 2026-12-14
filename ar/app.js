@@ -228,6 +228,7 @@
     customers: 'accounts', vendors: 'accounts', cash: 'accounts', pay: 'accounts', ops: 'accounts', wait: 'purchases', storeorders: 'sales', tempsale: 'sales', care: 'care',
     // «📊 التقارير» (ar/reports.js, owner 2026-11-26): its page and the reports that are screens of their own; no button of the bar is lit on them
     reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports', before: 'reports',
+    subsreview: 'reports', // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): its own page, opened from the note under the search; «‹ رجوع» goes home (no button of the bar is lit, so «الرئيسية» keeps its own tab)
   };
   const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', wait: 'orders', photos: 'orders', stock: 'stock', count: 'stock', expiry: 'stock' };
   const lastTab = { home: 'home', purchases: 'short', accounts: 'customers', sales: 'storeorders', care: 'care', reports: 'reports' };
@@ -265,7 +266,7 @@
     // «🤖 الروبوت محتاج رأيك» (ar/robot.js, owner 2026-11-22): the robot's open questions at the top of «البيع المؤقت»
     if (tab === 'tempsale') window.AskerRobot?.open();
     // the sale (and later the stock count) takes the whole page: no search on top (owner 2026-11-13)
-    $('app')?.classList.toggle('focus', tab === 'tempsale' || tab === 'count' || tab === 'reports');
+    $('app')?.classList.toggle('focus', tab === 'tempsale' || tab === 'count' || tab === 'reports' || tab === 'subsreview');
     // and the sale's bill gets the most room: no data-age line there either (owner 2026-11-13 «في 2 سنتي»)
     document.body.classList.toggle('ts-page', tab === 'tempsale');
     $('carePanel')?.classList.toggle('hidden', tab !== 'care');
@@ -339,6 +340,9 @@
     $('reportsPanel')?.classList.toggle('hidden', tab !== 'reports');
     if (tab === 'reports') window.AskerReports?.open();
     window.AskerReports?.onTab?.(tab);
+    // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): the substitute groups the system is not sure of; owner only (a staff member's tab is turned into «home» above)
+    $('subsReviewPanel')?.classList.toggle('hidden', tab !== 'subsreview');
+    if (tab === 'subsreview') window.AskerSubsReview?.open(); else window.AskerSubsReview?.close();
     // the 📌 «في الرئيسية» of this section (ar/shortcuts.js, owner 2026-11-15)
     window.AskerShortcuts?.onTab?.(tab);
   }
