@@ -679,7 +679,8 @@
   }
   function barsChanged(c) { return c.bars.slice().sort().join('|') !== c.origBars.slice().sort().join('|'); }
   function dirty(c) { return !!changed(readForm(), c.orig) || barsChanged(c); }
-  function cmsg(t, bad) { var m = st.card.wrap.querySelector('#itCardMsg'); m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); }
+  // c0 = الكارت اللي الرسالة بتاعته (نداء جاي من الدفتر بعد ما الكارت اتقفل أو اتغيّر مايكتبش في كارت تاني ولا يقع)
+  function cmsg(t, bad, c0) { var cc = c0 || st && st.card, m = cc && cc.wrap && cc.wrap.querySelector('#itCardMsg'); if (!m) return; m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); }
   function askCard(text, yes) { askIn(st.card.wrap.querySelector('#itCardAsk'), text, yes); }
   function askIn(box, text, yes) {
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
@@ -1170,6 +1171,7 @@
   function exitCard() {
     var c = st.card;
     if (!c || !c.form) { closeCard(); return; }
+    if (c.busy) { cmsg('بيحفظ… استنى لحظة', false, c); return; }   // Esc بعد F10 على طول: الحفظ ماخلصش، مايسألش «الخروج بدون الحفظ؟»
     if (!dirty(c)) { closeCard(); return; }
     askCard('بعض بيانات هذا الصنف تم تغييرها. الخروج بدون الحفظ؟', closeCard);
   }
@@ -1250,20 +1252,31 @@
       });
       return p;
     }).then(function () {
+      // السعر بعد الحفظ بقرشين (80.00 مش 80): في الخانة وفي الأصل اللي بيتقارن بيه
+      var pn = parseNum(f.public_price), pbox = c.wrap.querySelector('[data-f="public_price"]');
+      if (pn != null && !isNaN(pn)) { f.public_price = money(pn); if (pbox && parseNum(pbox.value) === pn) pbox.value = f.public_price; }
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       var cv = c.wrap.querySelector('#itCode'); cv.value = c.id; cv.readOnly = true;
       ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix', 'stockcost', 'avgfix'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
-      cmsg('اتحفظ ✓');
+      if (st && st.card === c && c.tab === 4) showTab(4);   // وتاب «أخرى» (الصور والعروض والأرقام) لو مفتوح
+      if (st && st.card === c) renderParts();   // «مكونات» بعد أول حفظ لصنف جديد: التاب يتفتح (كان لسه بيقول «احفظ الصنف الأول»)
+      cmsg('اتحفظ ✓', false, c);
     }).catch(function (e) {
       c.busy = false;
       // الكود المكتوب متسجل على صنف تاني: رسالة فارما فلاي
-      if (!c.id && code && /duplicate|23505|unique|409/i.test((e && e.message) || '')) { var cb2 = c.wrap.querySelector('#itCode'); cmsg('لا يمكن استخدام هذا الكود', true); cb2.focus(); cb2.select(); return; }
-      cmsg(err(e), true);
+      if (!c.id && code && /duplicate|23505|unique|409/i.test((e && e.message) || '')) { var cb2 = c.wrap.querySelector('#itCode'); cmsg('لا يمكن استخدام هذا الكود', true, c); if (st && st.card === c) { cb2.focus(); cb2.select(); } return; }
+      cmsg(err(e), true, c);
     });
   }
   function copyItem() {
     var c = st.card; if (!c || !c.id) return;
+    // كارت متغيّر ومش محفوظ: بيسأل زي الخروج، والنسخة بعد «نعم» بس
+    if (c.busy) { cmsg('بيحفظ… استنى لحظة', false, c); return; }
+    if (dirty(c)) { askCard('بعض بيانات هذا الصنف تم تغييرها، الخروج بدون الحفظ؟', function () { if (st && st.card === c) doCopy(c); }); return; }
+    doCopy(c);
+  }
+  function doCopy(c) {
     var f = readForm();
     closeCardQuiet();
     var n = body(f);
@@ -1574,6 +1587,18 @@
     var pick = window.AgzaItemsPick; window.AgzaItemsPick = null;
     st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, vats: null, adv: null, card: null, timer: 0, entered: false, pick: pick && typeof pick.take === 'function' ? pick : null };
     u.openWindow(st.pick ? 'الأصناف: اختيار صنف ' + toFrom() : 'الأصناف', listHtml(), 'items');
+    // قبل ما agza.js يهدّ الشباك ده (× أو فتح الشاشة تاني من Ctrl+I أو من فاتورة الشرا): كارت متغيّر ومش محفوظ يسأل الأول، و«نعم» تكمّل
+    if (u.onLeave) {
+      var mine = st;
+      u.onLeave(function (go) {
+        var c = mine && st === mine ? mine.card : null;
+        if (!c || !c.form) return false;
+        if (c.busy) { cmsg('بيحفظ… استنى لحظة', false, c); return true; }
+        if (!dirty(c)) return false;
+        askCard('بعض بيانات هذا الصنف تم تغييرها، الخروج بدون الحفظ؟', function () { if (typeof go === 'function') go(); });
+        return true;
+      });
+    }
     var b = u.body();
     b.addEventListener('click', onClick);
     b.addEventListener('dblclick', onDblClick);

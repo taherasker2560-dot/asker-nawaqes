@@ -62,21 +62,21 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.getElementById('loginErr').textContent==='اسم المستخدم أو كلمة السر المدخلة خطأ، حاول مرة اخرى');   // صياغة فارما فلاي
     await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');
     await page.waitForSelector('#app:not(.hidden)');
-    await page.waitForFunction(()=>/2026-12-06 16:20/.test(document.getElementById('stData').textContent));
+    await page.waitForFunction(()=>/06\/12\/2026 16:20/.test(document.getElementById('stData').textContent));
     assert.match(await page.textContent('#stUser'),/م\. طاهر/);
     assert.match(await page.textContent('#pharmacyName'),/صيدلية تجربة/);
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
-    // الشاشة الرئيسية زي فارما فلاي: الساعة الكبيرة والتاريخ بالإنجليزي، «مفاتيح البرنامج الهامة»، ومربع المستخدم تحت
+    // الشاشة الرئيسية زي فارما فلاي: الساعة الكبيرة والتاريخ بالعربي، «مفاتيح البرنامج الهامة»، ومربع المستخدم تحت
     assert.equal(await page.isVisible('#homeSide'),true);
     assert.match(await page.textContent('#clockHM'),/^(0\d|1[0-2]):[0-5]\d$/);
     assert.match(await page.textContent('#clockAP'),/^(AM|PM)$/);
-    assert.match(await page.textContent('#clockDate'),/^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), [A-Z][a-z]+ \d{1,2}$/);
+    assert.match(await page.textContent('#clockDate'),/^[\u0600-\u06FF]+[،,]?\s+\d{1,2}\s+[\u0600-\u06FF]+$/);
     const sideKeys=await page.$$eval('#sideKeys button',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim()));
     assert.deepEqual(sideKeys,['[Control + S]تسجيل مبيعات','[Control + R]تسجيل مرتجعات','[Control + P]تسجيل مشتريات','[Control + I]برنامج الأصناف',
       '[Control + F3]تقرير النواقص','[Control + D]تسليم خزينة النقدية','[Control + F]متابعة خزينة النقدية','[Control + M]متابعة المبيعات','[Control + O]الموردين']);
     assert.match(await page.textContent('#userBox'),/المستخدم: taher/);
-    assert.match(await page.textContent('#userBox'),/اخر وقت للدخول منذ: \d+ دقيقة/);
+    assert.match(await page.textContent('#userBox'),/اخر وقت للدخول(: دلوقتى| منذ: \d+ (دقيقة|ساعة))/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-1366.png')});
     // دوسة على السطر = نفس المفتاح، والعمود بيستخبى والشباك مفتوح (1366)
     await page.click('#sideKeys [data-side="ctrl+f3"]');
@@ -137,7 +137,7 @@ function fakeBooks(){
     await page.click('.ag-item[data-path="7.2"]');
     assert.match(await page.textContent('.ag-ver'),/^\d{4}\.\d{2}\.\d{2}(\.\w+)?$/);
     const ab=await page.textContent('.ag-win-body');
-    assert.match(ab,/رقم الإصدار/);assert.match(ab,/2026-12-06 16:20/);assert.match(ab,/20,510/);
+    assert.match(ab,/رقم الإصدار/);assert.match(ab,/06\/12\/2026 16:20/);assert.match(ab,/20,510/);
     assert.equal(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(3)'),'3');
     // الخزن: كام خزنة اتقارنت، وكام خزنة التاريخ لوحده ماوصلش لرصيدها، و«بعد التسوية» صفر
     assert.match(await page.textContent('.ag-table tbody tr:nth-child(4) td:nth-child(1)'),/الخزن/);
@@ -208,7 +208,7 @@ function fakeBooks(){
     await page.reload();await page.waitForSelector('.ag-updbk');
     assert.equal(await page.textContent('.ag-updbk .sa-popbar b'),'نسخة احتياطية بعد التحديث');
     assert.equal(await page.textContent('.ag-updbk .ag-updbk-q'),'بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطيةهل تود عمل نسخة احتياطية الان؟');
-    assert.match(await page.textContent('.ag-updbk .ag-muted'),/التحديث: 2026-12-06 17:35 · النسخة بتتعمل في الخلفية/);
+    assert.match(await page.textContent('.ag-updbk .ag-muted'),/التحديث: 06\/12\/2026 17:35 · النسخة بتتعمل في الخلفية/);
     assert.deepEqual(await page.$$eval('.ag-updbk button',b=>b.map(x=>x.textContent)),['نعم','لا']);
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'نعم');
     if(shots)await page.screenshot({path:path.join(shots,'agza-update-backup-1366.png')});

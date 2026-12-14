@@ -4297,6 +4297,27 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select string_agg(check_name, ',') from ph.health_check() where check_name = 'حساب فواتير الشرا مظبوط' and ok), 'حساب فواتير الشرا مظبوط',
               'فحص الدفتر: الإجمالي = السطور + الفرق');
 select tst.eq(has_function_privilege('authenticated', 'ph.purchase_line_costs(jsonb)', 'execute')::text, 'false', 'التحويل جوه الحفظ والتعديل بس');
+-- 2026-12-15: سعر الكارت اتغيّر بعد الفاتورة بالتكلفة: تعديل الملاحظة بس مايغيّرش تكلفة السطر (الخصم بيتحسب على سعر السطر المحفوظ)
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (11903, 'DEMO COST EDIT', 1, 100, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.k', ph.save_purchase(jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000021', 'supplier_id', current_setting('tst.sup')::int,
+  'supplier_doc_no', 'T-C21', 'net_total', 240, 'cost_mode', true,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 11903, 'packs', 3, 'cost', 80))))::text, false);
+reset role;
+update ph.items set public_price = 120 where id = 11903;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select set_config('tst.k2', ph.edit_purchase((select jsonb_build_object('client_uuid', '11911911-0000-0000-0000-000000000022', 'purchase_id', (current_setting('tst.k')::jsonb ->> 'purchase_id')::bigint,
+                 'supplier_doc_no', 'T-C21', 'net_total', 240, 'cost_mode', true, 'note', 'ملاحظة جديدة',
+                 'lines', jsonb_agg(jsonb_build_object('line_id', x ->> 'line_id', 'item_id', x ->> 'item_id', 'packs', x ->> 'packs', 'units', x ->> 'units',
+                                                       'price', x ->> 'price', 'cost', x ->> 'cost_exact') order by o))
+                from jsonb_array_elements(ph.purchase_edit_load((current_setting('tst.k')::jsonb ->> 'purchase_id')::bigint) -> 'lines') with ordinality as t(x, o)))::text, false);
+reset role;
+select tst.eq(concat_ws(' / ', (select l.cost_total from ph.purchase_invoice_lines l where l.invoice_id = (current_setting('tst.k')::jsonb ->> 'purchase_id')::bigint),
+                 (select l.public_price from ph.purchase_invoice_lines l where l.invoice_id = (current_setting('tst.k')::jsonb ->> 'purchase_id')::bigint)), '240.00 / 100.00',
+              'تعديل الملاحظة بعد تغيير سعر الكارت: التكلفة بالظبط زي ما اتكتبت وسعر السطر زي ما هو');
 rollback;
 -- الدفعة 120: «جرد مؤجل» زي فارما فلاي (DefferedCountInventory): جرد الصيدلي والكاشير بيستنى موافقة المالك أو المشرف
 -- («تعديلات للأصناف تحتاج لموافقة مشرف»)، والموافقة بتحط المعدود + اللي اتحرك بعد الجرد. في transaction بيترجع

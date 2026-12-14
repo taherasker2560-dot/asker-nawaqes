@@ -138,7 +138,7 @@ function fakeBooks(){
     // ---------------- قائمة المهام
     await menu(page,'قائمة المهام');
     await page.waitForSelector('.tl-list tbody tr[data-k]');
-    assert.match(await page.textContent('.tl-new'),/Double click here to add a new task/);
+    assert.match(await page.textContent('.tl-new'),/دبل كليك هنا لإضافة مهمة جديدة/);
     assert.equal((await cells()).length,3);
     assert.equal(await page.locator('.tl-list .ph').count(),2,'صورة الصنف جنب مهمته');
     await page.keyboard.press('Enter');

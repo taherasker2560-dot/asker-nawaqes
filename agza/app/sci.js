@@ -115,7 +115,7 @@
   function openItems() {
     const row = here();
     if (!row) return;
-    let rows = [], at = 0, found = [], fat = 0, seq = 0, timer = 0, pending = false, wanted = false;
+    let rows = [], at = 0, found = [], foundMore = false, fat = 0, seq = 0, timer = 0, pending = false, wanted = false;
     const edit = canEdit();
     const p = popup('items', row.name, '<div class="sa-list sc-items"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>التركيز</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       (edit ? '<div class="sc-add"><div class="mic-row"><label class="sa-f"><span>اضافة صنف: كود أو باركود أو اسم</span><input data-find type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('.sa-pop input[data-find]', 'قول اسم الصنف') + '</div>' +
@@ -135,7 +135,8 @@
     const drawFound = () => {
       if (!box) return;
       box.hidden = !found.length;
-      box.querySelector('tbody').innerHTML = found.map((r, i) => '<tr data-f="' + i + '"' + (i === fat ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
+      box.querySelector('tbody').innerHTML = found.map((r, i) => '<tr data-f="' + i + '"' + (i === fat ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('') +
+        (foundMore ? '<tr class="sa-more"><td colspan="3" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');
       const on = box.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
@@ -150,7 +151,7 @@
       rpc('sci_item_set', remove ? { p_sci: row.id, p_item: String(item), p_remove: true } : { p_sci: row.id, p_item: String(item), p_concentration: Number(c) })
         .then((list) => {
           st.busy = false; load(list);
-          if (!remove) { find.value = ''; conc.value = ''; found = []; drawFound(); at = Math.max(0, rows.findIndex((r) => String(r.id) === String(item))); draw(); find.focus(); }
+          if (!remove) { find.value = ''; conc.value = ''; found = []; foundMore = false; drawFound(); at = Math.max(0, rows.findIndex((r) => String(r.id) === String(item))); draw(); find.focus(); }
         }).catch((e) => { st.busy = false; err(e.message); });
     };
     const search = () => {
@@ -161,18 +162,20 @@
       if (/^\d+$/.test(q)) job = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
       else if (words.length) {
         const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-        job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=40')
+        job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=41')   // 41: عشان نعرف إن فيه أكتر من الأربعين اللي بتتعرض
           .then((rows) => window.AgzaMedia.soundItems(ui, q, 'id,name_en,name_ar,public_price', rows, { limit: 40 }));
       } else job = Promise.resolve([]);
       pending = true;
       job.then((list) => {
         if (my !== seq || st.pops.indexOf(p) < 0) return;
-        pending = false; found = list || []; fat = 0; drawFound(); err(q && !found.length ? 'مفيش صنف بالاسم أو الكود ده' : '');
+        pending = false; foundMore = !!list && list.length > 40;
+        if (foundMore) { const cut = list.slice(0, 40); cut.bySound = list.bySound; list = cut; }
+        found = list || []; fat = 0; drawFound(); err(q && !found.length ? 'مفيش صنف بالاسم أو الكود ده' : '');
         if (wanted) { wanted = false; if (found.length === 1 && !found.bySound) put(found[0].id); }
       }).catch((e) => { if (my === seq) { pending = false; err(e.message); } });
     };
     if (find) {
-      find.addEventListener('input', () => { found = []; drawFound(); seq += 1; pending = false; clearTimeout(timer); timer = setTimeout(search, 200); });
+      find.addEventListener('input', () => { found = []; foundMore = false; drawFound(); seq += 1; pending = false; clearTimeout(timer); timer = setTimeout(search, 200); });
       box.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-f]'); if (tr) put(found[Number(tr.getAttribute('data-f'))].id); });
       p.q('[data-remove]').onclick = () => { const r = rows[at]; if (r) ask('شيل «' + r.name_en + '» من تحت «' + row.name + '»؟', () => put(r.id, true)); };
     }

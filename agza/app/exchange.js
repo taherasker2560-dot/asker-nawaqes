@@ -402,7 +402,7 @@
     if (!ws.length) return Promise.resolve([]);
     const cols = 'id,name_en,name_ar,public_price,onhand_units';
     const conds = ws.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')   // 61: عشان نعرف إن فيه أكتر من اللي بيتعرض
       .then((rows) => M.soundItems(ui, q, cols, rows));
   }
   function openFind(q) {
@@ -413,7 +413,8 @@
     const input = p.q('#xcFindQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + n2(cents(r.public_price)) + '</td><td dir="ltr">' + esc(r.onhand_units == null ? '' : Number(r.onhand_units)) + '</td></tr>').join('') ||
+        '</td><td dir="ltr">' + n2(cents(r.public_price)) + '</td><td dir="ltr">' + esc(r.onhand_units == null ? '' : Number(r.onhand_units)) + '</td></tr>').join('') +
+        (list.length > 60 ? '<tr class="sa-more"><td colspan="4" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '') ||
         (input.value.trim() ? '<tr><td colspan="4" class="sc-empty">مفيش نتايج</td></tr>' : '');
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });

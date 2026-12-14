@@ -25,7 +25,7 @@
   const LOOK_V = 2;
   const TOUCHES = [['gold', 'دهبي', '#c5a253'], ['silver', 'فضي', '#aeb6bf'], ['same', 'نفس اللون', '']];
   const HEX = /^#[0-9a-f]{6}$/i;
-  // الكتابة البيضا على اللون لازم تتقري: بنغمّقه (نفس الدرجة) لحد 4.5:1
+  // نسخة أغمق من اللون (نفس الدرجة) لحد 4.5:1 على الأبيض: للكتابة باللون على الأبيض بس (--accent-ink)
   function lum(hex) {
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -38,10 +38,23 @@
     }
     return h;
   }
+  // «لون من اختيارك» بيفضل زي ما اختاره بالظبط (طلبه 2026-12-14: «جيت اعمل اخضر فوسفورى طلع زيتى»: كان بيتغمّق لحد ما الكتابة البيضا
+  // تتقري، والأخضر الفسفوري لما يتغمّق بيبقى زيتي). اللون الزاهي الفاتح بيتكتب عليه بالغامق بدل الأبيض (ag-c-bright)، والغامق
+  // (--deep/--deeper) من نفس اللون ونفس تشبّعه (HSL) مش متخلّط بأسود. readable() بقت للكتابة باللون على الأبيض بس (--accent-ink)
   function mainOf(c) {
-    if (c.color === 'own') return readable(c.own);
+    if (c.color === 'own') return HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab';
     return (COLORS.find((x) => x[0] === c.color) || COLORS[0])[2];
   }
+  function hsl(hex) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+  const hslText = (h, s, l) => 'hsl(' + Math.round(h) + ' ' + Math.round(s * 100) + '% ' + Math.round(l * 1000) / 10 + '%)';
+  // اللون الزاهي: الكتابة البيضا عليه أقل من 3:1 (أخضر فسفوري، أصفر، لبني فاتح…)
+  const isBright = (hex) => HEX.test(hex) && 1.05 / (lum(hex) + 0.05) < 3;
   function touchOf(c, main) {
     const t = TOUCHES.find((x) => x[0] === c.touch) || TOUCHES[0];
     return t[2] || 'color-mix(in srgb, ' + main + ' 55%, #fff)';
@@ -73,12 +86,21 @@
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
-    const ce = k.color !== 'own' && COLORS.find((x) => x[0] === k.color), dp = ce && ce[3];
+    const own = k.color === 'own', bright = own && isBright(main);
+    const ce = !own && COLORS.find((x) => x[0] === k.color), dp = ce && ce[3];
     if (dp) { r.style.setProperty('--deep', dp); r.style.setProperty('--deeper', ce[4] || 'color-mix(in srgb, ' + dp + ' 78%, #0b0f14)'); }
-    else { r.style.removeProperty('--deep'); r.style.removeProperty('--deeper'); }
-    // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light)
-    const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-    r.classList.toggle('ag-c-light', /^#[0-9a-f]{6}$/i.test(main) && lum(main) > 0.2);
+    else if (own && HEX.test(main)) {
+      // الغامق من نفس اللون: الزاهي بيغمق سنة صغيرة (الكتابة عليه غامقة)، والعادي أكتر (الكتابة عليه بيضا)
+      const [h, s, l] = hsl(main);
+      r.style.setProperty('--deep', hslText(h, s, l * (bright ? 0.86 : 0.66)));
+      r.style.setProperty('--deeper', hslText(h, s, l * (bright ? 0.74 : 0.5)));
+    } else { r.style.removeProperty('--deep'); r.style.removeProperty('--deeper'); }
+    // الكتابة باللون على الأبيض لازم تتقري: لون فاتح بيتكتب بنسخة أغمق منه
+    if (own && HEX.test(main) && 1.05 / (lum(main) + 0.05) < 4.5) r.style.setProperty('--accent-ink', readable(main));
+    else r.style.removeProperty('--accent-ink');
+    r.classList.toggle('ag-c-bright', bright);
+    // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light). الزاهي جدًا ليه ag-c-bright بداله
+    r.classList.toggle('ag-c-light', !bright && HEX.test(main) && lum(main) > 0.2);
     const m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute('content', main);
     window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, main } }));
@@ -195,6 +217,20 @@
   const tip = document.getElementById('agTip');
   if (tip) tip.addEventListener('click', () => { tipAt += 1; drawTip(); });
   applyOpacity(false);
+  // الشباك الشفاف ممكن يرجع من الخلفية من غير رسم (طلبه 2026-12-14: «لما بسيب البرنامج مفتوح فى الخلفيه … الاقيه شفاف»): أول ما يرجع
+  // قدامه بتتعمل الشفافية تاني فالشباك بيترسم من جديد. من غير شفافية مفيش حاجة تتبعت (الشباك عادي مش layered)
+  // وكمان الصفحة نفسها بتترسم تاني (طبقة جديدة لحظة وترجع)، فلو Chrome رجع بشاشة فاضية بتتملي
+  let opAt = 0;
+  const reOpacity = () => {
+    if (document.hidden || Date.now() - opAt < 5000) return;
+    opAt = Date.now();
+    const st = document.documentElement.style;
+    st.opacity = '0.999';
+    requestAnimationFrame(() => requestAnimationFrame(() => { st.opacity = ''; }));
+    if (conf().opacity) applyOpacity(true);
+  };
+  document.addEventListener('visibilitychange', reOpacity);
+  window.addEventListener('focus', reOpacity);
   window.AgzaDevice = { KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
 })();
   // الطبقه اللى تحته ماثرة»)، فغامقه برتقاني أغمق سنة من نفس اللون

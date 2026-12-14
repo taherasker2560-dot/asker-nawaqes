@@ -121,14 +121,17 @@
       if (/^\d+$/.test(q)) ask = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
       else if (words.length) {
         const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-        ask = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+        ask = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')   // 61: عشان نعرف إن فيه أكتر من الستين اللي بتتعرض
           .then((found) => window.AgzaMedia.soundItems(ui, q, 'id,name_en,name_ar,public_price', found));
       } else ask = Promise.resolve([]);
       ask.then((rows) => {
         if (my !== seq || st.pops.indexOf(p) < 0) return;
         pending = false;
         list = rows || []; sel = 0;
-        body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + price(r.public_price) + '</td></tr>').join('');
+        const more = list.length > 60;
+        if (more) { const cut = list.slice(0, 60); cut.bySound = list.bySound; list = cut; }
+        body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + price(r.public_price) + '</td></tr>').join('') +
+          (more ? '<tr class="sa-more"><td colspan="3" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');
         count.textContent = !q ? '' : list.length ? '' : 'مفيش صنف بالاسم أو الكود ده';
         mark();
         if (wanted) { wanted = false; if (list.length === 1 && !list.bySound) take(0); }

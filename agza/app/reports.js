@@ -11,10 +11,11 @@
   let ui = null;
   let st = null;   // { key, seq, opts (قيم الاختيارات), grid }
 
+  const ROLE_AR = { owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' };   // اسم الدور بالعربي في رسايل «مايفتحوش»
   const pad = (n) => (n < 10 ? '0' : '') + n;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const qty = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const qty = (n) => { const s = Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); return s === '-0' ? '0' : s; };   // كسر سالب صغير مايطلعش «-0»
   const dmy = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (iso || ''); };
   const kind = () => { const w = ui && ui.win(); return w ? w.getAttribute('data-kind') : ''; };
   const mine = () => kind() === 'report' || kind() === 'repgrid';
@@ -80,7 +81,7 @@
   // «تقرير الأصناف» زي فارما فلاي: كل الأصناف (حتى رصيدها صفر)؛ «نسبة المكسب» بقانون التكلفة (تكلفة آخر شرا) مش متوسط التكلفة
   const ITEM_COLS = [C('code', 'كود'), C('name', 'اسم الصنف'), C('name_ar', 'الاسم التفصيلى'), C('price', 'سعر البيع', 'm'), C('supplier', 'اسم المورد'),
     C('disc', 'الخصم', 'm'), C('disc2', 'الخصم الإضافى', 'm'), C('vat', 'القيمة المضافة'), C('main_category', 'التصنيف الرئيسى'), C('category', 'التصنيف'),
-    C('parts', 'عدد الاجزاء', 'q'), C('balance', 'الرصيد'), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_cost', 'تكلفة آخر شرا', 'm'), C('margin', 'نسبة المكسب %', 'm'),
+    C('parts', 'عدد الاجزاء', 'q'), Object.assign(C('balance', 'الرصيد'), { sk: 'balance_n' }), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_cost', 'تكلفة آخر شرا', 'm'), C('margin', 'نسبة المكسب %', 'm'),
     C('has_expiry', 'له تاريخ صلاحية'), C('barcode', 'الباركود')];
   const MOVE_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
     C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'تاريخ الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
@@ -214,9 +215,9 @@
       form: () => '',
       load: () => ui.call('/rpc/report_items', { method: 'POST', body: {} }).then((r) => ({
         sub: 'تقرير الأصناف', cols: ITEM_COLS,
-        rows: r.rows.map((x) => { const p = Number(x[10]) || 1, u = Number(x[11]) || 0, packs = Math.trunc(u / p), yes = (b) => (b == null ? '' : b ? 'نعم' : 'لا');
+        rows: r.rows.map((x) => { const p = Number(x[10]) || 1, u = Number(x[11]) || 0, packs = Math.trunc(u / p) || 0, yes = (b) => (b == null ? '' : b ? 'نعم' : 'لا');
           return { code: x[0], name: x[1], name_ar: x[2], price: x[3], supplier: x[4], disc: x[5], disc2: x[6], vat: yes(x[7]), main_category: x[8], category: x[9],
-            parts: x[10], balance: balance({ balance_packs: packs, balance_units: Math.round((u - packs * p) * 100) / 100 }), avg_cost: x[12], last_cost: x[13], margin: x[14],
+            parts: x[10], balance: balance({ balance_packs: packs, balance_units: Math.round((u - packs * p) * 100) / 100 }), balance_n: u, avg_cost: x[12], last_cost: x[13], margin: x[14],
             has_expiry: yes(x[15]), barcode: x[16] }; }) }))
     },
     'rep-moves': {
@@ -501,9 +502,9 @@
       rows = hit.length || !g.view.some((c) => c.k === 'name') ? hit : window.AgzaMedia.soundNames(g.find, rows, (r) => r.name, 500);
     }
     if (g.sort) {
-      const c = g.sort.col, dir = g.sort.dir, num = c.t === 'm' || c.t === 'q';
+      const c = g.sort.col, dir = g.sort.dir, num = c.t === 'm' || c.t === 'q' || !!c.sk;   // sk: عمود نصه «عبوات : أجزاء» بيترتب برقم إجمالي الوحدات
       rows = rows.slice().sort((a, b) => {
-        const x = raw(a, c), y = raw(b, c);
+        const x = c.sk ? a[c.sk] : raw(a, c), y = c.sk ? b[c.sk] : raw(b, c);
         const d = num || (typeof x === 'number' && typeof y === 'number') ? Number(x || 0) - Number(y || 0) : String(x).localeCompare(String(y), 'ar', { numeric: true });
         return d * dir;
       });
@@ -1054,6 +1055,13 @@
     e.stopPropagation();
     closePop();
   }, true);
+  // Esc على جدول النتيجة = نفس «خروج»: رجوع للفورم (أو للشاشة اللي فتحته)، مش قفل التقرير كله
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !st || !st.grid || kind() !== 'repgrid' || document.querySelector('.sa-shade')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    gridAct('back');
+  });
 
   function open(key) {
     return (u, arg) => {
@@ -1061,7 +1069,7 @@
       st = { key: key, seq: 0, opts: null, grid: null, customer: null, arg: arg || null };
       const r = REPORTS[key], role = (u.session && u.session.role) || '';
       if (!r.who.test(role)) {
-        u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">التقرير ده ' + (r.who === MANAGERS ? 'للمالك والمدير' : 'للمالك والمدير والصيدلى') + '</p><p>دورك (' + u.esc(role) + ') مايفتحوش.</p></div>', 'report-denied');
+        u.openWindow(r.title, '<div class="ag-soon"><p class="ag-soon-h">التقرير ده ' + (r.who === MANAGERS ? 'للمالك والمدير' : 'للمالك والمدير والصيدلى') + '</p><p>دورك (' + u.esc(ROLE_AR[role] || role) + ') مايفتحوش.</p></div>', 'report-denied');
         return;
       }
       // صلاحية من «برنامج المستخدمين» (مفتاح ناقص = مسموح، والمالك مسموحله)

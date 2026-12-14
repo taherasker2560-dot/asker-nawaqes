@@ -42,6 +42,9 @@ public static class AgzaDrawerIo {
       var c = new System.Text.StringBuilder(256); GetClassName(h, c, 256);
       if (t.ToString() != title || !c.ToString().StartsWith(cls)) return true;
       int ex = GetWindowLong(h, -20);
+      // من غير شفافية: الشباك يرجع شباك عادي (مش layered بـ 255). Chrome وهو layered ممكن يرجع من الخلفية شفاف ومابيرسمش
+      // (طلبه 2026-12-14: «لما بسيب البرنامج مفتوح فى الخلفيه و اجه ادخله الاقيه شفاف»)
+      if (alpha >= 255) { if ((ex & 0x80000) != 0) SetWindowLong(h, -20, ex & ~0x80000); n++; return true; }
       if ((ex & 0x80000) == 0) SetWindowLong(h, -20, ex | 0x80000);
       SetLayeredWindowAttributes(h, 0, alpha, 2);
       n++;

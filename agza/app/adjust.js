@@ -61,7 +61,7 @@
     const info = (label, k) => '<span>' + label + ' <b data-i="' + k + '" dir="auto"></b></span>';
     return '<div class="sa aj">' +
       '<div class="aj-store"><span>المخزن <b data-i="store" dir="auto"></b></span><button type="button" class="it-btn it-soft" data-act="store" aria-label="اختيار مخزن" title="اختيار مخزن">..</button></div>' +
-      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('Primary Vendor', 'vendor') + '</div>' +
+      '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('المورد الأساسى', 'vendor') + '</div>' +
       '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
         '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
@@ -172,7 +172,8 @@
     const input = p.q('#ajQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
+        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('') +
+        (list.length > 60 ? '<tr class="sa-more"><td colspan="9" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');   // طلبنا 61 عشان نعرف إن فيه أكتر
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
@@ -183,7 +184,7 @@
       if (!words.length) { list = []; draw(); return; }
       const cols = 'id,name_en,name_ar,public_price,onhand_units';
       const conds = words.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
         .then((rows) => M.soundItems(ui, q, cols, rows))
         .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
@@ -460,7 +461,7 @@
     ui = u;
     st = { draft: null, sel: -1, cur: null, pops: [], busy: false, user: (u.session && u.session.username) || '' };
     if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('تعديل المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'adjust-denied');
+      u.openWindow('تعديل المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(({ owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' })[role()] || role()) + ') مايفتحهاش.</p></div>', 'adjust-denied');
       return;
     }
     st.draft = loadDraft();

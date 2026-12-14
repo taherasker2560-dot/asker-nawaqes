@@ -35,7 +35,7 @@
           window.AgzaMedia.mic('#cuQ', 'قول اسم الصنف') + '</div>' +
           '<label class="sa-f cu-desc"><span dir="ltr">Description</span><output id="cuName" dir="auto"></output></label></div>' +
         '<div class="sa-list cu-found" hidden><table><tbody></tbody></table></div>' +
-        '<label class="sa-f"><span dir="ltr">Primary Vendor</span><output id="cuVendor" dir="auto"></output></label>' +
+        '<label class="sa-f"><span>المورد الأساسى</span><output id="cuVendor" dir="auto"></output></label>' +
         '<div class="cu-prices">' + field('cuPrice', 'سعر الجمهور') + field('cuDisc', 'نسبة الخصم') + field('cuExtra', 'إضافى') + field('cuTax', 'الضريبة') + field('cuCost', 'سعر التكلفة') + '</div>' +
         '<p class="cu-note ag-muted" dir="auto"></p>' +
       '</div><div class="cu-side">' + pair('hand', 'Quantity in hand') + LABELS.map((l, i) => pair('m' + i, l, true)).join('') + '</div></div>' +
@@ -71,14 +71,15 @@
     const box = $q('.cu-found');
     if (!box) return;
     box.hidden = !st.found.length;
-    box.querySelector('tbody').innerHTML = st.found.map((r, i) => '<tr data-f="' + i + '"' + (i === st.at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + num(r.public_price) + '</td></tr>').join('');
+    box.querySelector('tbody').innerHTML = st.found.map((r, i) => '<tr data-f="' + i + '"' + (i === st.at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + window.AgzaMedia.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + num(r.public_price) + '</td></tr>').join('') +
+      (st.more ? '<tr class="sa-more"><td colspan="3" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');
     const on = box.querySelector('tr.on');
     if (on) on.scrollIntoView({ block: 'nearest' });
   }
   function show(id) {
     const my = ++st.seq, mineNow = st;
     clearTimeout(st.timer);
-    st.found = []; st.pending = false; st.wanted = false; drawFound(); say('');
+    st.found = []; st.more = false; st.pending = false; st.wanted = false; drawFound(); say('');
     rpc('item_consumption', { p_item: id }).then((r) => {
       if (st !== mineNow || my !== st.seq || !mine()) return;
       fill(r);
@@ -93,13 +94,15 @@
     if (/^\d+$/.test(q)) job = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
     else if (words.length) {
       const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-      job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=40')
+      job = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=41')   // 41: عشان نعرف إن فيه أكتر من الأربعين اللي بتتعرض
         .then((rows) => window.AgzaMedia.soundItems(ui, q, 'id,name_en,name_ar,public_price', rows, { limit: 40 }));
     } else job = Promise.resolve([]);
     st.pending = true;
     job.then((list) => {
       if (st !== mineNow || my !== st.seq || !mine()) return;
-      st.pending = false; st.found = list || []; st.at = 0; drawFound(); say(q && !st.found.length ? 'مفيش صنف بالاسم أو الكود ده' : '', 'ag-err');
+      st.pending = false; st.more = !!list && list.length > 40;
+      if (st.more) { const cut = list.slice(0, 40); cut.bySound = list.bySound; list = cut; }
+      st.found = list || []; st.at = 0; drawFound(); say(q && !st.found.length ? 'مفيش صنف بالاسم أو الكود ده' : '', 'ag-err');
       // كود أو باركود: Enter بيعرضه على طول
       if (st.wanted) { st.wanted = false; if (st.found.length === 1 && !st.found.bySound) show(st.found[0].id); }
     }).catch((e) => { if (st === mineNow && my === st.seq && e.message !== '401') { st.pending = false; say(e.message, 'ag-err'); } });
@@ -127,7 +130,7 @@
       const tr = e.target.closest('tr[data-f]');
       if (tr) show(st.found[Number(tr.getAttribute('data-f'))].id);
     });
-    q.addEventListener('input', () => { st.found = []; drawFound(); st.seq += 1; st.pending = false; say(''); clearTimeout(st.timer); st.timer = setTimeout(search, 200); });
+    q.addEventListener('input', () => { st.found = []; st.more = false; drawFound(); st.seq += 1; st.pending = false; say(''); clearTimeout(st.timer); st.timer = setTimeout(search, 200); });
     q.focus();
   }
   window.AgzaScreens.consume = open;

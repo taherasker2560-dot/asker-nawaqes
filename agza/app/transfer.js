@@ -222,7 +222,8 @@
     const input = p.q('#trQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('');
+        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('') +
+        (list.length > 60 ? '<tr class="sa-more"><td colspan="9" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');   // طلبنا 61 عشان نعرف إن فيه أكتر
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
@@ -233,7 +234,7 @@
       if (!words.length) { list = []; draw(); return; }
       const cols = 'id,name_en,name_ar,public_price,onhand_units';
       const conds = words.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
         .then((rows) => M.soundItems(ui, q, cols, rows))
         .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });

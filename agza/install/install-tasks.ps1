@@ -31,7 +31,10 @@ if (-not $browser) { throw 'مفيش Chrome ولا Edge' }
 $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'أجزا تجربة.lnk'
 $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
 $s.TargetPath = $browser
-$s.Arguments = "--app=http://127.0.0.1:$WebPort/ --user-data-dir=`"$(Join-Path $env:LOCALAPPDATA 'Agza\chrome')`" --no-first-run --no-default-browser-check --start-maximized"
+# --lang=en-GB (2026-12-14): خانات التاريخ بتبان يوم/شهر/سنة (14/12/2026) زي باقي البرنامج، مش شهر/يوم/سنة (12/14/2026)
+# --disable-features=CalculateNativeWinOcclusion (2026-12-14، «لما بسيب البرنامج مفتوح فى الخلفيه … الاقيه شفاف»): Chrome مايبطّلش يرسم
+#   الشباك لما يبقى ورا شبابيك تانية، فمايرجعش فاضي/شفاف
+$s.Arguments = "--app=http://127.0.0.1:$WebPort/ --user-data-dir=`"$(Join-Path $env:LOCALAPPDATA 'Agza\chrome')`" --lang=en-GB --disable-features=CalculateNativeWinOcclusion --no-first-run --no-default-browser-check --start-maximized"
 $s.WorkingDirectory = Split-Path $browser
 if ($Icon) { $s.IconLocation = "$Icon,0" }
 $s.Description = 'أجزا: البرنامج بقوايم فارما فلاي على دفتره (تجربة على اللاب)'
