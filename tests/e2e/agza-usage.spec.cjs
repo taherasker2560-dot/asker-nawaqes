@@ -135,6 +135,13 @@ function fakeBooks(){
     await page.click('[data-opts]');await page.waitForSelector('.sa-pop[data-name="opts"]');
     assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/استخدام الأدوية \(ملصق على طابعة الباركود\)Ctrl\+L/);
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
+    // وزرار ظاهر في شاشة البيع جنب «مرتجعات» («مفيش زرار فى شاشه البيع»، 12-14): الضغطة بتفتح نفس الشباك
+    assert.match(await page.textContent('.sa-btns'),/مرتجعات\s*Alt\+R\s*استخدام الأدوية\s*Ctrl\+L/);
+    assert.ok(await page.isVisible('.sa-btns [data-use]'),'الزرار ظاهر');
+    await shot('usage-button-1366');
+    await page.click('.sa-btns [data-use]');await page.waitForSelector(U);
+    assert.match(await page.textContent(U+' .sa-usrc'),/الفاتورة اللي مفتوحة · 3 أصناف/);
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
 
     // فاتورة فاضية: أصناف آخر بيعة اتحفظت على الجهاز ده
     await page.evaluate(()=>localStorage.setItem('agza.lastsale.taher',JSON.stringify({kind:'sale',no:'S-77',lines:[{id:303,name:'DEMO SKIN CREAM'},{id:0,name:'غير مكودة'}]})));
@@ -160,6 +167,7 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
     await page.keyboard.press('Control+KeyL');await msgHas(/استخدام الأدوية من شاشة البيع/);
     assert.equal(await page.$(U),null);
+    assert.equal(await page.isVisible('.sa-btns [data-use]'),false,'الزرار مش في المرتجع');
 
     assert.deepEqual(errs,[],'أخطاء في الصفحة');
     console.log('PASS: agza.html «استخدام الأدوية» Ctrl+L: rows, suggestions, arrows/Enter, delete, counts, print sheet on zebra2, saved, kept with the bill, last sale, returns');
