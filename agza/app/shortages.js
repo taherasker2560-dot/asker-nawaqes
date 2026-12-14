@@ -79,9 +79,12 @@
       '</button><button type="button" class="it-btn it-soft" data-close data-no>' + (noLabel || 'No') + '</button></div>');
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { close(p); yes(); };
-    n.focus();
+    // «نعم» عليها المؤشر (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم»)، وY / N زي باقي البرنامج، وEsc = لا
+    y.focus();
     p.key = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
+      if (e.code === 'KeyY') { y.click(); return true; }
+      if (e.code === 'KeyN') { n.click(); return true; }
       if (e.key === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
       return false;
     };

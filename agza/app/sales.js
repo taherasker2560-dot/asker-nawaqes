@@ -937,7 +937,7 @@
     };
     const p = popup('early', 'تنبيه', '<p class="sa-qtext">يوجد تاريخ صلاحية يجب بيعه قبل التاريخ المدخل</p>' +
       '<div class="sa-list sa-early"><table><thead><tr><th>التاريخ</th><th>الكمية</th><th>الأجزاء</th></tr></thead><tbody>' + before.map(row).join('') + '</tbody></table></div>' +
-      '<div class="sa-acts"><button type="button" class="it-btn" data-yes>كمّل بالتاريخ ده</button><button type="button" class="it-btn it-soft sa-ok" data-no>رجوع للاختيار</button></div>');
+      '<div class="sa-acts" data-keep><button type="button" class="it-btn" data-yes>كمّل بالتاريخ ده</button><button type="button" class="it-btn it-soft sa-ok" data-no>رجوع للاختيار</button></div>');
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { close(p); go(); };
     n.onclick = () => { close(p); back(); };

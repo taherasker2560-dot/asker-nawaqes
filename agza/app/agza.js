@@ -395,7 +395,8 @@
   var YES_B = 'button[data-yes], button[data-ask="yes"], button[data-b="yes"]', NO_B = 'button[data-no], button[data-ask="no"], button[data-b="no"]';
   document.addEventListener('focusin', function (e) {
     var t = e.target, box = t && t.closest ? t.closest('.sa-acts, .it-ask, .ag-exit-acts') : null;
-    if (!box || box.agAsked || !box.querySelector(YES_B) || !box.querySelector(NO_B)) return;
+    // data-keep = تنبيه مش سؤال نعم/لا وليه اختيار آمن مقصود (زي «رجوع للاختيار» في الصلاحية الأقرب): المؤشر بيفضل مكانه
+    if (!box || box.agAsked || box.hasAttribute('data-keep') || !box.querySelector(YES_B) || !box.querySelector(NO_B)) return;
     box.agAsked = true;
     if (!t.matches(NO_B)) return;
     var y = box.querySelector(YES_B);

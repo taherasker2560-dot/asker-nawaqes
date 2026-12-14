@@ -128,8 +128,8 @@ function fakeBooks(){
     await msg('اتحفظ');await page.waitForSelector('.sa-pop',{state:'detached'});
     assert.equal(await page.textContent('.sc-list tr.on td'),'Newmycin Base');
     await page.click('[data-act="del"]');
-    await page.keyboard.press('Enter');
-    assert.equal((await names()).length,4,'«لا» هي اللي عليها المؤشر');
+    await page.keyboard.press('KeyN');
+    assert.equal((await names()).length,4,'«لا» (N) مابيحذفش');   // «نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N
     await page.click('[data-act="del"]');await page.keyboard.press('KeyY');
     await msg('اتحذف');
     assert.deepEqual(await names(),['Mockacin','Testazolamide','Testyclovir']);

@@ -196,8 +196,8 @@ function fakeBooks(){
     assert.equal(await page.isChecked('.sh-grid tr[data-k="0"] [data-gen]'),true,'«ن» متعلّم على النواقص العامة');
     await page.click('.sh-grid tr[data-k="0"] [data-del]');await page.waitForSelector('.sa-pop [data-yes]');
     assert.match(await page.textContent('.sa-pop .sa-qtext'),/RARE AMPOULE.*نهائي/);
-    await page.keyboard.press('Enter');await noPop();
-    assert.equal(last('shortage_remove'),undefined,'Enter على «No» مابيشيلش');
+    await page.keyboard.press('KeyN');await noPop();
+    assert.equal(last('shortage_remove'),undefined,'«لا» (N) مابيشيلش');   // «نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N
     await page.click('.sh-grid tr[data-k="0"] [data-del]');await page.click('.sa-pop [data-yes]');
     await msg('اتشال من النواقص');
     assert.deepEqual(last('shortage_remove'),['shortage_remove',{p:{id:106}}]);
@@ -267,8 +267,9 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sh-acts [data-act="old"]'),'تحويل الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة (2)');
     await page.click('.sh-acts [data-act="old"]');await page.waitForSelector('.sa-pop [data-yes]');
     assert.equal(await page.textContent('.sa-pop .sa-qtext'),'متأكد من ارسال الاصناف الناقصة منذ مدة كبيرة الى النواقص العامة؟');
-    await page.keyboard.press('Enter');await noPop();
-    assert.equal(last('shortage_old_to_general'),undefined,'Enter على «لا» مابيحوّلش');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر (طلبه 2026-12-14)');
+    await page.keyboard.press('KeyN');await noPop();
+    assert.equal(last('shortage_old_to_general'),undefined,'«لا» (N) مابيحوّلش');
     await page.click('.sh-acts [data-act="old"]');await page.waitForSelector('.sa-pop [data-yes]');
     await shot('agza-shortages-old-1366.png');
     await page.click('.sa-pop [data-yes]');await msg('عدد الاصناف التى تم ارسالها الى النواقص العامة = 2');
@@ -301,10 +302,10 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'أمر شراء · مخزن تجربة');
     assert.deepEqual(await page.$$eval('.sh-po input[data-q]',l=>l.map(x=>x.value)),['3','2']);
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-q')),'0','المؤشر على أول كمية');
-    // الخروج من غير حفظ: «متأكد من الخروج بدون حفظ للطلبية؟» («لا» = يفضل)
+    // الخروج من غير حفظ: «متأكد من الخروج بدون حفظ للطلبية؟» («نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N = يفضل)
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>[...document.querySelectorAll('.sa-pop .sa-qtext')].some(x=>x.textContent==='متأكد من الخروج بدون حفظ للطلبية؟'));
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('KeyN');
     await page.waitForFunction(()=>!document.querySelector('.sa-pop .sa-qtext')&&!!document.querySelector('.sa-pop .sh-po'));
     await page.focus('.sh-po input[data-q="0"]');await page.keyboard.press('Control+A');
     await page.keyboard.type('5');

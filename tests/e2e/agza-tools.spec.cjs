@@ -114,7 +114,7 @@ function fakeBooks(){
     await msg('اتحفظت');await noPop();
     assert.equal(await page.textContent('.tl-list tr.on td'),'مذكرة اتعدلت');
     await shot('agza-notes-1366.png');
-    await page.click('[data-act="del"]');await page.keyboard.press('Enter');   // «لا» هي الافتراضي
+    await page.click('[data-act="del"]');await page.keyboard.press('KeyN');   // «نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N
     await noPop();
     assert.equal(db.calls.filter(c=>c[0]==='ndel').length,0);
     await page.click('[data-act="del"]');

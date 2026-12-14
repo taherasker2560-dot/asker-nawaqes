@@ -154,7 +154,7 @@ function fakeBooks(){
 
     // إلغاء المدخلات
     await page.keyboard.press('Control+KeyB');await page.fill('.aj-in','501');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('3');
-    // التصفير بيسأل زي فارما فلاي («لا» الافتراضي)
+    // التصفير بيسأل زي فارما فلاي (من 2026-12-14 «نعم» عليها المؤشر)
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/متأكد من تصفير الكمية الموجودة بالمخزن للصنف .*ستتحول الى صفر/);
     await page.keyboard.press('KeyY');
     await page.waitForSelector('.aj-grid tr[data-i="0"]');assert.deepEqual(await lines(),[['501','تصفير','4','1','']]);

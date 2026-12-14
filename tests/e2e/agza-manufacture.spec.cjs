@@ -187,7 +187,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelectorAll('.ag-win[data-kind="manufacture"] .sa-rows tr[data-i]').length===1);
     await page.click(W+' [data-act="exit"]');await page.waitForSelector(ASK);
     assert.equal(await page.textContent(ASK+' .sa-qtext'),'هل تود الغاء العملية؟');
-    await page.keyboard.press('Enter');   // «لا» هي اللي عليها الدور
+    await page.keyboard.press('KeyN');   // «نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N
     await page.waitForSelector(ASK,{state:'detached'});assert.ok(await page.$(W));
     await page.goto(base+'agza.html');await page.waitForSelector('#app:not(.hidden)');await open(page);
     await waitMsg(/فيه أمر تشغيل لسه ماتحفظش \(1 صنف\)/);

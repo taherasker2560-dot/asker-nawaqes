@@ -141,11 +141,11 @@ function fakeBooks(){
     await page.waitForSelector('.sa-pop',{state:'detached'});
     assert.equal(await page.locator('.ag-win').count(),1,'Esc قفل الشباك الصغير بس');
 
-    // «مسح» بتأكيد («لا» أولًا)
+    // «مسح» بتأكيد («نعم» عليها المؤشر من 2026-12-14، فـ«لا» بحرف N)
     const n=db.calls.length;
     await page.keyboard.press('Delete');
-    await page.keyboard.press('Enter');
-    assert.equal(db.calls.length,n,'«لا» هي اللي عليها المؤشر');
+    await page.keyboard.press('KeyN');
+    assert.equal(db.calls.length,n,'«لا» (N) مابيمسحش');
     await page.keyboard.press('Delete');
     await page.keyboard.press('KeyY');
     await msg('اتمسح');
