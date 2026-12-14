@@ -156,9 +156,11 @@
       M.mic('#qtFindQ', voice) + '</div><div class="sa-list aj-pick"><table><thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>', true);
     p.typing = true;
     let list = [], at = 0, seq = 0, timer = 0;
+    const cap = find.cap || 60;   // الباحث بيطلب cap+1 صف عشان نعرف إن فيه أكتر من اللي بيتعرض
     const input = p.q('#qtFindQ'), body = p.q('tbody');
     const draw = () => {
-      body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '>' + row(r).map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') ||
+      body.innerHTML = list.slice(0, cap).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '>' + row(r).map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') +
+        (list.length > cap ? '<tr class="sa-more"><td colspan="' + head.length + '" class="ag-muted">' + (find.moreText || 'فيه أصناف تانية: اكتب حروف أكتر من الاسم') + '</td></tr>' : '') ||
         (input.value.trim() ? '<tr><td colspan="' + head.length + '" class="sc-empty">مفيش نتايج</td></tr>' : '');
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
@@ -173,7 +175,7 @@
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, cap) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
       if (e.key === 'Enter') { pick(at); return true; }
       return false;
     };
@@ -189,7 +191,7 @@
     if (!ws.length) return Promise.resolve([]);
     const cols = 'id,name_en,name_ar,public_price,onhand_units';
     const conds = ws.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
       .then((rows) => M.soundItems(ui, q, cols, rows));
   }
   function openFind(q) {
@@ -257,9 +259,11 @@
     const ws = words(q).slice(0, 5);
     if (!ws.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=40')
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=41')
       .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(q, all, (x) => x.name, 12))));
   }
+  findCustomers.cap = 40;
+  findCustomers.moreText = 'فيه عملاء تانيين: اكتب حروف أكتر من الاسم أو الكود';
   function pickCustomer() {
     const typed = $q('#qtCust') ? $q('#qtCust').value.trim() : '';
     const p = searchPop('cust', 'اختيار العميل', ['الكود', 'اسم العميل', 'التليفون'], 'الاسم أو الكود', 'قول اسم العميل', findCustomers,

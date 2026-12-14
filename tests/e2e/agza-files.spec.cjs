@@ -448,11 +448,14 @@ function fakeBooks(){
     await page.selectOption('[data-dev="design"]','ribbon');await page.selectOption('[data-dev="color"]','crimson');
     assert.deepEqual(await html(),['ribbon','#7d1028','#c5a253'],'اتجرب على طول');
     assert.equal(await page.isVisible('.ag-menu.rb-on > .ag-drop'),true,'«شريط أوامر»: بنود التبويب ظاهرة');
-    // «لون من اختيارك»: اللون الفاتح بيتغمّق لوحده لحد ما الكتابة البيضا عليه تتقري
+    // «لون من اختيارك» بيفضل زي ما اختاره (طلبه: «جيت اعمل اخضر فوسفورى طلع زيتى»): الزاهي بكتابة غامقة عليه، والكتابة باللون على الأبيض نسخة أغمق
     await page.selectOption('[data-dev="color"]','own');assert.equal(await page.isVisible('.fl-own'),true);
     await page.fill('[data-dev="own"]','#00ff00');
-    const own=(await html())[1];assert.notEqual(own,'#00ff00');
-    assert.ok(await page.evaluate(c=>{const L=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]};return 1.05/(L(c)+0.05)>=4.5},own),'الأبيض عليه 4.5:1');
+    assert.equal((await html())[1],'#00ff00','اللون نفسه من غير تغميق');
+    assert.deepEqual(await page.evaluate(()=>[document.documentElement.classList.contains('ag-c-bright'),document.documentElement.classList.contains('ag-c-light')]),[true,false],'زاهي: كتابة غامقة عليه');
+    const ink=await page.evaluate(()=>document.documentElement.style.getPropertyValue('--accent-ink'));
+    assert.ok(await page.evaluate(c=>{const L=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]};return 1.05/(L(c)+0.05)>=4.5},ink),'الكتابة باللون على الأبيض 4.5:1: '+ink);
+    assert.match(await page.evaluate(()=>getComputedStyle(document.querySelector('.ag-top')).color),/rgb\(18, 23, 28\)/,'الهيدر بكتابة غامقة');
     await page.selectOption('[data-dev="color"]','crimson');await page.selectOption('[data-dev="touch"]','silver');
     assert.deepEqual(await html(),['ribbon','#7d1028','#aeb6bf']);
     assert.equal(await page.evaluate(()=>localStorage.getItem('agza.device.look')),null,'لسه ماتحفظش');
@@ -516,7 +519,7 @@ function fakeBooks(){
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
     // وشريط تحت زي الشاشة الرئيسية في فارما فلاي: آخر نسخة، و«جاري عمل نسخة احتياطية…» وهي شغالة
-    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 2026-12-07 23:00');
+    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 07/12/2026 23:00');
     assert.equal(await page.isVisible('#homeSide #agBackup'),true,'جنب الساعة في الشاشة الرئيسية');
     await shot('agza-home-backup-1366.png');
     await page.keyboard.press('Shift+F9');
@@ -532,7 +535,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='جاري عمل نسخة احتياطية…');
     await shot('agza-backup-running-1366.png');
     await page.waitForFunction(()=>/2026-12-08 10:05/.test(document.querySelector('.fl-bstate').textContent),null,{timeout:15000});
-    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 2026-12-08 10:05');
+    await page.waitForFunction(()=>document.querySelector('#agBackup').textContent==='آخر نسخة احتياطية: 08/12/2026 10:05');
     assert.equal(await page.isDisabled('[data-act="run"]'),false);
     await shot('agza-backup-1366.png');
 

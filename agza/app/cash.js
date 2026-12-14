@@ -62,6 +62,7 @@
   const words = (t) => ascii(t).replace(/[*(),.%\\]/g, ' ').split(/\s+/).filter(Boolean);
   const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
+  const ROLE_AR = { owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' };   // اسم الدور بالعربي في رسايل «مايفتحهاش»
   const role = () => (ui && ui.session && ui.session.role) || '';
   const boss = () => /^(owner|manager)$/.test(role());
   const kindNow = () => { const w = ui && ui.win(); return w ? w.getAttribute('data-kind') : ''; };
@@ -82,13 +83,15 @@
   }
   function fail(e) { if (e && e.message !== '401' && mine()) flash(e.message, true); }
   function denied(title, who) {
-    ui.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي ' + who + '</p><p>دورك (' + esc(role()) + ') مايفتحهاش.</p></div>', 'cash-denied');
+    ui.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي ' + who + '</p><p>دورك (' + esc(ROLE_AR[role()] || role()) + ') مايفتحهاش.</p></div>', 'cash-denied');
   }
   function shell(title, kind, inner) {
     pops = [];
     keyFor = null;
     exitGuard = null;
     ui.openWindow(title, '<div class="cs">' + inner + '<p id="csMsg" class="it-msg" role="status"></p><div class="sa-pops"></div></div>', kind);
+    // × الشباك واختصارات القوايم وكليك القوايم بتعدّي على الحارس برضه («متأكد من الخروج وعدم الحفظ؟»)
+    if (ui.onLeave) ui.onLeave((go) => (exitGuard ? exitGuard(go) : false));
     const body = ui.body();
     // كل خانة رقم: الضغطة بتعلّم الرقم كله، فالكتابة بتبدّله (زي خانات السيستم)
     body.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
@@ -617,7 +620,7 @@
     // زي فارما فلاي: أول ما الشاشة تفتح «ادخل عدد العمليات المراد اظهارها» (100 = اللي فارما فلاي بيبدأ بيه، Esc = 100)
     const p = popup('count', 'متابعة خزينة النقدية',
       '<label class="sa-f huge"><span>ادخل عدد العمليات المراد اظهارها</span><input data-n inputmode="numeric" dir="ltr" autocomplete="off" value="100"></label>' +
-      '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button><button type="button" class="it-btn it-soft" data-close>Cancel</button></div>');
+      '<p class="sa-err ag-err"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>إلغاء</button></div>');
     const nBox = p.q('[data-n]');
     const go = (n) => { close(p); st.limit = n; load(false); };
     const ok = () => {
@@ -870,7 +873,7 @@
         sideHtml('cp', true, '<button type="button" class="it-btn it-soft" data-act="inv">فتح الفاتورة</button>' +
           '<button type="button" class="it-btn it-soft" data-act="val">لتغيير قيمة الفاتورة</button>' +
           '<button type="button" class="it-btn it-soft" data-act="sups">متابعة المدفوعات لهذا المورد</button>' +
-          '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
+          '<button type="button" class="it-btn it-soft" data-act="refresh">تحديث</button>') +
       '</div>');
     const tb = $q('#cpRows');
     const o = { pre: 'cp', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.total, accId: () => $q('#cpAcc').value };
@@ -1007,9 +1010,10 @@
     $q('#cpAcc').addEventListener('change', refresh);
     const save = () => {
       if (st.busy) return;
-      const s = st.sup, paid = amount($q('#cpPaid').value) || 0, disc = amount($q('#cpDisc').value) || 0, acc = $q('#cpAcc').value;
+      const s = st.sup, paid0 = amount($q('#cpPaid').value), disc0 = amount($q('#cpDisc').value), acc = $q('#cpAcc').value;
       if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
-      if (isNaN(paid) || isNaN(disc)) { flash('المدفوع والخصم أرقام', true); return; }
+      if (Number.isNaN(paid0) || Number.isNaN(disc0)) { flash('المدفوع والخصم أرقام', true); return; }   // NaN قبل ما «فاضي» يبقى 0
+      const paid = paid0 || 0, disc = disc0 || 0;
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع أو الخصم، أو علّم «سدد» على الفواتير', true); $q('#cpPaid').focus(); return; }
       if (paid && !acc) { flash('اختار الحساب', true); return; }
@@ -1047,10 +1051,13 @@
       else if (a === 'refresh') { if (st.sup) loadSup(st.sup); else $q('#cpQ').focus(); }   // «Refresh»: فواتير المورد من الدفتر تاني
     });
     // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»
-    exitGuard = () => {
+    // go: لو جاي من × الشباك أو اختصار/قايمة (ui.onLeave) بيكمّل اللي كان رايحله، وإلا بيقفل الشاشة
+    exitGuard = (go) => {
       const dirty = st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
       if (!dirty) return false;
-      ask('متأكد من الخروج وعدم الحفظ؟', () => ui.closeWindow());
+      const t = top();
+      if (t && t.name === 'ask') return true;   // السؤال ده مفتوح فعلًا: مانكررهوش
+      ask('متأكد من الخروج وعدم الحفظ؟', typeof go === 'function' ? go : () => ui.closeWindow());
       return true;
     };
     keyFor = (e) => {
@@ -1096,7 +1103,7 @@
           '<button type="button" class="it-btn it-soft" data-act="pays"' + notCashier + '>متابعة المدفوعات</button>' +
           '<button type="button" class="it-btn it-soft" data-act="sales"' + notCashier + '>متابعة المبيعات</button>' +
           '<button type="button" class="it-btn it-soft" data-act="change">تغيير العميل</button>' +
-          '<button type="button" class="it-btn it-soft" data-act="refresh">Refresh</button>') +
+          '<button type="button" class="it-btn it-soft" data-act="refresh">تحديث</button>') +
       '</div>');
     const tb = $q('#ccRows');
     const o = { pre: 'cc', key: (r) => r.doc_type + ':' + r.doc_id, owed: (r) => r.rest, accId: () => (big ? $q('#ccAcc').value : st.drawer) };
@@ -1198,9 +1205,10 @@
     const change = () => { st.cust = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
     const save = () => {
       if (st.busy) return;
-      const c = st.cust, paid = amount($q('#ccPaid').value) || 0, disc = big ? (amount($q('#ccDisc').value) || 0) : 0;
+      const c = st.cust, paid0 = amount($q('#ccPaid').value), disc0 = big ? amount($q('#ccDisc').value) : null;
       if (!c) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); return; }
-      if (isNaN(paid) || isNaN(disc)) { flash('المدفوع والخصم أرقام', true); return; }
+      if (Number.isNaN(paid0) || Number.isNaN(disc0)) { flash('المدفوع والخصم أرقام', true); return; }   // NaN قبل ما «فاضي» يبقى 0
+      const paid = paid0 || 0, disc = disc0 || 0;
       const acc = o.accId();
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
       if (!paid && !disc && !settle.length) { flash('اكتب المدفوع، أو علّم الفواتير اللي اتحصلت', true); $q('#ccPaid').focus(); return; }
@@ -1564,13 +1572,17 @@
       $q('#chkSum').textContent = money(st.sum.total);
       $q('#chkSplit').textContent = st.sum.n ? '· ' + st.sum.n + ' شيك (لموردين ' + money(st.sum.out) + ' · من عملاء ' + money(st.sum.in) + ')' : '· مفيش شيكات الشهر ده';
     };
-    const load = () => rpc('cheques_month', { p: { y: st.y, m: st.m + 1 } }).then((r) => {
-      if (kindNow() !== 'cash-checks') return;
-      st.days = {};
-      ((r && r.days) || []).forEach((x) => { st.days[String(x.day).slice(0, 10)] = x; });
-      st.sum = { total: (r && r.total) || 0, n: (r && r.n) || 0, out: (r && r.out) || 0, in: (r && r.in) || 0 };
-      draw();
-    }).catch(fail);
+    let seq = 0;   // رد قديم متأخر مايكتبش على الشهر الأحدث
+    const load = () => {
+      const my = ++seq;
+      return rpc('cheques_month', { p: { y: st.y, m: st.m + 1 } }).then((r) => {
+        if (kindNow() !== 'cash-checks' || my !== seq) return;
+        st.days = {};
+        ((r && r.days) || []).forEach((x) => { st.days[String(x.day).slice(0, 10)] = x; });
+        st.sum = { total: (r && r.total) || 0, n: (r && r.n) || 0, out: (r && r.out) || 0, in: (r && r.in) || 0 };
+        draw();
+      }).catch((e) => { if (my === seq) fail(e); });
+    };
     // «الشيكات» (ChecksPerDay): شيكات اليوم، و«تعديل بيانات الشيك» / «اتصرف» / «الغاء الشيك»
     const STATUS = { pending: 'لسه', collected: 'اتصرف', cancelled: 'اتلغى' };
     const dayList = (day, back) => {
@@ -1699,7 +1711,7 @@
         if (a === null || isNaN(a) || a <= 0) { p.err('قيمة الشيك لازم تكون أكبر من صفر'); E('amount').focus(); return; }
         if (!due) { p.err('ادخل تاريخ استحقاق الشيك'); E('due').focus(); return; }
         if (!no) { p.err('ادخل رقم الشيك'); E('no').focus(); return; }
-        if (E('party').value.trim() !== ed.party.name) { p.err(out ? 'اختار المورد من القايمة' : 'اختار العميل من القايمة'); E('party').focus(); return; }
+        if (E('party').value.trim() !== (ed.party.name || '')) { p.err(out ? 'اختار المورد من القايمة' : 'اختار العميل من القايمة'); E('party').focus(); return; }
         rpc('cheque_update', { p: { id: x.id, amount: a, due, cheque_no: no, party_id: ed.party.id, bank_id: out ? null : ed.bank.id, note: E('note').value.trim() } })
           .then((y) => { close(p); done(y); }).catch((e) => p.err(e.message));
       };

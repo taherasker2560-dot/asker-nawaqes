@@ -102,7 +102,7 @@
     ui = u;
     const role = (u.session && u.session.role) || '';
     if (!/^(owner|manager)$/.test(role)) {
-      u.openWindow('حساب المكسب والخسارة', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'pnl-denied');
+      u.openWindow('حساب المكسب والخسارة', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(({ owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' })[role] || role) + ') مايفتحهاش.</p></div>', 'pnl-denied');
       return;
     }
     u.openWindow('حساب المكسب والخسارة', html(), 'pnl');

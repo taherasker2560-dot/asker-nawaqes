@@ -138,9 +138,9 @@
           sales: sales || '', cost: cost || '', profit: sales && cost ? Math.round((1 - cost / sales) * 1000) / 10 : '' };
       });
       window.AgzaGrid(u, { title: TITLES.sub, sub: 'الأصناف المسجلة تحت تصنيف ' + row.name, rows, back: () => open(u, 'sub', row.id),
-        cols: [{ k: 'code', h: 'ID' }, { k: 'name', h: 'Name' }, { k: 'price', h: 'Sales Price', t: 'm' }, { k: 'supplier', h: 'Primary Vendor' },
-          { k: 'packs', h: 'Packs', t: 'q', s: 1 }, { k: 'units', h: 'Units', t: 'q' }, { k: 'sales', h: 'Sales Value', t: 'm', s: 1 },
-          { k: 'cost', h: 'Cost Value', t: 'm', s: 1 }, { k: 'profit', h: 'Average Profit %', t: 'q' }] });
+        cols: [{ k: 'code', h: 'الكود' }, { k: 'name', h: 'الاسم' }, { k: 'price', h: 'سعر البيع', t: 'm' }, { k: 'supplier', h: 'المورد الأساسى' },
+          { k: 'packs', h: 'العبوات', t: 'q', s: 1 }, { k: 'units', h: 'الوحدات', t: 'q' }, { k: 'sales', h: 'القيمة سعر البيع', t: 'm', s: 1 },
+          { k: 'cost', h: 'القيمة سعر تكلفة', t: 'm', s: 1 }, { k: 'profit', h: 'متوسط الربح %', t: 'q' }] });
     }).catch((e) => { if (st === mineNow) { st.busy = false; fail(e); } });
   }
 

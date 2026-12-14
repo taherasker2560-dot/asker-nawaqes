@@ -157,7 +157,7 @@ function fakeBooks(){
 
     // «الى حقيبة مورد»: اختيار المورد بالاختصار، والتقرير بيتقفل ويرجع للمولد
     await page.click('.sh-ops [data-act="bag"]');await page.waitForSelector('.sa-pop .sh-pick tbody tr[data-k]');
-    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick thead th',l=>l.map(x=>x.textContent)),['Short','Vendor Name','ID']);
+    assert.deepEqual(await page.$$eval('.sa-pop .sh-pick thead th',l=>l.map(x=>x.textContent)),['الاختصار','اسم المورد','الكود']);
     await page.keyboard.type('DEMO');
     assert.deepEqual(await page.$$eval('.sa-pop .sh-pick tbody tr',r=>r.map(x=>x.cells[0].textContent)),['DEMO']);
     await page.keyboard.press('Enter');await gen();

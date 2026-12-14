@@ -240,7 +240,8 @@
     const input = p.q('#mfPickQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 80).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + n2(r.public_price) + '</td></tr>').join('') ||
+        '</td><td dir="ltr">' + n2(r.public_price) + '</td></tr>').join('') +
+        (list.length > 80 ? '<tr class="sa-more"><td colspan="3" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '') ||
         '<tr><td colspan="3" class="sc-empty">' + (all.length ? 'مفيش صنف بالاسم ده بيتصنع' : 'مفيش أصناف بتتصنع لسه: علّم «صنف (له رصيد) يصنع من المكونات التالية» في كارت الصنف') + '</td></tr>';
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });

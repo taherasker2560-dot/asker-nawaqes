@@ -93,14 +93,15 @@
   function pickSupplier(title, rows, withCount, done) {
     const p = popup(title, '<div class="mic-row"><label class="sa-f"><span>الاختصار أو الاسم</span><input data-find type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' +
       M.mic('.sa-pop input[data-find]', 'قول اسم المورد') + '</div>' +
-      '<div class="sh-pick sa-list" tabindex="-1"><table><thead><tr><th>Short</th><th>Vendor Name</th><th>ID</th>' + (withCount ? '<th>الأصناف</th>' : '') + '</tr></thead><tbody></tbody></table></div>' +
+      '<div class="sh-pick sa-list" tabindex="-1"><table><thead><tr><th>الاختصار</th><th>اسم المورد</th><th>الكود</th>' + (withCount ? '<th>الأصناف</th>' : '') + '</tr></thead><tbody></tbody></table></div>' +
       '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn" data-ok>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const box = p.q('[data-find]'), body = p.q('tbody');
     let list = rows, sel = 0;
     const draw = () => {
       sel = clamp(sel, 0, Math.max(0, list.length - 1));
       body.innerHTML = list.slice(0, 400).map((r, i) => '<tr data-k="' + i + '"' + (i === sel ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.short || '') + '</td><td dir="auto">' + esc(r.name) +
-        '</td><td dir="ltr">' + esc(r.legacy_id || r.id) + '</td>' + (withCount ? '<td>' + esc(r.n) + '</td>' : '') + '</tr>').join('') ||
+        '</td><td dir="ltr">' + esc(r.legacy_id || r.id) + '</td>' + (withCount ? '<td>' + esc(r.n) + '</td>' : '') + '</tr>').join('') +
+        (list.length > 400 ? '<tr class="sa-more"><td colspan="4" class="ag-muted">فيه موردين تانيين: اكتب حروف أكتر من الاسم أو الكود</td></tr>' : '') ||
         '<tr><td class="sc-empty" colspan="4">مفيش مورد بالاسم ده</td></tr>';
       near(body.querySelector('tr.on'), p.q('.sh-pick'));
     };

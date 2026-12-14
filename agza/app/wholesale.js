@@ -209,9 +209,11 @@
       M.mic('#wsFindQ', voice) + '</div><div class="sa-list aj-pick"><table><thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>', true);
     p.typing = true;
     let list = [], at = 0, seq = 0, timer = 0;
+    const cap = find.cap || 60;   // الباحث بيطلب cap+1 صف عشان نعرف إن فيه أكتر من اللي بيتعرض
     const input = p.q('#wsFindQ'), body = p.q('tbody');
     const draw = () => {
-      body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '>' + row(r).map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') ||
+      body.innerHTML = list.slice(0, cap).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '>' + row(r).map((c) => '<td dir="auto">' + c + '</td>').join('') + '</tr>').join('') +
+        (list.length > cap ? '<tr class="sa-more"><td colspan="' + head.length + '" class="ag-muted">' + (find.moreText || 'فيه أصناف تانية: اكتب حروف أكتر من الاسم') + '</td></tr>' : '') ||
         '<tr><td colspan="' + head.length + '" class="sc-empty">مفيش نتايج</td></tr>';
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
@@ -225,7 +227,7 @@
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, cap) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
       if (e.key === 'Enter') { pick(at); return true; }
       return false;
     };
@@ -238,12 +240,14 @@
   const words = (q) => q.split(/[\s,()*"\\%_]+/).filter(Boolean).slice(0, 6);
   const CUST = 'id,legacy_id,name,phone,city,area,pricing_type';
   function findCustomers(q) {
-    const base = '/customers?select=' + CUST + '&is_wholesale=eq.true&active=eq.true&order=name.asc&limit=60';
+    const base = '/customers?select=' + CUST + '&is_wholesale=eq.true&active=eq.true&order=name.asc&limit=61';
     if (!q) return ui.call(base);
     if (/^\d{1,9}$/.test(q)) return ui.call(base + '&or=' + encodeURIComponent('(legacy_id.eq.' + q + ',id.eq.' + q + ')'));
     const ws = words(q).slice(0, 5);
     return ui.call(base + '&and=' + encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')'));
   }
+  findCustomers.cap = 60;
+  findCustomers.moreText = 'فيه عملاء تانيين: اكتب حروف أكتر من الاسم أو الكود';
   // كارت العميل: نوع التسعير وطريقة الدفع والمندوب والضريبة بيتحطوا في الفاتورة، والخصم الاضافى والاضافة والدمغة من الكارت
   function takeCustomer(id, keepTop) {
     st.busy = true;
@@ -287,7 +291,7 @@
     if (!ws.length) return Promise.resolve([]);
     const cols = 'id,name_en,name_ar,public_price,onhand_units';
     const conds = ws.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=60')
+    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
       .then((rows) => M.soundItems(ui, q, cols, rows));
   }
   function openFind(q) {

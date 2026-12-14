@@ -164,7 +164,13 @@ function fakeBooks(){
     assert.equal(await total(),'0.00');
     // «مساحة الأصناف قد فارما فلاي» (2026-12-12): جدول الأصناف أكتر من نص الشباك (في فارما فلاي ~58%، وكان هنا ~40%)
     const share=()=>page.evaluate(()=>{const w=document.querySelector('.ag-win').getBoundingClientRect(),g=document.querySelector('.ag-win .sa-grid').getBoundingClientRect();return Math.round(g.height/w.height*100)/100});
-    assert.ok(await share()>=0.53,'الجدول صغير: '+await share());
+    // 2026-12-14 «الشاشة الرئيسية قطعة واحدة»: سطر الحالة بقى جوه الشاشة (كان تحت ومحتاج سحب)، فالشباك أقصر بطوله والجدول بياخد الباقي
+    assert.ok(await share()>=0.5,'الجدول صغير: '+await share());
+    // «كبر حجم المبلغ فى فاتورة المبيعات قد ما تقدر» (2026-12-14): الرقم بياخد أكبر مقاس يدخل في لوح الإجمالي، وراس الجدول وسطر الصنف أعلى
+    const big=await page.evaluate(()=>{const s=document.querySelector('.ag-win .sa-total strong'),b=s.parentElement.getBoundingClientRect(),r=s.getBoundingClientRect();
+      return {fs:parseFloat(getComputedStyle(s).fontSize),inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
+    assert.ok(big.fs>=70&&big.inW&&big.inH,'الإجمالي كبير وجوه لوحه: '+JSON.stringify(big));
+    assert.ok(big.th>=60,'راس الجدول أعلى 1 سم: '+big.th);
 
     // كود مش موجود
     await code('999');await msgHas(/مفيش صنف بالكود 999/);
@@ -190,7 +196,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.activeElement.id==='saCode');   // المؤشر رجع لخانة الكود
     // مربع الصنف زي فارما فلاي: سعر البيع، الكمية الموجودة، له تاريخ صلاحية، الاجزاء، Primary Vendor
     const info=await page.textContent('.sa-info');
-    for(const re of [/سعر البيع\s*30\.00/,/الكمية الموجودة/,/له تاريخ صلاحية\s*نعم/,/الاجزاء\s*3/,/Primary Vendor\s*مخزن تجربة/])assert.match(info,re);
+    for(const re of [/سعر البيع\s*30\.00/,/الكمية الموجودة/,/له تاريخ صلاحية\s*نعم/,/أجزاء\s*3/,/المورد الأساسى\s*مخزن تجربة/])assert.match(info,re);
 
     // + : «تغيير الكمية ـ الوحدة»، الأجزاء الأول (1 جاهز ومتعلّم). 3 أجزاء = العلبة كلها: بيرفض زي فارما فلاي. 2 شريط = 2 × (30 ÷ 3) = 20
     await page.keyboard.press('NumpadAdd');await pop('parts');
@@ -231,7 +237,7 @@ function fakeBooks(){
     const cover=await page.evaluate(()=>({keys:document.querySelector('.ag-win .sa-keys').getBoundingClientRect().bottom,win:document.querySelector('.ag-win').getBoundingClientRect().bottom,
       tabs:document.getElementById('agTabs').getBoundingClientRect().top,vh:innerHeight}));
     assert.ok(cover.keys<=cover.win&&cover.win<=cover.tabs&&cover.tabs<cover.vh,'الشاشات اللي تحت مغطية الشباك: '+JSON.stringify(cover));
-    assert.ok(await share()>=0.5,'الجدول مع الشاشة المستخبية: '+await share());
+    assert.ok(await share()>=0.47,'الجدول مع الشاشة المستخبية (وسطر الحالة جوه الشاشة من 12-14): '+await share());
     // دوسة على الأصناف تحت: راجعة بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يرجع مكانه
     await page.click('#agTabs .ag-tab');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
@@ -297,7 +303,8 @@ function fakeBooks(){
     await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][5],r[1][9]],['202','12.500','12.500']);
     // «المساحات صغيرة برضه» (2026-12-12): سطر الصنف سطر واحد واطي زي فارما فلاي (العربي جنب الإنجليزي)، فالجدول بيشيل ضعف الأصناف
     const tall=await page.$$eval('.sa-rows tr',t=>t.map(x=>Math.round(x.getBoundingClientRect().height)));
-    assert.ok(tall.every(h=>h<=30),'سطر الصنف عالي: '+tall.join(','));
+    // 2026-12-14 طلبه: «عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه»: سطر واحد برضه، أعلى 3 مللي
+    assert.ok(tall.every(h=>h>=34&&h<=44),'سطر الصنف: '+tall.join(','));
     // «مفيش اسم عربي جنب الاسم الانجليزي اصلا»: السطر بالإنجليزي بس زي فارما فلاي
     assert.equal(await page.$$eval('.sa-rows td.sa-name small:not([class])',s=>s.filter(x=>x.offsetParent).length),0,'اسم عربي ظاهر في السطر');
 
@@ -630,7 +637,7 @@ function fakeBooks(){
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
     // الباركود المربع GS1 اللي على العلبة (01 + GTIN-14 + 17 + الصلاحية + 10 التشغيلة): الصنف بالباركود الدولي والصلاحية من الملصق نفسه
     const gs1=(yymmdd)=>'0106220000000204'+'17'+yymmdd+'10LOT7';
-    await code(gs1('270331'));await msgHas(/Will use the given Expiry found on the label: 03\/2027/);await nRows(1);
+    await code(gs1('270331'));await msgHas(/هيتباع بالصلاحية المطبوعة على الملصق: 03\/2027/);await nRows(1);
     assert.equal(await page.$('.sa-pop[data-name="exp"]'),null,'من غير «اختار الصلاحية»');
     r=await rows();assert.deepEqual([r[0][1],r[0][7]],['201','03/2027']);
     // صلاحية الملصق أبعد وفيه أقرب عليها رصيد: الجدول الأصفر، وY يكمّل بتاريخ الملصق
@@ -651,7 +658,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');assert.equal(await page.textContent('.sa-pop[data-name="exp"] .sa-err'),'اكتب الصلاحية زي 03/2028');
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-typed-expiry-1366.png')});
     await page.fill('.sa-pop[data-name="exp"] [data-xt]','0327');await page.keyboard.press('Enter');
-    await msgHas(/Will use the given Expiry found on the label: 03\/2027/);await noPop();await nRows(4);
+    await msgHas(/هيتباع بالصلاحية المطبوعة على الملصق: 03\/2027/);await noPop();await nRows(4);
     r=await rows();assert.equal(r[3][7],'03/2027','الصلاحية المكتوبة اتاخدت');
     // مش مسجلة (أرقام عربي): «غير مسجل بالنظام»، و«لا» بترجع للاختيار والسطر فاضل
     await code('201');await pop('exp');await page.fill('.sa-pop[data-name="exp"] [data-xt]','٠٦/٢٠٣٠');await page.keyboard.press('Enter');
@@ -701,7 +708,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'27.50');assert.equal(await page.$('[data-paid]'),null);
     assert.ok(await page.$('.sa-pop[data-name="cash"] [data-extra]'),'«[F2] Extra» في المرتجع النقدي');
     await page.keyboard.press('Enter');await noPop();
-    await msgHas(/اتحفظت: مرتجع رقم SR-1 · الإجمالي 27\.50/);
+    await msgHas(/اتحفظ: مرتجع رقم SR-1 · الإجمالي 27\.50/);
     assert.equal(db.returns[0].discount,2.5,'الخصم اتبعت مع المرتجع');
     assert.deepEqual(db.returns[0].lines,[{item_id:201,packs:1,units:0,expiry:'2028-01',vat:0}],'الصلاحية المطبوعة بتتبعت مع السطر');assert.equal(db.returns[0].refund,'cash');
     assert.equal(db.returns[0].note,'مرتجع تجربة','مذكرة المرتجع اتبعتت');
@@ -714,7 +721,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop[data-name="credit"] [data-cdisc]'),'5%');
     if(shots)await page.screenshot({path:path.join(shots,'agza-return-credit-disc-1366.png')});
     await page.keyboard.press('Enter');await noPop();
-    await msgHas(/اتحفظت: مرتجع رقم SR-2 · الإجمالي 10\.45/);
+    await msgHas(/اتحفظ: مرتجع رقم SR-2 · الإجمالي 10\.45/);
     assert.deepEqual([db.returns[1].refund,db.returns[1].customer_id,db.returns[1].discount],['credit',8,0.55],'المرتجع الآجل بخصم الكارت');
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
@@ -792,7 +799,7 @@ function fakeBooks(){
     assert.equal((await rows2()).length,0);assert.equal(await pg2.$('.sa-pop'),null);
     // «اختيار تاريخ الصلاحية» فيه «Select» و«Cancel»: Cancel = الأقرب (الدفتر بيختار)
     await code2('201');await pop2('exp');
-    assert.deepEqual(await pg2.$$eval('.sa-pop[data-name="exp"] .sa-acts button',b=>b.map(x=>x.textContent)),['Select (Enter)','Cancel (Esc)']);
+    assert.deepEqual(await pg2.$$eval('.sa-pop[data-name="exp"] .sa-acts button',b=>b.map(x=>x.textContent)),['اختيار (Enter)','الأقرب (Esc)']);
     await pg2.click('.sa-pop[data-name="exp"] [data-nearest]');await noPop2();
     assert.equal((await rows2())[0][7],'الأقرب');
     // البدايل: «بدايل (1)» في مربع الصنف، وAlt+B يفتح الشباك («اتأكد من التركيز»، «القرار للصيدلي»)، وEnter ينزّل البديل مكان السطر بكميته

@@ -1,6 +1,6 @@
 /* أجزا (2026-12-08): قايمة «أدوات»، نسخة من شاشات فارما فلاي:
    «مفكرة الأحوال» (قايمة «الموضوع»، اضافة / تعديل / مسح / خروج) · «مذكرات تقرير النواقص» (اضافة / تعديل / حذف / خروج)
-   «قائمة المهام» (Task Description بمربع لكل سطر، «Double click here to add a new task»، انهاء الكل، طباعة)
+   «قائمة المهام» («وصف المهمة» بمربع لكل سطر، «دبل كليك هنا لإضافة مهمة جديدة»، انهاء الكل، طباعة)
    «دليل التليفونات» (بحث، ID | الاسم، اضافة / تعديل / حذف / البيانات / انواع التليفون / طباعة / خروج)
    «انهاء الفترة المالية» (2026-12-10: الفترات بأرقامها، والإنهاء بسؤالين فارما فلاي؛ ph.fiscal_periods_list / end_fiscal_period)
    «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches / import_items)
@@ -142,7 +142,7 @@
   function tasks(u) {
     const my = openScreen(u, 'tasks', 'قائمة المهام',
       '<div class="tl tl-tasks"><div class="tl-taskbar hidden"><label class="sa-f tl-locf"><span>المخزن</span><select data-loc><option value="">كل المخازن</option></select></label></div>' +
-      '<div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>Task Description</th><th class="tl-due" dir="rtl">تاريخ الاستحقاق</th>' +
+      '<div class="sa-list tl-list" tabindex="0"><table dir="ltr"><thead><tr><th class="tl-box"></th><th>وصف المهمة</th><th class="tl-due" dir="rtl">تاريخ الاستحقاق</th>' +
       '<th class="tl-lc hidden" dir="rtl">المخزن</th></tr></thead><tbody></tbody></table></div>' +
       '<p class="tl-count ag-muted" dir="rtl"></p><div class="tl-acts">' + btn('edit', 'تعديل') + btn('print', 'طباعة') + btn('all', 'انهاء الكل', 'tl-gap') + btn('exit', 'خروج', 'it-soft') + '</div></div>');
     // اللي خلص: زي فارما فلاي، اللي خلص النهارده بيفضل ظاهر متشطوب تحت المفتوحة، وشيل العلامة يرجّعه
@@ -187,7 +187,7 @@
       if (!body) return;
       my.view = shown();
       my.sel = clamp(my.sel, 0, my.view.length);
-      body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i>Double click here to add a new task</i></td><td class="tl-due"></td>' +
+      body.innerHTML = '<tr class="tl-new' + (my.sel === 0 ? ' on' : '') + '" data-new><td class="tl-box"></td><td><i dir="rtl">دبل كليك هنا لإضافة مهمة جديدة</i></td><td class="tl-due"></td>' +
         '<td class="tl-lc' + (many() ? '' : ' hidden') + '"></td></tr>' +
         (my.list ? my.view.map((i, pos) => row(my.list[i], i, pos)).join('') : '<tr><td></td><td class="sc-empty">بجيب المهام…</td><td></td><td class="tl-lc hidden"></td></tr>');
       setOff('all', !manager() || !(my.list || []).some((r) => !my.done.has(r.id)));
@@ -198,7 +198,7 @@
     const write = (r) => {
       say('');
       const opts = '<option value="">كل المخازن</option>' + my.locs.map((l) => '<option value="' + esc(l.id) + '"' + (r && String(r.loc) === String(l.id) ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('');
-      const p = popup(r ? 'تعديل المهمة' : 'مهمة جديدة', '<div class="mic-row"><label class="sa-f"><span>Task Description</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="500" value="' +
+      const p = popup(r ? 'تعديل المهمة' : 'مهمة جديدة', '<div class="mic-row"><label class="sa-f"><span>وصف المهمة</span><input data-box type="text" dir="auto" autocomplete="off" maxlength="500" value="' +
         esc(r ? r.body : '') + '"></label>' + M.dictate('.sa-pop input[data-box]', 'قول المهمة') + '</div>' +
         '<div class="tl-two"><label class="sa-f"><span>تاريخ الاستحقاق</span><input data-due type="date" value="' + esc((r && r.due) || '') + '"></label>' +
         (many() ? '<label class="sa-f"><span>المخزن</span><select data-locin>' + opts + '</select></label>' : '') + '</div>' +
@@ -252,7 +252,7 @@
       }));
     const print = () => {
       const rows = my.view.map((i) => my.list[i]).filter((r) => !my.done.has(r.id)).map((r) => ({ body: r.body, due: dmy(r.due), loc: r.loc_name || 'كل المخازن' }));
-      const cols = [{ k: 'body', h: 'Task Description' }, { k: 'due', h: 'تاريخ الاستحقاق' }].concat(many() ? [{ k: 'loc', h: 'المخزن' }] : []);
+      const cols = [{ k: 'body', h: 'وصف المهمة' }, { k: 'due', h: 'تاريخ الاستحقاق' }].concat(many() ? [{ k: 'loc', h: 'المخزن' }] : []);
       const lname = my.loc ? (my.locs.find((l) => String(l.id) === my.loc) || {}).name : '';
       window.AgzaGrid(u, { title: 'قائمة المهام', sub: 'المهام المفتوحة' + (lname ? ': ' + lname : ''), rows, cols, back: () => tasks(u) });
     };
