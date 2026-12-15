@@ -128,7 +128,11 @@ function fakeBooks(){
     if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
       for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
       const dc=Math.round((s.discount||0)*100);if(dc<0)return json(400,{message:'الخصم على المرتجع مايبقاش بالسالب'});if(dc>tot)return json(400,{message:'الخصم أكبر من قيمة المرتجع'});
-      db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:(tot-dc)/100,discount:dc/100,repeat:false})}
+      // «المدفوع للعميل» (ph.post_sale_return paid_out): في المرتجع الآجل بس، وبيرجع رقم سند رد الفلوس
+      const out=Math.round((s.paid_out||0)*100);if(out<0)return json(400,{message:'المدفوع للعميل مايبقاش بالسالب'});
+      if(out>0&&s.refund!=='credit')return json(400,{message:'المدفوع للعميل في «مرتجعات آجلة» بس (على حساب عميل)'});
+      db.returns.push(s);return json(200,{return_id:db.returns.length,no:'SR-'+db.returns.length,total:(tot-dc)/100,discount:dc/100,repeat:false,
+        paid_out:out/100,pay_no:out?'RF-'+db.returns.length:null})}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -755,6 +759,25 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظ: مرتجع رقم SR-2 · الإجمالي 10\.45/);
     assert.deepEqual([db.returns[1].refund,db.returns[1].customer_id,db.returns[1].discount],['credit',8,0.55],'المرتجع الآجل بخصم الكارت');
+    assert.equal(db.returns[1].paid_out,undefined,'من غير «المدفوع للعميل» مفيش سند');
+    // «المدفوع للعميل» في «مرتجع آجل» (طلبه 2026-12-15، زي فارما فلاي): المرتجع على حسابه، واللي اتدفع له بيطلع من الدرج بسند RF
+    {const d0=drawerOpens.length;
+    await code('203');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    await page.keyboard.press('KeyR');await pop('credit');
+    assert.equal(await page.$eval('.sa-pop[data-name="credit"] [data-paid]',e=>e.closest('label').querySelector('span').textContent),'المدفوع للعميل');
+    await page.keyboard.type('55');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميلة تانية');
+    await page.fill('.sa-pop[data-name="credit"] [data-paid]','5');
+    // حسابها 0، والمرتجع 10.45 على حسابها، ودفعنالها 5 = ليها 5.45
+    await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-after]').textContent==='5.45');
+    assert.equal(await page.textContent('.sa-pop[data-name="credit"] [data-aw]'),'ليه');
+    assert.equal(await page.textContent('.sa-pop[data-name="credit"] [data-given]'),'5.00');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-return-credit-payout-1366.png')});
+    await page.click('.sa-pop[data-name="credit"] [data-ok]');await noPop();
+    await msgHas(/اتحفظ: مرتجع رقم SR-3 · الإجمالي 10\.45.* · المدفوع للعميل 5\.00 \(RF-3\)/);
+    assert.deepEqual([db.returns[2].refund,db.returns[2].customer_id,db.returns[2].paid_out],['credit',8,5],'المدفوع للعميل اتبعت مع المرتجع');
+    for(let i=0;i<30&&drawerOpens.length===d0;i++)await page.waitForTimeout(100);
+    assert.equal(drawerOpens.length,d0+1,'المدفوع للعميل بيفتح الدرج');}
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
     await page.setViewportSize({width:412,height:860});

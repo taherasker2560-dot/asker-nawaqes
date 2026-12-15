@@ -5769,3 +5769,64 @@ select tst.fails(format($$select ph.post_sale('{"client_uuid": "15151515-0000-00
   (select id from ph.customers where phone = '201000015152')), 'أكتر من الإجمالي', 'عميل نقدي (مش آجل): مايتدفعش على حسابه');
 reset role;
 rollback;
+
+-- 2026-12-15: «المدفوع للعميل» في «مرتجعات آجلة» زي فارما فلاي: العميل اللي ليه فلوس على الحساب بياخدها بمرتجع على الحساب
+-- («/» بصفر) والمبلغ في «المدفوع للعميل»: حسابه بينزل والفلوس بتطلع من الدرج (سند RF)
+begin;
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false) on conflict (id) do nothing;
+insert into ph.items (id, name_en, pack_parts, public_price) values (15252, 'PAY OUT TAB', 1, 100);
+insert into ph.customers (name, phone, credit_limit) values ('عميل رد فلوس تجربة', '201000015252', 0);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- ليه 300: دفع 300 على حسابه وهو مش عليه حاجة
+select ph.post_sale(jsonb_build_object('client_uuid', '15252525-0000-0000-0000-000000000001', 'customer_id', (select id from ph.customers where phone = '201000015252'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 0, 'no_stock', true)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 300))));
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015252')),
+  -300::numeric, 'ليه 300 على الحساب');
+-- بياخدهم: مرتجع آجل «/» بصفر، والمدفوع للعميل 300
+select set_config('tst.out', ph.post_sale_return(jsonb_build_object('client_uuid', '15252525-0000-0000-0000-000000000002', 'refund', 'credit',
+  'customer_id', (select id from ph.customers where phone = '201000015252'), 'paid_out', 300,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 0, 'no_stock', true))))::text, false);
+select tst.eq(array[(current_setting('tst.out')::jsonb ->> 'total')::numeric, (current_setting('tst.out')::jsonb ->> 'paid_out')::numeric,
+                    ((current_setting('tst.out')::jsonb ->> 'pay_no') like 'RF-%')::int],
+  array[0, 300, 1]::numeric[], 'المرتجع إجماليه صفر، والـ300 اتدفعت بسند رد فلوس');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015252')),
+  0::numeric, 'حسابه بقى صفر');
+reset role;   -- السند والخزنة: قراية الجداول نفسها
+select tst.eq((select concat_ws(' ', kind, amount = 300, note like 'رد فلوس مع المرتجع SR-%') from ph.payments where no = current_setting('tst.out')::jsonb ->> 'pay_no'),
+  'to_customer t t', 'سند رد فلوس لعميل، وملاحظته رقم المرتجع');
+select tst.eq((select concat_ws(' ', count(*), sum(m.amount), bool_and(m.account_id = (select pm.account_id from ph.payment_methods pm where pm.code = 'cash')))
+               from ph.money_moves m where m.doc_type = 'payment' and m.doc_id = (select id from ph.payments where no = current_setting('tst.out')::jsonb ->> 'pay_no')),
+  '1 -300.00 t', 'الـ300 طلعت من حساب «نقدي» مرة واحدة');
+set role authenticated;
+-- نفس المرتجع تاني (الشبكة وقعت): مفيش دفع تاني
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '15252525-0000-0000-0000-000000000002', 'refund', 'credit',
+  'customer_id', (select id from ph.customers where phone = '201000015252'), 'paid_out', 300,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 0, 'no_stock', true)))) ->> 'repeat')::boolean, true, 'الحفظ المكرر بيرجع نفس المرتجع');
+reset role;
+select tst.eq((select count(*) from ph.payments where kind = 'to_customer' and party_id = (select id from ph.customers where phone = '201000015252')), 1::bigint,
+  'ومابيدفعش تاني');
+set role authenticated;
+-- مرتجع صنف بـ100 على حسابه وخد منهم 30 كاش: حسابه -100 +30 = -70 (ليه 70)
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 15252, 'packs', 2, 'unit_cost', 60)));
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '15252525-0000-0000-0000-000000000003', 'refund', 'credit',
+  'customer_id', (select id from ph.customers where phone = '201000015252'), 'paid_out', '30',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 15252, 'packs', 1)))) ->> 'paid_out')::numeric, 30::numeric, 'مرتجع صنف وجزء منه كاش');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015252')),
+  -70::numeric, 'حسابه -70: المرتجع كله على الحساب، والـ30 رد فلوس');
+-- المرفوض: مع المرتجع النقدي، بالسالب، حروف
+select tst.fails($$select ph.post_sale_return('{"client_uuid": "15252525-0000-0000-0000-000000000004", "refund": "cash", "paid_out": 10,
+  "lines": [{"item_id": 1, "packs": 1, "price": 0, "no_stock": true}]}')$$, 'مرتجعات آجلة', 'المدفوع للعميل مع المرتجع النقدي: مرفوض');
+select tst.fails(format($$select ph.post_sale_return('{"client_uuid": "15252525-0000-0000-0000-000000000005", "refund": "credit", "customer_id": %s, "paid_out": -5,
+  "lines": [{"item_id": 1, "packs": 1, "price": 0, "no_stock": true}]}')$$, (select id from ph.customers where phone = '201000015252')),
+  'بالسالب', 'المدفوع للعميل بالسالب: مرفوض');
+select tst.fails(format($$select ph.post_sale_return('{"client_uuid": "15252525-0000-0000-0000-000000000006", "refund": "credit", "customer_id": %s, "paid_out": "x",
+  "lines": [{"item_id": 1, "packs": 1, "price": 0, "no_stock": true}]}')$$, (select id from ph.customers where phone = '201000015252')),
+  'أرقام بس', 'المدفوع للعميل حروف: مرفوض');
+-- الكاشير مايردّش فلوس لعميل من post_payment مباشرة
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails(format($$select ph.post_payment('{"kind": "to_customer", "party_id": %s, "amount": 5, "account_id": 1}')$$,
+  (select id from ph.customers where phone = '201000015252')), '', 'الكاشير مايردش فلوس لعميل');
+reset role;
+rollback;

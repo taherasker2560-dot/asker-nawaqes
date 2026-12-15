@@ -1440,10 +1440,12 @@
           '</div><p class="sa-cpst" data-cpst role="status"></p>'
         : '<div class="sa-prow">' + numField(esc(m.name), 'data-pm="' + esc(m.code) + '"', '') +
           field('رقم الكارت / العملية', 'data-pref="' + esc(m.code) + '" maxlength="40" dir="ltr"', '') + '</div>').join('') + '</div>' : '') +
-      (ret ? '' : numField('المدفوع', 'data-paid', '', 'huge sa-paidf') + shown('الباقى', 'data-rest', 'huge')) +
+      // «المدفوع» و«الباقى» جنب بعض: الباقى بيبان من غير سحب على شاشة 768
+      (ret ? '' : '<div class="pay-two">' + numField('المدفوع', 'data-paid', '', 'huge sa-paidf') + shown('الباقى', 'data-rest', 'huge') + '</div>') +
       acts('موافق (Enter)', '<button type="button" class="it-btn it-soft" data-extra>خصم إضافي [F2]</button>' +
         (pms.length ? '<button type="button" class="it-btn it-soft" data-split>' + splitName + ' <kbd dir="ltr">F3</kbd></button>' : '') +
         (ret ? '' : '<button type="button" class="it-btn it-soft" data-part>جزء من الثمن <kbd dir="ltr">F4</kbd></button>')));
+    p.w.classList.add('pay');   // نفس شكل شبابيك الدفع (طلبه 2026-12-15)
     const out = p.q('[data-v]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]'), extra = p.q('.sa-extra'), split = p.q('.sa-split');
     // مبالغ الكارت / المحفظة بالقرش (NaN = مكتوب غلط)
     const other = () => pms.reduce((s, m) => { const t = p.q('[data-pm="' + m.code + '"]').value.trim(); return s + (!t ? 0 : isNum(t) ? cents(num(t)) : NaN); }, 0);
@@ -1678,7 +1680,8 @@
     ui.call('/rpc/customer_statement', { method: 'POST', body: { p_id: c.id } }).then((s) => {
       if (pops.indexOf(p) < 0) return;
       custTable(p, [['التاريخ'], ['الرقم'], ['البيان'], ['القيمة', 1], ['الرصيد بعدها', 1]], (s.rows || []).filter((x) => x.type === 'payment' || x.type === 'adjust').map((x) =>
-        [x.day, x.no, (x.type === 'payment' ? 'تحصيل' : 'تعديل') + (x.note ? ' · ' + x.note : ''), n2(-cents(x.amount)), n2(cents(x.after))]), 'مفيش مدفوعات آخر 3 شهور');
+        // سند الرد (RF) بيزوّد حسابه في الدفتر: «رد فلوس»، والتحصيل بيقلّله
+        [x.day, x.no, (x.type === 'payment' ? (Number(x.amount) > 0 ? 'رد فلوس' : 'تحصيل') : 'تعديل') + (x.note ? ' · ' + x.note : ''), n2(-cents(x.amount)), n2(cents(x.after))]), 'مفيش مدفوعات آخر 3 شهور');
     }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft sa-ok" data-close>خروج</button></div>'; });
   }
   // «مبيعات آجلة» (R): العميل بكوده أو اسمه، حسابه قبل وبعد، والمدفوع دلوقتي، والخصم، وملاحظة
@@ -1689,31 +1692,40 @@
     const ret = kind === 'return';
     if (!ret && !allow('sell_credit')) return;
     let cust = b.cust, hits = [], at = 0, seq = 0, timer = 0;
+    // شكل شبابيك الدفع (طلبه 2026-12-15: «شكل الشاشة بتاعت الدفع دي زبالة … لا بألوان ولا بتنسيق»، ووافق على الرسمة): العميل فوق وحسابه وحدوده
+    // جنبه، الخانات يمين والحساب كله في لوح واحد شمال وتحته المديونية الجديدة كبيرة، وزرار «حفظ» واحد بلون البرنامج. نفس خانات فارما فلاي
+    const row = (label, attr, cls) => '<div class="pay-row' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b ' + attr + ' dir="ltr"></b></div>';
     const p = popup('credit', ret ? 'مرتجع آجل' : 'مبيعات آجلة',
-      '<div class="sa-two">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') +
+      '<div class="pay-who">' + field('كود العميل', 'data-code inputmode="numeric" dir="ltr"', cust ? cust.code || cust.id : '') +
       '<div class="mic-row">' + field('اسم العميل', 'data-name dir="auto"', cust ? cust.name : '') + M.mic('.sa-pop[data-name="credit"] input[data-name]', 'قول اسم العميل') + '</div></div>' +
       '<div class="sa-hits hidden"></div>' +
+      // حساب العميل دلوقتي («عليه» / «ليه») وحدوده ونسبة خصمه من كارته (فارما فلاي: «حد المبيعات الآجلة»، «اقصى قيمة لكل عملية بيع»، «نسبة الخصم الممنوحة للعميل»)
+      '<div class="pay-chips"><span class="pay-chip" data-balchip><i data-balword>حسابه</i> <b data-bal dir="ltr">—</b></span>' +
+        '<span class="pay-chip" title="حد المبيعات الآجلة"><i>حد الآجل</i> <b data-limit dir="ltr">—</b></span>' +
+        (ret ? '' : '<span class="pay-chip" title="اقصى قيمة لكل عملية بيع"><i>أقصى للبيعة</i> <b data-max dir="ltr">—</b></span>') +
+        '<span class="pay-chip" title="نسبة الخصم الممنوحة للعميل"><i>خصمه</i> <b data-cdisc dir="ltr">—</b></span></div>' +
       // العميل عليه قسط جه ميعاده ولسه («جدولة المديونية»): سطر تنبيه تحت العميل
       (ret ? '' : '<p class="sa-inst hidden" data-inst role="status"></p>') +
+      '<div class="pay-main"><div class="pay-ins">' + discFields(b) +
+        // المرتجع: «المدفوع للعميل» (فارما فلاي «مرتجعات آجلة»، طلبه 2026-12-15): بيطلع من الدرج وحسابه بينزل بيه، فبيدّي العميل فلوسه اللي ليه
+        numField(ret ? 'المدفوع للعميل' : 'المدفوع بواسطة العميل', 'data-paid', '', 'pay-big') + '</div>' +
+      '<div class="pay-sum">' + (ret ? '' : row('قيمة المبيعات', 'data-gross')) + row(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v') +
+        // «نسبة التحمل» قبل وبعد الخصم والدمغة و«أقل مبلغ واجب دفعه» (frmPOSCredit lblBefore / lblAfter / lblFixed / lblMustPay): للعميل اللي على كارته بس
+        (ret ? '' : row('نسبة التحمل للعميل قبل الخصم', 'data-pbv', 'sa-cv hidden') +
+          '<div class="pay-row sa-cv hidden"><span>نسبة التحمل للعميل بعد الخصم</span><b dir="ltr"><input data-pct class="sa-pct hidden" inputmode="decimal" dir="ltr" aria-label="نسبة التحمل للعميل بعد الخصم %"> <span data-pav></span></b></div>' +
+          row('قيمة ثابتة مضافة (دمغة) بالجنيه', 'data-fee', 'sa-cv hidden') + row('أقل مبلغ واجب دفعه', 'data-must', 'sa-cv sa-must hidden')) +
+        row(ret ? 'المدفوع للعميل' : 'المدفوع', 'data-given', 'pay-paid') + (ret ? '' : row('المتبقى من الفاتورة', 'data-rest', 'pay-cut')) +
+        '<div class="pay-res"><span>' + (ret ? 'حسابه بعد المرتجع' : 'المديونية الجديدة') + '</span><strong><i data-aw></i> <b data-after dir="ltr">—</b></strong>' +
+          '<em>' + (ret ? 'كان' : 'المديونية السابقة') + ' <i data-bw></i> <b data-before dir="ltr">—</b></em></div></div></div>' +
       // «رقم الموظف» و«اسم الموظف» (فارما فلاي frmPOSCredit txtSubCustomer): العامل في شركة ليها حساب، و«اختيار» من «عملاء تابعون» بتوع العميل
-      (ret ? '' : '<div class="sa-two sa-subrow">' + field('رقم الموظف', 'data-sno maxlength="30" dir="ltr"', b.sub ? b.sub.no : '') +
+      (ret ? '' : '<div class="pay-more"><div class="sa-two sa-subrow">' + field('رقم الموظف', 'data-sno maxlength="30" dir="ltr"', b.sub ? b.sub.no : '') +
         '<div class="mic-row">' + field('اسم الموظف', 'data-sname maxlength="60" dir="auto"', b.sub ? b.sub.name : '') + M.mic('.sa-pop[data-name="credit"] input[data-sname]', 'قول اسم الموظف') +
         '<button type="button" class="it-btn it-soft sa-subpick" data-subpick title="اختيار من «عملاء تابعون» (F5)">اختيار <kbd>F5</kbd></button></div></div>' +
-        '<div class="sa-hits sa-shits hidden"></div>') +
-      (ret ? '' : '<div class="mic-row">' + field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="credit"] input[data-note]', 'قول الملاحظة') + '</div>') + discFields(b) +
-      '<div class="sa-two">' + shown(ret ? 'قيمة المرتجع' : 'القيمة بعد الخصم', 'data-v', 'big') + (ret ? '' : numField('المدفوع بواسطة العميل', 'data-paid', '', 'big')) + '</div>' +
-      // زي شباك فارما فلاي: «قيمة المبيعات» قبل الخصم و«اقصى قيمة لكل عملية بيع» من كارت العميل، وزرارين متابعة العميل
-      '<table class="sa-acct"><tbody>' + (ret ? '' : '<tr><td>قيمة المبيعات</td><td data-gross dir="ltr"></td></tr>' +
-        // «نسبة التحمل» قبل وبعد الخصم والدمغة و«أقل مبلغ واجب دفعه» (frmPOSCredit lblBefore / lblAfter / lblFixed / lblMustPay): للعميل اللي على كارته بس
-        '<tr class="sa-cv hidden"><td>نسبة التحمل للعميل قبل الخصم</td><td data-pbv dir="ltr"></td></tr>' +
-        '<tr class="sa-cv hidden"><td>نسبة التحمل للعميل بعد الخصم</td><td dir="ltr"><input data-pct class="sa-pct hidden" inputmode="decimal" dir="ltr" aria-label="نسبة التحمل للعميل بعد الخصم %"> <span data-pav></span></td></tr>' +
-        '<tr class="sa-cv hidden"><td>قيمة ثابتة مضافة (دمغة) بالجنيه</td><td data-fee dir="ltr"></td></tr>' +
-        '<tr class="sa-cv sa-must hidden"><td>أقل مبلغ واجب دفعه</td><td data-must dir="ltr"></td></tr>') +
-      '<tr><td>المديونية السابقة</td><td data-before dir="ltr"></td></tr><tr><td>' + (ret ? 'قيمة المرتجع' : 'المتبقى من الفاتورة') + '</td><td data-rest dir="ltr"></td></tr>' +
-      '<tr><td>المديونية الجديدة</td><td data-after dir="ltr"></td></tr><tr><td>حد المبيعات الآجلة</td><td data-limit dir="ltr"></td></tr>' +
-      (ret ? '' : '<tr><td>اقصى قيمة لكل عملية بيع</td><td data-max dir="ltr"></td></tr>') + '<tr><td>نسبة الخصم الممنوحة للعميل</td><td data-cdisc dir="ltr"></td></tr></tbody></table>' +
-      acts('حفظ', '<button type="button" class="it-btn it-soft" data-cfollow' + (watcher() ? '' : ' disabled') + '>متابعة المبيعات</button>' +
-        '<button type="button" class="it-btn it-soft" data-cpays' + (watcher() ? '' : ' disabled') + '>متابعة المدفوعات</button><button type="button" class="it-btn it-soft" data-close>خروج</button>'), true);
+        '<div class="sa-hits sa-shits hidden"></div>' +
+        '<div class="mic-row">' + field('ملاحظات', 'data-note maxlength="300" dir="auto"', b.note) + M.dictate('.sa-pop[data-name="credit"] input[data-note]', 'قول الملاحظة') + '</div></div>') +
+      acts('حفظ <kbd dir="ltr">Enter</kbd>', '<button type="button" class="it-btn it-soft" data-cfollow' + (watcher() ? '' : ' disabled') + '>متابعة المبيعات</button>' +
+        '<button type="button" class="it-btn it-soft" data-cpays' + (watcher() ? '' : ' disabled') + '>متابعة المدفوعات</button><button type="button" class="it-btn it-soft pay-exit" data-close>خروج <kbd dir="ltr">Esc</kbd></button>'), true);
+    p.w.classList.add('pay');
     const code = p.q('[data-code]'), name = p.q('[data-name]'), note = p.q('[data-note]'), paid = p.q('[data-paid]'), list = p.q('.sa-hits'), okB = p.q('[data-ok]');
     const sno = p.q('[data-sno]'), sname = p.q('[data-sname]'), slist = p.q('.sa-shits'), spick = p.q('[data-subpick]');
     const inst = p.q('[data-inst]'), pct = p.q('[data-pct]');
@@ -1782,10 +1794,21 @@
       covers();
       const due = dueNow(), given = paid && isNum(paid.value) ? cents(num(paid.value)) : 0;
       p.q('[data-v]').textContent = n2(due - feeNow());
-      const before = cust ? cents(cust.balance) : null, after = cust ? before + (ret ? -due : due - given) : null;
-      p.q('[data-before]').textContent = cust ? n2(before) : '—';
-      p.q('[data-rest]').textContent = n2(ret ? due : due - given);
-      p.q('[data-after]').textContent = cust ? n2(after) : '—';
+      // المرتجع: قيمته بتنزل من حسابه، واللي اتدفعله بيرجّعه (رد فلوس)
+      const before = cust ? cents(cust.balance) : null, after = cust ? before + (ret ? given - due : due - given) : null;
+      // الرقم من غير سالب والكلمة جنبه: موجب = «عليه»، سالب = «ليه» (الحساب بالسالب = ليه فلوس عندنا)
+      const word = (v) => (v > 0 ? 'عليه' : v < 0 ? 'ليه' : '');
+      p.q('[data-bal]').textContent = cust ? n2(Math.abs(before)) : '—';
+      p.q('[data-balword]').textContent = cust && before ? word(before) : 'حسابه';
+      p.q('[data-balchip]').classList.toggle('due', !!cust && before > 0);
+      p.q('[data-balchip]').classList.toggle('own', !!cust && before < 0);
+      p.q('[data-before]').textContent = cust ? n2(Math.abs(before)) : '—';
+      p.q('[data-bw]').textContent = cust ? word(before) : '';
+      p.q('[data-after]').textContent = cust ? n2(Math.abs(after)) : '—';
+      p.q('[data-aw]').textContent = cust ? word(after) : '';
+      p.q('.pay-res').classList.toggle('own', !!cust && after < 0);
+      p.q('[data-given]').textContent = n2(given);
+      if (!ret) p.q('[data-rest]').textContent = n2(due - given);
       p.q('[data-limit]').textContent = cust ? (cust.limit ? n2(cents(cust.limit)) : 'مفيش حد') : '—';
       if (!ret) { p.q('[data-gross]').textContent = n2(taxedC(b)); p.q('[data-max]').textContent = cust ? (cust.max ? n2(cents(cust.max)) : 'مفيش حد') : '—'; }
       p.q('[data-cdisc]').textContent = cust ? (cust.disc ? cust.disc + '%' : 'مفيش') : '—';
@@ -1846,7 +1869,8 @@
         if (paid.value.trim() && !isNum(paid.value)) { p.err('اكتب المدفوع أرقام بس'); focusSel(paid); return; }
         given = cents(num(paid.value));
         if (given < 0) { p.err('المدفوع مايبقاش بالسالب'); focusSel(paid); return; }
-        // المدفوع أكتر من الفاتورة = الزيادة بتنزل من حساب العميل (زي فارما فلاي؛ «المديونية الجديدة» بتبيّنها قبل الحفظ)
+        // المدفوع أكتر من الفاتورة = الزيادة بتنزل من حساب العميل (زي فارما فلاي؛ «المديونية الجديدة» بتبيّنها قبل الحفظ).
+        // المرتجع: «المدفوع للعميل» بيطلع من الدرج وحسابه بينزل بيه («حسابه بعد المرتجع» بتبيّنه)
       }
       const sub = sno && (sno.value.trim() || sname.value.trim()) ? { no: ascii(sno.value).trim(), name: sname.value.trim() } : null;
       const go = () => {
@@ -1858,7 +1882,7 @@
         keep(); render();
         // المديونية قبل وبعد للإيصال (زي OldBalance / NewBalance في قالب فارما فلاي)
         const before = cents(cust.balance);
-        save({ how: 'credit', paid: given, change: 0, fee, acct: { name: cust.name, before, after: before + (ret ? -due : due - given), sub: sub ? [sub.name, sub.no].filter(Boolean).join(' · ') : '' } });
+        save({ how: 'credit', paid: given, change: 0, fee, acct: { name: cust.name, before, after: before + (ret ? given - due : due - given), sub: sub ? [sub.name, sub.no].filter(Boolean).join(' · ') : '' } });
       };
       // «أقصى حد لكل عملية بيع» على كارت العميل: فارما فلاي بيسأل ويسيبك تكمّل
       // المدفوع أقل من «أقل مبلغ واجب دفعه»: فارما فلاي بيسأل ويسيبك تكمّل
@@ -1890,7 +1914,8 @@
       } else if (sno && a === sname) {
         if (shits[sat]) subChoose(shits[sat]); else focusSel(note || paid || okB);
       } else if (a === note || (pct && a === pct) || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);
-      else if (a === paid) okB.focus();
+      // المرتجع من غير «المدفوع للعميل»: Enter بيحفظ على طول زي ما كان قبل الخانة دي
+      else if (a === paid) { if (ret && !paid.value.trim()) ok(); else okB.focus(); }
       else if (a && a.hasAttribute('data-close')) close(p);
       else if (a && a.matches && a.matches('button') && !a.hasAttribute('data-ok')) a.click();   // Enter على زرار (اختيار F5 …) بيدوسه، مش بيحفظ
       else ok();
@@ -3221,6 +3246,8 @@
       body = { client_uuid: b.uuid, refund: opt.how === 'credit' ? 'credit' : 'cash', lines };
       if (cents(b.disc)) body.discount = cents(b.disc) / 100;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
+      // «المدفوع للعميل» في «مرتجع آجل»: سند رد فلوس من الدرج في نفس العملية (ph.post_sale_return paid_out)
+      if (opt.how === 'credit' && b.cust && opt.paid > 0) body.paid_out = opt.paid / 100;
       if (b.note) body.note = b.note;
       // مرتجع توصيل: نقدي على عميل التوصيل، والمندوب اللي رجّع البضاعة في المذكرة
       if (opt.how === 'delivery') { body.customer_id = opt.hd.id; body.note = ['مرتجع توصيل · المندوب ' + opt.hd.boy, b.note].filter(Boolean).join(' · ').slice(0, 300); }
@@ -3279,6 +3306,8 @@
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
       // «دفع حساب عميل»: اللي اتدفع زيادة عن الفاتورة اتسجل تحصيل من حسابه بسند
       (cents(r && r.collected) > 0 ? ' · تحصيل من حسابه ' + n2(cents(r.collected)) + (r.collect_no ? ' (' + r.collect_no + ')' : '') : '') +
+      // «المدفوع للعميل» في المرتجع الآجل: طلع من الدرج بسند رد فلوس
+      (cents(r && r.paid_out) > 0 ? ' · المدفوع للعميل ' + n2(cents(r.paid_out)) + (r.pay_no ? ' (' + r.pay_no + ')' : '') : '') +
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
       (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
@@ -3297,7 +3326,7 @@
     else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
     // «فتح درج النقدية» (اعدادات فلاى ← خيارات الطباعة، للجهاز ده) زي فارما فلاي بعد الحفظ: البيعة اللي فيها فلوس نقدي داخلة أو فكة خارجة،
     // والمرتجع النقدي. «نقدية» للكاشير مابتفتحش (الكاشير بيفتحه وهو بيستلم)، والكارت / المحفظة من غير فكة مالهاش دعوة بالدرج
-    const toDrawer = k === 'sale' ? opt.how !== 'cashier' && (cashIn > 0 || rc.change > 0) : opt.how !== 'credit';
+    const toDrawer = k === 'sale' ? opt.how !== 'cashier' && (cashIn > 0 || rc.change > 0) : opt.how !== 'credit' || (opt.paid || 0) > 0;   // المرتجع الآجل اللي اتدفع فيه للعميل كمان
     if (toDrawer && window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok) flash(savedMsg + ' · ' + d.error, true); });
     home();
   }

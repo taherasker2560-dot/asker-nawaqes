@@ -2453,3 +2453,118 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
   .sa-pop .sa-acct tr:not(.hidden) { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
   .sa-pop .sa-acct td { border: 0; padding-block: 5px; }
 }
+
+/* ================================================================== شبابيك الدفع
+   طلبه 2026-12-15: «شكل الشاشة بتاعت الدفع دي زبالة … لا بألوان ولا بتنسيق ولا بأي حاجة»، ووافق على الرسمة (ا) لكل شبابيك الدفع:
+   «مبيعات نقدية / آجلة»، «مرتجع نقدي / آجل»، «انهاء فاتورة مشتريات»، «تصفية مشتريات»، «تصفية مبيعات أجلة» (كلهم عليهم .pay).
+   العميل / المورد فوق وحسابه شارات جنبه، الخانات يمين، والحساب كله في لوح فاتح واحد شمال (برواز دهب هادي وأرقام بلون البرنامج الغامق)
+   وتحته النتيجة كبيرة. زرار «حفظ» واحد بلون البرنامج، والباقي هادي (لمسة لون وخط)، و«خروج» كلام بس في آخر الصف. نفس الشكل في كل
+   التصميمات. html:root body قبل كل قاعدة عشان تغلب زراير وخانات «ملكي» (looks.css بيتحمّل بعد الملف ده) */
+@media screen {
+  .pay { --pay-soft: color-mix(in srgb, var(--accent) 7%, #fffdf8); --pay-line: color-mix(in srgb, var(--accent) 32%, #fff);
+    --pay-frame: color-mix(in srgb, var(--gold, var(--accent)) 55%, #fff); }
+  html:root body .sa-pop.pay { max-width: 760px; }
+  html:root body .sa-pop.pay[data-name="cash"] { max-width: 520px; }
+  html:root body .pay .sa-f { margin-top: 10px; }
+  html:root body .pay .sa-f > span { margin-bottom: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  html:root body .pay :is(input:not([type="checkbox"], [type="radio"], .sa-pct), select) { height: 42px; padding-block: 0; border: 1px solid var(--line);
+    border-radius: 12px; background: #fff; color: var(--ink); font-size: 16px; box-shadow: none; }
+  html:root body .pay :is(input:not([type="checkbox"], [type="radio"]), select):focus { outline: 0; border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  html:root body .pay :is(input, select):disabled { background: #f6f4ef; color: var(--muted); }
+  /* المبلغ اللي بيتكتب (المدفوع / الإجمالي): كبير في النص */
+  html:root body .pay .pay-big input { height: 56px; font-size: 26px; font-weight: 700; text-align: center; letter-spacing: 0.5px; }
+  /* المبالغ المعروضة الكبيرة (قيمة المبيعات، الباقى، مجموع السطور): نفس لوح الحساب الفاتح */
+  html:root body .pay .sa-f:is(.huge, .big) output { border: 1px solid var(--pay-frame); border-radius: 14px; background: linear-gradient(180deg, #fff, var(--pay-soft));
+    color: var(--accent-ink); font-weight: 700; }
+  html:root body .pay .sa-f output.short { color: var(--bad); }
+
+  /* «مبيعات نقدية»: المدفوع والباقى جنب بعض */
+  .pay-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  html:root body .pay-two > .sa-f.huge :is(input, output) { height: 56px; min-height: 0; font-size: 26px; }
+  html:root body .pay-two > .sa-f.huge output { display: flex; align-items: center; justify-content: center; padding-block: 0; }
+  /* العميل: الكود صغير والاسم عريض، والميكروفون صغير جوه الخانة */
+  .pay-who { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 0 10px; }
+  html:root body .pay-who .sa-f { margin-top: 0; }
+  html:root body .pay .mic-row:not(:has(> button:not(.vo-mic))), html:root body .cs-find.mic-row { position: relative; display: block; }
+  html:root body .pay .mic-row:not(:has(> button:not(.vo-mic))) > .vo-mic, html:root body .cs-find.mic-row > .vo-mic { position: absolute; inset-inline-end: 8px; bottom: 8px;
+    width: 26px; height: 26px; border: 1px solid var(--line); background: #fff; font-size: 12px; box-shadow: none; }
+  html:root body .pay .mic-row:not(:has(> button:not(.vo-mic))):has(> .vo-mic) input, html:root body .cs-find.mic-row:has(> .vo-mic) input { padding-inline-end: 42px; }
+
+  /* الشارات: حسابه وحدوده */
+  .pay-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .pay-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 12px; border: 1px solid color-mix(in srgb, var(--accent) 18%, #fff);
+    border-radius: 999px; background: var(--pay-soft, color-mix(in srgb, var(--accent) 7%, #fffdf8)); color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .pay-chip i { font-style: normal; }
+  .pay-chip b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pay-chip.due b { color: #a2402f; }
+  .pay-chip.own b { color: #2e7d4f; }
+  .pay-sep { display: none; }
+  .cs-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .cs-who > b { font-size: 16px; }
+
+  /* نصين: الخانات يمين، والحساب شمال */
+  .pay-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); gap: 18px; align-items: start; margin-top: 14px; }
+  html:root body .pay-ins > :first-child, html:root body .pay-ins > .sa-two:first-child > .sa-f { margin-top: 0; }
+  html:root body .pay .pay-sum { padding: 12px 16px 14px; border: 1px solid var(--pay-frame); border-radius: 16px; background: linear-gradient(180deg, #fff, var(--pay-soft)); }
+  .pay-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; color: var(--muted); font-size: 14.5px; }
+  .pay-row > span { min-width: 0; }
+  .pay-row > b { flex: none; color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .pay-row.pay-paid > b { color: #2e7d4f; }
+  .pay-row.pay-cut { margin-top: 4px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .pay-row.sa-must > b { color: var(--accent-ink); }
+  html:root body .pay-row .sa-pct { width: 64px; height: 30px; margin: 0; padding: 2px 6px; border: 1px solid var(--line); border-radius: 8px; text-align: end; }
+  .pay-res { margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--line); text-align: center; }
+  .pay-res > span { display: block; color: var(--muted); font-size: 14px; }
+  .pay-res strong { display: block; color: var(--accent-ink); font-size: 36px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .pay-res strong b { font-weight: inherit; }
+  .pay-res strong i { margin-inline-end: 4px; color: var(--muted); font-size: 15px; font-style: normal; font-weight: 600; }
+  .pay-res.own strong i { color: #2e7d4f; }
+  .pay-res em { display: block; color: var(--muted); font-size: 13px; font-style: normal; }
+  .pay-res em i { font-style: normal; }
+  /* «انهاء فاتورة مشتريات»: جدول الحساب جوه اللوح سطور عادية (مش عمودين) */
+  html:root body .pay .pay-sum .sa-acct { margin: 0; font-size: 14.5px; }
+  html:root body .pay .pay-sum .sa-acct tbody { display: table-row-group; }
+  html:root body .pay .pay-sum .sa-acct tr:not(.hidden) { display: table-row; border: 0; }
+  html:root body .pay .pay-sum .sa-acct td { padding: 6px 0; border: 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
+  html:root body .pay .pay-sum .sa-acct td:last-child { color: var(--ink); font-weight: 700; text-align: left; }
+  html:root body .pay .pay-sum .sa-acct tr:last-child td { border-bottom: 0; }
+  /* الموظف والملاحظات تحت */
+  .pay-more { margin-top: 6px; }
+
+  /* الزراير: «حفظ» بلون البرنامج، والباقي هادي، و«خروج» كلام في الآخر */
+  html:root body .pay :is(.sa-acts, .pay-acts) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  html:root body .pay .it-btn { min-width: 0; padding: 9px 18px; border: 1px solid var(--pay-line); border-radius: 14px; background: var(--pay-soft); color: var(--accent-ink);
+    font-size: 15px; font-weight: 600; line-height: 1.3; white-space: nowrap; box-shadow: none; text-shadow: none; filter: none; }
+  html:root body .pay .it-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 13%, #fff); }
+  html:root body .pay .it-btn.sa-ok { padding-inline: 26px; border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+  html:root body .pay .it-btn.sa-ok:hover { background: color-mix(in srgb, var(--accent) 86%, #000); }
+  html:root body .pay .it-btn.pay-exit { margin-inline-start: auto; border-color: transparent; background: none; color: var(--muted); }
+  html:root body .pay .it-btn.pay-exit:hover { background: var(--pay-soft); }
+  html:root body .pay .it-btn kbd { margin-inline-start: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--muted);
+    font-size: 11px; font-weight: 600; opacity: 1; box-shadow: none; }
+  html:root body .pay .it-btn.sa-ok kbd { border-color: rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.18); color: #fff; }
+
+  /* «تصفية مشتريات» و«تصفية مبيعات أجلة»: الجدول يمين واللوح شمال، والزراير صف واحد تحتهم */
+  html:root body .cs-pf.pay { display: grid; grid-template-columns: minmax(0, 1fr) 270px; grid-template-areas: "main side" "acts acts"; gap: 12px 16px; align-items: start; }
+  html:root body .cs-pf.pay > .cs-pfmain { grid-area: main; }
+  html:root body .cs-pf.pay > .cs-side { grid-area: side; flex: none; }
+  html:root body .cs-pf.pay > .cs-sideacts { grid-area: acts; display: flex; flex-direction: row; margin-top: 0; }
+  html:root body .cs-pf.pay > .cs-side > .sa-f:not(.huge) { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0; padding: 5px 0; }
+  html:root body .cs-pf.pay > .cs-side > .sa-f:not(.huge) > span { margin: 0; font-size: 14.5px; font-weight: 500; }
+  html:root body .cs-pf.pay > .cs-side > .sa-f > output { min-height: 0; padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-align: left; }
+  html:root body .cs-pf.pay > .cs-side > .sa-f:not(.huge) > input { width: 110px; height: 34px; text-align: center; }
+  html:root body .cs-pf.pay > .cs-side > .sa-f.huge { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+}
+@media screen and (max-width: 899px) {
+  .pay-main { grid-template-columns: minmax(0, 1fr); }
+  .pay-who { grid-template-columns: 104px minmax(0, 1fr); }
+  html:root body .cs-pf.pay { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "side" "acts"; }
+  html:root body .pay .it-btn { padding: 8px 12px; font-size: 14px; }
+  .pay-res strong { font-size: 30px; }
+}
+@media screen and (min-width: 900px) and (min-height: 560px) {
+  /* «تصفية مبيعات أجلة» فيها 9 زراير: الصف أصغر شوية، ولو لف على سطرين بيفضل ظاهر تحت والشاشة بتتسحب وراه (زي صف آخر الشاشة) */
+  html:root body .cs-pf.pay > .cs-sideacts { position: sticky; bottom: -20px; z-index: 3; gap: 6px 8px; margin-bottom: -20px; padding-block: 8px 20px; background: var(--win-bg); }
+  html:root body .cs-pf.pay > .cs-sideacts .it-btn { padding: 7px 13px; font-size: 14px; }
+}
