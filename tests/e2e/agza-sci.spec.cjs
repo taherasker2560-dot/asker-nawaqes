@@ -153,6 +153,7 @@ function fakeBooks(){
     if(shots)await p3.screenshot({path:path.join(shots,'agza-sci-412.png'),fullPage:true});
     await p3.click('.sc-list tbody tr[data-k="1"]');await p3.click('[data-act="items"]');
     await p3.waitForSelector('.sc-items tbody tr[data-k]');
+    await p3.evaluate(()=>{document.body.getBoundingClientRect();return document.fonts.ready.then(()=>0)});   // الخط («ريدكس») يكون نزل قبل القياس: من غيره العرض بيتغيّر بعد ما الخط يوصل (وقعت على CI)
     assert.equal(await p3.evaluate(()=>{const l=document.querySelector('.sc-items');return l.scrollWidth<=l.clientWidth+1&&document.documentElement.scrollWidth<=412}),true,'جدول الأصناف داخل العرض');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-sci-items-412.png')});
     await c3.close();

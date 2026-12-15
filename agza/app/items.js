@@ -506,12 +506,12 @@
           '<button type="button" class="it-btn" data-c="stockcost"' + (c.id ? '' : ' disabled') + '>تكلفة مخزون الصنف</button>' +
           '<button type="button" class="it-btn" data-c="negfix"' + (c.id ? '' : ' disabled') + '>محاولة تعديل الأرصدة السالبة</button>' +
           '<button type="button" class="it-btn" data-c="avgfix"' + (c.id ? '' : ' disabled') + '>تعديل متوسط التكلفة بناءا على المشتريات</button></div>' +
-        '<p class="ag-muted it-note">جرد الصنف كمان: F6 من قايمة الأصناف.</p></div>' +
+        '</div>' +
       '<div class="it-pane" data-pane="3"' + (c.tab === 3 ? '' : ' hidden') + '><div id="itParts"></div>' + snChk('raw_material', 'مادة خام تستخدم لصناعة صنف', f.raw_material) + '</div>' +
       '<div class="it-pane" data-pane="4"' + (c.tab === 4 ? '' : ' hidden') + '>' +
         '<label class="it-f it-notes">ملاحظات<textarea data-f="notes" maxlength="4000" rows="3" dir="auto">' + esc(f.notes) + '</textarea></label>' +
         profitBox(f) + serialBox(f) +
-        wsBox(f) + '<div id="itPics" class="it-pics"></div><div id="itOffers"></div></div>' +
+        wsBox(f) + '<div id="itPics" class="it-pics"></div><input type="file" accept="image/*" multiple hidden data-pic-file><div id="itOffers"></div></div>' +
       '<p id="itCardMsg" class="it-msg" role="status"></p><div id="itCardAsk"></div>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-c="save">حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-c="exit">خروج</button></div>' +
@@ -1000,8 +1000,8 @@
   }
   function picHead(c) {
     var add = c.id && canEdit() && (c.pics || []).length < PIC_MAX;
-    return '<div class="it-ofhead"><b>صورة الصنف</b><button type="button" class="it-btn it-soft" data-c="picadd"' + (add ? '' : ' disabled') + '>إضافة صورة…</button>' +
-      '<input type="file" accept="image/*" multiple hidden data-pic-file></div>';
+    // خانة الملف بره #itPics (جنبها في الكارت): الصور بتترسم من جديد لما الدفتر يرد، وكانت بتشيل الخانة فالملف اللي اتختار بيضيع (وقعت على CI)
+    return '<div class="it-ofhead"><b>صورة الصنف</b><button type="button" class="it-btn it-soft" data-c="picadd"' + (add ? '' : ' disabled') + '>إضافة صورة…</button></div>';
   }
   function drawPics() {
     var c = st.card, box = c && c.wrap.querySelector('#itPics');

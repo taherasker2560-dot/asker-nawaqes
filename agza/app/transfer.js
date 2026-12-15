@@ -472,7 +472,7 @@
     let list = [], at = 0, seq = 0;
     const p = popup('prn', 'اختار العملية المراد طباعتها', '<label class="sa-f"><span>الرقم أو الملاحظات</span><input data-q type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>التاريخ</th><th>من</th><th>الى</th><th>سطور</th><th>ملاحظات</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter يطبعها · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.typing = true;
     const box = p.q('[data-q]'), body = p.q('tbody'), count = p.q('.sa-count');
     let lastQ = null;

@@ -63,10 +63,10 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
-            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('csales', 'متابعة المبيعات') : '') +
+            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
       '<div class="cd-tabs" role="tablist"><button type="button" role="tab" data-tab="on" class="on">العمليات الحالية</button>' +
@@ -835,7 +835,7 @@
     Promise.all([rpc('customer_card', { p_id: r.id }), rpc('customer_money', { p_id: r.id })]).then(([c, m]) => {
       if (!mine() || st.layers.length || !c) return;
       const btn = (k, label, off) => '<button type="button" class="it-btn" data-copt="' + k + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
-      const L = layer('copts', head('خيارات عميل آجل') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
+      const L = layer('copts', head(st.k === 'wholesalecards' ? 'خيارات عميل جملة' : 'خيارات عميل آجل') + '<p class="cd-who" dir="auto">' + esc(c.name) + '</p>' +
         '<div class="cd-two cd-opts"><div class="cd-optbtns">' +
           btn('sales', 'متابعة المبيعات لهذا العميل', !window.AgzaScreens.salesfollow) + btn('pays', 'متابعة مدفوعات هذا العميل') +
           btn('stmt', 'كشف حساب للعميل') + btn('groupprint', 'طباعة كشف حساب مجمع بالأصناف للمبيعات الغير مسددة') +
@@ -1004,6 +1004,7 @@
 
   // ------------------------------------------------------------------ الفتح والدوس والكيبورد
   function markTab() { ui.win().querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-tab') === st.tab)); }
+  const enterAct = () => (supplierScreen() ? 'options' : st.k === 'creditcards' || st.k === 'wholesalecards' ? 'copts' : 'edit');
   function act(a) {
     if (a === 'new') openCard(null);
     else if (a === 'edit') { const r = need(); if (r) openCard(r.id); }
@@ -1065,6 +1066,8 @@
     if (e.key === 'Escape' && $q('#cdAsk').innerHTML) { $q('#cdAsk').innerHTML = ''; $q('#cdQ').focus(); stop(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { move(e.key === 'ArrowDown' ? 1 : -1); stop(); }
     else if (e.key === 'PageDown' || e.key === 'PageUp') { move(e.key === 'PageDown' ? 10 : -10); stop(); }
-    else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON')) { act('edit'); stop(); }
+    // Enter = الخيارات في كل قوايم الحسابات زي فارما فلاي (طلبه 2026-12-15: «انتر بتختار خيارات العميل على طول»، وبعدها «عممه على كل الحسابات، الموردين والجملة»):
+    // الموردين «خيارات مورد»، والآجل والجملة «خيارات العميل»؛ النقدي والمستشفى والتوصيل مالهمش حساب ولا خيارات فـ Enter = تعديل. التعديل في الكل بزراره أو بالدبل كليك
+    else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON')) { act(enterAct()); stop(); }
   }, true);
 })();

@@ -436,11 +436,17 @@
   // fresh: شاشة فتحت شاشة تانية على حاجة معيّنة (ui.go: كارت صنف بعينه …): بتتفتح من جديد مش من المستخبية
   // شاشات بتفتح والكيبورد برّه شباكها (المفاتيح ميتة لحد دوسة ماوس): بعد رسم الشاشة (ومرة تانية بعد شوية للي بتحمّل من الدفتر)
   // لو التركيز مش جوه الشباك: أول خانة ظاهرة، وإلا أول جدول/قايمة بتتركّز، وإلا أول زرار (مش ×). اللي الشاشة ركّزته جوه شباكها مايتلمسش
+  // 2026-12-15: دوسة ماوس جوه الشباك بعد ما اتفتح = المستخدم اختار مكانه (زي سطر في الجدول والتركيز على الصفحة عشان Del)،
+  // فالتصليح ده مايشدّش المؤشر لأول خانة بعدها (كان بيحصل لو الدوسة جت قبل الـ360ms، وDel يروح للخانة: وقعت على CI)
+  var downAt = 0, downWin = null;   // الشباك اللي اتداس جوه ساعتها (السطر نفسه ممكن يترسم من جديد بعد الدوسة)
+  document.addEventListener('pointerdown', function (e) { downAt = Date.now(); downWin = e.target && e.target.closest ? e.target.closest('.ag-win') : null; }, true);
   function rescueFocus() {
     var w = $('windows').querySelector('.ag-win');
     if (!w) return;
+    var since = Date.now();
     var check = function () {
       if ($('windows').querySelector('.ag-win') !== w || openMenu >= 0 || document.querySelector('.sa-shade')) return;
+      if (downAt >= since && downWin === w) return;
       var a = document.activeElement;
       if (a && a !== document.body && w.contains(a)) return;
       var vis = function (e) { return e.offsetParent !== null; };
