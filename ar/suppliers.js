@@ -89,7 +89,33 @@
     if (ar.length < 2 && en.length < 2) return '';
     return `name_norm.ilike."*${ar}*",pharmafly_name.ilike."*${en}*"`;
   }
-  const api = { normName, parseCsv, metaFromFileName, rowsFromDraft, searchFilter };
+  // Every warehouse line, read by id windows (Supabase Disk IO warning, 2026-12-15): reading page N with OFFSET made the
+  // server walk all the lines before it, and at the far pages it sorted the whole table on disk, so one full read cost
+  // about 40 times the lines. Now: the first 1000 by id, then windows of `size` ids after the last one up to the newest id,
+  // `par` at a time. A window of `size` ids never holds more than `size` lines, so the server's 1000-a-page cap never cuts one.
+  // first(): {data,error} the first `size` lines by id; newest(): {data,error} [{id}] of the newest line;
+  // win(a, z): {data,error} the lines with a <= id < z, by id.
+  async function readById(first, newest, win, size = 1000, par = 4) {
+    const f = await first();
+    if (f.error) throw f.error;
+    const out = [...(f.data || [])];
+    if (!out.length) return out;
+    const n = await newest();
+    if (n.error) throw n.error;
+    const top = ((n.data || [])[0] || {}).id;
+    if (top == null) return out;
+    // the server may give less than asked a page: then the windows are that many ids wide
+    const step = Math.min(size, out.length);
+    let a = out[out.length - 1].id + 1;
+    while (a <= top) {
+      const starts = [];
+      for (let k = 0; k < par && a <= top; k++, a += step) starts.push(a);
+      const parts = await Promise.all(starts.map((s) => win(s, s + step)));
+      for (const p of parts) { if (p.error) throw p.error; out.push(...(p.data || [])); }
+    }
+    return out;
+  }
+  const api = { normName, parseCsv, metaFromFileName, rowsFromDraft, searchFilter, readById };
   if (typeof module !== 'undefined') module.exports = api;
   root.AskerSuppliersLib = api;
   if (typeof document === 'undefined') return;
@@ -338,20 +364,12 @@
   // a server read with a time limit and one more try (ar/cache.js): a weak line never holds the search
   const limited = (build) => (kept() && kept().limited ? kept().limited(build, 30000) : build());
   async function readLines() {
-    const page = (a, z, opts) => limited(() => db().from('ar_supplier_items').select(LINE_COLS, opts).order('id', { ascending: true }).range(a, z));
-    const first = await page(0, 999, { count: 'exact' });
-    if (first.error) throw first.error;
-    const out = [...(first.data || [])];
-    const size = out.length, total = first.count == null ? null : first.count; // the server may give less than 1000 a page
-    if (size && (total == null ? size === 1000 : total > size)) {
-      for (let from = size; total == null || from < total; from += size * 4) {
-        const parts = await Promise.all([0, 1, 2, 3].map((k) => page(from + k * size, from + (k + 1) * size - 1)));
-        let short = false;
-        for (const p of parts) { if (p.error) throw p.error; out.push(...(p.data || [])); if ((p.data || []).length < size) short = true; }
-        if (short) break;
-      }
-    }
-    return out;
+    const t = () => db().from('ar_supplier_items');
+    return readById(
+      () => limited(() => t().select(LINE_COLS).order('id', { ascending: true }).limit(1000)),
+      () => limited(() => t().select('id').order('id', { ascending: false }).limit(1)),
+      (a, z) => limited(() => t().select(LINE_COLS).gte('id', a).lt('id', z).order('id', { ascending: true })),
+    );
   }
   async function signature() {
     const t = () => db().from('ar_supplier_items');
