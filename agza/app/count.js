@@ -80,7 +80,8 @@
           st.stores = list || [];
           const s = mine() && st.step === 0 ? $q('#cnStore') : null;
           if (s) s.innerHTML = '<option value="0">—</option>' + st.stores.map((x) => '<option value="' + x.id + '"' + (x.id === st.store ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
-        }).catch(fail);
+          // الغلطة بتبان في الخطوة دي بس: «جرد الصنف» من الكارت بيروح للنتيجة على طول، ورد متأخر كان بيمسح رسالتها (وقعت على CI)
+        }).catch((e) => { if (mine() && st.step === 0) fail(e); });
       }
       d.focus();
     } else if (st.step === 1) {
