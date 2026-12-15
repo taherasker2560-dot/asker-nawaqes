@@ -34,7 +34,10 @@ $s.TargetPath = $browser
 # --lang=en-GB (2026-12-14): خانات التاريخ بتبان يوم/شهر/سنة (14/12/2026) زي باقي البرنامج، مش شهر/يوم/سنة (12/14/2026)
 # --disable-features=CalculateNativeWinOcclusion (2026-12-14، «لما بسيب البرنامج مفتوح فى الخلفيه … الاقيه شفاف»): Chrome مايبطّلش يرسم
 #   الشباك لما يبقى ورا شبابيك تانية، فمايرجعش فاضي/شفاف
-$s.Arguments = "--app=http://127.0.0.1:$WebPort/ --user-data-dir=`"$(Join-Path $env:LOCALAPPDATA 'Agza\chrome')`" --lang=en-GB --disable-features=CalculateNativeWinOcclusion --no-first-run --no-default-browser-check --start-maximized"
+# --disable-direct-composition (2026-12-15، صورة منه: الشباك قدام ومبيّن البرامج اللي وراه، والمفتاح اللي فوق ماصلّحهاش): شباك مش layered
+#   مايقدرش يبيّن اللي وراه غير لو صورته جاية من Direct Composition (Chrome بيستعملها على كارت Intel HD 520 ده، اتشافت في chrome://gpu).
+#   من غيرها الويندوز بيمسك صورة الشباك نفسه، فمستحيل يبان اللي وراه، وكارت الشاشة فاضل شغال (Compositing: Hardware accelerated)
+$s.Arguments = "--app=http://127.0.0.1:$WebPort/ --user-data-dir=`"$(Join-Path $env:LOCALAPPDATA 'Agza\chrome')`" --lang=en-GB --disable-features=CalculateNativeWinOcclusion --disable-direct-composition --no-first-run --no-default-browser-check --start-maximized"
 $s.WorkingDirectory = Split-Path $browser
 if ($Icon) { $s.IconLocation = "$Icon,0" }
 $s.Description = 'أجزا: البرنامج بقوايم فارما فلاي على دفتره (تجربة على اللاب)'
