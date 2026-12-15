@@ -336,8 +336,9 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
     padding: 0 12px 2px; background: transparent; border-bottom: 0; }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 26%; padding: 5px 38px 7px; border: 2px solid transparent; border-top: 0;
     border-radius: 0 0 16px 16px; background: var(--royal) padding-box, var(--metal) border-box; color: var(--gold); font: 700 19px/1.15 var(--title-font); white-space: nowrap;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;   /* العنوان الطويل يتقص بـ«…» ومايزقّش زرار القفل برّه الشباك (2026-12-15) */
     box-shadow: 0 6px 14px rgba(10, 8, 2, 0.3); }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { margin-top: 8px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { flex: none; margin-top: 8px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
     background: #fff; color: var(--gold-ink); font-size: 15px; line-height: 1; }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close:hover { background: #a32020; border-color: #a32020; color: #fff; }
   /* «مبيعات» كبيرة بس على قد سطرها: جدول الأصناف لازم يفضل أكتر من نص الشباك زي فارما فلاي */
@@ -456,6 +457,9 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
 @media screen and (max-width: 899px) {
   html.ag-d-royal .ag-top { padding: 8px 14px 4px; }
   html.ag-d-royal .ag-side { width: auto; }
+  /* الموبايل: الشريطة تبدأ قريب من الحافة وحشوها أقل، فالعنوان العادي يدخل سطر واحد وزرار القفل جنبه، والطويل ينزل سطرين
+     ويتقري كله (مايتقصش بـ«…») (2026-12-15) */
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 4%; padding-inline: 20px; white-space: normal; text-overflow: clip; }
 }
 /* لون فاتح زي البرتقالي (طلبه: «ده مش برتقالى … الطبقه اللى تحته ماثرة»): الدهب اللي مكتوب على اللون بيبهت عليه، فبيبقى كريمي أو أبيض.
    device.js بيحط ag-c-light لما اللون نفسه فاتح (مش لون كحلي أو غامق). */

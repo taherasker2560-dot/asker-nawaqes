@@ -233,7 +233,9 @@
   }
   window.addEventListener('resize', () => { fitAt = ''; fitTotal(); });
   // الخط «ريدكس» (2026-12-15) بيتحمّل بعد أول رسمة: المقاس يتحسب تاني بالخط الحقيقي
+  // ready لوحده ممكن يكون خلص قبل ما الخط يبدأ يتحمّل (لو البيع اتفتح بدري): loadingdone بتيجي مع كل خط بيخلص تحميل
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitAt = ''; fitTotal(); });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { fitAt = ''; fitTotal(); });
   function layout() {
     const live = ui.win(), wins = live && live.parentNode;
     if (!wins) return;

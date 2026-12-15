@@ -879,6 +879,8 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
   body.cd-printing * { visibility: hidden; }
   body.cd-printing .cd-print, body.cd-printing .cd-print * { visibility: visible; }
   body.cd-printing .cd-print { position: absolute; inset: 0; overflow: visible; padding: 0; }
+  /* الورق اللي بيتطبع من الشاشة نفسها (كشوف وفواتير وتقارير وأذونات) فاضل بخطه القديم: «ريدكس» للشاشة بس (2026-12-15) */
+  body.cd-printing .cd-print { --ui-font: 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif; font-family: var(--ui-font); }
   body.cd-printing .cd-print .cd-card { max-width: none; border: 0; box-shadow: none; padding: 0; }
   body.cd-printing .cd-print .cd-rwrap { max-height: none; overflow: visible; border: 0; }
   body.cd-printing .cd-print .cd-noprint, body.cd-printing .cd-print .cd-rbar input, body.cd-printing .cd-print .ag-close { display: none; }
