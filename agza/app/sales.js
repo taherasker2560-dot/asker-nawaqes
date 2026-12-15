@@ -232,6 +232,8 @@
     s.style.setProperty('--tot-fs', lo + 'px');
   }
   window.addEventListener('resize', () => { fitAt = ''; fitTotal(); });
+  // الخط «ريدكس» (2026-12-15) بيتحمّل بعد أول رسمة: المقاس يتحسب تاني بالخط الحقيقي
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitAt = ''; fitTotal(); });
   function layout() {
     const live = ui.win(), wins = live && live.parentNode;
     if (!wins) return;

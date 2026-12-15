@@ -277,7 +277,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
     --gold-ink: color-mix(in srgb, var(--gold) 55%, #000);
     --royal: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff) 0%, var(--accent) 38%, var(--deep) 100%);
     --cell: #e2dacb; --row2: #faf7f1; --empty: #f1ece2;
-    --title-font: 'Sakkal Majalla', 'Traditional Arabic', 'Segoe UI', Tahoma, sans-serif;
+    --title-font: var(--ui-font);   /* كان «مجلة» Sakkal Majalla؛ من 2026-12-15 خط البرنامج «ريدكس» في العناوين كمان، ومقاساتها اتصغرت ~25% عشان «ريدكس» أكبر في عينه */
   }
   html.ag-d-royal, html.ag-d-royal body {
     background: radial-gradient(1100px 620px at 88% -8%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
@@ -290,7 +290,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal .ag-top::after { content: ''; display: block; position: absolute; right: 0; left: 0; bottom: -3px; height: 3px; background: var(--metal); }
   html.ag-d-royal .ag-emb { width: 34px; height: 34px; border: 2px solid transparent; border-radius: 50%; color: var(--gold); font-size: 19px;
     background: linear-gradient(var(--deep), var(--deep)) padding-box, var(--metal) border-box; }
-  html.ag-d-royal .ag-title > b { font: 700 25px/1 var(--title-font); color: #fff; }
+  html.ag-d-royal .ag-title > b { font: 700 22px/1 var(--title-font); color: #fff; }
   html.ag-d-royal .ag-title > .ag-en { color: var(--gold); }
   html.ag-d-royal .ag-pharmacy { color: #fff; border-color: color-mix(in srgb, var(--gold) 70%, transparent); background: rgba(0, 0, 0, 0.12); }
   html.ag-d-royal .ag-menu-btn { color: rgba(255, 255, 255, 0.9); font-weight: 600; }
@@ -305,7 +305,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   /* اللوحة اللي على اليمين (الرئيسية وجنب البيع): كارت غامق ببرواز دهب، الاسم بخط مجلة دهبي، والساعة كبيرة */
   html.ag-d-royal .ag-side { width: 320px; padding: 22px 18px 16px; border: 2px solid transparent; border-radius: 18px; color: #fff;
     background: linear-gradient(180deg, var(--deep), var(--deeper)) padding-box, var(--metal) border-box; box-shadow: 0 18px 44px rgba(10, 8, 2, 0.3); }
-  html.ag-d-royal .ag-side::before { content: 'أجزا'; display: block; font: 700 78px/0.95 var(--title-font); color: transparent; background: var(--metal-v);
+  html.ag-d-royal .ag-side::before { content: 'أجزا'; display: block; font: 700 64px/1.05 var(--title-font); color: transparent; background: var(--metal-v);
     -webkit-background-clip: text; background-clip: text; text-shadow: none; }
   html.ag-d-royal .ag-clock::before { content: 'AGZA  ·  PHARMACY SYSTEM'; display: block; margin: 4px 0 16px; color: rgba(255, 255, 255, 0.7); font-size: 11px;
     font-weight: 600; letter-spacing: 3px; }
@@ -320,7 +320,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal .ag-keys button:hover, html.ag-d-royal .ag-keys button:focus-visible { background: rgba(255, 255, 255, 0.09); color: #fff; }
   html.ag-d-royal .ag-side :is(.ag-tip, .ag-stbk) { color: rgba(255, 255, 255, 0.75); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
   html.ag-d-royal .ag-side .ag-tip b { color: var(--gold); }
-  html.ag-d-royal .ag-welcome h2 { font: 700 44px/1.1 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-welcome h2 { font: 700 34px/1.2 var(--title-font); color: var(--accent-ink); }
   html.ag-d-royal .ag-welcome h2::after { background: var(--metal); height: 3px; width: 80px; }
   html.ag-d-royal .ag-facts > div { background: var(--win-bg); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 14px;
     box-shadow: 0 10px 26px rgba(20, 14, 2, 0.1); }
@@ -335,13 +335,13 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar { position: relative; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 40px;
     padding: 0 12px 2px; background: transparent; border-bottom: 0; }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 26%; padding: 5px 38px 7px; border: 2px solid transparent; border-top: 0;
-    border-radius: 0 0 16px 16px; background: var(--royal) padding-box, var(--metal) border-box; color: var(--gold); font: 700 24px/1 var(--title-font);
+    border-radius: 0 0 16px 16px; background: var(--royal) padding-box, var(--metal) border-box; color: var(--gold); font: 700 19px/1.15 var(--title-font); white-space: nowrap;
     box-shadow: 0 6px 14px rgba(10, 8, 2, 0.3); }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { margin-top: 8px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
     background: #fff; color: var(--gold-ink); font-size: 15px; line-height: 1; }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close:hover { background: #a32020; border-color: #a32020; color: #fff; }
   /* «مبيعات» كبيرة بس على قد سطرها: جدول الأصناف لازم يفضل أكتر من نص الشباك زي فارما فلاي */
-  html.ag-d-royal .ag-win .sa .sa-h { font: 700 42px/0.9 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-win .sa .sa-h { font: 700 31px/1.05 var(--title-font); color: var(--accent-ink); }
   html.ag-d-royal .ag-win .sa:not(.pu-editing) .sa-title { display: none; }   /* «تعديل فاتورة مشتريات رقم …» يفضل ظاهر */
   html.ag-d-royal .ag-win .sa .sa-bill { color: var(--gold-ink); }
 
@@ -386,7 +386,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
     background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--accent) 9%, #fffdf8) 100%) padding-box, var(--metal) border-box; }
   html.ag-d-royal .sa-total small { color: var(--gold-ink); letter-spacing: 0.5px; font-weight: 700; }
   html.ag-d-royal .sa-total strong, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-total strong { display: block; width: 100%; color: var(--accent-ink);
-    font: 700 58px/1.05 'Segoe UI', Tahoma, sans-serif; text-align: left; letter-spacing: 2px; text-shadow: none; }
+    font: 700 58px/1.05 var(--ui-font); text-align: left; letter-spacing: 2px; text-shadow: none; }
   html.ag-d-royal .sa-g .sa-total strong { font-size: 30px; }
   html.ag-d-royal .sa-total .sa-sub { color: var(--muted); }
   html.ag-d-royal .sa-vat output { border-color: var(--line); border-radius: 8px; }
@@ -439,7 +439,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   html.ag-d-royal .sa-pop { border: 2px solid transparent; border-radius: 14px; background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box;
     box-shadow: 0 22px 50px rgba(20, 14, 2, 0.28); }
   html.ag-d-royal .sa-popbar { background: var(--royal); border-bottom: 2px solid var(--gold); border-radius: 12px 12px 0 0; }
-  html.ag-d-royal .sa-popbar b { color: var(--gold); font: 700 22px/1.1 var(--title-font); }
+  html.ag-d-royal .sa-popbar b { color: var(--gold); font: 700 17px/1.2 var(--title-font); }
   html.ag-d-royal .sa-popbar .ag-close { color: var(--gold); }
   html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: color-mix(in srgb, var(--accent) 22%, #fffdf8); border-bottom-color: var(--line); }
   html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar b { color: var(--accent-ink); }
@@ -450,7 +450,7 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
     radial-gradient(800px 500px at 0% 110%, color-mix(in srgb, var(--gold) 22%, transparent) 0%, transparent 60%), linear-gradient(180deg, var(--deep), var(--deeper)); }
   html.ag-d-royal .ag-login .ag-card { border: 2px solid transparent; border-radius: 20px; background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box;
     box-shadow: 0 30px 70px rgba(0, 0, 0, 0.42); }
-  html.ag-d-royal .ag-login .ag-card h1 { font: 700 46px/1 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-login .ag-card h1 { font: 700 36px/1.1 var(--title-font); color: var(--accent-ink); }
   html.ag-d-royal .ag-login .ag-card h1::after { content: ''; display: block; width: 64px; height: 3px; margin: 8px auto 0; border-radius: 2px; background: var(--metal); }
 }
 @media screen and (max-width: 899px) {
@@ -558,7 +558,8 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
     height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }
   .ag-win .sa.pu .sa-grid td, html.ag-d-royal .ag-win .sa.pu .sa-grid td { font-size: 21px; }
-  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name { font-weight: 600; }
+  /* 500 مش 600: «ريدكس» أتقل من الخط القديم، فالـ600 كانت بتطلع تقيلة (2026-12-15) */
+  .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name { font-weight: 500; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { width: 28px; height: 28px; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { font-size: 20px; }
   .ag-win .sa:is(.sa-pos, .pu) :is(.sa-grid, .sa-list) { scroll-padding-top: calc(31px + 1cm); }
