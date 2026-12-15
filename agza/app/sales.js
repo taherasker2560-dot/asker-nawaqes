@@ -403,7 +403,7 @@
   // المربع المنقّط: اسم السطر المختار، الموجود، له تاريخ، الأجزاء (زي «الكمية / له تاريخ / الأجزاء» في فارما فلاي)
   function drawInfo(b, ci) {
     const box = $q('.sa-info'), l = b.lines[ci];
-    if (!l) { box.innerHTML = '<p class="ag-muted">اكتب كود الصنف أو اسمه في خانة الكود، وEnter.</p>'; return; }
+    if (!l) { box.innerHTML = ''; return; }
     // زي مربع فارما فلاي: «سعر البيع»، «الكمية الموجودة»، «له تاريخ صلاحية»، «الاجزاء»، «Primary Vendor»
     const facts = ['<span>سعر البيع <b dir="ltr">' + n2(cents(l.price)) + '</b></span>'];
     if (l.track && !l.noStock) {
@@ -562,7 +562,7 @@
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>المورد</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
       // سطر الحالة وزرارين «اختيار» و«خروج» زي «نتيجة البحث عن صنف» في فارما فلاي (frmItemsResults)، والبحث نفسه بيتملي وانت بتكتب
       '<p class="sa-stat" role="status"></p>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn" data-pick>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn" data-pick>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#saQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), bypB = p.q('.sa-byp'), stat = p.q('.sa-stat');
     const mark = () => {
       Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
@@ -773,7 +773,7 @@
       l.subs.map((s, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(s.id) + '</td><td class="sa-name">' + M.pic(s.id) + '<span dir="auto">' + esc(s.name) + '</span>' +
         (s.ar && s.ar !== s.name ? '<small dir="auto">' + esc(s.ar) + '</small>' : '') + '</td><td dir="ltr">' + n2(cents(s.price)) + '</td><td dir="ltr">' + esc(qtyText(s.onhand, s.parts)) + '</td>' +
         '<td>' + (s.sure ? 'نفس التركيز' : '<span class="sa-note">اتأكد من التركيز</span>') + '</td></tr>').join('') +
-      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ينزّل البديل مكان الصنف بكميته · القرار للصيدلي</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '</tbody></table></div><div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const rows = p.w.querySelectorAll('tbody tr');
     // السطر المختار بيفضل باين: 14 بديل أطول من القايمة والسهم كان بينزل تحت من غير ما القايمة تمشي معاه (طلبه 2026-12-14)
     const mark = () => Array.prototype.forEach.call(rows, (tr, i) => { tr.classList.toggle('on', i === at); if (i === at && tr.scrollIntoView) tr.scrollIntoView({ block: 'nearest' }); });
@@ -839,7 +839,7 @@
     const p = popup('exp', 'اختار الصلاحية', nameOut(l) +
       '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
       groups.map((g, i) => '<tr data-k="' + i + '"><td dir="ltr">' + (g.x ? mmyy(g.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(g.q, l.parts, l.unit)) + '</td></tr>').join('') +
-      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc = الأقرب صلاحية</span></div>' +
+      '</tbody></table></div>' +
       field('أو ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy', 'data-xt inputmode="numeric" dir="ltr" placeholder="mm/yyyy" maxlength="8"', '', 'sa-xtype') +
       '<p class="sa-err ag-err" role="alert"></p>' +
       // زرارين شباك فارما فلاي «اختيار تاريخ الصلاحية»: «الأقرب» بتسيب الدفتر يختار الأقرب صلاحية (نفس Esc)
@@ -1136,8 +1136,7 @@
     try { data = await ui.call('/rpc/quick_grid', { method: 'POST', body: {} }); } catch (e) { if (e.message !== '401') flash(e.message, true); return; } finally { quickWait = false; }
     if (!isMine() || pops.length) return;
     if (!data || !data.items.length) { flash('مفيش أصناف سريعة البيع لسه: «الأصناف ← عمليات أخرى ← أعدادات الأصناف سريعة البيع»', true); return; }
-    const p = popup('quick', 'الأصناف سريعة البيع', '<div class="qk-board"></div><div class="qk-pages"></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف · 1-6 تقلب الصفحة · Esc يقفل</span></div>', true);
+    const p = popup('quick', 'الأصناف سريعة البيع', '<div class="qk-board"></div><div class="qk-pages"></div>', true);
     let page = quickAt.page, spot = quickAt.sel;
     const draw = () => { p.q('.qk-board').innerHTML = Q.gridHtml(data, page, spot, esc); p.q('.qk-pages').innerHTML = Q.tabsHtml(data, page, esc); };
     const take = () => {
@@ -1316,13 +1315,12 @@
   }
   // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
   const discErr = (d, v, how) => (d && d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : overMax(v, how));
-  const QUICK_TIP = '<p class="sa-tip">بالسالب = زيادة على الفاتورة · <kbd dir="ltr">Q W E R</kbd> خصم · <kbd dir="ltr">A S D F</kbd> زيادة · <kbd dir="ltr">Z X</kbd> تقريب لـ5</p>';
   function openDiscount() {
     const b = bill();
     const ret = kind === 'return';   // زي فارما فلاي: المرتجع ليه خصم كمان (اللي بيرجع للعميل الصافي)
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     if (!allow('sales_discount') || locked(b)) return;
-    const p = popup('disc', 'خصم', discFields(b) + (ret ? '' : quickHtml() + QUICK_TIP) + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
+    const p = popup('disc', 'خصم', discFields(b) + (ret ? '' : quickHtml()) + shown('بعد الخصم', 'data-v', 'big') + acts('موافق (Enter)'));
     const out = p.q('[data-v]');
     let d = null, bar = null;
     const val = () => (bar ? bar.value() : d.value());
@@ -2385,7 +2383,7 @@
     p.w.setAttribute('tabindex', '-1');
     p.w.focus();
   }
-  // «خيارات» (شباك فارما فلاي «خيارات المبيعات»): تسليم خزينة النقدية، تذاكر مبيعات محفوظة، الرجوع للمبيعات؛ وتحتهم مفاتيح الشاشة (لمستنا)
+  // «خيارات» (شباك فارما فلاي «خيارات المبيعات»): تسليم خزينة النقدية، تذاكر مبيعات محفوظة، الرجوع للمبيعات، وبنود فارما فلاي التانية بأرقامها
   function openOptions() {
     const ret = kind === 'return', many = book().bills.length > 1;
     const handover = () => {
@@ -2401,19 +2399,15 @@
       !ret && ['ارباح الفاتورة', '5', openProfit, ['Digit5', 'Numpad5']],
       ['ارسال الاصناف الى حقيبة اللواصق', '6', toLabels, ['Digit6', 'Numpad6']],
       ['تحضير الأصناف بالرف', 'P', openPrepare, ['KeyP']],
-      !ret && ['استخدام الأدوية (ملصق على طابعة الباركود)', 'Ctrl+L', openUsage, ['KeyL']],
       !ret && ['المبيعات المحفوظة (جزء من الثمن)', '7', openSaved, ['Digit7', 'Numpad7']],
       !ret && ['مبيعات توصيل لم تسلم', '8', openPending, ['Digit8', 'Numpad8']],
       ['بحث عن مستند', '9', openFind, ['Digit9', 'Numpad9']],
       !ret && ['فاتورة مبيعات غير مرصدة', '0', openUnposted, ['Digit0', 'Numpad0']],
       !ret && ['متابعة فواتير المبيعات الغير مرصدة', 'U', openUnpostedList, ['KeyU']],
+      // «تطبيق الضريبة» مالوش مفتاح فبيفضل هنا. مفاتيح الشاشة (F2، Shift+X، Ctrl+R …) اتشالت من هنا (12-15، طلبه: «انت اهتميت بتكرار
+      // الازرار فى كل حته … شيل اللى ملوش لزمه»): بتشتغل من الكيبورد ومن سطر المفاتيح زي ما هي
       '-',
-      ['خصم', 'F2', openDiscount, ['F2']], !ret && ['خصم على صنف', 'Shift+F2', () => openItemDisc(), ['Shift+F2']], !ret && ['مذكرة', 'M', openMemo, ['KeyM']], !ret && ['الرقم المتسلسل للصنف', 'N', () => openSerial(bill().lines[chosen()]), ['KeyN']], ['بيع بالوحدات', '+', openParts], ['حذف صنف', '−', openRemove],
-      ['أصناف سريعة البيع', '*', openQuick], ['مبيعات غير مكودة', '/', openUncoded], ['تطبيق الضريبة المضافة على الصنف', '', vatOn],
-      [ret ? 'المرتجع اللي بعده (أو جديد)' : 'الفاتورة اللي بعدها (أو جديدة)', ret ? 'Ctrl+R' : 'Ctrl+S', nextBill],
-      [ret ? 'تسجيل مبيعات' : 'تسجيل مرتجعات', ret ? 'Ctrl+S' : 'Ctrl+R', () => open(ret ? 'sale' : 'return')],
-      many && [ret ? 'المرتجع المفتوح التاني' : 'الفاتورة المفتوحة التانية', 'PgDn', () => stepBill(1)],
-      ['إلغاء العملية', 'Shift+X', cancel, ['Shift+KeyX']], ['انهاء', '', openEnd]
+      ['تطبيق الضريبة المضافة على الصنف', '', vatOn]
     ].filter(Boolean));
   }
 

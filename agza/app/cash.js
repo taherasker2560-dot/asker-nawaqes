@@ -530,7 +530,7 @@
     if (!boss()) { denied('متابعة خزينة النقدية', 'للمالك والمدير'); return; }
     const st = { rows: [], sel: 0, more: true, limit: 100 };
     shell('متابعة خزينة النقدية', 'cash-follow',
-      '<p class="cs-sub">الخزينة: <b id="cfDrawer">…</b> · الأحدث الأول، والوردية الشغالة متوقعها = اللي في الدرج دلوقتي</p>' +
+      '<p class="cs-sub">الخزينة: <b id="cfDrawer">…</b></p>' +
       '<div class="cd-main"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>مسلسل</th><th>تاريخ البداية</th><th>وقت البداية</th>' +
         '<th>تاريخ الإنتهاء</th><th>وقت الإنتهاء</th><th class="num">المبلغ المتوقع</th><th class="num">العد الفعلى</th><th class="num">الفارق</th><th>المستخدم</th><th>الماكينة</th></tr></thead>' +
         '<tbody id="cfRows"></tbody></table></div>' +
@@ -609,7 +609,12 @@
       else if (a === 'more') load(true);
       // «طباعة كشف» زي فارما فلاي: إيصال الوردية المختارة، والشغالة لأ
       else if (a === 'print') { const r = cur(); if (r && r.open) flash('يجب اقفال هذه الوردية قبل طباعتها', true); else if (r) shiftDetail(r, true); }
-      else if (a === 'drawer') flash('فتح درج الفلوس محتاج درج متوصل بالجهاز، ولسه مفيش درج متوصل', true);
+      // «فتح خزينة النقدية»: الدرج بإعداد الجهاز ده (نفس «خيارات المبيعات ← O»)؛ كان بيقول «لسه مفيش درج» من قبل ما الدرج يتبني
+      else if (a === 'drawer') {
+        const D = window.AgzaDrawer;
+        if (!D || !D.conf().on) flash('درج النقدية مقفول على الجهاز ده: افتحه من «اعدادات فلاى ← خيارات الطباعة ← درج النقدية»', true);
+        else { flash('بيفتح الدرج…'); D.open().then((d) => flash(d.ok ? 'اتفتح درج النقدية' : d.error, !d.ok)); }
+      }
     });
     keyFor = (e) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];

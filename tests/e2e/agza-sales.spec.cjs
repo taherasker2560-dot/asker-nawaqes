@@ -331,10 +331,12 @@ function fakeBooks(){
     const paint=e=>[e,e.querySelector('b')].filter(Boolean).map(x=>{const s=getComputedStyle(x);return s.backgroundColor+' '+s.backgroundImage}).join(' ');
     assert.match(await page.$eval('.ag-win > .ag-win-bar',paint),/rgb\(33, 123, 171\)/);
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
-    // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وتحتها كل مفاتيح الشاشة، وEsc يقفل
+    // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وبنودها التانية، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
     assert.equal(await page.textContent('.sa-pop[data-name="opts"] .sa-popbar b'),'خيارات المبيعات');
-    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/تسليم خزينة النقدية[\s\S]*تذاكر مبيعات محفوظة[\s\S]*الرجوع للمبيعات[\s\S]*خصم.*F2[\s\S]*إلغاء العملية.*Shift\+X/);
+    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/تسليم خزينة النقدية[\s\S]*تذاكر مبيعات محفوظة[\s\S]*الرجوع للمبيعات[\s\S]*تطبيق الضريبة المضافة على الصنف/);
+    // 12-15: مفاتيح الشاشة (F2، Shift+X، Ctrl+R …) مش متكررة في «خيارات» («انت اهتميت بتكرار الازرار فى كل حته»)
+    assert.doesNotMatch(await page.textContent('.sa-pop[data-name="opts"]'),/إلغاء العملية|Shift\+X|F2|تسجيل مرتجعات|استخدام الأدوية/);
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
@@ -388,10 +390,6 @@ function fakeBooks(){
     // «شيل الخصم»
     await page.click('.sa-pop[data-name="ldisc"] [data-off]');await noPop();
     r=await rows();assert.deepEqual([r[0][6],r[0][9]],['0','20.000']);await totalIs('40.00');await msgHas(/الخصم على DEMOFLU 20 TAB اتشال/);
-    // في «خيارات المبيعات» كمان
-    await page.click('[data-opts]');await pop('opts');
-    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/خصم على صنف\s*Shift\+F2/);
-    await page.keyboard.press('Escape');await noPop();
     // «تحضير الأصناف بالرف» (P في «خيارات»، فارما فلاي Order [Prepare]): بالرف وبعده الدرج من كارت الصنف، واللي مالوش رف في الآخر، وبتتطبع
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyP');await pop('prep');
     const prep=await page.$$eval('.sa-pop[data-name="prep"] tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim()).join('|')));
@@ -840,7 +838,7 @@ function fakeBooks(){
     await pg2.waitForSelector('.sa-info [data-subs]');assert.match(await pg2.textContent('.sa-info [data-subs]'),/بدايل \(14\)/);
     await pg2.keyboard.press('Alt+KeyB');await pop2('subs');
     assert.match(await pg2.textContent('.sa-pop[data-name="subs"]'),/اتأكد من التركيز/);
-    assert.match(await pg2.textContent('.sa-pop[data-name="subs"] .sa-foot'),/القرار للصيدلي/);
+    assert.equal((await pg2.textContent('.sa-pop[data-name="subs"] .sa-foot')).trim(),'خروج','من غير جمل شرح');
     // 2026-12-14 طلبه: «باجي انزل بالسهم في الاصناف البدائل … ما بينزلش ويبين لي الحاجات اللي تحت»: السطر المختار بيفضل باين جوه القايمة
     const subSeen=()=>pg2.$eval('.sa-pop[data-name="subs"]',w=>{const l=w.querySelector('.sa-subs'),on=w.querySelector('tbody tr.on'),h=w.querySelector('thead').getBoundingClientRect(),a=l.getBoundingClientRect(),r=on.getBoundingClientRect();
       return {i:Number(on.getAttribute('data-k')),seen:r.top>=h.bottom-1&&r.bottom<=a.bottom+1,scroll:l.scrollHeight>l.clientHeight};});
