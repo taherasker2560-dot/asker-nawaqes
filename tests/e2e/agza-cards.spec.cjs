@@ -118,6 +118,18 @@ function fakeBooks(){
     const layer=name=>page.waitForSelector(`.cd-layer[data-layer="${name}"]`);
     const noLayer=name=>page.waitForSelector(`.cd-layer[data-layer="${name}"]`,{state:'detached'});
     const inLayer=(name,sel)=>`.cd-layer[data-layer="${name}"] ${sel}`;
+    // الأسهم في قايمة الخيارات (طلبه 2026-12-15): لتحت = الزرار اللي بعده، لفوق = اللي قبله، وأول زرار بيقف
+    const optAt=name=>page.evaluate(n=>{const l=[...document.querySelectorAll(`.cd-layer[data-layer="${n}"] .cd-optbtns button`)].filter(b=>!b.disabled);return l.indexOf(document.activeElement)},name);
+    const arrowsWalk=async name=>{
+      await page.waitForFunction(()=>document.activeElement&&document.activeElement.closest('.cd-optbtns'));
+      const n=await page.$$eval(inLayer(name,'.cd-optbtns button'),l=>l.filter(b=>!b.disabled).length);
+      const from=await optAt(name);assert.ok(from>=0,'المؤشر على زرار من الخيارات');
+      await page.keyboard.press('ArrowDown');assert.equal(await optAt(name),Math.min(from+1,n-1),'السهم لتحت');
+      await page.keyboard.press('ArrowDown');assert.equal(await optAt(name),Math.min(from+2,n-1),'السهم لتحت تاني');
+      for(let i=0;i<n+1;i++)await page.keyboard.press('ArrowUp');
+      assert.equal(await optAt(name),0,'السهم لفوق لحد أول زرار ويقف');
+      assert.ok(await page.$(inLayer(name,'.cd-optbtns')),'الخيارات لسه مفتوحة');
+    };
     const val=(f)=>page.inputValue(inLayer('card',`[data-f="${f}"]`));
     const rowsText=name=>page.$$eval(inLayer(name,'tbody tr'),t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
     await login(page,'taher','test-pass-1');
@@ -165,6 +177,7 @@ function fakeBooks(){
     // Enter على مورد = «خيارات مورد» زي فارما فلاي (طلبه 2026-12-15: «عممه على كل الحسابات»)، مش التعديل
     await page.keyboard.press('Enter');await layer('options');
     assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
+    await arrowsWalk('options');
     await page.keyboard.press('Escape');await noLayer('options');
     // تعديل مورد: زرار «تعديل»، رقم جديد بـ F2، والحفظ F10
     await page.click('[data-act="edit"]');await layer('card');
@@ -228,6 +241,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await layer('copts');
     assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .cd-who'),'عميل تجربة أحمد');
     assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
+    await arrowsWalk('copts');
     await page.keyboard.press('Escape');await noLayer('copts');
     // الكارت (زرار «تعديل»): الحدود والتليفونات؛ الرقم المربع بيتعلّم كله بالدوسة
     await page.click('[data-act="edit"]');await layer('card');
