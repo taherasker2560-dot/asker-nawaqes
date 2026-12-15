@@ -162,8 +162,12 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await noLayer('options');
     assert.ok(await page.$('#cdRows'),'Esc التالت لسه في شاشة الموردين');
 
-    // تعديل مورد: Enter على القايمة، رقم جديد بـ F2، والحفظ F10
-    await page.keyboard.press('Enter');await layer('card');
+    // Enter على مورد = «خيارات مورد» زي فارما فلاي (طلبه 2026-12-15: «عممه على كل الحسابات»)، مش التعديل
+    await page.keyboard.press('Enter');await layer('options');
+    assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
+    await page.keyboard.press('Escape');await noLayer('options');
+    // تعديل مورد: زرار «تعديل»، رقم جديد بـ F2، والحفظ F10
+    await page.click('[data-act="edit"]');await layer('card');
     assert.equal(await val('name'),'مخزن الألف');assert.equal(await val('short'),'ALF');assert.equal(await val('check_name'),'شركة الألف');
     assert.equal((await page.$$(inLayer('card','li[data-ph]'))).length,2);
     await page.fill(inLayer('card','.cd-phonein'),'010 0000 0002');await page.keyboard.press('F2');
@@ -220,8 +224,13 @@ function fakeBooks(){
     await namesAre(['عميل تجربة أحمد','عميلة تجربة منى']);
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت العملاء الآجلون');
     await shot('agza-cards-credit-1366');
-    // الكارت: الحدود والتليفونات؛ الرقم المربع بيتعلّم كله بالدوسة
-    await page.keyboard.press('Enter');await layer('card');
+    // Enter على عميل آجل = «خيارات العميل» زي فارما فلاي (مش التعديل)
+    await page.keyboard.press('Enter');await layer('copts');
+    assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .cd-who'),'عميل تجربة أحمد');
+    assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
+    await page.keyboard.press('Escape');await noLayer('copts');
+    // الكارت (زرار «تعديل»): الحدود والتليفونات؛ الرقم المربع بيتعلّم كله بالدوسة
+    await page.click('[data-act="edit"]');await layer('card');
     assert.equal(await val('credit_limit'),'500.00');assert.equal(await val('max_ticket'),'100.00');
     await page.click(inLayer('card','[data-f="max_ticket"]'));await page.keyboard.type('250');
     assert.equal(await val('max_ticket'),'250');
@@ -312,7 +321,7 @@ function fakeBooks(){
     await page.click(inLayer('options','[data-opt="discounts"]'));await layer('discounts');await fits('تقرير الخصومات');await shot('agza-cards-discounts-412');
     await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.keyboard.press('Escape');
     await page.keyboard.press('Control+KeyZ');await namesAre(['عميل تجربة أحمد','عميلة تجربة منى','عميل توصيل جديد'].slice(0,2));
-    await page.keyboard.press('Enter');await layer('card');await fits('كارت العميل');await shot('agza-cards-customer-card-412');
+    await page.click('[data-act="edit"]');await layer('card');await fits('كارت العميل');await shot('agza-cards-customer-card-412');
     const [yTerms,yLimit]=await page.evaluate(()=>[document.querySelector('[data-f="terms"]').getBoundingClientRect().top,document.querySelector('[data-f="credit_limit"]').getBoundingClientRect().top]);
     assert.ok(yLimit>yTerms,'على الموبايل العمودين تحت بعض');
     await page.keyboard.press('Escape');await page.click('[data-act="debt"]');await layer('statement');await fits('المديونية');await shot('agza-cards-statement-412');
