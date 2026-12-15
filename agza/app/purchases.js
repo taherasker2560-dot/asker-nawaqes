@@ -1637,16 +1637,22 @@
     const keepAdj = ed ? ed.adjC - (back ? 0 : (ed.vatC || 0) - (ed.oneC || 0) - (ed.xdC || 0) + (ed.xcC || 0)) : 0;
     let xd = back ? 0 : cents(d.xd), xc = back ? 0 : cents(d.xc);
     const p = popup('finish', back ? (ed ? 'انهاء تعديل اشعار مرتجع مشتريات' : 'انهاء اشعار مرتجع مشتريات') : ed ? 'انهاء تعديل فاتورة مشتريات' : 'انهاء فاتورة مشتريات',
-      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + keepAdj + vat - one - xd + xc), 'huge') +
+      // شكل شبابيك الدفع (طلبه 2026-12-15): الخانات يمين، والحساب كله في لوح واحد شمال، وزرار «حفظ» واحد بلون البرنامج
+      '<div class="pay-main"><div class="pay-ins">' +
+      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + keepAdj + vat - one - xd + xc), 'huge pay-big') +
       (back ? '' : '<div class="sa-two pu-xtra">' + numField('خصم اضافى', 'data-xd', xd ? n2(xd) : '') + numField('تكاليف اضافية', 'data-xc', xc ? n2(xc) : '') + '</div>') +
+      (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
+      '</div><div class="pay-sum">' +
       '<table class="sa-acct"><tbody>' + (ed ? '<tr><td>' + (back ? 'اجمالي الاشعار قبل التعديل' : 'اجمالي الفاتورة قبل التعديل') + '</td><td dir="ltr">' + n2(ed.totalC) + '</td></tr>' : '') +
       (back ? '' : '<tr><td>ضريبة القيمة المضافة</td><td dir="ltr" data-vat>' + n2(vat) + '</td></tr><tr><td>ضريبة ارباح تجارية (1%)</td><td dir="ltr" data-one>' + (one ? '-' + n2(one) : n2(0)) + '</td></tr>' +
         '<tr><td>الاجمالى بدون ضرائب</td><td dir="ltr" data-taxless></td></tr>') +
       '<tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
       (r ? '<tr><td>' + (ed ? 'الإشعار (رجع للمورد)' : 'الإشعار (بيرجع للمورد)') + '</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
-      (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
-      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ</button>' +
-      '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft" data-close>رجوع</button></div>');
+      // النتيجة كبيرة تحت الحساب: اللي على المورد من الفاتورة دي (بعد الإشعار لو فيه)
+      '<div class="pay-res"><span>' + (back ? 'قيمة الاشعار' : r ? 'على المورد بعد الإشعار' : 'اجمالي الفاتورة') + '</span><strong><b data-res dir="ltr">—</b></strong></div></div></div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ <kbd dir="ltr">Enter</kbd></button>' +
+      '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft pay-exit" data-close>رجوع <kbd dir="ltr">Esc</kbd></button></div>', true);
+    p.w.classList.add('pay');
     p.q('[data-sum]').textContent = n2(s);
     const net = p.q('[data-net]'), note = p.q('[data-note]'), xdB = p.q('[data-xd]'), xcB = p.q('[data-xc]');
     const worth = () => {
@@ -1656,6 +1662,7 @@
       if (tl) tl.textContent = v == null ? '—' : n2(v - vat + one);
       const a = p.q('[data-after]');
       if (a) a.textContent = v == null ? '—' : n2(v - r);
+      p.q('[data-res]').textContent = v == null ? '—' : n2(v - r);
       p.err('');
     };
     net.addEventListener('input', worth);

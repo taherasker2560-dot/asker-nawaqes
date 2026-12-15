@@ -71,6 +71,8 @@
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const signed = (n) => { const v = Number(n || 0); return '<b class="' + (v < 0 ? 'cs-neg' : v > 0 ? 'cs-pos' : '') + '" dir="ltr">' + money(v) + '</b>'; };
   const mon = (n) => '<span dir="ltr"' + (Number(n) < 0 ? ' class="cs-neg"' : '') + '>' + money(n) + '</span>';
+  // «المديونية» و«فواتير لسه» شارات جنب الاسم (شكل شبابيك الدفع، طلبه 2026-12-15)؛ الـ « · » بينهم بيستخبى في الشكل وبيفضل في النص
+  const chip = (label, val, cls) => '<span class="pay-sep"> · </span><span class="pay-chip' + (cls ? ' ' + cls : '') + '">' + (label ? '<i>' + label + '</i> ' : '') + val + '</span>';
   // اسم الحركة زي فارما فلاي: التحويل بين الحسابات «- سحب» من الحساب و«- ايداع» فيه
   const opName = (x) => (x.op === 'تحويل نقدية بين الحسابات' ? x.op + (Number(x.amount) < 0 ? ' - سحب' : ' - ايداع') : x.op || '');
   const gap = (n) => { const v = Number(n || 0); return v < 0 ? 'عجز ' + money(-v) : v > 0 ? 'زيادة ' + money(v) : 'مظبوط'; };
@@ -367,8 +369,10 @@
   }
 
   // الجنب زي فارما فلاي: القيمة، الخصم، القيمة بعد الخصم، رصيد بالحساب، المدفوع، وحفظ / خروج
+  // شكل شبابيك الدفع (طلبه 2026-12-15): الجنب لوح الحساب، وتحت المدفوع «المديونية بعد الدفع» كبيرة (الرصيد − المدفوع − الخصم، زي الدفتر)،
+  // والزراير صف واحد تحت الشاشة: «حفظ» بلون البرنامج والباقي هادي و«خروج» في الآخر
   function sideHtml(pre, discOk, extra) {
-    return '<div class="cs-side">' +
+    return '<div class="cs-side pay-sum">' +
       '<div class="sa-f"><span>القيمة</span><output id="' + pre + 'Val" dir="ltr">0.00</output></div>' +
       '<label class="sa-f"><span>الخصم</span><input id="' + pre + 'Disc" inputmode="decimal" dir="ltr" autocomplete="off" value="0"' +
         (discOk ? '' : ' disabled title="الخصم للمالك والمدير بس"') + '></label>' +
@@ -376,9 +380,10 @@
       (pre === 'cp' ? '<label class="sa-f"><span>نسبة الخصم %</span><input id="cpPct" inputmode="decimal" dir="ltr" autocomplete="off"></label>' : '') +
       '<div class="sa-f"><span>القيمة بعد الخصم</span><output id="' + pre + 'Net" dir="ltr">0.00</output></div>' +
       '<div class="sa-f"><span>رصيد بالحساب</span><output id="' + pre + 'Bal" dir="ltr">—</output></div>' +
-      '<label class="sa-f huge"><span>المدفوع</span><input id="' + pre + 'Paid" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
-      '<div class="cs-sideacts cd-noprint"><button type="button" class="it-btn" data-act="save">حفظ <kbd>Enter</kbd></button>' + (extra || '') +
-        '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div>';
+      '<label class="sa-f huge pay-big"><span>المدفوع</span><input id="' + pre + 'Paid" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
+      '<div class="pay-res"><span>المديونية بعد الدفع</span><strong><b id="' + pre + 'After" dir="ltr">—</b></strong></div></div>' +
+      '<div class="cs-sideacts pay-acts cd-noprint"><button type="button" class="it-btn sa-ok" data-act="save">حفظ <kbd>Enter</kbd></button>' + (extra || '') +
+        '<button type="button" class="it-btn it-soft pay-exit" data-act="exit">خروج <kbd dir="ltr">Esc</kbd></button></div>';
   }
 
   // ------------------------------------------------------------------ «جرد خزينة النقدية» (Ctrl+D)
@@ -853,7 +858,14 @@
     if (!st.typed) $q('#' + o.pre + 'Paid').value = v - disc > 0 ? String(r2(v - disc)) : '';
     const a = accOf(o.accId());
     $q('#' + o.pre + 'Bal').textContent = a ? money(a.balance) : '—';
+    afterCalc(o, st);
     return v;
+  }
+  // «المديونية بعد الدفع»: الدفع والخصم الاتنين بينزّلوا الحساب (ph.pay_supplier / ph.collect_customer)
+  function afterCalc(o, st) {
+    const paid = amount($q('#' + o.pre + 'Paid').value), d = amount($q('#' + o.pre + 'Disc').value);
+    const after = $q('#' + o.pre + 'After');
+    if (after) after.textContent = st.bal == null ? '—' : money(r2(st.bal - (paid && !isNaN(paid) ? paid : 0) - (d && !isNaN(d) ? d : 0)));
   }
 
   // ------------------------------------------------------------------ «تصفية مشتريات» (مدفوعات نقدية - سداد مشتريات)
@@ -864,8 +876,8 @@
     const body = shell('تصفية مشتريات', 'cash-supplier',
       '<div class="mic-row cs-find"><label class="it-f"><span>المورد (الاسم أو الرقم)</span><input id="cpQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#cpQ', 'قول اسم المورد') + '</div>' +
       '<div class="sa-hits hidden" id="cpHits"></div>' +
-      '<p class="cs-sub" id="cpWho">اختار المورد: فواتيره اللي لسه هتنزل هنا</p>' +
-      '<div class="cs-pf"><div class="cs-pfmain">' +
+      '<p class="cs-sub cs-who" id="cpWho">اختار المورد: فواتيره اللي لسه هتنزل هنا</p>' +
+      '<div class="cs-pf pay"><div class="cs-pfmain">' +
         '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>م</th><th>رقم الفاتورة</th><th>تاريخها</th><th class="num">قيمة المنشأة للفاتورة</th>' +
           '<th class="num">القيمة الآجلة للفاتورة</th><th>سدد</th></tr></thead><tbody id="cpRows"></tbody></table></div>' +
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="cpAll"> الكل <kbd>/</kbd></label>' +
@@ -908,7 +920,9 @@
       st.sup = s; st.rows = rows; st.picked = new Set(); st.cur = null; st.typed = false; st.pctMode = false;
       $q('#cpQ').value = s.name;
       $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
-      $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b> · المديونية ' + signed(r && r.balance) + ' · فواتير لسه: <b dir="ltr">' + st.rows.length + '</b>';
+      st.bal = Number((r && r.balance) || 0);
+      $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b>' + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : '') +
+        chip('فواتير لسه:', '<b dir="ltr">' + st.rows.length + '</b>');
       draw();
     }).catch(fail);
     // مورد تاني والأول مختار: «هل تريد تغيير هذا المورد» زي فارما فلاي («لا» = يفضل الأول)
@@ -1009,7 +1023,7 @@
     // الضغط على الفاتورة بيعلّمها وبيخليها «الفاتورة الحالية» لـ «فتح الفاتورة»
     tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { st.cur = tr.getAttribute('data-k'); toggle(st.cur); } });
     $q('#cpAll').addEventListener('change', (e) => all(e.target.checked));
-    $q('#cpPaid').addEventListener('input', () => { st.typed = $q('#cpPaid').value.trim() !== ''; });
+    $q('#cpPaid').addEventListener('input', () => { st.typed = $q('#cpPaid').value.trim() !== ''; afterCalc(o, st); });   // «المديونية بعد الدفع» بتتحسب وهو بيكتب
     $q('#cpDisc').addEventListener('input', () => { st.pctMode = false; refresh(); });
     $q('#cpPct').addEventListener('input', () => { st.pctMode = $q('#cpPct').value.trim() !== ''; if (!st.pctMode) $q('#cpDisc').value = '0'; refresh(); });
     $q('#cpAcc').addEventListener('change', refresh);
@@ -1090,8 +1104,8 @@
     const body = shell('تصفية مبيعات أجلة', 'cash-collect',
       '<div class="mic-row cs-find"><label class="it-f"><span>اسم العميل (الاسم أو الكود)</span><input id="ccQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + M.mic('#ccQ', 'قول اسم العميل') + '</div>' +
       '<div class="sa-hits hidden" id="ccHits"></div>' +
-      '<p class="cs-sub" id="ccWho">اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا</p>' +
-      '<div class="cs-pf"><div class="cs-pfmain">' +
+      '<p class="cs-sub cs-who" id="ccWho">اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا</p>' +
+      '<div class="cs-pf pay"><div class="cs-pfmain">' +
         '<div class="cd-gridwrap cs-inv"><table class="cd-grid cs-grid"><thead><tr><th>كود البيع</th><th>مبيعات/مرتجعات</th><th>التاريخ</th><th>الوقت</th><th class="num">قيمة البيع</th><th class="num">الخصم</th>' +
           '<th class="num">بعد الخصم</th><th class="num">المدفوع</th><th class="num">الباقي</th><th>اسم المشترك</th><th aria-label="اتحصلت"></th></tr></thead><tbody id="ccRows"></tbody></table></div>' +
         '<div class="cs-under"><label class="it-chk"><input type="checkbox" id="ccAll"> الكل</label>' +
@@ -1135,9 +1149,10 @@
       st.cust = c; st.rows = (r && r.rows) || []; st.n = (r && r.n) || 0; st.picked = new Set(); st.cur = null; st.typed = false;
       $q('#ccQ').value = c.name;
       $q('#ccDisc').value = '0';
+      st.bal = Number((r && r.balance) || 0);
       $q('#ccWho').innerHTML = '<b dir="auto">' + esc(c.name) + '</b>' + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') +
-        (c.phone ? ' · <span dir="ltr">' + esc(c.phone) + '</span>' : '') + ' · المديونية ' + signed(r && r.balance) +
-        ' · فواتير لسه: <b dir="ltr">' + st.n + '</b>' + (st.n > st.rows.length ? ' (ظاهر آخر ' + st.rows.length + ')' : '');
+        (c.phone ? chip('', '<span dir="ltr">' + esc(c.phone) + '</span>') : '') + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : Number(r && r.balance) < 0 ? 'own' : '') +
+        chip('فواتير لسه:', '<b dir="ltr">' + st.n + '</b>' + (st.n > st.rows.length ? ' (ظاهر آخر ' + st.rows.length + ')' : ''));
       draw();
     }).catch(fail);
     const pick = picker($q('#ccQ'), $q('#ccHits'), findCustomers, (x) => '<span dir="auto">' + esc(x.name) + (x.legacy_id ? ' <small dir="ltr">' + esc(x.legacy_id) + '</small>' : '') + '</span>' +
@@ -1147,7 +1162,7 @@
     // الضغط على الفاتورة بيعلّمها (زي الأول) وبيخليها «الفاتورة الحالية» لـ «فتح الفاتورة»
     tb.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { st.cur = tr.getAttribute('data-k'); toggle(st.cur); } });
     $q('#ccAll').addEventListener('change', (e) => all(e.target.checked));
-    $q('#ccPaid').addEventListener('input', () => { st.typed = $q('#ccPaid').value.trim() !== ''; });
+    $q('#ccPaid').addEventListener('input', () => { st.typed = $q('#ccPaid').value.trim() !== ''; afterCalc(o, st); });   // «المديونية بعد الدفع» بتتحسب وهو بيكتب
     $q('#ccDisc').addEventListener('input', refresh);
     if (big) $q('#ccAcc').addEventListener('change', refresh);
     // «متابعة المدفوعات»: تحصيلات العميل وتعديلاته آخر 3 شهور (من كشف حسابه)
@@ -1207,7 +1222,7 @@
       const f = window.AgzaScreens.salesfollow;
       if (f) f(ui, { customer: { id: st.cust.id, name: st.cust.name }, no: r.no, day: r.day });
     };
-    const change = () => { st.cust = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
+    const change = () => { st.cust = null; st.bal = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
     const save = () => {
       if (st.busy) return;
       const c = st.cust, paid0 = amount($q('#ccPaid').value), disc0 = big ? amount($q('#ccDisc').value) : null;
