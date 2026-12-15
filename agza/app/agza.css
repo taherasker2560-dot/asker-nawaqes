@@ -993,6 +993,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .sc-list th:first-child, .sc-list td:first-child, .sc-items th:nth-child(2), .sc-items td:nth-child(2), .sc-found td:nth-child(2) { text-align: left; }
 .sc-empty { text-align: center !important; color: var(--muted); direction: rtl !important; }
 .sc-items { max-height: 30vh; }
+@media (max-width: 600px) { .sc-items :is(th, td) { padding-inline: 4px; } }   /* الموبايل: الخمس عواميد جوه العرض بخط «ريدكس» (2026-12-15) */
 .sc-add { display: flex; gap: 8px; }
 .sc-add .sa-f { flex: 1; }
 .sc-add .sc-conc { flex: 0 0 110px; }
@@ -2019,6 +2020,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .it-ofhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 10px; }
 .it-ofgrid { overflow-x: auto; max-width: 100%; }
 .it-ofgrid td[dir="ltr"] { white-space: nowrap; }
+.it-ofgrid :is(th, td) { padding-inline: 7px; }   /* «ريدكس» أعرض شوية: الجدول كله يفضل جوه الكارت من غير سحب (2026-12-15) */
 .it-ofafter { margin: 10px 0 0; }
 .it-ofafter b { color: var(--accent); }
 /* الدفعة 123: تاب «أخرى»: «ملاحظات» و«صورة الصنف» (الصور جوه الدفتر، والأساسية بإطار أزرق) */
