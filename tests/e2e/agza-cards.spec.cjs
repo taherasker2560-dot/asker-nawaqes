@@ -162,8 +162,12 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await noLayer('options');
     assert.ok(await page.$('#cdRows'),'Esc التالت لسه في شاشة الموردين');
 
-    // تعديل مورد: Enter على القايمة، رقم جديد بـ F2، والحفظ F10
-    await page.keyboard.press('Enter');await layer('card');
+    // Enter على مورد = «خيارات مورد» زي فارما فلاي (طلبه 2026-12-15: «عممه على كل الحسابات»)، مش التعديل
+    await page.keyboard.press('Enter');await layer('options');
+    assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
+    await page.keyboard.press('Escape');await noLayer('options');
+    // تعديل مورد: زرار «تعديل»، رقم جديد بـ F2، والحفظ F10
+    await page.click('[data-act="edit"]');await layer('card');
     assert.equal(await val('name'),'مخزن الألف');assert.equal(await val('short'),'ALF');assert.equal(await val('check_name'),'شركة الألف');
     assert.equal((await page.$$(inLayer('card','li[data-ph]'))).length,2);
     await page.fill(inLayer('card','.cd-phonein'),'010 0000 0002');await page.keyboard.press('F2');
@@ -220,7 +224,7 @@ function fakeBooks(){
     await namesAre(['عميل تجربة أحمد','عميلة تجربة منى']);
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت العملاء الآجلون');
     await shot('agza-cards-credit-1366');
-    // Enter على عميل آجل = «خيارات العميل» زي فارما فلاي (مش التعديل)، والموردين Enter بيفتح الكارت زي ما هو
+    // Enter على عميل آجل = «خيارات العميل» زي فارما فلاي (مش التعديل)
     await page.keyboard.press('Enter');await layer('copts');
     assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .cd-who'),'عميل تجربة أحمد');
     assert.equal(await page.$('.cd-layer[data-layer="card"]'),null,'مافتحش التعديل');
