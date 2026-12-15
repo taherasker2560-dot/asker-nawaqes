@@ -433,6 +433,31 @@
       Array.prototype.forEach.call(scope.querySelectorAll('tr.on, tr.sel, li.on, li.sel'), function (row) { if (row.offsetParent !== null) keepSeen(row); });
     });
   }, true);
+  // قايمة أزرار تحت بعض («خيارات مورد»، «خيارات العميل»، أزرار الجنب، شبابيك الاختيار …): السهم لتحت = الزرار اللي بعده، ولفوق = اللي قبله، زي فارما فلاي.
+  // طلبه 2026-12-15: «المفروض اتحرك بين الخيارات بسهم لفوق و سهم لتحت … طبق الكلام ده على كل مايشبه القايمه دى». قاعدة واحدة لكل الشاشات:
+  // الزرار اللي عليه المؤشر وإخواته الظاهرين في نفس الحاوية مترصّصين كل واحد تحت اللي قبله (صف أزرار جنب بعض مالوش دعوة)، وأول وآخر زرار بيقفوا.
+  // بتشتغل في الآخر (مش capture): لو الشاشة نفسها عملت حاجة بالسهم (جدول بيتحرك) يبقى هي الأولى ومانلمسوش
+  function btnColumn(b) {
+    var box = b.parentElement;
+    if (!box) return null;
+    var list = Array.prototype.filter.call(box.children, function (x) { return x.tagName === 'BUTTON' && !x.disabled && x.offsetParent !== null; });
+    if (list.length < 2 || list.indexOf(b) < 0) return null;
+    for (var i = 1; i < list.length; i++) {
+      var a = list[i - 1].getBoundingClientRect(), c = list[i].getBoundingClientRect();
+      if (c.top < a.bottom - 2 || c.right <= a.left || c.left >= a.right) return null;   // مش تحت اللي قبله
+    }
+    return list;
+  }
+  window.addEventListener('keydown', function (e) {
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    var b = e.target;
+    if (!b || b.tagName !== 'BUTTON') return;
+    var list = btnColumn(b);
+    if (!list) return;
+    e.preventDefault();
+    var i = list.indexOf(b) + (e.key === 'ArrowDown' ? 1 : -1);
+    if (i >= 0 && i < list.length) list[i].focus();
+  });
   // fresh: شاشة فتحت شاشة تانية على حاجة معيّنة (ui.go: كارت صنف بعينه …): بتتفتح من جديد مش من المستخبية
   // شاشات بتفتح والكيبورد برّه شباكها (المفاتيح ميتة لحد دوسة ماوس): بعد رسم الشاشة (ومرة تانية بعد شوية للي بتحمّل من الدفتر)
   // لو التركيز مش جوه الشباك: أول خانة ظاهرة، وإلا أول جدول/قايمة بتتركّز، وإلا أول زرار (مش ×). اللي الشاشة ركّزته جوه شباكها مايتلمسش
