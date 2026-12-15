@@ -131,12 +131,12 @@ function fakeBooks(){
     for(let i=0;i<30&&!db.saves.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(db.saves,[{lines:[{item_id:301,text:LONG},{item_id:302,text:OWN}]}]);
 
-    // «خيارات»: البند موجود بالاختصار
+    // «خيارات»: مش متكرر فيها (12-15)، الزرار وCtrl+L كفاية
     await page.click('[data-opts]');await page.waitForSelector('.sa-pop[data-name="opts"]');
-    assert.match(await page.textContent('.sa-pop[data-name="opts"]'),/استخدام الأدوية \(ملصق على طابعة الباركود\)Ctrl\+L/);
+    assert.doesNotMatch(await page.textContent('.sa-pop[data-name="opts"]'),/استخدام الأدوية/);
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
-    // وزرار ظاهر في شاشة البيع جنب «مرتجعات» («مفيش زرار فى شاشه البيع»، 12-14): الضغطة بتفتح نفس الشباك
-    assert.match(await page.textContent('.sa-btns'),/مرتجعات\s*Alt\+R\s*استخدام الأدوية\s*Ctrl\+L/);
+    // وزرار ظاهر في شاشة البيع جنب «خيارات» («مفيش زرار فى شاشه البيع»، 12-14؛ «مرتجعات» اتشال 12-15): الضغطة بتفتح نفس الشباك
+    assert.match(await page.textContent('.sa-btns'),/خيارات\s*استخدام الأدوية\s*Ctrl\+L/);
     assert.ok(await page.isVisible('.sa-btns [data-use]'),'الزرار ظاهر');
     await shot('usage-button-1366');
     await page.click('.sa-btns [data-use]');await page.waitForSelector(U);

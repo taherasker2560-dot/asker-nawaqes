@@ -323,7 +323,7 @@
     const p = popup('loc', 'اختيار المخزن',
       '<div class="sa-list"><table><thead><tr><th>الرقم</th><th>اسم المخزن</th></tr></thead><tbody>' +
       locs.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.id) + '</td><td dir="auto">' + esc(x.name) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     const body = p.q('tbody');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => {
@@ -433,7 +433,7 @@
   // المربع المنقّط: الصنف اللي بيتكتب أو المختار: الموجود، له تاريخ، الأجزاء، وآخر شرا (زي مربع فارما فلاي)
   function drawInfo() {
     const box = $q('.sa-info'), l = entry ? entry.l : draft().lines[chosen()];
-    if (!l) { box.innerHTML = '<p class="ag-muted">' + (draft().sup ? 'اكتب كود الصنف أو اسمه في خانة الكود، وEnter.' : 'ابدأ برقم الفاتورة والتاريخ والمورد، وبعدين الأصناف.') + '</p>'; return; }
+    if (!l) { box.innerHTML = ''; return; }
     const facts = ['<span>الموجود <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>',
       '<span>له تاريخ <b>' + (l.hasX === true ? 'نعم' : l.hasX === false ? 'لا' : 'مش معروف') + '</b></span>', '<span>الأجزاء <b>' + esc(l.parts) + '</b></span>',
       // زي مربع فارما فلاي: «سعر البيع» (اللي في الكارت) و«المورد الاساسى»
@@ -687,7 +687,7 @@
     const p = popup('sup', 'اختيار المورد',
       '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم أو الرمز</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>الرمز</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puSupQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const draw = () => {
@@ -724,7 +724,7 @@
     const p = popup('find', back ? 'بحث عن اشعار مرتجع مشتريات' : 'بحث عن فاتورة مشتريات',
       '<div class="sa-line"><label for="puFindQ">' + (back ? 'رقم الاشعار' : 'كود الفاتورة') + '</label><input id="puFindQ" type="text" dir="ltr" autocomplete="off" spellcheck="false"></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>' + (back ? 'رقم الاشعار' : 'رقم الفاتورة') + '</th><th>اسم المورد</th><th>التاريخ</th><th>القيمة</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>اكتب الكود + Enter · الأسهم تختار · Enter يفتحها · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puFindQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => { const r = list[i]; if (r) openView(doc, r.id); };
@@ -992,7 +992,7 @@
       (kind === 'buy' ? '<button type="button" class="it-btn it-soft sa-byp sa-po" aria-pressed="false">المطلوبة من المورد [F2]</button>' :
         '<button type="button" class="it-btn it-soft sa-byp sa-inloc" aria-pressed="false">المخزن المختار فقط [F2]</button>') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), poB = p.q('.sa-po'), locB = p.q('.sa-inloc');
     const poShow = () => { if (poB) { poB.setAttribute('aria-pressed', String(poOn())); poB.classList.toggle('on', poOn()); } if (locB) { locB.setAttribute('aria-pressed', String(inLocOn())); locB.classList.toggle('on', inLocOn()); } };
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
@@ -1162,7 +1162,7 @@
     const p = popup('exp', 'اختيار تاريخ الصلاحية', nameOut(l) +
       '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
       l.batches.map((x, i) => '<tr data-k="' + i + '"' + (x.x && x.x < today() ? ' class="pu-old"' : '') + '><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
-      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc يقفل</span></div>');
+      '</tbody></table></div>');
     const rows = p.w.querySelectorAll('tbody tr');
     const mark = () => Array.prototype.forEach.call(rows, (tr, i) => tr.classList.toggle('on', i === at));
     const done = (x) => { if (!x) return; l.batch = x.id; l.x = x.x; close(p); then(); };
@@ -1369,7 +1369,7 @@
       '<td dir="auto">' + esc(x.sup ? x.sup.name : '—') + '</td><td dir="ltr">' + x.lines.length + '</td><td dir="ltr">' + n2(sumC(x)) + '</td></tr>').join('');
     const p = popup('aside', 'اختار فاتورة مشتريات للتحميل',
       '<div class="sa-list"><table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th></tr></thead><tbody>' + rowsHtml() + '</tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter تحميل · Delete حذف · Esc خروج</span><button type="button" class="it-btn" data-load>تحميل</button>' +
+      '<div class="sa-foot"><button type="button" class="it-btn" data-load>تحميل</button>' +
       '<button type="button" class="it-btn it-soft" data-drop>حذف</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const body = p.q('tbody');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
@@ -1416,7 +1416,7 @@
     const p = popup(name, title, '<div class="sa-list pu-menu"><table><tbody>' +
       rows.map((r, i) => '<tr data-k="' + i + '"><td class="pu-mk" dir="ltr">' + (i + 1) + '</td><td>' + r.label + '</td><td class="pu-mv" dir="auto">' + (r.value || '') + '</td></tr>').join('') +
       '</tbody></table></div>' + (note ? '<p class="ag-muted pu-mnote">' + note + '</p>' : '') +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter يفتح · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     const body = p.q('tbody');
     const mark = () => Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
     const take = (i) => { const r = rows[i]; if (!r) return; close(p); r.go(); };
