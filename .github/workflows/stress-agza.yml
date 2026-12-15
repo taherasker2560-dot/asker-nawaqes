@@ -22,5 +22,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node .github/stress/run.cjs
         env:
-          ONLY: 'agza-(quotes|offers|items|cash|sales)\.'
-          REPEAT: '6'
+          REPEAT: '2'
