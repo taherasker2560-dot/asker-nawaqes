@@ -108,7 +108,7 @@
     let list = [], sel = 0, seq = 0, timer = 0, wanted = false, pending = false;
     const p = popup('find', 'أعداد صنف', '<div class="sa-line"><label for="qkQ">الصنف</label><input id="qkQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + window.AgzaMedia.mic('#qkQ', 'قول اسم الصنف') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>اكتب الكود أو الاسم · الأسهم تختار · Enter</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#qkQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === sel)); const on = body.children[sel]; if (on) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => { const r = list[i]; if (!r) return; close(p); openLabel(r.id, r.name_en, ''); };

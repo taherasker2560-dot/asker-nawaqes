@@ -82,7 +82,7 @@ function fakeBooks(){
       [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.trim()===t||b.querySelector('span')&&b.querySelector('span').textContent.trim()===t).click()},[text,m]);
     const CP='.sa-pop[data-name="credit"]',CL='.cd-layer[data-layer="card"]';
     const cell=(page,k)=>page.textContent(CP+` [data-${k}]`);
-    const covers=page=>page.$$eval(CP+' tr.sa-cv',t=>t.filter(r=>!r.classList.contains('hidden')).length);
+    const covers=page=>page.$$eval(CP+' .pay-row.sa-cv',t=>t.filter(r=>!r.classList.contains('hidden')).length);
     const rcText=page=>page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');return f?f.contentDocument.body.textContent.replace(/\s+/g,''):''});
     const addLine=async(page,code)=>{const n=await page.$$eval('.sa-rows tr',r=>r.length);await page.focus('#saCode');await page.keyboard.type(code);await page.keyboard.press('Enter');
       await page.waitForFunction(k=>document.querySelectorAll('.sa-rows tr').length>k,n)};
@@ -189,7 +189,7 @@ function fakeBooks(){
     await pg.keyboard.press('KeyR');await pg.waitForSelector(CP+' [data-code]');
     await pickCust(pg,'91','شركة تحمل تجربة');
     await pg.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-must]').textContent==='29.50');
-    const out=await pg.evaluate(()=>[...document.querySelectorAll('.sa-pop[data-name="credit"] .sa-acct tr:not(.hidden)')].some(e=>{const r=e.getBoundingClientRect();return r.left<-1||r.right>window.innerWidth+1}));
+    const out=await pg.evaluate(()=>[...document.querySelectorAll('.sa-pop[data-name="credit"] .pay-sum .pay-row:not(.hidden)')].some(e=>{const r=e.getBoundingClientRect();return r.left<-1||r.right>window.innerWidth+1}));
     assert.equal(out,false,'سطور التحمل جوه 412');
     if(shots)await pg.screenshot({path:path.join(shots,'agza-cover-credit-412.png')});
     await ctx2.close();

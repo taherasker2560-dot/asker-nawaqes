@@ -323,7 +323,7 @@
     const p = popup('loc', 'اختيار المخزن',
       '<div class="sa-list"><table><thead><tr><th>الرقم</th><th>اسم المخزن</th></tr></thead><tbody>' +
       locs.map((x, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(x.id) + '</td><td dir="auto">' + esc(x.name) + '</td></tr>').join('') + '</tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     const body = p.q('tbody');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => {
@@ -433,7 +433,7 @@
   // المربع المنقّط: الصنف اللي بيتكتب أو المختار: الموجود، له تاريخ، الأجزاء، وآخر شرا (زي مربع فارما فلاي)
   function drawInfo() {
     const box = $q('.sa-info'), l = entry ? entry.l : draft().lines[chosen()];
-    if (!l) { box.innerHTML = '<p class="ag-muted">' + (draft().sup ? 'اكتب كود الصنف أو اسمه في خانة الكود، وEnter.' : 'ابدأ برقم الفاتورة والتاريخ والمورد، وبعدين الأصناف.') + '</p>'; return; }
+    if (!l) { box.innerHTML = ''; return; }
     const facts = ['<span>الموجود <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>',
       '<span>له تاريخ <b>' + (l.hasX === true ? 'نعم' : l.hasX === false ? 'لا' : 'مش معروف') + '</b></span>', '<span>الأجزاء <b>' + esc(l.parts) + '</b></span>',
       // زي مربع فارما فلاي: «سعر البيع» (اللي في الكارت) و«المورد الاساسى»
@@ -687,7 +687,7 @@
     const p = popup('sup', 'اختيار المورد',
       '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم أو الرمز</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>الرمز</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ياخده · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puSupQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const draw = () => {
@@ -724,7 +724,7 @@
     const p = popup('find', back ? 'بحث عن اشعار مرتجع مشتريات' : 'بحث عن فاتورة مشتريات',
       '<div class="sa-line"><label for="puFindQ">' + (back ? 'رقم الاشعار' : 'كود الفاتورة') + '</label><input id="puFindQ" type="text" dir="ltr" autocomplete="off" spellcheck="false"></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>' + (back ? 'رقم الاشعار' : 'رقم الفاتورة') + '</th><th>اسم المورد</th><th>التاريخ</th><th>القيمة</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>اكتب الكود + Enter · الأسهم تختار · Enter يفتحها · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puFindQ'), body = p.q('tbody'), count = p.q('.sa-count');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
     const take = (i) => { const r = list[i]; if (r) openView(doc, r.id); };
@@ -992,7 +992,7 @@
       (kind === 'buy' ? '<button type="button" class="it-btn it-soft sa-byp sa-po" aria-pressed="false">المطلوبة من المورد [F2]</button>' :
         '<button type="button" class="it-btn it-soft sa-byp sa-inloc" aria-pressed="false">المخزن المختار فقط [F2]</button>') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter ينزّل الصنف في السطر · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const input = p.q('#puQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), poB = p.q('.sa-po'), locB = p.q('.sa-inloc');
     const poShow = () => { if (poB) { poB.setAttribute('aria-pressed', String(poOn())); poB.classList.toggle('on', poOn()); } if (locB) { locB.setAttribute('aria-pressed', String(inLocOn())); locB.classList.toggle('on', inLocOn()); } };
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
@@ -1162,7 +1162,7 @@
     const p = popup('exp', 'اختيار تاريخ الصلاحية', nameOut(l) +
       '<div class="sa-list sa-exp"><table><thead><tr><th>الصلاحية</th><th>الموجود</th></tr></thead><tbody>' +
       l.batches.map((x, i) => '<tr data-k="' + i + '"' + (x.x && x.x < today() ? ' class="pu-old"' : '') + '><td dir="ltr">' + (x.x ? mmyy(x.x) : 'من غير صلاحية') + '</td><td dir="ltr">' + esc(qtyText(x.q, l.parts, l.unit)) + '</td></tr>').join('') +
-      '</tbody></table></div><div class="sa-foot"><span>الأسهم تختار · Enter ياخدها · Esc يقفل</span></div>');
+      '</tbody></table></div>');
     const rows = p.w.querySelectorAll('tbody tr');
     const mark = () => Array.prototype.forEach.call(rows, (tr, i) => tr.classList.toggle('on', i === at));
     const done = (x) => { if (!x) return; l.batch = x.id; l.x = x.x; close(p); then(); };
@@ -1369,7 +1369,7 @@
       '<td dir="auto">' + esc(x.sup ? x.sup.name : '—') + '</td><td dir="ltr">' + x.lines.length + '</td><td dir="ltr">' + n2(sumC(x)) + '</td></tr>').join('');
     const p = popup('aside', 'اختار فاتورة مشتريات للتحميل',
       '<div class="sa-list"><table><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th>الإجمالي</th></tr></thead><tbody>' + rowsHtml() + '</tbody></table></div>' +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter تحميل · Delete حذف · Esc خروج</span><button type="button" class="it-btn" data-load>تحميل</button>' +
+      '<div class="sa-foot"><button type="button" class="it-btn" data-load>تحميل</button>' +
       '<button type="button" class="it-btn it-soft" data-drop>حذف</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     const body = p.q('tbody');
     const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const on = body.children[at]; if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); };
@@ -1416,7 +1416,7 @@
     const p = popup(name, title, '<div class="sa-list pu-menu"><table><tbody>' +
       rows.map((r, i) => '<tr data-k="' + i + '"><td class="pu-mk" dir="ltr">' + (i + 1) + '</td><td>' + r.label + '</td><td class="pu-mv" dir="auto">' + (r.value || '') + '</td></tr>').join('') +
       '</tbody></table></div>' + (note ? '<p class="ag-muted pu-mnote">' + note + '</p>' : '') +
-      '<div class="sa-foot"><span>الأسهم تختار · Enter يفتح · Esc يقفل</span><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
+      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     const body = p.q('tbody');
     const mark = () => Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
     const take = (i) => { const r = rows[i]; if (!r) return; close(p); r.go(); };
@@ -1637,16 +1637,22 @@
     const keepAdj = ed ? ed.adjC - (back ? 0 : (ed.vatC || 0) - (ed.oneC || 0) - (ed.xdC || 0) + (ed.xcC || 0)) : 0;
     let xd = back ? 0 : cents(d.xd), xc = back ? 0 : cents(d.xc);
     const p = popup('finish', back ? (ed ? 'انهاء تعديل اشعار مرتجع مشتريات' : 'انهاء اشعار مرتجع مشتريات') : ed ? 'انهاء تعديل فاتورة مشتريات' : 'انهاء فاتورة مشتريات',
-      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + keepAdj + vat - one - xd + xc), 'huge') +
+      // شكل شبابيك الدفع (طلبه 2026-12-15): الخانات يمين، والحساب كله في لوح واحد شمال، وزرار «حفظ» واحد بلون البرنامج
+      '<div class="pay-main"><div class="pay-ins">' +
+      shown('مجموع السطور', 'data-sum', 'big') + numField(back ? 'الاجمالي المطبوع' : 'اجمالي قيمة الفاتورة', 'data-net', n2(s + keepAdj + vat - one - xd + xc), 'huge pay-big') +
       (back ? '' : '<div class="sa-two pu-xtra">' + numField('خصم اضافى', 'data-xd', xd ? n2(xd) : '') + numField('تكاليف اضافية', 'data-xc', xc ? n2(xc) : '') + '</div>') +
+      (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
+      '</div><div class="pay-sum">' +
       '<table class="sa-acct"><tbody>' + (ed ? '<tr><td>' + (back ? 'اجمالي الاشعار قبل التعديل' : 'اجمالي الفاتورة قبل التعديل') + '</td><td dir="ltr">' + n2(ed.totalC) + '</td></tr>' : '') +
       (back ? '' : '<tr><td>ضريبة القيمة المضافة</td><td dir="ltr" data-vat>' + n2(vat) + '</td></tr><tr><td>ضريبة ارباح تجارية (1%)</td><td dir="ltr" data-one>' + (one ? '-' + n2(one) : n2(0)) + '</td></tr>' +
         '<tr><td>الاجمالى بدون ضرائب</td><td dir="ltr" data-taxless></td></tr>') +
       '<tr><td>الفرق على الفاتورة كلها</td><td data-diff dir="ltr"></td></tr>' +
       (r ? '<tr><td>' + (ed ? 'الإشعار (رجع للمورد)' : 'الإشعار (بيرجع للمورد)') + '</td><td dir="ltr">-' + n2(r) + '</td></tr><tr><td>على المورد بعد الإشعار</td><td data-after dir="ltr"></td></tr>' : '') + '</tbody></table>' +
-      (back ? '' : '<div class="mic-row">' + field('ملاحظات على الفاتورة', 'data-note maxlength="300" dir="auto"', d.note) + M.dictate('.sa-pop input[data-note]', 'قول الملاحظة') + '</div>') +
-      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ</button>' +
-      '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft" data-close>رجوع</button></div>');
+      // النتيجة كبيرة تحت الحساب: اللي على المورد من الفاتورة دي (بعد الإشعار لو فيه)
+      '<div class="pay-res"><span>' + (back ? 'قيمة الاشعار' : r ? 'على المورد بعد الإشعار' : 'اجمالي الفاتورة') + '</span><strong><b data-res dir="ltr">—</b></strong></div></div></div>' +
+      '<p class="sa-err ag-err" role="alert"></p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>حفظ <kbd dir="ltr">Enter</kbd></button>' +
+      '<button type="button" class="it-btn it-soft" data-drop>عدم الحفظ</button><button type="button" class="it-btn it-soft pay-exit" data-close>رجوع <kbd dir="ltr">Esc</kbd></button></div>', true);
+    p.w.classList.add('pay');
     p.q('[data-sum]').textContent = n2(s);
     const net = p.q('[data-net]'), note = p.q('[data-note]'), xdB = p.q('[data-xd]'), xcB = p.q('[data-xc]');
     const worth = () => {
@@ -1656,6 +1662,7 @@
       if (tl) tl.textContent = v == null ? '—' : n2(v - vat + one);
       const a = p.q('[data-after]');
       if (a) a.textContent = v == null ? '—' : n2(v - r);
+      p.q('[data-res]').textContent = v == null ? '—' : n2(v - r);
       p.err('');
     };
     net.addEventListener('input', worth);

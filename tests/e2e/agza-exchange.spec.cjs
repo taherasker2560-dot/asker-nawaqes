@@ -82,6 +82,11 @@ function fakeBooks(){
     const menu=(page,text,m=1)=>page.evaluate(([t,i])=>{document.querySelector(`.ag-menu[data-menu="${i}"] .ag-menu-btn`).click();
       [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.includes(t)).click()},[text,m]);
     const ops=page=>page.$$eval('.xc-rows tr[data-i]',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim()).join(' | ').trim()));
+    // بعد الحفظ أو المسح الشباك بيترسم بالأرقام القديمة الأول، وبعدها القايمة الجديدة بتيجي من الداتابيز:
+    // نستنى لحد ما الأرقام الجديدة تظهر بدل ما نقرا أول ما الرسالة تطلع (كانت بتقع ساعات)
+    const opsNow=async(page,want)=>{
+      await page.waitForFunction(w=>JSON.stringify([...document.querySelectorAll('.xc-rows tr[data-i]')].map(x=>[...x.cells].map(c=>c.textContent.trim()).join(' | ').trim()))===w,JSON.stringify(want),{timeout:5000}).catch(()=>{});
+      return ops(page)};
     const rows=page=>page.$$eval('.xc-grid tbody tr[data-i]',r=>r.map(x=>[...x.cells].map(c=>c.textContent.trim()).join(' | ')));
     const step=async(page,s,v)=>{const sel=`.xc-entry .aj-in[data-step="${s}"]`;await page.waitForSelector(sel);await page.fill(sel,v);await page.press(sel,'Enter')};
     const msg=page=>page.textContent('#xcMsg');
@@ -150,7 +155,7 @@ function fakeBooks(){
       lines:[{item_id:500,packs:1,units:2,price:null,expiry:'2028-07'},{item_id:600,packs:1,units:0,price:null,expiry:'2028-03'}]});
     assert.match(db.saves[0].client_uuid,/^[0-9a-f-]{36}$/);
     assert.equal(await page.textContent('.ag-win-bar b'),'عمليات تبادل البضائع');
-    assert.deepEqual(await ops(page),['مخزن تجربة 2 | 100.00 | 0.00 | 2031-01-01','صيدلية تجربة | 0.00 | 0.00 |']);
+    assert.deepEqual(await opsNow(page,['مخزن تجربة 2 | 100.00 | 0.00 | 2031-01-01','صيدلية تجربة | 0.00 | 0.00 |']),['مخزن تجربة 2 | 100.00 | 0.00 | 2031-01-01','صيدلية تجربة | 0.00 | 0.00 |']);
 
     // «دخول بضائع»: صنف من غير سعر، وصلاحية بتتكتب
     await act(page,'in');await page.waitForSelector('.xc-entry .aj-in[data-step="code"]');
@@ -199,7 +204,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>/خلصت والفرق اتسجل على الحساب/.test(document.querySelector('#xcMsg').textContent));
     assert.deepEqual(db.finish,[{id:3,out_discount:10,in_discount:0,account_id:2}]);
     assert.equal(await page.$eval('.xc-tabs .on',b=>b.textContent),'العمليات السابقة','راحت العمليات السابقة');
-    assert.deepEqual(await ops(page),['مخزن تجربة 2 | 100.00 | 125.00 | 2031-01-02','مكان قديم تجربة | 60.00 | 30.00 | 2020-05-02']);
+    assert.deepEqual(await opsNow(page,['مخزن تجربة 2 | 100.00 | 125.00 | 2031-01-02','مكان قديم تجربة | 60.00 | 30.00 | 2020-05-02']),['مخزن تجربة 2 | 100.00 | 125.00 | 2031-01-02','مكان قديم تجربة | 60.00 | 30.00 | 2020-05-02']);
     // المقفولة: «خروج بضائع» مرفوض، و«حركة العملية» من غير انهاء
     await act(page,'out');assert.equal(await msg(page),'هذه العملية منتهية لايمكن صرف او استقبال بضاعة لها');
     await act(page,'rename');assert.equal(await msg(page),'هذه العملية منتهية لا يمكن تغيير اسمها');assert.equal(await page.$('.sa-pop[data-name="name"]'),null);
@@ -229,7 +234,7 @@ function fakeBooks(){
     await act(page,'delete');assert.match(await msg(page),/عليها حركة بضاعة، مش هتتمسح/);
     await page.click('.xc-tabs [data-tab="cur"]');await act(page,'delete');await page.waitForSelector('.sa-pop[data-name="ask"]');
     await page.click('.sa-pop[data-name="ask"] [data-yes]');await page.waitForFunction(()=>/العملية اتمسحت/.test(document.querySelector('#xcMsg').textContent));
-    assert.deepEqual(db.deleted,[1]);assert.deepEqual(await ops(page),[]);
+    assert.deepEqual(db.deleted,[1]);assert.deepEqual(await opsNow(page,[]),[]);
     assert.match(await page.textContent('.xc-rows'),/مفيش عمليات/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-exchange-list-1366.png')});
     await page.keyboard.press('Escape');await page.waitForSelector('.ag-win',{state:'detached'});

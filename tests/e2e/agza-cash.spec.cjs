@@ -218,7 +218,8 @@ function fakeBooks(){
       ['فتح خزينة النقدية','تعديل القيمة','تفاصيل الوردية Enter','طباعة كشف','جرد الخزينة Ctrl+D','ورديات أقدم','خروج']);
     if(shots)await page.screenshot({path:path.join(shots,'agza-cash-follow-1366.png')});
     await page.click('[data-act="drawer"]');
-    await msg(page,/لسه مفيش درج متوصل/);
+    // الدرج بإعداد الجهاز (متعلّم فوق على COM3 اللي مش موجود): الطلب بيروح لبرنامج الدرج، والرسالة بتقول السبب
+    await msg(page,/المنفذ COM3 مش موجود على الجهاز ده/);
     await page.click('[data-act="fix"]');
     await msg(page,/^هذه الوردية لم تجرد بعد\. لجرد الخزينة اضغط الزرار المسئول عن ذلك بأسفل/);
     // «طباعة كشف» زي فارما فلاي: الوردية الشغالة لأ
@@ -596,6 +597,7 @@ function fakeBooks(){
     await page.keyboard.press('F2');
     assert.equal(await page.$$eval('#caRows tr[data-i]',r=>r.length),2);
     await page.keyboard.press('F3');
+    await page.focus('.cd-tabs [data-tab="cash"]');   // المؤشر على زرار التبويب (ده اللي كان بيحصل): Enter لازم يفتح «الحركة» برضه
     await page.keyboard.press('Enter');   // حتى لو المؤشر على زرار التبويب: Enter = «الحركة» (2026-12-15)
     await page.waitForSelector('.sa-pop[data-name="askn"]');
     assert.match(await page.textContent('.sa-pop'),/ادخل عدد العمليات المراد متابعتها/);

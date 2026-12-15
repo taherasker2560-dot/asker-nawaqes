@@ -41,6 +41,7 @@ function fakeBooks(){
     if(p==='/rpc/wholesale_lists')return json(200,db.lists);
     if(p==='/rpc/customer_card'){const c=cust(body.p_id);return json(200,Object.assign({},c,{code:c.legacy_id||String(c.id),phones:[c.phone].concat(c.other_phones).filter(Boolean).map(x=>'0'+x.slice(2)),
       is_wholesale:true,is_credit:false,balance:0}))}
+    if(p==='/rpc/customer_money')return json(200,{unsettled:0,account:0,balance:0});
     if(p==='/rpc/save_customer'){const x=body.p;db.saved.push(x);let c=x.id?cust(x.id):null;
       if(!c){c={id:70+db.saved.length,legacy_id:null,active:true,other_phones:[]};db.customers.push(c)}
       Object.assign(c,{name:x.name,phone:x.phones[0]?'20'+x.phones[0].slice(1):null,city:x.city||null,area:x.area||null,address:x.address||null,pricing_type:x.pricing_type,pay_method:x.pay_method,
@@ -82,7 +83,14 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت عملاء الجملة');
     await namesAre(page,['عميل جملة أول','عميل جملة تاني']);
     assert.equal(await page.textContent('#cdRows tr:first-child .cd-where'),'سعر الجملة · منطقة أولى · مدينة أولى');
-    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','csales','exit']);
+    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','copts','csales','exit']);
+    // Enter = «خيارات العميل» زي الآجل والموردين (طلبه 2026-12-15: «عممه على كل الحسابات، الموردين والجملة»)، مش التعديل
+    await page.keyboard.press('Enter');await page.waitForSelector('.cd-layer[data-layer="copts"]');
+    assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .it-cardbar b'),'خيارات عميل جملة');
+    assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .cd-who'),'عميل جملة أول');
+    assert.equal(await page.$(CL),null,'مافتحش التعديل');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-wholesale-options-1366.png')});
+    await page.keyboard.press('Escape');await page.waitForSelector('.cd-layer[data-layer="copts"]',{state:'detached'});
 
     // 2) «اضافة»: خانات فارما فلاي، وطريقة الدفع آجل من الأول، والاسم المكرر وطريقة الدفع الفاضية والنسبة الغلط مرفوضين
     await page.click('[data-act="new"]');await page.waitForSelector(CL);
