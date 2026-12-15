@@ -712,6 +712,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.waitForFunction(()=>document.querySelectorAll('#itOffers tbody tr').length===2);
     assert.deepEqual((await ofRows())[0],['خصم سعر: DEMOCOLD 500MG 20TAB','10%','2027-01-01 00:00','2027-01-10 23:59','لسه هيبدأ','م. طاهر']);
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-offers-1366.png')});
+    await page.evaluate(()=>{document.body.getBoundingClientRect();return document.fonts.ready.then(()=>0)});   // الخط («ريدكس») يكون نزل قبل القياس: من غيره العرض بيتغيّر بعد ما الخط يوصل (وقعت على CI)
     assert.ok(await page.$eval('#itOffers .it-ofgrid',g=>g.scrollWidth<=g.clientWidth+1),'الجدول كله باين في الكارت (من غير سحب)');
     // العرض اللي فيه صنفين: السؤال بيقول إن الصنف ده بس هيخرج؛ «لا» مابيعملش حاجة
     await page.click('#itOffers tbody tr:nth-child(2) [data-ofdrop]');await page.waitForSelector('.it-ask');
