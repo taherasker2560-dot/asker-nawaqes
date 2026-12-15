@@ -579,6 +579,7 @@ function fakeBooks(){
     await pm.click('[data-act="next"]');await pm.click('[data-act="next"]');await pm.waitForSelector('.cn-grid tr[data-i]');
     await pm.keyboard.press('5');await pm.waitForSelector('.cn-in[data-part="p"]');
     await fits('نتيجة الجرد');
+    await pm.evaluate(()=>{document.body.getBoundingClientRect();return document.fonts.ready.then(()=>0)});   // الخط («ريدكس») يكون نزل قبل القياس: من غيره العرض بيتغيّر بعد ما الخط يوصل (وقعت على CI)
     const inner2=await pm.evaluate(()=>{const g=document.querySelector('.cn-grid');return g.scrollWidth-g.clientWidth});
     assert.ok(inner2<=1,'جدول الجرد من غير سحب بالعرض: '+inner2);
     await m.shot('agza-count-412');
