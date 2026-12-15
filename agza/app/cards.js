@@ -63,7 +63,7 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
             : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('csales', 'متابعة المبيعات') : '') +
@@ -1065,6 +1065,7 @@
     if (e.key === 'Escape' && $q('#cdAsk').innerHTML) { $q('#cdAsk').innerHTML = ''; $q('#cdQ').focus(); stop(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { move(e.key === 'ArrowDown' ? 1 : -1); stop(); }
     else if (e.key === 'PageDown' || e.key === 'PageUp') { move(e.key === 'PageDown' ? 10 : -10); stop(); }
-    else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON')) { act('edit'); stop(); }
+    // «كروت العملاء الآجلون»: Enter = «خيارات العميل» زي فارما فلاي (طلبه 2026-12-15: «انتر بتختار خيارات العميل على طول»)، والتعديل بزراره أو بالدبل كليك
+    else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON')) { act(st.k === 'creditcards' ? 'copts' : 'edit'); stop(); }
   }, true);
 })();
