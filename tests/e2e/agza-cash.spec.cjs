@@ -596,6 +596,7 @@ function fakeBooks(){
     await page.keyboard.press('F2');
     assert.equal(await page.$$eval('#caRows tr[data-i]',r=>r.length),2);
     await page.keyboard.press('F3');
+    await page.focus('.cd-tabs [data-tab="cash"]');   // المؤشر على زرار التبويب (ده اللي كان بيحصل): Enter لازم يفتح «الحركة» برضه
     await page.keyboard.press('Enter');   // حتى لو المؤشر على زرار التبويب: Enter = «الحركة» (2026-12-15)
     await page.waitForSelector('.sa-pop[data-name="askn"]');
     assert.match(await page.textContent('.sa-pop'),/ادخل عدد العمليات المراد متابعتها/);

@@ -1768,7 +1768,8 @@
       return;
     }
     if (e.altKey || (e.ctrlKey && e.key !== 'Enter')) return;    // Ctrl+D / Ctrl+F وباقي القوايم: agza.js
-    if (e.key === 'Enter' && e.target.closest && e.target.closest('button, [data-voice]')) return;
+    // زرار التبويب (F2 / F3 …) مش استثناء: الشاشة تقرر Enter عليه («حسابات الأموال»: Enter = «الحركة»)، ولو ماقررتش الزرار بيتداس عادي
+    if (e.key === 'Enter' && e.target.closest && e.target.closest('button:not([data-tab]), [data-voice]')) return;
     if (keyFor && keyFor(e)) { stop(); return; }
     if (e.key === 'Escape' && exitGuard && exitGuard()) stop();   // «متأكد من الخروج وعدم الحفظ؟»
   }, true);
