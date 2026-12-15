@@ -1,0 +1,23 @@
+# TEMPORARY: runs the agza browser tests on 8 machines at once to catch the random failures. Deploys nothing, touches no database.
+name: stress-agza
+on:
+  push:
+    branches: [ci-stress-agza-flaky]
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node .github/stress/run.cjs
