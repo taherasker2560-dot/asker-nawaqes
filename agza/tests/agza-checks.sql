@@ -5704,3 +5704,68 @@ select tst.as_user('00000000-0000-0000-0000-0000000000ff');
 select tst.fails('select ph.usage_list(array[7561]::bigint[])', 'مش مسموح', 'اللي مش موظف مايشوفش الاقتراحات');
 reset role;
 rollback;
+
+-- 2026-12-15: «دفع حساب عميل من فاتورة المبيعات» زي فارما فلاي: «/» بصفر، ثم «مبيعات آجلة» والعميل، والمبلغ في «المدفوع بواسطة العميل».
+-- الزيادة عن الفاتورة = تحصيل من حسابه (سند RC)، بنفس قاعدة نقل فارما فلاي
+begin;
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false) on conflict (id) do nothing;
+insert into ph.items (id, name_en, pack_parts, public_price) values (15151, 'PAY ACCT TAB', 1, 100);
+insert into ph.customers (name, phone, credit_limit) values ('عميل دفعة تجربة', '201000015151', 0);
+insert into ph.customers (name, phone, credit_limit, is_credit) values ('عميل نقدي دفعة', '201000015152', 0, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 15151, 'packs', 5, 'unit_cost', 60)));
+-- عليه 100 آجل
+select ph.post_sale(jsonb_build_object('client_uuid', '15151515-0000-0000-0000-000000000001', 'customer_id', (select id from ph.customers where phone = '201000015151'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 15151, 'packs', 1)), 'payments', '[]'::jsonb));
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015151')),
+  100::numeric, 'عليه 100 من بيعة آجلة');
+-- الدفعة: «/» بصفر و60 كاش على حسابه
+select set_config('tst.pay', ph.post_sale(jsonb_build_object('client_uuid', '15151515-0000-0000-0000-000000000002',
+  'customer_id', (select id from ph.customers where phone = '201000015151'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 0, 'no_stock', true)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 60))))::text, false);
+select tst.eq(array[(current_setting('tst.pay')::jsonb ->> 'total')::numeric, (current_setting('tst.pay')::jsonb ->> 'paid')::numeric,
+                    (current_setting('tst.pay')::jsonb ->> 'on_credit')::numeric, (current_setting('tst.pay')::jsonb ->> 'collected')::numeric,
+                    ((current_setting('tst.pay')::jsonb ->> 'collect_no') like 'RC-%')::int],
+  array[0, 0, 0, 60, 1]::numeric[], 'فاتورة الدفعة: إجماليها صفر، ومفيش آجل، والـ60 تحصيل بسند');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015151')),
+  40::numeric, 'حسابه نزل من 100 لـ 40');
+reset role;   -- السند والخزنة: قراية الجداول نفسها
+select tst.eq((select concat_ws(' ', kind, amount = 60, note like 'تحصيل مع فاتورة المبيعات S-%') from ph.payments where no = current_setting('tst.pay')::jsonb ->> 'collect_no'),
+  'from_customer t t', 'التحصيل اتسجل سند من العميل، وملاحظته رقم الفاتورة');
+select tst.eq((select concat_ws(' ', count(*) filter (where doc_type = 'payment'), sum(amount) filter (where doc_type = 'payment') = 60, count(*) filter (where doc_type = 'sale'))
+               from ph.money_moves where (doc_type = 'payment' and doc_id = (select id from ph.payments where no = current_setting('tst.pay')::jsonb ->> 'collect_no'))
+                  or (doc_type = 'sale' and doc_id = (current_setting('tst.pay')::jsonb ->> 'sale_id')::bigint)),
+  '1 t 0', 'الـ60 دخلت الخزنة مرة واحدة كتحصيل، مش مبيعات');
+set role authenticated;
+-- بيعة فيها صنف ودفع زيادة: الفاتورة 100 والمدفوع 150، فالبيعة مدفوعة 100 والـ50 تحصيل (حسابه من 40 لـ -10 = له فلوس)
+select set_config('tst.pay2', ph.post_sale(jsonb_build_object('client_uuid', '15151515-0000-0000-0000-000000000003',
+  'customer_id', (select id from ph.customers where phone = '201000015151'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 15151, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 150))))::text, false);
+select tst.eq(array[(current_setting('tst.pay2')::jsonb ->> 'paid')::numeric, (current_setting('tst.pay2')::jsonb ->> 'on_credit')::numeric,
+                    (current_setting('tst.pay2')::jsonb ->> 'collected')::numeric],
+  array[100, 0, 50]::numeric[], 'بيعة ودفع زيادة: البيعة مدفوعة والزيادة تحصيل');
+reset role;
+select tst.eq((select sum(amount) from ph.money_moves where doc_type = 'sale' and doc_id = (current_setting('tst.pay2')::jsonb ->> 'sale_id')::bigint),
+  100::numeric, 'ومبيعات الدرج 100 بس');
+set role authenticated;
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = (select id from ph.customers where phone = '201000015151')),
+  -10::numeric, 'وحسابه بقى -10');
+-- نفس الفاتورة تاني (الشبكة وقعت): مفيش تحصيل تاني
+select ph.post_sale(jsonb_build_object('client_uuid', '15151515-0000-0000-0000-000000000003',
+  'customer_id', (select id from ph.customers where phone = '201000015151'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 15151, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 150))));
+reset role;
+select tst.eq((select count(*) from ph.payments where party_id = (select id from ph.customers where phone = '201000015151')), 2::bigint, 'الحفظ المكرر مايعملش تحصيل زيادة');
+set role authenticated;
+-- اللي زي ما هو: من غير عميل، أو عميل نقدي مش آجل، المدفوع مايعدّيش الفاتورة
+select tst.fails($$select ph.post_sale('{"client_uuid": "15151515-0000-0000-0000-000000000004", "lines": [{"item_id": 1, "packs": 1, "price": 0, "no_stock": true}],
+  "payments": [{"method": "cash", "amount": 10}]}')$$, 'أكتر من الإجمالي', 'من غير عميل: المدفوع مايعدّيش الفاتورة');
+select tst.fails(format($$select ph.post_sale('{"client_uuid": "15151515-0000-0000-0000-000000000005", "customer_id": %s,
+  "lines": [{"item_id": 1, "packs": 1, "price": 0, "no_stock": true}], "payments": [{"method": "cash", "amount": 10}]}')$$,
+  (select id from ph.customers where phone = '201000015152')), 'أكتر من الإجمالي', 'عميل نقدي (مش آجل): مايتدفعش على حسابه');
+reset role;
+rollback;

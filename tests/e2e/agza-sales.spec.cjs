@@ -107,7 +107,10 @@ function fakeBooks(){
         // «اضافة خصم على صنف»: نسبة على السطر (زي العرض)
         if(l.disc!=null&&!(l.disc>0&&l.disc<=100))return json(400,{message:'لا يمكن ادخال نسبة خصم اكبر من 100%'});
         sub+=l.disc?Math.round(v*(100-l.disc)/100):v}
-      const total=sub-Math.round((s.discount||0)*100),paid=(s.payments||[]).reduce((a,x)=>a+Math.round(x.amount*100),0),credit=total-paid;
+      const total=sub-Math.round((s.discount||0)*100),given=(s.payments||[]).reduce((a,x)=>a+Math.round(x.amount*100),0);
+      // «دفع حساب عميل من فاتورة المبيعات» (2026-12-15): مع عميل آجل وبيعة عادية بس، الزيادة عن الفاتورة تحصيل من حسابه (سند RC)
+      const payAcct=s.customer_id&&!s.open_kind&&(db.custs.find(x=>x.id===s.customer_id)||{}).is_credit!==false;
+      const collected=payAcct?Math.max(0,given-total):0,paid=given-collected,credit=total-paid;
       if(paid>total)return json(400,{message:`المدفوع (${paid/100}) أكتر من الإجمالي (${total/100}): سجّل اللي اتاخد بس`});
       if(credit>0&&!s.customer_id)return json(400,{message:`فاضل ${credit/100} ومفيش عميل: اختار العميل أو كمّل الدفع`});
       const c=s.customer_id&&db.custs.find(x=>x.id===s.customer_id);
@@ -117,6 +120,7 @@ function fakeBooks(){
       if(cp&&cp.amount>5)return json(400,{message:'رصيد الكوبون 5.00 بس'});
       db.sales.push(s);
       return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:total/100,paid:paid/100,on_credit:credit/100,coupon_left:cp?5-cp.amount:null,repeat:false,
+        collected:collected/100,collect_no:collected?'RC-'+db.sales.length:null,
         employee:p==='/rpc/post_sale_pin'?'موظف تجربة':undefined})}
     // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل
     if(p==='/rpc/sales_follow'){db.follow=body.p;return json(200,{from:body.p.from,to:body.p.to,n:1,rows:[{kind:'sale',id:91,no:'S-2031-000091',legacy_no:null,at:'2031-01-02T10:00:00+02:00',total:40,paid:15,on_credit:25}]})}
@@ -509,6 +513,24 @@ function fakeBooks(){
     assert.equal(await page.$('.sa-pop[data-name="ask"]'),null,'من غير سؤال');
     await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\./.test(k)).forEach(k=>localStorage.removeItem(k)));
 
+    // «دفع حساب عميل من فاتورة المبيعات» (طلبه 2026-12-15) زي فارما فلاي: «/» بسعر صفر بيتقبل، وR والعميل والمدفوع أكتر من الفاتورة
+    // بيتحفظ، والزيادة بتنزل من حسابه («المديونية الجديدة» قبل الحفظ، و«تحصيل من حسابه» بعده)
+    {const n0=db.sales.length,d0=drawerOpens.length;
+    await page.keyboard.press('NumpadDivide');await pop('uncoded');
+    await page.waitForFunction(()=>document.activeElement&&document.activeElement.matches('.sa-pop[data-name="uncoded"] [data-p]'));
+    await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();await nRows(1);await totalIs('0.00');
+    await page.keyboard.press('KeyR');await pop('credit');
+    await page.keyboard.type('7');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميل تجربة');
+    await page.fill('[data-paid]','60');
+    assert.equal(await page.textContent('[data-before]'),'95.00');assert.equal(await page.textContent('[data-after]'),'35.00');
+    await page.focus('[data-paid]');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await noPop();
+    await msgHas(/تحصيل من حسابه 60\.00 \(RC-/);
+    assert.equal(db.sales.length,n0+1);const s=db.sales[n0];
+    assert.deepEqual([s.customer_id,s.lines.map(l=>[l.item_id,l.price]),s.payments],[7,[[1,0]],[{method:'cash',amount:60}]]);
+    for(let i=0;i<30&&drawerOpens.length===d0;i++)await page.waitForTimeout(100);
+    assert.equal(drawerOpens.length,d0+1,'الفلوس داخلة: الدرج بيتفتح');}
+
     // «صنف له رقم متسلسل» (2026-12-11): البيع بيسأل عن الرقم، و«اختيار رقم متسلسل» فيه أرقام الكارت اللي لسه مااتباعتش، المباع مرفوض،
     // الرقم مايتكررش في الفاتورة، Esc = من غير رقم وN بتحطه، والأرقام بتتسجل بعد الحفظ (sale_serials) وبتطلع على الإيصال مع الضمان
     {const sp='.sa-pop[data-name="serial"]',picks=()=>page.$$eval(sp+' [data-snpick]',b=>b.map(x=>x.textContent));
@@ -615,10 +637,11 @@ function fakeBooks(){
     await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
     assert.equal(await page.evaluate(()=>document.getElementById('windows').classList.contains('ag-multi')),false);
     // «مبيعات جديدة» Alt+N و«مرتجعات» Alt+R (زي زراير فارما فلاي): فاتورة فاضية، وفاتورة فاضية مفتوحة بيروح لها بدل ما يفتح زيادة
-    assert.match(await page.textContent('.sa-btns'),/مبيعات جديدة\s*Alt\+N\s*مرتجعات\s*Alt\+R\s*استخدام الأدوية\s*Ctrl\+L/);
+    assert.match(await page.textContent('.sa-btns'),/^انهاء\s*خيارات\s*استخدام الأدوية\s*Ctrl\+L$/,'من غير «مبيعات جديدة» و«مرتجعات» (الاختصار Alt+N / Alt+R كفاية)');
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);await nRows(0);
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);
-    await page.click('[data-new="return"]');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
+    assert.equal(await page.$('.sa-btns [data-new]'),null,'زراير «مبيعات جديدة» و«مرتجعات» اتشالت من الفاتورة: الاختصار كفاية');
+    await page.keyboard.press('Alt+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
     await billIs(/مرتجع 1 من 1/);await nRows(0);
     await page.keyboard.press('Alt+KeyN');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مبيعات');
     await billIs(/فاتورة 2 من 2/);await nRows(0);

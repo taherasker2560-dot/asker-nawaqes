@@ -293,9 +293,8 @@
       '<p class="sa-msg" role="status"></p>' +
       '<div class="sa-hints">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div>' +
       '<div class="sa-under"><div class="sa-lead"><div class="sa-info"></div>' +
+          // «مبيعات جديدة» و«مرتجعات» اتشالوا من هنا (طلبه 2026-12-15: «فاتحلى زراير مبيعات و مرتجعات ليه … و احنا عندنا اختصار»): Alt+N / Alt+R
           '<div class="sa-btns"><button type="button" class="it-btn it-soft" data-end>انهاء</button><button type="button" class="it-btn it-soft" data-opts>خيارات</button>' +
-            '<button type="button" class="it-btn it-soft" data-new="sale">مبيعات جديدة <kbd dir="ltr">Alt+N</kbd></button>' +
-            '<button type="button" class="it-btn it-soft" data-new="return">مرتجعات <kbd dir="ltr">Alt+R</kbd></button>' +
             '<button type="button" class="it-btn it-soft" data-use>استخدام الأدوية <kbd dir="ltr">Ctrl+L</kbd></button></div></div>' +
         '<div class="sa-sum"><div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div></div></div>' +
@@ -1182,7 +1181,8 @@
     const ok = () => {
       const n = num(q.value), v = num(price.value);
       if (!isNum(q.value) || !Number.isInteger(n) || n < 1) { p.err('الكمية رقم صحيح'); focusSel(q); return; }
-      if (!isNum(price.value) || !(v > 0)) { p.err('اكتب السعر'); focusSel(price); return; }
+      // صفر مقبول: «دفع حساب عميل من فاتورة المبيعات» (طلبه 2026-12-15) = «/» بصفر ثم «مبيعات آجلة» والمبلغ في «المدفوع بواسطة العميل»
+      if (!isNum(price.value) || !(v >= 0)) { p.err('اكتب السعر'); focusSel(price); return; }
       close(p);
       const l = lineOf(misc);
       l.packs = n; l.price = v;
@@ -1848,7 +1848,7 @@
         if (paid.value.trim() && !isNum(paid.value)) { p.err('اكتب المدفوع أرقام بس'); focusSel(paid); return; }
         given = cents(num(paid.value));
         if (given < 0) { p.err('المدفوع مايبقاش بالسالب'); focusSel(paid); return; }
-        if (given > due) { p.err('المدفوع أكتر من الإجمالي: سجّل اللي اتاخد بس'); focusSel(paid); return; }
+        // المدفوع أكتر من الفاتورة = الزيادة بتنزل من حساب العميل (زي فارما فلاي؛ «المديونية الجديدة» بتبيّنها قبل الحفظ)
       }
       const sub = sno && (sno.value.trim() || sname.value.trim()) ? { no: ascii(sno.value).trim(), name: sname.value.trim() } : null;
       const go = () => {
@@ -3283,6 +3283,8 @@
     // المرتجع نفس صيغة «اتحفظ: مرتجع رقم …» بتاعة المرتجع من فاتورة
     const savedMsg = (k === 'return' ? (r && r.repeat ? 'المرتجع ده اتحفظ قبل كده: ' : 'اتحفظ: ') : (r && r.repeat ? 'الفاتورة دي اتحفظت قبل كده: ' : 'اتحفظت: ')) + what + ' · الإجمالي ' + n2(total) +
       (credit > 0 ? ' · آجل ' + n2(credit) : '') + (opt.pays || []).map((x) => ' · ' + x.name + ' ' + n2(x.amount)).join('') +
+      // «دفع حساب عميل»: اللي اتدفع زيادة عن الفاتورة اتسجل تحصيل من حسابه بسند
+      (cents(r && r.collected) > 0 ? ' · تحصيل من حسابه ' + n2(cents(r.collected)) + (r.collect_no ? ' (' + r.collect_no + ')' : '') : '') +
       (opt.change > 0 ? ' · الباقي للعميل ' + n2(opt.change) : '') + (r && r.coupon_left != null ? ' · رصيد الكوبون ' + n2(cents(r.coupon_left)) : '') +
       (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
