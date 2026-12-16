@@ -453,7 +453,7 @@ function fakeBooks(){
     assert.deepEqual(await page.evaluate(()=>[document.documentElement.classList.contains('ag-c-bright'),document.documentElement.classList.contains('ag-c-light')]),[true,false],'زاهي: كتابة غامقة عليه');
     const ink=await page.evaluate(()=>document.documentElement.style.getPropertyValue('--accent-ink'));
     assert.ok(await page.evaluate(c=>{const L=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=0.03928?x/12.92:((x+0.055)/1.055)**2.4);return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]};return 1.05/(L(c)+0.05)>=4.5},ink),'الكتابة باللون على الأبيض 4.5:1: '+ink);
-    assert.match(await page.evaluate(()=>getComputedStyle(document.querySelector('.ag-top')).color),/rgb\(18, 23, 28\)/,'الهيدر بكتابة غامقة');
+    assert.match(await page.evaluate(()=>getComputedStyle(document.querySelector('.ag-top')).color),/rgb\(20, 24, 29\)/,'الشريط اللي فوق رمادي وكتابته غامقة مع أي لون');
     await page.selectOption('[data-dev="color"]','crimson');await page.selectOption('[data-dev="touch"]','silver');
     assert.deepEqual(await html(),['royal','#7d1028','#aeb6bf']);
     assert.equal(await page.evaluate(()=>localStorage.getItem('agza.device.look')),null,'لسه ماتحفظش');
