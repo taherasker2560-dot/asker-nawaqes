@@ -177,7 +177,8 @@ function fakeBooks(){
     await page.click('#puOne');await focusIs('#puCode');
     assert.deepEqual(await under(),{base:'205.00',vat:'25.40',one:'-2.05',all:'228.35'});
     // Home على السطر الأول: الضريبة المحسوبة بتمشي مع الخصم (25% = 75 × 14% = 10.5)
-    await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');await page.keyboard.press('Enter');await step('tax');
+    // زي فارما فلاي: المؤشر على السطر الفاضي، سهم لفوق مرتين = السطر الأول
+    await page.keyboard.press('ArrowUp');await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');await page.keyboard.press('Enter');await step('tax');
     assert.equal(await page.inputValue('.sa-entry input[data-s="tax"]'),'11.2');await page.keyboard.press('Enter');await step('d1');
     await page.fill('.sa-entry input[data-s="d1"]','25');await page.dispatchEvent('.sa-entry input[data-s="d1"]','input');
     assert.equal(await page.inputValue('.sa-entry input[data-s="tax"]'),'10.5','الضريبة اتحسبت تاني مع الكتابة');
@@ -213,7 +214,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00إجمالى سعر الجمهور250.00نسبة الخصم الصافية12.40%');
     if(shots)await page.screenshot({path:path.join(shots,'agza-vat-view-1366.png')});
     // «تعديل الفاتورة»: الضريبة و«1% ضريبة» راجعين، والإجمالي الجاهز زي ما هو؛ شيل الـ1% = الإجمالي من غيرها
-    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(2);
+    await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(2);await focusIs('#puDoc');await page.focus('#puCode');
     assert.equal(await page.isChecked('#puOne'),true);
     r=await rows();assert.deepEqual(r.map(x=>x.tax),['10.500','3.000']);
     assert.deepEqual(await under(),{base:'195.00',vat:'24.00',one:'-1.95',all:'217.05'});
@@ -223,6 +224,7 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await pop('finish');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'219.00');
     await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
     await msgHas(/اتعدّلت: فاتورة مشتريات رقم T-200 · الإجمالي 219\.00 بدل 217\.05/);
+    await page.waitForSelector('.ag-lbl .lb-ask');await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});   // التعديل بيسأل عن اللواصق زي فارما فلاي
     const e=db.edits[0];assert.equal(e.purchase_id,1);assert.equal(e.one_pct,false);assert.equal(e.net_total,219);
     assert.deepEqual(e.lines.map(l=>[l.line_id,l.tax,l.vat_pct]),[[101,10.5,14],[102,3,0]]);
 
