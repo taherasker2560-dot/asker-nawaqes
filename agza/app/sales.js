@@ -206,13 +206,13 @@
       '</div></section>';
   }
   // «كبر حجم المبلغ فى فاتورة المبيعات قد ما تقدر» (طلبه 2026-12-14): على الكمبيوتر الرقم بياخد أكبر مقاس يدخل في لوح الإجمالي
-  // (العرض والطول)، فالرقم القصير بيبقى ضخم والطويل بيصغر لحد ما يدخل. «كاشير عصري» والموبايل زي ما هم (looks.css)
+  // (العرض والطول)، فالرقم القصير بيبقى ضخم والطويل بيصغر لحد ما يدخل. الموبايل زي ما هو (looks.css)
   const BIG = window.matchMedia ? window.matchMedia('(min-width: 900px) and (min-height: 560px)') : null;
   let fitAt = '';
   function fitTotal() {
     const live = ui && ui.win && ui.win(), box = live && live.querySelector('.sa-sum .sa-total'), s = box && box.querySelector('strong');
     if (!s) return;
-    const on = BIG && BIG.matches && !document.documentElement.classList.contains('ag-d-pos') && box.clientHeight > 0;
+    const on = BIG && BIG.matches && box.clientHeight > 0;
     if (!on) { s.style.removeProperty('--tot-fs'); fitAt = ''; return; }
     const key = s.textContent + '|' + box.clientWidth + 'x' + box.clientHeight + '|' + (box.querySelector('.sa-sub') || {}).textContent;
     if (key === fitAt) return;
@@ -229,7 +229,8 @@
     let lo = 30, hi = 140;
     if (!fits(lo)) return;
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fits(m)) lo = m; else hi = m; }
-    s.style.setProperty('--tot-fs', lo + 'px');
+    // «صغره شويه» (طلبه 2026-12-16): حوالي 72% من أكبر مقاس يدخل (كان حوالي 89 على 1366، بقى حوالي 64)
+    s.style.setProperty('--tot-fs', Math.max(30, Math.round(lo * 0.72)) + 'px');
   }
   window.addEventListener('resize', () => { fitAt = ''; fitTotal(); });
   // الخط «ريدكس» (2026-12-15) بيتحمّل بعد أول رسمة: المقاس يتحسب تاني بالخط الحقيقي

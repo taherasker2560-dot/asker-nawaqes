@@ -1,12 +1,9 @@
-/* أجزا: التصميمات الأربعة والألوان (طلبه 2026-12-13: «اعمل لي التصميمات الاربعه وتشكيله الوان محترمه كده، وتخليهم في الاعدادات ان
-   انا اقدر اغيرهم من الاعدادات»). ده بيلغي شكل 12-09 (الصفحة البيضا والإطار الأزرق الرفيع والموجة): الشكل دلوقتي من «اعدادات فلاى ←
-   خيارات التشغيل»: «تصميم البرنامج» (class على <html> من device.js) و«الوان النوافذ» (--accent) و«لمسة اللون» (--gold).
-     كلاسيك فخم (ag-d-classic، الأساس هنا): هيدر باللون وخط دهبي تحته، الشعار «أ» في مربع، القوايم كلام وتحت المفتوحة خط دهبي.
-     شريط جانبي (ag-d-side)              : القوايم عمود غامق على اليمين بأيقونات، والقايمة بتفتح جنبه.
-     كاشير عصري (ag-d-pos)               : هيدر أبيض والقوايم كبسولات، وفي البيع والمرتجع الإجمالي والزراير عمود غامق على الشمال.
-     شريط أوامر (ag-d-ribbon)            : زي أوفيس: تبويبات تحت شريط العنوان، وبنود التبويب ظاهرة على طول في شريط أبيض.
-   الحاجات اللي بتشغّل مش بتتغير في أي تصميم: أعمدة البيع واختصارات فارما فلاي، السطر المتعلّم بلون البرنامج والكتابة بيضا، كتابة الأصناف
-   سودا، والفواتير على قد الشاشة. الطباعة مالهاش دعوة بالتصميم. */
+/* أجزا: الشكل. تصميم واحد «ملكي» (طلبه 2026-12-16: «هنشيل كل الحاجات اللي هي الاشكال بتاعت البرنامج، هنخلي الملكي بس ونحسنه … شكله
+   … زي الدشمه كده مكلكع كده، تبسطه كده وتحنتفه وتقيفه»). ده بيلغي التصميمات الأربعة التانية (كلاسيك فخم، شريط جانبي، كاشير عصري،
+   شريط أوامر، طلبه 2026-12-13) والتشطيب التقيل بتاع «ملكي» (البرواز الدهب، التدرّجات، الشريطة المتعلّقة، اللوحة الغامقة).
+   فاضل من «اعدادات فلاى ← خيارات التشغيل»: «الوان النوافذ» (--accent) و«لمسة اللون» (--gold، لمسات صغيرة بس) و«وضوح الكتابة».
+   الحاجات اللي بتشغّل ماتغيّرتش: ترتيب فارما فلاي وأعمدة البيع واختصاراته، السطر المتعلّم بلون البرنامج والكتابة بيضا، كتابة الأصناف
+   سودا، والفواتير على قد الشاشة. الطباعة مالهاش دعوة بالشكل. */
 
 :root {
   --gold: #c5a253;
@@ -15,42 +12,15 @@
   --page: #f4f5f7; --card: #fff; --line: #e5e7eb; --ink: #14181d; --muted: #6b7480;
   --win-bg: color-mix(in srgb, var(--accent) 5%, #fff);
   --shadow: 0 1px 2px rgba(11, 15, 20, 0.06), 0 10px 28px rgba(11, 15, 20, 0.09);
-  /* الأيقونات (خط رفيع، بتتلوّن بلون الكلام) */
-  --ic-files: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
-  --ic-items: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 8l-9-5-9 5 9 5z'/%3E%3Cpath d='M3 8v8l9 5 9-5V8M12 13v8'/%3E%3C/svg%3E");
-  --ic-sales: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='20' r='1.4'/%3E%3Ccircle cx='18' cy='20' r='1.4'/%3E%3Cpath d='M2 3h3l2.4 12h12l2.1-8H6'/%3E%3C/svg%3E");
-  --ic-buy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6h11v10H2zM13 9h4l4 4v3h-8'/%3E%3Ccircle cx='6' cy='18' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E");
-  --ic-cash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='6' width='20' height='12' rx='2'/%3E%3Ccircle cx='12' cy='12' r='2.6'/%3E%3Cpath d='M6 12h.01M18 12h.01'/%3E%3C/svg%3E");
-  --ic-tools: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/%3E%3Ccircle cx='15' cy='6' r='2'/%3E%3Ccircle cx='9' cy='12' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E");
-  --ic-reports: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 20V11M11 20V5M17 20v-6M3 20h18'/%3E%3C/svg%3E");
-  --ic-help: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .9-1 1.6v.4M12 17h.01'/%3E%3C/svg%3E");
-  --ic-receipt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3'/%3E%3C/svg%3E");
-  --ic-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14L4 9l5-5'/%3E%3Cpath d='M4 9h11a5 5 0 0 1 0 10h-3'/%3E%3C/svg%3E");
-  --ic-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'/%3E%3C/svg%3E");
-  --ic-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
-  --ic-disk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7'/%3E%3C/svg%3E");
-  --ic-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10'/%3E%3C/svg%3E");
-  --ic: var(--ic-files);
+  /* رقم الإجمالي في فاتورة البيع والمرتجع: أحمر غامق زي فارما فلاي (طلبه 2026-12-16: «صغره شويه وخليه باللون الاحمر الغامق») */
+  --total-ink: #8e1b1b;
 }
 html.ag-contrast { --win-bg: color-mix(in srgb, var(--accent) 9%, #fff); --line: #9aa3ad; --muted: #3b434c; }
 
-/* ------------------------------------------------------------------ الأساس (كل التصميمات) */
+/* ------------------------------------------------------------------ الأساس */
 html, body { background: var(--page); }
 body { -webkit-font-smoothing: antialiased; }
-.ag-menu[data-menu="0"] { --ic: var(--ic-files); }
-.ag-menu[data-menu="1"] { --ic: var(--ic-items); }
-.ag-menu[data-menu="2"] { --ic: var(--ic-sales); }
-.ag-menu[data-menu="3"] { --ic: var(--ic-buy); }
-.ag-menu[data-menu="4"] { --ic: var(--ic-cash); }
-.ag-menu[data-menu="5"] { --ic: var(--ic-tools); }
-.ag-menu[data-menu="6"] { --ic: var(--ic-reports); }
-.ag-menu[data-menu="7"] { --ic: var(--ic-help); }
-.ag-item:is([data-kind="sales"], [data-kind="wholesale"], [data-kind="quotes"], [data-kind="wsquote"], [data-kind="purchases"]) { --ic: var(--ic-receipt); }
-.ag-item:is([data-kind="returns"], [data-kind="preturns"]) { --ic: var(--ic-back); }
-.ag-item:is([data-kind="settings"], [data-kind="admintools"], [data-kind="vat"]) { --ic: var(--ic-gear); }
-.ag-item:is([data-kind="users"], [data-kind="employees"], [data-kind="suppliers"], [data-kind="passwd"]) { --ic: var(--ic-user); }
-.ag-item:is([data-kind="backup"]) { --ic: var(--ic-disk); }
-.ag-item:is([data-kind="logout"], [data-kind="switch"]) { --ic: var(--ic-out); }
+
 
 /* الشعار */
 .ag-top::after { display: none; }
@@ -142,343 +112,175 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 .ag-tabs { background: transparent; }
 .ag-tab { border-radius: 10px; background: #fff; border-color: color-mix(in srgb, var(--accent) 35%, #fff); box-shadow: 0 1px 2px rgba(11, 15, 20, 0.06); }
 
-/* ------------------------------------------------------------------ شريط جانبي */
-@media (min-width: 900px) {
-  html.ag-d-side .ag-app { display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
-  html.ag-d-side .ag-top { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 0; align-self: start; height: 100vh; z-index: 6;
-    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0; border-bottom: 0;
-    background: linear-gradient(180deg, var(--deep), var(--deeper)); box-shadow: -2px 0 16px rgba(11, 15, 20, 0.16); }
-  html.ag-d-side #desk, html.ag-d-side .ag-status, html.ag-d-side .agza-sign { grid-column: 2; }
-  html.ag-d-side .ag-title { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 10px;
-    padding: 20px 18px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-  html.ag-d-side .ag-title > .ag-emb { grid-row: 1 / span 2; }
-  html.ag-d-side .ag-title > b, html.ag-d-side .ag-title > .ag-en { margin: 0; line-height: 1.2; }
-  html.ag-d-side .ag-title > .ag-en { margin-top: 0; justify-self: right; }
-  html.ag-d-side .ag-pharmacy { grid-column: 1 / -1; justify-self: start; margin: 12px 0 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.85); }
-  html.ag-d-side .ag-menubar { position: static; flex: none; flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 14px 10px; }
-  html.ag-d-side .ag-menu { position: static; }
-  html.ag-d-side .ag-menu-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-radius: 10px; text-align: right;
-    color: rgba(255, 255, 255, 0.74); }
-  html.ag-d-side .ag-menu-btn::before { content: ''; flex: none; width: 19px; height: 19px; background: currentColor;
-    -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
-  html.ag-d-side .ag-menu-btn::after { display: none; }
-  html.ag-d-side .ag-menu-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
-  html.ag-d-side .ag-menu.open > .ag-menu-btn { background: rgba(255, 255, 255, 0.11); color: #fff; box-shadow: inset -3px 0 0 var(--gold); }
-  html.ag-d-side .ag-menu.open > .ag-menu-btn::before { background: var(--gold); }
-  /* القايمة بتفتح جنب العمود (على شماله) من فوق، عشان «تقارير» الطويلة تبان كلها */
-  html.ag-d-side .ag-menu > .ag-drop { top: 12px; right: 100%; margin: 0 10px 0 0; border-top: 1px solid var(--line); border-right: 2px solid var(--gold); border-radius: 14px; }
-  html.ag-d-side .ag-desk { padding-top: 20px; }
-}
 
-/* ------------------------------------------------------------------ كاشير عصري */
-html.ag-d-pos .ag-top { background: #fff; color: var(--ink); border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 rgba(11, 15, 20, 0.03); padding-block: 8px; }
-html.ag-d-pos .ag-emb { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--gold); }
-html.ag-d-pos .ag-title > b { color: var(--ink); }
-html.ag-d-pos .ag-pharmacy { color: var(--muted); border-color: var(--line); }
-html.ag-d-pos .ag-menubar { gap: 4px; }
-html.ag-d-pos .ag-menu-btn { padding: 8px 15px; border-radius: 999px; color: var(--ink); }
-html.ag-d-pos .ag-menu-btn::after { display: none; }
-html.ag-d-pos .ag-menu-btn:hover, html.ag-d-pos .ag-menu.open > .ag-menu-btn { background: color-mix(in srgb, var(--accent) 10%, #fff); color: var(--accent-ink); }
-html.ag-d-pos .ag-drop { margin-top: 8px; border-top: 1px solid var(--line); border-radius: 14px; }
-@media (min-width: 1100px) and (min-height: 560px) {
-  html.ag-d-pos .ag-win:is([data-kind="sales"], [data-kind="returns"]) { max-width: 1480px; }
-  /* البيع والمرتجع: الجدول على اليمين، والإجمالي والعميل والزراير عمود غامق على الشمال */
-  html.ag-d-pos .ag-win:is([data-kind="sales"], [data-kind="returns"]) > .ag-win-body > .sa.sa-pos {
-    display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr) auto auto auto; column-gap: 16px; row-gap: 0;
-    grid-template-areas: "head under" "grid under" "msg under" "hints under" "keys keys"; }
-  html.ag-d-pos .sa.sa-pos > .sa-head { grid-area: head; }
-  html.ag-d-pos .sa.sa-pos > .sa-grid { grid-area: grid; min-height: 0; }
-  html.ag-d-pos .sa.sa-pos > .sa-msg { grid-area: msg; }
-  html.ag-d-pos .sa.sa-pos > .sa-hints { grid-area: hints; }
-  html.ag-d-pos .sa.sa-pos > .sa-keys { grid-area: keys; }
-  html.ag-d-pos .sa.sa-pos > .sa-pops { grid-column: 1 / -1; }
-  html.ag-d-pos .sa.sa-pos > .sa-under { grid-area: under; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 16px; direction: rtl; min-height: 0; overflow: auto;
-    border-radius: 16px; background: linear-gradient(180deg, var(--deep), var(--deeper)); color: #fff; box-shadow: var(--shadow); }
-  html.ag-d-pos .sa.sa-pos .sa-lead { display: contents; }
-  html.ag-d-pos .sa.sa-pos .sa-info { order: 1; flex: 1 1 auto; min-height: 64px; overflow: auto; border: 0; border-radius: 12px; background: #fff; color: var(--ink); }
-  html.ag-d-pos .sa.sa-pos .sa-sum { order: 2; flex: none; gap: 10px; }
-  html.ag-d-pos .sa.sa-pos .sa-vat { color: rgba(255, 255, 255, 0.75); justify-content: space-between; direction: rtl; }
-  html.ag-d-pos .sa.sa-pos .sa-vat output { direction: ltr; }
-  html.ag-d-pos .sa.sa-pos .sa-total { flex: none; align-items: stretch; padding: 14px 4px 4px; border: 0; border-top: 1px solid var(--gold); border-radius: 0; background: none; box-shadow: none; }
-  html.ag-d-pos .sa.sa-pos .sa-total small { color: rgba(255, 255, 255, 0.72); }
-  html.ag-d-pos .sa.sa-pos .sa-total strong { color: #fff; font-size: 44px; line-height: 1.1; text-align: left; }
-  html.ag-d-pos .sa.sa-pos .sa-total .sa-sub { color: rgba(255, 255, 255, 0.7); }
-  html.ag-d-pos .sa.sa-pos .sa-btns { order: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; direction: rtl; }
-  html.ag-d-pos .sa.sa-pos .sa-btns .it-btn { min-width: 0; padding: 9px 8px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.08); color: #fff; }
-  html.ag-d-pos .sa.sa-pos .sa-btns .it-btn:hover { background: rgba(255, 255, 255, 0.16); }
-  html.ag-d-pos .sa.sa-pos .sa-btns kbd { color: rgba(255, 255, 255, 0.7); }
-  html.ag-d-pos .sa.sa-pos .sa-keys [data-key="C"] { background: var(--gold); border-color: var(--gold); color: #1b1404; font-weight: 700; }
-  html.ag-d-pos .sa.sa-pos .sa-keys [data-key="C"] kbd { border-color: rgba(0, 0, 0, 0.25); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25); }
-}
-
-/* ------------------------------------------------------------------ شريط أوامر (زي أوفيس) */
-html.ag-d-ribbon .ag-top { display: block; padding: 0 0 86px; position: relative; border-bottom: 0; box-shadow: none; }
-html.ag-d-ribbon .ag-title { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 7px 18px 3px; font-size: 14px; }
-html.ag-d-ribbon .ag-title > * { margin: 0; }
-html.ag-d-ribbon .ag-emb { width: 26px; height: 26px; font-size: 15px; border-radius: 7px; }
-html.ag-d-ribbon .ag-title > b { font-size: 16px; }
-html.ag-d-ribbon .ag-pharmacy { position: absolute; left: 18px; top: 7px; padding: 1px 10px; }
-html.ag-d-ribbon .ag-menubar { position: static; display: flex; flex-wrap: nowrap; gap: 2px; padding: 4px 14px 0; overflow: visible; }
-html.ag-d-ribbon .ag-menu { position: static; }
-html.ag-d-ribbon .ag-menu-btn { padding: 6px 16px 7px; border-radius: 9px 9px 0 0; color: rgba(255, 255, 255, 0.88); }
-html.ag-d-ribbon .ag-menu-btn::after { display: none; }
-html.ag-d-ribbon .ag-menu-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
-/* التبويب اللي ظاهر شريطه: أبيض بخط دهبي فوق */
-html.ag-d-ribbon .ag-menubar:not(:has(.ag-menu.open)) .ag-menu.rb-on > .ag-menu-btn,
-html.ag-d-ribbon .ag-menu.open > .ag-menu-btn { background: #fff; color: var(--accent-ink); box-shadow: inset 0 2px 0 var(--gold); }
-/* الشريط: بنود التبويب ظاهرة على طول، 3 في كل عمود، والفاصل خط طولي */
-html.ag-d-ribbon .ag-menu > .ag-drop { position: absolute; top: auto; bottom: 0; right: 0; left: 0; min-width: 0; height: 86px; margin: 0; padding: 6px 14px;
-  display: none; grid-auto-flow: column; grid-template-rows: repeat(3, 1fr); grid-auto-columns: max-content; gap: 0 4px; align-items: center;
-  background: #fff; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: 0 2px 6px rgba(11, 15, 20, 0.05); color: var(--ink); }
-html.ag-d-ribbon .ag-menubar:not(:has(.ag-menu.open)) .ag-menu.rb-on > .ag-drop, html.ag-d-ribbon .ag-menu.open > .ag-drop { display: grid; }
-html.ag-d-ribbon .ag-menu > .ag-drop > .ag-item, html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sub > .ag-item { justify-content: flex-start; gap: 8px; padding: 2px 10px; font-size: 13.5px; }
-html.ag-d-ribbon .ag-menu > .ag-drop > .ag-item::before, html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sub > .ag-item::before { content: ''; flex: none; width: 16px; height: 16px;
-  background: var(--accent); -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
-html.ag-d-ribbon .ag-menu > .ag-drop .ag-item kbd { margin-inline-start: 6px; font-size: 10.5px; }
-html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sep { grid-row: 1 / -1; width: 1px; height: auto; align-self: stretch; margin: 4px 8px; }
-html.ag-d-ribbon .ag-sub { position: relative; }
-html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sub > .ag-drop-sub { top: 100%; right: 0; margin: 2px 0 0; border-top: 2px solid var(--gold); z-index: 3; }
-html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sub > .ag-has-sub i { transform: rotate(-90deg); }
-/* شريط الحالة غامق زي برامج أوفيس */
-html.ag-d-ribbon .ag-status { background: var(--deep); color: rgba(255, 255, 255, 0.8); border-top: 0; }
-html.ag-d-ribbon .ag-status .ag-system { color: #fff; }
-html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); color: var(--gold); }
-@media (max-width: 899px) {
-  html.ag-d-ribbon .ag-top { padding-bottom: 0; }
-  html.ag-d-ribbon .ag-menubar { flex-wrap: wrap; }
-  html.ag-d-ribbon .ag-menubar:not(:has(.ag-menu.open)) .ag-menu.rb-on > .ag-drop { display: none; }
-  html.ag-d-ribbon .ag-menu > .ag-drop { bottom: auto; height: auto; display: none; grid-auto-flow: row; grid-template-rows: none; grid-auto-columns: auto;
-    border: 1px solid var(--line); border-radius: 0 0 14px 14px; }
-  html.ag-d-ribbon .ag-menu.open > .ag-drop { display: grid; }
-  html.ag-d-ribbon .ag-menu > .ag-drop > .ag-sep { grid-row: auto; width: auto; height: 1px; }
-}
-@media (min-width: 701px) and (max-width: 899px) {
-  html.ag-d-ribbon .ag-menu { position: relative; }
-  html.ag-d-ribbon .ag-menu > .ag-drop { position: absolute; top: 100%; right: 0; left: auto; min-width: 270px; }
-}
-@media (max-width: 700px) {
-  html.ag-d-ribbon .ag-menubar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  html.ag-d-ribbon .ag-menu > .ag-drop { position: fixed; top: 96px; right: 8px; left: 8px; min-width: 0; max-height: calc(100vh - 120px); overflow-y: auto; }
-}
-
-/* ------------------------------------------------------------------ ملكي (ag-d-royal)
-   طلبه 2026-12-13: «تصميم الشاشات مش عاجبنى فارما فلاى احسن من كل تصميماتنا»، وبعد ما شاف نسخة زي فارما فلاي بالظبط: «مفيش حاجه افخم».
-   ترتيب فارما فلاي نفسه (شباك ببرواز وعنوانه شريطة، جدول بخطوط في كل اتجاه، زراير كبيرة، إجمالي كبير، والشعار والساعة والمفاتيح جنب
-   البيع)، بس بتشطيب فخم: لون البرنامج غامق، ودهب معدني (من «لمسة اللون»: الفضي بيبقى فضة)، وشاشة سودا للإجمالي بأرقام دهبي،
-   وخط عربي «مجلة» للعناوين (موجود في ويندوز، من غير إنترنت). */
+/* ------------------------------------------------------------------ ملكي (ag-d-royal)، مبسّط 2026-12-16
+   ترتيب فارما فلاي نفسه (شباك عنوانه تبويب صغير فوق، جدول بخطوط في كل اتجاه، زراير كبيرة، إجمالي كبير، والشعار والساعة والمفاتيح جنب
+   البيع) بشكل هادي: أبيض، خطوط رفيعة، اللون في الهيدر وراس الجداول والزرار الأساسي والسطر المتعلّم بس، من غير تدرّجات ولا برواز دهب ولا
+   ضل تقيل. الدهب («لمسة اللون») لمسات صغيرة: «AGZA» في الهيدر، حلقة الشعار، أول السطر المتعلّم، و«نسخة تجربة». */
 @media screen {
   html.ag-d-royal {
-    --page: #f3efe7; --win-bg: #fdfbf7; --line: #d8cfbd; --ink: #16130d;
-    --metal: linear-gradient(135deg, color-mix(in srgb, var(--gold) 62%, #000) 0%, color-mix(in srgb, var(--gold) 45%, #fff) 28%, var(--gold) 52%,
-      color-mix(in srgb, var(--gold) 55%, #fff) 74%, color-mix(in srgb, var(--gold) 66%, #000) 100%);
-    --metal-v: linear-gradient(180deg, color-mix(in srgb, var(--gold) 40%, #fff) 0%, var(--gold) 55%, color-mix(in srgb, var(--gold) 78%, #000) 100%);
+    --page: #f3f5f7; --win-bg: #fff; --line: #dfe4e9; --ink: #14181d; --muted: #66707b; --card: #fff;
     --gold-ink: color-mix(in srgb, var(--gold) 55%, #000);
-    --royal: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff) 0%, var(--accent) 38%, var(--deep) 100%);
-    --cell: #e2dacb; --row2: #faf7f1; --empty: #f1ece2;
-    --title-font: var(--ui-font);   /* كان «مجلة» Sakkal Majalla؛ من 2026-12-15 خط البرنامج «ريدكس» في العناوين كمان، ومقاساتها اتصغرت ~25% عشان «ريدكس» أكبر في عينه */
+    --cell: #e3e7eb; --row2: #f7f9fa; --empty: #f7f8f9;
+    --tint: color-mix(in srgb, var(--accent) 8%, #fff);
+    --tint-line: color-mix(in srgb, var(--accent) 45%, #fff);
+    --soft-shadow: 0 2px 10px rgba(16, 24, 32, 0.06);
+    --pop-shadow: 0 12px 32px rgba(16, 24, 32, 0.16);
+    --title-font: var(--ui-font);
+    /* الألوان الفاتحة اللي الشاشات كلها مبنية منها (التبويبات والملاحظات والخانات): لمسة من لون البرنامج على الأبيض */
+    --accent-soft: color-mix(in srgb, var(--accent) 8%, #fff);
+    --accent-hover: color-mix(in srgb, var(--accent) 13%, #fff);
+    --accent-faint: color-mix(in srgb, var(--accent) 4%, #fff);
   }
-  html.ag-d-royal, html.ag-d-royal body {
-    background: radial-gradient(1100px 620px at 88% -8%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
-      radial-gradient(900px 520px at 0% 105%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 60%), var(--page);
-    background-attachment: fixed; }
-  html.ag-d-royal body { color: var(--ink); }   /* نفس مقاس الخط بتاع باقي التصميمات: الجداول بتفضل على قد الشاشة من غير سحب */
+  html.ag-d-royal, html.ag-d-royal body { background: var(--page); }
+  html.ag-d-royal body { color: var(--ink); }
 
-  /* الهيدر: اللون غامق بلمعة، وخط دهب معدني تحته، والشعار «أ» في حلقة دهب */
-  html.ag-d-royal .ag-top { padding: 0 18px; background: var(--royal); color: #fff; border-bottom: 0; box-shadow: 0 3px 14px rgba(10, 8, 2, 0.28); position: relative; }
-  html.ag-d-royal .ag-top::after { content: ''; display: block; position: absolute; right: 0; left: 0; bottom: -3px; height: 3px; background: var(--metal); }
-  html.ag-d-royal .ag-emb { width: 34px; height: 34px; border: 2px solid transparent; border-radius: 50%; color: var(--gold); font-size: 19px;
-    background: linear-gradient(var(--deep), var(--deep)) padding-box, var(--metal) border-box; }
+  /* الهيدر: لون البرنامج سادة، والقايمة المفتوحة تحتها خط أبيض */
+  html.ag-d-royal .ag-top { padding: 0 18px; background: var(--accent); color: #fff; border-bottom: 0; box-shadow: none; }
+  html.ag-d-royal .ag-emb { width: 34px; height: 34px; border-radius: 50%; color: #fff; font-size: 19px; background: transparent; }
   html.ag-d-royal .ag-title > b { font: 700 22px/1 var(--title-font); color: #fff; }
-  html.ag-d-royal .ag-title > .ag-en { color: var(--gold); }
-  html.ag-d-royal .ag-pharmacy { color: #fff; border-color: color-mix(in srgb, var(--gold) 70%, transparent); background: rgba(0, 0, 0, 0.12); }
-  html.ag-d-royal .ag-menu-btn { color: rgba(255, 255, 255, 0.9); font-weight: 600; }
-  html.ag-d-royal .ag-menu-btn::after { background: var(--metal); height: 3px; }
-  html.ag-d-royal .ag-drop { border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 0 0 12px 12px; background: var(--win-bg);
-    box-shadow: 0 18px 40px rgba(20, 14, 2, 0.22); }
+  html.ag-d-royal .ag-pharmacy { color: #fff; border-color: rgba(255, 255, 255, 0.55); background: transparent; }
+  html.ag-d-royal .ag-menu-btn { color: rgba(255, 255, 255, 0.92); font-weight: 600; }
+  html.ag-d-royal .ag-menu-btn::after { background: #fff; height: 2px; }
+  html.ag-d-royal .ag-drop { border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 0 0 10px 10px; background: #fff; box-shadow: var(--pop-shadow); }
   /* البنود أضيق شوية: «تقارير» كلها لازم تبان على شاشة 1366×768 */
   html.ag-d-royal .ag-drop .ag-item { padding-block: 6px; font-size: 14.5px; }
   html.ag-d-royal .ag-item:hover, html.ag-d-royal .ag-item:focus { background: var(--accent); color: #fff; }
-  html.ag-d-royal .ag-item:hover :is(kbd, i), html.ag-d-royal .ag-item:focus :is(kbd, i) { color: var(--gold); }
+  html.ag-d-royal .ag-item:hover :is(kbd, i), html.ag-d-royal .ag-item:focus :is(kbd, i) { color: rgba(255, 255, 255, 0.85); }
 
-  /* اللوحة اللي على اليمين (الرئيسية وجنب البيع): كارت غامق ببرواز دهب، الاسم بخط مجلة دهبي، والساعة كبيرة */
-  html.ag-d-royal .ag-side { width: 320px; padding: 22px 18px 16px; border: 2px solid transparent; border-radius: 18px; color: #fff;
-    background: linear-gradient(180deg, var(--deep), var(--deeper)) padding-box, var(--metal) border-box; box-shadow: 0 18px 44px rgba(10, 8, 2, 0.3); }
-  html.ag-d-royal .ag-side::before { content: 'أجزا'; display: block; font: 700 64px/1.05 var(--title-font); color: transparent; background: var(--metal-v);
-    -webkit-background-clip: text; background-clip: text; text-shadow: none; }
-  html.ag-d-royal .ag-clock::before { content: 'AGZA  ·  PHARMACY SYSTEM'; display: block; margin: 4px 0 16px; color: rgba(255, 255, 255, 0.7); font-size: 11px;
+  /* اللوحة اللي على اليمين (الرئيسية وجنب البيع): من غير صندوق، زي فارما فلاي: الاسم والساعة بلون البرنامج والمفاتيح كلام */
+  html.ag-d-royal .ag-side { width: 320px; padding: 18px 16px 14px; border: 0; border-radius: 0; color: var(--ink); background: transparent; box-shadow: none; }
+  html.ag-d-royal .ag-side::before { content: 'أجزا'; display: block; font: 700 48px/1.25 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-clock::before { content: 'AGZA  ·  PHARMACY SYSTEM'; display: block; margin: 2px 0 12px; color: var(--muted); font-size: 11px;
     font-weight: 600; letter-spacing: 3px; }
-  html.ag-d-royal .ag-clock { color: #fff; }
-  html.ag-d-royal .ag-clock b { font-size: 64px; font-weight: 300; letter-spacing: 1px; }
-  html.ag-d-royal .ag-clock sup { color: var(--gold); font-weight: 700; }
-  html.ag-d-royal .ag-date { color: rgba(255, 255, 255, 0.78); }
-  html.ag-d-royal .ag-side h3 { margin-top: 14px; padding-top: 14px; border-top: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); color: var(--gold); font-size: 15px; }
+  html.ag-d-royal .ag-clock { color: var(--accent-ink); }
+  html.ag-d-royal .ag-clock b { font-size: 56px; font-weight: 300; letter-spacing: 1px; }
+  html.ag-d-royal .ag-clock sup { color: var(--accent-ink); font-weight: 700; }
+  html.ag-d-royal .ag-date { color: var(--muted); }
+  html.ag-d-royal .ag-side h3 { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--accent-ink); font-size: 15px; }
   html.ag-d-royal .ag-side h3::before { display: none; }
-  html.ag-d-royal .ag-keys button { padding: 5px 6px; border-radius: 8px; color: rgba(255, 255, 255, 0.92); }
-  html.ag-d-royal .ag-keys button span { color: var(--gold); font-size: 12px; }
-  html.ag-d-royal .ag-keys button:hover, html.ag-d-royal .ag-keys button:focus-visible { background: rgba(255, 255, 255, 0.09); color: #fff; }
-  html.ag-d-royal .ag-side :is(.ag-tip, .ag-stbk) { color: rgba(255, 255, 255, 0.75); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
-  html.ag-d-royal .ag-side .ag-tip b { color: var(--gold); }
-  html.ag-d-royal .ag-welcome h2 { font: 700 34px/1.2 var(--title-font); color: var(--accent-ink); }
-  html.ag-d-royal .ag-welcome h2::after { background: var(--metal); height: 3px; width: 80px; }
-  html.ag-d-royal .ag-facts > div { background: var(--win-bg); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 14px;
-    box-shadow: 0 10px 26px rgba(20, 14, 2, 0.1); }
-  html.ag-d-royal .ag-userbox { padding: 8px 14px; background: var(--win-bg); border: 1px solid var(--line); border-radius: 12px; }
-  html.ag-d-royal .ag-status { background: var(--win-bg); border-top: 1px solid var(--line); }
-  html.ag-d-royal .ag-tag { background: var(--metal); color: #1d1404; }
-  html.ag-d-royal .ag-tab { border-radius: 10px; border-color: var(--gold); background: var(--win-bg); }
+  html.ag-d-royal .ag-keys button { padding: 5px 6px; border-radius: 8px; color: var(--ink); }
+  html.ag-d-royal .ag-keys button span { color: var(--muted); font-size: 12px; }
+  html.ag-d-royal .ag-keys button:hover, html.ag-d-royal .ag-keys button:focus-visible { background: var(--tint); color: var(--accent-ink); }
+  html.ag-d-royal .ag-side :is(.ag-tip, .ag-stbk) { color: var(--muted); border-color: var(--line); }
+  html.ag-d-royal .ag-side .ag-tip b { color: var(--accent-ink); }
+  html.ag-d-royal .ag-welcome h2 { font: 700 30px/1.2 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-facts > div { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--soft-shadow); }
+  html.ag-d-royal .ag-userbox { padding: 8px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  html.ag-d-royal .ag-status { background: #fff; border-top: 1px solid var(--line); }
+  html.ag-d-royal .ag-tag { background: color-mix(in srgb, var(--gold) 18%, #fff); color: var(--gold-ink); }
+  html.ag-d-royal .ag-tab { border-radius: 10px; border-color: var(--line); background: #fff; box-shadow: none; }
 
-  /* الشباك: أبيض عاجي ببرواز دهب معدني، والعنوان شريطة باللون الغامق بكتابة دهبي متعلّقة من فوق */
-  html.ag-d-royal :is(.ag-win, .sa-g) { border: 3px solid transparent; border-radius: 14px;
-    background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box; box-shadow: 0 22px 50px rgba(20, 14, 2, 0.22); }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar { position: relative; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 40px;
+  /* الشباك: أبيض بخط رفيع، والعنوان تبويب صغير فاتح فوق (زي عنوان فارما فلاي من غير لمعة) */
+  html.ag-d-royal :is(.ag-win, .sa-g) { border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: var(--soft-shadow); }
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar { position: relative; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 36px;
     padding: 0 12px 2px; background: transparent; border-bottom: 0; }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 26%; padding: 5px 38px 7px; border: 2px solid transparent; border-top: 0;
-    border-radius: 0 0 16px 16px; background: var(--royal) padding-box, var(--metal) border-box; color: var(--gold); font: 700 19px/1.15 var(--title-font); white-space: nowrap;
-    min-width: 0; overflow: hidden; text-overflow: ellipsis;   /* العنوان الطويل يتقص بـ«…» ومايزقّش زرار القفل برّه الشباك (2026-12-15) */
-    box-shadow: 0 6px 14px rgba(10, 8, 2, 0.3); }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { flex: none; margin-top: 8px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
-    background: #fff; color: var(--gold-ink); font-size: 15px; line-height: 1; }
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 26%; padding: 4px 28px 5px; border: 1px solid var(--line); border-top: 0;
+    border-radius: 0 0 10px 10px; background: var(--tint); color: var(--accent-ink); font: 700 17px/1.2 var(--title-font); white-space: nowrap;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;   /* العنوان الطويل يتقص بـ«…» ومايزقّش زرار القفل برّه الشباك (2026-12-15) */ }
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { flex: none; margin-top: 7px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+    background: #fff; color: var(--muted); font-size: 15px; line-height: 1; }
   html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close:hover { background: #a32020; border-color: #a32020; color: #fff; }
-  /* «مبيعات» كبيرة بس على قد سطرها: جدول الأصناف لازم يفضل أكتر من نص الشباك زي فارما فلاي */
-  html.ag-d-royal .ag-win .sa .sa-h { font: 700 31px/1.05 var(--title-font); color: var(--accent-ink); }
+  /* «مبيعات» على قد سطرها: جدول الأصناف لازم يفضل أكتر من نص الشباك زي فارما فلاي */
+  html.ag-d-royal .ag-win .sa .sa-h { font: 700 26px/1.05 var(--title-font); color: var(--accent-ink); }
   html.ag-d-royal .ag-win .sa:not(.pu-editing) .sa-title { display: none; }   /* «تعديل فاتورة مشتريات رقم …» يفضل ظاهر */
-  html.ag-d-royal .ag-win .sa .sa-bill { color: var(--gold-ink); }
+  html.ag-d-royal .ag-win .sa .sa-bill { color: var(--muted); }
 
-  /* الجدول: راس باللون الغامق وخط دهب تحته، خلايا بيضا بخطوط دافية في كل اتجاه، وسطر عاجي بين سطر وسطر */
-  html.ag-d-royal :is(.ag-win, .sa-g) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border: 1px solid var(--cell); border-radius: 10px; background: var(--empty);
-    box-shadow: inset 0 1px 3px rgba(20, 14, 2, 0.06); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--royal); color: #fff; font-weight: 600; border-color: transparent; box-shadow: inset 0 -3px 0 var(--gold); }
+  /* الجدول: راس بلون البرنامج سادة، خلايا بيضا بخطوط رمادي فاتح في كل اتجاه، وسطر فاتح بين سطر وسطر */
+  html.ag-d-royal :is(.ag-win, .sa-g) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border: 1px solid var(--line); border-radius: 8px; background: var(--empty); box-shadow: none; }
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--accent); color: #fff; font-weight: 600; border-color: transparent; box-shadow: none; }
   html.ag-d-royal :is(.sa-list, .it-grid) td { background: #fff; border-color: var(--cell); }
   /* جدول البيع: خطوط في كل اتجاه زي فارما فلاي */
-  html.ag-d-royal .sa-grid th { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.16); }
-  html.ag-d-royal .sa-grid td { background: #fff; border: 1px solid var(--cell); }
-  /* الخط الكبير لجدول البيع والمرتجع والمشتريات بس زي فارما فلاي؛ باقي الجداول بمقاسها عشان تفضل على قد الشاشة من غير سحب */
-  html.ag-d-royal .sa-grid th { padding: 10px 8px; font-size: 15px; }
-  html.ag-d-royal .sa-grid td { font-size: 15.5px; }
+  html.ag-d-royal .sa-grid th { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.18); padding: 10px 8px; font-size: 15px; }
+  html.ag-d-royal .sa-grid td { background: #fff; border: 1px solid var(--cell); font-size: 15.5px; }
   html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
   html.ag-d-royal .sa-grid tbody tr:last-child td { border-bottom: 1px solid var(--cell); }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:hover:not(.on, .sel) td { background: color-mix(in srgb, var(--accent) 8%, #fff); }
-  html.ag-d-royal #saCode, html.ag-d-royal .sa-entry input[type="text"] { border: 1.5px solid var(--gold); border-radius: 8px;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); background: #fff; }
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:hover:not(.on, .sel) td { background: var(--tint); }
+  html.ag-d-royal #saCode, html.ag-d-royal .sa-entry input[type="text"] { border: 1px solid var(--tint-line); border-radius: 8px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent); background: #fff; }
 
-  /* سطر + − * / : شريط عاجي بين خطين دهب */
-  html.ag-d-royal .sa-hints { padding: 3px 10px; background: var(--row2); border: 0; border-block: 1px solid color-mix(in srgb, var(--gold) 55%, #fff); border-radius: 0; }
+  /* سطر + − * / وسطر الاختصارات تحت: كلام عادي، والمفتاح مربع رمادي فاتح */
+  html.ag-d-royal .sa-hints { padding: 3px 10px; background: transparent; border: 0; border-block: 1px solid var(--line); border-radius: 0; }
   html.ag-d-royal .sa-hints button { padding: 2px 6px; border: 0; background: transparent; color: var(--ink); }
-  html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 7px; border: 1px solid color-mix(in srgb, var(--gold) 70%, #000); border-radius: 6px;
-    background: var(--metal-v); color: #1d1404; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); font-weight: 700; }
-  /* سطر الاختصارات تحت: كلام باللون الغامق ومفتاح دهب */
-  html.ag-d-royal .sa-keys button { padding: 3px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent-ink); font-weight: 600; }
-  html.ag-d-royal .sa-keys button:hover { background: color-mix(in srgb, var(--gold) 16%, #fff); }
-  html.ag-d-royal .sa-info { background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: inset 0 1px 3px rgba(20, 14, 2, 0.05); }
+  html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: #f3f5f7; color: var(--muted);
+    box-shadow: none; font-weight: 600; }
+  html.ag-d-royal .sa-keys button { padding: 3px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-weight: 500; }
+  html.ag-d-royal .sa-keys button:hover { background: var(--tint); color: var(--accent-ink); }
+  html.ag-d-royal .sa-info { background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: none; }
 
-  /* الزراير: دهب معدني كبير، و«انهاء» باللون الغامق ببرواز دهب */
-  html.ag-d-royal .it-btn { padding: 9px 18px; border: 1px solid color-mix(in srgb, var(--gold) 60%, #000); border-radius: 12px; color: #1d1404; font-weight: 700;
-    background: var(--metal-v); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 8px rgba(20, 14, 2, 0.18); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); }
-  html.ag-d-royal .it-btn:hover { filter: brightness(1.06); }
-  html.ag-d-royal .it-btn kbd { color: #3a2a06; }
-  html.ag-d-royal .sa-btns .it-btn { min-width: 132px; padding-block: 14px; font-size: 16px; }
-  html.ag-d-royal .sa-btns [data-end] { border: 2px solid transparent; background: var(--royal) padding-box, var(--metal) border-box; color: #fff; text-shadow: none; }
+  /* الزراير: هادية (لمسة من اللون + خط بلونه)، و«انهاء» بس بلون البرنامج سادة */
+  html.ag-d-royal .it-btn { padding: 9px 18px; border: 1px solid var(--tint-line); border-radius: 10px; color: var(--accent-ink); font-weight: 600;
+    background: var(--tint); box-shadow: none; text-shadow: none; }
+  html.ag-d-royal .it-btn:hover { background: color-mix(in srgb, var(--accent) 14%, #fff); filter: none; }
+  html.ag-d-royal .it-btn kbd { color: var(--muted); }
+  html.ag-d-royal .sa-btns .it-btn { min-width: 132px; padding-block: 11px; font-size: 16px; }
+  html.ag-d-royal .sa-btns [data-end] { border-color: var(--accent); background: var(--accent); color: #fff; }
+  html.ag-d-royal .sa-btns [data-end]:hover { background: var(--deep); border-color: var(--deep); }
+  html.ag-d-royal .sa-btns [data-end] kbd { color: rgba(255, 255, 255, 0.8); }
 
-  /* الإجمالي: كان شاشة سودا بأرقام دهبي، وطلبه 2026-12-14: «اللون بتاع الحساب الاسود ده خلفيه القيمه مش عاطفى خالص». دلوقتي لوح فاتح
-     دافي (أبيض لحد لمسة من لون البرنامج) ببرواز الدهب نفسه، والأرقام الكبيرة بلون البرنامج الغامق */
-  html.ag-d-royal .sa-total { padding: 10px 14px 12px; border: 2px solid transparent; border-radius: 14px; box-shadow: 0 6px 18px rgba(10, 8, 2, 0.12), inset 0 1px 0 #fff;
-    background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--accent) 9%, #fffdf8) 100%) padding-box, var(--metal) border-box; }
-  html.ag-d-royal .sa-total small { color: var(--gold-ink); letter-spacing: 0.5px; font-weight: 700; }
-  html.ag-d-royal .sa-total strong, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-total strong { display: block; width: 100%; color: var(--accent-ink);
-    font: 700 58px/1.05 var(--ui-font); text-align: left; letter-spacing: 2px; text-shadow: none; }
+  /* الإجمالي: لوح أبيض بخط رفيع، والرقم أحمر غامق (طلبه 2026-12-16، زي فارما فلاي). ده بيلغي الرقم بلون البرنامج (12-14) */
+  html.ag-d-royal .sa-total { padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: none; }
+  html.ag-d-royal .sa-total small { color: var(--muted); letter-spacing: 0.3px; font-weight: 600; }
+  html.ag-d-royal .sa-total strong, html.ag-d-royal .ag-win .sa.pu .sa-total strong { display: block; width: 100%; color: var(--accent-ink);
+    font: 700 46px/1.05 var(--ui-font); text-align: left; letter-spacing: 1px; text-shadow: none; }
+  html.ag-d-royal :is(.ag-win .sa.sa-pos, .sa-g) .sa-total strong { color: var(--total-ink); }
   html.ag-d-royal .sa-g .sa-total strong { font-size: 30px; }
   html.ag-d-royal .sa-total .sa-sub { color: var(--muted); }
   html.ag-d-royal .sa-vat output { border-color: var(--line); border-radius: 8px; }
-}
-/* «ملكي» في كل الشاشات (طلبه: «عاوزة استايل عام فى كل شاشات البرنامج»): مش البيع بس. الحاجات العامة اللي كل الشاشات مبنية منها:
-   الألوان الفاتحة (التبويبات والملاحظات والخانات) عاجي بلمسة دهب بدل السماوي، وراس أي جدول غامق بخط دهب، وخلايا الجداول بخطوط،
-   والخانات بإطار دافي وحلقة دهب وانت واقف فيها، والشبابيك الصغيرة والرسايل ببرواز دهب، والتبويب المختار غامق بكتابة دهبي، وشاشة الدخول. */
-@media screen {
-  html.ag-d-royal {
-    --accent-soft: color-mix(in srgb, var(--accent) 8%, color-mix(in srgb, var(--gold) 14%, #fffdf8));
-    --accent-hover: color-mix(in srgb, var(--accent) 12%, color-mix(in srgb, var(--gold) 26%, #fffdf8));
-    --accent-faint: color-mix(in srgb, var(--gold) 7%, #fffdf8);
-    --muted: #6f6656; --card: #fffdf9;
-  }
-  /* راس أي جدول (مش ورق الطباعة) */
-  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th { background: var(--royal); color: #fff; font-weight: 600;
-    border-color: color-mix(in srgb, var(--accent) 60%, #000); box-shadow: inset 0 -2px 0 var(--gold); }
-  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th :is(small, kbd, .ag-muted) { color: rgba(255, 255, 255, 0.78); }
-  /* خلايا جداول البيانات: خطوط بين الأعمدة من غير ما تعرّض الجدول (ظل جوه الخانة، مش برواز)، عشان كل جدول يفضل على قد الشاشة
-     زي باقي التصميمات، وسطر عاجي بين سطر وسطر */
+
+  /* راس أي جدول في أي شاشة (مش ورق الطباعة): نفس راس البيع */
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th { background: var(--accent); color: #fff; font-weight: 600;
+    border-color: rgba(255, 255, 255, 0.18); box-shadow: none; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:not(.box, .items, .prep, .who, .acct) th :is(small, kbd, .ag-muted) { color: rgba(255, 255, 255, 0.8); }
+  /* خلايا جداول البيانات: خطوط بين الأعمدة من غير ما تعرّض الجدول (ظل جوه الخانة، مش برواز)، عشان كل جدول يفضل على قد الشاشة */
   html.ag-d-royal :is(.sa-list, .it-grid, .cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) td { border-color: var(--cell); }
   /* الجداول اللي من اليمين للشمال: الخط على يمين الخانة؛ واللي من الشمال لليمين (زي فارما فلاي): على شمالها */
   html.ag-d-royal :is(.cd-grid, .cs-grid, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:not(.on, .sel) > td + td { box-shadow: inset -1px 0 0 var(--cell); }
   html.ag-d-royal :is(.sa-list, .it-grid, .sf-grid, .sf-lines, .rg-table) tbody tr:not(.on, .sel) > td + td,
   html.ag-d-royal table[dir="ltr"]:is(.cd-grid, .cs-grid, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:not(.on, .sel) > td + td { box-shadow: inset 1px 0 0 var(--cell); }
-  /* البرواز الدهب أتخن من التصميمات التانية: اللي جوه الشباك بياخد نفس العرض بالظبط (الحتة الزيادة من الهامش الفاضي) */
-  html.ag-d-royal .ag-win > .ag-win-body { margin-inline: -2px; }
-  html.ag-d-royal .sa-pop > .sa-in { margin-inline: -1px; }
-  html.ag-d-royal :is(.ag-win, .sa-g) .sa-shade { inset-inline: -2px; }
   html.ag-d-royal :is(.cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
-  /* الخانات */
+  /* الخانات: خط رفيع، وانت واقف فيها خطها بلون البرنامج بهالة خفيفة */
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { border-radius: 8px; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea):focus {
-    outline: 0; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 26%, transparent); }
+    outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
   html.ag-d-royal :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
-  html.ag-d-royal :is(fieldset, .rp-box) { border-color: color-mix(in srgb, var(--gold) 45%, #e6dfcf); background: rgba(255, 255, 255, 0.55); }
-  html.ag-d-royal :is(fieldset, .rp-box) legend { color: var(--gold-ink); }
-  /* المبلغ الكبير اللي بيتكتب (تسليم الخزينة): نفس لوح الإجمالي الفاتح (مش أسود، 2026-12-14) */
-  html.ag-d-royal .cs-big input { border: 2px solid var(--gold); background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--accent) 9%, #fffdf8) 100%);
-    color: var(--accent-ink); caret-color: var(--accent); }
-  /* التبويب المختار في أي شاشة: غامق بكتابة دهبي */
+  html.ag-d-royal :is(fieldset, .rp-box) { border-color: var(--line); background: #fff; }
+  html.ag-d-royal :is(fieldset, .rp-box) legend { color: var(--accent-ink); }
+  /* المبلغ الكبير اللي بيتكتب (تسليم الخزينة) */
+  html.ag-d-royal .cs-big input { border: 1.5px solid var(--tint-line); background: #fff; color: var(--accent-ink); caret-color: var(--accent); }
+  /* التبويب المختار في أي شاشة: بلون البرنامج والكتابة بيضا */
   html.ag-d-royal :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"], .fl-bar button.on,
-    .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on) { background: var(--royal); color: var(--gold); border-color: var(--gold); box-shadow: none; }
-  /* الزرار الأساسي (الدخول، «حدّث الداتا») دهب زي باقي الزراير */
-  html.ag-d-royal .ag-main { border: 1px solid color-mix(in srgb, var(--gold) 60%, #000); border-radius: 12px; background: var(--metal-v); color: #1d1404;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 8px rgba(20, 14, 2, 0.18); }
-  html.ag-d-royal .ag-main:hover { filter: brightness(1.06); }
-  /* الشبابيك الصغيرة والرسايل: برواز دهب، وراسها غامق بكتابة دهبي */
-  html.ag-d-royal .sa-shade { background: rgba(253, 251, 247, 0.74); }
-  html.ag-d-royal .sa-pop { border: 2px solid transparent; border-radius: 14px; background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box;
-    box-shadow: 0 22px 50px rgba(20, 14, 2, 0.28); }
-  html.ag-d-royal .sa-popbar { background: var(--royal); border-bottom: 2px solid var(--gold); border-radius: 12px 12px 0 0; }
-  html.ag-d-royal .sa-popbar b { color: var(--gold); font: 700 17px/1.2 var(--title-font); }
-  html.ag-d-royal .sa-popbar .ag-close { color: var(--gold); }
-  html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: color-mix(in srgb, var(--accent) 22%, #fffdf8); border-bottom-color: var(--line); }
+    .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on) { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: none; }
+  /* الزرار الأساسي (الدخول، «حدّث الداتا»): بلون البرنامج سادة */
+  html.ag-d-royal .ag-main { border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: #fff; box-shadow: none; }
+  html.ag-d-royal .ag-main:hover { background: var(--deep); border-color: var(--deep); filter: none; }
+  /* الشبابيك الصغيرة والرسايل: أبيض بخط رفيع، وراسها بلون البرنامج */
+  html.ag-d-royal .sa-shade { background: rgba(243, 245, 247, 0.72); }
+  html.ag-d-royal .sa-pop { border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--pop-shadow); }
+  html.ag-d-royal .sa-popbar { background: var(--accent); border-bottom: 0; border-radius: 11px 11px 0 0; }
+  html.ag-d-royal .sa-popbar b { color: #fff; font: 700 17px/1.2 var(--title-font); }
+  html.ag-d-royal .sa-popbar .ag-close { color: #fff; }
+  html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: var(--tint); border-bottom: 1px solid var(--line); }
   html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar b { color: var(--accent-ink); }
-  html.ag-d-royal :is(.ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card) { border: 2px solid transparent; border-radius: 16px;
-    background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box; box-shadow: 0 24px 56px rgba(20, 14, 2, 0.3); }
-  /* الدخول: خلفية غامقة باللون، والكارت عاجي ببرواز دهب، و«أجزا» بخط مجلة */
-  html.ag-d-royal .ag-login { background: radial-gradient(1000px 600px at 85% -10%, color-mix(in srgb, var(--accent) 55%, transparent) 0%, transparent 60%),
-    radial-gradient(800px 500px at 0% 110%, color-mix(in srgb, var(--gold) 22%, transparent) 0%, transparent 60%), linear-gradient(180deg, var(--deep), var(--deeper)); }
-  html.ag-d-royal .ag-login .ag-card { border: 2px solid transparent; border-radius: 20px; background: linear-gradient(var(--win-bg), var(--win-bg)) padding-box, var(--metal) border-box;
-    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.42); }
-  html.ag-d-royal .ag-login .ag-card h1 { font: 700 36px/1.1 var(--title-font); color: var(--accent-ink); }
-  html.ag-d-royal .ag-login .ag-card h1::after { content: ''; display: block; width: 64px; height: 3px; margin: 8px auto 0; border-radius: 2px; background: var(--metal); }
+  html.ag-d-royal :is(.ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card) { border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--pop-shadow); }
+  /* الدخول: خلفية بلون البرنامج الغامق، والكارت أبيض */
+  html.ag-d-royal .ag-login { background: linear-gradient(180deg, var(--deep), var(--deeper)); }
+  html.ag-d-royal .ag-login .ag-card { border: 0; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+  html.ag-d-royal .ag-login .ag-card h1 { font: 700 34px/1.1 var(--title-font); color: var(--accent-ink); }
 }
 @media screen and (max-width: 899px) {
   html.ag-d-royal .ag-top { padding: 8px 14px 4px; }
   html.ag-d-royal .ag-side { width: auto; }
-  /* الموبايل: الشريطة تبدأ قريب من الحافة وحشوها أقل، فالعنوان العادي يدخل سطر واحد وزرار القفل جنبه، والطويل ينزل سطرين
+  /* الموبايل: التبويب يبدأ قريب من الحافة وحشوه أقل، فالعنوان العادي يدخل سطر واحد وزرار القفل جنبه، والطويل ينزل سطرين
      ويتقري كله (مايتقصش بـ«…») (2026-12-15) */
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 4%; padding-inline: 20px; white-space: normal; text-overflow: clip; }
-}
-/* لون فاتح زي البرتقالي (طلبه: «ده مش برتقالى … الطبقه اللى تحته ماثرة»): الدهب اللي مكتوب على اللون بيبهت عليه، فبيبقى كريمي أو أبيض.
-   device.js بيحط ag-c-light لما اللون نفسه فاتح (مش لون كحلي أو غامق). */
-@media screen {
-  html.ag-d-royal.ag-c-light { --on-color: #fff3d4; }
-  html.ag-d-royal.ag-c-light :is(.ag-title > .ag-en, .ag-emb, .ag-clock sup, .ag-side h3, .ag-keys button span, .ag-side .ag-tip b,
-    .ag-item:hover :is(kbd, i), .ag-item:focus :is(kbd, i), .sa-popbar b, .sa-popbar .ag-close) { color: var(--on-color); }
-  html.ag-d-royal.ag-c-light :is(.ag-win, .sa-g) > .ag-win-bar b { color: #fff; }
-  html.ag-d-royal.ag-c-light .ag-side::before { background: linear-gradient(180deg, #fff 0%, var(--on-color) 100%); -webkit-background-clip: text; background-clip: text; }
-  html.ag-d-royal.ag-c-light .ag-side h3 { border-top-color: rgba(255, 255, 255, 0.35); }
-  html.ag-d-royal.ag-c-light :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"], .fl-bar button.on,
-    .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on) { color: #fff; }
+  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 4%; padding-inline: 16px; white-space: normal; text-overflow: clip; }
 }
 /* ترتيب فارما فلاي: شباك البيع والمرتجع على الشمال، والشعار والساعة والمفاتيح فاضلين ظاهرين على اليمين (الشاشة العريضة بس) */
 @media screen and (min-width: 1400px) and (min-height: 700px) {
   html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side { display: block; width: 286px; }
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side::before { font-size: 66px; }
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-clock b { font-size: 54px; }
+  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-clock b { font-size: 50px; }
 }
+
 
 /* «لون من اختيارك» بيظهر بس لما يختاره */
 .fl-settings .fl-own[hidden] { display: none; }
@@ -487,8 +289,10 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
 /* الطباعة: مالهاش دعوة بالتصميم */
 @media print { .ag-top, .ag-status { box-shadow: none !important; } }
 
+
+
 /* «لون من اختيارك» زاهي فاتح (زي الأخضر الفسفوري، طلبه 2026-12-14: «جيت اعمل اخضر فوسفورى طلع زيتى»): اللون بيفضل زي ما اختاره، والكتابة
-   اللي عليه (الهيدر، راس الجداول، السطر المختار، شريطة العنوان، الشبابيك الصغيرة) بتبقى غامقة بدل الأبيض والدهبي. device.js بيحط ag-c-bright. */
+   اللي عليه (الهيدر، راس الجداول، السطر المختار، الشبابيك الصغيرة، «انهاء») بتبقى غامقة بدل الأبيض. device.js بيحط ag-c-bright. */
 @media screen {
   html.ag-c-bright { --on-accent: #12171c; --sel-ink: #12171c; }
   html.ag-c-bright :is(.ag-top, .ag-title > b, .ag-emb, .ag-pharmacy, .ag-menu-btn, .ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn, .ag-win > .ag-win-bar b,
@@ -500,22 +304,14 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   /* الكتابة باللون على الأبيض: النسخة الأغمق من اللون */
   html.ag-c-bright :is(.ag-card h1, .ag-clock sup, .ag-keys button span, .sa-vat.on output, .sa.pu.pu-editing .sa-title::before, .ag-stbk.run, .ag-system, .aj-pn,
     .ms-day b, .ms-sum .ms-total b, .cs-grid td.ck-pnl, .cn-mon, .it-ofafter b, .vt-yes, .ag-tip b) { color: var(--accent-ink); }
-  html.ag-d-ribbon.ag-c-bright .ag-status { color: rgba(18, 23, 28, 0.8); }
-  html.ag-d-ribbon.ag-c-bright .ag-status :is(.ag-system, .ag-tag) { color: var(--on-accent); }
-  html.ag-d-side.ag-c-bright :is(.ag-menu-btn, .ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn, .ag-pharmacy) { color: var(--on-accent); }
-  html.ag-d-side.ag-c-bright .ag-menu.open > .ag-menu-btn::before { background: var(--on-accent); }
-  html.ag-d-pos.ag-c-bright .sa.sa-pos :is(.sa-under, .sa-vat, .sa-total small, .sa-total strong, .sa-total .sa-sub, .sa-btns .it-btn, .sa-btns kbd) { color: var(--on-accent); }
-  html.ag-d-pos.ag-c-bright .sa.sa-pos .sa-btns .it-btn { border-color: rgba(18, 23, 28, 0.25); background: rgba(255, 255, 255, 0.22); }
-  /* ملكي: الدهبي والأبيض اللي على اللون بيبقوا غامقين */
-  html.ag-d-royal.ag-c-bright :is(.ag-top, .ag-title > b, .ag-title > .ag-en, .ag-emb, .ag-pharmacy, .ag-menu-btn, .ag-item:hover, .ag-item:focus, .ag-item:hover :is(kbd, i),
-    .ag-item:focus :is(kbd, i), .ag-side, .ag-clock, .ag-clock::before, .ag-clock sup, .ag-date, .ag-side h3, .ag-keys button, .ag-keys button span, .ag-keys button:hover,
-    .ag-side :is(.ag-tip, .ag-stbk), .ag-side .ag-tip b, :is(.ag-win, .sa-g) > .ag-win-bar b, .sa-btns [data-end], .sa-popbar b, .sa-popbar .ag-close,
+  /* ملكي: الأبيض اللي على اللون بيبقى غامق */
+  html.ag-d-royal.ag-c-bright :is(.ag-top, .ag-title > b, .ag-emb, .ag-pharmacy, .ag-menu-btn, .ag-item:hover, .ag-item:focus, .ag-item:hover :is(kbd, i),
+    .ag-item:focus :is(kbd, i), .sa-btns [data-end], .sa-btns [data-end] kbd, .sa-popbar b, .sa-popbar .ag-close, .ag-main,
     :is(.ag-win, .sa-g, .sa-pop) th, :is(.ag-win, .sa-g, .sa-pop) th :is(small, kbd, .ag-muted),
     :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"], .fl-bar button.on,
     .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on)) { color: var(--on-accent); }
-  html.ag-d-royal.ag-c-bright :is(.ag-clock::before, .ag-date, .ag-side :is(.ag-tip, .ag-stbk), th :is(small, kbd, .ag-muted)) { opacity: 0.78; }
-  html.ag-d-royal.ag-c-bright .ag-side::before { background: linear-gradient(180deg, #2a2f36 0%, #0e1114 100%); -webkit-background-clip: text; background-clip: text; }
-  html.ag-d-royal.ag-c-bright .ag-emb { background: linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) padding-box, var(--metal) border-box; }
+  html.ag-d-royal.ag-c-bright th :is(small, kbd, .ag-muted) { opacity: 0.78; }
+  html.ag-d-royal.ag-c-bright .ag-menu-btn::after { background: var(--on-accent); }
   html.ag-d-royal.ag-c-bright .sa-grid th { border-inline-start-color: rgba(18, 23, 28, 0.16); }
 }
 /* «شاشة البرنامج قطعة واحدة» (2026-12-14): اللوحة اللي على اليمين (الاسم والساعة والمفاتيح) على قد مكانها، ومابتتقصّش تحت سطر الحالة */
@@ -523,37 +319,38 @@ html.ag-d-ribbon .ag-status .ag-tag { background: rgba(255, 255, 255, 0.12); col
   .ag-desk > .ag-side { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
 }
 @media screen and (min-width: 900px) and (max-height: 900px) {
-  html.ag-d-royal .ag-side { padding: 14px 16px 10px; }
-  html.ag-d-royal .ag-side::before { font-size: 58px; }
+  html.ag-d-royal .ag-side { padding: 12px 16px 10px; }
+  html.ag-d-royal .ag-side::before { font-size: 44px; }
   html.ag-d-royal .ag-clock::before { margin: 2px 0 8px; }
-  html.ag-d-royal .ag-clock b { font-size: 50px; }
+  html.ag-d-royal .ag-clock b { font-size: 48px; }
   html.ag-d-royal .ag-side h3 { margin-top: 8px; padding-top: 10px; }
   html.ag-d-royal .ag-keys button { padding-block: 3px; }
   html.ag-d-royal .ag-side :is(.ag-tip, .ag-stbk) { margin-top: 8px; padding-top: 8px; }
 }
 @media screen and (min-width: 1400px) and (min-height: 700px) and (max-height: 900px) {
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side::before { font-size: 50px; }
+  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side::before { font-size: 42px; }
   html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-clock b { font-size: 42px; }
 }
-/* طلبه 2026-12-14 (على الكمبيوتر بس، كل التصميمات):
-   1) «كبر حجم المبلغ فى فاتورة المبيعات قد ما تقدر»: لوح الإجمالي أعرض وبياخد طول صف الزراير كله، و«ضريبة القيمة المضافة» سطر صغير جواه،
-      والرقم بياخد أكبر مقاس يدخل في اللوح (sales.js fitTotal → --tot-fs). تصميم «كاشير عصري» ليه عمود الإجمالي بتاعه وفاضل زي ما هو.
+/* طلبه 2026-12-14 (على الكمبيوتر بس):
+   1) لوح الإجمالي في البيع والمرتجع أعرض وبياخد طول صف الزراير كله، و«ضريبة القيمة المضافة» سطر صغير جواه. الرقم كان بياخد أكبر مقاس يدخل
+      («كبر حجم المبلغ … قد ما تقدر»)، ومن 2026-12-16 أصغر شوية وأحمر غامق («صغره شويه وخليه باللون الاحمر الغامق»): sales.js fitTotal
+      بيحسب أكبر مقاس يدخل وياخد ~72% منه → --tot-fs.
    2) «راس الفاتورة … يزيد ١ سم … و عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه قد ما تقدر»: راس جدول الأصناف في
       البيع والمرتجع والشرا ومرتجع الشرا أعلى 1 سم والكتابة فيه أكبر (سطرين لو الاسم طويل)، وسطر الصنف أعلى 3 مللي والكتابة أكبر. */
 @media screen and (min-width: 900px) and (min-height: 560px) {
   :root { --foot-h: 42px; }
   html:has(#agTabs:not(.hidden)) { --tabs-h: 54px; }   /* الشاشات المتصغّرة تحت (44 + 8 فوقها): الشباك بيقصر قدها ومابتغطيش آخره */
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-under { grid-template-columns: 1fr minmax(250px, 30%); }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-sum { position: relative; contain: size; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-vat { position: absolute; z-index: 1; top: 8px; left: 14px; gap: 6px; font-size: 12px; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-vat output { min-width: 0; padding: 0 8px; border-radius: 8px; font-size: 13px; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-sum .sa-total { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; align-items: center; justify-content: stretch; justify-items: stretch;
+  .ag-win .sa.sa-pos .sa-under { grid-template-columns: 1fr minmax(250px, 30%); }
+  .ag-win .sa.sa-pos .sa-sum { position: relative; contain: size; }
+  .ag-win .sa.sa-pos .sa-vat { position: absolute; z-index: 1; top: 8px; left: 14px; gap: 6px; font-size: 12px; }
+  .ag-win .sa.sa-pos .sa-vat output { min-width: 0; padding: 0 8px; border-radius: 8px; font-size: 13px; }
+  .ag-win .sa.sa-pos .sa-sum .sa-total { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; align-items: center; justify-content: stretch; justify-items: stretch;
     min-height: 0; padding: 6px 14px 4px; overflow: hidden; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total small { justify-self: start; font-size: 13px; line-height: 1.3; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total strong, html.ag-d-royal:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total strong {
-    display: block; width: 100%; overflow: hidden; font-size: var(--tot-fs, 64px); line-height: 1; letter-spacing: 1px; white-space: nowrap; text-align: left; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total .sa-sub { font-size: 12px; line-height: 1.3; text-align: center; }
-  html:not(.ag-d-pos) .ag-win .sa.sa-pos .sa-total .sa-sub:empty { display: none; }
+  .ag-win .sa.sa-pos .sa-total small { justify-self: start; font-size: 13px; line-height: 1.3; }
+  .ag-win .sa.sa-pos .sa-total strong, html.ag-d-royal .ag-win .sa.sa-pos .sa-total strong {
+    display: block; width: 100%; overflow: hidden; font-size: var(--tot-fs, 46px); line-height: 1; letter-spacing: 1px; white-space: nowrap; text-align: left; }
+  .ag-win .sa.sa-pos .sa-total .sa-sub { font-size: 12px; line-height: 1.3; text-align: center; }
+  .ag-win .sa.sa-pos .sa-total .sa-sub:empty { display: none; }
 
   /* الراس أعلى 1 سم «عشان الهيئه»، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
      التكبير لكتابة الأصناف بس: «الاصناف هي اللي انا عايز اضخم كتابة اصناف عشان تبقى واضحة في الفاتورة» */
