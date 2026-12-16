@@ -123,7 +123,7 @@
     const k = Object.assign(conf(), c || {});
     try {
       localStorage.setItem(KEY, JSON.stringify({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: k.design, color: k.color, own: k.own, touch: k.touch }));
+        design: 'royal', color: k.color, own: k.own, touch: k.touch }));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();
