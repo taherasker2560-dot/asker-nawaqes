@@ -748,9 +748,8 @@
       if (!V) return '';
       const c = V.conf();
       const opts = (list, cur) => list.map((s) => '<option value="' + s[0] + '"' + (s[0] === cur ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('');
-      // التصميم واللون بيتجربوا على طول (device.js)، وبيتحفظوا مع «حفظ و خروج»؛ الخروج من غير حفظ بيرجّع اللي كان
+      // اللون بيتجرب على طول (device.js)، وبيتحفظ مع «حفظ و خروج»؛ الخروج من غير حفظ بيرجّع اللي كان. تصميم واحد «ملكي» (2026-12-16)
       return '<p class="tl-sub">شكل البرنامج (الجهاز ده)</p><div class="fl-row">' +
-        '<label class="sa-f"><span>تصميم البرنامج</span><select data-dev="design"' + off() + '>' + opts(V.DESIGNS, c.design) + '</select></label>' +
         '<label class="sa-f"><span>الوان النوافذ</span><select data-dev="color"' + off() + '>' + opts(V.COLORS, c.color) + '</select></label>' +
         '<label class="sa-f fl-own"' + (c.color === 'own' ? '' : ' hidden') + '><span>اللون</span><input type="color" data-dev="own" value="' + esc(c.own) + '"' + off() + '></label>' +
         '<label class="sa-f"><span>لمسة اللون</span><select data-dev="touch"' + off() + '>' + opts(V.TOUCHES, c.touch) + '</select></label></div>' +
@@ -759,7 +758,7 @@
           V.OPACITY.map((o) => '<option value="' + o + '"' + (o === c.opacity ? ' selected' : '') + '>' + (o ? o + '%' : 'من غير شفافية') + '</option>').join('') + '</select></label></div>' +
         '<label class="fl-check"><input type="checkbox" data-dev="multi"' + (c.multi ? ' checked' : '') + off() + '> بالامكان فتح اكثر من نسخة من البرنامج</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="tips"' + (c.tips ? ' checked' : '') + off() + '> اظهار نصايح أجزا في الشاشة الرئيسية (مكان «اظهار اعلانات فلاى»)</label>' +
-        '<p class="ag-muted">التصميم واللون بيتغيروا قدامك أول ما تختار، وبيتحفظوا مع «حفظ و خروج». «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
+        '<p class="ag-muted">اللون بيتغير قدامك أول ما تختار، وبيتحفظ مع «حفظ و خروج». «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
           '«تباين عالي»: نفس اللون بكتابة أغمق وخطوط أوضح، للشاشة اللي عليها نور جامد. الشفافية لشباك أجزا كله، وبيعملها برنامج أجزا الصغير على الجهاز. ' +
           'لو «اكثر من نسخة» مش متعلّمة: الشباك التاني بيقول إن أجزا مفتوح وتختار تشتغل فين، فعمر ما يبقى فيه شباكين شغالين. النصايح مفاتيح وحاجات موجودة في أجزا، ودوسة عليها بتجيب اللي بعدها. الإعداد للجهاز ده بس.</p>';
     };
@@ -888,7 +887,7 @@
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,
-        design: $q('[data-dev="design"]').value, color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value } : null;
+        color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value } : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -941,14 +940,14 @@
       const t = e.target.closest('[data-st]');
       if (t) show(t.getAttribute('data-st'), true);
     };
-    // التصميم واللون بيتجربوا قدامه أول ما يختار (من غير حفظ)؛ قفل الشاشة من غير «حفظ و خروج» بيرجّع المحفوظ (agza.js closeWindow)
+    // اللون بيتجرب قدامه أول ما يختار (من غير حفظ)؛ قفل الشاشة من غير «حفظ و خروج» بيرجّع المحفوظ (agza.js closeWindow)
     const look = (e) => {
       const d = e.target.getAttribute('data-dev');
-      if (!window.AgzaDevice || ['design', 'color', 'own', 'touch', 'skin'].indexOf(d) < 0) return false;
+      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin'].indexOf(d) < 0) return false;
       const v = (k) => $q('[data-dev="' + k + '"]').value;
       const own = $q('.fl-own');
       if (own) own.hidden = v('color') !== 'own';
-      window.AgzaDevice.applyLook({ design: v('design'), color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin') });
+      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin') });
       return true;
     };
     $q('.fl').addEventListener('input', (e) => { if (e.target.getAttribute('data-dev') === 'own') look(e); });

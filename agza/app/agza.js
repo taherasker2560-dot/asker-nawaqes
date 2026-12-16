@@ -179,7 +179,7 @@
         '<span>' + esc(it.name) + '</span><i>‹</i></button><div class="ag-drop ag-drop-sub" role="menu">' +
         it.sub.map(function (s, si) { return itemHtml(s, mi, path + '.' + si); }).join('') + '</div></div>';
     }
-    // data-kind: أيقونة البند في تصميم «شريط أوامر» (looks.css)
+    // data-kind: نوع الشاشة (الاختبارات بتدوّر بيه)
     return '<button type="button" role="menuitem" class="ag-item' + (allowed(it) ? '' : ' ag-hide') + '" data-path="' + path + '" data-kind="' + esc(it[3] || '') + '"><span>' + esc(it[0]) + '</span>' +
       (it[1] ? '<kbd dir="ltr">' + esc(it[1]) + '</kbd>' : '') + '</button>';
   }
@@ -196,9 +196,6 @@
         m.items.map(function (it, ii) { return itemHtml(it, mi, mi + '.' + ii); }).join('') + '</div></div>';
     }).join('');
     keys = {}; blocked = {};
-    // تصميم «شريط أوامر»: بنود القايمة دي ظاهرة على طول في الشريط اللي تحت القوايم (أول ما يفتح: «مبيعات»، أو أول قايمة مسموحة)
-    var first = document.querySelector('.ag-menu[data-menu="2"]:not(.ag-hide)') || document.querySelector('.ag-menu:not(.ag-hide)');
-    if (first) first.classList.add('rb-on');
     // «Shift+Ctrl+F8» زي ما فارما فلاي بيكتبه، والمفتاح بيتقري ctrl+shift+f8
     var norm = function (s) {
       var p = s.toLowerCase().split('+'), k = p.pop();
@@ -250,8 +247,7 @@
     var el = document.querySelector('.ag-menu[data-menu="' + mi + '"]');
     if (!el) return;
     openMenu = mi;
-    Array.prototype.forEach.call(document.querySelectorAll('.ag-menu.rb-on'), function (x) { x.classList.remove('rb-on'); });
-    el.classList.add('open', 'rb-on');
+    el.classList.add('open');
     el.querySelector('.ag-menu-btn').setAttribute('aria-expanded', 'true');
     if (focusFirst) { var f = el.querySelector('.ag-drop .ag-item'); if (f) f.focus(); }
   }
@@ -268,7 +264,6 @@
   });
   $('menubar').addEventListener('mouseover', function (e) {
     var m = e.target.closest('.ag-menu');
-    if (document.documentElement.classList.contains('ag-d-ribbon')) return;   // «شريط أوامر»: التبويب بيتغير بالدوسة بس، مش بمرور الماوس
     if (m && openMenu >= 0 && +m.getAttribute('data-menu') !== openMenu) showMenu(+m.getAttribute('data-menu'), false);
   });
   document.addEventListener('click', function (e) { if (!e.target.closest('.ag-menubar')) closeMenus(); });

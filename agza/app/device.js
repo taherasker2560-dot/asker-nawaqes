@@ -14,8 +14,9 @@
   'use strict';
   const KEY = 'agza.device.look';
   const SKINS = [['blue', 'عادي'], ['contrast', 'تباين عالي']];
-  // «ملكي» (طلبه 2026-12-13: «عاوز الاستايل الاخير ده … استايل عام فى كل شاشات البرنامج»): ترتيب فارما فلاي بتشطيب فخم، وهو الأساسي
-  const DESIGNS = [['royal', 'ملكي'], ['classic', 'كلاسيك فخم'], ['side', 'شريط جانبي'], ['pos', 'كاشير عصري'], ['ribbon', 'شريط أوامر']];
+  // تصميم واحد «ملكي» (طلبه 2026-12-16: «هنشيل كل الحاجات اللي هي الاشكال بتاعت البرنامج، هنخلي الملكي بس ونحسنه»): الأربعة التانيين
+  // (كلاسيك فخم، شريط جانبي، كاشير عصري، شريط أوامر) اتشالوا، وأي جهاز كان محفوظ عليه واحد منهم بيفتح على «ملكي»
+  const DESIGNS = [['royal', 'ملكي']];
   // اللون التالت والرابع (لو موجودين) = الغامق والأغمق بتاعه: البرتقالي لو اتغمّق بالأسود أو بالأحمر بيطلع بني (طلبه: «ده مش برتقالى …
   const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
     ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
@@ -71,7 +72,7 @@
       opacity: OPACITY.indexOf(Number(c.opacity)) >= 0 ? Number(c.opacity) : 0,
       multi: c.multi !== false,
       tips: c.tips !== false,
-      design: Number(c.v) >= LOOK_V && DESIGNS.some((d) => d[0] === c.design) ? c.design : 'royal',
+      design: 'royal',
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
       touch: TOUCHES.some((t) => t[0] === c.touch) ? c.touch : 'gold'
@@ -82,7 +83,7 @@
   function applyLook(c) {
     const k = Object.assign(conf(), c || {}), r = document.documentElement, main = mainOf(k);
     previewing = !!c;
-    DESIGNS.forEach((d) => r.classList.toggle('ag-d-' + d[0], d[0] === k.design));
+    r.classList.add('ag-d-royal');
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
@@ -122,7 +123,7 @@
     const k = Object.assign(conf(), c || {});
     try {
       localStorage.setItem(KEY, JSON.stringify({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: k.design, color: k.color, own: k.own, touch: k.touch }));
+        design: 'royal', color: k.color, own: k.own, touch: k.touch }));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();

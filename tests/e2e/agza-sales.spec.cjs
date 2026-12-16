@@ -175,10 +175,12 @@ function fakeBooks(){
     const share=()=>page.evaluate(()=>{const w=document.querySelector('.ag-win').getBoundingClientRect(),g=document.querySelector('.ag-win .sa-grid').getBoundingClientRect();return Math.round(g.height/w.height*100)/100});
     // 2026-12-14 «الشاشة الرئيسية قطعة واحدة»: سطر الحالة بقى جوه الشاشة (كان تحت ومحتاج سحب)، فالشباك أقصر بطوله والجدول بياخد الباقي
     assert.ok(await share()>=0.5,'الجدول صغير: '+await share());
-    // «كبر حجم المبلغ فى فاتورة المبيعات قد ما تقدر» (2026-12-14): الرقم بياخد أكبر مقاس يدخل في لوح الإجمالي، وراس الجدول وسطر الصنف أعلى
+    // الإجمالي: كان أكبر مقاس يدخل في لوحه (2026-12-14)، ومن 2026-12-16 «صغره شويه وخليه باللون الاحمر الغامق»: حوالي 72% منه وأحمر غامق.
+    // وراس الجدول وسطر الصنف أعلى (2026-12-14)
     const big=await page.evaluate(()=>{const s=document.querySelector('.ag-win .sa-total strong'),b=s.parentElement.getBoundingClientRect(),r=s.getBoundingClientRect();
-      return {fs:parseFloat(getComputedStyle(s).fontSize),inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
-    assert.ok(big.fs>=70&&big.inW&&big.inH,'الإجمالي كبير وجوه لوحه: '+JSON.stringify(big));
+      return {fs:parseFloat(getComputedStyle(s).fontSize),color:getComputedStyle(s).color,inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
+    assert.ok(big.fs>=50&&big.fs<=72&&big.inW&&big.inH,'الإجمالي أصغر شوية وجوه لوحه: '+JSON.stringify(big));
+    assert.equal(big.color,'rgb(142, 27, 27)','الإجمالي أحمر غامق');
     assert.ok(big.th>=60,'راس الجدول أعلى 1 سم: '+big.th);
 
     // كود مش موجود
@@ -331,9 +333,10 @@ function fakeBooks(){
     assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
     assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
     assert.equal(await page.textContent('.sa-vat output'),'0.00');
-    // «ملكي» (الأساسي من 12-13): اللون في شريطة العنوان المتعلّقة (تدرّج)، مش في الراس كله
-    const paint=e=>[e,e.querySelector('b')].filter(Boolean).map(x=>{const s=getComputedStyle(x);return s.backgroundColor+' '+s.backgroundImage}).join(' ');
-    assert.match(await page.$eval('.ag-win > .ag-win-bar',paint),/rgb\(33, 123, 171\)/);
+    // «ملكي» المبسّط (2026-12-16): العنوان تبويب صغير فاتح بكتابة بلون البرنامج (زي «مبيعات»)، من غير تدرّج، والراس نفسه شفاف
+    const bar=await page.$eval('.ag-win > .ag-win-bar',e=>{const t=getComputedStyle(e.querySelector('b'));
+      return {bar:getComputedStyle(e).backgroundColor,img:t.backgroundImage,ink:t.color===getComputedStyle(document.querySelector('.sa-h')).color}});
+    assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',img:'none',ink:true},'عنوان الشباك');
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
     // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وبنودها التانية، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
@@ -344,7 +347,7 @@ function fakeBooks(){
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
-    assert.match(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',paint),/rgb\(33, 123, 171\)/,'الشباك الصغير اللي فوق راسه أزرق');
+    assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',e=>getComputedStyle(e).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق (لون واحد)');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
     await page.keyboard.press('F2');await pop('disc');
