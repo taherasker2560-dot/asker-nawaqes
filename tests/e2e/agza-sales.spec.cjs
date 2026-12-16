@@ -347,7 +347,7 @@ function fakeBooks(){
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
-    assert.match(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',paint),/rgb\(33, 123, 171\)/,'الشباك الصغير اللي فوق راسه أزرق');
+    assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',e=>getComputedStyle(e).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق (لون واحد)');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
     await page.keyboard.press('F2');await pop('disc');
