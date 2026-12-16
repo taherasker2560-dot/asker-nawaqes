@@ -197,7 +197,7 @@
       // «حصر البحث عن صنف فى المخزن المختار فقط» في المرتجع زي فارما فلاي (متعلّم من الأول)، و«المطلوبة من هذا المورد» في الفاتورة
       '<div class="sa-keys">' + (back ? '<button type="button" data-key="inloc" class="pu-po" role="checkbox" aria-checked="true"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
         '<span>حصر البحث عن صنف فى المخزن المختار فقط</span></button>' : '<button type="button" data-key="po" class="pu-po" role="checkbox" aria-checked="false"><i class="pu-box" aria-hidden="true"></i><kbd dir="ltr">F2</kbd>' +
-        '<span>البحث عن الأصناف المطلوبة من هذا المورد فقط</span><small id="puPoN" dir="ltr"></small></button>') + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'حذف سطر') + k('I', 'I', 'سعر الصنف')) +
+        '<span>البحث عن الأصناف المطلوبة من هذا المورد فقط</span><small id="puPoN" dir="ltr"></small></button>') + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'تغيير الصنف') + k('I', 'I', 'سعر الصنف')) +
         k('U', 'U', 'جرد الصنف') + k('edit', 'Home', 'تعديل') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') +
         (back ? '' : k('opt', 'Alt+O', 'خيارات')) + '</div>' +
       '<div class="sa-pops"></div></div>';
@@ -370,7 +370,7 @@
   function render() {
     if (!ui || !isMine()) return;
     poMark();
-    const d = draft(), ci = entry ? -1 : chosen(), back = kind === 'back', ed = d.edit;
+    const d = draft(), ci = entry || sel < 0 ? -1 : chosen(), back = kind === 'back', ed = d.edit;   // المؤشر على السطر الفاضي: مفيش سطر متعلّم
     $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + ed.code : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
     $q('.sa').classList.toggle('pu-editing', !!ed);
     $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
@@ -461,7 +461,8 @@
   const STEPS = () => (kind === 'back' ? ['qty', 'd1', 'd2', 'bonus'] : draft().costMode ? ['qty', 'units', 'tax', 'cost', 'x', 'lot', 'bonus']
     : ['qty', 'units', 'tax', 'd1', 'd2', 'x', 'lot', 'bonus']);
   // «أجزاء» بتتكتب للصنف اللي علبته أكتر من جزء بس
-  const stepOn = (s) => (s === 'units' && !(entry && entry.l.parts > 1) ? false : TOG[s] ? !!draft().cols[s] : true);
+  // والصنف اللي «له تاريخ No» مالوش خانة صلاحية زي فارما فلاي: Enter بعد الخصم بيعدّيها
+  const stepOn = (s) => (s === 'units' && !(entry && entry.l.parts > 1) ? false : s === 'x' && entry && entry.l.hasX === false ? false : TOG[s] ? !!draft().cols[s] : true);
   function renderEntry() {
     const t = $q('.sa-entry');
     if (!t) return;
@@ -546,7 +547,7 @@
     const k = e.target.closest('[data-key]');
     if (k) {
       const L = window.AgzaLabels;
-      const f = { po: togglePo, inloc: toggleInLoc, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: removeLine, I: openPrice, U: countItem, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers(''),
+      const f = { po: togglePo, inloc: toggleInLoc, loc: openLocs, plus: repeatLast, minus: kind === 'back' ? removeLine : markBack, del: kind === 'back' ? removeLine : changeItem, I: openPrice, U: countItem, edit: editSel, end: openFinish, X: cancel, find: openFind, sup: () => openSuppliers(''),
         opt: openOptions,
         labels: () => L && L.open(ui, () => { if (isMine()) home(); }),
         lclear: () => L && L.clearAll(ui, (x) => { if (!isMine()) return; if (x) flash('حقيبة اللواصق اتفضّت (' + x.removed + ' سطر)'); home(); }) }[k.getAttribute('data-key')];
@@ -557,6 +558,7 @@
     if (th) { const d = draft(), c = th.getAttribute('data-col'); d.cols[c] = !d.cols[c]; keep(); render(); if (entry) { const v = stepBox(c); if (v) v.disabled = !stepOn(c); } home(); return; }
     const tr = e.target.closest('.sa-rows tr[data-i]');
     if (tr && !entry) { sel = Number(tr.getAttribute('data-i')); render(); }
+    if (e.target.id === 'puCode' && sel >= 0) { sel = -1; render(); }   // دوسة على خانة الكود = المؤشر على السطر الفاضي
     if (!pops.length && !e.target.closest('input, textarea, button, select')) home();
   }
   function onDbl(e) {
@@ -564,10 +566,13 @@
     const tr = e.target.closest('.sa-rows tr[data-i]');
     if (tr) editLine(Number(tr.getAttribute('data-i')));
   }
+  // الأسهم زي فارما فلاي: المؤشر بيمشي على السطور والسطر الفاضي اللي تحتهم (sel = -1). على سطر: Enter يكتبه تاني،
+  // Delete يغيّر صنفه، و«−» بيرجّع السطر اللي فوقه
   function move(n) {
     const len = draft().lines.length;
     if (!len) return;
-    sel = clamp(chosen() + n, 0, len - 1);
+    const c = clamp((sel >= 0 && sel < len ? sel : len) + n, 0, len);
+    sel = c >= len ? -1 : c;
     render();
   }
 
@@ -659,13 +664,17 @@
   }
   // رقم فاتورة المورد اتدخل قبل كده؟ بيتقال أول ما المورد يتختار زي فارما فلاي، مش بعد ما الفاتورة كلها تتكتب.
   // (فارما فلاي بعدها بيسأل «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»؛ الدفتر بيرفض التكرار عشان الفاتورة ماتتدخلش مرتين)
+  // والمرتجع زي فارما فلاي: «رقم الاشعار مستعمل من قبل» بعد Enter على الرقم، لأي رقم عند أي مورد (ph.purchase_return_doc_used)
   async function docCheck(d) {
-    const box = $q('#puDoc'), doc = (box ? box.value : d.doc || '').trim();
-    if (kind !== 'buy' || !d.sup || !doc) return;
+    const box = $q('#puDoc'), doc = (box ? box.value : d.doc || '').trim(), back = kind === 'back';
+    if (!doc || (!back && !d.sup)) return;
     let no = null;
-    try { no = await ui.call('/rpc/purchase_doc_used', { method: 'POST', body: { p_supplier: d.sup.id, p_doc: doc } }); } catch (e) { return; }
+    try {
+      no = back ? await ui.call('/rpc/purchase_return_doc_used', { method: 'POST', body: { p_doc: doc } })
+        : await ui.call('/rpc/purchase_doc_used', { method: 'POST', body: { p_supplier: d.sup.id, p_doc: doc } });
+    } catch (e) { return; }
     if (!no || (d.edit && no === d.edit.no) || d !== draft() || !isMine() || ($q('#puDoc') || {}).value.trim() !== doc) return;
-    flash('تم ادخال فاتورة سابقة لها نفس هذا الرقم (فاتورتنا ' + no + ')', true);
+    flash(back ? 'رقم الاشعار مستعمل من قبل (اشعارنا ' + no + ')' : 'تم ادخال فاتورة سابقة لها نفس هذا الرقم (فاتورتنا ' + no + ')', true);
     focusSel($q('#puDoc'));
   }
   // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو رمزه أو فاضي يفتح «اختيار المورد» (الرمز المطابق أول سطر، وEnter ياخده)
@@ -683,7 +692,7 @@
     openSuppliers(t);
   }
   function openSuppliers(text) {
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, dirty = true, want = false;   // dirty: القايمة لسه ماتفلترتش على اللي اتكتب
     const p = popup('sup', 'اختيار المورد',
       '<div class="sa-line"><label for="puSupQ">الاسم أو الرقم أو الرمز</label><input id="puSupQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puSupQ', 'قول اسم المورد') + '</div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الرقم</th><th>الرمز</th><th>اسم المورد</th></tr></thead><tbody></tbody></table></div>' +
@@ -698,15 +707,20 @@
     const take = (i) => { const s = list[i]; if (!s) return; close(p); setSup(s); };
     const run = () => {
       const my = ++seq;
-      findSuppliers(input.value).then((r) => { if (my === seq && pops.indexOf(p) >= 0) { list = r || []; at = 0; draw(); } }).catch((e) => { count.textContent = e.message; });
+      clearTimeout(timer);
+      findSuppliers(input.value).then((r) => {
+        if (my !== seq || pops.indexOf(p) < 0) return;
+        list = r || []; at = 0; dirty = false; draw();
+        if (want) { want = false; take(at); }   // Enter اتداس قبل ما القايمة تتفلتر: ياخد أول سطر من النتيجة الجديدة
+      }).catch((e) => { want = false; count.textContent = e.message; });
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { dirty = true; clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); input.focus(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, list.length - 1)); mark(); return true; }
-      if (c === 'Enter') { take(at); return true; }
+      if (c === 'Enter') { if (dirty) { want = true; run(); } else take(at); return true; }
       return false;
     };
     input.value = text || '';
@@ -907,8 +921,8 @@
     entry = null; sel = -1;
     $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
     loadLocs(); render(); renderEntry();
-    flash('تعديل مرتجع مشتريات رقم ' + d.edit.code + ': عدّل السطر (Home) أو امسحه (−) أو ضيف صنف، وEsc «انهاء» يحفظ التعديل');
-    focusSel(codeBox());
+    flash('تعديل مرتجع مشتريات رقم ' + d.edit.code + ': Enter على الرقم والتاريخ والمورد بينزّلك على السطور، وسهم لفوق لحد السطر ثم Enter يكتبه تاني، أو امسحه (−)، وEsc «انهاء» يحفظ التعديل');
+    focusSel($q('#puDoc'));   // زي فارما فلاي: «تعديل» بيبدأ من رقم الاشعار
   }
 
   // «تعديل» فاتورة محفوظة زي فارما فلاي: بتنزل في الشاشة بسطورها، والحفظ بيكتب الفرق بس (ph.edit_purchase).
@@ -951,9 +965,9 @@
     entry = null; sel = -1;
     $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
     loadLocs(); render(); renderEntry();
-    flash('تعديل فاتورة مشتريات رقم ' + d.edit.code + ': عدّل السطر (Home) أو امسحه (Delete) أو ضيف صنف، وEsc «انهاء» يحفظ التعديل' +
+    flash('تعديل فاتورة مشتريات رقم ' + d.edit.code + ': Enter على الرقم والتاريخ والمورد بينزّلك على السطور، وسهم لفوق لحد السطر ثم Enter يكتبه تاني (الكمية 0 بتشيله)، وDelete يغيّر صنفه، وEsc «انهاء» يحفظ التعديل' +
       (v.has_return ? '. السطر اللي رجع بإشعار مايتعدلش' : ''));
-    focusSel(codeBox());
+    focusSel($q('#puDoc'));   // زي فارما فلاي: «تعديل» بيبدأ من رقم الفاتورة (Enter ×3 للسطور)
   }
 
   // ------------------------------------------------------------------ «بحث عن صنف»: بداية الاسم، وF3 وسط الاسم
@@ -984,7 +998,8 @@
     rows.inLoc = true;
     return rows;
   }
-  function openSearch(text, auto) {
+  // swap = رقم السطر اللي صنفه بيتغيّر (Delete على السطر): الصنف اللي يتختار بيتكتب مكانه
+  function openSearch(text, auto, swap) {
     let mid = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
     const p = popup('search', 'بحث عن صنف',
       '<div class="sa-line"><label for="puQ">الاسم</label><input id="puQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#puQ', 'قول اسم الصنف') +
@@ -1005,7 +1020,7 @@
         '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts)) + '</td></tr>').join('');
       mark();
     };
-    const take = (i) => { const r = list[i]; if (!r) return; close(p); addCode(String(r.id)); };
+    const take = (i) => { const r = list[i]; if (!r) return; close(p); addCode(String(r.id), null, false, swap); };
     const run = () => {
       clearTimeout(timer);
       typed = false;
@@ -1043,7 +1058,7 @@
       if (c === 'F2' && locB) { toggleLocHere(); return true; }
       if (c !== 'Enter') return false;
       const q = ascii(input.value).trim();
-      if (/^\d+$/.test(q)) { close(p); addCode(q); return true; }
+      if (/^\d+$/.test(q)) { close(p); addCode(q, null, false, swap); return true; }
       if (typed) { wantEnter = true; run(); return true; }
       if (loading) { wantEnter = true; return true; }
       if (list.length === 1 || (moved && list.length)) take(at);
@@ -1060,11 +1075,13 @@
   // ------------------------------------------------------------------ نزول الصنف
   function lineOf(it) {
     const z = it.last || null;
+    // الخصم من آخر شرا، وصنف عمره ما اتشرى من نسبة الخصم والإضافى في الكارت (افتراضي الكارت زي فارما فلاي)
+    const cd = 100 - (100 - (Number(it.card_disc) || 0)) * (100 - (Number(it.card_disc2) || 0)) / 100;
     return fixTax({
       id: it.id, name: it.name_en, ar: it.name_ar || '', parts: Math.max(1, Number(it.pack_parts) || 1), unit: it.unit_name || 'شريط',
       price: it.price == null ? 0 : Number(it.price), cardPrice: it.price == null ? null : Number(it.price), setPrice: false,
       sup: it.supplier || '', onhand: Number(it.onhand || 0), hasX: it.has_expiry === true ? true : it.has_expiry === false ? false : null, last: z,
-      packs: 1, units: 0, patch: '', bonus: 0, d1: z ? Number(z.disc) || 0 : 0, d2: 0, x: null, back: false,
+      packs: 1, units: 0, patch: '', bonus: 0, d1: z ? Number(z.disc) || 0 : kind === 'buy' && cd > 0 ? Math.round(cd * 10000) / 10000 : 0, d2: 0, x: null, back: false,
       batches: (it.batches || []).map((b) => ({ id: b.batch_id, x: b.expiry || null, q: Number(b.qty) || 0 })), batch: null,
       vatPct: kind === 'buy' ? Number(it.vat_pct) || 0 : 0, tax: 0, taxSet: false   // نسبة نوع الضريبة من الكارت (ph.purchase_item)
     });
@@ -1095,8 +1112,10 @@
   }
   // gs = الباركود المربع GS1 (gs1.js): الصنف بالباركود الدولي، والصلاحية من الملصق جاهزة في خانتها
   // byName = كلام فيه حروف وأرقام (كود بديل زي AB12345): لو مفيش صنف بيه يبقى بحث بالاسم
-  async function addCode(code, gs, byName) {
-    const d = draft(), k = kind;
+  // swap = السطر اللي بيتغيّر صنفه (Delete): الصنف الجديد بيتكتب مكانه
+  async function addCode(code, gs, byName, swap) {
+    const d = draft(), k = kind, row = swap != null && swap >= 0 && d.lines[swap] ? d.lines[swap] : null;
+    const at = () => (row && d.lines[swap] === row ? swap : undefined);
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
     if (!d.sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); return; }
     let it = null;
@@ -1106,7 +1125,7 @@
     const held = heldQty; heldQty = null;   // الكمية اللي اتكتبت والصنف بينزل: لسطر الصنف ده بس
     if (k !== kind || d !== draft()) return;
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
-    if (!it && byName) { openSearch(code, true); return; }
+    if (!it && byName) { openSearch(code, true, at()); return; }
     if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
     if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى', true); return; }
     if (it.pass_through || it.track_stock === false) { flash(it.name_en + ' مالوش مخزون: مايتشريش في فاتورة', true); return; }
@@ -1121,10 +1140,10 @@
         l.batches.sort((a, b) => (a.x ? 0 : 1) - (b.x ? 0 : 1) || String(a.x || '').localeCompare(String(b.x || '')) || a.id - b.id);
       }
       if (!l.batches.length) { flash('مفيش رصيد من ' + l.name + ' في ' + locName(), true); return; }
-      openBatch(l, () => start(l, undefined, held));
+      openBatch(l, () => start(l, at(), held));
       return;
     }
-    const go = () => { if (l.cardPrice == null) openPrice(l, () => start(l, undefined, held)); else start(l, undefined, held); };
+    const go = () => { if (l.cardPrice == null) openPrice(l, () => start(l, at(), held)); else start(l, at(), held); };
     // زي فارما فلاي: صنف عليه رصيد بالسالب بيسأل الأول
     if (it.negative) { ask('الصنف ' + it.name_en + ' له ارصدة ذات قيمة سالبة هل تود فى الاستمرار', go, home, true); return; }
     go();
@@ -1185,8 +1204,9 @@
       if (n) goStep(n); else commit();
     };
     if (s === 'qty') {
-      // صفر علب مسموح لو «أجزاء» شغالة للصنف ده (جزء أو اتنين من علبة)، والأجزاء بعدها
-      const partsNext = stepOn('units'), zeroOk = partsNext || (l.units || 0) > 0;
+      // صفر علب مسموح لو «أجزاء» شغالة للصنف ده (جزء أو اتنين من علبة)، والأجزاء بعدها.
+      // وسطر موجود بيتكتب تاني بكمية 0 بيتشال من الفاتورة زي فارما فلاي
+      const partsNext = stepOn('units'), zeroOk = partsNext || (l.units || 0) > 0 || entry.at >= 0;
       if (!isNum(v) || !(num(v) > 0 || (zeroOk && num(v) === 0 && ascii(v).trim() !== '')) || num(v) !== Math.round(num(v) * 100) / 100) {
         flash('القيمة المدخلة غير مقبولة: اكتب الكمية (علب)' + (partsNext ? '، أو 0 والأجزاء بعدها' : ''), true); focusSel(box); return;
       }
@@ -1199,7 +1219,7 @@
       let u = num(v), p = l.packs || 0;
       if (u > 0 && p !== Math.floor(p)) { flash('الكمية مع الأجزاء علب صحيحة: صحّح الكمية الأول', true); goStep('qty'); return; }
       if (u >= l.parts) { p += Math.floor(u / l.parts); u %= l.parts; }
-      if (!(p + u > 0)) { flash('اكتب الكمية: علب أو أجزاء', true); focusSel(box); return; }
+      if (!(p + u > 0) && entry.at < 0) { flash('اكتب الكمية: علب أو أجزاء', true); focusSel(box); return; }
       if (p > MAXQ) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }
       l.packs = p; l.units = u;
       box.value = String(u);
@@ -1253,13 +1273,21 @@
   function commit() {
     const d = draft(), l = entry.l, at = entry.at;
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
+    if (!(qOf(l) > 0) && at >= 0) {   // زي فارما فلاي: سطر اتكتب تاني بكمية 0 بيتشال (والمؤشر على السطر اللي بعده)
+      d.lines.splice(at, 1);
+      entry = null; sel = at < d.lines.length ? at : -1;
+      keep(); render(); renderEntry(); focusSel(codeBox());
+      flash('السطر اتشال من ' + (kind === 'back' ? 'الاشعار' : 'الفاتورة') + ' (الكمية 0)');
+      return;
+    }
     if (!(qOf(l) > 0)) { flash('اكتب الكمية: علب أو أجزاء', true); goStep('qty'); return; }   // 0 علب والأجزاء اتقفلت قبل ما تتكتب
     if (kind === 'back') {
       const b = l.batches.find((x) => x.id === l.batch), other = d.lines.reduce((s, o, i) => s + (i !== at && o.batch === l.batch ? units(o) : 0), 0);
       if (b && units(l) + other > b.q) { flash('الموجود من الصلاحية دي ' + qtyText(b.q, l.parts, l.unit) + ' بس', true); goStep('qty'); return; }
     }
     if (at >= 0) d.lines[at] = l; else d.lines.push(l);
-    sel = at >= 0 ? at : d.lines.length - 1;
+    // زي فارما فلاي: بعد سطر جديد المؤشر على السطر الفاضي، وبعد سطر اتكتب تاني على السطر اللي بعده
+    sel = at >= 0 && at + 1 < d.lines.length ? at + 1 : -1;
     entry = null;
     const m = $q('.sa-msg');
     if (m && m.classList.contains('ag-err')) flash('');   // غلط اتصلّح في السطر ده: مايفضلش ظاهر بعد ما السطر اتسجل
@@ -1280,13 +1308,34 @@
     if (!l) { flash('مفيش صنف قبل كده في الفاتورة', true); return; }
     addCode(String(l.id));
   }
-  // «−» إشعار: السطر بيفضل في الفاتورة وبيرجع للمورد (زي ما فارما فلاي بيعلّمه أخضر)، ودوسة تانية بتشيله
+  // «−» إشعار: السطر بيفضل في الفاتورة وبيرجع للمورد (زي ما فارما فلاي بيعلّمه أخضر)، ودوسة تانية بتشيله.
+  // زي فارما فلاي: بيرجّع السطر اللي فوق المؤشر (المؤشر على السطر الفاضي = آخر سطر)
   function markBack() {
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
-    const d = draft(), l = d.lines[chosen()];
-    if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
+    const d = draft(), n = d.lines.length, l = d.lines[sel >= 0 && sel < n ? sel - 1 : n - 1];
+    if (!l) { flash(n ? 'مفيش سطر فوق المؤشر: «−» بيرجّع السطر اللي فوقه' : 'مفيش سطور', true); return; }
     if (d.edit) { flash(l.lock ? 'السطر ده رجع للمورد بإشعار قبل كده' : 'الإشعار على فاتورة محفوظة من «مرتجع مشتريات»', true); return; }
-    ask(l.back ? 'متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟' : 'متأكد من ارجاع هذا الصنف على الفاتورة؟', () => { if (saving) return; l.back = !l.back; keep(); render(); });
+    ask((l.back ? 'متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟' : 'متأكد من ارجاع هذا الصنف على الفاتورة؟') + ' (' + l.name + ')', () => { if (saving) return; l.back = !l.back; keep(); render(); });
+  }
+  // Delete على السطر اللي عليه المؤشر زي فارما فلاي: «هل تريد تغيير هذا الصنف؟» ← «بحث عن صنف» ← الصنف الجديد مكانه
+  // (الكمية والخصم والصلاحية من الأول). السطر نفسه بيتشال بكمية 0: سهم لحد السطر ← Enter ← 0
+  function changeItem() {
+    if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
+    const d = draft(), i = sel, l = sel >= 0 ? d.lines[sel] : null;
+    if (!l) { flash('اطلع بالسهم على السطر الأول: Delete بيغيّر صنفه، والكمية 0 بتشيله', true); return; }
+    if (l.lock) { flash('السطر ده رجع للمورد بإشعار: مايتغيرش من هنا', true); return; }
+    ask('هل تريد تغيير هذا الصنف؟ (' + l.name + ')', () => { if (saving || d !== draft() || d.lines[i] !== l) return; openSearch('', false, i); });
+  }
+  // Shift+I زي فارما فلاي: «بيانات صنف» للسطر اللي عليه المؤشر (على السطر الفاضي = آخر سطر)، والفاتورة بتفضل (Ctrl+P يرجّعها
+  // والسعر الجديد بينزل على السطر لوحده). I لوحده = شباك «سعر الصنف» الصغير
+  function openCard() {
+    if (kind === 'back') { openPrice(); return; }
+    const l = draft().lines[chosen()];
+    if (!l) { flash('مفيش سطور', true); return; }
+    if (!window.AgzaScreens.items) { openPrice(); return; }
+    keep();
+    window.AgzaItemOpen = { id: l.id };
+    if (!ui.go('ctrl+i')) { window.AgzaItemOpen = null; flash('ليس لديك حقوق لفتح بيانات الصنف', true); }
   }
   function removeLine() {
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
@@ -1756,11 +1805,16 @@
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry();
     }
-    if (d.edit) {   // التعديل: مفيش لواصق ولا سداد بعده
+    if (d.edit) {   // التعديل: مفيش سداد بعده، وفاتورة الشرا زي فارما فلاي بتسأل «ارسال الاصناف الى حقيبة اللواصق؟» (الفاتورة كلها)
       const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
       flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
         : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)));
       focusSel($q('#puDoc'));
+      const L = window.AgzaLabels;
+      if (buy && r && !r.unchanged && !r.repeat && L) {
+        const ls = d.lines.filter((l) => !l.back).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor(qOf(l) + (Number(l.bonus) || 0)) })).filter((x) => x.packs > 0);
+        if (ls.length) L.afterSave(ui, { src: 'تعديل فاتورة مشتريات ' + code, supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) focusSel($q('#puDoc')); });
+      }
       return;
     }
     const what = (k === 'buy' ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + ((r && r.no) || '—');
@@ -1837,7 +1891,7 @@
       if (c === 'Enter') { stop(); stepEnter(); return; }
       if (c === 'Escape') { stop(); cancelEntry(); return; }
       if (t.getAttribute && t.getAttribute('data-s') === 'lot') { if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) stop(); else e.stopImmediatePropagation(); return; }   // «رقم التشغيلة» حروف وأرقام: الكتابة فيه
-      if (c === 'KeyI' && kind === 'buy') { stop(); openPrice(); return; }   // الخانات أرقام بس، فـ I = سعر الصنف زي فارما فلاي
+      if ((c === 'KeyI' || c === 'Shift+KeyI') && kind === 'buy') { stop(); openPrice(); return; }   // الخانات أرقام بس، فـ I (وShift+I زي فارما فلاي) = سعر الصنف
       if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) { stop(); return; }
       return;
     }
@@ -1858,7 +1912,8 @@
       cell.value = '';
       const gs = !empty && window.AgzaGs1 ? window.AgzaGs1.parse(ascii(text)) : null;
       const at = ascii(text).trim();
-      if (empty) openSearch('');
+      if (empty && sel >= 0 && sel < d.lines.length) editLine(sel);   // زي فارما فلاي: Enter على كود سطر (بالأسهم) = يتكتب تاني
+      else if (empty) openSearch('');
       else if (gs) addCode(gs.code, gs);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
       else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
       else if (/^[0-9A-Za-z-]{4,40}$/.test(at) && /\d/.test(at)) addCode(at, null, true);   // كود بديل حروف وأرقام (AB12345): الدفتر بيطابق الباركود النصي، ولو مفيش يبقى بحث بالاسم
@@ -1878,8 +1933,8 @@
       const act = {
         NumpadAdd: repeatLast, Equal: repeatLast, 'Shift+Equal': repeatLast,
         NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
-        Delete: removeLine, 'Shift+KeyX': cancel
-      }[c] || (d.lines.length && { KeyI: openPrice, KeyU: countItem, Home: editSel }[c]);
+        Delete: kind === 'back' ? removeLine : changeItem, 'Shift+KeyX': cancel
+      }[c] || (d.lines.length && { KeyI: openPrice, 'Shift+KeyI': openCard, KeyU: countItem, Home: editSel }[c]);
       if (act) { stop(); act(); return; }
     }
     if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();

@@ -216,6 +216,9 @@ select tst.eq((ph.save_purchase_return(jsonb_build_object('client_uuid', '444444
   45::numeric, 'مرتجع مستقل: علبتين من نفس الصلاحية في سطرين = 2 × 30 × 0.75');
 select tst.eq((select count(*) from ph.purchase_return_lines rl join ph.purchase_returns r on r.id = rl.return_id
   where r.client_uuid = '44444444-0000-0000-0000-000000000001' and rl.qty_units = 6 and r.reason = 'other'), 1::bigint, 'السطرين اتجمعوا في سطر واحد (6 شرايط)، والسبب «تاني»');
+select tst.eq(ph.purchase_return_doc_used(' R-1 '), (select no from ph.purchase_returns where client_uuid = '44444444-0000-0000-0000-000000000001'),
+  'رقم الاشعار المكرر بيتعرف بعد Enter عليه زي فارما فلاي (برقم اشعارنا)');
+select tst.eq(ph.purchase_return_doc_used('R-9'), null::text, 'والرقم الجديد فاضي');
 select tst.eq((ph.save_purchase_return(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000002',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'),
   'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'batch_id', (select id from ph.batches where item_id = 500 and expiry = current_date - 5), 'packs', 1))))

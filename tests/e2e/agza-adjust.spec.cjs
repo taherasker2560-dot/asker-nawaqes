@@ -77,7 +77,9 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await pop('expiry');
     await shot('agza-adjust-expiry-1366');
     await page.keyboard.press('Enter');
-    await type('qty','2');await type('parts','0');await msgHas(/اكبر من الكمية الموجودة/);      // 6 وحدات والصلاحية فيها 4
+    await type('qty','2');await type('parts','0');await pop('msg');      // 6 وحدات والصلاحية فيها 4: رسالة زي فارما فلاي، مش سطر
+    assert.match(await page.textContent('.sa-pop[data-name="msg"]'),/الكمية المدخلة اكبر من الكمية الموجودة ولها نفس تاريخ الصلاحية/);
+    await page.keyboard.press('Enter');await noPop();
     await page.keyboard.press('Control+KeyA');await type('qty','1');await type('parts','1');
     await page.waitForSelector('.aj-grid tr[data-i="0"]');
     assert.deepEqual(await lines(),[['501','خصم','1','1','01/2028']]);
