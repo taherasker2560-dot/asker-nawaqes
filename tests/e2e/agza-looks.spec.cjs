@@ -47,8 +47,11 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.ag-emb')).display!=='none'),true,'شعار «أ»');
     const top=await box(page,'.ag-top');
     assert.ok(top.y===0&&top.w>=1340,'الهيدر فوق بعرض الشاشة');
-    // مبسّط: الهيدر لون سادة من غير تدرّج
-    assert.equal(await page.$eval('.ag-top',e=>getComputedStyle(e).backgroundImage),'none','الهيدر من غير تدرّج');
+    // الشريط اللي فوق (2026-12-16 «بلون جراي … رصاصي اغمق شوية من سطح البرنامج»): رمادي سادة أغمق سنة من السطح، وكتابته غامقة
+    const bar=await page.evaluate(()=>{const t=getComputedStyle(document.querySelector('.ag-top')),b=getComputedStyle(document.body),m=getComputedStyle(document.querySelector('.ag-menu-btn'));
+      const L=c=>{const v=c.match(/\d+/g).slice(0,3).map(Number);return (v[0]+v[1]+v[2])/3};return {img:t.backgroundImage,bg:t.backgroundColor,gray:(([r,g,bl])=>Math.max(r,g,bl)-Math.min(r,g,bl)<=12)(t.backgroundColor.match(/\d+/g).map(Number)),
+        darker:L(t.backgroundColor)<L(b.backgroundColor)&&L(b.backgroundColor)-L(t.backgroundColor)<=30,ink:L(m.color)<80}});
+    assert.deepEqual([bar.img,bar.gray,bar.darker,bar.ink],['none',true,true,true],'الشريط اللي فوق رمادي أغمق سنة من السطح وكتابته غامقة '+JSON.stringify(bar));
     if(shots)await page.screenshot({path:path.join(shots,'agza-look-royal-home-1366.png')});
     // القايمة
     await page.click('.ag-menu[data-menu="6"] .ag-menu-btn');
@@ -103,9 +106,9 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
       if(shots)await page.screenshot({path:path.join(shots,'agza-look-royal-sale-1536.png')});
       await c.close();
     }
-    // اللون بيتغير في كل حتة: الهيدر وراس الجدول ولون شريط الموبايل
+    // اللون بيتغير في راس الجدول ولون شريط الموبايل، والشريط اللي فوق فاضل رمادي (2026-12-16)
     const {c,page:p2}=await open('royal',1366,768,'emerald');
-    assert.equal(await p2.$eval('.ag-top',e=>getComputedStyle(e).backgroundColor),'rgb(0, 121, 107)');
+    assert.equal(await p2.$eval('.ag-top',e=>getComputedStyle(e).backgroundColor),bar.bg,'الشريط اللي فوق رمادي مع أي لون');
     assert.equal(await p2.getAttribute('meta[name="theme-color"]','content'),'#00796b');
     await p2.keyboard.press('Control+KeyS');await p2.waitForSelector('#saCode');
     assert.equal(await p2.$eval('.sa-grid thead th',e=>getComputedStyle(e).backgroundColor),'rgb(0, 121, 107)');

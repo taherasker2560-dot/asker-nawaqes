@@ -135,13 +135,17 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal, html.ag-d-royal body { background: var(--page); }
   html.ag-d-royal body { color: var(--ink); }
 
-  /* الهيدر: لون البرنامج سادة، والقايمة المفتوحة تحتها خط أبيض */
-  html.ag-d-royal .ag-top { padding: 0 18px; background: var(--accent); color: #fff; border-bottom: 0; box-shadow: none; }
-  html.ag-d-royal .ag-emb { width: 34px; height: 34px; border-radius: 50%; color: #fff; font-size: 19px; background: transparent; }
-  html.ag-d-royal .ag-title > b { font: 700 22px/1 var(--title-font); color: #fff; }
-  html.ag-d-royal .ag-pharmacy { color: #fff; border-color: rgba(255, 255, 255, 0.55); background: transparent; }
-  html.ag-d-royal .ag-menu-btn { color: rgba(255, 255, 255, 0.92); font-weight: 600; }
-  html.ag-d-royal .ag-menu-btn::after { background: #fff; height: 2px; }
+  /* الشريط اللي فوق (طلبه 2026-12-16: «بلون جراي كده، رصاصي اغمق شوية من سطح البرنامج نفسه»): رمادي هادي أغمق سنة من سطح البرنامج
+     (--page) وتحته خط رفيع، الكتابة غامقة، و«أجزا» والخط تحت القايمة المفتوحة بلون البرنامج. اللون بيفضل في راس الجداول و«انهاء» */
+  html.ag-d-royal { --top-bg: #e2e6ea; --top-line: #cdd3d9; }
+  html.ag-d-royal .ag-top { padding: 0 18px; background: var(--top-bg); color: var(--ink); border-bottom: 1px solid var(--top-line); box-shadow: none; }
+  html.ag-d-royal .ag-emb { width: 34px; height: 34px; border-radius: 50%; color: var(--accent-ink); font-size: 19px; background: #fff; }
+  html.ag-d-royal .ag-title > b { font: 700 22px/1 var(--title-font); color: var(--accent-ink); }
+  html.ag-d-royal .ag-en { color: var(--gold-ink); }
+  html.ag-d-royal .ag-pharmacy { color: var(--ink); border-color: var(--top-line); background: #fff; }
+  html.ag-d-royal .ag-menu-btn { color: #2b323a; font-weight: 600; }
+  html.ag-d-royal :is(.ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn) { background: rgba(20, 24, 29, 0.06); color: var(--ink); }
+  html.ag-d-royal .ag-menu-btn::after { background: var(--accent); height: 2px; }
   html.ag-d-royal .ag-drop { border: 1px solid var(--line); border-top: 2px solid var(--accent); border-radius: 0 0 10px 10px; background: #fff; box-shadow: var(--pop-shadow); }
   /* البنود أضيق شوية: «تقارير» كلها لازم تبان على شاشة 1366×768 */
   html.ag-d-royal .ag-drop .ag-item { padding-block: 6px; font-size: 14.5px; }
@@ -292,26 +296,23 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 
 
 /* «لون من اختيارك» زاهي فاتح (زي الأخضر الفسفوري، طلبه 2026-12-14: «جيت اعمل اخضر فوسفورى طلع زيتى»): اللون بيفضل زي ما اختاره، والكتابة
-   اللي عليه (الهيدر، راس الجداول، السطر المختار، الشبابيك الصغيرة، «انهاء») بتبقى غامقة بدل الأبيض. device.js بيحط ag-c-bright. */
+   اللي عليه (راس الجداول، السطر المختار، الشبابيك الصغيرة، «انهاء») بتبقى غامقة بدل الأبيض. device.js بيحط ag-c-bright. */
 @media screen {
   html.ag-c-bright { --on-accent: #12171c; --sel-ink: #12171c; }
-  html.ag-c-bright :is(.ag-top, .ag-title > b, .ag-emb, .ag-pharmacy, .ag-menu-btn, .ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn, .ag-win > .ag-win-bar b,
+  html.ag-c-bright :is(.ag-win > .ag-win-bar b,
     .ag-win > .ag-win-bar .ag-close, .sa-popbar b, .sa-x1, .sa-popbar .ag-close, .sa-live, .sh-ops .it-btn, .sa-profit tr.on td, .sa-hdscope button.on, .sa-boy.on,
     .sa-usug [data-s].on, .up-list tbody tr.on .gc-st, tr.cd-late.sel td, tr.cd-off.sel td) { color: var(--on-accent); }
   html.ag-c-bright :is(.sa-boy.on small, .sa-usug [data-s].on small) { color: rgba(18, 23, 28, 0.75); }
-  html.ag-c-bright .ag-pharmacy { border-color: rgba(18, 23, 28, 0.28); }
-  html.ag-c-bright .ag-emb { background: rgba(255, 255, 255, 0.3); }
   /* الكتابة باللون على الأبيض: النسخة الأغمق من اللون */
   html.ag-c-bright :is(.ag-card h1, .ag-clock sup, .ag-keys button span, .sa-vat.on output, .sa.pu.pu-editing .sa-title::before, .ag-stbk.run, .ag-system, .aj-pn,
     .ms-day b, .ms-sum .ms-total b, .cs-grid td.ck-pnl, .cn-mon, .it-ofafter b, .vt-yes, .ag-tip b) { color: var(--accent-ink); }
   /* ملكي: الأبيض اللي على اللون بيبقى غامق */
-  html.ag-d-royal.ag-c-bright :is(.ag-top, .ag-title > b, .ag-emb, .ag-pharmacy, .ag-menu-btn, .ag-item:hover, .ag-item:focus, .ag-item:hover :is(kbd, i),
+  html.ag-d-royal.ag-c-bright :is(.ag-item:hover, .ag-item:focus, .ag-item:hover :is(kbd, i),
     .ag-item:focus :is(kbd, i), .sa-btns [data-end], .sa-btns [data-end] kbd, .sa-popbar b, .sa-popbar .ag-close, .ag-main,
     :is(.ag-win, .sa-g, .sa-pop) th, :is(.ag-win, .sa-g, .sa-pop) th :is(small, kbd, .ag-muted),
     :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"], .fl-bar button.on,
     .fl-ctabs .on, .fl-stabs .on, .fl-ptabs .on, .cn-mtab.on, .pu-vtab .on)) { color: var(--on-accent); }
   html.ag-d-royal.ag-c-bright th :is(small, kbd, .ag-muted) { opacity: 0.78; }
-  html.ag-d-royal.ag-c-bright .ag-menu-btn::after { background: var(--on-accent); }
   html.ag-d-royal.ag-c-bright .sa-grid th { border-inline-start-color: rgba(18, 23, 28, 0.16); }
 }
 /* «شاشة البرنامج قطعة واحدة» (2026-12-14): اللوحة اللي على اليمين (الاسم والساعة والمفاتيح) على قد مكانها، ومابتتقصّش تحت سطر الحالة */
