@@ -1,6 +1,7 @@
 /* أجزا (2026-12-08، واتعمل من جديد 2026-12-17 زي فارما فلاي بالظبط): «جرد المخزون» (Ctrl+U)، نسخة من معالج فارما فلاي.
-   Step 0 «جرد الأصناف التى لم يتم جردها منذ .....» + «هل تريد جرد كل المخازن أو مخزن معين» («كل المخازن» / «مخزن واحد .. اختيار مخزن»)
-   + «طباعة قائمة بالأصناف ذات الأرصدة السالبة» (سطر لكل تاريخ صلاحية سالب)، Step 1 «ضع علامة صح امام فئات الأصناف المراد جردها» (الأسهم + Space)،
+   Step 0 «جرد الأصناف التى لم يتم جردها منذ .....» + «طباعة قائمة بالأصناف ذات الأرصدة السالبة» (سطر لكل تاريخ صلاحية سالب)
+   (سؤال «كل المخازن / مخزن معين» مخفي زي فارما فلاي عند المالك، شفناه 12-17: STORE_PICK)، Step 1 «ضع علامة صح امام فئات الأصناف المراد جردها»
+   (مفيش فئة متعلّمة من الأول؛ الأسهم + Space)،
    Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
    «نتيجة البحث لجرد المخزون» (frmCountResults): سطر لكل صنف × مخزن، ومفيش كتابة في السطر نفسه. «تعديل الكمية» (أو Enter أو دبل كليك أو F2 أو رقم)
    بيفتح «جدول تعديل الكمية» (frmCountUpdate) للسطر المختار: كمية لكل تاريخ صلاحية + «إضافة تاريخ» + «حفظ و خروج». «حفظ و خروج» بيحفظ الصنف ده
@@ -16,7 +17,7 @@
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   let ui = null;
-  let st = null;      // { deferred, pending, step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, done {key: units بعد الجرد}, tick {key: true}, sel, pops, busy, one, range }
+  let st = null;      // { deferred, pending, step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats ([] = ولا فئة متعلّمة وده اللي بتبدأ بيه زي فارما فلاي، null = الكل), catList, names, from, to, rows, done {key: units بعد الجرد}, tick {key: true}, sel, pops, busy, one, range }
 
   const esc = (s) => ui.esc(s);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -52,6 +53,7 @@
   const wizFoot = () => '<div class="it-bottom cn-wiz-foot"><button type="button" class="it-btn" data-act="exit">خروج</button><span class="it-sp"></span>' +
     '<button type="button" class="it-btn it-soft" data-act="back"' + (st.step ? '' : ' disabled') + '>السابق</button>' +
     '<button type="button" class="it-btn" data-act="next">التالى</button></div>';
+  const STORE_PICK = false;
   function draw() {
     const body = ui.body();
     if (!body) return;
@@ -59,27 +61,30 @@
       body.innerHTML = shell('<p class="cn-step">Step 0</p><div class="cn-box"><label class="sa-f"><span>جرد الأصناف التى لم يتم جردها منذ .....</span>' +
         '<span class="tr-pick"><input id="cnSince" type="date" value="' + esc(st.since || '') + '"><button type="button" class="it-btn it-soft" data-act="cal" aria-label="اختار التاريخ">..</button></span></label>' +
         '<p class="ag-muted">فاضي = كل الأصناف. «آخر جرد» من فارما فلاي، وكل جرد هنا بيكتبه.</p>' +
-        // زي فارما فلاي: «هل تريد جرد كل المخازن أو مخزن معين» ← «كل المخازن» أو «مخزن واحد ..» (واحد بس فيهم عليه علامة) و«اختيار مخزن»
-        '<p class="cn-q">هل تريد جرد كل المخازن أو مخزن معين</p>' +
+        // «هل تريد جرد كل المخازن أو مخزن معين» (كل المخازن / مخزن واحد .. / اختيار مخزن) موجودة في فارما فلاي بس مش بتظهر في Step 0 عند المالك
+        // (شفناها 12-17: تاريخ + زرار السالب بس)، فهنا مخفية كمان؛ STORE_PICK = true بيرجّعها (الدفتر لسه بيقبل p_store)
+        (STORE_PICK ? '<p class="cn-q">هل تريد جرد كل المخازن أو مخزن معين</p>' +
         '<div class="cn-stores"><label class="cn-st"><input type="checkbox" id="cnAllStores"' + (st.store === null ? ' checked' : '') + '> كل المخازن</label>' +
         '<label class="cn-st"><input type="checkbox" id="cnOneStore"' + (st.store !== null ? ' checked' : '') + '> مخزن واحد ..</label>' +
         '<label class="cn-st"><span>اختيار مخزن</span><select id="cnStore"' + (st.store === null ? ' disabled' : '') + '><option value="0">—</option>' +
-          (st.stores || []).map((s) => '<option value="' + s.id + '"' + (s.id === st.store ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label></div>' +
+          (st.stores || []).map((s) => '<option value="' + s.id + '"' + (s.id === st.store ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label></div>' : '') +
         '<button type="button" class="it-btn it-soft" data-act="neg">طباعة قائمة بالأصناف ذات الأرصدة السالبة</button>' + pendNote() + '</div>', wizFoot());
       const d = $q('#cnSince');
       d.addEventListener('change', () => { st.since = d.value || ''; });
-      const all = $q('#cnAllStores'), one = $q('#cnOneStore'), sel = $q('#cnStore');
-      const setStore = (v) => { st.store = v; all.checked = v === null; one.checked = v !== null; sel.disabled = v === null; if (v === null) sel.value = '0'; };
-      all.addEventListener('change', () => { if (all.checked) setStore(null); else { setStore(Number(sel.value) || 0); sel.focus(); } });
-      one.addEventListener('change', () => { if (one.checked) { setStore(Number(sel.value) || 0); sel.focus(); } else setStore(null); });
-      sel.addEventListener('change', () => { st.store = Number(sel.value) || 0; if (st.store) say(''); });
-      if (!st.stores) {
-        // بيملا القايمة بس (مش رسم الخطوة من جديد)
-        rpc('store_list', {}).then((list) => {
-          st.stores = list || [];
-          const s = mine() && st.step === 0 ? $q('#cnStore') : null;
-          if (s) s.innerHTML = '<option value="0">—</option>' + st.stores.map((x) => '<option value="' + x.id + '"' + (x.id === st.store ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
-        }).catch((e) => { if (mine() && st.step === 0) fail(e); });
+      if (STORE_PICK) {
+        const all = $q('#cnAllStores'), one = $q('#cnOneStore'), sel = $q('#cnStore');
+        const setStore = (v) => { st.store = v; all.checked = v === null; one.checked = v !== null; sel.disabled = v === null; if (v === null) sel.value = '0'; };
+        all.addEventListener('change', () => { if (all.checked) setStore(null); else { setStore(Number(sel.value) || 0); sel.focus(); } });
+        one.addEventListener('change', () => { if (one.checked) { setStore(Number(sel.value) || 0); sel.focus(); } else setStore(null); });
+        sel.addEventListener('change', () => { st.store = Number(sel.value) || 0; if (st.store) say(''); });
+        if (!st.stores) {
+          // بيملا القايمة بس (مش رسم الخطوة من جديد)
+          rpc('store_list', {}).then((list) => {
+            st.stores = list || [];
+            const s = mine() && st.step === 0 ? $q('#cnStore') : null;
+            if (s) s.innerHTML = '<option value="0">—</option>' + st.stores.map((x) => '<option value="' + x.id + '"' + (x.id === st.store ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+          }).catch((e) => { if (mine() && st.step === 0) fail(e); });
+        }
       }
       d.focus();
     } else if (st.step === 1) {
@@ -537,7 +542,7 @@
   // ------------------------------------------------------------------ الفتح والكيبورد
   function open(u) {
     ui = u;
-    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], done: {}, tick: {}, sel: 0, pops: [], busy: false,
+    st = { step: 0, since: '', store: null, stores: null, cats: [], catList: null, names: [], from: 0, to: 0, rows: [], done: {}, tick: {}, sel: 0, pops: [], busy: false,
       one: null, range: null };
     // مسودة النسخة القديمة (الكتابة في السطر) مالهاش لازمة دلوقتي: الجرد بيتحفظ صنف صنف
     try { localStorage.removeItem('agza.count.' + ((u.session && u.session.username) || '')); } catch (e) { /* مفيش تخزين */ }
