@@ -5833,3 +5833,152 @@ select tst.fails(format($$select ph.post_payment('{"kind": "to_customer", "party
   (select id from ph.customers where phone = '201000015252')), '', 'الكاشير مايردش فلوس لعميل');
 reset role;
 rollback;
+
+-- 2026-12-17: «فاتورة بالقيمة» زي فارما فلاي: الصنف اللي مالوش مخزون (كود 1 «أصناف متنوعة») سطر في فاتورة واشعار مرتجع المشتريات:
+-- قيمته (الكمية × السعر × (1 − الخصم)) في الإجمالي وحساب المورد، من غير تشغيلة ولا صلاحية ولا حركة مخزون، ومالوش نقطة في قانون التكلفة.
+-- والتعديل والحذف بنفس القاعدة، وتكلفة بيع كود 1 (سعره) مابتتمسحش مع تعديل أو حذف الفاتورة
+begin;
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false) on conflict (id) do nothing;
+update ph.items set public_price = 1 where id = 1;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (17171, 'DEMO VALUE TAB', 1, 10, false);
+select set_config('tst.sup', (select id from ph.suppliers where legacy_id = '9001')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- بيعة «/» على كود 1 بـ 50 قبل الفاتورة: تكلفتها بالقانون = سعرها
+select set_config('tst.vs', ph.post_sale(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000021',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 50, 'no_stock', true)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 50)))) ->> 'sale_id', false);
+-- الفاتورة: كود 1 بالقيمة 1500 بخصم 2.5 (1462.50، والصلاحية اللي اتبعتت بتتساب) وصنف عادي 4 علب × 10 (40) = 1502.50
+select set_config('tst.vpi', ph.save_purchase(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000001',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VALUE-1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1500, 'disc', 2.5, 'price', 1, 'expiry', '2030-01-28'),
+                             jsonb_build_object('item_id', 17171, 'packs', 4)))) ->> 'purchase_id', false);
+reset role;
+select tst.eq((select concat_ws(' / ', i.total, (select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase' and g.doc_id = i.id))
+               from ph.purchase_invoices i where i.id = current_setting('tst.vpi')::bigint),
+  '1502.50 / 1502.50', 'فاتورة بالقيمة: سطر كود 1 بقيمته في إجمالي الفاتورة وحساب المورد');
+select tst.eq((select concat_ws(' / ', l.batch_id is null, l.expiry is null, l.cost_total) from ph.purchase_invoice_lines l
+               where l.invoice_id = current_setting('tst.vpi')::bigint and l.item_id = 1),
+  't / t / 1462.50', 'سطر كود 1 من غير تشغيلة ولا صلاحية');
+select tst.eq((select string_agg(x.item_id || '=' || x.q, ',' order by x.item_id)
+               from (select item_id, sum(qty_units) as q from ph.stock_moves where doc_type = 'purchase' and doc_id = current_setting('tst.vpi')::bigint group by 1) x),
+  '17171=4.00', 'المخزون: الصنف العادي بس دخل، وكود 1 مالوش حركة');
+select tst.eq((select string_agg(item_id::text, ',') from ph.item_cost_points where purchase_id = current_setting('tst.vpi')::bigint), '17171',
+  'قانون التكلفة: نقطة للصنف العادي بس');
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات', 'حساب فواتير الشرا مظبوط') and ok),
+  3::bigint, 'فحص الدفاتر سليم بعد الفاتورة بالقيمة');
+select set_config('tst.vl1', (select id from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpi')::bigint and item_id = 1)::text, false);
+select set_config('tst.vl2', (select id from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpi')::bigint and item_id = 17171)::text, false);
+select set_config('tst.vb', (select batch_id from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpi')::bigint and item_id = 17171)::text, false);
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000002',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VALUE-X',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 100, 'price', 1, 'returned', true))))$$,
+  'بالقيمة', '«−» على سطر بالقيمة مرفوض: المرتجع من «مرتجع مشتريات»');
+select tst.eq((select string_agg((x ->> 'item_id') || ':' || (x ->> 'stockless'), ',' order by (x ->> 'item_id')::bigint)
+               from jsonb_array_elements(ph.purchase_edit_load(current_setting('tst.vpi')::bigint) -> 'lines') x),
+  '1:true,17171:false', '«تعديل»: سطر كود 1 جاي للشاشة «بالقيمة»');
+-- التعديل: كود 1 بقى 2000 بخصم 2.5 (1950)، وسطر كود 1 جديد بـ 100، والصنف العادي زي ما هو (40) = 2090
+select set_config('tst.ve', ph.edit_purchase(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000003',
+  'purchase_id', current_setting('tst.vpi')::bigint, 'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VALUE-1',
+  'lines', jsonb_build_array(
+    jsonb_build_object('line_id', current_setting('tst.vl1')::bigint, 'item_id', 1, 'packs', 2000, 'disc', 2.5, 'price', 1),
+    jsonb_build_object('line_id', current_setting('tst.vl2')::bigint, 'item_id', 17171, 'packs', 4, 'price', 10),
+    jsonb_build_object('item_id', 1, 'packs', 100, 'price', 1))))::text, false);
+reset role;
+select tst.eq((select concat_ws(' / ', i.total, (select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase' and g.doc_id = i.id))
+               from ph.purchase_invoices i where i.id = current_setting('tst.vpi')::bigint),
+  '2090.00 / 2090.00', 'التعديل: الإجمالي وحساب المورد بالفرق');
+select tst.eq((select concat_ws(' / ', count(*), count(*) filter (where batch_id is null and expiry is null), sum(cost_total))
+               from ph.purchase_invoice_lines where invoice_id = current_setting('tst.vpi')::bigint and item_id = 1),
+  '2 / 2 / 2050.00', 'سطرين كود 1 (المتعدل والجديد) بقيمتهم من غير تشغيلة');
+select tst.eq((select string_agg(x.item_id || '=' || x.q, ',' order by x.item_id)
+               from (select item_id, sum(qty_units) as q from ph.stock_moves where doc_type = 'purchase' and doc_id = current_setting('tst.vpi')::bigint group by 1) x),
+  '17171=4.00', 'والمخزون زي ما هو');
+select tst.eq((select string_agg(item_id::text, ',') from ph.item_cost_points where purchase_id = current_setting('tst.vpi')::bigint), '17171',
+  'ونقط قانون التكلفة اتكتبت تاني للصنف العادي بس');
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.vs')::bigint),
+  50::numeric, 'تكلفة بيعة كود 1 (سعرها) فضلت بعد تعديل الفاتورة');
+
+-- اشعار مرتجع: كود 1 بـ 300 (من غير صلاحية) وعلبة من الصنف العادي (10) = 310
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vr', ph.save_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000011',
+  'supplier_id', current_setting('tst.sup')::int, 'credit_note_no', 'R-VALUE-1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'batch_id', null, 'packs', 300),
+                             jsonb_build_object('item_id', 17171, 'batch_id', current_setting('tst.vb')::bigint, 'packs', 1)))) ->> 'return_id', false);
+select tst.eq((select string_agg((x ->> 'item_id') || ':' || (x ->> 'stockless'), ',' order by (x ->> 'item_id')::bigint)
+               from jsonb_array_elements(ph.purchase_return_edit_load(current_setting('tst.vr')::bigint) -> 'lines') x),
+  '1:true,17171:false', 'الاشعار للشاشة: سطر كود 1 «بالقيمة»');
+reset role;
+select tst.eq((select concat_ws(' / ', r.total, (select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase_return' and g.doc_id = r.id))
+               from ph.purchase_returns r where r.id = current_setting('tst.vr')::bigint),
+  '310.00 / -310.00', 'المرتجع: كود 1 بقيمته في الاشعار وحساب المورد');
+select tst.eq((select concat_ws(' / ', b.item_id, rl.qty_units, rl.value) from ph.purchase_return_lines rl join ph.batches b on b.id = rl.batch_id
+               where rl.return_id = current_setting('tst.vr')::bigint and b.item_id = 1),
+  '1 / 300.00 / 300.00', 'سطر كود 1 على تشغيلة «من غير مخزون» بتاعته');
+select tst.eq((select string_agg(x.item_id || '=' || x.q, ',' order by x.item_id)
+               from (select item_id, sum(qty_units) as q from ph.stock_moves where doc_type = 'purchase_return' and doc_id = current_setting('tst.vr')::bigint group by 1) x),
+  '17171=-1.00', 'المخزون: العلبة العادية بس طلعت');
+
+-- تعديل الاشعار: كود 1 بقى 500، والعلبة زي ما هي = 510
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.edit_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000012',
+  'return_id', current_setting('tst.vr')::bigint, 'supplier_id', current_setting('tst.sup')::int, 'credit_note_no', 'R-VALUE-1',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 500),
+                             jsonb_build_object('item_id', 17171, 'batch_id', current_setting('tst.vb')::bigint, 'packs', 1))));
+reset role;
+select tst.eq((select concat_ws(' / ', r.total, (select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase_return' and g.doc_id = r.id))
+               from ph.purchase_returns r where r.id = current_setting('tst.vr')::bigint),
+  '510.00 / -510.00', 'تعديل الاشعار: الإجمالي وحساب المورد بالفرق');
+select tst.eq((select string_agg(x.item_id || '=' || x.q, ',' order by x.item_id)
+               from (select item_id, sum(qty_units) as q from ph.stock_moves where doc_type = 'purchase_return' and doc_id = current_setting('tst.vr')::bigint group by 1) x),
+  '17171=-1.00', 'ومفيش حركة مخزون لكود 1');
+
+-- حذف الاشعار، وبعده حذف الفاتورة
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.delete_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000013', 'return_id', current_setting('tst.vr')::bigint));
+reset role;
+select tst.eq((select concat_ws(' / ', (select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase_return'
+                                          and g.doc_id = current_setting('tst.vr')::bigint),
+                                       (select string_agg(x.item_id || '=' || x.q, ',' order by x.item_id)
+                                        from (select item_id, sum(qty_units) as q from ph.stock_moves where doc_type = 'purchase_return'
+                                                and doc_id = current_setting('tst.vr')::bigint group by 1) x))),
+  '0.00 / 17171=0.00', 'حذف الاشعار: طلع من حساب المورد، والعلبة رجعت المخزون، وكود 1 مالوش حركة');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.delete_purchase(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000004', 'purchase_id', current_setting('tst.vpi')::bigint));
+reset role;
+select tst.eq((select sum(g.amount) from ph.party_ledger g where g.party_type = 'supplier' and g.doc_type = 'purchase' and g.doc_id = current_setting('tst.vpi')::bigint),
+  0::numeric, 'حذف الفاتورة: طلعت من حساب المورد');
+select tst.eq((select count(*) from ph.stock_moves where item_id = 1 and doc_type in ('purchase', 'purchase_return')
+                 and doc_id in (current_setting('tst.vpi')::bigint, current_setting('tst.vr')::bigint)), 0::bigint, 'كود 1 ماتحركش في المخزون خالص');
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines sl on sl.id = c.sale_line_id where sl.sale_id = current_setting('tst.vs')::bigint),
+  50::numeric, 'وتكلفة بيعة كود 1 فضلت بعد حذف الفاتورة');
+select tst.eq((select count(*) from ph.health_check() where check_name in ('الرصيد = دفتر الحركة', 'الحسابات = دفتر الحسابات', 'حساب فواتير الشرا مظبوط') and ok),
+  3::bigint, 'فحص الدفاتر سليم بعد التعديل والحذف');
+
+-- سطر كود 1 على تشغيلة بجد (رصيد من أول المدة، زي اللي اتحفظ قبل «بالقيمة») بيفضل سطر مخزون زي الأول: يطلع ويتعدل ويرجع بالحذف
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock((select m.location_id from ph.stock_moves m where m.batch_id = current_setting('tst.vb')::bigint order by m.id limit 1),
+  jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 5, 'unit_cost', 1)));
+select set_config('tst.vob', (select max(b.id) from ph.batches b where b.item_id = 1 and b.source = 'opening')::text, false);
+select set_config('tst.vr2', ph.save_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000014',
+  'supplier_id', current_setting('tst.sup')::int, 'credit_note_no', 'R-VALUE-2',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'batch_id', current_setting('tst.vob')::bigint, 'packs', 2)))) ->> 'return_id', false);
+select tst.eq((select string_agg(x ->> 'stockless', ',') from jsonb_array_elements(ph.purchase_return_edit_load(current_setting('tst.vr2')::bigint) -> 'lines') x),
+  'false', 'كود 1 على تشغيلة بجد: سطر مخزون مش «بالقيمة»');
+select ph.edit_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000015',
+  'return_id', current_setting('tst.vr2')::bigint, 'supplier_id', current_setting('tst.sup')::int, 'credit_note_no', 'R-VALUE-2',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'batch_id', current_setting('tst.vob')::bigint, 'packs', 3))));
+select ph.delete_purchase_return(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000016', 'return_id', current_setting('tst.vr2')::bigint));
+reset role;
+select tst.eq((select string_agg(m.qty_units::text, ',' order by m.id) from ph.stock_moves m
+               where m.doc_type = 'purchase_return' and m.doc_id = current_setting('tst.vr2')::bigint and m.batch_id = current_setting('tst.vob')::bigint),
+  '-2.00,-1.00,3.00', 'طلع 2 من تشغيلته، والتعديل لـ 3 طلّع واحدة كمان، والحذف رجّع الـ 3');
+rollback;
