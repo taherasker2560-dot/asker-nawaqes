@@ -307,9 +307,11 @@
       }).join('') || '<tr><td colspan="2" class="ag-muted">مفيش اسم فيه «' + esc(q.value.trim()) + '»</td></tr>';
       var on = tb.querySelector('tr.sel'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
+    // اللي بيبدأ باللي اتكتب الأول (زي فارما فلاي: T ← TABLETS)، وبعده اللي فيه الكلام في النص
     var filter = function () {
-      var w = q.value.trim().toLowerCase();
-      shown = all.filter(function (x) { return x.all || !w || String(pickName(x)).toLowerCase().indexOf(w) >= 0 || String(code(x)) === w; });
+      var w = q.value.trim().toLowerCase(), at0 = function (x) { return String(pickName(x)).toLowerCase().indexOf(w); };
+      shown = all.filter(function (x) { return x.all || !w || at0(x) >= 0 || String(code(x)) === w; });
+      if (w) shown = shown.filter(function (x) { return x.all || at0(x) === 0; }).concat(shown.filter(function (x) { return !x.all && at0(x) !== 0; }));
       at = 0; draw();
     };
     var take = function (i) {
@@ -339,15 +341,58 @@
       draw(); q.focus();
     }).catch(function (e) { tb.innerHTML = '<tr><td colspan="2" class="ag-err">' + esc(err(e)) + '</td></tr>'; });
   }
-  function pick(kind) {
+  // then: بعد الاختيار (سلسلة Enter في الكارت بتكمّل على الخانة اللي بعدها زي فارما فلاي)
+  function pick(kind, then) {
     var c = st.card, P = PICKS[kind];
     if (!c || !c.form || !P) return;
     pickWin(c.wrap, P.title, P.load, c.wrap.querySelector('[data-f="' + P.f + '"]').value, function (x) {
-      c.wrap.querySelector('[data-f="' + P.f + '"]').value = String(x.id);
-      c.wrap.querySelector('output[data-name="' + P.f + '"]').textContent = pickName(x);
-      cmsg('');
+      setPick(kind, x);
+      if (then) { then(); return; }
       var b = c.wrap.querySelector('button[data-c="pick-' + kind + '"]'); if (b) b.focus();
     });
+  }
+  function setPick(kind, x) {
+    var c = st.card, P = PICKS[kind];
+    c.wrap.querySelector('[data-f="' + P.f + '"]').value = String(x.id);
+    c.wrap.querySelector('output[data-name="' + P.f + '"]').textContent = pickName(x);
+    cmsg('');
+  }
+  // كارت الصنف بـ Enter زي فارما فلاي (طريقته 2026-11-08 في PHARMAFLY_PURCHASE_FLOW.md، وروبوت الكارت الجديد NEW_CARD.ps1):
+  // الاسم ← التفصيلى ← «نوعية الصنف» (Enter = «غير مخصص» لو فاضية) ← «فئة التصنيف» (Enter يفتح «اختيار فئة الأصناف») ←
+  // «المورد / المصنع» (Enter يفتح «اختيار مورد») ← الوحدات بالعبوة ← طباعة لواصق ← تطبيق الصلاحية ← الضريبة ← سعر البيع ← الخصم ← الإضافى ← «حفظ [F10]»
+  var CHAIN = ['[data-f="name_en"]', '[data-f="name_ar"]', 'button[data-c="pick-main"]', 'button[data-c="pick-cat"]', 'button[data-c="pick-sup"]',
+    '[data-f="pack_parts"]', '.it-firstopts [data-c="labels"]', '[data-f="has_expiry"]', '[data-f="vat_on"]', '[data-f="public_price"]',
+    '[data-f="buy_discount"]', '[data-f="buy_extra_discount"]', '.it-bottom [data-c="save"]'];
+  function chainNext(i) {
+    var c = st.card;
+    for (var k = i + 1; k < CHAIN.length; k++) {
+      var x = c.wrap.querySelector(CHAIN[k]);
+      if (!x || x.disabled || x.closest('.it-costs[hidden]')) continue;
+      if (x.closest('.it-pane[hidden]')) showTab(0);
+      x.focus(); if (x.select) x.select();
+      return;
+    }
+  }
+  function cardEnter(t) {
+    var c = st.card;
+    if (!c || !c.form || !t || !t.closest || t.closest('.it-sub') || !c.wrap.contains(t)) return false;
+    var i = -1;
+    CHAIN.some(function (s, k) { if (c.wrap.querySelector(s) === t) { i = k; return true; } return false; });
+    if (i < 0 || i === CHAIN.length - 1) return false;   // «حفظ»: الدوسة العادية
+    var m = /pick-(\w+)/.exec(CHAIN[i]), go = function () { if (st && st.card === c) chainNext(i); };
+    if (m && m[1] === 'main') {
+      if (c.wrap.querySelector('[data-f="main_category_id"]').value) { go(); return true; }
+      mains().then(function (ms) {
+        if (!st || st.card !== c) return;
+        var live = (ms || []).filter(function (x) { return x.active !== false; });
+        var x = live.filter(function (y) { return clean(y.name) === 'غير مخصص'; })[0] || (live.length === 1 ? live[0] : null);
+        if (x) { setPick('main', x); go(); } else pick('main', go);
+      });
+      return true;
+    }
+    if (m) { pick(m[1], go); return true; }
+    go();
+    return true;
   }
 
   // «بحث [F2]» = شباك «بحث عن صنف» زي فارما فلاي (ItemSearcher): الاسم، المورد «..»، الفئة «..»، السعر من / الى، باركود،
@@ -469,6 +514,10 @@
           '<label class="it-f">الوحدات بالعبوة<input class="it-num" data-f="pack_parts" inputmode="numeric" dir="ltr" value="' + esc(f.pack_parts) + '" autocomplete="off"></label>' +
           '<label class="it-f">سعر القطعة<input id="itPartPrice" dir="ltr" readonly tabindex="-1" value="' + partPrice(f.public_price, f.pack_parts) + '"></label>' +
           (c.id ? '<button type="button" class="it-btn it-soft it-oldprice" data-c="oldprice">الرجوع لسعر البيع القديم</button>' : '') + '</div>' +
+        // زي فارما فلاي: «طباعة ملصقات» و«تطبيق الصلاحية» و«الضريبة» في المواصفات العامة، وEnter بيعدّي عليهم من الوحدات للسعر (2026-12-17)
+        '<div class="it-row it-bagrow it-firstopts"><button type="button" class="it-btn it-soft" data-c="labels">طباعة لواصق <kbd>[F7]</kbd></button>' +
+          chk('has_expiry', 'تطبيق تاريخ للصلاحية', f.has_expiry) + chk('vat_on', 'تطبيق ضريبة القيمة المضافة', f.vat_on) +
+          '<label class="it-f">نوع الضريبة<select data-f="vat_id"' + (f.vat_on ? '' : ' disabled') + '>' + (vopts || '<option value="">— مفيش أنواع ضريبة —</option>') + '</select></label></div>' +
         '<div class="it-row">' + numBox('rack', 'الرف', f.rack, true) + numBox('drawer', 'الدرج', f.drawer, true) + numBox('weight', 'الوزن', f.weight) + '</div>' +
         '<div class="it-costs"' + (canCost() ? '' : ' hidden') + '>' +
           '<div class="it-row it-discby"><span class="it-f">الخصم</span><label class="it-chk"><input type="radio" name="itDiscBy" value="pct" checked> خصم بالنسبة</label>' +
@@ -492,15 +541,11 @@
       '<div class="it-pane" data-pane="2"' + (c.tab === 2 ? '' : ' hidden') + '>' +
         chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
         chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
-        chk('has_expiry', 'تطبيق تاريخ للصلاحية', f.has_expiry) +
-        '<div class="it-row it-bagrow">' + chk('vat_on', 'تطبيق ضريبة القيمة المضافة', f.vat_on) +
-          '<label class="it-f">نوع الضريبة<select data-f="vat_id"' + (f.vat_on ? '' : ' disabled') + '>' + (vopts || '<option value="">— مفيش أنواع ضريبة —</option>') + '</select></label></div>' +
         chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="actives"' + (c.id ? '' : ' disabled') + '>المواد الفعالة</button>' +
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button>' +
-          '<button type="button" class="it-btn" data-c="labels"' + (c.id ? '' : ' disabled') + '>طباعة لواصق <kbd>[F7]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="count"' + (c.id ? '' : ' disabled') + '>جرد هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="stockcost"' + (c.id ? '' : ' disabled') + '>تكلفة مخزون الصنف</button>' +
@@ -599,7 +644,7 @@
     var ms = parseNum(f.min_stock);
     if (ms != null && (!isFinite(ms) || ms < 0 || ms > 100000)) { showTab(1); return 'حد الطلب رقم من صفر وطالع (بالعلب)'; }
     if (f.bag_on && !f.bag_id) { showTab(1); return 'اختار المورد لـ«اظهار بنواقص مورد»'; }
-    if (f.vat_on && !f.vat_id) { showTab(2); return (st.vats || []).length ? 'اختار نوع الضريبة لـ«تطبيق ضريبة القيمة المضافة»' : 'مفيش أنواع ضريبة: اعملها الأول من «الأصناف ← عمليات أخرى ← ضريبة القيمة المضافة»'; }
+    if (f.vat_on && !f.vat_id) { showTab(0); return (st.vats || []).length ? 'اختار نوع الضريبة لـ«تطبيق ضريبة القيمة المضافة»' : 'مفيش أنواع ضريبة: اعملها الأول من «الأصناف ← عمليات أخرى ← ضريبة القيمة المضافة»'; }
     var whole = function (k, lo, hi) { var n = parseNum(f[k]); return n == null || (isFinite(n) && n === Math.floor(n) && n >= lo && n <= hi); };
     if (!whole('rack', 1, 100000) || !whole('drawer', 1, 100000)) { showTab(0); return 'الرف والدرج أرقام صحيحة من 1 (أو سيبهم فاضيين)'; }
     var wt = parseNum(f.weight);
@@ -1262,6 +1307,9 @@
       if (st && st.card === c && c.tab === 4) showTab(4);   // وتاب «أخرى» (الصور والعروض والأرقام) لو مفتوح
       if (st && st.card === c) renderParts();   // «مكونات» بعد أول حفظ لصنف جديد: التاب يتفتح (كان لسه بيقول «احفظ الصنف الأول»)
       cmsg('اتحفظ ✓', false, c);
+      // اتحفظ بـ Enter على «حفظ»: Enter كمان يقفل الكارت ويرجع للأصناف زي فارما فلاي
+      var sb = c.wrap.querySelector('.it-bottom [data-c="save"]'), xb = c.wrap.querySelector('.it-bottom [data-c="exit"]');
+      if (st && st.card === c && document.activeElement === sb && xb) xb.focus();
     }).catch(function (e) {
       c.busy = false;
       // الكود المكتوب متسجل على صنف تاني: رسالة فارما فلاي
@@ -1667,6 +1715,7 @@
       // زي فارما فلاي: F7 «طباعة لواصق» وF8 «حركة الصنف» وF9 «حركة المشتريات»
       else if ((k === 'F8' || k === 'F9') && st.card.form) { if (!st.card.id) cmsg('احفظ الصنف الأول (F10)', true); else if (k === 'F8') moves(); else purchases(); stop(); }
       else if (k === 'F7' && st.card.form) { labels(false); stop(); }
+      else if (k === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && cardEnter(e.target)) stop();
       return;
     }
     // شباك «بحث عن صنف»: Esc يقفل (الـ«..» اللي فوقه الأول)، وF3 «البحث فى وسط الاسم»

@@ -20,7 +20,7 @@ function fakeBooks(){
     {id:104,name_en:'OLD SAMPLE CREAM',name_ar:'كريم قديم',category_id:3,main_category_id:2,supplier_id:10002,pack_parts:1,public_price:18,is_fridge:false,track_stock:true,variable_price:false,active:false,onhand_units:0},
     {id:105,name_en:'DEMOPACK BOX',name_ar:'علبة تجربة',category_id:null,main_category_id:2,supplier_id:10001,pack_parts:1,public_price:5,is_fridge:false,track_stock:false,variable_price:false,active:true,onhand_units:0}],
     sups:[{id:10001,name:'DEMO SUPPLIER',active:true},{id:10002,name:'SAMPLE STORE',active:true},{id:10003,name:'OLD STORE',active:false}],
-    mains:[{id:1,no:1,name:'أدوية تجربة',active:true},{id:2,no:2,name:'مستحضرات تجربة',active:true},{id:3,no:3,name:'نوعية موقوفة',active:false}],
+    mains:[{id:1,no:1,name:'أدوية تجربة',active:true},{id:2,no:2,name:'مستحضرات تجربة',active:true},{id:3,no:3,name:'نوعية موقوفة',active:false},{id:4,no:4,name:'غير مخصص',active:true}],
     cats:[{id:9,name_ar:'TABLETS + CAPSULES'},{id:21,name_ar:'SYRUPS + SUSPENSIONS'},{id:15,name_ar:'DROPS'},{id:3,name_ar:'CREAMS'}],
     bars:[{barcode:'6221234567890',item_id:101},{barcode:'6229999999999',item_id:102}],
     contents:[{master_item_id:105,item_id:101,qty_units:3}],
@@ -333,8 +333,8 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('.it-ask [data-ask="no"]');assert.equal(db.writes.length,nw,'«لا»: ماحصلش حفظ');
     await page.check('input[name="itDiscBy"][value="pct"]');await page.fill('[data-f="buy_discount"]','33.33');
     assert.equal(await page.inputValue('#itCost'),'27.75');
-    // «تطبيق تاريخ للصلاحية»: متعلّم، والشيل بسؤال فارما فلاي («لا» بيسيبه)، و«نعم» بيتحفظ
-    await page.click('.it-card [data-tab="2"]');
+    // «تطبيق تاريخ للصلاحية» (في المواصفات العامة زي فارما فلاي): متعلّم، والشيل بسؤال فارما فلاي («لا» بيسيبه)، و«نعم» بيتحفظ
+    await page.click('.it-card [data-tab="0"]');
     assert.equal(await page.isChecked('[data-f="has_expiry"]'),true);
     await page.click('[data-f="has_expiry"]');await page.waitForSelector('.it-ask');
     assert.match(await page.textContent('.it-ask'),/متأكد من عدم استخدام تاريخ الصلاحية لهذا الصنف/);
@@ -545,7 +545,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.equal(await page.textContent('output[data-name="category_id"]'),'CREAMS');
     await page.keyboard.press('F10');assert.match(await cardMsg(),/يجب اختيار نوعية لهذا الصنف/);
     await page.click('button[data-c="pick-main"]');await page.waitForSelector('.it-pick tbody tr[data-p]');
-    assert.deepEqual(await page.$$eval('.it-pick tbody td:first-child',t=>t.map(x=>x.textContent)),['أدوية تجربة','مستحضرات تجربة'],'الموقوفة مش فيها');
+    assert.deepEqual(await page.$$eval('.it-pick tbody td:first-child',t=>t.map(x=>x.textContent)),['أدوية تجربة','مستحضرات تجربة','غير مخصص'],'الموقوفة مش فيها');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     await page.keyboard.press('F10');assert.match(await cardMsg(),/يجب اختيار مورد لهذا الصنف/);
     await page.click('output[data-name="supplier_id"]');await page.waitForSelector('.it-pickq');await page.fill('.it-pickq','sample');
@@ -563,6 +563,34 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     const gel=db.items[6];assert.equal(gel.name_en,'BRANDNEW GEL 30G');assert.equal(gel.public_price,12.5);assert.equal(gel.category_id,3);assert.equal(gel.main_category_id,2);assert.equal(gel.supplier_id,10002);assert.equal(gel.is_fridge,true);assert.equal(gel.name_ar,null);
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
     await page.waitForFunction(()=>document.getElementById('itCount').textContent==='1'&&document.querySelector('#itRows tr td').textContent==='5000');
+
+    // كارت جديد بـ Enter بس زي فارما فلاي (طريقته 2026-11-08 وروبوت الكارت): الاسم ← التفصيلى ← النوعية («غير مخصص» لوحدها) ←
+    // الفئة (شباك الاختيار، اللي بيبدأ بالحرف الأول) ← المورد (شباك الاختيار) ← الوحدات ← 4 Enter للسعر ← الخصم ← الإضافى ← «حفظ»، وEnter كمان يقفل
+    const on=sel=>page.waitForFunction(s=>document.activeElement&&document.activeElement.matches(s),sel);
+    const nItems=db.items.length;
+    await page.keyboard.press('F3');await page.waitForSelector('.it-card [data-f="name_en"]');await on('[data-f="name_en"]');
+    await page.keyboard.type('ENTERNEW DROPS 10ML');await page.keyboard.press('Enter');await on('[data-f="name_ar"]');
+    await page.keyboard.press('Enter');await on('button[data-c="pick-main"]');
+    await page.keyboard.press('Enter');await on('button[data-c="pick-cat"]');assert.equal(await page.textContent('output[data-name="main_category_id"]'),'غير مخصص');
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-pick tbody tr[data-p]');await on('.it-pickq');
+    await page.keyboard.type('s');await page.waitForFunction(()=>document.querySelectorAll('.it-pick tbody tr[data-p]').length===4);
+    assert.deepEqual(await page.$$eval('.it-pick tbody td:first-child',t=>t.map(x=>x.textContent)),['SYRUPS + SUSPENSIONS','TABLETS + CAPSULES','DROPS','CREAMS'],'اللي بيبدأ بالحرف الأول');
+    await page.fill('.it-pickq','dr');await page.waitForFunction(()=>document.querySelectorAll('.it-pick tbody tr[data-p]').length===1);
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});await on('button[data-c="pick-sup"]');
+    assert.equal(await page.textContent('output[data-name="category_id"]'),'DROPS');
+    await page.keyboard.press('Enter');await on('.it-pickq');await page.keyboard.type('demo');
+    await page.waitForFunction(()=>document.querySelectorAll('.it-pick tbody tr[data-p]').length===1);
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});await on('[data-f="pack_parts"]');
+    await page.keyboard.type('2');
+    for(const s of ['.it-firstopts [data-c="labels"]','[data-f="has_expiry"]','[data-f="vat_on"]','[data-f="public_price"]']){await page.keyboard.press('Enter');await on(s)}
+    await page.keyboard.type('22.5');await page.keyboard.press('Enter');await on('[data-f="buy_discount"]');await page.keyboard.type('20');
+    await page.keyboard.press('Enter');await on('[data-f="buy_extra_discount"]');await page.keyboard.press('Enter');await on('.it-bottom [data-c="save"]');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-enterchain-1366.png')});
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    await on('.it-bottom [data-c="exit"]');
+    const en=db.items[nItems];assert.equal(en.name_en,'ENTERNEW DROPS 10ML');
+    assert.deepEqual([en.main_category_id,en.category_id,en.supplier_id,en.pack_parts,en.public_price,en.buy_discount],[4,15,10001,2,22.5,20]);
+    await page.keyboard.press('Enter');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // المكونات: صنف «بالقرص» ليه مكوّنات من صنف تاني
     await find('demopack','105');
@@ -670,7 +698,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('.it-ask [data-ask="no"]');assert.equal(db.items[5].active,true);
     await page.keyboard.press('F5');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
     await page.waitForFunction(()=>document.getElementById('itCount').textContent==='2');
-    assert.equal(db.items[5].active,false);assert.equal(db.items.length,7,'الصنف لسه موجود');
+    assert.equal(db.items[5].active,false);assert.equal(db.items.length,8,'الصنف لسه موجود');   // 6 + جديدين (F3 والكارت بـ Enter)
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
     // «جرد الصنف [F6]»: شاشة الجرد على الصنف المعلّم لوحده (من = لحد = اسمه)، وخروج بالزرار
@@ -851,7 +879,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     for(const k of ['main','cat','sup']){await page.click('button[data-c="pick-'+k+'"]');await page.waitForSelector('.it-pick tbody tr[data-p]');await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'})}
     await page.keyboard.press('F10');await page.waitForSelector('.it-ask');
     assert.match(await page.textContent('.it-ask'),/هذا الصنف مسجل بالبرنامج من قبل بنفس الاسم والسعر \(كود 102\)/);
-    await page.click('.it-ask [data-ask="no"]');assert.equal(db.items.length,7,'ماتحفظش');
+    await page.click('.it-ask [data-ask="no"]');assert.equal(db.items.length,8,'ماتحفظش');
     await page.keyboard.press('Escape');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
     await page.waitForSelector('.it-cardwrap',{state:'detached'});
     await page.click('[data-act="exit"]');
