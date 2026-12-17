@@ -176,7 +176,16 @@ select tst.eq(ph.purchase_doc_used((select id from ph.suppliers where legacy_id 
 select tst.eq(ph.purchase_item('500') ? 'supplier', true, 'مربع الصنف في الشرا معاه «المورد الاساسى»');
 select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000002',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-1',
-  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1))))$$, 'اتسجلت قبل كده', 'نفس رقم فاتورة المورد مايتدخلش مرتين');
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1))))$$, 'اتسجلت قبل كده', 'نفس رقم فاتورة المورد مايتدخلش مرتين من غير سؤال');
+-- زي فارما فلاي (2026-12-17): «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» نعم (dup_ok) = نفس الرقم بيتحفظ لفاتورة تانية.
+-- التجربة جوه بلوك بيرجع في الآخر، فباقي الاختبارات شايفة نفس الدفتر
+select tst.fails($q$do $d$ begin
+  perform ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-0000000000d1',
+    'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-1', 'dup_ok', true, 'net_total', 50,
+    'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 1, 'expiry', to_char(current_date + 700, 'YYYY-MM-28')))));
+  raise exception 'اتحفظت: % فاتورة بالرقم T-1', (select count(*) from ph.purchase_invoices
+    where supplier_id = (select id from ph.suppliers where legacy_id = '9001') and supplier_doc_no = 'T-1' and status = 'posted');
+end $d$$q$, 'اتحفظت: 2 فاتورة بالرقم T-1', '«نعم» على «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»: الفاتورة التانية بنفس الرقم بتتحفظ');
 select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '33333333-0000-0000-0000-000000000003',
   'supplier_id', (select id from ph.suppliers where legacy_id = '9001'), 'supplier_doc_no', 'T-3',
   'lines', jsonb_build_array(jsonb_build_object('item_id', 500, 'packs', 1))))$$, 'له تاريخ صلاحية', 'صنف له تاريخ من غير صلاحية مرفوض');
