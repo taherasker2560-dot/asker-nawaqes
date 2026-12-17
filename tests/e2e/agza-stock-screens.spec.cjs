@@ -304,26 +304,23 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','12.50','-2','','01/2029','TABLETS','المخزن الرئيسي']]);
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     await page.fill('#cnSince','2026-11-01');
-    // زي فارما فلاي: «كل المخازن» أو «مخزن واحد ..» و«اختيار مخزن» (واحد بس فيهم عليه علامة)
-    assert.equal(await page.textContent('.cn-box .cn-q'),'هل تريد جرد كل المخازن أو مخزن معين');
-    await page.waitForFunction(()=>document.querySelectorAll('#cnStore option').length===4);
-    assert.equal(await page.isChecked('#cnAllStores'),true);assert.equal(await page.isChecked('#cnOneStore'),false);assert.equal(await page.isDisabled('#cnStore'),true);
-    assert.deepEqual(await page.$$eval('#cnStore option',o=>o.map(x=>x.textContent)),['—','المخزن الرئيسي','مخزن الهالك','مخزن الدور التاني']);
-    await page.check('#cnOneStore');
-    assert.equal(await page.isChecked('#cnAllStores'),false);assert.equal(await page.isDisabled('#cnStore'),false);
-    await page.click('[data-act="next"]');
-    await cmsg(/اختار المخزن اللي هتجرده/);
-    assert.equal(await page.textContent('.cn-step'),'Step 0');
-    await page.selectOption('#cnStore','1');
+    // زي فارما فلاي عند المالك (شفناه 12-17): Step 0 تاريخ + زرار السالب بس، من غير سؤال «كل المخازن / مخزن معين»
+    assert.equal(await page.$('.cn-box .cn-q'),null);assert.equal(await page.$('#cnStore'),null);assert.equal(await page.$('#cnAllStores'),null);
     assert.equal(await page.inputValue('#cnSince'),'2026-11-01');
     await shot('agza-count-step0-1366');
     await page.click('[data-act="next"]');
     await page.waitForSelector('[data-cat]');
     assert.deepEqual(await page.$$eval('.cn-cat',l=>l.map(x=>x.textContent.trim().replace(/\s+/g,' '))),['DROPS 1','TABLETS 3'],'الفئة القديمة الفاضية مابتبانش');
-    assert.equal(await page.isChecked('#cnAll'),true);
+    // زي فارما فلاي: مفيش فئة متعلّمة من الأول، و«التالى» من غير فئة بيقول الرسالة
+    assert.equal(await page.isChecked('#cnAll'),false);
+    assert.deepEqual(await page.$$eval('[data-cat]',l=>l.map(x=>x.checked)),[false,false]);
+    await page.click('[data-act="next"]');
+    await cmsg(/^يجب اختيار فئة الأصناف التى سوف يتم جردها$/);
+    await page.check('#cnAll');
+    assert.deepEqual(await page.$$eval('[data-cat]',l=>l.map(x=>x.checked)),[true,true]);
     await page.uncheck('[data-cat="1"]');
     assert.equal(await page.isChecked('#cnAll'),false);
-    // من غير فئة: رسالة فارما فلاي، والأسهم بتتنقل بين الفئات وSpace بيعلّم
+    // والأسهم بتتنقل بين الفئات وSpace بيعلّم
     await page.uncheck('[data-cat="2"]');await page.click('[data-act="next"]');
     await cmsg(/^يجب اختيار فئة الأصناف التى سوف يتم جردها$/);
     await page.focus('#cnAll');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
@@ -333,7 +330,7 @@ function fakeBooks(){
     assert.equal(await page.isChecked('[data-cat="1"]'),false);
     await page.click('[data-act="next"]');
     await page.waitForSelector('.cn-names tr[data-n]');
-    assert.deepEqual(db.calls.find(c=>c[0]==='names'),['names',{p_since:'2026-11-01',p_cats:[2],p_store:1}]);
+    assert.deepEqual(db.calls.find(c=>c[0]==='names'),['names',{p_since:'2026-11-01',p_cats:[2],p_store:null}]);
     assert.equal(await page.textContent('.cn-q'),'إختار الصنف الذى ستبدأ به الجرد');
     await page.keyboard.type('fake');
     await cmsg(/3 صنف من 4 — البداية: FAKEDRINE 10 TAB/);
@@ -348,7 +345,7 @@ function fakeBooks(){
 
     // «نتيجة البحث لجرد المخزون»
     await page.waitForSelector('.cn-grid tr[data-i]');
-    assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP',p_store:1}]);
+    assert.deepEqual(db.calls.filter(c=>c[0]==='sheet').at(-1),['sheet',{p_since:'2026-11-01',p_cats:[2],p_from:'FAKEDRINE 10 TAB',p_to:'MOCKAZOLE 20 CAP',p_store:null}]);
     const grid=()=>page.$$eval('.cn-grid tr[data-i]',t=>t.map(r=>[...r.cells].slice(0,10).map(c=>c.textContent.trim())));
     assert.deepEqual(await page.$$eval('.cn-grid th',t=>t.map(x=>x.textContent)),['كود','اسم الصنف','الكمية قبل','الأجزاء','سعر البيع','القيمة البيعية','الكمية بعد','الأجزاء','X','المخزن','☐']);
     assert.deepEqual(await grid(),[
@@ -491,6 +488,7 @@ function fakeBooks(){
     await p5.keyboard.press('Control+KeyU');await p5.waitForSelector('#cnSince');
     assert.match(await p5.textContent('.cn-defer'),/^جرد مؤجل: الكميات اللي هتكتبها هتستنى موافقة المشرف/);
     await p5.click('[data-act="next"]');await p5.waitForSelector('[data-cat]');
+    await p5.check('#cnAll');
     await p5.click('[data-act="next"]');await p5.waitForSelector('.cn-names tr[data-n]');
     await p5.click('[data-act="next"]');await p5.click('[data-act="next"]');await p5.waitForSelector('.cn-grid tr[data-i]');
     assert.match(await p5.textContent('.cn-grid tr[data-i="0"] td:nth-child(2)'),/FAKEDRINE 10 TAB مستني موافقة/);
@@ -581,6 +579,7 @@ function fakeBooks(){
     await fits('الجرد Step 0');await m.shot('agza-count-step0-412');
     await pm.click('[data-act="next"]');await pm.waitForSelector('[data-cat]');
     await fits('الفئات');await m.shot('agza-count-cats-412');
+    await pm.check('#cnAll');
     await pm.click('[data-act="next"]');await pm.waitForSelector('.cn-names tr[data-n]');
     await fits('أول صنف');
     await pm.click('[data-act="next"]');await pm.click('[data-act="next"]');await pm.waitForSelector('.cn-grid tr[data-i]');
