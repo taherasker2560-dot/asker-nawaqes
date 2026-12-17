@@ -17,7 +17,7 @@ const cairoDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).fo
 // الدفتر المزيّف: أصناف وموردين مصنوعين (مش من الصيدلية)، وكل فاتورة بتتسجّل
 function fakeBooks(){
   const db={bag:[],bagAdds:[],items:[
-    {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:null,pass_through:true,track_stock:false,active:true,onhand:0,has_expiry:null,last:null,batches:{}},
+    {id:1,name_en:'MISC ITEMS',name_ar:'أصناف متنوعة',pack_parts:1,price:1,pass_through:true,track_stock:false,active:true,onhand:0,has_expiry:null,last:null,batches:{}},
     {id:201,name_en:'DEMOFLU 20 TAB',name_ar:'ديموفلو',pack_parts:3,price:30,pass_through:false,track_stock:true,active:true,onhand:15,has_expiry:true,
       last:{day:'2026-11-20',supplier_id:10001,supplier:'مخزن تجربة',same_supplier:true,price:30,packs:5,bonus:1,pack_cost:22.5,disc:25},
       batches:{1:[{batch_id:11,expiry:'2027-03-28',qty:6},{batch_id:12,expiry:'2028-01-28',qty:9}],2:[]}},
@@ -125,7 +125,8 @@ function fakeBooks(){
       const sup=db.sups.find(x=>x.id===s.supplier_id);
       const lines=s.lines.map((l,i)=>({line_id:101+i,item_id:l.item_id,name:item(l.item_id).name_en,ar:item(l.item_id).name_ar,parts:item(l.item_id).pack_parts,unit:'شريط',
         packs:l.packs,units:l.units||0,patch:l.patch||null,bonus:l.bonus,price:l.price,disc:100-(100-l.disc)*(100-l.disc2)/100,expiry:l.expiry,returned:!!l.returned,card_price:item(l.item_id).price,
-        has_expiry:item(l.item_id).has_expiry,onhand:item(l.item_id).onhand,cost_exact:l.cost!=null?l.cost:l.price*(100-l.disc)*(100-l.disc2)/10000}));
+        has_expiry:item(l.item_id).has_expiry,onhand:item(l.item_id).onhand,cost_exact:l.cost!=null?l.cost:l.price*(100-l.disc)*(100-l.disc2)/10000,
+        stockless:!!(item(l.item_id).pass_through||item(l.item_id).track_stock===false)}));   // «فاتورة بالقيمة»: السطر من غير تشغيلة
       const sum=s.lines.reduce((a,l)=>a+Math.round(q(l)*l.price*(100-l.disc)*(100-l.disc2)/100)/100,0);
       return json(200,{id:body.p_id,no:'PI-'+body.p_id,code:s.supplier_doc_no,day:s.invoice_date,location_id:s.location_id||1,supplier:{id:sup.id,name:sup.name,no:sup.legacy_id},
         note:s.note,total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,has_return:lines.some(l=>l.returned),ref2:s.ref2||null,extra_discount:s.extra_discount||0,extra_charge:s.extra_charge||0,
@@ -763,6 +764,53 @@ function fakeBooks(){
     await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ','T-101');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/لا توجد فاتورة مشتريات لها الكود المدخل/.test(document.querySelector('.sa-pop[data-name="find"] .sa-count').textContent));
     await page.keyboard.press('Escape');await noPop();
+
+    // «فاتورة بالقيمة» زي فارما فلاي (2026-12-17): كود 1 «أصناف متنوعة» (مالوش مخزون، سعره 1) سطر عادي بنفس المفاتيح: الكود ← الكمية = القيمة
+    // (من غير حد الكمية) ← الخصم، من غير وقفة صلاحية ولا رقم تشغيلة، و«−» عليه مرفوض، ومالوش لواصق؛ وفي المرتجع من غير «اختيار تاريخ الصلاحية»
+    await page.setViewportSize({width:1366,height:768});
+    const nb=db.buys.length,nr=db.backs.length,nbag=db.bagAdds.length;
+    // خانة «بالقيمة» مابتقفش حتى لو عمود «رقم التشغيلة» ظاهر (والأعمدة التانية مقفولة)
+    for(const c of ['units','lot','tax','bonus','d2']){if(/\*$/.test(await page.textContent(`th[data-col="${c}"]`)))await page.click(`th[data-col="${c}"]`)}
+    await page.click('th[data-col="lot"]');assert.equal(await page.textContent('th[data-col="lot"]'),'رقم التشغيلة *');
+    await page.focus('#puDoc');await type('T-150');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    await type('1');await step('qty');
+    assert.match(await page.textContent('.sa-info'),/فاتورة بالقيمة: الصنف ده مالوش مخزون ولا صلاحية/);
+    assert.equal(await page.isDisabled('.sa-entry input[data-s="x"]'),true,'بالقيمة: مفيش خانة صلاحية');
+    assert.equal(await page.isDisabled('.sa-entry input[data-s="lot"]'),true,'ولا رقم تشغيلة');
+    await type('12500');await step('d1');await type('2.5');await nRows(1);await focusIs('#puCode');   // 12500 فوق 9999 عادي: الكمية = القيمة
+    r=await rows();assert.deepEqual([r[0].code,r[0].qty,r[0].d1,r[0].x,r[0].total],['1','12500','2.5','','12187.50']);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-byvalue-1366.png')})}
+    await page.keyboard.press('Minus');await msgHas(/بالقيمة \(مالوش مخزون\): مايرجعش بـ«−»/);assert.equal(await page.$('.sa-pop'),null,'«−» على سطر بالقيمة: مفيش سؤال');
+    await page.keyboard.press('Escape');await pop('finish');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'12187.50');
+    await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(new RegExp('اتحفظت: فاتورة مشتريات رقم PI-'+(nb+1)+' · الإجمالي 12187\\.50'));
+    await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/هل تود سداد هذه الفاتورة؟/,'مفيش لواصق لسطر بالقيمة: على السداد على طول');
+    await page.keyboard.press('KeyN');await noPop();
+    const sv=db.buys[nb];assert.equal(sv.supplier_doc_no,'T-150');assert.equal(sv.net_total,12187.5);assert.equal(db.bagAdds.length,nbag,'مفيش حاجة راحت حقيبة اللواصق');
+    assert.deepEqual(sv.lines.map(l=>[l.item_id,l.packs,l.disc,l.disc2,l.expiry,l.price,l.patch,!!l.returned]),[[1,12500,2.5,0,null,1,'',false]]);
+    // «تعديل» الفاتورة: سطر كود 1 بينزل «بالقيمة» (من غير خانة صلاحية)، وShift+X يسيبها
+    await openSaved('T-150');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');
+    assert.match(await page.textContent('.sa-info'),/فاتورة بالقيمة/);assert.equal(await page.isDisabled('.sa-entry input[data-s="x"]'),true);
+    await page.keyboard.press('Escape');await focusIs('#puCode');
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);
+    // المرتجع: كود 1 من غير «اختيار تاريخ الصلاحية» ولا الموجود، والسطر بيروح للدفتر من غير تشغيلة
+    await page.click('.ag-menu-btn:text-is("مشتريات")');await page.click('.ag-item:has-text("مرتجع مشتريات")');
+    await page.waitForFunction(()=>(document.querySelector('.sa-title')||{}).textContent==='اشعار مرتجع مشتريات');await nRows(0);
+    await page.focus('#puDoc');await type('R-9');await page.keyboard.press('Enter');await type('9001');
+    await pop('loc');await page.keyboard.press('Enter');await focusIs('#puCode');
+    await type('1');await step('qty');assert.equal(await page.$('.sa-pop[data-name="exp"]'),null,'المرتجع بالقيمة: من غير «اختيار تاريخ الصلاحية»');
+    assert.match(await page.textContent('.sa-info'),/اشعار بالقيمة/);
+    await type('3000');await step('d1');
+    for(let i=0;i<4;i++){const s=await page.evaluate(()=>{const a=document.activeElement;return a&&a.closest('.sa-entry')?a.getAttribute('data-s'):null});if(!s)break;await page.keyboard.press('Enter')}
+    await nRows(1);await focusIs('#puCode');
+    r=await rows();assert.deepEqual([r[0].code,r[0].x,r[0].qty,r[0].total],['1','من غير','3000','3000.00']);
+    if(shots){await page.setViewportSize({width:412,height:860});await page.screenshot({path:path.join(shots,'preturns-byvalue-412.png'),fullPage:true});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: المرتجع بالقيمة من غير سكرول بالعرض');
+      await page.setViewportSize({width:1366,height:768});await page.focus('#puCode')}
+    await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');
+    await msgHas(new RegExp('اتحفظت: اشعار مرتجع رقم PR-'+(nr+1)));
+    assert.deepEqual(db.backs[nr].lines,[{item_id:1,batch_id:null,packs:3000,bonus:0,price:1,disc:0,disc2:0}]);assert.equal(db.backs[nr].net_total,3000);
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('AGZA PURCHASES OK');

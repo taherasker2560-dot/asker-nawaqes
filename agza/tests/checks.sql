@@ -298,7 +298,8 @@ select tst.eq((select status from ph.trial_notes where id = 1), 'fixed', 'الم
 select tst.eq((select count(*) from ph.health_check()), 12::bigint, 'المالك بيشغّل الفحص (12 قاعدة: آخرها حساب مبيعات التوصيل)');
 
 -- ---------------------------------------------------------------- «أصناف متنوعة» (pass_through): ربحها صفر
--- حاجة اتشرت للعميل بنفس المبلغ: حتى لو ليها فاتورة شرا، تكلفتها بالقانون = سعرها
+-- حاجة اتشرت للعميل بنفس المبلغ: حتى لو ليها فاتورة شرا، تكلفتها بالقانون = سعرها.
+-- من 2026-12-17 («فاتورة بالقيمة» زي فارما فلاي) شرا الصنف ده مابيدخلش مخزون، فبيعه «/» (من غير مخزون)
 reset role;
 insert into ph.items (name_en, name_ar, pack_parts, public_price, pass_through) values ('MISC TEST', 'أصناف متنوعة تجربة', 1, 30, true);
 set role authenticated;
@@ -310,7 +311,7 @@ where i.supplier_doc_no = 'MISC-1' and m.name_en = 'MISC TEST';
 select tst.eq(ph.post_purchase_invoice((select id from ph.purchase_invoices where supplier_doc_no = 'MISC-1')) like 'PI-%', true,
               'شرا «أصناف متنوعة» اترحّل (تكلفة العلبة 10)');
 select tst.eq((ph.post_sale(jsonb_build_object('client_uuid', '11111111-0000-0000-0000-0000000000f1',
-  'lines', jsonb_build_array(jsonb_build_object('item_id', (select id from ph.items where name_en = 'MISC TEST'), 'packs', 1)),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', (select id from ph.items where name_en = 'MISC TEST'), 'packs', 1, 'no_stock', true)),
   'payments', '[{"method":"cash","amount":30}]'::jsonb)) ->> 'total')::numeric, 30.00, 'واتباع بـ 30');
 select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id join ph.items m on m.id = l.item_id
                where m.name_en = 'MISC TEST'), 30.0000, 'تكلفته بالقانون = سعره، مش 10 بتاعة فاتورة الشرا');
@@ -331,6 +332,8 @@ set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', (select var from ids), 'packs', 1,
                                                                                 'expiry', current_date + 200, 'unit_cost', 20)));
+-- رصيد «أصناف متنوعة» من أول المدة (شراه «بالقيمة» مابيدخلش مخزون من 2026-12-17)
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', (select misc from ids), 'packs', 1, 'unit_cost', 30)));
 
 select tst.eq((ph.post_sale('{"client_uuid":"55555555-0000-0000-0000-000000000001","lines":[{"item_id":1259,"units":1,"batch_id":1}],
   "payments":[{"method":"cash","amount":31.65}]}') ->> 'total')::numeric, 31.65, 'شريط من الصلاحية اللي الكاشير اختارها بسعر الصنف');
