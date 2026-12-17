@@ -561,10 +561,7 @@ function fakeBooks(){
     await page.waitForTimeout(80);await page.keyboard.type('100');await page.keyboard.press('Enter');assert.equal(await focused(page),'ctTo');
     await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="acc"]');
     assert.equal(await page.textContent('.sa-pop[data-name="acc"] tr.sel td:nth-child(2)'),'خزنة تجربة');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('.sa-pop[data-name="ask"]');
-    assert.match(await page.textContent('.sa-qtext'),/تحويل 100\.00 من «درج تجربة» لـ «خزنة تجربة»/);
-    await page.keyboard.press('KeyY');
+    await page.keyboard.press('Enter');   // زي فارما فلاي: بيتحفظ على طول، من غير سؤال قبل الحفظ
     await msg(page,/اتسجل CT-2031-000001/);
     assert.equal(last('post_cash_transfer').body.p.from_account,7);assert.equal(last('post_cash_transfer').body.p.to_account,8);
     await page.waitForSelector('.sa-pop[data-name="ask"]');

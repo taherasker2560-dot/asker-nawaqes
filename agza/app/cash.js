@@ -1390,7 +1390,8 @@
       const f = $q('#ctFrom').value, t = $q('#ctTo').value, a = amount($q('#ctAmount').value);
       if (!f || !t || f === t) { flash('اختار حسابين مختلفين', true); return; }
       if (!a || isNaN(a) || a <= 0) { flash('اكتب القيمة', true); $q('#ctAmount').focus(); return; }
-      ask('تحويل ' + money(a) + ' من «' + accName(f) + '» لـ «' + accName(t) + '»؟', () => {
+      // زي فارما فلاي: «حفظ» بيحفظ على طول من غير سؤال قبله، والسؤال الوحيد بعده «تمت العملية…»
+      {
         st.busy = true;
         rpc('post_cash_transfer', { p: { from_account: Number(f), to_account: Number(t), amount: a, note: '', client_uuid: st.uuid } }).then((no) => {
           st.busy = false;
@@ -1408,7 +1409,7 @@
             ask('تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟', () => $q('#ctAmount').focus(), { yesFirst: true, no: () => ui.closeWindow() });
           });
         }).catch((e) => { st.busy = false; fail(e); });
-      });
+      }
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
     keyFor = (e) => enterNext(e, ['ctFrom', 'ctAmount', 'ctTo'], save);

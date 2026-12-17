@@ -144,6 +144,14 @@
       return false;
     };
   }
+  // رسالة بزرار واحد زي فارما فلاي (Enter أو Esc يقفلها، والمؤشر يرجع للخانة)
+  function tell(text) {
+    const p = popup('msg', 'تنبيه', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-ok>OK</button></div>');
+    const ok = p.q('[data-ok]');
+    ok.onclick = () => close(p);
+    ok.focus();
+    p.key = (e) => { if (e.key === 'Enter') { ok.click(); return true; } return false; };
+  }
   // قايمة اختيار بالأسهم وEnter والدوسة (والأرقام)
   function picker(name, title, head, rows, pick, cancel) {
     const p = popup(name, title, '<div class="sa-list aj-pick"><table' + (head ? ' dir="ltr"' : '') + '>' + (head ? '<thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead>' : '') +
@@ -281,7 +289,7 @@
     const c = st.cur, u = unitsOf(c);
     if (u <= 0) { c.step = 'qty'; render(); say('اكتب الكمية', 'ag-err'); return; }
     if (c.op !== 'add') {
-      if (u > c.have) { c.step = 'qty'; render(); say('الكمية المدخلة اكبر من الكمية الموجودة ولها نفس تاريخ الصلاحية', 'ag-err'); return; }
+      if (u > c.have) { c.step = 'qty'; render(); tell('الكمية المدخلة اكبر من الكمية الموجودة ولها نفس تاريخ الصلاحية'); return; }   // رسالة زي فارما فلاي، مش سطر
       finish(c.expiry);
       return;
     }
