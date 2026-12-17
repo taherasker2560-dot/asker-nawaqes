@@ -15,7 +15,8 @@ alter table ph.purchase_invoices drop constraint if exists purchase_invoices_sup
 create index if not exists purchase_invoices_supplier_doc_idx on ph.purchase_invoices (supplier_id, supplier_doc_no) where supplier_doc_no is not null;
 
 -- -----------------------------------------------------------------------------------------------------
--- 1) الحفظ: نفس 202612170200، والرقم المتكرر بيعدّي لو dup_okcreate or replace function ph.save_purchase_core(p jsonb) returns jsonb
+-- 1) الحفظ: نفس 202612170200، والرقم المتكرر بيعدّي لو dup_ok
+create or replace function ph.save_purchase_core(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_uuid  uuid := (p ->> 'client_uuid')::uuid;
@@ -174,7 +175,8 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------------------------------
--- 2) التعديل: نفس 202612170200، والرقم المتكرر بيعدّي لو dup_okcreate or replace function ph.edit_purchase_core(p jsonb) returns jsonb
+-- 2) التعديل: نفس 202612170200، والرقم المتكرر بيعدّي لو dup_ok
+create or replace function ph.edit_purchase_core(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_id      bigint := (p ->> 'purchase_id')::bigint;
@@ -511,7 +513,8 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------------------------------
--- 3) النقل من فارما فلاي: نفس 202612071000، والرقم المتكرر بيتنقل برقمهcreate or replace function ph.import_history(p_source text default null, p_cutover timestamptz default now()) returns jsonb
+-- 3) النقل من فارما فلاي: نفس 202612071000، والرقم المتكرر بيتنقل برقمه
+create or replace function ph.import_history(p_source text default null, p_cutover timestamptz default now()) returns jsonb
 language plpgsql set search_path = '' as $$
 declare
   v_run     bigint;
