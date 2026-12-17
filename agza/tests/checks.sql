@@ -49,8 +49,11 @@ select tst.eq((select real_discount from ph.purchase_invoice_lines where id = 1)
 select tst.fails($$update ph.purchase_invoices set supplier_doc_no = 'X' where id = 1$$, 'اترحّل', 'الفاتورة المرحّلة مابتتعدلش');
 select tst.fails($$insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, public_price, cost_total) values (1, 1259, 1, 95, 70)$$,
                      'مرحّل', 'مفيش سطر يتضاف لفاتورة مرحّلة');
-select tst.fails($$insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id) values (10000, 'A-77', 1)$$,
-                     'duplicate key', 'نفس فاتورة المورد ماتتدخلش مرتين');
+-- نفس رقم فاتورة المورد مسموح في الجدول زي فارما فلاي (2026-12-17، 202612170300): الحفظ (ph.save_purchase) بيرفضه إلا بعد
+-- «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» نعم. التجربة جوه بلوك بيرجع في الآخر
+select tst.fails($q$do $d$ begin insert into ph.purchase_invoices (supplier_id, supplier_doc_no, location_id) values (10000, 'A-77', 1);
+                     raise exception 'اتحفظت بنفس الرقم'; end $d$$q$,
+                     'اتحفظت بنفس الرقم', 'نفس رقم فاتورة المورد بيتحفظ في الجدول (القرار في شاشة الحفظ)');
 select tst.fails($$insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id) values (1259, 1, 1, 5, 'purchase', 1)$$,
                      'permission denied', 'حتى المالك مايكتبش في دفتر المخزون مباشرة');
 

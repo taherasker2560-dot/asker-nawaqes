@@ -83,6 +83,9 @@ function fakeBooks(){
     if(p==='/rpc/save_purchase'){const s=body.p;
       if(db.buys.some(b=>b.client_uuid===s.client_uuid))return json(200,{purchase_id:1,no:'PI-1',total:s.net_total,repeat:true});
       for(const l of s.lines){const it=item(l.item_id);if(!l.set_price&&it.price!=null&&l.price!==it.price)return json(400,{message:`سعر ${it.name_en} في الكارت اتغيّر (${it.price} بدل ${l.price}): راجع الفاتورة واحفظ تاني`})}
+      // نفس رقم فاتورة المورد لنفس المورد: مرفوض إلا لو اتقال «نعم» على «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» (dup_ok)
+      const di=db.buys.findIndex(b=>b.supplier_id===s.supplier_id&&b.supplier_doc_no===s.supplier_doc_no);
+      if(di>=0&&!s.dup_ok)return json(400,{message:`فاتورة المورد رقم ${s.supplier_doc_no} اتسجلت قبل كده على مخزن تجربة (فاتورتنا PI-${di+1})`});
       db.buys.push(s);
       return json(200,{purchase_id:db.buys.length,no:'PI-'+db.buys.length,total:s.net_total,repeat:false,return_no:s.lines.some(l=>l.returned)?'PR-'+db.buys.length:null})}
     // «بحث» عن فاتورة محفوظة (ph.purchase_find): بالكود بالظبط، وبعدين جزء منه، وفاضي = آخر الفواتير
@@ -466,9 +469,18 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await pop('find');await page.keyboard.press('Escape');await noPop();
     await page.focus('#puDoc');
 
-    // نفس رقم فاتورة المورد: بيتقال أول ما المورد يتختار، مش بعد ما الفاتورة تتكتب
-    await type('T-100');await page.keyboard.press('Enter');await type('9001');
-    await msgHas(/تم ادخال فاتورة سابقة لها نفس هذا الرقم \(فاتورتنا PI-1\)/);await focusIs('#puDoc');
+    // نفس رقم فاتورة المورد زي فارما فلاي: أول ما المورد يتختار «تم ادخال فاتورة سابقة لها نفس هذا الرقم» (OK)،
+    // وبعدها «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»: «لا» يرجع للرقم، و«نعم» يكمّل على الأصناف ومايسألش تاني
+    await type('T-100');await page.keyboard.press('Enter');await type('9001');await pop('msg');
+    assert.match(await page.textContent('.sa-pop[data-name="msg"]'),/تم ادخال فاتورة سابقة لها نفس هذا الرقم \(فاتورتنا PI-1\)/);
+    await focusIs('.sa-pop[data-name="msg"] [data-ok]');await page.keyboard.press('Enter');await pop('ask');
+    assert.match(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),/^هل تريد استخدام هذا الرقم لفاتورة اخرى؟$/);
+    await page.keyboard.press('KeyN');await noPop();await focusIs('#puDoc');await msgHas(/غيّر رقم فاتورة المورد/);
+    // المورد متختار: السؤال بعد Enter على الرقم، و«نعم» يرجّع المؤشر للتاريخ؛ واختيار المورد تاني مابيسألش على نفس الرقم
+    await type('T-100');await pop('msg');await page.keyboard.press('Enter');await pop('ask');
+    await focusIs('.sa-pop[data-name="ask"] [data-yes]');await page.keyboard.press('Enter');await noPop();await focusIs('#puDay');
+    await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');await page.waitForTimeout(300);assert.equal(await page.$('.sa-pop'),null,'مااتسألش تاني');
+    await page.focus('#puDoc');
     // المورد بالرمز زي فارما فلاي (SKY، PHAR…): «اختيار المورد» والرمز المطابق أول سطر، وبعده اللي بيبدأ بيه، وبعده اللي في اسمه
     await page.fill('#puDoc','T-101');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await type('dmx');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="sup"] tbody tr').length===3);
@@ -811,6 +823,21 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');
     await msgHas(new RegExp('اتحفظت: اشعار مرتجع رقم PR-'+(nr+1)));
     assert.deepEqual(db.backs[nr].lines,[{item_id:1,batch_id:null,packs:3000,bonus:0,price:1,disc:0,disc2:0}]);assert.equal(db.backs[nr].net_total,3000);
+
+    // الرقم اتغيّر لرقم مكرر بعد ما المورد اتختار: الدفتر بيرفض وقت الحفظ، فنفس السؤالين، و«نعم» بيحفظ بنفس الرقم (dup_ok)
+    await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');await focusIs('#puDoc');
+    await type('T-160');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
+    await type('1');await step('qty');await type('50');await step('d1');await type('0');await nRows(1);
+    await page.fill('#puDoc','T-100');
+    const nb2=db.buys.length;
+    await page.focus('#puCode');await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await pop('msg');assert.match(await page.textContent('.sa-pop[data-name="msg"]'),/تم ادخال فاتورة سابقة لها نفس هذا الرقم \(فاتورتنا PI-1\)/);
+    assert.equal(db.buys.length,nb2,'الرفض الأول مااتحفظش');
+    await page.keyboard.press('Enter');await pop('ask');await page.keyboard.press('KeyY');
+    await msgHas(new RegExp('اتحفظت: فاتورة مشتريات رقم PI-'+(nb2+1)));
+    assert.equal(db.buys[nb2].supplier_doc_no,'T-100');assert.equal(db.buys[nb2].dup_ok,true);
+    await pop('ask');await page.keyboard.press('KeyN');await noPop();
+    assert.equal(db.buys.filter(b=>b.supplier_doc_no==='T-100').length,2,'فاتورتين بنفس الرقم لنفس المورد');
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('AGZA PURCHASES OK');

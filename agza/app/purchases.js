@@ -631,6 +631,15 @@
       return false;
     };
   }
+  // رسالة بزرار OK بس زي فارما فلاي (Enter أو Esc يقفلها)، وبعدها then()
+  function tell(text, then) {
+    const p = popup('msg', 'تنبيه', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn sa-ok" data-ok>OK</button></div>');
+    const ok = p.q('[data-ok]');
+    ok.onclick = () => { close(p); if (then) then(); };
+    p.esc = () => ok.click();
+    ok.focus();
+    p.key = (c) => { if (c === 'Enter' || c === 'Space') { ok.click(); return true; } return false; };
+  }
 
   // ------------------------------------------------------------------ المورد
   const SUP = 'id,name,legacy_id,kind,active,short';
@@ -668,8 +677,9 @@
     docCheck(d);
     loadPo(d);
   }
-  // رقم فاتورة المورد اتدخل قبل كده؟ بيتقال أول ما المورد يتختار زي فارما فلاي، مش بعد ما الفاتورة كلها تتكتب.
-  // (فارما فلاي بعدها بيسأل «هل تريد استخدام هذا الرقم لفاتورة اخرى؟»؛ الدفتر بيرفض التكرار عشان الفاتورة ماتتدخلش مرتين)
+  // رقم فاتورة المورد اتدخل قبل كده؟ بيتقال أول ما المورد يتختار زي فارما فلاي، مش بعد ما الفاتورة كلها تتكتب:
+  // «تم ادخال فاتورة سابقة لها نفس هذا الرقم» ← OK ← «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» نعم = الفاتورة بتتحفظ بنفس الرقم
+  // (dup_ok للدفتر)، لا = المؤشر يرجع للرقم يتغيّر (طلبه 2026-12-17: «زي فارما فلاي»؛ كان الدفتر بيرفض التكرار).
   // والمرتجع زي فارما فلاي: «رقم الاشعار مستعمل من قبل» بعد Enter على الرقم، لأي رقم عند أي مورد (ph.purchase_return_doc_used)
   async function docCheck(d) {
     const box = $q('#puDoc'), doc = (box ? box.value : d.doc || '').trim(), back = kind === 'back';
@@ -680,8 +690,19 @@
         : await ui.call('/rpc/purchase_doc_used', { method: 'POST', body: { p_supplier: d.sup.id, p_doc: doc } });
     } catch (e) { return; }
     if (!no || (d.edit && no === d.edit.no) || d !== draft() || !isMine() || ($q('#puDoc') || {}).value.trim() !== doc) return;
-    flash(back ? 'رقم الاشعار مستعمل من قبل (اشعارنا ' + no + ')' : 'تم ادخال فاتورة سابقة لها نفس هذا الرقم (فاتورتنا ' + no + ')', true);
-    focusSel($q('#puDoc'));
+    if (back) { flash('رقم الاشعار مستعمل من قبل (اشعارنا ' + no + ')', true); focusSel($q('#puDoc')); return; }
+    if (d.dupOk === doc) return;   // اتسأل عليه قبل كده واتقال «نعم»
+    dupAsk(d, doc, no);
+  }
+  function dupAsk(d, doc, no, then) {
+    const was = document.activeElement;   // «نعم» بيرجّع المؤشر مكانه (التاريخ بعد الرقم، أو الكود بعد المورد)
+    tell('تم ادخال فاتورة سابقة لها نفس هذا الرقم' + (no ? ' (فاتورتنا ' + no + ')' : ''), () => ask('هل تريد استخدام هذا الرقم لفاتورة اخرى؟',
+      () => {
+        if (d !== draft()) return;
+        d.dupOk = doc; keep();
+        if (then) then(); else if (was && was.isConnected && was !== document.body && isMine()) focusSel(was); else home();
+      },
+      () => { if (d !== draft() || !isMine()) return; flash('غيّر رقم فاتورة المورد'); focusSel($q('#puDoc')); }));
   }
   // Enter في خانة المورد: رقمه بالظبط ينزّله، واسمه أو رمزه أو فاضي يفتح «اختيار المورد» (الرمز المطابق أول سطر، وEnter ياخده)
   async function supEnter() {
@@ -1788,6 +1809,7 @@
         }), one_pct: !!d.onePct,
         ref2: String(d.ref2 || '').trim(), extra_discount: Number(d.xd) || 0, extra_charge: Number(d.xc) || 0,   // «رقم المنشأة» و«خصم اضافى» و«تكاليف اضافية»
         cost_mode: !!d.costMode };                                                                               // «نوع الفاتورة»
+      if (d.dupOk && d.dupOk === d.doc.trim()) body.dup_ok = true;   // «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» نعم
       if (d.edit) body.purchase_id = d.edit.id;
     } else {
       path = d.edit ? '/rpc/edit_purchase_return' : '/rpc/save_purchase_return';
@@ -1805,6 +1827,11 @@
       const m = e.message || '';
       if (m === '401') return;
       if (/اتغيّر/.test(m) && await refresh(d)) { keep(); render(); flash('سعر صنف اتغيّر في الكارت من ساعة ما نزل: الفاتورة اتعدّلت، راجعها واحفظ تاني', true); return; }
+      // الرقم طلع متكرر وقت الحفظ (ماتسألش عليه قبلها): نفس سؤال فارما فلاي، و«نعم» بيحفظ تاني
+      if (k === 'buy' && !body.dup_ok && /^فاتورة المورد رقم .+ اتسجلت قبل كده/.test(m)) {
+        const dm = m.match(/فاتورتنا ([^)]+)\)/);
+        flash(''); dupAsk(d, d.doc.trim(), dm ? dm[1] : '', () => save(netC)); return;
+      }
       flash(m, true);
       return;
     }
