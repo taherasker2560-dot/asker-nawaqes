@@ -1,21 +1,22 @@
-/* أجزا (2026-12-08): «جرد المخزون» (Ctrl+U): نسخة من معالج فارما فلاي.
-   Step 0 «جرد الأصناف التى لم يتم جردها منذ …؟» + «كل المخازن» أو «مخزن واحد ..» و«اختيار مخزن» + «طباعة قائمة بالأصناف ذات الأرصدة السالبة»، Step 1 «ضع علامة صح امام فئات الأصناف
-   المراد جردها» + «أختيار الكل»، Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
-   «نتيجة البحث لجرد المخزون»: «كود | اسم الصنف | الكمية قبل | الأجزاء | سعر البيع | القيمة البيعية | الكمية بعد | الأجزاء | X | المخزن | ☐»،
-   سطر لكل صنف × مخزن. «الكمية بعد» بتتكتب في السطر (رقم = يبدأ الكتابة، Enter = اللي بعده) وبتعلّم ☐. تحت: «القيمة البيعية قبل الجرد ←
-   بعد الجرد»، و«تعديل الكمية» بيحفظ الفرق للي عليهم ☐. «جدول تعديل الكمية» (F2) زي فارما فلاي (frmCountUpdate): كمية لكل تاريخ صلاحية
-   للصنف في المخزن + «إضافة تاريخ» + «حفظ و خروج» (بيكتب «الكمية بعد» والتواريخ، والحفظ من «تعديل الكمية»)؛ صاحب [X] (صلاحية رصيدها سالب) بيتعدل من هنا بس.
-   اللي اتكتب بيفضل لو الشباك اتقفل (localStorage). «طباعة لواصق»: الأصناف الظاهرة بتواريخها للحقيبة (labels.js). للمالك والمدير،
-   و«جرد مؤجل» زي فارما فلاي (اعدادات فلاى): الصيدلي والكاشير بيجردوا والكميات بتستنى موافقة المشرف («تعديل المخزون ← تعديلات تحتاج موافقة المشرف»).
+/* أجزا (2026-12-08، واتعمل من جديد 2026-12-17 زي فارما فلاي بالظبط): «جرد المخزون» (Ctrl+U)، نسخة من معالج فارما فلاي.
+   Step 0 «جرد الأصناف التى لم يتم جردها منذ .....» + «هل تريد جرد كل المخازن أو مخزن معين» («كل المخازن» / «مخزن واحد .. اختيار مخزن»)
+   + «طباعة قائمة بالأصناف ذات الأرصدة السالبة» (سطر لكل تاريخ صلاحية سالب)، Step 1 «ضع علامة صح امام فئات الأصناف المراد جردها» (الأسهم + Space)،
+   Step 2 «إختار الصنف الذى ستبدأ به الجرد»، Step 3 «… الذي ستنتهي به الجرد»؛ خروج / السابق / التالى.
+   «نتيجة البحث لجرد المخزون» (frmCountResults): سطر لكل صنف × مخزن، ومفيش كتابة في السطر نفسه. «تعديل الكمية» (أو Enter أو دبل كليك أو F2 أو رقم)
+   بيفتح «جدول تعديل الكمية» (frmCountUpdate) للسطر المختار: كمية لكل تاريخ صلاحية + «إضافة تاريخ» + «حفظ و خروج». «حفظ و خروج» بيحفظ الصنف ده
+   على طول (زي فارما فلاي: الجرد بيتكتب صنف صنف)، و«الكمية بعد» و☐ بيتكتبوا على السطر. ☐ (Space أو كليك) = «اتعدّ ومطابق»: «آخر جرد» بيتكتب
+   للمعلّم عند الخروج من النتيجة (ph.count_mark، الرصيد مايتلمسش). مفيش أسئلة تأكيد ولا مسودة. 4 أزرار زي فارما فلاي.
+   «جرد الصنف [F6]» من الأصناف وU من المشتريات: الصنف بالكود (ph.count_item_sheet) في كل مخازنه، حتى اللي رصيده فيها صفر.
+   «جرد مؤجل» (اعدادات فلاى): الصيدلي والكاشير بيجردوا، و«حفظ و خروج» بيبعت الصنف لموافقة المشرف («تعديل المخزون ← تعديلات تحتاج موافقة المشرف»).
    الصنف اللي عليه تعديل مستني: «يوجد لهذا الصنف بعض عمليات تعديل الرصيد …» و«هل تود ازالة هذه التعديلات للبدء من جديد؟».
-   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet (p_store: فاضي = كل المخازن) / count_months / count_negative / save_stock_count (months لكل سطر)
-   / count_access (مؤجل؟ وكام تعديل مستني) / pending_count_clear. */
+   الدفتر: ph.cat_list('sub') / store_list / count_names / count_sheet / count_item_sheet / count_months / count_negative / save_stock_count / count_mark
+   / count_access / pending_count_clear. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
   let ui = null;
-  let st = null;      // { deferred (جرد مؤجل: للموافقة), pending (كام تعديل مستني موافقة المشرف)، step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, after {key: units}, months {key: [{month, units}]}, off {key: true}, sel, edit, pops, busy, uuid, user }
+  let st = null;      // { deferred, pending, step, since, store (null = كل المخازن، 0 = مخزن واحد لسه ماتختارش), stores, cats (null = الكل), catList, names, from, to, rows, done {key: units بعد الجرد}, tick {key: true}, sel, pops, busy, one, range }
 
   const esc = (s) => ui.esc(s);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -37,15 +38,12 @@
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const say = (t, kind) => { const m = $q('#cnMsg'); if (m) { m.textContent = t || ''; m.className = 'sa-msg' + (kind ? ' ' + kind : ''); } };
   const fail = (e) => { if (e && e.message !== '401') say(e.message || String(e), 'ag-err'); };
-  const lsKey = () => 'agza.count.' + st.user;
-  const keep = () => {
-    try {
-      if (!Object.keys(st.after).length) { localStorage.removeItem(lsKey()); return; }
-      localStorage.setItem(lsKey(), JSON.stringify({ since: st.since, store: st.store, cats: st.cats, range: st.range, after: st.after, months: st.months, off: st.off, uuid: st.uuid }));
-    } catch (e) { /* مفيش تخزين */ }
-  };
-  const loadDraft = () => { try { const d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); return d && d.after ? d : null; } catch (e) { return null; } };
   const nameAt = (i) => (st.names[i] || {}).name || '';
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = () => { const d = new Date(); return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const scope = () => (st.one ? 'جرد الصنف' : 'جرد المخزون' + (st.range && st.range.from ? ': ' + st.range.from + ' ← ' + (st.range.to || '') : ''));
+  // ☐ من غير «حفظ و خروج»: «آخر جرد» بس (مش للي عليه [X] أو تعديل مستني)
+  const marked = () => st.rows.filter((r) => st.tick[keyOf(r)] && st.done[keyOf(r)] == null && !r.x && !r.pending);
 
   // ------------------------------------------------------------------ المعالج
   function shell(inner, foot) {
@@ -58,10 +56,11 @@
     const body = ui.body();
     if (!body) return;
     if (st.step === 0) {
-      body.innerHTML = shell('<p class="cn-step">Step 0</p><div class="cn-box"><label class="sa-f"><span>جرد الأصناف التى لم يتم جردها منذ …؟</span>' +
+      body.innerHTML = shell('<p class="cn-step">Step 0</p><div class="cn-box"><label class="sa-f"><span>جرد الأصناف التى لم يتم جردها منذ .....</span>' +
         '<span class="tr-pick"><input id="cnSince" type="date" value="' + esc(st.since || '') + '"><button type="button" class="it-btn it-soft" data-act="cal" aria-label="اختار التاريخ">..</button></span></label>' +
         '<p class="ag-muted">فاضي = كل الأصناف. «آخر جرد» من فارما فلاي، وكل جرد هنا بيكتبه.</p>' +
-        // زي فارما فلاي: «كل المخازن» أو «مخزن واحد ..» (واحد بس فيهم عليه علامة) و«اختيار مخزن»
+        // زي فارما فلاي: «هل تريد جرد كل المخازن أو مخزن معين» ← «كل المخازن» أو «مخزن واحد ..» (واحد بس فيهم عليه علامة) و«اختيار مخزن»
+        '<p class="cn-q">هل تريد جرد كل المخازن أو مخزن معين</p>' +
         '<div class="cn-stores"><label class="cn-st"><input type="checkbox" id="cnAllStores"' + (st.store === null ? ' checked' : '') + '> كل المخازن</label>' +
         '<label class="cn-st"><input type="checkbox" id="cnOneStore"' + (st.store !== null ? ' checked' : '') + '> مخزن واحد ..</label>' +
         '<label class="cn-st"><span>اختيار مخزن</span><select id="cnStore"' + (st.store === null ? ' disabled' : '') + '><option value="0">—</option>' +
@@ -75,12 +74,11 @@
       one.addEventListener('change', () => { if (one.checked) { setStore(Number(sel.value) || 0); sel.focus(); } else setStore(null); });
       sel.addEventListener('change', () => { st.store = Number(sel.value) || 0; if (st.store) say(''); });
       if (!st.stores) {
-        // بيملا القايمة بس (مش رسم الخطوة من جديد: كده شباك «تكمّل الجرد؟» اللي فوقها كان بيضيع)
+        // بيملا القايمة بس (مش رسم الخطوة من جديد)
         rpc('store_list', {}).then((list) => {
           st.stores = list || [];
           const s = mine() && st.step === 0 ? $q('#cnStore') : null;
           if (s) s.innerHTML = '<option value="0">—</option>' + st.stores.map((x) => '<option value="' + x.id + '"' + (x.id === st.store ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
-          // الغلطة بتبان في الخطوة دي بس: «جرد الصنف» من الكارت بيروح للنتيجة على طول، ورد متأخر كان بيمسح رسالتها (وقعت على CI)
         }).catch((e) => { if (mine() && st.step === 0) fail(e); });
       }
       d.focus();
@@ -151,7 +149,7 @@
         rpc('cat_list', { p_kind: 'sub' }).then((list) => { st.catList = (list || []).filter((c) => c.active || c.items); if (mine() && st.step === 1) draw(); }).catch(fail);
       }
     } else if (st.step === 1) {
-      if (st.cats && !st.cats.length) { say('علّم فئة واحدة على الأقل', 'ag-err'); return; }
+      if (st.cats && !st.cats.length) { say('يجب اختيار فئة الأصناف التى سوف يتم جردها', 'ag-err'); return; }   // نص فارما فلاي
       st.busy = true;
       say('بجيب الأصناف…');
       rpc('count_names', { p_since: st.since || null, p_cats: st.cats, p_store: st.store || null }).then((names) => {
@@ -172,60 +170,72 @@
   function back() { if (st.step > 0 && st.step < 4 && !st.busy) { st.step--; draw(); } }
 
   // ------------------------------------------------------------------ «نتيجة البحث لجرد المخزون»
-  // range = {from, to} أسامي أول وآخر صنف (فاضي = من الأول / لحد الآخر). msg بيبان بعد ما النتيجة تترسم
-  function loadSheet(range, msg, kind) {
+  function showRows(rows, msg) {
+    st.rows = (rows || []).map((r) => Object.assign({}, r, { units: Number(r.units || 0) }));
+    st.step = 4;
+    st.sel = 0;
+    st.done = {};
+    st.tick = {};
+    if (!mine()) return;
+    draw();
+    if (msg) say(msg);
+  }
+  // range = {from, to} أسامي أول وآخر صنف (فاضي = من الأول / لحد الآخر)
+  function loadSheet(range) {
     st.busy = true;
     say('بجيب الأرصدة…');
     const r0 = range || {};
     rpc('count_sheet', { p_since: st.since || null, p_cats: st.cats, p_from: r0.from || null, p_to: r0.to || null, p_store: st.store || null }).then((rows) => {
       st.busy = false;
-      st.rows = rows || [];
       st.range = { from: r0.from || null, to: r0.to || null };
-      st.step = 4;
-      st.sel = Math.min(st.sel || 0, Math.max(0, st.rows.length - 1));
-      st.edit = null;
-      keep();
-      if (!mine()) return;
-      draw();
-      if (msg) say(msg, kind);
+      showRows(rows);
+    }).catch((e) => { st.busy = false; fail(e); });
+  }
+  // «جرد الصنف [F6]» / U: الصنف بالكود في كل مخازنه، حتى اللي رصيده فيها صفر (زي فارما فلاي)
+  function loadItem(one) {
+    st.one = one;
+    st.busy = true;
+    say('بجيب الأرصدة…');
+    rpc('count_item_sheet', { p_item: one.id }).then((rows) => {
+      st.busy = false;
+      st.range = null;
+      showRows(rows, 'جرد الصنف «' + one.name + '»: «تعديل الكمية» (Enter) بيفتح «جدول تعديل الكمية»');
     }).catch((e) => { st.busy = false; fail(e); });
   }
   const HEAD = ['كود', 'اسم الصنف', 'الكمية قبل', 'الأجزاء', 'سعر البيع', 'القيمة البيعية', 'الكمية بعد', 'الأجزاء', 'X', 'المخزن', '☐'];
   function rowHtml(r, i) {
-    const k = keyOf(r), a = st.after[k], has = a != null, on = has && !st.off[k];
-    const ed = st.edit && st.edit.i === i;
-    const box = (part, v) => '<input class="aj-in cn-in" data-part="' + part + '" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الكمية بعد" value="' + esc(v) + '">';
-    const ap = has ? packs(a, r.parts) : '', ar = has && r.parts > 1 ? rest(a, r.parts) : '';
+    const k = keyOf(r), a = st.done[k], has = a != null, on = has || !!st.tick[k];
     return '<tr data-i="' + i + '" class="' + (i === st.sel ? 'on ' : '') + (r.x ? 'cn-x ' : '') + (has ? 'cn-done' : '') + '">' +
       '<td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + (r.pending ? ' <small class="cn-pend" dir="rtl" title="عليه تعديل جرد مستني موافقة المشرف">مستني موافقة</small>' : '') + '</td>' +
-      '<td dir="ltr">' + packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td>' +
+      '<td dir="ltr">' + packs(r.units, r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(r.units, r.parts) : '') + '</td>' +
       '<td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' + money(value(r.units, r)) + '</td>' +
-      '<td dir="ltr" class="cn-after">' + (ed ? box('p', st.edit.p != null ? st.edit.p : ap) : ap) + (has && st.months[k] && !ed ? '<span class="cn-mon" title="اتكتبت من «جدول تعديل الكمية»">•</span>' : '') + '</td>' +
-      '<td dir="ltr" class="cn-after">' + (ed && r.parts > 1 ? box('u', st.edit.u != null ? st.edit.u : ar) : ar) + '</td>' +
+      '<td dir="ltr" class="cn-after">' + (has ? packs(a, r.parts) : '') + '</td><td dir="ltr" class="cn-after">' + (has && r.parts > 1 ? rest(a, r.parts) : '') + '</td>' +
       '<td class="cn-xc">' + (r.x ? 'X' : '') + '</td><td dir="auto">' + esc(r.store) + '</td>' +
-      '<td><input type="checkbox" data-tick' + (on ? ' checked' : '') + (has ? '' : ' disabled') + ' aria-label="يتعدل"></td></tr>';
+      '<td><input type="checkbox" data-tick tabindex="-1"' + (on ? ' checked' : '') + (has ? ' disabled' : '') + ' aria-label="اتجرد"></td></tr>';
   }
   function totals() {
-    let before = 0, after = 0, n = 0;
+    let before = 0, after = 0, n = 0, t = 0;
     st.rows.forEach((r) => {
-      const k = keyOf(r), a = st.after[k];
+      const k = keyOf(r), a = st.done[k];
       before += value(r.units, r);
-      if (a != null && !st.off[k]) { after += value(a, r); n++; } else after += value(r.units, r);
+      after += value(a != null ? a : r.units, r);
+      if (a != null) n++; else if (st.tick[k]) t++;
     });
     const e = $q('.cn-totals');
-    if (e) e.innerHTML = '<span>القيمة البيعية قبل الجرد <b dir="ltr">' + money(before) + '</b></span><span>←</span><span>بعد الجرد <b dir="ltr">' + money(after) + '</b></span>' +
-      '<span class="ag-muted">' + st.rows.length + ' سطر، اتكتب ' + Object.keys(st.after).length + '، هيتعدل ' + n + '</span>';
+    if (e) e.innerHTML = '<span>القيمة البيعية قبل الجرد <b dir="ltr">' + money(before) + '</b></span><span>←</span><span>القيمة البيعية بعد الجرد <b dir="ltr">' + money(after) + '</b></span>' +
+      '<span class="ag-muted">' + st.rows.length + ' سطر، اتعدل ' + n + '، متعلّم مطابق ' + t + '</span>';
   }
   function drawSheet() {
     const body = ui.body();
     body.innerHTML = shell('<p class="cn-q">نتيجة البحث لجرد المخزون' + (st.range && st.range.from ? ' <small dir="ltr">' + esc(st.range.from) + ' ← ' + esc(st.range.to || '') + '</small>' : '') + '</p>' +
       '<div class="sa-grid cn-grid" tabindex="0"><table><thead><tr>' + HEAD.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
-        (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">مفيش أصناف</td></tr>') + '</tbody></table></div>' +
+        (st.rows.map(rowHtml).join('') || '<tr><td colspan="11" class="sc-empty">' + (st.busy ? 'بجيب الأرصدة…' : 'مفيش أصناف') + '</td></tr>') + '</tbody></table></div>' +
       '<p class="cn-last" dir="auto"></p><div class="cn-totals"></div>' +
       '<p class="ag-muted cn-note">يجب عمل تعديل كمية للصنف صاحب العلامة [أكس] بسبب وجود تواريخ صلاحية لهذا الصنف ذات رصيد سالب</p>' +
-      (st.deferred ? '<p class="cn-defer">جرد مؤجل: «تعديل الكمية» بيبعت الكميات لموافقة المشرف، والمخزون مابيتغيرش غير لما يوافق</p>' : ''),
-      '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button><button type="button" class="it-btn" data-act="months">جدول تعديل الكمية <small>F2</small></button>' +
-        '<button type="button" class="it-btn" data-act="print">طباعة الأصناف</button>' +
+      (st.deferred ? '<p class="cn-defer">جرد مؤجل: «حفظ و خروج» بيبعت كمية الصنف لموافقة المشرف، والمخزون مابيتغيرش غير لما يوافق</p>' : ''),
+      // زي فارما فلاي: 4 أزرار بس
+      '<div class="it-bottom"><button type="button" class="it-btn" data-act="apply">تعديل الكمية</button>' +
+        '<button type="button" class="it-btn" data-act="print">طباعة الاصناف</button>' +
         '<button type="button" class="it-btn" data-act="labels">طباعة لواصق</button><span class="it-sp"></span><button type="button" class="it-btn" data-act="exit">خروج</button></div>');
     totals();
     lastLine();
@@ -242,9 +252,7 @@
     tr.outerHTML = rowHtml(st.rows[i], i);
   }
   function focusGrid() {
-    if (!mine() || st.pops.length) return;
-    const inp = st.edit && $q('.cn-grid tr[data-i="' + st.edit.i + '"] .cn-in[data-part="' + st.edit.part + '"]');
-    if (inp) { inp.focus(); inp.select(); inp.scrollIntoView({ block: 'nearest' }); return; }
+    if (!mine() || st.pops.length || st.step !== 4) return;
     const g = $q('.cn-grid');
     if (g) g.focus({ preventScroll: true });
     const on = $q('.cn-grid tr.on');
@@ -254,58 +262,27 @@
     if (!st.rows.length) return;
     const old = st.sel;
     st.sel = Math.max(0, Math.min(st.rows.length - 1, i));
-    st.edit = null;
     patch(old);
     patch(st.sel);
     lastLine();
     focusGrid();
   }
-  // الكتابة في «الكمية بعد»: رقم على السطر بيفتح الخانة، Enter من العبوة للأجزاء وبعدين السطر اللي بعده
-  function startEdit(first) {
-    const r = st.rows[st.sel];
+  // ☐ = «اتعدّ ومطابق» (زي فارما فلاي: «آخر جرد» بيتكتب للمعلّم من غير فرق)
+  function toggleTick(i) {
+    const r = st.rows[i];
     if (!r) return;
-    if (r.pending) { unlock(r, () => startEdit(first)); return; }
-    if (r.x) { openMonths(); return; }   // صاحب [X] بيتعدل من «جدول تعديل الكمية» بس
-    st.edit = { i: st.sel, part: 'p', p: first != null ? first : null, u: null };
-    patch(st.sel);
-    focusGrid();
-    if (first != null) { const inp = $q('.cn-in[data-part="p"]'); if (inp) { inp.value = first; const n = inp.value.length; inp.setSelectionRange(n, n); } }
-  }
-  const whole = (s) => { const t = ascii(s).trim(); return t === '' ? null : /^\d{1,6}$/.test(t) ? Number(t) : -1; };
-  function commitEdit(go) {
-    const r = st.rows[st.edit.i];
-    const pIn = $q('.cn-in[data-part="p"]'), uIn = $q('.cn-in[data-part="u"]');
-    const p = whole(pIn ? pIn.value : st.edit.p), u = r.parts > 1 ? whole(uIn ? uIn.value : st.edit.u) : 0;
-    if (p === -1 || u === -1) { say('الكمية رقم صحيح', 'ag-err'); return false; }
-    if (r.parts > 1 && u != null && u >= r.parts) { say('الأجزاء أقل من ' + r.parts, 'ag-err'); return false; }
     const k = keyOf(r);
-    if (p == null && (u == null || u === 0)) delete st.after[k];
-    else st.after[k] = (p || 0) * (r.parts > 1 ? r.parts : 1) + (u || 0);
-    delete st.months[k];
-    delete st.off[k];
-    const i = st.edit.i;
-    st.edit = null;
-    patch(i);
-    keep();
-    totals();
-    say('');
-    if (go) select(i + 1); else focusGrid();
-    return true;
-  }
-  function onEnter() {
-    const r = st.rows[st.edit.i];
-    if (st.edit.part === 'p' && r.parts > 1) {
-      const pIn = $q('.cn-in[data-part="p"]');
-      st.edit.p = pIn ? pIn.value : st.edit.p;
-      st.edit.part = 'u';
-      const uIn = $q('.cn-in[data-part="u"]');
-      if (uIn) { uIn.focus(); uIn.select(); }
-      return;
+    if (st.done[k] == null) {
+      if (r.x) say('«' + r.name + '» عليه [X]: «تعديل الكمية» (Enter) وصلّح تواريخه', 'ag-err');
+      else if (r.pending) say('«' + r.name + '» عليه تعديل مستني موافقة المشرف', 'ag-err');
+      else if (st.tick[k]) delete st.tick[k];
+      else st.tick[k] = true;
     }
-    commitEdit(true);
+    patch(i);
+    totals();
   }
 
-  // ------------------------------------------------------------------ «تعديل الكمية» والطباعة
+  // ------------------------------------------------------------------ الشبابيك الصغيرة
   function popup(title, inner, wide) {
     const shade = document.createElement('div');
     shade.className = 'sa-shade';
@@ -340,57 +317,26 @@
     };
     p.esc = () => n.click();
   }
-  function apply() {
-    if (st.edit && !commitEdit(false)) return;
-    const pick = st.rows.filter((r) => st.after[keyOf(r)] != null && !st.off[keyOf(r)]);
-    const ok = pick.filter((r) => (!r.x || st.months[keyOf(r)]) && !r.pending), xs = pick.filter((r) => r.x && !st.months[keyOf(r)]).length, held = pick.filter((r) => r.pending).length;
-    if (!ok.length) { say(held ? 'الأصناف دي عليها تعديلات لسه مستنية موافقة المشرف' : xs ? 'الأصناف اللي عليها [X]: اكتب كمياتها من «جدول تعديل الكمية» (F2)' : 'اكتب «الكمية بعد» للأصناف اللي اتجردت', 'ag-err'); return; }
-    const diff = ok.filter((r) => Math.abs(st.after[keyOf(r)] - Number(r.units)) >= 0.005).length;
-    ask((st.deferred ? 'إرسال كميات ' + ok.length + ' صنف لموافقة المشرف (' : 'تعديل كميات ' + ok.length + ' صنف (') + diff + ' فيهم فرق)' + (xs ? '؟ و' + xs + ' صنف عليهم [X] مش هيتعدلوا' : '؟'), () => {
-      if (st.busy) return;
-      st.busy = true;
-      say('بيتحفظ…');
-      const p = { client_uuid: st.uuid, scope: 'جرد المخزون' + (st.range && st.range.from ? ': ' + st.range.from + ' ← ' + (st.range.to || '') : ''),
-        rows: ok.map((r) => {
-          const k = keyOf(r), o = { item_id: r.item_id, location_id: r.location_id, units: st.after[k] };
-          if (st.months[k]) o.months = st.months[k].map((m) => ({ month: m.month, units: m.units }));
-          return o;
-        }) };
-      rpc('save_stock_count', { p }).then((res) => {
-        st.busy = false;
-        const done = new Set(ok.map(keyOf));
-        Object.keys(st.after).forEach((k) => { if (done.has(k)) { delete st.after[k]; delete st.months[k]; } });
-        st.off = {};
-        st.uuid = uuid();
-        keep();
-        if (!mine()) return;
-        const nos = (res.nos || []).join('، ');
-        const msg = res.repeat ? 'الجرد ده كان متحفظ قبل كده' + (nos ? ' (' + nos + ')' : '')
-          : res.deferred ? 'اتبعت ' + res.pending + ' صنف لموافقة المشرف' + (res.same ? '، و' + res.same + ' مطابق اتسجل جرده' : '')
-          : 'اتعدل: ' + res.counted + ' صنف اتجرد، ' + res.changed + ' فيهم فرق' + (nos ? ' (' + nos + ')' : '');
-        loadSheet(st.range, msg, 'ag-ok');
-      }).catch((e) => { st.busy = false; if (mine()) say('ماتحفظش: ' + e.message, 'ag-err'); });
-    });
-  }
+  const whole = (s) => { const t = ascii(s).trim(); return t === '' ? null : /^\d{1,6}$/.test(t) ? Number(t) : -1; };
+
   // «جدول تعديل الكمية» زي فارما فلاي (frmCountUpdate): الصنف في المخزن، كمية لكل تاريخ صلاحية، «إضافة تاريخ» و«حفظ و خروج».
-  // بيكتب «الكمية بعد» (مجموع التواريخ) والتواريخ نفسها للسطر، والحفظ الفعلي من «تعديل الكمية» زي باقي الجرد
+  // «حفظ و خروج» بيحفظ الصنف ده على طول (save_stock_count بسطر واحد بتواريخه). first = رقم اتكتب على السطر: بيبدأ بيه أول تاريخ
   const mmYYYY = (m) => (m ? m.slice(5) + '/' + m.slice(0, 4) : 'بدون تاريخ');
-  function openMonths() {
-    if (st.edit && !commitEdit(false)) return;
-    const r = st.rows[st.sel];
-    if (!r || st.busy) return;
-    if (r.pending) { unlock(r, openMonths); return; }
+  function openMonths(first) {
+    const i = st.sel, r = st.rows[i];
+    if (!r || st.busy || st.pops.length) return;
+    if (r.pending) { unlock(r, () => openMonths(first)); return; }
     const k = keyOf(r), parts = r.parts > 1 ? r.parts : 1;
-    const p = popup('جدول تعديل الكمية', '<p class="cn-mhead"><b dir="ltr">' + esc(r.name) + '</b> <span class="ag-muted">' + esc(r.store) + '</span></p>' +
+    const p = popup('جدول تعديل الكمية', '<p class="cn-mhead"><span class="ag-muted">اسم الصنف</span> <b dir="ltr">' + esc(r.name) + '</b> <span class="ag-muted">' + esc(r.store) + '</span></p>' +
       '<div class="sa-list cn-mtab"><table><thead><tr><th>تاريخ الصلاحية</th><th>الكمية قبل</th><th>الكمية</th>' + (parts > 1 ? '<th>الاجزاء</th>' : '') + '<th></th></tr></thead>' +
       '<tbody><tr><td colspan="5">بجيب التواريخ…</td></tr></tbody><tfoot></tfoot></table></div><p class="sa-err ag-err" role="alert"></p>' +
-      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-add>إضافة تاريخ</button><button type="button" class="it-btn" data-save>حفظ و خروج</button>' +
+      '<div class="sa-acts"><button type="button" class="it-btn" data-save>حفظ و خروج</button><button type="button" class="it-btn it-soft" data-add>إضافة تاريخ</button>' +
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     const err = (t) => { p.q('.sa-err').textContent = t || ''; };
     let list = null;   // [{month, before, units, neg}]
     const val = (u) => (u == null ? '' : String(u));
     const draw = () => {
-      p.q('tbody').innerHTML = list.map((m, i) => '<tr data-m="' + i + '"' + (m.neg ? ' class="cn-x"' : '') + '><td dir="ltr">' + esc(mmYYYY(m.month)) + '</td>' +
+      p.q('tbody').innerHTML = list.map((m, j) => '<tr data-m="' + j + '"' + (m.neg ? ' class="cn-x"' : '') + '><td dir="ltr">' + esc(mmYYYY(m.month)) + '</td>' +
         '<td dir="ltr">' + packs(m.before, parts) + (parts > 1 ? ' : ' + rest(m.before, parts) : '') + '</td>' +
         '<td><input class="aj-in cn-min" data-part="p" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الكمية" value="' + esc(val(packs(m.units, parts))) + '"></td>' +
         (parts > 1 ? '<td><input class="aj-in cn-min" data-part="u" inputmode="numeric" dir="ltr" autocomplete="off" aria-label="الاجزاء" value="' + esc(val(rest(m.units, parts))) + '"></td>' : '') +
@@ -400,12 +346,12 @@
     // اللي مكتوب في الخانات ← وحدات لكل تاريخ (null = فيه غلط)
     const read = () => {
       const out = [];
-      for (let i = 0; i < list.length; i++) {
-        const tr = p.q('tr[data-m="' + i + '"]');
+      for (let j = 0; j < list.length; j++) {
+        const tr = p.q('tr[data-m="' + j + '"]');
         const a = whole(tr.querySelector('[data-part="p"]').value), b = parts > 1 ? whole(tr.querySelector('[data-part="u"]').value) : 0;
-        if (a === -1 || b === -1) { err(mmYYYY(list[i].month) + ': الكمية رقم صحيح'); return null; }
-        if (parts > 1 && b != null && b >= parts) { err(mmYYYY(list[i].month) + ': الأجزاء أقل من ' + parts); return null; }
-        out.push({ month: list[i].month, units: (a || 0) * parts + (b || 0) });
+        if (a === -1 || b === -1) { err(mmYYYY(list[j].month) + ': الكمية رقم صحيح'); return null; }
+        if (parts > 1 && b != null && b >= parts) { err(mmYYYY(list[j].month) + ': الأجزاء أقل من ' + parts); return null; }
+        out.push({ month: list[j].month, units: (a || 0) * parts + (b || 0) });
       }
       return out;
     };
@@ -417,27 +363,46 @@
       if (got) err('');
     };
     const inputs = () => Array.from(p.shade.querySelectorAll('.cn-min'));
-    const focusAt = (i) => { const a = inputs(); if (!a.length) { p.q('[data-add]').focus(); return; } const el = a[Math.max(0, Math.min(a.length - 1, i))]; el.focus(); el.select(); };
+    const focusAt = (j) => { const a = inputs(); if (!a.length) { p.q('[data-add]').focus(); return; } const el = a[Math.max(0, Math.min(a.length - 1, j))]; el.focus(); el.select(); };
     p.shade.addEventListener('input', (e) => { if (e.target.closest('.cn-min')) sum(); });
     p.shade.addEventListener('focusin', (e) => { const el = e.target.closest('.cn-min'); if (el) el.select(); });
     const save = () => {
-      if (!list) return;
+      if (!list || p.busy) return;
       const got = read();
       if (!got) return;
       if (!got.length) { err('مفيش تواريخ: «إضافة تاريخ»'); return; }
-      st.after[k] = got.reduce((s, m) => s + m.units, 0);
-      st.months[k] = got;
-      delete st.off[k];
-      close(p);
-      patch(st.sel); keep(); totals();
-      say('«' + r.name + '»: اتكتبت كميته بالتواريخ (' + got.length + '). اضغط «تعديل الكمية» للحفظ', 'ag-ok');
+      const units = got.reduce((s, m) => s + m.units, 0);
+      p.busy = true; st.busy = true;
+      err('');
+      p.q('[data-save]').disabled = true;
+      rpc('save_stock_count', { p: { client_uuid: uuid(), scope: scope(), rows: [{ item_id: r.item_id, location_id: r.location_id, units: units, months: got }] } }).then((res) => {
+        st.busy = false;
+        if (!mine()) return;
+        close(p);
+        st.done[k] = units;
+        delete st.tick[k];
+        if (res && res.deferred) r.pending = !(res.same > 0);
+        else { r.x = false; r.last_counted = stamp(); }
+        const nos = ((res && res.nos) || []).join('، ');
+        say(res && res.deferred ? (res.same ? '«' + r.name + '» مطابق: اتسجل جرده' : 'اتبعت «' + r.name + '» لموافقة المشرف')
+          : res && res.changed ? 'اتعدل «' + r.name + '»' + (nos ? ' (' + nos + ')' : '') : '«' + r.name + '» مطابق: اتسجل جرده', 'ag-ok');
+        totals();
+        // بعد الصنف المؤشر على اللي بعده
+        if (i + 1 < st.rows.length) select(i + 1); else { patch(i); lastLine(); focusGrid(); }
+      }).catch((e) => {
+        st.busy = false;
+        p.busy = false;
+        if (st.pops.indexOf(p) < 0) return;
+        p.q('[data-save]').disabled = false;
+        err('ماتحفظش: ' + e.message);
+      });
     };
     // «إضافة تاريخ»: زي فارما فلاي «ادخل تاريخ صلاحية مناسب على هيئة 12/…» و«التاريخ المدخل موجود، يجب اختيار تاريخ مختلف»
     const add = () => {
-      if (!list) return;
+      if (!list || p.busy) return;
       const got = read();
       if (!got) return;
-      got.forEach((g, i) => { list[i].units = g.units; });
+      got.forEach((g, j) => { list[j].units = g.units; });
       const y = new Date().getFullYear() + 1;
       const a = popup('إضافة تاريخ', '<label class="sa-f"><span>ادخل تاريخ صلاحية مناسب على هيئة 12/' + y + '</span>' +
         '<input class="aj-in cn-mnew" inputmode="numeric" dir="ltr" autocomplete="off" placeholder="mm/yyyy"></label><p class="sa-err ag-err" role="alert"></p>' +
@@ -464,20 +429,22 @@
     p.key = (e) => {
       const a = inputs(), at = a.indexOf(document.activeElement);
       if (e.key === 'Insert') { add(); return true; }
+      if (e.key === 'F10') { save(); return true; }
       if (e.key === 'Enter' && at >= 0) { if (at === a.length - 1) p.q('[data-save]').focus(); else focusAt(at + 1); return true; }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && at >= 0) { const per = parts > 1 ? 2 : 1; focusAt(at + (e.key === 'ArrowDown' ? per : -per)); return true; }
       return false;
     };
     rpc('count_months', { p_item: r.item_id, p_store: r.location_id }).then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
-      const had = st.months[k] || null;
       list = (rows || []).map((m) => ({ month: m.month || null, before: Number(m.units || 0), neg: !!m.neg, units: Math.max(0, Number(m.units || 0)) }));
-      if (had) {
-        had.forEach((h) => { const x = list.find((m) => m.month === h.month); if (x) x.units = h.units; else list.push({ month: h.month, before: 0, units: h.units, neg: false }); });
-        list.sort((x, z) => (x.month == null ? -1 : z.month == null ? 1 : x.month < z.month ? -1 : x.month > z.month ? 1 : 0));
-      }
       draw();
       focusAt(0);
+      if (first != null && list.length) {
+        const inp = inputs()[0];
+        inp.value = first;
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+        sum();
+      }
     }).catch((e) => { if (st.pops.indexOf(p) >= 0) { err(e.message); p.q('tbody').innerHTML = ''; } });
   }
   function printEl(el) {
@@ -485,7 +452,7 @@
     el.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
   }
-  // «طباعة الأصناف» = «تقرير جرد المخزون» زي قالب فارما فلاي (Templates\CountInventory.tml): اسم المنشأة فوق، و«كود | اسم الصنف | العد الفعلى |
+  // «طباعة الاصناف» = «تقرير جرد المخزون» زي قالب فارما فلاي (Templates\CountInventory.tml): اسم المنشأة فوق، و«كود | اسم الصنف | العد الفعلى |
   // سعر البيع | الكمية» من الشمال؛ العد الفعلى «----:----» للي لسه ماتعدّش. المخزن جنب الاسم لو الجرد فيه أكتر من مخزن
   function printSheet() {
     const s = $q('.cn-sheet');
@@ -497,9 +464,9 @@
       (stores.length === 1 ? ' — ' + esc(stores[0]) : '') + (st.range && st.range.from ? ' — <bdi dir="ltr">' + esc(st.range.from) + '</bdi> ← <bdi dir="ltr">' + esc(st.range.to || '') + '</bdi>' : '') + '</p>' +
       '<table dir="ltr"><thead><tr><th>كود</th><th>اسم الصنف</th><th>العد الفعلى</th><th>سعر البيع</th><th>الكمية</th></tr></thead><tbody>' +
       st.rows.map((r) => {
-        const a = st.after[keyOf(r)];
+        const k = keyOf(r), a = st.done[k] != null ? st.done[k] : st.tick[k] ? r.units : null;
         return '<tr><td>' + r.item_id + '</td><td>' + esc(r.name) + (stores.length > 1 ? ' — <span dir="rtl">' + esc(r.store) + '</span>' : '') + (r.x ? ' [X]' : '') + '</td><td>' +
-          (a != null ? q(a, r.parts) : '----:----') + '</td><td>' + money(r.price) + '</td><td>' + q(Number(r.units), r.parts) + '</td></tr>';
+          (a != null ? q(a, r.parts) : '----:----') + '</td><td>' + money(r.price) + '</td><td>' + q(r.units, r.parts) + '</td></tr>';
       }).join('') +
       '</tbody></table>';
     printEl(s);
@@ -525,19 +492,19 @@
     if (!st.pending) return '';
     return '<p class="cn-defer">فيه ' + st.pending + ' تعديل جرد مستني موافقتك <button type="button" class="it-btn it-soft" data-act="pending">تعديلات تحتاج موافقة المشرف</button></p>';
   }
-  // «طباعة قائمة بالأصناف ذات الأرصدة السالبة»
+  // «طباعة قائمة بالأصناف ذات الأرصدة السالبة» زي فارما فلاي «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية سالب
+  // (كود · اسم الصنف · سعر البيع · علب · وحدات · التاريخ · الفئة · المخزن)
   function negatives() {
-    // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة» بسعر البيع والصلاحية والفئة والمخزن
-    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الرصيد</th><th>الصلاحيات السالبة</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
-      '<tbody><tr><td colspan="7">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
+    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>سعر البيع</th><th>علب</th><th>وحدات</th><th>التاريخ</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
+      '<tbody><tr><td colspan="8">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.q('[data-print]').onclick = () => printEl(p.q('.sa-pop'));
     p.q('[data-close]').focus();
     rpc('count_negative').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
       p.q('tbody').innerHTML = (rows || []).map((r) => '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' +
-        packs(Number(r.units), r.parts) + (r.parts > 1 ? ' : ' + rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.neg || '') + '</td><td dir="auto">' + esc(r.cat || '') + '</td><td>' + esc(r.store) + '</td></tr>').join('') ||
-        '<tr><td colspan="7">مفيش أصناف رصيدها سالب</td></tr>';
+        packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.expiry || '') + '</td><td dir="auto">' + esc(r.cat || '') + '</td><td>' + esc(r.store) + '</td></tr>').join('') ||
+        '<tr><td colspan="8">مفيش أصناف رصيدها سالب</td></tr>';
     }).catch((e) => { p.q('.sa-err').textContent = e.message; p.q('tbody').innerHTML = ''; });
   }
   // «طباعة لواصق» زي فارما فلاي: الأصناف الظاهرة بتواريخ صلاحيتها المسجلة تروح الحقيبة ← شباك «طباعة لواصق» (labels.js)
@@ -552,19 +519,28 @@
       });
     }, () => { if (mine()) focusGrid(); }, true);
   }
-  function exit() {
-    if (st.step === 4 && Object.keys(st.after).length) {
-      ask('فيه ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم ولسه ماتعدلوش. تقفل؟ (هيفضلوا لما تفتح الجرد تاني)', () => ui.closeWindow());
-      return;
-    }
-    ui.closeWindow();
+  // الخروج: «آخر جرد» للمعلّم ☐ (زي فارما فلاي: بيتكتب مع الخروج)، من غير سؤال. go = اللي كان رايحله (× أو شاشة تانية)
+  function exit(go) {
+    const done = typeof go === 'function' ? go : () => ui.closeWindow();
+    const rows = st.step === 4 ? marked() : [];
+    if (!rows.length) { done(); return; }
+    if (st.busy) return;
+    st.busy = true;
+    say('بيتسجل «آخر جرد» للأصناف المعلّمة…');
+    rpc('count_mark', { p_items: Array.from(new Set(rows.map((r) => r.item_id))) }).then(() => {
+      st.busy = false;
+      st.tick = {};
+      done();
+    }).catch((e) => { st.busy = false; if (mine()) say('ماتسجلش «آخر جرد» للمعلّم: ' + e.message, 'ag-err'); });
   }
 
   // ------------------------------------------------------------------ الفتح والكيبورد
   function open(u) {
     ui = u;
-    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], after: {}, months: {}, off: {}, sel: 0, edit: null, pops: [], busy: false,
-      uuid: uuid(), user: (u.session && u.session.username) || '', range: null };
+    st = { step: 0, since: '', store: null, stores: null, cats: null, catList: null, names: [], from: 0, to: 0, rows: [], done: {}, tick: {}, sel: 0, pops: [], busy: false,
+      one: null, range: null };
+    // مسودة النسخة القديمة (الكتابة في السطر) مالهاش لازمة دلوقتي: الجرد بيتحفظ صنف صنف
+    try { localStorage.removeItem('agza.count.' + ((u.session && u.session.username) || '')); } catch (e) { /* مفيش تخزين */ }
     const denied = (on) => u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش' +
       (on === false ? '، إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل» (الجرد بيستنى موافقة المشرف).' : '.') + '</p></div>', 'stockcount-denied');
     if (/^(owner|manager)$/.test(role())) {
@@ -587,6 +563,8 @@
   }
   function start(u) {
     u.openWindow('جرد المخزون', '', 'stockcount');
+    // × الشباك أو شاشة تانية وفيه أصناف متعلّمة ☐: «آخر جرد» بيتسجل الأول وبعدين يكمّل
+    if (u.onLeave) u.onLeave((go) => { if (!st || st.step !== 4 || !marked().length) return false; exit(go); return true; });
     const body = u.body();
     body.addEventListener('click', (e) => {
       if (e.target.closest('.sa-shade')) return;
@@ -594,45 +572,32 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'next') next(); else if (a === 'back') back(); else if (a === 'neg') negatives();
-        else if (a === 'apply') apply(); else if (a === 'print') printSheet(); else if (a === 'labels') labels(); else if (a === 'months') openMonths();
+        else if (a === 'apply') openMonths(); else if (a === 'print') printSheet(); else if (a === 'labels') labels();
         else if (a === 'pending') { window.AgzaPendingOpen = true; if (!ui.go('adjust')) { window.AgzaPendingOpen = false; say('«تعديل المخزون» مش من القوايم بتاعتك', 'ag-err'); } }
         else if (a === 'cal') { const d = $q('#cnSince'); if (d) { d.focus(); if (d.showPicker) try { d.showPicker(); } catch (er) { /* مش مدعوم */ } } }
         return;
       }
       const tick = e.target.closest('[data-tick]');
       if (tick) {
-        const i = Number(tick.closest('tr').getAttribute('data-i')), k = keyOf(st.rows[i]);
-        if (tick.checked) delete st.off[k]; else st.off[k] = true;
-        keep(); totals();
+        const i = Number(tick.closest('tr').getAttribute('data-i'));
+        if (i !== st.sel) select(i);
+        toggleTick(i);
         return;
       }
       const n = e.target.closest('tr[data-n]');
       if (n) { setPick(Number(n.getAttribute('data-n'))); return; }
       const tr = e.target.closest('.cn-grid tr[data-i]');
-      if (tr && !e.target.closest('.cn-in')) {
-        const i = Number(tr.getAttribute('data-i'));
-        if (st.edit && !commitEdit(false)) return;
-        if (i === st.sel && e.target.closest('.cn-after')) { startEdit(null); return; }
-        select(i);
-      }
+      if (tr) select(Number(tr.getAttribute('data-i')));
     });
     body.addEventListener('dblclick', (e) => {
       if (e.target.closest('tr[data-n]')) { next(); return; }
       const tr = e.target.closest('.cn-grid tr[data-i]');
-      if (tr && !st.edit) { st.sel = Number(tr.getAttribute('data-i')); startEdit(null); }
+      if (tr && !e.target.closest('[data-tick]')) { select(Number(tr.getAttribute('data-i'))); openMonths(); }
     });
-    const d = loadDraft();
-    // «جرد الصنف [F6]» من برنامج الأصناف: النتيجة على الصنف ده لوحده على طول
+    // «جرد الصنف [F6]» من برنامج الأصناف أو U من المشتريات: النتيجة على الصنف ده لوحده على طول (بالكود)
     const one = window.AgzaCountItem;
     window.AgzaCountItem = null;
-    const goOne = () => { if (one && one.name) loadSheet({ from: one.name, to: one.name }, 'جرد الصنف «' + one.name + '»: اكتب «الكمية بعد» واضغط «تعديل الكمية»'); };
-    draw();
-    if (d) {
-      ask('فيه جرد اتكتب فيه ' + Object.keys(d.after).length + ' صنف ولسه ماتعدلش. تكمّله؟', () => {
-        st.since = d.since || ''; st.store = d.store || null; st.cats = d.cats === undefined ? null : d.cats; st.after = d.after || {}; st.months = d.months || {}; st.off = d.off || {}; st.uuid = d.uuid || uuid();
-        loadSheet(d.range || null, 'رجّعت ' + Object.keys(st.after).length + ' صنف اتكتبت كميتهم قبل كده');
-      }, () => { try { localStorage.removeItem(lsKey()); } catch (e) { /* مفيش تخزين */ } goOne(); });
-    } else goOne();
+    if (one && one.id) { st.step = 4; st.busy = true; draw(); loadItem(one); } else draw();
   }
   window.AgzaScreens.stockcount = open;
 
@@ -649,6 +614,15 @@
     const a = document.activeElement;
     if (st.step < 4) {
       if (e.key === 'Escape') { stop(); exit(); return; }
+      // Step 1: الأسهم بتتنقل بين الفئات وSpace بيعلّم (زي قايمة المربعات في فارما فلاي)
+      if (st.step === 1 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const boxes = Array.from(ui.body().querySelectorAll('#cnAll, [data-cat]'));
+        const at = boxes.indexOf(a);
+        stop();
+        const nx = boxes[Math.max(0, Math.min(boxes.length - 1, at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)))];
+        if (nx) { nx.focus(); const l = nx.closest('label'); if (l) l.scrollIntoView({ block: 'nearest' }); }
+        return;
+      }
       if (st.step >= 2) {
         const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
         if (step) { stop(); setPick(pick() + step); return; }
@@ -659,35 +633,16 @@
       if (a && (a.id === 'cnFind' || a.id === 'cnSince' || a.id === 'cnStore')) e.stopImmediatePropagation();
       return;
     }
-    // النتيجة
-    if (st.edit) {
-      if (e.key === 'Enter' || e.key === 'Tab') { stop(); onEnter(); return; }
-      if (e.key === 'Escape') { stop(); const i = st.edit.i; st.edit = null; patch(i); focusGrid(); return; }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { stop(); if (commitEdit(false)) select(st.sel + (e.key === 'ArrowDown' ? 1 : -1)); return; }
-      e.stopImmediatePropagation();
-      return;
-    }
+    // النتيجة: الزرار اللي عليه المؤشر بيشتغل بـ Enter وSpace زي أي زرار
+    if (a && a.matches && a.matches('button') && (e.key === 'Enter' || e.key === ' ')) return;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15 }[e.key];
     if (step) { stop(); select(st.sel + step); return; }
     if (e.key === 'Home') { stop(); select(0); return; }
     if (e.key === 'End') { stop(); select(st.rows.length - 1); return; }
     if (e.key === 'Escape') { stop(); exit(); return; }
-    if (e.key === 'F2') { stop(); openMonths(); return; }
-    if (e.key === 'Enter') { stop(); startEdit(null); return; }
+    if (e.key === 'Enter' || e.key === 'F2') { stop(); openMonths(); return; }
+    if (e.key === ' ') { stop(); toggleTick(st.sel); return; }
     const dg = ascii(e.key);
-    if (/^\d$/.test(dg)) { stop(); startEdit(dg); return; }
-    if (e.key === 'Delete' && st.rows[st.sel]) {
-      stop();
-      delete st.after[keyOf(st.rows[st.sel])];
-      delete st.months[keyOf(st.rows[st.sel])];
-      patch(st.sel); keep(); totals();
-      return;
-    }
-    if (e.key === ' ' && st.rows[st.sel] && st.after[keyOf(st.rows[st.sel])] != null) {
-      stop();
-      const k = keyOf(st.rows[st.sel]);
-      if (st.off[k]) delete st.off[k]; else st.off[k] = true;
-      patch(st.sel); keep(); totals();
-    }
+    if (/^\d$/.test(dg)) { stop(); openMonths(dg); }
   }, true);
 })();

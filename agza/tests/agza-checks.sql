@@ -1222,6 +1222,8 @@ set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.fails($$select ph.count_sheet(null, null, null, null)$$, 'مش مسموح', 'الصيدلي مايجردش');
 select tst.fails($$select ph.save_stock_count('{"rows":[{"item_id":700,"location_id":1,"units":1}]}')$$, 'مش مسموح', 'ولا يعدّل');
+select tst.fails($$select ph.count_item_sheet(700)$$, 'مش مسموح', 'ولا «جرد الصنف»');
+select tst.fails($$select ph.count_mark(array[700]::bigint[])$$, 'مش مسموح', 'ولا يعلّم «آخر جرد»');
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select string_agg((x ->> 'store') || '=' || round((x ->> 'units')::numeric), ' | ' order by (x ->> 'location_id')::int)
                from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')) x),
@@ -1244,7 +1246,9 @@ select tst.eq(jsonb_array_length(ph.count_sheet(current_date + 2, null, 'DEMO MO
 select tst.eq((select (x ->> 'x')::boolean from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MINUS', 'DEMO MINUS DROP')) x), true, 'صلاحية رصيدها سالب: [X]');
 select tst.fails(format('select ph.save_stock_count(%L)', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 3)))),
   'Ctrl+B', 'ومايتعدلش من الجرد');
-select tst.eq((select x ->> 'neg' from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), '01/2029: -2.00', '«الأصناف ذات الأرصدة السالبة» بالصلاحية');
+-- 202612170400: زي فارما فلاي «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية رصيده سالب
+select tst.eq((select (x ->> 'expiry') || ': ' || round((x ->> 'units')::numeric) from jsonb_array_elements(ph.count_negative()) x where (x ->> 'item_id')::int = 701), '01/2029: -2',
+  '«الأصناف ذات الأرصدة السالبة» سطر للتاريخ السالب بس');
 reset role;
 select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 700 and location_id = (select m from mv_t)), 9::numeric, 'الرئيسي بقى 9');
 select tst.eq((select count(*) from ph.stock_moves where doc_type = 'count'), 2::bigint, 'حركتين جرد: نقص 1 وزيادة 4');
@@ -1256,6 +1260,21 @@ select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select count(*) from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')) x where x ->> 'last_counted' ~ '^\d{4}/\d{2}/\d{2} \d{2}:\d{2}$'), 3::bigint, 'سطر الجرد فيه «اخر جرد مسجل»');
 select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 700, 'location_id', (select w from mv_t), 'units', 0)))) ->> 'changed')::int, 1, 'مخزن الانتظار اتجرد صفر');
 select tst.eq(jsonb_array_length(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP')), 2, 'المخزن اللي رصيده صفر مش في الجرد (زي فارما فلاي)');
+-- 202612170400: «جرد الصنف [F6]» بالكود زي فارما فلاي: كل مخازن الصنف حتى اللي رصيده فيها صفر، وصنف مالوش رصيد خالص = سطر بصفر في مخزن البيع
+select tst.eq((select string_agg((x ->> 'store') || '=' || round((x ->> 'units')::numeric), ' | ' order by (x ->> 'location_id')::int)
+               from jsonb_array_elements(ph.count_item_sheet(700)) x), 'الرئيسي=9 | مخزن انتظار تجربة=0 | هالك تجربة=4', 'جرد الصنف: كل مخازنه والصفر كمان');
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price) values (7017, 'DEMO NEVER STOCKED', 1, 10);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg((x ->> 'store') || '=' || round((x ->> 'units')::numeric) || ':' || (x ->> 'x'), ' | ') from jsonb_array_elements(ph.count_item_sheet(7017)) x),
+              'الرئيسي=0:false', 'صنف عمره ما كان ليه رصيد: سطر بصفر في مخزن البيع');
+select tst.eq(jsonb_array_length(ph.count_item_sheet(1)), 0, 'صنف مالوش رصيد في المخزن (أصناف متنوعة) مالوش جرد');
+-- ☐ «اتعدّ ومطابق»: «آخر جرد» بس، والرصيد مايتلمسش
+select tst.eq(ph.count_mark(array[7017, 1]::bigint[]), 1, '☐: «آخر جرد» للصنف اللي ليه رصيد بس');
+select tst.eq((select last_counted is not null from ph.items where id = 7017), true, '«آخر جرد» اتكتب');
+select tst.eq((select count(*) from ph.stock_moves where item_id = 7017), 0::bigint, 'والرصيد ماتلمسش');
+select tst.fails($$select ph.count_mark('{}'::bigint[])$$, 'مفيش أصناف متعلّمة', 'من غير أصناف مرفوض');
 -- 202612093800: «مخزن واحد .. اختيار مخزن» (فاضي = كل المخازن)
 select tst.eq((select string_agg(x ->> 'store', ' | ') from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MOVE', 'DEMO MOVE CAP', (select m from mv_t))) x), 'الرئيسي', 'مخزن واحد: سطوره بس');
 select tst.eq((select count(*) from jsonb_array_elements(ph.count_names(null, null, (select w from mv_t))) x where x ->> 'name' = 'DEMO MOVE CAP'), 0::bigint, 'الصنف مش في أسامي مخزن رصيده فيه صفر');
