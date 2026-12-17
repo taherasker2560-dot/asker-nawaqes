@@ -1176,7 +1176,8 @@
     }
     const go = () => { if (l.cardPrice == null) openPrice(l, () => start(l, at(), held)); else start(l, at(), held); };
     // زي فارما فلاي: صنف عليه رصيد بالسالب بيسأل الأول
-    if (it.negative && !l.free) { ask('الصنف ' + it.name_en + ' له ارصدة ذات قيمة سالبة هل تود فى الاستمرار', go, home, true); return; }
+    // و«لا» = «هل تريد جرد هذا الصنف» (زي فارما فلاي، شافه روبوت المشتريات 11-29)، و«لا» تانية ترجع للكود
+    if (it.negative && !l.free) { ask('الصنف ' + it.name_en + ' له ارصدة ذات قيمة سالبة هل تود فى الاستمرار', go, () => { if (canCount()) askCount(l, home); else home(); }, true); return; }
     go();
   }
   function start(l, at, held) {
@@ -1420,12 +1421,17 @@
   function countItem() {
     const l = draft().lines[chosen()];
     if (!l) { flash('اختار السطر الأول (بالأسهم)', true); return; }
-    if (!/^(owner|manager)$/.test(role())) { flash('ليس لديك حقوق لجرد هذا الصنف', true); return; }
+    if (!canCount()) { flash('ليس لديك حقوق لجرد هذا الصنف', true); return; }
+    askCount(l);
+  }
+  const canCount = () => /^(owner|manager)$/.test(role());
+  // l = {id, name}؛ no = اللي بيحصل على «لا»
+  function askCount(l, no) {
     ask('هل تريد جرد هذا الصنف ' + l.name + '؟', () => {
       keep();
       window.AgzaCountItem = { id: l.id, name: l.name };
       if (!ui.go('ctrl+u')) { window.AgzaCountItem = null; flash('ليس لديك حقوق لجرد هذا الصنف', true); }
-    });
+    }, no);
   }
   function cancel() {
     const d = draft();

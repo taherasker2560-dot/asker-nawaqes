@@ -487,9 +487,11 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="sup"] tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent).join('|'))),['9001|DMX|مخزن تجربة','9002|DMX2|شركة تجربة','9003|ZZ|DMX موزع تجربة']);
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="sup"] thead th',t=>t.map(x=>x.textContent)),['الرقم','الرمز','اسم المورد']);
     await page.keyboard.press('Enter');await focusIs('#puCode');assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
-    // صنف عليه رصيد بالسالب: «له ارصدة ذات قيمة سالبة هل تود فى الاستمرار»، «لا» يرجع للكود و«نعم» يكمّل
+    // صنف عليه رصيد بالسالب: «له ارصدة ذات قيمة سالبة هل تود فى الاستمرار»، «لا» ← «هل تريد جرد هذا الصنف» (زي فارما فلاي) و«لا» تانية ترجع للكود، و«نعم» يكمّل
     await type('204');await pop('ask');
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/الصنف DEMONEG CREAM له ارصدة ذات قيمة سالبة هل تود فى الاستمرار/);
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(()=>/هل تريد جرد هذا الصنف DEMONEG CREAM؟/.test((document.querySelector('.sa-pop[data-name="ask"]')||{}).textContent||''));
     await page.keyboard.press('KeyN');await noPop();await focusIs('#puCode');
     await type('204');await pop('ask');await page.keyboard.press('Enter');await step('qty');
     assert.equal(await page.$eval('.sa-entry input[data-s="x"]',x=>x.disabled),true,'«له تاريخ No»: مالوش خانة صلاحية زي فارما فلاي');
