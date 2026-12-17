@@ -50,8 +50,8 @@ function fakeBooks(){
     if(p==='/main_categories')return json(200,db.mains);
     if(p==='/suppliers')return json(200,db.sups);
     if(p==='/vat_types')return json(200,[{id:1,name:'ضريبة تجربة',pct:14,active:true}]);   // «تطبيق ضريبة القيمة المضافة» (vat.js)
-    // «جرد الصنف [F6]»: شاشة الجرد بتطلب نتيجة الصنف ده لوحده (من = لحد = اسمه)
-    if(p==='/rpc/count_sheet'){db.countAsk=body;const it=db.items.find(i=>i.name_en===body.p_from);
+    // «جرد الصنف [F6]»: شاشة الجرد بتطلب الصنف ده بالكود في كل مخازنه (زي فارما فلاي)
+    if(p==='/rpc/count_item_sheet'){db.countAsk=body;const it=db.items.find(i=>i.id===body.p_item);
       return json(200,it?[{item_id:it.id,name:it.name_en,parts:it.pack_parts,price:it.public_price,location_id:1,store:'المخزن الرئيسي',units:it.onhand_units,x:false}]:[])}
     if(p==='/v_item_list'){
       let rows=db.items.slice();
@@ -701,10 +701,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.equal(db.items[5].active,false);assert.equal(db.items.length,8,'الصنف لسه موجود');   // 6 + جديدين (F3 والكارت بـ Enter)
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
-    // «جرد الصنف [F6]»: شاشة الجرد على الصنف المعلّم لوحده (من = لحد = اسمه)، وخروج بالزرار
+    // «جرد الصنف [F6]»: شاشة الجرد على الصنف المعلّم لوحده (بالكود)، وخروج بالزرار
     await page.keyboard.press('F6');
     await page.waitForFunction(()=>/جرد المخزون/.test(document.querySelector('.ag-win-bar b').textContent)&&/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test(document.getElementById('cnMsg').textContent));
-    assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
+    assert.deepEqual(db.countAsk,{p_item:101});
     // زي فارما فلاي: شاشة الأصناف كانت مفتوحة ورا الجرد (مكتوبة تحت)، والخروج من الجرد بيرجّعها بحالتها
     assert.match(await page.textContent('#agTabs'),/الأصناف/,'الأصناف مستخبية تحت');
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"]');
@@ -717,7 +717,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     const cnText=()=>page.evaluate(()=>((document.getElementById('cnMsg')||{}).textContent||'')+' | الكارت: '+((document.getElementById('itCardMsg')||{}).textContent||''));
     await page.waitForFunction(()=>/جرد الصنف «DEMOCOLD 500MG 20TAB»|احفظ الكارت|ليس لديك/.test(((document.getElementById('cnMsg')||{}).textContent||'')+((document.getElementById('itCardMsg')||{}).textContent||''))).catch(async e=>{throw new Error('جرد هذا الصنف: '+await cnText())});
     assert.match(await cnText(),/جرد الصنف «DEMOCOLD 500MG 20TAB»/);
-    assert.deepEqual([db.countAsk.p_from,db.countAsk.p_to],['DEMOCOLD 500MG 20TAB','DEMOCOLD 500MG 20TAB']);
+    assert.deepEqual(db.countAsk,{p_item:101});
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"] .it-card [data-f="name_en"]');   // الكارت رجع بحالته
 
     // عروض الصنف (تاب «أخرى» [F6]) زي فارما فلاي: العروض بالحالة و«المستخدم»، «عروض خصم سعر» = عرض بصنف واحد، و«متأكد من حذف هذا العرض؟»
