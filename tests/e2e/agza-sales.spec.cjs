@@ -451,6 +451,7 @@ function fakeBooks(){
     for(const re of [/^صيدلية تجربة شارع تجربة مبيعات نقدية/,/Ticket ID: S-1/,/Item Name Price Qnt Total/,/DEMOFLU 20 TAB Exp 01\/2028 30\.00 2 شريط 20\.00/,
       /عدد الاصناف 3/,/البائع م\. طاهر/,/الكاشيير POS/,/1\.00 الخصم 39\.00 المجموع 50\.00 المدفوع 11\.00 الباقى/,/شكرا لزيارتكم/,/نسخة/])assert.match(rt,re);
     assert.equal(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.querySelectorAll('.rc').length),2,'نسختين');
+    assert.equal(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.querySelectorAll('.rc > svg:last-child').length),2,'باركود رقم الفاتورة تحت كل نسخة');
 
     // R آجل: العميل بكوده، الحد 100 وعليه 95 والفاتورة 10 ← بيقول «هيعدّي الحد»، والدفتر بيرفض، وبعد «نعم» بتتحفظ بموافقة
     await code('203');await nRows(1);

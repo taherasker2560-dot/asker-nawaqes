@@ -83,6 +83,7 @@
         '<tr><th>الكاشيير</th><td>' + esc(info.cashier_name || '') + '</td></tr>' + (r.hd && r.hd.boy ? '<tr><th>المندوب</th><td>' + esc(r.hd.boy) + '</td></tr>' : '') + '</table>' +
       '<table class="box">' + box.map((b) => '<tr><td dir="ltr">' + b[1] + '</td><th>' + b[0] + '</th></tr>').join('') + '</table>' + acct +
       [lines[2], lines[3], lines[4]].map((t, i) => (t ? '<p class="l' + (i + 3) + '">' + esc(t) + '</p>' : '')).join('') +
+      (res ? '' : barcode(r.no)) +   // زي القالب: باركود رقم الفاتورة تحت خالص (TicketIDBC)
       '</section>';
   }
   const CSS = '@page{size:80mm auto;margin:3mm}*{box-sizing:border-box}body{margin:0;font:12px/1.35 Tahoma,Arial,sans-serif;color:#000;direction:rtl}' +
