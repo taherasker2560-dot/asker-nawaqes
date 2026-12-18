@@ -545,7 +545,9 @@
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="actives"' + (c.id ? '' : ' disabled') + '>المواد الفعالة</button>' +
+          '<button type="button" class="it-btn" data-c="zeroall"' + (c.id ? '' : ' disabled') + '>تصفير الكميات</button>' +
           '<button type="button" class="it-btn" data-c="copy"' + (c.id ? '' : ' disabled') + '>نسخ الصنف بكل بياناته</button>' +
+          '<button type="button" class="it-btn" data-c="recode"' + (c.id && !c.pass ? '' : ' disabled') + '>تغيير كود هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="labels4all"' + (c.id ? '' : ' disabled') + '>طباعة لواصق لكل كميات هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="count"' + (c.id ? '' : ' disabled') + '>جرد هذا الصنف</button>' +
           '<button type="button" class="it-btn" data-c="stockcost"' + (c.id ? '' : ' disabled') + '>تكلفة مخزون الصنف</button>' +
@@ -726,9 +728,10 @@
   function dirty(c) { return !!changed(readForm(), c.orig) || barsChanged(c); }
   // c0 = الكارت اللي الرسالة بتاعته (نداء جاي من الدفتر بعد ما الكارت اتقفل أو اتغيّر مايكتبش في كارت تاني ولا يقع)
   function cmsg(t, bad, c0) { var cc = c0 || st && st.card, m = cc && cc.wrap && cc.wrap.querySelector('#itCardMsg'); if (!m) return; m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); }
-  function askCard(text, yes) { askIn(st.card.wrap.querySelector('#itCardAsk'), text, yes); }
-  function askIn(box, text, yes) {
-    box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
+  function askCard(text, yes, more) { askIn(st.card.wrap.querySelector('#itCardAsk'), text, yes, more); }
+  // more = html جاهز تحت السؤال (زي الكمية في كل مخزن قبل «تصفير الكميات»)
+  function askIn(box, text, yes, more) {
+    box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span>' + (more || '') + '<button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
     box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); });
     box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
     box.querySelector('[data-ask="no"]').focus();
@@ -1157,12 +1160,12 @@
     sub.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } });
     q('#ioPct').focus();
   }
-  function openCard(id, preset) {
+  function openCard(id, preset, after) {
     var win = ui.win(), wrap = document.createElement('div');
     wrap.className = 'it-cardwrap'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'بيانات صنف');
     wrap.innerHTML = '<div class="it-card"><p class="ag-muted">بيحمّل الكارت…</p></div>';
     win.appendChild(wrap);
-    var c = { id: id, wrap: wrap, tab: 0, bars: [], origBars: [], parts: [], saved: false, busy: false };
+    var c = { id: id, wrap: wrap, tab: 0, bars: [], origBars: [], parts: [], saved: !!after, busy: false, after: after || null };
     st.card = c;
     var row = id ? ui.call('/items?id=eq.' + Number(id) + '&select=*') : Promise.resolve([preset || {}]);
     var bars = id ? ui.call('/item_barcodes?item_id=eq.' + Number(id) + '&select=barcode&order=barcode.asc') : Promise.resolve([]);
@@ -1174,6 +1177,7 @@
       var r = a[1] && a[1][0];
       if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
       c.nameOld = id && r.name_old && r.name_old !== r.name_en ? r.name_old : '';
+      c.pass = !!r.pass_through || Number(id) === 1;   // «أصناف متنوعة»: كودها مايتغيرش
       c.onhand = a[5] && a[5][0] ? Number(a[5][0].onhand_units) || 0 : 0;
       c.form = fromRow(r);
       c.orig = id ? fromRow(r) : fromRow({});   // الجديد: الأصل فاضي، فأي بيانات (حتى المنسوخة) بتتحسب تغيير
@@ -1186,6 +1190,7 @@
         ui.call('/rpc/item_costs', { method: 'POST', body: { p_item: Number(id) } }).then(function (k) { if (st.card === c) { c.costs = k || {}; showCosts(); } }).catch(function () { /* الخانات بتفضل «—» */ });
       }
       var first = wrap.querySelector('[data-f="name_en"]'); if (first) { first.focus(); first.select(); }
+      if (c.after) { showTab(c.after.tab); cmsg(c.after.text, false, c); c.after = null; }   // الكارت اتفتح من جديد بعد «تغيير كود هذا الصنف»
       // زي فارما فلاي (GetItemsNextCode): الصنف الجديد بيبيّن الكود اللي جاي، ويتعدّل قبل الحفظ
       if (!id) {
         ui.call('/rpc/item_next_code', { method: 'POST', body: {} }).then(function (n) {
@@ -1303,7 +1308,7 @@
       c.orig = f; c.origBars = c.bars.slice(); c.saved = true; c.busy = false; c.revertPrice = undefined;
       if (renamed) { c.nameOld = prevName; var ob = c.wrap.querySelector('[data-c="oldname"]'); if (ob) ob.hidden = false; }   // الدفتر حفظ الاسم اللي قبله
       var cv = c.wrap.querySelector('#itCode'); cv.value = c.id; cv.readOnly = true;
-      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix', 'stockcost', 'avgfix'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
+      ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix', 'stockcost', 'avgfix', 'zeroall', 'recode'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       if (st && st.card === c && c.tab === 4) showTab(4);   // وتاب «أخرى» (الصور والعروض والأرقام) لو مفتوح
       if (st && st.card === c) renderParts();   // «مكونات» بعد أول حفظ لصنف جديد: التاب يتفتح (كان لسه بيقول «احفظ الصنف الأول»)
       cmsg('اتحفظ ✓', false, c);
@@ -1381,6 +1386,93 @@
       if (!n) { cmsg('لا توجد أرصدة سالبة لهذا الصنف'); return; }
       cmsg('عدد المدخلات ولها أرصدة سالبة ' + n + ' — عدد المدخلات التى تم ضبطها ' + f, f < n);
     }).catch(function (e) { if (st.card === c) cmsg(err(e), true); });
+  }
+  // «تصفير الكميات» زي فارما فلاي (للمالك والمدير): «متأكد من تصفير الكمية الموجودة بالمخزن لهذا الصنف» وتحته الكمية في كل مخزن،
+  //   و«نعم» = الصنف صفر في كل المخازن وكل تواريخ الصلاحية (السالبة كمان) في عملية واحدة، بمستند «تعديل المخزون» لكل مخزن
+  function canZero() { var r = (ui.session && ui.session.role) || ''; return r === 'owner' || r === 'manager'; }
+  function zeroAll() {
+    var c = st.card; if (!c || !c.id) return;
+    if (!canZero()) { cmsg(NOEDIT, true); return; }
+    if (c.busy) { cmsg('بيحفظ… استنى لحظة', false, c); return; }
+    if (dirty(c)) { cmsg('احفظ الكارت الأول (F10) أو اخرج منه', true); return; }
+    var p = Number(c.orig && c.orig.pack_parts) || 1;
+    ui.call('/rpc/item_store_qty', { method: 'POST', body: { p_item: Number(c.id) } }).then(function (rows) {
+      if (st.card !== c) return;
+      rows = rows || [];
+      if (!rows.length) { cmsg('الرصيد المسجل للصنف صفر: مفيش حاجة تتصفّر'); return; }
+      var q = function (u) { return (Number(u) < 0 ? '−' : '') + qtyText(Math.abs(Number(u)), p); };
+      var list = '<ul class="it-zeroq">' + rows.map(function (x) {
+        return '<li><span dir="auto">' + esc(x.store || '') + '</span><b>' + esc(q(x.units)) + '</b>' +
+          (Number(x.minus) < 0 && Number(x.minus) !== Number(x.units) ? '<small>منها سالب ' + esc(q(x.minus)) + '</small>' : '') + '</li>';
+      }).join('') + '</ul>';
+      var key = uid();
+      askCard('متأكد من تصفير الكمية الموجودة بالمخزن لهذا الصنف', function () {
+        c.busy = true; cmsg('بيصفّر…');
+        ui.call('/rpc/item_zero_all', { method: 'POST', body: { p_item: Number(c.id), p_client_uuid: key } }).then(function (r) {
+          c.busy = false;
+          if (st.card !== c) return;
+          c.onhand = 0; c.saved = true;   // القايمة بتتحدث لما الكارت يتقفل
+          if (!Number(r && r.rows) && !(r && r.repeat)) { cmsg('الرصيد المسجل للصنف صفر: مفيش حاجة تتصفّر'); return; }
+          var nos = ((r && r.stores) || []).map(function (s) { return s.no; }).filter(Boolean);
+          cmsg('تم تصفير الكميات ✓' + (nos.length ? ' (تعديل المخزون ' + nos.join('، ') + ')' : ''), false, c);
+        }).catch(function (e) { c.busy = false; if (st.card === c) cmsg(err(e), true, c); });
+      }, list);
+    }).catch(function (e) { if (st.card === c) cmsg(/مش مسموح/.test((e && e.message) || '') ? NOEDIT : err(e), true, c); });
+  }
+  // «تغيير كود هذا الصنف» زي فارما فلاي (للمالك والمدير): الكود الجديد، ولو متسجل «لا يمكن استخدام هذا الكود»، و«نعم» = الصنف وكل
+  //   حركاته ومستنداته (حتى المرحّلة) بالكود الجديد في عملية واحدة في الدفتر. «أصناف متنوعة» (كود 1) مايتغيرش
+  function recode() {
+    var c = st.card; if (!c || !c.id) return;
+    if (!canZero()) { cmsg(NOEDIT, true); return; }
+    if (c.pass) { cmsg('«أصناف متنوعة» كودها مايتغيرش', true); return; }
+    if (c.busy) { cmsg('بيحفظ… استنى لحظة', false, c); return; }
+    if (dirty(c)) { cmsg('احفظ الكارت الأول (F10) أو اخرج منه', true); return; }
+    var box = c.wrap.querySelector('#itCardAsk');
+    box.innerHTML = '<div class="it-ask it-recode"><span>ادخل الكود الجديد المراد التغيير له على ان لا يكون مستخدم من قبل صنف اخر</span>' +
+      '<input id="itNewCode" class="it-num" inputmode="numeric" dir="ltr" maxlength="9" autocomplete="off" aria-label="الكود الجديد">' +
+      '<button type="button" class="it-btn" data-rc="ok">موافق</button><button type="button" class="it-btn it-soft" data-rc="no">الغاء</button></div>';
+    var inp = box.querySelector('#itNewCode');
+    var cancel = function () { box.innerHTML = ''; };
+    var next = function () {
+      var v = digits(inp.value).trim();
+      if (!/^\d{1,9}$/.test(v) || Number(v) < 1) { cmsg('كود الصنف المدخل غير صالح', true, c); inp.focus(); inp.select(); return; }
+      var n = Number(v);
+      if (n === Number(c.id)) { cmsg('ده نفس كود الصنف', true, c); inp.focus(); inp.select(); return; }
+      cmsg('');
+      // متسجل على صنف تاني (أو باركود صنف تاني): من غير ما يسأل «متأكد؟»
+      Promise.all([ui.call('/items?select=id,name_en&id=eq.' + n),ui.call('/item_barcodes?select=item_id&barcode=eq.' + n)]).then(function (a) {
+        if (st.card !== c) return;
+        if ((a[0] && a[0].length) || (a[1] || []).some(function (b) { return Number(b.item_id) !== Number(c.id); })) {
+          cmsg('لا يمكن استخدام هذا الكود', true, c); inp.focus(); inp.select(); return;
+        }
+        askCard('هل انت متأكد من تغيير كود هذا الصنف؟', function () { doRecode(c, n); });
+      }).catch(function (e) { if (st.card === c) cmsg(err(e), true, c); });
+    };
+    box.querySelector('[data-rc="ok"]').addEventListener('click', next);
+    box.querySelector('[data-rc="no"]').addEventListener('click', cancel);
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); next(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+    });
+    inp.focus();
+  }
+  function doRecode(c, n) {
+    c.busy = true; cmsg('بيغيّر الكود…');
+    ui.call('/rpc/change_item_code', { method: 'POST', body: { p_item: Number(c.id), p_new: n } }).then(function (r) {
+      c.busy = false;
+      if (st.card !== c) return;
+      var old = Number(c.id), now = Number(r && r.new) || n, tab = c.tab;
+      if (M && M.picsChanged) M.picsChanged();   // الصورة بتمشي ورا الكود الجديد
+      closeCardQuiet();
+      st.q = String(now); var qb = $q('itQ'); if (qb) qb.value = st.q;
+      search(st.q);
+      openCard(now, null, { tab: tab, text: 'تم تغيير كود الصنف من ' + old + ' إلى ' + now + ' ✓' });
+    }).catch(function (e) {
+      c.busy = false;
+      if (st.card !== c) return;
+      var m = (e && e.message) || '';
+      cmsg(/مش مسموح/.test(m) ? NOEDIT : /لا يمكن استخدام هذا الكود/.test(m) ? 'لا يمكن استخدام هذا الكود' : err(e), true, c);
+    });
   }
   // «تكلفة مخزون الصنف» زي فارما فلاي: الرصيد في كل مخزن وتاريخ صلاحية بقيمته بقانون التكلفة (اخر سعر تكلفة)، وتحته الإجمالي
   //   بالقانون الأول، وبعده بمتوسط سعر التكلفة وبسعر البيع والربح المتوقع. لمين بيشوف التكاليف بس
@@ -1599,7 +1691,7 @@
     else if (k === 'moves') moves(); else if (k === 'copy') askCard('متأكد من عمل نسخة اخرى من هذا الصنف؟', copyItem);
     else if (k === 'oldname') oldName(); else if (k === 'oldprice') oldPrice(); else if (k === 'buys') purchases(); else if (k === 'actives') actives();
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
-    else if (k === 'count') countItem(); else if (k === 'negfix') negFix();
+    else if (k === 'count') countItem(); else if (k === 'negfix') negFix(); else if (k === 'zeroall') zeroAll(); else if (k === 'recode') recode();
     else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
     else if (k === 'picadd') { var fi = st.card.wrap.querySelector('[data-pic-file]'); if (fi) fi.click(); }
     else if (k === 'snadd') snAdd();
@@ -1709,6 +1801,12 @@
     if (!w || !w.isConnected || w.getAttribute('data-kind') !== 'items') return;   // مستخبية ورا شاشة تانية: مش ليها
     var k = e.key, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
     if (st.card) {
+      // سؤال الكارت والمؤشر على زراره: Y = نعم وN = لا (زي باقي الشاشات). خانة «الكود الجديد»: Esc = الغاء والكارت بيفضل مفتوح
+      var ask = !st.card.wrap.querySelector('.it-sub') && st.card.wrap.querySelector('#itCardAsk .it-ask');
+      if (ask && !e.ctrlKey && !e.altKey && (e.code === 'KeyY' || e.code === 'KeyN') && e.target && e.target.tagName === 'BUTTON' && ask.contains(e.target)) {
+        var yn = ask.querySelector(e.code === 'KeyY' ? '[data-ask="yes"]' : '[data-ask="no"]'); if (yn) { yn.click(); stop(); return; }
+      }
+      if (ask && k === 'Escape' && ask.classList.contains('it-recode')) { ask.querySelector('[data-rc="no"]').click(); stop(); return; }
       if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }
       else if (k === 'F10') { save(); stop(); }
       else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }

@@ -159,6 +159,13 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .it-sp { flex: 1; }
 .it-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; padding: 10px 14px; border: 1.5px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
 .it-ask span { flex: 1 1 260px; }
+/* «تصفير الكميات»: الكمية في كل مخزن تحت السؤال · «تغيير كود هذا الصنف»: خانة الكود الجديد */
+.it-ask .it-zeroq { flex: 1 1 100%; order: 1; margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.it-ask .it-zeroq li { display: flex; align-items: baseline; gap: 8px; }
+.it-ask .it-zeroq li span { flex: none; color: var(--muted); }
+.it-ask .it-zeroq li small { color: var(--bad); }
+.it-ask .it-zeroq ~ .it-btn { order: 2; }
+.it-recode input { width: 9.5em; flex: none; }
 .it-cardwrap { position: absolute; inset: 0; z-index: 3; overflow: auto; padding: 14px; background: rgba(255, 255, 255, 0.97); }
 .it-sub { z-index: 4; }
 .it-card { max-width: 680px; margin: 0 auto; padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(31, 45, 54, 0.08); }
