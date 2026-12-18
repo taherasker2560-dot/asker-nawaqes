@@ -1964,6 +1964,9 @@ select tst.eq((select source from ph.batches where item_id = 701 and expiry = '2
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select (x ->> 'x')::boolean from jsonb_array_elements(ph.count_sheet(null, null, 'DEMO MINUS', 'DEMO MINUS DROP')) x), false, 'وعلامة [X] راحت');
+select tst.eq((select string_agg(coalesce(x ->> 'month', '-') || '=' || round((x ->> 'units')::numeric) || case when (x ->> 'neg')::boolean then 'X' else '' end, ' | ' order by x ->> 'month')
+               from jsonb_array_elements(ph.count_months(701, (select m from mv_t))) x), '2029-01=0 | 2031-01=4 | 2032-06=2',
+              '«جدول تعديل الكمية» بيعرض التاريخ اللي رصيده بقى صفر كمان (زي فارما فلاي 12-18)');
 select tst.eq((ph.save_stock_count(jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('item_id', 701, 'location_id', (select m from mv_t), 'units', 6,
   'months', jsonb_build_array(jsonb_build_object('month', '2031-01', 'units', 4), jsonb_build_object('month', '2032-06', 'units', 2)))))) ->> 'changed')::int,
   0, 'نفس الأرقام تاني = مفيش فرق');

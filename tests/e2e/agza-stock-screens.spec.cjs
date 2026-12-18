@@ -20,7 +20,7 @@ const ITEMS={
 const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'},{id:207,name:'MOCKAZOLE 20 CAP'},{id:208,name:'TESTOVIR 400 TAB'}];
 // «جدول تعديل الكمية»: صلاحيات الصنف في المخزن (item:store)
 const MONTHS={'207:1':[{month:'2029-01',units:-2,neg:true},{month:'2031-01',units:1,neg:false}],
-  '206:1':[{month:'2027-05',units:5,neg:false},{month:'2028-01',units:2,neg:false}]};
+  '206:1':[{month:'2026-11',units:0,neg:false},{month:'2027-05',units:5,neg:false},{month:'2028-01',units:2,neg:false}]};   // التاريخ اللي بصفر بيظهر زي فارما فلاي (12-18)
 function fakeBooks(){
   const db={calls:[],saves:[],counts:[],marks:[],bag:[],bagAdds:[],stockAdds:[],deferred:false,pending:[],approves:[],deletes:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
@@ -336,9 +336,10 @@ function fakeBooks(){
     await cmsg(/3 صنف من 4 — البداية: FAKEDRINE 10 TAB/);
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>(document.querySelector('.cn-q')||{}).textContent==='إختار الصنف الذي ستنتهي به الجرد');
-    await cmsg(/3 صنف من 4 — النهاية: TESTOVIR 400 TAB/);
+    // زي فارما فلاي (12-18): Step 3 بيبدأ على الصنف اللي اخترته، والقايمة من البداية لتحت
+    await cmsg(/1 صنف من 4 — النهاية: FAKEDRINE 10 TAB/);
     assert.equal(await page.$$eval('.cn-names tr[data-n]',t=>t.length),3,'النهاية من البداية وانت نازل');
-    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowDown');
     await cmsg(/2 صنف من 4 — النهاية: MOCKAZOLE 20 CAP/);
     await shot('agza-count-step3-1366');
     await page.keyboard.press('Enter');
@@ -365,7 +366,7 @@ function fakeBooks(){
     assert.deepEqual(db.calls.filter(c=>c[0]==='months').at(-1),['months',{p_item:206,p_store:1}]);
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'جدول تعديل الكمية');
     assert.deepEqual(await page.$$eval('.sa-pop .sa-acts button',b=>b.map(x=>x.textContent.trim())),['حفظ و خروج','إضافة تاريخ','خروج']);
-    assert.deepEqual(await mrows(),[['05/2027','1 : 2','6','2',''],['01/2028','0 : 2','0','2','']],'الرقم اللي اتكتب في أول تاريخ');
+    assert.deepEqual(await mrows(),[['11/2026','0 : 0','0','0',''],['05/2027','1 : 2','6','2',''],['01/2028','0 : 2','0','2','']],'التاريخ اللي بصفر ظاهر، والرقم اللي اتكتب في أول تاريخ رصيده مش صفر');
     // Enter من خانة للي بعدها، وبعد آخر خانة «حفظ و خروج»
     await page.keyboard.press('Enter');await page.keyboard.type('0');await page.keyboard.press('Enter');await page.keyboard.type('0');
     await page.keyboard.press('Enter');await page.keyboard.type('1');await page.keyboard.press('Enter');
@@ -378,7 +379,7 @@ function fakeBooks(){
     const c1=db.counts[0];
     assert.match(c1.client_uuid,/^[0-9a-f-]{36}$/);
     assert.deepEqual({...c1,client_uuid:0},{client_uuid:0,scope:'جرد المخزون: FAKEDRINE 10 TAB ← MOCKAZOLE 20 CAP',
-      rows:[{item_id:206,location_id:1,units:19,months:[{month:'2027-05',units:18},{month:'2028-01',units:1}]}]});
+      rows:[{item_id:206,location_id:1,units:19,months:[{month:'2026-11',units:0},{month:'2027-05',units:18},{month:'2028-01',units:1}]}]});
     assert.deepEqual((await grid())[0].slice(6,8),['6','1'],'«الكمية بعد» على السطر');
     assert.equal(await page.isChecked('.cn-grid tr[data-i="0"] [data-tick]'),true);
     await page.waitForSelector('.cn-grid tr[data-i="1"].on');
@@ -500,13 +501,13 @@ function fakeBooks(){
     await p5.keyboard.press('KeyY');
     await p5.waitForSelector('.cn-mtab tbody tr[data-m]');
     assert.deepEqual(db.calls.filter(c=>c[0]==='clear').at(-1),['clear',{p_item:206,p_store:1}]);
-    assert.equal(await p5.inputValue('.cn-mtab tr[data-m="0"] [data-part="p"]'),'5','الرقم اللي اتكتب بيفضل بعد «نعم»');
+    assert.equal(await p5.inputValue('.cn-mtab tr[data-m="1"] [data-part="p"]'),'5','الرقم اللي اتكتب بيفضل بعد «نعم»، على أول تاريخ رصيده مش صفر');
     await cm5(/اتشالت التعديلات اللي كانت مستنية على «FAKEDRINE 10 TAB»/);
     assert.doesNotMatch(await p5.textContent('.cn-grid tr[data-i="0"]'),/مستني موافقة/);
     // «حفظ و خروج» (F10): الصنف بيروح لموافقة المشرف على طول
     await p5.keyboard.press('F10');
     await cm5(/^اتبعت «FAKEDRINE 10 TAB» لموافقة المشرف$/);
-    assert.deepEqual(db.counts.at(-1).rows,[{item_id:206,location_id:1,units:19,months:[{month:'2027-05',units:17},{month:'2028-01',units:2}]}]);
+    assert.deepEqual(db.counts.at(-1).rows,[{item_id:206,location_id:1,units:19,months:[{month:'2026-11',units:0},{month:'2027-05',units:17},{month:'2028-01',units:2}]}]);
     assert.match(await p5.textContent('.cn-grid tr[data-i="0"]'),/مستني موافقة/,'بعد الإرسال: عليه علامة');
     await s5('agza-count-deferred-1366');
     await c5.close();
