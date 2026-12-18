@@ -1406,6 +1406,7 @@
           (Number(x.minus) < 0 && Number(x.minus) !== Number(x.units) ? '<small>منها سالب ' + esc(q(x.minus)) + '</small>' : '') + '</li>';
       }).join('') + '</ul>';
       var key = uid();
+      cmsg('');   // رسالة قديمة على الكارت مابتفضلش فوق السؤال
       askCard('متأكد من تصفير الكمية الموجودة بالمخزن لهذا الصنف', function () {
         c.busy = true; cmsg('بيصفّر…');
         ui.call('/rpc/item_zero_all', { method: 'POST', body: { p_item: Number(c.id), p_client_uuid: key } }).then(function (r) {
