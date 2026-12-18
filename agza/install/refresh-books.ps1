@@ -83,8 +83,9 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
       $dump = Join-Path $Secrets ('users-' + $PID + '.tmp.sql')
       try {
         # سجل الدخول والخروج (ph.login_log، «تقرير الدخول والخروج») بيتنقل معاهم، واستخدامات الأدوية اللي اتكتبت من فاتورة البيع (ph.item_usages،
-        # مالهاش أصل في فارما فلاي). لو الدفتر الحالي لسه مالوش جدول منهم، pg_dump بيكمّل باللي موجود
-        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $src --data-only --table=auth.users --table=ph.staff --table=ph.login_log --table=ph.item_usages -f " + (Q $dump))
+        # مالهاش أصل في فارما فلاي)، وسجل «تغيير كود هذا الصنف» (ph.item_code_changes: مين غيّر إيه، والاستخدامات بترجع بيه لكود فارما فلاي
+        # بعد النقل تحت). لو الدفتر الحالي لسه مالوش جدول منهم، pg_dump بيكمّل باللي موجود
+        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $src --data-only --table=auth.users --table=ph.staff --table=ph.login_log --table=ph.item_usages --table=ph.item_code_changes -f " + (Q $dump))
         if ($r.Code -ne 0) { throw 'اليوزرات مااتنسختش من الدفتر الحالي' }
         try { Invoke-PsqlFile $Next $dump } catch { throw 'اليوزرات مادخلتش الدفتر الجديد' }
       } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
@@ -160,6 +161,9 @@ $exch = "$(Invoke-Sql $Next "select ph.import_exchanges()")" | ConvertFrom-Json
   $prices = "$(Invoke-Sql $Next "select ph.import_price_history()")" | ConvertFrom-Json
   $vat = "$(Invoke-Sql $Next "select ph.import_vat()")" | ConvertFrom-Json
   $pextra = "$(Invoke-Sql $Next "select ph.import_purchase_extras()")" | ConvertFrom-Json
+  # «تغيير كود هذا الصنف» اتعمل في أجزا: الأصناف رجعت من النقل بأكواد فارما فلاي، فاستخدامات الأدوية ترجع لكودها والسجل يتقفل
+  $recode = "$(Invoke-Sql $Next "select ph.item_codes_after_rebuild()")" | ConvertFrom-Json
+  if ($recode -and [int]$recode.changes -gt 0) { Log ('تغيير أكواد الأصناف: {0} تغيير رجع لكود فارما فلاي ({1} استخدام دوا اتنقل معاه)' -f $recode.changes, $recode.usages) }
   # «محاولة تعديل الأرصدة السالبة آليا»: فارما فلاي بيعملها وهو بيقفل (NegativeItemsAdjustmentOnExit)، والنسخة بتتاخد قبل القفل،
   # فتواريخ الصلاحية اللي رصيدها سالب من بيع آخر يوم بتتظبط هنا بنفس قاعدته (بعد المطابقة، وإجمالي الصنف مابيتغيرش)
   $neg = "$(Invoke-Sql $Next "select ph.fix_negative_expiry_run(null, least(now(), timestamp '$dataAt' + interval '1 hour'), 'pharmafly')")" | ConvertFrom-Json

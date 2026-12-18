@@ -665,10 +665,23 @@
   // بيرجّع كام سطر سعره اتغيّر
   let offMoved = 0;              // آخر refresh: كام سطر عرضه بدأ أو خلص
   let vatMoved = 0;              // وكام سطر ضريبته اتغيّرت
+  // «تغيير كود هذا الصنف» وفاتورة مفتوحة على الجهاز بالكود القديم: السطر بياخد الكود الجديد. بيرجّع كام سطر اتغيّر
+  let codeMoved = 0;
+  async function remap(b) {
+    codeMoved = 0;
+    const ids = Array.from(new Set(b.lines.map((l) => Number(l.id)).filter((x) => x > 0)));
+    if (!ids.length) return 0;
+    let r = null;
+    try { r = await ui.call('/rpc/item_code_now', { method: 'POST', body: { p_ids: ids } }); } catch (e) { return 0; }
+    (Array.isArray(r) ? r : []).forEach((m) => {
+      b.lines.forEach((l) => { if (Number(l.id) === Number(m.old)) { l.id = Number(m.new); codeMoved += 1; } });
+    });
+    return codeMoved;
+  }
   async function refresh(b) {
     vatMoved = 0;
+    let n = await remap(b);
     const ids = Array.from(new Set(b.lines.map((l) => l.id)));   // «/» كمان: عشان ضريبة الصنف بس
-    let n = 0;
     offMoved = 0;
     for (const id of ids) {
       let it = null;
@@ -3284,9 +3297,9 @@
       b.sent = false; b.sentAs = null;   // الدفتر رد برفض: مااتحفظتش
       if (k === 'sale' && /هيعدّي حده/.test(m) && !opt.override) { flash(''); ask(m + '. توافق على البيع؟', () => save(Object.assign({}, opt, { override: true }))); return; }
       // الإجمالي اللي اتبعت مش زي الدفتر: سعر صنف اتغيّر من ساعة ما نزل. الأسعار تتجاب تاني وهو يراجع ويحفظ
-      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر|العرض على|الضريبة على/.test(m) && await refresh(b)) {
+      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر|العرض على|الضريبة على|صنف مش موجود/.test(m) && await refresh(b)) {
         keep(); render();
-        flash(vatMoved ? 'ضريبة صنف اتغيّرت من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : offMoved ? 'عرض على صنف بدأ أو خلص من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : 'سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
+        flash(codeMoved ? 'كود صنف في الفاتورة اتغيّر من كارت الصنف: السطر اتحدّث للكود الجديد، راجعها واحفظ تاني' : vatMoved ?'ضريبة صنف اتغيّرت من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : offMoved ? 'عرض على صنف بدأ أو خلص من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : 'سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
         return;
       }
       flash(m, true);

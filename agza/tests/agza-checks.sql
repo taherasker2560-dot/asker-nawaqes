@@ -6013,3 +6013,146 @@ select tst.eq((select string_agg(m.qty_units::text, ',' order by m.id) from ph.s
                where m.doc_type = 'purchase_return' and m.doc_id = current_setting('tst.vr2')::bigint and m.batch_id = current_setting('tst.vob')::bigint),
   '-2.00,-1.00,3.00', 'طلع 2 من تشغيلته، والتعديل لـ 3 طلّع واحدة كمان، والحذف رجّع الـ 3');
 rollback;
+
+-- 2026-12-18: كارت الصنف ← خيارات زي فارما فلاي، للمالك والمدير بس (أصناف وأرقام مصنوعة):
+--   «تصفير الكميات»: الصنف صفر في كل المخازن وكل تواريخ الصلاحية (السالبة كمان) في عملية واحدة، ومفيش رصيد = مفيش حاجة بتتكتب.
+--   «تغيير كود هذا الصنف»: الصنف وكل اللي بيشاور عليه (حتى الدفاتر والمستندات المرحّلة) للكود الجديد، والقفل مابيتفتحش من أي طريق تاني
+begin;
+insert into auth.users (id, username, password_hash, kind) values ('00000000-0000-0000-0000-0000000018d1', 'manager1818', '-', 'person');
+insert into ph.staff (user_id, branch_id, name, role, can_override_limit) values ('00000000-0000-0000-0000-0000000018d1', 1, 'مدير تجربة', 'manager', false);
+update ph.staff set role = 'pharmacist', perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+update ph.staff set perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000a1';
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false) on conflict (id) do nothing;
+insert into ph.items (id, name_en, pack_parts, public_price, reorder_visible, reorder_note) values
+  (18181, 'DEMO RECODE TAB', 2, 20, false, 'ملاحظة تجربة'), (18182, 'DEMO OTHER TAB', 1, 5, false, null);
+insert into ph.item_barcodes values ('6220000181810', 18181), ('91820', 18182);
+insert into ph.locations (branch_id, name, kind) values (1, 'مخزن تصفير 1818', 'main');
+select set_config('tst.z1', (select id from ph.locations where is_default_sale order by id limit 1)::text, false);
+select set_config('tst.z2', (select id from ph.locations where name = 'مخزن تصفير 1818')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+-- المخزن الأول: علبتين (صلاحية +300) وعلبة (+500) = 6 وحدات؛ التاني: علبة (+300) = 2، وعليه −3 على تشغيلة الـ +500 = −1
+select ph.post_opening_stock(current_setting('tst.z1')::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 18181, 'packs', 2, 'expiry', current_date + 300, 'unit_cost', 8),
+  jsonb_build_object('item_id', 18181, 'packs', 1, 'expiry', current_date + 500, 'unit_cost', 8)));
+select ph.post_opening_stock(current_setting('tst.z2')::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 18181, 'packs', 1, 'expiry', current_date + 300, 'unit_cost', 8)));
+reset role;
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select 18181, b.id, current_setting('tst.z2')::smallint, -3, 4, 'adjust', 0 from ph.batches b where b.item_id = 18181 and b.expiry = current_date + 500;
+update ph.settings set allow_negative_stock = false where id = 1;
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg((x ->> 'units')::numeric(14, 2)::text || '/' || (x ->> 'minus')::numeric(14, 2)::text, ',' order by (x ->> 'location_id')::int)
+               from jsonb_array_elements(ph.item_store_qty(18181)) x),
+  '6.00/0.00,-1.00/-3.00', 'تصفير الكميات: السؤال بيبيّن الكمية في كل مخزن (والسالب)');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.item_zero_all(18181)$$, 'مش مسموح', 'الكاشير مايصفّرش كميات صنف');
+select tst.fails($$select ph.item_store_qty(18181)$$, 'مش مسموح', 'ولا يشوف سؤالها');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.item_zero_all(18181)$$, 'مش مسموح', 'ولا الصيدلي');
+select tst.as_user('00000000-0000-0000-0000-0000000018d1');
+select tst.eq((ph.item_zero_all(18181, '18181818-0000-0000-0000-000000000001') ->> 'rows')::int, 4,
+  'المدير صفّر: 4 تواريخ صلاحية في مخزنين (السالبة كمان)');
+reset role;
+select tst.eq((select count(*) from ph.stock_balances where item_id = 18181 and qty_units <> 0), 0::bigint, 'الصنف بقى صفر في كل المخازن');
+select tst.eq((select concat_ws(' / ', reorder_visible, reorder_note is null) from ph.items where id = 18181), 't / t',
+  'وبعد التصفير بيبان في النواقص وملاحظة الطلب القديمة اتمسحت (زي تصفير تعديل المخزون)');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000018d1');
+select tst.eq((ph.item_zero_all(18181, '18181818-0000-0000-0000-000000000001') ->> 'repeat')::boolean, true, 'نفس الطلب تاني: مابيتسجلش مرتين');
+select tst.eq((ph.item_zero_all(18181, '18181818-0000-0000-0000-000000000002') ->> 'rows')::int, 0, 'مفيش رصيد: مفيش حاجة تتصفّر');
+reset role;
+select tst.eq((select count(*) from ph.stock_adjustments where note = 'برنامج الأصناف - تصفير الكميات'), 2::bigint,
+  'مستند «تعديل المخزون» لكل مخزن بالسبب «برنامج الأصناف - تصفير الكميات»، ومفيش مستند فاضي');
+select tst.eq((select count(*) from ph.health_check() where check_name = 'الرصيد = دفتر الحركة' and ok), 1::bigint, 'فحص الدفاتر سليم بعد التصفير');
+
+-- «تغيير كود هذا الصنف»: تاريخ للصنف يتنقل (رصيد وبيعة مرحّلة وسعر اتغيّر وتذكرة محفوظة ومحتوى كارت واستخدامات وطلب موقع)
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(current_setting('tst.z1')::smallint, jsonb_build_array(
+  jsonb_build_object('item_id', 18181, 'packs', 3, 'expiry', current_date + 300, 'unit_cost', 8)));
+select set_config('tst.rs', ph.post_sale(jsonb_build_object('client_uuid', '18181818-0000-0000-0000-000000000011',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 18181, 'packs', 1)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 20)))) ->> 'sale_id', false);
+update ph.items set public_price = 22 where id = 18181;
+select ph.hold_sale('{"name": "تذكرة 1818", "bill": {"lines": [{"id": 18181, "packs": 1}, {"id": 18182, "packs": 2}]}}');
+reset role;
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (18182, 18181, 1);
+insert into ph.item_usages (item_id, body, uses) values (18181, 'قرص مرة يوميا', 2), (18185, 'قرص مرة يوميا', 1);
+insert into ph.online_orders (name, phone, address, items, total)
+values ('عميل موقع', '01000001818', 'عنوان تجربة 1818', '[{"item_id": 18181, "name": "DEMO RECODE TAB", "packs": 1, "price": 22}]', 22);
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.change_item_code(18181, 18185)$$, 'مش مسموح', 'الكاشير مايغيّرش كود صنف');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.change_item_code(18181, 18185)$$, 'مش مسموح', 'ولا الصيدلي');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$select ph.change_item_code(1, 18185)$$, 'أصناف متنوعة', 'كود 1 «أصناف متنوعة» مايتغيرش');
+select tst.fails($$select ph.change_item_code(18181, 18182)$$, 'لا يمكن استخدام هذا الكود', 'كود صنف تاني: رسالة فارما فلاي');
+select tst.fails($$select ph.change_item_code(18181, 91820)$$, 'لا يمكن استخدام هذا الكود', 'ولا باركود صنف تاني');
+select tst.fails($$select ph.change_item_code(18181, 0)$$, 'غير صالح', 'كود صفر مرفوض');
+-- القفل: مفيش طريق تاني
+select tst.fails($$update ph.items set id = 18185 where id = 18181$$, 'تغيير كود هذا الصنف', 'كود الصنف مايتغيرش من الجدول على طول');
+select tst.fails($$insert into ph.item_code_changes (old_id, new_id) values (18181, 18185)$$, 'permission denied', 'ولا حد يكتب في سجل الأكواد عشان يفتح القفل');
+reset role;
+select tst.fails($$update ph.sale_lines set item_id = 18182 where item_id = 18181$$, 'مابيتعدلش', 'سطر البيع المرحّل مقفول حتى من الإدارة');
+
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.change_item_code(18181, 18185) ->> 'new')::bigint, 18185::bigint, 'المالك غيّر الكود 18181 ← 18185');
+reset role;
+select tst.eq((select name_en from ph.items where id = 18185), 'DEMO RECODE TAB', 'الصنف بقى بالكود الجديد');
+select tst.eq((select count(*) from ph.items where id = 18181), 0::bigint, 'والكود القديم مابقاش صنف');
+do $$
+declare r record; n bigint;
+begin
+  for r in select distinct tbl, col from ph.item_ref_columns loop
+    execute format('select count(*) from %s where %I = 18181', r.tbl, r.col) into n;
+    if n > 0 then raise exception 'FAIL الكود القديم لسه في %.%: % سطر', r.tbl, r.col, n; end if;
+  end loop;
+  raise notice 'OK   مفيش سطر في أي جدول مربوط بالأصناف لسه على الكود القديم';
+end $$;
+select tst.eq((select count(*) from ph.sale_lines where sale_id = current_setting('tst.rs')::bigint and item_id = 18185), 1::bigint, 'سطر البيع المرحّل اتنقل');
+select tst.eq((select count(*) > 0 from ph.stock_moves where item_id = 18185), true, 'وحركات المخزون (دفتر مقفول) اتنقلت مع تشغيلاتها');
+select tst.eq((select item_id from ph.item_barcodes where barcode = '6220000181810'), 18185::bigint, 'الباركود مع الصنف');
+select tst.eq((select count(*) from ph.price_changes where item_id = 18185), 1::bigint, 'سجل الأسعار المقفول اتنقل');
+select tst.eq((select item_id from ph.item_contents where master_item_id = 18182), 18185::bigint, 'محتوى الكارت اتنقل');
+select tst.eq((select string_agg(item_id || ':' || uses, ',') from ph.item_usages where body = 'قرص مرة يوميا' and item_id in (18181, 18185)), '18185:3',
+  'استخدامات الأدوية (من غير ربط) اتنقلت، واللي على الكودين اتجمعت');
+select tst.eq((select string_agg(e.l ->> 'id', ',' order by e.n) from ph.held_sales h, jsonb_array_elements(h.bill -> 'lines') with ordinality as e (l, n)
+               where h.name = 'تذكرة 1818'), '18185,18182', 'التذكرة المحفوظة بالكود الجديد');
+select tst.eq((select items -> 0 ->> 'item_id' from ph.online_orders where address = 'عنوان تجربة 1818'), '18185', 'وطلب الموقع المفتوح');
+select tst.eq((select concat_ws(' / ', old_id, new_id, by_user, done_at is not null, moved ? 'ph.sale_lines.item_id') from ph.item_code_changes where old_id = 18181),
+  '18181 / 18185 / 00000000-0000-0000-0000-0000000000a1 / t / t', 'السجل: مين غيّر إيه لإيه، وإيه اللي اتنقل');
+select tst.eq((select count(*) from ph.health_check() where check_name = 'الرصيد = دفتر الحركة' and ok), 1::bigint, 'فحص الدفاتر سليم بعد تغيير الكود');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.pos_item('18185') ->> 'name_en', 'DEMO RECODE TAB', 'البيع بيلاقي الصنف بالكود الجديد');
+select tst.eq(ph.item_code_now(array[18181, 18182]::bigint[]), '[{"old": 18181, "new": 18185}]'::jsonb, 'فاتورة مفتوحة على جهاز بالكود القديم: بتعرف الجديد');
+-- الكود القديم محجوز للصنف ده لحد التحديث الليلي
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails($$insert into ph.items (id, name_en) values (18181, 'DEMO NEW ON OLD CODE')$$, 'لا يمكن استخدام هذا الكود', 'صنف جديد مايخدش الكود القديم');
+select tst.fails($$select ph.change_item_code(18182, 18181)$$, 'لا يمكن استخدام هذا الكود', 'ولا صنف تاني يتغيّر له');
+select tst.eq((ph.change_item_code(18185, 18181) ->> 'new')::bigint, 18181::bigint, 'لكن الصنف نفسه يرجع لكوده القديم');
+select tst.eq((ph.change_item_code(18181, 900000005) ->> 'new')::bigint, 900000005::bigint, 'كود أكبر من اللي جاي');
+select tst.eq(ph.item_next_code(), 900000006::bigint, 'والكود اللي جاي للصنف الجديد بعده (مابيخبطش فيه)');
+reset role;
+-- كل ربط بالأصناف جاهز يتنقل، وكل عمود كود صنف عليه ربط (غير اللي ph.change_item_code بينقلهم بنفسها): جدول جديد من غير ربط = الاختبار ده يقع
+select tst.eq((select count(*) from ph.item_ref_columns where not is_deferrable), 0::bigint, 'كل ربط بالأصناف بيتأجل لآخر العملية (ربط جديد لازم يتجهز)');
+select tst.eq((select string_agg(c.relname || '.' || a.attname, ',' order by c.relname, a.attname)
+               from pg_class c join pg_namespace s on s.oid = c.relnamespace
+               join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+               where s.nspname = 'ph' and c.relkind in ('r', 'p') and (a.attname = 'item_id' or a.attname like '%\_item\_id')
+                 and not exists (select 1 from ph.item_ref_columns r where r.tbl = c.oid::regclass and r.col = a.attname::text)),
+  'import_issues.item_id,item_usages.item_id', 'كل عمود كود صنف في الدفتر عليه ربط، غير الاتنين اللي ph.change_item_code بينقلهم بنفسها');
+-- التحديث الليلي: الأصناف بترجع بأكواد فارما فلاي، فالاستخدامات (بتتنقل مع اليوزرات) ترجع للكود الأولاني والسجل يتقفل
+select tst.eq((select count(*) from ph.menu_rpcs where path in ('rpc/item_zero_all', 'rpc/item_store_qty', 'rpc/change_item_code') and keys = '{items}'), 3::bigint,
+  'الزرارين من قايمة الأصناف');
+select tst.eq((ph.item_codes_after_rebuild() ->> 'changes')::int, 3, 'التحديث الليلي قفل التغييرات التلاتة');
+select tst.eq((select string_agg(item_id || ':' || uses, ',') from ph.item_usages where body = 'قرص مرة يوميا' and item_id in (18181, 18185, 900000005)), '18181:3', 'والاستخدامات رجعت لكود فارما فلاي');
+select tst.eq(ph.item_code_reserved(18185), false, 'والكود القديم مابقاش محجوز');
+rollback;

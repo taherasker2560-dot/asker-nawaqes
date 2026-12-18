@@ -90,8 +90,22 @@
     if (!c || booksJob || (!force && books && Date.now() - booksAt < FRESH)) return;
     booksJob = c('/item_pics?select=item_id,id&is_main=is.true').then((rows) => {
       books = new Map((rows || []).map((r) => [Number(r.item_id), Number(r.id)]));
-    }).catch(() => { books = books || new Map(); }).then(() => { booksAt = Date.now(); booksJob = null; fill(); });
+    }).catch(() => { books = books || new Map(); })
+      // «تغيير كود هذا الصنف»: صور السيستم (store/img والسحابة) متسجلة بكود فارما فلاي، فالكود الجديد بيدوّر بالكود الأولاني،
+      // والكود القديم (اتساب) مابيوريش صورة الصنف اللي مشي منه
+      .then(() => c('/item_code_changes?select=old_id,new_id&reverted_at=is.null&done_at=not.is.null&order=id').catch(() => []))
+      .then((rows) => {
+        const o = new Map();
+        (rows || []).forEach((r) => {
+          const from = Number(r.old_id), to = Number(r.new_id), first = o.has(from) ? o.get(from) : from;
+          o.delete(from); o.set(to, first);
+        });
+        origin = o;
+        gone = new Set((rows || []).map((r) => Number(r.old_id)).filter((k) => !o.has(k)));
+      })
+      .then(() => { booksAt = Date.now(); booksJob = null; fill(); });
   }
+  let origin = new Map(), gone = new Set();
   function blobUrl(d) {   // data:image/…;base64 ← رابط blob قصير (الصفحة مابتشيلش النص الطويل في كل مكان)
     const i = d.indexOf(','), bin = atob(d.slice(i + 1)), a = new Uint8Array(bin.length);
     for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
@@ -118,7 +132,9 @@
       if (u) return [u, ''];
       if (u === undefined) { booksWant.add(b); return [null, '']; }
     }
-    const e = edits.get(id), own = index && index[id] ? 'store/img/' + index[id] : '';
+    if (gone.has(id)) return ['', ''];
+    const k = origin.has(id) ? origin.get(id) : id;
+    const e = edits.get(k), own = index && index[k] ? 'store/img/' + index[k] : '';
     if (e && e.off) return ['', ''];
     if (e && e.img) return [CLOUD + '/storage/v1/object/public/ar-store-img/' + encodeURI(e.img), own];
     return [own, ''];

@@ -164,6 +164,15 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
       if(!body.p_remove)db.itemSci.push({sci_id:body.p_sci,item_id:iid,concentration:body.p_concentration});return json(200,[])}
     // «محاولة تعديل الأرصدة السالبة» (ph.fix_negative_batches)
     if(p==='/rpc/fix_negative_batches'){db.negAsk=body;return json(200,Object.assign({nos:[]},db.neg||{negative:0,fixed:0}))}
+    // «تصفير الكميات» (ph.item_store_qty / item_zero_all) و«تغيير كود هذا الصنف» (ph.change_item_code): أرقام مصنوعة
+    if(p==='/rpc/item_store_qty'){const it=db.items.find(i=>i.id===body.p_item);
+      return json(200,it&&it.onhand_units?[{location_id:1,store:'المخزن الرئيسي',units:it.onhand_units,minus:Math.min(0,it.onhand_units)},{location_id:2,store:'مخزن تجربة',units:-1,minus:-3}]:[])}
+    if(p==='/rpc/item_zero_all'){db.zeroAsk=(db.zeroAsk||[]).concat([body]);const it=db.items.find(i=>i.id===body.p_item);const had=!!(it&&it.onhand_units);if(it)it.onhand_units=0;
+      return json(200,had?{rows:3,repeat:false,stores:[{store:'المخزن الرئيسي',units:7,no:'ADJ-1-9'},{store:'مخزن تجربة',units:-1,no:'ADJ-1-10'}]}:{rows:0,stores:[],repeat:false})}
+    if(p==='/item_code_changes')return json(200,(db.recodeAsk||[]).map(x=>({old_id:x.p_item,new_id:x.p_new})));   // الصور بتمشي ورا الكود الجديد (media.js)
+    if(p==='/rpc/change_item_code'){db.recodeAsk=(db.recodeAsk||[]).concat([body]);const it=db.items.find(i=>i.id===body.p_item);
+      if(db.items.some(i=>i.id===body.p_new))return json(400,{message:'لا يمكن استخدام هذا الكود'});
+      it.id=body.p_new;db.bars.forEach(b=>{if(b.item_id===body.p_item)b.item_id=body.p_new});return json(200,{old:body.p_item,new:body.p_new,name:it.name_en,moved:{}})}
     if(p==='/price_changes')return json(200,db.prices.filter(x=>x.item_id===Number(sp.get('item_id').slice(3))).reverse().slice(0,1));
     return json(404,{message:'not here: '+p});
   }
@@ -495,6 +504,22 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.equal(await page.isChecked('#itContainer'),false);assert.equal(await page.isVisible('[data-c="partadd"]'),false);
     await page.click('#itContainer');
     assert.equal(await page.isChecked('#itContainer'),false);assert.match(await page.textContent('#itCardMsg'),/الصنف ده عليه رصيد/);
+    // «تصفير الكميات» زي فارما فلاي (فوق «نسخ الصنف»): السؤال وتحته الكمية في كل مخزن، والمؤشر على «نعم»؛ N = لا ومفيش حاجة اتبعتت
+    await page.keyboard.press('F4');
+    assert.deepEqual(await page.$$eval('.it-ops [data-c]',b=>b.map(x=>x.getAttribute('data-c')).slice(3,6)),['zeroall','copy','recode']);
+    await page.click('[data-c="zeroall"]');await page.waitForSelector('#itCardAsk .it-zeroq li');
+    assert.equal(await page.textContent('#itCardAsk .it-ask > span'),'متأكد من تصفير الكمية الموجودة بالمخزن لهذا الصنف');
+    assert.deepEqual(await page.$$eval('#itCardAsk .it-zeroq li span',s=>s.map(x=>x.textContent)),['المخزن الرئيسي','مخزن تجربة']);
+    assert.equal(await page.$$eval('#itCardAsk .it-zeroq li small',s=>s.length),1,'السالب باين');
+    await page.waitForFunction(()=>document.activeElement&&document.activeElement.getAttribute('data-ask')==='yes');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-zeroall-1366.png')});
+    await page.keyboard.press('KeyN');await page.waitForSelector('#itCardAsk .it-ask',{state:'detached'});
+    assert.equal((db.zeroAsk||[]).length,0,'«لا»: مفيش تصفير');
+    await page.click('[data-c="zeroall"]');await page.waitForSelector('#itCardAsk .it-zeroq li');await page.click('#itCardAsk [data-ask="yes"]');
+    await cardSays(/^تم تصفير الكميات ✓ \(تعديل المخزون ADJ-1-9، ADJ-1-10\)$/);
+    assert.equal(db.zeroAsk.length,1);assert.equal(db.zeroAsk[0].p_item,101);assert.match(db.zeroAsk[0].p_client_uuid,/^[0-9a-f]{8}-[0-9a-f-]{27}$/);
+    await page.click('[data-c="zeroall"]');await cardSays(/^الرصيد المسجل للصنف صفر: مفيش حاجة تتصفّر$/);
+    db.items.find(i=>i.id===101).onhand_units=7;db.zeroAsk=[];
 
     // الخروج بعد الحفظ من غير سؤال، والقايمة بترجع بالسعر الجديد
     await page.keyboard.press('Escape');
@@ -882,6 +907,29 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('.it-ask [data-ask="no"]');assert.equal(db.items.length,8,'ماتحفظش');
     await page.keyboard.press('Escape');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
     await page.waitForSelector('.it-cardwrap',{state:'detached'});
+    // «تغيير كود هذا الصنف» زي فارما فلاي: الكود الجديد، المتسجل «لا يمكن استخدام هذا الكود»، و«هل انت متأكد…» (N = لا)، والكارت بيرجع بالكود الجديد
+    await find('samplezinc','103');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
+    await page.keyboard.press('F4');await page.click('[data-c="recode"]');await page.waitForSelector('#itNewCode');
+    assert.equal(await page.textContent('.it-recode > span'),'ادخل الكود الجديد المراد التغيير له على ان لا يكون مستخدم من قبل صنف اخر');
+    await page.fill('#itNewCode','102');await page.keyboard.press('Enter');await cardSays(/^لا يمكن استخدام هذا الكود$/);
+    assert.equal(await page.$('#itCardAsk [data-ask]'),null,'كود متسجل: مفيش «متأكد؟»');
+    await page.fill('#itNewCode','٧١٠٣');await page.keyboard.press('Enter');await page.waitForSelector('#itCardAsk [data-ask="yes"]');
+    assert.equal(await page.textContent('#itCardAsk .it-ask > span'),'هل انت متأكد من تغيير كود هذا الصنف؟');
+    await page.waitForFunction(()=>document.activeElement&&document.activeElement.getAttribute('data-ask')==='yes');
+    await page.keyboard.press('KeyN');await page.waitForSelector('#itCardAsk .it-ask',{state:'detached'});
+    assert.equal((db.recodeAsk||[]).length,0,'«لا»: الكود ماتغيرش');
+    await page.click('[data-c="recode"]');await page.fill('#itNewCode','7103');await page.keyboard.press('Enter');await page.waitForSelector('#itCardAsk [data-ask="yes"]');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-recode-1366.png')});
+    await page.click('#itCardAsk [data-ask="yes"]');
+    await page.waitForFunction(()=>/^تم تغيير كود الصنف من 103 إلى 7103 ✓$/.test((document.getElementById('itCardMsg')||{}).textContent||''));   // الكارت بيتفتح من جديد
+    assert.deepEqual(db.recodeAsk,[{p_item:103,p_new:7103}]);
+    assert.equal(await page.inputValue('#itCode'),'7103','الكارت بالكود الجديد');
+    assert.equal(await page.isVisible('[data-c="recode"]'),true,'على تاب «خيارات» زي ما كان');
+    // Esc في خانة الكود = الغاء، والكارت فاضل
+    await page.click('[data-c="recode"]');await page.waitForSelector('#itNewCode');await page.keyboard.press('Escape');
+    await page.waitForSelector('#itNewCode',{state:'detached'});assert.equal(await page.isVisible('.it-card [data-f="name_en"]'),true);
+    await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
+    db.items.find(i=>i.id===7103).id=103;db.recodeAsk=[];
     await page.click('[data-act="exit"]');
 
     // الموبايل (412): القايمة والكارت من غير سحب للجنب
@@ -898,6 +946,11 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('F4');await page.waitForSelector('[data-c="negfix"]');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'خيارات: مفيش سحب للجنب: '+sw);
     if(shots){await page.locator('[data-c="negfix"]').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-options-412.png')})}
+    // سؤال «تصفير الكميات» بالكمية في كل مخزن على الموبايل
+    await page.click('[data-c="zeroall"]');await page.waitForSelector('#itCardAsk .it-zeroq li');
+    sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'تصفير الكميات: مفيش سحب للجنب: '+sw);
+    if(shots){await page.locator('#itCardAsk').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-zeroall-412.png')})}
+    await page.click('#itCardAsk [data-ask="no"]');assert.equal((db.zeroAsk||[]).length,0);
     // «تكلفة مخزون الصنف» على الموبايل
     await page.click('[data-c="stockcost"]');await page.waitForSelector('.it-stockcost tbody tr');
     sw=await page.evaluate(()=>document.documentElement.scrollWidth);assert.ok(sw<=412,'تكلفة مخزون الصنف: مفيش سحب للجنب: '+sw);
