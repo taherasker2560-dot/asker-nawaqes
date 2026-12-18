@@ -6156,3 +6156,49 @@ select tst.eq((ph.item_codes_after_rebuild() ->> 'changes')::int, 3, 'التحد
 select tst.eq((select string_agg(item_id || ':' || uses, ',') from ph.item_usages where body = 'قرص مرة يوميا' and item_id in (18181, 18185, 900000005)), '18181:3', 'والاستخدامات رجعت لكود فارما فلاي');
 select tst.eq(ph.item_code_reserved(18185), false, 'والكود القديم مابقاش محجوز');
 rollback;
+-- «رواكد» في «تحويل بضائع من مخزن الى آخر» (202612182200): المباع في آخر 18 شهر وآخر بيع، والمعلّم بس بيتشال من النواقص، وللمالك بس
+begin;
+insert into ph.locations (branch_id, name, kind) values (1, 'رف رواكد 1822', 'main');
+insert into ph.suppliers (name, kind) values ('مورد رواكد 1822', 'warehouse');
+insert into ph.items (id, name_en, pack_parts, public_price) values
+  (18221, 'DEMO SELLS TAB', 2, 30), (18222, 'DEMO OLD SALE CAP', 1, 30), (18223, 'DEMO NEVER SOLD GEL', 1, 30), (18224, 'DEMO OFFLIST CAP', 1, 30);
+update ph.items set reorder_visible = true, reorder_note = 'طلب من DEMO' where id = 18221;
+update ph.items set reorder_general = true where id = 18222;
+update ph.items set bag_id = (select id from ph.suppliers where name = 'مورد رواكد 1822') where id = 18223;
+create temp table t1822 as select (select id from ph.locations where name = 'رف رواكد 1822') as w;
+grant select on t1822 to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock((select w from t1822), jsonb_build_array(
+  jsonb_build_object('item_id', 18221, 'packs', 9, 'expiry', current_date + 400, 'unit_cost', 10),
+  jsonb_build_object('item_id', 18222, 'packs', 9, 'expiry', current_date + 400, 'unit_cost', 10)));
+-- 18221: علبة ونص النهارده وعلبة من سنتين (برّه المدة)؛ 18222: بيعة من 20 شهر بس
+select ph.post_sale(jsonb_build_object('client_uuid', '18220000-0000-0000-0000-000000000001', 'location_id', (select w from t1822),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 18221, 'packs', 1, 'units', 1)), 'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 45))));
+select ph.post_sale(jsonb_build_object('client_uuid', '18220000-0000-0000-0000-000000000002', 'location_id', (select w from t1822), 'at', now() - interval '24 months',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 18221, 'packs', 1)), 'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 30))));
+select ph.post_sale(jsonb_build_object('client_uuid', '18220000-0000-0000-0000-000000000003', 'location_id', (select w from t1822), 'at', now() - interval '20 months',
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 18222, 'packs', 1)), 'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 30))));
+select set_config('tst.dead', ph.dead_items_check('{"ids": [18224, 18221, 18222, 18223, 18221]}')::text, false);
+select tst.eq((current_setting('tst.dead')::jsonb ->> 'since')::date, (ph.business_day() - interval '18 months')::date, '«رواكد»: المباع من 18 شهر');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'item_id', (x ->> 'sold')::numeric::int, x ->> 'parts', x ->> 'listed', coalesce(x ->> 'last_sale', '-')), ' | ' order by (x ->> 'item_id')::int)
+               from jsonb_array_elements(current_setting('tst.dead')::jsonb -> 'rows') x),
+  concat_ws(' | ', concat_ws(':', 18221, 3, 2, 'true', ph.business_day()), concat_ws(':', 18222, 0, 1, 'true', ph.business_day(now() - interval '20 months')),
+            '18223:0:1:true:-', '18224:0:1:false:-'),
+  'لكل صنف مرة: المباع بالوحدات في المدة بس، وآخر بيع من كل التاريخ، ولسه في النواقص ولا لأ');
+select tst.fails($$select ph.dead_items_check('{"ids": []}')$$, 'علّم صنف واحد', 'من غير أصناف');
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select ph.dead_items_check('{"ids": [18223]}')$$, 'للمالك بس', 'الصيدلي مايفتحش «رواكد»');
+select tst.fails($$select ph.dead_items_remove('{"ids": [18223]}')$$, 'للمالك بس', 'ولا يشيل بيه من النواقص');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.dead_items_remove('{"ids": [18223]}')$$, 'للمالك بس', 'ولا الكاشير');
+select tst.fails($$select ph.dead_items_ids('{"ids": [18223]}')$$, 'permission denied', 'المساعد الداخلي مقفول');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.dead_items_remove('{"ids": [18222, 18223, 18224]}') ->> 'n')::int, 2, 'المالك: المعلّم اللي كان في النواقص بس بيتعد');
+reset role;
+select tst.eq((select string_agg(concat_ws(':', id, reorder_visible, reorder_general, bag_id is null, coalesce(reorder_note, '-')), ' | ' order by id) from ph.items where id between 18221 and 18224),
+  '18221:t:f:t:طلب من DEMO | 18222:f:f:t:- | 18223:f:f:t:- | 18224:f:f:t:-', 'المعلّم بس اتشال (عامة وشنطة)، واللي مااتعلّمش مكانه بملاحظته');
+select tst.eq((select count(*) from ph.items where id in (18222, 18223) and reorder_at = now()), 2::bigint, 'و«ناقص من» = وقت الشيل زي فارما فلاي');
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.dead_items_check(jsonb)', 'execute'), has_function_privilege('anon', 'ph.dead_items_remove(jsonb)', 'execute'))),
+  'f / f', 'من غير دخول مفيش');
+rollback;

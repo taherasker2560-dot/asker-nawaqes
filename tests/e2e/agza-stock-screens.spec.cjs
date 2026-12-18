@@ -1,6 +1,7 @@
 // «أجزا» (2026-12-08): «تحويل بضائع من مخزن الى آخر» (Shift+F12) و«جرد المخزون» (Ctrl+U). الدفتر (/rest/v1) مزيّف في الذاكرة ببيانات مصنوعة.
 // التحويل: «جديد» ← من ← الى (من غير الأول)، الكود ← اختيار الصلاحية ← عبوة ← وحدة، أكتر من الموجود، المحجوز في سطور فوق، M ملاحظة، Del،
 // «خيارات» (فاتورة مشتريات / صلاحية قبل تاريخ)، السطور بتفضل بعد قفل الشباك، الحفظ والطباعة، «خروج» ← «حفظ؟»، وزرار «بيانات المخازن».
+// «رواكد» (12-18): للمالك بس، المباع وآخر بيع، مفيش حاجة متعلّمة، «علّم اللي ما اتباعش خالص»، والمعلّم بس بيتشال بعد «نعم».
 // الجرد: Step 0 (التاريخ + الأرصدة السالبة) ← الفئات ← أول صنف ← آخر صنف ← النتيجة، الكتابة في «الكمية بعد»، ☐، [X]، «تعديل الكمية»،
 // اللي اتكتب بيفضل، الطباعة. الأدوار وعرض 412. «جرد مؤجل» (الصيدلي بيجرد، والمالك بيوافق أو يمسح من «تعديل المخزون ← تعديلات تحتاج
 // موافقة المشرف»، والصنف اللي عليه تعديل مستني). AGZA_SHOTS=<فولدر>.
@@ -22,7 +23,7 @@ const NAMES=[{id:201,name:'EXAMPLOL 500 20TAB'},{id:206,name:'FAKEDRINE 10 TAB'}
 const MONTHS={'207:1':[{month:'2029-01',units:-2,neg:true},{month:'2031-01',units:1,neg:false}],
   '206:1':[{month:'2026-11',units:0,neg:false},{month:'2027-05',units:5,neg:false},{month:'2028-01',units:2,neg:false}]};   // التاريخ اللي بصفر بيظهر زي فارما فلاي (12-18)
 function fakeBooks(){
-  const db={calls:[],saves:[],counts:[],marks:[],bag:[],bagAdds:[],stockAdds:[],deferred:false,pending:[],approves:[],deletes:[],
+  const db={calls:[],dead:[],saves:[],counts:[],marks:[],bag:[],bagAdds:[],stockAdds:[],deferred:false,pending:[],approves:[],deletes:[],
     stores:[{id:1,no:1,name:'المخزن الرئيسي',expired:false,default:true},{id:2,no:2,name:'مخزن الهالك',expired:true,default:false},{id:3,no:3,name:'مخزن الدور التاني',expired:false,default:false}],
     sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false,last_counted:'2026/11/20 14:05'},
       {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
@@ -43,6 +44,13 @@ function fakeBooks(){
     if(p==='/rpc/store_list')return json(200,db.stores.map(s=>({...s})));
     if(p==='/rpc/store_value')return json(200,[]);
     if(p==='/rpc/transfer_item'){db.calls.push(['item',body]);return json(200,ITEMS[body.q]||null)}
+    // «صورة الصنف» من الدفتر: رسمة علبة مصنوعة للصنف 201 و202 (203 من غير صورة)
+    if(p==='/item_pics'){const pic='data:image/svg+xml;base64,'+Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect x="6" y="14" width="52" height="36" rx="6" fill="#e8f1f7" stroke="#217bab" stroke-width="3"/><rect x="14" y="27" width="36" height="7" fill="#217bab"/></svg>').toString('base64');
+      return json(200,u.searchParams.has('id')?[{id:1,data:pic},{id:2,data:pic}]:[{item_id:201,id:1},{item_id:202,id:2}])}
+    // «رواكد»: 201 اتباع (7 وحدات = 3 علب ووحدة)، 202 ما اتباعش وفي النواقص، 203 بيعه قديم ومش في النواقص (مصنوعة)
+    if(p==='/rpc/dead_items_check'){db.calls.push(['deadcheck',body]);const S={201:{parts:2,sold:7,last_sale:'2026-11-30',listed:true},202:{parts:1,sold:0,last_sale:null,listed:true},203:{parts:1,sold:0,last_sale:'2024-03-05',listed:false}};
+      return json(200,{since:'2025-06-10',rows:body.p.ids.slice().sort((a,b)=>a-b).map(id=>({item_id:id,...S[id]}))})}
+    if(p==='/rpc/dead_items_remove'){db.dead.push(body.p);return json(200,{n:body.p.ids.length})}
     if(p==='/v_item_list'){
       const word=(/name_en\.ilike\.\*?([^*,)]+)\*/.exec(decodeURIComponent(u.searchParams.get('and')||''))||[])[1]||'';
       return json(200,Object.values(ITEMS).filter(i=>word&&i.name_en.toLowerCase().includes(word.toLowerCase())).map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,onhand_units:0})));
@@ -133,6 +141,7 @@ function fakeBooks(){
     await msg('#trMsg',/اضغط «جديد»/);
     assert.deepEqual(await page.$$eval('.tr-grid th',t=>t.map(x=>x.textContent)),['م','الكود*','اسم الصنف','سعر البيع','تاريخ الصلاحية','عبوة','وحدة','M']);
     assert.equal(await page.isHidden('[data-act="save"]'),true,'«حفظ» مستخبي لحد ما يبقى فيه سطور');
+    await page.click('[data-act="dead"]');await msg('#trMsg',/^حط أصناف في التحويل الأول$/);
     await page.click('[data-act="new"]');
     await pop('store');
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'المخزن المنقول منه');
@@ -186,6 +195,40 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#trNote'),'تم تحميل بيانات هذا التحويل من فاتورة مشتريات رقم T-1','الملاحظات بتقول الفاتورة (زي فارما فلاي)');
     await page.fill('#trNote','تحويل للرف');
     await shot('agza-transfer-1366');
+
+    // «رواكد» (فارما فلاي): أصناف التحويل بالمباع في 18 شهر، مفيش حاجة متعلّمة من الأول، والمعلّم بس بيتشال بعد «نعم»
+    const deadRows=()=>page.$$eval('.sa-pop[data-name="dead"] tbody tr',t=>t.map(r=>[...r.cells].slice(1).map(c=>c.textContent.trim())));
+    const ticks=()=>page.$$eval('.sa-pop[data-name="dead"] tbody input',t=>t.map(x=>x.checked));
+    const dcount=re=>msg('.sa-pop[data-name="dead"] .sa-count',re);
+    await page.click('[data-act="dead"]');await pop('dead');
+    assert.deepEqual(db.calls.filter(c=>c[0]==='deadcheck').at(-1),['deadcheck',{p:{ids:[201,202,203]}}]);
+    assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'رواكد: أصناف مايتطلبوش تاني');
+    assert.match(await page.textContent('.tr-dead-note'),/المباع من 10\/06\/2025 \(آخر 18 شهر\)/);
+    assert.deepEqual(await deadRows(),[['EXAMPLOL 500 20TAB','3 : 1','30/11/2026','في النواقص'],['SAMPLEX 250 SYRUP','0','مفيش','في النواقص'],['DEMOCAINE GEL','0','05/03/2024','مش في النواقص']]);
+    assert.equal(await page.$$eval('.sa-pop[data-name="dead"] tbody i.ph',t=>t.length),3,'مكان صورة لكل صنف');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sa-pop[data-name="dead"] tbody i.ph img')].filter(x=>x.complete&&x.naturalWidth>0).length===2);
+    assert.deepEqual(await ticks(),[false,false,false],'مفيش حاجة متعلّمة من الأول');
+    assert.equal(await page.isDisabled('.sa-pop[data-name="dead"] tr[data-k="2"] input'),true,'اللي مش في النواقص مايتعلّمش');
+    await page.click('.sa-pop[data-name="dead"] [data-take]');await dcount(/^علّم صنف واحد على الأقل$/);
+    await page.click('.sa-pop[data-name="dead"] [data-zero]');
+    assert.deepEqual(await ticks(),[false,true,false],'«ما اتباعش خالص» = اللي مباعه صفر وفي النواقص');
+    await page.click('.sa-pop[data-name="dead"] tr[data-k="0"] td:nth-child(3)');assert.deepEqual(await ticks(),[true,true,false]);
+    await page.click('.sa-pop[data-name="dead"] tr[data-k="0"] input');assert.deepEqual(await ticks(),[false,true,false]);
+    await page.keyboard.press('ArrowDown');await page.keyboard.press('Space');assert.deepEqual(await ticks(),[false,false,false]);
+    await page.keyboard.press('Space');assert.deepEqual(await ticks(),[false,true,false]);await dcount(/^متعلّم: 1 من 3$/);
+    await shot('agza-transfer-dead-1366');
+    await page.keyboard.press('Enter');await pop('ask');
+    assert.equal(await page.textContent('.sa-qtext'),'تشيل صنف واحد من النواقص؟');
+    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-yes')),true,'«نعم» عليها المؤشر');
+    await page.keyboard.press('KeyN');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});
+    assert.equal(db.dead.length,0,'«لا» = مفيش حاجة اتشالت');
+    await page.keyboard.press('Enter');await pop('ask');await page.keyboard.press('Enter');
+    await msg('#trMsg',/^اتشال من النواقص صنف واحد \(بيرجع بإيدك لو اتطلب\)$/);await noPop();
+    assert.deepEqual(db.dead,[{ids:[202]}],'المعلّم بس');
+    assert.equal((await lines()).length,3,'سطور التحويل زي ما هي');
+    // Esc بيقفل من غير ما يشيل حاجة، والفتح تاني مفيهوش علامات قديمة
+    await page.click('[data-act="dead"]');await pop('dead');assert.deepEqual(await ticks(),[false,false,false]);
+    await page.keyboard.press('Escape');await noPop();await step('code');assert.equal(db.dead.length,1);
 
     // قفل الشباك من ×: السطور والملاحظة بتفضل
     await page.click('.ag-win-bar .ag-close');await page.keyboard.press('Shift+F12');
@@ -461,6 +504,7 @@ function fakeBooks(){
     // الصيدلي يحوّل للهالك بس مايشيلش من النواقص: مفيش علامة ولا عمود، وR بتقول للمالك بس
     {const h=helpers(p2);
       assert.doesNotMatch(await p2.textContent('.tr-notes'),/تقرير النواقص/);
+      assert.equal(await p2.$('[data-act="dead"]'),null,'«رواكد» للمالك بس');
       await p2.click('[data-act="new"]');await h.pop('store');await p2.keyboard.press('Enter');
       await p2.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
       await p2.keyboard.press('Enter');await h.step('code');
@@ -577,6 +621,16 @@ function fakeBooks(){
     const inner=await pm.evaluate(()=>{const g=document.querySelector('.tr-grid');return g.scrollWidth-g.clientWidth});
     assert.ok(inner<=1,'جدول التحويل من غير سحب بالعرض: '+inner);
     await m.shot('agza-transfer-412');
+    // «رواكد» على الموبايل: الشباك جوه الشاشة من غير سحب بالعرض
+    await pm.keyboard.type('1');await pm.keyboard.press('Enter');await m.step('parts');await pm.keyboard.press('Enter');await pm.waitForSelector('.tr-grid tr[data-i="0"]');
+    await m.step('code');await pm.keyboard.type('202');await pm.keyboard.press('Enter');await m.step('qty');await pm.keyboard.type('1');await pm.keyboard.press('Enter');
+    await pm.waitForSelector('.tr-grid tr[data-i="1"]');
+    await pm.click('[data-act="dead"]');await m.pop('dead');await pm.click('.sa-pop[data-name="dead"] [data-zero]');
+    await pm.evaluate(()=>document.fonts.ready.then(()=>0));
+    assert.ok(await pm.evaluate(()=>{const g=document.querySelector('.tr-dead'),p=document.querySelector('.sa-pop[data-name="dead"]').getBoundingClientRect();
+      return g.scrollWidth-g.clientWidth<=1&&p.left>=0&&p.right<=window.innerWidth&&document.documentElement.scrollWidth<=window.innerWidth+1}),'«رواكد» جوه الشاشة على 412');
+    await m.shot('agza-transfer-dead-412');
+    await pm.keyboard.press('Escape');await m.noPop();
     await pm.keyboard.press('Control+KeyU');await pm.waitForSelector('#cnSince');
     await fits('الجرد Step 0');await m.shot('agza-count-step0-412');
     await pm.click('[data-act="next"]');await pm.waitForSelector('[data-cat]');
@@ -602,6 +656,6 @@ function fakeBooks(){
     await c4.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html stock transfer (Shift+F12) and stock count (Ctrl+U): stores, expiry pick, limits, memo, options, kept drafts, save/print, from stores screen, wizard, count entry, [X], apply, roles, 412');
+    console.log('PASS: agza.html stock transfer (Shift+F12) and stock count (Ctrl+U): stores, expiry pick, limits, memo, options, kept drafts, save/print, dead-stock button, from stores screen, wizard, count entry, [X], apply, roles, 412');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

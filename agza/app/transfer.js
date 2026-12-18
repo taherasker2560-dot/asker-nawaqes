@@ -6,7 +6,9 @@
    سطور)، والتاني بيقفل. السطور بتفضل لو الشباك اتقفل (localStorage). للمالك والمدير والصيدلي. الدفتر: ph.transfer_item /
    transfer_from_invoice / transfer_expiring / save_transfer. «بيانات المخازن» ← «تحويل بضائع المخزن الى آخر» بيفتحها والمخزن مختار.
    2026-12-12: الشيل من النواقص زي فارما فلاي (RemoveFromReorder): للمالك، لما المنقول اليه مخزن الهالك السطور بتنزل متعلّمة «يتشال»
-   (عمود «النواقص»)، وR على السطر = «الغاء حذف الصنف من تقرير النواقص» ودوسة تانية ترجّعه. الحفظ بيقول كام صنف اتشال. */
+   (عمود «النواقص»)، وR على السطر = «الغاء حذف الصنف من تقرير النواقص» ودوسة تانية ترجّعه. الحفظ بيقول كام صنف اتشال.
+   2026-12-18: زرار «رواكد» (للمالك) زي فارما فلاي: أصناف التحويل بالمباع في آخر 18 شهر وآخر بيع، مفيش حاجة متعلّمة من الأول، و«علّم اللي ما
+   اتباعش خالص» بيعلّم بس، وبعد «نعم» المعلّم بس بيتشال من النواقص (ph.dead_items_check / dead_items_remove). حد «الراكد» مش معروف فمفيش تلقائي. */
 (function () {
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -67,7 +69,8 @@
         (owner() ? '<br>الغاء حذف الصنف من تقرير النواقص - <kbd>R</kbd>' : '') + '</span></div>' +
       '<p id="trMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-act="exit">خروج</button><button type="button" class="it-btn" data-act="new">جديد</button>' +
-        '<button type="button" class="it-btn" data-act="print">طباعة</button><span class="it-sp"></span>' +
+        '<button type="button" class="it-btn" data-act="print">طباعة</button>' +
+        (owner() ? '<button type="button" class="it-btn" data-act="dead">رواكد</button>' : '') + '<span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="del">حذف السطر <kbd>[Del]</kbd></button>' +
         '<button type="button" class="it-btn" data-act="save" hidden>حفظ</button></div>' +
       '<div class="tr-sheet"></div><div class="sa-pops"></div></div>';
@@ -416,6 +419,85 @@
     box.focus();
   }
 
+  // ------------------------------------------------------------------ «رواكد» (فارما فلاي): أصناف التحويل بمبيعات آخر 18 شهر
+  // الحد اللي فارما فلاي بيسمّي بيه الصنف «راكد» مش معروف: مفيش حاجة متعلّمة من الأول ولا بتتشال لوحدها
+  const dmy = (d) => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
+  const howMany = (n) => (n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + (n <= 10 ? ' أصناف' : ' صنف'));
+  function dead() {
+    if (st.busy) return;
+    if (!st.draft.lines.length) { say('حط أصناف في التحويل الأول', 'ag-err'); home(); return; }
+    const names = new Map();   // الصنف اللي في كذا سطر مرة واحدة، بترتيب السطور
+    st.draft.lines.forEach((l) => { if (!names.has(l.item_id)) names.set(l.item_id, l.name); });
+    st.busy = true;
+    say('بشوف المبيعات…');
+    const mineNow = st;
+    rpc('dead_items_check', { p: { ids: Array.from(names.keys()) } }).then((r) => {
+      mineNow.busy = false;
+      if (st !== mineNow || !mine()) return;
+      say('');
+      const by = new Map((r.rows || []).map((x) => [Number(x.item_id), x]));
+      deadList(r.since, Array.from(names, ([id, name]) => Object.assign({ id, name }, by.get(id))).filter((x) => by.has(x.id)));
+    }).catch((e) => { mineNow.busy = false; if (e.message !== '401' && st === mineNow && mine()) { say(e.message, 'ag-err'); home(); } });
+  }
+  function deadList(since, rows) {
+    const sold = (x) => { const u = Number(x.sold), left = rest(u, x.parts); return packs(u, x.parts) + (left ? ' : ' + left : ''); };
+    const p = popup('dead', 'رواكد: أصناف مايتطلبوش تاني', '<p class="tr-dead-note">المباع من ' + dmy(since) + ' (آخر 18 شهر). علّم اللي مايتطلبش تاني: المعلّم بس هيتشال من النواقص.</p>' +
+      '<div class="sa-list tr-dead"><table><thead><tr><th></th><th>اسم الصنف</th><th>المباع</th><th>آخر بيع</th><th>النواقص</th></tr></thead><tbody>' +
+      rows.map((x, i) => '<tr data-k="' + i + '" tabindex="-1"' + (x.listed ? '' : ' class="tr-off"') + '>' +
+        '<td><input type="checkbox" tabindex="-1" aria-label="علّم ' + esc(x.name) + '"' + (x.listed ? '' : ' disabled') + '></td>' +
+        '<td dir="auto">' + M.pic(x.id) + esc(x.name) + '</td><td dir="ltr">' + sold(x) + '</td><td dir="ltr">' + (x.last_sale ? dmy(x.last_sale) : 'مفيش') + '</td>' +
+        '<td dir="rtl">' + (x.listed ? 'في النواقص' : 'مش في النواقص') + '</td></tr>').join('') + '</tbody></table></div>' +
+      '<p class="sa-count" role="status"></p>' +
+      '<div class="sa-acts"><button type="button" class="it-btn it-soft" data-zero>علّم اللي ما اتباعش خالص</button>' +
+      '<button type="button" class="it-btn" data-take>شيل المعلّم من النواقص</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+    const body = p.q('tbody'), count = p.q('.sa-count'), boxes = Array.from(p.shade.querySelectorAll('tbody input'));
+    let at = 0;
+    const note = (t, kind) => { count.textContent = t; count.className = 'sa-count' + (kind ? ' ' + kind : ''); };
+    const tally = () => note(rows.some((x) => x.listed) ? 'متعلّم: ' + boxes.filter((b) => b.checked).length + ' من ' + rows.length : 'مفيش صنف هنا في النواقص أصلا');
+    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at)); const tr = body.children[at]; if (tr) tr.focus(); };
+    const toggle = (i) => { const b = boxes[i]; if (b && !b.disabled) { b.checked = !b.checked; tally(); } };
+    const take = () => {
+      const ids = rows.filter((x, i) => boxes[i].checked).map((x) => x.id);
+      if (!ids.length) { note('علّم صنف واحد على الأقل', 'ag-err'); mark(); return; }
+      ask('تشيل ' + howMany(ids.length) + ' من النواقص؟', () => deadRemove(p, ids, note), mark, true);
+    };
+    body.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-k]');
+      if (!tr) return;
+      at = Number(tr.getAttribute('data-k'));
+      if (e.target.tagName === 'INPUT') tally(); else toggle(at);
+      mark();
+    });
+    p.q('[data-zero]').onclick = () => {
+      let n = 0;
+      rows.forEach((x, i) => { if (x.listed && !(Number(x.sold) > 0)) { boxes[i].checked = true; n++; } });
+      tally();
+      if (!n) note('مفيش صنف في النواقص ما اتباعش خالص');
+      mark();
+    };
+    p.q('[data-take]').onclick = take;
+    p.key = (e) => {
+      const a = document.activeElement, btn = a && a.tagName === 'BUTTON' && p.shade.contains(a) ? a : null;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); mark(); return true; }
+      if (e.key === ' ') { if (btn) btn.click(); else toggle(at); return true; }
+      if (e.key === 'Enter') { if (btn) btn.click(); else take(); return true; }
+      return false;
+    };
+    tally();
+    mark();
+  }
+  function deadRemove(p, ids, note) {
+    if (st.busy) return;
+    st.busy = true;
+    const mineNow = st;
+    rpc('dead_items_remove', { p: { ids } }).then((r) => {
+      mineNow.busy = false;
+      if (st !== mineNow || !mine()) return;
+      close(p);
+      say(r.n ? 'اتشال من النواقص ' + howMany(r.n) + ' (بيرجع بإيدك لو اتطلب)' : 'مفيش حاجة اتشالت: مش في النواقص', r.n ? 'ag-ok' : '');
+    }).catch((e) => { mineNow.busy = false; if (e.message !== '401' && st === mineNow && mine()) note(e.message, 'ag-err'); });
+  }
+
   // ------------------------------------------------------------------ الحفظ والطباعة والخروج
   function save(after) {
     if (st.busy || !st.draft.lines.length) return;
@@ -541,6 +623,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'exit') exit(); else if (a === 'new') askNew(); else if (a === 'print') print(); else if (a === 'del') removeLine();
         else if (a === 'save') askSave(); else if (a === 'opts') options(); else if (a === 'pick-from') changeStore('from'); else if (a === 'pick-to') changeStore('to');
+        else if (a === 'dead') dead();
         return;
       }
       if (e.target.closest('[data-say]')) { M.say(openFind().q('[data-voice]')); return; }
