@@ -1460,6 +1460,16 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .tr-notes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 16px; margin-top: 8px; }
 .tr-notes .sa-f { flex: 1 1 320px; margin-top: 0; }
 .tr-notes .mic-row { display: flex; }
+/* «رواكد»: المباع في 18 شهر لأصناف التحويل، والمعلّم بس بيتشال من النواقص */
+.tr-dead-note { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.tr-dead td { vertical-align: middle; }
+.tr-dead th:first-child, .tr-dead td:first-child { width: 30px; text-align: center; }
+.tr-dead input { width: 18px; height: 18px; accent-color: var(--accent); }
+.tr-dead td:nth-child(3), .tr-dead td:nth-child(4), .tr-dead td:nth-child(5) { white-space: nowrap; }
+.tr-dead tbody tr { cursor: pointer; }
+.tr-dead tbody tr:focus { outline: none; }
+.tr-dead tbody tr.tr-off { cursor: default; }
+.tr-dead tbody tr.tr-off td { color: var(--muted); }
 .tr-sheet, .cn-sheet { display: none; }
 body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { display: block; padding: 0; font-size: 12px; }
 .tr-sheet table, .cn-sheet table { width: 100%; border-collapse: collapse; }
@@ -1522,6 +1532,10 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
   .tr-grid th:nth-child(1), .tr-grid td:nth-child(1), .tr-grid th:nth-child(4), .tr-grid td:nth-child(4) { display: none; }
   .tr-grid th.tr-m { width: 56px; } .tr-grid th.aj-q { width: 44px; }
   .tr-grid td:nth-child(3), .cn-grid td:nth-child(2) { overflow-wrap: break-word; }
+  .tr-dead th, .tr-dead td { padding: 6px 3px; font-size: 12px; }
+  .tr-dead th:first-child, .tr-dead td:first-child { width: 24px; }
+  .tr-dead td:nth-child(2) { overflow-wrap: anywhere; }
+  .tr-dead td:nth-child(5) { white-space: normal; }
   .cn-grid th:nth-child(1), .cn-grid td:nth-child(1), .cn-grid th:nth-child(5), .cn-grid td:nth-child(5), .cn-grid th:nth-child(6), .cn-grid td:nth-child(6) { display: none; }
   .cn-grid table { table-layout: fixed; }
   .cn-grid th, .cn-grid td { padding: 5px 2px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
