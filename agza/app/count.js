@@ -504,15 +504,17 @@
   // «طباعة قائمة بالأصناف ذات الأرصدة السالبة» زي فارما فلاي «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية سالب
   // (كود · اسم الصنف · سعر البيع · علب · وحدات · التاريخ · الفئة · المخزن)
   function negatives() {
-    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<div class="sa-list cn-neg"><table><thead><tr><th>كود</th><th>اسم الصنف</th><th>سعر البيع</th><th>علب</th><th>وحدات</th><th>التاريخ</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
+    // الأعمدة والعداد بأسامي فارما فلاي بالظبط (شفناها 12-18): «كود الصنف | اسم الصنف | سعر البيع | العبوات | الوحدات | تاريخ الصلاحية | الفئة | المخزن» و«Showing N out of N»
+    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<p class="ag-muted cn-neg-n" dir="ltr"></p><div class="sa-list cn-neg"><table><thead><tr><th>كود الصنف</th><th>اسم الصنف</th><th>سعر البيع</th><th>العبوات</th><th>الوحدات</th><th>تاريخ الصلاحية</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
       '<tbody><tr><td colspan="8">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.q('[data-print]').onclick = () => printEl(p.q('.sa-pop'));
     p.q('[data-close]').focus();
     rpc('count_negative').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
+      p.q('.cn-neg-n').textContent = 'Showing ' + (rows || []).length + ' out of ' + (rows || []).length;
       p.q('tbody').innerHTML = (rows || []).map((r) => '<tr><td dir="ltr">' + r.item_id + '</td><td dir="ltr">' + M.pic(r.item_id) + esc(r.name) + '</td><td dir="ltr">' + money(r.price) + '</td><td dir="ltr">' +
-        packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc(r.expiry || '') + '</td><td dir="auto">' + esc(r.cat || '') + '</td><td>' + esc(r.store) + '</td></tr>').join('') ||
+        packs(Number(r.units), r.parts) + '</td><td dir="ltr">' + (r.parts > 1 ? rest(Number(r.units), r.parts) : '') + '</td><td dir="ltr">' + esc((r.expiry || '').split('/').reverse().join('/')) + '</td><td dir="auto">' + esc(r.cat || '') + '</td><td>' + esc(r.store) + '</td></tr>').join('') ||
         '<tr><td colspan="8">مفيش أصناف رصيدها سالب</td></tr>';
     }).catch((e) => { p.q('.sa-err').textContent = e.message; p.q('tbody').innerHTML = ''; });
   }

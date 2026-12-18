@@ -297,11 +297,12 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-win-bar b'),'جرد المخزون');
     assert.equal(await page.textContent('.cn-step'),'Step 0');
     await page.click('[data-act="neg"]');
-    await page.waitForFunction(()=>/01\/2029/.test((document.querySelector('.cn-neg tbody')||{}).textContent||''));
-    // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية سالب
+    await page.waitForFunction(()=>/2029\/01/.test((document.querySelector('.cn-neg tbody')||{}).textContent||''));
+    // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية سالب، بأسامي أعمدته وعداده (شفناها 12-18)
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'قائمة بأصناف لها ارصدة سالبة');
-    assert.deepEqual(await page.$$eval('.cn-neg th',t=>t.map(x=>x.textContent)),['كود','اسم الصنف','سعر البيع','علب','وحدات','التاريخ','الفئة','المخزن']);
-    assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','12.50','-2','','01/2029','TABLETS','المخزن الرئيسي']]);
+    assert.equal(await page.textContent('.cn-neg-n'),'Showing 1 out of 1');
+    assert.deepEqual(await page.$$eval('.cn-neg th',t=>t.map(x=>x.textContent)),['كود الصنف','اسم الصنف','سعر البيع','العبوات','الوحدات','تاريخ الصلاحية','الفئة','المخزن']);
+    assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','12.50','-2','','2029/01','TABLETS','المخزن الرئيسي']]);
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     await page.fill('#cnSince','2026-11-01');
     // زي فارما فلاي عند المالك (شفناه 12-17): Step 0 تاريخ + زرار السالب بس، من غير سؤال «كل المخازن / مخزن معين»
