@@ -54,7 +54,7 @@ function fakeBooks(){
       db.saved={sale_id:900,no:'S-2026-000900',code:w.code,date:w.date,customer_id:c.id,customer:c.name,customer_code:c.legacy_id,address:c.address,city:c.city,
         pricing_type:w.pricing_type,pay_method:w.pay_method,pay_name:'آجل',rep_id:w.sales_rep_id,rep:'مندوب أول',location_id:x.location_id,tax_enabled:w.tax,tax_pct:14,
         tax:34.50,extra_disc_pct:2,discount:4.98,charge_pct:1,charge:2.44,fixed_fee:3,subtotal:249,total:w.total,paid:0,on_credit:w.total,
-        lines:[{n:1,item_id:801,name_en:'DEMO WS TAB',name_ar:'',pack_parts:1,unit_name:'',packs:2,units:0,price:100,disc:10,hand:false,value:180,public_value:200},
+        lines:[{n:1,item_id:801,name_en:'DEMO WS TAB',name_ar:'',pack_parts:1,unit_name:'',packs:2,units:0,price:100,disc:10,hand:false,value:180,public_value:200,expiry:'05/28'},
           {n:2,item_id:802,name_en:'DEMO WS SYRUP',name_ar:'',pack_parts:10,unit_name:'شريط',packs:1,units:5,price:50,disc:8,hand:true,value:69,public_value:75}]};
       db.docs[900]=db.saved;
       return json(200,{sale_id:900,no:'S-2026-000900',total:w.total,on_credit:w.total,paid:0,invoice_code:w.code,repeat:false})}
@@ -159,7 +159,7 @@ function fakeBooks(){
     await page.waitForFunction(()=>window.__printed.length===1);
     const printed=await page.evaluate(()=>window.__printed[0]);
     assert.doesNotMatch(printed,/أصل الفاتورة/,'نسخة واحدة من غير عنوان');
-    for(const t of ['فاتورة مبيعات رقم 5','اسم العميل','عميل جملة أول','تاريخ الفاتورة','اسم المندوب','مندوب أول','طريقة الدفع','آجل','اجمالى جمهور','ضريبة المبيعات','الأجمالى','283.96'])
+    for(const t of ['الصلاحية','05/28','فاتورة مبيعات رقم 5','اسم العميل','عميل جملة أول','تاريخ الفاتورة','اسم المندوب','مندوب أول','طريقة الدفع','آجل','اجمالى جمهور','ضريبة المبيعات','الأجمالى','283.96'])
       assert.ok(printed.includes(t),'الطباعة فيها '+t);
     assert.match(printed,/cd-printing/);
     await msgIs(page,/اتحفظت فاتورة الجملة 5 — 283\.96 على حساب العميل/);

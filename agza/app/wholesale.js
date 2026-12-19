@@ -430,7 +430,7 @@
     loc: g.location_id == null ? '' : String(g.location_id), tax: !!g.tax_enabled,
     cust: { id: g.customer_id, name: g.customer, code: g.customer_code, address: g.address || '', city: g.city || '', pricing_type: g.pricing_type,
       extra_discount: Number(g.extra_disc_pct) || 0, extra_charge: Number(g.charge_pct) || 0, fixed_fee: Number(g.fixed_fee) || 0, credit_limit: null, balance: null },
-    lines: (g.lines || []).map((l) => ({ item_id: l.item_id, name: l.name_en, ar: l.name_ar || '', parts: Number(l.pack_parts) || 1, unit: l.unit_name || '',
+    lines: (g.lines || []).map((l) => ({ item_id: l.item_id, name: l.name_en, ar: l.name_ar || '', parts: Number(l.pack_parts) || 1, unit: l.unit_name || '', exp: l.expiry || '',
       price: Number(l.price), variable: !!l.variable, packs: Number(l.packs) || 0, units: Number(l.units) || 0, disc: Number(l.disc) || 0, hand: !!l.hand })) });
   function load(id) {
     const go = () => {
@@ -518,13 +518,15 @@
     const qty = (l) => (l.packs || 0) + (l.parts > 1 && l.units ? ' و' + l.units + ' ' + (l.unit || 'جزء') : '');
     const row = (k, v) => '<tr><th>' + esc(k) + '</th><td dir="ltr">' + v + '</td></tr>';
     const sheet = $q('.ws-sheet');
+    // «الصلاحية»: بتتعرف بعد الحفظ بس (التشغيلات اللي اتصرفت فعلًا)
+    const hasExp = d.lines.some((l) => l.exp);
     sheet.innerHTML = (st.pharmacy ? '<p class="qt-ph">' + esc(st.pharmacy) + '</p>' : '') +
       (Q ? '<h2>عرض أسعار' + (d.saved ? ' رقم ' + esc(d.saved.no) : '') + (asSaved ? '' : ' — لسه ماتحفظش') + '</h2>'
         : '<h2>فاتورة مبيعات رقم ' + esc(d.saved ? d.saved.code : (d.code || '')) + (d.saved ? '' : ' — لسه ماتحفظتش') + '</h2>') +
       '<table class="ws-head"><tbody>' + row('اسم العميل', esc(c.name || '')) + row('العنوان', esc([c.address, c.city].filter(Boolean).join(' — '))) +
         row(Q ? 'تاريخ العرض' : 'تاريخ الفاتورة', esc(d.date || today())) + row('اسم المندوب', esc(rep || '')) + row('طريقة الدفع', esc(pay || '')) + '</tbody></table>' +
-      '<table><thead><tr><th>البند</th><th>اسم الصنف</th><th>الكمية</th><th>خصم%</th><th>سعر الجمهور</th><th>الاجمالى</th><th>القيمة</th></tr></thead><tbody>' +
-      d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.name) + '</td><td>' + esc(qty(l)) + '</td><td dir="ltr">' + pctTxt(l.disc) + '</td><td dir="ltr">' +
+      '<table><thead><tr><th>البند</th><th>اسم الصنف</th>' + (hasExp ? '<th>الصلاحية</th>' : '') + '<th>الكمية</th><th>خصم%</th><th>سعر الجمهور</th><th>الاجمالى</th><th>القيمة</th></tr></thead><tbody>' +
+      d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.name) + '</td>' + (hasExp ? '<td dir="ltr">' + esc(l.exp || '') + '</td>' : '') + '<td>' + esc(qty(l)) + '</td><td dir="ltr">' + pctTxt(l.disc) + '</td><td dir="ltr">' +
         n2(cents(l.price)) + '</td><td dir="ltr">' + n2(pubCents(l)) + '</td><td dir="ltr">' + n2(lineCents(l)) + '</td></tr>').join('') + '</tbody></table>' +
       '<table class="ws-tot"><tbody>' + row('اجمالى جمهور', n2(s.pub)) + row('الاجمالى', n2(s.sub)) +
         (s.disc ? row('خصم اضافى ' + pctTxt(s.xd) + '%', n2(s.disc)) : '') + (s.chg ? row('اضافة ' + pctTxt(s.ch) + '%', n2(s.chg)) : '') +

@@ -5371,6 +5371,7 @@ set role authenticated;
 select tst.eq((select concat_ws(' / ', g ->> 'code', g ->> 'customer', g ->> 'rep', g ->> 'pay_name', jsonb_array_length(g -> 'lines'), g #>> '{lines,1,public_value}', g ->> 'total')
                from (select ph.wholesale_get(current_setting('tst.ws1id')::bigint) g) q),
               '1 / عميل جملة 138 / مندوب جملة 138 / آجل / 2 / 75.00 / 286.50', 'الفاتورة للطباعة');
+select tst.eq((select bool_and(x ? 'expiry') from jsonb_array_elements(ph.wholesale_get(current_setting('tst.ws1id')::bigint) -> 'lines') x), true, 'وكل سطر فيه خانة الصلاحية');
 select tst.fails(format($$select ph.post_sale('{"client_uuid": "13813813-0000-0000-0000-000000000002", "customer_id": %s, "lines": [{"item_id": 13801, "packs": 1}],
   "wholesale": {"code": "1"}}')$$, current_setting('tst.wc')), 'مسجل على فاتورة تانية', 'الكود مايتكررش');
 reset role;
