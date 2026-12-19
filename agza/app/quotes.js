@@ -314,7 +314,7 @@
     run();
   }
   // العرض زي ما هو في الدفتر (بأسعاره يوم الحفظ)
-  const fromServer = (q) => ({ uuid: uuid(), id: q.id, no: q.no, date: q.date, cust: q.customer_id ? { id: q.customer_id, name: q.customer } : null,
+  const fromServer = (q) => ({ uuid: uuid(), id: q.id, no: q.no, date: q.date, cust: q.customer_id ? { id: q.customer_id, name: q.customer, address: q.address || '' } : null,
     name: q.customer_id ? '' : (q.customer_name || ''), disc: Number(q.discount) || 0, note: q.note || '', dirty: false,
     lines: (q.lines || []).map((l) => ({ item_id: l.item_id, name: l.name_en, ar: l.name_ar || '', parts: Number(l.pack_parts) || 1, unit: l.unit_name || '',
       price: Number(l.price), variable: !!l.variable, packs: Number(l.packs) || 0, units: Number(l.units) || 0 })) });
@@ -365,6 +365,7 @@
     const sheet = $q('.qt-sheet');
     sheet.innerHTML = (st.pharmacy ? '<p class="qt-ph">' + esc(st.pharmacy) + '</p>' : '') + '<h2>عرض أسعار' + (d.no ? ' رقم ' + esc(d.no) : '') + '</h2>' +
       '<p>التاريخ: <bdi dir="ltr">' + esc(d.date || today()) + '</bdi>' + (custName() ? ' — السيد/ ' + esc(custName()) : '') + (d.no && !d.dirty ? '' : ' — لسه ماتحفظش') + '</p>' +
+      (d.cust && d.cust.address ? '<p>العنوان: ' + esc(d.cust.address) + '</p>' : '') +
       '<table><thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>سعر البيع</th><th>المجموع</th></tr></thead><tbody>' +
       d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.name) + '</td><td>' + esc(qty(l)) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' +
         n2(lineCents(l)) + '</td></tr>').join('') + '</tbody></table>' +

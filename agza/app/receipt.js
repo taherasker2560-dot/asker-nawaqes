@@ -193,6 +193,7 @@
     return r.how === 'credit' ? 'ايصال مبيعات آجلة' : 'فاتورة مبيعات نقدية';
   }
   function sheetHtml(r, info, head) {
+    const css = r.kind === 'unposted' ? SHEET_CSS.replace('148mm 210mm', 'A4') : SHEET_CSS;
     const h = head || {}, ret = r.kind === 'return', credit = r.how === 'credit', deliv = !!r.hd;
     const words = window.AgzaLabels && window.AgzaLabels.words ? window.AgzaLabels.words(Number(r.total || 0) / 100) : '';
     const rows = ordered(r.lines, info.order).map((l, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + esc(l.name) +
@@ -210,7 +211,7 @@
     else if (r.how === 'partial') { row('المدفوع', n2(r.paid)); row('المتبقى', n2(r.total - r.paid)); }
     if (credit && r.cust && r.cust.before != null) { row('رصيد سابق', n2(r.cust.before)); row('الرصيد الجديد', n2(r.cust.after), true); }
     const tel = [h.tel, h.tel2].filter(Boolean).join(' - ');
-    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(sheetTitle(r) + ' ' + (r.no || '')) + '</title><style>' + SHEET_CSS + '</style></head><body>' +
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(sheetTitle(r) + ' ' + (r.no || '')) + '</title><style>' + css + '</style></head><body>' +
       '<header class="fh">' + (h.logo ? '<img src="' + esc(h.logo) + '" alt="">' : '') + '<div class="t"><h1>' + esc(h.name || info.pharmacy_name || '') + '</h1>' +
         (h.name_en ? '<h2 dir="ltr">' + esc(h.name_en) + '</h2>' : '') + ([h.address, h.city].filter(Boolean).length ? '<p>' + esc([h.address, h.city].filter(Boolean).join(' - ')) + '</p>' : '') +
         (tel ? '<p>ت: <bdi dir="ltr">' + esc(tel) + '</bdi></p>' : '') + '</div></header>' +

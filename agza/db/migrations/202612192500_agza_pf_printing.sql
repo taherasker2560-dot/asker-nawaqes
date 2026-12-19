@@ -79,3 +79,23 @@ end $$;
 revoke all on function ph.shift_receipt(bigint) from public, anon;
 grant execute on function ph.shift_receipt(bigint) to authenticated;
 insert into ph.menu_rpcs (path, keys) values ('rpc/shift_receipt', '{handover,cashfollow}') on conflict (path) do nothing;
+
+-- «عرض الأسعار»: عنوان العميل على الورقة
+create or replace function ph.quote_get(p_id bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  q ph.quotes;
+begin
+  perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
+  select * into q from ph.quotes x where x.id = p_id;
+  if not found then raise exception 'العرض ده مش موجود'; end if;
+  return jsonb_build_object('id', q.id, 'no', q.no, 'date', q.quote_date, 'customer_id', q.customer_id,
+    'customer', coalesce((select c.name from ph.customers c where c.id = q.customer_id), q.customer_name),
+    'address', (select nullif(concat_ws(' - ', c.address, c.area), '') from ph.customers c where c.id = q.customer_id),
+    'customer_name', q.customer_name, 'subtotal', q.subtotal, 'discount', q.discount, 'total', q.total, 'note', q.note,
+    'lines', coalesce((
+      select jsonb_agg(jsonb_build_object('item_id', l.item_id, 'name_en', i.name_en, 'name_ar', i.name_ar, 'pack_parts', i.pack_parts,
+               'unit_name', i.unit_name, 'variable', i.variable_price or i.public_price is null, 'packs', l.packs, 'units', l.units,
+               'price', l.price, 'line_total', l.line_total) order by l.line_no)
+      from ph.quote_lines l join ph.items i on i.id = l.item_id where l.quote_id = q.id), '[]'::jsonb));
+end $$;

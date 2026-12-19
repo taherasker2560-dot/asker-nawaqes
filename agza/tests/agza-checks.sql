@@ -421,6 +421,7 @@ select tst.eq((select concat_ws(' / ', q ->> 'subtotal', q ->> 'discount', q ->>
               '137.50 / 5.00 / 132.50 / عميل تجربة', 'الكاشير عمل عرض: علبتين وشريط (70) + شراب (55، سعره بعد فاتورة الشرا فوق) + صنف بسعره (12.5) ناقص خصم 5');
 select tst.eq((select string_agg(l ->> 'line_total', ',') from jsonb_array_elements(ph.quote_get(:qid) -> 'lines') l), '70.00,55.00,12.50', 'قيمة كل سطر زي البيع');
 select tst.eq((ph.quote_get(:qid) ->> 'no') like 'QT-%', true, 'رقمه QT-السنة-مسلسل');
+select tst.eq(ph.quote_get(:qid) ? 'address', true, 'عنوان العميل راجع مع العرض');
 select tst.eq(ph.save_quote(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000001', 'lines', '[{"item_id": 500, "packs": 1}]'::jsonb)) ->> 'repeat',
               'true', 'نفس الحفظ مرتين = عرض واحد');
 select ph.save_quote(jsonb_build_object('id', :qid, 'client_uuid', '44444444-0000-0000-0000-000000000002', 'customer_name', ' زبون من غير كارت ',

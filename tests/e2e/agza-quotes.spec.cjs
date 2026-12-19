@@ -39,7 +39,7 @@ function fakeBooks(){
       const lines=q.lines.map(l=>{const it=ITEMS[l.item_id],price=it.variable_price?l.price:it.price;
         return {item_id:it.id,name_en:it.name_en,name_ar:'',pack_parts:it.pack_parts,unit_name:it.unit_name,variable:it.variable_price,packs:l.packs,units:l.units,price,line_total:lineTotal(it,l.packs,l.units,price)}});
       const sub=lines.reduce((s,l)=>s+l.line_total,0);
-      db.quote={id:5,no:'QT-2031-000001',date:q.date,customer_id:q.customer_id,customer:q.customer_id?'عميل تجربة':(q.customer_name||null),customer_name:q.customer_id?null:q.customer_name,
+      db.quote={id:5,no:'QT-2031-000001',date:q.date,address:q.customer_id?'شارع تجربة - المركز':null,customer_id:q.customer_id,customer:q.customer_id?'عميل تجربة':(q.customer_name||null),customer_name:q.customer_id?null:q.customer_name,
         subtotal:sub,discount:q.discount,total:Math.round((sub-q.discount)*100)/100,note:q.note,lines};
       return json(200,{id:5,no:db.quote.no,total:db.quote.total,repeat:false})}
     if(p==='/rpc/quote_get')return body.p_id===5&&db.quote?json(200,db.quote):json(400,{message:'العرض ده مش موجود'});
@@ -136,7 +136,7 @@ function fakeBooks(){
     await page.click('.qt [data-act="print"]');
     assert.equal(await page.evaluate(()=>window.__printed.length),2);
     const printed=await page.evaluate(()=>window.__printed[1]);
-    assert.match(printed,/^صيدلية تجربةعرض أسعار رقم QT-2031-000001/);assert.match(printed,/السيد\/ عميل تجربة/);
+    assert.match(printed,/^صيدلية تجربةعرض أسعار رقم QT-2031-000001/);assert.match(printed,/السيد\/ عميل تجربة/);assert.match(printed,/العنوان: شارع تجربة - المركز/);
     assert.match(printed,/2 و1 شريط/);assert.match(printed,/الاجمالي النهائي: 127.50/);assert.match(printed,/ملاحظات: صالح لمدة أسبوع/);assert.match(printed,/cd-printing/);
     const exitBox=await page.locator('.qt [data-act="exit"]').boundingBox();
     assert.ok(exitBox.y+exitBox.height<=768,'«خروج» باين على 1366×768');

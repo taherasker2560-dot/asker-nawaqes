@@ -110,6 +110,7 @@ function fakeBooks(){
     // المطبوع: ورقة «فاتورة مبيعات» باسم العميل، والإجمالي والخصم والصافي، من غير مدفوع وباقي
     await rcHas(/فاتورة مبيعات[\s\S]*US-2031-000001[\s\S]*اسم العميل: عميل ورقة تجربة[\s\S]*الأجمالى\s*40\.00\s*خصم\s*5\.00\s*الصافى\s*35\.00/);
     assert.doesNotMatch(await page.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.body.innerText),/المدفوع|الباقى/);
+    assert.match(await page.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.head.innerHTML),/size:A4/);
     await page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');if(f)f.remove()});
 
     // «خيارات ← U»: المتابعة، وطباعة تاني (Enter)، وحذف (Delete) بسؤال
