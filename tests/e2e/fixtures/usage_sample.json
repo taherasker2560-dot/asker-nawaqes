@@ -1,0 +1,17 @@
+{"v":1,"generated_at":"2026-05-14T07:30:00Z","day":"2026-05-14","time":"10:30","subscription_egp":1000,"unpriced":{},"months":[
+ {"m":"2026-04","from":"2026-04-03","lines":{
+   "helper":{"usd":120.4,"egp":300},
+   "prep":{"usd":null,"runs":0,"reads":0,"runs_missing":7,"reads_missing":90,"since":null,"egp":null},
+   "inbox":{"usd":2.4,"n":60,"egp":6},
+   "store":{"usd":12,"egp":30},
+   "extra":{"usd":0.4,"item":6,"adam":10,"claim":0,"claim_missing":0,"egp":1}},
+  "pharmacy":{"usd":135.2,"egp":337},"dev":{"usd":266.1,"egp":663},"total":{"usd":401.3},
+  "invoices":{"n":40,"from":"2026-04-12","usd":3.01,"egp":7.5,"partial":true}},
+ {"m":"2026-05","from":"2026-05-01","lines":{
+   "helper":{"usd":80,"egp":400},
+   "prep":{"usd":6.3,"runs":5,"reads":44,"runs_missing":2,"reads_missing":11,"since":"2026-05-06","egp":32},
+   "inbox":{"usd":3,"n":75,"egp":15},
+   "store":{"usd":0,"egp":0},
+   "extra":{"usd":1.2,"item":9,"adam":0,"claim":2,"claim_missing":0,"egp":6}},
+  "pharmacy":{"usd":90.5,"egp":453},"dev":{"usd":109.5,"egp":547},"total":{"usd":200},
+  "invoices":{"n":50,"from":"2026-05-01","usd":1.73,"egp":8.6,"partial":true}}]}
