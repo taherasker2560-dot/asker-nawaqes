@@ -6239,3 +6239,33 @@ select tst.eq((select count(*) from ph.screen_recs), 1::bigint, 'ولا سطر �
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.screenrec_save(jsonb)', 'execute'), has_function_privilege('anon', 'ph.screenrec_get(text, integer)', 'execute'))),
   'f / f', 'من غير دخول مفيش');
 rollback;
+
+-- ===== باقي إعدادات فارما فلاي (202612192300): تقريب الإجمالي، حد الآجل، مرتجع الكاشير، المشتريات، قايمة المهام =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', s ->> 'total_round', s ->> 'cashier_returns', s ->> 'receipt_after_hd', s ->> 'purchase_validity_months', coalesce(s ->> 'task_keep_hours', '-')) from ph.settings_get() s),
+  '0.05 / false / true / 12 / -', 'الأول: تقريب 5 قروش، مرتجع الكاشير مقفول، إيصال التوصيل بيتطبع، 12 شهر، المنتهية لآخر اليوم');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"total_round": "0.3"}'::jsonb)$$, 'مش من الاختيارات', 'تقريب مش من الاختيارات');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"purchase_validity_months": "0"}'::jsonb)$$, 'من 1 لـ 60', 'شهور الصلاحية من 1 لـ 60');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"task_keep_hours": "800"}'::jsonb)$$, 'من صفر لـ 720', 'ساعات المهمة المنتهية');
+select tst.fails($$select ph.save_settings(ph.settings_get() || '{"credit_max_discount": "120"}'::jsonb)$$, 'اكبر من 100', 'حد الآجل مايعدّيش 100');
+select tst.eq((select concat_ws(' / ', s ->> 'total_round', s ->> 'credit_max_discount', s ->> 'cashier_returns', s ->> 'receipt_after_hd', s ->> 'purchase_max_diff', s ->> 'purchase_validity_months', s ->> 'new_item_variable_price', s ->> 'task_keep_hours', s ->> 'tasks_at_start')
+    from ph.save_settings(ph.settings_get() || '{"total_round": "0.25", "credit_max_discount": "7.5", "cashier_returns": true, "receipt_after_hd": false, "purchase_max_diff": "3", "purchase_validity_months": "6", "new_item_variable_price": true, "task_keep_hours": "1", "tasks_at_start": true}'::jsonb) s),
+  '0.25 / 7.50 / true / false / 3.00 / 6 / true / 1 / true', 'الإعدادات الجديدة اتحفظت');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((select concat_ws(' / ', r ->> 'total_round', r ->> 'credit_max_discount', r ->> 'cashier_returns', r ->> 'after_hd') from ph.receipt_info() r),
+  '0.25 / 7.50 / true / false', 'شاشة البيع بتاخد الإعدادات الجديدة');
+select tst.eq((select concat_ws(' / ', o ->> 'purchase_max_diff', o ->> 'purchase_validity_months', o ->> 'new_item_variable_price', o ->> 'tasks_at_start') from ph.shop_options() o),
+  '3.00 / 6 / true / true', 'وباقي الشاشات');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000aa","refund":"cash","lines":[]}')$$, 'المرتجع فاضي', 'الكاشير مسموحله المرتجع لما المالك يسمح');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq(ph.save_settings(ph.settings_get() || '{"cashier_returns": false}'::jsonb) ->> 'cashier_returns', 'false', 'اتقفل تاني');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-0000000000ab","refund":"cash","lines":[]}')$$, 'مش مسموح', 'وهو مقفول: الكاشير مايسجلش مرتجع');
+reset role;
+insert into ph.tasks (body, done, done_at) values ('مهمة خلصت من ساعتين', true, now() - interval '2 hours'), ('مهمة لسه خالصة', true, now());
+set role authenticated;
+select tst.eq((select concat_ws(' / ', bool_or(x ->> 'body' = 'مهمة خلصت من ساعتين'), bool_or(x ->> 'body' = 'مهمة لسه خالصة')) from jsonb_array_elements(ph.task_list()) x), 'f / t', 'المنتهية من أكتر من ساعة اتشالت من القايمة، واللي لسه خالصة فاضلة');
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.shop_options()', 'execute'), has_function_privilege('anon', 'ph.receipt_info()', 'execute'))), 'f / f', 'من غير دخول مفيش');
+rollback;

@@ -1118,6 +1118,19 @@
       btns[0].focus();
     }).catch(function () { /* دفتر قديم من غير الدالة */ });
   }
+  // «قايمة المهام تفتح مع البرنامج» (فارما فلاي ShowTaskListAtStartUp): لو متعلّمة وفيه مهمة لسه ماخلصتش، ومفيش شاشة مفتوحة
+  function tasksAtStart() {
+    var who = session;
+    call('/rpc/shop_options', { method: 'POST', body: {} }).then(function (o) {
+      window.AgzaShop = o || {};   // اختيارات الشاشات (كارت الصنف الجديد)
+      if (!o || !o.tasks_at_start || session !== who) return;
+      return call('/rpc/task_list', { method: 'POST', body: {} }).then(function (list) {
+        var it = byKind('tasks');
+        if (session === who && !current() && it && allowed(it) && (list || []).some(function (t) { return !t.done; })) run(it);
+      });
+    }).catch(function () { /* دفتر قديم من غير الدالة */ });
+  }
+
   function start() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -1126,6 +1139,7 @@
     if (!session.at) { session.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ } }   // دخول من قبل الساعة دي
     buildMenus();
     if (window.AgzaRec) window.AgzaRec.start(function () { return session && session.token; });
+    tasksAtStart();
     // القوايم والدور زي ما هما في الدفتر دلوقتي (يمكن المشرف غيّرهم من «برنامج المستخدمين» من آخر دخول)
     call('/rpc/my_access', { method: 'POST', body: {} }).then(function (a) {
       if (!a || !session) return;

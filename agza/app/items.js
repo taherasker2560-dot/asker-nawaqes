@@ -1175,6 +1175,8 @@
     Promise.all([cats(), row, bars, parts, sups(), have, mains(), vats(), recipe]).then(function (a) {
       if (st.card !== c) return;
       var r = a[1] && a[1][0];
+      // الصنف الجديد «سعر متغير» لو الإعداد متعلّم (فارما فلاي VariableSalesPriceByDefault): اتجاب مع فتح البرنامج، فالكارت مابيستناش
+      if (!id && r && window.AgzaShop && window.AgzaShop.new_item_variable_price && r.variable_price === undefined) r = Object.assign({ variable_price: true }, r);
       if (!r) throw new Error('الصنف مش لاقيه في الدفتر');
       c.nameOld = id && r.name_old && r.name_old !== r.name_en ? r.name_old : '';
       c.pass = !!r.pass_through || Number(id) === 1;   // «أصناف متنوعة»: كودها مايتغيرش

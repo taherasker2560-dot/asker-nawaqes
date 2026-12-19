@@ -810,8 +810,15 @@
         '<div class="fl-pane" data-pane="run" hidden><p class="tl-sub">المبيعات</p>' +
           '<div class="fl-row">' + box('أقصى نسبة خصم على المبيعات %', 'max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد"') +
             // HDDiscount في فارما فلاي: حد لوحده لشباك «توصيل طلبات» («نسبة الخصم اعلى من الخصم المسموح على مبيعات التوصيل»)
+            box('أقصى نسبة خصم على المبيعات الآجلة %', 'credit_max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="زي المبيعات"') +
             box('أقصى نسبة خصم على مبيعات التوصيل %', 'hd_max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="زي المبيعات"') + '</div>' +
-          '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي (نقدي أو آجل). التوصيل لو فاضي: نفس حد المبيعات. خصم كارت العميل مش داخل في الحد.</p>' +
+          '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي. الآجل والتوصيل لو فاضيين: نفس حد المبيعات. خصم كارت العميل مش داخل في الحد.</p>' +
+          '<div class="fl-row"><label class="sa-f"><span>تقريب اجمالى الفاتورة</span><select data-f="total_round"' + off() + '>' +
+            [[0, 'من غير تقريب'], [0.05, 'لأقرب 5 قروش'], [0.1, 'لأقرب 10 قروش'], [0.25, 'لأقرب ربع جنيه'], [0.5, 'لأقرب نص جنيه'], [1, 'لأقرب جنيه']]
+              .map((o) => '<option value="' + o[0] + '"' + (Number(s.total_round) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+          '<p class="ag-muted">كسر التقريب بيروح على الخصم (بالموجب خصم، وبالسالب زيادة).</p>' +
+          '<label class="fl-check"><input type="checkbox" data-c="cashier_returns"' + (s.cashier_returns ? ' checked' : '') + off() + '> السماح للكاشير بعمل مرتجع</label>' +
+          '<p class="ag-muted">مقفول = المرتجع للمالك والمدير والصيدلي بس. «المدفوع للعميل» في المرتجع الآجل بيفضل للصيدلي والمدير والمالك.</p>' +
           // UseCashCustomers و CashCustomerMust في فارما فلاي: «كود العميل» و«اسم العميل» في شباك «مبيعات نقدية»
           '<label class="fl-check"><input type="checkbox" data-c="use_cash_customers"' + (s.use_cash_customers ? ' checked' : '') + off() + '> استخدام العملاء النقدى (كود واسم العميل في «مبيعات نقدية»)</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="cash_customer_must"' + (s.cash_customer_must ? ' checked' : '') + off() + '> لازم يتختار عميل نقدى مع كل بيعة نقدية</label>' +
@@ -831,6 +838,14 @@
           // فارما فلاي مالوش حد لكلمة السر؛ أجزا 8 من الأول والمالك يختار (4 لـ 32)
           '<p class="tl-sub">المستخدمين</p><div class="fl-row">' + box('أقل عدد حروف لكلمة السر', 'password_min', 'type="text" inputmode="numeric" maxlength="2" dir="ltr" placeholder="8"') + '</div>' +
           '<p class="ag-muted">من 4 لـ 32. بيمشي على كلمات السر الجديدة بس (المستخدم الجديد، وتغيير كلمة السر)، واللي اتعملت قبل كده زي ما هي.</p>' +
+          // AcceptedPurchaseDifference و AllowedPurchasingValidityMonthes و VariableSalesPriceByDefault في فارما فلاي
+          '<p class="tl-sub">المشتريات والأصناف</p><div class="fl-row">' + box('الفرق المقبول فى فاتورة المشتريات (جنيه)', 'purchase_max_diff', 'type="text" inputmode="decimal" dir="ltr" placeholder="من غير تنبيه"') +
+            box('تنبيه الصلاحية اللي فاضلها أقل من (شهر)', 'purchase_validity_months', 'type="text" inputmode="numeric" maxlength="2" dir="ltr" placeholder="12"') + '</div>' +
+          '<p class="ag-muted">«انهاء فاتورة مشتريات» بيسأل قبل الحفظ لو الفرق على الفاتورة كلها أكبر من الرقم ده. فاضي = من غير سؤال.</p>' +
+          '<label class="fl-check"><input type="checkbox" data-c="new_item_variable_price"' + (s.new_item_variable_price ? ' checked' : '') + off() + '> الصنف الجديد «سعر متغير»</label>' +
+          // ShowTaskListAtStartUp و TaskListKeepTaskAfterCompleteInHours
+          '<p class="tl-sub">قايمة المهام</p><label class="fl-check"><input type="checkbox" data-c="tasks_at_start"' + (s.tasks_at_start ? ' checked' : '') + off() + '> قايمة المهام تفتح مع البرنامج لو فيها مهام</label>' +
+          '<div class="fl-row">' + box('المهمة المنتهية تفضل ظاهرة (ساعة)', 'task_keep_hours', 'type="text" inputmode="numeric" maxlength="3" dir="ltr" placeholder="لآخر اليوم"') + '</div>' +
           // SeparateCashier في فارما فلاي: اعداد للجهاز نفسه (مش للصيدلية كلها)، فبيتحفظ على الجهاز ده
           '<p class="tl-sub">الجهاز ده</p><label class="fl-check"><input type="checkbox" data-dev="cashier"' + (devCashier() ? ' checked' : '') + off() + '> كاشير منفصل</label>' +
           // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm): الرسايل اللي اتقفلت على الجهاز ده ترجع
@@ -848,6 +863,7 @@
         '<div class="fl-pane" data-pane="print" hidden><p class="tl-sub">ايصال المبيعات</p>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_cash"' + (s.receipt_after_cash ? ' checked' : '') + off() + '> طباعة ايصال المبيعات النقدية بعد الحفظ</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_credit"' + (s.receipt_after_credit ? ' checked' : '') + off() + '> طباعة ايصال المبيعات الآجلة بعد الحفظ</label>' +
+          '<label class="fl-check"><input type="checkbox" data-c="receipt_after_hd"' + (s.receipt_after_hd === false ? '' : ' checked') + off() + '> طباعة ايصال مبيعات توصيل الطلبات بعد الحفظ</label>' +
           '<div class="fl-row">' + box('عدد النسخ', 'receipt_copies', 'type="number" min="1" max="5" dir="ltr"') +
           '<label class="sa-f"><span>كيفية طباعة فاتورة / ايصال المبيعات</span><select data-f="receipt_order"' + off() + '>' +
             [['sale', 'غير مجمعة بترتيب البيع'], ['abc', 'غير مجمعة أبجديًا'], ['abc_grouped', 'مجمعة أبجديًا']].map((o) => '<option value="' + o[0] + '"' + (o[0] === (s.receipt_order || 'sale') ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
@@ -898,6 +914,16 @@
       if (p.hd_max_discount && !(/^\d+(\.\d+)?$/.test(p.hd_max_discount) && Number(p.hd_max_discount) <= 100)) {
         show('run', false); say(Number(p.hd_max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم على مبيعات التوصيل رقم بس', 'ag-err'); $q('[data-f="hd_max_discount"]').focus(); return;
       }
+      p.credit_max_discount = ascii(p.credit_max_discount || '').replace(/[%٪\s]/g, '');
+      if (p.credit_max_discount && !(/^\d+(\.\d+)?$/.test(p.credit_max_discount) && Number(p.credit_max_discount) <= 100)) {
+        show('run', false); say(Number(p.credit_max_discount) > 100 ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : 'أقصى نسبة خصم على المبيعات الآجلة رقم بس', 'ag-err'); $q('[data-f="credit_max_discount"]').focus(); return;
+      }
+      p.purchase_max_diff = ascii(p.purchase_max_diff || '').replace(/[,\s]/g, '');
+      if (p.purchase_max_diff && !/^\d{1,6}(\.\d{1,2})?$/.test(p.purchase_max_diff)) { show('run', false); say('«الفرق المقبول» رقم من صفر', 'ag-err'); $q('[data-f="purchase_max_diff"]').focus(); return; }
+      p.purchase_validity_months = ascii(p.purchase_validity_months || '').replace(/\s/g, '') || '12';
+      if (!/^([1-9]|[1-5]\d|60)$/.test(p.purchase_validity_months)) { show('run', false); say('«شهور الصلاحية» من 1 لـ 60', 'ag-err'); $q('[data-f="purchase_validity_months"]').focus(); return; }
+      p.task_keep_hours = ascii(p.task_keep_hours || '').replace(/\s/g, '');
+      if (p.task_keep_hours && !(/^\d{1,3}$/.test(p.task_keep_hours) && Number(p.task_keep_hours) <= 720)) { show('run', false); say('«المهمة المنتهية تفضل» من صفر لـ 720 ساعة', 'ag-err'); $q('[data-f="task_keep_hours"]').focus(); return; }
       p.drawer_keep = ascii(p.drawer_keep || '').replace(/[,\s]/g, '') || '0';
       if (!/^\d+(\.\d{1,2})?$/.test(p.drawer_keep) || Number(p.drawer_keep) >= 1000000) {
         show('run', false); say('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون', 'ag-err'); $q('[data-f="drawer_keep"]').focus(); return;
@@ -913,6 +939,7 @@
       say('بيتحفظ…');
       rpc('save_settings', { p: p }).then((s) => {
         my.busy = false;
+        window.AgzaShop = s;   // الإعدادات الجديدة تمشي على طول من غير دخول تاني
         if (st !== my || !mine()) return;
         const n = document.getElementById('pharmacyName');
         if (n) n.textContent = s.pharmacy_name;
