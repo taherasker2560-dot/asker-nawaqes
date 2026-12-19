@@ -150,7 +150,12 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-table tbody tr:nth-child(2) td:nth-child(3)'),'7');
     assert.match(await page.textContent('.ag-table tbody tr:nth-child(3) td:nth-child(4)'),/مابتتسوّاش/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-about-1366.png'),fullPage:true});
-    await page.click('[data-refresh="data"]');
+    // تحديث الداتا بيمسح اللي اتسجل: بيسأل الأول. Esc = لا ومفيش طلب، وبعدها Enter على «نعم»
+    await page.click('[data-refresh="data"]');await page.waitForSelector('.ag-wipe');
+    await page.keyboard.press('Escape');await page.waitForSelector('.ag-wipe',{state:'detached'});
+    assert.equal(books.db.requests.length,0,'من غير «نعم» مفيش طلب');
+    await page.click('[data-refresh="data"]');await page.waitForSelector('.ag-wipe');
+    await page.keyboard.press('Enter');
     await page.waitForSelector('.ag-wait');
     assert.match(await page.textContent('.ag-wait'),/هيبدأ في خلال دقيقتين/);
     assert.equal(books.db.requests.length,1);assert.equal(books.db.requests[0].kind,'data');

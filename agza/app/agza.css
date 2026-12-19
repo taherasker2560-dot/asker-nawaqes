@@ -751,7 +751,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .sf-grid td:not(:nth-child(4)) { white-space: nowrap; }
 .sf-grid th, .sf-grid td { padding-inline: 6px; }
 .sf-grid td { font-size: 14px; }
-.sf-grid td:nth-child(4) { overflow-wrap: anywhere; }   /* اسم عميل ملزوق من غير مسافات ما يزقّش «الآجل» برّه */
+.sf-grid td:nth-child(4) { overflow-wrap: anywhere; min-width: 96px; }   /* اسم عميل ملزوق من غير مسافات ما يزقّش «الآجل» برّه */
 .sf-grid tbody tr { cursor: default; }
 .sf-grid tbody tr:hover { background: var(--accent-faint); }
 .sf-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
@@ -813,6 +813,11 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-grid tbody tr.sel { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent); }
 .cd-side { display: flex; flex-direction: column; gap: 8px; flex: 0 0 170px; }
 .cd-side .it-btn { white-space: normal; line-height: 1.35; }
+/* شاشة قصيرة (لاب): كروت الآجلين ليها 9 عمليات و«خروج»، وعمود واحد كان بيطلع برّه الشباك. عمودين للقايمة الطويلة بس */
+@media (max-height: 860px) and (min-width: 701px) {
+  .cd-side:has(> :nth-child(10)) { display: grid; grid-template-columns: 1fr 1fr; align-content: start; flex-basis: 260px; }
+  .cd-side:has(> :nth-child(10)) .it-sp { grid-column: 1 / -1; }
+}
 .cd-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 .cd-tabs button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 0 0 12px 12px; background: #fff; color: var(--muted); font-weight: 600; }
 .cd-tabs button.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
@@ -1069,6 +1074,11 @@ body.cd-printing .rp-stab td.rp-sp, body.cd-printing .rp-stab th:nth-child(even)
 .rg { display: flex; gap: 14px; align-items: stretch; }
 .rg-side { display: flex; flex-direction: column; gap: 6px; flex: 0 0 150px; }
 .rg-side .it-btn { white-space: normal; padding: 7px 8px; font-size: 14px; }
+/* شاشة قصيرة: بـ12 زرار (مع «فئات الأصناف») كان «خروج» بيتقصّ تحت */
+@media (max-height: 860px) and (min-width: 701px) {
+  .rg-side { gap: 4px; }
+  .rg-side .it-btn { padding: 5px 8px; font-size: 13px; }
+}
 .rg-main { flex: 1; min-width: 0; }
 .rg-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; }
 .rg-ph { color: var(--accent-ink); }
@@ -1421,6 +1431,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .tl-tasks tr.done td.tl-due { color: var(--muted); }
 .tl-taskbar { display: flex; justify-content: flex-start; margin-bottom: 8px; }
 .tl-taskbar .tl-locf { max-width: 260px; }
+.tl-tasks .tl-taskbar:not(.hidden) + .tl-list { max-height: max(220px, calc(100vh - 400px)); }   /* سطر «المخزن» واخد من الطول: الزراير تفضل جوه الشاشة */
 .tl-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
 .tl-hint { margin: 6px 2px 0; font-size: 12px; }
 .tl-tasks .tl-lcs { display: none; font-size: 11px; color: var(--muted); }
@@ -2248,6 +2259,13 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .pd-prev tr.pd-guess td:last-child { color: var(--accent-ink); }
 .pd-lost { max-height: 22vh; }
 .pd-intro .sa-qtext { margin-bottom: 4px; }
+/* شاشة قصيرة: «رجوع عن العملية» و«خروج» كانوا بيتقصّوا تحت */
+@media (max-height: 860px) and (min-width: 701px) {
+  .pd-box { padding-bottom: 4px; }
+  .pd-rule { margin: 0 0 4px; line-height: 1.9; }
+  .pd-chk { padding: 5px 0; }
+  .pd-runs { max-height: 100px; }
+}
 
 /* الدفعة 131: «تنفيذ أمر تصنيـــــع» و«صنف (له رصيد) يصنع من المكونات التالية» في تاب «مكونات» بكارت الصنف */
 .it-made { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }

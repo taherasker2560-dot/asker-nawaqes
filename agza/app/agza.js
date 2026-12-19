@@ -805,14 +805,39 @@
             : '<tr><td>الخزن</td><td colspan="3" class="ag-muted">' + esc(s.cash || '') + '</td></tr>') +
         '</tbody></table><p class="ag-muted">«التاريخ لوحده ماوصلش» = كام صنف أو حساب، لما الدفتر عاد كل الحركات، ماوصلش لرقم فارما فلاي والنقل سوّاه. ده اللي المرحلة 2 بتقفله.</p>' +
         '<p class="ag-muted">التفاصيل في تقرير المقارنة على اللاب: <bdi dir="ltr">D:\\pharmayaqez\\Reports\\AgzaCompare_' + esc(when(cmp.at).slice(0, 10)) + '.md</bdi></p>' : '<p class="ag-muted">لسه مفيش مقارنة.</p>') +
-      '<h3>تحديث الداتا من فارما فلاي</h3><p class="ag-muted">بيتعمل لوحده كل ليلة بعد القفلة. لو عايز آخر داتا دلوقتي:</p>' +
+      '<h3>تحديث الداتا من فارما فلاي</h3><p class="ag-muted">التحديث بيبني الدفتر من جديد: كل اللي اتسجل أو اتغيّر في أجزا بيتمسح (المستخدمين و«استخدام الأدوية» بيفضلوا).</p>' +
       refreshButton('data', 'حدّث الداتا من فارما فلاي دلوقتي') + lastDoneHtml('data') + '</div>';
   }
   function updateHtml() {
     return '<div class="ag-about"><p>بيجيب آخر نسخة من البرنامج (الشاشات اللي اتبنت جديد)، والدفتر زي ما هو.</p>' +
       refreshButton('program', 'حدّث البرنامج') + lastDoneHtml('program') + '</div>';
   }
-  function askRefresh(kind, btn) {
+  // تحديث الداتا بيمسح اللي اتسجل في أجزا، فبيسأل الأول («نعم» متحفّزة زي كل الأسئلة، Esc أو N = لا)
+  function confirmWipe(yes) {
+    if (document.querySelector('.ag-wipe')) return;
+    var back = document.activeElement, sh = document.createElement('div');
+    sh.className = 'sa-shade ag-wipe';
+    sh.innerHTML = '<div class="sa-pop" role="dialog" aria-label="تحديث الداتا من فارما فلاي"><div class="sa-popbar"><b>تحديث الداتا من فارما فلاي</b></div><div class="sa-in">' +
+      '<p><b>كل اللي اتسجل أو اتغيّر في أجزا هيتمسح.</b><br>نحدّث الداتا دلوقتي؟</p>' +
+      '<div class="sa-acts ag-exit-acts"><button type="button" class="it-btn" data-b="yes">نعم</button>' +
+      '<button type="button" class="it-btn it-soft" data-b="no">لا</button></div></div></div>';
+    document.body.appendChild(sh);
+    var btns = Array.prototype.slice.call(sh.querySelectorAll('button'));
+    function done(ok) { sh.remove(); if (back && back.focus && document.contains(back)) back.focus(); if (ok) yes(); }
+    sh.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-b]');
+      if (b) done(b.getAttribute('data-b') === 'yes');
+    });
+    sh.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape' || e.code === 'KeyN') { e.preventDefault(); done(false); return; }
+      if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) { e.preventDefault(); btns[(btns.indexOf(document.activeElement) + 1) % 2].focus(); return; }
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Tab') e.preventDefault();
+    });
+    btns[0].focus();
+  }
+  function askRefresh(kind, btn, sure) {
+    if (kind === 'data' && !sure) { confirmWipe(function () { askRefresh(kind, btn, true); }); return; }
     btn.disabled = true;
     call('/rpc/request_refresh', { method: 'POST', body: { p_kind: kind } })
       .then(loadAbout)
