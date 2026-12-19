@@ -138,6 +138,7 @@
     const walk = (items, mi, sub) => items.forEach((it) => {
       if (it === '-') return;
       if (it.sub) { walk(it.sub, mi, it.name); return; }
+      if (it[3] === 'screenrec') return;   // «تسجيلات الشاشة» للمالك بس: مش من اللي بيتحدد لمستخدم
       // كذا بند لنفس الشاشة (الرسومات الأربعة): مربع واحد «كل البنود» تحت اسم القايمة الفرعية
       if (it[3] && seen[it[3]]) { if (seen[it[3]].sub) seen[it[3]].name = 'كل البنود'; return; }
       const x = { key: it[3] || '', name: it[0], short: it[1] || '', menu: mi, sub: sub || '' };

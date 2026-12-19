@@ -48,7 +48,7 @@ if (-not $busy) {
 if (-not $busy) {
   try {
     $s = @("$(Invoke-Sql 'asker' ("select s.backup_idle_minutes || '|' || (select coalesce(sum(t.n_tup_ins + t.n_tup_upd + t.n_tup_del), 0) from pg_stat_user_tables t " +
-      "where t.schemaname = 'ph' and t.relname <> 'refresh_requests') || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
+      "where t.schemaname = 'ph' and t.relname not in ('refresh_requests', 'screen_recs')) || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
       "max(coalesce(q.done_at, q.asked_at)))::bigint from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.result like 'تم:%')), 0) " +
       "from ph.settings s where s.id = 1"))".Trim().Split('|'))
     $idle = [int]$s[0]; $now = [long]$s[2]; $lastBk = [long]$s[3]
