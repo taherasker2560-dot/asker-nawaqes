@@ -84,6 +84,8 @@ function frames(s){let html='';return JSON.parse(textOf(s)).f.map(f=>(html=f.h!=
     await page.waitForSelector('#saCode');
     await page.fill('#saCode','302');await page.press('#saCode','Enter');await page.waitForFunction(()=>/DEMO COUGH SYRUP/.test(document.querySelector('.sa-rows').textContent));
     await page.waitForTimeout(700);
+    // الخروج ممنوع وفيه بيع مفتوح: الفاتورة المحفوظة بتتفضى قبله (هنا بنختبر إرسال التسجيل)
+    await page.evaluate(()=>{Object.keys(localStorage).filter(k=>k.startsWith('agza.bills.')).forEach(k=>localStorage.removeItem(k))});
     await page.keyboard.press('Control+KeyQ');await page.click('.ag-exit [data-x="out"]');await page.waitForSelector('#login:not(.hidden)');
     await until(()=>db.saves.length>=2&&db.saves.some(s=>/DEMO COUGH SYRUP/.test(textOf(s))),'آخر حتة ماتبعتتش عند الخروج');
     assert.equal(await page.evaluate(()=>window.AgzaRec.on()),false,'بعد الخروج مفيش تسجيل');
