@@ -87,7 +87,7 @@ function fakeBooks(){
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})};
     const login=async(pg,u,p)=>{await pg.goto(base+'agza.html');await pg.waitForSelector('#login:not(.hidden)');
       await pg.fill('#loginUser',u);await pg.fill('#loginPass',p);await pg.click('#loginForm button[type=submit]');await pg.waitForSelector('#app:not(.hidden)')};
-    const open=async pg=>{await pg.evaluate(()=>{const it=window.AgzaApp.MENUS[1].items.find(x=>x.name==='عمليات أخرى').sub[4];
+    const open=async pg=>{await pg.evaluate(()=>{const it=window.AgzaApp.MENUS[1].items.find(x=>x.name==='عمليات أخرى').sub.find(x=>x[3]==='manufacture');
       document.querySelector('.ag-menu[data-menu="1"] .ag-menu-btn').click();
       [...document.querySelectorAll('.ag-menu[data-menu="1"] .ag-item')].find(b=>b.textContent.includes(it[0])).click()})};
     const W='.ag-win[data-kind="manufacture"]',ASK=W+' .sa-pop[aria-label="تأكيد"]';

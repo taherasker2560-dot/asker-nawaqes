@@ -271,6 +271,7 @@ function fakeBooks(){
     await pg3.waitForFunction(()=>!document.querySelector('.sa-rows tr[data-i]')&&!document.querySelector('.sa-pop'));
     const before=db.collects.length;
     await scan(bonNo);await pg3.waitForSelector('.sa-pop[data-name="bon"]');
+    if(shots){const v=pg3.viewportSize();await pg3.screenshot({path:path.join(shots,'agza-bon-1366.png')});await pg3.setViewportSize({width:412,height:860});await pg3.screenshot({path:path.join(shots,'agza-bon-412.png')});await pg3.setViewportSize(v);}
     assert.match(await pg3.textContent('.sa-pop[data-name="bon"]'),/الآن ادخل مبلغ 50\.00 الى الخزينة/);
     await pg3.keyboard.press('Enter');
     await pg3.waitForFunction(()=>/اتسجل: استلام 50\.00/.test(document.querySelector('.sa-msg').textContent));

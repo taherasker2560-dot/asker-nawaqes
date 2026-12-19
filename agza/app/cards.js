@@ -66,7 +66,7 @@
           (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
-            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات')
+            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('repdebt', 'مديونيات المندوب') + b('csales', 'متابعة المبيعات')
             : st.k === 'hdcards' ? b('hdreport', 'تقرير عملاء التوصيل') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
@@ -818,6 +818,20 @@
     L.key = (e) => { if (e.key !== 'Enter') return false; go(); return true; };
     L.q('.cd-upto').focus();
   }
+  // «مديونيات عملاء هذا المندوب» (فارما فلاي): أرصدة عملاء الجملة، لمندوب واحد أو الكل، وبتتطبع
+  function repDebts() {
+    Promise.all([rpc('wholesale_lists'), rpc('rep_debts', {})]).then(([lists, all]) => {
+      if (!mine() || st.layers.length) return;
+      const reps = (lists && lists.reps) || [];
+      const cols = [{ h: 'المندوب', v: (x) => x.rep || 'من غير مندوب' }, { h: 'العميل', v: (x) => x.name }, { h: 'المنطقة', v: (x) => x.area || '' },
+        { h: 'التليفون', v: (x) => x.phone || '', ltr: true }, { h: 'الرصيد', v: (x) => x.balance, money: true }];
+      const L = report({ name: 'repdebt', title: 'مديونيات عملاء المندوب', file: 'مديونيات المندوبين', rows: all || [], cols,
+        top: '<div class="cd-st"><label>المندوب <select class="cd-rep"><option value="">كل المندوبين</option>' +
+          reps.map((e) => '<option value="' + e.id + '">' + esc(e.name) + '</option>').join('') + '</select></label></div>' });
+      L.q('.cd-rep').addEventListener('change', (e) => rpc('rep_debts', e.target.value ? { p_rep: Number(e.target.value) } : {}).then((x) => L.set(x || [])).catch(fail));
+      L.q('.cd-rq').focus();
+    }).catch(fail);
+  }
   // الفواتير اللي لسه لحد التاريخ ده، ورصيد الحساب في اليوم ده (من كشف الحساب)
   function claimUpTo(r, upto) {
     const R = window.AgzaReceipt;
@@ -1087,6 +1101,7 @@
     else if (a === 'options') openOptions();
     else if (a === 'debt') openStatement();
     else if (a === 'stprint') openStatement(true);
+    else if (a === 'repdebt') repDebts();
     else if (a === 'claim') printClaimFor();
     else if (a === 'copts') openCustOptions();
     else if (a === 'debtors') openDebtors();

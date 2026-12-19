@@ -199,6 +199,7 @@ function fakeBooks(){
       ['1 | 9 | DEMO OPEN PRICE | 2 | 0 | 12.50 |  | 25.00','2 | 600 | DEMO SYRUP | 2 | 0 | 50.00 | 07/2028 | 100.00']);
     await page.click('.sa-pop[data-name="doc"] [data-docprint]');
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/استلام بضائع من مخزن تجربة 2/.test(f.contentDocument.body.textContent)&&/DEMO SYRUP/.test(f.contentDocument.body.textContent)&&/125\.00/.test(f.contentDocument.body.textContent)&&/فقط/.test(f.contentDocument.body.textContent)});
+    if(shots){const h=await page.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.documentElement.outerHTML);const pv=await page.context().newPage();await pv.setViewportSize({width:560,height:800});await pv.setContent(h);await pv.screenshot({path:path.join(shots,'agza-exchange-sheet.png')});await pv.close();}
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="doc"]',{state:'detached'});
     if(shots)await page.screenshot({path:path.join(shots,'agza-exchange-moves-1366.png')});
     await page.click('[data-finish]');await page.waitForSelector('.sa-pop[data-name="ask"]');

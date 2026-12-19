@@ -107,7 +107,7 @@ function fakeBooks(){
 
     // ------------------------------------------------ شاشة «ضريبة القيمة المضافة» من «الأصناف ← عمليات أخرى»
     await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
-    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.2"]',b=>b.click());
+    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.3"]',b=>b.click());
     await page.waitForSelector('.vt-list tbody tr[data-k]');
     assert.match(await page.textContent('.ag-win-bar b'),/ضريبة القيمة المضافة/);
     assert.deepEqual(await page.$$eval('.vt-list thead th',h=>h.map(x=>x.textContent)),['اسم نوع الضريبة','النسبة','على المشتريات','على المبيعات','الأصناف','الحالة']);
