@@ -810,16 +810,27 @@
     if (!r) return;
     const R = window.AgzaReceipt;
     if (!R || !R.printClaim) { say('الطباعة محتاجة تحديث البرنامج', true); return; }
+    const L = layer('claim', head('مطالبة العميل: ' + esc(r.name)) + '<div class="cd-st"><div class="cd-dates"><label>للمبيعات الغير مسددة حتى تاريخ<input type="date" class="cd-upto" value="' + isoDay(new Date()) + '"></label></div></div>' +
+      '<div class="it-bottom"><button type="button" class="it-btn" data-go>طباعة <kbd dir="ltr">Enter</kbd></button></div>');
+    const go = () => { const upto = L.q('.cd-upto').value || isoDay(new Date()); close(L); claimUpTo(r, upto); };
+    L.q('[data-x]').addEventListener('click', L.esc);
+    L.q('[data-go]').addEventListener('click', go);
+    L.key = (e) => { if (e.key !== 'Enter') return false; go(); return true; };
+    L.q('.cd-upto').focus();
+  }
+  // الفواتير اللي لسه لحد التاريخ ده، ورصيد الحساب في اليوم ده (من كشف الحساب)
+  function claimUpTo(r, upto) {
+    const R = window.AgzaReceipt;
     say('بحضّر المطالبة…');
     Promise.all([rpc('customer_unsettled', { p_customer: r.id }), rpc('customer_card', { p_id: r.id }), rpc('firm_head'),
-      st.k === 'wholesalecards' ? rpc('wholesale_lists') : null]).then(([u, c, head, lists]) => {
+      st.k === 'wholesalecards' ? rpc('wholesale_lists') : null, rpc('customer_statement', { p_id: r.id, p_to: upto })]).then(([u, c, head, lists, s]) => {
       if (!mine()) return;
       say('');
       const card = c || {}, rep = lists && card.sales_rep_id ? (lists.reps || []).find((e) => e.id === card.sales_rep_id) : null;
       const method = lists && card.pay_method ? (lists.pay_methods || []).find((x) => x.code === card.pay_method) : null;
       R.printClaim({ name: r.name, address: card.address || '', area: card.area || '', rep: rep ? rep.name : '', method: method ? method.name : '',
-        date: today(), balance: (u && u.balance) || 0,
-        rows: ((u && u.rows) || []).map((x) => ({ no: x.no, day: x.day, value: x.rest, kind: x.doc_type === 'sale_return' ? 'مرتجع' : 'مبيعات آجلة', memo: x.sub || '' }))
+        date: day(upto), balance: s && s.rows ? (s.rows.length ? s.rows[s.rows.length - 1].after : s.opening) : (u && u.balance) || 0,
+        rows: ((u && u.rows) || []).filter((x) => String(x.day) <= upto).map((x) => ({ no: x.no, day: x.day, value: x.rest, kind: x.doc_type === 'sale_return' ? 'مرتجع' : 'مبيعات آجلة', memo: x.sub || '' }))
           .filter((x) => Number(x.value) !== 0) }, head);
     }).catch(fail);
   }
@@ -859,7 +870,7 @@
     });
     return Array.from(m.values()).map((g) => {
       const packs = Math.trunc(g.qty / g.parts);
-      return { code: g.code, name: g.name, packs, units: Math.round((g.qty - packs * g.parts) * 1000) / 1000, total: Math.round(g.total * 100) / 100 };
+      return { code: g.code, name: g.name, parts: g.parts, price: g.qty ? Math.round(g.total / g.qty * g.parts * 100) / 100 : 0, packs, units: Math.round((g.qty - packs * g.parts) * 1000) / 1000, total: Math.round(g.total * 100) / 100 };
     }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }
   function openCustOptions() {
@@ -947,7 +958,23 @@
           file: 'مجمع بالأصناف ' + c.code, rows: groupByItem(lines),
           cols: [{ h: 'كود الصنف', v: (x) => x.code, ltr: true }, { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols, [{ h: 'الاجمالى', v: (x) => x.total, money: true }]) });
       }
-      if (k !== 'group') L.print();
+      if (k === 'group') return;
+      const R = window.AgzaReceipt;
+      if (!R || !R.printStatement) { L.print(); return; }
+      // الورقة المطبوعة بشكل قوالب فارما فلاي: المجمع = «كشف حساب»، والحركة = «كشف لحركة المبيعات الغير مسددة و المدفوعات»
+      Promise.all([rpc('customer_unsettled', { p_customer: c.id }), rpc('firm_head')]).then(([u, head]) => {
+        if (!mine()) return;
+        const docs = (u && u.rows) || [], qty = (x) => (x.parts > 1 && x.units ? (x.packs ? x.packs + ' و' : '') + x.units + ' من ' + x.parts : String(x.packs != null ? x.packs : ''));
+        if (k === 'lines') {
+          const kindOf = (d) => (d.doc_type === 'sale_return' ? 'مرتجعات' : 'مبيعات');
+          R.printMoves({ name: c.name, date: today(), balance: (u && u.balance) || 0,
+            ops: docs.map((d) => ({ day: d.day, label: (d.doc_type === 'sale_return' ? 'مرتجع رقم ' : 'فاتورة بيع رقم ') + d.no + (d.sub ? ' · ' + d.sub : ''), value: d.net, paid: d.paid, rest: d.rest,
+              items: lines.filter((x) => x.no === d.no && x.kind === kindOf(d)).map((x) => ({ name: x.name, qty: qty(x), price: x.price, total: x.total })) })) }, head);
+        } else {
+          R.printStatement({ name: c.name, date: today(), balance: (u && u.balance) || 0, discount: docs.reduce((s, d) => s + Number(d.discount || 0), 0),
+            items: groupByItem(lines).map((x) => ({ name: x.name, qty: qty(x), price: x.price, total: x.total })) }, head);
+        }
+      }).catch(fail);
     }).catch(fail);
   }
   // «تقرير الارباح للمبيعات»: مبيعات العميل في فترة (افتراضي من أول الشهر) بقانون التكلفة (آخر فاتورة شرا). للمالك والمدير

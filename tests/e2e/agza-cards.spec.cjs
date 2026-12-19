@@ -279,11 +279,15 @@ function fakeBooks(){
     assert.equal(await page.textContent(inLayer('statement','.cd-st b')),'120.00');
     await page.keyboard.press('Escape');await noLayer('statement');
     // «مطالبة العميل» (فارما فلاي CustomerMotalba): الفواتير اللي لسه وإجمالي المطالبة بالحروف
-    await page.click('[data-act="claim"]');
+    await page.click('[data-act="claim"]');await layer('claim');
+    await page.fill('.cd-layer[data-layer="claim"] .cd-upto','2031-01-01');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),b=f&&f.contentDocument&&f.contentDocument.body;return b&&/مطالبة المبيعات الغير مسددة/.test(b.innerText)});
     const claim=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
-    assert.match(claim,/S-1 01\/01\/2031 120\.00 مبيعات آجلة SR-1 02\/01\/2031 -20\.00 مرتجع/);
-    assert.match(claim,/اجمالى المبيعات 100\.00 رصيد بالحساب 0\.00 اجمالى المطالبة 100\.00 فقط مائة جنيه لا غير/);
+    // اللي بعد التاريخ ده مش في المطالبة، والرصيد رصيد اليوم ده من كشف الحساب
+    assert.match(claim,/حتى تاريخ 01\/01\/2031/);assert.match(claim,/S-1 01\/01\/2031 120\.00 مبيعات آجلة/);assert.doesNotMatch(claim,/SR-1/);
+    assert.match(claim,/اجمالى المبيعات 120\.00 رصيد بالحساب 0\.00 اجمالى المطالبة 120\.00/);
+    assert.equal(db.statements.at(-1).p_to,'2031-01-01');
+    await page.evaluate(()=>document.querySelector('iframe.ag-receipt').remove());
     // «خيارات عميل آجل» زي فارما فلاي: الأزرار بكلامهم، والمديونية على الجنب
     await page.click('[data-act="copts"]');await layer('copts');
     assert.deepEqual(await page.$$eval('.cd-layer[data-layer="copts"] .cd-optbtns .it-btn',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim())),
@@ -301,7 +305,11 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await noLayer('cgroup');
     // «طباعة الحركة بالأصناف»: كل سطر، وبتطبع على طول
     await page.click('[data-copt="lines"]');await layer('clines');
-    await page.waitForFunction(()=>window.__printed===1);
+    // المطبوع بشكل «كشف لحركة المبيعات الغير مسددة و المدفوعات»: كل عملية وتحتها أصنافها
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),b=f&&f.contentDocument&&f.contentDocument.body;return b&&/كشف لحركة المبيعات الغير مسددة و المدفوعات/.test(b.innerText)});
+    const moves=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    assert.match(moves,/رصيد ومدفوعات قبل العمليات دي 0\.00|01\/01\/2031 فاتورة بيع رقم S-1/);assert.match(moves,/مرتجع رقم SR-1/);assert.match(moves,/الرصيد 100\.00/);
+    await page.evaluate(()=>document.querySelector('iframe.ag-receipt').remove());
     assert.equal((await rowsText('clines')).length,3);
     await page.keyboard.press('Escape');await noLayer('clines');
     // «تقرير الارباح للمبيعات»: فترة من أول الشهر، والتكلفة والربح

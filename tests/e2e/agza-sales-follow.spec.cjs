@@ -62,6 +62,12 @@ function fakeBooks(){
       if(auth!=='Bearer tok-owner')return json(403,{message:'مش مسموح: دورك (cashier) مايقدرش يعمل كده'});
       db.follows.push(body.p);return json(200,follow(body.p));
     }
+    if(p==='/rpc/sales_follow_items'){
+      db.itemCalls=(db.itemCalls||[]).concat([body.p]);
+      return json(200,{from:'2026-12-06',to:'2026-12-06',n:2,rows:[
+        {kind:'sale',no:'S-2026-000001',day:'2026-12-06',time:'09:00',name:'DEMOGEL 50G',price:10,packs:2,units:0,parts:1,offer:25,after:7.5,doc_pct:0,value:15,total:15},
+        {kind:'return',no:'SR-2026-000001',day:'2026-12-06',time:'11:00',name:'DEMOFLU 20 TAB',price:20,packs:0,units:-1,parts:2,offer:0,after:20,doc_pct:0,value:-10,total:-10}]});
+    }
     if(p==='/rpc/sale_follow_detail'){
       const d=docs.find(x=>x.kind===body.p_kind&&x.id===body.p_id);if(!d)return json(200,null);
       return json(200,{kind:d.kind,id:d.id,no:d.no,legacy_no:d.legacy_no,at:d.at,day:d.day,customer_id:d.customer_id,customer:cname(d.customer_id),by:d.by,
@@ -160,6 +166,11 @@ function fakeBooks(){
     assert.match(pr[1],/S-2026-000001.*S-2026-000002.*SR-2026-000001/,'القايمة من الأقدم');
     assert.equal(await page.$('.sf-sheet'),null,'ورقة التقرير اتشالت بعد الطباعة');
     assert.equal(await page.$$eval('[id="sfRows"]',t=>t.length),1);
+    // «بالأصناف»: سطر لكل صنف بنفس فلاتر البحث اللي على الشاشة
+    await page.click('[data-act="pitems"]');await page.waitForFunction(()=>window.__pr.length===1);
+    pr=await page.evaluate(()=>window.__pr.pop());
+    assert.match(pr[1],/تقرير مبيعات فترة بالأصناف من 2026-12-06 الى 2026-12-06/);assert.match(pr[1],/S-2026-000001\s*06\/12\/2026\s*09:00\s*DEMOGEL 50G\s*10\.00\s*2\s*25%\s*7\.50/);
+    assert.deepEqual(db.itemCalls.at(-1),db.follows.at(-1),'نفس فلتر المتابعة');
     await page.click('[data-act="prc"]');
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&f.contentDocument&&f.contentDocument.body&&/Ticket ID: S-2026-000001/.test(f.contentDocument.body.innerText.replace(/\s+/g," "))});
     const rc=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
