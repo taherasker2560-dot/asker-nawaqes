@@ -39,6 +39,7 @@ function fakeBooks(){
       return json(200,db.customers.map(c=>({id:c.id,legacy_id:c.legacy_id,name:c.name,phone:c.phone,other_phones:c.other_phones,active:c.active,city:c.city,area:c.area,pricing_type:c.pricing_type})));
     }
     if(p==='/rpc/wholesale_lists')return json(200,db.lists);
+    if(p==='/rpc/rep_debts')return json(200,[{id:1,name:'عميل جملة أول',rep:'مندوب أول',area:'منطقة أ',phone:null,balance:120},{id:2,name:'عميل جملة تاني',rep:'مندوب أول',area:null,phone:null,balance:30.5}].filter(()=>!body.p_rep||body.p_rep===db.lists.reps[0].id));
     if(p==='/rpc/customer_card'){const c=cust(body.p_id);return json(200,Object.assign({},c,{code:c.legacy_id||String(c.id),phones:[c.phone].concat(c.other_phones).filter(Boolean).map(x=>'0'+x.slice(2)),
       is_wholesale:true,is_credit:false,balance:0}))}
     if(p==='/rpc/customer_money')return json(200,{unsettled:0,account:0,balance:0});
@@ -83,7 +84,12 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت عملاء الجملة');
     await namesAre(page,['عميل جملة أول','عميل جملة تاني']);
     assert.equal(await page.textContent('#cdRows tr:first-child .cd-where'),'سعر الجملة · منطقة أولى · مدينة أولى');
-    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','claim','copts','csales','exit']);
+    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','claim','copts','repdebt','csales','exit']);
+    await page.click('.cd-side [data-act="repdebt"]');await page.waitForSelector('[data-layer="repdebt"] .cd-rtable tbody tr td[dir="ltr"]');
+    assert.equal(await page.$$eval('[data-layer="repdebt"] .cd-rtable tbody tr',r=>r.length),2);
+    if(shots){const v=page.viewportSize();await page.screenshot({path:path.join(shots,'agza-repdebt-1366.png')});await page.setViewportSize({width:412,height:860});await page.screenshot({path:path.join(shots,'agza-repdebt-412.png')});await page.setViewportSize(v);}
+    await page.click('[data-layer="repdebt"] [data-r="total"]');assert.match(await page.textContent('[data-layer="repdebt"] .cd-rtotal'),/150\.50/);
+    await page.click('[data-layer="repdebt"] .it-bottom [data-x]');await page.waitForSelector('[data-layer="repdebt"]',{state:'detached'});
     // Enter = «خيارات العميل» زي الآجل والموردين (طلبه 2026-12-15: «عممه على كل الحسابات، الموردين والجملة»)، مش التعديل
     await page.keyboard.press('Enter');await page.waitForSelector('.cd-layer[data-layer="copts"]');
     assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .it-cardbar b'),'خيارات عميل جملة');

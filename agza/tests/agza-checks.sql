@@ -5368,6 +5368,8 @@ select tst.eq((select string_agg(concat_ws(':', n, item_id, packs, units, public
 select tst.eq((select count(*)::text from ph.sale_lines where sale_id = current_setting('tst.ws1id')::bigint and (offer_pct is not null or hand_disc)), '0', 'مفيش عرض ولا خصم بالإيد');
 select tst.eq((select balance::text from ph.party_balances where party_type = 'customer' and party_id = current_setting('tst.wc')::bigint), '286.50', 'رصيد العميل');
 set role authenticated;
+select tst.eq((select concat_ws(':', count(*), max(x ->> 'balance')) from jsonb_array_elements(ph.rep_debts()) x where x ->> 'name' = 'عميل جملة 138'), '1:286.50', 'مديونيات المندوب: العميل برصيده');
+select tst.eq((select count(*)::int from jsonb_array_elements(ph.rep_debts(999999)) x), 0, 'ومندوب تاني مالوش عملاء');
 select tst.eq((select concat_ws(' / ', g ->> 'code', g ->> 'customer', g ->> 'rep', g ->> 'pay_name', jsonb_array_length(g -> 'lines'), g #>> '{lines,1,public_value}', g ->> 'total')
                from (select ph.wholesale_get(current_setting('tst.ws1id')::bigint) g) q),
               '1 / عميل جملة 138 / مندوب جملة 138 / آجل / 2 / 75.00 / 286.50', 'الفاتورة للطباعة');
