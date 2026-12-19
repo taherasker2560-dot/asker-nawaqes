@@ -15,7 +15,8 @@
   // [الاسم، الاختصار، المرحلة] أو {sub: [...]} للقايمة الفرعية، أو '-' فاصل. المرحلة 0 = شغال دلوقتي (act).
   var MENUS = [
     { name: 'ملفات', items: [
-      ['اعدادات فلاى', '', 5, 'settings'], ['برنامج المستخدمين', '', 5, 'users'],
+      // «تسجيلات الشاشة» بتاعتنا (مش في فارما فلاي)، للمالك بس
+      ['اعدادات فلاى', '', 5, 'settings'], ['برنامج المستخدمين', '', 5, 'users'], ['تسجيلات الشاشة', '', 5, 'screenrec'],
       { name: 'الموظفين', sub: [['كروت الموظفين', '', 5, 'employees'], ['أنواع الوظائف', '', 5, 'jobtypes'], ['كروت مندوبين توصيل الطلبات', '', 5, 'delivery']] },
       ['تصميم لواصق', '', 5, 'labeldesign'], ['تصميم شيكات', '', 5, 'chequedesign'], ['عمل نسخة احتياطية', 'Shift+F9', 5, 'backup'], '-',
       ['تغيير كلمة السر', '', 0, 'passwd'], ['الدخول كمستخدم آخر', '', 0, 'switch'], ['الخروج', 'Ctrl+Q', 0, 'logout']] },
@@ -118,6 +119,7 @@
     setTimeout(function () { ($('loginUser').value ? $('loginPass') : $('loginUser')).focus(); }, 0);
   }
   function logout(msg) {
+    if (window.AgzaRec) window.AgzaRec.stop();   // «تسجيلات الشاشة»: آخر حتة بتتبعت بمفتاح اللي خارج
     // «تقرير الدخول والخروج»: وقت الخروج على سطر الدخول ده (لو الدخول لسه شغال)
     if (session && session.token && session.log_id) {
       fetch(API + '/rpc/log_out', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token },
@@ -166,6 +168,7 @@
   // الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)، فده شكل بس
   var ALWAYS = ['passwd', 'switch', 'logout', 'about', 'update', 'keys'];
   function allowed(it) {
+    if (it[3] === 'screenrec') return !!session && session.role === 'owner';
     var m = session && session.role !== 'owner' && session.menus;
     if (!m) return true;
     return !!it[3] && (ALWAYS.indexOf(it[3]) >= 0 || m.indexOf(it[3]) >= 0 ||
@@ -1121,6 +1124,7 @@
     $('welcomeHi').textContent = 'أهلًا ' + (session.name || '');
     if (!session.at) { session.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ } }   // دخول من قبل الساعة دي
     buildMenus();
+    if (window.AgzaRec) window.AgzaRec.start(function () { return session && session.token; });
     // القوايم والدور زي ما هما في الدفتر دلوقتي (يمكن المشرف غيّرهم من «برنامج المستخدمين» من آخر دخول)
     call('/rpc/my_access', { method: 'POST', body: {} }).then(function (a) {
       if (!a || !session) return;

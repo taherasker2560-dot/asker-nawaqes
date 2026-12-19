@@ -18,7 +18,8 @@ try {
       New-Item -ItemType Directory -Force -Path $d | Out-Null
       $f = Join-Path $d $name
       if (-not $first) {
-        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d asker -Fc -Z 6 -f " + (Q $f))
+        # «تسجيلات الشاشة» مش في النسخة (تقيلة ومدتها قصيرة): الجدول بيتنقل فاضي
+        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d asker -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
         if ($r.Code -ne 0) { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue; throw ('pg_dump: ' + $r.Err.Trim()) }
         $first = $f
       } else {

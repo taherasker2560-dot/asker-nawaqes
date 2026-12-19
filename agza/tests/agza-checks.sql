@@ -6202,3 +6202,40 @@ select tst.eq((select count(*) from ph.items where id in (18222, 18223) and reor
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.dead_items_check(jsonb)', 'execute'), has_function_privilege('anon', 'ph.dead_items_remove(jsonb)', 'execute'))),
   'f / f', 'من غير دخول مفيش');
 rollback;
+
+-- ===== «تسجيلات الشاشة» (202612191900): أي موظف بيتسجّل، والمالك بس بيشوف، والقديم بيتمسح لوحده =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.screenrec_state()::text, '{"on": true, "days": 30}', 'من غير إعداد: التسجيل شغال و30 يوم، ومن غير المساحة لغير المالك');
+select tst.eq(ph.screenrec_save(jsonb_build_object('tab', 'testtab001', 'seq', 1, 'from', floor(extract(epoch from now()) * 1000) - 5000,
+  'to', floor(extract(epoch from now()) * 1000), 'frames', 3, 'z', false, 'data', 'eyJmIjpbXX0=')) ->> 'on', 'true', 'الكاشير: تسجيله بيتحفظ');
+select tst.fails($$select ph.screenrec_list('{}')$$, 'مش مسموح', 'الكاشير مايشوفش القايمة');
+select tst.fails($$select ph.screenrec_get('testtab001', 1)$$, 'مش مسموح', 'ولا يشغّل تسجيل');
+select tst.fails($$select ph.screenrec_set('{"on": false}')$$, 'مش مسموح', 'ولا يقفل التسجيل');
+select tst.fails($$select count(*) from ph.screen_recs$$, 'permission denied', 'الجدول نفسه مقفول');
+select tst.fails($$select ph.screenrec_purge()$$, 'permission denied', 'والمسح الداخلي مقفول');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(concat_ws(':', x ->> 'tab', x ->> 'seq', x ->> 'user', x ->> 'frames'), ' ') from jsonb_array_elements(ph.screenrec_list('{}') -> 'parts') x),
+  'testtab001:1:00000000-0000-0000-0000-0000000000c1:3', 'المالك: جلسة الكاشير في يوم النهارده');
+select tst.eq(ph.screenrec_list('{}') -> 'users' -> 0 ->> 'name', 'كاشير', 'باسمه');
+select tst.eq(jsonb_array_length(ph.screenrec_list(jsonb_build_object('user', '00000000-0000-0000-0000-0000000000a1')) -> 'parts'), 0, 'فلتر المستخدم');
+select tst.eq(ph.screenrec_get('testtab001', 1) ->> 'data', 'eyJmIjpbXX0=', 'المالك بيقرا المحتوى زي ما اتبعت');
+select tst.eq(ph.screenrec_state() ? 'mb', true, 'المساحة للمالك');
+reset role;
+insert into ph.screen_recs (tab, seq, user_id, from_at, to_at, frames, z, data)
+values ('oldtab0001', 1, '00000000-0000-0000-0000-0000000000c1', now() - interval '40 days', now() - interval '40 days', 1, false, 'x');
+set role authenticated;
+select ph.screenrec_set('{"on": true, "days": 30}');
+reset role;
+select tst.eq((select string_agg(tab, ' ') from ph.screen_recs), 'testtab001', 'الأقدم من مدة الحفظ اتمسح، والجديد فضل');
+set role authenticated;
+select tst.fails($$select ph.screenrec_set('{"days": 0}')$$, 'مدة الحفظ', 'مدة الحفظ من 1 لـ 365');
+select tst.eq(ph.screenrec_set('{"on": false}') ->> 'on', 'false', 'المالك قفل التسجيل');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.screenrec_save('{"tab": "testtab001", "seq": 2, "from": 0, "to": 0, "frames": 1, "z": false, "data": "eA=="}') ->> 'on', 'false', 'وهو مقفول: مفيش حفظ');
+reset role;
+select tst.eq((select count(*) from ph.screen_recs), 1::bigint, 'ولا سطر زاد');
+select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.screenrec_save(jsonb)', 'execute'), has_function_privilege('anon', 'ph.screenrec_get(text, integer)', 'execute'))),
+  'f / f', 'من غير دخول مفيش');
+rollback;
