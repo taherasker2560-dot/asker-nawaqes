@@ -227,7 +227,7 @@
     short: 'purchases', read: 'purchases', translate: 'purchases', bags: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', stock: 'purchases', count: 'purchases', expiry: 'purchases', photos: 'purchases',
     customers: 'accounts', vendors: 'accounts', cash: 'accounts', pay: 'accounts', ops: 'accounts', wait: 'purchases', storeorders: 'sales', tempsale: 'sales', care: 'care',
     // «📊 التقارير» (ar/reports.js, owner 2026-11-26): its page and the reports that are screens of their own; no button of the bar is lit on them
-    reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports', before: 'reports',
+    reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports', before: 'reports', usage: 'reports',
     subsreview: 'reports', // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): its own page, opened from the note under the search; «‹ رجوع» goes home (no button of the bar is lit, so «الرئيسية» keeps its own tab)
   };
   const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', wait: 'orders', photos: 'orders', stock: 'stock', count: 'stock', expiry: 'stock' };
@@ -321,6 +321,9 @@
     // «🕰️ قبل السيستم» (ar/before.js, owner 2026-12-03): the 12 months before the system, the baseline to compare with; owner only
     $('beforePanel')?.classList.toggle('hidden', tab !== 'before');
     if (tab === 'before') window.AskerBefore?.open();
+    // «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19): what the pharmacy's daily work with Claude used, month beside month; owner only
+    $('usagePanel')?.classList.toggle('hidden', tab !== 'usage');
+    if (tab === 'usage') window.AskerUsage?.open();
     // «🔒 تقفيل اليوم» (ar/close.js, owner 2026-11-26): the drawer's closes shift by shift; owner only
     $('closePanel')?.classList.toggle('hidden', tab !== 'dayclose');
     if (tab === 'dayclose') window.AskerClose?.open();
