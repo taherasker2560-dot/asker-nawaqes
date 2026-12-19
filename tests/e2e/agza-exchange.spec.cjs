@@ -63,6 +63,7 @@ function fakeBooks(){
       Object.assign(o,{settled:true,settled_at:'2031-01-05T12:00:00+02:00',out_discount:q.out_discount,in_discount:q.in_discount,account_id:q.account_id,account:q.account_id===2?'خزنة تجربة':null,
         difference:Math.round(((s('out')-q.out_discount)-(s('in')-q.in_discount))*100)/100});
       return json(200,{id:o.id,difference:o.difference,account_id:q.account_id,money:!!q.account_id&&o.difference!==0})}
+    if(p==='/rpc/firm_head')return json(200,{name:'صيدلية تجربة',address:'شارع تجربة'});
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -196,6 +197,8 @@ function fakeBooks(){
     assert.equal(await page.textContent('.sa-pop[data-name="doc"] .sa-popbar b'),'استلام بضائع من مخزن تجربة 2');
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="doc"] tbody tr',r=>r.map(x=>[...x.cells].map(c=>c.textContent).join(' | '))),
       ['1 | 9 | DEMO OPEN PRICE | 2 | 0 | 12.50 |  | 25.00','2 | 600 | DEMO SYRUP | 2 | 0 | 50.00 | 07/2028 | 100.00']);
+    await page.click('.sa-pop[data-name="doc"] [data-docprint]');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/استلام بضائع من مخزن تجربة 2/.test(f.contentDocument.body.textContent)&&/DEMO SYRUP/.test(f.contentDocument.body.textContent)&&/125\.00/.test(f.contentDocument.body.textContent)&&/فقط/.test(f.contentDocument.body.textContent)});
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="doc"]',{state:'detached'});
     if(shots)await page.screenshot({path:path.join(shots,'agza-exchange-moves-1366.png')});
     await page.click('[data-finish]');await page.waitForSelector('.sa-pop[data-name="ask"]');

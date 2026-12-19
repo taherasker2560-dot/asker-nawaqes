@@ -192,8 +192,9 @@
         '<div class="sa-list xc-doclines"><table><thead><tr><th>م</th><th>كود الصنف</th><th>اسم الصنف</th><th>كمية</th><th>أجزاء</th><th>سعر البيع</th><th>الصلاحية</th><th>الاجمالى</th></tr></thead><tbody>' +
         (d.lines || []).map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.item_id) + '</td><td dir="ltr">' + M.pic(l.item_id) + esc(l.name_en) + '</td><td dir="ltr">' + esc(Number(l.packs)) +
           '</td><td dir="ltr">' + esc(Number(l.units)) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' + esc(month(l.expiry)) + '</td><td dir="ltr">' + n2(cents(l.line_total)) + '</td></tr>').join('') +
-        '</tbody></table></div><p class="xc-big">الاجمالى <b dir="ltr">' + n2(cents(d.total)) + '</b></p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-      p.key = (e) => (e.key === 'Enter' ? (p.esc(), true) : false);
+        '</tbody></table></div><p class="xc-big">الاجمالى <b dir="ltr">' + n2(cents(d.total)) + '</b></p><div class="sa-acts"><button type="button" class="it-btn" data-docprint>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
+      p.q('[data-docprint]').onclick = () => rpc('firm_head').then((head) => { if (window.AgzaReceipt) window.AgzaReceipt.printExchange(d, head); }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
+      p.key = (e) => (e.key === 'Enter' && !(e.target.closest && e.target.closest('button')) ? (p.esc(), true) : false);
     }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
   }
 
