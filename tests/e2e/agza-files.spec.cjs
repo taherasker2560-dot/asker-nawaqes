@@ -124,6 +124,10 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    // البرنامج الصغير على الجهاز (127.0.0.1:8092) حقيقي لو الاختبار بيتشغل على جهاز عليه أجزا: أي صفحة من غير route خاص بيها (زي الشباك
+    // التاني تحت) كانت بتبعتله «شفافية 20%» فيشف شباك أجزا الحقيقي. دلوقتي مفيش طلب من الاختبار بيوصله
+    const strays=[];
+    await ctx.route('http://127.0.0.1:8092/**',r=>{strays.push(r.request().postData());r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'})});
     const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
     const login=async(u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
@@ -500,6 +504,7 @@ function fakeBooks(){
     await page.waitForSelector('#agOne');assert.match(await page.textContent('#agOne'),/أجزا اتفتح في شباك تاني على الجهاز ده، والشغل بقى هناك/);
     await page.keyboard.press('Shift+F9');await page.waitForTimeout(300);
     assert.equal(await page.$('.fl-backup'),null,'Shift+F9 ماوصلش للشاشة الواقفة');
+    assert.ok(strays.includes('{"opacity":0.8}'),'الشباك التاني بعت الشفافية (اتمسك هنا بدل ما يوصل للجهاز)');
     await page.click('[data-one="here"]');await page.waitForSelector('#agOne',{state:'detached'});await pg2.waitForSelector('#agOne');
     assert.match(await pg2.textContent('#agOne'),/والشغل بقى هناك/);await pg2.close();
     // النصايح ترجع: سطر «نصيحة» تحت المفاتيح، ودوسة = اللي بعدها

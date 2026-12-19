@@ -156,7 +156,7 @@ function Start-Drawer {
   $f = Join-Path $PSScriptRoot 'drawer.ps1'
   if (-not (Test-Path $f)) { return }
   Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
-    '-ExecutionPolicy', 'Bypass', '-File', ('"' + $f + '"'), '-Port', "$DrawerPort") | Out-Null
+    '-ExecutionPolicy', 'Bypass', '-File', ('"' + $f + '"'), '-Port', "$DrawerPort", '-WebPort', "$WebPort") | Out-Null
   Log "برنامج درج النقدية قام على $DrawerPort"
 }
 

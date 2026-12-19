@@ -10,7 +10,7 @@
 # POST /drawer/window {opacity: 0.6 … 1} → {ok, windows}   «شفافية النوافذ» (اعدادات فلاى ← خيارات التشغيل، فارما فلاي txtTransparency):
 #      صفحة المتصفح ماتقدرش تخلي شباكها شفاف، فهنا بيتعمل لشباك أجزا (Chrome --app، عنوانه «أجزا») على الجهاز ده بس
 # watch-books.ps1 بيقومه لو مش شغال (كل دقيقتين)، وهو بيقفل نفسه لو ملفه اتغيّر (بعد «تحديث البرنامج») عشان يقوم بالجديد.
-param([int]$Port = 8092, [string]$TestFile = '', [string]$WinClass = 'Chrome_WidgetWin_1')
+param([int]$Port = 8092, [string]$TestFile = '', [string]$WinClass = 'Chrome_WidgetWin_1', [int]$WebPort = 8090)
 # TestFile: بدل المنفذ، الإشارة بتتكتب في ملف (للتجربة من غير درج). WinClass: نوع شباك أجزا (التجربة بتدّي شباك تجربة بنفس العنوان)
 $AgzaTitle = 'أجزا'
 $ErrorActionPreference = 'Stop'
@@ -137,7 +137,8 @@ function Invoke-Request($client) {
   $hdr = @{}; foreach ($l in $lines[1..($lines.Count - 1)]) { $i = $l.IndexOf(':'); if ($i -gt 0) { $hdr[$l.Substring(0, $i).Trim().ToLower()] = $l.Substring($i + 1).Trim() } }
   $origin = [string]$hdr['origin']
   # صفحة أجزا بس (نفس الجهاز): أي موقع تاني مفتوح في المتصفح مايقدرش يفتح الدرج
-  $okOrigin = (-not $origin) -or ($origin -match '^http://(127\.0\.0\.1|localhost)(:\d+)?$')
+  # صفحة أجزا بس (على بورتها): صفحة على بورت تاني (تجربة أو اختبار) كانت تقدر تشف شباك أجزا أو تفتح الدرج
+  $okOrigin = (-not $origin) -or ($origin -match ('^http://(127\.0\.0\.1|localhost):' + $WebPort + '$'))
   if (-not $okOrigin) { Send-Json $s 403 @{ ok = $false; error = 'مش مسموح' } ''; return }
   $len = 0; if ($hdr['content-length']) { $len = [int]$hdr['content-length'] }
   $bodyStart = $headEnd + 4
