@@ -102,7 +102,7 @@ function fakeBooks(){
 
     // البند بيفتح شباكه باسمه، والاختصار نفس فارما فلاي. «ضريبة القيمة المضافة» كانت آخر بند «لسه» (اتبنت 12-11، vat.js)
     await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
-    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.2"]',b=>b.click());   // «عمليات أخرى ← ضريبة القيمة المضافة»
+    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.3"]',b=>b.click());   // «عمليات أخرى ← ضريبة القيمة المضافة»
     assert.match(await page.textContent('.ag-win-bar b'),/ضريبة القيمة المضافة/);
     await page.waitForSelector('.vt-list tbody tr[data-k]');
     assert.deepEqual(await page.$$eval('.vt-list tbody tr[data-k] td',t=>t.map(x=>x.textContent.trim())),['ضريبة تجربة','14%','✓','—','3','شغالة']);

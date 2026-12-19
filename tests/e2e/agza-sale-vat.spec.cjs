@@ -147,7 +147,7 @@ function fakeBooks(){
 
     // «تقرير ضريبة القيمة المضافة» من «الأصناف ← عمليات أخرى»: أعمدة فارما فلاي، والمرتجع بالسالب، والاجمالى = الفرق اللي عليك
     await page.click('.ag-menu[data-menu="1"] .ag-menu-btn');
-    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.3"]',b=>b.click());
+    await page.$eval('.ag-menu[data-menu="1"] .ag-item[data-path="1.7.4"]',b=>b.click());
     assert.match(await page.textContent('.ag-win-bar b'),/تقرير ضريبة القيمة المضافة/);
     assert.equal(await page.isChecked('#rpVatAll'),false,'من الأول: اللي عليه ضريبة بس');
     await page.click('[data-act="show"]');
