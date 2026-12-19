@@ -63,10 +63,11 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
-            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات') : '') +
+            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات')
+            : st.k === 'hdcards' ? b('hdreport', 'تقرير عملاء التوصيل') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
       '<div class="cd-tabs" role="tablist"><button type="button" role="tab" data-tab="on" class="on">العمليات الحالية</button>' +
@@ -337,7 +338,16 @@
       box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; };
       box.querySelector('[data-no]').focus();
     };
-    let saving = false;
+    let saving = false, hdOk = false;
+    // كارت التوصيل ناقص عنوانه: سؤال قبل الحفظ (فارما فلاي «لم تدخل اسم الشارع»…)
+    const askCard = (text, yes) => {
+      let box = L.q('.cd-cask');
+      if (!box) { box = document.createElement('div'); box.className = 'cd-cask'; L.q('.cd-card').appendChild(box); }
+      box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>';
+      box.querySelector('[data-yes]').onclick = () => { box.innerHTML = ''; yes(); };
+      box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; L.q('[data-f="name"]').focus(); };
+      box.querySelector('[data-yes]').focus();
+    };
     const save = () => {
       if (saving || !ok) return;
       if (pin.value.trim() && !addPhone()) return;     // رقم مكتوب ولسه ماتضافش: يدخل مع الحفظ
@@ -385,6 +395,10 @@
         const disc = numOf(f.discount_pct);
         if (!(disc >= 0)) { tell('الخصم أرقام بس', true); L.q('[data-f="discount_pct"]').focus(); return; }
         if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); L.q('[data-f="discount_pct"]').focus(); return; }
+        // فارما فلاي: «يجب ادخال رقم تليفون لهذا الحساب»، وأجزاء العنوان الناقصة بيتسأل عنها (لو مفيش «العنوان» المكتوب)
+        if (!f.phones.length) { tell('يجب ادخال رقم تليفون لهذا الحساب', true); pin.focus(); return; }
+        const miss = [['building', 'رقم المبنى'], ['street', 'اسم الشارع'], ['area', 'اسم الحى (المنطقة)'], ['floor', 'رقم الطابق'], ['flat', 'رقم الشقة']].filter((x) => !f[x[0]]);
+        if (!hdOk && !f.address && miss.length) { askCard('لم تدخل ' + miss.map((x) => x[1]).join(' و') + '، هل تود الحفظ؟', () => { hdOk = true; save(); }); return; }
         // حد الأجل وشروط التعاقد مش في كارت التوصيل: الدفتر بيسيبهم زي ما هما
         p = { id, delivery: true, name: f.name, phones: f.phones, title: f.title, building: f.building, street: f.street, area: f.area,
           floor: f.floor, flat: f.flat, address: f.address, cash_ok: !!f.cash_ok };
@@ -790,6 +804,25 @@
 
   // ------------------------------------------------------------------ العميل: «المديونية» و«تقرير كل المدينين»
   const TYPES = { opening: 'رصيد أول', sale: 'فاتورة بيع', sale_return: 'مرتجع', payment: 'تحصيل', adjust: 'تعديل' };
+  // «مطالبة المبيعات الغير مسددة» (فارما فلاي CustomerMotalba): الفواتير اللي لسه، ورصيد الحساب، وإجمالي المطالبة بالحروف
+  function printClaimFor() {
+    const r = need();
+    if (!r) return;
+    const R = window.AgzaReceipt;
+    if (!R || !R.printClaim) { say('الطباعة محتاجة تحديث البرنامج', true); return; }
+    say('بحضّر المطالبة…');
+    Promise.all([rpc('customer_unsettled', { p_customer: r.id }), rpc('customer_card', { p_id: r.id }), rpc('firm_head'),
+      st.k === 'wholesalecards' ? rpc('wholesale_lists') : null]).then(([u, c, head, lists]) => {
+      if (!mine()) return;
+      say('');
+      const card = c || {}, rep = lists && card.sales_rep_id ? (lists.reps || []).find((e) => e.id === card.sales_rep_id) : null;
+      const method = lists && card.pay_method ? (lists.pay_methods || []).find((x) => x.code === card.pay_method) : null;
+      R.printClaim({ name: r.name, address: card.address || '', area: card.area || '', rep: rep ? rep.name : '', method: method ? method.name : '',
+        date: today(), balance: (u && u.balance) || 0,
+        rows: ((u && u.rows) || []).map((x) => ({ no: x.no, day: x.day, value: x.rest, kind: x.doc_type === 'sale_return' ? 'مرتجع' : 'مبيعات آجلة', memo: x.sub || '' }))
+          .filter((x) => Number(x.value) !== 0) }, head);
+    }).catch(fail);
+  }
   // printNow: «طباعة كشف حساب» من القايمة = كشف الفترة بيتفتح ويطبع على طول (زي فارما فلاي، زرار واحد)
   function openStatement(printNow, stack) {
     const r = need();
@@ -995,6 +1028,21 @@
       L.q('.cd-rq').focus();
     }).catch(fail);
   }
+  // «تقرير عملاء توصيل الطلبات» (فارما فلاي): الاسم والشارع والمنطقة ومجموع المبيعات والعنوان والتليفونات
+  function openHdReport() {
+    say('بحمّل التقرير…');
+    rpc('hd_customers_report', {}).then((r) => {
+      if (!mine() || st.layers.length) return;
+      say('');
+      const L = report({ name: 'hdrep', title: 'تقرير عملاء توصيل الطلبات', file: 'عملاء التوصيل ' + today().split('/').reverse().join('-'),
+        rows: (r || []).map((x) => Object.assign({}, x, { total: Number(x.total) || 0, n: Number(x.sales_n) || 0 })),
+        cols: [{ h: 'اسم العميل', v: (x) => x.name + (x.active === false ? ' (محذوف)' : '') }, { h: 'الشارع', v: (x) => x.street || '' }, { h: 'المنطقة', v: (x) => x.area || '' },
+          { h: 'عدد الفواتير', v: (x) => x.n, ltr: true }, { h: 'مجموع المبيعات', v: (x) => x.total, money: true }, { h: 'العنوان', v: (x) => x.address || '' },
+          { h: 'التليفونات', v: (x) => (x.phones || []).join(' - '), ltr: true }],
+        top: '<div class="cd-st"><span>المبيعات = الفواتير بعد الخصم ناقص المرتجع</span></div>' });
+      L.q('.cd-rq').focus();
+    }).catch(fail);
+  }
   function cashSales() {
     const r = need();
     if (!r) return;
@@ -1012,11 +1060,13 @@
     else if (a === 'options') openOptions();
     else if (a === 'debt') openStatement();
     else if (a === 'stprint') openStatement(true);
+    else if (a === 'claim') printClaimFor();
     else if (a === 'copts') openCustOptions();
     else if (a === 'debtors') openDebtors();
     else if (a === 'cprint') printCard();
     else if (a === 'cprintall') printAllCards();
     else if (a === 'creport') openCashReport();
+    else if (a === 'hdreport') openHdReport();
     else if (a === 'csales') cashSales();
     else if (a === 'csubs') { const r = need(); if (r) openSubs(r); }
     else if (a === 'instdue') openDue(null);

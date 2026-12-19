@@ -62,6 +62,7 @@ function fakeBooks(){
     if(p==='/rpc/store_save'){db.calls.push(['store',body]);let id=body.p_id;if(id==null){id=db.next++;db.stores.push({id,no:3,name:body.p_name.trim(),expired:false,default:false})}else db.stores.find(s=>s.id===id).name=body.p_name.trim();return json(200,{id,list:stores()})}
     if(p==='/rpc/store_delete'){db.calls.push(['sdel',body]);db.stores=db.stores.filter(s=>s.id!==body.p_id);return json(200,stores())}
     if(p==='/rpc/store_default'){db.calls.push(['sdef',body]);db.stores.forEach(s=>{s.default=s.id===body.p_id});return json(200,stores())}
+    if(p==='/rpc/store_hide'){db.calls.push(['hide',body]);db.stores.find(s=>s.id===body.p_id).hidden=body.p_on;return json(200,stores())}
     if(p==='/rpc/store_expired'){db.calls.push(['sexp',body]);db.stores.find(s=>s.id===body.p_id).expired=body.p_on;return json(200,stores())}
     if(p==='/rpc/store_value')return json(200,[{no:1,name:'المخزن الرئيسي',expired:false,items:2,sales:150,cost:90.5},{no:2,name:'مخزن الهالك',expired:true,items:1,sales:50,cost:30}]);
     // «تقرير المخزون» (F7): المخزن الافتراضى، أو المخزن المبعوت (من «بيانات المخازن»)
@@ -196,6 +197,14 @@ function fakeBooks(){
     await page.click('[data-act="add"]');await page.keyboard.type('مخزن جديد');await page.keyboard.press('Enter');
     await msg('#stMsg','اتحفظ');
     assert.deepEqual(db.calls.at(-1),['store',{p_id:null,p_name:'مخزن جديد'}]);
+    // «اخفاء / اظهار محتويات المخزن» (فارما فلاي): المخفي مايبقاش افتراضى
+    await page.click('[data-act="hide"]');assert.match(await page.textContent('.sa-qtext'),/متأكد من اخفاء محتويات المخزن «مخزن جديد»/);await page.keyboard.press('KeyY');
+    await msg('#stMsg','اتخفت');
+    assert.deepEqual(db.calls.at(-1),['hide',{p_id:db.stores.at(-1).id,p_on:true}]);
+    assert.equal(await page.textContent('[data-act="hide"]'),'اظهار محتويات المخزن');
+    assert.equal(await page.isDisabled('[data-act="def"]'),true,'المخفي مايبقاش افتراضى');
+    await page.click('[data-act="hide"]');await page.keyboard.press('KeyY');
+    await msg('#stMsg','ظهرت');
     await page.click('[data-act="def"]');await page.keyboard.press('KeyY');
     await msg('#stMsg','الافتراضى');
     assert.deepEqual(db.calls.at(-1),['sdef',{p_id:db.stores.at(-1).id}],'المخزن الجديد هو اللي متعلّم عليه');
@@ -235,7 +244,7 @@ function fakeBooks(){
     assert.deepEqual(await p2.$$eval('.sc-side button',b=>b.map(x=>x.disabled)),[true,true,true,false,true,false]);
     await menu(p2,'بيانات المخازن');
     await p2.waitForSelector('.st-list tbody tr[data-k]');
-    assert.deepEqual(await p2.$$eval('.sc-side button',b=>b.map(x=>x.disabled)),[true,true,true,true,true,true,true,false]);
+    assert.deepEqual(await p2.$$eval('.sc-side button',b=>b.map(x=>x.disabled)),[true,true,true,true,true,true,true,true,false]);
     await menu(p2,'معدل استهلاك');await p2.keyboard.type('201');await p2.keyboard.press('Enter');
     await p2.waitForFunction(()=>/EXAMPLOL/.test(document.querySelector('#cuName').textContent));
     assert.equal(await p2.textContent('#cuCost'),'');

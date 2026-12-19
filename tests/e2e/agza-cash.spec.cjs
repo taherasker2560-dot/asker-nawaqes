@@ -44,6 +44,9 @@ function fakeBooks(){
     if(p==='/rpc/handover_info')return json(200,{drawer:'درج تجربة',drawer_id:7,safe:'خزنة تجربة',shift_no:42,since:'2031-01-15T06:00:00Z',sales:12,keep:50,expected:owner?1234.5:null});
     if(p==='/rpc/cash_handover'){const c=body.p.counted,l=body.p.left;return json(200,{shift_no:42,repeat:false,counted:c,left:l,safe:'خزنة تجربة',expected:owner?1234.5:null,diff:owner?Math.round((c-1234.5)*100)/100:null})}
     if(p==='/rpc/shift_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{drawer:'درج تجربة',rows:body.p.before_id?[]:SHIFTS})}
+    if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',lines:['','','','','']});
+    if(p==='/rpc/shift_receipt')return json(200,{shift_no:41,from:'2031-01-01T09:00:00+02:00',to:'2031-01-01T23:00:00+02:00',machine:'أجزا',user:'كاشير تجربة',
+      kinds:{cash:{total:1300,paid:1300},delivery:{total:0,paid:0},credit:{total:80,paid:30}},customers:[{name:'عميل تجربة',total:80,paid:30}],total:1380,paid:1330,expenses:-20,after:1310,returns:12.5,counted:1200,left:20,diff:-34.5});
     if(p==='/rpc/shift_detail')return json(200,{shift:{no:41,start:SHIFTS[1].start,end:SHIFTS[1].end,open:false,opening:0,expected:1234.5,counted:1200,diff:-34.5},
       heads:[{head:'مبيعات نقدية',n:3,total:1300},{head:'مصروف: كهربا تجربة',n:1,total:-65.5}],total:1234.5,n:4,
       rows:[{day:'2031-01-14',time:'20:00',head:'مبيعات نقدية',note:'',in:500,out:0,by:'كاشير تجربة'},{day:'2031-01-14',time:'21:00',head:'مصروف: كهربا تجربة',note:'فاتورة',in:0,out:65.5,by:'مالك تجربة'}]});
@@ -236,6 +239,13 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop .cs-notes'),/العميل هيرجع بكرة/);
     assert.doesNotMatch(await page.textContent('.sa-pop .cs-notes'),/الثلاجة|قديمة/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-shift-notes-1366.png')});
+    // «إيصال التقفيل» 80 مم (قالب فارما فلاي ShiftCloseReceipt)
+    await page.click('.sa-pop [data-receipt]');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),b=f&&f.contentDocument&&f.contentDocument.body;return b&&/تقفيل الوردية/.test(b.innerText)});
+    const z=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    assert.match(z,/كود الوردية 41/);assert.match(z,/اجمالى المبيعات الآجلة 80\.00 30\.00 عميل تجربة 80\.00 30\.00 الاجمالى 1380\.00 1330\.00/);
+    assert.match(z,/المصروفات\/الايرادات -20\.00 الاجمالى بعد المصروفات 1310\.00 المبلغ الذى تم عده 1200\.00 المتبقى بالخزينة 20\.00 الفارق -34\.50 اجمالى المرتجعات 12\.50/);
+    assert.deepEqual(last('shift_receipt').body,{p_shift:41});
     await page.keyboard.press('Escape');
     assert.equal(await kind(page),'cash-follow');
     // والمقفولة: «طباعة كشف» بتطبع إيصال الوردية المختارة (تفاصيلها)

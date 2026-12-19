@@ -53,6 +53,7 @@ function fakeBooks(){
       Object.assign(db.emps.find(e=>e.id===id),{name:b.name,start_time:b.start_time?b.start_time+':00':null,work_hours:b.work_hours===''?null:Number(b.work_hours),weekly_off:b.weekly_off||null,phones:b.phones,phone:b.phones[0]||null});
       return json(200,{id,list:{jobs:[],rows:db.emps.filter(e=>e.kind===b.kind)}})}
     db.miss.push(req.method()+' '+p);
+    if(p==='/rpc/hd_customers_report'){return json(200,[{name:'عميل توصيل أول',street:'شارع النيل',area:'المركز',active:true,address:null,phones:['01000000001'],sales_n:2,total:150.5}])}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -86,6 +87,11 @@ function fakeBooks(){
     await namesAre(page,['عميل توصيل أول','عميلة توصيل تانية']);
     assert.match(await page.textContent('.cd-hdfind'),/جزء من الأسم[\s\S]*رقم التليفون/);
     assert.equal(await page.textContent('#cdRows tr:first-child .cd-where'),'12 شارع التجربة · الدور 3 · شقة 5 · حي أول');
+    // «تقرير عملاء التوصيل»
+    await page.click('[data-act="hdreport"]');await page.waitForSelector('.cd-layer[data-layer="hdrep"] tbody tr');
+    assert.deepEqual(await page.$$eval('.cd-layer[data-layer="hdrep"] tbody td',c=>c.map(x=>x.textContent)),['عميل توصيل أول','شارع النيل','المركز','2','150.50','','01000000001']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-hd-report-1366.png')});
+    await page.click('.cd-layer[data-layer="hdrep"] .it-bottom [data-x]');await page.waitForSelector('.cd-layer[data-layer="hdrep"]',{state:'detached'});
     await page.fill('#cdTel','0222');await namesAre(page,['عميلة توصيل تانية']);
     await page.fill('#cdTel','01002229999');await namesAre(page,['عميلة توصيل تانية']);   // الرقم التاني بتاعها
     await page.fill('#cdTel','');await page.fill('#cdQ','أول');await namesAre(page,['عميل توصيل أول']);
@@ -163,7 +169,10 @@ function fakeBooks(){
     await p3.click('#cdRows tr:has-text("عميلة توصيل تانية")');await p3.click('[data-act="edit"]');await p3.waitForSelector(CL);
     assert.equal(await p3.isDisabled(CL+' [data-f="discount_pct"]'),true,'الخصم للمالك والمدير');
     await fits(p3,'كارت التوصيل');if(shots)await p3.screenshot({path:path.join(shots,'agza-hd-card-412.png')});
-    await p3.fill(CL+' [data-f="floor"]','6');await p3.keyboard.press('F10');await p3.waitForSelector(CL,{state:'detached'});
+    await p3.fill(CL+' [data-f="floor"]','6');await p3.keyboard.press('F10');
+    // لو أجزاء العنوان ناقصة بيتسأل قبل الحفظ (ومن غير سؤال لو «العنوان» مكتوب)
+    if(await p3.$(CL+' .cd-cask [data-yes]'))await p3.keyboard.press('Enter');
+    await p3.waitForSelector(CL,{state:'detached'});
     sv=db.saved.at(-1);assert.equal(sv.floor,'6');assert.equal(sv.discount_pct,undefined,'الصيدلي مابيبعتش الخصم');assert.equal(sv.cash_ok,false);
     await ctx3.close();
 

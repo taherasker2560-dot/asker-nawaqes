@@ -229,6 +229,14 @@ function fakeBooks(){
     await page.click('.ag-updbk [data-b="yes"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
     assert.deepEqual(books.db.answers.at(-1),{p_id:6,p_yes:true});
     assert.equal(await page.textContent('#agMsg'),'اتطلبت نسخة احتياطية كاملة: الجهاز بيعملها في خلال دقيقتين');    // الخروج يرجّع لشاشة الدخول ويمسح الجلسة
+    // فاتورة بيع لسه مفتوحة: «لا يمكنك الخروج قبل اتمام المبيعات الظاهرة امامك» (فارما فلاي)، من غير زرار خروج
+    await page.evaluate(()=>localStorage.setItem('agza.bills.taher',JSON.stringify({sale:{bills:[{lines:[{}]}],cur:0}})));
+    await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-kind="logout"]');await page.waitForSelector('.ag-exit');
+    assert.equal(await page.textContent('.ag-exit-open'),'لا يمكنك الخروج قبل اتمام المبيعات الظاهرة امامك');
+    assert.deepEqual(await page.$$eval('.ag-exit-acts button',b=>b.map(x=>x.textContent)),['رجوع للمبيعات','رجــوع']);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-exit-open-1366.png')});
+    await page.click('.ag-exit [data-x="back"]');await page.waitForSelector('.ag-exit',{state:'detached'});
+    await page.evaluate(()=>localStorage.removeItem('agza.bills.taher'));
     await page.click('.ag-menu[data-menu="0"] .ag-menu-btn');await page.click('.ag-item[data-kind="logout"]');   // «الخروج» بعد «تغيير كلمة السر» و«الدخول كمستخدم آخر»
     await page.waitForSelector('.ag-exit');await page.click('.ag-exit [data-x="out"]');   // شباك «الخروج من أجزا»
     await page.waitForSelector('#login:not(.hidden)');

@@ -27,11 +27,11 @@
       ['جرد المخزون', 'Ctrl+U', 3, 'stockcount'], ['تعديل المخزون', 'Ctrl+B', 3, 'adjust'], ['حساب معدل استهلاك صنف', 'Ctrl+J', 3, 'consume'],
       ['عمليات تبادل البضائع', 'Ctrl+K', 3, 'exchange'],
       { name: 'المخازن', sub: [['بيانات المخازن', 'Shift+F11', 3, 'stores'], ['تحويل بضائع بين المخازن', 'Shift+F12', 3, 'stocktransfer']] },
-      { name: 'عمليات أخرى', sub: [['أعدادات الأصناف سريعة البيع', '', 3, 'quick'],['عروض وتخفيضات', '', 3, 'offers'], ['ضريبة القيمة المضافة', '', 3, 'vat'], ['تقرير ضريبة القيمة المضافة', '', 3, 'rep-vat'], ['تنفيذ أمر تصنيـــــع', '', 3, 'manufacture']] }] },
+      { name: 'عمليات أخرى', sub: [['أعدادات الأصناف سريعة البيع', '', 3, 'quick'],['عروض وتخفيضات', 'Shift+Ctrl+F4', 3, 'offers'], ['ضريبة القيمة المضافة', '', 3, 'vat'], ['تقرير ضريبة القيمة المضافة', 'Shift+Ctrl+F9', 3, 'rep-vat'], ['تنفيذ أمر تصنيـــــع', '', 3, 'manufacture']] }] },
     { name: 'مبيعات', items: [
       ['تسجيل مبيعات', 'Ctrl+S', 3, 'sales'], ['تسجيل مرتجعات', 'Ctrl+R', 3, 'returns'], ['مبيعات الجملة', '', 3, 'wholesale'], ['عرض أسعار جملة', '', 3, 'wsquote'],
       { name: 'كروت العملاء', sub: [['آجلون', 'Ctrl+Z', 3, 'creditcards'], ['نقدا', '', 3, 'cashcards'], ['توصيل طلبات', 'Ctrl+H', 3, 'hdcards'], ['عملاء المستشفى', '', 3, 'patientcards'], ['عملاء الجملة', '', 3, 'wholesalecards']] },
-      ['مبيعات نقدية لم تسدد', '', 3, 'unpaid'], ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3, 'undelivered'], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3, 'month'],['متابعة المبيعات', 'Ctrl+M', 3, 'salesfollow'],
+      ['مبيعات نقدية لم تسدد', 'Ctrl+F8', 3, 'unpaid'], ['مبيعات توصيل لم تسلم', 'Ctrl+E', 3, 'undelivered'], ['نتيجة المبيعات الشهرية', 'Ctrl+G', 3, 'month'],['متابعة المبيعات', 'Ctrl+M', 3, 'salesfollow'],
       ['حجز بضائع من عميل', '', 3, 'reserve'], ['عرض أسعار', '', 3, 'quotes'], ['كوبونات الهدايا', '', 3, 'coupons'],
       // بتاعتنا (مش في فارما فلاي): طلبه 2026-12-08 «لو في بيعة سقطت»
       '-', ['فجوات الترقيم', '', 3, 'gaps']] },
@@ -50,11 +50,11 @@
       ['اضافة ملاحظات لتقرير النواقص', '', 5, 'reorder-notes'], ['انهاء الفترة المالية', '', 5, 'endperiod'], ['ادوات ادارية للصيانة', 'Shift+Ctrl+F1', 5, 'admintools'],
       ['تعديل سعر بيع الاصناف حسب القرار', '', 5, 'pricedecree']] },
     { name: 'تقارير', items: [
-      ['تقارير المبيعات', 'Ctrl+F2', 5, 'rep-sales'], ['تقارير المشتريات', '', 5, 'rep-purchases'], ['تقرير النواقص', 'Ctrl+F3', 5, 'rep-shortages'],
-      ['تقرير انتهاء الصلاحية', 'Ctrl+F7', 5, 'rep-expiry'], ['تقرير المخزون', 'F7', 5, 'rep-stock'], ['المشتريات بالنسبة للمبيعات', '', 5, 'rep-ratio'],
-      ['حساب المكسب والخسارة', 'Shift+Ctrl+F8', 5, 'pnl'], ['أصناف لم تباع منذ…؟', 'Ctrl+F9', 5, 'rep-unsold'], ['تقرير الأصناف', '', 5, 'rep-items'],
+      ['تقارير المبيعات', 'Ctrl+F2', 5, 'rep-sales'], ['تقارير المشتريات', 'Shift+Ctrl+F3', 5, 'rep-purchases'], ['تقرير النواقص', 'Ctrl+F3', 5, 'rep-shortages'],
+      ['تقرير انتهاء الصلاحية', 'Ctrl+F7', 5, 'rep-expiry'], ['تقرير المخزون', 'F7', 5, 'rep-stock'], ['المشتريات بالنسبة للمبيعات', 'Shift+F8', 5, 'rep-ratio'],
+      ['حساب المكسب والخسارة', 'Shift+Ctrl+F8', 5, 'pnl'], ['أصناف لم تباع منذ…؟', 'Ctrl+F9', 5, 'rep-unsold'], ['تقرير الأصناف', 'Shift+Ctrl+F12', 5, 'rep-items'],
       ['طباعة محتويات المخزون', '', 5, 'rep-stockprint'], ['تقرير أرباح المبيعات', 'Shift+F3', 5, 'rep-profit'], ['تقرير حركة الأصناف', 'Shift+F4', 5, 'rep-moves'], ['تقرير المخزون في وقت قديم', '', 5, 'rep-oldstock'],
-      ['تقرير حركة المخزون فى فترة', '', 5, 'rep-stockperiod'], ['تقرير المصروفات والإيرادات', '', 5, 'rep-money'],
+      ['تقرير حركة المخزون فى فترة', '', 5, 'rep-stockperiod'], ['تقرير المصروفات والإيرادات', 'Shift+Ctrl+F6', 5, 'rep-money'],
       ['تقرير اصناف احتمال إنتهاء صلاحيتها', '', 5, 'rep-expiryrisk'], '-',
       // زي قايمة فارما فلاي (mnuGraphs): أربع بنود لنفس الشاشة، كل واحد بنوعه (البند الخامس it[4])
       { name: 'رسومات بيانية توضيحية', sub: [['متوسطات المبيعات الشهرية لمدة 24 شهر', '', 5, 'rep-charts', '24'], '-', ['بيان المبيعات لآخر 12 شهر', '', 5, 'rep-charts', '12'],
@@ -571,16 +571,26 @@
       new Promise(function (ok) { setTimeout(ok, 4000); })
     ]);
   }
+  // فواتير بيع مفتوحة فيها أصناف (محفوظة على الجهاز) للمستخدم ده
+  function openSales() {
+    try {
+      var b = JSON.parse(localStorage.getItem('agza.bills.' + ((session && session.username) || '')) || 'null');
+      return !!(b && b.sale && (b.sale.bills || []).some(function (x) { return (x.lines || []).length; }));
+    } catch (e) { return false; }
+  }
   function openExit() {
     if (document.querySelector('.ag-exit')) return;
     closeMenus();
+    var open = openSales();
     var bk = flat([].concat.apply([], MENUS.map(function (m) { return m.items; })), []).filter(function (it) { return it[3] === 'backup'; })[0];
     var back = document.activeElement;
     var sh = document.createElement('div');
     sh.className = 'sa-shade ag-exit';
     sh.innerHTML = '<div class="sa-pop" role="dialog" aria-label="الخروج من أجزا"><div class="sa-popbar"><b>الخروج من أجزا</b></div><div class="sa-in">' +
-      '<div class="sa-acts ag-exit-acts"><button type="button" class="it-btn" data-x="out">خروج</button>' +
-      (bk && allowed(bk) ? '<button type="button" class="it-btn" data-x="backup">عمل نسخة احتياطية كاملة قبل الخروج</button>' : '') +
+      // فارما فلاي: «لا يمكنك الخروج قبل اتمام المبيعات الظاهرة امامك»
+      (open ? '<p class="ag-exit-open">لا يمكنك الخروج قبل اتمام المبيعات الظاهرة امامك</p>' : '') +
+      '<div class="sa-acts ag-exit-acts">' + (open ? '<button type="button" class="it-btn" data-x="sales">رجوع للمبيعات</button>' : '<button type="button" class="it-btn" data-x="out">خروج</button>') +
+      (!open && bk && allowed(bk) ? '<button type="button" class="it-btn" data-x="backup">عمل نسخة احتياطية كاملة قبل الخروج</button>' : '') +
       '<button type="button" class="it-btn it-soft" data-x="back">رجــوع</button></div><p class="ag-exit-msg" role="status"></p></div></div>';
     document.body.appendChild(sh);
     var btns = Array.prototype.slice.call(sh.querySelectorAll('button')), msg = sh.querySelector('.ag-exit-msg');
@@ -590,6 +600,7 @@
       if (!b || b.disabled) return;
       var x = b.getAttribute('data-x');
       if (x === 'back') { done(); return; }
+      if (x === 'sales') { sh.remove(); run(byKind('sales')); return; }
       btns.forEach(function (o) { o.disabled = true; });
       msg.className = 'ag-exit-msg ag-wait'; msg.textContent = 'بيظبط الأرصدة السالبة…';
       // «نسخة احتياطية عند الخروج» (BackupOnExit) لو متعلّمة في «اعدادات فلاى»: «خروج» بيطلب نسخة لوحده (أي غلط أو تأخير مايوقفش الخروج)

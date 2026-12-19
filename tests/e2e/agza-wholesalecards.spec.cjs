@@ -83,7 +83,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت عملاء الجملة');
     await namesAre(page,['عميل جملة أول','عميل جملة تاني']);
     assert.equal(await page.textContent('#cdRows tr:first-child .cd-where'),'سعر الجملة · منطقة أولى · مدينة أولى');
-    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','copts','csales','exit']);
+    assert.deepEqual(await page.$$eval('.cd-side [data-act]',b=>b.map(x=>x.getAttribute('data-act'))),['new','edit','del','debt','stprint','claim','copts','csales','exit']);
     // Enter = «خيارات العميل» زي الآجل والموردين (طلبه 2026-12-15: «عممه على كل الحسابات، الموردين والجملة»)، مش التعديل
     await page.keyboard.press('Enter');await page.waitForSelector('.cd-layer[data-layer="copts"]');
     assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .it-cardbar b'),'خيارات عميل جملة');

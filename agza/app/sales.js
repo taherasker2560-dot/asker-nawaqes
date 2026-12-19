@@ -2636,7 +2636,10 @@
     lines: (d.lines || []).map((l) => ({ id: l.item_id, name: l.name, price: cents(l.price), packs: Number(l.packs) || 0, units: Number(l.units) || 0, parts: Number(l.parts) || 1,
       unit: l.unit || '', total: cents(l.value), x: '', sn: '', gi: '' })) });
   const printUnp = (d, back) => receiptInfo(false).then((info) => {
-    if (info && window.AgzaReceipt) window.AgzaReceipt.print(unpRc(d), info, back || home); else flash('الإيصال محتاج تحديث البرنامج', true);
+    const R = window.AgzaReceipt;
+    if (!info || !R || !R.printSheet) { flash('الإيصال محتاج تحديث البرنامج', true); return null; }
+    // ورقة A4 برأس المنشأة واللوجو (قالب FakeSalesInvoiceTemplate في فارما فلاي)
+    return ui.call('/rpc/firm_head', { method: 'POST', body: {} }).then((head) => R.printSheet(unpRc(d), info, head, back || home)).catch((e) => { if (e.message !== '401') flash(e.message, true); });
   });
   let unpBusy = false;
   function openUnposted() {
@@ -3342,10 +3345,16 @@
     rc.change = opt.how === 'delivery' ? cents(r && r.change_out) : opt.change || 0;
     if (r && r.coupon_left != null) rc.coupon_left = cents(r.coupon_left);
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
-    // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
-    if (k === 'sale' && opt.how === 'cashier' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
-    else if (k === 'sale' && opt.how === 'delivery') { if (window.AgzaReceipt && !(rinfo && rinfo.after_hd === false)) window.AgzaReceipt.print(rc, rinfo || {}, home); }   // الإيصال بيروح مع المندوب
-    else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
+    // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده، ومعاه «فاتورة كبيرة» للآجل / التوصيل لو الجهاز مختارها
+    const R = window.AgzaReceipt, big = k === 'sale' && R && R.bigConf ? R.bigConf() : null;
+    const sheet = big && ((opt.how === 'credit' && big.credit) || (opt.how === 'delivery' && big.delivery))
+      ? () => ui.call('/rpc/firm_head', { method: 'POST', body: {} }).then((h) => R.printSheet(rc, rinfo || {}, h, home)).catch(() => flash(savedMsg + ' · الفاتورة الكبيرة ماتطبعتش: اطبعها من «متابعة المبيعات»', true))
+      : null;
+    const receipt = (info) => R.print(rc, info, sheet ? () => { sheet(); } : home);
+    if (k === 'sale' && opt.how === 'cashier' && R) R.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
+    else if (k === 'sale' && opt.how === 'delivery') { if (R && !(rinfo && rinfo.after_hd === false)) receipt(rinfo || {}); else if (sheet) sheet(); }   // الإيصال بيروح مع المندوب
+    else if (k === 'sale' && rinfo && R && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) receipt(rinfo);
+    else if (sheet) sheet();
     // «فتح درج النقدية» (اعدادات فلاى ← خيارات الطباعة، للجهاز ده) زي فارما فلاي بعد الحفظ: البيعة اللي فيها فلوس نقدي داخلة أو فكة خارجة،
     // والمرتجع النقدي. «نقدية» للكاشير مابتفتحش (الكاشير بيفتحه وهو بيستلم)، والكارت / المحفظة من غير فكة مالهاش دعوة بالدرج
     const toDrawer = k === 'sale' ? opt.how !== 'cashier' && (cashIn > 0 || rc.change > 0) : opt.how !== 'credit' || (opt.paid || 0) > 0;   // المرتجع الآجل اللي اتدفع فيه للعميل كمان

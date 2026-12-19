@@ -23,6 +23,7 @@ function fakeBooks(){
       return json(401,{error:'اسم المستخدم أو كلمة السر غلط'});
     }
     if(!['Bearer tok-1','Bearer tok-3'].includes(auth))return json(401,{message:'JWT'});
+    if(p==='/rpc/firm_head')return json(200,{name:'صيدلية تجربة',name_en:null,address:'شارع تجربة',city:null,tel:null,tel2:null,logo:null});
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',lines:['','','شكرا لزيارتكم','',''],
       after_cash:false,after_credit:false,copies:1,order:'sale',max_discount:10,pay_methods:[],coupons:false,pin_in_sales:false});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
@@ -106,9 +107,10 @@ function fakeBooks(){
     assert.deepEqual(s1.lines.map(l=>[l.item_id,l.packs,l.units,l.price]),[[201,1,0,30],[203,1,0,10]]);
     await msgHas(/اتسجلت: فاتورة مبيعات غير مرصدة رقم US-2031-000001 باسم عميل ورقة تجربة · بعد الخصم 35\.00 · مابتأثرش على المخزون ولا الخزنة/);
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0,null);
-    // المطبوع: «فاتورة مبيعات» باسم العميل، والخصم والمجموع، من غير مدفوع وباقي
-    await rcHas(/فاتورة مبيعات\s*عميل ورقة تجربة[\s\S]*US-2031-000001[\s\S]*5\.00\s*الخصم\s*35\.00\s*المجموع/);
+    // المطبوع: ورقة «فاتورة مبيعات» باسم العميل، والإجمالي والخصم والصافي، من غير مدفوع وباقي
+    await rcHas(/فاتورة مبيعات[\s\S]*US-2031-000001[\s\S]*اسم العميل: عميل ورقة تجربة[\s\S]*الأجمالى\s*40\.00\s*خصم\s*5\.00\s*الصافى\s*35\.00/);
     assert.doesNotMatch(await page.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.body.innerText),/المدفوع|الباقى/);
+    assert.match(await page.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.head.innerHTML),/size:A4/);
     await page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');if(f)f.remove()});
 
     // «خيارات ← U»: المتابعة، وطباعة تاني (Enter)، وحذف (Delete) بسؤال

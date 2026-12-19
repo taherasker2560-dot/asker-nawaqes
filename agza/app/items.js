@@ -236,6 +236,8 @@
       expiry_alert_months: r.expiry_alert_months == null ? '' : String(r.expiry_alert_months), sale_blocked: !!r.sale_blocked,
       // «تطبيق تاريخ للصلاحية» (فاضي في الدفتر = متعلّم، زي أغلب الأصناف)
       has_expiry: r.has_expiry !== false,
+      // «اظهار بتقرير محتويات المخزون» (فارما فلاي ShowInStock): مقفول = الصنف مايطلعش في «طباعة محتويات المخزون»
+      in_stock_report: r.in_stock_report !== false,
       // «تطبيق ضريبة القيمة المضافة» ونوعها (فاضي = من غير ضريبة)
       vat_on: r.vat_id != null, vat_id: r.vat_id == null ? '' : String(r.vat_id),
       // التكلفة زي فارما فلاي: «نسبة الخصم» و«إضافى» (%) و«الضريبة» (قيمة في العلبة)
@@ -541,6 +543,7 @@
       '<div class="it-pane" data-pane="2"' + (c.tab === 2 ? '' : ' hidden') + '>' +
         chk('track_stock_off', 'خدمة من غير مخزون', !f.track_stock) + chk('variable_price', 'سعر متغير (الكاشير يكتب السعر وقت البيع)', f.variable_price) +
         chk('is_fridge', 'صنف تلاجة', f.is_fridge) + chk('sale_blocked', 'حظر بيع هذا الصنف (البيع بيسأل قبل ما يبيعه)', f.sale_blocked) +
+        chk('in_stock_report', 'اظهار بتقرير محتويات المخزون', f.in_stock_report) +
         chk('active_off', 'أرشيفي (ملغى: مايظهرش في البحث ولا البيع)', !f.active) +
         '<div class="it-ops"><button type="button" class="it-btn" data-c="moves"' + (c.id ? '' : ' disabled') + '>حركة الصنف <kbd>[F8]</kbd></button>' +
           '<button type="button" class="it-btn" data-c="buys"' + (c.id ? '' : ' disabled') + '>حركة المشتريات <kbd>[F9]</kbd></button>' +
@@ -679,7 +682,7 @@
       reorder_note: String(f.reorder_note || '').trim() || null,
       rack: intOrNull(f.rack), drawer: intOrNull(f.drawer), weight: parseNum(f.weight) == null ? null : Math.round(parseNum(f.weight) * 1000) / 1000,
       max_stock: packs(f.max_stock), order_size: packs(f.order_size),
-      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry,
+      expiry_alert_months: intOrNull(f.expiry_alert_months), sale_blocked: !!f.sale_blocked, has_expiry: !!f.has_expiry, in_stock_report: !!f.in_stock_report,
       vat_id: f.vat_on && f.vat_id ? Number(f.vat_id) : null,
       buy_discount: packs(f.buy_discount), buy_extra_discount: packs(f.buy_extra_discount), buy_tax: packs(f.buy_tax),
       notes: String(f.notes || '').trim().slice(0, 4000) || null,
@@ -1339,7 +1342,7 @@
       public_price: parseNum(f.public_price), is_fridge: f.is_fridge, track_stock: f.track_stock, variable_price: f.variable_price, active: true,
       reorder_visible: n.reorder_visible, reorder_general: n.reorder_general, bag_id: n.bag_id, min_stock: n.min_stock, reorder_note: n.reorder_note,
       rack: n.rack, drawer: n.drawer, weight: n.weight, max_stock: n.max_stock, order_size: n.order_size, expiry_alert_months: n.expiry_alert_months, sale_blocked: n.sale_blocked,
-      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, vat_id: n.vat_id, notes: n.notes,
+      buy_discount: n.buy_discount, buy_extra_discount: n.buy_extra_discount, buy_tax: n.buy_tax, has_expiry: n.has_expiry, in_stock_report: n.in_stock_report, vat_id: n.vat_id, notes: n.notes,
       profit_method: n.profit_method, profit_value: n.profit_value, has_serial: n.has_serial, has_guaranty: n.has_guaranty, guaranty_info: n.guaranty_info,
       wholesale_disc: n.wholesale_disc, dist_disc: n.dist_disc });
   }

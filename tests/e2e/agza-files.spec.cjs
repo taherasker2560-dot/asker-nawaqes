@@ -99,6 +99,7 @@ function fakeBooks(){
       if(db.settings.backup_pending&&++db.backupAsk>=2){db.settings.backup_pending=null;db.settings.backup_last={done_at:'2026-12-08T10:05:00+02:00',result:'تم: Agza_2026-12-08_1005.dump (1.6 ميجا) في D:\\AgzaBackups، E:\\Copy'}}
       return json(200,settings(me));
     }
+    if(p==='/rpc/save_logo'){db.settings.logo=body.p_logo||null;return json(200,{logo:db.settings.logo})}
     if(p==='/rpc/save_settings'){
       if(me!==OWNER)return json(403,{message:'مش مسموح'});
       const b=body.p;Object.assign(db.settings,{pharmacy_name:b.pharmacy_name,name_en:b.name_en,address:b.address,city:b.city,tel:b.tel,tel2:b.tel2||null,cashier_name:b.cashier_name,
@@ -124,6 +125,10 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    // البرنامج الصغير على الجهاز (127.0.0.1:8092) حقيقي لو الاختبار بيتشغل على جهاز عليه أجزا: أي صفحة من غير route خاص بيها (زي الشباك
+    // التاني تحت) كانت بتبعتله «شفافية 20%» فيشف شباك أجزا الحقيقي. دلوقتي مفيش طلب من الاختبار بيوصله
+    const strays=[];
+    await ctx.route('http://127.0.0.1:8092/**',r=>{strays.push(r.request().postData());r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'})});
     const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
     const login=async(u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
@@ -469,9 +474,18 @@ function fakeBooks(){
     assert.equal(await page.inputValue('[data-f="backup_idle_minutes"]'),'0');assert.equal(await page.isChecked('[data-c="backup_on_exit"]'),false);
     await page.fill('[data-f="backup_idle_minutes"]','٣٠');await page.check('[data-c="backup_on_exit"]');
     await shot('agza-settings-1366.png');
+    // لوجو الصيدلية (mylogo.bmp في فارما فلاي): صورة بتتصغر وتتحفظ مع «حفظ و خروج»، وطباعة فاتورة الآجل الكبيرة للجهاز ده
+    await page.click('[data-st="main"]');
+    await page.setInputFiles('[data-logo]',{name:'logo.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpR6wAAAABJRU5ErkJggg==','base64')});
+    await page.waitForSelector('[data-logo-img]:not([hidden])');assert.match(await page.getAttribute('[data-logo-img]','src'),/^data:image\/png;base64,/);
+    await page.click('[data-st="print"]');await page.check('[data-dev="bigcredit"]');
+    await page.click('[data-st="backup"]');
     assert.equal((await page.textContent('[data-act="save"]')).replace(/\s+/g,' ').trim(),'حفظ و خروج F10','زرار فارما فلاي');
     await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
+    assert.match(last('save_logo')[1].p_logo,/^data:image\/png;base64,/,'اللوجو اتحفظ');
+    assert.deepEqual(await page.evaluate(()=>window.AgzaReceipt.bigConf()),{credit:true,delivery:false,shift:false});
+    await page.evaluate(()=>window.AgzaReceipt.saveBig({credit:false,delivery:false}));
     assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
     assert.equal(sv.backup_idle_minutes,30,'الدقايق بالأرقام العربي اتبعتت 30');assert.equal(sv.backup_on_exit,true);
     assert.equal(sv.day_starts_at,5);assert.equal(sv.pharmacy_name,'صيدلية تجربة 2');assert.equal(sv.tel2,'0400000002');
@@ -500,6 +514,7 @@ function fakeBooks(){
     await page.waitForSelector('#agOne');assert.match(await page.textContent('#agOne'),/أجزا اتفتح في شباك تاني على الجهاز ده، والشغل بقى هناك/);
     await page.keyboard.press('Shift+F9');await page.waitForTimeout(300);
     assert.equal(await page.$('.fl-backup'),null,'Shift+F9 ماوصلش للشاشة الواقفة');
+    assert.ok(strays.includes('{"opacity":0.8}'),'الشباك التاني بعت الشفافية (اتمسك هنا بدل ما يوصل للجهاز)');
     await page.click('[data-one="here"]');await page.waitForSelector('#agOne',{state:'detached'});await pg2.waitForSelector('#agOne');
     assert.match(await pg2.textContent('#agOne'),/والشغل بقى هناك/);await pg2.close();
     // النصايح ترجع: سطر «نصيحة» تحت المفاتيح، ودوسة = اللي بعدها

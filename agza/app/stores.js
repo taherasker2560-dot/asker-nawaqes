@@ -28,7 +28,7 @@
     const b = (act, label, key) => '<button type="button" class="it-btn" data-act="' + act + '">' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
     return '<div class="sa sc">' +
       '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') + b('def', 'جعل كافتراضى') +
-        b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + b('move', 'تحويل بضائع المخزن الى آخر') +
+        b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + b('hide', 'اخفاء محتويات المخزن') + b('move', 'تحويل بضائع المخزن الى آخر') +
         b('value', 'تقرير قيمة المخزون') + b('exit', 'خروج', 'Esc') + '</div>' +
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="stFind" type="search" dir="auto" autocomplete="off"></label>' +
           window.AgzaMedia.mic('#stFind', 'قول اسم المخزن') + '</div><div class="sa-list sc-list st-list"><table><thead><tr><th>اسم المخزن</th><th class="sc-id">ID</th><th>نوع المخزن</th></tr></thead><tbody></tbody></table></div></div></div>' +
@@ -44,15 +44,18 @@
     if (keepId != null) { const k = list.findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
     st.sel = clamp(st.sel, 0, Math.max(0, list.length - 1));
     body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === st.sel ? ' class="on"' : '') + '><td dir="auto">' + esc(r.name) + (r.default ? ' <span class="st-def">افتراضى</span>' : '') +
-      '</td><td dir="ltr">' + esc(r.no) + '</td><td>' + (r.expired ? 'منتهى الصلاحية' : 'مخزن عادى') + '</td></tr>').join('') ||
+      '</td><td dir="ltr">' + esc(r.no) + '</td><td>' + (r.expired ? 'منتهى الصلاحية' : r.hidden ? 'محتوياته مخفية' : 'مخزن عادى') + '</td></tr>').join('') ||
       '<tr><td colspan="3" class="sc-empty">' + (st.list ? 'مفيش مخازن' : 'بجيب المخازن…') + '</td></tr>';
     const row = here(), set = (a, off) => { const x = $q('[data-act="' + a + '"]'); if (x) x.disabled = off; };
     set('add', !manager());
     set('edit', !row || !manager());
     set('del', !row || !manager() || !!row.default);
-    set('def', !row || !manager() || !!row.default || !!row.expired);
+    set('def', !row || !manager() || !!row.default || !!row.expired || !!row.hidden);
     set('exp', !row || !manager() || !!row.default);
     set('value', !manager());
+    set('hide', !row || !manager() || !!row.default || !!row.expired);
+    const h = $q('[data-act="hide"]');
+    if (h) h.textContent = row && row.hidden ? 'اظهار محتويات المخزن' : 'اخفاء محتويات المخزن';
     set('move', !row || !/^(owner|manager|pharmacist)$/.test((ui.session && ui.session.role) || '') || !window.AgzaScreens.stocktransfer);
     const x = $q('[data-act="exp"]');
     if (x) x.textContent = row && row.expired ? 'رجّعه مخزن عادى' : 'هذا المخزن للأصناف منتهية الصلاحية';
@@ -125,6 +128,14 @@
     ask(on ? 'مخزن «' + r.name + '» للأصناف منتهية الصلاحية؟ رصيده مش هيتحسب في الموجود للبيع.' : 'مخزن «' + r.name + '» يرجع مخزن عادى؟ رصيده هيتحسب في الموجود.',
       () => act('store_expired', { p_id: r.id, p_on: on }, 'اتعدل'));
   }
+  // فارما فلاي: «متأكد من اخفاء / اظهار محتويات المخزن». المخفي رصيده مايتحسبش في الموجود
+  function hide() {
+    const r = here();
+    if (!r) return;
+    const on = !r.hidden;
+    ask('متأكد من ' + (on ? 'اخفاء' : 'اظهار') + ' محتويات المخزن «' + r.name + '»؟' + (on ? ' رصيده مش هيتحسب في الموجود للبيع.' : ''),
+      () => act('store_hide', { p_id: r.id, p_on: on }, on ? 'محتوياته اتخفت' : 'محتوياته ظهرت'));
+  }
   function value() {
     const p = popup('تقرير قيمة المخزون', '<div class="sa-list st-value"><table><thead><tr><th>المخزن</th><th>الأصناف</th><th>القيمة بسعر البيع</th><th>القيمة بالتكلفة</th></tr></thead><tbody><tr><td colspan="4">بحسب…</td></tr></tbody><tfoot></tfoot></table></div>' +
       '<p class="ag-muted">الموجود بس (الرصيد السالب مايطرحش). التكلفة من آخر فاتورة شرا للصنف.</p><p class="sa-err ag-err" role="alert"></p><div class="sa-acts">' +
@@ -157,7 +168,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow();
         else if (a === 'add') openName(null);
-        else if (a === 'edit') { if (here()) openName(here()); } else if (a === 'del') remove(); else if (a === 'def') makeDefault(); else if (a === 'exp') expired(); else if (a === 'value') value();
+        else if (a === 'edit') { if (here()) openName(here()); } else if (a === 'del') remove(); else if (a === 'def') makeDefault(); else if (a === 'exp') expired(); else if (a === 'hide') hide(); else if (a === 'value') value();
         else if (a === 'move' && here()) { const id = here().id; ask('متأكد من نقل محتويات هذا المخزن الى مخزن آخر؟', () => window.AgzaScreens.stocktransfer(u, { from: id, all: true })); }
         return;
       }

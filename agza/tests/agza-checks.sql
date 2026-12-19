@@ -421,6 +421,7 @@ select tst.eq((select concat_ws(' / ', q ->> 'subtotal', q ->> 'discount', q ->>
               '137.50 / 5.00 / 132.50 / عميل تجربة', 'الكاشير عمل عرض: علبتين وشريط (70) + شراب (55، سعره بعد فاتورة الشرا فوق) + صنف بسعره (12.5) ناقص خصم 5');
 select tst.eq((select string_agg(l ->> 'line_total', ',') from jsonb_array_elements(ph.quote_get(:qid) -> 'lines') l), '70.00,55.00,12.50', 'قيمة كل سطر زي البيع');
 select tst.eq((ph.quote_get(:qid) ->> 'no') like 'QT-%', true, 'رقمه QT-السنة-مسلسل');
+select tst.eq(ph.quote_get(:qid) ? 'address', true, 'عنوان العميل راجع مع العرض');
 select tst.eq(ph.save_quote(jsonb_build_object('client_uuid', '44444444-0000-0000-0000-000000000001', 'lines', '[{"item_id": 500, "packs": 1}]'::jsonb)) ->> 'repeat',
               'true', 'نفس الحفظ مرتين = عرض واحد');
 select ph.save_quote(jsonb_build_object('id', :qid, 'client_uuid', '44444444-0000-0000-0000-000000000002', 'customer_name', ' زبون من غير كارت ',
@@ -6268,4 +6269,71 @@ insert into ph.tasks (body, done, done_at) values ('مهمة خلصت من سا�
 set role authenticated;
 select tst.eq((select concat_ws(' / ', bool_or(x ->> 'body' = 'مهمة خلصت من ساعتين'), bool_or(x ->> 'body' = 'مهمة لسه خالصة')) from jsonb_array_elements(ph.task_list()) x), 'f / t', 'المنتهية من أكتر من ساعة اتشالت من القايمة، واللي لسه خالصة فاضلة');
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.shop_options()', 'execute'), has_function_privilege('anon', 'ph.receipt_info()', 'execute'))), 'f / f', 'من غير دخول مفيش');
+rollback;
+
+-- ===== ناقص الشاشات (202612192400): اخفاء محتويات المخزن، تقرير محتويات المخزون، تنبيه رقم المورد، خصم العميل النقدي، عملاء التوصيل =====
+begin;
+insert into ph.locations (branch_id, name, kind) values (1, 'مخزن مخفي تجربة', 'main');
+insert into ph.items (id, name_en, public_price) values (7301, 'DEMO HIDE TAB', 12), (7302, 'DEMO NOREPORT SYRUP', 13);
+insert into ph.batches (item_id, expiry, public_price, source) values (7301, current_date + 500, 12, 'opening');
+insert into ph.stock_balances (item_id, location_id, batch_id, qty_units)
+  select 7301, l.id, b.id, 5 from ph.locations l, ph.batches b where l.name = 'مخزن مخفي تجربة' and b.item_id = 7301;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select coalesce(sum(units), 0)::integer::text from ph.v_onhand where item_id = 7301), '5', 'قبل الاخفاء: الرصيد محسوب');
+select tst.eq((select x ->> 'hidden' from jsonb_array_elements(ph.store_hide((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer, true)) x where x ->> 'name' = 'مخزن مخفي تجربة'),
+  'true', 'المخزن اتخفى');
+select tst.eq((select coalesce(sum(units), 0)::integer::text from ph.v_onhand where item_id = 7301), '0', 'بعد الاخفاء: رصيده مش محسوب');
+select tst.fails($$select ph.store_default((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer)$$, 'محتوياته مخفية', 'المخفي مايبقاش افتراضي');
+select tst.fails($$select ph.store_hide((select id from ph.locations where is_default_sale)::integer, true)$$, 'مايتخفيش', 'الافتراضي مايتخفيش');
+select tst.eq((select x ->> 'hidden' from jsonb_array_elements(ph.store_hide((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer, false)) x where x ->> 'name' = 'مخزن مخفي تجربة'),
+  'false', 'اتظهر تاني');
+-- «اظهار بتقرير محتويات المخزون» مقفول = مايطلعش في التقرير
+reset role;
+update ph.items set in_stock_report = false where id = 7302;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', bool_or(x ->> 0 = 'DEMO HIDE TAB'), bool_or(x ->> 0 = 'DEMO NOREPORT SYRUP')) from jsonb_array_elements(ph.report_stock_print('{}'::jsonb) -> 'rows') x),
+  't / f', 'المقفول مش في «طباعة محتويات المخزون»');
+-- رقم المورد متسجل على عميل: تنبيه والحفظ بيتم
+select tst.eq((select ph.save_customer('{"name": "عميل رقم تجربة", "phones": ["01000000077"]}'::jsonb) ->> 'name'), 'عميل رقم تجربة', 'عميل برقم');
+select tst.eq((select (ph.save_supplier('{"name": "مورد تنبيه تجربة", "phones": ["01000000077"]}'::jsonb) ->> 'warn') like '%عميل رقم تجربة%')::text, 'true', 'تنبيه: الرقم على عميل');
+-- خصم العميل النقدي أكبر من المسموح
+select ph.save_settings(ph.settings_get() || '{"max_discount": "10"}'::jsonb);
+select tst.fails($$select ph.save_customer('{"cash": true, "name": "عميل نقدي خصم", "discount_pct": 15}'::jsonb)$$, 'نسبة الخصم الممنوحة اكبر من نسبة الخصم المسموحة', 'خصم العميل النقدي فوق المسموح');
+select tst.eq((select ph.save_customer('{"cash": true, "name": "عميل نقدي خصم", "discount_pct": 10}'::jsonb) ->> 'name'), 'عميل نقدي خصم', 'وعند الحد بيتحفظ');
+-- تقرير عملاء التوصيل
+select ph.save_customer('{"delivery": true, "name": "عميل توصيل تقرير", "phones": ["01000000088"], "street": "شارع تجربة", "area": "حي تجربة", "building": "3"}'::jsonb);
+select tst.eq((select concat_ws(' / ', x ->> 'street', x ->> 'area', x ->> 'total', x -> 'phones' ->> 0) from jsonb_array_elements(ph.hd_customers_report()) x where x ->> 'name' = 'عميل توصيل تقرير'),
+  'شارع تجربة / حي تجربة / 0 / 01000000088', 'سطر تقرير التوصيل');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.hd_customers_report()$$, 'مش مسموح', 'الكاشير مايشوفش التقرير');
+select tst.fails($$select ph.store_hide(1, true)$$, 'مش مسموح', 'الكاشير مايخفيش مخزن');
+rollback;
+
+-- ===== ناقص المطبوعات (202612192500): رأس المنشأة واللوجو =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select (ph.firm_head() ->> 'logo') is null)::text, 'true', 'من غير لوجو في الأول');
+select tst.eq((select ph.save_logo('data:image/png;base64,iVBORw0KGgo=') ->> 'logo'), 'data:image/png;base64,iVBORw0KGgo=', 'المالك يحفظ اللوجو');
+select tst.fails($$select ph.save_logo('http://example.com/a.png')$$, 'اللوجو لازم يبقى صورة', 'مش أي رابط');
+select tst.eq((select (ph.save_logo('') ->> 'logo') is null)::text, 'true', 'مسح اللوجو');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.save_logo('data:image/png;base64,iVBORw0KGgo=')$$, 'مش مسموح', 'الكاشير مايغيرش اللوجو');
+select tst.eq((select (ph.firm_head() ? 'name'))::text, 'true', 'الكاشير بيطبع برأس المنشأة');
+rollback;
+
+-- ===== «إيصال تقفيل الوردية» =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.cash_handover('{"counted": 100}'::jsonb);
+select tst.eq((select ph.shift_receipt() ->> 'counted'), '100.00', 'إيصال التقفيل: المعدود');
+select tst.eq((select (ph.shift_receipt() -> 'kinds' ? 'credit')::text), 'true', 'إيصال التقفيل: الآجل لوحده');
+select tst.eq((select (ph.shift_receipt() ->> 'diff' is not null)::text), 'true', 'المالك يشوف الفارق');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.shift_receipt(1)$$, 'مش مسموح', 'الكاشير مايشوفش ورديات غيره');
+select ph.cash_handover('{"counted": 5}'::jsonb);
+select tst.eq((select (ph.shift_receipt() ->> 'diff' is null)::text), 'true', 'الكاشير بيطبع ورديته من غير الفارق');
 rollback;
