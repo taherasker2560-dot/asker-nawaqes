@@ -366,3 +366,10 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { font-size: 20px; }
   .ag-win .sa:is(.sa-pos, .pu) :is(.sa-grid, .sa-list) { scroll-padding-top: calc(31px + 1cm); }
 }
+
+/* «خط الجداول» (اعدادات فلاى، للجهاز ده): كبير / أكبر / عريض. فاتورة البيع والمشتريات خطها أكبر أصلًا فليها أرقامها */
+html.ag-font-1 :is(.ag-win, .sa-g, .sa-pop) table tbody td { font-size: 17.5px !important; }
+html.ag-font-2 :is(.ag-win, .sa-g, .sa-pop) table tbody td { font-size: 19.5px !important; }
+html.ag-font-1 .ag-win .sa:is(.sa-pos, .pu) .sa-grid tbody td { font-size: 23.5px !important; }
+html.ag-font-2 .ag-win .sa:is(.sa-pos, .pu) .sa-grid tbody td { font-size: 26px !important; }
+html.ag-font-b :is(.ag-win, .sa-g, .sa-pop) table tbody td { font-weight: 700 !important; }

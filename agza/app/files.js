@@ -757,6 +757,8 @@
         '<div class="fl-row"><label class="sa-f"><span>وضوح الكتابة</span><select data-dev="skin"' + off() + '>' + opts(V.SKINS, c.skin) + '</select></label>' +
         '<label class="sa-f"><span>شفافية النوافذ</span><select data-dev="opacity"' + off() + '>' +
           V.OPACITY.map((o) => '<option value="' + o + '"' + (o === c.opacity ? ' selected' : '') + '>' + (o ? o + '%' : 'من غير شفافية') + '</option>').join('') + '</select></label></div>' +
+        '<div class="fl-row"><label class="sa-f"><span>حجم خط الجداول</span><select data-dev="font"' + off() + '>' + opts([[0, 'عادي'], [1, 'كبير'], [2, 'أكبر']], c.font) + '</select></label></div>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="bold"' + (c.bold ? ' checked' : '') + off() + '> خط الجداول عريض</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="multi"' + (c.multi ? ' checked' : '') + off() + '> بالامكان فتح اكثر من نسخة من البرنامج</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="tips"' + (c.tips ? ' checked' : '') + off() + '> اظهار نصايح أجزا في الشاشة الرئيسية (مكان «اظهار اعلانات فلاى»)</label>' +
         '<p class="ag-muted">اللون بيتغير قدامك أول ما تختار، وبيتحفظ مع «حفظ و خروج». «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
@@ -871,6 +873,7 @@
           (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="fl-check"><input type="checkbox" data-dev="bigcredit"' + (window.AgzaReceipt.bigConf().credit ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (نص A4) لمبيعات الآجل بعد الحفظ (الجهاز ده)</label>' +
           '<label class="fl-check"><input type="checkbox" data-dev="bighd"' + (window.AgzaReceipt.bigConf().delivery ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (نص A4) لمبيعات التوصيل بعد الحفظ (الجهاز ده)</label>' +
           '<label class="fl-check"><input type="checkbox" data-dev="bigshift"' + (window.AgzaReceipt.bigConf().shift ? ' checked' : '') + off() + '> طباعة إيصال تقفيل الوردية بعد تسليم الخزينة (الجهاز ده)</label>' : '') +
+          (window.AgzaReceipt && window.AgzaReceipt.gapConf ? '<label class="sa-f"><span>مسافة فاضية تحت الإيصال (الجهاز ده)</span><select data-dev="rgap"' + off() + '>' + [[0, 'من غير'], [0.5, 'نص سنتي'], [1, 'سنتي'], [2, '2 سنتي'], [3, '3 سنتي']].map((o) => '<option value="' + o[0] + '"' + (o[0] === window.AgzaReceipt.gapConf() ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>' : '') +
           (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="sa-f"><span>عدد نسخ فاتورة الجملة (أصل، صورة، للمخزن، للحسابات)</span><select data-dev="wscopies"' + off() + '>' + [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (window.AgzaReceipt.bigConf().copies === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' : '') +
           '<div class="fl-row">' + box('عدد النسخ', 'receipt_copies', 'type="number" min="1" max="5" dir="ltr"') +
           '<label class="sa-f"><span>كيفية طباعة فاتورة / ايصال المبيعات</span><select data-f="receipt_order"' + off() + '>' +
@@ -909,11 +912,13 @@
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
+      const rg = $q('[data-dev="rgap"]'), rgap = rg ? Number(rg.value) : null;
       const bc = $q('[data-dev="bigcredit"]'), big = bc ? { credit: bc.checked, delivery: !!($q('[data-dev="bighd"]') && $q('[data-dev="bighd"]').checked), shift: !!($q('[data-dev="bigshift"]') && $q('[data-dev="bigshift"]').checked), copies: Number(($q('[data-dev="wscopies"]') || {}).value) || 1 } : null;
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,
-        color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value } : null;
+        color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value,
+        font: Number($q('[data-dev="font"]').value) || 0, bold: $q('[data-dev="bold"]').checked } : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -954,6 +959,7 @@
         if (n) n.textContent = s.pharmacy_name;
         try { localStorage.setItem(DEV_CASHIER, devOn ? '1' : ''); } catch (e) { /* مفيش تخزين: الجهاز بيفضل زي ما هو */ }
         if (big && window.AgzaReceipt) window.AgzaReceipt.saveBig(big);
+        if (rgap != null && window.AgzaReceipt) window.AgzaReceipt.saveGap(rgap);
         if (dd && window.AgzaDrawer) window.AgzaDrawer.save(dd);
         if (lk) {
           const was = window.AgzaDevice.conf().opacity;
@@ -982,11 +988,11 @@
     // اللون بيتجرب قدامه أول ما يختار (من غير حفظ)؛ قفل الشاشة من غير «حفظ و خروج» بيرجّع المحفوظ (agza.js closeWindow)
     const look = (e) => {
       const d = e.target.getAttribute('data-dev');
-      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin'].indexOf(d) < 0) return false;
+      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin', 'font', 'bold'].indexOf(d) < 0) return false;
       const v = (k) => $q('[data-dev="' + k + '"]').value;
       const own = $q('.fl-own');
       if (own) own.hidden = v('color') !== 'own';
-      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin') });
+      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin'), font: Number(v('font')) || 0, bold: $q('[data-dev="bold"]').checked });
       return true;
     };
     $q('.fl').addEventListener('input', (e) => { if (e.target.getAttribute('data-dev') === 'own') look(e); });
@@ -1163,11 +1169,12 @@
   const CM = 96 / 2.54;   // بكسل في السنتي
   const LD_TYPES = ['اسم الصنف', 'الباركود', 'اسم الصيدلية', 'سعر البيع', 'المورد', 'تاريخ الصلاحية', 'كود الصنف',
     'رسالة ثابتة 1', 'رسالة ثابتة 2', 'رسالة ثابتة 3', 'رسالة ثابتة 4', 'رسالة ثابتة 5',
-    'تاريخ الاستحقاق', 'اسم المستفيد', 'المبلغ رقما', 'المبلغ كتابة', 'رقم الشيك', 'البيان'];
+    'تاريخ الاستحقاق', 'اسم المستفيد', 'المبلغ رقما', 'المبلغ كتابة', 'رقم الشيك', 'البيان',
+    'رقم الباركود', 'سعر القطعة', 'ملاحظات الصنف', 'فئة التصنيف'];
   // «تصميم لواصق» و«تصميم شيكات» (2026-12-10): نفس الشاشة، والشيك صفحة واحدة بعناصره (فارما فلاي CheckDesign)
   const LD_KIND = {
     label: { screen: 'labeldesign', title: 'تصميم لواصق', head: 'تصميمات اللواصق', noun: 'اللاصق', one: 'لاصق', data: 'labels_data', file: 'label',
-      types: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], wrong: 'انت تحاول تحميل تصميم شيك فى تصاميم اللواصق' },
+      types: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 18, 19, 20, 21], wrong: 'انت تحاول تحميل تصميم شيك فى تصاميم اللواصق' },
     cheque: { screen: 'chequedesign', title: 'تصميم شيكات', head: 'تصميمات الشيكات', noun: 'الشيك', one: 'تصميم شيك', data: 'cheque_designs_data', file: 'check',
       types: [12, 13, 14, 15, 16, 17, 2, 7, 8, 9, 10, 11], wrong: 'انت تحاول تحميل تصميم لاصق فى تصاميم الشيكات' }
   };
@@ -1178,7 +1185,7 @@
   // عينة البيانات للمعاينة: «عينة بيانات للعنصر» لو مكتوبة، وإلا صنف تجربة
   function ldLine(els, pharmacy) {
     const line = { name: 'DEMO ITEM 20 TAB', item_id: 1234, barcode: '6220000000017', price: 25.5, vendor: 'DEMO', expiry: '2028-07-01',
-      due: '2031-01-31', party: 'اسم المستفيد', amount: 1250.5, cheque_no: '000123', note: 'سداد فواتير' };
+      due: '2031-01-31', party: 'اسم المستفيد', amount: 1250.5, cheque_no: '000123', note: 'سداد فواتير', parts: 2, notes: 'ملاحظة على الصنف', cat: 'مسكنات' };
     let ph = pharmacy || 'الصيدلية';
     (els || []).forEach((el) => {
       const x = String(el.example || '').trim(), t = Number(el.type);
@@ -1192,6 +1199,10 @@
       else if ((t === 14 || t === 15) && isFinite(numIn(x))) line.amount = numIn(x);
       else if (t === 16) line.cheque_no = x;
       else if (t === 17) line.note = x;
+      else if (t === 18) line.barcode = ascii(x);
+      else if (t === 19 && isFinite(numIn(x))) line.price = numIn(x) * line.parts;
+      else if (t === 20) line.notes = x;
+      else if (t === 21) line.cat = x;
     });
     return { line, ph };
   }

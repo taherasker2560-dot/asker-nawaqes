@@ -506,6 +506,11 @@ function fakeBooks(){
     for(let i=0;i<50&&!drawerHits.some(h=>h[0]==='/drawer/window');i++)await page.waitForTimeout(100);
     assert.deepEqual(drawerHits.filter(h=>h[0]==='/drawer/window').pop()[1],{opacity:0.8},'الشفافية 20% اتبعتت لبرنامج الجهاز');
     assert.equal(await page.isHidden('#agTip'),true,'النصايح اتقفلت');
+    // «خط الجداول» و«مسافة تحت الإيصال»: الكلاس على الصفحة والحفظ للجهاز (من غير ما يغيّر باقي الشكل)
+    assert.equal(await page.evaluate(()=>{window.AgzaDevice.save({font:2,bold:true});window.AgzaReceipt.saveGap(0.5);
+      return document.documentElement.classList.contains('ag-font-2')&&document.documentElement.classList.contains('ag-font-b')&&window.AgzaReceipt.gapConf()===0.5}),true,'خط كبير وعريض ومسافة نص سنتي');
+    await page.evaluate(()=>{window.AgzaDevice.save({font:0,bold:false});window.AgzaReceipt.saveGap(0)});
+    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-font-2')||document.documentElement.classList.contains('ag-font-b')),false,'ورجع عادي');
     // «بالامكان فتح اكثر من نسخة» مقفولة: الشباك التاني بيقول إن أجزا مفتوح؛ «اشتغل هنا» بيوقف الأولاني، ومفاتيحه مابتشتغلش
     const pg2=await ctx.newPage();pg2.on('pageerror',e=>errs.push(e.message));await pg2.goto(base+'agza.html');
     await pg2.waitForSelector('#agOne');assert.match(await pg2.textContent('#agOne'),/أجزا مفتوح بالفعل في شباك تاني على الجهاز ده/);
