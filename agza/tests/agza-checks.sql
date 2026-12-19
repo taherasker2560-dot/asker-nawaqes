@@ -1756,6 +1756,7 @@ select tst.eq((select count(*)::int from jsonb_array_elements(ph.labels_data() -
 select tst.eq((select x ->> 'name' from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'default')::boolean), 'zebra2', 'التصميم الافتراضى');
 select tst.eq((ph.labels_bag_add('{"src":"فاتورة تجربة","lines":[{"item_id":500,"expiry":"2031-02","packs":3},{"item_id":700,"packs":0},{"item_id":999999,"packs":2},{"item_id":700,"expiry":"bad","packs":2},{"item_id":500,"expiry":"2030-12-28","packs":1}]}') ->> 'added')::int, 3, 'الحقيبة: سطر من غير عدد أو صنف مش موجود مابينزلش');
 select tst.eq((select string_agg(concat_ws(':', x ->> 'item_id', x ->> 'expiry', x ->> 'packs'), ' ' order by (x ->> 'id')::bigint) from jsonb_array_elements(ph.labels_data() -> 'bag') x), '500:2031-02:3 700:2 500:2030-12:1', 'الأصناف في الحقيبة بالصلاحية والعدد (والتاريخ الكامل بيتقري شهر)');
+select tst.eq((select bool_and(x ? 'parts' and x ? 'notes' and x ? 'cat') from jsonb_array_elements(ph.labels_data() -> 'bag') x), true, 'وقطعه وملاحظاته وتصنيفه');
 select tst.eq((select bool_and(x ? 'price' and x ->> 'barcode' is not null and x ->> 'src' = 'فاتورة تجربة') from jsonb_array_elements(ph.labels_data() -> 'bag') x), true, 'كل سطر بسعره وباركوده ومصدره');
 select tst.eq((ph.labels_bag_set((select (x ->> 'id')::bigint from jsonb_array_elements(ph.labels_data() -> 'bag') x where x ->> 'item_id' = '500' and x ->> 'expiry' = '2031-02'), 5) ->> 'in_bag')::int, 3, 'عدد الملصقات بيتغير');
 select tst.fails($$select ph.labels_bag_set(1, -1)$$, 'من 0 لـ 9999', 'عدد بالسالب');
@@ -2855,6 +2856,9 @@ select tst.eq((ph.save_label_design(jsonb_build_object('id', :ld1, 'name', 'لا
                  'left_margin', 0.2, 'top_margin', 0, 'h_gap', 0, 'v_gap', 0)) ->> 'id')::int, :ld1, 'تعديل بيانات اللاصق');
 select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'label_h', jsonb_array_length(x -> 'elements')) from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'id')::int = :ld1),
               'لاصق تجربة 2 / 2.40 / 2', 'الاسم والطول اتغيروا والعناصر زي ما هي');
+select tst.eq(jsonb_array_length((select x -> 'elements' from jsonb_array_elements(ph.save_label_design(jsonb_build_object('id', :ld1, 'elements',
+                '[{"type": 18, "x": 0, "y": 0, "size": 6, "angle": 0}, {"type": 19, "x": 0, "y": 0.5, "size": 6, "angle": 0}, {"type": 20, "x": 0, "y": 1, "size": 6, "angle": 0}, {"type": 21, "x": 0, "y": 1.5, "size": 6, "angle": 0}]'::jsonb)) -> 'designs') x
+              where (x ->> 'id')::int = :ld1)), 4, 'رقم الباركود وسعر القطعة والملاحظات والتصنيف');
 -- «افتراضى» والحذف
 select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.label_design_default(:ld1) -> 'designs') x where (x ->> 'default')::boolean), 'لاصق تجربة 2',
               'بقى الافتراضى (واحد بس)');
