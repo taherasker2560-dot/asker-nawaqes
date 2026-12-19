@@ -3042,3 +3042,20 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 #beforePanel button.bf-more { width: 100%; margin: 0 0 8px; }
 #beforePanel .dy-search input[type="search"] { border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
 #beforePanel .bf-how summary { cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 700; color: var(--crimson-ink); }
+/* «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19, «ابدا» on the mockup): one table, month beside month; the airy look: the colour only in the numbers */
+#usagePanel .dy-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin: 0 0 8px; }
+#usagePanel .ug-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
+#usagePanel .ug-tbl th { color: var(--muted); font-size: 12.5px; font-weight: 700; text-align: center; vertical-align: bottom; padding: 2px 2px 6px; border: 0; border-bottom: 1px solid var(--line); background: transparent; }
+#usagePanel .ug-tbl th:first-child { width: 44%; text-align: start; }
+#usagePanel .ug-tbl td { padding: 8px 2px; border: 0; border-bottom: 1px dashed var(--line); text-align: center; vertical-align: top; line-height: 1.6; overflow-wrap: anywhere; }
+#usagePanel .ug-tbl td.ug-n { text-align: start; font-weight: 700; }
+#usagePanel .ug-tbl b, #usagePanel .ug-two b { display: block; font-size: 18px; font-weight: 800; color: var(--crimson); }
+#usagePanel .ug-tbl small, #usagePanel .ug-two small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+#usagePanel .ug-tbl small.ug-miss { font-size: 10.5px; line-height: 1.7; }
+#usagePanel .ug-no { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+#usagePanel .ug-tbl tr.ug-total td { border-top: 2px solid var(--crimson); border-bottom: 0; font-weight: 800; }
+#usagePanel .ug-sub { margin: 6px 0 0; }
+#usagePanel .ug-inv h3 { margin: 0 0 6px; font-size: 13.5px; }
+#usagePanel .ug-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: center; font-size: 12.5px; }
+#usagePanel .ug-two > div { min-width: 0; }
+#usagePanel .ug-how summary { cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 700; color: var(--crimson-ink); }
