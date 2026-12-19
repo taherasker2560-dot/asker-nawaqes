@@ -756,6 +756,7 @@
     if (!r) { flash('مفيش بيعة غير مسددة بالرقم ' + no, true); setTimeout(home, 0); return; }
     if (bill().lines.length) { flash('يجب انهاء عملية البيع اولا قبل ادخال ايصال اخر', true); setTimeout(home, 0); return; }
     if (!(Number(r.left) > 0)) { flash('تم ادخال هذا الإيصال من قبل', true); setTimeout(home, 0); return; }
+    flash('');
     const p = popup('bon', 'استلام ايصال ' + r.no, '<p class="sa-qtext">الآن ادخل مبلغ <b dir="ltr">' + n2(cents(r.left)) + '</b> الى الخزينة</p>' +
       (r.name ? '<p class="ag-muted" dir="auto">' + esc(r.name) + '</p>' : '') + acts('اتمام (Enter)'));
     const uid = uuid();
