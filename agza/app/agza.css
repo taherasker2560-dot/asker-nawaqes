@@ -1621,6 +1621,11 @@ body.cd-printing .tr-sheet.cd-print, body.cd-printing .cn-sheet.cd-print { displ
 .fl-stabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; flex: 0 0 210px; margin: 0; }
 .fl-stabs button { border-radius: 12px; text-align: start; }
 .fl-settings .fl-panes { flex: 1; min-width: 0; max-width: 760px; }
+/* على الموبايل: الصفحات فوق (صف بيلف) والخانات بعرض الشاشة */
+@media (max-width: 700px) {
+  .fl-sbody { flex-direction: column; align-items: stretch; }
+  .fl-stabs { flex-direction: row; flex-wrap: wrap; flex: none; }
+}
 .fl-bstate { margin-top: 10px; }
 .fl-dirs { margin: 6px 0 10px; padding-inline-start: 22px; font-weight: 700; }
 .fl-backup { max-width: 640px; }

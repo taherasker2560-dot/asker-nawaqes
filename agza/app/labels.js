@@ -16,6 +16,10 @@
   'use strict';
   let S = null;   // { ui, data, design, off: Set (الأسطر اللي مش متعلّمة), row, col, rev, at, then, shade, pops }
   const LS = 'agza.labels.design';
+  // مكان بداية الطباعة و«Reversed Print» بيتفتكروا على الجهاز (فارما فلاي LastRow / LastColumn / LabelsReverse)
+  const LS_AT = 'agza.labels.start';
+  const startSaved = () => { try { return JSON.parse(localStorage.getItem(LS_AT)) || {}; } catch (e) { return {}; } };
+  const saveStart = () => { try { localStorage.setItem(LS_AT, JSON.stringify({ row: S.row, col: S.col, rev: S.rev })); } catch (e) { /* مفيش تخزين */ } };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
   const rpc = (ui, name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
@@ -379,6 +383,7 @@
     if (!(r >= 1 && r <= d.rows && r === Math.floor(r))) { say('يجب ادخال قيمة رقمية للصف على ملصقات الباركود من 1 الى ' + d.rows, true); $l('#lbRow').select(); return false; }
     if (!(c >= 1 && c <= d.cols && c === Math.floor(c))) { say('يجب ادخال قيمة رقمية للعمود على ملصقات الباركود من 1 الى ' + d.cols, true); $l('#lbCol').select(); return false; }
     S.row = r; S.col = c;
+    saveStart();
     return true;
   }
   function print() {
@@ -421,7 +426,8 @@
   }
   function open(ui, then) {
     if (S) { S.then = then || S.then; load(); return; }
-    S = { ui, data: { designs: [], bag: [] }, design: null, off: new Set(), row: 1, col: 1, rev: false, at: 0, then: then || null, shade: null };
+    const was = startSaved();
+    S = { ui, data: { designs: [], bag: [] }, design: null, off: new Set(), row: Number(was.row) || 1, col: Number(was.col) || 1, rev: !!was.rev, at: 0, then: then || null, shade: null };
     S.shade = layer('<div class="sa-pop lb-pop" role="dialog" aria-label="طباعة لواصق"><div class="sa-popbar"><b>طباعة لواصق</b><button type="button" class="sa-x1" data-x aria-label="خروج">×</button></div><div class="sa-in">' +
       '<div class="lb-body"><div class="lb-side"><p class="lb-h">اختيار تصميم اللواصق</p><ul class="lb-designs" role="listbox" aria-label="اختيار تصميم اللواصق"></ul></div>' +
       '<div class="lb-main"><label class="lb-allbox"><input type="checkbox" id="lbAll"> اختيار كل اللواصق</label>' +
@@ -433,6 +439,8 @@
       '<div class="sa-acts"><button type="button" class="it-btn" data-act="print">طباعة</button><button type="button" class="it-btn it-soft" data-act="empty">تفريغ الحقيبة</button>' +
       '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div></div></div>');
     const sh = S.shade;
+    $l('#lbRev').checked = S.rev;
+    $l('#lbRow').value = S.row; $l('#lbCol').value = S.col;
     sh.addEventListener('click', (e) => {
       if (pops.length) return;
       if (e.target.closest('[data-x]')) { exit(); return; }
@@ -446,7 +454,7 @@
     sh.addEventListener('change', (e) => {
       const t = e.target;
       if (t.id === 'lbAll') { if (t.checked) S.off.clear(); else lines().forEach((l) => S.off.add(l.id)); drawRows(); return; }
-      if (t.id === 'lbRev') { S.rev = t.checked; return; }
+      if (t.id === 'lbRev') { S.rev = t.checked; saveStart(); return; }
       if (t.id === 'lbRow' || t.id === 'lbCol') { if (readStart()) { say(''); counts(); } return; }
       if (t.classList.contains('lb-in')) { setCount(t); return; }
       if (t.type === 'checkbox') {

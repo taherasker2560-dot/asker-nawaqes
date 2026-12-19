@@ -205,6 +205,7 @@
         (back ? '' : k('opt', 'Alt+O', 'خيارات')) + '</div>' +
       '<div class="sa-pops"></div></div>';
   }
+  let shop = {};   // ph.shop_options
   function open(k) {
     kind = k;
     if (!books || booksUser !== user()) {
@@ -224,6 +225,8 @@
     });
     if (moved) keep();
     pops = []; sel = -1; entry = null; heldQty = null;
+    // «الفرق المقبول» وشهور تنبيه الصلاحية (اعدادات فلاى ← خيارات التشغيل): بتتجاب كل ما الشاشة تتفتح
+    ui.call('/rpc/shop_options', { method: 'POST', body: {} }).then((r) => { shop = r || {}; }).catch(() => { /* دفتر قديم: الافتراضي */ });
     ui.openWindow(k === 'back' ? 'مرتجع مشتريات' : 'فواتير مشتريات', html(), k === 'back' ? 'preturns' : 'purchases');
     const body = ui.body();
     body.addEventListener('click', onClick);
@@ -1298,7 +1301,7 @@
       if (left < 0) { flash('الصلاحية ' + mmyy(x) + ' فاتت', true); focusSel(box); return; }
       l.x = x;
       box.value = mmyy(x).replace('/', '');
-      if (left < 12) { ask('التاريخ المدخل للصنف متبقى على انتهاء صلاحيته ' + left + ' شهر، هل تود في الاستمرار؟', next, () => goStep('x'), true); return; }
+      if (left < (Number(shop.purchase_validity_months) || 12)) { ask('التاريخ المدخل للصنف متبقى على انتهاء صلاحيته ' + left + ' شهر، هل تود في الاستمرار؟', next, () => goStep('x'), true); return; }
     }
     next();
   }
@@ -1775,6 +1778,12 @@
       const v = cents(num(net.value));
       close(p);
       keep();
+      // «AcceptedPurchaseDifference»: فرق أكبر من المقبول على الفاتورة بيتسأل عنه قبل الحفظ
+      const diff = v - s - vat + one + xd - xc, max = shop.purchase_max_diff;
+      if (!back && max != null && Math.abs(diff) > cents(max) + 0.5) {
+        ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => save(v), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
+        return;
+      }
       save(v);
     };
     p.q('[data-ok]').onclick = ok;

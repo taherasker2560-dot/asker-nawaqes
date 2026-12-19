@@ -80,7 +80,15 @@
   const vatCents = (l, k = kind) => { const p = Number(l.vat) || 0; return p > 0 ? Math.round(lineCents(l, k) * p / 100) : 0; };
   const vatC = (b, k = kind) => b.lines.reduce((s, l) => s + vatCents(l, k), 0);
   const taxedC = (b, k = kind) => grossC(b, k) + vatC(b, k);
-  const dueC = (b, k = kind) => taxedC(b, k) - cents(b.disc);
+  // «تقريب اجمالى الفاتورة» (فارما فلاي TotalFraction): الإجمالي لأقرب 5 قروش (أو اللي المالك يختاره)، والكسر بيروح على الخصم
+  // (موجب = خصم، سالب = زيادة) زي فارما فلاي. roundD = الخصم اللي بيخلّي الإجمالي مقرّب
+  const roundStep = () => (rinfo ? Math.round(Number(rinfo.total_round || 0) * 100) : 0);
+  const roundD = (b, v, k = kind) => {
+    const s = roundStep(), g = taxedC(b, k);
+    return v == null || s <= 1 || g - v <= 0 ? v : g - Math.round((g - v) / s) * s;
+  };
+  const discC = (b, k = kind) => roundD(b, cents(b.disc), k);
+  const dueC = (b, k = kind) => taxedC(b, k) - discC(b, k);
   // رصيد السطر: صلاحيته المختارة أو كل الصلاحيات. لو الفاتورة اتبعتت (b): ناقص اللي باقي سطور نفس الصنف فيها واخدينه
   // (نفس الصلاحية لو السطر ليه صلاحية، وإلا كل السطور التانية بتاعة الصنف)، عشان سطرين لنفس الصنف مايعدّوش الرصيد.
   // السطور اللي قبله بس: الأول بياخد الأول، فلو الرصيد 1 والصنف على سطرين، التاني بس اللي ناقص (زي فارما فلاي: السؤال في المسحة التانية)
@@ -321,7 +329,7 @@
     body.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('input[inputmode]')) e.target.select(); });   // الرقم يتعلّم كله والكتابة تبدّله
     render();
     home();
-    if (k === 'return' && ui.session && ui.session.role === 'cashier') flash('المرتجع للصيدلي أو المدير أو المالك: الكاشير مايسجلش مرتجع', true);
+    if (k === 'return' && ui.session && ui.session.role === 'cashier') receiptInfo().then((r) => { if (kind === 'return' && !(r && r.cashier_returns)) flash('المرتجع للصيدلي أو المدير أو المالك: الكاشير مايسجلش مرتجع', true); });
     if (k === 'sale' && window.AgzaSaleFrom) { const f = window.AgzaSaleFrom; window.AgzaSaleFrom = null; fromQuote(f); }
     // «مرتجعات» من «مبيعات الجملة»: الفاتورة نفسها تفتح على طول (زي «بحث عن مستند» ← «تحميل»)
     if (k === 'return' && window.AgzaReturnDoc) { const d = window.AgzaReturnDoc; window.AgzaReturnDoc = null; openDoc(d.sale_id); }
@@ -388,7 +396,7 @@
         : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x" dir="ltr"' + (vatCents(l) ? ' title="ضريبة ' + esc(l.vat) + '%"' : '') + '>' + (vatCents(l) ? n3(vatCents(l)) : '0') + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
     $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
-    const g = taxedC(b), d = cents(b.disc);
+    const g = taxedC(b), d = discC(b);
     $q('.sa-total small').textContent = ret ? 'إجمالي المرتجع' : 'الإجمالي';
     $q('.sa-total strong').textContent = n2(g - d);
     $q('.sa-vat output').textContent = n2(vatC(b));
@@ -1227,9 +1235,9 @@
       over100: () => touched && !!pc.value.trim() && isNum(pc.value) && num(pc.value) > 100,
       // الخصم بالقروش (موجب = خصم، سالب = زيادة)، أو null لو الكتابة غلط
       value() {
-        if (!touched) return cents(b.disc);
-        if (pc.value.trim()) return isNum(pc.value) ? Math.round(grossC(b) * num(pc.value) / 100) : null;
-        return isNum(am.value) ? cents(num(am.value)) : null;
+        if (!touched) return discC(b);
+        if (pc.value.trim()) return isNum(pc.value) ? roundD(b, Math.round(grossC(b) * num(pc.value) / 100)) : null;
+        return isNum(am.value) ? roundD(b, cents(num(am.value))) : null;
       },
       // الخانتين زي ما كانوا لما الشباك اتفتح (زرار اتداس بيرجّع اللي اتكتب)
       reset() { touched = false; card = false; pc.value = ''; am.value = first; }
@@ -1259,7 +1267,7 @@
     let quick = null, round = null;   // round = { disc: خصم الفاتورة بعد التقريب، rel: اللي الزرار بيوريه }
     const typed = () => { const v = d.value(); return v == null ? cents(b.disc) : v; };
     // الخصم مايعدّيش الفاتورة (زي المكتوب)
-    const value = () => (quick != null ? Math.min(quick, grossC(b)) : round != null ? round.disc : d.value());
+    const value = () => (quick != null ? roundD(b, Math.min(quick, grossC(b))) : round != null ? round.disc : d.value());
     const marks = () => bar.querySelectorAll('[data-quick]').forEach((x) => x.classList.toggle('on', quick != null && Number(x.getAttribute('data-quick')) === quick));
     const drawRounds = () => {
       const opts = round == null ? roundOptions(taxedC(b) - (quick != null ? value() : typed())) : [{ to: taxedC(b) - round.disc, disc: round.rel }];
@@ -1319,12 +1327,12 @@
   // الزيادة (بالسالب) مالهاش حد، والمالك مستثنى زي باقي الصلاحيات
   // التوصيل: «أقصى نسبة خصم على مبيعات التوصيل» (HDDiscount) لو متسجلة، وغير كده زي باقي المبيعات
   function overMax(v, how) {
-    const hdMax = how === 'hd' && rinfo ? Number(rinfo.hd_max_discount) : 0;
-    const max = hdMax > 0 ? hdMax : rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
+    const own = !rinfo ? 0 : how === 'hd' ? Number(rinfo.hd_max_discount) : how === 'credit' ? Number(rinfo.credit_max_discount) : 0;   // حد لوحده للتوصيل وللآجل
+    const max = own > 0 ? own : rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
     // زي فارما فلاي (DiscountOnItems): الخصم على الأصناف بإيد البياع بيتحسب مع خصم الفاتورة من الإجمالي قبل الخصم
     const hand = bill().lines.reduce((t, l) => t + (handOf(l) ? baseCents(l) - lineCents(l) : 0), 0), g = grossC(bill()) + hand;
     if (!(max > 0) || !(v > 0) || !(g > 0) || (s && s.role === 'owner')) return '';
-    if ((v + hand) * 100 <= g * max + 0.5) return '';
+    if ((v + hand) * 100 <= g * max + 0.5 + roundStep() * 50) return '';   // كسر تقريب الإجمالي مش خصم زيادة
     return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : how === 'hd' ? ' على مبيعات التوصيل' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
   }
   // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
@@ -1464,7 +1472,7 @@
     // مبالغ الكارت / المحفظة بالقرش (NaN = مكتوب غلط)
     const other = () => pms.reduce((s, m) => { const t = p.q('[data-pm="' + m.code + '"]').value.trim(); return s + (!t ? 0 : isNum(t) ? cents(num(t)) : NaN); }, 0);
     let typedPaid = false, d = null, bar = null;
-    const discNow = () => (bar ? bar.value() : d ? d.value() : 0);
+    const discNow = () => (bar ? bar.value() : d ? d.value() : roundD(b, 0));
     const worth = () => {
       const v = discNow(), due = v == null ? null : taxedC(b) - v;
       out.textContent = due == null ? '—' : n2(due);
@@ -1781,7 +1789,7 @@
     let d = null, autoPaid = false;
     // الدمغة (قيمة ثابتة لكل مبيعة) على البيع الآجل بس، فوق القيمة بعد الخصم
     const feeNow = () => (!ret && cust ? cents(cust.fee) : 0);
-    const dueNow = () => { const v = d ? d.value() : 0; return taxedC(b) - (v == null ? 0 : v) + feeNow(); };
+    const dueNow = () => { const v = d ? d.value() : roundD(b, 0); return taxedC(b) - (v == null ? 0 : v) + feeNow(); };
     // نسبة التحمل بعد الخصم: من الكارت، أو اللي البياع كتبها لو «نسبة التحمل متغيرة»
     const paNow = () => (!cust ? 0 : cust.pvar && pct && isNum(pct.value) ? Math.max(0, Math.min(100, num(pct.value))) : cust.pa);
     // «أقل مبلغ واجب دفعه» = قيمة المبيعات × نسبة قبل الخصم + القيمة بعد الخصم × نسبة بعد الخصم + الدمغة (مايعدّيش الإجمالي)
@@ -1868,7 +1876,7 @@
     }
     const ok = () => {
       if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
-      const v = d ? d.value() : 0;
+      const v = d ? d.value() : roundD(b, 0);
       if (v == null) { p.err('الخصم أرقام بس'); return; }
       // خصم الكارت: نسبة المالك للعميل ده، مش خصم البياع (مالوش صلاحية ولا «أقصى نسبة خصم»)
       const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < 0 ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
@@ -1985,7 +1993,7 @@
       '</div></div>' + acts(ret ? 'حفظ المرتجع' : 'حفظ وطباعة'), true);
     const qn = p.q('[data-hq]'), qt = p.q('[data-ht]'), list = p.q('.sa-hdhits'), card = p.q('[data-hdc]'), edit = p.q('[data-hedit]');
     const boxB = p.q('[data-boys]'), exp = p.q('[data-exp]'), note = p.q('[data-note]'), okB = p.q('[data-ok]');
-    const dueNow = () => { const v = d ? d.value() : cents(b.disc); return taxedC(b) - (v == null ? 0 : v); };
+    const dueNow = () => { const v = d ? d.value() : discC(b); return taxedC(b) - (v == null ? 0 : v); };
     const firstBoy = () => boxB.querySelector('[data-boy].on') || boxB.querySelector('[data-boy]');
     // ---- العميل
     const loadAll = () => (all ? Promise.resolve(all) : ui.call('/v_customer_pick?select=' + HDC + '&is_delivery=eq.true&active=eq.true&order=name.asc&limit=5000')
@@ -3195,7 +3203,7 @@
         return '<tr' + (i === sel ? ' class="on"' : '') + '><td dir="auto">' + esc(l.name) + '</td><td dir="auto">' + esc(qty(l)) + '</td><td dir="ltr">' + n2(v) + '</td><td dir="ltr">' + n2(c) + '</td>' +
           '<td dir="ltr">' + n2(v - c) + '</td><td dir="ltr">' + pc(v - c, v) + '</td></tr>';
       }).join('');
-      const d = Math.min(cents(b.disc), sale), net = sale - d;
+      const d = Math.min(discC(b), sale), net = sale - d;
       p.q('.sa-pbasis').innerHTML = 'التكلفة على: <b>' + NAME[basis] + '</b>' + (basis === 'item' ? ' <span data-pnote>(الصنف اللي مالوش طريقة: على آخر فاتورة شرا)</span>' : '');
       p.q('[data-basis]').textContent = 'على ' + SHORT[NEXT[basis]] + ' (B)';
       p.q('.sa-ptot').innerHTML = '<h4>ارباح اجمالى المبيعات المسجلة</h4><div class="sa-pnums">' +
@@ -3243,7 +3251,7 @@
       // الكارت / المحفظة بمبالغها وأرقامها، والباقي نقدي
       const pays = opt.pays || [], cashPart = (opt.paid || 0) - pays.reduce((s, x) => s + x.amount, 0);
       cashIn = cashPart;
-      body = { client_uuid: b.uuid, lines, discount: cents(b.disc) / 100,
+      body = { client_uuid: b.uuid, lines, discount: discC(b, k) / 100,
         payments: (cashPart > 0 ? [{ method: 'cash', amount: cashPart / 100 }] : []).concat(pays.map((x) => (x.ref ? { method: x.method, amount: x.amount / 100, ref: x.ref } : { method: x.method, amount: x.amount / 100 }))) };
       if (b.note) body.note = b.note;
       if (b.rx) body.rx = b.rx;
@@ -3258,7 +3266,7 @@
     } else {
       path = '/rpc/post_sale_return';
       body = { client_uuid: b.uuid, refund: opt.how === 'credit' ? 'credit' : 'cash', lines };
-      if (cents(b.disc)) body.discount = cents(b.disc) / 100;
+      if (discC(b, k)) body.discount = discC(b, k) / 100;
       if (opt.how === 'credit' && b.cust) body.customer_id = b.cust.id;
       // «المدفوع للعميل» في «مرتجع آجل»: سند رد فلوس من الدرج في نفس العملية (ph.post_sale_return paid_out)
       if (opt.how === 'credit' && b.cust && opt.paid > 0) body.paid_out = opt.paid / 100;
@@ -3269,7 +3277,7 @@
     if (opt.who) { body.pin = opt.who.pin; path += '_pin'; }   // post_sale_pin / post_sale_return_pin: الحفظ والموظف في عملية واحدة
     if ((opt.how === 'cash' || opt.how === 'partial' || opt.how === 'cashier' || opt.how === 'delivery') && b.cust) { b.cust = null; b.sub = null; keep(); }   // بيع نقدي: العميل الآجل بيطلع من الفاتورة
     // الإيصال من الفاتورة زي ما هي على الشاشة دلوقتي (الرقم والإجمالي من الدفتر بعد الحفظ)
-    const rc = { kind: k, how: opt.how, no: '', at: '', seller: (opt.who && opt.who.name) || (ui.session && ui.session.name) || '', gross: grossC(b), disc: cents(b.disc), vat: vatC(b),
+    const rc = { kind: k, how: opt.how, no: '', at: '', seller: (opt.who && opt.who.name) || (ui.session && ui.session.name) || '', gross: grossC(b), disc: discC(b, k), vat: vatC(b),
       lines: b.lines.map((l) => ({ id: l.id, name: l.name, price: cents(l.price), packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
         total: lineCents(l), x: k === 'sale' && l.x ? mmyy(l.x) : '', sn: k === 'sale' ? l.serial || '' : '', gi: k === 'sale' ? l.gi || '' : '' })),
       fee: opt.how === 'credit' ? opt.fee || 0 : 0,
@@ -3336,7 +3344,7 @@
     try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيها */ }
     // «طباعة ايصال المبيعات بعد الحفظ» (خيارات الطباعة): النقدي والآجل كل واحد لوحده
     if (k === 'sale' && opt.how === 'cashier' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // البون دايمًا: هو اللي بيروح للكاشير
-    else if (k === 'sale' && opt.how === 'delivery' && window.AgzaReceipt) window.AgzaReceipt.print(rc, rinfo || {}, home);   // التوصيل دايمًا: الإيصال بيروح مع المندوب
+    else if (k === 'sale' && opt.how === 'delivery') { if (window.AgzaReceipt && !(rinfo && rinfo.after_hd === false)) window.AgzaReceipt.print(rc, rinfo || {}, home); }   // الإيصال بيروح مع المندوب
     else if (k === 'sale' && rinfo && window.AgzaReceipt && (opt.how === 'credit' ? rinfo.after_credit : rinfo.after_cash)) window.AgzaReceipt.print(rc, rinfo, home);
     // «فتح درج النقدية» (اعدادات فلاى ← خيارات الطباعة، للجهاز ده) زي فارما فلاي بعد الحفظ: البيعة اللي فيها فلوس نقدي داخلة أو فكة خارجة،
     // والمرتجع النقدي. «نقدية» للكاشير مابتفتحش (الكاشير بيفتحه وهو بيستلم)، والكارت / المحفظة من غير فكة مالهاش دعوة بالدرج
