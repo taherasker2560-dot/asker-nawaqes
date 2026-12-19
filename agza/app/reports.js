@@ -403,6 +403,7 @@
     const paper = document.createElement('div');
     paper.className = 'rp-sheet';
     paper.innerHTML = (name ? '<h2>' + ui.esc(name) + '</h2>' : '') + '<h3>' + ui.esc(res.head) + '</h3>' +
+      '<p class="rp-at">تاريخ الطباعة: <bdi dir="ltr">' + ui.esc(new Date().toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</bdi></p>' +
       '<table class="rp-stab"><thead><tr><th>اسم الصنف</th><th>سعر البيع</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody>' + lines.join('') + '</tbody></table>';
     ui.body().appendChild(paper);
     document.body.classList.add('cd-printing');

@@ -51,6 +51,7 @@ function fakeBooks(){
     if(!['Bearer tok-1','Bearer tok-2','Bearer tok-3'].includes(auth))return json(401,{message:'JWT'});
     // خيارات الطباعة (ph.receipt_info): إيصال النقدي بعد الحفظ بنسختين، والآجل لأ؛ السطر 1 و2 فاضيين = اسم المنشأة والعنوان.
     // وأقصى نسبة خصم 10%
+    if(p==='/rpc/firm_head')return json(200,{name:'صيدلية تجربة',name_en:null,address:'شارع تجربة',city:null,tel:null,tel2:null,logo:null});
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',
       lines:['','','شكرا لزيارتكم','',''],after_cash:true,after_credit:false,copies:2,order:'sale',max_discount:10,
       pay_methods:[{code:'card',name:'فيزا'},{code:'wallet',name:'محفظة'}],coupons:!!db.coupons,pin_in_sales:!!db.pin});
@@ -493,6 +494,7 @@ function fakeBooks(){
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-pop').length===1&&document.querySelector('.sa-pop[data-name="credit"]'));
     await page.focus('[data-paid]');
+    await page.evaluate(()=>window.AgzaReceipt.saveBig({credit:true}));   // «طباعة فاتورة كبيرة لمبيعات الآجل بعد الحفظ» على الجهاز ده
     await page.keyboard.press('Enter');await page.keyboard.press('Enter');   // من المدفوع لـ«حفظ»، وبعدين حفظ
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/هيعدّي حده/);
     await page.keyboard.press('KeyY');await noPop();
@@ -500,7 +502,11 @@ function fakeBooks(){
     assert.equal(db.sales.length,2);assert.equal(db.sales[1].customer_id,7);assert.equal(db.sales[1].override_limit,true);assert.deepEqual(db.sales[1].payments,[]);
     await page.waitForTimeout(400);assert.equal(drawerOpens.length,2,'الآجل من غير مقدم مابيفتحش الدرج');
     // الآجل مش متعلّم «اطبع بعد الحفظ»: الإيصال اللي موجود لسه بتاع S-1. «خيارات ← طباعة آخر عملية بيع» بتسأل وبتطبع S-2 بالمديونية
-    assert.match(await receipt(),/Ticket ID: S-1/);
+    // ومعاه الفاتورة الكبيرة للآجل (من غير إيصال)، بالمديونية القديمة والجديدة
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),b=f&&f.contentDocument&&f.contentDocument.body;return b&&/ايصال مبيعات آجلة/.test(b.innerText)&&/S-2/.test(b.innerText)});
+    assert.equal(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.querySelectorAll('.rc').length),0,'الإيصال الآجل مش متعلّم');
+    assert.match(await receipt(),/رصيد سابق 95\.00 الرصيد الجديد 105\.00/);
+    await page.evaluate(()=>window.AgzaReceipt.saveBig({credit:false}));
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
     await pop('ask');assert.match(await page.textContent('.sa-qtext'),/متأكد من طباعة آخر عملية بيع؟/);
     // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي ChkConfirm): الإجابة بتتحفظ للمستخدم على الجهاز ده
@@ -508,14 +514,14 @@ function fakeBooks(){
     await page.check('.sa-pop[data-name="ask"] [data-once]');
     await page.keyboard.press('KeyY');await noPop();
     assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\..+\.sale\.print-last$/.test(k)).map(k=>localStorage.getItem(k))),['y']);
-    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),d=f&&f.contentDocument;return d&&d.body&&d.querySelector('.rc')&&/S-2/.test(d.body.innerText)});
     rt=await receipt();
     for(const re of [/مبيعات آجلة عميل تجربة/,/10\.00 المجموع 0\.00 المدفوع 10\.00 الباقى/,/95\.00 المديونية السابقة 105\.00 المديونية الجديدة/])assert.match(rt,re);
     if(shots)await page.$eval('iframe.ag-receipt',f=>f.contentDocument.documentElement.outerHTML).then(h=>fs.writeFileSync(path.join(shots,'agza-receipt.html'),h));
     // المرة الجاية: بيطبع على طول من غير السؤال
     await page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');if(f)f.remove()});
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit4');
-    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/S-2/.test(f.contentDocument.body.innerText)});
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),d=f&&f.contentDocument;return d&&d.body&&d.querySelector('.rc')&&/S-2/.test(d.body.innerText)});
     assert.equal(await page.$('.sa-pop[data-name="ask"]'),null,'من غير سؤال');
     await page.evaluate(()=>Object.keys(localStorage).filter(k=>/^agza\.noask\./.test(k)).forEach(k=>localStorage.removeItem(k)));
 

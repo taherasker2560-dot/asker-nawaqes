@@ -789,7 +789,11 @@
         (s.can_edit ? '' : '<p class="ag-wait">التعديل هنا للمالك بس: انت شايفها بس.</p>') +
         '<div class="fl-pane" data-pane="main">' + box('اسم المنشأة (عربى)', 'pharmacy_name', 'type="text" dir="auto" maxlength="120"') + box('اسم المنشأة (انجليزى)', 'name_en', 'type="text" dir="ltr" maxlength="120"') +
           box('العنوان', 'address', 'type="text" dir="auto" maxlength="300"') + box('المدينة', 'city', 'type="text" dir="auto" maxlength="80"') +
-          '<div class="fl-row">' + box('تليفون 1', 'tel', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + box('تليفون 2', 'tel2', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + '</div></div>' +
+          '<div class="fl-row">' + box('تليفون 1', 'tel', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + box('تليفون 2', 'tel2', 'type="text" inputmode="tel" dir="ltr" maxlength="40"') + '</div>' +
+          // «mylogo.bmp» في فارما فلاي: اللوجو على رأس الفاتورة الكبيرة ومطالبة العميل
+          '<div class="sa-f fl-logo"><span>لوجو الصيدلية (على الفاتورة الكبيرة)</span><div class="fl-logorow"><img data-logo-img alt="لوجو"' + (s.logo ? ' src="' + val(s.logo) + '"' : ' hidden') + '>' +
+          '<input type="file" data-logo accept="image/png,image/jpeg,image/bmp,image/gif,image/webp"' + off() + '>' +
+          '<button type="button" class="it-btn it-soft" data-act="nologo"' + (s.logo ? '' : ' hidden') + off() + '>مسح اللوجو</button></div></div></div>' +
         '<div class="fl-pane" data-pane="more" hidden><div class="fl-row"><label class="sa-f"><span>بداية الشغل</span><select data-f="day_starts_at"' + off() + '>' +
             Array.from({ length: 13 }, (x, h) => '<option value="' + h + '"' + (h === s.day_starts_at ? ' selected' : '') + '>' + HOURS(h) + '</option>').join('') + '</select></label>' +
           '<label class="sa-f"><span>نهاية الشغل</span><select data-f="day_ends_at" data-end' + off() + '>' + endOpts(s.day_starts_at, s.day_ends_at) + '</select></label></div>' +
@@ -864,6 +868,9 @@
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_cash"' + (s.receipt_after_cash ? ' checked' : '') + off() + '> طباعة ايصال المبيعات النقدية بعد الحفظ</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_credit"' + (s.receipt_after_credit ? ' checked' : '') + off() + '> طباعة ايصال المبيعات الآجلة بعد الحفظ</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_hd"' + (s.receipt_after_hd === false ? '' : ' checked') + off() + '> طباعة ايصال مبيعات توصيل الطلبات بعد الحفظ</label>' +
+          (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="fl-check"><input type="checkbox" data-dev="bigcredit"' + (window.AgzaReceipt.bigConf().credit ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (A4) لمبيعات الآجل بعد الحفظ (الجهاز ده)</label>' +
+          '<label class="fl-check"><input type="checkbox" data-dev="bighd"' + (window.AgzaReceipt.bigConf().delivery ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (A4) لمبيعات التوصيل بعد الحفظ (الجهاز ده)</label>' +
+          '<label class="fl-check"><input type="checkbox" data-dev="bigshift"' + (window.AgzaReceipt.bigConf().shift ? ' checked' : '') + off() + '> طباعة إيصال تقفيل الوردية بعد تسليم الخزينة (الجهاز ده)</label>' : '') +
           '<div class="fl-row">' + box('عدد النسخ', 'receipt_copies', 'type="number" min="1" max="5" dir="ltr"') +
           '<label class="sa-f"><span>كيفية طباعة فاتورة / ايصال المبيعات</span><select data-f="receipt_order"' + off() + '>' +
             [['sale', 'غير مجمعة بترتيب البيع'], ['abc', 'غير مجمعة أبجديًا'], ['abc_grouped', 'مجمعة أبجديًا']].map((o) => '<option value="' + o[0] + '"' + (o[0] === (s.receipt_order || 'sale') ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
@@ -901,6 +908,7 @@
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
+      const bc = $q('[data-dev="bigcredit"]'), big = bc ? { credit: bc.checked, delivery: !!($q('[data-dev="bighd"]') && $q('[data-dev="bighd"]').checked), shift: !!($q('[data-dev="bigshift"]') && $q('[data-dev="bigshift"]').checked) } : null;
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,
@@ -937,13 +945,14 @@
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
       my.busy = true;
       say('بيتحفظ…');
-      rpc('save_settings', { p: p }).then((s) => {
+      rpc('save_settings', { p: p }).then((s) => (my.logo === undefined ? s : rpc('save_logo', { p_logo: my.logo }).then(() => s))).then((s) => {
         my.busy = false;
         window.AgzaShop = s;   // الإعدادات الجديدة تمشي على طول من غير دخول تاني
         if (st !== my || !mine()) return;
         const n = document.getElementById('pharmacyName');
         if (n) n.textContent = s.pharmacy_name;
         try { localStorage.setItem(DEV_CASHIER, devOn ? '1' : ''); } catch (e) { /* مفيش تخزين: الجهاز بيفضل زي ما هو */ }
+        if (big && window.AgzaReceipt) window.AgzaReceipt.saveBig(big);
         if (dd && window.AgzaDrawer) window.AgzaDrawer.save(dd);
         if (lk) {
           const was = window.AgzaDevice.conf().opacity;
@@ -959,6 +968,7 @@
       if (b) {
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'save') save();
+        else if (a === 'nologo') setLogo('');
         else if (a === 'dtest') {
           b.disabled = true; say('بيبعت للدرج…');
           window.AgzaDrawer.open(dconf()).then((d) => { b.disabled = false; say(d.ok ? 'الإشارة وصلت للدرج: المفروض يكون اتفتح' : d.error, d.ok ? 'ag-ok' : 'ag-err'); });
@@ -979,7 +989,31 @@
       return true;
     };
     $q('.fl').addEventListener('input', (e) => { if (e.target.getAttribute('data-dev') === 'own') look(e); });
+    const setLogo = (url) => {
+      my.logo = url;
+      const img = $q('[data-logo-img]'), del = $q('[data-act="nologo"]');
+      if (img) { if (url) { img.src = url; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; } }
+      if (del) del.hidden = !url;
+    };
+    const readLogo = (file) => {
+      if (!file) return;
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 480 / img.width, 240 / img.height), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);   // الشفاف يطلع أبيض على الورق
+        URL.revokeObjectURL(url);
+        let out = c.toDataURL('image/png');
+        if (out.length > 400000) out = c.toDataURL('image/jpeg', 0.85);
+        if (st !== my || !mine()) return;
+        setLogo(out); say('اللوجو هيتحفظ مع «حفظ و خروج»');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); say('الملف ده مش صورة', 'ag-err'); };
+      img.src = url;
+    };
     $q('.fl').addEventListener('change', (e) => {
+      if (e.target.hasAttribute('data-logo')) { readLogo(e.target.files && e.target.files[0]); return; }
       if (look(e)) return;
       if (e.target.getAttribute('data-dev') === 'dport') { const l = $q('[data-dprinter]'); if (l) l.hidden = e.target.value !== 'printer'; return; }
       if (e.target.getAttribute('data-f') !== 'day_starts_at') return;

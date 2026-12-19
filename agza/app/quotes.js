@@ -369,6 +369,7 @@
       d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.name) + '</td><td>' + esc(qty(l)) + '</td><td dir="ltr">' + n2(cents(l.price)) + '</td><td dir="ltr">' +
         n2(lineCents(l)) + '</td></tr>').join('') + '</tbody></table>' +
       '<p class="qt-tot">الاجمالي: <b dir="ltr">' + n2(sub) + '</b>' + (dc ? ' — الخصم: <b dir="ltr">' + n2(dc) + '</b>' : '') + ' — الاجمالي النهائي: <b dir="ltr">' + n2(sub - dc) + '</b></p>' +
+      (window.AgzaLabels && window.AgzaLabels.words && sub - dc > 0 ? '<p class="qt-words">' + esc(window.AgzaLabels.words((sub - dc) / 100)) + '</p>' : '') +
       (d.note ? '<p>ملاحظات: ' + esc(d.note) + '</p>' : '') + '<p class="ag-muted">الأسعار حسب يوم العرض</p>';
     document.body.classList.add('cd-printing');
     sheet.classList.add('cd-print');

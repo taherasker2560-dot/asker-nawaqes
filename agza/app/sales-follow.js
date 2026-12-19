@@ -300,12 +300,12 @@
     if (!d || d.kind !== row.kind || Number(d.id) !== Number(row.id)) { msg('استنى لحد ما سطور الفاتورة تظهر', true); return null; }
     return d;
   }
-  function printInvoice() {
-    if (shown()) printEl($q('sfDetail'));
-  }
+  // «طباعة فاتورة» = فاتورة فارما فلاي الكبيرة (نص A4) برأس المنشأة واللوجو
+  function printInvoice() { printDoc(true); }
   function cents(n) { return Math.round(Number(n || 0) * 100); }
   // نفس إيصال شاشة البيع (receipt.js) للفاتورة المعلّمة؛ سطور «محتوى كارت» (بصفر) مابتطلعش، الكارت نفسه هو اللي اتباع
-  function printReceipt() {
+  function printReceipt() { printDoc(false); }
+  function printDoc(sheet) {
     var d = shown();
     if (!d) return;
     if (!window.AgzaReceipt) { msg('الإيصال محتاج تحديث البرنامج', true); return; }
@@ -324,8 +324,10 @@
       gross: gross, disc: ret ? Math.max(0, gross - cents(d.total)) : cents(d.discount), total: cents(d.total),
       paid: ret ? 0 : deliv ? cents(d.expected) : cents(d.paid) + got, change: deliv ? cents(d.change_out) : 0, cust: d.customer ? { name: d.customer, sub: [d.sub_name, d.sub_no].filter(Boolean).join(' · ') } : null,
       hd: deliv ? { where: d.address || '', phones: d.phone ? [d.phone] : [], boy: d.boy || '' } : null };   // إيصال التوصيل: العنوان والمندوب
-    ui.call('/rpc/receipt_info', { method: 'POST', body: {} }).then(function (info) {
-      if (info) window.AgzaReceipt.print(rc, info); else msg('بيانات الإيصال مش موجودة', true);
+    var rpcCall = function (n) { return ui.call('/rpc/' + n, { method: 'POST', body: {} }); };
+    Promise.all([rpcCall('receipt_info'), sheet ? rpcCall('firm_head') : null]).then(function (r) {
+      if (!r[0]) { msg('بيانات الإيصال مش موجودة', true); return; }
+      if (sheet) window.AgzaReceipt.printSheet(rc, r[0], r[1]); else window.AgzaReceipt.print(rc, r[0]);
     }).catch(fail);
   }
   function printReport() {

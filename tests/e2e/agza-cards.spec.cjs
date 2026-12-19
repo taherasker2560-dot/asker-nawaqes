@@ -95,6 +95,8 @@ function fakeBooks(){
       return json(200,{from:body.p.unsettled?null:body.p.from,to:body.p.unsettled?null:body.p.to,n:rows.length,cost:owner,rows});
     }
     if(p==='/rpc/debtors_report')return json(200,{n:2,total:120,rows:db.customers.filter(c=>c.active&&c.is_credit).map(c=>({id:c.id,code:c.legacy_id||String(c.id),name:c.name,phone:c.phone?show(c.phone):null,balance:c.balance}))});
+    if(p==='/rpc/firm_head')return json(200,{name:'صيدلية تجربة',name_en:null,address:'شارع تجربة',city:null,tel:null,tel2:null,logo:null});
+    if(p==='/rpc/customer_unsettled')return json(200,{balance:100,n:2,rows:[{doc_type:'sale',doc_id:1,no:'S-1',day:'2031-01-01',rest:120,sub:null},{doc_type:'sale_return',doc_id:2,no:'SR-1',day:'2031-01-02',rest:-20,sub:null}]});
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -276,6 +278,12 @@ function fakeBooks(){
     await page.waitForFunction(()=>window.__printed===1);
     assert.equal(await page.textContent(inLayer('statement','.cd-st b')),'120.00');
     await page.keyboard.press('Escape');await noLayer('statement');
+    // «مطالبة العميل» (فارما فلاي CustomerMotalba): الفواتير اللي لسه وإجمالي المطالبة بالحروف
+    await page.click('[data-act="claim"]');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt'),b=f&&f.contentDocument&&f.contentDocument.body;return b&&/مطالبة المبيعات الغير مسددة/.test(b.innerText)});
+    const claim=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
+    assert.match(claim,/S-1 01\/01\/2031 120\.00 مبيعات آجلة SR-1 02\/01\/2031 -20\.00 مرتجع/);
+    assert.match(claim,/اجمالى المبيعات 100\.00 رصيد بالحساب 0\.00 اجمالى المطالبة 100\.00 فقط مائة جنيه لا غير/);
     // «خيارات عميل آجل» زي فارما فلاي: الأزرار بكلامهم، والمديونية على الجنب
     await page.click('[data-act="copts"]');await layer('copts');
     assert.deepEqual(await page.$$eval('.cd-layer[data-layer="copts"] .cd-optbtns .it-btn',b=>b.map(x=>x.textContent.replace(/\s+/g,' ').trim())),

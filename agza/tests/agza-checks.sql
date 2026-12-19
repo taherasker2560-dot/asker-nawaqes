@@ -6309,3 +6309,30 @@ select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.hd_customers_report()$$, 'مش مسموح', 'الكاشير مايشوفش التقرير');
 select tst.fails($$select ph.store_hide(1, true)$$, 'مش مسموح', 'الكاشير مايخفيش مخزن');
 rollback;
+
+-- ===== ناقص المطبوعات (202612192500): رأس المنشأة واللوجو =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select (ph.firm_head() ->> 'logo') is null)::text, 'true', 'من غير لوجو في الأول');
+select tst.eq((select ph.save_logo('data:image/png;base64,iVBORw0KGgo=') ->> 'logo'), 'data:image/png;base64,iVBORw0KGgo=', 'المالك يحفظ اللوجو');
+select tst.fails($$select ph.save_logo('http://example.com/a.png')$$, 'اللوجو لازم يبقى صورة', 'مش أي رابط');
+select tst.eq((select (ph.save_logo('') ->> 'logo') is null)::text, 'true', 'مسح اللوجو');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.save_logo('data:image/png;base64,iVBORw0KGgo=')$$, 'مش مسموح', 'الكاشير مايغيرش اللوجو');
+select tst.eq((select (ph.firm_head() ? 'name'))::text, 'true', 'الكاشير بيطبع برأس المنشأة');
+rollback;
+
+-- ===== «إيصال تقفيل الوردية» =====
+begin;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.cash_handover('{"counted": 100}'::jsonb);
+select tst.eq((select ph.shift_receipt() ->> 'counted'), '100.00', 'إيصال التقفيل: المعدود');
+select tst.eq((select (ph.shift_receipt() -> 'kinds' ? 'credit')::text), 'true', 'إيصال التقفيل: الآجل لوحده');
+select tst.eq((select (ph.shift_receipt() ->> 'diff' is not null)::text), 'true', 'المالك يشوف الفارق');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.shift_receipt(1)$$, 'مش مسموح', 'الكاشير مايشوفش ورديات غيره');
+select ph.cash_handover('{"counted": 5}'::jsonb);
+select tst.eq((select (ph.shift_receipt() ->> 'diff' is null)::text), 'true', 'الكاشير بيطبع ورديته من غير الفارق');
+rollback;

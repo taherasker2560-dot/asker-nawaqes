@@ -173,6 +173,117 @@
       '</tbody></table>' + (p.by ? '<p class="l4">' + esc(p.by) + '</p>' : '') + '</section></body></html>';
   }
   function printPrep(p, info, back) { printHtml(prepHtml(p || {}, info || {}), back); }
+  // ------------------------------------------------------------------ «فاتورة مبيعات» الكبيرة (نص A4)، قالب فارما فلاي SalesInvoicePrintingHalfA4Portrait:
+  // رأس المنشأة واللوجو، «فاتورة مبيعات نقدية / ايصال مبيعات آجلة / توصيل طلبات» واسم العميل، م · اسم الصنف · السعر · الكمية · المجموع،
+  // الإجمالي وبالحروف، ومربع الآجل (خصم/مدفوع/متبقى/رصيد سابق/الرصيد الجديد) أو التوصيل (العنوان والتليفون والباركود)
+  const SHEET_CSS = '@page{size:148mm 210mm;margin:7mm 7mm 10mm;@bottom-center{content:counter(page) " / " counter(pages);font:9px Tahoma}}*{box-sizing:border-box}' +
+    'body{margin:0;font:12px/1.4 Tahoma,Arial,sans-serif;color:#000;direction:rtl}p,h1,h2{margin:0}' +
+    '.fh{display:flex;gap:4mm;align-items:center;border-bottom:.5mm solid #000;padding-bottom:2mm}.fh img{max-width:32mm;max-height:18mm}.fh .t{flex:1;text-align:center}' +
+    '.fh h1{font-size:17px}.fh h2{font-size:12px;font-weight:400}.fh p{font-size:11px}.ttl{display:flex;justify-content:space-between;align-items:baseline;margin-top:3mm}.ttl b{font-size:14px}' +
+    '.ttl small{font-size:10px}.who{margin-top:1mm;font-size:12px}' +
+    'table{width:100%;border-collapse:collapse;margin-top:2mm}th,td{border:.2mm solid #000;padding:1mm 1.5mm;font-size:11px}thead th{font-weight:700}tbody tr{break-inside:avoid}' +
+    '.n{text-align:center;white-space:nowrap;direction:ltr}.nm{text-align:left;direction:ltr}.nm small{display:block;font-size:9px}.q{text-align:center;white-space:nowrap}' +
+    '.end{break-inside:avoid;margin-top:2mm}.tot{display:flex;justify-content:space-between;font-weight:700;font-size:13px}.words{font-size:11px;margin-top:1mm}' +
+    '.side{width:62mm;margin:2mm auto 0 0}.side th{text-align:right;font-weight:400}.side td{text-align:center;font-weight:700;direction:ltr;width:45%}.side tr.big th,.side tr.big td{font-size:13px;font-weight:700}' +
+    '.sig{display:flex;justify-content:space-between;margin-top:5mm;font-size:10px}';
+  function sheetTitle(r) {
+    if (r.kind === 'return') return r.how === 'credit' ? 'فاتورة مرتجع آجل' : 'فاتورة مرتجع نقدي';
+    if (r.kind === 'unposted') return 'فاتورة مبيعات';
+    if (r.how === 'delivery') return 'فاتورة توصيل طلبات';
+    return r.how === 'credit' ? 'ايصال مبيعات آجلة' : 'فاتورة مبيعات نقدية';
+  }
+  function sheetHtml(r, info, head) {
+    const h = head || {}, ret = r.kind === 'return', credit = r.how === 'credit', deliv = !!r.hd;
+    const words = window.AgzaLabels && window.AgzaLabels.words ? window.AgzaLabels.words(Number(r.total || 0) / 100) : '';
+    const rows = ordered(r.lines, info.order).map((l, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + esc(l.name) +
+      (l.x || l.sn || l.gi ? '<small>' + [l.x ? 'Exp ' + esc(l.x) : '', l.sn ? 'S/N ' + esc(l.sn) : '', l.gi ? 'الضمان: ' + esc(l.gi) : ''].filter(Boolean).join(' · ') + '</small>' : '') +
+      '</td><td class="n">' + n2(l.price) + '</td><td class="q">' + esc(qty(l)) + '</td><td class="n">' + n2(l.total) + '</td></tr>').join('');
+    const disc = Number(r.disc || 0), box = [];
+    const row = (name, value, big) => box.push('<tr' + (big ? ' class="big"' : '') + '><th>' + name + '</th><td>' + value + '</td></tr>');
+    if (disc || credit || deliv) row(deliv ? 'المبيعات' : 'الأجمالى', n2(r.gross));
+    if (disc) row(disc > 0 ? 'خصم' : 'زيادة', n2(Math.abs(disc)));
+    if (Number(r.vat) > 0) row('ضريبة القيمة المضافة', n2(r.vat));
+    if (Number(r.fee) > 0) row('دمغة', n2(r.fee));
+    if (disc || deliv || Number(r.vat) > 0 || Number(r.fee) > 0) row('الصافى', n2(r.total), true);
+    if (credit && !ret) { row('المدفوع', n2(r.paid)); row('المتبقى', n2(r.total - r.paid)); }
+    else if (deliv) { row('المدفوع', n2(r.paid)); row('الباقى', n2(r.change)); }
+    else if (r.how === 'partial') { row('المدفوع', n2(r.paid)); row('المتبقى', n2(r.total - r.paid)); }
+    if (credit && r.cust && r.cust.before != null) { row('رصيد سابق', n2(r.cust.before)); row('الرصيد الجديد', n2(r.cust.after), true); }
+    const tel = [h.tel, h.tel2].filter(Boolean).join(' - ');
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(sheetTitle(r) + ' ' + (r.no || '')) + '</title><style>' + SHEET_CSS + '</style></head><body>' +
+      '<header class="fh">' + (h.logo ? '<img src="' + esc(h.logo) + '" alt="">' : '') + '<div class="t"><h1>' + esc(h.name || info.pharmacy_name || '') + '</h1>' +
+        (h.name_en ? '<h2 dir="ltr">' + esc(h.name_en) + '</h2>' : '') + ([h.address, h.city].filter(Boolean).length ? '<p>' + esc([h.address, h.city].filter(Boolean).join(' - ')) + '</p>' : '') +
+        (tel ? '<p>ت: <bdi dir="ltr">' + esc(tel) + '</bdi></p>' : '') + '</div></header>' +
+      '<div class="ttl"><b>' + sheetTitle(r) + '</b><small>رقم <bdi dir="ltr">' + esc(r.no || '') + '</bdi> · <bdi dir="ltr">' + esc(when(r.at)) + '</bdi></small></div>' +
+      (r.cust && r.cust.name ? '<p class="who">اسم العميل: <b>' + esc(r.cust.name) + '</b>' + (r.cust.sub ? ' · الموظف: ' + esc(r.cust.sub) : '') + '</p>' : r.open_name ? '<p class="who">اسم العميل: <b>' + esc(r.open_name) + '</b></p>' : '') +
+      (r.hd && (r.hd.where || r.hd.more) ? '<p class="who">العنوان: ' + esc([r.hd.where, r.hd.more].filter(Boolean).join(' - ')) + '</p>' : '') +
+      (r.hd && r.hd.phones && r.hd.phones.length ? '<p class="who">التليفون: <bdi dir="ltr">' + esc(r.hd.phones.join(' - ')) + '</bdi></p>' : '') +
+      '<table><thead><tr><th>م</th><th>اسم الصنف</th><th>السعر</th><th>الكمية</th><th>المجموع</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="end"><p class="tot"><span>الاجمالى</span><span dir="ltr">' + n2(r.total) + '</span></p>' + (words ? '<p class="words">' + esc(words) + '</p>' : '') +
+      (box.length ? '<table class="side">' + box.join('') + '</table>' : '') +
+      '<p class="sig"><span>البائع: ' + esc(r.seller || '') + (r.hd && r.hd.boy ? ' · المندوب: ' + esc(r.hd.boy) : '') + '</span><span>الكاشيير: ' + esc(info.cashier_name || '') + '</span></p>' +
+      (deliv ? barcode(r.no) : '') + '</div></body></html>';
+  }
+  function printSheet(r, info, head, back) { printHtml(sheetHtml(r, info || {}, head), back); }
+  // «طباعة فاتورة الآجل / التوصيل» بعد الحفظ (PrintCreditInvoice / PrintHDInvoice في فارما فلاي): للجهاز ده، زي طابعته
+  const BIG_KEY = 'agza.device.bigprint';
+  function bigConf() { let c = null; try { c = JSON.parse(localStorage.getItem(BIG_KEY) || 'null'); } catch (e) { /* مفيش تخزين */ } return { credit: !!(c && c.credit), delivery: !!(c && c.delivery), shift: !!(c && c.shift) }; }
+  function saveBig(c) { try { localStorage.setItem(BIG_KEY, JSON.stringify({ credit: !!c.credit, delivery: !!c.delivery, shift: !!c.shift })); } catch (e) { /* مفيش تخزين */ } }
+  // ------------------------------------------------------------------ «إيصال تقفيل الوردية» 80 مم (قالب فارما فلاي ShiftCloseReceipt):
+  // كود الوردية والمستخدم والبداية والنهاية، «البند / الاجمالى / المدفوع» (نقدي، توصيل، آجل وسطر لكل عميل)، المصروفات/الايرادات،
+  // المبلغ الذى تم عده والفارق (للمالك والمدير)، واجمالى المرتجعات
+  function shiftHtml(s, info) {
+    const lines = Array.isArray(info.lines) ? info.lines : [];
+    const top1 = lines[0] || info.pharmacy_name || '', top2 = lines[1] || [info.address, info.tel, info.tel2].filter(Boolean).join(' · ');
+    const m = (v) => n2(cents(v));
+    const part = (t) => { const w = when(t).split(' '); return t ? [w[0], w.slice(1).join(' ')] : ['—', '—']; };
+    const from = part(s.from), to = part(s.to), k = s.kinds || {};
+    const pair = (a, av, b, bv) => '<tr><th>' + a + '</th><td dir="ltr">' + av + '</td><th>' + b + '</th><td dir="ltr">' + bv + '</td></tr>';
+    const row = (name, t, p, b) => '<tr' + (b ? ' class="b"' : '') + '><th>' + name + '</th><td>' + t + '</td><td>' + p + '</td></tr>';
+    const kind = (name, x) => row(name, m(x && x.total), m(x && x.paid));
+    const one = (name, v, b) => '<tr' + (b ? ' class="b"' : '') + '><th>' + name + '</th><td dir="ltr">' + v + '</td></tr>';
+    const diff = s.diff == null ? null : Number(s.diff);
+    const css = '.sh{width:100%;border-collapse:collapse;margin-top:3px}.sh th,.sh td{padding:1px 2px;font-size:11px;text-align:right;font-weight:400}.sh th{font-weight:700;white-space:nowrap}' +
+      '.sh.t{border-top:1px solid #000}.sh.t thead th{border-bottom:1px solid #000}.sh.t td{text-align:center;direction:ltr}.sh.t tr.cu th{font-weight:400;padding-right:8px}' +
+      '.sh.t tr.b th,.sh.t tr.b td{border-top:1px solid #000;font-weight:700}.sh.o{border-top:1px solid #000}.sh.o td{text-align:left;font-weight:700}.sh.o tr.b th,.sh.o tr.b td{font-size:13px}';
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc('إيصال تقفيل ' + (s.shift_no || '')) + '</title><style>' + CSS + css + '</style></head><body><section class="rc">' +
+      (top1 ? '<p class="l1">' + esc(top1) + '</p>' : '') + (top2 ? '<p class="l2">' + esc(top2) + '</p>' : '') + '<p class="kind">تقفيل الوردية</p>' +
+      '<table class="sh">' + pair('كود الوردية', esc(s.shift_no), 'المستخدم', esc(s.user || '')) + pair('تاريخ البداية', from[0], 'وقت البداية', from[1]) +
+        pair('تاريخ النهاية', to[0], 'وقت النهاية', to[1]) + pair('الكاشيير', esc(info.cashier_name || s.machine || ''), '', '') + '</table>' +
+      '<table class="sh t"><thead><tr><th>البند</th><th>الاجمالى</th><th>المدفوع</th></tr></thead><tbody>' +
+        kind('اجمالى المبيعات النقدية', k.cash) + kind('اجمالى مبيعات توصيل الطلبات', k.delivery) + kind('اجمالى المبيعات الآجلة', k.credit) +
+        (s.customers || []).map((c) => '<tr class="cu"><th dir="auto">' + esc(c.name) + '</th><td>' + m(c.total) + '</td><td>' + m(c.paid) + '</td></tr>').join('') +
+        row('الاجمالى', m(s.total), m(s.paid), true) + '</tbody></table>' +
+      '<table class="sh o">' + one('المصروفات/الايرادات', m(s.expenses)) + one('الاجمالى بعد المصروفات', m(s.after)) +
+        (s.counted == null ? '' : one('المبلغ الذى تم عده', m(s.counted), true)) + (s.left ? one('المتبقى بالخزينة', m(s.left)) : '') +
+        (diff === null || s.counted == null ? '' : one('الفارق', (diff > 0 ? '+' : diff < 0 ? '-' : '') + m(Math.abs(diff)))) +
+        one('اجمالى المرتجعات', m(s.returns)) + '</table></section></body></html>';
+  }
+  function printShift(s, info, back) { printHtml(shiftHtml(s || {}, info || {}), back); }
+  // ------------------------------------------------------------------ «مطالبة المبيعات الغير مسددة» (قالب فارما فلاي CustomerMotalba):
+  // رأس المنشأة، اسم العميل والعنوان والمنطقة، المندوب وطريقة الدفع، جدول الفواتير، ثم اجمالى المبيعات ورصيد بالحساب واجمالى المطالبة بالحروف
+  // m = { name, address, area, rep, method, date, rows: [{ no, day, value, kind }], balance }
+  function claimHtml(m, head) {
+    const h = head || {}, rows = m.rows || [];
+    const sum = rows.reduce((s, r) => s + cents(r.value), 0), bal = cents(m.balance), paid = sum - bal;
+    const words = window.AgzaLabels && window.AgzaLabels.words ? window.AgzaLabels.words(Math.max(0, bal) / 100) : '';
+    const day = (d) => { const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return x ? x[3] + '/' + x[2] + '/' + x[1] : esc(d); };
+    const tel = [h.tel, h.tel2].filter(Boolean).join(' - ');
+    const css = SHEET_CSS.replace('148mm 210mm', 'A4');
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc('مطالبة ' + (m.name || '')) + '</title><style>' + css + '</style></head><body>' +
+      '<header class="fh">' + (h.logo ? '<img src="' + esc(h.logo) + '" alt="">' : '') + '<div class="t"><h1>' + esc(h.name || '') + '</h1>' + (h.name_en ? '<h2 dir="ltr">' + esc(h.name_en) + '</h2>' : '') +
+        ([h.address, h.city].filter(Boolean).length ? '<p>' + esc([h.address, h.city].filter(Boolean).join(' - ')) + '</p>' : '') + (tel ? '<p>ت: <bdi dir="ltr">' + esc(tel) + '</bdi></p>' : '') + '</div></header>' +
+      '<div class="ttl"><b>مطالبة المبيعات الغير مسددة حتى تاريخ ' + esc(m.date) + '</b></div>' +
+      '<p class="who">اسم العميل: <b>' + esc(m.name || '') + '</b></p>' +
+      (m.address ? '<p class="who">العنوان: ' + esc(m.address) + '</p>' : '') + (m.area ? '<p class="who">المنطقة: ' + esc(m.area) + '</p>' : '') +
+      (m.rep || m.method ? '<p class="who">' + (m.rep ? 'اسم المندوب: <b>' + esc(m.rep) + '</b>' : '') + (m.rep && m.method ? ' · ' : '') + (m.method ? 'طريقة الدفع: <b>' + esc(m.method) + '</b>' : '') + '</p>' : '') +
+      '<table><thead><tr><th>رقم الفاتورة</th><th>تاريخ الفاتورة</th><th>القيمة</th><th>نوع الفاتورة</th><th>ملاحظات</th></tr></thead><tbody>' +
+      (rows.length ? rows.map((r) => '<tr><td class="n">' + esc(r.no) + '</td><td class="n">' + day(r.day) + '</td><td class="n">' + n2(cents(r.value)) + '</td><td>' + esc(r.kind) + '</td><td>' + esc(r.memo || '') + '</td></tr>').join('')
+        : '<tr><td colspan="5">مفيش فواتير مسجلة على الحساب</td></tr>') + '</tbody></table>' +
+      '<div class="end"><table class="side"><tr><th>اجمالى المبيعات</th><td>' + n2(sum) + '</td></tr><tr><th>' + (paid >= 0 ? 'رصيد بالحساب' : 'رصيد سابق') + '</th><td>' + n2(Math.abs(paid)) + '</td></tr>' +
+      '<tr class="big"><th>اجمالى المطالبة</th><td>' + n2(bal) + '</td></tr></table>' + (words ? '<p class="words">' + esc(words) + '</p>' : '') + '</div></body></html>';
+  }
+  function printClaim(m, head, back) { printHtml(claimHtml(m || {}, head), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
   function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
   function printHtml(h, back) {
@@ -185,7 +296,9 @@
     document.body.appendChild(f);
     const d = f.contentDocument;
     d.open(); d.write(h); d.close();
-    setTimeout(() => {
+    // اللوجو صورة: الطباعة بعد ما تتحمّل (من غير صور مفيش انتظار)
+    const wait = Array.from(d.images || []).filter((i) => !i.complete).map((i) => new Promise((ok) => { i.onload = ok; i.onerror = ok; }));
+    const go = () => setTimeout(() => {
       // من غير focus للإيصال: المؤشر مايتسرقش من خانة الكود لو البياع بيكتب
       const was = document.activeElement;
       try { f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت: الإيصال لسه في «طباعة آخر عملية بيع» */ }
@@ -193,6 +306,7 @@
       if (was && was !== document.body && was.isConnected && document.activeElement !== was) try { was.focus(); } catch (e) { /* اتقفل */ }
       if (back) back();
     }, 60);
+    if (wait.length) Promise.all(wait).then(go); else go();
   }
-  window.AgzaReceipt = { html, print, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
+  window.AgzaReceipt = { html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
 })();

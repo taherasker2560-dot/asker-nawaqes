@@ -503,6 +503,8 @@
           const done = 'اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
             (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : '');
           flash(done);
+          // «ShiftCloseReceipt»: إيصال التقفيل بيتطبع بعد التسليم لو الجهاز مختاره
+          if (window.AgzaReceipt && window.AgzaReceipt.bigConf && window.AgzaReceipt.bigConf().shift) printShiftReceipt(null);
           // «فتح درج النقدية» بعد الجرد زي فارما فلاي (اعدادات فلاى، للجهاز ده): الفلوس بتطلع من الدرج للخزنة
           if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok && kindNow() === 'cash-handover') flash(done + ' · ' + d.error, true); });
           counted.value = '';
@@ -644,6 +646,11 @@
     nBox.focus();
     nBox.select();
   }
+  // «إيصال تقفيل الوردية» 80 مم: p_shift فاضي = الوردية اللي لسه متسلمة
+  function printShiftReceipt(id) {
+    if (!window.AgzaReceipt || !window.AgzaReceipt.printShift) { flash('الطباعة محتاجة تحديث البرنامج', true); return; }
+    Promise.all([rpc('shift_receipt', id == null ? {} : { p_shift: id }), rpc('receipt_info')]).then(([s, i]) => window.AgzaReceipt.printShift(s, i || {})).catch(fail);
+  }
   function shiftDetail(r, andPrint) {
     const p = popup('detail', 'تفاصيل الوردية ' + r.no, '<p class="sa-count">بحسب…</p>', true);
     rpc('shift_detail', { p_shift: r.id }).then((d) => shiftNotes(d.shift && d.shift.start, d.shift && !d.shift.open ? d.shift.end : null).catch(() => null).then((notes) => {
@@ -664,8 +671,9 @@
             '<td dir="auto">' + esc(x.note || '') + '</td><td class="num">' + (Number(x.in) ? money(x.in) : '') + '</td><td class="num">' + (Number(x.out) ? money(x.out) : '') + '</td>' +
             '<td dir="auto">' + esc(x.by || '') + '</td></tr>').join('') : '<tr><td colspan="7" class="ag-muted">مفيش حركات في الوردية دي</td></tr>') +
         '</tbody></table></div>' + (notes ? notesHtml(notes) : '') +
-        '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
+        '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn" data-receipt>إيصال التقفيل (80مم)</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>';
       p.q('[data-print]').onclick = () => printEl(p.w);
+      p.q('[data-receipt]').onclick = () => printShiftReceipt(r.id);
       p.q('[data-close]').focus();
       if (andPrint) printEl(p.w);
     })).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });

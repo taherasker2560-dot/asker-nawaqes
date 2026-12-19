@@ -63,10 +63,10 @@
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
         '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
-          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
+          (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
-            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات')
+            : st.k === 'wholesalecards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('csales', 'متابعة المبيعات')
             : st.k === 'hdcards' ? b('hdreport', 'تقرير عملاء التوصيل') : '') +
           '<span class="it-sp"></span>' + b('exit', 'خروج', true) + '</div>' +
       '</div>' +
@@ -804,6 +804,25 @@
 
   // ------------------------------------------------------------------ العميل: «المديونية» و«تقرير كل المدينين»
   const TYPES = { opening: 'رصيد أول', sale: 'فاتورة بيع', sale_return: 'مرتجع', payment: 'تحصيل', adjust: 'تعديل' };
+  // «مطالبة المبيعات الغير مسددة» (فارما فلاي CustomerMotalba): الفواتير اللي لسه، ورصيد الحساب، وإجمالي المطالبة بالحروف
+  function printClaimFor() {
+    const r = need();
+    if (!r) return;
+    const R = window.AgzaReceipt;
+    if (!R || !R.printClaim) { say('الطباعة محتاجة تحديث البرنامج', true); return; }
+    say('بحضّر المطالبة…');
+    Promise.all([rpc('customer_unsettled', { p_customer: r.id }), rpc('customer_card', { p_id: r.id }), rpc('firm_head'),
+      st.k === 'wholesalecards' ? rpc('wholesale_lists') : null]).then(([u, c, head, lists]) => {
+      if (!mine()) return;
+      say('');
+      const card = c || {}, rep = lists && card.sales_rep_id ? (lists.reps || []).find((e) => e.id === card.sales_rep_id) : null;
+      const method = lists && card.pay_method ? (lists.pay_methods || []).find((x) => x.code === card.pay_method) : null;
+      R.printClaim({ name: r.name, address: card.address || '', area: card.area || '', rep: rep ? rep.name : '', method: method ? method.name : '',
+        date: today(), balance: (u && u.balance) || 0,
+        rows: ((u && u.rows) || []).map((x) => ({ no: x.no, day: x.day, value: x.rest, kind: x.doc_type === 'sale_return' ? 'مرتجع' : 'مبيعات آجلة', memo: x.sub || '' }))
+          .filter((x) => Number(x.value) !== 0) }, head);
+    }).catch(fail);
+  }
   // printNow: «طباعة كشف حساب» من القايمة = كشف الفترة بيتفتح ويطبع على طول (زي فارما فلاي، زرار واحد)
   function openStatement(printNow, stack) {
     const r = need();
@@ -1041,6 +1060,7 @@
     else if (a === 'options') openOptions();
     else if (a === 'debt') openStatement();
     else if (a === 'stprint') openStatement(true);
+    else if (a === 'claim') printClaimFor();
     else if (a === 'copts') openCustOptions();
     else if (a === 'debtors') openDebtors();
     else if (a === 'cprint') printCard();
