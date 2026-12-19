@@ -484,7 +484,7 @@ function fakeBooks(){
     await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
     assert.match(last('save_logo')[1].p_logo,/^data:image\/png;base64,/,'اللوجو اتحفظ');
-    assert.deepEqual(await page.evaluate(()=>window.AgzaReceipt.bigConf()),{credit:true,delivery:false,shift:false});
+    assert.deepEqual(await page.evaluate(()=>window.AgzaReceipt.bigConf()),{credit:true,delivery:false,shift:false,copies:1});
     await page.evaluate(()=>window.AgzaReceipt.saveBig({credit:false,delivery:false}));
     assert.deepEqual(sv.backup_dirs,['D:\\AgzaBackups','E:\\Copy']);assert.equal(sv.backup_every_hours,2);assert.equal(sv.backup_keep,10);
     assert.equal(sv.backup_idle_minutes,30,'الدقايق بالأرقام العربي اتبعتت 30');assert.equal(sv.backup_on_exit,true);
