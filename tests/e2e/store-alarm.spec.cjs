@@ -691,12 +691,13 @@ run('Dose alarm: a hidden page does not use the alarm up; a tap on the dose noti
 // ---- 2026-11-18 (a photo of the card, then «زرار جرّب الصوت من عند العميل برضو ما بيشتغلش … صخرة صلبة»): the phone's own speech engine stayed silent on his customer's phone, so the sentence is a sound
 // file made by the server, kept on the phone, and the engine is the second way; and every answer is written on the page ----
 const sentence=(n)=>`ميعاد ${n} الآن، خدمة مقدمة من صيدلية عسكر`;
+// (the fake server voice is 3000 empty bytes, not a sound: the real audio element fires «error» on it, and could beat the fake «playing». The two stubs below take onerror off first.)
 run('Dose alarm voice: the sentence comes from the server and is kept on the phone, plays at the dose time from that copy, a refused sound asks for a tap, a failing server falls back to the phone\'s voice',async({page,base})=>{
  await setup(page,'granted');
  await page.addInitScript(()=>{
   window.__played=[];window.__playMode='ok';window.__server=localStorage.getItem('__server')||'ok';window.__voiceBodies=[];
   window.__fakeInvokes={'asker-dose':async(b)=>{if(b&&b.action==='voice'){window.__voiceBodies.push(b.name);if(window.__server==='ok')return {data:new Blob([new Uint8Array(3000)],{type:'audio/wav'}),error:null};return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:429,clone(){return {json:async()=>({error:'busy'})}}}}}}return {data:null,error:{message:'bad'}}}};
-  const orig=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(!String(this.src).startsWith('blob:'))return orig.call(this);window.__played.push('blob:');if(window.__playMode==='deny'){window.__playMode='ok';return Promise.reject(Object.assign(new Error('blocked'),{name:'NotAllowedError'}))}setTimeout(()=>this.dispatchEvent(new Event('playing')),0);return Promise.resolve()};
+  const orig=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(!String(this.src).startsWith('blob:'))return orig.call(this);window.__played.push('blob:');if(window.__playMode==='deny'){window.__playMode='ok';return Promise.reject(Object.assign(new Error('blocked'),{name:'NotAllowedError'}))}this.onerror=null;setTimeout(()=>this.dispatchEvent(new Event('playing')),0);return Promise.resolve()};
  });
  await openAccount(page,base);
  await page.evaluate(()=>{localStorage.setItem('asker_dose_alarms',JSON.stringify({v:1,speak:true,items:[{id:'a1',name:'فيموجيسال ق',say:'',times:['08:00'],on:true}],snoozes:[]}))});
@@ -741,7 +742,7 @@ run('Dose alarm voice: «🔍 فحص الصوت» writes down what this phone ha
  await setup(page,'granted');
  await page.addInitScript(()=>{
   window.__fakeInvokes={'asker-dose':async(b)=>b&&b.action==='voice'?{data:new Blob([new Uint8Array(3000)],{type:'audio/wav'}),error:null}:{data:null,error:{message:'bad'}}};
-  const orig=HTMLMediaElement.prototype.play;window.__beepMode='ok';HTMLMediaElement.prototype.play=function(){if(!String(this.src).startsWith('blob:'))return orig.call(this);if(window.__beepMode==='deny')return Promise.reject(Object.assign(new Error('x'),{name:'NotAllowedError'}));setTimeout(()=>this.dispatchEvent(new Event('playing')),0);return Promise.resolve()};
+  const orig=HTMLMediaElement.prototype.play;window.__beepMode='ok';HTMLMediaElement.prototype.play=function(){if(!String(this.src).startsWith('blob:'))return orig.call(this);if(window.__beepMode==='deny')return Promise.reject(Object.assign(new Error('x'),{name:'NotAllowedError'}));this.onerror=null;setTimeout(()=>this.dispatchEvent(new Event('playing')),0);return Promise.resolve()};
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{window.__copied=t}},configurable:true});
  });
  await openAccount(page,base);
