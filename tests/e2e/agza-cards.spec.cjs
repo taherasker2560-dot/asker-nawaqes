@@ -319,7 +319,10 @@ function fakeBooks(){
     assert.equal(await page.$(inLayer('card','[data-f="credit_limit"]')),null);
     await page.fill(inLayer('card','[data-f="name"]'),'عميل توصيل جديد');
     await page.fill(inLayer('card','.cd-phonein'),'01000000009');await page.keyboard.press('Enter');
-    await page.click(inLayer('card','[data-save]'));await noLayer('card');
+    // العنوان ناقص: «لم تدخل … هل تود الحفظ؟»، و«نعم» جاهزة
+    await page.click(inLayer('card','[data-save]'));await page.waitForSelector('.cd-cask [data-yes]');
+    assert.match(await page.textContent('.cd-cask'),/لم تدخل رقم المبنى واسم الشارع واسم الحى \(المنطقة\) ورقم الطابق ورقم الشقة، هل تود الحفظ؟/);
+    await page.click('.cd-cask [data-yes]');await noLayer('card');
     await msgHas(/«عميل توصيل جديد» اتحفظ\. تنبيه: الرقم 01000000009 متسجل كمان على «توصيل تجربة»/);
     assert.equal(db.saves.at(-1).delivery,true);
 

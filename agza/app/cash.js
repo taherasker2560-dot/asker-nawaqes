@@ -1237,7 +1237,10 @@
       if (chq && !paid) { flash('اكتب قيمة الشيك في «المدفوع»', true); $q('#ccPaid').focus(); return; }
       // زي فارما فلاي: البونات اللي اتعلّمت لازم المدفوع والخصم يغطوها
       const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.rest || 0), 0));
-      if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية البونات التى تم اختيارها (' + money(owedSel) + ')', true); $q('#ccPaid').focus(); return; }
+      // «يجب ان يكون المبلغ المدفوع اكبر من … المجموع - الرصيد السابق»: اللي دفعه على الحساب قبل كده بيتحسب من المطلوب
+      const prior = st.bal == null ? 0 : Math.max(0, r2(st.rows.reduce((x, r) => x + Number(r.rest || 0), 0) - st.bal));
+      const need = Math.max(0, r2(owedSel - prior));
+      if (settle.length && r2(paid + disc) < need) { flash('المبلغ المدفوع يجب ان يغطى مديونية البونات التى تم اختيارها (' + money(need) + (prior && need ? ' بعد الرصيد السابق ' + money(prior) : '') + ')', true); $q('#ccPaid').focus(); return; }
       const go = () => {
         st.busy = true;
         rpc('collect_customer', { p: { customer_id: c.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#ccReceipt').value.trim() || null,

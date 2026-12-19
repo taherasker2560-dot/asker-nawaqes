@@ -6269,3 +6269,43 @@ set role authenticated;
 select tst.eq((select concat_ws(' / ', bool_or(x ->> 'body' = 'مهمة خلصت من ساعتين'), bool_or(x ->> 'body' = 'مهمة لسه خالصة')) from jsonb_array_elements(ph.task_list()) x), 'f / t', 'المنتهية من أكتر من ساعة اتشالت من القايمة، واللي لسه خالصة فاضلة');
 select tst.eq((select concat_ws(' / ', has_function_privilege('anon', 'ph.shop_options()', 'execute'), has_function_privilege('anon', 'ph.receipt_info()', 'execute'))), 'f / f', 'من غير دخول مفيش');
 rollback;
+
+-- ===== ناقص الشاشات (202612192400): اخفاء محتويات المخزن، تقرير محتويات المخزون، تنبيه رقم المورد، خصم العميل النقدي، عملاء التوصيل =====
+begin;
+insert into ph.locations (branch_id, name, kind) values (1, 'مخزن مخفي تجربة', 'main');
+insert into ph.items (id, name_en, public_price) values (7301, 'DEMO HIDE TAB', 12), (7302, 'DEMO NOREPORT SYRUP', 13);
+insert into ph.batches (item_id, expiry, public_price, source) values (7301, current_date + 500, 12, 'opening');
+insert into ph.stock_balances (item_id, location_id, batch_id, qty_units)
+  select 7301, l.id, b.id, 5 from ph.locations l, ph.batches b where l.name = 'مخزن مخفي تجربة' and b.item_id = 7301;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select coalesce(sum(units), 0)::integer::text from ph.v_onhand where item_id = 7301), '5', 'قبل الاخفاء: الرصيد محسوب');
+select tst.eq((select x ->> 'hidden' from jsonb_array_elements(ph.store_hide((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer, true)) x where x ->> 'name' = 'مخزن مخفي تجربة'),
+  'true', 'المخزن اتخفى');
+select tst.eq((select coalesce(sum(units), 0)::integer::text from ph.v_onhand where item_id = 7301), '0', 'بعد الاخفاء: رصيده مش محسوب');
+select tst.fails($$select ph.store_default((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer)$$, 'محتوياته مخفية', 'المخفي مايبقاش افتراضي');
+select tst.fails($$select ph.store_hide((select id from ph.locations where is_default_sale)::integer, true)$$, 'مايتخفيش', 'الافتراضي مايتخفيش');
+select tst.eq((select x ->> 'hidden' from jsonb_array_elements(ph.store_hide((select id from ph.locations where name = 'مخزن مخفي تجربة')::integer, false)) x where x ->> 'name' = 'مخزن مخفي تجربة'),
+  'false', 'اتظهر تاني');
+-- «اظهار بتقرير محتويات المخزون» مقفول = مايطلعش في التقرير
+reset role;
+update ph.items set in_stock_report = false where id = 7302;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select concat_ws(' / ', bool_or(x ->> 0 = 'DEMO HIDE TAB'), bool_or(x ->> 0 = 'DEMO NOREPORT SYRUP')) from jsonb_array_elements(ph.report_stock_print('{}'::jsonb) -> 'rows') x),
+  't / f', 'المقفول مش في «طباعة محتويات المخزون»');
+-- رقم المورد متسجل على عميل: تنبيه والحفظ بيتم
+select tst.eq((select ph.save_customer('{"name": "عميل رقم تجربة", "phones": ["01000000077"]}'::jsonb) ->> 'name'), 'عميل رقم تجربة', 'عميل برقم');
+select tst.eq((select (ph.save_supplier('{"name": "مورد تنبيه تجربة", "phones": ["01000000077"]}'::jsonb) ->> 'warn') like '%عميل رقم تجربة%')::text, 'true', 'تنبيه: الرقم على عميل');
+-- خصم العميل النقدي أكبر من المسموح
+select ph.save_settings(ph.settings_get() || '{"max_discount": "10"}'::jsonb);
+select tst.fails($$select ph.save_customer('{"cash": true, "name": "عميل نقدي خصم", "discount_pct": 15}'::jsonb)$$, 'نسبة الخصم الممنوحة اكبر من نسبة الخصم المسموحة', 'خصم العميل النقدي فوق المسموح');
+select tst.eq((select ph.save_customer('{"cash": true, "name": "عميل نقدي خصم", "discount_pct": 10}'::jsonb) ->> 'name'), 'عميل نقدي خصم', 'وعند الحد بيتحفظ');
+-- تقرير عملاء التوصيل
+select ph.save_customer('{"delivery": true, "name": "عميل توصيل تقرير", "phones": ["01000000088"], "street": "شارع تجربة", "area": "حي تجربة", "building": "3"}'::jsonb);
+select tst.eq((select concat_ws(' / ', x ->> 'street', x ->> 'area', x ->> 'total', x -> 'phones' ->> 0) from jsonb_array_elements(ph.hd_customers_report()) x where x ->> 'name' = 'عميل توصيل تقرير'),
+  'شارع تجربة / حي تجربة / 0 / 01000000088', 'سطر تقرير التوصيل');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.hd_customers_report()$$, 'مش مسموح', 'الكاشير مايشوفش التقرير');
+select tst.fails($$select ph.store_hide(1, true)$$, 'مش مسموح', 'الكاشير مايخفيش مخزن');
+rollback;

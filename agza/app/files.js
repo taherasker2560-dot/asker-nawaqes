@@ -526,7 +526,7 @@
           if (st !== my) return;
           take(r.list);
           if (!row) { my.tab = 'on'; const q = $q('#flFind'); if (q) q.value = ''; }
-          w.exit = null; close(w); draw(r.id); say('«' + p.name + '» اتحفظ', 'ag-ok');
+          w.exit = null; close(w); draw(r.id); say('«' + p.name + '» اتحفظ' + (r.warn ? '. تنبيه: ' + r.warn : ''), 'ag-ok');
         }).catch((e) => { my.busy = false; err(e.message); });
       };
       w.exit = () => {
@@ -623,7 +623,7 @@
           if (st !== my) return;
           take(r.list);
           if (!row) { my.tab = 'on'; const q = $q('#flFind'); if (q) q.value = ''; }
-          w.exit = null; close(w); draw(r.id); say('«' + p.name + '» اتحفظ', 'ag-ok');
+          w.exit = null; close(w); draw(r.id); say('«' + p.name + '» اتحفظ' + (r.warn ? '. تنبيه: ' + r.warn : ''), 'ag-ok');
         }).catch((e) => { my.busy = false; err(e.message); });
       };
       // خروج والكارت اتغيّر: يسأل الأول
