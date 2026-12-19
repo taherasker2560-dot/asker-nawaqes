@@ -60,6 +60,7 @@
         '<button type="button" class="it-btn it-soft" data-act="pinv">طباعة فاتورة</button>' +
         '<button type="button" class="it-btn it-soft" data-act="prc">طباعة ايصال</button>' +
         '<button type="button" class="it-btn it-soft" data-act="prep">طباعة تقرير مبيعات فترة</button>' +
+        '<button type="button" class="it-btn it-soft" data-act="pitems">تقرير الفترة بالأصناف</button>' +
         '<span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-act="exit">خروج</button>' +
       '</div></div>';
@@ -72,6 +73,7 @@
     msg('بدوّر…');
     var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, boy_id: f.boy ? f.boy.id : null, employee_id: f.emp ? f.emp.id : null, q: f.no || null, limit: MAX };
     return ui.call('/rpc/sales_follow', { method: 'POST', body: { p: p } }).then(function (r) {
+      st.last = p;
       if (token !== st.seq) return;
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
       st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
@@ -345,6 +347,34 @@
     try { printEl(sheet); } finally { sheet.remove(); }
   }
 
+  // «تقرير مبيعات فترة بالأصناف» (قالب SalesMonitorDetails): سطر لكل صنف، بنفس فلاتر البحث اللي على الشاشة
+  function printItems() {
+    var r = st.res;
+    if (!r || !st.rows.length || !st.last) { msg('مفيش فواتير تتطبع في الفترة دي', true); return; }
+    ui.call('/rpc/sales_follow_items', { method: 'POST', body: { p: st.last } }).then(function (d) {
+      var rows = (d && d.rows) || [];
+      if (!rows.length) { msg('مفيش أصناف في الفترة دي', true); return; }
+      var qty = function (x) { return x.parts > 1 && x.units ? (x.packs ? x.packs + ' و' : '') + x.units + ' من ' + x.parts : String(x.packs); };
+      var pct = function (v) { return Number(v) ? Number(v) + '%' : ''; };
+      var name = (document.getElementById('pharmacyName') || {}).textContent || '';
+      var prev = '';
+      var body = rows.map(function (x) {
+        var doc = x.kind + x.no, first = doc !== prev;
+        prev = doc;
+        return '<tr' + (first ? ' class="sf-first"' : '') + '><td dir="ltr">' + (first ? esc(x.no) : '') + '</td><td dir="ltr">' + (first ? esc(x.day.split('-').reverse().join('/')) : '') + '</td><td dir="ltr">' + (first ? esc(x.time) : '') +
+          '</td><td dir="ltr">' + esc(x.name) + '</td><td class="num">' + money(x.price) + '</td><td>' + esc(qty(x)) + '</td><td class="num">' + pct(x.offer) + '</td><td class="num">' + money(x.after) +
+          '</td><td class="num">' + (first ? pct(x.doc_pct) : '') + '</td><td class="num">' + (first ? money(x.total) : '') + '</td></tr>';
+      }).join('');
+      var sheet = document.createElement('div');
+      sheet.className = 'sf-sheet';
+      sheet.innerHTML = (name ? '<h3>' + esc(name) + '</h3>' : '') + '<p class="sf-sheet-h">تقرير مبيعات فترة بالأصناف من <bdi dir="ltr">' + esc(d.from) + '</bdi> الى <bdi dir="ltr">' + esc(d.to) + '</bdi></p>' +
+        '<p>' + esc($q('sfSum').textContent) + (Number(d.n) > rows.length ? ' · معروض ' + rows.length + ' سطر من ' + d.n : '') + '</p>' +
+        '<table class="sf-items"><thead><tr><th>كود</th><th>التاريخ</th><th>الوقت</th><th>الأصناف</th><th>سعر البيع</th><th>الكمية</th><th>خصم الصنف</th><th>السعر بعد الخصم</th><th>خصم الإجمالي</th><th>الإجمالي</th></tr></thead><tbody>' + body + '</tbody></table>';
+      ui.body().appendChild(sheet);
+      try { printEl(sheet); } finally { sheet.remove(); }
+    }).catch(fail);
+  }
+
   // ------------------------------------------------------------------ الفتح والكيبورد
   function onClick(e) {
     var li = e.target.closest('[data-p]');
@@ -360,7 +390,7 @@
     if (!b) return;
     var a = b.getAttribute('data-act');
     if (a === 'go') go(); else if (a === 'today') today(); else if (a === 'exit') ui.closeWindow();
-    else if (a === 'pinv') printInvoice(); else if (a === 'prc') printReceipt(); else if (a === 'prep') printReport();
+    else if (a === 'pinv') printInvoice(); else if (a === 'prc') printReceipt(); else if (a === 'prep') printReport(); else if (a === 'pitems') printItems();
   }
 
   // opts.customer = { id, name }: من «تصفية مبيعات أجلة» ← «متابعة المبيعات»، الشاشة بتفتح على العميل ده وبتعرض لوحدها.

@@ -158,12 +158,19 @@ function fakeBooks(){
     await page.keyboard.press('Enter');   // «نعم» أول اختيار
     await page.waitForFunction(()=>window.__printed.length===1);
     const printed=await page.evaluate(()=>window.__printed[0]);
+    assert.doesNotMatch(printed,/أصل الفاتورة/,'نسخة واحدة من غير عنوان');
     for(const t of ['فاتورة مبيعات رقم 5','اسم العميل','عميل جملة أول','تاريخ الفاتورة','اسم المندوب','مندوب أول','طريقة الدفع','آجل','اجمالى جمهور','ضريبة المبيعات','الأجمالى','283.96'])
       assert.ok(printed.includes(t),'الطباعة فيها '+t);
     assert.match(printed,/cd-printing/);
     await msgIs(page,/اتحفظت فاتورة الجملة 5 — 283\.96 على حساب العميل/);
     assert.equal(await page.$('.ws .sa-entry'),null,'الفاتورة المتحفظة مقفولة');
     assert.equal(await page.isDisabled('#wsPay'),true);
+    // «عدد نسخ فاتورة الجملة»: كل نسخة بعنوانها (فارما فلاي WholeSalesPrinting)
+    await page.evaluate(()=>{localStorage.setItem('agza.device.bigprint',JSON.stringify({copies:2}))});
+    await page.click('.ws [data-act="print"]');await page.waitForFunction(()=>window.__printed.length===2);
+    const two=await page.evaluate(()=>window.__printed.pop());
+    assert.match(two,/أصل الفاتورة[\s\S]*صورة الفاتورة/);assert.doesNotMatch(two,/صورة للمخزن/);
+    await page.evaluate(()=>{localStorage.removeItem('agza.device.bigprint')});
 
     // 6) «مبيعات» = فاتورة جديدة بالكود اللي بعده، و«بحث» بيفتح فاتورة 5 تاني
     await page.click('.ws [data-act="new"]');await page.waitForFunction(()=>document.querySelector('#wsCode').value==='6');

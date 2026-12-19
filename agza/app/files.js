@@ -868,9 +868,10 @@
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_cash"' + (s.receipt_after_cash ? ' checked' : '') + off() + '> طباعة ايصال المبيعات النقدية بعد الحفظ</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_credit"' + (s.receipt_after_credit ? ' checked' : '') + off() + '> طباعة ايصال المبيعات الآجلة بعد الحفظ</label>' +
           '<label class="fl-check"><input type="checkbox" data-c="receipt_after_hd"' + (s.receipt_after_hd === false ? '' : ' checked') + off() + '> طباعة ايصال مبيعات توصيل الطلبات بعد الحفظ</label>' +
-          (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="fl-check"><input type="checkbox" data-dev="bigcredit"' + (window.AgzaReceipt.bigConf().credit ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (A4) لمبيعات الآجل بعد الحفظ (الجهاز ده)</label>' +
-          '<label class="fl-check"><input type="checkbox" data-dev="bighd"' + (window.AgzaReceipt.bigConf().delivery ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (A4) لمبيعات التوصيل بعد الحفظ (الجهاز ده)</label>' +
+          (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="fl-check"><input type="checkbox" data-dev="bigcredit"' + (window.AgzaReceipt.bigConf().credit ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (نص A4) لمبيعات الآجل بعد الحفظ (الجهاز ده)</label>' +
+          '<label class="fl-check"><input type="checkbox" data-dev="bighd"' + (window.AgzaReceipt.bigConf().delivery ? ' checked' : '') + off() + '> طباعة فاتورة كبيرة (نص A4) لمبيعات التوصيل بعد الحفظ (الجهاز ده)</label>' +
           '<label class="fl-check"><input type="checkbox" data-dev="bigshift"' + (window.AgzaReceipt.bigConf().shift ? ' checked' : '') + off() + '> طباعة إيصال تقفيل الوردية بعد تسليم الخزينة (الجهاز ده)</label>' : '') +
+          (window.AgzaReceipt && window.AgzaReceipt.bigConf ? '<label class="sa-f"><span>عدد نسخ فاتورة الجملة (أصل، صورة، للمخزن، للحسابات)</span><select data-dev="wscopies"' + off() + '>' + [1, 2, 3, 4].map((n) => '<option value="' + n + '"' + (window.AgzaReceipt.bigConf().copies === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' : '') +
           '<div class="fl-row">' + box('عدد النسخ', 'receipt_copies', 'type="number" min="1" max="5" dir="ltr"') +
           '<label class="sa-f"><span>كيفية طباعة فاتورة / ايصال المبيعات</span><select data-f="receipt_order"' + off() + '>' +
             [['sale', 'غير مجمعة بترتيب البيع'], ['abc', 'غير مجمعة أبجديًا'], ['abc_grouped', 'مجمعة أبجديًا']].map((o) => '<option value="' + o[0] + '"' + (o[0] === (s.receipt_order || 'sale') ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
@@ -908,7 +909,7 @@
       $q('.fl-panes').querySelectorAll('[data-c]').forEach((x) => { p[x.getAttribute('data-c')] = x.checked; });
       p.receipt_copies = Math.min(5, Math.max(1, Number(ascii(p.receipt_copies)) || 1));
       const dev = $q('[data-dev="cashier"]'), devOn = !!(dev && dev.checked);
-      const bc = $q('[data-dev="bigcredit"]'), big = bc ? { credit: bc.checked, delivery: !!($q('[data-dev="bighd"]') && $q('[data-dev="bighd"]').checked), shift: !!($q('[data-dev="bigshift"]') && $q('[data-dev="bigshift"]').checked) } : null;
+      const bc = $q('[data-dev="bigcredit"]'), big = bc ? { credit: bc.checked, delivery: !!($q('[data-dev="bighd"]') && $q('[data-dev="bighd"]').checked), shift: !!($q('[data-dev="bigshift"]') && $q('[data-dev="bigshift"]').checked), copies: Number(($q('[data-dev="wscopies"]') || {}).value) || 1 } : null;
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,

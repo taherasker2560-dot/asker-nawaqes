@@ -185,7 +185,7 @@
     '.n{text-align:center;white-space:nowrap;direction:ltr}.nm{text-align:left;direction:ltr}.nm small{display:block;font-size:9px}.q{text-align:center;white-space:nowrap}' +
     '.end{break-inside:avoid;margin-top:2mm}.tot{display:flex;justify-content:space-between;font-weight:700;font-size:13px}.words{font-size:11px;margin-top:1mm}' +
     '.side{width:62mm;margin:2mm auto 0 0}.side th{text-align:right;font-weight:400}.side td{text-align:center;font-weight:700;direction:ltr;width:45%}.side tr.big th,.side tr.big td{font-size:13px;font-weight:700}' +
-    '.sig{display:flex;justify-content:space-between;margin-top:5mm;font-size:10px}';
+    '.sig{display:flex;justify-content:space-between;margin-top:5mm;font-size:10px}.four td{text-align:center}tr.op td{border-top:.4mm solid #000}tr.it td{font-size:10px;border-top:0;border-bottom:0}tr.sub th{font-size:10px;font-weight:400}thead{display:table-header-group}';
   function sheetTitle(r) {
     if (r.kind === 'return') return r.how === 'credit' ? 'فاتورة مرتجع آجل' : 'فاتورة مرتجع نقدي';
     if (r.kind === 'unposted') return 'فاتورة مبيعات';
@@ -228,8 +228,8 @@
   function printSheet(r, info, head, back) { printHtml(sheetHtml(r, info || {}, head), back); }
   // «طباعة فاتورة الآجل / التوصيل» بعد الحفظ (PrintCreditInvoice / PrintHDInvoice في فارما فلاي): للجهاز ده، زي طابعته
   const BIG_KEY = 'agza.device.bigprint';
-  function bigConf() { let c = null; try { c = JSON.parse(localStorage.getItem(BIG_KEY) || 'null'); } catch (e) { /* مفيش تخزين */ } return { credit: !!(c && c.credit), delivery: !!(c && c.delivery), shift: !!(c && c.shift) }; }
-  function saveBig(c) { try { localStorage.setItem(BIG_KEY, JSON.stringify({ credit: !!c.credit, delivery: !!c.delivery, shift: !!c.shift })); } catch (e) { /* مفيش تخزين */ } }
+  function bigConf() { let c = null; try { c = JSON.parse(localStorage.getItem(BIG_KEY) || 'null'); } catch (e) { /* مفيش تخزين */ } return { credit: !!(c && c.credit), delivery: !!(c && c.delivery), shift: !!(c && c.shift), copies: Math.min(4, Math.max(1, Number(c && c.copies) || 1)) }; }
+  function saveBig(c) { try { localStorage.setItem(BIG_KEY, JSON.stringify({ credit: !!c.credit, delivery: !!c.delivery, shift: !!c.shift, copies: Number(c.copies) || 1 })); } catch (e) { /* مفيش تخزين */ } }
   // ------------------------------------------------------------------ «إيصال تقفيل الوردية» 80 مم (قالب فارما فلاي ShiftCloseReceipt):
   // كود الوردية والمستخدم والبداية والنهاية، «البند / الاجمالى / المدفوع» (نقدي، توصيل، آجل وسطر لكل عميل)، المصروفات/الايرادات،
   // المبلغ الذى تم عده والفارق (للمالك والمدير)، واجمالى المرتجعات
@@ -261,6 +261,12 @@
         one('اجمالى المرتجعات', m(s.returns)) + '</table></section></body></html>';
   }
   function printShift(s, info, back) { printHtml(shiftHtml(s || {}, info || {}), back); }
+  // رأس المنشأة على الورق الكبير: اللوجو، الاسم عربي وإنجليزي، العنوان، التليفونات
+  function firmHeader(h) {
+    const tel = [h.tel, h.tel2].filter(Boolean).join(' - ');
+    return '<header class="fh">' + (h.logo ? '<img src="' + esc(h.logo) + '" alt="">' : '') + '<div class="t"><h1>' + esc(h.name || '') + '</h1>' + (h.name_en ? '<h2 dir="ltr">' + esc(h.name_en) + '</h2>' : '') +
+      ([h.address, h.city].filter(Boolean).length ? '<p>' + esc([h.address, h.city].filter(Boolean).join(' - ')) + '</p>' : '') + (tel ? '<p>ت: <bdi dir="ltr">' + esc(tel) + '</bdi></p>' : '') + '</div></header>';
+  }
   // ------------------------------------------------------------------ «مطالبة المبيعات الغير مسددة» (قالب فارما فلاي CustomerMotalba):
   // رأس المنشأة، اسم العميل والعنوان والمنطقة، المندوب وطريقة الدفع، جدول الفواتير، ثم اجمالى المبيعات ورصيد بالحساب واجمالى المطالبة بالحروف
   // m = { name, address, area, rep, method, date, rows: [{ no, day, value, kind }], balance }
@@ -269,11 +275,9 @@
     const sum = rows.reduce((s, r) => s + cents(r.value), 0), bal = cents(m.balance), paid = sum - bal;
     const words = window.AgzaLabels && window.AgzaLabels.words ? window.AgzaLabels.words(Math.max(0, bal) / 100) : '';
     const day = (d) => { const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return x ? x[3] + '/' + x[2] + '/' + x[1] : esc(d); };
-    const tel = [h.tel, h.tel2].filter(Boolean).join(' - ');
     const css = SHEET_CSS.replace('148mm 210mm', 'A4');
     return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc('مطالبة ' + (m.name || '')) + '</title><style>' + css + '</style></head><body>' +
-      '<header class="fh">' + (h.logo ? '<img src="' + esc(h.logo) + '" alt="">' : '') + '<div class="t"><h1>' + esc(h.name || '') + '</h1>' + (h.name_en ? '<h2 dir="ltr">' + esc(h.name_en) + '</h2>' : '') +
-        ([h.address, h.city].filter(Boolean).length ? '<p>' + esc([h.address, h.city].filter(Boolean).join(' - ')) + '</p>' : '') + (tel ? '<p>ت: <bdi dir="ltr">' + esc(tel) + '</bdi></p>' : '') + '</div></header>' +
+      firmHeader(h) +
       '<div class="ttl"><b>مطالبة المبيعات الغير مسددة حتى تاريخ ' + esc(m.date) + '</b></div>' +
       '<p class="who">اسم العميل: <b>' + esc(m.name || '') + '</b></p>' +
       (m.address ? '<p class="who">العنوان: ' + esc(m.address) + '</p>' : '') + (m.area ? '<p class="who">المنطقة: ' + esc(m.area) + '</p>' : '') +
@@ -285,6 +289,43 @@
       '<tr class="big"><th>اجمالى المطالبة</th><td>' + n2(bal) + '</td></tr></table>' + (words ? '<p class="words">' + esc(words) + '</p>' : '') + '</div></body></html>';
   }
   function printClaim(m, head, back) { printHtml(claimHtml(m || {}, head), back); }
+  const dmy = (d) => { const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return x ? x[3] + '/' + x[2] + '/' + x[1] : esc(d); };
+  const a4Doc = (title, h, body) => '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' +
+    SHEET_CSS.replace('148mm 210mm', 'A4') + '</style></head><body>' + firmHeader(h) + body + '</body></html>';
+  // «كشف حساب» بالأصناف المجمعة (قالب فارما فلاي CreditCustomerInvoice): البند، اسم الصنف، سعر الوحدة، الكمية، المجموع،
+  // وتحته القيمة / الخصم / رصيد بالحساب / المتبقى. m = { name, date, items: [{ name, price, qty, total }], discount, balance }
+  function statementHtml(m, head) {
+    const items = m.items || [], sum = items.reduce((s, r) => s + cents(r.total), 0), disc = cents(m.discount), bal = cents(m.balance);
+    const onAcc = sum - disc - bal;
+    return a4Doc('كشف حساب ' + (m.name || ''), head || {}, '<div class="ttl"><b>كشف حساب</b><span>التاريخ: ' + esc(m.date) + '</span></div>' +
+      '<p class="who">اسم العميل: <b>' + esc(m.name || '') + '</b></p>' +
+      '<table><thead><tr><th>البند</th><th>اسم الصنف</th><th>سعر الوحدة</th><th>الكمية</th><th>المجموع</th></tr></thead><tbody>' +
+      (items.length ? items.map((r, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + esc(r.name) + '</td><td class="n">' + n2(cents(r.price)) + '</td><td>' + esc(r.qty) + '</td><td class="n">' + n2(cents(r.total)) + '</td></tr>').join('')
+        : '<tr><td colspan="5">مفيش أصناف غير مسددة</td></tr>') + '</tbody></table>' +
+      '<div class="end"><table class="four"><thead><tr><th>القيمة</th><th>الخصم</th><th>' + (onAcc >= 0 ? 'رصيد بالحساب' : 'رصيد سابق') + '</th><th>المتبقى</th></tr></thead><tbody><tr><td class="n">' + n2(sum) +
+      '</td><td class="n">' + n2(disc) + '</td><td class="n">' + n2(Math.abs(onAcc)) + '</td><td class="n"><b>' + n2(bal) + '</b></td></tr></tbody></table></div>');
+  }
+  // «كشف لحركة المبيعات الغير مسددة و المدفوعات» (قالب SalesMadeToCustomer): كل عملية بقيمتها والمدفوع والمتبقى والرصيد وتحتها أصنافها
+  // m = { name, date, ops: [{ day, label, value, paid, rest, items: [{ name, qty, price, total }] }], balance }
+  function movesHtml(m, head) {
+    const ops = m.ops || [], bal = cents(m.balance);
+    const before = bal - ops.reduce((s, o) => s + cents(o.rest), 0);
+    let run = before;
+    const lines = ops.map((o) => {
+      run += cents(o.rest);
+      return '<tr class="op"><td class="n">' + dmy(o.day) + '</td><td class="nm"><b>' + esc(o.label) + '</b></td><td class="n">' + n2(cents(o.value)) + '</td><td class="n">' + n2(cents(o.paid)) +
+        '</td><td class="n">' + n2(cents(o.rest)) + '</td><td class="n">' + n2(run) + '</td></tr>' +
+        (o.items || []).map((i) => '<tr class="it"><td></td><td class="nm">' + esc(i.name) + '</td><td>' + esc(i.qty) + '</td><td class="n">' + n2(cents(i.price)) + '</td><td class="n">' + n2(cents(i.total)) + '</td><td></td></tr>').join('');
+    }).join('');
+    return a4Doc('حركة حساب ' + (m.name || ''), head || {}, '<div class="ttl"><b>كشف لحركة المبيعات الغير مسددة و المدفوعات</b><span>تاريخ الطباعة: ' + esc(m.date) + '</span></div>' +
+      '<p class="who">اسم العميل: <b>' + esc(m.name || '') + '</b></p>' +
+      '<table><thead><tr><th>التاريخ</th><th>العملية</th><th>القيمة</th><th>المدفوع</th><th>المتبقى</th><th>الرصيد</th></tr><tr class="sub"><th></th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th><th></th></tr></thead><tbody>' +
+      (before ? '<tr class="op"><td></td><td class="nm">رصيد ومدفوعات قبل العمليات دي</td><td></td><td></td><td></td><td class="n">' + n2(before) + '</td></tr>' : '') +
+      (lines || '<tr><td colspan="6">مفيش عمليات غير مسددة</td></tr>') + '</tbody></table>' +
+      '<div class="end"><p class="tot"><span>الرصيد</span><b>' + n2(bal) + '</b></p></div>');
+  }
+  function printStatement(m, head, back) { printHtml(statementHtml(m || {}, head), back); }
+  function printMoves(m, head, back) { printHtml(movesHtml(m || {}, head), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
   function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
   function printHtml(h, back) {
@@ -309,5 +350,5 @@
     }, 60);
     if (wait.length) Promise.all(wait).then(go); else go();
   }
-  window.AgzaReceipt = { html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
+  window.AgzaReceipt = { html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, statementHtml, movesHtml, printStatement, printMoves, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
 })();

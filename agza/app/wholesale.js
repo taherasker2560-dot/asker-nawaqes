@@ -530,6 +530,12 @@
         (s.disc ? row('خصم اضافى ' + pctTxt(s.xd) + '%', n2(s.disc)) : '') + (s.chg ? row('اضافة ' + pctTxt(s.ch) + '%', n2(s.chg)) : '') +
         (s.fixed ? row('قيمة مضافة', n2(s.fixed)) : '') + row(Q ? 'قيمة العرض' : 'قيمة الفاتورة', n2(s.total - s.tax)) + row('ضريبة المبيعات', n2(s.tax)) +
         row('الأجمالى', '<b>' + n2(s.total) + '</b>') + '</tbody></table>';
+    // زي فارما فلاي [WholeSalesPrinting]: نسخ معنونة، كل نسخة في ورقة (العدد من «اعدادات فلاى» للجهاز ده)
+    const copies = !Q && window.AgzaReceipt && window.AgzaReceipt.bigConf ? window.AgzaReceipt.bigConf().copies : 1;
+    if (copies > 1) {
+      const one = sheet.innerHTML, heads = ['أصل الفاتورة', 'صورة الفاتورة', 'صورة للمخزن', 'صورة للحسابات'];
+      sheet.innerHTML = heads.slice(0, copies).map((h) => '<section class="ws-copy"><p class="ws-copy-h">' + h + '</p>' + one + '</section>').join('');
+    }
     document.body.classList.add('cd-printing');
     sheet.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); sheet.classList.remove('cd-print'); }
