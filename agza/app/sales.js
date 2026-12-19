@@ -746,6 +746,34 @@
     flash('العميل النقدي: ' + c.name + (c.disc ? ' · خصمه ' + c.disc + '% هيتحط في «مبيعات نقدية»' : ''));
     setTimeout(home, 0);
   }
+  // باركود إيصال «للكاشير» أو بيعة عليها باقي، من شاشة البيع (فارما فلاي): «الآن ادخل مبلغ … الى الخزينة» وEnter يحصّله
+  const BON_RX = /^[A-Z]+-\d{4}-\d+$/;
+  async function scanBon(no) {
+    if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
+    let list = null;
+    try { list = await ui.call('/rpc/open_sales_list', { method: 'POST', body: { p: { q: no, all: true } } }); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    const r = (list || []).find((x) => String(x.no).toUpperCase() === no);
+    if (!r) { flash('مفيش بيعة غير مسددة بالرقم ' + no, true); setTimeout(home, 0); return; }
+    if (bill().lines.length) { flash('يجب انهاء عملية البيع اولا قبل ادخال ايصال اخر', true); setTimeout(home, 0); return; }
+    if (!(Number(r.left) > 0)) { flash('تم ادخال هذا الإيصال من قبل', true); setTimeout(home, 0); return; }
+    const p = popup('bon', 'استلام ايصال ' + r.no, '<p class="sa-qtext">الآن ادخل مبلغ <b dir="ltr">' + n2(cents(r.left)) + '</b> الى الخزينة</p>' +
+      (r.name ? '<p class="ag-muted" dir="auto">' + esc(r.name) + '</p>' : '') + acts('اتمام (Enter)'));
+    const uid = uuid();
+    let busy = false;
+    const ok = () => {
+      if (busy) return;
+      busy = true;
+      ui.call('/rpc/open_sale_collect', { method: 'POST', body: { p: { client_uuid: uid, sale_id: r.id, amount: n2(cents(r.left)) } } }).then((res) => {
+        close(p);
+        const done = (res.repeat ? 'الاستلام ده اتسجل قبل كده: ' : 'اتسجل: ') + 'استلام ' + n2(cents(res.amount)) + ' · فاتورة ' + res.no + (Number(res.left) > 0 ? ' · الباقى ' + n2(cents(res.left)) : ' · اتسددت');
+        flash(done);
+        if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok) flash(done + ' · ' + d.error, true); });
+      }).catch((e) => { busy = false; p.err(e.message); });
+    };
+    p.q('[data-ok]').onclick = ok;
+    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    focusSel(p.q('[data-ok]'));
+  }
   // اللي فارما فلاي بيسأل عنه وقت ما الصنف ينزل: مفيش رصيد (أو صلاحيته خلصت)، وبعدها الصلاحية لو أكتر من واحدة، وبعدها السعر
   // للصنف «سعر متغيّر». «لا» على سؤال الرصيد = undo (السطر بيطلع، أو البديل بيرجع الصنف الأصلي)
   function afterAdd(b, k, l, undo) {
@@ -3420,6 +3448,7 @@
       if (empty) openSearch('');
       else if (g) addCode(g.code, g);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
       else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
+      else if (kind === 'sale' && BON_RX.test(ascii(text).toUpperCase())) scanBon(ascii(text).toUpperCase());
       else openSearch(text, true);
       return;
     }

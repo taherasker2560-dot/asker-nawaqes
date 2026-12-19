@@ -261,6 +261,22 @@ function fakeBooks(){
       const pv=await ctx3.newPage();await pv.setViewportSize({width:420,height:520});await pv.setContent(h);await pv.screenshot({path:path.join(shots,'agza-unpaid-bon.png')});await pv.close();}
     await menu(pg3,'مبيعات نقدية لم تسدد');await pg3.waitForSelector('.ag-win[data-kind="unpaid"] .up');
     await pg3.waitForFunction(n=>[...document.querySelectorAll('.up-list tbody tr')].some(r=>r.textContent.includes(n)&&/الكاشير/.test(r.textContent)),bonNo);
+    // 7) الباركود من شاشة البيع نفسها: وفيه فاتورة = «يجب انهاء عملية البيع»؛ والشاشة فاضية = «الآن ادخل مبلغ» وEnter يحصّل
+    await pg3.keyboard.press('Control+KeyS');await pg3.waitForSelector('#saCode');
+    const scan=async(n)=>{await pg3.fill('#saCode',n);await pg3.press('#saCode','Enter');};
+    await pg3.fill('#saCode','302');await pg3.press('#saCode','Enter');await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1);
+    await scan(bonNo);await pg3.waitForFunction(()=>/يجب انهاء عملية البيع اولا/.test(document.querySelector('.sa-msg').textContent));
+    await pg3.keyboard.press('Shift+KeyX');
+    if(await pg3.$('.sa-pop[data-name="ask"]'))await pg3.click('.sa-pop[data-name="ask"] [data-yes]');
+    await pg3.waitForFunction(()=>!document.querySelector('.sa-rows tr[data-i]')&&!document.querySelector('.sa-pop'));
+    const before=db.collects.length;
+    await scan(bonNo);await pg3.waitForSelector('.sa-pop[data-name="bon"]');
+    assert.match(await pg3.textContent('.sa-pop[data-name="bon"]'),/الآن ادخل مبلغ 50\.00 الى الخزينة/);
+    await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>/اتسجل: استلام 50\.00/.test(document.querySelector('.sa-msg').textContent));
+    assert.equal(db.collects.length,before+1);assert.equal(db.collects.at(-1).amount,'50.00');
+    await scan(bonNo);await pg3.waitForFunction(()=>/تم ادخال هذا الإيصال من قبل/.test(document.querySelector('.sa-msg').textContent));
+    await scan('S-2031-000999');await pg3.waitForFunction(()=>/مفيش بيعة غير مسددة بالرقم/.test(document.querySelector('.sa-msg').textContent));
     await ctx3.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
