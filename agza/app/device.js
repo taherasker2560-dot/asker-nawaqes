@@ -72,6 +72,9 @@
       opacity: OPACITY.indexOf(Number(c.opacity)) >= 0 ? Number(c.opacity) : 0,
       multi: c.multi !== false,
       tips: c.tips !== false,
+      // «خط الجداول» (فارما فلاي GridFontSize / GridFontBold) للجهاز ده
+      font: [1, 2].indexOf(Number(c.font)) >= 0 ? Number(c.font) : 0,
+      bold: c.bold === true,
       design: 'royal',
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
@@ -85,6 +88,9 @@
     previewing = !!c;
     r.classList.add('ag-d-royal');
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
+    r.classList.toggle('ag-font-1', Number(k.font) === 1);
+    r.classList.toggle('ag-font-2', Number(k.font) === 2);
+    r.classList.toggle('ag-font-b', k.bold === true);
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
     const own = k.color === 'own', bright = own && isBright(main);
@@ -122,8 +128,8 @@
   function save(c) {
     const k = Object.assign(conf(), c || {});
     try {
-      localStorage.setItem(KEY, JSON.stringify({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: 'royal', color: k.color, own: k.own, touch: k.touch }));
+      localStorage.setItem(KEY, JSON.stringify(Object.assign({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
+        design: 'royal', color: k.color, own: k.own, touch: k.touch }, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {})));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();

@@ -328,6 +328,11 @@
   function printMoves(m, head, back) { printHtml(movesHtml(m || {}, head), back); }
   // back = بعد شباك الطباعة: المؤشر يرجع للشاشة (الاسكانر بيكتب في خانة الكود، مش في الإيصال المستخبي)
   function print(r, info, back) { printHtml(r.how === 'cashier' ? bonHtml(r, info || {}) : html(r, info), back); }
+  // «مسافة ورق الإيصال» (فارما فلاي ReceiptPrinterSpacer): سنتيمترات فاضية تحت إيصال الـ80مم، للجهاز ده
+  const GAP_KEY = 'agza.device.receipt_gap';
+  const gapConf = () => { try { const n = Number(localStorage.getItem(GAP_KEY)); return n > 0 && n <= 5 ? n : 0; } catch (e) { return 0; } };
+  function saveGap(n) { try { if (n > 0) localStorage.setItem(GAP_KEY, String(n)); else localStorage.removeItem(GAP_KEY); } catch (e) { /* مفيش تخزين */ } }
+  const spaced = (h) => (gapConf() && h.includes('@page{size:80mm') ? h.replace('</style>', 'body{padding-bottom:' + gapConf() + 'cm}</style>') : h);
   function printHtml(h, back) {
     const old = document.querySelector('iframe.ag-receipt');
     if (old) old.remove();
@@ -337,7 +342,7 @@
     f.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
     document.body.appendChild(f);
     const d = f.contentDocument;
-    d.open(); d.write(h); d.close();
+    d.open(); d.write(spaced(h)); d.close();
     // اللوجو صورة: الطباعة بعد ما تتحمّل (من غير صور مفيش انتظار)
     const wait = Array.from(d.images || []).filter((i) => !i.complete).map((i) => new Promise((ok) => { i.onload = ok; i.onerror = ok; }));
     const go = () => setTimeout(() => {
@@ -350,5 +355,19 @@
     }, 60);
     if (wait.length) Promise.all(wait).then(go); else go();
   }
-  window.AgzaReceipt = { html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, statementHtml, movesHtml, printStatement, printMoves, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
+  // مستند تبادل واحد على نص A4 (قالب فارما فلاي ExchangeInvoicePrinting): صرف / استقبال، الأصناف، الإجمالي وبالحروف
+  function exchangeHtml(d, head) {
+    const out = d.direction === 'out', title = (out ? 'صرف بضائع لـ ' : 'استلام بضائع من ') + (d.name || '');
+    const words = window.AgzaLabels && window.AgzaLabels.words ? window.AgzaLabels.words(Number(d.total || 0)) : '';
+    const q = (l) => [Number(l.packs) ? String(Number(l.packs)) : '', Number(l.units) ? Number(l.units) + ' جزء' : ''].filter(Boolean).join(' + ') || '0';
+    const rows = (d.lines || []).map((l, i) => '<tr><td class="n">' + (i + 1) + '</td><td class="nm">' + esc(l.name_en) + (l.expiry ? '<small>Exp ' + esc(String(l.expiry).slice(5, 7) + '/' + String(l.expiry).slice(2, 4)) + '</small>' : '') +
+      '</td><td class="n">' + n2(cents(l.price)) + '</td><td class="q">' + esc(q(l)) + '</td><td class="n">' + n2(cents(l.line_total)) + '</td></tr>').join('');
+    return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + SHEET_CSS + '</style></head><body>' + firmHeader(head || {}) +
+      '<div class="ttl"><b>' + esc(title) + '</b><small dir="ltr">' + esc(d.no || '') + ' · ' + dmy(d.day) + ' ' + esc(d.time || '') + '</small></div>' +
+      '<table><thead><tr><th>م</th><th>اسم الصنف</th><th>السعر</th><th>الكمية</th><th>المجموع</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="end"><p class="tot"><span>الاجمالى</span><span dir="ltr">' + n2(cents(d.total)) + '</span></p>' + (words ? '<p class="words">' + esc(words) + '</p>' : '') +
+      '<p class="sig"><span>المستخدم: ' + esc(d.user || '') + '</span><span>المستلم: ……………………</span></p></div></body></html>';
+  }
+  function printExchange(d, head, back) { printHtml(exchangeHtml(d, head), back); }
+  window.AgzaReceipt = { gapConf, saveGap, exchangeHtml, printExchange, html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, statementHtml, movesHtml, printStatement, printMoves, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
 })();
