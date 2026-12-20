@@ -115,6 +115,10 @@ function fakeBooks(){
     assert.match(sheet.text,/صيدلية تجربة/);assert.match(sheet.text,/SAMPLE CREAM/);assert.match(sheet.text,/25 LE/);assert.match(sheet.text,/502/);
     await page.keyboard.press('Enter');await noAsk();
     await page.waitForSelector('.ag-lbl',{state:'detached'});   // الحقيبة فضيت: الشباك اتقفل
+    // عناصر أجزا الزيادة: «ضمان الصنف» (22) و«رقم الفاتورة» (23)؛ ملصق من غير فاتورة شرا مالوش رقم
+    const extra=await page.evaluate((d)=>window.AgzaLabels.sheet(Object.assign({},d,{elements:[{type:22,x:0,y:0,size:8,angle:0},{type:23,x:0,y:0.6,size:8,angle:0}]}),
+      [{item_id:502,name:'SAMPLE CREAM 50G',packs:1,parts:1,src:'فاتورة مشتريات 77',guaranty:'ضمان تجربة'},{item_id:504,name:'DEMO DROPS',packs:1,parts:1,src:'كارت الصنف'}],0,'صيدلية تجربة'),DESIGNS[0]);
+    assert.match(extra,/ضمان تجربة/);assert.match(extra,/>\s*77\s*</);assert.doesNotMatch(extra,/كارت الصنف/);
     // صورة الورقة نفسها (zebra2 و«عريض») مكبّرة، للمراجعة بالعين
     if(shots){const sp=await browser.newPage({deviceScaleFactor:4});
       for(const d of [DESIGNS[0],DESIGNS[2]]){const html=await page.evaluate(([d])=>window.AgzaLabels.sheet(d,[{item_id:502,name:'SAMPLE CREAM 50G',expiry:'2028-07',price:25,vendor:'DEMO',barcode:'6220000000017'},{item_id:504,name:'DEMO DROPS',expiry:null,price:18.5,vendor:'DEMO',barcode:'504'}],0,'صيدلية تجربة'),[d]);
@@ -124,7 +128,8 @@ function fakeBooks(){
 
     // «لا» على السؤال والحقيبة فيها حاجة من قبل: الشباك بيفتح برضه. «تفريغ الحقيبة» بيسأل، وEsc بعد كده من غير سؤال
     db.bag.push(db.row({item_id:504,packs:1,src:'فاتورة مشتريات 3'}));
-    await page.fill('.aj-in','502');await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="op"]');await page.keyboard.press('2');
+    await page.waitForTimeout(400);await page.fill('.aj-in','502');await page.press('.aj-in','Enter');   // press على الخانة نفسها: إطار الطباعة ممكن ياخد الفوكس
+    await page.waitForSelector('.sa-pop[data-name="op"]');await page.keyboard.press('2');
     await type('qty','1');await page.waitForSelector('.aj-grid tr[data-i="0"]');
     await page.click('[data-act="exit"]');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
     await askHas(/^طباعة الملصقات؟$/);await page.keyboard.press('KeyN');
