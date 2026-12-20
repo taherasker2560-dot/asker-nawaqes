@@ -103,11 +103,12 @@
   // ------------------------------------------------------------------ ورقة الطباعة
   // أنواع فارما فلاي (LabelItems.ItemType): 0 اسم الصنف، 1 الباركود، 2 الصيدلية، 3 السعر، 4 المورد، 5 الصلاحية، 6 كود الصنف، 7..11 رسالة ثابتة (كلامها في «عينة البيانات»)
   function elementText(t, line, pharmacy, el) {
-    // زيادة أجزا من عناصر فارما فلاي: 18 رقم الباركود، 19 سعر القطعة، 20 ملاحظات الصنف، 21 فئة التصنيف
+    // زيادة أجزا من عناصر فارما فلاي: 18 رقم الباركود، 19 سعر القطعة، 20 ملاحظات الصنف، 21 فئة التصنيف، 22 ضمان الصنف
     if (t === 18) return String(line.barcode || line.item_id || '');
     if (t === 19) return line.price == null ? '' : price(Number(line.price) / Math.max(1, Number(line.parts) || 1));
     if (t === 20) return String(line.notes || '').replace(/\s+/g, ' ').slice(0, 60);
     if (t === 21) return line.cat || '';
+    if (t === 22) return String(line.guaranty || '').replace(/\s+/g, ' ').slice(0, 60);
     if (t >= 12) {
       return t === 12 ? dmy(line.due) : t === 13 ? (line.party || '') : t === 14 ? '#' + money(line.amount) + '#' : t === 15 ? words(line.amount) :
         t === 16 ? String(line.cheque_no || '') : t === 17 ? (line.note || '') : '';
