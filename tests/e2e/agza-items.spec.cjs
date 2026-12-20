@@ -294,6 +294,23 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
       ['مواصفات عامة [F2]','نواقص و باركود [F3]','خيارات [F4]','مكونات [F5]','أخرى [F6]']);
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-f')),'name_en');
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-card-1366.png')});
+    // كارت الصنف يبان كله من غير شريط تمرير في كل تاب (طلبه 2026-12-20: «لازم الكارت قدامي في الشاشة ظاهر كله حتة واحدة»)، على 1366×768
+    // وعلى الشاشة القصيرة 1280×720؛ والصناديق اللي فيها قوايم (صور وأرقام متسلسلة وعروض) مفيهاش تمرير بالبيانات العادية
+    for(const [vw,vh] of [[1366,768],[1280,720]]){
+      await page.setViewportSize({width:vw,height:vh});
+      for(let t=0;t<5;t++){
+        await page.click('.it-tab[data-tab="'+t+'"]');
+        if(t===4){await page.waitForSelector('#itOffers table');await page.waitForSelector('#itSerials table')}
+        await page.waitForTimeout(150);
+        const fit=await page.evaluate(()=>{const w=document.querySelector('.it-cardwrap'),p=document.querySelector('.it-pane:not([hidden])');
+          const bad=[...p.querySelectorAll('.it-notes,.it-profit,.it-ws,.it-pics,.it-serials,#itOffers')].filter(b=>b.scrollHeight>b.clientHeight+1).length;
+          return {wrap:w.scrollHeight<=w.clientHeight+1,pane:p.scrollHeight<=p.clientHeight+1,bad}});
+        assert.deepEqual(fit,{wrap:true,pane:true,bad:0},'كارت الصنف لازم يبان كله من غير تمرير: تاب '+t+' على '+vw+'×'+vh);
+        if(shots&&vw===1366)await page.screenshot({path:path.join(shots,'agza-items-card-tab'+t+'-1366.png')});
+      }
+    }
+    await page.setViewportSize({width:1366,height:768});
+    await page.click('.it-tab[data-tab="0"]');
     // الرقم يتعلّم كله أول ما الخانة تاخد الفوكس (الكتابة تبدّله)
     await page.focus('[data-f="public_price"]');
     assert.equal(await page.evaluate(()=>{const e=document.activeElement;return e.selectionStart===0&&e.selectionEnd===e.value.length}),true);
