@@ -349,10 +349,15 @@ function fakeBooks(){
     assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
     assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
     assert.equal(await page.textContent('.sa-vat output'),'0.00');
-    // «ملكي» المبسّط (2026-12-16): العنوان تبويب صغير فاتح بكتابة بلون البرنامج (زي «مبيعات»)، من غير تدرّج، والراس نفسه شفاف
+    // 2026-12-20: العنوان شريطة ملوّنة بكتابة كحلي، والراس نفسه شفاف؛ والسطر اللي بيتنقل على الأصناف أخف من راس الجدول
     const bar=await page.$eval('.ag-win > .ag-win-bar',e=>{const t=getComputedStyle(e.querySelector('b'));
-      return {bar:getComputedStyle(e).backgroundColor,img:t.backgroundImage,ink:t.color===getComputedStyle(document.querySelector('.sa-h')).color}});
-    assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',img:'none',ink:true},'عنوان الشباك');
+      return {bar:getComputedStyle(e).backgroundColor,ribbon:t.backgroundImage.includes('linear-gradient(90deg'),ink:t.color}});
+    assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',ribbon:true,ink:'rgb(23, 59, 88)'},'عنوان الشباك');
+    const tone=await page.evaluate(()=>{const light=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(Number),k=c.startsWith('color(')?255:1;return (v[0]+v[1]+v[2])*k/3};
+      const tr=document.querySelector('.ag-win .sa-grid tbody tr'),had=tr.classList.contains('on');tr.classList.add('on');
+      const row=light(getComputedStyle(tr.cells[1]).backgroundColor);if(!had)tr.classList.remove('on');
+      return {row,head:light(getComputedStyle(document.querySelector('.ag-win .sa-grid thead th')).backgroundColor)}});
+    assert.ok(tone.row>tone.head+25&&tone.row<tone.head+75,'السطر المتعلّم أخف من راس الجدول '+JSON.stringify(tone));
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
     // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وبنودها التانية، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
@@ -363,7 +368,7 @@ function fakeBooks(){
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
-    assert.equal(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar',e=>getComputedStyle(e).backgroundColor),'rgb(33, 123, 171)','الشباك الصغير اللي فوق راسه أزرق (لون واحد)');
+    assert.ok(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar b',e=>getComputedStyle(e).backgroundImage.includes('linear-gradient(90deg')),'الشباك الصغير اللي فوق ليه نفس شريطة العنوان');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
     await page.keyboard.press('F2');await pop('disc');

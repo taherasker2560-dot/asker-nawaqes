@@ -1960,6 +1960,9 @@ body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .ag-lbl, .ag-shade, .sa-shad
 body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .ag-lbl, .ag-shade, .sa-shade) :is(tbody tr.on, tbody tr.sel, li.on, li.sel) :not(input, select, textarea, button, button *, .sa-cell, .sa-cell *) {
   color: var(--sel-ink); }
 body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.pu-new, .pu-back) { color: var(--sel-ink) !important; }
+/* في المبيعات والمشتريات (طلبه 2026-12-20): الشريط اللي بيتنقل على الأصناف أخف من لون راس الجدول بدرجتين تلاتة. الراس زي ما هو */
+.ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="wholesale"], [data-kind="purchases"], [data-kind="preturns"]), .sa-g {
+  --sel-bg: color-mix(in srgb, var(--accent) 70%, #fff); }
 @media (min-width: 900px) and (min-height: 560px) {
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
     display: flex; flex-direction: column; height: calc(100vh - var(--win-top, 130px) - 12px); min-height: 0; }
@@ -2052,7 +2055,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* «ارباح الفاتورة» في البيع (2026-12-10): الأساس فوق، والإجمالي تحت الجدول */
 .sa-pbasis { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
 .sa-pbasis b { color: var(--accent-ink, #17587a); }
-.sa-profit tr.on td { background: var(--accent, #217bab); color: #fff; }
+.sa-profit tr.on td { background: var(--sel-bg, var(--accent, #217bab)); color: #fff; }
 .sa-profit tr[data-miss] td:last-child { color: var(--muted); }
 .sa-ptot h4 { margin: 8px 0 4px; font-size: 14px; }
 .sa-pnums { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 14px; font-size: 14px; }
@@ -2484,6 +2487,8 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 @media screen and (min-width: 900px) and (min-height: 560px) { .cs-inv { height: max(170px, calc(100vh - 590px)); } }@media screen and (min-width: 900px) and (min-height: 560px) {
   /* صف الزراير اللي في آخر الشاشة (طباعة، اكسل، خروج…): لو الشاشة أطول من الشباك بيفضل ظاهر تحت وهي بتتسحب */
   #windows > .ag-win > .ag-win-body .it-bottom { position: sticky; bottom: -20px; z-index: 3; margin-bottom: -20px; padding-block: 8px 20px; background: var(--win-bg); }
+  /* لو تحت الصف رسالة («مفيش درج للكاش…») الصف ما يطلعش فوقيها */
+  #windows > .ag-win > .ag-win-body .it-bottom:has(~ :is(.it-msg, .ag-err):not(:empty):not(.hidden)) { margin-bottom: 0; padding-bottom: 8px; }
 }/* «متابعة المبيعات» على 1366: عناوين الأعمدة بتلف على سطرين، فالجدول كله بيبان من غير سحب جانبي («النسبة الكلية» كانت مقصوصة) */
 @media screen and (min-width: 900px) and (max-width: 1600px) {
   .sf-grid th { white-space: normal; line-height: 1.2; padding-inline: 4px; vertical-align: middle; }

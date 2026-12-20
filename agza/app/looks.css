@@ -1,6 +1,8 @@
 /* أجزا: الشكل. تصميم واحد «ملكي» (طلبه 2026-12-16: «هنشيل كل الحاجات اللي هي الاشكال بتاعت البرنامج، هنخلي الملكي بس ونحسنه … شكله
    … زي الدشمه كده مكلكع كده، تبسطه كده وتحنتفه وتقيفه»). ده بيلغي التصميمات الأربعة التانية (كلاسيك فخم، شريط جانبي، كاشير عصري،
    شريط أوامر، طلبه 2026-12-13) والتشطيب التقيل بتاع «ملكي» (البرواز الدهب، التدرّجات، الشريطة المتعلّقة، اللوحة الغامقة).
+   من 2026-12-20 الشبابيك والكروت ليها برواز واضح، وعنوان على شكل شريطة عنوان فارما فلاي اللي على الماستر، وأرضية رخام بلون البرنامج
+   (بيلغي «الخط الرفيع والتبويب الصغير» بتاع 12-16).
    فاضل من «اعدادات فلاى ← خيارات التشغيل»: «الوان النوافذ» (--accent) و«لمسة اللون» (--gold، لمسات صغيرة بس) و«وضوح الكتابة».
    الحاجات اللي بتشغّل ماتغيّرتش: ترتيب فارما فلاي وأعمدة البيع واختصاراته، السطر المتعلّم بلون البرنامج والكتابة بيضا، كتابة الأصناف
    سودا، والفواتير على قد الشاشة. الطباعة مالهاش دعوة بالشكل. */
@@ -113,15 +115,22 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 .ag-tab { border-radius: 10px; background: #fff; border-color: color-mix(in srgb, var(--accent) 35%, #fff); box-shadow: 0 1px 2px rgba(11, 15, 20, 0.06); }
 
 
-/* ------------------------------------------------------------------ ملكي (ag-d-royal)، مبسّط 2026-12-16
-   ترتيب فارما فلاي نفسه (شباك عنوانه تبويب صغير فوق، جدول بخطوط في كل اتجاه، زراير كبيرة، إجمالي كبير، والشعار والساعة والمفاتيح جنب
-   البيع) بشكل هادي: أبيض، خطوط رفيعة، اللون في الهيدر وراس الجداول والزرار الأساسي والسطر المتعلّم بس، من غير تدرّجات ولا برواز دهب ولا
-   ضل تقيل. الدهب («لمسة اللون») لمسات صغيرة: «AGZA» في الهيدر، حلقة الشعار، أول السطر المتعلّم، و«نسخة تجربة». */
+/* ------------------------------------------------------------------ ملكي (ag-d-royal)
+   ترتيب فارما فلاي نفسه (شباك عنوانه شريطة فوق، جدول بخطوط في كل اتجاه، زراير كبيرة، إجمالي كبير، والشعار والساعة والمفاتيح جنب البيع).
+   اللون في راس الجداول والزرار الأساسي والسطر المتعلّم، والبرواز النحاسي والرخام على الشبابيك والكروت (2026-12-20). الدهب («لمسة اللون»)
+   لمسات صغيرة: «AGZA» في الهيدر، حلقة الشعار، أول السطر المتعلّم، و«نسخة تجربة». */
 @media screen {
   html.ag-d-royal {
-    --page: #f3f5f7; --win-bg: #fff; --line: #dfe4e9; --ink: #14181d; --muted: #66707b; --card: #fff;
+    --page: #f3f5f7; --win-bg: #fff; --line: #bcc6cf; --ink: #14181d; --muted: #66707b; --card: #fff;
     --gold-ink: color-mix(in srgb, var(--gold) 55%, #000);
-    --cell: #e3e7eb; --row2: #f7f9fa; --empty: #f7f8f9;
+    --cell: #ced6dd; --row2: #f7f9fa; --empty: #f7f8f9;
+    /* البرواز والعنوان (ألوان عنوان فارما فلاي اللي على الماستر)، والرخام، وزرار القفل */
+    --frame: #b9825f;
+    --frame-soft: color-mix(in srgb, var(--frame) 62%, #e4e8ec);
+    --head-warm: #f4b98f; --head-warm-2: #f9d6bd; --head-mid: #fffdfc; --head-ink: #173b58;
+    --close-1: #f4734f; --close-2: #c63015; --close-line: #8f2410;
+    --ground: color-mix(in srgb, var(--accent) 6%, #f9f8f4);
+    --boxed: rgba(255, 255, 255, 0.8); --see: rgba(255, 255, 255, 0.58);
     --tint: color-mix(in srgb, var(--accent) 8%, #fff);
     --tint-line: color-mix(in srgb, var(--accent) 45%, #fff);
     --soft-shadow: 0 2px 10px rgba(16, 24, 32, 0.06);
@@ -175,27 +184,43 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .ag-tag { background: color-mix(in srgb, var(--gold) 18%, #fff); color: var(--gold-ink); }
   html.ag-d-royal .ag-tab { border-radius: 10px; border-color: var(--line); background: #fff; box-shadow: none; }
 
-  /* الشباك: أبيض بخط رفيع، والعنوان تبويب صغير فاتح فوق (زي عنوان فارما فلاي من غير لمعة) */
-  html.ag-d-royal :is(.ag-win, .sa-g) { border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: var(--soft-shadow); }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar { position: relative; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 36px;
-    padding: 0 12px 2px; background: transparent; border-bottom: 0; }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 26%; padding: 4px 28px 5px; border: 1px solid var(--line); border-top: 0;
-    border-radius: 0 0 10px 10px; background: var(--tint); color: var(--accent-ink); font: 700 17px/1.2 var(--title-font); white-space: nowrap;
-    min-width: 0; overflow: hidden; text-overflow: ellipsis;   /* العنوان الطويل يتقص بـ«…» ومايزقّش زرار القفل برّه الشباك (2026-12-15) */ }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close { flex: none; margin-top: 7px; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
-    background: #fff; color: var(--muted); font-size: 15px; line-height: 1; }
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar .ag-close:hover { background: #a32020; border-color: #a32020; color: #fff; }
+  /* الشباك والكارت (طلبه 2026-12-20: «احدد الشاشات بخطوط مناسبه من جوه و من برة زى فارما فلاى … الهيد زى الهيد بتاع فارما»): برواز
+     نحاسي، وعنوان على شكل شريطة (خوخي ← أبيض ← لون البرنامج) تخينة ناحية الكلام ورفيعة في ديلها، وزرار قفل أحمر */
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { border: 2px solid var(--frame); border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 8px 26px rgba(65, 48, 36, 0.16); }
+  html.ag-d-royal :is(.it-card, .cd-card, .ca) { padding-top: 0; padding-inline: 16px; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar, html.ag-d-royal .sa-popbar, html.ag-d-royal .it-cardbar {
+    position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 44px; padding: 0 0 6px 10px;
+    background: transparent; border: 0; filter: drop-shadow(0 3px 3px rgba(35, 58, 72, 0.3)); }
+  html.ag-d-royal .it-cardbar { min-height: 40px; margin: 0 -16px; padding-bottom: 2px; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar b, html.ag-d-royal .sa-popbar b, html.ag-d-royal .it-cardbar b {
+    margin: 0; margin-inline-start: 12px; margin-inline-end: auto; min-width: 50%; max-width: 82%; padding: 7px 34px 11px 30px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;   /* العنوان الطويل يتقص بـ«…» ومايزقّش زرار القفل برّه الشباك (2026-12-15) */
+    text-align: start; color: var(--head-ink); font: 800 18px/1.2 var(--title-font); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7); border: 0; border-radius: 0;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0) 66%, rgba(48, 91, 115, 0.2) 100%),
+      linear-gradient(90deg, var(--head-warm) 0%, var(--head-warm-2) 22%, var(--head-mid) 48%, color-mix(in srgb, var(--accent) 14%, #fff) 70%,
+        color-mix(in srgb, var(--accent) 46%, #fff) 100%);
+    clip-path: polygon(0 32%, 4px 20%, 13px 15%, calc(100% - 10px) 1%, calc(100% - 3px) 7%, 100% 19%, calc(100% - 13px) 90%, calc(100% - 22px) 100%,
+      13px 74%, 4px 69%, 0 58%); }
+  html.ag-d-royal .sa-g.ret > .ag-win-bar b { color: var(--bad); }
+  html.ag-d-royal:root body :is(.ag-win-bar, .sa-popbar, .it-cardbar) > button:is(.ag-close, .sa-x1) { flex: none; margin-top: 8px; width: 26px; height: 26px;
+    padding: 0; border: 1px solid var(--close-line); border-radius: 6px; background: linear-gradient(var(--close-1), var(--close-2)); color: #fff;
+    font-size: 16px; line-height: 1; }
+  html.ag-d-royal:root body :is(.ag-win-bar, .sa-popbar, .it-cardbar) > button:is(.ag-close, .sa-x1):hover { filter: brightness(1.12); }
   /* «مبيعات» على قد سطرها: جدول الأصناف لازم يفضل أكتر من نص الشباك زي فارما فلاي */
   html.ag-d-royal .ag-win .sa .sa-h { font: 700 26px/1.05 var(--title-font); color: var(--accent-ink); }
   html.ag-d-royal .ag-win .sa:not(.pu-editing) .sa-title { display: none; }   /* «تعديل فاتورة مشتريات رقم …» يفضل ظاهر */
   html.ag-d-royal .ag-win .sa .sa-bill { color: var(--muted); }
 
   /* الجدول: راس بلون البرنامج سادة، خلايا بيضا بخطوط رمادي فاتح في كل اتجاه، وسطر فاتح بين سطر وسطر */
-  html.ag-d-royal :is(.ag-win, .sa-g) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border: 1px solid var(--line); border-radius: 8px; background: var(--empty); box-shadow: none; }
-  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--accent); color: #fff; font-weight: 600; border-color: transparent; box-shadow: none; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) {
+    border: 1.5px solid var(--frame); border-radius: 6px; background: var(--see); box-shadow: none; }
+  html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) th { background: var(--accent); color: #fff; font-weight: 600; border-color: transparent;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.45); box-shadow: none; }
   html.ag-d-royal :is(.sa-list, .it-grid) td { background: #fff; border-color: var(--cell); }
   /* جدول البيع: خطوط في كل اتجاه زي فارما فلاي */
-  html.ag-d-royal .sa-grid th { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.18); padding: 10px 8px; font-size: 15px; }
+  html.ag-d-royal .sa-grid th { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.45); padding: 10px 8px; font-size: 15px; }
   html.ag-d-royal .sa-grid td { background: #fff; border: 1px solid var(--cell); font-size: 15.5px; }
   html.ag-d-royal :is(.sa-grid, .sa-list, .it-grid) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
   html.ag-d-royal .sa-grid tbody tr:last-child td { border-bottom: 1px solid var(--cell); }
@@ -204,13 +229,15 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent); background: #fff; }
 
   /* سطر + − * / وسطر الاختصارات تحت: كلام عادي، والمفتاح مربع رمادي فاتح */
-  html.ag-d-royal .sa-hints { padding: 3px 10px; background: transparent; border: 0; border-block: 1px solid var(--line); border-radius: 0; }
+  html.ag-d-royal .sa-hints { padding: 3px 10px; background: transparent; border: 0; border-block: 1.5px solid color-mix(in srgb, var(--frame) 45%, #e4e8ec); border-radius: 0; }
   html.ag-d-royal .sa-hints button { padding: 2px 6px; border: 0; background: transparent; color: var(--ink); }
   html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: #f3f5f7; color: var(--muted);
     box-shadow: none; font-weight: 600; }
   html.ag-d-royal .sa-keys button { padding: 3px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-weight: 500; }
   html.ag-d-royal .sa-keys button:hover { background: var(--tint); color: var(--accent-ink); }
-  html.ag-d-royal .sa-info { background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: none; }
+  html.ag-d-royal .sa-info { background: var(--boxed); border: 1.5px solid var(--frame-soft); border-radius: 8px; box-shadow: none; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) .it-btn:not([data-end], .ag-main, .on) { border-color: color-mix(in srgb, var(--accent) 55%, #fff); }
+  html.ag-d-royal .it-tab:not(.on) { border-color: #adb9c3; }
 
   /* الزراير: هادية (لمسة من اللون + خط بلونه)، و«انهاء» بس بلون البرنامج سادة */
   html.ag-d-royal .it-btn { padding: 9px 18px; border: 1px solid var(--tint-line); border-radius: 10px; color: var(--accent-ink); font-weight: 600;
@@ -223,7 +250,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .sa-btns [data-end] kbd { color: rgba(255, 255, 255, 0.8); }
 
   /* الإجمالي: لوح أبيض بخط رفيع، والرقم أحمر غامق (طلبه 2026-12-16، زي فارما فلاي). ده بيلغي الرقم بلون البرنامج (12-14) */
-  html.ag-d-royal .sa-total { padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: none; }
+  html.ag-d-royal .sa-total { padding: 10px 14px 12px; border: 1.5px solid var(--frame-soft); border-radius: 8px; background: var(--boxed); box-shadow: none; }
   html.ag-d-royal .sa-total small { color: var(--muted); letter-spacing: 0.3px; font-weight: 600; }
   html.ag-d-royal .sa-total strong, html.ag-d-royal .ag-win .sa.pu .sa-total strong { display: block; width: 100%; color: var(--accent-ink);
     font: 700 46px/1.05 var(--ui-font); text-align: left; letter-spacing: 1px; text-shadow: none; }
@@ -248,7 +275,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea):focus {
     outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
   html.ag-d-royal :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
-  html.ag-d-royal :is(fieldset, .rp-box) { border-color: var(--line); background: #fff; }
+  html.ag-d-royal :is(fieldset, .rp-box) { border: 1.5px solid var(--frame-soft); border-radius: 8px; background: var(--boxed); }
   html.ag-d-royal :is(fieldset, .rp-box) legend { color: var(--accent-ink); }
   /* المبلغ الكبير اللي بيتكتب (تسليم الخزينة) */
   html.ag-d-royal .cs-big input { border: 1.5px solid var(--tint-line); background: #fff; color: var(--accent-ink); caret-color: var(--accent); }
@@ -258,26 +285,36 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   /* الزرار الأساسي (الدخول، «حدّث الداتا»): بلون البرنامج سادة */
   html.ag-d-royal .ag-main { border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: #fff; box-shadow: none; }
   html.ag-d-royal .ag-main:hover { background: var(--deep); border-color: var(--deep); filter: none; }
-  /* الشبابيك الصغيرة والرسايل: أبيض بخط رفيع، وراسها بلون البرنامج */
+  /* الشبابيك الصغيرة والرسايل: نفس البرواز والشريطة؛ اللي فوقه شباك تاني شريطته بتبهت (مش هو المتحدد) */
   html.ag-d-royal .sa-shade { background: rgba(243, 245, 247, 0.72); }
-  html.ag-d-royal .sa-pop { border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--pop-shadow); }
-  html.ag-d-royal .sa-popbar { background: var(--accent); border-bottom: 0; border-radius: 11px 11px 0 0; }
-  html.ag-d-royal .sa-popbar b { color: #fff; font: 700 17px/1.2 var(--title-font); }
-  html.ag-d-royal .sa-popbar .ag-close { color: #fff; }
-  html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: var(--tint); border-bottom: 1px solid var(--line); }
-  html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar b { color: var(--accent-ink); }
-  html.ag-d-royal :is(.ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card) { border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--pop-shadow); }
-  /* الدخول: خلفية بلون البرنامج الغامق، والكارت أبيض */
+  html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: transparent; border-bottom: 0; opacity: 0.6; }
+  html.ag-d-royal :is(.ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card) { border: 2px solid var(--frame); border-radius: 12px; box-shadow: var(--pop-shadow); }
+  /* الدخول: خلفية بلون البرنامج الغامق، والكارت رخام ببرواز */
   html.ag-d-royal .ag-login { background: linear-gradient(180deg, var(--deep), var(--deeper)); }
-  html.ag-d-royal .ag-login .ag-card { border: 0; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+  html.ag-d-royal .ag-login .ag-card { border: 2px solid var(--frame); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
   html.ag-d-royal .ag-login .ag-card h1 { font: 700 34px/1.1 var(--title-font); color: var(--accent-ink); }
+
+  /* «ترخيمة» (طلبه 2026-12-20: «الاماكن الفاضية … بيبقى فيها ترخيمة كده في فارما فلاي حلوة … بلون مناسب لشغلنا في كل الشاشات والكروت»):
+     صورة رخام رمادي (agza/img/marble.webp) بتتلوّن بلون البرنامج المختار (رمادي ← screen بلون البرنامج ← multiply بلون الأرضية)، ولو الصورة
+     ماتحمّلتش الأرضية بتفضل سادة فاتحة. fixed: الشرايط اللاصقة تحت بتكمّل نفس العروق */
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card),
+  html.ag-d-royal #windows > .ag-win > .ag-win-body .it-bottom,
+  html.ag-d-royal .sa-shade > .sa-pop > .sa-in > :is(.sa-acts, .sa-foot):last-child,
+  html.ag-d-royal:root body .cs-pf.pay > .cs-sideacts {
+    background-color: #fff;
+    background-image: linear-gradient(var(--ground), var(--ground)), linear-gradient(var(--accent), var(--accent)), url('../img/marble.webp');
+    background-blend-mode: multiply, screen, normal;
+    background-size: auto, auto, 900px 700px;
+    background-attachment: fixed; }
 }
 @media screen and (max-width: 899px) {
   html.ag-d-royal .ag-top { padding: 8px 14px 4px; }
   html.ag-d-royal .ag-side { width: auto; }
-  /* الموبايل: التبويب يبدأ قريب من الحافة وحشوه أقل، فالعنوان العادي يدخل سطر واحد وزرار القفل جنبه، والطويل ينزل سطرين
+  /* الموبايل: الشريطة تبدأ من الحافة وحشوها أقل، فالعنوان العادي يدخل سطر واحد وزرار القفل جنبه، والطويل ينزل سطرين
      ويتقري كله (مايتقصش بـ«…») (2026-12-15) */
-  html.ag-d-royal :is(.ag-win, .sa-g) > .ag-win-bar b { margin-inline-start: 4%; padding-inline: 16px; white-space: normal; text-overflow: clip; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar b, html.ag-d-royal .sa-popbar b, html.ag-d-royal .it-cardbar b {
+    margin-inline-start: 4px; min-width: 0; padding: 8px 20px 10px 24px; font-size: 16px; white-space: normal; text-overflow: clip;
+    clip-path: polygon(0 24%, 6px 9%, calc(100% - 10px) 0, 100% 10%, calc(100% - 9px) 92%, calc(100% - 18px) 100%, 12px 90%, 0 74%); }
 }
 /* ترتيب فارما فلاي: شباك البيع والمرتجع على الشمال، والشعار والساعة والمفاتيح فاضلين ظاهرين على اليمين (الشاشة العريضة بس) */
 @media screen and (min-width: 1400px) and (min-height: 700px) {
