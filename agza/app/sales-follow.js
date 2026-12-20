@@ -327,10 +327,31 @@
       paid: ret ? 0 : deliv ? cents(d.expected) : cents(d.paid) + got, change: deliv ? cents(d.change_out) : 0, cust: d.customer ? { name: d.customer, sub: [d.sub_name, d.sub_no].filter(Boolean).join(' · ') } : null,
       hd: deliv ? { where: d.address || '', phones: d.phone ? [d.phone] : [], boy: d.boy || '' } : null };   // إيصال التوصيل: العنوان والمندوب
     var rpcCall = function (n) { return ui.call('/rpc/' + n, { method: 'POST', body: {} }); };
-    Promise.all([rpcCall('receipt_info'), sheet ? rpcCall('firm_head') : null]).then(function (r) {
+    var send = function () { Promise.all([rpcCall('receipt_info'), sheet ? rpcCall('firm_head') : null]).then(function (r) {
       if (!r[0]) { msg('بيانات الإيصال مش موجودة', true); return; }
       if (sheet) window.AgzaReceipt.printSheet(rc, r[0], r[1]); else window.AgzaReceipt.print(rc, r[0]);
-    }).catch(fail);
+    }).catch(fail); };
+    // فارما فلاي «لطباعة اسم على الفاتورة؟»: الفاتورة الكبيرة اللي مالهاش عميل بتسأل عن اسم يتطبع عليها (فاضي = من غير اسم)
+    if (sheet && !rc.cust && !rc.open_name) askName(function (name) { if (name) rc.cust = { name: name }; send(); }); else send();
+  }
+  function askName(done) {
+    closeAsk();
+    var w = document.createElement('div');
+    w.className = 'it-cardwrap sf-ask';
+    w.innerHTML = '<div class="it-card"><div class="it-cardbar"><b>لطباعة اسم على الفاتورة؟</b><button type="button" class="ag-close" data-no aria-label="خروج">×</button></div>' +
+      '<label class="it-f">اكتب هذا الأسم<input data-name dir="auto" maxlength="80" autocomplete="off"></label>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-yes>طباعة <kbd>[Enter]</kbd></button><span class="it-sp"></span>' +
+      '<button type="button" class="it-btn it-soft" data-no>خروج</button></div></div>';
+    ui.win().appendChild(w);
+    var input = w.querySelector('[data-name]');
+    st.ask = { wrap: w, ok: function () { var v = input.value.trim(); closeAsk(); done(v); } };
+    w.addEventListener('click', function (e) { if (e.target.closest('[data-yes]')) st.ask.ok(); else if (e.target.closest('[data-no]')) closeAsk(); });
+    input.focus();
+  }
+  function closeAsk() {
+    if (!st || !st.ask) return;
+    if (st.ask.wrap.parentNode) st.ask.wrap.parentNode.removeChild(st.ask.wrap);
+    st.ask = null;
   }
   function printReport() {
     var r = st.res;
@@ -431,6 +452,11 @@
     var w = ui.win();
     if (!w || w.getAttribute('data-kind') !== 'salesfollow') return;
     var k = e.key, t = e.target, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (st.ask && st.ask.wrap.isConnected) {
+      if (k === 'Escape') { closeAsk(); stop(); }
+      else if (k === 'Enter') { st.ask.ok(); stop(); }
+      return;
+    }
     if (st.pick) {
       if (k === 'Escape') { closePick(); stop(); }
       else if (k === 'ArrowDown') { movePick(1); stop(); }

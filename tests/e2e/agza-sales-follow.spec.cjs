@@ -155,10 +155,15 @@ function fakeBooks(){
     // الطباعة زي فارما فلاي: «طباعة فاتورة» = الفاتورة المعلّمة، «طباعة تقرير مبيعات فترة» = القايمة بعنوانها، «طباعة ايصال» = إيصال البيع
     await page.evaluate(()=>{window.__pr=[];window.print=()=>{const el=document.querySelector('.cd-print');window.__pr.push([el.id||el.className.replace(' cd-print',''),el.innerText.replace(/\s+/g,' ')])}});
     await page.click('[data-act="pinv"]');
+    // فاتورة من غير عميل: «لطباعة اسم على الفاتورة؟» (فارما فلاي)، والاسم اللي بيتكتب بيتطبع عليها
+    await page.waitForSelector('.sf-ask [data-name]');assert.match(await page.textContent('.sf-ask'),/لطباعة اسم على الفاتورة؟/);
+    if(shots)await page.screenshot({path:path.join(shots,'agza-sales-follow-askname.png')});
+    await page.keyboard.type('اسم تجربة');await page.keyboard.press('Enter');
+    assert.equal(await page.$('.sf-ask'),null);
     // الفاتورة الكبيرة: رأس المنشأة واللوجو، نوع البيع، السطور والإجمالي بالحروف
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/فاتورة مبيعات نقدية/.test(f.contentDocument.body.innerText)});
     const big=await page.$eval('iframe.ag-receipt',f=>({t:f.contentDocument.body.innerText.replace(/\s+/g,' '),logo:!!f.contentDocument.querySelector('.fh img'),page:f.contentDocument.querySelector('style').textContent.slice(0,30)}));
-    assert.match(big.t,/صيدلية تجربة Test Pharmacy/);assert.match(big.t,/S-2026-000001/);assert.match(big.t,/2 DEMOGEL 50G 7\.50 1 7\.50/);assert.match(big.t,/فقط سبعة وعشرون جنيه وخمسون قرش لا غير/);
+    assert.match(big.t,/صيدلية تجربة Test Pharmacy/);assert.match(big.t,/S-2026-000001/);assert.match(big.t,/2 DEMOGEL 50G 7\.50 1 7\.50/);assert.match(big.t,/فقط سبعة وعشرون جنيه وخمسون قرش لا غير/);assert.match(big.t,/اسم العميل: اسم تجربة/);
     assert.equal(big.logo,true);assert.match(big.page,/148mm 210mm/);
     await page.click('[data-act="prep"]');
     let pr=await page.evaluate(()=>window.__pr.pop());
