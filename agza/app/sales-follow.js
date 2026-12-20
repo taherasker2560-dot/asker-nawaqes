@@ -9,7 +9,7 @@
   window.AgzaScreens = window.AgzaScreens || {};
   var M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   var MAX = 2000;      // زي فارما فلاي: من الأقدم للأحدث ومن غير حد تقريبًا (الدفتر لحد 5000)
-  var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['open', 'نقدية غير مسددة'], ['delivery', 'توصيل الطلبات'], ['return', 'مرتجع']];
+  var KINDS = [['all', 'الكل'], ['cash', 'نقدي'], ['credit', 'آجل'], ['open', 'نقدية غير مسددة'], ['delivery', 'توصيل الطلبات'], ['wholesale', 'مبيعات الجملة'], ['return', 'مرتجع']];
   var ui = null;       // الـ ui اللي agza.js فتح بيه الشباك
   var st = null;       // حالة الشباك المفتوح
 

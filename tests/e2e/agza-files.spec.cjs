@@ -99,6 +99,8 @@ function fakeBooks(){
       if(db.settings.backup_pending&&++db.backupAsk>=2){db.settings.backup_pending=null;db.settings.backup_last={done_at:'2026-12-08T10:05:00+02:00',result:'تم: Agza_2026-12-08_1005.dump (1.6 ميجا) في D:\\AgzaBackups، E:\\Copy'}}
       return json(200,settings(me));
     }
+    if(p==='/rpc/min_profit')return json(200,db.minProfit===undefined?null:db.minProfit);
+    if(p==='/rpc/save_min_profit'){db.minProfit=body.p_pct;return json(200,body.p_pct)}
     if(p==='/rpc/save_logo'){db.settings.logo=body.p_logo||null;return json(200,{logo:db.settings.logo})}
     if(p==='/rpc/save_settings'){
       if(me!==OWNER)return json(403,{message:'مش مسموح'});
@@ -417,6 +419,11 @@ function fakeBooks(){
     assert.equal(await page.getAttribute('[data-f="max_discount"]','placeholder'),'مفيش حد');
     await page.fill('[data-f="max_discount"]','150');await page.click('[data-act="save"]');await msg('لا يمكن ادخال نسبة خصم اكبر من 100%');
     await page.fill('[data-f="max_discount"]','١٠%');   // أرقام عربي وعلامة % بتتشال
+    // «أدنى ربح % في خصم الصنف»: ليه حفظ لوحده
+    assert.equal(await page.getAttribute('[data-minprofit]','placeholder'),'مفيش حد');
+    await page.fill('[data-minprofit]','كتير');await page.click('[data-act="save"]');await msg('«أدنى ربح» رقم من صفر لـ 1000');
+    await page.fill('[data-minprofit]','١٥%');
+    await shot('agza-settings-minprofit-1366.png');
     // «المبلغ الذى سيبقى بالخزينة» (MoneyLeftInCashDrawer): صفر من الأول، ورقم بس
     assert.equal(await page.inputValue('[data-f="drawer_keep"]'),'0');
     await page.fill('[data-f="drawer_keep"]','كتير');await page.click('[data-act="save"]');await msg('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون');
@@ -483,6 +490,7 @@ function fakeBooks(){
     assert.equal((await page.textContent('[data-act="save"]')).replace(/\s+/g,' ').trim(),'حفظ و خروج F10','زرار فارما فلاي');
     await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
+    assert.deepEqual(last('save_min_profit')[1],{p_pct:15},'أدنى ربح اتحفظ');
     assert.match(last('save_logo')[1].p_logo,/^data:image\/png;base64,/,'اللوجو اتحفظ');
     assert.deepEqual(await page.evaluate(()=>window.AgzaReceipt.bigConf()),{credit:true,delivery:false,shift:false,copies:1});
     await page.evaluate(()=>window.AgzaReceipt.saveBig({credit:false,delivery:false}));
