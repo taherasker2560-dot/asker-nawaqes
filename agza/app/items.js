@@ -269,7 +269,7 @@
       return '<div class="it-row">' + numBox(k, label, f[k]) + '<label class="it-f">' + plabel + '<input id="' + out + '" class="it-num" dir="ltr" readonly tabindex="-1" value="' + esc(wsPrice(f.public_price, f[k])) + '"></label></div>';
     };
     return '<div class="it-ws"><div class="it-ofhead"><b>مبيعات الجملة</b></div>' + row('wholesale_disc', 'خصم الجملة %', 'itWsPrice', 'سعر الجملة') + row('dist_disc', 'خصم الموزع %', 'itDistPrice', 'سعر الموزع') +
-      '<p class="ag-muted it-note">بيتحسب في «مبيعات الجملة» لعميل نوع تسعيره «سعر الجملة» أو «سعر الموزع». الخصم الفاضي = «خصم السطر» اللي في كارت العميل.</p></div>';
+      '<p class="ag-muted it-note" title="بيتحسب في «مبيعات الجملة» لعميل نوع تسعيره «سعر الجملة» أو «سعر الموزع». الخصم الفاضي = «خصم السطر» اللي في كارت العميل.">بيتحسب في «مبيعات الجملة» لعميل نوع تسعيره «سعر الجملة» أو «سعر الموزع». الخصم الفاضي = «خصم السطر» اللي في كارت العميل.</p></div>';
   }
   function updWs() {
     var c = st && st.card; if (!c || !c.wrap) return;
@@ -505,7 +505,7 @@
       return '<option value="' + x.id + '"' + (String(x.id) === f.bag_id ? ' selected' : '') + '>' + esc(x.name) + '</option>';
     }).join('');
     function chk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
-    return '<div class="it-card">' +
+    return '<div class="it-card it-tabbed">' +
       '<div class="it-cardbar"><b>بيانات صنف</b><button type="button" class="ag-close" data-c="exit" aria-label="خروج">×</button></div>' +
       '<div class="it-idrow">' + (c.id ? M.pic(c.id, 'big') : '') + '<label class="it-f it-code">كود الصنف<input id="itCode" dir="ltr"' + (c.id ? ' readonly value="' + esc(c.id) + '"' : ' inputmode="numeric" maxlength="9" autocomplete="off" value="" placeholder="تلقائي"') + '></label>' +
         '<label class="it-f it-grow">اسم الصنف<input data-f="name_en" maxlength="250" value="' + esc(f.name_en) + '" autocomplete="off"></label>' +
@@ -585,7 +585,7 @@
         return '<option value="' + w[0] + '"' + (w[0] === (f.profit_method || '') ? ' selected' : '') + '>' + w[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="it-f"><span id="itProfitUnit">' + profitUnit(f.profit_method) + '</span><input class="it-num" data-f="profit_value" inputmode="decimal" dir="ltr" placeholder="0" value="' +
         esc(on ? f.profit_value : '') + '"' + (on ? '' : ' disabled') + ' autocomplete="off"></label></div>' +
-      '<p class="ag-muted it-note">التقارير و«ارباح الفاتورة» بيفتحوا على آخر فاتورة شرا (قانون التكلفة)، والطريقة دي بتتحسب لما تختار «حساب الارباح في كارت الصنف».</p></div>';
+      '<p class="ag-muted it-note" title="التقارير و«ارباح الفاتورة» بيفتحوا على آخر فاتورة شرا (قانون التكلفة)، والطريقة دي بتتحسب لما تختار «حساب الارباح في كارت الصنف».">التقارير و«ارباح الفاتورة» بيفتحوا على آخر فاتورة شرا (قانون التكلفة)، والطريقة دي بتتحسب لما تختار «حساب الارباح في كارت الصنف».</p></div>';
   }
   // «صنف له رقم متسلسل» و«ارقام متسلسلة» و«صنف له ضمان» زي فارما فلاي: البيع بيسأل عن الرقم، والضمان بيطلع على الإيصال
   function snChk(k, label, on) { return '<label class="it-chk"><input type="checkbox" data-f="' + k + '"' + (on ? ' checked' : '') + '> ' + label + '</label>'; }
