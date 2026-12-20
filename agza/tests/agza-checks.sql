@@ -2879,8 +2879,8 @@ select tst.eq((ph.save_label_design(jsonb_build_object('id', :ld1, 'name', 'لا
 select tst.eq((select concat_ws(' / ', x ->> 'name', x ->> 'label_h', jsonb_array_length(x -> 'elements')) from jsonb_array_elements(ph.labels_data() -> 'designs') x where (x ->> 'id')::int = :ld1),
               'لاصق تجربة 2 / 2.40 / 2', 'الاسم والطول اتغيروا والعناصر زي ما هي');
 select tst.eq(jsonb_array_length((select x -> 'elements' from jsonb_array_elements(ph.save_label_design(jsonb_build_object('id', :ld1, 'elements',
-                '[{"type": 18, "x": 0, "y": 0, "size": 6, "angle": 0}, {"type": 19, "x": 0, "y": 0.5, "size": 6, "angle": 0}, {"type": 20, "x": 0, "y": 1, "size": 6, "angle": 0}, {"type": 21, "x": 0, "y": 1.5, "size": 6, "angle": 0}]'::jsonb)) -> 'designs') x
-              where (x ->> 'id')::int = :ld1)), 4, 'رقم الباركود وسعر القطعة والملاحظات والتصنيف');
+                '[{"type": 18, "x": 0, "y": 0, "size": 6, "angle": 0}, {"type": 19, "x": 0, "y": 0.5, "size": 6, "angle": 0}, {"type": 20, "x": 0, "y": 1, "size": 6, "angle": 0}, {"type": 21, "x": 0, "y": 1.5, "size": 6, "angle": 0}, {"type": 22, "x": 0, "y": 2, "size": 6, "angle": 0}]'::jsonb)) -> 'designs') x
+              where (x ->> 'id')::int = :ld1)), 5, 'رقم الباركود وسعر القطعة والملاحظات والتصنيف والضمان');
 -- «افتراضى» والحذف
 select tst.eq((select string_agg(x ->> 'name', ',') from jsonb_array_elements(ph.label_design_default(:ld1) -> 'designs') x where (x ->> 'default')::boolean), 'لاصق تجربة 2',
               'بقى الافتراضى (واحد بس)');
