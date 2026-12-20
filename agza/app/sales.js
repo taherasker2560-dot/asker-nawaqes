@@ -435,9 +435,11 @@
     box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
+  const sound = (kind) => { if (window.AgzaDevice && window.AgzaDevice.beep) window.AgzaDevice.beep(kind); };
   function flash(t, bad) {
     const m = ui && isMine() && $q('.sa-msg');
     if (!m) return;
+    if (t && bad) sound('bad');
     m.textContent = t || '';
     m.className = 'sa-msg' + (bad ? ' ag-err' : t ? ' ag-ok' : '');
     clearTimeout(msgT);
@@ -3375,6 +3377,7 @@
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
       (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : '');
     flash(savedMsg);
+    sound('ok');
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     if (rc.cust && r && (r.sub_no || r.sub_name)) rc.cust.sub = [r.sub_name, r.sub_no].filter(Boolean).join(' · ');   // الرقم لوحده: الاسم من «عملاء تابعون»
     // النقدي: اللي العميل إداه؛ التوصيل: اللي هيدفعه للمندوب (المتوقع)؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي

@@ -759,6 +759,8 @@
           V.OPACITY.map((o) => '<option value="' + o + '"' + (o === c.opacity ? ' selected' : '') + '>' + (o ? o + '%' : 'من غير شفافية') + '</option>').join('') + '</select></label></div>' +
         '<div class="fl-row"><label class="sa-f"><span>حجم خط الجداول</span><select data-dev="font"' + off() + '>' + opts([[0, 'عادي'], [1, 'كبير'], [2, 'أكبر']], c.font) + '</select></label></div>' +
         '<label class="fl-check"><input type="checkbox" data-dev="bold"' + (c.bold ? ' checked' : '') + off() + '> خط الجداول عريض</label>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="zebra"' + (c.zebra ? ' checked' : '') + off() + '> لون سطر وسطر في الجداول</label>' +
+        '<label class="fl-check"><input type="checkbox" data-dev="mute"' + (c.mute ? ' checked' : '') + off() + '> بيع صامت (من غير أصوات البيع)</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="multi"' + (c.multi ? ' checked' : '') + off() + '> بالامكان فتح اكثر من نسخة من البرنامج</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="tips"' + (c.tips ? ' checked' : '') + off() + '> اظهار نصايح أجزا في الشاشة الرئيسية (مكان «اظهار اعلانات فلاى»)</label>' +
         '<p class="ag-muted">اللون بيتغير قدامك أول ما تختار، وبيتحفظ مع «حفظ و خروج». «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
@@ -918,7 +920,7 @@
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,
         color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value,
-        font: Number($q('[data-dev="font"]').value) || 0, bold: $q('[data-dev="bold"]').checked } : null;
+        font: Number($q('[data-dev="font"]').value) || 0, bold: $q('[data-dev="bold"]').checked, zebra: $q('[data-dev="zebra"]').checked, mute: $q('[data-dev="mute"]').checked } : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
       if (p.max_discount && !(/^\d+(\.\d+)?$/.test(p.max_discount) && Number(p.max_discount) <= 100)) {
@@ -988,11 +990,11 @@
     // اللون بيتجرب قدامه أول ما يختار (من غير حفظ)؛ قفل الشاشة من غير «حفظ و خروج» بيرجّع المحفوظ (agza.js closeWindow)
     const look = (e) => {
       const d = e.target.getAttribute('data-dev');
-      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin', 'font', 'bold'].indexOf(d) < 0) return false;
+      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin', 'font', 'bold', 'zebra'].indexOf(d) < 0) return false;
       const v = (k) => $q('[data-dev="' + k + '"]').value;
       const own = $q('.fl-own');
       if (own) own.hidden = v('color') !== 'own';
-      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin'), font: Number(v('font')) || 0, bold: $q('[data-dev="bold"]').checked });
+      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin'), font: Number(v('font')) || 0, bold: $q('[data-dev="bold"]').checked, zebra: $q('[data-dev="zebra"]').checked });
       return true;
     };
     $q('.fl').addEventListener('input', (e) => { if (e.target.getAttribute('data-dev') === 'own') look(e); });
