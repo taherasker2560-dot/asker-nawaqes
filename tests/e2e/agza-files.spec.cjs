@@ -511,6 +511,9 @@ function fakeBooks(){
       return document.documentElement.classList.contains('ag-font-2')&&document.documentElement.classList.contains('ag-font-b')&&window.AgzaReceipt.gapConf()===0.5}),true,'خط كبير وعريض ومسافة نص سنتي');
     await page.evaluate(()=>{window.AgzaDevice.save({font:0,bold:false});window.AgzaReceipt.saveGap(0)});
     assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-font-2')||document.documentElement.classList.contains('ag-font-b')),false,'ورجع عادي');
+    // «لون سطر وسطر» و«بيع صامت» للجهاز
+    assert.deepEqual(await page.evaluate(()=>{const d=window.AgzaDevice;d.save({zebra:true,mute:true});const on=[document.documentElement.classList.contains('ag-zebra'),d.beep('bad')];d.save({zebra:false,mute:false});
+      return on.concat(document.documentElement.classList.contains('ag-zebra'))}),[true,false,false]);
     // «بالامكان فتح اكثر من نسخة» مقفولة: الشباك التاني بيقول إن أجزا مفتوح؛ «اشتغل هنا» بيوقف الأولاني، ومفاتيحه مابتشتغلش
     const pg2=await ctx.newPage();pg2.on('pageerror',e=>errs.push(e.message));await pg2.goto(base+'agza.html');
     await pg2.waitForSelector('#agOne');assert.match(await pg2.textContent('#agOne'),/أجزا مفتوح بالفعل في شباك تاني على الجهاز ده/);

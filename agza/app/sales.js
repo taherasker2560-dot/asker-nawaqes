@@ -435,9 +435,11 @@
     box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
+  const sound = (kind) => { if (window.AgzaDevice && window.AgzaDevice.beep) window.AgzaDevice.beep(kind); };
   function flash(t, bad) {
     const m = ui && isMine() && $q('.sa-msg');
     if (!m) return;
+    if (t && bad) sound('bad');
     m.textContent = t || '';
     m.className = 'sa-msg' + (bad ? ' ag-err' : t ? ' ag-ok' : '');
     clearTimeout(msgT);
@@ -554,7 +556,7 @@
     if (!ts.length) return Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
     return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
-      .then((rows) => M.soundItems(ui, q, COLS, rows));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
+      .then((rows) => M.soundItems(ui, q, COLS, rows, { mid }));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   // «By price» في بحث فارما فلاي: الأصناف اللي سعر بيعها كده بالظبط
   function fetchPrice(q) {
@@ -566,6 +568,7 @@
       '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#saQ', 'قول اسم الصنف') +
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
       '<button type="button" class="it-btn it-soft sa-byp" aria-pressed="false">بالسعر [F4]</button>' +
+      '<button type="button" class="it-btn it-soft sa-smart" aria-pressed="false">البحث الذكى [F2]</button>' +
       // شاشة «الأصناف» كلها (بحثها بالمورد والفئة والسعر [F2])، و«اختيار» فيها بيرجّع الصنف للسطر (فارما فلاي Items cmdSelect)
       '<button type="button" class="it-btn it-soft sa-itwin">شاشة الأصناف [F6]</button></div>' +
       '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>المورد</th><th>الموجود</th></tr></thead><tbody></tbody></table></div>' +
@@ -617,6 +620,12 @@
     };
     midB.onclick = toggle;
     bypB.onclick = togglePrice;
+    // «[F2] البحث الذكى»: اختيار الجهاز، بيفضل لحد ما يتقفل
+    const smartB = p.q('.sa-smart');
+    const paintSmart = () => { const on = M.smartOn(); smartB.setAttribute('aria-pressed', String(on)); smartB.classList.toggle('on', on); };
+    const toggleSmart = () => { M.setSmart(!M.smartOn()); paintSmart(); moved = false; run(); input.focus(); };
+    smartB.onclick = toggleSmart;
+    paintSmart();
     const toItems = () => {
       window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: byPrice ? '' : input.value.trim(), take: (r) => addCode(String(r.id)) };
       close(p);
@@ -627,6 +636,7 @@
     p.key = (c) => {
       const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
       if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
+      if (c === 'F2') { toggleSmart(); return true; }
       if (c === 'F3') { toggle(); return true; }
       if (c === 'F4') { togglePrice(); return true; }
       if (c === 'F6') { toItems(); return true; }
@@ -3367,6 +3377,7 @@
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
       (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : '');
     flash(savedMsg);
+    sound('ok');
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;
     if (rc.cust && r && (r.sub_no || r.sub_name)) rc.cust.sub = [r.sub_name, r.sub_no].filter(Boolean).join(' · ');   // الرقم لوحده: الاسم من «عملاء تابعون»
     // النقدي: اللي العميل إداه؛ التوصيل: اللي هيدفعه للمندوب (المتوقع)؛ الآجل وجزء من الثمن: اللي اتدفع دلوقتي

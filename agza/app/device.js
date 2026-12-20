@@ -75,6 +75,9 @@
       // «خط الجداول» (فارما فلاي GridFontSize / GridFontBold) للجهاز ده
       font: [1, 2].indexOf(Number(c.font)) >= 0 ? Number(c.font) : 0,
       bold: c.bold === true,
+      // «لون سطر وسطر» (فارما فلاي AlterRowsColorForTableData) و«بيع صامت» (SilentPos) للجهاز ده
+      zebra: c.zebra === true,
+      mute: c.mute === true,
       design: 'royal',
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
@@ -91,6 +94,7 @@
     r.classList.toggle('ag-font-1', Number(k.font) === 1);
     r.classList.toggle('ag-font-2', Number(k.font) === 2);
     r.classList.toggle('ag-font-b', k.bold === true);
+    r.classList.toggle('ag-zebra', k.zebra === true);
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
     const own = k.color === 'own', bright = own && isBright(main);
@@ -129,7 +133,7 @@
     const k = Object.assign(conf(), c || {});
     try {
       localStorage.setItem(KEY, JSON.stringify(Object.assign({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: 'royal', color: k.color, own: k.own, touch: k.touch }, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {})));
+        design: 'royal', color: k.color, own: k.own, touch: k.touch }, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {}, k.zebra === true ? { zebra: true } : {}, k.mute === true ? { mute: true } : {})));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();
@@ -238,6 +242,28 @@
   };
   document.addEventListener('visibilitychange', reOpacity);
   window.addEventListener('focus', reOpacity);
-  window.AgzaDevice = { KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
+  /* أصوات البيع: نغمة قصيرة واطية للرفض («مش موجود»، «مينفعش») ونغمة أعلى لما الفاتورة تتحفظ. من غير ملفات صوت */
+  let audio = null;
+  function beep(kind) {
+    if (conf().mute) return false;
+    try {
+      const A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return false;
+      audio = audio || new A();
+      if (audio.state === 'suspended') audio.resume();
+      const tones = kind === 'bad' ? [[220, 0], [180, 0.13]] : [[880, 0]];
+      tones.forEach(([hz, at]) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+        o.type = 'sine';
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.12, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        o.connect(g); g.connect(audio.destination);
+        o.start(t); o.stop(t + 0.12);
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  window.AgzaDevice = { beep, KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
 })();
   // الطبقه اللى تحته ماثرة»)، فغامقه برتقاني أغمق سنة من نفس اللون

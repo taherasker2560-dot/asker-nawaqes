@@ -373,3 +373,5 @@ html.ag-font-2 :is(.ag-win, .sa-g, .sa-pop) table tbody td { font-size: 19.5px !
 html.ag-font-1 .ag-win .sa:is(.sa-pos, .pu) .sa-grid tbody td { font-size: 23.5px !important; }
 html.ag-font-2 .ag-win .sa:is(.sa-pos, .pu) .sa-grid tbody td { font-size: 26px !important; }
 html.ag-font-b :is(.ag-win, .sa-g, .sa-pop) table tbody td { font-weight: 700 !important; }
+/* «لون سطر وسطر»: السطر المختار بيفضل بلون البرنامج */
+html.ag-zebra :is(.ag-win, .sa-g, .sa-pop) table tbody tr:nth-child(even):not(.on):not(.sel) > td { background-color: color-mix(in srgb, var(--accent) 7%, transparent); }

@@ -91,7 +91,8 @@ function fakeBooks(){
       h.open=false;return json(200,{id:h.id,kind:h.kind,name:h.name,bill:h.bill})}
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
-      let rows=db.items.filter(i=>i.active&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
+      const im=[...and.matchAll(/name_en\.imatch\."((?:[^"\\]|\\.)*)"/g)].map(x=>new RegExp(x[1].replace(/\\(.)/g,'$1'),'i'));   // «البحث الذكى»
+      let rows=db.items.filter(i=>i.active&&(im.length?im.every(re=>[i.name_en,i.name_ar||''].some(n=>re.test(n))):ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t)))));
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
       return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier||null,active:i.active,category:i.category||null})));
     }
@@ -185,7 +186,10 @@ function fakeBooks(){
     assert.ok(big.th>=60,'راس الجدول أعلى 1 سم: '+big.th);
 
     // كود مش موجود
+    // «أصوات البيع»: نغمة رفض للغلط ونغمة حفظ (فارما فلاي مش صامت إلا لو اتقفل)
+    await page.evaluate(()=>{window.__beeps=[];const d=window.AgzaDevice,o=d.beep;d.beep=k=>{window.__beeps.push(k);return o(k)}});
     await code('999');await msgHas(/مفيش صنف بالكود 999/);
+    assert.deepEqual(await page.evaluate(()=>window.__beeps),['bad']);
 
     // الكود + Enter: الصنف له صلاحيتين ← «اختار الصلاحية» (الأقرب الأول)، ↓ وEnter ياخد التانية
     await code('201');await pop('exp');
@@ -301,6 +305,14 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['201','202','203']);
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] thead th',t=>t.map(x=>x.textContent)),['الكود','اسم الصنف','سعر البيع','المورد','الموجود']);
     assert.equal(await page.textContent('.sa-pop[data-name="search"] tbody tr:first-child .sa-sup'),'مخزن تجربة');
+    // «البحث الذكى» [F2] زي فارما فلاي: «dymwsyr» مفيش اسم بالحروف دي، وبعد F2 بيلاقي DEMOSYRUP (كل حرف بشبيهه)
+    const SQ='.sa-pop[data-name="search"]',codes=()=>page.$$eval(SQ+' tbody tr td:first-child',t=>t.map(x=>x.textContent).join());
+    const rowsAre=want=>page.waitForFunction(([q,w])=>[...document.querySelectorAll(q+' tbody tr td:first-child')].map(x=>x.textContent).join()===w,[SQ,want]);
+    await page.fill(SQ+' #saQ','dymwsyr');await rowsAre('');
+    await page.keyboard.press('F2');await rowsAre('203');
+    assert.equal(await page.getAttribute(SQ+' .sa-smart','aria-pressed'),'true');
+    await page.keyboard.press('F2');await rowsAre('');assert.equal(await codes(),'');
+    await page.fill(SQ+' #saQ','demo');await rowsAre('201,202,203');
     // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («نعم» عليها المؤشر من 2026-12-14)، و«نعم» ← السعر («سعر متغيّر»)
     // سطر الحالة بالصنف المختار، و«اختيار» ينزّله زي Enter (فارما فلاي «نتيجة البحث عن صنف»)
     assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOFLU 20 TAB · سعر البيع 30\.00/);
@@ -435,7 +447,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('[data-rest]'),'11.00');
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-cash-1366.png')});
     await page.keyboard.press('Enter');await noPop();
-    await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
+    await msgHas(/اتحفظت: فاتورة رقم S-1/);assert.equal(await page.evaluate(()=>window.__beeps.includes('ok')),true,'نغمة الحفظ');assert.match(await page.textContent('.sa-msg'),/الباقي للعميل 11\.00/);
     for(let i=0;i<50&&!drawerOpens.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(drawerOpens,[{port:'printer',printer:'POS-80'}],'الدرج اتفتح بعد البيعة النقدية');
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyO');await noPop();await msgHas(/^اتفتح درج النقدية$/);
