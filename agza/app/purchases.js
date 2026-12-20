@@ -1008,7 +1008,7 @@
     if (!ts.length) return Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
     return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
-      .then((rows) => M.soundItems(ui, q, COLS, rows));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
+      .then((rows) => M.soundItems(ui, q, COLS, rows, { mid }));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   async function locFind(q, mid) {
     const d = draft(), ts = words(q).slice(0, 6);

@@ -44,10 +44,37 @@
     }
     return catJob;
   }
+  /* «البحث الذكى» [F2] زي فارما فلاي: كل حرف بيتقارن بالحروف اللي شبهه عربي وإنجليزي (b = p = ب، وc = k = q = ك = ق)، فالاسم
+     الإنجليزي بيتلاقى لو اتكتب بالعربي أو بحرف شبهه. اختيار للجهاز، وبيشتغل في كل شبابيك البحث عن صنف */
+  const SMART = ['- ', 'dدض', 'lل', 'gjغج', 'hهح', 'zxزذظ', 'rر', 'sسثص', 'bpب', 'mم', 'nن', 'aاأآ', 'eiyيىأ', 'ckqكق', 'tتط', 'ouwو', 'fvف'];
+  const SMART_KEY = 'agza.device.smart';
+  const smartOn = () => { try { return localStorage.getItem(SMART_KEY) === '1'; } catch (e) { return false; } };
+  function setSmart(on) { try { if (on) localStorage.setItem(SMART_KEY, '1'); else localStorage.removeItem(SMART_KEY); } catch (e) { /* من غير تخزين: للمرة دي بس */ } }
+  const smartRx = (w) => Array.from(String(w).toLowerCase()).map((c) => {
+    const g = SMART.find((x) => x.indexOf(c) >= 0);
+    return g ? '[' + g + ']' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('');
+  // شرط PostgREST: الكلمة الأولى من أول الاسم (إلا «وسط الاسم»)، والباقي في أي حتة، زي البحث العادي
+  function smartAnd(q, mid) {
+    const ws = String(q).trim().split(/\s+/).filter(Boolean).slice(0, 6);
+    const quote = (v) => '"' + v.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    return '(' + ws.map((w, i) => { const v = quote((mid || i ? '' : '^') + smartRx(w)); return 'or(name_en.imatch.' + v + ',name_ar.imatch.' + v + ')'; }).join(',') + ')';
+  }
+  // اللي لقاه البحث الذكى بيتزاد بعد نتيجة البحث العادي، ومايتاخدش لوحده من غير ما يشوفه (bySound)
+  async function smartItems(ui, q, select, have, o) {
+    if (!smartOn() || /^[\d\s.]*$/.test(String(q))) return have;
+    let found = [];
+    try { found = (await ui.call('/v_item_list?select=' + select + (o.all ? '' : '&active=eq.true') + '&and=' + encodeURIComponent(smartAnd(q, o.mid)) + '&order=name_en.asc&limit=' + (o.limit || 101))) || []; } catch (e) { return have; }
+    const had = new Set(have.map((r) => r.id)), add = found.filter((r) => !had.has(r.id));
+    if (!add.length) return have;
+    const out = have.concat(add);
+    out.bySound = true;
+    return out;
+  }
   /* نتيجة البحث العادي (صفوف /v_item_list) + الأصناف اللي نطقها زي الكلام العربي. الترتيب: المؤكد اللي ليه رصيد، بعده المؤكد من غير
      رصيد، بعدهم الأبعد، والملغي في الآخر. bySound على النتيجة = فيها حاجة جت بالنطق (فمايتاخدش لوحده من غير ما يشوفه) */
   async function soundItems(ui, q, select, have, opts) {
-    const rows = have || [], o = opts || {};
+    const o = opts || {}, rows = await smartItems(ui, q, select, have || [], o);
     if (!F() || !ARABIC.test(q) || F().words(q).join('').length < 2) return rows;
     const max = o.limit || 60;
     let tight = [], loose = [];
@@ -70,7 +97,7 @@
     const all = rows.map((r, i) => place(r, i, true)).concat(more.map((r) => place(r, rows.length + (order.get(r.id) || 0), sure.has(r.id))));
     all.sort((a, b) => a.g - b.g || a.i - b.i);
     const out = all.map((x) => x.r);
-    out.bySound = more.length > 0;
+    out.bySound = more.length > 0 || !!rows.bySound;
     return out;
   }
   // العملاء والموردين: لما البحث العادي مايلاقيش (همزة أو تاء مربوطة اتقالت غير ما اتكتبت، أو اسم إنجليزي)
@@ -224,5 +251,5 @@
     new MutationObserver(() => { if (due) return; due = true; requestAnimationFrame(() => { due = false; fill(); }); }).observe(host, { childList: true, subtree: true });
   }
 
-  window.AgzaMedia = { mic, dictate, say, hush, soundItems, soundNames, pic, view, picsChanged };
+  window.AgzaMedia = { mic, dictate, say, hush, smartOn, setSmart, smartAnd, soundItems, soundNames, pic, view, picsChanged };
 })();

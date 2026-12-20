@@ -109,7 +109,7 @@
       var bar = num.length >= 6 ? byBarcode(num) : Promise.resolve([]);
       return Promise.all([code, bar, byName]).then(merge);
     }
-    return byName.then(function (rows) { return M.soundItems(ui, q, COLS, rows, { all: st.old, limit: 100 }); });   // العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
+    return byName.then(function (rows) { return M.soundItems(ui, q, COLS, rows, { all: st.old, limit: 100, mid: true }); });   // العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function search(q) {
     if (q == null && !$q('itQ')) return Promise.resolve();   // الشاشة اتقفلت قبل ما البحث يبدأ (كتب وقفل على طول)
@@ -415,7 +415,8 @@
         '<label class="it-f">السعر الى<input class="it-num" data-v="p2" inputmode="decimal" dir="ltr" autocomplete="off"></label>' +
         '<label class="it-f">باركود<input data-v="bar" dir="ltr" autocomplete="off"></label></div>' +
       '<div class="it-row it-advchk"><label class="it-chk"><input type="checkbox" data-v="old"' + (st.old ? ' checked' : '') + '> بحث فى الأصناف الأرشيفية</label>' +
-        '<label class="it-chk"><input type="checkbox" data-v="mid" checked> البحث فى وسط الاسم <kbd>[F3]</kbd></label></div>' +
+        '<label class="it-chk"><input type="checkbox" data-v="mid" checked> البحث فى وسط الاسم <kbd>[F3]</kbd></label>' +
+        '<label class="it-chk"><input type="checkbox" data-v="smart"' + (window.AgzaMedia.smartOn() ? ' checked' : '') + '> البحث الذكى <kbd>[F2]</kbd></label></div>' +
       '<p class="it-msg it-advmsg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-v="find">بحث <kbd>[Enter]</kbd></button><span class="it-sp"></span>' +
         '<button type="button" class="it-btn it-soft" data-v="exit">خروج</button></div></div>';
@@ -456,7 +457,8 @@
     if (p1 != null && !(p1 >= 0)) { amsg('السعر رقم'); v('p1').focus(); return; }
     if (p2 != null && !(p2 >= 0)) { amsg('السعر رقم'); v('p2').focus(); return; }
     if (p1 != null && p2 != null && p1 > p2) { amsg('«السعر من» أكبر من «السعر الى»'); v('p1').focus(); return; }
-    var ts = terms(name);
+    var ts = terms(name), smart = v('smart').checked;
+    window.AgzaMedia.setSmart(smart);
     if (!ts.length && !a.sup && !a.cat && p1 == null && p2 == null && !bar) { amsg('اكتب جزء من الاسم، أو اختار مورد أو فئة، أو اكتب سعر أو باركود'); v('name').focus(); return; }
     var f = [];
     if (!old) f.push('active=eq.true');
@@ -465,7 +467,8 @@
     if (p1 != null) f.push('public_price=gte.' + p1);
     if (p2 != null) f.push('public_price=lte.' + p2);
     // من غير «وسط الاسم»: الكلمة الأولى في أول الاسم (Name like 'x%')، والباقي في أي حتة
-    if (ts.length) f.push('and=' + encodeURIComponent('(' + ts.map(function (x, i) { var s = mid || i ? '*' : ''; return 'or(name_en.ilike.' + s + x + '*,name_ar.ilike.' + s + x + '*)'; }).join(',') + ')'));
+    if (ts.length && smart) f.push('and=' + encodeURIComponent(window.AgzaMedia.smartAnd(name, mid)));
+    else if (ts.length) f.push('and=' + encodeURIComponent('(' + ts.map(function (x, i) { var s = mid || i ? '*' : ''; return 'or(name_en.ilike.' + s + x + '*,name_ar.ilike.' + s + x + '*)'; }).join(',') + ')'));
     var only = bar ? ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(bar) + '&select=item_id').then(function (r) { return (r || []).map(function (x) { return Number(x.item_id); }); }) : Promise.resolve(null);
     a.busy = true; amsg('');
     var token = ++st.seq;
@@ -1827,6 +1830,7 @@
       var as = st.adv.wrap.querySelector('.it-sub');
       if (k === 'Escape') { if (as) { as.parentNode.removeChild(as); st.adv.wrap.querySelector('[data-v="name"]').focus(); } else advClose(); stop(); }
       else if (k === 'F3' && !as) { var mb = st.adv.wrap.querySelector('[data-v="mid"]'); mb.checked = !mb.checked; stop(); }
+      else if (k === 'F2' && !as) { var sb = st.adv.wrap.querySelector('[data-v="smart"]'); sb.checked = !sb.checked; window.AgzaMedia.setSmart(sb.checked); stop(); }
       return;
     }
     if (k === 'F2') { advOpen(); stop(); }
