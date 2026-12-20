@@ -2484,6 +2484,8 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 @media screen and (min-width: 900px) and (min-height: 560px) { .cs-inv { height: max(170px, calc(100vh - 590px)); } }@media screen and (min-width: 900px) and (min-height: 560px) {
   /* صف الزراير اللي في آخر الشاشة (طباعة، اكسل، خروج…): لو الشاشة أطول من الشباك بيفضل ظاهر تحت وهي بتتسحب */
   #windows > .ag-win > .ag-win-body .it-bottom { position: sticky; bottom: -20px; z-index: 3; margin-bottom: -20px; padding-block: 8px 20px; background: var(--win-bg); }
+  /* لو تحت الصف رسالة («مفيش درج للكاش…») الصف ما يطلعش فوقيها */
+  #windows > .ag-win > .ag-win-body .it-bottom:has(~ :is(.it-msg, .ag-err):not(:empty):not(.hidden)) { margin-bottom: 0; padding-bottom: 8px; }
 }/* «متابعة المبيعات» على 1366: عناوين الأعمدة بتلف على سطرين، فالجدول كله بيبان من غير سحب جانبي («النسبة الكلية» كانت مقصوصة) */
 @media screen and (min-width: 900px) and (max-width: 1600px) {
   .sf-grid th { white-space: normal; line-height: 1.2; padding-inline: 4px; vertical-align: middle; }

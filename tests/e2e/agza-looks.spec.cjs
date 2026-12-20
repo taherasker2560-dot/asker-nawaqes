@@ -65,11 +65,12 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     assert.ok(win.b<=768&&keys.b<=768,'الفاتورة على قد الشاشة '+JSON.stringify({win,keys}));
     assert.ok(grid.h>=330,'مساحة الأصناف '+grid.h);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'مفيش سحب بالعرض');
-    // «تبسطه … وتحنتفه» (2026-12-16): الشباك بخط رفيع من غير برواز دهب، راس الجدول سادة، الزراير من غير لمعة، و«انهاء» بس بلون البرنامج
-    const look=await page.evaluate(()=>{const cs=s=>getComputedStyle(document.querySelector(s));const w=cs('.ag-win[data-kind="sales"]');
-      return {border:w.borderTopWidth,winImg:w.backgroundImage,th:cs('.sa-grid thead th').backgroundImage,btn:cs('.sa-btns .it-btn:not([data-end])').backgroundImage,
-        end:cs('.sa-btns [data-end]').backgroundColor,total:cs('.sa-sum .sa-total').borderTopWidth}});
-    assert.deepEqual(look,{border:'1px',winImg:'none',th:'none',btn:'none',end:'rgb(33, 123, 171)',total:'1px'},'الشكل المبسّط '+JSON.stringify(look));
+    // 2026-12-20 «احدد الشاشات … الهيد زى فارما … ترخيمة»: برواز نحاسي، عنوان شريطة، رخام، وزرار قفل أحمر. راس الجدول والزراير سادة و«انهاء» بس بلون البرنامج
+    const look=await page.evaluate(async()=>{const cs=s=>getComputedStyle(document.querySelector(s));const w=cs('.ag-win[data-kind="sales"]');
+      return {border:w.borderTopWidth,frame:w.borderTopColor,marble:w.backgroundImage.includes('marble.webp'),file:(await fetch('agza/img/marble.webp')).ok,
+        head:cs('.ag-win[data-kind="sales"] > .ag-win-bar b').clipPath.startsWith('polygon'),close:cs('.ag-win[data-kind="sales"] > .ag-win-bar .ag-close').backgroundImage.startsWith('linear-gradient'),
+        th:cs('.sa-grid thead th').backgroundImage,btn:cs('.sa-btns .it-btn:not([data-end])').backgroundImage,end:cs('.sa-btns [data-end]').backgroundColor}});
+    assert.deepEqual(look,{border:'2px',frame:'rgb(185, 130, 95)',marble:true,file:true,head:true,close:true,th:'none',btn:'none',end:'rgb(33, 123, 171)'},'شكل الشباك '+JSON.stringify(look));
     // الإجمالي: أحمر غامق، وأصغر شوية من أكبر مقاس يدخل (كان حوالي 89 على 1366)
     const tot=await page.$eval('.sa-sum .sa-total strong',e=>{const s=getComputedStyle(e);return {color:s.color,fs:parseFloat(s.fontSize)}});
     assert.equal(tot.color,'rgb(142, 27, 27)','الإجمالي أحمر غامق');
@@ -114,6 +115,6 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     assert.equal(await p2.$eval('.sa-grid thead th',e=>getComputedStyle(e).backgroundColor),'rgb(0, 121, 107)');
     await c.close();
     assert.deepEqual(errs,[]);
-    console.log('PASS: agza.html one design «ملكي» simplified (any saved design opens on it) + colours: flat header/heads, thin frame, dark red smaller total, PharmaFly columns, invoice fits 1366x768, 412, side panel at 1536');
+    console.log('PASS: agza.html one design «ملكي» simplified (any saved design opens on it) + colours: flat header/heads, copper frame + ribbon title + marble, dark red smaller total, PharmaFly columns, invoice fits 1366x768, 412, side panel at 1536');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
