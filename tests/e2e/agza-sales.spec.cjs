@@ -81,6 +81,9 @@ function fakeBooks(){
     // «حقيبة اللواصق» (ph.labels_bag_add / labels_data)
     if(p==='/rpc/labels_bag_add'){(db.bagAdds=db.bagAdds||[]).push(body.p);(db.bag=db.bag||[]).push(...body.p.lines.map((l,i)=>({id:i+1,item_id:l.item_id,name:item(l.item_id).name_en,expiry:l.expiry,packs:l.packs,price:item(l.item_id).price,vendor:'DEMO',src:body.p.src})));return json(200,{added:body.p.lines.length,in_bag:db.bag.length})}
     if(p==='/rpc/labels_data')return json(200,{pharmacy:'صيدلية تجربة',designs:[],bag:db.bag||[]});
+    // حدود الصنف (ph.sale_limits) وأدنى ربح (ph.discount_ok): الشراب 203 ليه كوتة يوم 1 (اتباع منها 1) وأقل مبيعات 2
+    if(p==='/rpc/sale_limits')return json(200,body.p_item===203?{daily_quota:1,monthly_quota:0,min_sale:2,sold_day:1,sold_month:5}:null);
+    if(p==='/rpc/discount_ok'){(db.discAsk=db.discAsk||[]).push(body);return json(200,!db.noProfit)}
     if(p==='/rpc/bill_costs'){db.costAsk=body.p;if(auth==='Bearer tok-2')return json(200,null);
       return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8,method:'pct',value:40,parts:10}:{item_id:id,law:null,avg:null,method:null}))}
     // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
@@ -952,6 +955,15 @@ function fakeBooks(){
     await pg3.keyboard.press('Shift+F2');await pg3.waitForSelector('.sa-pop[data-name="ldisc"]');
     await pg3.keyboard.type('20');await pg3.keyboard.press('Enter');
     await err3('ldisc',/نسبة الخصم اعلى من الخصم المسموح \(10%\)/);
+    // «أدنى ربح»: الخصم جوه المسموح بس مايسيبش الربح المتسجل
+    db.noProfit=true;
+    await pg3.fill('.sa-pop[data-name="ldisc"] [data-pc]','8');await pg3.keyboard.press('Enter');
+    await err3('ldisc',/نسبة الخصم تعدت النسبة المتاحة/);
+    assert.deepEqual(db.discAsk.pop(),{p_item:203,p_pct:8,p_price:11});
+    db.noProfit=false;
+    // «كوتة المبيعات» و«اقل مبيعات من الصنف»: تنبيه تحت السطر من غير منع
+    await pg3.waitForFunction(()=>{const t=document.querySelector('.sa-info').textContent;return /بيعدّي كوتة اليوم \(1 علبة\): اتباع منها 1/.test(t)&&/أقل مبيعات من الصنف ده 2 علبة/.test(t)});
+    if(shots){fs.mkdirSync(shots,{recursive:true});await pg3.screenshot({path:path.join(shots,'agza-sales-quota-1366.png')})}
     await pg3.fill('.sa-pop[data-name="ldisc"] [data-pc]','10');await pg3.keyboard.press('Enter');
     await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'));
     {const n=db.sales.length;

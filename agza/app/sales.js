@@ -409,9 +409,31 @@
     const on = $q('.sa-rows tr.on');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
+  // «كوتة المبيعات» و«اقل مبيعات من الصنف» (كارت الصنف): تنبيه بس تحت السطر المختار، مابيمنعش البيع
+  const limits = new Map();   // رقم الصنف → حدوده واللي اتباع منه (null = من غير حدود)
+  let infoAt = null;
+  function limitWarns(l, b) {
+    if (l.noStock) return [];
+    const id = Number(l.id);
+    if (!limits.has(id)) {
+      limits.set(id, null);
+      ui.call('/rpc/sale_limits', { method: 'POST', body: { p_item: id } })
+        .then((r) => { if (r) { limits.set(id, r); if (infoAt && isMine() && $q('.sa-info')) drawInfo(infoAt[0], infoAt[1]); } })
+        .catch(() => { limits.delete(id); });
+    }
+    const m = limits.get(id);
+    if (!m) return [];
+    const q = Math.round((need(l) + usedAny(l, b)) / l.parts * 100) / 100, out = [];
+    const quota = (max, sold, when) => { if (Number(max) > 0 && Number(sold) + q > Number(max) + 0.001) out.push('<span class="ag-err sa-quota">بيعدّي كوتة ' + when + ' (' + esc(Number(max)) + ' علبة): اتباع منها ' + esc(Number(sold)) + '</span>'); };
+    quota(m.daily_quota, m.sold_day, 'اليوم');
+    quota(m.monthly_quota, m.sold_month, 'الشهر');
+    if (Number(m.min_sale) > 0 && q < Number(m.min_sale) - 0.001) out.push('<span class="sa-note sa-quota">أقل مبيعات من الصنف ده ' + esc(Number(m.min_sale)) + ' علبة</span>');
+    return out;
+  }
   // المربع المنقّط: اسم السطر المختار، الموجود، له تاريخ، الأجزاء (زي «الكمية / له تاريخ / الأجزاء» في فارما فلاي)
   function drawInfo(b, ci) {
     const box = $q('.sa-info'), l = b.lines[ci];
+    infoAt = [b, ci];
     if (!l) { box.innerHTML = ''; return; }
     // زي مربع فارما فلاي: «سعر البيع»، «الكمية الموجودة»، «له تاريخ صلاحية»، «الاجزاء»، «Primary Vendor»
     const facts = ['<span>سعر البيع <b dir="ltr">' + n2(cents(l.price)) + '</b></span>'];
@@ -432,6 +454,7 @@
     if (handOf(l)) warn.push('<span class="sa-offer sa-handnote">خصم على الصنف <b dir="ltr">' + esc(handOf(l)) + '%</b> = <b dir="ltr">' + n2(baseCents(l) - lineCents(l)) + '</b>' +
       (offOf(l) ? ' (بدل عرض «' + esc(l.offName) + '»)' : '') + '</span>');
     else if (offOf(l)) warn.push('<span class="sa-offer">عرض «' + esc(l.offName) + '»: خصم <b dir="ltr">' + esc(offOf(l)) + '%</b>' + (l.offTo ? ' لحد <b dir="ltr">' + esc(l.offTo) + '</b>' : '') + '</span>');
+    if (kind === 'sale') warn.push(...limitWarns(l, b));
     box.innerHTML = M.pic(l.noStock ? 0 : l.id, 'big') + '<div class="sa-nm"><span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') + '</div>' +
       '<div class="sa-facts">' + facts.join('') + warn.join('') + '</div>';
   }
@@ -1454,7 +1477,13 @@
       const max = rinfo ? Number(rinfo.max_discount) : 0, s = ui && ui.session;
       if (max > 0 && o > max && !(s && s.role === 'owner')) { p.err('نسبة الخصم اعلى من الخصم المسموح (' + max + '%): يجب تقليل نسبة الخصم'); return; }
       if (o === had) { close(p); return; }
-      set(o);
+      if (o < had || l.noStock || (s && s.role === 'owner')) { set(o); return; }
+      // «نسبة الخصم تعدت النسبة المتاحة»: الخصم ده مايسيبش «أدنى ربح» المتسجل في «اعدادات فلاى»
+      if (p.asking) return;
+      p.asking = true;
+      ui.call('/rpc/discount_ok', { method: 'POST', body: { p_item: Number(l.id), p_pct: o, p_price: Number(l.price) } })
+        .then((ok) => { p.asking = false; if (!out.isConnected) return; if (ok === false) p.err('نسبة الخصم تعدت النسبة المتاحة: يجب تقليل نسبة الخصم'); else set(o); })
+        .catch((e) => { p.asking = false; if (out.isConnected) p.err(e.message); });
     };
     p.q('[data-ok]').onclick = ok;
     if (had) p.q('[data-off]').onclick = () => set(0);
@@ -3376,6 +3405,7 @@
       (opt.how === 'cashier' ? ' · مستنية الكاشير: البون اتطبع' : '') + (opt.how === 'partial' ? ' · اتدفع ' + n2(opt.paid || 0) + ' · الباقي ' + n2(cents(r && r.unpaid)) + ' على «' + opt.name + '»: من «خيارات ← المبيعات المحفوظة»' : '') +
       (opt.how === 'delivery' && k === 'sale' ? ' · مع المندوب ' + opt.hd.boy + (cents(r && r.change_out) > 0 ? ' · فكة من الدرج ' + n2(cents(r.change_out)) : '') + ' · بتتقفل من «مبيعات توصيل لم تسلم»' : '') +
       (opt.how === 'delivery' && k === 'return' ? ' · ' + opt.hd.name + ' · المندوب ' + opt.hd.boy : '') + (r && r.employee ? ' · باسم ' + r.employee : '');
+    limits.clear();
     flash(savedMsg);
     sound('ok');
     rc.no = (r && r.no) || ''; rc.at = new Date().toISOString(); rc.total = total;

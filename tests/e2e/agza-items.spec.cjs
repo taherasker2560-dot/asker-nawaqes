@@ -394,6 +394,13 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     assert.deepEqual(db.bars.filter(b=>b.item_id===101).map(b=>b.barcode),['6220000000006'],'الباركود القديم اتمسح والجديد اتضاف');
     assert.deepEqual(db.writes.find(w=>w.op==='PATCH items'&&'min_stock' in w.body).body,{reorder_general:true,reorder_visible:false,bag_id:10002,min_stock:3,reorder_note:'طلب تجربة'},'النواقص اتحفظت');
+    // «كوتة المبيعات» و«اقل مبيعات» في تاب «خيارات»
+    await page.click('.it-card [data-tab="2"]');
+    await page.fill('[data-f="daily_quota"]','5');await page.fill('[data-f="min_sale"]','١');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-quota-1366.png')});
+    await page.keyboard.press('F10');
+    for(let i=0;i<50&&!db.writes.some(w=>w.op==='PATCH items'&&'daily_quota' in w.body);i++)await page.waitForTimeout(100);
+    assert.deepEqual(db.writes.find(w=>w.op==='PATCH items'&&'daily_quota' in w.body).body,{daily_quota:5,min_sale:1},'الكوتة وأقل مبيعات اتحفظوا');
     assert.ok(db.writes.some(w=>w.op==='DELETE barcodes')&&db.writes.some(w=>w.op==='POST barcodes'));
 
     // التاب التالت: الخيارات، وحركة الصنف بالعلب

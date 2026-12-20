@@ -821,6 +821,8 @@
             box('أقصى نسبة خصم على المبيعات الآجلة %', 'credit_max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="زي المبيعات"') +
             box('أقصى نسبة خصم على مبيعات التوصيل %', 'hd_max_discount', 'type="text" inputmode="decimal" dir="ltr" placeholder="زي المبيعات"') + '</div>' +
           '<p class="ag-muted">فاضي = مفيش حد. البياع مايقدرش يعمل خصم على الفاتورة أكبر من النسبة دي. الآجل والتوصيل لو فاضيين: نفس حد المبيعات. خصم كارت العميل مش داخل في الحد.</p>' +
+          '<div class="fl-row"><label class="sa-f"><span>أدنى ربح % في خصم الصنف</span><input data-minprofit type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد" value="' + val(my.minProfit || '') + '"' + off() + '></label></div>' +
+          '<p class="ag-muted">خصم الصنف اللي ينزّل ربحه عن النسبة دي (على تكلفة آخر شرا) بيترفض. فاضي = مفيش حد، والمالك مستثنى.</p>' +
           '<div class="fl-row"><label class="sa-f"><span>تقريب اجمالى الفاتورة</span><select data-f="total_round"' + off() + '>' +
             [[0, 'من غير تقريب'], [0.05, 'لأقرب 5 قروش'], [0.1, 'لأقرب 10 قروش'], [0.25, 'لأقرب ربع جنيه'], [0.5, 'لأقرب نص جنيه'], [1, 'لأقرب جنيه']]
               .map((o) => '<option value="' + o[0] + '"' + (Number(s.total_round) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
@@ -944,6 +946,8 @@
       if (!/^\d+(\.\d{1,2})?$/.test(p.drawer_keep) || Number(p.drawer_keep) >= 1000000) {
         show('run', false); say('«المبلغ الذى سيبقى بالخزينة» رقم من صفر لأقل من مليون', 'ag-err'); $q('[data-f="drawer_keep"]').focus(); return;
       }
+      const mpEl = $q('[data-minprofit]'), minProfit = mpEl ? ascii(mpEl.value || '').replace(/[%٪\s]/g, '') : null;
+      if (minProfit && !(/^\d+(\.\d+)?$/.test(minProfit) && Number(minProfit) <= 1000)) { show('run', false); say('«أدنى ربح» رقم من صفر لـ 1000', 'ag-err'); mpEl.focus(); return; }
       p.password_min = ascii(p.password_min || '').replace(/\s/g, '') || '8';
       if (!/^\d{1,2}$/.test(p.password_min) || Number(p.password_min) < 4 || Number(p.password_min) > 32) {
         show('run', false); say('«أقل عدد حروف لكلمة السر» رقم من 4 لـ 32', 'ag-err'); $q('[data-f="password_min"]').focus(); return;
@@ -953,7 +957,8 @@
       if (!p.backup_dirs.length) { show('backup', false); say('اكتب مكان واحد على الأقل للنسخ الاحتياطية', 'ag-err'); $q('[data-dir="0"]').focus(); return; }
       my.busy = true;
       say('بيتحفظ…');
-      rpc('save_settings', { p: p }).then((s) => (my.logo === undefined ? s : rpc('save_logo', { p_logo: my.logo }).then(() => s))).then((s) => {
+      const saveMin = (s) => (minProfit === null || minProfit === (my.minProfit || '') ? s : rpc('save_min_profit', { p_pct: minProfit === '' ? null : Number(minProfit) }).then(() => { my.minProfit = minProfit; return s; }));
+      rpc('save_settings', { p: p }).then((s) => (my.logo === undefined ? s : rpc('save_logo', { p_logo: my.logo }).then(() => s))).then(saveMin).then((s) => {
         my.busy = false;
         window.AgzaShop = s;   // الإعدادات الجديدة تمشي على طول من غير دخول تاني
         if (st !== my || !mine()) return;
@@ -1035,7 +1040,11 @@
       if (e.key === 'Enter' && e.target.tagName === 'INPUT') { save(); return true; }
       return false;
     };
-    load(my, 'settings_get', {}, (s) => { my.s = s || {}; draw(); show('main', true); });
+    load(my, 'settings_get', {}, (s) => {
+      my.s = s || {}; draw(); show('main', true);
+      // «أدنى ربح» ليه نداء لوحده (مش من ضمن settings_get)
+      if (my.s.can_edit) rpc('min_profit').then((v) => { if (st !== my || !mine()) return; my.minProfit = v == null ? '' : String(Number(v)); const el = $q('[data-minprofit]'); if (el && !el.value) el.value = my.minProfit; }).catch(() => {});
+    });
   }
 
   // ------------------------------------------------------------------ عمل نسخة احتياطية (Shift+F9)

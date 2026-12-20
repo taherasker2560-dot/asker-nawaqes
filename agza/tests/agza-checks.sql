@@ -1666,6 +1666,28 @@ select tst.eq(ph.item_costs(500), jsonb_build_object('last_cost', round(ph.law_u
                join ph.purchase_invoices v on v.id = l.invoice_id and v.status = 'posted' where l.item_id = 500)),
   'كارت الصنف: «اخر سعر التكلفة» للعلبة بقانون التكلفة و«متوسط سعر التكلفة» من سطور الشرا');
 select tst.eq((ph.item_costs(500) ->> 'last_cost') is not null, true, 'وفيه آخر شرا');
+-- «كوتة المبيعات» و«أدنى ربح» (202612200100)
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+update ph.items set daily_quota = 2, monthly_quota = 50, min_sale = 1 where id = 500;
+select tst.eq((ph.sale_limits(500) ->> 'daily_quota')::numeric, 2::numeric, 'حدود الصنف');
+select tst.eq((ph.sale_limits(500) ->> 'sold_month')::numeric,
+  coalesce((select round(sum(l.qty_units) / 3, 2) from ph.sale_lines l join ph.sales s on s.id = l.sale_id
+            where l.item_id = 500 and s.status = 'posted' and s.business_day between date_trunc('month', ph.business_day())::date and ph.business_day()), 0),
+  'واللي اتباع منه الشهر ده بالعلب');
+select tst.eq(ph.sale_limits(600), null::jsonb, 'من غير حدود');
+select tst.eq(ph.discount_ok(500, 99), true, 'من غير حد أدنى: أي خصم');
+select tst.eq(ph.save_min_profit(20), 20::numeric, 'المالك يحط أدنى ربح');
+select set_config('tst.floor', round(ph.law_unit_cost(500, ph.business_day()) * 3 * 1.2, 4)::text, false);
+select tst.eq(ph.discount_ok(500, 0, current_setting('tst.floor')::numeric), true, 'عند الحد بالظبط');
+select tst.eq(ph.discount_ok(500, 1, current_setting('tst.floor')::numeric), false, 'تحت الحد: مرفوض');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.discount_ok(500, 1, current_setting('tst.floor')::numeric), false, 'والكاشير بياخد نعم أو لا');
+select tst.eq(ph.min_profit(), null::numeric, 'من غير ما يشوف النسبة');
+select tst.fails($$select ph.save_min_profit(5)$$, 'مش مسموح', 'ولا يغيرها');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_min_profit(0);
+select tst.eq(ph.min_profit(), null::numeric, 'صفر = مفيش حد');
+update ph.items set daily_quota = 0, monthly_quota = 0, min_sale = 0 where id = 500;
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq(jsonb_typeof(ph.item_moves(500)), 'array', 'الكاشير بيشوف كارت الصنف');
 select tst.eq(ph.item_purchases(500), null::jsonb, 'بس مابيشوفش التكاليف');
@@ -5397,6 +5419,8 @@ select tst.eq((select string_agg(concat_ws(':', x ->> 'code', x ->> 'lines', x -
 select tst.eq(jsonb_array_length(ph.wholesale_list('{"q": "7"}'))::text, '1', 'وبالكود');
 select tst.eq((select ok::text from ph.health_check() where check_name = 'حساب فواتير البيع مظبوط'), 'true', 'فحص الحساب سليم (الدمغة + الاضافة + الضريبة في fee)');
 select tst.eq(ph.set_wholesale_tax(10)::text, '10.00', 'المالك غيّر نسبة الضريبة');
+select tst.eq((ph.sales_follow('{"kind":"wholesale","from":"2000-01-01","to":"2999-01-01"}') ->> 'sales_n')::int, jsonb_array_length(ph.wholesale_list('{}')),
+              'متابعة المبيعات «مبيعات الجملة»: فواتير الجملة بس');
 reset role;
 select tst.eq((select concat_ws(' / ', (select keys::text from ph.menu_rpcs where path = 'rpc/post_sale'), (select keys::text from ph.menu_rpcs where path = 'rpc/wholesale_get'),
                                        has_function_privilege('authenticated', 'ph.import_item_wholesale()', 'execute'),
