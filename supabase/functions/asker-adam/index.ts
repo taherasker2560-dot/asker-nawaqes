@@ -182,11 +182,11 @@ const money = (x: number) => Math.round(x).toLocaleString('en-US').replace(/,/g,
 
 // ---------- the bot's data (service role, read only) ----------
 type Ctx = { base: string; key: string; fetch: typeof fetch };
-async function rest(c: Ctx, path: string, count = false): Promise<{ rows: Json[]; total: number }> {
+async function rest(c: Ctx, path: string, count = false): Promise<{ rows: Json[]; total: number; err?: boolean }> {
   const r = await c.fetch(c.base + '/rest/v1/' + path, {
     headers: { ...serviceHeaders(c.key), ...(count ? { Prefer: 'count=exact' } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null);
-  if (!r || !r.ok) return { rows: [], total: 0 };
+  if (!r || !r.ok) return { rows: [], total: 0, err: true };   // a failed read (timeout...) is not an empty table: callers that count say so
   const rows = await r.json().catch(() => []) as Json[];
   const cr = r.headers.get('content-range') || '';
   const total = count ? Number(/\/(\d+)$/.exec(cr)?.[1] || rows.length) : rows.length;
@@ -289,6 +289,11 @@ export function nameScore(heard: string[], toks: string[]): number {
 }
 async function pages(c: Ctx, path: string, n: number): Promise<Json[]> {
   const all = await Promise.all(Array.from({ length: n }, (_, i) => rest(c, path + '&offset=' + i * 1000 + '&limit=1000')));
+  return all.flatMap((r) => r.rows);
+}
+/** The pages from page [from] on (page 0 came with the count). */
+async function pagesFrom(c: Ctx, path: string, from: number, n: number): Promise<Json[]> {
+  const all = await Promise.all(Array.from({ length: Math.max(0, n - from) }, (_, i) => rest(c, path + '&offset=' + (from + i) * 1000 + '&limit=1000')));
   return all.flatMap((r) => r.rows);
 }
 async function catalog(c: Ctx, now: number): Promise<Cat[]> {
@@ -771,11 +776,13 @@ async function salesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
 type Sums = Map<number, { packs: number; value: number }>;
 /** What every item sold in the days of r (the sale lines of ar_sales, up to 12000 invoices); a screen answer instead when there is nothing or too much. */
 async function saleSums(c: Ctx, r: { from: string; to: string; label: string }): Promise<{ sum: Sums; n: number } | Web> {
-  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=id';
-  const head = await rest(c, q + '&limit=1', true);
+  // ordered by the day (it has an index), never by id alone: «order=id» made the database walk every old sale first and the read timed out
+  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=at,id';
+  const head = await rest(c, q + '&offset=0&limit=1000', true);
+  if (head.err) return { text: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية.', source: 'من سطور فواتير البيع' };
   if (!head.total) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من سطور فواتير البيع' };
   if (head.total > 12000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  const rows = head.rows.concat(await pagesFrom(c, q, 1, Math.ceil(head.total / 1000)));
   // a line: p packs + u units of a pack of k units, s the price of a pack, d the discount (the same arithmetic as ar_sales_summary)
   const sum: Sums = new Map();
   for (const row of rows) {
@@ -889,11 +896,12 @@ async function purchasesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
       source: SRC, open_tab: 'vendors',
     };
   }
-  const q = 'ar_vendor_moves?select=vendor_id,kind,amount&kind=in.(purchase,return)' + vq + when + '&order=id';
-  const head = await rest(c, q + '&limit=1', true);
+  const q = 'ar_vendor_moves?select=vendor_id,kind,amount&kind=in.(purchase,return)' + vq + when + '&order=at.desc,id.desc';   // never order=id alone: the database walked every old move first and timed out
+  const head = await rest(c, q + '&offset=0&limit=1000', true);
+  if (head.err) return { text: 'مقدرتش أقرا المشتريات دلوقتي. جرّب تاني بعد شوية.', source: SRC };
   if (!head.total) return { text: 'مفيش مشتريات' + vlabel + ' ' + label + '.', source: SRC };
   if (head.total > 6000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  const rows = head.rows.concat(await pagesFrom(c, q, 1, Math.ceil(head.total / 1000)));
   const per = new Map<number, { n: number; v: number }>();
   let n = 0, total = 0, rn = 0, ret = 0;
   for (const x of rows) {
@@ -932,7 +940,7 @@ async function itemSalesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
   const r = months ? null : rangeOf(a, now);
   if (!months && r && daysIn(r) <= 31) {
     const got = await saleSums(c, r);
-    if (!('sum' in got)) return { text: nm + ': ما اتباعش ' + r.label + '.', source: got.source };
+    if (!('sum' in got)) return { text: /^مفيش مبيعات/.test(got.text) ? nm + ': ما اتباعش ' + r.label + '.' : got.text, source: got.source };
     const e = got.sum.get(top.it.id);
     const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة، من غير المرتجع)';
     if (!e || e.packs <= 0) return { text: nm + ': ما اتباعش ' + r.label + '.', source: src };
@@ -1050,7 +1058,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
 
@@ -1068,15 +1076,18 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   if (!text) return webReply(400, { error: 'text' }, h);
   if (text.length > MAX_TEXT) return webReply(413, { error: 'long', max: MAX_TEXT }, h);
-  const model = (env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
+  // his own sign-in only gets here: he may name a model in the request to compare speed and understanding (a name that is not a Gemini name is ignored)
+  const asked = typeof body.model === 'string' && MODEL_RE.test(body.model.trim()) ? body.model.trim() : '';
+  const model = (asked || env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
   if (!MODEL_RE.test(model)) return webReply(500, { error: 'model' }, h);
   let usedModel = model;   // shown in the answer, so the model that really answered can be checked
+  let gms = 0;   // how long understanding the sentence took (the rest of ms is reading the tables)
   const history = (Array.isArray(body.history) ? body.history as Turn[] : []).slice(-8)
     .map((x) => ({ who: x?.who === 'adam' ? 'adam' : 'me', text: String(x?.text || '').slice(0, MAX_TEXT) })).filter((x) => x.text);
   const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? body.ctx as Json : null;
   const done = async (w: Web, tool: string, fresh = true) => {
     const asof = fresh ? await dataAsOf(c) : null;
-    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, model: usedModel }, h);
+    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, gms, model: usedModel }, h);
   };
   // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
   const toLaptop = async () => {
@@ -1102,9 +1113,11 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const page = pageOf(text);
   if (page) return done({ text: 'فتحتلك ' + PAGES[page] + '.', open_tab: page }, 'open_page', false);
 
+  const tg = Date.now();
   let u = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
   // a model name the API does not know (the «latest» alias moved): the plain one that always worked
   if (!u.pick && /gemini (404|400)/.test(u.why) && model !== TEXT_MODEL) { usedModel = TEXT_MODEL; u = await understand(env, fetchImpl, TEXT_MODEL, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS); }
+  gms = Date.now() - tg;
   const { pick } = u;
   if (!pick) return toLaptop();   // Gemini not there: the laptop reads it
   if ('text' in pick) {
@@ -1135,7 +1148,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
 }
 
 /** Only a greeting, thanks or «what can you do» is answered by the model's own words (normalized text). */
-const SMALL_TALK = /^(يا )?(اهلا|هلا|مرحبا|صباح|مساء|السلام|سلام|ازيك|عامل ايه|عامله ايه|شكرا|تسلم|كتر خيرك|متشكر|تمام|حاضر|ماشي|انت مين|مين انت|بتعمل ايه|بتعرف|تقدر|ايه الاوامر|اسالك ايه|اسال ايه|ساعدني)/;
+const SMALL_TALK = /^(يا )?(اهلا|هلا|مرحبا|صباح|مساء|السلام|سلام|ازيك|عامل ايه|عامله ايه|شكرا|تسلم|كتر خيرك|متشكر|تمام|حاضر|ماشي|ساعدني)|(انت مين|مين انت|بتعمل ايه|بتعرف|بتقدر|تقدر تعمل|تعمل ايه|ايه الاوامر|اسالك ايه|اسال ايه)/;
 
 /** One tool of the question box → its screen answer; null for a tool this box does not have (the laptop reads the question then). */
 async function runWebTool(c: Ctx, tool: string, a: Json, text: string, ctx: Json | null, now: number): Promise<Web | null> {
