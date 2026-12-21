@@ -37,6 +37,9 @@ assert.equal(A.dueNow(d1, at(8, 2, 18), { '2026-11-17|a1|08:00': 1 }).length, 1,
 assert.equal(A.dueNow(data([item({ on: false })]), at(8, 0), {}).length, 0, 'off: never');
 // midnight edge: a time at 23:58 does not ring at 00:05 of the next day (the 10 minutes do not cross the day)
 assert.equal(A.dueNow(data([item({ times: ['23:58'] })]), at(0, 5, 18), {}).length, 0);
+// … but the notification of 23:30, tapped at 00:10, is for last night's dose
+due = A.dueNow(data([item({ times: ['23:30'] })]), at(0, 10, 18), {}, A.OPEN_LATE_MIN);
+assert.deepEqual(due.map((x) => x.key), ['2026-11-17|a1|23:30']);
 // two alarms at the same time ring together
 due = A.dueNow(data([item(), item({ id: 'a2', name: 'ايزابريل كو ٧٢ قرص', times: ['08:00'] })]), at(8, 1), {});
 assert.deepEqual(due.map((x) => x.id), ['a1', 'a2']);

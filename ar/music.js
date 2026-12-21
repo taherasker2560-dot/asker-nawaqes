@@ -108,7 +108,6 @@
   const signedIn = () => { const a = document.getElementById('app'); return !!a && !a.classList.contains('hidden'); };
   const sounding = () => !!ctx && ctx.state === 'running' && target > 0 && !!el && !el.paused;
   api.sounding = sounding;
-  api.track = () => last;
 
   // ---------- the advert voice (the store's own advert, owner 2026-11-19) ----------
   let pTimer = null, pEl = null, pUrl = null, pRun = 0, pArmed = false, pNext = 0;   // pNext: the moment the advert is due again (0 = not said yet in this page's life)
@@ -298,6 +297,12 @@
   document.addEventListener('play', (e) => { if (isSound(e)) { media.add(e.target); holds.add('media'); sync(); } }, true);
   const mediaDone = (e) => { if (media.delete(e.target) && !media.size) { holds.delete('media'); sync(); } };
   document.addEventListener('pause', mediaDone, true); document.addEventListener('ended', mediaDone, true);
+  // a voice note taken off the page while it plays (the chat drawn again) never tells the page it stopped: looked at every few seconds, or the music would stay silent
+  setInterval(() => {
+    if (!media.size) return;
+    for (const el of [...media]) if (!el.isConnected || el.paused) media.delete(el);
+    if (!media.size) { holds.delete('media'); sync(); }
+  }, 3000);
   // the phone is speaking (the system reads messages out): step aside while it does (a browser has no event for it, so it is looked at twice a second, only while the music is wanted)
   setInterval(() => {
     const s = root.speechSynthesis;

@@ -78,10 +78,13 @@
       // the owner's open page first closes the marks that a return invoice already covers (best effort: a failure here is not the list's failure)
       if (canMark()) { try { await db().rpc('ar_return_sync'); } catch (e) { /* the list below still reads */ } }
       const since = new Date(Date.now() - 14 * 864e5).toISOString();
-      const { data, error } = await db().from('ar_return_marks').select('*').in('status', ['marked', 'prepared', 'returned']).order('marked_at', { ascending: false }).limit(500);
-      if (error) throw error;
+      const read = () => db().from('ar_return_marks').select('*');
+      const [open, done] = await Promise.all([   // apart: many returned ones never push an open one past the limit
+        read().in('status', ['marked', 'prepared']).order('marked_at', { ascending: false }).limit(500),
+        read().eq('status', 'returned').gte('returned_at', since).order('marked_at', { ascending: false }).limit(500)]);
+      if (open.error || done.error) throw open.error || done.error;
       if (my !== seq) return;
-      rows = (data || []).filter((r) => r.status !== 'returned' || String(r.returned_at || '') >= since);
+      rows = [...(open.data || []), ...(done.data || [])].sort((a, b) => (String(a.marked_at) < String(b.marked_at) ? 1 : -1));
       loadedAt = Date.now();
     } catch (e) {
       if (my !== seq) return;

@@ -194,7 +194,7 @@
   // «🎤» beside the boxes where he writes his own words (owner 2026-11-22, ar/voice.js): said instead of typed, saved the same way when the box changes
   const voice = (selector, label) => (root.AskerVoice ? root.AskerVoice.button(selector, label) : '');
   const COLS ='id,batch,ord,supplier,doc_no,paper_date,total,photos,lines,notes,answers,owner_note,status,result,created_at,done_at';
-  let rows = [], stops = [], urls = {}, openState = {}, showAllLines = {}, rot = {}, timer = null, loading = false, sig = '', busy = false, snaps = {};
+  let rows = [], stops = [], urls = {}, signedAt = {}, openState = {}, showAllLines = {}, rot = {}, timer = null, loading = false, sig = '', busy = false, snaps = {};
 
   function say(text, kind) {
     const el = $('rvStatus');
@@ -687,19 +687,21 @@
   // never redraw under his fingers (typing a note, choosing an answer), nor while he is speaking into a box
   const typingNow = () => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#rvMain') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) ||
     !!(root.AskerVoice && root.AskerVoice.listening());
+  let writes = 0;   // every save bumps it: a read that began before a save is older than the page, and must not take its answers back
   async function load(force) {
     if (!db() || loading) return;
     loading = true;
+    let stale = false;
     try {
-      const since = new Date(Date.now() - 3 * 864e5).toISOString();
+      const since = new Date(Date.now() - 3 * 864e5).toISOString(), wrote = writes;
       const { data, error } = await db().from('ar_invoice_reviews').select(COLS).order('created_at', { ascending: false }).limit(60);
       if (error) throw error;
       const next = (data || []).filter((r) => WAITING.includes(r.status) || LAPTOP.includes(r.status) || String(r.done_at || r.created_at || '') >= since);
-      const paths = [...new Set(next.flatMap((r) => (Array.isArray(r.photos) ? r.photos : []).map((p) => p.p)).filter((p) => p && !urls[p]))];
+      const paths = [...new Set(next.flatMap((r) => (Array.isArray(r.photos) ? r.photos : []).map((p) => p.p)).filter((p) => p && (!urls[p] || Date.now() - (signedAt[p] || 0) > 50 * 60e3)))];   // a link lives an hour: signed again before that, for a page open all day
       if (paths.length && db().storage) {
         try {
           const { data: signed } = await db().storage.from('ar-inbox').createSignedUrls(paths, 3600);
-          for (const x of signed || []) if (x && x.path && x.signedUrl) urls[x.path] = x.signedUrl;
+          for (const x of signed || []) if (x && x.path && x.signedUrl) { urls[x.path] = x.signedUrl; signedAt[x.path] = Date.now(); }
         } catch (e) { /* a photo that cannot be shown is not a reason to hide the invoice */ }
       }
       // an entered card that left the page but has a new line is looked at too: the server keeps it while its box photo waits for the item's card
@@ -711,20 +713,28 @@
         stops = se ? [] : buyStops(sd || []);
         await loadSnaps(stops);
       } catch (e) { stops = []; }
+      if (busy || writes !== wrote) { stale = true; return; }
       const before = sig; rows = next; sig = signature();
       if (force || (sig !== before && !typingNow())) draw();
+      else sig = before;   // not drawn because he is typing: still «changed», so the next look draws it (a robot stop was never shown)
       say('');
       // the items with no photo go to «📷 صور مطلوبة» by themselves (not waited for: the invoices never wait for it)
       root.AskerPhotoWant?.noteReviews?.(next.filter((r) => !byValue(r)));
     } catch (e) {
       say('مقدرتش أجيب الفواتير المتجهزة: ' + (e.message || e), 'bad');
     } finally { loading = false; }
+    if (stale) { clearTimeout(againTimer); againTimer = setTimeout(() => load(force), 700); }
   }
+  let againTimer = null;
   const find = (id) => rows.find((r) => String(r.id) === String(id));
   async function patch(id, fields) {
     const r = find(id); // the row's own id (a number), not the text the page carries in its attributes
-    const { error } = await db().from('ar_invoice_reviews').update(fields).eq('id', r ? r.id : id);
+    writes++;
+    const { data, error } = await db().from('ar_invoice_reviews').update(fields).eq('id', r ? r.id : id).select('id');
+    writes++;
     if (error) throw error;
+    // the laptop took it (or it was cancelled) since the page was read: the server changes nothing and says nothing
+    if (Array.isArray(data) && !data.length) { setTimeout(() => load(true), 0); throw new Error('الفاتورة اتغيّرت: اللاب بدأ فيها أو اتلغت'); }
     if (r) Object.assign(r, fields);
   }
   async function answer(rid, nid, a) {
@@ -873,12 +883,5 @@
   if (main) { main.addEventListener('click', onClick); main.addEventListener('change', onChange); main.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; if (e.target.matches('[data-rv-price]')) { e.preventDefault(); priceEnter(e.target); } else if (e.target.matches('[data-rv-niname]')) { e.preventDefault(); niKeep(e.target.dataset.rvNiname, e.target.value); } else if (e.target.matches('[data-rv-say]')) { e.preventDefault(); main.querySelector(`[data-rv-send="${CSS.escape(e.target.dataset.rvSay)}"]`)?.click(); } else if (e.target.matches('[data-rv-toggle]')) e.target.click(); }); }
   document.addEventListener('keydown', onKey);
   $('rvRefresh')?.addEventListener('click', () => load(true));
-  // the badge / home row: how many invoices wait for his yes (asked by ar/notify.js with the other counts)
-  async function count() {
-    try {
-      const { data, error } = await db().from('ar_invoice_reviews').select('id').eq('status', 'ready').limit(200);
-      return error ? null : (data || []).length;
-    } catch (e) { return null; }
-  }
-  root.AskerInvReview = { open, close, count, load: () => load(true), stops: () => stops };
+  root.AskerInvReview = { open, close, load: () => load(true) };
 })(typeof window === 'undefined' ? globalThis : window);

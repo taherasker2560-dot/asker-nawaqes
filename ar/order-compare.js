@@ -164,7 +164,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
-  let data = null, sel = '', opened = new Set(['ao']), loaded = false;
+  let data = null, sel = '', opened = new Set(['ao']);
 
   const GROUPS = [
     ['ao', '🟠 وصل ومش في أمر السيستم', 'arrivedOnlyItems', true],
@@ -245,7 +245,6 @@
     } else {
       sel = '';
     }
-    loaded = true;
     draw();
   }
   $('cmpBars')?.addEventListener('click', (e) => {
@@ -259,5 +258,5 @@
     if (!d) return;
     if (d.open) opened.add(d.dataset.grp); else opened.delete(d.dataset.grp);
   }, true);
-  root.AskerOrderCompare = { open, get loaded() { return loaded; } };
+  root.AskerOrderCompare = { open };
 })(typeof window !== 'undefined' ? window : globalThis);

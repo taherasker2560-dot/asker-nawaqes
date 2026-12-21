@@ -290,7 +290,6 @@
   let stops = null;
   // the open statement
   let st = null;   // { c, moves, done, filter, open: Set, busy, error, phoneEdit, tels, send }
-  const canPick = () => !!(navigator.contacts && navigator.contacts.select && root.ContactsManager);
   const S = () => root.AskerStatementLib;
 
   async function loadPhones() {
@@ -330,22 +329,13 @@
           rows.push(...(data || []));
           if (!data || data.length < PAGE) break;
         }
-        list = rows; failed = ''; loadedAt = Date.now();
+        list = rows; if (failed) note(''); failed = ''; loadedAt = Date.now();
         await Promise.all([loadPhones(), loadStops()]);
         // a contact shared from the phone's contacts app for a customer (takeContactShare)
         if (shared) { applyShared(); return list; }
-        // the bot was closed and reopened while the phone's contacts list was open: back to that customer, and say so
-        const pp = pendingPick();
-        if (pp && !st && phones) {
-          forgetPick();
-          if (list.some((x) => String(x.id) === String(pp.id))) {
-            openStatement(pp.id);
-            Object.assign(st, { phoneEdit: true, phoneBad: true,
-              phoneMsg: 'السيستم اتقفل واتفتح تاني وانت في أسامي الموبايل، فالرقم ماوصلش. انسخ الرقم من الموبايل ودوس «الصق الرقم»، أو جرّب أسامي الموبايل تاني.' });
-          }
-        }
       } catch (e) {
         failed = (e && e.message) || String(e);
+        note('العملاء ماتحدّثوش: ' + failed);   // the older list stays on the screen: said, not hidden
       } finally {
         loading = null;
         draw();
@@ -457,7 +447,7 @@
   async function loadMoves(needPays) {
     if (!st || st.busy || st.done) return;
     st.busy = true; st.error = '';
-    drawStatement();
+    drawStatement(true);
     const me = st, wasMonthDone = me.monthDone;
     try {
       const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -481,7 +471,7 @@
       me.error = (e && e.message) || String(e);
     } finally {
       me.busy = false;
-      if (st === me) drawStatement();
+      if (st === me) drawStatement(true);
     }
   }
   // the items' pictures on the owner's own statement screen (owner 2026-11-16: «يعني انا لما افتح كشف حساب العميل انا بنفسي دلوقتي هلاقي الصور»): when an invoice's items
@@ -496,7 +486,7 @@
     try {
       const got = await P.forNames(db(), want);
       got.forEach((v, k) => pics.set(k, v));
-      if (got.size && st === me) drawStatement();
+      if (got.size && st === me) drawStatement(true);
     } catch (e) { /* no pictures: the lines stay as they are */ }
   }
   function itemLineHtml(l) {
@@ -562,11 +552,17 @@
       // from the phone's contacts app by «مشاركة» → «نواقص عربي» (Chrome's own contacts list answered empty on the owner's phone)
       '<button type="button" class="secondary cu-pick" data-cu-share-pick>هات رقمه من أسامي الموبايل</button>' +
       (canPaste() ? '<button type="button" class="secondary cu-pick" data-cu-paste>الصق الرقم اللي نسخته</button>' : '') + tels +
-      `<div class="cu-phone-in"><input id="cuPhoneIn" type="tel" inputmode="tel" autocomplete="off" placeholder="${canPick() ? 'أو اكتب رقمه: 01xxxxxxxxx' : 'اكتب رقمه: 01xxxxxxxxx'}" value="${esc(st.phoneDraft || '')}" />` +
+      `<div class="cu-phone-in"><input id="cuPhoneIn" type="tel" inputmode="tel" autocomplete="off" placeholder="أو اكتب رقمه: 01xxxxxxxxx" value="${esc(st.phoneDraft || '')}" />` +
       '<button type="button" class="small" data-cu-phone-save>احفظ</button></div>' + note;
   }
   // add a number (a number already there only gets its name updated)
+  let phoneBusy = false;   // «احفظ» twice: one row on the server, two on the screen
   async function savePhone(phone, name, quiet) {
+    if (phoneBusy) return false;
+    phoneBusy = true;
+    try { return await writePhone(phone, name, quiet); } finally { phoneBusy = false; }
+  }
+  async function writePhone(phone, name, quiet) {
     const me = st, p = intlPhone(phone);
     if (!p) { me.phoneMsg = 'الرقم ده مش مظبوط. اكتبه زي 01012345678.'; me.phoneBad = true; drawStatement(); return false; }
     const list = numbersOf(me.c.id), had = list.find((x) => x.phone === p);
@@ -644,57 +640,6 @@
     Object.assign(st, { tels: sh.tels, phoneMsg: '', phoneBad: false });
     drawStatement();
   }
-  const PICK_KEY = 'asker-cu-pick';
-  function rememberPick(id) { try { localStorage.setItem(PICK_KEY, JSON.stringify({ id, at: Date.now() })); } catch (e) {} }
-  function forgetPick() { try { localStorage.removeItem(PICK_KEY); } catch (e) {} }
-  function pendingPick() {
-    try { const x = JSON.parse(localStorage.getItem(PICK_KEY) || 'null'); return x && x.id != null && Date.now() - x.at < 10 * 60e3 ? x : null; } catch (e) { return null; }
-  }
-  async function pickContact() {
-    const me = st;
-    rememberPick(me.c.id);
-    Object.assign(me, { phoneMsg: 'علّم على الاسم (أو أكتر) ودوس «تم»…', phoneBad: false, tels: null });
-    drawStatement();
-    let got;
-    try {
-      // the tick-box list (2026-11-12: on the owner's Chrome 156 the one-name list came back empty after «تم»)
-      got = await navigator.contacts.select(['name', 'tel'], { multiple: true });
-    } catch (e) {
-      forgetPick();
-      Object.assign(me, { phoneMsg: 'مقدرتش أفتح أسامي الموبايل: ' + errText(e) + '. انسخ الرقم ودوس «الصق الرقم».', phoneBad: true });
-      if (st === me) drawStatement();
-      return;
-    }
-    forgetPick();
-    const people = Array.isArray(got) ? got : [];
-    if (!people.length) {
-      Object.assign(me, { phoneMsg: 'ماوصلش أي اسم من القايمة. علّم على المربع اللي جنب الاسم ودوس «تم»، أو انسخ الرقم ودوس «الصق الرقم».', phoneBad: true });
-      if (st === me) drawStatement();
-      return;
-    }
-    // every number of every ticked name, once
-    const seen = new Set(), tels = [];
-    const raw = [];
-    for (const c of people) {
-      const name = (c && c.name && c.name[0]) || '';
-      for (const t of (c && c.tel) || []) {
-        if (!String(t || '').trim()) continue;
-        raw.push(t);
-        const p = intlPhone(t);
-        if (p && !seen.has(p)) { seen.add(p); tels.push({ p, name }); }
-      }
-    }
-    if (!tels.length) {
-      me.phoneMsg = raw.length
-        ? `الرقم اللي وصل (${raw[0]}) مش رقم ينفع للواتس. انسخ الرقم الصح ودوس «الصق الرقم».`
-        : 'الاسم وصل من غير رقم. في قايمة الأسامي خلّي «أرقام التليفون» متعلّمة وجرّب تاني، أو انسخ الرقم ودوس «الصق الرقم».';
-      me.phoneBad = true;
-      if (st === me) drawStatement();
-      return;
-    }
-    if (tels.length === 1) { await savePhone(tels[0].p, tels[0].name); return; }
-    me.tels = tels; me.phoneMsg = ''; if (st === me) drawStatement();
-  }
   // the number copied on the phone (from the contacts app or a WhatsApp chat): one tap
   const canPaste = () => !!(navigator.clipboard && navigator.clipboard.readText);
   async function pastePhone() {
@@ -736,7 +681,7 @@
     html += '<h3>الكشف يبدأ من:</h3>';
     html += pays.slice(0, s.showAll ? 60 : 4).map((p, i) => opt(p.id, i === 0 ? `آخر دفعة: ${money(p.paid)} ج` : i === 1 ? `الدفعة اللي قبلها: ${money(p.paid)} ج` : `دفعة ${money(p.paid)} ج`, after(p))).join('');
     if (!pays.length && !st.busy) html += '<p class="hint">مفيش دفعات في حسابه.</p>';
-    if ((pays.length > 4 && !s.showAll) || (!st.done && s.showAll)) html += '<button type="button" class="secondary small cu-more" data-cu-more-pays>دفعات أقدم</button>';
+    if (!st.busy && ((pays.length > 4 && !s.showAll) || !st.done)) html += '<button type="button" class="secondary small cu-more" data-cu-more-pays>دفعات أقدم</button>';
     if (monthId != null && !pays.some((p) => String(p.id) === String(monthId))) {
       const n = st.moves.filter((m) => String(m.at) >= String(st.moves.find((x) => String(x.id) === String(monthId)).at)).length;
       html += opt(monthId, 'من أول الشهر ده', `${n} حركة`);
@@ -760,7 +705,9 @@
     st.send = { from: null };
     drawStatement();
     // enough history for a few payments to choose from
-    if (!st.done && payCount(st) < 4) await loadMoves(4);
+    const me = st;
+    for (let i = 0; me.busy && i < 100; i++) await new Promise((r) => setTimeout(r, 150));   // his page is still loading: wait for it, then ask for the rest
+    if (st === me && !st.done && payCount(st) < 4) await loadMoves(4);
   }
   async function makeStatement() {
     const me = st, s = me && me.send, L2 = S();
@@ -813,7 +760,7 @@
     } catch (e) {
       me.link = null; me.linkOff = true; // the table is not on the server (yet)
     }
-    if (st === me) drawStatement();
+    if (st === me) drawStatement(true);
   }
   // the number to send to: the last one a statement went to, else the first
   function linkNumber(id) {
@@ -997,7 +944,8 @@
     } catch (e) { me.pay.busy = false; me.pay.msg = 'ما اتسجّلتش، جرّب تاني.'; me.pay.bad = true; }
     if (st === me) drawStatement();
   }
-  function drawStatement() {
+  // soft = something arrived from the server, not a tap of his: the box he is typing in (a payment, a number, the message) is left alone
+  function drawStatement(soft) {
     const box = $('cuSt');
     if (!box) return;
     $('cuListView')?.classList.toggle('hidden', !!st);
@@ -1017,7 +965,7 @@
     }
     if (!shownMoves.length && !st.busy && !st.error) body = `<p class="hint">${st.moves.length ? 'مفيش حركات من النوع ده في اللي ظاهر.' : 'مفيش حركات للعميل ده.'}</p>`;
     const chip = (f, label) => `<button type="button" class="chip${st.filter === f ? ' on' : ''}" data-cu-filter="${f}">${label}</button>`;
-    box.innerHTML =
+    const html =
       `<button type="button" class="secondary small cu-back" data-cu-back>→ رجوع للعملاء</button>` +
       `<div class="cu-head"><div class="cu-name"><strong class="notr">${esc(c.name)}</strong> <span class="hint">كود ${esc(c.id)}</span></div>` +
       `<div class="cu-bal ${b.cls}">${esc(b.text)}</div><div class="hint">${esc(limLine)}</div>` + limHtml() +
@@ -1031,12 +979,14 @@
       (st.busy ? '<p class="status">بيجيب الحركات…</p>' : '') +
       (!st.done && !st.busy ? '<button type="button" class="secondary cu-more" data-cu-older>اعرض أقدم</button>' : '') +
       (st.done && st.moves.length ? `<p class="hint">ده كل حسابه: ${st.moves.length} حركة من أول ${esc(dateText(parseAt(st.moves[st.moves.length - 1].at)))}.</p>` : '');
+    if (soft && root.AskerBoxes) root.AskerBoxes.swapAround(box, html); else box.innerHTML = html;
   }
-  function openStatement(id, fromHistory) {
+  let pushed = 0;
+  function openStatement(id) {
     const c = (list || []).find((x) => String(x.id) === String(id));
     if (!c) return;
     st = { c, moves: [], done: false, monthDone: false, filter: 'all', open: new Set(), busy: false, error: '', link: undefined };
-    if (!fromHistory) { try { history.pushState({ cuSt: c.id }, ''); } catch (e) {} }
+    try { history.pushState({ cuSt: ++pushed }, ''); } catch (e) {}
     drawStatement();
     window.scrollTo?.(0, 0);
     loadMoves();
@@ -1046,13 +996,13 @@
   // ---------- «✏️ تعديل الحد» (owner 2026-11-22: «اعمل لي اوبشن ان انا اعدل الحدود دي في السيستم من العملاء … وانا هعلمك تعديل الحد … عشان لو انا عدلت الحد اديلك الامر ان انت تخش تعدله»;
   // migration 202611220100). The new limit WAITS («مستني يتنفذ في فارمافلاي») until the robot changes it in PharmaFly on his order; when PharmaFly's card says it (the
   // customers' sync), the server closes it by itself. One waiting request per customer; the owner only. ----------
-  async function loadLimit(me) {
+  async function loadLimit(me, quiet) {
     try {
       const { data, error } = await db().from('ar_limit_requests').select('id,new_limit,requested_at').eq('customer_id', me.c.id).eq('status', 'pending').limit(1);
       if (error) throw error;
       me.limReq = (data || [])[0] || null; me.limOff = false;
     } catch (e) { me.limReq = null; me.limOff = true; }   // the table is not on the server yet: nothing shows
-    if (st === me) drawStatement();
+    if (st === me && !quiet) drawStatement(true);
   }
   function limHtml() {
     if (!st || !ownerHere() || st.limOff || st.limReq === undefined) return '';
@@ -1084,8 +1034,8 @@
       if (error) throw error;
       me.limEdit = false; me.limMsg = 'اتسجّل: الحد الجديد مستني يتنفذ في فارمافلاي.'; me.limBad = false;
     } catch (e) { me.limMsg = 'ماتحفظش: ' + errText(e); me.limBad = true; }
-    me.limBusy = false;
-    await loadLimit(me);
+    try { await loadLimit(me, true); } finally { me.limBusy = false; }   // only now is a second tap a change of this one, not a second request
+    if (st === me) drawStatement();
   }
   async function dropLimit() {
     const me = st;
@@ -1165,7 +1115,6 @@
       const keepDraft = () => { const i = $('cuPhoneIn'); if (i) st.phoneDraft = i.value; };
       if (e.target.closest('[data-cu-phone-edit]')) { Object.assign(st, { phoneEdit: true, phoneMsg: '', tels: null }); drawStatement(); return; }
       if (e.target.closest('[data-cu-phone-cancel]')) { Object.assign(st, { phoneEdit: false, phoneMsg: '', tels: null, phoneDraft: '' }); drawStatement(); return; }
-      if (e.target.closest('[data-cu-pick]')) { keepDraft(); pickContact(); return; }
       if (e.target.closest('[data-cu-share-pick]')) {
         keepDraft();
         rememberShare(st.c.id);
@@ -1223,15 +1172,12 @@
     $('cuQ')?.addEventListener('input', (e) => { query = e.target.value; shown = SHOW; drawList(); });
     $('cuClear')?.addEventListener('click', () => { query = ''; $('cuQ').value = ''; drawList(); $('cuQ').focus(); });
     // the phone's back button closes the statement
-    window.addEventListener('popstate', () => { if (st) closeStatement(); });
-    // reopened while picking from the contacts: go to the customers (the list's load then opens that customer)
-    if (pendingPick()) setTimeout(() => { if (root.AskerApp && root.AskerApp.showTab) root.AskerApp.showTab('customers'); }, 800);
+    window.addEventListener('popstate', (e) => { if (st && !(e.state && e.state.cuSt === pushed)) closeStatement(); });   // the suppliers' statement keeps its own page
   }
   root.AskerCustomers = {
     open: () => loadList(false),
     load: loadList,
     list: () => list,
-    show: (v) => { if (v) view = v; if (st) closeStatement(); else drawList(); },
     preset: presetView,
     statement: (id) => openStatement(id),
     // ar/app.js takeShare: a contact shared for a customer's number (true = taken here)

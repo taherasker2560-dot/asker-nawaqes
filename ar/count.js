@@ -139,13 +139,14 @@
 
   let data = null, items = [], byId = new Map(), sections = [], arName = new Map(), server = [], queue = load(QKEY, []);
   const PRIO_PAGE = 30;
-  let view = 'sections', curSec = null, filter = 'todo', shown = PAGE, secQ = '', editId = null, edits = {}, extra = [], secTo = null, flushing = false, ready = false, prioShown = PRIO_PAGE;
+  let view = 'sections', curSec = null, filter = 'todo', shown = PAGE, secQ = '', editId = null, edits = {}, extra = [], secTo = null, flushing = false, ready = null, loadedAt = 0, prioShown = PRIO_PAGE;
 
   function say(text, kind) { const el = $('ctStatus'); if (el) { el.textContent = text || ''; el.className = 'status' + (kind ? ' ' + kind : ''); } }
   const nameOf = (it) => arName.get(it.i) || it.n;
 
   // ---------- data ----------
   async function loadData() {
+    loadedAt = Date.now();
     try {
       const { data: blob, error } = await db().storage.from('asker-private').download('count/stock.json');
       if (error || !blob) throw error || new Error('no file');
@@ -209,6 +210,8 @@
   // ---------- saving: on the phone first, then the server ----------
   const newId = () => (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => ((Math.random() * 16) | 0).toString(16)));
   function save(item, rec) {
+    const prev = lastOf().get(item.i), by = (prev && prev.id === rec.id && prev.created_by) || myId();
+    if (by) rec.created_by = by;   // kept on the phone only (the server fills its own): his count shows in his «النتيجة» before the next reading
     queue = queue.filter((q) => q.id !== rec.id);
     queue.push(rec);
     keep(QKEY, queue);
@@ -219,25 +222,43 @@
   async function flush() {
     if (flushing || !db() || !queue.length) return;
     flushing = true;
+    let failed = false, typed = '';
     try {
       for (const rec of [...queue]) {
-        const { error } = await db().from('ar_count_entries').upsert(rec, { onConflict: 'id' });
-        if (error) break;
-        queue = queue.filter((q) => q.id !== rec.id);
+        if (!queue.includes(rec)) continue;   // corrected while the one before it was going
+        const { created_by, ...row } = rec;
+        const { error } = await db().from('ar_count_entries').upsert(row, { onConflict: 'id' });
+        if (error && /count_typed/.test(error.message || '')) {   // the laptop typed (or is typing) the numbers before this correction: it can only be counted again
+          queue = queue.filter((q) => q !== rec); keep(QKEY, queue);
+          server = server.map((s) => (s.id === rec.id ? { ...s, status: 'applied' } : s));
+          typed = rec.item_name || 'الصنف'; continue;
+        }
+        if (error) { failed = true; break; }
+        queue = queue.filter((q) => q !== rec);   // the same count corrected meanwhile has the same id: it stays, and goes next
         server = [rec, ...server.filter((s) => s.id !== rec.id)];
         keep(QKEY, queue);
       }
-    } catch (e) {}
+    } catch (e) { failed = true; }
     flushing = false;
-    say(queue.length ? `اتحفظ على الموبايل (${queue.length})، وهيتبعت أول ما النت يرجع` : '', queue.length ? 'ok' : '');
+    if (!failed && queue.length) return flush();
+    if (typed) say(`اللاب ظبط «${typed}» في فارمافلاي بالعدد اللي قبل التعديل: عدّه تاني`, 'bad');
+    else say(queue.length ? `اتحفظ على الموبايل (${queue.length})، وهيتبعت أول ما النت يرجع` : '', queue.length ? 'ok' : '');
     draw();
+  }
+  const myId = () => (root.AskerStaff && root.AskerStaff.myId ? root.AskerStaff.myId() : null);
+  // one item at a time, and never the one the laptop is typing into PharmaFly right now (the robot would type the old difference and this one would look done)
+  function blocked(it) {
+    if (editId != null && editId !== it.i) { say('خلّص الصنف اللي قدامك الأول: احفظ أو إلغاء', 'bad'); return true; }
+    const e = lastOf().get(it.i), a = e && applied.get(e.id);
+    if (a && a.status === 'running') { say('اللاب بيظبط الصنف ده في فارمافلاي دلوقتي: عدّه تاني بعد ما يخلص', 'bad'); loadApply().then(draw, () => {}); return true; }
+    return false;
   }
   // a correction keeps the same entry while it is still his and not applied; otherwise a new one
   function idFor(item) {
     const e = lastOf().get(item.i);
     if (!e || e.status !== 'pending') return newId();
     if (queue.some((q) => q.id === e.id) || !staffNow()) return e.id; // this phone's, or the owner (he may correct any)
-    const my = root.AskerStaff && root.AskerStaff.myId ? root.AskerStaff.myId() : null;
+    const my = myId();
     return my && e.created_by === my ? e.id : newId();
   }
 
@@ -414,7 +435,14 @@
       o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.3);
     } catch (e) {}
   }
+  let camStarting = false;
   async function startCam() {
+    if (camStarting) return;
+    camStarting = true;
+    try { await openCam(); } finally { camStarting = false; }
+    if (stream && $('countPanel') && $('countPanel').classList.contains('hidden')) stopCam();   // he left the screen while it was opening
+  }
+  async function openCam() {
     const L = root.AskerTempSaleLib;
     try { actx = actx || new (root.AudioContext || root.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}   // from his tap: the beep may play later
     if (!('BarcodeDetector' in root) || !navigator.mediaDevices || !L) return say('الموبايل ده مش بيقرا الباركود من السيستم. اكتب الاسم أو الكود.', 'bad');
@@ -533,13 +561,15 @@
       if (t.dataset.ctFilter) { filter = t.dataset.ctFilter; shown = PAGE; return drawSection(); }
       if (t.hasAttribute('data-ct-more')) { shown += PAGE; return drawSection(); }
       const card = t.closest('[data-ct]'), it = card ? byId.get(Number(card.dataset.ct)) : null;
+      if (it && (t.hasAttribute('data-ct-ok') || t.hasAttribute('data-ct-edit') || t.hasAttribute('data-ct-save')) && blocked(it)) return;
       if (it && t.hasAttribute('data-ct-ok')) return save(it, entry({ id: idFor(it), at: new Date().toISOString(), item: it, edits: {}, extra: [], sectionTo: null }));
       if (it && t.hasAttribute('data-ct-edit')) { startEdit(it); return draw(); }
       if (it && t.hasAttribute('data-ct-cancel')) { editId = null; return draw(); }
       if (it && t.hasAttribute('data-ct-addx')) { const y = new Date().getFullYear() + 1; extra.push({ x: `${y}-01`, d: it.p > 1 ? it.p : 1 }); return draw(); }
       if (it && (t.hasAttribute('data-ct-inc') || t.hasAttribute('data-ct-dec'))) {
         const st = t.closest('[data-ct-key]'), key = st.dataset.ctKey, step = (st.dataset.ctKind === 'u' ? 1 : it.p > 1 ? it.p : 1) * (t.hasAttribute('data-ct-inc') ? 1 : -1);
-        if (key.startsWith('+')) { const x = extra[Number(key.slice(1))]; if (x) x.d = Math.max(0, (x.d || 0) + step); } else edits[key] = (edits[key] || 0) + step;
+        if (key.startsWith('+')) { const x = extra[Number(key.slice(1))]; if (x) x.d = Math.max(0, (x.d || 0) + step); }
+        else { const line = sysLines(it).find((l) => l.key === key); edits[key] = Math.max(-Math.max(0, line ? line.sys : 0), (edits[key] || 0) + step); }   // never less than nothing on the shelf
         return draw();
       }
       if (it && t.hasAttribute('data-ct-save')) {
@@ -555,6 +585,7 @@
     // the screen goes away (another app, the phone locks): the camera pauses and comes back by itself when he returns to the count
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { if (stream) stopCam(true); return; }
+      if (ready && Date.now() - loadedAt > 10 * 60e3 && !panel.classList.contains('hidden')) open();   // back after a while: today's stock, not this morning's
       if (wantCam && !stream && view === 'sections' && !panel.classList.contains('hidden')) startCam();
     });
   }
@@ -567,14 +598,18 @@
     if (s) Object.assign(s, patch);
     draw();
   }
+  // the page stays open all day: the device's stock is read again when it is 10 minutes old, or an evening count is compared with the morning's stock.
+  // Never under an open edit: its differences are against the stock on the screen
   async function open() {
     bind();
-    if (!ready) {
-      ready = true;
-      say('بيحمّل الجرد…');
-      await Promise.all([loadData(), loadEntries(), loadApply()]);
-      if (items.length) say('');
+    if (!ready || (Date.now() - loadedAt > 10 * 60e3 && editId == null)) {
+      ready = (async () => {
+        say('بيحمّل الجرد…');
+        await Promise.all([loadData(), loadEntries(), loadApply()]);
+        if (items.length) say('');
+      })();
     }
+    await ready;   // the item card's «📋 جرد» opens the screen and the item right after it: both wait for the same reading
     draw();
     flush();
     // the alerts (sold negative / mixed / sold expired) rank «الأولى بالجرد»: once they are in, redraw that view
@@ -594,5 +629,5 @@
     drawRandom();
     return true;
   }
-  root.AskerCount = { open, close, flush, scanned, openItem };
+  root.AskerCount = { open, close, scanned, openItem };
 })(typeof window === 'undefined' ? globalThis : window);

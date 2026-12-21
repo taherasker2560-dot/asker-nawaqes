@@ -228,13 +228,20 @@
       say('stfStatus', 'الحساب ما اتعملش: ' + ((e && e.message) || e), 'bad');
     } finally { $('stfAdd').disabled = false; }
   }
+  // two quick taps on one person: the second starts from what the first left (not from what the server last said), and is written after it
+  let permWrites = Promise.resolve();
   async function setPerm(id, key, on) {
     const s = staffList.find((x) => x.user_id === id);
     if (!s) return;
-    const perms = new Set(s.perms || []);
+    const perms = new Set(s.permsNow || s.perms || []);
     if (on) perms.add(key); else perms.delete(key);
     const next = [...perms];
-    const { error } = await db().from('ar_staff').update({ perms: next }).eq('user_id', id);
+    s.permsNow = next;
+    const write = permWrites.then(() => db().from('ar_staff').update({ perms: next }).eq('user_id', id));
+    permWrites = write.then(() => {}, () => {});
+    let error;
+    try { ({ error } = await write); } catch (e) { error = e; }
+    if (error) s.permsNow = null;
     if (error) { say('stfStatus', 'ماتحفظش: ' + error.message, 'bad'); return drawAdmin(); }
     s.perms = next;
     say('stfStatus', `اتحفظ ✓ ${s.name}`, 'ok');
@@ -269,6 +276,7 @@
       if (b.hasAttribute('data-stf-preview')) return preview(s);
       try {
         if (b.hasAttribute('data-stf-link')) {
+          b.disabled = true;   // a second tap makes a second link and kills the first
           const d = await call({ action: 'link', user_id: s.user_id });
           await loadAdmin();
           say('stfStatus', `رابط جديد لـ ${s.name} اتفتح في الواتس. الرابط القديم مبقاش شغال.`, 'ok');
@@ -352,5 +360,5 @@
   }
   bind();
   linkLogin();
-  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '', reload: loadAdmin };
+  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '' };
 })(typeof window === 'undefined' ? globalThis : window);

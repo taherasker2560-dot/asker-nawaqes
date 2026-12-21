@@ -44,7 +44,6 @@
     return n <= 10 ? `فتح ${n} مرات` : `فتح ${n} مرة`;
   }
   // installed and not opened for 30 days (kept: the old card's guess)
-  const probablyGone = (u, now) => !!u.installed_at && (!u.last_seen_at || now - new Date(u.last_seen_at) > AWAY_DAYS * DAY);
   // the name as people read it: PharmaFly card names carry a mobile or a note («…_0106…», «0102…محمد/700جنيه/موقوف»); «د/…» keeps its title
   function cleanName(name) {
     const raw = String(name ?? '').trim();
@@ -103,7 +102,7 @@
   // the message to send with the new temporary password (no link, no secret beyond the 6 digits, he sends it by hand)
   const resetText = (name, password) => `أهلًا ${name || ''} 🌿\nباسورد موقع صيدلية عسكر الجديد: ${password}\nادخل بيه برقمك، ولو عايز تغيّره ابعتلنا.`;
   const waHref = (phone, text) => (/^01\d{9}$/.test(String(phone || '')) ? `https://wa.me/2${phone}` + (text ? `?text=${encodeURIComponent(text)}` : '') : '');
-  const api = { ago, whenText, timesText, dayMonth, probablyGone, cleanName, phoneOf, statusOf, statusText, summary, filterPeople, resetText, waHref, STATUS, KIND, PLATFORM, FILTERS };
+  const api = { ago, whenText, timesText, dayMonth, cleanName, phoneOf, statusOf, statusText, summary, filterPeople, resetText, waHref, STATUS, KIND, PLATFORM, FILTERS };
   root.AskerSiteUsersLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;

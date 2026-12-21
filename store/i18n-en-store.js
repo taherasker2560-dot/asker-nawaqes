@@ -125,6 +125,7 @@ window.AskerEN = {
   "اتضاف للسلة ·": "Added to cart ·",
   "افتح السلة": "Open cart",
   "اتضاف {0} صنف للسلة": "{0} items added to the cart",
+  "اتضاف {0} صنف للسلة، والسلة اتملت": "{0} items added; the cart is full",
   "ابعت الصنف لحد": "Share this item",
   "{0}{1} من صيدلية عسكر، اطلبه من هنا: {2}": "{0}{1} from Asker Pharmacy, order it here: {2}",
   "بـ {0} جنيه": "for {0} EGP",

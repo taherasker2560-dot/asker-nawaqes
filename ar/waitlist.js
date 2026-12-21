@@ -57,7 +57,6 @@
   const waLink = (phone, text) => `https://wa.me/2${phone}?text=${encodeURIComponent(text)}`;
   const telLink = (phone) => `tel:${phone}`;
   const kindText = (k) => (k === 'warehouse' ? 'مخزن' : k === 'center' ? 'مركز توزيع' : '');
-  const KIND_DAYS = { warehouse: 30, center: 7 };
   // «وصل من يومين» / «اتطلب النهارده»: how long ago (whole days), one whole sentence so the English page can translate it
   function ago(prefix, n) {
     n = Math.max(0, Math.floor(num(n)));
@@ -69,19 +68,6 @@
     const n = Math.floor(num(left));
     if (n < 0) return `عدّى ميعاد الرجوع من ${-n} يوم`;
     return n === 0 ? 'آخر يوم للرجوع النهارده' : n === 1 ? 'فاضل يوم على الرجوع' : n === 2 ? 'فاضل يومين على الرجوع' : n <= 10 ? `فاضل ${n} أيام على الرجوع` : `فاضل ${n} يوم على الرجوع`;
-  }
-  const DAY_MS = 864e5;
-  const daysLeft = (r, now) => (r.return_days == null || !r.arrived_at ? null : Math.floor(num(r.return_days)) - Math.floor(((now || Date.now()) - new Date(r.arrived_at).getTime()) / DAY_MS));
-  // from the rows that are here (status arrived): how many are to be called, and how many are within 2 days of their return deadline (or past it)
-  function needs(rows, now) {
-    let call = 0, near = 0;
-    for (const r of rows || []) {
-      if (r.status !== 'arrived') continue;
-      if (!r.called_at) call++;
-      const l = daysLeft(r, now);
-      if (l != null && l <= 2) near++;
-    }
-    return { call, near };
   }
   // the ones to call, one card per medicine: [{key, item, rows}] in the order they came
   function groupCall(list) {
@@ -142,7 +128,7 @@
     if (known && known.last_item) out.push({ item: known.last_item, day: '', status: 'قديم' });
     return out;
   }
-  const api = { normPhone, cleanName, parseQty, qtyWord, vendorMsg, waitingList, vendorListMsg, customerMsg, waLink, telLink, kindText, KIND_DAYS, ago, leftText, daysLeft, needs, groupCall, errText,
+  const api = { normPhone, cleanName, parseQty, qtyWord, vendorMsg, waitingList, vendorListMsg, customerMsg, waLink, telLink, kindText, ago, leftText, groupCall, errText,
     nameKey, makeBook, bookFind, bookSearch, bookKind, STATUS_TEXT, historyRows, BOOK_FILTERS, bookCounts, bookView };
   root.AskerWaitLib = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -468,6 +454,14 @@
     const st = $('wlStatus');
     if (st) { st.textContent = note || (loading ? 'بحمّل…' : ''); st.className = 'status'; }
   }
+  // something arrived from the server while he is typing a request: the lists and the suppliers to choose from, never the box under his fingers
+  function drawSoft() {
+    const a = document.activeElement, fm = $('wlForm');
+    if (!fm || !a || !fm.contains(a) || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) return draw();
+    const v = $('wlVendor');
+    if (v && form) v.outerHTML = vendorSelect('id="wlVendor"', v.value || form.vendor);
+    drawLists();
+  }
   // the lists under the form (called alone when only they change, so what is typed in the form stays)
   function drawLists() {
     const main = $('wlMain');
@@ -483,19 +477,23 @@
   }
 
   // keep = the sentence from the action that just ran stays on the screen (a refresh by hand clears it)
+  // asked again while one is on its way (an action just changed a request): that one read before the change, so it is read once more
+  let again = false;
   async function load(keep) {
-    if (!db() || loading) return;
-    loading = true; draw();
+    if (!db()) return;
+    if (loading) { if (keep) again = true; return; }
+    loading = true; drawSoft();
     try {
       const { data: d, error } = await db().rpc('ar_waitlist_overview');
       if (error) throw error;
       if (!d || d.ok === false) throw new Error('no');
       data = { waiting: d.waiting || [], call: d.call || [], leftover: d.leftover || [], vendors: d.vendors || [] };
-      loaded = true; if (!keep) note = '';
+      loaded = true; if (!keep && !again) note = '';
     } catch (e) {
       note = 'مقدرتش أحمّل الانتظار: ' + (e && e.message ? e.message : '-');
     }
-    loading = false; draw();
+    loading = false; drawSoft();
+    if (again) { again = false; await load(true); }
   }
 
   async function rpc(name, args) {

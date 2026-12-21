@@ -122,6 +122,7 @@
     finally { translating = false; draw(); }
   }
   async function add() {
+    if ($('niAdd').disabled) return;   // Enter twice
     const name = String($('niName').value || '').replace(/\s+/g, ' ').trim();
     const price = parsePrice($('niPrice').value), note = String($('niNote').value || '').replace(/\s+/g, ' ').trim().slice(0, 300);
     const qtyRaw = parsePrice($('niQty') ? $('niQty').value : ''), qty = qtyRaw == null ? null : Math.floor(qtyRaw);
@@ -186,5 +187,5 @@
     setTimeout(() => { if (db() && !$('app')?.classList.contains('hidden')) load(); }, 3000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
-  root.AskerNewItems = { open: load, list: () => items };
+  root.AskerNewItems = { open: load };
 })(typeof window === 'undefined' ? globalThis : window);

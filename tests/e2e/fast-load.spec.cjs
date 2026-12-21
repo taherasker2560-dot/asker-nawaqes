@@ -53,6 +53,6 @@ run('fast opening',async({page})=>{
  await reload(page);await ready(page);await page.waitForTimeout(2200);
  assert.ok(await page.evaluate(k=>!!localStorage.getItem(k),CACHE),'saved before logout');
  await page.click('#logoutBtn');
- await page.waitForFunction(()=>!document.getElementById('loginCard').classList.contains('hidden'));
+ await page.waitForFunction(()=>{const c=document.getElementById('loginCard'),a=document.getElementById('app');return window.AskerStaff&&c&&!c.classList.contains('hidden')&&a.classList.contains('hidden')}); // (the page loads again: nothing of this account stays in it)
  assert.equal(await page.evaluate(k=>localStorage.getItem(k),CACHE),null,'saved data removed on logout');
 });

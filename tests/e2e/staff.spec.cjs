@@ -94,10 +94,10 @@ run('Staff: a staff member sees only the sections open for him',async({page})=>{
  assert.equal(await shown('#staffOut'),true);
  page.once('dialog',d=>d.accept());
  await page.click('#staffLogout');
- await page.waitForFunction(()=>!document.getElementById('loginCard').classList.contains('hidden'));
+ await page.waitForFunction(()=>{const c=document.getElementById('loginCard'),a=document.getElementById('app');return window.AskerStaff&&c&&!c.classList.contains('hidden')&&a.classList.contains('hidden')}); // (the page loads again: nothing of this account stays in it)
  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('staff')),false);
  assert.equal(await page.evaluate(()=>localStorage.getItem('asker-role')),null);
- await page.evaluate(()=>{localStorage.removeItem('__fakeTables');window.__fakeSignedOut=false});
+ await page.evaluate(()=>{localStorage.removeItem('__fakeTables');localStorage.removeItem('__fakeOut');window.__fakeSignedOut=false});
 },{home:true});
 run('Staff: a stopped account sees nothing but the message',async({page})=>{
  await page.evaluate(()=>localStorage.setItem('__fakeTables',JSON.stringify({ar_staff:[{user_id:'u1',name:'موظف تجربة',perms:['tempsale'],active:false}]})));

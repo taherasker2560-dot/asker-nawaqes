@@ -108,9 +108,14 @@
       if (missing(e)) unavailable = true; else say('مقدرتش أجيب الملاحظات: ' + (e && e.message), true);
     } finally { loading = false; draw(); }
   }
+  let adding = false;
   async function add() {
     const inp = $('ntText'), text = clean(inp && inp.value);
-    if (!text || !db()) return;
+    if (!text || !db() || adding) return;   // a second tap while the first is on its way
+    adding = true;
+    try { await addNote(inp, text); } finally { adding = false; }
+  }
+  async function addNote(inp, text) {
     const place = $('ntPlace') && $('ntPlace').checked ? 'pharmacy' : 'any';
     const { error } = await db().from('ar_notes').insert({ text, place, status: 'open' });
     if (error) { say('مقدرتش أضيف: ' + error.message, true); return; }
@@ -163,5 +168,5 @@
     setTimeout(tick, 7000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
-  root.AskerNotes = { refresh: load, list: () => notes };
+  root.AskerNotes = { refresh: load };
 })(typeof window === 'undefined' ? globalThis : window);

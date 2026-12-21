@@ -182,5 +182,5 @@
     }
     return { html: cards.join(''), n: cards.length };
   }
-  root.AskerChronic = { load, data: () => data, count, listHtml, listAllHtml, allCount, snooze, rowsOf, messageFor, loaded: () => !!data };
+  root.AskerChronic = { load, data: () => data, count, listHtml, listAllHtml, allCount, snooze, messageFor, loaded: () => !!data };
 })(typeof window === 'undefined' ? globalThis : window);

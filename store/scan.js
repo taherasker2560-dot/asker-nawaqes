@@ -60,6 +60,7 @@
   }
   const TEXTS = {
     title: 'كرّر دواك بالباركود',
+    full: 'السلة فيها 30 صنف، ودي أقصى حاجة في الطلب الواحد',
     camHint: 'وجّه الكاميرا على باركود الصيدلية، وثبّت الموبايل ثانية',
     switchCam: '🔄 كاميرا تانية',
     noCam: 'الموبايل ده مش بيقرا الباركود من الموقع. اكتب الرقم اللي فوق الباركود في «رقم الكود».',
@@ -128,7 +129,7 @@
   // put an item in the cart (or say why not); true when it went in
   function put(it) {
     if (!A.canAdd(it)) { beep(false); say(it.needs_rx ? fill(TEXTS.needsRx, nameOf(it)) : fill(TEXTS.notOrderable, nameOf(it)), 'bad'); return false; }
-    A.add(it);
+    if (!A.add(it)) { beep(false); say(TEXTS.full, 'bad'); return false; }   // the cart holds 30 lines at most
     lastAdded = it.id;
     beep(true);
     if (navigator.vibrate) navigator.vibrate(60);
@@ -333,7 +334,6 @@
 
   root.AskerStoreScan = {
     attach(api) { A = api; },
-    open, close, drawList,
-    mode: () => mode,
+    open, close,
   };
 })(typeof window === 'undefined' ? globalThis : window);

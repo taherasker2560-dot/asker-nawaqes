@@ -161,9 +161,8 @@
       draw();
       say(gone.length === 1 ? `طلب #${gone[0].id} اتمسح` : `${gone.length} طلب اتمسحوا`, 'good');
     } catch (e) {
-      btn.disabled = false;
       say('ماتمسحش: ' + e.message, 'bad');
-    }
+    } finally { btn.disabled = false; }   // «امسح كل اللي خلصت» is one button for the whole page's life
   }
   $('storeOrdersPanel')?.addEventListener('click', (e) => {
     if (e.target.closest('#soDelAll')) return remove(orders.filter((o) => o.status === 'done' || o.status === 'cancelled').map((o) => String(o.id)), e.target.closest('#soDelAll'));

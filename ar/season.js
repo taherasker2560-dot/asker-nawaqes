@@ -142,11 +142,21 @@
     if (!rows.length) return;
     busy = true; say(''); draw();
     try {
-      const res = await db().from('ar_po_items').insert(rows).select('id');
+      let sent = rows, res = await db().from('ar_po_items').insert(rows).select('id');
+      // one open line per item: the laptop's automatic order may have put one of them in since the page was read, and one clash fails them all.
+      // Read what is in the order, mark it, and add only the rest (the same as alerts.js)
+      if (res.error && (res.error.code === '23505' || /duplicate key|ar_po_items_one_open/i.test(String(res.error.message || '')))) {
+        const o = await db().from('ar_po_items').select('id,item_id,qty').eq('status', 'open').in('item_id', rows.map((x) => x.item_id));
+        if (o.error) throw o.error;
+        const there = new Map((o.data || []).map((p) => [Number(p.item_id), p]));
+        for (const w of rows) { const p = there.get(Number(w.item_id)); if (p) { inPo.set(w.item_id, { id: p.id, qty: p.qty }); qtyDraft.delete(w.item_id); } }
+        sent = rows.filter((w) => !there.has(Number(w.item_id)));
+        res = sent.length ? await db().from('ar_po_items').insert(sent).select('id') : { data: [], error: null };
+      }
       if (res.error) throw res.error;
       // the ids come back in the order of the rows sent
       (res.data || []).forEach((r, k) => {
-        const w = rows[k];
+        const w = sent[k];
         if (!w) return;
         inPo.set(w.item_id, { id: r.id, qty: w.qty });
         qtyDraft.delete(w.item_id);
@@ -184,5 +194,5 @@
     const b = e.target.closest('.todo-row[data-view="season"]');
     if (b && $('seasonBox')) $('seasonBox').open = true;
   }, true);
-  root.AskerSeason = { load, data: () => data, count: () => strongCount(data), draw };
+  root.AskerSeason = { load, data: () => data, count: () => strongCount(data) };
 })(typeof window === 'undefined' ? globalThis : window);

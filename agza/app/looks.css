@@ -130,7 +130,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     --head-warm: #f4b98f; --head-warm-2: #f9d6bd; --head-mid: #fffdfc; --head-ink: #173b58;
     --close-1: #f4734f; --close-2: #c63015; --close-line: #8f2410;
     --ground: color-mix(in srgb, var(--accent) 6%, #f9f8f4);
-    --boxed: rgba(255, 255, 255, 0.8); --see: rgba(255, 255, 255, 0.58);
+
     --tint: color-mix(in srgb, var(--accent) 8%, #fff);
     --tint-line: color-mix(in srgb, var(--accent) 45%, #fff);
     --soft-shadow: 0 2px 10px rgba(16, 24, 32, 0.06);
@@ -186,8 +186,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 
   /* الشباك والكارت (طلبه 2026-12-20: «احدد الشاشات بخطوط مناسبه من جوه و من برة زى فارما فلاى … الهيد زى الهيد بتاع فارما»): برواز
      نحاسي، وعنوان على شكل شريطة (خوخي ← أبيض ← لون البرنامج) تخينة ناحية الكلام ورفيعة في ديلها، وزرار قفل أحمر */
-  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { border: 2px solid var(--frame); border-radius: 12px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 8px 26px rgba(65, 48, 36, 0.16); }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { border: 2px solid var(--frame);
+ }
   html.ag-d-royal :is(.it-card, .cd-card, .ca) { padding-top: 0; padding-inline: 16px; }
   html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar, html.ag-d-royal .sa-popbar, html.ag-d-royal .it-cardbar {
     position: relative; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-height: 44px; padding: 0 0 6px 10px;
@@ -231,7 +231,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   /* سطر + − * / وسطر الاختصارات تحت: كلام عادي، والمفتاح مربع رمادي فاتح */
   html.ag-d-royal .sa-hints { padding: 3px 10px; background: transparent; border: 0; border-block: 1.5px solid color-mix(in srgb, var(--frame) 45%, #e4e8ec); border-radius: 0; }
   html.ag-d-royal .sa-hints button { padding: 2px 6px; border: 0; background: transparent; color: var(--ink); }
-  html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: #f3f5f7; color: var(--muted);
+  html.ag-d-royal :is(.sa-hints, .sa-keys) kbd {  border: 1px solid var(--line); background: #f3f5f7; color: var(--muted);
     box-shadow: none; font-weight: 600; }
   html.ag-d-royal .sa-keys button { padding: 3px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font-weight: 500; }
   html.ag-d-royal .sa-keys button:hover { background: var(--tint); color: var(--accent-ink); }
@@ -288,7 +288,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   /* الشبابيك الصغيرة والرسايل: نفس البرواز والشريطة؛ اللي فوقه شباك تاني شريطته بتبهت (مش هو المتحدد) */
   html.ag-d-royal .sa-shade { background: rgba(243, 245, 247, 0.72); }
   html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: transparent; border-bottom: 0; opacity: 0.6; }
-  html.ag-d-royal :is(.ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card) { border: 2px solid var(--frame); border-radius: 12px; box-shadow: var(--pop-shadow); }
+  html.ag-d-royal :is(.ag-shade > .ag-card, .ag-one .ag-card) { border: 2px solid var(--frame); border-radius: 12px; box-shadow: var(--pop-shadow); }
   /* الدخول: خلفية بلون البرنامج الغامق، والكارت رخام ببرواز */
   html.ag-d-royal .ag-login { background: linear-gradient(180deg, var(--deep), var(--deeper)); }
   html.ag-d-royal .ag-login .ag-card { border: 2px solid var(--frame); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
@@ -301,7 +301,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
      البرنامج (رمادي ← screen بلون البرنامج ← multiply بلون الأرضية)، ولو الصورة ماتحمّلتش الأرضية بتفضل سادة فاتحة. fixed + --dx/--dy: العروق
      بتمشي مع الشباك وهو بيتسحب (مش بتتزحلق تحته) والشرايط اللاصقة تحت بتكمّل نفس العروق. الموبايل (أقل من 900): الخفيف على الشباك كله */
   html.ag-d-royal { --band: 16px; --bar: 44px; --boxed: #fff; --see: #fff; }
-  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card),
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card),
   html.ag-d-royal #windows > .ag-win > .ag-win-body .it-bottom,
   html.ag-d-royal .sa-shade > .sa-pop > .sa-in > :is(.sa-acts, .sa-foot):last-child,
   html.ag-d-royal:root body .cs-pf.pay > .cs-sideacts {
@@ -319,7 +319,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   /* الشريط اللي فيه العنوان بيطلع فوق في البرواز (مش جوه الشاشة) */
   html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar, html.ag-d-royal .sa-popbar, html.ag-d-royal .it-cardbar {
     margin: calc(-1 * var(--bar)) calc(-1 * var(--band)) 0; min-height: var(--bar); }
-  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card) {
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card) {
     background-color: #fff;
     background-image: linear-gradient(var(--frame-soft), var(--frame-soft)), linear-gradient(var(--frame-soft), var(--frame-soft)),
       linear-gradient(var(--frame-soft), var(--frame-soft)), linear-gradient(var(--frame-soft), var(--frame-soft)),
@@ -401,8 +401,9 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     .sa-usug [data-s].on, .up-list tbody tr.on .gc-st, tr.cd-late.sel td, tr.cd-off.sel td) { color: var(--on-accent); }
   html.ag-c-bright :is(.sa-boy.on small, .sa-usug [data-s].on small) { color: rgba(18, 23, 28, 0.75); }
   /* الكتابة باللون على الأبيض: النسخة الأغمق من اللون */
-  html.ag-c-bright :is(.ag-card h1, .ag-clock sup, .ag-keys button span, .sa-vat.on output, .sa.pu.pu-editing .sa-title::before, .ag-stbk.run, .ag-system, .aj-pn,
-    .ms-day b, .ms-sum .ms-total b, .cs-grid td.ck-pnl, .cn-mon, .it-ofafter b, .vt-yes, .ag-tip b) { color: var(--accent-ink); }
+  html.ag-c-bright .sa.pu.pu-editing .sa-title::before { color: var(--accent-ink); }   /* ::before مابيتقبلش جوه :is() */
+  html.ag-c-bright :is(.ag-card h1, .ag-clock sup, .ag-keys button span, .sa-vat.on output, .ag-stbk.run, .ag-system, .aj-pn,
+    .ms-day b, .ms-sum .ms-total b, .cs-grid td.ck-pnl, .it-ofafter b, .vt-yes, .ag-tip b) { color: var(--accent-ink); }
   /* ملكي: الأبيض اللي على اللون بيبقى غامق */
   html.ag-d-royal.ag-c-bright :is(.ag-item:hover, .ag-item:focus, .ag-item:hover :is(kbd, i),
     .ag-item:focus :is(kbd, i), .sa-btns [data-end], .sa-btns [data-end] kbd, .sa-popbar b, .sa-popbar .ag-close, .ag-main,

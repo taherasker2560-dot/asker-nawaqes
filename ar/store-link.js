@@ -41,7 +41,8 @@
     if (root.qrcode) return Promise.resolve();
     if (!libLoading) libLoading = new Promise((ok, bad) => {
       const s = document.createElement('script');
-      s.src = QR_LIB; s.onload = ok; s.onerror = () => { libLoading = null; bad(new Error('lib')); };
+      const fail = () => { libLoading = null; bad(new Error('lib')); };
+      s.src = QR_LIB; s.onload = () => (root.qrcode ? ok() : fail()); s.onerror = fail;
       document.head.append(s);
     });
     return libLoading;

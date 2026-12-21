@@ -137,30 +137,31 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   // balances: one match, several matches, none
   const vend = (n) => () => n === 1 ? [{ id: 12, name: 'مخزن الأول', short: 'الاول', balance: 96422.75, last_payment: 5000, last_payment_at: '2026-11-12T10:00:00Z' }] : n === 2 ? [{ id: 1, name: 'أ' }, { id: 2, name: 'ب' }] : [];
   x = await ask({ text: 'رصيد الأول' }, { gemini: { call: { name: 'balance', args: { party: 'vendor', name: 'الأول' } }, status: 200 }, rows: { ar_vendors: vend(1) } });
-  assert.equal(x.j.speak, 'مخزن الأول: علينا له 96 423 جنيه، وآخر دفعة 5 000 يوم 12/11. أفتحلك حسابه؟');
+  // the amount is on the screen only: the phone speaks where customers stand (owner 2026-12-02)
+  assert.equal(x.j.speak, 'مخزن الأول: المبلغ على الشاشة. أفتحلك حسابه؟');
+  assert.equal(x.j.show, 'مخزن الأول: علينا له 96 423 جنيه، وآخر دفعة 5 000 يوم 12/11.');
   assert.deepEqual(x.j.open, { vendor: 12 });
   x = await ask({ text: 'رصيد احمد' }, { gemini: { call: { name: 'balance', args: { party: 'customer', name: 'احمد' } }, status: 200 }, rows: { ar_customers: () => [{ id: 3, name: 'أحمد علي', balance: -20 }] } });
-  assert.equal(x.j.speak, 'أحمد علي: ليه عندنا 20 جنيه. أفتحلك حسابه؟');
+  assert.equal(x.j.speak, 'أحمد علي: المبلغ على الشاشة. أفتحلك حسابه؟'); assert.equal(x.j.show, 'أحمد علي: ليه عندنا 20 جنيه.');
   x = await ask({ text: 'رصيد محمد' }, { gemini: { call: { name: 'balance', args: { party: 'vendor', name: 'محمد' } }, status: 200 }, rows: { ar_vendors: vend(2) } });
   assert.match(x.j.speak, /^فيه 2 موردين بالاسم ده: أ، ب\. تقصد مين؟$/);
 
   // sales: summed by kind, returns taken off
   x = await ask({ text: 'مبيعات النهارده' }, { gemini: { call: { name: 'sales', args: { period: 'today' } }, status: 200 }, rows: { ar_sales: () => [{ kind: 'sale', total: 1000 }, { kind: 'sale', total: 500 }, { kind: 'return', total: 100 }] } });
-  assert.equal(x.j.speak, 'مبيعات النهارده: 1 400 جنيه في 3 فاتورة، والمرتجع 100.');
+  assert.equal(x.j.speak, 'مبيعات النهارده على الشاشة: 2 فاتورة.'); assert.equal(x.j.show, 'مبيعات النهارده: 1 400 جنيه في 2 فاتورة، والمرتجع 100.');
   // warehouses: the main one wins over a small one with the same word; an English-named one by its Arabic name, both accounts
   x = await ask({ text: 'رصيد الفتح' }, { gemini: { call: { name: 'balance', args: { party: 'vendor', name: 'الفتح' } }, status: 200 },
     rows: { ar_vendors: () => [{ id: 2540, name: 'مخزن الفتح للادوية', balance: 1000, invoices: 900 }, { id: 9, name: 'مخزن دار الفتح اكسسوار', balance: 5, invoices: 3 }] } });
-  assert.equal(x.j.speak, 'مخزن الفتح للادوية: علينا له 1 000 جنيه. أفتحلك حسابه؟');
+  assert.equal(x.j.speak, 'مخزن الفتح للادوية: المبلغ على الشاشة. أفتحلك حسابه؟'); assert.equal(x.j.show, 'مخزن الفتح للادوية: علينا له 1 000 جنيه.');
   x = await ask({ text: 'وابن سينا' }, { gemini: { call: { name: 'balance', args: { party: 'vendor', name: 'ابن سينا' } }, status: 200 },
     rows: { ar_vendors: (u) => decodeURIComponent(u.search).includes('IBN SINA') ? [{ id: 188, name: 'IBN SINA 2', balance: 200, invoices: 50 }, { id: 2495, name: 'IBN SINA 1', balance: 0, invoices: 40 }] : [] } });
-  assert.equal(x.j.speak, 'IBN SINA 2: علينا له 200 جنيه. IBN SINA 1: حسابه خالص.');
+  assert.equal(x.j.speak, 'حسابات IBN SINA 2 وIBN SINA 1 على الشاشة.'); assert.equal(x.j.show, 'IBN SINA 2: علينا له 200 جنيه. IBN SINA 1: حسابه خالص.');
   // «اقرالي أهمهم» right after a bag: that bag, even when Gemini did not name it
   x = await ask({ text: 'اقرالي أهمهم', ctx: { list: 'bag', bag: '2434' } }, { gemini: { call: { name: 'shortages', args: { which: 'general', read_aloud: true } }, status: 200 } });
   assert.equal(x.j.walk.items[0].say, 'TISSUE 700، عندنا 0، والمتوسط 34');
   // «افتح + a page» opens at once, without Gemini; anything longer is not taken for a page
   assert.equal(F.pageOf('افتح الطلبيات'), 'drafts'); assert.equal(F.pageOf('افتحلي طلبات الموقع'), 'storeorders');
   assert.equal(F.pageOf('افتح حقيبة النواقص اليومية'), null); assert.equal(F.pageOf('الطلبيات'), null);
-  assert.equal(F.cairoMidnight(Date.UTC(2026, 10, 17, 1, 0, 0)), '2026-11-16T22:00:00.000Z', 'Cairo is UTC+2 in November');
 
   // pages, small talk, the laptop, Gemini down, a model without the «no thinking» switch
   x = await ask({ text: 'افتح الطلبيات' }, { gemini: { call: { name: 'open_page', args: { page: 'drafts' } }, status: 200 } });

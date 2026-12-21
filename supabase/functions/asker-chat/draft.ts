@@ -173,7 +173,7 @@ export function accountFact(balance: number, stopped: boolean): string {
   return (b > 0.5 ? `حسابه: عليه ${money(b)}` : b < -0.5 ? `حسابه: له ${money(-b)}` : 'حسابه: خالص') + (stopped ? ' · الآجل موقوف' : '');
 }
 export function orderFact(o: { id: number; status: string; total?: number | null; created_at: string }): string {
-  return `طلب رقم ${o.id}: ${ORDER_AR[o.status] || o.status}${o.total != null ? ` · ${money(o.total)}` : ''} · ${String(o.created_at).slice(0, 10)}`;
+  return `طلب رقم ${o.id}: ${ORDER_AR[o.status] || o.status}${o.total != null ? ` · ${money(o.total)}` : ''}${o.created_at ? ` · ${String(o.created_at).slice(0, 10)}` : ''}`;
 }
 type Msg = { id: number; at: string; sender: string; kind: string; body: string | null; media: string | null };
 // the talk as Gemini reads it: the messages still waiting for an answer are marked
@@ -273,7 +273,11 @@ export async function makeDraft(ctx: Ctx, chat: Chat): Promise<{ skipped?: strin
     } else if (kind === 'account') facts.push('العميل ده كاش، مالوش حساب آجل عندنا');
   }
   const orFilter = chat.customer_id ? `customer_id=eq.${chat.customer_id}` : chat.phone ? `phone=eq.${chat.phone}` : '';
-  if (orFilter) for (const o of await rows(`/rest/v1/ar_store_orders?select=id,status,total,created_at&${orFilter}&order=id.desc&limit=3`) as { id: number; status: string; total: number; created_at: string }[]) facts.push(orderFact(o));
+  if (orFilter) for (const o of await rows(`/rest/v1/ar_store_orders?select=id,status,total,created_at&${orFilter}&order=id.desc&limit=3`) as { id: number; status: string; total: number; created_at: string }[]) {
+    // a number nobody checked (typed on the page): only where the order is; its amount and day are for the pharmacy, under the answer
+    if (chat.customer_id) facts.push(orderFact(o));
+    else { facts.push(orderFact({ ...o, total: null, created_at: '' })); ownerFacts.push(orderFact(o)); }
+  }
   // the greeting only once (owner 2026-11-14: «الكلام دافى بس فى اول المحادثه»): the pharmacy answered him before = not first
   const first = !history.some((m) => m.sender === 'pharmacy');
   const out = await gem(env, fetchImpl, [{ text: REPLY_PROMPT + '\n\nاسم العميل: ' + (chat.name || 'مش معروف') + '\nأول رد في المحادثة: ' + (first ? 'أيوه' : 'لأ') + '\n\nالمحادثة:\n' + talk + '\n\nهو عايز: ' + String(ask.summary || '') + '\n\nfacts:\n' + (facts.join('\n') || '(مفيش)') }, ...photos], REPLY_SCHEMA);

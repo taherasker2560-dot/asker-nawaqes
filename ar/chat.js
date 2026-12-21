@@ -101,7 +101,7 @@
     try {
       const { data } = await db().from('ar_chat_drafts').select('id,for_msg,kind,body,facts,status').eq('chat_id', me.c.id).eq('status', 'ready').order('id', { ascending: false }).range(0, 0);
       const d = (data || [])[0] || null;
-      if ((d && d.id) !== (me.draft && me.draft.id)) { me.draft = d; if (st === me) drawChat(); }
+      if ((d && d.id) !== (me.draft && me.draft.id)) { me.draft = d; if (st === me) drawChat(true); }
     } catch (e) { /* before migration 202611141800 */ }
   }
   // the trial week's numbers: how often each kind went as it was / was edited / was skipped (the last 30 days)
@@ -161,7 +161,7 @@
       failed = (e && e.message) || String(e);
     } finally {
       loading = false;
-      draw();
+      draw(true);
     }
   }
   async function loadMsgs() {
@@ -187,7 +187,7 @@
     } catch (e) {
       me.error = (e && e.message) || String(e);
     }
-    if (st === me) drawChat();
+    if (st === me) drawChat(true);
     if (st === me) loadDraft(me);
   }
   // a cash chat whose number is a credit customer's (owner 2026-11-14, his choice «أ»): his account link goes to that number
@@ -236,21 +236,27 @@
       `<span class="ch-main"><strong class="notr">${esc(who)}</strong>${tag ? ` <small>· ${tag}</small>` : ''}<span class="ch-last notr">${esc(c.last_from === 'pharmacy' ? 'إنت: ' : '')}${esc(c.last_text || '')}</span></span>` +
       `<span class="ch-side"><small>${esc(whenText(c.last_at, now))}</small>${Number(c.waiting) > 0 ? `<b class="ch-n">${esc(c.waiting)}</b>` : ''}${ready.has(c.id) ? '<span class="ch-bot">🤖 الرد جاهز</span>' : ''}</span></button>`;
   }
+  // the page reads again every 15 seconds: the screen is touched only when something on it really changed (2026-12-21: the list jumped under his finger)
+  function put(box, html) {
+    if (box.chHtml === html && box.firstChild) return false;
+    box.chHtml = html; box.innerHTML = html;
+    return true;
+  }
   function drawList() {
     const box = $('chatPanel');
     if (!box) return;
-    if (chats == null) { box.innerHTML = failed ? `<p class="status bad">مقدرتش أجيب الرسايل: ${esc(failed)}</p>` : '<p class="status">بيجيب الرسايل…</p>'; return; }
+    if (chats == null) { box.chHtml = ''; box.innerHTML = failed ? `<p class="status bad">مقدرتش أجيب الرسايل: ${esc(failed)}</p>` : '<p class="status">بيجيب الرسايل…</p>'; return; }
     const n = waitingCount(chats), list = pickChats(chats, filter), now = new Date();
     const people = chats.filter((c) => !c.supplier).length, houses = chats.length - people;
     const chip = (f, label) => `<button type="button" class="chip${filter === f ? ' on' : ''}" data-chat-filter="${f}">${label}</button>`;
-    box.innerHTML = '<h2>الرسايل</h2>' +
+    put(box, '<h2>الرسايل</h2>' +
       `<p class="hint">العملاء بيكتبولك من صفحة الرسايل بتاعتنا (الرابط في رسالة الترحيب على الواتس، و«💬 كلّمنا» في حساب العميل). لما ترد بيجيلهم إشعار.</p>` +
       `<p class="hint">الرسايل بتتمسح لوحدها بعد 7 أيام.</p>` +
       pushHtml() + autoHtml() +
       (listNote ? `<p class="status good">${esc(listNote)}</p>` : '') +
       `<div class="chips">${chip('waiting', `مستنية رد <b>${n}</b>`)}${chip('all', `الكل <b>${people}</b>`)}${houses ? chip('wh', `🏬 المخازن <b>${houses}</b>`) : ''}</div>` +
       (list.length ? list.map((c) => rowHtml(c, now)).join('') : `<p class="hint">${filter === 'waiting' ? 'مفيش حد مستني رد.' : 'لسه محدش كتب.'}</p>`) +
-      (failed ? `<p class="status bad">مقدرتش أجيب الرسايل: ${esc(failed)}</p>` : '');
+      (failed ? `<p class="status bad">مقدرتش أجيب الرسايل: ${esc(failed)}</p>` : ''));
   }
   function msgHtml(m) {
     const mine = m.sender === 'pharmacy', url = m.media && st.urls[m.media];
@@ -266,9 +272,14 @@
     const del = ownerHere() ? ` <button type="button" class="ch-x" data-chat-delmsg="${esc(m.id)}" aria-label="امسح الرسالة">🗑</button>` : '';
     return `<div class="ch-b ${mine ? 'us' : 'them'}">${mine ? `<span class="ch-who">${esc(by || 'الصيدلية')}</span>` : ''}${inner}<small>${esc(whenText(m.at, new Date()))}${del}</small></div>`;
   }
-  function drawChat() {
+  // soft = nobody pressed anything (the page read again): a voice note that is playing is left alone until the next time
+  function drawChat(soft) {
     const box = $('chatPanel');
     if (!box || !st) return;
+    const same = box.chId === st.c.id, th0 = same ? $('chatThread') : null, t0 = same ? $('chatReply') : null;
+    if (soft && th0 && [...th0.querySelectorAll('audio')].some((a) => !a.paused && !a.ended)) return;
+    const top0 = th0 ? th0.scrollTop : 0, atEnd = !th0 || th0.scrollHeight - th0.scrollTop - th0.clientHeight < 60;
+    const typing = t0 && document.activeElement === t0 ? [t0.selectionStart, t0.selectionEnd] : null;
     const c = st.c, who = c.supplier || c.name || showPhone(c.phone);
     const draft = $('chatReply') ? $('chatReply').value : (st.draft_text || '');
     const wa = c.phone ? `https://wa.me/2${c.phone}` : '';
@@ -279,7 +290,7 @@
       : `<div class="ch-acct"><span>كاش${c.phone ? ` · <b dir="ltr">${esc(showPhone(c.phone))}</b>` : ''}</span>${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener">📱 واتس</a>` : ''}</div>` +
         (st.phoneAcct ? `<div class="ch-acct ch-phoneacct"><span>📇 رقمه متسجل على حساب آجل: <b class="notr">${esc(st.phoneAcct.name)}</b> · كود ${esc(st.phoneAcct.id)}</span>` +
           (ownerHere() ? `<button type="button" class="linklike" data-chat-acctlink>🔗 ابعتله رابط حسابه على الواتس</button>` : '') + '</div>' : '');
-    box.innerHTML = `<button type="button" class="secondary small cu-back" data-chat-back>→ رجوع للرسايل</button>` +
+    const fresh = put(box, `<button type="button" class="secondary small cu-back" data-chat-back>→ رجوع للرسايل</button>` +
       `<h2 class="notr">${esc(who)}</h2>` + acct +
       `<div class="ch-thread" id="chatThread">${st.msgs.map(msgHtml).join('') || '<p class="hint">مفيش رسايل.</p>'}</div>` +
       (st.error ? `<p class="status bad">${esc(st.error)}</p>` : '') +
@@ -290,13 +301,18 @@
       (st.note ? `<p class="status ${st.noteBad ? 'bad' : 'good'}">${esc(st.note)}</p>` : '') +
       supHtml() +
       // the owner only (owner 2026-11-14 «عايز اوبشن لحذف الرسائل»)
-      (ownerHere() ? `<button type="button" class="secondary small ch-del" data-chat-del${st.busy ? ' disabled' : ''}>🗑 امسح المحادثة</button>` : '');
+      (ownerHere() ? `<button type="button" class="secondary small ch-del" data-chat-del${st.busy ? ' disabled' : ''}>🗑 امسح المحادثة</button>` : ''));
+    box.chId = st.c.id;
     const t = $('chatReply');
-    if (t) t.value = draft;
-    const th = $('chatThread');
-    if (th) th.scrollTop = th.scrollHeight;
+    if (t && t.value !== draft) t.value = draft;
+    if (!fresh) return;
+    if (t && typing) { t.focus({ preventScroll: true }); t.setSelectionRange(typing[0], typing[1]); }
+    const th = $('chatThread'), last = st.msgs[st.msgs.length - 1];
+    // he was reading older messages: he stays there, unless the new one is our own answer
+    if (th) th.scrollTop = atEnd || (last && last.sender === 'pharmacy' && last.id !== st.seenLast) ? th.scrollHeight : top0;
+    st.seenLast = last && last.id;
   }
-  function draw() { if (st) drawChat(); else drawList(); }
+  function draw(soft) { if (st) drawChat(soft); else drawList(); }
   // «🤖 الرد المقترح»: what the bot wrote, what it used, and ابعت / عدّل / سيبه
   function draftHtml() {
     const d = st && st.draft;
@@ -526,7 +542,6 @@
   root.AskerChat = {
     open() { loadChats(); if (!pushState) checkPush(); clearInterval(timer); timer = setInterval(tick, POLL_MS); },
     close() { clearInterval(timer); timer = null; },
-    list: () => chats,
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })(typeof window === 'undefined' ? globalThis : window);
