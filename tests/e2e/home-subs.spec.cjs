@@ -82,11 +82,14 @@ const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.f
 const reads=(page)=>page.evaluate(()=>window.__gReads);
 const line1={item_id:1,gkey:'tab|pantoprazole 40mg',confident:true,ingredients:'pantoprazole 40mg',form:'tab'};
 const showing=(page)=>page.waitForFunction(()=>/بانتولوك/.test(document.getElementById('hsItems').textContent));
+// the FIRST read of the ingredient list can still be on its way when the items already show (a slow machine): a line added before it arrives is
+// picked up by that read, and the «10 minutes is too soon» check then fails for no fault of the page. So wait until the first read is in the cache.
+const subsRead=async(page)=>{for(let i=0;i<200;i++){if(await page.evaluate(async()=>{const c=await window.AskerCache.get('hs-subs-v1');return !!(c&&c.rows&&c.rows.length)}))return;await page.waitForTimeout(50)}throw new Error('the ingredient list never arrived')};
 run('substitutes: a page left open reads the list again after 30 minutes, the new lines reach it without a reload (typing asks)',async({page})=>{
  await seed(page,true,[1]);await page.reload();await ready(page);
  await page.fill('#hsQ','PANTOLOC 40');await showing(page);
  assert.equal(await subsOf(page,'بانتولوك'),null,'the server has no ingredient line for PANTOLOC 40 yet: no box');
- await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);   // uploaded to the server while the window stays open
+ await subsRead(page);await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);   // uploaded to the server while the window stays open
  await countReads(page);
  // 10 minutes: too soon, the copy in memory is used as it is
  await later(page,10);await page.fill('#hsQ','PANTOLOC 40 ');await page.waitForTimeout(400);
@@ -107,7 +110,7 @@ run('substitutes: back on the window after 30 minutes (visibilitychange): the ne
  await seed(page,true,[1]);await page.reload();await ready(page);
  await page.fill('#hsQ','PANTOLOC 40');await showing(page);
  assert.equal(await subsOf(page,'بانتولوك'),null);
- await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);
+ await subsRead(page);await page.evaluate((l)=>window.__tables.ar_store_generic.push(l),line1);
  await countReads(page);
  await later(page,31);
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));

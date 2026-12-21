@@ -82,7 +82,7 @@
   const $ = (id) => document.getElementById(id);
   const db = () => root.AskerApp && root.AskerApp.client;
   const FN = 'asker-adam';
-  const POLL_MS = 3000, POLL_MAX = 60;   // the laptop gets three minutes
+  const POLL_MS = 3000, POLL_MAX = 120;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
   let msgs = [], busy = false, gen = 0;
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   // the function's own message when it refuses
