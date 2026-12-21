@@ -85,7 +85,9 @@
   const roundStep = () => (rinfo ? Math.round(Number(rinfo.total_round || 0) * 100) : 0);
   const roundD = (b, v, k = kind) => {
     const s = roundStep(), g = taxedC(b, k);
-    return v == null || s <= 1 || g - v <= 0 ? v : g - Math.round((g - v) / s) * s;
+    if (v == null || s <= 1 || g - v <= 0) return v;
+    // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فالتقريب فيه لتحت بس (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
+    return g - (k === 'return' ? Math.floor((g - v) / s) : Math.round((g - v) / s)) * s;
   };
   const discC = (b, k = kind) => roundD(b, cents(b.disc), k);
   const dueC = (b, k = kind) => taxedC(b, k) - discC(b, k);
@@ -321,7 +323,7 @@
       });
     }
     pops = []; sel = -1; ghostSig = ''; layoutKey = '';
-    receiptInfo(true);
+    receiptInfo(true).then(() => { if (isMine()) render(); });   // التقريب بيوصل بعد الفتح: الإجمالي يترسم مقرّب من غير ما يستنى تغيير
     ui.openWindow(k === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات', html(), k === 'return' ? 'returns' : 'sales');
     const body = ui.body();
     body.addEventListener('click', onClick);
@@ -356,10 +358,23 @@
       if ((l.vp || l.pass) && q.price != null) l.price = Number(q.price);
       b.lines.push(l);
     }
+    // نفس أسئلة نزول الصنف (afterAdd): اللي مش مسموحله يبيع من غير رصيد، سطر الصنف اللي أكتر من الموجود بيطلع؛ والمحظور بيعه بيتسأل عليه
+    let short = 0;
+    if (!can('sell_zero_stock')) {
+      b.lines.slice().forEach((l) => { if (l.track && !l.noStock && avail(l, b) < need(l)) { b.lines.splice(b.lines.indexOf(l), 1); short += 1; } });
+    }
     sel = -1; keep(); render(); home();
+    const banned = b.lines.filter((l) => l.blocked);
+    if (banned.length) {
+      ask('تم حظر بيع هذا الصنف: ' + banned.map((l) => l.name).join('، ') + '. هل انت متأكد من بيعه؟',
+        () => { banned.forEach((l) => { l.blockOk = true; }); keep(); },
+        () => { banned.forEach((l) => { const i = b.lines.indexOf(l); if (i >= 0) b.lines.splice(i, 1); }); keep(); render(); home(); });
+    }
+    const sns = b.lines.filter((l) => l.sn && !l.serial).length;
     // رقم العرض إنجليزي: معزول في آخر الجملة عشان مايلخبطش ترتيب الكلام
     flash('اتنقل ' + b.lines.length + ' صنف من ' + f.from + (miss ? ' — ' + miss + ' صنف ملغى أو مش موجود ماتنقلش' : '') +
-      (f.disc ? ' — خصم العرض ماتنقلش: F2 لو عاوزه' : ''), !!miss || !!f.disc);
+      (f.disc ? ' — خصم العرض ماتنقلش: F2 لو عاوزه' : '') + (short ? ' — ' + short + ' صنف أكتر من الرصيد ماتنقلش: ' + NOT.sell_zero_stock : '') +
+      (sns ? ' — ' + sns + ' صنف محتاج رقم مسلسل: N' : ''), !!miss || !!f.disc || !!short || !!sns);
   }
   function xCell(l) {
     if (kind === 'return') return l.rx ? '<button type="button" class="sa-link" data-x>' + mmyy(l.rx) + '</button>' : l.hasX && !l.noStock ? '<button type="button" class="sa-link" data-x>؟</button>' : '';
@@ -477,13 +492,11 @@
   function onClick(e) {
     if (e.target.closest('.sa-shade')) return;
     // الفاتورة بتتحفظ: مفيش دوسة تغيّر فاتورة أو سطر
-    if (saving && e.target.closest('[data-key], [data-end], [data-opts], [data-new], [data-ccx], [data-subs], [data-use], [data-say], .sa-rows tr')) { flash('استنى، الفاتورة بتتحفظ', true); return; }
+    if (saving && e.target.closest('[data-key], [data-end], [data-opts], [data-ccx], [data-subs], [data-use], [data-say], .sa-rows tr')) { flash('استنى، الفاتورة بتتحفظ', true); return; }
     if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
     if (e.target.closest('[data-end]')) { openEnd(); return; }   // «انهاء»: شباك فارما فلاي (نقدية / آجلة / حفظ للإسترجاع / إلغاء / رجوع)
     if (e.target.closest('[data-opts]')) { openOptions(); return; }
     if (e.target.closest('[data-use]')) { openUsage(); return; }   // زرار «استخدام الأدوية» (زي Ctrl+L)
-    const nb = e.target.closest('[data-new]');
-    if (nb) { fresh(nb.getAttribute('data-new')); return; }
     if (e.target.closest('[data-subs]')) { openSubs(); return; }
     if (e.target.closest('[data-ccx]')) { const b = bill(); if (locked(b)) return; if (b.ccust) { flash('«' + b.ccust.name + '» اتشال من الفاتورة'); b.ccust = null; keep(); render(); } home(); return; }
     const k = e.target.closest('[data-key]');
@@ -525,8 +538,9 @@
       '<div class="sa-popbar"><b>' + esc(title) + '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
     host.appendChild(shade);
     const w = shade.firstChild;
-    const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
-    w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    const p = { name, w, shade, key: null, esc: null, busy: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
+    // busy = الشباك بيحفظ دلوقتي: × و«خروج» وEsc مابيقفلوهوش لحد ما الرد يرجع (الفاتورة بتتشال ساعتها)
+    w.addEventListener('click', (e) => { if (e.target.closest('[data-close]') && !(p.busy && p.busy())) close(p); });
     pops.push(p);
     return p;
   }
@@ -891,9 +905,9 @@
     if (!n.packs && !n.units) n.packs = 1;
     b.lines[i] = n;
     if (b === bill()) sel = i;
-    changed();
+    changed(false, b);   // خصم الفاتورة اللي اتبدّل فيها، مش اللي على الشاشة دلوقتي (الصنف ممكن يكون نزل بعد ما اتنقل لفاتورة تانية)
     flash('اتبدّل «' + l.name + '» بـ «' + n.name + '»');
-    afterAdd(b, k, n, () => { const j = b.lines.indexOf(n); if (j >= 0) b.lines[j] = l; changed(true); });
+    afterAdd(b, k, n, () => { const j = b.lines.indexOf(n); if (j >= 0) b.lines[j] = l; changed(true, b); });
   }
   // «اختار الصلاحية»: الصلاحيات اللي عليها رصيد في مكان البيع، الأقرب الأول؛ Esc = الأقرب (الدفتر بيختار)
   // وتحتها «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» زي فارما فلاي: المكتوب بيمشي زي صلاحية الباركود المربع (useLabel):
@@ -2392,6 +2406,7 @@
     };
     p.q('[data-ok]').onclick = ok;
     p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    p.busy = () => busy;
     focusSel(box);
   }
   // «حفظ عملية البيع مع استلام جزء من الثمن» (فارما فلاي frmPosPartialSaveTicket: اسم العملية، الاجمالى، المدفوع، حفظ / خروج): البيعة بتتحفظ
@@ -2457,13 +2472,14 @@
       const r = rows[at];
       if (!r) return;
       const bk = books[k], cur = bill();
-      if (cur.lines.length && bk.bills.length >= MAX[k]) { p.err((k === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[k] + ': احفظ أو الغي واحدة'); return; }
+      if (filled(cur) && bk.bills.length >= MAX[k]) { p.err((k === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[k] + ': احفظ أو الغي واحدة'); return; }
       let got = null;
       try { got = await ui.call('/rpc/take_held', { method: 'POST', body: { p_id: r.id } }); } catch (e) { if (e.message !== '401') p.err(e.message); return; }
       close(p);
       const src = (got && got.bill) || {}, nb = newBill();
       nb.lines = Array.isArray(src.lines) ? src.lines : []; nb.disc = Number(src.disc) || 0; nb.cust = src.cust || null; nb.ccust = src.ccust || null; nb.sub = src.sub || null; nb.note = src.note || ''; nb.rx = src.rx || null;
-      if (!cur.lines.length) bk.bills[bk.cur] = nb; else { bk.bills.push(nb); bk.cur = bk.bills.length - 1; }
+      // الفاتورة اللي عليها عميل أو مذكرة من غير أصناف بتفضل (زي «تحويل الى فاتورة بيع»)
+      if (!filled(cur)) bk.bills[bk.cur] = nb; else { bk.bills.push(nb); bk.cur = bk.bills.length - 1; }
       sel = -1; prune(); keep(); render();
       flash('اترجعت التذكرة «' + r.name + '»');
       // أسعارها وموجودها من الدفتر دلوقتي (ممكن تكون اتحفظت من بدري)
@@ -2570,7 +2586,7 @@
   // للمالك والمدير اللي «يمكنه اجراء عمليات تبادل». الدفتر: ph.exchange_list / ph.save_exchange / ph.save_exchange_doc
   let xchBusy = false;
   async function openExchange() {
-    const s = (ui && ui.session) || {}, b = bill(), out = kind === 'sale';
+    const s = (ui && ui.session) || {}, b = bill(), k = kind, out = k === 'sale';
     if (!/^(owner|manager)$/.test(s.role || '') || !can('exchange')) { flash('غير مسموح لك اجراء تبادل', true); return; }
     if (!b.lines.length) { flash('مفيش أصناف في الفاتورة', true); return; }
     if (locked(b)) return;
@@ -2633,7 +2649,8 @@
       cl.querySelector('tbody').innerHTML = found.map((c, i) => '<tr data-c="' + i + '"><td dir="ltr">' + esc(c.code) + '</td><td dir="auto">' + esc(c.name) + '</td><td dir="ltr">' + esc(c.phone) + '</td></tr>').join('');
       cl.hidden = false;
     };
-    let posting = false;
+    let posting = false, made = null;   // made = العملية الجديدة اللي اتعملت في محاولة فشلت بعدها: المحاولة التانية بنفس الاسم بتستعملها بدل عملية فاضية تانية
+    p.busy = () => posting;
     const go = async () => {
       if (posting) return;
       const name = nameBox.value.trim();
@@ -2643,14 +2660,15 @@
       let op = cust || name ? null : ops[at], debt = null;
       try {
         if (cust) { const r = await ui.call('/rpc/customer_exchange', { method: 'POST', body: { p: { customer_id: cust.id } } }); op = { id: r.id, name: r.customer, cust: true }; debt = cents(r.debt); }
-        else if (!op) { const r = await ui.call('/rpc/save_exchange', { method: 'POST', body: { p: { name } } }); op = { id: r.id, name: r.name }; }
+        else if (!op && made && made.typed === name) op = made.op;
+        else if (!op) { const r = await ui.call('/rpc/save_exchange', { method: 'POST', body: { p: { name } } }); op = { id: r.id, name: r.name }; made = { typed: name, op }; }
         const body = { client_uuid: b.uuid, exchange_id: op.id, direction: out ? 'out' : 'in',
           lines: b.lines.map((l) => ({ item_id: l.id, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, price: l.vp ? l.price : null,
             expiry: out ? (l.x ? String(l.x).slice(0, 7) : null) : (l.rx || null) })) };
         const r = await ui.call('/rpc/save_exchange_doc', { method: 'POST', body: { p: body } });
         posting = false;
         close(p);
-        dropBill(kind, b);
+        dropBill(k, b);
         const total = cents(r && r.total);
         const after = debt == null ? '' : ' · مديونية التبادل ' + n2(r && r.repeat ? debt : debt + (out ? total : -total));
         flash((r && r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + (out ? 'خروج بضائع' : 'دخول بضائع') + ' رقم ' + ((r && r.no) || '—') +
@@ -2712,7 +2730,7 @@
   let unpBusy = false;
   function openUnposted() {
     if (!isBoss()) { flash('غير مسموح لك عمل فاتورة مبيعات غير مرصدة: للمالك والمدير', true); return; }
-    const b = bill();
+    const b = bill(), k = kind;
     if (!b.lines.length) { flash('الفاتورة فاضية: ضيف الأصناف اللي هتتطبع في الفاتورة الأول', true); return; }
     const gross = b.lines.reduce((s, l) => s + Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), 0);
     const disc0 = clamp(cents(b.disc), 0, gross);
@@ -2749,6 +2767,7 @@
       show();
     });
     nm.addEventListener('input', () => p.err(''));
+    p.busy = () => unpBusy;
     const go = async () => {
       if (unpBusy) return;
       const name = nm.value.trim().replace(/\s+/g, ' ');
@@ -2766,7 +2785,7 @@
       try { r = await ui.call('/rpc/save_unposted_sale', { method: 'POST', body: { p: body } }); } catch (e) { unpBusy = false; if (e.message !== '401') p.err(e.message); return; }
       unpBusy = false;
       close(p);
-      dropBill(kind, b);
+      dropBill(k, b);
       flash((r.repeat ? 'اتسجلت قبل كده: ' : 'اتسجلت: ') + 'فاتورة مبيعات غير مرصدة رقم ' + r.no + ' باسم ' + name + ' · بعد الخصم ' + n2(cents(r.net)) +
         ' · مابتأثرش على المخزون ولا الخزنة · المتابعة من «خيارات» ← U');
       printUnp({ no: r.no, at, customer: name, gross: r.gross, discount: r.discount, net: r.net,
@@ -2991,10 +3010,12 @@
       read();
     };
     let posting = false;
+    // رقم واحد للشباك كله: لو الرد ضاع بعد ما الدفتر سجّل، «حفظ» تاني بيرجع نفس المرتجع بدل ما يسجّله مرتين
+    const uid = uuid();
     const post = async (refund, picked, who) => {
       if (posting) return;
       posting = true;
-      const body = { client_uuid: uuid(), sale_id: d.id, refund, lines: picked.map((l) => ({ sale_line_id: l.line_id, qty_units: l.back })) };
+      const body = { client_uuid: uid, sale_id: d.id, refund, lines: picked.map((l) => ({ sale_line_id: l.line_id, qty_units: l.back })) };
       let path = '/rpc/post_sale_return';
       if (who) { body.pin = who.pin; path += '_pin'; }   // «استخدام رقم التعريف فى المبيعات»: المرتجع باسم الموظف
       let r = null;
@@ -3309,6 +3330,7 @@
       if (l.batch && k === 'sale') x.batch_id = l.batch;
       if (k === 'return' && l.rx) x.expiry = l.rx;
       if (l.vp || l.pass) x.price = l.price;
+      else if (k === 'sale') x.pp = Number(l.price);   // السعر اللي الشاشة حسبت بيه: لو كارت الصنف اتغيّر من ساعتها الدفتر بيقول والشاشة بتتحدّث
       if (l.noStock) x.no_stock = true;
       // العرض اللي الشاشة حسبت بيه: لو خلص من ساعة ما الصنف نزل الدفتر بيقول (ولو بدأ، المدفوع بيزيد عن الإجمالي)، والشاشة بتتحدّث
       if (k === 'sale' && handOf(l) > 0) x.disc = handOf(l);   // «اضافة خصم على صنف»: بدل العرض
@@ -3376,7 +3398,7 @@
       b.sent = false; b.sentAs = null;   // الدفتر رد برفض: مااتحفظتش
       if (k === 'sale' && /هيعدّي حده/.test(m) && !opt.override) { flash(''); ask(m + '. توافق على البيع؟', () => save(Object.assign({}, opt, { override: true }))); return; }
       // الإجمالي اللي اتبعت مش زي الدفتر: سعر صنف اتغيّر من ساعة ما نزل. الأسعار تتجاب تاني وهو يراجع ويحفظ
-      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر|العرض على|الضريبة على|صنف مش موجود/.test(m) && await refresh(b)) {
+      if (/أكتر من الإجمالي|ومفيش عميل|مالوش سعر|العرض على|الضريبة على|السعر على|المبلغ المتوقع دفعه|صنف مش موجود/.test(m) && await refresh(b)) {
         keep(); render();
         flash(codeMoved ? 'كود صنف في الفاتورة اتغيّر من كارت الصنف: السطر اتحدّث للكود الجديد، راجعها واحفظ تاني' : vatMoved ?'ضريبة صنف اتغيّرت من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : offMoved ? 'عرض على صنف بدأ أو خلص من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني' : 'سعر صنف اتغيّر في الدفتر من ساعة ما نزل: الإجمالي اتعدّل، راجعه واحفظ تاني', true);
         return;
@@ -3466,7 +3488,7 @@
     }
     const p = top();
     if (p) {
-      if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
+      if (c === 'Escape') { stop(); if (p.busy && p.busy()) return; if (p.esc) p.esc(); else close(p); return; }
       if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }   // Enter على «خروج» بيدوسه هو
       if (p.key && p.key(c, e)) { stop(); return; }
       if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
