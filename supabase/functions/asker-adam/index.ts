@@ -688,7 +688,6 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
 export const OWNER_ID = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
 const WEB_ORIGINS = 'https://taherasker2560-dot.github.io';
 const WEB_CONVO = 'web-owner';
-const LAPTOP_FRESH_MS = 90_000;
 const TABLE_ROWS = 20;
 type Table = { head: string[]; rows: string[][] };
 type Web = { text: string; lines?: string[]; table?: Table; source?: string; open?: Json; open_tab?: string; ctx?: Json; handoff?: boolean; by_voice?: boolean };
@@ -1044,10 +1043,20 @@ function replyText(rep: Json | null): string {
   const t = String(rep.show || rep.speak || '').trim();
   return rep.confirm && typeof rep.confirm === 'object' ? (t ? t + '\n' : '') + 'ده محتاج تأكيد بصوتك على آدم قبل ما يتنفذ، ومتنفذش من هنا.' : t;
 }
-const laptopOk = async (c: Ctx, now: number): Promise<boolean> => {
+// The box gives the laptop five minutes before calling it unreachable: its worker sends no beat while it answers a question (up to two
+// minutes) and a weak line loses a few beats. With the voice path's 90 s the box said «closed» while the laptop was working (12-21).
+const WEB_LAPTOP_MS = 300_000;
+/** Milliseconds since the laptop last asked for work; null when unknown. */
+const laptopAge = async (c: Ctx, now: number): Promise<number | null> => {
   const s = (await rest(c, 'ar_adam_state?select=laptop_seen_at&id=eq.1')).rows[0];
   const at = s && s.laptop_seen_at ? Date.parse(String(s.laptop_seen_at).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')) : NaN;
-  return Number.isFinite(at) && now - at < LAPTOP_FRESH_MS;
+  return Number.isFinite(at) ? Math.max(0, now - at) : null;
+};
+const laptopOk = async (c: Ctx, now: number): Promise<boolean> => { const a = await laptopAge(c, now); return a !== null && a < WEB_LAPTOP_MS; };
+/** «من 6 دقايق» / «من 3 ساعات». */
+const since = (ms: number): string => {
+  const m = Math.round(ms / 60_000), h = Math.round(ms / 3_600_000);
+  return m < 90 ? m + (m <= 10 ? ' دقايق' : ' دقيقة') : h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h + (h <= 10 ? ' ساعات' : ' ساعة');
 };
 
 export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch, now = Date.now()): Promise<Response> {
@@ -1096,7 +1105,8 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   };
   // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
   const toLaptop = async () => {
-    if (!(await laptopOk(c, now))) return done({ text: 'السؤال ده محتاج اللاب، واللاب مقفول دلوقتي. شغّله وأسأل تاني.' }, 'analysis', false);
+    const age = await laptopAge(c, now);
+    if (age === null || age >= WEB_LAPTOP_MS) return done({ text: 'السؤال ده محتاج اللاب، واللاب مش واصل بالسيرفر' + (age === null ? '' : ' من ' + since(age)) + ' (مقفول أو النت عنده واقع). شوفه واسأل تاني.' }, 'analysis', false);
     const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
       method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
       body: JSON.stringify({ convo: WEB_CONVO, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text }), signal: AbortSignal.timeout(TIMEOUT_MS),
