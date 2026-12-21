@@ -21,8 +21,8 @@ type Turn = { who?: unknown; text?: unknown };
 
 // the fast «lite» text model this key has (2026-11-17: there is no 3.8 lite text model; the env GEMINI_TEXT_MODEL can change it)
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
-// the typed question box understands looser, longer sentences than Adam's short spoken ones: the bigger flash model (owner 2026-12-21: «الاداء ضعيف جدا»); env GEMINI_WEB_MODEL changes it, and an unknown name falls back to TEXT_MODEL
-export const WEB_MODEL = 'gemini-flash-latest';
+// the typed question box: measured on the live page 12-21 over 40 sentences each, the lite model chose the right tool every time with the understanding step at about 0.6 s (max 1.5 s); the bigger «gemini-flash-latest» also chose right but took about 2 s (max 12 s, and a 12 s one timed out and went to the laptop). The request may name another Gemini model to compare; env GEMINI_WEB_MODEL changes the default without code.
+export const WEB_MODEL = 'gemini-3.5-flash-lite';
 // the warehouses' codes in ar_item_buys, said by their names (only the sure ones; any other code is said as it is)
 export const SUPPLIERS: Record<string, string> = {
   ELFATH: 'الفتح', FATH: 'الفتح', IBNSINA: 'ابن سينا', SINA: 'سينا', NEWCITY: 'نيو سيتي', AMG: 'إيه إم جي', REDA: 'رضا',
@@ -291,10 +291,10 @@ async function pages(c: Ctx, path: string, n: number): Promise<Json[]> {
   const all = await Promise.all(Array.from({ length: n }, (_, i) => rest(c, path + '&offset=' + i * 1000 + '&limit=1000')));
   return all.flatMap((r) => r.rows);
 }
-/** The pages from page [from] on (page 0 came with the count). */
-async function pagesFrom(c: Ctx, path: string, from: number, n: number): Promise<Json[]> {
+/** The pages from page [from] on (page 0 came with the count). null when ANY page failed: a missing page would silently make every total smaller (live 12-21: the same question gave a smaller number the first time). */
+async function pagesFrom(c: Ctx, path: string, from: number, n: number): Promise<Json[] | null> {
   const all = await Promise.all(Array.from({ length: Math.max(0, n - from) }, (_, i) => rest(c, path + '&offset=' + (from + i) * 1000 + '&limit=1000')));
-  return all.flatMap((r) => r.rows);
+  return all.some((r) => r.err) ? null : all.flatMap((r) => r.rows);
 }
 async function catalog(c: Ctx, now: number): Promise<Cat[]> {
   if (catCache.items.length && now - catCache.at < CAT_TTL_MS) return catCache.items;
@@ -775,14 +775,17 @@ async function salesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
 
 type Sums = Map<number, { packs: number; value: number }>;
 /** What every item sold in the days of r (the sale lines of ar_sales, up to 12000 invoices); a screen answer instead when there is nothing or too much. */
-async function saleSums(c: Ctx, r: { from: string; to: string; label: string }): Promise<{ sum: Sums; n: number } | Web> {
+async function saleSums(c: Ctx, r: { from: string; to: string; label: string }, itemId?: number): Promise<{ sum: Sums; n: number } | Web> {
   // ordered by the day (it has an index), never by id alone: «order=id» made the database walk every old sale first and the read timed out
-  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=at,id';
+  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00' + (itemId ? '&items=cs.{' + itemId + '}' : '') + '&order=at,id';   // one item: only the invoices that hold it (22 rows instead of 4000 lines)
+  const CANT = { text: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية.', source: 'من سطور فواتير البيع' };
   const head = await rest(c, q + '&offset=0&limit=1000', true);
-  if (head.err) return { text: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية.', source: 'من سطور فواتير البيع' };
+  if (head.err) return CANT;
   if (!head.total) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من سطور فواتير البيع' };
   if (head.total > 12000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = head.rows.concat(await pagesFrom(c, q, 1, Math.ceil(head.total / 1000)));
+  const more = await pagesFrom(c, q, 1, Math.ceil(head.total / 1000));
+  if (!more) return CANT;
+  const rows = head.rows.concat(more);
   // a line: p packs + u units of a pack of k units, s the price of a pack, d the discount (the same arithmetic as ar_sales_summary)
   const sum: Sums = new Map();
   for (const row of rows) {
@@ -901,7 +904,9 @@ async function purchasesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
   if (head.err) return { text: 'مقدرتش أقرا المشتريات دلوقتي. جرّب تاني بعد شوية.', source: SRC };
   if (!head.total) return { text: 'مفيش مشتريات' + vlabel + ' ' + label + '.', source: SRC };
   if (head.total > 6000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = head.rows.concat(await pagesFrom(c, q, 1, Math.ceil(head.total / 1000)));
+  const more = await pagesFrom(c, q, 1, Math.ceil(head.total / 1000));
+  if (!more) return { text: 'مقدرتش أقرا المشتريات دلوقتي. جرّب تاني بعد شوية.', source: SRC };
+  const rows = head.rows.concat(more);
   const per = new Map<number, { n: number; v: number }>();
   let n = 0, total = 0, rn = 0, ret = 0;
   for (const x of rows) {
@@ -939,10 +944,10 @@ async function itemSalesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
   const months = Math.round(Number(a.months) || 0);
   const r = months ? null : rangeOf(a, now);
   if (!months && r && daysIn(r) <= 31) {
-    const got = await saleSums(c, r);
+    const got = await saleSums(c, r, top.it.id);
     if (!('sum' in got)) return { text: /^مفيش مبيعات/.test(got.text) ? nm + ': ما اتباعش ' + r.label + '.' : got.text, source: got.source };
     const e = got.sum.get(top.it.id);
-    const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة، من غير المرتجع)';
+    const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة فيها الصنف، من غير المرتجع)';
     if (!e || e.packs <= 0) return { text: nm + ': ما اتباعش ' + r.label + '.', source: src };
     return { text: nm + ': اتباع ' + num(e.packs) + ' علبة بـ ' + money(e.value) + ' جنيه ' + r.label + '.', source: src };
   }
@@ -1005,7 +1010,7 @@ const WEB_SYSTEM = (now: number): string => [
   'You are «اسأل السيستم», the question box of an Egyptian pharmacy owner inside his pharmacy system («السيستم»). He TYPES (or dictates) the way he talks, in Egyptian Arabic, often in fragments.',
   'Answer in short clear Egyptian Arabic, one to three sentences. Never invent a number: numbers come only from the tools. Today is ' + cairoDay(now) + ' (Cairo).',
   'You answer ONLY from the tools: never from your own knowledge and never "from memory". For any question about his pharmacy call the tool that fits, ONE tool per thing he asks (if one sentence asks two things, call two tools in the same turn, at most three). His wording is loose, short, dictated, with typos and without the exact words below: understand what he MEANS and pick the nearest tool. «هو / ده / اللي قلتلك عليه» mean the item or person talked about last (see the context).',
-  'NEVER tell him to ask differently, to use other words, or that a tool or data is not available: if no tool fits, call `analysis` and the laptop will work it out. Meanings: «اشتريت / اشترينا / مشتريات / فواتير الشراء / جاتلنا بضاعة / دخل ايه» = `purchases` (NOT sales); «بعنا / مبيعات / بنبيع / ايراد» = `sales`; «اتباع كام من X / X بيتباع كام / مبيعات الصنف» = `item_sales`; «كام صنف عندنا / حجم المخزون» = `stock_summary`; «الدرج / الخزنة / المحفظة / فلوس الخزن / فاضل كام فلوس» = `cash_boxes`; «اخبار الشغل / ايه الجديد» = sales and purchases together (two tools).',
+  'NEVER tell him to ask differently, to use other words, or that a tool or data is not available: if no tool fits, call `analysis` and the laptop will work it out. Meanings: «اشتريت / اشترينا / مشتريات / فواتير الشراء / جاتلنا بضاعة / دخل ايه / مين المورد اللي بنشتري منه اكتر / اكتر مورد / بنشتري من مين» = `purchases` (NOT sales; it lists the biggest suppliers, so never send these to `analysis`); «بعنا / مبيعات / بنبيع / ايراد» = `sales`; «اتباع كام من X / X بيتباع كام / مبيعات الصنف» = `item_sales`; «كام صنف عندنا / حجم المخزون» = `stock_summary`; «الدرج / الخزنة / المحفظة / فلوس الخزن / فاضل كام فلوس» = `cash_boxes`; «اخبار الشغل / ايه الجديد» = sales and purchases together (two tools).',
   'He is the owner and this screen is his alone: purchase costs, discounts, suppliers and balances may be shown when he asks. For a product: want=price for «بكام»، stock for «عندنا كام»، last_buy for «اشتريناه منين / بكام الشراء»، expiry for «صلاحيته»، all for «قولي عنه كل حاجة».',
   'Periods: «النهارده، امبارح، الأسبوع، الشهر ده / آخر 30 يوم»؛ for any other period («الشهر اللي فات»، «من 1/12 لـ 15/12»، «يوم 5») pass from and to as YYYY-MM-DD (both days included).',
   'Call `analysis` for a question that needs thinking over the data that no other tool answers: profit and margin, WHY something changed, comparisons between periods, trends, anything with «ليه / إزاي / قارن / حلل / الربح». Call `by_voice` for anything that records, changes or sends: a sale, a payment, a transfer, an order, a stock count, a WhatsApp message, a call, cancelling something: this box only reads.',
@@ -1025,7 +1030,7 @@ const WEB_TOOLS = [{
     { name: 'stock_summary', description: 'How many different items the pharmacy has in stock right now.' },
     { name: 'cash_boxes', description: 'The cash boxes (the drawer, the main safe, the wallet, the reserves) and what is in each. A name narrows it to one box.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'The box name as he said it, only when he names one' } } } },
     byName('open_page'),
-    { name: 'analysis', description: 'ANY question that needs analysis of the data (profit, margins, reasons, comparisons, trends, dead stock, who is best) or that no other tool answers, however it is worded. Read only. Never refuse: call this.' },
+    { name: 'analysis', description: 'ONLY a question that needs thinking over the data (profit, margins, WHY something changed, comparisons between periods, trends, dead stock, advice) or that no other tool above can answer, however it is worded. Never when a tool above can give the number or the list. Read only. Never refuse: call this.' },
     { name: 'by_voice', description: 'He asks to record, change or send something (sale, payment, transfer, order, count, message, call, cancel).' },
   ].filter(Boolean),
 }];
