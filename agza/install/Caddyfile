@@ -11,7 +11,13 @@ http://:{$AGZA_PORT:8090} {
 	bind {$AGZA_BIND:127.0.0.1}
 	encode gzip
 	handle_path /rest/v1/* {
-		reverse_proxy {$AGZA_POSTGREST:127.0.0.1:3010}
+		# PostgREST بيقفل الخط الساكت بعد 30 ثانية أو أكتر، وCaddy بيفضل فاكره مفتوح دقيقتين: أول POST بعدها كان ممكن يرجع 502
+		# (2026-12-21). هنا بنقفله قبله، فالطلب دايمًا على خط جديد
+		reverse_proxy {$AGZA_POSTGREST:127.0.0.1:3010} {
+			transport http {
+				keepalive 20s
+			}
+		}
 	}
 	@private path /.git /.git/* /agza/install/* /agza/db/* /agza/import/* /agza/tests/* /agza/tools/*
 	handle @private {
