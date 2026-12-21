@@ -28,6 +28,13 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     { lines: [{ i: 501, p: 2, u: 0, k: 1, s: 50, d: 0 }, { i: 502, p: 1, u: 5, k: 10, s: 100, d: 10 }] },   // 501: 2 packs = 100; 502: 1.5 packs = 150 - 10 = 140
     { lines: [{ i: 501, p: 1, u: 0, k: 1, s: 50, d: 0 }, { i: 503, p: 0, u: 3, k: 6, s: 60, d: 0 }] },      // 501: +1 pack = +50; 503: 0.5 pack = 30
   ];
+  const VENDORS = [{ id: 9, name: 'مخزن س', invoices: 40 }, { id: 8, name: 'شركة ص', invoices: 5 }];
+  const VMOVES = [
+    { vendor_id: 9, at: '2026-12-20T10:00:00', kind: 'purchase', code: 'A-1', amount: 1000 }, { vendor_id: 9, at: '2026-12-19T10:00:00', kind: 'purchase', code: 'A-2', amount: 500 },
+    { vendor_id: 8, at: '2026-12-18T10:00:00', kind: 'purchase', code: 'B-1', amount: 250 }, { vendor_id: 9, at: '2026-12-17T10:00:00', kind: 'return', code: 'R-1', amount: -100 },
+  ];
+  const MONTHS = { '2026-12': [10, 2, 800, 5], '2026-11': [20, 0, 1500, 9], '2026-09': [4, 0, 300, 2] };   // [packs sold, packs returned, value, invoices]
+  const CASH = [{ id: 1, name: 'درج الصيدلية', type: 0, balance: '1200.00' }, { id: 2, name: 'الخزينة الكبيرة', type: 0, balance: '300.00' }, { id: 3, name: 'محفظة الموبايل', type: 0, balance: '4500.50' }];
   function fake(opts = {}) {
     const calls = [], inserted = [];
     const o2 = { user: OWNER, gemini: { call: { name: 'sales', args: { period: 'today' } } }, laptopSeen: new Date(NOW - 20000).toISOString(), ...opts };
@@ -40,9 +47,10 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
       }
       if (u.hostname === 'generativelanguage.googleapis.com') {
         const b = JSON.parse(o.body);
-        calls.gemini = b;
+        calls.gemini = b; calls.models = [...(calls.models || []), u.pathname];
+        if (o2.unknownModel && !/flash-lite/.test(u.pathname)) return new Response('{}', { status: 404 });
         const g = o2.gemini;
-        return new Response(JSON.stringify({ candidates: [{ content: { parts: g.call ? [{ functionCall: g.call }] : [{ text: g.text }] } }] }));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: g.calls ? g.calls.map((fc) => ({ functionCall: fc })) : g.call ? [{ functionCall: g.call }] : [{ text: g.text }] } }] }));
       }
       assert.equal(o.headers.Authorization, 'Bearer service', 'the tables are read with the service key');
       if (u.pathname === '/rest/v1/rpc/ar_sales_summary') {
@@ -57,10 +65,20 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
         let rows = [];
         if (t === 'ar_sync_log') rows = [{ data_at: '2026-12-21 11:50:00' }];
         else if (t === 'ar_sales') { rows = /limit=1$/.test(q) ? SALES_ROWS.slice(0, 1) : SALES_ROWS; h['content-range'] = '0-0/' + (SALES_ROWS.length); }
+        else if (t === 'ar_stock' && /select=item_id&or=/.test(q)) { rows = [{ item_id: 1 }]; h['content-range'] = '0-0/321'; }
         else if (t === 'ar_stock' && /item_id=in/.test(q)) rows = [{ item_id: 501, name: 'ALFAZOL 40MG', arabic_name: 'الفازول 40 مجم' }, { item_id: 502, name: 'BETA SYRUP', arabic_name: null }, { item_id: 503, name: 'TISSUE 700', arabic_name: 'مناديل 700' }];
         else if (t === 'ar_stock') { rows = [{ item_id: 1, name: 'OLD ONE', arabic_name: 'قديم', exp_near: '2026-11-30', packs: '2.00', units: '0.00' }, { item_id: 2, name: 'SOON ONE', arabic_name: 'قريب', exp_near: '2027-01-15', packs: '1.00', units: '3.00' }]; h['content-range'] = '0-1/9'; }
         else if (t === 'ar_customers') { rows = /select=balance/.test(q) ? [{ balance: '1000' }, { balance: '500' }, { balance: '250' }] : [{ id: 1, name: 'عميل أ', balance: '1000' }, { id: 2, name: 'عميل ب', balance: '500' }]; h['content-range'] = '0-1/3'; }
+        else if (t === 'ar_vendors' && /id=in/.test(q)) rows = VENDORS.filter((v) => new RegExp('[(,]' + v.id + '[,)]').test(decodeURIComponent(q)));
+        else if (t === 'ar_vendors' && /ilike/.test(q)) rows = VENDORS.filter((v) => decodeURIComponent(q).split('*').some((p) => p.length > 1 && v.name.includes(p)));
         else if (t === 'ar_vendors') { rows = /select=balance/.test(q) ? [{ balance: '9000' }] : [{ id: 9, name: 'مخزن س', balance: '9000' }]; h['content-range'] = '0-0/1'; }
+        else if (t === 'ar_vendor_moves') {
+          if (/limit=1$/.test(q)) { h['content-range'] = '0-0/' + VMOVES.length; rows = VMOVES.slice(0, 1); }
+          else if (/order=at.desc/.test(q)) rows = VMOVES.filter((m) => m.kind === 'purchase').sort((p, q2) => q2.at.localeCompare(p.at)).slice(0, Number(/limit=(\d+)/.exec(q)[1]));
+          else rows = VMOVES;
+        }
+        else if (t === 'ar_item_sales_monthly') rows = [{ months: MONTHS }];
+        else if (t === 'ar_cash_accounts') rows = CASH;
         else if (t === 'ar_adam_state') rows = [{ laptop_seen_at: o2.laptopSeen }];
         else if (t === 'ar_adam_requests') rows = o2.requestRow ? [o2.requestRow] : [];
         return new Response(JSON.stringify(rows), { headers: h });
@@ -176,6 +194,74 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     const y = await ask({ text }, { gemini: { call } });
     assert.ok(!y.f.calls.some((c) => c.o.method && c.o.method !== 'GET' && !/generativelanguage|auth|ar_sales_summary/.test(c.url)), 'only reads: ' + text);
   }
+
+  // ---------- the tools added after «الاداء ضعيف … اسأله زي ما بكلمك» (owner 2026-12-21): purchases, one item's sales, stock count, cash boxes ----------
+  F._setCatalog([F._cat(501, 'ALFAZOL 40MG', 'الفازول 40 مجم', 1, true), F._cat(502, 'BETA SYRUP', 'بيتا شراب', 2, true)], NOW);
+  const urlsOf = (f, re) => f.calls.map((c) => decodeURIComponent(c.url)).filter((u) => re.test(u));
+  x = await ask({ text: 'اشتريت ايه الاسبوع ده' }, { gemini: { call: { name: 'purchases', args: { period: 'week' } } } });
+  assert.equal(x.j.tool, 'purchases');
+  // 1000 + 500 + 250 = 1750 in 3 invoices from 2 suppliers; one return of 100
+  assert.match(x.j.text, /مشتريات آخر 7 أيام: 1 750 جنيه في 3 فاتورة من 2 مورد/);
+  assert.match(x.j.text, /والمرتجع 100 جنيه في 1 مرتجع/);
+  assert.match(x.j.text, /الأكبر: مخزن س، شركة ص/);
+  assert.deepEqual(x.j.table.rows, [['مخزن س', '2', '1 500'], ['شركة ص', '1', '250']]);
+  assert.match(urlsOf(x.f, /ar_vendor_moves/)[0], /at=gte\.2026-12-15T00:00:00&at=lt\.2026-12-22T00:00:00/);
+  assert.match(x.j.source, /فواتير المشتريات/);
+  x = await ask({ text: 'اشتريت من مخزن س كام' }, { gemini: { call: { name: 'purchases', args: { vendor: 'مخزن س' } } } });
+  assert.match(urlsOf(x.f, /ar_vendor_moves/)[0], /vendor_id=in\.\(9\)/, 'a named supplier narrows the invoices');
+  assert.match(x.j.text, /مشتريات من مخزن س آخر 30 يوم/, 'no period said: the last 30 days');
+  x = await ask({ text: 'قولي اخر فاتورتين شراء' }, { gemini: { call: { name: 'purchases', args: { by: 'list', limit: 2 } } } });
+  assert.match(x.j.text, /آخر 2 فواتير شراء: مخزن س يوم 20\/12 بـ 1 000 جنيه/);
+  assert.deepEqual(x.j.table.rows, [['مخزن س', '20/12', 'A-1', '1 000'], ['مخزن س', '19/12', 'A-2', '500']]);
+  assert.ok(!/at=gte/.test(urlsOf(x.f, /order=at\.desc/)[0]), 'no period said for «آخر فواتير»: the newest, whatever the day');
+  x = await ask({ text: 'اشتريت من حد مش موجود' }, { gemini: { call: { name: 'purchases', args: { vendor: 'زززز' } } } });
+  assert.match(x.j.text, /مش لاقي مورد/);
+
+  x = await ask({ text: 'الفازول اتباع كام الاسبوع ده' }, { gemini: { call: { name: 'item_sales', args: { name: 'الفازول 40', period: 'week' } } } });
+  assert.match(x.j.text, /الفازول.*اتباع 3 علبة بـ 150 جنيه آخر 7 أيام/, 'a short period: from the sale lines (501 = 3 packs, 150)');
+  assert.match(x.j.source, /سطور فواتير البيع/);
+  x = await ask({ text: 'الفازول اتباع كام اخر 3 شهور' }, { gemini: { call: { name: 'item_sales', args: { name: 'الفازول 40', months: 3 } } } });
+  // 2026-12: 10 sold - 2 returned = 8 (800); 2026-11: 20 (1500); 2026-10: nothing
+  assert.match(x.j.text, /اتباع 28 علبة بـ 2 300 جنيه في آخر 3 شهور/);
+  assert.deepEqual(x.j.table.rows, [['2026-12', '8', '800', '5'], ['2026-11', '20', '1 500', '9'], ['2026-10', '0', '0', '0']]);
+  assert.match(x.j.source, /ملخص المبيعات الشهري/);
+  x = await ask({ text: 'الفازول اتباع كام السنة دي' }, { gemini: { call: { name: 'item_sales', args: { name: 'الفازول 40', from: '2026-01-01', to: '2026-12-21' } } } });
+  assert.equal(x.j.table.rows.length, 12, 'a long range: the months it touches, from the monthly summary');
+  x = await ask({ text: 'زززز اتباع كام' }, { gemini: { call: { name: 'item_sales', args: { name: 'زززز' } } } });
+  assert.match(x.j.text, /مش لاقي صنف/);
+
+  x = await ask({ text: 'عندنا كام صنف' }, { gemini: { call: { name: 'stock_summary', args: {} } } });
+  assert.match(x.j.text, /عندنا 321 صنف في الرصيد/);
+  x = await ask({ text: 'فاضل كام في الدرج' }, { gemini: { call: { name: 'cash_boxes', args: { name: 'الدرج' } } } });
+  assert.match(x.j.text, /درج الصيدلية: 1 200 جنيه/);
+  x = await ask({ text: 'الخزن فيها كام' }, { gemini: { call: { name: 'cash_boxes', args: {} } } });
+  assert.match(x.j.text, /عندك 3 خزنة/);
+  assert.equal(x.j.table.rows.length, 3);
+
+  // one sentence, two things: each tool answers its part
+  x = await ask({ text: 'ايه اخبار الشغل' }, { gemini: { calls: [{ name: 'sales', args: { period: 'today' } }, { name: 'purchases', args: { period: 'today' } }] } });
+  assert.equal(x.j.tool, 'sales+purchases');
+  assert.match(x.j.text, /مبيعات النهارده: 12 346 جنيه/);
+  assert.match(x.j.text, /\nمشتريات النهارده: 1 750 جنيه/);
+  assert.match(x.j.source, /فواتير البيع.*فواتير المشتريات/);
+
+  // never «ask me another way»: a refusal in words is not shown, the laptop works the question out
+  x = await ask({ text: 'قولي حاجة مش عندك ليها اداة' }, { gemini: { text: 'آسف، الأداة دي مش متاحة. اسألني بطريقة تانية.' } });
+  assert.equal(x.j.handoff, true);
+  assert.equal(x.f.inserted.length, 1);
+  assert.ok(!/آسف|بطريقة تانية/.test(JSON.stringify(x.j)));
+  x = await ask({ text: 'شكرا' }, { gemini: { text: 'العفو' } });
+  assert.deepEqual([x.j.tool, x.j.text], ['chat', 'العفو']);
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /NEVER tell him to ask differently/);
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /`purchases` \(NOT sales\)/, 'Gemini is told «اشتريت» is purchases, not sales');
+  assert.deepEqual(x.f.calls.gemini.tools[0].functionDeclarations.map((d) => d.name), ['item_info', 'shortages', 'balance', 'sales', 'top_sellers', 'top_balances', 'expiring', 'purchases', 'item_sales', 'stock_summary', 'cash_boxes', 'open_page', 'analysis', 'by_voice']);
+  // the bigger model for the box; an unknown name falls back to the lite one that always worked
+  x = await ask({ text: 'مبيعات النهارده' });
+  assert.equal(x.j.model, 'gemini-flash-latest');
+  x = await ask({ text: 'مبيعات النهارده' }, { unknownModel: true });
+  assert.equal(x.j.tool, 'sales');
+  assert.equal(x.j.model, 'gemini-3.5-flash-lite');
+  assert.equal(x.f.calls.models.length, 2, 'asked twice: the big one (404), then the lite one');
 
   // ---------- small talk, a page, text rules ----------
   x = await ask({ text: 'صباح الخير' }, { gemini: { text: 'صباح النور' } });

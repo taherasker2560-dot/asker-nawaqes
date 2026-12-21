@@ -6,7 +6,7 @@
 #askPanel .ak-sys { align-self: flex-end; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 #askPanel .ak-hello { color: var(--muted); }
 #askPanel .ak-bad { color: var(--bad, #b3261e); }
-#askPanel .ak-text { font-size: 15px; line-height: 1.7; }
+#askPanel .ak-text { font-size: 15px; line-height: 1.7; white-space: pre-line; }   /* an answer to two questions in one sentence: one line each */
 #askPanel .ak-lines { margin: 0; padding: 0 18px 0 0; font-size: 14px; line-height: 1.8; }
 #askPanel .ak-scroll { overflow-x: auto; border-radius: 10px; }
 #askPanel .ak-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
