@@ -193,7 +193,8 @@
   function receiptOf(d) {
     const mmyy = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(2, 4) : '');
     return { kind: 'sale', how: Number(d.left) > 0 || d.kind === 'partial' ? 'partial' : 'cash', no: d.no, at: d.at, seller: d.by || '',
-      gross: cents(d.subtotal), disc: cents(d.discount), total: cents(d.total), paid: cents(d.paid), change: 0, open_name: d.name || '', pays: [],
+      // الضريبة = الصافى − (المجموع − الخصم): التفاصيل مابترجعهاش لوحدها
+      gross: cents(d.subtotal), disc: cents(d.discount), vat: Math.max(0, cents(d.total) - cents(d.subtotal) + cents(d.discount) - cents(d.fee)), total: cents(d.total), paid: cents(d.paid), change: 0, open_name: d.name || '', pays: [],
       lines: (d.lines || []).map((l) => {
         const parts = Math.max(1, Number(l.parts) || 1), q = Number(l.qty) || 0, packs = Math.trunc(q / parts);
         return { id: l.item_id, name: l.name, price: q ? Math.round(Number(l.total) / q * parts * 100) : 0, packs, units: parts > 1 ? Math.round((q - packs * parts) * 100) / 100 : 0,
@@ -273,7 +274,8 @@
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const inFind = e.target && e.target.id === 'upFind';
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    // الأسهم في «النوع» بتغيّر اختيارها، مش السطر
+    const step = e.target && e.target.tagName === 'SELECT' ? 0 : { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) { stop(); st.sel = clamp(st.sel + step, 0, Math.max(0, rows().length - 1)); say(''); render(); return; }
     if (e.key === 'Enter' && inFind && scan()) { stop(); return; }
     const k = { F4: 'moves', F5: 'print' }[e.key] || (e.key === 'Enter' ? 'collect' : '');

@@ -121,6 +121,8 @@
   function openCard(row) {
     say('');
     const isNew = !row;
+    // الخزن لسه بتتجاب: من غيرها «اتدفع تمنه في» بيبقى فيها «هدية» بس، والكوبون المدفوع يتسجل هدية والفلوس ماتدخلش خزنة
+    if (isNew && manager() && st.accounts == null) { say('لحظة، بجيب الخزن… دوس «اضافة» تاني'); return; }
     const accs = (st.accounts || []).filter((a) => a.active !== false);
     const def = accs.find((a) => a.kind === 'drawer') || accs[0];
     const inner = '<div class="gc-form">' +
