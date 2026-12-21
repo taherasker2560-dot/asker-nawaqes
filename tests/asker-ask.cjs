@@ -172,7 +172,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.deepEqual(Object.keys(x.f.inserted[0]).sort(), ['body', 'convo'], 'no confirm_of / answer: this can never be a confirmation');
   x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 600000).toISOString() });
   assert.equal(x.f.inserted.length, 0, 'laptop asleep: nothing is queued');
-  assert.match(x.j.text, /اللاب مقفول/);
+  assert.match(x.j.text, /مش واصل بالسيرفر من 10 دقايق/, 'it says since when, not only «closed»');
+  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 200000).toISOString() });
+  assert.equal(x.j.handoff, true, 'silent for 3 minutes is not closed: it is answering another question or the line is weak');
   x = await ask({ text: 'ليه الربح قل' }, { gemini: { text: null, call: null } });
   assert.equal(x.j.handoff, true, 'Gemini says nothing: the laptop reads it');
   // the answer comes back by poll
