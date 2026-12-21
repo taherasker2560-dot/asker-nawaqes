@@ -12,7 +12,7 @@
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
   let ui = null;
-  let st = null;   // { mode: new|view|edit, id, source, info, lines, dsel, cur, need, done, pops, busy, dirty, uuid, today, nextNo, seq, timer }
+  let st = null;   // { mode: new|view|edit, id, source, info, lines, dsel, cur, need, done, pops, busy, dirty, uuid, today, seq, timer }
 
   // ------------------------------------------------------------------ أدوات
   const esc = (s) => ui.esc(s);
@@ -312,7 +312,7 @@
     $q('#mfNo').value = ''; $q('#mfDay').value = st.today || ''; $q('#mfMemo').value = '';
     return rpc('manufacture_list', { p: { from: '9999-12-31' } }).then((r) => {
       if (st !== mineNow || !mine() || st.mode !== 'new') return;
-      st.today = r.today || st.today; st.nextNo = r.next_no;
+      st.today = r.today || st.today;
       const no = $q('#mfNo'), day = $q('#mfDay');
       if (!no.value) no.value = r.next_no || '';
       if (!day.value) day.value = st.today || '';
@@ -421,7 +421,7 @@
       u.openWindow('تنفيذ أمر تصنيـــــع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'manufacture-denied');
       return;
     }
-    st = { mode: 'new', id: null, source: 'ph', info: null, lines: [], dsel: -1, cur: null, need: null, pops: [], busy: false, dirty: false, uuid: uuid(), today: '', nextNo: '', seq: 0, timer: 0 };
+    st = { mode: 'new', id: null, source: 'ph', info: null, lines: [], dsel: -1, cur: null, need: null, pops: [], busy: false, dirty: false, uuid: uuid(), today: '', seq: 0, timer: 0 };
     u.openWindow('تنفيذ أمر تصنيـــــع', html(), 'manufacture');
     bind();
     let saved = null;

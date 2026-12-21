@@ -41,6 +41,8 @@
   const lsKey = () => 'agza.transfer.' + st.user;
   const keep = () => { try { localStorage.setItem(lsKey(), JSON.stringify(st.draft)); } catch (e) { /* مفيش تخزين */ } };
   const fresh = () => ({ uuid: uuid(), from: null, to: null, note: '', lines: [] });
+  // التحويل اتبعت والرد ضاع (sent = اللي اتبعت): الرقم بيفضل هو هو لحد ما الحفظ يرد، عشان الدوسة التانية ماتعملش تحويل تاني
+  const renew = () => { if (!st.draft.sent) renew(); };
   function loadDraft() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
@@ -300,13 +302,13 @@
   function push(line) {
     st.draft.lines.push(line);
     st.sel = st.draft.lines.length - 1;
-    st.draft.uuid = uuid();
+    renew();
     keep();
   }
   function removeLine() {
     if (st.sel < 0 || st.sel >= st.draft.lines.length) { say('اختار السطر الأول', 'ag-err'); return; }
     st.draft.lines.splice(st.sel, 1);
-    st.draft.uuid = uuid();
+    renew();
     st.sel = Math.min(st.sel, st.draft.lines.length - 1);
     keep();
     reset('');
@@ -320,7 +322,7 @@
       '<div class="sa-acts"><button type="button" class="it-btn" data-ok>حفظ</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
     p.typing = true;
     const box = p.q('[data-memo]');
-    const ok = () => { l.memo = box.value.trim().slice(0, 200); st.draft.uuid = uuid(); keep(); close(p); render(); };
+    const ok = () => { l.memo = box.value.trim().slice(0, 200); renew(); keep(); close(p); render(); };
     p.q('[data-ok]').onclick = ok;
     p.key = (e) => (e.key === 'Enter' ? (ok(), true) : false);
     box.focus(); box.select();
@@ -331,7 +333,7 @@
     const l = st.draft.lines[st.sel];
     if (!l) { say('اختار السطر الأول (بالأسهم) وبعدين R', 'ag-err'); return; }
     l.drop = !l.drop;
-    st.draft.uuid = uuid();
+    renew();
     keep();
     render();
     say('«' + l.name + '» ' + (l.drop ? 'هيتشال من تقرير النواقص بعد الحفظ' : 'مش هيتشال من تقرير النواقص'), l.drop ? '' : 'ag-ok');
@@ -354,7 +356,7 @@
       st.draft.lines.push({ item_id: r.item_id, name: r.name_en, price: r.price, parts: r.pack_parts, expiry: r.expiry || null, units, memo: '', drop: autoDrop() });
       added++;
     });
-    st.draft.uuid = uuid();
+    renew();
     st.sel = st.draft.lines.length - 1;
     keep();
     reset(label + ': اتحمّل ' + added + ' سطر' + (cut ? '، و' + cut + ' سطر على قد الموجود' : '') + (none ? '، و' + none + ' سطر مالهوش رصيد في ' + storeName(st.draft.from) : ''), added ? 'ag-ok' : 'ag-err');
@@ -506,15 +508,18 @@
     const d = st.draft;
     const p = { client_uuid: d.uuid, from: d.from, to: d.to, note: d.note || '',
       lines: d.lines.map((l) => Object.assign({ item_id: l.item_id, expiry: l.expiry || null, units: l.units, memo: l.memo || '' }, l.drop ? { drop: true } : {})) };
+    const sig = JSON.stringify([p.from, p.to, p.note, p.lines]);
     rpc('save_transfer', { p }).then((r) => {
       st.busy = false;
+      const late = !!(r.repeat && d.sent && d.sent !== sig);   // اتعدّل بعد ما اتبعت: المتحفظ هو الأولاني
       st.last = { no: r.no, from: d.from, to: d.to, note: d.note, lines: d.lines, at: new Date() };
       st.draft = fresh();
       st.sel = -1;
       keep();
       if (!mine()) return;
       reset('اتحفظ التحويل ' + r.no + ' (' + r.lines + ' سطر)' + (r.repeat ? ' (كان متحفظ قبل كده)' : '') +
-        (r.dropped ? '، واتشال من تقرير النواقص ' + (r.dropped === 1 ? 'صنف واحد' : r.dropped + ' أصناف') + ' (بيرجع بإيدك لو اتطلب)' : ''), 'ag-ok');
+        (r.dropped ? '، واتشال من تقرير النواقص ' + (r.dropped === 1 ? 'صنف واحد' : r.dropped + ' أصناف') + ' (بيرجع بإيدك لو اتطلب)' : '') +
+        (late ? ' — التعديل اللي بعد ما اتبعت ماتحفظش: اعمله تحويل جديد' : ''), late ? 'ag-err' : 'ag-ok');
       // زي فارما فلاي: «ارسال الأصناف الى حقيبة اللواصق؟» (العلب، والأجزاء الفاضلة علبة) ← شباك «طباعة لواصق»
       const L = window.AgzaLabels;
       if (L && !r.repeat) {
@@ -522,7 +527,11 @@
           lines: d.lines.map((l) => ({ item_id: l.item_id, expiry: l.expiry ? String(l.expiry).slice(0, 7) : null, packs: Math.ceil(Number(l.units) / Math.max(1, Number(l.parts) || 1)) })) },
         () => { if (!mine()) return; home(); if (after) after(); });
       } else if (after) after();
-    }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
+    }).catch((e) => {
+      st.busy = false;
+      if (/^الدفتر مش بيرد|^الدفتر رد بـ 5\d\d/.test(e.message || '')) { if (!d.sent) d.sent = sig; keep(); if (mine()) { say('التحويل اتبعت للدفتر ومارجعش رد: دوس حفظ تاني من غير ما تغيّر حاجة', 'ag-err'); home(); } return; }
+      if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); }
+    });
   }
   // زرار «حفظ» زي فارما فلاي: «هل تريد اتمام عملية الحفظ» الأول («نعم» عليها المؤشر)
   function askSave() {
@@ -630,7 +639,7 @@
       const tr = e.target.closest('tr[data-i]');
       if (tr) { st.sel = Number(tr.getAttribute('data-i')); body.querySelectorAll('tr[data-i]').forEach((x) => x.classList.toggle('on', x === tr)); }
     });
-    body.addEventListener('input', (e) => { if (e.target.id === 'trNote') { st.draft.note = e.target.value.slice(0, 300); st.draft.uuid = uuid(); keep(); } });
+    body.addEventListener('input', (e) => { if (e.target.id === 'trNote') { st.draft.note = e.target.value.slice(0, 300); renew(); keep(); } });
     render();
     say('بجيب المخازن…');
     const mineNow = st;

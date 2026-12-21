@@ -59,7 +59,10 @@ select tst.fails($$insert into ph.stock_moves (item_id, batch_id, location_id, q
 
 -- ---------------------------------------------------------------- البيع (الكاشير)
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.open_shift(1::smallint, 200)$$, 'permission denied', 'فتح الوردية القديم مقفول (202612211100): «تسليم الوردية» مكانه');
+reset role;
 select tst.eq(ph.open_shift(1::smallint, 200), 1::bigint, 'الكاشير فتح وردية');
+set role authenticated;
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000001","shift_id":1,
   "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":126.65}]}') ->> 'total')::numeric,
   126.65, 'بيع علبة + شريط من التشغيلة الأقرب صلاحية بسعر الصنف الواحد: 95 + 95÷3 مقرّب لأقرب 5 قروش (31.65) زي فارما فلاي');
@@ -123,7 +126,10 @@ select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-000
                      'مايتنفعش', 'مايرجعش أكتر من اللي اتباع');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 -- المفروض في الدرج = 200 + 126.65 + 50 (جدول) + 50 (تحصيل) − 31.66 (مرتجع) = 394.99
+select tst.fails($$select ph.close_shift(1, 0)$$, 'permission denied', 'وقفلها القديم كمان: كان بيكتب فرق في الدرج');
+reset role;
 select tst.eq((ph.close_shift(1, 393.99) ->> 'expected')::numeric, 394.99, 'قفل الوردية: المفروض 394.99');
+set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((select balance from ph.v_cash_balances where id = 1), 193.99, 'الدرج = حركات اليوم − 1 جنيه عجز');
 
@@ -228,9 +234,13 @@ select tst.fails($$select ph.issue_bot_token('bot')$$, 'مش مسموح', 'ال�
 -- ---------------------------------------------------------------- الموقع (من غير تسجيل دخول)
 reset role;
 set role anon;
+select tst.fails($$select * from ph.store_catalog('PANADOL')$$, 'permission denied', 'الموقع على سيرفر تاني: الدفتر مقفول من غير دخول (202612211100)');
+reset role;
 select tst.eq((select available from ph.store_catalog('PANADOL')), true, 'الموقع: البنادول متاح (من غير ما يبان الرصيد)');
 select tst.eq((select count(*) from ph.store_catalog('TRAMADOL')), 0::bigint, 'صنف الجدول مش على الموقع');
+set role anon;
 select tst.fails($$select count(*) from ph.items$$, 'permission denied', 'الموقع مايقراش جدول الأصناف');
+reset role;
 select ph.store_place_order('{"name":"عميل الموقع","phone":"01000000002","address":"شارع النيل 5","items":[{"id":1259,"qty":2,"price":1}]}');
 reset role;
 select tst.eq((select total from ph.online_orders), 190.00, 'سعر الطلب من القاعدة مش من المتصفح');

@@ -403,6 +403,17 @@
     // أول ما كود الرسالة يخلص (من غير مؤقّت): المؤشر على «نعم» قبل ما أي زرار يتداس
     Promise.resolve().then(function () { if (document.activeElement === t) y.focus(); });
   }, true);
+  // كل خانة رقم في أي شاشة: أول ما المؤشر ينزل فيها الرقم بيتعلّم كله والكتابة تبدّله (طلبه 2026-11-22: «ما اقعدش امسح»). زي ar/qty-input.js،
+  // بس في نفس اللحظة، عشان الشاشة اللي بتحط المؤشر آخر الرقم بنفسها تفضل زي ما هي. التليفون لأ، وdata-no-select بيستثني
+  var NUM_BOX = 'input[type="number"], input[inputmode="decimal"], input[inputmode="numeric"]', numFresh = null;
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.matches || !t.matches(NUM_BOX) || t.readOnly || t.disabled || t.hasAttribute('data-no-select')) return;
+    try { t.select(); } catch (er) { /* خانة مابتتعلّمش */ }
+    numFresh = t;
+    setTimeout(function () { if (numFresh === t) numFresh = null; }, 400);
+  });
+  document.addEventListener('mouseup', function (e) { if (numFresh && e.target === numFresh) e.preventDefault(); });   // رفع الصباع مايشيلش التعليم
   // أي قايمة بتمشي فيها بالأسهم (أو PageUp/PageDown/Home/End): السطر المختار بيفضل باين جوه قايمته، في كل الشاشات والشبابيك الصغيرة.
   // 2026-12-14: البدايل 14 صنف والسهم مابينزّلش القايمة، و«اكيد فيه حاجات زيه». بيحرّك القايمة نفسها بس، مش الصفحة ولا الشباك
   var NAV_KEY = /^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/;
@@ -504,7 +515,7 @@
       }
     }
     // اللي لسه قدام (مااتخبتش) هتتهدّ دلوقتي: لو ليها حارس خروج يسأل الأول
-    if (!skip && it[3] !== 'logout' && leaveFront(function () { run(it, fresh, 1); })) return;
+    if (!skip && leaveFront(function () { run(it, fresh, 1); })) return;   // و«الخروج» (Ctrl+Q) كمان: كارت لسه ماتحفظش كان بيضيع من غير سؤال
     if (back && screen && !fresh) { closeMenus(); unpark(back); return; }
     // فتح من جديد والشاشة دي مستخبية بحالتها: لو ليها حارس نرجّعها قدام ونسأل قبل ما نبدّلها
     if (back && screen && fresh && skip !== 2) {
@@ -854,6 +865,7 @@
   function askRefresh(kind, btn, sure) {
     if (kind === 'data' && !sure) { confirmWipe(function () { askRefresh(kind, btn, true); }); return; }
     btn.disabled = true;
+    if (btn.nextElementSibling && btn.nextElementSibling.classList.contains('ag-err')) btn.nextElementSibling.remove();   // رسالة المحاولة اللي قبلها
     call('/rpc/request_refresh', { method: 'POST', body: { p_kind: kind } })
       .then(loadAbout)
       .catch(function (e) { btn.disabled = false; btn.insertAdjacentHTML('afterend', '<p class="ag-err">' + esc(e.message) + '</p>'); });

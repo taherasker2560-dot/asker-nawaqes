@@ -91,11 +91,9 @@
 
   function print() {
     const el = $q('.pl');
-    const rows = $q('.pl-ownrows');
-    const was = rows ? rows.hidden : true;
     document.body.classList.add('cd-printing');
     el.classList.add('cd-print');
-    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); if (rows) rows.hidden = was; }
+    try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
   }
 
   function open(u) {

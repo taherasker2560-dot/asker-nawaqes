@@ -680,20 +680,7 @@
     refresh();
   }
 
-  let xlLib = null;
-  function loadXl() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (!xlLib) {
-      xlLib = new Promise((ok, no) => {
-        const s = document.createElement('script');
-        s.src = 'vendor/xlsx-0.20.3.full.min.js';
-        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
-        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
-        document.head.appendChild(s);
-      });
-    }
-    return xlLib;
-  }
+  const loadXl = () => window.AgzaMedia.xlsx();
   function excel() {
     const g = st.grid, title = (REPORTS[st.key] || st).title.replace(/[\\/:*?"<>|[\]…؟]/g, ' ').replace(/\s+/g, ' ').trim();
     const aoa = [g.view.map((c) => c.h)].concat(g.rows.map((r) => g.view.map((c) => {

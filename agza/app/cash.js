@@ -1061,7 +1061,9 @@
           flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = ''; noteLeft($q('#cpNote'));
-          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', chq ? safeId() : acc); }).then(() => loadSup(s)).catch(() => {});
+          // المدفوع والمتعلّم يتمسحوا قبل ما الفواتير تتجاب تاني: لو ماجاتش، الدوسة التانية ماتدفعش مرتين
+          st.picked = new Set(); st.typed = false; st.pctMode = false; $q('#cpDisc').value = '0'; $q('#cpPct').value = ''; $q('#cpPaid').value = ''; draw();
+          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', chq ? safeId() : acc); }).catch(() => {}).then(() => { if (kindNow() === 'cash-supplier') return loadSup(s); });
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
@@ -1259,7 +1261,8 @@
           flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = ''; noteLeft($q('#ccNote'));
-          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }) : Promise.resolve())
+          st.picked = new Set(); st.typed = false; $q('#ccDisc').value = '0'; $q('#ccPaid').value = ''; draw();   // زي سداد المورد: مايتحصّلش مرتين لو القايمة ماجاتش
+          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }).catch(() => {}) : Promise.resolve())
             .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
       };
@@ -1276,6 +1279,15 @@
       if (a === 'save') save(); else if (a === 'pays') pays(); else if (a === 'sales') sales(); else if (a === 'stmt') stmt(); else if (a === 'discs') discs();
       else if (a === 'inv') openInv(); else if (a === 'change') change(); else if (a === 'refresh') { if (need()) loadCust(st.cust); }
     });
+    // زي سداد المورد: الخروج وفيه تحصيل لسه ماتحفظش بيسأل
+    exitGuard = (go) => {
+      const dirty = st.cust && (st.picked.size || (amount($q('#ccPaid').value) || 0) > 0 || (amount($q('#ccDisc').value) || 0) > 0);
+      if (!dirty) return false;
+      const t = top();
+      if (t && t.name === 'ask') return true;
+      ask('متأكد من الخروج وعدم الحفظ؟', typeof go === 'function' ? go : () => ui.closeWindow());
+      return true;
+    };
     keyFor = (e) => pick.key(e) || enterNext(e, ['ccDisc', 'ccPaid', 'ccAcc', 'ccReceipt', 'ccNote'], save);
     rpc('handover_info').then((h) => {
       if (kindNow() !== 'cash-collect') return;
@@ -1408,13 +1420,15 @@
           st.busy = false;
           if (kindNow() !== 'cash-transfer') return;
           st.uuid = uuid();
-          return loadAccounts().then(() => {
+          // اتسجل: القيمة تتمسح الأول. لو الأرصدة مانزلتش بعدها القيمة كانت بتفضل، والدوسة التانية تحويل تاني
+          $q('#ctAmount').value = '';
+          const done = $q('#ctDone');
+          if (done.querySelector('.ag-muted')) done.innerHTML = '';
+          done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(no) + '</td><td dir="auto">' + esc(accName(f)) + ' ← ' + esc(accName(t)) + '</td><td class="num" dir="ltr">' + money(a) + '</td></tr>');
+          return loadAccounts().then(() => true, () => false).then((fresh) => {
+            if (kindNow() !== 'cash-transfer') return;
             const bf = accOf(f), bt = accOf(t);
-            flash('اتسجل ' + no + ' · «' + accName(f) + '» دلوقتي ' + money(bf && bf.balance) + ' · «' + accName(t) + '» ' + money(bt && bt.balance));
-            const done = $q('#ctDone');
-            if (done.querySelector('.ag-muted')) done.innerHTML = '';
-            done.insertAdjacentHTML('afterbegin', '<tr><td dir="ltr">' + esc(no) + '</td><td dir="auto">' + esc(accName(f)) + ' ← ' + esc(accName(t)) + '</td><td class="num" dir="ltr">' + money(a) + '</td></tr>');
-            $q('#ctAmount').value = '';
+            flash('اتسجل ' + no + (fresh ? ' · «' + accName(f) + '» دلوقتي ' + money(bf && bf.balance) + ' · «' + accName(t) + '» ' + money(bt && bt.balance) : ' (الأرصدة ماتحدّثتش)'));
             fill(f, t);
             // زي فارما فلاي: «تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟» («لا» بتقفل الشاشة)
             ask('تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟', () => $q('#ctAmount').focus(), { yesFirst: true, no: () => ui.closeWindow() });
