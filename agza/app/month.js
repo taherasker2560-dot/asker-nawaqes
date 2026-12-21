@@ -77,7 +77,6 @@
         '<b dir="ltr">' + (x ? fmt(x[show]).replace(/\.\d+$/, (c) => '<i>' + c + '</i>') : '') + '</b></div>';
     }
     $q('#msDays').innerHTML = cells;
-    $q('#msTitle').textContent = MONTHS[r.month - 1] + ' ' + r.year + ' · ' + $q('#msShow').selectedOptions[0].textContent + ' · ' + $q('#msKind').selectedOptions[0].textContent;
     const total = byN ? r.n : r.total;
     $q('#msTotal').textContent = fmt(total);
     $q('#msAvgLabel').textContent = byN ? 'متوسط عدد الفواتير في اليوم' : 'متوسط المبيعات اليومية';

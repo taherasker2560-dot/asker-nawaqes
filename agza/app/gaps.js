@@ -10,7 +10,6 @@
   const KINDS = { sale: ['S', 'البيع'], return: ['SR', 'المرتجع'] };
   let ui = null;
   let st = null;      // { res, rows, seq }
-  let xlLib = null;
 
   const esc = (s) => ui.esc(s);
   const when = (t) => (t ? ui.when(t) : '—');
@@ -125,19 +124,7 @@
     el.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
   }
-  function loadXl() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (!xlLib) {
-      xlLib = new Promise((ok, no) => {
-        const s = document.createElement('script');
-        s.src = 'vendor/xlsx-0.20.3.full.min.js';
-        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
-        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
-        document.head.appendChild(s);
-      });
-    }
-    return xlLib;
-  }
+  const loadXl = () => window.AgzaMedia.xlsx();
   function excel() {
     const aoa = [['النوع', 'الرقم الناقص', 'كام رقم', 'اللي قبله', 'وقته', 'اللي بعده', 'وقته', 'السبب']]
       .concat(view().map((r) => [r.label, r.missing, r.n, r.before, when(r.before_at), r.after, when(r.after_at), r.why]));

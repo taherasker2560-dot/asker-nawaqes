@@ -172,7 +172,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.deepEqual(Object.keys(x.f.inserted[0]).sort(), ['body', 'convo'], 'no confirm_of / answer: this can never be a confirmation');
   x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 600000).toISOString() });
   assert.equal(x.f.inserted.length, 0, 'laptop asleep: nothing is queued');
-  assert.match(x.j.text, /اللاب مقفول/);
+  assert.match(x.j.text, /مش واصل بالسيرفر من 10 دقايق/, 'it says since when, not only «closed»');
+  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 200000).toISOString() });
+  assert.equal(x.j.handoff, true, 'silent for 3 minutes is not closed: it is answering another question or the line is weak');
   x = await ask({ text: 'ليه الربح قل' }, { gemini: { text: null, call: null } });
   assert.equal(x.j.handoff, true, 'Gemini says nothing: the laptop reads it');
   // the answer comes back by poll
@@ -239,6 +241,18 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'الخزن فيها كام' }, { gemini: { call: { name: 'cash_boxes', args: {} } } });
   assert.match(x.j.text, /عندك 3 خزنة/);
   assert.equal(x.j.table.rows.length, 3);
+
+  // «this month» is the calendar month from day 1, not the last 30 days
+  x = await ask({ text: 'مبيعات الشهر ده' }, { gemini: { call: { name: 'sales', args: { period: 'this_month' } } } });
+  assert.match(x.j.text, /مبيعات من أول الشهر:/);
+  assert.equal(x.f.calls.rpc.p_from, '2026-12-01 00:00:00');
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /«الشهر ده \/ الشهر الحالي» = this_month/);
+
+  // two calls about one item become one answer, not the same price twice
+  x = await ask({ text: 'الفازول بكام وعندنا منه كام' }, { gemini: { calls: [{ name: 'item_info', args: { name: 'الفازول 40', want: 'price' } }, { name: 'item_info', args: { name: 'الفازول 40', want: 'stock' } }] } });
+  assert.equal(x.j.tool, 'item_info');
+  assert.ok(!x.j.text.includes('\n'), 'one line, the price is not said twice');
+  assert.match(x.j.text, /عندنا/);
 
   // one sentence, two things: each tool answers its part
   x = await ask({ text: 'ايه اخبار الشغل' }, { gemini: { calls: [{ name: 'sales', args: { period: 'today' } }, { name: 'purchases', args: { period: 'today' } }] } });

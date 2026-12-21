@@ -31,7 +31,7 @@
   const fold = (s) => (F() ? F().fold(String(s || '')) : String(s || '').toLowerCase());
   const day = (t) => String(t || '').slice(0, 10);
   const today = () => { const d = new Date(), p = (x) => (x < 10 ? '0' : '') + x; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
-  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
   const val = (v) => esc(v == null ? '' : v);
   // ايام العطلات: بتتحفظ أسماء قصيرة («جمعة،سبت») عشان تتقري في كارت الموظف كمان. الترتيب زي الأسبوع عندنا (من السبت)
   const DAYS = [['سبت', 'السبت'], ['أحد', 'الأحد'], ['اثنين', 'الاثنين'], ['ثلاثاء', 'الثلاثاء'], ['أربعاء', 'الأربعاء'], ['خميس', 'الخميس'], ['جمعة', 'الجمعة']];

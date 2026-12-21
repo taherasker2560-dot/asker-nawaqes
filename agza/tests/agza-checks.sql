@@ -6372,3 +6372,108 @@ select tst.fails($$select ph.shift_receipt(1)$$, 'مش مسموح', 'الكاش�
 select ph.cash_handover('{"counted": 5}'::jsonb);
 select tst.eq((select (ph.shift_receipt() ->> 'diff' is null)::text), 'true', 'الكاشير بيطبع ورديته من غير الفارق');
 rollback;
+
+-- ===== مراجعة الكود (202612211000): سعر السطر، ضريبة تسليم الحجز، المرتجع من بيعة لسه عليها باقي، «المدفوع للعميل» للكاشير =====
+begin;
+insert into ph.items (id, name_en, pass_through, track_stock) values (1, 'MISC ITEMS', true, false) on conflict (id) do nothing;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (12101, 'DEMO PP TAB', 1, 100, false), (12102, 'DEMO RES VAT TAB', 1, 100, false), (12103, 'DEMO OPEN RET TAB', 1, 50, false);
+insert into ph.customers (name, phone, credit_limit) values ('عميل مراجعة تجربة', '201000012101', 0);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', 12101, 'packs', 10, 'unit_cost', 60),
+  jsonb_build_object('item_id', 12102, 'packs', 10, 'unit_cost', 60), jsonb_build_object('item_id', 12103, 'packs', 10, 'unit_cost', 30)));
+select set_config('tst.rvt', (ph.save_vat_type('{"name": "ضريبة مراجعة تجربة", "pct": 14}') ->> 'id'), false);
+select ph.save_vat_type(format('{"id": %s, "name": "ضريبة مراجعة تجربة", "pct": 14, "on_sales": true}', current_setting('tst.rvt'))::jsonb);
+reset role;
+update ph.items set vat_id = current_setting('tst.rvt')::smallint where id = 12102;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+-- 1) السعر اللي الشاشة حسبت بيه (pp): اتغيّر على جهاز تاني = الحفظ بيقف، نفسه = بيتحفظ، من غيره زي ما كان
+select tst.fails($$select ph.post_sale('{"client_uuid": "12112112-0000-0000-0000-000000000001", "lines": [{"item_id": 12101, "packs": 1, "pp": 90}],
+  "payments": [{"method": "cash", "amount": 90}]}')$$, 'السعر على DEMO PP TAB اتغيّر (100.00 دلوقتي)', 'السعر اتغيّر من ساعة ما الصنف نزل: الحفظ بيقف');
+select tst.eq(ph.post_sale('{"client_uuid": "12112112-0000-0000-0000-000000000002", "lines": [{"item_id": 12101, "packs": 1, "pp": 100}],
+  "payments": [{"method": "cash", "amount": 100}]}') ->> 'total', '100.00', 'نفس السعر: بيتحفظ');
+select tst.eq(ph.post_sale('{"client_uuid": "12112112-0000-0000-0000-000000000003", "lines": [{"item_id": 12101, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 100}]}') ->> 'total', '100.00', 'من غير pp (الجملة، الحجز): زي ما كان');
+-- 2) تسليم حجز صنف عليه ضريبة 14%: الفاتورة والمطلوب 114، مش 100
+select (ph.save_reservation('{"customer_name": "زبون ضريبة الحجز", "lines": [{"item_id": 12102, "packs": 1}]}') ->> 'id')::bigint as vrid \gset
+select tst.eq((select concat_ws(' ', d ->> 'total', d ->> 'collect') from ph.deliver_reservation(jsonb_build_object('id', :vrid,
+  'client_uuid', '12112112-0000-0000-0000-000000000004')) d), '114.00 114.00', 'تسليم الحجز بالضريبة: 114');
+-- 3) بيعة 100 اتدفع منها 30 والباقي 70 على «اسم العملية»: المرتجع منها مستني الباقي يتحصّل
+select set_config('tst.ro', ph.post_sale('{"client_uuid": "12112112-0000-0000-0000-000000000005", "lines": [{"item_id": 12103, "packs": 2}],
+  "payments": [{"method": "cash", "amount": 30}], "open_kind": "partial", "open_name": "عملية مراجعة"}') ->> 'sale_id', false);
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.fails(format($$select ph.post_sale_return(jsonb_build_object('client_uuid', '12112112-0000-0000-0000-000000000006', 'sale_id', %s,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', (select id from ph.sale_lines where sale_id = %s), 'qty_units', 1))))$$,
+  current_setting('tst.ro'), current_setting('tst.ro')), 'لسه عليها 70.00 ماتحصّلتش', 'المرتجع من بيعة لسه عليها باقي: مستني التحصيل');
+reset role;
+select tst.eq((select count(*) from ph.sale_returns where sale_id = current_setting('tst.ro')::bigint), 0::bigint, 'ومفيش مرتجع اتسجل ولا فلوس طلعت من الدرج');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select ph.open_sale_collect(jsonb_build_object('client_uuid', '12112112-0000-0000-0000-000000000007', 'sale_id', current_setting('tst.ro')::bigint, 'amount', 70));
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '12112112-0000-0000-0000-000000000008', 'sale_id', current_setting('tst.ro')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', (select id from ph.sale_lines where sale_id = current_setting('tst.ro')::bigint), 'qty_units', 1))))
+  ->> 'total')::numeric, 50::numeric, 'بعد ما الباقي اتحصّل: المرتجع ماشي');
+-- 4) «المدفوع للعميل» في مرتجع الكاشير الآجل («السماح للكاشير بعمل مرتجع» مفتوح)، وسند RF لوحده للكاشير لأ
+select ph.post_sale(jsonb_build_object('client_uuid', '12112112-0000-0000-0000-000000000009', 'customer_id', (select id from ph.customers where phone = '201000012101'),
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 1, 'price', 0, 'no_stock', true)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 40))));
+reset role;
+update ph.settings set cashier_returns = true where id = 1;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '12112112-0000-0000-0000-00000000000a', 'refund', 'credit',
+  'customer_id', (select id from ph.customers where phone = '201000012101'), 'paid_out', 40,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12101, 'packs', 1)))) ->> 'paid_out')::numeric, 40::numeric,
+  'الكاشير: مرتجع آجل فيه رد فلوس ماشي');
+select tst.fails(format($$select ph.post_payment(jsonb_build_object('kind', 'to_customer', 'party_id', %s, 'amount', 5,
+  'account_id', (select pm.account_id from ph.payment_methods pm where pm.code = 'cash')))$$, (select id from ph.customers where phone = '201000012101')),
+  'مش مسموح', 'سند رد فلوس لوحده: الكاشير لأ زي ما كان');
+rollback;
+
+-- ===== مراجعة الكود (202612211100): تكلفة البيع بعد فاتورة جديدة، وتغيير «الوحدات بالعبوة» على صنف عليه رصيد =====
+begin;
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد مراجعة تجربة', 'warehouse', '9211');
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12111, 'DEMO RECOST TAB', 1, 100, false), (12112, 'DEMO SPLIT TAB', 1, 90, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create function pg_temp.buy(p_uuid text, p_item bigint, p_packs numeric, p_disc numeric, p_doc text, p_date date) returns jsonb language sql as $$
+  select ph.save_purchase(jsonb_build_object('client_uuid', p_uuid, 'supplier_id', (select id from ph.suppliers where legacy_id = '9211'), 'supplier_doc_no', p_doc,
+    'invoice_date', p_date, 'lines', jsonb_build_array(jsonb_build_object('item_id', p_item, 'packs', p_packs, 'disc', p_disc)))) $$;
+-- 1) فاتورة امبارح بـ 60، بيعة النهارده، وبعدها فاتورة بتاريخ النهارده بـ 70: البيعة تكلفتها 70 (آخر شرا يوم البيع أو قبله)
+select pg_temp.buy('12112113-0000-0000-0000-000000000001', 12111, 5, 40, 'RV-1', ph.business_day() - 1);
+select set_config('tst.rc', ph.post_sale('{"client_uuid": "12112113-0000-0000-0000-000000000002", "lines": [{"item_id": 12111, "packs": 2}],
+  "payments": [{"method": "cash", "amount": 200}]}') ->> 'sale_id', false);
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.sale_id = current_setting('tst.rc')::bigint),
+  60::numeric, 'البيعة على تكلفة فاتورة امبارح');
+select pg_temp.buy('12112113-0000-0000-0000-000000000003', 12111, 5, 30, 'RV-2', ph.business_day());
+select tst.eq((select c.law_cost from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.sale_id = current_setting('tst.rc')::bigint),
+  70::numeric, 'اتكتبت فاتورة بتاريخ النهارده بعدها: البيعة على تكلفتها من غير ما الفاتورة تتعدّل');
+-- 2) 5 علب بـ 45 العلبة، بيعة علبة، وبعدها الصنف اتقسم 10 شرايط: 4 علب زي ما هي، والتكلفة والمرتجع بالعلبة زي ما هم
+select pg_temp.buy('12112113-0000-0000-0000-000000000004', 12112, 5, 50, 'RV-3', ph.business_day());
+select set_config('tst.sp', ph.post_sale('{"client_uuid": "12112113-0000-0000-0000-000000000005", "lines": [{"item_id": 12112, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 90}]}') ->> 'sale_id', false);
+update ph.items set pack_parts = 10 where id = 12112;
+select tst.eq((select string_agg(b.qty_units || ' × ' || x.unit_cost, ' ') from ph.stock_balances b join ph.batches x on x.id = b.batch_id where b.item_id = 12112),
+  '40.00 × 4.5000', 'اتقسم 10: الأربع علب بقوا 40 شريط بـ 4.5');
+select tst.eq((select l.qty_units || ' × ' || l.unit_price || ' = ' || l.line_total || ' / ' || c.law_cost from ph.sale_lines l join ph.sale_line_costs c on c.sale_line_id = l.id
+  where l.sale_id = current_setting('tst.sp')::bigint), '10.00 × 9.0000 = 90.00 / 4.5000', 'والعلبة اللي اتباعت قبل التقسيم: 10 شرايط بنفس قيمتها وتكلفتها');
+select tst.eq(ph.law_unit_cost(12112, ph.business_day()), 4.5::numeric, 'وتكلفة الشريط الجاي 4.5');
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name <> 'مفيش رصيد بالسالب'), null::text, 'والفحص الذاتي سليم');   -- (السالب من اختبارات قبل كده مقصود)
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '12112113-0000-0000-0000-000000000006', 'sale_id', current_setting('tst.sp')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', (select id from ph.sale_lines where sale_id = current_setting('tst.sp')::bigint), 'qty_units', 10)))) ->> 'total')::numeric,
+  90::numeric, 'مرتجع العلبة القديمة بعد التقسيم: 90');
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12112), 50::numeric, 'ورجعت علبة كاملة: 50 شريط');
+-- علبة مفتوحة: زي فارما فلاي
+select ph.post_sale('{"client_uuid": "12112113-0000-0000-0000-000000000007", "lines": [{"item_id": 12112, "units": 3}], "payments": [{"method": "cash", "amount": 27}]}');
+select tst.fails($$update ph.items set pack_parts = 5 where id = 12112$$, 'بسبب وجود رصيد اجزاء للصنف', 'فيه علبة مفتوحة: عدد الأجزاء مايتغيرش');
+select ph.post_sale('{"client_uuid": "12112113-0000-0000-0000-000000000008", "lines": [{"item_id": 12112, "units": 7}], "payments": [{"method": "cash", "amount": 63}]}');
+update ph.items set pack_parts = 3 where id = 12112;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12112), 12::numeric, 'من 10 لـ 3 وفيه شرايط اتباعت: الأربع علب = 12');
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة');
+reset role;
+select tst.eq((select count(*) from ph.item_parts_changes where item_id = 12112 and done_at is not null), 2::bigint, 'التغييرين متسجلين، والقفل اتقفل بعدهم');
+select tst.fails(format('update ph.sale_lines set qty_units = 1 where sale_id = %s', current_setting('tst.sp')), 'مابيتعدلش', 'والدفتر مقفول زي ما كان');
+rollback;

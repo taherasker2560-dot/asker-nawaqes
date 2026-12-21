@@ -630,7 +630,8 @@
       if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (c === 'KeyY') { y.click(); return true; }
       if (c === 'KeyN') { n.click(); return true; }
-      if (c === 'Enter') { (document.activeElement === y ? y : n).click(); return true; }
+      // Enter على «لا» = لا؛ على مربع «عدم اظهار» أو أي حتة تانية = «نعم» (المؤشر عليها)، مش «لا» والإجابة تتحفظ «لا» على طول
+      if (c === 'Enter') { (document.activeElement === n ? n : y).click(); return true; }
       return false;
     };
   }
@@ -843,7 +844,7 @@
     let pubC = 0, keptC = 0;
     if (!back) {
       lines.forEach((l) => {
-        if (l.returned) return;
+        if (l.returned || l.stockless) return;   // «بالقيمة» مش في سعر الجمهور، زي شاشة الإدخال
         const q = (Number(l.packs) || 0) + (Number(l.units) > 0 && Number(l.parts) > 1 ? Number(l.units) / Number(l.parts) : 0);
         pubC += (q + (Number(l.bonus) || 0)) * cents(l.price);
         keptC += cents(l.total);
@@ -1247,6 +1248,8 @@
       }
       if (num(v) > MAXQ && !l.free) { flash('الكمية المدخلة اكبر من المقبول (أقصى ' + MAXQ + ')', true); focusSel(box); return; }   // «بالقيمة»: الكمية = القيمة
       if ((l.units || 0) > 0 && num(v) !== Math.floor(num(v))) { flash('الكمية مع الأجزاء علب صحيحة: الكسر اكتبه أجزاء', true); focusSel(box); return; }
+      // الكسر لازم يطلع أجزاء صحيحة (0.33 من علبة 3 أجزاء = 0.99 جزء كانت بتتسجل)
+      if (l.parts > 1 && !l.free && Math.abs(num(v) * l.parts - Math.round(num(v) * l.parts)) > 1e-6) { flash('الكسر لازم يطلع أجزاء صحيحة (العلبة ' + l.parts + ' أجزاء): اكتب العلب صحيحة والباقي أجزاء', true); focusSel(box); return; }
       l.packs = num(v);
     } else if (s === 'units') {
       // «أجزاء» زي فارما فلاي: عدد صحيح، والأجزاء اللي تكمّل علبة بتتحسب علبة (5 أجزاء من علبة 3 = علبة و2)
@@ -1622,7 +1625,7 @@
     if (entry) { flash('كمّل السطر اللي بتكتبه أو دوس Esc عليه الأول', true); return null; }
     const seen = {}, rows = [];
     d.lines.forEach((l) => {
-      if (l.back || l.lock) return;
+      if (l.back || l.lock || l.free) return;   // «بالقيمة» (كود 1): سعره 1 عشان الكمية = القيمة، مايتعدّلش من هنا
       if (!seen[l.id]) { seen[l.id] = { id: l.id, name: l.name, cost: 0, cur: Number(l.price) || 0, last: null, disc: null, loaded: false }; rows.push(seen[l.id]); }
       seen[l.id].cost = packCost(l);   // آخر سطر للصنف
       seen[l.id].cur = Number(l.price) || 0;
@@ -1682,7 +1685,7 @@
       if (!ch.length) { close(p); flash('مفيش سعر بيع اتغيّر'); return; }
       ch.forEach((r) => {
         d.lines.forEach((o) => {
-          if (o.id !== r.id || o.back || o.lock) return;
+          if (o.id !== r.id || o.back || o.lock || o.free) return;
           if (!fixedCost(o)) o.cost = packCost(o);   // التكلفة اللي على الورقة بتفضل، والخصم بيتحسب من السعر الجديد
           o.price = r.next; o.setPrice = cents(r.next) !== cents(o.cardPrice); fixTax(o);
         });
@@ -1832,6 +1835,8 @@
         lines: d.lines.map((l) => ({ item_id: l.id, batch_id: l.free ? null : l.batch, packs: l.packs, bonus: l.bonus || 0, price: l.price, disc: l.d1 || 0, disc2: l.d2 || 0 })) };
       if (d.edit) body.return_id = d.edit.id;
     }
+    // اتبعتت والرد ضاع (d.sent = اللي اتبعت): نفس client_uuid، والدفتر بيرجّع المتحفظ لو كانت وصلت
+    const sig = JSON.stringify(Object.assign({}, body, { client_uuid: null, dup_ok: null }));
     saving = true;
     flash('بيتحفظ…');
     let r = null;
@@ -1841,6 +1846,7 @@
       saving = false;
       const m = e.message || '';
       if (m === '401') return;
+      if (/^الدفتر مش بيرد|^الدفتر رد بـ 5\d\d/.test(m)) { if (!d.sent) d.sent = sig; keep(); flash((k === 'buy' ? 'الفاتورة اتبعتت' : 'المرتجع اتبعت') + ' للدفتر ومارجعش رد: دوس حفظ تاني من غير ما تغيّر حاجة', true); return; }
       if (/اتغيّر/.test(m) && await refresh(d)) { keep(); render(); flash('سعر صنف اتغيّر في الكارت من ساعة ما نزل: الفاتورة اتعدّلت، راجعها واحفظ تاني', true); return; }
       // الرقم طلع متكرر وقت الحفظ (ماتسألش عليه قبلها): نفس سؤال فارما فلاي، و«نعم» بيحفظ تاني
       if (k === 'buy' && !body.dup_ok && /^فاتورة المورد رقم .+ اتسجلت قبل كده/.test(m)) {
@@ -1851,6 +1857,8 @@
       return;
     }
     saving = false;
+    // اتعدّلت بعد ما اتبعتت والدفتر رجّع اللي كان وصل: التعديل ماتحفظش، يتقال
+    const late = !!(r && r.repeat && d.sent && d.sent !== sig) ? ' — التعديل اللي بعد ما اتبعتت ماتحفظش: افتحها من «عرض» وعدّلها' : '';
     books[k] = newDraft(d, k);
     keep();
     if (k === kind && isMine()) {
@@ -1861,7 +1869,7 @@
     if (d.edit) {   // التعديل: مفيش سداد بعده، وفاتورة الشرا زي فارما فلاي بتسأل «ارسال الاصناف الى حقيبة اللواصق؟» (الفاتورة كلها)
       const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
       flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
-        : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)));
+        : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)) + late, !!late);
       focusSel($q('#puDoc'));
       const L = window.AgzaLabels;
       if (buy && r && !r.unchanged && !r.repeat && L) {
@@ -1871,7 +1879,7 @@
       return;
     }
     const what = (k === 'buy' ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + ((r && r.no) || '—');
-    flash((r && r.repeat ? 'اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(cents(r && r.total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : ''));
+    flash((r && r.repeat ? 'اتحفظت قبل كده: ' : 'اتحفظت: ') + what + ' · الإجمالي ' + n2(cents(r && r.total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : '') + late, !!late);
     focusSel($q('#puDoc'));
     // زي فارما فلاي: «هل تود سداد هذه الفاتورة؟» ← «تصفية مشتريات» والمورد والفاتورة دي متعلّم عليها (السداد للمالك والمدير)
     const pay = window.AgzaScreens.paysupplier;
@@ -1942,6 +1950,9 @@
     }
     if (entry) {
       if (c === 'Enter') { stop(); stepEnter(); return; }
+      // Tab زي Enter: الرقم بيتراجع ويتسجل (كان بيعدّي الخانة من غير ما الصلاحية أو الكمية تتشاف)، وShift+Tab مابيرجعش من ورا الخطوات
+      if (c === 'Tab') { stop(); stepEnter(); return; }
+      if (c === 'Shift+Tab') { stop(); return; }
       if (c === 'Escape') { stop(); cancelEntry(); return; }
       if (t.getAttribute && t.getAttribute('data-s') === 'lot') { if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) stop(); else e.stopImmediatePropagation(); return; }   // «رقم التشغيلة» حروف وأرقام: الكتابة فيه
       if ((c === 'KeyI' || c === 'Shift+KeyI') && kind === 'buy') { stop(); openPrice(); return; }   // الخانات أرقام بس، فـ I (وShift+I زي فارما فلاي) = سعر الصنف

@@ -434,6 +434,11 @@
     p.q('[data-add]').onclick = add;
     p.q('[data-save]').onclick = save;
     p.key = (e) => {
+      // التواريخ لسه بتنزل: الأرقام اللي بتتكتب بتستنى وتتحط في أول خانة (كانت بتضيع: 12 كانت بتبقى 1)
+      if (!list) {
+        if (/^[0-9٠-٩۰-۹]$/.test(e.key)) { first = (first == null ? '' : String(first)) + ascii(e.key); return true; }
+        if (e.key === 'Backspace' && first != null) { first = String(first).slice(0, -1); return true; }
+      }
       const a = inputs(), at = a.indexOf(document.activeElement);
       if (e.key === 'Insert') { add(); return true; }
       if (e.key === 'F10') { save(); return true; }

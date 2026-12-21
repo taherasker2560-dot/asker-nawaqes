@@ -1309,7 +1309,10 @@
       var p = Promise.resolve();
       if (gone.length) p = p.then(function () {
         return ui.call('/item_barcodes?item_id=eq.' + Number(c.id) + '&barcode=in.(' + gone.map(function (b) { return encodeURIComponent(b); }).join(',') + ')', { method: 'DELETE', headers: { Prefer: 'return=representation' } })
-          .then(function (del) { if (!del || del.length !== gone.length) throw new Error(NOEDIT); });
+          .then(function (del) {
+            if (!del || del.length !== gone.length) throw new Error(NOEDIT);
+            c.origBars = c.origBars.filter(function (b) { return gone.indexOf(b) < 0; });   // اتشالوا خلاص: لو الجديد وقف، المحاولة التانية ماتشيلهمش تاني
+          });
       });
       if (add.length) p = p.then(function () {
         return ui.call('/item_barcodes', { method: 'POST', body: add.map(function (b) { return { barcode: b, item_id: Number(c.id) }; }) });

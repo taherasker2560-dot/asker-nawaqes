@@ -30,7 +30,8 @@
   // الوحدة = سعر العلبة ÷ عددها مقرّب لأقرب 5 قروش (ph.line_value)
   const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
   const pubCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
-  const lineCents = (l) => pubCents(l) - pctOf(pubCents(l), l.disc);   // ph.offer_value
+  // ph.offer_value = round(القيمة × (100 − النسبة) / 100, 2): التقريب على الباقي مش على الخصم، وإلا 12.25 بخصم 10٪ تطلع 11.02 والدفتر 11.03
+  const lineCents = (l) => Math.floor((pubCents(l) * (10000 - bp(l.disc)) + 5000) / 10000);
   const today = () => { const d = new Date(), p = (n) => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const uuid = () => {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -54,7 +55,8 @@
     try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
     return d && d.uuid && Array.isArray(d.lines) ? d : fresh();
   }
-  function touched() { st.draft.uuid = uuid(); st.draft.dirty = true; keep(); }
+  // اتبعتت ومارجعش رد (sent): الرقم المميّز بيفضل زي ما هو، فالحفظ التاني يا بيلاقي الفاتورة اللي اتسجلت يا بيسجّلها مرة واحدة
+  function touched() { if (!st.draft.sent) st.draft.uuid = uuid(); st.draft.dirty = true; keep(); }
   // الفاتورة المتحفظة مقفولة؛ العرض المتحفظ بيتعدّل لحد ما يتحوّل لفاتورة
   const locked = () => (Q ? !!(st.draft.saved && st.draft.saved.sale_id) : !!st.draft.saved);
 
@@ -488,6 +490,9 @@
       st.busy = false;
       if (e.message === '401' || !mine()) return;
       // الدفتر حسب غير الشاشة (سعر أو خصم اتغيّر): الأسعار بتتحدّث من الدفتر وهو يراجع ويحفظ تاني
+      // النت قطع ومارجعش رد: الفاتورة ممكن تكون اتسجلت. بتتعلّم «اتبعتت» والحفظ التاني بنفس الرقم المميّز (مابتتسجلش مرتين)
+      if (/^الدفتر مش بيرد|^الدفتر رد بـ 5\d\d/.test(e.message)) { d.sent = true; keep(); say('الفاتورة اتبعتت للدفتر ومارجعش رد: دوس حفظ تاني الأول', 'ag-err'); home(); return; }
+      d.sent = false;   // الدفتر رد برفض: مااتسجلتش
       if (/حساب الفاتورة اتغيّر/.test(e.message)) { reprice().then(() => say(e.message + ' — الأسعار اتحدّثت: راجع واحفظ تاني', 'ag-err')); return; }
       say('ماتحفظش: ' + e.message, 'ag-err'); home();
     });

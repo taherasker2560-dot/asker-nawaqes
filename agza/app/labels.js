@@ -539,5 +539,5 @@
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, usage, print: printSheet, isOpen: () => !!S || pops.length > 0 };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, usage, print: printSheet };
 })();

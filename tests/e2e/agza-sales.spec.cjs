@@ -466,7 +466,7 @@ function fakeBooks(){
     assert.equal(drawerOpens.length,2,'«فتح خزينة النقدية» من «خيارات» فتح الدرج');
     await nRows(0);assert.equal(await total(),'0.00');
     const s1=db.sales[0];
-    assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12,vat:0},{item_id:202,packs:1,units:0,price:12.5,vat:0},{item_id:1,packs:1,units:0,price:7.5,no_stock:true,vat:0}]);
+    assert.deepEqual(s1.lines,[{item_id:201,packs:0,units:2,batch_id:12,vat:0,pp:30},{item_id:202,packs:1,units:0,price:12.5,vat:0},{item_id:1,packs:1,units:0,price:7.5,no_stock:true,vat:0}]);
     assert.equal(s1.discount,1);assert.deepEqual(s1.payments,[{method:'cash',amount:39}]);
     assert.ok(s1.client_uuid&&/^[0-9a-f-]{36}$/.test(s1.client_uuid));
     // إيصال النقدي اتطبع لوحده (خيارات الطباعة) بترتيب قالب فارما فلاي، ونسختين: التانية مكتوب عليها «نسخة»

@@ -706,7 +706,8 @@ function fakeBooks(){
     await pm.waitForSelector('#ccRows tr[data-k]');await pm.click('#ccAll');
     await noSideScroll(pm,'تصفية مبيعات أجلة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-collect-412.png'),fullPage:true});
-    await menu(pm,'4.8');await noSideScroll(pm,'الشيكات');
+    // والتحصيل زيه (2026-12-21): فواتير متعلّمة لسه ماتحصّلتش = نفس السؤال
+    await menu(pm,'4.8');await pm.waitForSelector('.sa-pop[data-name="ask"]');await pm.keyboard.press('KeyY');await noSideScroll(pm,'الشيكات');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-checks-412.png'),fullPage:true});
     await menu(pm,'4.9');await pm.waitForSelector('#caRows tr[data-i="1"]');await noSideScroll(pm,'حسابات الأموال');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-accounts-412.png'),fullPage:true});

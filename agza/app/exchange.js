@@ -241,8 +241,8 @@
       p.shade.addEventListener('input', (e) => {
         const t = e.target, k = t.getAttribute('data-pct') || t.getAttribute('data-val');
         if (!k) return;
-        const v = numText(t.value), n = v === '' ? 0 : Number(v);
-        if (!isFinite(n) || n < 0) { err('الخصم رقم'); return; }
+        const n = amount(t.value);   // «1,500» كانت بتتقري 1.50 من غير كلمة: دلوقتي غلط زي باقي خانات الشاشة
+        if (n < 0) { err('الخصم رقم'); return; }
         disc[k] = t.hasAttribute('data-pct') ? Math.round(base[k] * n / 100) : Math.round(n * 100);
         err(disc[k] > base[k] ? 'الخصم أكبر من القيمة' : '');
         calc((t.hasAttribute('data-pct') ? 'pct' : 'val') + k);

@@ -574,14 +574,17 @@
         '<p class="it-msg cd-instmsg" role="status"></p>' +
         '<div class="it-bottom"><button type="button" class="it-btn" data-save>حفظ <kbd>[F10]</kbd></button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-x>خروج</button></div>', false);
       const say2 = (t) => { const m = I.q('.cd-instmsg'); m.textContent = t; m.className = 'it-msg cd-instmsg ag-err'; };
+      let saving = false;   // دوستين F10 ورا بعض كانوا بيحفظوا قسطين
       const save = () => {
+        if (saving) return;
         const due = I.q('[data-f="due_on"]').value, amt = numOf(I.q('[data-f="amount"]').value);
         if (!due) { say2('اكتب تاريخ الاستحقاق'); I.q('[data-f="due_on"]').focus(); return; }
         if (!(amt > 0)) { say2('قيمة القسط لازم أكبر من صفر'); I.q('[data-f="amount"]').focus(); return; }
         const body = { due_on: due, amount: Math.round(amt * 100) / 100 };
         if (x) { body.id = x.id; const cb = I.q('[data-col]'); body.collected = cb.checked; if (cb.checked) body.paid_on = I.q('[data-f="paid_on"]').value || ''; } else body.customer_id = c.id;
+        saving = true;
         rpc('save_installment', { p: body }).then((r) => { close(I); return load(r.id).then(() => tell('القسط اتحفظ: ' + day(r.due_on) + ' · ' + money(r.amount))); })
-          .catch((e) => { if (e.message !== '401') say2(e.message); });
+          .catch((e) => { saving = false; if (e.message !== '401') say2(e.message); });
       };
       I.el.addEventListener('click', (e) => { if (e.target.closest('[data-save]')) save(); else if (e.target.closest('[data-x]')) close(I); });
       I.key = (e) => {
@@ -608,7 +611,7 @@
       const v = (k) => S.q('[data-f="' + k + '"]').value;
       const say3 = (t, bad) => { const m = S.q('.cd-splitmsg'); m.textContent = t || ''; m.className = 'it-msg cd-splitmsg' + (bad ? ' ag-err' : ''); };
       const body = () => ({ customer_id: c.id, total: numOf(v('total')) || '', count: Number(ascii(v('count'))) || 0, first_due: v('first_due'), every: v('every') });
-      let seq = 0, timer = 0, ready = false;
+      let seq = 0, timer = 0, ready = false, saving = false;
       const preview = () => {
         const t = ++seq; ready = false;
         rpc('split_installments', { p: Object.assign(body(), { preview: true }) }).then((r) => {
@@ -620,9 +623,11 @@
       const later = () => { clearTimeout(timer); timer = setTimeout(preview, 250); };
       S.el.addEventListener('input', later); S.el.addEventListener('change', later);
       const save = () => {
+        if (saving) return;
         if (!ready) { preview(); return; }
+        saving = true;   // لحد ما الدفتر يرد: دوسة تانية ماتحفظش الأقساط مرتين
         rpc('split_installments', { p: body() }).then((r) => { close(S); return load().then(() => tell(r.n + ' قسط اتحفظوا · المجموع ' + money(r.total))); })
-          .catch((e) => { if (e.message !== '401') say3(e.message, true); });
+          .catch((e) => { saving = false; if (e.message !== '401') say3(e.message, true); });
       };
       S.el.addEventListener('click', (e) => { if (e.target.closest('[data-save]')) save(); else if (e.target.closest('[data-x]')) close(S); });
       S.key = (e) => { if (e.key === 'F10') { save(); return true; } return false; };
