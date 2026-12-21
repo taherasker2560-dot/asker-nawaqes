@@ -360,5 +360,5 @@
   }
   bind();
   linkLogin();
-  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '', reload: loadAdmin };
+  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '' };
 })(typeof window === 'undefined' ? globalThis : window);

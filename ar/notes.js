@@ -168,5 +168,5 @@
     setTimeout(tick, 7000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
-  root.AskerNotes = { refresh: load, list: () => notes };
+  root.AskerNotes = { refresh: load };
 })(typeof window === 'undefined' ? globalThis : window);

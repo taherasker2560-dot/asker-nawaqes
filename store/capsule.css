@@ -76,10 +76,6 @@ html.night .cart-card { box-shadow: 0 0 0 2px var(--accent); }
 .hero::before { inset-inline-start: -30px; top: -16px; width: 130px; height: 46px; background: rgba(255, 255, 255, 0.13); --r: 28deg; transform: rotate(28deg); }
 .hero::after { inset-inline-start: auto; inset-inline-end: -34px; bottom: -22px; width: 160px; height: 56px; background: var(--accent); opacity: 0.95; --r: -26deg; transform: rotate(-26deg); animation-delay: -3s; }
 @keyframes cap-float { 0%, 100% { transform: translateY(0) rotate(var(--r)); } 50% { transform: translateY(-10px) rotate(var(--r)); } }
-.slide.s-rx { background: linear-gradient(135deg, var(--dark-2), var(--dark)); }
-.slide.s-find { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); }
-.slide.s-find::after { background: rgba(255, 255, 255, 0.22); }
-.slide.s-wa { background: linear-gradient(135deg, var(--dark), var(--dark-deep)); }
 .dots i.on { border-radius: 999px; }
 
 /* ---------- the bottom bar: a floating dark capsule, a color pill slides to the page you are on ---------- */
@@ -115,7 +111,6 @@ html .tabbar a.on, html.night .tabbar a.on { color: #fff; }
 html .tabbar a.on svg, html.night .tabbar a.on svg { color: #fff; background: none; }
 /* before the pill is placed (no script yet): the active page has its own capsule */
 html:not(.cap-ind) .tabbar a.on { background: var(--accent); }
-.wa-fab { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
 
 /* ---------- «حسابي»: the balance first, on a dark card ---------- */
 .ac-bal { position: relative; z-index: 2; overflow: hidden; margin: 14px 16px 0; padding: 22px; border: 0; border-radius: 32px; background: var(--dark); color: #fff; box-shadow: 0 18px 36px -14px rgba(var(--dark-rgb), 0.5); }
@@ -137,7 +132,6 @@ html.night .ac-bal { background: var(--dark); box-shadow: 0 0 0 1px rgba(255, 25
 #acctBox .ac-install { border: 0; border-radius: 999px; box-shadow: var(--sh-1); }
 #acctBox .ac-back { border-radius: 999px; }
 .ac-row .share { min-height: 52px; border: 0; background: var(--card); box-shadow: var(--sh-1); }
-.ac-chips .chip { min-height: 40px; border: 0; box-shadow: var(--sh-1); }
 .ac-mv { border-radius: 22px; }
 .ac-pic img { width: 52px; height: 52px; border: 0; border-radius: 14px; box-shadow: var(--sh-1); }
 .ac-stop { border-radius: 22px; }

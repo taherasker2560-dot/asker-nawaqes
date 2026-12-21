@@ -108,7 +108,6 @@
   const signedIn = () => { const a = document.getElementById('app'); return !!a && !a.classList.contains('hidden'); };
   const sounding = () => !!ctx && ctx.state === 'running' && target > 0 && !!el && !el.paused;
   api.sounding = sounding;
-  api.track = () => last;
 
   // ---------- the advert voice (the store's own advert, owner 2026-11-19) ----------
   let pTimer = null, pEl = null, pUrl = null, pRun = 0, pArmed = false, pNext = 0;   // pNext: the moment the advert is due again (0 = not said yet in this page's life)

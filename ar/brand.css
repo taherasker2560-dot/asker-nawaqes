@@ -52,8 +52,8 @@ html body .bottomnav button svg { padding: 0; background: none; box-shadow: none
 html.night .bottomnav { background: var(--dark-deep); }
 
 /* ---------- the dark surfaces are the soft green now ---------- */
-.cu-net, .su-dark { border-radius: 2px; box-shadow: none; }
-html.night .cu-net, html.night .su-dark { background: var(--dark); }
+.cu-net { border-radius: 2px; box-shadow: none; }
+html.night .cu-net { background: var(--dark); }
 
 /* the notes box and the search: flat, thin lines */
 .notes { border: 1px solid var(--line); border-radius: 2px; box-shadow: none; background: var(--card); }

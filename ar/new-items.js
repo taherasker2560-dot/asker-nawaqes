@@ -187,5 +187,5 @@
     setTimeout(() => { if (db() && !$('app')?.classList.contains('hidden')) load(); }, 3000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
-  root.AskerNewItems = { open: load, list: () => items };
+  root.AskerNewItems = { open: load };
 })(typeof window === 'undefined' ? globalThis : window);

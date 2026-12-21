@@ -26,7 +26,7 @@
   }
   // what he typed: Arabic digits, a comma for thousands, the Arabic decimal mark → a number (NaN when it is not one)
   function parseAmount(s) {
-    const t = String(s ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫]/g, '.').replace(/[,،\s]/g, '');
+    const t = String(s ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٫]/g, '.').replace(/[,،٬\s]/g, '');
     if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
     return Math.round(Number(t) * 100) / 100;
   }

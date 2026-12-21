@@ -112,5 +112,5 @@
     const b = e.target.closest ? e.target.closest('[data-rp]') : null;
     if (b) openReport(b.dataset.rp);
   });
-  root.AskerReports = { open: () => { from = null; run++; draw(); }, onTab, openReport };
+  root.AskerReports = { open: () => { from = null; run++; draw(); }, onTab };
 })(typeof window === 'undefined' ? globalThis : window);
