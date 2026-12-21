@@ -21,6 +21,8 @@ type Turn = { who?: unknown; text?: unknown };
 
 // the fast «lite» text model this key has (2026-11-17: there is no 3.8 lite text model; the env GEMINI_TEXT_MODEL can change it)
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
+// the typed question box understands looser, longer sentences than Adam's short spoken ones: the bigger flash model (owner 2026-12-21: «الاداء ضعيف جدا»); env GEMINI_WEB_MODEL changes it, and an unknown name falls back to TEXT_MODEL
+export const WEB_MODEL = 'gemini-flash-latest';
 // the warehouses' codes in ar_item_buys, said by their names (only the sure ones; any other code is said as it is)
 export const SUPPLIERS: Record<string, string> = {
   ELFATH: 'الفتح', FATH: 'الفتح', IBNSINA: 'ابن سينا', SINA: 'سينا', NEWCITY: 'نيو سيتي', AMG: 'إيه إم جي', REDA: 'رضا',
@@ -486,7 +488,7 @@ const TOOLS = [{
 }];
 
 type Pick = { tool: string; args: Json } | { text: string } | null;
-async function understand(env: Env, f: typeof fetch, model: string, text: string, history: { who: string; text: string }[], ctx: Json | null, system: string = SYSTEM, tools: unknown = TOOLS): Promise<{ pick: Pick; why: string }> {
+async function understand(env: Env, f: typeof fetch, model: string, text: string, history: { who: string; text: string }[], ctx: Json | null, system: string = SYSTEM, tools: unknown = TOOLS): Promise<{ pick: Pick; why: string; more?: { tool: string; args: Json }[] }> {
   const contents = history.map((h) => ({ role: h.who === 'adam' ? 'model' : 'user', parts: [{ text: h.text }] }));
   const note = ctx && Object.keys(ctx).length ? '\n[context: ' + JSON.stringify(ctx) + ']' : '';
   contents.push({ role: 'user', parts: [{ text: text + note }] });
@@ -502,8 +504,9 @@ async function understand(env: Env, f: typeof fetch, model: string, text: string
   if (!g || !g.ok) return { pick: null, why: 'gemini ' + (g ? g.status : 'down') };
   const j = await g.json().catch(() => null) as { candidates?: { content?: { parts?: { text?: string; functionCall?: { name?: string; args?: Json } }[] } }[] } | null;
   const parts = j?.candidates?.[0]?.content?.parts || [];
-  const fc = parts.find((p) => p.functionCall)?.functionCall;
-  if (fc?.name) return { pick: { tool: String(fc.name), args: (fc.args || {}) as Json }, why: '' };
+  // one sentence may ask for several things («بعنا كام واشترينا كام»): up to three calls in the same turn, the first one is the pick
+  const calls = parts.filter((p) => p.functionCall?.name).slice(0, 3).map((p) => ({ tool: String(p.functionCall!.name), args: (p.functionCall!.args || {}) as Json }));
+  if (calls.length) return { pick: calls[0], why: '', more: calls.slice(1) };
   const t = parts.map((p) => p.text || '').join(' ').trim();
   return t ? { pick: { text: t }, why: '' } : { pick: null, why: 'empty' };
 }
@@ -765,19 +768,16 @@ async function salesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
   return out;
 }
 
-async function topSellers(c: Ctx, a: Json, now: number): Promise<Web> {
-  const r = rangeOf(a, now);
-  if (!r) return { text: 'قول الفترة: النهارده، الأسبوع، الشهر، أو من تاريخ لتاريخ.' };
-  if (daysIn(r) > 31) return { text: 'أكتر الأصناف مبيعًا لحد 31 يوم في المرة. قصّر الفترة.' };
-  const by = a.by === 'packs' ? 'packs' : 'value';
-  const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(a.limit) || 10)));
+type Sums = Map<number, { packs: number; value: number }>;
+/** What every item sold in the days of r (the sale lines of ar_sales, up to 12000 invoices); a screen answer instead when there is nothing or too much. */
+async function saleSums(c: Ctx, r: { from: string; to: string; label: string }): Promise<{ sum: Sums; n: number } | Web> {
   const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=id';
   const head = await rest(c, q + '&limit=1', true);
   if (!head.total) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من سطور فواتير البيع' };
   if (head.total > 12000) return { text: 'الفترة دي كبيرة. قصّرها.' };
   const rows = await pages(c, q, Math.ceil(head.total / 1000));
   // a line: p packs + u units of a pack of k units, s the price of a pack, d the discount (the same arithmetic as ar_sales_summary)
-  const sum = new Map<number, { packs: number; value: number }>();
+  const sum: Sums = new Map();
   for (const row of rows) {
     for (const l of (Array.isArray(row.lines) ? row.lines : []) as Json[]) {
       const id = Number(l.i), p = Number(l.p), u = Number(l.u), k = Number(l.k), s = Number(l.s), d = Number(l.d || 0);
@@ -788,6 +788,18 @@ async function topSellers(c: Ctx, a: Json, now: number): Promise<Web> {
       sum.set(id, e);
     }
   }
+  return { sum, n: head.total };
+}
+
+async function topSellers(c: Ctx, a: Json, now: number): Promise<Web> {
+  const r = rangeOf(a, now);
+  if (!r) return { text: 'قول الفترة: النهارده، الأسبوع، الشهر، أو من تاريخ لتاريخ.' };
+  if (daysIn(r) > 31) return { text: 'أكتر الأصناف مبيعًا لحد 31 يوم في المرة. قصّر الفترة.' };
+  const by = a.by === 'packs' ? 'packs' : 'value';
+  const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(a.limit) || 10)));
+  const got = await saleSums(c, r);
+  if (!('sum' in got)) return got;
+  const { sum } = got, head = { total: got.n };
   const top = [...sum.entries()].sort((x, y) => y[1][by] - x[1][by]).slice(0, limit);
   if (!top.length) return { text: 'مفيش أصناف اتباعت ' + r.label + '.', source: 'من سطور فواتير البيع' };
   const names = await itemNames(c, top.map(([id]) => id));
@@ -829,6 +841,144 @@ async function expiring(c: Ctx, a: Json, now: number): Promise<Web> {
   };
 }
 
+// ----- more tools (owner 2026-12-21: «الاداء ضعيف جدا … كل ما اساله سؤال مش على مزاجه يقولى اسالنى بالطريقه الفلانيه … عاوز اكلمه زى ما بكلمك»):
+// what the questions he really asks needed and no tool had: purchases, one item's sales, how many items, the cash boxes -----
+/** The suppliers a name means (the same matching as the balance question: Arabic name, warehouse written in English, short name). */
+async function vendorRows(c: Ctx, name: string): Promise<Json[]> {
+  const ws = words(name);
+  if (!ws.length) return [];
+  const SEL = 'ar_vendors?select=id,name,invoices&order=invoices.desc.nullslast&';
+  let rows = (await rest(c, SEL + ilikeAll('name', ws) + '&limit=6')).rows;
+  const alias = VENDOR_ALIASES[norm(name).replace(/^(مخزن|شركه|شركة)\s+/, '').replace(/^و(?=\S{3})/, '')];
+  if (!rows.length && alias) rows = (await rest(c, SEL + 'name=ilike.*' + alias + '*&limit=6')).rows;
+  if (!rows.length) rows = (await rest(c, SEL.replace('select=id,name,invoices', 'select=id,name,invoices,short') + ilikeAll('short', ws) + '&limit=6')).rows;
+  // the one he deals with most wins when it is clearly the main one
+  if (rows.length > 1 && Number(rows[0].invoices || 0) >= 3 * Math.max(1, Number(rows[1].invoices || 0))) rows = [rows[0]];
+  return rows;
+}
+const slashDay = (at: unknown): string => { const d = String(at || '').slice(0, 10); return DAY_RE.test(d) ? dm(d) : ''; };
+
+/** The purchase invoices (what the warehouses sold us): totals and suppliers for a period, or the newest invoices. */
+async function purchasesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
+  const SRC = 'من فواتير المشتريات (حركات الموردين)';
+  const list = a.by === 'list';
+  const asked = !!(a.period || a.from);
+  const r = asked ? rangeOf(a, now) : (list ? null : rangeOf({ period: 'month' }, now));
+  if (asked && !r) return { text: 'قول الفترة: النهارده، امبارح، الأسبوع، الشهر، أو من تاريخ لتاريخ.' };
+  const vname = String(a.vendor || '').trim();
+  let vq = '', vlabel = '';
+  if (vname) {
+    const vs = await vendorRows(c, vname);
+    if (!vs.length) return { text: 'مش لاقي مورد بالاسم ده.', source: 'من حسابات الموردين', open_tab: 'vendors' };
+    vq = '&vendor_id=in.(' + vs.map((v) => Number(v.id)).join(',') + ')';
+    vlabel = ' من ' + (vs.length === 1 ? String(vs[0].name) : vs.slice(0, 3).map((v) => String(v.name)).join(' / '));
+  }
+  const when = r ? '&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00' : '';
+  const label = r ? r.label : 'آخر فواتير الشراء';
+  if (list) {
+    const limit = Math.min(TABLE_ROWS, Math.max(1, Math.round(Number(a.limit) || 5)));
+    const { rows } = await rest(c, 'ar_vendor_moves?select=vendor_id,at,code,amount&kind=eq.purchase' + vq + when + '&order=at.desc&limit=' + limit);
+    if (!rows.length) return { text: 'مفيش فواتير شراء' + vlabel + (r ? ' ' + r.label : '') + '.', source: SRC };
+    const vn = new Map<number, string>();
+    for (const v of (await rest(c, 'ar_vendors?select=id,name&id=in.(' + [...new Set(rows.map((x) => Number(x.vendor_id)))].join(',') + ')')).rows) vn.set(Number(v.id), String(v.name));
+    const nm = (x: Json) => vn.get(Number(x.vendor_id)) || 'مورد رقم ' + x.vendor_id;
+    const f = rows[0];
+    return {
+      text: (rows.length === 1 ? 'آخر فاتورة شراء' : 'آخر ' + rows.length + ' فواتير شراء') + vlabel + (r ? ' ' + r.label : '') + ': ' + nm(f) + ' يوم ' + slashDay(f.at) + ' بـ ' + money(Number(f.amount || 0)) + ' جنيه' + (rows.length > 1 ? '، وغيرها في الجدول' : '') + '.',
+      table: { head: ['المورد', 'اليوم', 'رقم الفاتورة', 'القيمة'], rows: rows.map((x) => [nm(x), slashDay(x.at), String(x.code || ''), money(Number(x.amount || 0))]) },
+      source: SRC, open_tab: 'vendors',
+    };
+  }
+  const q = 'ar_vendor_moves?select=vendor_id,kind,amount&kind=in.(purchase,return)' + vq + when + '&order=id';
+  const head = await rest(c, q + '&limit=1', true);
+  if (!head.total) return { text: 'مفيش مشتريات' + vlabel + ' ' + label + '.', source: SRC };
+  if (head.total > 6000) return { text: 'الفترة دي كبيرة. قصّرها.' };
+  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  const per = new Map<number, { n: number; v: number }>();
+  let n = 0, total = 0, rn = 0, ret = 0;
+  for (const x of rows) {
+    const amt = Number(x.amount || 0);
+    if (!Number.isFinite(amt)) continue;
+    if (x.kind === 'return') { rn++; ret += Math.abs(amt); continue; }
+    n++; total += amt;
+    const e = per.get(Number(x.vendor_id)) || { n: 0, v: 0 };
+    e.n++; e.v += amt; per.set(Number(x.vendor_id), e);
+  }
+  const top = [...per.entries()].sort((p, q2) => q2[1].v - p[1].v).slice(0, 10);
+  const vn = new Map<number, string>();
+  if (top.length) for (const v of (await rest(c, 'ar_vendors?select=id,name&id=in.(' + top.map(([id]) => id).join(',') + ')')).rows) vn.set(Number(v.id), String(v.name));
+  const nm = (id: number) => vn.get(id) || 'مورد رقم ' + id;
+  return {
+    text: 'مشتريات' + vlabel + ' ' + label + ': ' + money(total) + ' جنيه في ' + n + ' فاتورة' + (per.size > 1 ? ' من ' + per.size + ' مورد' : '') + (rn ? '، والمرتجع ' + money(ret) + ' جنيه في ' + rn + ' مرتجع' : '')
+      + (per.size > 1 ? '. الأكبر: ' + top.slice(0, 3).map(([id]) => nm(id)).join('، ') : '') + '.',
+    table: per.size > 1 ? { head: ['المورد', 'الفواتير', 'القيمة'], rows: top.map(([id, e]) => [nm(id), String(e.n), money(e.v)]) } : undefined,
+    source: SRC + ' (' + head.total + ' حركة)', open_tab: 'vendors',
+  };
+}
+
+/** What ONE item sold: a short period from the sale lines (day by day), a longer one from the monthly summary (since 2018). */
+async function itemSalesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
+  const name = String(a.name || '').trim();
+  if (!name) return { text: 'اكتب اسم الصنف.' };
+  const hits = findItems(await catalog(c, now), name);
+  if (!hits.length) return { text: 'مش لاقي صنف بالاسم ده. اكتبه تاني.', source: 'من رصيد الصيدلية وقايمة الأصناف' };
+  const top = hits[0];
+  const nm = spoken(top.it.ar, top.it.name);
+  if (top.score < SURE) {
+    const n2 = hits[1] && hits[1].score >= CLOSE ? spoken(hits[1].it.ar, hits[1].it.name) : '';
+    return { text: 'تقصد ' + nm + (n2 && n2 !== nm ? ' ولا ' + n2 : '') + '؟ اكتب اسمه كامل وأنا أجيبلك مبيعاته.', source: 'من رصيد الصيدلية وقايمة الأصناف' };
+  }
+  const months = Math.round(Number(a.months) || 0);
+  const r = months ? null : rangeOf(a, now);
+  if (!months && r && daysIn(r) <= 31) {
+    const got = await saleSums(c, r);
+    if (!('sum' in got)) return { text: nm + ': ما اتباعش ' + r.label + '.', source: got.source };
+    const e = got.sum.get(top.it.id);
+    const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة، من غير المرتجع)';
+    if (!e || e.packs <= 0) return { text: nm + ': ما اتباعش ' + r.label + '.', source: src };
+    return { text: nm + ': اتباع ' + num(e.packs) + ' علبة بـ ' + money(e.value) + ' جنيه ' + r.label + '.', source: src };
+  }
+  const row = (await rest(c, 'ar_item_sales_monthly?select=months&item_id=eq.' + top.it.id)).rows[0];
+  const m = (row && row.months && typeof row.months === 'object' ? row.months : {}) as Record<string, number[]>;
+  // the months: the last N (counted back from this month), or the months a long date range touches
+  const keys: string[] = [];
+  const last = r ? r.to : cairoDay(now);
+  const count = months ? Math.min(24, Math.max(1, months)) : r ? Math.min(24, (Number(r.to.slice(0, 4)) - Number(r.from.slice(0, 4))) * 12 + Number(r.to.slice(5, 7)) - Number(r.from.slice(5, 7)) + 1) : 6;
+  for (let i = 0, y = Number(last.slice(0, 4)), mo = Number(last.slice(5, 7)); i < count; i++) { keys.push(y + '-' + String(mo).padStart(2, '0')); mo--; if (mo < 1) { mo = 12; y--; } }
+  const n = keys.length;
+  // a month: [packs sold, packs returned, value, invoices]
+  const rowsOut = keys.map((k) => { const v = m[k] || []; return { k, packs: Number(v[0] || 0) - Number(v[1] || 0), value: Number(v[2] || 0), inv: Number(v[3] || 0) }; });
+  const packs = rowsOut.reduce((s, x) => s + x.packs, 0), value = rowsOut.reduce((s, x) => s + x.value, 0);
+  const src = 'من ملخص المبيعات الشهري للصنف (الصافي بعد المرتجع)';
+  if (packs <= 0 && value <= 0) return { text: nm + ': ما اتباعش في آخر ' + n + ' شهر.', source: src };
+  return {
+    text: nm + ': اتباع ' + num(packs) + ' علبة بـ ' + money(value) + ' جنيه في آخر ' + n + (n === 1 ? ' شهر' : ' شهور') + '.',
+    table: { head: ['الشهر', 'العلب', 'القيمة', 'الفواتير'], rows: rowsOut.map((x) => [x.k, num(x.packs), money(x.value), String(x.inv)]) },
+    source: src,
+  };
+}
+
+/** How many items the pharmacy has in stock. */
+async function stockSummary(c: Ctx): Promise<Web> {
+  const head = await rest(c, 'ar_stock?select=item_id&or=(packs.gt.0,units.gt.0)&limit=1', true);
+  return { text: 'عندنا ' + head.total + ' صنف في الرصيد.', source: 'من رصيد الصيدلية (الأصناف اللي رصيدها أكتر من صفر)', open_tab: 'stock' };
+}
+
+/** The cash boxes and what is in each (the drawer, the main safe, the wallet...). */
+async function cashBoxes(c: Ctx, a: Json): Promise<Web> {
+  const rows = (await rest(c, 'ar_cash_accounts?select=id,name,type,balance&order=id')).rows;
+  const SRC = 'من أرصدة الخزن';
+  if (!rows.length) return { text: 'مفيش خزن متسجلة.', source: SRC };
+  const ts = tok(String(a.name || ''));
+  const hit = ts.length ? rows.filter((r) => ts.every((t) => norm(String(r.name)).includes(t))) : [];
+  if (hit.length) return { text: hit.slice(0, 4).map((r) => String(r.name) + ': ' + money(Number(r.balance || 0)) + ' جنيه').join('، ') + '.', source: SRC };
+  return {
+    text: 'عندك ' + rows.length + ' خزنة. ' + (ts.length ? 'مش لاقي خزنة بالاسم ده، دي كلها: ' : 'الأرصدة في الجدول: ') + rows.slice(0, 3).map((r) => String(r.name) + ' ' + money(Number(r.balance || 0))).join('، ') + (rows.length > 3 ? ' وغيرها' : '') + '.',
+    table: { head: ['الخزنة', 'الرصيد'], rows: rows.slice(0, 20).map((r) => [String(r.name), money(Number(r.balance || 0))]) },
+    source: SRC,
+  };
+}
+
 /** Adam's voice answer as a screen answer: no question to answer by voice, the page's own buttons instead. */
 function fromAnswer(a: Answer, source: string): Web {
   const strip = (t: string) => t.replace(/[ .]*(أفتحلك حسابه|أقرالك الباقي)؟\s*$/, '.').trim();
@@ -846,11 +996,12 @@ function fromAnswer(a: Answer, source: string): Web {
 const WEB_SYSTEM = (now: number): string => [
   'You are «اسأل السيستم», the question box of an Egyptian pharmacy owner inside his pharmacy system («السيستم»). He TYPES (or dictates) the way he talks, in Egyptian Arabic, often in fragments.',
   'Answer in short clear Egyptian Arabic, one to three sentences. Never invent a number: numbers come only from the tools. Today is ' + cairoDay(now) + ' (Cairo).',
-  'When the question needs the pharmacy\'s data, call exactly ONE tool. «هو / ده / اللي قلتلك عليه» mean the item or person talked about last (see the context).',
+  'You answer ONLY from the tools: never from your own knowledge and never "from memory". For any question about his pharmacy call the tool that fits, ONE tool per thing he asks (if one sentence asks two things, call two tools in the same turn, at most three). His wording is loose, short, dictated, with typos and without the exact words below: understand what he MEANS and pick the nearest tool. «هو / ده / اللي قلتلك عليه» mean the item or person talked about last (see the context).',
+  'NEVER tell him to ask differently, to use other words, or that a tool or data is not available: if no tool fits, call `analysis` and the laptop will work it out. Meanings: «اشتريت / اشترينا / مشتريات / فواتير الشراء / جاتلنا بضاعة / دخل ايه» = `purchases` (NOT sales); «بعنا / مبيعات / بنبيع / ايراد» = `sales`; «اتباع كام من X / X بيتباع كام / مبيعات الصنف» = `item_sales`; «كام صنف عندنا / حجم المخزون» = `stock_summary`; «الدرج / الخزنة / المحفظة / فلوس الخزن / فاضل كام فلوس» = `cash_boxes`; «اخبار الشغل / ايه الجديد» = sales and purchases together (two tools).',
   'He is the owner and this screen is his alone: purchase costs, discounts, suppliers and balances may be shown when he asks. For a product: want=price for «بكام»، stock for «عندنا كام»، last_buy for «اشتريناه منين / بكام الشراء»، expiry for «صلاحيته»، all for «قولي عنه كل حاجة».',
   'Periods: «النهارده، امبارح، الأسبوع، الشهر ده / آخر 30 يوم»؛ for any other period («الشهر اللي فات»، «من 1/12 لـ 15/12»، «يوم 5») pass from and to as YYYY-MM-DD (both days included).',
   'Call `analysis` for a question that needs thinking over the data that no other tool answers: profit and margin, WHY something changed, comparisons between periods, trends, anything with «ليه / إزاي / قارن / حلل / الربح». Call `by_voice` for anything that records, changes or sends: a sale, a payment, a transfer, an order, a stock count, a WhatsApp message, a call, cancelling something: this box only reads.',
-  'For small talk answer yourself in a few words, no tool. Never open a page instead of answering; open_page only when he asks to open or see a page.',
+  'Only for a greeting, thanks, or «what can you do» answer yourself in a few words with no tool (for «what can you do»: sales, purchases, item prices and stock, balances, shortages, expiry, best sellers, cash boxes, and anything else by thinking it over). Never open a page instead of answering; open_page only when he asks to open or see a page.',
 ].join('\n');
 const byName = (n: string) => (TOOLS[0].functionDeclarations as unknown as { name: string }[]).find((t) => t.name === n);
 const DATES = { from: { type: 'STRING', description: 'First day, YYYY-MM-DD' }, to: { type: 'STRING', description: 'Last day, YYYY-MM-DD (same as from for one day)' } };
@@ -861,8 +1012,12 @@ const WEB_TOOLS = [{
     { name: 'top_sellers', description: 'The best-selling items in a period of up to 31 days, by value (default) or by packs.', parameters: { type: 'OBJECT', properties: { period: { type: 'STRING', enum: ['today', 'yesterday', 'week', 'month'] }, ...DATES, by: { type: 'STRING', enum: ['value', 'packs'] }, limit: { type: 'INTEGER' } } } },
     { name: 'top_balances', description: 'The biggest balances: customers who owe the pharmacy (customer) or what the pharmacy owes suppliers (vendor).', parameters: { type: 'OBJECT', properties: { party: { type: 'STRING', enum: ['customer', 'vendor'] }, limit: { type: 'INTEGER' } }, required: ['party'] } },
     { name: 'expiring', description: 'Items in stock whose nearest expiry falls within some days (default 90), already expired ones first.', parameters: { type: 'OBJECT', properties: { days: { type: 'INTEGER' }, limit: { type: 'INTEGER' } } } },
+    { name: 'purchases', description: 'The purchase invoices (what the warehouses/suppliers sold the pharmacy): by default the total and the suppliers for a period (default last 30 days) with returns; by=list gives the newest invoices one by one («آخر 3 فواتير شراء»). A supplier name narrows it («اشتريت من الفتح»).', parameters: { type: 'OBJECT', properties: { period: { type: 'STRING', enum: ['today', 'yesterday', 'week', 'month'] }, ...DATES, vendor: { type: 'STRING', description: 'The supplier/warehouse name as he said it, only when he names one' }, by: { type: 'STRING', enum: ['vendor', 'list'], description: 'vendor = totals and the biggest suppliers (default); list = the newest invoices one by one' }, limit: { type: 'INTEGER', description: 'How many invoices for by=list' } } } },
+    { name: 'item_sales', description: 'How much ONE item sold (packs and value): a short period (today / yesterday / week / month / from-to up to 31 days) day by day, or `months` = the last N months from the monthly summary (up to 24) for «السنة / آخر 6 شهور».', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'The product name as he said it' }, period: { type: 'STRING', enum: ['today', 'yesterday', 'week', 'month'] }, ...DATES, months: { type: 'INTEGER', description: 'The last N months, instead of a period' } }, required: ['name'] } },
+    { name: 'stock_summary', description: 'How many different items the pharmacy has in stock right now.' },
+    { name: 'cash_boxes', description: 'The cash boxes (the drawer, the main safe, the wallet, the reserves) and what is in each. A name narrows it to one box.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'The box name as he said it, only when he names one' } } } },
     byName('open_page'),
-    { name: 'analysis', description: 'A question that needs analysis of the data (profit, reasons, comparisons, trends) or that no other tool answers. Read only.' },
+    { name: 'analysis', description: 'ANY question that needs analysis of the data (profit, margins, reasons, comparisons, trends, dead stock, who is best) or that no other tool answers, however it is worded. Read only. Never refuse: call this.' },
     { name: 'by_voice', description: 'He asks to record, change or send something (sale, payment, transfer, order, count, message, call, cancel).' },
   ].filter(Boolean),
 }];
@@ -913,14 +1068,15 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   if (!text) return webReply(400, { error: 'text' }, h);
   if (text.length > MAX_TEXT) return webReply(413, { error: 'long', max: MAX_TEXT }, h);
-  const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
+  const model = (env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
   if (!MODEL_RE.test(model)) return webReply(500, { error: 'model' }, h);
+  let usedModel = model;   // shown in the answer, so the model that really answered can be checked
   const history = (Array.isArray(body.history) ? body.history as Turn[] : []).slice(-8)
     .map((x) => ({ who: x?.who === 'adam' ? 'adam' : 'me', text: String(x?.text || '').slice(0, MAX_TEXT) })).filter((x) => x.text);
   const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? body.ctx as Json : null;
   const done = async (w: Web, tool: string, fresh = true) => {
     const asof = fresh ? await dataAsOf(c) : null;
-    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0 }, h);
+    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, model: usedModel }, h);
   };
   // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
   const toLaptop = async () => {
@@ -946,36 +1102,68 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const page = pageOf(text);
   if (page) return done({ text: 'فتحتلك ' + PAGES[page] + '.', open_tab: page }, 'open_page', false);
 
-  const { pick } = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
+  let u = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
+  // a model name the API does not know (the «latest» alias moved): the plain one that always worked
+  if (!u.pick && /gemini (404|400)/.test(u.why) && model !== TEXT_MODEL) { usedModel = TEXT_MODEL; u = await understand(env, fetchImpl, TEXT_MODEL, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS); }
+  const { pick } = u;
   if (!pick) return toLaptop();   // Gemini not there: the laptop reads it
-  if ('text' in pick) return done({ text: pick.text.slice(0, 400) }, 'chat', false);
-  const a = pick.args;
+  if ('text' in pick) {
+    // never «ask me another way» (owner 2026-12-21): Gemini's own words are shown only for a greeting / thanks / «what can you do»; any other sentence is a question, the laptop works it out
+    return SMALL_TALK.test(norm(text)) ? done({ text: pick.text.slice(0, 400) }, 'chat', false) : toLaptop();
+  }
+  // one sentence may ask for several things: each tool answers its own part, the answers sit one under the other
+  const calls = [pick, ...(u.more || [])];
+  const tools = new Set(calls.map((x) => x.tool));
   try {
-    switch (pick.tool) {
-      case 'item_info': {
-        const want = (WANTS.includes(String(a.want)) ? String(a.want) : 'price') as Want;
-        return done(fromAnswer(await itemInfo(c, String(a.name || ''), want, now, ctx && ctx.item && typeof ctx.item === 'object' ? ctx.item as Json : null), 'من رصيد الصيدلية وآخر مشتريات'), 'item_info');
-      }
-      case 'shortages': {
-        const ctxBag = ctx && ctx.list === 'bag' ? String(ctx.bag || '') : '';
-        const which = ctxBag && !a.bag && !/عام/.test(norm(text)) ? 'bag' : String(a.which || 'general');
-        return done(fromAnswer(await shortages(c, which, String(a.bag || ''), false, now, ctxBag), which === 'bag' ? 'من حقائب النواقص' : 'من قايمة النواقص'), 'shortages');
-      }
-      case 'balance': return done(fromAnswer(await balance(c, String(a.party || 'customer'), String(a.name || '')), a.party === 'vendor' ? 'من حسابات الموردين' : 'من حسابات العملاء'), 'balance');
-      case 'sales': return done(await salesWeb(c, a, now), 'sales');
-      case 'top_sellers': return done(await topSellers(c, a, now), 'top_sellers');
-      case 'top_balances': return done(await topBalances(c, String(a.party || 'customer'), a.limit), 'top_balances');
-      case 'expiring': return done(await expiring(c, a, now), 'expiring');
-      case 'open_page': {
-        const p = String(a.page || '');
-        if (!PAGES[p]) return done({ text: 'مش عارف الصفحة دي.' }, 'open_page', false);
-        return done({ text: 'فتحتلك ' + PAGES[p] + '.', open_tab: p }, 'open_page', false);
-      }
-      case 'by_voice': return done({ text: 'المربع ده للسؤال بس، مبيسجلش ولا بيبعت. قول لآدم بصوتك على التليفون، وهو هيطلب منك «أيوه» قبل ما ينفّذ.', by_voice: true }, 'by_voice', false);
-      default: return toLaptop();
+    const outs: Web[] = [];
+    for (const k of calls) {
+      const w = await runWebTool(c, k.tool, k.args, text, ctx, now);
+      if (!w) return toLaptop();   // a tool we do not know: the laptop reads it
+      outs.push(w);
     }
+    const fresh = [...tools].some((t) => !['open_page', 'by_voice'].includes(t));
+    const tool = calls.length === 1 ? calls[0].tool : calls.map((k) => k.tool).join('+');
+    if (outs.length === 1) return done(outs[0], tool, fresh);
+    const first = outs.find((w) => w.table);
+    return done({
+      text: outs.map((w) => w.text).join('\n'), table: first?.table,
+      source: [...new Set(outs.map((w) => w.source).filter(Boolean))].join(' · '), open_tab: outs.find((w) => w.open_tab)?.open_tab,
+    }, tool, fresh);
   } catch {
     return done({ text: 'حصلت مشكلة وأنا بقرا الداتا. جرّب تاني.' }, 'error', false);
+  }
+}
+
+/** Only a greeting, thanks or «what can you do» is answered by the model's own words (normalized text). */
+const SMALL_TALK = /^(يا )?(اهلا|هلا|مرحبا|صباح|مساء|السلام|سلام|ازيك|عامل ايه|عامله ايه|شكرا|تسلم|كتر خيرك|متشكر|تمام|حاضر|ماشي|انت مين|مين انت|بتعمل ايه|بتعرف|تقدر|ايه الاوامر|اسالك ايه|اسال ايه|ساعدني)/;
+
+/** One tool of the question box → its screen answer; null for a tool this box does not have (the laptop reads the question then). */
+async function runWebTool(c: Ctx, tool: string, a: Json, text: string, ctx: Json | null, now: number): Promise<Web | null> {
+  switch (tool) {
+    case 'item_info': {
+      const want = (WANTS.includes(String(a.want)) ? String(a.want) : 'price') as Want;
+      return fromAnswer(await itemInfo(c, String(a.name || ''), want, now, ctx && ctx.item && typeof ctx.item === 'object' ? ctx.item as Json : null), 'من رصيد الصيدلية وآخر مشتريات');
+    }
+    case 'shortages': {
+      const ctxBag = ctx && ctx.list === 'bag' ? String(ctx.bag || '') : '';
+      const which = ctxBag && !a.bag && !/عام/.test(norm(text)) ? 'bag' : String(a.which || 'general');
+      return fromAnswer(await shortages(c, which, String(a.bag || ''), false, now, ctxBag), which === 'bag' ? 'من حقائب النواقص' : 'من قايمة النواقص');
+    }
+    case 'balance': return fromAnswer(await balance(c, String(a.party || 'customer'), String(a.name || '')), a.party === 'vendor' ? 'من حسابات الموردين' : 'من حسابات العملاء');
+    case 'sales': return salesWeb(c, a, now);
+    case 'top_sellers': return topSellers(c, a, now);
+    case 'top_balances': return topBalances(c, String(a.party || 'customer'), a.limit);
+    case 'expiring': return expiring(c, a, now);
+    case 'purchases': return purchasesWeb(c, a, now);
+    case 'item_sales': return itemSalesWeb(c, a, now);
+    case 'stock_summary': return stockSummary(c);
+    case 'cash_boxes': return cashBoxes(c, a);
+    case 'open_page': {
+      const p = String(a.page || '');
+      return PAGES[p] ? { text: 'فتحتلك ' + PAGES[p] + '.', open_tab: p } : { text: 'مش عارف الصفحة دي.' };
+    }
+    case 'by_voice': return { text: 'المربع ده للسؤال بس، مبيسجلش ولا بيبعت. قول لآدم بصوتك على التليفون، وهو هيطلب منك «أيوه» قبل ما ينفّذ.', by_voice: true };
+    default: return null;
   }
 }
 
