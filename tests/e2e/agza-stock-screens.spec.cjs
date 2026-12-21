@@ -571,6 +571,7 @@ function fakeBooks(){
     assert.equal(await p6.textContent('.sa-pop[data-name="pending"] .sa-popbar b'),'تعديلات للأصناف تحتاج لموافقة مشرف');
     assert.equal((await p6.textContent('.aj [data-act="pending"]')).replace(/\s+/g,' ').trim(),'تعديلات تحتاج موافقة المشرف (2)');
     assert.deepEqual(await p6.$$eval('.aj-pn-grid th',t=>t.map(x=>x.textContent)),['☐','المخزن','العملية','الكود','اسم الصنف','الكمية قبل','الكمية بعد','الفرق','الرصيد دلوقتي','هتبقى','بواسطة','الوقت']);
+    assert.equal(await p6.evaluate(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),w=r('.ag-win[data-kind="adjust"]'),p=r('.aj-pnpop'),g=document.querySelector('.aj-pn-grid');return p.left>=w.left&&p.right<=w.right&&g.scrollWidth<=g.clientWidth+1}),true,'الشباك جوه شاشته ومفيش عمود مقصوص');
     const prow=()=>p6.$$eval('.aj-pn-grid tbody tr',t=>t.map(r=>[...r.cells].slice(1).map(c=>c.textContent.trim())));
     assert.deepEqual(await prow(),[
       ['المخزن الرئيسي','جرد المخزون','206','FAKEDRINE 10 TAB','6 : 2','5 : 1','-1 : 1','6 : 0','4 : 2','صيدلي','2026/12/11 13:05'],
