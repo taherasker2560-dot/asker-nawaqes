@@ -690,7 +690,6 @@
     payChoice: effectivePay,
     // store.js: the cart's total in pounds (null = not known yet), the transfer card shows it
     setCartTotal(v) { const t = v == null ? null : num(v); if (t !== st.cartTotal) { st.cartTotal = t; drawPay(); } },
-    redrawPay: drawPay,
     // the server said he is stopped (the owner stopped him meanwhile): cash from now on
     stoppedNow() { st.stopped = true; st.pay = 'cash'; drawPay(); load(false); },
     // the server said the owner of the account switched «يطلب على حسابك» off for this person of his house: cash from now on

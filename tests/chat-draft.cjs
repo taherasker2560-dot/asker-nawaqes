@@ -133,6 +133,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   // a cash customer asking about his account: told he has none (no made-up balance)
   f = fake({ msgs, customer: null }); await F.handle(req({ action: 'draft', secret: SECRET }), env, f);
   assert.ok(!f.drafts[0].facts.some((x) => /حسابه/.test(x)));
+  // the number is only typed: Gemini hears where the order is, the amount and the day are for the pharmacy
+  assert.ok(f.drafts[0].facts.includes('طلب رقم 77: وصل الصيدلية') && f.drafts[0].facts.includes('طلب رقم 77: وصل الصيدلية · 66.7 ج · 2026-11-13'));
+  for (const g of f.gem) assert.ok(!JSON.stringify(g).includes('66.7'), 'the amount is never given to Gemini');
   // a cash chat whose number is a credit customer's (owner 2026-11-14, «أ»): Gemini is told only that we found his account and
   // that its link comes on WhatsApp; the amount and the name are for the pharmacy only (shown first under the answer)
   f = fake({ msgs, customer: null, phoneAcct: true }); await F.handle(req({ action: 'draft', secret: SECRET }), env, f);

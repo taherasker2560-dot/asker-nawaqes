@@ -220,5 +220,5 @@
   });
   window.addEventListener('popstate', () => { if (st.view) { st.view = false; draw(); redrawTile(); } });
 
-  root.AskerStoreFamily = { attach, forget, tileHtml, open, close: closeSheet, list, count: () => st.members.length, owner: () => st.owner };
+  root.AskerStoreFamily = { attach, forget, tileHtml };
 })(typeof window === 'undefined' ? globalThis : window);

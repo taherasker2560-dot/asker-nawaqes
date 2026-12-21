@@ -105,7 +105,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
         generationConfig: { responseModalities: ['AUDIO'], temperature: TEMPERATURE, speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       }),
     }).catch(() => null);
-    if (g && g.status !== 429 && g.status < 500) break;
+    if (g && g.status !== 429 && g.status < 500 && !(g.status === 404 && m !== model)) break;   // a fallback Google retired (404) = the next one
     if (g) why = (await g.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 900);
   }
   if (!g) return reply(504, { error: 'gemini-timeout' });

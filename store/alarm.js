@@ -194,7 +194,9 @@
     for (const it of data.items) {
       if (!it.on) continue;
       for (const t of it.times) {
-        const key = `${day}|${it.id}|${t}`, m = minutesOf(t), late = nowMin - m;
+        let key = `${day}|${it.id}|${t}`, late = nowMin - minutesOf(t);
+        // he tapped the notification just after midnight: a dose of late last night (23:30, tapped at 00:10) is still the one it was for
+        if (late < 0 && lim > LATE_MIN && late + 1440 <= lim) { late += 1440; key = `${dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))}|${it.id}|${t}`; }
         if (late >= 0 && late <= lim && !(fired && fired[key])) out.push({ id: it.id, name: it.name, say: it.say || it.name, time: t, key });
       }
     }
@@ -572,10 +574,10 @@
   // ---------- ringing ----------
   const firedMap = () => { const f = read(FIRED); return f && typeof f === 'object' ? f : {}; };
   function markFired(keys) {
-    const f = firedMap(), today = dayKey(new Date());
+    const f = firedMap();
     for (const k of keys) f[k] = Date.now();
     for (const k of Object.keys(f)) if (Date.now() - f[k] > 2 * 864e5) delete f[k];   // two days are enough to stop a double ring
-    write(FIRED, f); void today;
+    write(FIRED, f);
   }
   function notify(due) {
     if (!root.Notification || root.Notification.permission !== 'granted' || !document.hidden) return;

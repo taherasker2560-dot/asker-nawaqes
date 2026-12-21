@@ -548,7 +548,7 @@
     const id = e.target && e.target.id;
     const picked = () => { const f = [...((e.target && e.target.files) || [])]; e.target.value = ''; return f; };
     if (id === 'chatPhoto' || id === 'chatPhoto2') sendMany(picked(), sendPhoto);
-    if (id === 'chatFile' || id === 'chatFile2') sendMany(picked(), sendFile);
+    if (id === 'chatFile') sendMany(picked(), sendFile);
   });
   document.addEventListener('keydown', (e) => {
     if (e.target && e.target.id === 'chatText' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); }

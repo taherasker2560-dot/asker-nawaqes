@@ -1111,13 +1111,15 @@
     btn.disabled = false;
     if (error) { $('ordersNote').textContent = 'مقدرتش أجيب الأصناف. اتأكد من النت وجرب تاني.'; return; }
     const plan = reorderPlan(o.items, data);
+    let n = 0;   // the ones that really went in: the cart holds 30 lines at most
     for (const a of plan.add) {
-      if (a.text) { const r = cartAddText(cart, a.text); cart = r.cart; const l = cart.find((x) => x.free_text && x.name === cleanText(a.text)); if (l) cart = cartSet(cart, l.id, a.qty); continue; }
-      cart = cartAdd(cart, a.item); cart = cartSet(cart, a.item.id, a.qty);
+      if (a.text) { const r = cartAddText(cart, a.text); cart = r.cart; const l = cart.find((x) => x.free_text && x.name === cleanText(a.text)); if (l) { cart = cartSet(cart, l.id, a.qty); n++; } continue; }
+      cart = cartAdd(cart, a.item);
+      if (cart.some((x) => x.id === a.item.id)) { cart = cartSet(cart, a.item.id, a.qty); n++; }
     }
     saveCart();
     $('ordersNote').textContent = plan.add.length
-      ? `اتضاف ${plan.add.length} صنف للسلة` + (plan.missing.length ? `، و${plan.missing.length} مش متوفر دلوقتي: ${plan.missing.join('، ')}` : '')
+      ? `اتضاف ${n} صنف للسلة` + (n < plan.add.length ? '، والسلة اتملت' : '') + (plan.missing.length ? `، و${plan.missing.length} مش متوفر دلوقتي: ${plan.missing.join('، ')}` : '')
       : 'الأصناف دي كلها مش متوفرة دلوقتي';
     if (plan.add.length) location.hash = 'cart';
   }
