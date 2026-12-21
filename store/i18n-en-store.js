@@ -455,6 +455,7 @@ window.AskerEN = {
   "🏬 مندوب مخزن؟ لازم تكتب رقمك اللي الصيدلية مسجلاه عندها، عشان اللي تبعته يروح المشتريات. أول مرة بس الصيدلية بتأكد إنه إنت.": "🏬 A distributor rep? Enter the number the pharmacy has saved for you, so what you send goes to purchasing. The first time only, the pharmacy confirms it's you.",
   "⏳ ابعت قايمتك عادي دلوقتي. هتوصل المشتريات أول ما الصيدلية تأكد إنه إنت.": "⏳ Send your list now as usual. It reaches purchasing once the pharmacy confirms it's you.",
   "المشتريات · مستني تأكيد الصيدلية": "Purchasing · waiting for the pharmacy to confirm",
+  "مستني تأكيد الصيدلية": "waiting for the pharmacy to confirm",
   "✅ إنت متسجل كمخزن: اللي تبعته بيروح المشتريات على طول": "✅ You're registered as a distributor: what you send goes straight to purchasing",
   "📷 صوّر القايمة": "📷 Take a photo of the list",
   "📄 ابعت ملف": "📄 Send a file",
