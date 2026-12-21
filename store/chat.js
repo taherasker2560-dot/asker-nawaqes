@@ -72,9 +72,12 @@
     hello: 'اكتبلنا أي حاجة: صنف عايزه، روشتة، أو اسأل الصيدلي. وتقدر تبعت صورة أو فويس.',
     formH: 'قبل أول رسالة: رقم موبايلك',
     name: 'الاسم',
-    supHint: '🏬 مندوب مخزن؟ لازم تكتب رقمك اللي الصيدلية مسجلاه عندها، عشان اللي تبعته يروح المشتريات على طول.',
+    supHint: '🏬 مندوب مخزن؟ لازم تكتب رقمك اللي الصيدلية مسجلاه عندها، عشان اللي تبعته يروح المشتريات. أول مرة بس الصيدلية بتأكد إنه إنت.',
     supWho: 'المشتريات',
     supOk: '✅ إنت متسجل كمخزن: اللي تبعته بيروح المشتريات على طول',
+    // a typed warehouse number waits for the owner's word (2026-12-21 «خلي الشات يطلب تأكيد الأول»)
+    supWait: '⏳ ابعت قايمتك عادي دلوقتي. هتوصل المشتريات أول ما الصيدلية تأكد إنه إنت.',
+    supWaitWho: 'مستني تأكيد الصيدلية',
     supPhoto: '📷 صوّر القايمة',
     supFile: '📄 ابعت ملف',
     supFileSub: 'PDF أو إكسل',
@@ -141,8 +144,8 @@
   let client = null, secret = keep.get(), name = '', msgs = [], lastId = 0, timer = null, busy = false, error = '', opening = false;
   let rec = null, recStarting = false, notify = '';
   // a warehouse's chat (its name in the bot), and whether the name box is asked (a number that is not a warehouse's)
-  let supplier = '', askName = false, forwarded = false;
-  const whoText = () => (supplier ? `${TEXTS.supWho} · ${supplier}` : secret && name ? `${TEXTS.sub} · ${name}` : TEXTS.sub);
+  let supplier = '', pending = false, askName = false, forwarded = false;
+  const whoText = () => (supplier ? `${TEXTS.supWho} · ${supplier}` : pending ? `${TEXTS.supWho} · ${TEXTS.supWaitWho}` : secret && name ? `${TEXTS.sub} · ${name}` : TEXTS.sub);
   // what a warehouse sent goes to «الوارد»: the function reads what this chat sent and is not there yet, a few at a time
   // (each photo is read), so the page asks again while some are left (owner 2026-11-14: 6 photos, 2 waited)
   let forwarding = false, forwardAgain = false;
@@ -183,8 +186,8 @@
     opening = false;
     draw(); poll(true);
   }
-  // the number first: a warehouse's number opens its page at once; anyone else is asked his name once (a name kept on this
-  // phone from before is sent with the number)
+  // the number first: a warehouse's number needs no name (and waits for the owner's word); anyone else is asked his name once (a name
+  // kept on this phone from before is sent with the number)
   async function start(e) {
     e.preventDefault();
     let me = {};
@@ -202,9 +205,9 @@
         }
         return say(TEXTS.errors[d.error] || TEXTS.errors.net);
       }
-      secret = d.secret; name = d.name || n; supplier = d.supplier || ''; keep.set(secret); say('');
+      secret = d.secret; supplier = d.supplier || ''; pending = !!d.pending; name = pending ? '' : d.name || n; keep.set(secret); say('');
       // a customer's name and number are kept for his orders; a warehouse's are not
-      if (!supplier) { try { localStorage.setItem('asker_store_me', JSON.stringify({ ...me, name: n, phone: p })); } catch (x) { /* private window */ } }
+      if (!supplier && !pending) { try { localStorage.setItem('asker_store_me', JSON.stringify({ ...me, name: n, phone: p })); } catch (x) { /* private window */ } }
       draw(); poll(true);
     } catch (x) { say(TEXTS.errors.net); }
   }
@@ -215,9 +218,9 @@
       try {
         const d = await rpc('ar_chat_read', { p_secret: secret, p_after: lastId });
         if (d.ok) {
-          name = d.name || name;
-          // a warehouse's chat (also one the owner marked later from the bot): its page, and its leftovers to «الوارد»
-          if ((d.supplier || '') !== supplier) { supplier = d.supplier || ''; draw(); }
+          name = d.pending ? '' : d.name || name;
+          // a warehouse's chat (also one the owner confirmed or marked later from the system): its page, and its leftovers to «الوارد»
+          if ((d.supplier || '') !== supplier || !!d.pending !== pending) { supplier = d.supplier || ''; pending = !!d.pending; draw(); }
           if (supplier && !forwarded) { forwarded = true; forward(); }
           if ($('chatWho')) $('chatWho').textContent = whoText();
           let changed = false;
@@ -231,7 +234,7 @@
           lastId = waitingWords ? Math.min(top, waitingWords.id - 1) : top;
           if (changed) drawMsgs();
         } else if (d.error === 'chat') {
-          keep.set(null); secret = null; supplier = ''; forwarded = false; msgs = []; lastId = 0;
+          keep.set(null); secret = null; supplier = ''; pending = false; forwarded = false; msgs = []; lastId = 0;
           // a customer with his own link: «🔄 رابط جديد» gives his chat a new secret (review 2026-11-23 security-3), so his link opens it again at once
           if (root.AskerStoreAccount && root.AskerStoreAccount.active()) { draw(); return open(); }
           draw(); say(TEXTS.errors.chat); return;
@@ -259,7 +262,7 @@
     if (!list) return;
     const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     const who = supplier || name;
-    list.innerHTML = (supplier ? `<p class="ch-ok">${esc(TEXTS.supOk)}</p>` : `<p class="ch-hello">${esc(TEXTS.hello)}</p>`) +
+    list.innerHTML = (supplier ? `<p class="ch-ok">${esc(TEXTS.supOk)}</p>` : pending ? `<p class="ch-ok">${esc(TEXTS.supWait)}</p>` : `<p class="ch-hello">${esc(TEXTS.hello)}</p>`) +
       (who && !pharmacyPhone ? `<p class="ch-me"><span>${esc(TEXTS.asWho)}</span> <b class="notr">${esc(who)}</b> · <button type="button" class="linklike" data-ch-notme>${esc(TEXTS.notMe)}</button></p>` : '') +
       msgs.map(bubble).join('');
     if (atEnd || !list.dataset.seen) { list.scrollTop = list.scrollHeight; list.dataset.seen = '1'; window.scrollTo(0, document.body.scrollHeight); }
@@ -289,7 +292,7 @@
     }
     // a warehouse: two big buttons first (its list's photo, or its PDF / Excel file)
     const fileAccept = '.pdf,.xls,.xlsx,' + Object.values(FILE_TYPES).join(',');
-    v.innerHTML = (supplier
+    v.innerHTML = (supplier || pending
       ? `<div class="ch-big"><label class="ch-bigb p1">${esc(TEXTS.supPhoto)}<input id="chatPhoto2" type="file" multiple accept="image/*" hidden></label>` +
         `<label class="ch-bigb p2">${esc(TEXTS.supFile)}<small>${esc(TEXTS.supFileSub)}</small><input id="chatFile" type="file" multiple accept="${esc(fileAccept)}" hidden></label></div>`
       : '') +
@@ -359,7 +362,7 @@
     if (!file || busy) return false;
     busy = true; say(label || TEXTS.sending);
     try {
-      const img = supplier ? await shrink(file, 2400, 0.9) : await shrink(file);
+      const img = supplier || pending ? await shrink(file, 2400, 0.9) : await shrink(file);
       const type = img.type === 'image/png' || img.type === 'image/webp' ? img.type : 'image/jpeg';
       const path = await upload(img, type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg', type);
       const d = await rpc('ar_chat_send', { p_secret: secret, p_kind: 'photo', p_media: path });
@@ -460,12 +463,12 @@
       // note goes to «الوارد» once its words are there.
       const words = client.functions.invoke('asker-chat', { body: { action: 'voice', secret, id: d.id } }).catch(() => null);
       afterSend(true);
-      words.then(() => (supplier ? forward() : askDraft()));
+      words.then(() => { if (supplier) forward(); else askDraft(); });
     } catch (e) { say(TEXTS.errors.bad_media); } finally { busy = false; }
   }
   // the bot writes the pharmacy's answer (part 2, asker-chat «draft»); the pharmacy sends, edits or skips it in the bot
   function askDraft() {
-    if (client && client.functions && secret && !supplier) client.functions.invoke('asker-chat', { body: { action: 'draft', secret } }).catch(() => null);
+    if (client && client.functions && secret && !supplier && !pending) client.functions.invoke('asker-chat', { body: { action: 'draft', secret } }).catch(() => null);
   }
   // `later`: a voice note, whose words come a moment after (the draft and «الوارد» wait for them)
   function afterSend(later) {
@@ -557,7 +560,7 @@
 
   // this phone forgets the chat (and the name and number typed for it): the number is asked again
   function forgetChat() {
-    keep.set(null); secret = null; supplier = ''; name = ''; msgs = []; lastId = 0; forwarded = false; askName = false; error = ''; notify = '';
+    keep.set(null); secret = null; supplier = ''; pending = false; name = ''; msgs = []; lastId = 0; forwarded = false; askName = false; error = ''; notify = '';
     local.clear(); clearTimeout(timer);
     try { localStorage.removeItem('asker_store_me'); } catch (e) { /* private window */ }
     draw();

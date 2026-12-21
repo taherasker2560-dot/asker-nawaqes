@@ -144,7 +144,7 @@
     loading = true;
     try {
       // a warehouse's chat (migration 202611141400) is under «🏬 المخازن»: what it sends goes to «الوارد», and it can be answered
-      const { data, error } = await db().from('ar_chats').select('id,customer_id,name,phone,last_at,last_from,waiting,last_text,supplier').order('last_at', { ascending: false }).range(0, 299);
+      const { data, error } = await db().from('ar_chats').select('id,customer_id,name,phone,last_at,last_from,waiting,last_text,supplier,supplier_claim').order('last_at', { ascending: false }).range(0, 299);
       if (error) throw new Error(error.message || String(error));
       chats = data || []; failed = '';
       if (st) { const c = chats.find((x) => x.id === st.c.id); if (c) st.c = c; }
@@ -230,7 +230,7 @@
 
   function rowHtml(c, now) {
     const who = c.supplier || c.name || showPhone(c.phone);
-    const tag = c.supplier ? '🏬 مخزن' : c.customer_id ? `آجل ${esc(c.customer_id)}` : c.phone ? `كاش` : '';
+    const tag = c.supplier ? '🏬 مخزن' : c.supplier_claim ? '🏬 مستني تأكيدك' : c.customer_id ? `آجل ${esc(c.customer_id)}` : c.phone ? `كاش` : '';
     return `<button type="button" class="ch-row${Number(c.waiting) > 0 ? ' wait' : ''}" data-chat="${esc(c.id)}">` +
       `<span class="ch-av">${esc((who || '؟').trim().charAt(0))}</span>` +
       `<span class="ch-main"><strong class="notr">${esc(who)}</strong>${tag ? ` <small>· ${tag}</small>` : ''}<span class="ch-last notr">${esc(c.last_from === 'pharmacy' ? 'إنت: ' : '')}${esc(c.last_text || '')}</span></span>` +
@@ -287,7 +287,8 @@
       ? `<div class="ch-acct"><span>🏬 مخزن${c.phone ? ` · <b dir="ltr">${esc(showPhone(c.phone))}</b>` : ''}</span><span>قوايمه بتروح «الوارد»</span></div>`
       : c.customer_id
       ? `<div class="ch-acct"><span>آجل · كود ${esc(c.customer_id)}</span>${st.account ? `<span><b>${esc(Number(st.account.balance) > 0.5 ? `عليه ${Number(st.account.balance).toLocaleString('en-US', { maximumFractionDigits: 2 })} ج` : 'خالص')}</b> · <button type="button" class="linklike" data-chat-statement>الكشف</button></span>` : ''}</div>`
-      : `<div class="ch-acct"><span>كاش${c.phone ? ` · <b dir="ltr">${esc(showPhone(c.phone))}</b>` : ''}</span>${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener">📱 واتس</a>` : ''}</div>` +
+      : `<div class="ch-acct"><span>${c.supplier_claim ? 'رقم مخزن' : 'كاش'}${c.phone ? ` · <b dir="ltr">${esc(showPhone(c.phone))}</b>` : ''}</span>${wa ? `<a href="${esc(wa)}" target="_blank" rel="noopener">📱 واتس</a>` : ''}</div>` +
+        claimHtml() +
         (st.phoneAcct ? `<div class="ch-acct ch-phoneacct"><span>📇 رقمه متسجل على حساب آجل: <b class="notr">${esc(st.phoneAcct.name)}</b> · كود ${esc(st.phoneAcct.id)}</span>` +
           (ownerHere() ? `<button type="button" class="linklike" data-chat-acctlink>🔗 ابعتله رابط حسابه على الواتس</button>` : '') + '</div>' : '');
     const fresh = put(box, `<button type="button" class="secondary small cu-back" data-chat-back>→ رجوع للرسايل</button>` +
@@ -424,10 +425,10 @@
     }
   }
   // «🏬 ده مندوب مخزن؟» (owner 2026-11-14): a rep whose number is not saved wrote here as a customer. The owner picks his
-  // warehouse (or a new one) once: the number is saved for it, every chat of that number becomes the warehouse's, and
-  // its messages go to «الوارد» (arabic-shortages reads them); the chat leaves this list.
+  // warehouse (or a new one) once: the number is saved for it, this chat becomes the warehouse's, and its messages go to «الوارد»
+  // (arabic-shortages reads them); the chat leaves this list.
   function supHtml() {
-    if (!ownerHere() || !st || st.c.customer_id || st.c.supplier || !st.c.phone) return '';
+    if (!ownerHere() || !st || st.c.customer_id || st.c.supplier || st.c.supplier_claim || !st.c.phone) return '';
     if (!st.sup) return `<button type="button" class="secondary small ch-sup" data-chat-sup${st.busy ? ' disabled' : ''}>🏬 ده مندوب مخزن؟</button>`;
     const names = st.supNames;
     return `<div class="ch-mv"><h4>🏬 ده مندوب مخزن؟</h4><p class="hint">اختار مخزنه مرة واحدة: رقمه يتسجل، والقايمة دي واللي بعدها يروحوا «الوارد» ويتقروا.</p>` +
@@ -435,6 +436,33 @@
         : `<div class="chips">${names.map((n) => `<button type="button" class="chip notr" data-chat-supname="${esc(n)}"${st.busy ? ' disabled' : ''}>${esc(n)}</button>`).join('')}` +
           `<button type="button" class="chip" data-chat-supnew${st.busy ? ' disabled' : ''}>＋ مخزن جديد</button></div>`) +
       `<button type="button" class="secondary small" data-chat-supno>لغي</button></div>`;
+  }
+  // someone typed a warehouse's number on the messages page (2026-12-21 «خلي الشات يطلب تأكيد الأول»): what he sends waits here until the
+  // owner says it is really the warehouse; not sure = «📱 واتس» above asks the saved number itself (what was typed here proves nothing, that does).
+  function claimHtml() {
+    const c = st && st.c;
+    if (!c || c.supplier || !c.supplier_claim) return '';
+    const off = st.busy ? ' disabled' : '';
+    return `<div class="ch-mv" id="chatClaim"><h4>🏬 هو المخزن فعلًا؟</h4><p class="hint">كتب رقم <b class="notr">${esc(c.supplier_claim)}</b>. اللي بيبعته مستني هنا، ومش هيروح «الوارد» قبل التأكيد.</p>` +
+      (ownerHere()
+        ? `<div class="chips"><button type="button" data-chat-claim="yes"${off}>✅ أيوه، هو المخزن</button><button type="button" class="secondary" data-chat-claim="no"${off}>✕ لأ، مش هو</button></div>` +
+          '<p class="hint">مش متأكد؟ دوس «📱 واتس» فوق واسأله على رقمه المتسجل عندك.</p>'
+        : '<p class="hint">التأكيد من صاحب الصيدلية بس.</p>') + '</div>';
+  }
+  async function notSupplier() {
+    const me = st;
+    if (!me || me.busy) return;
+    me.busy = true; me.note = ''; drawChat();
+    try {
+      const { data, error } = await db().rpc('ar_chat_not_supplier', { p_chat: me.c.id });
+      if (error) throw new Error(error.message || String(error));
+      if (!data || !data.ok) throw new Error('ماتسجلش');
+      Object.assign(me.c, { supplier_claim: null, name: 'من رقم ' + me.c.phone });
+      Object.assign(me, { busy: false, note: 'تمام، محادثة عميل عادية ومش رايحة الوارد.', noteBad: false });
+    } catch (e) {
+      Object.assign(me, { busy: false, note: 'ماتسجلش: ' + ((e && e.message) || e), noteBad: true });
+    }
+    if (st === me) drawChat();
   }
   async function openSup() {
     const me = st;
@@ -460,7 +488,7 @@
       // what he sent goes to «الوارد» now (read in the background)
       db().functions.invoke('arabic-shortages?chat=1', { body: { secret: data.secret } }).catch(() => null);
       // the chat moves under «🏬 المخازن» (still answerable there)
-      for (const c of chats || []) if (!c.customer_id && c.phone === me.c.phone) Object.assign(c, { supplier: data.supplier, waiting: 0 });
+      for (const c of chats || []) if (c.id === me.c.id) Object.assign(c, { supplier: data.supplier, supplier_claim: null, waiting: 0 });
       listNote = 'اتسجل كمندوب مخزن، ورسايله رايحة الوارد.';
       st = null;
       try { if (history.state && history.state.chatOpen) history.replaceState(null, ''); } catch (e) { /* no history */ }
@@ -518,6 +546,8 @@
       if (e.target.closest('[data-draft-edit]')) { editDraft(); return; }
       if (e.target.closest('[data-draft-skip]')) { skipDraft(); return; }
       if (e.target.closest('[data-chat-auto]')) { autoOpen = !autoOpen; drawList(); if (autoOpen) loadStats(); return; }
+      const cl = e.target.closest('[data-chat-claim]');
+      if (cl && st) { const k = cl.dataset.chatClaim; if (k === 'yes') makeSupplier(st.c.supplier_claim, null); else notSupplier(); return; }
       if (e.target.closest('[data-chat-sup]')) { openSup(); return; }
       if (e.target.closest('[data-chat-supno]')) { if (st) { st.sup = false; drawChat(); } return; }
       const sn = e.target.closest('[data-chat-supname]');

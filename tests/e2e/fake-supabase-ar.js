@@ -74,16 +74,18 @@ function customerRpc(name,a){const T=k=>tables[k]||(tables[k]=[]);
  if(name==='ar_chat_make_supplier'){const c=T('ar_chats').find(x=>x.id===a.p_chat);if(!c)return {ok:false,error:'chat'};if(c.customer_id||!c.phone)return {ok:false,error:'not_cash'};const wa='2'+c.phone;let nm;
   if(a.p_new){nm=String(a.p_new).trim();if(T('ar_suppliers').some(s=>s.name===nm))return {ok:false,error:'exists'};T('ar_suppliers').push({name:nm,phone:wa})}
   else{const s=T('ar_suppliers').find(x=>x.name===a.p_supplier);if(!s)return {ok:false,error:'supplier'};nm=s.name;if(!s.phone)s.phone=wa;else if(s.phone!==wa)T('ar_supplier_phones').push({phone:wa,supplier:nm,added_at:new Date().toISOString()})}
-  T('ar_chats').filter(x=>x.phone===c.phone&&!x.customer_id).forEach(x=>Object.assign(x,{supplier:nm,waiting:0}));return {ok:true,supplier:nm,secret:c.secret}}
- if(name==='ar_chat_open'){let c=a.p_secret&&chatOf();if(c)return {ok:true,secret:c.secret,name:c.name,linked:!!c.customer_id,supplier:c.supplier||null};
+  Object.assign(c,{supplier:nm,name:c.supplier_claim?nm:c.name,supplier_claim:null,waiting:0});return {ok:true,supplier:nm,secret:c.secret}}
+ // migration 202612212330: a typed warehouse number waits for the owner's word
+ if(name==='ar_chat_not_supplier'){const c=T('ar_chats').find(x=>x.id===a.p_chat&&!x.supplier&&x.supplier_claim);if(!c)return {ok:false};Object.assign(c,{supplier_claim:null,name:'من رقم '+c.phone});return {ok:true}}
+ if(name==='ar_chat_open'){let c=a.p_secret&&chatOf();if(c)return {ok:true,secret:c.secret,name:c.supplier_claim?null:c.name,linked:!!c.customer_id,supplier:c.supplier||null,pending:!!c.supplier_claim};
   if(a.p_token){const cu=who();if(!cu)return {ok:false,error:'link'};c=T('ar_chats').find(x=>x.customer_id===cu.id);if(!c){c={id:'chat'+cu.id,secret:hex(),customer_id:cu.id,name:cu.name,phone:null,last_at:new Date().toISOString(),last_from:'customer',waiting:0,last_text:null};T('ar_chats').push(c)}return {ok:true,secret:c.secret,name:c.name,linked:true}}
   // the number first: a warehouse's number needs no name; anyone else is asked his name
   const nm=String(a.p_name||'').trim(),ph=String(a.p_phone||'');if(!/^01\d{9}$/.test(ph))return {ok:false,error:'bad_phone'};
   const sup=supOf(ph);if(!sup){if(!nm)return {ok:false,error:'need_name'};if(nm.length<2)return {ok:false,error:'bad_name'}}
-  c={id:'chat'+(T('ar_chats').length+1),secret:hex(),customer_id:null,name:sup||nm,phone:ph,supplier:sup,last_at:new Date().toISOString(),last_from:'customer',waiting:0,last_text:null};T('ar_chats').push(c);return {ok:true,secret:c.secret,name:c.name,linked:false,supplier:sup}}
- if(name==='ar_chat_read'){const c=chatOf();if(!c)return {ok:false,error:'chat'};return {ok:true,name:c.name,supplier:c.supplier||null,messages:T('ar_chat_messages').filter(m=>m.chat_id===c.id&&m.id>(a.p_after||0)).map(m=>({id:m.id,at:m.at,sender:m.sender,kind:m.kind,body:m.body,seconds:m.seconds}))}}
+  c={id:'chat'+(T('ar_chats').length+1),secret:hex(),customer_id:null,name:sup?sup+' (لسه ما اتأكدش)':nm,phone:ph,supplier:null,supplier_claim:sup,last_at:new Date().toISOString(),last_from:'customer',waiting:0,last_text:null};T('ar_chats').push(c);return {ok:true,secret:c.secret,name:sup?null:c.name,linked:false,supplier:null,pending:!!sup}}
+ if(name==='ar_chat_read'){const c=chatOf();if(!c)return {ok:false,error:'chat'};return {ok:true,name:c.supplier_claim?null:c.name,supplier:c.supplier||null,pending:!!c.supplier_claim,messages:T('ar_chat_messages').filter(m=>m.chat_id===c.id&&m.id>(a.p_after||0)).map(m=>({id:m.id,at:m.at,sender:m.sender,kind:m.kind,body:m.body,seconds:m.seconds}))}}
  if(name==='ar_chat_send'){const c=chatOf();if(!c)return {ok:false,error:'chat'};if(a.p_kind==='text'&&!String(a.p_body||'').trim())return {ok:false,error:'bad_text'};
-  if(a.p_kind==='file'&&!c.supplier)return {ok:false,error:'bad_kind'};
+  if(a.p_kind==='file'&&!c.supplier&&!c.supplier_claim)return {ok:false,error:'bad_kind'};
   if(a.p_kind!=='text'&&!window.__storage[a.p_media])return {ok:false,error:'bad_media'};
   const m={id:1000+T('ar_chat_messages').length,chat_id:c.id,at:new Date().toISOString(),sender:'customer',kind:a.p_kind,body:a.p_kind==='text'||a.p_kind==='file'?a.p_body:null,media:a.p_kind==='text'?null:a.p_media,seconds:a.p_seconds||null,sent_by:null};T('ar_chat_messages').push(m);
   Object.assign(c,{last_at:m.at,last_from:'customer',waiting:c.supplier?0:(c.waiting||0)+1,last_text:a.p_kind==='file'?'📄 '+(m.body||'ملف'):m.body||'📷 صورة'});return {ok:true,id:m.id}}
