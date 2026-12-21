@@ -185,7 +185,7 @@ function fakeBooks(){
     const big=await page.evaluate(()=>{const s=document.querySelector('.ag-win .sa-total strong'),b=s.parentElement.getBoundingClientRect(),r=s.getBoundingClientRect();
       return {fs:parseFloat(getComputedStyle(s).fontSize),color:getComputedStyle(s).color,inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
     assert.ok(big.fs>=50&&big.fs<=72&&big.inW&&big.inH,'الإجمالي أصغر شوية وجوه لوحه: '+JSON.stringify(big));
-    assert.equal(big.color,'rgb(142, 27, 27)','الإجمالي أحمر غامق');
+    assert.equal(big.color,'rgb(196, 22, 28)','الإجمالي أحمر');
     assert.ok(big.th>=60,'راس الجدول أعلى 1 سم: '+big.th);
 
     // كود مش موجود
@@ -353,11 +353,15 @@ function fakeBooks(){
     const bar=await page.$eval('.ag-win > .ag-win-bar',e=>{const t=getComputedStyle(e.querySelector('b'));
       return {bar:getComputedStyle(e).backgroundColor,ribbon:t.backgroundImage.includes('linear-gradient(90deg'),ink:t.color}});
     assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',ribbon:true,ink:'rgb(23, 59, 88)'},'عنوان الشباك');
-    const tone=await page.evaluate(()=>{const light=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(Number),k=c.startsWith('color(')?255:1;return (v[0]+v[1]+v[2])*k/3};
+    // الخفة بتتقاس بالإضاءة الفعلية (مش متوسط القنوات): السطر المتعلّم لونه بيلف على عجلة الألوان (2026-12-21) والإضاءة بتفضل
+    const tone=await page.evaluate(()=>{const cv=document.createElement('canvas');cv.width=cv.height=1;const g=cv.getContext('2d',{willReadFrequently:true});
+      const lum=c=>{g.clearRect(0,0,1,1);g.fillStyle='#000';g.fillStyle=c;g.fillRect(0,0,1,1);const d=g.getImageData(0,0,1,1).data,l=v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*l(d[0])+0.7152*l(d[1])+0.0722*l(d[2])};
       const tr=document.querySelector('.ag-win .sa-grid tbody tr'),had=tr.classList.contains('on');tr.classList.add('on');
-      const row=light(getComputedStyle(tr.cells[1]).backgroundColor);if(!had)tr.classList.remove('on');
-      return {row,head:light(getComputedStyle(document.querySelector('.ag-win .sa-grid thead th')).backgroundColor)}});
-    assert.ok(tone.row>tone.head+25&&tone.row<tone.head+75,'السطر المتعلّم أخف من راس الجدول '+JSON.stringify(tone));
+      const rowC=getComputedStyle(tr.cells[1]).backgroundColor;if(!had)tr.classList.remove('on');
+      const headC=getComputedStyle(document.querySelector('.ag-win .sa-grid thead th')).backgroundColor;
+      return {row:lum(rowC),head:lum(headC),rowC,headC}});
+    assert.ok(tone.row>tone.head+0.08&&tone.row<tone.head+0.25,'السطر المتعلّم أخف من راس الجدول '+JSON.stringify(tone));
+    assert.notEqual(tone.rowC.replace(/\s/g,''),tone.headC.replace(/\s/g,''),'لون السطر المتعلّم غير لون راس الجدول');
     const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
     // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وبنودها التانية، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');

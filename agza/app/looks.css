@@ -15,7 +15,7 @@
   --win-bg: color-mix(in srgb, var(--accent) 5%, #fff);
   --shadow: 0 1px 2px rgba(11, 15, 20, 0.06), 0 10px 28px rgba(11, 15, 20, 0.09);
   /* رقم الإجمالي في فاتورة البيع والمرتجع: أحمر غامق زي فارما فلاي (طلبه 2026-12-16: «صغره شويه وخليه باللون الاحمر الغامق») */
-  --total-ink: #8e1b1b;
+  --total-ink: #c4161c;
 }
 html.ag-contrast { --win-bg: color-mix(in srgb, var(--accent) 9%, #fff); --line: #9aa3ad; --muted: #3b434c; }
 
@@ -294,9 +294,13 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .ag-login .ag-card { border: 2px solid var(--frame); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
   html.ag-d-royal .ag-login .ag-card h1 { font: 700 34px/1.1 var(--title-font); color: var(--accent-ink); }
 
-  /* «ترخيمة» (طلبه 2026-12-20: «الاماكن الفاضية … بيبقى فيها ترخيمة كده في فارما فلاي حلوة … بلون مناسب لشغلنا في كل الشاشات والكروت»):
-     صورة رخام رمادي (agza/img/marble.webp) بتتلوّن بلون البرنامج المختار (رمادي ← screen بلون البرنامج ← multiply بلون الأرضية)، ولو الصورة
-     ماتحمّلتش الأرضية بتفضل سادة فاتحة. fixed: الشرايط اللاصقة تحت بتكمّل نفس العروق */
+  /* «ترخيمة» (طلبه 2026-12-20: «الاماكن الفاضية … ترخيمة … بلون مناسب لشغلنا»؛ وطلبه 2026-12-21: «درجه الترخيم مناسبه»، ثم «عاوز الترخيم فى عضم
+     الشاشه نفسها»، ثم «عاوز بقه الترخيم الخفيف جوة الشاشات زى ماكان ماعدا مساحات الاصناف و اماكن كتابه البيانات جوة الشاشات»): للشباك والكارت
+     ترخيمتين. ١) برواز الشباك (شريط العنوان + --band حوالين الشاشة وتحتها): الترخيم القوي (marble-strong.webp). ٢) جوه الشاشة: الترخيم الخفيف
+     زي ما كان (marble.webp)، ماعدا الجداول والصناديق اللي فيها أصناف أو بيانات بتتكتب (--see/--boxed بقوا أبيض سادة). الصورتين بيتلوّنوا بلون
+     البرنامج (رمادي ← screen بلون البرنامج ← multiply بلون الأرضية)، ولو الصورة ماتحمّلتش الأرضية بتفضل سادة فاتحة. fixed + --dx/--dy: العروق
+     بتمشي مع الشباك وهو بيتسحب (مش بتتزحلق تحته) والشرايط اللاصقة تحت بتكمّل نفس العروق. الموبايل (أقل من 900): الخفيف على الشباك كله */
+  html.ag-d-royal { --band: 16px; --bar: 44px; --boxed: #fff; --see: #fff; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card),
   html.ag-d-royal #windows > .ag-win > .ag-win-body .it-bottom,
   html.ag-d-royal .sa-shade > .sa-pop > .sa-in > :is(.sa-acts, .sa-foot):last-child,
@@ -305,7 +309,63 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     background-image: linear-gradient(var(--ground), var(--ground)), linear-gradient(var(--accent), var(--accent)), url('../img/marble.webp');
     background-blend-mode: multiply, screen, normal;
     background-size: auto, auto, 900px 700px;
+    background-position: 0 0, 0 0, var(--dx, 0px) var(--dy, 0px);
     background-attachment: fixed; }
+}
+/* خط راس جدول الفاتورة «Sakkal Majalla» (خط ويندوز، مش متضمّن): بيترسم أكبر 40% (15px × 1.4 = نفس شكل 21px)، وعلى جهاز من غيره بيرجع ريدكس بحجمه القديم 15px، فالأعمدة ما بتتوسّعش وعمود اسم الصنف ما بيضيقش (CI على لينكس طلع فيه سطر المشتريات 61 بدل 38 لما كان الاحتياطي 21px) */
+@font-face { font-family: 'AgHeadMajalla'; font-weight: 700; size-adjust: 140%; src: local('Sakkal Majalla Bold'), local('SakkalMajalla-Bold'), local('Sakkal Majalla'); }
+@media screen and (min-width: 900px) {
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { padding: var(--bar) var(--band) var(--band); }
+  /* الشريط اللي فيه العنوان بيطلع فوق في البرواز (مش جوه الشاشة) */
+  html.ag-d-royal :is(.ag-win, .sa-g, .ca) > .ag-win-bar, html.ag-d-royal .sa-popbar, html.ag-d-royal .it-cardbar {
+    margin: calc(-1 * var(--bar)) calc(-1 * var(--band)) 0; min-height: var(--bar); }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-msgbox, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card) {
+    background-color: #fff;
+    background-image: linear-gradient(var(--frame-soft), var(--frame-soft)), linear-gradient(var(--frame-soft), var(--frame-soft)),
+      linear-gradient(var(--frame-soft), var(--frame-soft)), linear-gradient(var(--frame-soft), var(--frame-soft)),
+      linear-gradient(var(--ground), var(--ground)), linear-gradient(var(--accent), var(--accent)), url('../img/marble.webp'),
+      linear-gradient(var(--ground), var(--ground)), linear-gradient(var(--accent), var(--accent)), url('../img/marble-strong.webp');
+    background-position: 0 0, 0 100%, 0 0, 100% 0, 0 0, 0 0, var(--dx, 0px) var(--dy, 0px), 0 0, 0 0, var(--dx, 0px) var(--dy, 0px);
+    background-size: 100% 1px, 100% 1px, 1px 100%, 1px 100%, auto, auto, 900px 700px, auto, auto, 900px 700px;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, repeat, repeat, repeat, repeat;
+    background-origin: content-box, content-box, content-box, content-box, content-box, content-box, content-box, padding-box, padding-box, padding-box;
+    background-clip: content-box, content-box, content-box, content-box, content-box, content-box, content-box, border-box, border-box, border-box;
+    background-attachment: scroll, scroll, scroll, scroll, fixed, fixed, fixed, fixed, fixed, fixed;
+    background-blend-mode: normal, normal, normal, normal, multiply, screen, normal, multiply, screen, normal; }
+  html.ag-d-royal .ag-win-body { padding-inline: 10px; }
+}
+@media screen {
+
+  /* لمسة عصرية هادية (طلبه 2026-12-21: «لمسه عصريه فى الشاشات من عندك على غرار شات جى بى تى»): زوايا أنعم، ظل واسع خفيف بدل الخطوط
+     التقيلة، كروت هادية، زراير مدورة أكتر، وراس جدول الفاتورة كتابته أخف ومتوسّطة. ألوان من التوكنز بس */
+  html.ag-d-royal { --lift: 0 1px 2px rgba(16, 24, 32, 0.04), 0 10px 26px rgba(16, 24, 32, 0.08); }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { border-radius: 16px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), 0 22px 50px rgba(65, 48, 36, 0.16); }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap, .cd-rwrap, .rg-wrap, .lb-grid, .rc-list, .cs-opgrid, .fl-drop) { border-radius: 12px; }
+  /* طلبه 2026-12-21: «اللمسه العصريه كمان عالكل»: نفس الكروت الهادية والزراير الحبوب على كل الشبابيك والكروت، مش الفواتير بس */
+  html.ag-d-royal :is(.sa-info, .sa-total, .ag-facts > div, .cs-facts > div, .rp-box, .pl-box, .cs-notes, .cs-side, .cu-side, .ck-form, .qt-sums > div, .qt-disc, .ca-screen, .fl-perms, .ag-side) {
+    border: 1px solid color-mix(in srgb, var(--frame) 38%, #fff); border-radius: 14px; box-shadow: var(--lift); }
+  html.ag-d-royal :is(.it-btn, .ct-tabs button, .sa-hints button, .sa-keys button) { border-radius: 999px; }
+  html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 9px; border-radius: 999px; }
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { border-radius: 10px; }
+  /* راس جدول الفاتورة (طلبه 2026-12-21: «اغير نوع الخط نفسه اللي فى الهيد» ثم «الخط خليه sakall magalla بنفس حجم الحالى»): خط «Sakkal Majalla»
+     (خط ويندوز، مش متضمّن في البرنامج) بنفس الحجم الظاهر (21px بدل 15px لأن «Sakkal Majalla» أصغر بطبعه؛ قست العرض) وبالبولد عشان يبان على الأزرق، والكتابة متوسّطة فوق العمود. على جهاز من غير الخط بيرجع ريدكس بحجمه القديم (شوف @font-face فوق) */
+  html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th { font-family: 'AgHeadMajalla', var(--ui-font);
+    font-size: 15px; font-weight: 700; letter-spacing: 0; text-align: center; text-wrap: balance; border-inline-start-color: rgba(255, 255, 255, 0.2); }
+  /* كتابة الأصناف في فواتير البيع والشراء (طلبه 2026-12-21): مش أسود سادة، لون غامق من لون البرنامج (أخف سنة من الأسود) فيتغيّر معاه */
+  html.ag-d-royal { --item-ink: color-mix(in srgb, var(--accent) 38%, #11181f); }
+  /* السطر المتعلّم في كل الجداول (طلبه 2026-12-21: «الخط … الملون اللى بيبقا فوق الاصناف عاوزة بلون مختلف عن الرئيسى و بيتغير مع تغير
+     الالوان للون مختلف برضه و درجه الخفيه اللى عملتها مناسبه»): نفس درجة الخفة بالظبط (70% من لون البرنامج + أبيض، وافق عليها 12-20) بس
+     لونه بيلف 75 درجة على عجلة الألوان، فيطلع لون غير الرئيسي (أزرق ← أخضر مزرق) وبيتغير مع كل لون برنامج للون غيره. المتصفح القديم من
+     غير oklch(from …) بيفضل على اللون الأول */
+  /* وبعدها (نفس اليوم، «أ، طبّقه على الكل»): نفس السطر الملوّن على كل شاشات الجداول، مش الفواتير الخمسة بس */
+  @supports (color: oklch(from red l c h)) {
+    html.ag-d-royal, html.ag-d-royal .ag-win, html.ag-d-royal .sa-g { --sel-bg: oklch(from color-mix(in srgb, var(--accent) 70%, #fff) l c calc(h - 75)); }
+  }
+  /* قيمة الفاتورة (إجمالي البيع، ومجموع المشتريات، وإجمالي سعر الجمهور في المشتريات) (طلبه 2026-12-21: «وسطنها جوة المربع بتاعها و خليها كلها باللون
+     الاحمر»): في نص المربع وبالأحمر */
+  html.ag-d-royal body :is(.ag-win .sa:is(.sa-pos, .pu), .sa-g) .sa-total strong { color: var(--total-ink); text-align: center; }
+  html.ag-d-royal .pu-grid th.pu-tog { text-decoration-style: solid; text-decoration-thickness: 1px; text-decoration-color: rgba(255, 255, 255, 0.4); text-underline-offset: 6px; }
 }
 @media screen and (max-width: 899px) {
   html.ag-d-royal .ag-top { padding: 8px 14px 4px; }
