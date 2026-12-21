@@ -385,9 +385,17 @@
   }
   async function loadEdits() {
     try {
-      const { data, error } = await client.from('ar_store_edits').select('item_id,img,img_off,descr,desc_off');
-      if (error || !Array.isArray(data)) return;
-      edits = {}; for (const r of data) edits[r.item_id] = r;
+      // the server hands out 1,000 rows at most per read, and the table also holds the «تمام» rows: only the rows that change a photo or a text are
+      // read, in order, page by page (2026-12-21: one unordered read showed the store about half of the owner's photos)
+      const rows = [], PAGE = 1000;
+      for (let i = 0; i < 40; i++) {
+        const { data, error } = await client.from('ar_store_edits').select('item_id,img,img_off,descr,desc_off')
+          .or('img.not.is.null,img_off.is.true,descr.not.is.null,desc_off.is.true').order('item_id').range(i * PAGE, i * PAGE + PAGE - 1);
+        if (error || !Array.isArray(data)) return;
+        rows.push(...data);
+        if (data.length < PAGE) break;
+      }
+      edits = {}; for (const r of rows) edits[r.item_id] = r;
       drawList(!$('more').hidden); if (sheetItem) drawSheet();
     } catch (e) { /* the table is not there yet: the site works as before */ }
   }
