@@ -1022,10 +1022,6 @@ button.small {
 .od-row .hint {
   flex: 1 1 100%;
 }
-.od-done strong {
-  color: var(--muted);
-  text-decoration: line-through;
-}
 .od-badge {
   font-size: 13px;
   font-weight: 700;
@@ -1137,9 +1133,6 @@ button.small {
   overflow-x: visible;
 }
 .topsearch .search.gw {
-  margin-top: 8px;
-}
-.gs-out {
   margin-top: 8px;
 }
 #app.searching > section.card,
@@ -1387,14 +1380,14 @@ button.small {
   padding: 6px 0;
   background: transparent;
   color: var(--ink);
-  font-size: 13px;
+
   font-weight: 500;
   box-shadow: none;
 }
 .accent span {
   display: block;
-  width: 46px;
-  height: 46px;
+
+
   border-radius: 50%;
 }
 .accent.on span {

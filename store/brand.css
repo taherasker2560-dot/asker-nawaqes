@@ -25,7 +25,7 @@ html.night { --soft-bg: var(--card); --green: var(--accent-text); --green-soft: 
 body { background: var(--bg); padding-bottom: calc(78px + var(--safe-b, 0px)); }
 
 /* ---------- the header (the blessing strip that sat above it is gone: owner 2026-11-17) ---------- */
-html body .top, html body .bar { background: var(--accent) !important; color: #fff; border-radius: 0; border-bottom: 0; box-shadow: none; }
+html body .top, html body .bar { background: var(--accent) !important; color: #fff; border-radius: 0; border-bottom: 0; }
 html body .top { padding: 10px 16px; }
 html body .bar { padding: 10px 16px; }
 .top::after, .bar::after { display: none !important; }
@@ -39,7 +39,7 @@ html body .bar { padding: 10px 16px; }
 .bar .back { background: transparent; }
 .bar .back svg { stroke: #fff; }
 .top .acct-site { background: rgba(255,255,255,.18); color: #fff; border: 0; }
-.top-search { margin: 12px 16px 0; padding: 0; }
+.top-search {  padding: 0; }
 .top-search input, .search-form input { border: 1px solid var(--line); border-radius: 999px; box-shadow: none; background: var(--card); color: var(--ink); }
 .search-form input { background: var(--card); }
 
@@ -110,11 +110,10 @@ html body .tabbar a { padding: 6px 0; border-radius: 0; background: none; color:
 html body .tabbar a.on, html.night .tabbar a.on { color: var(--accent-text, var(--accent)); font-weight: 700; background: none; }
 html body .tabbar svg, html body .tabbar a.on svg { width: 22px; height: 22px; padding: 0; background: none; box-shadow: none; border-radius: 0; transform: none; color: inherit; stroke: currentColor; }
 html:not(.cap-ind) body .tabbar a.on { background: none; }
-.tabbar .cart-n { box-shadow: none; }
 .tabbar .cart-tot { color: var(--ink); }
 
 /* ---------- the footer: the soft green closes the page ---------- */
-.ft { margin-top: 28px; padding: 20px 16px 24px; background: var(--green); color: rgba(255, 255, 255, 0.92); font-size: 12.5px; line-height: 2; }
+.ft { margin-top: 28px; padding: 20px 16px 24px; color: rgba(255, 255, 255, 0.92); font-size: 12.5px; line-height: 2; }
 .ft strong { display: block; margin-bottom: 2px; font-size: 14px; color: #fff; }
 .ft a { display: block; color: #fff; text-decoration: none; }
 .ft span { display: block; }
@@ -149,7 +148,7 @@ html body .ac-bal { background: var(--soft-bg) !important; color: var(--ink) !im
 .ac-two b { color: var(--ink); }
 .ac-two b.paid { color: var(--green); }
 #acctBox .ac-order { background: var(--accent); }
-#acctBox .ac-install, .ac-row .share, .ac-chips .chip { border: 1px solid var(--line); }
+#acctBox .ac-install, .ac-row .share { border: 1px solid var(--line); }
 #acctBox .ac-paybtn, .pay-main, .pay-close { background: var(--accent-deep); color: #fff; } /* the pay buttons: the deeper step of the same orange, so they read apart from «اطلب» */
 .pay-card, .install-note { border-radius: 2px; background: var(--green-soft); }
 .pay-sheet-card, .site-gate-card { border-radius: 12px 12px 0 0; }
@@ -160,7 +159,6 @@ html body .ac-bal { background: var(--soft-bg) !important; color: var(--ink) !im
 .wa-tile[hidden] { display: none; }
 .wa-tile .tile { background: var(--green-soft); }
 
-html.night .ft { background: var(--dark-deep, #0d2631); }
 html.night .ac-bal .hint-sm, html.night .ac-two div { color: var(--muted); }
 
 /* no black buttons: the owner's editor and the chips use the accent */

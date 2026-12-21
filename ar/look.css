@@ -1161,7 +1161,7 @@ button.stat.cu-stat.on {
 }
 .cu-main strong {
   font-size: 15px;
-  overflow-wrap: anywhere;
+
 }
 .cu-main small,
 .cu-amt small {
@@ -1503,7 +1503,7 @@ button.linklike.cu-add {
 .ts-top h2 { margin: 0; }
 .ts-badge { display: inline-block; min-width: 20px; margin-inline-start: 4px; padding: 0 6px; border-radius: 10px; background: #e5243b; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .ts-ways { margin: 10px 0 8px; }
-.ts-scan video { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: 16px; background: #000; }
+.ts-scan video { display: block; width: 100%; border-radius: 16px; background: #000; }
 .ts-hit { display: block; width: 100%; min-height: 0; margin: 0 0 6px; padding: 10px 12px; text-align: start; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh-1); }
 .ts-hit strong { display: block; font-size: 15px; }
 .ts-hit small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
@@ -1514,12 +1514,7 @@ button.linklike.cu-add {
 .ts-amt { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ts-l2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .ts-code { color: var(--muted); font-size: 12px; }
-.ts-qty { display: inline-flex; align-items: center; gap: 6px; }
-.ts-qty button, .ts-del { width: 36px; min-width: 36px; min-height: 36px; margin: 0; padding: 0; border-radius: 10px; background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 700; }
-.ts-qty b { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
-.ts-units { display: inline-flex; gap: 4px; color: var(--muted); font-size: 13px; }
-.ts-units .chip { min-height: 32px; padding: 4px 12px; font-size: 13px; }
-.ts-units .chip.on { background: var(--grad); color: #fff; border-color: transparent; }
+.ts-del { width: 36px; min-width: 36px; min-height: 36px; margin: 0; padding: 0; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-weight: 700; }
 .ts-del { margin-inline-start: auto; color: #c62828; }
 .ts-total { display: flex; justify-content: space-between; margin: 6px 2px 0; font-size: 16px; font-weight: 800; }
 .ts-cust { margin-top: 8px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
@@ -1563,9 +1558,7 @@ html.night .ts-st.r { background: rgba(229, 36, 59, 0.15); color: #ff8a95; }.ts-
 #app.focus .topsearch { display: none; }
 .ts-scan video { aspect-ratio: 7 / 2; height: auto; max-height: none; object-fit: cover; }
 .ts-scan::after { content: ''; position: absolute; inset-inline: 6%; top: 50%; height: 2px; background: rgba(229, 36, 59, 0.85); pointer-events: none; }.ts-info { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
-.ts-info .ts-soon { color: var(--crimson-ink); font-weight: 700; }
 .ts-info .ts-warn { margin-top: 4px; }
-html.night .ts-info .ts-soon { color: var(--crimson-ink); }
 /* the pharmacy's staff (owner 2026-11-13, ar/staff.js) */
 html.staff .staff-hidden, html.staff .staff-hide { display: none !important; }
 html.staff #homePanel { display: none !important; }
@@ -1659,7 +1652,7 @@ body.ts-page #dataAge { display: none !important; }
 .card.home .kpi strong { font-size: 16px; }
 .card.home .kpi small { font-size: 11px; }
 .card.home .qa { gap: 6px; }
-.card.home .qa button { flex-direction: row; justify-content: center; gap: 6px; min-height: 42px; padding: 6px 6px; border: 0; border-radius: 12px; background: var(--grad); color: #fff; box-shadow: var(--sh-acc); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.card.home .qa button { flex-direction: row; justify-content: center; gap: 6px; min-height: 42px; padding: 6px 6px; border: 0; border-radius: 12px; background: var(--grad); color: #fff; box-shadow: var(--sh-acc); font-weight: 700; }
 .card.home .qa button svg { width: 18px; height: 18px; padding: 0; border-radius: 0; background: transparent; color: #fff; }
 .card.home .qa button:active { filter: brightness(1.1); }
 /* the customers' net debt (owner 2026-11-13): what they owe minus what we owe */
@@ -1874,7 +1867,7 @@ html.night .sa-s.ret b { color: #fca5a5; }
 .sa-tag.credit { background: var(--rose); color: var(--crimson-ink); }
 .sa-tag.ret { background: #fde8e8; color: #b91c1c; }
 .sa-lines { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-.sa-lines td { padding: 5px 2px; border-top: 1px solid var(--line); vertical-align: top; }
+.sa-lines td { padding: 5px 2px; border-top: 1px solid var(--line); }
 .sa-lines td small { display: block; color: var(--muted); }
 .sa-lines td.n { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* «الموردين» (owner 2026-11-14, ar/vendors.js) */
@@ -1944,7 +1937,7 @@ html.night .ve-lines td.exp { color: var(--crimson-ink); }
 .hs-top { align-items: flex-start; }
 .im-th { flex: 0 0 56px; width: 56px; height: 56px; padding: 2px; margin-inline-end: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
 .im-th img { width: 100%; height: 100%; object-fit: contain; }
-.im-th.im-none { background: linear-gradient(135deg, var(--crimson), var(--crimson-deep)); color: #fff; font: 700 9px/1.15 inherit; text-align: center; word-break: break-word; }
+.im-th.im-none { background: linear-gradient(135deg, var(--crimson), var(--crimson-deep)); color: #fff; font-family: inherit; font-weight: 700; font-size: 9px; line-height: 1.15; text-align: center; word-break: break-word; }
 .st-item.im-row { display: flex; align-items: flex-start; }
 .st-item.im-row .im-main { flex: 1; min-width: 0; }
 .im-sheet { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
@@ -2195,7 +2188,7 @@ html.night .nt-presence.hot { background: var(--rose); color: var(--crimson-ink)
 .newitems > :not(summary) { margin-inline: 12px; }
 .ni-form { display: grid; gap: 6px; }
 .ni-form input[type='text'] { margin: 0; width: 100%; min-width: 0; }
-.ni-line { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; }
+.ni-line { display: grid; gap: 6px; }
 .ni-form button { margin: 0; }
 #niStatus:empty { display: none; }
 .ni-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -2297,7 +2290,7 @@ html.night .bg-po-done summary { color: var(--crimson-ink); }
 .cmp-grp { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; background: var(--card); }
 .cmp-grp summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 0; font-weight: 700; font-size: 13.5px; cursor: pointer; }
 .cmp-grp summary b { font-size: 15px; }
-.cmp-grp.om[open] { background: var(--rose); border-color: var(--rose-line); }
+.cmp-grp.ao[open] { background: var(--rose); border-color: var(--rose-line); }
 .cmp-list { padding-bottom: 6px; }
 .cmp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 7px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
 .cmp-row strong { font-size: 12.5px; }
@@ -2318,7 +2311,7 @@ html.night .cmp-bar i { background: #3b4863; }
 html.night .cmp-bar.on i { background: var(--crimson); }
 html.night .cmp-bar.e i { background: #2a3142; }
 html.night .cmp-week { background: #1c2536; }
-html.night .cmp-grp.om[open] { background: var(--rose); border-color: var(--crimson); }
+html.night .cmp-grp.ao[open] { background: var(--rose); border-color: var(--crimson); }
 html.night .cmp-why { background: var(--rose); color: var(--crimson-ink); }
 html.night .cmp-why.red { background: #4a1d22; color: #ff9aa6; }
 html.night .cmp-why.own { background: var(--tint-2); color: var(--crimson-ink); }
@@ -2776,7 +2769,6 @@ button.dy-go { width: 100%; margin: 8px 0 0; min-height: 42px; border-radius: 14
 #dayItemsPanel .di-bar i { display: block; height: 100%; border-radius: 9px; background: var(--crimson); }
 #dayItemsPanel .di-n { flex: none; white-space: nowrap; color: var(--crimson-ink); font-size: 12.5px; }
 #dayItemsPanel .di-in { margin: 7px 2px 0; font-size: 12.5px; color: var(--muted); }
-.dy-nav { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
 button.dy-b { margin: 0; min-width: 38px; min-height: 38px; border-radius: 50%; padding: 0; background: var(--card); color: var(--crimson); border: 1px solid var(--line); box-shadow: none; font-size: 18px; }
 button.dy-b:disabled { opacity: 0.35; }
 .dy-stamp { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }

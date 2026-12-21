@@ -542,7 +542,6 @@
   root.AskerChat = {
     open() { loadChats(); if (!pushState) checkPush(); clearInterval(timer); timer = setInterval(tick, POLL_MS); },
     close() { clearInterval(timer); timer = null; },
-    list: () => chats,
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })(typeof window === 'undefined' ? globalThis : window);

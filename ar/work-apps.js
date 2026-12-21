@@ -116,5 +116,5 @@
     open(b.dataset.app, b.dataset.copy || '', b.dataset.copyWhat || '');
   });
   // go = how an Android link is followed (inside the tap; the browser tests put a recorder here)
-  root.AskerWorkApps = { open, android: isAndroid, brandOf, ORDER_APP, TEXTS, KEY_APK, go:(url) => { root.location.href = url; }, plan: (id) => plan(id, isAndroid()), label: (id) => (BY_ID[id] ? BY_ID[id].label : '') };
+  root.AskerWorkApps = { open, android: isAndroid, brandOf, ORDER_APP, TEXTS, KEY_APK, go:(url) => { root.location.href = url; } };
 })(typeof window === 'undefined' ? globalThis : window);

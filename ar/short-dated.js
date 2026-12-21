@@ -245,5 +245,5 @@
     }
     if (!loading && (!rows || Date.now() - loadedAt > 120000)) load(); else draw();
   }
-  root.AskerShortDated = { show, reload: load };
+  root.AskerShortDated = { show };
 })(typeof window === 'undefined' ? globalThis : window);

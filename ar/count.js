@@ -629,5 +629,5 @@
     drawRandom();
     return true;
   }
-  root.AskerCount = { open, close, flush, scanned, openItem };
+  root.AskerCount = { open, close, scanned, openItem };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -102,5 +102,5 @@
     $('opRefresh')?.addEventListener('click', load);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
-  root.AskerOps = { open: load, list: () => rows };
+  root.AskerOps = { open: load };
 })(typeof window === 'undefined' ? globalThis : window);

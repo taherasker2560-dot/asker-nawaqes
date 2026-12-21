@@ -179,5 +179,5 @@
   const waiting = () => rows.some((r) => r.status === 'open' && r.item && r.item.sent && new Date(r.item.sent.at) >= D.businessDayStart() && (!r.item.reply || r.item.reply.sat !== r.item.sent.at));
   setInterval(() => { if (inFront() && waiting()) load(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (inFront()) load(); });
-  root.AskerRepReply = { load, draw };
+  root.AskerRepReply = { load };
 })(typeof window === 'undefined' ? globalThis : window);

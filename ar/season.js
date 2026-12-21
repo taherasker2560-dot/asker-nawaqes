@@ -194,5 +194,5 @@
     const b = e.target.closest('.todo-row[data-view="season"]');
     if (b && $('seasonBox')) $('seasonBox').open = true;
   }, true);
-  root.AskerSeason = { load, data: () => data, count: () => strongCount(data), draw };
+  root.AskerSeason = { load, data: () => data, count: () => strongCount(data) };
 })(typeof window === 'undefined' ? globalThis : window);
