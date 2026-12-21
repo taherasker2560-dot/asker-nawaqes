@@ -676,9 +676,11 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 /* «منفذ الدرج» مش «طابعة الإيصالات»: خانة الطابعة بتستخبى (.sa-f بيحط display فوق hidden) */
 .fl-settings [data-dprinter][hidden] { display: none; }
 .sa-tip { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
-.sa-line { display: flex; align-items: center; gap: 8px; }
+.sa-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sa-line label { font-weight: 700; color: var(--muted); }
-.sa-line input { flex: 1; }
+/* خانة الاسم ماتتعصرش: الزراير اللي جنبها (المايك، وسط الاسم، بالسعر، الذكي، شاشة الأصناف) كانت بتصغّرها لـ26px في بحث البيع
+   («خانه البحث فى فاتورة البيع … ما بقاش يبان فيها اللى بكتبه»، 2026-12-22)؛ لو مفيش مكان الزراير تنزل سطر تحتها */
+.sa-line input { flex: 1 1 260px; min-width: 260px; }
 .sa-mid.on, .sa-byp.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .sa-count { min-height: 1.2em; margin: 8px 2px; font-size: 13px; color: var(--muted); }
 /* سطر الحالة تحت نتيجة «بحث عن صنف» (فارما فلاي lblStatus) وزرار «اختيار» جنب «خروج» */

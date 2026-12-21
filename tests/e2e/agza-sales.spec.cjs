@@ -311,6 +311,9 @@ function fakeBooks(){
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['201','202','203']);
     assert.deepEqual(await page.$$eval('.sa-pop[data-name="search"] thead th',t=>t.map(x=>x.textContent)),['الكود','اسم الصنف','سعر البيع','المورد','الموجود']);
     assert.equal(await page.textContent('.sa-pop[data-name="search"] tbody tr:first-child .sa-sup'),'مخزن تجربة');
+    // خانة الاسم ماتتعصرش جنب الزراير (2026-12-22: «ما بقاش يبان فيها اللى بكتبه»، كانت 26px): الزراير تنزل سطر
+    const qBox=await page.$eval('.sa-pop[data-name="search"] #saQ',i=>{const l=i.closest('.sa-line');return [Math.round(i.getBoundingClientRect().width),l.scrollWidth-l.clientWidth]});
+    assert.ok(qBox[0]>=250&&qBox[1]<=1,'خانة البحث عرضها '+qBox[0]+'px، والسطر طالع بره بـ'+qBox[1]+'px');
     // «البحث الذكى» [F2] زي فارما فلاي: «dymwsyr» مفيش اسم بالحروف دي، وبعد F2 بيلاقي DEMOSYRUP (كل حرف بشبيهه)
     const SQ='.sa-pop[data-name="search"]',codes=()=>page.$$eval(SQ+' tbody tr td:first-child',t=>t.map(x=>x.textContent).join());
     const rowsAre=want=>page.waitForFunction(([q,w])=>[...document.querySelectorAll(q+' tbody tr td:first-child')].map(x=>x.textContent).join()===w,[SQ,want]);
