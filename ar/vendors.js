@@ -269,7 +269,7 @@
     if (!r) return;
     // a new range or kind replaces a load still on its way (its answer is dropped)
     const token = (me.seq = (me.seq || 0) + 1);
-    me.busy = true; me.error = ''; drawSt();
+    me.busy = true; me.error = ''; drawSt(true);
     try {
       let q = db().from('ar_vendor_moves').select('id,at,kind,code,inv_date,amount,total,balance,lines')
         .eq('vendor_id', me.v.id).gte('at', r.from).lt('at', r.to);
@@ -280,8 +280,8 @@
       const [res, sum] = await Promise.all(tasks);
       if (res.error) throw res.error;
       if (st !== me || me.seq !== token) return;
-      const got = res.data || [];
-      me.rows = more ? me.rows.concat(got) : got;
+      const got = res.data || [], had = new Set(me.rows.map((m) => m.id));
+      me.rows = more ? me.rows.concat(got.filter((m) => !had.has(m.id))) : got;   // a move that arrived meanwhile pushes the pages by one
       me.done = got.length < PAGE;
       if (!more) me.sum = sum && !sum.error ? sum.data : null;
       // the returns show their items at once; the names of every line shown
@@ -289,7 +289,7 @@
     } catch (e) {
       if (st === me && me.seq === token) me.error = missing(e) ? 'الموردين لسه مش متاحين: محتاج تفعيل على السيرفر الأول.' : 'مقدرتش أجيب الحركة: ' + (e && e.message);
     } finally {
-      if (st === me && me.seq === token) { me.busy = false; drawSt(); }
+      if (st === me && me.seq === token) { me.busy = false; drawSt(true); }
     }
   }
   function openStatement(id) {
@@ -305,7 +305,7 @@
     loadMoves(false);
     loadLink(st);
     loadNums(st);
-    try { history.pushState({ ve: 1 }, ''); } catch (e) {}
+    try { history.pushState({ ve: ++pushed }, ''); } catch (e) {}
   }
   // ---------- the supplier's personal link (owner 2026-11-19: «ابعت لهم رابط للصفحة زيهم زي العملاء»; owner only) ----------
   const ownerHere = () => !(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
@@ -398,9 +398,9 @@
       catch (e) { me.book = null; me.bookFail = true; }
     };
     if (!me.inbox) await loadInbox();
-    if (st === me) drawSt();
+    if (st === me) drawSt(true);
     await loadBook();
-    if (st === me) drawSt();
+    if (st === me) drawSt(true);
   }
   function setNum(role, phone) {
     // the person: an inbox person (his name as saved there) or a contact of the book
@@ -508,12 +508,17 @@
       return `<tr><td><span class="notr" dir="ltr">${esc(n.name)}</span>${n.arabic_name ? `<small class="notr">${esc(n.arabic_name)}</small>` : ''}</td><td>${esc(qtyText(l))}</td><td class="exp">${esc(expText(l.x))}</td><td class="n" dir="ltr">${esc(money(lineValue(l)))}</td></tr>`;
     }).join('') + '</table>';
   }
-  function drawSt() {
+  // soft = something arrived from the server, not a tap of his: the box he is typing in is left alone
+  function drawSt(soft) {
     if (!st || !$('veSt')) return;
     const b = balanceText(st.v.balance);
     // two parts with the «تنزيل من الحساب» card (ar/drawdown.js) between them: a redraw never touches what he is typing there
     $('veStTop').innerHTML = `<h2 class="notr">${esc(st.v.name)}</h2><p><span>الرصيد</span> <b class="ve-bal ${b.cls}" dir="auto">${esc(b.text)}</b></p>`;
-    $('veStMore').innerHTML = linkHtml() + numsHtml();
+    const more = linkHtml() + numsHtml();
+    if (soft && root.AskerBoxes) {
+      root.AskerBoxes.swapAround($('veStMore'), more);
+      const r = $('vnRows'); if (r && document.activeElement && document.activeElement.id === 'vnQ') r.innerHTML = pickRows();   // the people under the box he is typing in
+    } else $('veStMore').innerHTML = more;
     document.querySelectorAll('[data-ve-kind]').forEach((x) => x.classList.toggle('on', (x.dataset.veKind || '') === (st.kind || '')));
     let sumHtml = '';
     const s = st.sum;
@@ -545,6 +550,7 @@
     }).join('');
     $('veMore')?.classList.toggle('hidden', st.done || !st.rows.length);
   }
+  let pushed = 0;
   function closeStatement() { st = null; it = null; root.AskerDrawdown?.hide(); show('list'); drawList(); }
 
   // ---------- an item's purchases ----------
@@ -555,12 +561,13 @@
     $('veQ').value = '';
     drawItem();
     $('veQ').focus();
-    try { history.pushState({ ve: 1 }, ''); } catch (e) {}
+    try { history.pushState({ ve: ++pushed }, ''); } catch (e) {}
   }
   function find(q) {
     clearTimeout(findState.timer);
     q = String(q || '').trim();
     const el = $('veFind');
+    ++findState.seq;   // an answer still on its way is for the older words
     if (q.length < 2) { el.innerHTML = ''; return; }
     el.innerHTML = '<p class="status">بيدوّر…</p>';
     findState.timer = setTimeout(async () => {
@@ -576,22 +583,23 @@
   }
   async function loadItem(more) {
     const me = it;
-    if (!me || !me.item || me.busy || (more && me.done)) return;
+    if (!me || !me.item || (more && (me.busy || me.done))) return;
+    const token = (me.seq = (me.seq || 0) + 1);   // another item or «المرتجعات» while it loads: the older answer is dropped
     me.busy = true; me.error = ''; drawItem();
     try {
       const tasks = [db().rpc('ar_vendor_item_moves', { p_item: me.item.id, p_kind: me.kind, p_before: more && me.rows.length ? me.rows[me.rows.length - 1].id : null, p_limit: PAGE })];
       if (!more) tasks.push(db().rpc('ar_vendor_item_summary', { p_item: me.item.id }));
       const [res, sum] = await Promise.all(tasks);
       if (res.error) throw res.error;
-      if (it !== me) return;
+      if (it !== me || me.seq !== token) return;
       const got = Array.isArray(res.data) ? res.data : [];
       me.rows = more ? me.rows.concat(got) : got;
       me.done = got.length < PAGE;
       if (sum && !sum.error) me.sum = sum.data;
     } catch (e) {
-      if (it === me) me.error = missing(e) ? 'الموردين لسه مش متاحين: محتاج تفعيل على السيرفر الأول.' : 'مقدرتش أجيب مشتريات الصنف: ' + (e && e.message);
+      if (it === me && me.seq === token) me.error = missing(e) ? 'الموردين لسه مش متاحين: محتاج تفعيل على السيرفر الأول.' : 'مقدرتش أجيب مشتريات الصنف: ' + (e && e.message);
     } finally {
-      if (it === me) { me.busy = false; drawItem(); }
+      if (it === me && me.seq === token) { me.busy = false; drawItem(); }
     }
   }
   function drawItem() {
@@ -669,7 +677,7 @@
         if (x) { it.item = { id: Number(x.id), name: x.name, arabic_name: x.arabic_name }; it.rows = []; it.sum = null; it.done = false; $('veFind').innerHTML = ''; loadItem(false); }
         return;
       }
-      if (e.target.closest('[data-ve-item-clear]') && it) { it.item = null; it.rows = []; it.sum = null; drawItem(); $('veQ').value = ''; $('veQ').focus(); return; }
+      if (e.target.closest('[data-ve-item-clear]') && it) { it.seq = (it.seq || 0) + 1; it.busy = false; it.item = null; it.rows = []; it.sum = null; drawItem(); $('veQ').value = ''; $('veQ').focus(); return; }
       const ik = e.target.closest('[data-ve-ikind]');
       if (ik && it && it.item) { it.kind = ik.dataset.veIkind; it.rows = []; it.done = false; loadItem(false); return; }
       if (e.target.closest('#veItemMore')) { loadItem(true); return; }
@@ -692,7 +700,8 @@
     // the phone's date picker may only send «input»: both are listened to
     for (const ev of ['change', 'input']) { $('veFrom')?.addEventListener(ev, range); $('veTo')?.addEventListener(ev, range); }
     $('veQ')?.addEventListener('input', (e) => find(e.target.value));
-    window.addEventListener('popstate', () => { if (st || it) closeStatement(); });
+    // only when the page he goes back from is this one: the customers' statement keeps its own
+    window.addEventListener('popstate', (e) => { if ((st || it) && !(e.state && e.state.ve === pushed)) closeStatement(); });
   }
   // from outside the screen («📊 التقارير», a home button): home = back to the suppliers list; findItem = «🔎 الصنف ده جه من مين؟» (its box is hidden until this runs)
   const home = () => { if (st || it) closeStatement(); };

@@ -140,10 +140,10 @@
     loading = (async () => {
       try {
         const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
-        data = error || !blob ? null : parse(JSON.parse(await blob.text()));
+        const gone = error && /not.?found/i.test(error.message || '');
+        data = gone ? null : error || !blob ? data : parse(JSON.parse(await blob.text()));   // a refresh the net cut keeps what is on the screen
         loadedAt = Date.now();
-      } catch (e) {
-        data = null;
+      } catch (e) { /* what is on the screen stays */
       } finally {
         loading = null;
         draw();

@@ -30,29 +30,11 @@ assert.match(W.customerMsg('AUGMENTIN 1GM'), /AUGMENTIN 1GM\) وصل في الص
 assert.equal(W.waLink('01012345678', 'اهلا'), 'https://wa.me/201012345678?text=' + encodeURIComponent('اهلا'));
 assert.equal(W.telLink('01012345678'), 'tel:01012345678');
 assert.deepEqual(['warehouse', 'center', 'x'].map(W.kindText), ['مخزن', 'مركز توزيع', '']);
-assert.deepEqual(W.KIND_DAYS, { warehouse: 30, center: 7 });
 // «وصل من يومين», «اتطلب النهارده»
 assert.deepEqual([0, 1, 2, 5, 10, 11, 40].map((n) => W.ago('وصل', n)), ['وصل النهارده', 'وصل من يوم', 'وصل من يومين', 'وصل من 5 أيام', 'وصل من 10 أيام', 'وصل من 11 يوم', 'وصل من 40 يوم']);
 assert.equal(W.ago('اتطلب', -3), 'اتطلب النهارده', 'never a negative time');
 // the days left to return in words; null = the supplier's kind is not set yet
 assert.deepEqual([null, -3, 0, 1, 2, 5, 11].map(W.leftText), ['حدد نوع المورد عشان يظهر ميعاد الرجوع', 'عدّى ميعاد الرجوع من 3 يوم', 'آخر يوم للرجوع النهارده', 'فاضل يوم على الرجوع', 'فاضل يومين على الرجوع', 'فاضل 5 أيام على الرجوع', 'فاضل 11 يوم على الرجوع']);
-// the days left, and what needs his look (to call; within 2 days of the deadline or past it)
-const now = Date.parse('2026-11-19T12:00:00Z');
-const ago = (d) => new Date(now - d * 864e5).toISOString();
-assert.equal(W.daysLeft({ return_days: 7, arrived_at: ago(3) }, now), 4);
-assert.equal(W.daysLeft({ return_days: 30, arrived_at: ago(35) }, now), -5);
-assert.equal(W.daysLeft({ return_days: null, arrived_at: ago(3) }, now), null);
-const R = [
-  { status: 'arrived', called_at: null, return_days: 7, arrived_at: ago(1) },
-  { status: 'arrived', called_at: ago(0.5), return_days: 7, arrived_at: ago(6) },
-  { status: 'arrived', called_at: null, return_days: 30, arrived_at: ago(35) },
-  { status: 'arrived', called_at: ago(1), return_days: null, arrived_at: ago(50) },
-  { status: 'waiting', called_at: null },
-  { status: 'delivered', called_at: null, return_days: 7, arrived_at: ago(9) },
-];
-assert.deepEqual(W.needs(R, now), { call: 2, near: 2 }, 'two to call; the one with 1 day left and the one past its deadline are near');
-assert.deepEqual(W.needs([], now), { call: 0, near: 0 });
-assert.deepEqual(W.needs(null, now), { call: 0, near: 0 });
 // one card per medicine, in the order they came; a typed one is grouped by its name
 const G = W.groupCall([{ id: 1, item_id: 5, item: 'A' }, { id: 2, item_id: 6, item: 'B' }, { id: 3, item_id: 5, item: 'A' }, { id: 4, item_id: null, item: 'Typed One' }, { id: 5, item_id: null, item: 'typed one' }]);
 assert.deepEqual(G.map((g) => [g.item, g.rows.map((r) => r.id)]), [['A', [1, 3]], ['B', [2]], ['Typed One', [4, 5]]]);

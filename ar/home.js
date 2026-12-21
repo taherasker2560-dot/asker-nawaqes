@@ -408,13 +408,19 @@
   }
   function keepCancel() { if (cancelRows && cache()) cache().set('hs-cancel-v1', { at: Date.now(), rows: cancelRows }); }
   // the kept copy shows at once, but the server is ALWAYS read too (it is a few short rows): an item the owner put back must never come back cancelled from an old copy
+  let cancelAt = 0;
+  function freshCancel() {   // a window open for days: an item put back from the phone shows here too
+    if (!cancelRows || cancelLoading || !db() || Date.now() - cancelAt < 30 * 60e3) return;
+    cancelAt = Date.now();
+    cancelLoading = readCancel().then((rows) => { if (JSON.stringify(rows) === JSON.stringify(cancelRows)) return; cancelRows = rows; cancelMap = parseCancel(rows); keepCancel(); indexIds(); draw(); }, () => {}).finally(() => { cancelLoading = null; });
+  }
   function loadCancel() {
     if (cancelRows || cancelLoading || !db()) return;
     cancelLoading = (async () => {
       const copy = cache() ? await cache().get('hs-cancel-v1') : null;
       if (copy && Array.isArray(copy.rows) && copy.rows.length) { cancelRows = copy.rows; cancelMap = parseCancel(cancelRows); draw(); }
       const rows = await readCancel();
-      cancelRows = rows; cancelMap = parseCancel(rows);
+      cancelRows = rows; cancelMap = parseCancel(rows); cancelAt = Date.now();
       keepCancel();
     })()
       .catch(() => { if (!cancelRows) { cancelRows = []; cancelMap = new Map(); } }) // not there yet (before its migration) or no line: the kept copy stays, else nothing is cancelled
@@ -443,7 +449,7 @@
     take: (r) => { catalog = r; indexIds(); draw(); } });
   const buysF = keepFresh({ key: 'hs-buys-v1', rows: () => buys, busy: () => !!buysLoading, read: readBuys, take: (r) => { buys = r; draw(); } });
   const subsF = keepFresh({ key: 'hs-subs-v1', rows: () => subsRows, busy: () => !!subsLoading, read: readSubs, take: (r) => { setSubs(r); draw(); subsTold(); } });
-  const askFresh = () => { catF.ask(); buysF.ask(); subsF.ask(); };
+  const askFresh = () => { catF.ask(); buysF.ask(); subsF.ask(); freshCancel(); };
   root.addEventListener && root.addEventListener('focus', askFresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) askFresh(); });
   // «الملغى» is the owner's button (staff never see it)
@@ -458,7 +464,7 @@
   // the item sheet (ar/item-media.js) fixed an Arabic name: the card, the kept rows and the search words follow at once
   root.addEventListener && root.addEventListener('asker-item-name', (e) => {
     const d = e.detail || {};
-    if (d.id == null) return;
+    if (d.id == null || d.from === 'search') return;
     nameEdits++;
     const it = index && index.items.find((x) => String(x.id) === String(d.id));
     if (it) { it.ar = d.ar || ''; it._h = [fz().fold(it.ar), fz().fold(it.en)]; it._s = fz().arabize ? fz().fold(fz().arabize(it.en)) : ''; }
@@ -675,20 +681,8 @@
   async function saveName(it, value, msg) {
     const v = String(value || '').replace(/\s+/g, ' ').trim();
     if (v && v.length < 2) throw new Error('الاسم قصير قوي');
-    const L = root.AskerApp.lookup();
-    let shownName = v;
-    if (it.id != null) {
-      const { data, error } = await db().rpc('ar_store_owner_set_arabic', { p_id: Number(it.id), p_arabic: v });
-      if (error) throw error;
-      if (!data || !data.ok) throw new Error(data && data.error === 'too_short' ? 'الاسم قصير قوي' : 'الصنف مش موجود في السيستم');
-      shownName = data.arabic_name || '';
-    }
-    if (v && it.en) {
-      const row = { name_key: L.nk(it.en), english_name: it.en, arabic_name: v, status: 'approved', updated_at: new Date().toISOString() };
-      const { error } = await db().from('ar_names').upsert(row, { onConflict: 'name_key' });
-      if (error) throw error;
-      root.AskerApp.setName && root.AskerApp.setName(row);
-    }
+    const shownName = await root.AskerItemMedia.saveArabic(it.id, it.en, v, 'search'); // tells the stock and the substitutes' screen too
+    nameEdits++;   // a read of the items still on its way is dropped (it may hold the old name)
     // this page at once: the card, the kept rows, and the search words
     it.ar = shownName;
     it._h = [fz().fold(it.ar), fz().fold(it.en)]; it._s = fz().arabize ? fz().fold(fz().arabize(it.en)) : '';

@@ -125,7 +125,7 @@
       .replace(/ph/g, 'ف').replace(/sh|ch/g, 'ش').replace(/kh/g, 'خ').replace(/th/g, 'ث').replace(/gh/g, 'غ')
       .replace(/ce|ci/g, (m) => 'س' + AR[m[1]]).replace(/oo|ou/g, 'و').replace(/ee/g, 'ي')
       .replace(/[a-z]/g, (c) => AR[c] || c)
-      .replace(/(.)\1+/g, '$1'); // CETAL → سيتال, double letters once
+      .replace(/([^\d\s])\1+/g, '$1'); // CETAL → سيتال, double letters once (never the digits: 500 is not 50)
   }
   const api = { fold, words, score, rank, arabize };
   if (typeof module !== 'undefined') module.exports = api;

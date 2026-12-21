@@ -56,4 +56,19 @@
     const list = all(), i = list.indexOf(t);
     if (i >= 0 && i < list.length - 1) pick(list[i + 1]); else t.blur();
   });
+  // a card drawn again because something arrived from the server (not because of his tap): the part he is typing in stays as it is, with the phone's keyboard, and
+  // everything around it is replaced. `box` = the card, `html` = all of it drawn new
+  function swapAround(box, html) {
+    const a = document.activeElement, keep = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && box.contains(a) ? [...box.children].find((c) => c.contains(a)) : null;
+    const t = document.createElement('div');
+    t.innerHTML = html;
+    const twin = keep && t.children[[...box.children].indexOf(keep)];
+    if (!twin || twin.className !== keep.className) { box.innerHTML = html; return; }
+    while (keep.previousSibling) keep.previousSibling.remove();
+    while (keep.nextSibling) keep.nextSibling.remove();
+    while (t.firstChild !== twin) box.insertBefore(t.firstChild, keep);
+    twin.remove();
+    box.append(...t.childNodes);
+  }
+  root.AskerBoxes = { swapAround };
 })(typeof window === 'undefined' ? globalThis : window);

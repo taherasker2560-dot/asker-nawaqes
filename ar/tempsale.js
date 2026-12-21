@@ -250,7 +250,7 @@
   const balText = (x) => (r2(x) < 0 ? 'له ' + money(-x) : money(x));
   // up to 3 bills open together (owner 2026-11-21): each is a whole bill of its own; all kept on the phone
   const MAX_BILLS = 3;
-  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, extra: 0, adjOpen: false, adjSign: -1, wait: null });
+  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, extra: 0, adjOpen: false, adjSign: -1, wait: null, waitItem: null });
   const okLine = (l) => l && Number.isFinite(Number(l.c)) && Number.isFinite(Number(l.q)) && Number.isFinite(Number(l.p));
   // what was kept on the phone, made safe: 1..3 bills, every line complete, the open one in range
   function cleanBills(raw) {
@@ -263,7 +263,7 @@
       }).filter((l) => l.q + l.w > 0);
       const cu = b.cust && b.cust.id != null ? { id: b.cust.id, name: String(b.cust.name || ''), credit_limit: b.cust.credit_limit, balance: b.cust.balance } : null;
       return { ...blankBill(), kind: b.kind === 'return' ? 'return' : 'sale', cart, cust: cu, custOpen: !!b.custOpen && !cu, paid: b.kind === 'return' ? '' : String(b.paid || ''), note: String(b.note || '').slice(0, 300),
-        adj: r2(b.adj), extra: Math.max(0, r2(b.extra)), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
+        adj: r2(b.adj), extra: Math.max(0, r2(b.extra)), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, waitItem: Number(b.waitItem) > 0 ? Number(b.waitItem) : null, adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
     });
     if (!bills.length) bills.push(blankBill());
     return { cur: Math.min(Math.max(0, Math.floor(Number(raw && raw.cur)) || 0), bills.length - 1), bills };
@@ -296,7 +296,7 @@
 
   let items = [], byId = new Map(), customers = [], cart = [], cust = null, custOpen = false, way = 'name', kind = 'sale';
   // the waiting-list request this bill came from (owner 2026-11-22, «🧾 بيعها»): saved = handed over; askQty = the quantity of that request for the line about to be added
-  let waitId = null, askQty = null;
+  let waitId = null, waitItem = null, askQty = null;
   // the bills open together (up to 3): `cart` / `cust` / `kind` / the fields are the CURRENT one's; bills[cur] is refreshed from them (snap)
   let bills = [blankBill()], cur = 0;
   // the expiry batches of every item with stock (the count's file from the laptop): Map code -> {p: parts, b: [{x, k, u}]}
@@ -756,8 +756,10 @@
       o.start(t); o.stop(t + len + 0.01);
     } catch (e) {}
   }
+  let scanGen = 0;   // stopScan() bumps it: a camera that opens after he left the screen is turned off, not left running behind it
   async function startScan(deviceId) {
     unlockBeep();
+    const gen = ++scanGen;
     $('tsScanBox').classList.remove('hidden');
     if (!('BarcodeDetector' in root) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       $('tsScanBox').classList.add('hidden');
@@ -769,16 +771,21 @@
       detector = new root.BarcodeDetector(formats.length ? { formats } : undefined);
       if (stream) stream.getTracks().forEach((t) => t.stop());
       const saved = deviceId || load(CAMKEY, '');
-      try { stream = await openCamera(saved); } catch (e) { if (!saved) throw e; stream = await openCamera(''); }
+      let s1; try { s1 = await openCamera(saved); } catch (e) { if (!saved) throw e; s1 = await openCamera(''); }
+      if (gen !== scanGen) { s1.getTracks().forEach((t) => t.stop()); return; }
+      stream = s1;
       await listCams();
+      if (gen !== scanGen) return;
       // no camera kept yet: the main back camera instead of whatever the phone gave
       const main = !saved && mainBack(cams);
       if (main && main.deviceId !== camNow()) {
-        try { const s2 = await openCamera(main.deviceId); stream.getTracks().forEach((t) => t.stop()); stream = s2; } catch (e) {}
+        try { const s2 = await openCamera(main.deviceId); if (gen !== scanGen) { s2.getTracks().forEach((t) => t.stop()); return; } stream.getTracks().forEach((t) => t.stop()); stream = s2; } catch (e) {}
       }
+      if (gen !== scanGen) return;
       const v = $('tsVideo');
       v.srcObject = stream;
       await v.play();
+      if (gen !== scanGen) return;
       say('tsFind', 'وجّه الكاميرا على باركود الملصق، وثبّت الموبايل ثانية');
       clearInterval(timer);
       timer = setInterval(tick, 250);
@@ -788,6 +795,7 @@
       clearInterval(quietTimer);
       quietTimer = setInterval(() => { if (stream && Date.now() - lastGood > QUIET_MS) showSwitch(true); }, 1000);
     } catch (e) {
+      if (gen !== scanGen) return;
       stopScan();
       say('tsFind', 'الكاميرا ما اتفتحتش: ' + (e && e.message ? e.message : e), 'bad');
     }
@@ -863,6 +871,7 @@
     say('tsFind', added ? `اتضاف: ${nameOf(it)} (الباركود ${raw})` : '', added ? 'ok' : '');
   }
   function stopScan() {
+    scanGen++;
     clearInterval(timer); timer = null;
     clearInterval(quietTimer); quietTimer = null;
     if (stream) stream.getTracks().forEach((t) => t.stop());
@@ -959,7 +968,7 @@
   // ---------- the bills open together (up to 3; owner 2026-11-21) ----------
   // the current bill's state, as a bill (what bills[cur] keeps, and what is kept on the phone)
   function snap() {
-    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, extra, adjOpen, adjSign, wait: waitId };
+    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, extra, adjOpen, adjSign, wait: waitId, waitItem };
   }
   function persist() {
     bills[cur] = snap(); keep(BKEY, { cur, bills });
@@ -973,7 +982,7 @@
       custOpen, paid: Number($('tsPaid') && $('tsPaid').value) || 0, bills: bills.length, cur, max: MAX_BILLS, queued: queue.length, waiting: pend, view };
   }
   function applyBill(b) {
-    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; extra = b.extra || 0; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null;
+    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; extra = b.extra || 0; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null; waitItem = b.waitItem || null;
     $('tsPaid').value = b.paid || ''; $('tsNote').value = b.note || '';
     $('tsQ').value = ''; $('tsHits').innerHTML = ''; $('tsClear').classList.add('hidden');
   }
@@ -1092,7 +1101,8 @@
     keep(QKEY, queue);
     rehold();   // its items come off the stock shown at once (the next item searched sees it)
     // only THIS bill is saved and emptied; the other open bills stay as they are
-    const forWait = kind === 'sale' ? waitId : null;
+    // only when its medicine is really on this bill («أنهي صلاحية؟» may have been cancelled, and the bill used for something else)
+    const forWait = kind === 'sale' && waitId && (!waitItem || rec.items.some((x) => Number(x.c) === Number(waitItem))) ? waitId : null;
     bills[cur] = blankBill();
     applyBill(bills[cur]);
     setKind('sale');
@@ -1117,7 +1127,7 @@
       newBill();
     }
     setKind('sale');
-    waitId = String(o.wait_id);
+    waitId = String(o.wait_id); waitItem = Number(o.item_id) || null;
     $('tsNote').value = ('طلب انتظار: ' + (o.who ? o.who + ' · ' : '') + (o.phone || '')).slice(0, 300);
     askQty = { c: Number(o.item_id), q: Math.max(1, Math.floor(Number(o.qty)) || 1) };
     const it = await itemByCode(Number(o.item_id));
@@ -1141,8 +1151,14 @@
     flushing = true;
     try {
       for (const rec of [...queue]) {
+        if (!queue.some((x) => x.id === rec.id)) continue;   // «🗑 امسح» while the one before it was going
         const { error } = await db().from('ar_temp_sales').upsert(rec, { onConflict: 'id' });
         if (error) break;
+        if (!queue.some((x) => x.id === rec.id)) {   // deleted while it was on its way: it must not wait there for the robot
+          const d = await db().from('ar_temp_sales').delete().eq('id', rec.id);
+          if (d.error) { queue.push(rec); keep(QKEY, queue); say('tsListStatus', 'ماتمسحتش: ' + d.error.message, 'bad'); break; }
+          continue;
+        }
         // sent: it keeps holding its stock as the server's pending bill
         if (!heldSales.some((x) => x.id === rec.id)) heldSales.push({ id: rec.id, kind: rec.kind, status: 'pending', items: rec.items, sold_at: rec.sold_at });
         queue = queue.filter((x) => x.id !== rec.id);

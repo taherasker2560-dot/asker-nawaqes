@@ -472,7 +472,7 @@
     box.innerHTML =
       '<p class="hint">الأصناف اللي ظاهرة ناقصة النهارده في فارمافلاي، بنفس قاعدته. علّم الأصناف ودوس «حوّل» عشان تنقلها لحقيبة تانية: التحويل بيتسجل هنا، وفارمافلاي ما بيتلمسش.</p>' +
       (movesErr ? `<p class="status bad">${esc(movesErr)}</p>` : '') +
-      (lastMoved ? `<div class="bg-toast">✅ <span>${esc(`اتحوّل ${lastMoved.ids.length} صنف لـ`)}</span> <bdi class="notr">${esc(lastMoved.name)}</bdi> <button type="button" class="small secondary" data-undo>تراجع</button></div>` : '') +
+      (lastMoved ? `<div class="bg-toast">✅ <span>${esc(`اتحوّل ${lastMoved.n} صنف لـ`)}</span> <bdi class="notr">${esc(lastMoved.name)}</bdi> <button type="button" class="small secondary" data-undo>تراجع</button></div>` : '') +
       (bagMsg ? `<p class="status bad">${esc(bagMsg)}</p>` : '') +
       (poOk ? `<div class="bg-toast">${esc(poOk)}</div>` : '') +
       (dupOk ? `<div class="bg-toast">✅ <bdi class="notr" dir="auto">${esc(dupOk.name)}</bdi> <span>${dupOk.decision === 'same' ? 'اتعلّم مكرر: اتشال من الحقائب وأمر الشرا' : 'صنف تاني: التحذير اتشال، وبيدخل أمر الشرا لو رصيده صفر'}</span> <button type="button" class="small secondary" data-dup-undo="${esc(dupOk.id)}">تراجع</button></div>` : '') +
@@ -568,19 +568,37 @@
     const row = { item_id: Number(item.id), item_name: String(item.name || '').slice(0, 200), other_id: Number(item.dup.id), other_name: String(item.dup.name || '').slice(0, 200), bag: /^(pv|gs|\d{1,12})$/.test(bag) ? bag : null, decision, status: 'open' };
     const r = await db().from('ar_item_dups').insert(row).select('id');
     if (r.error) { bagMsg = 'القرار ما اتسجلش: ' + (r.error.message || r.error); drawBags(); return; }
-    dupOk = { id: ((r.data || [])[0] || {}).id, name: row.item_name, decision };
+    dupOk = { id: ((r.data || [])[0] || {}).id, name: row.item_name, decision, po: [] };
     if (decision === 'same') {
       const inPo = po.filter((p) => String(p.item_id) === String(itemId)).map((p) => p.id);
-      if (inPo.length) await db().from('ar_po_items').update({ status: 'cancelled', updated_at: new Date().toISOString() }).in('id', inPo);
+      if (inPo.length) {
+        const c = await db().from('ar_po_items').update({ status: 'cancelled', updated_at: new Date().toISOString() }).in('id', inPo);
+        if (c.error) bagMsg = 'ما اتشالوش من أمر الشرا: ' + (c.error.message || c.error); else dupOk.po = inPo;   // «تراجع» puts these back in the order
+      }
     }
     picked.delete(String(itemId));
     await loadDups(); await loadPo(); drawBags();
   }
   async function undoDup(id) {
-    if (id) await db().from('ar_item_dups').update({ status: 'cancelled', updated_at: new Date().toISOString() }).in('id', [Number(id) || id]);
+    bagMsg = '';
+    if (id) {
+      const r = await db().from('ar_item_dups').update({ status: 'cancelled', updated_at: new Date().toISOString() }).in('id', [Number(id) || id]);
+      if (r.error) { bagMsg = 'ما اترجّعش: ' + (r.error.message || r.error); drawBags(); return; }
+    }
+    const back = (dupOk && dupOk.po) || [];
     dupOk = null;
+    // the order's lines it took out come back; one that has another open line by now is left (one open line per item)
+    if (back.length) {
+      const r = await db().from('ar_po_items').update({ status: 'open', updated_at: new Date().toISOString() }).in('id', back);
+      if (r.error && !isClash(r.error)) bagMsg = 'ما رجعش لأمر الشرا: ' + (r.error.message || r.error);
+      await loadPo();
+    }
     await loadDups(); drawBags();
   }
+  const isClash = (e) => e.code === '23505' || /duplicate key|_one_open/i.test(String(e.message || ''));
+  // one tap at a time on the bags: the buttons stay on the screen until the server answers, and a second tap sent the same thing again
+  let bagBusy = false;
+  const once = (fn) => async (...a) => { if (bagBusy) return; bagBusy = true; try { return await fn(...a); } finally { bagBusy = false; } };
   // his purchase order: the open lines
   async function loadPo() {
     if (!db()) return;
@@ -623,7 +641,7 @@
       let r = await db().from('ar_po_items').insert(rows).select('id');
       // one open line per item (ar_po_items_one_open): the laptop's automatic order may have put some of the ticked items in after this page was read, and one clash fails the
       // whole insert. Read the order again and add only the rest: an item that is already in the order is where he wanted it (owner 2026-11-17: «الأصناف ما بتروحش أمر الشرا»)
-      if (r.error && (r.error.code === '23505' || /duplicate key|ar_po_items_one_open/i.test(String(r.error.message || '')))) {
+      if (r.error && isClash(r.error)) {
         await loadPo();
         const rest = rows.filter((x) => !po.some((p) => String(p.item_id) === String(x.item_id)));
         r = rest.length ? await db().from('ar_po_items').insert(rest).select('id') : { error: null };
@@ -669,16 +687,19 @@
         if (r.error) throw r.error;
         ids = (r.data || []).map((x) => x.id);
       }
-      lastMoved = { ids, closed: close, name: (data.bags.all.find((x) => x.id === to) || { name: to }).name };
+      lastMoved = { n: chosen.length, ids, closed: close, name: (data.bags.all.find((x) => x.id === to) || { name: to }).name };
     } catch (e) { bagMsg = 'التحويل ما اتسجلش: ' + ((e && e.message) || e); }
     picked.clear(); sheetTo = ''; delete $('bgSheet').dataset.open;
     await loadMoves(); drawBags();
   }
   async function undoMove() {
     if (!lastMoved) return;
-    const { ids } = lastMoved;
-    lastMoved = null;
-    if (ids.length) await db().from('ar_bag_moves').update({ status: 'cancelled', updated_at: new Date().toISOString() }).in('id', ids);
+    const { ids, closed } = lastMoved, at = new Date().toISOString();
+    bagMsg = '';
+    let r = ids.length ? await db().from('ar_bag_moves').update({ status: 'cancelled', updated_at: at }).in('id', ids) : {};
+    // the move it replaced comes back: the item returns to the bag it was in, not to PharmaFly's
+    if (!r.error && closed.length) r = await db().from('ar_bag_moves').update({ status: 'pending', updated_at: at }).in('id', closed);
+    if (r.error) bagMsg = 'ما اترجّعش: ' + (r.error.message || r.error); else lastMoved = null;
     await loadMoves(); drawBags();
   }
   function drawAll() {
@@ -725,23 +746,23 @@
     $('bgSheet')?.addEventListener('click', (e) => {
       const t = e.target, dest = t.closest('[data-to]');
       if (dest) { sheetTo = dest.dataset.to; drawSheet(); return; }
-      if (t.closest('#bgGo')) { doMove(sheetTo); return; }
+      if (t.closest('#bgGo')) { once(doMove)(sheetTo); return; }
       if (t.closest('#bgBack') || t === $('bgSheet')) { sheetTo = ''; delete $('bgSheet').dataset.open; drawSheet(); }
     });
     panel?.addEventListener('click', (e) => {
       const t = e.target;
       const quick = t.closest('[data-quick]');
-      if (quick) { doMove(quick.dataset.quick); return; }
-      if (t.closest('#bgPoBtn')) { addPo(); return; }
-      if (t.closest('#bgPoDrop')) { dropPo(); return; }
+      if (quick) { once(doMove)(quick.dataset.quick); return; }
+      if (t.closest('#bgPoBtn')) { once(addPo)(); return; }
+      if (t.closest('#bgPoDrop')) { once(dropPo)(); return; }
       if (t.closest('[data-open-drafts]')) { root.AskerApp?.showTab?.('drafts'); return; }
       if (t.closest('[data-show-po]')) { showPo = !showPo; picked.clear(); drawBags(); return; }
       const same = t.closest('[data-dup-same]'), diff = t.closest('[data-dup-diff]'), undo = t.closest('[data-dup-undo]');
       if (same || diff || undo) e.preventDefault(); // the buttons sit inside the item's label: never tick it
-      if (same) { answerDup(same.dataset.dupSame, 'same'); return; }
-      if (diff) { answerDup(diff.dataset.dupDiff, 'different'); return; }
-      if (undo) { undoDup(undo.dataset.dupUndo); return; }
-      if (t.closest('[data-undo]')) { undoMove(); }
+      if (same) { once(answerDup)(same.dataset.dupSame, 'same'); return; }
+      if (diff) { once(answerDup)(diff.dataset.dupDiff, 'different'); return; }
+      if (undo) { once(undoDup)(undo.dataset.dupUndo); return; }
+      if (t.closest('[data-undo]')) { once(undoMove)(); }
     });
     panel?.addEventListener('change', (e) => {
       const box = e.target.closest('[data-pick]');

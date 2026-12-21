@@ -164,6 +164,12 @@
     if (!d || busy) return;
     busy = true; draw();
     try {
+      // added, but its line's id was not read then: find it now, or say so (never «رجعت» while the item is still in the order)
+      if (!d.rid && d.kind === 'added') {
+        const o = await db().from('ar_po_items').select('id').eq('item_id', id).eq('status', 'open').limit(1);
+        if (o.error) throw o.error;
+        d.rid = (o.data && o.data[0] && o.data[0].id) || null;
+      }
       if (d.rid) {
         const r = data && data.items.find((x) => x.id === id);
         const patch = d.kind === 'added' ? { status: 'cancelled', updated_at: new Date().toISOString() } : { item: noItem(r, 'undone'), updated_at: new Date().toISOString() };

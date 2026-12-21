@@ -23,8 +23,8 @@
   // a quarter of an hour): otherwise the copy is skipped for this opening and everything is read from the server
   const WAIT_MS = 2500;
   let broken = false;
-  function req(mode, fn) {
-    if (broken) return Promise.resolve(null);
+  function req(mode, fn, always) {
+    if (broken && !always) return Promise.resolve(null);
     const work = open().then((d) => new Promise((ok) => {
       let out = null;
       const tx = d.transaction(STORE, mode), r = fn(tx.objectStore(STORE));
@@ -44,7 +44,7 @@
   const get = (k) => req('readonly', (s) => s.get(k));
   const set = (k, v) => req('readwrite', (s) => { s.put(v, k); });
   const del = (k) => req('readwrite', (s) => { s.delete(k); });
-  const clear = () => req('readwrite', (s) => { s.clear(); });
+  const clear = () => req('readwrite', (s) => { s.clear(); }, true);   // «خروج» empties it even when the storage was slow today
   // a server read that never answers (a weak line) must not hold the search forever: each page gets a time limit and
   // one more try (supabase-js: .abortSignal)
   function limited(build, ms) {

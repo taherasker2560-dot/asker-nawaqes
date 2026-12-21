@@ -391,9 +391,9 @@
     if (yr && st.mon && st.mon.open) { const y = Number(yr.dataset.iaYear); if (st.mon.open.has(y)) st.mon.open.delete(y); else st.mon.open.add(y); return draw(); }
     if (e.target.closest('[data-ia-back]')) { st.view = 'menu'; seq++; st.busy = false; return draw(); }
     const tab = e.target.closest('[data-ia-tab]');
-    if (tab) { st.tab = tab.dataset.iaTab; return load(false); }
+    if (tab) { st.tab = tab.dataset.iaTab; seq++; st.busy = false; return load(false); }   // the one still loading is dropped: its rows are the other tab's
     const per = e.target.closest('[data-ia-period]');
-    if (per) { st.period = per.dataset.iaPeriod; return load(false); }
+    if (per) { st.period = per.dataset.iaPeriod; seq++; st.busy = false; return load(false); }
     if (e.target.closest('[data-ia-more]')) return load(true);
     const row = e.target.closest('[data-ia-row]');
     if (row) return openInvoice(row.dataset.iaRow);

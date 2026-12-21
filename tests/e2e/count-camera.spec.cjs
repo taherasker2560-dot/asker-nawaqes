@@ -22,7 +22,7 @@ run('Count camera: stays open after each sticker, on top of the page, the next s
  assert.equal(await page.$eval('#countPanel',p=>p.firstElementChild.id),'ctCam','the camera is on top of the count page');
  await page.click('#ctScanBtn');
  await page.waitForSelector('#ctCam:not(.hidden)');
- assert.equal(await page.evaluate(()=>Math.round(window.scrollY)),0,'the page is at its top when the camera opens');
+ await page.waitForFunction(()=>Math.round(window.scrollY)===0);   // the page goes to its top when the camera opens (a smooth scroll: it takes a moment)
  // sticker 1 (the cream): its card shows, the camera is STILL open
  await page.evaluate(()=>{window.__bar='1001320829'});
  await page.waitForSelector('#ctHits [data-ct="132"]');

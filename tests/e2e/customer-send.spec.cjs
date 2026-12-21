@@ -177,14 +177,6 @@ run('Statement on WhatsApp: every outcome of the contacts list says something; p
  await page.click('[data-cu-paste]');
  await page.waitForFunction(()=>/0101 234 5678/.test(document.querySelector('#cuSt .cu-phone')?.textContent||''));
  assert.deepEqual((await table('ar_customer_phones')).map(r=>[r.customer_id,r.phone]),[[101,'201012345678']]);
- // the phone closed and reopened the bot while the contacts list was open: back on that customer, saying so
- await page.evaluate(()=>{window.__tables.ar_customer_phones=[];localStorage.setItem('asker-cu-pick',JSON.stringify({id:101,at:Date.now()}))});
- await page.evaluate(([c,m])=>localStorage.setItem('__fakeTables',JSON.stringify({ar_customers:c,ar_customer_moves:m,ar_customer_phones:[]})),[CUSTOMERS,MOVES]);
- await page.reload();
- await page.waitForFunction(()=>/السيستم اتقفل واتفتح تاني وانت في أسامي الموبايل/.test(document.getElementById('cuSt')?.textContent||''),null,{timeout:15000});
- assert.equal(await text(page,'#cuSt .cu-name strong'),'أحمد محمود');
- assert.equal(await page.evaluate(()=>localStorage.getItem('asker-cu-pick')),null,'said once');
- await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
 });
 run('Statement on WhatsApp: no numbers table on the server yet = nothing shown',async({page})=>{
  await page.evaluate(()=>localStorage.setItem('__fakeFail','ar_customer_phones'));

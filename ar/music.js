@@ -298,6 +298,12 @@
   document.addEventListener('play', (e) => { if (isSound(e)) { media.add(e.target); holds.add('media'); sync(); } }, true);
   const mediaDone = (e) => { if (media.delete(e.target) && !media.size) { holds.delete('media'); sync(); } };
   document.addEventListener('pause', mediaDone, true); document.addEventListener('ended', mediaDone, true);
+  // a voice note taken off the page while it plays (the chat drawn again) never tells the page it stopped: looked at every few seconds, or the music would stay silent
+  setInterval(() => {
+    if (!media.size) return;
+    for (const el of [...media]) if (!el.isConnected || el.paused) media.delete(el);
+    if (!media.size) { holds.delete('media'); sync(); }
+  }, 3000);
   // the phone is speaking (the system reads messages out): step aside while it does (a browser has no event for it, so it is looked at twice a second, only while the music is wanted)
   setInterval(() => {
     const s = root.speechSynthesis;

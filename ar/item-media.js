@@ -159,6 +159,7 @@
     await load();
     const id = cur.id, src = photoOf(id, pics, edits), d = descFrom(id, await shard(id), edits), act = activeOf(id, edits, lang());
     const ok = await allowed();
+    if (!cur || cur.id !== id) return;   // closed, or another item opened meanwhile
     const body = document.getElementById('imBody');
     body.innerHTML = `<div class="im-big">${src ? `<img src="${esc(src)}" alt="">` : `<span dir="ltr" translate="no">${esc(short(cur.en))}</span>`}</div>
       <h3 class="im-title">${esc(cur.title)}</h3>${cur.en && cur.en !== cur.title ? `<div class="hint" dir="ltr" translate="no">${esc(cur.en)}</div>` : ''}
@@ -219,11 +220,16 @@
   const arName0 = () => (cur && cur.title && cur.title !== cur.en ? cur.title : '');
   // the Arabic name: the same two writes the search card's pen makes (ar_store_owner_set_arabic: the owner's name wins in the store and the stock, and the nightly sync
   // never takes it back; ar_names «approved»: the shortages and the reading of the warehouses' messages); an empty name = back to the automatic one
-  async function saveName(id, en, value) {
+  // one code for the item sheet, the search card (ar/home.js; id null = a shortage with no item number) and «إعدادات المتجر» (ar/store-settings.js), 2026-12-21: the copies had drifted
+  async function saveArabic(id, en, value, from) {
     const c = app();
-    const { data, error } = await c.rpc('ar_store_owner_set_arabic', { p_id: Number(id), p_arabic: value });
-    if (error) throw error;
-    if (!data || !data.ok) throw new Error(data && data.error === 'too_short' ? 'الاسم قصير قوي' : 'الصنف مش موجود في السيستم');
+    let shown = value;
+    if (id != null) {
+      const { data, error } = await c.rpc('ar_store_owner_set_arabic', { p_id: Number(id), p_arabic: value });
+      if (error) throw error;
+      if (!data || !data.ok) throw new Error(data && data.error === 'too_short' ? 'الاسم قصير قوي' : 'الصنف مش موجود في السيستم');
+      shown = data.arabic_name || '';
+    }
     const L = root.AskerApp && root.AskerApp.lookup ? root.AskerApp.lookup() : null;
     if (value && en && L) {
       const row = { name_key: L.nk(en), english_name: en, arabic_name: value, status: 'approved', updated_at: new Date().toISOString() };
@@ -231,9 +237,7 @@
       if (r.error) throw r.error;
       if (root.AskerApp.setName) root.AskerApp.setName(row);
     }
-    const shown = data.arabic_name || '';
-    cur.title = shown || cur.en;
-    root.dispatchEvent(new CustomEvent('asker-item-name', { detail: { id: Number(id), ar: shown } })); // the card on screen follows
+    if (id != null) root.dispatchEvent(new CustomEvent('asker-item-name', { detail: { id: Number(id), ar: shown, from } })); // every screen that shows the name follows
     return shown;
   }
   // one «احفظ» for the name, the active ingredient and the description; only what changed is written (the photo buttons save at once)
@@ -249,7 +253,7 @@
     const usesRead = activeChanged && readState && readState.item === id && readState.status === 'done' && !readState.applied;
     if (usesRead) readState.applied = true;
     try {
-      if (nameChanged) await saveName(id, cur.en, name);
+      if (nameChanged) { const it = cur; it.title = (await saveArabic(id, it.en, name)) || it.en; }
       const patch = {};
       if (activeChanged) { patch.active_ar = aAr || null; patch.active_en = aEn || null; }
       if (descChanged) { patch.descr = editLib().descFromForm(form); patch.desc_off = false; }
@@ -333,26 +337,30 @@
   function markRead(row, status) { if (row == null) return; try { Promise.resolve(app().from('ar_item_reads').update({ status }).eq('id', row)).catch(() => {}); } catch (e) { /* best effort */ } }
   async function save(patch) {
     const id = cur.id;
-    const row = Object.assign({ item_id: Number(id), img: null, img_off: false, descr: null, desc_off: false }, edits[id] || {}, patch, { updated_at: new Date().toISOString() });
-    const { error } = await app().from('ar_store_edits').upsert(row, { onConflict: 'item_id' });
+    // only what changed goes up: the rest of the row may be newer on the server (a photo or an ingredient saved from another phone since this page loaded)
+    const now = { ...patch, updated_at: new Date().toISOString() };
+    const { error } = await app().from('ar_store_edits').upsert({ item_id: Number(id), ...now }, { onConflict: 'item_id' });
     if (error) { note('ما اتحفظش: ' + error.message, true); return false; }
-    edits[id] = row; changed(); await draw(true); return true;
+    edits[id] = Object.assign({ item_id: Number(id), img: null, img_off: false, descr: null, desc_off: false }, edits[id] || {}, now);
+    changed(); if (cur && cur.id === id) await draw(true); return true;
   }
   async function sendPhoto(body) {
-    if (busy) return; busy = true; note('بحفظ الصورة…');
+    if (busy || !cur) return; busy = true; note('بحفظ الصورة…');
+    const id = cur.id;   // the answer belongs to this item, whatever is open when it comes
     try {
       const c = app(), { data } = await c.auth.getSession();
       const tok = data && data.session && data.session.access_token;
       const r = await fetch(FN_URL, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: KEY },
-        body: JSON.stringify(Object.assign({ id: Number(cur.id) }, body)),
+        body: JSON.stringify(Object.assign({ id: Number(id) }, body)),
       });
       const b = await r.json().catch(() => ({}));
       if (!r.ok || !b.img) { note(b.message || 'الصورة ما اتحفظتش، جرّب تاني.', true); return; }
       // a photo that is not the owner's waits for his yes (2026-11-27): the item shows what it showed before
       if (b.pending) { note('الصورة وصلت ✓ مستنية موافقة صاحب الصيدلية'); return; }
-      edits[cur.id] = Object.assign({ item_id: Number(cur.id), descr: null, desc_off: false }, edits[cur.id] || {}, { img: b.img, img_off: false, updated_by: data && data.session && data.session.user && data.session.user.id, updated_at: new Date().toISOString() });
-      last = ['اتغيّرت الصورة ✔', false]; changed(); busy = false; await draw(true);
+      edits[id] = Object.assign({ item_id: Number(id), descr: null, desc_off: false }, edits[id] || {}, { img: b.img, img_off: false, updated_by: data && data.session && data.session.user && data.session.user.id, updated_at: new Date().toISOString() });
+      changed(); busy = false;
+      if (cur && cur.id === id) { last = ['اتغيّرت الصورة ✔', false]; await draw(true); }
     } catch (e) { note('النت مش مستقر، جرّب تاني.', true); } finally { busy = false; }
   }
   function phoneFile(file) {
@@ -378,6 +386,7 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 
   root.AskerItemMedia = {
+    saveArabic,
     load, open,
     // the fixes read again (a photo a staff member took on his own phone since this page opened: «صور مطلوبة»)
     reload: () => loadEdits().then(changed),

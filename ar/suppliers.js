@@ -182,7 +182,7 @@
     bulk.textContent = `اقبل الـ ${strongP} «قوي» مرة واحدة`;
     $('spNoneNote').textContent = noneP ? `فيه ${noneP} سطر من غير اقتراح (غالبًا مش عندنا أو السعر اتغيّر). مش محتاجين حاجة دلوقتي.` : '';
     $('spRows').innerHTML = '';
-    shown = 0;
+    shown = 0; page++;
     await more();
   }
   function rowHtml(r) {
@@ -200,8 +200,10 @@
     // the SUGGESTED item's small photo on the side (ar/item-media.js, owner 2026-11-21): the box to compare with the warehouse's line before «صح»
     return `<div class="item" data-sp-row="${r.id}">${root.AskerItemMedia && r.pharmafly_name ? root.AskerItemMedia.row(r.item_id, r.pharmafly_name, r.pharmafly_name, inner) : inner}</div>`;
   }
+  let page = 0;   // the list drawn now: an answer that belongs to an older drawing (or to a second tap) is dropped, not added again under it
   async function more() {
     if (!current) return;
+    const mine = ++page;
     const { data, error } = await db()
       .from('ar_supplier_items')
       .select('id,supplier,list_date,supplier_name,name_norm,price,discount_pct,match_status,item_id,pharmafly_name')
@@ -211,6 +213,7 @@
       .order('match_status', { ascending: true }) // 'good' before 'weak'
       .order('id', { ascending: true })
       .range(shown, shown + PAGE - 1);
+    if (mine !== page) return;
     if (error) return say('مقدرتش أجيب السطور: ' + error.message, 'bad');
     const box = $('spRows');
     (data || []).forEach((r) => {
@@ -326,7 +329,16 @@
       if (e1b || !list) throw e1b || new Error('القايمة مااتسجّلتش');
       for (let i = 0; i < rows.length; i += 500) {
         const { error } = await db().from('ar_supplier_items').insert(rows.slice(i, i + 500).map((r) => ({ ...r, list_id: list.id })));
-        if (error) throw new Error(error.message + ` (اترفع ${i} سطر من ${rows.length}، القايمة ناقصة)`);
+        if (error) {
+          // half a list would be refused as «اترفعت قبل كده» on the next try: take back what went up, so he only presses again
+          let undone = false;
+          try {
+            const a = await db().from('ar_supplier_items').delete().eq('list_id', list.id);
+            const b = a.error ? a : await db().from('ar_supplier_lists').delete().eq('id', list.id);
+            undone = !b.error;
+          } catch (e2) { /* the net is down: the message says so */ }
+          throw new Error(error.message + (undone ? ' (ما اترفعتش، جرّب تاني)' : ` (اترفع ${i} سطر من ${rows.length}، القايمة ناقصة)`));
+        }
         say(`اترفع ${Math.min(i + 500, rows.length)} من ${rows.length}…`);
       }
       if (auto) await saveAliases(rows.filter((r) => r.review === 'accepted'));
@@ -553,7 +565,7 @@
       try {
         await setReview(r, b.dataset.spAct);
         patchKept(r.id, { review: b.dataset.spAct });
-        item.remove();
+        if (item.isConnected) { item.remove(); shown = Math.max(0, shown - 1); }   // a reviewed line leaves the waiting ones: «المزيد» starts one line earlier
         say(b.dataset.spAct === 'accepted' ? 'اتقبل واتحفظ الاسم.' : 'اتسجّل.', 'good');
       } catch (e) {
         b.disabled = false;
