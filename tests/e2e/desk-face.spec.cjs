@@ -24,8 +24,8 @@ run('Desk face: the phone stays the phone; on the laptop the side list, the keys
  await page.waitForSelector('html.desk-in #deskSide .dk-sec');
  assert.equal(await page.isVisible('.bottomnav'),false,'the bottom bar is put away');
  assert.equal(await page.isVisible('.subbar'),false,'so are the small tabs');
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الكاشير','الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير','الإعدادات']);
- assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['Ctrl+S','Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6','Alt+0']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec',(b)=>b.map((x)=>x.querySelector('span').textContent.trim())),['الكاشير','الرئيسية','المشتريات','الحسابات','المبيعات','خدمة العملاء','التقارير','اسأل السيستم','الإعدادات']);
+ assert.deepEqual(await page.$$eval('#deskSide .dk-sec kbd',(b)=>b.map((x)=>x.textContent)),['Ctrl+S','Alt+1','Alt+2','Alt+3','Alt+4','Alt+5','Alt+6','Alt+7','Alt+0']);
  assert.deepEqual(await sideOn(page),['home'],'it opens on «الرئيسية», lit like the phone');
  // the header spans the window, the page stays left of the side list, nothing spills sideways
  const g=await page.evaluate(()=>({w:innerWidth,bar:document.querySelector('.appbar').getBoundingClientRect().width,side:document.getElementById('deskSide').getBoundingClientRect(),app:document.getElementById('app').getBoundingClientRect(),

@@ -486,12 +486,12 @@ const TOOLS = [{
 }];
 
 type Pick = { tool: string; args: Json } | { text: string } | null;
-async function understand(env: Env, f: typeof fetch, model: string, text: string, history: { who: string; text: string }[], ctx: Json | null): Promise<{ pick: Pick; why: string }> {
+async function understand(env: Env, f: typeof fetch, model: string, text: string, history: { who: string; text: string }[], ctx: Json | null, system: string = SYSTEM, tools: unknown = TOOLS): Promise<{ pick: Pick; why: string }> {
   const contents = history.map((h) => ({ role: h.who === 'adam' ? 'model' : 'user', parts: [{ text: h.text }] }));
   const note = ctx && Object.keys(ctx).length ? '\n[context: ' + JSON.stringify(ctx) + ']' : '';
   contents.push({ role: 'user', parts: [{ text: text + note }] });
   const body = (thinking: boolean) => JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: TOOLS,
+    systemInstruction: { parts: [{ text: system }] }, contents, tools,
     toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
     generationConfig: { temperature: 0.1, maxOutputTokens: 200, ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
   });
@@ -552,6 +552,8 @@ const NO = /^(لا|لا مش ده|مش ده|لا خالص|لا مش هو|مش ه
 
 export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, now = Date.now()): Promise<Response> {
   const t0 = Date.now();
+  // «اسأل السيستم» (2026-12-21): the owner's typed questions from the page: no device key, his own sign-in (Bearer), or the browser's preflight
+  if (req.method === 'OPTIONS' || (!req.headers.get('x-adam-key') && /^Bearer\s+\S+$/.test(req.headers.get('authorization') || ''))) return handleWeb(req, env, fetchImpl, now);
   if (req.method !== 'POST') return reply(405, { error: 'method' });
   const key = String(req.headers.get('x-adam-key') || '');
   if (!KEY_RE.test(key)) return reply(401, { error: 'key' });
@@ -662,6 +664,318 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     }
   } catch (e) {
     return done({ speak: '', handoff: true }, 'handoff:error ' + String((e as Error)?.message || e).slice(0, 80));
+  }
+}
+
+// =====================================================================================================================
+// «اسأل السيستم» (owner 2026-12-21: «لما افتحه الاقى فيه مكان اسال فيه عن اى حاجه … اسال بطريقتى زى ما بكلمك … ويفهمنى»)
+// The same brain as Adam, for the TYPED box inside the system page (phone and «أجزا على الكمبيوتر», ar/ask.js). Differences:
+//   - no device key: the owner's own sign-in (Authorization: Bearer <his session>); anyone else gets 403 (checked against OWNER_ID);
+//   - it never speaks, so the screen may show details (purchase costs, suppliers, balances) when he asks;
+//   - READ ONLY: «سجّل / ابعت / حوّل» is never done here (the answer says to tell Adam by voice, where the spoken «أيوه» gate lives);
+//     the questions no tool answers (profit, reasons, analysis) go to the laptop queue as {convo: 'web-owner'} and come back by `poll`.
+//     Nothing in that queue changes anything without a spoken confirmation tied to a phone-key request (migration 202611150100).
+//   POST {text, history?, ctx?}  -> {ok, text, lines?, table?, source?, asof?, open?, open_tab?, ctx?, handoff?, id?, laptop_ok?, tool, ms}
+//   POST {action: 'poll', id}    -> {ok, status: 'new'|'working'|'done'|'error', text?, laptop_ok}
+// Every number is written by this code from the bot's tables (the pharmacy's data, up to ~10 minutes behind PharmaFly); Gemini only
+// understands the sentence and picks the tool. Deploy as before (--no-verify-jwt): the check is here.
+// =====================================================================================================================
+export const OWNER_ID = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
+const WEB_ORIGINS = 'https://taherasker2560-dot.github.io';
+const WEB_CONVO = 'web-owner';
+const LAPTOP_FRESH_MS = 90_000;
+const TABLE_ROWS = 20;
+type Table = { head: string[]; rows: string[][] };
+type Web = { text: string; lines?: string[]; table?: Table; source?: string; open?: Json; open_tab?: string; ctx?: Json; handoff?: boolean; by_voice?: boolean };
+
+function webCors(origin: string | null, env: Env, requested: string | null): Record<string, string> {
+  const allowed = String(env.ALLOWED_ORIGINS || WEB_ORIGINS).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const extra = String(requested || '').split(',').map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9-]{1,64}$/.test(h)).slice(0, 30);
+  const h: Record<string, string> = {
+    'Access-Control-Allow-Headers': [...new Set(['authorization', 'x-client-info', 'apikey', 'content-type', ...extra])].join(', '),
+    'Access-Control-Max-Age': '600', 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin',
+  };
+  if (origin && allowed.includes(origin.toLowerCase())) h['Access-Control-Allow-Origin'] = origin;
+  return h;
+}
+
+// ----- Cairo days -----
+const cairoDay = (ms: number): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const dayMs = (d: string): number => Date.parse(d + 'T12:00:00Z');
+export const addDays = (d: string, n: number): string => new Date(dayMs(d) + n * 86400000).toISOString().slice(0, 10);
+const dm = (d: string): string => Number(d.slice(8, 10)) + '/' + Number(d.slice(5, 7));
+/** The days a question means: {from, to (both included), label}; null when it names nothing usable. */
+export function rangeOf(a: Json, now: number): { from: string; to: string; label: string } | null {
+  const today = cairoDay(now);
+  const back = (n: number) => addDays(today, -n);
+  const period = String(a.period || '');
+  let from = '', to = '', label = '';
+  if (DAY_RE.test(String(a.from || ''))) {
+    from = String(a.from); to = DAY_RE.test(String(a.to || '')) ? String(a.to) : from;
+    if (to > today) to = today;
+    if (from > to || isNaN(dayMs(from)) || isNaN(dayMs(to))) return null;
+    label = from === to ? 'يوم ' + dm(from) : 'من ' + dm(from) + ' لـ ' + dm(to);
+  } else if (period === 'yesterday') { from = to = back(1); label = 'امبارح'; }
+  else if (period === 'week') { from = back(6); to = today; label = 'آخر 7 أيام'; }
+  else if (period === 'month') { from = back(29); to = today; label = 'آخر 30 يوم'; }
+  else if (period === 'today' || period === '') { from = to = today; label = 'النهارده'; }
+  else return null;
+  return { from, to, label };
+}
+const daysIn = (r: { from: string; to: string }): number => Math.round((dayMs(r.to) - dayMs(r.from)) / 86400000) + 1;
+
+// ----- what the screen shows under an answer -----
+/** The time of the pharmacy's data (the newest send of any kind, ar_sync_log.data_at, Cairo wall clock), or null. */
+async function dataAsOf(c: Ctx): Promise<string | null> {
+  const r = (await rest(c, 'ar_sync_log?select=data_at&dry_run=eq.false&order=at.desc&limit=1')).rows[0];
+  return r && r.data_at ? String(r.data_at) : null;
+}
+async function itemNames(c: Ctx, ids: number[]): Promise<Map<number, string>> {
+  const m = new Map<number, string>();
+  const list = [...new Set(ids)].slice(0, 60);
+  if (!list.length) return m;
+  for (const r of (await rest(c, 'ar_stock?select=item_id,name,arabic_name&item_id=in.(' + list.join(',') + ')')).rows) m.set(Number(r.item_id), String(r.arabic_name || r.name || ''));
+  const left = list.filter((i) => !m.has(i));
+  if (left.length) for (const r of (await rest(c, 'ar_store_items?select=id,name,arabic_name&id=in.(' + left.join(',') + ')')).rows) m.set(Number(r.id), String(r.arabic_name || r.name || ''));
+  return m;
+}
+const nameOrId = (m: Map<number, string>, id: number): string => m.get(id) || 'صنف رقم ' + id;
+
+// ----- the web tools (read only) -----
+async function salesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
+  const r = rangeOf(a, now);
+  if (!r) return { text: 'قول الفترة: النهارده، امبارح، الأسبوع، الشهر، أو من تاريخ لتاريخ.' };
+  const res = await c.fetch(c.base + '/rest/v1/rpc/ar_sales_summary', {
+    method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_from: r.from + ' 00:00:00', p_to: addDays(r.to, 1) + ' 00:00:00' }), signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => null);
+  const j = res && res.ok ? await res.json().catch(() => null) as Json | null : null;
+  if (!j) return { text: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية.', source: 'من فواتير البيع' };
+  const n = Number(j.sales_n || 0), ret = Number(j.returns || 0);
+  if (!n && !Number(j.returns_n || 0)) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من فواتير البيع', open_tab: 'sales' };
+  const parts = ['مبيعات ' + r.label + ': ' + money(Number(j.sales || 0)) + ' جنيه في ' + n + ' فاتورة'];
+  if (Number(j.credit_n || 0)) parts.push('نقدي ' + money(Number(j.cash || 0)) + ' وآجل ' + money(Number(j.credit || 0)));
+  const out: Web = { text: parts.join(' — ') + (Math.abs(ret) >= 1 ? '، والمرتجع ' + money(Math.abs(ret)) + ' جنيه' : '') + '.', source: 'من فواتير البيع (من غير المرتجع)', open_tab: 'sales' };
+  const bars = (Array.isArray(j.bars) ? j.bars : []) as { t?: string; v?: number }[];
+  if (bars.length > 1 && j.unit !== 'hour') {
+    const shown = bars.slice(-31);
+    out.table = { head: [j.unit === 'month' ? 'الشهر' : 'اليوم', 'المبيعات'], rows: shown.map((b) => [j.unit === 'month' ? String(b.t || '').slice(0, 7) : dm(String(b.t || '').slice(0, 10)), money(Number(b.v || 0))]) };
+  }
+  return out;
+}
+
+async function topSellers(c: Ctx, a: Json, now: number): Promise<Web> {
+  const r = rangeOf(a, now);
+  if (!r) return { text: 'قول الفترة: النهارده، الأسبوع، الشهر، أو من تاريخ لتاريخ.' };
+  if (daysIn(r) > 31) return { text: 'أكتر الأصناف مبيعًا لحد 31 يوم في المرة. قصّر الفترة.' };
+  const by = a.by === 'packs' ? 'packs' : 'value';
+  const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(a.limit) || 10)));
+  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=id';
+  const head = await rest(c, q + '&limit=1', true);
+  if (!head.total) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من سطور فواتير البيع' };
+  if (head.total > 12000) return { text: 'الفترة دي كبيرة. قصّرها.' };
+  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  // a line: p packs + u units of a pack of k units, s the price of a pack, d the discount (the same arithmetic as ar_sales_summary)
+  const sum = new Map<number, { packs: number; value: number }>();
+  for (const row of rows) {
+    for (const l of (Array.isArray(row.lines) ? row.lines : []) as Json[]) {
+      const id = Number(l.i), p = Number(l.p), u = Number(l.u), k = Number(l.k), s = Number(l.s), d = Number(l.d || 0);
+      if (!Number.isFinite(id) || !Number.isFinite(p) || !Number.isFinite(u) || !Number.isFinite(s)) continue;
+      const packs = p + (k > 0 ? u / k : 0);
+      const e = sum.get(id) || { packs: 0, value: 0 };
+      e.packs += packs; e.value += packs * s - (Number.isFinite(d) ? d : 0);
+      sum.set(id, e);
+    }
+  }
+  const top = [...sum.entries()].sort((x, y) => y[1][by] - x[1][by]).slice(0, limit);
+  if (!top.length) return { text: 'مفيش أصناف اتباعت ' + r.label + '.', source: 'من سطور فواتير البيع' };
+  const names = await itemNames(c, top.map(([id]) => id));
+  const packsTxt = (x: number) => String(Math.round(x * 10) / 10);
+  return {
+    text: 'أكتر ' + top.length + ' أصناف مبيعًا ' + r.label + ' (' + (by === 'packs' ? 'بعدد العلب' : 'بالقيمة') + '): ' + top.slice(0, 3).map(([id]) => nameOrId(names, id)).join('، ') + (top.length > 3 ? ' وغيرهم.' : '.'),
+    table: { head: ['الصنف', 'العلب', 'القيمة'], rows: top.map(([id, e]) => [nameOrId(names, id), packsTxt(e.packs), money(e.value)]) },
+    source: 'من سطور فواتير البيع (' + head.total + ' فاتورة)',
+  };
+}
+
+async function topBalances(c: Ctx, party: string, limitIn: unknown): Promise<Web> {
+  const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(limitIn) || 10)));
+  const vendor = party === 'vendor';
+  const q = (vendor ? 'ar_vendors?select=id,name,balance&balance=gt.0&order=balance.desc' : 'ar_customers?select=id,name,balance&balance=gt.0&order=balance.desc');
+  const [top, all] = await Promise.all([rest(c, q + '&limit=' + limit, true), pages(c, (vendor ? 'ar_vendors' : 'ar_customers') + '?select=balance&balance=gt.0&order=id', 1)]);
+  const total = all.reduce((s, x) => s + Number(x.balance || 0), 0);
+  if (!top.rows.length) return { text: vendor ? 'مفيش موردين ليهم عندنا فلوس.' : 'مفيش عملاء عليهم فلوس.', source: vendor ? 'من حسابات الموردين' : 'من حسابات العملاء' };
+  return {
+    text: (vendor ? 'علينا لـ ' + top.total + ' مورد' : 'عليهم فلوس ' + top.total + ' عميل') + '، إجمالي ' + money(total) + ' جنيه. الأكبر: ' + top.rows.slice(0, 3).map((x) => String(x.name)).join('، ') + '.',
+    table: { head: [vendor ? 'المورد' : 'العميل', vendor ? 'علينا له' : 'عليه'], rows: top.rows.map((x) => [String(x.name), money(Number(x.balance || 0))]) },
+    source: vendor ? 'من حسابات الموردين' : 'من حسابات العملاء', open_tab: vendor ? 'vendors' : 'customers',
+  };
+}
+
+async function expiring(c: Ctx, a: Json, now: number): Promise<Web> {
+  const days = Math.min(730, Math.max(1, Math.round(Number(a.days) || 90)));
+  const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(a.limit) || 15)));
+  const until = addDays(cairoDay(now), days), today = cairoDay(now);
+  const q = 'ar_stock?select=item_id,name,arabic_name,exp_near,packs,units&exp_near=lte.' + until + '&or=(packs.gt.0,units.gt.0)&order=exp_near.asc,item_id';
+  const { rows, total } = await rest(c, q + '&limit=' + limit, true);
+  if (!rows.length) return { text: 'مفيش أصناف في الرصيد صلاحيتها بتخلص في خلال ' + days + ' يوم.', source: 'من أقرب صلاحية لكل صنف في الرصيد', open_tab: 'expiry' };
+  const gone = rows.filter((x) => String(x.exp_near) < today).length;
+  const stockTxt = (x: Json) => num(Number(x.packs || 0)) + ' علبة' + (Number(x.units || 0) > 0 ? ' + ' + num(Number(x.units)) + ' وحدة' : '');
+  return {
+    text: total + ' صنف صلاحيته بتخلص في خلال ' + days + ' يوم' + (gone ? '، منهم ' + gone + ' منتهي من قبل كده' : '') + '. الأقرب: ' + rows.slice(0, 3).map((x) => String(x.arabic_name || x.name)).join('، ') + '.',
+    table: { head: ['الصنف', 'الصلاحية', 'الرصيد'], rows: rows.map((x) => [String(x.arabic_name || x.name), String(x.exp_near) < today ? String(x.exp_near).slice(0, 7) + ' (منتهي)' : String(x.exp_near).slice(0, 7), stockTxt(x)]) },
+    source: 'من أقرب صلاحية لكل صنف في الرصيد (مش كل الدفعات)', open_tab: 'expiry',
+  };
+}
+
+/** Adam's voice answer as a screen answer: no question to answer by voice, the page's own buttons instead. */
+function fromAnswer(a: Answer, source: string): Web {
+  const strip = (t: string) => t.replace(/[ .]*(أفتحلك حسابه|أقرالك الباقي)؟\s*$/, '.').trim();
+  const text = strip(String(a.speak || a.show || ''));
+  const out: Web = { text, source };
+  if (a.show && a.show !== a.speak) out.lines = String(a.show).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 25);
+  if (a.open) out.open = a.open as Json;
+  if (a.ctx) out.ctx = a.ctx;
+  const tab = (a.do_now || []).find((d) => (d as Json).type === 'open_tab') as Json | undefined;
+  if (tab && PAGES[String(tab.tab)]) out.open_tab = String(tab.tab);
+  return out;
+}
+
+// ----- the tools Gemini may pick on the page -----
+const WEB_SYSTEM = (now: number): string => [
+  'You are «اسأل السيستم», the question box of an Egyptian pharmacy owner inside his pharmacy system («السيستم»). He TYPES (or dictates) the way he talks, in Egyptian Arabic, often in fragments.',
+  'Answer in short clear Egyptian Arabic, one to three sentences. Never invent a number: numbers come only from the tools. Today is ' + cairoDay(now) + ' (Cairo).',
+  'When the question needs the pharmacy\'s data, call exactly ONE tool. «هو / ده / اللي قلتلك عليه» mean the item or person talked about last (see the context).',
+  'He is the owner and this screen is his alone: purchase costs, discounts, suppliers and balances may be shown when he asks. For a product: want=price for «بكام»، stock for «عندنا كام»، last_buy for «اشتريناه منين / بكام الشراء»، expiry for «صلاحيته»، all for «قولي عنه كل حاجة».',
+  'Periods: «النهارده، امبارح، الأسبوع، الشهر ده / آخر 30 يوم»؛ for any other period («الشهر اللي فات»، «من 1/12 لـ 15/12»، «يوم 5») pass from and to as YYYY-MM-DD (both days included).',
+  'Call `analysis` for a question that needs thinking over the data that no other tool answers: profit and margin, WHY something changed, comparisons between periods, trends, anything with «ليه / إزاي / قارن / حلل / الربح». Call `by_voice` for anything that records, changes or sends: a sale, a payment, a transfer, an order, a stock count, a WhatsApp message, a call, cancelling something: this box only reads.',
+  'For small talk answer yourself in a few words, no tool. Never open a page instead of answering; open_page only when he asks to open or see a page.',
+].join('\n');
+const byName = (n: string) => (TOOLS[0].functionDeclarations as unknown as { name: string }[]).find((t) => t.name === n);
+const DATES = { from: { type: 'STRING', description: 'First day, YYYY-MM-DD' }, to: { type: 'STRING', description: 'Last day, YYYY-MM-DD (same as from for one day)' } };
+const WEB_TOOLS = [{
+  functionDeclarations: [
+    byName('item_info'), byName('shortages'), byName('balance'),
+    { name: 'sales', description: 'Sales totals (cash, credit, returns) for a period, with the days listed.', parameters: { type: 'OBJECT', properties: { period: { type: 'STRING', enum: ['today', 'yesterday', 'week', 'month'] }, ...DATES } } },
+    { name: 'top_sellers', description: 'The best-selling items in a period of up to 31 days, by value (default) or by packs.', parameters: { type: 'OBJECT', properties: { period: { type: 'STRING', enum: ['today', 'yesterday', 'week', 'month'] }, ...DATES, by: { type: 'STRING', enum: ['value', 'packs'] }, limit: { type: 'INTEGER' } } } },
+    { name: 'top_balances', description: 'The biggest balances: customers who owe the pharmacy (customer) or what the pharmacy owes suppliers (vendor).', parameters: { type: 'OBJECT', properties: { party: { type: 'STRING', enum: ['customer', 'vendor'] }, limit: { type: 'INTEGER' } }, required: ['party'] } },
+    { name: 'expiring', description: 'Items in stock whose nearest expiry falls within some days (default 90), already expired ones first.', parameters: { type: 'OBJECT', properties: { days: { type: 'INTEGER' }, limit: { type: 'INTEGER' } } } },
+    byName('open_page'),
+    { name: 'analysis', description: 'A question that needs analysis of the data (profit, reasons, comparisons, trends) or that no other tool answers. Read only.' },
+    { name: 'by_voice', description: 'He asks to record, change or send something (sale, payment, transfer, order, count, message, call, cancel).' },
+  ].filter(Boolean),
+}];
+
+const webReply = (status: number, body: unknown, h: Record<string, string>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...h, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+
+/** The laptop assistant's answer text from its reply row: what it says on the screen, never a way to act. */
+function replyText(rep: Json | null): string {
+  if (!rep) return '';
+  const t = String(rep.show || rep.speak || '').trim();
+  return rep.confirm && typeof rep.confirm === 'object' ? (t ? t + '\n' : '') + 'ده محتاج تأكيد بصوتك على آدم قبل ما يتنفذ، ومتنفذش من هنا.' : t;
+}
+const laptopOk = async (c: Ctx, now: number): Promise<boolean> => {
+  const s = (await rest(c, 'ar_adam_state?select=laptop_seen_at&id=eq.1')).rows[0];
+  const at = s && s.laptop_seen_at ? Date.parse(String(s.laptop_seen_at).replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')) : NaN;
+  return Number.isFinite(at) && now - at < LAPTOP_FRESH_MS;
+};
+
+export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch, now = Date.now()): Promise<Response> {
+  const t0 = Date.now();
+  const h = webCors(req.headers.get('origin'), env, req.headers.get('access-control-request-headers'));
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: h });
+  if (req.method !== 'POST') return webReply(405, { error: 'method' }, h);
+  if (!h['Access-Control-Allow-Origin']) return webReply(403, { error: 'origin', message: 'الطلب جاي من صفحة مش مسموح لها.' }, h);
+  const anon = env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || req.headers.get('apikey') || '';
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.GEMINI_API_KEY || !anon) return webReply(503, { error: 'not-configured', message: 'الإعدادات ناقصة على السيرفر.' }, h);
+  const base = env.SUPABASE_URL.replace(/\/$/, '');
+  const me = await fetchImpl(base + '/auth/v1/user', { headers: { Authorization: req.headers.get('authorization') || '', apikey: anon }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
+  const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
+  if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
+  if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown };
+  try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
+  const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
+
+  // the laptop's answer to a question we handed over
+  if (body.action === 'poll') {
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id < 1) return webReply(400, { error: 'id' }, h);
+    const row = (await rest(c, 'ar_adam_requests?select=status,reply&convo=eq.' + WEB_CONVO + '&id=eq.' + id + '&limit=1')).rows[0];
+    if (!row) return webReply(404, { error: 'none' }, h);
+    const status = String(row.status);
+    const text = status === 'done' ? replyText(row.reply as Json | null) : status === 'error' ? 'اللاب ما قدرش يجاوب. جرّب تاني.' : '';
+    return webReply(200, { ok: true, status, text, laptop_ok: await laptopOk(c, now), ms: Date.now() - t0 }, h);
+  }
+
+  const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  if (!text) return webReply(400, { error: 'text' }, h);
+  if (text.length > MAX_TEXT) return webReply(413, { error: 'long', max: MAX_TEXT }, h);
+  const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
+  if (!MODEL_RE.test(model)) return webReply(500, { error: 'model' }, h);
+  const history = (Array.isArray(body.history) ? body.history as Turn[] : []).slice(-8)
+    .map((x) => ({ who: x?.who === 'adam' ? 'adam' : 'me', text: String(x?.text || '').slice(0, MAX_TEXT) })).filter((x) => x.text);
+  const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? body.ctx as Json : null;
+  const done = async (w: Web, tool: string, fresh = true) => {
+    const asof = fresh ? await dataAsOf(c) : null;
+    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0 }, h);
+  };
+  // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
+  const toLaptop = async () => {
+    if (!(await laptopOk(c, now))) return done({ text: 'السؤال ده محتاج اللاب، واللاب مقفول دلوقتي. شغّله وأسأل تاني.' }, 'analysis', false);
+    const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
+      method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify({ convo: WEB_CONVO, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text }), signal: AbortSignal.timeout(TIMEOUT_MS),
+    }).catch(() => null);
+    const row = res && res.ok ? (await res.json().catch(() => null) as Json[] | null)?.[0] : null;
+    if (!row || !row.id) return done({ text: 'مقدرتش أبعت السؤال للاب. جرّب تاني.' }, 'analysis', false);
+    return webReply(200, { ok: true, text: 'السؤال ده محتاج تفكير أكتر، بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h);
+  };
+
+  // «أيوه» to «تقصد X؟»: answered at once
+  const sug = ctx && ctx.suggest && typeof ctx.suggest === 'object' ? ctx.suggest as Json : null;
+  if (sug) {
+    const n = norm(text), s2 = ctx && ctx.suggest2 && typeof ctx.suggest2 === 'object' ? ctx.suggest2 as Json : null;
+    const wantOf = (s: Json) => (WANTS.includes(String(s.want)) ? String(s.want) : 'price') as Want;
+    if (YES.test(n)) return done(fromAnswer(await itemAnswer(c, Number(sug.id), wantOf(sug), now), 'من رصيد الصيدلية وآخر مشتريات'), 'item_info');
+    if (s2 && (/التاني|الثاني|التانيه|التانى/.test(n) || norm(String(s2.name)).split(' ').some((w) => w.length > 2 && n.includes(w)))) return done(fromAnswer(await itemAnswer(c, Number(s2.id), wantOf(s2), now), 'من رصيد الصيدلية وآخر مشتريات'), 'item_info');
+    if (NO.test(n)) return done({ text: 'طيب، اكتب اسم الصنف تاني.' }, 'item_info', false);
+  }
+  const page = pageOf(text);
+  if (page) return done({ text: 'فتحتلك ' + PAGES[page] + '.', open_tab: page }, 'open_page', false);
+
+  const { pick } = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
+  if (!pick) return toLaptop();   // Gemini not there: the laptop reads it
+  if ('text' in pick) return done({ text: pick.text.slice(0, 400) }, 'chat', false);
+  const a = pick.args;
+  try {
+    switch (pick.tool) {
+      case 'item_info': {
+        const want = (WANTS.includes(String(a.want)) ? String(a.want) : 'price') as Want;
+        return done(fromAnswer(await itemInfo(c, String(a.name || ''), want, now, ctx && ctx.item && typeof ctx.item === 'object' ? ctx.item as Json : null), 'من رصيد الصيدلية وآخر مشتريات'), 'item_info');
+      }
+      case 'shortages': {
+        const ctxBag = ctx && ctx.list === 'bag' ? String(ctx.bag || '') : '';
+        const which = ctxBag && !a.bag && !/عام/.test(norm(text)) ? 'bag' : String(a.which || 'general');
+        return done(fromAnswer(await shortages(c, which, String(a.bag || ''), false, now, ctxBag), which === 'bag' ? 'من حقائب النواقص' : 'من قايمة النواقص'), 'shortages');
+      }
+      case 'balance': return done(fromAnswer(await balance(c, String(a.party || 'customer'), String(a.name || '')), a.party === 'vendor' ? 'من حسابات الموردين' : 'من حسابات العملاء'), 'balance');
+      case 'sales': return done(await salesWeb(c, a, now), 'sales');
+      case 'top_sellers': return done(await topSellers(c, a, now), 'top_sellers');
+      case 'top_balances': return done(await topBalances(c, String(a.party || 'customer'), a.limit), 'top_balances');
+      case 'expiring': return done(await expiring(c, a, now), 'expiring');
+      case 'open_page': {
+        const p = String(a.page || '');
+        if (!PAGES[p]) return done({ text: 'مش عارف الصفحة دي.' }, 'open_page', false);
+        return done({ text: 'فتحتلك ' + PAGES[p] + '.', open_tab: p }, 'open_page', false);
+      }
+      case 'by_voice': return done({ text: 'المربع ده للسؤال بس، مبيسجلش ولا بيبعت. قول لآدم بصوتك على التليفون، وهو هيطلب منك «أيوه» قبل ما ينفّذ.', by_voice: true }, 'by_voice', false);
+      default: return toLaptop();
+    }
+  } catch {
+    return done({ text: 'حصلت مشكلة وأنا بقرا الداتا. جرّب تاني.' }, 'error', false);
   }
 }
 

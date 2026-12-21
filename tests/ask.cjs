@@ -1,0 +1,59 @@
+// «🔎 اسأل السيستم» (owner 2026-12-21): the pure part of ar/ask.js: the time under an answer, the thread sent to the function, the cards, the English.
+const assert = require('node:assert/strict');
+global.window = global;
+const A = require('../ar/ask.js');
+require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN);
+
+// the time of the data under an answer: today = the clock only, another day = the day and the clock, junk = nothing
+assert.equal(A.asofText('2026-12-21 11:50:00', '2026-12-21'), 'اتحدثت 11:50');
+assert.equal(A.asofText('2026-12-20 09:05:33', '2026-12-21'), 'اتحدثت 20/12 09:05');
+assert.equal(A.asofText('2026-12-21T11:50:00', '2026-12-21'), 'اتحدثت 11:50');
+for (const junk of [null, undefined, '', 'x', '2026-12', 5]) assert.equal(A.asofText(junk, '2026-12-21'), '');
+
+// the sentence: spaces squeezed, at most 400 letters
+assert.equal(A.clean('  مبيعات    النهارده \n'), 'مبيعات النهارده');
+assert.equal(A.clean('ا'.repeat(500)).length, 400);
+assert.equal(A.clean(null), '');
+
+// the thread sent to the function: only the last 8 real turns; a waiting card is not a turn; the function's «adam» is the screen's «sys»
+const thread = [];
+for (let i = 0; i < 6; i++) { thread.push({ who: 'me', text: 'سؤال ' + i }); thread.push({ who: 'sys', text: 'جواب ' + i, ctx: { n: i } }); }
+thread.push({ who: 'me', text: 'الأخير' }, { who: 'sys', pending: true });
+const h = A.historyOf(thread);
+assert.equal(h.length, 8);
+assert.deepEqual(h[h.length - 1], { who: 'me', text: 'الأخير' });
+assert.deepEqual(h[0], { who: 'adam', text: 'جواب 2' }, 'the oldest kept turn: an answer, as «adam»');
+assert.deepEqual(A.ctxOf(thread), { n: 5 }, 'the last finished answer\'s context («تقصد X؟», the item talked about)');
+assert.equal(A.ctxOf([{ who: 'me', text: 'x' }]), null);
+
+// the cards
+const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+let c = A.cardHtml({ who: 'sys', text: 'x', a: { text: 'مبيعات النهارده: 1 000 جنيه.', source: 'من فواتير البيع', asof: '2026-12-21 11:50:00', open_tab: 'sales',
+  table: { head: ['اليوم', 'المبيعات'], rows: [['20/12', '5 000'], ['21/12', '<b>x</b>']] } } }, '2026-12-21');
+assert.match(text(c), /مبيعات النهارده: 1 000 جنيه\./);
+assert.match(text(c), /من فواتير البيع · اتحدثت 11:50/);
+assert.match(c, /data-ak-tab="sales"[^>]*>افتح حركة البيع</);
+assert.equal((c.match(/<tr>/g) || []).length, 3, 'a head row and two rows');
+assert.doesNotMatch(c, /<b>x<\/b>/, 'what the function sends is text, never html');
+assert.match(c, /&lt;b&gt;x&lt;\/b&gt;/);
+c = A.cardHtml({ who: 'sys', a: { text: 'الفتح: علينا له 100 جنيه.', open: { vendor: 9 } }, text: 'x' }, '2026-12-21');
+assert.match(c, /data-ak-vend="9"[^>]*>افتح حسابه</);
+c = A.cardHtml({ who: 'sys', a: { text: 'عميل', open: { customer: 4 }, open_tab: 'customers' }, text: 'x' }, '2026-12-21');
+assert.match(c, /data-ak-cust="4"/);
+assert.doesNotMatch(c, /data-ak-tab/, 'the account button wins over the section button');
+c = A.cardHtml({ who: 'sys', a: { text: 'ده', lines: ['أ — 3', 'ب — 2'], open_tab: 'nowhere' }, text: 'ده' }, '2026-12-21');
+assert.equal((c.match(/<li>/g) || []).length, 2);
+assert.doesNotMatch(c, /ak-go/, 'a page the screen does not know has no button');
+assert.match(A.cardHtml({ who: 'sys', pending: true }, ''), /بفكر…/);
+assert.match(A.cardHtml({ who: 'sys', pending: true, waiting: true }, ''), /اللاب صاحي/);
+assert.match(A.cardHtml({ who: 'sys', err: 'ده لصاحب الصيدلية بس.' }, ''), /ak-bad[^>]*>ده لصاحب الصيدلية بس\./);
+assert.match(A.cardHtml({ who: 'sys', a: {} }, ''), /مفيش جواب\./);
+assert.equal(A.tableHtml({ head: ['أ'], rows: [] }), '');
+assert.equal(A.tableHtml(null), '');
+assert.equal(A.mineHtml({ text: '<i>' }), '<div class="ak-msg ak-me">&lt;i&gt;</div>');
+for (const t of Object.keys(A.PAGE)) assert.ok(A.PAGE[t], t);
+
+// the English: nothing of the page's own stays Arabic
+for (const s of A.WORDS) assert.doesNotMatch(I.translate(s), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s));
+assert.equal(I.translate('اتحدثت 20/12 09:05'), 'Updated 20/12 09:05');
+console.log('PASS: ask the system: the time of the data, the thread, the cards, the English');

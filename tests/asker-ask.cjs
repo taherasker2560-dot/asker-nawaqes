@@ -1,0 +1,189 @@
+// «اسأل السيستم» (owner 2026-12-21): the typed question box. The web branch of function asker-adam: the owner's own sign-in (Bearer),
+// Gemini picks one tool, the code reads the tables and writes every number, nothing is ever written except the question handed to the
+// laptop's queue. Fake Supabase and Gemini; made-up data only.
+const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
+(async () => {
+  const F = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'asker-adam', 'index.ts')).href);
+  const OWNER = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
+  const ORIGIN = 'https://taherasker2560-dot.github.io';
+  const env = { SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
+  const NOW = Date.UTC(2026, 11, 21, 10, 0, 0);   // 2026-12-21 12:00 in Cairo
+
+  // ---------- the pure helpers ----------
+  assert.equal(F.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(F.addDays('2026-03-01', -1), '2026-02-28');
+  assert.deepEqual(F.rangeOf({ period: 'today' }, NOW), { from: '2026-12-21', to: '2026-12-21', label: 'النهارده' });
+  assert.deepEqual(F.rangeOf({ period: 'yesterday' }, NOW), { from: '2026-12-20', to: '2026-12-20', label: 'امبارح' });
+  assert.deepEqual(F.rangeOf({ period: 'week' }, NOW), { from: '2026-12-15', to: '2026-12-21', label: 'آخر 7 أيام' });
+  assert.deepEqual(F.rangeOf({ period: 'month' }, NOW), { from: '2026-11-22', to: '2026-12-21', label: 'آخر 30 يوم' });
+  assert.deepEqual(F.rangeOf({ from: '2026-12-01', to: '2026-12-15' }, NOW), { from: '2026-12-01', to: '2026-12-15', label: 'من 1/12 لـ 15/12' });
+  assert.deepEqual(F.rangeOf({ from: '2026-12-05' }, NOW), { from: '2026-12-05', to: '2026-12-05', label: 'يوم 5/12' });
+  assert.equal(F.rangeOf({ from: '2026-12-01', to: '2027-02-01' }, NOW).to, '2026-12-21', 'a day in the future is cut at today');
+  assert.equal(F.rangeOf({ from: '2026-12-20', to: '2026-12-01' }, NOW), null, 'from after to');
+  assert.deepEqual(F.rangeOf({ from: 'last week' }, NOW), F.rangeOf({ period: 'today' }, NOW), 'a sentence is not a date: the period (today) is used');
+  assert.equal(F.rangeOf({ period: 'decade' }, NOW), null);
+
+  // ---------- the fake server ----------
+  const SALES_ROWS = [
+    { lines: [{ i: 501, p: 2, u: 0, k: 1, s: 50, d: 0 }, { i: 502, p: 1, u: 5, k: 10, s: 100, d: 10 }] },   // 501: 2 packs = 100; 502: 1.5 packs = 150 - 10 = 140
+    { lines: [{ i: 501, p: 1, u: 0, k: 1, s: 50, d: 0 }, { i: 503, p: 0, u: 3, k: 6, s: 60, d: 0 }] },      // 501: +1 pack = +50; 503: 0.5 pack = 30
+  ];
+  function fake(opts = {}) {
+    const calls = [], inserted = [];
+    const o2 = { user: OWNER, gemini: { call: { name: 'sales', args: { period: 'today' } } }, laptopSeen: new Date(NOW - 20000).toISOString(), ...opts };
+    const f = async (url, o = {}) => {
+      calls.push({ url, o });
+      const u = new URL(url);
+      if (u.pathname === '/auth/v1/user') {
+        assert.equal(o.headers.apikey, 'anon');
+        return /Bearer owner-token/.test(o.headers.Authorization) ? new Response(JSON.stringify({ id: o2.user })) : new Response('{}', { status: 401 });
+      }
+      if (u.hostname === 'generativelanguage.googleapis.com') {
+        const b = JSON.parse(o.body);
+        calls.gemini = b;
+        const g = o2.gemini;
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: g.call ? [{ functionCall: g.call }] : [{ text: g.text }] } }] }));
+      }
+      assert.equal(o.headers.Authorization, 'Bearer service', 'the tables are read with the service key');
+      if (u.pathname === '/rest/v1/rpc/ar_sales_summary') {
+        calls.rpc = JSON.parse(o.body);
+        return new Response(JSON.stringify({ unit: 'day', sales: 12345.5, sales_n: 40, cash: 10000, cash_n: 35, credit: 2345.5, credit_n: 5, returns: -300, returns_n: 2, bars: [{ t: '2026-12-20T00:00', v: 5000 }, { t: '2026-12-21T00:00', v: 7345.5 }] }));
+      }
+      if (u.pathname === '/rest/v1/ar_adam_requests' && o.method === 'POST') { const b = JSON.parse(o.body); inserted.push(b); return new Response(JSON.stringify([{ id: 77 }])); }
+      if (u.pathname.startsWith('/rest/v1/')) {
+        assert.ok(!o.method || o.method === 'GET', 'tables are only read: ' + u.pathname);
+        const t = u.pathname.slice(9), q = u.search;
+        const h = { 'content-type': 'application/json' };
+        let rows = [];
+        if (t === 'ar_sync_log') rows = [{ data_at: '2026-12-21 11:50:00' }];
+        else if (t === 'ar_sales') { rows = /limit=1$/.test(q) ? SALES_ROWS.slice(0, 1) : SALES_ROWS; h['content-range'] = '0-0/' + (SALES_ROWS.length); }
+        else if (t === 'ar_stock' && /item_id=in/.test(q)) rows = [{ item_id: 501, name: 'ALFAZOL 40MG', arabic_name: 'الفازول 40 مجم' }, { item_id: 502, name: 'BETA SYRUP', arabic_name: null }, { item_id: 503, name: 'TISSUE 700', arabic_name: 'مناديل 700' }];
+        else if (t === 'ar_stock') { rows = [{ item_id: 1, name: 'OLD ONE', arabic_name: 'قديم', exp_near: '2026-11-30', packs: '2.00', units: '0.00' }, { item_id: 2, name: 'SOON ONE', arabic_name: 'قريب', exp_near: '2027-01-15', packs: '1.00', units: '3.00' }]; h['content-range'] = '0-1/9'; }
+        else if (t === 'ar_customers') { rows = /select=balance/.test(q) ? [{ balance: '1000' }, { balance: '500' }, { balance: '250' }] : [{ id: 1, name: 'عميل أ', balance: '1000' }, { id: 2, name: 'عميل ب', balance: '500' }]; h['content-range'] = '0-1/3'; }
+        else if (t === 'ar_vendors') { rows = /select=balance/.test(q) ? [{ balance: '9000' }] : [{ id: 9, name: 'مخزن س', balance: '9000' }]; h['content-range'] = '0-0/1'; }
+        else if (t === 'ar_adam_state') rows = [{ laptop_seen_at: o2.laptopSeen }];
+        else if (t === 'ar_adam_requests') rows = o2.requestRow ? [o2.requestRow] : [];
+        return new Response(JSON.stringify(rows), { headers: h });
+      }
+      throw Error('unexpected ' + url);
+    };
+    f.calls = calls; f.inserted = inserted;
+    return f;
+  }
+  const req = (body, { token = 'owner-token', origin = ORIGIN, device = false, method = 'POST' } = {}) => new Request('https://p.supabase.co/functions/v1/asker-adam', {
+    method, headers: { 'content-type': 'application/json', apikey: 'anon', ...(origin ? { origin } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}), ...(device ? { 'x-adam-key': 'a'.repeat(64) } : {}) },
+    body: method === 'POST' ? JSON.stringify(body) : undefined,
+  });
+  const ask = async (body, opts = {}, reqOpts = {}) => { const f = fake(opts); const r = await F.handle(req(body, reqOpts), env, f, NOW); return { r, j: await r.json().catch(() => null), f }; };
+
+  // ---------- who may ask ----------
+  let x = await ask({ text: 'مبيعات النهارده' }, {}, { token: 'stranger' });
+  assert.equal(x.r.status, 403, 'a sign-in that is not the owner\'s (the auth service said no)');
+  x = await ask({ text: 'مبيعات النهارده' }, { user: 'someone-else' });
+  assert.equal(x.r.status, 403, 'a signed-in person who is not the owner');
+  assert.equal(x.j.error, 'forbidden');
+  assert.ok(!x.f.calls.gemini, 'Gemini is not even asked for a stranger');
+  x = await ask({ text: 'مبيعات النهارده' }, {}, { origin: 'https://evil.example' });
+  assert.equal(x.r.status, 403, 'a page that is not ours');
+  assert.equal(x.j.error, 'origin');
+  const pre = await F.handle(req(null, { method: 'OPTIONS', token: null }), env, fake(), NOW);
+  assert.equal(pre.status, 200);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), ORIGIN, 'the browser\'s preflight is answered for our page');
+  // a device key still goes the old way (Adam's phone), a request with neither is refused
+  x = await ask({ text: 'x' }, {}, { token: null });
+  assert.equal(x.r.status, 401);
+  assert.equal(x.j.error, 'key');
+  assert.equal((await F.handle(req({ text: 'x' }, { device: true, token: null }), { ...env, GEMINI_API_KEY: '' }, fake(), NOW)).status, 503, 'a device key keeps its own path (503 here: no Gemini key)');
+
+  // ---------- sales ----------
+  x = await ask({ text: 'مبيعات النهارده كام' });
+  assert.equal(x.r.status, 200);
+  assert.equal(x.j.tool, 'sales');
+  assert.deepEqual(x.f.calls.rpc, { p_from: '2026-12-21 00:00:00', p_to: '2026-12-22 00:00:00' }, 'Cairo days, the page\'s own summary');
+  assert.match(x.j.text, /12 346 جنيه في 40 فاتورة/);
+  assert.match(x.j.text, /نقدي 10 000 وآجل 2 346/);
+  assert.match(x.j.text, /المرتجع 300 جنيه/);
+  assert.equal(x.j.asof, '2026-12-21 11:50:00', 'the time of the data is shown under the answer');
+  assert.match(x.j.source, /فواتير البيع/);
+  assert.deepEqual(x.j.table.rows, [['20/12', '5 000'], ['21/12', '7 346']]);
+  assert.equal(x.j.open_tab, 'sales');
+  x = await ask({ text: 'مبيعات الشهر اللي فات' }, { gemini: { call: { name: 'sales', args: { from: '2026-11-01', to: '2026-11-30' } } } });
+  assert.deepEqual(x.f.calls.rpc, { p_from: '2026-11-01 00:00:00', p_to: '2026-12-01 00:00:00' });
+  assert.match(x.j.text, /من 1\/11 لـ 30\/11/);
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /Today is 2026-12-21/, 'Gemini is told today\'s date to turn «الشهر اللي فات» into days');
+
+  // ---------- best sellers ----------
+  x = await ask({ text: 'أكتر الأصناف مبيعا الشهر ده' }, { gemini: { call: { name: 'top_sellers', args: { period: 'month', limit: 5 } } } });
+  assert.equal(x.j.tool, 'top_sellers');
+  assert.deepEqual(x.j.table.head, ['الصنف', 'العلب', 'القيمة']);
+  // by value: 502 = 1.5 packs x 100 - 10 = 140, 501 = 3 packs x 50 = 150, 503 = 0.5 x 60 = 30
+  assert.deepEqual(x.j.table.rows, [['الفازول 40 مجم', '3', '150'], ['BETA SYRUP', '1.5', '140'], ['مناديل 700', '0.5', '30']]);
+  assert.match(x.j.text, /بالقيمة/);
+  x = await ask({ text: 'أكتر الأصناف علب' }, { gemini: { call: { name: 'top_sellers', args: { period: 'week', by: 'packs' } } } });
+  assert.deepEqual(x.j.table.rows.map((r) => r[0]), ['الفازول 40 مجم', 'BETA SYRUP', 'مناديل 700'], 'by packs: 3, 1.5, 0.5');
+  x = await ask({ text: 'أكتر الأصناف السنة دي' }, { gemini: { call: { name: 'top_sellers', args: { from: '2026-01-01', to: '2026-12-21' } } } });
+  assert.match(x.j.text, /31 يوم/, 'a year is too long for one question');
+
+  // ---------- balances ----------
+  x = await ask({ text: 'مين أكتر عميل عليه فلوس' }, { gemini: { call: { name: 'top_balances', args: { party: 'customer' } } } });
+  assert.match(x.j.text, /3 عميل/);
+  assert.match(x.j.text, /1 750 جنيه/);
+  assert.deepEqual(x.j.table.rows, [['عميل أ', '1 000'], ['عميل ب', '500']]);
+  x = await ask({ text: 'احنا مديونين لمين' }, { gemini: { call: { name: 'top_balances', args: { party: 'vendor' } } } });
+  assert.match(x.j.text, /علينا لـ 1 مورد/);
+  assert.deepEqual(x.j.table.rows, [['مخزن س', '9 000']]);
+
+  // ---------- expiry ----------
+  x = await ask({ text: 'إيه اللي صلاحيته قربت' }, { gemini: { call: { name: 'expiring', args: { days: 60 } } } });
+  const exq = x.f.calls.map((c) => c.url).find((u) => /ar_stock\?select=item_id,name,arabic_name,exp_near/.test(u));
+  assert.match(decodeURIComponent(exq), /exp_near=lte\.2027-02-19/, 'today + 60 days');
+  assert.match(decodeURIComponent(exq), /or=\(packs\.gt\.0,units\.gt\.0\)/, 'only what is in stock');
+  assert.match(x.j.text, /9 صنف/);
+  assert.match(x.j.text, /منهم 1 منتهي/);
+  assert.deepEqual(x.j.table.rows, [['قديم', '2026-11 (منتهي)', '2 علبة'], ['قريب', '2027-01', '1 علبة + 3 وحدة']]);
+
+  // ---------- a question for the laptop ----------
+  x = await ask({ text: 'ليه الربح قل الشهر ده' }, { gemini: { call: { name: 'analysis', args: {} } } });
+  assert.equal(x.j.handoff, true);
+  assert.equal(x.j.id, 77);
+  assert.equal(x.f.inserted.length, 1);
+  assert.equal(x.f.inserted[0].convo, 'web-owner');
+  assert.match(x.f.inserted[0].body, /قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل\] ليه الربح قل الشهر ده$/, 'the laptop is told it is a reading question, and gets his words');
+  assert.deepEqual(Object.keys(x.f.inserted[0]).sort(), ['body', 'convo'], 'no confirm_of / answer: this can never be a confirmation');
+  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 600000).toISOString() });
+  assert.equal(x.f.inserted.length, 0, 'laptop asleep: nothing is queued');
+  assert.match(x.j.text, /اللاب مقفول/);
+  x = await ask({ text: 'ليه الربح قل' }, { gemini: { text: null, call: null } });
+  assert.equal(x.j.handoff, true, 'Gemini says nothing: the laptop reads it');
+  // the answer comes back by poll
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'الربح قل لإن الخصومات زادت', show: 'الربح قل لإن الخصومات زادت' } } });
+  assert.deepEqual([x.j.status, x.j.text, x.j.laptop_ok], ['done', 'الربح قل لإن الخصومات زادت', true]);
+  assert.ok(x.f.calls.some((c) => /convo=eq\.web-owner&id=eq\.77/.test(c.url)), 'only his own web questions can be read back');
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'working', reply: null } });
+  assert.deepEqual([x.j.status, x.j.text], ['working', '']);
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'هبعت رسالة', confirm: { speak: 'x' } } } });
+  assert.match(x.j.text, /محتاج تأكيد بصوتك على آدم/, 'a proposal to act is shown as words, never run from here');
+  x = await ask({ action: 'poll', id: 'abc' });
+  assert.equal(x.r.status, 400);
+
+  // ---------- it only reads ----------
+  x = await ask({ text: 'سجل دفعة 500 جنيه لمخزن س' }, { gemini: { call: { name: 'by_voice', args: {} } } });
+  assert.equal(x.j.by_voice, true);
+  assert.match(x.j.text, /بصوتك/);
+  assert.equal(x.f.inserted.length, 0);
+  assert.ok(!x.f.calls.some((c) => c.o.method === 'POST' && !/generativelanguage|auth/.test(c.url)), 'no write at all');
+  for (const [text, call] of [['سعر الفازول', { name: 'item_info', args: { name: 'x' } }], ['عميل أ', { name: 'balance', args: { party: 'customer', name: 'عميل أ' } }]]) {
+    const y = await ask({ text }, { gemini: { call } });
+    assert.ok(!y.f.calls.some((c) => c.o.method && c.o.method !== 'GET' && !/generativelanguage|auth|ar_sales_summary/.test(c.url)), 'only reads: ' + text);
+  }
+
+  // ---------- small talk, a page, text rules ----------
+  x = await ask({ text: 'صباح الخير' }, { gemini: { text: 'صباح النور' } });
+  assert.deepEqual([x.j.tool, x.j.text, x.j.asof], ['chat', 'صباح النور', undefined]);
+  x = await ask({ text: 'افتح النواقص' });
+  assert.deepEqual([x.j.tool, x.j.open_tab], ['open_page', 'short']);
+  assert.equal((await ask({ text: '' })).r.status, 400);
+  assert.equal((await ask({ text: 'ا'.repeat(401) })).r.status, 413);
+
+  console.log('asker-ask: ok');
+})().catch((e) => { console.error(e); process.exit(1); });
