@@ -421,7 +421,7 @@
     document.addEventListener('click', onClick);
     bindDrag();
   }
-  Object.assign(api, { onTab, open: openSheet, mine: () => mine.slice(), spare: () => spare.slice() });
+  Object.assign(api, { onTab });
   root.AskerShortcuts = api;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

@@ -215,7 +215,8 @@
     // the search's lists kept on this phone (ar/cache.js) leave with the account
     try { await window.AskerCache?.clear(); } catch (e) {}
     await client.auth.signOut();
-    refresh();
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+    location.reload();   // everything read for this account (the search's lists, the substitutes) leaves the page's memory too, before another one enters
   };
   // The bar at the bottom has five sections (owner 2026-11-12): «الرئيسية» (one search for an item, ar/home.js),
   // «المشتريات» in three groups: نواقص (النواقص، الوارد، الترجمة)، طلبيات (الطلبيات، الفواتير، قوايم المخازن)، مخزون (المخزون،
@@ -416,7 +417,7 @@
       if (!firstOrders) { ordersStale = true; status('msgStatus', ORDERS_STALE, 'bad'); }
       drawShort(); // the «اتطلب» marks need the orders
       drawPending();
-      inbox = await asked[4];
+      inbox = (await asked[4]) || inbox;
       drawInbox();
       if (cached) status('shNote', '');
       cacheReady = true;
@@ -1163,26 +1164,24 @@
     const row = { alias_key: r.key, read_text: r.name.slice(0, 250), name_key: k, decision };
     let removed = [];
     if (decision === 'yes') {
-      const { data } = await client
+      const { data, error: e0 } = await client
         .from('ar_answers')
         .select('id,alias_key,read_text,name_key,decision')
         .eq('alias_key', r.key)
         .eq('decision', 'yes');
+      if (e0) throw Error(e0.message);
       removed = (data || []).filter((x) => x.name_key !== k);
-      if (removed.length)
-        await client
-          .from('ar_answers')
-          .delete()
-          .in(
-            'id',
-            removed.map((x) => x.id),
-          );
     }
     const { data, error } = await client
       .from('ar_answers')
       .upsert(row, { onConflict: 'alias_key,name_key' })
       .select('id');
     if (error) throw Error(error.message);
+    // the older answer leaves only after the new one is saved: a cut line used to lose both
+    if (removed.length) {
+      const { error: e2 } = await client.from('ar_answers').delete().in('id', removed.map((x) => x.id));
+      if (e2) throw Error(e2.message);
+    }
     return { ids: (data || []).map((x) => x.id), removed };
   }
   function setUndo(label, u, before, i) {
@@ -1777,11 +1776,12 @@
       // hidden messages are kept (never deleted): they are the original record and stop WhatsApp's repeats being read again
       return data || [];
     } catch (e) {
-      return [];
+      return null;
     }
   }
   async function loadInbox() {
-    inbox = await fetchInbox();
+    const got = await fetchInbox();
+    if (got) inbox = got;   // a cut line keeps the list that is on the screen (it used to say nothing had come)
     drawInbox();
   }
   function drawInbox() {

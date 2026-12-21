@@ -46,7 +46,7 @@ run('item sheet: name + photo + active ingredient + description in one place, on
  const nameRpc=w.find(x=>x.rpc==='ar_store_owner_set_arabic');assert.deepEqual([nameRpc.args.p_id,nameRpc.args.p_arabic],[101,'كتافلام ٥٠ مجم أقراص']);
  assert.ok(w.some(x=>x.table==='ar_names'&&x.v[0].arabic_name==='كتافلام ٥٠ مجم أقراص'&&x.v[0].status==='approved'&&x.v[0].name_key==='CATAFLAM 50MG 20 TAB'),'the approved name for the shortages and the messages');
  const ed=w.find(x=>x.table==='ar_store_edits'&&x.k==='upsert').v[0];
- assert.deepEqual([ed.item_id,ed.active_ar,ed.active_en,ed.descr,ed.desc_off],[101,'ديكلوفيناك البوتاسيوم ٥٠ مجم','Diclofenac potassium 50mg',null,false],'the active ingredient is written; the description stays his / the site\'s own');
+ assert.deepEqual([ed.item_id,ed.active_ar,ed.active_en,ed.descr,ed.desc_off],[101,'ديكلوفيناك البوتاسيوم ٥٠ مجم','Diclofenac potassium 50mg',undefined,undefined],'only the active ingredient is written: the description and the photo on the server stay as they are (another phone may have changed them)');
  assert.equal(w.filter(x=>x.table==='ar_store_edits').length,1,'one write for the sheet');
  // the sheet and the card on screen follow at once
  assert.match(await page.textContent('#imBody .im-title'),/كتافلام ٥٠ مجم أقراص/);assert.match(await page.textContent('#imBody .im-act'),/ديكلوفيناك البوتاسيوم ٥٠ مجم/);

@@ -158,8 +158,9 @@
   async function ensure(k, force) {
     const f = files[k];
     if (f && !force && Date.now() - f.at < 4 * 60e3) return f.v;
-    const v = parse(await fetchJson('day/p_' + k + '.json'));
-    files[k] = { v, at: Date.now() };
+    const got = await fetchJson('day/p_' + k + '.json'), v = got && parse(got);
+    if (!got && f && f.v) return f.v;   // the net dropped: the numbers he had stay, and the next try reads again
+    files[k] = { v, at: v ? Date.now() : 0 };
     return v;
   }
   // the period's expense and owner moves, page by page (the server gives at most 1000 rows a page: nothing may be cut silently)
@@ -369,7 +370,7 @@
       if ((el = t('[data-pf-i]'))) { view = { kind: view.kind, q: view.q, item: Number(el.dataset.pfI), prev: view }; draw(); window.scrollTo({ top: 0 }); return; }
       if ((el = t('[data-pf-t]'))) {
         const date = el.dataset.pfD, id = Number(el.dataset.pfT);
-        loadTicket(date).then(() => { view = { kind: view.kind, q: view.q, ticket: id, date, prev: view }; draw(); window.scrollTo({ top: 0 }); });
+        const from = view; loadTicket(date).then(() => { if (!from || view !== from) return; view = { kind: from.kind, q: from.q, ticket: id, date, prev: from }; draw(); window.scrollTo({ top: 0 }); });   // he went back, or elsewhere, while it was loading
         return;
       }
       if ((el = t('[data-pf-day]'))) {

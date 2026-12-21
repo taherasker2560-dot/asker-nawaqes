@@ -277,7 +277,7 @@
     box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',
   };
   const CHOICE = 'ar-draft-contact'; // the contact picked for each supplier, remembered on this phone
-  let drafts = null, current = '', sel = {}, ordered = [], saved = [], pics = {}, busy = false, editing = false, choice = {};
+  let drafts = null, current = '', sel = {}, ordered = [], saved = [], busy = false, editing = false, choice = {};
   // which supplier each order is sent to (the owner may send it to another one); not kept on the phone.
   // carry: sent to another supplier, 'new' = only the items not ordered yet today, 'both' = also the ones already ordered.
   // base = the file as the laptop wrote it; hiddenBy = per supplier, the items already ordered today (hidden from it)
@@ -328,10 +328,8 @@
   const target = () => chooseContact(contactsFor(toId(), saved), choice[toId()]);
 
   function thumb(i) {
-    // the shared small photo (ar/item-media.js, owner 2026-11-21): a tap opens «تعديل الصنف»; the older plain one stays when that file is not there
+    // the shared small photo (ar/item-media.js, owner 2026-11-21): a tap opens «تعديل الصنف»; a line with no item number gets a shape
     if (root.AskerItemMedia && i.item_id != null) return root.AskerItemMedia.thumb(i.item_id, i.name_pf, i.name_pf);
-    const f = pics[String(i.item_id)];
-    if (f) return `<span class="od-thumb"><img src="store/img/${esc(f)}" alt="" loading="lazy"></span>`;
     return `<span class="od-thumb icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[shapeOf(i.name_pf)]}</svg></span>`;
   }
   function row(i, st) {
@@ -519,11 +517,6 @@
     if (error) throw error;
     return data || [];
   }
-  // photos the owner approved for the store (store/img/index.json = {item id: file}); the rest get a shape
-  async function loadPics() {
-    const r = await fetch('store/img/index.json', { cache: 'no-cache' });
-    return r.ok ? await r.json() : {};
-  }
   // «أصناف جديدة في أمر الشراء» (owner 2026-11-15: «لما أدوس موافق ينضاف لأمر الشراء»): the new products (not in PharmaFly yet) he approved in
   // «النواقص ← أصناف جديدة». 2026-11-16 («انت بنسبة كبيرة هتلاقيه في القوائم بتاعت الموردين»): the laptop looks each one up in the warehouses'
   // newest lists (Hub\orders\NEW_ITEM_OFFERS.ps1, the «new_items» block of drafts.json) and the proposed warehouse is the best discount among the
@@ -582,7 +575,13 @@
     try { await navigator.clipboard.writeText(msg); say(g.label ? `رسالة الأصناف الجديدة اتنسخت: الزقها في محادثة ${g.label}.` : 'رسالة الأصناف الجديدة اتنسخت: الزقها في محادثة المورد اللي تختاره.', 'good'); }
     catch (e) { say('مقدرتش أنسخ لوحدي: ' + msg.replace(/\n/g, ' | '), 'bad'); }
   }
+  let newBusy = false;   // a second tap before the list is read again recorded every item as ordered twice
   async function newMark(id) {
+    if (newBusy) return;
+    newBusy = true;
+    try { await markNew(id); } finally { newBusy = false; }
+  }
+  async function markNew(id) {
     const g = newGroup(id);
     if (!g) return;
     const { error } = await db().from('ar_new_items').update({ status: 'ordered', updated_at: new Date().toISOString() }).in('id', g.rows.map((r) => r.x.id));
@@ -632,7 +631,7 @@
       // items already sent to another warehouse today back in this warehouse's draft
       let orderedOk = true;
       const lo = loadOrdered().catch(() => { orderedOk = false; return ordered; });
-      [ordered, saved, pics, learned] = await Promise.all([lo, soft(loadSaved(), []), soft(loadPics(), {}), soft(loadLearned(), {})]);
+      [ordered, saved, learned] = await Promise.all([lo, soft(loadSaved(), []), soft(loadLearned(), {})]);
       const hidden = reapply();
       if (!orderedOk) say('مفيش نت: مش متأكد إيه اللي اتطلب النهارده، جرّب تاني', 'bad');
       else say(hidden ? `${hidden} صنف اتطلبوا النهارده، فمش هيظهروا تاني في طلبيات النهارده (النواقص زي ما هي).` : '');

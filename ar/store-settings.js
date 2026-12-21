@@ -158,10 +158,11 @@
   async function setArabic(id, btn) {
     btn.disabled = true;
     try {
-      const { data, error } = await db().rpc('ar_store_owner_set_arabic', { p_id: Number(id), p_arabic: $('ar-' + id).value });
-      if (error) throw error;
-      if (!data || !data.ok) throw new Error(data && data.error === 'too_short' ? 'الاسم قصير قوي' : 'الصنف مش موجود');
-      $('ar-' + id).value = data.arabic_name || '';
+      const it = found.find((x) => String(x.id) === String(id));
+      const value = $('ar-' + id).value.replace(/\s+/g, ' ').trim();
+      const shown = await root.AskerItemMedia.saveArabic(Number(id), it && it.name, value);   // the shortages and the reading of the messages too, like the item sheet
+      $('ar-' + id).value = shown;
+      if (it) it.arabic_name = shown;
       say('ssItemStatus', 'الاسم اتحفظ، وهيظهر في الموقع على طول', 'good');
     } catch (e) {
       say('ssItemStatus', 'ماتحفظش: ' + e.message, 'bad');

@@ -323,8 +323,7 @@
     if (!db() || !date) return;
     const a = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
     const from = a.toISOString(), to = new Date(a.getTime() + 864e5).toISOString();
-    const within = (rows, col) => (rows || []).filter((r) => String(r[col] || '') < to).length;
-    const get = async (t, col, extra) => { try { const q = db().from(t).select('id,' + col).gte(col, from); const { data: rows, error } = await (extra ? extra(q) : q).limit(500); return error ? 0 : within(rows, col); } catch (e) { return 0; } };
+    const get = async (t, col, extra) => { try { const q = db().from(t).select('id,' + col).gte(col, from).lt(col, to); const { data: rows, error } = await (extra ? extra(q) : q).limit(1000); return error ? 0 : (rows || []).length; } catch (e) { return 0; } };
     const [entered, stops, store, temp] = await Promise.all([get('ar_invoice_reviews', 'done_at', (q) => q.eq('status', 'entered')), get('ar_robot_reports', 'created_at', (q) => q.eq('job', 'purchases')), get('ar_store_orders', 'created_at'), get('ar_temp_sales', 'created_at')]);
     ours[date] = { entered, stops, store, temp };
   }
@@ -334,8 +333,9 @@
     if (dets[date] && !force && date !== (data && data.today)) return dets[date];
     try {
       const { data: blob, error } = await db().storage.from('asker-private').download('day/d_' + date + '.json');
-      dets[date] = error || !blob ? null : parseDetail(JSON.parse(await blob.text()));
-    } catch (e) { dets[date] = null; }
+      const got = error || !blob ? null : parseDetail(JSON.parse(await blob.text()));
+      dets[date] = got || dets[date] || null;
+    } catch (e) { dets[date] = dets[date] || null; }
     return dets[date];
   }
   async function load(force) {
@@ -345,10 +345,10 @@
     loading = (async () => {
       try {
         const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
-        data = error || !blob ? null : parse(JSON.parse(await blob.text()));
-        loadedAt = Date.now();
+        const got = error || !blob ? null : parse(JSON.parse(await blob.text()));
+        if (got || (error && /not.?found/i.test(error.message || ''))) { data = got; loadedAt = Date.now(); }   // (no file on the server = said so) a refresh the net cut keeps the day that is on the screen (its own time is written on it)
         if (data && (!picked || !data.days.some((d) => d.date === picked)) && !(view && picked)) picked = data.today;
-      } catch (e) { data = null; } finally { loading = null; }
+      } catch (e) { /* the day on the screen stays */ } finally { loading = null; }
       drawHome();
       if (!$('dayPanel')?.classList.contains('hidden')) {
         const d = cur();

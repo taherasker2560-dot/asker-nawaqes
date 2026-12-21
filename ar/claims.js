@@ -318,6 +318,7 @@
     if (!db()) return null;
     try {
       const { data: blob, error } = await db().storage.from('asker-private').download(path);
+      if (error && /not.?found/i.test(error.message || '')) return {};   // no file on the server: said so; null = the net, and the page keeps what it has
       return error || !blob ? null : JSON.parse(await blob.text());
     } catch (e) { return null; }
   }
@@ -332,7 +333,7 @@
     loading = !data; draw();
     const o = await download('claims/claims.json');
     if (mine !== seq) return;
-    loading = false; data = parse(o); draw();
+    loading = false; data = o ? parse(o) : data; draw();   // a refresh the net cut keeps what is on the screen
   }
   function bind() {
     const p = $('claimsPanel');
