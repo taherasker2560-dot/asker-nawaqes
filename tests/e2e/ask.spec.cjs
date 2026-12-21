@@ -69,12 +69,13 @@ run('Ask the system: the home button opens the box; a question gets its table, i
 const reach=(page)=>page.evaluate(()=>{const f=document.getElementById('akForm').getBoundingClientRect(),bars=[...document.querySelectorAll('.bottomnav,#spareBar')].map(e=>({e:e.id||e.className,r:e.getBoundingClientRect()})).filter(b=>b.r.height>0&&b.r.left<f.right&&b.r.right>f.left);return {under:bars.map(b=>b.e+'@'+Math.round(b.r.top)).join(),top:Math.round(f.top),bottom:Math.round(f.bottom),free:Math.round(Math.min(innerHeight,...bars.map(b=>b.r.top)))}});
 run('Ask the system: the typing row and the 🎤 are in reach without scrolling, on a long phone, a short one and the computer',async({page})=>{
  await fakeFn(page);
- for(const [w,h] of [[375,812],[360,600],[1366,690]]){
+ for(const [w,h] of [[375,812],[360,600],[360,430],[1366,690]]){
   await page.setViewportSize({width:w,height:h});await page.evaluate(()=>{window.AskerApp.showTab('home');window.scrollTo(0,0);window.AskerApp.showTab('ask')});
   await page.waitForSelector('#askPanel:not(.hidden)');await page.waitForTimeout(250);
   let r=await reach(page);assert.ok(r.top>0&&r.bottom<=r.free,w+'x'+h+' on opening: '+JSON.stringify(r));
   await page.fill('#akInput','أكتر الأصناف مبيعا الشهر ده');await page.click('#akSend');await page.waitForSelector('#akChat .ak-tbl');await page.waitForTimeout(150);
   r=await reach(page);assert.ok(r.top>0&&r.bottom<=r.free,w+'x'+h+' with an answer: '+JSON.stringify(r));if(process.env.SHOT_DIR)await page.screenshot({path:process.env.SHOT_DIR+'/reach-'+w+'x'+h+'.png'});
+  assert.equal(await page.$eval('#akChat',(x)=>x.style.height!==''),w<1000,w+'x'+h+': only the phone is resized');
   await page.click('#akClear');
  }
 });

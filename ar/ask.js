@@ -93,11 +93,13 @@
     try { const j = await error.context.json(); if (j && j.message) msg = j.message; } catch (e) { /* the plain message */ }
     throw new Error(msg);
   }
+  // the phone only (owner 2026-12-21: «المشكله على الموبايل بس»; the computer's face was fine and stays as it was):
   // the conversation takes exactly the room between its top and the bottom bars, so the typing row and the 🎤 are in reach without scrolling (the bars' room is
   // the page's own bottom padding; the computer's face has almost none)
   function fit() {
     const p = $('askPanel'), box = $('akChat'), dock = $('akDock');
     if (!p || !box || !dock || !box.getClientRects().length) return;
+    if (document.documentElement.classList.contains('desk-in')) { box.style.height = box.style.minHeight = box.style.maxHeight = ''; p.style.removeProperty('--ak-under'); return; }
     const under = parseFloat(root.getComputedStyle(document.body).paddingBottom) || 0;
     p.style.setProperty('--ak-under', under + 'px');
     const top = box.getBoundingClientRect().top + (root.scrollY || 0);
@@ -188,6 +190,6 @@
   }
   function open() { bind(); draw(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
   function close() { root.AskerVoice?.cancel?.(); }
-  root.addEventListener?.('resize', fit);
+  root.addEventListener?.('resize', () => root.requestAnimationFrame?.(fit));
   root.AskerAsk = { open, close };
 })(typeof window === 'undefined' ? globalThis : window);

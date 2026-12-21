@@ -22,9 +22,11 @@
 #askPanel .ak-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 #askPanel .ak-chips::-webkit-scrollbar { display: none; }
 #askPanel .ak-chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--crimson-ink); border-radius: 14px; padding: 8px 12px; font-size: 12.5px; white-space: nowrap; min-height: 0; box-shadow: none; }
-/* the typing row and the 🎤 are never behind the bottom bars (owner 2026-12-21): ar/ask.js sizes the conversation to the room there is and says how much the bars take;
+/* the phone: the typing row and the 🎤 are never behind the bottom bars (owner 2026-12-21): ar/ask.js sizes the conversation to the room there is and says how much the bars take;
    on a very short screen the row stays pinned above them */
-#askPanel .ak-dock { position: sticky; bottom: var(--ak-under, 0px); z-index: 5; background: var(--card); padding-top: 4px; }
+html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under, 0px); z-index: 5; background: var(--card); padding-top: 4px; }
+/* a very short screen (the keyboard is up): the ready questions give their room to the row */
+@media (max-height: 520px) { html:not(.desk-in) #askPanel .ak-dock .ak-chips { display: none; } }
 #askPanel .ak-form { display: flex; align-items: center; gap: 8px; }
 #askPanel .ak-form input { flex: 1; min-width: 0; margin: 0; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
 #askPanel .ak-form .vo-mic { margin: 0; }
