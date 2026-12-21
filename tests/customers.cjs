@@ -139,4 +139,10 @@ assert.deepEqual(L.numbersIn(''),[]);
   const m=L.reminderMessage('أحمد',1250.5,'2026-09-02T10:00:00');
   assert.match(m,/يا أحمد/);assert.match(m,/1,250.50 ج/);assert.match(m,/آخر حركة على الحساب يوم 02\/09\/2026/);
   assert.doesNotMatch(L.reminderMessage('أحمد',100,null),/آخر حركة/);
+}
+{
+  // «اتحركوا النهارده» on «عدّوا الحد» (owner 2026-12-21): last movement today, newest first; none = none
+  const now = new Date(2026, 11, 21, 20, 0), c = (id, last_at) => ({ id, last_at });
+  assert.deepEqual(L.movedToday([c(1, '2026-12-21T09:00:00'), c(2, '2026-12-20T23:59:00'), c(3, '2026-12-21T19:00:00'), c(4, null)], now).map((x) => x.id), [3, 1]);
+  assert.deepEqual(L.movedToday([], now), []);
 }console.log('customers ok');

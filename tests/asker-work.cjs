@@ -56,6 +56,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), crypt
   assert.deepEqual(JSON.parse(f.calls[0].o.body), { p_endpoint: 'https://push.example/a' });
   f = fake({ what: { id: 8, title: 'صور مطلوبة', body: 'أصناف جديدة محتاجة صور: 3', tab: 'photos' } });
   b = await (await F.handle(req({ action: 'what', endpoint: 'https://push.example/a' }), env, f)).json(); assert.equal(b.view, '');
+  // «حساب معدّي الحد اتحرك» (owner 2026-12-21): the database says where the tap goes (the account, or «over»)
+  f = fake({ what: { id: 9, title: 'حساب معدّي الحد اتحرك', body: 'سامي التجربة: فاتورة بيع', tab: 'customers', view: '201' } });
+  b = await (await F.handle(req({ action: 'what', endpoint: 'https://push.example/a' }), env, f)).json(); assert.deepEqual([b.tab, b.view], ['customers', '201']);
   // not a work alert (or an address nobody saved): empty, the worker asks asker-chat
   b = await (await F.handle(req({ action: 'what', endpoint: 'https://push.example/x' }), env, fake({ what: null }))).json(); assert.deepEqual(b, {});
   assert.equal((await F.handle(req({ action: 'what', endpoint: 'http://plain.example/x' }), env, fake())).status, 400);

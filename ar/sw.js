@@ -61,7 +61,7 @@ self.addEventListener('push', (e) => {
       body: n.body,
       icon: '../icons/arabic-192.png?v=logo2',
       badge: '../icons/arabic-192.png?v=logo2',
-      tag: 'asker-' + (n.tab || 'news'), renotify: true, lang: 'ar', dir: 'rtl', vibrate: [200, 100, 200],
+      tag: 'asker-' + (n.tab || 'news') + (n.tab === 'customers' && n.view ? '-' + n.view : ''), renotify: true, lang: 'ar', dir: 'rtl', vibrate: [200, 100, 200],
       data: { url: '../asker-nawaqes-arabic.html' + (n.tab ? '?tab=' + n.tab + (n.view ? '&view=' + n.view : '') : '') },
     });
     // an open page says it at once (ar/work-alerts.js)

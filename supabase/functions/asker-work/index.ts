@@ -4,7 +4,8 @@
 //                                   the push service no longer knows (404/410) is dropped.
 //   POST {action:'what', endpoint}  (the system's worker ar/sw.js, after a push): the work alert this phone was just pushed, or {} when the push was about
 //                                   something else (the worker then asks asker-chat). Only an address the pharmacy saved gets an answer.
-//                                   {id, title, body, tab, view}
+//                                   {id, title, body, tab, view}. view = where the tap goes inside the section: the expiry month, or for «حساب معدّي الحد اتحرك»
+//                                   (202612212300) the account's number / 'over'
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (set by Supabase), VAPID_PRIVATE_JWK, VAPID_PUBLIC_KEY, VAPID_SUBJECT (the same as asker-chat's), ALLOWED_ORIGINS (optional).
 // Deploy with --no-verify-jwt (pg_cron has no sign-in; calling it early only sends what is due once: ar_work_tick marks it).
 
@@ -63,7 +64,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch): P
     if (!r.ok) return reply(502, { error: 'what' }, headers);
     const d = await r.json().catch(() => null);
     // «expiry» opens «شهر الإكسباير» (the view 'expired' of «الصلاحيات»); the number lets the worker tell each alert once
-    return reply(200, d && typeof d === 'object' && d.title ? { id: String(d.id), title: String(d.title), body: String(d.body || ''), tab: String(d.tab || ''), view: d.tab === 'expiry' ? 'expired' : '' } : {}, headers);
+    return reply(200, d && typeof d === 'object' && d.title ? { id: String(d.id), title: String(d.title), body: String(d.body || ''), tab: String(d.tab || ''), view: String(d.view || (d.tab === 'expiry' ? 'expired' : '')) } : {}, headers);
   }
 
   if (body.action !== 'tick') return reply(400, { error: 'action' }, headers);

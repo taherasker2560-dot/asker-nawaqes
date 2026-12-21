@@ -305,7 +305,13 @@
     if (app) new MutationObserver(() => { if (!app.classList.contains('hidden')) tick(); }).observe(app, { attributes: true, attributeFilter: ['class'] });
     timer = setInterval(tick, 60e3);
     // a tap on a notification while the bot is open: the worker says which section
-    const openAt = (t, view) => { root.AskerApp?.showTab?.(t); if (t === 'expiry' && view && /^[a-z]+$/.test(view)) setTimeout(() => root.AskerAlerts?.show(view), 0); };
+    const openAt = (t, view) => {
+      root.AskerApp?.showTab?.(t);
+      if (t === 'expiry' && view && /^[a-z]+$/.test(view)) setTimeout(() => root.AskerAlerts?.show(view), 0);
+      // «حساب معدّي الحد اتحرك» (owner 2026-12-21): one account = its statement with the last movement; several = «عدّوا الحد»
+      if (t === 'customers' && /^\d{1,12}$/.test(view || '')) root.AskerCustomers?.openFromAlert?.(Number(view));
+      else if (t === 'customers' && view === 'over') { root.AskerCustomers?.preset?.('over'); root.AskerCustomers?.load?.(true); }
+    };
     try {
       navigator.serviceWorker?.addEventListener('message', (e) => {
         const d = e.data || {};
