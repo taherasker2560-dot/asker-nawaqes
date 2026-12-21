@@ -312,6 +312,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     background-position: 0 0, 0 0, var(--dx, 0px) var(--dy, 0px);
     background-attachment: fixed; }
 }
+/* خط راس جدول الفاتورة «Sakkal Majalla» (خط ويندوز، مش متضمّن): بيترسم أكبر 40% (15px × 1.4 = نفس شكل 21px)، وعلى جهاز من غيره بيرجع ريدكس بحجمه القديم 15px، فالأعمدة ما بتتوسّعش وعمود اسم الصنف ما بيضيقش (CI على لينكس طلع فيه سطر المشتريات 61 بدل 38 لما كان الاحتياطي 21px) */
+@font-face { font-family: 'AgHeadMajalla'; font-weight: 700; size-adjust: 140%; src: local('Sakkal Majalla Bold'), local('SakkalMajalla-Bold'), local('Sakkal Majalla'); }
 @media screen and (min-width: 900px) {
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { padding: var(--bar) var(--band) var(--band); }
   /* الشريط اللي فيه العنوان بيطلع فوق في البرواز (مش جوه الشاشة) */
@@ -347,10 +349,9 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal :is(.sa-hints, .sa-keys) kbd { padding: 0 9px; border-radius: 999px; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { border-radius: 10px; }
   /* راس جدول الفاتورة (طلبه 2026-12-21: «اغير نوع الخط نفسه اللي فى الهيد» ثم «الخط خليه sakall magalla بنفس حجم الحالى»): خط «Sakkal Majalla»
-     (خط ويندوز، مش متضمّن في البرنامج) بنفس الحجم الظاهر (21px بدل 15px لأن «Sakkal Majalla» أصغر بطبعه؛ قست العرض) وبالبولد عشان يبان على الأزرق، والكتابة متوسّطة فوق العمود. على جهاز من غير الخط بيقع
-     على «Segoe UI» وبعدها ريدكس */
-  html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th { font-family: 'Sakkal Majalla', 'Segoe UI', Tahoma, 'Noto Sans Arabic', var(--ui-font);
-    font-size: 21px; font-weight: 700; letter-spacing: 0; text-align: center; text-wrap: balance; border-inline-start-color: rgba(255, 255, 255, 0.2); }
+     (خط ويندوز، مش متضمّن في البرنامج) بنفس الحجم الظاهر (21px بدل 15px لأن «Sakkal Majalla» أصغر بطبعه؛ قست العرض) وبالبولد عشان يبان على الأزرق، والكتابة متوسّطة فوق العمود. على جهاز من غير الخط بيرجع ريدكس بحجمه القديم (شوف @font-face فوق) */
+  html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th { font-family: 'AgHeadMajalla', var(--ui-font);
+    font-size: 15px; font-weight: 700; letter-spacing: 0; text-align: center; text-wrap: balance; border-inline-start-color: rgba(255, 255, 255, 0.2); }
   /* كتابة الأصناف في فواتير البيع والشراء (طلبه 2026-12-21): مش أسود سادة، لون غامق من لون البرنامج (أخف سنة من الأسود) فيتغيّر معاه */
   html.ag-d-royal { --item-ink: color-mix(in srgb, var(--accent) 38%, #11181f); }
   /* السطر المتعلّم في كل الجداول (طلبه 2026-12-21: «الخط … الملون اللى بيبقا فوق الاصناف عاوزة بلون مختلف عن الرئيسى و بيتغير مع تغير
