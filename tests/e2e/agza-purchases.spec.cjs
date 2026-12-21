@@ -620,7 +620,7 @@ function fakeBooks(){
     await type('203');await step('qty');assert.equal(await page.isDisabled('.sa-entry input[data-s="units"]'),true,'الصنف ده مالوش أجزاء');
     await type('1');await step('d1');await page.keyboard.press('Enter');await step('x');await type('122030');await step('lot');await page.keyboard.press('Enter');await step('bonus');await page.keyboard.press('Enter');await nRows(2);
     // كسر علبة مع أجزاء: لأ؛ و4 أجزاء من علبة 3 = علبة زيادة وجزء
-    await type('201');await step('qty');await type('1.5');await step('units');await type('1');await msgHas(/صحّح الكمية الأول/);await step('qty');
+    await type('201');await step('qty');await type('1.5');await msgHas(/الكسر لازم يطلع أجزاء صحيحة/);await step('qty');
     await page.fill('.sa-entry input[data-s="qty"]','1');await page.keyboard.press('Enter');await step('units');
     await page.fill('.sa-entry input[data-s="units"]','4');await page.keyboard.press('Enter');await step('d1');
     assert.equal(await page.inputValue('.sa-entry input[data-s="qty"]'),'2');assert.equal(await page.inputValue('.sa-entry input[data-s="units"]'),'1');

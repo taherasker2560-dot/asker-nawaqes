@@ -42,7 +42,7 @@
   const keep = () => { try { localStorage.setItem(lsKey(), JSON.stringify(st.draft)); } catch (e) { /* مفيش تخزين */ } };
   const fresh = () => ({ uuid: uuid(), from: null, to: null, note: '', lines: [] });
   // التحويل اتبعت والرد ضاع (sent = اللي اتبعت): الرقم بيفضل هو هو لحد ما الحفظ يرد، عشان الدوسة التانية ماتعملش تحويل تاني
-  const renew = () => { if (!st.draft.sent) renew(); };
+  const renew = () => { if (!st.draft.sent) st.draft.uuid = uuid(); };
   function loadDraft() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { d = null; }
