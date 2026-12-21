@@ -460,9 +460,10 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   /* الراس سطر واحد، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
      التكبير لكتابة الأصناف بس: «الاصناف هي اللي انا عايز اضخم كتابة اصناف عشان تبقى واضحة في الفاتورة» */
   /* وكل جدول أصناف زيهم («و اى شاشات زيهم»، 2026-12-21): الجملة، عرض الأسعار، الحجز، التبادل، التحويل، التصنيع، تعديل المخزون، اللواصق */
-  html.ag-d-royal .ag-win .sa-grid thead th { height: 27px; padding-block: 3px; line-height: 21px; vertical-align: middle; }
+  /* وارتفاعه مرة ونص (طلبه بالليل نفس اليوم: «الهيد … عاوز يبقا سم و نص عشان شكله كده مش لطيف»): 27 ← 41px، والكتابة زي ما هي */
+  html.ag-d-royal .ag-win .sa-grid thead th { height: 41px; padding-block: 3px; line-height: 21px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th {
-    height: 27px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
+    height: 41px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
   html.ag-d-royal .ag-win .sa.pu .pu-grid thead th { font-size: 13.5px; }   /* 14 عمود: «خصم أساسي» و«إجمالي التكلفة» في سطر واحد */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
     height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }
