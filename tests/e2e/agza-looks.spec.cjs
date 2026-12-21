@@ -1,5 +1,5 @@
 // «أجزا» (2026-12-16): تصميم واحد «ملكي» مبسّط (looks.css + device.js). الدفتر (/rest/v1) مزيّف فاضي: مفيش PostgreSQL ولا طلب بره.
-// بيجرب: أي تصميم كان محفوظ (حتى الأربعة اللي اتشالوا) بيفتح على «ملكي»، الهيدر وراس الجدول سادة، الشباك بخط رفيع، الإجمالي أحمر غامق
+// بيجرب: أي تصميم كان محفوظ (حتى الأربعة اللي اتشالوا) بيفتح على «ملكي»، الهيدر وراس الجدول سادة، الشباك بخط رفيع، الإجمالي أحمر
 // وأصغر من أكبر مقاس يدخل، شاشة البيع على قد 1366×768 بأعمدة فارما فلاي، 412 من غير سحب، واللوحة جنب البيع على 1536. AGZA_SHOTS=<فولدر> = صور.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -73,7 +73,7 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     assert.deepEqual(look,{border:'2px',frame:'rgb(185, 130, 95)',marble:true,file:true,head:true,close:true,th:'none',btn:'none',end:'rgb(33, 123, 171)'},'شكل الشباك '+JSON.stringify(look));
     // الإجمالي: أحمر غامق، وأصغر شوية من أكبر مقاس يدخل (كان حوالي 89 على 1366)
     const tot=await page.$eval('.sa-sum .sa-total strong',e=>{const s=getComputedStyle(e);return {color:s.color,fs:parseFloat(s.fontSize)}});
-    assert.equal(tot.color,'rgb(142, 27, 27)','الإجمالي أحمر غامق');
+    assert.equal(tot.color,'rgb(196, 22, 28)','الإجمالي أحمر');
     assert.ok(tot.fs>=40&&tot.fs<=72,'مقاس الإجمالي '+tot.fs);
     if(shots)await page.screenshot({path:path.join(shots,'agza-look-royal-sale-1366.png')});
     await c1.close();
@@ -81,7 +81,7 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     const m=await open('royal',412,860);
     await m.page.keyboard.press('Control+KeyS');await m.page.waitForSelector('#saCode');
     assert.equal(await m.page.evaluate(()=>document.documentElement.scrollWidth<=412),true,'412 من غير سحب بالعرض');
-    assert.equal(await m.page.$eval('.sa-total strong',e=>getComputedStyle(e).color),'rgb(142, 27, 27)','الإجمالي أحمر على الموبايل كمان');
+    assert.equal(await m.page.$eval('.sa-total strong',e=>getComputedStyle(e).color),'rgb(196, 22, 28)','الإجمالي أحمر على الموبايل كمان');
     if(shots)await m.page.screenshot({path:path.join(shots,'agza-look-royal-sale-412.png')});
     await m.c.close();
     // «ملكي» هو الأساسي: جهاز مفيش عليه شكل محفوظ، أو محفوظ عليه تصميم قديم من غير v، بيفتح عليه واللون المحفوظ فاضل
