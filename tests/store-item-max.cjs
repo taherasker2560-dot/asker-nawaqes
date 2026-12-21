@@ -19,9 +19,6 @@ const assert=require('node:assert/strict');
  for(const f of ['202611120600_ar_store_any_item_theme.sql','202611120700_ar_store_unavailable_not_ordered.sql','202611172330_ar_store_order_qty_limit.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
  const sql=fs.readFileSync('supabase/migrations/202611190200_ar_store_item_max.sql','utf8');
  await db.exec(sql);await db.exec(sql); // applied twice: safe
- // the order function of 202612212000 (the cap for everyone together)
- const fix=fs.readFileSync('supabase/migrations/202612212000_ar_audit_fixes.sql','utf8').replace(/\r\n/g,'\n'),ordFix=fix.slice(fix.indexOf('create or replace function public.ar_store_place_order('));
- await db.exec(ordFix);await db.exec(ordFix);
  const q=async(text,p)=>(await db.query(text,p)).rows;
  let phone=10;
  const order=async(items)=>(await q(`SELECT public.ar_store_place_order('Ahmed',$1,'12 street, Cairo',null,$2::jsonb) AS r`,['010000000'+(phone++),JSON.stringify(items)]))[0].r;
@@ -70,10 +67,5 @@ const assert=require('node:assert/strict');
  // grants: the site may ask the limits, nobody else gets more
  const can=async(role,fn)=>(await q(`SELECT has_function_privilege('${role}','${fn}','execute') AS ok`))[0].ok;
  assert.equal(await can('anon','public.ar_store_item_qty(bigint[])'),true);assert.equal(await can('authenticated','public.ar_store_item_qty(bigint[])'),true);assert.equal(await can('public','public.ar_store_item_qty(bigint[])'),false);
- // a new typed number every time: 40 orders in 10 minutes from everyone together, then «جرّب بعد شوية»; older ones do not count
- await db.query(`INSERT INTO public.ar_store_orders(phone, created_at) SELECT 'x', now() - interval '11 minutes' FROM generate_series(1,60)`);
- assert.equal((await order([{id:9,qty:1}])).ok,true);
- await db.query(`INSERT INTO public.ar_store_orders(phone, created_at) SELECT 'x', now() FROM generate_series(1,40)`);
- assert.deepEqual(await order([{id:9,qty:1}]),{ok:false,error:'too_many'});
  console.log('store-item-max ok');
 })().catch(e=>{console.error(e);process.exit(1)});

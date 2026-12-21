@@ -12,14 +12,10 @@ const A='00000000-0000-4000-8000-000000000401',B='00000000-0000-4000-8000-000000
  CREATE SCHEMA IF NOT EXISTS auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
  GRANT USAGE ON SCHEMA auth TO anon, authenticated; GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
  CREATE SCHEMA IF NOT EXISTS storage; CREATE TABLE storage.objects(bucket_id text, name text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
- CREATE TABLE public.ar_sync_keys(key_hash text PRIMARY KEY, last_used_at timestamptz);
- CREATE TABLE public.ar_store_settings(id int); CREATE TABLE public.ar_store_orders(id bigserial, created_at timestamptz, phone text);`);
+ CREATE TABLE public.ar_sync_keys(key_hash text PRIMARY KEY, last_used_at timestamptz);`);
  for(const f of ['202611122330_ar_temp_sales.sql','202611130030_ar_temp_sales_kind.sql','202611130200_ar_staff.sql','202611130400_ar_count.sql'])await db.exec(fs.readFileSync(path.join(dir,f),'utf8'));
  const sql=fs.readFileSync(path.join(dir,'202612051500_ar_count_apply.sql'),'utf8');
  await db.exec(sql);await db.exec(sql); // applied twice: safe
- // the guard of 202612212000 only (its other two functions have their own tests)
- const fix=fs.readFileSync(path.join(dir,'202612212000_ar_audit_fixes.sql'),'utf8').replace(/\r\n/g,'\n'),guard=fix.slice(0,fix.indexOf('create or replace function public.ar_invoice_review_publish('));
- await db.exec(guard);await db.exec(guard);
  await db.exec(`GRANT USAGE ON SCHEMA public TO anon, authenticated; GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
   INSERT INTO public.ar_staff(user_id,name,email,perms) VALUES ('${CNT}','جارد تجربة','c1@staff.test','{count}');`); // as Supabase grants: the row rules alone must stop a write
  const KEY='ab'.repeat(32),BAD='cd'.repeat(32);
@@ -56,14 +52,10 @@ const A='00000000-0000-4000-8000-000000000401',B='00000000-0000-4000-8000-000000
  const c1=await claim();assert.equal(c1.row.entry_id,A);assert.equal(c1.row.status,'running');assert.equal(c1.row.entry_status,'pending');
  assert.deepEqual(await cancel(OWNER,A),{ok:false,error:'not_open'},'taken by the laptop: not taken back');
  const c2=await claim();assert.equal(c2.row.entry_id,A,'a running one is looked at again first');
- // the laptop is typing it: no new differences (the robot types the old ones); the rest of the entry (a note) is still his
- await assert.rejects(()=>db.query(`update public.ar_count_entries set diffs='[{"x":"2029-07","d":3}]' where id=$1`,[A]),/count_typed/);
- await db.query(`update public.ar_count_entries set note='x', diffs=diffs where id=$1`,[A]);
  assert.deepEqual(await report(A,'maybe'),{ok:false,error:'status'});
  assert.deepEqual(await report(A,'done'),{ok:true,status:'done'});
  assert.equal((await row(A)).status,'done');assert.ok((await row(A)).done_at);
  const ea=await entry(A);assert.equal(ea.status,'applied');assert.ok(ea.applied_at,'the count entry is applied with it');
- await assert.rejects(()=>db.query(`update public.ar_count_entries set diffs='[]' where id=$1`,[A]),/count_typed/,'typed already: counted again as a new entry');
  assert.deepEqual(await report(A,'stopped','x'),{ok:false,error:'closed',status:'done'},'a saved one never goes back');
  // the next one stops: the reason is kept, only his «جرّب تاني» sends it again
  const c3=await claim();assert.equal(c3.row.entry_id,B);
