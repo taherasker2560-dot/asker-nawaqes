@@ -77,6 +77,25 @@ insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا'
 "@, $utf8NoBom)
       try { Invoke-PsqlFile $Next $tmp } catch { throw 'إعدادات الصيدلية مااتكتبتش في الدفتر الجديد' }
     } finally { Remove-Item $tmp -ErrorAction SilentlyContinue; $jwt = $null }
+    # «اعدادات فلاى» (أماكن النسخ الاحتياطي ومعادها، الإيصال، حدود الخصم …) مالهاش أصل في فارما فلاي: بتتنقل من الدفتر الحالي زي ما هي.
+    # كانت بترجع للقيم الأولى مع كل «حدّث الداتا»، والنسخ اللي كل كام ساعة يقف من غير كلمة. (اللي ليه أصل بيتكتب بعد كده من النقل،
+    # وhandover_account رقم خزنة: النقل بيحطه)
+    if ($src) {
+      $cfg = "$(Invoke-Sql $src "select to_jsonb(s) - 'id' - 'import_mode' - 'handover_account' - 'updated_at' from ph.settings s where s.id = 1")".Trim()
+      if ($cfg) {
+        $sql = @'
+do $do$
+declare j jsonb := $cfg$__CFG__$cfg$::jsonb;
+begin
+  execute (select format('update ph.settings t set (%s) = (select %s from jsonb_populate_record(t, $1) r) where t.id = 1',
+                         string_agg(quote_ident(c.column_name), ', '), string_agg('r.' || quote_ident(c.column_name), ', '))
+           from information_schema.columns c where c.table_schema = 'ph' and c.table_name = 'settings' and j ? c.column_name) using j;
+end $do$;
+'@
+        try { Invoke-Sql $Next $sql.Replace('__CFG__', $cfg) | Out-Null; Log 'إعدادات البرنامج اتنقلت من الدفتر الحالي' }
+        catch { throw ('إعدادات البرنامج مااتنقلتش من الدفتر الحالي: ' + $_.Exception.Message) }
+      }
+    }
 
     # 3) اليوزرات زي ما هي (كلمات السر متشفرة). الغلط هنا رسالته ثابتة: psql ممكن يطبع الصف (فيه الكلمة المتشفرة)
     if ($src) {
@@ -224,7 +243,8 @@ Log ('تبادل البضائع: {0} عملية، {1} مستند ({2} سطر ص�
     $dump = Join-Path $env:TEMP ('agza-req-' + $PID + '.sql')
     try {
       $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Cur --data-only --table=ph.refresh_requests -f " + (Q $dump))
-      if ($r.Code -eq 0) { Invoke-PsqlFile $Next $dump } else { Log 'طلبات التحديث القديمة مااتنقلتش' }
+      if ($r.Code -ne 0) { throw 'سجل طلبات التحديث والنسخ مااتنقلش من الدفتر الحالي' }   # من غيره «استرجاع» مايعرفش النسخ القديمة. الدفتر الحالي بيفضل زي ما هو
+      Invoke-PsqlFile $Next $dump
     } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
   }
   Invoke-Sql $Next ("update ph.refresh_requests set done_at = now(), result = 'تم: الداتا لحد " + $dataAt + "' where kind = 'data' and done_at is null") | Out-Null

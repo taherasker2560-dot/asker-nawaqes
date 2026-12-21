@@ -251,5 +251,21 @@
     new MutationObserver(() => { if (due) return; due = true; requestAnimationFrame(() => { due = false; fill(); }); }).observe(host, { childList: true, subtree: true });
   }
 
-  window.AgzaMedia = { mic, dictate, say, hush, smartOn, setSmart, smartAnd, soundItems, soundNames, pic, view, picsChanged };
+  // ملفات الاكسل: المكتبة بتنزل أول مرة شاشة تحتاجها بس (كانت نسخة في كل شاشة من أربعة)
+  let xlLib = null;
+  function xlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlLib) {
+      xlLib = new Promise((ok, no) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/xlsx-0.20.3.full.min.js';
+        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
+        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
+        document.head.appendChild(s);
+      });
+    }
+    return xlLib;
+  }
+
+  window.AgzaMedia = { mic, dictate, say, hush, smartOn, setSmart, smartAnd, soundItems, soundNames, pic, view, picsChanged, xlsx };
 })();

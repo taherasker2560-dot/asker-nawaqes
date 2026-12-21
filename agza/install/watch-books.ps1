@@ -72,12 +72,28 @@ $rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(res
   Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
 if (-not $rows.Count) { exit 0 }
 
+# نسخة أو استرجاع مكتوب عليه «شغال» ومفيش برنامج شغال فعلًا (النور قطع أو الجهاز اتقفل في النص): كان بيفضل كده على طول، ومفيش نسخة
+# جديدة بتتطلب بعده. النسخة بتتعاد في نفس الدورة، والاسترجاع بيتقفل «فشل» والمالك يطلبه تاني لو لسه عاوزه
+$stuck = @($rows | Where-Object { $_.state -eq 'شغال' -and ($_.kind -eq 'backup' -or $_.kind -eq 'restore') })
+if ($stuck.Count -and -not @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '(backup|restore)-books\.ps1' }).Count) {
+  foreach ($s in $stuck) {
+    if ($s.kind -eq 'backup') { $s.state = ''; Log "النسخة الاحتياطية ($($s.id)) كانت اتقطعت في النص: بتتعاد" }
+    else {
+      Invoke-Sql 'asker' "update ph.refresh_requests set done_at = now(), result = 'فشل: الاسترجاع اتقطع في النص' where id = $($s.id) and done_at is null" | Out-Null
+      Log "الاسترجاع ($($s.id)) كان اتقطع في النص: اتقفل"
+    }
+  }
+  $rows = @($rows | Where-Object { -not ($_.kind -eq 'restore' -and $_.state -eq 'شغال') })
+}
+
 # تحديث البرنامج
 $prog = @($rows | Where-Object { $_.kind -eq 'program' })
 if ($prog.Count -and -not $busy) {
   $ids = ($prog | ForEach-Object { $_.id }) -join ','
+  $was = ''
   try {
     Log 'تحديث البرنامج (git pull)'
+    $was = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' rev-parse HEAD')).Out.Trim()
     $r = Invoke-Exe $Git ('-C ' + (Q $Web) + ' pull --ff-only')
     if ($r.Code -ne 0) { throw ('git pull: ' + ($r.Err + $r.Out).Trim()) }
     $before = "$(Invoke-Sql 'asker' 'select count(*) from ph.schema_migrations')".Trim()
@@ -95,7 +111,14 @@ if ($prog.Count -and -not $busy) {
     }
     $sha = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' log -1 --format=%h·%cd --date=format:%Y-%m-%d_%H:%M')).Out.Trim()
     $res = 'تم: النسخة ' + $sha
-  } catch { $res = 'فشل: ' + $_.Exception.Message }
+  } catch {
+    $res = 'فشل: ' + $_.Exception.Message
+    # تعديل في الدفتر وقف: الصفحات ترجع للنسخة اللي كانت شغالة، بدل ما تنادي دوال لسه مش موجودة في الدفتر
+    if ($was -match '^[0-9a-f]{40}$') {
+      $r = Invoke-Exe $Git ('-C ' + (Q $Web) + ' reset --keep ' + $was)
+      if ($r.Code -ne 0) { Log ('الصفحات مارجعتش للنسخة اللي قبلها: ' + ($r.Err + $r.Out).Trim()) }
+    }
+  }
   Log $res
   Invoke-Sql 'asker' ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
 }

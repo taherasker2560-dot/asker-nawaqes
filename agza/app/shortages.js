@@ -28,7 +28,6 @@
   let ui = null;
   let st = null;        // الشاشة المفتوحة: { kind: 'shortgen' | 'shortrep', pops, busy, ... }
   let last = null;      // آخر اختيار في المولد: { list, id, name, cat, catOn } (بيفضل لحد ما الصفحة تتقفل)
-  let xlLib = null;
 
   const esc = (s) => ui.esc(s);
   const role = () => (ui && ui.session && ui.session.role) || '';
@@ -568,19 +567,7 @@
     }).catch((e) => { if (st === my) { my.rows = []; redraw(); fail(e); } });
   }
 
-  function loadXl() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (!xlLib) {
-      xlLib = new Promise((ok, no) => {
-        const s = document.createElement('script');
-        s.src = 'vendor/xlsx-0.20.3.full.min.js';
-        s.onload = () => (window.XLSX ? ok(window.XLSX) : no(new Error('xlsx')));
-        s.onerror = () => { xlLib = null; no(new Error('xlsx')); };
-        document.head.appendChild(s);
-      });
-    }
-    return xlLib;
-  }
+  const loadXl = () => window.AgzaMedia.xlsx();
 
   window.AgzaScreens['rep-shortages'] = (u) => generator(u);
 

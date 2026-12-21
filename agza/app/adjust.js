@@ -242,7 +242,12 @@
     const have = it.batches.map((b) => ({ expiry: b.expiry, qty: Number(b.qty) - waiting(it.id, b.expiry) })).filter((b) => b.qty > 0);
     if (!have.length) { reset('«' + it.name_en + '» مفيش رصيد تخصم منه', 'ag-err'); return; }
     const take = (b) => { st.cur = { item: it, op, step: 'qty', expiry: b.expiry, have: b.qty }; render(); };
-    if (it.has_expiry === false || (have.length === 1 && !have[0].expiry)) { take(have[0]); return; }
+    // «له تاريخ» = لأ: من كل اللي موجود. صنف ليه تشغيلات قديمة بتواريخ كان بيخصم من أقرب تاريخ بس
+    if (it.has_expiry === false) {
+      const q = it.batches.reduce((s, b) => s + Number(b.qty), 0) - st.draft.lines.filter((l) => l.item_id === it.id && (l.op === 'deduct' || l.op === 'waste')).reduce((s, l) => s + l.units, 0);
+      if (q > 0) { take({ expiry: null, qty: q }); return; }
+    }
+    if (have.length === 1 && !have[0].expiry) { take(have[0]); return; }
     picker('expiry', 'اختيار تاريخ الصلاحية', ['Expiry Date', 'Packs', 'Units'], have.map((b) => [mmyy(b.expiry) || 'من غير تاريخ', packs(b.qty, parts), rest(b.qty, parts)]),
       (i) => take(have[i]), () => reset(''));
   }
@@ -309,16 +314,23 @@
     say('بيتحفظ…');
     const p = { client_uuid: st.draft.uuid, location_id: st.draft.store || null, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
     // اللي اتضاف: «طباعة الملصقات؟» زي فارما فلاي (العلب = الوحدات ÷ الأجزاء، لأعلى)
+    const d = st.draft, sig = JSON.stringify([p.location_id, p.lines]);
     const adds = st.draft.lines.filter((l) => l.op === 'add').map((l) => ({ item_id: l.item_id, expiry: l.expiry || null, packs: Math.max(1, Math.ceil(l.units / Math.max(1, l.parts || 1))) }));
     rpc('save_stock_adjust', { p }).then((r) => {
       st.busy = false;
+      const late = !!(r.repeat && d.sent && d.sent !== sig);   // اتعدّل بعد ما اتبعت: المتحفظ هو الأولاني
       st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null };
       st.sel = -1;
       keep();
       if (!mine()) return;
-      reset('اتحفظ ' + r.no + (r.waste_no ? ' و' + r.waste_no + ' (الهادر)' : '') + (r.repeat ? ' (كان متحفظ قبل كده)' : ''), 'ag-ok');
+      reset('اتحفظ ' + r.no + (r.waste_no ? ' و' + r.waste_no + ' (الهادر)' : '') + (r.repeat ? ' (كان متحفظ قبل كده)' : '') +
+        (late ? ' — التعديل اللي بعد ما اتبعت ماتحفظش: اعمله تاني' : ''), late ? 'ag-err' : 'ag-ok');
       if (adds.length && !r.repeat && window.AgzaLabels) window.AgzaLabels.afterSave(ui, { question: 'طباعة الملصقات؟', src: 'تعديل المخزون ' + r.no, lines: adds }, () => { if (mine()) home(); });
-    }).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
+    }).catch((e) => {
+      st.busy = false;
+      if (/^الدفتر مش بيرد|^الدفتر رد بـ 5\d\d/.test(e.message || '')) { if (!d.sent) d.sent = sig; keep(); if (mine()) { say('التعديل اتبعت للدفتر ومارجعش رد: دوس حفظ تاني من غير ما تغيّر حاجة', 'ag-err'); home(); } return; }
+      if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); }
+    });
   }
   function exit() {
     if (!st.draft.lines.length) { ui.closeWindow(); return; }
@@ -353,7 +365,7 @@
   function removeLine() {
     if (st.sel < 0 || st.sel >= st.draft.lines.length) { say('اختار السطر الأول', 'ag-err'); return; }
     st.draft.lines.splice(st.sel, 1);
-    st.draft.uuid = uuid();
+    if (!st.draft.sent) st.draft.uuid = uuid();   // اتبعت والرد ضاع: نفس الرقم لحد ما الحفظ يرد (مايتحفظش مرتين)
     st.sel = Math.min(st.sel, st.draft.lines.length - 1);
     keep();
     reset('');

@@ -62,6 +62,8 @@
     thumbs.set(src, d);
     return d;
   }
+  // كلمة السر، و«رقم التعريف الشخصى» في كارت المستخدم (خانته نص عادي)
+  const secretBox = (e) => e.type === 'password' || e.classList.contains('fl-pin');
   function snapshot() {
     const body = document.body;
     inert = inert || document.implementation.createHTMLDocument('');
@@ -70,7 +72,7 @@
     for (let i = 0; i < live.length; i++) {
       const e = live[i], x = cp[i];
       if (e.tagName === 'INPUT') {
-        if (e.type === 'password') x.setAttribute('value', e.value ? '••••' : '');     // كلمة السر ورقم التعريف: مابتتسجلش
+        if (secretBox(e)) x.setAttribute('value', e.value ? '••••' : '');     // كلمة السر ورقم التعريف: مابتتسجلش
         else if (e.type === 'checkbox' || e.type === 'radio') { if (e.checked) x.setAttribute('checked', ''); else x.removeAttribute('checked'); }
         else if (e.type !== 'file') x.setAttribute('value', e.value);
       } else if (e.tagName === 'TEXTAREA') x.textContent = e.value;
@@ -175,7 +177,7 @@
     wheel: () => act(),
     pointerdown: (e) => { note({ t: Date.now(), x: Math.round(e.clientX), y: Math.round(e.clientY) }); act(); },
     keydown: (e) => {
-      const t = e.target, secret = t && t.tagName === 'INPUT' && t.type === 'password';
+      const t = e.target, secret = t && t.tagName === 'INPUT' && secretBox(t);
       // المفاتيح الوظيفية والاختصارات بس (الحروف المكتوبة باينة في الخانة نفسها)، ومن خانة كلمة السر ولا حاجة
       if (!secret && !/^(Control|Alt|Shift|Meta)$/.test(e.key) && (e.ctrlKey || e.altKey || SHORTCUT.test(e.key))) {
         const key = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key === ' ' ? 'Space' : e.key;
