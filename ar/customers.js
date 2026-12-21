@@ -186,6 +186,12 @@
     return moves;
   }
   const sortMoves = (list) => list.sort((a, b) => String(b.at).localeCompare(String(a.at)) || num(b.id) - num(a.id));
+  // the accounts whose last movement is today, the newest first («اتحركوا النهارده» on «عدّوا الحد», owner 2026-12-21: «افتح الاقى الحساب المتعامل و اخر عمليه»)
+  function movedToday(list, now) {
+    const today = dayKey(now || new Date());
+    return (list || []).filter((c) => { const t = parseAt(c && c.last_at); return !!t && dayKey(t) === today; })
+      .sort((a, b) => String(b.last_at).localeCompare(String(a.last_at)));
+  }
   // a WhatsApp number as it is kept: digits with the country code (Egyptian 01xxxxxxxxx -> 201xxxxxxxxx); '' if it is not one
   function intlPhone(s) {
     let d = String(s || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d+]/g, '');
@@ -263,7 +269,7 @@
     const m = /\p{L}/u.exec(bare) || /\p{L}/u.exec(full);
     return m ? m[0].toUpperCase() : '•';
   }
-  const api = { isPickup, creditOnly, OLD_DAYS, OLD_DEFAULT, daysSince, isOld, oldCounts, reminderMessage, money, balanceText, norm, counts, pick, parseAt, dayLabel, whenText, moveTitle, afterText, itemsWord, lineValue, discountOf, monthSums, movesFor, sortMoves, isOver, isNear, KIND_WORD, intlPhone, showPhone, telHref, numbersIn, linkUrl, linkMessage, initialOf };
+  const api = { isPickup, creditOnly, OLD_DAYS, OLD_DEFAULT, daysSince, isOld, oldCounts, reminderMessage, money, balanceText, norm, counts, pick, parseAt, dayLabel, whenText, moveTitle, afterText, itemsWord, lineValue, discountOf, monthSums, movesFor, sortMoves, movedToday, isOver, isNear, KIND_WORD, intlPhone, showPhone, telHref, numbersIn, linkUrl, linkMessage, initialOf };
   root.AskerCustomersLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -415,7 +421,10 @@
     let html = '';
     if (r.view === 'over') {
       const over = r.rows.filter(isOver), near = r.rows.filter(isNear);
-      html = (over.length ? over.map(rowHtml).join('') : '<p class="hint">مفيش عميل عدّى حده.</p>') +
+      const moved = movedToday(over, new Date()), rest = over.filter((c) => !moved.includes(c));
+      const all = !moved.length ? over.map(rowHtml).join('') : `<h3 class="al-h">اتحركوا النهارده <b class="al-n">${moved.length}</b></h3>` + moved.map(rowHtml).join('') +
+        (rest.length ? `<h3 class="al-h">باقي اللي عدّوا الحد <b class="al-n">${rest.length}</b></h3>` + rest.map(rowHtml).join('') : '');
+      html = (over.length ? all : '<p class="hint">مفيش عميل عدّى حده.</p>') +
         (near.length ? `<h3 class="al-h">قربوا من الحد (90% أو أكتر) <b class="al-n">${near.length}</b></h3>` + near.map(rowHtml).join('') : '');
       $('cuCount').textContent = '';
     } else if (r.view === 'chronic') {
@@ -968,7 +977,7 @@
     const html =
       `<button type="button" class="secondary small cu-back" data-cu-back>→ رجوع للعملاء</button>` +
       `<div class="cu-head"><div class="cu-name"><strong class="notr">${esc(c.name)}</strong> <span class="hint">كود ${esc(c.id)}</span></div>` +
-      `<div class="cu-bal ${b.cls}">${esc(b.text)}</div><div class="hint">${esc(limLine)}</div>` + limHtml() +
+      `<div class="cu-bal ${b.cls}">${esc(b.text)}</div><div class="hint">${esc(limLine)}</div>` + lastOpHtml() + limHtml() +
       (st.monthDone ? `<div class="cu-sum"><div>اشترى الشهر ده<b>${esc(money(sums.bought))} ج</b></div><div>دفع الشهر ده<b class="paid">${esc(money(sums.paid))} ج</b></div></div>` : '') +
       payHtml() + phoneHtml() + linkHtml() +
       '</div>' +
@@ -981,11 +990,17 @@
       (st.done && st.moves.length ? `<p class="hint">ده كل حسابه: ${st.moves.length} حركة من أول ${esc(dateText(parseAt(st.moves[st.moves.length - 1].at)))}.</p>` : '');
     if (soft && root.AskerBoxes) root.AskerBoxes.swapAround(box, html); else box.innerHTML = html;
   }
+  // an account over its limit that moved today (or opened from its notification): the last movement comes first, before the rest of the account
+  function lastOpHtml() {
+    if (!st.last || !st.moves.length) return '';
+    const m = st.moves[0], t = parseAt(m.at);
+    return `<div class="cu-last"><span class="cu-last-tag">آخر عملية${t ? ' · ' + esc(dayLabel(t, new Date())) : ''}</span>${moveHtml(m)}</div>`;
+  }
   let pushed = 0;
-  function openStatement(id) {
+  function openStatement(id, last) {
     const c = (list || []).find((x) => String(x.id) === String(id));
     if (!c) return;
-    st = { c, moves: [], done: false, monthDone: false, filter: 'all', open: new Set(), busy: false, error: '', link: undefined };
+    st = { c, moves: [], done: false, monthDone: false, filter: 'all', open: new Set(), busy: false, error: '', link: undefined, last: !!last || (isOver(c) && movedToday([c], new Date()).length > 0) };
     try { history.pushState({ cuSt: ++pushed }, ''); } catch (e) {}
     drawStatement();
     window.scrollTo?.(0, 0);
@@ -1174,12 +1189,26 @@
     // the phone's back button closes the statement
     window.addEventListener('popstate', (e) => { if (st && !(e.state && e.state.cuSt === pushed)) closeStatement(); });   // the suppliers' statement keeps its own page
   }
+  // a tap on «حساب معدّي الحد اتحرك» (owner 2026-12-21): his account, read fresh, with the last movement on top. The system may still be opening
+  // (sign-in, the list), so it is tried for a few seconds
+  async function openFromAlert(id) {
+    for (let i = 0; i < 20; i++) {
+      if (db()) {
+        await loadList(true);
+        if ((list || []).some((c) => String(c.id) === String(id))) { openStatement(id, true); return true; }
+        if (list && list.length) return false;
+      }
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+    return false;
+  }
   root.AskerCustomers = {
     open: () => loadList(false),
     load: loadList,
     list: () => list,
     preset: presetView,
     statement: (id) => openStatement(id),
+    openFromAlert,
     // ar/app.js takeShare: a contact shared for a customer's number (true = taken here)
     takeContactShare,
   };
