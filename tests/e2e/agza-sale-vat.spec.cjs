@@ -115,7 +115,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await noPop();
     await msgHas(/اتحفظت: فاتورة رقم S-1/);await nRows(0);
     const s1=db.sales[0];
-    assert.deepEqual(s1.lines,[{item_id:301,packs:1,units:0,batch_id:31,vat:14},{item_id:302,packs:1,units:0,batch_id:32,vat:0}]);
+    assert.deepEqual(s1.lines,[{item_id:301,packs:1,units:0,batch_id:31,vat:14,pp:100},{item_id:302,packs:1,units:0,batch_id:32,vat:0,pp:50}]);
     assert.equal(s1.discount,4);assert.deepEqual(s1.payments,[{method:'cash',amount:160}]);
     // الإيصال: «ضريبة القيمة المضافة» بين الخصم والمجموع
     await page.waitForSelector('iframe.ag-receipt',{state:'attached'});
