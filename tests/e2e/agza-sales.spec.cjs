@@ -188,7 +188,7 @@ function fakeBooks(){
       return {fs:parseFloat(getComputedStyle(s).fontSize),color:getComputedStyle(s).color,inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
     assert.ok(big.fs>=50&&big.fs<=72&&big.inW&&big.inH,'الإجمالي أصغر شوية وجوه لوحه: '+JSON.stringify(big));
     assert.equal(big.color,'rgb(196, 22, 28)','الإجمالي أحمر');
-    assert.ok(big.th<=30,'راس الجدول سطر واحد (رجع 1 سم، 2026-12-21): '+big.th);
+    assert.ok(big.th>=40&&big.th<=43,'راس الجدول سطر واحد بارتفاع مرة ونص (2026-12-21 «سم و نص»): '+big.th);
 
     // كود مش موجود
     // «أصوات البيع»: نغمة رفض للغلط ونغمة حفظ (فارما فلاي مش صامت إلا لو اتقفل)

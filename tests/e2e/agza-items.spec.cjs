@@ -297,7 +297,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     if(shots)await page.screenshot({path:path.join(shots,'agza-items-card-1366.png')});
     // كارت الصنف يبان كله من غير شريط تمرير في كل تاب (طلبه 2026-12-20: «لازم الكارت قدامي في الشاشة ظاهر كله حتة واحدة»)، على 1366×768
     // وعلى الشاشة القصيرة 1280×720؛ والصناديق اللي فيها قوايم (صور وأرقام متسلسلة وعروض) مفيهاش تمرير بالبيانات العادية
-    for(const [vw,vh] of [[1366,768],[1280,720]]){
+    for(const [vw,vh] of [[1366,768],[1536,730],[1280,720]]){
       await page.setViewportSize({width:vw,height:vh});
       for(let t=0;t<5;t++){
         await page.click('.it-tab[data-tab="'+t+'"]');
@@ -306,6 +306,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
         const fit=await page.evaluate(()=>{const w=document.querySelector('.it-cardwrap'),p=document.querySelector('.it-pane:not([hidden])');
           const bad=[...p.querySelectorAll('.it-notes,.it-profit,.it-ws,.it-pics,.it-serials,#itOffers')].filter(b=>b.scrollHeight>b.clientHeight+1).length;
           return {wrap:w.scrollHeight<=w.clientHeight+1,pane:p.scrollHeight<=p.clientHeight+1,bad}});
+        // برواز واحد: الكارت هو الشباك نفسه، والخانات والزراير جوه خط البرواز بمسافة، والشباك كله فوق سطر الحالة
+        const one=await page.evaluate(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),w=r('.ag-win[data-kind="items"]'),c=r('.it-tabbed'),n=r('.it-tabbed .it-tabs'),b=r('.it-tabbed > .it-bottom');
+          return {same:Math.abs(w.left-c.left)<4&&Math.abs(w.right-c.right)<4&&Math.abs(w.top-c.top)<4&&Math.abs(w.bottom-c.bottom)<4,air:c.right-n.right>=20&&n.left-c.left>=20&&c.bottom-b.bottom>=20,over:w.bottom<=r('footer.ag-status').top+1}});
+        assert.deepEqual(one,{same:true,air:true,over:true},'برواز واحد حوالين كارت الصنف: تاب '+t+' على '+vw+'×'+vh);
         assert.deepEqual(fit,{wrap:true,pane:true,bad:0},'كارت الصنف لازم يبان كله من غير تمرير: تاب '+t+' على '+vw+'×'+vh);
         if(shots&&vw===1366)await page.screenshot({path:path.join(shots,'agza-items-card-tab'+t+'-1366.png')});
       }

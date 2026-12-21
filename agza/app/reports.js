@@ -84,7 +84,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     C('parts', 'عدد الاجزاء', 'q'), Object.assign(C('balance', 'الرصيد'), { sk: 'balance_n' }), C('avg_cost', 'متوسط التكلفة', 'm'), C('last_cost', 'تكلفة آخر شرا', 'm'), C('margin', 'نسبة المكسب %', 'm'),
     C('has_expiry', 'له تاريخ صلاحية'), C('barcode', 'الباركود')];
   const MOVE_COLS = [C('code', 'ID'), C('name', 'اسم الصنف'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('packs', 'العبوات', 'q', 1), C('units', 'الأجزاء', 'q', 1),
-    C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'تاريخ الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
+    C('price', 'سعر البيع', 'm'), C('total', 'الأجمالى', 'm', 1), C('expiry', 'الصلاحية', 'e'), C('op', 'العملية'), C('balance', 'الرصيد الكلى الجديد'),
     C('party', 'العميل او المورد'), C('store_balance', 'الرصيد الجديد للمخزن'), C('seller', 'اسم البائع'), C('store', 'المخزن')];
   const PROFIT_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المبيعات', 'm', 1),
     C('cost', 'التكلفة', 'm', 1), C('profit', 'الربح', 'm', 1)];

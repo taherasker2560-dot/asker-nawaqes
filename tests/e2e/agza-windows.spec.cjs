@@ -102,6 +102,8 @@ function handle(route){
     await page.waitForFunction(()=>document.querySelectorAll('.ag-slot').length===5);await inside(1536);
     assert.equal(await page.$$eval('.ag-slot',a=>new Set(a.map(s=>s.style.zIndex)).size),5);
     if(shots)await page.screenshot({path:path.join(shots,'agza-windows-reports-1536.png')});
+    // ومفيش شباك مفتوح فوق غيره نازل تحت سطر الحالة (كارت صنف أو بيانات وصلت بعد الفتح بتطوّل الشباك: بيطلع لفوق)
+    await page.waitForFunction(()=>{const f=document.querySelector('footer.ag-status').getBoundingClientRect().top;return [...document.querySelectorAll('.ag-slot > .ag-win')].every(w=>w.getBoundingClientRect().bottom<=f+1)},null,{timeout:4000});
     // Esc بيقفل اللي قدام بس، واحدة واحدة لحد الشاشة الرئيسية
     for(let i=4;i>=0;i--){await page.keyboard.press('Escape');await page.waitForFunction(n=>document.querySelectorAll('.ag-slot').length===n,i)}
     assert.equal(await page.isVisible('#welcome'),true);assert.equal(await page.isVisible('#agTabs'),false);

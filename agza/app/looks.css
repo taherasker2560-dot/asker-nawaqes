@@ -238,6 +238,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .sa-info { background: var(--boxed); border: 1.5px solid var(--frame-soft); border-radius: 8px; box-shadow: none; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) .it-btn:not([data-end], .ag-main, .on) { border-color: color-mix(in srgb, var(--accent) 55%, #fff); }
   html.ag-d-royal .it-tab:not(.on) { border-color: #adb9c3; }
+  html.ag-d-royal .it-tab.on kbd { color: inherit; }   /* المفتاح [F2] على التاب المختار كان مابيبانش على الأزرق */
 
   /* الزراير: هادية (لمسة من اللون + خط بلونه)، و«انهاء» بس بلون البرنامج سادة */
   html.ag-d-royal .it-btn { padding: 9px 18px; border: 1px solid var(--tint-line); border-radius: 10px; color: var(--accent-ink); font-weight: 600;
@@ -286,7 +287,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .ag-main { border: 1px solid var(--accent); border-radius: 10px; background: var(--accent); color: #fff; box-shadow: none; }
   html.ag-d-royal .ag-main:hover { background: var(--deep); border-color: var(--deep); filter: none; }
   /* الشبابيك الصغيرة والرسايل: نفس البرواز والشريطة؛ اللي فوقه شباك تاني شريطته بتبهت (مش هو المتحدد) */
-  html.ag-d-royal .sa-shade { background: rgba(243, 245, 247, 0.72); }
+  html.ag-d-royal .sa-shade, html.ag-d-royal .it-cardwrap:not(:has(> .it-tabbed)) { background: rgba(243, 245, 247, 0.72); }
   html.ag-d-royal .sa-shade:not(:last-child) .sa-popbar { background: transparent; border-bottom: 0; opacity: 0.6; }
   html.ag-d-royal :is(.ag-shade > .ag-card, .ag-one .ag-card) { border: 2px solid var(--frame); border-radius: 12px; box-shadow: var(--pop-shadow); }
   /* الدخول: خلفية بلون البرنامج الغامق، والكارت رخام ببرواز */
@@ -334,6 +335,9 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     background-attachment: scroll, scroll, scroll, scroll, fixed, fixed, fixed, fixed, fixed, fixed;
     background-blend-mode: normal, normal, normal, normal, multiply, screen, normal, multiply, screen, normal; }
   html.ag-d-royal .ag-win-body { padding-inline: 10px; }
+  /* الكارت اللي مالوش جسم شباك جواه: الخانات والزراير بعيد عن خط البرواز بنفس المسافة (كانت لازقة فيه) */
+  html.ag-d-royal #windows :is(.it-card, .cd-card, .ca) > :not(.it-cardbar, .ag-win-bar, .ag-win-body) { margin-inline: 10px; }
+  html.ag-d-royal #windows .it-card.it-tabbed > .it-bottom { margin: 6px 10px; }
 }
 @media screen {
 
@@ -455,8 +459,11 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 
   /* الراس سطر واحد، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
      التكبير لكتابة الأصناف بس: «الاصناف هي اللي انا عايز اضخم كتابة اصناف عشان تبقى واضحة في الفاتورة» */
+  /* وكل جدول أصناف زيهم («و اى شاشات زيهم»، 2026-12-21): الجملة، عرض الأسعار، الحجز، التبادل، التحويل، التصنيع، تعديل المخزون، اللواصق */
+  /* وارتفاعه مرة ونص (طلبه بالليل نفس اليوم: «الهيد … عاوز يبقا سم و نص عشان شكله كده مش لطيف»): 27 ← 41px، والكتابة زي ما هي */
+  html.ag-d-royal .ag-win .sa-grid thead th { height: 41px; padding-block: 3px; line-height: 21px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th {
-    height: 27px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
+    height: 41px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
   html.ag-d-royal .ag-win .sa.pu .pu-grid thead th { font-size: 13.5px; }   /* 14 عمود: «خصم أساسي» و«إجمالي التكلفة» في سطر واحد */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
     height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }

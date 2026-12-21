@@ -375,8 +375,10 @@
     var bar = w && w.querySelector('.ag-win-bar');
     if (!bar) return;
     w.classList.add('ag-movable');
-    bar.addEventListener('pointerdown', function (e) {
-      if (e.button || e.pointerType === 'touch' || !movable() || e.target.closest('button, input, select, a')) return;
+    // كارت الصنف واخد الشباك كله، فشريط عنوانه هو اللي بيتمسك منه
+    function onBar(e) { var b = e.target.closest('.ag-win-bar, .it-tabbed > .it-cardbar'); return !!b && w.contains(b); }
+    w.addEventListener('pointerdown', function (e) {
+      if (!onBar(e) || e.button || e.pointerType === 'touch' || !movable() || e.target.closest('button, input, select, a')) return;
       e.preventDefault();
       // من المكان المعروض فعلًا (اللي place() رجّعه جوه الشاشة)، مش من المحفوظ الخام: وإلا الشباك يقف ثم يقفز
       var k = posKey(w), x0 = e.clientX, y0 = e.clientY, far = false;
@@ -391,19 +393,21 @@
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
         w.classList.remove('ag-dragging');
-        if (far) { w.agOff = null; savePos(k, at); }
+        if (far) { w.agOff = null; w.agHand = true; savePos(k, at); }
         if (done) done(far);
       }
       window.addEventListener('pointermove', mv);
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
     });
-    bar.addEventListener('dblclick', function (e) {
-      if (e.target.closest('button') || !movable()) return;
+    w.addEventListener('dblclick', function (e) {
+      if (!onBar(e) || e.target.closest('button') || !movable()) return;
       seat(w, bar, 0, 0);
-      w.agOff = null; savePos(posKey(w), null);
+      w.agOff = null; w.agHand = false; savePos(posKey(w), null);
     });
     place(w);
+    // الشباك طول بعد ما اتفتح (كارت صنف فوق القايمة، أو البيانات وصلت): بيطلع لفوق قد ما يلزم عشان آخره يفضل باين. اللي المستخدم حطه بإيده بيفضل مكانه
+    if (window.ResizeObserver) new ResizeObserver(function () { if (w.isConnected && !w.agHand && !w.classList.contains('ag-dragging')) place(w); }).observe(w);
   }
   // الفواتير طولها على قد الشاشة (agza.css): مكان أول الشبابيك تحت الراس، بيتقاس لما شباك يتفتح ولما الشاشة تتغير
   function winTop() { var w = $('windows'); if (w) document.documentElement.style.setProperty('--win-top', Math.round(w.getBoundingClientRect().top + window.scrollY) + 'px'); }
