@@ -3,7 +3,7 @@
    - the side list on the right is drawn from the bottom bar's five sections and each section's small tabs, and a click on it
      presses the ORIGINAL button, so every rule of the phone (a staff member's sections, the badges, the section you are in,
      the small tab each section remembers) stays the phone's own;
-   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), Alt+0 the settings, Ctrl+S the sale (PharmaFly's key, ar/desk-pos.js),
+   - Alt+1…5 open the five sections in the bottom bar's order, Alt+6 the reports (owner), Alt+7 «اسأل السيستم» (owner), Alt+0 the settings, Ctrl+S the sale (PharmaFly's key, ar/desk-pos.js),
      F3 the search (the rest of the old program's keys, F1 F4 the arrows and the line of keys under the screen: ar/desk-keys.js).
    On: «?desk=1» (kept on this computer), off: «?desk=0»; with neither, it turns on by itself on a wide screen with a mouse.
    The look is in ar/desk.css, every rule under html.desk / html.desk-in, so the phone never changes. */
@@ -25,6 +25,7 @@
   // hidden on the phone (a staff member's closed section, «stf-only», [hidden]) = hidden here too; an element's own computed
   // display does not change when its bar is hidden, so this still works while the bottom bar is put away on the desk
   const gone = (o) => !o || getComputedStyle(o).display === 'none';
+  const ASK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const REP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16v-5M12 16V6M17 16v-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   const POS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 7.5h7M8.5 11.5h7M8.5 15.5h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
@@ -63,6 +64,8 @@
         return `<button type="button" class="dk-sec" data-dgroup="${esc(b.dataset.group)}">${svg}<span>${esc(label)}</span><kbd dir="ltr">Alt+${i + 1}</kbd></button>` + subs(b.dataset.group);
       }).join('') +
       `<button type="button" class="dk-sec dk-rep" data-go="reports">${REP_ICON}<span>التقارير</span><kbd dir="ltr">Alt+6</kbd></button>` +
+      // «🔎 اسأل السيستم» (ar/ask.js, owner 2026-12-21): the question box, Alt+7; owner only like the reports
+      `<button type="button" class="dk-sec dk-ask" data-go="ask">${ASK_ICON}<span>اسأل السيستم</span><kbd dir="ltr">Alt+7</kbd></button>` +
       // the settings (the header's own button), Alt+0 like the mockup; the keys of every screen are in the thin line under it (ar/desk-keys.js)
       `<button type="button" class="dk-sec dk-set" data-dset>${$('settingsBtn')?.querySelector('svg')?.outerHTML || ''}<span>الإعدادات</span><kbd dir="ltr">Alt+0</kbd></button>` +
       '</div>';
@@ -112,6 +115,12 @@
       pos.hidden = gone(tabBtn('tempsale'));
       pos.classList.toggle('on', !!$('tempSalePanel') && !$('tempSalePanel').classList.contains('hidden'));
     }
+    // «اسأل السيستم»: lit while its page is open; owner only
+    const ask = side.querySelector('.dk-ask');
+    if (ask) {
+      ask.hidden = root.classList.contains('staff');
+      ask.classList.toggle('on', !$('askPanel')?.classList.contains('hidden'));
+    }
     // the reports page lights no button of the bar (ar/app.js GROUP_OF); owner only, like its button on the phone
     const rep = side.querySelector('.dk-rep');
     if (rep) {
@@ -152,7 +161,7 @@
     if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
       const n = Number(e.code.slice(5));
       const secs = side ? [...side.querySelectorAll('[data-dgroup]')] : [];
-      const btn = n >= 1 && n <= secs.length ? secs[n - 1] : n === 6 ? side?.querySelector('.dk-rep') : n === 0 ? side?.querySelector('.dk-set') : null;
+      const btn = n >= 1 && n <= secs.length ? secs[n - 1] : n === 6 ? side?.querySelector('.dk-rep') : n === 7 ? side?.querySelector('.dk-ask') : n === 0 ? side?.querySelector('.dk-set') : null;
       if (go(btn)) e.preventDefault();
       return;
     }
@@ -274,6 +283,7 @@
     mo.observe(root, { attributes: true, attributeFilter: ['class'] });
     if ($('app')) mo.observe($('app'), { attributes: true, attributeFilter: ['class'] });
     if ($('reportsPanel')) mo.observe($('reportsPanel'), { attributes: true, attributeFilter: ['class'] });
+    if ($('askPanel')) mo.observe($('askPanel'), { attributes: true, attributeFilter: ['class'] });
     if (mq) (mq.addEventListener ? mq.addEventListener('change', later) : mq.addListener(later));
     window.addEventListener('resize', later);
     document.addEventListener('keydown', onKey);

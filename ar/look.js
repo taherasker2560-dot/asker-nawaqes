@@ -13,7 +13,7 @@
     docsPanel: 'الفواتير', suppliersPanel: 'قوايم المخازن', stockPanel: 'المخزون', countPanel: 'جرد المخزون', expiryPanel: 'الصلاحيات',
     customersPanel: 'العملاء', vendorsPanel: 'الموردين', storeOrdersPanel: 'طلبات الموقع', salesPanel: 'حركة البيع',
     tempSalePanel: 'البيع المؤقت', cashPanel: 'الخزن', payPanel: 'المدفوعات', waitPanel: 'الانتظار', carePanel: '',
-    reportsPanel: '', dayPanel: 'اليوم', closePanel: 'تقفيل اليوم', profitPanel: 'الربح والهامش', stockValPanel: 'قيمة المخزون', dayItemsPanel: 'الأصناف يوم بيوم', claimsPanel: 'مطالبات الشركات', beforePanel: 'قبل السيستم', usagePanel: 'استهلاك كلود',
+    askPanel: 'اسأل السيستم', reportsPanel: '', dayPanel: 'اليوم', closePanel: 'تقفيل اليوم', profitPanel: 'الربح والهامش', stockValPanel: 'قيمة المخزون', dayItemsPanel: 'الأصناف يوم بيوم', claimsPanel: 'مطالبات الشركات', beforePanel: 'قبل السيستم', usagePanel: 'استهلاك كلود',
     photoWantPanel: 'صور مطلوبة', // last: for the owner it sits above «الفواتير», which names the screen
   };
 

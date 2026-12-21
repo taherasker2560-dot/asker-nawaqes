@@ -24,11 +24,12 @@
     <link rel="stylesheet" href="ar/airy.css?v=bars-20261121f" />
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261201a" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
+<link rel="stylesheet" href="ar/ask.css?v=ask-20261221a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=pfy-20261207a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=usage-20261219a"></script>
+    <script src="ar/i18n-en.js?v=ask-20261221a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -256,6 +257,8 @@
             </div>
             <a id="heroStore" class="hero-link" href="store.html?from=bot">🛒 الموقع</a>
           </div>
+          <!-- «🔎 اسأل السيستم» (owner 2026-12-21, ar/ask.js): a question box in his own words; owner only (a staff member has his own home) -->
+          <button type="button" class="ak-entry" data-go="ask"><span class="ak-entry-ic" aria-hidden="true">🔎</span><span><b>اسأل السيستم</b><small>اكتب سؤالك زي ما بتكلمني</small></span></button>
           <div class="kpis">
             <button type="button" class="kpi" data-go="short"><strong id="kShort">—</strong><span>صنف ناقص</span></button>
             <button type="button" class="kpi" data-go="drafts"><strong id="kOrdered">—</strong><span>اتطلب النهارده</span></button>
@@ -829,6 +832,18 @@
           <div class="sa-head"><h2>🧮 استهلاك كلود</h2><button id="ugRefresh" type="button" class="secondary small">تحديث</button></div>
           <div id="ugMain"></div>
         </section>
+        <!-- «🔎 اسأل السيستم» (owner 2026-12-21, ar/ask.js): a question box in his own words, the answer written from the pharmacy's tables; read only; owner only -->
+        <section id="askPanel" class="card hidden">
+          <div class="sa-head"><h2>🔎 اسأل السيستم</h2><span><button id="akClear" type="button" class="secondary small ak-clear" hidden>محادثة جديدة</button> <button type="button" class="secondary small" data-ak="back">‹ رجوع</button></span></div>
+          <div id="akChat" class="ak-chat" aria-live="polite"></div>
+          <div id="akChips" class="ak-chips"></div>
+          <form id="akForm" class="ak-form" autocomplete="off">
+            <input id="akInput" type="text" maxlength="400" placeholder="اكتب سؤالك زي ما بتكلمني…" aria-label="سؤالك" enterkeyhint="send" />
+            <span id="akMic"></span>
+            <button id="akSend" type="submit" class="ak-send">ابعت</button>
+          </form>
+          <p class="ak-note">الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. السؤال بس: مبسجّلش ولا ببعت حاجة.</p>
+        </section>
         <!-- «الخزن» (owner 2026-11-15, ar/cash.js): PharmaFly's cash boxes, today's in and out, each box's statement; owner only -->
         <section id="cashPanel" class="card hidden">
           <div class="sa-head"><h2>الخزن</h2><button id="csRefresh" type="button" class="secondary small">تحديث</button></div>
@@ -1129,7 +1144,7 @@
     <script src="ar/data-age.js?v=times-20261113a"></script>
     <script src="ar/fuzzy.js?v=voicesale-20261122a"></script>
     <script src="ar/cache.js?v=wait-20261121a"></script>
-    <script src="ar/app.js?v=usage-20261219a"></script>
+    <script src="ar/app.js?v=ask-20261221a"></script>
     <script src="ar/staff.js?v=pf-20261205b"></script>
     <script src="ar/suppliers.js?v=byid-20261215a"></script>
     <script src="ar/docs.js?v=docs-20261108a"></script>
@@ -1149,6 +1164,7 @@
     <script src="ar/claims.js?v=stmt-20261202a"></script>
     <script src="ar/before.js?v=before-20261203b"></script>
     <script src="ar/usage.js?v=usage-20261219a"></script>
+    <script src="ar/ask.js?v=ask-20261221a"></script>
     <script src="ar/reports.js?v=usage-20261219a"></script>
     <script src="ar/po-statement.js?v=lists2-20261121a"></script>
     <script src="ar/store-orders.js?v=call-20261122a"></script>
@@ -1161,8 +1177,8 @@
     <script src="ar/stock.js?v=qtymix-20261205a"></script>
     <script src="ar/home.js?v=subsrev-20261215a"></script>
     <script src="ar/subs-review.js?v=subsrev-20261215a"></script>
-    <script src="ar/look.js?v=usage-20261219a"></script>
-    <script src="ar/shortcuts.js?v=usage-20261219a"></script>
+    <script src="ar/look.js?v=ask-20261221a"></script>
+    <script src="ar/shortcuts.js?v=ask-20261221a"></script>
     <script src="ar/barhide.js?v=typing-20261121a" defer></script>
     <!-- alerts (expiry, sales mix-ups, customers' limits) and the notifications with a sound per section (2026-11-12) -->
     <script src="ar/alerts.js?v=workalerts-20261201a"></script>
@@ -1195,7 +1211,7 @@
     <script src="ar/adam.js?v=adam-20261115a"></script>
     <script src="ar/motion.js?v=cust-20261116a"></script>
     <!-- «أجزا على الكمبيوتر»: the side list, Alt+1…6, F2, F3 (last, so every bar it mirrors is already drawn) -->
-    <script src="ar/desk.js?v=pf-20261205b"></script>
+    <script src="ar/desk.js?v=ask-20261221a"></script>
     <!-- «الكاشير» keys (owner 2026-12-05): before desk-keys.js, so its keys win on the sale screen -->
     <script src="ar/desk-pos.js?v=pfy-20261207a"></script>
     <script src="ar/desk-keys.js?v=pf-20261205b"></script>

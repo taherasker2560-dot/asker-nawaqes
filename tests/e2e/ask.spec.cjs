@@ -1,0 +1,116 @@
+// «🔎 اسأل السيستم» (owner 2026-12-21, «ا» on the mockup): the home's button opens a question box; his sentence goes to the function asker-adam (the fake answers here: no
+// Gemini and no server are ever called), the answer shows with its table, its source and the time of the data, and a button to the page it came from; a question for the laptop
+// waits and comes back into the same conversation; an error shows its own words; the computer's face has it in the side list (Alt+7); English; a staff member does not reach it.
+const {run,assert}=require('./harness.cjs');
+const flat=(x)=>{const w=document.createTreeWalker(x,NodeFilter.SHOW_TEXT),a=[];let n;while((n=w.nextNode()))a.push(n.nodeValue);return a.join(' ').replace(/\s+/g,' ').trim()};
+const txt=(page,sel)=>page.$eval(sel,(x,f)=>new Function('x','return ('+f+')(x)')(x),flat.toString());
+const shot=async(page,name)=>{if(process.env.SHOT_DIR)await page.screenshot({path:process.env.SHOT_DIR+'/'+name+'.png',fullPage:true})};
+const fits=(page)=>page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth);
+// the fake function: records every call, answers by what he wrote (made-up data)
+const fakeFn=(page)=>page.evaluate(()=>{
+ window.__ask=[];
+ window.__fakeInvokes={'asker-adam':async(body)=>{
+  window.__ask.push(JSON.parse(JSON.stringify(body)));
+  if(body.action==='poll')return {data:{ok:true,status:'done',text:'الربح قل لإن الخصومات زادت.',laptop_ok:true},error:null};
+  if(/^ليه\s/.test(body.text))return {data:{ok:true,text:'السؤال ده محتاج تفكير أكتر، بعتّه للاب وهيرد هنا.',handoff:true,id:5,laptop_ok:true,tool:'analysis'},error:null};
+  if(/ممنوع/.test(body.text))return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({message:'ده لصاحب الصيدلية بس.'})}}};
+  if(/فلوس/.test(body.text))return {data:{ok:true,text:'عليهم فلوس 3 عميل، إجمالي 1 750 جنيه. الأكبر: عميل أ، عميل ب.',source:'من حسابات العملاء',asof:'2025-01-05 09:40:00',open_tab:'customers',table:{head:['العميل','عليه'],rows:[['عميل أ','1 000'],['عميل ب','500']]},tool:'top_balances'},error:null};
+  return {data:{ok:true,text:'أكتر 3 أصناف مبيعًا آخر 30 يوم: صنف نموذجي أ، صنف نموذجي ب.',source:'من سطور فواتير البيع',asof:'2025-01-05 09:40:00',ctx:{item:{id:1,name:'صنف نموذجي أ'}},table:{head:['الصنف','العلب','القيمة'],rows:[['صنف نموذجي أ','180','9 000'],['صنف نموذجي ب','150','7 500'],['صنف نموذجي ج','120','6 000']]},tool:'top_sellers'},error:null};
+ }};
+});
+const asked=(page)=>page.evaluate(()=>window.__ask);
+
+run('Ask the system: the home button opens the box; a question gets its table, its source and the time of the data; the thread goes with the next question; the phone',async({page})=>{
+ await fakeFn(page);
+ await page.click('[data-group="home"]');await page.waitForSelector('.ak-entry');
+ assert.equal(await txt(page,'.ak-entry'),'🔎 اسأل السيستم اكتب سؤالك زي ما بتكلمني');
+ await page.click('.ak-entry');await page.waitForSelector('#askPanel:not(.hidden)');
+ await page.waitForFunction(()=>document.querySelector('.brand p').textContent.trim()==='الرئيسية · اسأل السيستم');
+ assert.deepEqual(await page.$$eval('#akChips .ak-chip',(b)=>b.map((x)=>x.textContent)),['أكتر الأصناف مبيعًا الشهر ده','العملاء اللي عليهم فلوس','صلاحيات قربت','مبيعات النهارده']);
+ assert.match(await txt(page,'#akChat'),/اسألني عن أي حاجة في الصيدلية/);
+ assert.ok(await page.isVisible('#akMic .vo-mic'),'the 🎤 is there for dictating');
+ assert.ok(await page.isHidden('#akClear'),'no «new conversation» before a question');
+ // the first question
+ await page.fill('#akInput','أكتر الأصناف مبيعا الشهر ده');
+ await page.click('#akSend');
+ await page.waitForSelector('#akChat .ak-tbl');
+ assert.equal(await txt(page,'#akChat .ak-me'),'أكتر الأصناف مبيعا الشهر ده');
+ assert.match(await txt(page,'#akChat .ak-sys:last-child .ak-text'),/أكتر 3 أصناف مبيعًا آخر 30 يوم/);
+ assert.deepEqual(await page.$$eval('#akChat .ak-tbl tbody tr',(r)=>r.map((x)=>[...x.cells].map((c)=>c.textContent.trim()))),[['صنف نموذجي أ','180','9 000'],['صنف نموذجي ب','150','7 500'],['صنف نموذجي ج','120','6 000']]);
+ assert.equal(await txt(page,'#akChat .ak-src'),'من سطور فواتير البيع · اتحدثت 5/1 09:40','where the answer comes from, and how old the data is');
+ assert.equal(await page.inputValue('#akInput'),'','the box is emptied once the question is sent');
+ assert.ok(await page.isVisible('#akClear'));
+ assert.deepEqual((await asked(page))[0],{text:'أكتر الأصناف مبيعا الشهر ده',history:[],ctx:null});
+ // the second question carries the thread and what the first answer asked to remember
+ await page.click('#akChips [data-ak-q="العملاء اللي عليهم فلوس"]');
+ await page.waitForFunction(()=>document.querySelectorAll('#akChat .ak-tbl').length===2);
+ const second=(await asked(page))[1];
+ assert.equal(second.text,'العملاء اللي عليهم فلوس');
+ assert.deepEqual(second.history.map((h)=>h.who),['me','adam']);
+ assert.match(second.history[1].text,/أكتر 3 أصناف/);
+ assert.deepEqual(second.ctx,{item:{id:1,name:'صنف نموذجي أ'}});
+ // the answer's button opens the page it came from
+ await page.click('#akChat [data-ak-tab="customers"]');
+ await page.waitForSelector('#customersPanel:not(.hidden)');
+ assert.ok(await page.isHidden('#askPanel'));
+ assert.ok(await fits(page),'fits the phone');
+ // coming back: the conversation is still there; «new conversation» clears it
+ await page.evaluate(()=>window.AskerApp.showTab('ask'));await page.waitForSelector('#askPanel:not(.hidden) #akChat .ak-tbl');
+ assert.equal(await page.$$eval('#akChat .ak-me',(x)=>x.length),2);
+ await shot(page,'ask-phone');
+ await page.click('#akClear');
+ assert.equal(await page.$$eval('#akChat .ak-me',(x)=>x.length),0);
+ assert.match(await txt(page,'#akChat'),/اسألني عن أي حاجة/);
+ // «‹ رجوع» goes home
+ await page.click('#askPanel [data-ak="back"]');await page.waitForSelector('#homePanel:not(.hidden)');
+});
+
+run('Ask the system: a question for the laptop waits and the answer comes back in the same conversation; an error says why; nothing is sent empty',async({page})=>{
+ await fakeFn(page);
+ await page.evaluate(()=>window.AskerApp.showTab('ask'));await page.waitForSelector('#askPanel:not(.hidden)');
+ await page.click('#akSend');
+ assert.deepEqual(await asked(page),[],'an empty box sends nothing');
+ await page.fill('#akInput','ليه الربح قل الشهر ده');await page.press('#akInput','Enter');
+ await page.waitForFunction(()=>/محتاج اللاب صاحي/.test(document.getElementById('akChat').textContent));
+ assert.ok(await page.isDisabled('#akSend'),'one question at a time');
+ await page.waitForFunction(()=>/الربح قل لإن الخصومات زادت\./.test(document.getElementById('akChat').textContent),null,{timeout:15000});
+ assert.deepEqual((await asked(page)).map((c)=>c.action||c.text),['ليه الربح قل الشهر ده','poll']);
+ assert.equal((await asked(page))[1].id,5);
+ assert.ok(await page.isEnabled('#akSend'),'free again');
+ await shot(page,'ask-phone-laptop');
+ // the function refuses: its own words are shown, in the conversation
+ await page.fill('#akInput','ممنوع');await page.click('#akSend');
+ await page.waitForSelector('#akChat .ak-bad');
+ assert.equal(await txt(page,'#akChat .ak-bad'),'السؤال ما وصلش: ده لصاحب الصيدلية بس.');
+ assert.ok(await page.isEnabled('#akSend'));
+});
+
+run('Ask the system: the computer\'s face has it in the side list (Alt+7); the computer\'s width; a staff member does not reach it',async({page,base})=>{
+ await fakeFn(page);
+ await page.setViewportSize({width:1366,height:768});
+ await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await page.waitForFunction(()=>window.__tables&&/\d/.test(document.getElementById('shStats')?.textContent||''));
+ await page.waitForSelector('html.desk-in #deskSide .dk-ask');
+ await fakeFn(page);
+ assert.equal(await txt(page,'#deskSide .dk-ask'),'اسأل السيستم Alt+7');
+ await page.click('#deskSide .dk-ask');await page.waitForSelector('#askPanel:not(.hidden)');
+ assert.ok(await page.$eval('#deskSide .dk-ask',(x)=>x.classList.contains('on')),'lit while the box is open');
+ await page.fill('#akInput','العملاء اللي عليهم فلوس');await page.press('#akInput','Enter');
+ await page.waitForSelector('#akChat .ak-tbl');
+ assert.ok(await fits(page),'fits the computer');
+ await shot(page,'ask-desk');
+ await page.evaluate(()=>window.AskerApp.showTab('home'));await page.waitForSelector('#homePanel:not(.hidden)');
+ await page.keyboard.press('Alt+Digit7');await page.waitForSelector('#askPanel:not(.hidden)');
+ // a staff member's tab is turned into «home», and the side item is gone
+ await page.evaluate(()=>{window.AskerStaff.isStaff=()=>true;window.AskerStaff.fixTab=(t)=>window.AskerStaffLib.fixTab(t,[]);window.AskerApp.showTab('ask')});
+ assert.equal(await page.$eval('#askPanel',(x)=>x.classList.contains('hidden')),true);
+});
+
+run('Ask the system: English shows no Arabic of the page\'s own',async({page})=>{
+ await page.evaluate(()=>localStorage.setItem('asker-lang','en'));
+ await page.reload();await page.waitForFunction(()=>window.__tables);
+ await page.evaluate(()=>window.AskerApp.showTab('ask'));await page.waitForSelector('#askPanel:not(.hidden)');
+ const stripped=()=>{const c=document.getElementById('askPanel').cloneNode(true);c.querySelectorAll('.notr').forEach((n)=>n.remove());return c.textContent+' '+[...c.querySelectorAll('[placeholder],[aria-label]')].map((e)=>(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('aria-label')||'')).join(' ')};
+ await page.waitForFunction(`!/[\\u0600-\\u06FF]/.test((${stripped.toString()})())`);
+ assert.match(await txt(page,'#askPanel'),/Ask the system.*Ask me anything about the pharmacy/);
+ assert.match(await page.getAttribute('#akInput','placeholder'),/Write your question the way you talk/);
+});
