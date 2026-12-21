@@ -21,8 +21,8 @@ type Turn = { who?: unknown; text?: unknown };
 
 // the fast «lite» text model this key has (2026-11-17: there is no 3.8 lite text model; the env GEMINI_TEXT_MODEL can change it)
 export const TEXT_MODEL = 'gemini-3.5-flash-lite';
-// the typed question box understands looser, longer sentences than Adam's short spoken ones: the bigger flash model (owner 2026-12-21: «الاداء ضعيف جدا»); env GEMINI_WEB_MODEL changes it, and an unknown name falls back to TEXT_MODEL
-export const WEB_MODEL = 'gemini-flash-latest';
+// the typed question box: measured on the live page 12-21 over 40 sentences each, the lite model chose the right tool every time with the understanding step at about 0.6 s (max 1.5 s); the bigger «gemini-flash-latest» also chose right but took about 2 s (max 12 s, and a 12 s one timed out and went to the laptop). The request may name another Gemini model to compare; env GEMINI_WEB_MODEL changes the default without code.
+export const WEB_MODEL = 'gemini-3.5-flash-lite';
 // the warehouses' codes in ar_item_buys, said by their names (only the sure ones; any other code is said as it is)
 export const SUPPLIERS: Record<string, string> = {
   ELFATH: 'الفتح', FATH: 'الفتح', IBNSINA: 'ابن سينا', SINA: 'سينا', NEWCITY: 'نيو سيتي', AMG: 'إيه إم جي', REDA: 'رضا',
@@ -182,11 +182,11 @@ const money = (x: number) => Math.round(x).toLocaleString('en-US').replace(/,/g,
 
 // ---------- the bot's data (service role, read only) ----------
 type Ctx = { base: string; key: string; fetch: typeof fetch };
-async function rest(c: Ctx, path: string, count = false): Promise<{ rows: Json[]; total: number }> {
+async function rest(c: Ctx, path: string, count = false): Promise<{ rows: Json[]; total: number; err?: boolean }> {
   const r = await c.fetch(c.base + '/rest/v1/' + path, {
     headers: { ...serviceHeaders(c.key), ...(count ? { Prefer: 'count=exact' } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null);
-  if (!r || !r.ok) return { rows: [], total: 0 };
+  if (!r || !r.ok) return { rows: [], total: 0, err: true };   // a failed read (timeout...) is not an empty table: callers that count say so
   const rows = await r.json().catch(() => []) as Json[];
   const cr = r.headers.get('content-range') || '';
   const total = count ? Number(/\/(\d+)$/.exec(cr)?.[1] || rows.length) : rows.length;
@@ -290,6 +290,11 @@ export function nameScore(heard: string[], toks: string[]): number {
 async function pages(c: Ctx, path: string, n: number): Promise<Json[]> {
   const all = await Promise.all(Array.from({ length: n }, (_, i) => rest(c, path + '&offset=' + i * 1000 + '&limit=1000')));
   return all.flatMap((r) => r.rows);
+}
+/** The pages from page [from] on (page 0 came with the count). null when ANY page failed: a missing page would silently make every total smaller (live 12-21: the same question gave a smaller number the first time). */
+async function pagesFrom(c: Ctx, path: string, from: number, n: number): Promise<Json[] | null> {
+  const all = await Promise.all(Array.from({ length: Math.max(0, n - from) }, (_, i) => rest(c, path + '&offset=' + (from + i) * 1000 + '&limit=1000')));
+  return all.some((r) => r.err) ? null : all.flatMap((r) => r.rows);
 }
 async function catalog(c: Ctx, now: number): Promise<Cat[]> {
   if (catCache.items.length && now - catCache.at < CAT_TTL_MS) return catCache.items;
@@ -770,12 +775,17 @@ async function salesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
 
 type Sums = Map<number, { packs: number; value: number }>;
 /** What every item sold in the days of r (the sale lines of ar_sales, up to 12000 invoices); a screen answer instead when there is nothing or too much. */
-async function saleSums(c: Ctx, r: { from: string; to: string; label: string }): Promise<{ sum: Sums; n: number } | Web> {
-  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00&order=id';
-  const head = await rest(c, q + '&limit=1', true);
+async function saleSums(c: Ctx, r: { from: string; to: string; label: string }, itemId?: number): Promise<{ sum: Sums; n: number } | Web> {
+  // ordered by the day (it has an index), never by id alone: «order=id» made the database walk every old sale first and the read timed out
+  const q = 'ar_sales?select=lines&kind=eq.sale&at=gte.' + r.from + 'T00:00:00&at=lt.' + addDays(r.to, 1) + 'T00:00:00' + (itemId ? '&items=cs.{' + itemId + '}' : '') + '&order=at,id';   // one item: only the invoices that hold it (22 rows instead of 4000 lines)
+  const CANT = { text: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية.', source: 'من سطور فواتير البيع' };
+  const head = await rest(c, q + '&offset=0&limit=1000', true);
+  if (head.err) return CANT;
   if (!head.total) return { text: 'مفيش مبيعات ' + r.label + '.', source: 'من سطور فواتير البيع' };
   if (head.total > 12000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  const more = await pagesFrom(c, q, 1, Math.ceil(head.total / 1000));
+  if (!more) return CANT;
+  const rows = head.rows.concat(more);
   // a line: p packs + u units of a pack of k units, s the price of a pack, d the discount (the same arithmetic as ar_sales_summary)
   const sum: Sums = new Map();
   for (const row of rows) {
@@ -889,11 +899,14 @@ async function purchasesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
       source: SRC, open_tab: 'vendors',
     };
   }
-  const q = 'ar_vendor_moves?select=vendor_id,kind,amount&kind=in.(purchase,return)' + vq + when + '&order=id';
-  const head = await rest(c, q + '&limit=1', true);
+  const q = 'ar_vendor_moves?select=vendor_id,kind,amount&kind=in.(purchase,return)' + vq + when + '&order=at.desc,id.desc';   // never order=id alone: the database walked every old move first and timed out
+  const head = await rest(c, q + '&offset=0&limit=1000', true);
+  if (head.err) return { text: 'مقدرتش أقرا المشتريات دلوقتي. جرّب تاني بعد شوية.', source: SRC };
   if (!head.total) return { text: 'مفيش مشتريات' + vlabel + ' ' + label + '.', source: SRC };
   if (head.total > 6000) return { text: 'الفترة دي كبيرة. قصّرها.' };
-  const rows = await pages(c, q, Math.ceil(head.total / 1000));
+  const more = await pagesFrom(c, q, 1, Math.ceil(head.total / 1000));
+  if (!more) return { text: 'مقدرتش أقرا المشتريات دلوقتي. جرّب تاني بعد شوية.', source: SRC };
+  const rows = head.rows.concat(more);
   const per = new Map<number, { n: number; v: number }>();
   let n = 0, total = 0, rn = 0, ret = 0;
   for (const x of rows) {
@@ -931,10 +944,10 @@ async function itemSalesWeb(c: Ctx, a: Json, now: number): Promise<Web> {
   const months = Math.round(Number(a.months) || 0);
   const r = months ? null : rangeOf(a, now);
   if (!months && r && daysIn(r) <= 31) {
-    const got = await saleSums(c, r);
-    if (!('sum' in got)) return { text: nm + ': ما اتباعش ' + r.label + '.', source: got.source };
+    const got = await saleSums(c, r, top.it.id);
+    if (!('sum' in got)) return { text: /^مفيش مبيعات/.test(got.text) ? nm + ': ما اتباعش ' + r.label + '.' : got.text, source: got.source };
     const e = got.sum.get(top.it.id);
-    const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة، من غير المرتجع)';
+    const src = 'من سطور فواتير البيع (' + got.n + ' فاتورة فيها الصنف، من غير المرتجع)';
     if (!e || e.packs <= 0) return { text: nm + ': ما اتباعش ' + r.label + '.', source: src };
     return { text: nm + ': اتباع ' + num(e.packs) + ' علبة بـ ' + money(e.value) + ' جنيه ' + r.label + '.', source: src };
   }
@@ -997,7 +1010,7 @@ const WEB_SYSTEM = (now: number): string => [
   'You are «اسأل السيستم», the question box of an Egyptian pharmacy owner inside his pharmacy system («السيستم»). He TYPES (or dictates) the way he talks, in Egyptian Arabic, often in fragments.',
   'Answer in short clear Egyptian Arabic, one to three sentences. Never invent a number: numbers come only from the tools. Today is ' + cairoDay(now) + ' (Cairo).',
   'You answer ONLY from the tools: never from your own knowledge and never "from memory". For any question about his pharmacy call the tool that fits, ONE tool per thing he asks (if one sentence asks two things, call two tools in the same turn, at most three). His wording is loose, short, dictated, with typos and without the exact words below: understand what he MEANS and pick the nearest tool. «هو / ده / اللي قلتلك عليه» mean the item or person talked about last (see the context).',
-  'NEVER tell him to ask differently, to use other words, or that a tool or data is not available: if no tool fits, call `analysis` and the laptop will work it out. Meanings: «اشتريت / اشترينا / مشتريات / فواتير الشراء / جاتلنا بضاعة / دخل ايه» = `purchases` (NOT sales); «بعنا / مبيعات / بنبيع / ايراد» = `sales`; «اتباع كام من X / X بيتباع كام / مبيعات الصنف» = `item_sales`; «كام صنف عندنا / حجم المخزون» = `stock_summary`; «الدرج / الخزنة / المحفظة / فلوس الخزن / فاضل كام فلوس» = `cash_boxes`; «اخبار الشغل / ايه الجديد» = sales and purchases together (two tools).',
+  'NEVER tell him to ask differently, to use other words, or that a tool or data is not available: if no tool fits, call `analysis` and the laptop will work it out. Meanings: «اشتريت / اشترينا / مشتريات / فواتير الشراء / جاتلنا بضاعة / دخل ايه / مين المورد اللي بنشتري منه اكتر / اكتر مورد / بنشتري من مين» = `purchases` (NOT sales; it lists the biggest suppliers, so never send these to `analysis`); «بعنا / مبيعات / بنبيع / ايراد» = `sales`; «اتباع كام من X / X بيتباع كام / مبيعات الصنف» = `item_sales`; «كام صنف عندنا / حجم المخزون» = `stock_summary`; «الدرج / الخزنة / المحفظة / فلوس الخزن / فاضل كام فلوس» = `cash_boxes`; «اخبار الشغل / ايه الجديد» = sales and purchases together (two tools).',
   'He is the owner and this screen is his alone: purchase costs, discounts, suppliers and balances may be shown when he asks. For a product: want=price for «بكام»، stock for «عندنا كام»، last_buy for «اشتريناه منين / بكام الشراء»، expiry for «صلاحيته»، all for «قولي عنه كل حاجة».',
   'Periods: «النهارده، امبارح، الأسبوع، الشهر ده / آخر 30 يوم»؛ for any other period («الشهر اللي فات»، «من 1/12 لـ 15/12»، «يوم 5») pass from and to as YYYY-MM-DD (both days included).',
   'Call `analysis` for a question that needs thinking over the data that no other tool answers: profit and margin, WHY something changed, comparisons between periods, trends, anything with «ليه / إزاي / قارن / حلل / الربح». Call `by_voice` for anything that records, changes or sends: a sale, a payment, a transfer, an order, a stock count, a WhatsApp message, a call, cancelling something: this box only reads.',
@@ -1017,7 +1030,7 @@ const WEB_TOOLS = [{
     { name: 'stock_summary', description: 'How many different items the pharmacy has in stock right now.' },
     { name: 'cash_boxes', description: 'The cash boxes (the drawer, the main safe, the wallet, the reserves) and what is in each. A name narrows it to one box.', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'The box name as he said it, only when he names one' } } } },
     byName('open_page'),
-    { name: 'analysis', description: 'ANY question that needs analysis of the data (profit, margins, reasons, comparisons, trends, dead stock, who is best) or that no other tool answers, however it is worded. Read only. Never refuse: call this.' },
+    { name: 'analysis', description: 'ONLY a question that needs thinking over the data (profit, margins, WHY something changed, comparisons between periods, trends, dead stock, advice) or that no other tool above can answer, however it is worded. Never when a tool above can give the number or the list. Read only. Never refuse: call this.' },
     { name: 'by_voice', description: 'He asks to record, change or send something (sale, payment, transfer, order, count, message, call, cancel).' },
   ].filter(Boolean),
 }];
@@ -1050,7 +1063,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
 
@@ -1068,15 +1081,18 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   if (!text) return webReply(400, { error: 'text' }, h);
   if (text.length > MAX_TEXT) return webReply(413, { error: 'long', max: MAX_TEXT }, h);
-  const model = (env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
+  // his own sign-in only gets here: he may name a model in the request to compare speed and understanding (a name that is not a Gemini name is ignored)
+  const asked = typeof body.model === 'string' && MODEL_RE.test(body.model.trim()) ? body.model.trim() : '';
+  const model = (asked || env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
   if (!MODEL_RE.test(model)) return webReply(500, { error: 'model' }, h);
   let usedModel = model;   // shown in the answer, so the model that really answered can be checked
+  let gms = 0;   // how long understanding the sentence took (the rest of ms is reading the tables)
   const history = (Array.isArray(body.history) ? body.history as Turn[] : []).slice(-8)
     .map((x) => ({ who: x?.who === 'adam' ? 'adam' : 'me', text: String(x?.text || '').slice(0, MAX_TEXT) })).filter((x) => x.text);
   const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? body.ctx as Json : null;
   const done = async (w: Web, tool: string, fresh = true) => {
     const asof = fresh ? await dataAsOf(c) : null;
-    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, model: usedModel }, h);
+    return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, gms, model: usedModel }, h);
   };
   // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
   const toLaptop = async () => {
@@ -1102,9 +1118,11 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const page = pageOf(text);
   if (page) return done({ text: 'فتحتلك ' + PAGES[page] + '.', open_tab: page }, 'open_page', false);
 
+  const tg = Date.now();
   let u = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
   // a model name the API does not know (the «latest» alias moved): the plain one that always worked
   if (!u.pick && /gemini (404|400)/.test(u.why) && model !== TEXT_MODEL) { usedModel = TEXT_MODEL; u = await understand(env, fetchImpl, TEXT_MODEL, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS); }
+  gms = Date.now() - tg;
   const { pick } = u;
   if (!pick) return toLaptop();   // Gemini not there: the laptop reads it
   if ('text' in pick) {
@@ -1135,7 +1153,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
 }
 
 /** Only a greeting, thanks or «what can you do» is answered by the model's own words (normalized text). */
-const SMALL_TALK = /^(يا )?(اهلا|هلا|مرحبا|صباح|مساء|السلام|سلام|ازيك|عامل ايه|عامله ايه|شكرا|تسلم|كتر خيرك|متشكر|تمام|حاضر|ماشي|انت مين|مين انت|بتعمل ايه|بتعرف|تقدر|ايه الاوامر|اسالك ايه|اسال ايه|ساعدني)/;
+const SMALL_TALK = /^(يا )?(اهلا|هلا|مرحبا|صباح|مساء|السلام|سلام|ازيك|عامل ايه|عامله ايه|شكرا|تسلم|كتر خيرك|متشكر|تمام|حاضر|ماشي|ساعدني)|(انت مين|مين انت|بتعمل ايه|بتعرف|بتقدر|تقدر تعمل|تعمل ايه|ايه الاوامر|اسالك ايه|اسال ايه)/;
 
 /** One tool of the question box → its screen answer; null for a tool this box does not have (the laptop reads the question then). */
 async function runWebTool(c: Ctx, tool: string, a: Json, text: string, ctx: Json | null, now: number): Promise<Web | null> {
