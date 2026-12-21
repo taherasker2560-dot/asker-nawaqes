@@ -6,16 +6,22 @@
 const {run,text,assert}=require('./harness.cjs');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
-run('Warehouse link: the rep writes his saved number once (no name), sends a photo and a PDF, «✓ وصلت», and they go to «الوارد»',async({page,base})=>{
+run('Warehouse link: the rep writes his saved number (no name) and waits for the owner\'s word; confirmed, his photos and PDF get «✓ وصلت» and go to «الوارد»',async({page,base})=>{
  const t={ar_suppliers:[{name:'مخزن تجربة جروب',phone:'201001110001'},{name:'مخزن تجربة (حسن)',phone:'201001110001'}],ar_supplier_phones:[],ar_chats:[],ar_chat_messages:[],ar_chat_push:[],ar_inbox:[]};
  await page.evaluate((t)=>localStorage.setItem('__fakeTables',JSON.stringify(t)),t);
  await page.goto(base+'store.html#chat');await page.reload();
  await page.waitForSelector('[data-view="chat"]:not([hidden]) #chatForm');
  assert.match(await text(page,'.ch-sup-hint'),/مندوب مخزن؟ لازم تكتب رقمك اللي الصيدلية مسجلاه عندها/);
  await page.fill('#chatPhone','0100 111 0001');await page.click('.ch-start');
- // his warehouse's page at once (two names with one number: the one naming a person)
  await page.waitForSelector('.ch-big');
  assert.equal(await page.$('#chatName'),null,'no name asked');
+ // the number alone proves nothing (review 2026-12-21, the owner's «أيوه، خلي الشات يطلب تأكيد الأول»): the page does not say whose number it is,
+ // until the owner confirms it (here straight in the table; the buttons are tested below)
+ assert.equal(await text(page,'#chatWho'),'المشتريات · مستني تأكيد الصيدلية');
+ assert.match(await text(page,'#chatList .ch-ok'),/ابعت قايمتك عادي دلوقتي\. هتوصل المشتريات أول ما الصيدلية تأكد إنه إنت/);
+ assert.doesNotMatch(await text(page,'[data-view="chat"]'),/مخزن تجربة/);
+ await page.evaluate(()=>{const c=window.__tables.ar_chats[0];Object.assign(c,{supplier:c.supplier_claim,name:c.supplier_claim,supplier_claim:null});document.dispatchEvent(new Event('visibilitychange'))});
+ await page.waitForFunction(()=>/مخزن تجربة/.test(document.getElementById('chatWho').textContent));
  assert.equal(await text(page,'#chatWho'),'المشتريات · مخزن تجربة (حسن)');
  assert.match(await text(page,'#chatList .ch-ok'),/إنت متسجل كمخزن: اللي تبعته بيروح المشتريات على طول/);
  assert.equal(await page.evaluate(()=>localStorage.getItem('asker_store_me')),null,'a rep is not kept as a customer');
@@ -119,4 +125,50 @@ run('«🏬 ده مندوب مخزن؟»: a new rep who wrote as a customer is s
  await page.fill('#chatReply','وصلت يا أستاذ محمود، شكرًا');await page.click('[data-chat-send]');
  await page.waitForFunction(()=>/اتبعت/.test(document.getElementById('chatPanel').textContent));
  const last=(await table('ar_chat_messages')).pop();assert.deepEqual([last.chat_id,last.sender,last.body],['c9','pharmacy','وصلت يا أستاذ محمود، شكرًا']);
+},{home:true});
+
+run('A typed warehouse number: what is sent while it waits is kept, a file too, and is not in «الوارد»; confirmed, it all goes there',async({page,base})=>{
+ const t={ar_suppliers:[{name:'مخزن تجربة جروب',phone:'201001110001'},{name:'مخزن تجربة (حسن)',phone:'201001110001'}],ar_supplier_phones:[],ar_chats:[],ar_chat_messages:[],ar_chat_push:[],ar_inbox:[]};
+ await page.evaluate((t)=>localStorage.setItem('__fakeTables',JSON.stringify(t)),t);
+ await page.goto(base+'store.html#chat');await page.reload();
+ await page.waitForSelector('#chatForm');await page.fill('#chatPhone','01001110001');await page.click('.ch-start');await page.waitForSelector('.ch-big');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('asker_store_me')),null,'a rep is not kept as a customer');
+ await page.setInputFiles('#chatPhoto2',{name:'list.png',mimeType:'image/png',buffer:PNG});
+ await page.waitForFunction(()=>document.querySelectorAll('#chatList .ch-b.me').length===1);
+ await page.setInputFiles('#chatFile',{name:'أول قايمة.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 x')});
+ await page.waitForSelector('#chatList .ch-doc');
+ assert.doesNotMatch(await text(page,'#chatList'),/✓ وصلت/);
+ const w=await page.evaluate(()=>({inbox:window.__tables.ar_inbox.length,inv:window.__invokes,c:window.__tables.ar_chats[0]}));
+ assert.equal(w.inbox,0);assert.ok(!w.inv.includes('chatinbox'));assert.ok(!w.inv.some((x)=>/draft/.test(x)),'no suggested answer is asked for');
+ // (two names with one number: the one naming a person)
+ assert.deepEqual([w.c.supplier,w.c.supplier_claim,w.c.waiting],[null,'مخزن تجربة (حسن)',2],'waits in «الرسايل»');
+ // confirmed in the system: the open page turns into his warehouse's, and what waited goes to «الوارد»
+ await page.evaluate(()=>{const c=window.__tables.ar_chats[0];Object.assign(c,{supplier:c.supplier_claim,name:c.supplier_claim,supplier_claim:null,waiting:0});document.dispatchEvent(new Event('visibilitychange'))});
+ await page.waitForFunction(()=>window.__tables.ar_inbox.length===2);
+ assert.match(await text(page,'#chatList'),/✓ وصلت/);
+ await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
+},{home:true});
+
+run('«🏬 هو المخزن فعلًا؟» in «الرسايل»: yes sends what waited to «الوارد», for that phone only; no makes it a customer\'s chat',async({page,table})=>{
+ const now=new Date().toISOString();
+ await page.evaluate((now)=>{const claim='مخزن تجربة (حسن)',chat=(id)=>({id,secret:id.slice(-1).repeat(64),customer_id:null,name:claim+' (لسه ما اتأكدش)',phone:'01001110001',last_at:now,last_from:'customer',waiting:1,last_text:'متاح صنف تجربة',supplier:null,supplier_claim:claim});
+  Object.assign(window.__tables,{ar_suppliers:[{name:claim,phone:'201001110001'}],ar_supplier_phones:[],ar_inbox:[],ar_chats:[chat('c1'),chat('c2')],
+  ar_chat_messages:['c1','c2'].map((c,i)=>({id:i+1,chat_id:c,at:now,sender:'customer',kind:'text',body:'متاح صنف تجربة',media:null,seconds:null,sent_by:null}))})},now);
+ await page.click('[data-group="care"]');await page.waitForSelector('#chatPanel [data-chat="c1"]');
+ assert.match(await text(page,'#chatPanel [data-chat="c1"]'),/مخزن تجربة \(حسن\).*🏬 مستني تأكيدك/);
+ await page.click('#chatPanel [data-chat="c1"]');await page.waitForSelector('#chatClaim');
+ assert.match(await text(page,'#chatClaim'),/هو المخزن فعلًا؟.*كتب رقم مخزن تجربة \(حسن\).*مش هيروح «الوارد» قبل التأكيد/);
+ assert.match(await page.getAttribute('.ch-acct a','href'),/wa\.me\/201001110001$/,'not sure: he asks the saved number');
+ assert.equal(await page.$('[data-chat-sup]'),null,'not both questions');
+ if(process.env.SHOT_CLAIM)await page.screenshot({path:process.env.SHOT_CLAIM});
+ await page.click('[data-chat-claim="yes"]');
+ await page.waitForFunction(()=>/ورسايله رايحة الوارد/.test(document.getElementById('chatPanel').textContent));
+ assert.deepEqual((await table('ar_inbox')).map((r)=>r.supplier),['مخزن تجربة (حسن)']);
+ assert.equal((await table('ar_supplier_phones')).length,0,'the number was saved already');
+ let c=await table('ar_chats');assert.deepEqual([c[0].supplier,c[0].supplier_claim],['مخزن تجربة (حسن)',null]);
+ assert.deepEqual([c[1].supplier,c[1].supplier_claim],[null,'مخزن تجربة (حسن)'],'another phone with the same number is asked about on its own');
+ await page.click('#chatPanel [data-chat="c2"]');await page.waitForSelector('#chatClaim');
+ await page.click('[data-chat-claim="no"]');await page.waitForFunction(()=>!document.getElementById('chatClaim'));
+ c=await table('ar_chats');assert.deepEqual([c[1].supplier,c[1].supplier_claim,c[1].name],[null,null,'من رقم 01001110001']);
+ assert.equal((await table('ar_inbox')).length,1);
 },{home:true});
