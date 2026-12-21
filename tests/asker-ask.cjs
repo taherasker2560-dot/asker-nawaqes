@@ -240,6 +240,18 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.match(x.j.text, /عندك 3 خزنة/);
   assert.equal(x.j.table.rows.length, 3);
 
+  // «this month» is the calendar month from day 1, not the last 30 days
+  x = await ask({ text: 'مبيعات الشهر ده' }, { gemini: { call: { name: 'sales', args: { period: 'this_month' } } } });
+  assert.match(x.j.text, /مبيعات من أول الشهر:/);
+  assert.equal(x.f.calls.rpc.p_from, '2026-12-01 00:00:00');
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /«الشهر ده \/ الشهر الحالي» = this_month/);
+
+  // two calls about one item become one answer, not the same price twice
+  x = await ask({ text: 'الفازول بكام وعندنا منه كام' }, { gemini: { calls: [{ name: 'item_info', args: { name: 'الفازول 40', want: 'price' } }, { name: 'item_info', args: { name: 'الفازول 40', want: 'stock' } }] } });
+  assert.equal(x.j.tool, 'item_info');
+  assert.ok(!x.j.text.includes('\n'), 'one line, the price is not said twice');
+  assert.match(x.j.text, /عندنا/);
+
   // one sentence, two things: each tool answers its part
   x = await ask({ text: 'ايه اخبار الشغل' }, { gemini: { calls: [{ name: 'sales', args: { period: 'today' } }, { name: 'purchases', args: { period: 'today' } }] } });
   assert.equal(x.j.tool, 'sales+purchases');
