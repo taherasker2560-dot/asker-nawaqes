@@ -93,12 +93,26 @@
     try { const j = await error.context.json(); if (j && j.message) msg = j.message; } catch (e) { /* the plain message */ }
     throw new Error(msg);
   }
+  // the conversation takes exactly the room between its top and the bottom bars, so the typing row and the 🎤 are in reach without scrolling (the bars' room is
+  // the page's own bottom padding; the computer's face has almost none)
+  function fit() {
+    const p = $('askPanel'), box = $('akChat'), dock = $('akDock');
+    if (!p || !box || !dock || !box.getClientRects().length) return;
+    const under = parseFloat(root.getComputedStyle(document.body).paddingBottom) || 0;
+    p.style.setProperty('--ak-under', under + 'px');
+    const top = box.getBoundingClientRect().top + (root.scrollY || 0);
+    box.style.minHeight = '0';
+    box.style.maxHeight = 'none';
+    box.style.height = Math.max(140, Math.floor(root.innerHeight - top - dock.offsetHeight - under - 8)) + 'px';
+    box.scrollTop = box.scrollHeight;
+  }
   function draw() {
     const box = $('akChat');
     if (!box) return;
     const t = today();
     box.innerHTML = (msgs.length ? '' : `<div class="ak-msg ak-sys ak-hello"><div class="ak-text">${esc(T.hello)}</div></div>`) +
       msgs.map((m) => (m.who === 'me' ? mineHtml(m) : cardHtml(m, t))).join('');
+    fit();
     box.scrollTop = box.scrollHeight;
     const send = $('akSend'), input = $('akInput');
     if (send) send.disabled = busy;
@@ -172,7 +186,8 @@
       else if (v) root.AskerAdamLib?.run?.({ verb: 'vend', arg: v.dataset.akVend });
     });
   }
-  function open() { bind(); draw(); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
+  function open() { bind(); draw(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
   function close() { root.AskerVoice?.cancel?.(); }
+  root.addEventListener?.('resize', fit);
   root.AskerAsk = { open, close };
 })(typeof window === 'undefined' ? globalThis : window);
