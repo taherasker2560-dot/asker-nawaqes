@@ -159,7 +159,7 @@ async function voice(body: { name?: unknown; voice?: unknown }, headers: Record<
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, signal: AbortSignal.timeout(promo ? GEMINI_TIMEOUT_MS + 25000 : GEMINI_TIMEOUT_MS),
         body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], temperature: promo ? PROMO_TEMPERATURE : TEMPERATURE, speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } } }),
       }).catch(() => null);
-      if (g && g.status !== 429 && g.status < 500) break;
+      if (g && g.status !== 429 && g.status < 500 && !(g.status === 404 && m !== model)) break;   // a fallback Google retired (404) = the next one
       if (g) why = (await g.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
     }
     if (!g) return reply(504, { error: 'gemini-timeout' }, headers);

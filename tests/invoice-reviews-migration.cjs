@@ -12,6 +12,10 @@ const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c',SHOP='22222222-2222-2222-2222
  CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
  CREATE TABLE public.ar_sync_keys(key_hash text PRIMARY KEY, last_used_at timestamptz);`);
  await db.exec(sql);await db.exec(sql); // applied twice: safe
+ // the publish of 202612212000: his answers on the lines stay too
+ const fix=fs.readFileSync(path.join(__dirname,'..','supabase','migrations','202612212000_ar_audit_fixes.sql'),'utf8').replace(/\r\n/g,'\n');
+ const pubFix=fix.slice(fix.indexOf('create or replace function public.ar_invoice_review_publish('),fix.indexOf('create or replace function public.ar_store_place_order('));
+ await db.exec(pubFix);await db.exec(pubFix);
  await db.exec(`GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;`);
  const KEY='ab'.repeat(32);
  await db.query(`insert into public.ar_sync_keys values ($1,null)`,[crypto.createHash('sha256').update(KEY).digest('hex')]);
@@ -75,6 +79,15 @@ const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c',SHOP='22222222-2222-2222-2222
  r=await pub({...A,total:152,notes:[NOTES[0],{id:'n3',line:2,text:'سعر مختلف',mine:'هغيّره',alts:[]}]});assert.deepEqual([r.ok,r.status],[true,'ready'],'held goes back to ready with the new content');
  const re=await owner(`select total::float t, answers, jsonb_array_length(notes) n from public.ar_invoice_reviews where id = $1`,[idA]);
  assert.deepEqual([re[0].t,re[0].n,re[0].answers],[152,2,{n1:{v:'alt',k:'a',t:'اسم تاني'}}],'the answer to n1 stays, n2 (gone) is dropped');
+
+ // his answers on the LINES: the typed price (L), the rejected line (R) and the new item's name (N) stay while it is the same paper line
+ const L3=[LINES[0],{n:2,paper:'صنف جديد مثال',qty:1},{n:3,paper:'سطر مرفوض',qty:1,id:103},{n:4,paper:'سطر اتغيّر',qty:1,id:104},{n:5,paper:'جديد اتربط',qty:1}];
+ await pub({...A,lines:L3});
+ const his={n1:{v:'ok'},L1:{v:'price',t:'90'},N2:{v:'item',t:'NEW ITEM'},R3:{v:'reject'},R4:{v:'reject'},N5:{v:'item',t:'X'},L9:{v:'price',t:'1'}};
+ await owner(`update public.ar_invoice_reviews set answers = $1::jsonb where id = $2`,[JSON.stringify(his),idA]);
+ await pub({...A,total:153,lines:[...L3.slice(0,3),{...L3[3],paper:'صنف تاني خالص'},{...L3[4],id:105}]});
+ const kept=(await owner(`select answers from public.ar_invoice_reviews where id = $1`,[idA]))[0].answers;
+ assert.deepEqual(kept,{n1:his.n1,L1:his.L1,N2:his.N2,R3:his.R3},'another item on line 4, a card on line 5 and a line that is not there (9): their answers go');
 
  // the laptop marks: approved -> entering -> entered (with its check); only the allowed steps
  await assert.rejects(()=>mark(idB,'approved'),/bad status/);await assert.rejects(()=>mark(idB,'entered',[1]),/result must be an object/);await assert.rejects(()=>mark(idB,'entering',null,'cd'.repeat(32)),/bad key/);
