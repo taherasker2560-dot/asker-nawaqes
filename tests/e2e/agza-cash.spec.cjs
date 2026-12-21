@@ -5,6 +5,7 @@
 // «حسابات الأموال» (F2 / F3، الرصيد الأفتتاحي، «الحركة» = آخر N عملية)، المكسب والخسارة بكلام فارما فلاي وShift+Ctrl+F8،
 // والعرض على 412 من غير سحب بالعرض. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -114,7 +115,7 @@ function fakeBooks(){
     const noSideScroll=async(page,what)=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),what+': مفيش سحب بالعرض');
     const heads=(page,sel)=>page.$$eval(sel+' thead th',t=>t.map(x=>x.textContent.trim()));
 
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
 
     // القايمة مفرودة زي فارما فلاي
@@ -682,7 +683,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.pl-title'),/متوسط تكلفة التشغيلات/);
 
     // ---------------------------------------------------------------- الموبايل 412
-    const ctxM=await newCtx(412,860),pm=await ctxM.newPage();pm.on('pageerror',e=>errs.push(e.message));
+    const ctxM=await newCtx(412,860),pm=front(await ctxM.newPage());pm.on('pageerror',e=>errs.push(e.message));
     await login(pm,'taher','test-pass-1');
     await pm.keyboard.press('Control+KeyD');await pm.waitForFunction(()=>document.querySelector('#chDrawer').textContent==='درج تجربة');
     await pm.fill('#chCounted','1250');
@@ -717,7 +718,7 @@ function fakeBooks(){
     await ctxM.close();
 
     // ---------------------------------------------------------------- الكاشير: يجرد ويحصّل، مايشوفش المتوقع ولا الخصم ولا رصيد الدرج
-    const ctxC=await newCtx(),pc=await ctxC.newPage();pc.on('pageerror',e=>errs.push(e.message));
+    const ctxC=await newCtx(),pc=front(await ctxC.newPage());pc.on('pageerror',e=>errs.push(e.message));
     await login(pc,'cash','test-pass-2');
     await pc.keyboard.press('Control+KeyD');await pc.waitForFunction(()=>document.querySelector('#chDrawer').textContent==='درج تجربة');
     await pc.fill('#chCounted','1200');

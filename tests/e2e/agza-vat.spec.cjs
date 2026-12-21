@@ -149,7 +149,7 @@ function fakeBooks(){
     // ------------------------------------------------ فاتورة الشرا: عمود «ضريبة» بعد «سعر البيع» زي فارما فلاي
     await page.keyboard.press('Control+KeyP');await page.waitForSelector('#puCode');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');await type('T-200');await focusIs('#puDay');await page.keyboard.press('Enter');await focusIs('#puSup');await type('9001');await focusIs('#puCode');
     // الصنف عليه نوع 14%: الضريبة جاهزة = التكلفة (100 − 20%) × 14% = 11.2، والمؤشر مابيقفش عندها
     await type('301');await step('qty');
@@ -208,7 +208,7 @@ function fakeBooks(){
 
     // ------------------------------------------------ الفاتورة المحفوظة (F3): عمود «ضريبة» وصفوف الضريبة تحت
     await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ','T-200');await page.keyboard.press('Enter');await pop('pview');
-    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','الخصم','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','ضريبة','الخصم','التكلفة','الصلاحية','بونص','إجمالي التكلفة']);
     assert.deepEqual(await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))),[
       '1 | 301 | DEMOVAT GEL | 2 | 100.00 | 10.500 | 25 | 75.000 | 05/2028 |  | 150.00','2 | 302 | DEMOPLAIN TAB | 1 | 50.00 | 3.000 | 10 | 45.000 | 12/2029 |  | 45.00']);
     assert.equal(await page.textContent('.pu-vsum'),'مجموع السطور195.00ضريبة القيمة المضافة24.00ضريبة ارباح تجارية (1%)-1.95اجمالي الفاتورة217.05الاجمالى بدون ضرائب195.00إجمالى سعر الجمهور250.00نسبة الخصم الصافية12.40%');

@@ -2,6 +2,7 @@
 // مفيش PostgreSQL ولا PostgREST ولا أي طلب بره. بيجرب: الدخول، القوايم وبنودها بأسماء فارما فلاي، الاختصار يفتح شباك البند،
 // «عن البرنامج» بأرقام المقارنة، وزرار «حدّث الداتا دلوقتي» بيسجل طلب واحد. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -53,7 +54,7 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await page.goto(base+'agza.html');
 
     // الدخول: الغلط بيتقال، والصح بيفتح البرنامج
@@ -78,10 +79,10 @@ function fakeBooks(){
     assert.match(await page.textContent('#userBox'),/المستخدم: taher/);
     assert.match(await page.textContent('#userBox'),/اخر وقت للدخول(: دلوقتى| منذ: \d+ (دقيقة|ساعة))/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-1366.png')});
-    // دوسة على السطر = نفس المفتاح، والعمود بيستخبى والشباك مفتوح (1366)
+    // دوسة على السطر = نفس المفتاح، والعمود بيفضل باين جنب الشباك زي فارما فلاي (2026-12-21؛ كان بيستخبى)
     await page.click('#sideKeys [data-side="ctrl+f3"]');
     assert.match(await page.textContent('.ag-win-bar b'),/تقرير النواقص/);
-    assert.equal(await page.isVisible('#homeSide'),false,'العمود بيستخبى والشباك مفتوح');
+    assert.equal(await page.isVisible('#homeSide'),true,'الشاشة الرئيسية باينة والشباك مفتوح');
     await page.click('.ag-close');
     assert.equal(await page.isVisible('#homeSide'),true);
 

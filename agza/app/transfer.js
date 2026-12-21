@@ -86,7 +86,7 @@
     const d = st.draft;
     const dc = dropCol();
     const head = $q('.tr-grid thead tr');
-    if (head) head.innerHTML = '<th class="aj-n">م</th><th class="aj-code">الكود*</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th><th class="aj-x">تاريخ الصلاحية</th>' +
+    if (head) head.innerHTML = '<th class="aj-n">م</th><th class="aj-code">الكود*</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th><th class="aj-x">الصلاحية</th>' +
       '<th class="aj-q">عبوة</th><th class="aj-q">وحدة</th><th class="tr-m">M</th>' + (dc ? '<th class="tr-drop" title="الغاء حذف الصنف من تقرير النواقص - R">النواقص</th>' : '');
     const set = (k, v) => { const e = $q('[data-s="' + k + '"]'); if (e) e.textContent = v; };
     set('from', storeName(d.from));
@@ -549,7 +549,7 @@
     const dc = d.lines.some((l) => l.drop);
     sheet.innerHTML = '<h2>تحويل بضائع من ' + esc(d.fromName || storeName(d.from)) + ' الى ' + esc(d.toName || storeName(d.to)) + '</h2>' +
       '<p>' + (d.no ? 'رقم ' + esc(d.no) + ' — ' : 'لسه ماتحفظش — ') + esc(ui.when(d.at)) + '</p>' +
-      '<table><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>تاريخ الصلاحية</th><th>عبوة</th><th>وحدة</th><th>ملاحظات</th>' +
+      '<table><thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الصلاحية</th><th>عبوة</th><th>وحدة</th><th>ملاحظات</th>' +
         (dc ? '<th>النواقص</th>' : '') + '</tr></thead><tbody>' +
       d.lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + l.item_id + '</td><td dir="ltr">' + esc(l.name) + '</td><td dir="ltr">' + money(l.price) + '</td><td dir="ltr">' +
         expText(l.expiry) + '</td><td>' + packs(l.units, l.parts) + '</td><td>' + (rest(l.units, l.parts) || '') + '</td><td>' + esc(l.memo || '') + '</td>' +
@@ -658,7 +658,7 @@
   window.AgzaScreens.stocktransfer = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {

@@ -18,7 +18,7 @@ function books(route){
   if(p.startsWith('/rpc/'))return json(null);
   return json([]);
 }
-const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','تاريخ الصلاحية','Vat','المجموع'];
+const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع'];
 
 (async()=>{
   const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;

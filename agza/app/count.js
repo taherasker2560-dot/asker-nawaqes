@@ -335,7 +335,7 @@
     if (r.pending) { unlock(r, () => openMonths(first)); return; }
     const k = keyOf(r), parts = r.parts > 1 ? r.parts : 1;
     const p = popup('جدول تعديل الكمية', '<p class="cn-mhead"><span class="ag-muted">اسم الصنف</span> <b dir="ltr">' + esc(r.name) + '</b> <span class="ag-muted">' + esc(r.store) + '</span></p>' +
-      '<div class="sa-list cn-mtab"><table><thead><tr><th>تاريخ الصلاحية</th><th>الكمية قبل</th><th>الكمية</th>' + (parts > 1 ? '<th>الاجزاء</th>' : '') + '<th></th></tr></thead>' +
+      '<div class="sa-list cn-mtab"><table><thead><tr><th>الصلاحية</th><th>الكمية قبل</th><th>الكمية</th>' + (parts > 1 ? '<th>الاجزاء</th>' : '') + '<th></th></tr></thead>' +
       '<tbody><tr><td colspan="5">بجيب التواريخ…</td></tr></tbody><tfoot></tfoot></table></div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts"><button type="button" class="it-btn" data-save>حفظ و خروج</button><button type="button" class="it-btn it-soft" data-add>إضافة تاريخ</button>' +
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
@@ -510,7 +510,7 @@
   // (كود · اسم الصنف · سعر البيع · علب · وحدات · التاريخ · الفئة · المخزن)
   function negatives() {
     // الأعمدة والعداد بأسامي فارما فلاي بالظبط (شفناها 12-18): «كود الصنف | اسم الصنف | سعر البيع | العبوات | الوحدات | تاريخ الصلاحية | الفئة | المخزن» و«Showing N out of N»
-    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<p class="ag-muted cn-neg-n" dir="ltr"></p><div class="sa-list cn-neg"><table><thead><tr><th>كود الصنف</th><th>اسم الصنف</th><th>سعر البيع</th><th>العبوات</th><th>الوحدات</th><th>تاريخ الصلاحية</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
+    const p = popup('قائمة بأصناف لها ارصدة سالبة', '<p class="ag-muted cn-neg-n" dir="ltr"></p><div class="sa-list cn-neg"><table><thead><tr><th>كود الصنف</th><th>اسم الصنف</th><th>سعر البيع</th><th>العبوات</th><th>الوحدات</th><th>الصلاحية</th><th>الفئة</th><th>المخزن</th></tr></thead>' +
       '<tbody><tr><td colspan="8">بجيب…</td></tr></tbody></table></div><p class="sa-err ag-err" role="alert"></p>' +
       '<div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.q('[data-print]').onclick = () => printEl(p.q('.sa-pop'));
@@ -618,7 +618,7 @@
   window.AgzaScreens.stockcount = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {

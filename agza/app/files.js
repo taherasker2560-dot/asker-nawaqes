@@ -6,7 +6,7 @@
    «أنواع الوظائف» (ID | الوظيفة) · «اعدادات فلاى» (بيانات المنشأة، تابع بيانات المنشأة، خيارات النسخ الاحتياطية)
    «عمل نسخة احتياطية» (Shift+F9): الطلب بيروح للجهاز (watch-books.ps1 ← backup-books.ps1) والنتيجة بتظهر هنا.
    الدفتر: ph.user_list / save_user / delete_user / save_user_menus / login_report · job_* · emp_* · settings_get / save_settings · request_refresh('backup') · restore_info / request_restore («استرجاع نسخة» للمالك). */
-(function () {
+window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', soundNames: () => [] };
@@ -676,7 +676,7 @@
         const a = b.getAttribute('data-act');
         if (a === 'exit') u.closeWindow(); else if (a === 'add') card(null); else if (a === 'edit') { if (here()) card(here()); } else if (a === 'del') remove();
         // المندوب: «متابعة المبيعات» على فواتير التوصيل اللي خرجت معاه، والموظف: الفواتير اللي اتحفظت برقم التعريف بتاعه (زي فارما فلاي)
-        else if (a === 'sales' && here() && window.AgzaScreens.salesfollow) window.AgzaScreens.salesfollow(u, emp ? { emp: { id: here().id, name: here().name } } : { boy: { id: here().id, name: here().name } });
+        else if (a === 'sales' && here() && window.AgzaScreens.salesfollow) u.open('salesfollow', emp ? { emp: { id: here().id, name: here().name } } : { boy: { id: here().id, name: here().name } });
         else if (a === 'sales') say(emp ? 'اختار الموظف الأول' : 'اختار المندوب الأول');
         return;
       }
@@ -1379,7 +1379,7 @@
             K.types.map((i) => '<option value="' + i + '">' + esc(LD_TYPES[i]) + '</option>').join('') + '</select></label>' +
             '<div class="fl-row">' + fld('x', 'X <small>سم</small>', dec) + fld('y', 'Y <small>سم</small>', dec) + '</div></fieldset>' +
           '<fieldset class="ld-fs"><legend>الخطوط و بيانات اخرى</legend><div class="ld-align" role="radiogroup" aria-label="المحاذاة">' +
-            LD_ALIGN.map((a, i) => '<label><input type="radio" name="ldAlign" data-k="align" value="' + i + '"> ' + a + '</label>').join('') +
+            LD_ALIGN.map((a, i) => '<label><input type="radio" form="' + FORM + '" name="ldAlign" data-k="align" value="' + i + '"> ' + a + '</label>').join('') +
             '<label class="fl-check"><input type="checkbox" data-k="bold"> <span>سميك</span></label></div>' +
             '<div class="fl-row">' + fld('size', 'حجم الخط', dec) + fld('angle', 'زاوية الميل', 'type="text" inputmode="numeric" dir="ltr"') + '</div>' +
             '<div class="mic-row">' + fld('example', 'عينة بيانات للعنصر', 'type="text" dir="auto" maxlength="60"') + M.mic('.sa-pop input[data-k="example"]', 'قول الكلام') + '</div></fieldset></div></div></div>' +
@@ -1566,7 +1566,7 @@
 
   // الكيبورد: الشباك الصغير اللي فوق ياخد المفاتيح الأول (وEsc يقفله هو بس)
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
@@ -1579,4 +1579,4 @@
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (st.keys && st.keys(e)) stop();
   }, true);
-})();
+});

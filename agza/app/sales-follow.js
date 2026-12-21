@@ -451,7 +451,7 @@
   document.addEventListener('keydown', function (e) {
     if (!st || !ui) return;
     var w = ui.win();
-    if (!w || w.getAttribute('data-kind') !== 'salesfollow') return;
+    if (!w || !ui.on() || w.getAttribute('data-kind') !== 'salesfollow') return;
     var k = e.key, t = e.target, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
     if (st.ask && st.ask.wrap.isConnected) {
       if (k === 'Escape') { closeAsk(); stop(); }

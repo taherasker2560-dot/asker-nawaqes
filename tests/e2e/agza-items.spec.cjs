@@ -3,6 +3,7 @@
 // تغيير السعر وسؤال التأكيد، الباركود (إضافة ومسح وتكرار)، الخروج من غير حفظ، صنف جديد، نسخ الصنف، حركة الصنف، المكونات،
 // وحذف (إلغاء) صنف. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -188,7 +189,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const rows=()=>page.$$eval('#itRows tr',t=>t.map(r=>({code:r.children[0].textContent,name:r.children[1].textContent,price:r.children[2].textContent,stock:r.children[3].textContent,sel:r.classList.contains('sel')})));
     const count=()=>page.textContent('#itCount');
     const cardMsg=()=>page.textContent('#itCardMsg');
@@ -754,10 +755,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('F6');
     await page.waitForFunction(()=>/جرد المخزون/.test(document.querySelector('.ag-win-bar b').textContent)&&/جرد الصنف «DEMOCOLD 500MG 20TAB»/.test(document.getElementById('cnMsg').textContent));
     assert.deepEqual(db.countAsk,{p_item:101});
-    // زي فارما فلاي: شاشة الأصناف كانت مفتوحة ورا الجرد (مكتوبة تحت)، والخروج من الجرد بيرجّعها بحالتها
-    assert.match(await page.textContent('#agTabs'),/الأصناف/,'الأصناف مستخبية تحت');
+    // زي فارما فلاي: شاشة الأصناف كانت مفتوحة ورا الجرد (وفي أسماء الشاشات فوق)، والخروج من الجرد بيرجّعها بحالتها
+    assert.match(await page.textContent('#agTabs'),/الأصناف/,'الأصناف مفتوحة ورا الجرد');
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"]');
-    assert.equal(await page.isVisible('#welcome'),false);assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية');
+    assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة: من غير أسماء فوق');
     // «جرد هذا الصنف» من تاب «خيارات» في الكارت: نفس الشاشة على الصنف ده لوحده
     await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
     await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');

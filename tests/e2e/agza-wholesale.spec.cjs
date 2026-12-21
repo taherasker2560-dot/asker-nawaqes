@@ -5,6 +5,7 @@
 // «يمكنه اجراء خصم» مفيش F2. «عرض أسعار جملة» (Quotation): نفس الشاشة، الحفظ save_wholesale_quote والطباعة «عرض أسعار»، و«تحويل الى فاتورة»
 // بيفتح «مبيعات الجملة» بنفس السطور والفاتورة بتعلّم على العرض. الدفتر (/rest/v1) مزيّف بأسماء وأرقام مصنوعة. AGZA_SHOTS=<فولدر> = صور.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -105,7 +106,7 @@ function fakeBooks(){
       await msgIs(page,/العميل: /)};
     const fits=async(page,what)=>{const w=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);assert.ok(w<=1,'مفيش سكرول بالعرض في '+what+': '+w)};
 
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
     await page.evaluate(()=>{window.__printed=[];window.print=()=>window.__printed.push(document.querySelector('.ws-sheet').textContent+'|'+document.body.className)});
 
@@ -255,7 +256,7 @@ function fakeBooks(){
     await ctx.close();
 
     // 7) الصيدلي على الموبايل (412): نوع التسعير مقفول، ومن غير «يمكنه اجراء خصم» مفيش F2
-    const ctx3=await newCtx(412,860),p3=await ctx3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const ctx3=await newCtx(412,860),p3=front(await ctx3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'saydaly','test-pass-2');
     await openScreen(p3);
     await type(p3,'code','801');await pickCust(p3,'عميل جملة أول');

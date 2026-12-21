@@ -302,7 +302,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
      بتمشي مع الشباك وهو بيتسحب (مش بتتزحلق تحته) والشرايط اللاصقة تحت بتكمّل نفس العروق. الموبايل (أقل من 900): الخفيف على الشباك كله */
   html.ag-d-royal { --band: 16px; --bar: 44px; --boxed: #fff; --see: #fff; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca, .ag-shade > .ag-card, .ag-one .ag-card, .ag-login .ag-card),
-  html.ag-d-royal #windows > .ag-win > .ag-win-body .it-bottom,
+  html.ag-d-royal #windows > .ag-slot > .ag-win > .ag-win-body .it-bottom,
+  html.ag-d-royal .cd-layer > .cd-card > .it-bottom,
   html.ag-d-royal .sa-shade > .sa-pop > .sa-in > :is(.sa-acts, .sa-foot):last-child,
   html.ag-d-royal:root body .cs-pf.pay > .cs-sideacts {
     background-color: #fff;
@@ -376,10 +377,11 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
     margin-inline-start: 4px; min-width: 0; padding: 8px 20px 10px 24px; font-size: 16px; white-space: normal; text-overflow: clip;
     clip-path: polygon(0 24%, 6px 9%, calc(100% - 10px) 0, 100% 10%, calc(100% - 9px) 92%, calc(100% - 18px) 100%, 12px 90%, 0 74%); }
 }
-/* ترتيب فارما فلاي: شباك البيع والمرتجع على الشمال، والشعار والساعة والمفاتيح فاضلين ظاهرين على اليمين (الشاشة العريضة بس) */
-@media screen and (min-width: 1400px) and (min-height: 700px) {
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side { display: block; width: 286px; }
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-clock b { font-size: 50px; }
+/* ترتيب فارما فلاي: الشعار والساعة والمفاتيح ثابتين على اليمين، والشبابيك جنبهم (2026-12-21: لكل الشاشات، كانت البيع بس). العرض ثابت
+   عشان الشباك مايتنقلش لما شاشة تتفتح أو تتقفل: 286 + 18 فراغ = right بتاع .ag-slot في agza.css */
+@media screen and (min-width: 900px) {
+  html.ag-d-royal .ag-side { width: 286px; }
+  html.ag-d-royal .ag-clock b { font-size: 50px; }
 }
 
 
@@ -426,19 +428,19 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .ag-keys button { padding-block: 3px; }
   html.ag-d-royal .ag-side :is(.ag-tip, .ag-stbk) { margin-top: 8px; padding-top: 8px; }
 }
-@media screen and (min-width: 1400px) and (min-height: 700px) and (max-height: 900px) {
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-side::before { font-size: 42px; }
-  html.ag-d-royal .ag-desk:has(#windows > :is(.ag-win[data-kind="sales"], .ag-win[data-kind="returns"], .sa-g)) .ag-clock b { font-size: 42px; }
+@media screen and (min-width: 900px) and (min-height: 700px) and (max-height: 900px) {
+  html.ag-d-royal .ag-side::before { font-size: 42px; }
+  html.ag-d-royal .ag-clock b { font-size: 42px; }
 }
 /* طلبه 2026-12-14 (على الكمبيوتر بس):
    1) لوح الإجمالي في البيع والمرتجع أعرض وبياخد طول صف الزراير كله، و«ضريبة القيمة المضافة» سطر صغير جواه. الرقم كان بياخد أكبر مقاس يدخل
       («كبر حجم المبلغ … قد ما تقدر»)، ومن 2026-12-16 أصغر شوية وأحمر غامق («صغره شويه وخليه باللون الاحمر الغامق»): sales.js fitTotal
       بيحسب أكبر مقاس يدخل وياخد ~72% منه → --tot-fs.
-   2) «راس الفاتورة … يزيد ١ سم … و عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه قد ما تقدر»: راس جدول الأصناف في
-      البيع والمرتجع والشرا ومرتجع الشرا أعلى 1 سم والكتابة فيه أكبر (سطرين لو الاسم طويل)، وسطر الصنف أعلى 3 مللي والكتابة أكبر. */
+   2) «عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه قد ما تقدر»: سطر الصنف في البيع والمرتجع والشرا ومرتجع الشرا أعلى
+      3 مللي والكتابة أكبر. راس الجدول كان زاد 1 سم معاه، ومن 2026-12-21 رجع زي الأول («الهيد الازرق ده عاوزك ترجعه ١ سم بس بحيث
+      تخلى مساحه لصنف كمان فى الفاتورة»): سطر واحد، والسنتي ده = سطر صنف. */
 @media screen and (min-width: 900px) and (min-height: 560px) {
   :root { --foot-h: 42px; }
-  html:has(#agTabs:not(.hidden)) { --tabs-h: 54px; }   /* الشاشات المتصغّرة تحت (44 + 8 فوقها): الشباك بيقصر قدها ومابتغطيش آخره */
   .ag-win .sa.sa-pos .sa-under { grid-template-columns: 1fr minmax(250px, 30%); }
   .ag-win .sa.sa-pos .sa-sum { position: relative; contain: size; }
   .ag-win .sa.sa-pos .sa-vat { position: absolute; z-index: 1; top: 8px; left: 14px; gap: 6px; font-size: 12px; }
@@ -451,10 +453,11 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   .ag-win .sa.sa-pos .sa-total .sa-sub { font-size: 12px; line-height: 1.3; text-align: center; }
   .ag-win .sa.sa-pos .sa-total .sa-sub:empty { display: none; }
 
-  /* الراس أعلى 1 سم «عشان الهيئه»، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
+  /* الراس سطر واحد، وكتابته بحجمها القديم (تصحيحه 2026-12-14: «الكتابة دي رجعها بنفس الحجم اللي كانت عليه قبل كده»).
      التكبير لكتابة الأصناف بس: «الاصناف هي اللي انا عايز اضخم كتابة اصناف عشان تبقى واضحة في الفاتورة» */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th {
-    height: calc(29px + 1cm); padding-block: 3px; vertical-align: middle; }
+    height: 27px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
+  html.ag-d-royal .ag-win .sa.pu .pu-grid thead th { font-size: 13.5px; }   /* 14 عمود: «خصم أساسي» و«إجمالي التكلفة» في سطر واحد */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
     height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }
   .ag-win .sa.pu .sa-grid td, html.ag-d-royal .ag-win .sa.pu .sa-grid td { font-size: 21px; }
@@ -462,7 +465,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name { font-weight: 500; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td.sa-name .ph { width: 28px; height: 28px; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { font-size: 20px; }
-  .ag-win .sa:is(.sa-pos, .pu) :is(.sa-grid, .sa-list) { scroll-padding-top: calc(31px + 1cm); }
+  .ag-win .sa.pu .sa-grid .sa-cell input { font-size: 18px; }
+  .ag-win .sa:is(.sa-pos, .pu) :is(.sa-grid, .sa-list) { scroll-padding-top: 29px; }
 }
 
 /* «خط الجداول» (اعدادات فلاى، للجهاز ده): كبير / أكبر / عريض. فاتورة البيع والمشتريات خطها أكبر أصلًا فليها أرقامها */

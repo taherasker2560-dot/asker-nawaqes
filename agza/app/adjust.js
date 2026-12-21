@@ -63,7 +63,7 @@
       '<div class="aj-store"><span>المخزن <b data-i="store" dir="auto"></b></span><button type="button" class="it-btn it-soft" data-act="store" aria-label="اختيار مخزن" title="اختيار مخزن">..</button></div>' +
       '<div class="aj-info">' + info('اسم الصنف', 'name') + info('الكمية', 'qty') + info('له تاريخ', 'hasx') + info('الاجزاء', 'parts') + info('سعر البيع', 'price') + info('المورد الأساسى', 'vendor') + '</div>' +
       '<div class="sa-grid aj-grid"><table><thead><tr><th class="aj-n">م</th><th class="aj-code">الكود</th><th>اسم الصنف</th><th class="aj-p">سعر البيع</th>' +
-        '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">تاريخ الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
+        '<th class="aj-op">العملية</th><th class="aj-q">الكمية</th><th class="aj-q">اجزاء</th><th class="aj-x">الصلاحية</th><th class="aj-note">ملاحظات</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody></table></div>' +
       '<p id="ajMsg" class="sa-msg" role="status"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-soft" data-act="pending">تعديلات تحتاج موافقة المشرف <small class="aj-pn" data-i="pn"></small></button><span class="it-sp"></span>' +
@@ -511,7 +511,7 @@
   window.AgzaScreens.adjust = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!mine() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {

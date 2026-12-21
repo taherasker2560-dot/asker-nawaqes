@@ -2,7 +2,7 @@
    (الحالة الاساسية، فلتر متقدم، احتواء الخلية / عدم احتوائها، حذف العمود، الاجمالى، تحويل الى اكسل، طباعة، تجميع المكرر، خروج).
    الجدول من الشمال لليمين زي فارما فلاي والزراير على اليمين. كله قراية: دوال ph.report_*. الأرقام الكبيرة 500 سطر في الصفحة.
    الربح والتكلفة على قانون التكلفة (آخر شرا) من الدفتر نفسه. */
-(function () {
+window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const PAGE = 500;
@@ -100,7 +100,7 @@
 
   // ------------------------------------------------------------------ شبابيك الاختيارات
   const check = (id, label, checked) => '<label class="rp-check"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span>' + label + '</span></label>';
-  const radio = (name, v, label, checked, more) => '<label class="rp-check"><input type="radio" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><span>' + label +
+  const radio = (name, v, label, checked, more) => '<label class="rp-check"><input type="radio" form="' + FORM + '" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><span>' + label +
     (more ? '<small>' + more + '</small>' : '') + '</span></label>';
   const dates = (from, times) => '<div class="rp-box rp-dates' + (times ? ' timed' : '') + '">' +
     '<label>التاريخ من<input type="date" id="rpFrom" value="' + (from || today()) + '"></label>' +
@@ -447,7 +447,7 @@
     box.querySelector('[data-ask="yes"]').focus();
   }
   document.addEventListener('keydown', (e) => {
-    const box = ui && kind() === 'report' && ui.body() && ui.body().querySelector('.rp-ask');
+    const box = ui && ui.on() && kind() === 'report' && ui.body() && ui.body().querySelector('.rp-ask');
     if (box) box.rpKey(e);
   }, true);
 
@@ -573,15 +573,15 @@
       '<label>العمود<select id="rfCol">' + opts + '</select></label>' +
       // الشروط الست بتاعة فارما فلاي (و«يحتوى على» زيادة)، وقايمة بقيم العمود
       '<label>الشرط<select id="rfOp">' + FOPS.map((o) => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select></label>' +
-      '<label>القيمة<input type="text" id="rfVal" list="rfList" autocomplete="off"></label>' +
-      '<label class="rf-to hidden">الى<input type="text" id="rfVal2" list="rfList" autocomplete="off"></label><datalist id="rfList"></datalist>' +
+      '<label>القيمة<input type="text" id="rfVal" list="rfList' + FORM + '" autocomplete="off"></label>' +
+      '<label class="rf-to hidden">الى<input type="text" id="rfVal2" list="rfList' + FORM + '" autocomplete="off"></label><datalist id="rfList' + FORM + '"></datalist>' +
       '<p class="sa-err ag-err rf-err" role="alert"></p>' +
       '<div class="it-bottom"><button type="button" class="it-btn" data-g="filtergo">موافق <kbd dir="ltr">Enter</kbd></button></div></div></div></div>';
     const fill = () => {
       const c = g.view.find((x) => x.k === val('rfCol'));
       const seen = new Set();
       (g.base || g.all).forEach((r) => { if (c && seen.size < 300) { const t = text(r, c); if (t !== '') seen.add(t); } });
-      $q('#rfList').innerHTML = Array.from(seen).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })).map((t) => '<option value="' + ui.esc(t) + '">').join('');
+      $q('#rfList' + FORM).innerHTML = Array.from(seen).sort((a, b) => a.localeCompare(b, 'ar', { numeric: true })).map((t) => '<option value="' + ui.esc(t) + '">').join('');
     };
     const two = () => { $q('.rf-to').classList.toggle('hidden', val('rfOp') !== 'between'); $q('.rf-err').textContent = ''; };
     $q('#rfCol').addEventListener('change', fill);
@@ -1038,22 +1038,22 @@
 
   // Esc والفلتر مفتوح بيقفل الفلتر بس (مش الشباك كله)
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || kind() !== 'repgrid' || !pops() || !pops().firstChild) return;
+    if (e.key !== 'Escape' || !ui || !ui.on() || kind() !== 'repgrid' || !pops() || !pops().firstChild) return;
     e.preventDefault();
     e.stopPropagation();
     closePop();
   }, true);
-  // Esc على جدول النتيجة = نفس «خروج»: رجوع للفورم (أو للشاشة اللي فتحته)، مش قفل التقرير كله
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || !st || !st.grid || kind() !== 'repgrid' || document.querySelector('.sa-shade')) return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
+  // Esc على جدول النتيجة = نفس «خروج»: رجوع للفورم (أو للشاشة اللي فتحته)، مش قفل التقرير كله. agza.js بينده ui.back قبل ما يقفل الشباك
+  const escBack = () => {
+    if (!st || !st.grid || kind() !== 'repgrid' || $q('.sa-shade')) return false;
     gridAct('back');
-  });
+    return true;
+  };
 
   function open(key) {
     return (u, arg) => {
       ui = u;
+      ui.back = escBack;
       st = { key: key, seq: 0, opts: null, grid: null, customer: null, arg: arg || null };
       const r = REPORTS[key], role = (u.session && u.session.role) || '';
       if (!r.who.test(role)) {
@@ -1074,9 +1074,11 @@
   }
   Object.keys(REPORTS).forEach((k) => { window.AgzaScreens[k] = open(k); });
   // شاشة تانية بتعرض نتيجتها في نفس الجدول («اصناف هذه الفئة»)، و«خروج» بيرجع لها. الأعمدة: {k, h, t, s}
-  window.AgzaGrid = (u, o) => {
+  window.AgzaScreens._grid = (u, o) => {
     ui = u;
+    ui.back = escBack;
     st = { key: '_grid', seq: 0, opts: null, grid: null, customer: null, title: o.title, back: o.back };
     openGrid({ sub: o.sub, rows: o.rows, cols: o.cols.map((c) => C(c.k, c.h, c.t, c.s)) });
   };
-})();
+});
+window.AgzaGrid = (u, o) => window.AgzaScreens._grid(u, o);

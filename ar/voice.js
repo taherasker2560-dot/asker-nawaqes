@@ -19,7 +19,9 @@
   // mode 'replace' (a SEARCH box, owner 2026-11-22: «انت ليه ما عملتش مكان البيع؟ … عايز الصنف كونجستال بدل ما اكتبه اقوله»): what he says REPLACES the box and
   // the search runs while he speaks (an «input» event on every word heard)
   let rec = null, sel = '', base = '', fin = '', interim = '', mode = '', toastTimer = 0;
-  const box = () => { try { return sel ? document.querySelector(sel) : null; } catch (e) { return null; } };
+  // several windows of the computer program can hold the same box: the one in front is meant, a window behind is inert
+  const find = (q) => Array.prototype.find.call(document.querySelectorAll(q), (x) => !(x.closest && x.closest('[inert]'))) || null;
+  const box = () => { try { return sel ? find(sel) : null; } catch (e) { return null; } };
   function toast(text) {
     let t = document.getElementById('voToast');
     if (!t) { t = document.createElement('div'); t.id = 'voToast'; t.className = 'vo-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
@@ -58,7 +60,7 @@
     const R = root.SpeechRecognition || root.webkitSpeechRecognition;
     if (!R) { toast('الميكروفون مش متاح على المتصفح ده. اكتب بإيدك.'); return; }
     if (rec) { const same = button.dataset.voice === sel; stop(); if (same) return; }
-    let t = null; try { t = document.querySelector(button.dataset.voice); } catch (e) { t = null; }
+    let t = null; try { t = find(button.dataset.voice); } catch (e) { t = null; }
     if (!t) return;
     sel = button.dataset.voice; mode = button.dataset.voiceMode || ''; base = mode === 'replace' ? '' : clean(t.value); fin = ''; interim = '';
     if (mode === 'replace') { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); }

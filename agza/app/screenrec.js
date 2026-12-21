@@ -103,7 +103,7 @@
   }
   function quiet() {
     const app = document.getElementById('app');
-    return !app || app.classList.contains('hidden') || !!document.querySelector('.ag-win[data-kind="screenrec"]');   // شاشة التسجيلات نفسها لأ
+    return !app || app.classList.contains('hidden') || !!document.querySelector('.ag-slot.on > .ag-win[data-kind="screenrec"]');   // شاشة التسجيلات نفسها لأ
   }
   function grab() {
     const r = rec;

@@ -6,7 +6,7 @@
    «المديونية» مفيش صورة لشاشتها في فارما فلاي: شكلها من باقي الكروت. كارت التوصيل زي «حساب جديد» (frmCustomersHDCollectData)،
    والبحث فوق قايمته بخانتين زي «بحث عن حساب» (جزء من الأسم + رقم التليفون).
    «سداد مشتريات» بيفتح شاشة النقدية والمورد مختار (cash.js). الدفتر: ph.save_supplier / ph.save_customer / ph.card_set_active وأخواتهم. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;   // 🎤 (media.js)
@@ -709,7 +709,7 @@
         const o = e.target.closest('[data-opt]');
         if (!o) return;
         const what = o.getAttribute('data-opt');
-        if (what === 'pay') { window.AgzaScreens.paysupplier(ui, { supplier: { id: r.id, name: c.name } }); return; }   // شاشة «سداد مشتريات» والمورد مختار
+        if (what === 'pay') { ui.open('paysupplier', { supplier: { id: r.id, name: c.name } }); return; }   // شاشة «سداد مشتريات» والمورد مختار
         if (what === 'payments') payments(c); else if (what === 'items') items(c); else discounts(c);
       });
       L.q('[data-opt="items"]').focus();
@@ -918,7 +918,7 @@
         const o = e.target.closest('[data-copt]');
         if (!o || o.disabled) return;
         const k = o.getAttribute('data-copt');
-        if (k === 'sales') window.AgzaScreens.salesfollow(ui, { customer: { id: who.id, name: who.name } });
+        if (k === 'sales') ui.open('salesfollow', { customer: { id: who.id, name: who.name } });
         else if (k === 'pays') custPayments(who);
         else if (k === 'stmt') openStatement(false, true);
         else if (k === 'profit') custProfit(who);
@@ -1093,7 +1093,7 @@
     const r = need();
     if (!r) return;
     if (!window.AgzaScreens.salesfollow) { say('«متابعة المبيعات» محتاجة تحديث البرنامج', true); return; }
-    window.AgzaScreens.salesfollow(ui, { customer: { id: r.id, name: r.name } });
+    ui.open('salesfollow', { customer: { id: r.id, name: r.name } });
   }
 
   // ------------------------------------------------------------------ الفتح والدوس والكيبورد
@@ -1152,7 +1152,7 @@
 
   // الكيبورد: قبل معالج agza.js العام، ولأن الشباك المفتوح بس
   document.addEventListener('keydown', (e) => {
-    if (!mine() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.layers[st.layers.length - 1];
     if (top) {
@@ -1167,4 +1167,4 @@
     // الموردين «خيارات مورد»، والآجل والجملة «خيارات العميل»؛ النقدي والمستشفى والتوصيل مالهمش حساب ولا خيارات فـ Enter = تعديل. التعديل في الكل بزراره أو بالدبل كليك
     else if (e.key === 'Enter' && !(t && t.tagName === 'BUTTON')) { act(enterAct()); stop(); }
   }, true);
-})();
+});

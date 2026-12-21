@@ -6,7 +6,7 @@
    «ادوات ادارية للصيانة» (2026-12-10: قايمة عمليات فارما فلاي؛ ph.admin_refresh_stats / admin_mobiles / fix_negative_batches / import_items)
    «تعديل سعر بيع الاصناف حسب القرار» (2026-12-11: القرار بأرقامه ومنشور الوزارة، بمعاينة و«رجوع»؛ ph.price_decree_preview / price_list_match / price_apply / price_runs / price_run_undo)
    الدفتر: ph.note_list / note_save / note_delete · ph.task_list / task_add / task_done / task_done_all · ph.phone_list / phone_save / phone_delete / phone_kind_save / phone_kind_delete. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   let ui = null;
@@ -908,7 +908,7 @@
   window.AgzaScreens.pricedecree = priceDecree;
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
@@ -921,4 +921,4 @@
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (st.keys && st.keys(e)) stop();
   }, true);
-})();
+});

@@ -3,6 +3,7 @@
 // المسودة بعد إعادة التحميل، «بحث» عن عرض قديم، «خروج» مرتين، الآلة الحاسبة فوق الشاشة (200+15% = 230) ومفاتيحها مابتوصلش للشاشة،
 // الدور اللي مالوش، وعرض 412. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -67,7 +68,7 @@ function fakeBooks(){
     const step=async(page,s,v)=>{const sel=`.qt .aj-in[data-step="${s}"]`;await page.waitForSelector(sel);await page.fill(sel,v);await page.press(sel,'Enter')};
     const msg=page=>page.textContent('#qtMsg');
 
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
     // F2 في الشاشة الرئيسية (مفيش شاشة مفتوحة) = الآلة الحاسبة، وF2 تاني وهي متعلّمة بيقفلها
     await page.keyboard.press('F2');await page.waitForSelector('.ca');
@@ -211,13 +212,13 @@ function fakeBooks(){
     await ctx.close();
 
     // دور مالوش البيع
-    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'bot','test-pass-9');await menu(p2,'عرض أسعار');
     assert.match(await p2.textContent('.ag-win-body'),/الشاشة دي للي بيبيع/);
     await c2.close();
 
     // الموبايل
-    const c3=await newCtx(412,860),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const c3=await newCtx(412,860),p3=front(await c3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'taher','test-pass-1');await menu(p3,'عرض أسعار');
     await step(p3,'code','500');await step(p3,'qty','1');await step(p3,'parts','2');
     await step(p3,'code','600');await step(p3,'qty','2');

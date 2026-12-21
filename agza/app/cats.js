@@ -2,7 +2,7 @@
    جدول برقم كل تصنيف (ID) والكتابة بتدوّر بجزء من الاسم. «اضافة» / «تعديل» / «حذف»، والأساسي فيه «العمليات الحالية» و«العمليات المحذوفة».
    الفرعي زيادة: «اصناف هذه الفئة» (Enter، في جدول التقارير) و«تحويل الأصناف بهذه الفئة الى فئة اخرى».
    القراية لكل اللي بيبيع، والتعديل للمالك والمدير والصيدلي. الدفتر: ph.cat_list / cat_save / cat_active / cat_items / cat_move. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   let ui = null;
@@ -226,7 +226,7 @@
   window.AgzaScreens['cat-sub'] = (u) => open(u, 'sub');
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
@@ -241,4 +241,4 @@
     if (step) { stop(); st.sel = clamp(st.sel + step, 0, Math.max(0, st.view.length - 1)); say(''); render(); return; }
     if (e.key === 'Enter' && !(e.target.closest && e.target.closest('.sc-side button, .ag-win-bar button, .ct-tabs button'))) { stop(); openItems(); }
   }, true);
-})();
+});

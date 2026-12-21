@@ -65,7 +65,6 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 /* سطح المكتب والشبابيك */
 .ag-desk { flex: 1; padding: 22px 22px 10px; display: flex; gap: 18px; align-items: flex-start; }
 .ag-deskmain { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: calc(100vh - 130px); }
-.ag-deskmain > #windows { flex: none; }
 /* العمود اللي على اليمين زي فارما فلاي: الساعة الكبيرة والتاريخ و«مفاتيح البرنامج الهامة» */
 .ag-side { flex: none; width: 270px; padding: 16px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; text-align: center; }
 .ag-clock { margin: 0; color: var(--accent-ink); line-height: 1; }
@@ -82,9 +81,27 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
 .ag-userbox { margin-top: auto; align-self: flex-end; padding: 8px 4px 0; color: var(--muted); font-size: 13px; text-align: left; }
 .ag-userbox p { margin: 2px 0; }
 .ag-userbox b { color: var(--accent-ink); }
-/* لما شباك يتفتح العمود بيستخبى عشان الشباك ياخد العرض، إلا لو الشاشة عريضة قوي */
-.ag-desk:has(#windows > *) .ag-side, .ag-desk:has(#windows > *) .ag-userbox { display: none; }
-@media (min-width: 1700px) { .ag-desk:has(#windows > *) .ag-side { display: block; } }
+/* كذا شاشة مفتوحة مع بعض زي فارما فلاي (agza.js، طلبه 2026-12-21): الشاشة الرئيسية ثابتة تحت، والشبابيك طبقة فوقها. كل شباك في «مكان»
+   (.ag-slot) على قد المساحة اللي جنب العمود، وترتيبهم z-index من agza.js. المكان نفسه شفاف للماوس، فاللي باين من الرئيسية شغال.
+   اللي ورا عنوانه باهت (اللي قدام بس بلون كامل). الموبايل: شاشة واحدة ظاهرة زي ما كانت */
+@media screen and (min-width: 900px) {
+  .ag-desk { position: relative; }
+  #windows { position: absolute; top: 22px; left: 22px; right: 22px; bottom: 0; z-index: 2; pointer-events: none; }
+  .ag-slot { position: absolute; top: 0; left: 0; bottom: 0; right: 0; contain: layout; }   /* contain: اللي بياخد الشاشة كلها من جوه الشباك (fixed) بياخد مكان الشباك بس، والهيدر يفضل فوق */
+  .ag-slot:has(> .ag-win[data-kind="screenrec"]) { contain: none; }
+  #windows:has(.rc-play:not(.hidden)) { z-index: 6; }   /* تشغيل التسجيل بياخد الصفحة كلها */
+  .ag-slot > * { pointer-events: auto; }
+  html body #windows > .ag-slot:not(.on) > .ag-win > .ag-win-bar { filter: grayscale(0.75) opacity(0.7); }
+  .ag-slot:not(.on) > .ag-win { cursor: default; }
+}
+/* العمود (286 + 18 فراغ) بيفضل باين جنب الشباك لو فيه مكان */
+@media screen and (min-width: 1350px) { .ag-slot { right: 304px; } }
+@media screen and (min-width: 1350px) and (max-width: 1399px) {
+  .ag-slot:has(> .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"], [data-kind="wholesale"], [data-kind="wsquote"], [data-kind="salesfollow"], [data-kind="adjust"],
+    [data-kind^="cash-"], [data-kind="gaps"], [data-kind="quotes"], [data-kind="exchange"], [data-kind="offers"])), .ag-slot:has(.it-tabbed) { right: 0; }
+}
+@media screen and (min-width: 900px) { .ag-slot:has(> .ag-win:is([data-kind="repgrid"], [data-kind="shortrep"], [data-kind="screenrec"])) { right: 0; } }   /* الجداول العريضة بتاخد العرض كله */
+@media screen and (max-width: 899px) { .ag-slot:not(.on) { display: none; } }
 @media (max-width: 899px) { .ag-desk { display: block; } .ag-side { display: none; } .ag-deskmain { min-height: 0; } }
 .ag-welcome { max-width: 760px; margin: 30px auto; text-align: center; }
 .ag-welcome h2 { margin: 0 0 4px; color: var(--accent-ink); font-size: 22px; }
@@ -273,7 +290,7 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .it-tabbed .it-msg { min-height: 0; margin: 4px 2px 0; font-size: 13px; }
   .it-tabbed .it-msg:empty { display: none; }
   /* الشريط اللاصق بتاع الشباك العادي ملوش لازمة هنا (الكارت مالوش تمرير): بيرجع سطر عادي تحت */
-  html body #windows > .ag-win > .ag-win-body .it-card.it-tabbed > .it-bottom { position: static; margin: 6px 0 0; padding-block: 0; }
+  html body #windows > .ag-slot > .ag-win > .ag-win-body .it-card.it-tabbed > .it-bottom { position: static; margin: 6px 0 0; padding-block: 0; }
   .it-tabbed > .it-pane:not([hidden]) { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; padding: 4px 2px 2px; display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px 14px; align-content: start; }
   .it-tabbed .it-pane > * { min-width: 0; }
@@ -552,10 +569,10 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 @media (min-width: 900px) {
   /* شاشة البيع أو المرتجع الزيادة بنفس حجم الأساسية ومكانها (طلبه 2026-12-15: «حجمها بيصغر. لا، انا عايزها حجمها تبقى نفس الحجم»):
      التانيين وراها بالظبط، والتنقل بينهم PgDn / PgUp و«فاتورة 1 من 3». كانت متدرّجة وأصغر (1100 بكسل وأقصر 34 بكسل لكل واحدة) */
-  #windows.ag-multi { position: relative; --w: min(1240px, 100%); --sx: 0px; --sy: 0px; min-height: calc(min(84vh, 760px) + 16px); }
-  #windows.ag-multi > .ag-win, #windows.ag-multi > .sa-g { position: absolute; width: var(--w); max-width: none; margin: 0;
+  #windows > .ag-slot.ag-multi { --w: min(1240px, 100%); --sx: 0px; --sy: 0px; }
+  #windows > .ag-slot.ag-multi > .ag-win, #windows > .ag-slot.ag-multi > .sa-g { position: absolute; width: var(--w); max-width: none; margin: 0;
     left: calc((100% - var(--w)) / 2 - var(--i, 0) * var(--sx) + var(--dx, 0px)); top: calc(var(--i, 0) * var(--sy) + var(--dy, 0px)); }
-  #windows.ag-multi > .ag-win { z-index: 3; box-shadow: 0 16px 38px rgba(31, 45, 54, 0.18); }
+  #windows > .ag-slot.ag-multi > .ag-win { z-index: 3; box-shadow: 0 16px 38px rgba(31, 45, 54, 0.18); }
   .sa-g { z-index: 1; display: flex; flex-direction: column; height: min(84vh, 760px); background: var(--card); border: 1px solid var(--line); border-radius: 16px;
     box-shadow: 0 6px 20px rgba(31, 45, 54, 0.1); overflow: hidden; cursor: pointer; }
   .sa-g:hover { border-color: var(--accent); }
@@ -937,6 +954,14 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 .cd-tabs output { margin-inline-start: auto; font-size: 13px; color: var(--muted); }
 .cd-layer { position: fixed; inset: 0; z-index: 20; overflow: auto; padding: 12px; background: rgba(255, 255, 255, 0.97); }
 .cd-layer ~ .cd-layer { z-index: 21; }
+/* الكمبيوتر: الكارت (عميل، مورد) شباك فوق قايمته، والشاشات التانية باينة وراه وبتتداس (2026-12-21)؛ القايمة نفسها مستنياه */
+@media screen and (min-width: 900px) {
+  .cd-layer { background: none; pointer-events: none; }
+  .cd-layer > .cd-card { pointer-events: auto; }
+  .cd-layer > .cd-card > .it-bottom { position: sticky; bottom: -12px; z-index: 3; padding-block: 8px; background-color: var(--win-bg, #fff); }   /* الكارت أطول من المساحة: «حفظ» باين دايمًا */
+  .ag-win:has(.cd-layer) > .ag-win-bar, .ag-win-body:has(.cd-layer) :not(.cd-layer, .cd-layer *, :has(.cd-layer)) { pointer-events: none; }
+  html body #windows .ag-win:has(.cd-layer) > .ag-win-bar { filter: grayscale(0.75) opacity(0.7); }
+}
 .cd-card { max-width: 620px; margin: 0 auto; padding: 14px 18px 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(31, 45, 54, 0.08); }
 .cd-card.wide { max-width: 900px; }
 .cd-card .cd-code { flex: 0 0 130px; }
@@ -1009,6 +1034,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
   body.cd-printing .cd-print .cd-rwrap { max-height: none; overflow: visible; border: 0; }
   body.cd-printing .cd-print .cd-noprint, body.cd-printing .cd-print .cd-rbar input, body.cd-printing .cd-print .ag-close { display: none; }
   body.cd-printing .ag-win, body.cd-printing .ag-win-body { overflow: visible; }
+  body.cd-printing :is(#welcome, .ag-side, .ag-userbox, .ag-slot:not(:has(.cd-print))) { display: none; }   /* الشبابيك التانية والرئيسية مايزقّوش الورقة لتحت */
 }
 
 /* «تعديل المخزون» (Ctrl+B) */
@@ -2074,13 +2100,11 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) :is(.p
    الحجم بتاع فارما فلاي، وادمج بقى الحاجات من فوق ومن تحت»): جدول البيع في فارما فلاي حوالي 58% من الشباك والمشتريات حوالي 45%، وهنا
    كانوا 42% و37%. اللي فوق الجدول وتحته بقى أصغر (عنوان الشباك، الهوامش، سطر + − * /، الزراير، الإجمالي)، والجدول بياخد الباقي.
    والشاشات المتصغّرة تحت (agTabs) كانت بتغطي آخر الشباك (سطر الاختصارات): دلوقتي الشباك بيقصر قدها. الموبايل زي ما هو. */
-html:has(#agTabs:not(.hidden)) { --tabs-h: 40px; }
 @media (min-width: 900px) and (min-height: 560px) {
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
-    height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px)); }
-  #windows.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows.ag-multi > .sa-g {
-    height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px) - var(--i, 0) * var(--sy, 34px)); }
-  #windows.ag-multi { min-height: calc(100vh - var(--win-top, 130px) - 6px - var(--tabs-h, 0px)); }
+    height: calc(100vh - var(--win-top, 130px) - 6px); }
+  #windows > .ag-slot.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows > .ag-slot.ag-multi > .sa-g {
+    height: calc(100vh - var(--win-top, 130px) - 6px - var(--i, 0) * var(--sy, 34px)); }
   .ag-tabs { margin-top: 4px; padding: 4px 0; }
   .ag-tab { padding: 3px 10px; }
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-bar { padding-block: 4px; }
@@ -2122,11 +2146,11 @@ html:has(#agTabs:not(.hidden)) { --tabs-h: 40px; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .sa-cell input { padding: 1px 8px; border-radius: 8px; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid .vo-mic { width: 24px; height: 24px; font-size: 12px; }
   .ag-win .sa.pu .sa-grid .pu-in { padding: 0 4px; border-radius: 6px; }
-  /* المشتريات: خانات الأرقام كانت واخدة العرض كله واسم الصنف ~120 بكسل (بينزل 3 سطور). الخانات أضيق قد أرقامها، والعناوين بتنزل سطرين
-     زي فارما فلاي («خصم / أساسي»، «تاريخ / الصلاحية»)، والاسم بياخد الباقي (~360 على شاشة اللاب) */
-  .ag-win .sa.pu .pu-grid th { white-space: normal; vertical-align: bottom; }
+  /* المشتريات: خانات الأرقام كانت واخدة العرض كله واسم الصنف ~120 بكسل (بينزل 3 سطور). الخانات أضيق قد أرقامها، والعناوين سطر واحد (2026-12-21)، والاسم بياخد الباقي (~360 على شاشة اللاب) */
+  .ag-win .sa.pu .pu-grid th { vertical-align: bottom; }
   .ag-win .sa.pu .pu-grid col.c-n { width: 34px; } .ag-win .sa.pu .pu-grid col.c-code { width: 66px; }
   .ag-win .sa.pu .pu-grid col.c-q { width: 52px; } .ag-win .sa.pu .pu-grid col.c-p { width: 72px; } .ag-win .sa.pu .pu-grid col.c-d { width: 60px; }
+  .ag-win .sa.pu .pu-grid col.c-d1 { width: 80px; } .ag-win .sa.pu .pu-grid col.c-d2 { width: 74px; } .ag-win .sa.pu .pu-grid col.c-u { width: 44px; }
   .ag-win .sa.pu .pu-grid col.c-x { width: 80px; } .ag-win .sa.pu .pu-grid col.c-t { width: 88px; }
 }
 
@@ -2143,6 +2167,14 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 .ag-tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--accent, #217bab); border-radius: 10px;
   background: var(--accent-soft, #eaf4fa); color: var(--accent-ink, #17587a); font: inherit; font-size: 13px; cursor: pointer; }
 .ag-tab i { font-style: normal; opacity: .7; }
+/* الكمبيوتر: أسماء الشاشات المفتوحة في الهيدر على الشمال بعد القوايم (القوايم مابتتحركش)، واللي قدام متعلّمة */
+@media screen and (min-width: 900px) {
+  .ag-top > .ag-tabs { position: relative; order: 3; z-index: 1; flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; margin: 0; margin-inline-start: 10px; padding: 0; overflow: hidden; background: none; }
+  .ag-top:has(> .ag-tabs:not(.hidden)) > .ag-menubar { flex: 0 1 auto; margin-inline-end: 12px; }
+  .ag-top > .ag-tabs .ag-tab { display: block; flex: 0 1 auto; min-width: 0; margin: 0; padding: 3px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  .ag-top > .ag-tabs .ag-tab i { display: none; }
+  .ag-top > .ag-tabs .ag-tab.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+}
 .ag-tab:hover, .ag-tab:focus-visible { background: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent-soft, #eaf4fa); }
 
 /* «ارباح الفاتورة» في البيع (2026-12-10): الأساس فوق، والإجمالي تحت الجدول */
@@ -2541,22 +2573,21 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 @media screen and (min-width: 900px) and (min-height: 560px) {
   :root { --foot-h: 52px; }
   html, body { overflow: hidden; }
-  .ag-app { height: 100vh; min-height: 0; overflow: hidden; position: relative; }
-  .ag-desk { min-height: 0; overflow: hidden; }
+  .ag-app { height: 100vh; min-height: 0; overflow: clip; position: relative; }
+  .ag-desk { min-height: 0; overflow: clip; }   /* clip مش hidden: المؤشر على خانة في آخر شباك مايزقّش الشاشة كلها لفوق */
   .ag-deskmain { min-height: 0; }
   .ag-status { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
   .ag-app > .agza-sign { position: absolute; left: 50%; bottom: 14px; margin: 0; transform: translateX(-50%); pointer-events: none; z-index: 1; }
   /* الشبابيك العادية: أطول حاجة قد المكان، والباقي بيتسحب جوه الشباك */
-  #windows > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
-    display: flex; flex-direction: column; max-height: calc(100vh - var(--win-top, 130px) - var(--foot-h) - var(--tabs-h, 0px)); }
-  #windows > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-bar { flex: none; }
-  #windows > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #windows > .ag-slot > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
+    display: flex; flex-direction: column; max-height: calc(100vh - var(--win-top, 130px) - var(--foot-h)); }
+  #windows > .ag-slot > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-bar { flex: none; }
+  #windows > .ag-slot > .ag-win:not([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) > .ag-win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   /* البيع والمرتجع والمشتريات: نفس الطول القديم ناقص سطر الحالة */
   .ag-win:is([data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]) {
-    height: calc(100vh - var(--win-top, 130px) - var(--foot-h) - var(--tabs-h, 0px)); }
-  #windows.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows.ag-multi > .sa-g {
-    height: calc(100vh - var(--win-top, 130px) - var(--foot-h) - var(--tabs-h, 0px) - var(--i, 0) * var(--sy, 34px)); }
-  #windows.ag-multi { min-height: calc(100vh - var(--win-top, 130px) - var(--foot-h) - var(--tabs-h, 0px)); }
+    height: calc(100vh - var(--win-top, 130px) - var(--foot-h)); }
+  #windows > .ag-slot.ag-multi > .ag-win:is([data-kind="sales"], [data-kind="returns"]), #windows > .ag-slot.ag-multi > .sa-g {
+    height: calc(100vh - var(--win-top, 130px) - var(--foot-h) - var(--i, 0) * var(--sy, 34px)); }
   /* الشباك الصغير (سؤال، دفع، آجل، بدايل…): قد الشباك اللي تحته، وجسمه بيتسحب، وصف الزراير اللي في آخره ثابت تحت */
   .sa-shade { padding-top: 12px; padding-bottom: 12px; }
   .sa-shade > .sa-pop { --pop-bg: #fff; max-height: 100%; display: flex; flex-direction: column; }
@@ -2579,9 +2610,9 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
 }
 @media screen and (min-width: 900px) and (min-height: 560px) { .cs-inv { height: max(170px, calc(100vh - 590px)); } }@media screen and (min-width: 900px) and (min-height: 560px) {
   /* صف الزراير اللي في آخر الشاشة (طباعة، اكسل، خروج…): لو الشاشة أطول من الشباك بيفضل ظاهر تحت وهي بتتسحب */
-  #windows > .ag-win > .ag-win-body .it-bottom { position: sticky; bottom: -20px; z-index: 3; margin-bottom: -20px; padding-block: 8px 20px; background: var(--win-bg); }
+  #windows > .ag-slot > .ag-win > .ag-win-body .it-bottom { position: sticky; bottom: -20px; z-index: 3; margin-bottom: -20px; padding-block: 8px 20px; background: var(--win-bg); }
   /* لو تحت الصف رسالة («مفيش درج للكاش…») الصف ما يطلعش فوقيها */
-  #windows > .ag-win > .ag-win-body .it-bottom:has(~ :is(.it-msg, .ag-err):not(:empty):not(.hidden)) { margin-bottom: 0; padding-bottom: 8px; }
+  #windows > .ag-slot > .ag-win > .ag-win-body .it-bottom:has(~ :is(.it-msg, .ag-err):not(:empty):not(.hidden)) { margin-bottom: 0; padding-bottom: 8px; }
 }/* «متابعة المبيعات» على 1366: عناوين الأعمدة بتلف على سطرين، فالجدول كله بيبان من غير سحب جانبي («النسبة الكلية» كانت مقصوصة) */
 @media screen and (min-width: 900px) and (max-width: 1600px) {
   .sf-grid th { white-space: normal; line-height: 1.2; padding-inline: 4px; vertical-align: middle; }

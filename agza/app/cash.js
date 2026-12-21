@@ -13,7 +13,7 @@
    الشيكات (2026-12-10، 202612108200): «اختيار الحساب» فيه [F3] الشيكات زي فارما فلاي (رقم الشيك، تاريخ الاستحقاق، وحساب البنك)، في
    «تصفية مشتريات» (شيك لمورد) و«تصفية مبيعات أجلة» (شيك من عميل ببنكه: «اختيار البنك المسحوب عليه الشيك» اضافة / تعديل / حذف).
    «نتيجة الشيكات الشهرية»: مجموع كل يوم بالاستحقاق، والدوسة على اليوم بتفتح «الشيكات» («تعديل بيانات الشيك»، «اتصرف»، «الغاء الشيك»). */
-(function () {
+window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [] };
@@ -91,6 +91,7 @@
     pops = [];
     keyFor = null;
     exitGuard = null;
+    ui.onFront = null;
     ui.openWindow(title, '<div class="cs">' + inner + '<p id="csMsg" class="it-msg" role="status"></p><div class="sa-pops"></div></div>', kind);
     // × الشباك واختصارات القوايم وكليك القوايم بتعدّي على الحارس برضه («متأكد من الخروج وعدم الحفظ؟»)
     if (ui.onLeave) ui.onLeave((go) => (exitGuard ? exitGuard(go) : false));
@@ -146,6 +147,7 @@
     const back = document.activeElement;
     const p = popup('ask', 'تأكيد', '<p class="sa-qtext">' + esc(text) + '</p><div class="sa-acts"><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>');
     p.back = back;
+    p.save = !!opt.save;   // سؤال قبل حفظ فلوس (fresher)
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { p.back = null; close(p); yes(); };
     n.onclick = () => { close(p); if (opt.no) opt.no(); };
@@ -158,6 +160,32 @@
       return false;
     };
   }
+  // شاشات كتير مفتوحة مع بعض: الحساب ممكن يتغيّر من شاشة تانية والشباك ده مفتوح. reload بيقراه من الدفتر تاني واللي اتكتب واتعلّم بيفضل:
+  // true = اتغيّر، false = زي ما هو، null = قراية قديمة أو الشباك اتقفل. body = جسم الشباك ده بعينه (نفس الملف بيخدم الشباك اللي بعده)
+  // fresher: الشباك رجع قدام. لو فيه شغل لسه ماتحفظش (dirty) سؤال الحفظ القديم بيتقفل ويتقاله يراجع
+  function fresher(st, body, reload, dirty, text) {
+    ui.onFront = () => {
+      if (!body.isConnected || st.busy) return;
+      const had = dirty();
+      reload().then((changed) => {
+        if (!changed || !(had || dirty())) return;
+        const t = top();
+        if (t && t.save) close(t);
+        flash(text, true);
+      }).catch(fail);
+    };
+  }
+  // sure: بعد «نعم» وقبل ما الفلوس تتسجل بيتأكد إن الحساب لسه زي ما كان في السؤال، وإلا مايسجلش
+  function sure(st, body, reload, text, post) {
+    if (st.busy) return;
+    st.busy = true;
+    reload().then((changed) => {
+      if (changed === false && body.isConnected) { post(); return; }
+      st.busy = false;
+      if (body.isConnected) flash(text, true);
+    }).catch((e) => { st.busy = false; if (body.isConnected) fail(e); });
+  }
+  const CHANGED = 'الحساب اتغيّر من شاشة تانية: الأرقام اتحدّثت، راجعها قبل الحفظ';
   function printEl(el) {
     document.body.classList.add('cd-printing');
     el.classList.add('cd-print');
@@ -472,10 +500,13 @@
       }
       line.innerHTML = t;
     };
-    const load = () => rpc('handover_info').then((r) => {
-      if (kindNow() !== 'cash-handover') return;
+    // true = الوردية اتغيّرت (بيع أو حركة من شاشة تانية). mark = آخر حركة على الدرج: الكاشير مابيشوفش المتوقع، فالمرتجع والتحصيل بيبانوا منها
+    let seq = 0;
+    const load = () => { const my = seq += 1; return rpc('handover_info').then((r) => {
+      if (my !== seq || !body.isConnected) return null;
+      const sig = (x) => [x.shift_no, x.since, x.sales, x.expected, x.keep, x.mark].join('|'), was = st.info;
       st.info = r || {};
-      if (!st.info.drawer) { flash('مفيش درج للكاش: طريقة الدفع «كاش» مش مربوطة بخزنة', true); return; }
+      if (!st.info.drawer) { flash('مفيش درج للكاش: طريقة الدفع «كاش» مش مربوطة بخزنة', true); return false; }
       $q('#chDrawer').textContent = st.info.drawer;
       $q('#chSafe').textContent = st.info.safe || 'مفيش خزنة تستلم';
       $q('#chShift').textContent = st.info.shift_no == null ? 'جديدة' : st.info.shift_no;
@@ -483,8 +514,11 @@
       $q('#chSales').textContent = st.info.sales == null ? '0' : st.info.sales;
       left.value = Number(st.info.keep || 0).toFixed(2);
       calc();
-      shiftNotes(st.info.since, null).then((list) => { const box = $q('#chNotes'); if (box && kindNow() === 'cash-handover') box.innerHTML = notesHtml(list); }).catch(() => {});
-    }).catch(fail);
+      shiftNotes(st.info.since, null).then((list) => { const box = $q('#chNotes'); if (box && body.isConnected) box.innerHTML = notesHtml(list); }).catch(() => {});
+      return !!was && sig(was) !== sig(st.info);
+    }); };
+    const AGAIN = 'في بيع أو حركة اتسجلت بعد ما فتحت الشاشة دي: عدّ الدرج تاني قبل الحفظ';
+    fresher(st, body, load, () => counted.value.trim() !== '' || pops.some((p) => p.name === 'denoms'), AGAIN);
     const save = () => {
       if (st.busy) return;
       const c = amount(counted.value), l = amount(left.value) || 0;
@@ -494,11 +528,10 @@
       const ex = big && st.info && st.info.expected != null ? r2(c - Number(st.info.expected)) : null;
       ask('متأكد من اتمام عملية الجرد؟\nالمبلغ الذى تم عده: ' + money(c) + (l ? '\nالمبلغ الذى سيبقى بالخزينة: ' + money(l) : '') +
         (ex === null ? '' : '\n' + (ex < 0 ? 'العجز' : ex > 0 ? 'الزيادة' : 'لا عجز ولا زيادة') + ' بخزينة النقدية: ( ' + money(Math.abs(ex)) + ' )') +
-        '\n«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l), () => {
-        st.busy = true;
+        '\n«' + ((st.info && st.info.safe) || '') + '» تستلم ' + money(c - l), () => sure(st, body, load, AGAIN, () => {
         rpc('cash_handover', { p: { counted: c, left: l, client_uuid: st.uuid } }).then((r) => {
           st.busy = false;
-          if (kindNow() !== 'cash-handover') return;
+          if (!body.isConnected) return;
           st.uuid = uuid();
           const done = 'اتقفلت الوردية ' + r.shift_no + ': «' + (r.safe || (st.info && st.info.safe) || '') + '» استلمت ' + money(Number(r.counted) - Number(r.left || 0)) +
             (Number(r.left) ? '، وفضل بالخزينة ' + money(r.left) : '') + (r.diff != null ? ' · المتوقع ' + money(r.expected) + ' · ' + gap(r.diff) : '');
@@ -506,12 +539,12 @@
           // «ShiftCloseReceipt»: إيصال التقفيل بيتطبع بعد التسليم لو الجهاز مختاره
           if (window.AgzaReceipt && window.AgzaReceipt.bigConf && window.AgzaReceipt.bigConf().shift) printShiftReceipt(null);
           // «فتح درج النقدية» بعد الجرد زي فارما فلاي (اعدادات فلاى، للجهاز ده): الفلوس بتطلع من الدرج للخزنة
-          if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok && kindNow() === 'cash-handover') flash(done + ' · ' + d.error, true); });
+          if (window.AgzaDrawer) window.AgzaDrawer.open().then((d) => { if (!d.ok && body.isConnected) flash(done + ' · ' + d.error, true); });
           counted.value = '';
-          load();
+          load().catch(fail);
           counted.focus();
         }).catch((e) => { st.busy = false; fail(e); });
-      });
+      }), { save: true });
     };
     const denoms = () => denomsPopup((t) => { counted.value = String(t); calc(); counted.focus(); });
     body.addEventListener('input', calc);
@@ -521,13 +554,13 @@
       const a = b.getAttribute('data-act');
       if (a === 'save') save();
       else if (a === 'denoms') denoms();
-      else if (a === 'follow') openFollow(ui);
+      else if (a === 'follow' && !ui.show('cashfollow')) flash('«متابعة خزينة النقدية» مش متاحة ليك', true);   // في شباكها
     });
     keyFor = (e) => {
       if ((e.key === '*' || e.code === 'NumpadMultiply') && (e.target === counted || e.target === left || !e.target.matches('input, select, textarea'))) { denoms(); return true; }
       return enterNext(e, ['chCounted'], save);
     };
-    load();
+    load().catch(fail);
     counted.focus();
   }
 
@@ -612,7 +645,7 @@
       b.blur();                                   // Enter بعدها = «تفاصيل الوردية» زي فارما فلاي، مش الزرار تاني
       if (a === 'detail') detail();
       else if (a === 'fix') fix();
-      else if (a === 'hand') openHandover(ui);
+      else if (a === 'hand' && !ui.show('handover')) flash('«جرد خزينة النقدية» مش متاحة ليك', true);   // في شباكها
       else if (a === 'more') load(true);
       // «طباعة كشف» زي فارما فلاي: إيصال الوردية المختارة، والشغالة لأ
       else if (a === 'print') { const r = cur(); if (r && r.open) flash('يجب اقفال هذه الوردية قبل طباعتها', true); else if (r) shiftDetail(r, true); }
@@ -795,7 +828,7 @@
       const a = b.getAttribute('data-act');
       if (a === 'save') save();
       else if (a === 'moves') moves();
-      else if (a === 'cats') openCats(ui);
+      else if (a === 'cats' && !ui.show('cashcats')) flash('«تعريف مجالات المصروفات و المقبوضات» مش متاحة ليك', true);   // في شباكها
     });
     keyFor = (e) => {
       const step = e.target === op ? { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key] : 0;
@@ -803,6 +836,7 @@
       return enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
     };
     load().then(() => op.focus());
+    ui.onFront = () => { if (kindNow() === c.kind) load(); };   // بند جديد اتعرّف في شباك تاني
   }
 
   // ------------------------------------------------------------------ البحث عن عميل / مورد
@@ -864,11 +898,12 @@
     $q('#' + o.pre + 'Val').textContent = money(v);
     $q('#' + o.pre + 'Net').textContent = money(v - disc);
     if (!st.typed) $q('#' + o.pre + 'Paid').value = v - disc > 0 ? String(r2(v - disc)) : '';
-    const a = accOf(o.accId());
-    $q('#' + o.pre + 'Bal').textContent = a ? money(a.balance) : '—';
+    accBal(o);
     afterCalc(o, st);
     return v;
   }
+  const accBal = (o) => { const a = accOf(o.accId()); $q('#' + o.pre + 'Bal').textContent = a ? money(a.balance) : '—'; };   // رصيد الحساب المختار
+  const owedSig = (o, rows) => rows.map((r) => o.key(r) + '=' + Number(o.owed(r) || 0)).join('|');   // الفواتير اللي لسه وباقي كل واحدة
   // «المديونية بعد الدفع»: الدفع والخصم الاتنين بينزّلوا الحساب (ph.pay_supplier / ph.collect_customer)
   function afterCalc(o, st) {
     const paid = amount($q('#' + o.pre + 'Paid').value), d = amount($q('#' + o.pre + 'Disc').value);
@@ -921,18 +956,29 @@
       $q('#cpOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.total || 0), 0));
       refresh();
     };
-    const loadSup = (s) => rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
-      if (kindNow() !== 'cash-supplier') return;
+    // keep = قراية تانية لنفس المورد (fresher / sure): اللي اتكتب واتعلّم بيفضل
+    let seq = 0;
+    const loadSup = (s, keep) => { const my = seq += 1; return rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
+      if (my !== seq || !body.isConnected || (keep && st.sup !== s)) return null;
       // ترتيب فارما فلاي: الإشعارات (المرتجعات) الأول، وبعدها الفواتير بترتيب إدخالها
       const rows = ((r && r.rows) || []).slice().sort((a, b) => (b.doc_type === 'purchase_return') - (a.doc_type === 'purchase_return') || Number(a.doc_id) - Number(b.doc_id));
-      st.sup = s; st.rows = rows; st.picked = new Set(); st.cur = null; st.typed = false; st.pctMode = false;
-      $q('#cpQ').value = s.name;
-      $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
-      st.bal = Number((r && r.balance) || 0);
+      const bal = Number((r && r.balance) || 0);
+      if (keep && bal === st.bal && owedSig(o, rows) === owedSig(o, st.rows)) return false;
+      st.sup = s; st.rows = rows; st.bal = bal;
+      if (keep) st.picked = new Set(rows.map(o.key).filter((k) => st.picked.has(k)));
+      else {
+        st.picked = new Set(); st.cur = null; st.typed = false; st.pctMode = false;
+        $q('#cpQ').value = s.name;
+        $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
+      }
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b>' + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : '') +
         chip('فواتير لسه:', '<b dir="ltr">' + st.rows.length + '</b>');
       draw();
-    }).catch(fail);
+      return true;
+    }).catch((e) => { if (keep) throw e; fail(e); }); };
+    const again = () => (st.sup ? loadSup(st.sup, true) : Promise.resolve(false));
+    const dirty = () => st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
+    fresher(st, body, () => { loadAccounts().then(() => { if (body.isConnected) accBal(o); }).catch(() => {}); return again(); }, dirty, CHANGED);
     // مورد تاني والأول مختار: «هل تريد تغيير هذا المورد» زي فارما فلاي («لا» = يفضل الأول)
     const pick = picker($q('#cpQ'), $q('#cpHits'), findSuppliers, (x) => '<span dir="auto">' + esc(x.name) + '</span><small dir="ltr">' + esc(x.legacy_id || x.id) + '</small>',
       (s) => {
@@ -956,7 +1002,7 @@
         const mm = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(0, 4) : '');
         const num = (x) => (x == null || x === '' ? '' : String(Number(x)));
         const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
-          : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع', 'الخصم', 'التكلفة', 'تاريخ الصلاحية', 'بونص', 'إجمالي التكلفة'];
+          : ['م', 'الكود', 'اسم الصنف', 'الكمية', 'سعر البيع', 'الخصم', 'التكلفة', 'الصلاحية', 'بونص', 'إجمالي التكلفة'];
         const rows = (v.lines || []).map((l, i) => '<tr><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.code) + '</td><td dir="auto">' + esc(l.name) + (l.returned ? ' <b>إشعار</b>' : '') + '</td>' +
           (back ? '<td dir="ltr">' + mm(l.expiry) + '</td><td dir="ltr">' + num(l.units) + '</td><td class="num">' + money(l.price) + '</td><td dir="ltr">' + num(l.disc) + '</td>'
             : '<td dir="ltr">' + num(l.packs) + '</td><td class="num">' + money(l.price) + '</td><td dir="ltr">' + num(l.disc) + '</td><td class="num">' + Number(l.cost || 0).toFixed(3) + '</td>' +
@@ -1051,23 +1097,22 @@
       if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(owedSel) + ')', true); $q('#cpPaid').focus(); return; }
       ask('تصفية «' + s.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' بـ ' + money(paid) + ' من «' + accName(acc) + '» يستحق ' + dmy(chq.due)
         : 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
-        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => {
-        st.busy = true;
+        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
         rpc('pay_supplier', { p: { supplier_id: s.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#cpReceipt').value.trim(),
           note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due } : undefined } }).then((r) => {
           st.busy = false;
-          if (kindNow() !== 'cash-supplier') return;
+          if (!body.isConnected) return;
           st.uuid = uuid();
           flash('اتسجل ' + r.no + (paid ? ': اتدفع ' + money(paid) + ' لـ «' + s.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = ''; noteLeft($q('#cpNote'));
           // المدفوع والمتعلّم يتمسحوا قبل ما الفواتير تتجاب تاني: لو ماجاتش، الدوسة التانية ماتدفعش مرتين
           st.picked = new Set(); st.typed = false; st.pctMode = false; $q('#cpDisc').value = '0'; $q('#cpPct').value = ''; $q('#cpPaid').value = ''; draw();
-          loadAccounts().then(() => { if (kindNow() === 'cash-supplier') setAcc('cpAcc', chq ? safeId() : acc); }).catch(() => {}).then(() => { if (kindNow() === 'cash-supplier') return loadSup(s); });
+          loadAccounts().then(() => { if (body.isConnected) setAcc('cpAcc', chq ? safeId() : acc); }).catch(() => {}).then(() => { if (body.isConnected) return loadSup(s); });
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
-      });
+      }), { save: true });
     };
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
@@ -1082,10 +1127,10 @@
     // زي فارما فلاي: الخروج وفيه تصفية لسه ماتحفظتش «متأكد من الخروج وعدم الحفظ؟»
     // go: لو جاي من × الشباك أو اختصار/قايمة (ui.onLeave) بيكمّل اللي كان رايحله، وإلا بيقفل الشاشة
     exitGuard = (go) => {
-      const dirty = st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
-      if (!dirty) return false;
+      if (!dirty()) return false;
       const t = top();
-      if (t && t.name === 'ask') return true;   // السؤال ده مفتوح فعلًا: مانكررهوش
+      if (t && t.save) close(t);   // سؤال الحفظ مفتوح: سؤال الخروج مكانه
+      else if (t && t.name === 'ask') return true;   // السؤال ده مفتوح فعلًا: مانكررهوش
       ask('متأكد من الخروج وعدم الحفظ؟', typeof go === 'function' ? go : () => ui.closeWindow());
       return true;
     };
@@ -1093,13 +1138,13 @@
       if (e.key === '/' && !e.target.matches('input[type="text"], input:not([type]), textarea') && st.rows.length) { all(st.picked.size !== st.rows.length); return true; }
       return pick.key(e) || enterNext(e, ['cpDisc', 'cpPct', 'cpPaid', 'cpAcc', 'cpReceipt', 'cpNote'], save);
     };
-    loadAccounts().then(() => { if (kindNow() === 'cash-supplier') { setAcc('cpAcc', safeId()); refresh(); } }).catch(fail);
+    loadAccounts().then(() => { if (body.isConnected) { setAcc('cpAcc', safeId()); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
     if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => {
       // من «فاتورة مشتريات» بعد «هل تود سداد هذه الفاتورة؟»: الفاتورة دي متعلّم عليها
       const k = 'purchase:' + (opts.purchase || '');
       if (opts.purchase && st.rows.some((r) => o.key(r) === k)) { st.picked.add(k); draw(); }
-      if (kindNow() === 'cash-supplier') $q('#cpDisc').focus();
+      if (body.isConnected) $q('#cpDisc').focus();
     });
     else $q('#cpQ').focus();
   }
@@ -1154,17 +1199,28 @@
       const w = tb.closest('.cd-gridwrap');
       if (w) w.scrollTop = w.scrollHeight;   // الأحدث تحت زي فارما فلاي
     };
-    const loadCust = (c) => rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
-      if (kindNow() !== 'cash-collect') return;
-      st.cust = c; st.rows = (r && r.rows) || []; st.n = (r && r.n) || 0; st.picked = new Set(); st.cur = null; st.typed = false;
-      $q('#ccQ').value = c.name;
-      $q('#ccDisc').value = '0';
-      st.bal = Number((r && r.balance) || 0);
+    // keep = قراية تانية لنفس العميل (fresher / sure): اللي اتكتب واتعلّم بيفضل
+    let seq = 0;
+    const loadCust = (c, keep) => { const my = seq += 1; return rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
+      if (my !== seq || !body.isConnected || (keep && st.cust !== c)) return null;
+      const rows = (r && r.rows) || [], n = (r && r.n) || 0, bal = Number((r && r.balance) || 0);
+      if (keep && bal === st.bal && n === st.n && owedSig(o, rows) === owedSig(o, st.rows)) return false;
+      st.cust = c; st.rows = rows; st.n = n; st.bal = bal;
+      if (keep) st.picked = new Set(rows.map(o.key).filter((k) => st.picked.has(k)));
+      else {
+        st.picked = new Set(); st.cur = null; st.typed = false;
+        $q('#ccQ').value = c.name;
+        $q('#ccDisc').value = '0';
+      }
       $q('#ccWho').innerHTML = '<b dir="auto">' + esc(c.name) + '</b>' + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') +
         (c.phone ? chip('', '<span dir="ltr">' + esc(c.phone) + '</span>') : '') + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : Number(r && r.balance) < 0 ? 'own' : '') +
         chip('فواتير لسه:', '<b dir="ltr">' + st.n + '</b>' + (st.n > st.rows.length ? ' (ظاهر آخر ' + st.rows.length + ')' : ''));
       draw();
-    }).catch(fail);
+      return true;
+    }).catch((e) => { if (keep) throw e; fail(e); }); };
+    const again = () => (st.cust ? loadCust(st.cust, true) : Promise.resolve(false));
+    const dirty = () => st.cust && (st.picked.size || (amount($q('#ccPaid').value) || 0) > 0 || (amount($q('#ccDisc').value) || 0) > 0);
+    fresher(st, body, () => { if (big) loadAccounts().then(() => { if (body.isConnected) accBal(o); }).catch(() => {}); return again(); }, dirty, CHANGED);
     const pick = picker($q('#ccQ'), $q('#ccHits'), findCustomers, (x) => '<span dir="auto">' + esc(x.name) + (x.legacy_id ? ' <small dir="ltr">' + esc(x.legacy_id) + '</small>' : '') + '</span>' +
       '<small dir="ltr">' + money(x.balance) + '</small>', (c) => loadCust(c).then(() => $q(big ? '#ccDisc' : '#ccPaid').focus()));
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
@@ -1194,8 +1250,7 @@
       }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.sa-in').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p><div class="sa-acts"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>'; });
     };
     const sales = () => {
-      const f = window.AgzaScreens.salesfollow;
-      if (f) f(ui, st.cust ? { customer: { id: st.cust.id, name: st.cust.name } } : null);
+      ui.open('salesfollow', st.cust ? { customer: { id: st.cust.id, name: st.cust.name } } : null);
     };
     const need = () => { if (!st.cust) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); } return st.cust; };
     const back = (c) => () => openCollect(ui, { customer: c });
@@ -1229,8 +1284,7 @@
       if (!need()) return;
       const r = st.rows.find((x) => o.key(x) === st.cur);
       if (!r) { flash('دوس على الفاتورة الأول', true); return; }
-      const f = window.AgzaScreens.salesfollow;
-      if (f) f(ui, { customer: { id: st.cust.id, name: st.cust.name }, no: r.no, day: r.day });
+      ui.open('salesfollow', { customer: { id: st.cust.id, name: st.cust.name }, no: r.no, day: r.day });
     };
     const change = () => { st.cust = null; st.bal = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
     const save = () => {
@@ -1251,26 +1305,25 @@
       const prior = st.bal == null ? 0 : Math.max(0, r2(st.rows.reduce((x, r) => x + Number(r.rest || 0), 0) - st.bal));
       const need = Math.max(0, r2(owedSel - prior));
       if (settle.length && r2(paid + disc) < need) { flash('المبلغ المدفوع يجب ان يغطى مديونية البونات التى تم اختيارها (' + money(need) + (prior && need ? ' بعد الرصيد السابق ' + money(prior) : '') + ')', true); $q('#ccPaid').focus(); return; }
-      const go = () => {
-        st.busy = true;
+      const go = () => sure(st, body, again, CHANGED, () => {
         rpc('collect_customer', { p: { customer_id: c.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#ccReceipt').value.trim() || null,
           note: $q('#ccNote').value.trim() || null, client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due, bank_id: chq.bank_id } : undefined } }).then((r) => {
           st.busy = false;
-          if (kindNow() !== 'cash-collect') return;
+          if (!body.isConnected) return;
           st.uuid = uuid();
           flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = ''; noteLeft($q('#ccNote'));
           st.picked = new Set(); st.typed = false; $q('#ccDisc').value = '0'; $q('#ccPaid').value = ''; draw();   // زي سداد المورد: مايتحصّلش مرتين لو القايمة ماجاتش
-          (big ? loadAccounts().then(() => { if (kindNow() === 'cash-collect') setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }).catch(() => {}) : Promise.resolve())
-            .then(() => loadCust(c)).then(() => { if (kindNow() === 'cash-collect') { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
+          (big ? loadAccounts().then(() => { if (body.isConnected) setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }).catch(() => {}) : Promise.resolve())
+            .then(() => { if (body.isConnected) return loadCust(c); }).then(() => { if (body.isConnected) { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
         }).catch((e) => { st.busy = false; fail(e); });
-      };
+      });
       const owed = st.rows.reduce((s, r) => s + Number(r.rest || 0), 0);
       const prompt = 'متأكد من أنهاء هذه العملية؟ تصفية «' + c.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' (' + chq.bank + ') بـ ' + money(paid) + ' يتودع في «' + accName(acc) + '» يستحق ' + dmy(chq.due)
         : 'مدفوع ' + money(paid) + (big ? ' في «' + accName(acc) + '»' : '')) : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم متحصّلة' : '') + '؟';
-      if (paid + disc > r2(owed) && r2(owed) > 0) ask('المدفوع أكبر من القيمة الغير المسددة (' + money(owed) + '): الزيادة هتبقى رصيد له. ' + prompt, go); else ask(prompt, go);
+      if (paid + disc > r2(owed) && r2(owed) > 0) ask('المدفوع أكبر من القيمة الغير المسددة (' + money(owed) + '): الزيادة هتبقى رصيد له. ' + prompt, go, { save: true }); else ask(prompt, go, { save: true });
     };
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
@@ -1281,20 +1334,20 @@
     });
     // زي سداد المورد: الخروج وفيه تحصيل لسه ماتحفظش بيسأل
     exitGuard = (go) => {
-      const dirty = st.cust && (st.picked.size || (amount($q('#ccPaid').value) || 0) > 0 || (amount($q('#ccDisc').value) || 0) > 0);
-      if (!dirty) return false;
+      if (!dirty()) return false;
       const t = top();
-      if (t && t.name === 'ask') return true;
+      if (t && t.save) close(t);
+      else if (t && t.name === 'ask') return true;
       ask('متأكد من الخروج وعدم الحفظ؟', typeof go === 'function' ? go : () => ui.closeWindow());
       return true;
     };
     keyFor = (e) => pick.key(e) || enterNext(e, ['ccDisc', 'ccPaid', 'ccAcc', 'ccReceipt', 'ccNote'], save);
     rpc('handover_info').then((h) => {
-      if (kindNow() !== 'cash-collect') return;
+      if (!body.isConnected) return;
       st.drawer = h && h.drawer_id;
       if (!big) { $q('#ccDrawer').textContent = (h && h.drawer) || 'مفيش درج'; refresh(); }
     }).catch(fail);
-    if (big) loadAccounts().then(() => { if (kindNow() === 'cash-collect') { setAcc('ccAcc', (accounts.find((a) => a.drawer) || {}).id); refresh(); } }).catch(fail);
+    if (big) loadAccounts().then(() => { if (body.isConnected) { setAcc('ccAcc', (accounts.find((a) => a.drawer) || {}).id); refresh(); } }).catch(fail);
     $q('#ccQ').focus();
     if (opts && opts.customer && opts.customer.id) loadCust(opts.customer);   // راجع من «كشف حساب» / «المبالغ المخصومة»
   }
@@ -1310,8 +1363,8 @@
       '<div class="cd-main"><div class="ck-left"><div class="cd-gridwrap"><table class="cd-grid cs-grid"><thead><tr><th>اسم الحساب</th><th>النوع</th><th>حساب ربح وخسارة</th></tr></thead><tbody id="ckRows"></tbody></table></div>' +
         '<div class="ck-form"><p class="tl-sub" id="ckMode">بند جديد</p>' +
           '<label class="sa-f"><span>اسم الحساب</span><input id="ckName" maxlength="60" dir="auto" autocomplete="off"></label>' +
-          '<div class="ck-kinds" role="radiogroup" aria-label="النوع"><label class="it-chk"><input type="radio" name="ckKind" value="out" checked> ' + CATKIND.out + '</label>' +
-            '<label class="it-chk"><input type="radio" name="ckKind" value="in"> ' + CATKIND.in + '</label></div>' +
+          '<div class="ck-kinds" role="radiogroup" aria-label="النوع"><label class="it-chk"><input type="radio" form="' + FORM + '" name="ckKind" value="out" checked> ' + CATKIND.out + '</label>' +
+            '<label class="it-chk"><input type="radio" form="' + FORM + '" name="ckKind" value="in"> ' + CATKIND.in + '</label></div>' +
           // «حساب ربح وخسارة» زي فارما فلاي: البند بيدخل في «حساب المكسب والخسارة» (الجديد عليه العلامة)
           '<div class="ck-checks"><label class="it-chk"><input type="checkbox" id="ckPnl" checked> حساب ربح وخسارة</label>' +
             '<label class="it-chk" id="ckActiveRow" hidden><input type="checkbox" id="ckActive" checked> شغال</label></div></div></div>' +
@@ -1802,7 +1855,7 @@
 
   // ------------------------------------------------------------------ الكيبورد
   document.addEventListener('keydown', (e) => {
-    if (!ui || e.isComposing || !mine()) return;
+    if (!ui || !ui.on() || e.isComposing || !mine()) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const p = top();
     if (p) {
@@ -1830,4 +1883,4 @@
   window.AgzaScreens.transfer = openTransfer;
   window.AgzaScreens.checks = openChecks;
   window.AgzaScreens.accounts = openAccounts;
-})();
+});

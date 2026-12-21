@@ -145,7 +145,7 @@
     // زي فارما فلاي: من هنا لشاشة «تقرير المخزون» (اخر فواتير / الخصم الأساسى / متوسط التكلفة) بجدول الأصناف والطباعة والاكسل،
     // لأصناف المخزن المختار في القايمة بس (طلبه 2026-12-12: المخازن التانية بتتفتح من المخازن نفسها؛ F7 لوحده = الافتراضى)
     const items = p.q('[data-items]'), pick = here();
-    if (items) items.onclick = () => window.AgzaScreens['rep-stock'](ui, { store: { id: pick.id, name: pick.name } });
+    if (items) items.onclick = () => ui.open('rep-stock', { store: { id: pick.id, name: pick.name } });
     rpc('store_value').then((rows) => {
       if (st.pops.indexOf(p) < 0) return;
       const tr = (name, n, s, c, tag) => '<tr><' + (tag || 'td') + ' dir="auto">' + esc(name) + '</' + (tag || 'td') + '><td dir="ltr">' + n + '</td><td dir="ltr">' + money(s) + '</td><td dir="ltr">' + money(c) + '</td></tr>';
@@ -169,7 +169,7 @@
         if (a === 'exit') u.closeWindow();
         else if (a === 'add') openName(null);
         else if (a === 'edit') { if (here()) openName(here()); } else if (a === 'del') remove(); else if (a === 'def') makeDefault(); else if (a === 'exp') expired(); else if (a === 'hide') hide(); else if (a === 'value') value();
-        else if (a === 'move' && here()) { const id = here().id; ask('متأكد من نقل محتويات هذا المخزن الى مخزن آخر؟', () => window.AgzaScreens.stocktransfer(u, { from: id, all: true })); }
+        else if (a === 'move' && here()) { const id = here().id; ask('متأكد من نقل محتويات هذا المخزن الى مخزن آخر؟', () => u.open('stocktransfer', { from: id, all: true })); }
         return;
       }
       const tr = e.target.closest('.st-list tr[data-k]');
@@ -184,7 +184,7 @@
   window.AgzaScreens.stores = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {

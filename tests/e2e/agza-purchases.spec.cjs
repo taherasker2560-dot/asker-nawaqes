@@ -6,6 +6,7 @@
 // بالإجمالي قبل التعديل، وShift+X. و«حذف الفاتورة» (نفس اليوم): «لا» مابيبعتش، السبب لو مابتتمسحش في الشباك، والممسوحة مابتتلاقيش.
 // AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -156,7 +157,7 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const rows=()=>page.$$eval('.sa-rows tr',t=>t.map(r=>Object.fromEntries([...r.children].map(c=>[c.dataset.c,c.textContent.trim()]))));
     const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
     const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
@@ -177,7 +178,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/فواتير مشتريات/);
     assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
     assert.deepEqual(await page.$$eval('.pu-grid thead th',h=>h.map(x=>x.textContent)),
-      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
+      ['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','ضريبة','خصم أساسي','خصم إضافي','التكلفة','الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     await focusIs('#puDoc');
     assert.equal(await page.inputValue('#puDay'),cairoDay().split('-').reverse().join('/'),'التاريخ جاهز بالنهارده');
     // «مساحة الأصناف قد فارما فلاي» (2026-12-12): جدول الأصناف ~45% من الشباك زي فارما فلاي (وكان هنا ~35%)
@@ -273,8 +274,8 @@ function fakeBooks(){
     await page.waitForFunction(()=>!document.querySelector('.pu-grid')&&/جرد/.test((document.querySelector('.ag-win')||{}).textContent||''));
     await page.keyboard.press('Control+KeyP');await page.waitForSelector('.pu-grid');await nRows(3);
     r=await rows();assert.deepEqual([r[1].price,r[1].total],['12.00 جديد','32.40'],'الفاتورة رجعت زي ما هي');
-    // زي فارما فلاي: الفاتورة كانت مفتوحة ورا الجرد ورجعت بحالتها، والمختار لسه سطر الشراب
-    assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية');
+    // زي فارما فلاي: الفاتورة كانت مفتوحة ورا الجرد وجت قدام بحالتها، والجرد لسه مفتوح وراها، والمختار لسه سطر الشراب
+    assert.match(await page.textContent('#agTabs'),/جرد المخزون/,'الجرد لسه مفتوح');
     // «بيانات الصنف ( I )» زي فارما فلاي: شباك I فيه زرار كارت الصنف كله، والفاتورة بتفضل
     await page.keyboard.press('KeyI');await pop('price');await page.click('.sa-pop[data-name="price"] [data-card]');
     await page.waitForSelector('.ag-win[data-kind="items"] .it-cardwrap [data-f="name_en"]');
@@ -384,7 +385,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.pu-vinfo'),/المورد\s*مخزن تجربة \(9001\)/);
     assert.match(await page.textContent('.pu-vinfo'),/الحالة\s*غير مسددة/);
     assert.match(await page.textContent('.pu-vinfo'),/اشعار المرتجع\s*~T-100/);
-    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','الخصم','التكلفة','تاريخ الصلاحية','بونص','إجمالي التكلفة']);
+    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','سعر البيع','الخصم','التكلفة','الصلاحية','بونص','إجمالي التكلفة']);
     assert.deepEqual(await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))),[
       '1 | 201 | DEMOFLU 20 TAB | 2 | 30.00 | 25 | 22.500 | 05/2028 |  | 45.00','2 | 203 | DEMOSYRUP 100ML | 3 | 12.00 | 10 | 10.800 | 12/2030 | 1 | 32.40',
       '3 | 201 | DEMOFLU 20 TAB إشعار | 1 | 30.00 | 25 | 22.500 | '+s.lines[2].expiry.slice(5,7)+'/'+s.lines[2].expiry.slice(0,4)+' |  | 22.50']);
@@ -605,7 +606,8 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await noPop();
 
     // (2026-12-11، زي فارما فلاي) «أجزاء» و«رقم التشغيلة» بدوسة على عنوانهم، و«رقم المنشأة» فوق، و«خصم اضافى» / «تكاليف اضافية» في «انهاء»
-    await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');await focusIs('#puDoc');
+    await page.keyboard.press('Control+KeyP');await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='فاتورة مشتريات');await focusIs('#puCode');await page.focus('#puDoc');   // رجعت بالمؤشر مكان ما سابه
+    
     await type('T-102');await page.keyboard.press('Enter');await type('9001');await focusIs('#puCode');
     await page.click('#puRef2');await type('MN-77');await focusIs('#puCode');
     await page.click('th[data-col="units"]');await page.click('th[data-col="lot"]');
@@ -646,7 +648,7 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#puRef2'),'','الفاتورة الجديدة من غير رقم منشأة');
     // الفاتورة المحفوظة: «أجزاء» و«رقم التشغيلة» و«رقم المنشأة»، والخصم والتكاليف الإضافية لوحدهم تحت
     await openSaved('T-102');
-    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','الخصم','التكلفة','تاريخ الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
+    assert.deepEqual(await page.$$eval('.pu-vtab thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','الخصم','التكلفة','الصلاحية','رقم التشغيلة','بونص','إجمالي التكلفة']);
     assert.equal((await page.$$eval('.pu-vtab tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent).join(' | '))))[0],'1 | 201 | DEMOFLU 20 TAB | 0 | 2 | 30.00 | 25 | 22.500 | 05/2028 | LOT-A1 |  | 15.00');
     assert.match(await page.textContent('.pu-vinfo'),/رقم المنشأة\s*MN-77/);
     // الجمهور: (2 شريط من 3 = ثلثين علبة) × 30 + 1 × 10 + (2 وشريط) × 30 = 100، والصافي 77.50 − 2.50 + 1 = 76 → 24%

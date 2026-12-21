@@ -2,6 +2,7 @@
 // الدفتر (/rest/v1) مزيّف ببيانات مصنوعة. بيجرب: اضافة/تعديل/مسح بالزرار وبالكيبورد، مربع «خلصت» و«انهاء الكل» والطباعة،
 // البحث والبيانات وإضافة أرقام (Shift+Ctrl+F7)، الملاحظات في عنوان تقرير النواقص، الكاشير، وعرض 412. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -84,7 +85,7 @@ function fakeBooks(){
       await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
     const menu=(page,text,m=5)=>page.evaluate(([t,i])=>{document.querySelector(`.ag-menu[data-menu="${i}"] .ag-menu-btn`).click();
       [...document.querySelectorAll(`.ag-menu[data-menu="${i}"] .ag-item`)].find(b=>b.textContent.includes(t)).click()},[text,m]);
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
     // المهام: عمود Task Description (بعده الميعاد والمخزن)؛ الباقي: آخر عمود
     const cells=()=>page.$$eval('.tl-list tbody tr[data-k]',r=>r.map(x=>(x.closest('.tl-tasks')?x.children[1]:x.lastElementChild).textContent));
@@ -293,7 +294,7 @@ function fakeBooks(){
     await ctx.close();
 
     // ---------------- الكاشير: يضيف مذكرة ومهمة، ومايعدلش
-    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'cash','test-pass-2');
     const off=()=>p2.$$eval('.tl [data-act]',b=>b.map(x=>x.dataset.act+':'+(x.disabled?0:1)).join(' '));
     await menu(p2,'مفكرة الأحوال');await p2.waitForSelector('.tl-list tbody tr[data-k]');
@@ -306,7 +307,7 @@ function fakeBooks(){
     await c2.close();
 
     // ---------------- الموبايل: من غير سحب بالعرض
-    const c3=await newCtx(412,860),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const c3=await newCtx(412,860),p3=front(await c3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'taher','test-pass-1');
     db.tasks.push({id:100,body:'Non registered ExpiryDate for [A VERY LONG SAMPLE ITEM NAME 500 MG 30 TABLETS]',item:201});
     const fits=()=>p3.evaluate(()=>document.documentElement.scrollWidth<=412&&[...document.querySelectorAll('.ag-win-body, .sa-list')].every(b=>b.scrollWidth<=b.clientWidth+1));
