@@ -6,6 +6,7 @@
 // اللي اتكتب بيفضل، الطباعة. الأدوار وعرض 412. «جرد مؤجل» (الصيدلي بيجرد، والمالك بيوافق أو يمسح من «تعديل المخزون ← تعديلات تحتاج
 // موافقة المشرف»، والصنف اللي عليه تعديل مستني). AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -126,7 +127,7 @@ function fakeBooks(){
       noPop:()=>page.waitForSelector('.sa-pop',{state:'detached'}),
       msg:(id,re)=>page.waitForFunction(([i,s])=>new RegExp(s).test((document.querySelector(i)||{}).textContent||''),[id,re.source]),
       popRows:()=>page.$$eval('.sa-pop tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim())))});
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const {shot,step,pop,noPop,msg,popRows,lbAsk,lbGone}=helpers(page);
     const type=async(s,v)=>{await step(s);await page.keyboard.type(v);await page.keyboard.press('Enter')};
     const lines=()=>page.$$eval('.tr-grid tr[data-i]',t=>t.map(r=>[1,4,5,6,7].map(i=>r.children[i].textContent.trim())));
@@ -139,7 +140,7 @@ function fakeBooks(){
     await page.waitForSelector('.tr');
     assert.equal(await page.textContent('.ag-win-bar b'),'تحويل بضائع من مخزن الى آخر');
     await msg('#trMsg',/اضغط «جديد»/);
-    assert.deepEqual(await page.$$eval('.tr-grid th',t=>t.map(x=>x.textContent)),['م','الكود*','اسم الصنف','سعر البيع','تاريخ الصلاحية','عبوة','وحدة','M']);
+    assert.deepEqual(await page.$$eval('.tr-grid th',t=>t.map(x=>x.textContent)),['م','الكود*','اسم الصنف','سعر البيع','الصلاحية','عبوة','وحدة','M']);
     assert.equal(await page.isHidden('[data-act="save"]'),true,'«حفظ» مستخبي لحد ما يبقى فيه سطور');
     await page.click('[data-act="dead"]');await msg('#trMsg',/^حط أصناف في التحويل الأول$/);
     await page.click('[data-act="new"]');
@@ -344,7 +345,7 @@ function fakeBooks(){
     // زي فارما فلاي: «قائمة بأصناف لها ارصدة سالبة»: سطر لكل تاريخ صلاحية سالب، بأسامي أعمدته وعداده (شفناها 12-18)
     assert.equal(await page.textContent('.sa-pop .sa-popbar b'),'قائمة بأصناف لها ارصدة سالبة');
     assert.equal(await page.textContent('.cn-neg-n'),'Showing 1 out of 1');
-    assert.deepEqual(await page.$$eval('.cn-neg th',t=>t.map(x=>x.textContent)),['كود الصنف','اسم الصنف','سعر البيع','العبوات','الوحدات','تاريخ الصلاحية','الفئة','المخزن']);
+    assert.deepEqual(await page.$$eval('.cn-neg th',t=>t.map(x=>x.textContent)),['كود الصنف','اسم الصنف','سعر البيع','العبوات','الوحدات','الصلاحية','الفئة','المخزن']);
     assert.deepEqual(await page.$$eval('.cn-neg tbody tr',t=>t.map(r=>[...r.cells].map(c=>c.textContent.trim()))),[['207','MOCKAZOLE 20 CAP','12.50','-2','','2029/01','TABLETS','المخزن الرئيسي']]);
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop',{state:'detached'});
     await page.fill('#cnSince','2026-11-01');
@@ -440,7 +441,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');
     await page.waitForSelector('.cn-mtab tbody tr[data-m]');
     assert.deepEqual(db.calls.filter(c=>c[0]==='months').at(-1),['months',{p_item:207,p_store:1}]);
-    assert.deepEqual(await page.$$eval('.cn-mtab th',t=>t.map(x=>x.textContent)),['تاريخ الصلاحية','الكمية قبل','الكمية','']);
+    assert.deepEqual(await page.$$eval('.cn-mtab th',t=>t.map(x=>x.textContent)),['الصلاحية','الكمية قبل','الكمية','']);
     assert.deepEqual(await mrows(),[['01/2029','-2','0','X'],['01/2031','1','1','']],'السالب بيبدأ صفر');
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('data-part')),'p','المؤشر على أول تاريخ');
     // «إضافة تاريخ» (Insert): «ادخل تاريخ صلاحية مناسب على هيئة 12/…» و«التاريخ المدخل موجود، يجب اختيار تاريخ مختلف»
@@ -498,7 +499,7 @@ function fakeBooks(){
     await ctx.close();
 
     // ================= الأدوار: الصيدلي يحوّل ومايجردش، والكاشير ولا ده ولا ده
-    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'phar','test-pass-3');
     await p2.keyboard.press('Shift+F12');await p2.waitForSelector('.tr');
     // الصيدلي يحوّل للهالك بس مايشيلش من النواقص: مفيش علامة ولا عمود، وR بتقول للمالك بس
@@ -520,7 +521,7 @@ function fakeBooks(){
     assert.match(await p2.textContent('.ag-soon-h'),/الشاشة دي للمالك والمدير$/);
     assert.match(await p2.textContent('.ag-soon p:last-child'),/إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل»/);
     await c2.close();
-    const c3=await newCtx(),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const c3=await newCtx(),p3=front(await c3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'cash','test-pass-2');
     await p3.keyboard.press('Shift+F12');await p3.waitForSelector('.ag-soon-h');
     assert.match(await p3.textContent('.ag-soon-h'),/للمالك والمدير والصيدلي/);
@@ -528,7 +529,7 @@ function fakeBooks(){
 
     // ================= «جرد مؤجل» (اعدادات فلاى): الصيدلي بيجرد والكميات بتستنى موافقة المشرف، والصنف اللي عليه تعديل مستني
     db.deferred=true;db.sheet[0].pending=true;
-    const c5=await newCtx(),p5=await c5.newPage();p5.on('pageerror',e=>errs.push(e.message));
+    const c5=await newCtx(),p5=front(await c5.newPage());p5.on('pageerror',e=>errs.push(e.message));
     const s5=helpers(p5).shot,cm5=re=>p5.waitForFunction(s=>new RegExp(s).test((document.querySelector('#cnMsg')||{}).textContent||''),re.source);
     await login(p5,'phar','test-pass-3');
     await p5.keyboard.press('Control+KeyU');await p5.waitForSelector('#cnSince');
@@ -559,7 +560,7 @@ function fakeBooks(){
     // المالك: «فيه … تعديل جرد مستني موافقتك» في الجرد ← «تعديل المخزون ← تعديلات تحتاج موافقة المشرف»
     db.pending=[{id:11,item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:16,before:20,now:18,months:null,stale:false,apply:14,by:'صيدلي',at:'2026/12/11 13:05'},
       {id:12,item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:3,before:3,now:2,months:[{month:'2031-01',units:3}],stale:true,apply:3,by:'كاشير',at:'2026/12/11 13:20'}];
-    const c6=await newCtx(),p6=await c6.newPage();p6.on('pageerror',e=>errs.push(e.message));
+    const c6=await newCtx(),p6=front(await c6.newPage());p6.on('pageerror',e=>errs.push(e.message));
     const s6=helpers(p6).shot,am6=re=>p6.waitForFunction(s=>new RegExp(s).test((document.querySelector('#ajMsg')||{}).textContent||''),re.source);
     const perr=re=>p6.waitForFunction(s=>new RegExp(s).test((document.querySelector('.sa-pop[data-name="pending"] .sa-err')||{}).textContent||''),re.source);
     await login(p6,'taher','test-pass-1');
@@ -603,7 +604,7 @@ function fakeBooks(){
     db.pending=[{id:13,item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',op:'جرد المخزون',units:16,before:20,now:20,months:null,stale:false,apply:16,by:'صيدلي',at:'2026/12/11 13:05'}];
 
     // ================= الموبايل (412): مفيش سحب للصفحة بالعرض، وخانة الكتابة باينة
-    const c4=await newCtx(412,860),pm=await c4.newPage();pm.on('pageerror',e=>errs.push(e.message));
+    const c4=await newCtx(412,860),pm=front(await c4.newPage());pm.on('pageerror',e=>errs.push(e.message));
     const m=helpers(pm);
     await pm.addInitScript(()=>{window.print=()=>{}});
     await login(pm,'taher','test-pass-1');

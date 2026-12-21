@@ -3,6 +3,7 @@
 // الدفتر (/rest/v1) مزيّف ببيانات مصنوعة. بيجرب كمان: المستخدم اللي اتحددتله قوايم مايشوفش غيرها، الصيدلى مايفتحش الشاشات دي،
 // والخروج بيسجّل وقت الخروج. عرض 1366 و412. AGZA_SHOTS=<فولدر> = صور.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -131,7 +132,7 @@ function fakeBooks(){
     // التاني تحت) كانت بتبعتله «شفافية 20%» فيشف شباك أجزا الحقيقي. دلوقتي مفيش طلب من الاختبار بيوصله
     const strays=[];
     await ctx.route('http://127.0.0.1:8092/**',r=>{strays.push(r.request().postData());r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'})});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
     const login=async(u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
       await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
@@ -488,7 +489,7 @@ function fakeBooks(){
     await page.click('[data-st="print"]');await page.check('[data-dev="bigcredit"]');
     await page.click('[data-st="backup"]');
     assert.equal((await page.textContent('[data-act="save"]')).replace(/\s+/g,' ').trim(),'حفظ و خروج F10','زرار فارما فلاي');
-    await page.keyboard.press('F10');await page.waitForSelector('.ag-win',{state:'detached'});   // «حفظ و خروج»
+    await page.keyboard.press('F10');await page.waitForSelector('.ag-win[data-kind="settings"]',{state:'detached'});   // «حفظ و خروج»
     const sv=last('save_settings')[1].p;
     assert.deepEqual(last('save_min_profit')[1],{p_pct:15},'أدنى ربح اتحفظ');
     assert.match(last('save_logo')[1].p_logo,/^data:image\/png;base64,/,'اللوجو اتحفظ');
@@ -523,7 +524,7 @@ function fakeBooks(){
     assert.deepEqual(await page.evaluate(()=>{const d=window.AgzaDevice;d.save({zebra:true,mute:true});const on=[document.documentElement.classList.contains('ag-zebra'),d.beep('bad')];d.save({zebra:false,mute:false});
       return on.concat(document.documentElement.classList.contains('ag-zebra'))}),[true,false,false]);
     // «بالامكان فتح اكثر من نسخة» مقفولة: الشباك التاني بيقول إن أجزا مفتوح؛ «اشتغل هنا» بيوقف الأولاني، ومفاتيحه مابتشتغلش
-    const pg2=await ctx.newPage();pg2.on('pageerror',e=>errs.push(e.message));await pg2.goto(base+'agza.html');
+    const pg2=front(await ctx.newPage());pg2.on('pageerror',e=>errs.push(e.message));await pg2.goto(base+'agza.html');
     await pg2.waitForSelector('#agOne');assert.match(await pg2.textContent('#agOne'),/أجزا مفتوح بالفعل في شباك تاني على الجهاز ده/);
     if(shots)await pg2.screenshot({path:path.join(shots,'agza-one-instance-1366.png')});
     await pg2.click('[data-one="here"]');await pg2.waitForSelector('#agOne',{state:'detached'});
@@ -540,11 +541,11 @@ function fakeBooks(){
     await menu('اعدادات فلاى');await page.waitForSelector('[data-st="run"]');await page.click('[data-st="run"]');
     await page.selectOption('[data-dev="color"]','emerald');
     assert.deepEqual(await html(),['royal','#00796b','#aeb6bf']);
-    await page.click('.fl [data-act="exit"]');await page.waitForSelector('.ag-win',{state:'detached'});
+    await page.click('.fl [data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="settings"]',{state:'detached'});
     assert.deepEqual(await html(),['royal','#7d1028','#aeb6bf'],'رجع المحفوظ');
     await page.evaluate(()=>window.AgzaDevice.save({design:'classic',color:'calmsky',touch:'gold'}));
     assert.deepEqual(await html(),['royal','#217bab','#c5a253'],'تصميم قديم محفوظ = «ملكي»');
-    const tip1=await page.textContent('#agTip');assert.match(tip1,/^نصيحة/);await page.click('#agTip');assert.notEqual(await page.textContent('#agTip'),tip1,'دوسة جابت نصيحة تانية');
+    const tip1=await page.textContent('#agTip');assert.match(tip1,/^نصيحة/);await page.$eval('#agTip',b=>b.click());assert.notEqual(await page.textContent('#agTip'),tip1,'دوسة جابت نصيحة تانية');
 
     // ---------------- عمل نسخة احتياطية (Shift+F9): الطلب بيروح للجهاز والنتيجة بتظهر لوحدها
     // وشريط تحت زي الشاشة الرئيسية في فارما فلاي: آخر نسخة، و«جاري عمل نسخة احتياطية…» وهي شغالة

@@ -131,8 +131,7 @@
     clearInterval(pollTimer);
     clearInterval(clockTimer);
     closeMenus();
-    dropParked();    // الشاشات المستخبية بتتشال: اللي داخل بعده مايشوفهاش
-    closeWindow();   // والترحيب يرجع للي داخل بعده
+    closeAll();   // كل الشاشات المفتوحة بتتشال: اللي داخل بعده مايشوفهاش
     showLogin(msg);
   }
   $('loginForm').addEventListener('submit', function (e) {
@@ -263,37 +262,59 @@
       if (openMenu === mi) closeMenus(); else showMenu(mi, false);
       return;
     }
-    if (b.classList.contains('ag-has-sub')) { b.parentNode.classList.toggle('open'); return; }
+    if (b.classList.contains('ag-has-sub')) { b.parentNode.classList.toggle('open'); fitSub(b.parentNode); return; }
     if (b.dataset.path) { closeMenus(); run(findPath(b.dataset.path)); }
   });
+  // القايمة اللي جنب («رسومات بيانية» آخر سطر في التقارير): لو هتعدي آخر الشاشة بتطلع لفوق، فكل بنودها باينة
+  function fitSub(sub) {
+    var d = sub.querySelector('.ag-drop-sub');
+    if (!d) return;
+    d.style.top = '';
+    var r = d.getBoundingClientRect(), over = r.bottom - window.innerHeight + 8;
+    if (r.height && over > 0) d.style.top = Math.round((parseFloat(getComputedStyle(d).top) || 0) - Math.min(over, r.top - 8)) + 'px';
+  }
   $('menubar').addEventListener('mouseover', function (e) {
-    var m = e.target.closest('.ag-menu');
+    var m = e.target.closest('.ag-menu'), sub = e.target.closest('.ag-sub');
+    if (sub && !sub.contains(e.relatedTarget)) fitSub(sub);
     if (m && openMenu >= 0 && +m.getAttribute('data-menu') !== openMenu) showMenu(+m.getAttribute('data-menu'), false);
   });
   document.addEventListener('click', function (e) { if (!e.target.closest('.ag-menubar')) closeMenus(); });
 
   // ------------------------------------------------------------------ الشبابيك
   // الشاشات اللي اتبنت: كل شاشة ملف لوحده (agza/app/<اسمها>.js) بتسجّل نفسها في window.AgzaScreens باسمها اللي في البند (الخانة الرابعة)
-  // win()/body(): الشباك اللي قدام زي الأول، إلا لو شباك الشاشة دي نفسها مستخبي ورا («كذا شاشة مفتوحة مع بعض»): ساعتها شباكها هي
-  // (برة الصفحة، فالشغل اللي بيرجع متأخر بيروح عليها، وكيبورد الشاشات بيشوف إنها مش قدام: isConnected)
+  // win()/body(): شباك الشاشة دي هي، قدام أو ورا (null لو اتقفل)، فالشغل اللي بيرجع متأخر بيروح على شباكه.
+  // on(): الشباك ده هو اللي قدام؟ كيبورد كل شاشة بيسأل عليه الأول، عشان المفاتيح تروح لشباك واحد بس
   function byKind(k) {
     var hit = null;
     MENUS.forEach(function (m) { flat(m.items, []).forEach(function (it) { if (!hit && it[3] === k) hit = it; }); });
     return hit;
   }
-  function uiFor() {
-    var u = { call: call, esc: esc, num: num, when: when, session: session, closeWindow: closeWindow,
-      openWindow: function (t, h, k) { openWindow(t, h, k); u.mine = $('windows').querySelector('.ag-win'); },
+  // key = بند القايمة: كل بند ليه شباك واحد (keyOf)
+  function uiFor(key) {
+    var u = { key: key, call: call, esc: esc, num: num, when: when, session: session,
+      openWindow: function (t, h, k) { openWindow(u, t, h, k); },
+      closeWindow: function () { closeSlot(u.slot); },
+      win: function () { return u.slot && slots.indexOf(u.slot) >= 0 ? winOf(u.slot) : null; },
       body: function () { var w = u.win(); return w ? w.querySelector('.ag-win-body') : null; },
-      win: function () { return u.mine && isParked(u.mine) ? u.mine : $('windows').querySelector('.ag-win'); },
+      on: function () { return !!u.slot && front() === u.slot; },
       drag: draggable, place: place,
-      // حارس الخروج: fn(go) بتتندهي قبل ما agza.js يهدّ الشباك الحالي (× العنوان، شاشة تانية، نفس الشاشة تاني، Esc، Ctrl+F6، التبويبات).
-      // لو رجّعت true يبقى هي هتسأل وتنده go() لو المستخدم وافق؛ false أو مفيش = كمّل. الركن (الشباك المستخبي) مش هدّ فمايسألش
+      // حارس الخروج: fn(go) بتتندهي قبل ما agza.js يقفل الشباك (× العنوان، Esc، فتح نفس الشاشة من الأول، الخروج من البرنامج).
+      // لو رجّعت true يبقى هي هتسأل وتنده go() لو المستخدم وافق؛ false أو مفيش = كمّل
       onLeave: function (fn) { var w = u.win(); if (w) w.agLeave = typeof fn === 'function' ? fn : null; },
-      // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية»)، بنفس صلاحيات القايمة
-      // أو باسمها (شاشة من غير اختصار، زي «خيارات المبيعات ← المبيعات المحفوظة»)
-      go: function (key) { var it = keys[String(key).toLowerCase()] || byKind(key); if (!it || !allowed(it)) return false; closeMenus(); run(it, true); return true; } };
+      // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية») أو باسمها (شاشة من غير اختصار)، بنفس صلاحيات القايمة.
+      // go = تتفتح من الأول (بتستلم صنف أو فاتورة من الشاشة دي)، وshow = لو مفتوحة تيجي قدام بحالتها
+      go: function (k, as) { return jump(k, true, as); },   // as = شكل تاني لنفس الشاشة، بشباكه («المبيعات المحفوظة» من «مبيعات نقدية لم تسدد»)
+      show: function (k) { return jump(k, false); },
+      // شاشة تانية على حاجة معينة (متابعة مبيعات العميل ده، سداد المورد ده): بتتفتح في شباكها، والشاشة دي بتفضل مفتوحة وراها زي فارما فلاي
+      open: function (kind, arg) { closeMenus(); run(byKind(kind), true, null, arg || {}); } };
     return u;
+  }
+  function jump(k, fresh, as) {
+    var it = keys[String(k).toLowerCase()] || byKind(k);
+    if (!it || !allowed(it)) return false;
+    if (as) { it = it.slice(); it[4] = as; }
+    closeMenus(); run(it, fresh);
+    return true;
   }
 
   // الشبابيك بتتحرك زي فارما فلاي (طلبه 2026-12-08: «شاشات متحركة زي فارما فلاي»): الشباك بيتسحب من شريط العنوان بالماوس،
@@ -345,6 +366,7 @@
     var bar = w && w.querySelector('.ag-win-bar');
     if (!bar) return;
     var o = positions()[posKey(w)];
+    if (w.agOff && (!o || !w.hasAttribute('data-pos'))) o = w.agOff;   // نفس مكان شباك تاني مفتوح: متزحزح عنه (spread)؛ الفواتير مكان كل فاتورة المحفوظ أولى
     if (o && movable()) seat(w, bar, Number(o[0]) || 0, Number(o[1]) || 0, true);
     else { w.style.removeProperty('--dx'); w.style.removeProperty('--dy'); }
   }
@@ -369,7 +391,7 @@
         window.removeEventListener('pointerup', end);
         window.removeEventListener('pointercancel', end);
         w.classList.remove('ag-dragging');
-        if (far) savePos(k, at);
+        if (far) { w.agOff = null; savePos(k, at); }
         if (done) done(far);
       }
       window.addEventListener('pointermove', mv);
@@ -379,13 +401,13 @@
     bar.addEventListener('dblclick', function (e) {
       if (e.target.closest('button') || !movable()) return;
       seat(w, bar, 0, 0);
-      savePos(posKey(w), null);
+      w.agOff = null; savePos(posKey(w), null);
     });
     place(w);
   }
   // الفواتير طولها على قد الشاشة (agza.css): مكان أول الشبابيك تحت الراس، بيتقاس لما شباك يتفتح ولما الشاشة تتغير
   function winTop() { var w = $('windows'); if (w) document.documentElement.style.setProperty('--win-top', Math.round(w.getBoundingClientRect().top + window.scrollY) + 'px'); }
-  function relayout() { winTop(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); }
+  function relayout() { winTop(); layers(); drawTabs(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); }
   window.addEventListener('resize', relayout);
   window.addEventListener('agza-look', relayout);   // تصميم تاني = الهيدر اتغير طوله: الشبابيك بتتحسب تاني
   // «تأكيد» بـ«نعم» و«لا» (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم … والحاجات اللي زي كده أنا بحبها كلها كده»):
@@ -475,96 +497,222 @@
   // فالتصليح ده مايشدّش المؤشر لأول خانة بعدها (كان بيحصل لو الدوسة جت قبل الـ360ms، وDel يروح للخانة: وقعت على CI)
   var downAt = 0, downWin = null;   // الشباك اللي اتداس جوه ساعتها (السطر نفسه ممكن يترسم من جديد بعد الدوسة)
   document.addEventListener('pointerdown', function (e) { downAt = Date.now(); downWin = e.target && e.target.closest ? e.target.closest('.ag-win') : null; }, true);
-  function rescueFocus() {
-    var w = $('windows').querySelector('.ag-win');
-    if (!w) return;
-    var since = Date.now();
+  function firstField(box) {
+    var pick = function (sel) { return Array.prototype.filter.call(box.querySelectorAll(sel), function (e) { return e.offsetParent !== null; })[0]; };
+    return pick('input:not([type=hidden]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]):not([readonly])') ||
+      pick('[tabindex]:not([tabindex="-1"]):not(.ag-close)') || pick('button:not([disabled]):not(.ag-close):not(.sa-x1)');
+  }
+  function rescueFocus(s) {
+    var w = winOf(s), since = Date.now();
     var check = function () {
-      if ($('windows').querySelector('.ag-win') !== w || openMenu >= 0 || document.querySelector('.sa-shade')) return;
+      if (front() !== s || winOf(s) !== w || openMenu >= 0 || document.querySelector('body > .sa-shade') || w.querySelector('.sa-shade')) return;
       if (downAt >= since && downWin === w) return;
       var a = document.activeElement;
       if (a && a !== document.body && w.contains(a)) return;
-      var vis = function (e) { return e.offsetParent !== null; };
-      var pick = function (sel) { return Array.prototype.filter.call(w.querySelectorAll(sel), vis)[0]; };
-      var t = pick('input:not([type=hidden]):not([disabled]):not([readonly]), select:not([disabled]), textarea:not([disabled]):not([readonly])') ||
-        pick('[tabindex]:not([tabindex="-1"]):not(.ag-close)') || pick('button:not([disabled]):not(.ag-close)');
+      var t = firstField(w);
       if (t) try { t.focus(); } catch (e) { /* مش مهم */ }
     };
     setTimeout(check, 60);
     setTimeout(check, 360);
   }
-  // حارس الخروج (ui.onLeave): true = الشاشة بتسأل المستخدم وهتنده go لو وافق، فمانكمّلش دلوقتي
-  function askLeave(w, go) {
-    var fn = w && w.agLeave, r = false;
+
+  // ------------------------------------------------------------------ كذا شاشة مفتوحة مع بعض زي فارما فلاي
+  // طلبه 2026-12-21: «ممكن افتح فاتورة مرتجعات وفاتورة مرتجع مشتريات وفاتورة مشتريات وفاتورة مبيعات وحساب عميل، وكل ده ممكن افتحه عادي
+  // في فارما فلاي … عايزك تطبق لي نفس طريقة فارما فلاي» (كانت شاشة واحدة قدام وخمس شاشات بس بيستخبوا تحت، والباقي بيتلغي).
+  // كل شاشة شباك مستقل فوق الشاشة الرئيسية، بتفضل بحالتها لحد ما تتقفل: فتح غيرها مابيلغيهاش، ودوسة على أي حتة باينة منها (أو اسمها
+  // فوق، أو اختصارها تاني، أو Ctrl+F6) بتجيبها قدام. اللي قدام بس هو اللي بياخد الكيبورد والمؤشر، واللي ورا كله inert غير عنوانه: مابياخدش
+  // تركيز، فشغله اللي بيرجع متأخر مايسحبش المؤشر من تحت إيد اللي بيكتب. كل شباك جوه «مكان» (.ag-slot) هو وفواتيره التانية (.sa-g).
+  // الموبايل: شاشة واحدة ظاهرة زي الأول، وKEEP بس هما اللي بيفضلوا مفتوحين وراها.
+  var KEEP = ['sales', 'returns', 'purchases', 'preturns', 'items'];
+  var FULL = '[data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]';   // طول المكان كله
+  var slots = [], slotNo = 0;   // من ورا لقدام: { key, no, u, el, focus (آخر خانة كان عليها) }
+  function front() { return slots[slots.length - 1] || null; }
+  function winOf(s) { return s ? s.el.querySelector('.ag-win') : null; }
+  function keyOf(it) { return (it[3] || 'soon:' + it[0]) + (it[4] ? '|' + it[4] : ''); }
+  function slotBy(key) { return slots.filter(function (s) { return s.key === key; })[0] || null; }
+  function current() { var w = winOf(front()); return w ? w.getAttribute('data-kind') : ''; }
+  // جسم الشباك وأي كارت مفتوح فوقه (العنوان لأ: بيتسحب منه ويتقفل وهو ورا)
+  function inside(s) { var w = winOf(s); return w ? Array.prototype.filter.call(w.children, function (x) { return !x.classList.contains('ag-win-bar'); }) : []; }
+  function hold(s) {
+    var on = s === front(), x1 = s.el.querySelector('.ag-close');
+    inside(s).forEach(function (x) { x.inert = !on; });
+    if (x1) x1.tabIndex = on ? 0 : -1;   // × اللي ورا بالماوس بس: Tab مايوصلوش
+  }
+  function layers() {
+    slots.forEach(function (s, i) {
+      s.el.classList.toggle('on', i === slots.length - 1);
+      s.el.style.zIndex = i + 1;
+      hold(s);
+    });
+    var a = document.activeElement;
+    if (a && a.closest && a.closest('.ag-slot:not(.on)')) a.blur();
+    $('welcome').classList.toggle('hidden', slots.length > 0 && !movable());   // الكمبيوتر: الشاشة الرئيسية بتفضل باينة من تحت الشبابيك
+  }
+  // المؤشر يرجع للخانة اللي كان عليها في الشباك ده، وإلا أول خانة فيه (أو في الشباك الصغير المفتوح جواه)
+  function giveFocus(s) {
+    var t = s.focus, pops = s.el.querySelectorAll('.sa-shade'), w = winOf(s), all = inside(s);
+    var up = pops[pops.length - 1] || (all.length > 1 && all[all.length - 1].getClientRects().length ? all[all.length - 1] : null);   // شباك صغير أو كارت فوق الشاشة
+    if (!t || !(up || s.el).contains(t) || t.offsetParent === null || t.disabled) t = up && Array.prototype.filter.call(up.querySelectorAll(YES_B), function (y) { return !y.disabled && !y.closest('[data-keep]'); })[0] || w && firstField(up || w);   // سؤال اتفتح والشباك ورا: على «نعم»
+    if (t) try { t.focus({ preventScroll: true }); } catch (e) { /* مش مهم */ }
+  }
+  function activate(s, quiet) {   // quiet = قدام لحد ما حارسه يرد بس (askLeave): الشاشة ماتقراش الدفتر تاني وهي بتتقفل
+    if (front() !== s) { slots.splice(slots.indexOf(s), 1); slots.push(s); }
+    layers();
+    giveFocus(s);
+    drawTabs();
+    if (!quiet && s.u.onFront) s.u.onFront();
+  }
+  function openWindow(u, title, html, kind) {
+    var s = u.slot && slots.indexOf(u.slot) >= 0 ? u.slot : null;
+    if (!s) {
+      s = u.slot = { key: u.key, no: slotNo += 1, u: u, el: document.createElement('div'), focus: null };
+      s.el.addEventListener('focusin', function (e) { s.focus = e.target; });
+      $('windows').appendChild(s.el);
+      slots.push(s);
+    }   // نفس الشباك بمحتوى تاني (نتيجة تقرير): بيفضل في مكانه، ولو المستخدم سابه وراح لغيره مايطلعش قدامه
+    s.el.className = 'ag-slot';
+    s.el.innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
+      '<div class="ag-win-bar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="قفل">×</button></div>' +
+      '<div class="ag-win-body">' + html + '</div></section>';
+    var w = winOf(s), body = w.querySelector('.ag-win-body'), btn = body.querySelector('[data-refresh]');
+    body.agHtml = html;
+    // كارت بيتفتح والشباك ورا (كان بيحمّل): بيتقفل قبل ما يدخل، وإلا أول خانة فيه كانت هتاخد المؤشر من اللي قدام
+    w.appendChild = function (el) { el.inert = s !== front(); return Element.prototype.appendChild.call(w, el); };
+    layers();
+    winTop();
+    w.querySelector('.ag-close').addEventListener('click', function () { closeGuarded(s); });
+    draggable(w);
+    spread(s);
+    drawTabs();
+    if (front() === s) rescueFocus(s);
+    if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+  }
+  // شباك هيتفتح فوق شباك تاني بالظبط: بيتزحزح شوية عنه عشان الاتنين يبانوا. الفواتير طولها المكان كله، فبتتزحزح بالعرض بس ناحية
+  // الساعة والمفاتيح لو فيه مكان (طولها وعرضها زي ما هما: «نفس الحجم»، طلبه 2026-12-15)، والباقي لتحت وبالعرض
+  function spread(s) {
+    var w = winOf(s), full = w.matches(FULL), saved = positions()[posKey(w)], base = saved || [0, 0], area = freeArea(), room = $('windows').getBoundingClientRect().right;
+    if (!movable() || (saved && w.hasAttribute('data-pos'))) return;
+    var tops = slots.filter(function (x) { return x !== s; }).map(function (x) { return winOf(x).getBoundingClientRect(); });
+    for (var n = 1; n <= 6; n++) {
+      var r = w.getBoundingClientRect();
+      if (!tops.some(function (o) { return Math.abs(o.top - r.top) < 12 && Math.abs(o.right - r.right) < 12; })) return;
+      var old = w.agOff, dx = full ? 40 : -26, dy = full ? 0 : 26;
+      w.agOff = [Number(base[0]) + dx * n, Number(base[1]) + dy * n]; place(w);
+      var q = w.getBoundingClientRect();
+      // مفيش مكان للزحزحة (شباك بعرض الشاشة أو بطولها): يفضل فوق التاني بالظبط، واسمه في الهيدر
+      if (q.left < area.left || q.right > room || Math.abs(q.left - r.left - dx) > 2 || Math.abs(q.top - r.top - dy) > 2) { w.agOff = old || null; place(w); return; }
+    }
+  }
+  function closeSlot(s, quiet) {
+    var i = slots.indexOf(s);
+    if (i < 0) return;
+    slots.splice(i, 1);
+    s.el.remove();
+    if (s.key === 'settings' && window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // الإعدادات اتقفلت من غير حفظ: الشكل المحفوظ
+    if (quiet) return;
+    if (i === slots.length && i) activate(front()); else { layers(); drawTabs(); }   // اللي كان وراها بيبقى قدام
+  }
+  function closeAll() { slots.slice().forEach(function (s) { closeSlot(s, true); }); layers(); drawTabs(); }
+  // حارس الخروج (ui.onLeave): true = الشاشة بتسأل المستخدم وهتنده go لو وافق، فمانكمّلش دلوقتي. السؤال جوه شباكها، فلازم يبقى قدام
+  function askLeave(s, go) {
+    var fn = winOf(s).agLeave, was = front(), r = false;
     if (typeof fn !== 'function') return false;
+    if (was !== s) activate(s, true);
     try { r = fn(go); } catch (e) { r = false; }
+    if (was !== s) { if (r === true) { if (s.u.onFront) s.u.onFront(); } else activate(was, true); }
     return r === true;
   }
-  function leaveFront(go) { return askLeave($('windows').querySelector('.ag-win'), go); }
-  // skip: 1 = حارس الشباك اللي قدام اتسأل، 2 = حارس الشباك المستخبي اللي هيتبدّل كمان اتسأل
-  function run(it, fresh, skip) {
-    if (!allowed(it)) return;
-    var screen = it[3] && window.AgzaScreens && window.AgzaScreens[it[3]];
-    var f = frontInfo(), mod = KEEP[it[3]] || null, back = null;
-    if (!(f && f.kind === it[3])) {                       // شاشة تانية غير اللي قدام
-      back = parked.filter(function (s) { return s.kind === it[3]; })[0];
-      // اللي قدام بتستخبى بحالتها؛ لو اتمنعت (شباك صغير مفتوح فوقها) مانفتحش حاجة فوقيها
-      if (f && f.mod && f.mod !== mod && it[3] !== 'logout' && it[3] !== 'switch' && !park()) {
-        stMsg('اقفل الرسالة المفتوحة في «' + (f.title || 'الشاشة') + '» الأول', true);
-        return;
-      }
+  // × العنوان و Esc
+  function closeGuarded(s) { if (!askLeave(s, function () { closeSlot(s); })) closeSlot(s); }
+  // fresh = تتفتح من الأول حتى لو مفتوحة. asked = الشبابيك اللي حارسها اتسأل ووافق
+  // arg = الحاجة اللي الشاشة هتتفتح عليها (ui.open)، وصلاحيتها الشاشة نفسها بتسأل عليها
+  function run(it, fresh, asked, arg) {
+    if (!arg && !allowed(it)) return;
+    var kind = it[3], out = kind === 'logout' || kind === 'switch', s = slotBy(keyOf(it)), f = front(), gone = [];
+    asked = asked || [];
+    if (s === f && s && !fresh) { closeMenus(); activate(s); return; }
+    if (out) gone = slots.slice().reverse();                        // الخروج بيقفل كله
+    else if (s && fresh) gone.push(s);
+    if (!out && !movable() && f && f !== s && kind !== 'calc' && KEEP.indexOf(f.key) < 0) gone.push(f);   // الموبايل: اللي قدام بتتقفل
+    for (var i = 0; i < gone.length; i++) {
+      if (asked.indexOf(gone[i]) < 0 && askLeave(gone[i], run.bind(null, it, fresh, asked.concat(gone[i]), arg))) return;
     }
-    // اللي لسه قدام (مااتخبتش) هتتهدّ دلوقتي: لو ليها حارس خروج يسأل الأول
-    if (!skip && leaveFront(function () { run(it, fresh, 1); })) return;   // و«الخروج» (Ctrl+Q) كمان: كارت لسه ماتحفظش كان بيضيع من غير سؤال
-    if (back && screen && !fresh) { closeMenus(); unpark(back); return; }
-    // فتح من جديد والشاشة دي مستخبية بحالتها: لو ليها حارس نرجّعها قدام ونسأل قبل ما نبدّلها
-    if (back && screen && fresh && skip !== 2) {
-      var bw = null;
-      back.nodes.forEach(function (n) { if (!bw && n.classList && n.classList.contains('ag-win')) bw = n; });
-      if (bw && typeof bw.agLeave === 'function') {
-        closeMenus(); unpark(back);
-        if (askLeave(bw, function () { run(it, true, 2); })) return;
-      }
-    }
-    if (!(f && f.kind === it[3]) && mod) parked = parked.filter(function (s) { return s.mod !== mod; });   // نفس الملف بشاشة تانية: بتبدأ من الأول
-    if (screen) { closeMenus(); screen(uiFor(), it[4]); drawParked(); return; }   // it[4]: نفس الشاشة بشكل تاني (الرسومات الأربعة)
-    if (it[2] === 0) {
-      if (it[3] === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
-      if (it[3] === 'logout') { openExit(); return; }
-      if (it[3] === 'passwd') { openPasswd(); return; }
-      if (it[3] === 'about') { openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
-      if (it[3] === 'update') { openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
-      if (it[3] === 'keys') { openKeys(); return; }
-    }
-    openWindow(it[0], '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي لسه</p>' +
+    closeMenus();
+    if (kind === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
+    if (kind === 'logout') { openExit(); return; }
+    gone.forEach(function (x) { closeSlot(x, true); });
+    if (s && !fresh) { activate(s); return; }   // مفتوحة: بتيجي قدام بحالتها
+    var u = uiFor(keyOf(it)), screen = kind && window.AgzaScreens && window.AgzaScreens[kind];
+    if (screen) { screen(u, arg || it[4]); return; }   // it[4]: نفس الشاشة بشكل تاني (الرسومات الأربعة)
+    if (kind === 'passwd') { openPasswd(u); return; }
+    if (kind === 'about') { u.openWindow('عن البرنامج', aboutHtml(), 'about'); return; }
+    if (kind === 'update') { u.openWindow('تحديث البرنامج', updateHtml(), 'update'); return; }
+    if (kind === 'keys') { openKeys(u); return; }
+    u.openWindow(it[0], '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي لسه</p>' +
       '<p>هتبقى نسخة من شاشة فارما فلاي «' + esc(it[0]) + '»' + (it[1] ? ' (<kbd dir="ltr">' + esc(it[1]) + '</kbd>)' : '') +
       ': نفس الشكل والخانات والاختصارات، على دفتر أجزا.</p><p class="ag-muted">' + esc(PHASE[it[2]] || '') + '</p></div>', 'soon');
   }
-  function openWindow(title, html, kind) {
-    if (window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // تجربة تصميم من الإعدادات من غير حفظ
-    $('welcome').classList.add('hidden');
-    $('windows').innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
-      '<div class="ag-win-bar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="قفل">×</button></div>' +
-      '<div class="ag-win-body">' + html + '</div></section>';
-    $('windows').classList.remove('ag-multi');
-    $('windows').querySelector('.ag-win-body').agHtml = html;
-    $('windows').querySelector('.ag-close').addEventListener('click', closeGuarded);
-    draggable($('windows').querySelector('.ag-win'));
-    winTop();
-    rescueFocus();
-    var btn = $('windows').querySelector('[data-refresh]');
-    if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+  // دوسة على شباك ورا: بييجي قدام، والدوسة نفسها بتوصل للزرار أو الخانة اللي تحت الماوس زي فارما فلاي. جسم اللي ورا inert، فالدوسة
+  // بتقع على الشباك نفسه (.ag-win) ومش على اللي جواه: بتتبعت له بعد ما يبقى قدام
+  var woke = null;
+  $('windows').addEventListener('pointerdown', function (e) {
+    var el = e.target.closest('.ag-slot'), s = slots.filter(function (x) { return x.el === el; })[0];
+    woke = null;
+    if (!s || s === front() || e.button) return;
+    woke = { at: Date.now(), body: e.target.classList.contains('ag-win') };
+    activate(s);
+    if (woke.body) woke.t = document.elementFromPoint(e.clientX, e.clientY);   // اللي اتداس عليه، قبل ما الشاشة تترسم من جديد
+  }, true);
+  $('windows').addEventListener('mousedown', function (e) { if (woke && Date.now() - woke.at < 500) e.preventDefault(); }, true);   // المؤشر يفضل في الخانة اللي رجعلها
+  $('windows').addEventListener('click', function (e) {
+    var w = woke;
+    woke = null;
+    if (!w || !w.body || !e.target.classList.contains('ag-win')) return;
+    var t = w.t;
+    if (!t || !t.isConnected || t === e.target || !t.closest('.ag-slot.on > .ag-win') || t.closest('.ag-win-bar')) return;
+    var f = t.closest('input, select, textarea, button, a, [tabindex]');
+    e.stopPropagation();
+    if (f) f.focus();
+    t.click();
+  }, true);
+  // Ctrl+F6 زي شبابيك فارما فلاي: اللي ورا خالص ييجي قدام، فبيلف عليهم كلهم. قبل الشاشات (الأصناف عندها F6 = جرد الصنف)
+  window.addEventListener('keydown', function (e) {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'F6' || !session || slots.length < 2 || document.querySelector('body > .sa-shade')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); closeMenus(); activate(slots[0]);
+  }, true);
+  // أسماء الشاشات المفتوحة: على الكمبيوتر في الهيدر (كلهم، واللي قدام متعلّمة)، وعلى الموبايل تحت (اللي ورا بس)
+  function tabName(t) { return t.replace(/^(تقرير|تسجيل) (?=.)/, ''); }   // المكان ضيق: «تقرير أرباح…» و«تسجيل مبيعات» من غير أول كلمة
+  function drawTabs() {
+    var el = $('agTabs'), desk = movable(), list = desk ? (slots.length > 1 ? slots.slice() : []) : slots.slice(0, -1), box = document.querySelector(desk ? '.ag-top' : '.ag-deskmain');
+    if (el.parentNode !== box) box.insertBefore(el, desk ? null : $('userBox'));
+    list.sort(function (a, b) { return a.no - b.no; });
+    el.innerHTML = list.map(function (s) {
+      var on = s === front();
+      return '<button type="button" class="ag-tab' + (on ? ' on' : '') + '" data-win="' + s.no + '"' + (on ? ' aria-current="true"' : ' title="' + esc(winOf(s).getAttribute('aria-label')) + ' (Ctrl+F6)"') + '><i aria-hidden="true">▭</i>' +
+        esc(tabName(winOf(s).getAttribute('aria-label'))) + '</button>';
+    }).join('');
+    el.classList.toggle('hidden', !list.length);
   }
+  $('agTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-win]'), s = b && slots.filter(function (x) { return x.no === Number(b.getAttribute('data-win')); })[0], f = front();
+    if (!s || document.querySelector('body > .sa-shade')) return;
+    closeMenus();
+    if (movable() || s === f || KEEP.indexOf(f.key) >= 0) { activate(s); return; }
+    // الموبايل: اللي قدام مش من اللي بيفضلوا، فهتتقفل وحارسها يسأل
+    var go = function () { closeSlot(f, true); activate(s); };
+    if (!askLeave(f, go)) go();
+  });
+
   // «مفاتيح البرنامج الهامة» (مساعدة): كل اختصار في القوايم اللي المستخدم بيدخلها، ودوسة على السطر = نفس المفتاح
-  function openKeys() {
+  function openKeys(u) {
     var rows = [];
     MENUS.forEach(function (m) {
       flat(m.items, []).forEach(function (it) { if (it[1] && allowed(it)) rows.push('<tr data-run="' + esc(it[1]) + '"><td dir="ltr"><kbd>' + esc(it[1]) + '</kbd></td><td>' + esc(it[0]) + '</td><td class="ag-muted">' + esc(m.name) + '</td></tr>'); });
     });
     if (keys['ctrl+y'] && allowed(keys['ctrl+y'])) rows.push('<tr data-run="Ctrl+Y"><td dir="ltr"><kbd>F2</kbd></td><td>الآلة الحاسبة (برّه الكاشير)</td><td class="ag-muted">أدوات</td></tr>');
-    openWindow('مفاتيح البرنامج الهامة', '<div class="ag-about"><table class="ag-table ag-keys"><thead><tr><th>المفتاح</th><th>الشاشة</th><th>القايمة</th></tr></thead><tbody>' +
+    u.openWindow('مفاتيح البرنامج الهامة', '<div class="ag-about"><table class="ag-table ag-keys"><thead><tr><th>المفتاح</th><th>الشاشة</th><th>القايمة</th></tr></thead><tbody>' +
       (rows.join('') || '<tr><td colspan="3" class="ag-muted">مفيش اختصارات</td></tr>') + '</tbody></table></div>', 'keys');
-    $('windows').querySelector('.ag-keys').addEventListener('click', function (e) {
+    u.body().querySelector('.ag-keys').addEventListener('click', function (e) {
       var tr = e.target.closest('tr[data-run]');
       if (!tr) return;
       var p = tr.getAttribute('data-run').toLowerCase().split('+'), k = p.pop();
@@ -649,19 +797,19 @@
   }
   // «تغيير كلمة السر» زي شاشة فارما فلاي: القديمة، الجديدة، «ادخل كلمة السر مرة اخرى». Enter = الخانة اللي بعدها، والأخيرة = حفظ.
   // الدفتر بيقفل الدخول على الأجهزة التانية ويدّي الجهاز ده مفتاح جديد (ph.change_password)
-  function openPasswd() {
+  function openPasswd(u) {
     var f = function (id, label, ac) { return '<label class="sa-f"><span>' + label + '</span><input id="' + id + '" type="password" dir="ltr" autocomplete="' + ac + '" maxlength="72"></label>'; };
-    openWindow('تغيير كلمة السر', '<form class="ag-pw" novalidate>' + f('pwOld', 'كلمة السر القديمة', 'current-password') + f('pwNew', 'كلمة السر الجديدة', 'new-password') +
+    u.openWindow('تغيير كلمة السر', '<form class="ag-pw" novalidate>' + f('pwOld', 'كلمة السر القديمة', 'current-password') + f('pwNew', 'كلمة السر الجديدة', 'new-password') +
       f('pwNew2', 'ادخل كلمة السر مرة اخرى', 'new-password') + '<p class="ag-pw-msg" role="status"></p>' +
       '<div class="sa-acts"><button type="submit" class="it-btn">حفظ</button><button type="button" class="it-btn it-soft" data-pw-exit>خروج</button></div></form>', 'passwd');
-    var form = $('windows').querySelector('.ag-pw'), msg = form.querySelector('.ag-pw-msg'), busy = false;
+    var form = u.body().querySelector('.ag-pw'), msg = form.querySelector('.ag-pw-msg'), busy = false;
     var ids = ['pwOld', 'pwNew', 'pwNew2'];
     function say(t, bad) { msg.className = 'ag-pw-msg ' + (bad ? 'ag-err' : 'ag-ok'); msg.textContent = t; }
     form.addEventListener('keydown', function (e) {
       var i = ids.indexOf(e.target.id);
       if (e.key === 'Enter' && i >= 0 && i < 2) { e.preventDefault(); $(ids[i + 1]).focus(); }
     });
-    form.querySelector('[data-pw-exit]').addEventListener('click', closeWindow);
+    form.querySelector('[data-pw-exit]').addEventListener('click', u.closeWindow);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (busy) return;
@@ -704,91 +852,6 @@
     return d ? d[1] + '.' + d[2] + '.' + d[3] + (d[4] ? '.' + d[4] : '') : v || '—';
   }
   function version() { return verText(rawVersion()); }
-  // × العنوان و Esc: لو الشاشة ليها حارس خروج (ui.onLeave) بيسأل الأول
-  function closeGuarded() { if (!leaveFront(closeWindow)) closeWindow(); }
-  function closeWindow() {
-    if (window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // الإعدادات اتقفلت من غير حفظ: الشكل المحفوظ
-    $('windows').innerHTML = '';
-    $('windows').classList.remove('ag-multi');
-    var s = parked[parked.length - 1];
-    if (s) { unpark(s); return; }                           // آخر شاشة مستخبية بترجع مكانها
-    $('welcome').classList.remove('hidden');
-    drawParked();
-  }
-
-  // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): فارما فلاي بيسيب الشاشة مفتوحة لما تفتح غيرها. هنا البيع والمرتجع
-  // والمشتريات ومرتجعها والأصناف بيفضلوا بحالتهم (الفاتورة اللي بتتكتب، الصنف اللي واقف عليه) ورا الشاشة اللي بعدهم، ومكتوبين تحت
-  // زي الشبابيك المتصغّرة. دوسة عليهم، أو اختصارهم تاني، أو Ctrl+F6، أو قفل الشاشة اللي قدام = بيرجعوا. شاشة من نفس الملف
-  // (البيع ← المرتجع، المشتريات ← مرتجعها) بتبدأ من جديد زي الأول، والخروج بيشيلهم كلهم
-  var KEEP = { sales: 'sales', returns: 'sales', purchases: 'purchases', preturns: 'purchases', items: 'items' };
-  var parked = [];   // الأقدم الأول: { kind, mod, title, nodes, multi, focus }
-  function frontInfo() {
-    var w = $('windows').querySelector('.ag-win');
-    if (!w) return null;
-    var k = w.getAttribute('data-kind'), b = w.querySelector('.ag-win-bar b');
-    return { kind: k, mod: KEEP[k] || null, title: b ? b.textContent : '' };
-  }
-  function park() {
-    var f = frontInfo(), box = $('windows');
-    if (!f || !f.mod || document.querySelector('.sa-shade')) return false;   // شباك صغير مفتوح فوقها: تفضل زي ما هي
-    parked = parked.filter(function (s) { return s.mod !== f.mod; });
-    var a = document.activeElement;
-    parked.push({ kind: f.kind, mod: f.mod, title: f.title, nodes: Array.prototype.slice.call(box.childNodes),
-      multi: box.classList.contains('ag-multi'), focus: a && box.contains(a) ? a : null });
-    while (box.firstChild) box.removeChild(box.firstChild);
-    box.classList.remove('ag-multi');
-    return true;
-  }
-  function unpark(s) {
-    var box = $('windows');
-    if (window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // شكل اتجرّب من الإعدادات من غير حفظ: يرجع للمحفوظ
-    parked = parked.filter(function (x) { return x !== s; });
-    box.innerHTML = '';
-    s.nodes.forEach(function (n) { box.appendChild(n); });
-    box.classList.toggle('ag-multi', s.multi);
-    $('welcome').classList.add('hidden');
-    winTop();
-    Array.prototype.forEach.call(box.querySelectorAll('.ag-movable'), place);
-    var to = s.focus && box.contains(s.focus) ? s.focus : box.querySelector('input:not([type=hidden]):not([disabled]):not([readonly])');
-    if (to) try { to.focus(); } catch (e) { /* مش مهم */ }
-    drawParked();
-  }
-  function dropParked() { parked = []; drawParked(); }
-  function isParked(el) { return parked.some(function (s) { return s.nodes.indexOf(el) >= 0; }); }
-  // دوسة على شاشة من اللي تحت: بترجع، واللي قدام (لو من اللي بيفضلوا مفتوحين) بتستخبى مكانها
-  $('agTabs').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-park]'), s = b && parked[Number(b.getAttribute('data-park'))];
-    if (!s || document.querySelector('.sa-shade')) return;
-    closeMenus();
-    var f = frontInfo();
-    if (f && f.mod && !park()) return;
-    if (leaveFront(function () { unpark(s); })) return;   // اللي قدام مش من اللي بيتخبّوا: هتتهدّ، فحارسها يسأل
-    unpark(s);
-  });
-  // Ctrl+F6 قبل الشاشات (الأصناف عندها F6 = جرد الصنف، ومعالجها على الصفحة كلها): على الشباك نفسه عشان يتمسك في الأول
-  window.addEventListener('keydown', function (e) {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'F6' || !session || document.querySelector('.sa-shade')) return;
-    if (nextParked()) { e.preventDefault(); e.stopImmediatePropagation(); closeMenus(); }
-  }, true);
-  // Ctrl+F6 زي شبابيك فارما فلاي: الشاشة اللي بعدها (الأقدم المستخبية)، واللي قدام بتستخبى مكانها
-  function nextParked() {
-    var s = parked[0];
-    if (!s) return false;
-    var f = frontInfo();
-    if (f && f.mod && !park()) return true;
-    if (leaveFront(function () { unpark(s); })) return true;
-    unpark(s);
-    return true;
-  }
-  function drawParked() {
-    var el = $('agTabs');
-    if (!el) return;
-    el.innerHTML = parked.map(function (s, i) {
-      return '<button type="button" class="ag-tab" data-park="' + i + '" title="رجّع الشاشة دي (Ctrl+F6)"><i aria-hidden="true">▭</i>' + esc(s.title) + '</button>';
-    }).join('');
-    el.classList.toggle('hidden', !parked.length);
-  }
-  function current() { var w = $('windows').querySelector('.ag-win'); return w ? w.getAttribute('data-kind') : ''; }
 
   // ------------------------------------------------------------------ عن البرنامج / التحديث
   function pending(kind) { return ((about && about.pending) || []).filter(function (p) { return p.kind === kind; })[0]; }
@@ -871,13 +934,14 @@
       .catch(function (e) { btn.disabled = false; btn.insertAdjacentHTML('afterend', '<p class="ag-err">' + esc(e.message) + '</p>'); });
   }
   function rerender() {
-    var k = current(), body = $('windows').querySelector('.ag-win-body');
-    var html = k === 'about' ? aboutHtml() : k === 'update' ? updateHtml() : null;
-    // نفس المحتوى (الطلب لسه مستني): مانعيدش الرسم كل 15 ثانية، عشان الزرار مايتغيرش تحت إيد اللي بيدوس
-    if (html === null || body.agHtml === html) return;
-    body.innerHTML = html; body.agHtml = html;
-    var btn = body.querySelector('[data-refresh]');
-    if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+    [['about', aboutHtml], ['update', updateHtml]].forEach(function (x) {
+      var s = slotBy(x[0]), body = s && winOf(s).querySelector('.ag-win-body'), html = body && x[1]();
+      // نفس المحتوى (الطلب لسه مستني): مانعيدش الرسم كل 15 ثانية، عشان الزرار مايتغيرش تحت إيد اللي بيدوس
+      if (!body || body.agHtml === html) return;
+      body.innerHTML = html; body.agHtml = html;
+      var btn = body.querySelector('[data-refresh]');
+      if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+    });
   }
   function loadAbout() {
     return call('/v_about?select=*').then(function (rows) {
@@ -939,7 +1003,8 @@
     if (keys[k]) { e.preventDefault(); closeMenus(); run(keys[k]); return; }
     if (blocked[k] && !keys[k] && !e.defaultPrevented) { e.preventDefault(); stMsg(DENY[blocked[k][3]] || ('غير مسموح لك بفتح «' + blocked[k][0] + '»'), true); return; }
     if (k === 'escape') {
-      if (openMenu >= 0) { closeMenus(); e.preventDefault(); } else if (current()) { closeGuarded(); e.preventDefault(); }
+      var f = front();
+      if (openMenu >= 0) { closeMenus(); e.preventDefault(); } else if (f) { if (!(f.u.back && f.u.back())) closeGuarded(f); e.preventDefault(); }   // back = خطوة لورا جوه الشاشة (نتيجة التقرير ← اختياراته)
       return;
     }
     if (openMenu >= 0 && (k === 'arrowleft' || k === 'arrowright')) {     // RTL: الشمال = القايمة اللي بعدها (والمستخبية بتتنط)
@@ -1045,7 +1110,7 @@
   function askUpdate() {
     clearTimeout(updWait);
     if (!updFound || !session || document.querySelector('.ag-upd')) return;
-    if (Date.now() < updLater || $('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
+    if (Date.now() < updLater || slots.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
       updWait = setTimeout(askUpdate, 30000);
       return;
     }
@@ -1092,13 +1157,13 @@
   function askUpdateBackup() {
     clearTimeout(bkAskWait);
     if (bkAskDone || !session || !/^(owner|manager)$/.test(session.role || '') || document.querySelector('.ag-updbk')) return;
-    if ($('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
+    if (slots.length || document.querySelector('.sa-shade') || $('app').classList.contains('hidden')) {
       bkAskWait = setTimeout(askUpdateBackup, 30000);
       return;
     }
     call('/rpc/update_backup_due', { method: 'POST', body: {} }).then(function (u) {
       if (!u || !u.id || bkAskDone || document.querySelector('.ag-updbk')) return;
-      if ($('windows').querySelector('.ag-win') || parked.length || document.querySelector('.sa-shade')) { bkAskWait = setTimeout(askUpdateBackup, 30000); return; }
+      if (slots.length || document.querySelector('.sa-shade')) { bkAskWait = setTimeout(askUpdateBackup, 30000); return; }
       bkAskDone = true;
       closeMenus();
       var back = document.activeElement;

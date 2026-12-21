@@ -572,7 +572,7 @@
   window.AgzaScreens['rep-shortages'] = (u) => generator(u);
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {

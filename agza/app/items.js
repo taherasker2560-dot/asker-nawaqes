@@ -1816,7 +1816,7 @@
   document.addEventListener('keydown', function (e) {
     if (!st || !ui) return;
     var w = ui.win();
-    if (!w || !w.isConnected || w.getAttribute('data-kind') !== 'items') return;   // مستخبية ورا شاشة تانية: مش ليها
+    if (!w || !ui.on() || w.getAttribute('data-kind') !== 'items') return;   // ورا شاشة تانية: المفتاح مش ليها
     var k = e.key, stop = function () { e.preventDefault(); e.stopImmediatePropagation(); };
     if (st.card) {
       // سؤال الكارت والمؤشر على زراره: Y = نعم وN = لا (زي باقي الشاشات). خانة «الكود الجديد»: Esc = الغاء والكارت بيفضل مفتوح

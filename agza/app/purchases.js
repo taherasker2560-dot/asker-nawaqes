@@ -31,7 +31,7 @@
    «فاتورة بالقيمة» (2026-12-17، زي فارما فلاي): الصنف اللي مالوش مخزون (pass_through أو track_stock = false، زي كود 1 «أصناف متنوعة»)
    بيتكتب سطر عادي بنفس المفاتيح (الكود ← الكمية = القيمة ← الخصم)، من غير صلاحية ولا رقم تشغيلة، وفي المرتجع من غير «اختيار تاريخ الصلاحية».
    قيمته في إجمالي الفاتورة/الاشعار وحساب المورد، ومالوش حركة مخزون ولا ربحية ولا لواصق، و«−» عليه مرفوض (المرتجع من «مرتجع مشتريات»). */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
@@ -146,7 +146,42 @@
       .map((x) => Object.assign(newDraft(x, 'buy'), x));
     return { buy: ok(b && b.buy), back: ok(b && b.back), aside };
   }
-  function keep() { try { localStorage.setItem(lsKey(), JSON.stringify(books)); } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ } }
+  // المشتريات ومرتجعها شباكين مفتوحين مع بعض (2026-12-21)، كل واحد بنسخته من الملف ده وبمسودته، والاتنين في نفس الخانة على الجهاز:
+  // كل شباك بيكتب مسودته هو بس (واللي على جنب بتاعة الفواتير)، فمابيمسحش اللي في التاني
+  function keep() {
+    try {
+      const all = loadBooks();
+      all[kind] = books[kind];
+      if (kind === 'buy') all.aside = books.aside;
+      books = all;
+      localStorage.setItem(lsKey(), JSON.stringify(books));
+    } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ }
+  }
+  // «تعديل» من شباك «بحث» وهي من النوع التاني: بتتفتح في شباكها هي
+  const PKIND = { buy: 'purchases', back: 'preturns' };
+  function editIn(k, id) {
+    window.AgzaPurchaseEdit = { k, id };
+    if (ui.show(PKIND[k])) return;
+    window.AgzaPurchaseEdit = null;
+    flash(k === 'back' ? 'مرتجع المشتريات للمالك أو المدير' : 'فواتير الشرا للمالك أو المدير أو الصيدلي', true);
+  }
+  function editAsked() {
+    const x = window.AgzaPurchaseEdit;
+    if (!x || x.k !== kind) return false;
+    window.AgzaPurchaseEdit = null;
+    if (kind === 'back') loadReturnEdit(x.id); else loadEdit(x.id);
+    return true;
+  }
+  // فاتورة (أو اشعار) اتمسحت: لو كانت مفتوحة للتعديل، في الشباك ده أو في التاني، الشاشة بترجع فاضية
+  function docGone(k, id) {
+    if (k !== kind || !books || booksUser !== user()) return;
+    const d = books[k];
+    if (!d.edit || d.edit.id !== id) return;
+    books[k] = newDraft(d, k); keep();
+    if (isMine()) { entry = null; sel = -1; $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = ''; loadLocs(); render(); renderEntry(); }
+  }
+  document.addEventListener('agza-doc-gone', (e) => { if (e.detail) docGone(e.detail.k, e.detail.id); });
+  const gone = (k, id) => document.dispatchEvent(new CustomEvent('agza-doc-gone', { detail: { k, id } }));
   const draft = () => books[kind];
   const chosen = () => { const n = draft().lines.length; return !n ? -1 : sel < 0 || sel >= n ? n - 1 : sel; };
   const role = () => (ui && ui.session && ui.session.role) || '';
@@ -159,8 +194,8 @@
   // الأعمدة بالترتيب: [المفتاح، العنوان، كلاس العرض]
   function cols() {
     const b = kind === 'back';
-    return [['n', 'م', 'c-n'], ['code', 'الكود', 'c-code'], ['name', 'اسم الصنف', ''], b ? ['x', 'الصلاحية', 'c-x'] : null, ['qty', 'الكمية', 'c-q'], b ? null : ['units', 'أجزاء', 'c-q'],
-      ['price', 'سعر البيع', 'c-p'], b ? null : ['tax', 'ضريبة', 'c-d'], ['d1', b ? 'خصم تجارى' : 'خصم أساسي', 'c-d'], ['d2', 'خصم إضافي', 'c-d'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'تاريخ الصلاحية', 'c-x'],
+    return [['n', 'م', 'c-n'], ['code', 'الكود', 'c-code'], ['name', 'اسم الصنف', ''], b ? ['x', 'الصلاحية', 'c-x'] : null, ['qty', 'الكمية', 'c-q'], b ? null : ['units', 'أجزاء', 'c-q c-u'],
+      ['price', 'سعر البيع', 'c-p'], b ? null : ['tax', 'ضريبة', 'c-d'], ['d1', b ? 'خصم تجارى' : 'خصم أساسي', 'c-d c-d1'], ['d2', 'خصم إضافي', 'c-d c-d2'], ['cost', 'التكلفة', 'c-p'], b ? null : ['x', 'الصلاحية', 'c-x'],
       b ? null : ['lot', 'رقم التشغيلة', 'c-x'], ['bonus', 'بونص', 'c-q'], ['total', 'إجمالي التكلفة', 'c-t']].filter(Boolean);
   }
   const TOG = { units: 'أجزاء', d2: 'خصم إضافي', bonus: 'بونص', tax: 'ضريبة', lot: 'رقم التشغيلة' };   // العناوين اللي بدوسة المؤشر بيقف عندها
@@ -211,12 +246,12 @@
     if (!books || booksUser !== user()) {
       books = loadBooks();
       // الصفحة اتقفلت والفاتورة لسه ماتحفظتش: بتتشال على جنب، والشاشة بتسأل عليها زي فارما فلاي
-      if (books.buy.lines.length && !books.buy.edit) { books.aside.push(books.buy); books.buy = newDraft(books.buy, 'buy'); keep(); }
+      if (k === 'buy' && books.buy.lines.length && !books.buy.edit) { books.aside.push(books.buy); books.buy = newDraft(books.buy, 'buy'); keep(); }
     }
     // مسودة فاضية (مفيهاش سطور ومش تعديل) اتعملت من يوم فات وتاريخها لسه زي ما اتعملت: تاريخها النهارده، مش تاريخ امبارح.
     // التاريخ اللي كتبه بإيده (غير يوم عمل المسودة) بيفضل زي ما هو. المسودة القديمة من غير «made» = يوم عملها هو تاريخها
     let moved = false;
-    ['buy', 'back'].forEach((x) => {
+    [k].forEach((x) => {
       const z = books[x];
       if (!z || z.lines.length || z.edit) return;
       const made = String(z.made || z.day || '');
@@ -258,7 +293,8 @@
     focusSel(d.sup ? codeBox() : $q('#puDoc'));
     // الفاتورة اللي فضلت مفتوحة من قبل: أسعارها من الكارت دلوقتي
     if (d.lines.length) refresh(d).then((n) => { if (n) { keep(); render(); flash('سعر صنف في الفاتورة المفتوحة اتغيّر في الكارت: اتحدّث، راجعه', true); } });
-    if (k === 'buy' && books.aside.length && allowed()) offerAside();
+    ui.onFront = editAsked;
+    if (!editAsked() && k === 'buy' && books.aside.length && allowed()) offerAside();
     loadPo(d);
   }
   // «الأصناف المطلوبة من هذا المورد» (فارما فلاي Items.LastPOFrom): أكوادها من الدفتر وأسمائها من قايمة الأصناف، مرة لكل مورد
@@ -821,7 +857,7 @@
     // «أجزاء» و«رقم التشغيلة» بيظهروا لما سطر عليه منهم (زي الضريبة)
     const unitsOn = !back && lines.some((l) => Number(l.units) > 0), lotOn = !back && lines.some((l) => l.patch);
     const heads = back ? ['م', 'الكود', 'اسم الصنف', 'الصلاحية', 'الكمية', 'سعر البيع', 'الخصم', 'إجمالي التكلفة']
-      : ['م', 'الكود', 'اسم الصنف', 'الكمية'].concat(unitsOn ? ['أجزاء'] : [], ['سعر البيع'], vatOn ? ['ضريبة'] : [], ['الخصم', 'التكلفة', 'تاريخ الصلاحية'], lotOn ? ['رقم التشغيلة'] : [], ['بونص', 'إجمالي التكلفة']);
+      : ['م', 'الكود', 'اسم الصنف', 'الكمية'].concat(unitsOn ? ['أجزاء'] : [], ['سعر البيع'], vatOn ? ['ضريبة'] : [], ['الخصم', 'التكلفة', 'الصلاحية'], lotOn ? ['رقم التشغيلة'] : [], ['بونص', 'إجمالي التكلفة']);
     const rowsHtml = lines.map((l, i) => '<tr' + (l.returned ? ' class="pu-vback"' : '') + '><td>' + (i + 1) + '</td><td>' + esc(l.code) + '</td>' +
       '<td class="pu-vname">' + esc(l.name) + (l.returned ? ' <b class="pu-back">إشعار</b>' : '') + '</td>' +
       (back ? '<td>' + esc(mmyy(l.expiry)) + '</td><td>' + esc(qtyText(l.units, l.parts, l.unit_name)) + '</td><td>' + n2(cents(l.price)) + '</td><td>' + esc(l.disc == null ? '' : pct(l.disc)) + '</td>'
@@ -871,7 +907,7 @@
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.w.classList.add('pu-vpop');
     const eb = p.q('[data-edit]');
-    if (eb) eb.onclick = () => { if (v.edit_block) p.err(v.edit_block); else if (back) loadReturnEdit(v.id); else loadEdit(v.id); };
+    if (eb) eb.onclick = () => { if (v.edit_block) p.err(v.edit_block); else if (back !== (kind === 'back')) editIn(back ? 'back' : 'buy', v.id); else if (back) loadReturnEdit(v.id); else loadEdit(v.id); };
     const xb = p.q('[data-del]');
     if (xb) xb.onclick = () => {
       if (v.edit_block) { p.err(v.edit_block); return; }
@@ -900,11 +936,7 @@
       if (e.message === '401') return; if (pops.indexOf(p) >= 0) p.err(e.message); else flash(e.message, true); return;
     }
     if (!isMine()) return;
-    const d = books.buy;
-    if (d.edit && d.edit.id === v.id) {   // كانت مفتوحة للتعديل: الشاشة ترجع فاتورة جديدة
-      books.buy = newDraft(d, 'buy'); keep();
-      if (kind === 'buy') { entry = null; sel = -1; $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = ''; loadLocs(); render(); renderEntry(); }
-    }
+    gone('buy', v.id);
     while (pops.length) close(top());
     flash((r && r.repeat ? 'اتمسحت قبل كده: ' : 'اتمسحت: ') + 'فاتورة مشتريات رقم ' + v.code + ' · أصنافها طلعت من المخزون، و' + n2(cents(r && r.old_total)) + ' طلعت من حساب المورد');
   }
@@ -916,11 +948,7 @@
       if (e.message === '401') return; if (pops.indexOf(p) >= 0) p.err(e.message); else flash(e.message, true); return;
     }
     if (!isMine()) return;
-    const d = books.back;
-    if (d.edit && d.edit.id === v.id) {   // كان مفتوح للتعديل: الشاشة ترجع اشعار جديد
-      books.back = newDraft(d, 'back'); keep();
-      if (kind === 'back') { entry = null; sel = -1; $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = ''; loadLocs(); render(); renderEntry(); }
-    }
+    gone('back', v.id);
     while (pops.length) close(top());
     flash((r && r.repeat ? 'اتمسح قبل كده: ' : 'اتمسح: ') + 'اشعار مرتجع رقم ' + v.code + ' · أصنافه رجعت المخزون، و' + n2(cents(r && r.old_total)) + ' اتشالت من حساب المورد');
   }
@@ -949,7 +977,7 @@
         hasX: x.stockless ? false : null, last: null, packs: Number(x.packs), bonus: 0, d1: Number(x.disc) || 0, d2: 0, x: x.stockless ? null : x.expiry || null, back: false,
         free: !!x.stockless, lineId: x.batch_id, batches: x.stockless ? [] : [{ id: x.batch_id, x: x.expiry || null, q: Number(x.have) }],
         batch: x.stockless ? null : x.batch_id })) });
-    books.back = d; kind = 'back'; keep();
+    books.back = d; keep();
     while (pops.length) close(top());
     entry = null; sel = -1;
     $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
@@ -993,7 +1021,7 @@
     if (d.lines.some((l) => l.bonus)) d.cols.bonus = true;   // بونص الفاتورة ظاهر ويتعدّل
     if (d.lines.some((l) => l.units)) d.cols.units = true;   // وكمان الأجزاء ورقم التشغيلة
     if (d.lines.some((l) => l.patch)) d.cols.lot = true;
-    books.buy = d; kind = 'buy'; keep();
+    books.buy = d; keep();
     while (pops.length) close(top());
     entry = null; sel = -1;
     $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
@@ -1886,7 +1914,7 @@
     const payAsk = () => {
       if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
         const sup = d.sup;
-        ask('هل تود سداد هذه الفاتورة؟', () => pay(ui, { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')), false, 'buy.pay-after-save');
+        ask('هل تود سداد هذه الفاتورة؟', () => ui.open('paysupplier', { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')), false, 'buy.pay-after-save');
       }
     };
     // قبل السداد، زي فارما فلاي: «ارسال الاصناف الى حقيبة اللواصق؟» وشباك «طباعة لواصق» (العدد = العلب + البونص، والسطر المرتجع و«بالقيمة» لأ)
@@ -1920,13 +1948,13 @@
     if (t.id === 'puRef2') { d.ref2 = t.value.trim(); t.value = d.ref2; keep(); if (d.sup) focusSel(codeBox()); else focusSel($q('#puSup')); }
   }
   document.addEventListener('keydown', function (e) {
-    if (!ui || e.isComposing || !isMine()) return;
+    if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (c === 'Ctrl+KeyP') {                                                  // فاتورة المشتريات مفتوحة: مفيش فتح تاني (والطباعة لأ)
       stop();
       if (pops.length) { if (top().print) top().print(); return; }           // الفاتورة المحفوظة مفتوحة: Ctrl+P يطبعها
-      if (kind === 'back') open('buy'); else home();                         // من المرتجع: فاتورة المشتريات (والاشعار بيفضل محفوظ)
+      if (kind === 'back') ui.show('purchases'); else home();                // من المرتجع: شباك المشتريات ييجي قدام (والمرتجع بيفضل وراه)
       return;
     }
     if (c === 'F3' && !pops.length) { stop(); openFind(); return; }   // «بحث» عن فاتورة محفوظة (Ctrl+F في أجزا = متابعة الخزينة زي فارما فلاي)
@@ -2006,4 +2034,4 @@
 
   window.AgzaScreens.purchases = function (u) { ui = u; open('buy'); };
   window.AgzaScreens.preturns = function (u) { ui = u; open('back'); };
-})();
+});

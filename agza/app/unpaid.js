@@ -4,7 +4,7 @@
    البيعة بباقي بتتعمل من «انهاء ← حفظ مع استلام جزء من الثمن» (أو F4 في شباك «مبيعات نقدية»)، والبيعة اللي مستنية الكاشير من «كاشير منفصل».
    لمستنا: الاتنين في شاشة واحدة بفلتر النوع، اجمالى الباقى تحت، الاسكانر بيقرا رقم الفاتورة من البون فيفتح استلامها على طول، «الحركة» بكل استلام
    والباقي بعده، وإيصال للاستلام. الفلوس بتدخل درج «نقدي». الدفتر: ph.open_sales_list / open_sale_detail / open_sale_collect. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات نقدية لم تسدد» و«المبيعات المحفوظة» مفتوحين مع بعض
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   let ui = null;
@@ -221,10 +221,9 @@
     return false;
   }
 
-  function open(u) {
+  function open(u, as) {
     ui = u;
-    const kind = window.AgzaScreens.unpaidKind || '';
-    window.AgzaScreens.unpaidKind = '';
+    const kind = as === 'partial' ? as : '';
     if (st && st.timer) clearInterval(st.timer);
     st = { list: null, sel: 0, pops: [], busy: false, all: false, kind, info: null, timer: 0 };
     u.openWindow(TITLE[kind], html(), 'unpaid');
@@ -262,7 +261,7 @@
   window.AgzaScreens.unpaid = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
@@ -281,4 +280,4 @@
     const k = { F4: 'moves', F5: 'print' }[e.key] || (e.key === 'Enter' ? 'collect' : '');
     if (k) { stop(); const b = $q('[data-act="' + k + '"]'); if (b && !b.disabled) st.act(k); }
   }, true);
-})();
+});

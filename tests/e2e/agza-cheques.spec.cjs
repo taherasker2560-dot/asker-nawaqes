@@ -4,6 +4,7 @@
 // المسحوب عليه الشيك» اضافة)، ورسالة فارما فلاي في التحويل («البرنامج لا يسمح بتحويل شيكات»)، والعرض على 412 و1366. AGZA_SHOTS=<فولدر>.
 // الدفعة 102: «تصميم شيكات» (ملفات: نفس مصمم اللواصق بعناصر الشيك والمبلغ كتابة) و«طباعة الشيك» من «الشيكات» بمعاينة.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -87,7 +88,7 @@ function fakeBooks(){
     const noSideScroll=async(page,what)=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),what+': مفيش سحب بالعرض');
     const y=new Date().getFullYear(),day=y+'-03-10';
 
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
 
     // ---------------------------------------------------------------- تنبيه الفتح زي فارما فلاي (ولمستنا: «قرب ميعادها»)
@@ -280,7 +281,7 @@ function fakeBooks(){
     await page.click('[data-act="exit"]');
 
     // ---------------------------------------------------------------- الكاشير: مفيش تنبيه شيكات
-    const ctxC=await newCtx(),pc=await ctxC.newPage();pc.on('pageerror',e=>errs.push(e.message));
+    const ctxC=await newCtx(),pc=front(await ctxC.newPage());pc.on('pageerror',e=>errs.push(e.message));
     const nDue=db.calls.filter(c=>c.fn==='cheques_due').length;
     await login(pc,'cash','test-pass-2');
     await pc.waitForTimeout(300);
@@ -289,7 +290,7 @@ function fakeBooks(){
     await ctxC.close();
 
     // ---------------------------------------------------------------- الموبايل 412
-    const ctxM=await newCtx(412,860),pm=await ctxM.newPage();pm.on('pageerror',e=>errs.push(e.message));
+    const ctxM=await newCtx(412,860),pm=front(await ctxM.newPage());pm.on('pageerror',e=>errs.push(e.message));
     await login(pm,'taher','test-pass-1');
     await pm.waitForSelector('#welcomeChecks .ag-chqwarn');
     await noSideScroll(pm,'تنبيه الشيكات');

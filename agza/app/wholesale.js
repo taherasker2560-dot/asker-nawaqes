@@ -9,7 +9,7 @@
    «عرض أسعار جملة» (فارما فلاي Quotation، نفس الشاشة بالظبط): Q = true. رقم العرض بدل كود الفاتورة، الحفظ ph.save_wholesale_quote (ورقة
    للعميل: مابيحرّكش رصيد ولا فلوس)، والعرض المتحفظ بيتعدّل ويتحفظ تاني، و«تحويل الى فاتورة» (LoadFromQuotation) بيفتح «مبيعات الجملة» بنفس
    العميل والسطور، والفاتورة لما تتحفظ بتعلّم على العرض (ph.wholesale_quote_done). «رصيد المخزون» للصنف بيبان أول ما ينزل، زي فارما فلاي. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   const M = window.AgzaMedia;
@@ -686,7 +686,7 @@
   window.AgzaScreens.wsquote = (u) => open(u, true);
 
   document.addEventListener('keydown', (e) => {
-    if (!mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
@@ -711,4 +711,4 @@
       stop();
     } else if (e.key === 'Delete' && (!input || !input.value)) { removeLine(); stop(); }
   }, true);
-})();
+});

@@ -3,6 +3,7 @@
 // «سعر متغيّر»، / غير المكودة، F2 خصم، Shift+F2 «اضافة خصم على صنف»، C نقدي بالباقي (والفاتورة اللي اتبعتت = حساب الدفتر)، R آجل وتعدّي الحد بموافقة، فواتير
 // مفتوحة كتير (Ctrl+S / PgUp)، Shift+X، الفاتورة بتفضل بعد ما الصفحة تتقفل وسعرها بيتحدّث، والمرتجع. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -152,7 +153,8 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const raw=await ctx.newPage(),page=front(raw);   // raw = الصفحة كلها، باللي ورا
+    page.on('pageerror',e=>errs.push(e.message));
     const rows=()=>page.$$eval('.sa-rows tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim())));
     const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
     const tasksN=async n=>{for(let i=0;i<50&&(db.tasks||[]).length<n;i++)await page.waitForTimeout(100);assert.equal((db.tasks||[]).length,n,'عدد المهام');};
@@ -172,7 +174,7 @@ function fakeBooks(){
     await page.waitForSelector('#saCode');
     assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
     assert.equal(await page.textContent('.sa-h'),'مبيعات');
-    assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','تاريخ الصلاحية','Vat','المجموع']);
+    assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع']);
     const keys=await page.textContent('.sa-keys');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     assert.equal(await total(),'0.00');
@@ -186,7 +188,7 @@ function fakeBooks(){
       return {fs:parseFloat(getComputedStyle(s).fontSize),color:getComputedStyle(s).color,inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
     assert.ok(big.fs>=50&&big.fs<=72&&big.inW&&big.inH,'الإجمالي أصغر شوية وجوه لوحه: '+JSON.stringify(big));
     assert.equal(big.color,'rgb(196, 22, 28)','الإجمالي أحمر');
-    assert.ok(big.th>=60,'راس الجدول أعلى 1 سم: '+big.th);
+    assert.ok(big.th<=30,'راس الجدول سطر واحد (رجع 1 سم، 2026-12-21): '+big.th);
 
     // كود مش موجود
     // «أصوات البيع»: نغمة رفض للغلط ونغمة حفظ (فارما فلاي مش صامت إلا لو اتقفل)
@@ -237,10 +239,11 @@ function fakeBooks(){
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['1','1','40.000']);
     await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.type('2');await page.keyboard.press('ArrowDown');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.000'],'ورجعت شريطين');
-    // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): Ctrl+I يفتح الأصناف والبيع بيفضل مفتوح ورا بفاتورته، ومكتوب تحت
+    // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): Ctrl+I يفتح الأصناف والبيع بيفضل مفتوح ورا بفاتورته، واسمه فوق
     assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية في الأول');
     await page.keyboard.press('Control+KeyI');await page.waitForSelector('#itQ');
-    assert.match(await page.textContent('#agTabs'),/مبيعات/,'البيع مكتوب تحت');assert.equal(await page.$('#saCode'),null,'البيع مستخبي');
+    assert.match(await page.textContent('#agTabs'),/مبيعات/,'البيع في أسماء الشاشات');assert.equal(await page.$('#saCode'),null,'البيع ورا الأصناف');
+    assert.equal(await raw.isVisible('#saCode'),true,'وباين من تحتها');
     await page.fill('#itQ','demo');
     if(shots){await page.screenshot({path:path.join(shots,'agza-multi-1366.png')})}
     await page.setViewportSize({width:412,height:860});
@@ -252,15 +255,15 @@ function fakeBooks(){
     r=await rows();assert.deepEqual([r[0][1],r[0][9]],['201','20.000'],'الفاتورة زي ما هي');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
     assert.match(await page.textContent('#agTabs'),/الأصناف/);
-    // الشاشة المستخبية تحت ماتغطيش آخر الشباك (سطر الاختصارات): الشباك بيقصر قدها، والجدول لسه نص الشباك
+    // أسماء الشاشات في الهيدر: مابتاخدش من طول الشباك (سطر الاختصارات كله باين)، والجدول لسه نص الشباك
     const cover=await page.evaluate(()=>({keys:document.querySelector('.ag-win .sa-keys').getBoundingClientRect().bottom,win:document.querySelector('.ag-win').getBoundingClientRect().bottom,
-      tabs:document.getElementById('agTabs').getBoundingClientRect().top,vh:innerHeight}));
-    assert.ok(cover.keys<=cover.win&&cover.win<=cover.tabs&&cover.tabs<cover.vh,'الشاشات اللي تحت مغطية الشباك: '+JSON.stringify(cover));
+      tabs:document.getElementById('agTabs').getBoundingClientRect().bottom,top:document.querySelector('.ag-win').getBoundingClientRect().top,vh:innerHeight}));
+    assert.ok(cover.keys<=cover.win&&cover.win<cover.vh&&cover.tabs<=cover.top,'أسماء الشاشات فوق الشباك مش عليه: '+JSON.stringify(cover));
     assert.ok(await share()>=0.47,'الجدول مع الشاشة المستخبية (وسطر الحالة جوه الشاشة من 12-14): '+await share());
-    // دوسة على الأصناف تحت: راجعة بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يرجع مكانه
-    await page.click('#agTabs .ag-tab');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
+    // دوسة على اسم الأصناف فوق: بتيجي قدام بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يبقى قدام
+    await page.click('#agTabs .ag-tab:not(.on)');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
-    assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية');assert.equal(await page.isVisible('#welcome'),false);
+    assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
     // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي، على قانون التكلفة: شريطين × تكلفة الجزء 7 = 14.00، الربح 6.00 (30.00%)
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
@@ -650,15 +653,15 @@ function fakeBooks(){
     assert.match(await bills(),/فاتورة 1 من 3/,'السحب ماغيّرش الفاتورة الشغالة');
     assert.equal(await page.$eval('.ag-win',g=>g.style.getPropertyValue('--dx')),'-200px');
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale0']),[-200,150]);
-    // المرتجع: 2 بالكتير، وفواتير البيع بتفضل شبابيك جنبه
+    // المرتجع: 2 بالكتير، وشباك المبيعات بفواتيره التلاتة بيفضل مفتوح وراه (2026-12-21: كل نوع شباكه لوحده)
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
-    assert.equal(await page.locator('.sa-g').count(),3,'التلات فواتير شبابيك جنب المرتجع');
-    assert.equal(await page.$eval('.sa-g[data-k="sale"][data-b="0"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');
+    assert.equal(await page.locator('.sa-g').count(),0,'المرتجع لوحده');assert.equal(await raw.locator('.ag-slot:not(.on) .sa-g[data-k="sale"]').count(),2,'والبيع وراه بفواتيره');
+    assert.equal(await raw.$eval('.ag-win[data-kind="sales"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
-    assert.equal(await page.locator('.sa-g').count(),4);
+    assert.equal(await page.locator('.sa-g').count(),1);
     assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
     if(shots)await page.screenshot({path:path.join(shots,'agza-returns-wins-1366.png')});
     // Shift+X وفيه مرتجع تاني: شباك ده بيتقفل والتاني بيبقى الشغال
@@ -671,7 +674,7 @@ function fakeBooks(){
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 2/);
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 1/);
     await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
-    assert.equal(await page.evaluate(()=>document.getElementById('windows').classList.contains('ag-multi')),false);
+    assert.equal(await page.locator('.ag-slot.on.ag-multi').count(),0);
     // «مبيعات جديدة» Alt+N و«مرتجعات» Alt+R (زي زراير فارما فلاي): فاتورة فاضية، وفاتورة فاضية مفتوحة بيروح لها بدل ما يفتح زيادة
     assert.match(await page.textContent('.sa-btns'),/^انهاء\s*خيارات\s*استخدام الأدوية\s*Ctrl\+L$/,'من غير «مبيعات جديدة» و«مرتجعات» (الاختصار Alt+N / Alt+R كفاية)');
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);await nRows(0);
@@ -685,7 +688,7 @@ function fakeBooks(){
     // الشباك نفسه بيتسحب من عنوانه، ومكانه بيتفتكر لما يتقفل ويتفتح، ودبل كليك على العنوان بيرجّعه
     await dragBar('.ag-win > .ag-win-bar',-150,40,true);   // من النص: الـ × على الشمال
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px');
-    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.ag-win'));
+    await page.keyboard.press('Escape');await raw.waitForSelector('.ag-win[data-kind="sales"]',{state:'detached'});
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px','نفس المكان');
     await page.dblclick('.ag-win > .ag-win-bar b');
@@ -873,7 +876,7 @@ function fakeBooks(){
     await ctx2.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const pg2=await ctx2.newPage();pg2.on('pageerror',e=>errs.push(e.message));
+    const pg2=front(await ctx2.newPage());pg2.on('pageerror',e=>errs.push(e.message));
     const pop2=name=>pg2.waitForSelector(`.sa-pop[data-name="${name}"]`);
     const noPop2=()=>pg2.waitForFunction(()=>!document.querySelector('.sa-pop'));
     const msg2=re=>pg2.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-msg').textContent),re.source);
@@ -929,7 +932,7 @@ function fakeBooks(){
     await ctx3.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const pg3=await ctx3.newPage();pg3.on('pageerror',e=>errs.push(e.message));
+    const pg3=front(await ctx3.newPage());pg3.on('pageerror',e=>errs.push(e.message));
     const err3=(name,re)=>pg3.waitForFunction(([n,s])=>new RegExp(s).test(document.querySelector(`.sa-pop[data-name="${n}"] .sa-err`).textContent),[name,re.source]);
     await pg3.goto(base+'agza.html');await pg3.waitForSelector('#login:not(.hidden)');
     await pg3.fill('#loginUser','demo.pharm');await pg3.fill('#loginPass','test-pass-3');await pg3.click('#loginForm button[type=submit]');
@@ -1017,7 +1020,7 @@ function fakeBooks(){
     await ctx4.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const pg4=await ctx4.newPage();pg4.on('pageerror',e=>errs.push(e.message));
+    const pg4=front(await ctx4.newPage());pg4.on('pageerror',e=>errs.push(e.message));
     await pg4.goto(base+'agza.html');await pg4.waitForSelector('#login:not(.hidden)');
     await pg4.fill('#loginUser','taher');await pg4.fill('#loginPass','test-pass-1');await pg4.click('#loginForm button[type=submit]');
     await pg4.waitForSelector('#app:not(.hidden)');
@@ -1058,7 +1061,7 @@ function fakeBooks(){
     await ctx5.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const pg5=await ctx5.newPage();pg5.on('pageerror',e=>errs.push(e.message));
+    const pg5=front(await ctx5.newPage());pg5.on('pageerror',e=>errs.push(e.message));
     await pg5.goto(base+'agza.html');await pg5.waitForSelector('#login:not(.hidden)');
     await pg5.fill('#loginUser','taher');await pg5.fill('#loginPass','test-pass-1');await pg5.click('#loginForm button[type=submit]');
     await pg5.waitForSelector('#app:not(.hidden)');
@@ -1090,7 +1093,7 @@ function fakeBooks(){
     await ctx6.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const pg6=await ctx6.newPage();pg6.on('pageerror',e=>errs.push(e.message));
+    const pg6=front(await ctx6.newPage());pg6.on('pageerror',e=>errs.push(e.message));
     await pg6.goto(base+'agza.html');await pg6.waitForSelector('#login:not(.hidden)');
     await pg6.fill('#loginUser','taher');await pg6.fill('#loginPass','test-pass-1');await pg6.click('#loginForm button[type=submit]');
     await pg6.waitForSelector('#app:not(.hidden)');

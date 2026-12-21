@@ -6,7 +6,7 @@
    الصنف اللي ليه أكتر من صلاحية عليها رصيد: بيسأل «اختار الصلاحية» (Esc = الأقرب). «سعر متغيّر» و«أصناف متنوعة»: بيسأل عن السعر.
    الحفظ: ph.post_sale / ph.post_sale_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). القيمة على الشاشة
    بنفس حساب الدفتر (ph.line_value) بالقروش. الفواتير المفتوحة بتفضل لو الشباك أو الصفحة اتقفلت (localStorage) لحد ما تتحفظ أو تتلغي. */
-(function () {
+window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
   // أقصى عدد مفتوح (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»)، وكل فاتورة فيها حاجة شباك لوحدها على الكمبيوتر
@@ -112,7 +112,17 @@
     booksUser = user();
     return { sale: ok(b && b.sale), return: ok(b && b.return) };
   }
-  function keep() { try { localStorage.setItem(lsKey(), JSON.stringify(books)); } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ } }
+  // المبيعات والمرتجعات شباكين مفتوحين مع بعض (2026-12-21)، كل واحد بنسخته من الملف ده وبفواتيره (books[kind])، والاتنين في نفس الخانة
+  // على الجهاز: كل شباك بيكتب فواتيره هو بس، وفواتير التاني بتتقري من الجهاز وقت الحاجة ومابيتكتبش فوقها
+  const OTHER = { sale: 'return', return: 'sale' };
+  function keep() {
+    try {
+      const all = loadBooks();
+      all[kind] = books[kind];
+      books = all;
+      localStorage.setItem(lsKey(), JSON.stringify(books));
+    } catch (e) { /* مفيش تخزين: الفاتورة على الشاشة بس */ }
+  }
   const book = () => books[kind];
   const bill = () => { const k = book(); k.cur = clamp(k.cur, 0, k.bills.length - 1); return k.bills[k.cur]; };
   const chosen = () => { const n = bill().lines.length; return !n ? -1 : sel < 0 || sel >= n ? n - 1 : sel; };
@@ -168,6 +178,7 @@
   // لمستنا: لو فيه فاتورة فاضية مفتوحة بيروح لها بدل ما يفتح واحدة زيادة
   function fresh(want) {
     if (pops.length || holdOn()) return;
+    if (want !== kind) { goOther(want, true); return; }
     const bk = books[want];
     if (filled(bk.bills[bk.cur] || newBill())) {
       const empty = bk.bills.findIndex((x) => !filled(x));
@@ -175,9 +186,17 @@
       else if (bk.bills.length >= MAX[want]) { flash((want === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[want] + ': احفظ أو الغي واحدة', true); return; }
       else { bk.bills.push(newBill()); bk.cur = bk.bills.length - 1; }
     }
-    if (want !== kind) { keep(); open(want); return; }
     prune(); sel = -1; keep(); render(); home();
   }
+  // الشباك التاني (Ctrl+S / Ctrl+R): بييجي قدام بفواتيره. blank = وعلى فاتورة فاضية (Alt+N / Alt+R)
+  function goOther(want, blank) {
+    if (pops.length || holdOn()) return;
+    window.AgzaNewBill = blank ? want : '';
+    if (ui.show(want === 'return' ? 'returns' : 'sales')) return;
+    window.AgzaNewBill = '';
+    flash(want === 'return' ? 'غير مسموح لك اجراء مرتجعات' : 'غير مسموح لك اجراء مبيعات', true);
+  }
+  function blankAsked() { if (window.AgzaNewBill === kind) { window.AgzaNewBill = ''; fresh(kind); } }
   function stepBill(n) {
     const bk = book();
     if (bk.bills.length < 2 || holdOn()) return;
@@ -186,7 +205,7 @@
   }
 
   // ------------------------------------------------------------------ كل فاتورة شباك (على الكمبيوتر)
-  // الفاتورة اللي شغال فيها هي الشاشة الحقيقية، وكل فاتورة تانية فيها حاجة (مبيعات أو مرتجع) شباك للعرض بس جنبها: أصنافها وإجماليها.
+  // الفاتورة اللي شغال فيها هي الشاشة الحقيقية، وكل فاتورة تانية من نوعها فيها حاجة شباك للعرض بس جنبها: أصنافها وإجماليها.
   // كل الشبابيك بنفس حجم الشاشة الأساسية ومكانها (طلبه 2026-12-15؛ كانت متدرّجة وأصغر)، والتانيين وراها: PgDn / PgUp بيتنقل بينهم.
   // مكان كل شباك برقمه (مبيعات 0-2، مرتجع 3-4)، وبيتسحب من عنوانه ومكانه بيتفتكر، ودوسة على الجزء الباين منه تخليه هو الشغّال.
   const SLOT0 = { sale: 0, return: MAX.sale };
@@ -194,7 +213,7 @@
   let ghostSig = '', layoutKey = '', recent = [];
   function others() {
     const out = [];
-    ['sale', 'return'].forEach((k) => books[k].bills.forEach((b, i) => { if (!(k === kind && i === books[k].cur) && filled(b)) out.push({ k: k, i: i, b: b }); }));
+    book().bills.forEach((b, i) => { if (i !== book().cur && filled(b)) out.push({ k: kind, i: i, b: b }); });
     // اللي سابه آخر واحد فوق التانيين
     return out.sort((a, b) => recent.indexOf(a.k + a.i) - recent.indexOf(b.k + b.i));
   }
@@ -269,19 +288,19 @@
     Array.prototype.forEach.call(wins.querySelectorAll('.sa-g'), (g) => g.remove());
     wins.insertAdjacentHTML('beforeend', html);
     Array.prototype.forEach.call(wins.querySelectorAll('.sa-g'), (g) => {
+      g.agOff = live.agOff;   // الشباك متزحزح عن شباك تاني: فواتيره وراه بالظبط
       ui.drag(g, (far) => { g.agMoved = far; });
       g.addEventListener('click', () => {
         if (g.agMoved) { g.agMoved = false; return; }   // سحب من العنوان، مش دوسة
-        press(g.getAttribute('data-k'), Number(g.getAttribute('data-b')));
+        press(Number(g.getAttribute('data-b')));
       });
       const grid = g.querySelector('.sa-grid');
       if (grid) grid.scrollTop = grid.scrollHeight;
     });
   }
-  function press(k, i) {
+  function press(i) {
     if (pops.length || saving || adding) return;   // شباك صغير مفتوح (فلوسه بتاعة الفاتورة دي) أو صنف لسه بينزل: الفواتير التانية تستنى
-    if (k === kind) { book().cur = i; prune(); sel = -1; keep(); render(); home(); }
-    else { books[k].cur = i; open(k); }
+    book().cur = i; prune(); sel = -1; keep(); render(); home();
   }
 
   // ------------------------------------------------------------------ الشاشة
@@ -297,7 +316,7 @@
       '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
       '<div class="sa-grid"><table dir="ltr">' +
         '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
-        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>تاريخ الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
+        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
         '<tbody class="sa-rows"></tbody>' +
         '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><div class="mic-row"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"><button type="button" class="vo-mic" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button></div></td><td colspan="7"></td></tr></tbody>' +
       '</table></div>' +
@@ -318,13 +337,14 @@
     if (!books || booksUser !== user()) {
       books = loadBooks();
       // الفواتير اللي فضلت مفتوحة من قبل: أسعارها وموجودها من الدفتر دلوقتي
-      books.sale.bills.concat(books.return.bills).forEach((b) => {
+      book().bills.forEach((b) => {
         if (b.lines.length && !b.sent) refresh(b).then((n) => { if (n) { keep(); render(); flash('أسعار في فاتورة مفتوحة اتحدّثت من الدفتر', true); } });
       });
     }
     pops = []; sel = -1; ghostSig = ''; layoutKey = '';
     receiptInfo(true).then(() => { if (isMine()) render(); });   // التقريب بيوصل بعد الفتح: الإجمالي يترسم مقرّب من غير ما يستنى تغيير
     ui.openWindow(k === 'return' ? 'تسجيل مرتجعات' : 'تسجيل مبيعات', html(), k === 'return' ? 'returns' : 'sales');
+    ui.onFront = blankAsked;
     const body = ui.body();
     body.addEventListener('click', onClick);
     body.addEventListener('dblclick', onDbl);
@@ -335,6 +355,7 @@
     if (k === 'sale' && window.AgzaSaleFrom) { const f = window.AgzaSaleFrom; window.AgzaSaleFrom = null; fromQuote(f); }
     // «مرتجعات» من «مبيعات الجملة»: الفاتورة نفسها تفتح على طول (زي «بحث عن مستند» ← «تحميل»)
     if (k === 'return' && window.AgzaReturnDoc) { const d = window.AgzaReturnDoc; window.AgzaReturnDoc = null; openDoc(d.sale_id); }
+    blankAsked();
   }
   // «تحويل الى فاتورة بيع» من «عرض أسعار» (زي فارما فلاي): أصناف العرض بكمياتها بتنزل فاتورة جديدة، بأسعار النهارده (السعر المتغيّر = سعر العرض)،
   // والمذكرة = رقم العرض واسم العميل. الرصيد والصلاحية زي أي فاتورة: السطر اللي أكتر من الموجود بيبان، والصلاحية الأقرب لو ماتختارتش.
@@ -664,7 +685,7 @@
     smartB.onclick = toggleSmart;
     paintSmart();
     const toItems = () => {
-      window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: byPrice ? '' : input.value.trim(), take: (r) => addCode(String(r.id)) };
+      window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: byPrice ? '' : input.value.trim(), take: pickedItem };
       close(p);
       if (!ui.go || !ui.go('items')) { window.AgzaItemsPick = null; flash('شاشة «الأصناف» مش متاحة ليك', true); }
     };
@@ -756,6 +777,14 @@
     return n;
   }
   // gs = الباركود المربع GS1 (gs1.js): الصنف بالباركود الدولي، والصلاحية من الملصق نفسه
+  // الصنف اللي اتختار من شباك «الأصناف»: الفاتورة بتيجي قدام (ولو اتقفلت بتتفتح تاني بأصنافها المحفوظة) والصنف بينزل فيها
+  function pickedItem(r) {
+    if (!(isMine() && ui.on())) ui.show(kind === 'return' ? 'returns' : 'sales');
+    if (!isMine()) return;
+    if (holdOn()) return;
+    if (pops.length) { flash('اقفل الشباك المفتوح في الفاتورة الأول، وبعدين اختار الصنف', true); return; }   // السداد مفتوح: الإجمالي مايتغيرش من تحته
+    addCode(String(r.id));
+  }
   async function addCode(code, gs) {
     const b = bill(), k = kind;
     if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
@@ -2518,8 +2547,8 @@
   function openOptions() {
     const ret = kind === 'return', many = book().bills.length > 1;
     const handover = () => {
-      if (books.sale.bills.some((x) => x.lines.length) || books.return.bills.some((x) => x.lines.length)) { flash('يجب انهاء عملية البيع الحالية اولا: احفظ أو الغي الفواتير المفتوحة', true); return; }
-      if (!ui.go || !ui.go('ctrl+d')) flash('«تسليم خزينة النقدية» مش متاحة ليك', true);
+      if (book().bills.concat(loadBooks()[OTHER[kind]].bills).some((x) => x.lines.length)) { flash('يجب انهاء عملية البيع الحالية اولا: احفظ أو الغي الفواتير المفتوحة', true); return; }
+      if (!ui.show || !ui.show('ctrl+d')) flash('«تسليم خزينة النقدية» مش متاحة ليك', true);
     };
     menuPopup('opts', ret ? 'خيارات المرتجعات' : 'خيارات المبيعات', [
       ['تسليم خزينة النقدية', 'Ctrl+D', handover, ['Digit1', 'Numpad1']],
@@ -3079,6 +3108,13 @@
 
   // «تطبيق الضريبة المضافة على الصنف» (فارما فلاي: «متأكد من تطبيق الضريبة المضافة على هذا الصنف؟»): الصنف المختار بياخد أول نوع ضريبة
   // شغال (ph.item_vat_on)، وسطوره في كل الفواتير المفتوحة بتتحسب بالضريبة لو النوع «على المبيعات». للي بيعدّل كارت الصنف (الكاشير لأ)
+  function setVat(id, v) {
+    if (!books || booksUser !== user()) return;
+    book().bills.forEach((x) => x.lines.forEach((y) => { if (y.id === id) y.vat = v; }));
+    keep();
+    if (isMine()) render();
+  }
+  document.addEventListener('agza-item-vat', (e) => { if (e.detail) setVat(e.detail.id, e.detail.vat); });
   function vatOn() {
     const l = bill().lines[chosen()], s = (ui && ui.session) || {};
     if (!l) { flash('اختار الصنف اللي هتطبّق عليه الضريبة الأول', true); return; }
@@ -3088,16 +3124,15 @@
       try { r = await ui.call('/rpc/item_vat_on', { method: 'POST', body: { p_item: l.id } }); } catch (e) { if (e.message !== '401') flash(e.message || 'الضريبة ماتطبّقتش', true); return; }
       if (!r) return;
       const v = Number(r.vat) || 0;
-      [books.sale, books.return].forEach((bk) => bk.bills.forEach((x) => x.lines.forEach((y) => { if (y.id === l.id) y.vat = v; })));
-      keep(); render();
+      setVat(l.id, v);
+      document.dispatchEvent(new CustomEvent('agza-item-vat', { detail: { id: l.id, vat: v } }));   // وشباك المبيعات أو المرتجعات التاني لو مفتوح
       flash(!v ? 'الصنف على «' + r.name + '»، بس النوع ده مش «على المبيعات»: فعّله من الأصناف ← عمليات أخرى ← ضريبة القيمة المضافة'
         : r.already ? 'الصنف عليه «' + r.name + '» أصلًا: ' + v + '%' : 'اتطبّقت «' + r.name + '» ' + v + '% على الصنف', !v);
     });
   }
   // «المبيعات المحفوظة» (فارما فلاي frmPosPartialSavedTickets): شاشة «مبيعات نقدية لم تسدد» على «جزء من الثمن»، والفواتير المفتوحة بتفضل زي ما هي
   function openSaved() {
-    window.AgzaScreens.unpaidKind = 'partial';
-    if (!ui.go || !ui.go('unpaid')) { window.AgzaScreens.unpaidKind = ''; flash('«المبيعات المحفوظة» مش متاحة ليك', true); }
+    if (!ui.go || !ui.go('unpaid', 'partial')) { flash('«المبيعات المحفوظة» مش متاحة ليك', true); }
   }
   // «مبيعات توصيل لم تسلم» (Ctrl+E) من شاشة البيع: «اتمام التوصيل» لما المندوب يرجع، والفواتير المفتوحة بتفضل زي ما هي
   function openPending() {
@@ -3476,14 +3511,14 @@
   }
   const typingIn = (t) => !!t && t.matches && t.matches('input, textarea, select');
   document.addEventListener('keydown', function (e) {
-    if (!ui || e.isComposing || !isMine()) return;
+    if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') {
       stop();
       if (pops.length || holdOn()) return;   // شباك الفاتورة دي مفتوح، أو بتتحفظ، أو صنف لسه بينزل
       const want = c === 'Ctrl+KeyS' ? 'sale' : 'return';
-      if (want === kind) nextBill(); else open(want);
+      if (want === kind) nextBill(); else goOther(want);
       return;
     }
     const p = top();
@@ -3538,4 +3573,4 @@
 
   window.AgzaScreens.sales = function (u) { ui = u; open('sale'); };
   window.AgzaScreens.returns = function (u) { ui = u; open('return'); };
-})();
+});

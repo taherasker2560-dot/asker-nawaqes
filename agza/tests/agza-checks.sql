@@ -1003,9 +1003,11 @@ select tst.fails(format($$select ph.post_cash_transfer('{"from_account":%s,"to_a
 -- «تسليم خزينة النقدية»: الكاشير مابيشوفش المتوقع
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq((select coalesce(r ->> 'expected', 'مخفي') || ' ' || (r ->> 'drawer') from ph.handover_info() r), 'مخفي درج النقدية تجربة', 'الكاشير بيعد من غير ما يشوف المتوقع');
+select set_config('tst.mark', ph.handover_info() ->> 'mark', false);   -- آخر حركة على الدرج: الشاشة بتعرف منها إن في حركة اتسجلت بعد العد
 select tst.fails($$select ph.cash_handover('{"counted":10,"left":20}')$$, 'لحد اللي اتعد', 'اللي هيفضل أكتر من اللي اتعد');
 select tst.eq((select coalesce(r ->> 'diff', 'مخفي') || ' ' || (r ->> 'counted') from ph.cash_handover('{"counted":290,"left":20,"client_uuid":"55555555-0000-0000-0000-000000000002"}') r),
               'مخفي 290.00', 'الكاشير سلّم 290 وساب 20 فكّة');
+select tst.eq((ph.handover_info() ->> 'mark')::bigint > current_setting('tst.mark')::bigint, true, 'أي حركة على الدرج بتغيّر العلامة (الكاشير كمان)');
 select tst.eq((ph.cash_handover('{"counted":290,"left":20,"client_uuid":"55555555-0000-0000-0000-000000000002"}') ->> 'repeat')::boolean, true, 'نفس التسليم تاني مابيتسجلش');
 select tst.fails($$select ph.shift_list('{}')$$, 'مش مسموح', 'الكاشير مايفتحش المتابعة');
 select tst.fails($$select ph.save_misc_payment('{"kind":"owner","amount":1,"account_id":1}')$$, 'مش مسموح', 'ولا يصرف');

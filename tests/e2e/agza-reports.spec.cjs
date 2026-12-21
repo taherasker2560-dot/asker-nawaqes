@@ -2,6 +2,7 @@
 // بيجرب: اختصارات فارما فلاي، الاختيارات اللي بتتبعت، شاشة النتيجة (فلتر، احتواء الخلية، حذف العمود، الاجمالى، تجميع، صفحات،
 // بحث، اكسل، طباعة، «خروج» بيرجع لنفس الاختيارات)، المقارنة بالشهور، الصلاحيات، وعرض 412. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -82,7 +83,7 @@ function fakeBooks(){
         if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});return c};
     const login=async(page,u,p)=>{await page.goto(base+'agza.html');await page.waitForSelector('#login:not(.hidden)');
       await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await page.clock.setFixedTime(new Date('2031-01-15T12:00:00+02:00'));
     const count=t=>page.waitForFunction(x=>(document.querySelector('#rgCount')||{}).textContent===x,t);
     const col=i=>page.$$eval(`.rg-table tbody td[data-col="${i}"]`,l=>l.map(x=>x.textContent));
@@ -471,7 +472,7 @@ function fakeBooks(){
     await ctx.close();
 
     // الصيدلي: المبيعات أيوه، الأرباح لأ
-    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'phar','test-pass-3');
     await p2.keyboard.press('Shift+F3');
     assert.match(await p2.textContent('.ag-win-body'),/للمالك والمدير/);
@@ -479,7 +480,7 @@ function fakeBooks(){
     await c2.close();
 
     // الموبايل
-    const c3=await newCtx(412,860),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const c3=await newCtx(412,860),p3=front(await c3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'taher','test-pass-1');await p3.keyboard.press('Control+F2');
     assert.ok(await p3.evaluate(()=>document.documentElement.scrollWidth<=412),'الاختيارات من غير سحب بالعرض');
     if(shots)await p3.screenshot({path:path.join(shots,'agza-reports-form-412.png'),fullPage:true});

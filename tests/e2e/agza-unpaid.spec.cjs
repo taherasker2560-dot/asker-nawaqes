@@ -2,6 +2,7 @@
 // و«مبيعات نقدية لم تسدد» (قايمة مبيعات): استلام نقدية لحد الباقي، الكاشير بالبيعة كلها والباقى للعميل، الاسكانر برقم الفاتورة،
 // «الحركة»، وإيصال الاستلام. الدفتر (/rest/v1) مزيّف بأرقام وأسماء مصنوعة: مفيش PostgreSQL ولا طلب بره. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -98,7 +99,7 @@ function fakeBooks(){
     const upMsg=(page,re)=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('#upMsg').textContent),re.source);
     const rcText=page=>page.evaluate(()=>{const f=document.querySelector('iframe.ag-receipt');return f?f.contentDocument.body.textContent.replace(/\s+/g,''):''});
 
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     await login(page,'taher','test-pass-1');
     const pop=name=>page.waitForSelector(`.sa-pop[data-name="${name}"]`);
     const noPop=()=>page.waitForFunction(()=>!document.querySelector('.sa-pop'));
@@ -229,7 +230,7 @@ function fakeBooks(){
     await ctx.close();
 
     // 5) بياع بقايمة المبيعات بس: «المبيعات المحفوظة» من شاشة البيع بتفتح، والاستلام باسمه
-    const ctx2=await newCtx(),pg2=await ctx2.newPage();pg2.on('pageerror',e=>errs.push(e.message));
+    const ctx2=await newCtx(),pg2=front(await ctx2.newPage());pg2.on('pageerror',e=>errs.push(e.message));
     await login(pg2,'bayaa','test-pass-2');
     await pg2.keyboard.press('Control+KeyS');await pg2.waitForSelector('#saCode');
     await pg2.click('[data-opts]');await pg2.waitForSelector('.sa-pop[data-name="opts"]');await pg2.keyboard.press('Digit7');
@@ -238,7 +239,7 @@ function fakeBooks(){
     await ctx2.close();
 
     // 6) «كاشير منفصل» للجهاز ده (اعدادات فلاى ← خيارات التشغيل): «نقدية» بتتحفظ من غير فلوس وبيتطبع بون برقم الفاتورة باركود، وبتظهر عند الكاشير
-    const ctx3=await newCtx(),pg3=await ctx3.newPage();pg3.on('pageerror',e=>errs.push(e.message));
+    const ctx3=await newCtx(),pg3=front(await ctx3.newPage());pg3.on('pageerror',e=>errs.push(e.message));
     await login(pg3,'taher','test-pass-1');
     await menu(pg3,'اعدادات فلاى',0);await pg3.waitForSelector('[data-st="run"]');await pg3.click('[data-st="run"]');
     await pg3.waitForSelector('[data-dev="cashier"]');assert.equal(await pg3.isChecked('[data-dev="cashier"]'),false);
@@ -258,7 +259,7 @@ function fakeBooks(){
     assert.ok(await pg3.evaluate(()=>!!document.querySelector('iframe.ag-receipt').contentDocument.querySelector('svg path')),'باركود رقم الفاتورة');
     assert.match(await pg3.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.body.textContent.replace(/\s+/g,'')),/50\.00المطلوب/);
     if(shots){const h=await pg3.evaluate(()=>document.querySelector('iframe.ag-receipt').contentDocument.documentElement.outerHTML);
-      const pv=await ctx3.newPage();await pv.setViewportSize({width:420,height:520});await pv.setContent(h);await pv.screenshot({path:path.join(shots,'agza-unpaid-bon.png')});await pv.close();}
+      const pv=front(await ctx3.newPage());await pv.setViewportSize({width:420,height:520});await pv.setContent(h);await pv.screenshot({path:path.join(shots,'agza-unpaid-bon.png')});await pv.close();}
     await menu(pg3,'مبيعات نقدية لم تسدد');await pg3.waitForSelector('.ag-win[data-kind="unpaid"] .up');
     await pg3.waitForFunction(n=>[...document.querySelectorAll('.up-list tbody tr')].some(r=>r.textContent.includes(n)&&/الكاشير/.test(r.textContent)),bonNo);
     // 7) الباركود من شاشة البيع نفسها: وفيه فاتورة = «يجب انهاء عملية البيع»؛ والشاشة فاضية = «الآن ادخل مبلغ» وEnter يحصّل

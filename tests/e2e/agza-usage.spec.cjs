@@ -4,6 +4,7 @@
 // (ملصقين: الصيدلية والصنف، وتحته الاستخدام والخط بيصغر لحد ما ييجي) واللي اتطبع بيتحفظ، المكتوب بيفضل مع الفاتورة، «خيارات»،
 // الفاتورة الفاضية = آخر بيعة، والمرتجع لأ. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -55,7 +56,7 @@ function fakeBooks(){
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
-    const page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})};
     const nRows=n=>page.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n,n);
     const code=async c=>{await page.keyboard.type(c);await page.keyboard.press('Enter')};

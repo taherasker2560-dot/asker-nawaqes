@@ -2,6 +2,7 @@
 // «دخول بضائع» على عملية تبادل («اختيار حساب تبادل» أو عملية جديدة)، والفاتورة بتتشال، و«ايصال تبادل بضائع - صرف» من «طباعة آخر عملية بيع».
 // الدفعة 134: «مبيعات آجلة مع الاستبدال» (عميل آجل بدل العملية) ومديونية التبادل. الصيدلي لأ («غير مسموح لك اجراء تبادل»). الدفتر (/rest/v1) مزيّف في الذاكرة بداتا مصنوعة. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -62,7 +63,7 @@ function fakeBooks(){
     const route=ctx=>ctx.route(/^https?:\/\//,r=>{const u=new URL(r.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(r);
       if(u.hostname==='127.0.0.1')return r.continue();return r.abort()});
-    const login=async(ctx,user,pass)=>{const pg=await ctx.newPage();pg.on('pageerror',e=>errs.push(e.message));
+    const login=async(ctx,user,pass)=>{const pg=front(await ctx.newPage());pg.on('pageerror',e=>errs.push(e.message));
       await pg.goto(base+'agza.html');await pg.waitForSelector('#login:not(.hidden)');
       await pg.fill('#loginUser',user);await pg.fill('#loginPass',pass);await pg.click('#loginForm button[type=submit]');
       await pg.waitForSelector('#app:not(.hidden)');return pg};

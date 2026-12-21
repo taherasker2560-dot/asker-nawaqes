@@ -136,7 +136,7 @@
   window.AgzaScreens.consume = open;
 
   document.addEventListener('keydown', (e) => {
-    if (!ui || !mine() || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     const q = $q('#cuQ'), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     // Shift+R والخانة فاضية والصنف معروض = «Show in Reorder» (لو فيها كتابة، الحرف بيتكتب عادي)
     if (e.shiftKey && e.code === 'KeyR' && st.cur && !q.value) { stop(); reorder(); return; }

@@ -2,6 +2,7 @@
 // بيجرب: القوايم والبحث، اضافة/تعديل/حذف/استرجاع، «اصناف هذه الفئة» في جدول التقارير والرجوع، تحويل الأصناف، Ctrl+J بالكود وبالاسم،
 // Shift+F11 وأزرار المخازن وقيمة المخزون، الكاشير يشوف ومايعدلش، وعرض 412 من غير سحب بالعرض. AGZA_SHOTS=<فولدر>.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -86,7 +87,7 @@ function fakeBooks(){
       await page.fill('#loginUser',u);await page.fill('#loginPass',p);await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)')};
     const menu=(page,text)=>page.evaluate(t=>{document.querySelector('.ag-menu[data-menu="1"] .ag-menu-btn').click();
       [...document.querySelectorAll('.ag-menu[data-menu="1"] .ag-item')].find(b=>!b.classList.contains('ag-has-sub')&&b.textContent.includes(t)).click()},text);
-    const ctx=await newCtx(),page=await ctx.newPage();page.on('pageerror',e=>errs.push(e.message));
+    const ctx=await newCtx(),page=front(await ctx.newPage());page.on('pageerror',e=>errs.push(e.message));
     const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name)})};
     const names=(col=1)=>page.$$eval('.sc-list tbody tr[data-k] td:nth-child('+col+')',c=>c.map(x=>x.textContent));
     const msg=(id,t)=>page.waitForFunction(([i,x])=>((document.querySelector(i)||{}).textContent||'').includes(x),[id,t]);
@@ -182,7 +183,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/SAMPLEX/.test(document.querySelector('#cuName').textContent));
     assert.match(await page.textContent('.cu-note'),/من كارت الصنف/);
-    await page.keyboard.press('Escape');await page.waitForSelector('.ag-win',{state:'detached'});
+    await page.keyboard.press('Escape');await page.waitForSelector('.cu-note',{state:'detached'});
 
     // ---------------- بيانات المخازن: Shift+F11
     await page.keyboard.press('Shift+F11');
@@ -238,7 +239,7 @@ function fakeBooks(){
     await ctx.close();
 
     // ---------------- الكاشير: يشوف ومايعدلش ومفيش تكلفة
-    const c2=await newCtx(),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
+    const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));
     await login(p2,'cash','test-pass-2');await menu(p2,'الفرعي');
     await p2.waitForSelector('.sc-list tbody tr[data-k]');
     assert.deepEqual(await p2.$$eval('.sc-side button',b=>b.map(x=>x.disabled)),[true,true,true,false,true,false]);
@@ -251,7 +252,7 @@ function fakeBooks(){
     await c2.close();
 
     // ---------------- الموبايل: من غير سحب بالعرض
-    const c3=await newCtx(412,860),p3=await c3.newPage();p3.on('pageerror',e=>errs.push(e.message));
+    const c3=await newCtx(412,860),p3=front(await c3.newPage());p3.on('pageerror',e=>errs.push(e.message));
     await login(p3,'taher','test-pass-1');
     const fits=()=>p3.evaluate(()=>document.documentElement.scrollWidth<=412&&[...document.querySelectorAll('.ag-win-body')].every(b=>b.scrollWidth<=b.clientWidth+1));
     for(const [item,ready,name] of [['الأساسي','.sc-list tbody tr[data-k]','cat-main'],['الفرعي','.sc-list tbody tr[data-k]','cat-sub'],['بيانات المخازن','.st-list tbody tr[data-k]','stores']]){
