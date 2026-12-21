@@ -259,7 +259,9 @@
   // «طباعة الفاتورة»: نفس إيصال البيع (العنوان والتليفونات والمندوب، والمتوقع والفكة)
   function receiptOf(d) {
     const mmyy = (x) => (x ? String(x).slice(5, 7) + '/' + String(x).slice(2, 4) : '');
-    return { kind: 'sale', how: 'delivery', no: d.no, at: d.at, seller: d.by || '', gross: cents(d.subtotal), disc: cents(d.discount), total: cents(d.total),
+    // الضريبة = الصافى − (المجموع − الخصم): التفاصيل مابترجعهاش لوحدها
+    return { kind: 'sale', how: 'delivery', no: d.no, at: d.at, seller: d.by || '', gross: cents(d.subtotal), disc: cents(d.discount),
+      vat: Math.max(0, cents(d.total) - cents(d.subtotal) + cents(d.discount) - cents(d.fee)), total: cents(d.total),
       paid: cents(d.expected), change: cents(d.change_out), pays: [], cust: { name: (d.title ? d.title + ' ' : '') + (d.customer || '') },
       hd: { where: d.address || '', more: d.more || '', phones: d.phones || [], boy: d.boy || '' },
       lines: (d.lines || []).map((l) => {
@@ -335,10 +337,11 @@
     }
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     const inFind = e.target && e.target.id === 'hdFind';
+    // الأسهم في القايمة المنسدلة («مندوب التوصيل») بتغيّر اختيارها، مش السطر
+    if (e.target && e.target.tagName === 'SELECT') return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step) { stop(); st.sel = clamp(st.sel + step, 0, Math.max(0, rows().length - 1)); say(''); render(); return; }
     if (e.key === 'Enter' && inFind && scan()) { stop(); return; }
-    if (e.target && e.target.tagName === 'SELECT') return;
     const k = { F5: 'print', F6: 'cust', F7: 'boy' }[e.key] || (e.key === 'Enter' ? 'done' : '');
     if (k) { stop(); const b = $q('[data-act="' + k + '"]'); if (b && !b.disabled) st.act(k); }
   }, true);

@@ -65,7 +65,8 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
         let rows = [];
         if (t === 'ar_sync_log') rows = [{ data_at: '2026-12-21 11:50:00' }];
         else if (t === 'ar_sales' && o2.failSales) return new Response('{}', { status: 500 });
-        else if (t === 'ar_sales') { rows = /limit=1$/.test(q) ? SALES_ROWS.slice(0, 1) : SALES_ROWS; h['content-range'] = '0-0/' + (SALES_ROWS.length); }
+        else if (t === 'ar_sales' && o2.failPage2 && /offset=1000/.test(q)) return new Response('{}', { status: 500 });   // the second page of a big read fails
+        else if (t === 'ar_sales') { rows = /limit=1$/.test(q) ? SALES_ROWS.slice(0, 1) : SALES_ROWS; h['content-range'] = '0-0/' + (o2.failPage2 ? 1500 : SALES_ROWS.length); }
         else if (t === 'ar_stock' && /select=item_id&or=/.test(q)) { rows = [{ item_id: 1 }]; h['content-range'] = '0-0/321'; }
         else if (t === 'ar_stock' && /item_id=in/.test(q)) rows = [{ item_id: 501, name: 'ALFAZOL 40MG', arabic_name: 'الفازول 40 مجم' }, { item_id: 502, name: 'BETA SYRUP', arabic_name: null }, { item_id: 503, name: 'TISSUE 700', arabic_name: 'مناديل 700' }];
         else if (t === 'ar_stock') { rows = [{ item_id: 1, name: 'OLD ONE', arabic_name: 'قديم', exp_near: '2026-11-30', packs: '2.00', units: '0.00' }, { item_id: 2, name: 'SOON ONE', arabic_name: 'قريب', exp_near: '2027-01-15', packs: '1.00', units: '3.00' }]; h['content-range'] = '0-1/9'; }
@@ -239,6 +240,18 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.match(x.j.text, /عندك 3 خزنة/);
   assert.equal(x.j.table.rows.length, 3);
 
+  // «this month» is the calendar month from day 1, not the last 30 days
+  x = await ask({ text: 'مبيعات الشهر ده' }, { gemini: { call: { name: 'sales', args: { period: 'this_month' } } } });
+  assert.match(x.j.text, /مبيعات من أول الشهر:/);
+  assert.equal(x.f.calls.rpc.p_from, '2026-12-01 00:00:00');
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /«الشهر ده \/ الشهر الحالي» = this_month/);
+
+  // two calls about one item become one answer, not the same price twice
+  x = await ask({ text: 'الفازول بكام وعندنا منه كام' }, { gemini: { calls: [{ name: 'item_info', args: { name: 'الفازول 40', want: 'price' } }, { name: 'item_info', args: { name: 'الفازول 40', want: 'stock' } }] } });
+  assert.equal(x.j.tool, 'item_info');
+  assert.ok(!x.j.text.includes('\n'), 'one line, the price is not said twice');
+  assert.match(x.j.text, /عندنا/);
+
   // one sentence, two things: each tool answers its part
   x = await ask({ text: 'ايه اخبار الشغل' }, { gemini: { calls: [{ name: 'sales', args: { period: 'today' } }, { name: 'purchases', args: { period: 'today' } }] } });
   assert.equal(x.j.tool, 'sales+purchases');
@@ -254,12 +267,13 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'شكرا' }, { gemini: { text: 'العفو' } });
   assert.deepEqual([x.j.tool, x.j.text], ['chat', 'العفو']);
   assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /NEVER tell him to ask differently/);
-  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /`purchases` \(NOT sales\)/, 'Gemini is told «اشتريت» is purchases, not sales');
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /`purchases` \(NOT sales/, 'Gemini is told «اشتريت» is purchases, not sales');
+  assert.match(x.f.calls.gemini.systemInstruction.parts[0].text, /مين المورد اللي بنشتري منه اكتر[^]*never send these to `analysis`/, 'and «who do we buy from most» is purchases, never the laptop');
   assert.deepEqual(x.f.calls.gemini.tools[0].functionDeclarations.map((d) => d.name), ['item_info', 'shortages', 'balance', 'sales', 'top_sellers', 'top_balances', 'expiring', 'purchases', 'item_sales', 'stock_summary', 'cash_boxes', 'open_page', 'analysis', 'by_voice']);
-  // the bigger model for the box; an unknown name falls back to the lite one that always worked
+  // the lite model for the box (measured faster, same tool choice); a model named in the request that Google does not know falls back to it
   x = await ask({ text: 'مبيعات النهارده' });
-  assert.equal(x.j.model, 'gemini-flash-latest');
-  x = await ask({ text: 'مبيعات النهارده' }, { unknownModel: true });
+  assert.equal(x.j.model, 'gemini-3.5-flash-lite');
+  x = await ask({ text: 'مبيعات النهارده', model: 'gemini-flash-latest' }, { unknownModel: true });
   assert.equal(x.j.tool, 'sales');
   assert.equal(x.j.model, 'gemini-3.5-flash-lite');
   assert.equal(x.f.calls.models.length, 2, 'asked twice: the big one (404), then the lite one');
@@ -273,13 +287,19 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'اكتر 3 اصناف' }, { gemini: { call: { name: 'top_sellers', args: { period: 'month', limit: 3 } } } });
   assert.match(urlsOf(x.f, /ar_sales\?select=lines/)[0], /order=at,id&offset=0&limit=1000/, 'the sale lines are read by the indexed day, count and first page in one request');
   assert.match(urlsOf((await ask({ text: 'اشتريت ايه الاسبوع ده' }, { gemini: { call: { name: 'purchases', args: { period: 'week' } } } })).f, /ar_vendor_moves/)[0], /order=at\.desc,id\.desc&offset=0&limit=1000/);
+  // a LATER page that fails must not give a smaller total (live 12-21: the same question gave a smaller number the first time): it says it could not read
+  x = await ask({ text: 'اكتر 3 اصناف' }, { gemini: { call: { name: 'top_sellers', args: { period: 'month', limit: 3 } } }, failPage2: true });
+  assert.match(x.j.text, /مقدرتش أقرا المبيعات/, 'a missing second page is an error, not a smaller total');
+  // one item: only the invoices that hold it are read
+  x = await ask({ text: 'الفازول اتباع كام الشهر ده' }, { gemini: { call: { name: 'item_sales', args: { name: 'الفازول 40', period: 'month' } } } });
+  assert.match(urlsOf(x.f, /ar_sales\?select=lines/)[0], /items=cs\.\{501\}/, 'the item read is filtered to the invoices that hold the item');
   // how long understanding took is shown, and he may name a model to compare (only a Gemini name)
   x = await ask({ text: 'مبيعات النهارده' });
   assert.equal(typeof x.j.gms, 'number');
-  x = await ask({ text: 'مبيعات النهارده', model: 'gemini-3.5-flash-lite' });
-  assert.equal(x.j.model, 'gemini-3.5-flash-lite');
+  x = await ask({ text: 'مبيعات النهارده', model: 'gemini-flash-latest' });
+  assert.equal(x.j.model, 'gemini-flash-latest');
   x = await ask({ text: 'مبيعات النهارده', model: 'gpt-evil' });
-  assert.equal(x.j.model, 'gemini-flash-latest', 'a name that is not a Gemini name is ignored');
+  assert.equal(x.j.model, 'gemini-3.5-flash-lite', 'a name that is not a Gemini name is ignored');
   x = await ask({ text: 'هو انت بتعرف تعمل ايه' }, { gemini: { text: 'بجاوبك عن المبيعات والمشتريات والأرصدة وغيرها' } });
   assert.deepEqual([x.j.tool, !!x.j.handoff], ['chat', false], '«what can you do» is answered, not sent to the laptop');
 
