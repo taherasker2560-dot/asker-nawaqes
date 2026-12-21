@@ -225,7 +225,5 @@
 
   root.AskerSiteUser = {
     attach(c) { client = c; check_().then(appSeen, appSeen); },
-    signedIn: () => !!read(),
-    gateOpen: () => shown,
   };
 })(typeof window === 'undefined' ? globalThis : window);

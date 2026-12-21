@@ -242,7 +242,8 @@ function spoken(ar: string | undefined, en: string): string {
 }
 
 // ---------- the tools ----------
-type Answer = { speak: string; show?: string; do_now?: Json[]; open?: Json; walk?: Json; ctx?: Json; end?: boolean; handoff?: boolean };
+/** speak is said OUT LOUD where customers stand: never an amount of money in it (owner 2026-12-02 «مينفعش العملا يسمعوها»); the amounts go in `show`, and `quiet` tells the page that `show` is the real answer. */
+type Answer = { speak: string; show?: string; quiet?: boolean; do_now?: Json[]; open?: Json; walk?: Json; ctx?: Json; end?: boolean; handoff?: boolean };
 const PAGES: Record<string, string> = {
   home: 'الرئيسية', short: 'النواقص', read: 'الوارد', drafts: 'الطلبيات', docs: 'الفواتير', suppliers: 'قوايم المخازن', stock: 'المخزون',
   count: 'الجرد', expiry: 'الصلاحيات', customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع',
@@ -389,7 +390,7 @@ async function shortages(c: Ctx, which: string, bagName: string, readAloud: bool
     const { rows, total } = await rest(c, 'ar_shortages?select=product_name,name_key,suggested_qty&is_active=eq.true&order=suggested_qty.desc.nullslast,product_name&limit=' + (readAloud ? 30 : 5), true);
     const keys = rows.map((r) => String(r.name_key)).filter(Boolean);
     const ar = new Map<string, string>();
-    if (keys.length) for (const n of (await rest(c, 'ar_names?select=name_key,arabic_name,spoken_name&name_key=in.(' + keys.map((k) => '"' + k.replace(/"/g, '') + '"').join(',') + ')')).rows) ar.set(String(n.name_key), String(n.spoken_name || n.arabic_name || ''));
+    if (keys.length) for (const n of (await rest(c, 'ar_names?select=name_key,arabic_name,spoken_name&name_key=in.(' + encodeURIComponent(keys.map((k) => '"' + k.replace(/"/g, '') + '"').join(',')) + ')')).rows) ar.set(String(n.name_key), String(n.spoken_name || n.arabic_name || ''));
     const nameOf = (r: Json) => spoken(ar.get(String(r.name_key)), String(r.product_name));
     const intro = 'النواقص العامة فيها ' + total + ' صنف';
     if (readAloud && rows.length) return { speak: intro, walk: { mode: 'read', intro: intro + '. هقرا أكتر المطلوب. بعد كل 3 قول أيوه أكمّل أو لا أقف', items: rows.map((r, i) => ({ id: i + 1, say: nameOf(r) + '، مطلوب ' + num(Number(r.suggested_qty || 1)) })), end_say: 'خلصت. الباقي على السيستم' }, do_now: [{ type: 'open_tab', tab: 'short' }] };
@@ -427,12 +428,12 @@ async function balance(c: Ctx, party: string, name: string): Promise<Answer> {
     // the one he deals with most wins when it is clearly the main one («الفتح» = the medicines warehouse, not the accessories one)
     if (rows.length > 1 && Number(rows[0].invoices || 0) >= 3 * Math.max(1, Number(rows[1].invoices || 0))) rows = [rows[0]];
     // the same warehouse with two accounts («ابن سينا 1 / 2»): both balances
-    if (rows.length > 1 && alias && rows.length <= 3) return { speak: rows.map(say1).join('. ') + '.', do_now: [{ type: 'open_tab', tab: 'vendors' }] };
+    if (rows.length > 1 && alias && rows.length <= 3) return { speak: 'حسابات ' + rows.map((r) => String(r.name)).join(' و') + ' على الشاشة.', show: rows.map(say1).join('. ') + '.', quiet: true, do_now: [{ type: 'open_tab', tab: 'vendors' }] };
     if (rows.length > 1) return { speak: 'فيه ' + rows.length + ' موردين بالاسم ده: ' + rows.slice(0, 4).map((r) => String(r.name)).join('، ') + '. تقصد مين؟', ctx: { choose: 'vendor' } };
     const v = rows[0];
     const d = String(v.last_payment_at || '').slice(0, 10).split('-');
     const pay = Number(v.last_payment) > 0 && d.length === 3 ? '، وآخر دفعة ' + money(Number(v.last_payment)) + ' يوم ' + Number(d[2]) + '/' + Number(d[1]) : '';
-    return { speak: say1(v) + pay + '. أفتحلك حسابه؟', open: { vendor: Number(v.id) }, ctx: { vendor: { id: Number(v.id), name: String(v.name) } } };
+    return { speak: String(v.name) + ': ' + (Math.abs(Number(v.balance || 0)) < 0.5 ? 'حسابه خالص' : 'المبلغ على الشاشة') + '. أفتحلك حسابه؟', show: say1(v) + pay + '.', quiet: true, open: { vendor: Number(v.id) }, ctx: { vendor: { id: Number(v.id), name: String(v.name) } } };
   }
   const rows = (await rest(c, 'ar_customers?select=id,name,balance,credit_limit,last_at&' + ilikeAll('name', ws) + '&order=last_at.desc.nullslast&limit=6')).rows;
   if (!rows.length) return { speak: 'مش لاقي عميل بالاسم ده', do_now: [{ type: 'open_tab', tab: 'customers' }] };
@@ -440,30 +441,26 @@ async function balance(c: Ctx, party: string, name: string): Promise<Answer> {
   const u = rows[0], bal = Number(u.balance || 0);
   const s = Math.abs(bal) < 0.5 ? 'حسابه خالص' : bal > 0 ? 'عليه ' + money(bal) + ' جنيه' : 'ليه عندنا ' + money(-bal) + ' جنيه';
   const lim = Number(u.credit_limit || 0) > 0 && bal > Number(u.credit_limit) ? '، وعدّى الحد بتاعه' : '';
-  return { speak: String(u.name) + ': ' + s + lim + '. أفتحلك حسابه؟', open: { customer: Number(u.id) }, ctx: { customer: { id: Number(u.id), name: String(u.name) } } };
-}
-
-/** Cairo midnight [daysBack] days ago, as an ISO time. */
-export function cairoMidnight(now: number, daysBack = 0): string {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-  const p = Object.fromEntries(f.formatToParts(new Date(now)).map((x) => [x.type, x.value])) as Record<string, string>;
-  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
-  const offset = asUtc - Math.floor(now / 1000) * 1000;
-  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day - daysBack) - offset).toISOString();
+  return { speak: String(u.name) + ': ' + (Math.abs(bal) < 0.5 ? 'حسابه خالص' : 'المبلغ على الشاشة') + '. أفتحلك حسابه؟', show: String(u.name) + ': ' + s + lim + '.', quiet: true, open: { customer: Number(u.id) }, ctx: { customer: { id: Number(u.id), name: String(u.name) } } };
 }
 
 async function sales(c: Ctx, period: string, now: number): Promise<Answer> {
   const back = period === 'yesterday' ? 1 : period === 'week' ? 6 : period === 'month' ? 29 : 0;
-  const from = cairoMidnight(now, back), to = period === 'yesterday' ? cairoMidnight(now, 0) : new Date(now + 60000).toISOString();
-  const { rows } = await rest(c, 'ar_sales?select=kind,total&at=gte.' + encodeURIComponent(from) + '&at=lt.' + encodeURIComponent(to) + '&limit=20000');
+  // ar_sales.at is Cairo wall time (no zone): the bounds are Cairo days, and the server gives 1000 rows a page
+  const today = cairoDay(now), q = 'ar_sales?select=kind,total&at=gte.' + addDays(today, -back) + 'T00:00:00&at=lt.' + addDays(today, period === 'yesterday' ? 0 : 1) + 'T00:00:00&order=at,id';
+  const CANT: Answer = { speak: 'مقدرتش أقرا المبيعات دلوقتي. جرّب تاني بعد شوية' };
+  const head = await rest(c, q + '&offset=0&limit=1000', true);
+  if (head.err) return CANT;
+  const more = await pagesFrom(c, q, 1, Math.ceil(head.total / 1000));
+  if (!more) return CANT;
   const sum: Record<string, number> = {}; let n = 0;
-  for (const r of rows) { const k = String(r.kind || 'other'); sum[k] = (sum[k] || 0) + Number(r.total || 0); n++; }
+  for (const r of head.rows.concat(more)) { const k = String(r.kind || 'other'); sum[k] = (sum[k] || 0) + Number(r.total || 0); if (!/return/.test(k)) n++; }
   const label = period === 'yesterday' ? 'امبارح' : period === 'week' ? 'آخر 7 أيام' : period === 'month' ? 'آخر 30 يوم' : 'النهارده';
-  if (!n) return { speak: 'مفيش مبيعات ' + label + ' لسه', do_now: [{ type: 'open_tab', tab: 'sales' }] };
+  if (!Object.keys(sum).length) return { speak: 'مفيش مبيعات ' + label + ' لسه', do_now: [{ type: 'open_tab', tab: 'sales' }] };
   // ar_sales.kind: «sale» / «return» (2026-11-17)
   const ret = Object.entries(sum).filter(([k]) => /return/.test(k)).reduce((a, [, v]) => a + Math.abs(v), 0);
   const gross = Object.entries(sum).filter(([k]) => !/return/.test(k)).reduce((a, [, v]) => a + v, 0);
-  return { speak: 'مبيعات ' + label + ': ' + money(gross - ret) + ' جنيه في ' + n + ' فاتورة' + (ret >= 1 ? '، والمرتجع ' + money(ret) : '') + '.', do_now: [{ type: 'open_tab', tab: 'sales' }] };
+  return { speak: 'مبيعات ' + label + ' على الشاشة: ' + n + ' فاتورة.', quiet: true, show: 'مبيعات ' + label + ': ' + money(gross - ret) + ' جنيه في ' + n + ' فاتورة' + (ret >= 1 ? '، والمرتجع ' + money(ret) : '') + '.', do_now: [{ type: 'open_tab', tab: 'sales' }] };
 }
 
 // ---------- Gemini: understand the sentence, pick one tool ----------
@@ -825,7 +822,9 @@ async function topBalances(c: Ctx, party: string, limitIn: unknown): Promise<Web
   const limit = Math.min(TABLE_ROWS, Math.max(3, Math.round(Number(limitIn) || 10)));
   const vendor = party === 'vendor';
   const q = (vendor ? 'ar_vendors?select=id,name,balance&balance=gt.0&order=balance.desc' : 'ar_customers?select=id,name,balance&balance=gt.0&order=balance.desc');
-  const [top, all] = await Promise.all([rest(c, q + '&limit=' + limit, true), pages(c, (vendor ? 'ar_vendors' : 'ar_customers') + '?select=balance&balance=gt.0&order=id', 1)]);
+  const top = await rest(c, q + '&limit=' + limit, true);
+  const all = top.err ? null : await pagesFrom(c, (vendor ? 'ar_vendors' : 'ar_customers') + '?select=balance&balance=gt.0&order=id', 0, Math.ceil(top.total / 1000));   // every page, or no total at all
+  if (!all) return { text: 'مقدرتش أقرا الأرصدة دلوقتي. جرّب تاني بعد شوية.', source: vendor ? 'من حسابات الموردين' : 'من حسابات العملاء' };
   const total = all.reduce((s, x) => s + Number(x.balance || 0), 0);
   if (!top.rows.length) return { text: vendor ? 'مفيش موردين ليهم عندنا فلوس.' : 'مفيش عملاء عليهم فلوس.', source: vendor ? 'من حسابات الموردين' : 'من حسابات العملاء' };
   return {
@@ -995,9 +994,9 @@ async function cashBoxes(c: Ctx, a: Json): Promise<Web> {
 /** Adam's voice answer as a screen answer: no question to answer by voice, the page's own buttons instead. */
 function fromAnswer(a: Answer, source: string): Web {
   const strip = (t: string) => t.replace(/[ .]*(أفتحلك حسابه|أقرالك الباقي)؟\s*$/, '.').trim();
-  const text = strip(String(a.speak || a.show || ''));
+  const text = strip(String(a.quiet ? a.show : a.speak || a.show || ''));
   const out: Web = { text, source };
-  if (a.show && a.show !== a.speak) out.lines = String(a.show).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 25);
+  if (a.show && !a.quiet && a.show !== a.speak) out.lines = String(a.show).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 25);
   if (a.open) out.open = a.open as Json;
   if (a.ctx) out.ctx = a.ctx;
   const tab = (a.do_now || []).find((d) => (d as Json).type === 'open_tab') as Json | undefined;
