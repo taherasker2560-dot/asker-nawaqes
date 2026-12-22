@@ -1,7 +1,7 @@
 /* أجزا، المرحلة 3 (2026-12-07): «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R): نسخة من شاشة فارما فلاي على دفتر أجزا.
    الجدول بأعمدة فارما فلاي، والكتابة في خانة «الكود» على طول: كود أو باركود + Enter ينزّل الصنف، واسم + Enter يفتح «بحث عن صنف».
    المفاتيح بمكانها على الكيبورد (فالعربي شغال): + الكمية والأجزاء، − حذف صنف، * أصناف سريعة البيع، / مبيعات غير مكودة، F2 خصم،
-   C نقدي، R آجل، S حفظ، M مذكرة، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة،
+   C نقدي، R آجل، S حفظ، M مذكرة (الحرف بيستنى ربع ثانية: وراه حرف تاني = اسم صنف)، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة،
    Ctrl+L «استخدام الأدوية» (لمستنا: ملصق الاستخدام على طابعة الباركود، openUsage).
    الصنف اللي ليه أكتر من صلاحية عليها رصيد: بيسأل «اختار الصلاحية» (Esc = الأقرب). «سعر متغيّر» و«أصناف متنوعة»: بيسأل عن السعر.
    الحفظ: ph.post_sale / ph.post_sale_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). القيمة على الشاشة
@@ -578,6 +578,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     clearTimeout(msgT);
     if (t) msgT = setTimeout(() => { if (m.textContent === t) { m.textContent = ''; m.className = 'sa-msg'; } }, bad ? 9000 : 15000);
   }
+  // «مفيش صنف بالكود…» و«ملغى» و«مالوش سعر»: بتتشال أول ما الصنف الصح ينزل (باقي الرسايل، زي الدرج والطابعة، بتفضل بوقتها)
+  let missed = '';
+  function miss(t) { missed = t; flash(t, true); }
+  function calm() { const m = missed && $q('.sa-msg'); if (m && m.textContent === missed) flash(''); missed = ''; }
   // المؤشر دايمًا في خانة الكود (الاسكانر بيكتب فيها)، إلا لو فيه شباك مفتوح
   function home() {
     if (!ui || !isMine() || pops.length) return;
@@ -871,12 +875,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     let it = null;
     try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
     if (!it && CARD_RX.test(code)) { scanCard(code); return; }   // كارت العميل النقدي (99 + رقمه): مش صنف
-    if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
+    if (!it) { miss('مفيش صنف بالكود ' + code); setTimeout(home, 0); return; }
     // الملغى مايتباعش، لكن المرتجع بيقبله (الدفتر بيرجّع الصنف الملغى في المرتجع الحر)
-    if (!it.active && k === 'sale') { flash('الصنف ' + it.name_en + ' ملغى: مايتباعش', true); return; }
-    if (it.price == null && !it.variable_price && !it.pass_through) { flash(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)', true); return; }
+    if (!it.active && k === 'sale') { miss('الصنف ' + it.name_en + ' ملغى: مايتباعش'); return; }
+    if (it.price == null && !it.variable_price && !it.pass_through) { miss(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)'); return; }
     const l = lineOf(it);
     if (gs && gs.x && k === 'sale' && l.track && !l.noStock) l.label = gs.x;
+    calm();
     b.lines.push(l);
     if (b === bill() && k === kind) sel = b.lines.length - 1;
     changed(false, b);   // الخصم بيتشال من الفاتورة اللي الصنف نزل فيها
@@ -1063,11 +1068,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     const xt = p.q('[data-xt]');
     const typed = () => {
-      const v = ascii(xt.value).trim(), m = /^(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})$/.exec(v) || /^(\d{2})(\d{2}|\d{4})$/.exec(v);
-      const mo = m ? Number(m[1]) : 0, yr = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
-      if (!m || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(xt); return; }
+      const x = expText(xt.value);
+      if (!x) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(xt); return; }
       close(p);
-      l.label = yr + '-' + String(mo).padStart(2, '0');
+      l.label = x;
       useLabel(l, then || (() => {}), () => openExp(l, then));
     };
     xt.addEventListener('input', () => p.err(''));
@@ -1089,6 +1093,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     p.w.setAttribute('tabindex', '-1');
     p.w.focus();
   }
+  // الصلاحية المكتوبة بالإيد، زي شاشة المشتريات: 03/2028 أو 3/28 أو 0328 أو 328 أو 032028 ← 'YYYY-MM'، وغير كده null
+  function expText(v) {
+    const s = ascii(v == null ? '' : v).replace(/\s/g, ''), m = /^(\d{1,2})[/\-.](\d{2}|\d{4})$/.exec(s) || /^(\d{2})(\d{2}|\d{4})$/.exec(s) || /^(\d)(\d{2})$/.exec(s);
+    const mo = m ? Number(m[1]) : 0, yr = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
+    return mo < 1 || mo > 12 || yr < 2000 || yr > 2099 ? null : yr + '-' + String(mo).padStart(2, '0');
+  }
   // المرتجع: «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» زي فارما فلاي، والرصيد بيرجع على الصلاحية دي.
   // جاهز فيه الأقرب اللي عليه رصيد (أو آخر واحدة اتسجلت) ومتعلّم، وتحت الصلاحيات المعروفة للصنف بدوسة. Esc أول مرة = السطر بيطلع
   function openRetExp(l, then, undo) {
@@ -1101,10 +1111,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       acts('موافق (Enter)'));
     const box = p.q('[data-rx]');
     const ok = (v) => {
-      const m = /^\s*(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})\s*$/.exec(v == null ? box.value : v);
-      const mo = m ? Number(m[1]) : 0, yr = m ? (m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2])) : 0;
-      if (!m || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(box); return; }
-      l.rx = yr + '-' + String(mo).padStart(2, '0');
+      const x = expText(v == null ? box.value : v);
+      if (!x) { p.err('اكتب الصلاحية زي 03/2028'); focusSel(box); return; }
+      l.rx = x;
       close(p);
       changed(true);
       const now = new Date();
@@ -1710,7 +1719,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     }
     // العميل النقدي: بكوده (أو باركود كارته) أو بجزء من اسمه / تليفونه، وخصمه من كارته بيتحط لوحده لو مفيش خصم اتعمل (زي خصم العميل الآجل)
     const ccode = p.q('[data-ccode]'), cname = p.q('[data-cname]'), clist = p.q('.sa-chits'), ccst = p.q('[data-ccst]');
-    let cc = ccOn && b.ccust ? b.ccust : null, chits = [], cat = 0, cseq = 0, ctimer = 0;
+    let cc = ccOn && b.ccust ? b.ccust : null, chits = [], cat = 0, cseq = 0, ctimer = 0, cwait = false, cgo = false;   // cwait/cgo: Enter قبل ما البحث يرد
     const ccSay = () => { if (ccst) ccst.textContent = cc ? 'العميل النقدي: ' + cc.name + (cc.disc ? ' · خصمه ' + cc.disc + '% على الفاتورة' : ' · مالوش خصم على كارته') : ''; };
     const ccDisc = (c) => {
       if (!d) return;
@@ -1726,6 +1735,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     const ccChoose = (c) => {
       if (!c.active) { p.err('العميل ده محذوف'); return; }
+      clearTimeout(ctimer); cseq += 1; cwait = false;
       cc = { id: c.id, code: c.code, name: c.name, disc: c.disc };
       ccode.value = c.code; cname.value = c.name; ccHide(); p.err(''); ccDisc(cc); ccSay();
       focusSel(paid);
@@ -1739,12 +1749,17 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       findCustomers(m ? String(Number(m[1])) : t, true, true, !!m).then((r) => { if (r[0]) ccChoose(r[0]); else p.err('مفيش عميل نقدي بالكود ده'); }).catch((e) => p.err(e.message));
     };
     if (ccode) {
-      ccode.addEventListener('input', () => { ccDrop(); ccHide(); });
+      ccode.addEventListener('input', () => { if (nameNotCode(ccode, cname)) return; ccDrop(); ccHide(); });
       cname.addEventListener('input', () => {
         ccDrop(); cat = 0; clearTimeout(ctimer);
         const q = cname.value.trim(), my = ++cseq;
-        if (q.length < 2) { ccHide(); return; }
-        ctimer = setTimeout(() => findCustomers(q, false, true).then((r) => { if (my === cseq) { chits = r; ccShow(); } }).catch((e) => p.err(e.message)), 200);
+        cgo = false; cwait = q.length > 1;
+        if (!cwait) { ccHide(); return; }
+        ctimer = setTimeout(() => findCustomers(q, false, true).then((r) => {
+          if (my !== cseq || pops.indexOf(p) < 0) return;
+          cwait = false; chits = r;
+          if (cgo && r.length === 1) ccChoose(r[0]); else { ccShow(); if (!r.length && cgo) p.err('مفيش عميل نقدي بالاسم ده'); }
+        }).catch((e) => { cwait = false; p.err(e.message); }), 200);
       });
       clist.addEventListener('click', (e) => { const x = e.target.closest('[data-h]'); if (x) ccChoose(chits[Number(x.getAttribute('data-h'))]); });
     }
@@ -1831,7 +1846,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (a && a.hasAttribute('data-extra')) more();
       else if (a && a.hasAttribute('data-split')) showSplit();
       else if (a && a === ccode) ccByCode();
-      else if (a && a === cname) { if (chits[cat]) ccChoose(chits[cat]); else if (cc || !cname.value.trim()) focusSel(paid); else p.err('مفيش عميل نقدي بالاسم ده'); }
+      else if (a && a === cname) { if (cwait) cgo = true; else if (chits[cat]) ccChoose(chits[cat]); else if (cc || !cname.value.trim()) focusSel(paid); else p.err(cname.value.trim().length < 2 ? 'اكتب حرفين من الاسم على الأقل' : 'مفيش عميل نقدي بالاسم ده'); }
       else if (a && a === cpRef) lookCpn().then(() => { if (!cpBad(cpn)) focusSel(cpAmt); });
       else if (a && a.matches('[data-pm], [data-pref]')) {   // Enter في الكارت / المحفظة: الخانة اللي بعدها، وآخرهم «المدفوع»
         const boxes = Array.prototype.slice.call(split.querySelectorAll('input'));
@@ -1846,6 +1861,17 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     worth();
     if (cc) { ccDisc(cc); ccSay(); }   // عميل اتختار بالاسكانر على كارته قبل الشباك
     if (ccMust && !cc) focusSel(ccode); else back();
+  }
+  // اسم العميل اتكتب في خانة الكود: بيكمّل في خانة الاسم والبحث بيشتغل عليه لوحده
+  function nameNotCode(codeB, nameB) {
+    const v = codeB.value;
+    if (!/\p{L}/u.test(v)) return false;
+    codeB.value = '';
+    nameB.focus();
+    nameB.value = v;
+    nameB.setSelectionRange(v.length, v.length);
+    nameB.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
   const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due,pay_before,pay_after,pay_variable,fixed_fee';
@@ -2037,6 +2063,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const hide = () => { hits = []; list.classList.add('hidden'); list.innerHTML = ''; };
     const choose = (c) => {
       if (!c.active) { p.err('العميل ده ملغى'); return; }
+      clearTimeout(timer); seq += 1; wait = false;
       // الموظف تبع العميل اللي اتحمّلت قايمته (sfor): عميل تاني = الخانات بتفضى (حتى لو الكود اتكتب من جديد والعميل اتشال)
       const was = sfor;
       cust = c; code.value = c.code; name.value = c.name; hide(); if (pct) pct.value = c.pvar ? String(c.pa) : ''; cardDisc(c); worth(); instShow(c);
@@ -2048,12 +2075,19 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       list.classList.toggle('hidden', !hits.length);
       list.innerHTML = hits.map((c, i) => '<button type="button" class="' + (i === at ? 'on' : '') + '" data-h="' + i + '"><span dir="auto">' + esc(c.name) + '</span><small>كود <bdi dir="ltr">' + esc(c.code) + '</bdi>' + (c.phone ? ' · <bdi dir="ltr">' + esc(c.phone) + '</bdi>' : '') + '</small></button>').join('');
     };
-    code.addEventListener('input', () => { cust = null; hide(); worth(); instShow(null); });
+    code.addEventListener('input', () => { if (nameNotCode(code, name)) return; cust = null; hide(); worth(); instShow(null); });
+    // wait: البحث لسه ماردّش. Enter ساعتها (go) بيستناه: عميل واحد = بيتختار، وأكتر = القايمة بتبان
+    let wait = false, go1 = false;
     name.addEventListener('input', () => {
       cust = null; at = 0; clearTimeout(timer); worth(); instShow(null);
       const q = name.value.trim(), my = ++seq;
-      if (q.length < 2) { hide(); return; }
-      timer = setTimeout(() => findCustomers(q).then((r) => { if (my === seq) { hits = r; showHits(); } }).catch((e) => p.err(e.message)), 200);
+      go1 = false; wait = q.length > 1;
+      if (!wait) { hide(); return; }
+      timer = setTimeout(() => findCustomers(q).then((r) => {
+        if (my !== seq || pops.indexOf(p) < 0) return;
+        wait = false; hits = r;
+        if (go1 && r.length === 1) choose(r[0]); else { showHits(); if (!r.length && go1) p.err('مفيش عميل بالاسم ده'); }
+      }).catch((e) => { wait = false; p.err(e.message); }), 200);
     });
     if (paid) paid.addEventListener('input', () => { autoPaid = false; worth(); });
     if (pct) pct.addEventListener('input', () => { p.err(''); worth(); });
@@ -2118,7 +2152,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         if (!/^\d+$/.test(t)) { p.err('الكود أرقام بس'); return true; }
         findCustomers(t, true).then((r) => { if (r[0]) choose(r[0]); else p.err('مفيش عميل بالكود ده'); }).catch((e) => p.err(e.message));
       } else if (a === name) {
-        if (hits[at]) choose(hits[at]); else if (cust) focusSel(sno && cust.subs ? sno : (paid || okB)); else p.err('مفيش عميل بالاسم ده');
+        if (wait) go1 = true; else if (hits[at]) choose(hits[at]); else if (cust) focusSel(sno && cust.subs ? sno : (paid || okB)); else p.err(name.value.trim().length < 2 ? 'اكتب حرفين من الاسم على الأقل' : 'مفيش عميل بالاسم ده');
       } else if (sno && a === sno) {
         // الرقم بيجيب اسمه من القايمة، ورقم جديد: اكتب اسمه
         const t = ascii(sno.value).trim(), x = t && subs.find((y) => y.no === t);
@@ -2218,21 +2252,28 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     const choose = (c) => {
       if (!c.active) { p.err('العميل ده ملغى'); return; }
+      clearTimeout(timer); seq += 1; wait = false;
       cust = c; hits = []; showHits(); p.err('');
       qn.value = c.name; qt.value = c.phones[0] || '';
       drawCust(); cardDisc(c); worth();
       focusSel(boy ? (exp || note) : (firstBoy() || exp || note));
     };
+    let wait = false, go1 = false, seq = 0;   // Enter قبل ما القايمة تيجي: بيستناها
     const search = () => {
       cust = null; drawCust(); at = 0; clearTimeout(timer);
-      if (!qn.value.trim() && !qt.value.trim()) { hits = []; showHits(); p.err(''); return; }
+      const my = ++seq;
+      go1 = false; wait = !!(qn.value.trim() || qt.value.trim());
+      if (!wait) { hits = []; showHits(); p.err(''); return; }
       timer = setTimeout(() => loadAll().then(() => {
-        if (pops.indexOf(p) < 0) return;
-        hits = find(); showHits();
+        if (pops.indexOf(p) < 0 || my !== seq) return;
+        wait = false; hits = find();
+        if (go1 && hits.length === 1) { choose(hits[0]); return; }
+        showHits();
         p.err(hits.length ? '' : 'مفيش عميل توصيل بالاسم أو الرقم ده: «حساب جديد» (F6)');
-      }).catch((e) => { if (e.message !== '401') p.err(e.message); }), 120);
+      }).catch((e) => { wait = false; if (e.message !== '401') p.err(e.message); }), 120);
     };
     const other = () => {
+      clearTimeout(timer); seq += 1; wait = false;
       cust = null; qn.value = ''; qt.value = ''; hits = []; showHits(); drawCust(); cardDisc(null); worth(); p.err(''); focusSel(qn);
     };
     // «حساب جديد» (F6) و«تعديل» (F7) من جوه البيع: كارت التوصيل (زي «كروت العملاء ← توصيل طلبات») والعميل بيتختار على طول
@@ -2378,7 +2419,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       }
       if (c !== 'Enter') return false;
       if (a === qn || a === qt) {
-        if (hits[at]) choose(hits[at]);
+        if (wait) go1 = true;
+        else if (hits[at]) choose(hits[at]);
         else if (cust) focusSel(firstBoy() || exp || note);
         else if (a === qn && !qt.value.trim()) focusSel(qt);
         else p.err('مفيش عميل توصيل بالاسم أو الرقم ده: «حساب جديد» (F6)');
@@ -3602,10 +3644,68 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   }
   // التصميم اتغيّر من «اعدادات فلاى» أو الشاشة ضاقت: البيع المفتوح يترسم بترتيبه
   ['agza-look', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ui && isMine() && drawn !== md()) render(); }));
+  // ------------------------------------------------------------------ حرف أمر ولا أول اسم صنف؟ (طلبه 2026-12-23)
+  // C نقدي، R آجل، H توصيل، S حفظ، M مذكرة، K تبادل: وفي الفاتورة أصناف، اسم الصنف اللي أوله حرف منهم كان بيفتح الشباك بدل ما يتكتب، وباقي حروفه
+  // كانت بتدوس زراير الخصم (cefax + Enter كان بيسجّل البيعة). فالحرف بيستنى ربع ثانية: جه وراه حرف = اسم في خانة الكود، وأي مفتاح تاني
+  // (Enter، رقم المدفوع، F2…) بينفّذ الأمر في ساعته. «كاشير منفصل» بيحفظ من غير شباك: بيستنى ضعفها.
+  const NAME_MS = 250;
+  let held = null;
+  const charKey = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && (e.key.length === 1 || /^\p{L}{2}$/u.test(e.key));   // «لا» مفتاح واحد بحرفين
+  function dropHeld() { const h = held; if (h) clearTimeout(h.t); held = null; return h; }
+  function holdKey(c, e, act) {
+    dropHeld();
+    held = { c, ch: e.key, act, b: bill(), at: Date.now(), t: setTimeout(fireHeld, act === openCash && kind === 'sale' && toCashier() ? 2 * NAME_MS : NAME_MS) };
+  }
+  function fireHeld() {
+    if (held && adding) { clearTimeout(held.t); held.t = setTimeout(fireHeld, 60); return; }   // الصنف لسه بينزل: الشباك يفتح بعده، بإجماليه
+    const h = dropHeld(), cell = codeBox();
+    if (!h || !h.b.lines.length || !ui || !ui.on() || !isMine() || pops.length || h.b !== bill() || !cell || cell.value.trim()) return;   // الفاتورة أو الشاشة اتغيّرت في ربع الثانية دي
+    if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
+    opened = { c: h.c, at: Date.now(), run: h.ch, n: 1, last: h.at, gap: 0, lc: h.c };   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
+    h.act();
+    opened.p = top();
+  }
+  // أول الاسم بيرجع لخانة الكود، والحرف اللي اتداس دلوقتي بيتكتب وراه لوحده
+  function nameStart(s) {
+    const cell = codeBox();
+    if (!cell) return;
+    cell.focus();
+    cell.value = s;
+    cell.setSelectionRange(s.length, s.length);
+  }
+  // اللي بيكتب على مهله: شباك النقدي فتح بأول حرف وباقي الاسم نازل فيه. حرف مالوش زرار هنا، أو تالت حرف ورا بعض، = اسم صنف: الشباك بيتقفل من غير أي خصم
+  function nameInCash(p, c, e) {
+    const o = opened;
+    if (p.name !== 'cash' || o.p !== p || !o.run || /^(Shift|CapsLock)$/.test(e.key)) return false;
+    const a = document.activeElement, box = a && a.matches && a.matches('input') && !a.hasAttribute('data-paid');   // خانة تانية في الشباك (خصم، رقم كارت، عميل): كتابة فيها
+    if (box || !charKey(e) || !/\p{L}/u.test(e.key)) { o.run = ''; return false; }
+    if (e.repeat || (c === o.c && o.n === 1)) { e.preventDefault(); e.stopImmediatePropagation(); return true; }   // نفس الحرف اللي فتح الشباك تاني
+    const now = Date.now(), gap = now - o.last, quick = o.gap < 700 && gap < 700;
+    const btn = kind === 'sale' && (c === 'KeyZ' || c === 'KeyX' || QUICK.some((x) => x[0] === c));
+    if (gap < 1500 && (btn ? o.n >= 2 && quick && c !== o.lc && c !== 'KeyZ' && c !== 'KeyX' : true)) {
+      const s = o.run;
+      o.run = '';
+      close(p);
+      nameStart(s);
+      e.stopImmediatePropagation();   // من غير preventDefault: الحرف ده بيتكتب في خانة الكود
+      return true;
+    }
+    o.run += e.key; o.n += 1; o.last = now; o.gap = gap; o.lc = c;
+    return false;
+  }
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (held) {
+      if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return;
+      if (c === 'Escape') { stop(); dropHeld(); return; }
+      if (c === held.c) { stop(); fireHeld(); return; }   // داس الحرف مرتين، أو سايبه مضغوط
+      // رقم بعد الحرف = المدفوع (C وبعدها 50)، إلا من الاسكانر (بين كل حرف والتاني أقل من 50 جزء من الألف): كود فيه حروف
+      if (charKey(e) && (!/\d/.test(ascii(e.key)) || Date.now() - held.at < 50)) { nameStart(dropHeld().ch); return; }
+      if (adding) { stop(); return; }   // الشباك مستني الصنف اللي بينزل: المفتاح ده مايروحش لحتة تانية
+      fireHeld();   // Enter، F2، Ctrl+S…: الأمر الأول، والمفتاح بيكمّل على شباكه
+    }
     if (c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') {
       stop();
       if (pops.length || holdOn()) return;   // شباك الفاتورة دي مفتوح، أو بتتحفظ، أو صنف لسه بينزل
@@ -3617,6 +3717,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (p) {
       if (c === 'Escape') { stop(); if (p.busy && p.busy()) return; if (p.esc) p.esc(); else close(p); return; }
       if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }   // Enter على «خروج» بيدوسه هو
+      if (nameInCash(p, c, e)) return;
       if (p.key && p.key(c, e)) { stop(); return; }
       if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
       if (e.ctrlKey && !/^Ctrl\+(Key[ACVXZ]|Shift\+.*)$/.test(c)) e.preventDefault();   // اختصارات القوايم مش وشباك مفتوح
@@ -3631,7 +3732,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const cell = codeBox();
     if (!cell) return;
     if (c === 'Enter' && t.closest && t.closest('.sa button')) return;   // زرار عليه المؤشر: Enter بيدوسه
-    const text = cell.value.trim(), empty = !text, b = bill(), busy = b.lines.length > 0;
+    const text = cell.value.trim(), empty = !text, b = bill(), busy = b.lines.length > 0 || adding > 0;
     if (c === 'Enter') {
       stop();
       goCode(cell);
@@ -3650,9 +3751,17 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
-      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo, KeyK: openExchange }[c])
+      }[c];
+      const word = (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo, KeyK: openExchange }[c])
         || (busy && kind === 'sale' && c === 'KeyN' && b.lines.some((o) => o.sn) && (() => openSerial(b.lines[chosen()])));   // N: بس لو في الفاتورة صنف له رقم
-      if (act) { stop(); if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; } opened = { c, at: Date.now() }; act(); return; }   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
+      if (act || word) {
+        stop();
+        if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
+        if (word) { holdKey(c, e, word); return; }
+        opened = { c, at: Date.now() };
+        act();
+        return;
+      }
     }
     if (t !== cell && e.key && e.key.length === 1 && !typingIn(t)) cell.focus();   // الكتابة تروح لخانة الكود
   }, true);
