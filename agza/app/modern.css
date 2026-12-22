@@ -1,0 +1,503 @@
+/* أجزا: التصميم «عصري» (طلبه 2026-12-22: «نخليهم واحد عصرى نطبق عليه الفاتح و الغامق و الالوان بالاضافه لتصميمنا الكلاسيك زى ماهو»).
+   بيتاختار من «اعدادات فلاى ← خيارات التشغيل ← تصميم البرنامج»، لكل جهاز لوحده. «كلاسيك» (ag-d-royal في looks.css) مالوش دعوة بالملف ده.
+   1. هوا وأبيض هادي، من غير رخام ولا برواز ولا شريطة عنوان. اللون (--accent) في لمسات: الشعار، الزرار الأساسي، والسطر المتعلّم.
+   2. الكمبيوتر: قايمة على اليمين، والشاشات ثابتة ومالية المكان (agza.js: fixed). الموبايل: ترتيبه زي ما هو، والألوان بس.
+   3. الغامق = html.ag-dark، نفس القواعد بتوكنز تانية. قاعدة جديدة هنا تستعمل التوكنز بس.
+   الطباعة: كله جوه @media screen. */
+@media screen {
+  html.ag-d-modern {
+    --page: #fff; --side: #f9f9f9; --card: #fff; --win-bg: #fff; --ink: #0d0d0d; --ink2: #3a3a3f; --muted: #74747c; --line: #e9e9ec; --hover: #f1f1f2;
+    --soft: #f8f8f9; --sel: color-mix(in srgb, var(--accent) 9%, #f5f5f7); --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.07);
+    --total-ink: #c4161c; --warn-ink: #b45309; --row-line: var(--line); --item-ink: var(--ink); --item-ink2: var(--muted); --sel-ink: var(--ink);
+    --veil: rgba(255, 255, 255, 0.72); --mark-ink: #fff; }
+  html.ag-dark {
+    color-scheme: dark; --mix: #212121;
+    --page: #212121; --side: #171717; --card: #2a2a2d; --win-bg: #212121; --ink: #ececec; --ink2: #d4d4d8; --muted: #a0a0a8; --line: #3a3a3e; --hover: #303034;
+    --soft: #272729; --sel: color-mix(in srgb, var(--accent) 20%, #2a2a2d); --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 28px rgba(0, 0, 0, 0.35);
+    --total-ink: #ff6b6f; --warn-ink: #f0a45c; --bad: #ff8f7a; --good: #7fd6a2; --veil: rgba(23, 23, 23, 0.7);
+    --bad-bg: #43272a; --good-bg: #21382b; --warn-bg: #3d3424; --info-bg: #25343f; }
+  html.ag-d-modern.ag-contrast { --line: #a4a4ac; --muted: #46464d; --ink2: #0d0d0d; }
+  html.ag-dark.ag-contrast { --line: #6c6c74; --muted: #d0d0d6; --ink: #fff; --ink2: #fff; }
+  html.ag-d-modern :is(.ag-win, .sa-g, .sa-pop) { --sel-bg: var(--sel); --sel-ink: var(--ink); --win-bg: var(--page); }
+  html.ag-d-modern.ag-c-bright { --sel-ink: var(--ink); --mark-ink: #12171c; }
+
+  /* ---------------------------------------------------------------- الأساس */
+  html.ag-d-modern body { background: var(--page); color: var(--ink); }
+  html.ag-d-modern ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+  html.ag-d-modern .md-ic { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  html.ag-d-modern kbd { font-family: var(--ui-font); color: var(--muted); }
+  html.ag-d-modern .ag-login { background: var(--side); }
+  html.ag-d-modern .ag-login .ag-card { border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); }
+  html.ag-d-modern .ag-card input { background: var(--card); color: var(--ink); }
+  html.ag-d-modern .ag-main { border: 0; border-radius: 14px; background: var(--accent); color: var(--mark-ink); }
+  html.ag-d-modern .ag-main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  /* الهيدر على الموبايل: هادي، من غير لون ولا خط دهبي */
+  html.ag-d-modern .ag-top { background: var(--side); color: var(--ink); border-bottom: 1px solid var(--line); box-shadow: none; }
+  html.ag-d-modern .ag-emb { border: 0; background: var(--accent); color: var(--mark-ink); }
+  html.ag-d-modern .ag-en { color: var(--muted); }
+  html.ag-d-modern .ag-pharmacy { border-color: var(--line); color: var(--muted); }
+  html.ag-d-modern .ag-menu-btn { color: var(--ink2); font-weight: 500; }
+  html.ag-d-modern .ag-menu-btn::after { display: none; }
+  html.ag-d-modern :is(.ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn) { border-radius: 10px; background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .ag-drop { border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: var(--shadow); }
+  html.ag-d-modern .ag-item { color: var(--ink2); font-size: 14px; }
+  html.ag-d-modern :is(.ag-item:hover, .ag-item:focus) { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .ag-welcome h2::after { display: none; }
+  html.ag-d-modern .ag-facts > div { border-radius: 16px; box-shadow: none; }
+
+  /* ---------------------------------------------------------------- الشبابيك */
+  html.ag-d-modern :is(.ag-win, .sa-g) { border: 1px solid var(--line); border-radius: 20px; background: var(--page); box-shadow: var(--shadow); }
+  html.ag-d-modern body .ag-win > .ag-win-bar { background: transparent; border-bottom: 1px solid var(--line); }
+  html.ag-d-modern.ag-d-modern.ag-d-modern body .ag-win > .ag-win-bar b { color: var(--ink); font-weight: 600; }
+  html.ag-d-modern.ag-d-modern.ag-d-modern body :is(.ag-win > .ag-win-bar .ag-close, .sa-x1, .sa-popbar .ag-close) { width: 34px; height: 34px; border-radius: 50%; background: var(--hover); color: var(--ink2); }
+  html.ag-d-modern.ag-d-modern.ag-d-modern body :is(.ag-win > .ag-win-bar .ag-close, .sa-x1, .sa-popbar .ag-close):hover { background: var(--bad-bg, #fdecec); color: var(--total-ink); }
+  html.ag-d-modern body .it-card { border-color: var(--line); border-radius: 20px; box-shadow: none; }
+  html.ag-d-modern .it-cardwrap { background: var(--page); }
+  html.ag-d-modern .it-cardbar b { color: var(--ink); }
+
+  /* الجداول: عناوين هادية، وخط خفيف بين السطور، والسطر المتعلّم لمسة من اللون وشرطة في أوله */
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .it-card) th { background: var(--side); color: var(--muted); font-weight: 500; border-color: var(--line); }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .it-card) th :is(small, kbd, .ag-muted) { color: inherit; }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop, .it-card) td { border-color: var(--line); }
+  html.ag-d-modern :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border-color: var(--line); border-radius: 14px; background: var(--card); }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) table :is(tbody tr.on, tbody tr.sel) > td { background: var(--sel); color: var(--ink); }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) table :is(tbody tr.on, tbody tr.sel) > td:first-child { box-shadow: inset -3px 0 0 var(--accent); }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) :is(table[dir="ltr"], .sa-list table, .sa-grid table, .it-grid, .sf-grid, .sf-lines) :is(tbody tr.on, tbody tr.sel) > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  html.ag-d-modern body .ag-win tbody tr.on :is(.gc-gift, .gc-st) { border-color: var(--line); color: var(--ink2); }
+  html.ag-d-modern .rg-table td.sel { background: var(--sel); }
+
+  /* الخانات والزراير */
+  html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { background-color: var(--card); color: var(--ink); border-color: var(--line); }
+  html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input, textarea)::placeholder { color: var(--muted); }
+  html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { border-color: var(--accent); }
+  html.ag-d-modern :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
+  html.ag-d-modern .it-btn { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink2); font-weight: 500; }
+  html.ag-d-modern .it-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .it-btn:is(.it-main, .sa-ok, [data-yes], [data-save]) { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+  html.ag-d-modern .it-btn:is(.it-main, .sa-ok, [data-yes], [data-save]):hover:not(:disabled) { background: var(--accent-hover); }
+  html.ag-d-modern .it-btn kbd { border: 0; background: none; color: var(--muted); }
+  html.ag-d-modern :is(.it-tabs, .cd-tabs, .qk-tabs, .xc-tabs, .of-tabs, .ct-tabs) { border-bottom-color: var(--line); }
+  html.ag-d-modern :is(.it-tab, .cd-tabs button, .qk-tabs button, .xc-tabs button, .of-tabs button, .ct-tabs button) { border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 500; }
+  html.ag-d-modern :is(.it-tab.on, .cd-tabs button.on, .qk-tabs button.on, .xc-tabs button.on, .of-tabs button.on, .ct-tabs button[aria-selected="true"]) { background: var(--hover); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+  html.ag-d-modern .it-ask { border: 1px solid var(--line); background: var(--soft); }
+
+  /* المشتريات وأخواتها: الإجمالي كارت هادي ورقمه أحمر في النص، والمفاتيح كلام بسيط */
+  html.ag-d-modern body .ag-win .sa .sa-h { color: var(--ink); }
+  html.ag-d-modern body .ag-win .sa.ret .sa-h { color: var(--total-ink); }
+  html.ag-d-modern body .ag-win .sa .sa-total { border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: none; }
+  html.ag-d-modern body .ag-win .sa .sa-total strong { color: var(--total-ink); text-align: center; }
+  html.ag-d-modern body .ag-win .sa .sa-total .sa-sub { color: var(--muted); }
+  html.ag-d-modern body .sa-info { border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+  html.ag-d-modern :is(.sa-hints, .sa-keys) button { border-color: transparent; border-radius: 999px; background: transparent; color: var(--ink2); }
+  html.ag-d-modern :is(.sa-hints, .sa-keys) button:hover { border-color: transparent; background: var(--hover); }
+  html.ag-d-modern :is(.sa-hints, .sa-keys) kbd { border: 0; background: var(--hover); box-shadow: none; color: var(--muted); font-size: 11px; font-weight: 500; }
+
+  /* برواز الخانة اللي عليها المؤشر بلون البرنامج (المتصفح بيرسمه أبيض في الغامق) */
+  :where(html.ag-d-modern) :is(input, select, textarea, button, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+
+  /* الشباك الصغير (سؤال، دفع، بدايل…) */
+  html.ag-d-modern .sa-shade { background: var(--veil); }
+  html.ag-d-modern .sa-shade + .sa-shade { background: color-mix(in srgb, var(--page) 45%, transparent); }
+  html.ag-d-modern :is(.sa-shade.ag-exit, .sa-shade.ag-upd, .sa-shade.ag-updbk, .sa-shade.ag-lbl) { background: rgba(0, 0, 0, 0.35); }
+  html.ag-d-modern body .sa-pop { border: 1px solid var(--line); border-radius: 22px; background: var(--card); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05), 0 24px 60px rgba(0, 0, 0, 0.16); }
+  html.ag-d-modern .sa-shade > .sa-pop { --pop-bg: var(--card); }
+  html.ag-d-modern.ag-d-modern.ag-d-modern body .sa-popbar { padding: 14px 20px 8px; border: 0; border-radius: 22px 22px 0 0; background: transparent; }
+  html.ag-d-modern.ag-d-modern.ag-d-modern body .sa-popbar b { color: var(--ink); font-size: 17px; font-weight: 600; }
+  html.ag-d-modern .sa-in { padding: 10px 20px 16px; }
+  html.ag-d-modern .sa-f output { background: var(--soft); color: var(--ink); border-color: var(--line); }
+  /* الدفع: اللوح رمادي هادي بدل الكريمي والدهبي */
+  html.ag-d-modern .pay { --pay-soft: var(--soft); --pay-line: var(--line); --pay-frame: var(--line); }
+  html.ag-d-modern:root body .pay :is(.pay-sum, .sa-f:is(.huge, .big) output) { background: var(--soft); }
+  html.ag-d-modern:root body .pay .it-btn.sa-ok { border-color: transparent; background: var(--accent); color: var(--mark-ink); }
+  html.ag-d-modern:root body .pay .it-btn.sa-ok kbd { border: 0; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
+
+  /* اللي على ملوّن بالكامل: الكتابة عليه بتتقري في الفاتح والغامق */
+  html.ag-dark :is(.pay-chip.due b) { color: #ff9c8a; }
+  html.ag-dark :is(.pay-chip.own b, .pay-row.pay-paid > b, .pay-res.own strong i) { color: #7fd6a2; }
+  html.ag-dark :is(.ag-stmsg.on.bad, .ag-stbk.bad) { color: #ff9c8a; border-color: #7a3b3b; }
+  html.ag-dark .sa-rows td.sa-soon { color: var(--warn-ink); }
+  html.ag-dark .it-tabbed [data-pane="4"] > :is(.it-notes, .it-profit, .it-ws, .it-pics, .it-serials, #itOffers) { background: var(--soft); }
+  html.ag-dark :is(.ph, .it-pic) img { background: #fff; }
+}
+
+/* ------------------------------------------------------------------ الكمبيوتر: القايمة على اليمين والشاشة مالية الباقي */
+@media screen and (min-width: 900px) {
+  html.ag-d-modern { --foot-h: 0px; --md-side: 236px; }
+  html.ag-d-modern, html.ag-d-modern body { height: 100%; overflow: hidden; }
+  html.ag-d-modern .ag-app:not(.hidden) { position: relative; display: grid; grid-template-columns: var(--md-side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; min-height: 0; overflow: clip; }
+
+  html.ag-d-modern .ag-top { z-index: 8; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 2px; min-height: 0; height: 100vh; padding: 14px 10px 24px; border: 0; background: var(--side); }
+  html.ag-d-modern .ag-title { display: grid; grid-template-columns: auto auto 1fr; align-items: center; column-gap: 8px; padding: 0 8px 12px; }
+  html.ag-d-modern .ag-title > .ag-emb { grid-row: 1 / span 2; width: 34px; height: 34px; margin: 0; border-radius: 11px; font-size: 18px; }
+  html.ag-d-modern .ag-title > b { margin: 0; font-size: 18px; line-height: 1.25; }
+  html.ag-d-modern .ag-title > .ag-en { justify-self: start; margin: 0; font-size: 10px; letter-spacing: 2px; }
+  html.ag-d-modern .ag-title > .ag-pharmacy { grid-column: 2 / -1; order: 0; margin: 0; padding: 0; border: 0; font-size: 11.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.ag-d-modern .md-ic { display: block; }
+  html.ag-d-modern .md-new { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
+    font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+  html.ag-d-modern .md-new:hover { background: var(--hover); }
+  html.ag-d-modern .md-new .md-ic { color: var(--accent-ink); }
+  html.ag-d-modern .md-new kbd { margin-inline-start: auto; font-size: 11px; }
+  html.ag-d-modern :is(.md-home, .ag-menu-btn) { display: flex; flex: none; align-items: center; gap: 11px; width: 100%; padding: 7px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink2);
+    font-size: 14.5px; font-weight: 400; line-height: 1.5; text-align: right; }
+  html.ag-d-modern .md-home { margin-top: 8px; }
+  html.ag-d-modern :is(.md-home:hover, .md-home.on, .ag-menu-btn:hover, .ag-menu.open > .ag-menu-btn) { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-home.on { font-weight: 600; }
+  html.ag-d-modern :is(.md-home.on, .ag-menu.open > .ag-menu-btn) .md-ic { color: var(--accent-ink); }
+  html.ag-d-modern .ag-menubar { display: flex; flex: none; order: 0; flex-flow: column nowrap; gap: 1px; margin: 0; }
+  html.ag-d-modern .ag-menubar .ag-menu { position: static; }
+  html.ag-d-modern .ag-menu > .ag-drop { position: fixed; top: 8px; right: calc(var(--md-side) + 6px); min-width: 250px; margin: 0; padding: 6px; }
+  html.ag-d-modern .ag-drop.md-two { columns: 2; column-gap: 6px; }
+  html.ag-d-modern .ag-drop.md-two > * { break-inside: avoid; }
+  html.ag-d-modern .ag-drop .ag-item { padding: 6px 12px; }
+
+  html.ag-d-modern .md-open:not(.hidden) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 64px; margin-top: 10px; }
+  html.ag-d-modern .md-open h6 { flex: none; margin: 0 12px 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  html.ag-d-modern .md-open .ag-tabs { display: flex; flex: 0 1 auto; flex-flow: column nowrap; align-items: stretch; gap: 1px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; scrollbar-width: thin; }
+  html.ag-d-modern .md-open .ag-tab { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; max-width: none; padding: 5px 12px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink2);
+    font-size: 13.5px; font-weight: 400; text-align: right; }
+  html.ag-d-modern .md-open .ag-tab > i { display: none; }
+  html.ag-d-modern .md-open .ag-tab::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+  html.ag-d-modern .md-open .ag-tab > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.ag-d-modern .md-open .ag-tab:hover { background: var(--hover); }
+  html.ag-d-modern .md-open .ag-tab.on { background: var(--hover); color: var(--ink); font-weight: 500; }
+  html.ag-d-modern .md-open .ag-tab.on::before { background: var(--accent); }
+  html.ag-d-modern .md-x { flex: none; width: 20px; height: 20px; border-radius: 50%; color: var(--muted); font-size: 15px; font-weight: 400; line-height: 19px; text-align: center; opacity: 0; }
+  html.ag-d-modern :is(.ag-tab:hover, .ag-tab.on, .ag-tab:focus-visible) > .md-x { opacity: 1; }
+  html.ag-d-modern .md-x:hover { background: var(--bad-bg, #fdecec); color: var(--total-ink); }
+
+  html.ag-d-modern .md-me { display: flex; flex: none; align-items: center; gap: 8px; margin-top: auto; padding: 8px 6px 2px 0; }
+  html.ag-d-modern .md-av { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hover); color: var(--ink2); font-size: 14px; font-weight: 600; }
+  html.ag-d-modern .md-who { flex: 1; min-width: 0; line-height: 1.25; }
+  html.ag-d-modern .md-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.ag-d-modern .md-who b { font-size: 13.5px; font-weight: 500; }
+  html.ag-d-modern .md-who small { color: var(--muted); font-size: 11.5px; }
+  html.ag-d-modern .md-round { display: grid; flex: none; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink2); }
+  html.ag-d-modern .md-round:hover { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-round.go { background: var(--accent); color: var(--mark-ink); }
+  html.ag-d-modern .md-round.go:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+  html.ag-d-modern .ag-app > .agza-sign { right: 0; bottom: 6px; left: auto; width: var(--md-side); z-index: 9; transform: none; font-size: 10px; opacity: 0.75; }
+
+  /* سطر الحالة: الرسايل بس بتطلع منه */
+  html.ag-d-modern .ag-status { display: contents; }
+  html.ag-d-modern .ag-status > :not(#agMsg) { display: none; }
+  html.ag-d-modern #agMsg:not(.on) { display: none; }
+  html.ag-d-modern #agMsg.on { left: calc((100vw - var(--md-side)) / 2); border-radius: 999px; border-color: var(--line); background: var(--ink); color: var(--page); }
+  html.ag-d-modern #agMsg.on.bad { background: var(--bad-bg, #fdecec); color: var(--total-ink); }
+
+  /* المكان */
+  html.ag-d-modern .ag-desk { position: relative; display: block; min-height: 0; height: 100vh; padding: 0; overflow: clip; }
+  html.ag-d-modern .ag-desk > .ag-side { display: none; }
+  html.ag-d-modern .ag-deskmain { height: 100%; min-height: 0; }
+  html.ag-d-modern .ag-userbox { display: none; }
+  html.ag-d-modern body #windows { inset: 0; }
+  html.ag-d-modern body #windows > .ag-slot.ag-slot.ag-slot { inset: 0; }
+  html.ag-d-modern body #windows > .ag-slot:not(.on) { visibility: hidden; pointer-events: none; }
+  html.ag-d-modern body #windows > .ag-slot:not(.on) > * { pointer-events: none; }
+  html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+  html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win > .ag-win-bar { flex: none; min-height: 58px; padding: 10px 26px; border: 0; cursor: default; }
+  html.ag-d-modern body #windows .ag-win > .ag-win-bar b { font-size: 20px; }
+  html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win > .ag-win-body { flex: 1 1 0; min-height: 0; padding: 2px 26px 20px; overflow-y: auto; }   /* 20 تحت: صف الزراير الثابت (agza.css) بيغطيها بالظبط */
+  html.ag-d-modern body #windows .it-card.it-tabbed { padding-inline: 26px; }
+  html.ag-d-modern .ag-win > .sa-shade, html.ag-d-modern .ag-win-body > .sa-shade { border-radius: 0; }
+
+  /* ---------------------------------------------------------------- القايمة بتملا طول الشاشة، والزراير تحتها ثابتة
+     القايمة على طول في الصفحة (المخزون، العروض، المذكرات…)، أو جنب عمود الزراير (الكروت، التصنيفات، الحسابات…) */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> div > :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > div:has(> :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)):not(.sa-md, .pu) { display: flex; flex: 1 0 0px; flex-direction: column; min-width: 0; }
+  html.ag-d-modern :where(.ag-win-body > div:has(> :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)):not(.sa-md, .pu) > *) { flex: none; }
+  html.ag-d-modern body .ag-win-body > div:not(.sa-md, .pu) > :is(.sa-list, .sa-grid, .it-gridwrap) { flex: 1 1 0px; height: auto; min-height: 180px; max-height: none; }
+  html.ag-d-modern body .ag-win-body > div > :is(.sc-body, .cd-main, .ld-body, .mf-body, .sf-main) { flex: 1 0 0px; align-items: stretch; min-height: 240px; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main { display: flex; flex-direction: column; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main > * { flex: none; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main > .sc-list { flex: 1 1 0px; min-height: 140px; max-height: none; }
+  /* contain: طول السطور مايمدّش الشاشة، السطور هي اللي بتتسحب جوه */
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .cd-gridwrap { height: auto; min-height: 240px; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left { display: flex; flex-direction: column; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left > * { flex: none; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left > .cd-gridwrap { flex: 1 1 0px; height: auto; min-height: 200px; }
+  html.ag-d-modern body .ag-win-body > div > .ld-body > .ld-list { max-height: none; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .mf-body > .mf-grid { max-height: none; min-height: 180px; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .sf-main { grid-template-rows: minmax(0, 1fr); }
+  html.ag-d-modern body .ag-win-body > div > .sf-main > :is(.sf-listwrap, .sf-detail) { max-height: none; contain: size; }
+  html:root.ag-d-modern body .ag-win-body > div > .cs-pf.pay { flex: 1 0 0px; grid-template-rows: minmax(0, 1fr) auto; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain { display: flex; flex-direction: column; align-self: stretch; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain > * { flex: none; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain > .cs-inv { flex: 1 1 0px; height: auto; min-height: 150px; }
+
+  html.ag-d-modern body .ag-win-body > div > .ld-body > .ld-stage { max-height: none; contain: size; }
+  /* «اعدادات فلاى»: الصفحات على الجنب و«حفظ» تحت ثابتين، والخانات هي اللي بتتسحب */
+  html.ag-d-modern .fl-settings .fl-stabs { position: sticky; top: 0; gap: 3px; }
+  html.ag-d-modern .fl-settings .fl-stabs button { padding: 8px 14px; }
+  html.ag-d-modern .fl-settings .fl-stabs button.on { box-shadow: none; }
+  html.ag-d-modern .fl-settings > .tl-acts { position: sticky; bottom: -20px; z-index: 3; padding-block: 10px; border-top: 1px solid var(--line); background: var(--win-bg, var(--page)); }   /* الرسالة بتبان تحته */
+
+  /* كارت العميل أو المورد فوق قايمته: نفس شكل الشباك الصغير، واللي وراه مغيّم */
+  html.ag-d-modern .cd-layer { padding: 14px; background: var(--veil); pointer-events: auto; }
+  html.ag-d-modern .cd-layer ~ .cd-layer { background: color-mix(in srgb, var(--page) 45%, transparent); }
+  html.ag-d-modern .cd-layer > .cd-card { padding: 16px 22px 18px; border-color: var(--line); border-radius: 22px; background: var(--card); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05), 0 24px 60px rgba(0, 0, 0, 0.16); }
+  html.ag-d-modern .cd-layer .cd-optbtns { gap: 6px; }
+  html.ag-d-modern .cd-layer .cd-optbtns .it-btn { padding-block: 5px; font-size: 14px; }
+  html.ag-d-modern .cd-layer > .cd-card > .it-cardbar { color: var(--ink); }
+  html.ag-d-modern .cd-layer > .cd-card > .it-cardbar b { font-size: 17px; font-weight: 600; }
+  html.ag-d-modern .cd-layer > .cd-card > .it-bottom { bottom: -14px; background-color: var(--card); }
+  html.ag-d-modern body #windows .ag-win:has(.cd-layer) > .ag-win-bar { filter: none; }
+
+  /* شاشات التقارير: الخانات في عمود بعرض مريح، و«عرض التقرير» هو الزرار الملوّن */
+  html.ag-d-modern .ag-win-body > .rp:not(.rp-chart, .rp-ratio) { max-width: 860px; }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"] { padding-inline: 22px; border-color: transparent; background: var(--accent); color: var(--mark-ink); font-weight: 600; }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"]:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--mark-ink); }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"] kbd { padding: 2px 7px; border-radius: 7px; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
+  html.ag-d-modern .rp-pick > .rp-ckind { align-items: stretch; text-align: start; }
+  /* الرسومات: الجدول اللي تحت الرسمة بياخد باقي الطول */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> .rp-chart) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rp-chart { display: flex; flex: 1 0 0px; flex-direction: column; }
+  html.ag-d-modern :where(.ag-win-body > .rp-chart > *) { flex: none; }
+  html.ag-d-modern .ag-win-body > .rp-chart > .rc-tablewrap { flex: 1 1 0px; min-height: 110px; max-height: none; }
+  /* نتيجة التقرير: الجدول بيملا الطول */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> .rg) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rg { flex: 1 0 0px; min-height: 260px; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main > * { flex: none; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main > .rg-wrap { flex: 1 1 0px; height: auto; min-height: 180px; }
+  html.ag-d-modern .rg-table thead th { background: var(--card); color: var(--muted); font-weight: 500; }
+  html.ag-d-modern .rg-table thead th.sel { background: var(--sel); color: var(--ink); }
+  html.ag-d-modern .rg-table :is(th, td) { border-right-color: transparent; }
+  html.ag-d-modern .rg-table tbody tr:hover td { background: var(--hover); }
+  html.ag-d-modern .rg-table tfoot td { border-top: 1px solid var(--line); color: var(--ink); }
+
+  /* ---------------------------------------------------------------- الرئيسية */
+  html.ag-d-modern .ag-welcome:not(.hidden) { display: flex; flex-direction: column; align-items: center; max-width: none; height: 100%; margin: 0; padding: 16px 40px 28px; overflow-y: auto; text-align: right; }
+  html.ag-d-modern :is(#welcomeHi, .ag-welcome > .ag-muted) { display: none; }
+  html.ag-d-modern .md-top { display: flex; flex: none; align-items: center; gap: 6px 18px; width: 100%; min-height: 30px; color: var(--muted); font-size: 13px; }
+  html.ag-d-modern #mdClock b { color: var(--ink); font-size: 15px; font-weight: 600; }
+  html.ag-d-modern #mdNote { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 16px; margin-inline-start: auto; font-size: 12px; }
+  html.ag-d-modern #mdNote .ag-stbk { margin: 0; }
+  html.ag-d-modern #mdNote .ag-facts { display: flex; gap: 4px 16px; margin: 0; }
+  html.ag-d-modern #mdNote .ag-facts > div { display: flex; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; }
+  html.ag-d-modern #mdNote .ag-facts :is(span, b) { font-size: 12px; font-weight: 400; color: var(--muted); }
+  html.ag-d-modern #mdNote .ag-system { margin: 0; color: var(--ink2); font-weight: 500; }
+  html.ag-d-modern .md-start { display: flex; flex: none; flex-direction: column; align-items: center; width: 100%; margin-top: clamp(16px, 9vh, 92px); }
+  html.ag-d-modern .md-hello { text-align: center; }
+  html.ag-d-modern .md-hello h2 { margin: 0; font-size: 30px; font-weight: 600; }
+  html.ag-d-modern .md-hello p { margin: 2px 0 0; color: var(--muted); font-size: 15px; }
+  html.ag-d-modern .md-find { position: relative; width: 100%; max-width: 720px; margin-top: 24px; }
+  html.ag-d-modern .md-entry { display: flex; flex: none; align-items: center; gap: 8px; height: 58px; padding: 0 18px 0 9px; border: 1px solid var(--line); border-radius: 30px; background: var(--card); box-shadow: var(--shadow); }
+  html.ag-d-modern .md-entry:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  html.ag-d-modern .md-entry > .md-ic { width: 21px; height: 21px; color: var(--muted); }
+  html.ag-d-modern body .md-entry.md-entry > :is(#saCode, #mdQ) { flex: 1; min-width: 0; height: 100%; padding: 0 4px; border: 0; border-radius: 0; outline: 0; background: transparent; box-shadow: none; color: var(--ink); font-size: 16.5px; }
+  html.ag-d-modern body .md-entry.md-entry > :is(#saCode, #mdQ):placeholder-shown { direction: rtl; text-align: right; }
+  html.ag-d-modern .md-entry > input::placeholder { color: var(--muted); }
+  html.ag-d-modern .md-entry .md-round { width: 40px; height: 40px; }
+  html.ag-d-modern .md-hits { position: absolute; top: calc(100% + 6px); right: 0; left: 0; z-index: 4; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: var(--shadow); list-style: none; }
+  html.ag-d-modern .md-hits li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; color: var(--ink2); cursor: pointer; }
+  html.ag-d-modern .md-hits li:is(.on, :hover) { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-hits .md-ic { width: 17px; height: 17px; color: var(--muted); }
+  html.ag-d-modern .md-hits small { color: var(--muted); }
+  html.ag-d-modern .md-hits kbd { margin-inline-start: auto; }
+  html.ag-d-modern .md-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 800px; margin-top: 16px; }
+  html.ag-d-modern .md-quick button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink2); font-size: 13.5px; }
+  html.ag-d-modern .md-quick button:hover { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-quick .md-ic { width: 16px; height: 16px; color: var(--accent-ink); }
+  html.ag-d-modern .md-quick kbd { font-size: 11px; }
+  html.ag-d-modern .md-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; width: 100%; max-width: 880px; margin-top: clamp(22px, 6vh, 52px); }
+  html.ag-d-modern .md-stat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); text-align: right; }
+  html.ag-d-modern .md-stat:hover { background: var(--soft); }
+  html.ag-d-modern .md-stat span { display: block; color: var(--muted); font-size: 12.5px; }
+  html.ag-d-modern .md-stat b { display: block; margin-top: 2px; font-size: 26px; font-weight: 600; line-height: 1.35; text-align: right; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern .md-stat i { color: var(--muted); font-size: 12px; font-style: normal; }
+  html.ag-d-modern .md-stat.warn b { color: var(--warn-ink); }
+  html.ag-d-modern :is(#welcomeWarn, #welcomeChecks) { width: 100%; max-width: 880px; margin-top: 14px; }
+  html.ag-d-modern :is(#welcomeWarn, #welcomeChecks):empty { display: none; }
+
+  /* ---------------------------------------------------------------- المشتريات ومرتجعها: نفس الصفحة بترتيب تاني
+     فوق: العنوان والأدوات، وخانات الفاتورة في كارت واحد. الأصناف واخدة العرض كله. تحت: الصنف اللي واقف عليه، والإجماليين، و«انهاء» */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(> .ag-win-body > .pu) > .ag-win-bar { position: absolute; top: 12px; left: 22px; z-index: 2; min-height: 0; padding: 0; }
+  html.ag-d-modern body #windows .ag-win:has(> .ag-win-body > .pu) > .ag-win-bar b { display: none; }
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(> .ag-win-body > .pu) > .ag-win-body { display: flex; padding: 8px 26px 10px 22px; overflow: hidden; }
+  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa.pu.pu { display: grid; flex: 1 1 0; min-width: 0; min-height: 0; column-gap: 12px;
+    grid-template: 'head head head head' auto 'top top top top' auto 'grid grid grid grid' minmax(120px, 1fr) 'msg msg msg msg' auto 'info tot pub end' auto 'info vat vat end' auto 'keys keys keys keys' auto / minmax(0, 1fr) 200px 190px 190px; }
+  html.ag-d-modern .pu > .sa-head { grid-area: head; display: flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; padding-inline-end: 46px; white-space: nowrap; }
+  html.ag-d-modern body #windows .pu > .sa-head .sa-h { font-size: 21px; font-weight: 600; }
+  html.ag-d-modern .pu:not(.pu-editing) > .sa-head .sa-title { display: none; }
+  html.ag-d-modern .pu > .sa-head .sa-bill { min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; }
+  html.ag-d-modern .pu .pu-lbl { margin-inline-start: auto; }
+  html.ag-d-modern .pu .pu-lbl .it-btn { padding: 6px 10px; border: 0; background: transparent; font-size: 13px; }
+  html.ag-d-modern .pu .pu-lbl .it-btn:hover { background: var(--hover); }
+  html.ag-d-modern .pu > .pu-top { grid-area: top; align-items: flex-end; gap: 8px 14px; margin: 6px 0 0; padding: 10px 16px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--soft); box-shadow: none; }
+  html.ag-d-modern .pu .pu-f { font-size: 12px; font-weight: 400; }
+  html.ag-d-modern body #windows .pu .pu-f input { height: 36px; padding: 0 12px; }
+  html.ag-d-modern .pu .pu-supin { min-height: 36px; }
+  html.ag-d-modern .pu .pu-supin .it-btn { height: 34px; padding: 0 12px; }
+  html.ag-d-modern .pu .pu-sup { flex: 1 1 260px; min-width: 240px; }
+  html.ag-d-modern .pu .pu-loc { flex: 0 1 190px; min-width: 130px; }
+  html.ag-d-modern .pu .pu-sup output { font-size: 14px; font-weight: 600; }
+
+  html.ag-d-modern body #windows .pu > .sa-grid { grid-area: grid; min-height: 120px; max-height: none; margin-top: 8px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
+  html.ag-d-modern .pu .sa-grid table { border-collapse: separate; border-spacing: 0; }
+  html.ag-d-modern body:not(.cd-printing) #windows .pu .sa-grid thead th { height: 34px; background: var(--page); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 400; vertical-align: middle; }
+  html.ag-d-modern body:not(.cd-printing) #windows .pu .sa-grid thead th:is(.on, .pu-on) { color: var(--accent-ink); font-weight: 500; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td { height: 44px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td[data-c="n"] { color: var(--muted); font-size: 13px; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td[data-c="total"], html.ag-d-modern body #windows .pu .sa-grid tbody td.sa-name > span { font-weight: 600; }
+  html.ag-d-modern body #windows .pu .sa-grid td.sa-name > .ph.none { display: none; }
+  html.ag-d-modern body #windows .pu .sa-grid td.sa-name > small[class] { display: block; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }   /* «إشعار: بيرجع للمورد» تحت الاسم */
+  html.ag-d-modern body #windows .pu .sa-rows tr:hover > td { background: var(--soft); }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td { background: var(--sel); border-bottom-color: transparent; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td:first-child { border-radius: 14px 0 0 14px; box-shadow: inset 3px 0 0 var(--accent); }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td:last-child { border-radius: 0 14px 14px 0; }
+  html.ag-d-modern body #windows .pu .sa-grid .sa-cell input { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14.5px; }
+  html.ag-d-modern body #windows .pu .sa-grid .sa-cell input:placeholder-shown { direction: rtl; text-align: right; }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in { height: 32px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in:focus { border-color: var(--accent); }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in:disabled { border-color: transparent; background: transparent; }
+
+  html.ag-d-modern .pu > .sa-msg { grid-area: msg; margin: 2px 6px; }
+  html.ag-d-modern body #windows .pu > .sa-under { display: contents; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-info { grid-area: info; min-height: 96px; margin: 0; padding: 10px 16px; border-style: solid; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total { grid-area: tot; align-self: stretch; margin: 0; padding: 6px 14px 8px; border-radius: 18px; text-align: center; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.pu-pubt { grid-area: pub; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.sa-total strong { font-size: 27px; line-height: 1.25; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.pu-pubt strong { font-size: 22px; }
+  html.ag-d-modern .pu .pu-pubt .pu-np { color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.4; }
+  html.ag-d-modern .pu .pu-pubt .pu-np b { color: var(--ink); font-size: 14px; }
+  html.ag-d-modern .pu .pu-pubt .pu-np b.neg { color: var(--bad); }
+  html.ag-d-modern body #windows .pu > .pu-vat { grid-area: vat; align-self: center; justify-content: center; gap: 2px 12px; margin: 6px 0 0; font-size: 12px; white-space: nowrap; }
+  html.ag-d-modern body #windows .pu > .md-end { grid-area: end; display: flex; align-items: center; justify-content: center; gap: 8px; align-self: stretch; height: auto; margin: 0; border-radius: 18px; }
+  html.ag-d-modern .pu > .md-end kbd { padding: 2px 7px; border-radius: 7px; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); font-size: 11.5px; font-weight: 500; }
+  html.ag-d-modern body #windows .pu > .sa-keys { grid-area: keys; justify-content: center; gap: 0 2px; margin: 6px 0 0; }
+  html.ag-d-modern body #windows .pu > .sa-keys [data-key="end"] { display: none; }   /* الزرار الكبير مكانه */
+  html.ag-d-modern body #windows .pu.ret > .sa-under > .sa-info { grid-column: info-start / tot-end; }   /* المرتجع من غير «سعر الجمهور»: الإجمالي مكانه جنب «انهاء» */
+  html.ag-d-modern body #windows .pu.ret > .sa-under > .sa-total { grid-area: pub; }
+
+  /* ---------------------------------------------------------------- البيع والمرتجع (sales.js: htmlM) */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-bar { position: absolute; top: 13px; left: 370px; z-index: 2; min-height: 0; padding: 0; }
+  html.ag-d-modern body #windows .ag-win:has(.sa-md) > .ag-win-bar b { display: none; }
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-body { display: flex; padding: 0; overflow: hidden; }
+  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa-md.sa-md { display: grid; flex: 1 1 0; grid-template-columns: minmax(0, 1fr) 352px; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+  html.ag-d-modern .md-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 8px 26px 12px 18px; }
+  html.ag-d-modern .sa-md .md-head { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 46px; margin: 0; padding-inline-end: 40px; white-space: nowrap; }
+  html.ag-d-modern .sa-md .sa-h { color: var(--ink); font-size: 21px; font-weight: 600; }
+  html.ag-d-modern .sa-md.ret .sa-h { color: var(--total-ink); }
+  html.ag-d-modern .sa-md .sa-title { display: none; }   /* نفس كلام العنوان */
+  html.ag-d-modern .sa-md .sa-bill { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0; min-width: 0; overflow: hidden; font-size: 12px; }
+  html.ag-d-modern .md-bills { display: flex; gap: 4px; }
+  html.ag-d-modern .md-bill { padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12.5px; }
+  html.ag-d-modern .md-bill:hover { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-bill.on { background: var(--hover); color: var(--ink); font-weight: 500; }
+  html.ag-d-modern .md-bill u { color: var(--muted); text-decoration: none; }
+  html.ag-d-modern .md-tools { display: flex; gap: 2px; margin-inline-start: auto; }
+  html.ag-d-modern .md-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 13px; }
+  html.ag-d-modern .md-tools button:hover { background: var(--hover); }
+  html.ag-d-modern .md-tools button.bad { color: var(--total-ink); }
+  html.ag-d-modern .md-tools kbd { font-size: 10.5px; }
+
+  html.ag-d-modern body #windows .sa-md .sa-grid { position: relative; flex: 1 1 0; min-height: 120px; max-height: none; margin-top: 8px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
+  html.ag-d-modern .sa-md .sa-grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+  html.ag-d-modern .sa-md col.c-n { width: 36px; }
+  html.ag-d-modern .sa-md col.c-mq { width: 142px; }
+  html.ag-d-modern .sa-md col.c-mp { width: 82px; }
+  html.ag-d-modern .sa-md col.c-md { width: 58px; }
+  html.ag-d-modern .sa-md col.c-mx { width: 80px; }
+  html.ag-d-modern .sa-md col.c-mt { width: 96px; }
+  html.ag-d-modern body:not(.cd-printing) #windows .sa-md .sa-grid thead th { height: 34px; padding: 0 8px; background: var(--page); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 400; vertical-align: middle; }
+  html.ag-d-modern body #windows .sa-md .sa-grid :is(th, td):nth-child(n+3) { text-align: center; }
+  html.ag-d-modern body #windows .sa-md .sa-grid :is(th, td):last-child { text-align: right; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 62px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 15px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody tr:hover > td { background: var(--soft); }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td { background: var(--sel); border-bottom-color: transparent; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td:first-child { border-radius: 14px 0 0 14px; box-shadow: inset 3px 0 0 var(--accent); }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td:last-child { border-radius: 0 14px 14px 0; }
+  html.ag-d-modern body #windows .sa-md td.md-n { color: var(--muted); font-size: 13px; }
+  html.ag-d-modern body #windows .sa-md td.sa-name { overflow: hidden; }
+  html.ag-d-modern .sa-md td.sa-name > .ph { width: 40px; height: 40px; margin-inline-end: 10px; }
+  html.ag-d-modern .sa-md td.sa-name > .ph.none { display: none; }
+  html.ag-d-modern .sa-md td.sa-name > span { display: block; overflow: hidden; font-size: 15.5px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+  html.ag-d-modern body #windows .sa-md td.sa-name > small { color: var(--muted); font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tr td.sa-name > small * { color: inherit; font-weight: inherit; }
+  html.ag-d-modern .md-q { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; width: 126px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); direction: ltr; }
+  html.ag-d-modern .md-q button { flex: none; width: 27px; height: 27px; padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--ink2); font-size: 16px; line-height: 1; }
+  html.ag-d-modern .md-q button:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
+  html.ag-d-modern .md-q button:disabled { opacity: 0.4; }
+  html.ag-d-modern .md-qn { direction: rtl; min-width: 0; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+  html.ag-d-modern .md-qn b { font-weight: 600; }
+  html.ag-d-modern .md-qn u { color: var(--muted); font-size: 12px; text-decoration: none; }
+  html.ag-d-modern body #windows .sa-md tr.over .md-qn b { color: var(--total-ink); }
+  html.ag-d-modern body #windows .sa-md td.md-sum { font-weight: 600; }
+  html.ag-d-modern .md-no { color: var(--muted); font-style: normal; }
+  html.ag-d-modern body #windows .sa-md td.sa-soon { color: var(--warn-ink); }
+  html.ag-d-modern body #windows .sa-md td.sa-vp { color: var(--accent-ink); cursor: pointer; }
+  html.ag-d-modern body #windows .sa-md td .sa-link { padding: 2px 8px; border-radius: 999px; background: var(--hover); color: inherit; font-weight: 400; text-decoration: none; }
+  html.ag-d-modern body #windows .sa-md td .sa-link:hover { background: var(--accent-hover); }
+  html.ag-d-modern body #windows .sa-md tr.on td .sa-link { background: var(--card); }
+  /* الفاتورة الفاضية */
+  html.ag-d-modern .md-empty { display: none; }
+  html.ag-d-modern .sa-md.none .sa-grid table { display: none; }
+  html.ag-d-modern .sa-md.none .md-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; direction: rtl; color: var(--muted); font-size: 14px; text-align: center; }
+  html.ag-d-modern .md-empty .md-ic { width: 40px; height: 40px; margin-bottom: 8px; stroke-width: 1.2; opacity: 0.6; }
+  html.ag-d-modern .md-empty b { color: var(--ink); font-size: 18px; font-weight: 600; }
+  html.ag-d-modern .sa-md .sa-msg { flex: none; min-height: 20px; margin: 4px 10px; font-size: 13px; line-height: 20px; }
+  html.ag-d-modern .md-keys { display: flex; flex: none; justify-content: center; gap: 4px; margin-top: 8px; }
+  html.ag-d-modern .md-keys button { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12.5px; }
+  html.ag-d-modern .md-keys button:hover { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern :is(.md-keys, .md-tools, .md-pay, .md-more) kbd { padding: 2px 6px; border-radius: 6px; background: var(--hover); }
+
+  html.ag-d-modern .md-acc { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 12px 14px 12px 14px; overflow-y: auto; scrollbar-width: thin; }
+  html.ag-d-modern .md-card { flex: none; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+  html.ag-d-modern .md-tot { box-shadow: var(--shadow); }
+  html.ag-d-modern .md-cust { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+  html.ag-d-modern .md-pill { min-width: 0; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.ag-d-modern .md-tot dl { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin: 10px 0 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern .md-tot dt { color: var(--muted); }
+  html.ag-d-modern .md-tot dd { margin: 0; color: var(--ink2); }
+  html.ag-d-modern .sa-md .sa-vat { justify-content: space-between; margin-top: 2px; direction: rtl; font-size: 13.5px; font-weight: 400; }
+  html.ag-d-modern .sa-md .sa-vat:not(.on) { display: none; }
+  html.ag-d-modern .sa-md .sa-vat output { min-width: 0; padding: 0; border: 0; background: none; font-weight: 400; }
+  html.ag-d-modern body .sa-md .sa-total { display: block; margin-top: 10px; padding: 10px 0 0; border: 0; border-top: 1px dashed var(--line); border-radius: 0; background: none; box-shadow: none; text-align: center; }
+  html.ag-d-modern .sa-md .sa-total small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  html.ag-d-modern body .sa-md .sa-total strong { display: block; overflow: hidden; color: var(--total-ink); font-size: 50px; font-weight: 700; line-height: 1.12; letter-spacing: 0.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  html.ag-d-modern .sa-md .sa-sub { color: var(--muted); font-size: 12px; }
+  html.ag-d-modern .md-pay { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 3px; margin-top: 12px; padding: 3px; border-radius: 13px; background: var(--hover); }
+  html.ag-d-modern .md-pay button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 13.5px; }
+  html.ag-d-modern .md-pay button:hover { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+  html.ag-d-modern .md-end { display: block; width: 100%; height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: var(--accent); color: var(--mark-ink); font-size: 17px; font-weight: 600; }
+  html.ag-d-modern .md-end:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+  html.ag-d-modern .md-more { display: flex; gap: 8px; margin-top: 8px; }
+  html.ag-d-modern .md-more button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; padding: 7px 0; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink2); font-size: 13.5px; }
+  html.ag-d-modern .md-more button:hover { background: var(--hover); }
+  html.ag-d-modern .md-it { color: var(--muted); font-size: 12px; }
+  html.ag-d-modern body .sa-md .sa-info { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; }
+  html.ag-d-modern .sa-md .sa-facts { gap: 5px 14px; }
+  html.ag-d-modern .sa-md .sa-facts .sa-subs-btn { padding: 3px 11px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+  html.ag-d-modern .md-use { margin-top: 10px; padding: 5px 12px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink2); font-size: 12.5px; }
+  html.ag-d-modern .sa-md.none .md-item { display: none; }
+  html.ag-d-modern .sa-md.ret .md-sale { display: none; }
+}
+/* شاشة 1366 وأقل: القايمة والحساب أضيق شوية عشان اسم الصنف ياخد حقه */
+@media screen and (min-width: 900px) and (max-width: 1450px) {
+  html.ag-d-modern { --md-side: 214px; }
+  html.ag-d-modern .md-new { gap: 8px; padding-inline: 10px; font-size: 13.5px; }
+  html.ag-d-modern .md-new kbd { font-size: 10px; }
+  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa-md.sa-md { grid-template-columns: minmax(0, 1fr) 318px; }
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-bar { left: 334px; }
+  html.ag-d-modern .md-main { padding: 6px 18px 10px 14px; }
+  html.ag-d-modern .md-tools button { padding: 6px 7px; }
+}
+@media screen and (min-width: 900px) and (max-width: 1240px) {
+  html.ag-d-modern .md-tools kbd { display: none; }
+}
+@media screen and (min-width: 900px) and (max-height: 760px) {
+  html.ag-d-modern .ag-top { padding-top: 10px; }
+  html.ag-d-modern .ag-title { padding-bottom: 8px; }
+  html.ag-d-modern :is(.md-home, .ag-menu-btn) { padding-block: 5px; font-size: 14px; }
+  html.ag-d-modern .md-home { margin-top: 5px; }
+  html.ag-d-modern .md-open { margin-top: 6px; }
+  html.ag-d-modern .md-open .ag-tab { padding-block: 3px; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 54px; }
+  html.ag-d-modern .md-entry { height: 52px; }
+  html.ag-d-modern .md-entry .md-round { width: 36px; height: 36px; }
+  html.ag-d-modern .md-acc { gap: 8px; padding-block: 8px; }
+  html.ag-d-modern .md-card { padding: 11px 14px; }
+  html.ag-d-modern body .sa-md .sa-total strong { font-size: 44px; }
+  html.ag-d-modern .md-end { height: 46px; }
+}

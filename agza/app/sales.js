@@ -271,7 +271,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!wins) return;
     const me = kind + book().cur;
     if (recent[recent.length - 1] !== me) recent = recent.filter((x) => x !== me).concat(me);
-    const oth = others(), multi = oth.length > 0, pos = multi ? 'bill-' + me : '';
+    const oth = drawn ? [] : others(), multi = oth.length > 0, pos = multi ? 'bill-' + me : '';
     wins.classList.toggle('ag-multi', multi);
     live.style.setProperty('--i', String(SLOT0[kind] + book().cur));
     const bar = live.querySelector('.ag-win-bar b');
@@ -310,7 +310,90 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // ترتيب شاشة فارما فلاي (طلبه 2026-12-08: «هيئة الفاتورة بتاعت البيع»، «من الشمال لليمين»): «مبيعات» فوق على الشمال، الجدول من الشمال
   // لليمين (م على الشمال والمجموع على اليمين)، وتحته شريط + − * /، وتحت على الشمال مربع الصنف و«انهاء» و«خيارات»، وعلى اليمين ضريبة القيمة
   // المضافة والإجمالي الكبير، وآخر سطر المفاتيح من الشمال: C R S M F2 Shift+X
+  // «عصري» (طلبه 2026-12-22، modern.css): نفس الشاشة ونفس المفاتيح والأسئلة، بترتيب تاني: الأصناف سطور واسعة، وخانة الكود كبيرة تحت،
+  // والحساب والصنف المختار في عمود على الشمال. الجدول من الشمال لليمين زي كل جداول الأصناف. الموبايل بترتيبه العادي في الشكلين
+  const md = () => !!(window.AgzaApp && window.AgzaApp.fixed && window.AgzaApp.fixed());
+  let drawn = false;   // الشاشة مرسومة بترتيب «عصري»؟
+  const ic = (n) => '<svg class="md-ic" aria-hidden="true"><use href="#md-' + n + '"/></svg>';
+  function htmlM() {
+    const k = (key, label, title, cls) => '<button type="button" data-key="' + key + '"' + (cls ? ' class="' + cls + '"' : '') + '><span>' + title + '</span><kbd dir="ltr">' + label + '</kbd></button>';
+    return '<div class="sa sa-md">' +
+      '<div class="md-main"><div class="sa-head md-head"><h2 class="sa-h"></h2><span class="sa-title"></span><div class="md-bills"></div><span class="sa-bill"></span>' +
+          '<div class="md-tools">' + k('F2', 'F2', 'خصم') + k('SF2', 'Shift+F2', 'خصم صنف') + k('M', 'M', 'مذكرة') + k('X', 'Shift+X', 'إلغاء', 'bad') + '</div></div>' +
+        '<div class="sa-grid"><table dir="ltr"><colgroup><col class="c-n"><col><col class="c-mq"><col class="c-mp"><col class="c-md"><col class="c-mx"><col class="c-mt"></colgroup>' +
+          '<thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>خصم</th><th>الصلاحية</th><th>المجموع</th></tr></thead><tbody class="sa-rows"></tbody></table>' +
+          '<div class="md-empty">' + ic('cart') + '<b></b><span>امسح الباركود، أو اكتب الكود أو أول حروف من الاسم في الخانة اللي تحت</span></div></div>' +
+        '<p class="sa-msg" role="status"></p>' +
+        '<div class="md-entry">' + ic('search') + '<input id="saCode" type="text" dir="auto" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="اكتب الكود أو الباركود أو اسم الصنف…">' +
+          '<button type="button" class="md-round" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">' + ic('mic') + '</button>' +
+          '<button type="button" class="md-round go" data-go aria-label="نزّل الصنف" title="نزّل الصنف (Enter)">' + ic('enter') + '</button></div>' +
+        '<div class="md-keys">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة') + k('slash', '/', 'غير مكودة') + '</div></div>' +
+      '<aside class="md-acc"><div class="md-card md-tot"><div class="md-cust"><span>العميل</span><b class="md-pill" dir="auto"></b></div>' +
+          '<dl><dt>عدد الأصناف</dt><dd data-m="n"></dd><dt>قبل الخصم</dt><dd data-m="g" dir="ltr"></dd><dt data-m="dl">الخصم</dt><dd data-m="d" dir="ltr"></dd></dl>' +
+          '<div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
+          '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div>' +
+          '<div class="md-pay">' + k('C', 'C', '<span class="sa-cash">نقدي</span>') + k('R', 'R', '<span class="sa-credit">آجل</span>') + k('H', 'H', 'توصيل', 'md-sale') + '</div>' +
+          '<button type="button" class="md-end" data-end><span></span></button>' +
+          '<div class="md-more">' + k('S', 'S', 'حفظ') + '<button type="button" data-opts><span>خيارات</span></button></div></div>' +
+        '<div class="md-card md-item"><small class="md-it">الصنف اللي واقف عليه</small><div class="sa-info"></div>' +
+          '<button type="button" class="md-use md-sale" data-use>استخدام الأدوية <kbd dir="ltr">Ctrl+L</kbd></button></div></aside>' +
+      '<div class="sa-pops"></div></div>';
+  }
+  // الشكل اتغيّر (أو الشاشة ضاقت) والبيع مفتوح: يترسم بالترتيب الجديد، والفواتير زي ما هي (في books). شباك صغير مفتوح أو حفظ شغال: لما يخلص
+  function redress() {
+    if (!ui || !isMine() || drawn === md() || pops.length || saving || adding) return false;
+    ui.body().innerHTML = html();
+    fitAt = ''; ghostSig = ''; layoutKey = '';
+    return true;
+  }
+  // سطر «عصري»: الاسم وتحته الكود والموجود، والكمية بـ − و+ (نفس أسئلة «بيع بالوحدات»: زيادة عن الموجود بتسأل)
+  function rowM(l, i, ci, b) {
+    const under = [l.noStock ? 'صنف غير مكود' : 'كود <bdi dir="ltr">' + esc(l.id) + '</bdi>'];
+    if (l.track && !l.noStock) under.push('الموجود <bdi>' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</bdi>');
+    const only = l.parts > 1 && !l.packs && l.units, least = only ? l.units <= 1 : (l.packs || 0) <= 1;
+    const x = xCell(l);
+    return '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l, b) ? ' over' : '') + '"><td class="md-n">' + (i + 1) + '</td>' +
+      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span><small class="md-u" dir="rtl">' + under.join(' · ') + '</small>' +
+        (l.serial ? '<small class="sa-sn" dir="ltr">S/N ' + esc(l.serial) + '</small>' : l.sn && kind === 'sale' ? '<small class="sa-sn sa-snmiss">من غير رقم متسلسل (N)</small>' : '') + '</td>' +
+      '<td><span class="md-q" dir="rtl"><button type="button" tabindex="-1" data-step="-1" aria-label="قلّل واحدة"' + (least ? ' disabled' : '') + '>−</button><span class="md-qn">' +
+        (only ? '<b>' + esc(l.units) + '</b> <u>' + esc(l.unit || 'جزء') + '</u>' : '<b>' + esc(l.packs || 0) + '</b>' + (l.parts > 1 && l.units ? ' <u>و' + esc(l.units) + ' ' + esc(l.unit || 'جزء') + '</u>' : '')) +
+        '</span><button type="button" tabindex="-1" data-step="1" aria-label="زوّد واحدة">+</button></span></td>' +
+      '<td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n2(cents(l.price)) + '</td>' +
+      '<td dir="ltr" data-c="d"' + (handOf(l) ? ' class="sa-hand" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%' : offOf(l) ? ' class="sa-off" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%' : '>0') + '</td>' +
+      '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + (x || '<i class="md-no">—</i>') + '</td>' +
+      '<td class="md-sum" dir="ltr">' + n2(lineCents(l)) + (vatCents(l) ? '<small>ضريبة ' + esc(l.vat) + '%</small>' : '') + '</td></tr>';
+  }
+  function drawM(b) {
+    const ret = kind === 'return', bk = book(), g = taxedC(b), d = discC(b), set = (k, v) => { const e = $q('[data-m="' + k + '"]'); if (e) e.textContent = v; };
+    $q('.sa-md').classList.toggle('none', !b.lines.length);
+    $q('.md-empty b').textContent = ret ? 'المرتجع فاضي' : 'الفاتورة فاضية';
+    $q('.md-bills').innerHTML = bk.bills.map((x, i) => '<button type="button" class="md-bill' + (i === bk.cur ? ' on' : '') + '" data-bill="' + i + '"' + (i === bk.cur ? ' aria-current="true"' : '') + '>' + (ret ? 'مرتجع ' : 'فاتورة ') + (i + 1) +
+      (x.lines.length ? ' <u>' + x.lines.length + '</u>' : '') + '</button>').join('') +
+      (bk.bills.length < MAX[kind] && b.lines.length ? '<button type="button" class="md-bill add" data-bill="new" title="' + (ret ? 'مرتجع جديد (Alt+R)' : 'فاتورة جديدة (Alt+N)') + '" aria-label="جديدة">+</button>' : '');
+    $q('.md-pill').textContent = b.cust ? b.cust.name + ' (آجل)' : b.ccust ? b.ccust.name : 'نقدي';
+    set('n', String(b.lines.length)); set('g', n2(g)); set('dl', d < 0 ? 'زيادة' : 'الخصم'); set('d', n2(Math.abs(d)));
+    $q('.md-end span').textContent = ret ? 'انهاء المرتجع' : 'انهاء البيع';
+  }
+  // − و+ على السطر: علبة (أو جزء لو السطر أجزاء بس)
+  function step(i, n) {
+    const b = bill(), l = b.lines[i];
+    if (!l || holdOn() || locked(b)) return;
+    sel = i;
+    if (l.hasX && l.parts === 1 && !isBoss()) { render(); flash('هذا الصنف له تاريخ للصلاحية وموجود بالعبوة جزء واحد فلا يجوذ تغيير كميته لغير المشرفين', true); return; }
+    let packs = l.packs || 0, units = l.parts > 1 ? l.units || 0 : 0;
+    if (l.parts > 1 && !packs && units) { units += n; if (units >= l.parts) { packs = 1; units = 0; } } else packs += n;
+    if (packs < 0 || units < 0 || (!packs && !units)) return;
+    const want = packs * l.parts + units, apply = () => { l.packs = packs; l.units = units; changed(); };
+    if (kind === 'sale' && l.track && !l.noStock && want > need(l) && want > avail(l, b)) {
+      if (!can('sell_zero_stock')) { render(); flash(NOT.sell_zero_stock, true); return; }
+      ask('الكمية المدخلة غير مسجلة (الموجود ' + qtyText(avail(l, b), l.parts, l.unit) + '). تكمل؟', apply);
+      return;
+    }
+    apply();
+  }
   function html() {
+    drawn = md();
+    if (drawn) return htmlM();
     const k = (key, label, title) => '<button type="button" data-key="' + key + '"><kbd dir="ltr">' + label + '</kbd><span>' + title + '</span></button>';
     return '<div class="sa sa-pos">' +
       '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
@@ -411,26 +494,28 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const soonX = (l) => kind === 'sale' && !l.noStock && l.track && (l.x ? expiring(l.x) : !l.batch && l.batches[0] && l.batches[0].x && expiring(l.batches[0].x));
   function render() {
     if (!ui || !isMine()) return;
+    redress();
     const b = bill(), ret = kind === 'return', ci = chosen();
     const root = $q('.sa');
     root.classList.toggle('ret', ret);
     $q('.sa-h').textContent = ret ? 'مرتجعات' : 'مبيعات';
     $q('.sa-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
-    const info = ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
-    if (b.cust) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
+    const info = drawn ? [] : ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
+    if (b.cust && !drawn) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
     if (!ret && b.ccust) info.push('<span class="sa-ccust" title="عميل نقدي: خصمه بيتحط في «مبيعات نقدية»">عميل نقدي: <b>' + esc(b.ccust.name) + '</b>' +
       (b.ccust.disc ? ' · خصم ' + esc(b.ccust.disc) + '%' : '') + ' <button type="button" class="sa-link" data-ccx aria-label="شيل العميل النقدي من الفاتورة">×</button></span>');
     if (!ret && toCashier()) info.push('<span class="sa-tocash" title="البيع النقدي من الجهاز ده بيتحفظ مستني الكاشير">كاشير منفصل</span>');
     if (b.note) info.push('<span>فيها مذكرة</span>');
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
-    $q('.sa-rows').innerHTML = b.lines.map((l, i) =>
+    if (drawn) drawM(b);
+    $q('.sa-rows').innerHTML = b.lines.map((l, i) => drawn ? rowM(l, i, ci, b) :
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l, b) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
       '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') +
         (l.serial ? '<small class="sa-sn" dir="ltr">S/N ' + esc(l.serial) + '</small>' : l.sn && kind === 'sale' ? '<small class="sa-sn sa-snmiss">من غير رقم متسلسل (N)</small>' : '') + '</td>' +
       '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
       (handOf(l) ? '<td class="sa-hand" dir="ltr" data-c="d" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%</td>'
         : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x" dir="ltr"' + (vatCents(l) ? ' title="ضريبة ' + esc(l.vat) + '%"' : '') + '>' + (vatCents(l) ? n3(vatCents(l)) : '0') + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
-    $q('.sa-n').textContent = String(b.lines.length + 1);
+    if (!drawn) $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
     const g = taxedC(b), d = discC(b);
     $q('.sa-total small').textContent = ret ? 'إجمالي المرتجع' : 'الإجمالي';
@@ -438,8 +523,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     $q('.sa-vat output').textContent = n2(vatC(b));
     $q('.sa-vat').classList.toggle('on', vatC(b) > 0);
     $q('.sa-sub').innerHTML = d ? '<span>' + (d > 0 ? 'خصم' : 'زيادة') + '</span> <b dir="ltr">' + n2(Math.abs(d)) + '</b> <span>' + (d > 0 ? 'من' : 'على') + '</span> <b dir="ltr">' + n2(g) + '</b>' : '';
-    $q('.sa-cash').textContent = ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
-    $q('.sa-credit').textContent = ret ? 'مرتجع آجل' : 'مبيعات آجلة';
+    $q('.sa-cash').textContent = drawn ? 'نقدي' : ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
+    $q('.sa-credit').textContent = drawn ? 'آجل' : ret ? 'مرتجع آجل' : 'مبيعات آجلة';
     layout();
     fitTotal();
     const on = $q('.sa-rows tr.on');
@@ -474,12 +559,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     // زي مربع فارما فلاي: «سعر البيع»، «الكمية الموجودة»، «له تاريخ صلاحية»، «الاجزاء»، «Primary Vendor»
     const facts = ['<span>سعر البيع <b dir="ltr">' + n2(cents(l.price)) + '</b></span>'];
     if (l.track && !l.noStock) {
-      facts.push('<span>الكمية الموجودة <b dir="ltr">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>');
+      facts.push('<span>الكمية الموجودة <b dir="auto">' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</b></span>');
       facts.push('<span>له تاريخ صلاحية <b>' + (l.batches.some((x) => x.x) ? 'نعم' : 'لا') + '</b></span>');
     }
     facts.push('<span>أجزاء <b>' + esc(l.parts) + '</b></span>');
     // الباقي بعد البيعة: الموجود ناقص اللي كل سطور الصنف ده في الفاتورة واخدينه (مش السطر ده بس)
-    if (kind === 'sale' && l.track && !l.noStock) facts.push('<span>الباقي بعد البيعة <b dir="ltr">' + esc(qtyText(l.onhand - need(l) - usedAny(l, b), l.parts, l.unit)) + '</b></span>');
+    if (kind === 'sale' && l.track && !l.noStock) facts.push('<span>الباقي بعد البيعة <b dir="auto">' + esc(qtyText(l.onhand - need(l) - usedAny(l, b), l.parts, l.unit)) + '</b></span>');
     if (!l.noStock) facts.push('<span>المورد الأساسى <b dir="auto">' + esc(l.supplier || '—') + '</b></span>');
     if (kind === 'sale' && l.subs && l.subs.length) facts.push('<button type="button" class="sa-link sa-subs-btn" data-subs>بدايل (' + l.subs.length + ') <kbd dir="ltr">Alt+B</kbd></button>');
     const warn = [];
@@ -513,13 +598,18 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function onClick(e) {
     if (e.target.closest('.sa-shade')) return;
     // الفاتورة بتتحفظ: مفيش دوسة تغيّر فاتورة أو سطر
-    if (saving && e.target.closest('[data-key], [data-end], [data-opts], [data-ccx], [data-subs], [data-use], [data-say], .sa-rows tr')) { flash('استنى، الفاتورة بتتحفظ', true); return; }
+    if (saving && e.target.closest('[data-key], [data-go], [data-bill], [data-end], [data-opts], [data-ccx], [data-subs], [data-use], [data-say], .sa-rows tr')) { flash('استنى، الفاتورة بتتحفظ', true); return; }
     if (e.target.closest('[data-say]')) { const s = openSearch(''); M.say(s.q('[data-voice]')); return; }   // 🎤 جنب الكود: «بحث عن صنف» وهو سامع
     if (e.target.closest('[data-end]')) { openEnd(); return; }   // «انهاء»: شباك فارما فلاي (نقدية / آجلة / حفظ للإسترجاع / إلغاء / رجوع)
     if (e.target.closest('[data-opts]')) { openOptions(); return; }
     if (e.target.closest('[data-use]')) { openUsage(); return; }   // زرار «استخدام الأدوية» (زي Ctrl+L)
     if (e.target.closest('[data-subs]')) { openSubs(); return; }
     if (e.target.closest('[data-ccx]')) { const b = bill(); if (locked(b)) return; if (b.ccust) { flash('«' + b.ccust.name + '» اتشال من الفاتورة'); b.ccust = null; keep(); render(); } home(); return; }
+    if (e.target.closest('[data-go]')) { const c = codeBox(); if (c && !holdOn()) goCode(c); home(); return; }
+    const bl = e.target.closest('[data-bill]');
+    if (bl) { const v = bl.getAttribute('data-bill'); if (v === 'new') fresh(kind); else press(Number(v)); return; }
+    const st = e.target.closest('[data-step]');
+    if (st) { step(Number(st.closest('tr').getAttribute('data-i')), Number(st.getAttribute('data-step'))); home(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
       const f = { C: openCash, R: openCredit, H: openHD, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
@@ -3510,6 +3600,19 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && !/^Numpad(Add|Subtract|Multiply|Divide)$/.test(k) ? 'Shift+' : '') + k;
   }
   const typingIn = (t) => !!t && t.matches && t.matches('input, textarea, select');
+  // اللي اتكتب في خانة الكود (Enter، أو زرار «نزّل الصنف» في «عصري»)
+  function goCode(cell) {
+    const text = cell.value.trim(), empty = !text;
+    cell.value = '';
+    const g = !empty && window.AgzaGs1 ? window.AgzaGs1.parse(ascii(text)) : null;
+    if (empty) openSearch('');
+    else if (g) addCode(g.code, g);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
+    else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
+    else if (kind === 'sale' && BON_RX.test(ascii(text).toUpperCase())) scanBon(ascii(text).toUpperCase());
+    else openSearch(text, true);
+  }
+  // التصميم اتغيّر من «اعدادات فلاى» أو الشاشة ضاقت: البيع المفتوح يترسم بترتيبه
+  ['agza-look', 'resize'].forEach((ev) => window.addEventListener(ev, () => { if (ui && isMine() && drawn !== md()) render(); }));
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
@@ -3542,13 +3645,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const text = cell.value.trim(), empty = !text, b = bill(), busy = b.lines.length > 0;
     if (c === 'Enter') {
       stop();
-      cell.value = '';
-      const g = !empty && window.AgzaGs1 ? window.AgzaGs1.parse(ascii(text)) : null;
-      if (empty) openSearch('');
-      else if (g) addCode(g.code, g);   // الباركود المربع اللي على العلبة: الصنف وصلاحيته
-      else if (/^[\d\s]+$/.test(ascii(text))) addCode(ascii(text).replace(/\s/g, ''));
-      else if (kind === 'sale' && BON_RX.test(ascii(text).toUpperCase())) scanBon(ascii(text).toUpperCase());
-      else openSearch(text, true);
+      goCode(cell);
       return;
     }
     if (c === 'Escape') { if (!empty) { stop(); cell.value = ''; } return; }   // فاضية: الشباك بيتقفل (agza.js) والفواتير بتفضل

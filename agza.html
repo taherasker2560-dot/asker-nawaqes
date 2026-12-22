@@ -10,8 +10,9 @@
      أجزا (PostgreSQL على الجهاز، عن طريق /rest/v1). شغل السيستم (المدفوع) مستقل ومفتوح من «شغلنا (السيستم)». -->
 <link rel="stylesheet" href="ar/bars.css?v=20261206a">
 <link rel="preload" href="agza/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="agza/app/agza.css?v=20261222a">
-<link rel="stylesheet" href="agza/app/looks.css?v=20261221z">
+<link rel="stylesheet" href="agza/app/agza.css?v=20261222b">
+<link rel="stylesheet" href="agza/app/looks.css?v=20261222b">
+<link rel="stylesheet" href="agza/app/modern.css?v=20261222c">
 </head>
 <body>
 <div id="login" class="ag-login hidden">
@@ -26,11 +27,39 @@
   </form>
 </div>
 
+<!-- أيقونات التصميم «عصري» (modern.css)، خطوط بسيطة بلون الكتابة. «كلاسيك» مابيظهرهاش -->
+<svg class="md-sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="md-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></symbol>
+  <symbol id="md-cart" viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></symbol>
+  <symbol id="md-back" viewBox="0 0 24 24"><path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H11"/></symbol>
+  <symbol id="md-box" viewBox="0 0 24 24"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></symbol>
+  <symbol id="md-pill" viewBox="0 0 24 24"><rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-40 12 12)"/><path d="m9.2 9.6 5.2 4.6"/></symbol>
+  <symbol id="md-truck" viewBox="0 0 24 24"><path d="M3 6.5h11v9.5H3zM14 9.5h4l3 3.5v3h-7"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17.5" cy="17.5" r="1.7"/></symbol>
+  <symbol id="md-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h1.5"/></symbol>
+  <symbol id="md-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="md-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5v12.5h-12.5z"/><path d="M13.5 3.5V8.5h5"/></symbol>
+  <symbol id="md-tool" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 1 5-1l-2.6 2.6 1.9 1.9 2.4-2.4a4 4 0 0 1-5.4 4.6l-7.4 7.4a2 2 0 0 1-2.8-2.8l7.4-7.4a4 4 0 0 1 1.5-2.9z"/></symbol>
+  <symbol id="md-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 1 1 3.4 2.4c-.8.4-1.1.9-1.1 1.7M12 16.6v.1"/></symbol>
+  <symbol id="md-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="md-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+  <symbol id="md-enter" viewBox="0 0 24 24"><path d="M19 5v7a3 3 0 0 1-3 3H6"/><path d="m10 11-4 4 4 4"/></symbol>
+  <symbol id="md-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="md-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+  <symbol id="md-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+  <symbol id="md-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+</svg>
 <div id="app" class="ag-app hidden">
   <header class="ag-top">
     <!-- شعار أجزا: «أ» في مربع بلمسة اللون + «أجزا» و«AGZA»؛ التصميم من «اعدادات فلاى ← خيارات التشغيل» (looks.css) -->
     <div class="ag-title"><span class="ag-emb" aria-hidden="true">أ</span><b>أجزا</b><i class="ag-en" dir="ltr" aria-hidden="true">AGZA</i><span id="pharmacyName" class="ag-pharmacy"></span></div>
+    <!-- «عصري» بس (md-only): القايمة اللي على اليمين. «فاتورة بيع جديدة» و«الرئيسية» فوق القوايم، وتحتها الشاشات المفتوحة والمستخدم -->
+    <button type="button" id="mdNew" class="md-only md-new"><svg class="md-ic" aria-hidden="true"><use href="#md-plus"/></svg><span>فاتورة بيع جديدة</span><kbd dir="ltr">Ctrl+S</kbd></button>
+    <button type="button" id="mdHome" class="md-only md-home"><svg class="md-ic" aria-hidden="true"><use href="#md-home"/></svg><span>الرئيسية</span></button>
     <nav id="menubar" class="ag-menubar" role="menubar" aria-label="القوايم"></nav>
+    <div id="mdOpen" class="md-only md-open hidden"><h6>الشاشات المفتوحة</h6></div>
+    <div class="md-only md-me"><span id="mdAv" class="md-av" aria-hidden="true"></span><span class="md-who"><b id="mdName" dir="auto"></b><small id="mdRole"></small></span>
+      <button type="button" id="mdMode" class="md-round" aria-label="فاتح أو غامق"><svg class="md-ic" aria-hidden="true"><use href="#md-moon"/></svg></button>
+      <button type="button" id="mdGear" class="md-round" aria-label="اعدادات فلاى" title="اعدادات فلاى"><svg class="md-ic" aria-hidden="true"><use href="#md-gear"/></svg></button></div>
   </header>
   <main id="desk" class="ag-desk">
     <!-- زي الشاشة الرئيسية في فارما فلاي: على اليمين الساعة والتاريخ و«مفاتيح البرنامج الهامة»، وتحت على الشمال مربع المستخدم -->
@@ -46,7 +75,10 @@
     </aside>
     <div class="ag-deskmain">
       <section id="welcome" class="ag-welcome">
+        <!-- «عصري» بس: الساعة، والتحية، وخانة البحث الكبيرة، والزراير السريعة، والكروت الأربعة (modern.js) -->
+        <div id="mdTop" class="md-only md-top"></div>
         <h2 id="welcomeHi"></h2>
+        <div id="mdStart" class="md-only md-start"></div>
         <p class="ag-muted">اختار من القوايم اللي فوق: نفس قوايم فارما فلاي ونفس اختصاراتها.</p>
         <div id="welcomeWarn"></div>
 <div id="welcomeChecks"></div>
@@ -69,19 +101,19 @@
 </div>
 <!-- 🎤 وصور الأصناف: قبل الشاشات (مستمعينهم لازم يشتغلوا الأول) -->
 <!-- شكل البرنامج والنسخة الواحدة للجهاز ده: قبل الشاشات (مفاتيحها مابتوصلش لو الشباك ده واقف) -->
-<script src="agza/app/device.js?v=20261220b"></script>
+<script src="agza/app/device.js?v=20261222b"></script>
 <script src="ar/fuzzy.js?v=voicesale-20261221n"></script>
 <script src="ar/voice.js?v=pfx-20261221w"></script>
 <script src="agza/app/screens.js?v=20261221y"></script>
 <script src="agza/app/media.js?v=20261221n"></script>
-<script src="agza/app/items.js?v=20261221y"></script>
+<script src="agza/app/items.js?v=20261222b"></script>
 <script src="agza/app/receipt.js?v=20261219l"></script>
 <script src="agza/app/drawer.js?v=20261212q"></script>
 <script src="agza/app/gs1.js?v=20261209zz"></script>
 <script src="agza/app/labels.js?v=20261221n"></script>
-<script src="agza/app/sales.js?v=20261221y"></script>
+<script src="agza/app/sales.js?v=20261222b"></script>
 <script src="agza/app/sales-follow.js?v=20261221y"></script>
-<script src="agza/app/purchases.js?v=20261221y"></script>
+<script src="agza/app/purchases.js?v=20261222b"></script>
 <script src="agza/app/cards.js?v=20261221y"></script>
 <script src="agza/app/adjust.js?v=20261221y"></script>
 <script src="agza/app/month.js?v=20261221n"></script>
@@ -98,7 +130,7 @@
 <script src="agza/app/tools.js?v=20261221y"></script>
 <script src="agza/app/cash.js?v=20261221y"></script>
 <script src="agza/app/pnl.js?v=20261221n"></script>
-<script src="agza/app/files.js?v=20261221y"></script>
+<script src="agza/app/files.js?v=20261222b"></script>
 <script src="agza/app/wholesale.js?v=20261221y"></script>
 <script src="agza/app/quotes.js?v=20261221y"></script>
 <script src="agza/app/small.js?v=20261211m"></script>
@@ -111,6 +143,7 @@
 <script src="agza/app/hd.js?v=20261221y"></script>
 <script src="agza/app/vat.js?v=20261221y"></script>
 <script src="agza/app/screenrec.js?v=20261221y"></script>
-<script src="agza/app/agza.js?v=20261221z"></script>
+<script src="agza/app/modern.js?v=20261222b"></script>
+<script src="agza/app/agza.js?v=20261222b"></script>
 </body>
 </html>
