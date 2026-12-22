@@ -1740,7 +1740,7 @@
     }
   }
 
-  window.AgzaScreens.items = function (u) {
+  window.AgzaScreens.items = function (u, arg) {   // arg.q = بحث جاهز (خانة «الرئيسية» في «عصري»)
     ui = u;
     var pick = window.AgzaItemsPick; window.AgzaItemsPick = null;
     st = { q: '', rows: [], sel: -1, seq: 0, old: false, cats: null, sups: null, mains: null, vats: null, adv: null, card: null, timer: 0, entered: false, pick: pick && typeof pick.take === 'function' ? pick : null };
@@ -1807,6 +1807,7 @@
     });
     msg(st.pick ? 'دوّر على الصنف (أو [F2] بحث بالمورد والفئة والسعر)، وEnter أو «اختيار» يرجّعه ' + toFrom() : 'اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
     if (st.pick && st.pick.q) { q.value = st.pick.q; search(); }
+    else if (arg && arg.q) { q.value = String(arg.q); search(); }
     // «بيانات الصنف ( I )» من فاتورة الشرا: كارت الصنف على طول
     var pre = window.AgzaItemOpen; window.AgzaItemOpen = null;
     if (pre && pre.id) openCard(pre.id);

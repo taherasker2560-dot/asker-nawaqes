@@ -192,10 +192,13 @@
     if (parts.length > 2) it = it.sub[parts[2]];
     return it;
   }
+  // أيقونات «عصري» (الرسومات نفسها في agza.html)؛ «كلاسيك» بيخبيها (looks.css)
+  var MENU_ICON = ['file', 'pill', 'cart', 'truck', 'wallet', 'tool', 'chart', 'help'];
+  function icon(n) { return '<svg class="md-ic" aria-hidden="true"><use href="#md-' + n + '"/></svg>'; }
   function buildMenus() {
     $('menubar').innerHTML = MENUS.map(function (m, mi) {
       return '<div class="ag-menu' + (anyAllowed(m.items) ? '' : ' ag-hide') + '" data-menu="' + mi + '"><button type="button" class="ag-menu-btn" role="menuitem" aria-haspopup="true" aria-expanded="false">' +
-        esc(m.name) + '</button><div class="ag-drop" role="menu">' +
+        icon(MENU_ICON[mi]) + esc(m.name) + '</button><div class="ag-drop" role="menu">' +
         m.items.map(function (it, ii) { return itemHtml(it, mi, mi + '.' + ii); }).join('') + '</div></div>';
     }).join('');
     keys = {}; blocked = {};
@@ -245,6 +248,14 @@
       el.querySelector('.ag-menu-btn').setAttribute('aria-expanded', 'false');
     });
   }
+  // «عصري»: القايمة بتفتح جنب اسمها، وبتطلع لفوق لو هتعدي آخر الشاشة، والطويلة على عمودين (التقارير)
+  function fitMenu(el) {
+    var d = el.querySelector('.ag-drop'), b = el.querySelector('.ag-menu-btn');
+    d.style.top = ''; d.classList.remove('md-two');
+    if (!fixed()) return;
+    if (d.offsetHeight > window.innerHeight - 16) d.classList.add('md-two');
+    d.style.top = Math.max(8, Math.min(b.getBoundingClientRect().top - 6, window.innerHeight - d.offsetHeight - 8)) + 'px';
+  }
   function showMenu(mi, focusFirst) {
     closeMenus();
     var el = document.querySelector('.ag-menu[data-menu="' + mi + '"]');
@@ -252,6 +263,7 @@
     openMenu = mi;
     el.classList.add('open');
     el.querySelector('.ag-menu-btn').setAttribute('aria-expanded', 'true');
+    fitMenu(el);
     if (focusFirst) { var f = el.querySelector('.ag-drop .ag-item'); if (f) f.focus(); }
   }
   $('menubar').addEventListener('click', function (e) {
@@ -327,7 +339,11 @@
     if (o) all[k] = o; else delete all[k];
     try { localStorage.setItem(POS_KEY, JSON.stringify(all)); } catch (e) { /* مفيش تخزين: بيتحرك من غير ما يتفتكر */ }
   }
-  function movable() { return window.matchMedia('(min-width: 900px)').matches; }
+  // «عصري» (طلبه 2026-12-22): على الكمبيوتر الشاشات ثابتة ومالية المكان، واحدة بس ظاهرة، والتنقل من القايمة اللي على اليمين (fixed)؛
+  // «كلاسيك»: شبابيك بتتسحب فوق بعض زي ما هي (movable). الموبايل: شاشة واحدة في الاتنين
+  function desk() { return window.matchMedia('(min-width: 900px)').matches; }
+  function fixed() { return desk() && document.documentElement.classList.contains('ag-d-modern'); }
+  function movable() { return desk() && !fixed(); }
   function posKey(w) { return w.getAttribute('data-pos') || w.getAttribute('data-kind') || ''; }
   function lim(v, a, b) { return Math.max(a, Math.min(Math.max(a, b), v)); }
   // المساحة اللي الشبابيك بتتحرك فيها: تحت الهيدر لو هو شريط فوق، وجنبه لو هو شريط جانبي (تصميم «شريط جانبي»).
@@ -411,8 +427,9 @@
   }
   // الفواتير طولها على قد الشاشة (agza.css): مكان أول الشبابيك تحت الراس، بيتقاس لما شباك يتفتح ولما الشاشة تتغير
   function winTop() { var w = $('windows'); if (w) document.documentElement.style.setProperty('--win-top', Math.round(w.getBoundingClientRect().top + window.scrollY) + 'px'); }
-  function relayout() { winTop(); layers(); drawTabs(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); }
+  function relayout() { if (!fixed()) atHome = false; closeMenus(); winTop(); layers(); drawTabs(); Array.prototype.forEach.call($('windows').querySelectorAll('.ag-movable'), place); }
   window.addEventListener('resize', relayout);
+  $('mdHome').addEventListener('click', goHome);
   window.addEventListener('agza-look', relayout);   // تصميم تاني = الهيدر اتغير طوله: الشبابيك بتتحسب تاني
   // «تأكيد» بـ«نعم» و«لا» (طلبه 2026-12-14: «يجي متحفز اوتوماتيك على نعم … والحاجات اللي زي كده أنا بحبها كلها كده»):
   // أي رسالة من دول في أي شاشة بتفتح والمؤشر على «نعم»، فـEnter = نعم. Esc = لا والسهمين بيبدّلوا زي ما هم.
@@ -530,7 +547,15 @@
   var KEEP = ['sales', 'returns', 'purchases', 'preturns', 'items'];
   var FULL = '[data-kind="sales"], [data-kind="returns"], [data-kind="purchases"], [data-kind="preturns"]';   // طول المكان كله
   var slots = [], slotNo = 0;   // من ورا لقدام: { key, no, u, el, focus (آخر خانة كان عليها) }
-  function front() { return slots[slots.length - 1] || null; }
+  var atHome = false;   // «عصري»: «الرئيسية» قدامه والشاشات المفتوحة مستنية بحالتها (مفيش شباك قدام، فمفيش شاشة بتاخد الكيبورد)
+  function front() { return atHome && fixed() ? null : slots[slots.length - 1] || null; }
+  function goHome() {
+    if (!fixed()) return;
+    closeMenus();
+    atHome = true;
+    layers(); drawTabs();
+    window.dispatchEvent(new Event('agza-home'));
+  }
   function winOf(s) { return s ? s.el.querySelector('.ag-win') : null; }
   function keyOf(it) { return (it[3] || 'soon:' + it[0]) + (it[4] ? '|' + it[4] : ''); }
   function slotBy(key) { return slots.filter(function (s) { return s.key === key; })[0] || null; }
@@ -543,14 +568,15 @@
     if (x1) x1.tabIndex = on ? 0 : -1;   // × اللي ورا بالماوس بس: Tab مايوصلوش
   }
   function layers() {
+    var top = front();
     slots.forEach(function (s, i) {
-      s.el.classList.toggle('on', i === slots.length - 1);
+      s.el.classList.toggle('on', s === top);
       s.el.style.zIndex = i + 1;
       hold(s);
     });
     var a = document.activeElement;
     if (a && a.closest && a.closest('.ag-slot:not(.on)')) a.blur();
-    $('welcome').classList.toggle('hidden', slots.length > 0 && !movable());   // الكمبيوتر: الشاشة الرئيسية بتفضل باينة من تحت الشبابيك
+    $('welcome').classList.toggle('hidden', !!top && !movable());   // الكمبيوتر: الشاشة الرئيسية بتفضل باينة من تحت الشبابيك
   }
   // المؤشر يرجع للخانة اللي كان عليها في الشباك ده، وإلا أول خانة فيه (أو في الشباك الصغير المفتوح جواه)
   function giveFocus(s) {
@@ -560,6 +586,7 @@
     if (t) try { t.focus({ preventScroll: true }); } catch (e) { /* مش مهم */ }
   }
   function activate(s, quiet) {   // quiet = قدام لحد ما حارسه يرد بس (askLeave): الشاشة ماتقراش الدفتر تاني وهي بتتقفل
+    atHome = false;
     if (front() !== s) { slots.splice(slots.indexOf(s), 1); slots.push(s); }
     layers();
     giveFocus(s);
@@ -573,6 +600,7 @@
       s.el.addEventListener('focusin', function (e) { s.focus = e.target; });
       $('windows').appendChild(s.el);
       slots.push(s);
+      atHome = false;
     }   // نفس الشباك بمحتوى تاني (نتيجة تقرير): بيفضل في مكانه، ولو المستخدم سابه وراح لغيره مايطلعش قدامه
     s.el.className = 'ag-slot';
     s.el.innerHTML = '<section class="ag-win" role="dialog" aria-label="' + esc(title) + '" data-kind="' + kind + '">' +
@@ -614,7 +642,8 @@
     s.el.remove();
     if (s.key === 'settings' && window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // الإعدادات اتقفلت من غير حفظ: الشكل المحفوظ
     if (quiet) return;
-    if (i === slots.length && i) activate(front()); else { layers(); drawTabs(); }   // اللي كان وراها بيبقى قدام
+    if (!slots.length && fixed()) goHome();
+    else if (i === slots.length && i && front()) activate(front()); else { layers(); drawTabs(); }   // اللي كان وراها بيبقى قدام
   }
   function closeAll() { slots.slice().forEach(function (s) { closeSlot(s, true); }); layers(); drawTabs(); }
   // حارس الخروج (ui.onLeave): true = الشاشة بتسأل المستخدم وهتنده go لو وافق، فمانكمّلش دلوقتي. السؤال جوه شباكها، فلازم يبقى قدام
@@ -623,7 +652,7 @@
     if (typeof fn !== 'function') return false;
     if (was !== s) activate(s, true);
     try { r = fn(go); } catch (e) { r = false; }
-    if (was !== s) { if (r === true) { if (s.u.onFront) s.u.onFront(); } else activate(was, true); }
+    if (was !== s) { if (r === true) { if (s.u.onFront) s.u.onFront(); } else if (was) activate(was, true); else goHome(); }
     return r === true;
   }
   // × العنوان و Esc
@@ -637,7 +666,7 @@
     if (s === f && s && !fresh) { closeMenus(); activate(s); return; }
     if (out) gone = slots.slice().reverse();                        // الخروج بيقفل كله
     else if (s && fresh) gone.push(s);
-    if (!out && !movable() && f && f !== s && kind !== 'calc' && KEEP.indexOf(f.key) < 0) gone.push(f);   // الموبايل: اللي قدام بتتقفل
+    if (!out && !desk() && f && f !== s && kind !== 'calc' && KEEP.indexOf(f.key) < 0) gone.push(f);   // الموبايل: اللي قدام بتتقفل
     for (var i = 0; i < gone.length; i++) {
       if (asked.indexOf(gone[i]) < 0 && askLeave(gone[i], run.bind(null, it, fresh, asked.concat(gone[i]), arg))) return;
     }
@@ -681,19 +710,23 @@
   }, true);
   // Ctrl+F6 زي شبابيك فارما فلاي: اللي ورا خالص ييجي قدام، فبيلف عليهم كلهم. قبل الشاشات (الأصناف عندها F6 = جرد الصنف)
   window.addEventListener('keydown', function (e) {
-    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'F6' || !session || slots.length < 2 || document.querySelector('body > .sa-shade')) return;
-    e.preventDefault(); e.stopImmediatePropagation(); closeMenus(); activate(slots[0]);
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key !== 'F6' || !session || slots.length < (front() ? 2 : 1) || document.querySelector('body > .sa-shade')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); closeMenus(); activate(front() ? slots[0] : slots[slots.length - 1]);
   }, true);
   // أسماء الشاشات المفتوحة: على الكمبيوتر في الهيدر (كلهم، واللي قدام متعلّمة)، وعلى الموبايل تحت (اللي ورا بس)
   function tabName(t) { return t.replace(/^(تقرير|تسجيل) (?=.)/, ''); }   // المكان ضيق: «تقرير أرباح…» و«تسجيل مبيعات» من غير أول كلمة
   function drawTabs() {
-    var el = $('agTabs'), desk = movable(), list = desk ? (slots.length > 1 ? slots.slice() : []) : slots.slice(0, -1), box = document.querySelector(desk ? '.ag-top' : '.ag-deskmain');
-    if (el.parentNode !== box) box.insertBefore(el, desk ? null : $('userBox'));
+    // «عصري»: «الشاشات المفتوحة» في القايمة اللي على اليمين، حتى لو شاشة واحدة، وكل واحدة بـ× بتاعتها
+    var el = $('agTabs'), fix = fixed(), wide = desk(), list = fix ? slots.slice() : wide ? (slots.length > 1 ? slots.slice() : []) : slots.slice(0, -1),
+      box = fix ? $('mdOpen') : document.querySelector(wide ? '.ag-top' : '.ag-deskmain');
+    if (el.parentNode !== box) box.insertBefore(el, wide ? null : $('userBox'));
+    $('mdOpen').classList.toggle('hidden', !fix || !list.length);
+    $('mdHome').classList.toggle('on', fix && !front());
     list.sort(function (a, b) { return a.no - b.no; });
     el.innerHTML = list.map(function (s) {
       var on = s === front();
       return '<button type="button" class="ag-tab' + (on ? ' on' : '') + '" data-win="' + s.no + '"' + (on ? ' aria-current="true"' : ' title="' + esc(winOf(s).getAttribute('aria-label')) + ' (Ctrl+F6)"') + '><i aria-hidden="true">▭</i>' +
-        esc(tabName(winOf(s).getAttribute('aria-label'))) + '</button>';
+        '<span>' + esc(tabName(winOf(s).getAttribute('aria-label'))) + '</span>' + (fix ? '<b class="md-x" data-shut="' + s.no + '" title="قفل" aria-hidden="true">×</b>' : '') + '</button>';
     }).join('');
     el.classList.toggle('hidden', !list.length);
   }
@@ -701,7 +734,8 @@
     var b = e.target.closest('[data-win]'), s = b && slots.filter(function (x) { return x.no === Number(b.getAttribute('data-win')); })[0], f = front();
     if (!s || document.querySelector('body > .sa-shade')) return;
     closeMenus();
-    if (movable() || s === f || KEEP.indexOf(f.key) >= 0) { activate(s); return; }
+    if (e.target.closest('[data-shut]')) { closeGuarded(s); return; }
+    if (desk() || s === f || KEEP.indexOf(f.key) >= 0) { activate(s); return; }
     // الموبايل: اللي قدام مش من اللي بيفضلوا، فهتتقفل وحارسها يسأل
     var go = function () { closeSlot(f, true); activate(s); };
     if (!askLeave(f, go)) go();
@@ -1230,6 +1264,7 @@
     $('welcomeHi').textContent = 'أهلًا ' + (session.name || '');
     if (!session.at) { session.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ } }   // دخول من قبل الساعة دي
     buildMenus();
+    if (fixed()) goHome();
     if (window.AgzaRec) window.AgzaRec.start(function () { return session && session.token; });
     tasksAtStart();
     // القوايم والدور زي ما هما في الدفتر دلوقتي (يمكن المشرف غيّرهم من «برنامج المستخدمين» من آخر دخول)
@@ -1240,7 +1275,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
       $('stUser').textContent = session.name || session.username || '';
       // اتغيروا بس: من غير كده القايمة المفتوحة دلوقتي تفضل مفتوحة
-      if (JSON.stringify([session.menus, session.role]) !== before) { closeMenus(); buildMenus(); }
+      if (JSON.stringify([session.menus, session.role]) !== before) { closeMenus(); buildMenus(); if (atHome && fixed()) window.dispatchEvent(new Event('agza-home')); }
     }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
     loadGapWarn();
@@ -1259,7 +1294,9 @@
   try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
   if (session && session.token) start(); else showLogin('');
 
-  window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; }, checkUpdate: checkUpdate };
+  window.AgzaApp = { MENUS: MENUS, keys: function () { return keys; }, checkUpdate: checkUpdate, home: goHome, fixed: fixed, session: function () { return session; }, can: function (kind) { var it = byKind(kind); return !!it && allowed(it); },
+    open: function (kind, arg) { var it = byKind(kind); if (!it || !allowed(it)) return false; closeMenus(); run(it, !!arg, null, arg); return true; } };
+  if (window.AgzaModern) window.AgzaModern(call);
   // «عدم اظهار هذه الرسالة مرة اخرى» (فارما فلاي MessageBox ChkConfirm): الإجابة بتتحفظ على الجهاز ده للمستخدم ده،
   // والرسالة بعد كده بتمشي عليها من غير ما تظهر. «اعدادات فلاى ← خيارات التشغيل ← الجهاز ده» بترجّعها
   window.AgzaNoAsk = {

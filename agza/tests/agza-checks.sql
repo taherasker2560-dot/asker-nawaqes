@@ -6479,3 +6479,26 @@ reset role;
 select tst.eq((select count(*) from ph.item_parts_changes where item_id = 12112 and done_at is not null), 2::bigint, 'التغييرين متسجلين، والقفل اتقفل بعدهم');
 select tst.fails(format('update ph.sale_lines set qty_units = 1 where sale_id = %s', current_setting('tst.sp')), 'مابيتعدلش', 'والدفتر مقفول زي ما كان');
 rollback;
+
+-- «الرئيسية» في التصميم «عصري» (202612221300): أعداد بس، وكل كارت بصلاحياته
+begin;
+insert into ph.items (id, name_en, pack_parts, public_price, track_stock) values (12221, 'DEMO HOME TAB', 1, 10, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.hc', ph.home_counts()::text, false);
+select ph.post_sale('{"client_uuid": "12221300-0000-0000-0000-000000000001", "lines": [{"item_id": 12221, "packs": 1}], "payments": [{"method": "cash", "amount": 10}]}');
+select tst.eq((ph.home_counts() ->> 'sales')::integer, (current_setting('tst.hc')::jsonb ->> 'sales')::integer + 1, 'فاتورة جديدة = فواتير النهارده زادت واحدة');
+select tst.eq((ph.home_counts() ->> 'last_at')::timestamptz, (select max(at) from ph.sales where client_uuid = '12221300-0000-0000-0000-000000000001'), 'وآخر فاتورة هي دي');
+select tst.eq((ph.home_counts() ->> 'expiring')::bigint, (select count(distinct item_id) from ph.v_expiring where level in ('expired', 'red')), 'صلاحيتها قربت: عدد الأصناف');
+select tst.eq((ph.home_counts() ->> 'deliveries')::integer, jsonb_array_length(ph.delivery_list()), 'طلبات التوصيل = «مبيعات توصيل لم تسلم»');
+select tst.eq(ph.home_shortages(), jsonb_array_length(ph.shortages('{"list": "all"}') -> 'rows'), 'أصناف ناقصة = سطور تقرير النواقص');
+select tst.eq((select string_agg(k, ' ' order by k) from jsonb_object_keys(ph.home_counts()) k), 'day deliveries expiring last_at sales', 'أعداد بس: مفيش أي مبلغ');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.home_counts() ->> 'expiring', null::text, 'الكاشير: من غير كارت الصلاحية');
+select tst.eq(ph.home_shortages(), null::integer, 'ولا كارت النواقص');
+reset role;
+update ph.staff set menus = array['items'] where user_id = '00000000-0000-0000-0000-0000000000c1';
+set role authenticated;
+select tst.eq(concat_ws(' ', ph.home_counts() ->> 'sales', ph.home_counts() ->> 'last_at', ph.home_counts() ->> 'deliveries'), '', 'واللي قوايمه من غير البيع: ولا كارت');
+reset role;
+rollback;

@@ -749,8 +749,10 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (!V) return '';
       const c = V.conf();
       const opts = (list, cur) => list.map((s) => '<option value="' + s[0] + '"' + (s[0] === cur ? ' selected' : '') + '>' + esc(s[1]) + '</option>').join('');
-      // اللون بيتجرب على طول (device.js)، وبيتحفظ مع «حفظ و خروج»؛ الخروج من غير حفظ بيرجّع اللي كان. تصميم واحد «ملكي» (2026-12-16)
+      // الشكل واللون بيتجربوا على طول (device.js)، وبيتحفظوا مع «حفظ و خروج»؛ الخروج من غير حفظ بيرجّع اللي كان. تصميمين: كلاسيك وعصري (2026-12-22)
       return '<p class="tl-sub">شكل البرنامج (الجهاز ده)</p><div class="fl-row">' +
+        '<label class="sa-f"><span>تصميم البرنامج</span><select data-dev="design"' + off() + '>' + opts(V.DESIGNS, c.design) + '</select></label>' +
+        '<label class="sa-f fl-mode"' + (c.design === 'modern' ? '' : ' hidden') + '><span>الإضاءة</span><select data-dev="mode"' + off() + '>' + opts(V.MODES, c.mode) + '</select></label></div><div class="fl-row">' +
         '<label class="sa-f"><span>الوان النوافذ</span><select data-dev="color"' + off() + '>' + opts(V.COLORS, c.color) + '</select></label>' +
         '<label class="sa-f fl-own"' + (c.color === 'own' ? '' : ' hidden') + '><span>اللون</span><input type="color" data-dev="own" value="' + esc(c.own) + '"' + off() + '></label>' +
         '<label class="sa-f"><span>لمسة اللون</span><select data-dev="touch"' + off() + '>' + opts(V.TOUCHES, c.touch) + '</select></label></div>' +
@@ -763,7 +765,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
         '<label class="fl-check"><input type="checkbox" data-dev="mute"' + (c.mute ? ' checked' : '') + off() + '> بيع صامت (من غير أصوات البيع)</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="multi"' + (c.multi ? ' checked' : '') + off() + '> بالامكان فتح اكثر من نسخة من البرنامج</label>' +
         '<label class="fl-check"><input type="checkbox" data-dev="tips"' + (c.tips ? ' checked' : '') + off() + '> اظهار نصايح أجزا في الشاشة الرئيسية (مكان «اظهار اعلانات فلاى»)</label>' +
-        '<p class="ag-muted">اللون بيتغير قدامك أول ما تختار، وبيتحفظ مع «حفظ و خروج». «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
+        '<p class="ag-muted">التصميم واللون بيتغيروا قدامك أول ما تختار، وبيتحفظوا مع «حفظ و خروج». «عصري»: القوايم على اليمين والشاشات ثابتة، فاتح أو غامق؛ «كلاسيك»: الشبابيك بتتسحب. «لون من اختيارك» بيفضل زي ما اخترته بالظبط، ولو فاتح زاهي الكتابة عليه بتبقى غامقة. ' +
           '«تباين عالي»: نفس اللون بكتابة أغمق وخطوط أوضح، للشاشة اللي عليها نور جامد. الشفافية لشباك أجزا كله، وبيعملها برنامج أجزا الصغير على الجهاز. ' +
           'لو «اكثر من نسخة» مش متعلّمة: الشباك التاني بيقول إن أجزا مفتوح وتختار تشتغل فين، فعمر ما يبقى فيه شباكين شغالين. النصايح مفاتيح وحاجات موجودة في أجزا، ودوسة عليها بتجيب اللي بعدها. الإعداد للجهاز ده بس.</p>';
     };
@@ -921,7 +923,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       const dOn = $q('[data-dev="drawer"]'), dd = dOn ? Object.assign(dconf(), { on: dOn.checked }) : null;
       const lk = $q('[data-dev="skin"]') && window.AgzaDevice ? { skin: $q('[data-dev="skin"]').value, opacity: Number($q('[data-dev="opacity"]').value) || 0,
         multi: $q('[data-dev="multi"]').checked, tips: $q('[data-dev="tips"]').checked,
-        color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value,
+        design: $q('[data-dev="design"]').value, mode: $q('[data-dev="mode"]').value, color: $q('[data-dev="color"]').value, own: $q('[data-dev="own"]').value, touch: $q('[data-dev="touch"]').value,
         font: Number($q('[data-dev="font"]').value) || 0, bold: $q('[data-dev="bold"]').checked, zebra: $q('[data-dev="zebra"]').checked, mute: $q('[data-dev="mute"]').checked } : null;
       p.receipt_lines = Array.prototype.map.call($q('.fl-panes').querySelectorAll('[data-line]'), (x) => x.value.trim());
       p.max_discount = ascii(p.max_discount || '').replace(/[%٪\s]/g, '');
@@ -995,11 +997,13 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     // اللون بيتجرب قدامه أول ما يختار (من غير حفظ)؛ قفل الشاشة من غير «حفظ و خروج» بيرجّع المحفوظ (agza.js closeWindow)
     const look = (e) => {
       const d = e.target.getAttribute('data-dev');
-      if (!window.AgzaDevice || ['color', 'own', 'touch', 'skin', 'font', 'bold', 'zebra'].indexOf(d) < 0) return false;
+      if (!window.AgzaDevice || ['design', 'mode', 'color', 'own', 'touch', 'skin', 'font', 'bold', 'zebra'].indexOf(d) < 0) return false;
       const v = (k) => $q('[data-dev="' + k + '"]').value;
       const own = $q('.fl-own');
       if (own) own.hidden = v('color') !== 'own';
-      window.AgzaDevice.applyLook({ color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin'), font: Number(v('font')) || 0, bold: $q('[data-dev="bold"]').checked, zebra: $q('[data-dev="zebra"]').checked });
+      const md = $q('.fl-mode');
+      if (md) md.hidden = v('design') !== 'modern';
+      window.AgzaDevice.applyLook({ design: v('design'), mode: v('mode'), color: v('color'), own: v('own'), touch: v('touch'), skin: v('skin'), font: Number(v('font')) || 0, bold: $q('[data-dev="bold"]').checked, zebra: $q('[data-dev="zebra"]').checked });
       return true;
     };
     $q('.fl').addEventListener('input', (e) => { if (e.target.getAttribute('data-dev') === 'own') look(e); });

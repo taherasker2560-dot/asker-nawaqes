@@ -16,7 +16,10 @@
   const SKINS = [['blue', 'عادي'], ['contrast', 'تباين عالي']];
   // تصميم واحد «ملكي» (طلبه 2026-12-16: «هنشيل كل الحاجات اللي هي الاشكال بتاعت البرنامج، هنخلي الملكي بس ونحسنه»): الأربعة التانيين
   // (كلاسيك فخم، شريط جانبي، كاشير عصري، شريط أوامر) اتشالوا، وأي جهاز كان محفوظ عليه واحد منهم بيفتح على «ملكي»
-  const DESIGNS = [['royal', 'ملكي']];
+  // وطلبه 2026-12-22: «هنخليهم واحد عصرى نطبق عليه الفاتح و الغامق و الالوان بالاضافه لتصميمنا الكلاسيك زى ماهو»: تصميمين. «كلاسيك» = «ملكي»
+  // زي ما هو (looks.css، ag-d-royal)، و«عصري» (modern.css، ag-d-modern): قايمة على اليمين وشاشات ثابتة، فاتح أو غامق (ag-dark)
+  const DESIGNS = [['royal', 'كلاسيك'], ['modern', 'عصري']];
+  const MODES = [['light', 'فاتح'], ['dark', 'غامق']];
   // اللون التالت والرابع (لو موجودين) = الغامق والأغمق بتاعه: البرتقالي لو اتغمّق بالأسود أو بالأحمر بيطلع بني (طلبه: «ده مش برتقالى …
   const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
     ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
@@ -78,18 +81,31 @@
       // «لون سطر وسطر» (فارما فلاي AlterRowsColorForTableData) و«بيع صامت» (SilentPos) للجهاز ده
       zebra: c.zebra === true,
       mute: c.mute === true,
-      design: 'royal',
+      design: c.design === 'modern' ? 'modern' : 'royal',
+      mode: c.mode === 'dark' ? 'dark' : 'light',
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
       touch: TOUCHES.some((t) => t[0] === c.touch) ? c.touch : 'gold'
     };
   }
+  // الوضع الغامق: لون البرنامج بيفتّح لحد ما يبان على الأرضية الغامقة (min = أقل تباين)، ونفس الدرجة
+  const DARK_BG = '#212121';
+  function onDark(hex, min) {
+    let h = hex;
+    for (let i = 0; i < 60 && (lum(h) + 0.05) / (lum(DARK_BG) + 0.05) < min; i++) {
+      h = '#' + [1, 3, 5].map((j) => { const v = parseInt(h.slice(j, j + 2), 16); return Math.min(255, Math.round(v + (255 - v) * 0.06 + 0.5)).toString(16).padStart(2, '0'); }).join('');
+    }
+    return h;
+  }
   // الشكل على الصفحة: التصميم (class على <html>) واللون ولمسته (--accent و--gold) ولون شريط الموبايل. preview = تجربة من غير حفظ
   let previewing = false;
   function applyLook(c) {
-    const k = Object.assign(conf(), c || {}), r = document.documentElement, main = mainOf(k);
+    const k = Object.assign(conf(), c || {}), r = document.documentElement, modern = k.design === 'modern', dark = modern && k.mode === 'dark';
+    const main = dark ? onDark(mainOf(k), 3) : mainOf(k);
     previewing = !!c;
-    r.classList.add('ag-d-royal');
+    r.classList.toggle('ag-d-royal', !modern);
+    r.classList.toggle('ag-d-modern', modern);
+    r.classList.toggle('ag-dark', dark);
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.classList.toggle('ag-font-1', Number(k.font) === 1);
     r.classList.toggle('ag-font-2', Number(k.font) === 2);
@@ -97,8 +113,8 @@
     r.classList.toggle('ag-zebra', k.zebra === true);
     r.style.setProperty('--accent', main);
     r.style.setProperty('--gold', touchOf(k, main));
-    const own = k.color === 'own', bright = own && isBright(main);
-    const ce = !own && COLORS.find((x) => x[0] === k.color), dp = ce && ce[3];
+    const own = k.color === 'own', bright = (own || dark) && isBright(main);
+    const ce = !own && !dark && COLORS.find((x) => x[0] === k.color), dp = ce && ce[3];
     if (dp) { r.style.setProperty('--deep', dp); r.style.setProperty('--deeper', ce[4] || 'color-mix(in srgb, ' + dp + ' 78%, #0b0f14)'); }
     else if (own && HEX.test(main)) {
       // الغامق من نفس اللون: الزاهي بيغمق سنة صغيرة (الكتابة عليه غامقة)، والعادي أكتر (الكتابة عليه بيضا)
@@ -107,14 +123,15 @@
       r.style.setProperty('--deeper', hslText(h, s, l * (bright ? 0.74 : 0.5)));
     } else { r.style.removeProperty('--deep'); r.style.removeProperty('--deeper'); }
     // الكتابة باللون على الأبيض لازم تتقري: لون فاتح بيتكتب بنسخة أغمق منه
-    if (own && HEX.test(main) && 1.05 / (lum(main) + 0.05) < 4.5) r.style.setProperty('--accent-ink', readable(main));
+    if (dark) r.style.setProperty('--accent-ink', onDark(main, 6));   // على الغامق: نسخة أفتح
+    else if (own && HEX.test(main) && 1.05 / (lum(main) + 0.05) < 4.5) r.style.setProperty('--accent-ink', readable(main));
     else r.style.removeProperty('--accent-ink');
     r.classList.toggle('ag-c-bright', bright);
     // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light). الزاهي جدًا ليه ag-c-bright بداله
     r.classList.toggle('ag-c-light', !bright && HEX.test(main) && lum(main) > 0.2);
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', main);
-    window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, main } }));
+    if (m) m.setAttribute('content', dark ? '#171717' : modern ? '#f9f9f9' : main);
+    window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, mode: k.mode, main } }));
     return k;
   }
   function applySkin() { applyLook(); }
@@ -133,7 +150,7 @@
     const k = Object.assign(conf(), c || {});
     try {
       localStorage.setItem(KEY, JSON.stringify(Object.assign({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: 'royal', color: k.color, own: k.own, touch: k.touch }, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {}, k.zebra === true ? { zebra: true } : {}, k.mute === true ? { mute: true } : {})));
+        design: k.design === 'modern' ? 'modern' : 'royal', color: k.color, own: k.own, touch: k.touch }, k.mode === 'dark' ? { mode: 'dark' } : {}, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {}, k.zebra === true ? { zebra: true } : {}, k.mute === true ? { mute: true } : {})));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();
@@ -264,6 +281,6 @@
       return true;
     } catch (e) { return false; }
   }
-  window.AgzaDevice = { beep, KEY, SKINS, OPACITY, TIPS, DESIGNS, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
+  window.AgzaDevice = { beep, KEY, SKINS, OPACITY, TIPS, DESIGNS, MODES, COLORS, TOUCHES, conf, save, applyOpacity, drawTip, applyLook, restore, readable };
 })();
   // الطبقه اللى تحته ماثرة»)، فغامقه برتقاني أغمق سنة من نفس اللون

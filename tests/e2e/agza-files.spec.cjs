@@ -447,10 +447,17 @@ function fakeBooks(){
     await shot('agza-settings-run-1366.png');
     // «الوان النوافذ» و«شفافية النوافذ» و«بالامكان فتح اكثر من نسخة من البرنامج» و«اظهار اعلانات فلاى» (نصايح أجزا): للجهاز ده
     assert.deepEqual([await page.inputValue('[data-dev="skin"]'),await page.inputValue('[data-dev="opacity"]'),await page.isChecked('[data-dev="multi"]'),await page.isChecked('[data-dev="tips"]')],['blue','0',true,true],'زي ما هو من الأول');
-    // «الوان النوافذ» و«لمسة اللون»: لبني ودهبي من الأول، وبيتجربوا قدامه أول ما يختار (من غير حفظ). تصميم واحد «ملكي» (2026-12-16): مفيش اختيار تصميم
-    const html=()=>page.evaluate(()=>[['royal','classic','side','pos','ribbon'].filter(d=>document.documentElement.classList.contains('ag-d-'+d)).join(),
+    // «الوان النوافذ» و«لمسة اللون»: لبني ودهبي من الأول، وبيتجربوا قدامه أول ما يختار (من غير حفظ)
+    const html=()=>page.evaluate(()=>[['royal','modern','classic','side','pos','ribbon'].filter(d=>document.documentElement.classList.contains('ag-d-'+d)).join(),
       document.documentElement.style.getPropertyValue('--accent'),document.documentElement.style.getPropertyValue('--gold')]);
-    assert.equal(await page.$('[data-dev="design"]'),null,'مفيش «تصميم البرنامج»');
+    // «تصميم البرنامج» (2026-12-22): كلاسيك من الأول، و«عصري» معاه «الإضاءة» فاتح أو غامق، وبيتجرب قدامه والشاشة مفتوحة
+    assert.deepEqual([await page.$$eval('[data-dev="design"] option',o=>o.map(x=>x.textContent)),await page.inputValue('[data-dev="design"]'),await page.isHidden('.fl-mode')],[['كلاسيك','عصري'],'royal',true]);
+    await page.selectOption('[data-dev="design"]','modern');
+    assert.deepEqual([(await html())[0],await page.isVisible('.fl-mode'),await page.inputValue('[data-dev="mode"]')],['modern',true,'light']);
+    await page.selectOption('[data-dev="mode"]','dark');assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-dark')),true);
+    await shot('agza-settings-modern-dark-1366.png');
+    await page.selectOption('[data-dev="design"]','royal');
+    assert.deepEqual([(await html())[0],await page.isHidden('.fl-mode'),await page.evaluate(()=>document.documentElement.classList.contains('ag-dark'))],['royal',true,false],'الغامق للعصري بس');
     assert.deepEqual([await page.inputValue('[data-dev="color"]'),await page.inputValue('[data-dev="touch"]'),await page.isHidden('.fl-own')],['calmsky','gold',true]);
     assert.deepEqual(await html(),['royal','#217bab','#c5a253']);
     // البرتقالي الهادي والفاقع (طلبه: «تزود البرتقالى الهادى و الفاقع كمان»، وبعدها «ده مش برتقالى … الطبقه اللى تحته ماثرة»): غامقهم برتقاني من نفس اللون
@@ -508,7 +515,7 @@ function fakeBooks(){
     assert.equal(await page.textContent('#pharmacyName'),'صيدلية تجربة 2','اسم الصيدلية فوق اتغير');
     assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.drawer'))),{on:true,port:'com6',printer:'POS-80'},'الدرج اتحفظ للجهاز ده');
     assert.deepEqual(JSON.parse(await page.evaluate(()=>localStorage.getItem('agza.device.look'))),
-      {v:2,skin:'contrast',opacity:20,multi:false,tips:false,design:'royal',color:'crimson',own:'#00ff00',touch:'silver'},'شكل البرنامج اتحفظ للجهاز ده');
+      {v:2,skin:'contrast',opacity:20,multi:false,tips:false,design:'royal',mode:'dark',color:'crimson',own:'#00ff00',touch:'silver'},'شكل البرنامج اتحفظ للجهاز ده');
     assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('ag-contrast')),true,'التباين العالي اتطبق');
     assert.deepEqual(await html(),['royal','#7d1028','#aeb6bf'],'اللون فضل بعد الحفظ');
     assert.equal(await page.getAttribute('meta[name="theme-color"]','content'),'#7d1028');
