@@ -172,6 +172,24 @@ function books(route,o){
     const old=await open(1366,768,{},{old:true});await old.page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='mdQ');await old.page.waitForTimeout(300);
     assert.equal(await old.page.$('.md-stat'),null);await old.c.close();
 
+    // ---------------- الفاتح بيتغيّر كله مع «الوان النوافذ» زي «كلاسيك»، و«لمسة اللون» (دهبي، فضي، نفس اللون) شرط رفيعة. الغامق مالوش دعوة (2026-12-22)
+    const l=await open(1366,768);await l.page.evaluate(()=>window.AgzaApp.open('sales'));await l.page.waitForSelector('.ag-slot.on .sa-md');await add(l.page,'301');await add(l.page,'302');
+    const paint=look=>l.page.evaluate(k=>{window.AgzaDevice.applyLook({design:'modern',mode:'light',...k});const c=(s,p,q)=>getComputedStyle(document.querySelector(s),q)[p],S='.ag-slot.on .sa-md ';
+      return {side:c('.ag-top','backgroundColor'),page:c('body','backgroundColor'),head:c(S+'thead th','backgroundColor'),title:c(S+'.sa-h','color'),name:c(S+'.sa-rows td.sa-name > span','color'),main:c(S+'.md-end','backgroundColor'),
+        grid:c(S+'.sa-grid','backgroundColor'),total:c(S+'.sa-total strong','color'),mark:c(S+'tr.on td:first-child','boxShadow'),bar:c(S+'.sa-h','backgroundColor','::after'),drawn:c(S+'.sa-h','content','::after')!=='none',
+        barH:c(S+'.sa-h','height','::after'),meta:document.querySelector('meta[name="theme-color"]').content}},look);
+    const seenC=[];for(const color of ['calmsky','emerald','crimson','purple','orange'])seenC.push(await paint({color,touch:'gold'}));
+    for(const k of ['side','page','head','title','name','main','meta'])assert.equal(new Set(seenC.map(x=>x[k])).size,5,'«'+k+'» بيتغيّر مع كل لون');
+    assert.deepEqual([...new Set(seenC.map(x=>x.grid+' '+x.total))],['rgb(255, 255, 255) rgb(196, 22, 28)'],'مساحة الأصناف بيضا والإجمالي أحمر في كل الألوان');
+    const tch=[];for(const touch of ['gold','silver','same'])tch.push(await paint({color:'calmsky',touch}));
+    assert.deepEqual(tch.slice(0,2).map(x=>x.bar),['rgb(197, 162, 83)','rgb(174, 182, 191)'],'دهبي وفضي');assert.equal(new Set(tch.map(x=>x.bar)).size,3,'و«نفس اللون» درجة تالتة');
+    assert.ok(tch.every(x=>x.drawn&&x.barH==='2px'&&(x.mark.includes(x.bar)||x.bar.startsWith('color('))),'شرطة رفيعة تحت العنوان، وأول السطر المتعلّم بنفس اللمسة: '+JSON.stringify(tch.map(x=>[x.bar,x.barH,x.mark])));
+    for(const k of ['side','page','head','main','grid'])assert.equal(new Set(tch.map(x=>x[k])).size,1,'اللمسة مابتغيّرش الأرضيات: '+k);
+    await shot(l.page,'agza-modern-touch-1366.png');
+    const dk=[await paint({mode:'dark',color:'calmsky',touch:'gold'}),await paint({mode:'dark',color:'crimson',touch:'silver'})];
+    assert.ok(dk.every(x=>x.side==='rgb(23, 23, 23)'&&x.page==='rgb(33, 33, 33)'&&!x.drawn),'الغامق زي ما هو');
+    await l.c.close();
+
     // ---------------- الموبايل: ترتيبه زي ما هو، والألوان بس
     const m=await open(412,860,{mode:'dark'});
     assert.equal(await cls(m.page),'modern dark');assert.equal(await m.page.isHidden('#mdNew'),true);assert.equal(await m.page.isHidden('#mdStart'),true);

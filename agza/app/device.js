@@ -63,6 +63,7 @@
     const t = TOUCHES.find((x) => x[0] === c.touch) || TOUCHES[0];
     return t[2] || 'color-mix(in srgb, ' + main + ' 55%, #fff)';
   }
+  const mix = (a, b, part) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * part + parseInt(b.slice(i, i + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('');
   const OPACITY = [0, 10, 20, 30, 40];
   const BASE = 'http://127.0.0.1:8092/drawer/';
   const NOAPP = 'شفافية النوافذ محتاجة برنامج أجزا الصغير على الجهاز ده (بيقوم لوحده مع أجزا في خلال دقيقتين)';
@@ -130,7 +131,7 @@
     // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light). الزاهي جدًا ليه ag-c-bright بداله
     r.classList.toggle('ag-c-light', !bright && HEX.test(main) && lum(main) > 0.2);
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', dark ? '#171717' : modern ? '#f9f9f9' : main);
+    if (m) m.setAttribute('content', dark ? '#171717' : modern ? mix(main, '#fbfbfc', 0.14) : main);   // = --side في modern.css
     window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, mode: k.mode, main } }));
     return k;
   }
