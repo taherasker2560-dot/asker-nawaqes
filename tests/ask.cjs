@@ -10,9 +10,11 @@ assert.equal(A.asofText('2026-12-20 09:05:33', '2026-12-21'), 'اتحدثت 20/1
 assert.equal(A.asofText('2026-12-21T11:50:00', '2026-12-21'), 'اتحدثت 11:50');
 for (const junk of [null, undefined, '', 'x', '2026-12', 5]) assert.equal(A.asofText(junk, '2026-12-21'), '');
 
-// the sentence: spaces squeezed, at most 400 letters
+// the sentence: spaces squeezed, at most 1200 letters
 assert.equal(A.clean('  مبيعات    النهارده \n'), 'مبيعات النهارده');
-assert.equal(A.clean('ا'.repeat(500)).length, 400);
+assert.equal(A.clean('ا'.repeat(1500)).length, 1200);
+assert.match(A.newCid(), /^[a-z0-9]{6,32}$/, 'the function accepts it as a chat id');
+assert.notEqual(A.newCid(), A.newCid());
 assert.equal(A.clean(null), '');
 
 // the thread sent to the function: only the last 8 real turns; a waiting card is not a turn; the function's «adam» is the screen's «sys»
@@ -45,7 +47,7 @@ c = A.cardHtml({ who: 'sys', a: { text: 'ده', lines: ['أ — 3', 'ب — 2'],
 assert.equal((c.match(/<li>/g) || []).length, 2);
 assert.doesNotMatch(c, /ak-go/, 'a page the screen does not know has no button');
 assert.match(A.cardHtml({ who: 'sys', pending: true }, ''), /بفكر…/);
-assert.match(A.cardHtml({ who: 'sys', pending: true, waiting: true }, ''), /اللاب صاحي/);
+assert.match(A.cardHtml({ who: 'sys', pending: true, waiting: true }, ''), /بدوّر في الداتا/);
 assert.match(A.cardHtml({ who: 'sys', err: 'ده لصاحب الصيدلية بس.' }, ''), /ak-bad[^>]*>ده لصاحب الصيدلية بس\./);
 assert.match(A.cardHtml({ who: 'sys', a: {} }, ''), /مفيش جواب\./);
 assert.equal(A.tableHtml({ head: ['أ'], rows: [] }), '');

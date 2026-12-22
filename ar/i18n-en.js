@@ -3364,7 +3364,7 @@ window.AskerEN = {
  "إملاء بالصوت": "Dictate by voice",
  "ابعت": "Send",
  "بفكر…": "Thinking…",
- "بعتّه للاب وهيرد هنا. محتاج اللاب صاحي.": "Sent it to the laptop, it will answer here. The laptop has to be on.",
+ "بدوّر في الداتا… السؤال التقيل ممكن ياخد دقيقة أو اتنين.": "Looking through the data… a heavy question can take a minute or two.",
  "اللاب اتأخر. جرّب تسأل تاني.": "The laptop took too long. Try asking again.",
  "السؤال ما وصلش: {0}": "The question did not go through: {0}",
  "السؤال ما وصلش. جرّب تاني.": "The question did not go through. Try again.",

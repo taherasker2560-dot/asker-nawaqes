@@ -13,6 +13,14 @@
 #askPanel .ak-tbl th { background: var(--crimson); color: #fff; font-weight: 600; text-align: start; padding: 7px 10px; white-space: nowrap; }
 #askPanel .ak-tbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
 #askPanel .ak-tbl td:first-child { color: var(--crimson-ink); }
+/* a date or a figure never breaks in two: only the name wraps, and a wide table scrolls sideways inside its card, which takes the whole width */
+#askPanel .ak-tbl td + td { white-space: nowrap; }
+#askPanel .ak-tbl td:first-child { min-width: 128px; }
+html:not(.desk-in) #askPanel .ak-sys:has(.ak-tbl) { max-width: 100%; align-self: stretch; }
+html:not(.desk-in) #askPanel .ak-tbl { font-size: 12.5px; }
+html:not(.desk-in) #askPanel .ak-tbl th { white-space: normal; padding: 6px; }
+html:not(.desk-in) #askPanel .ak-tbl td { padding: 6px; }
+html:not(.desk-in) #askPanel .ak-tbl td:first-child { min-width: 108px; }
 #askPanel .ak-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 #askPanel .ak-src { font-size: 12px; color: var(--muted); }
 #askPanel .ak-go { border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); border-radius: 14px; padding: 7px 14px; font-size: 13px; font-weight: 500; min-height: 0; box-shadow: none; }

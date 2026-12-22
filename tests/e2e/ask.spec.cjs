@@ -11,7 +11,7 @@ const fakeFn=(page)=>page.evaluate(()=>{
  window.__ask=[];
  window.__fakeInvokes={'asker-adam':async(body)=>{
   window.__ask.push(JSON.parse(JSON.stringify(body)));
-  if(body.action==='poll')return {data:{ok:true,status:'done',text:'الربح قل لإن الخصومات زادت.',laptop_ok:true},error:null};
+  if(body.action==='poll')return {data:{ok:true,status:'done',text:'الربح قل لإن الخصومات زادت.',source:'من بيانات تجريبية',open_tab:'sales',table:{head:['اليوم','الربح'],rows:[['السبت','100'],['الأحد','80']]},laptop_ok:true},error:null};
   if(/^ليه\s/.test(body.text))return {data:{ok:true,text:'السؤال ده محتاج تفكير أكتر، بعتّه للاب وهيرد هنا.',handoff:true,id:5,laptop_ok:true,tool:'analysis'},error:null};
   if(/ممنوع/.test(body.text))return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({message:'ده لصاحب الصيدلية بس.'})}}};
   if(/فلوس/.test(body.text))return {data:{ok:true,text:'عليهم فلوس 3 عميل، إجمالي 1 750 جنيه. الأكبر: عميل أ، عميل ب.',source:'من حسابات العملاء',asof:'2025-01-05 09:40:00',open_tab:'customers',table:{head:['العميل','عليه'],rows:[['عميل أ','1 000'],['عميل ب','500']]},tool:'top_balances'},error:null};
@@ -40,13 +40,16 @@ run('Ask the system: the home button opens the box; a question gets its table, i
  assert.equal(await txt(page,'#akChat .ak-src'),'من سطور فواتير البيع · اتحدثت 5/1 09:40','where the answer comes from, and how old the data is');
  assert.equal(await page.inputValue('#akInput'),'','the box is emptied once the question is sent');
  assert.ok(await page.isVisible('#akClear'));
- assert.deepEqual((await asked(page))[0],{text:'أكتر الأصناف مبيعا الشهر ده',history:[],ctx:null});
+ const first=(await asked(page))[0],{cid,...sent}=first;
+ assert.match(cid,/^[a-z0-9]{6,32}$/);
+ assert.deepEqual(sent,{text:'أكتر الأصناف مبيعا الشهر ده',history:[],ctx:null});
  // the second question carries the thread and what the first answer asked to remember
  await page.click('#akChips [data-ak-q="العملاء اللي عليهم فلوس"]');
  await page.waitForFunction(()=>document.querySelectorAll('#akChat .ak-tbl').length===2);
  const second=(await asked(page))[1];
  assert.equal(second.text,'العملاء اللي عليهم فلوس');
  assert.deepEqual(second.history.map((h)=>h.who),['me','adam']);
+ assert.equal(second.cid,cid,'the same chat');
  assert.match(second.history[1].text,/أكتر 3 أصناف/);
  assert.deepEqual(second.ctx,{item:{id:1,name:'صنف نموذجي أ'}});
  // the answer's button opens the page it came from
@@ -61,6 +64,9 @@ run('Ask the system: the home button opens the box; a question gets its table, i
  await page.click('#akClear');
  assert.equal(await page.$$eval('#akChat .ak-me',(x)=>x.length),0);
  assert.match(await txt(page,'#akChat'),/اسألني عن أي حاجة/);
+ await page.fill('#akInput','مبيعات النهارده');await page.click('#akSend');await page.waitForSelector('#akChat .ak-tbl');
+ assert.notEqual((await asked(page)).at(-1).cid,cid,'a new conversation has its own id');
+ await page.click('#akClear');
  // «‹ رجوع» goes home
  await page.click('#askPanel [data-ak="back"]');await page.waitForSelector('#homePanel:not(.hidden)');
 });
@@ -85,11 +91,15 @@ run('Ask the system: a question for the laptop waits and the answer comes back i
  await page.click('#akSend');
  assert.deepEqual(await asked(page),[],'an empty box sends nothing');
  await page.fill('#akInput','ليه الربح قل الشهر ده');await page.press('#akInput','Enter');
- await page.waitForFunction(()=>/محتاج اللاب صاحي/.test(document.getElementById('akChat').textContent));
+ await page.waitForFunction(()=>/بدوّر في الداتا/.test(document.getElementById('akChat').textContent));
  assert.ok(await page.isDisabled('#akSend'),'one question at a time');
  await page.waitForFunction(()=>/الربح قل لإن الخصومات زادت\./.test(document.getElementById('akChat').textContent),null,{timeout:15000});
  assert.deepEqual((await asked(page)).map((c)=>c.action||c.text),['ليه الربح قل الشهر ده','poll']);
  assert.equal((await asked(page))[1].id,5);
+ assert.equal((await asked(page))[1].cid,(await asked(page))[0].cid,'the answer is asked for in the same chat');
+ assert.equal(await page.$$eval('#akChat .ak-tbl tbody tr',(r)=>r.length),2,'the table comes with the laptop\'s answer');
+ assert.equal(await txt(page,'#akChat .ak-src'),'من بيانات تجريبية');
+ assert.ok(await page.isVisible('#akChat [data-ak-tab="sales"]'));
  assert.ok(await page.isEnabled('#akSend'),'free again');
  await shot(page,'ask-phone-laptop');
  // the function refuses: its own words are shown, in the conversation
