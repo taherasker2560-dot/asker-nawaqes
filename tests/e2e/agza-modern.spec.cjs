@@ -90,9 +90,10 @@ function books(route,o){
     await page.click('#mdNew');await page.waitForSelector('.ag-slot.on .sa-md');
     assert.equal(await page.isVisible('.ag-slot.on .md-empty'),true);assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     await add(page,'301');await add(page,'302');
-    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.map(x=>x.textContent)),['م','الصنف','الكمية','السعر','خصم','الصلاحية','المجموع']);
+    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع'],'نفس أعمدة كلاسيك كلها (2026-12-22: كان الكود والأجزاء والضريبة ناقصين)');
+    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.filter(x=>x.getBoundingClientRect().width<20||x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)),[],'وكلها باينة');
     assert.equal(await css(page,'.ag-slot.on .sa-md table','direction'),'ltr','جدول الأصناف من الشمال لليمين');
-    assert.equal(await page.textContent('.ag-slot.on .sa-rows tr:first-child .md-u'),'كود 301 · الموجود 2 و1 شريط');
+    assert.equal(await page.getAttribute('.ag-slot.on .sa-rows tr:first-child .md-u','data-have'),'الموجود 2 و1 شريط');
     const total=()=>page.textContent('.ag-slot.on .sa-total strong');
     assert.equal(await total(),'42.50');
     assert.equal(await css(page,'.ag-slot.on .sa-total strong','color'),'rgb(196, 22, 28)','الإجمالي أحمر');
@@ -108,7 +109,7 @@ function books(route,o){
     await page.click('.ag-slot.on .sa-rows tr:nth-child(2) [data-step="-1"]');assert.equal(await total(),'42.50');
     assert.equal(await page.isDisabled('.ag-slot.on .sa-rows tr:nth-child(2) [data-step="-1"]'),true,'أقل من واحدة = حذف الصنف مش −');
     // «+» من الكيبورد = «بيع بالوحدات» زي كلاسيك
-    await page.click('.ag-slot.on .sa-rows tr:first-child td.md-n');await page.focus('#saCode');await page.keyboard.press('+');await page.waitForSelector('.ag-slot.on .sa-pop');await page.keyboard.press('Escape');await page.waitForSelector('.ag-slot.on .sa-shade',{state:'detached'});
+    await page.click('.ag-slot.on .sa-rows tr:first-child td:first-child');await page.focus('#saCode');await page.keyboard.press('+');await page.waitForSelector('.ag-slot.on .sa-pop');await page.keyboard.press('Escape');await page.waitForSelector('.ag-slot.on .sa-shade',{state:'detached'});
     await shot(page,'agza-modern-sale-1366.png');
     // فاتورة تانية: أزرار فوق بدل شبابيك فوق بعض
     await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelectorAll('.ag-slot.on .md-bill[data-bill]:not(.add)').length===2);
@@ -170,6 +171,24 @@ function books(route,o){
     await shot(k.page,'agza-modern-home-dark-1536.png');await k.c.close();
     const old=await open(1366,768,{},{old:true});await old.page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='mdQ');await old.page.waitForTimeout(300);
     assert.equal(await old.page.$('.md-stat'),null);await old.c.close();
+
+    // ---------------- الفاتح بيتغيّر كله مع «الوان النوافذ» زي «كلاسيك»، و«لمسة اللون» (دهبي، فضي، نفس اللون) شرط رفيعة. الغامق مالوش دعوة (2026-12-22)
+    const l=await open(1366,768);await l.page.evaluate(()=>window.AgzaApp.open('sales'));await l.page.waitForSelector('.ag-slot.on .sa-md');await add(l.page,'301');await add(l.page,'302');
+    const paint=look=>l.page.evaluate(k=>{window.AgzaDevice.applyLook({design:'modern',mode:'light',...k});const c=(s,p,q)=>getComputedStyle(document.querySelector(s),q)[p],S='.ag-slot.on .sa-md ';
+      return {side:c('.ag-top','backgroundColor'),page:c('body','backgroundColor'),head:c(S+'thead th','backgroundColor'),title:c(S+'.sa-h','color'),name:c(S+'.sa-rows td.sa-name > span','color'),main:c(S+'.md-end','backgroundColor'),
+        grid:c(S+'.sa-grid','backgroundColor'),total:c(S+'.sa-total strong','color'),mark:c(S+'tr.on td:first-child','boxShadow'),bar:c(S+'.sa-h','backgroundColor','::after'),drawn:c(S+'.sa-h','content','::after')!=='none',
+        barH:c(S+'.sa-h','height','::after'),meta:document.querySelector('meta[name="theme-color"]').content}},look);
+    const seenC=[];for(const color of ['calmsky','emerald','crimson','purple','orange'])seenC.push(await paint({color,touch:'gold'}));
+    for(const k of ['side','page','head','title','name','main','meta'])assert.equal(new Set(seenC.map(x=>x[k])).size,5,'«'+k+'» بيتغيّر مع كل لون');
+    assert.deepEqual([...new Set(seenC.map(x=>x.grid+' '+x.total))],['rgb(255, 255, 255) rgb(196, 22, 28)'],'مساحة الأصناف بيضا والإجمالي أحمر في كل الألوان');
+    const tch=[];for(const touch of ['gold','silver','same'])tch.push(await paint({color:'calmsky',touch}));
+    assert.deepEqual(tch.slice(0,2).map(x=>x.bar),['rgb(197, 162, 83)','rgb(174, 182, 191)'],'دهبي وفضي');assert.equal(new Set(tch.map(x=>x.bar)).size,3,'و«نفس اللون» درجة تالتة');
+    assert.ok(tch.every(x=>x.drawn&&x.barH==='2px'&&(x.mark.includes(x.bar)||x.bar.startsWith('color('))),'شرطة رفيعة تحت العنوان، وأول السطر المتعلّم بنفس اللمسة: '+JSON.stringify(tch.map(x=>[x.bar,x.barH,x.mark])));
+    for(const k of ['side','page','head','main','grid'])assert.equal(new Set(tch.map(x=>x[k])).size,1,'اللمسة مابتغيّرش الأرضيات: '+k);
+    await shot(l.page,'agza-modern-touch-1366.png');
+    const dk=[await paint({mode:'dark',color:'calmsky',touch:'gold'}),await paint({mode:'dark',color:'crimson',touch:'silver'})];
+    assert.ok(dk.every(x=>x.side==='rgb(23, 23, 23)'&&x.page==='rgb(33, 33, 33)'&&!x.drawn),'الغامق زي ما هو');
+    await l.c.close();
 
     // ---------------- الموبايل: ترتيبه زي ما هو، والألوان بس
     const m=await open(412,860,{mode:'dark'});

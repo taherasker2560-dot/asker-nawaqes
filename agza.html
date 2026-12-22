@@ -12,7 +12,7 @@
 <link rel="preload" href="agza/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="agza/app/agza.css?v=20261222b">
 <link rel="stylesheet" href="agza/app/looks.css?v=20261222b">
-<link rel="stylesheet" href="agza/app/modern.css?v=20261222c">
+<link rel="stylesheet" href="agza/app/modern.css?v=20261222e">
 </head>
 <body>
 <div id="login" class="ag-login hidden">
@@ -57,6 +57,9 @@
     <button type="button" id="mdHome" class="md-only md-home"><svg class="md-ic" aria-hidden="true"><use href="#md-home"/></svg><span>الرئيسية</span></button>
     <nav id="menubar" class="ag-menubar" role="menubar" aria-label="القوايم"></nav>
     <div id="mdOpen" class="md-only md-open hidden"><h6>الشاشات المفتوحة</h6></div>
+    <!-- «مفاتيح البرنامج الهامة» (#sideKeys نفسها، modern.js بينقلها هنا) والساعة: باينين مع كل الشاشات -->
+    <div id="mdHot" class="md-only md-hot"><h6>مفاتيح البرنامج الهامة</h6></div>
+    <div id="mdNow" class="md-only md-time"><p id="mdTime"></p></div>
     <div class="md-only md-me"><span id="mdAv" class="md-av" aria-hidden="true"></span><span class="md-who"><b id="mdName" dir="auto"></b><small id="mdRole"></small></span>
       <button type="button" id="mdMode" class="md-round" aria-label="فاتح أو غامق"><svg class="md-ic" aria-hidden="true"><use href="#md-moon"/></svg></button>
       <button type="button" id="mdGear" class="md-round" aria-label="اعدادات فلاى" title="اعدادات فلاى"><svg class="md-ic" aria-hidden="true"><use href="#md-gear"/></svg></button></div>
@@ -94,14 +97,14 @@
     <span id="stUser"></span>
     <span id="stData"></span>
     <span id="agMsg" class="ag-stmsg" role="status" aria-live="polite"></span>
-    <span class="ag-tag">نسخة تجربة</span>
+    <span id="agTrial" class="ag-tag">نسخة تجربة</span>
     <a id="systemLink" href="#" class="ag-system">شغلنا (السيستم) ↗</a>
   </footer>
   <p class="agza-sign" dir="ltr"><i></i><span>Agza<b>tm</b></span><i></i></p>
 </div>
 <!-- 🎤 وصور الأصناف: قبل الشاشات (مستمعينهم لازم يشتغلوا الأول) -->
 <!-- شكل البرنامج والنسخة الواحدة للجهاز ده: قبل الشاشات (مفاتيحها مابتوصلش لو الشباك ده واقف) -->
-<script src="agza/app/device.js?v=20261222b"></script>
+<script src="agza/app/device.js?v=20261222e"></script>
 <script src="ar/fuzzy.js?v=voicesale-20261221n"></script>
 <script src="ar/voice.js?v=pfx-20261221w"></script>
 <script src="agza/app/screens.js?v=20261221y"></script>
@@ -111,7 +114,7 @@
 <script src="agza/app/drawer.js?v=20261212q"></script>
 <script src="agza/app/gs1.js?v=20261209zz"></script>
 <script src="agza/app/labels.js?v=20261221n"></script>
-<script src="agza/app/sales.js?v=20261222b"></script>
+<script src="agza/app/sales.js?v=20261222d"></script>
 <script src="agza/app/sales-follow.js?v=20261221y"></script>
 <script src="agza/app/purchases.js?v=20261222b"></script>
 <script src="agza/app/cards.js?v=20261221y"></script>
@@ -143,7 +146,7 @@
 <script src="agza/app/hd.js?v=20261221y"></script>
 <script src="agza/app/vat.js?v=20261221y"></script>
 <script src="agza/app/screenrec.js?v=20261221y"></script>
-<script src="agza/app/modern.js?v=20261222b"></script>
-<script src="agza/app/agza.js?v=20261222b"></script>
+<script src="agza/app/modern.js?v=20261222d"></script>
+<script src="agza/app/agza.js?v=20261222d"></script>
 </body>
 </html>

@@ -227,7 +227,7 @@
   function drawSide() {
     $('sideKeys').innerHTML = SIDE_KEYS.map(function (k) {
       var id = k[0].toLowerCase();
-      return keys[id] ? '<li><button type="button" data-side="' + id + '"><span dir="ltr">[Control + ' + esc(k[0].slice(5)) + ']</span>' + esc(k[1]) + '</button></li>' : '';
+      return keys[id] ? '<li><button type="button" data-side="' + id + '"><span dir="ltr" data-k="' + esc(k[0]) + '">[Control + ' + esc(k[0].slice(5)) + ']</span>' + esc(k[1]) + '</button></li>' : '';
     }).join('');
     drawClock();
     clearInterval(clockTimer);
@@ -728,6 +728,8 @@
       return '<button type="button" class="ag-tab' + (on ? ' on' : '') + '" data-win="' + s.no + '"' + (on ? ' aria-current="true"' : ' title="' + esc(winOf(s).getAttribute('aria-label')) + ' (Ctrl+F6)"') + '><i aria-hidden="true">▭</i>' +
         '<span>' + esc(tabName(winOf(s).getAttribute('aria-label'))) + '</span>' + (fix ? '<b class="md-x" data-shut="' + s.no + '" title="قفل" aria-hidden="true">×</b>' : '') + '</button>';
     }).join('');
+    var now = fix && el.querySelector('.ag-tab.on');
+    if (now) now.scrollIntoView({ block: 'nearest' });   // القايمة اتسحبت (شاشات كتير): اللي قدام دايمًا باينة
     el.classList.toggle('hidden', !list.length);
   }
   $('agTabs').addEventListener('click', function (e) {

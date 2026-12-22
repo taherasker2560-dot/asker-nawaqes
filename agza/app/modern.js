@@ -49,11 +49,13 @@
       return (h >= 4 && h < 12 ? 'صباح الخير' : 'مساء الخير') + (call ? ' يا ' + call : '');
     }
     function tick() {
-      const el = $('mdClock');
+      const el = $('mdClock'), side = $('mdTime');
       if (!el) return;
       const d = new Date(), h = d.getHours();
       let day; try { day = d.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { day = d.toLocaleDateString('ar'); }
       el.innerHTML = '<b dir="ltr">' + (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + '</b> ' + (h < 12 ? 'ص' : 'م') + ' · ' + esc(day);
+      side.innerHTML = el.innerHTML;
+      $('mdUser').textContent = Array.from($('userBox').children).map((x) => x.textContent).join(' · ');
       $('mdHello').textContent = hello();
     }
     function build() {
@@ -62,7 +64,7 @@
       $('mdStart').innerHTML = '<div class="md-hello"><h2 id="mdHello"></h2><p>تحب تعمل إيه دلوقتي؟</p></div>' +
         '<div class="md-find"><div class="md-entry">' + ic('search') + '<input id="mdQ" type="text" dir="auto" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="mdHits" aria-label="دوّر" placeholder="دوّر على صنف، أو اكتب اسم الشاشة: مرتجع، نواقص، كروت الموردين…">' +
           '<button type="button" class="md-round go" id="mdGo" aria-label="افتح">' + ic('enter') + '</button></div><ul id="mdHits" class="md-hits hidden" role="listbox"></ul></div>' +
-        '<div id="mdQuick" class="md-quick"></div><div id="mdCards" class="md-cards"></div>';
+        '<div id="mdQuick" class="md-quick"></div><div id="mdCards" class="md-cards"></div><div id="mdFoot" class="md-foot"><p id="mdUser"></p></div>';
       const q = $('mdQ'), hits = $('mdHits');
       let list = [], at = 0;
       const all = () => {
@@ -145,7 +147,7 @@
       }
     }
     // الحاجات اللي ليها مكان تاني في «عصري»: حالة النسخة الاحتياطية وتاريخ الداتا بيطلعوا فوق، وفي «كلاسيك» بيرجعوا مكانهم
-    const spots = [['agBackup', 'mdNote'], ['welcomeData', 'mdNote'], ['systemLink', 'mdNote']].map((x) => { const e = $(x[0]); return { e: e, to: x[1], from: e.parentNode, next: e.nextElementSibling }; });
+    const spots = [['agBackup', 'mdNote'], ['welcomeData', 'mdNote'], ['agTrial', 'mdNote'], ['sideKeys', 'mdHot'], ['stData', 'mdNow'], ['systemLink', 'mdNow'], ['agTip', 'mdFoot']].map((x) => { const e = $(x[0]); return { e: e, to: x[1], from: e.parentNode, next: e.nextElementSibling }; });
     function dress() {
       const on = A.fixed();
       if (on) build();

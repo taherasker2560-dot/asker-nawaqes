@@ -137,10 +137,10 @@ function fakeBooks(){
     assert.doesNotMatch(await page.textContent('.sa-pop[data-name="opts"]'),/استخدام الأدوية/);
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
     // وزرار ظاهر في شاشة البيع جنب «خيارات» («مفيش زرار فى شاشه البيع»، 12-14؛ «مرتجعات» اتشال 12-15): الضغطة بتفتح نفس الشباك
-    assert.match(await page.textContent('.sa-btns'),/خيارات\s*استخدام الأدوية\s*Ctrl\+L/);
-    assert.ok(await page.isVisible('.sa-btns [data-use]'),'الزرار ظاهر');
+    assert.match(await page.textContent('.ag-win [data-use]'),/^\s*استخدام الأدوية\s*Ctrl\+L/);
+    assert.ok(await page.isVisible('.ag-win [data-use]'),'الزرار ظاهر');
     await shot('usage-button-1366');
-    await page.click('.sa-btns [data-use]');await page.waitForSelector(U);
+    await page.click('.ag-win [data-use]');await page.waitForSelector(U);
     assert.match(await page.textContent(U+' .sa-usrc'),/الفاتورة اللي مفتوحة · 3 أصناف/);
     await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));
 
@@ -168,7 +168,7 @@ function fakeBooks(){
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h')&&document.querySelector('.sa-h').textContent==='مرتجعات');
     await page.keyboard.press('Control+KeyL');await msgHas(/استخدام الأدوية من شاشة البيع/);
     assert.equal(await page.$(U),null);
-    assert.equal(await page.isVisible('.sa-btns [data-use]'),false,'الزرار مش في المرتجع');
+    assert.equal(await page.isVisible('.ag-win [data-use]'),false,'الزرار مش في المرتجع');
 
     assert.deepEqual(errs,[],'أخطاء في الصفحة');
     console.log('PASS: agza.html «استخدام الأدوية» Ctrl+L: rows, suggestions, arrows/Enter, delete, counts, print sheet on zebra2, saved, kept with the bill, last sale, returns');

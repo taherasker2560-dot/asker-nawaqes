@@ -314,29 +314,32 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // والحساب والصنف المختار في عمود على الشمال. الجدول من الشمال لليمين زي كل جداول الأصناف. الموبايل بترتيبه العادي في الشكلين
   const md = () => !!(window.AgzaApp && window.AgzaApp.fixed && window.AgzaApp.fixed());
   let drawn = false;   // الشاشة مرسومة بترتيب «عصري»؟
+  // راس الجدول وسطر الصنف واحد في الشكلين (طلبه 2026-12-22: «فيه حاجات مبتظهرش فى العصرى اختصارات و عواميد زى الضريبه»):
+  // عمود جديد هنا بيظهر في «كلاسيك» و«عصري» مع بعض. «عصري» بيزوّد − و+ حوالين العدد و«الموجود» تحت الاسم (كلامهم من modern.css)
+  const HEAD = '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
+    '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>';
   const ic = (n) => '<svg class="md-ic" aria-hidden="true"><use href="#md-' + n + '"/></svg>';
   function htmlM() {
     const k = (key, label, title, cls) => '<button type="button" data-key="' + key + '"' + (cls ? ' class="' + cls + '"' : '') + '><span>' + title + '</span><kbd dir="ltr">' + label + '</kbd></button>';
     return '<div class="sa sa-md">' +
       '<div class="md-main"><div class="sa-head md-head"><h2 class="sa-h"></h2><span class="sa-title"></span><div class="md-bills"></div><span class="sa-bill"></span>' +
-          '<div class="md-tools">' + k('F2', 'F2', 'خصم') + k('SF2', 'Shift+F2', 'خصم صنف') + k('M', 'M', 'مذكرة') + k('X', 'Shift+X', 'إلغاء', 'bad') + '</div></div>' +
-        '<div class="sa-grid"><table dir="ltr"><colgroup><col class="c-n"><col><col class="c-mq"><col class="c-mp"><col class="c-md"><col class="c-mx"><col class="c-mt"></colgroup>' +
-          '<thead><tr><th>م</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>خصم</th><th>الصلاحية</th><th>المجموع</th></tr></thead><tbody class="sa-rows"></tbody></table>' +
+          '<div class="md-tools">' + k('F2', 'F2', 'خصم') + k('SF2', 'Shift+F2', 'خصم صنف') + k('M', 'M', 'مذكرة') + k('X', 'Shift+X', 'إلغاء العملية', 'bad') + '</div></div>' +
+        '<div class="sa-grid"><table dir="ltr">' + HEAD + '<tbody class="sa-rows"></tbody></table>' +
           '<div class="md-empty">' + ic('cart') + '<b></b><span>امسح الباركود، أو اكتب الكود أو أول حروف من الاسم في الخانة اللي تحت</span></div></div>' +
         '<p class="sa-msg" role="status"></p>' +
         '<div class="md-entry">' + ic('search') + '<input id="saCode" type="text" dir="auto" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="اكتب الكود أو الباركود أو اسم الصنف…">' +
           '<button type="button" class="md-round" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">' + ic('mic') + '</button>' +
           '<button type="button" class="md-round go" data-go aria-label="نزّل الصنف" title="نزّل الصنف (Enter)">' + ic('enter') + '</button></div>' +
-        '<div class="md-keys">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة') + k('slash', '/', 'غير مكودة') + '</div></div>' +
+        '<div class="md-keys">' + k('plus', '+', 'بيع بالوحدات') + k('minus', '−', 'حذف صنف') + k('star', '*', 'أصناف سريعة البيع') + k('slash', '/', 'مبيعات غير مكودة') + '</div></div>' +
       '<aside class="md-acc"><div class="md-card md-tot"><div class="md-cust"><span>العميل</span><b class="md-pill" dir="auto"></b></div>' +
           '<dl><dt>عدد الأصناف</dt><dd data-m="n"></dd><dt>قبل الخصم</dt><dd data-m="g" dir="ltr"></dd><dt data-m="dl">الخصم</dt><dd data-m="d" dir="ltr"></dd></dl>' +
           '<div class="sa-vat"><span>ضريبة القيمة المضافة</span><output dir="ltr">0.00</output></div>' +
           '<div class="sa-total"><small></small><strong dir="ltr">0.00</strong><span class="sa-sub"></span></div>' +
-          '<div class="md-pay">' + k('C', 'C', '<span class="sa-cash">نقدي</span>') + k('R', 'R', '<span class="sa-credit">آجل</span>') + k('H', 'H', 'توصيل', 'md-sale') + '</div>' +
+          '<div class="md-pay">' + k('C', 'C', '<span class="sa-cash">مبيعات نقدية</span>') + k('R', 'R', '<span class="sa-credit">مبيعات آجلة</span>') + k('H', 'H', 'توصيل طلبات') + '</div>' +
           '<button type="button" class="md-end" data-end><span></span></button>' +
-          '<div class="md-more">' + k('S', 'S', 'حفظ') + '<button type="button" data-opts><span>خيارات</span></button></div></div>' +
-        '<div class="md-card md-item"><small class="md-it">الصنف اللي واقف عليه</small><div class="sa-info"></div>' +
-          '<button type="button" class="md-use md-sale" data-use>استخدام الأدوية <kbd dir="ltr">Ctrl+L</kbd></button></div></aside>' +
+          '<div class="md-more">' + k('S', 'S', 'حفظ') + '<button type="button" data-opts><span>خيارات</span></button>' +
+            '<button type="button" class="md-use md-sale" data-use><span>استخدام الأدوية</span><kbd dir="ltr">Ctrl+L</kbd></button></div></div>' +
+        '<div class="md-card md-item"><small class="md-it">الصنف اللي واقف عليه</small><div class="sa-info"></div></div></aside>' +
       '<div class="sa-pops"></div></div>';
   }
   // الشكل اتغيّر (أو الشاشة ضاقت) والبيع مفتوح: يترسم بالترتيب الجديد، والفواتير زي ما هي (في books). شباك صغير مفتوح أو حفظ شغال: لما يخلص
@@ -346,22 +349,17 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     fitAt = ''; ghostSig = ''; layoutKey = '';
     return true;
   }
-  // سطر «عصري»: الاسم وتحته الكود والموجود، والكمية بـ − و+ (نفس أسئلة «بيع بالوحدات»: زيادة عن الموجود بتسأل)
-  function rowM(l, i, ci, b) {
-    const under = [l.noStock ? 'صنف غير مكود' : 'كود <bdi dir="ltr">' + esc(l.id) + '</bdi>'];
-    if (l.track && !l.noStock) under.push('الموجود <bdi>' + esc(qtyText(l.onhand, l.parts, l.unit)) + '</bdi>');
-    const only = l.parts > 1 && !l.packs && l.units, least = only ? l.units <= 1 : (l.packs || 0) <= 1;
-    const x = xCell(l);
-    return '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l, b) ? ' over' : '') + '"><td class="md-n">' + (i + 1) + '</td>' +
-      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span><small class="md-u" dir="rtl">' + under.join(' · ') + '</small>' +
+  // − و+ حوالين العدد في «عصري» (نفس أسئلة «بيع بالوحدات»: زيادة عن الموجود بتسأل). السطر الأجزاء بس: بيزوّدوا وينقّصوا الأجزاء
+  const stepper = (n, least) => '<span class="md-q" dir="ltr"><button type="button" tabindex="-1" data-step="-1" aria-label="قلّل واحدة"' + (least ? ' disabled' : '') + '></button><b>' + esc(n) + '</b><button type="button" tabindex="-1" data-step="1" aria-label="زوّد واحدة"></button></span>';
+  function lineRow(l, i, ci, b) {
+    const only = drawn && l.parts > 1 && !l.packs && l.units > 0;
+    return '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l, b) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
+      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') +
+        (drawn && l.track && !l.noStock ? '<small class="md-u" data-have="الموجود ' + esc(qtyText(l.onhand, l.parts, l.unit)) + '"></small>' : '') +
         (l.serial ? '<small class="sa-sn" dir="ltr">S/N ' + esc(l.serial) + '</small>' : l.sn && kind === 'sale' ? '<small class="sa-sn sa-snmiss">من غير رقم متسلسل (N)</small>' : '') + '</td>' +
-      '<td><span class="md-q" dir="rtl"><button type="button" tabindex="-1" data-step="-1" aria-label="قلّل واحدة"' + (least ? ' disabled' : '') + '>−</button><span class="md-qn">' +
-        (only ? '<b>' + esc(l.units) + '</b> <u>' + esc(l.unit || 'جزء') + '</u>' : '<b>' + esc(l.packs || 0) + '</b>' + (l.parts > 1 && l.units ? ' <u>و' + esc(l.units) + ' ' + esc(l.unit || 'جزء') + '</u>' : '')) +
-        '</span><button type="button" tabindex="-1" data-step="1" aria-label="زوّد واحدة">+</button></span></td>' +
-      '<td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n2(cents(l.price)) + '</td>' +
-      '<td dir="ltr" data-c="d"' + (handOf(l) ? ' class="sa-hand" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%' : offOf(l) ? ' class="sa-off" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%' : '>0') + '</td>' +
-      '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + (x || '<i class="md-no">—</i>') + '</td>' +
-      '<td class="md-sum" dir="ltr">' + n2(lineCents(l)) + (vatCents(l) ? '<small>ضريبة ' + esc(l.vat) + '%</small>' : '') + '</td></tr>';
+      '<td>' + (drawn && !only ? stepper(l.packs || 0, (l.packs || 0) <= 1) : esc(l.packs || 0)) + '</td><td' + (drawn && l.parts > 1 && l.unit ? ' title="' + esc(l.unit) + '"' : '') + '>' + (only ? stepper(l.units, l.units <= 1) : esc(l.parts > 1 ? (l.units || 0) : 0)) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
+      (handOf(l) ? '<td class="sa-hand" dir="ltr" data-c="d" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%</td>'
+        : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x" dir="ltr"' + (vatCents(l) ? ' title="ضريبة ' + esc(l.vat) + '%"' : '') + '>' + (vatCents(l) ? n3(vatCents(l)) : '0') + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>';
   }
   function drawM(b) {
     const ret = kind === 'return', bk = book(), g = taxedC(b), d = discC(b), set = (k, v) => { const e = $q('[data-m="' + k + '"]'); if (e) e.textContent = v; };
@@ -398,9 +396,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     return '<div class="sa sa-pos">' +
       '<div class="sa-head"><h2 class="sa-h"></h2><span class="sa-live">شغّالة دلوقتي</span><span class="sa-title"></span><span class="sa-bill"></span></div>' +
       '<div class="sa-grid"><table dir="ltr">' +
-        '<colgroup><col class="c-n"><col class="c-code"><col><col class="c-q"><col class="c-q"><col class="c-p"><col class="c-d"><col class="c-x"><col class="c-d"><col class="c-t"></colgroup>' +
-        '<thead><tr><th>م</th><th>الكود</th><th>اسم الصنف</th><th>الكمية</th><th>أجزاء</th><th>سعر البيع</th><th>خصم</th><th>الصلاحية</th><th class="sa-x">Vat</th><th>المجموع</th></tr></thead>' +
-        '<tbody class="sa-rows"></tbody>' +
+        HEAD + '<tbody class="sa-rows"></tbody>' +
         '<tbody class="sa-entry"><tr><td class="sa-n"></td><td class="sa-cell" colspan="2"><div class="mic-row"><input id="saCode" type="text" dir="ltr" autocomplete="off" spellcheck="false" aria-label="الكود" placeholder="الكود أو الباركود أو الاسم + Enter"><button type="button" class="vo-mic" data-say="item" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button></div></td><td colspan="7"></td></tr></tbody>' +
       '</table></div>' +
       '<p class="sa-msg" role="status"></p>' +
@@ -500,7 +496,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     root.classList.toggle('ret', ret);
     $q('.sa-h').textContent = ret ? 'مرتجعات' : 'مبيعات';
     $q('.sa-title').textContent = ret ? 'تسجيل المرتجعات' : 'تسجيل المبيعات';
-    const info = drawn ? [] : ['<span>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
+    const info = ['<span' + (drawn ? ' class="md-sr"' : '') + '>' + (ret ? 'مرتجع ' : 'فاتورة ') + (book().cur + 1) + ' من ' + book().bills.length + '</span>'];
     if (b.cust && !drawn) info.push('<span>آجل: <b>' + esc(b.cust.name) + '</b></span>');
     if (!ret && b.ccust) info.push('<span class="sa-ccust" title="عميل نقدي: خصمه بيتحط في «مبيعات نقدية»">عميل نقدي: <b>' + esc(b.ccust.name) + '</b>' +
       (b.ccust.disc ? ' · خصم ' + esc(b.ccust.disc) + '%' : '') + ' <button type="button" class="sa-link" data-ccx aria-label="شيل العميل النقدي من الفاتورة">×</button></span>');
@@ -508,13 +504,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (b.note) info.push('<span>فيها مذكرة</span>');
     $q('.sa-bill').innerHTML = info.join('<i>·</i>');
     if (drawn) drawM(b);
-    $q('.sa-rows').innerHTML = b.lines.map((l, i) => drawn ? rowM(l, i, ci, b) :
-      '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (over(l, b) ? ' over' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.id) + '</td>' +
-      '<td class="sa-name">' + M.pic(l.noStock ? 0 : l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '') +
-        (l.serial ? '<small class="sa-sn" dir="ltr">S/N ' + esc(l.serial) + '</small>' : l.sn && kind === 'sale' ? '<small class="sa-sn sa-snmiss">من غير رقم متسلسل (N)</small>' : '') + '</td>' +
-      '<td>' + esc(l.packs || 0) + '</td><td>' + esc(l.parts > 1 ? (l.units || 0) : 0) + '</td><td dir="ltr"' + (l.vp || l.pass ? ' class="sa-vp" data-c="p" title="دوسة = سعر بيع جديد"' : '') + '>' + n3(cents(l.price)) + '</td>' +
-      (handOf(l) ? '<td class="sa-hand" dir="ltr" data-c="d" title="خصم على الصنف (Shift+F2)">' + esc(handOf(l)) + '%</td>'
-        : offOf(l) ? '<td class="sa-off" dir="ltr" data-c="d" title="' + esc(l.offName) + '">' + esc(offOf(l)) + '%</td>' : '<td dir="ltr" data-c="d">0</td>') + '<td dir="ltr" data-c="x"' + (soonX(l) ? ' class="sa-soon" title="صلاحية قريبة: 3 شهور أو أقل"' : '') + '>' + xCell(l) + '</td><td class="sa-x" dir="ltr"' + (vatCents(l) ? ' title="ضريبة ' + esc(l.vat) + '%"' : '') + '>' + (vatCents(l) ? n3(vatCents(l)) : '0') + '</td><td dir="ltr">' + n3(lineCents(l)) + '</td></tr>').join('');
+    $q('.sa-rows').innerHTML = b.lines.map((l, i) => lineRow(l, i, ci, b)).join('');
     if (!drawn) $q('.sa-n').textContent = String(b.lines.length + 1);
     drawInfo(b, ci);
     const g = taxedC(b), d = discC(b);
@@ -523,8 +513,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     $q('.sa-vat output').textContent = n2(vatC(b));
     $q('.sa-vat').classList.toggle('on', vatC(b) > 0);
     $q('.sa-sub').innerHTML = d ? '<span>' + (d > 0 ? 'خصم' : 'زيادة') + '</span> <b dir="ltr">' + n2(Math.abs(d)) + '</b> <span>' + (d > 0 ? 'من' : 'على') + '</span> <b dir="ltr">' + n2(g) + '</b>' : '';
-    $q('.sa-cash').textContent = drawn ? 'نقدي' : ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
-    $q('.sa-credit').textContent = drawn ? 'آجل' : ret ? 'مرتجع آجل' : 'مبيعات آجلة';
+    $q('.sa-cash').textContent = ret ? 'مرتجع نقدي' : 'مبيعات نقدية';
+    $q('.sa-credit').textContent = ret ? 'مرتجع آجل' : 'مبيعات آجلة';
     layout();
     fitTotal();
     const on = $q('.sa-rows tr.on');
