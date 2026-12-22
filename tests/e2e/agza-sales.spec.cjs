@@ -663,6 +663,8 @@ function fakeBooks(){
       const v=()=>page.textContent('.sa-pop[data-name="cash"] [data-v]');
       await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');assert.equal(await v(),'10.00');
       await page.waitForTimeout(800);await page.keyboard.press('KeyS');assert.equal(await v(),'11.00');await page.keyboard.press('Escape');await noPop();
+      // حروف متأخرة بعد C مش اسم صنف: الشباك بيفضل مفتوح
+      await page.keyboard.press('KeyC');await pop('cash');await page.waitForTimeout(1600);await page.keyboard.type('hij');await page.waitForTimeout(60);await pop('cash');await page.keyboard.press('Escape');await noPop();
       await page.keyboard.press('KeyC');await page.waitForTimeout(80);await page.keyboard.type('50');await pop('cash');
       await page.waitForFunction(()=>document.querySelector('.sa-pop [data-paid]').value==='50');await page.keyboard.press('Escape');await noPop();
       await page.keyboard.press('KeyC');await page.keyboard.press('Escape');await page.waitForTimeout(350);assert.equal(await page.locator('.sa-pop').count(),0,'Esc قبل ما الشباك يفتح بيلغيه');
