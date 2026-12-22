@@ -3,6 +3,7 @@
 // «عن البرنامج» بأرقام المقارنة، وزرار «حدّث الداتا دلوقتي» بيسجل طلب واحد. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
+const MODERN=process.env.AGZA_DESIGN==='modern',SIDE=MODERN?'#mdHot':'#homeSide';   // «مفاتيح البرنامج الهامة»: في القايمة على اليمين في «عصري» (agza-modern-same)
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -69,7 +70,7 @@ function fakeBooks(){
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
     // الشاشة الرئيسية زي فارما فلاي: الساعة الكبيرة والتاريخ بالعربي، «مفاتيح البرنامج الهامة»، ومربع المستخدم تحت
-    assert.equal(await page.isVisible('#homeSide'),true);
+    assert.equal(await page.isVisible(SIDE),true);
     assert.match(await page.textContent('#clockHM'),/^(0\d|1[0-2]):[0-5]\d$/);
     assert.match(await page.textContent('#clockAP'),/^(AM|PM)$/);
     assert.match(await page.textContent('#clockDate'),/^[\u0600-\u06FF]+[،,]?\s+\d{1,2}\s+[\u0600-\u06FF]+$/);
@@ -82,9 +83,9 @@ function fakeBooks(){
     // دوسة على السطر = نفس المفتاح، والعمود بيفضل باين جنب الشباك زي فارما فلاي (2026-12-21؛ كان بيستخبى)
     await page.click('#sideKeys [data-side="ctrl+f3"]');
     assert.match(await page.textContent('.ag-win-bar b'),/تقرير النواقص/);
-    assert.equal(await page.isVisible('#homeSide'),true,'الشاشة الرئيسية باينة والشباك مفتوح');
+    assert.equal(await page.isVisible(SIDE),true,'الشاشة الرئيسية باينة والشباك مفتوح');
     await page.click('.ag-close');
-    assert.equal(await page.isVisible('#homeSide'),true);
+    assert.equal(await page.isVisible(SIDE),true);
 
     // القوايم الـ8 بأسماء فارما فلاي وترتيبها
     const menus=await page.$$eval('.ag-menu-btn',b=>b.map(x=>x.textContent.trim()));
@@ -250,7 +251,7 @@ function fakeBooks(){
     await page.waitForSelector('.ag-updbk');   // السؤال بعد الدخول كمان
     if(shots)await page.screenshot({path:path.join(shots,'agza-update-backup-412.png')});
     await page.click('.ag-updbk [data-b="no"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
-    assert.equal(await page.isVisible('#homeSide'),false,'العمود مش في الموبايل');
+    assert.equal(await page.isVisible(SIDE),false,'العمود مش في الموبايل');
     assert.equal(await page.isVisible('#welcome'),true,'الخروج والشباك مفتوح مابيخبيش الترحيب عن اللي داخل بعده');
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-412.png')});
     await page.click('.ag-menu[data-menu="2"] .ag-menu-btn');

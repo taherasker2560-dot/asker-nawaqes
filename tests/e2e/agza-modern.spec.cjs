@@ -90,9 +90,10 @@ function books(route,o){
     await page.click('#mdNew');await page.waitForSelector('.ag-slot.on .sa-md');
     assert.equal(await page.isVisible('.ag-slot.on .md-empty'),true);assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     await add(page,'301');await add(page,'302');
-    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.map(x=>x.textContent)),['م','الصنف','الكمية','السعر','خصم','الصلاحية','المجموع']);
+    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع'],'نفس أعمدة كلاسيك كلها (2026-12-22: كان الكود والأجزاء والضريبة ناقصين)');
+    assert.deepEqual(await page.$$eval('.ag-slot.on .sa-md thead th',e=>e.filter(x=>x.getBoundingClientRect().width<20||x.scrollWidth>x.clientWidth+1).map(x=>x.textContent)),[],'وكلها باينة');
     assert.equal(await css(page,'.ag-slot.on .sa-md table','direction'),'ltr','جدول الأصناف من الشمال لليمين');
-    assert.equal(await page.textContent('.ag-slot.on .sa-rows tr:first-child .md-u'),'كود 301 · الموجود 2 و1 شريط');
+    assert.equal(await page.getAttribute('.ag-slot.on .sa-rows tr:first-child .md-u','data-have'),'الموجود 2 و1 شريط');
     const total=()=>page.textContent('.ag-slot.on .sa-total strong');
     assert.equal(await total(),'42.50');
     assert.equal(await css(page,'.ag-slot.on .sa-total strong','color'),'rgb(196, 22, 28)','الإجمالي أحمر');
@@ -108,7 +109,7 @@ function books(route,o){
     await page.click('.ag-slot.on .sa-rows tr:nth-child(2) [data-step="-1"]');assert.equal(await total(),'42.50');
     assert.equal(await page.isDisabled('.ag-slot.on .sa-rows tr:nth-child(2) [data-step="-1"]'),true,'أقل من واحدة = حذف الصنف مش −');
     // «+» من الكيبورد = «بيع بالوحدات» زي كلاسيك
-    await page.click('.ag-slot.on .sa-rows tr:first-child td.md-n');await page.focus('#saCode');await page.keyboard.press('+');await page.waitForSelector('.ag-slot.on .sa-pop');await page.keyboard.press('Escape');await page.waitForSelector('.ag-slot.on .sa-shade',{state:'detached'});
+    await page.click('.ag-slot.on .sa-rows tr:first-child td:first-child');await page.focus('#saCode');await page.keyboard.press('+');await page.waitForSelector('.ag-slot.on .sa-pop');await page.keyboard.press('Escape');await page.waitForSelector('.ag-slot.on .sa-shade',{state:'detached'});
     await shot(page,'agza-modern-sale-1366.png');
     // فاتورة تانية: أزرار فوق بدل شبابيك فوق بعض
     await page.keyboard.press('Control+s');await page.waitForFunction(()=>document.querySelectorAll('.ag-slot.on .md-bill[data-bill]:not(.add)').length===2);

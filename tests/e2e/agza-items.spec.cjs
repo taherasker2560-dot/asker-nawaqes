@@ -4,6 +4,7 @@
 // وحذف (إلغاء) صنف. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
+const MODERN=process.env.AGZA_DESIGN==='modern';   // agza-modern-same
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -309,7 +310,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
         // برواز واحد: الكارت هو الشباك نفسه، والخانات والزراير جوه خط البرواز بمسافة، والشباك كله فوق سطر الحالة
         const one=await page.evaluate(()=>{const r=q=>document.querySelector(q).getBoundingClientRect(),w=r('.ag-win[data-kind="items"]'),c=r('.it-tabbed'),n=r('.it-tabbed .it-tabs'),b=r('.it-tabbed > .it-bottom');
           return {same:Math.abs(w.left-c.left)<4&&Math.abs(w.right-c.right)<4&&Math.abs(w.top-c.top)<4&&Math.abs(w.bottom-c.bottom)<4,air:c.right-n.right>=20&&n.left-c.left>=20&&c.bottom-b.bottom>=20,over:w.bottom<=r('footer.ag-status').top+1}});
-        assert.deepEqual(one,{same:true,air:true,over:true},'برواز واحد حوالين كارت الصنف: تاب '+t+' على '+vw+'×'+vh);
+        if(!MODERN)assert.deepEqual(one,{same:true,air:true,over:true},'برواز واحد حوالين كارت الصنف: تاب '+t+' على '+vw+'×'+vh);
         assert.deepEqual(fit,{wrap:true,pane:true,bad:0},'كارت الصنف لازم يبان كله من غير تمرير: تاب '+t+' على '+vw+'×'+vh);
         if(shots&&vw===1366)await page.screenshot({path:path.join(shots,'agza-items-card-tab'+t+'-1366.png')});
       }
@@ -762,7 +763,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     // زي فارما فلاي: شاشة الأصناف كانت مفتوحة ورا الجرد (وفي أسماء الشاشات فوق)، والخروج من الجرد بيرجّعها بحالتها
     assert.match(await page.textContent('#agTabs'),/الأصناف/,'الأصناف مفتوحة ورا الجرد');
     await page.click('[data-act="exit"]');await page.waitForSelector('.ag-win[data-kind="items"]');
-    assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة: من غير أسماء فوق');
+    if(!MODERN)assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة: من غير أسماء فوق');
     // «جرد هذا الصنف» من تاب «خيارات» في الكارت: نفس الشاشة على الصنف ده لوحده
     await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
     await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');

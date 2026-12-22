@@ -4,6 +4,7 @@
 // مفتوحة كتير (Ctrl+S / PgUp)، Shift+X، الفاتورة بتفضل بعد ما الصفحة تتقفل وسعرها بيتحدّث، والمرتجع. AGZA_SHOTS=<فولدر> = صور 1366 و412.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const front=require('./agza-front.cjs');   // الشباك اللي قدام بس
+const MODERN=process.env.AGZA_DESIGN==='modern';   // نفس الاختبار على التصميم «عصري» (agza-modern-same)
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
@@ -175,7 +176,7 @@ function fakeBooks(){
     assert.match(await page.textContent('.ag-win-bar b'),/تسجيل مبيعات/);
     assert.equal(await page.textContent('.sa-h'),'مبيعات');
     assert.deepEqual(await page.$$eval('.sa-grid thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','الكمية','أجزاء','سعر البيع','خصم','الصلاحية','Vat','المجموع']);
-    const keys=await page.textContent('.sa-keys');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
+    const keys=(await page.$$eval('.ag-win [data-key]',b=>b.map(x=>x.textContent))).join(' ');for(const k of ['مبيعات نقدية','مبيعات آجلة','حفظ','مذكرة','خصم','إلغاء العملية'])assert.ok(keys.includes(k),k);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'saCode');
     assert.equal(await total(),'0.00');
     // «مساحة الأصناف قد فارما فلاي» (2026-12-12): جدول الأصناف أكتر من نص الشباك (في فارما فلاي ~58%، وكان هنا ~40%)
@@ -188,7 +189,7 @@ function fakeBooks(){
       return {fs:parseFloat(getComputedStyle(s).fontSize),color:getComputedStyle(s).color,inW:s.scrollWidth<=s.clientWidth+1,inH:r.bottom<=b.bottom+1,th:document.querySelector('.ag-win .sa-grid thead th').getBoundingClientRect().height}});
     assert.ok(big.fs>=50&&big.fs<=72&&big.inW&&big.inH,'الإجمالي أصغر شوية وجوه لوحه: '+JSON.stringify(big));
     assert.equal(big.color,'rgb(196, 22, 28)','الإجمالي أحمر');
-    assert.ok(big.th>=40&&big.th<=43,'راس الجدول سطر واحد بارتفاع مرة ونص (2026-12-21 «سم و نص»): '+big.th);
+    if(!MODERN)assert.ok(big.th>=40&&big.th<=43,'راس الجدول سطر واحد بارتفاع مرة ونص (2026-12-21 «سم و نص»): '+big.th);
 
     // كود مش موجود
     // «أصوات البيع»: نغمة رفض للغلط ونغمة حفظ (فارما فلاي مش صامت إلا لو اتقفل)
@@ -240,10 +241,10 @@ function fakeBooks(){
     await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.type('2');await page.keyboard.press('ArrowDown');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][3],r[0][4],r[0][9]],['0','2','20.000'],'ورجعت شريطين');
     // «كذا شاشة مفتوحة مع بعض» زي فارما فلاي (البند 465): Ctrl+I يفتح الأصناف والبيع بيفضل مفتوح ورا بفاتورته، واسمه فوق
-    assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية في الأول');
+    if(!MODERN)assert.equal(await page.isVisible('#agTabs'),false,'مفيش شاشات مستخبية في الأول');
     await page.keyboard.press('Control+KeyI');await page.waitForSelector('#itQ');
     assert.match(await page.textContent('#agTabs'),/مبيعات/,'البيع في أسماء الشاشات');assert.equal(await page.$('#saCode'),null,'البيع ورا الأصناف');
-    assert.equal(await raw.isVisible('#saCode'),true,'وباين من تحتها');
+    assert.equal(await raw.isVisible('#saCode'),!MODERN,'وباين من تحتها («عصري»: شاشة واحدة ظاهرة)');
     await page.fill('#itQ','demo');
     if(shots){await page.screenshot({path:path.join(shots,'agza-multi-1366.png')})}
     await page.setViewportSize({width:412,height:860});
@@ -256,14 +257,14 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
     assert.match(await page.textContent('#agTabs'),/الأصناف/);
     // أسماء الشاشات في الهيدر: مابتاخدش من طول الشباك (سطر الاختصارات كله باين)، والجدول لسه نص الشباك
-    const cover=await page.evaluate(()=>({keys:document.querySelector('.ag-win .sa-keys').getBoundingClientRect().bottom,win:document.querySelector('.ag-win').getBoundingClientRect().bottom,
+    if(!MODERN){const cover=await page.evaluate(()=>({keys:document.querySelector('.ag-win .sa-keys').getBoundingClientRect().bottom,win:document.querySelector('.ag-win').getBoundingClientRect().bottom,
       tabs:document.getElementById('agTabs').getBoundingClientRect().bottom,top:document.querySelector('.ag-win').getBoundingClientRect().top,vh:innerHeight}));
-    assert.ok(cover.keys<=cover.win&&cover.win<cover.vh&&cover.tabs<=cover.top,'أسماء الشاشات فوق الشباك مش عليه: '+JSON.stringify(cover));
+    assert.ok(cover.keys<=cover.win&&cover.win<cover.vh&&cover.tabs<=cover.top,'أسماء الشاشات فوق الشباك مش عليه: '+JSON.stringify(cover));}
     assert.ok(await share()>=0.47,'الجدول مع الشاشة المستخبية (وسطر الحالة جوه الشاشة من 12-14): '+await share());
     // دوسة على اسم الأصناف فوق: بتيجي قدام بالبحث اللي كان مكتوب، وEsc يقفلها والبيع يبقى قدام
     await page.click('#agTabs .ag-tab:not(.on)');await page.waitForSelector('#itQ');assert.equal(await page.inputValue('#itQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('#saCode');await nRows(1);
-    assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة');
+    if(!MODERN)assert.equal(await page.isVisible('#agTabs'),false,'شاشة واحدة مفتوحة');
     await page.waitForFunction(()=>document.activeElement.id==='saCode');
     // «ارباح الفاتورة» (خيارات ← 5) زي فارما فلاي، على قانون التكلفة: شريطين × تكلفة الجزء 7 = 14.00، الربح 6.00 (30.00%)
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
@@ -337,7 +338,7 @@ function fakeBooks(){
     // «المساحات صغيرة برضه» (2026-12-12): سطر الصنف سطر واحد واطي زي فارما فلاي (العربي جنب الإنجليزي)، فالجدول بيشيل ضعف الأصناف
     const tall=await page.$$eval('.sa-rows tr',t=>t.map(x=>Math.round(x.getBoundingClientRect().height)));
     // 2026-12-14 طلبه: «عرض الصنف فى الفاتورتين ممكن يزيد ٣ مل … مع تضخيم الكتابه»: سطر واحد برضه، أعلى 3 مللي
-    assert.ok(tall.every(h=>h>=34&&h<=44),'سطر الصنف: '+tall.join(','));
+    assert.ok(tall.every(h=>h>=34&&h<=(MODERN?56:44)),'سطر الصنف: '+tall.join(','));
     // «مفيش اسم عربي جنب الاسم الانجليزي اصلا»: السطر بالإنجليزي بس زي فارما فلاي
     assert.equal(await page.$$eval('.sa-rows td.sa-name small:not([class])',s=>s.filter(x=>x.offsetParent).length),0,'اسم عربي ظاهر في السطر');
 
@@ -352,13 +353,13 @@ function fakeBooks(){
     const box=s=>page.$eval(s,e=>{const r=e.getBoundingClientRect();return {x:r.x,r:r.right}});
     assert.equal(await page.$eval('.sa-grid table',t=>getComputedStyle(t).direction),'ltr');
     assert.ok((await box('.sa-grid thead th:first-child')).x<(await box('.sa-grid thead th:last-child')).x,'م على الشمال');
-    assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
-    assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
+    if(!MODERN)assert.ok((await box('.sa-info')).r<(await box('.sa-total')).x,'مربع الصنف على شمال الإجمالي');
+    if(!MODERN)assert.ok((await box('.sa-h')).r<(await box('.sa-bill')).x,'«مبيعات» على الشمال');
     assert.equal(await page.textContent('.sa-vat output'),'0.00');
     // 2026-12-20: العنوان شريطة ملوّنة بكتابة كحلي، والراس نفسه شفاف؛ والسطر اللي بيتنقل على الأصناف أخف من راس الجدول
     const bar=await page.$eval('.ag-win > .ag-win-bar',e=>{const t=getComputedStyle(e.querySelector('b'));
       return {bar:getComputedStyle(e).backgroundColor,ribbon:t.backgroundImage.includes('linear-gradient(90deg'),ink:t.color}});
-    assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',ribbon:true,ink:'rgb(23, 59, 88)'},'عنوان الشباك');
+    if(!MODERN)assert.deepEqual(bar,{bar:'rgba(0, 0, 0, 0)',ribbon:true,ink:'rgb(23, 59, 88)'},'عنوان الشباك');
     // الخفة بتتقاس بالإضاءة الفعلية (مش متوسط القنوات): السطر المتعلّم لونه بيلف على عجلة الألوان (2026-12-21) والإضاءة بتفضل
     const tone=await page.evaluate(()=>{const cv=document.createElement('canvas');cv.width=cv.height=1;const g=cv.getContext('2d',{willReadFrequently:true});
       const lum=c=>{g.clearRect(0,0,1,1);g.fillStyle='#000';g.fillStyle=c;g.fillRect(0,0,1,1);const d=g.getImageData(0,0,1,1).data,l=v=>{v/=255;return v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*l(d[0])+0.7152*l(d[1])+0.0722*l(d[2])};
@@ -366,9 +367,9 @@ function fakeBooks(){
       const rowC=getComputedStyle(tr.cells[1]).backgroundColor;if(!had)tr.classList.remove('on');
       const headC=getComputedStyle(document.querySelector('.ag-win .sa-grid thead th')).backgroundColor;
       return {row:lum(rowC),head:lum(headC),rowC,headC}});
-    assert.ok(tone.row>tone.head+0.08&&tone.row<tone.head+0.25,'السطر المتعلّم أخف من راس الجدول '+JSON.stringify(tone));
+    if(!MODERN)assert.ok(tone.row>tone.head+0.08&&tone.row<tone.head+0.25,'السطر المتعلّم أخف من راس الجدول '+JSON.stringify(tone));
     assert.notEqual(tone.rowC.replace(/\s/g,''),tone.headC.replace(/\s/g,''),'لون السطر المتعلّم غير لون راس الجدول');
-    const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');
+    if(!MODERN){const k0=await box('.sa-keys [data-key="C"]'),k1=await box('.sa-keys [data-key="X"]');assert.ok(k0.x<k1.x,'سطر المفاتيح من الشمال: C الأول');}
     // «خيارات» = «خيارات المبيعات» بتاع فارما فلاي (تسليم الخزينة، التذاكر المحفوظة، الرجوع) وبنودها التانية، وEsc يقفل
     await page.click('[data-opts]');await pop('opts');
     assert.equal(await page.textContent('.sa-pop[data-name="opts"] .sa-popbar b'),'خيارات المبيعات');
@@ -378,7 +379,7 @@ function fakeBooks(){
     // تسليم الخزينة والفاتورة مفتوحة: «يجب انهاء عملية البيع الحالية اولا»
     await page.keyboard.press('Digit1');await noPop();await msgHas(/يجب انهاء عملية البيع الحالية اولا/);
     await page.click('[data-opts]');await pop('opts');
-    assert.ok(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar b',e=>getComputedStyle(e).backgroundImage.includes('linear-gradient(90deg')),'الشباك الصغير اللي فوق ليه نفس شريطة العنوان');
+    if(!MODERN)assert.ok(await page.$eval('.sa-pop[data-name="opts"] .sa-popbar b',e=>getComputedStyle(e).backgroundImage.includes('linear-gradient(90deg')),'الشباك الصغير اللي فوق ليه نفس شريطة العنوان');
     await page.keyboard.press('Escape');await noPop();
     // الأزرار السريعة في F2 (طلبه: «خصم نص وخصم جنيه وخصم 2 … وإضافة نص …»): الزرار بيتطبّق والشباك بيتقفل على طول
     await page.keyboard.press('F2');await pop('disc');
@@ -422,7 +423,7 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await noPop();
     r=await rows();assert.deepEqual([r[0][6],r[0][9]],['10%','18.000']);await totalIs('38.00');
     // القيمة أكبر من الصنف
-    await page.click('.sa-keys [data-key="SF2"]');await pop('ldisc');
+    await page.click('.ag-win [data-key="SF2"]');await pop('ldisc');
     await page.fill('.sa-pop[data-name="ldisc"] [data-am]','25');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/الخصم أكبر من قيمة الصنف/.test(document.querySelector('.sa-pop[data-name="ldisc"] .sa-err').textContent));
     // «شيل الخصم»
@@ -631,41 +632,42 @@ function fakeBooks(){
     // كل فاتورة شباك (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»): اللي مش شغالة شباك للعرض بس جنبها، ودوسة عليه تخليه هو الشغال
     const bills=()=>page.textContent('.sa-bill');
     const billIs=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-bill').textContent),re.source);
-    const ghosts=()=>page.$$eval('.sa-g',g=>g.map(x=>x.dataset.k+(Number(x.dataset.b)+1)+':'+x.querySelector('.ag-win-bar b').textContent));
+    const others=()=>MODERN?page.locator('.md-bill:not(.add):not(.on)').count():page.locator('.sa-g').count();   // «عصري»: الفواتير التانية زراير فوق بدل شبابيك ورا
+    const ghosts=()=>MODERN?page.$$eval('.md-bill:not(.add):not(.on)',b=>b.map(x=>{const n=Number(x.dataset.bill)+1;return 'sale'+n+':تسجيل مبيعات · فاتورة '+n})):page.$$eval('.sa-g',g=>g.map(x=>x.dataset.k+(Number(x.dataset.b)+1)+':'+x.querySelector('.ag-win-bar b').textContent));
     const dragBar=async(sel,dx,dy,mid)=>{const b=await page.locator(sel).first().boundingBox();const x=mid?b.x+b.width/2:b.x+12,y=b.y+b.height/2;   // الشمال = الجزء الباين من الشباك اللي ورا
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx/2,y+dy/2);await page.mouse.move(x+dx,y+dy);await page.mouse.up()};
     await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 2 من 2/);
-    assert.equal(await page.locator('.sa-g').count(),1,'الفاتورة 1 فيها صنف: بقت شباك لوحدها');
+    assert.equal(await others(),1,'الفاتورة 1 فيها صنف: بقت شباك لوحدها');
     await code('203');await nRows(1);
-    assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مبيعات · فاتورة 2');
+    if(!MODERN)assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مبيعات · فاتورة 2');
     await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 3 من 3/);
     await code('203');await nRows(1);
     assert.deepEqual(await ghosts(),['sale1:تسجيل مبيعات · فاتورة 1','sale2:تسجيل مبيعات · فاتورة 2']);
-    assert.match(await page.textContent('.sa-g[data-b="0"] .sa-total strong'),/^10\.00$/);
+    if(!MODERN)assert.match(await page.textContent('.sa-g[data-b="0"] .sa-total strong'),/^10\.00$/);
     await page.keyboard.press('Control+KeyS');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
     assert.match(await bills(),/فاتورة 3 من 3/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-wins-1366.png')});
     // كل الشبابيك بنفس حجم الشاشة الأساسية ومكانها (طلبه 2026-12-15: «حجمها بيصغر. لا، انا عايزها حجمها تبقى نفس الحجم»)، والتانيين وراها
     const rect=s=>page.$eval(s,x=>{const r=x.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]});
-    assert.deepEqual(await rect('.sa-g[data-b="0"]'),await rect('.ag-win'),'نفس الحجم والمكان');
+    if(!MODERN)assert.deepEqual(await rect('.sa-g[data-b="0"]'),await rect('.ag-win'),'نفس الحجم والمكان');
     // PgDn: الفاتورة اللي بعدها (بعد 3 = 1) بقت هي الشغالة، و3 بقت ورا
     await page.keyboard.press('PageDown');await billIs(/فاتورة 1 من 3/);
     assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale2','sale3']);
     // سحب الشباك الشغال من عنوانه: بيتحرك ومكانه بيتفتكر، والسحب مش دوسة؛ اللي وراه بيبان ودوسة عليه تخليه هو الشغال
-    await dragBar('.ag-win > .ag-win-bar',-200,150,true);
+    if(!MODERN){await dragBar('.ag-win > .ag-win-bar',-200,150,true);
     assert.match(await bills(),/فاتورة 1 من 3/,'السحب ماغيّرش الفاتورة الشغالة');
     assert.equal(await page.$eval('.ag-win',g=>g.style.getPropertyValue('--dx')),'-200px');
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale0']),[-200,150]);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos'))['bill-sale0']),[-200,150]);}
     // المرتجع: 2 بالكتير، وشباك المبيعات بفواتيره التلاتة بيفضل مفتوح وراه (2026-12-21: كل نوع شباكه لوحده)
     await page.keyboard.press('Control+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
-    assert.equal(await page.locator('.sa-g').count(),0,'المرتجع لوحده');assert.equal(await raw.locator('.ag-slot:not(.on) .sa-g[data-k="sale"]').count(),2,'والبيع وراه بفواتيره');
-    assert.equal(await raw.$eval('.ag-win[data-kind="sales"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');
+    assert.equal(await others(),0,'المرتجع لوحده');if(!MODERN){assert.equal(await raw.locator('.ag-slot:not(.on) .sa-g[data-k="sale"]').count(),2,'والبيع وراه بفواتيره');
+    assert.equal(await raw.$eval('.ag-win[data-kind="sales"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');}
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
-    assert.equal(await page.locator('.sa-g').count(),1);
-    assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
+    assert.equal(await others(),1);
+    if(!MODERN)assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
     if(shots)await page.screenshot({path:path.join(shots,'agza-returns-wins-1366.png')});
     // Shift+X وفيه مرتجع تاني: شباك ده بيتقفل والتاني بيبقى الشغال
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();
@@ -676,27 +678,27 @@ function fakeBooks(){
     await billIs(/فاتورة 1 من 3/);
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 2/);
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await billIs(/فاتورة 1 من 1/);
-    await nRows(1);assert.equal(await page.locator('.sa-g').count(),0);
+    await nRows(1);assert.equal(await others(),0);
     assert.equal(await page.locator('.ag-slot.on.ag-multi').count(),0);
     // «مبيعات جديدة» Alt+N و«مرتجعات» Alt+R (زي زراير فارما فلاي): فاتورة فاضية، وفاتورة فاضية مفتوحة بيروح لها بدل ما يفتح زيادة
-    assert.match(await page.textContent('.sa-btns'),/^انهاء\s*خيارات\s*استخدام الأدوية\s*Ctrl\+L$/,'من غير «مبيعات جديدة» و«مرتجعات» (الاختصار Alt+N / Alt+R كفاية)');
+    if(!MODERN)assert.match(await page.textContent('.sa-btns'),/^انهاء\s*خيارات\s*استخدام الأدوية\s*Ctrl\+L$/,'من غير «مبيعات جديدة» و«مرتجعات» (الاختصار Alt+N / Alt+R كفاية)');
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);await nRows(0);
     await page.keyboard.press('Alt+KeyN');await billIs(/فاتورة 2 من 2/);
-    assert.equal(await page.$('.sa-btns [data-new]'),null,'زراير «مبيعات جديدة» و«مرتجعات» اتشالت من الفاتورة: الاختصار كفاية');
+    assert.equal(await page.$('.ag-win [data-new]'),null,'زراير «مبيعات جديدة» و«مرتجعات» اتشالت من الفاتورة: الاختصار كفاية');
     await page.keyboard.press('Alt+KeyR');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مرتجعات');
     await billIs(/مرتجع 1 من 1/);await nRows(0);
     await page.keyboard.press('Alt+KeyN');await page.waitForFunction(()=>document.querySelector('.sa-h').textContent==='مبيعات');
     await billIs(/فاتورة 2 من 2/);await nRows(0);
     await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 1 من 1/);await nRows(1);
     // الشباك نفسه بيتسحب من عنوانه، ومكانه بيتفتكر لما يتقفل ويتفتح، ودبل كليك على العنوان بيرجّعه
-    await dragBar('.ag-win > .ag-win-bar',-150,40,true);   // من النص: الـ × على الشمال
+    if(!MODERN){await dragBar('.ag-win > .ag-win-bar',-150,40,true);   // من النص: الـ × على الشمال
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px');
     await page.keyboard.press('Escape');await raw.waitForSelector('.ag-win[data-kind="sales"]',{state:'detached'});
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'-150px','نفس المكان');
     await page.dblclick('.ag-win > .ag-win-bar b');
     assert.equal(await page.$eval('.ag-win',w=>w.style.getPropertyValue('--dx')),'0px');
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos')).sales),undefined);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('agza.winpos')).sales),undefined);}
     // الفاتورة المفتوحة بتفضل بعد ما الصفحة تتقفل، وسعرها بيتحدّث من الدفتر لو اتغيّر
     db.items.find(i=>i.id===203).price=11;
     await page.reload();await page.waitForSelector('#app:not(.hidden)');

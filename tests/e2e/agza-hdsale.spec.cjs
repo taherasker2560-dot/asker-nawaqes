@@ -109,7 +109,7 @@ function fakeBooks(){
 
     // 1) H: «مبيعات توصيل للمنازل»، والمندوب اللي في الخدمة لوحده بيتختار
     await addItem(page);
-    assert.ok((await page.textContent('.sa-keys')).includes('توصيل طلبات'),'زرار H في صف الأزرار');
+    assert.ok((await page.textContent('.ag-win [data-key="H"]')).includes('توصيل طلبات'),'زرار H في صف الأزرار');
     await page.keyboard.press('KeyH');await page.waitForSelector(P);
     assert.equal(await page.textContent(P+' .sa-popbar b'),'مبيعات توصيل للمنازل');
     await page.waitForSelector(P+' .sa-boy');

@@ -151,7 +151,7 @@
   html.ag-d-modern .ag-drop.md-two > * { break-inside: avoid; }
   html.ag-d-modern .ag-drop .ag-item { padding: 6px 12px; }
 
-  html.ag-d-modern .md-open:not(.hidden) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 64px; margin-top: 10px; }
+  html.ag-d-modern .md-open:not(.hidden) { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 46px; margin-top: 10px; }
   html.ag-d-modern .md-open h6 { flex: none; margin: 0 12px 4px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
   html.ag-d-modern .md-open .ag-tabs { display: flex; flex: 0 1 auto; flex-flow: column nowrap; align-items: stretch; gap: 1px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; scrollbar-width: thin; }
   html.ag-d-modern .md-open .ag-tab { display: flex; flex: none; align-items: center; gap: 8px; width: 100%; max-width: none; padding: 5px 12px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--ink2);
@@ -166,7 +166,21 @@
   html.ag-d-modern :is(.ag-tab:hover, .ag-tab.on, .ag-tab:focus-visible) > .md-x { opacity: 1; }
   html.ag-d-modern .md-x:hover { background: var(--bad-bg, #fdecec); color: var(--total-ink); }
 
-  html.ag-d-modern .md-me { display: flex; flex: none; align-items: center; gap: 8px; margin-top: auto; padding: 8px 6px 2px 0; }
+  /* «مفاتيح البرنامج الهامة» والساعة: دايمًا باينين في القايمة، زي ما هما جنب الشاشات في «كلاسيك» (modern.js بينقل نفس القايمة هنا) */
+  html.ag-d-modern .md-hot { display: block; flex: none; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+  html.ag-d-modern .md-hot h6 { margin: 0 12px 2px; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  html.ag-d-modern .md-hot .ag-keys { display: block; margin: 0; padding: 0; list-style: none; }
+  html.ag-d-modern .md-hot .ag-keys li { margin: 0; padding: 0; border: 0; }
+  html.ag-d-modern .md-hot .ag-keys button { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-height: 0; padding: 2px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); font-size: 12.5px; font-weight: 400; line-height: 1.45; text-align: right; white-space: nowrap; }
+  html.ag-d-modern .md-hot .ag-keys button:hover { background: var(--hover); color: var(--ink); }
+  html.ag-d-modern .md-hot .ag-keys button span { min-width: 0; color: inherit; font-size: 0; }
+  html.ag-d-modern .md-hot .ag-keys button span::before { content: attr(data-k); padding: 1px 5px; border-radius: 5px; background: var(--hover); color: var(--muted); font-size: 10.5px; font-weight: 500; }
+  html.ag-d-modern .md-time { display: block; flex: none; margin: auto 12px 0; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+  html.ag-d-modern .md-time > * { display: block; margin: 0; overflow: hidden; line-height: 1.5; text-overflow: ellipsis; }
+  html.ag-d-modern .md-time b { color: var(--ink); font-weight: 600; }
+  html.ag-d-modern .md-time :is(#stData, .ag-system) { font-size: 11px; }
+  html.ag-d-modern .md-time .ag-system { width: fit-content; color: var(--ink2); font-weight: 500; }
+  html.ag-d-modern .md-me { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 6px 2px 0; }
   html.ag-d-modern .md-av { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hover); color: var(--ink2); font-size: 14px; font-weight: 600; }
   html.ag-d-modern .md-who { flex: 1; min-width: 0; line-height: 1.25; }
   html.ag-d-modern .md-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -276,7 +290,6 @@
   html.ag-d-modern #mdNote .ag-facts { display: flex; gap: 4px 16px; margin: 0; }
   html.ag-d-modern #mdNote .ag-facts > div { display: flex; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; }
   html.ag-d-modern #mdNote .ag-facts :is(span, b) { font-size: 12px; font-weight: 400; color: var(--muted); }
-  html.ag-d-modern #mdNote .ag-system { margin: 0; color: var(--ink2); font-weight: 500; }
   html.ag-d-modern .md-start { display: flex; flex: none; flex-direction: column; align-items: center; width: 100%; margin-top: clamp(16px, 9vh, 92px); }
   html.ag-d-modern .md-hello { text-align: center; }
   html.ag-d-modern .md-hello h2 { margin: 0; font-size: 30px; font-weight: 600; }
@@ -300,6 +313,11 @@
   html.ag-d-modern .md-quick button:hover { background: var(--hover); color: var(--ink); }
   html.ag-d-modern .md-quick .md-ic { width: 16px; height: 16px; color: var(--accent-ink); }
   html.ag-d-modern .md-quick kbd { font-size: 11px; }
+  html.ag-d-modern .md-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 22px; width: 100%; max-width: 880px; margin-top: 18px; color: var(--muted); font-size: 12.5px; }
+  html.ag-d-modern .md-foot p { margin: 0; }
+  html.ag-d-modern .md-foot .ag-tip { display: inline-flex; align-items: baseline; gap: 6px; width: auto; margin: 0; padding: 0; border: 0; color: var(--muted); font-size: 12.5px; }
+  html.ag-d-modern .md-foot .ag-tip[hidden] { display: none; }
+  html.ag-d-modern .md-foot .ag-tip b { flex: none; color: var(--accent-ink); font-size: 12.5px; }
   html.ag-d-modern .md-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; width: 100%; max-width: 880px; margin-top: clamp(22px, 6vh, 52px); }
   html.ag-d-modern .md-stat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); color: var(--ink); text-align: right; }
   html.ag-d-modern .md-stat:hover { background: var(--soft); }
@@ -381,12 +399,13 @@
   html.ag-d-modern .sa-md.ret .sa-h { color: var(--total-ink); }
   html.ag-d-modern .sa-md .sa-title { display: none; }   /* نفس كلام العنوان */
   html.ag-d-modern .sa-md .sa-bill { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0; min-width: 0; overflow: hidden; font-size: 12px; }
-  html.ag-d-modern .md-bills { display: flex; gap: 4px; }
+  html.ag-d-modern .md-bills { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  html.ag-d-modern .md-bill { flex: none; }
   html.ag-d-modern .md-bill { padding: 3px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12.5px; }
   html.ag-d-modern .md-bill:hover { background: var(--hover); color: var(--ink); }
   html.ag-d-modern .md-bill.on { background: var(--hover); color: var(--ink); font-weight: 500; }
   html.ag-d-modern .md-bill u { color: var(--muted); text-decoration: none; }
-  html.ag-d-modern .md-tools { display: flex; gap: 2px; margin-inline-start: auto; }
+  html.ag-d-modern .md-tools { display: flex; flex: none; gap: 2px; margin-inline-start: auto; }
   html.ag-d-modern .md-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 13px; }
   html.ag-d-modern .md-tools button:hover { background: var(--hover); }
   html.ag-d-modern .md-tools button.bad { color: var(--total-ink); }
@@ -394,46 +413,47 @@
 
   html.ag-d-modern body #windows .sa-md .sa-grid { position: relative; flex: 1 1 0; min-height: 120px; max-height: none; margin-top: 8px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
   html.ag-d-modern .sa-md .sa-grid table { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-  html.ag-d-modern .sa-md col.c-n { width: 36px; }
-  html.ag-d-modern .sa-md col.c-mq { width: 142px; }
-  html.ag-d-modern .sa-md col.c-mp { width: 82px; }
-  html.ag-d-modern .sa-md col.c-md { width: 58px; }
-  html.ag-d-modern .sa-md col.c-mx { width: 80px; }
-  html.ag-d-modern .sa-md col.c-mt { width: 96px; }
-  html.ag-d-modern body:not(.cd-printing) #windows .sa-md .sa-grid thead th { height: 34px; padding: 0 8px; background: var(--page); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 400; vertical-align: middle; }
-  html.ag-d-modern body #windows .sa-md .sa-grid :is(th, td):nth-child(n+3) { text-align: center; }
+  /* العشر أعمدة بتاعة «كلاسيك» كلها (sales.js: HEAD) */
+  html.ag-d-modern .sa-md .sa-grid col.c-n { width: 34px; } html.ag-d-modern .sa-md .sa-grid col.c-code { width: 72px; } html.ag-d-modern .sa-md .sa-grid col.c-q { width: 84px; }
+  html.ag-d-modern .sa-md .sa-grid col.c-p { width: 82px; } html.ag-d-modern .sa-md .sa-grid col.c-d { width: 58px; } html.ag-d-modern .sa-md .sa-grid col.c-x { width: 80px; } html.ag-d-modern .sa-md .sa-grid col.c-t { width: 92px; }
+  html.ag-d-modern body:not(.cd-printing) #windows .sa-md .sa-grid thead th { height: 34px; padding: 0 5px; background: var(--page); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 400; vertical-align: middle; }
+  html.ag-d-modern body #windows .sa-md .sa-grid :is(th, td):is(:first-child, :nth-child(n+4)) { text-align: center; }
   html.ag-d-modern body #windows .sa-md .sa-grid :is(th, td):last-child { text-align: right; }
-  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 62px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 15px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 54px; padding: 4px 5px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 15px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums; }
   html.ag-d-modern body #windows .sa-md .sa-grid tbody tr:hover > td { background: var(--soft); }
   html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td { background: var(--sel); border-bottom-color: transparent; }
   html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td:first-child { border-radius: 14px 0 0 14px; box-shadow: inset 3px 0 0 var(--accent); }
   html.ag-d-modern body #windows .sa-md .sa-grid tbody tr.on > td:last-child { border-radius: 0 14px 14px 0; }
-  html.ag-d-modern body #windows .sa-md td.md-n { color: var(--muted); font-size: 13px; }
-  html.ag-d-modern body #windows .sa-md td.sa-name { overflow: hidden; }
-  html.ag-d-modern .sa-md td.sa-name > .ph { width: 40px; height: 40px; margin-inline-end: 10px; }
-  html.ag-d-modern .sa-md td.sa-name > .ph.none { display: none; }
-  html.ag-d-modern .sa-md td.sa-name > span { display: block; overflow: hidden; font-size: 15.5px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-  html.ag-d-modern body #windows .sa-md td.sa-name > small { color: var(--muted); font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td:nth-child(-n+2) { color: var(--muted); font-size: 13px; }
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-name { overflow: hidden; }
+  html.ag-d-modern .sa-md .sa-rows td.sa-name > .ph { width: 40px; height: 40px; margin-inline-end: 10px; }
+  html.ag-d-modern .sa-md .sa-rows td.sa-name > .ph.none { display: none; }
+  html.ag-d-modern .sa-md .sa-rows td.sa-name > span { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; text-align: left; overflow-wrap: anywhere; }   /* الاسم الطويل بينزل سطر تاني، مابيتقصّش */
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-name > small { color: var(--muted); font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html.ag-d-modern body #windows .sa-md .sa-grid tr td.sa-name > small * { color: inherit; font-weight: inherit; }
-  html.ag-d-modern .md-q { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; width: 126px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); direction: ltr; }
-  html.ag-d-modern .md-q button { flex: none; width: 27px; height: 27px; padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--ink2); font-size: 16px; line-height: 1; }
+  html.ag-d-modern .md-q { display: inline-flex; align-items: center; justify-content: space-between; width: 76px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); direction: ltr; }
+  html.ag-d-modern .md-q b { font-size: 14.5px; font-weight: 600; }
+  html.ag-d-modern .md-q button::before { content: '−'; }
+  html.ag-d-modern .md-q button[data-step="1"]::before { content: '+'; }
+  html.ag-d-modern .md-u::before { content: attr(data-have); }   /* «الموجود» تحت الاسم */
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-name > small:not([class]) { display: none; }   /* «مفيش اسم عربي جنب الاسم الانجليزي اصلا» (2026-12-12)، زي كلاسيك */
+  html.ag-d-modern .md-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html.ag-d-modern .sa-md .sa-bill > .md-sr + i { display: none; }
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-name > small[class] { display: inline-block; max-width: 100%; margin: 0 14px 0 0; vertical-align: top; }
+  html.ag-d-modern .sa-md .sa-rows td[data-c="x"]:empty::before { content: '—'; color: var(--muted); }
+  html.ag-d-modern .md-q button { flex: none; width: 23px; height: 23px; padding: 0; border: 0; border-radius: 50%; background: var(--hover); color: var(--ink2); font-size: 16px; line-height: 1; }
   html.ag-d-modern .md-q button:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
   html.ag-d-modern .md-q button:disabled { opacity: 0.4; }
-  html.ag-d-modern .md-qn { direction: rtl; min-width: 0; overflow: hidden; font-size: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
-  html.ag-d-modern .md-qn b { font-weight: 600; }
-  html.ag-d-modern .md-qn u { color: var(--muted); font-size: 12px; text-decoration: none; }
-  html.ag-d-modern body #windows .sa-md tr.over .md-qn b { color: var(--total-ink); }
-  html.ag-d-modern body #windows .sa-md td.md-sum { font-weight: 600; }
-  html.ag-d-modern .md-no { color: var(--muted); font-style: normal; }
-  html.ag-d-modern body #windows .sa-md td.sa-soon { color: var(--warn-ink); }
-  html.ag-d-modern body #windows .sa-md td.sa-vp { color: var(--accent-ink); cursor: pointer; }
-  html.ag-d-modern body #windows .sa-md td .sa-link { padding: 2px 8px; border-radius: 999px; background: var(--hover); color: inherit; font-weight: 400; text-decoration: none; }
-  html.ag-d-modern body #windows .sa-md td .sa-link:hover { background: var(--accent-hover); }
-  html.ag-d-modern body #windows .sa-md tr.on td .sa-link { background: var(--card); }
-  /* الفاتورة الفاضية */
+  html.ag-d-modern body #windows .sa-md .sa-rows tr.over .md-q b { color: var(--total-ink); }
+  html.ag-d-modern body #windows .sa-md .sa-rows td:last-child { font-weight: 600; }
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-soon { color: var(--warn-ink); }
+  html.ag-d-modern body #windows .sa-md .sa-rows td.sa-vp { color: var(--accent-ink); cursor: pointer; }
+  html.ag-d-modern body #windows .sa-md .sa-rows td .sa-link { padding: 2px 8px; border-radius: 999px; background: var(--hover); color: inherit; font-weight: 400; text-decoration: none; }
+  html.ag-d-modern body #windows .sa-md .sa-rows td .sa-link:hover { background: var(--accent-hover); }
+  html.ag-d-modern body #windows .sa-md .sa-rows tr.on td .sa-link { background: var(--card); }
+  /* الفاتورة الفاضية: راس الجدول بأعمدته بيفضل باين */
   html.ag-d-modern .md-empty { display: none; }
-  html.ag-d-modern .sa-md.none .sa-grid table { display: none; }
-  html.ag-d-modern .sa-md.none .md-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; direction: rtl; color: var(--muted); font-size: 14px; text-align: center; }
+  html.ag-d-modern .sa-md.none .md-empty { position: absolute; inset: 34px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; direction: rtl; color: var(--muted); font-size: 14px; text-align: center; }
   html.ag-d-modern .md-empty .md-ic { width: 40px; height: 40px; margin-bottom: 8px; stroke-width: 1.2; opacity: 0.6; }
   html.ag-d-modern .md-empty b { color: var(--ink); font-size: 18px; font-weight: 600; }
   html.ag-d-modern .sa-md .sa-msg { flex: none; min-height: 20px; margin: 4px 10px; font-size: 13px; line-height: 20px; }
@@ -450,26 +470,25 @@
   html.ag-d-modern .md-tot dl { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin: 10px 0 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
   html.ag-d-modern .md-tot dt { color: var(--muted); }
   html.ag-d-modern .md-tot dd { margin: 0; color: var(--ink2); }
-  html.ag-d-modern .sa-md .sa-vat { justify-content: space-between; margin-top: 2px; direction: rtl; font-size: 13.5px; font-weight: 400; }
-  html.ag-d-modern .sa-md .sa-vat:not(.on) { display: none; }
+  html.ag-d-modern .sa-md .sa-vat { justify-content: space-between; color: var(--muted); margin-top: 2px; direction: rtl; font-size: 13.5px; font-weight: 400; }
   html.ag-d-modern .sa-md .sa-vat output { min-width: 0; padding: 0; border: 0; background: none; font-weight: 400; }
   html.ag-d-modern body .sa-md .sa-total { display: block; margin-top: 10px; padding: 10px 0 0; border: 0; border-top: 1px dashed var(--line); border-radius: 0; background: none; box-shadow: none; text-align: center; }
   html.ag-d-modern .sa-md .sa-total small { color: var(--muted); font-size: 13px; font-weight: 400; }
   html.ag-d-modern body .sa-md .sa-total strong { display: block; overflow: hidden; color: var(--total-ink); font-size: 50px; font-weight: 700; line-height: 1.12; letter-spacing: 0.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   html.ag-d-modern .sa-md .sa-sub { color: var(--muted); font-size: 12px; }
   html.ag-d-modern .md-pay { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 3px; margin-top: 12px; padding: 3px; border-radius: 13px; background: var(--hover); }
-  html.ag-d-modern .md-pay button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 13.5px; }
+  html.ag-d-modern .md-pay button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 5px 0 6px; border: 0; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 12.5px; line-height: 1.3; white-space: nowrap; }
   html.ag-d-modern .md-pay button:hover { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
   html.ag-d-modern .md-end { display: block; width: 100%; height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: var(--accent); color: var(--mark-ink); font-size: 17px; font-weight: 600; }
   html.ag-d-modern .md-end:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
-  html.ag-d-modern .md-more { display: flex; gap: 8px; margin-top: 8px; }
-  html.ag-d-modern .md-more button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; padding: 7px 0; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink2); font-size: 13.5px; }
+  html.ag-d-modern .md-more { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  html.ag-d-modern .md-more .md-use { grid-column: 1 / -1; }
+  html.ag-d-modern .md-more button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink2); font-size: 13.5px; }
   html.ag-d-modern .md-more button:hover { background: var(--hover); }
   html.ag-d-modern .md-it { color: var(--muted); font-size: 12px; }
   html.ag-d-modern body .sa-md .sa-info { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: 14px; }
   html.ag-d-modern .sa-md .sa-facts { gap: 5px 14px; }
   html.ag-d-modern .sa-md .sa-facts .sa-subs-btn { padding: 3px 11px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
-  html.ag-d-modern .md-use { margin-top: 10px; padding: 5px 12px; border: 0; border-radius: 999px; background: var(--hover); color: var(--ink2); font-size: 12.5px; }
   html.ag-d-modern .sa-md.none .md-item { display: none; }
   html.ag-d-modern .sa-md.ret .md-sale { display: none; }
 }
@@ -478,22 +497,42 @@
   html.ag-d-modern { --md-side: 214px; }
   html.ag-d-modern .md-new { gap: 8px; padding-inline: 10px; font-size: 13.5px; }
   html.ag-d-modern .md-new kbd { font-size: 10px; }
-  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa-md.sa-md { grid-template-columns: minmax(0, 1fr) 318px; }
-  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-bar { left: 334px; }
+  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa-md.sa-md { grid-template-columns: minmax(0, 1fr) 304px; }
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-bar { left: 320px; }
   html.ag-d-modern .md-main { padding: 6px 18px 10px 14px; }
-  html.ag-d-modern .md-tools button { padding: 6px 7px; }
+  html.ag-d-modern .md-tools button { padding: 6px 7px; gap: 5px; font-size: 12.5px; }
+  html.ag-d-modern .sa-md .sa-grid col.c-n { width: 28px; } html.ag-d-modern .sa-md .sa-grid col.c-code { width: 60px; } html.ag-d-modern .sa-md .sa-grid col.c-q { width: 78px; }
+  html.ag-d-modern .sa-md .sa-grid col.c-p { width: 70px; } html.ag-d-modern .sa-md .sa-grid col.c-d { width: 50px; } html.ag-d-modern .sa-md .sa-grid col.c-x { width: 72px; } html.ag-d-modern .sa-md .sa-grid col.c-t { width: 78px; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { padding-inline: 3px; font-size: 14px; }
+  html.ag-d-modern .sa-md .sa-rows td.sa-name > span { font-size: 14px; }
+  html.ag-d-modern .md-q { width: 72px; }
 }
-@media screen and (min-width: 900px) and (max-width: 1240px) {
-  html.ag-d-modern .md-tools kbd { display: none; }
+@media screen and (min-width: 900px) and (max-width: 1300px) {
+  html.ag-d-modern .sa-md .md-head { flex-wrap: wrap; row-gap: 2px; }   /* المفاتيح بأسمائها في سطر لوحدها، مابتستخباش */
+  html.ag-d-modern .md-tools { width: 100%; margin: 0; }
+}
+/* الشاشة اللي مش طويلة (اللاب): القايمة بتتقفّل شوية عشان المفاتيح التسعة كلهم يبانوا من غير سحب */
+@media screen and (min-width: 900px) and (max-height: 860px) {
+  html.ag-d-modern .ag-top { padding: 8px 10px 20px; gap: 0; }
+  html.ag-d-modern .ag-title { padding-bottom: 6px; }
+  html.ag-d-modern .md-new { padding-block: 6px; }
+  html.ag-d-modern :is(.md-home, .ag-menu-btn) { padding-block: 2px; font-size: 13.5px; line-height: 1.6; }
+  html.ag-d-modern .md-home { margin-top: 4px; }
+  html.ag-d-modern .md-open { margin-top: 5px; }
+  html.ag-d-modern .md-open h6 { margin-bottom: 1px; }
+  html.ag-d-modern .md-open .ag-tab { padding-block: 1px; font-size: 13px; }
+  html.ag-d-modern .md-hot { margin-top: 5px; padding-top: 4px; }
+  html.ag-d-modern .md-hot .ag-keys button { padding-block: 0; line-height: 1.55; font-size: 12px; }
+  html.ag-d-modern .md-time { padding-top: 3px; font-size: 11.5px; }
+  html.ag-d-modern .md-time > * { line-height: 1.4; }
+  html.ag-d-modern .md-me { padding: 3px 6px 0 0; }
+  html.ag-d-modern .md-av { width: 28px; height: 28px; }
+}
+@media screen and (min-width: 900px) and (max-height: 660px) {
+  html.ag-d-modern .md-hot { flex: 0 1 auto; min-height: 60px; }
 }
 @media screen and (min-width: 900px) and (max-height: 760px) {
-  html.ag-d-modern .ag-top { padding-top: 10px; }
-  html.ag-d-modern .ag-title { padding-bottom: 8px; }
-  html.ag-d-modern :is(.md-home, .ag-menu-btn) { padding-block: 5px; font-size: 14px; }
-  html.ag-d-modern .md-home { margin-top: 5px; }
-  html.ag-d-modern .md-open { margin-top: 6px; }
-  html.ag-d-modern .md-open .ag-tab { padding-block: 3px; }
-  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 54px; }
+  html.ag-d-modern body #windows .sa-md .sa-grid tbody td { height: 48px; }
   html.ag-d-modern .md-entry { height: 52px; }
   html.ag-d-modern .md-entry .md-round { width: 36px; height: 36px; }
   html.ag-d-modern .md-acc { gap: 8px; padding-block: 8px; }

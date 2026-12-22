@@ -79,7 +79,7 @@ const MIC=()=>{
 
     // البيع: 🎤 جنب الكود ← «بحث عن صنف» وهو سامع ← الاسم العربي يلاقي الإنجليزي، ومايتاخدش لوحده
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
-    await page.click('.sa-cell [data-say="item"]');
+    await page.click('.sa [data-say="item"]');
     await page.waitForSelector('.sa-pop[data-name="search"] .vo-mic.rec');
     await say('ديمو كولد');
     await page.waitForFunction(()=>/DEMOCOLD/.test((document.querySelector('.sa-pop[data-name="search"] tbody')||{}).textContent||''));
@@ -109,7 +109,7 @@ const MIC=()=>{
     assert.equal(await page.locator('.ph-view').count(),0);
 
     // أي مفتاح بيوقف السمع، والكلمة المتأخرة ماتتكتبش
-    await page.click('.sa-cell [data-say="item"]');
+    await page.click('.sa [data-say="item"]');
     await page.waitForSelector('.sa-pop[data-name="search"] .vo-mic.rec');
     await page.evaluate(()=>{window.__old=window.__rec});
     await page.keyboard.type('x');
@@ -173,7 +173,7 @@ const MIC=()=>{
     const c2=await newCtx(412,860),p2=await c2.newPage();p2.on('pageerror',e=>errs.push(e.message));
     await login(p2);
     await p2.keyboard.press('Control+KeyS');await p2.waitForSelector('#saCode');
-    await p2.click('.sa-cell [data-say="item"]');
+    await p2.click('.sa [data-say="item"]');
     await p2.waitForSelector('.sa-pop[data-name="search"] .vo-mic.rec');
     await p2.evaluate(()=>window.__say('تستوفيت'));
     await p2.waitForSelector('.sa-pop[data-name="search"] tbody .ph img');
