@@ -638,7 +638,9 @@ function fakeBooks(){
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx/2,y+dy/2);await page.mouse.move(x+dx,y+dy);await page.mouse.up()};
     await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 2 من 2/);
     assert.equal(await others(),1,'الفاتورة 1 فيها صنف: بقت شباك لوحدها');
-    await code('203');await nRows(1);
+    // رسالة الغلط بتتشال أول ما الصنف الصح ينزل
+    await code('99999');await msgHas(/مفيش صنف بالكود 99999/);
+    await code('203');await nRows(1);await page.waitForFunction(()=>!/مفيش صنف/.test(document.querySelector('.sa-msg').textContent));
     if(!MODERN)assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مبيعات · فاتورة 2');
     await page.keyboard.press('Control+KeyS');await billIs(/فاتورة 3 من 3/);
     await code('203');await nRows(1);
@@ -647,6 +649,27 @@ function fakeBooks(){
     // التلاتة مليانين: Ctrl+S بيلف عليهم (طلبه 2026-12-23، كان بيقف على التالتة)، وكل فاتورة بأصنافها؛ «أقصى عدد» لما يطلب فاتورة جديدة بس (Alt+N)
     for(const n of [1,2,3,1,2,3]){await page.keyboard.press('Control+KeyS');await billIs(new RegExp('فاتورة '+n+' من 3'));await nRows(1);
       assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale1','sale2','sale3'].filter(x=>x!=='sale'+n))}
+    // حرف أمر ولا أول اسم صنف (طلبه 2026-12-23): وفي الفاتورة أصناف، الاسم اللي أوله C R H S M K بيتكتب ومابيفتحش شباك، ولا بيحفظ حاجة
+    {const n0=db.sales.length;
+      for(const [w,d] of [['cefax',0],['cefax',280],['cat',280],['sera',0],['rivo',0],['hibio',0],['mobic',0],['ketofan',0]]){
+        await page.keyboard.type(w,{delay:d});await page.waitForFunction(w=>!document.querySelector('.sa-pop')&&document.querySelector('#saCode').value===w,w);
+        await page.keyboard.press('Enter');await pop('search');assert.equal(await page.inputValue('#saQ'),w);
+        await page.keyboard.press('Escape');await noPop();await nRows(1)}
+      assert.equal(db.sales.length,n0,'كتابة اسم صنف ماسجّلتش بيعة');
+      // والحرف لوحده بيفتح شباكه، ومرتين ورا بعض، ومعاه المبلغ على طول
+      for(const [k,name] of [['KeyC','cash'],['KeyR','credit'],['KeyM','memo']]){await page.keyboard.press(k);await pop(name);await page.keyboard.press('Escape');await noPop()}
+      await page.keyboard.press('KeyC');await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Escape');await noPop();
+      // S بيفتح النقدي، وS تانية على طول مابتزوّدش، وبعد شوية = «زوّد 1»
+      const v=()=>page.textContent('.sa-pop[data-name="cash"] [data-v]');
+      await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');assert.equal(await v(),'10.00');
+      await page.waitForTimeout(800);await page.keyboard.press('KeyS');assert.equal(await v(),'11.00');await page.keyboard.press('Escape');await noPop();
+      await page.keyboard.press('KeyC');await page.waitForTimeout(80);await page.keyboard.type('50');await pop('cash');
+      await page.waitForFunction(()=>document.querySelector('.sa-pop [data-paid]').value==='50');await page.keyboard.press('Escape');await noPop();
+      await page.keyboard.press('KeyC');await page.keyboard.press('Escape');await page.waitForTimeout(350);assert.equal(await page.locator('.sa-pop').count(),0,'Esc قبل ما الشباك يفتح بيلغيه');
+      // الآجل: الاسم اتكتب في خانة الكود، وEnter قبل ما البحث يرد: العميل الوحيد بالاسم ده بيتختار
+      await page.keyboard.press('KeyR');await pop('credit');await page.keyboard.type('عميلة');await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-code]').value==='55');
+      assert.equal(await page.inputValue('.sa-pop[data-name="credit"] [data-name]'),'عميلة تانية');await page.keyboard.press('Escape');await noPop();await nRows(1)}
     await page.keyboard.press('Alt+KeyN');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
     assert.match(await bills(),/فاتورة 3 من 3/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-wins-1366.png')});
@@ -667,7 +690,9 @@ function fakeBooks(){
     assert.equal(await raw.$eval('.ag-win[data-kind="sales"]',g=>g.style.getPropertyValue('--dx')),'-200px','ومكان فاتورة 1 زي ما سابه');}
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
-    await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    // صلاحية المرتجع من غير شرطة، زي المشتريات
+    await code('201');await pop('retx');await page.keyboard.type('0927');await page.keyboard.press('Enter');await noPop();await nRows(1);
+    assert.ok((await rows())[0].includes('09/2027'),'0927 = 09/2027');
     for(const n of [1,2]){await page.keyboard.press('Control+KeyR');await billIs(new RegExp('مرتجع '+n+' من 2'));await nRows(1)}   // والمرتجع زيه: بيلف على الاتنين
     await page.keyboard.press('Alt+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
     assert.equal(await others(),1);

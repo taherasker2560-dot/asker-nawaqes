@@ -193,9 +193,11 @@ function fakeBooks(){
     await page.click('#puDoc');await type('T-100');await focusIs('#puDay');await page.keyboard.press('Enter');await focusIs('#puSup');
     await type('9001');await focusIs('#puCode');
     assert.equal(await page.textContent('#puSupName'),'مخزن تجربة');
+    await type('99999');await msgHas(/مفيش صنف بالكود 99999/);await focusIs('#puCode');   // بتتشال أول ما الصنف الصح ينزل (تحت)
 
     // السطر جوه الجدول: الكود ← الكمية (1 جاهزة) ← الخصم جاهز من آخر شرا (25) ← الصلاحية 052028 ← سطر جديد
     await type('201');await step('qty');
+    await page.waitForFunction(()=>!/مفيش صنف/.test(document.querySelector('.sa-msg').textContent));
     assert.match(await page.textContent('.sa-info'),/آخر شرا 20\/11\/2026 من مخزن تجربة بخصم 25%/);
     assert.match(await page.textContent('.sa-info'),/سعر البيع 30\.00/,'زي مربع فارما فلاي: سعر البيع');
     assert.match(await page.textContent('.sa-info'),/المورد الاساسى مخزن تجربة/,'والمورد الأساسي');
