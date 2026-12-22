@@ -162,15 +162,14 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     bk.bills = bk.bills.filter((x) => x === cur || x.lines.length || x.cust || x.ccust || x.note);
     bk.cur = Math.max(0, bk.bills.indexOf(cur));
   }
-  // Ctrl+S على شاشة البيع نفسها: الفاتورة المفتوحة اللي بعدها (1 ← 2 ← 3 ← 1)، وعلى الأخيرة وفيها حاجة: فاتورة جديدة
+  // Ctrl+S على شاشة البيع نفسها: الفاتورة المفتوحة اللي بعدها (1 ← 2 ← 3 ← 1)، وعلى الأخيرة وفيها حاجة: فاتورة جديدة.
+  // وصلوا لأقصى عدد وكلهم مليانين: بيلف ويرجع للأولى (طلبه 2026-12-23، كان بيقف على التالتة برسالة «أقصى عدد»)
   function nextBill() {
     if (holdOn()) return;
     const bk = book();
     if (bk.cur < bk.bills.length - 1) bk.cur += 1;
-    else if (bill().lines.length) {
-      if (bk.bills.length >= MAX[kind]) { flash((kind === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[kind] + ': احفظ أو الغي واحدة', true); return; }
-      bk.bills.push(newBill()); bk.cur = bk.bills.length - 1;
-    } else if (bk.bills.length > 1) bk.cur = 0;
+    else if (bill().lines.length && bk.bills.length < MAX[kind]) { bk.bills.push(newBill()); bk.cur = bk.bills.length - 1; }
+    else if (bk.bills.length > 1) bk.cur = 0;
     else { home(); return; }
     prune(); sel = -1; keep(); render(); home();
   }

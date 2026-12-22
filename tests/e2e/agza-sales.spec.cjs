@@ -644,7 +644,10 @@ function fakeBooks(){
     await code('203');await nRows(1);
     assert.deepEqual(await ghosts(),['sale1:تسجيل مبيعات · فاتورة 1','sale2:تسجيل مبيعات · فاتورة 2']);
     if(!MODERN)assert.match(await page.textContent('.sa-g[data-b="0"] .sa-total strong'),/^10\.00$/);
-    await page.keyboard.press('Control+KeyS');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
+    // التلاتة مليانين: Ctrl+S بيلف عليهم (طلبه 2026-12-23، كان بيقف على التالتة)، وكل فاتورة بأصنافها؛ «أقصى عدد» لما يطلب فاتورة جديدة بس (Alt+N)
+    for(const n of [1,2,3,1,2,3]){await page.keyboard.press('Control+KeyS');await billIs(new RegExp('فاتورة '+n+' من 3'));await nRows(1);
+      assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale1','sale2','sale3'].filter(x=>x!=='sale'+n))}
+    await page.keyboard.press('Alt+KeyN');await msgHas(/أقصى عدد فواتير مبيعات مفتوحة 3/);
     assert.match(await bills(),/فاتورة 3 من 3/);
     if(shots)await page.screenshot({path:path.join(shots,'agza-sales-wins-1366.png')});
     // كل الشبابيك بنفس حجم الشاشة الأساسية ومكانها (طلبه 2026-12-15: «حجمها بيصغر. لا، انا عايزها حجمها تبقى نفس الحجم»)، والتانيين وراها
@@ -665,7 +668,8 @@ function fakeBooks(){
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
     await page.keyboard.press('Control+KeyR');await billIs(/مرتجع 2 من 2/);
     await code('201');await pop('retx');await page.keyboard.press('Enter');await noPop();await nRows(1);
-    await page.keyboard.press('Control+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
+    for(const n of [1,2]){await page.keyboard.press('Control+KeyR');await billIs(new RegExp('مرتجع '+n+' من 2'));await nRows(1)}   // والمرتجع زيه: بيلف على الاتنين
+    await page.keyboard.press('Alt+KeyR');await msgHas(/أقصى عدد مرتجعات مفتوحة 2/);
     assert.equal(await others(),1);
     if(!MODERN)assert.equal(await page.textContent('.ag-win-bar b'),'تسجيل مرتجعات · مرتجع 2');
     if(shots)await page.screenshot({path:path.join(shots,'agza-returns-wins-1366.png')});
