@@ -115,6 +115,18 @@ function books(route,o){
     assert.equal(await page.$('.sa-g'),null,'مفيش شبابيك ورا');assert.equal(await total(),'0.00');
     await page.click('.ag-slot.on .md-bill[data-bill="0"]');assert.equal(await total(),'42.50','رجع للأولى بأصنافها');
 
+    // ---------------- المشتريات ومرتجعها: كلها في شاشة واحدة، و«انهاء» زرار كبير جنب الإجمالي (وفي كلاسيك مستخبي)
+    for(const [kind,name] of [['purchases','انهاء الفاتورة'],['preturns','انهاء الاشعار']]){
+      await page.evaluate(k=>window.AgzaApp.open(k),kind);await page.waitForSelector(`.ag-slot.on .ag-win[data-kind="${kind}"] .md-end`);
+      const S='.ag-slot.on .pu',end=await box(page,S+' > .md-end'),tot=await box(page,S+' .sa-total'),g=await box(page,S+' > .sa-grid'),top=await box(page,S+' > .pu-top'),keysB=await box(page,S+' > .sa-keys');
+      assert.equal(await page.textContent(S+' > .md-end span'),name);
+      assert.ok(top.b<=g.y&&g.b<=end.y&&g.h>200&&end.r<=tot.x&&Math.abs(end.y-tot.y)<3&&end.b<=keysB.y&&keysB.b<=768,'ترتيب '+kind+': '+JSON.stringify([top,g,tot,end,keysB]));
+      assert.equal(await page.isHidden(S+' .sa-keys [data-key="end"]'),true);
+      await shot(page,`agza-modern-${kind}-1366.png`);
+      await page.hover('#mdOpen .ag-tab.on');await page.click('#mdOpen .ag-tab.on .md-x');await page.waitForSelector(`.ag-win[data-kind="${kind}"]`,{state:'detached'});
+    }
+    await page.waitForSelector('.ag-slot.on .sa-md');assert.equal(await total(),'42.50','البيع رجع قدام بحالته');
+
     // ---------------- «الرئيسية» والبيع مفتوح: المفاتيح ماتروحش للبيع، والرجوع بحالته
     await page.click('#mdHome');await page.waitForSelector('#welcome:not(.hidden)');
     assert.equal(await page.$('.ag-slot.on'),null);await page.keyboard.press('+');await page.keyboard.press('F2');
@@ -131,7 +143,9 @@ function books(route,o){
     // «كلاسيك» والبيع مفتوح: نفس الفاتورة بترتيب فارما فلاي، والغامق مابيتطبقش عليه، وبيرجع
     await page.evaluate(()=>window.AgzaDevice.save({design:'royal'}));assert.equal(await cls(page),'royal');
     await page.waitForSelector('.ag-slot.on .sa.sa-pos');assert.equal(await total(),'42.50');
-    assert.equal(await page.isVisible('#homeSide'),true);assert.equal(await page.isHidden('#mdNew'),true);assert.equal(await page.$eval('#agTabs',e=>e.closest('#mdOpen')===null),true);
+    assert.equal(await page.isVisible('#homeSide'),true);assert.equal(await page.isHidden('#mdNew'),true);
+    await page.evaluate(()=>window.AgzaApp.open('purchases'));await page.waitForSelector('.ag-slot.on .pu');assert.equal(await page.isHidden('.ag-slot.on .pu > .md-end'),true,'كلاسيك من غير الزرار الجديد');await page.click('.ag-slot.on > .ag-win > .ag-win-bar .ag-close');await page.waitForSelector('.ag-slot.on .sa.sa-pos');
+    assert.equal(await page.$eval('#agTabs',e=>e.closest('#mdOpen')===null),true);
     await page.evaluate(()=>window.AgzaDevice.save({design:'modern'}));await page.waitForSelector('.ag-slot.on .sa.sa-md');assert.equal(await cls(page),'modern dark');assert.equal(await total(),'42.50');
     await page.click('#mdMode');assert.equal(await cls(page),'modern');
     assert.equal(o.calls.filter(x=>x==='/rpc/home_shortages').length,1,'النواقص حسبتها أتقل: مرة واحدة');

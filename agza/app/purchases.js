@@ -238,6 +238,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         '<span>البحث عن الأصناف المطلوبة من هذا المورد فقط</span><small id="puPoN" dir="ltr"></small></button>') + k('plus', '+', 'نفس الصنف اللي فات') + (back ? k('minus', '−', 'حذف سطر') : k('minus', '−', 'إشعار للمورد') + k('del', 'Delete', 'تغيير الصنف') + k('I', 'I', 'سعر الصنف')) +
         k('U', 'U', 'جرد الصنف') + k('edit', 'Home', 'تعديل') + k('end', 'Esc', 'انهاء') + k('X', 'Shift+X', 'إلغاء ' + (back ? 'الاشعار' : 'الفاتورة')) + k('find', 'F3', 'بحث') +
         (back ? '' : k('opt', 'Alt+O', 'خيارات')) + '</div>' +
+      '<button type="button" class="md-only md-end" data-key="end"><span>انهاء ' + (back ? 'الاشعار' : 'الفاتورة') + '</span><kbd dir="ltr">Esc</kbd></button>' +   // «عصري»: الزرار الأساسي جنب الإجمالي
       '<div class="sa-pops"></div></div>';
   }
   let shop = {};   // ph.shop_options

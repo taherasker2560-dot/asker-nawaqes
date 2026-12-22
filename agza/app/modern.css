@@ -248,6 +248,66 @@
   html.ag-d-modern :is(#welcomeWarn, #welcomeChecks) { width: 100%; max-width: 880px; margin-top: 14px; }
   html.ag-d-modern :is(#welcomeWarn, #welcomeChecks):empty { display: none; }
 
+  /* ---------------------------------------------------------------- المشتريات ومرتجعها: نفس الصفحة بترتيب تاني
+     فوق: العنوان والأدوات، وخانات الفاتورة في كارت واحد. الأصناف واخدة العرض كله. تحت: الصنف اللي واقف عليه، والإجماليين، و«انهاء» */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(> .ag-win-body > .pu) > .ag-win-bar { position: absolute; top: 12px; left: 22px; z-index: 2; min-height: 0; padding: 0; }
+  html.ag-d-modern body #windows .ag-win:has(> .ag-win-body > .pu) > .ag-win-bar b { display: none; }
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(> .ag-win-body > .pu) > .ag-win-body { display: flex; padding: 8px 26px 10px 22px; overflow: hidden; }
+  html.ag-d-modern body #windows .ag-win .ag-win-body > .sa.pu.pu { display: grid; flex: 1 1 0; min-width: 0; min-height: 0; column-gap: 12px;
+    grid-template: 'head head head head' auto 'top top top top' auto 'grid grid grid grid' minmax(120px, 1fr) 'msg msg msg msg' auto 'info tot pub end' auto 'info vat vat end' auto 'keys keys keys keys' auto / minmax(0, 1fr) 200px 190px 190px; }
+  html.ag-d-modern .pu > .sa-head { grid-area: head; display: flex; align-items: center; gap: 10px; min-height: 42px; margin: 0; padding-inline-end: 46px; white-space: nowrap; }
+  html.ag-d-modern body #windows .pu > .sa-head .sa-h { font-size: 21px; font-weight: 600; }
+  html.ag-d-modern .pu:not(.pu-editing) > .sa-head .sa-title { display: none; }
+  html.ag-d-modern .pu > .sa-head .sa-bill { min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; }
+  html.ag-d-modern .pu .pu-lbl { margin-inline-start: auto; }
+  html.ag-d-modern .pu .pu-lbl .it-btn { padding: 6px 10px; border: 0; background: transparent; font-size: 13px; }
+  html.ag-d-modern .pu .pu-lbl .it-btn:hover { background: var(--hover); }
+  html.ag-d-modern .pu > .pu-top { grid-area: top; align-items: flex-end; gap: 8px 14px; margin: 6px 0 0; padding: 10px 16px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--soft); box-shadow: none; }
+  html.ag-d-modern .pu .pu-f { font-size: 12px; font-weight: 400; }
+  html.ag-d-modern body #windows .pu .pu-f input { height: 36px; padding: 0 12px; }
+  html.ag-d-modern .pu .pu-supin { min-height: 36px; }
+  html.ag-d-modern .pu .pu-supin .it-btn { height: 34px; padding: 0 12px; }
+  html.ag-d-modern .pu .pu-sup { flex: 1 1 260px; min-width: 240px; }
+  html.ag-d-modern .pu .pu-loc { flex: 0 1 190px; min-width: 130px; }
+  html.ag-d-modern .pu .pu-sup output { font-size: 14px; font-weight: 600; }
+
+  html.ag-d-modern body #windows .pu > .sa-grid { grid-area: grid; min-height: 120px; max-height: none; margin-top: 8px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; }
+  html.ag-d-modern .pu .sa-grid table { border-collapse: separate; border-spacing: 0; }
+  html.ag-d-modern body:not(.cd-printing) #windows .pu .sa-grid thead th { height: 34px; background: var(--page); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 400; vertical-align: middle; }
+  html.ag-d-modern body:not(.cd-printing) #windows .pu .sa-grid thead th:is(.on, .pu-on) { color: var(--accent-ink); font-weight: 500; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td { height: 44px; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td[data-c="n"] { color: var(--muted); font-size: 13px; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody td[data-c="total"], html.ag-d-modern body #windows .pu .sa-grid tbody td.sa-name > span { font-weight: 600; }
+  html.ag-d-modern body #windows .pu .sa-grid td.sa-name > .ph.none { display: none; }
+  html.ag-d-modern body #windows .pu .sa-grid td.sa-name > small[class] { display: block; margin: 0; font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }   /* «إشعار: بيرجع للمورد» تحت الاسم */
+  html.ag-d-modern body #windows .pu .sa-rows tr:hover > td { background: var(--soft); }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td { background: var(--sel); border-bottom-color: transparent; }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td:first-child { border-radius: 14px 0 0 14px; box-shadow: inset 3px 0 0 var(--accent); }
+  html.ag-d-modern body #windows .pu .sa-grid tbody tr.on > td:last-child { border-radius: 0 14px 14px 0; }
+  html.ag-d-modern body #windows .pu .sa-grid .sa-cell input { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14.5px; }
+  html.ag-d-modern body #windows .pu .sa-grid .sa-cell input:placeholder-shown { direction: rtl; text-align: right; }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in { height: 32px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in:focus { border-color: var(--accent); }
+  html.ag-d-modern body #windows .pu .sa-grid .pu-in:disabled { border-color: transparent; background: transparent; }
+
+  html.ag-d-modern .pu > .sa-msg { grid-area: msg; margin: 2px 6px; }
+  html.ag-d-modern body #windows .pu > .sa-under { display: contents; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-info { grid-area: info; min-height: 96px; margin: 0; padding: 10px 16px; border-style: solid; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total { grid-area: tot; align-self: stretch; margin: 0; padding: 6px 14px 8px; border-radius: 18px; text-align: center; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.pu-pubt { grid-area: pub; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.sa-total strong { font-size: 27px; line-height: 1.25; }
+  html.ag-d-modern body #windows .pu > .sa-under > .sa-total.pu-pubt strong { font-size: 22px; }
+  html.ag-d-modern .pu .pu-pubt .pu-np { color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.4; }
+  html.ag-d-modern .pu .pu-pubt .pu-np b { color: var(--ink); font-size: 14px; }
+  html.ag-d-modern .pu .pu-pubt .pu-np b.neg { color: var(--bad); }
+  html.ag-d-modern body #windows .pu > .pu-vat { grid-area: vat; align-self: center; justify-content: center; gap: 2px 12px; margin: 6px 0 0; font-size: 12px; white-space: nowrap; }
+  html.ag-d-modern body #windows .pu > .md-end { grid-area: end; display: flex; align-items: center; justify-content: center; gap: 8px; align-self: stretch; height: auto; margin: 0; border-radius: 18px; }
+  html.ag-d-modern .pu > .md-end kbd { padding: 2px 7px; border-radius: 7px; background: color-mix(in srgb, var(--mark-ink) 18%, transparent); color: var(--mark-ink); font-size: 11.5px; font-weight: 500; }
+  html.ag-d-modern body #windows .pu > .sa-keys { grid-area: keys; justify-content: center; gap: 0 2px; margin: 6px 0 0; }
+  html.ag-d-modern body #windows .pu > .sa-keys [data-key="end"] { display: none; }   /* الزرار الكبير مكانه */
+  html.ag-d-modern body #windows .pu.ret > .sa-under > .sa-info { grid-column: info-start / tot-end; }   /* المرتجع من غير «سعر الجمهور»: الإجمالي مكانه جنب «انهاء» */
+  html.ag-d-modern body #windows .pu.ret > .sa-under > .sa-total { grid-area: pub; }
+
   /* ---------------------------------------------------------------- البيع والمرتجع (sales.js: htmlM) */
   html.ag-d-modern body #windows .ag-win.ag-win.ag-win:has(.sa-md) > .ag-win-bar { position: absolute; top: 13px; left: 370px; z-index: 2; min-height: 0; padding: 0; }
   html.ag-d-modern body #windows .ag-win:has(.sa-md) > .ag-win-bar b { display: none; }
