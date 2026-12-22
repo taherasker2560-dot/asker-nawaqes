@@ -678,16 +678,20 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
 //   - no device key: the owner's own sign-in (Authorization: Bearer <his session>); anyone else gets 403 (checked against OWNER_ID);
 //   - it never speaks, so the screen may show details (purchase costs, suppliers, balances) when he asks;
 //   - READ ONLY: «سجّل / ابعت / حوّل» is never done here (the answer says to tell Adam by voice, where the spoken «أيوه» gate lives);
-//     the questions no tool answers (profit, reasons, analysis) go to the laptop queue as {convo: 'web-owner'} and come back by `poll`.
+//   - ONE brain (owner 12-22: the answers were not good enough): with the laptop awake EVERY question goes to its queue as {convo: 'web-owner:<cid>'} (one id per
+//     chat of the page) and Claude there answers it with the whole conversation; the answer (text, table, source, page) comes back by `poll`.
+//     The quick tools below (Gemini + the tables) answer only when the laptop is off.
 //     Nothing in that queue changes anything without a spoken confirmation tied to a phone-key request (migration 202611150100).
-//   POST {text, history?, ctx?}  -> {ok, text, lines?, table?, source?, asof?, open?, open_tab?, ctx?, handoff?, id?, laptop_ok?, tool, ms}
-//   POST {action: 'poll', id}    -> {ok, status: 'new'|'working'|'done'|'error', text?, laptop_ok}
-// Every number is written by this code from the bot's tables (the pharmacy's data, up to ~10 minutes behind PharmaFly); Gemini only
-// understands the sentence and picks the tool. Deploy as before (--no-verify-jwt): the check is here.
+//   POST {text, cid?, history?, ctx?}  -> {ok, text, lines?, table?, source?, asof?, open?, open_tab?, ctx?, handoff?, id?, laptop_ok?, tool, ms}
+//   POST {action: 'poll', id, cid?} -> {ok, status: 'new'|'working'|'done'|'error', text?, table?, source?, open_tab?, laptop_ok}
+// A quick answer's numbers are written by this code from the bot's tables (up to ~10 minutes behind PharmaFly); Gemini only picks the tool. Deploy as before (--no-verify-jwt): the check is here.
 // =====================================================================================================================
 export const OWNER_ID = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
 const WEB_ORIGINS = 'https://taherasker2560-dot.github.io';
 const WEB_CONVO = 'web-owner';
+// «محادثة جديدة» sends a new id, so the laptop's memory of the chat starts clean; a page from before this sends none
+const convoOf = (cid: unknown) => typeof cid === 'string' && /^[a-z0-9]{6,32}$/.test(cid) ? WEB_CONVO + ':' + cid : WEB_CONVO;
+const WEB_MAX_TEXT = 1200;   // typed, not spoken: longer than a voice command (the queue row holds 1500 with its prefix)
 const TABLE_ROWS = 20;
 type Table = { head: string[]; rows: string[][] };
 type Web = { text: string; lines?: string[]; table?: Table; source?: string; open?: Json; open_tab?: string; ctx?: Json; handoff?: boolean; by_voice?: boolean };
@@ -1046,6 +1050,18 @@ function replyText(rep: Json | null): string {
 // The box gives the laptop five minutes before calling it unreachable: its worker sends no beat while it answers a question (up to two
 // minutes) and a weak line loses a few beats. With the voice path's 90 s the box said «closed» while the laptop was working (12-21).
 const WEB_LAPTOP_MS = 300_000;
+/** The laptop chat's small table, source line and page to open (Hub AskBrain.ps1 writes them); anything malformed is left out. */
+function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string } {
+  const out: { table?: Table; source?: string; open_tab?: string } = {};
+  const t = rep?.table as { head?: unknown; rows?: unknown } | null | undefined;
+  if (t && Array.isArray(t.head) && Array.isArray(t.rows) && t.head.length && t.rows.length) {
+    const cells = (r: unknown[]) => r.slice(0, 6).map((v) => String(v ?? ''));
+    out.table = { head: cells(t.head), rows: t.rows.filter(Array.isArray).slice(0, 40).map((r) => cells(r as unknown[])) };
+  }
+  if (typeof rep?.source === 'string' && rep.source) out.source = rep.source.slice(0, 200);
+  if (typeof rep?.open_tab === 'string' && Object.hasOwn(PAGES, rep.open_tab)) out.open_tab = rep.open_tab;
+  return out;
+}
 /** Milliseconds since the laptop last asked for work; null when unknown. */
 const laptopAge = async (c: Ctx, now: number): Promise<number | null> => {
   const s = (await rest(c, 'ar_adam_state?select=laptop_seen_at&id=eq.1')).rows[0];
@@ -1072,24 +1088,25 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
+  const convo = convoOf(body.cid);
 
   // the laptop's answer to a question we handed over
   if (body.action === 'poll') {
     const id = Number(body.id);
     if (!Number.isInteger(id) || id < 1) return webReply(400, { error: 'id' }, h);
-    const row = (await rest(c, 'ar_adam_requests?select=status,reply&convo=eq.' + WEB_CONVO + '&id=eq.' + id + '&limit=1')).rows[0];
+    const row = (await rest(c, 'ar_adam_requests?select=status,reply&convo=eq.' + convo + '&id=eq.' + id + '&limit=1')).rows[0];
     if (!row) return webReply(404, { error: 'none' }, h);
     const status = String(row.status);
     const text = status === 'done' ? replyText(row.reply as Json | null) : status === 'error' ? 'اللاب ما قدرش يجاوب. جرّب تاني.' : '';
-    return webReply(200, { ok: true, status, text, laptop_ok: await laptopOk(c, now), ms: Date.now() - t0 }, h);
+    return webReply(200, { ok: true, status, text, ...(status === 'done' ? replyExtras(row.reply as Json | null) : {}), laptop_ok: await laptopOk(c, now), ms: Date.now() - t0 }, h);
   }
 
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   if (!text) return webReply(400, { error: 'text' }, h);
-  if (text.length > MAX_TEXT) return webReply(413, { error: 'long', max: MAX_TEXT }, h);
+  if (text.length > WEB_MAX_TEXT) return webReply(413, { error: 'long', max: WEB_MAX_TEXT }, h);
   // his own sign-in only gets here: he may name a model in the request to compare speed and understanding (a name that is not a Gemini name is ignored)
   const asked = typeof body.model === 'string' && MODEL_RE.test(body.model.trim()) ? body.model.trim() : '';
   const model = (asked || env.GEMINI_WEB_MODEL || WEB_MODEL).trim();
@@ -1103,17 +1120,14 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
     const asof = fresh ? await dataAsOf(c) : null;
     return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, gms, model: usedModel }, h);
   };
-  // a question for the laptop's analysis: only when the laptop is awake; it is told this is a reading question
-  const toLaptop = async () => {
-    const age = await laptopAge(c, now);
-    if (age === null || age >= WEB_LAPTOP_MS) return done({ text: 'السؤال ده محتاج اللاب، واللاب مش واصل بالسيرفر' + (age === null ? '' : ' من ' + since(age)) + ' (مقفول أو النت عنده واقع). شوفه واسأل تاني.' }, 'analysis', false);
+  // hand the question to the laptop (it is told this is a reading question); null = the queue did not take it
+  const handOver = async () => {
     const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
       method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ convo: WEB_CONVO, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text }), signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text }), signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => null);
     const row = res && res.ok ? (await res.json().catch(() => null) as Json[] | null)?.[0] : null;
-    if (!row || !row.id) return done({ text: 'مقدرتش أبعت السؤال للاب. جرّب تاني.' }, 'analysis', false);
-    return webReply(200, { ok: true, text: 'السؤال ده محتاج تفكير أكتر، بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h);
+    return row && row.id ? webReply(200, { ok: true, text: 'بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h) : null;
   };
 
   // «أيوه» to «تقصد X؟»: answered at once
@@ -1128,16 +1142,24 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const page = pageOf(text);
   if (page) return done({ text: 'فتحتلك ' + PAGES[page] + '.', open_tab: page }, 'open_page', false);
 
+  // ONE brain: with the laptop awake it answers everything, small talk and short questions too, so the chat is one conversation
+  const age = await laptopAge(c, now);
+  const awake = age !== null && age < WEB_LAPTOP_MS;
+  if (awake) { const sent = await handOver(); if (sent) return sent; }
+  // from here: the laptop is off (or the queue did not take the question): the quick tools
+  const needLaptop = () => done({ text: awake ? 'مقدرتش أبعت السؤال للاب. جرّب تاني.' : 'السؤال ده محتاج اللاب، واللاب مش واصل بالسيرفر' + (age === null ? '' : ' من ' + since(age)) + ' (مقفول أو النت عنده واقع). شوفه واسأل تاني.' }, 'analysis', false);
+  const quickMark = (source?: string) => [source, 'رد سريع من غير اللاب'].filter(Boolean).join(' · ');
+
   const tg = Date.now();
   let u = await understand(env, fetchImpl, model, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS);
   // a model name the API does not know (the «latest» alias moved): the plain one that always worked
   if (!u.pick && /gemini (404|400)/.test(u.why) && model !== TEXT_MODEL) { usedModel = TEXT_MODEL; u = await understand(env, fetchImpl, TEXT_MODEL, text, history, ctx, WEB_SYSTEM(now), WEB_TOOLS); }
   gms = Date.now() - tg;
   const { pick } = u;
-  if (!pick) return toLaptop();   // Gemini not there: the laptop reads it
+  if (!pick) return needLaptop();   // Gemini not there
   if ('text' in pick) {
-    // never «ask me another way» (owner 2026-12-21): Gemini's own words are shown only for a greeting / thanks / «what can you do»; any other sentence is a question, the laptop works it out
-    return SMALL_TALK.test(norm(text)) ? done({ text: pick.text.slice(0, 400) }, 'chat', false) : toLaptop();
+    // never «ask me another way» (owner 2026-12-21): Gemini's own words are shown only for a greeting / thanks / «what can you do»; any other sentence is a question for the laptop
+    return SMALL_TALK.test(norm(text)) ? done({ text: pick.text.slice(0, 400) }, 'chat', false) : needLaptop();
   }
   // one sentence may ask for several things: each tool answers its own part, the answers sit one under the other
   const calls = oneItemOnce([pick, ...(u.more || [])]);
@@ -1146,16 +1168,16 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
     const outs: Web[] = [];
     for (const k of calls) {
       const w = await runWebTool(c, k.tool, k.args, text, ctx, now);
-      if (!w) return toLaptop();   // a tool we do not know: the laptop reads it
+      if (!w) return needLaptop();   // «analysis», or a tool we do not know
       outs.push(w);
     }
     const fresh = [...tools].some((t) => !['open_page', 'by_voice'].includes(t));
     const tool = calls.length === 1 ? calls[0].tool : calls.map((k) => k.tool).join('+');
-    if (outs.length === 1) return done(outs[0], tool, fresh);
+    if (outs.length === 1) return done(fresh ? { ...outs[0], source: quickMark(outs[0].source) } : outs[0], tool, fresh);
     const first = outs.find((w) => w.table);
     return done({
       text: outs.map((w) => w.text).join('\n'), table: first?.table,
-      source: [...new Set(outs.map((w) => w.source).filter(Boolean))].join(' · '), open_tab: outs.find((w) => w.open_tab)?.open_tab,
+      source: quickMark([...new Set(outs.map((w) => w.source).filter(Boolean))].join(' · ')), open_tab: outs.find((w) => w.open_tab)?.open_tab,
     }, tool, fresh);
   } catch {
     return done({ text: 'حصلت مشكلة وأنا بقرا الداتا. جرّب تاني.' }, 'error', false);

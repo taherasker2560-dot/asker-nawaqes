@@ -1,6 +1,6 @@
-// «اسأل السيستم» (owner 2026-12-21): the typed question box. The web branch of function asker-adam: the owner's own sign-in (Bearer),
-// Gemini picks one tool, the code reads the tables and writes every number, nothing is ever written except the question handed to the
-// laptop's queue. Fake Supabase and Gemini; made-up data only.
+// «اسأل السيستم» (owner 2026-12-21): the typed question box. The web branch of function asker-adam: the owner's own sign-in (Bearer).
+// With the laptop awake every question goes to its queue (one conversation per chat, 12-22); with it off, Gemini picks one tool and the
+// code reads the tables and writes every number. Nothing is ever written except the question handed to the queue. Fake server; made-up data only.
 const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
 (async () => {
   const F = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'asker-adam', 'index.ts')).href);
@@ -8,6 +8,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   const ORIGIN = 'https://taherasker2560-dot.github.io';
   const env = { SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon', GEMINI_API_KEY: 'g' };
   const NOW = Date.UTC(2026, 11, 21, 10, 0, 0);   // 2026-12-21 12:00 in Cairo
+  const ON = new Date(NOW - 20000).toISOString(), OFF = new Date(NOW - 600000).toISOString();   // the laptop's last sign of life
 
   // ---------- the pure helpers ----------
   assert.equal(F.addDays('2026-12-31', 1), '2027-01-01');
@@ -37,7 +38,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   const CASH = [{ id: 1, name: 'درج الصيدلية', type: 0, balance: '1200.00' }, { id: 2, name: 'الخزينة الكبيرة', type: 0, balance: '300.00' }, { id: 3, name: 'محفظة الموبايل', type: 0, balance: '4500.50' }];
   function fake(opts = {}) {
     const calls = [], inserted = [];
-    const o2 = { user: OWNER, gemini: { call: { name: 'sales', args: { period: 'today' } } }, laptopSeen: new Date(NOW - 20000).toISOString(), ...opts };
+    const o2 = { user: OWNER, gemini: { call: { name: 'sales', args: { period: 'today' } } }, laptopSeen: OFF, ...opts };   // off unless a test says so: the quick tools answer only then
     const f = async (url, o = {}) => {
       calls.push({ url, o });
       const u = new URL(url);
@@ -57,6 +58,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
         calls.rpc = JSON.parse(o.body);
         return new Response(JSON.stringify({ unit: 'day', sales: 12345.5, sales_n: 40, cash: 10000, cash_n: 35, credit: 2345.5, credit_n: 5, returns: -300, returns_n: 2, bars: [{ t: '2026-12-20T00:00', v: 5000 }, { t: '2026-12-21T00:00', v: 7345.5 }] }));
       }
+      if (u.pathname === '/rest/v1/ar_adam_requests' && o.method === 'POST' && o2.failQueue) return new Response('{}', { status: 500 });
       if (u.pathname === '/rest/v1/ar_adam_requests' && o.method === 'POST') { const b = JSON.parse(o.body); inserted.push(b); return new Response(JSON.stringify([{ id: 77 }])); }
       if (u.pathname.startsWith('/rest/v1/')) {
         assert.ok(!o.method || o.method === 'GET', 'tables are only read: ' + u.pathname);
@@ -162,25 +164,43 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.match(x.j.text, /منهم 1 منتهي/);
   assert.deepEqual(x.j.table.rows, [['قديم', '2026-11 (منتهي)', '2 علبة'], ['قريب', '2027-01', '1 علبة + 3 وحدة']]);
 
-  // ---------- a question for the laptop ----------
-  x = await ask({ text: 'ليه الربح قل الشهر ده' }, { gemini: { call: { name: 'analysis', args: {} } } });
-  assert.equal(x.j.handoff, true);
-  assert.equal(x.j.id, 77);
+  // ---------- ONE brain: with the laptop awake every question goes to it ----------
+  x = await ask({ text: 'مبيعات النهارده كام' }, { laptopSeen: ON });
+  assert.deepEqual([x.j.handoff, x.j.id], [true, 77]);
+  assert.ok(!x.f.calls.gemini, 'the quick tools do not answer while the laptop is awake');
   assert.equal(x.f.inserted.length, 1);
   assert.equal(x.f.inserted[0].convo, 'web-owner');
-  assert.match(x.f.inserted[0].body, /قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل\] ليه الربح قل الشهر ده$/, 'the laptop is told it is a reading question, and gets his words');
+  assert.match(x.f.inserted[0].body, /قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل\] مبيعات النهارده كام$/, 'the laptop is told it is a reading question, and gets his words');
   assert.deepEqual(Object.keys(x.f.inserted[0]).sort(), ['body', 'convo'], 'no confirm_of / answer: this can never be a confirmation');
-  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 600000).toISOString() });
-  assert.equal(x.f.inserted.length, 0, 'laptop asleep: nothing is queued');
-  assert.match(x.j.text, /مش واصل بالسيرفر من 10 دقايق/, 'it says since when, not only «closed»');
-  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } }, laptopSeen: new Date(NOW - 200000).toISOString() });
+  assert.equal((await ask({ text: 'شكرا' }, { laptopSeen: ON })).j.handoff, true, 'small talk too: one conversation');
+  x = await ask({ text: 'طب وده', cid: 'k3j9x2ab' }, { laptopSeen: ON });
+  assert.equal(x.f.inserted[0].convo, 'web-owner:k3j9x2ab', 'one chat of the page = one conversation on the laptop');
+  x = await ask({ text: 'طب وده', cid: 'ab&convo=eq.x' }, { laptopSeen: ON });
+  assert.equal(x.f.inserted[0].convo, 'web-owner', 'a cid that is not plain letters and digits is ignored');
+  x = await ask({ text: 'افتح النواقص' }, { laptopSeen: ON });
+  assert.deepEqual([x.j.tool, x.f.inserted.length], ['open_page', 0], 'opening a page stays instant');
+  x = await ask({ text: 'ليه الربح قل' }, { laptopSeen: new Date(NOW - 200000).toISOString() });
   assert.equal(x.j.handoff, true, 'silent for 3 minutes is not closed: it is answering another question or the line is weak');
-  x = await ask({ text: 'ليه الربح قل' }, { gemini: { text: null, call: null } });
-  assert.equal(x.j.handoff, true, 'Gemini says nothing: the laptop reads it');
+  x = await ask({ text: 'ليه الربح قل' }, { gemini: { call: { name: 'analysis', args: {} } } });
+  assert.equal(x.f.inserted.length, 0, 'laptop off: nothing is queued');
+  assert.match(x.j.text, /مش واصل بالسيرفر من 10 دقايق/, 'it says since when, not only «closed»');
+  assert.match((await ask({ text: 'ليه الربح قل' }, { gemini: { text: null, call: null } })).j.text, /محتاج اللاب/, 'Gemini says nothing and the laptop is off');
+  x = await ask({ text: 'مبيعات النهارده' });
+  assert.match(x.j.source, /رد سريع من غير اللاب/, 'a quick answer is marked as one');
+  // the queue did not take it: the quick tools still answer, and what they cannot answer says so
+  x = await ask({ text: 'مبيعات النهارده' }, { laptopSeen: ON, failQueue: true });
+  assert.equal(x.j.tool, 'sales');
+  x = await ask({ text: 'ليه الربح قل' }, { laptopSeen: ON, failQueue: true, gemini: { call: { name: 'analysis', args: {} } } });
+  assert.match(x.j.text, /مقدرتش أبعت السؤال للاب/);
   // the answer comes back by poll
-  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'الربح قل لإن الخصومات زادت', show: 'الربح قل لإن الخصومات زادت' } } });
-  assert.deepEqual([x.j.status, x.j.text, x.j.laptop_ok], ['done', 'الربح قل لإن الخصومات زادت', true]);
+  x = await ask({ action: 'poll', id: 77 }, { laptopSeen: ON, requestRow: { status: 'done', reply: { speak: 'الربح قل لإن الخصومات زادت', show: 'الربح قل لإن الخصومات زادت' } } });
+  assert.deepEqual([x.j.status, x.j.text, x.j.laptop_ok, x.j.table], ['done', 'الربح قل لإن الخصومات زادت', true, undefined]);
   assert.ok(x.f.calls.some((c) => /convo=eq\.web-owner&id=eq\.77/.test(c.url)), 'only his own web questions can be read back');
+  x = await ask({ action: 'poll', id: 77, cid: 'k3j9x2ab' }, { requestRow: { status: 'done', reply: { speak: '', show: 'دي الإجابة', table: { head: ['الصنف', 'العدد'], rows: [['صنف أ', 5]] }, source: 'من بيانات تجريبية', open_tab: 'stock' } } });
+  assert.ok(x.f.calls.some((c) => /convo=eq\.web-owner:k3j9x2ab&id=eq\.77/.test(c.url)));
+  assert.deepEqual([x.j.table, x.j.source, x.j.open_tab], [{ head: ['الصنف', 'العدد'], rows: [['صنف أ', '5']] }, 'من بيانات تجريبية', 'stock'], 'the table, the source and the page come with the answer');
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', table: { head: 'no' }, open_tab: 'javascript:alert(1)' } } });
+  assert.deepEqual([x.j.table, x.j.open_tab], [undefined, undefined], 'a malformed table or an unknown page is left out');
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'working', reply: null } });
   assert.deepEqual([x.j.status, x.j.text], ['working', '']);
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'هبعت رسالة', confirm: { speak: 'x' } } } });
@@ -261,10 +281,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.match(x.j.text, /\nمشتريات النهارده: 1 750 جنيه/);
   assert.match(x.j.source, /فواتير البيع.*فواتير المشتريات/);
 
-  // never «ask me another way»: a refusal in words is not shown, the laptop works the question out
+  // never «ask me another way»: a refusal in words is not shown (the laptop is off here, so it says that)
   x = await ask({ text: 'قولي حاجة مش عندك ليها اداة' }, { gemini: { text: 'آسف، الأداة دي مش متاحة. اسألني بطريقة تانية.' } });
-  assert.equal(x.j.handoff, true);
-  assert.equal(x.f.inserted.length, 1);
+  assert.match(x.j.text, /محتاج اللاب/);
   assert.ok(!/آسف|بطريقة تانية/.test(JSON.stringify(x.j)));
   x = await ask({ text: 'شكرا' }, { gemini: { text: 'العفو' } });
   assert.deepEqual([x.j.tool, x.j.text], ['chat', 'العفو']);
@@ -311,7 +330,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'افتح النواقص' });
   assert.deepEqual([x.j.tool, x.j.open_tab], ['open_page', 'short']);
   assert.equal((await ask({ text: '' })).r.status, 400);
-  assert.equal((await ask({ text: 'ا'.repeat(401) })).r.status, 413);
+  assert.equal((await ask({ text: 'ا'.repeat(1201) })).r.status, 413);
+  x = await ask({ text: 'ا'.repeat(1200) }, { laptopSeen: ON });
+  assert.ok(x.j.handoff && x.f.inserted[0].body.length <= 1500, 'a long typed question fits the queue row');
 
   console.log('asker-ask: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

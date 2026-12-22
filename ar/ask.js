@@ -1,9 +1,10 @@
 /* «🔎 اسأل السيستم» (owner 2026-12-21: «لما افتحه الاقى فيه مكان اسال فيه عن اى حاجه محتاحه اعرفها من السيستم … اسال بطريقتى زى ما بكلمك انت هنا و يفهمنى»; «ا» on the mockup):
    a question box inside the system, on the phone and in «أجزا على الكمبيوتر» (one code, two faces). He types (or dictates with the 🎤) the way he talks; the function asker-adam
-   (its web branch, supabase/functions/asker-adam/index.ts: his own sign-in, owner only) understands the sentence with Gemini and WRITES the answer from the pharmacy's own tables:
-   a short text, a small table when the answer is a list, the source and the time of the data under it, and a button to open the page the answer comes from.
-   READ ONLY: nothing is recorded, sent or changed from here («سجّل دفعة» / «ابعت واتساب» stay with Adam by voice, where the spoken «أيوه» is). A question that needs thinking
-   (profit, reasons, comparisons) goes to the laptop and its answer comes back into the same conversation; with the laptop off the answer says so. Nothing here is ever spoken aloud.
+   (its web branch, supabase/functions/asker-adam/index.ts: his own sign-in, owner only). ONE brain (owner 12-22: the answers were not good enough): with the laptop awake every
+   question goes to Claude there, which keeps the whole chat (one id per chat, «محادثة جديدة» starts another) and reads the data itself. The answer: text, a small table when
+   it is a list, the source under it, and a button to open the page it comes from.
+   READ ONLY: nothing is recorded, sent or changed from here («سجّل دفعة» / «ابعت واتساب» stay with Adam by voice, where the spoken «أيوه» is). With the laptop off the function
+   answers the simple questions itself (Gemini picks a ready report) and says so for the rest. Nothing here is ever spoken aloud.
    The conversation stays in memory while the page is open (never saved on the phone). Owner only: a staff member's tab is turned into «home» (ar/staff.js). */
 (function (root) {
   'use strict';
@@ -17,7 +18,7 @@
     mic: 'إملاء بالصوت',
     send: 'ابعت',
     thinking: 'بفكر…',
-    waitLaptop: 'بعتّه للاب وهيرد هنا. محتاج اللاب صاحي.',
+    waitLaptop: 'بدوّر في الداتا… السؤال التقيل ممكن ياخد دقيقة أو اتنين.',
     slow: 'اللاب اتأخر. جرّب تسأل تاني.',
     fail: 'السؤال ما وصلش: {0}',
     failShort: 'السؤال ما وصلش. جرّب تاني.',
@@ -38,7 +39,8 @@
   // ---------- pure helpers (tests/ask.cjs) ----------
   const tpl = (s, ...a) => String(s).replace(/\{(\d+)\}/g, (_, i) => (a[+i] == null ? '' : a[+i]));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 400);
+  const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 1200);
+  const newCid = () => (Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-6));   // the chat's id on the laptop
   // «2026-12-21 11:50:00» (the pharmacy's clock, Cairo) → «11:50» today, «20/12 11:50» another day; '' when unreadable
   function asofText(asof, today) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(asof || ''));
@@ -73,7 +75,7 @@
   }
   const mineHtml = (m) => `<div class="ak-msg ak-me">${esc(m.text)}</div>`;
 
-  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml };
+  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, newCid, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml };
   root.AskerAskLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -82,8 +84,8 @@
   const $ = (id) => document.getElementById(id);
   const db = () => root.AskerApp && root.AskerApp.client;
   const FN = 'asker-adam';
-  const POLL_MS = 3000, POLL_MAX = 120;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
-  let msgs = [], busy = false, gen = 0;
+  const WAIT_MS = 360000;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
+  let msgs = [], busy = false, gen = 0, cid = newCid();
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   // the function's own message when it refuses
   async function call(body) {
@@ -106,7 +108,13 @@
     box.style.minHeight = '0';
     box.style.maxHeight = 'none';
     box.style.height = Math.max(140, Math.floor(root.innerHeight - top - dock.offsetHeight - under - 8)) + 'px';
+    toLast(box);
+  }
+  // the end of the conversation; an answer taller than the box is shown from its first line, not its last
+  function toLast(box) {
     box.scrollTop = box.scrollHeight;
+    const last = box.lastElementChild;
+    if (last && !last.classList.contains('ak-me') && last.offsetHeight > box.clientHeight) box.scrollTop += last.getBoundingClientRect().top - box.getBoundingClientRect().top - 4;
   }
   function draw() {
     const box = $('akChat');
@@ -115,7 +123,7 @@
     box.innerHTML = (msgs.length ? '' : `<div class="ak-msg ak-sys ak-hello"><div class="ak-text">${esc(T.hello)}</div></div>`) +
       msgs.map((m) => (m.who === 'me' ? mineHtml(m) : cardHtml(m, t))).join('');
     fit();
-    box.scrollTop = box.scrollHeight;
+    toLast(box);
     const send = $('akSend'), input = $('akInput');
     if (send) send.disabled = busy;
     if (input) input.disabled = busy;
@@ -124,11 +132,12 @@
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitLaptop(id, mine) {
-    for (let i = 0; i < POLL_MAX; i++) {
-      await sleep(POLL_MS);
+    const chat = cid, from = Date.now();
+    while (Date.now() - from < WAIT_MS) {
+      await sleep(Date.now() - from < 30000 ? 1500 : 3000);   // most answers come in half a minute
       if (mine !== gen) return null;
       let r;
-      try { r = await call({ action: 'poll', id }); } catch (e) { continue; }
+      try { r = await call({ action: 'poll', id, cid: chat }); } catch (e) { continue; }
       if (r && (r.status === 'done' || r.status === 'error')) return r;
     }
     return { status: 'error', text: T.slow };
@@ -147,7 +156,7 @@
     if (input) input.value = '';
     draw();
     try {
-      const a = await call({ text, history: hist, ctx });
+      const a = await call({ text, history: hist, ctx, cid });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -155,7 +164,7 @@
         const r = await waitLaptop(a.id, mine);
         if (mine !== gen || !r) return;
         pend.pending = false; pend.waiting = false;
-        pend.a = { text: r.text || T.noAnswer, source: '' }; pend.text = r.text || T.noAnswer;
+        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab }; pend.text = r.text || T.noAnswer;
         if (r.status === 'error' && !r.text) { pend.err = T.failShort; }
       }
     } catch (e) {
@@ -167,7 +176,7 @@
     draw();
   }
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; msgs = []; busy = false; draw(); $('akInput')?.focus(); }
+  function clear() { gen++; msgs = []; busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
