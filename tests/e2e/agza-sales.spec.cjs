@@ -659,6 +659,10 @@ function fakeBooks(){
       // والحرف لوحده بيفتح شباكه، ومرتين ورا بعض، ومعاه المبلغ على طول
       for(const [k,name] of [['KeyC','cash'],['KeyR','credit'],['KeyM','memo']]){await page.keyboard.press(k);await pop(name);await page.keyboard.press('Escape');await noPop()}
       await page.keyboard.press('KeyC');await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Escape');await noPop();
+      // S بيفتح النقدي، وS تانية على طول مابتزوّدش، وبعد شوية = «زوّد 1»
+      const v=()=>page.textContent('.sa-pop[data-name="cash"] [data-v]');
+      await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');assert.equal(await v(),'10.00');
+      await page.waitForTimeout(800);await page.keyboard.press('KeyS');assert.equal(await v(),'11.00');await page.keyboard.press('Escape');await noPop();
       await page.keyboard.press('KeyC');await page.waitForTimeout(80);await page.keyboard.type('50');await pop('cash');
       await page.waitForFunction(()=>document.querySelector('.sa-pop [data-paid]').value==='50');await page.keyboard.press('Escape');await noPop();
       await page.keyboard.press('KeyC');await page.keyboard.press('Escape');await page.waitForTimeout(350);assert.equal(await page.locator('.sa-pop').count(),0,'Esc قبل ما الشباك يفتح بيلغيه');

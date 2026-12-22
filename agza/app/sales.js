@@ -3679,9 +3679,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (p.name !== 'cash' || o.p !== p || !o.run || /^(Shift|CapsLock)$/.test(e.key)) return false;
     const a = document.activeElement, box = a && a.matches && a.matches('input') && !a.hasAttribute('data-paid');   // خانة تانية في الشباك (خصم، رقم كارت، عميل): كتابة فيها
     if (box || !charKey(e) || !/\p{L}/u.test(e.key)) { o.run = ''; return false; }
-    if (e.repeat || (c === o.c && o.n === 1)) { e.preventDefault(); e.stopImmediatePropagation(); return true; }   // نفس الحرف اللي فتح الشباك تاني
     const now = Date.now(), gap = now - o.last, quick = o.gap < 700 && gap < 700;
     const btn = kind === 'sale' && (c === 'KeyZ' || c === 'KeyX' || QUICK.some((x) => x[0] === c));
+    // نفس الحرف اللي فتح الشباك تاني، أو سايبه مضغوط: مابيعملش حاجة. وS بعد شوية = «زوّد 1» زي ما هي
+    if (e.repeat || (c === o.c && o.n === 1 && (!btn || now - o.at < 700))) { e.preventDefault(); e.stopImmediatePropagation(); return true; }
     if (gap < 1500 && (btn ? o.n >= 2 && quick && c !== o.lc && c !== 'KeyZ' && c !== 'KeyX' : true)) {
       const s = o.run;
       o.run = '';
