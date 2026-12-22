@@ -163,7 +163,10 @@ function books(route,o){
     assert.equal(await cls(m.page),'modern dark');assert.equal(await m.page.isHidden('#mdNew'),true);assert.equal(await m.page.isHidden('#mdStart'),true);
     await m.page.evaluate(()=>window.AgzaApp.open('sales'));await m.page.waitForSelector('.ag-slot.on .sa.sa-pos');
     assert.ok(await m.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'من غير سحب بالعرض');
-    await shot(m.page,'agza-modern-sale-412.png');await m.c.close();
+    await shot(m.page,'agza-modern-sale-412.png');
+    await m.page.evaluate(()=>window.AgzaApp.open('salesfollow'));await m.page.waitForSelector('.ag-slot.on .sf-main');
+    assert.equal(await m.page.$eval('.ag-slot.on .sf-main',e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1,'متابعة المبيعات: السطور تحت القايمة');
+    await m.c.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('agza-modern OK');

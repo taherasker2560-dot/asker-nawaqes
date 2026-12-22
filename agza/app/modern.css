@@ -95,9 +95,6 @@
   /* برواز الخانة اللي عليها المؤشر بلون البرنامج (المتصفح بيرسمه أبيض في الغامق) */
   :where(html.ag-d-modern) :is(input, select, textarea, button, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 
-  /* متابعة المبيعات: القايمة الأعرض، عشان أعمدتها تبان جنب عمود القوايم */
-  html.ag-d-modern .sf-main { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
-
   /* الشباك الصغير (سؤال، دفع، بدايل…) */
   html.ag-d-modern .sa-shade { background: var(--veil); }
   html.ag-d-modern .sa-shade + .sa-shade { background: color-mix(in srgb, var(--page) 45%, transparent); }
