@@ -62,7 +62,7 @@
   html.ag-d-modern :is(.sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap) { border-color: var(--line); border-radius: 14px; background: var(--card); }
   html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) table :is(tbody tr.on, tbody tr.sel) > td { background: var(--sel); color: var(--ink); }
   html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) table :is(tbody tr.on, tbody tr.sel) > td:first-child { box-shadow: inset -3px 0 0 var(--accent); }
-  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) table[dir="ltr"] :is(tbody tr.on, tbody tr.sel) > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  html.ag-d-modern body:not(.cd-printing) :is(.ag-win, .sa-g, .sa-pop) :is(table[dir="ltr"], .sa-list table, .sa-grid table, .it-grid, .sf-grid, .sf-lines) :is(tbody tr.on, tbody tr.sel) > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   html.ag-d-modern body .ag-win tbody tr.on :is(.gc-gift, .gc-st) { border-color: var(--line); color: var(--ink2); }
   html.ag-d-modern .rg-table td.sel { background: var(--sel); }
 
@@ -109,7 +109,7 @@
   html.ag-d-modern .pay { --pay-soft: var(--soft); --pay-line: var(--line); --pay-frame: var(--line); }
   html.ag-d-modern:root body .pay :is(.pay-sum, .sa-f:is(.huge, .big) output) { background: var(--soft); }
   html.ag-d-modern:root body .pay .it-btn.sa-ok { border-color: transparent; background: var(--accent); color: var(--mark-ink); }
-  html.ag-d-modern:root body .pay .it-btn.sa-ok kbd { border: 0; background: color-mix(in srgb, var(--mark-ink) 18%, transparent); color: var(--mark-ink); }
+  html.ag-d-modern:root body .pay .it-btn.sa-ok kbd { border: 0; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
 
   /* اللي على ملوّن بالكامل: الكتابة عليه بتتقري في الفاتح والغامق */
   html.ag-dark :is(.pay-chip.due b) { color: #ff9c8a; }
@@ -197,9 +197,74 @@
   html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win { display: flex; flex-direction: column; width: 100%; max-width: none; height: 100%; min-height: 0; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
   html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win > .ag-win-bar { flex: none; min-height: 58px; padding: 10px 26px; border: 0; cursor: default; }
   html.ag-d-modern body #windows .ag-win > .ag-win-bar b { font-size: 20px; }
-  html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win > .ag-win-body { flex: 1 1 0; min-height: 0; padding: 2px 26px 16px; overflow-y: auto; }
+  html.ag-d-modern body #windows > .ag-slot > .ag-win.ag-win.ag-win > .ag-win-body { flex: 1 1 0; min-height: 0; padding: 2px 26px 20px; overflow-y: auto; }   /* 20 تحت: صف الزراير الثابت (agza.css) بيغطيها بالظبط */
   html.ag-d-modern body #windows .it-card.it-tabbed { padding-inline: 26px; }
   html.ag-d-modern .ag-win > .sa-shade, html.ag-d-modern .ag-win-body > .sa-shade { border-radius: 0; }
+
+  /* ---------------------------------------------------------------- القايمة بتملا طول الشاشة، والزراير تحتها ثابتة
+     القايمة على طول في الصفحة (المخزون، العروض، المذكرات…)، أو جنب عمود الزراير (الكروت، التصنيفات، الحسابات…) */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> div > :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > div:has(> :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)):not(.sa-md, .pu) { display: flex; flex: 1 0 0px; flex-direction: column; min-width: 0; }
+  html.ag-d-modern :where(.ag-win-body > div:has(> :is(.sa-list, .sa-grid, .it-gridwrap, .sc-body, .cd-main, .ld-body, .mf-body, .cs-pf, .sf-main)):not(.sa-md, .pu) > *) { flex: none; }
+  html.ag-d-modern body .ag-win-body > div:not(.sa-md, .pu) > :is(.sa-list, .sa-grid, .it-gridwrap) { flex: 1 1 0px; height: auto; min-height: 180px; max-height: none; }
+  html.ag-d-modern body .ag-win-body > div > :is(.sc-body, .cd-main, .ld-body, .mf-body, .sf-main) { flex: 1 0 0px; align-items: stretch; min-height: 240px; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main { display: flex; flex-direction: column; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main > * { flex: none; }
+  html.ag-d-modern body .ag-win-body > div > .sc-body > .sc-main > .sc-list { flex: 1 1 0px; min-height: 140px; max-height: none; }
+  /* contain: طول السطور مايمدّش الشاشة، السطور هي اللي بتتسحب جوه */
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .cd-gridwrap { height: auto; min-height: 240px; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left { display: flex; flex-direction: column; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left > * { flex: none; }
+  html.ag-d-modern body .ag-win-body > div > .cd-main > .ck-left > .cd-gridwrap { flex: 1 1 0px; height: auto; min-height: 200px; }
+  html.ag-d-modern body .ag-win-body > div > .ld-body > .ld-list { max-height: none; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .mf-body > .mf-grid { max-height: none; min-height: 180px; contain: size; }
+  html.ag-d-modern body .ag-win-body > div > .sf-main { grid-template-rows: minmax(0, 1fr); }
+  html.ag-d-modern body .ag-win-body > div > .sf-main > :is(.sf-listwrap, .sf-detail) { max-height: none; contain: size; }
+  html:root.ag-d-modern body .ag-win-body > div > .cs-pf.pay { flex: 1 0 0px; grid-template-rows: minmax(0, 1fr) auto; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain { display: flex; flex-direction: column; align-self: stretch; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain > * { flex: none; }
+  html.ag-d-modern body .cs-pf.pay > .cs-pfmain > .cs-inv { flex: 1 1 0px; height: auto; min-height: 150px; }
+
+  html.ag-d-modern body .ag-win-body > div > .ld-body > .ld-stage { max-height: none; contain: size; }
+  /* «اعدادات فلاى»: الصفحات على الجنب و«حفظ» تحت ثابتين، والخانات هي اللي بتتسحب */
+  html.ag-d-modern .fl-settings .fl-stabs { position: sticky; top: 0; gap: 3px; }
+  html.ag-d-modern .fl-settings .fl-stabs button { padding: 8px 14px; }
+  html.ag-d-modern .fl-settings .fl-stabs button.on { box-shadow: none; }
+  html.ag-d-modern .fl-settings > .tl-acts { position: sticky; bottom: -20px; z-index: 3; padding-block: 10px; border-top: 1px solid var(--line); background: var(--win-bg, var(--page)); }   /* الرسالة بتبان تحته */
+
+  /* كارت العميل أو المورد فوق قايمته: نفس شكل الشباك الصغير، واللي وراه مغيّم */
+  html.ag-d-modern .cd-layer { padding: 14px; background: var(--veil); pointer-events: auto; }
+  html.ag-d-modern .cd-layer ~ .cd-layer { background: color-mix(in srgb, var(--page) 45%, transparent); }
+  html.ag-d-modern .cd-layer > .cd-card { padding: 16px 22px 18px; border-color: var(--line); border-radius: 22px; background: var(--card); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05), 0 24px 60px rgba(0, 0, 0, 0.16); }
+  html.ag-d-modern .cd-layer .cd-optbtns { gap: 6px; }
+  html.ag-d-modern .cd-layer .cd-optbtns .it-btn { padding-block: 5px; font-size: 14px; }
+  html.ag-d-modern .cd-layer > .cd-card > .it-cardbar { color: var(--ink); }
+  html.ag-d-modern .cd-layer > .cd-card > .it-cardbar b { font-size: 17px; font-weight: 600; }
+  html.ag-d-modern .cd-layer > .cd-card > .it-bottom { bottom: -14px; background-color: var(--card); }
+  html.ag-d-modern body #windows .ag-win:has(.cd-layer) > .ag-win-bar { filter: none; }
+
+  /* شاشات التقارير: الخانات في عمود بعرض مريح، و«عرض التقرير» هو الزرار الملوّن */
+  html.ag-d-modern .ag-win-body > .rp:not(.rp-chart, .rp-ratio) { max-width: 860px; }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"] { padding-inline: 22px; border-color: transparent; background: var(--accent); color: var(--mark-ink); font-weight: 600; }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"]:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--mark-ink); }
+  html.ag-d-modern body .ag-win-body > .rp .it-btn[data-act="show"] kbd { padding: 2px 7px; border-radius: 7px; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
+  html.ag-d-modern .rp-pick > .rp-ckind { align-items: stretch; text-align: start; }
+  /* الرسومات: الجدول اللي تحت الرسمة بياخد باقي الطول */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> .rp-chart) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rp-chart { display: flex; flex: 1 0 0px; flex-direction: column; }
+  html.ag-d-modern :where(.ag-win-body > .rp-chart > *) { flex: none; }
+  html.ag-d-modern .ag-win-body > .rp-chart > .rc-tablewrap { flex: 1 1 0px; min-height: 110px; max-height: none; }
+  /* نتيجة التقرير: الجدول بيملا الطول */
+  html.ag-d-modern body #windows .ag-win.ag-win.ag-win > .ag-win-body:has(> .rg) { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rg { flex: 1 0 0px; min-height: 260px; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main { display: flex; flex-direction: column; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main > * { flex: none; }
+  html.ag-d-modern .ag-win-body > .rg > .rg-main > .rg-wrap { flex: 1 1 0px; height: auto; min-height: 180px; }
+  html.ag-d-modern .rg-table thead th { background: var(--card); color: var(--muted); font-weight: 500; }
+  html.ag-d-modern .rg-table thead th.sel { background: var(--sel); color: var(--ink); }
+  html.ag-d-modern .rg-table :is(th, td) { border-right-color: transparent; }
+  html.ag-d-modern .rg-table tbody tr:hover td { background: var(--hover); }
+  html.ag-d-modern .rg-table tfoot td { border-top: 1px solid var(--line); color: var(--ink); }
 
   /* ---------------------------------------------------------------- الرئيسية */
   html.ag-d-modern .ag-welcome:not(.hidden) { display: flex; flex-direction: column; align-items: center; max-width: none; height: 100%; margin: 0; padding: 16px 40px 28px; overflow-y: auto; text-align: right; }
@@ -299,7 +364,7 @@
   html.ag-d-modern .pu .pu-pubt .pu-np b.neg { color: var(--bad); }
   html.ag-d-modern body #windows .pu > .pu-vat { grid-area: vat; align-self: center; justify-content: center; gap: 2px 12px; margin: 6px 0 0; font-size: 12px; white-space: nowrap; }
   html.ag-d-modern body #windows .pu > .md-end { grid-area: end; display: flex; align-items: center; justify-content: center; gap: 8px; align-self: stretch; height: auto; margin: 0; border-radius: 18px; }
-  html.ag-d-modern .pu > .md-end kbd { padding: 2px 7px; border-radius: 7px; background: color-mix(in srgb, var(--mark-ink) 18%, transparent); color: var(--mark-ink); font-size: 11.5px; font-weight: 500; }
+  html.ag-d-modern .pu > .md-end kbd { padding: 2px 7px; border-radius: 7px; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); font-size: 11.5px; font-weight: 500; }
   html.ag-d-modern body #windows .pu > .sa-keys { grid-area: keys; justify-content: center; gap: 0 2px; margin: 6px 0 0; }
   html.ag-d-modern body #windows .pu > .sa-keys [data-key="end"] { display: none; }   /* الزرار الكبير مكانه */
   html.ag-d-modern body #windows .pu.ret > .sa-under > .sa-info { grid-column: info-start / tot-end; }   /* المرتجع من غير «سعر الجمهور»: الإجمالي مكانه جنب «انهاء» */

@@ -127,6 +127,19 @@ function books(route,o){
     }
     await page.waitForSelector('.ag-slot.on .sa-md');assert.equal(await total(),'42.50','البيع رجع قدام بحالته');
 
+    // ---------------- باقي الشاشات: القايمة بتملا طول الشاشة، والصفحة نفسها مابتتسحبش، على المقاسين
+    for(const [w,h] of [[1366,768],[1280,720]]){
+      await page.setViewportSize({width:w,height:h});
+      for(const [kind,list] of [['cat-main','.sc-list'],['creditcards','.cd-gridwrap'],['suppliers','.cd-gridwrap'],['accounts','.cd-gridwrap'],['adjust','.aj-grid'],['quotes','.qt-grid'],['salesfollow','.sf-listwrap'],['items','.it-gridwrap'],['notes','.tl-list'],['undelivered','.sc-list'],['labeldesign','.ld-list']]){
+        await page.evaluate(k=>window.AgzaApp.open(k),kind);await page.waitForSelector(`.ag-slot.on .ag-win-body ${list}`);
+        const r=await page.evaluate(l=>{const b=document.querySelector('.ag-slot.on .ag-win-body'),e=b.querySelector(l).getBoundingClientRect();let last=0;b.querySelectorAll('.it-bottom,.cd-tabs,.sa-msg,.it-msg,.tl-acts').forEach(x=>{last=Math.max(last,x.getBoundingClientRect().bottom)});
+          return {scroll:b.scrollHeight-b.clientHeight,h:e.height,gap:innerHeight-Math.max(last,e.bottom)}},list);
+        assert.ok(r.scroll<=1&&r.h>=170&&r.gap>=0&&r.gap<70,'القايمة بتملا الطول: '+kind+' على '+w+' '+JSON.stringify(r));
+        await page.hover('#mdOpen .ag-tab.on');await page.click('#mdOpen .ag-tab.on .md-x');await page.waitForSelector('.ag-slot.on .sa-md');   // البيع اللي تحتها بيرجع قدام
+      }
+    }
+    await page.setViewportSize({width:1366,height:768});await page.waitForSelector('.ag-slot.on .sa-md');
+
     // ---------------- «الرئيسية» والبيع مفتوح: المفاتيح ماتروحش للبيع، والرجوع بحالته
     await page.click('#mdHome');await page.waitForSelector('#welcome:not(.hidden)');
     assert.equal(await page.$('.ag-slot.on'),null);await page.keyboard.press('+');await page.keyboard.press('F2');
