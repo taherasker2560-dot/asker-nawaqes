@@ -402,7 +402,7 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  await page.keyboard.press('KeyC');await pop(page,'cash');
  assert.equal(await page.textContent('#pf .pf-w-cash [data-v]'),'230.00');
  assert.equal(await page.inputValue('#pf .pf-w-cash [data-paid]'),'230.00');
- await page.waitForTimeout(30);await page.keyboard.type('hijkmn');await page.keyboard.press('Enter');   // (Q W E R A S D F Z X are the quick buttons' keys, never letters of a money box)
+ await page.waitForTimeout(1600);await page.keyboard.type('hijkmn');await page.keyboard.press('Enter');   // more than a second and a half after C: sooner, letters are an item's name, 3c below (Q W E R A S D F Z X are the quick buttons' keys, never letters of a money box)
  assert.deepEqual([await page.textContent('#pf .pf-w-cash .pf-err'),(await saved(table)).length],['اكتب المدفوع أرقام بس',0],'letters in the money box save nothing');
  await page.keyboard.type('250');
  await page.waitForFunction(()=>document.querySelector('#pf .pf-w-cash [data-rest]').textContent==='20.00');
@@ -782,6 +782,22 @@ run('Desk face: «الكاشير»: F2 has «خصم ½ 1 2 3» and «زوّد ½
  assert.equal(await value(),'1.00','a held key is one press, not a press and a press back');
  await page.keyboard.press('Escape');await gonePop(page,'cash');
  assert.equal(await total(page),'2.00','closing the window changed nothing on the bill');
+ // 3c) an item's name that starts with a command letter (C R S M) is typed, not run, and nothing is saved (owner 2026-12-23)
+ {const cellIs=(w)=>page.waitForFunction((x)=>!document.querySelector('#pf .pf-pop')&&document.querySelector('#pfCode').value===x,w),atCell=()=>page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
+  const was=(await table('ar_temp_sales')).length;
+  for(const [w,delay] of [['cefax',0],['cefax',280],['cat',280],['sera',0],['rivo',0],['mobic',0]]){
+   await atCell();await page.keyboard.type(w,{delay});await cellIs(w);await page.keyboard.press('Enter');await pop(page,'search');assert.equal(await page.inputValue('#pfQ'),w);
+   await page.keyboard.press('Escape');await gonePop(page,'search')}
+  assert.equal((await table('ar_temp_sales')).length,was,'typing a name saved no bill');assert.equal(await total(page),'2.00');
+  // the letter alone still opens its window; an amount right after C goes into «المدفوع»; Esc before it opens calls it off
+  await atCell();await page.keyboard.press('KeyM');await pop(page,'memo');await page.keyboard.press('Escape');await gonePop(page,'memo');
+  await atCell();await page.keyboard.press('KeyC');await page.waitForTimeout(80);await page.keyboard.type('50');await pop(page,'cash');
+  await page.waitForFunction(()=>document.querySelector('#pf .pf-w-cash [data-paid]').value==='50');await page.keyboard.press('Escape');await gonePop(page,'cash');
+  await atCell();await page.keyboard.press('KeyC');await page.keyboard.press('Escape');await page.waitForTimeout(350);assert.equal(await page.locator('#pf .pf-pop').count(),0);
+  // a customer's name typed in the code box moves to the name box
+  await atCell();await page.keyboard.press('KeyR');await pop(page,'credit');await page.keyboard.type('عميل');
+  assert.deepEqual([await page.inputValue('#pf .pf-w-credit [data-code]'),await page.inputValue('#pf .pf-w-credit [data-name]')],['','عميل']);
+  await page.keyboard.press('Escape');await gonePop(page,'credit')}
  // 4) a discount never takes the bill below nothing to pay: «خصم 3» on a 2-pound bill is 2
  await f2();await page.keyboard.press('KeyR');await gone('0.00');
  assert.match(await sub(),/خصم 2\.00 من 2\.00/);

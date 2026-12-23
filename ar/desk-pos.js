@@ -813,7 +813,12 @@
       list.classList.toggle('hidden', !hits.length);
       list.innerHTML = hits.map((c, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-h="${i}"><span class="notr">${esc(c.name)}</span><small><span>كود</span> ${esc(c.id)}${c.stopped ? ' ⛔' : ''}</small></button>`).join('');
     };
-    code.addEventListener('input', () => { cust = null; hide(); worth(); });
+    // a name typed in the code box goes on in the name box, and the search works on it
+    code.addEventListener('input', () => {
+      const s = code.value;
+      if (/\p{L}/u.test(s)) { code.value = ''; name.focus(); name.value = s; name.setSelectionRange(s.length, s.length); name.dispatchEvent(new Event('input', { bubbles: true })); return; }
+      cust = null; hide(); worth();
+    });
     name.addEventListener('input', () => { cust = null; at = 0; hits = name.value.trim().length >= 2 ? d.customers(name.value) : []; showHits(); worth(); });
     if (paid) paid.addEventListener('input', worth);
     list.addEventListener('click', (e) => { const b = e.target.closest('[data-h]'); if (b) choose(hits[Number(b.dataset.h)]); });
@@ -1053,6 +1058,57 @@
   // the barcode reader types its digits much faster than a hand: its Enter must not press a button of a window
   const burst = { n: 0, at: 0, boxes: [] };   // boxes = the open window's boxes as they were before the reader started typing
   let opened = { c: '', at: 0 };   // the last key pressed on the sale screen itself, and when
+  // A command letter, or the start of an item's name? (owner 2026-12-23, first found in agza/app/sales.js.) C R S M open windows once the bill has an item, so a name that
+  // starts with one of them opened the cash window, the rest of its letters pressed the discount buttons there, and its Enter saved the bill. The letter now waits a quarter
+  // of a second: another letter after it = a name for the «الكود» cell; any other key (Enter, an amount, F2) runs the command at once.
+  const NAME_MS = 250;
+  let held = null;
+  const charKey = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && (e.key.length === 1 || /^\p{L}{2}$/u.test(e.key));   // «لا» is one key of two letters
+  function dropHeld() { const h = held; if (h) clearTimeout(h.t); held = null; return h; }
+  function holdKey(c, e, act, v) {
+    dropHeld();
+    held = { c, ch: e.key, act, cur: v.cur, kind: v.kind, at: Date.now(), t: setTimeout(fireHeld, NAME_MS) };
+  }
+  function fireHeld() {
+    const d = D();
+    if (held && d && d.busy()) { clearTimeout(held.t); held.t = setTimeout(fireHeld, 60); return; }   // an item still on its way: the window opens after it, with its total
+    const h = dropHeld(), cell = $('pfCode'), v = d && d.view();
+    if (!h || !v || !up() || top() || expOpen() || listOn() || otherWindow() || !cell || cell.value.trim()) return;
+    if (v.cur !== h.cur || v.kind !== h.kind || !(v.lines.length || v.extra > 0)) return;   // another bill came up in that quarter of a second
+    opened = { c: h.c, at: Date.now(), run: h.ch, n: 1, last: h.at, gap: 0, lc: h.c };
+    h.act();
+    opened.p = top();
+  }
+  // the name's start goes back to the code cell; the key being pressed now types itself after it
+  function nameStart(s) {
+    const cell = $('pfCode');
+    if (!cell) return;
+    cell.focus();
+    cell.value = s;
+    cell.setSelectionRange(s.length, s.length);
+  }
+  // a slow typist: the cash window opened on the first letter and the rest of the name comes into it. A letter with no button here, or a third letter in a row, = a name:
+  // the window closes, nothing of it goes onto the bill
+  function nameInCash(p, c, e) {
+    const o = opened;
+    if (p.name !== 'cash' || o.p !== p || !o.run || /^(Shift|CapsLock)$/.test(e.key)) return false;
+    const a = document.activeElement, box = typing(a) && !a.hasAttribute('data-paid');   // a discount box: he is typing in it
+    if (box || !charKey(e) || !/\p{L}/u.test(e.key)) { o.run = ''; return false; }
+    const now = Date.now(), gap = now - o.last, quick = o.gap < 700 && gap < 700;
+    const btn = c === 'KeyZ' || c === 'KeyX' || QUICK.some((x) => x[0] === c);
+    if (e.repeat || (c === o.c && o.n === 1 && (!btn || now - o.at < 700))) { stop(e); return true; }   // the letter that opened the window, again or held
+    if (gap >= 1500) { o.run = ''; return false; }   // too late to be the rest of the name: it is a key of this window
+    if ((btn ? o.n >= 2 && quick && c !== o.lc && c !== 'KeyZ' && c !== 'KeyX' : true)) {
+      const s = o.run;
+      o.run = '';
+      close(p);
+      nameStart(s);
+      e.stopImmediatePropagation();   // not prevented: this letter types itself into the code cell
+      return true;
+    }
+    o.run += e.key; o.n += 1; o.last = now; o.gap = gap; o.lc = c;
+    return false;
+  }
   function onKey(e) {
     if (e.isComposing || e.metaKey || !root.classList.contains('desk-in') || !D()) return;
     const c = combo(e), t = e.target;
@@ -1069,6 +1125,15 @@
     }
     const scanned = c === 'Enter' && burst.n >= 6 && now - burst.at < 120;
     if (c === 'Enter') burst.n = 0;   // the Enter spends the digits: a person's quick Enter after it is not the reader again
+    if (held) {
+      if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return;
+      if (c === 'Escape') { stop(e); dropHeld(); return; }
+      if (c === held.c) { stop(e); fireHeld(); return; }   // pressed twice, or held down
+      // a digit after the letter is the amount he paid (C then 50), unless it comes at the reader's speed: a code with letters in it
+      if (charKey(e) && (!/\d/.test(ascii(e.key)) || now - held.at < 50)) { nameStart(dropHeld().ch); return; }
+      if (D().busy()) { stop(e); return; }   // the window waits for the item: this key must not land elsewhere
+      fireHeld();   // Enter, F2 …: the command first, and the key goes on into its window
+    }
     if (c === 'F1') return;   // the guide (ar/desk-keys.js)
     // the expiry chooser: ↑↓ walk the dates, Enter takes the one walked to, Esc closes it (the typed date's box takes its own Enter)
     if (expOpen()) {
@@ -1096,6 +1161,7 @@
       // Enter on «خروج» or on a «🎤» presses that button, never the window's own Enter (which may save)
       if (c === 'Enter' && t.closest && t.closest('.pf-pop button[data-pf-close], .pf-pop button[data-voice]')) { e.stopImmediatePropagation(); return; }
       if (!(c === 'Space' && t.closest && t.closest('button[data-voice]'))) hush();
+      if (nameInCash(p, c, e)) return;
       if (p.key && p.key(c, e)) { stop(e); return; }
       if (fkey(c) || (e.altKey && /^(Digit|Numpad)\d$/.test(e.code))) e.preventDefault();
       e.stopImmediatePropagation();   // the typing goes into the window's box; nothing else of the page hears it
@@ -1110,7 +1176,7 @@
     if (c === 'Alt+KeyB') { stop(e); openSubs(); return; }
     if (e.altKey || e.ctrlKey) return;   // Alt+1…6 the sections, copy and paste: as everywhere
     if (c === 'Enter' && t.closest && t.closest('#pf button')) { e.stopImmediatePropagation(); return; }
-    const text = cell.value.trim(), empty = !text, v = d.view(), busy = v.lines.length > 0 || v.extra > 0;
+    const text = cell.value.trim(), empty = !text, v = d.view(), busy = v.lines.length > 0 || v.extra > 0 || d.busy();
     if (c === 'Enter') {
       stop(e);
       cell.value = '';
@@ -1139,8 +1205,9 @@
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel,
-      }[c] || (busy && { KeyC: openCash, KeyR: openCredit, KeyS: () => (v.cust ? openCredit() : openCash()), KeyM: openMemo }[c]);
+      }[c], word = (busy && { KeyC: openCash, KeyR: openCredit, KeyS: () => (v.cust ? openCredit() : openCash()), KeyM: openMemo }[c]);
       if (act) { stop(e); act(); return; }
+      if (word) { stop(e); holdKey(c, e, word, v); return; }
     }
     if (c === 'Tab' || c === 'Shift+Tab') return;
     // everything else is typing: into the code cell, wherever the focus was left

@@ -33,7 +33,8 @@
   const api = { ready, all, pick, isNum };
   root.AskerQty = api;
   if (typeof document === 'undefined') return;
-  let fresh = null;
+  let fresh = null, typedIn = null;
+  document.addEventListener('input', (e) => { if (e.isTrusted) typedIn = e.target; }, true);
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (!isNum(t)) return;
@@ -42,9 +43,12 @@
       t.setAttribute('enterkeyhint', i >= 0 && i < list.length - 1 ? 'next' : 'done');
     }
     fresh = t;
+    typedIn = null;
     // only while the cursor is still there: select() on a box that was already left takes the cursor BACK to it, and two boxes taken one right after the other
     // then throw it between them for ever (the cashier's discount boxes, 2026-12-06; an Enter meant for one button could land on «المدفوع» and save the bill)
-    setTimeout(() => { if (document.activeElement !== t) return; try { t.select(); } catch (err) {} }, 0);
+    // and only while nothing was typed in it yet: a window opened by the same key press that types its first digit (C then 50 at the cashier) would have that digit selected
+    // and lost under the next one, 50 read as 0 (2026-12-23)
+    setTimeout(() => { if (document.activeElement !== t || typedIn === t) return; try { t.select(); } catch (err) {} }, 0);
     setTimeout(() => { if (fresh === t) fresh = null; }, 400);
   });
   // a finger or a mouse button lifted right after the cursor arrived must not drop the selection

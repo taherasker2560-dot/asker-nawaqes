@@ -3683,7 +3683,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const btn = kind === 'sale' && (c === 'KeyZ' || c === 'KeyX' || QUICK.some((x) => x[0] === c));
     // نفس الحرف اللي فتح الشباك تاني، أو سايبه مضغوط: مابيعملش حاجة. وS بعد شوية = «زوّد 1» زي ما هي
     if (e.repeat || (c === o.c && o.n === 1 && (!btn || now - o.at < 700))) { e.preventDefault(); e.stopImmediatePropagation(); return true; }
-    if (gap < 1500 && (btn ? o.n >= 2 && quick && c !== o.lc && c !== 'KeyZ' && c !== 'KeyX' : true)) {
+    if (gap >= 1500) { o.run = ''; return false; }   // اتأخر: ده مش باقي اسم، ده حرف في الشباك نفسه
+    if ((btn ? o.n >= 2 && quick && c !== o.lc && c !== 'KeyZ' && c !== 'KeyX' : true)) {
       const s = o.run;
       o.run = '';
       close(p);
