@@ -276,6 +276,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     my.keys = (e) => {
       if (moveSel(e, my.view.length + 1, mark)) return true;
+      if (e.key === 'Insert') { add(); return true; }   // زي باقي القوايم
       if (e.key === 'Enter' && my.sel === 0 && !(e.target.closest && e.target.closest('button, select'))) { add(); return true; }
       if (e.key === 'Enter' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input, select')) && editor()) { edit(); return true; }
       if (e.key === ' ' && my.sel > 0 && !(e.target.closest && e.target.closest('button, input, select'))) { const r = here(); if (r) tick(my.list.indexOf(r), !my.done.has(r.id)); return true; }

@@ -147,6 +147,8 @@ function fakeBooks(){
     await page.keyboard.type('راجع التلاجة');await page.keyboard.press('Enter');
     await msg('اتضافت');await noPop();
     assert.equal((await cells())[0],'راجع التلاجة');
+    await page.keyboard.press('Insert');await page.waitForSelector('[data-box]');   // Insert = مهمة جديدة زي باقي القوايم
+    await page.keyboard.press('Escape');await noPop();
     await page.check('.tl-list tr[data-k="1"] input');
     assert.deepEqual(db.calls.at(-1),['tdone',{p_id:12,p_done:true}]);
     await page.waitForSelector('.tl-list tr[data-k="1"].done');

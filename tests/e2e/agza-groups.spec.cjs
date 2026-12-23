@@ -177,6 +177,12 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.querySelector('#cuMsg').textContent==='تمت الأضافة');
     assert.deepEqual(db.calls.at(-1),['reorder',{p:{ids:[201],to:'normal',bag_id:null}}]);
     assert.equal(await page.inputValue('#cuQ'),'','Shift+R ماكتبش في الخانة');
+    // R كبيرة أول اسم صنف: بتتكتب كلها، والصنف المعروض مابيتضافش للنواقص (2026-12-23)
+    const moves=db.calls.filter(c=>c[0]==='reorder').length;
+    await page.keyboard.press('Shift+R');await page.keyboard.type('ivo');await page.waitForTimeout(400);
+    assert.equal(await page.inputValue('#cuQ'),'Rivo');
+    assert.equal(db.calls.filter(c=>c[0]==='reorder').length,moves,'الاسم مش أمر');
+    await page.fill('#cuQ','');await page.waitForTimeout(300);
     await shot('agza-consume-1366.png');
     await page.keyboard.type('sample');
     await page.waitForSelector('.cu-found:not([hidden]) tr');

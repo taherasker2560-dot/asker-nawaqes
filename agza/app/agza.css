@@ -857,7 +857,7 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
 }
 
 /* متابعة المبيعات (المرحلة 3، 2026-12-07) */
-.ag-win[data-kind="salesfollow"] { max-width: 1240px; min-height: min(84vh, 760px, var(--room, 100vh)); }
+.ag-win[data-kind="salesfollow"] { max-width: 1340px; min-height: min(84vh, 760px, var(--room, 100vh)); }
 .sf-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .sf-filter label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .sf-filter input, .sf-filter select { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; }
@@ -1362,7 +1362,7 @@ body.cd-printing .cd-print .rc-tip { display: none; }
 .cs-neg { color: var(--bad); }
 .cs-pos { color: var(--good); }
 .cs-grid td.num, .cs-grid th.num, .cs-heads .num { text-align: left; white-space: nowrap; }
-.cs-grid td { white-space: nowrap; }
+.cs-grid td, .cs-inv th:first-child { white-space: nowrap; }
 .cs-grid th, .cs-grid td { padding: 6px 7px; font-size: 13.5px; }
 .ag-win[data-kind="cash-follow"] { max-width: 1240px; }
 .cs-grid tr.open td { background: var(--accent-faint); font-weight: 600; }
@@ -2620,10 +2620,12 @@ html.ag-contrast :is(.sa-grid, .sa-list, .it-grid) th { color: #000; }
   #windows > .ag-slot > .ag-win > .ag-win-body .it-bottom:has(~ :is(.it-msg, .ag-err):not(:empty):not(.hidden)) { margin-bottom: 0; padding-bottom: 8px; }
 }/* «متابعة المبيعات» على 1366: عناوين الأعمدة بتلف على سطرين، فالجدول كله بيبان من غير سحب جانبي («النسبة الكلية» كانت مقصوصة) */
 @media screen and (min-width: 900px) and (max-width: 1600px) {
-  .sf-grid th { white-space: normal; line-height: 1.2; padding-inline: 4px; vertical-align: middle; }
+  .sf-grid th { height: 41px; padding: 3px 4px; line-height: 16px; white-space: normal; vertical-align: middle; }   /* راس الجدول بمقاس شاشات الأصناف (كان 48 و63 بكسل) */
+  .sf-grid td:nth-child(4) { min-width: 118px; }
   .sf-grid td { padding-inline: 5px; }
 }@media screen and (min-width: 900px) and (max-width: 1600px) { .sf-main { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); } }@media screen and (min-width: 900px) and (max-width: 1600px) {
-  .sf-lines th { white-space: normal; line-height: 1.2; padding-inline: 4px; vertical-align: middle; }
+  .sf-lines th { height: 41px; padding: 3px 4px; line-height: 16px; white-space: normal; vertical-align: middle; }
+  .sf-lines th:nth-child(7) { min-width: 78px; }   /* «السعر بعد الخصم» سطرين مش تلاتة */
   .sf-lines td { padding-inline: 5px; }
 }@media screen and (min-width: 900px) and (min-height: 560px) {
   /* الشباك الصغير اللي زراره ثابت تحت: مفيش فراغ تحت الزراير تبان منه السطور اللي بتتسحب */
