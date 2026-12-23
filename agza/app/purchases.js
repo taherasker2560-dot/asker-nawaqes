@@ -46,7 +46,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   let pops = [];
   let adding = 0, saving = false, msgT = 0, missed = '';   // missed = آخر رسالة «مفيش صنف / ملغى»
   let addWait = false;          // صنف بينزل (addCode مستني الدفتر): اللي بيتكتب في الوقت ده كمية مش كود جديد
-  let heldQty = null;           // الكمية اللي اتكتبت والصنف لسه بينزل: بتروح لسطره أول ما يتفتح
+  let heldQty = null;           // اللي اتكتب والصنف لسه بينزل (الكمية، وبعدها الخصم…): بيروح لخانات سطره بالترتيب أول ما يتفتح
   let viewBusy = false;         // «بحث» (F3) Enter مرتين: الفاتورة تتفتح مرة واحدة
 
   // ------------------------------------------------------------------ أدوات
@@ -577,7 +577,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (entry) { goStep(entry.step); return; }
     const a = document.activeElement;
     if (a && a.closest && a.closest('.pu-top')) return;
-    const c = codeBox();
+    const c = codeBox(), d = draft();
+    // فاتورة لسه فاضية (اتفتحت تاني بـ Ctrl+P): زي أول مرة، المؤشر في رقم الفاتورة. كان في الكود، والرقم بيدوّر على صنف
+    if (!d.sup && !d.doc && !d.lines.length && !d.edit && !(c && c.value) && $q('#puDoc')) { focusSel($q('#puDoc')); return; }
     if (c && a !== c) c.focus({ preventScroll: true });
   }
   const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
@@ -1228,7 +1230,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (g && entry.at < 0) g.scrollTop = g.scrollHeight;
     goStep('qty');
     // كمية اتكتبت + Enter قبل ما الصنف ينزل: بتتحط في خانة الكمية وتتأكد كأنها اتكتبت بعد نزوله
-    if (held != null && isNum(held) && num(held) > 0) { const qb = stepBox('qty'); if (qb) { qb.value = String(num(held)); l.packs = num(held); stepEnter(); } }
+    // واللي بعدها (الخصم، الصلاحية) كل واحدة في خانتها بالترتيب: كان آخر رقم بياخد مكان الكمية (2026-12-23). رقم الخانة رفضته: بيقف عليها ويبان
+    (held || []).forEach((v, i, all) => {
+      if (all.stopped || !entry || entry.l !== l) { if (!all.stopped) { all.stopped = true; flash('اتكتب «' + all.slice(i).join('، ') + '» والصنف لسه بينزل: راجع السطر واكتبهم تاني', true); } return; }
+      const s = entry.step, b = stepBox(s);
+      if (!b) { all.stopped = true; return; }
+      b.value = i === 0 && s === 'qty' && isNum(v) ? String(num(v)) : v;
+      b.dispatchEvent(new Event('input', { bubbles: true }));
+      stepEnter();
+      if (entry && entry.l === l && entry.step === s) all.stopped = true;
+    });
   }
   function editLine(i) {
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
@@ -1950,10 +1961,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (t.id === 'puSup') { supEnter(); return; }
     if (t.id === 'puRef2') { d.ref2 = t.value.trim(); t.value = d.ref2; keep(); if (d.sup) focusSel(codeBox()); else focusSel($q('#puSup')); }
   }
+  const letter = window.AgzaLetter ? window.AgzaLetter({ cell: codeBox, top, alive: () => !!ui && ui.on() && isMine() && !pops.length && !entry && !saving && !addWait && draft().lines.length > 0 }) : null;
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (letter && letter.key(c, e, stop)) return;
     if (c === 'Ctrl+KeyP') {                                                  // فاتورة المشتريات مفتوحة: مفيش فتح تاني (والطباعة لأ)
       stop();
       if (pops.length) { if (top().print) top().print(); return; }           // الفاتورة المحفوظة مفتوحة: Ctrl+P يطبعها
@@ -1965,6 +1978,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (p) {
       if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
       if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
+      if (letter && letter.inPop(p, c, e, close)) return;
       if (p.key && p.key(c, e)) { stop(); return; }
       if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
       if (e.ctrlKey && !/^Ctrl\+(Key[ACVXZ]|Shift\+.*)$/.test(c)) e.preventDefault();
@@ -1997,10 +2011,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (c === 'Enter') {
       stop();
       // صنف لسه بينزل (كود + Enter + كمية + Enter بسرعة): الرقم القصير ده كميته، مش كود جديد يبدّل الصنف اللي جاي
-      if (addWait && !empty) {
+      if (addWait && empty) return;   // Enter زيادة والصنف لسه بينزل: كانت بتفتح شباك البحث فوقه
+      if (addWait) {
         const q = ascii(text).replace(/\s/g, '');
         cell.value = '';
-        if (/^\d{1,4}(\.\d{1,2})?$/.test(q)) heldQty = q;
+        if (/^\d{1,4}(\.\d{1,2})?$/.test(q) && (heldQty || num(q) > 0)) (heldQty = heldQty || []).push(q);
+        else if (heldQty && /^(\d{1,8}|\d{1,2}[/-]\d{2,4})$/.test(q)) heldQty.push(q);   // الصلاحية (052028)
         else { cell.value = text; flash('لحظة: الصنف لسه بينزل، دوس Enter تاني', true); }
         return;
       }
@@ -2030,6 +2046,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
         Delete: kind === 'back' ? removeLine : changeItem, 'Shift+KeyX': cancel
       }[c] || (d.lines.length && { KeyI: openPrice, 'Shift+KeyI': openCard, KeyU: countItem, Home: editSel }[c]);
+      // I وU (وShift+I وShift+X) ممكن يكونوا أول اسم صنف: INSULATARD وURSOFALK كانوا بيفتحوا السعر والجرد، والأرقام اللي بعدهم كانت بتتكتب رصيد (2026-12-23)
+      if (act && letter && /^(Shift\+)?Key[A-Z]$/.test(c) && d.lines.length) { stop(); letter.hold(c, e, act); return; }
       if (act) { stop(); act(); return; }
     }
     if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();

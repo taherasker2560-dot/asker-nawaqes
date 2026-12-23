@@ -657,11 +657,17 @@
   }
   window.AgzaScreens.stocktransfer = open;
 
+  // M وR ممكن يكونوا أول اسم الصنف اللي بيتكتب: كانوا بيفتحوا الملاحظة، أو يعلّموا السطر «يتشال من النواقص» (2026-12-23)
+  const letter = window.AgzaLetter ? window.AgzaLetter({ cell: () => $q('.aj-in[data-step="code"]'), top: () => st.pops[st.pops.length - 1],
+    alive: () => !!ui && ui.on() && mine() && !st.pops.length && !st.cur && !st.busy && st.draft.lines.length > 0 }) : null;
   document.addEventListener('keydown', (e) => {
-    if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (!ui || !ui.on() || !mine() || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (letter && letter.key(e.code, e, stop)) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     const top = st.pops[st.pops.length - 1];
     if (top) {
+      if (letter && letter.inPop(top, e.code, e, close)) return;
       if (e.key === 'Escape') { top.esc(); stop(); } else if (top.key && top.key(e)) stop(); else if (top.typing) e.stopImmediatePropagation(); else if (e.key !== 'Tab') stop();
       return;
     }
@@ -677,7 +683,8 @@
       ui.win().querySelectorAll('tr[data-i]').forEach((x, i) => x.classList.toggle('on', i === st.sel));
       stop();
     } else if (e.key === 'Delete' && (!input || !input.value)) { removeLine(); stop(); }
-    else if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && (!input || !input.value) && st.draft.lines.length) { memo(); stop(); }
-    else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && (!input || !input.value) && st.draft.lines.length) { toggleDrop(); stop(); }
+    else if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && (!input || !input.value) && st.draft.lines.length) { stop(); command(e, memo, input); }
+    else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && (!input || !input.value) && st.draft.lines.length) { stop(); command(e, toggleDrop, input); }
   }, true);
+  function command(e, act, input) { if (letter && input && input.getAttribute('data-step') === 'code') letter.hold(e.code, e, act); else act(); }
 })();
