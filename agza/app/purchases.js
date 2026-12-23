@@ -705,8 +705,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       return all.length ? all : ui.call('/suppliers?select=' + SUP + '&active=eq.true').then((rows) => M.soundNames(t, rows, (x) => x.name, 12));
     }).then((r) => (r || []).map(supOf));
   }
+  function clearMissed() {
+    if (missed && $q('.sa-msg') && $q('.sa-msg').textContent === missed) flash('');
+    missed = '';
+  }
   function setSup(s) {
     const d = draft();
+    clearMissed();
     if (!d.sup || d.sup.id !== s.id) d.poOff = false;   // مورد جديد: المربع متعلّم من الأول زي فارما فلاي
     d.sup = { id: s.id, name: s.name, no: s.no };
     keep();
@@ -756,7 +761,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       try { r = await findSuppliers(t); } catch (e) { flash(e.message, true); return; }
       const hit = r.find((x) => String(x.no) === t) || r[0];
       if (hit && hit.active) { setSup(hit); return; }
-      flash(hit ? 'المورد ' + hit.name + ' موقوف' : 'مفيش مورد بالرقم ' + t, true);
+      missed = hit ? 'المورد ' + hit.name + ' موقوف' : 'مفيش مورد بالرقم ' + t;
+      flash(missed, true);
+      focusSel($q('#puSup'));   // الرقم الغلط متحدد: اللي يتكتب بعده بيحل محله
       return;
     }
     openSuppliers(t);
@@ -1183,7 +1190,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const d = draft(), k = kind, row = swap != null && swap >= 0 && d.lines[swap] ? d.lines[swap] : null;
     const at = () => (row && d.lines[swap] === row ? swap : undefined);
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
-    if (!d.sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); return; }
+    if (!d.sup) { missed = 'اختار المورد الأول'; flash(missed, true); focusSel($q('#puSup')); return; }
     let it = null;
     addWait = true; heldQty = null;
     try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { addWait = false; heldQty = null; if (e.message !== '401') flash(e.message, true); return; }
@@ -1194,8 +1201,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!it && byName) { openSearch(code, true, at()); return; }
     if (!it) { missed = 'مفيش صنف بالكود ' + code; flash(missed, true); setTimeout(home, 0); return; }
     if (!it.active) { missed = 'الصنف ' + it.name_en + ' ملغى'; flash(missed, true); return; }
-    if (missed && $q('.sa-msg') && $q('.sa-msg').textContent === missed) flash('');   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
-    missed = '';
+    clearMissed();   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
     const l = lineOf(it);
     if (gs && gs.x && !l.free) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
     if (k === 'back' && l.free) { start(l, at(), held); return; }   // «بالقيمة»: من غير «اختيار تاريخ الصلاحية»

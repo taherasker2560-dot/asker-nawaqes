@@ -104,7 +104,7 @@
       if (st.more) { const cut = list.slice(0, 40); cut.bySound = list.bySound; list = cut; }
       st.found = list || []; st.at = 0; drawFound(); say(q && !st.found.length ? 'مفيش صنف بالاسم أو الكود ده' : '', 'ag-err');
       // كود أو باركود: Enter بيعرضه على طول
-      if (st.wanted) { st.wanted = false; if (st.found.length === 1 && !st.found.bySound) show(st.found[0].id); }
+      if (st.wanted) { st.wanted = false; if (st.found.length === 1 && !st.found.bySound) show(st.found[0].id); else if (q && !st.found.length) $q('#cuQ').select(); }
     }).catch((e) => { if (st === mineNow && my === st.seq && e.message !== '401') { st.pending = false; say(e.message, 'ag-err'); } });
   }
 

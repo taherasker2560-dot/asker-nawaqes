@@ -280,7 +280,7 @@
     if (!/^[A-Z]+-\d{4}-\d+$/.test(q)) return false;
     const hit = (st.list || []).filter((r) => String(r.no || '').toUpperCase() === q);
     if (hit.length === 1) { st.sel = rows().indexOf(hit[0]); render(); if (open1(hit[0])) done(hit[0]); else say('الطلب ده اتسلم قبل كده', 'ag-err'); }
-    else say('مفيش طلب توصيل لسه برّه بالرقم ده', 'ag-err');
+    else { say('مفيش طلب توصيل لسه برّه بالرقم ده', 'ag-err'); $q('#hdFind').select(); }
     return true;
   }
 

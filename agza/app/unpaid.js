@@ -215,6 +215,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
       rpc('open_sales_list', { p: { q, all: true } }).then((l) => {
         const r = (l || []).find((x) => String(x.no).toUpperCase() === q);
         say(r ? (Number(r.left) > 0 ? '' : 'تم التحصيل لهذا البون من قبل') : 'مفيش بيعة غير مسددة بالرقم ده', r && Number(r.left) > 0 ? '' : 'ag-err');
+        const f = $q('#upFind');
+        if (f && document.activeElement === f) f.select();
       }).catch(fail);
       return true;
     }

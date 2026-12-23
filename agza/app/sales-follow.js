@@ -248,7 +248,7 @@
     msg('بدوّر…');
     return (which === 'cust' ? findCustomers(text) : findItems(text)).then(function (rows) {
       rows = rows || [];
-      if (!rows.length) { msg(which === 'cust' ? 'مفيش عميل بالاسم أو الكود ده' : 'مفيش صنف بالاسم أو الكود ده', true); box.focus(); return false; }
+      if (!rows.length) { msg(which === 'cust' ? 'مفيش عميل بالاسم أو الكود ده' : 'مفيش صنف بالاسم أو الكود ده', true); box.focus(); box.select(); return false; }
       if (rows.length === 1) { setFilter(which, rows[0]); return true; }
       openPick(which, rows);
       return false;
