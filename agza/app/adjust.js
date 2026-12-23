@@ -172,39 +172,42 @@
   }
 
   // 🎤 «قول اسم الصنف»: البحث بالاسم، واللي يختاره يدخل زي ما اتكتب كوده
-  function openFind() {
+  function openFind(q0) {
     const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="ajQ">الاسم</label><input id="ajQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
       M.mic('#ajQ', 'قول اسم الصنف') + '</div><div class="sa-list aj-pick"><table><tbody></tbody></table></div>');
     p.typing = true;   // فيه خانة بتتكتب: المفاتيح تفضل توصلها
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
     const input = p.q('#ajQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
         '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('') +
-        (list.length > 60 ? '<tr class="sa-more"><td colspan="9" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');   // طلبنا 61 عشان نعرف إن فيه أكتر
+        (list.length > 60 ? '<tr class="sa-more"><td colspan="9" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '') ||
+        (fresh && input.value.trim() ? '<tr><td colspan="9" class="sc-empty">مفيش صنف بالاسم ده</td></tr>' : '');   // طلبنا 61 عشان نعرف إن فيه أكتر
       const on = body.querySelector('tr.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
     const take = (i) => { const r = list[i]; if (!r) return; close(p); code(String(r.id)); };
     const run = () => {
-      const q = ascii(input.value).trim(), my = ++seq;
+      const q = ascii(input.value).trim(), my = ++seq; fresh = false;
       const words = q.split(/[\s,()*"\\%_]+/).filter(Boolean).slice(0, 6);
-      if (!words.length) { list = []; draw(); return; }
+      if (!words.length) { list = []; fresh = true; want = false; draw(); return; }
       const cols = 'id,name_en,name_ar,public_price,onhand_units';
       const conds = words.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
       ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
         .then((rows) => M.soundItems(ui, q, cols, rows))
-        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) take(0); } } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { take(at); return true; }
+      if (e.key === 'Enter') { if (fresh) take(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
+    input.value = q0 || '';
     input.focus();
+    if (q0) run();
     return p;
   }
 
@@ -218,7 +221,7 @@
     rpc('adjust_item', { q, p_store: st.draft.store || null }).then((it) => {
       st.busy = false;
       if (!mine()) return;
-      if (!it) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); return; }
+      if (!it) { if (/^\d+$/.test(q)) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); } else openFind(q); return; }   // اسم مش كود: يتدوّر عليه
       showInfo(it);
       if (!it.track_stock) { say('«' + it.name_en + '» مالوش رصيد في المخزن', 'ag-err'); home(); return; }
       if (st.draft.lines.some((l) => l.item_id === it.id && l.op === 'zero')) { say('الصنف ده متصفّر في سطر فوق', 'ag-err'); home(); return; }
@@ -308,8 +311,10 @@
   }
 
   // ------------------------------------------------------------------ الحفظ والخروج
+  // سطر لسه بيتكتب (الكمية أو الصلاحية): الحفظ كان بيعدّي من غيره ومحدش ياخد باله
+  const half = () => { if (!st.cur || !st.cur.step) return false; say('كمّل السطر اللي بتكتبه (Enter)، أو امسحه بـEsc', 'ag-err'); home(); return true; };
   function save() {
-    if (st.busy) return;
+    if (st.busy || half()) return;
     st.busy = true;
     say('بيتحفظ…');
     const p = { client_uuid: st.draft.uuid, location_id: st.draft.store || null, lines: st.draft.lines.map((l) => ({ item_id: l.item_id, op: l.op, units: l.op === 'zero' ? null : l.units, expiry: l.expiry })) };
@@ -334,6 +339,7 @@
   }
   function exit() {
     if (!st.draft.lines.length) { ui.closeWindow(); return; }
+    if (half()) return;
     ask('حفظ هذه التعديلات على المخزون؟', save, () => {
       ask('الغاء المدخلات وعدم حفظها؟', () => { st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null }; st.sel = -1; keep(); ui.closeWindow(); });
     }, true);
@@ -342,6 +348,7 @@
   function fresh() {
     const go = () => { st.draft = { uuid: uuid(), lines: [], store: st.draft.store || null }; st.sel = -1; keep(); reset('اكتب كود الصنف'); };
     if (!st.draft.lines.length) { go(); return; }
+    if (half()) return;
     ask('حفظ هذه التعديلات على المخزون؟', save, () => ask('الغاء المدخلات وعدم حفظها؟', go), true);
   }
   // «المخزن» زي فارما فلاي: «المخزن الافتراضى - …» أو المخزن اللي اتختار

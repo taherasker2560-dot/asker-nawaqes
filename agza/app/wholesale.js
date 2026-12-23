@@ -210,7 +210,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const p = popup(name, title, '<div class="sa-line"><label for="wsFindQ">' + label + '</label><input id="wsFindQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
       M.mic('#wsFindQ', voice) + '</div><div class="sa-list aj-pick"><table><thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>', true);
     p.typing = true;
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
     const cap = find.cap || 60;   // الباحث بيطلب cap+1 صف عشان نعرف إن فيه أكتر من اللي بيتعرض
     const input = p.q('#wsFindQ'), body = p.q('tbody');
     const draw = () => {
@@ -222,15 +222,15 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     const pick = (i) => { const r = list[i]; if (!r) return; close(p); take(r); };
     const run = () => {
-      const q = ascii(input.value).trim(), my = ++seq;
-      find(q).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+      const q = ascii(input.value).trim(), my = ++seq; fresh = false;
+      find(q).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) pick(0); } } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, cap) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { pick(at); return true; }
+      if (e.key === 'Enter') { if (fresh) pick(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     p.run = (q) => { input.value = q || ''; run(); };
@@ -398,7 +398,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const d = new Date(Date.now() - 90 * 864e5), pad = (n) => (n < 10 ? '0' : '') + n;
     p.q('[data-from]').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     p.q('[data-to]').value = today();
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;
     const body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(Q ? r.no : r.code) + '</td><td dir="ltr">' + esc(r.date) + '</td><td dir="auto">' +
@@ -408,20 +408,20 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
     const run = () => {
-      const my = ++seq;
+      const my = ++seq; fresh = false;
       const f = { from: p.q('[data-from]').value, to: p.q('[data-to]').value, q: ascii(p.q('[data-q]').value).trim() };
       rpc(Q ? 'quote_list' : 'wholesale_list', { p: Q ? Object.assign(f, { kind: 'wholesale' }) : f })
-        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) take(0); } } })
         .catch((e) => { if (e.message !== '401') body.innerHTML = '<tr><td colspan="5" class="ag-err">' + esc(e.message) + '</td></tr>'; });
     };
     const take = (i) => { const r = list[i]; if (!r) return; close(p); load(Q ? r.id : r.sale_id); };
-    p.shade.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+    p.shade.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 250); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); draw(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
     p.q('[data-take]').onclick = () => take(at);
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { take(at); return true; }
+      if (e.key === 'Enter') { if (fresh) take(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     p.q('[data-q]').focus();
@@ -456,8 +456,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const unsaved = () => { const d = st.draft; return d.lines.length > 0 && !locked() && (!Q || !d.saved || d.dirty); };
 
   // ------------------------------------------------------------------ الحفظ والطباعة والخروج
+  // سطر لسه بيتكتب (الكمية أو الصلاحية): الحفظ كان بيعدّي من غيره ومحدش ياخد باله
+  const half = () => { if (!st.cur || !st.cur.step) return false; say('كمّل السطر اللي بتكتبه (Enter)، أو امسحه بـEsc', 'ag-err'); home(); return true; };
   function save() {
-    if (st.busy) return;
+    if (st.busy || half()) return;
     const d = st.draft;
     if (locked()) { say(Q ? 'العرض ده اتحوّل لفاتورة جملة ' + d.saved.sale_code + ': «عرض جديد»' : 'الفاتورة ' + d.saved.code + ' متحفظة: «مبيعات» لفاتورة جديدة', 'ag-ok'); return; }
     if (Q && d.saved && !d.dirty) { say('عرض الأسعار ' + d.saved.no + ' متحفظ', 'ag-ok'); return; }
@@ -612,6 +614,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function exit() {
     const d = st.draft;
     if (unsaved()) {
+      if (half()) return;
       ask(Q ? 'حفظ العرض ده؟' : 'حفظ الفاتورة دي؟', save, () => ask('الغاء المدخلات وعدم حفظها؟', () => startNew()), true);
       return;
     }
@@ -626,7 +629,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const TITLE = Q ? 'عرض أسعار جملة' : 'مبيعات الجملة';
     st = { draft: null, sel: -1, cur: null, pops: [], busy: false, user: (u.session && u.session.username) || '', pharmacy: '', setup: null };
     if (!/^(owner|manager|pharmacist|cashier)$/.test(role())) {
-      u.openWindow(TITLE, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للي بيبيع</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', Q ? 'wsquote-denied' : 'wholesale-denied');
+      u.openWindow(TITLE, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للي بيبيع</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', Q ? 'wsquote-denied' : 'wholesale-denied');
       return;
     }
     st.draft = loadDraft();

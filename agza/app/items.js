@@ -875,7 +875,7 @@
   }
   // البحث عن صنف جوه الشباك: الاسم أو الكود أو الباركود (نفس بحث القايمة)، الأسهم تختار وEnter أو الضغطة تاخده
   function itemPicker(sub, onPick) {
-    var q = function (x) { return sub.querySelector(x); }, rows = [], sel = 0, seq = 0, timer = 0;
+    var q = function (x) { return sub.querySelector(x); }, rows = [], sel = 0, seq = 0, timer = 0, fresh = true, want = false;
     var input = q('#ipName'), body = q('.it-ipres tbody');
     var draw = function () {
       body.innerHTML = rows.length ? rows.slice(0, 40).map(function (r, i) {
@@ -884,15 +884,15 @@
       var on = body.querySelector('tr.sel'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
     var find = function () {
-      var t = input.value.trim(), my = ++seq;
-      if (!t) { rows = []; draw(); return; }
-      fetchRows(t).then(function (r) { if (my !== seq || !sub.parentNode) return; rows = r || []; sel = 0; draw(); }).catch(function () { /* البحث الجاي */ });
+      var t = input.value.trim(), my = ++seq; fresh = false;
+      if (!t) { rows = []; fresh = true; want = false; draw(); return; }
+      fetchRows(t).then(function (r) { if (my !== seq || !sub.parentNode) return; rows = r || []; sel = 0; fresh = true; draw(); if (want) { want = false; if (rows.length === 1 && !rows.bySound) take(0); } }).catch(function () { /* البحث الجاي */ });
     };
     var take = function (i) { var r = rows[i]; if (r) onPick(r); };
-    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(find, 220); });
+    input.addEventListener('input', function () { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(find, 220); });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) { sel = Math.min(Math.max(0, sel + (e.key === 'ArrowDown' ? 1 : -1)), Math.min(rows.length, 40) - 1); draw(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (rows.length && input.value.trim()) take(sel); else find(); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (fresh && rows.length && input.value.trim()) take(sel); else { want = true; clearTimeout(timer); find(); } }
     });
     body.addEventListener('click', function (e) { var tr = e.target.closest('tr[data-ri]'); if (tr) take(Number(tr.getAttribute('data-ri'))); });
     q('[data-ip="find"]').addEventListener('click', function () { find(); input.focus(); });

@@ -143,7 +143,7 @@
     st = { res: null, rows: [], seq: 0 };
     const role = (u.session && u.session.role) || '';
     if (!/^(owner|manager)$/.test(role)) {
-      u.openWindow('فجوات الترقيم', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'gaps-denied');
+      u.openWindow('فجوات الترقيم', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role)) + ') مايفتحهاش.</p></div>', 'gaps-denied');
       return;
     }
     u.openWindow('فجوات الترقيم', html(), 'gaps');

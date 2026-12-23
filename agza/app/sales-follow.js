@@ -424,7 +424,7 @@
       emp: opts && opts.emp && opts.emp.id ? { id: opts.emp.id, name: opts.emp.name } : null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null, detail: null };
     var role = u.session && u.session.role;
     if (role && ['owner', 'manager', 'pharmacist'].indexOf(role) < 0) {
-      u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');
+      u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(u.roleName(role)) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');
       return;
     }
     u.openWindow('متابعة المبيعات', html(), 'salesfollow');

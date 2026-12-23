@@ -861,17 +861,22 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   }
   // خانة بحث بنتايج تحتها: الأسهم تختار وEnter ياخد
   function picker(input, hitsBox, find, label, take) {
-    let list = [], idx = 0, seq = 0, timer = 0;
+    let list = [], idx = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب
     const draw = () => {
       hitsBox.classList.toggle('hidden', !list.length);
       hitsBox.innerHTML = list.map((x, i) => '<button type="button" data-k="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + label(x) + '</button>').join('');
     };
+    const one = () => { const x = list[idx]; list = []; draw(); take(x); };
     const run = () => {
-      const my = ++seq, q = input.value;
-      if (!q.trim()) { list = []; draw(); return; }
-      find(q).then((r) => { if (my !== seq) return; list = r || []; idx = 0; draw(); }).catch(fail);
+      const my = ++seq, q = input.value; fresh = false;
+      if (!q.trim()) { list = []; fresh = true; want = false; draw(); return; }
+      find(q).then((r) => {
+        if (my !== seq) return;
+        list = r || []; idx = 0; fresh = true; draw();
+        if (want) { want = false; if (list.length === 1 && !list.bySound) one(); }   // Enter اتداس قبل النتيجة
+      }).catch(fail);
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
     hitsBox.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) { const x = list[Number(b.getAttribute('data-k'))]; list = []; draw(); take(x); } });
     return {
       key: (e) => {
@@ -879,7 +884,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && list.length) { idx = Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
         if (e.key === 'Enter') {
           clearTimeout(timer);
-          if (list[idx]) { const x = list[idx]; list = []; draw(); take(x); return true; }
+          if (fresh && list[idx]) { one(); return true; }
+          want = true;
           run();
           return true;
         }

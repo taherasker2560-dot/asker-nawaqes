@@ -233,7 +233,7 @@
     ui = u;
     st = { data: null, page: 1, sel: { r: 0, c: 0 }, pops: [], busy: false };
     if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('أعدادات الأصناف سريعة البيع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'quick-denied');
+      u.openWindow('أعدادات الأصناف سريعة البيع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', 'quick-denied');
       return;
     }
     u.openWindow('أعدادات الأصناف سريعة البيع', html(), 'quick');

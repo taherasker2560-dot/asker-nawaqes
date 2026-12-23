@@ -352,7 +352,7 @@
     ui = u;
     st = { view: 'list', tab: 'now', list: [], sel: 0, form: null, row: -1, pops: [], busy: false };
     if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('عروض خصومات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'offers-denied');
+      u.openWindow('عروض خصومات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', 'offers-denied');
       return;
     }
     u.openWindow('عروض خصومات', listHtml(), 'offers');

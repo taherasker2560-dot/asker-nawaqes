@@ -1124,7 +1124,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     st = { k, rows: [], view: [], sel: -1, tab: 'on', layers: [], seq: 0 };
     const title = SCREENS[k].title;
     if (!/^(owner|manager|pharmacist)$/.test(role())) {
-      u.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', k + '-denied');
+      u.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', k + '-denied');
       return;
     }
     u.openWindow(title, html(), k);
