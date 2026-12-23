@@ -73,8 +73,8 @@
     msg('بدوّر…');
     var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, boy_id: f.boy ? f.boy.id : null, employee_id: f.emp ? f.emp.id : null, q: f.no || null, limit: MAX };
     return ui.call('/rpc/sales_follow', { method: 'POST', body: { p: p } }).then(function (r) {
-      st.last = p;
       if (token !== st.seq) return;
+      st.last = p;   // فلتر اللي باين على الشاشة (التقرير بالأصناف بيطلع بيه)
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
       st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
       $q('sfFrom').value = r.from; $q('sfTo').value = r.to;

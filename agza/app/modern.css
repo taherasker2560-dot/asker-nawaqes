@@ -77,6 +77,8 @@
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { background-color: var(--card); color: var(--ink); border-color: var(--line); }
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input, textarea)::placeholder { color: var(--muted); }
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { border-color: var(--accent); }
+  /* الخانة المقفولة (كود، سعر القطعة، تكلفة) تبان إنها مش للكتابة، زي «كلاسيك» */
+  html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]):is(:disabled, [readonly]), select:disabled, textarea:is(:disabled, [readonly])) { background-color: color-mix(in srgb, var(--ink) 5%, var(--card)); color: var(--ink2, var(--muted)); }
   html.ag-d-modern :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
   html.ag-d-modern .it-btn { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink2); font-weight: 500; }
   html.ag-d-modern .it-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }

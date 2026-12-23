@@ -113,9 +113,9 @@
   }
   const home = () => { if (mine() && !st.pops.length) { const x = $q('.hdp-list'); if (x) x.focus({ preventScroll: true }); } };
   function load(keepId) {
-    const me = st;
+    const me = st, my = st.nth = (st.nth || 0) + 1;
     return rpc('delivery_list', { p: { all: st.all } })
-      .then((list) => { if (st !== me || !mine()) return; st.list = list || []; if (st.lines && !st.list.some((r) => r.id === st.linesFor)) st.lines = null; render(keepId); })
+      .then((list) => { if (st !== me || me.nth !== my || !mine()) return; st.list = list || []; if (st.lines && !st.list.some((r) => r.id === st.linesFor)) st.lines = null; render(keepId); })
       .catch(fail);
   }
   function loadBoys() {

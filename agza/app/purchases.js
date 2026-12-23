@@ -644,8 +644,6 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
     w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
     pops.push(p);
-    // شباك قايمة من غير خانة (اختيار المخزن): المؤشر كان بيفضل في الخانة اللي وراه واللي يتكتب ينزل فيها (رقم المخزن كان بينزل في المورد)
-    setTimeout(() => { if (top() === p && !w.contains(document.activeElement)) { w.tabIndex = -1; w.focus({ preventScroll: true }); } }, 0);
     return p;
   }
   function close(p) {

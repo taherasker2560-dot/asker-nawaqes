@@ -80,6 +80,7 @@ function fakeBooks(){
     if(p==='/rpc/supplier_discounts')return json(200,{rows:[{item_id:1001,name_en:'TEST DRUG 10 TAB',day:'2026-12-01',price:20,packs:10,bonus:1,disc:22.5}]});
     if(p==='/rpc/customer_statement'){
       db.statements.push(body);
+      if(body.p_from==='2026-12-02'&&body.p_to==='2026-12-07')return void setTimeout(()=>json(200,{from:body.p_from,to:body.p_to,opening:777,balance:120,n:0,rows:[]}),700);   // رد بطيء لفترة اتغيّرت بعدها
       const short=body.p_from==='2026-12-01';
       return json(200,{from:body.p_from||'2026-09-08',to:body.p_to||'2026-12-07',opening:short?100:0,balance:120,n:short?1:2,rows:[
         ...(short?[]:[{id:1,at:'2026-10-01T10:00:00+03:00',day:'2026-10-01',type:'sale',amount:100,note:null,no:'S-2026-000001'}]),
@@ -226,6 +227,7 @@ function fakeBooks(){
     assert.match(await page.textContent('#cdAsk'),/تحذف «مخزن الألف»؟ المديونية على حسابه 700\.00/);
     await page.keyboard.press('Escape');assert.equal(await page.innerHTML('#cdAsk'),'');assert.equal(db.actives.length,0);
     await page.click('[data-act="del"]');await page.click('#cdAsk [data-ask="yes"]');await msgHas(/راح للمحذوفة/);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'cdQ','المؤشر رجع لخانة البحث بعد «نعم»');
     await namesAre(['شركة بيتا للأدوية','مورد جديد للتجربة']);
     await page.click('[data-tab="off"]');await namesAre(['مخزن الألف','مورد قديم']);
     assert.equal(await page.textContent('[data-act="del"]'),'استرجاع');
@@ -239,6 +241,15 @@ function fakeBooks(){
     await namesAre(['عميل تجربة أحمد','عميلة تجربة منى']);
     assert.equal(await page.textContent('.ag-win-bar b'),'كروت العملاء الآجلون');
     await shot('agza-cards-credit-1366');
+    // Insert = «اضافة» في كل شاشات القوايم (2026-12-23)، وعميل آجل بنفس اسم واحد موجود بيتسأل عليه، و«لا» = المؤشر يرجع للكارت ومفيش حفظ
+    await page.keyboard.press('Insert');await layer('card');{const n=db.saves.length;
+    await page.fill(inLayer('card','[data-f="name"]'),'عميل تجربة أحمد');await page.keyboard.press('F10');await page.waitForSelector(inLayer('card','.it-ask'));
+    assert.match(await page.textContent(inLayer('card','.it-ask')),/فيه عميل بنفس الاسم: «عميل تجربة أحمد» كود 70/);
+    await page.keyboard.press('Escape');await page.waitForSelector(inLayer('card','.it-ask'),{state:'detached'});assert.equal(db.saves.length,n,'«لا»: مااتحفظش');
+    assert.ok(await page.evaluate(()=>!!document.activeElement.closest('.cd-layer[data-layer="card"]')),'المؤشر جوه الكارت')}
+    await page.fill(inLayer('card','[data-f="name"]'),'');await page.keyboard.press('Escape');
+    if(await page.$(inLayer('card','.it-ask')))await page.keyboard.press('KeyY');await noLayer('card');
+    await page.click('#cdRows tr:nth-child(1)');await page.focus('#cdQ');
     // Enter على عميل آجل = «خيارات العميل» زي فارما فلاي (مش التعديل)
     await page.keyboard.press('Enter');await layer('copts');
     assert.equal(await page.textContent('.cd-layer[data-layer="copts"] .cd-who'),'عميل تجربة أحمد');
@@ -271,6 +282,10 @@ function fakeBooks(){
     await page.click(inLayer('statement','[data-r="total"]'));
     assert.equal(await page.textContent(inLayer('statement','.cd-rtotal')),'عليه: 20.00 · له: 0.00');
     await shot('agza-cards-statement-1366');
+    // «من» وبعدها «إلى» بسرعة، ورد الأولى وصل بعد التانية: الجدول يفضل على اللي مكتوب في التاريخين (2026-12-23)
+    await page.fill(inLayer('statement','.cd-from'),'2026-12-02');await page.fill(inLayer('statement','.cd-to'),'2026-12-05');await page.waitForTimeout(1100);
+    assert.ok(db.statements.some(x=>x.p_from==='2026-12-02'&&x.p_to==='2026-12-07')&&db.statements.at(-1).p_to==='2026-12-05');
+    assert.doesNotMatch(await page.textContent(inLayer('statement','tbody')),/777/,'رد الفترة القديمة ماغطّاش على الجديدة');
     await page.keyboard.press('Escape');await noLayer('statement');
     // «طباعة كشف حساب»: زرار واحد من القايمة بيفتح الكشف ويطبعه على طول
     await page.evaluate(()=>{window.__printed=0;window.print=()=>{window.__printed+=1}});
@@ -316,7 +331,7 @@ function fakeBooks(){
     await page.click('[data-copt="profit"]');await layer('cprofit');
     assert.equal(db.lineCalls.at(-1).unsettled,undefined);assert.match(db.lineCalls.at(-1).from,/^\d{4}-\d{2}-01$/);
     await page.click(inLayer('cprofit','[data-r="total"]'));
-    assert.equal(await page.textContent(inLayer('cprofit','.cd-rtotal')),'قيمة البيع: 121.00 · التكلفة: 84.00 · الربح: 37.00');
+    assert.equal(await page.textContent(inLayer('cprofit','.cd-rtotal')),'قيمة البيع: 121.00 · خصم الفاتورة: 0.00 · التكلفة: 84.00 · الربح: 37.00');
     await page.keyboard.press('Escape');await noLayer('cprofit');
     await page.keyboard.press('Escape');await noLayer('copts');
     // «تقرير كل المدينين»

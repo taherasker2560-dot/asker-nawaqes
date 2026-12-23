@@ -447,6 +447,39 @@
     // أول ما كود الرسالة يخلص (من غير مؤقّت): المؤشر على «نعم» قبل ما أي زرار يتداس
     Promise.resolve().then(function () { if (document.activeElement === t) y.focus(); });
   }, true);
+  // شباك صغير من غير خانة عليها المؤشر (الصلاحية، المخزن، الحركة): المؤشر كان بيفضل في الخانة اللي وراه، واللي يتكتب ينزل فيها
+  // من غير ما يبان (2026-12-23). لأي شاشة: الشباك نفسه بياخد المؤشر، ولما يتقفل بيرجع مكانه لو الشاشة مارجعتهوش
+  if (window.MutationObserver) new MutationObserver(function (list) {
+    list.forEach(function (m) {
+      Array.prototype.forEach.call(m.addedNodes, function (n) {
+        var w = n.nodeType === 1 && n.classList.contains('sa-shade') && n.querySelector('.sa-pop');
+        if (!w) return;
+        setTimeout(function () {
+          var a = document.activeElement, slot = w.closest('.ag-slot');
+          if (!w.isConnected || w.contains(a) || (slot && !slot.classList.contains('on'))) return;
+          var all = (slot || document).querySelectorAll('.sa-pop');
+          if (all[all.length - 1] !== w) return;
+          n.agBack = a;
+          w.tabIndex = -1;
+          w.focus({ preventScroll: true });
+        }, 0);
+      });
+      Array.prototype.forEach.call(m.removedNodes, function (n) {
+        var b = n.agBack;
+        if (b) setTimeout(function () { if (document.activeElement === document.body && b.isConnected && b.offsetParent && !document.querySelector('.ag-slot.on .sa-pop')) b.focus({ preventScroll: true }); }, 0);
+      });
+    });
+  }).observe($('windows'), { childList: true, subtree: true });
+  // Tab جوه الشباك الصغير بيلف على خاناته وزرايره: كان بيخرج للشاشة اللي وراه في شوية شاشات (2026-12-23)
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    var all = document.querySelectorAll('.ag-slot.on .sa-pop'), w = all[all.length - 1];
+    if (!w) return;
+    var f = Array.prototype.filter.call(w.querySelectorAll('input, select, textarea, button, a[href], [tabindex]'), function (x) { return !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null; });
+    if (!f.length) return;
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  });
   // كل خانة رقم في أي شاشة: أول ما المؤشر ينزل فيها الرقم بيتعلّم كله والكتابة تبدّله (طلبه 2026-11-22: «ما اقعدش امسح»). زي ar/qty-input.js،
   // بس في نفس اللحظة، عشان الشاشة اللي بتحط المؤشر آخر الرقم بنفسها تفضل زي ما هي. التليفون لأ، وdata-no-select بيستثني
   var NUM_BOX = 'input[type="number"], input[inputmode="decimal"], input[inputmode="numeric"]', numFresh = null;

@@ -81,9 +81,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
   }
   const home = () => { if (mine() && !st.pops.length) { const x = $q('.up-list'); if (x) x.focus({ preventScroll: true }); } };
   function load(keepId) {
-    const mineNow = st;
+    const mineNow = st, my = st.nth = (st.nth || 0) + 1;
     return rpc('open_sales_list', { p: { kind: st.kind || null, all: st.all } })
-      .then((list) => { if (st !== mineNow || !mine()) return; st.list = list || []; render(keepId); })
+      .then((list) => { if (st !== mineNow || mineNow.nth !== my || !mine()) return; st.list = list || []; render(keepId); })
       .catch(fail);
   }
 

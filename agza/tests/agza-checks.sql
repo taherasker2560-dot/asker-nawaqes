@@ -6477,6 +6477,21 @@ select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 1211
 select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة');
 reset role;
 select tst.eq((select count(*) from ph.item_parts_changes where item_id = 12112 and done_at is not null), 2::bigint, 'التغييرين متسجلين، والقفل اتقفل بعدهم');
+-- تشغيلة خلصت ومالهاش سطر رصيد (زي المنقولة من فارما فلاي): 3 ← 2 ← 3 مابيسيبش كسور في حركتها (202612232350)
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12113, 'DEMO THIRDS TAB', 3, 90, false);
+set role authenticated;
+select pg_temp.buy('12112113-0000-0000-0000-000000000011', 12113, 1, 50, 'RV-4', ph.business_day());
+select ph.post_sale(jsonb_build_object('client_uuid', '12112113-0000-0000-0000-00000000002' || g, 'lines', '[{"item_id": 12113, "units": 1}]'::jsonb,
+  'payments', '[{"method": "cash", "amount": 30}]'::jsonb)) from generate_series(1, 3) g;
+reset role;
+delete from ph.stock_balances where item_id = 12113;
+set role authenticated;
+update ph.items set pack_parts = 2 where id = 12113;
+select tst.eq((select sum(qty_units) from ph.stock_moves where item_id = 12113), 0::numeric, 'من 3 لـ 2 والصنف خلصان: حركته صفر من غير كسور');
+update ph.items set pack_parts = 3 where id = 12113;
+select tst.eq((select sum(qty_units) from ph.stock_moves where item_id = 12113), 0::numeric, 'ورجع 3: لسه صفر');
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة للخلصان كمان');
+reset role;
 select tst.fails(format('update ph.sale_lines set qty_units = 1 where sale_id = %s', current_setting('tst.sp')), 'مابيتعدلش', 'والدفتر مقفول زي ما كان');
 rollback;
 

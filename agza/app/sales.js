@@ -3004,9 +3004,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const load = async () => {
       unpLast = { from: lf.value, to: lt.value, q: lq.value.trim() };
       const my = (seq += 1);
-      try { rows = (await ui.call('/rpc/unposted_sales_list', { method: 'POST', body: { p: { from: lf.value, to: lt.value, q: ascii(lq.value).trim() } } })) || []; }
+      let got;
+      try { got = (await ui.call('/rpc/unposted_sales_list', { method: 'POST', body: { p: { from: lf.value, to: lt.value, q: ascii(lq.value).trim() } } })) || []; }
       catch (e) { if (e.message !== '401') p.err(e.message); return; }
       if (my !== seq || pops.indexOf(p) < 0) return;
+      rows = got;   // بعد الفحص: رد قديم مابيغيّرش الصفوف من ورا اللي باين
       draw();
     };
     const printIt = async () => {

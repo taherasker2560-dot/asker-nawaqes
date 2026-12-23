@@ -74,11 +74,11 @@
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
   function loadList(keepSel) {
-    const mineNow = st;
+    const mineNow = st, my = st.nth = (st.nth || 0) + 1;
     const p = { old: st.tab === 'old' };
     if (st.tab === 'all') p.all = true;
     return rpc('offer_list', { p }).then((rows) => {
-      if (st !== mineNow || !mine() || st.view !== 'list') return;
+      if (st !== mineNow || mineNow.nth !== my || !mine() || st.view !== 'list') return;
       st.list = rows || [];
       if (!keepSel) st.sel = 0;
       drawList();

@@ -143,7 +143,7 @@ function fakeBooks(){
     assert.deepEqual(db.vatOn,[302]);
     await totalIs('57.00');r=await rows();assert.equal(r[0][8],'7.000');assert.equal(await vatBox(),'7.00');
     await page.keyboard.press('Shift+KeyX');
-    const cx=await page.$('.sa-pop[data-name="ask"]');if(cx)await page.keyboard.press('KeyY');
+    await pop('ask');await page.keyboard.press('KeyY');
     await nRows(0);
 
     // «تقرير ضريبة القيمة المضافة» من «الأصناف ← عمليات أخرى»: أعمدة فارما فلاي، والمرتجع بالسالب، والاجمالى = الفرق اللي عليك

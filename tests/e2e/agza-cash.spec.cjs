@@ -307,7 +307,20 @@ function fakeBooks(){
     await page.click('[data-act="moves"]');
     await page.waitForSelector('.sa-pop[data-name="cmoves"] .cd-rtable');
     assert.equal(last('category_moves').body.p.category_id,1);
+    // «الحركة» شباك من غير خانة: اللي يتكتب وهو مفتوح مابينزلش في خانة المبلغ اللي وراه (2026-12-23)، والمؤشر بيرجع بعده
+    await page.waitForFunction(()=>!!document.activeElement.closest('.sa-pop[data-name="cmoves"]'));
+    await page.keyboard.type('99');assert.equal(await page.inputValue('#cmAmount'),'');
+    for(let i=0;i<5;i++){await page.keyboard.press('Tab');assert.ok(await page.evaluate(()=>!!document.activeElement.closest('.sa-pop')),'Tab فضل جوه الشباك')}
     await page.keyboard.press('Escape');
+    // الأرقام ورا الاسم على طول: أول رقم كان بيتبلع (1000 بقت 000)، و«1,5» = 1.5، وEsc على السؤال = «لا» والمؤشر يفضل في الشاشة
+    await page.focus('#cmOp');await page.keyboard.press('Enter');await page.keyboard.type('1000');assert.equal(await page.inputValue('#cmAmount'),'1000');
+    await page.fill('#cmAmount','1,5');await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await page.textContent('.sa-qtext'),/: 1\.50 من/);
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.activeElement!==document.body);
+    // مبلغ أكبر من رصيد الحساب: السؤال بيقول إن رصيده هيبقى بالسالب
+    await page.fill('#cmAmount','9000');await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await page.textContent('.sa-qtext'),/ورصيده هيبقى بالسالب \([\d,]+\.\d\d\)/);await page.keyboard.press('KeyN');
+    // الخروج وفيه مبلغ مكتوب: بيسأل، و«لا» = الشاشة والمبلغ زي ما هم
+    await page.click('[data-act="exit"]');await page.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await page.textContent('.sa-qtext'),'متأكد من الخروج وعدم الحفظ؟');await page.keyboard.press('KeyN');
+    assert.equal(await kind(page),'cash-pay');assert.equal(await page.inputValue('#cmAmount'),'9000');await page.fill('#cmAmount','');
     await page.click('#cmOp tr[data-v="owner"]');assert.equal(await page.textContent('#cmOp tr.sel'),'سحب من صاحب المنشأة');
     await page.fill('#cmAmount','300');await page.click('[data-act="save"]');await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>document.querySelectorAll('#cmDone tr').length===2);
@@ -689,7 +702,10 @@ function fakeBooks(){
     await pm.fill('#chCounted','1250');
     await noSideScroll(pm,'الجرد');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-handover-412.png'),fullPage:true});
-    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('.sa-pop[data-name="count"] [data-n]');await pm.keyboard.press('Escape');await pm.waitForSelector('#cfRows tr[data-i="1"]');
+    // الموبايل شاشة واحدة: فتح شاشة تانية وفيه عدّ مكتوب بيسأل الأول، و«لا» = العد زي ما هو
+    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await pm.textContent('.sa-qtext'),'متأكد من الخروج وعدم الحفظ؟');
+    await pm.keyboard.press('KeyN');await pm.waitForFunction(()=>!document.querySelector('.sa-pop'));assert.equal(await pm.inputValue('#chCounted'),'1250');
+    await pm.keyboard.press('Control+KeyF');await pm.waitForSelector('.sa-pop[data-name="ask"]');await pm.keyboard.press('KeyY');await pm.waitForSelector('.sa-pop[data-name="count"] [data-n]');await pm.keyboard.press('Escape');await pm.waitForSelector('#cfRows tr[data-i="1"]');
     await noSideScroll(pm,'المتابعة');
     if(shots)await pm.screenshot({path:path.join(shots,'agza-cash-follow-412.png'),fullPage:true});
     await menu(pm,'4.2');await pm.fill('#cpQ','مورد');await pm.waitForSelector('#cpHits:not(.hidden) button');await pm.press('#cpQ','Enter');

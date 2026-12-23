@@ -106,7 +106,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     return body;
   }
   // المبلغ أكبر من المديونية: يبان في السؤال قبل ما يتسجل (رقم زيادة غلط كان بيعدّي بسؤال عادي)
-  const moreThan = (bal, sum) => { const over = r2(sum - Math.max(0, Number(bal) || 0)); return bal != null && over > 0 ? '\nالمبلغ أكبر من المديونية (' + money(Math.max(0, Number(bal))) + '): الزيادة ' + money(over) + ' هتبقى رصيد لك عنده' : ''; };
+  const moreThan = (bal, sum) => { const over = r2(sum - Math.max(0, Number(bal) || 0)); return bal == null || over <= 0 ? '' : Number(bal) > 0 ? '\nالمبلغ أكبر من المديونية (' + money(bal) + '): الزيادة ' + money(over) + ' هتبقى رصيد لك عنده' : '\nمالوش مديونية دلوقتي: المبلغ كله هيبقى رصيد لك عنده'; };
   // الخروج وفيه مبلغ مكتوب لسه ماتحفظش: نفس سؤال فارما فلاي في التصفية
   function leaveGuard(dirty) {
     return (go) => {
@@ -141,8 +141,6 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
     w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
     pops.push(p);
-    // شباك من غير خانة عليها المؤشر («الحركة»): اللي يتكتب مايروحش لخانة المبلغ اللي وراه
-    setTimeout(() => { if (top() === p && !w.contains(document.activeElement)) { w.tabIndex = -1; w.focus({ preventScroll: true }); } }, 0);
     return p;
   }
   function close(p) {
@@ -738,16 +736,18 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const p = popup('cmoves', 'الحركة: ' + title, datesHtml() + '<div class="cs-out"></div><div class="sa-acts cd-noprint"><button type="button" class="it-btn" data-print>طباعة</button>' +
       '<button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
     p.back = back;
+    let nth = 0;   // آخر فترة اتطلبت هي اللي بتتعرض، حتى لو ردها وصل الأول
     const show = () => {
+      const my = ++nth;
       p.q('.cs-out').innerHTML = '<p class="sa-count">بحسب…</p>';
       rpc('category_moves', { p: Object.assign({ from: p.q('[data-from]').value, to: p.q('[data-to]').value }, params) }).then((r) => {
-        if (pops.indexOf(p) < 0) return;
+        if (my !== nth || pops.indexOf(p) < 0) return;
         p.q('.cs-out').innerHTML = '<p class="cs-sub">من ' + esc(dmy(r.from)) + ' لـ ' + esc(dmy(r.to)) + ' · ' + r.n + ' حركة · الإجمالي <b dir="ltr">' + money(r.total) + '</b></p>' +
           '<div class="cd-rwrap"><table class="cd-rtable"><thead><tr><th>الرقم</th><th>التاريخ</th><th>الوقت</th><th class="num">المبلغ</th><th>الحساب</th><th>بيان الحركة</th><th>المستخدم</th></tr></thead><tbody>' +
           ((r.rows || []).length ? r.rows.map((x) => '<tr><td dir="ltr">' + esc(x.no || '') + '</td><td dir="ltr">' + esc(dmy(x.day)) + '</td><td dir="ltr">' + esc(x.time) + '</td>' +
             '<td class="num">' + money(x.amount) + '</td><td dir="auto">' + esc(x.account) + '</td><td dir="auto">' + esc(x.note || '') + '</td><td dir="auto">' + esc(x.by || '') + '</td></tr>').join('')
             : '<tr><td colspan="7" class="ag-muted">مفيش حركة في الفترة دي</td></tr>') + '</tbody></table></div>';
-      }).catch((e) => { if (pops.indexOf(p) >= 0) p.q('.cs-out').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
+      }).catch((e) => { if (my === nth && pops.indexOf(p) >= 0) p.q('.cs-out').innerHTML = '<p class="ag-err">' + esc(e.message) + '</p>'; });
     };
     p.q('[data-show]').onclick = show;
     p.q('[data-print]').onclick = () => printEl(p.w);
@@ -814,7 +814,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (!acc) { flash(which === 'pay' ? 'اختار الحساب' : 'يجب اختيار حساب لاضافة المبلغ اليه', true); return; }
       const what = opName(), note = $q('#cmNote').value;
       const left = which === 'pay' && accOf(acc) ? r2(Number(accOf(acc).balance || 0) - a) : 0;
-      ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»' + (left < 0 ? '، ورصيده هيبقى بالسالب (' + money(left) + ')' : '') + '؟', () => {
+      ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»' + (left < 0 ? '، ورصيده هيبقى بالسالب (' + money(-left) + ')' : '') + '؟', () => {
         st.busy = true;
         const body2 = { kind: k, amount: a, account_id: Number(acc), note: note, client_uuid: st.uuid };
         if (k !== 'owner') body2.category_id = Number(st.op);
@@ -1125,7 +1125,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       ask('تصفية «' + s.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' بـ ' + money(paid) + ' من «' + accName(acc) + '» يستحق ' + dmy(chq.due)
         : 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + moreThan(st.bal, paid + disc) +
-        (paid && !chq && accOf(acc) && r2(Number(accOf(acc).balance || 0) - paid) < 0 ? '\nرصيد «' + accName(acc) + '» هيبقى بالسالب (' + money(r2(Number(accOf(acc).balance || 0) - paid)) + ')' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
+        (paid && !chq && accOf(acc) && r2(Number(accOf(acc).balance || 0) - paid) < 0 ? '\nرصيد «' + accName(acc) + '» هيبقى بالسالب (' + money(r2(paid - Number(accOf(acc).balance || 0))) + ')' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
         rpc('pay_supplier', { p: { supplier_id: s.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#cpReceipt').value.trim(),
           note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due } : undefined } }).then((r) => {
           st.busy = false;
@@ -1171,7 +1171,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => {
       // من «فاتورة مشتريات» بعد «هل تود سداد هذه الفاتورة؟»: الفاتورة دي متعلّم عليها
       const k = 'purchase:' + (opts.purchase || '');
-      if (opts.purchase && st.rows.some((r) => o.key(r) === k)) { st.picked.add(k); draw(); }
+      if (opts.purchase && st.rows.some((r) => o.key(r) === k)) { st.picked.add(k); draw(); const on = $q('#cpRows tr.sel'); if (on) on.scrollIntoView({ block: 'nearest' }); }
       if (body.isConnected) $q('#cpDisc').focus();
     });
     else $q('#cpQ').focus();

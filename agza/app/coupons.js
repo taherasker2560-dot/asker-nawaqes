@@ -79,8 +79,8 @@
   }
   const home = () => { if (mine() && !st.pops.length) { const x = $q('.gc-list'); if (x) x.focus({ preventScroll: true }); } };
   function load(keepId) {
-    const mineNow = st;
-    return rpc('gift_card_list', { p: { all: st.all } }).then((list) => { if (st !== mineNow || !mine()) return; st.list = list || []; render(keepId); })
+    const mineNow = st, my = st.nth = (st.nth || 0) + 1;
+    return rpc('gift_card_list', { p: { all: st.all } }).then((list) => { if (st !== mineNow || mineNow.nth !== my || !mine()) return; st.list = list || []; render(keepId); })
       .catch(fail);
   }
 

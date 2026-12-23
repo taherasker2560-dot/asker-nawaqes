@@ -132,6 +132,9 @@ function fakeBooks(){
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     assert.equal(await page.textContent('.sa-pop[data-name="expiry"] [data-err]'),'الكمية أكتر من الموجود بالصلاحية دي');
     await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
+    // سطر لسه بيتكتب: «انهاء» بيقف ويقول، كان بيحفظ من غيره (2026-12-23). واسم في خانة الكود = بحث بالاسم
+    await step(page,'code','600');await page.waitForSelector('.xc-entry .aj-in[data-step="qty"]');await act(page,'save');assert.match(await msg(page),/كمّل السطر اللي بتكتبه/);
+    await page.keyboard.press('Escape');
     // صلاحية واحدة بتتاخد لوحدها، والكمية الزيادة بتترفض
     await step(page,'code','600');await step(page,'qty','9');
     assert.match(await msg(page),/الكمية أكتر من الموجود بصلاحية 03\/2028/);
@@ -177,7 +180,7 @@ function fakeBooks(){
     await act(page,'save');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/اتحفظ استلام البضائع \(XI-2031-000002\) — الاجمالى 125.00/.test((document.querySelector('#xcMsg')||{}).textContent||''));
     assert.deepEqual(db.saves[1].lines,[{item_id:9,packs:2,units:0,price:12.5,expiry:null},{item_id:600,packs:2,units:0,price:null,expiry:'2028-07'}]);
-    assert.deepEqual(db.adj,['500','600','9','600'],'الصنف من ph.adjust_item (الاسم مش بينادي عليه)');
+    assert.deepEqual(db.adj,['500','600','600','9','600'],'الصنف من ph.adjust_item (الاسم مش بينادي عليه)');
 
     // «حركة العملية» (Enter): الخصم بالنسبة، الفرق، «متابعة»، الحساب، والانهاء
     await page.keyboard.press('Enter');await page.waitForSelector('.sa-pop[data-name="moves"] [data-diff]');
