@@ -138,6 +138,8 @@ function fakeBooks(){
     await page.keyboard.press('ArrowUp');await detailHas(/فاتورة بيع S-2026-000002 رقمها في فارما فلاي 4002/);
     let d=await page.textContent('#sfDetail');
     assert.match(d,/العميل عميل تجربة/);assert.match(d,/الكاشير كاشير تجربة/);assert.match(d,/آجل على العميل30\.00/);assert.match(d,/مذكرة: يدفع آخر الشهر/);
+    // راس الجدولين بمقاس شاشات الأصناف (كان 48 و63 بكسل، 2026-12-23)
+    for(const t of ['.sf-grid','.sf-lines'])assert.ok(await page.$eval(t+' thead',h=>Math.round(h.getBoundingClientRect().height))<=42,'راس '+t+' سم ونص');
     assert.deepEqual(await page.$$eval('.sf-lines thead th',h=>h.map(x=>x.textContent)),['م','الكود','اسم الصنف','علب : وحدات','سعر العلبة','خصم الصنف','السعر بعد الخصم','الصلاحية','المجموع']);
     assert.deepEqual(await page.$$eval('.sf-lines tbody tr',t=>t.map(r=>[...r.children].map(c=>c.textContent.trim().replace(/\s+/g,' ')))),
       [['1','201','DEMOFLU 20 TABديموفلو','1 : 0','30.00','0.00%','30.00','01/2028','30.00']],'سطر الفاتورة: «علب : وحدات» وسعر العلبة وصلاحيتها');

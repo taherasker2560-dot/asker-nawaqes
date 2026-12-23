@@ -135,11 +135,14 @@
   }
   window.AgzaScreens.consume = open;
 
+  const letter = window.AgzaLetter ? window.AgzaLetter({ cell: () => $q('#cuQ'), top: () => null, alive: () => !!ui && ui.on() && mine() && !!st.cur }) : null;
+
   document.addEventListener('keydown', (e) => {
     if (!ui || !ui.on() || !mine() || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
     const q = $q('#cuQ'), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    // Shift+R والخانة فاضية والصنف معروض = «Show in Reorder» (لو فيها كتابة، الحرف بيتكتب عادي)
-    if (e.shiftKey && e.code === 'KeyR' && st.cur && !q.value) { stop(); reorder(); return; }
+    if (letter && letter.key(e.code, e, stop)) return;
+    // Shift+R والخانة فاضية والصنف معروض = «Show in Reorder» (لو فيها كتابة، الحرف بيتكتب عادي). بيستنى ربع ثانية: R كبيرة ممكن تكون أول اسم صنف
+    if (e.shiftKey && e.code === 'KeyR' && st.cur && !q.value) { stop(); if (letter) letter.hold(e.code, e, reorder); else reorder(); return; }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && st.found.length) {
       stop(); st.at = clamp(st.at + (e.key === 'ArrowDown' ? 1 : -1), 0, st.found.length - 1); drawFound(); return;
     }
