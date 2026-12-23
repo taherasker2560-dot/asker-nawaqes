@@ -27,7 +27,7 @@
   function html() {
     const b = (act, label, key) => '<button type="button" class="it-btn" data-act="' + act + '">' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
     return '<div class="sa sc">' +
-      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') + b('def', 'جعل كافتراضى') +
+      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة', 'Ins') + b('edit', 'تعديل') + b('del', 'حذف') + b('def', 'جعل كافتراضى') +
         b('exp', 'هذا المخزن للأصناف منتهية الصلاحية') + b('hide', 'اخفاء محتويات المخزن') + b('move', 'تحويل بضائع المخزن الى آخر') +
         b('value', 'تقرير قيمة المخزون') + b('exit', 'خروج', 'Esc') + '</div>' +
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="stFind" type="search" dir="auto" autocomplete="off"></label>' +

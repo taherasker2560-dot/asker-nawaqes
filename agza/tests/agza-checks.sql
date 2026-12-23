@@ -6502,3 +6502,49 @@ set role authenticated;
 select tst.eq(concat_ws(' ', ph.home_counts() ->> 'sales', ph.home_counts() ->> 'last_at', ph.home_counts() ->> 'deliveries'), '', 'واللي قوايمه من غير البيع: ولا كارت');
 reset role;
 rollback;
+
+-- من تجربة كل الشاشات بالكيبورد (202612232200 و202612232300): الشيك الملغي بيرجّع فواتيره للتصفية، ربح العميل بعد خصم الفاتورة، المدين المحذوف،
+-- واللي طلع خلاص من فاتورة مشتريات قبل حذفها أو تقليلها
+begin;
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد راجع تجربة', 'warehouse', '99232');
+insert into ph.customers (name, phone, credit_limit, is_credit) values ('عميل راجع تجربة', '201000099232', 0, true);
+insert into ph.items (id, name_en, pack_parts, public_price) values (12232, 'DEMO BOUNCE TAB', 1, 100);
+insert into ph.cash_accounts (branch_id, name, kind, tab) values (1, 'بنك راجع تجربة', 'bank', 'bank');
+insert into ph.cheque_banks (name) values ('بنك عميل راجع');
+select set_config('tst.rs', (select id from ph.suppliers where legacy_id = '99232')::text, false), set_config('tst.rc', (select id from ph.customers where name = 'عميل راجع تجربة')::text, false),
+  set_config('tst.rb', (select id from ph.cash_accounts where name = 'بنك راجع تجربة')::text, false), set_config('tst.rk', (select id from ph.cheque_banks where name = 'بنك عميل راجع')::text, false);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.rp', (ph.save_purchase(jsonb_build_object('client_uuid', '12232200-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.rs')::int,
+  'supplier_doc_no', 'R-1', 'net_total', 300, 'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 5, 'disc', 40, 'expiry', to_char(current_date + 700, 'YYYY-MM-28'))))) ->> 'id'), false);
+select tst.eq(ph.purchase_gone(current_setting('tst.rp')::bigint), '[]'::jsonb, 'لسه ماطلعش حاجة من الفاتورة');
+select set_config('tst.rt', ph.post_sale(jsonb_build_object('client_uuid', '12232200-0000-0000-0000-000000000002', 'customer_id', current_setting('tst.rc')::bigint, 'discount', 20,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 2)), 'payments', '[]'::jsonb))::text, false);
+select tst.eq((current_setting('tst.rt')::jsonb ->> 'on_credit')::numeric, 180::numeric, 'بيعة آجلة 200 بخصم 20 = 180');
+select tst.eq((select concat_ws(' ', x ->> 'item_id', x ->> 'came', x ->> 'gone') from jsonb_array_elements(ph.purchase_gone(current_setting('tst.rp')::bigint)) x), '12232 5 2', 'دخل 5 وطلع 2');
+select tst.eq((select concat_ws(' ', x ->> 'total', x ->> 'discount', x ->> 'cost', x ->> 'profit')
+  from jsonb_array_elements(ph.customer_lines(jsonb_build_object('customer_id', current_setting('tst.rc')::bigint, 'unsettled', true)) -> 'rows') x), '200.00 20.00 120.00 60.00',
+  'ربح العميل = 200 - خصم الفاتورة 20 - التكلفة 120');
+-- شيك العميل: بيقفل الفاتورة، ولما يترفض ترجع
+select ph.collect_customer(jsonb_build_object('customer_id', current_setting('tst.rc')::bigint, 'amount', 180, 'account_id', current_setting('tst.rb')::int, 'client_uuid', '12232200-0000-0000-0000-000000000003',
+  'settle', jsonb_build_array(jsonb_build_object('doc_type', 'sale', 'doc_id', (select id from ph.sales where client_uuid = '12232200-0000-0000-0000-000000000002'))),
+  'cheque', jsonb_build_object('no', '232', 'due', ph.business_day() + 5, 'bank_id', current_setting('tst.rk')::int)));
+select tst.eq(jsonb_array_length(ph.customer_unsettled(current_setting('tst.rc')::bigint) -> 'rows'), 0, 'الشيك قفل فاتورة العميل');
+select ph.cheque_cancel((select id from ph.cheques where cheque_no = '232' and direction = 'in'));
+select tst.eq((select concat_ws(' ', jsonb_array_length(u -> 'rows'), u ->> 'balance') from (select ph.customer_unsettled(current_setting('tst.rc')::bigint) as u) x), '1 180.00', 'واترفض: الفاتورة والمديونية رجعوا مع بعض');
+-- شيك المورد، وفاتورة تانية متسددة نقدي مابتتلمسش
+select ph.save_purchase(jsonb_build_object('client_uuid', '12232200-0000-0000-0000-000000000004', 'supplier_id', current_setting('tst.rs')::int,
+  'supplier_doc_no', 'R-2', 'net_total', 60, 'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 1, 'disc', 40, 'expiry', to_char(current_date + 700, 'YYYY-MM-28')))));
+select ph.pay_supplier(jsonb_build_object('supplier_id', current_setting('tst.rs')::int, 'amount', 300, 'account_id', current_setting('tst.rb')::int, 'client_uuid', '12232200-0000-0000-0000-000000000005',
+  'settle', jsonb_build_array(jsonb_build_object('doc_type', 'purchase', 'doc_id', current_setting('tst.rp')::bigint)), 'cheque', jsonb_build_object('no', '233', 'due', ph.business_day() + 5)));
+select tst.eq((select string_agg(x ->> 'no', ' ') from jsonb_array_elements(ph.supplier_unsettled(current_setting('tst.rs')::int) -> 'rows') x), 'R-2', 'الشيك قفل R-1');
+select ph.cheque_cancel((select id from ph.cheques where cheque_no = '233' and direction = 'out'));
+select tst.eq((select string_agg(x ->> 'no', ' ' order by x ->> 'no') from jsonb_array_elements(ph.supplier_unsettled(current_setting('tst.rs')::int) -> 'rows') x), 'R-1 R-2', 'واترفض: R-1 رجعت للتصفية');
+-- المدين المحذوف
+select ph.card_set_active('customer', current_setting('tst.rc')::bigint, false);
+select tst.eq((select concat_ws(' ', x ->> 'balance', x ->> 'off') from jsonb_array_elements(ph.debtors_report() -> 'rows') x where (x ->> 'id')::bigint = current_setting('tst.rc')::bigint),
+  '180.00 true', 'اتحذف وعليه فلوس: لسه في «كل المدينين»');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.fails($$select ph.purchase_gone(1)$$, 'مش مسموح', 'الكاشير مايشوفش اللي طلع من فاتورة المشتريات');
+reset role;
+rollback;

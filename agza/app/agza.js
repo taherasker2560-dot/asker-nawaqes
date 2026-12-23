@@ -1076,6 +1076,18 @@
     e.preventDefault(); closeMenus(); run(it);
   });
 
+  // Insert = «اضافة» / «جديد» في أي شاشة فيها الزرار ده (كان شغال في كام شاشة بس، وكروت العملاء والمجموعات والمخازن لأ): الدوسة على الزرار نفسه،
+  // فأسئلته وصلاحياته زي ما هي. شباك صغير أو كارت مفتوح فوق الشاشة = لأ، واللي الشاشة بتعمله بالمفتاح بنفسها بيسبق
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Insert' || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.repeat || e.defaultPrevented) return;
+    var f = front(), w = f && winOf(f), vis = function (x) { return x.offsetParent !== null || x.getClientRects().length > 0; };
+    if (!w || openMenu >= 0 || document.querySelector('body > .sa-shade') || Array.prototype.some.call(w.querySelectorAll('.sa-shade, .it-cardwrap, [data-layer], .it-ask'), vis)) return;
+    var b = Array.prototype.filter.call(w.querySelectorAll('button[data-act="new"], button[data-act="add"]'), function (x) { return !x.disabled && vis(x); })[0];
+    if (!b) return;
+    e.preventDefault();
+    b.click();
+  });
+
   // ------------------------------------------------------------------ البداية
   // ------------------------------------------------------------------ شريط الرسايل تحت زي فارما فلاي، وحالة النسخ الاحتياطي
   // رسايل فارما فلاي بحروفها لاختصار مش من قوايم المستخدم (غيرها: «غير مسموح لك بفتح «اسم الشاشة»»)
