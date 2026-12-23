@@ -44,7 +44,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   let entry = null;             // السطر اللي بيتكتب: { l, step, at } (at = مكانه لو بيتعدّل)
   let po = { sup: null, rows: [] };   // «الأصناف المطلوبة من هذا المورد»: أصناف طلبياته اللي لسه ماجتش (بأسمائها، للبحث على طول)
   let pops = [];
-  let adding = 0, saving = false, msgT = 0;
+  let adding = 0, saving = false, msgT = 0, missed = '';   // missed = آخر رسالة «مفيش صنف / ملغى»
   let addWait = false;          // صنف بينزل (addCode مستني الدفتر): اللي بيتكتب في الوقت ده كمية مش كود جديد
   let heldQty = null;           // الكمية اللي اتكتبت والصنف لسه بينزل: بتروح لسطره أول ما يتفتح
   let viewBusy = false;         // «بحث» (F3) Enter مرتين: الفاتورة تتفتح مرة واحدة
@@ -1190,8 +1190,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (k !== kind || d !== draft()) return;
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
     if (!it && byName) { openSearch(code, true, at()); return; }
-    if (!it) { flash('مفيش صنف بالكود ' + code, true); setTimeout(home, 0); return; }
-    if (!it.active) { flash('الصنف ' + it.name_en + ' ملغى', true); return; }
+    if (!it) { missed = 'مفيش صنف بالكود ' + code; flash(missed, true); setTimeout(home, 0); return; }
+    if (!it.active) { missed = 'الصنف ' + it.name_en + ' ملغى'; flash(missed, true); return; }
+    if (missed && $q('.sa-msg') && $q('.sa-msg').textContent === missed) flash('');   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
+    missed = '';
     const l = lineOf(it);
     if (gs && gs.x && !l.free) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
     if (k === 'back' && l.free) { start(l, at(), held); return; }   // «بالقيمة»: من غير «اختيار تاريخ الصلاحية»
