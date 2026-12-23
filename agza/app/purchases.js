@@ -284,6 +284,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (e.target.id === 'puOne') { draft().onePct = e.target.checked; keep(); render(); home(); }   // «1% ضريبة» (ضريبة ارباح تجارية) على الفاتورة
     });
     const d = draft();
+    if (d.edit) setTimeout(() => { if (isMine() && draft() === d && d.edit) flash('لسه بتعدّل ' + (k === 'back' ? 'الاشعار' : 'الفاتورة') + ' رقم ' + (d.edit.code || d.edit.no) + ': كمّل، أو Shift+X يلغي التعديل', true); }, 60);
     $q('#puDoc').value = d.doc;
     $q('#puDay').value = dmy(d.day);
     $q('#puSup').value = d.sup ? (d.sup.no || d.sup.id) : '';
@@ -414,7 +415,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!ui || !isMine()) return;
     poMark();
     const d = draft(), ci = entry || sel < 0 ? -1 : chosen(), back = kind === 'back', ed = d.edit;   // المؤشر على السطر الفاضي: مفيش سطر متعلّم
-    $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + ed.code : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
+    $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + '\u2068' + ed.code + '\u2069' : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
     $q('.sa').classList.toggle('pu-editing', !!ed);
     $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (l.back ? ' back' : '') + '">' + cols().map((c) => tdOf(c[0]) + cell(l, c[0], i) + '</td>').join('') + '</tr>')).join('');
@@ -923,7 +924,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (v.edit_block) { p.err(v.edit_block); return; }
       p.err('');
       if (back) ask('متأكد من حذف اشعار المرتجع رقم \u2068' + v.code + '\u2069؟ أصنافه هترجع المخزون، وقيمته (' + n2(cents(v.total)) + ') هتتشال من حساب المورد', () => delReturn(v, p));
-      else ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => delInvoice(v, p));
+      else ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => askGone(v, () => delInvoice(v, p)));
     };
     p.print = () => {
       const name = (document.getElementById('pharmacyName') || {}).textContent || '';
@@ -1498,6 +1499,22 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     });
   }
 
+  // تعديل اتشالت سطوره كلها: الشباك كان بيتقفل ساكت والتعديل بيفضل مفتوح، والفاتورة الجديدة اللي بعده كانت بتتحفظ مكان القديمة (2026-12-23)
+  function emptyEdit() {
+    const d = draft(), back = kind === 'back', v = { id: d.edit.id, code: d.edit.code || d.edit.no };
+    ask('مفيش أصناف في ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم \u2068' + v.code + '\u2069. ' + (back ? 'تحذف الاشعار كله' : 'تحذف الفاتورة كلها') + '؟ (' + n2(d.edit.totalC) + (back ? ' هتتشال من حساب المورد)' : ' هتطلع من حساب المورد)'),
+      () => (back ? delReturn(v, null) : askGone(v, () => delInvoice(v, null))),
+      () => { flash('لسه بتعدّل ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم ' + v.code + ': رجّع أصنافها، أو Shift+X يلغي التعديل', true); home(); });
+  }
+  // قبل الحذف: اللي دخل بالفاتورة وطلع خلاص (اتباع أو رجع) رصيده هيبقى بالسالب، فبيتقال بالاسم الأول
+  async function askGone(v, yes) {
+    let l = [];
+    try { l = await ui.call('/rpc/purchase_gone', { method: 'POST', body: { p_id: v.id } }) || []; } catch (e) { if (e.message === '401') return; l = []; }
+    if (!isMine()) return;
+    if (!l.length) { yes(); return; }
+    ask('طلع من أصنافها خلاص: ' + l.slice(0, 3).map((x) => x.name + ' (' + x.gone + ' من ' + x.came + ')').join('، ') + (l.length > 3 ? ' و' + (l.length - 3) + ' كمان' : '') + '. رصيدهم في الصلاحية دي هيبقى بالسالب. تكمّل الحذف؟', yes);
+  }
+
   // «فواتير شراء لم يتم حفظها» زي فارما فلاي: «نعم» = «اختار فاتورة مشتريات للتحميل»، «لا» = «هل تريد حذف الفواتير الغير مكتملة؟» (الافتراضي «لا»)
   function offerAside() {
     ask('تم العثور على فواتير شراء لم يتم حفظها بشكل صحيح، هل تريد تحميل هذه الفواتير؟', openAside,
@@ -1832,6 +1849,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       // «AcceptedPurchaseDifference»: فرق أكبر من المقبول على الفاتورة بيتسأل عنه قبل الحفظ
       const diff = v - s - vat + one + xd - xc, max = shop.purchase_max_diff;
       if (!back && max != null && Math.abs(diff) > cents(max) + 0.5) {
+        if (!v && s > 0) flash('الإجمالي صفر والسطور بـ' + n2(s), true);
         ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => save(v), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
         return;
       }
@@ -1914,6 +1932,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry();
     }
+    // الأسئلة اللي بعد الحفظ بتيجي بعد رد الدفتر: لو بدأ فاتورة تانية أو فتح «بحث»، ماتاخدش مفاتيحه (N وبعدها F3 ورقم على طول كانت بتفتح السداد، 2026-12-23)
+    const idle = () => { const n = draft(), q = $q('#puDoc'); return k === kind && isMine() && !pops.length && !!q && !q.value && !n.doc && !n.sup && !n.lines.length && !n.edit; };
     if (d.edit) {   // التعديل: مفيش سداد بعده، وفاتورة الشرا زي فارما فلاي بتسأل «ارسال الاصناف الى حقيبة اللواصق؟» (الفاتورة كلها)
       const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
       flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
@@ -1922,7 +1942,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const L = window.AgzaLabels;
       if (buy && r && !r.unchanged && !r.repeat && L) {
         const ls = d.lines.filter((l) => !l.back && !l.free).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor(qOf(l) + (Number(l.bonus) || 0)) })).filter((x) => x.packs > 0);
-        if (ls.length) L.afterSave(ui, { src: 'تعديل فاتورة مشتريات ' + code, supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) focusSel($q('#puDoc')); });
+        if (ls.length) L.afterSave(ui, { src: 'تعديل فاتورة مشتريات ' + code, supplier_id: d.sup.id, lines: ls }, () => { if (idle()) focusSel($q('#puDoc')); });
       }
       return;
     }
@@ -1935,13 +1955,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
         const sup = d.sup;
         ask('هل تود سداد هذه الفاتورة؟', () => ui.open('paysupplier', { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')), false, 'buy.pay-after-save');
+        // «بحث» والسؤال ده ظاهر = «لا» والبحث يفتح (كان F3 بيضيع، ورقم الفاتورة وEnter بعده يفتحوا السداد)
+        const q = top(), key = q && q.key;
+        if (key) q.key = (c) => { if (c === 'F3') { q.q('[data-no]').click(); openFind(); return true; } return key(c); };
       }
     };
     // قبل السداد، زي فارما فلاي: «ارسال الاصناف الى حقيبة اللواصق؟» وشباك «طباعة لواصق» (العدد = العلب + البونص، والسطر المرتجع و«بالقيمة» لأ)
     const L = window.AgzaLabels;
     if (k === 'buy' && r && !r.repeat && L) {
       const ls = d.lines.filter((l) => !l.back && !l.free).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor(qOf(l) + (Number(l.bonus) || 0)) }));
-      L.afterSave(ui, { src: 'فاتورة مشتريات ' + ((r && r.no) || ''), supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) { focusSel($q('#puDoc')); payAsk(); } });
+      L.afterSave(ui, { src: 'فاتورة مشتريات ' + ((r && r.no) || ''), supplier_id: d.sup.id, lines: ls }, () => { if (idle()) { focusSel($q('#puDoc')); payAsk(); } });
     } else payAsk();
   }
 
@@ -1960,8 +1983,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (t.id === 'puDoc') { d.doc = t.value.trim(); keep(); focusSel($q('#puDay')); docCheck(d); return; }
     if (t.id === 'puDay') {
       const x = parseDay(t.value || '');
-      if (!x) { flash('التاريخ يوم/شهر/سنة: 7/12/2026', true); focusSel(t); return; }
-      if (x > today()) { flash('التاريخ بعد النهارده', true); focusSel(t); return; }
+      if (!x) { missed = 'التاريخ يوم/شهر/سنة: 7/12/2026'; flash(missed, true); focusSel(t); return; }
+      if (x > today()) { missed = 'التاريخ بعد النهارده'; flash(missed, true); focusSel(t); return; }
+      clearMissed();
       d.day = x; t.value = dmy(x); keep(); focusSel($q('#puSup')); return;
     }
     if (t.id === 'puSup') { supEnter(); return; }
@@ -2040,6 +2064,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (c === 'Escape') {
       if (!empty) { stop(); cell.value = ''; return; }
       if (d.lines.length) { stop(); openFinish(); }   // زي فارما فلاي: Esc = «انهاء»؛ فاتورة فاضية = الشباك بيتقفل
+      else if (d.edit) { stop(); emptyEdit(); }
       return;
     }
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }

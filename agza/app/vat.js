@@ -114,7 +114,12 @@
     const ok = () => save({ id: row ? row.id : null, name: f('name').value, pct: String(f('pct').value).replace(',', '.').trim(),
       on_purchases: f('on_purchases').checked, on_sales: f('on_sales').checked, active: f('active').checked }, 'اتحفظ', p);
     p.q('[data-ok]').onclick = ok;
-    p.key = (e) => (e.key === 'Enter' && e.target.matches && e.target.matches('input[type="text"]') ? (ok(), true) : false);
+    // Enter من الاسم للنسبة (كان بيحفظ بـ14 على طول)، ومن النسبة حفظ
+    p.key = (e) => {
+      if (e.key !== 'Enter' || !e.target.matches || !e.target.matches('input[type="text"]')) return false;
+      if (e.target === f('name') && f('name').value.trim()) { f('pct').focus(); f('pct').select(); } else ok();
+      return true;
+    };
     f('name').focus(); f('name').select();
   }
   function stop() {

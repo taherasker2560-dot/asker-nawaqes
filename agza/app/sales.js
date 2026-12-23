@@ -26,6 +26,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
   const numText = (s) => ascii(s).replace('٫', '.').replace(/,/g, '.').trim();
   const num = (s) => { const t = numText(s); return t === '' ? 0 : Number(t); };
+  const noPct = (x) => { if (/[%٪]\s*$/.test(x.value)) x.value = x.value.replace(/[%٪]\s*$/, ''); };   // «10%» في خانة النسبة = 10
   const isNum = (s) => /^-?\d{0,7}(\.\d{0,3})?$/.test(numText(s)) && !Number.isNaN(num(s));
   const clean = (s) => ascii(s).replace(/[,()*"\\%_]/g, '').trim();       // اللي بيبوّظ فلتر PostgREST أو LIKE (النقطة تفضل: «2.5» مش «25»)
   const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean);   // الحروف دي بتفصل الكلام، مش بتلزقه
@@ -1422,7 +1423,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function discBind(p, b, changedFn) {
     const pc = p.q('[data-pc]'), am = p.q('[data-am]'), first = am.value;
     let touched = false, card = false;
-    pc.addEventListener('input', () => { touched = true; card = false; am.value = ''; changedFn(); });
+    pc.addEventListener('input', () => { noPct(pc); touched = true; card = false; am.value = ''; changedFn(); });
     am.addEventListener('input', () => { touched = true; card = false; pc.value = ''; changedFn(); });
     return {
       pc, am, touched: () => touched,
@@ -1595,7 +1596,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     const after = (o) => (o > 0 ? Math.round(base * (100 - o) / 100) : base);
     const worth = () => { const o = pct(); out.textContent = o == null ? '—' : n2(after(Math.min(Math.max(o, 0), 100))); p.err(''); };
-    pc.addEventListener('input', () => { am.value = ''; worth(); });
+    pc.addEventListener('input', () => { noPct(pc); am.value = ''; worth(); });
     am.addEventListener('input', () => { pc.value = ''; worth(); });
     const set = (o) => {
       close(p);

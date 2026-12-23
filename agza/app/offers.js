@@ -312,7 +312,7 @@
     readTop();
     const f = st.form, pct = num(f.pct);
     if (!f.name.trim()) { say('اكتب بيان العرض', 'ag-err'); $q('#ofName').focus(); return; }
-    if (!(pct > 0 && pct < 100)) { say('نسبة الخصم من 0 لـ 100', 'ag-err'); $q('#ofPct').focus(); return; }
+    if (!(pct > 0 && pct < 100)) { say('نسبة الخصم أكبر من 0 وأقل من 100', 'ag-err'); $q('#ofPct').focus(); return; }
     if (!f.fromD || !f.toD) { say('اكتب من تاريخ والى تاريخ', 'ag-err'); return; }
     if (!f.items.length) { say('مفيش أصناف في العرض', 'ag-err'); $q('#ofItem').focus(); return; }
     const body = { client_uuid: f.uuid, name: f.name.trim(), pct, from: f.fromD + 'T' + (f.fromT || '00:00'), to: f.toD + 'T' + (f.toT || '23:59'),
