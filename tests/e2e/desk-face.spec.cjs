@@ -789,6 +789,11 @@ run('Desk face: «الكاشير»: F2 has «خصم ½ 1 2 3» and «زوّد ½
    await atCell();await page.keyboard.type(w,{delay});await cellIs(w);await page.keyboard.press('Enter');await pop(page,'search');assert.equal(await page.inputValue('#pfQ'),w);
    await page.keyboard.press('Escape');await gonePop(page,'search')}
   assert.equal((await table('ar_temp_sales')).length,was,'typing a name saved no bill');assert.equal(await total(page),'2.00');
+  // a capital X is Shift+X, «cancel the bill»: alone it asks, with more letters it is a name (Xarelto)
+  await atCell();await page.keyboard.press('Shift+KeyX');await page.keyboard.type('arelto');await cellIs('Xarelto');await page.keyboard.press('Enter');await pop(page,'search');
+  await page.keyboard.press('Escape');await gonePop(page,'search');assert.equal(await total(page),'2.00');
+  // «10%» typed as it is said is 10 per cent
+  await atCell();await f2();await page.keyboard.type('10%');assert.equal(await page.inputValue('#pf .pf-w-discount [data-pc]'),'10');await page.keyboard.press('Escape');await gonePop(page,'discount');
   // the letter alone still opens its window; an amount right after C goes into «المدفوع»; Esc before it opens calls it off
   await atCell();await page.keyboard.press('KeyM');await pop(page,'memo');await page.keyboard.press('Escape');await gonePop(page,'memo');
   await atCell();await page.keyboard.press('KeyC');await page.waitForTimeout(80);await page.keyboard.type('50');await pop(page,'cash');

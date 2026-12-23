@@ -602,17 +602,19 @@
     var edit = canEdit();
     var head = '<div class="it-row it-snadd"><label class="it-f">الرقم المتسلسل الجديد<input data-sn-new maxlength="25" dir="ltr" autocomplete="off"' + (edit ? '' : ' disabled') + '></label>' +
       '<button type="button" class="it-btn it-soft" data-c="snadd"' + (edit ? '' : ' disabled') + '>إضافة رقم</button></div>';
-    if (!box.querySelector('table')) box.innerHTML = head + '<p class="ag-muted">بيحمّل…</p>';
+    // الخانة بتترسم مرة واحدة والقايمة لوحدها: كانت بتترسم من جديد بعد كل رقم والمؤشر (واللي اتكتب) بيضيع، وقراية كذا علبة ورا بعض ماكانتش بتنفع
+    if (!box.querySelector('[data-sn-list]')) box.innerHTML = head + '<div data-sn-list><p class="ag-muted">بيحمّل…</p></div>';
+    var list = box.querySelector('[data-sn-list]');
     ui.call('/item_serials?item_id=eq.' + Number(c.id) + '&select=id,serial,sold,customers(name)&order=sold.asc,id.asc&limit=1000').then(function (rows) {
       if (st.card !== c) return;
       c.serials = rows || [];
       var sold = c.serials.filter(function (x) { return x.sold; }).length;
-      box.innerHTML = head + (c.serials.length ? '<p class="ag-muted it-sncount">' + c.serials.length + ' رقم · ' + sold + ' مباع</p><div class="it-ofgrid"><table class="ag-table"><thead><tr><th>الرقم المتسلسل</th><th>الحالة</th><th>العميل</th><th></th></tr></thead><tbody>' +
+      list.innerHTML = (c.serials.length ? '<p class="ag-muted it-sncount">' + c.serials.length + ' رقم · ' + sold + ' مباع</p><div class="it-ofgrid"><table class="ag-table"><thead><tr><th>الرقم المتسلسل</th><th>الحالة</th><th>العميل</th><th></th></tr></thead><tbody>' +
         c.serials.map(function (x, i) {
           return '<tr><td dir="ltr">' + esc(x.serial) + '</td><td>' + (x.sold ? 'مباع' : 'موجود') + '</td><td dir="auto">' + esc((x.customers && x.customers.name) || '') + '</td>' +
             '<td>' + (!x.sold && edit ? '<button type="button" class="ag-close" data-sn-del="' + i + '" aria-label="حذف الرقم">×</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش أرقام للصنف ده. الرقم اللي يتكتب في البيع بيتسجل هنا لوحده.</p>');
-    }).catch(function (e) { if (st.card === c) box.innerHTML = head + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
+    }).catch(function (e) { if (st.card === c) list.innerHTML = '<p class="ag-err">' + esc(err(e)) + '</p>'; });
   }
   // «ادخل الرقم المتسلسل الجديد»
   function snAdd() {
@@ -620,11 +622,11 @@
     if (!inp || !c.id) return;
     var v = inp.value.trim();
     if (!v) { cmsg('اكتب الرقم المتسلسل', true); inp.focus(); return; }
+    inp.value = ''; inp.focus();   // الخانة فاضية للعلبة اللي بعدها على طول
     ui.call('/rpc/item_serial_add', { method: 'POST', body: { p_item: Number(c.id), p_serial: v } }).then(function () {
       if (st.card !== c) return;
       cmsg('الرقم ' + v + ' اتضاف'); loadSerials();
-      setTimeout(function () { var x = c.wrap.querySelector('[data-sn-new]'); if (x) x.focus(); }, 0);
-    }).catch(function (e) { if (st.card === c) { cmsg(err(e), true); inp.focus(); inp.select(); } });
+    }).catch(function (e) { if (st.card === c) { cmsg(v + ': ' + err(e), true); if (!inp.value) { inp.value = v; inp.focus(); inp.select(); } } });
   }
   function snDel(i) {
     var c = st.card, x = c && (c.serials || [])[i];
@@ -757,8 +759,9 @@
     if (box.contains(was)) was = box.askFrom || null;
     box.askFrom = was;
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span>' + (more || '') + '<button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
-    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); if (c) refocus(was, c); });
-    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; if (c) refocus(was, c); });
+    var shut = function () { var m = c && c.wrap.querySelector('#itCardMsg'); box.innerHTML = ''; if (m && m.textContent === 'جاوب على السؤال الأول') cmsg('', false, c); };
+    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { shut(); yes(); if (c) refocus(was, c); });
+    box.querySelector('[data-ask="no"]').addEventListener('click', function () { shut(); if (c) refocus(was, c); });
     box.querySelector('[data-ask="no"]').focus();
   }
   function renderBars() {
@@ -1280,7 +1283,9 @@
     el.focus(); if (el.select) el.select();
   }
   function save() {
-    var c = st.card;
+    var c = st.card, open = c && c.wrap.querySelector('#itCardAsk .it-ask');
+    // سؤال مفتوح (× على باركود، نسخ الصنف…): يترد عليه الأول. كان بيقول «اتحفظ ✓» والباركود لسه ما اتمسحش
+    if (open) { (open.querySelector('[data-ask="yes"], input') || open).focus(); cmsg('جاوب على السؤال الأول', true); return; }
     if (!c || !c.form || c.busy) return;
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
     var code = wantedCode(c);
@@ -1851,7 +1856,7 @@
       if (ask && !e.ctrlKey && !e.altKey && (e.code === 'KeyY' || e.code === 'KeyN') && e.target && e.target.tagName === 'BUTTON' && ask.contains(e.target)) {
         var yn = ask.querySelector(e.code === 'KeyY' ? '[data-ask="yes"]' : '[data-ask="no"]'); if (yn) { yn.click(); stop(); return; }
       }
-      if (ask && k === 'Escape' && ask.classList.contains('it-recode')) { ask.querySelector('[data-rc="no"]').click(); stop(); return; }
+      if (ask && k === 'Escape') { var nb = ask.querySelector('[data-rc="no"], [data-ask="no"]'); if (nb) { nb.click(); stop(); return; } }   // Esc على سؤال = «لا»، والكارت بيفضل مفتوح
       if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); if (s.shut) s.shut(); else s.parentNode.removeChild(s); refocus(null, st.card); } else exitCard(); stop(); }
       else if (k === 'F10') { save(); stop(); }
       else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }

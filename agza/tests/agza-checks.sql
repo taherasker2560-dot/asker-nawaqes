@@ -6516,7 +6516,7 @@ select set_config('tst.rs', (select id from ph.suppliers where legacy_id = '9923
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select set_config('tst.rp', (ph.save_purchase(jsonb_build_object('client_uuid', '12232200-0000-0000-0000-000000000001', 'supplier_id', current_setting('tst.rs')::int,
-  'supplier_doc_no', 'R-1', 'net_total', 300, 'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 5, 'disc', 40, 'expiry', to_char(current_date + 700, 'YYYY-MM-28'))))) ->> 'id'), false);
+  'supplier_doc_no', 'R-1', 'net_total', 300, 'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 5, 'disc', 40, 'expiry', to_char(current_date + 700, 'YYYY-MM-28'))))) ->> 'purchase_id'), false);
 select tst.eq(ph.purchase_gone(current_setting('tst.rp')::bigint), '[]'::jsonb, 'لسه ماطلعش حاجة من الفاتورة');
 select set_config('tst.rt', ph.post_sale(jsonb_build_object('client_uuid', '12232200-0000-0000-0000-000000000002', 'customer_id', current_setting('tst.rc')::bigint, 'discount', 20,
   'lines', jsonb_build_array(jsonb_build_object('item_id', 12232, 'packs', 2)), 'payments', '[]'::jsonb))::text, false);
@@ -6546,5 +6546,10 @@ select tst.eq((select concat_ws(' ', x ->> 'balance', x ->> 'off') from jsonb_ar
   '180.00 true', 'اتحذف وعليه فلوس: لسه في «كل المدينين»');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.fails($$select ph.purchase_gone(1)$$, 'مش مسموح', 'الكاشير مايشوفش اللي طلع من فاتورة المشتريات');
+-- «تغيير كود هذا الصنف» لصنف عليه فواتير مشتريات (202612232330): العمود المحسوب مايوقفش التغيير، وباقي السطر لسه مقفول
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.change_item_code(12232, 12239) ->> 'new')::bigint, 12239::bigint, 'كود صنف عليه فاتورتين مشتريات اتغيّر');
 reset role;
+select tst.eq((select concat_ws(' ', count(*), bool_and(real_discount between 0.39 and 0.41)) from ph.purchase_invoice_lines where item_id = 12239), '2 t', 'وسطور المشتريات بالكود الجديد والخصم زي ما هو');
+select tst.fails($$update ph.purchase_invoice_lines set packs = packs + 1 where item_id = 12239$$, 'مابتتعدلش', 'والسطر المرحّل لسه مقفول');
 rollback;
