@@ -177,7 +177,7 @@
     const p = popup(name, title, '<div class="sa-line"><label for="rsFindQ">' + label + '</label><input id="rsFindQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
       M.mic('#rsFindQ', voice) + '</div><div class="sa-list aj-pick"><table><thead><tr>' + head.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody></table></div>', true);
     p.typing = true;
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
     const cap = find.cap || 60;   // الباحث بيطلب cap+1 صف عشان نعرف إن فيه أكتر من اللي بيتعرض
     const input = p.q('#rsFindQ'), body = p.q('tbody');
     const draw = () => {
@@ -189,16 +189,16 @@
     };
     const pick = (i) => { const r = list[i]; if (!r) return; close(p); take(r); };
     const run = () => {
-      const q = ascii(input.value).trim(), my = ++seq;
-      if (!q) { list = []; draw(); return; }
-      find(q).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+      const q = ascii(input.value).trim(), my = ++seq; fresh = false;
+      if (!q) { list = []; fresh = true; want = false; draw(); return; }
+      find(q).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) pick(0); } } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, cap) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { pick(at); return true; }
+      if (e.key === 'Enter') { if (fresh) pick(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     p.run = (q) => { input.value = q || ''; run(); };
@@ -283,8 +283,8 @@
     const ws = words(q).slice(0, 5);
     if (!ws.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=41')
-      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(q, all, (x) => x.name, 12))));
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=100')
+      .then((r) => (r && r.length ? M.nameFirst(q, r, null, 41) : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(q, all, (x) => x.name, 12))));
   }
   findCustomers.cap = 40;
   findCustomers.moreText = 'فيه عملاء تانيين: اكتب حروف أكتر من الاسم أو الكود';
@@ -312,7 +312,7 @@
     const d = new Date(Date.now() - 90 * 864e5), pad = (n) => (n < 10 ? '0' : '') + n;
     p.q('[data-from]').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
     p.q('[data-to]').value = today();
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;
     const body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '" class="rs-' + esc(r.status) + (i === at ? ' on' : '') + '"><td dir="ltr">' + esc(r.no) + '</td><td dir="ltr">' + esc(r.date) + '</td><td dir="auto">' +
@@ -322,19 +322,19 @@
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
     const run = () => {
-      const my = ++seq;
+      const my = ++seq; fresh = false;
       rpc('reservation_list', { p: { from: p.q('[data-from]').value, to: p.q('[data-to]').value, q: ascii(p.q('[data-q]').value).trim() } })
-        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) take(0); } } })
         .catch((e) => { if (e.message !== '401') body.innerHTML = '<tr><td colspan="7" class="ag-err">' + esc(e.message) + '</td></tr>'; });
     };
     const take = (i) => { const r = list[i]; if (!r) return; close(p); load(r.id); };
-    p.shade.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+    p.shade.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 250); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); draw(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
     p.q('[data-take]').onclick = () => take(at);
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(list.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { take(at); return true; }
+      if (e.key === 'Enter') { if (fresh) take(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     p.q('[data-q]').focus();
@@ -362,11 +362,14 @@
   }
 
   // ------------------------------------------------------------------ الحفظ والتسليم والإلغاء والطباعة
+  // سطر لسه بيتكتب (الكمية أو الصلاحية): الحفظ كان بيعدّي من غيره ومحدش ياخد باله
+  const half = () => { if (!st.cur || !st.cur.step) return false; say('كمّل السطر اللي بتكتبه (Enter)، أو امسحه بـEsc', 'ag-err'); home(); return true; };
   function save(after) {
-    if (st.busy || locked()) return;
+    if (st.busy || locked() || half()) return;
     const d = st.draft;
     if (!d.lines.length) { say('مفيش أصناف في الحجز', 'ag-err'); home(); return; }
     if (!custName().trim()) { say('اكتب اسم العميل', 'ag-err'); const c = $q('#rsCust'); if (c) c.focus(); return; }
+    if (st.badDep) { st.badDep = false; say('العربون اللي اتكتب مش رقم: راجعه (دلوقتي ' + n2(depC()) + ') واحفظ', 'ag-err'); const b = $q('#rsDep'); if (b) b.focus(); return; }
     if (depC() > subC()) { say('مبلغ الحجز أكبر من اجمالى الاصناف', 'ag-err'); return; }
     if (d.id && !d.dirty) { if (after) after(); else say('الحجز ' + d.no + ' متحفظ ومفيهوش تعديل', 'ag-ok'); return; }
     st.busy = true;
@@ -384,7 +387,7 @@
     })).catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتحفظش: ' + e.message, 'ag-err'); home(); } });
   }
   function deliver() {
-    if (st.busy || locked()) return;
+    if (st.busy || locked() || half()) return;
     const d = st.draft;
     if (!d.lines.length) { say('مفيش أصناف في الحجز', 'ag-err'); return; }
     const go = () => {
@@ -443,6 +446,7 @@
   function exit() {
     const d = st.draft;
     if (!locked() && d.lines.length && (d.dirty || !d.id)) {
+      if (half()) return;
       ask('حفظ الحجز ده؟', () => save(startNew), () => ask('الغاء المدخلات وعدم حفظها؟', startNew), true);
       return;
     }
@@ -455,7 +459,7 @@
     ui = u;
     st = { draft: null, sel: -1, cur: null, pops: [], busy: false, user: (u.session && u.session.username) || '', pharmacy: '' };
     if (!/^(owner|manager|pharmacist|cashier)$/.test(role())) {
-      u.openWindow('استمارة حجز بضائع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للي بيبيع</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'reserve-denied');
+      u.openWindow('استمارة حجز بضائع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للي بيبيع</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', 'reserve-denied');
       return;
     }
     st.draft = loadDraft();
@@ -484,6 +488,7 @@
       else if (t.id === 'rsCust') { d.cust = null; d.name = t.value.slice(0, 80); t.classList.remove('qt-card'); touched(); }
       else if (t.id === 'rsDep') {
         const v = amount(t.value);
+        st.badDep = v < 0;
         if (v < 0) { say('مبلغ الحجز رقم', 'ag-err'); return; }
         d.dep = v; touched();
         sums();

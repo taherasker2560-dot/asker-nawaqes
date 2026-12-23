@@ -315,6 +315,7 @@
       onLeave: function (fn) { var w = u.win(); if (w) w.agLeave = typeof fn === 'function' ? fn : null; },
       // شاشة تانية باختصارها (زي «خيارات المبيعات ← تسليم خزينة النقدية») أو باسمها (شاشة من غير اختصار)، بنفس صلاحيات القايمة.
       // go = تتفتح من الأول (بتستلم صنف أو فاتورة من الشاشة دي)، وshow = لو مفتوحة تيجي قدام بحالتها
+      roleName: function (r) { return { owner: 'المالك', manager: 'مشرف', pharmacist: 'صيدلى', cashier: 'كاشير' }[r] || r; },   // رسايل «دورك (…)»
       go: function (k, as) { return jump(k, true, as); },   // as = شكل تاني لنفس الشاشة، بشباكه («المبيعات المحفوظة» من «مبيعات نقدية لم تسدد»)
       show: function (k) { return jump(k, false); },
       // شاشة تانية على حاجة معينة (متابعة مبيعات العميل ده، سداد المورد ده): بتتفتح في شباكها، والشاشة دي بتفضل مفتوحة وراها زي فارما فلاي
@@ -446,6 +447,39 @@
     // أول ما كود الرسالة يخلص (من غير مؤقّت): المؤشر على «نعم» قبل ما أي زرار يتداس
     Promise.resolve().then(function () { if (document.activeElement === t) y.focus(); });
   }, true);
+  // شباك صغير من غير خانة عليها المؤشر (الصلاحية، المخزن، الحركة): المؤشر كان بيفضل في الخانة اللي وراه، واللي يتكتب ينزل فيها
+  // من غير ما يبان (2026-12-23). لأي شاشة: الشباك نفسه بياخد المؤشر، ولما يتقفل بيرجع مكانه لو الشاشة مارجعتهوش
+  if (window.MutationObserver) new MutationObserver(function (list) {
+    list.forEach(function (m) {
+      Array.prototype.forEach.call(m.addedNodes, function (n) {
+        var w = n.nodeType === 1 && n.classList.contains('sa-shade') && n.querySelector('.sa-pop');
+        if (!w) return;
+        setTimeout(function () {
+          var a = document.activeElement, slot = w.closest('.ag-slot');
+          if (!w.isConnected || w.contains(a) || (slot && !slot.classList.contains('on'))) return;
+          var all = (slot || document).querySelectorAll('.sa-pop');
+          if (all[all.length - 1] !== w) return;
+          n.agBack = a;
+          w.tabIndex = -1;
+          w.focus({ preventScroll: true });
+        }, 0);
+      });
+      Array.prototype.forEach.call(m.removedNodes, function (n) {
+        var b = n.agBack;
+        if (b) setTimeout(function () { if (document.activeElement === document.body && b.isConnected && b.offsetParent && !document.querySelector('.ag-slot.on .sa-pop')) b.focus({ preventScroll: true }); }, 0);
+      });
+    });
+  }).observe($('windows'), { childList: true, subtree: true });
+  // Tab جوه الشباك الصغير بيلف على خاناته وزرايره: كان بيخرج للشاشة اللي وراه في شوية شاشات (2026-12-23)
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    var all = document.querySelectorAll('.ag-slot.on .sa-pop'), w = all[all.length - 1];
+    if (!w) return;
+    var f = Array.prototype.filter.call(w.querySelectorAll('input, select, textarea, button, a[href], [tabindex]'), function (x) { return !x.disabled && x.tabIndex >= 0 && x.offsetParent !== null; });
+    if (!f.length) return;
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+  });
   // كل خانة رقم في أي شاشة: أول ما المؤشر ينزل فيها الرقم بيتعلّم كله والكتابة تبدّله (طلبه 2026-11-22: «ما اقعدش امسح»). زي ar/qty-input.js،
   // بس في نفس اللحظة، عشان الشاشة اللي بتحط المؤشر آخر الرقم بنفسها تفضل زي ما هي. التليفون لأ، وdata-no-select بيستثني
   var NUM_BOX = 'input[type="number"], input[inputmode="decimal"], input[inputmode="numeric"]', numFresh = null;
@@ -1073,6 +1107,18 @@
     var it = keys['ctrl+y'];
     if (!it || !allowed(it)) return;
     e.preventDefault(); closeMenus(); run(it);
+  });
+
+  // Insert = «اضافة» / «جديد» في أي شاشة فيها الزرار ده (كان شغال في كام شاشة بس، وكروت العملاء والمجموعات والمخازن لأ): الدوسة على الزرار نفسه،
+  // فأسئلته وصلاحياته زي ما هي. شباك صغير أو كارت مفتوح فوق الشاشة = لأ، واللي الشاشة بتعمله بالمفتاح بنفسها بيسبق
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Insert' || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.repeat || e.defaultPrevented) return;
+    var f = front(), w = f && winOf(f), vis = function (x) { return x.offsetParent !== null || x.getClientRects().length > 0; };
+    if (!w || openMenu >= 0 || document.querySelector('body > .sa-shade') || Array.prototype.some.call(w.querySelectorAll('.sa-shade, .it-cardwrap, [data-layer], .it-ask'), vis)) return;
+    var b = Array.prototype.filter.call(w.querySelectorAll('button[data-act="new"], button[data-act="add"]'), function (x) { return !x.disabled && vis(x); })[0];
+    if (!b) return;
+    e.preventDefault();
+    b.click();
   });
 
   // ------------------------------------------------------------------ البداية

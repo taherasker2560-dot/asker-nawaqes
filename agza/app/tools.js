@@ -423,7 +423,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       w.q('[data-more]').onclick = () => { w.q('.tl-lines').insertAdjacentHTML('beforeend', line(null)); w.q('.tl-lines .tl-tel:last-child input').focus(); };
       // الأنواع اتغيّرت من جوه: كل قايمة بتتملي تاني وبتفضل على اختيارها
       if (w.q('[data-kinds]')) w.q('[data-kinds]').onclick = () => kindsPop(() => w.shade.querySelectorAll('.tl-tel select').forEach((s) => { const v = Number(s.value) || null; s.innerHTML = kindOpts(v); }));
-      w.key = (e) => (e.key === 'Enter' && e.target.tagName === 'INPUT' ? (ok(), true) : false);
+      // Enter على الاسم ولسه مفيش رقم: يروح لخانة الرقم (كان بيحفظ اسم من غير تليفون)
+      w.key = (e) => {
+        if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return false;
+        const tels = Array.prototype.slice.call(w.shade.querySelectorAll('.tl-tel input'));
+        if (e.target === name && name.value.trim() && tels.length && tels.every((x) => !x.value.trim())) tels[0].focus(); else ok();
+        return true;
+      };
       name.focus(); name.select();
     };
     const remove = () => {

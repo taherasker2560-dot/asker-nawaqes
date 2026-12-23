@@ -22,7 +22,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const sub = st.kind === 'sub';
     const b = (act, label, key) => '<button type="button" class="it-btn" data-act="' + act + '">' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
     return '<div class="sa sc">' +
-      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
+      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة', 'Ins') + b('edit', 'تعديل') + b('del', 'حذف') +
         (sub ? b('items', 'اصناف هذه الفئة', 'Enter') + b('move', 'تحويل الأصناف بهذه الفئة الى فئة اخرى') : '') + b('exit', 'خروج', 'Esc') + '</div>' +
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="ctQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('#ctQ', 'قول اسم التصنيف') + '</div>' +
           (sub ? '' : '<div class="ct-tabs" role="tablist"><button type="button" role="tab" data-tab="now" aria-selected="true">العمليات الحالية</button>' +

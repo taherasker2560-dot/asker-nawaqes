@@ -106,6 +106,14 @@
     return F().rank(q, list || [], (r) => keysOf(nameOf(r), nameOf(r)), limit || 12, { strict: true, rel: 0.75 });
   }
 
+  // اللي اسمه بيبدأ باللي اتكتب الأول، وبعده اللي فيه كلمة بتبدأ بيه («م. كريم» كان بيطلّع «أم كريم» قبل «م. كريم سامي»)
+  function nameFirst(q, list, nameOf, limit) {
+    const t = String(q || '').trim().toLowerCase(), w = t.split(/\s+/)[0];
+    const at = (r) => { const n = String((nameOf || ((x) => x.name))(r) || '').toLowerCase(); return n === t ? 0 : n.indexOf(t) === 0 ? 1 : n.split(/\s+/).some((x) => x.indexOf(w) === 0) ? 2 : 3; };
+    const l = (list || []).map((r, i) => ({ r, i, k: at(r) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
+    return limit ? l.slice(0, limit) : l;
+  }
+
   // ------------------------------------------------------------------ صور الأصناف
   let index = null, edits = new Map(), asked = false;
   // صور الدفتر نفسه («صورة الصنف» الأساسية): القايمة (رقم الصنف ← رقم الصورة) كل 5 دقايق، والصورة نفسها للي ظاهر بس، 20 في المرة
@@ -267,5 +275,5 @@
     return xlLib;
   }
 
-  window.AgzaMedia = { mic, dictate, say, hush, smartOn, setSmart, smartAnd, soundItems, soundNames, pic, view, picsChanged, xlsx };
+  window.AgzaMedia = { mic, dictate, say, hush, smartOn, setSmart, smartAnd, soundItems, soundNames, nameFirst, pic, view, picsChanged, xlsx };
 })();

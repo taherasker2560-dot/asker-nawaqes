@@ -297,8 +297,9 @@
     }
     function load(keepMsg) {
       if (!keepMsg) say('');
+      const my = st.nth = (st.nth || 0) + 1;
       return call('screenrec_list', { p: { day: q('.rc-day').value || null, user: q('.rc-user').value || null } }).then((r) => {
-        if (!document.contains(win)) return;
+        if (st.nth !== my || !document.contains(win)) return;
         q('.rc-day').value = r.day;
         const picked = q('.rc-user').value;
         st.users = {};

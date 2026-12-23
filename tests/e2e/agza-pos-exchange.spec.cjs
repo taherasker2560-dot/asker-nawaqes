@@ -110,7 +110,7 @@ function fakeBooks(){
     await page.keyboard.press('KeyK');await msgHas(/«DEMO SERVICE» مالوش رصيد في المخزن: مايدخلش في التبادل/);
     assert.equal(await page.$(X),null);
     await page.keyboard.press('Shift+KeyX');
-    if(await page.$('.sa-pop[data-name="ask"]')){await page.keyboard.press('KeyY');}
+    await pop('ask');await page.keyboard.press('KeyY');
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0&&!document.querySelector('.sa-pop'));
     await add('203');await nRows(1);
     await page.click('[data-end]');await pop('end');assert.match(await page.textContent('.sa-pop[data-name="end"]'),/تبادل اصناف\s*K/);

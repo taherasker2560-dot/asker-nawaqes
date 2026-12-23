@@ -74,11 +74,11 @@
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
   function loadList(keepSel) {
-    const mineNow = st;
+    const mineNow = st, my = st.nth = (st.nth || 0) + 1;
     const p = { old: st.tab === 'old' };
     if (st.tab === 'all') p.all = true;
     return rpc('offer_list', { p }).then((rows) => {
-      if (st !== mineNow || !mine() || st.view !== 'list') return;
+      if (st !== mineNow || mineNow.nth !== my || !mine() || st.view !== 'list') return;
       st.list = rows || [];
       if (!keepSel) st.sel = 0;
       drawList();
@@ -312,7 +312,7 @@
     readTop();
     const f = st.form, pct = num(f.pct);
     if (!f.name.trim()) { say('اكتب بيان العرض', 'ag-err'); $q('#ofName').focus(); return; }
-    if (!(pct > 0 && pct < 100)) { say('نسبة الخصم من 0 لـ 100', 'ag-err'); $q('#ofPct').focus(); return; }
+    if (!(pct > 0 && pct < 100)) { say('نسبة الخصم أكبر من 0 وأقل من 100', 'ag-err'); $q('#ofPct').focus(); return; }
     if (!f.fromD || !f.toD) { say('اكتب من تاريخ والى تاريخ', 'ag-err'); return; }
     if (!f.items.length) { say('مفيش أصناف في العرض', 'ag-err'); $q('#ofItem').focus(); return; }
     const body = { client_uuid: f.uuid, name: f.name.trim(), pct, from: f.fromD + 'T' + (f.fromT || '00:00'), to: f.toD + 'T' + (f.toT || '23:59'),
@@ -352,7 +352,7 @@
     ui = u;
     st = { view: 'list', tab: 'now', list: [], sel: 0, form: null, row: -1, pops: [], busy: false };
     if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('عروض خصومات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'offers-denied');
+      u.openWindow('عروض خصومات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', 'offers-denied');
       return;
     }
     u.openWindow('عروض خصومات', listHtml(), 'offers');

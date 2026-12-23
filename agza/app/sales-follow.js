@@ -73,8 +73,8 @@
     msg('بدوّر…');
     var p = { from: f.from, to: f.to, kind: f.kind, customer_id: f.cust ? f.cust.id : null, item_id: f.item ? f.item.id : null, boy_id: f.boy ? f.boy.id : null, employee_id: f.emp ? f.emp.id : null, q: f.no || null, limit: MAX };
     return ui.call('/rpc/sales_follow', { method: 'POST', body: { p: p } }).then(function (r) {
-      st.last = p;
       if (token !== st.seq) return;
+      st.last = p;   // فلتر اللي باين على الشاشة (التقرير بالأصناف بيطلع بيه)
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
       st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
       $q('sfFrom').value = r.from; $q('sfTo').value = r.to;
@@ -206,8 +206,8 @@
       var ts = termsOf(t);
       if (!ts.length) return [];
       var and = encodeURIComponent('(' + ts.map(function (x) { return 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)'; }).join(',') + ')');
-      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=12').then(function (found) {
-        if (found && found.length) return found;
+      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=100').then(function (found) {
+        if (found && found.length) return M.nameFirst(t, found, null, 12);
         return ui.call('/v_customer_pick?select=id,name,phone,legacy_id').then(function (all) { return M.soundNames(t, all, function (x) { return x.name; }, 12); });
       });
     });
@@ -248,7 +248,7 @@
     msg('بدوّر…');
     return (which === 'cust' ? findCustomers(text) : findItems(text)).then(function (rows) {
       rows = rows || [];
-      if (!rows.length) { msg(which === 'cust' ? 'مفيش عميل بالاسم أو الكود ده' : 'مفيش صنف بالاسم أو الكود ده', true); box.focus(); return false; }
+      if (!rows.length) { msg(which === 'cust' ? 'مفيش عميل بالاسم أو الكود ده' : 'مفيش صنف بالاسم أو الكود ده', true); box.focus(); box.select(); return false; }
       if (rows.length === 1) { setFilter(which, rows[0]); return true; }
       openPick(which, rows);
       return false;
@@ -424,7 +424,7 @@
       emp: opts && opts.emp && opts.emp.id ? { id: opts.emp.id, name: opts.emp.name } : null }, res: null, rows: [], sel: -1, seq: 0, dseq: 0, dtimer: 0, pick: null, detail: null };
     var role = u.session && u.session.role;
     if (role && ['owner', 'manager', 'pharmacist'].indexOf(role) < 0) {
-      u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');
+      u.openWindow('متابعة المبيعات', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(u.roleName(role)) + ') مايفتحهاش.</p></div>', 'salesfollow-denied');
       return;
     }
     u.openWindow('متابعة المبيعات', html(), 'salesfollow');

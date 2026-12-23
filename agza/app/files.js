@@ -618,7 +618,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
         if (p.work_hours !== '' && !(Number(p.work_hours) >= 0 && Number(p.work_hours) <= 24)) { pane('more'); err('ساعات العمل من 0 لـ 24', f('work_hours')); return; }
         if (p.pin !== '' && !/^\d{1,12}$/.test(p.pin)) { pane('more'); err('رقم التعريف الشخصى أرقام بس (لحد 12 رقم)', f('pin')); return; }
         my.busy = true;
-        rpc('emp_save', { p: p }).then((r) => {
+        rpc('emp_save', { p: Object.assign({}, p, { salary: p.salary === '' ? null : p.salary }) }).then((r) => {
           my.busy = false;
           if (st !== my) return;
           take(r.list);

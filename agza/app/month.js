@@ -117,7 +117,7 @@
     st = { res: null, seq: 0 };
     const role = (u.session && u.session.role) || '';
     if (!/^(owner|manager)$/.test(role)) {
-      u.openWindow('نتيجة المبيعات الشهرية', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'month-denied');
+      u.openWindow('نتيجة المبيعات الشهرية', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role)) + ') مايفتحهاش.</p></div>', 'month-denied');
       return;
     }
     u.openWindow('نتيجة المبيعات الشهرية', html(), 'month');

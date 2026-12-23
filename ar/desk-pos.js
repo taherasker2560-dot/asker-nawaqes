@@ -599,7 +599,10 @@
   function discBind(p, v, changed) {
     const pc = p.q('[data-pc]'), am = p.q('[data-am]'), first = am.value;
     let touched = false;
-    pc.addEventListener('input', () => { touched = true; am.value = ''; changed(); });
+    pc.addEventListener('input', () => {
+      if (/[%٪]\s*$/.test(pc.value)) pc.value = pc.value.replace(/[%٪]\s*$/, '');   // «10%» typed as it is said: it was read as no discount at all
+      touched = true; am.value = ''; changed();
+    });
     am.addEventListener('input', () => { touched = true; pc.value = ''; changed(); });
     // the bill's new signed «فكة»: what is on the bill when nothing was typed here
     return {
@@ -1206,6 +1209,7 @@
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel,
       }[c], word = (busy && { KeyC: openCash, KeyR: openCredit, KeyS: () => (v.cust ? openCredit() : openCash()), KeyM: openMemo }[c]);
+      if (act && c === 'Shift+KeyX' && busy) { stop(e); holdKey(c, e, act, v); return; }   // a name typed with a capital X (XARELTO) is a name, not «cancel the bill»
       if (act) { stop(e); act(); return; }
       if (word) { stop(e); holdKey(c, e, word, v); return; }
     }

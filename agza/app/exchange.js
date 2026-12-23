@@ -410,7 +410,7 @@
     const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="xcFindQ">الاسم</label><input id="xcFindQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
       M.mic('#xcFindQ', 'قول اسم الصنف') + '</div><div class="sa-list aj-pick"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الرصيد</th></tr></thead><tbody></tbody></table></div>', true);
     p.typing = true;
-    let list = [], at = 0, seq = 0, timer = 0;
+    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
     const input = p.q('#xcFindQ'), body = p.q('tbody');
     const draw = () => {
       body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
@@ -422,16 +422,16 @@
     };
     const pick = (i) => { const r = list[i]; if (!r) return; close(p); code(String(r.id)); };
     const run = () => {
-      const t = ascii(input.value).trim(), my = ++seq;
-      if (!t) { list = []; draw(); return; }
-      findItems(t).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; draw(); } })
+      const t = ascii(input.value).trim(), my = ++seq; fresh = false;
+      if (!t) { list = []; fresh = true; want = false; draw(); return; }
+      findItems(t).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) pick(0); } } })
         .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
     };
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 200); });
+    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { pick(at); return true; }
+      if (e.key === 'Enter') { if (fresh) pick(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     p.run = (t) => { input.value = t || ''; run(); };
@@ -469,7 +469,7 @@
     let m = /^(\d{1,2})\/(\d{2}|\d{4})$/.exec(t), mm, yy;
     if (m) { mm = Number(m[1]); yy = Number(m[2]); }
     else if ((m = /^(\d{4})\/(\d{1,2})$/.exec(t))) { yy = Number(m[1]); mm = Number(m[2]); }
-    else if ((m = /^(\d{2})(\d{2})$/.exec(t))) { mm = Number(m[1]); yy = Number(m[2]); }
+    else if ((m = /^(\d{2})(\d{2}|\d{4})$/.exec(t) || /^(\d)(\d{2})$/.exec(t))) { mm = Number(m[1]); yy = Number(m[2]); }   // 052028 و0528 و528 زي المشتريات
     else return null;
     if (yy < 100) yy += 2000;
     if (mm < 1 || mm > 12 || yy < 2000 || yy > 2099) return null;
@@ -548,6 +548,8 @@
     keep();
     reset('');
   }
+  // سطر لسه بيتكتب (الكمية أو الصلاحية): الحفظ كان بيعدّي من غيره ومحدش ياخد باله
+  const half = () => { if (!st.cur || !st.cur.step) return false; say('كمّل السطر اللي بتكتبه (Enter)، أو امسحه بـEsc', 'ag-err'); home(); return true; };
   function saveDoc() {
     if (st.busy) return;
     const d = st.doc;
@@ -567,7 +569,7 @@
   }
   // «انهاء» زي فارما فلاي: «حفظ العملية؟» الأول («نعم» عليها المؤشر)
   function finishDoc() {
-    if (st.busy || !st.doc) return;
+    if (st.busy || !st.doc || half()) return;
     if (!st.doc.lines.length) { say('مفيش أصناف', 'ag-err'); home(); return; }
     ask('حفظ العملية؟', saveDoc, null, true);
   }
@@ -575,6 +577,7 @@
   function back() {
     const d = st.doc;
     if (d && d.lines.length) {
+      if (half()) return;
       ask('حفظ ' + (d.dir === 'out' ? 'صرف البضائع' : 'استلام البضائع') + ' ده؟', saveDoc, () => ask('الغاء المدخلات وعدم حفظها؟', () => { st.doc = null; keep(); showList(d.xid); }), true);
       return;
     }
@@ -615,7 +618,7 @@
       return;
     }
     if (!/^(owner|manager)$/.test(role())) {
-      u.openWindow('عمليات تبادل البضائع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', 'exchange-denied');
+      u.openWindow('عمليات تبادل البضائع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', 'exchange-denied');
       return;
     }
     let saved = null;

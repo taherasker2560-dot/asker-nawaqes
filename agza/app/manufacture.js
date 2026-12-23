@@ -335,7 +335,7 @@
     const p = popup('find', 'بحث عن أمر تشغيل', '<div class="mf-ff"><label class="sa-f"><span>رقم أو ملاحظة أو صنف</span><input id="mfFq" dir="auto" autocomplete="off"></label>' +
       '<label class="sa-f"><span>من</span><input id="mfFfrom" type="date" dir="ltr"></label><label class="sa-f"><span>إلى</span><input id="mfFto" type="date" dir="ltr"></label></div>' +
       '<div class="sa-list aj-pick mf-flist"><table><thead><tr><th>الرقم</th><th>التاريخ</th><th>الأصناف</th><th>التكلفة</th><th>الملاحظات</th></tr></thead><tbody></tbody></table></div>', true);
-    let rows = [], at = 0, seq = 0, timer = 0;
+    let rows = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;
     const body = p.q('tbody');
     const draw = () => {
       body.innerHTML = rows.map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.no) + (r.edited ? ' <small>اتعدّل</small>' : '') + (r.source === 'pharmafly' ? ' <small>فارما فلاي</small>' : '') +
@@ -345,19 +345,20 @@
       if (on) on.scrollIntoView({ block: 'nearest' });
     };
     const run = () => {
-      const my = ++seq;
+      const my = ++seq; fresh = false;
       rpc('manufacture_list', { p: { q: p.q('#mfFq').value, from: p.q('#mfFfrom').value, to: p.q('#mfFto').value } }).then((r) => {
         if (my !== seq || st.pops.indexOf(p) < 0) return;
-        rows = r.rows || []; at = 0; draw();
+        rows = r.rows || []; at = 0; fresh = true; draw();
+        if (want) { want = false; if (rows.length === 1) pick(0); }
       }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
     };
     const pick = (i) => { const r = rows[i]; if (!r) return; close(p); openOrder(r.id); };
-    p.shade.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 220); });
+    p.shade.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 220); });
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); draw(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
     p.key = (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { pick(at); return true; }
+      if (e.key === 'Enter') { if (fresh) pick(at); else { want = true; clearTimeout(timer); run(); } return true; }
       return false;
     };
     draw(); run();
@@ -418,7 +419,7 @@
     const role = (u.session && u.session.role) || '';
     if (!/^(owner|manager)$/.test(role)) {
       st = null;
-      u.openWindow('تنفيذ أمر تصنيـــــع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role) + ') مايفتحهاش.</p></div>', 'manufacture-denied');
+      u.openWindow('تنفيذ أمر تصنيـــــع', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role)) + ') مايفتحهاش.</p></div>', 'manufacture-denied');
       return;
     }
     st = { mode: 'new', id: null, source: 'ph', info: null, lines: [], dsel: -1, cur: null, need: null, pops: [], busy: false, dirty: false, uuid: uuid(), today: '', seq: 0, timer: 0 };

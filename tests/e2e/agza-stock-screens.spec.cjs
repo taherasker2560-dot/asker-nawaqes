@@ -160,11 +160,14 @@ function fakeBooks(){
     await page.fill('.aj-in','209');await page.keyboard.press('Enter');await msg('#trMsg',/مفيش رصيد في المخزن الرئيسي/);
     assert.deepEqual(db.calls.find(c=>c[0]==='item'),['item',{q:'999',p_from:1}]);
     await page.keyboard.press('Escape');await step('code');
+    // رقم وهو شباك الصلاحية مفتوح مابينزلش في الخانة اللي وراه (2026-12-23)
 
     // صلاحيتين: الاختيار ← عبوة ← وحدة، وأكتر من الموجود بيترفض
     await page.fill('.aj-in','201');await page.keyboard.press('Enter');await pop('expiry');
     assert.deepEqual(await popRows(),[['10/2026','1','1'],['05/2027','5','1']],'المنتهي كمان بيبان');
     await shot('agza-transfer-expiry-1366');
+    await page.waitForFunction(()=>!!document.activeElement.closest('.sa-pop[data-name="expiry"]'));await page.keyboard.type('7');
+    assert.equal(await page.$$eval('.aj-in',b=>b.map(x=>x.value).join()),'201','رقم والشباك مفتوح مانزلش وراه');
     await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     await type('qty','6');await type('parts','0');await msg('#trMsg',/الكمية المدخلة اكبر من الكمية الموجودة/);
     await type('qty','5');await type('parts','1');

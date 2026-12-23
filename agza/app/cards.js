@@ -43,6 +43,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const rpc = (name, body) => ui.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const say = (t, bad) => { const m = $q('#cdMsg'); if (m) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); } };
   const fail = (e) => { if (e && e.message !== '401') say((e && e.message) || String(e), true); };
+  // «من» و«إلى» ورا بعض: الرد القديم لو وصل بعد الجديد مابيغطيش عليه (التاريخ يقول نوفمبر والجدول ديسمبر)
+  const latest = () => { let n = 0; return (job, done) => { const my = ++n; return job.then((x) => { if (my === n) done(x); }).catch((e) => { if (my === n) fail(e); }); }; };
   // عنوان عميل التوصيل في سطر: «12 ش النصر · الدور 3 · شقة 5 · المعادي»
   const hdAddress = (c) => [[c.building, c.street].filter(Boolean).join(' '), c.floor ? 'الدور ' + c.floor : '', c.flat ? 'شقة ' + c.flat : '', c.area].filter(Boolean).join(' · ');
   // سطر عميل المستشفى: «أستاذ · السن 41 · الجنسية · المدينة»
@@ -62,7 +64,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       '<div class="cd-main">' +
         '<div class="cd-gridwrap"><table class="cd-grid' + (sup ? ' sup' : '') + '"><thead><tr>' +
           (sup ? '<th class="cd-short">Short</th><th>اسم المورد</th>' : '<th>اسم العميل</th>') + '<th class="cd-id">ID</th></tr></thead><tbody id="cdRows"></tbody></table></div>' +
-        '<div class="cd-side">' + b('new', 'اضافة') + b('edit', 'تعديل') + b('del', 'حذف') +
+        '<div class="cd-side">' + b('new', 'اضافة <kbd>[Ins]</kbd>') + b('edit', 'تعديل') + b('del', 'حذف') +
           (sup ? b('options', 'بيانات المورد<br>المديونية والخيارات <kbd dir="ltr">Enter</kbd>') : st.k === 'creditcards' ? b('debt', 'المديونية') + b('stprint', 'طباعة كشف حساب') + b('claim', 'مطالبة العميل') + b('copts', 'خيارات العميل <kbd dir="ltr">Enter</kbd>') + b('debtors', 'تقرير كل المدينين') + b('instdue', 'الاقساط المستحقة على كل العملاء') + b('csubs', 'عملاء تابعون')
             : st.k === 'cashcards' ? b('cprint', 'طباعة كارت للعميل') + b('cprintall', 'طباعة كروت كل العملاء') + b('creport', 'تقرير العملاء النقدي') + b('csales', 'متابعة المبيعات')
             : st.k === 'patientcards' ? b('cprint', 'طباعة كارت للعميل') + b('csales', 'متابعة المبيعات')
@@ -131,7 +133,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function askList(text, yes) {
     const box = $q('#cdAsk');
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
-    box.querySelector('[data-ask="yes"]').addEventListener('click', () => { box.innerHTML = ''; yes(); });
+    box.querySelector('[data-ask="yes"]').addEventListener('click', () => { box.innerHTML = ''; $q('#cdQ').focus(); yes(); });   // المؤشر يرجع للبحث بعد «نعم» كمان (كان بيضيع بعد «حذف»)
     box.querySelector('[data-ask="no"]').addEventListener('click', () => { box.innerHTML = ''; $q('#cdQ').focus(); });
     box.querySelector('[data-ask="no"]').focus();
   }
@@ -335,10 +337,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const box = L.q('.cd-cardask');
       box.innerHTML = '<div class="it-ask"><span>تقفل من غير ما تحفظ اللي غيّرته؟</span><button type="button" class="it-btn" data-yes>نعم</button><button type="button" class="it-btn it-soft" data-no>لا</button></div>';
       box.querySelector('[data-yes]').onclick = () => close(L);
-      box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; };
+      const back = document.activeElement;
+      box.querySelector('[data-no]').onclick = () => { box.innerHTML = ''; if (back && back.focus && L.el.contains(back)) back.focus(); else L.q('[data-f="name"]').focus(); };
       box.querySelector('[data-no]').focus();
     };
-    let saving = false, hdOk = false;
+    let saving = false, hdOk = false, dupOk = false;
     // كارت التوصيل ناقص عنوانه: سؤال قبل الحفظ (فارما فلاي «لم تدخل اسم الشارع»…)
     const askCard = (text, yes) => {
       let box = L.q('.cd-cask');
@@ -358,7 +361,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         // زي فارما فلاي: الاسم أو الرمز متسجل لمورد تاني = «تمت اضافة اسم او اختصار هذا المورد من قبل»
         const low = (s) => String(s || '').trim().toLowerCase();
         const twin = (st.rows || []).find((r) => r.id !== id && ((f.short && low(r.short) === low(f.short)) || low(r.name) === low(f.name)));
-        if (twin) { tell('تمت اضافة اسم او اختصار هذا المورد من قبل («' + twin.name + '»' + (twin.short ? ' ' + twin.short : '') + ')', true); return; }
+        if (twin) { tell('تمت اضافة اسم او اختصار هذا المورد من قبل («' + twin.name + '»' + (twin.short ? ' ' + twin.short : '') + ')', true); L.q('[data-f="name"]').focus(); return; }
         p = { id, name: f.name, short: f.short, phones: f.phones, building: f.building, street: f.street, district: f.district, flat: f.flat, check_name: f.check_name };
       } else if (cash) {
         const disc = numOf(f.discount_pct);
@@ -408,6 +411,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         if (!(lim >= 0) || !(max >= 0)) { tell('الحدود أرقام بس', true); return; }
         if (!(disc >= 0)) { tell('نسبة الخصم أرقام بس', true); return; }
         if (disc > 100) { tell('لا يمكن ادخال نسبة خصم اكبر من 100%', true); return; }
+        // عميل آجل تاني بنفس الاسم: بيتسأل (باقي الكروت بترفض)، عشان الحساب مايتقسمش على كارتين من غير ما ياخد باله
+        const same = (s) => plain(String(s || '').trim()), dup = !dupOk && (st.rows || []).find((r) => r.id !== id && same(r.name) === same(f.name));
+        if (dup) { askCard('فيه عميل بنفس الاسم: «' + dup.name + '» كود ' + (dup.code || dup.id) + (dup.active === false ? ' (محذوف)' : '') + '. تحفظ ده كمان؟', () => { dupOk = true; save(); }); return; }
         p = { id, name: f.name, phones: f.phones, area: f.area, address: f.address, terms: f.terms, credit_limit: lim, max_ticket: max, subs: !!f.has_subs };
         if (manager()) {
           // نسبة التحمل والدمغة: أرقام في حدودها، وللمالك والمدير بس (غير كده الدفتر بيسيبهم زي ما هما)
@@ -833,7 +839,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const L = report({ name: 'repdebt', title: 'مديونيات عملاء المندوب', file: 'مديونيات المندوبين', rows: all || [], cols,
         top: '<div class="cd-st"><label>المندوب <select class="cd-rep"><option value="">كل المندوبين</option>' +
           reps.map((e) => '<option value="' + e.id + '">' + esc(e.name) + '</option>').join('') + '</select></label></div>' });
-      L.q('.cd-rep').addEventListener('change', (e) => rpc('rep_debts', e.target.value ? { p_rep: Number(e.target.value) } : {}).then((x) => L.set(x || [])).catch(fail));
+      const last = latest();
+      L.q('.cd-rep').addEventListener('change', (e) => last(rpc('rep_debts', e.target.value ? { p_rep: Number(e.target.value) } : {}), (x) => L.set(x || [])));
       L.q('.cd-rq').focus();
     }).catch(fail);
   }
@@ -868,8 +875,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const L = report({ name: 'statement', title: 'المديونية: ' + r.name, file: 'كشف حساب ' + r.code, rows: rows(s), cols,
         top: '<div class="cd-st"><span>المديونية دلوقتي</span><b dir="ltr">' + money(s.balance) + '</b>' +
           '<div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(s.from) + '"></label><label>إلى<input type="date" class="cd-to" value="' + esc(s.to) + '"></label></div></div>' });
-      const again = () => rpc('customer_statement', { p_id: r.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null })
-        .then((x) => L.set(rows(x))).catch(fail);
+      const last = latest(), again = () => last(rpc('customer_statement', { p_id: r.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null }), (x) => L.set(rows(x)));
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
@@ -953,8 +959,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         cols: [{ h: 'التاريخ', v: (x) => x.day, ltr: true }, { h: 'الرقم', v: (x) => x.no, ltr: true }, { h: 'البيان', v: (x) => x.label },
           { h: 'القيمة', v: (x) => x.amount, money: true }, { h: 'الرصيد بعدها', v: (x) => x.after, money: true, noTotal: true }],
         top: '<div class="cd-st"><div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(s.from) + '"></label><label>إلى<input type="date" class="cd-to" value="' + esc(s.to) + '"></label></div></div>' });
-      const again = () => rpc('customer_statement', { p_id: c.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null })
-        .then((x) => L.set(rows(x))).catch(fail);
+      const last = latest(), again = () => last(rpc('customer_statement', { p_id: c.id, p_from: L.q('.cd-from').value || null, p_to: L.q('.cd-to').value || null }), (x) => L.set(rows(x)));
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
@@ -1004,11 +1009,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (!mine()) return;
       const L = report({ name: 'cprofit', title: 'تقرير الارباح للمبيعات: ' + c.name, file: 'ارباح ' + c.code, rows: res.rows || [],
         cols: [{ h: 'كود البيع', v: (x) => x.no, ltr: true }, { h: 'مبيعات/مرتجعات', v: (x) => x.kind }, { h: 'التاريخ', v: (x) => day(x.day), ltr: true },
-          { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols, [{ h: 'قيمة البيع', v: (x) => x.total, money: true },
+          { h: 'اسم الصنف', v: (x) => x.name }].concat(qtyCols, [{ h: 'قيمة البيع', v: (x) => x.total, money: true }, { h: 'خصم الفاتورة', v: (x) => x.discount || 0, money: true },
           { h: 'التكلفة', v: (x) => x.cost, money: true }, { h: 'الربح', v: (x) => x.profit, money: true }]),
         top: '<div class="cd-st"><span>التكلفة: آخر فاتورة شرا قبل البيع</span><div class="cd-dates"><label>من<input type="date" class="cd-from" value="' + esc(res.from) + '"></label>' +
           '<label>إلى<input type="date" class="cd-to" value="' + esc(res.to) + '"></label></div></div>' });
-      const again = () => load(L.q('.cd-from').value || null, L.q('.cd-to').value || null).then((x) => L.set(x.rows || [], x.n)).catch(fail);
+      const last = latest(), again = () => last(load(L.q('.cd-from').value || null, L.q('.cd-to').value || null), (x) => L.set(x.rows || [], x.n));
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
@@ -1020,7 +1025,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (!mine() || st.layers.length) return;
       say('');
       report({ name: 'debtors', title: 'تقرير كل المدينين حتى يوم ' + today(), file: 'المدينين ' + today().split('/').reverse().join('-'), rows: r.rows, cols: [
-        { h: 'كود العميل', v: (x) => x.code, ltr: true }, { h: 'اسم العميل', v: (x) => x.name + (x.phone ? ' ' + x.phone : '') }, { h: 'قيمة الدين', v: (x) => x.balance, money: true }] });
+        { h: 'كود العميل', v: (x) => x.code, ltr: true }, { h: 'اسم العميل', v: (x) => x.name + (x.phone ? ' ' + x.phone : '') + (x.off ? ' (محذوف)' : '') }, { h: 'قيمة الدين', v: (x) => x.balance, money: true }] });
     }).catch(fail);
   }
 
@@ -1067,8 +1072,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
           { h: 'آخر شرا', v: (x) => x.last, ltr: true }],
         top: '<div class="cd-st"><span>المبيعات = الفواتير بعد الخصم ناقص المرتجع</span><div class="cd-dates"><label>من<input type="date" class="cd-from"></label>' +
           '<label>إلى<input type="date" class="cd-to"></label></div></div>' });
-      const again = () => rpc('cash_customers_report', { p: { from: L.q('.cd-from').value || null, to: L.q('.cd-to').value || null } })
-        .then((x) => L.set(rows(x))).catch(fail);
+      const last = latest(), again = () => last(rpc('cash_customers_report', { p: { from: L.q('.cd-from').value || null, to: L.q('.cd-to').value || null } }), (x) => L.set(rows(x)));
       L.q('.cd-from').addEventListener('change', again);
       L.q('.cd-to').addEventListener('change', again);
       L.q('.cd-rq').focus();
@@ -1124,7 +1128,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     st = { k, rows: [], view: [], sel: -1, tab: 'on', layers: [], seq: 0 };
     const title = SCREENS[k].title;
     if (!/^(owner|manager|pharmacist)$/.test(role())) {
-      u.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش.</p></div>', k + '-denied');
+      u.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير والصيدلي</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش.</p></div>', k + '-denied');
       return;
     }
     u.openWindow(title, html(), k);
@@ -1155,6 +1159,14 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!ui || !ui.on() || !mine() || e.ctrlKey || e.altKey || e.metaKey) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.layers[st.layers.length - 1];
+    // سؤال جوه الكارت أو القايمة: Y / N وEsc («لا») والأسهم زي كل أسئلة البرنامج
+    const q = (top ? top.el : $q('#cdAsk')).querySelector('.it-ask'), typing = e.target && e.target.matches && e.target.matches('input, textarea, select');
+    if (q) {
+      const y = q.querySelector('[data-yes], [data-ask="yes"]'), n = q.querySelector('[data-no], [data-ask="no"]');
+      if (e.key === 'Escape' || (!typing && e.code === 'KeyN')) { n.click(); stop(); return; }
+      if (!typing && e.code === 'KeyY') { y.click(); stop(); return; }
+      if (!typing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { (document.activeElement === y ? n : y).focus(); stop(); return; }
+    }
     if (top) {
       if (e.key === 'Escape') { top.esc(); stop(); } else if (top.key && top.key(e)) stop();
       return;

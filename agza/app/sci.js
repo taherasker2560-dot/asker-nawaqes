@@ -27,7 +27,7 @@
   function html() {
     const b = (act, label, key, edit) => '<button type="button" class="it-btn" data-act="' + act + '"' + (edit && !canEdit() ? ' disabled' : '') + '>' + label + (key ? ' <kbd>[' + key + ']</kbd>' : '') + '</button>';
     return '<div class="sa sc">' +
-      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة', '', true) + b('edit', 'تعديل', '', true) + b('del', 'حذف', '', true) +
+      '<div class="sc-body"><div class="sc-side">' + b('add', 'اضافة', 'Ins', true) + b('edit', 'تعديل', '', true) + b('del', 'حذف', '', true) +
         b('items', 'الاصناف المسجلة', 'Enter') + b('exit', 'خروج', 'Esc') + '</div>' +
         '<div class="sc-main"><div class="mic-row"><label class="sa-f"><span>اكتب جزء من الاسم المراد البحث عنه</span><input id="scQ" type="text" dir="auto" autocomplete="off" spellcheck="false"></label>' + window.AgzaMedia.mic('#scQ', 'قول الاسم العلمى') + '</div>' +
           '<div class="sa-list sc-list"><table><thead><tr><th>الاسم العلمى</th><th class="sc-n">الأصناف</th><th class="sc-id">ID</th></tr></thead><tbody></tbody></table></div></div></div>' +

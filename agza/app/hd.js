@@ -113,9 +113,9 @@
   }
   const home = () => { if (mine() && !st.pops.length) { const x = $q('.hdp-list'); if (x) x.focus({ preventScroll: true }); } };
   function load(keepId) {
-    const me = st;
+    const me = st, my = st.nth = (st.nth || 0) + 1;
     return rpc('delivery_list', { p: { all: st.all } })
-      .then((list) => { if (st !== me || !mine()) return; st.list = list || []; if (st.lines && !st.list.some((r) => r.id === st.linesFor)) st.lines = null; render(keepId); })
+      .then((list) => { if (st !== me || me.nth !== my || !mine()) return; st.list = list || []; if (st.lines && !st.list.some((r) => r.id === st.linesFor)) st.lines = null; render(keepId); })
       .catch(fail);
   }
   function loadBoys() {
@@ -280,7 +280,7 @@
     if (!/^[A-Z]+-\d{4}-\d+$/.test(q)) return false;
     const hit = (st.list || []).filter((r) => String(r.no || '').toUpperCase() === q);
     if (hit.length === 1) { st.sel = rows().indexOf(hit[0]); render(); if (open1(hit[0])) done(hit[0]); else say('الطلب ده اتسلم قبل كده', 'ag-err'); }
-    else say('مفيش طلب توصيل لسه برّه بالرقم ده', 'ag-err');
+    else { say('مفيش طلب توصيل لسه برّه بالرقم ده', 'ag-err'); $q('#hdFind').select(); }
     return true;
   }
 

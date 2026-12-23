@@ -167,8 +167,8 @@
   function askList(text, yes) {
     var box = $q('itAsk');
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
-    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); });
-    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
+    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; var q = $q('itQ'); if (q) q.focus(); yes(); });
+    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; var q = $q('itQ'); if (q) q.focus(); });
     box.querySelector('[data-ask="no"]').focus();
   }
   // زي فارما فلاي: الصنف اللي اتباع أو اتشرى أو ليه أي حركة مابيتلغيش من «حذف»
@@ -602,17 +602,19 @@
     var edit = canEdit();
     var head = '<div class="it-row it-snadd"><label class="it-f">الرقم المتسلسل الجديد<input data-sn-new maxlength="25" dir="ltr" autocomplete="off"' + (edit ? '' : ' disabled') + '></label>' +
       '<button type="button" class="it-btn it-soft" data-c="snadd"' + (edit ? '' : ' disabled') + '>إضافة رقم</button></div>';
-    if (!box.querySelector('table')) box.innerHTML = head + '<p class="ag-muted">بيحمّل…</p>';
+    // الخانة بتترسم مرة واحدة والقايمة لوحدها: كانت بتترسم من جديد بعد كل رقم والمؤشر (واللي اتكتب) بيضيع، وقراية كذا علبة ورا بعض ماكانتش بتنفع
+    if (!box.querySelector('[data-sn-list]')) box.innerHTML = head + '<div data-sn-list><p class="ag-muted">بيحمّل…</p></div>';
+    var list = box.querySelector('[data-sn-list]');
     ui.call('/item_serials?item_id=eq.' + Number(c.id) + '&select=id,serial,sold,customers(name)&order=sold.asc,id.asc&limit=1000').then(function (rows) {
       if (st.card !== c) return;
       c.serials = rows || [];
       var sold = c.serials.filter(function (x) { return x.sold; }).length;
-      box.innerHTML = head + (c.serials.length ? '<p class="ag-muted it-sncount">' + c.serials.length + ' رقم · ' + sold + ' مباع</p><div class="it-ofgrid"><table class="ag-table"><thead><tr><th>الرقم المتسلسل</th><th>الحالة</th><th>العميل</th><th></th></tr></thead><tbody>' +
+      list.innerHTML = (c.serials.length ? '<p class="ag-muted it-sncount">' + c.serials.length + ' رقم · ' + sold + ' مباع</p><div class="it-ofgrid"><table class="ag-table"><thead><tr><th>الرقم المتسلسل</th><th>الحالة</th><th>العميل</th><th></th></tr></thead><tbody>' +
         c.serials.map(function (x, i) {
           return '<tr><td dir="ltr">' + esc(x.serial) + '</td><td>' + (x.sold ? 'مباع' : 'موجود') + '</td><td dir="auto">' + esc((x.customers && x.customers.name) || '') + '</td>' +
             '<td>' + (!x.sold && edit ? '<button type="button" class="ag-close" data-sn-del="' + i + '" aria-label="حذف الرقم">×</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="ag-muted">مفيش أرقام للصنف ده. الرقم اللي يتكتب في البيع بيتسجل هنا لوحده.</p>');
-    }).catch(function (e) { if (st.card === c) box.innerHTML = head + '<p class="ag-err">' + esc(err(e)) + '</p>'; });
+    }).catch(function (e) { if (st.card === c) list.innerHTML = '<p class="ag-err">' + esc(err(e)) + '</p>'; });
   }
   // «ادخل الرقم المتسلسل الجديد»
   function snAdd() {
@@ -620,11 +622,11 @@
     if (!inp || !c.id) return;
     var v = inp.value.trim();
     if (!v) { cmsg('اكتب الرقم المتسلسل', true); inp.focus(); return; }
+    inp.value = ''; inp.focus();   // الخانة فاضية للعلبة اللي بعدها على طول
     ui.call('/rpc/item_serial_add', { method: 'POST', body: { p_item: Number(c.id), p_serial: v } }).then(function () {
       if (st.card !== c) return;
       cmsg('الرقم ' + v + ' اتضاف'); loadSerials();
-      setTimeout(function () { var x = c.wrap.querySelector('[data-sn-new]'); if (x) x.focus(); }, 0);
-    }).catch(function (e) { if (st.card === c) { cmsg(err(e), true); inp.focus(); inp.select(); } });
+    }).catch(function (e) { if (st.card === c) { cmsg(v + ': ' + err(e), true); if (!inp.value) { inp.value = v; inp.focus(); inp.select(); } } });
   }
   function snDel(i) {
     var c = st.card, x = c && (c.serials || [])[i];
@@ -649,6 +651,7 @@
     if (pp == null || !isFinite(pp) || pp < 1 || pp > 10000 || pp !== Math.floor(pp)) return 'الوحدات بالعبوة رقم صحيح من 1 لـ 10000';
     var pr = parseNum(f.public_price);
     if (pr != null && (!isFinite(pr) || pr <= 0)) return 'سعر البيع لازم يكون أكبر من صفر (أو سيبه فاضي)';
+    if (pr != null && pr > 1000000) return 'سعر البيع أكبر من مليون: راجعه (يمكن باركود اتقرا في خانة السعر)';
     // رسايل فارما فلاي: النوعية والفئة والمورد لازمين
     if (!f.main_category_id) { showTab(0); return 'يجب اختيار نوعية لهذا الصنف'; }
     if (!f.category_id) { showTab(0); return 'يجب اختيار فئة لهذا الصنف'; }
@@ -664,6 +667,7 @@
     if ([f.daily_quota, f.monthly_quota, f.min_sale].some(function (v) { var n = parseNum(v); return n != null && (!isFinite(n) || n < 0 || n > 100000); })) { showTab(2); return 'كوتة المبيعات وأقل مبيعات أرقام من صفر وطالع (بالعلب)'; }
     var mx = parseNum(f.max_stock), os = parseNum(f.order_size);
     if ((mx != null && (!isFinite(mx) || mx < 0 || mx > 100000)) || (os != null && (!isFinite(os) || os < 0 || os > 100000))) { showTab(1); return 'اقصى حد للمخزون وحجم كل طلب أرقام من صفر وطالع (بالعلب)'; }
+    if (mx != null && mx > 0 && ms != null && ms > mx && (f.min_stock !== st.card.orig.min_stock || f.max_stock !== st.card.orig.max_stock)) { showTab(1); return 'اقصى حد للمخزون (الأقصى ' + mx + ') أقل من حد الطلب (' + ms + ')'; }
     if (!whole('expiry_alert_months', 1, 60)) { showTab(1); return 'التنبيه قبل انتهاء الصلاحية: عدد شهور من 1 لـ 60 (أو سيبه فاضي)'; }
     // «خصم بالقيمة» ممكن يطلّع نسبة بالسالب (التكلفة أعلى من السعر)، والإضافى من صفر
     var bd = parseNum(f.buy_discount), be = parseNum(f.buy_extra_discount), bt = parseNum(f.buy_tax);
@@ -742,10 +746,22 @@
   function cmsg(t, bad, c0) { var cc = c0 || st && st.card, m = cc && cc.wrap && cc.wrap.querySelector('#itCardMsg'); if (!m) return; m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); }
   function askCard(text, yes, more) { askIn(st.card.wrap.querySelector('#itCardAsk'), text, yes, more); }
   // more = html جاهز تحت السؤال (زي الكمية في كل مخزن قبل «تصفير الكميات»)
+  // المؤشر يرجع للخانة اللي كان عليها بعد السؤال أو الشباك الفرعي (كان بيضيع برة الكارت، والكتابة بعدها ماتوصلش، 2026-12-23)
+  function refocus(el, c) {
+    if (!st || st.card !== c || !c.wrap.isConnected) return;
+    var a = document.activeElement;
+    if (a && a !== document.body && a.isConnected && !a.closest('[hidden]')) return;   // المؤشر على حاجة شغالة خلاص
+    if (!el || !el.isConnected || !c.wrap.contains(el) || el.disabled || el.closest('[hidden]')) el = c.wrap.querySelector('.it-pane:not([hidden]) input:not([type="checkbox"]):not([disabled]):not([readonly])') || c.wrap.querySelector('[data-f="name_en"]');
+    if (el) el.focus();
+  }
   function askIn(box, text, yes, more) {
+    var c = st.card, was = document.activeElement;
+    if (box.contains(was)) was = box.askFrom || null;
+    box.askFrom = was;
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span>' + (more || '') + '<button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
-    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { box.innerHTML = ''; yes(); });
-    box.querySelector('[data-ask="no"]').addEventListener('click', function () { box.innerHTML = ''; });
+    var shut = function () { var m = c && c.wrap.querySelector('#itCardMsg'); box.innerHTML = ''; if (m && m.textContent === 'جاوب على السؤال الأول') cmsg('', false, c); };
+    box.querySelector('[data-ask="yes"]').addEventListener('click', function () { shut(); yes(); if (c) refocus(was, c); });
+    box.querySelector('[data-ask="no"]').addEventListener('click', function () { shut(); if (c) refocus(was, c); });
     box.querySelector('[data-ask="no"]').focus();
   }
   function renderBars() {
@@ -875,7 +891,7 @@
   }
   // البحث عن صنف جوه الشباك: الاسم أو الكود أو الباركود (نفس بحث القايمة)، الأسهم تختار وEnter أو الضغطة تاخده
   function itemPicker(sub, onPick) {
-    var q = function (x) { return sub.querySelector(x); }, rows = [], sel = 0, seq = 0, timer = 0;
+    var q = function (x) { return sub.querySelector(x); }, rows = [], sel = 0, seq = 0, timer = 0, fresh = true, want = false;
     var input = q('#ipName'), body = q('.it-ipres tbody');
     var draw = function () {
       body.innerHTML = rows.length ? rows.slice(0, 40).map(function (r, i) {
@@ -884,15 +900,15 @@
       var on = body.querySelector('tr.sel'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
     };
     var find = function () {
-      var t = input.value.trim(), my = ++seq;
-      if (!t) { rows = []; draw(); return; }
-      fetchRows(t).then(function (r) { if (my !== seq || !sub.parentNode) return; rows = r || []; sel = 0; draw(); }).catch(function () { /* البحث الجاي */ });
+      var t = input.value.trim(), my = ++seq; fresh = false;
+      if (!t) { rows = []; fresh = true; want = false; draw(); return; }
+      fetchRows(t).then(function (r) { if (my !== seq || !sub.parentNode) return; rows = r || []; sel = 0; fresh = true; draw(); if (want) { want = false; if (rows.length === 1 && !rows.bySound) take(0); } }).catch(function () { /* البحث الجاي */ });
     };
     var take = function (i) { var r = rows[i]; if (r) onPick(r); };
-    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(find, 220); });
+    input.addEventListener('input', function () { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(find, 220); });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) { sel = Math.min(Math.max(0, sel + (e.key === 'ArrowDown' ? 1 : -1)), Math.min(rows.length, 40) - 1); draw(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (rows.length && input.value.trim()) take(sel); else find(); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (fresh && rows.length && input.value.trim()) take(sel); else { want = true; clearTimeout(timer); find(); } }
     });
     body.addEventListener('click', function (e) { var tr = e.target.closest('tr[data-ri]'); if (tr) take(Number(tr.getAttribute('data-ri'))); });
     q('[data-ip="find"]').addEventListener('click', function () { find(); input.focus(); });
@@ -1255,14 +1271,27 @@
     if (!/^\d{1,9}$/.test(v) || Number(v) < 1) return false;
     return Number(v);
   }
+  // حفظ وفيه خانة غلط: المؤشر يروح للخانة نفسها بعد ما تابها يتفتح
+  function badBox(c, t) {
+    var k = [['الأقصى', 'max_stock'], ['اقصى حد', 'max_stock'], ['اسم الصنف', 'name_en'], ['الوحدات بالعبوة', 'pack_parts'], ['سعر البيع', 'public_price'], ['نوعية', 'pick-main'], ['فئة', 'pick-cat'], ['يجب اختيار مورد', 'pick-sup'],
+      ['حد الطلب', 'min_stock'], ['الرف', 'rack'], ['الوزن', 'weight'], ['كوتة', 'daily_quota'], ['التنبيه قبل', 'expiry_alert_months'], ['نسبة الخصم', 'buy_discount'], ['الضريبة قيمة', 'buy_tax'],
+      ['الربح', 'profit_value'], ['لا يمكن ادخال', 'wholesale_disc']].filter(function (x) { return t.indexOf(x[0]) >= 0; })[0];
+    var el = k && c.wrap.querySelector(/^pick/.test(k[1]) ? 'button[data-c="' + k[1] + '"]' : '[data-f="' + k[1] + '"]');
+    if (!el || el.disabled) return;
+    var pane = el.closest('.it-pane');
+    if (pane && pane.hidden) showTab(Array.prototype.indexOf.call(c.wrap.querySelectorAll('.it-pane'), pane));
+    el.focus(); if (el.select) el.select();
+  }
   function save() {
-    var c = st.card;
+    var c = st.card, open = c && c.wrap.querySelector('#itCardAsk .it-ask');
+    // سؤال مفتوح (× على باركود، نسخ الصنف…): يترد عليه الأول. كان بيقول «اتحفظ ✓» والباركود لسه ما اتمسحش
+    if (open) { (open.querySelector('[data-ask="yes"], input') || open).focus(); cmsg('جاوب على السؤال الأول', true); return; }
     if (!c || !c.form || c.busy) return;
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
     var code = wantedCode(c);
     if (code === false) { var cb = c.wrap.querySelector('#itCode'); cmsg('كود الصنف المدخل غير صالح', true); cb.focus(); cb.select(); return; }
     var f = readForm(), bad = validate(f);
-    if (bad) { cmsg(bad, true); return; }
+    if (bad) { cmsg(bad, true); badBox(c, bad); return; }
     var d = c.id ? changed(f, c.orig) : body(f);
     // زي فارما فلاي: «لا يمكنك تغيير عدد الاجزاء بالعبوة بسبب وجود رصيد اجزاء للصنف» (الرصيد فيه علبة مفتوحة)
     var oldParts = Number(c.orig.pack_parts) || 1;
@@ -1536,12 +1565,14 @@
   function subWin(title, narrow, host) {
     var wrap = host || st.card.wrap, old = wrap.querySelector('.it-sub');
     if (old) old.parentNode.removeChild(old);
+    var cc = st.card && (!host || host === st.card.wrap) ? st.card : null, was = document.activeElement;
     var sub = document.createElement('div'); sub.className = 'it-cardwrap it-sub';
+    sub.shut = function () { if (sub.parentNode) sub.parentNode.removeChild(sub); if (cc) refocus(was, cc); };
     sub.innerHTML = '<div class="it-card' + (narrow ? '' : ' it-wide') + '"><div class="it-cardbar"><b>' + esc(title) + '</b><button type="button" class="ag-close" aria-label="رجوع">×</button></div><p class="ag-muted">بيحمّل…</p></div>';
     // الكارت متسحب لتحت (زرار من تاب «خيارات»): الشباك يتفتح في الجزء الظاهر، مش فوق بره الشاشة
     if (wrap.scrollTop) { sub.style.top = wrap.scrollTop + 'px'; sub.style.bottom = -wrap.scrollTop + 'px'; }
     wrap.appendChild(sub);
-    sub.querySelector('.ag-close').addEventListener('click', function () { if (sub.parentNode) sub.parentNode.removeChild(sub); });
+    sub.querySelector('.ag-close').addEventListener('click', function () { sub.shut(); });
     return sub;
   }
   // [F7] «طباعة لواصق» و«طباعة لواصق لكل كميات هذا الصنف» زي فارما فلاي (labels.js): العدد والصلاحية ← الحقيبة أو الطابعة على طول،
@@ -1825,8 +1856,8 @@
       if (ask && !e.ctrlKey && !e.altKey && (e.code === 'KeyY' || e.code === 'KeyN') && e.target && e.target.tagName === 'BUTTON' && ask.contains(e.target)) {
         var yn = ask.querySelector(e.code === 'KeyY' ? '[data-ask="yes"]' : '[data-ask="no"]'); if (yn) { yn.click(); stop(); return; }
       }
-      if (ask && k === 'Escape' && ask.classList.contains('it-recode')) { ask.querySelector('[data-rc="no"]').click(); stop(); return; }
-      if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); s.parentNode.removeChild(s); } else exitCard(); stop(); }
+      if (ask && k === 'Escape') { var nb = ask.querySelector('[data-rc="no"], [data-ask="no"]'); if (nb) { nb.click(); stop(); return; } }   // Esc على سؤال = «لا»، والكارت بيفضل مفتوح
+      if (k === 'Escape') { if (st.card.wrap.querySelector('.it-sub')) { var s = st.card.wrap.querySelector('.it-sub'); if (s.shut) s.shut(); else s.parentNode.removeChild(s); refocus(null, st.card); } else exitCard(); stop(); }
       else if (k === 'F10') { save(); stop(); }
       else if (/^F[2-6]$/.test(k) && st.card.form) { showTab(Number(k.slice(1)) - 2); stop(); }
       // زي فارما فلاي: F7 «طباعة لواصق» وF8 «حركة الصنف» وF9 «حركة المشتريات»

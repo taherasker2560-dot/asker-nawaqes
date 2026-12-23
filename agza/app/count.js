@@ -416,7 +416,7 @@
         '<div class="sa-acts"><button type="button" class="it-btn" data-ok>موافق</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
       const inp = a.q('.cn-mnew');
       const ok = () => {
-        const t = ascii(inp.value).trim().match(/^(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})$/);
+        const v = ascii(inp.value).trim(), t = v.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{2}|\d{4})$/) || v.match(/^(\d{2})(\d{2}|\d{4})$/) || v.match(/^(\d)(\d{2})$/);   // 052028 و0528 و528 زي المشتريات
         const mo = t ? Number(t[1]) : 0, yr = t ? (t[2].length === 2 ? 2000 + Number(t[2]) : Number(t[2])) : 0;
         if (!t || mo < 1 || mo > 12 || yr < 2000 || yr > 2099) { a.q('.sa-err').textContent = 'ادخل تاريخ صلاحية مناسب على هيئة 12/' + y; inp.select(); return; }
         const m = yr + '-' + String(mo).padStart(2, '0');
@@ -557,7 +557,7 @@
       one: null, range: null };
     // مسودة النسخة القديمة (الكتابة في السطر) مالهاش لازمة دلوقتي: الجرد بيتحفظ صنف صنف
     try { localStorage.removeItem('agza.count.' + ((u.session && u.session.username) || '')); } catch (e) { /* مفيش تخزين */ }
-    const denied = (on) => u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(role()) + ') مايفتحهاش' +
+    const denied = (on) => u.openWindow('جرد المخزون', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمدير</p><p>دورك (' + u.esc(u.roleName(role())) + ') مايفتحهاش' +
       (on === false ? '، إلا لو المالك فتح «جرد مؤجل» من «اعدادات فلاى ← خيارات التشغيل» (الجرد بيستنى موافقة المشرف).' : '.') + '</p></div>', 'stockcount-denied');
     if (/^(owner|manager)$/.test(role())) {
       start(u);

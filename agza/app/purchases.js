@@ -46,7 +46,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   let pops = [];
   let adding = 0, saving = false, msgT = 0, missed = '';   // missed = آخر رسالة «مفيش صنف / ملغى»
   let addWait = false;          // صنف بينزل (addCode مستني الدفتر): اللي بيتكتب في الوقت ده كمية مش كود جديد
-  let heldQty = null;           // الكمية اللي اتكتبت والصنف لسه بينزل: بتروح لسطره أول ما يتفتح
+  let heldQty = null;           // اللي اتكتب والصنف لسه بينزل (الكمية، وبعدها الخصم…): بيروح لخانات سطره بالترتيب أول ما يتفتح
   let viewBusy = false;         // «بحث» (F3) Enter مرتين: الفاتورة تتفتح مرة واحدة
 
   // ------------------------------------------------------------------ أدوات
@@ -284,6 +284,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (e.target.id === 'puOne') { draft().onePct = e.target.checked; keep(); render(); home(); }   // «1% ضريبة» (ضريبة ارباح تجارية) على الفاتورة
     });
     const d = draft();
+    if (d.edit) setTimeout(() => { if (isMine() && draft() === d && d.edit) flash('لسه بتعدّل ' + (k === 'back' ? 'الاشعار' : 'الفاتورة') + ' رقم ' + (d.edit.code || d.edit.no) + ': كمّل، أو Shift+X يلغي التعديل', true); }, 60);
     $q('#puDoc').value = d.doc;
     $q('#puDay').value = dmy(d.day);
     $q('#puSup').value = d.sup ? (d.sup.no || d.sup.id) : '';
@@ -378,9 +379,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    let num = '', numAt = 0;   // «الرقم» بيتكتب كمان: 2 ← المخزن اللي رقمه 2
     p.key = (c) => {
-      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c], dg = /^(?:Digit|Numpad)(\d)$/.exec(c);
       if (step) { at = clamp(at + step, 0, locs.length - 1); mark(); return true; }
+      if (dg) {
+        num = Date.now() - numAt < 1200 ? num + dg[1] : dg[1]; numAt = Date.now();
+        const i = locs.findIndex((x) => String(x.id) === num), j = i >= 0 ? i : locs.findIndex((x) => String(x.id).indexOf(num) === 0);
+        if (j >= 0) { at = j; mark(); }
+        return true;
+      }
       if (c === 'Enter') { take(at); return true; }
       return false;
     };
@@ -414,7 +422,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!ui || !isMine()) return;
     poMark();
     const d = draft(), ci = entry || sel < 0 ? -1 : chosen(), back = kind === 'back', ed = d.edit;   // المؤشر على السطر الفاضي: مفيش سطر متعلّم
-    $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + ed.code : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
+    $q('.sa-title').textContent = ed ? (back ? 'تعديل مرتجع مشتريات رقم ' : 'تعديل فاتورة مشتريات رقم ') + '\u2068' + ed.code + '\u2069' : back ? 'اشعار مرتجع مشتريات' : 'فاتورة مشتريات';
     $q('.sa').classList.toggle('pu-editing', !!ed);
     $q('.sa-rows').innerHTML = d.lines.map((l, i) => (entry && entry.at === i ? '' :
       '<tr data-i="' + i + '" class="' + (i === ci ? 'on' : '') + (l.back ? ' back' : '') + '">' + cols().map((c) => tdOf(c[0]) + cell(l, c[0], i) + '</td>').join('') + '</tr>')).join('');
@@ -577,7 +585,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (entry) { goStep(entry.step); return; }
     const a = document.activeElement;
     if (a && a.closest && a.closest('.pu-top')) return;
-    const c = codeBox();
+    const c = codeBox(), d = draft();
+    // فاتورة لسه فاضية (اتفتحت تاني بـ Ctrl+P): زي أول مرة، المؤشر في رقم الفاتورة. كان في الكود، والرقم بيدوّر على صنف
+    if (!d.sup && !d.doc && !d.lines.length && !d.edit && !(c && c.value) && $q('#puDoc')) { focusSel($q('#puDoc')); return; }
     if (c && a !== c) c.focus({ preventScroll: true });
   }
   const focusSel = (x) => { if (x) { x.focus(); if (x.select) x.select(); } };
@@ -703,8 +713,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       return all.length ? all : ui.call('/suppliers?select=' + SUP + '&active=eq.true').then((rows) => M.soundNames(t, rows, (x) => x.name, 12));
     }).then((r) => (r || []).map(supOf));
   }
+  function clearMissed() {
+    if (missed && $q('.sa-msg') && $q('.sa-msg').textContent === missed) flash('');
+    missed = '';
+  }
   function setSup(s) {
     const d = draft();
+    clearMissed();
     if (!d.sup || d.sup.id !== s.id) d.poOff = false;   // مورد جديد: المربع متعلّم من الأول زي فارما فلاي
     d.sup = { id: s.id, name: s.name, no: s.no };
     keep();
@@ -754,7 +769,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       try { r = await findSuppliers(t); } catch (e) { flash(e.message, true); return; }
       const hit = r.find((x) => String(x.no) === t) || r[0];
       if (hit && hit.active) { setSup(hit); return; }
-      flash(hit ? 'المورد ' + hit.name + ' موقوف' : 'مفيش مورد بالرقم ' + t, true);
+      missed = hit ? 'المورد ' + hit.name + ' موقوف' : 'مفيش مورد بالرقم ' + t;
+      flash(missed, true);
+      focusSel($q('#puSup'));   // الرقم الغلط متحدد: اللي يتكتب بعده بيحل محله
       return;
     }
     openSuppliers(t);
@@ -914,7 +931,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (v.edit_block) { p.err(v.edit_block); return; }
       p.err('');
       if (back) ask('متأكد من حذف اشعار المرتجع رقم \u2068' + v.code + '\u2069؟ أصنافه هترجع المخزون، وقيمته (' + n2(cents(v.total)) + ') هتتشال من حساب المورد', () => delReturn(v, p));
-      else ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => delInvoice(v, p));
+      else ask('متأكد من حذف فاتورة المشتريات رقم \u2068' + v.code + '\u2069؟ أصنافها هتطلع من المخزون، وإجماليها (' + n2(cents(v.total)) + ') هيطلع من حساب المورد', () => askGone(v, () => delInvoice(v, p)));
     };
     p.print = () => {
       const name = (document.getElementById('pharmacyName') || {}).textContent || '';
@@ -1181,7 +1198,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const d = draft(), k = kind, row = swap != null && swap >= 0 && d.lines[swap] ? d.lines[swap] : null;
     const at = () => (row && d.lines[swap] === row ? swap : undefined);
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
-    if (!d.sup) { flash('اختار المورد الأول', true); focusSel($q('#puSup')); return; }
+    if (!d.sup) { missed = 'اختار المورد الأول'; flash(missed, true); focusSel($q('#puSup')); return; }
     let it = null;
     addWait = true; heldQty = null;
     try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { addWait = false; heldQty = null; if (e.message !== '401') flash(e.message, true); return; }
@@ -1192,8 +1209,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!it && byName) { openSearch(code, true, at()); return; }
     if (!it) { missed = 'مفيش صنف بالكود ' + code; flash(missed, true); setTimeout(home, 0); return; }
     if (!it.active) { missed = 'الصنف ' + it.name_en + ' ملغى'; flash(missed, true); return; }
-    if (missed && $q('.sa-msg') && $q('.sa-msg').textContent === missed) flash('');   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
-    missed = '';
+    clearMissed();   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
     const l = lineOf(it);
     if (gs && gs.x && !l.free) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
     if (k === 'back' && l.free) { start(l, at(), held); return; }   // «بالقيمة»: من غير «اختيار تاريخ الصلاحية»
@@ -1228,7 +1244,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (g && entry.at < 0) g.scrollTop = g.scrollHeight;
     goStep('qty');
     // كمية اتكتبت + Enter قبل ما الصنف ينزل: بتتحط في خانة الكمية وتتأكد كأنها اتكتبت بعد نزوله
-    if (held != null && isNum(held) && num(held) > 0) { const qb = stepBox('qty'); if (qb) { qb.value = String(num(held)); l.packs = num(held); stepEnter(); } }
+    // واللي بعدها (الخصم، الصلاحية) كل واحدة في خانتها بالترتيب: كان آخر رقم بياخد مكان الكمية (2026-12-23). رقم الخانة رفضته: بيقف عليها ويبان
+    (held || []).forEach((v, i, all) => {
+      if (all.stopped || !entry || entry.l !== l) { if (!all.stopped) { all.stopped = true; flash('اتكتب «' + all.slice(i).join('، ') + '» والصنف لسه بينزل: راجع السطر واكتبهم تاني', true); } return; }
+      const s = entry.step, b = stepBox(s);
+      if (!b) { all.stopped = true; return; }
+      b.value = i === 0 && s === 'qty' && isNum(v) ? String(num(v)) : v;
+      b.dispatchEvent(new Event('input', { bubbles: true }));
+      stepEnter();
+      if (entry && entry.l === l && entry.step === s) all.stopped = true;
+    });
   }
   function editLine(i) {
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
@@ -1479,6 +1504,38 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry(); focusSel($q('#puDoc'));
     });
+  }
+
+  // تعديل اتشالت سطوره كلها: الشباك كان بيتقفل ساكت والتعديل بيفضل مفتوح، والفاتورة الجديدة اللي بعده كانت بتتحفظ مكان القديمة (2026-12-23)
+  function emptyEdit() {
+    const d = draft(), back = kind === 'back', v = { id: d.edit.id, code: d.edit.code || d.edit.no };
+    ask('مفيش أصناف في ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم \u2068' + v.code + '\u2069. ' + (back ? 'تحذف الاشعار كله' : 'تحذف الفاتورة كلها') + '؟ (' + n2(d.edit.totalC) + (back ? ' هتتشال من حساب المورد)' : ' هتطلع من حساب المورد)'),
+      () => (back ? delReturn(v, null) : askGone(v, () => delInvoice(v, null))),
+      () => { flash('لسه بتعدّل ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم ' + v.code + ': رجّع أصنافها، أو Shift+X يلغي التعديل', true); home(); });
+  }
+  // تعديل قلّل صنف عن اللي طلع منه خلاص (اتباع أو رجع): رصيد الصلاحية هيبقى بالسالب، فبيتقال قبل الحفظ (كان بيعدّي ساكت، 2026-12-23)
+  async function sureLess(d, yes) {
+    if (!d.edit || kind !== 'buy') { yes(); return; }
+    const sum = {};
+    d.lines.filter((l) => !l.free).forEach((l) => { if (!l.back) sum[l.id] = (sum[l.id] || 0) + qOf(l) + (Number(l.bonus) || 0); });
+    let g = [];
+    if (saving) return;
+    saving = true;   // Enter تاني والسؤال لسه رايح للدفتر مايفتحش «بحث عن صنف»
+    try { g = await ui.call('/rpc/purchase_gone', { method: 'POST', body: { p_id: d.edit.id } }) || []; } catch (e) { if (e.message === '401') return; g = []; } finally { saving = false; }
+    if (!isMine() || draft() !== d || pops.length) return;
+    const by = {};
+    g.forEach((x) => { const o = by[x.item_id] || (by[x.item_id] = { name: x.name, gone: 0 }); o.gone += Number(x.gone) || 0; });
+    const low = Object.keys(by).filter((k) => by[k].gone > (sum[k] || 0) + 0.005).map((k) => by[k].name + ' (طلع منه ' + Math.round(by[k].gone * 100) / 100 + ' والفاتورة بقى فيها ' + Math.round((sum[k] || 0) * 100) / 100 + ')');
+    if (!low.length) { yes(); return; }
+    ask('رصيد الصلاحية هيبقى بالسالب: ' + low.slice(0, 3).join('، ') + (low.length > 3 ? ' و' + (low.length - 3) + ' كمان' : '') + '. تكمّل الحفظ؟', yes, () => home());
+  }
+  // قبل الحذف: اللي دخل بالفاتورة وطلع خلاص (اتباع أو رجع) رصيده هيبقى بالسالب، فبيتقال بالاسم الأول
+  async function askGone(v, yes) {
+    let l = [];
+    try { l = await ui.call('/rpc/purchase_gone', { method: 'POST', body: { p_id: v.id } }) || []; } catch (e) { if (e.message === '401') return; l = []; }
+    if (!isMine()) return;
+    if (!l.length) { yes(); return; }
+    ask('طلع من أصنافها خلاص: ' + l.slice(0, 3).map((x) => x.name + ' (' + x.gone + ' من ' + x.came + ')').join('، ') + (l.length > 3 ? ' و' + (l.length - 3) + ' كمان' : '') + '. رصيدهم في الصلاحية دي هيبقى بالسالب. تكمّل الحذف؟', yes);
   }
 
   // «فواتير شراء لم يتم حفظها» زي فارما فلاي: «نعم» = «اختار فاتورة مشتريات للتحميل»، «لا» = «هل تريد حذف الفواتير الغير مكتملة؟» (الافتراضي «لا»)
@@ -1815,10 +1872,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       // «AcceptedPurchaseDifference»: فرق أكبر من المقبول على الفاتورة بيتسأل عنه قبل الحفظ
       const diff = v - s - vat + one + xd - xc, max = shop.purchase_max_diff;
       if (!back && max != null && Math.abs(diff) > cents(max) + 0.5) {
-        ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => save(v), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
+        if (!v && s > 0) flash('الإجمالي صفر والسطور بـ' + n2(s), true);
+        ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => sureLess(d, () => save(v)), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
         return;
       }
-      save(v);
+      sureLess(d, () => save(v));
     };
     p.q('[data-ok]').onclick = ok;
     p.q('[data-drop]').onclick = () => { close(p); cancel(); };
@@ -1897,6 +1955,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       $q('#puDoc').value = ''; $q('#puDay').value = dmy(today()); $q('#puSup').value = '';
       loadLocs(); render(); renderEntry();
     }
+    // الأسئلة اللي بعد الحفظ بتيجي بعد رد الدفتر: لو بدأ فاتورة تانية أو فتح «بحث»، ماتاخدش مفاتيحه (N وبعدها F3 ورقم على طول كانت بتفتح السداد، 2026-12-23)
+    const idle = () => { const n = draft(), q = $q('#puDoc'); return k === kind && isMine() && !pops.length && !!q && !q.value && !n.doc && !n.sup && !n.lines.length && !n.edit; };
     if (d.edit) {   // التعديل: مفيش سداد بعده، وفاتورة الشرا زي فارما فلاي بتسأل «ارسال الاصناف الى حقيبة اللواصق؟» (الفاتورة كلها)
       const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
       flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
@@ -1905,7 +1965,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const L = window.AgzaLabels;
       if (buy && r && !r.unchanged && !r.repeat && L) {
         const ls = d.lines.filter((l) => !l.back && !l.free).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor(qOf(l) + (Number(l.bonus) || 0)) })).filter((x) => x.packs > 0);
-        if (ls.length) L.afterSave(ui, { src: 'تعديل فاتورة مشتريات ' + code, supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) focusSel($q('#puDoc')); });
+        if (ls.length) L.afterSave(ui, { src: 'تعديل فاتورة مشتريات ' + code, supplier_id: d.sup.id, lines: ls }, () => { if (idle()) focusSel($q('#puDoc')); });
       }
       return;
     }
@@ -1918,13 +1978,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (k === 'buy' && r && !r.repeat && r.purchase_id && pay && /^(owner|manager)$/.test(role()) && k === kind && isMine()) {
         const sup = d.sup;
         ask('هل تود سداد هذه الفاتورة؟', () => ui.open('paysupplier', { supplier: { id: sup.id, name: sup.name }, purchase: r.purchase_id }), () => focusSel($q('#puDoc')), false, 'buy.pay-after-save');
+        // «بحث» والسؤال ده ظاهر = «لا» والبحث يفتح (كان F3 بيضيع، ورقم الفاتورة وEnter بعده يفتحوا السداد)
+        const q = top(), key = q && q.key;
+        if (key) q.key = (c) => { if (c === 'F3') { q.q('[data-no]').click(); openFind(); return true; } return key(c); };
       }
     };
     // قبل السداد، زي فارما فلاي: «ارسال الاصناف الى حقيبة اللواصق؟» وشباك «طباعة لواصق» (العدد = العلب + البونص، والسطر المرتجع و«بالقيمة» لأ)
     const L = window.AgzaLabels;
     if (k === 'buy' && r && !r.repeat && L) {
       const ls = d.lines.filter((l) => !l.back && !l.free).map((l) => ({ item_id: l.id, expiry: l.x ? String(l.x).slice(0, 7) : null, packs: Math.floor(qOf(l) + (Number(l.bonus) || 0)) }));
-      L.afterSave(ui, { src: 'فاتورة مشتريات ' + ((r && r.no) || ''), supplier_id: d.sup.id, lines: ls }, () => { if (k === kind && isMine()) { focusSel($q('#puDoc')); payAsk(); } });
+      L.afterSave(ui, { src: 'فاتورة مشتريات ' + ((r && r.no) || ''), supplier_id: d.sup.id, lines: ls }, () => { if (idle()) { focusSel($q('#puDoc')); payAsk(); } });
     } else payAsk();
   }
 
@@ -1943,17 +2006,20 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (t.id === 'puDoc') { d.doc = t.value.trim(); keep(); focusSel($q('#puDay')); docCheck(d); return; }
     if (t.id === 'puDay') {
       const x = parseDay(t.value || '');
-      if (!x) { flash('التاريخ يوم/شهر/سنة: 7/12/2026', true); focusSel(t); return; }
-      if (x > today()) { flash('التاريخ بعد النهارده', true); focusSel(t); return; }
+      if (!x) { missed = 'التاريخ يوم/شهر/سنة: 7/12/2026'; flash(missed, true); focusSel(t); return; }
+      if (x > today()) { missed = 'التاريخ بعد النهارده'; flash(missed, true); focusSel(t); return; }
+      clearMissed();
       d.day = x; t.value = dmy(x); keep(); focusSel($q('#puSup')); return;
     }
     if (t.id === 'puSup') { supEnter(); return; }
     if (t.id === 'puRef2') { d.ref2 = t.value.trim(); t.value = d.ref2; keep(); if (d.sup) focusSel(codeBox()); else focusSel($q('#puSup')); }
   }
+  const letter = window.AgzaLetter ? window.AgzaLetter({ cell: codeBox, top, alive: () => !!ui && ui.on() && isMine() && !pops.length && !entry && !saving && !addWait && draft().lines.length > 0 }) : null;
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (letter && letter.key(c, e, stop)) return;
     if (c === 'Ctrl+KeyP') {                                                  // فاتورة المشتريات مفتوحة: مفيش فتح تاني (والطباعة لأ)
       stop();
       if (pops.length) { if (top().print) top().print(); return; }           // الفاتورة المحفوظة مفتوحة: Ctrl+P يطبعها
@@ -1965,6 +2031,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (p) {
       if (c === 'Escape') { stop(); if (p.esc) p.esc(); else close(p); return; }
       if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
+      if (letter && letter.inPop(p, c, e, close)) return;
       if (p.key && p.key(c, e)) { stop(); return; }
       if (/^F\d+$/.test(c) && !/^F(1|5|11|12)$/.test(c)) e.preventDefault();
       if (e.ctrlKey && !/^Ctrl\+(Key[ACVXZ]|Shift\+.*)$/.test(c)) e.preventDefault();
@@ -1997,10 +2064,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (c === 'Enter') {
       stop();
       // صنف لسه بينزل (كود + Enter + كمية + Enter بسرعة): الرقم القصير ده كميته، مش كود جديد يبدّل الصنف اللي جاي
-      if (addWait && !empty) {
+      if (addWait && empty) return;   // Enter زيادة والصنف لسه بينزل: كانت بتفتح شباك البحث فوقه
+      if (addWait) {
         const q = ascii(text).replace(/\s/g, '');
         cell.value = '';
-        if (/^\d{1,4}(\.\d{1,2})?$/.test(q)) heldQty = q;
+        if (/^\d{1,4}(\.\d{1,2})?$/.test(q) && (heldQty || num(q) > 0)) (heldQty = heldQty || []).push(q);
+        else if (heldQty && /^(\d{1,8}|\d{1,2}[/-]\d{2,4})$/.test(q)) heldQty.push(q);   // الصلاحية (052028)
         else { cell.value = text; flash('لحظة: الصنف لسه بينزل، دوس Enter تاني', true); }
         return;
       }
@@ -2018,6 +2087,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (c === 'Escape') {
       if (!empty) { stop(); cell.value = ''; return; }
       if (d.lines.length) { stop(); openFinish(); }   // زي فارما فلاي: Esc = «انهاء»؛ فاتورة فاضية = الشباك بيتقفل
+      else if (d.edit) { stop(); emptyEdit(); }
       return;
     }
     if (c === 'ArrowDown' || c === 'ArrowUp') { stop(); move(c === 'ArrowDown' ? 1 : -1); return; }
@@ -2030,6 +2100,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         NumpadSubtract: kind === 'back' ? removeLine : markBack, Minus: kind === 'back' ? removeLine : markBack,
         Delete: kind === 'back' ? removeLine : changeItem, 'Shift+KeyX': cancel
       }[c] || (d.lines.length && { KeyI: openPrice, 'Shift+KeyI': openCard, KeyU: countItem, Home: editSel }[c]);
+      // I وU (وShift+I وShift+X) ممكن يكونوا أول اسم صنف: INSULATARD وURSOFALK كانوا بيفتحوا السعر والجرد، والأرقام اللي بعدهم كانت بتتكتب رصيد (2026-12-23)
+      if (act && letter && /^(Shift\+)?Key[A-Z]$/.test(c) && d.lines.length) { stop(); letter.hold(c, e, act); return; }
       if (act) { stop(); act(); return; }
     }
     if (t !== cell && e.key && e.key.length === 1 && !(t.matches && t.matches('input, textarea, select'))) cell.focus();

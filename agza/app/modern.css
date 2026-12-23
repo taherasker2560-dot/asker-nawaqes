@@ -77,6 +77,8 @@
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { background-color: var(--card); color: var(--ink); border-color: var(--line); }
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input, textarea)::placeholder { color: var(--muted); }
   html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { border-color: var(--accent); }
+  /* الخانة المقفولة (كود، سعر القطعة، تكلفة) تبان إنها مش للكتابة، زي «كلاسيك» */
+  html.ag-d-modern body :is(.ag-win, .sa-pop, .it-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]):is(:disabled, [readonly]), select:disabled, textarea:is(:disabled, [readonly])) { background-color: color-mix(in srgb, var(--ink) 5%, var(--card)); color: var(--ink2, var(--muted)); }
   html.ag-d-modern :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--accent); }
   html.ag-d-modern .it-btn { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink2); font-weight: 500; }
   html.ag-d-modern .it-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
@@ -119,6 +121,7 @@
   html.ag-d-modern:root body .pay .it-btn.sa-ok kbd { border: 0; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
 
   /* اللي على ملوّن بالكامل: الكتابة عليه بتتقري في الفاتح والغامق */
+  html.ag-dark .pay-chip { background: var(--soft); border-color: var(--line); }
   html.ag-dark :is(.pay-chip.due b) { color: #ff9c8a; }
   html.ag-dark :is(.pay-chip.own b, .pay-row.pay-paid > b, .pay-res.own strong i) { color: #7fd6a2; }
   html.ag-dark :is(.ag-stmsg.on.bad, .ag-stbk.bad) { color: #ff9c8a; border-color: #7a3b3b; }

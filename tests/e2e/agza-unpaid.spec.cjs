@@ -268,7 +268,7 @@ function fakeBooks(){
     await pg3.fill('#saCode','302');await pg3.press('#saCode','Enter');await pg3.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1);
     await scan(bonNo);await pg3.waitForFunction(()=>/يجب انهاء عملية البيع اولا/.test(document.querySelector('.sa-msg').textContent));
     await pg3.keyboard.press('Shift+KeyX');
-    if(await pg3.$('.sa-pop[data-name="ask"]'))await pg3.click('.sa-pop[data-name="ask"] [data-yes]');
+    await pg3.waitForSelector('.sa-pop[data-name="ask"]');await pg3.click('.sa-pop[data-name="ask"] [data-yes]');
     await pg3.waitForFunction(()=>!document.querySelector('.sa-rows tr[data-i]')&&!document.querySelector('.sa-pop'));
     const before=db.collects.length;
     await scan(bonNo);await pg3.waitForSelector('.sa-pop[data-name="bon"]');

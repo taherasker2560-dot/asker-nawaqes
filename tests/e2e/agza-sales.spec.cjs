@@ -655,6 +655,10 @@ function fakeBooks(){
         await page.keyboard.type(w,{delay:d});await page.waitForFunction(w=>!document.querySelector('.sa-pop')&&document.querySelector('#saCode').value===w,w);
         await page.keyboard.press('Enter');await pop('search');assert.equal(await page.inputValue('#saQ'),w);
         await page.keyboard.press('Escape');await noPop();await nRows(1)}
+      // حرف X كبير = Shift+X «إلغاء العملية»: لوحده بيسأل، وبعده حروف = اسم صنف (Xithrone)
+      await page.keyboard.press('Shift+KeyX');await page.keyboard.type('ithrone');await page.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelector('#saCode').value==='Xithrone');
+      await page.keyboard.press('Enter');await pop('search');await page.keyboard.press('Escape');await noPop();await nRows(1);
+      await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyN');await noPop();await nRows(1);
       assert.equal(db.sales.length,n0,'كتابة اسم صنف ماسجّلتش بيعة');
       // والحرف لوحده بيفتح شباكه، ومرتين ورا بعض، ومعاه المبلغ على طول
       for(const [k,name] of [['KeyC','cash'],['KeyR','credit'],['KeyM','memo']]){await page.keyboard.press(k);await pop(name);await page.keyboard.press('Escape');await noPop()}

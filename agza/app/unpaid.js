@@ -81,9 +81,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
   }
   const home = () => { if (mine() && !st.pops.length) { const x = $q('.up-list'); if (x) x.focus({ preventScroll: true }); } };
   function load(keepId) {
-    const mineNow = st;
+    const mineNow = st, my = st.nth = (st.nth || 0) + 1;
     return rpc('open_sales_list', { p: { kind: st.kind || null, all: st.all } })
-      .then((list) => { if (st !== mineNow || !mine()) return; st.list = list || []; render(keepId); })
+      .then((list) => { if (st !== mineNow || mineNow.nth !== my || !mine()) return; st.list = list || []; render(keepId); })
       .catch(fail);
   }
 
@@ -215,6 +215,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
       rpc('open_sales_list', { p: { q, all: true } }).then((l) => {
         const r = (l || []).find((x) => String(x.no).toUpperCase() === q);
         say(r ? (Number(r.left) > 0 ? '' : 'تم التحصيل لهذا البون من قبل') : 'مفيش بيعة غير مسددة بالرقم ده', r && Number(r.left) > 0 ? '' : 'ag-err');
+        const f = $q('#upFind');
+        if (f && document.activeElement === f) f.select();
       }).catch(fail);
       return true;
     }
