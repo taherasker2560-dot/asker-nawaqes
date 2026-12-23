@@ -131,7 +131,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function askList(text, yes) {
     const box = $q('#cdAsk');
     box.innerHTML = '<div class="it-ask"><span>' + esc(text) + '</span><button type="button" class="it-btn" data-ask="yes">نعم</button><button type="button" class="it-btn it-soft" data-ask="no">لا</button></div>';
-    box.querySelector('[data-ask="yes"]').addEventListener('click', () => { box.innerHTML = ''; yes(); });
+    box.querySelector('[data-ask="yes"]').addEventListener('click', () => { box.innerHTML = ''; $q('#cdQ').focus(); yes(); });   // المؤشر يرجع للبحث بعد «نعم» كمان (كان بيضيع بعد «حذف»)
     box.querySelector('[data-ask="no"]').addEventListener('click', () => { box.innerHTML = ''; $q('#cdQ').focus(); });
     box.querySelector('[data-ask="no"]').focus();
   }

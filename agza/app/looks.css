@@ -275,6 +275,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal :is(.sa-list, .it-grid, .sf-grid, .sf-lines, .rg-table) tbody tr:not(.on, .sel) > td + td,
   html.ag-d-royal table[dir="ltr"]:is(.cd-grid, .cs-grid, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:not(.on, .sel) > td + td { box-shadow: inset 1px 0 0 var(--cell); }
   html.ag-d-royal :is(.cd-grid, .cs-grid, .sf-grid, .sf-lines, .rg-table, .rp-months, .ag-table, .cd-rtable, .pl-t) tbody tr:nth-child(even):not(.on, .sel) td { background: var(--row2); }
+  /* مساحة الأصناف والبيانات بيضا سادة: الجداول دي كانت شفافة والترخيم باين ورا السطور (أرباح العميل، تفاصيل الوردية، الأقساط، عد النقدية…) */
+  html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop) table:is(.rg-table, .cd-rtable, .sf-lines, .ag-table, .cs-den, .rp-months, .pl-t) { background: var(--card); }
   /* الخانات: خط رفيع، وانت واقف فيها خطها بلون البرنامج بهالة خفيفة */
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea) { border-radius: 8px; }
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .ag-card) :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea):focus {

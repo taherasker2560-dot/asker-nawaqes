@@ -105,6 +105,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     });
     return body;
   }
+  // المبلغ أكبر من المديونية: يبان في السؤال قبل ما يتسجل (رقم زيادة غلط كان بيعدّي بسؤال عادي)
+  const moreThan = (bal, sum) => { const over = r2(sum - Math.max(0, Number(bal) || 0)); return bal != null && over > 0 ? '\nالمبلغ أكبر من المديونية (' + money(Math.max(0, Number(bal))) + '): الزيادة ' + money(over) + ' هتبقى رصيد لك عنده' : ''; };
   // الخروج وفيه مبلغ مكتوب لسه ماتحفظش: نفس سؤال فارما فلاي في التصفية
   function leaveGuard(dirty) {
     return (go) => {
@@ -503,6 +505,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
         (big ? '<button type="button" class="it-btn it-soft" data-act="follow">متابعة خزينة النقدية <kbd dir="ltr">Ctrl+F</kbd></button>' : '') +
         '<span class="it-sp"></span><button type="button" class="it-btn it-soft" data-act="exit">خروج</button></div>');
     const counted = $q('#chCounted'), left = $q('#chLeft'), line = $q('#chLine');
+    exitGuard = leaveGuard(() => (amount(counted.value) || 0) > 0);
     // سطر صغير تحت: اللي هيتسلم للخزنة، وللمالك والمدير المتوقع والعجز / الزيادة
     const calc = () => {
       const c = amount(counted.value), l = amount(left.value) || 0;
@@ -1121,7 +1124,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (settle.length && r2(paid + disc) < need) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(need) + (prior && need ? ' بعد الرصيد السابق ' + money(prior) : '') + ')', true); $q('#cpPaid').focus(); return; }
       ask('تصفية «' + s.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' بـ ' + money(paid) + ' من «' + accName(acc) + '» يستحق ' + dmy(chq.due)
         : 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
-        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
+        (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + moreThan(st.bal, paid + disc) +
+        (paid && !chq && accOf(acc) && r2(Number(accOf(acc).balance || 0) - paid) < 0 ? '\nرصيد «' + accName(acc) + '» هيبقى بالسالب (' + money(r2(Number(accOf(acc).balance || 0) - paid)) + ')' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
         rpc('pay_supplier', { p: { supplier_id: s.id, amount: paid, discount: disc, account_id: acc ? Number(acc) : null, receipt_no: $q('#cpReceipt').value.trim(),
           note: $q('#cpNote').value.trim(), client_uuid: st.uuid, settle, cheque: chq ? { no: chq.no, due: chq.due } : undefined } }).then((r) => {
           st.busy = false;
