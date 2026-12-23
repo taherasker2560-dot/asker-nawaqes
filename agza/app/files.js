@@ -826,9 +826,9 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
           '<div class="fl-row"><label class="sa-f"><span>أدنى ربح % في خصم الصنف</span><input data-minprofit type="text" inputmode="decimal" dir="ltr" placeholder="مفيش حد" value="' + val(my.minProfit || '') + '"' + off() + '></label></div>' +
           '<p class="ag-muted">خصم الصنف اللي ينزّل ربحه عن النسبة دي (على تكلفة آخر شرا) بيترفض. فاضي = مفيش حد، والمالك مستثنى.</p>' +
           '<div class="fl-row"><label class="sa-f"><span>تقريب اجمالى الفاتورة</span><select data-f="total_round"' + off() + '>' +
-            [[0, 'من غير تقريب'], [0.05, 'لأقرب 5 قروش'], [0.1, 'لأقرب 10 قروش'], [0.25, 'لأقرب ربع جنيه'], [0.5, 'لأقرب نص جنيه'], [1, 'لأقرب جنيه']]
+            [[0, 'من غير تقريب'], [0.05, 'لفوق لأقرب 5 قروش'], [0.1, 'لفوق لأقرب 10 قروش'], [0.25, 'لفوق لأقرب ربع جنيه'], [0.5, 'لفوق لأقرب نص جنيه'], [1, 'لفوق لأقرب جنيه']]
               .map((o) => '<option value="' + o[0] + '"' + (Number(s.total_round) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
-          '<p class="ag-muted">كسر التقريب بيروح على الخصم (بالموجب خصم، وبالسالب زيادة).</p>' +
+          '<p class="ag-muted">مجموع الفاتورة قبل الخصم بيترفع لفوق زي فارما فلاي، والفرق بيتسجل زيادة. الخصم نفسه مابيتقرّبش.</p>' +
           '<label class="fl-check"><input type="checkbox" data-c="cashier_returns"' + (s.cashier_returns ? ' checked' : '') + off() + '> السماح للكاشير بعمل مرتجع</label>' +
           '<p class="ag-muted">مقفول = المرتجع للمالك والمدير والصيدلي بس. «المدفوع للعميل» في المرتجع الآجل بيفضل للصيدلي والمدير والمالك.</p>' +
           // UseCashCustomers و CashCustomerMust في فارما فلاي: «كود العميل» و«اسم العميل» في شباك «مبيعات نقدية»

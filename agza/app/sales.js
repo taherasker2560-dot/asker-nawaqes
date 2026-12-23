@@ -30,7 +30,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const isNum = (s) => /^-?\d{0,7}(\.\d{0,3})?$/.test(numText(s)) && !Number.isNaN(num(s));
   const clean = (s) => ascii(s).replace(/[,()*"\\%_]/g, '').trim();       // اللي بيبوّظ فلتر PostgREST أو LIKE (النقطة تفضل: «2.5» مش «25»)
   const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean);   // الحروف دي بتفصل الكلام، مش بتلزقه
-  const cents = (x) => Math.round(Number(x || 0) * 100);
+  // التقريب لأقرب قرش زي الدفتر (النص لفوق): الكسر العشري في المتصفح بينقص شعرة (4608.5 بتبقى 4608.4999)، فالشاشة كانت بتقول قرش أقل
+  const rnd = (x) => Math.round(x + 1e-7);
+  const cents = (x) => rnd(Number(x || 0) * 100);
   const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);         // قروش → «12.50»
   // جدول الفاتورة زي فارما فلاي: «سعر البيع» و«المجموع» بتلات أرقام (3.000)، والإجمالي تحت برقمين
   const n3 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(3);
@@ -53,18 +55,21 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     return packs + (rem ? ' و' + rem + ' ' + (unit || 'وحدة') : '');
   }
 
-  // قيمة السطر زي الدفتر (ph.line_value): العلبة بسعرها، والوحدة = سعر العلبة ÷ عددها مقرّب لأقرب 5 قروش. بالقروش عشان الكسور
-  const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
+  // قيمة السطر زي الدفتر (ph.line_value): العلبة بسعرها، والوحدات بنصيبها من سعر العلبة. بالقروش عشان الكسور
+  // قيمة الكمية بسعر البيع زي الدفتر (ph.line_value): علب بس = سعرها، ولو فيها وحدات من العلبة بتترفع لفوق لأقرب 5 قروش زي فارما فلاي
+  // (الشريط من 200 ÷ 3 = 66.67 → 66.70). نص القرش بيتشال، والشعرة (1e-7) للكسر العشري
+  const partsC = (c, parts, packs, units) => (parts <= 1 || !(units % parts) ? rnd((packs + units / Math.max(1, parts)) * c)
+    : Math.max(0, Math.ceil((packs * c + units * c / parts - 0.5) / 5 - 1e-7) * 5));
   // والعرض (عروض وتخفيضات) زي الدفتر (ph.offer_value): قيمة السطر × (1 − النسبة) مقرّبة لقرش، في البيع بس
   // k = نوع الفاتورة اللي السطر فيها (الشباك الجانبي لفاتورة من النوع التاني بيبعتها)، وإلا النوع اللي شغّال دلوقتي
   const offOf = (l, k = kind) => (k === 'sale' && !l.vp && !l.pass && !l.noStock ? Number(l.off) || 0 : 0);
   // «اضافة خصم على صنف» (Shift+F2، فارما فلاي frmPosDiscount): نسبة على السطر بإيد البياع، بتبدّل العرض لو عليه عرض. في البيع بس
   const handOf = (l, k = kind) => (k === 'sale' ? Number(l.hd) || 0 : 0);
   const pctOf = (l, k = kind) => handOf(l, k) || offOf(l, k);
-  const baseCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
+  const baseCents = (l) => partsC(cents(l.price), l.parts, l.packs || 0, l.units || 0);
   const lineCents = (l, k = kind) => {
     const v = baseCents(l), o = pctOf(l, k);
-    return o > 0 ? Math.round(v * (100 - o) / 100) : v;
+    return o > 0 ? rnd(v * (100 - o) / 100) : v;
   };
   const need = (l) => (l.packs || 0) * l.parts + (l.units || 0);
   // صلاحيات البياع (برنامج المستخدمين = Users.Can* في فارما فلاي): مفتاح ناقص = مسموح، والمالك مسموحله كل حاجة
@@ -78,18 +83,21 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const grossC = (b, k = kind) => b.lines.reduce((s, l) => s + lineCents(l, k), 0);
   // «ضريبة القيمة المضافة» زي الدفتر (ph.post_sale): نسبة نوع ضريبة الصنف (vat من ph.pos_item) على قيمة السطر بعد العرض / خصم الصنف،
   // مقرّبة لقرش، وفوق السعر زي فارما فلاي. الإجمالي = السطور + الضريبة − الخصم، وحد الخصم على السطور من غير الضريبة (زي الدفتر)
-  const vatCents = (l, k = kind) => { const p = Number(l.vat) || 0; return p > 0 ? Math.round(lineCents(l, k) * p / 100) : 0; };
+  const vatCents = (l, k = kind) => { const p = Number(l.vat) || 0; return p > 0 ? rnd(lineCents(l, k) * p / 100) : 0; };
   const vatC = (b, k = kind) => b.lines.reduce((s, l) => s + vatCents(l, k), 0);
   const taxedC = (b, k = kind) => grossC(b, k) + vatC(b, k);
-  // «تقريب اجمالى الفاتورة» (فارما فلاي TotalFraction): الإجمالي لأقرب 5 قروش (أو اللي المالك يختاره)، والكسر بيروح على الخصم
-  // (موجب = خصم، سالب = زيادة) زي فارما فلاي. roundD = الخصم اللي بيخلّي الإجمالي مقرّب
+  // «تقريب اجمالى الفاتورة» (فارما فلاي TotalFraction): المجموع قبل الخصم بيترفع لفوق لأقرب 5 قروش (أو اللي المالك يختاره)، والخصم بعده
+  // زي ما اتكتب بالقرش من غير تقريب (اتقاست على تذاكره: 120 − 11.88 = 108.12). الرفع بيتسجل على الخصم (بالسالب = زيادة).
+  // b.disc = اللي اتكتب، و roundD(b, اللي اتكتب) = خصم الدفتر، و setDisc بيرجّع خصم الدفتر لاللي اتكتب
   const roundStep = () => (rinfo ? Math.round(Number(rinfo.total_round || 0) * 100) : 0);
+  // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فالتقريب فيه لتحت (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
+  const riseC = (b, k = kind) => { const s = roundStep(), g = taxedC(b, k); return s <= 1 || g <= 0 ? 0 : (k === 'return' ? Math.floor(g / s) : Math.ceil(g / s)) * s - g; };
   const roundD = (b, v, k = kind) => {
-    const s = roundStep(), g = taxedC(b, k);
-    if (v == null || s <= 1 || g - v <= 0) return v;
-    // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فالتقريب فيه لتحت بس (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
-    return g - (k === 'return' ? Math.floor((g - v) / s) : Math.round((g - v) / s)) * s;
+    if (v == null) return v;
+    const g = taxedC(b, k), up = riseC(b, k);
+    return v >= g ? (v <= g + up ? g : v) : v - up;   // خصم الفاتورة كلها = صفر بالظبط
   };
+  const setDisc = (b, v) => { b.disc = (v + riseC(b)) / 100; };
   const discC = (b, k = kind) => roundD(b, cents(b.disc), k);
   const dueC = (b, k = kind) => taxedC(b, k) - discC(b, k);
   // رصيد السطر: صلاحيته المختارة أو كل الصلاحيات. لو الفاتورة اتبعتت (b): ناقص اللي باقي سطور نفس الصنف فيها واخدينه
@@ -874,12 +882,21 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (pops.length) { flash('اقفل الشباك المفتوح في الفاتورة الأول، وبعدين اختار الصنف', true); return; }   // السداد مفتوح: الإجمالي مايتغيرش من تحته
     addCode(String(r.id));
   }
+  // كودين ورا بعض والرد على التاني سبق: كل صنف بينزل بترتيب ما اتكتب، عشان «+» بعدهم تشتغل على الأخير
+  let lane = Promise.resolve();
   async function addCode(code, gs) {
+    const before = lane;
+    let landed;
+    lane = new Promise((r) => { landed = r; });
+    try { await landCode(code, gs, before); } finally { landed(); }
+  }
+  async function landCode(code, gs, before) {
     const b = bill(), k = kind;
     if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
     if (locked(b)) return;
     let it = null;
     try { it = await fetchItem(code); if (!it && gs && gs.alt !== code) it = await fetchItem(gs.alt); } catch (e) { if (e.message !== '401') flash(e.message, true); return; }
+    await before;
     if (!it && CARD_RX.test(code)) { scanCard(code); return; }   // كارت العميل النقدي (99 + رقمه): مش صنف
     if (!it) { miss('مفيش صنف بالكود ' + code); setTimeout(home, 0); return; }
     // الملغى مايتباعش، لكن المرتجع بيقبله (الدفتر بيرجّع الصنف الملغى في المرتجع الحر)
@@ -1440,7 +1457,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       // الخصم بالقروش (موجب = خصم، سالب = زيادة)، أو null لو الكتابة غلط
       value() {
         if (!touched) return discC(b);
-        if (pc.value.trim()) return isNum(pc.value) ? roundD(b, Math.round(grossC(b) * num(pc.value) / 100)) : null;
+        if (pc.value.trim()) return isNum(pc.value) ? roundD(b, rnd((grossC(b) + riseC(b)) * num(pc.value) / 100)) : null;
         return isNum(am.value) ? roundD(b, cents(num(am.value))) : null;
       },
       // الخانتين زي ما كانوا لما الشباك اتفتح (زرار اتداس بيرجّع اللي اتكتب)
@@ -1469,7 +1486,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function adjustBar(p, b, d, changedFn, instant) {
     const bar = p.q('.sa-quick'), rounds = p.q('.sa-round');
     let quick = null, round = null;   // round = { disc: خصم الفاتورة بعد التقريب، rel: اللي الزرار بيوريه }
-    const typed = () => { const v = d.value(); return v == null ? cents(b.disc) : v; };
+    const typed = () => { const v = d.value(); return v == null ? discC(b) : v; };
     // الخصم مايعدّيش الفاتورة (زي المكتوب)
     const value = () => (quick != null ? roundD(b, Math.min(quick, grossC(b))) : round != null ? round.disc : d.value());
     const marks = () => bar.querySelectorAll('[data-quick]').forEach((x) => x.classList.toggle('on', quick != null && Number(x.getAttribute('data-quick')) === quick));
@@ -1536,7 +1553,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     // زي فارما فلاي (DiscountOnItems): الخصم على الأصناف بإيد البياع بيتحسب مع خصم الفاتورة من الإجمالي قبل الخصم
     const hand = bill().lines.reduce((t, l) => t + (handOf(l) ? baseCents(l) - lineCents(l) : 0), 0), g = grossC(bill()) + hand;
     if (!(max > 0) || !(v > 0) || !(g > 0) || (s && s.role === 'owner')) return '';
-    if ((v + hand) * 100 <= g * max + 0.5 + roundStep() * 50) return '';   // كسر تقريب الإجمالي مش خصم زيادة
+    if ((v + hand) * 100 <= g * max + 0.5 + roundStep() * 100) return '';   // كسر تقريب الإجمالي مش خصم زيادة
     return 'نسبة الخصم اعلى من الخصم المسموح' + (how === 'credit' ? ' على المبيعات الآجلة' : how === 'cash' ? ' على المبيعات النقدية' : how === 'hd' ? ' على مبيعات التوصيل' : '') + ' (' + max + '%): يجب تقليل نسبة الخصم';
   }
   // نسبة فوق 100% أو أعلى من المسموح: الجملة (والشباك بيقولها)، وإلا ''
@@ -1558,7 +1575,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       close(p);
-      b.disc = v / 100;
+      setDisc(b, v);
       changed(true);
     };
     d = discBind(p, b, () => { if (bar) bar.clear(); worth(); });
@@ -1599,7 +1616,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (am.value.trim()) return isNum(am.value) ? Math.round(cents(num(am.value)) * 10000 / base) / 100 : null;
       return 0;
     };
-    const after = (o) => (o > 0 ? Math.round(base * (100 - o) / 100) : base);
+    const after = (o) => (o > 0 ? rnd(base * (100 - o) / 100) : base);
     const worth = () => { const o = pct(); out.textContent = o == null ? '—' : n2(after(Math.min(Math.max(o, 0), 100))); p.err(''); };
     pc.addEventListener('input', () => { noPct(pc); am.value = ''; worth(); });
     am.addEventListener('input', () => { pc.value = ''; worth(); });
@@ -1817,10 +1834,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         if (change < 0) { p.err('المدفوع أقل من قيمة المبيعات: كمّل المبلغ، أو بيع آجل (R)، أو احفظها باسم مع استلام جزء من الثمن (F4)'); focusSel(paid); return; }
       }
       const had = ret ? d.touched() : (bar.picked() || d.touched());
-      if (had && v !== cents(b.disc) && !can('sales_discount') && !(!ret && byCard)) { p.err(NOT.sales_discount); return; }
+      if (had && v !== discC(b) && !can('sales_discount') && !(!ret && byCard)) { p.err(NOT.sales_discount); return; }
       close(p);
       if (ccOn) b.ccust = cc;
-      if (had) { b.disc = v / 100; keep(); render(); } else if (ccOn) keep();
+      if (had) { setDisc(b, v); keep(); render(); } else if (ccOn) keep();
       save({ how: 'cash', paid: due, change, pays });
     };
     p.q('[data-ok]').onclick = ok;
@@ -1836,10 +1853,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (er) { p.err(er); more(); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
       const had = bar.picked() || d.touched();
-      if (had && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      if (had && v !== discC(b) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
       const typed = typedPaid && isNum(paid.value) ? cents(num(paid.value)) : null;
       close(p);
-      if (had) { b.disc = v / 100; keep(); render(); }
+      if (had) { setDisc(b, v); keep(); render(); }
       openPartial(typed);
     };
     if (!ret) p.q('[data-part]').onclick = toPart;
@@ -2027,7 +2044,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const mustNow = () => {
       if (ret || !cust) return 0;
       const g = taxedC(b), due = dueNow(), after = due - feeNow();
-      return Math.min(Math.round(g * cust.pb / 100) + Math.round(after * paNow() / 100) + feeNow(), due);
+      return Math.min(rnd(g * cust.pb / 100) + rnd(after * paNow() / 100) + feeNow(), due);
     };
     const covers = () => {
       if (ret) return;
@@ -2035,9 +2052,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       p.w.querySelectorAll('.sa-cv').forEach((x) => x.classList.toggle('hidden', !on));
       if (!on) { if (paid && autoPaid) { paid.value = ''; autoPaid = false; } return; }
       const g = taxedC(b), after = dueNow() - feeNow(), m = mustNow();
-      p.q('[data-pbv]').textContent = cust.pb + '% = ' + n2(Math.round(g * cust.pb / 100));
+      p.q('[data-pbv]').textContent = cust.pb + '% = ' + n2(rnd(g * cust.pb / 100));
       pct.classList.toggle('hidden', !cust.pvar);
-      p.q('[data-pav]').textContent = (cust.pvar ? '% ' : cust.pa + '% ') + '= ' + n2(Math.round(after * paNow() / 100));
+      p.q('[data-pav]').textContent = (cust.pvar ? '% ' : cust.pa + '% ') + '= ' + n2(rnd(after * paNow() / 100));
       p.q('[data-fee]').textContent = n2(feeNow());
       p.q('[data-must]').textContent = n2(m);
       // المدفوع بيتكتب لوحده بأقل مبلغ (لحد ما البياع يكتب غيره)
@@ -2122,7 +2139,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         : d.touched() && !d.card() && can('sales_discount') ? discErr(d, v, 'credit') : '';
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
-      if (d && d.touched() && !d.card() && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      if (d && d.touched() && !d.card() && v !== discC(b) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
       if (!ret && cust.pvar && pct && pct.value.trim() && !(isNum(pct.value) && num(pct.value) >= 0 && num(pct.value) <= 100)) { p.err('نسبة التحمل من 0 لـ 100%'); focusSel(pct); return; }
       const due = taxedC(b) - v + feeNow(), must = mustNow(), fee = feeNow();
       let given = 0;
@@ -2138,7 +2155,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         b.cust = { id: cust.id, code: cust.code, name: cust.name };
         b.sub = sub;
         if (note) b.note = note.value.trim();
-        if (d && d.touched()) b.disc = v / 100;
+        if (d && d.touched()) setDisc(b, v);
         close(p);
         keep(); render();
         // المديونية قبل وبعد للإيصال (زي OldBalance / NewBalance في قالب فارما فلاي)
@@ -2413,12 +2430,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const er = d.touched() && !d.card() && can('sales_discount') ? discErr(d, v, 'hd') : '';
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
-      if (d.touched() && !d.card() && v !== cents(b.disc) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
+      if (d.touched() && !d.card() && v !== discC(b) && !can('sales_discount')) { p.err(NOT.sales_discount); return; }
       const due = taxedC(b) - v;
       if (!exp.value.trim() || !isNum(exp.value)) { p.err('اكتب المبلغ المتوقع دفعه أرقام بس'); focusSel(exp); return; }
       const e = cents(num(exp.value));
       if (e < due) { p.err('المبلغ المتوقع دفعه يجب ان يكون اكبر من او يساوي الاجمالي'); focusSel(exp); return; }
-      if (d.touched()) b.disc = v / 100;
+      if (d.touched()) setDisc(b, v);
       b.note = note.value.trim();
       close(p); keep(); render();
       save({ how: 'delivery', paid: 0, change: e - due, expected: e, hd });
@@ -2774,8 +2791,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     xchBusy = false;
     if (!isMine() || pops.length || bill() !== b) return;
     const ops = (rows || []).filter((r) => !r.settled);
-    // قيمة السطر بسعر البيع زي الدفتر (الوحدة مقرّبة لأقرب 5 قروش): اللي الشباك بيوريه هو اللي بيتسجل
-    const xval = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * unitCents(l));
+    // قيمة السطر بسعر البيع زي الدفتر (ph.line_value): اللي الشباك بيوريه هو اللي بيتسجل
+    const xval = (l) => partsC(cents(l.price), l.parts, l.packs || 0, l.parts > 1 ? (l.units || 0) : 0);
     const listC = b.lines.reduce((sum, l) => sum + xval(l), 0);
     const lost = cents(b.disc) > 0 || b.lines.some((l) => handOf(l) > 0 || offOf(l) > 0);
     let at = ops.length ? 0 : -1, cust = null, found = [];
@@ -2904,7 +2921,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!isBoss()) { flash('غير مسموح لك عمل فاتورة مبيعات غير مرصدة: للمالك والمدير', true); return; }
     const b = bill(), k = kind;
     if (!b.lines.length) { flash('الفاتورة فاضية: ضيف الأصناف اللي هتتطبع في الفاتورة الأول', true); return; }
-    const gross = b.lines.reduce((s, l) => s + Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts), 0);
+    const lineV = (l) => partsC(cents(l.price), l.parts, l.packs || 0, l.parts > 1 ? (l.units || 0) : 0);   // زي شاشة البيع والدفتر
+    const gross = b.lines.reduce((s, l) => s + lineV(l), 0);
     const disc0 = clamp(cents(b.disc), 0, gross);
     const p = popup('unp', 'فاتورة مبيعات غير مرصدة',
       '<p class="ag-muted sa-fnote">فاتورة مبيعات مطبوعة بالأصناف اللي على الشاشة: مابتخصمش من المخزون ومابتدخلش فلوس الخزنة</p>' +
@@ -2925,7 +2943,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       p.err('');
       const v = pc.value.trim();
       if (v && !(isNum(v) && num(v) >= 0 && num(v) <= 100)) { p.err('النسبة من 0 لـ 100'); return; }
-      disc = v ? Math.round(gross * num(v) / 100) : 0;
+      disc = v ? rnd(gross * num(v) / 100) : 0;
       vl.value = disc ? n2(disc) : '';
       show();
     });
@@ -2962,7 +2980,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         ' · مابتأثرش على المخزون ولا الخزنة · المتابعة من «خيارات» ← U');
       printUnp({ no: r.no, at, customer: name, gross: r.gross, discount: r.discount, net: r.net,
         lines: b.lines.map((l) => ({ item_id: l.id, name: l.name, price: l.price, packs: l.packs || 0, units: l.parts > 1 ? (l.units || 0) : 0, parts: l.parts, unit: l.unit,
-          value: Math.round((l.packs || 0) * cents(l.price) + (l.parts > 1 ? (l.units || 0) : 0) * cents(l.price) / l.parts) / 100 })) });
+          value: lineV(l) / 100 })) });
     };
     p.w.addEventListener('click', (e) => { if (e.target.closest('[data-ok]')) go(); });
     p.key = (c) => {
@@ -3126,14 +3144,24 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     try { d = await ui.call('/rpc/sale_doc', { method: 'POST', body: { p_id: id } }); } catch (e) { docBusy = false; if (e.message !== '401') flash(e.message, true); return; }
     docBusy = false;
     if (!d || !isMine() || pops.length) return;
-    const ret = kind === 'return', f = Number(d.factor) || 0;
-    const L = (d.lines || []).map((l) => Object.assign({}, l, { parts: Math.max(1, Number(l.parts) || 1), left: Math.max(0, Math.round((Number(l.qty_units) - Number(l.returned || 0)) * 100) / 100), back: 0 }));
+    const ret = kind === 'return';
+    const L = (d.lines || []).map((l) => Object.assign({}, l, { parts: Math.max(1, Number(l.parts) || 1), left: Math.max(0, Math.round((Number(l.qty_units) - Number(l.returned || 0)) * 100) / 100), back: 0, val: 0, tax: 0 }));
     const any = L.some((l) => l.left > 0);
     const two = (l) => l.parts > 1 && (l.sell_by_unit || Math.round(l.left * 100) % (l.parts * 100) !== 0);
-    // اللي هيرجع زي الدفتر بالظبط: نصيب الكمية من مجموع السطر بعد نصيبها من خصم الفاتورة، والضريبة على نصيبها قبل الخصم
-    const valC = (l, u) => Math.round(Number(l.line_total) * u / Number(l.qty_units) * f * 100);
-    const taxC = (l, u) => Math.round(Number(l.line_total) * u / Number(l.qty_units) * Number(l.vat_pct || 0));
-    const packP = (l) => Math.round(Number(l.unit_price) * l.parts * 100);
+    // اللي هيرجع زي الدفتر بالقرش (ph.post_sale_return): نصيب كل اللي رجع من السطر لحد دلوقتي بعد خصم الفاتورة، ناقص اللي اتدفع فيه قبل كده،
+    // والضريبة على نصيبه قبل الخصم. ولما الفاتورة تكمل رجوع، آخر سطر بياخد كسور التقريب: المرتجعات كلها = اللي اتدفع بالظبط.
+    // أرقام صحيحة (BigInt) من غير كسور عشرية
+    const N = (x, k) => BigInt(Math.round(Number(x || 0) * k)), div = (a, b) => (b > 0n ? Number((2n * a + b) / (2n * b)) : 0);
+    const upTo = (l, u) => N(l.returned, 100) + N(u, 100);
+    const valC = (l, u) => Math.max(0, div(N(l.line_total, 100) * upTo(l, u) * N(d.back_net, 100) * N(d.back_wf, 1e8), N(l.qty_units, 100) * N(d.subtotal, 100) * 100000000n) - cents(l.returned_value));
+    const taxC = (l, u) => Math.max(0, div(N(l.line_total, 100) * upTo(l, u) * N(l.vat_pct, 100), N(l.qty_units, 100) * 10000n) - cents(l.returned_vat));
+    const close2 = (rows, key, whole, done) => {   // آخر سطر بيقفل على المجموع، في حدود كسور التقريب بس
+      const picked = rows.filter((l) => l.back > 0), priced = picked.filter((l) => cents(l.line_total) > 0), last = priced[priced.length - 1] || picked[picked.length - 1];   // السطر المجاني مابيشيلش كسر
+      if (!last || rows.some((l) => Math.abs(l.left - l.back) > 1e-9)) return;
+      const diff = whole - done - picked.reduce((s, l) => s + l[key], 0);
+      if (Math.abs(diff) <= L.length + 1) last[key] = Math.max(0, last[key] + diff) + (key === 'val' ? cents(d.back_up || 0) : 0);   // back_up: قروش «تقريب الإجمالي»
+    };
+    const packP = (l) => cents(l.pack_price == null ? Number(l.unit_price) * l.parts : l.pack_price);   // سعر العلبة من الدفتر: سعر الشريط مرفوع لأقرب 5 قروش
     const split = (l, u) => { const pk = Math.floor(u / l.parts + 1e-9); return { packs: pk, units: l.parts > 1 ? Math.round((u - pk * l.parts) * 100) / 100 : 0 }; };
     const dflt = d.refund === 'credit' && d.customer_id ? 'credit' : 'cash';
     const btn = (attr, label, main) => '<button type="button" class="it-btn' + (main ? ' sa-ok' : ' it-soft') + '" ' + attr + '>' + label + '</button>';
@@ -3156,10 +3184,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         btn('data-all', 'المتبقي كله') : '') + btn('data-print', 'طباعة') + (!ret ? btn('data-sell', 'بيع نفس الأصناف') : '') + btn('data-close', 'خروج') + '</div>', true);
     const ins = Array.prototype.slice.call(p.w.querySelectorAll('[data-bp], [data-bu]'));
     const read = () => {
-      let bad = null, sum = 0, vat = 0;
+      let bad = null;
       L.forEach((l, i) => {
         const a = p.q('[data-bp="' + i + '"]'), b = p.q('[data-bu="' + i + '"]');
-        l.back = 0;
+        l.back = 0; l.val = 0; l.tax = 0;
         if (!a) return;
         const ta = a.value.trim(), tb = b ? b.value.trim() : '';
         if ((ta && !isNum(ta)) || (tb && !isNum(tb))) { bad = bad || [a, 'اكتب الكمية أرقام بس']; return; }
@@ -3167,8 +3195,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         if (u < 0) { bad = bad || [a, 'الكمية مش بالسالب']; return; }
         if (u > l.left + 1e-9) bad = bad || [a, 'مايتنفعش ترجّع أكتر من ' + qtyOf(l.left, l.parts, l.unit) + ' من ' + l.name];
         l.back = u;
-        if (u > 0) { sum += valC(l, u); vat += taxC(l, u); }
+        if (u > 0) { l.val = valC(l, u); l.tax = taxC(l, u); }
       });
+      const all2 = (k) => L.reduce((s, l) => s + cents(l[k]), 0);
+      close2(L, 'val', cents(d.back_total), all2('returned_value'));
+      close2(L.filter((l) => Number(l.vat_pct) > 0), 'tax', cents(d.vat), all2('returned_vat'));
+      const sum = L.reduce((s, l) => s + l.val, 0), vat = L.reduce((s, l) => s + l.tax, 0);
       const o = p.q('[data-sum]'), v = p.q('[data-sumv]');
       if (o) o.textContent = n2(sum + vat);
       if (v) v.textContent = vat ? 'منها ضريبة ' + n2(vat) : '';
@@ -3200,8 +3232,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       flash('اتحفظ: مرتجع رقم ' + ((r && r.no) || '—') + ' من الفاتورة ' + d.no + ' · الإجمالي ' + n2(total) + (refund === 'credit' ? ' · على حساب ' + d.customer : '') + (r && r.employee ? ' · باسم ' + r.employee : ''));
       // «طباعة آخر عملية بيع» بتلاقيه
       const rc = { kind: 'return', how: refund, no: (r && r.no) || '', at: new Date().toISOString(), seller: (who && who.name) || (ui.session && ui.session.name) || '',
-        gross: picked.reduce((s, l) => s + valC(l, l.back), 0), disc: 0, vat: cents(r && r.vat), total, paid: total, change: 0, fee: 0,
-        lines: picked.map((l) => Object.assign({ id: l.item_id, name: l.name, price: packP(l), parts: l.parts, unit: l.unit, total: valC(l, l.back), x: '', sn: '', gi: '' }, split(l, l.back))),
+        gross: picked.reduce((s, l) => s + l.val, 0), disc: 0, vat: cents(r && r.vat), total, paid: total, change: 0, fee: 0,
+        lines: picked.map((l) => Object.assign({ id: l.item_id, name: l.name, price: packP(l), parts: l.parts, unit: l.unit, total: l.val, x: '', sn: '', gi: '' }, split(l, l.back))),
         cust: refund === 'credit' ? { name: d.customer } : null, pays: [], open_name: '', hd: null };
       try { localStorage.setItem(lastKey(), JSON.stringify(rc)); } catch (e) { /* مفيش تخزين: «طباعة آخر عملية بيع» مش هتلاقيه */ }
     };
@@ -3730,17 +3762,52 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     switchT = setTimeout(go, 50);
   }
+  // ------------------------------------------------------------------ الكاشير سبق الجهاز (2026-12-24)
+  // الصنف لسه بينزل (الجهاز مشغول) واتداس «+» أو «−» أو F2: الشباك كان بيفتح على الصنف اللي قبله، والصلاحية تفتح فوقيه. دلوقتي المفتاح واللي بعده
+  // بيستنوا بترتيبهم لحد ما الصنف ينزل، وبعدها بيتنفّذوا كأن الصنف كان نازل (زي فارما فلاي: المفاتيح عنده بتستنى دورها)
+  const LATE = new Set(['NumpadAdd', 'Equal', 'Shift+Equal', 'NumpadSubtract', 'Minus', 'NumpadMultiply', 'Shift+Digit8', 'NumpadDivide', 'Slash',
+    'F2', 'Shift+F2', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Alt+KeyB', 'Alt+KeyN', 'Alt+KeyR']);
+  const late = [], pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  let lateOn = false;
+  function lateKey(e) {
+    if (late.length < 60) late.push({ key: e.key, code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey });
+    if (!lateOn) runLate();
+  }
+  async function runLate() {
+    lateOn = true;
+    try {
+      while (late.length) {
+        for (let n = 0; adding && n < 600; n += 1) await pause(25);
+        if (held) fireHeld();   // C وبعدها 50: شباك النقدي الأول، وبعدها الرقم فيه
+        await pause(15);        // الشباك اللي فتح بياخد المؤشر
+        if (adding || !ui || !ui.on() || !isMine()) return;
+        pressKey(late.shift());
+      }
+    } finally { late.length = 0; lateOn = false; }
+  }
+  function pressKey(k) {
+    const ev = new KeyboardEvent('keydown', Object.assign({ bubbles: true, cancelable: true }, k));
+    ev.agLate = true;
+    if (!(document.activeElement || document.body).dispatchEvent(ev)) return;
+    const a = document.activeElement;
+    if (k.key === 'Enter' && a && a.matches('button')) a.click();
+    else if (typingIn(a) && !k.ctrlKey && !k.altKey && !k.metaKey && (k.key.length === 1 || k.key === 'Backspace')) document.execCommand(k.key === 'Backspace' ? 'delete' : 'insertText', false, k.key.length === 1 ? k.key : null);
+  }
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (lateOn && !e.agLate) {
+      if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return;
+      stop(); lateKey(e); return;
+    }
     if (held) {
       if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return;
       if (c === 'Escape') { stop(); dropHeld(); return; }
       if (c === held.c) { stop(); fireHeld(); return; }   // داس الحرف مرتين، أو سايبه مضغوط
       // رقم بعد الحرف = المدفوع (C وبعدها 50)، إلا من الاسكانر (بين كل حرف والتاني أقل من 50 جزء من الألف): كود فيه حروف
       if (charKey(e) && (!/\d/.test(ascii(e.key)) || Date.now() - held.at < 50)) { nameStart(dropHeld().ch); return; }
-      if (adding) { stop(); return; }   // الشباك مستني الصنف اللي بينزل: المفتاح ده مايروحش لحتة تانية
+      if (adding) { stop(); lateKey(e); return; }   // الشباك مستني الصنف اللي بينزل: المفتاح ده بيستنى معاه
       fireHeld();   // Enter، F2، Ctrl+S…: الأمر الأول، والمفتاح بيكمّل على شباكه
     }
     if (c === 'Ctrl+KeyS' || c === 'Ctrl+KeyR') {
@@ -3762,6 +3829,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       e.stopImmediatePropagation();   // الكتابة تروح لخانة الشباك، ومحدش تاني يسمعها
       return;
     }
+    if (adding && !saving && LATE.has(c) && !(codeBox() && codeBox().value.trim())) { stop(); lateKey(e); return; }
     if (saving && (c === 'Alt+KeyB' || c === 'Alt+KeyN' || c === 'Alt+KeyR' || c === 'F2' || c === 'Shift+F2' || c === 'Enter' || c === 'PageDown' || c === 'PageUp')) { stop(); flash('استنى، الفاتورة بتتحفظ', true); return; }   // الفاتورة بتتحفظ: مفيش لمس
     if (c === 'Alt+KeyB') { stop(); openSubs(); return; }   // بدايل الصنف المختار
     if (c === 'Alt+KeyN' || c === 'Alt+KeyR') { stop(); fresh(c === 'Alt+KeyN' ? 'sale' : 'return'); return; }   // «New Sales» / «Returns»

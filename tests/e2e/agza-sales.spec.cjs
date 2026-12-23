@@ -35,7 +35,7 @@ function fakeBooks(){
       {id:9,name:'عميل خصم كارت',phone:'201000000009',credit_limit:0,balance:0,active:true,legacy_id:'66',discount_pct:15}],
     sales:[],returns:[],calls:[],held:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
-  const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
+  const lineC=(price,parts,packs,units)=>{const c=Math.round(price*100);return parts<=1||!units?(packs+units)*c:Math.ceil((packs*c+units*c/parts-0.5)/5-1e-7)*5};   // زي ph.line_value: لفوق لأقرب 5 قروش
   async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,''),sp=u.searchParams,m=req.method();
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
@@ -110,7 +110,7 @@ function fakeBooks(){
     // الحفظ بنفس قواعد الدفتر (ph.post_sale): قيمة السطر، الخصم، المدفوع مايزيدش، الآجل محتاج عميل وحده
     if(p==='/rpc/post_sale'||p==='/rpc/post_sale_pin'){const s=body.p;let sub=0;
       if(p==='/rpc/post_sale_pin'&&s.pin!=='4321')return json(400,{message:'رقم التعريف غير صحيح'});
-      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price,v=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts));
+      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price,v=lineC(price,it.pack_parts,l.packs||0,l.units||0);
         // «اضافة خصم على صنف»: نسبة على السطر (زي العرض)
         if(l.disc!=null&&!(l.disc>0&&l.disc<=100))return json(400,{message:'لا يمكن ادخال نسبة خصم اكبر من 100%'});
         sub+=l.disc?Math.round(v*(100-l.disc)/100):v}
@@ -133,7 +133,7 @@ function fakeBooks(){
     if(p==='/rpc/sales_follow'){db.follow=body.p;return json(200,{from:body.p.from,to:body.p.to,n:1,rows:[{kind:'sale',id:91,no:'S-2031-000091',legacy_no:null,at:'2031-01-02T10:00:00+02:00',total:40,paid:15,on_credit:25}]})}
     if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
     if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
-      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts))}
+      for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=lineC(price,it.pack_parts,l.packs||0,l.units||0)}
       const dc=Math.round((s.discount||0)*100);if(dc<0)return json(400,{message:'الخصم على المرتجع مايبقاش بالسالب'});if(dc>tot)return json(400,{message:'الخصم أكبر من قيمة المرتجع'});
       // «المدفوع للعميل» (ph.post_sale_return paid_out): في المرتجع الآجل بس، وبيرجع رقم سند رد الفلوس
       const out=Math.round((s.paid_out||0)*100);if(out<0)return json(400,{message:'المدفوع للعميل مايبقاش بالسالب'});
@@ -441,6 +441,17 @@ function fakeBooks(){
     // «فتح خزينة النقدية» (O في «خيارات»): الدرج مقفول على الجهاز ده = بيقول يتفتح منين
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('KeyO');await noPop();await msgHas(/درج النقدية مقفول على الجهاز ده/);
 
+    // الكاشير سبق الجهاز (2026-12-24): الصنف لسه بينزل واتداس «+» والكمية، أو كود تاني ردّه سبق. المفاتيح بتستنى وبتشتغل على الصنف الأخير
+    const linesNow=()=>page.$$eval('.sa-rows tr',r=>r.map(x=>[...x.cells].slice(1,5).map(c=>c.textContent.trim())).map(c=>[c[0],c[2],c[3]].join('/')));
+    const before=(await linesNow()).length,wait=[700,200];
+    await page.route('**/rest/v1/rpc/pos_item',async r=>{await new Promise(s=>setTimeout(s,wait.shift()||0));r.fallback()});
+    await code('203');await code('203');await page.keyboard.press('NumpadAdd');await page.keyboard.type('2');await page.keyboard.press('Enter');
+    await nRows(before+2);await noPop();await page.waitForFunction(n=>/2/.test(document.querySelectorAll('.sa-rows tr')[n].cells[3].textContent),before+1);
+    assert.deepEqual((await linesNow()).slice(before),['203/1/0','203/2/0'],'الكمية راحت للصنف اللي كان لسه بينزل');
+    await page.unroute('**/rest/v1/rpc/pos_item');
+    for(const n of [before+2,before+1]){await page.keyboard.press('NumpadSubtract');await pop('remove');await page.keyboard.type(String(n));await page.keyboard.press('Enter');await noPop();await nRows(n-1)}
+    await totalIs('40.00');
+
     // F2 خصم: Enter من النسبة الفاضية يروح للقيمة، 1 جنيه
     await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('Enter');
     await page.keyboard.type('1');await page.keyboard.press('Enter');await noPop();
@@ -649,6 +660,9 @@ function fakeBooks(){
     // التلاتة مليانين: Ctrl+S بيلف عليهم (طلبه 2026-12-23، كان بيقف على التالتة)، وكل فاتورة بأصنافها؛ «أقصى عدد» لما يطلب فاتورة جديدة بس (Alt+N)
     for(const n of [1,2,3,1,2,3]){await page.keyboard.press('Control+KeyS');await billIs(new RegExp('فاتورة '+n+' من 3'));await nRows(1);
       assert.deepEqual((await ghosts()).map(x=>x.split(':')[0]).sort(),['sale1','sale2','sale3'].filter(x=>x!=='sale'+n))}
+    // والدوسة بالماوس على فاتورة تانية بترجّعلها (2026-12-24: كانت بطلت واختبار الشكل ده ماكانش بيشوفها)
+    await page.evaluate(m=>document.querySelector(m?'.md-bill[data-bill="0"]':'.sa-g[data-b="0"]').click(),MODERN);await billIs(/فاتورة 1 من 3/);await nRows(1);
+    for(const n of [2,3]){await page.keyboard.press('Control+KeyS');await billIs(new RegExp('فاتورة '+n+' من 3'))}
     // حرف أمر ولا أول اسم صنف (طلبه 2026-12-23): وفي الفاتورة أصناف، الاسم اللي أوله C R H S M K بيتكتب ومابيفتحش شباك، ولا بيحفظ حاجة
     {const n0=db.sales.length;
       for(const [w,d] of [['cefax',0],['cefax',280],['cat',280],['sera',0],['rivo',0],['hibio',0],['mobic',0],['ketofan',0]]){
