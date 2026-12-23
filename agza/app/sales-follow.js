@@ -206,8 +206,8 @@
       var ts = termsOf(t);
       if (!ts.length) return [];
       var and = encodeURIComponent('(' + ts.map(function (x) { return 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)'; }).join(',') + ')');
-      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=12').then(function (found) {
-        if (found && found.length) return found;
+      return ui.call('/v_customer_pick?select=id,name,phone,legacy_id&and=' + and + '&order=name.asc&limit=100').then(function (found) {
+        if (found && found.length) return M.nameFirst(t, found, null, 12);
         return ui.call('/v_customer_pick?select=id,name,phone,legacy_id').then(function (all) { return M.soundNames(t, all, function (x) { return x.name; }, 12); });
       });
     });

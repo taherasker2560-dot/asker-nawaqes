@@ -100,6 +100,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   const usedAny = (l, b) => b.lines.reduce((s, o) => s + (o !== l && o.id === l.id && o.track && !o.noStock ? need(o) : 0), 0);   // كل سطور الصنف التانية، أي صلاحية
   const avail = (l, b) => Math.max(0, (l.batch ? (l.batches.find((x) => x.id === l.batch) || { q: 0 }).q : l.batches.reduce((s, x) => s + x.q, 0)) - usedByOthers(l, b));
   const over = (l, b) => kind === 'sale' && l.track && !l.noStock && need(l) > avail(l, b);
+  // «الموجود» في سؤال الكمية: لو الصلاحية المختارة قليلة وفيه من غيرها، الاتنين يتقالوا (كان بيقول 1 والصنف عليه 119)
+  const haveText = (l, b) => {
+    const all = l.batches.reduce((s, x) => s + x.q, 0), q = (u) => qtyText(u, l.parts, l.unit);
+    return l.batch && l.x && all > avail(l, b) ? 'الموجود من ' + mmyy(l.x) + ': ' + q(avail(l, b)) + '، ومن كل الصلاحيات: ' + q(all) : 'الموجود ' + q(avail(l, b));
+  };
 
   // ------------------------------------------------------------------ الفواتير المفتوحة
   // cust = العميل الآجل (R)، ccust = العميل النقدي (اتختار في «مبيعات نقدية» أو بالاسكانر على كارته): { id, code, name, disc }
@@ -384,7 +389,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const want = packs * l.parts + units, apply = () => { l.packs = packs; l.units = units; changed(); };
     if (kind === 'sale' && l.track && !l.noStock && want > need(l) && want > avail(l, b)) {
       if (!can('sell_zero_stock')) { render(); flash(NOT.sell_zero_stock, true); return; }
-      ask('الكمية المدخلة غير مسجلة (الموجود ' + qtyText(avail(l, b), l.parts, l.unit) + '). تكمل؟', apply);
+      ask('الكمية المدخلة غير مسجلة (' + haveText(l, b) + '). تكمل؟', apply);
       return;
     }
     apply();
@@ -957,7 +962,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (k === 'sale' && l.track && !l.noStock && avail(l, b) < need(l)) {
       // اللي مش مسموحله يبيع من غير رصيد: رسالة فارما فلاي والسطر بيطلع
       if (!can('sell_zero_stock')) { undo(); flash(NOT.sell_zero_stock, true); return; }
-      ask(avail(l, b) > 0 ? 'الكمية المدخلة أكتر من المسجلة (الموجود ' + qtyText(avail(l, b), l.parts, l.unit) + '). تكمل؟'
+      ask(avail(l, b) > 0 ? 'الكمية المدخلة أكتر من المسجلة (' + haveText(l, b) + '). تكمل؟'
         : l.expired > 0 ? 'هذا الصنف انتهت مدة صلاحيته للاستخدام. تكمل البيع؟' : 'لا يوجد رصيد مسجل لهذا الصنف. هل تريد الاستمرار؟', next, undo);
       return;
     }
@@ -1303,7 +1308,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       close(p);
       // الكمية زادت وبقت أكتر من الموجود: فارما فلاي بيسأل «الكمية المدخلة غير مسجلة»
       if (more) {
-        ask('الكمية المدخلة غير مسجلة (الموجود ' + qtyText(avail(l, b), l.parts, l.unit) + '). تكمل؟', apply);
+        ask('الكمية المدخلة غير مسجلة (' + haveText(l, b) + '). تكمل؟', apply);
         return;
       }
       apply();
@@ -1901,8 +1906,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true&and=' + and + '&order=name.asc&limit=12')
-      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
+    return ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true&and=' + and + '&order=name.asc&limit=100')
+      .then((r) => (r && r.length ? M.nameFirst(q, r, null, 12) : ui.call('/v_customer_pick?select=' + CUST + only + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))))
       .then((r) => (r || []).map(custOf));
   }
   // «متابعة المبيعات» و«متابعة المدفوعات» من شباك الآجل (فارما فلاي cmdFollow / cmdCashFlow): شباك فوقه، والفاتورة زي ما هي.

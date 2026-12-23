@@ -259,8 +259,8 @@
     const ws = words(q).slice(0, 5);
     if (!ws.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=41')
-      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(q, all, (x) => x.name, 12))));
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=100')
+      .then((r) => (r && r.length ? M.nameFirst(q, r, null, 41) : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(q, all, (x) => x.name, 12))));
   }
   findCustomers.cap = 40;
   findCustomers.moreText = 'فيه عملاء تانيين: اكتب حروف أكتر من الاسم أو الكود';

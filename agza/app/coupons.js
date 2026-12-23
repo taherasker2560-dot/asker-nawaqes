@@ -168,7 +168,12 @@
       }).catch((e) => { st.busy = false; err(e.message); });
     };
     p.q('[data-ok]').onclick = ok;
-    p.key = (e) => (e.key === 'Enter' && e.target.matches && e.target.matches('input') ? (ok(), true) : false);
+    p.key = (e) => {   // Enter للخانة اللي بعدها، ومن الرصيد بيحفظ
+      if (e.key !== 'Enter' || !e.target.matches || !e.target.matches('input')) return false;
+      const l = ['[data-serial]', '[data-holder]', isNew ? '[data-value]' : '[data-balance]'].map((s) => p.q(s)).filter((x) => x && !x.disabled), i = l.indexOf(e.target);
+      if (i >= 0 && l[i + 1]) l[i + 1].focus(); else ok();
+      return true;
+    };
     const first = isNew ? p.q('[data-value]') : p.q('[data-balance]');
     first.focus(); first.select();
   }

@@ -119,6 +119,7 @@
   html.ag-d-modern:root body .pay .it-btn.sa-ok kbd { border: 0; background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); color: var(--mark-ink); }
 
   /* اللي على ملوّن بالكامل: الكتابة عليه بتتقري في الفاتح والغامق */
+  html.ag-dark .pay-chip { background: var(--soft); border-color: var(--line); }
   html.ag-dark :is(.pay-chip.due b) { color: #ff9c8a; }
   html.ag-dark :is(.pay-chip.own b, .pay-row.pay-paid > b, .pay-res.own strong i) { color: #7fd6a2; }
   html.ag-dark :is(.ag-stmsg.on.bad, .ag-stbk.bad) { color: #ff9c8a; border-color: #7a3b3b; }

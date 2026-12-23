@@ -379,9 +379,16 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     };
     body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); mark(); } });
     body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
+    let num = '', numAt = 0;   // «الرقم» بيتكتب كمان: 2 ← المخزن اللي رقمه 2
     p.key = (c) => {
-      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c], dg = /^(?:Digit|Numpad)(\d)$/.exec(c);
       if (step) { at = clamp(at + step, 0, locs.length - 1); mark(); return true; }
+      if (dg) {
+        num = Date.now() - numAt < 1200 ? num + dg[1] : dg[1]; numAt = Date.now();
+        const i = locs.findIndex((x) => String(x.id) === num), j = i >= 0 ? i : locs.findIndex((x) => String(x.id).indexOf(num) === 0);
+        if (j >= 0) { at = j; mark(); }
+        return true;
+      }
       if (c === 'Enter') { take(at); return true; }
       return false;
     };
@@ -637,6 +644,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
     w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
     pops.push(p);
+    // شباك قايمة من غير خانة (اختيار المخزن): المؤشر كان بيفضل في الخانة اللي وراه واللي يتكتب ينزل فيها (رقم المخزن كان بينزل في المورد)
+    setTimeout(() => { if (top() === p && !w.contains(document.activeElement)) { w.tabIndex = -1; w.focus({ preventScroll: true }); } }, 0);
     return p;
   }
   function close(p) {
@@ -1506,6 +1515,22 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       () => (back ? delReturn(v, null) : askGone(v, () => delInvoice(v, null))),
       () => { flash('لسه بتعدّل ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم ' + v.code + ': رجّع أصنافها، أو Shift+X يلغي التعديل', true); home(); });
   }
+  // تعديل قلّل صنف عن اللي طلع منه خلاص (اتباع أو رجع): رصيد الصلاحية هيبقى بالسالب، فبيتقال قبل الحفظ (كان بيعدّي ساكت، 2026-12-23)
+  async function sureLess(d, yes) {
+    if (!d.edit || kind !== 'buy') { yes(); return; }
+    const sum = {};
+    d.lines.filter((l) => !l.free).forEach((l) => { if (!l.back) sum[l.id] = (sum[l.id] || 0) + qOf(l) + (Number(l.bonus) || 0); });
+    let g = [];
+    if (saving) return;
+    saving = true;   // Enter تاني والسؤال لسه رايح للدفتر مايفتحش «بحث عن صنف»
+    try { g = await ui.call('/rpc/purchase_gone', { method: 'POST', body: { p_id: d.edit.id } }) || []; } catch (e) { if (e.message === '401') return; g = []; } finally { saving = false; }
+    if (!isMine() || draft() !== d || pops.length) return;
+    const by = {};
+    g.forEach((x) => { const o = by[x.item_id] || (by[x.item_id] = { name: x.name, gone: 0 }); o.gone += Number(x.gone) || 0; });
+    const low = Object.keys(by).filter((k) => by[k].gone > (sum[k] || 0) + 0.005).map((k) => by[k].name + ' (طلع منه ' + Math.round(by[k].gone * 100) / 100 + ' والفاتورة بقى فيها ' + Math.round((sum[k] || 0) * 100) / 100 + ')');
+    if (!low.length) { yes(); return; }
+    ask('رصيد الصلاحية هيبقى بالسالب: ' + low.slice(0, 3).join('، ') + (low.length > 3 ? ' و' + (low.length - 3) + ' كمان' : '') + '. تكمّل الحفظ؟', yes, () => home());
+  }
   // قبل الحذف: اللي دخل بالفاتورة وطلع خلاص (اتباع أو رجع) رصيده هيبقى بالسالب، فبيتقال بالاسم الأول
   async function askGone(v, yes) {
     let l = [];
@@ -1850,10 +1875,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const diff = v - s - vat + one + xd - xc, max = shop.purchase_max_diff;
       if (!back && max != null && Math.abs(diff) > cents(max) + 0.5) {
         if (!v && s > 0) flash('الإجمالي صفر والسطور بـ' + n2(s), true);
-        ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => save(v), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
+        ask('الفرق على الفاتورة كلها (' + n2(diff) + ') أكبر من الفرق المقبول (' + n2(cents(max)) + ')، هل تود الحفظ؟', () => sureLess(d, () => save(v)), () => { /* «لا»: الفاتورة زي ما هي */ }, true);
         return;
       }
-      save(v);
+      sureLess(d, () => save(v));
     };
     p.q('[data-ok]').onclick = ok;
     p.q('[data-drop]').onclick = () => { close(p); cancel(); };

@@ -246,7 +246,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!q) return ui.call(base);
     if (/^\d{1,9}$/.test(q)) return ui.call(base + '&or=' + encodeURIComponent('(legacy_id.eq.' + q + ',id.eq.' + q + ')'));
     const ws = words(q).slice(0, 5);
-    return ui.call(base + '&and=' + encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')'));
+    return ui.call(base + '&and=' + encodeURIComponent('(' + ws.map((x) => 'or(name.ilike.*' + x + '*,phone.ilike.*' + x + '*)').join(',') + ')')).then((r) => M.nameFirst(q, r));
   }
   findCustomers.cap = 60;
   findCustomers.moreText = 'فيه عملاء تانيين: اكتب حروف أكتر من الاسم أو الكود';
@@ -375,7 +375,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     p.typing = true;
     const inp = p.q('[data-disc]');
     const ok = () => {
-      const t = numText(inp.value), v = Number(t);
+      const t = numText(inp.value.replace(/[%٪]\s*$/, '')), v = Number(t);   // «10%» = 10
       if (!/^\d{1,3}(\.\d{1,2})?$/.test(t) || v > 100) { say('لا يمكن ادخال نسبة خصم اكبر من 100%', 'ag-err'); inp.focus(); inp.select(); return; }
       close(p);
       l.disc = v; l.hand = true;

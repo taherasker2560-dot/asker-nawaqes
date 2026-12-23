@@ -16,7 +16,7 @@
 window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
-  const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [] };
+  const M = window.AgzaMedia || { mic: () => '', dictate: () => '', hush: () => {}, soundNames: () => [], nameFirst: (q, l) => l };
   // «بيان الحركة»: لحد 300 حرف (فارما فلاي 200، CashFlow.zMemo)، وقرب الآخر الخانة بتقول فاضل كام حرف
   const NOTES = { cmNote: 1, cpNote: 1, ccNote: 1 };
   function noteLeft(t) {
@@ -58,7 +58,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   const denomName = (d) => (d < 1 ? '× ( ' + arDigits(Math.round(d * 100)) + ' ) ' + curMoney()[1] : '× ( ' + arDigits(d) + ' ) ' + curMoney()[2]);
   const ascii = (s) => String(s == null ? '' : s).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
     .replace(/[٫,]/g, (c) => (c === '٫' ? '.' : ''));
-  const amount = (v) => { const t = ascii(v).trim(); return t === '' ? null : (/^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
+  const amount = (v) => { const t = ascii(String(v == null ? '' : v).trim().replace(/,(?=[\d٠-٩]{1,2}$)/, '.')).trim();   // «1,5» = 1.5، و«1,500» = 1500
+    return t === '' ? null : (/^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN); };
   const words = (t) => ascii(t).replace(/[*(),.%\\]/g, ' ').split(/\s+/).filter(Boolean);
   const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID()
     : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
@@ -96,14 +97,24 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     // × الشباك واختصارات القوايم وكليك القوايم بتعدّي على الحارس برضه («متأكد من الخروج وعدم الحفظ؟»)
     if (ui.onLeave) ui.onLeave((go) => (exitGuard ? exitGuard(go) : false));
     const body = ui.body();
-    // كل خانة رقم: الضغطة بتعلّم الرقم كله، فالكتابة بتبدّله (زي خانات السيستم)
-    body.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
+    // كل خانة رقم: الضغطة بتعلّم الرقم كله (agza.js، في نفس اللحظة). التعليم المتأخر اللي كان هنا كان بيبلع أول رقم لو اتكتب بسرعة (1000 بقت 000)
     body.addEventListener('click', (e) => { if (e.target.closest('[data-act="exit"]') && !e.target.closest('.sa-pop') && !(exitGuard && exitGuard())) ui.closeWindow(); });
     body.addEventListener('click', (e) => {   // «..» أو اسم الحساب نفسه
       const o = e.target.closest('.cs-accrow output'), b = e.target.closest('[data-pickacc]') || (o && o.parentNode.querySelector('[data-pickacc]'));
       if (b && !e.target.closest('.sa-pop')) pickAccount(b);
     });
     return body;
+  }
+  // الخروج وفيه مبلغ مكتوب لسه ماتحفظش: نفس سؤال فارما فلاي في التصفية
+  function leaveGuard(dirty) {
+    return (go) => {
+      if (!dirty()) return false;
+      const t = top();
+      if (t && t.save) close(t);
+      else if (t && t.name === 'ask') return true;
+      ask('متأكد من الخروج وعدم الحفظ؟', typeof go === 'function' ? go : () => ui.closeWindow());
+      return true;
+    };
   }
   // Enter بيودّي للخانة اللي بعدها، وآخر خانة بتحفظ
   function enterNext(e, ids, save) {
@@ -127,7 +138,6 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const w = shade.firstChild;
     const p = { name, w, shade, key: null, esc: null, q: (s) => w.querySelector(s), err: (t) => { const x = w.querySelector('.sa-err'); if (x) x.textContent = t || ''; } };
     w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (p.esc) p.esc(); else close(p); } });
-    w.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) setTimeout(() => { if (document.activeElement === t) t.select(); }, 0); });
     pops.push(p);
     return p;
   }
@@ -137,7 +147,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     M.hush();
     pops.splice(i, 1);
     p.shade.remove();
-    if (p.back && p.back.focus) setTimeout(() => p.back.focus(), 0);
+    const back = p.back;
+    if (back && back.focus) { back.focus(); setTimeout(() => { if (!top() && document.activeElement === document.body) back.focus(); }, 0); }
   }
   const top = () => pops[pops.length - 1];
   // «تأكيد»: «نعم» عليها المؤشر (طلبه 2026-12-14؛ كان «لا» زي فارما فلاي)؛ Y / N والأسهم وEnter
@@ -151,6 +162,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { p.back = null; close(p); yes(); };
     n.onclick = () => { close(p); if (opt.no) opt.no(); };
+    p.esc = () => n.click();   // Esc و× = «لا»: كان بيقفل السؤال بس والشاشة بتفضل من غير مؤشر
     y.focus();
     p.key = (e) => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
@@ -796,7 +808,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (a === 0) { flash('يجب ادخال قيمة لا تساو صفر فى خانة المبلغ', true); $q('#cmAmount').focus(); return; }
       if (!acc) { flash(which === 'pay' ? 'اختار الحساب' : 'يجب اختيار حساب لاضافة المبلغ اليه', true); return; }
       const what = opName(), note = $q('#cmNote').value;
-      ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»؟', () => {
+      const left = which === 'pay' && accOf(acc) ? r2(Number(accOf(acc).balance || 0) - a) : 0;
+      ask(what + ': ' + money(a) + ' ' + (which === 'pay' ? 'من' : 'في') + ' «' + accName(acc) + '»' + (left < 0 ? '، ورصيده هيبقى بالسالب (' + money(left) + ')' : '') + '؟', () => {
         st.busy = true;
         const body2 = { kind: k, amount: a, account_id: Number(acc), note: note, client_uuid: st.uuid };
         if (k !== 'owner') body2.category_id = Number(st.op);
@@ -830,6 +843,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       else if (a === 'moves') moves();
       else if (a === 'cats' && !ui.show('cashcats')) flash('«تعريف مجالات المصروفات و المقبوضات» مش متاحة ليك', true);   // في شباكها
     });
+    exitGuard = leaveGuard(() => (amount($q('#cmAmount').value) || 0) > 0);
     keyFor = (e) => {
       const step = e.target === op ? { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key] : 0;
       if (step) { const r = opRows(), i = r.findIndex((x) => x.v === st.op); setOp(r[Math.max(0, Math.min(r.length - 1, i + step))].v); return true; }
@@ -847,8 +861,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const ts = words(t).slice(0, 5);
     if (!ts.length) return Promise.resolve([]);
     const and = encodeURIComponent('(' + ts.map((x) => 'name.ilike.*' + x + '*').join(',') + ')');
-    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=12')
-      .then((r) => (r && r.length ? r : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))));
+    return ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true&and=' + and + '&order=name.asc&limit=100')
+      .then((r) => (r && r.length ? M.nameFirst(q, r, null, 12) : ui.call('/v_customer_pick?select=' + CUST + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))));
   }
   function findSuppliers(q) {
     const S = 'id,name,legacy_id,active', t = ascii(q).trim();
@@ -856,8 +870,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const ts = words(t).slice(0, 5);
     if (!ts.length) return ui.call('/suppliers?select=' + S + '&active=eq.true&order=name.asc&limit=30');
     const and = encodeURIComponent('(' + ts.map((x) => 'name.ilike.*' + x + '*').join(',') + ')');
-    return ui.call('/suppliers?select=' + S + '&active=eq.true&and=' + and + '&order=name.asc&limit=30')
-      .then((r) => (r && r.length ? r : ui.call('/suppliers?select=' + S + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))));
+    return ui.call('/suppliers?select=' + S + '&active=eq.true&and=' + and + '&order=name.asc&limit=100')
+      .then((r) => (r && r.length ? M.nameFirst(q, r, null, 30) : ui.call('/suppliers?select=' + S + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))));
   }
   // خانة بحث بنتايج تحتها: الأسهم تختار وEnter ياخد
   function picker(input, hitsBox, find, label, take) {
@@ -1100,7 +1114,9 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (chq && !paid) { flash('اكتب قيمة الشيك في «المدفوع»', true); $q('#cpPaid').focus(); return; }
       // زي فارما فلاي: الفواتير اللي اتعلّمت لازم المدفوع والخصم يغطوها
       const owedSel = r2(st.rows.filter((r) => st.picked.has(o.key(r))).reduce((x, r) => x + Number(r.total || 0), 0));
-      if (settle.length && r2(paid + disc) < owedSel) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(owedSel) + ')', true); $q('#cpPaid').focus(); return; }
+      // واللي اتدفعله تحت الحساب قبل كده بيتحسب، زي تصفية المبيعات: مجموع اللي لسه ناقص مديونيته
+      const prior = st.bal == null ? 0 : Math.max(0, r2(st.rows.reduce((x, r) => x + Number(r.total || 0), 0) - st.bal)), need = Math.max(0, r2(owedSel - prior));
+      if (settle.length && r2(paid + disc) < need) { flash('المبلغ المدفوع يجب ان يغطى مديونية الفواتير التى تم اختيارها (' + money(need) + (prior && need ? ' بعد الرصيد السابق ' + money(prior) : '') + ')', true); $q('#cpPaid').focus(); return; }
       ask('تصفية «' + s.name + '»: ' + (paid ? (chq ? 'شيك رقم ' + chq.no + ' بـ ' + money(paid) + ' من «' + accName(acc) + '» يستحق ' + dmy(chq.due)
         : 'مدفوع ' + money(paid) + ' من «' + accName(acc) + '»') : 'من غير دفع') + (disc ? '، وخصم ' + money(disc) : '') +
         (settle.length ? '، و' + settle.length + ' فاتورة تتعلّم مسددة' : '') + '؟', () => sure(st, body, again, CHANGED, () => {
@@ -1496,6 +1512,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       }
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
+    exitGuard = leaveGuard(() => (amount($q('#ctAmount').value) || 0) > 0);
     keyFor = (e) => enterNext(e, ['ctFrom', 'ctAmount', 'ctTo'], save);
     loadAccounts().then(() => {
       if (kindNow() !== 'cash-transfer') return;
@@ -1577,7 +1594,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
         else send();
       };
       p.q('[data-ok]').onclick = ok;
-      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input[data-name], input[data-open]')) { ok(); return true; } return false; };
+      p.key = (e) => { if (e.key === 'Enter' && e.target.matches('input[data-name], input[data-open]')) { const o = p.q('[data-open]'); if (e.target !== o && !o.disabled) o.focus(); else ok(); return true; } return false; };
       p.q('[data-name]').focus();
     };
     // «الحركة» زي فارما فلاي: يسأل عن عدد العمليات الأول، وبعدين آخر N عملية الأحدث الأول
@@ -1647,6 +1664,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   // ------------------------------------------------------------------ «نتيجة الشيكات الشهرية»
   function openChecks(u) {
     ui = u;
+    if (!boss()) { denied('نتيجة الشيكات الشهرية', 'للمالك والمدير'); return; }
     const now = new Date();
     const st = { m: now.getMonth(), y: now.getFullYear() };
     const years = [];
