@@ -156,6 +156,8 @@ assert.equal(T.discounted(G, 0, 10, 0), -20, 'a percentage'); assert.equal(T.dis
 assert.equal(T.discounted(G, 50, 10, 0), -25, 'the percentage is of the whole bill, «/» money with it');
 assert.equal(T.discounted(G, 5, 0, 500), -205, 'never below nothing to pay'); assert.equal(T.discounted(G, 5, 0, 0), 0, 'emptied: no discount');
 assert.deepEqual([T.cleanBills({ bills: [{ cart: [], extra: 12.5 }] }).bills[0].extra, T.cleanBills({ bills: [{ cart: [], extra: -3 }] }).bills[0].extra], [12.5, 0], '«/» money is kept with the open bill');
+{const good={id:'a',name:'زبون',at:'2026-12-24T10:00:00Z',bill:{kind:'sale',cart:[{c:1,n:'A',q:2,p:10,k:2,base:10}],adj:-1}};const h=T.cleanHeld([good,{id:'b',name:'',bill:good.bill},{id:'c',name:'فاضية',bill:{cart:[]}},null,{id:'d',name:'x'}]);
+ assert.deepEqual(h.map(x=>[x.id,x.name,x.bill.cart.length,x.bill.adj]),[['a','زبون',1,-1]],'a held bill needs a name and something in it');assert.deepEqual(T.cleanHeld('x'),[]);assert.equal(T.cleanHeld(Array(70).fill(good)).length,T.MAX_HELD);}
 assert.notEqual(T.partsError(1, 0, 1), '', 'an item that does not split'); assert.equal(T.partsError(2, 0, 1), ''); assert.equal(T.partsError(2, 1, 1), '');
 assert.notEqual(T.partsError(2, 0, 2), '', 'parts less than a box'); assert.notEqual(T.partsError(2, 0, 0), ''); assert.notEqual(T.partsError(2, 0, 1.5), '');
 const N = [{ item_id: 1, name: 'BRUFEN 600 30TAB' }, { item_id: 2, name: 'BRUFEN 400 30TAB' }, { item_id: 3, name: 'IBU BRUFEN LIKE' }];
