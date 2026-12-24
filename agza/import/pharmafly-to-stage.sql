@@ -275,10 +275,11 @@ from pf_raw."posItemsX" i where i."TicketID" in (select code from stage.exchange
 create temp table t_parts on commit drop as
 select code as id, pack_parts as parts from stage.items;
 
--- محتوى الكارت «بالقرص» (ph.import_sale_rules): وحدة من الكارت = Packs علبة + Units وحدة من الصنف الأصلي
+-- محتوى الكارت «بالقرص» (ph.import_sale_rules): وحدة من الكارت = Packs علبة + Units وحدة من الصنف الأصلي،
+-- والكمية في فارما فلاي لعلبة كاملة من الكارت: لو الكارت نفسه متقسّم وحدات، بتتقسم على وحداته
 truncate stage.item_contents;
 insert into stage.item_contents (master_code, item_code, qty_units)
-select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))
+select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))::numeric / greatest(max(mt.parts), 1)
 from pf_raw."Ingredients" g
 join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false) and not coalesce(m."Manufactured", false)
 join t_parts mt on mt.id = g."MasterItemID"

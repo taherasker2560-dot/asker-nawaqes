@@ -32,7 +32,8 @@ function fakeBooks(){
     bars:{'6220000000201':201,'6220000000204':201},
     custs:[{id:7,name:'عميل تجربة',phone:'201000000007',credit_limit:100,balance:95,active:true},{id:8,name:'عميلة تانية',phone:'201000000008',credit_limit:0,balance:0,active:true,legacy_id:'55',max_ticket:5,discount_pct:5},
       // «نسبة الخصم الممنوحة للعميل» 15% (أعلى من «أقصى نسبة خصم» 10%): خصم الكارت مش خصم البياع
-      {id:9,name:'عميل خصم كارت',phone:'201000000009',credit_limit:0,balance:0,active:true,legacy_id:'66',discount_pct:15}],
+      {id:9,name:'عميل خصم كارت',phone:'201000000009',credit_limit:0,balance:0,active:true,legacy_id:'66',discount_pct:15},
+      {id:10,name:'زبون توصيل بس',phone:'201000000010',credit_limit:0,balance:0,active:true,legacy_id:'88',is_credit:false}],
     sales:[],returns:[],calls:[],held:[]};
   const item=id=>db.items.find(i=>i.id===Number(id));
   const lineC=(price,parts,packs,units)=>{const c=Math.round(price*100);return parts<=1||!units?(packs+units)*c:Math.ceil((packs*c+units*c/parts-0.5)/5-1e-7)*5};   // زي ph.line_value: لفوق لأقرب 5 قروش
@@ -500,6 +501,12 @@ function fakeBooks(){
     await code('203');await nRows(1);
     // كارت عليه «أقصى حد لكل عملية بيع» (5): بكود فارما فلاي (55)، بيسأل، و«لا» مابتحفظش
     await page.keyboard.press('KeyR');await pop('credit');
+    // عميل كارته مش آجل (توصيل بس): مابيتختارش، لا بالكود ولا بالاسم، زي فارما فلاي (2026-12-24)
+    await page.keyboard.type('88');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/«زبون توصيل بس» مش من العملاء الآجلين/.test(document.querySelector('.sa-pop[data-name="credit"] .sa-err').textContent));
+    await page.fill('input[data-name]','زبون');await page.press('input[data-name]','Enter');
+    await page.waitForFunction(()=>/مفيش عميل آجل بالاسم ده/.test(document.querySelector('.sa-pop[data-name="credit"] .sa-err').textContent));
+    await page.fill('input[data-name]','');await page.fill('.sa-pop[data-name="credit"] [data-code]','');await page.focus('.sa-pop[data-name="credit"] [data-code]');
     await page.keyboard.type('55');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('input[data-name]').value==='عميلة تانية');
     // خصم الكارت (5%) اتحط لوحده: 10.00 − 0.50

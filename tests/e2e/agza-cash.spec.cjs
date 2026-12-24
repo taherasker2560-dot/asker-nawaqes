@@ -26,7 +26,10 @@ function fakeBooks(){
     purchases:{unpaid:7000,paid:2000,extra_discount:0,total:9000},stock:{begin:50000,end:b.basis==='batch'?50500:51000,diff:b.basis==='batch'?500:1000},
     expenses:{rows:[{name:'كهربا تجربة',total:400}],total:400},revenues:{rows:[{name:'إيراد تجربة',total:50}],total:50},
     income:12000-9000+(b.basis==='batch'?500:1000)-400+50,owner:{in:1000,out:300,rows:[{day:'2031-01-05',time:'10:00',kind:'سحب من صاحب المنشأة',amount:300,account:'خزنة تجربة',note:'سحب تجربة'}]}});
-  function handle(route){
+  // hold(fn): رد الدالة دي بيستنى لحد ما open() (حساب بطيء)
+  db.hold=fn=>{let open;const g={fn,gone:new Promise(ok=>{open=ok})};db.gate=g;return()=>{db.gate=null;open()}};
+  async function handle(route){
+    const gate=db.gate;if(gate&&route.request().url().includes(gate.fn)&&route.request().method()==='POST')await gate.gone;
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
     const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
@@ -64,6 +67,7 @@ function fakeBooks(){
       rows:[{day:'2031-01-03',time:'09:30:00',amount:-500,party:'مورد تجربة',op:'مدفوعات نقدية - سداد مشتريات',note:'إيصال تجربة',user:'مالك تجربة'},
         {day:'2031-01-02',time:'09:00:00',amount:1500,party:null,op:'تحويل نقدية بين الحسابات',note:null,user:'مالك تجربة'}]});
     if(p==='/rpc/post_cash_transfer')return json(200,'CT-2031-000001');
+    if(p==='/v_customer_pick'&&decodeURIComponent(u.search).includes('تاني'))return json(200,[{id:6,name:'عميل تاني تجربة',phone:null,balance:80,legacy_id:'78',active:true}]);
     if(p==='/v_customer_pick')return json(200,[{id:5,name:'عميل تجربة',phone:'01000000000',balance:250,legacy_id:'77',active:true}]);
     if(p==='/rpc/customer_unsettled')return json(200,{balance:250,n:2,rows:[
       {doc_type:'sale',doc_id:21,no:'T-1',day:'2031-01-10',time:'10:00',value:200,discount:10,net:190,paid:40,rest:150,sub:'موظف تجربة · 501'},
@@ -465,6 +469,23 @@ function fakeBooks(){
     await page.fill('#cpQ','تاني');await page.waitForSelector('#cpHits:not(.hidden) button');await page.press('#cpQ','Enter');
     await page.waitForSelector('.sa-pop[data-name="ask"]');assert.equal(await page.textContent('.sa-qtext'),'هل تريد تغيير هذا المورد');
     await page.keyboard.press('KeyN');assert.equal(await page.inputValue('#cpQ'),'مورد تجربة');
+    // حساب المورد بطيء: المؤشر في «الخصم» في ساعتها، واللي اتكتب في «المدفوع» بيفضل فيه، والحفظ بيستنى (2026-12-24: كان بينزل خصم)
+    let open=db.hold('supplier_unsettled');
+    await page.fill('#cpQ','تاني');await page.waitForSelector('#cpHits:not(.hidden) button');await page.press('#cpQ','Enter');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('KeyY');
+    await page.waitForFunction(()=>document.activeElement.id==='cpDisc');
+    assert.equal(await page.$$eval('#cpRows tr[data-k]',r=>r.length),0,'فواتير المورد الأول مابتفضلش');
+    await page.keyboard.press('Enter');await page.keyboard.press('Enter');assert.equal(await focused(page),'cpPaid');
+    await page.keyboard.type('150');
+    const nPay=db.calls.filter(c=>c.fn==='pay_supplier').length;
+    await page.click('[data-act="save"]');await msg(page,/بجيب حساب المورد/);assert.equal(await page.$('.sa-pop'),null);
+    await page.focus('#cpPaid');open();await page.waitForSelector('#cpRows tr[data-k]');
+    assert.deepEqual([await focused(page),await page.inputValue('#cpPaid'),await page.inputValue('#cpDisc')],['cpPaid','150','0']);
+    assert.equal(await page.textContent('#cpAfter'),'1,350.00');
+    // اسم اتكتب من غير ما يتختار: مايدفعش للي قبله
+    await page.fill('#cpQ','مورد حد تاني');await page.click('[data-act="save"]');await msg(page,/الاسم المكتوب مش «مورد تاني تجربة»/);
+    assert.equal(db.calls.filter(c=>c.fn==='pay_supplier').length,nPay);
+    await page.fill('#cpPaid','');
 
     // ---------------------------------------------------------------- «تصفية مبيعات أجلة» (المالك: بخصم ولأي حساب)
     await menu(page,'4.4');
@@ -535,6 +556,27 @@ function fakeBooks(){
     assert.equal(await page.inputValue('#sfCust'),'عميل تجربة','«متابعة المبيعات» على العميل');
     await menu(page,'4.4');await page.fill('#ccQ','عميل');await page.waitForSelector('#ccHits:not(.hidden) button');await page.press('#ccQ','Enter');
     await page.waitForSelector('#ccRows tr[data-k]');
+    // حساب العميل بطيء، زي المورد: عميل تاني، والمبلغ اتكتب قبل ما فواتيره توصل
+    await page.fill('#ccPaid','70');
+    open=db.hold('customer_unsettled');
+    await page.fill('#ccQ','تاني');await page.waitForSelector('#ccHits:not(.hidden) button');await page.press('#ccQ','Enter');
+    assert.equal(await focused(page),'ccDisc');assert.equal(await page.inputValue('#ccPaid'),'','مبلغ العميل الأول مابيفضلش');
+    await page.keyboard.press('Enter');assert.equal(await focused(page),'ccPaid');await page.keyboard.type('30');
+    await page.click('[data-act="save"]');await msg(page,/بجيب حساب العميل/);assert.equal(await page.$('.sa-pop'),null);
+    await page.focus('#ccPaid');open();await page.waitForSelector('#ccRows tr[data-k]');
+    assert.deepEqual([await focused(page),await page.inputValue('#ccPaid'),await page.inputValue('#ccDisc')],['ccPaid','30','0']);
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    assert.match(await page.textContent('.sa-qtext'),/تصفية «عميل تاني تجربة»: مدفوع 30\.00/);
+    await page.keyboard.press('KeyY');await msg(page,/اتحصّل 30\.00 من «عميل تاني تجربة»/);
+    const c2=last('collect_customer').body.p;assert.deepEqual([c2.customer_id,c2.amount,c2.discount],[6,30,0]);
+    assert.equal(await focused(page),'ccQ','العميل اللي بعده على طول');
+    // والبحث نفسه بطيء: Enter قبل النتيجة، والمبلغ اتكتب بالماوس في «المدفوع»
+    open=db.hold('customer_unsettled');
+    await page.fill('#ccQ','عميل');await page.press('#ccQ','Enter');await page.focus('#ccPaid');await page.keyboard.type('45');
+    await page.waitForFunction(()=>/عميل تجربة/.test(document.querySelector('#ccWho').textContent));open();
+    await page.waitForFunction(()=>/المديونية/.test(document.querySelector('#ccWho').textContent)&&/عميل تجربة/.test(document.querySelector('#ccWho').textContent));
+    assert.deepEqual([await focused(page),await page.inputValue('#ccPaid'),await page.inputValue('#ccDisc')],['ccPaid','45','0']);
+    await page.fill('#ccPaid','');
     await page.click('#ccRows tr[data-k="sale:21"]');
     await page.waitForSelector('#ccRows tr.cur[data-k="sale:21"]');
     await page.click('[data-act="inv"]');

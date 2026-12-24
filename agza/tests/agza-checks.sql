@@ -6761,3 +6761,13 @@ update ph.items set track_stock = false where id between 12481 and 12484;
 select tst.eq((select string_agg(track_stock::text, ' ' order by id) from ph.items where id between 12481 and 12484), 'true false false false',
               'اللي ليه رصيد وبيع رجعله رصيده، وكارت «بالقرص» والخدمة والفاضي زي ما هم');
 rollback;
+-- كارت «بالقرص» متقسّم وحدات (202612242300): الكمية في فارما فلاي لعلبة كاملة منه، فبتتقسم على وحداته؛ واللي اتعدّل في أجزا أو كارته من غير تقسيم زي ما هو
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price) values (12491, 'DEMO BOX', 30, 90), (12492, 'DEMO SPLIT CARD', 10, 5), (12493, 'DEMO ONE CARD', 1, 5), (12494, 'DEMO EDITED CARD', 10, 5);
+insert into stage.item_contents (master_code, item_code, qty_units) values (12492, 12491, 1), (12493, 12491, 1), (12494, 12491, 1);
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12492, 12491, 1), (12493, 12491, 1), (12494, 12491, 3);
+\ir ../db/migrations/202612242300_agza_content_per_unit.sql
+select tst.eq((select string_agg(qty_units::text, ' ' order by master_item_id) from ph.item_contents where master_item_id between 12492 and 12494), '0.1000 1.0000 3.0000',
+              'الكارت المتقسّم بيطلّع وحدة لكل علبة منه، والباقي زي ما هو');
+rollback;
