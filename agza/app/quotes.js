@@ -20,7 +20,7 @@
   // قيمة الكمية بسعر البيع زي الدفتر (ph.line_value) وفارما فلاي: لو فيها وحدات من العلبة بتترفع لفوق لأقرب 5 قروش (200 ÷ 3 = 66.67 → 66.70)
   const lineCents = (l) => { const c = cents(l.price), pk = Number(l.packs) || 0, u = Number(l.units) || 0;
     return l.parts <= 1 || !(u % l.parts) ? Math.round((pk + u / Math.max(1, l.parts)) * c + 1e-7) : Math.max(0, Math.ceil((pk * c + u * c / l.parts - 0.5) / 5 - 1e-7) * 5); };
-  const subC = () => st.draft.lines.reduce((s, l) => s + lineCents(l), 0);
+  const subC = () => window.AgzaTotal(st.draft.lines, lineCents);   // المجموع بيترفع مرة واحدة زي فاتورة البيع
   const discC = () => cents(st.draft.disc);
   const today = () => { const d = new Date(), p = (n) => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const uuid = () => {

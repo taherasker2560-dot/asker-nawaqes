@@ -356,7 +356,7 @@
     }
     body.innerHTML = rows.join('') + '<tr class="sa-entry">' + entry + '</tr>';
     const t = $q('[data-s="total"]');
-    if (t) t.textContent = n2(d.lines.reduce((s, l) => s + lineCents(l), 0));
+    if (t) t.textContent = n2(window.AgzaTotal(d.lines, lineCents));
     home();
   }
   function home() {

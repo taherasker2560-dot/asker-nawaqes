@@ -2830,7 +2830,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const ops = (rows || []).filter((r) => !r.settled);
     // قيمة السطر بسعر البيع زي الدفتر (ph.line_value): اللي الشباك بيوريه هو اللي بيتسجل
     const xval = (l) => partsC(cents(l.price), l.parts, l.packs || 0, l.parts > 1 ? (l.units || 0) : 0);
-    const listC = b.lines.reduce((sum, l) => sum + xval(l), 0);
+    const listC = window.AgzaTotal(b.lines, xval);   // المجموع بيترفع مرة واحدة زي الفاتورة (ph.round_total)
     const lost = cents(b.disc) > 0 || b.lines.some((l) => handOf(l) > 0 || offOf(l) > 0);
     let at = ops.length ? 0 : -1, cust = null, found = [];
     // «مبيعات آجلة مع الاستبدال» (فارما فلاي PosCreditExchange، «آجل مع التبادل»): عميل آجل بياخد ويرجّع بضاعة على عملية تبادل باسمه
@@ -2959,7 +2959,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const b = bill(), k = kind;
     if (!b.lines.length) { flash('الفاتورة فاضية: ضيف الأصناف اللي هتتطبع في الفاتورة الأول', true); return; }
     const lineV = (l) => partsC(cents(l.price), l.parts, l.packs || 0, l.parts > 1 ? (l.units || 0) : 0);   // زي شاشة البيع والدفتر
-    const gross = b.lines.reduce((s, l) => s + lineV(l), 0);
+    const gross = window.AgzaTotal(b.lines, lineV);
     const disc0 = clamp(cents(b.disc), 0, gross);
     const p = popup('unp', 'فاتورة مبيعات غير مرصدة',
       '<p class="ag-muted sa-fnote">فاتورة مبيعات مطبوعة بالأصناف اللي على الشاشة: مابتخصمش من المخزون ومابتدخلش فلوس الخزنة</p>' +

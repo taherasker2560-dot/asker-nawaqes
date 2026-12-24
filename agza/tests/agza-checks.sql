@@ -6495,6 +6495,94 @@ reset role;
 select tst.fails(format('update ph.sale_lines set qty_units = 1 where sale_id = %s', current_setting('tst.sp')), 'مابيتعدلش', 'والدفتر مقفول زي ما كان');
 rollback;
 
+-- فروق القروش (202612250200): الاجمالي بيترفع مرة واحدة زي فاتورة البيع في التبادل وعرض الأسعار والحجز وتسليمه والفاتورة الغير مرصدة،
+--   وتكلفة اللي رجع على كذا مرة = تكلفة السطر بالظبط، و3 ← 2 ← 3 بيرجّع كل رقم زي ما كان
+begin;
+insert into ph.suppliers (name, kind, legacy_id) values ('مورد قروش تجربة', 'warehouse', '9212');
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values
+  (12251, 'DEMO THIRD A TAB', 3, 100, false), (12252, 'DEMO THIRD B TAB', 3, 100, false), (12253, 'DEMO THIRD C TAB', 3, 100, false);
+select tst.eq((select string_agg(ph.round_total(g, o)::text, ' ' order by n) from (values (1, 100.05, 0.05), (2, 100.05, 0.044), (3, 47.99, 0), (4, 0, 0), (5, 12.005, 0), (6, 12.006, 0)) v (n, g, o)),
+  '100.00 100.05 48.00 0 12.00 12.05', 'التقريب: مرة واحدة لفوق لأقرب 5 قروش، ونص القرش بيقع');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.save_purchase(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-000000000001', 'supplier_id', (select id from ph.suppliers where legacy_id = '9212'),
+  'supplier_doc_no', 'PI-1', 'invoice_date', ph.business_day(), 'lines',
+  (select jsonb_agg(jsonb_build_object('item_id', i, 'packs', 6, 'disc', 50)) from generate_series(12251, 12253) i)));
+select set_config('tst.l3', (select jsonb_agg(jsonb_build_object('item_id', i, 'packs', 0, 'units', 1))::text from generate_series(12251, 12253) i), false);
+-- شريط من كل علبة بـ 100: كل سطر 33.35، والاجمالي 100.00 مش 100.05
+select set_config('tst.xp', ph.save_exchange('{"name": "قروش تجربة"}') ->> 'id', false);
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-000000000002', 'exchange_id', current_setting('tst.xp')::bigint, 'direction', 'out',
+  'lines', current_setting('tst.l3')::jsonb)) ->> 'total', '100.00', 'التبادل: 3 شرايط من 3 علب بـ 100 = 100.00');
+select tst.eq((select concat_ws(' ', d ->> 'total', d #>> '{lines,0,line_total}') from ph.exchange_doc((ph.exchange_moves(current_setting('tst.xp')::bigint) #>> '{out,0,id}')::bigint) d),
+  '100.00 33.35', 'والسطر لوحده 33.35 زي ما هو');
+select set_config('tst.qp', ph.save_quote(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-000000000003', 'discount', 10, 'lines', current_setting('tst.l3')::jsonb)) ->> 'id', false);
+select tst.eq((select concat_ws(' ', q ->> 'subtotal', q ->> 'discount', q ->> 'total') from ph.quote_get(current_setting('tst.qp')::bigint) q), '100.00 10.00 90.00', 'عرض الأسعار: 100 − 10 = 90');
+select tst.fails($$select ph.save_reservation(jsonb_build_object('customer_name', 'زبون', 'deposit', 100.05, 'lines', current_setting('tst.l3')::jsonb))$$, 'أكبر من اجمالى', 'العربون مايعدّيش الاجمالي بعد التقريب');
+select set_config('tst.rp', ph.save_reservation(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-000000000004', 'customer_name', 'زبون القروش', 'deposit', 40,
+  'lines', current_setting('tst.l3')::jsonb)) ->> 'id', false);
+select tst.eq((select concat_ws(' ', r ->> 'total', r ->> 'deposit') from ph.reservation_get(current_setting('tst.rp')::bigint) r), '100.00 40.00', 'الحجز بنفس اجمالي الفاتورة اللي هتطلع منه');
+select tst.eq((select concat_ws(' ', d ->> 'total', d ->> 'deposit', d ->> 'collect') from ph.deliver_reservation(jsonb_build_object('id', current_setting('tst.rp')::bigint,
+  'client_uuid', '12250000-0000-0000-0000-000000000005')) d), '100.00 40.00 60.00', 'التسليم: الفاتورة 100 ويتحصّل 60');
+select tst.eq((select concat_ws(' ', s ->> 'gross', s ->> 'discount', s ->> 'net') from ph.save_unposted_sale(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-000000000006',
+  'customer_name', 'زبون القروش', 'doc_at', now() - interval '1 hour', 'discount', 5, 'lines', current_setting('tst.l3')::jsonb)) s), '100.00 5.00 95.00', 'الفاتورة الغير مرصدة: 100 − 5 = 95');
+reset role;
+select tst.eq((select concat_ws(' ', s.subtotal, s.discount, s.total, s.paid, s.on_credit) from ph.sales s join ph.reservations r on r.sale_id = s.id where r.id = current_setting('tst.rp')::bigint),
+  '100.05 0.05 100.00 100.00 0.00', 'وفاتورة التسليم زي شاشة البيع: السطور 100.05 والتقريب على الخصم');
+select tst.eq((select count(*) from ph.party_ledger where doc_type = 'sale' and doc_id = (select sale_id from ph.reservations where id = current_setting('tst.rp')::bigint)), 0::bigint, 'ومن غير قرش على حساب حد');
+update ph.settings set total_round = 0 where id = 1;
+select tst.eq(ph.round_total(100.05, 0.05), 100.05, '«من غير تقريب» في الإعدادات: مجموع السطور زي ما هو');
+update ph.settings set total_round = 0.05 where id = 1;
+-- علبة بـ 50 تكلفة (الشريط 16.6667) اتباعت شرايط ورجعت شريط شريط: تكلفة المرتجعات = تكلفة البيعة
+set role authenticated;
+select set_config('tst.sp', ph.post_sale('{"client_uuid": "12250000-0000-0000-0000-000000000007", "lines": [{"item_id": 12251, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 100}]}') ->> 'sale_id', false);
+select ph.post_sale_return(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-00000000001' || g, 'sale_id', current_setting('tst.sp')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', l.id, 'qty_units', 1))))
+from generate_series(1, 3) g, (select id from ph.sale_lines where sale_id = current_setting('tst.sp')::bigint) l;
+select tst.eq((select concat_ws(' ', count(*), sum((x ->> 'cost')::numeric), sum((x ->> 'total')::numeric), sum((x ->> 'profit')::numeric)) from jsonb_array_elements(ph.report_profit(
+  jsonb_build_object('by', 'item', 'from', ph.business_day(), 'to', ph.business_day() + 1)) -> 'rows') x where x ->> 'code' = '12251' and x ->> 'kind' = 'مرتجعات'),
+  '3 -50.00 -100.00 -50.00', 'تقرير الربح: 3 مرتجعات بشريط، تكلفتهم 50.00 بالظبط (كانت 50.01)');
+-- كارت «بالقرص» 3 وحدات فيه وحدة واحدة من صنف: اتباع كله ورجع وحدة وحدة، والمحتوى رجع كامل (كان بينقص 0.01)
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12254, 'DEMO THIRD CARD', 3, 90, false, false);
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12254, 12252, 0.3333);
+select set_config('tst.cs', (select sum(qty_units)::text from ph.stock_balances where item_id = 12252), false);
+set role authenticated;
+select set_config('tst.sc', ph.post_sale('{"client_uuid": "12250000-0000-0000-0000-000000000030", "lines": [{"item_id": 12254, "packs": 1}],
+  "payments": [{"method": "cash", "amount": 90}]}') ->> 'sale_id', false);
+select tst.eq(current_setting('tst.cs')::numeric - (select sum(qty_units) from ph.stock_balances where item_id = 12252), 1.00, 'الكارت طلّع وحدة من الصنف اللي جواه');
+select ph.post_sale_return(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-00000000004' || g, 'sale_id', current_setting('tst.sc')::bigint,
+  'lines', jsonb_build_array(jsonb_build_object('sale_line_id', l.id, 'qty_units', 1))))
+from generate_series(1, 3) g, (select id from ph.sale_lines where sale_id = current_setting('tst.sc')::bigint and content_of is null) l;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12252), current_setting('tst.cs')::numeric, 'والكارت رجع على 3 مرات: محتواه رجع كله');
+-- 3 ← 2 ← 5 ← 3: الكميات والتكلفة والسعر زي ما كانوا (شريط كمان اتباع عشان الرصيد يبقى علب كاملة)
+select ph.post_sale('{"client_uuid": "12250000-0000-0000-0000-000000000020", "lines": [{"item_id": 12251, "units": 1}], "payments": [{"method": "cash", "amount": 33.35}]}');
+reset role;
+create temp table pc_t as select 'm' || m.id as k, m.qty_units as q, m.unit_cost as c from ph.stock_moves m where m.item_id = 12251
+  union all select 's' || l.id, l.qty_units, l.unit_price from ph.sale_lines l where l.item_id = 12251
+  union all select 'r' || l.id, l.qty_units, null from ph.sale_return_lines l where l.item_id = 12251
+  union all select 'b' || b.batch_id, b.qty_units, x.unit_cost from ph.stock_balances b join ph.batches x on x.id = b.batch_id where b.item_id = 12251
+  union all select 'c' || c.sale_line_id, c.law_cost, null from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.item_id = 12251;
+grant select on pc_t to authenticated;
+update ph.items set pack_parts = 2 where id = 12251;
+select tst.eq((select count(*) > 0 from ph.stock_moves where item_id = 12251 and qty_units <> trunc(qty_units)), true, 'من 3 لـ 2: الشريط بقى بكسور');
+select tst.eq((select count(*) from ph.item_parts_exact) > 0, true, 'والرقم من غير تقريب متشال');
+update ph.items set pack_parts = 5 where id = 12251;
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة في النص');
+update ph.items set pack_parts = 3 where id = 12251;
+select tst.eq((select string_agg(p.k || ': ' || p.q || ' ← ' || n.q || ' / ' || p.c || ' ← ' || n.c, '، ') from pc_t p join (
+    select 'm' || m.id as k, m.qty_units as q, m.unit_cost as c from ph.stock_moves m where m.item_id = 12251
+    union all select 's' || l.id, l.qty_units, l.unit_price from ph.sale_lines l where l.item_id = 12251
+    union all select 'r' || l.id, l.qty_units, null from ph.sale_return_lines l where l.item_id = 12251
+    union all select 'c' || c.sale_line_id, c.law_cost, null from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.item_id = 12251) n on n.k = p.k
+  where p.q is distinct from n.q or p.c is distinct from n.c), null::text, 'ورجع 3: كل كمية وسعر وتكلفة زي ما كانت');
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة');
+set role authenticated;
+select tst.fails($$select * from ph.item_parts_exact$$, 'permission denied', 'الجدول المساعد مقفول');
+select tst.fails($$select ph.parts_rescale('x', 'y', 1, 2, 3, 2)$$, 'permission denied', 'ودالته كمان');
+reset role;
+rollback;
+
 -- «الرئيسية» في التصميم «عصري» (202612221300): أعداد بس، وكل كارت بصلاحياته
 begin;
 insert into ph.items (id, name_en, pack_parts, public_price, track_stock) values (12221, 'DEMO HOME TAB', 1, 10, false);

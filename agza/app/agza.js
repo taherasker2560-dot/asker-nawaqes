@@ -1292,6 +1292,17 @@
       btns[0].focus();
     }).catch(function () { /* دفتر قديم من غير الدالة */ });
   }
+  // «تقريب اجمالى الفاتورة» لشاشات التبادل وعرض الأسعار والحجز والفاتورة الغير مرصدة (بالقرش)، زي شاشة البيع والدفتر (ph.round_total):
+  // قيم سطور الأجزاء بتتجمع بكسورها قبل ما كل سطر يترفع، ونص القرش بيقع، والمجموع بيترفع لفوق مرة واحدة. value(l) = قيمة السطر لوحده
+  window.AgzaTotal = function (lines, value) {
+    var o = window.AgzaShop || {}, step = Math.round(Number(o.total_round == null ? 0.05 : o.total_round) * 100), gross = 0, over = 0;
+    lines.forEach(function (l) {
+      var v = value(l), u = Number(l.units) || 0, n = Number(l.parts) || 1;
+      gross += v;
+      if (n > 1 && u % n) over += v - ((Number(l.packs) || 0) + u / n) * Math.round(Number(l.price || 0) * 100);
+    });
+    return step <= 1 || gross <= 0 ? gross : Math.max(0, Math.ceil((gross - over - 0.5) / step - 1e-7) * step);
+  };
   // «قايمة المهام تفتح مع البرنامج» (فارما فلاي ShowTaskListAtStartUp): لو متعلّمة وفيه مهمة لسه ماخلصتش، ومفيش شاشة مفتوحة
   function tasksAtStart() {
     var who = session;
