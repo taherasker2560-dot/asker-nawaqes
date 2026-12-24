@@ -390,10 +390,19 @@
     if (st.busy || locked() || half()) return;
     const d = st.draft;
     if (!d.lines.length) { say('مفيش أصناف في الحجز', 'ag-err'); return; }
+    // المبلغ من الدفتر: نفس اللي هيتحسب وقت التسليم (سعر النهارده وعرض الصنف وضريبته)، مش مجموع الأصناف المكتوبة على الشاشة
     const go = () => {
-      const left = subC() - depC();
-      ask('تسليم الحجز ' + st.draft.no + ' للعميل؟ هتتعمل فاتورة بيع بالأصناف بسعر النهارده، والعربون (' + n2(depC()) + ') بيتخصم منها: ' +
-        (left >= 0 ? 'تحصّل منه ' + n2(left) : 'ترجّعله ' + n2(-left)) + ' لو الأسعار ماتغيرتش.', () => {
+      st.busy = true;
+      say('بيتحسب…');
+      rpc('reservation_get', { p_id: st.draft.id }).then((g) => { st.busy = false; if (mine()) { say(''); sure(g); } })
+        .catch((e) => { st.busy = false; if (e.message !== '401' && mine()) { say('ماتسلّمش: ' + e.message, 'ag-err'); home(); } });
+    };
+    const sure = (g) => {
+      if (g.due == null) { say('ماتسلّمش: صنف في الحجز مالوش سعر: اكتب سعره في كارت الصنف', 'ag-err'); home(); return; }
+      const due = cents(g.due), left = due - depC();
+      ask('تسليم الحجز ' + st.draft.no + ' للعميل؟ هتتعمل فاتورة بيع بالأصناف بسعر النهارده: ' + n2(due) +
+        (due !== subC() ? ' (كان ' + n2(subC()) + ' وقت الحجز)' : '') + '، والعربون (' + n2(depC()) + ') بيتخصم منها: ' +
+        (left >= 0 ? 'تحصّل منه ' + n2(left) : 'ترجّعله ' + n2(-left)) + '.', () => {
         st.busy = true;
         say('بيتسلّم…');
         const id = st.draft.id;

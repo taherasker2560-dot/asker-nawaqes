@@ -1551,6 +1551,18 @@ select tst.eq(jsonb_array_length(ph.held_list('sale')), 0, 'واتشالت من 
 select (ph.hold_sale('{"name": "تانية", "bill": {"lines": [{"id": 600}]}}') ->> 'id')::bigint as hid2 \gset
 select tst.eq(ph.drop_held(:hid2) ->> 'name', 'تانية', '«الغاء» تذكرة');
 select tst.fails(format($$select ph.take_held(%s)$$, :hid2), 'قبل كده', 'واللي اتلغت مابتتحمّلش');
+-- الرد ضاع (202612250200): نفس الرقم = نفس التذكرة، ونفس الشاشة بتحمّلها تاني، وفاتورة اتباعت بتشيل تذكرتها
+select set_config('tst.hu', ph.hold_sale('{"client_uuid": "12250000-0000-0000-0000-0000000000a1", "name": "ضايعة", "total": 5, "bill": {"lines": [{"id": 600}]}}') ->> 'id', false);
+select tst.eq(ph.hold_sale('{"client_uuid": "12250000-0000-0000-0000-0000000000a1", "name": "ضايعة 2", "total": 7, "bill": {"lines": [{"id": 600}, {"id": 500}]}}') ->> 'id',
+  current_setting('tst.hu'), 'حفظ تاني بعد رد ضايع = نفس التذكرة');
+select tst.eq((select string_agg(concat_ws(' ', h ->> 'total', h ->> 'lines'), '، ') from jsonb_array_elements(ph.held_list()) h where h ->> 'name' like 'ضايعة%'), '7.00 2', 'بآخر اسم وإجمالي وأصناف، ومرة واحدة');
+select tst.eq(ph.take_held(current_setting('tst.hu')::bigint, '12250000-0000-0000-0000-0000000000b1') ->> 'name', 'ضايعة 2', 'اتحمّلت');
+select tst.eq(ph.take_held(current_setting('tst.hu')::bigint, '12250000-0000-0000-0000-0000000000b1') ->> 'name', 'ضايعة 2', 'والرد ضاع: نفس الشاشة بتاخدها تاني');
+select tst.fails(format($$select ph.take_held(%s, '12250000-0000-0000-0000-0000000000b2')$$, current_setting('tst.hu')), 'قبل كده', 'وشاشة تانية لأ');
+select tst.fails($$select ph.hold_sale('{"client_uuid": "12250000-0000-0000-0000-0000000000a1", "name": "x", "bill": {"lines": [{"id": 600}]}}')$$, 'اتحمّلت من الاسترجاع', 'ومابتترجعش محفوظة وهي مفتوحة على جهاز');
+select ph.hold_sale('{"client_uuid": "12250000-0000-0000-0000-0000000000a2", "name": "اتباعت", "bill": {"lines": [{"id": 600}]}}');
+select tst.eq(ph.drop_held_uuid('12250000-0000-0000-0000-0000000000a2'), true, 'الفاتورة اتباعت: تذكرتها اتشالت');
+select tst.eq((select count(*) from jsonb_array_elements(ph.held_list()) h where h ->> 'name' = 'اتباعت'), 0::bigint, 'ومش في القايمة');
 select tst.fails($$select * from ph.held_sales$$, 'permission denied', 'جدول التذاكر مقفول (من الدوال بس)');
 reset role;
 rollback;
@@ -6577,6 +6589,52 @@ select tst.eq((select string_agg(p.k || ': ' || p.q || ' ← ' || n.q || ' / ' |
     union all select 'c' || c.sale_line_id, c.law_cost, null from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.item_id = 12251) n on n.k = p.k
   where p.q is distinct from n.q or p.c is distinct from n.c), null::text, 'ورجع 3: كل كمية وسعر وتكلفة زي ما كانت');
 select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة');
+-- شريط وشريطين من علبة 3 اتباعوا، والعلبة بقت 2، ورجعوا بالكامل، ورجعت 3: المرتجع = المباع (كان 1.01)، والموجود زي ما كان
+set role authenticated;
+select ph.post_sale('{"client_uuid": "12250000-0000-0000-0000-000000000021", "lines": [{"item_id": 12253, "units": 1}], "payments": [{"method": "cash", "amount": 33.35}]}');
+select set_config('tst.b3', (select sum(qty_units)::text from ph.stock_balances where item_id = 12253), false);
+select set_config('tst.s3', string_agg(ph.post_sale(jsonb_build_object('client_uuid', '12250000-0000-0000-0000-00000000005' || g, 'lines', jsonb_build_array(jsonb_build_object('item_id', 12253, 'units', g)),
+  'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', case g when 1 then 33.35 else 66.70 end)))) ->> 'sale_id', ','), false) from generate_series(1, 2) g;
+reset role;
+update ph.items set pack_parts = 2 where id = 12253;
+set role authenticated;
+select ph.post_sale_return(jsonb_build_object('client_uuid', gen_random_uuid(), 'sale_id', x.sale_id, 'lines', jsonb_build_array(jsonb_build_object('sale_line_id', x.id, 'qty_units', x.qty_units))))
+from ph.sale_lines x where x.sale_id = any (string_to_array(current_setting('tst.s3'), ',')::bigint[]);
+reset role;
+update ph.items set pack_parts = 3 where id = 12253;
+select tst.eq((select string_agg(concat_ws(' ', l.qty_units, r.qty_units, m.qty_units), ' / ' order by l.id) from ph.sale_lines l join ph.sale_return_lines r on r.sale_line_id = l.id
+  join ph.stock_moves m on m.doc_type = 'sale_return' and m.doc_id = r.return_id where l.sale_id = any (string_to_array(current_setting('tst.s3'), ',')::bigint[])),
+  '1.00 1.00 1.00 / 2.00 2.00 2.00', '3 ← 2 ← 3 ومرتجع في النص: رجع زي ما اتباع');
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12253), current_setting('tst.b3')::numeric, 'والموجود زي ما كان قبل البيعتين');
+-- 3 تشغيلات في كل واحدة شريط (علبة كاملة): بتتغيّر وترجع (كانت بتقف: 2.01 «رصيد اجزاء»)
+insert into ph.items (id, name_en, pack_parts, public_price) values (12255, 'DEMO THIRD BATCH TAB', 3, 100);
+insert into ph.batches (item_id, expiry, unit_cost, source) select 12255, ph.business_day() + 100 * g, 10, 'opening' from generate_series(1, 3) g;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+  select 12255, b.id, (select id from ph.locations where is_default_sale order by id limit 1), 1, 10, 'opening', b.id from ph.batches b where b.item_id = 12255;
+update ph.items set pack_parts = 2 where id = 12255;
+select tst.eq((select string_agg(b.qty_units::text, ' ' order by b.qty_units) || ' = ' || sum(b.qty_units) from ph.stock_balances b where b.item_id = 12255), '0.66 0.67 0.67 = 2.00', 'علبة على 3 تشغيلات بقت 2: المجموع علبة');
+update ph.items set pack_parts = 3 where id = 12255;
+select tst.eq((select string_agg(b.qty_units::text, ' ') from ph.stock_balances b where b.item_id = 12255), '1.00 1.00 1.00', 'ورجعت');
+-- شريط من علبة 300 في عرض أسعار: العلبة بقت 1 ورجعت 300 والشريط ماضاعش
+insert into ph.items (id, name_en, pack_parts, public_price, track_stock) values (12256, 'DEMO THREE HUNDRED TAB', 300, 300, false);
+set role authenticated;
+select set_config('tst.q3', ph.save_quote('{"client_uuid": "12250000-0000-0000-0000-000000000024", "lines": [{"item_id": 12256, "units": 1}]}') ->> 'id', false);
+reset role;
+update ph.items set pack_parts = 1 where id = 12256;
+update ph.items set pack_parts = 300 where id = 12256;
+select tst.eq((select units from ph.quote_lines where quote_id = current_setting('tst.q3')::bigint), 1.00, '300 ← 1 ← 300: كمية العرض رجعت');
+select tst.eq((select string_agg(h.check_name, '، ') from ph.health_check() h where not h.ok and h.check_name = 'الرصيد = دفتر الحركة'), null::text, 'والرصيد = دفتر الحركة بعد ده كله');
+-- «تسليم» الحجز: المبلغ اللي بيتقال قبله = اللي بيتحصّل، بضريبة الصنف وعرضه والتقريب
+insert into ph.vat_types (id, name, pct, active, on_purchases, on_sales) values (125, 'ضريبة حجز تجربة', 14, true, false, true);
+insert into ph.items (id, name_en, pack_parts, public_price, track_stock, vat_id) values (12257, 'DEMO THIRD VAT CREAM', 1, 50, false, 125);
+set role authenticated;
+select set_config('tst.rv', ph.save_reservation('{"client_uuid": "12250000-0000-0000-0000-000000000025", "customer_name": "زبون الضريبة", "deposit": 20, "lines": [{"item_id": 12257, "packs": 1}, {"item_id": 12252, "units": 1}]}') ->> 'id', false);
+select set_config('tst.rd', ph.reservation_get(current_setting('tst.rv')::bigint) ->> 'due', false);
+select tst.eq(ph.deliver_reservation(jsonb_build_object('id', current_setting('tst.rv')::bigint, 'client_uuid', '12250000-0000-0000-0000-000000000026')) ->> 'total',
+  current_setting('tst.rd'), 'تسليم الحجز بنفس المبلغ اللي اتقال');
+select tst.eq(ph.reservation_get(current_setting('tst.rv')::bigint) ->> 'due', null::text, 'والحجز المتسلّم مالوش مبلغ جديد');
+select tst.fails($$select ph.reservation_sale(1)$$, 'permission denied', 'ودالة الحساب من جوه بس');
+select tst.fails($$select ph.parts_return_exact(1, 1, 1)$$, 'permission denied', 'ودالة المرتجع كذلك');
 set role authenticated;
 select tst.fails($$select * from ph.item_parts_exact$$, 'permission denied', 'الجدول المساعد مقفول');
 select tst.fails($$select ph.parts_rescale('x', 'y', 1, 2, 3, 2)$$, 'permission denied', 'ودالته كمان');

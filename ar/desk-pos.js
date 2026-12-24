@@ -886,7 +886,7 @@
       const name = box.value.trim(), ch = opened.p === p && opened.run ? opened.run : '', item = (ch + name).toLowerCase();
       if (!name) { p.err('ادخل اسم لتعريف تذكرة البيع'); focusSel(box); return; }
       // a slow typist writing an item's name that starts with S: the window opened on its first letter and the rest came into the name box. When there is such an item, it asks first
-      if (!sure && ch && first && first - opened.at < 1500 && item.length >= 3 && d.search(item, false).some((x) => [x.name, x.ar].some((n) => String(n || '').toLowerCase().startsWith(item)))) {
+      if (!sure && ch && first && first - opened.at < 1500 && item.length >= 2 && d.search(item, false).some((x) => [x.name, x.ar].some((n) => String(n || '').toLowerCase().startsWith(item)))) {
         ask(`فيه أصناف اسمها بيبدأ بـ«${item}»: عاوز تدوّر على الصنف؟`, () => { close(p); openSearch(item); }, () => { sure = true; ok(); }, true);
         return;
       }

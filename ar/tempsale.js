@@ -1601,8 +1601,10 @@
       const list = cleanHeld(load(HKEY, [])), h = list.find((x) => x.id === id);
       if (!h) return { why: 'gone' };
       if (h.bill.kind === 'return' && !can('return')) return { why: 'kind' };
-      if (cart.length || adj || extra) {
-        const free = bills.findIndex((b, i) => i !== cur && !b.cart.length && !b.adj && !b.extra);
+      // a bill with a customer, a memo or a waiting-list request but no item yet is not empty: it stays, and the ticket opens beside it
+      const used = (b) => !!(b.cart.length || b.adj || b.extra || b.cust || b.wait || String(b.note || '').trim());
+      if (used(snap())) {
+        const free = bills.findIndex((b, i) => i !== cur && !used(b));
         if (free >= 0) switchBill(free); else if (bills.length < MAX_BILLS) newBill(); else return { why: 'full' };
       }
       let moved = 0;

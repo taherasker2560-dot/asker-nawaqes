@@ -2529,6 +2529,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (holdOn()) return;
     ask(b.sent ? 'الفاتورة دي اتبعتت للدفتر ومارجعش رد وممكن تكون اتحفظت. تلغيها من الشاشة بس؟' : kind === 'return' ? 'تلغي المرتجع ده؟' : 'تلغي العملية دي؟', () => {
       const bk = book();
+      unhold(b);
       // فيه فواتير تانية مفتوحة: شباك دي بيتقفل واللي بعدها تبقى الشغّالة (زي الحفظ)، ولوحدها: بتفضى
       if (bk.bills.length > 1) { bk.bills.splice(bk.cur, 1); bk.cur = clamp(bk.cur, 0, bk.bills.length - 1); } else bk.bills[bk.cur] = newBill();
       prune(); sel = -1; keep(); render();
@@ -2571,7 +2572,15 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     ].filter(Boolean));
   }
   // بعد الحفظ أو «حفظ للإسترجاع»: الفاتورة بتطلع من المفتوحة واللي بعدها تبقى الشغّالة
+  // حفظ رده ضاع وبعدها الفاتورة خلصت بطريقة تانية: تذكرتها (لو اتحفظت) ماتفضلش في «المحفوظة» وتتباع مرتين
+  function unhold(b) {
+    if (!b.hu) return;
+    const id = b.hu;
+    b.hu = null;
+    ui.call('/rpc/drop_held_uuid', { method: 'POST', body: { p_uuid: id } }).catch(() => {});
+  }
   function dropBill(k, b) {
+    unhold(b);
     const bk = books[k], i = bk.bills.indexOf(b), was = bk.bills[bk.cur];
     if (i >= 0) bk.bills.splice(i, 1);
     if (!bk.bills.length) bk.bills.push(newBill());
@@ -2584,7 +2593,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   }
   async function isItem(s) {
     const t = s.toLowerCase();
-    if (s.length < 3) return false;
+    if (s.length < 2) return false;
     try { return (await fetchNames(s)).some((r) => [r.name_en, r.name_ar].some((n) => String(n || '').toLowerCase().indexOf(t) === 0)); } catch (e) { return false; }
   }
   // «[S] حفظ» و«انهاء ← حفظ للإسترجاع»: «ادخل اسم لتعريف تذكرة البيع»، والفاتورة بتتحفظ في الدفتر من غير قبض ولا خروج بضاعة وترجع من أي جهاز.
@@ -2610,11 +2619,14 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         ask('فيه أصناف اسمها بيبدأ بـ«' + item + '»: عاوز تدوّر على الصنف؟', () => { close(p); openSearch(item, true); }, () => { sure = true; ok(); });
         return;
       }
+      // الرد ممكن يضيع والتذكرة اتحفظت: رقمها (b.hu) بيفضل مع الفاتورة، فالمحاولة التانية بتعدّل نفس التذكرة، ولو الفاتورة اتباعت أو اتلغت التذكرة بتتشال
+      if (!b.hu) { b.hu = uuid(); keep(); }
       try {
-        await ui.call('/rpc/hold_sale', { method: 'POST', body: { p: { kind: k, name, total: dueC(b) / 100,
+        await ui.call('/rpc/hold_sale', { method: 'POST', body: { p: { client_uuid: b.hu, kind: k, name, total: dueC(b) / 100,
           bill: { lines: b.lines, disc: b.disc, cust: b.cust, ccust: b.ccust || null, sub: b.sub || null, note: b.note, rx: b.rx, use: b.use || null } } } });
-      } catch (e) { busy = false; if (e.message !== '401') p.err(e.message); return; }
+      } catch (e) { busy = false; if (/اتحمّلت من الاسترجاع/.test(e.message)) { b.hu = null; keep(); } if (e.message !== '401') p.err(e.message); return; }
       close(p);
+      b.hu = null;
       dropBill(k, b);
       flash('اتحفظت للإسترجاع باسم «' + name + '»: ترجع من «خيارات ← ' + (k === 'return' ? 'تذاكر مرتجعات محفوظة' : 'تذاكر مبيعات محفوظة') + '»');
     };
@@ -2698,7 +2710,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const bk = books[k], cur = bill();
       if (filled(cur) && bk.bills.length >= MAX[k]) { p.err((k === 'return' ? 'أقصى عدد مرتجعات مفتوحة ' : 'أقصى عدد فواتير مبيعات مفتوحة ') + MAX[k] + ': احفظ أو الغي واحدة'); return; }
       let got = null;
-      try { got = await ui.call('/rpc/take_held', { method: 'POST', body: { p_id: r.id } }); } catch (e) { if (e.message !== '401') p.err(e.message); return; }
+      r.token = r.token || uuid();   // الرد ضاع: Enter تاني بيرجّع نفس التذكرة بدل ما تبقى اتاخدت ومش على الشاشة
+      try { got = await ui.call('/rpc/take_held', { method: 'POST', body: { p_id: r.id, p_token: r.token } }); } catch (e) { if (e.message !== '401') p.err(e.message); return; }
       close(p);
       const src = (got && got.bill) || {}, nb = newBill();
       nb.lines = Array.isArray(src.lines) ? src.lines : []; nb.disc = Number(src.disc) || 0; nb.cust = src.cust || null; nb.ccust = src.ccust || null; nb.sub = src.sub || null; nb.note = src.note || ''; nb.rx = src.rx || null;
@@ -3838,10 +3851,29 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (k.key === 'Enter' && a && a.matches('button')) a.click();
     else if (typingIn(a) && !k.ctrlKey && !k.altKey && !k.metaKey && (k.key.length === 1 || k.key === 'Backspace')) document.execCommand(k.key === 'Backspace' ? 'delete' : 'insertText', false, k.key.length === 1 ? k.key : null);
   }
+  // الاسكانر بيكتب أرقامه أسرع من أي إيد (أقل من 60 جزء من الألف بين الرقم والتاني) وبعدها Enter: علبة اتمررت وشباك مفتوح كانت بتحفظ الفاتورة باسم
+  // الباركود، أو تحطه في «المدفوع»، أو تجاوب «نعم» على سؤال. الشبابيك اللي بتاخد باركود (البحث، الكارت، الكوبون، المسلسل) زي ما هي
+  const scan = { n: 0, at: 0, p: null, boxes: [] };   // boxes = خانات الشباك قبل ما الاسكانر يكتب
+  function scanEnd(e, c) {
+    const now = Date.now();
+    if (e.agLate) { scan.n = 0; return false; }
+    if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey) {
+      const p = top(), fresh = now - scan.at >= 60;
+      if (fresh) scan.n = 0;
+      if (fresh || p !== scan.p) { scan.p = p; scan.boxes = p ? Array.prototype.map.call(p.w.querySelectorAll('input, textarea'), (x) => [x, x.value]) : []; }
+      scan.n += 1; scan.at = now;
+    }
+    const yes = c === 'Enter' && scan.n >= 6 && now - scan.at < 120;
+    if (c === 'Enter') scan.n = 0;
+    return yes;
+  }
+  const NOSCAN = { hold: 1, partial: 1, memo: 1, disc: 1, ldisc: 1, ask: 1, parts: 1, remove: 1, early: 1, end: 1, opts: 1, held: 1, subs: 1 };
+  const noScan = (p, t) => !!NOSCAN[p.name] || !!(t && t.matches && t.matches('[data-paid], button'));
   document.addEventListener('keydown', function (e) {
     if (!ui || !ui.on() || e.isComposing || !isMine()) return;
     const c = combo(e), t = e.target;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const scanned = scanEnd(e, c);
     if (lateOn && !e.agLate) {
       if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock)$/.test(e.key)) return;
       stop(); lateKey(e); return;
@@ -3866,6 +3898,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const p = top();
     if (p) {
       if (c === 'Escape') { stop(); if (p.busy && p.busy()) return; if (p.esc) p.esc(); else close(p); return; }
+      if (scanned && noScan(p, t)) {
+        stop();
+        scan.boxes.forEach((x) => { if (x[0].value !== x[1]) { x[0].value = x[1]; x[0].dispatchEvent(new Event('input', { bubbles: true })); } });
+        const why = 'ده باركود: خلّص الشباك ده أو اقفله الأول، وبعدها مرّر الباركود';
+        if (p.q('.sa-err')) p.err(why); else flash(why, true);
+        return;
+      }
       if (c === 'Enter' && t.closest && t.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }   // Enter على «خروج» بيدوسه هو
       if (nameInCash(p, c, e)) return;
       if (p.key && p.key(c, e)) { stop(); return; }

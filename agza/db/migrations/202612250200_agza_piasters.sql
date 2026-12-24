@@ -6,8 +6,12 @@
 --   2) تكلفة سطر رجع على كذا مرة: كل مرتجع كان بيتقرّب لوحده، فمجموعهم ممكن يفرق قرش عن تكلفة السطر. دلوقتي بالتراكم.
 --      وكذلك محتوى الكارت «بالقرص» اللي رجع على كذا مرة: الرصيد بيرجع كامل.
 --   3) تغيير «الوحدات بالعبوة» لعدد مابيتقسمش ورجوعه (3 ← 2 ← 3): الشريط كان بيرجع 1.01. دلوقتي الرقم من غير تقريب متشال، ويرجع زي ما كان.
+--      والمرتجع اللي بيكمّل سطر اتباع بعدد أجزاء تاني بيشيل نفس كمية السطر من غير تقريب، والرصيد بيتحسب من دفتر الحركة.
+--   4) «حفظ للإسترجاع» (S): لو الرد ضاع والتذكرة اتحفظت، المحاولة التانية بتعدّل نفس التذكرة بدل ما تتكرر، والتحميل كذلك مابيضيّعش الفاتورة.
+--   5) «تسليم» الحجز: المبلغ اللي بيتقال قبل التسليم من الدفتر (بأسعار وعروض وضريبة دلوقتي)، وكان مجموع الأصناف بس.
 --   (الجديد بس: المستندات اللي اتحفظت قبل كده زي ما هي. الجملة زي ما هي.)
--- الرجوع: الدوال من ملفاتها قبل كده، و drop table ph.item_parts_exact; drop function ph.line_over, ph.round_total, ph.part_value, ph.parts_rescale.
+-- الرجوع: الدوال من ملفاتها قبل كده، و drop table ph.item_parts_exact; drop function ph.line_over, ph.round_total, ph.part_value, ph.parts_rescale, ph.parts_return_exact, ph.reservation_sale, ph.drop_held_uuid;
+--   و alter table ph.held_sales drop column client_uuid, drop column taken_token.
 
 -- اللي السطر اترفع بيه فوق قيمته بالكسور (سطور الأجزاء بس، زي ph.line_value)
 create function ph.line_over(p_pack_price numeric, p_parts integer, p_packs numeric, p_units numeric) returns numeric
@@ -297,20 +301,39 @@ begin
   return jsonb_build_object('id', r.id, 'no', r.no, 'total', r.total, 'deposit', r.deposit, 'repeat', false);
 end $$;
 
+-- الحجز لو اتسلّم دلوقتي: سطور الفاتورة ومجموعها (gross) واللي هيتدفع (due) بأسعار وعروض وضريبة دلوقتي. due فاضي = فيه صنف مالوش سعر
+create function ph.reservation_sale(p_id bigint) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with l as (
+    select rl.line_no, rl.item_id, rl.packs, rl.units, i.pack_parts, case when i.variable_price or i.pass_through then rl.price end as own,
+           case when i.variable_price or i.pass_through then rl.price else i.public_price end as price,
+           ph.offer_pct(rl.item_id, now()) as pct, ph.sale_vat_pct(rl.item_id) as vat
+    from ph.reservation_lines rl join ph.items i on i.id = rl.item_id where rl.reservation_id = p_id
+  ), v as (
+    select l.*, ph.offer_value(ph.line_value(l.price, l.pack_parts, l.packs, l.units), l.pct) as val,
+           case when coalesce(l.pct, 0) = 0 then ph.line_over(l.price, l.pack_parts, l.packs, l.units) else 0 end as over   -- زي شاشة البيع
+    from l
+  ), t as (
+    -- ضريبة الصنف فوق القيمة زي ph.post_sale، وإلا المدفوع بيطلع أقل من الإجمالي: الحجز مايتسلّمش أو الفرق يبقى آجل على العميل
+    select count(*) as n, bool_or(v.price is null) as bad, sum(v.val + round(v.val * v.vat / 100, 2)) as gross, sum(v.over) as over,
+           jsonb_agg(jsonb_build_object('item_id', v.item_id, 'packs', v.packs, 'units', v.units, 'price', v.own) order by v.line_no) as lines
+    from v
+  )
+  select jsonb_build_object('n', t.n, 'lines', coalesce(t.lines, '[]'::jsonb), 'gross', case when not t.bad then t.gross end,
+                            'due', case when not t.bad then ph.round_total(t.gross, t.over) end) from t
+$$;
+revoke all on function ph.reservation_sale(bigint) from public, anon, authenticated;
+
 create or replace function ph.deliver_reservation(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_uuid  uuid := coalesce(nullif(p ->> 'client_uuid', '')::uuid, pg_catalog.gen_random_uuid());
   r       ph.reservations;
-  l       record;
-  v_lines jsonb := '[]'::jsonb;
-  v_total numeric := 0;
-  v_price numeric;
+  v_now   jsonb;
+  v_lines jsonb;
+  v_total numeric;
   v_sale  jsonb;
   v_sno   text;
-  v_val   numeric;
-  v_pct   numeric;
-  v_over  numeric := 0;
   v_due   numeric;
 begin
   perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
@@ -327,21 +350,12 @@ begin
   if r.status = 'cancelled' then raise exception 'الحجز % اتلغى', r.no; end if;
 
   -- السطور بنفس قاعدة البيع: السعر من الشاشة للصنف «سعر متغيّر» بس، وغير كده سعر الصنف دلوقتي وعرضه لو عليه عرض
-  for l in select rl.*, i.variable_price, i.pass_through, i.public_price, i.pack_parts
-           from ph.reservation_lines rl join ph.items i on i.id = rl.item_id where rl.reservation_id = r.id order by rl.line_no loop
-    v_price := case when l.variable_price or l.pass_through then l.price else l.public_price end;
-    if v_price is null then raise exception 'صنف في الحجز مالوش سعر: اكتب سعره في كارت الصنف'; end if;
-    v_pct := ph.offer_pct(l.item_id, now());
-    v_val := ph.offer_value(ph.line_value(v_price, l.pack_parts, l.packs, l.units), v_pct);
-    if coalesce(v_pct, 0) = 0 then v_over := v_over + ph.line_over(v_price, l.pack_parts, l.packs, l.units); end if;   -- زي شاشة البيع
-    -- ضريبة الصنف فوق القيمة زي ph.post_sale، وإلا المدفوع بيطلع أقل من الإجمالي: الحجز مايتسلّمش أو الفرق يبقى آجل على العميل
-    v_total := v_total + v_val + round(v_val * ph.sale_vat_pct(l.item_id) / 100, 2);
-    v_lines := v_lines || jsonb_build_object('item_id', l.item_id, 'packs', l.packs, 'units', l.units,
-                                             'price', case when l.variable_price or l.pass_through then l.price end);
-  end loop;
-  if jsonb_array_length(v_lines) = 0 then raise exception 'مفيش أصناف في الحجز'; end if;
-
-  v_due := ph.round_total(v_total, v_over);   -- والرفع بيتسجل على خصم الفاتورة (بالسالب = زيادة) زي شاشة البيع
+  v_now := ph.reservation_sale(r.id);
+  if (v_now ->> 'n')::int = 0 then raise exception 'مفيش أصناف في الحجز'; end if;
+  if v_now ->> 'due' is null then raise exception 'صنف في الحجز مالوش سعر: اكتب سعره في كارت الصنف'; end if;
+  v_lines := v_now -> 'lines';
+  v_total := (v_now ->> 'gross')::numeric;
+  v_due := (v_now ->> 'due')::numeric;   -- والرفع بيتسجل على خصم الفاتورة (بالسالب = زيادة) زي شاشة البيع
   v_sale := ph.post_sale(jsonb_build_object('client_uuid', v_uuid, 'customer_id', r.customer_id, 'lines', v_lines, 'discount', v_total - v_due,
               'note', left('تسليم حجز ' || r.no || coalesce(' · ' || r.customer_name, ''), 300),
               'payments', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', v_due))));
@@ -455,6 +469,8 @@ declare
   v_vline  numeric;
   v_vat    numeric := 0;
   v_rl     bigint;
+  v_crl    bigint;
+  v_mv     bigint;
   -- فاتورة الجملة: السطر بيرجع بنصيبه من «الاضافة» و«ضريبة المبيعات» كمان (الدمغة على الفاتورة كلها مابترجعش في المرتجع العادي)
   v_wf     numeric := 1;
   -- «تعديل» فاتورة جملة (ph.wholesale_edit بس، جوه نفس العملية): الفاتورة كلها بترجع بإجماليها بالظبط، وآخر سطر بياخد الكسور
@@ -577,10 +593,12 @@ begin
         insert into ph.sale_return_line_vat (line_id, vat_pct, vat) values (v_rl, v_vpct, v_vline);
         v_vat := v_vat + v_vline;
       end if;
+      v_mv := null;
       if not sl.no_stock and (select i.track_stock from ph.items i where i.id = sl.item_id) then
         insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
-        values (sl.item_id, sl.batch_id, s.location_id, v_qty, sl.unit_cost, 'sale_return', v_ret.id);
+        values (sl.item_id, sl.batch_id, s.location_id, v_qty, sl.unit_cost, 'sale_return', v_ret.id) returning id into v_mv;
       end if;
+      perform ph.parts_return_exact(sl.id, v_rl, v_mv);
       -- محتوى الكارت «بالقرص» بيرجع بنفس النسبة
       for cl in select * from ph.sale_lines x where x.content_of = sl.id order by x.id loop
         -- بالتراكم: لو الكارت رجع على كذا مرة، المحتوى كله بيرجع بالظبط
@@ -588,9 +606,10 @@ begin
                 - coalesce((select sum(z.qty_units) from ph.sale_return_lines z where z.sale_line_id = cl.id), 0);
         continue when v_cq <= 0;
         insert into ph.sale_return_lines (return_id, sale_line_id, item_id, batch_id, qty_units, value)
-        values (v_ret.id, cl.id, cl.item_id, cl.batch_id, v_cq, 0);
+        values (v_ret.id, cl.id, cl.item_id, cl.batch_id, v_cq, 0) returning id into v_crl;
         insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
-        values (cl.item_id, cl.batch_id, s.location_id, v_cq, cl.unit_cost, 'sale_return', v_ret.id);
+        values (cl.item_id, cl.batch_id, s.location_id, v_cq, cl.unit_cost, 'sale_return', v_ret.id) returning id into v_mv;
+        perform ph.parts_return_exact(cl.id, v_crl, v_mv);
       end loop;
       v_total := v_total + v_value;
     end loop;
@@ -914,28 +933,101 @@ begin
 end $$;
 revoke all on function ph.parts_rescale(text, text, numeric, numeric, numeric, integer, boolean) from public, anon, authenticated;
 
+-- مرتجع كمّل سطر البيع، والسطر كميته اتقرّبت بتغيير «الوحدات بالعبوة»: كمية المرتجع من غير تقريب = اللي باقي من كمية السطر من غير تقريب
+create function ph.parts_return_exact(p_line bigint, p_ret_line bigint, p_move bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_sold  numeric;
+  v_exact numeric;
+  v_parts numeric;
+  v_back  numeric;
+  v_was   numeric;
+  v_qty   numeric;
+begin
+  select sl.qty_units, x.exact, i.pack_parts into v_sold, v_exact, v_parts
+  from ph.item_parts_exact x join ph.sale_lines sl on sl.id = p_line and sl.qty_units = x.written join ph.items i on i.id = sl.item_id
+  where x.col = 'sale_lines.qty_units' and x.k = p_line::text;
+  if not found then return; end if;
+  select sum(rl.qty_units), coalesce(sum(coalesce(y.exact, rl.qty_units / v_parts)) filter (where rl.id <> p_ret_line), 0),
+         max(rl.qty_units) filter (where rl.id = p_ret_line)
+  into v_back, v_was, v_qty
+  from ph.sale_return_lines rl
+  left join ph.item_parts_exact y on y.col = 'sale_return_lines.qty_units' and y.k = rl.id::text and y.written = rl.qty_units
+  where rl.sale_line_id = p_line;
+  if v_back is distinct from v_sold then return; end if;
+  insert into ph.item_parts_exact (col, k, written, exact)
+  select e.col, e.k, v_qty, v_exact - v_was
+  from (values ('sale_return_lines.qty_units', p_ret_line::text), ('stock_moves.qty_units', p_move::text)) e (col, k) where e.k is not null
+  on conflict (col, k) do update set written = excluded.written, exact = excluded.exact;
+end $$;
+revoke all on function ph.parts_return_exact(bigint, bigint, bigint) from public, anon, authenticated;
+
 create or replace function ph.items_rescale_parts() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   v_o     numeric := old.pack_parts;
   v_n     numeric := new.pack_parts;
   v_on  numeric;
+  v_box numeric;   -- الموجود بالعلبة من غير تقريب، من دفتر الحركة
   v_log bigint;
   v_mv  bigint;
+  v_id  text;
+  v_col text;
   r     record;
+  q     record;
 begin
   if ph.importing() then return null; end if;
   perform 1 from ph.stock_balances b where b.item_id = new.id for update;
   select coalesce(sum(b.qty_units), 0) into v_on from ph.stock_balances b where b.item_id = new.id;
-  if v_o > 1 and mod(v_on, v_o) <> 0 then
+  select coalesce(sum(coalesce(e.exact, m.qty_units / v_o)), 0) into v_box
+  from ph.stock_moves m join ph.stock_balances b on b.item_id = m.item_id and b.batch_id = m.batch_id and b.location_id = m.location_id and b.qty_units <> 0
+  left join ph.item_parts_exact e on e.col = 'stock_moves.qty_units' and e.k = m.id::text and e.written = m.qty_units
+  where m.item_id = new.id;
+  -- الموجود علب كاملة: بالمكتوب، أو من غير تقريب (3 تشغيلات فيهم شريط من علبة 3 = علبة، ومكتوبين على 2: 0.67 + 0.67 + 0.66)
+  v_box := case when mod(v_on, v_o) = 0 then v_on / v_o when abs(v_box - round(v_box)) < 0.0001 then round(v_box)
+                when abs(v_box * v_o - v_on) < 0.1 then v_box else v_on / v_o end;
+  if v_o > 1 and v_box <> round(v_box) then
     raise exception 'لا يمكنك تغيير عدد الاجزاء بالعبوة بسبب وجود رصيد اجزاء للصنف';
   end if;
   insert into ph.item_parts_changes (item_id, old_parts, new_parts) values (new.id, old.pack_parts, new.pack_parts) returning id into v_log;
 
   begin
+    -- التشغيلة اللي خلصت (رصيدها صفر) وحركتها بالكسور مش صفر: آخر حركة هي اللي كمّلتها، فبتشيل الباقي بالظبط، ومعاها سطر فاتورتها
+    for r in select g.location_id, g.batch_id, g.d, g.last, z.doc_type, z.doc_id, z.qty_units as q
+             from (select m.location_id, m.batch_id, sum(coalesce(e.exact, m.qty_units / v_o)) as d, max(m.id) as last
+                   from ph.stock_moves m left join ph.item_parts_exact e on e.col = 'stock_moves.qty_units' and e.k = m.id::text and e.written = m.qty_units
+                   where m.item_id = new.id group by 1, 2) g
+             join ph.stock_moves z on z.id = g.last
+             where abs(g.d) > 0.000001 and not exists (select 1 from ph.stock_balances b where b.item_id = new.id and b.batch_id = g.batch_id
+                                                       and b.location_id = g.location_id and b.qty_units <> 0) loop
+      insert into ph.item_parts_exact as x (col, k, written, exact) values ('stock_moves.qty_units', r.last::text, r.q, r.q / v_o - r.d)
+      on conflict (col, k) do update set exact = case when x.written = excluded.written then x.exact - r.d else excluded.exact end, written = excluded.written;
+      v_id := null;
+      if r.doc_type = 'sale' then
+        v_col := 'sale_lines.qty_units';
+        select l.id::text into v_id from ph.sale_lines l where l.sale_id = r.doc_id and l.batch_id = r.batch_id and l.qty_units = -r.q order by l.id desc limit 1;
+      elsif r.doc_type = 'purchase_return' then
+        v_col := 'purchase_return_lines.qty_units';
+        select l.return_id || ':' || l.batch_id into v_id from ph.purchase_return_lines l where l.return_id = r.doc_id and l.batch_id = r.batch_id and l.qty_units = -r.q limit 1;
+      end if;
+      if v_id is not null then
+        insert into ph.item_parts_exact (col, k, written, exact)
+        select v_col, v_id, -r.q, -x.exact from ph.item_parts_exact x where x.col = 'stock_moves.qty_units' and x.k = r.last::text
+        on conflict (col, k) do update set written = excluded.written, exact = excluded.exact;
+      end if;
+    end loop;
+    -- الرصيد من دفتر الحركة من غير تقريب، ومجموع التشغيلات = الموجود (كسر القرش من التقريب على أكبر تشغيلة)
+    update ph.stock_balances x set qty_units = round((x.qty_units - g.w) / v_o * v_n + g.e * v_n, 2)
+    from (select m.location_id, m.batch_id, sum(m.qty_units) as w, sum(coalesce(e.exact, m.qty_units / v_o)) as e
+          from ph.stock_moves m left join ph.item_parts_exact e on e.col = 'stock_moves.qty_units' and e.k = m.id::text and e.written = m.qty_units
+          where m.item_id = new.id group by 1, 2) g
+    where x.item_id = new.id and x.batch_id = g.batch_id and x.location_id = g.location_id and x.qty_units <> 0;
+    update ph.stock_balances x set qty_units = x.qty_units + g.d
+    from (select round(v_box * v_n, 2) - sum(b.qty_units) as d, count(*) as n from ph.stock_balances b where b.item_id = new.id and b.qty_units <> 0) g
+    where x.ctid = (select b.ctid from ph.stock_balances b where b.item_id = new.id and b.qty_units <> 0 order by b.qty_units desc, b.batch_id desc limit 1)
+      and g.d <> 0 and abs(g.d) <= 0.01 * g.n;
     -- الكمية بالوحدة الصغيرة × (الجديد ÷ القديم)، وسعر وتكلفة الوحدة × (القديم ÷ الجديد)
     update ph.batches x set unit_cost = ph.parts_rescale('batches.unit_cost', (x.id)::text, x.unit_cost, v_o, v_n, 4, true) where x.item_id = new.id and x.unit_cost is not null;
-    update ph.stock_balances x set qty_units = ph.parts_rescale('stock_balances.qty_units', (x.location_id || ':' || x.batch_id)::text, x.qty_units, v_o, v_n, 2) where x.item_id = new.id;
     update ph.stock_moves x set qty_units = ph.parts_rescale('stock_moves.qty_units', (x.id)::text, x.qty_units, v_o, v_n, 2), unit_cost = ph.parts_rescale('stock_moves.unit_cost', (x.id)::text, x.unit_cost, v_o, v_n, 4, true) where x.item_id = new.id;
     update ph.item_cost_points x set unit_cost = ph.parts_rescale('item_cost_points.unit_cost', (x.id)::text, x.unit_cost, v_o, v_n, 4, true) where x.item_id = new.id;
     update ph.sale_line_costs x set law_cost = ph.parts_rescale('sale_line_costs.law_cost', (x.sale_line_id)::text, x.law_cost, v_o, v_n, 4, true) from ph.sale_lines sl where sl.id = x.sale_line_id and sl.item_id = new.id;
@@ -943,6 +1035,20 @@ begin
     update ph.sale_lines x set qty_units = ph.parts_rescale('sale_lines.qty_units', (x.id)::text, x.qty_units, v_o, v_n, 2), unit_price = ph.parts_rescale('sale_lines.unit_price', (x.id)::text, x.unit_price, v_o, v_n, 4, true), unit_cost = ph.parts_rescale('sale_lines.unit_cost', (x.id)::text, x.unit_cost, v_o, v_n, 4, true)
      where x.item_id = new.id;
     update ph.sale_return_lines x set qty_units = ph.parts_rescale('sale_return_lines.qty_units', (x.id)::text, x.qty_units, v_o, v_n, 2) where x.item_id = new.id;
+    -- سطر رجع على كذا مرة: مجموع المرتجع بعد التقريب مايعدّيش اللي اتباع (12.33 اتباعوا، و 6.17 + 6.17 رجعوا)
+    for r in select x.sale_line_id, sum(x.qty_units) - sl.qty_units as d from ph.sale_return_lines x join ph.sale_lines sl on sl.id = x.sale_line_id
+             where x.item_id = new.id group by x.sale_line_id, sl.qty_units having sum(x.qty_units) > sl.qty_units loop
+      for q in select x.id, x.qty_units, (select m.id from ph.stock_moves m where m.doc_type = 'sale_return' and m.doc_id = x.return_id and m.item_id = x.item_id
+                                            and m.batch_id = x.batch_id and m.qty_units = x.qty_units order by m.id desc limit 1) as mv
+               from ph.sale_return_lines x where x.sale_line_id = r.sale_line_id and x.qty_units > r.d order by x.qty_units desc, x.id desc limit 1 loop
+        insert into ph.item_parts_exact (col, k, written, exact)
+        select e.col, e.k, q.qty_units - r.d, q.qty_units / v_n
+        from (values ('sale_return_lines.qty_units', q.id::text), ('stock_moves.qty_units', q.mv::text)) e (col, k) where e.k is not null
+        on conflict (col, k) do update set written = excluded.written;
+        update ph.sale_return_lines x set qty_units = x.qty_units - r.d where x.id = q.id;
+        update ph.stock_moves m set qty_units = m.qty_units - r.d where m.id = q.mv;
+      end loop;
+    end loop;
     update ph.purchase_return_lines x set qty_units = ph.parts_rescale('purchase_return_lines.qty_units', (x.return_id || ':' || x.batch_id)::text, x.qty_units, v_o, v_n, 2) from ph.batches b where b.id = x.batch_id and b.item_id = new.id;
     update ph.controlled_register x set qty_units = ph.parts_rescale('controlled_register.qty_units', (x.id)::text, x.qty_units, v_o, v_n, 2) where x.item_id = new.id;
     update ph.transfer_lines x set qty_units = ph.parts_rescale('transfer_lines.qty_units', (x.transfer_id || ':' || x.line_no)::text, x.qty_units, v_o, v_n, 2) where x.item_id = new.id;
@@ -955,10 +1061,14 @@ begin
     update ph.item_contents x set qty_units = ph.parts_rescale('item_contents.qty_units', (x.master_item_id || ':' || x.item_id)::text, x.qty_units, v_o, v_n, 4) where x.item_id = new.id;
     update ph.item_recipes x set qty_units = ph.parts_rescale('item_recipes.qty_units', (x.master_item_id || ':' || x.item_id)::text, x.qty_units, v_o, v_n, 4) where x.item_id = new.id;
     -- العلب مكتوبة لوحدها هنا، و«أجزاء» جنبها
-    update ph.quote_lines x set units = ph.parts_rescale('quote_lines.units', (x.quote_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id and x.units <> 0;
-    update ph.reservation_lines x set units = ph.parts_rescale('reservation_lines.units', (x.reservation_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id and x.units <> 0;
-    update ph.exchange_lines x set units = ph.parts_rescale('exchange_lines.units', (x.doc_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id and x.units <> 0;
-    update ph.sale_wholesale_lines x set units = ph.parts_rescale('sale_wholesale_lines.units', (x.sale_id || ':' || x.n)::text, x.units, v_o, v_n, 2) where x.item_id = new.id and x.units <> 0;
+    update ph.quote_lines x set units = ph.parts_rescale('quote_lines.units', (x.quote_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id
+       and (x.units <> 0 or exists (select 1 from ph.item_parts_exact e where e.col = 'quote_lines.units' and e.k = x.quote_id || ':' || x.line_no and e.written = 0));
+    update ph.reservation_lines x set units = ph.parts_rescale('reservation_lines.units', (x.reservation_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id
+       and (x.units <> 0 or exists (select 1 from ph.item_parts_exact e where e.col = 'reservation_lines.units' and e.k = x.reservation_id || ':' || x.line_no and e.written = 0));
+    update ph.exchange_lines x set units = ph.parts_rescale('exchange_lines.units', (x.doc_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id
+       and (x.units <> 0 or exists (select 1 from ph.item_parts_exact e where e.col = 'exchange_lines.units' and e.k = x.doc_id || ':' || x.line_no and e.written = 0));
+    update ph.sale_wholesale_lines x set units = ph.parts_rescale('sale_wholesale_lines.units', (x.sale_id || ':' || x.n)::text, x.units, v_o, v_n, 2) where x.item_id = new.id
+       and (x.units <> 0 or exists (select 1 from ph.item_parts_exact e where e.col = 'sale_wholesale_lines.units' and e.k = x.sale_id || ':' || x.n and e.written = 0));
     -- من 3 لـ 2 مثلًا فيه كسور بتتقرّب: الرصيد هو الأصل، والفرق على حركة من نفس التشغيلة (مش بيع) عشان الرصيد يفضل = دفتر الحركة
     -- (والتشغيلة اللي خلصت ومالهاش سطر رصيد: حركتها لازم تفضل صفر، زي ما كانت)
     for r in select m.location_id, m.batch_id, coalesce(b.qty_units, 0) - m.u as d
@@ -980,3 +1090,72 @@ begin
   update ph.item_parts_changes set done_at = now() where id = v_log;
   return null;
 end $$;
+
+-- «اسم الحجز» على الشاشة + due = المبلغ لو اتسلّم دلوقتي (الحجز المفتوح بس)
+create or replace function ph.reservation_get(p_id bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  r ph.reservations;
+begin
+  perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
+  select * into r from ph.reservations x where x.id = p_id;
+  if not found then raise exception 'الحجز ده مش موجود'; end if;
+  return jsonb_build_object('id', r.id, 'no', r.no, 'date', r.res_date, 'customer_id', r.customer_id,
+    'customer', coalesce((select c.name from ph.customers c where c.id = r.customer_id), r.customer_name),
+    'customer_name', r.customer_name, 'deposit', r.deposit, 'total', r.total, 'note', r.note, 'status', r.status,
+    'due', case when r.status = 'open' then ph.reservation_sale(r.id) -> 'due' end,
+    'sale_no', (select s.no from ph.sales s where s.id = r.sale_id), 'closed_at', r.closed_at,
+    'lines', coalesce((
+      select jsonb_agg(jsonb_build_object('item_id', l.item_id, 'name_en', i.name_en, 'name_ar', i.name_ar, 'pack_parts', i.pack_parts,
+               'unit_name', i.unit_name, 'variable', i.variable_price or i.public_price is null, 'packs', l.packs, 'units', l.units,
+               'price', l.price, 'line_total', l.line_total) order by l.line_no)
+      from ph.reservation_lines l join ph.items i on i.id = l.item_id where l.reservation_id = r.id), '[]'::jsonb));
+end $$;
+
+-- التذاكر المحفوظة: client_uuid = المحاولة التانية (الرد ضاع) بتعدّل نفس التذكرة، و taken_token = نفس الشاشة بتاخد نفس التذكرة تاني لو الرد ضاع
+alter table ph.held_sales add column client_uuid uuid, add column taken_token uuid;
+create unique index held_sales_uuid on ph.held_sales (client_uuid) where client_uuid is not null;
+
+create or replace function ph.hold_sale(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v      ph.held_sales;
+  v_uuid uuid := nullif(p ->> 'client_uuid', '')::uuid;
+begin
+  perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
+  if coalesce(btrim(p ->> 'name'), '') = '' then raise exception 'ادخل اسم لتعريف تذكرة البيع'; end if;
+  if char_length(btrim(p ->> 'name')) > 60 then raise exception 'الاسم طويل: 60 حرف بالكتير'; end if;
+  if jsonb_typeof(p #> '{bill,lines}') is distinct from 'array' or jsonb_array_length(p #> '{bill,lines}') = 0 then
+    raise exception 'الفاتورة فاضية: مفيش حاجة تتحفظ';
+  end if;
+  insert into ph.held_sales as h (kind, name, bill, total, client_uuid)
+  values (coalesce(p ->> 'kind', 'sale'), btrim(p ->> 'name'), p -> 'bill', coalesce((p ->> 'total')::numeric, 0), v_uuid)
+  on conflict (client_uuid) where client_uuid is not null
+  do update set kind = excluded.kind, name = excluded.name, bill = excluded.bill, total = excluded.total where h.taken_at is null
+  returning * into v;
+  if v.id is null then raise exception 'الفاتورة دي كانت اتحفظت واتحمّلت من الاسترجاع: راجعها قبل ما تحفظها تاني'; end if;
+  return jsonb_build_object('id', v.id, 'name', v.name);
+end $$;
+
+drop function ph.take_held(bigint);
+create function ph.take_held(p_id bigint, p_token uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v ph.held_sales;
+begin
+  perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
+  update ph.held_sales h set taken_at = now(), taken_by = auth.uid(), taken_token = p_token where h.id = p_id and h.taken_at is null returning * into v;
+  if not found then select * into v from ph.held_sales h where h.id = p_id and h.taken_token = p_token and not h.dropped; end if;
+  if not found then raise exception 'التذكرة دي اتحمّلت أو اتلغت قبل كده'; end if;
+  return jsonb_build_object('id', v.id, 'kind', v.kind, 'name', v.name, 'bill', v.bill);
+end $$;
+
+-- الفاتورة اتباعت أو اتلغت بعد حفظ رده ضاع: تذكرتها (لو موجودة ولسه ماتاخدتش) بتتشال
+create function ph.drop_held_uuid(p_uuid uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform ph.require_role(array['owner', 'manager', 'pharmacist', 'cashier']);
+  update ph.held_sales h set taken_at = now(), taken_by = auth.uid(), dropped = true where h.client_uuid = p_uuid and h.taken_at is null;
+  return found;
+end $$;
+revoke all on function ph.take_held(bigint, uuid), ph.drop_held_uuid(uuid) from public, anon;
+grant execute on function ph.take_held(bigint, uuid), ph.drop_held_uuid(uuid) to authenticated;
