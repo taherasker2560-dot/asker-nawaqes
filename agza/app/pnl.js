@@ -90,6 +90,9 @@
   }
 
   function print() {
+    // لسه بيحسب: الورقة كانت بتطلع فاضية أو بأرقام الفترة اللي قبلها
+    const msg = $q('#plMsg');
+    if (/بحسب…/.test(msg.textContent)) { msg.textContent = 'لسه بحسب… استنى ثانية وبعدين اطبع'; return; }
     const el = $q('.pl');
     document.body.classList.add('cd-printing');
     el.classList.add('cd-print');

@@ -237,6 +237,12 @@ function fakeBooks(){
     assert.equal(await page.evaluate(()=>{const s=document.querySelector('.xc-sheet');s.classList.add('cd-print');document.body.classList.add('cd-printing');
       const ok=[...document.styleSheets].some(ss=>{try{return [...ss.cssRules].some(r=>/xc-sheet\.cd-print/.test(r.cssText)&&/agza-report/.test(r.cssText))}catch(e){return false}});
       s.classList.remove('cd-print');document.body.classList.remove('cd-printing');return ok}),true);
+    // الورقة بتبدأ من أول الصفحة حتى لو الشباك متحرّك من مكانه، والشاشة المستخبية مابتاخدش صفحات زيادة
+    await page.emulateMedia({media:'print'});
+    assert.deepEqual(await page.evaluate(()=>{const s=document.querySelector('.xc-sheet'),w=s.closest('.ag-win');w.style.setProperty('--dx','60px');w.style.setProperty('--dy','140px');
+      s.classList.add('cd-print');document.body.classList.add('cd-printing');const r=s.getBoundingClientRect(),out=[r.top+scrollY,r.left,document.querySelector('.ag-app').getBoundingClientRect().height];
+      s.classList.remove('cd-print');document.body.classList.remove('cd-printing');w.style.removeProperty('--dx');w.style.removeProperty('--dy');return out}),[0,0,0]);
+    await page.emulateMedia({media:null});
     assert.match(printed,/فرق القيمة: -35.00 — العملية خلصت على «خزنة تجربة»/);assert.match(printed,/cd-printing/);
     // الحذف: اللي عليها حركة لأ، والفاضية آه
     await act(page,'delete');assert.match(await msg(page),/عليها حركة بضاعة، مش هتتمسح/);

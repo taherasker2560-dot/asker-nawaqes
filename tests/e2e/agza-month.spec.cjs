@@ -18,7 +18,7 @@ function fakeBooks(){
     const hours=(y===2031&&m===1&&kind==='all')?[{h:0,amount:500,n:1},{h:9,amount:999.75,n:2},{h:21,amount:213957.25,n:9}]:[];
     return {year:y,month:m,kind,today:'2031-01-15',first_year:2029,days,hours,total:sum('amount'),n:sum('n'),active_days:days.length};
   };
-  function handle(route){
+  async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
     const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
@@ -30,7 +30,7 @@ function fakeBooks(){
     if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
-    if(p==='/rpc/month_sales'){db.calls.push(body);return json(200,month(body.p_year||2031,body.p_month||1,body.p_kind||'all'))}
+    if(p==='/rpc/month_sales'){db.calls.push(body);if(db.hold)await db.hold;return json(200,month(body.p_year||2031,body.p_month||1,body.p_kind||'all'))}
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -101,6 +101,10 @@ function fakeBooks(){
     await page.click('.ms [data-act="print"]');
     assert.deepEqual(await page.evaluate(()=>window.__printed.map(s=>[/cd-printing/.test(s),/cd-print\b/.test(s.split('|')[1])])),[[true,true]]);
     assert.equal(await page.evaluate(()=>/cd-printing/.test(document.body.className)),false);
+    // «طباعة» والشهر الجديد لسه بيتحسب: مابتطبعش أرقام الشهر اللي قبله
+    let free;db.hold=new Promise(r=>{free=r});await page.selectOption('#msMonth','1');await page.click('.ms [data-act="print"]');
+    assert.match(await page.textContent('#msMsg'),/لسه بحسب… استنى/);assert.equal(await page.evaluate(()=>window.__printed.length),1);
+    db.hold=null;free();await total('50.00');await page.click('.ms [data-act="print"]');assert.equal(await page.evaluate(()=>window.__printed.length),2);
     await page.click('.ms [data-act="exit"]');await page.waitForSelector('.ag-win',{state:'detached'});
     await ctx.close();
 

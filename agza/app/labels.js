@@ -280,7 +280,7 @@
   // سؤال برقم: «كم عدد الملصقات المراد طباعتها؟»
   function askNumber(text, def, ok, cancel) {
     const sh = layer('<div class="sa-pop lb-ask" role="dialog" aria-label="' + esc(text) + '"><div class="sa-popbar"><b>طباعة لواصق</b></div><div class="sa-in"><p class="sa-qtext">' + esc(text) + '</p>' +
-      '<input class="lb-num" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="' + esc(def) + '" aria-label="' + esc(text) + '"><p class="sa-msg ag-err lb-err" role="alert"></p>' +
+      '<input class="lb-num" type="text" inputmode="numeric" dir="ltr" maxlength="40" value="' + esc(def) + '" aria-label="' + esc(text) + '"><p class="sa-msg ag-err lb-err" role="alert"></p>' +
       '<div class="sa-acts"><button type="button" class="it-btn" data-yes>موافق</button><button type="button" class="it-btn it-soft" data-no>الغاء</button></div></div></div>', 'lb-q');
     const box = sh.querySelector('.lb-num'), p = { sh };
     const go = () => {
@@ -294,6 +294,8 @@
     pops.push(p);
     box.focus(); box.select();
   }
+  // عدد كبير (باركود اتمسح في خانة العدد، أو رقم زيادة): سؤال قبل ما الورق يخلص على الطابعة
+  const many = (n, go) => { if (n > 300) ask('هتطبع ' + n + ' لاصقة، متأكد؟', '', go, null, true); else go(); };
   // قايمة اختيار بالأسهم وEnter والدوسة (زي «اختيار تاريخ الصلاحية»)
   function pickList(title, rows, pick, cancel) {
     const sh = layer('<div class="sa-pop lb-ask" role="dialog" aria-label="' + esc(title) + '"><div class="sa-popbar"><b>' + esc(title) + '</b></div><div class="sa-in"><ul class="lb-designs lb-pick">' +
@@ -340,7 +342,7 @@
     tb.innerHTML = lines().length ? lines().map((l, i) => '<tr data-i="' + i + '"' + (i === S.at ? ' class="on"' : '') + '><td class="lb-ck"><input type="checkbox" aria-label="اختيار"' + (S.off.has(l.id) ? '' : ' checked') + '></td>' +
       '<td dir="ltr">' + esc(l.item_id) + '</td><td dir="auto">' + esc(l.name) + '</td><td dir="ltr">' + esc(l.expiry ? l.expiry.slice(5, 7) + '/' + l.expiry.slice(0, 4) : '') + '</td>' +
       '<td dir="ltr">' + (l.price == null ? '' : Number(l.price).toFixed(2)) + '</td><td dir="auto">' + esc(l.vendor || '') + '</td>' +
-      '<td class="lb-n"><input class="lb-in" type="text" inputmode="numeric" dir="ltr" maxlength="4" value="' + esc(l.packs) + '" aria-label="عدد الملصقات"></td></tr>').join('')
+      '<td class="lb-n"><input class="lb-in" type="text" inputmode="numeric" dir="ltr" maxlength="40" value="' + esc(l.packs) + '" aria-label="عدد الملصقات"></td></tr>').join('')
       : '<tr><td colspan="7" class="ag-muted">الحقيبة فاضية</td></tr>';
     counts();
   }
@@ -398,6 +400,9 @@
     if (!readStart()) return;
     const sel = chosen();
     if (!total()) { say('اختار الأصناف اللي هتتطبع لواصقها', true); return; }
+    many(total(), () => { if (S && S.design) printBag(sel); });
+  }
+  function printBag(sel) {
     let list = [];
     sel.forEach((l) => { for (let i = 0; i < Number(l.packs); i++) list.push(l); });
     if (S.rev) list = list.reverse();
@@ -507,8 +512,9 @@
       let keep = null;
       try { keep = Number(localStorage.getItem(LS)) || null; } catch (e) { keep = null; }
       const des = ds.filter((x) => x.id === keep)[0] || ds.filter((x) => x.default)[0] || ds[0];
-      if (des) printSheet(sheet(des, Array.from({ length: n }, () => line), 0, d.pharmacy));
-      if (then) then(des ? 'اتبعت ' + n + ' لاصقة للطابعة' : 'لا توجد بيانات لتعريف اللواصق', !des);
+      if (!des) { if (then) then('لا توجد بيانات لتعريف اللواصق', true); return; }
+      printSheet(sheet(des, Array.from({ length: n }, () => line), 0, d.pharmacy));
+      if (then) then('اتبعت ' + n + ' لاصقة للطابعة', false);
     }).catch((e) => { if (then) then(e.message, true); });
   }
   // كارت الصنف [F7] «طباعة لواصق»: العدد ← الصلاحية (لو عليه أكتر من تاريخ) ← «هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟»
@@ -521,7 +527,7 @@
         const bs = it.batches || [];
         const go = (x) => ask('هل تريد ارسال لواصق هذا الصنف الى حقيبة اللواصق؟', '', () => {
           rpc(ui, 'labels_bag_add', { p: { src: 'كارت الصنف', lines: [{ item_id: it.item_id, expiry: x, packs: n }] } }).then(() => open(ui, () => fin())).catch((e) => fin(e.message, true));
-        }, () => printNow(ui, Object.assign({}, it, { expiry: x }), n, fin), true);
+        }, () => { if (n > 300) ask('هتطبع ' + n + ' لاصقة، متأكد؟', '', () => printNow(ui, Object.assign({}, it, { expiry: x }), n, fin), () => fin(), true); else printNow(ui, Object.assign({}, it, { expiry: x }), n, fin); }, true);
         if (bs.length > 1) {
           pickList('اختيار تاريخ الصلاحية', bs.map((b) => '<bdi dir="ltr">' + (b.expiry ? b.expiry.slice(5, 7) + '/' + b.expiry.slice(0, 4) : '—') + '</bdi><small>' + b.packs + ' علبة</small>'), (i) => go(bs[i].expiry), () => fin());
         } else go(bs.length ? bs[0].expiry : null);
