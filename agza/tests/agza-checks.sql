@@ -6748,3 +6748,16 @@ select tst.eq((select (x ->> 'cost')::numeric from jsonb_array_elements(ph.repor
 reset role;
 drop function tst.books(), tst.buy(text, bigint, int, numeric), tst.back(bigint, jsonb, text), tst.ln(bigint, bigint, int);
 rollback;
+-- كارت فارما فلاي شايل ليه رصيد واتنقل بالغلط «مالوش رصيد» (202612242000): الملف بيرجّعه، واللي مالوش رصيد فعلًا بيفضل زي ما هو
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price) values (12481, 'DEMO OWN CONTENT', 1, 5), (12482, 'DEMO BY PIECE', 1, 5), (12483, 'DEMO SERVICE', 1, 5), (12484, 'DEMO EMPTY', 1, 5);
+insert into ph.batches (item_id, public_price, source) select i, 5, 'opening' from unnest(array[12481, 12482]) i;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, doc_type, doc_id)
+select b.item_id, b.id, (select min(id) from ph.locations), q.v, q.d, 0 from ph.batches b, (values (9, 'adjust'), (-2, 'sale')) q(v, d) where b.item_id in (12481, 12482);
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12482, 12481, 1);
+update ph.items set track_stock = false where id between 12481 and 12484;
+\ir ../db/migrations/202612242000_agza_stock_flag.sql
+select tst.eq((select string_agg(track_stock::text, ' ' order by id) from ph.items where id between 12481 and 12484), 'true false false false',
+              'اللي ليه رصيد وبيع رجعله رصيده، وكارت «بالقرص» والخدمة والفاضي زي ما هم');
+rollback;
