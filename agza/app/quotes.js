@@ -17,9 +17,9 @@
   const numText = (s) => ascii(s).replace('٫', '.').replace(/,/g, '.').trim();
   const cents = (x) => Math.round(Number(x || 0) * 100);
   const n2 = (c) => (Math.round(Number(c || 0)) / 100).toFixed(2);
-  // الوحدة = سعر العلبة ÷ عددها مقرّب لأقرب 5 قروش (ph.line_value)
-  const unitCents = (l) => (l.parts <= 1 ? cents(l.price) : Math.round(cents(l.price) / (l.parts * 5)) * 5);
-  const lineCents = (l) => Math.round((l.packs || 0) * cents(l.price) + (l.units || 0) * unitCents(l));
+  // قيمة الكمية بسعر البيع زي الدفتر (ph.line_value) وفارما فلاي: لو فيها وحدات من العلبة بتترفع لفوق لأقرب 5 قروش (200 ÷ 3 = 66.67 → 66.70)
+  const lineCents = (l) => { const c = cents(l.price), pk = Number(l.packs) || 0, u = Number(l.units) || 0;
+    return l.parts <= 1 || !(u % l.parts) ? Math.round((pk + u / Math.max(1, l.parts)) * c + 1e-7) : Math.max(0, Math.ceil((pk * c + u * c / l.parts - 0.5) / 5 - 1e-7) * 5); };
   const subC = () => st.draft.lines.reduce((s, l) => s + lineCents(l), 0);
   const discC = () => cents(st.draft.disc);
   const today = () => { const d = new Date(), p = (n) => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };

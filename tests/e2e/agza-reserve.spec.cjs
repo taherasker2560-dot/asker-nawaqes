@@ -13,7 +13,8 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 const ITEMS={
   500:{id:500,name_en:'DEMO TAB',name_ar:'',pack_parts:3,unit_name:'شريط',price:30,variable_price:false,active:true},
   600:{id:600,name_en:'DEMO SYRUP',name_ar:'',pack_parts:1,unit_name:'زجاجة',price:50,variable_price:false,active:true}};
-const lineTotal=(it,packs,units,price)=>{const c=Math.round(price*100),u=it.pack_parts<=1?c:Math.round(c/(it.pack_parts*5))*5;return (packs*c+units*u)/100};
+// زي ph.line_value: الوحدات بتترفع لفوق لأقرب 5 قروش
+const lineTotal=(it,packs,units,price)=>{const c=Math.round(price*100),parts=it.pack_parts;return (parts<=1||!units?(packs+(units||0))*c:Math.ceil((packs*c+units*c/parts-0.5)/5-1e-7)*5)/100};
 
 function fakeBooks(){
   const db={saves:[],lists:[],delivers:[],cancels:[],res:{},next:7};

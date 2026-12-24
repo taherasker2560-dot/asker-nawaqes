@@ -24,7 +24,7 @@ function fakeBooks(){
   const pos=i=>{if(!i)return null;const o=live(i.id);return {id:i.id,name_en:i.name_en,name_ar:i.name_ar,pack_parts:i.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,
     price:i.public_price,variable_price:i.variable_price,pass_through:false,track_stock:true,is_controlled:false,needs_rx:false,active:i.active,onhand:i.onhand_units,
     batches:[{batch_id:i.id*10,expiry:'2028-01-31',qty:i.onhand_units*i.pack_parts}],offer:o?o.pct:0,offer_name:o?o.name:null,offer_to:o?o.to.replace('T',' '):null}};
-  const unitC=(price,parts)=>parts<=1?Math.round(price*100):Math.round(Math.round(price*100)/(parts*5))*5;
+  const lineC=(price,parts,packs,units)=>{const c=Math.round(price*100);return parts<=1||!units?(packs+units)*c:Math.ceil((packs*c+units*c/parts-0.5)/5-1e-7)*5};   // زي ph.line_value: لفوق لأقرب 5 قروش
   function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
@@ -58,7 +58,7 @@ function fakeBooks(){
     if(p==='/rpc/post_sale'){const s=body.p;let sub=0;
       for(const l of s.lines){const it=item(l.item_id),o=live(l.item_id),pct=o&&!it.variable_price?o.pct:0;
         if(l.offer!=null&&l.offer!==pct)return json(400,{message:'العرض على '+it.name_en+' اتغيّر ('+pct+' ٪ دلوقتي): الإجمالي هيتعدّل'});
-        const price=l.price!=null?l.price:it.public_price,v=Math.round((l.packs||0)*Math.round(price*100)+(l.units||0)*unitC(price,it.pack_parts));
+        const price=l.price!=null?l.price:it.public_price,v=lineC(price,it.pack_parts,l.packs||0,l.units||0);
         sub+=pct?Math.round(v*(100-pct)/100):v}
       const paid=(s.payments||[]).reduce((a,x)=>a+Math.round(x.amount*100),0);
       if(paid>sub)return json(400,{message:`المدفوع (${paid/100}) أكتر من الإجمالي (${sub/100}): سجّل اللي اتاخد بس`});

@@ -14,7 +14,8 @@ const ITEMS={
   500:{id:500,name_en:'DEMO TAB',name_ar:'',price:30,pack_parts:3,active:true,track_stock:true,onhand:9,has_expiry:true,batches:[{expiry:'2028-07',qty:6},{expiry:'2029-01',qty:3}]},
   600:{id:600,name_en:'DEMO SYRUP',name_ar:'',price:50,pack_parts:1,active:true,track_stock:true,onhand:4,has_expiry:true,batches:[{expiry:'2028-03',qty:4}]},
   9:{id:9,name_en:'DEMO OPEN PRICE',name_ar:'',price:null,pack_parts:1,active:true,track_stock:true,onhand:5,has_expiry:false,batches:[{expiry:null,qty:5}]}};
-const lineTotal=(it,packs,units,price)=>{const c=Math.round(price*100),u=it.pack_parts<=1?c:Math.round(c/(it.pack_parts*5))*5;return (packs*c+units*u)/100};
+// زي ph.line_value: الوحدات بتترفع لفوق لأقرب 5 قروش
+const lineTotal=(it,packs,units,price)=>{const c=Math.round(price*100),parts=it.pack_parts;return (parts<=1||!units?(packs+(units||0))*c:Math.ceil((packs*c+units*c/parts-0.5)/5-1e-7)*5)/100};
 
 function fakeBooks(){
   const db={ops:[{id:1,name:'صيدلية تجربة',settled:false},{id:2,name:'مكان قديم تجربة',settled:true,settled_at:'2020-05-03T10:00:00+02:00',account:null}],

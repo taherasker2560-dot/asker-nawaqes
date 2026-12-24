@@ -1,5 +1,5 @@
-// «أجزا» (2026-12-19): باقي إعدادات فارما فلاي. الدفتر (/rest/v1) مزيّف في الذاكرة بأصناف مصنوعة. بيجرب: «تقريب اجمالى الفاتورة» (الخصم
-// بالنسبة بيتظبط عشان الإجمالي يبقى لأقرب 5 قروش، وكسر السطور بيتقرّب من غير خصم متكتوب)، وخانات «اعدادات فلاى» الجديدة واللي بيتبعت منها،
+// «أجزا» (2026-12-19): باقي إعدادات فارما فلاي. الدفتر (/rest/v1) مزيّف في الذاكرة بأصناف مصنوعة. بيجرب: «تقريب اجمالى الفاتورة» (المجموع
+// قبل الخصم بيترفع لفوق لأقرب 5 قروش زي فارما فلاي، والخصم زي ما اتكتب بالقرش)، وخانات «اعدادات فلاى» الجديدة واللي بيتبعت منها،
 // و«قايمة المهام تفتح مع البرنامج».
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -71,26 +71,26 @@ function fakeBooks(){
     await page.waitForSelector('.tl-tasks');
     assert.ok(db.tasksAsked>=1,'المهام اتسألت');
 
-    // خصم 7% على 33.50 = 2.345 ← الإجمالي 31.155، وبالتقريب 31.15 (فارما فلاي TotalFraction)
+    // خصم 3% على 33.50 = 1.005 ← 1.01، والصافي 32.49 زي ما هو من غير تقريب (فارما فلاي بيقرّب المجموع قبل الخصم بس)
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
     await code('401');await rows(1);await totalIs('33.50');
     await page.keyboard.press('F2');await pop('disc');
-    await page.keyboard.type('7');await page.keyboard.press('Enter');await noPop();
-    await totalIs('31.15');
+    await page.keyboard.type('3');await page.keyboard.press('Enter');await noPop();
+    await totalIs('32.49');
     await page.keyboard.press('KeyC');await pop('cash');
-    assert.equal(await page.inputValue('[data-paid]'),'31.15');
+    assert.equal(await page.inputValue('[data-paid]'),'32.49');
     await page.keyboard.press('Enter');await noPop();
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0);
-    assert.equal(db.sales[0].discount,2.35,'كسر التقريب راح على الخصم');
-    assert.deepEqual(db.sales[0].payments,[{method:'cash',amount:31.15}]);
+    assert.equal(db.sales[0].discount,1.01,'الخصم زي ما اتحسب');
+    assert.deepEqual(db.sales[0].payments,[{method:'cash',amount:32.49}]);
 
-    // سطر من غير خصم إجماليه مش على 5 قروش (10.02): بيتقرّب لـ10.00 والكسر خصم
-    await code('402');await rows(1);await totalIs('10.00');
+    // سطر من غير خصم إجماليه مش على 5 قروش (10.02): بيترفع لـ10.05 والفرق زيادة
+    await code('402');await rows(1);await totalIs('10.05');
     await page.keyboard.press('KeyC');await pop('cash');
-    assert.equal(await page.inputValue('[data-paid]'),'10.00');
+    assert.equal(await page.inputValue('[data-paid]'),'10.05');
     await page.keyboard.press('Enter');await noPop();
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0);
-    assert.equal(db.sales[1].discount,0.02);
+    assert.equal(db.sales[1].discount,-0.03);
 
     // «اعدادات فلاى ← خيارات التشغيل»: الخانات الجديدة واللي بيتبعت منها
     const opened=await page.evaluate(()=>{const el=[...document.querySelectorAll('[data-path]')].find(e=>/اعدادات فلاى/.test(e.textContent));if(!el)return false;el.click();return true});

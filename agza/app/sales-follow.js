@@ -161,7 +161,7 @@
     }
     // زي فارما فلاي: سعر العلبة قبل الخصم، خصم الصنف %، والسعر بعد الخصم (السعر المتخزن على السطر بعد العرض)
     var lines = (d.lines || []).map(function (l, i) {
-      var after = l.unit_price == null ? null : Number(l.unit_price) * Number(l.pack_parts || 1), off = Number(l.offer_pct || 0);
+      var after = l.unit_price == null ? null : l.pack_price != null ? Number(l.pack_price) : Number(l.unit_price) * Number(l.pack_parts || 1), off = Number(l.offer_pct || 0);
       var list = after == null ? null : (off > 0 && off < 100 ? after / (1 - off / 100) : after);
       var ar = l.name_ar && l.name_ar !== l.name_en ? '<small>' + esc(l.name_ar) + '</small>' : '';
       return '<tr class="' + (l.content_of ? 'sub' : '') + '"><td>' + (i + 1) + '</td><td dir="ltr">' + esc(l.item_id) + '</td><td>' + M.pic(l.item_id) + '<span>' + esc(l.name_en) + '</span>' + ar +
@@ -176,6 +176,8 @@
       if (Number(d.discount)) tot += '<p><span>قبل الخصم</span><b dir="ltr">' + money(d.subtotal) + '</b></p><p><span>خصم</span><b dir="ltr">' + money(d.discount) + '</b></p>';
       else if (vat) tot += '<p><span>قبل الضريبة</span><b dir="ltr">' + money(d.subtotal) + '</b></p>';
       if (vat) tot += '<p><span>ضريبة مضافة</span><b dir="ltr">' + money(vat) + '</b></p>';
+      // الدمغة، و«اضافة» وضريبة المبيعات في الجملة: من غيرها الإجمالي مابيساويش اللي فوقه
+      if (Number(d.fee)) tot += '<p><span>اضافات</span><b dir="ltr">' + money(d.fee) + '</b></p>';
       tot += '<p class="big"><span>الإجمالي</span><b dir="ltr">' + money(d.total) + '</b></p>';
       (d.payments || []).forEach(function (p) { tot += '<p><span>مدفوع ' + esc(p.method) + (p.ref ? ' <small dir="ltr">#' + esc(p.ref) + '</small>' : '') + '</span><b dir="ltr">' + money(p.amount) + '</b></p>'; });
       if (Number(d.on_credit)) tot += '<p><span>آجل على العميل</span><b dir="ltr">' + money(d.on_credit) + '</b></p>';
@@ -315,7 +317,7 @@
     var lines = (d.lines || []).filter(function (l) { return !l.content_of; }).map(function (l) {
       var p = Number(l.pack_parts || 1), u = Number(l.qty_units || 0);
       var packs = p > 1 ? Math.floor(u / p + 1e-9) : u, units = p > 1 ? Math.round((u - packs * p) * 100) / 100 : 0;
-      var price = l.unit_price != null ? Number(l.unit_price) * p : (u ? Number(l.line_total) / (u / p) : 0);
+      var price = l.pack_price != null ? Number(l.pack_price) : l.unit_price != null ? Number(l.unit_price) * p : (u ? Number(l.line_total) / (u / p) : 0);
       return { id: l.item_id, name: l.name_en, price: cents(price), packs: packs, units: units, parts: p, unit: l.unit_name, total: cents(l.line_total), x: l.expiry ? expiryText(l.expiry) : '' };
     });
     var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0, deliv = !ret && d.open_kind === 'delivery', part = !ret && !deliv && Number(d.open_left) > 0;

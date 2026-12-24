@@ -27,7 +27,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   // ------------------------------------------------------------------ أعمدة النتيجة. t: m فلوس، q كمية، d تاريخ، s = بيتجمع في «الاجمالى»
   const C = (k, h, t, s) => ({ k: k, h: h, t: t || '', s: !!s });
   const SALES_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('type', 'نوعية البيع'), C('customer_code', 'كود العميل'), C('customer', 'اسم العميل'),
-    C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('vat', 'الضريبة', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة'),
+    C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('total', 'المجموع', 'm', 1), C('discount', 'الخصم', 'm', 1), C('vat', 'الضريبة', 'm', 1), C('fee', 'اضافات', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('by', 'بواسطة'),
     C('store', 'المخزن'), C('boy', 'مندوب التوصيل')];
   // «بالأصناف» زي فارما فلاي: العبوات والوحدات، سعر الوحدة، الصلاحية، التصنيفين، نوع البيع، العميل، المستخدم، المخزن
   const SALES_ITEM_COLS = [C('no', 'كود البيع'), C('kind', 'مبيعات؟'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('code', 'ID'), C('name', 'اسم الصنف'),
@@ -38,7 +38,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     C('total', 'الاجمالى', 'm', 1), C('balance', 'الرصيد الحالى'), C('supplier', 'المورد'), C('category', 'التصنيف'), C('main_category', 'التصنيف الرئيسى'), C('store', 'المخزن')];
   // «مجمع للعملاء»
   const SALES_CUST_COLS = [C('type', 'النوع'), C('customer_code', 'كود العميل'), C('customer', 'العميل'), C('tickets', 'عدد الفواتير', 'q', 1), C('total', 'المجموع', 'm', 1),
-    C('discount', 'الخصم', 'm', 1), C('vat', 'الضريبة', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('area', 'الحي')];
+    C('discount', 'الخصم', 'm', 1), C('vat', 'الضريبة', 'm', 1), C('fee', 'اضافات', 'm', 1), C('paid', 'المدفوع', 'm', 1), C('remaining', 'الباقى', 'm', 1), C('area', 'الحي')];
   const SALES_CAT_COLS = [C('category', 'فئة التصنيف'), C('store', 'المخزن'), C('tickets', 'عدد الفواتير', 'q', 1), C('packs', 'العبوات', 'q', 1), C('total', 'المجموع', 'm', 1)];
   // «تقرير ضريبة القيمة المضافة» زي فارما فلاي (ReportVAT): الكمية، سعر البيع، المجموع، النسبة، ضريبة المشتريات والمبيعات والفرق (اللي بيتجمع تحت)
   const VAT_COLS = [C('no', 'كود البيع'), C('day', 'التاريخ', 'd'), C('time', 'الوقت'), C('code', 'كود الصنف'), C('name', 'الصنف'), C('packs', 'الكمية', 'q', 1),
@@ -134,7 +134,9 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
           sub: 'تقرير مبيعات من ' + dmy(r.from) + ' الى ' + dmy(r.to) +
             ({ item: ' - بالأصناف', item_sum: ' - بالأصناف - مجمعة', customer: ' - مجمع للعملاء', category: ' - بفئة التصنيف' }[p.by] || ''),
           rows: p.by === 'item_sum' ? r.rows.map((x) => Object.assign(x, { balance: balance(x) })) : r.rows,
-          cols: { category: SALES_CAT_COLS, item: SALES_ITEM_COLS, item_sum: SALES_ITEM_SUM_COLS, customer: SALES_CUST_COLS }[p.by] || SALES_COLS }));
+          // «اضافات» = الدمغة، و«اضافة» وضريبة المبيعات في فواتير الجملة: العمود بيظهر لما يكون فيه منها بس
+          cols: ({ category: SALES_CAT_COLS, item: SALES_ITEM_COLS, item_sum: SALES_ITEM_SUM_COLS, customer: SALES_CUST_COLS }[p.by] || SALES_COLS)
+            .filter((c) => c.k !== 'fee' || r.rows.some((x) => Number(x.fee))) }));
       }
     },
     'rep-purchases': {

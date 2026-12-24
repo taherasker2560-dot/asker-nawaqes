@@ -16,13 +16,13 @@ function fakeBooks(){
   // فاتورة 41: علبة و2 شريط (50) + 7 شراب (70) = 120، خصم 12 (10%)، ورجع منها شريط قبل كده. وتذكرة فارما فلاي 778 آجل على عميل
   const docs={
     41:{id:41,no:'S-2031-000041',pf:false,status:'posted',day:'2026-11-15',time:'10:05',customer_id:null,customer:null,by:'م. طاهر',note:null,
-      subtotal:120,discount:12,vat:0,fee:0,total:108,paid:108,on_credit:0,refund:'cash',factor:0.9,
-      lines:[{line_id:401,item_id:201,name:'DEMOFLU 20 TAB',parts:3,unit:'شريط',sell_by_unit:true,variable:false,qty_units:5,unit_price:10,line_total:50,expiry:'2028-01',vat_pct:0,returned:1},
-        {line_id:402,item_id:203,name:'DEMOSYRUP 100ML',parts:1,unit:null,sell_by_unit:false,variable:false,qty_units:7,unit_price:10,line_total:70,expiry:null,vat_pct:0,returned:0}],
+      subtotal:120,discount:12,vat:0,fee:0,total:108,paid:108,on_credit:0,refund:'cash',factor:0.9,back_net:108,back_wf:1,back_total:108,
+      lines:[{line_id:401,item_id:201,name:'DEMOFLU 20 TAB',parts:3,unit:'شريط',sell_by_unit:true,variable:false,qty_units:5,unit_price:10.05,pack_price:30,line_total:50,expiry:'2028-01',vat_pct:0,returned:1,returned_value:9,returned_vat:0},
+        {line_id:402,item_id:203,name:'DEMOSYRUP 100ML',parts:1,unit:null,sell_by_unit:false,variable:false,qty_units:7,unit_price:10,line_total:70,expiry:null,vat_pct:0,returned:0,returned_value:0,returned_vat:0}],
       returns:[{no:'SR-2031-000003',day:'2026-11-16',time:'09:00',total:9}]},
     42:{id:42,no:'778',pf:true,status:'posted',day:'2026-11-15',time:'18:40',customer_id:7,customer:'عميل تجربة',by:null,note:null,
-      subtotal:20,discount:0,vat:0,fee:0,total:20,paid:0,on_credit:20,refund:'credit',factor:1,
-      lines:[{line_id:421,item_id:203,name:'DEMOSYRUP 100ML',parts:1,unit:null,sell_by_unit:false,variable:false,qty_units:2,unit_price:10,line_total:20,expiry:null,vat_pct:0,returned:0}],returns:[]}};
+      subtotal:20,discount:0,vat:0,fee:0,total:20,paid:0,on_credit:20,refund:'credit',factor:1,back_net:20,back_wf:1,back_total:20,
+      lines:[{line_id:421,item_id:203,name:'DEMOSYRUP 100ML',parts:1,unit:null,sell_by_unit:false,variable:false,qty_units:2,unit_price:10,line_total:20,expiry:null,vat_pct:0,returned:0,returned_value:0,returned_vat:0}],returns:[]}};
   const db={docs,finds:[],returns:[],retPaths:[],pin:false,calls:[]};
   const row=d=>({id:d.id,no:d.no,pf:d.pf,day:d.day,time:d.time,customer:d.customer,by:d.by,total:d.total,credit:d.on_credit>0,lines:d.lines.length,
     items:d.lines.map(l=>l.name).join(' · '),returned:d.returns.reduce((s,r)=>s+r.total,0)});
@@ -61,7 +61,7 @@ function fakeBooks(){
       for(const x of s.lines){const l=d.lines.find(y=>y.line_id===x.sale_line_id);
         if(!(x.qty_units>0)||l.returned+x.qty_units>l.qty_units)return json(400,{message:`مايتنفعش ترجّع ${x.qty_units} (اتباع ${l.qty_units} ورجع قبل كده ${l.returned})`});
         tot+=Math.round(l.line_total*x.qty_units/l.qty_units*d.factor*100)}
-      s.lines.forEach(x=>{d.lines.find(y=>y.line_id===x.sale_line_id).returned+=x.qty_units});
+      s.lines.forEach(x=>{const l=d.lines.find(y=>y.line_id===x.sale_line_id);l.returned+=x.qty_units;l.returned_value+=Math.round(l.line_total*x.qty_units/l.qty_units*d.factor*100)/100});
       db.returns.push(s);db.retPaths.push(p);
       const no='SR-2031-0000'+(9+db.returns.length);d.returns.push({no,day:'2026-11-20',time:'12:00',total:tot/100});
       return json(200,{return_id:db.returns.length,no,total:tot/100,vat:0,discount:0,repeat:false,employee:p==='/rpc/post_sale_return_pin'?'موظف تجربة':undefined})}

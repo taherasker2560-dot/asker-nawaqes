@@ -64,8 +64,8 @@ reset role;
 select tst.eq(ph.open_shift(1::smallint, 200), 1::bigint, 'الكاشير فتح وردية');
 set role authenticated;
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000001","shift_id":1,
-  "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":126.65}]}') ->> 'total')::numeric,
-  126.65, 'بيع علبة + شريط من التشغيلة الأقرب صلاحية بسعر الصنف الواحد: 95 + 95÷3 مقرّب لأقرب 5 قروش (31.65) زي فارما فلاي');
+  "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":126.70}]}') ->> 'total')::numeric,
+  126.70, 'بيع علبة + شريط من التشغيلة الأقرب صلاحية بسعر الصنف الواحد: 95 + 95÷3 مقرّب لأقرب 5 قروش (31.70) زي فارما فلاي');
 select tst.eq((select qty_units from ph.stock_balances where batch_id = 2), 2.00, 'التشغيلة القديمة فضل فيها 2 شريط');
 -- قانون التكلفة: ترحيل الشرا سجّل تكلفة الوحدة من كل سطر (750 ÷ 10 ÷ 3 و 120 ÷ 2 ÷ 3، من غير البونص)، والبيعة خدت آخر سطر
 select tst.eq((select string_agg(unit_cost::text, ',' order by id) from ph.item_cost_points where item_id = 1259), '25.0000,20.0000',
@@ -73,7 +73,7 @@ select tst.eq((select string_agg(unit_cost::text, ',' order by id) from ph.item_
 select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id order by l.id limit 1), 20.0000,
               'والبيعة خدت تكلفتها بالقانون وقت الترحيل');
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000001","shift_id":1,
-  "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":126.65}]}') ->> 'repeat')::boolean,
+  "lines":[{"item_id":1259,"packs":1,"units":1}],"payments":[{"method":"cash","amount":126.70}]}') ->> 'repeat')::boolean,
   true, 'نفس الفاتورة اتبعتت تاني (النت قطع): ماتسجلتش مرتين');
 select tst.eq((select qty_units from ph.stock_balances where batch_id = 2), 2.00, 'والرصيد ماتغيرش');
 select tst.eq((ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000002","shift_id":1,
@@ -108,10 +108,10 @@ select tst.fails($$select ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select ph.post_sale('{"client_uuid":"11111111-0000-0000-0000-000000000008","customer_id":100000,"override_limit":true,
   "lines":[{"item_id":1259,"units":1}],"payments":[]}');
-select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = 100000), 126.65, 'المالك عدّى الحد بصلاحيته: عليه 126.65');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = 100000), 126.70, 'المالك عدّى الحد بصلاحيته: عليه 126.70');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select ph.post_payment('{"kind":"from_customer","party_id":100000,"amount":50,"shift_id":1}');
-select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = 100000), 76.65, 'العميل دفع 50 في الدرج');
+select tst.eq((select balance from ph.party_balances where party_type = 'customer' and party_id = 100000), 76.70, 'العميل دفع 50 في الدرج');
 select tst.fails($$select ph.post_payment('{"kind":"to_supplier","party_id":10000,"amount":10,"account_id":1}')$$,
                      'مش مسموح', 'الكاشير مايدفعش لمورد');
 select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000001","sale_id":1,"lines":[{"sale_line_id":1,"qty_units":1}]}')$$,
@@ -120,18 +120,18 @@ select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-000
 -- ---------------------------------------------------------------- مرتجع البيع (الصيدلي) وقفل الوردية
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000001","sale_id":1,"shift_id":1,
-  "lines":[{"sale_line_id":1,"qty_units":1}]}') ->> 'total')::numeric, 31.66, 'مرتجع شريط بسعر البيع (126.65 ÷ 4)');
+  "lines":[{"sale_line_id":1,"qty_units":1}]}') ->> 'total')::numeric, 31.68, 'مرتجع شريط بسعر البيع (126.70 ÷ 4)');
 select tst.eq((select qty_units from ph.stock_balances where batch_id = 2), 1.00, 'الشريط رجع لنفس التشغيلة');
 select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-000000000002","sale_id":1,"lines":[{"sale_line_id":1,"qty_units":4}]}')$$,
                      'مايتنفعش', 'مايرجعش أكتر من اللي اتباع');
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
--- المفروض في الدرج = 200 + 126.65 + 50 (جدول) + 50 (تحصيل) − 31.66 (مرتجع) = 394.99
+-- المفروض في الدرج = 200 + 126.70 + 50 (جدول) + 50 (تحصيل) − 31.68 (مرتجع) = 395.02
 select tst.fails($$select ph.close_shift(1, 0)$$, 'permission denied', 'وقفلها القديم كمان: كان بيكتب فرق في الدرج');
 reset role;
-select tst.eq((ph.close_shift(1, 393.99) ->> 'expected')::numeric, 394.99, 'قفل الوردية: المفروض 394.99');
+select tst.eq((ph.close_shift(1, 394.02) ->> 'expected')::numeric, 395.02, 'قفل الوردية: المفروض 395.02');
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
-select tst.eq((select balance from ph.v_cash_balances where id = 1), 193.99, 'الدرج = حركات اليوم − 1 جنيه عجز');
+select tst.eq((select balance from ph.v_cash_balances where id = 1), 194.02, 'الدرج = حركات اليوم − 1 جنيه عجز');
 
 -- ---------------------------------------------------------------- المورد: سداد ومرتجع ومصروف (المالك)
 select ph.post_payment('{"kind":"to_supplier","party_id":10000,"amount":500,"account_id":2,"receipt_no":"R-9"}');
@@ -187,7 +187,7 @@ select tst.eq((select net_sales from ph.v_sales_daily where business_day = ph.bu
                   (select sum(total) from ph.sales) - (select sum(total) from ph.sale_returns), 'البيع الصافي = البيع − المرتجع');
 select tst.eq((select gross_profit > 0 and gross_profit = net_sales - net_cost from ph.v_sales_daily where business_day = ph.business_day()),
                   true, 'الربح = الصافي − التكلفة');
-select tst.eq((select balance || '/' || over_limit from ph.v_customer_dues), '76.65/false', 'العملاء اللي عليهم فلوس');
+select tst.eq((select balance || '/' || over_limit from ph.v_customer_dues), '76.70/false', 'العملاء اللي عليهم فلوس');
 update ph.customers set credit_limit = 50 where id = 100000;
 select tst.eq((select over_limit from ph.v_customer_dues), true, 'لما الحد قل بقى «عدّى الحد»');
 select tst.eq((select count(*) from ph.audit_log where table_name = 'customers'), 1::bigint, 'تغيير حد العميل اتسجل');
@@ -349,7 +349,7 @@ select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('
 select ph.post_opening_stock(1::smallint, jsonb_build_array(jsonb_build_object('item_id', (select misc from ids), 'packs', 1, 'unit_cost', 30)));
 
 select tst.eq((ph.post_sale('{"client_uuid":"55555555-0000-0000-0000-000000000001","lines":[{"item_id":1259,"units":1,"batch_id":1}],
-  "payments":[{"method":"cash","amount":31.65}]}') ->> 'total')::numeric, 31.65, 'شريط من الصلاحية اللي الكاشير اختارها بسعر الصنف');
+  "payments":[{"method":"cash","amount":31.70}]}') ->> 'total')::numeric, 31.70, 'شريط من الصلاحية اللي الكاشير اختارها بسعر الصنف');
 select tst.eq((select batch_id from ph.sale_lines l join ph.sales s on s.id = l.sale_id where s.client_uuid = '55555555-0000-0000-0000-000000000001'),
               1::bigint, 'وطلع من الصلاحية دي مش الأقرب');
 select tst.fails($$select ph.post_sale('{"client_uuid":"55555555-0000-0000-0000-000000000002","lines":[{"item_id":1259,"packs":1,"price":10}],"payments":[]}')$$,
