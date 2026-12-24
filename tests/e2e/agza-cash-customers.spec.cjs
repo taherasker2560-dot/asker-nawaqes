@@ -82,6 +82,7 @@ function fakeBooks(){
   try{
     const books=fakeBooks(),db=books.db;
     const newCtx=async(w=1366,h=768)=>{const c=await browser.newContext({viewport:{width:w,height:h},timezoneId:'Africa/Cairo'});
+      await c.addInitScript(()=>{window.print=()=>{}});   // المتصفح بيتجاهل الدوسة وهو بيطبع، والاختبار بيدوس في نفس اللحظة
       await c.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
         if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
         if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});return c};

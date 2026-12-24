@@ -131,6 +131,15 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});
     db.due=30;await page.click('.rs [data-act="deliver"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),/ترجّعله 20\.00/);await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});
+    // حماية الاسكانر لكل الشاشات (agza.js): علبة اتمررت والسؤال مفتوح مابتتحسبش «نعم»، والمبلغ مابيبقاش باركود
+    const scan=code=>page.evaluate(async c=>{const key=(k,code)=>{const el=document.activeElement;return el.dispatchEvent(new KeyboardEvent('keydown',{key:k,code,bubbles:true,cancelable:true}))};
+        for(const ch of c){const el=document.activeElement;if(key(ch,'Digit'+ch)&&el.matches('input')){el.value+=ch;el.dispatchEvent(new Event('input',{bubbles:true}))}await new Promise(r=>setTimeout(r,4))}
+        const el=document.activeElement;if(key('Enter','Enter')&&el.matches('button'))el.click()},code);
+    {delete db.due;await page.click('.rs [data-act="deliver"]');await page.waitForSelector('.sa-pop[data-name="ask"]');await scan('6221234567890');
+      assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/ده باركود/);assert.equal(db.delivers.length,0,'الباركود مش «نعم»');
+      for(const c of ['12345','301']){await scan(c);assert.equal(db.delivers.length,0,'ولا لاصقة عليها كود الصنف')}
+      await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="ask"]',{state:'detached'});
+      const dep=await page.inputValue('#rsDep');await page.focus('#rsDep');await scan('6221234567890');assert.equal(await page.inputValue('#rsDep'),dep,'والعربون زي ما كان');assert.match(await msg(page),/ده باركود/)}
     db.due=null;await page.click('.rs [data-act="deliver"]');await page.waitForFunction(()=>/مالوش سعر/.test(document.querySelector('#rsMsg').textContent));assert.equal(db.delivers.length,0);delete db.due;
     // بيسأل، وبعدها فاتورة والحجز مقفول
     await page.click('.rs [data-act="deliver"]');
@@ -149,13 +158,15 @@ function fakeBooks(){
     // حجز تاني بكارت عميل، وإلغاؤه
     await page.click('.rs [data-act="new"]');
     assert.equal(await page.textContent('[data-s="no"]'),'جديد');assert.equal(await page.textContent('[data-s="state"]'),'');
-    await step(page,'code','600');await step(page,'qty','2');
+    await step(page,'code','600');await page.waitForSelector('.rs .aj-in[data-step="qty"]');
+    {const q=await page.inputValue('.rs .aj-in[data-step="qty"]');await scan('6221234567890');assert.equal(await page.inputValue('.rs .aj-in[data-step="qty"]'),q,'والكمية مابتبقاش باركود');assert.match(await msg(page),/ده باركود/)}
+    await step(page,'qty','2');
     await page.click('.rs [data-act="cust"]');await page.waitForSelector('.sa-pop[data-name="cust"]');
     await page.fill('#rsFindQ','عميل');await page.waitForSelector('.sa-pop[data-name="cust"] tbody tr.on');await page.keyboard.press('Enter');
     assert.equal(await page.inputValue('#rsCust'),'عميل تجربة');
     await page.fill('#rsDep','20');
     await page.click('.rs [data-act="save"]');await page.waitForFunction(()=>/RS-2031-000002/.test(document.querySelector('#rsMsg').textContent));
-    assert.equal(db.saves[1].customer_id,100001);
+    assert.equal(db.saves.at(-1).customer_id,100001);
     await page.click('.rs [data-act="cancel"]');
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.match(await page.textContent('.sa-pop[data-name="ask"] .sa-qtext'),/إلغاء الحجز RS-2031-000002؟ العربون \(20.00\) بيرجع للعميل/);
