@@ -93,7 +93,13 @@ assert.equal(T.expInfo(null,now),null,'no expiry in PharmaFly: nothing shown');
 // a line with boxes AND units goes to the server as two entries (everything that reads {c,n,q,u,p} keeps working); the chosen expiry rides on both
 const both=[];T.addItem(both,{item_id:7,name:'X',price:100,parts:3},'2028-03');T.setQty(both[0],'w',2);
 T.addItem(both,{item_id:8,name:'Y',price:20,parts:1});
-assert.equal(T.total(both),100+66.66+20);
+assert.equal(T.lineTotal(both[0]),166.67,'2 parts of 3 = their share of the box, not twice the rounded part');
+// the total as PharmaFly makes it: the exact values, half a piaster dropped, raised to the next 5 piasters (sales and returns); the discount is not rounded again
+assert.equal(T.total(both),186.7,'186.67 -> 186.70');assert.equal(T.due(both,-1.01),185.69);
+{const one=(price,parts,q,w)=>{const L=[];T.addItem(L,{item_id:1,name:'Z',price,parts});T.setQty(L[0],'w',w);T.setQty(L[0],'q',q);return L[0]};
+assert.equal(T.total([one(100,3,0,1)]),33.35);assert.equal(T.total([one(100,3,0,1),one(100,3,0,1),one(100,3,0,1)]),100,'three thirds = the box, no extra piasters');
+assert.equal(T.total([one(61,2,0,1)]),30.5);assert.equal(T.total([one(40.21,2,0,1)]),20.1,'20.105: half a piaster is dropped');assert.equal(T.total([one(40.22,2,0,1)]),20.15);
+assert.equal(T.total([one(10.02,1,1,0)]),10.05);assert.equal(T.total([]),0)}
 assert.deepEqual(T.record({id:'b',soldAt:'t',lines:both,customer:null,paid:'',note:''}).items,[{c:7,n:'X',q:1,u:'pack',p:100,x:'2028-03'},{c:7,n:'X',q:2,u:'unit',p:33.33,x:'2028-03'},{c:8,n:'Y',q:1,u:'pack',p:20}]);
 // up to 3 bills kept on the phone, made safe when read back
 const cb=T.cleanBills({cur:5,bills:[{kind:'return',cart:[{c:1,n:'A',q:2,p:10,k:2,base:10},{c:'bad'}],cust:{id:3,name:'م'},paid:5,note:'n',adj:-2},{cart:'x'},null]});

@@ -41,9 +41,12 @@
     return unit === 'unit' && k > 1 ? r2(base / k) : r2(base);
   }
   // a line has TWO boxes (owner 2026-11-21: «مكان للوحدات ومكان للعبوات»): q = boxes (packs), w = units; the price is
-  // q × the box's price + w × the unit's price (an item that does not split has no units)
-  const lineTotal = (l) => r2(l.q * l.p + l.w * l.pu);
-  const total = (lines) => r2((lines || []).reduce((s, l) => s + lineTotal(l), 0));
+  // q × the box's price + w × its share of the box's price (an item that does not split has no units)
+  const exact = (l) => l.q * l.p + (Number(l.k) > 1 ? l.w * l.p / l.k : l.w * l.pu);
+  const lineTotal = (l) => r2(exact(l));
+  // the bill's total as PharmaFly makes it, for a sale and for a return: the exact values added up, to the piaster (half a piaster is dropped),
+  // then raised to the next 5 piasters (2 parts of 3 of a 100.00 box = 66.67 -> 66.70). A discount after it is not rounded again.
+  const total = (lines) => Math.max(0, Math.ceil(((lines || []).reduce((s, l) => s + exact(l), 0) * 100 - 0.5) / 5 - 1e-7) * 5) / 100;
   // a tap on an item adds one box; the same item AND the same expiry again = one more box. x = the expiry the owner chose
   // ('YYYY-MM'; null when the item has none or it is not known): the same item with another expiry is another line
   // apart = a line of its own every time (the computer's cashier: PharmaFly's sale adds a line for each entry)

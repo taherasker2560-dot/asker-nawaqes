@@ -200,3 +200,26 @@ run('Temp sale: name, code, sticker, credit customer over the limit, offline the
  await page.waitForFunction(()=>/مرتجع/.test(document.getElementById('tsRows').textContent));
  assert.match(await text(page,'#tsRows'),/مرتجع/);assert.doesNotMatch(await text(page,'#tsRows'),/رجعله/,'no money given back is shown');
 });
+// the total as PharmaFly makes it (12-24): the exact values of the parts, raised to the next 5 piasters; the discount after it is not rounded again
+run('Temp sale: parts of a box are totalled as in PharmaFly, on the phone and on the computer',async({page,base,table})=>{
+ const seed=()=>page.evaluate(()=>{window.__tables.ar_stock=[{item_id:7100,name:'STRIPS OF THREE',arabic_name:'',price:100,packs:9,units:0,parts:3,exp_near:null,other:[],data_at:'2026-11-12 22:00:00'}];window.__tables.ar_customers=[];window.__tables.ar_temp_sales=[];localStorage.removeItem('asker-ts-queue')});
+ await seed();
+ await page.click('[data-group="sales"]');await page.click('.subbar [data-tab="tempsale"]');await page.waitForSelector('#tempSalePanel:not(.hidden)');
+ await page.click('[data-ts-way="code"]');await page.fill('#tsQ','7100');await page.click('#tsHits [data-ts-add="7100"]');
+ const line='#tsCart .ts-line[data-i="0"]';await page.waitForSelector(line);
+ const sums=async()=>(await text(page,'#tsCart .ts-total b')).replace(/\s*ج$/,'');
+ await page.click(line+' [data-ts-plus="w"]');assert.equal(await sums(),'133.35');
+ await page.click(line+' [data-ts-plus="w"]');assert.equal(await sums(),'166.70');
+ await page.click(line+' [data-ts-minus="q"]');assert.equal(await sums(),'66.70');assert.match(await text(page,line+' .ts-amt'),/66\.67/,'the line keeps its exact value');
+ await page.click('#tsSave');
+ const until=Date.now()+8000;while(!(await table('ar_temp_sales')).length&&Date.now()<until)await page.waitForTimeout(100);
+ assert.equal((await table('ar_temp_sales'))[0].total,66.7);
+ await page.setViewportSize({width:1366,height:768});await page.goto(base+'asker-nawaqes-arabic.html?desk=1');await page.waitForSelector('html.desk-in #deskSide .dk-pos');await seed();
+ await page.keyboard.press('Control+KeyS');await page.waitForSelector('#pf:not(.hidden) #pfCode');await page.waitForFunction(()=>window.AskerTempSale.desk.view().loaded&&document.activeElement&&document.activeElement.id==='pfCode');
+ await page.keyboard.type('7100');await page.keyboard.press('Enter');await page.waitForSelector('#pf .pf-rows tr');
+ await page.keyboard.press('NumpadAdd');await page.waitForSelector('#pf .pf-w-parts');await page.keyboard.type('2');
+ assert.equal((await page.textContent('#pf .pf-w-parts [data-v]')).trim(),'66.67');
+ await page.keyboard.press('Enter');await page.waitForSelector('#pf .pf-w-parts',{state:'detached'});
+ assert.equal((await page.textContent('#pf .pf-total strong')).trim(),'66.70');
+ if(process.env.SHOT)await page.screenshot({path:process.env.SHOT});
+},{home:true});

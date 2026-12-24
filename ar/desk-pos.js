@@ -496,7 +496,7 @@
       `<div class="pf-two">${numField('أجزاء', 'data-w', 1, 'big')}${numField('العبوات', 'data-q', 0, 'big')}</div>` +
       shown('بالقيمة', 'data-v', 'big') + acts('موافق (Enter)'));
     const w = p.q('[data-w]'), q = p.q('[data-q]'), out = p.q('[data-v]');
-    const worth = () => { out.textContent = n2(num(q.value) * l.p + num(w.value) * l.pu); p.err(''); };
+    const worth = () => { out.textContent = n2(num(q.value) * l.p + num(w.value) * l.p / l.k); p.err(''); };
     w.addEventListener('input', worth);
     q.addEventListener('input', worth);
     const ok = () => {
