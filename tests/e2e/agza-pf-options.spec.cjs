@@ -10,7 +10,7 @@ function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{con
 function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
 
 function fakeBooks(){
-  const items=[{id:401,name_en:'DEMOROUND TAB',price:33.5},{id:402,name_en:'DEMOODD SYRUP',price:10.02}];
+  const items=[{id:401,name_en:'DEMOROUND TAB',price:33.5},{id:402,name_en:'DEMOODD SYRUP',price:10.02},{id:403,name_en:'DEMOSTRIP TAB',price:100,parts:3}];
   const db={sales:[],saved:[],tasksAsked:0,
     settings:{id:1,pharmacy_name:'صيدلية تجربة',day_starts_at:6,day_ends_at:null,backup_dirs:['D:\\AgzaBackups'],backup_every_hours:0,backup_keep:8,drawer_keep:0,cashier_name:'POS',
       receipt_lines:[],receipt_after_cash:false,receipt_after_credit:false,receipt_after_hd:true,receipt_copies:1,receipt_order:'sale',max_discount:null,hd_max_discount:null,
@@ -35,7 +35,7 @@ function fakeBooks(){
     if(p==='/rpc/pos_subs')return json(200,[]);
     if(p==='/rpc/sale_expiry_task')return json(200,{written:false});
     if(p==='/rpc/pos_item'){const it=items.find(i=>String(i.id)===String(body.q).trim());
-      return json(200,it?{id:it.id,name_en:it.name_en,name_ar:null,pack_parts:1,pack_name:'علبة',unit_name:'شريط',sell_by_unit:false,price:it.price,variable_price:false,
+      return json(200,it?{id:it.id,name_en:it.name_en,name_ar:null,pack_parts:it.parts||1,pack_name:'علبة',unit_name:'شريط',sell_by_unit:!!it.parts,price:it.price,variable_price:false,
         pass_through:false,track_stock:true,is_controlled:false,needs_rx:false,active:true,onhand:50,batches:[{batch_id:it.id*10,expiry:'2029-06-30',qty:50}],has_expiry:true,
         supplier:'مخزن تجربة',expired_units:0,sale_blocked:false,vat:0}:null)}
     if(p==='/rpc/post_sale'){db.sales.push(body.p);return json(200,{sale_id:db.sales.length,no:'S-'+db.sales.length,total:0,paid:0,on_credit:0,vat:0,repeat:false})}
@@ -91,6 +91,19 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await noPop();
     await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0);
     assert.equal(db.sales[1].discount,-0.03);
+
+    // كذا سطر شرايط (2026-12-24): فارما فلاي بيرفع مجموع الفاتورة مرة واحدة. شريط من علبة 100 ÷ 3 على سطرين = 66.67 ← 66.70،
+    // والتالت بيكمّل العلبة: السطور 3 × 33.35 = 100.05 والإجمالي 100.00، والـ5 قروش خصم
+    const strip=async n=>{await code('403');await rows(n);await page.keyboard.press('NumpadAdd');await pop('parts');await page.keyboard.press('Enter');await noPop()};
+    await strip(1);await totalIs('33.35');await strip(2);await totalIs('66.70');await strip(3);await totalIs('100.00');
+    // وخصم 10% على إجمالي فارما فلاي (100) مش على مجموع السطور
+    await page.keyboard.press('F2');await pop('disc');await page.keyboard.type('10');await page.keyboard.press('Enter');await noPop();await totalIs('90.00');
+    await page.keyboard.press('F2');await pop('disc');await page.keyboard.type('0');await page.keyboard.press('Enter');await noPop();await totalIs('100.00');
+    await page.keyboard.press('KeyC');await pop('cash');
+    assert.equal(await page.inputValue('[data-paid]'),'100.00');
+    await page.keyboard.press('Enter');await noPop();
+    await page.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===0);
+    assert.equal(db.sales[2].discount,0.05);assert.deepEqual(db.sales[2].payments,[{method:'cash',amount:100}]);
 
     // «اعدادات فلاى ← خيارات التشغيل»: الخانات الجديدة واللي بيتبعت منها
     const opened=await page.evaluate(()=>{const el=[...document.querySelectorAll('[data-path]')].find(e=>/اعدادات فلاى/.test(e.textContent));if(!el)return false;el.click();return true});

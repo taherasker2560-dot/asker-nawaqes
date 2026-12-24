@@ -1039,6 +1039,20 @@ function fakeBooks(){
     for(let i=0;i<50&&db.sales.length===n;i++)await pg3.waitForTimeout(100);
     assert.equal(db.sales.length,n+1);assert.deepEqual(db.sales[n].lines.map(l=>[l.item_id,l.disc]),[[203,10]],'الخصم على الصنف اتبعت للدفتر');
     assert.deepEqual(db.sales[n].payments,[{method:'cash',amount:9.9}]);}
+    // كود الصنف اللي بعد الفاتورة اتكتب وهي لسه بتتحفظ (2026-12-24): Enter كان بيضيع. دلوقتي بيستنى وينزل في الفاتورة الجديدة هو واللي وراه،
+    // ولو الدفتر رفض الحفظ الكود بيفضل مكتوب ومابينزلش في الفاتورة القديمة
+    {const n=db.sales.length,rows3=n=>pg3.waitForFunction(n=>document.querySelectorAll('.sa-rows tr').length===n&&!document.querySelector('.sa-pop'),n);let no=false;
+    await pg3.route('**/rest/v1/rpc/post_sale',async r=>{await new Promise(s=>setTimeout(s,700));if(no)return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({message:'رفض تجربة'})});return r.fallback()});
+    const pay=async()=>{await pg3.keyboard.press('KeyC');await pg3.waitForSelector('.sa-pop[data-name="cash"]');await pg3.keyboard.press('Enter');await pg3.waitForFunction(()=>!document.querySelector('.sa-pop'))};
+    await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');await rows3(1);await pay();
+    await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');
+    await rows3(2);
+    assert.equal(db.sales.length,n+1);assert.deepEqual(db.sales[n].lines.map(l=>l.item_id),[203],'الفاتورة اللي اتحفظت فيها صنفها بس');
+    no=true;await pay();await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');
+    await pg3.waitForFunction(()=>/رفض تجربة/.test(document.querySelector('.sa-msg').textContent));await pg3.waitForTimeout(300);
+    assert.deepEqual([await pg3.inputValue('#saCode'),await pg3.$$eval('.sa-rows tr',r=>r.length),db.sales.length],['203',2,n+1],'الحفظ اترفض: الكود مستني والفاتورة زي ما هي');
+    await pg3.unroute('**/rest/v1/rpc/post_sale');await pg3.fill('#saCode','');
+    for(const i of [2,1]){await pg3.keyboard.press('NumpadSubtract');await pg3.waitForSelector('.sa-pop[data-name="remove"]');await pg3.keyboard.type(String(i));await pg3.keyboard.press('Enter');await rows3(i-1)}}
     // صنف عليه «حظر بيع هذا الصنف»: «تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟»، «لا» = السطر بيطلع، «نعم» = بيتباع
     await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await pg3.textContent('.sa-qtext'),/تم حظر بيع هذا الصنف\. هل انت متأكد من بيعه؟/);

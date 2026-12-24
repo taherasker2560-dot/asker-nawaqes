@@ -90,8 +90,17 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // زي ما اتكتب بالقرش من غير تقريب (اتقاست على تذاكره: 120 − 11.88 = 108.12). الرفع بيتسجل على الخصم (بالسالب = زيادة).
   // b.disc = اللي اتكتب، و roundD(b, اللي اتكتب) = خصم الدفتر، و setDisc بيرجّع خصم الدفتر لاللي اتكتب
   const roundStep = () => (rinfo ? Math.round(Number(rinfo.total_round || 0) * 100) : 0);
-  // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فالتقريب فيه لتحت (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
-  const riseC = (b, k = kind) => { const s = roundStep(), g = taxedC(b, k); return s <= 1 || g <= 0 ? 0 : (k === 'return' ? Math.floor(g / s) : Math.ceil(g / s)) * s - g; };
+  // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فلو الرفع هيزوّد عن السطور التقريب فيه لتحت (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
+  // وفارما فلاي بيرفع مجموع الفاتورة مرة واحدة: لو فيها كذا سطر شرايط، القيم بكسورها (قبل ما كل سطر يترفع) هي اللي بتتجمع وتترفع، فالرفع
+  // ممكن يطلع بالناقص 5 قروش (3 سطور من علبة 100 ÷ 3: السطور 100.05 والإجمالي 100.00). اتقاست على تذاكره وطلعت زيها
+  const overC = (b, k) => b.lines.reduce((s, l) => (l.parts <= 1 || !((l.units || 0) % l.parts) || pctOf(l, k) ? s
+    : s + baseCents(l) - ((l.packs || 0) + (l.units || 0) / l.parts) * cents(l.price)), 0);
+  const riseC = (b, k = kind) => {
+    const s = roundStep(), g = taxedC(b, k);
+    if (s <= 1 || g <= 0) return 0;
+    const t = Math.max(0, Math.ceil((g - overC(b, k) - 0.5) / s - 1e-7) * s);
+    return (k === 'return' && t > g ? Math.floor(g / s) * s : t) - g;
+  };
   const roundD = (b, v, k = kind) => {
     if (v == null) return v;
     const g = taxedC(b, k), up = riseC(b, k);
@@ -3778,6 +3787,14 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     try {
       while (late.length) {
         for (let n = 0; adding && n < 600; n += 1) await pause(25);
+        if (saving) {
+          // الفاتورة لسه بتتحفظ واتكتب كود الصنف اللي بعدها: بيستنى وينزل في الفاتورة الجديدة. لو الحفظ ماتمش: الكود بيفضل مكتوب، ومابينزلش في القديمة
+          const k = kind, b = bill();
+          while (saving) await pause(25);
+          if (books[k].bills.includes(b) || pops.length || !codeBox()) return;
+          codeBox().focus();
+          continue;
+        }
         if (held) fireHeld();   // C وبعدها 50: شباك النقدي الأول، وبعدها الرقم فيه
         await pause(15);        // الشباك اللي فتح بياخد المؤشر
         if (adding || !ui || !ui.on() || !isMine()) return;
@@ -3830,6 +3847,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       return;
     }
     if (adding && !saving && LATE.has(c) && !(codeBox() && codeBox().value.trim())) { stop(); lateKey(e); return; }
+    if (saving && c === 'Enter' && codeBox() && codeBox().value.trim() && t === codeBox()) { stop(); lateKey(e); return; }   // كود الصنف اللي بعد الفاتورة دي
     if (saving && (c === 'Alt+KeyB' || c === 'Alt+KeyN' || c === 'Alt+KeyR' || c === 'F2' || c === 'Shift+F2' || c === 'Enter' || c === 'PageDown' || c === 'PageUp')) { stop(); flash('استنى، الفاتورة بتتحفظ', true); return; }   // الفاتورة بتتحفظ: مفيش لمس
     if (c === 'Alt+KeyB') { stop(); openSubs(); return; }   // بدايل الصنف المختار
     if (c === 'Alt+KeyN' || c === 'Alt+KeyR') { stop(); fresh(c === 'Alt+KeyN' ? 'sale' : 'return'); return; }   // «New Sales» / «Returns»
