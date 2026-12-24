@@ -1915,12 +1915,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     return true;
   }
   // العميل: بكوده بالظبط (كود فارما فلاي أو كوده في أجزا)، أو بجزء من اسمه أو رقم تليفونه
-  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due,pay_before,pay_after,pay_variable,fixed_fee';
+  const CUST = 'id,name,phone,credit_limit,balance,active,legacy_id,max_ticket,discount_pct,has_subs,inst_late,inst_late_amount,inst_first_due,pay_before,pay_after,pay_variable,fixed_fee,is_credit';
   const custOf = (r) => ({ id: r.id, code: r.legacy_id || String(r.id), name: r.name, phone: r.phone || '', limit: Number(r.credit_limit) || 0,
     max: Number(r.max_ticket) || 0, balance: Number(r.balance) || 0, active: r.active !== false, disc: Number(r.discount_pct) || 0, subs: !!r.has_subs,
     late: Number(r.inst_late) || 0, lateAmt: Number(r.inst_late_amount) || 0, lateFrom: r.inst_first_due || '',
     // «نسبة التحمل» قبل وبعد الخصم، «متغيرة»، والدمغة (كارت العميل): «أقل مبلغ واجب دفعه» في شباك الآجل
-    pb: Number(r.pay_before) || 0, pa: Number(r.pay_after) || 0, pvar: !!r.pay_variable, fee: Number(r.fixed_fee) || 0 });
+    pb: Number(r.pay_before) || 0, pa: Number(r.pay_after) || 0, pvar: !!r.pay_variable, fee: Number(r.fixed_fee) || 0,
+    credit: r.is_credit !== false });   // من «كروت العملاء ← آجلون»
   // cash = العملاء النقديين بس (شباك «مبيعات نقدية»)، ourId = الرقم ده رقم العميل في أجزا (من باركود الكارت)، مش كود فارما فلاي
   function findCustomers(q, byCode, cash, ourId) {
     const t = ascii(q).trim(), only = cash ? '&is_cash=eq.true' : '';
@@ -2104,6 +2105,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const hide = () => { hits = []; list.classList.add('hidden'); list.innerHTML = ''; };
     const choose = (c) => {
       if (!c.active) { p.err('العميل ده ملغى'); return; }
+      // زي فارما فلاي: شباك الآجل للعملاء الآجلين بس (Cards.IsCreditCustomer). غيرهم مديونيته مابتظهرش في كروت الآجل
+      if (!c.credit) { p.err('«' + c.name + '» مش من العملاء الآجلين (كروت العملاء ← آجلون)'); return; }
       clearTimeout(timer); seq += 1; wait = false;
       // الموظف تبع العميل اللي اتحمّلت قايمته (sfor): عميل تاني = الخانات بتفضى (حتى لو الكود اتكتب من جديد والعميل اتشال)
       const was = sfor;
@@ -2126,8 +2129,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (!wait) { hide(); return; }
       timer = setTimeout(() => findCustomers(q).then((r) => {
         if (my !== seq || pops.indexOf(p) < 0) return;
-        wait = false; hits = r;
-        if (go1 && r.length === 1) choose(r[0]); else { showHits(); if (!r.length && go1) p.err('مفيش عميل بالاسم ده'); }
+        wait = false; hits = r = r.filter((x) => x.credit);
+        if (go1 && r.length === 1) choose(r[0]); else { showHits(); if (!r.length && go1) p.err('مفيش عميل آجل بالاسم ده'); }
       }).catch((e) => { wait = false; p.err(e.message); }), 200);
     });
     if (paid) paid.addEventListener('input', () => { autoPaid = false; worth(); });

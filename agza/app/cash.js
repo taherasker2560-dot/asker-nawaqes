@@ -200,6 +200,11 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     }).catch((e) => { st.busy = false; if (body.isConnected) fail(e); });
   }
   const CHANGED = 'الحساب اتغيّر من شاشة تانية: الأرقام اتحدّثت، راجعها قبل الحفظ';
+  // land: المؤشر بيروح لأول خانة، إلا لو المستخدم راح لخانة تانية في الشباك وبيكتب فيها (was = الخانة اللي بنسيبها)
+  const land = (id, was) => {
+    const a = document.activeElement, to = $q(id);
+    if (to && (!a || a === was || !a.matches('input, select, textarea') || !to.closest('.ag-win').contains(a))) to.focus();
+  };
   function printEl(el) {
     document.body.classList.add('cd-printing');
     el.classList.add('cd-print');
@@ -854,7 +859,9 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (step) { const r = opRows(), i = r.findIndex((x) => x.v === st.op); setOp(r[Math.max(0, Math.min(r.length - 1, i + step))].v); return true; }
       return enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
     };
-    load().then(() => op.focus());
+    let used = false;   // دوسة قبل ما القايمة توصل: المؤشر مايتسحبش من الخانة اللي راحلها
+    ['pointerdown', 'keydown'].forEach((k) => body.addEventListener(k, () => { used = true; }, { once: true, capture: true }));
+    load().then(() => { if (!used || document.activeElement === document.body) op.focus(); });
     ui.onFront = () => { if (kindNow() === c.kind) load(); };   // بند جديد اتعرّف في شباك تاني
   }
 
@@ -879,7 +886,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       .then((r) => (r && r.length ? M.nameFirst(q, r, null, 30) : ui.call('/suppliers?select=' + S + '&active=eq.true').then((all) => M.soundNames(t, all, (x) => x.name, 12))));
   }
   // خانة بحث بنتايج تحتها: الأسهم تختار وEnter ياخد
-  function picker(input, hitsBox, find, label, take) {
+  // begin: Enter اتداس والبحث لسه بيرد: الاختيار الجديد بدأ من هنا
+  function picker(input, hitsBox, find, label, take, begin) {
     let list = [], idx = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب
     const draw = () => {
       hitsBox.classList.toggle('hidden', !list.length);
@@ -905,6 +913,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
           clearTimeout(timer);
           if (fresh && list[idx]) { one(); return true; }
           want = true;
+          if (begin && input.value.trim()) begin();
           run();
           return true;
         }
@@ -981,37 +990,44 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       $q('#cpOpen').textContent = money(st.rows.reduce((s, r) => s + Number(r.total || 0), 0));
       refresh();
     };
-    // keep = قراية تانية لنفس المورد (fresher / sure): اللي اتكتب واتعلّم بيفضل
+    // اختيار مورد: الخانات بتفضى والمؤشر بيتنقل في ساعتها، مش لما الحساب يوصل: كان اللي بيتكتب بدري بينزل «خصم» مش «مدفوع» (2026-12-24)
+    // st.wait = الحساب لسه بييجي (الحفظ بيستنى)؛ st.clean = الخانات اتفضّت مع Enter، فاللي اتكتب بعدها بتاع المورد الجديد
+    const WHO = $q('#cpWho').textContent;
+    const wipe = () => { st.typed = false; st.pctMode = false; $q('#cpDisc').value = '0'; $q('#cpPct').value = ''; $q('#cpPaid').value = ''; };
+    const blank = (s) => {
+      if (st.sup && st.sup.id !== s.id) { st.sup = null; st.rows = []; st.bal = null; }
+      if (!st.sup) $q('#cpWho').textContent = 'بجيب حساب «' + s.name + '»…';
+      if (!st.clean) wipe();
+      st.clean = false; st.picked = new Set(); st.cur = null; $q('#cpQ').value = s.name; st.shown = $q('#cpQ').value;
+      draw();
+    };
+    // keep = قراية تانية لنفس المورد (fresher / sure / بعد الحفظ): اللي اتكتب واتعلّم بيفضل
     let seq = 0;
-    const loadSup = (s, keep) => { const my = seq += 1; return rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
+    const loadSup = (s, keep) => { const my = seq += 1; if (!keep) { st.wait = my; blank(s); } return rpc('supplier_unsettled', { p_supplier: s.id }).then((r) => {
       if (my !== seq || !body.isConnected || (keep && st.sup !== s)) return null;
+      if (!keep) st.wait = 0;
       // ترتيب فارما فلاي: الإشعارات (المرتجعات) الأول، وبعدها الفواتير بترتيب إدخالها
       const rows = ((r && r.rows) || []).slice().sort((a, b) => (b.doc_type === 'purchase_return') - (a.doc_type === 'purchase_return') || Number(a.doc_id) - Number(b.doc_id));
       const bal = Number((r && r.balance) || 0);
       if (keep && bal === st.bal && owedSig(o, rows) === owedSig(o, st.rows)) return false;
       st.sup = s; st.rows = rows; st.bal = bal;
       if (keep) st.picked = new Set(rows.map(o.key).filter((k) => st.picked.has(k)));
-      else {
-        st.picked = new Set(); st.cur = null; st.typed = false; st.pctMode = false;
-        $q('#cpQ').value = s.name;
-        $q('#cpDisc').value = '0'; $q('#cpPct').value = '';
-      }
       $q('#cpWho').innerHTML = '<b dir="auto">' + esc(s.name) + '</b>' + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : '') +
         chip('فواتير لسه:', '<b dir="ltr">' + st.rows.length + '</b>');
       draw();
       return true;
-    }).catch((e) => { if (keep) throw e; fail(e); }); };
-    const again = () => (st.sup ? loadSup(st.sup, true) : Promise.resolve(false));
+    }).catch((e) => { if (keep) throw e; if (my === seq) { st.wait = 0; if (!st.sup && body.isConnected) $q('#cpWho').textContent = WHO; } fail(e); }); };
+    const again = () => (st.sup && !st.wait ? loadSup(st.sup, true) : Promise.resolve(false));
     const dirty = () => st.sup && (st.picked.size || (amount($q('#cpPaid').value) || 0) > 0 || (amount($q('#cpDisc').value) || 0) > 0);
     fresher(st, body, () => { loadAccounts().then(() => { if (body.isConnected) accBal(o); }).catch(() => {}); return again(); }, dirty, CHANGED);
     // مورد تاني والأول مختار: «هل تريد تغيير هذا المورد» زي فارما فلاي («لا» = يفضل الأول)
     const pick = picker($q('#cpQ'), $q('#cpHits'), findSuppliers, (x) => '<span dir="auto">' + esc(x.name) + '</span><small dir="ltr">' + esc(x.legacy_id || x.id) + '</small>',
       (s) => {
-        const go = () => loadSup(s).then(() => $q('#cpDisc').focus());
+        const go = () => { loadSup(s); land('#cpDisc', $q('#cpQ')); };
         if (!st.sup || st.sup.id === s.id) return go();
         const was = st.sup;
         ask('هل تريد تغيير هذا المورد', go, { yesFirst: true, no: () => { $q('#cpQ').value = was.name; $q('#cpDisc').focus(); } });
-      });
+      }, () => { if (!st.sup) { wipe(); st.clean = true; } });
     // «متابعة المدفوعات لهذا المورد»: آخر مدفوعاته (من «خيارات مورد»)
     // «فتح الفاتورة» (زرار فارما فلاي في الشاشة دي): الفاتورة أو الإشعار الحالي بسطوره، و«طباعة»
     const openInv = () => {
@@ -1109,7 +1125,9 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const save = () => {
       if (st.busy) return;
       const s = st.sup, paid0 = amount($q('#cpPaid').value), disc0 = amount($q('#cpDisc').value), acc = $q('#cpAcc').value;
+      if (st.wait) { flash('بجيب حساب المورد: ثانية ودوس تاني', true); return; }
       if (!s) { flash('اختار المورد الأول', true); $q('#cpQ').focus(); return; }
+      if ($q('#cpQ').value !== st.shown) { flash('الاسم المكتوب مش «' + s.name + '»: اختار المورد من القايمة الأول', true); $q('#cpQ').focus(); return; }
       if (Number.isNaN(paid0) || Number.isNaN(disc0)) { flash('المدفوع والخصم أرقام', true); return; }   // NaN قبل ما «فاضي» يبقى 0
       const paid = paid0 || 0, disc = disc0 || 0;
       const settle = st.rows.filter((r) => st.picked.has(o.key(r))).map((r) => ({ doc_type: r.doc_type, doc_id: r.doc_id }));
@@ -1135,8 +1153,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت مسددة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#cpReceipt').value = ''; $q('#cpNote').value = ''; noteLeft($q('#cpNote'));
           // المدفوع والمتعلّم يتمسحوا قبل ما الفواتير تتجاب تاني: لو ماجاتش، الدوسة التانية ماتدفعش مرتين
-          st.picked = new Set(); st.typed = false; st.pctMode = false; $q('#cpDisc').value = '0'; $q('#cpPct').value = ''; $q('#cpPaid').value = ''; draw();
-          loadAccounts().then(() => { if (body.isConnected) setAcc('cpAcc', chq ? safeId() : acc); }).catch(() => {}).then(() => { if (body.isConnected) return loadSup(s); });
+          st.picked = new Set(); st.cur = null; wipe(); draw();
+          loadAccounts().then(() => { if (body.isConnected) setAcc('cpAcc', chq ? safeId() : acc); }).catch(() => {}).then(() => { if (body.isConnected && st.sup === s && !st.wait) return loadSup(s, true); }).catch(fail);
           // زي فارما فلاي: «هل تريد سداد مشتريات اخرى؟» («نعم» = مورد تاني، «لا» = تقفل)
           ask('هل تريد سداد مشتريات اخرى؟', () => { const q = $q('#cpQ'); q.focus(); q.select(); }, { yesFirst: true, no: () => { st.sup = null; ui.closeWindow(); } });
         }).catch((e) => { st.busy = false; fail(e); });
@@ -1168,13 +1186,12 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     };
     loadAccounts().then(() => { if (body.isConnected) { setAcc('cpAcc', safeId()); refresh(); } }).catch(fail);
     const s = opts && opts.supplier;
-    if (s && s.id) loadSup({ id: s.id, name: s.name || '' }).then(() => {
+    if (s && s.id) { loadSup({ id: s.id, name: s.name || '' }).then((ok) => {
+      if (!ok) return;
       // من «فاتورة مشتريات» بعد «هل تود سداد هذه الفاتورة؟»: الفاتورة دي متعلّم عليها
       const k = 'purchase:' + (opts.purchase || '');
       if (opts.purchase && st.rows.some((r) => o.key(r) === k)) { st.picked.add(k); draw(); const on = $q('#cpRows tr.sel'); if (on) on.scrollIntoView({ block: 'nearest' }); }
-      if (body.isConnected) $q('#cpDisc').focus();
-    });
-    else $q('#cpQ').focus();
+    }); land('#cpDisc', $q('#cpQ')); } else $q('#cpQ').focus();
   }
 
   // ------------------------------------------------------------------ «تصفية مبيعات أجلة» (استلام نقدية - مبيعات أجلة)
@@ -1227,30 +1244,36 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       const w = tb.closest('.cd-gridwrap');
       if (w) w.scrollTop = w.scrollHeight;   // الأحدث تحت زي فارما فلاي
     };
-    // keep = قراية تانية لنفس العميل (fresher / sure): اللي اتكتب واتعلّم بيفضل
+    // زي سداد المورد: الخانات بتفضى والمؤشر بيتنقل ساعة الاختيار (st.wait / st.clean)
+    const WHO = $q('#ccWho').textContent;
+    const wipe = () => { st.typed = false; $q('#ccDisc').value = '0'; $q('#ccPaid').value = ''; };
+    const blank = (c) => {
+      if (st.cust && st.cust.id !== c.id) { st.cust = null; st.rows = []; st.n = 0; st.bal = null; }
+      if (!st.cust) $q('#ccWho').textContent = 'بجيب حساب «' + c.name + '»…';
+      if (!st.clean) wipe();
+      st.clean = false; st.picked = new Set(); st.cur = null; $q('#ccQ').value = c.name; st.shown = $q('#ccQ').value;
+      draw();
+    };
+    // keep = قراية تانية لنفس العميل (fresher / sure / بعد الحفظ): اللي اتكتب واتعلّم بيفضل
     let seq = 0;
-    const loadCust = (c, keep) => { const my = seq += 1; return rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
+    const loadCust = (c, keep) => { const my = seq += 1; if (!keep) { st.wait = my; blank(c); } return rpc('customer_unsettled', { p_customer: c.id }).then((r) => {
       if (my !== seq || !body.isConnected || (keep && st.cust !== c)) return null;
+      if (!keep) st.wait = 0;
       const rows = (r && r.rows) || [], n = (r && r.n) || 0, bal = Number((r && r.balance) || 0);
       if (keep && bal === st.bal && n === st.n && owedSig(o, rows) === owedSig(o, st.rows)) return false;
       st.cust = c; st.rows = rows; st.n = n; st.bal = bal;
       if (keep) st.picked = new Set(rows.map(o.key).filter((k) => st.picked.has(k)));
-      else {
-        st.picked = new Set(); st.cur = null; st.typed = false;
-        $q('#ccQ').value = c.name;
-        $q('#ccDisc').value = '0';
-      }
       $q('#ccWho').innerHTML = '<b dir="auto">' + esc(c.name) + '</b>' + (c.legacy_id ? ' <small dir="ltr">كود ' + esc(c.legacy_id) + '</small>' : '') +
         (c.phone ? chip('', '<span dir="ltr">' + esc(c.phone) + '</span>') : '') + chip('المديونية', signed(r && r.balance), Number(r && r.balance) > 0 ? 'due' : Number(r && r.balance) < 0 ? 'own' : '') +
         chip('فواتير لسه:', '<b dir="ltr">' + st.n + '</b>' + (st.n > st.rows.length ? ' (ظاهر آخر ' + st.rows.length + ')' : ''));
       draw();
       return true;
-    }).catch((e) => { if (keep) throw e; fail(e); }); };
-    const again = () => (st.cust ? loadCust(st.cust, true) : Promise.resolve(false));
+    }).catch((e) => { if (keep) throw e; if (my === seq) { st.wait = 0; if (!st.cust && body.isConnected) $q('#ccWho').textContent = WHO; } fail(e); }); };
+    const again = () => (st.cust && !st.wait ? loadCust(st.cust, true) : Promise.resolve(false));
     const dirty = () => st.cust && (st.picked.size || (amount($q('#ccPaid').value) || 0) > 0 || (amount($q('#ccDisc').value) || 0) > 0);
     fresher(st, body, () => { if (big) loadAccounts().then(() => { if (body.isConnected) accBal(o); }).catch(() => {}); return again(); }, dirty, CHANGED);
     const pick = picker($q('#ccQ'), $q('#ccHits'), findCustomers, (x) => '<span dir="auto">' + esc(x.name) + (x.legacy_id ? ' <small dir="ltr">' + esc(x.legacy_id) + '</small>' : '') + '</span>' +
-      '<small dir="ltr">' + money(x.balance) + '</small>', (c) => loadCust(c).then(() => $q(big ? '#ccDisc' : '#ccPaid').focus()));
+      '<small dir="ltr">' + money(x.balance) + '</small>', (c) => { loadCust(c); land(big ? '#ccDisc' : '#ccPaid', $q('#ccQ')); }, () => { wipe(); st.clean = true; });
     const toggle = (k) => { if (st.picked.has(k)) st.picked.delete(k); else st.picked.add(k); draw(); };
     const all = (on) => { st.picked = on ? new Set(st.rows.map(o.key)) : new Set(); draw(); };
     // الضغط على الفاتورة بيعلّمها (زي الأول) وبيخليها «الفاتورة الحالية» لـ «فتح الفاتورة»
@@ -1314,11 +1337,13 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (!r) { flash('دوس على الفاتورة الأول', true); return; }
       ui.open('salesfollow', { customer: { id: st.cust.id, name: st.cust.name }, no: r.no, day: r.day });
     };
-    const change = () => { st.cust = null; st.bal = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = 'اكتب اسم العميل أو كوده واختاره: فواتيره الآجلة اللي لسه هتنزل هنا'; draw(); $q('#ccQ').focus(); };
+    const change = () => { seq += 1; st.wait = 0; st.cust = null; st.bal = null; st.rows = []; st.n = 0; st.picked = new Set(); st.cur = null; $q('#ccQ').value = ''; $q('#ccWho').textContent = WHO; wipe(); draw(); $q('#ccQ').focus(); };
     const save = () => {
       if (st.busy) return;
       const c = st.cust, paid0 = amount($q('#ccPaid').value), disc0 = big ? amount($q('#ccDisc').value) : null;
+      if (st.wait) { flash('بجيب حساب العميل: ثانية ودوس تاني', true); return; }
       if (!c) { flash('اختار العميل الأول', true); $q('#ccQ').focus(); return; }
+      if ($q('#ccQ').value !== st.shown) { flash('الاسم المكتوب مش «' + c.name + '»: اختار العميل من القايمة الأول', true); $q('#ccQ').focus(); return; }
       if (Number.isNaN(paid0) || Number.isNaN(disc0)) { flash('المدفوع والخصم أرقام', true); return; }   // NaN قبل ما «فاضي» يبقى 0
       const paid = paid0 || 0, disc = disc0 || 0;
       const acc = o.accId();
@@ -1342,9 +1367,10 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
           flash('تمت الاضافة بنجاح · اتسجل ' + r.no + (paid ? ': اتحصّل ' + money(paid) + ' من «' + c.name + '»' + (r.cheque ? ' بشيك رقم ' + chq.no + ' (' + r.cheque + ')' : '') : '') + (disc ? ' · خصم ' + money(disc) : '') +
             (r.settled ? ' · ' + r.settled + ' فاتورة اتعلّمت متحصّلة' : '') + ' · المديونية دلوقتي ' + money(r.balance));
           $q('#ccReceipt').value = ''; $q('#ccNote').value = ''; noteLeft($q('#ccNote'));
-          st.picked = new Set(); st.typed = false; $q('#ccDisc').value = '0'; $q('#ccPaid').value = ''; draw();   // زي سداد المورد: مايتحصّلش مرتين لو القايمة ماجاتش
+          st.picked = new Set(); st.cur = null; wipe(); draw();   // زي سداد المورد: مايتحصّلش مرتين لو القايمة ماجاتش
+          $q('#ccQ').focus(); $q('#ccQ').select();   // العميل اللي بعده على طول، من غير ما يستنى الحساب يتجاب تاني
           (big ? loadAccounts().then(() => { if (body.isConnected) setAcc('ccAcc', chq ? (accounts.find((a) => a.drawer) || {}).id : acc); }).catch(() => {}) : Promise.resolve())
-            .then(() => { if (body.isConnected) return loadCust(c); }).then(() => { if (body.isConnected) { $q('#ccQ').focus(); $q('#ccQ').select(); } }).catch(() => {});
+            .then(() => { if (body.isConnected && st.cust === c && !st.wait) return loadCust(c, true); }).catch(fail);
         }).catch((e) => { st.busy = false; fail(e); });
       });
       const owed = st.rows.reduce((s, r) => s + Number(r.rest || 0), 0);
