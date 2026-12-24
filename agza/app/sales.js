@@ -1,7 +1,7 @@
 /* أجزا، المرحلة 3 (2026-12-07): «تسجيل مبيعات» (Ctrl+S) و«تسجيل مرتجعات» (Ctrl+R): نسخة من شاشة فارما فلاي على دفتر أجزا.
    الجدول بأعمدة فارما فلاي، والكتابة في خانة «الكود» على طول: كود أو باركود + Enter ينزّل الصنف، واسم + Enter يفتح «بحث عن صنف».
    المفاتيح بمكانها على الكيبورد (فالعربي شغال): + الكمية والأجزاء، − حذف صنف، * أصناف سريعة البيع، / مبيعات غير مكودة، F2 خصم،
-   C نقدي، R آجل، S حفظ، M مذكرة (الحرف بيستنى ربع ثانية: وراه حرف تاني = اسم صنف)، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة،
+   C نقدي، R آجل، S حفظ للإسترجاع (من غير قبض)، M مذكرة (الحرف بيستنى ربع ثانية: وراه حرف تاني = اسم صنف)، Shift+X إلغاء العملية، Ctrl+S الفاتورة اللي بعدها (أو جديدة)، PgUp/PgDn بين الفواتير المفتوحة،
    Ctrl+L «استخدام الأدوية» (لمستنا: ملصق الاستخدام على طابعة الباركود، openUsage).
    الصنف اللي ليه أكتر من صلاحية عليها رصيد: بيسأل «اختار الصلاحية» (Esc = الأقرب). «سعر متغيّر» و«أصناف متنوعة»: بيسأل عن السعر.
    الحفظ: ph.post_sale / ph.post_sale_return في نداء واحد (client_uuid: لو النت قطع واتبعتت تاني مابتتسجلش مرتين). القيمة على الشاشة
@@ -168,10 +168,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function locked(b) {
     b = b || bill();
     if (!b.sent) return false;
-    flash('الفاتورة اتبعتت للدفتر ومارجعش رد: دوس حفظ تاني الأول', true);
+    flash('الفاتورة اتبعتت للدفتر ومارجعش رد: دوس C تاني الأول عشان نتأكد إنها اتسجلت (مابتتسجلش مرتين)', true);
     return true;
   }
-  // دوسة «حفظ» (S / C / R / انهاء) على فاتورة مستنية الرد: بتتبعت تاني بنفس اللي اتبعت من غير شباكات
+  // دوسة C أو R على فاتورة مستنية الرد: بتتبعت تاني بنفس اللي اتبعت من غير شباكات
   // بعد ما الصفحة تتفتح تاني (الـWeakMap بيضيع): اللي اتبعت محفوظ مع الفاتورة نفسها من غير الرقم السري (sentAs)
   function resend() {
     const b = bill(), o = sentOpt.get(b) || b.sentAs;
@@ -628,7 +628,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (st) { step(Number(st.closest('tr').getAttribute('data-i')), Number(st.getAttribute('data-step'))); home(); return; }
     const k = e.target.closest('[data-key]');
     if (k) {
-      const f = { C: openCash, R: openCredit, H: openHD, S: saveKey, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
+      const f = { C: openCash, R: openCredit, H: openHD, S: openHold, M: openMemo, F2: openDiscount, SF2: () => openItemDisc(), X: cancel, plus: openParts, minus: openRemove, star: openQuick, slash: openUncoded }[k.getAttribute('data-key')];
       if (f) f();
       return;
     }
@@ -2534,7 +2534,6 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       prune(); sel = -1; keep(); render();
     });
   }
-  const saveKey = () => { const b = bill(); if (b.cust) openCredit(); else openCash(); };
   // شباك أزرار (انهاء، خيارات): كل زرار بحرفه أو رقمه، والأسهم تختار وEnter أو الدوسة تنفّذ. row = [الاسم، المفتاح، الدالة، كود المفتاح]
   function menuPopup(name, title, rows, foot) {
     const p = popup(name, title, '<div class="sa-menu">' + rows.map((r, i) => r === '-' ? '<hr>' :
@@ -2583,43 +2582,67 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     keep();
     render();
   }
-  // «حفظ للإسترجاع»: «ادخل اسم لتعريف تذكرة البيع»، والفاتورة بتتحفظ في الدفتر وترجع من أي جهاز
+  async function isItem(s) {
+    const t = s.toLowerCase();
+    if (s.length < 3) return false;
+    try { return (await fetchNames(s)).some((r) => [r.name_en, r.name_ar].some((n) => String(n || '').toLowerCase().indexOf(t) === 0)); } catch (e) { return false; }
+  }
+  // «[S] حفظ» و«انهاء ← حفظ للإسترجاع»: «ادخل اسم لتعريف تذكرة البيع»، والفاتورة بتتحفظ في الدفتر من غير قبض ولا خروج بضاعة وترجع من أي جهاز.
+  // (لحد 2026-12-24 كان S بيفتح شباك النقدي زي C بالظبط، والمالك لقاها)
   function openHold() {
     const b = bill(), k = kind;
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     if (!allow('save_sales') || locked(b)) return;
-    const p = popup('hold', 'حفظ للإسترجاع', '<div class="mic-row">' + field('ادخل اسم لتعريف تذكرة البيع', 'data-n maxlength="60" dir="auto"', b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') +
-      M.mic('.sa-pop[data-name="hold"] input[data-n]', 'قول الاسم') + '</div>' + acts('حفظ (Enter)'));
-    const box = p.q('[data-n]');
-    let busy = false;
+    const p = popup('hold', 'حفظ للإسترجاع', '<div class="mic-row">' + field('ادخل اسم لتعريف تذكرة البيع', 'data-n maxlength="60" dir="auto"', b.held ? b.held : b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') +
+      M.mic('.sa-pop[data-name="hold"] input[data-n]', 'قول الاسم') + '</div>' + acts('حفظ (Enter)', (k === 'sale' ? '<button type="button" class="it-btn it-soft" data-part>جزء من الثمن <kbd dir="ltr">F4</kbd></button>' : '') + '<button type="button" class="it-btn it-soft" data-close>خروج</button>'));
+    const box = p.q('[data-n]'), ch = () => (opened.p === p && opened.run) || '';
+    let busy = false, first = 0, sure = false;
+    box.addEventListener('input', () => { p.err(''); if (!first) first = Date.now(); });
     const ok = async () => {
       const name = box.value.trim();
       if (busy) return;
       if (!name) { p.err('ادخل اسم لتعريف تذكرة البيع'); focusSel(box); return; }
       busy = true;
+      // اللي بيكتب على مهله اسم صنف أوله S: الشباك فتح بأول حرف وباقي الاسم نزل في خانة الاسم. لو فيه صنف بالاسم ده بيسأل الأول
+      const item = ch() + name;
+      if (!sure && ch() && first && first - opened.at < 1500 && await isItem(item)) {
+        busy = false;
+        ask('فيه أصناف اسمها بيبدأ بـ«' + item + '»: عاوز تدوّر على الصنف؟', () => { close(p); openSearch(item, true); }, () => { sure = true; ok(); });
+        return;
+      }
       try {
         await ui.call('/rpc/hold_sale', { method: 'POST', body: { p: { kind: k, name, total: dueC(b) / 100,
-          bill: { lines: b.lines, disc: b.disc, cust: b.cust, ccust: b.ccust || null, sub: b.sub || null, note: b.note, rx: b.rx } } } });
+          bill: { lines: b.lines, disc: b.disc, cust: b.cust, ccust: b.ccust || null, sub: b.sub || null, note: b.note, rx: b.rx, use: b.use || null } } } });
       } catch (e) { busy = false; if (e.message !== '401') p.err(e.message); return; }
       close(p);
       dropBill(k, b);
-      flash('اتحفظت للإسترجاع باسم «' + name + '»: ترجع من «خيارات ← تذاكر مبيعات محفوظة»');
+      flash('اتحفظت للإسترجاع باسم «' + name + '»: ترجع من «خيارات ← ' + (k === 'return' ? 'تذاكر مرتجعات محفوظة' : 'تذاكر مبيعات محفوظة') + '»');
     };
+    // العميل هيدفع جزء دلوقتي: نفس الاسم لـ«حفظ عملية البيع مع استلام جزء من الثمن»
+    const part = () => { if (busy) return; const name = box.value.trim(); close(p); openPartial(null, name); };
+    if (p.q('[data-part]')) p.q('[data-part]').onclick = part;
     p.q('[data-ok]').onclick = ok;
-    p.key = (c) => (c === 'Enter' ? (ok(), true) : false);
+    p.key = (c, e) => {
+      if (e && e.repeat && c === opened.c && opened.p === p && !first) return true;   // سايب S مضغوط: مش كتابة
+      if (c === 'F4' && k === 'sale') { part(); return true; }
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('button') && !a.hasAttribute('data-ok')) a.click(); else ok();
+      return true;
+    };
     p.busy = () => busy;
     focusSel(box);
   }
   // «حفظ عملية البيع مع استلام جزء من الثمن» (فارما فلاي frmPosPartialSaveTicket: اسم العملية، الاجمالى، المدفوع، حفظ / خروج): البيعة بتتحفظ
   // والبضاعة بتطلع، واللي اتدفع بيدخل الدرج، والباقي على اسم العملية لحد «استلام نقدية» من «خيارات ← المبيعات المحفوظة» أو «مبيعات نقدية لم تسدد».
   // لمستنا: «الباقى» بيتحسب وانت بتكتب، والاسم بالصوت. typed = المدفوع اللي اتكتب في شباك «مبيعات نقدية» (بالقرش) لو جاي منه
-  function openPartial(typed) {
+  function openPartial(typed, named) {
     const b = bill();
     if (!b.lines.length) { flash('ضيف صنف الأول', true); return; }
     if (kind !== 'sale' || !allow('sell_cash') || locked(b)) return;
     const due = dueC(b);
     const p = popup('partial', 'حفظ عملية البيع مع استلام جزء من الثمن', '<div class="mic-row">' +
-      field('اسم العملية', 'data-n maxlength="80" dir="auto"', b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') + M.mic('.sa-pop[data-name="partial"] input[data-n]', 'قول اسم العملية') + '</div>' +
+      field('اسم العملية', 'data-n maxlength="80" dir="auto"', named ? named : b.cust ? b.cust.name : b.ccust ? b.ccust.name : '') + M.mic('.sa-pop[data-name="partial"] input[data-n]', 'قول اسم العملية') + '</div>' +
       shown('الاجمالى', 'data-v', 'huge') + numField('المدفوع', 'data-paid', typed != null && typed < due ? n2(typed) : '', 'huge') + shown('الباقى', 'data-rest', 'huge') +
       acts('حفظ (Enter)'));
     const box = p.q('[data-n]'), paid = p.q('[data-paid]'), rest = p.q('[data-rest]');
@@ -2679,6 +2702,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       close(p);
       const src = (got && got.bill) || {}, nb = newBill();
       nb.lines = Array.isArray(src.lines) ? src.lines : []; nb.disc = Number(src.disc) || 0; nb.cust = src.cust || null; nb.ccust = src.ccust || null; nb.sub = src.sub || null; nb.note = src.note || ''; nb.rx = src.rx || null;
+      if (src.use) nb.use = src.use;
+      nb.held = r.name;   // لو اتحفظت تاني: بنفس الاسم
       // الفاتورة اللي عليها عميل أو مذكرة من غير أصناف بتفضل (زي «تحويل الى فاتورة بيع»)
       if (!filled(cur)) bk.bills[bk.cur] = nb; else { bk.bills.push(nb); bk.cur = bk.bills.length - 1; }
       sel = -1; prune(); keep(); render();
@@ -3616,7 +3641,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         b.sent = true; sentOpt.set(b, opt);
         try { b.sentAs = JSON.parse(JSON.stringify(Object.assign({}, opt, { who: null }))); } catch (x) { b.sentAs = null; }
         keep(); render();
-        flash('الفاتورة اتبعتت للدفتر ومارجعش رد: دوس حفظ تاني الأول (ماتعدّلش فيها)', true);
+        flash('الفاتورة اتبعتت للدفتر ومارجعش رد: دوس C تاني (ماتعدّلش فيها، ومابتتسجلش مرتين)', true);
         return;
       }
       b.sent = false; b.sentAs = null;   // الدفتر رد برفض: مااتحفظتش
@@ -3729,7 +3754,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const h = dropHeld(), cell = codeBox();
     if (!h || !h.b.lines.length || !ui || !ui.on() || !isMine() || pops.length || h.b !== bill() || !cell || cell.value.trim()) return;   // الفاتورة أو الشاشة اتغيّرت في ربع الثانية دي
     if (saving) { flash('استنى، الفاتورة بتتحفظ', true); return; }
-    opened = { c: h.c, at: Date.now(), run: h.ch, n: 1, last: h.at, gap: 0, lc: h.c };   // الحرف اللي فتح الشباك مايدوسش زرار جوه (S حفظ = «زوّد 1»)
+    opened = { c: h.c, at: Date.now(), run: h.ch, n: 1, last: h.at, gap: 0, lc: h.c };   // الحرف اللي فتح الشباك مايدوسش زرار جوه
     h.act();
     opened.p = top();
   }
@@ -3879,7 +3904,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel
       }[c];
-      const word = (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: saveKey, KeyM: openMemo, KeyK: openExchange }[c])
+      const word = (busy && { KeyC: openCash, KeyR: openCredit, KeyH: openHD, KeyS: openHold, KeyM: openMemo, KeyK: openExchange }[c])
         || (busy && kind === 'sale' && c === 'KeyN' && b.lines.some((o) => o.sn) && (() => openSerial(b.lines[chosen()])));   // N: بس لو في الفاتورة صنف له رقم
       if (act || word) {
         stop();

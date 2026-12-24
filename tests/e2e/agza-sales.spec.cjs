@@ -397,8 +397,8 @@ function fakeBooks(){
     await totalIs('39.50');await page.waitForTimeout(300);assert.equal(await page.$('.sa-pop'),null,'مفيش شباك اتفتح من الدوسة التانية');
     await page.keyboard.press('F2');await pop('disc');await page.keyboard.press('KeyZ');await noPop();await totalIs('35.00');   // 39.50 ← 35.00 (خصم 4.50 كمان)
     await page.keyboard.press('F2');await pop('disc');await page.fill('.sa-pop[data-name="disc"] [data-am]','0');await page.keyboard.press('Enter');await noPop();await totalIs('40.00');
-    // S (حفظ) بيفتح «مبيعات نقدية»: نفس الحرف لو اتداس تاني على طول مايدوسش «زوّد 1» اللي جوه
-    await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');
+    // C بيفتح «مبيعات نقدية»: نفس الحرف لو اتداس تاني على طول مابيعملش حاجة جوه
+    await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('KeyC');
     assert.equal(await page.textContent('.sa-pop[data-name="cash"] [data-v]'),'40.00');
     assert.ok(await page.$('.sa-pop[data-name="cash"] [data-extra]'),'«[F2] Extra» زي فارما فلاي');
     await page.keyboard.press('Escape');await noPop();
@@ -647,6 +647,36 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop[data-name="held"]'),/لا توجد اى مبيعات محفوظة/);
     await page.keyboard.press('Escape');await noPop();
 
+    // S = «حفظ للإسترجاع» (المالك 2026-12-24: كان بيفتح النقدي زي C بالظبط): بالاسم، من غير قبض ولا بيعة، وترجع بخصمها ومذكرتها، وC بعدها بيبيعها مرة واحدة
+    {const h0=db.held.length,s0=db.sales.length;
+      await page.keyboard.press('F2');await pop('disc');await page.fill('.sa-pop[data-name="disc"] [data-am]','1');await page.keyboard.press('Enter');await noPop();await totalIs('9.00');
+      await page.keyboard.press('KeyM');await pop('memo');await page.keyboard.type('هيعدّي ياخدها');await page.keyboard.press('Enter');await noPop();
+      await page.keyboard.press('KeyS');await pop('hold');assert.equal(await page.locator('.sa-pop[data-name="cash"]').count(),0,'S مابيفتحش النقدي');
+      await page.waitForTimeout(60);await page.keyboard.type('زبون الحفظ',{delay:20});await page.keyboard.press('Enter');await noPop();
+      await nRows(0);await msgHas(/اتحفظت للإسترجاع باسم «زبون الحفظ».*تذاكر مبيعات محفوظة/);
+      assert.equal(db.held.length,h0+1);assert.equal(db.sales.length,s0,'S ماسجّلش بيعة');
+      await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');await page.keyboard.press('Enter');await noPop();
+      await nRows(1);await totalIs('9.00');
+      // اتحفظت تاني: بنفس الاسم من غير كتابة، وS مرتين ورا بعض = مرة، وEnter على طول
+      await page.keyboard.press('KeyS');await page.keyboard.press('KeyS');await pop('hold');assert.equal(await page.inputValue('.sa-pop[data-name="hold"] [data-n]'),'زبون الحفظ');
+      await page.keyboard.press('Enter');await noPop();await nRows(0);assert.equal(db.held.length,h0+2);assert.equal(db.held[h0+1].bill.note,'هيعدّي ياخدها');
+      await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');await page.keyboard.press('Enter');await noPop();await nRows(1);await totalIs('9.00');
+      // «خروج» وEsc مابيحفظوش، وF4 = «جزء من الثمن» بنفس الاسم
+      await page.keyboard.press('KeyS');await pop('hold');await page.keyboard.press('Escape');await noPop();await nRows(1);assert.equal(db.held.length,h0+2);
+      await page.keyboard.press('KeyS');await pop('hold');await page.keyboard.press('F4');await pop('partial');assert.equal(await page.inputValue('.sa-pop[data-name="partial"] [data-n]'),'زبون الحفظ');
+      await page.keyboard.press('Escape');await noPop();
+      // اسم صنف أوله S اتكتب على مهله: الشباك فتح بأول حرف وباقي الاسم نزل في خانة الاسم: بيسأل، و«نعم» بيدوّر على الصنف والفاتورة مكانها
+      db.items.push({...db.items.find(i=>i.id===203),id:290,name_en:'SEFOTAK DEMO VIAL',name_ar:'سيفوتاك تجربة'},{...db.items.find(i=>i.id===203),id:291,name_en:'SEFOTAK DEMO SYP',name_ar:'سيفوتاك شراب'});
+      await page.keyboard.press('KeyS');await pop('hold');await page.keyboard.type('efotak',{delay:20});await page.keyboard.press('Enter');await pop('ask');
+      await page.keyboard.press('Enter');await pop('search');assert.equal((await page.inputValue('#saQ')).toLowerCase(),'sefotak');await page.keyboard.press('Escape');await noPop();
+      await nRows(1);assert.equal(db.held.length,h0+2,'اسم صنف مايبقاش اسم تذكرة');
+      await page.keyboard.press('KeyS');await pop('hold');await page.keyboard.type('efotak',{delay:20});await page.keyboard.press('Enter');await pop('ask');
+      await page.keyboard.press('KeyN');await noPop();await nRows(0);assert.equal(db.held.length,h0+3);assert.equal(db.held[h0+2].name,'efotak');
+      db.items=db.items.filter(i=>i.id<290||i.id>291);
+      await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');await page.keyboard.press('Enter');await noPop();await nRows(1);
+      assert.equal(db.sales.length,s0,'مفيش بيعة اتسجلت من الحفظ');
+      await page.keyboard.press('F2');await pop('disc');await page.fill('.sa-pop[data-name="disc"] [data-am]','0');await page.keyboard.press('Enter');await noPop();await totalIs('10.00')}
+
     // كل فاتورة شباك (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»): اللي مش شغالة شباك للعرض بس جنبها، ودوسة عليه تخليه هو الشغال
     const bills=()=>page.textContent('.sa-bill');
     const billIs=re=>page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.sa-bill').textContent),re.source);
@@ -684,9 +714,9 @@ function fakeBooks(){
       // والحرف لوحده بيفتح شباكه، ومرتين ورا بعض، ومعاه المبلغ على طول
       for(const [k,name] of [['KeyC','cash'],['KeyR','credit'],['KeyM','memo']]){await page.keyboard.press(k);await pop(name);await page.keyboard.press('Escape');await noPop()}
       await page.keyboard.press('KeyC');await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Escape');await noPop();
-      // S بيفتح النقدي، وS تانية على طول مابتزوّدش، وبعد شوية = «زوّد 1»
+      // جوه النقدي S = «زوّد 1»
       const v=()=>page.textContent('.sa-pop[data-name="cash"] [data-v]');
-      await page.keyboard.press('KeyS');await pop('cash');await page.keyboard.press('KeyS');assert.equal(await v(),'10.00');
+      await page.keyboard.press('KeyC');await pop('cash');assert.equal(await v(),'10.00');
       await page.waitForTimeout(800);await page.keyboard.press('KeyS');assert.equal(await v(),'11.00');await page.keyboard.press('Escape');await noPop();
       // حروف متأخرة بعد C مش اسم صنف: الشباك بيفضل مفتوح
       await page.keyboard.press('KeyC');await pop('cash');await page.waitForTimeout(1600);await page.keyboard.type('hij');await page.waitForTimeout(60);await pop('cash');await page.keyboard.press('Escape');await noPop();
