@@ -143,10 +143,14 @@ update stage.items set pass_through = true where code = 1;
 -- (ServiceItem). كارت «بالقرص» بيطلّع من العلبة الأصلية على سطر المحتوى (بسعر صفر) في نفس التذكرة. «أصناف متنوعة» ليها رصيد
 -- (البيع بكودها بيطلّع منه)، بس البيع بـ «/» مابيلمسوش: ده في دفتر الحركة تحت (2026-12-07)
 -- «صنف (له رصيد) يصنع من المكونات التالية» (Manufactured، وفارما فلاي بيعلّمه ContainerItem كمان) ليه رصيد: بيدخل بأمر تصنيع
+-- (2026-12-24) المكونات لوحدها مش علامة: كارت اتشالت منه «بالقرص» وفضلت مكوناته، وكارت مكوّنه هو نفسه (t_self)، فارما فلاي
+-- شايل ليهم رصيد وبينقصه مع البيع. كانوا بيتنقلوا من غير رصيد، فالبيع منهم في أجزا ماكانش بينقصهم
+create temp table t_self on commit drop as
+select "MasterItemID" as item from pf_raw."Ingredients" group by 1 having bool_and("IngItemID" = "MasterItemID");
 update stage.items set track_stock = false
-where (code in (select "MasterItemID" from pf_raw."Ingredients")
-       or code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false)))
-  and code not in (select "ID" from pf_raw."Items" where coalesce("Manufactured", false) and not coalesce("ServiceItem", false));
+where code in (select "ID" from pf_raw."Items" where coalesce("ContainerItem", false) or coalesce("ServiceItem", false))
+  and code not in (select "ID" from pf_raw."Items" where coalesce("Manufactured", false) and not coalesce("ServiceItem", false))
+  and (code not in (select item from t_self) or code in (select "ID" from pf_raw."Items" where coalesce("ServiceItem", false)));
 -- «تنفيذ أمر تصنيع» (ph.import_manufacture): العلامة دي، و«مادة خام تستخدم لصناعة صنف» (ContentItem)
 update stage.items s set manufactured = coalesce(i."Manufactured", false), raw_material = coalesce(i."ContentItem", false)
 from pf_raw."Items" i where i."ID" = s.code and (coalesce(i."Manufactured", false) or coalesce(i."ContentItem", false));
@@ -593,13 +597,11 @@ where i."total" > 0 and p."CostPrice" > 0 and p."item_id" <> 1
 -- لوحده. الوحدات بعدد العلبة وقتها (من سطور البيع، فوق)، محوّلة لوحدات الصنف النهارده.
 truncate stage.stock_ledger;
 -- الأصناف اللي فارما فلاي مابيشيلش ليها رصيد في البيع: بيكتب رصيدها بعد البيعة = سالب الكمية من صفر كل مرة.
--- كارت «بالقرص» (ContainerItem)، الخدمة (ServiceItem)، الماستر في Ingredients؛ وتحت (t_fz2) أي صنف رصيده اتكتب من صفر
+-- كارت «بالقرص» (ContainerItem) والخدمة (ServiceItem)، زي track_stock فوق؛ وتحت (t_fz2) أي صنف رصيده اتكتب من صفر
 -- وهو كان مش صفر قبلها (كارت اتلغى مثلًا)
 -- و«أصناف متنوعة» (صنف 1): سطر «/» رصيده من صفر كده، والبيع بكودها والشرا بيمشوا مع السلسلة
 create temp table t_fz on commit drop as
-select i."ID" as item from pf_raw."Items" i
-where ((coalesce(i."ContainerItem", false) or i."ID" in (select "MasterItemID" from pf_raw."Ingredients")) and not coalesce(i."Manufactured", false))
-   or coalesce(i."ServiceItem", false) or i."ID" = 1;
+select code as item from stage.items where not track_stock or code = 1;
 create index on t_fz (item);
 create temp table t_mv on commit drop as
 select 2 as src, p."ID" as rid, p."TicketID" as tk, p."ItemID" as item, coalesce(p."StoreID", 1) as st,
@@ -622,6 +624,10 @@ left join t_ln n on n."ID" = p."ID"
 left join t_lp f on f.id = p."ID"
 -- سطر «أصناف متنوعة» في تذكرة التحصيل (إجماليها صفر): فارما فلاي بيكتب عليه الرصيد ناقص كميته، بس رصيده (Work) مابيتغيرش
 where not (p."ItemID" = 1 and t."Total" = 0)
+-- سطر المحتوى بتاع كارت مكوّنه هو نفسه: فارما فلاي بينقص الصنف مرة واحدة (على السطر نفسه)، والمحتوى مابيحرّكش حاجة
+  and not (coalesce(p."IsContent"::boolean, false) and p."ItemID" in (select item from t_self)
+           and exists (select 1 from pf_raw."posItems" q where q."TicketID" = p."TicketID" and q."ItemID" = p."ItemID"
+                       and not coalesce(q."IsContent"::boolean, false) and q."Packs" = p."Packs" and q."Units" = p."Units"))
 union all
 select 1, k."ID", null, k."ItemID", coalesce(k."StoreID", 1), k."ztime", least(greatest(k."ztime", l.lo), l.hi),
        case when k."ExpiryDate" is not null then k."ItemID" || ':' || to_char(k."ExpiryDate", 'YYYY-MM-DD') end,
