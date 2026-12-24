@@ -453,6 +453,9 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.equal(await page.evaluate(()=>{const b=document.activeElement;return b.classList.contains('lb-num')&&b.selectionStart===0&&b.selectionEnd===b.value.length&&b.value}),'1','العدد 1 ومتعلّم: الكتابة بتبدّله');
     await page.keyboard.type('0');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/اكتب عدد من 1 لـ 9999/.test(document.querySelector('.ag-lbl .lb-err').textContent));
+    // باركود اتمسح في خانة العدد: رسالة، مش آلاف اللواصق
+    await page.keyboard.type('6200000012345');await page.keyboard.press('Enter');await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('lb-num')&&document.activeElement.value),'6200000012345');assert.equal(await page.locator('.ag-lbl .lb-pick').count(),0);
     await page.keyboard.type('3');await page.keyboard.press('Enter');
     await page.waitForSelector('.ag-lbl .lb-pick li.on');   // «اختيار تاريخ الصلاحية»: الصنف عليه تاريخين
     assert.deepEqual(await page.$$eval('.ag-lbl .lb-pick li',l=>l.map(x=>x.textContent)),['08/20274 علبة','06/20281 علبة']);
@@ -463,6 +466,12 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     const printed=await page.evaluate(()=>{const d=document.querySelector('iframe.ag-labels').contentDocument;return {n:d.querySelectorAll('.lb').length,text:d.body.textContent}});
     assert.equal(printed.n,3);assert.match(printed.text,/DEMOCOLD 500MG 20TAB/);assert.match(printed.text,/06-28/);
     assert.equal(db.bagAdds.length,0);
+    // عدد كبير: سؤال قبل الطباعة، و«لا» مابتطبعش
+    await page.evaluate(()=>document.querySelector('iframe.ag-labels').contentDocument.body.setAttribute('data-old','1'));
+    await page.keyboard.press('F7');await lbAsk(/كم عدد الملصقات/);await page.keyboard.type('2863');await page.keyboard.press('Enter');
+    await page.waitForSelector('.ag-lbl .lb-pick li.on');await page.keyboard.press('Enter');
+    await lbAsk(/^هل تريد ارسال لواصق هذا الصنف/);await page.keyboard.press('KeyN');await lbAsk(/^هتطبع 2863 لاصقة، متأكد؟$/);await page.keyboard.press('KeyN');await lbGone();
+    assert.equal(await page.evaluate(()=>document.querySelector('iframe.ag-labels').contentDocument.body.getAttribute('data-old')),'1','مفيش ورقة جديدة');
     // نعم = الحقيبة وشباك «طباعة لواصق»
     await page.keyboard.press('F7');await lbAsk(/كم عدد الملصقات/);await page.keyboard.type('2');await page.keyboard.press('Enter');
     await page.waitForSelector('.ag-lbl .lb-pick li.on');await page.keyboard.press('Enter');

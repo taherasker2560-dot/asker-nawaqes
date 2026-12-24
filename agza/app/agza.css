@@ -1037,6 +1037,9 @@ body.cd-printing .pu-sheet .pu-vtab th, body.cd-printing .pu-sheet .pu-vtab td {
   body.cd-printing .cd-print .cd-noprint, body.cd-printing .cd-print .cd-rbar input, body.cd-printing .cd-print .ag-close { display: none; }
   body.cd-printing .ag-win, body.cd-printing .ag-win-body { overflow: visible; }
   body.cd-printing :is(#welcome, .ag-side, .ag-userbox, .ag-slot:not(:has(.cd-print))) { display: none; }   /* الشبابيك التانية والرئيسية مايزقّوش الورقة لتحت */
+  /* الورقة بتبدأ من أول الصفحة مهما كان مكان الشباك (شباك متحرّك أو مفتوح فوق غيره كان بينزّلها ويزقّها على جنب)، والشاشة المستخبية مابتاخدش صفحات فاضية */
+  body.cd-printing :has(.cd-print) { position: static !important; transform: none !important; contain: none !important; }
+  body.cd-printing .ag-app { height: 0; min-height: 0; overflow: hidden; }
 }
 
 /* «تعديل المخزون» (Ctrl+B) */

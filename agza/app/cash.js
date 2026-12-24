@@ -206,6 +206,8 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     if (to && (!a || a === was || !a.matches('input, select, textarea') || !to.closest('.ag-win').contains(a))) to.focus();
   };
   function printEl(el) {
+    const wait = el.querySelector('.cs-out > .sa-count');   // الجدول لسه بيتحسب: الورقة كانت بتطلع فاضية
+    if (wait && /بحسب…/.test(wait.textContent)) { wait.textContent = 'لسه بحسب… استنى ثانية وبعدين اطبع'; return; }
     document.body.classList.add('cd-printing');
     el.classList.add('cd-print');
     try { window.print(); } finally { document.body.classList.remove('cd-printing'); el.classList.remove('cd-print'); }
