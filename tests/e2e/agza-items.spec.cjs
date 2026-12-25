@@ -55,6 +55,7 @@ function fakeBooks(){
     // «جرد الصنف [F6]»: شاشة الجرد بتطلب الصنف ده بالكود في كل مخازنه (زي فارما فلاي)
     if(p==='/rpc/count_item_sheet'){db.countAsk=body;const it=db.items.find(i=>i.id===body.p_item);
       return json(200,it?[{item_id:it.id,name:it.name_en,parts:it.pack_parts,price:it.public_price,location_id:1,store:'المخزن الرئيسي',units:it.onhand_units,x:false}]:[])}
+    if(p==='/v_item_list'&&db.slow&&sp.get('and'))await new Promise(ok=>setTimeout(ok,db.slow));   // دفتر بطيء
     if(p==='/v_item_list'){
       let rows=db.items.slice();
       const id=sp.get('id');
@@ -938,6 +939,14 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
       // Enter مرتين ورا بعض قبل ما النتيجة تيجي: الكارت بيفتح لوحده (كان بيدوّر تاني ويستنى Enter تالت)
       await page.fill('#itQ','democold 500');await page.focus('#itQ');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="pack_parts"]');
       assert.equal(await page.inputValue('.it-card [data-f="name_en"]'),it.name_en);
+      await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
+      // والدفتر بطيء: كمّل كتابة بعدهم = الكارت بتاع الكلام القديم مايفتحش والحروف ماتروحش في اسم الصنف · فتح «بحث عن صنف» = المؤشر يفضل فيه
+      db.slow=500;await page.fill('#itQ','demo');await page.focus('#itQ');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.waitForTimeout(250);
+      await page.keyboard.press('End');await page.keyboard.type('pack',{delay:60});await page.waitForTimeout(1500);
+      assert.equal(await page.inputValue('#itQ'),'demopack');assert.equal(!!(await page.$('.it-cardwrap')),false,'كارت الكلام القديم مايفتحش');
+      await page.fill('#itQ','democold');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.press('F2');await page.waitForTimeout(1300);
+      assert.equal(!!(await page.$('.it-card [data-f="name_en"]')),false,'والشباك التاني مفتوح: الكارت مايفتحش فوقه');await page.keyboard.press('Escape');
+      db.slow=0;await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="pack_parts"]');
       const save=async v=>{await page.fill('[data-f="pack_parts"]',v);await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ|لا يمكنك/.test(document.getElementById('itCardMsg').textContent));return cardMsg()};
       assert.equal(await save('20'),'اتحفظ ✓ · «DEMOPACK BOX» بياخد 1 جزء من 20: لو مش كده عدّله من «مكونات»');
       if(shots)await page.screenshot({path:path.join(shots,'agza-items-loose-1366.png')});

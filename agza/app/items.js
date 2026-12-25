@@ -123,7 +123,7 @@
       if (token !== st.seq) return;
       st.busy = false; st.rows = rows || []; st.sel = st.rows.length ? 0 : -1;
       renderRows();
-      if (st.after && selected() && !(st.card && st.card.wrap)) { st.after = false; msg(''); if (!pickNow()) openCard(selected().id); return; }   // Enter مرتين ورا بعض قبل ما النتيجة تيجي
+      if (st.after && selected() && !st.card && !st.adv && $q('itQ').value.trim() === q) { st.after = false; msg(''); if (!pickNow()) openCard(selected().id); return; }   // Enter مرتين ورا بعض قبل ما النتيجة تيجي
       msg(!st.rows.length ? 'مفيش صنف بالاسم أو الكود ده' : st.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : '');
     }).catch(function (e) { if (token === st.seq) st.busy = false; if (token === st.seq && e.message !== '401') msg(err(e), true); });
   }
@@ -1871,7 +1871,7 @@
     // زي فارما فلاي (طلبه 2026-12-08: «لما بكتب اسم الصنف ما بيظهرليش الأصناف اللي قريبة من الحروف»): القايمة بتتحدّث وهو بيكتب
     q.addEventListener('input', function () {
       clearTimeout(st.timer);
-      st.entered = false;
+      st.entered = false; st.after = false;   // كمّل كتابة بعد Enter مرتين: الكارت بتاع الكلام القديم مايفتحش
       st.timer = setTimeout(function () { if (q.value.trim() !== st.q) search(); }, 220);
     });
     msg(st.pick ? 'دوّر على الصنف (أو [F2] بحث بالمورد والفئة والسعر)، وEnter أو «اختيار» يرجّعه ' + toFrom() : 'اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
@@ -1922,7 +1922,7 @@
     else if (k === 'Enter' && e.target && e.target.id === 'itQ') {
       // Enter: بحث لو الكلام اتغيّر (أو البحث لسه مابدأش)؛ ولو القايمة ظاهرة: صنف واحد أو اختار بالأسهم = كارته، وإلا أول Enter بيدخل القايمة
       if (st.busy && st.q && st.entQ === st.q && e.target.value.trim() === st.q) st.after = true;   // تاني Enter والبحث لسه شغال: يفتح الكارت أول ما النتيجة تيجي
-      else if (e.target.value.trim() !== st.q || !selected()) { st.entQ = e.target.value.trim(); search().then(function () { st.entered = true; st.entQ = ''; }); }   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
+      else if (e.target.value.trim() !== st.q || !selected()) { st.entQ = e.target.value.trim(); var sq = search(), at = st.seq; sq.then(function () { if (at === st.seq) { st.entered = true; st.entQ = ''; } }); }   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
       else if (st.entered || st.rows.length === 1) { if (!pickNow()) openCard(selected().id); }
       else { st.entered = true; msg(st.pick ? 'Enter تاني يختار الصنف المعلّم، أو الأسهم تختار' : 'Enter تاني يفتح كارت الصنف المعلّم، أو الأسهم تختار'); }
       stop();
