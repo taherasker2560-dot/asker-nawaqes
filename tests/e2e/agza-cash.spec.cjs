@@ -66,6 +66,7 @@ function fakeBooks(){
     if(p==='/rpc/account_moves_last')return json(200,{name:'بنك تجربة',total:7,
       rows:[{day:'2031-01-03',time:'09:30:00',amount:-500,party:'مورد تجربة',op:'مدفوعات نقدية - سداد مشتريات',note:'إيصال تجربة',user:'مالك تجربة'},
         {day:'2031-01-02',time:'09:00:00',amount:1500,party:null,op:'تحويل نقدية بين الحسابات',note:null,user:'مالك تجربة'}]});
+    if(p==='/rpc/post_cash_transfer'&&body.p.amount>5000&&!body.p.below)return json(400,{message:'في درج تجربة بس 5000.00 ج: مايكفيش لتحويل '+body.p.amount});
     if(p==='/rpc/post_cash_transfer')return json(200,'CT-2031-000001');
     if(p==='/v_customer_pick'&&decodeURIComponent(u.search).includes('تاني'))return json(200,[{id:6,name:'عميل تاني تجربة',phone:null,balance:80,legacy_id:'78',active:true}]);
     if(p==='/v_customer_pick')return json(200,[{id:5,name:'عميل تجربة',phone:'01000000000',balance:250,legacy_id:'77',active:true}]);
@@ -632,6 +633,15 @@ function fakeBooks(){
     assert.equal(last('post_cash_transfer').body.p.from_account,7);assert.equal(last('post_cash_transfer').body.p.to_account,8);
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟');
+    // أكتر من رصيد الحساب: زي فارما فلاي بيتحوّل، بعد سؤال إن الرصيد هيبقى بالسالب. «لا» مابتحوّلش، ونفس الـuuid بيفضل
+    await page.keyboard.press('KeyY');assert.equal(await focused(page),'ctAmount');await page.waitForTimeout(80);await page.keyboard.type('9000');
+    const nT=db.calls.filter(x=>x.fn==='post_cash_transfer').length;await page.click('[data-act="save"]');
+    await page.waitForFunction(()=>/بالسالب/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyN');await page.waitForSelector('.sa-pop',{state:'detached'});assert.equal(await page.inputValue('#ctAmount'),'9000');
+    assert.equal(db.calls.filter(x=>x.fn==='post_cash_transfer').length,nT+1);assert.equal(last('post_cash_transfer').body.p.below,false);const uT=last('post_cash_transfer').body.p.client_uuid;
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/تمت العملية/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
+    assert.equal(last('post_cash_transfer').body.p.below,true);assert.equal(last('post_cash_transfer').body.p.client_uuid,uT,'نفس العملية');
     await page.keyboard.press('KeyN');
     await page.waitForFunction(()=>!document.querySelector('.ag-win[data-kind="cash-transfer"]'));
 

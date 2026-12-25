@@ -471,6 +471,18 @@ select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0
   'lines', '[{"item_id": 600, "packs": 9}]'::jsonb)) ->> 'repeat', 'true', 'نفس الحفظ مرتين = مستند واحد');
 select tst.fails(format($$select ph.save_exchange_doc(jsonb_build_object('exchange_id', %s, 'direction', 'in', 'lines', '[{"item_id": 600, "packs": 1}]'::jsonb))$$, :xid),
   'اكتبه', 'الدخول لصنف ليه صلاحية لازم الصلاحية');
+-- الكارت «مالوش صلاحية» وعنده تشغيلة قديمة بتاريخ: علامة الكارت هي اللي بتمشي (202612250500). في transaction بيترجع
+reset role;
+begin;
+update ph.items set has_expiry = false where id = 600;
+set role authenticated;
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-0000000000e1', 'exchange_id', :xid, 'direction', 'in',
+  'lines', '[{"item_id": 600, "packs": 1}]'::jsonb)) ->> 'total', '55.00', 'الدخول لصنف كارته مالوش صلاحية: من غير تاريخ');
+select tst.eq(ph.save_exchange_doc(jsonb_build_object('client_uuid', '55555555-0000-0000-0000-0000000000e2', 'exchange_id', :xid, 'direction', 'out',
+  'lines', '[{"item_id": 600, "packs": 1}]'::jsonb)) ->> 'total', '55.00', 'وبيخرج تاني');
+rollback;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.fails(format($$select ph.save_exchange_doc(jsonb_build_object('exchange_id', %s, 'direction', 'out',
   'lines', jsonb_build_array(jsonb_build_object('item_id', 600, 'packs', 4, 'expiry', '%s'))))$$, :xid, (select m from xc_t)),
   'أكتر من الموجود', 'الخروج مايعدّيش الموجود في الصلاحية');
@@ -1000,6 +1012,11 @@ select tst.eq(ph.post_cash_transfer(jsonb_build_object('from_account', (select s
               'تحويل 300 من الخزينة للدرج');
 select tst.fails(format($$select ph.post_cash_transfer('{"from_account":%s,"to_account":%s,"amount":451}')$$, (select safe from cs_t), (select bank from cs_t)),
                  'مايكفيش', 'تحويل أكتر من الرصيد (450)');
+begin;   -- زي فارما فلاي: بعد «نعم» بيتحوّل والرصيد بالسالب (202612250600)
+select tst.eq(ph.post_cash_transfer(jsonb_build_object('from_account', (select safe from cs_t), 'to_account', (select bank from cs_t), 'amount', 451, 'below', true)) like 'CT-%', true, 'تحويل أكتر من الرصيد بعد السؤال');
+reset role;
+select tst.eq((select sum(amount) from ph.money_moves where account_id = (select safe from cs_t))::numeric(14,2), -1.00::numeric(14,2), 'والرصيد نزل بالسالب');
+rollback;
 -- «تسليم خزينة النقدية»: الكاشير مابيشوفش المتوقع
 select tst.as_user('00000000-0000-0000-0000-0000000000c1');
 select tst.eq((select coalesce(r ->> 'expected', 'مخفي') || ' ' || (r ->> 'drawer') from ph.handover_info() r), 'مخفي درج النقدية تجربة', 'الكاشير بيعد من غير ما يشوف المتوقع');
@@ -4097,6 +4114,37 @@ select tst.eq((select string_agg(x ->> 'tax', ',' order by x ->> 'tax') from jso
 reset role;
 select tst.eq((select count(*) from ph.purchase_line_vat lv join ph.purchase_invoice_lines l on l.id = lv.line_id where l.invoice_id = current_setting('tst.vpid')::bigint),
               2::bigint, 'ضريبة السطر الممسوح اتشالت معاه');
+-- الضريبة جوه السعر (202612250400): 3 علب × 100 بخصم 25 = 225 على الورقة، منها ضريبة 9.211 في العلبة (27.63) والتكلفة 197.37. الإجمالي 225
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, vat_id) values
+  (11603, 'DEMO VAT INSIDE', 1, 100, false, current_setting('tst.vt')::smallint), (11604, 'DEMO VAT BACK', 1, 40, false, current_setting('tst.vt')::smallint),
+  (11605, 'DEMO VAT BONUS', 1, 114, false, current_setting('tst.vt')::smallint);
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select set_config('tst.vin', ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000004',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VATIN', 'net_total', 225,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 11603, 'packs', 3, 'disc', 25, 'cost', 65.79, 'tax', 9.211, 'vat_pct', 14))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'total', v ->> 'lines_total', v ->> 'header_adjust', v ->> 'vat_total', v ->> 'total_taxless')
+               from (select current_setting('tst.vin')::jsonb as v) x), '225.00 / 197.37 / 27.63 / 27.63 / 197.37', 'الضريبة جوه السعر: الإجمالي = المكتوب على الورقة');
+select tst.eq((select concat_ws(' / ', x #>> '{last,disc}', x #>> '{last,pack_cost}') from (select ph.purchase_item('11603') as x) y), '25.0000 / 65.790',
+              'خصم آخر شرا = اللي على الورقة، والتكلفة من غير الضريبة');
+-- «−» على سطر عليه ضريبة: 2 × 40 بخصم 20 = 64 (منها 7.86 ضريبة) بترجع كلها للمورد، ومعاها علبة 11603 بـ 75 بتفضل
+select set_config('tst.vbal', coalesce((select b.balance from ph.party_balances b where b.party_type = 'supplier' and b.party_id = current_setting('tst.sup')::int), 0)::text, false);
+select set_config('tst.vbk', ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000005',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VATBK', 'net_total', 139,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 11604, 'packs', 2, 'disc', 20, 'cost', 28.07, 'tax', 3.93, 'vat_pct', 14, 'returned', true),
+                             jsonb_build_object('item_id', 11603, 'packs', 1, 'disc', 25, 'cost', 65.79, 'tax', 9.211, 'vat_pct', 14))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'total', v ->> 'vat_total') from (select current_setting('tst.vbk')::jsonb as v) x), '139.00 / 17.07', 'فاتورة عليها سطر بيرجع: بضريبتها');
+select tst.eq((select b.balance from ph.party_balances b where b.party_type = 'supplier' and b.party_id = current_setting('tst.sup')::int) - current_setting('tst.vbal')::numeric,
+              75.00::numeric, 'السطر اللي رجع بإشعار رجع بضريبته: على المورد اللي فضل بس');
+-- البونص عليه ضريبة زي فارما فلاي: 10 + 1 بونص × 114 بخصم 0: التكلفة 1000، والضريبة 14 × 11 = 154 (140 جوه السعر و14 للبونص)، الإجمالي 1154
+select set_config('tst.vbn', ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000006',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VATBN', 'net_total', 1154,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 11605, 'packs', 10, 'bonus', 1, 'disc', 0, 'cost', 100, 'tax', 14, 'vat_pct', 14))))::text, false);
+select tst.eq((select concat_ws(' / ', v ->> 'total', v ->> 'lines_total', v ->> 'vat_total', v ->> 'total_taxless') from (select current_setting('tst.vbn')::jsonb as v) x),
+              '1154.00 / 1000.00 / 154.00 / 1000.00', 'ضريبة البونص بتزيد على الإجمالي');
+select tst.eq((select concat_ws(' / ', x #>> '{last,disc}', x #>> '{last,pack_cost}') from (select ph.purchase_item('11605') as x) y), '0 / 100.000',
+              'وخصم آخر شرا وتكلفته من غيرها');
+reset role;
 select tst.eq((select string_agg(e.changes #>> '{0,kind}', ',' order by e.id) from ph.purchase_edits e where e.purchase_id = current_setting('tst.vpid')::bigint),
               'vat,add', 'سجل التعديل: الضريبة لوحدها، وبعدين الإضافة والمسح');
 select tst.eq(concat_ws(' / ', has_function_privilege('authenticated', 'ph.save_purchase_core(jsonb)', 'execute'),

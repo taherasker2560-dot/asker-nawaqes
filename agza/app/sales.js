@@ -3857,6 +3857,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function scanEnd(e, c) {
     const now = Date.now();
     if (e.agLate) { scan.n = 0; return false; }
+    if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { scan.n = 0; scan.at = 0; return false; }   // رقم بكسور، أو زرار مضغوط: مش باركود
     if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey) {
       const p = top(), fresh = now - scan.at >= 60;
       if (fresh) scan.n = 0;

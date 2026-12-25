@@ -455,6 +455,7 @@
   window.addEventListener('keydown', function (e) {
     if (e.agLate) return;   // حروف شاشة البيع اللي كانت مستنية (sales.js)
     var now = Date.now(), t = e.target;
+    if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { reader.n = 0; reader.at = 0; return; }   // رقم بكسور، أو زرار مضغوط (100000): مش باركود
     if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (now - reader.at >= 60 || reader.el !== t) { if (now - reader.at >= 60) reader.n = 0; reader.el = t; reader.was = t && 'value' in t ? t.value : ''; }
       reader.n += 1; reader.at = now;

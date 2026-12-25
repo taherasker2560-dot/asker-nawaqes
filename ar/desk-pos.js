@@ -1193,7 +1193,8 @@
     if (!up()) return;
     if (e.repeat && c === 'Enter') { stop(e); return; }   // a held Enter must not answer the window it has just opened
     const now = Date.now();
-    if (/^(Digit|Numpad)\d$/.test(e.code)) {
+    if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { burst.n = 0; burst.at = 0; }   // a price with piasters, or a held key: not the reader
+    else if (/^(Digit|Numpad)\d$/.test(e.code)) {
       if (now - burst.at >= 60) { burst.n = 0; burst.boxes = top() ? [...top().w.querySelectorAll('input, textarea')].map((x) => [x, x.value]) : []; }
       burst.n += 1;
       burst.at = now;
