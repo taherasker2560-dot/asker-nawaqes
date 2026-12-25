@@ -65,7 +65,7 @@
     const body = $q('.hdp-list tbody');
     if (!body) return;
     const find = $q('#hdFind');
-    if (keepId != null && find && !rows().some((r) => r.id === keepId)) find.value = '';
+    if (keepId != null && find && document.activeElement !== find && !rows().some((r) => r.id === keepId)) find.value = '';   // اللي بيتكتب دلوقتي مابيتمسحش
     const list = rows();
     if (keepId != null) { const k = list.findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
     st.sel = clamp(st.sel, 0, Math.max(0, list.length - 1));
@@ -180,6 +180,7 @@
       rpc('delivery_done', { p: { client_uuid: uid, sale_id: row.id } }).then((r) => {
         st.busy = false;
         close(p);
+        { const f = $q('#hdFind'); if (f && f.value && !st.all) { f.value = ''; render(row.id); } }   // الطلب خلص: رقمه بيتشال من البحث على طول، واللي بعده مابيتكتبش جنبه
         say((r.repeat ? 'التسليم ده اتسجل قبل كده: ' : 'اتسجل: ') + 'اتمام التوصيل · فاتورة ' + r.no + (r.boy ? ' · ' + r.boy : '') + ' · استلام ' + money(r.expected), 'ag-ok');
         return load(row.id);
       }).catch((e) => { st.busy = false; if (e.message !== '401') err(e.message); });
@@ -314,7 +315,7 @@
     render();
     home();
     loadBoys();
-    load().then(home);
+    load().then(() => { const a = document.activeElement; if (!(a && a.matches('input[type="search"]') && ui.win() && ui.win().contains(a))) home(); });   // راح يكتب قبل ما القايمة توصل: المؤشر بيفضل معاه
     // بتتحدّث لوحدها كل 15 ثانية: الطلبات اللي بتتباع على أجهزة تانية بتظهر هنا
     const me = st;
     st.timer = setInterval(() => {

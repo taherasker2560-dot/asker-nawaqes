@@ -351,7 +351,8 @@
       try { f.contentWindow.print(); } catch (e) { /* الطباعة اتقفلت: الإيصال لسه في «طباعة آخر عملية بيع» */ }
       // المؤشر بيرجع مكانه بعد الطباعة (مايفضلش في ورقة الإيصال، وإلا Enter بعدها مابيعملش حاجة)
       if (was && was !== document.body && was.isConnected && document.activeElement !== was) try { was.focus(); } catch (e) { /* اتقفل */ }
-      if (back) back();
+      // واقف في خانة بيكتب فيها (الكاشير بيمسح البون اللي بعده والإيصال بيتطبع): المؤشر مايتسحبش منها
+      if (back && !(was && was.isConnected && was.matches('input, textarea') && document.activeElement === was)) back();
     }, 60);
     if (wait.length) Promise.all(wait).then(go); else go();
   }

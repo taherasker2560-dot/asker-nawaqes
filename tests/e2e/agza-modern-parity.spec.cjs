@@ -23,7 +23,7 @@ const seen=({sel,skip})=>{const out={th:[],key:[],btn:[],box:[],txt:[]},N=s=>Str
     if(e.matches('kbd'))out.key.push(N(e.textContent));
     if(e.matches('button,a,[role=button]'))out.btn.push(/[\p{L}\p{N}×+−/*.-]/u.test(own(e))?own(e):N(e.getAttribute('aria-label')||e.title));   // زرار بأيقونة = اسمه
     if(e.matches('input,select,textarea'))out.box.push(e.id||e.name||N(e.getAttribute('aria-label')||e.placeholder)||e.tagName);
-    const t=N([...e.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent).join(' '));if(t&&!e.matches('th,kbd,button,a,option'))out.txt.push(t)}));
+    const t=N([...e.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent).join(' '));if(t&&!/^not here:/.test(t)&&!e.matches('th,kbd,button,a,option'))out.txt.push(t)}));
   for(const k in out)out[k]=[...new Set(out[k].filter(Boolean))];return out};
 // زرار أو عنوان أو رقم مقصوص، أو بره الشاشة ومفيش سحب يوصّل له
 const cut=()=>{const out=[],N=e=>e.textContent.replace(/\s+/g,' ').trim().slice(0,40);
@@ -39,17 +39,17 @@ const cut=()=>{const out=[],N=e=>e.textContent.replace(/\s+/g,' ').trim().slice(
 (async()=>{
   const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`,browser=await chromium.launch(launchOpts()),errs=[],miss=[];let checked=0;
   const F='.ag-slot.on';
-  const open=async(design,books,[w,h]=[1366,768])=>{const c=await browser.newContext({viewport:{width:w,height:h},locale:'ar-EG',timezoneId:'Africa/Cairo',reducedMotion:'reduce'});
+  const open=async(design,books,[w,h]=[1366,768])=>{const net={n:0},c=await browser.newContext({viewport:{width:w,height:h},locale:'ar-EG',timezoneId:'Africa/Cairo',reducedMotion:'reduce'});
     await c.addInitScript(d=>{if(!localStorage.getItem('agza.device.look'))localStorage.setItem('agza.device.look',JSON.stringify({v:2,skin:'blue',opacity:0,multi:true,tips:true,design:d,mode:'light',color:'calmsky',own:'#217bab',touch:'gold'}))},design);
     await c.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());if(u.hostname!=='127.0.0.1'||u.port!==String(srv.address().port))return route.abort();
-      return u.pathname.startsWith('/rest/v1/')?books.handle(route):route.continue()});
-    const p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errs.push(design+': '+e.message));
+      if(!u.pathname.startsWith('/rest/v1/'))return route.continue();net.n++;return Promise.resolve(books.handle(route)).finally(()=>{net.n--})});
+    const p=await c.newPage();p.agNet=net;p.setDefaultTimeout(15000);p.on('pageerror',e=>errs.push(design+': '+e.message));
     await p.goto(base+'agza.html');await p.waitForSelector('#login:not(.hidden)');await p.fill('#loginUser','taher');await p.fill('#loginPass','test-pass-1');await p.click('#loginForm button[type=submit]');
     await p.waitForSelector('#app:not(.hidden)');return p};
   const pair=async spec=>{const mk=booksOf(spec),P=await Promise.all(['royal','modern'].map(d=>open(d,mk())));
     const both=f=>Promise.all(P.map(f)),wait=n=>both(p=>p.waitForTimeout(n));
-    // نستنى لحد ما اللي باين يثبت (الشاشات بتقرا من الدفتر)، وبعدين نقارن
-    const look=async sel=>{let a='',r;for(let i=0;i<12;i++){r=await both(p=>p.evaluate(seen,{sel,skip:SKIP}));const b=JSON.stringify(r);if(b===a)break;a=b;await wait(120)}return r};
+    // نستنى لحد ما اللي باين يثبت ومفيش قراية لسه في السكة، وبعدين نقارن («not here:» = رد الدفتر الوهمي، مش من الشاشة)
+    const look=async sel=>{let a='',r;for(let i=0;i<12;i++){r=await both(p=>p.evaluate(seen,{sel,skip:SKIP}));const b=JSON.stringify(r);if(b===a&&P.every(p=>!p.agNet.n))break;a=b;await wait(120)}return r};
     const diff=async(name,sel=F)=>{const [x,y]=await look(sel);checked++;const all=[y.th,y.key,y.btn,y.txt].flat().join(' ¦ ');
       for(const k of ['th','key','btn','box','txt']){const m=x[k].filter(t=>!y[k].includes(t)&&(k==='key'||k==='th'||k==='box'||!all.includes(t)));if(m.length)miss.push(`${name} — ${k}: ${m.join(' | ')}`)}
       return x};

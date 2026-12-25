@@ -58,6 +58,7 @@ function fakeBooks(){
       if(s.open_kind)db.sales.push({id,no,open_kind:s.open_kind,open_name:s.open_name||null,at:'2031-01-15T11:05:00+02:00',subtotal:sub/100,discount:s.discount||0,total:total/100,
         paid:paid/100,unpaid,by:'م. طاهر',lines:s.lines.map(l=>({item_id:l.item_id,name:item(l.item_id).name_en,parts:1,unit:'علبة',qty:l.packs,total:l.packs*item(l.item_id).price,expiry:'2028-04-30'})),cols:[]});
       return json(200,{sale_id:id,no,total:total/100,paid:paid/100,on_credit:0,unpaid,repeat:false})}
+    if(db.slow&&/open_sale(s_list|_detail)$/.test(p))await new Promise(r=>setTimeout(r,db.slow));
     if(p==='/rpc/open_sales_list'){const f=body.p||{},q=String(f.q||'').toLowerCase();
       return json(200,db.sales.filter(s=>(!f.kind||s.open_kind===f.kind)&&(f.all||s.unpaid-got(s)>0)&&(!q||String(s.open_name||'').toLowerCase().includes(q)||s.no.toLowerCase().includes(q)))
         .sort((a,b)=>b.id-a.id).map(row))}
@@ -217,15 +218,18 @@ function fakeBooks(){
     await page.route('http://127.0.0.1:8092/drawer/**',r=>{drawerOpens.push(JSON.parse(r.request().postData()||'null'));
       r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'{"ok":true}'});});
     await page.evaluate(()=>localStorage.setItem('agza.device.drawer',JSON.stringify({on:true,port:'lpt1',printer:''})));
-    await page.keyboard.press('Enter');
+    db.slow=300;await page.keyboard.press('Enter');
     await upMsg(page,/اتسجل: استلام 24\.00 · فاتورة S-2031-000001 · اتسددت · الباقى للعميل 26\.00/);
+    // البون اللي بعده اتمسح والقايمة والإيصال لسه جايين: اللي اتكتب مابيتمسحش، والمؤشر مابيتسحبش بعد الطباعة (وقع في فحص GitHub 2026-12-25)
+    await page.click('#upFind');await page.keyboard.type('S-2031-000001');
     assert.equal(db.collects.at(-1).amount,'24.00','الكاشير بيستلم قيمة البيعة بس');
     for(let i=0;i<50&&!drawerOpens.length;i++)await page.waitForTimeout(100);
     assert.deepEqual(drawerOpens,[{port:'lpt1',printer:''}],'الدرج اتفتح مع استلام الكاشير');
     // البون اتقفل: إيصال البيعة بأصنافها اتطبع عند الكاشير
     await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&/DEMOTAB10/.test(f.contentDocument.body.textContent.replace(/\s+/g,''))&&/S-2031-000001/.test(f.contentDocument.body.textContent)});
     // نفس البون تاني: «تم التحصيل لهذا البون من قبل»
-    await page.fill('#upFind','S-2031-000001');await page.press('#upFind','Enter');
+    await page.waitForTimeout(200);assert.deepEqual(await page.evaluate(()=>[document.activeElement.id,document.querySelector('#upFind').value]),['upFind','S-2031-000001']);db.slow=0;
+    await page.keyboard.press('Enter');
     await upMsg(page,/تم التحصيل لهذا البون من قبل/);
     await ctx.close();
 

@@ -69,6 +69,7 @@ function fakeBooks(){
       db.sales.push({id,no,at:'2031-01-15T11:05:00+02:00',customer_id:s.customer_id,boy_id:s.delivery_boy_id,subtotal:sub/100,discount:s.discount||0,total:total/100,expected:exp/100,
         change_out:(exp-total)/100,delivered_at:null,note:s.note,lines:s.lines.map(l=>({item_id:l.item_id,name:item(l.item_id).name_en,parts:1,unit:'علبة',qty:l.packs,total:l.packs*item(l.item_id).price,expiry:'2028-04-30'}))});
       return json(200,{sale_id:id,no,total:total/100,paid:0,on_credit:0,unpaid:total/100,expected:exp/100,change_out:(exp-total)/100,boy:boy(s.delivery_boy_id).name,repeat:false})}
+    if(p==='/rpc/delivery_list'&&db.slow)await new Promise(r=>setTimeout(r,db.slow));
     if(p==='/rpc/delivery_list'){const all=!!(body.p&&body.p.all);return json(200,db.sales.filter(s=>all||!s.delivered_at).sort((a,b)=>b.id-a.id).map(row))}
     if(p==='/rpc/delivery_detail'){const s=db.sales.find(x=>x.id===body.p_id),c=cust(s.customer_id);
       return json(200,Object.assign(row(s),{phones:[c.phone].concat(c.other_phones).filter(Boolean).map(tel),lines:s.lines}))}
@@ -189,8 +190,11 @@ function fakeBooks(){
     await page.keyboard.press('Enter');await page.waitForSelector(W+' .sa-pop [data-ok]');
     assert.match(await page.textContent(W+' .sa-pop'),/استلم من المندوب مندوب الليل/);
     assert.equal(await page.textContent(W+' .sa-pop .up-big'),'100.00');
-    await page.keyboard.press('Enter');
+    // رقم الطلب كان في البحث: بيتشال أول ما التسليم يتسجل، واللي بعده بيتكتب لوحده والقايمة لسه جاية (2026-12-25)
+    await page.evaluate(w=>{document.querySelector(w+' #hdFind').value='S-2031-000001'},W);db.slow=400;await page.keyboard.press('Enter');
     await page.waitForFunction(w=>/اتسجل: اتمام التوصيل · فاتورة S-2031-000001/.test(document.querySelector(w+' #hdMsg').textContent),W);
+    await page.click(W+' #hdFind');await page.keyboard.type('S-2031-000009');await page.waitForTimeout(600);
+    assert.deepEqual(await page.evaluate(w=>[document.activeElement.id,document.querySelector(w+' #hdFind').value],W),['hdFind','S-2031-000009']);db.slow=0;await page.fill(W+' #hdFind','');
     assert.equal(db.done.length,1);assert.match(db.done[0].client_uuid,/^[0-9a-f-]{36}$/);
     await page.waitForFunction(w=>/لا توجد طلبات غير منتهية/.test(document.querySelector(w+' .hdp-list tbody').textContent),W);
     await page.check(W+' #hdAll');

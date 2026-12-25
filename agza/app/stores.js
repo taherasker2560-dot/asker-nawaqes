@@ -39,7 +39,7 @@
     if (!body) return;
     // مخزن اتضاف أو اتعدل والبحث مخبّيه: البحث بيتفضى عشان يبان
     const find = $q('#stFind');
-    if (keepId != null && find && !rows().some((r) => r.id === keepId)) find.value = '';
+    if (keepId != null && find && document.activeElement !== find && !rows().some((r) => r.id === keepId)) find.value = '';   // اللي بيتكتب دلوقتي مابيتمسحش
     const list = rows();
     if (keepId != null) { const k = list.findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
     st.sel = clamp(st.sel, 0, Math.max(0, list.length - 1));
