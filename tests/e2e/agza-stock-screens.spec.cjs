@@ -29,7 +29,7 @@ function fakeBooks(){
     sheet:[{item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:1,store:'المخزن الرئيسي',units:7,x:false,last_counted:'2026/11/20 14:05'},
       {item_id:206,name:'FAKEDRINE 10 TAB',parts:3,price:30,location_id:3,store:'مخزن الدور التاني',units:2,x:false},
       {item_id:207,name:'MOCKAZOLE 20 CAP',parts:1,price:12.5,location_id:1,store:'المخزن الرئيسي',units:-1,x:true}]};
-  function handle(route){
+  async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
     const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
@@ -42,7 +42,7 @@ function fakeBooks(){
     if(!/^Bearer tok-/.test(auth))return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
-    if(p==='/rpc/store_list')return json(200,db.stores.map(s=>({...s})));
+    if(p==='/rpc/store_list'){if(db.slowStores)await new Promise(r=>setTimeout(r,db.slowStores));if(db.failStores){db.failStores-=1;return json(500,{message:'الدفتر مشغول'})}return json(200,db.stores.map(s=>({...s})))}
     if(p==='/rpc/store_value')return json(200,[]);
     if(p==='/rpc/transfer_item'){db.calls.push(['item',body]);return json(200,ITEMS[body.q]||null)}
     // «صورة الصنف» من الدفتر: رسمة علبة مصنوعة للصنف 201 و202 (203 من غير صورة)
@@ -500,6 +500,20 @@ function fakeBooks(){
     await menu(page,'جرد المخزون');await page.waitForSelector('#cnSince');
     assert.equal(await page.$('.sa-qtext'),null,'مفيش «تكمّله؟»');
     await ctx.close();
+
+    // طلب المخازن فشل: «جديد» بيطلبها تاني. والمخازن لسه بتوصل وفيه تحويل محفوظ: «جديد» بيسأل أول ما توصل (كانت الدوسة بتضيع) (2026-12-25)
+    {const cx=await newCtx(),pg=front(await cx.newPage()),h=helpers(pg);pg.on('pageerror',e=>errs.push(e.message));await login(pg,'taher','test-pass-1');
+      db.failStores=1;await pg.keyboard.press('Shift+F12');await pg.waitForSelector('.tr');await h.msg('#trMsg',/الدفتر مشغول/);
+      await pg.click('[data-act="new"]');await h.pop('store');await pg.keyboard.press('Enter');
+      await pg.waitForFunction(()=>(document.querySelector('.sa-pop .sa-popbar b')||{}).textContent==='المخزن المنقول اليه');
+      await pg.keyboard.press('Enter');await h.step('code');await pg.keyboard.type('202');await pg.keyboard.press('Enter');await h.step('qty');await pg.keyboard.type('1');await pg.keyboard.press('Enter');
+      await pg.waitForSelector('.tr-grid tr[data-i="0"]');
+      await pg.reload();await pg.waitForSelector('.ag-top');db.slowStores=600;await pg.keyboard.press('Shift+F12');await pg.waitForSelector('[data-act="new"]');await pg.click('[data-act="new"]');
+      await h.pop('ask');assert.equal(await pg.textContent('.sa-qtext'),'الغاء التحويل الحالي وعدم حفظه؟');await pg.keyboard.press('KeyN');
+      assert.equal(await pg.$$eval('.tr-grid tr[data-i]',t=>t.length),1,'«لا»: السطر زي ما هو');
+      // وكود اتكتب قبل ما المخازن توصل بيفضل في الخانة
+      await pg.reload();await pg.waitForSelector('.ag-top');await pg.keyboard.press('Shift+F12');await pg.waitForSelector('.aj-in[data-step="code"]');await pg.keyboard.type('20');
+      await h.msg('#trMsg',/فيه 1 سطر/);assert.equal(await pg.inputValue('.aj-in[data-step="code"]'),'20');db.slowStores=0;await cx.close()}
 
     // ================= الأدوار: الصيدلي يحوّل ومايجردش، والكاشير ولا ده ولا ده
     const c2=await newCtx(),p2=front(await c2.newPage());p2.on('pageerror',e=>errs.push(e.message));

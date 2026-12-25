@@ -97,16 +97,19 @@
     var h = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (session && session.token) h.Authorization = 'Bearer ' + session.token;
     if (opts.headers) Object.keys(opts.headers).forEach(function (k) { h[k] = opts.headers[k]; });   // مثلًا Prefer: return=representation
-    return fetch(API + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
+    var send = function (left) { return fetch(API + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
         return r.text().then(function (t) {
           var j = null;
           try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
           if (r.status === 401 && path !== '/rpc/login') { logout('الدخول خلص: ادخل تاني'); throw new Error('401'); }
+          // جهازين حفظوا نفس الأصناف في نفس اللحظة وكل واحد مستني التاني: الدفتر بيلغي واحد منهم كله، فبيتبعت تاني لوحده
+          if (!r.ok && j && j.code === '40P01' && left) return new Promise(function (ok) { setTimeout(ok, 40 + Math.random() * 160); }).then(function () { return send(left - 1); });
           if (!r.ok) throw new Error((j && (j.error || j.message)) || ('الدفتر رد بـ ' + r.status));
           return j;
         });
-      }, function () { throw new Error('الدفتر مش بيرد: البرنامج شغال على الجهاز ده؟'); });
+      }, function () { throw new Error('الدفتر مش بيرد: البرنامج شغال على الجهاز ده؟'); }); };
+    return send(5);
   }
 
   // صور الأصناف اللي جوه الدفتر (media.js): نفس الطلب بمفتاح الدخول، وبعد الدخول بس

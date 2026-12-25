@@ -209,7 +209,7 @@
     if (from) toStep(); else pickStore('from', toStep);
   }
   function askNew() {
-    if (!st.stores) { st.early = true; return; }   // «جديد» قبل ما المخازن توصل: بيتنفذ أول ما توصل (كان بيقول «مفيش مخازن تانية»)
+    if (!st.stores) { st.early = true; if (st.getStores) st.getStores(); return; }   // «جديد» قبل ما المخازن توصل: بيتنفذ أول ما توصل، ولو طلبها فشل بيتطلب تاني
     if (st.draft.lines.length) { ask('الغاء التحويل الحالي وعدم حفظه؟', () => startNew(null)); return; }
     startNew(null);
   }
@@ -648,19 +648,32 @@
     });
     body.addEventListener('input', (e) => { if (e.target.id === 'trNote') { st.draft.note = e.target.value.slice(0, 300); renew(); keep(); } });
     render();
-    say('بجيب المخازن…');
     const mineNow = st;
-    rpc('store_list').then((list) => {
-      if (st !== mineNow || !mine()) return;
-      st.stores = list || [];
-      // مخزن اتمسح من ساعة ما المسودة اتحفظت: تبدأ من الأول
-      if ((st.draft.from && !store(st.draft.from)) || (st.draft.to && !store(st.draft.to))) st.draft = fresh();
-      render();
-      const from = opt && opt.from && store(opt.from) ? opt.from : null;
-      if (st.draft.lines.length) say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش' + (from && from !== st.draft.from ? ': احفظهم أو الغيهم الأول' : ''));
-      else if (from) startNew(from, opt.all ? loadAll : null);
-      else { say(started() ? '' : 'اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه'); if (st.early) askNew(); }
-    }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
+    let busy = false;
+    const load = () => {
+      if (busy) return;
+      busy = true;
+      say('بجيب المخازن…');
+      rpc('store_list').then((list) => {
+        if (st !== mineNow || !mine()) return;
+        const early = st.early;
+        st.early = false; st.getStores = null;
+        st.stores = list || [];
+        // مخزن اتمسح من ساعة ما المسودة اتحفظت: تبدأ من الأول
+        if ((st.draft.from && !store(st.draft.from)) || (st.draft.to && !store(st.draft.to))) st.draft = fresh();
+        // كود أو كمية اتكتبوا قبل ما المخازن توصل: بيفضلوا في الخانة
+        const was = $q('.aj-in'), typed = was ? [was.getAttribute('data-step'), was.value] : null;
+        render();
+        const box = typed && typed[1] ? $q('.aj-in[data-step="' + typed[0] + '"]') : null;
+        if (box) { box.value = typed[1]; if (document.activeElement === box) box.setSelectionRange(typed[1].length, typed[1].length); }
+        const from = opt && opt.from && store(opt.from) ? opt.from : null;
+        if (st.draft.lines.length) { say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش' + (from && from !== st.draft.from ? ': احفظهم أو الغيهم الأول' : '')); if (early) askNew(); }
+        else if (from) startNew(from, opt.all ? loadAll : null);
+        else { say(started() ? '' : 'اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه'); if (early) askNew(); }
+      }).catch((e) => { busy = false; if (st === mineNow) st.early = false; if (e.message !== '401' && st === mineNow && mine()) say(e.message, 'ag-err'); });
+    };
+    st.getStores = load;
+    load();
   }
   window.AgzaScreens.stocktransfer = open;
 

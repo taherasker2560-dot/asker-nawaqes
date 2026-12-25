@@ -2020,6 +2020,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     let subs = [], shits = [], sat = 0, sfor = 0, sload = null, finding = null;
     // F5 أو رقم الموظف قبل ما العميل أو موظفينه يوصلوا: بيستنى (كان بيقول «مالوش موظفين متسجلين»)
     const later = (f) => { const w = finding || sload; if (w) w.then(() => { if (pops.indexOf(p) >= 0) later(f); }); else f(); };
+    // F5 أو زرارها والأسامي لسه بتوصل: القايمة بتتفتح أول ما توصل، إلا لو كمّل كتابة في خانة تانية (كانت بتسحب المؤشر من «المدفوع»)
+    let keyN = 0;
+    p.w.addEventListener('pointerdown', () => { keyN += 1; }, true);   // والمفاتيح بتتعدّ في p.key
+    const pickLater = () => { const n = keyN; later(() => { if (keyN === n) subPick(); }); };
     const subHide = () => { shits = []; if (slist) { slist.classList.add('hidden'); slist.innerHTML = ''; } };
     const subShow = () => {
       slist.classList.toggle('hidden', !shits.length);
@@ -2143,7 +2147,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       sname.addEventListener('input', () => { sat = 0; if (!subs.length) { subHide(); return; } shits = sname.value.trim().length < 1 ? [] : subMatch(sname.value); subShow(); });
       sno.addEventListener('input', subHide);
       slist.addEventListener('click', (e) => { const x = e.target.closest('[data-sh]'); if (x) subChoose(shits[Number(x.getAttribute('data-sh'))]); });
-      spick.onclick = () => later(subPick);
+      spick.onclick = pickLater;
     }
     const ok = () => {
       if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
@@ -2187,9 +2191,10 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     p.q('[data-cfollow]').onclick = () => { if (cust) custSales(cust); else { p.err('اختار العميل الأول'); focusSel(code); } };
     p.q('[data-cpays]').onclick = () => { if (cust) custPays(cust); else { p.err('اختار العميل الأول'); focusSel(code); } };
     p.key = (c) => {
+      if (c !== 'F5') keyN += 1;
       if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
       if (shits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { sat = clamp(sat + (c === 'ArrowDown' ? 1 : -1), 0, shits.length - 1); subShow(); return true; }
-      if (c === 'F5' && sno) { later(subPick); return true; }
+      if (c === 'F5' && sno) { pickLater(); return true; }
       const a = document.activeElement;
       if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }
       if (c !== 'Enter') return false;

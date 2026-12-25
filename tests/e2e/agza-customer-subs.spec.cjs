@@ -121,6 +121,11 @@ function fakeBooks(){
     {db.slow=400;await page.click(CP+' [data-code]');await page.keyboard.press('Control+A');await page.keyboard.type('78');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] input[data-code]').value==='78');
       await page.click(CP+' [data-code]');await page.keyboard.press('Control+A');await page.keyboard.type('77');await page.keyboard.press('Enter');await page.keyboard.press('F5');
       await page.waitForSelector(CP+' .sa-shits:not(.hidden) [data-sh]');assert.doesNotMatch(await page.textContent(CP),/مالوش موظفين|اختار العميل الأول/);
+      // F5 وبعدها كمّل كتابة المدفوع والأسامي لسه بتوصل: القايمة مابتسحبش المؤشر من تحت إيده (2026-12-25)
+      for(const c of ['78','77']){await page.click(CP+' [data-code]');await page.keyboard.press('Control+A');await page.keyboard.type(c);await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.activeElement.hasAttribute('data-code'))}
+      await page.keyboard.press('F5');await page.click(CP+' [data-paid]');await page.keyboard.press('Control+A');await page.keyboard.type('12.50',{delay:130});await page.waitForTimeout(300);
+      assert.equal(await page.inputValue(CP+' [data-paid]'),'12.50');assert.equal(await active(page,'data-paid'),true,'المؤشر لسه في المدفوع');
+      await page.fill(CP+' [data-paid]','');
       await page.click(CP+' [data-sno]');db.slow=0}
     await page.keyboard.type('501');await page.keyboard.press('Enter');
     assert.equal(await page.inputValue(CP+' [data-sname]'),'موظف تجربة أول');
