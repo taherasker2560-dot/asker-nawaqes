@@ -281,11 +281,13 @@ select code as id, pack_parts as parts from stage.items;
 
 -- محتوى الكارت «بالقرص» (ph.import_sale_rules): وحدة من الكارت = Packs علبة + Units وحدة من الصنف الأصلي،
 -- والكمية في فارما فلاي لعلبة كاملة من الكارت: لو الكارت نفسه متقسّم وحدات، بتتقسم على وحداته
+-- (2026-12-25) كارت «بالقرص» اتعلّم «صنف خدمة» كمان (ServiceItem): فارما فلاي من ساعتها مابيكتبش سطر المحتوى ومابينقصش العلبة، فأجزا
+-- كمان. كان بيتنقل بمحتواه، فكل قرص بيتباع في أجزا بينقص من رصيد العلبة وفارما فلاي لأ
 truncate stage.item_contents;
 insert into stage.item_contents (master_code, item_code, qty_units)
 select g."MasterItemID", g."IngItemID", sum(coalesce(g."Packs", 0) * coalesce(pt.parts, 1) + coalesce(g."Units", 0))::numeric / greatest(max(mt.parts), 1)
 from pf_raw."Ingredients" g
-join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false) and not coalesce(m."Manufactured", false)
+join pf_raw."Items" m on m."ID" = g."MasterItemID" and coalesce(m."ContainerItem", false) and not coalesce(m."Manufactured", false) and not coalesce(m."ServiceItem", false)
 join t_parts mt on mt.id = g."MasterItemID"
 join t_parts pt on pt.id = g."IngItemID"
 where g."MasterItemID" <> g."IngItemID"
