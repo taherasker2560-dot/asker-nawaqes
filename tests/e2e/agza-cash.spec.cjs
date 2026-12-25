@@ -643,7 +643,11 @@ function fakeBooks(){
     await page.waitForFunction(()=>/بالسالب/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
     await page.keyboard.press('KeyN');await page.waitForSelector('.sa-pop',{state:'detached'});assert.equal(await page.inputValue('#ctAmount'),'9000');
     assert.equal(db.calls.filter(x=>x.fn==='post_cash_transfer').length,nT+1);assert.equal(last('post_cash_transfer').body.p.below,false);const uT=last('post_cash_transfer').body.p.client_uuid;
-    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    // أرقام بسرعة الاسكانر وEnter على السؤال: باركود، مابيتحوّلش. نفس الأرقام وبعدها دوسة ماوس: إيد، و«نعم» بتمشي (وقع في فحص GitHub 2026-12-25)
+    const fast=mouse=>page.evaluate(m=>{const k=(key,code)=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));for(const d of '9000')k(d,'Digit'+d);if(m)document.activeElement.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return k('Enter','Enter')},mouse);   // true = Enter وصلت للسؤال
+    const nF=db.calls.filter(x=>x.fn==='post_cash_transfer').length;assert.equal(await fast(false),false);
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/ده باركود/);assert.equal(db.calls.filter(x=>x.fn==='post_cash_transfer').length,nF);assert.equal(await fast(true),true);await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/تمت العملية/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
     assert.equal(last('post_cash_transfer').body.p.below,true);assert.equal(last('post_cash_transfer').body.p.client_uuid,uT,'نفس العملية');
     await page.keyboard.press('KeyN');

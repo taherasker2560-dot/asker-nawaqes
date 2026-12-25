@@ -452,6 +452,7 @@
   // خانة الكود بتاخد الباركود، وخانة الصلاحية بتتساب: 122030 تاريخ مش باركود
   var NUM_CELL = 'input[inputmode="decimal"], input.aj-in[inputmode="numeric"]', CODE_CELL = '[data-step="code"], [data-s="x"], [data-step="exp"], [data-step="expiry"], .cn-mnew';
   var reader = { n: 0, at: 0, el: null, was: '' };
+  window.addEventListener('pointerdown', function () { reader.n = 0; reader.at = 0; }, true);   // دوسة ماوس بين الأرقام وEnter: إيد مش اسكانر
   window.addEventListener('keydown', function (e) {
     if (e.agLate) return;   // حروف شاشة البيع اللي كانت مستنية (sales.js)
     var now = Date.now(), t = e.target;
