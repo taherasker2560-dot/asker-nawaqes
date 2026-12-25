@@ -4144,6 +4144,36 @@ select tst.eq((select concat_ws(' / ', v ->> 'total', v ->> 'lines_total', v ->>
               '1154.00 / 1000.00 / 154.00 / 1000.00', 'ضريبة البونص بتزيد على الإجمالي');
 select tst.eq((select concat_ws(' / ', x #>> '{last,disc}', x #>> '{last,pack_cost}') from (select ph.purchase_item('11605') as x) y), '0 / 100.000',
               'وخصم آخر شرا وتكلفته من غيرها');
+-- الخصم في الكروت والتقارير = اللي على الورقة مش من التكلفة لوحدها، والمرتجع بضريبته (202612250700)
+select tst.eq((select string_agg((x ->> 'item_id') || ':' || (x ->> 'disc'), ' ' order by x ->> 'item_id') from jsonb_array_elements(ph.supplier_discounts(current_setting('tst.sup')::int) -> 'rows') x
+               where (x ->> 'item_id')::int in (11603, 11604, 11605)), '11603:25.00 11604:20.00 11605:0.00', '«الخصومات الممنوحة» في كارت المورد');
+select tst.eq(ph.purchase_view('purchase', (current_setting('tst.vin')::jsonb ->> 'purchase_id')::bigint) #>> '{lines,0,disc}', '25.0000', '«فتح الفاتورة»: الخصم اللي على الورقة');
+select tst.eq((select string_agg(ph.item_purchases(i) #>> '{0,discount}', ' ' order by i) from unnest(array[11603, 11604, 11605]::bigint[]) i), '25.0 20.0 8.0', '«صافي الخصم» في مشتريات الصنف (والبونص بضريبته)');
+select tst.eq((select concat_ws(' / ', x ->> 'packs', x ->> 'total') from jsonb_array_elements(ph.report_purchases(jsonb_build_object('from', ph.business_day() - 1, 'to', ph.business_day() + 1) || '{"by": "item_sum"}') -> 'rows') x
+               where x ->> 'code' = '11604'), '0 / 0.00', 'تقرير المشتريات: الصنف اللي اتشرى ورجع كله صافيه صفر');
+select tst.eq((select concat_ws(' / ', x ->> 'total', x ->> 'vat', x ->> 'taxless') from jsonb_array_elements(ph.report_purchases(jsonb_build_object('from', ph.business_day() - 1, 'to', ph.business_day() + 1)) -> 'rows') x
+               where x ->> 'kind' = 'مرتجعات' and (x ->> 'total')::numeric = -64), '-64.00 / -7.86 / -56.14', 'والمرتجع بضريبته بالسالب');
+select tst.eq((select ph.purchase_view('purchase_return', r.id) #>> '{lines,0,disc}' from ph.purchase_returns r where r.purchase_id = (current_setting('tst.vbk')::jsonb ->> 'purchase_id')::bigint), '20.0000', 'وخصم المرتجع في إشعاره');
+-- نفس التشغيلة في فاتورة تانية من غير ضريبة: المرتجع بضريبة سطر فاتورته هو بس
+select set_config('tst.vsh', ph.save_purchase(jsonb_build_object('client_uuid', '11611611-0000-0000-0000-000000000007',
+  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VATSH', 'net_total', 64,
+  'lines', jsonb_build_array(jsonb_build_object('item_id', 11604, 'packs', 2, 'disc', 20))))::text, false);
+reset role;
+set local session_replication_role = replica;
+update ph.purchase_invoice_lines l set batch_id = (select rl.batch_id from ph.purchase_returns r join ph.purchase_return_lines rl on rl.return_id = r.id
+                                                   where r.purchase_id = (current_setting('tst.vbk')::jsonb ->> 'purchase_id')::bigint)
+  where l.invoice_id = (current_setting('tst.vsh')::jsonb ->> 'purchase_id')::bigint;
+select tst.eq((select concat_ws(' / ', v.in_value, v.vat) from ph.purchase_returns r join ph.purchase_return_lines rl on rl.return_id = r.id,
+                 lateral ph.purchase_return_line_vat(r.id, rl.batch_id, rl.qty_units, rl.value) v
+               where r.purchase_id = (current_setting('tst.vbk')::jsonb ->> 'purchase_id')::bigint), '7.86 / 7.86', 'مرتجع على فاتورة عليها ضريبة: بضريبتها');
+update ph.purchase_returns r set purchase_id = (current_setting('tst.vsh')::jsonb ->> 'purchase_id')::bigint
+  where r.purchase_id = (current_setting('tst.vbk')::jsonb ->> 'purchase_id')::bigint;
+set local session_replication_role = origin;
+select tst.eq((select count(*) from ph.purchase_returns r join ph.purchase_return_lines rl on rl.return_id = r.id,
+                 lateral ph.purchase_return_line_vat(r.id, rl.batch_id, rl.qty_units, rl.value) v
+               where r.purchase_id = (current_setting('tst.vsh')::jsonb ->> 'purchase_id')::bigint), 0::bigint, 'ومرتجع على فاتورة من غير ضريبة: من غيرها، حتى لو التشغيلة اتشرت بضريبة قبل كده');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 reset role;
 select tst.eq((select string_agg(e.changes #>> '{0,kind}', ',' order by e.id) from ph.purchase_edits e where e.purchase_id = current_setting('tst.vpid')::bigint),
               'vat,add', 'سجل التعديل: الضريبة لوحدها، وبعدين الإضافة والمسح');

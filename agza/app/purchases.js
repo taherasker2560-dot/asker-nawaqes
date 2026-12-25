@@ -151,11 +151,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   function loadBooks() {
     let b = null;
     try { b = JSON.parse(localStorage.getItem(lsKey()) || 'null'); } catch (e) { b = null; }
-    const ok = (x) => (x && Array.isArray(x.lines) && x.uuid ? Object.assign(newDraft(x), x) : newDraft());
+    // مسودة من قبل ما الضريبة تبقى جوه السعر: المحسوبة لوحدها بتتحسب تاني (المكتوبة بإيد وفاتورة بتتعدل زي ما هم)
+    const taxed = (x) => { if (!x.edit) x.lines.forEach((l) => { if (l && Number(l.vatPct) > 0) fixTax(l); }); return x; };
+    const ok = (x) => (x && Array.isArray(x.lines) && x.uuid ? taxed(Object.assign(newDraft(x), x)) : newDraft());
     booksUser = user();
     // «فواتير شراء لم يتم حفظها» (فارما فلاي PurchaseInvoiceAutoSave): الفواتير اللي اتشالت على جنب
     const aside = (b && Array.isArray(b.aside) ? b.aside : []).filter((x) => x && Array.isArray(x.lines) && x.lines.length && x.uuid)
-      .map((x) => Object.assign(newDraft(x, 'buy'), x));
+      .map((x) => taxed(Object.assign(newDraft(x, 'buy'), x)));
     return { buy: ok(b && b.buy), back: ok(b && b.back), aside };
   }
   // المشتريات ومرتجعها شباكين مفتوحين مع بعض (2026-12-21)، كل واحد بنسخته من الملف ده وبمسودته، والاتنين في نفس الخانة على الجهاز:
@@ -572,7 +574,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     // «التكلفة»: اللي كان ظاهر = التكلفة المكتوبة بالظبط، وغيره = اللي اتكتب
     if (s === 'cost' && isNum(v) && ascii(v).trim()) l.cost = entry.shown && v === entry.shown.cost && entry.cost0 != null ? entry.cost0 : num(v);
     if (s === 'bonus' && isNum(v)) l.bonus = num(v);
-    if (s === 'tax' && isNum(v)) { l.tax = Math.round(num(v) * 1000) / 1000; l.taxSet = true; }
+    if (s === 'tax' && isNum(v)) { l.tax = Math.round(num(v) * 1000) / 1000; l.taxSet = true; entry.taxIn = true; }
     if (kind === 'buy' && s !== 'tax') fixTax(l);   // الضريبة ماشية مع التكلفة لحد ما تتكتب بإيد
     const tr = $q('.sa-entry tr');
     if (!tr) return;
@@ -884,11 +886,6 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!v || !isMine()) { if (!v) flash('الفاتورة دي مش موجودة', true); return; }
     const back = v.kind === 'purchase_return', title = (back ? 'اشعار مرتجع مشتريات رقم ' : 'فاتورة مشتريات رقم ') + v.code;
     const lines = v.lines || [];
-    // سطر عليه ضريبة: الخصم من السعر بالضريبة (التكلفة + الضريبة)، زي المكتوب على الورقة
-    if (!back) lines.forEach((l) => {
-      const q = (Number(l.packs) || 0) + (Number(l.units) || 0) / Math.max(1, Number(l.parts) || 1);
-      if (Number(l.tax) > 0 && q > 0 && Number(l.price) > 0) l.disc = Math.max(0, Math.round(100 * (1 - (Number(l.total) + Math.round(Number(l.tax) * q * 100 + 1e-7) / 100) / (q * Number(l.price))) * 10000) / 10000);
-    });
     // «ضريبة» (عمود وصفوف تحت) لما الفاتورة عليها ضريبة أو «1% ضريبة»
     const vatOn = !back && (Number(v.vat_total) > 0 || Number(v.one_pct_value) > 0 || lines.some((l) => Number(l.tax) > 0));
     // «أجزاء» و«رقم التشغيلة» بيظهروا لما سطر عليه منهم (زي الضريبة)
@@ -1053,9 +1050,15 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
           back: !!x.returned, lock: !!x.returned, free: !!x.stockless, lineId: x.line_id, batches: [], batch: null,   // free = سطر «بالقيمة»
           vatPct: Number(x.vat_pct) || 0, tax: Number(x.tax) || 0, patch: x.patch || '',     // العلب والأجزاء لوحدهم (ph.packs_split) ورقم التشغيلة
           cost: v.cost_mode && x.cost_exact != null && !x.returned ? Number(x.cost_exact) : null };   // «بحساب سعر التكلفة»: تكلفة العلبة بالظبط
-        // الخصم اللي على الورقة: السعر بعده = التكلفة + الضريبة (الدفتر حافظ التكلفة من غير ضريبتها)
-        if (l.tax > 0 && l.cost == null && l.price > 0) l.d1 = Math.max(0, Math.round(100 * (1 - (cents(x.cost_total) + taxTotC(l)) / (qOf(l) * cents(l.price))) * 1e8) / 1e8);
-        l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0005;   // الضريبة المحفوظة: لو غير المحسوبة تفضل زي ما هي
+        // الخصم اللي على الورقة: السعر بعده = التكلفة + الضريبة (الدفتر حافظ التكلفة من غير ضريبتها). اللي اندفع أكبر من سعر البيع
+        // (السعر اتعدّل بعد الشرا): مفيش خصم يطلّعه، فالسطر بيفضل بتكلفته، وإلا إجمالي الفاتورة كان بيقل وهي ماتغيرتش
+        if (l.cost == null && x.cost_total != null) {
+          const paid = cents(x.cost_total) + taxTotC(l), full = qOf(l) * cents(l.price);
+          if (paid > full + 0.5) l.cost = Number(x.cost_total) / qOf(l);
+          else if (full > 0 && (l.tax > 0 || lineC(l) !== cents(x.cost_total))) l.d1 = Math.max(0, Math.round(100 * (1 - paid / full) * 1e8) / 1e8);
+        }
+        // الضريبة المحفوظة: لو غير المحسوبة تفضل زي ما هي. الخصم راجع من تكلفة مقرّبة لقرش، فالمحسوبة ممكن تفرق آخر رقم
+        l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0011 + 0.0013 / Math.max(qOf(l), 0.01);
         return l;
       }) });
     d.edit.vatC = vatC(d);   // ضريبة الفاتورة قبل التعديل بنفس حساب دلوقتي: اللي ماتغيرش إجماليه مايتغيرش
@@ -1351,7 +1354,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       // (سقفها هنا سعر البيع: الخصم بيتكتب بعدها، والسقف بعد الخصم في خانة الخصم و«انهاء»)
       if (!isNum(v) || num(v) < 0 || num(v) > Number(l.price || 0)) { flash('الضريبة على العلبة من 0 لحد سعر البيع (' + n2(cents(l.price)) + ')', true); focusSel(box); return; }
       l.tax = Math.round(num(v) * 1000) / 1000;
-      l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0005;
+      // Enter عليها من غير كتابة: المحسوبة لوحدها بتفضل ماشية مع الخصم اللي بعدها
+      if (entry.taxIn) l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0005;
       box.value = taxText(l);
     } else if (s === 'd1' || s === 'd2') {
       if (!(fixedCost(l) && entry.shown && v === entry.shown[s])) {   // السطر بتكلفته والخصم زي ما هو: التكلفة بتفضل بالظبط

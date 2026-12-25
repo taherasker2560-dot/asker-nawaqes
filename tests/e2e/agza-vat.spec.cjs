@@ -60,7 +60,7 @@ function fakeBooks(){
       return json(200,{how:rows.length?(q?'exact':'last'):'none',rows})}
     const now=id=>{const e=db.edits.filter(x=>x.purchase_id===id).pop();return e||db.buys[id-1]};
     if(p==='/rpc/purchase_view'){const s=now(body.p_id);if(!s)return json(200,null);const v=vatOf(s);
-      const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,bonus:l.bonus,price:l.price,disc:Math.round((1-lineCost(l)/(l.packs*l.price))*1e6)/1e4,cost:lineCost(l)/l.packs,
+      const lines=s.lines.map(l=>({code:l.item_id,name:item(l.item_id).name_en,packs:l.packs,bonus:l.bonus,price:l.price,disc:Math.round((1-(lineCost(l)+r2((l.tax||0)*l.packs+1e-9))/(l.packs*l.price))*1e6)/1e4,cost:lineCost(l)/l.packs,
         total:lineCost(l),expiry:l.expiry,returned:false,tax:l.tax||0}));
       return json(200,{kind:'purchase',id:body.p_id,code:s.supplier_doc_no,our_no:'PI-'+body.p_id,day:s.invoice_date,supplier:'مخزن تجربة',supplier_no:'9001',location:'Main - الرئيسي',
         by:'م. طاهر',at:s.invoice_date+' 10:00',total:s.net_total,adjust:r2(s.net_total-v.sum),settled:false,source:'ph',edit_block:null,edits:0,
@@ -253,9 +253,31 @@ function fakeBooks(){
     // إجمالي الورقة بكسور والكتابة سريعة جدًا: رقم مش باركود، والباركود اللي من غير كسور بيترفض والخانة بترجع
     await page.keyboard.press('Escape');await pop('finish');const net='.sa-pop[data-name="finish"] [data-net]',was=await page.inputValue(net);
     await page.keyboard.type('6221234567890',{delay:2});await page.keyboard.press('Enter');assert.equal(await page.inputValue(net),was,'الباركود مش إجمالي');
-    await page.focus(net);await page.keyboard.type('1911.29',{delay:2});await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');
-    assert.equal(Number((await page.inputValue(net)).replace(/,/g,'')),1911.29,'الإجمالي المكتوب بسرعة فضل زي ما اتكتب');
+    await page.focus(net);await page.keyboard.type('2345.67',{delay:2});await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');
+    assert.equal(Number((await page.inputValue(net)).replace(/,/g,'')),2345.67,'الإجمالي المكتوب بسرعة فضل زي ما اتكتب');
     await page.keyboard.press('Escape');await noPop();
+
+    // فاتورة سعر بيعها نزل بعد الشرا (التكلفة + الضريبة أكبر من السعر): فتحها للتعديل مابينقصش إجماليها. والضريبة المحسوبة لوحدها بتتحسب تاني لو الخصم اتغيّر
+    const saved=(no,net,lines)=>db.buys.push({supplier_id:10001,supplier_doc_no:no,invoice_date:cairoDay(),net_total:net,note:null,lines:lines.map(l=>Object.assign({bonus:0,disc:0,disc2:0,expiry:'2028-05-28',vat_pct:14},l))});
+    saved('T-LOW',1000,[{item_id:301,packs:10,price:95,cost:87.719,tax:12.281}]);saved('T-AUTO',1712.65,[{item_id:301,packs:10,price:238.53,cost:150.2325,tax:21.032}]);
+    const edit=async no=>{await page.click('#puCode');await page.keyboard.press('F3');await pop('find');await page.fill('#puFindQ',no);await page.keyboard.press('Enter');await pop('pview');await page.click('.sa-pop[data-name="pview"] [data-edit]');
+      await noPop();await nRows(1);await focusIs('#puDoc')};
+    const drop=async()=>{await page.focus('#puCode');await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0)};
+    await drop();
+    await edit('T-LOW');assert.deepEqual(await under(),{base:'877.19',vat:'122.81',one:'',all:'1000.00'},'الإجمالي زي المحفوظ');
+    await page.focus('#puCode');await page.keyboard.press('Escape');await pop('finish');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'1000.00');await page.keyboard.press('Escape');await noPop();
+    await drop();await edit('T-AUTO');assert.equal((await under()).all,'1712.65');
+    await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');await step('qty');await page.keyboard.press('Enter');await step('tax');await page.keyboard.press('Enter');await step('d1');
+    await page.fill('.sa-entry input[data-s="d1"]','35');await page.keyboard.press('Enter');await step('x');await page.keyboard.press('Enter');
+    for(let i=0;i<3&&await page.$('.sa-entry input[data-s]');i++){await page.keyboard.press('Enter');await page.waitForTimeout(80)}
+    r=await rows();assert.equal(r[0].tax,'19.041','الضريبة المحسوبة مشيت مع الخصم الجديد');assert.deepEqual(await under(),{base:'1360.04',vat:'190.41',one:'',all:'1550.45'});
+
+    // ضريبة مكتوبة بإيد بتفضل زي ما اتكتبت لو الخصم اتغيّر بعدها، والرجوع عليها بـEnter مابيغيّرهاش
+    const again=async()=>{await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');await step('qty');await page.keyboard.press('Enter');await step('tax')};
+    const rest=async d=>{await step('d1');await page.fill('.sa-entry input[data-s="d1"]',d);await page.keyboard.press('Enter');await step('x');await page.keyboard.press('Enter');
+      for(let i=0;i<3&&await page.$('.sa-entry input[data-s]');i++){await page.keyboard.press('Enter');await page.waitForTimeout(80)}};
+    await again();await page.fill('.sa-entry input[data-s="tax"]','19');await page.keyboard.press('Enter');await rest('30');r=await rows();assert.equal(r[0].tax,'19.000','المكتوبة بإيد فضلت');
+    await again();await page.keyboard.press('Enter');await rest('28');r=await rows();assert.equal(r[0].tax,'19.000','وبعد Enter عليها من غير كتابة');
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('AGZA VAT OK');
