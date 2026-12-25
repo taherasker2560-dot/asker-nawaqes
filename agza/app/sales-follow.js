@@ -324,11 +324,11 @@
     });
     var credit = ret ? d.refund === 'credit' : Number(d.on_credit) > 0, deliv = !ret && d.open_kind === 'delivery', part = !ret && !deliv && Number(d.open_left) > 0;
     var gross = lines.reduce(function (s, l) { return s + l.total; }, 0);
-    // المرتجع اللي عليه خصم: الإجمالي بالصافي والسطور قبل الخصم (الخصم = الفرق)
+    // المرتجع اللي عليه خصم: الإجمالي بالصافي والسطور قبل الخصم (الخصم = الفرق، وبالسالب = فرق التقريب، بيتطبع «زيادة» زي إيصال الحفظ)
     var got = (d.collections || []).reduce(function (s, x) { return s + cents(x.amount); }, 0);
     var rc = { kind: ret ? 'return' : 'sale', how: credit ? 'credit' : deliv ? 'delivery' : part ? 'partial' : 'cash', no: d.no, at: d.at, seller: d.by || '', lines: lines, open_name: d.open_name || '',
       // الضريبة فوق السعر: من غيرها الورقة بتطبع المجموع والصافى ومابينهم فرق من غير سطر يفسّره
-      gross: gross, disc: ret ? Math.max(0, gross + cents(d.vat) - cents(d.total)) : cents(d.discount), vat: cents(d.vat), total: cents(d.total),
+      gross: gross, disc: ret ? gross + cents(d.vat) - cents(d.total) : cents(d.discount), vat: cents(d.vat), total: cents(d.total),
       paid: ret ? 0 : deliv ? cents(d.expected) : cents(d.paid) + got, change: deliv ? cents(d.change_out) : 0, cust: d.customer ? { name: d.customer, sub: [d.sub_name, d.sub_no].filter(Boolean).join(' · ') } : null,
       hd: deliv ? { where: d.address || '', phones: d.phone ? [d.phone] : [], boy: d.boy || '' } : null };   // إيصال التوصيل: العنوان والمندوب
     var rpcCall = function (n) { return ui.call('/rpc/' + n, { method: 'POST', body: {} }); };

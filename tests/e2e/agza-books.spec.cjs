@@ -29,6 +29,7 @@ function fakeBooks(){
     }
     if(auth!=='Bearer tok-1')return json(401,{message:'JWT'});
     if(p==='/v_about')return json(200,[about()]);
+    if(p==='/rpc/health_state'&&db.health===401)return json(401,{message:'JWT expired'});if(p==='/rpc/health_state')return json(200,db.health===undefined?{at:new Date(Date.now()-36e5).toISOString(),checks:15,bad:[]}:db.health);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/vat_types_list')return json(200,[{id:1,name:'ضريبة تجربة',pct:14,active:true,on_purchases:true,on_sales:false,items:3}]);
     // «هل تود عمل نسخة احتياطية الان؟» بعد تحديث غيّر في الدفتر (ph.update_backup_due / update_backup_answer)
@@ -66,6 +67,8 @@ function fakeBooks(){
     await page.waitForSelector('#app:not(.hidden)');
     await page.waitForFunction(()=>/06\/12\/2026 16:20/.test(document.getElementById('stData').textContent));
     assert.match(await page.textContent('#stUser'),/م\. طاهر/);
+    // الفحص الذاتي اليومي: سليم = سطر هادي
+    await page.waitForFunction(()=>/الدفتر راجع حساباته: سليم/.test(document.getElementById('welcomeHealth').textContent));assert.equal(await page.$('#welcomeHealth .ag-gapwarn'),null);
     assert.match(await page.textContent('#pharmacyName'),/صيدلية تجربة/);
     assert.equal(await page.evaluate(()=>/بوت|دكتور|د\. طاهر/.test(document.body.innerText)),false,'لا «بوت» ولا «دكتور»');
 
@@ -247,11 +250,24 @@ function fakeBooks(){
     // الموبايل (412): القوايم بتتسحب، والبند بيفتح عادي
     await page.setViewportSize({width:412,height:915});
     books.db.updBk={id:7,at:'2026-12-06T18:10:00+02:00',result:'تم: النسخة 9a8b7c6'};
+    books.db.health={at:'2026-12-06T03:10:00+00:00',checks:15,bad:[{name:'فلوس الخزن = المستندات',detail:'1 مستند: بيع S-2026-000001'}]};
     await page.fill('#loginUser','taher');await page.fill('#loginPass','test-pass-1');await page.click('#loginForm button[type=submit]');await page.waitForSelector('#app:not(.hidden)');   // (بعد «تحميل» الصفحة اتفتحت من جديد: الاسم مش متكتب)
     await page.waitForSelector('.ag-updbk');   // السؤال بعد الدخول كمان
     if(shots)await page.screenshot({path:path.join(shots,'agza-update-backup-412.png')});
     await page.click('.ag-updbk [data-b="no"]');await page.waitForSelector('.ag-updbk',{state:'detached'});
     assert.equal(await page.isVisible(SIDE),false,'العمود مش في الموبايل');
+    // الفحص الذاتي لقى فرق: تنبيه بالمستند على الشاشة الرئيسية
+    await page.waitForSelector('#welcomeHealth .ag-gapwarn');assert.match(await page.textContent('#welcomeHealth'),/الفحص الذاتي لقى فرق في الحسابات.*فلوس الخزن = المستندات — 1 مستند: بيع S-2026-000001/);
+    // آخر مراجعة قديمة: مابيتقالش «سليم»، وبعد أسبوع تنبيه
+    const wasHealth=books.db.health,wasUpd=books.db.updBk;books.db.updBk=null;
+    for(const [d,re,warn] of [[3,/^آخر مراجعة لحسابات الدفتر: /,false],[9,/الدفتر ماراجعش حساباته من 9 أيام/,true]]){
+      books.db.health={at:new Date(Date.now()-d*864e5-6e4).toISOString(),checks:15,bad:[]};await page.reload();await page.waitForSelector('#app:not(.hidden)');
+      await page.waitForFunction(()=>document.getElementById('welcomeHealth').textContent!=='');assert.match(await page.textContent('#welcomeHealth'),re);assert.equal(!!await page.$('#welcomeHealth .ag-gapwarn'),warn);
+    }
+    // the hourly question goes out with nobody at the keyboard: an expired sign-in there must not close the open screens
+    books.db.health=401;const asked=page.waitForResponse(r=>/health_state/.test(r.url())&&r.status()===401);await page.reload();await asked;await page.waitForTimeout(150);
+    assert.equal(await page.locator('#app').evaluate(e=>e.classList.contains('hidden')),false,'an expired sign-in on the self-check does not sign him out');assert.equal(await page.locator('#welcomeHealth').innerText(),'');
+    books.db.health=wasHealth;await page.reload();await page.waitForSelector('#welcomeHealth .ag-gapwarn');books.db.updBk=wasUpd;
     assert.equal(await page.isVisible('#welcome'),true,'الخروج والشباك مفتوح مابيخبيش الترحيب عن اللي داخل بعده');
     if(shots)await page.screenshot({path:path.join(shots,'agza-home-412.png')});
     await page.click('.ag-menu[data-menu="2"] .ag-menu-btn');

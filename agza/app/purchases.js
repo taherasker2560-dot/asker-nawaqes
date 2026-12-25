@@ -30,7 +30,7 @@
    الحفظ بيكتب السعر الجديد في السطور (والتكلفة بتفضل) وبيتكتب في كارت الصنف مع الفاتورة (set_price زي I).
    «فاتورة بالقيمة» (2026-12-17، زي فارما فلاي): الصنف اللي مالوش مخزون (pass_through أو track_stock = false، زي كود 1 «أصناف متنوعة»)
    بيتكتب سطر عادي بنفس المفاتيح (الكود ← الكمية = القيمة ← الخصم)، من غير صلاحية ولا رقم تشغيلة، وفي المرتجع من غير «اختيار تاريخ الصلاحية».
-   قيمته في إجمالي الفاتورة/الاشعار وحساب المورد، ومالوش حركة مخزون ولا ربحية ولا لواصق، و«−» عليه مرفوض (المرتجع من «مرتجع مشتريات»). */
+   قيمته في إجمالي الفاتورة/الاشعار وحساب المورد، ومالوش حركة مخزون ولا ربحية ولا لواصق، و«−» عليه بيرجّعه للمورد في اشعار الفاتورة زي أي سطر. */
 window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   'use strict';
   window.AgzaScreens = window.AgzaScreens || {};
@@ -416,7 +416,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     switch (c) {
       case 'n': return String(i + 1);
       case 'code': return esc(l.id);
-      case 'name': return M.pic(l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.back ? '<small class="pu-back">' + (l.lock ? 'رجع للمورد بإشعار' : 'إشعار: بيرجع للمورد') + '</small>' : l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '');
+      case 'name': return M.pic(l.id) + '<span dir="auto">' + esc(l.name) + '</span>' + (l.back ? ' <small class="pu-back">' + (l.lock ? 'رجع للمورد بإشعار' : 'إشعار: بيرجع للمورد') + '</small>' : l.ar && l.ar !== l.name ? '<small dir="auto">' + esc(l.ar) + '</small>' : '');
       case 'x': return l.x ? mmyy(l.x) : (kind === 'back' ? 'من غير' : '');
       case 'qty': return esc(l.packs);
       case 'units': return l.parts > 1 ? esc(l.units || 0) : '';
@@ -513,8 +513,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       (Number(z.bonus) ? ' وبونص <b dir="ltr">' + esc(z.bonus) + '</b> على <b dir="ltr">' + esc(z.packs) + '</b>' : '') + '</span>');
     else if (!l.lineId) facts.push('<span>أول مرة يتشري</span>');
     const warn = [];
-    if (l.back) warn.push('<span class="sa-note">' + (l.lock ? 'السطر ده رجع للمورد بإشعار: مايتعدلش' : 'إشعار: السطر ده بيرجع للمورد على نفس الفاتورة') + '</span>');
-    if (l.free) warn.push('<span class="sa-note">' + (kind === 'back' ? 'اشعار بالقيمة: الصنف ده مالوش مخزون ولا صلاحية، وقيمته في إجمالي الاشعار وحساب المورد'
+    if (l.back) warn.push('<span class="sa-note">' + (l.lock ? 'السطر ده رجع للمورد بإشعار: مايتعدلش («−» بيرجّعه شرا)' : 'إشعار: السطر ده بيرجع للمورد على نفس الفاتورة') + '</span>');
+    if (l.free && !l.back) warn.push('<span class="sa-note">' + (kind === 'back' ? 'اشعار بالقيمة: الصنف ده مالوش مخزون ولا صلاحية، وقيمته في إجمالي الاشعار وحساب المورد'
       : 'فاتورة بالقيمة: الصنف ده مالوش مخزون ولا صلاحية، وقيمته في إجمالي الفاتورة وحساب المورد') + '</span>');
     if (l.setPrice) warn.push('<span class="sa-note">السعر الجديد ' + n2(cents(l.price)) + ' هيتكتب في كارت الصنف مع الفاتورة</span>');
     if (kind === 'buy' && !l.back && fixedCost(l) && Number(l.cost) > Number(l.price || 0)) {
@@ -1039,7 +1039,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const d = Object.assign(newDraft(cur, 'buy'), {
       doc: v.code || '', day: v.day, sup: { id: v.supplier.id, name: v.supplier.name, no: v.supplier.no || '' }, loc: v.location_id, note: v.note || '', poOff: true,
       edit: { id: v.id, no: v.no, code: v.code || '', totalC: cents(v.total), adjC: cents(v.adjust), vatC: cents(v.vat_total), oneC: v.one_pct ? cents(v.one_pct_value) : 0,
-        xdC: cents(v.extra_discount), xcC: cents(v.extra_charge) },
+        xdC: cents(v.extra_discount), xcC: cents(v.extra_charge), backs: (v.lines || []).filter((x) => x.returned).map((x) => x.line_id) },
       onePct: !!v.one_pct, ref2: v.ref2 || '', xd: Number(v.extra_discount) || 0, xc: Number(v.extra_charge) || 0, costMode: !!v.cost_mode,
       lines: (v.lines || []).map((x) => {
         const l = {
@@ -1049,13 +1049,15 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
           packs: Number(x.packs), units: Number(x.units) || 0, bonus: Number(x.bonus) || 0, d1: Number(x.disc) || 0, d2: 0, x: x.expiry || null,
           back: !!x.returned, lock: !!x.returned, free: !!x.stockless, lineId: x.line_id, batches: [], batch: null,   // free = سطر «بالقيمة»
           vatPct: Number(x.vat_pct) || 0, tax: Number(x.tax) || 0, patch: x.patch || '',     // العلب والأجزاء لوحدهم (ph.packs_split) ورقم التشغيلة
-          cost: v.cost_mode && x.cost_exact != null && !x.returned ? Number(x.cost_exact) : null };   // «بحساب سعر التكلفة»: تكلفة العلبة بالظبط
+          cost: v.cost_mode && x.cost_exact != null && !x.returned ? Number(x.cost_exact) : null,
+          costR: v.cost_mode && x.cost_exact != null && x.returned ? Number(x.cost_exact) : null };   // «بحساب سعر التكلفة»: تكلفة العلبة بالظبط
         // الخصم اللي على الورقة: السعر بعده = التكلفة + الضريبة (الدفتر حافظ التكلفة من غير ضريبتها). اللي اندفع أكبر من سعر البيع
         // (السعر اتعدّل بعد الشرا): مفيش خصم يطلّعه، فالسطر بيفضل بتكلفته، وإلا إجمالي الفاتورة كان بيقل وهي ماتغيرتش
         if (l.cost == null && x.cost_total != null) {
           const paid = cents(x.cost_total) + taxTotC(l), full = qOf(l) * cents(l.price);
           if (paid > full + 0.5) l.cost = Number(x.cost_total) / qOf(l);
           else if (full > 0 && (l.tax > 0 || lineC(l) !== cents(x.cost_total))) l.d1 = Math.max(0, Math.round(100 * (1 - paid / full) * 1e8) / 1e8);
+          if (l.cost == null && l.d1 < 0) l.d1 = 0;   // شريط من علبة من غير خصم: −0.0001 تقريب، والدفتر مابيقبلش خصم بالسالب
         }
         // الضريبة المحفوظة: لو غير المحسوبة تفضل زي ما هي. الخصم راجع من تكلفة مقرّبة لقرش، فالمحسوبة ممكن تفرق آخر رقم
         l.taxSet = Math.abs(l.tax - autoTax(l)) > 0.0011 + 0.0013 / Math.max(qOf(l), 0.01);
@@ -1071,7 +1073,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     $q('#puDoc').value = d.doc; $q('#puDay').value = dmy(d.day); $q('#puSup').value = d.sup.no || d.sup.id;
     loadLocs(); render(); renderEntry();
     flash('تعديل فاتورة مشتريات رقم ' + d.edit.code + ': Enter على الرقم والتاريخ والمورد بينزّلك على السطور، وسهم لفوق لحد السطر ثم Enter يكتبه تاني (الكمية 0 بتشيله)، وDelete يغيّر صنفه، وEsc «انهاء» يحفظ التعديل' +
-      (v.has_return ? '. السطر اللي رجع بإشعار مايتعدلش' : ''));
+      (v.has_return ? '. السطر اللي رجع بإشعار بيرجع شرا بـ«−»' : ''));
     focusSel($q('#puDoc'));   // زي فارما فلاي: «تعديل» بيبدأ من رقم الفاتورة (Enter ×3 للسطور)
   }
 
@@ -1433,14 +1435,25 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     addCode(String(l.id));
   }
   // «−» إشعار: السطر بيفضل في الفاتورة وبيرجع للمورد (زي ما فارما فلاي بيعلّمه أخضر)، ودوسة تانية بتشيله.
-  // زي فارما فلاي: بيرجّع السطر اللي فوق المؤشر (المؤشر على السطر الفاضي = آخر سطر)
+  // زي فارما فلاي: بيرجّع السطر اللي فوق المؤشر (المؤشر على السطر الفاضي = آخر سطر)، وعلى فاتورة محفوظة كمان في «تعديل»:
+  // السطر بيرجع في اشعار مع الحفظ، والسطر اللي رجع قبل كده (lock) بيرجع شرا ويتعدّل (unback)، والقيم اللي في الدفتر في was
+  const WAS = ['packs', 'units', 'bonus', 'd1', 'd2', 'x', 'price', 'setPrice', 'tax', 'vatPct', 'taxSet', 'patch', 'cost'];
   function markBack() {
     if (saving) { flash('بيتحفظ… استنى لحظة وبعدين كمّل', true); return; }
     const d = draft(), n = d.lines.length, l = d.lines[sel >= 0 && sel < n ? sel - 1 : n - 1];
     if (!l) { flash(n ? 'مفيش سطر فوق المؤشر: «−» بيرجّع السطر اللي فوقه' : 'مفيش سطور', true); return; }
-    if (d.edit) { flash(l.lock ? 'السطر ده رجع للمورد بإشعار قبل كده' : 'الإشعار على فاتورة محفوظة من «مرتجع مشتريات»', true); return; }
-    if (l.free) { flash(l.name + ' بالقيمة (مالوش مخزون): مايرجعش بـ«−» على الفاتورة، اعمله اشعار من «مرتجع مشتريات»', true); return; }
-    ask((l.back ? 'متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟' : 'متأكد من ارجاع هذا الصنف على الفاتورة؟') + ' (' + l.name + ')', () => { if (saving) return; l.back = !l.back; keep(); render(); });
+    // فاتورة محفوظة: الاشعار اتعمل أو هيتعمل على حساب المورد، وده للمالك والمدير زي «مرتجع مشتريات» وحذفه (الدفتر بيرفضه من غيرهم)
+    if (d.edit && !/^(owner|manager)$/.test(role())) { flash('ارجاع صنف على فاتورة محفوظة: للمالك والمدير بس', true); return; }
+    ask((l.back ? 'متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟' : 'متأكد من ارجاع هذا الصنف على الفاتورة؟') + ' (' + l.name + ')', () => {
+      if (saving) return;
+      if (l.lock) {
+        l.was = {}; WAS.forEach((k) => { l.was[k] = l[k]; });
+        l.lock = false; l.back = false; l.unback = true;
+        if (l.costR != null) l.cost = l.costR;
+      } else if (l.unback) { Object.assign(l, l.was, { back: true, lock: true, unback: false, was: null }); }
+      else l.back = !l.back;
+      keep(); render();
+    });
   }
   // Delete على السطر اللي عليه المؤشر زي فارما فلاي: «هل تريد تغيير هذا الصنف؟» ← «بحث عن صنف» ← الصنف الجديد مكانه
   // (الكمية والخصم والصلاحية من الأول). السطر نفسه بيتشال بكمية 0: سهم لحد السطر ← Enter ← 0
@@ -1539,6 +1552,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // تعديل اتشالت سطوره كلها: الشباك كان بيتقفل ساكت والتعديل بيفضل مفتوح، والفاتورة الجديدة اللي بعده كانت بتتحفظ مكان القديمة (2026-12-23)
   function emptyEdit() {
     const d = draft(), back = kind === 'back', v = { id: d.edit.id, code: d.edit.code || d.edit.no };
+    // عليها اشعار مرتجع: الدفتر مابيمسحهاش، فالسؤال كان بيودّي لرفض من غير طريق
+    if (!back && (d.edit.backs || []).length) {
+      flash('الفاتورة رقم ' + v.code + ' عليها اشعار مرتجع، فمابتتحذفش كده: Shift+X يلغي التعديل، افتحها تاني، شيل الارجاع بـ«−» واحفظ، وبعدها احذفها', true);
+      home(); return;
+    }
     ask('مفيش أصناف في ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم \u2068' + v.code + '\u2069. ' + (back ? 'تحذف الاشعار كله' : 'تحذف الفاتورة كلها') + '؟ (' + n2(d.edit.totalC) + (back ? ' هتتشال من حساب المورد)' : ' هتطلع من حساب المورد)'),
       () => (back ? delReturn(v, null) : askGone(v, () => delInvoice(v, null))),
       () => { flash('لسه بتعدّل ' + (back ? 'الاشعار' : 'الفاتورة') + ' رقم ' + v.code + ': رجّع أصنافها، أو Shift+X يلغي التعديل', true); home(); });
@@ -1945,13 +1963,19 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
           else if (x.tax > 0) x.cost = lineC(l) / 100 / qOf(l);                                       // والسطر اللي عليه ضريبة: تكلفته من غيرها (الضريبة جوه السعر)
           if (l.setPrice) x.set_price = true;
           if (l.lineId) x.line_id = l.lineId;
-          else if (l.back) x.returned = true;
+          if (l.back && !l.lock) x.returned = true;                                                   // «−»: بيرجع للمورد في اشعار
+          else if (l.unback) x.returned = false;                                                      // «−» تاني على سطر راجع: بيرجع شرا
           return x;
         }), one_pct: !!d.onePct,
         ref2: String(d.ref2 || '').trim(), extra_discount: Number(d.xd) || 0, extra_charge: Number(d.xc) || 0,   // «رقم المنشأة» و«خصم اضافى» و«تكاليف اضافية»
         cost_mode: !!d.costMode };                                                                               // «نوع الفاتورة»
       if (d.dupOk && d.dupOk === d.doc.trim()) body.dup_ok = true;   // «هل تريد استخدام هذا الرقم لفاتورة اخرى؟» نعم
-      if (d.edit) body.purchase_id = d.edit.id;
+      if (d.edit) {
+        body.purchase_id = d.edit.id;
+        // سطر كان راجع واتشال من الشاشة بعد «−» («حذف الصنف بعد ان كان مرتجعا» في فارما فلاي): الدفتر بيشيله من اشعاره ويمسحه
+        const gone = (d.edit.backs || []).filter((id) => !d.lines.some((l) => l.lineId === id));
+        if (gone.length) body.gone = gone;
+      }
     } else {
       path = d.edit ? '/rpc/edit_purchase_return' : '/rpc/save_purchase_return';
       body = { client_uuid: d.uuid, supplier_id: d.sup.id, credit_note_no: d.doc.trim() || null, return_date: d.day, location_id: d.loc, net_total: netC / 100,
@@ -1994,7 +2018,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (d.edit) {   // التعديل: مفيش سداد بعده، وفاتورة الشرا زي فارما فلاي بتسأل «ارسال الاصناف الى حقيبة اللواصق؟» (الفاتورة كلها)
       const code = (r && r.code) || d.doc.trim() || d.edit.code, buy = k === 'buy';
       flash(r && r.unchanged ? 'مفيش حاجة اتغيرت في ' + (buy ? 'فاتورة المشتريات' : 'اشعار المرتجع') + ' رقم ' + code
-        : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)) + late, !!late);
+        : (r && r.repeat ? (buy ? 'اتعدّلت قبل كده: ' : 'اتعدّل قبل كده: ') : (buy ? 'اتعدّلت: ' : 'اتعدّل: ')) + (buy ? 'فاتورة مشتريات' : 'اشعار مرتجع') + ' رقم ' + code + ' · الإجمالي ' + n2(cents(r && r.total)) + ' بدل ' + n2(cents(r && r.old_total)) + (r && r.return_no ? ' · وإشعار المرتجع رقم ' + r.return_no : '') + late, !!late);
       focusSel($q('#puDoc'));
       const L = window.AgzaLabels;
       if (buy && r && !r.unchanged && !r.repeat && L) {

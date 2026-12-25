@@ -102,7 +102,8 @@
         return r.text().then(function (t) {
           var j = null;
           try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
-          if (r.status === 401 && path !== '/rpc/login') { logout('الدخول خلص: ادخل تاني'); throw new Error('401'); }
+          // opts.quiet: نداء بيحصل لوحده من غير ما حد يدوس (الفحص الذاتي كل ساعة): مايقفلش الشاشات المفتوحة على حد سايب البرنامج
+          if (r.status === 401 && path !== '/rpc/login') { if (!opts.quiet) logout('الدخول خلص: ادخل تاني'); throw new Error('401'); }
           // جهازين حفظوا نفس الأصناف في نفس اللحظة وكل واحد مستني التاني: الدفتر بيلغي واحد منهم كله، فبيتبعت تاني لوحده
           if (!r.ok && j && j.code === '40P01' && left) return new Promise(function (ok) { setTimeout(ok, 40 + Math.random() * 160); }).then(function () { return send(left - 1); });
           if (!r.ok) throw new Error((j && (j.error || j.message)) || ('الدفتر رد بـ ' + r.status));
@@ -1085,6 +1086,31 @@
     }).catch(function () { el.innerHTML = ''; /* دفتر قديم من غير الدالة */ });
   }
 
+  // الفحص الذاتي اليومي (ph.health_state، للمالك والمدير): الدفتر بيراجع حساباته كل يوم لوحده. لقى غلط = تنبيه على الشاشة الرئيسية
+  var healthTimer = null;
+  function loadHealth() {
+    var el = $('welcomeHealth');
+    if (!el) return;
+    clearTimeout(healthTimer);
+    if (!session || !/^(owner|manager)$/.test(session.role || '')) { el.innerHTML = ''; return; }
+    healthTimer = setTimeout(loadHealth, 3600000);   // البرنامج اللي مفتوح أيام: فحص النهارده يظهر من غير قفل وفتح
+    call('/rpc/health_state', { method: 'POST', body: {}, quiet: true }).then(function (h) {
+      var bad = (h && h.bad) || [];
+      if (!h) return;
+      // آخر مراجعة قديمة (اللاب كان مقفول، أو المهمة واقفة): مابيتقالش «سليم» على نتيجة عدّى عليها أيام
+      var days = Math.floor((Date.now() - new Date(h.at).getTime()) / 86400000);
+      if (!bad.length && days >= 2) {
+        el.innerHTML = days >= 7
+          ? '<div class="ag-gapwarn ag-health" role="alert">⚠ الدفتر ماراجعش حساباته من ' + days + (days > 10 ? ' يوم' : ' أيام') + '<small>المراجعة بتشتغل لوحدها كل يوم واللاب مفتوح: لو التنبيه ده فضل لبكره، بلّغنا</small></div>'
+          : '<p class="ag-healthok">آخر مراجعة لحسابات الدفتر: <bdi dir="ltr">' + esc(whenDmy(h.at)) + '</bdi></p>';
+        return;
+      }
+      el.innerHTML = bad.length
+        ? '<div class="ag-gapwarn ag-health" role="alert">⚠ الفحص الذاتي لقى فرق في الحسابات<small>' + bad.map(function (x) { return esc(x.name + ' — ' + x.detail); }).join('<br>') + '</small></div>'
+        : '<p class="ag-healthok">الدفتر راجع حساباته: سليم <bdi dir="ltr">' + esc(whenDmy(h.at)) + '</bdi></p>';
+    }).catch(function () { /* دفتر قديم من غير الدالة */ });
+  }
+
   // وقت الفتح زي فارما فلاي: الشيكات اللي ميعادها جه بتتصرف وتتكتب في «قائمة المهام»، و«يوجد شيك لصالح: … قيمة الشيك: … بتاريخ: …».
   // ومعاها (لمستنا) اللي ميعادها بعد يوم لـ 3 أيام. للمالك والمدير بس (الدفتر بيرجّع فاضي للباقي)
   function loadChequeAlert() {
@@ -1376,6 +1402,7 @@
     }).catch(function () { /* دفتر قديم من غير الدالة: القوايم كلها */ });
     loadAbout();
     loadGapWarn();
+    loadHealth();
     loadChequeAlert();
     backupLine();
     bkAskDone = false; bkAskWait = setTimeout(askUpdateBackup, 1500);

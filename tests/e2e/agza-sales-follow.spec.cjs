@@ -184,6 +184,13 @@ function fakeBooks(){
     const rc=await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' '));
     assert.match(rc,/مبيعات نقدية/);assert.match(rc,/Ticket ID: S-2026-000001/);assert.match(rc,/DEMOGEL 50G 7\.50 1 7\.50/);assert.match(rc,/شكرا لزيارتكم/);
 
+    // مرتجع اتقرّب لفوق (47.99 رجعت 48.00): الإيصال بيقول الفرق «زيادة»، زي إيصال الحفظ
+    const rb=db.docs.find(d=>d.no==='SR-2026-000001'),was=JSON.stringify(rb);rb.total=30;rb.lines[0].line_total=29.99;
+    await page.click('#sfRows tr:has-text("SR-2026-000001")');await page.click('[data-act="prc"]');
+    await page.waitForFunction(()=>{const f=document.querySelector('iframe.ag-receipt');return f&&f.contentDocument&&f.contentDocument.body&&/SR-2026-000001/.test(f.contentDocument.body.innerText)});
+    assert.match(await page.$eval('iframe.ag-receipt',f=>f.contentDocument.body.innerText.replace(/\s+/g,' ')),/(زيادة 0\.01|0\.01 زيادة)/);
+    Object.assign(rb,JSON.parse(was));
+
     // النوع: آجل بس، ومرتجع بس، ونقدي بس (F2 يبحث)
     await page.selectOption('#sfKind','credit');await page.keyboard.press('F2');await rowsAre(['S-2026-000002']);
     assert.equal(last().kind,'credit');await sumHas(/عدد الفواتير 1 · المبيعات 30\.00 · منها آجل 30\.00 · الصافي 30\.00/);

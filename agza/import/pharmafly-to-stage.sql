@@ -18,6 +18,10 @@
 \set ON_ERROR_STOP on
 begin;
 
+-- الباركود لكل صنف والسطر اللي اترجع في فاتورة المرتجع بيتدوّر عليهم صف صف: من غير فهرس الخطوتين دول لوحدهم بياخدوا دقايق
+create index if not exists map_crossref_item on pf_raw."CrossRefrences" ("itemID");
+create index if not exists map_purchase_inv on pf_raw."PurchaseItems" ("inv_id");
+
 truncate stage.locations, stage.suppliers, stage.customers, stage.items, stage.batches, stage.purchases, stage.purchase_lines,
          stage.sales, stage.sale_lines, stage.payments, stage.adjustments, stage.current_stock, stage.current_balances;
 
@@ -359,7 +363,8 @@ where c.id = t."ID" and t."CustomerID" > 0
 --   2) تذكرة فيها سطر وحدات واحد: العدد اللي يطلّع الإجمالي (سعر الوحدة = سعر العلبة ÷ العدد، بالظبط أو مقرّب لأقرب 5 قروش).
 --   3) الباقي: آخر عدد اتعرف للصنف قبل التذكرة، أو أول عدد بعدها، ولو مفيش خالص: iParts.
 -- الكمية بتتحول لوحدات الصنف النهارده: (علب + وحدات ÷ العدد وقتها) × العدد النهارده (العلبة علبة، والوحدة جزء منها وقتها).
--- سطر المحتوى (IsContent: العلبة الأصلية تحت كارت «بالقرص» أو مجموعة، بسعر صفر): وحداته بوحدات الصنف، وعلبه علب.
+-- سطر المحتوى (IsContent: العلبة الأصلية تحت كارت «بالقرص» أو مجموعة، بسعر صفر): وحداته بوحدات الصنف وقتها، وعلبه علب. وiParts عليه = 1
+--   (إلا سطور معدودة)، فالعدد وقتها من t_seg تحت.
 create temp table t_pl on commit drop as
 select p."ID" as id, p."TicketID" as tk, p."ItemID" as item, p."Packs"::numeric as pk, p."Units"::numeric as u,
        p."SalesPrice"::numeric as sp, coalesce(nullif(p."iParts", 0), pt.parts, 1)::numeric as ip, coalesce(pt.parts, 1)::numeric as pnow,
@@ -391,18 +396,32 @@ where o.rest <> 0
 order by o.id, abs(o.u * o.sp / n.p - o.rest) < 0.03 desc,
          least(abs(o.u * o.sp / n.p - o.rest), abs(o.u * round(o.sp / n.p / 0.05) * 0.05 - o.rest)), abs(n.p - o.pnow);
 
--- (3) العدد المعروف لكل صنف على الزمن: من التذاكر السليمة ومن اللي اتحلّت، متلخّص لحتت (كل ما العدد يتغير)
+-- (3) العدد المعروف لكل صنف على الزمن: من التذاكر السليمة ومن اللي اتحلّت، متلخّص لحتت (كل ما العدد يتغير).
+--   سطر بالوحدات في تذكرة سليمة عدده متأكد (إجماليها طلع بيه). وسطر بالعلب بس عدده بيتاخد بعد آخر تذكرة غلط: قبلها iParts نفسه مش مضمون.
+--   والحتة الجديدة بتبدأ من يوم التغيير نفسه مش من أول بيعة بعده: فارما فلاي مابيغيّرش عدد صنف ليه رصيد، فالرصيد بيبقى صفر الأول (بيعة خلّصته،
+--   أو صف في كارت الصنف صفّره) ويرجع بالعدد الجديد. فآخر مرة الرصيد بقى صفر بين البيعتين = وقت التغيير، ولو مفيش: أول بيعة بالعدد الجديد
+-- (الحركة اللي صفّرت الرصيد نفسها بالعدد القديم، والتغيير بعدها: فالوقت بعدها بجزء من الثانية)
+create temp table t_zero on commit drop as
+select k."ItemID" as item, k."ztime" + interval '1 millisecond' as at from pf_raw."ItemCards" k
+where k."StoreNewPacks" = 0 and coalesce(k."StoreNewUnits", 0) = 0 and coalesce(k."StoreID", 1) = 1
+union all
+select p."ItemID", t.at_ok + interval '1 millisecond' from pf_raw."posItems" p join t_tk t on t."ID" = p."TicketID"
+where p."StoreNewPacks" = 0 and coalesce(p."StoreNewUnits", 0) = 0 and coalesce(p."StoreID", 1) = 1
+  and not coalesce(p."IsContent"::boolean, false) and t.at_ok is not null;
+create index on t_zero (item, at);
 create temp table t_seg on commit drop as
-select item, at, p
-from (select o.*, lag(o.p) over (partition by o.item order by o.at) as prev
-      from (select l.item, t.at_ok as at, l.ip as p
+select x.item, coalesce((select max(z.at) from t_zero z where z.item = x.item and z.at > x.prev_at and z.at <= x.at), x.at) as at, x.p, x.at as sold_at
+from (select o.*, lag(o.p) over w as prev, lag(o.at) over w as prev_at
+      from (select l.id, l.item, t.at_ok as at, l.ip as p
             from t_pl l join t_tk t on t."ID" = l.tk
-            where l.u <> 0 and not l.isc and t.at_ok is not null and t."Total" <> 0
+            where not l.isc and t.at_ok is not null and t."Total" <> 0
+              and (l.u <> 0 or t.at_ok > (select coalesce(max(b.at_ok), '-infinity') from t_bad b))
               and not exists (select 1 from t_bad b where b.tk = l.tk)
             union all
-            select l.item, b.at_ok, s.p from t_solved s join t_pl l on l.id = s.id join t_bad b on b.tk = l.tk
-            where b.at_ok is not null) o) x
-where prev is distinct from p;
+            select l.id, l.item, b.at_ok, s.p from t_solved s join t_pl l on l.id = s.id join t_bad b on b.tk = l.tk
+            where b.at_ok is not null) o
+      window w as (partition by o.item order by o.at, o.id)) x
+where x.prev is distinct from x.p;
 create index on t_seg (item, at);
 
 -- العدد اللي هيتحسب بيه كل سطر، وطريقة قيمته: ok = زي ما هي، exact = سعر العلبة ÷ العدد، round = مقرّب لأقرب 5 قروش
@@ -415,16 +434,44 @@ select l.id,
                           l.ip) end as p,
        case when b.tk is null or l.u = 0 or l.isc then 'ok' when s.exact then 'exact' else 'round' end as how
 from t_pl l left join t_bad b on b.tk = l.tk left join t_solved s on s.id = l.id;
+create index on t_lp (id);
+-- تذكرة غلط فيها سطر واقع بين يوم التغيير وأول بيعة بعده: لو إجماليها بيطلع بالعدد القديم (أو أقرب ليه) تفضل عليه: إجمالي التذكرة أقوى دليل
+create temp table t_alt on commit drop as
+select l.id, l.tk, coalesce((select g.p from t_seg g where g.item = l.item and g.sold_at <= b.at_ok order by g.sold_at desc limit 1), f.p) as p
+from t_bad b join t_pl l on l.tk = b.tk join t_lp f on f.id = l.id
+where l.u <> 0 and not l.isc and not exists (select 1 from t_solved s where s.id = l.id);
+update t_lp f set p = a.p
+from t_alt a
+join (select l.tk, sum(l.sp * l.pk + l.u * case when f.how = 'round' then round(l.sp / f.p / 0.05) * 0.05 else l.sp / f.p end) as now_v,
+             sum(l.sp * l.pk + l.u * case when f.how = 'round' then round(l.sp / coalesce(a.p, f.p) / 0.05) * 0.05 else l.sp / f.p end) as old_v
+      from t_pl l join t_lp f on f.id = l.id left join t_alt a on a.id = l.id
+      where l.tk in (select a2.tk from t_alt a2 join t_lp f2 on f2.id = a2.id where a2.p <> f2.p) group by l.tk) v on v.tk = a.tk
+join t_bad b on b.tk = a.tk
+where f.id = a.id and abs(v.old_v - b.total) < abs(v.now_v - b.total);
+
+-- سطر المحتوى اللي بالوحدات: العدد وقتها من t_seg (آخر حتة قبله، أو أول حتة، أو العدد النهارده). كان بيتحسب بالعدد النهارده:
+-- صنف اتغيّر من 20 وحدة لـ2 كانت الوحدة القديمة بتطلع نص علبة، فتكلفة «بالقرص» القديمة تطلع 10 أضعاف. ورصيد فارما فلاي بعد السطور دي بيأكد العدد وقتها
+update t_lp f set p = coalesce((select g.p from t_seg g where g.item = l.item and g.at <= t.at_ok order by g.at desc limit 1),
+                               (select g.p from t_seg g where g.item = l.item order by g.at limit 1), l.pnow)
+from t_pl l join t_tk t on t."ID" = l.tk where l.id = f.id and l.isc and l.u <> 0;
 
 -- السطور بالوحدة (وحدات الصنف النهارده) والقيمة
 create temp table t_ln on commit drop as
 select x."ID", x."TicketID", x."ItemID", x.batch_key, x.value,
        case when round(x.q, 2) = 0 and x.q <> 0 then sign(x.q) * 0.01 else round(x.q, 2) end as qty_units
 from (select l.id as "ID", l.tk as "TicketID", l.item as "ItemID", l.batch_key,
-             case when l.isc then l.pk * l.pnow + l.u else (l.pk + l.u / f.p) * l.pnow end as q,
+             (l.pk + l.u / f.p) * l.pnow as q,
              case when f.how = 'round' then l.sp * l.pk + l.u * round(l.sp / f.p / 0.05) * 0.05
                   else l.sp * (l.pk + l.u / f.p) end as value
       from t_pl l join t_lp f on f.id = l.id) x;
+
+-- كارت مكوّنه هو نفسه (t_self): فارما فلاي بيكتب مع سطره سطر محتوى لنفس العلبة بسعر صفر، ومابينقصش الرصيد غير مرة (زي دفتر الحركة تحت).
+-- السطر التاني لو اتنقل، الكمية والتكلفة بتتحسب مرتين في التقارير
+create temp table t_twin on commit drop as
+select p."ID" as id from pf_raw."posItems" p
+where coalesce(p."IsContent"::boolean, false) and p."ItemID" in (select item from t_self) and coalesce(p."SalesPrice", 0) = 0
+  and exists (select 1 from pf_raw."posItems" q where q."TicketID" = p."TicketID" and q."ItemID" = p."ItemID"
+              and not coalesce(q."IsContent"::boolean, false) and q."Packs" = p."Packs" and q."Units" = p."Units");
 
 -- البيع والمرتجع (التذاكر اللي إجماليها مش صفر)
 -- المرتجع: كل حاجة بالموجب في stage (النوع هو اللي بيحدد الاتجاه). paid للمرتجع = اللي رجع كاش
@@ -435,7 +482,7 @@ select 'T' || l."TicketID", row_number() over (partition by l."TicketID" order b
        case when l.qty_units <> 0 then round(abs(l.value / l.qty_units), 4) end,
        round((case when t."Total" < 0 then -l.value else l.value end)::numeric, 2)
 from t_ln l join t_tk t on t."ID" = l."TicketID"
-where t."Total" <> 0 and t.at_ok is not null;
+where t."Total" <> 0 and t.at_ok is not null and l."ID" not in (select id from t_twin);
 
 -- صافي التذكرة = فارمافلاي بالظبط (Total − Discount، بالموجب للمرتجع). مجموع السطور مش دايمًا = Total
 -- (900 تذكرة تقريبًا، وكسور القروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي
@@ -547,18 +594,19 @@ where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);
 
 -- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat؛ «رقم التشغيلة» (PatchNumber)، ph.import_purchase_extras
--- الكمية علب + «أجزاء» بالظبط (الدفتر بيشيل 6 أرقام بعد العلامة من 202612109800)
+-- الكمية علب + «أجزاء» بالظبط (الدفتر بيشيل 6 أرقام بعد العلامة من 202612109800)، والأجزاء بعدد وحدات العلبة وقت كتابة الفاتورة (t_seg، زي صف الكارت
+--   تحت): بالعدد النهارده فواتير صنف عدده اتغيّر كان مجموع سطورها مايساويش إجماليها
 -- «Returned» = رقم فاتورة المرتجع «~» اللي رجّعت السطر للمورد: ph.import_return_links بيربط المرتجع بفاتورته (202612122700)
 insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no,
                                   returned_legacy)
 select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p."ID"), p."item_id",
        case when p."expirydate" is not null then p."item_id" || ':' || to_char(p."expirydate", 'YYYY-MM-DD') end,
-       abs(p."packs" + p."units"::numeric / coalesce(pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
+       abs(p."packs" + p."units"::numeric / coalesce(g.p, pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
        case when p."sprice" >= 0.005 then p."sprice" end,
        -- تكلفة العلبة = CostPrice، ولو فاضية: sprice × (1 − trade_discount ÷ 100)
        -- بالقرش: إجمالي الفاتورة = مجموع السطور زي ما هي متسجلة (فحص health_check)
        round(abs(coalesce(p."CostPrice", p."sprice" * (1 - coalesce(p."trade_discount", 0) / 100), 0)
-           * (p."packs" + p."units"::numeric / coalesce(pt.parts, 1)))::numeric, 2),
+           * (p."packs" + p."units"::numeric / coalesce(g.p, pt.parts, 1)))::numeric, 2),
        p."expirydate"::date,
        case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end,
        nullif(btrim(p."PatchNumber"), ''),
@@ -566,17 +614,23 @@ select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p.
 from pf_raw."PurchaseItems" p
 join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"
+join pf_raw."PurchaseInvoices" i on i."ID" = p."inv_id"
+left join lateral (select coalesce(
+         (select s.p from t_seg s where s.item = p."item_id" and s.at <= i."ztime" order by s.at desc limit 1),
+         (select s.p from t_seg s where s.item = p."item_id" order by s.at limit 1)) as p) g on coalesce(p."units", 0) <> 0
 where p."item_id" <> 1;
 
 -- قانون التكلفة (ph.import_cost_points): تكلفة العلبة من كل سطر شرا بتاريخه، بنفس قاعدة السيستم (Hub\day\BUILD_DAY.ps1):
 -- فاتورة إجماليها موجب، CostPrice > 0، السطر اللي اترجع كله للمورد (Returned = فاتورة المرتجع) مش شرا،
 -- والتاريخ inv_date إلا لو بعد وقت الكتابة (ztime): ده غلط كتابة والوقت هو اللي بيتاخد
+-- وسطر كميته صفر (صنف اتكتب مرتين، أو اتصفّر في تعديل الفاتورة) مش شرا: مادخلش منه حاجة، فسعره مش «آخر شرا»
 truncate stage.cost_points;
 insert into stage.cost_points (item_code, day, seq, pack_cost)
 select p."item_id", (case when i."inv_date" > i."ztime" then i."ztime" else i."inv_date" end)::date, p."ID", p."CostPrice"::numeric
 from pf_raw."PurchaseItems" p
 join pf_raw."PurchaseInvoices" i on i."ID" = p."inv_id"
 where i."total" > 0 and p."CostPrice" > 0 and p."item_id" <> 1
+  and (coalesce(p."packs", 0) <> 0 or coalesce(p."units", 0) <> 0 or coalesce(p."bonus", 0) <> 0)
   and coalesce(i."inv_date", i."ztime") is not null
   and p."item_id" in (select code from stage.items)
   and not (coalesce(p."Returned", 0) > 0 and exists (

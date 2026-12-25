@@ -3105,7 +3105,7 @@ set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000b1');
 select tst.eq(ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9101, "qty_units": 20}, {"item_id": 9102, "qty_units": "1.5"}]}') -> 0 ->> 'name',
               'DEMO BOX TEN', 'الصيدلي بيحط المكونات، وبترجع بأسمائها');
-select tst.eq((select string_agg(item_id || '=' || qty_units, ' ' order by item_id) from ph.item_contents where master_item_id = 9100), '9101=20.0000 9102=1.5000',
+select tst.eq((select string_agg(item_id || '=' || qty_units, ' ' order by item_id) from ph.item_contents where master_item_id = 9100), '9101=20.00000000 9102=1.50000000',
               'اتسجلت بالوحدات (العبوات × الأجزاء + الأجزاء)');
 select tst.eq(jsonb_array_length(ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9101, "qty_units": 10}]}')), 1, 'القايمة كلها بتتبدّل: «حذف» مكوّن');
 select tst.fails($$select ph.item_contents_set('{"item_id": 9100, "lines": [{"item_id": 9100, "qty_units": 1}]}')$$, 'مايبقاش مكوّن لنفسه', 'الصنف مش مكوّن لنفسه');
@@ -6032,10 +6032,6 @@ select set_config('tst.vb', (select batch_id from ph.purchase_invoice_lines wher
 
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
-select tst.fails($$select ph.save_purchase(jsonb_build_object('client_uuid', '17171717-0000-0000-0000-000000000002',
-  'supplier_id', current_setting('tst.sup')::int, 'supplier_doc_no', 'T-VALUE-X',
-  'lines', jsonb_build_array(jsonb_build_object('item_id', 1, 'packs', 100, 'price', 1, 'returned', true))))$$,
-  'بالقيمة', '«−» على سطر بالقيمة مرفوض: المرتجع من «مرتجع مشتريات»');
 select tst.eq((select string_agg((x ->> 'item_id') || ':' || (x ->> 'stockless'), ',' order by (x ->> 'item_id')::bigint)
                from jsonb_array_elements(ph.purchase_edit_load(current_setting('tst.vpi')::bigint) -> 'lines') x),
   '1:true,17171:false', '«تعديل»: سطر كود 1 جاي للشاشة «بالقيمة»');
@@ -6992,7 +6988,7 @@ insert into ph.items (id, name_en, pack_parts, public_price) values (12491, 'DEM
 insert into stage.item_contents (master_code, item_code, qty_units) values (12492, 12491, 1), (12493, 12491, 1), (12494, 12491, 1);
 insert into ph.item_contents (master_item_id, item_id, qty_units) values (12492, 12491, 1), (12493, 12491, 1), (12494, 12491, 3);
 \ir ../db/migrations/202612242300_agza_content_per_unit.sql
-select tst.eq((select string_agg(qty_units::text, ' ' order by master_item_id) from ph.item_contents where master_item_id between 12492 and 12494), '0.1000 1.0000 3.0000',
+select tst.eq((select string_agg(qty_units::text, ' ' order by master_item_id) from ph.item_contents where master_item_id between 12492 and 12494), '0.10000000 1.00000000 3.00000000',
               'الكارت المتقسّم بيطلّع وحدة لكل علبة منه، والباقي زي ما هو');
 rollback;
 -- «آخر تشغيلة للصنف» = آخر واحدة اتحركت وصلاحيتها سارية، مش آخر رقم (202612250900): المنقول من فارما فلاي أرقامه مش بترتيب الشرا
@@ -7074,4 +7070,619 @@ select tst.eq((select string_agg(sb.location_id || ':' || sb.qty_units::text || 
   '1:5.00:300 9001:7.00:-60', 'والزيادة على اللي على الرف فيه');
 select tst.eq((select l.unit_cost from ph.sale_lines l where l.item_id = 12615), 20::numeric, 'والسطر بآخر تكلفة معروفة');
 select tst.eq((select b.unit_cost from ph.batches b where b.item_id = 12615 and b.expiry is null), null::numeric, 'وتكلفة الرصيد الموجود ماتغيّرتش');
+rollback;
+
+-- 202612251500: المرتجع الحر بيتقرّب لفوق زي البيع (47.99 ترجع 48.00): قروش التقريب بس، وأي زيادة أكبر أو على مرتجع من فاتورة لأ
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12631, 'DEMO ROUND BACK', 1, 47.99, false);
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, variable_price) values (12632, 'DEMO FREE PRICE BACK', 1, 10, false, true);
+insert into ph.items (id, name_en, pack_parts, sell_by_unit, public_price, has_expiry) values (12633, 'DEMO TEN STRIPS', 10, true, 35.95, false), (12634, 'DEMO TWENTY STRIPS', 20, true, 2.85, false);
+update ph.settings set total_round = 0.05 where id = 1;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table rr on commit drop as select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f631","refund":"cash","discount":-0.01,"lines":[{"item_id":12631,"packs":1}]}') as r;
+select tst.eq((select r ->> 'total' from rr), '48.00', 'المرتجع لفوق لأقرب 5 قروش');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f632","refund":"cash","discount":-0.05,"lines":[{"item_id":12631,"packs":1}]}')$$, 'الخصم على المرتجع مايبقاش بالسالب', 'خطوة التقريب كاملة لأ');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f637","refund":"cash","discount":-0.04,"lines":[{"item_id":12631,"packs":1}]}')$$, 'الخصم على المرتجع مايبقاش بالسالب', 'وزيادة مش هي فرق التقريب لأ (48.03)');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f63a","refund":"cash","discount":-0.02,"lines":[{"item_id":12632,"packs":1,"price":0.46}]}') ->> 'total')::numeric, 0.48, 'وخصم قرشين على مرتجع بيتقرّب 4 قروش: مقبول');
+-- سطرين شرايط الاتنين اتقرّبوا لتحت (32.355 ← 32.35 و0.855 ← 0.85): 33.25 (زيادة 5 قروش كاملة) في المرتجع الحر وفي البيعة
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f63c","refund":"cash","discount":-0.05,"lines":[{"item_id":12633,"units":9},{"item_id":12634,"units":6}]}') ->> 'total')::numeric, 33.25, 'سطرين شرايط: المرتجع الحر 33.25');
+select tst.eq((ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f63b","discount":-0.05,"lines":[{"item_id":12633,"units":9},{"item_id":12634,"units":6}],"payments":[{"method":"cash","amount":33.25}]}') ->> 'total')::numeric, 33.25, 'والبيعة بتاعتهم 33.25 زيه');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f63d","refund":"cash","discount":-0.06,"lines":[{"item_id":12633,"units":9},{"item_id":12634,"units":6}]}')$$, 'الخصم على المرتجع مايبقاش بالسالب', 'وقرش فوقهم لأ');
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f639","refund":"cash","discount":-0.04,"lines":[{"item_id":12632,"packs":1,"price":0}]}')$$, 'الخصم على المرتجع مايبقاش بالسالب', 'ومرتجع من غير قيمة مابيطلّعش قروش');
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f633","discount":-0.01,"lines":[{"item_id":12631,"packs":1}],"payments":[{"method":"cash","amount":48}]}');
+reset role;
+select tst.eq((select sum(m.amount) from ph.money_moves m where m.doc_type = 'sale_return' and m.doc_id = (select (r ->> 'return_id')::bigint from rr)), -48.00, 'والدرج طلع منه 48.00');
+select tst.eq((select sum(l.value) from ph.sale_return_lines l where l.return_id = (select (r ->> 'return_id')::bigint from rr)), 47.99, 'والسطر بقيمته');
+create temp table rs on commit drop as select s.id, (select l.id from ph.sale_lines l where l.sale_id = s.id limit 1) as line from ph.sales s where s.client_uuid = '22222222-0000-0000-0000-00000000f633';
+grant select on rs to authenticated;
+set role authenticated;
+select tst.fails(format('select ph.post_sale_return(''{"client_uuid":"22222222-0000-0000-0000-00000000f634","refund":"cash","discount":-0.01,"sale_id":%s,"lines":[{"sale_line_id":%s,"qty_units":1}]}'')', id, line),
+  'الخصم على المرتجع مايبقاش بالسالب', 'ومن فاتورة لأ') from rs;
+select tst.eq((ph.post_sale_return(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f635', 'refund', 'cash', 'sale_id', id, 'lines', jsonb_build_array(jsonb_build_object('sale_line_id', line, 'qty_units', 1)))) ->> 'total')::numeric, 48.00, 'والمرتجع من فاتورة بيرجّع اللي اتدفع') from rs;
+reset role;
+-- والتقريب المقفول: ولا قرش زيادة
+update ph.settings set total_round = 0 where id = 1;
+set role authenticated;
+select tst.fails($$select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f636","refund":"cash","discount":-0.01,"lines":[{"item_id":12631,"packs":1}]}')$$, 'الخصم على المرتجع مايبقاش بالسالب', 'من غير تقريب لأ');
+reset role;
+rollback;
+
+-- 202612251600: الصنف اللي له مكونات مالوش رصيد هو نفسه: بيعه بيخصم المكونات بس، وكارت كان مفتوح مايرجّعوش «ليه رصيد»
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12641, 'DEMO SET', 1, 30, false), (12642, 'DEMO PART', 1, 12, false);
+insert into ph.batches (item_id, unit_cost, public_price, source) values (12642, 8, 12, 'opening');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select 12642, b.id, 1, 10, 8, 'opening', 1 from ph.batches b where b.item_id = 12642;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select ph.item_contents_set('{"item_id": 12641, "lines": [{"item_id": 12642, "qty_units": 2}]}');
+select tst.eq((select track_stock from ph.items where id = 12641), false, 'أول مكوّن: الصنف «ليس له رصيد»');
+update ph.items set track_stock = true, name_ar = 'طقم تجربة' where id = 12641;
+select tst.eq((select track_stock::text || ' / ' || name_ar from ph.items where id = 12641), 'false / طقم تجربة', 'حفظ كارت قديم مايرجّعوش ليه رصيد');
+create temp table sx on commit drop as select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f641","lines":[{"item_id":12641,"packs":2}],"payments":[{"method":"cash","amount":60}]}') as r;
+reset role;
+select tst.eq((select coalesce(string_agg(m.item_id || ':' || m.qty_units, ' ' order by m.item_id), '') from ph.stock_moves m where m.doc_type = 'sale' and m.doc_id = (select (r ->> 'sale_id')::bigint from sx)),
+  '12642:-4.00', 'البيع خصم المكوّن بس');
+select tst.eq((select string_agg(l.item_id || ':' || l.qty_units || ':' || l.line_total || ':' || coalesce(l.unit_cost::text, '-'), ' ' order by l.id) from ph.sale_lines l where l.sale_id = (select (r ->> 'sale_id')::bigint from sx)),
+  '12641:2.00:60.00:- 12642:4.00:0.00:8.0000', 'الفلوس على الصنف والتكلفة على المكوّن');
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12641, "lines": []}');
+select tst.eq((select track_stock from ph.items where id = 12641), true, 'المكونات اتشالت كلها: رجع صنف عادي ليه رصيد');
+update ph.items set track_stock = false where id = 12641;
+select ph.item_contents_set('{"item_id": 12641, "lines": []}');
+select tst.eq((select track_stock from ph.items where id = 12641), false, 'والخدمة من غير مكونات بتفضل من غير مخزون');
+reset role;
+-- صنف رصيده اتسحب بالسالب قبل كده: السبب بيتقال، ومايبقاش له مكونات لحد ما يتظبط
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12643, 'DEMO MINUS SET', 1, 30, false);
+insert into ph.batches (item_id, unit_cost, public_price, source) values (12643, 8, 30, 'unbatched');
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id) select 12643, b.id, 1, -2, 8, 'opening', 1 from ph.batches b where b.item_id = 12643;
+set role authenticated;
+select tst.fails($$select ph.item_contents_set('{"item_id": 12643, "lines": [{"item_id": 12642, "qty_units": 2}]}')$$, 'رصيد الصنف ده بالسالب (-2)', 'رصيد بالسالب: السبب واللي يتعمل');
+reset role;
+insert into ph.batches (item_id, unit_cost, public_price, source, expiry) values (12643, 8, 30, 'opening', '2030-01-28');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id) select 12643, b.id, 1, 2, 8, 'opening', 1 from ph.batches b where b.item_id = 12643 and b.expiry is not null;
+set role authenticated;
+select tst.fails($$select ph.item_contents_set('{"item_id": 12643, "lines": [{"item_id": 12642, "qty_units": 2}]}')$$, 'عليه صلاحية بالسالب (-2)', 'صلاحية بالزيادة وصلاحية بالسالب ومجموعهم صفر: لأ برضه');
+reset role;
+rollback;
+
+-- 202612251700: «−» على سطر في فاتورة مشتريات محفوظة: بيرجع للمورد في اشعار، و«−» تاني بيرجّعه شرا
+begin;
+reset role;
+create temp table hb on commit drop as select check_name from ph.health_check() where not ok;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12651, 'DEMO BACK A', 2, 20, false), (12652, 'DEMO BACK B', 1, 50, false);
+insert into ph.item_cost_points (item_id, day, unit_cost) values (12651, ph.business_day() - 30, 7);
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد «−» تجربة', '9851', 'warehouse');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table bk on commit drop as select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f651', 'supplier_id', (select id from ph.suppliers where legacy_id = '9851'),
+  'supplier_doc_no', 'T-BACK', 'lines', '[{"item_id":12651,"packs":5,"bonus":1,"disc":20,"price":20},{"item_id":12652,"packs":2,"disc":10,"price":50}]'::jsonb)) as r;
+create temp table bl on commit drop as select (r ->> 'purchase_id')::bigint as pid, (select l.id from ph.purchase_invoice_lines l where l.invoice_id = (r ->> 'purchase_id')::bigint and l.item_id = 12651) as la,
+  (select l.id from ph.purchase_invoice_lines l where l.invoice_id = (r ->> 'purchase_id')::bigint and l.item_id = 12652) as lb from bk;
+grant select on bk, bl to authenticated;
+create function pg_temp.ed(p_uuid text, p_a jsonb, p_b jsonb) returns jsonb language sql as $$
+  select ph.edit_purchase(jsonb_build_object('client_uuid', p_uuid, 'purchase_id', pid, 'supplier_doc_no', 'T-BACK', 'lines', jsonb_build_array(
+    jsonb_build_object('line_id', la, 'item_id', 12651, 'packs', 5, 'bonus', 1, 'disc', 20, 'price', 20) || p_a,
+    jsonb_build_object('line_id', lb, 'item_id', 12652, 'packs', 2, 'disc', 10, 'price', 50) || p_b))) from bl $$;
+create function pg_temp.st() returns text language sql as $$
+  select concat_ws(' / ', (select coalesce(sum(b.qty_units), 0) from ph.stock_balances b where b.item_id = 12651), (select coalesce(sum(b.qty_units), 0) from ph.stock_balances b where b.item_id = 12652),
+    (select sum(g.amount) from ph.party_ledger g join ph.suppliers s on s.id = g.party_id where g.party_type = 'supplier' and s.legacy_id = '9851'),
+    (select total from ph.purchase_invoices where id = pid), ph.law_unit_cost(12651, ph.business_day())) from bl $$;
+reset role;
+select tst.eq(pg_temp.st(), '12.00 / 2.00 / 170.00 / 170.00 / 8.0000', 'قبل: الرصيد والمورد وتكلفة آخر شرا');
+set role authenticated;
+create temp table b1 on commit drop as select pg_temp.ed('22222222-0000-0000-0000-00000000f652', '{"returned":true}', '{}') as r;
+reset role;
+select tst.eq(pg_temp.st(), '0.00 / 2.00 / 90.00 / 170.00 / 7.0000', '«−»: السطر رجع بالبونص، المورد نقص 80، الفاتورة زي ما هي، وتكلفته رجعت للي قبلها');
+select tst.eq((select (r ->> 'return_no') is not null from b1), true, 'رقم الاشعار راجع للشاشة');
+select tst.eq((select string_agg(concat_ws(':', r.status, r.total, r.credit_note_no), ' ') from ph.purchase_returns r where r.purchase_id = (select pid from bl)), 'posted:80.00:~T-BACK', 'اشعار واحد مربوط بالفاتورة');
+select tst.eq((select string_agg(x ->> 'returned', ' ' order by (x ->> 'line_id')::bigint) from jsonb_array_elements(ph.purchase_edit_load((select pid from bl)) -> 'lines') x), 'true false', 'والسطر متعلّم إنه راجع');
+set role authenticated;
+select tst.eq((pg_temp.ed('22222222-0000-0000-0000-00000000f652', '{"returned":true}', '{}') ->> 'repeat')::boolean, true, 'نفس الحفظ اتبعت تاني: مفيش اشعار تاني');
+select tst.eq((pg_temp.ed('22222222-0000-0000-0000-00000000f653', '{"returned":true}', '{}') ->> 'unchanged')::boolean, true, 'سطر راجع اتبعت راجع: زي ما هو');
+select tst.eq((pg_temp.ed('22222222-0000-0000-0000-00000000f654', '{}', '{}') ->> 'unchanged')::boolean, true, 'ومن غير العلامة: زي ما هو');
+-- التاني كمان في اشعار لوحده، وبعدين الأول يرجع شرا بكمية متعدّلة
+select pg_temp.ed('22222222-0000-0000-0000-00000000f655', '{}', '{"returned":true}');
+reset role;
+select tst.eq(pg_temp.st(), '0.00 / 0.00 / 0.00 / 170.00 / 7.0000', 'والسطرين راجعين');
+set role authenticated;
+select pg_temp.ed('22222222-0000-0000-0000-00000000f656', '{"returned":false,"packs":4}', '{}');
+reset role;
+select tst.eq(pg_temp.st(), '10.00 / 0.00 / 64.00 / 154.00 / 8.0000', '«−» تاني: البضاعة رجعت المخزون بالكمية الجديدة، والمورد بحسابها، وبقى آخر شرا');
+select tst.eq((select string_agg(r.status || ':' || r.total, ' ' order by r.id) from ph.purchase_returns r where r.purchase_id = (select pid from bl)), 'deleted:0.00 posted:90.00', 'اشعاره اتمسح والتاني زي ما هو');
+-- اتباع منه جزء: مايرجعش كله
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f657","lines":[{"item_id":12651,"units":1}],"payments":[{"method":"cash","amount":10}]}');
+select tst.fails($$select pg_temp.ed('22222222-0000-0000-0000-00000000f658', '{"packs":4,"returned":true}', '{}')$$, 'رجّع الموجود من «مرتجع مشتريات»', 'اللي اتباع منه مايرجعش كله');
+-- سطر جديد بـ«−» في التعديل، وسطرين راجعين سوا في اشعار واحد
+select ph.edit_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f659', 'purchase_id', pid, 'supplier_doc_no', 'T-BACK', 'lines', jsonb_build_array(
+    jsonb_build_object('line_id', la, 'item_id', 12651, 'packs', 4, 'bonus', 1, 'disc', 20, 'price', 20), jsonb_build_object('line_id', lb, 'item_id', 12652, 'packs', 2, 'disc', 10, 'price', 50, 'returned', false),
+    jsonb_build_object('item_id', 12652, 'packs', 1, 'price', 50, 'disc', 50, 'returned', true)))) from bl;
+reset role;
+select tst.eq(pg_temp.st(), '9.00 / 2.00 / 154.00 / 179.00 / 8.0000', 'سطر جديد راجع: على الفاتورة وفي اشعاره، من غير رصيد ولا أثر على حساب المورد');
+select tst.eq(ph.law_unit_cost(12652, ph.business_day()), 45.0000, 'وتكلفة الصنف من السطر اللي فضل عنده');
+select tst.eq((select count(*) from ph.sale_line_costs c join ph.sale_lines l on l.id = c.sale_line_id where l.item_id = 12651 and c.law_cost = 8.0000), 1::bigint, 'والبيعة بتكلفة آخر شرا');
+-- «حذف الصنف بعد ان كان مرتجعا»: السطر الراجع اتشال من الشاشة. بيطلع من اشعاره ومن الفاتورة، والرصيد زي ما هو
+set role authenticated;
+select tst.eq((ph.edit_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f65b', 'purchase_id', pid, 'supplier_doc_no', 'T-BACK', 'lines', jsonb_build_array(
+    jsonb_build_object('line_id', la, 'item_id', 12651, 'packs', 4, 'bonus', 1, 'disc', 20, 'price', 20), jsonb_build_object('line_id', lb, 'item_id', 12652, 'packs', 2, 'disc', 10, 'price', 50)),
+    'gone', jsonb_build_array((select max(l.id) from ph.purchase_invoice_lines l where l.invoice_id = pid)))) ->> 'total')::numeric, 154.00, 'الراجع اللي اتشال: الفاتورة من غيره') from bl;
+reset role;
+select tst.eq(pg_temp.st(), '9.00 / 2.00 / 154.00 / 154.00 / 8.0000', 'والرصيد وحساب المورد زي ما هم');
+select tst.eq((select count(*) from ph.purchase_returns r where r.purchase_id = (select pid from bl) and r.status = 'posted'), 0::bigint, 'ومفيش اشعار فاضل');
+select tst.eq((select count(*) from ph.purchase_invoice_lines l where l.invoice_id = (select pid from bl)), 2::bigint, 'والسطر مابقاش على الفاتورة');
+-- السطر الجديد راجع تاني عشان «سداد»
+set role authenticated;
+select pg_temp.ed('22222222-0000-0000-0000-00000000f65c', '{"packs":4}', '{"returned":true}');
+reset role;
+-- «سداد»: الاشعار المقفول مايتشالش منه سطر
+insert into ph.settled_purchases (doc_type, doc_id) select 'purchase_return', max(id) from ph.purchase_returns where purchase_id = (select pid from bl);
+set role authenticated;
+select tst.fails($$select ph.edit_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f65a', 'purchase_id', pid, 'supplier_doc_no', 'T-BACK', 'lines',
+  (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'packs', x -> 'packs', 'bonus', x -> 'bonus', 'disc', x -> 'disc', 'price', x -> 'price', 'returned', false)) from jsonb_array_elements(ph.purchase_edit_load(pid) -> 'lines') x))) from bl$$,
+  'اتقفل في «سداد»', 'الاشعار المقفول زي ما هو');
+reset role;
+select tst.eq((select string_agg(h.check_name, ', ') from ph.health_check() h where not h.ok and not exists (select 1 from hb where hb.check_name = h.check_name)), null::text, 'والفحص الذاتي زي ما كان قبلهم');
+-- «−» وشيله على فاتورة قديمة مايخليهاش «آخر شرا» قدام فاتورة اتسجلت بعدها في نفس اليوم: لا اللي رجع بعد الحفظ، ولا اللي رجع وقت الإدخال
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12653, 'DEMO BACK ORDER', 1, 100, false), (12654, 'DEMO BACK ORDER 2', 1, 100, false);
+set role authenticated;
+create temp table bo on commit drop as select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f65d', 'supplier_id', (select id from ph.suppliers where legacy_id = '9851'),
+  'supplier_doc_no', 'T-ORD1', 'lines', '[{"item_id":12653,"packs":1,"disc":60,"price":100},{"item_id":12654,"packs":1,"disc":60,"price":100,"returned":true}]'::jsonb)) as r;
+select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f65e', 'supplier_id', (select id from ph.suppliers where legacy_id = '9851'),
+  'supplier_doc_no', 'T-ORD2', 'lines', '[{"item_id":12653,"packs":1,"disc":55,"price":100},{"item_id":12654,"packs":1,"disc":55,"price":100}]'::jsonb));
+grant select on bo to authenticated;
+create function pg_temp.eo(p_uuid text, p_a text, p_b text) returns jsonb language sql as $$
+  select ph.edit_purchase(jsonb_build_object('client_uuid', p_uuid, 'purchase_id', (r ->> 'purchase_id')::bigint, 'supplier_doc_no', 'T-ORD1', 'lines',
+    (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'packs', 1, 'disc', 60, 'price', 100, 'returned', case when (x ->> 'item_id')::bigint = 12653 then p_a else p_b end) order by (x ->> 'line_id')::bigint)
+     from jsonb_array_elements(ph.purchase_edit_load((r ->> 'purchase_id')::bigint) -> 'lines') x))) from bo $$;
+reset role;
+select tst.eq(ph.law_unit_cost(12653, ph.business_day()) || ' ' || ph.law_unit_cost(12654, ph.business_day()), '45.0000 45.0000', 'آخر شرا = الفاتورة التانية');
+set role authenticated;
+select pg_temp.eo('22222222-0000-0000-0000-00000000f65f', 'true', 'true');
+reset role;
+select tst.eq(jsonb_array_length(ph.purchase_gone((select (r ->> 'purchase_id')::bigint from bo))), 0, 'اللي رجع باشعار الفاتورة مش «طلع منها خلاص»');
+set role authenticated;
+select pg_temp.eo('22222222-0000-0000-0000-00000000f660', 'false', 'false');
+reset role;
+select tst.eq(ph.law_unit_cost(12653, ph.business_day()) || ' ' || ph.law_unit_cost(12654, ph.business_day()), '45.0000 45.0000', 'وبعد «−» وشيله: لسه الفاتورة التانية');
+select tst.eq((select count(*) from ph.item_cost_points c where c.item_id in (12653, 12654)), 4::bigint, 'والأربع نقط موجودين');
+-- الصيدلي بيدخّل بـ«−»، لكن الاشعار على فاتورة محفوظة (عمله أو شيله) للمالك والمدير
+update ph.staff set role = 'pharmacist', perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select pg_temp.eo('22222222-0000-0000-0000-00000000f661', 'true', 'false')$$, 'للمالك والمدير بس', 'صيدلي بيرجّع سطر على فاتورة محفوظة');
+reset role;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.eo('22222222-0000-0000-0000-00000000f662', 'true', 'false');
+reset role;
+update ph.staff set role = 'pharmacist', perms = '{}'::jsonb where user_id = '00000000-0000-0000-0000-0000000000b1';
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000b1');
+select tst.fails($$select pg_temp.eo('22222222-0000-0000-0000-00000000f663', 'false', 'false')$$, 'للمالك والمدير بس', 'وصيدلي بيشيل اشعار');
+select tst.eq((ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f664', 'supplier_id', (select id from ph.suppliers where legacy_id = '9851'),
+  'supplier_doc_no', 'T-ORD3', 'lines', '[{"item_id":12653,"packs":1,"disc":50,"price":100,"returned":true}]'::jsonb)) ->> 'return_no') is not null, true, 'ووقت الإدخال زي ما هو');
+reset role;
+rollback;
+
+-- 202612251700: «−» على سطر «بالقيمة» (كود 1 «أصناف متنوعة»): بيرجع في اشعار الفاتورة زي أي سطر، من غير حركة مخزون، وقت الإدخال وفي «تعديل»
+begin;
+reset role;
+insert into ph.items (id, name_en, pass_through, track_stock, public_price) values (1, 'MISC ITEMS', true, false, 1) on conflict (id) do update set public_price = 1;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12657, 'DEMO BESIDE MISC', 1, 50, false);
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد بالقيمة تجربة', '9854', 'warehouse');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table mv on commit drop as select (r ->> 'purchase_id')::bigint as pid, r ->> 'return_no' as note, r ->> 'total' as total from (select ph.save_purchase(jsonb_build_object(
+  'client_uuid', '22222222-0000-0000-0000-00000000f691', 'supplier_id', (select id from ph.suppliers where legacy_id = '9854'), 'supplier_doc_no', 'T-MISC',
+  'lines', '[{"item_id":1,"packs":100,"price":1,"returned":true},{"item_id":1,"packs":30,"price":1},{"item_id":12657,"packs":2,"disc":10,"price":50}]'::jsonb)) as r) q;
+grant select on mv to authenticated;
+create function pg_temp.ms() returns text language sql as $$
+  select concat_ws(' / ', (select total from ph.purchase_invoices where id = pid), (select string_agg(concat_ws(':', r.status, r.total), ' ' order by r.id) from ph.purchase_returns r where r.purchase_id = pid),
+    (select sum(g.amount) from ph.party_ledger g join ph.suppliers s on s.id = g.party_id where g.party_type = 'supplier' and s.legacy_id = '9854'),
+    (select string_agg(concat_ws(':', x ->> 'item_id', trim_scale((x ->> 'packs')::numeric), x ->> 'returned', x ->> 'stockless'), ' ' order by (x ->> 'line_id')::bigint) from jsonb_array_elements(ph.purchase_edit_load(pid) -> 'lines') x),
+    (select count(*) from ph.stock_moves m where m.item_id = 1)) from mv $$;
+create function pg_temp.me(p_uuid text, p_back boolean, p_q numeric) returns jsonb language sql as $$
+  select ph.edit_purchase(jsonb_build_object('client_uuid', p_uuid, 'purchase_id', pid, 'supplier_doc_no', 'T-MISC', 'lines',
+    (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'price', x -> 'price', 'disc', x -> 'disc', 'packs', x -> 'packs')
+                      || case when o = 1 then jsonb_build_object('returned', p_back, 'packs', p_q) else '{}' end order by o)
+       from jsonb_array_elements(ph.purchase_edit_load(pid) -> 'lines') with ordinality t(x, o)))) from mv $$;
+create temp table m0 on commit drop as select count(*) as n from ph.stock_moves where item_id = 1;
+select tst.eq((select total || ' ' || (note is not null) from mv), '220.00 true', 'الفاتورة بإجماليها، ومعاها اشعار');
+select tst.eq(pg_temp.ms(), '220.00 / posted:100.00 / 120.00 / 1:100:true:true 1:30:false:true 12657:2:false:false / ' || (select n from m0), 'الراجع سطره هو بس، والمورد نقص 100');
+select pg_temp.me('22222222-0000-0000-0000-00000000f692', false, 120);
+select tst.eq(pg_temp.ms(), '240.00 / deleted:0.00 / 240.00 / 1:120:false:true 1:30:false:true 12657:2:false:false / ' || (select n from m0), '«−» تاني في «تعديل»: رجع شرا وبقى 120');
+select pg_temp.me('22222222-0000-0000-0000-00000000f693', true, 120);
+select tst.eq(pg_temp.ms(), '240.00 / deleted:0.00 posted:120.00 / 120.00 / 1:120:true:true 1:30:false:true 12657:2:false:false / ' || (select n from m0), 'و«−» في «تعديل» على سطر بالقيمة: اشعار بـ120');
+reset role;
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from ph.health_docs() where not ok), null::text, 'والدفتر سليم');
+select tst.eq((select count(*) from ph.sale_lines l where l.batch_id in (select x.batch_id from ph.purchase_invoice_lines x where x.item_id = 1)), 0::bigint, 'وتشغيلة السطر الراجع ماعليهاش بيع');
+rollback;
+
+-- 202612251700: سطر «بالقيمة» راجع ومعاه بيع، وصنف بقى ليه رصيد بعد فاتورته، وشرايط اتقرّبت بعد تغيير الأجزاء، وشريط من غير خصم
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, sell_by_unit, public_price, has_expiry, pass_through, track_stock) values
+  (12671, 'DEMO VALUE SOLD', 1, false, 1, false, true, true), (12672, 'DEMO VALUE LATER', 1, false, 10, false, false, false),
+  (12673, 'DEMO STRIP ROUND', 3, true, 30, false, false, true), (12674, 'DEMO STRIP FULL', 3, true, 30, false, false, true),
+  (12675, 'DEMO STRIP UP', 3, true, 30, false, false, true), (12676, 'DEMO WEIGHED', 1, true, 1000, false, false, true);
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد بواقي تجربة', '9855', 'warehouse');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table vx on commit drop as select k, (ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f72' || k, 'supplier_id', (select id from ph.suppliers where legacy_id = '9855'),
+  'supplier_doc_no', 'T-VX' || k, 'lines', ls::jsonb)) ->> 'purchase_id')::bigint as pid from (values
+  (1, '[{"item_id":12671,"packs":100,"price":1},{"item_id":12671,"packs":40,"price":1,"returned":true}]'),
+  (2, '[{"item_id":12672,"packs":4,"price":10},{"item_id":12674,"packs":1,"price":30}]'),
+  (3, '[{"item_id":12673,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12673,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12673,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12674,"packs":1,"price":30,"disc":10}]'),
+  (4, '[{"item_id":12674,"packs":0,"units":1,"price":30},{"item_id":12674,"packs":2,"price":30,"disc":10}]'),
+  (5, '[{"item_id":12675,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12675,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12675,"packs":0,"units":1,"price":30,"disc":10},{"item_id":12674,"packs":1,"price":30,"disc":10}]'),
+  (6, '[{"item_id":12676,"packs":3,"price":1000,"disc":10},{"item_id":12674,"packs":1,"price":30,"disc":10}]')) q(k, ls);
+grant select on vx to authenticated;
+-- سطور الفاتورة زي ما الشاشة بتبعتها، والسطور اللي رقمها في p_back راجعة
+create function pg_temp.vl(p_k int, p_back int[]) returns jsonb language sql as $$
+  select jsonb_build_object('client_uuid', gen_random_uuid(), 'purchase_id', pid, 'supplier_doc_no', 'T-VX' || p_k, 'lines',
+    (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'price', x -> 'price', 'disc', x -> 'disc', 'packs', x -> 'packs')
+                      || case when (x ->> 'units')::numeric > 0 then jsonb_build_object('units', x -> 'units') else '{}' end
+                      || case when o = any (p_back) then '{"returned":true}'::jsonb else '{}' end order by o)
+       from jsonb_array_elements(ph.purchase_edit_load(pid) -> 'lines') with ordinality t(x, o))) from vx where k = p_k $$;
+-- 1) بيع الصنف بالكود بعد السطر الراجع: على التشغيلة العامة
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f711","lines":[{"item_id":12671,"packs":7}],"payments":[{"method":"cash","amount":7}]}');
+reset role;
+select tst.eq((select string_agg(concat_ws(':', m.qty_units, m.batch_id = ph.no_stock_batch(12671)), ' ') from ph.stock_moves m where m.item_id = 12671), '-7.00:t', 'البيع على التشغيلة العامة مش تشغيلة السطر الراجع');
+-- 2) الصنف بقى ليه رصيد بعد فاتورته
+update ph.items set track_stock = true where id = 12672;
+set role authenticated;
+select tst.fails($$select ph.edit_purchase(pg_temp.vl(2, '{1}'))$$, 'كان «بالقيمة»', '«−» على سطر اتسجل بالقيمة والصنف بقى ليه رصيد: رسالته');
+-- 3) 3 شرايط من علبة بقت جزئين: كلهم بيرجعوا، والرصيد صفر، والشيل بيرجّعهم
+reset role;
+update ph.items set pack_parts = 2 where id = 12673;
+create temp table v3 on commit drop as select sum(qty_units) as q from ph.stock_balances where item_id = 12673;
+set role authenticated;
+select ph.edit_purchase(pg_temp.vl(3, '{1,2,3}'));
+reset role;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12673), 0.00, 'التلات شرايط رجعوا كلهم من غير باقي');
+select tst.eq((select r.total from ph.purchase_returns r join vx on vx.pid = r.purchase_id and k = 3), 27.00, 'والاشعار بقيمتهم');
+set role authenticated;
+select ph.edit_purchase((select jsonb_set(j, '{lines}', (select jsonb_agg(x || '{"returned":false}'::jsonb) from jsonb_array_elements(j -> 'lines') x)) from (select pg_temp.vl(3, '{}') as j) q));
+reset role;
+select tst.eq((select sum(qty_units) from ph.stock_balances where item_id = 12673), (select q from v3), 'و«−» تاني: الرصيد زي الأول');
+-- والعلبة من 3 لـ4: شريط منهم رصيده بقى أكتر 0.01، ومايفضلش منه حاجة
+update ph.items set pack_parts = 4 where id = 12675;
+set role authenticated;
+select ph.edit_purchase(pg_temp.vl(5, '{1,2,3}'));
+reset role;
+select tst.eq((select string_agg(qty_units::text, ' ') from ph.stock_balances where item_id = 12675 and qty_units <> 0), null::text, 'من 3 لـ4: التلات شرايط رجعوا ومافضلش 0.01');
+-- صنف بالوزن اتباع منه 0.02 بجد (أجزاؤه ماتغيّرتش): بيع مش تقريب
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f712","lines":[{"item_id":12676,"packs":0.02}],"payments":[{"method":"cash","amount":20}]}');
+select tst.fails($$select ph.edit_purchase(pg_temp.vl(6, '{1}'))$$, 'اتباع أو اتنقل جزء', 'بيع 0.02 من صنف بالوزن مابيتحسبش تقريب');
+reset role;
+-- 4) شريط من غير خصم: الخصم اللي راجع للشاشة −0.0001، والتعديل بيعدّي والإجمالي زي ما هو
+set role authenticated;
+select tst.eq((select (ph.purchase_edit_load(pid) -> 'lines' -> 0 ->> 'disc')::numeric < 0 from vx where k = 4), true, 'الخصم راجع بالسالب تقريب');
+create temp table v4 on commit drop as select ph.edit_purchase(pg_temp.vl(4, '{2}')) as r;
+select tst.eq((select r ->> 'total' from v4), '64.00', 'التعديل اتحفظ، والسطر التاني رجع');
+reset role;
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from ph.health_docs() where not ok), null::text, 'والدفتر سليم');
+rollback;
+
+-- 202612251700: فاتورة فيها أجزاء علبة، وأجزاء العلبة اتغيّرت بعدها (2 وتلت بقت بـ2 جزء): بتتعدّل عادي، والسطر اللي مااتلمسش كميته زي ما هي
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, sell_by_unit, public_price, has_expiry) values (12655, 'DEMO THIRDS', 3, true, 90, false), (12656, 'DEMO BESIDE', 1, false, 50, false);
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد أجزاء تجربة', '9853', 'warehouse');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table pt on commit drop as select (ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f681', 'supplier_id', (select id from ph.suppliers where legacy_id = '9853'),
+  'supplier_doc_no', 'T-PART', 'lines', '[{"item_id":12655,"packs":2,"units":1,"disc":10,"price":90},{"item_id":12656,"packs":2,"disc":10,"price":50}]'::jsonb)) ->> 'purchase_id')::bigint as pid;
+grant select on pt to authenticated;
+-- الشريط الزيادة اتباع: العدد مابيتغيّرش وفيه أجزاء في الرصيد
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f684","lines":[{"item_id":12655,"units":1}],"payments":[{"method":"cash","amount":30}]}');
+reset role;
+update ph.items set pack_parts = 2 where id = 12655;
+set role authenticated;
+create function pg_temp.pe(p_uuid text, p_q numeric, p_x jsonb default '{}') returns jsonb language sql as $$
+  select ph.edit_purchase(jsonb_build_object('client_uuid', p_uuid, 'purchase_id', pid, 'supplier_doc_no', 'T-PART', 'lines',
+    (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'price', x -> 'price', 'disc', x -> 'disc', 'units', x -> 'units',
+                                         'packs', case when (x ->> 'item_id')::bigint = 12656 then to_jsonb(p_q) else x -> 'packs' end)
+                      || case when (x ->> 'item_id')::bigint = 12655 then p_x else '{}' end)
+       from jsonb_array_elements(ph.purchase_edit_load(pid) -> 'lines') x))) from pt $$;
+select tst.eq((pg_temp.pe('22222222-0000-0000-0000-00000000f682', 3) ->> 'total')::numeric, 324.00, 'سطر تاني اتعدّل من 2 لـ 3: الفاتورة 189 + 135');
+select tst.fails($$select pg_temp.pe('22222222-0000-0000-0000-00000000f683', 3, '{"packs":2.123456}')$$, 'كمية غلط', 'وكسر جديد في الكمية لأ');
+reset role;
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from ph.health_docs() where not ok), null::text, 'والدفتر سليم');
+rollback;
+
+-- 202612251800: الفحص الذاتي اليومي: بيمسك الغلط لو حصل، ومرة في اليوم، والنتيجة للمالك والمدير
+begin;
+reset role;
+create temp table h0 on commit drop as select * from ph.health_docs();
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from h0 where not ok), null::text, 'كل المستندات اللي اتعملت في الاختبارات دي فلوسها وحساباتها ومخزنها مظبوطين');
+delete from ph.health_runs;
+select tst.eq(ph.health_state(), null::jsonb, 'مفيش فحص لسه');
+select tst.eq(ph.health_daily() is not null, true, 'أول مرة: فحص');
+select tst.eq(ph.health_daily(), null::text, 'ونفس اليوم: لأ');
+-- من 31 ساعة وفيه بيع دلوقتي: بالنهار بيستنى وقت هادي، وبعد 48 ساعة مابيستناش
+update ph.health_runs set at = now() - interval '31 hours';
+select tst.eq(ph.health_daily() is null, not (extract(hour from now() at time zone coalesce((select time_zone from ph.settings where id = 1), 'Africa/Cairo')) between 3 and 8), 'وقت البيع بيستنى')
+where exists (select 1 from ph.sales s where s.at > now() - interval '10 minutes');
+delete from ph.health_runs where at > now() - interval '1 hour';
+update ph.health_runs set at = now() - interval '49 hours';
+-- غلط مزروع: حركة خزنة على بيعة، وحساب مورد على فاتورة، وحركة مخزن على فاتورة
+insert into ph.money_moves (account_id, amount, doc_type, doc_id) select (select id from ph.cash_accounts where kind = 'drawer' limit 1), 1, 'sale', (select max(id) from ph.sales where source = 'ph' and status = 'posted' and open_kind is null);
+insert into ph.party_ledger (party_type, party_id, amount, doc_type, doc_id) select 'supplier', i.supplier_id, 1, 'purchase', i.id from ph.purchase_invoices i where i.source = 'ph' and i.status = 'posted' order by i.id desc limit 1;
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select l.item_id, l.batch_id, i.location_id, 1, 1, 'purchase', i.id from ph.purchase_invoices i join ph.purchase_invoice_lines l on l.invoice_id = i.id where i.source = 'ph' and i.status = 'posted' and l.batch_id is not null order by i.id desc limit 1;
+select tst.eq((select string_agg(check_name, ' | ') from ph.health_docs() where not ok), 'فلوس الخزن = المستندات | حساب العملاء والموردين = المستندات | حركة المخزن = المستندات', 'التلاتة اتمسكوا');
+select tst.eq(ph.health_daily() ~ 'فلوس الخزن = المستندات \(1 مستند: بيع ', true, 'والفحص اليومي بيقول أنهي مستند');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select count(*) from jsonb_array_elements(ph.health_state() -> 'bad') x where x ->> 'name' ~ 'المستندات'), 3::bigint, 'المالك شايفهم على الشاشة الرئيسية');
+select tst.as_user('00000000-0000-0000-0000-0000000000c1');
+select tst.eq(ph.health_state(), null::jsonb, 'والكاشير لأ');
+reset role;
+select tst.eq((select concat_ws(' ', has_function_privilege('authenticated', 'ph.health_daily()', 'execute'), has_function_privilege('authenticated', 'ph.health_docs()', 'execute'), has_function_privilege('anon', 'ph.health_state()', 'execute'))), 'f f f', 'والتشغيل من اللاب بس');
+rollback;
+
+-- 202612251800: حاجات سليمة مش غلط: عدد الأجزاء اتغيّر بعد بيع شرايط، وشيك قيمته اتعدلت قبل الصرف، وصنف اتغيّر «ليه رصيد» بعد مستنداته. والفحص اللي يقف بيتكتب
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, sell_by_unit, public_price, has_expiry) values (12661, 'DEMO RESPLIT', 3, true, 30, false), (12662, 'DEMO UNTRACK', 1, false, 20, false), (12663, 'DEMO TRACK LATER', 1, false, 20, false);
+update ph.items set track_stock = false where id = 12663;
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد فحص تجربة', '9861', 'warehouse');
+insert into ph.cash_accounts (id, name, kind, tab, branch_id) overriding system value select 9861, 'بنك فحص تجربة', kind, 'bank', branch_id from ph.cash_accounts where tab = 'bank' and active order by id limit 1;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table hp on commit drop as select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f671', 'supplier_id', (select id from ph.suppliers where legacy_id = '9861'),
+  'supplier_doc_no', 'T-HLT', 'lines', '[{"item_id":12661,"packs":7,"disc":20,"price":30},{"item_id":12662,"packs":5,"disc":20,"price":20}]'::jsonb)) as r;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f672","lines":[{"item_id":12661,"units":1},{"item_id":12662,"packs":1},{"item_id":12663,"packs":1}],"payments":[{"method":"cash","amount":50}]}');
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f673","lines":[{"item_id":12661,"units":1}],"payments":[{"method":"cash","amount":10}]}');
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f674","lines":[{"item_id":12661,"units":1}],"payments":[{"method":"cash","amount":10}]}');
+select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f675","refund":"cash","lines":[{"item_id":12663,"packs":1},{"item_id":12662,"packs":1}]}');
+select ph.pay_supplier(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f676', 'supplier_id', (select id from ph.suppliers where legacy_id = '9861'),
+  'amount', 1000, 'account_id', 9861, 'cheque', jsonb_build_object('no', 'T-9861', 'due', ph.business_day())));
+reset role;
+create temp table hq on commit drop as select id from ph.cheques where cheque_no = 'T-9861';
+grant select on hq to authenticated;
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from ph.health_docs() where not ok), null::text, 'قبل أي تغيير، وشيك لسه مااتصرفش');
+set role authenticated;
+select ph.cheque_update(jsonb_build_object('id', id, 'amount', 900, 'cheque_no', 'T-9861', 'due', ph.business_day())) from hq;
+select ph.cheque_collect(id) from hq;
+reset role;
+update ph.items set pack_parts = 2 where id = 12661;
+update ph.items set pack_parts = 7 where id = 12661;
+update ph.items set track_stock = false where id = 12662;
+update ph.items set track_stock = true where id = 12663;
+select tst.eq((select string_agg(check_name || ': ' || detail, ' | ') from ph.health_docs() where not ok), null::text, 'بعد التغييرات: مفيش إنذار كاذب');
+select tst.eq((select ok from ph.health_check() where check_name = 'البيع طلّع من المخزون نفس الكمية'), true, 'وفحص البيع كمان');
+-- وبيع حركته ضاعت لسه بيتمسك بعد التغيير
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select m.item_id, m.batch_id, m.location_id, -m.qty_units, m.unit_cost, m.doc_type, m.doc_id from ph.stock_moves m
+where m.doc_type = 'sale' and m.item_id = 12661 and m.doc_id = (select id from ph.sales where client_uuid = '22222222-0000-0000-0000-00000000f673');
+select tst.eq((select count(*) from ph.health_moves('sale')), 1::bigint, 'حركة بيع ناقصة بتتمسك');
+create or replace function ph.health_docs() returns table (check_name text, ok boolean, detail text) language plpgsql stable security definer set search_path = '' as $$ begin raise exception 'عطل تجربة'; end $$;
+select tst.eq((select detail from ph.health_run() where check_name = 'فحص المستندات ماكمّلش' and not ok), 'عطل تجربة', 'الفحص اللي وقف نتيجته مش «سليم»');
+rollback;
+
+-- 202612251900: كارت المجموعة تكلفته مكوناته مرة واحدة: بيع ومرتجع وتعديل ومسح فاتورة شرا وتغيير المكونات والمنقول، واللي اتباع قبلها على تكلفة شراه
+begin;
+reset role;
+insert into ph.vat_types (id, name, pct, active, on_sales, on_purchases) overriding system value values (9871, 'ضريبة مشتريات تجربة', 14, true, false, true);
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, vat_id) values (12671, 'DEMO OFFER', 1, 30, false, null), (12672, 'DEMO OFFER PART', 1, 10, false, 9871), (12673, 'DEMO OFFER OTHER', 1, 10, false, null);
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد كارت تجربة', '9871', 'warehouse');
+create temp table g0 on commit drop as select coalesce(sum(net_cost), 0) as c, coalesce(sum(net_cost_batch), 0) as cb from ph.v_sales_daily where business_day = ph.business_day();
+create function pg_temp.gp(p_basis text default 'law') returns text language sql as $$   -- تكلفة وربح الصنفين في «ارباح المبيعات» النهارده
+  select string_agg((x ->> 'code') || ':' || (x ->> 'cost') || '/' || (x ->> 'profit'), ' ' order by x ->> 'code')
+  from jsonb_array_elements(ph.report_profit(jsonb_build_object('by', 'item_sum', 'basis', p_basis, 'from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' in ('12671', '12672') $$;
+create function pg_temp.gl() returns text language sql as $$   -- تكلفة كل سطر بيع للصنفين
+  select string_agg(l.item_id || ':' || coalesce(c.law_cost::numeric(9,2)::text, '-'), ' ' order by l.id) from ph.sale_lines l left join ph.sale_line_costs c on c.sale_line_id = l.id where l.item_id in (12671, 12672) $$;
+create function pg_temp.gd() returns numeric language sql as $$ select (select sum(net_cost) from ph.v_sales_daily where business_day = ph.business_day()) - (select c from g0) $$;
+grant select on g0 to authenticated;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table g1 on commit drop as select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f680', 'supplier_id', (select id from ph.suppliers where legacy_id = '9871'),
+  'supplier_doc_no', 'T-GRP1', 'lines', '[{"item_id":12671,"packs":1,"disc":40,"price":30},{"item_id":12672,"packs":50,"disc":20,"price":10},{"item_id":12673,"packs":5,"disc":20,"price":10}]'::jsonb)) as r;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f681","lines":[{"item_id":12671,"packs":1}],"payments":[{"method":"cash","amount":30}]}');
+select tst.eq(pg_temp.gp(), '12671:18.00/12.00', 'قبل ما يبقى له مكونات: على تكلفة شراه');
+select ph.item_contents_set('{"item_id": 12671, "lines": [{"item_id": 12672, "qty_units": 2}]}');
+select tst.eq((select (x ->> 'law')::numeric || ' ' || (x ->> 'avg')::numeric from jsonb_array_elements(ph.bill_costs('{"items": [12671]}')) x), '16.0000 16.0000', '«ارباح الفاتورة»: تكلفة الكارت = مكوناته (2 × 8)، مش آخر شرا بتاعه (18)');
+create temp table g2 on commit drop as select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f682","lines":[{"item_id":12671,"packs":3}],"payments":[{"method":"cash","amount":90}]}') as r;
+select tst.eq(pg_temp.gl(), '12671:18.00 12671:0.00 12672:8.00', 'بيع 3: التكلفة على سطر المكوّن بس');
+select tst.eq(pg_temp.gp(), '12671:18.00/102.00 12672:48.00/-48.00', 'والربح: 18 + 48');
+select tst.eq(pg_temp.gd(), 66.00, 'والبيع اليومي');
+select tst.eq((select sum(cost) from ph.rep_item_profit(ph.business_day(), ph.business_day()) where item_id in (12671, 12672)), 66.00, 'وربح الأصناف');
+select tst.eq((select string_agg((x ->> 'code') || ':' || (x ->> 'purchase_vat'), ' ') from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' in ('12671', '12672')),
+  '12671:6.72', 'تقرير الضريبة: ضريبة مشتريات الكارت = 14% من تكلفة مكوناته');
+-- تعديل فاتورة الشرا (سطر صنف تاني)، ومسح فاتورة بعدها: كل واحد بيعيد حساب التكلفة، والكارت مايرجعش يتحسب مرتين
+create temp table g3 on commit drop as select l.invoice_id as pid, max(l.id) filter (where l.item_id = 12671) as a, max(l.id) filter (where l.item_id = 12672) as b, max(l.id) filter (where l.item_id = 12673) as c
+from ph.purchase_invoice_lines l where l.invoice_id = (select (r ->> 'purchase_id')::bigint from g1) group by 1;
+select ph.edit_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f683', 'purchase_id', pid, 'supplier_doc_no', 'T-GRP1', 'lines', jsonb_build_array(
+  jsonb_build_object('line_id', a, 'item_id', 12671, 'packs', 1, 'disc', 40, 'price', 30), jsonb_build_object('line_id', b, 'item_id', 12672, 'packs', 50, 'disc', 20, 'price', 10),
+  jsonb_build_object('line_id', c, 'item_id', 12673, 'packs', 6, 'disc', 20, 'price', 10)))) from g3;
+select tst.eq(pg_temp.gl(), '12671:18.00 12671:0.00 12672:8.00', 'بعد تعديل الفاتورة');
+create temp table g4 on commit drop as select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f684', 'supplier_id', (select id from ph.suppliers where legacy_id = '9871'),
+  'supplier_doc_no', 'T-GRP2', 'lines', '[{"item_id":12672,"packs":1,"disc":10,"price":10},{"item_id":12673,"packs":1,"disc":20,"price":10}]'::jsonb)) as r;
+select ph.delete_purchase(jsonb_build_object('purchase_id', (select (r ->> 'purchase_id')::bigint from g4), 'client_uuid', '22222222-0000-0000-0000-00000000f685'));
+select tst.eq(pg_temp.gl(), '12671:18.00 12671:0.00 12672:8.00', 'وبعد مسح فاتورة');
+-- مرتجع من الفاتورة، ومرتجع من غير فاتورة: كل واحد بيرجّع 16 (وضريبتها 2.24)
+select ph.post_sale_return(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f686', 'sale_id', (select (r ->> 'sale_id')::bigint from g2), 'refund', 'cash', 'lines',
+  jsonb_build_array(jsonb_build_object('sale_line_id', (select l.id from ph.sale_lines l where l.sale_id = (select (r ->> 'sale_id')::bigint from g2) and l.item_id = 12671), 'qty_units', 1))));
+select tst.eq(pg_temp.gp(), '12671:18.00/72.00 12672:32.00/-32.00', 'مرتجع من الفاتورة');
+select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f687","refund":"cash","lines":[{"item_id":12671,"packs":1},{"item_id":12672,"packs":1}]}');
+select tst.eq(pg_temp.gp(), '12671:18.00/42.00 12672:8.00/-18.00', 'ومرتجع من غير فاتورة، ومعاه المكوّن لوحده');
+select tst.eq(pg_temp.gd(), 26.00, 'والبيع اليومي بعد المرتجعين: 66 − 16 − 16 − 8');
+select tst.eq((select sum(net_cost_batch) from ph.v_sales_daily where business_day = ph.business_day()) - (select cb from g0), 26.00, 'وعلى تكلفة التشغيلة الكارت بيرجع بصفر زي ما اتباع');
+select tst.eq((select sum((x ->> 'purchase_vat')::numeric) from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' = '12671'), 2.24, 'وضريبة مشتريات الكارت: 6.72 − 2.24 − 2.24');
+-- المكونات اتشالت والصنف اتشرى تاني: اللي اتباع مايتغيّرش
+select ph.item_contents_set('{"item_id": 12671, "lines": []}');
+reset role;
+insert into ph.item_cost_points (item_id, day, unit_cost) values (12671, ph.business_day(), 21);
+select ph.recost_sales(array[12671, 12672]::bigint[], ph.business_day() - 5);
+select tst.eq(pg_temp.gl(), '12671:21.00 12671:0.00 12672:8.00', 'المكونات اتشالت بعدين: البيع القديم زي ما هو');
+delete from ph.item_cost_points where item_id = 12671 and unit_cost = 21;
+-- «حساب الارباح في كارت الصنف»: طريقة الكارت بتحسب الكارت كله ومكوناته بصفر؛ وكارت مالوش طريقة على تكلفة مكوناته حتى لو المكوّن له طريقة
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12671, "lines": [{"item_id": 12672, "qty_units": 2}]}');
+reset role;
+create function pg_temp.gi(p_uuid text) returns text language sql as $$
+  select string_agg(l.item_id || ':' || round(l.qty_units * coalesce(ic.item_cost, c.law_cost, l.unit_cost, 0), 2), ' ' order by l.id) from ph.sales s join ph.sale_lines l on l.sale_id = s.id
+  left join ph.sale_line_item_costs ic on ic.sale_line_id = l.id left join ph.sale_line_costs c on c.sale_line_id = l.id where s.client_uuid = p_uuid::uuid $$;
+update ph.items set profit_method = 'pct', profit_value = 20 where id = 12672;
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f688","lines":[{"item_id":12671,"packs":3}],"payments":[{"method":"cash","amount":90}]}');
+reset role;
+select tst.eq(pg_temp.gi('22222222-0000-0000-0000-00000000f688'), '12671:0.00 12672:48.00', 'الطريقة على المكوّن بس: التكلفة آخر شرا للمكونات');
+update ph.items set profit_method = 'pct', profit_value = 20 where id = 12671;
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f689","lines":[{"item_id":12671,"packs":3}],"payments":[{"method":"cash","amount":90}]}');
+reset role;
+select tst.eq(pg_temp.gi('22222222-0000-0000-0000-00000000f689'), '12671:72.00 12672:0.00', 'والطريقة على الكارت: 80% من 90 مرة واحدة');
+-- المنقول من فارما فلاي (سطور المكونات مالهاش ربط، وآخر سطر بياخد كسور التذكرة): تذكرة بمكونات، وتذكرة اتباع فيها الكارت لوحده
+insert into ph.sales (no, branch_id, location_id, at, business_day, status, subtotal, total, paid, client_uuid, source, posted_at)
+select 'T-GRP' || n, 1, 1, now() - interval '9 days', ph.business_day() - 9, 'draft', 30, 30, 30, ('22222222-0000-0000-0000-00000000f69' || n)::uuid, 'pharmafly', now() from generate_series(1, 2) n;
+insert into ph.sale_lines (sale_id, item_id, batch_id, qty_units, unit_price, line_total, unit_cost)
+select s.id, 12671, (select min(id) from ph.batches where item_id = 12671), 1, 30, 29.95, 18 from ph.sales s where s.no in ('T-GRP1', 'T-GRP2');
+insert into ph.sale_lines (sale_id, item_id, batch_id, qty_units, unit_price, line_total, unit_cost)
+select s.id, 12672, (select min(id) from ph.batches where item_id = 12672), 2, 0, 0.05, 8 from ph.sales s where s.no = 'T-GRP1';
+update ph.sales set status = 'posted' where no in ('T-GRP1', 'T-GRP2');
+insert into ph.sales_day_cost (business_day, invoices, total, cost) values (ph.business_day() - 9, 2, 60, 52) on conflict (business_day) do update set cost = 52;
+select tst.eq(ph.group_lines_import(), 1::bigint, 'المنقول: سطر الكارت اللي معاه مكوناته بس');
+select tst.eq((select string_agg(s.no || ':' || l.item_id || ':' || coalesce(c.law_cost, l.unit_cost)::numeric(9,2), ' ' order by l.id) from ph.sale_lines l join ph.sales s on s.id = l.sale_id left join ph.sale_line_costs c on c.sale_line_id = l.id where s.no like 'T-GRP%' and s.source = 'pharmafly'),
+  'T-GRP1:12671:0.00 T-GRP2:12671:18.00 T-GRP1:12672:8.00', 'والتذكرة اللي من غير مكونات فضلت على تكلفة شراه');
+select tst.eq((select count(*) from ph.sales_day_cost where business_day = ph.business_day() - 9), 0::bigint, 'واليوم المحفوظ بيتحسب تاني');
+select tst.eq(ph.group_lines_import(), 0::bigint, 'ومرة تانية: مفيش حاجة');
+-- «أقل نسبة ربح» على الخصم: على تكلفة المكونات (16)
+update ph.settings set min_profit_percent = 10 where id = 1;
+set role authenticated;
+select tst.eq((select ph.discount_ok(12671, 41, 30)::text || ' ' || ph.discount_ok(12671, 42, 30)::text), 'true false', 'خصم الكارت بيتقاس على مكوناته');
+reset role;
+-- مرتجع منقول: كارتين بنفس المكوّن ومعاهم نفس الكارت على سطرين (كل كارت بسطر مكوّنه)، وآخر سطر مكوّن واخد كسور التقريب
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12674, 'DEMO OFFER BIG', 1, 50, false, false);
+insert into ph.batches (item_id, unit_cost, source) values (12674, 40, 'purchase');
+insert into ph.item_cost_points (item_id, day, unit_cost) values (12674, ph.business_day() - 20, 40), (12671, ph.business_day() - 20, 18), (12672, ph.business_day() - 20, 8);
+insert into ph.sale_returns (no, location_id, refund, total, at, business_day, client_uuid, source)
+select 'T-GRPR' || n, 1, 'cash', 0, now() - make_interval(days => 9 + n), ph.business_day() - 9 - n, ('22222222-0000-0000-0000-00000000f6a' || n)::uuid, 'pharmafly' from generate_series(1, 2) n;
+insert into ph.sale_return_lines (return_id, item_id, batch_id, qty_units, value)
+select r.id, x.item, (select min(b.id) from ph.batches b where b.item_id = x.item), x.q, x.v
+from ph.sale_returns r join (values ('T-GRPR1', 1, 12671, 1, 30), ('T-GRPR1', 2, 12674, 1, 50), ('T-GRPR1', 3, 12672, 2, 0), ('T-GRPR1', 4, 12672, 4, 0),
+  ('T-GRPR2', 1, 12671, 1, 30), ('T-GRPR2', 2, 12671, 1, 29.98), ('T-GRPR2', 3, 12672, 2, 0), ('T-GRPR2', 4, 12672, 2, 0.02)) x(no, ord, item, q, v) on x.no = r.no order by r.id, x.ord;
+delete from ph.group_return_lines g using ph.sale_return_lines l join ph.sale_returns r on r.id = l.return_id where l.id = g.line_id and r.no like 'T-GRPR%';
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12674, 12672, 4);
+select ph.group_lines_import();
+select tst.eq((select string_agg(net_cost::text, ' ' order by business_day desc) from ph.v_sales_daily where business_day in (ph.business_day() - 10, ph.business_day() - 11)), '-48.00 -32.00', 'مرتجع منقول بكارتين ليهم نفس المكوّن (16 + 32)، وبنفس الكارت على سطرين (16 + 16)');
+select tst.eq((select string_agg((x ->> 'code') || ':' || (x ->> 'purchase_vat'), ' ' order by x ->> 'code', x ->> 'purchase_vat')
+  from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day() - 11, 'to', ph.business_day() - 10)) -> 'rows') x where (x ->> 'total')::numeric < 0),
+  '12671:-2.24 12671:-2.24 12672:-2.24 12674:-4.48', 'وضريبة مشتريات المكونات مرة واحدة: على الكارت، أو على سطر المكوّن اللي خد كسور التقريب');
+-- إعادة حساب لكارت شراه اتشال: السطر المعلّم مايرجعش لتكلفة تشغيلته
+delete from ph.item_cost_points where item_id = 12671;
+select ph.recost_sales(array[12671]::bigint[], ph.business_day() - 30);
+select tst.eq((select string_agg(coalesce(c.law_cost, l.unit_cost)::numeric(9,2)::text, ' ' order by l.id) from ph.sale_lines l join ph.sales s on s.id = l.sale_id left join ph.sale_line_costs c on c.sale_line_id = l.id
+  where s.no = 'T-GRP1' and s.source = 'pharmafly' and l.item_id = 12671), '0.00', 'إعادة الحساب بعد ما شرا الكارت اتشال');
+-- الكارت اتقسم 10 وحدات: العلبة لسه بنفس المكونات
+update ph.items set pack_parts = 10 where id = 12674;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12674), 0.4000, 'تغيير وحدات الكارت: كمية المكوّن للوحدة بتتقسم');
+update ph.items set pack_parts = 1 where id = 12674;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12674), 4.0000, 'وبترجع زي ما كانت');
+-- الكارت 3 وحدات وبعده المكوّن 10 وحدات (والعكس): علبة الكارت فيها نفس علب المكوّن بالظبط
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12675, 'DEMO SPLIT PART', 1, 10, false), (12676, 'DEMO SPLIT CARD', 1, 60, false);
+set role authenticated;
+select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f6c0', 'supplier_id', (select id from ph.suppliers where legacy_id = '9871'), 'supplier_doc_no', 'T-GRP3', 'lines', '[{"item_id":12675,"packs":20,"disc":20,"price":10}]'::jsonb));
+reset role;
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12676, 12675, 2);
+update ph.items set track_stock = false where id = 12676;
+update ph.items set pack_parts = 3 where id = 12676;
+update ph.items set pack_parts = 10 where id = 12675;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12676), 6.66666667, 'الكارت 3 وحدات والمكوّن 10: 2 علبة = 20 وحدة على 3');
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12676, "lines": [{"item_id": 12675, "qty_units": 6.6667}]}');
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12676), 6.66666667, 'حفظ من الشاشة (4 كسور) مابيقرّبش اللي ماتغيّرش');
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f6c1","lines":[{"item_id":12676,"packs":7}],"payments":[{"method":"cash","amount":420}]}');
+select tst.eq((select sum(l.qty_units) from ph.sale_lines l join ph.sales s on s.id = l.sale_id where s.client_uuid = '22222222-0000-0000-0000-00000000f6c1' and l.item_id = 12675), 140.00, 'بيع 7 علب كارت بيخصم 14 علبة من المكوّن بالظبط');
+reset role;
+update ph.items set pack_parts = 1 where id = 12676;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12676), 20.00000000, 'والرجوع لوحدة واحدة');
+delete from ph.item_parts_exact where col = 'item_contents.qty_units' and k = '12676:12675';
+update ph.items set pack_parts = 30 where id = 12676;
+update ph.item_contents set qty_units = 0.03333333 where master_item_id = 12676;
+delete from ph.item_parts_exact where col = 'item_contents.qty_units' and k = '12676:12675';
+update ph.items set pack_parts = 1 where id = 12676;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12676), 1.00000000, 'وحدة لكل علبة كارت 30 وحدة: بترجع 1 بالظبط');
+-- كارت «بالقرص»: عدد أجزاء علبة المكوّن اتغيّر، والكارت يفضل ياخد قرص واحد زي فارما فلاي (كان بياخد 10 من علبة بقت 20 بدل 2)
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12677, 'DEMO LOOSE BOX', 2, 40, false, true), (12678, 'DEMO LOOSE CARD', 1, 2, false, false), (12679, 'DEMO BOX CARD', 1, 60, false, false);
+set role authenticated;
+select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f6d0', 'supplier_id', (select id from ph.suppliers where legacy_id = '9871'), 'supplier_doc_no', 'T-GRP4', 'lines', '[{"item_id":12677,"packs":10,"disc":20,"price":40}]'::jsonb));
+select ph.item_contents_set('{"item_id": 12678, "lines": [{"item_id": 12677, "qty_units": 1}]}');
+select ph.item_contents_set('{"item_id": 12679, "lines": [{"item_id": 12677, "qty_units": 3}]}');
+reset role;
+insert into ph.item_recipes (master_item_id, item_id, qty_units) values (12676, 12677, 3);
+create function tst.loose() returns text language sql as $$
+  select string_agg(x.q, ' ' order by x.o) from (
+    select master_item_id as o, trim_scale(qty_units)::text as q from ph.item_contents where item_id = 12677
+    union all select 99999, trim_scale(qty_units)::text from ph.item_recipes where item_id = 12677) x
+$$;
+update ph.items set pack_parts = 20 where id = 12677;
+select tst.eq(tst.loose(), '1 21 21', 'العلبة 2 بقت 20: قرص يفضل قرص، وعلبة وجزء = 21 (والوصفة زيهم)');
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f6d1","lines":[{"item_id":12678,"packs":3}],"payments":[{"method":"cash","amount":6}]}');
+select tst.eq((select concat(sum(l.qty_units), ' / ', sum(l.qty_units * c.law_cost)::numeric(9,2)) from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id
+  where s.client_uuid = '22222222-0000-0000-0000-00000000f6d1' and l.item_id = 12677), '3.00 / 4.80', '3 كروت = 3 أقراص من علبة 20 (تكلفتها 32)');
+select tst.eq((select sum(b.qty_units) from ph.stock_balances b where b.item_id = 12677), 197.00, 'والرصيد نقص 3 أقراص');
+-- نكمّل العلبة المفتوحة عشان التقسيم يتغيّر
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f6d2","lines":[{"item_id":12678,"packs":17}],"payments":[{"method":"cash","amount":34}]}');
+reset role;
+update ph.items set pack_parts = 24 where id = 12677;
+update ph.items set pack_parts = 16 where id = 12677;
+select tst.eq(tst.loose(), '1 17 17', '24 وبعدها 16: لسه قرص، وعلبة وجزء = 17');
+update ph.items set pack_parts = 3 where id = 12677;
+update ph.items set pack_parts = 7 where id = 12677;
+select tst.eq(tst.loose(), '1 8 8', 'والعدد الفردي من غير كسور');
+update ph.items set pack_parts = 1 where id = 12677;
+update ph.items set pack_parts = 7 where id = 12677;
+select tst.eq(tst.loose(), '1 8 8', 'علبة من غير أجزاء وبعدها رجعت 7: زي ما كانت');
+select tst.eq((select count(*) from ph.item_parts_exact e where e.col in ('item_contents.qty_units', 'item_recipes.qty_units') and e.k like '%:12677'), 0::bigint, 'ومفيش كسور متعلّقة');
+drop function tst.loose();
+-- كارت متقسّم هو نفسه: «عبوات» و«أجزاء» لعلبته كلها. كارت 3 وحدات بياخد علبة، وكارتين 30 وحدة كل واحد بياخد قرص
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12680, 'DEMO LOOSE BOX TWO', 20, 40, false, true), (12681, 'DEMO THREE CARD', 3, 45, false, false),
+  (12682, 'DEMO THIRTY A', 30, 30, false, false), (12683, 'DEMO THIRTY B', 30, 30, false, false), (12684, 'DEMO THIRD CARD', 1, 15, false, false);
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12681, "lines": [{"item_id": 12680, "qty_units": 6.66666667}]}');
+select ph.item_contents_set('{"item_id": 12682, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+select ph.item_contents_set('{"item_id": 12683, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+reset role;
+create function tst.loose2() returns text language sql as $$ select string_agg(trim_scale(qty_units)::text, ' ' order by master_item_id) from ph.item_contents where item_id = 12680 $$;
+update ph.items set pack_parts = 30 where id = 12680;
+select tst.eq(tst.loose2(), '10 0.03333333 0.03333333', 'علبة 20 بقت 30: العلبة علبة، والقرص قرص');
+-- كارت اتشالت مكوناته ورجعت بعد تغيير تاني: الكمية اللي اتكتبت هي الأصل، مش المحفوظ القديم
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12682, "lines": []}');
+reset role;
+update ph.items set pack_parts = 20 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12681), 6.66666667, 'رقم اتكتب غلط واتصلّح: الكارت المتقسّم رجع زي ما كان');
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12682, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+reset role;
+update ph.items set pack_parts = 24 where id = 12680;
+select tst.eq(tst.loose2(), '8 0.03333333 0.03333333', '20 ثم 24: الكارتين الـ30 لسه بياخدوا نفس القرص');
+update ph.items set pack_parts = 60 where id = 12683;
+update ph.items set pack_parts = 30 where id = 12683;
+select tst.eq(tst.loose2(), '8 0.03333333 0.03333333', 'وتقسيم الكارت نفسه لما يتغيّر ويرجع');
+-- ترتيب التغيير مابيفرقش: الكارت الأول أو العلبة الأول
+update ph.items set pack_parts = 10 where id = 12681;
+update ph.items set pack_parts = 30 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12681), 3.00000000, 'كارت 10 وحدات بياخد علبة 30: 3 لكل وحدة');
+-- تلت علبة محفوظ بـ4 كسور من النسخة القديمة: بيرجع 1 بالظبط لما الأجزاء ترجع 3
+update ph.items set pack_parts = 1 where id = 12680;
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12684, 12680, 0.3333);
+insert into ph.item_parts_exact (col, k, written, exact) values ('item_contents.qty_units', '12684:12680', 0.3333, 1.0 / 3);
+update ph.items set pack_parts = 3 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12684), 1.00000000, 'الكسر المحفوظ من قبل كده بيتقرا');
+drop function tst.loose2();
+-- مكوّن مالوش شرا: التكلفة مش معروفة (مش صفر)
+delete from ph.item_cost_points where item_id = 12672;
+select tst.eq(ph.sell_unit_cost(12671, ph.business_day()), null::numeric, 'مكوّن مالوش شرا: التكلفة مش معروفة');
 rollback;

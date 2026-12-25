@@ -115,16 +115,17 @@
     if (q == null && !$q('itQ')) return Promise.resolve();   // الشاشة اتقفلت قبل ما البحث يبدأ (كتب وقفل على طول)
     q = (q == null ? $q('itQ').value : q).trim();
     clearTimeout(st.timer);
-    st.q = q; st.sel = -1; st.entered = false;
+    st.q = q; st.sel = -1; st.entered = false; st.after = false; st.busy = !!q;
     var token = ++st.seq;
     if (!q) { st.rows = []; renderRows(); msg('اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب'); return Promise.resolve(); }
     msg('بدوّر…');
     return fetchRows(q).then(function (rows) {
       if (token !== st.seq) return;
-      st.rows = rows || []; st.sel = st.rows.length ? 0 : -1;
+      st.busy = false; st.rows = rows || []; st.sel = st.rows.length ? 0 : -1;
       renderRows();
+      if (st.after && selected() && !st.card && !st.adv && $q('itQ').value.trim() === q) { st.after = false; msg(''); if (!pickNow()) openCard(selected().id); return; }   // Enter مرتين ورا بعض قبل ما النتيجة تيجي
       msg(!st.rows.length ? 'مفيش صنف بالاسم أو الكود ده' : st.rows.length > MAX ? 'النتيجة أكتر من ' + MAX + ' صنف: ضيّق البحث' : '');
-    }).catch(function (e) { if (token === st.seq && e.message !== '401') msg(err(e), true); });
+    }).catch(function (e) { if (token === st.seq) st.busy = false; if (token === st.seq && e.message !== '401') msg(err(e), true); });
   }
   function renderRows() {
     var tb = $q('itRows'), rows = st.rows.slice(0, MAX);
@@ -793,8 +794,19 @@
   // الصنف اللي عليه رصيد مايبقاش له مكونات (رصيده كان هيفضل واقف)
   var HAS_STOCK = 'الصنف ده عليه رصيد: الصنف اللي له مكونات مالوش رصيد (المكونات هي اللي بتتخصم مع كل عملية بيع)';
   function partQty(p) {
-    var n = Math.max(1, Number(p.parts) || 1), q = Number(p.qty_units) || 0, packs = Math.floor(q / n + 1e-9);
+    var n = Math.max(1, Number(p.parts) || 1), q = Number(p.qty_units) || 0, packs = Math.floor(q / n + 1e-6);   // كمية بـ8 كسور أقل من العلبة بشعرة = علبة
     return { packs: packs, units: Math.round((q - packs * n) * 10000) / 10000 };
+  }
+  // «كارت «X بالقرص» بياخد جزء من الـ20»: بعد تغيير وحدات العبوة. نفس الكمية اللي في تاب «مكونات» بتاع الكارت (لوحدة منه)
+  function cardsTake(rows, parts) {
+    var n = Math.max(1, Number(parts) || 1);
+    var t = (rows || []).slice(0, 3).map(function (r) {
+      var q = partQty({ parts: n, qty_units: r.qty_units });
+      var w = n === 1 ? Math.round(Number(r.qty_units) * 10000) / 10000 + ' عبوة' : [q.packs ? q.packs + ' عبوة' : '', q.units ? q.units + ' جزء من ' + n : ''].filter(Boolean).join(' و');
+      return '«' + ((r.card || {}).name_en || '') + '» بياخد ' + w;
+    });
+    if (!t.length) return '';
+    return ' · ' + t.join('، ') + ((rows || []).length > 3 ? ' وغيرهم' : '') + ': لو مش كده عدّله من «مكونات»';
   }
   function renderParts() {
     var c = st.card, box = c.wrap.querySelector('#itParts');
@@ -867,15 +879,25 @@
   function setParts(lines, done, keepOn, after) {
     var c = st.card;
     if (!c || !c.id || c.pbusy) return;
+    if (c.partsOld) { cmsg('كميات المكونات اتغيّرت مع وحدات العبوة ولسه ماتقرتش: دوس «حفظ» الأول', true); return; }
     c.pbusy = true; cmsg('بيحفظ المكونات…');
     ui.call('/rpc/item_contents_set', { method: 'POST', body: { p: { item_id: Number(c.id), lines: lines.map(function (p) { return { item_id: Number(p.item_id), qty_units: Number(p.qty_units) }; }) } } })
       .then(function (r) {
         c.pbusy = false;
         if (st.card !== c) return;
+        var had = c.parts.length > 0;
         c.parts = r || []; c.partsOn = !!keepOn;
+        if (had || c.parts.length) noStockIs(c, c.parts.length > 0);
         renderParts(); cmsg(done);
         if (after) after();
       }).catch(function (e) { c.pbusy = false; if (st.card === c) cmsg(err(e), true); });
+  }
+  // الدفتر بيعلّم الصنف «ليس له رصيد» مع أول مكوّن وبيشيلها مع آخر واحد: الكارت المفتوح زيه، عشان الحفظ مايرجّعهاش
+  function noStockIs(c, off) {
+    var box = c.wrap.querySelector('[data-f="track_stock_off"]');
+    if (c.form) c.form.track_stock = !off;
+    if (c.orig) c.orig.track_stock = !off;
+    if (box) box.checked = off;
   }
   function containerToggle(box) {
     var c = st.card;
@@ -1325,7 +1347,7 @@
     }
     c.priceOk = false; c.dupOk = false; c.costOk = false; c.busy = true; cmsg('بيحفظ…');
     var renamed = !!(c.id && d && 'name_en' in d), prevName = c.orig.name_en;
-    var itemReq;
+    var itemReq, fresh = !c.id;
     if (!c.id && code) d.id = code;
     if (!c.id) itemReq = ui.call('/items', { method: 'POST', body: d, headers: { Prefer: 'return=representation' } });
     else if (d) itemReq = ui.call('/items?id=eq.' + Number(c.id), { method: 'PATCH', body: d, headers: { Prefer: 'return=representation' } });
@@ -1336,6 +1358,22 @@
       c.id = r.id;
       var gone = c.origBars.filter(function (b) { return c.bars.indexOf(b) < 0; }), add = c.bars.filter(function (b) { return c.origBars.indexOf(b) < 0; });
       var p = Promise.resolve();
+      // وحدات العبوة اتغيّرت: الدفتر قسّم كميات المكونات عليها، فالكارت المفتوح ياخد الكميات الجديدة (كان أول إضافة أو حذف بيرجّع القديمة)
+      if (d && 'pack_parts' in d && c.parts.length) c.partsOld = true;   // لحد ما القراية تنجح: لو وقفت، «حفظ» اللي بعده بيقراهم
+      if (c.partsOld) p = p.then(function () {
+        return ui.call('/item_contents?master_item_id=eq.' + Number(c.id) + '&select=item_id,qty_units').then(function (now) {
+          c.partsOld = false;
+          c.parts.forEach(function (x) { (now || []).forEach(function (n) { if (Number(n.item_id) === Number(x.item_id)) x.qty_units = n.qty_units; }); });
+        });
+      });
+      // والرصيد في الكارت المفتوح على التقسيم الجديد: من غيره تصليح رقم اتكتب غلط كان بيترفض «رصيد اجزاء» لحد ما الكارت يتقفل ويتفتح
+      // (والتقسيم نفسه اتحفظ خلاص: لو الباركود اللي بعده وقف، «حفظ» تاني مايتحسبش تغيير)
+      if (d && 'pack_parts' in d && !fresh) { c.onhand = Math.round(c.onhand / oldParts * parseNum(f.pack_parts) * 100) / 100; c.orig.pack_parts = f.pack_parts; }
+      // والصنف ده جوه كارت «بالقرص»: الكارت بيفضل ياخد نفس عدد الأجزاء زي فارما فلاي، والرسالة بتقول هياخد كام من العلبة الجديدة
+      if (d && 'pack_parts' in d && !fresh) p = p.then(function () {
+        return ui.call('/item_contents?item_id=eq.' + Number(c.id) + '&select=qty_units,card:items!item_contents_master_item_id_fkey(name_en)&order=master_item_id&limit=4')
+          .then(function (rows2) { c.cardNote = cardsTake(rows2, parseNum(f.pack_parts)); }, function () { });   // الرسالة بس: الصنف اتحفظ
+      });
       if (gone.length) p = p.then(function () {
         return ui.call('/item_barcodes?item_id=eq.' + Number(c.id) + '&barcode=in.(' + gone.map(function (b) { return encodeURIComponent(b); }).join(',') + ')', { method: 'DELETE', headers: { Prefer: 'return=representation' } })
           .then(function (del) {
@@ -1357,7 +1395,7 @@
       ['moves', 'copy', 'buys', 'actives', 'labels', 'labels4all', 'count', 'negfix', 'stockcost', 'avgfix', 'zeroall', 'recode'].forEach(function (k) { var bt = c.wrap.querySelector('[data-c="' + k + '"]'); if (bt) bt.disabled = false; });
       if (st && st.card === c && c.tab === 4) showTab(4);   // وتاب «أخرى» (الصور والعروض والأرقام) لو مفتوح
       if (st && st.card === c) renderParts();   // «مكونات» بعد أول حفظ لصنف جديد: التاب يتفتح (كان لسه بيقول «احفظ الصنف الأول»)
-      cmsg('اتحفظ ✓', false, c);
+      cmsg('اتحفظ ✓' + (c.cardNote || ''), false, c); c.cardNote = '';
       // اتحفظ بـ Enter على «حفظ»: Enter كمان يقفل الكارت ويرجع للأصناف زي فارما فلاي
       var sb = c.wrap.querySelector('.it-bottom [data-c="save"]'), xb = c.wrap.querySelector('.it-bottom [data-c="exit"]');
       if (st && st.card === c && document.activeElement === sb && xb) xb.focus();
@@ -1833,7 +1871,7 @@
     // زي فارما فلاي (طلبه 2026-12-08: «لما بكتب اسم الصنف ما بيظهرليش الأصناف اللي قريبة من الحروف»): القايمة بتتحدّث وهو بيكتب
     q.addEventListener('input', function () {
       clearTimeout(st.timer);
-      st.entered = false;
+      st.entered = false; st.after = false;   // كمّل كتابة بعد Enter مرتين: الكارت بتاع الكلام القديم مايفتحش
       st.timer = setTimeout(function () { if (q.value.trim() !== st.q) search(); }, 220);
     });
     msg(st.pick ? 'دوّر على الصنف (أو [F2] بحث بالمورد والفئة والسعر)، وEnter أو «اختيار» يرجّعه ' + toFrom() : 'اكتب حروف من اسم الصنف: القريبين منها بيظهروا وانت بتكتب');
@@ -1883,7 +1921,8 @@
     else if (k === 'ArrowUp') { moveSel(-1); stop(); }
     else if (k === 'Enter' && e.target && e.target.id === 'itQ') {
       // Enter: بحث لو الكلام اتغيّر (أو البحث لسه مابدأش)؛ ولو القايمة ظاهرة: صنف واحد أو اختار بالأسهم = كارته، وإلا أول Enter بيدخل القايمة
-      if (e.target.value.trim() !== st.q || !selected()) search().then(function () { st.entered = true; });   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
+      if (st.busy && st.q && st.entQ === st.q && e.target.value.trim() === st.q) st.after = true;   // تاني Enter والبحث لسه شغال: يفتح الكارت أول ما النتيجة تيجي
+      else if (e.target.value.trim() !== st.q || !selected()) { st.entQ = e.target.value.trim(); var sq = search(), at = st.seq; sq.then(function () { if (at === st.seq) { st.entered = true; st.entQ = ''; } }); }   // بحث بـEnter: Enter اللي بعده بتفتح الكارت زي الأول
       else if (st.entered || st.rows.length === 1) { if (!pickNow()) openCard(selected().id); }
       else { st.entered = true; msg(st.pick ? 'Enter تاني يختار الصنف المعلّم، أو الأسهم تختار' : 'Enter تاني يفتح كارت الصنف المعلّم، أو الأسهم تختار'); }
       stop();

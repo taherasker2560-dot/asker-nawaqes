@@ -42,13 +42,20 @@ if (-not $busy) {
     if ("$(Invoke-Sql 'asker' 'select ph.close_backup_due()')".Trim() -eq 't') { Log 'نهاية الشغل: نسخة احتياطية اتطلبت' }
   } catch {}   # الدفتر لسه من غير «نهاية الشغل» (قبل تحديث البرنامج)
 }
+# الفحص الذاتي (ph.health_daily): الدفتر بيراجع حساباته مرة في اليوم، والنتيجة على الشاشة الرئيسية للمالك والمدير
+if (-not $busy) {
+  try {
+    $h = "$(Invoke-Sql 'asker' 'select ph.health_daily()')".Trim()
+    if ($h) { Log ('الفحص الذاتي: ' + $h) }
+  } catch { if ("$_" -notmatch 'function ph\.health_daily\(\) does not exist') { Log ('الفحص الذاتي وقف: ' + $_) } }   # «does not exist» = الدفتر لسه من غيره (قبل تحديث البرنامج)
+}
 # «نسخة احتياطية بعد ___ دقيقة من لا - عمل على البرنامج» (IDLEBackup، 0 = مفيش): الكتابة في جداول الدفتر (من غير طلبات التحديث)
 # بتتعدّ كل دورة في agza-idle.txt (العدد|وقت آخر تغيير|فيه شغل من آخر نسخة). شغل جديد، ومحدش كتب حاجة من N دقيقة،
 # ومفيش نسخة اتطلبت بعده = طلب نسخة
 if (-not $busy) {
   try {
     $s = @("$(Invoke-Sql 'asker' ("select s.backup_idle_minutes || '|' || (select coalesce(sum(t.n_tup_ins + t.n_tup_upd + t.n_tup_del), 0) from pg_stat_user_tables t " +
-      "where t.schemaname = 'ph' and t.relname not in ('refresh_requests', 'screen_recs')) || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
+      "where t.schemaname = 'ph' and t.relname not in ('refresh_requests', 'screen_recs', 'health_runs', 'sales_day_cost')) || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
       "max(coalesce(q.done_at, q.asked_at)))::bigint from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.result like 'تم:%')), 0) " +
       "from ph.settings s where s.id = 1"))".Trim().Split('|'))
     $idle = [int]$s[0]; $now = [long]$s[2]; $lastBk = [long]$s[3]

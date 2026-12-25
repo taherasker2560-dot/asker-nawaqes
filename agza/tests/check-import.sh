@@ -13,4 +13,9 @@ psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/compare-checks.sql >/dev/null  # أ�
 ( new_db ph_ledger
   psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/ledger-sample.sql
   psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/ledger-checks.sql >/dev/null )
+# أجزا: ملف الربط نفسه (pf_raw → stage) على جداول خام متألّفة
+( new_db ph_map
+  psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/map-sample.sql
+  psql "$URL" -qX -v ON_ERROR_STOP=1 -f import/pharmafly-to-stage.sql >/dev/null
+  psql "$URL" -qX -v ON_ERROR_STOP=1 -f tests/map-checks.sql >/dev/null )
 echo "IMPORT OK"

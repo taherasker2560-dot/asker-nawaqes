@@ -9,9 +9,11 @@ function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{con
   r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
 function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
 
-const IDS=[701,702,703];
+const IDS=[701,702,703],BACK=704;   // 704 = علبة بـ 47.99 من غير صلاحية: المرتجع بتاعها 48.00
 const item=id=>({id,name_en:'DEMO THIRD '+id,name_ar:'',pack_parts:3,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:100,variable_price:false,pass_through:false,track_stock:true,active:true,
   is_controlled:false,needs_rx:false,onhand:30,batches:[{batch_id:id,expiry:'2031-01-31',qty:30}],supplier:null,expired_units:0,sale_blocked:false,has_serial:false,guaranty:null});
+
+const back=()=>Object.assign(item(BACK),{name_en:'DEMO ROUND BACK',pack_parts:1,sell_by_unit:false,price:47.99,has_expiry:false,batches:[{batch_id:BACK,expiry:null,qty:30}]});
 
 (async()=>{
   const srv=await serve(),base=`http://127.0.0.1:${srv.address().port}/`;
@@ -25,7 +27,8 @@ const item=id=>({id,name_en:'DEMO THIRD '+id,name_ar:'',pack_parts:3,pack_name:'
       if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
       if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
       if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',cashier_name:'POS',lines:['','','','',''],after_cash:false,after_credit:false,copies:1,order:'sale',max_discount:10,pay_methods:[],coupons:false,pin_in_sales:false,total_round:step});
-      if(p==='/rpc/pos_item'||p==='/rpc/adjust_item')return json(200,IDS.includes(Number(body.q))?item(Number(body.q)):null);
+      if(p==='/rpc/pos_item'||p==='/rpc/adjust_item')return json(200,Number(body.q)===BACK?back():IDS.includes(Number(body.q))?item(Number(body.q)):null);
+      if(p==='/rpc/post_sale_return'){(sent.back=sent.back||[]).push(body.p);return json(200,{return_id:9,no:'SR-9',total:47.99-(body.p.discount||0),discount:body.p.discount||0,repeat:false})}
       if(p==='/rpc/exchange_list')return json(200,[{id:1,name:'صيدلية تجربة',settled:false,out_total:0,in_total:0,docs:0,last_at:null}]);
       if(/^\/rpc\/save_/.test(p)){sent[p]=body.p;return json(400,{message:'وقفة تجربة'})}
       return json(200,[]);
@@ -90,7 +93,25 @@ const item=id=>({id,name_en:'DEMO THIRD '+id,name_ar:'',pack_parts:3,pack_name:'
     await pg.click('[data-opts]');await pg.waitForSelector('.sa-pop[data-name="opts"]');await pg.keyboard.press('Digit0');await pg.waitForSelector('.sa-pop[data-name="unp"]');
     assert.match(await pg.textContent('.sa-pop[data-name="unp"] .sa-unpsum'),/الإجمالي 300\.00/);
     await c.close();
+    // المرتجع الحر بيتقرّب لفوق زي البيع وفارما فلاي (47.99 ترجع 48.00): على الشاشة، وفي شباك الفلوس، وفي اللي بيتبعت للدفتر
+    for(const [s,total,disc] of [[0.05,'48.00',-0.01],[0,'47.99',undefined]]){
+      step=s;const {c,pg}=await open();
+      await pg.keyboard.press('Control+KeyR');await pg.waitForSelector('#saCode');
+      await pg.keyboard.type(String(BACK));await pg.keyboard.press('Enter');
+      await pg.waitForFunction(()=>document.querySelectorAll('.sa-rows tr').length===1&&!document.querySelector('.sa-pop'));
+      assert.equal(await pg.textContent('.sa-total strong'),total,'اجمالي المرتجع');
+      // F2 من غير كتابة مش «زيادة»، والسالب المكتوب لسه مرفوض
+      await pg.keyboard.press('F2');await pg.waitForSelector('.sa-pop[data-name="disc"]');await pg.fill('.sa-pop[data-name="disc"] [data-am]','-1');await pg.keyboard.press('Enter');
+      await pg.waitForFunction(()=>/الخصم على المرتجع مايبقاش بالسالب/.test(document.querySelector('.sa-pop .sa-err').textContent));
+      await pg.fill('.sa-pop[data-name="disc"] [data-am]','0');await pg.keyboard.press('Enter');await pg.waitForFunction(()=>!document.querySelector('.sa-pop'));
+      assert.equal(await pg.textContent('.sa-total strong'),total);
+      await pg.keyboard.press('KeyC');await pg.waitForSelector('.sa-pop[data-name="cash"]');
+      assert.equal(await pg.textContent('.sa-pop[data-name="cash"] [data-v]'),total,'اللي بيرجع للعميل');
+      await pg.keyboard.press('Enter');await pg.waitForFunction(()=>!document.querySelector('.sa-pop'));
+      assert.equal(sent.back.pop().discount,disc,'فرق التقريب للدفتر');
+      await c.close();
+    }
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
-    console.log('PASS: agza.html piasters: quote, reservation, exchange goods in, unposted invoice: three strips of three boxes at 100 = 100.00 (100.05 without rounding), each line still 33.35');
+    console.log('PASS: agza.html piasters: quote, reservation, exchange goods in, unposted invoice: three strips of three boxes at 100 = 100.00 (100.05 without rounding), each line still 33.35; a free return of 47.99 gives back 48.00');
   }finally{await browser.close();srv.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -90,7 +90,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // زي ما اتكتب بالقرش من غير تقريب (اتقاست على تذاكره: 120 − 11.88 = 108.12). الرفع بيتسجل على الخصم (بالسالب = زيادة).
   // b.disc = اللي اتكتب، و roundD(b, اللي اتكتب) = خصم الدفتر، و setDisc بيرجّع خصم الدفتر لاللي اتكتب
   const roundStep = () => (rinfo ? Math.round(Number(rinfo.total_round || 0) * 100) : 0);
-  // المرتجع: الدفتر مابيقبلش خصم بالسالب («زيادة»)، فلو الرفع هيزوّد عن السطور التقريب فيه لتحت (47.99 ترجع 47.95)، وإلا المرتجع مايتحفظش
+  // والمرتجع الحر زي البيع: لفوق (47.99 ترجع 48.00)، والدفتر بيقبل زيادة التقريب دي بس
   // وفارما فلاي بيرفع مجموع الفاتورة مرة واحدة: لو فيها كذا سطر شرايط، القيم بكسورها (قبل ما كل سطر يترفع) هي اللي بتتجمع وتترفع، فالرفع
   // ممكن يطلع بالناقص 5 قروش (3 سطور من علبة 100 ÷ 3: السطور 100.05 والإجمالي 100.00). اتقاست على تذاكره وطلعت زيها
   const overC = (b, k) => b.lines.reduce((s, l) => (l.parts <= 1 || !((l.units || 0) % l.parts) || pctOf(l, k) ? s
@@ -99,7 +99,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const s = roundStep(), g = taxedC(b, k);
     if (s <= 1 || g <= 0) return 0;
     const t = Math.max(0, Math.ceil((g - overC(b, k) - 0.5) / s - 1e-7) * s);
-    return (k === 'return' && t > g ? Math.floor(g / s) * s : t) - g;
+    return t - g;
   };
   const roundD = (b, v, k = kind) => {
     if (v == null) return v;
@@ -1580,7 +1580,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const ok = () => {
       const v = val();
       if (v == null) { p.err('اكتب أرقام بس'); return; }
-      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < 0 ? 'الخصم على المرتجع مايبقاش بالسالب' : '') : discErr(d, v, '');
+      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < -riseC(b) ? 'الخصم على المرتجع مايبقاش بالسالب' : '') : discErr(d, v, '');
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
       close(p);
@@ -1814,7 +1814,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (ccOn && !cc && cname.value.trim()) { p.err('اختار العميل من القايمة، أو امسح اسمه'); focusSel(cname); return; }
       // خصم كارت العميل النقدي: نسبة المالك للعميل ده، مش خصم البياع (مالوش صلاحية ولا «أقصى نسبة خصم»)
       const byCard = d.card() && !bar.picked();
-      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < 0 ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
+      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < -riseC(b) ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
         : (bar.picked() || (d.touched() && !byCard)) && can('sales_discount') ? discErr(d, v, 'cash') : '';   // خصم اتعمل هنا (F2 اتفحص وقتها)
       if (er) { p.err(er); more(); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); more(); return; }
@@ -2154,7 +2154,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       const v = d ? d.value() : roundD(b, 0);
       if (v == null) { p.err('الخصم أرقام بس'); return; }
       // خصم الكارت: نسبة المالك للعميل ده، مش خصم البياع (مالوش صلاحية ولا «أقصى نسبة خصم»)
-      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < 0 ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
+      const er = ret ? (d.over100() ? 'لا يمكن ادخال نسبة خصم اكبر من 100%' : v < -riseC(b) ? 'الخصم على المرتجع مايبقاش بالسالب' : '')
         : d.touched() && !d.card() && can('sales_discount') ? discErr(d, v, 'credit') : '';
       if (er) { p.err(er); return; }
       if (v > grossC(b)) { p.err('الخصم أكبر من الفاتورة'); return; }
