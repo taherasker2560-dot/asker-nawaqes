@@ -447,6 +447,41 @@
     // أول ما كود الرسالة يخلص (من غير مؤقّت): المؤشر على «نعم» قبل ما أي زرار يتداس
     Promise.resolve().then(function () { if (document.activeElement === t) y.focus(); });
   }, true);
+  // الاسكانر بيكتب أرقام الباركود أسرع من أي إيد (أقل من 60 جزء من الألف بين الرقم والتاني) وبعدها Enter: علبة اتمررت وفيه سؤال مفتوح كانت بتجاوب
+  // «نعم»، أو بتدوس الزرار اللي عليه المؤشر، أو بتتكتب مبلغ أو كمية (2026-12-25). لأي شاشة: مابيحصلش حاجة، والخانة بترجع زي ما كانت، وبيتقاله ليه.
+  // خانة الكود بتاخد الباركود، وخانة الصلاحية بتتساب: 122030 تاريخ مش باركود
+  var NUM_CELL = 'input[inputmode="decimal"], input.aj-in[inputmode="numeric"]', CODE_CELL = '[data-step="code"], [data-s="x"], [data-step="exp"], [data-step="expiry"], .cn-mnew';
+  var reader = { n: 0, at: 0, el: null, was: '' };
+  window.addEventListener('pointerdown', function () { reader.n = 0; reader.at = 0; }, true);   // دوسة ماوس بين الأرقام وEnter: إيد مش اسكانر
+  window.addEventListener('keydown', function (e) {
+    if (e.agLate) return;   // حروف شاشة البيع اللي كانت مستنية (sales.js)
+    var now = Date.now(), t = e.target;
+    if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { reader.n = 0; reader.at = 0; return; }   // رقم بكسور، أو زرار مضغوط (100000): مش باركود
+    if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (now - reader.at >= 60 || reader.el !== t) { if (now - reader.at >= 60) reader.n = 0; reader.el = t; reader.was = t && 'value' in t ? t.value : ''; }
+      reader.n += 1; reader.at = now;
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    var got = now - reader.at < 120 ? reader.n : 0;
+    reader.n = 0;
+    if (got < 3 || !t || !t.matches) return;   // على زرار أو سؤال: 3 أرقام ورا بعض بالسرعة دي مش من إيد
+    var all = document.querySelectorAll('.ag-slot.on .sa-pop, .ag-shade .sa-pop'), w = all[all.length - 1];
+    var asks = !!(w && w.querySelector(YES_B) && w.querySelector(NO_B) && !t.matches('input, textarea'));
+    var money = got >= 6 && t.matches(NUM_CELL) && !t.matches(CODE_CELL);
+    if (!asks && !money && !t.matches('button')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (money && reader.el === t && t.value !== reader.was) { t.value = reader.was; t.dispatchEvent(new Event('input', { bubbles: true })); try { t.select(); } catch (er) { /* خانة مابتتعلّمش */ } }
+    var why = 'ده باركود: خلّص اللي مفتوح ده أو اقفله الأول، وبعدها مرّر الباركود';
+    var box = w || t.closest('.it-ask, .sa-acts, .ag-win'), line = box && box.querySelector('.sa-err, .sa-msg, .it-msg');
+    if (line) { line.textContent = why; return; }
+    if (!box) return;
+    var p = document.createElement('p');
+    p.className = 'ag-err'; p.setAttribute('role', 'alert'); p.textContent = why;
+    var old = box.agScan; if (old) old.remove();
+    box.agScan = p; (box.querySelector('.sa-in') || box).appendChild(p);
+    setTimeout(function () { p.remove(); }, 6000);
+  }, true);
   // شباك صغير من غير خانة عليها المؤشر (الصلاحية، المخزن، الحركة): المؤشر كان بيفضل في الخانة اللي وراه، واللي يتكتب ينزل فيها
   // من غير ما يبان (2026-12-23). لأي شاشة: الشباك نفسه بياخد المؤشر، ولما يتقفل بيرجع مكانه لو الشاشة مارجعتهوش
   if (window.MutationObserver) new MutationObserver(function (list) {
@@ -1292,6 +1327,17 @@
       btns[0].focus();
     }).catch(function () { /* دفتر قديم من غير الدالة */ });
   }
+  // «تقريب اجمالى الفاتورة» لشاشات التبادل وعرض الأسعار والحجز والفاتورة الغير مرصدة (بالقرش)، زي شاشة البيع والدفتر (ph.round_total):
+  // قيم سطور الأجزاء بتتجمع بكسورها قبل ما كل سطر يترفع، ونص القرش بيقع، والمجموع بيترفع لفوق مرة واحدة. value(l) = قيمة السطر لوحده
+  window.AgzaTotal = function (lines, value) {
+    var o = window.AgzaShop || {}, step = Math.round(Number(o.total_round == null ? 0.05 : o.total_round) * 100), gross = 0, over = 0;
+    lines.forEach(function (l) {
+      var v = value(l), u = Number(l.units) || 0, n = Number(l.parts) || 1;
+      gross += v;
+      if (n > 1 && u % n) over += v - ((Number(l.packs) || 0) + u / n) * Math.round(Number(l.price || 0) * 100);
+    });
+    return step <= 1 || gross <= 0 ? gross : Math.max(0, Math.ceil((gross - over - 0.5) / step - 1e-7) * step);
+  };
   // «قايمة المهام تفتح مع البرنامج» (فارما فلاي ShowTaskListAtStartUp): لو متعلّمة وفيه مهمة لسه ماخلصتش، ومفيش شاشة مفتوحة
   function tasksAtStart() {
     var who = session;

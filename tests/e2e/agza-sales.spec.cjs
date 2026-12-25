@@ -89,12 +89,15 @@ function fakeBooks(){
     if(p==='/rpc/discount_ok'){(db.discAsk=db.discAsk||[]).push(body);return json(200,!db.noProfit)}
     if(p==='/rpc/bill_costs'){db.costAsk=body.p;if(auth==='Bearer tok-2')return json(200,null);
       return json(200,[...new Set(body.p.items)].map(id=>id===201?{item_id:201,law:7,avg:8,method:'pct',value:40,parts:10}:{item_id:id,law:null,avg:null,method:null}))}
-    // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held)
+    // «حفظ للإسترجاع» و«تذاكر مبيعات محفوظة» زي الدفتر (ph.hold_sale / held_list / take_held / drop_held / drop_held_uuid). db.lose = الدفتر نفّذ والرد ضاع
     if(p==='/rpc/hold_sale'){const s=body.p;if(!String(s.name||'').trim())return json(400,{message:'ادخل اسم لتعريف تذكرة البيع'});
-      db.held.push({id:db.held.length+1,kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill,open:true});return json(200,{id:db.held.length,name:s.name.trim()})}
+      let h=s.client_uuid&&db.held.find(x=>x.uuid===s.client_uuid);if(h&&!h.open)return json(400,{message:'الفاتورة دي كانت اتحفظت واتحمّلت من الاسترجاع: راجعها قبل ما تحفظها تاني'});
+      if(!h){h={id:db.held.length+1,open:true,uuid:s.client_uuid};db.held.push(h)}Object.assign(h,{kind:s.kind,name:s.name.trim(),total:s.total,bill:s.bill});
+      if(db.lose){db.lose--;return route.abort('connectionreset')}return json(200,{id:h.id,name:h.name})}
+    if(p==='/rpc/drop_held_uuid'){const h=db.held.find(x=>x.uuid===body.p_uuid&&x.open);if(h){h.open=false;h.dropped=true}return json(200,!!h)}
     if(p==='/rpc/held_list')return json(200,db.held.filter(h=>h.open&&h.kind===body.p_kind).reverse().map(h=>({id:h.id,name:h.name,total:h.total,lines:h.bill.lines.length,at:'2026-12-09 10:00',by:'م. طاهر'})));
-    if(p==='/rpc/take_held'||p==='/rpc/drop_held'){const h=db.held.find(x=>x.id===body.p_id&&x.open);if(!h)return json(400,{message:'التذكرة دي اتحمّلت أو اتلغت قبل كده'});
-      h.open=false;return json(200,{id:h.id,kind:h.kind,name:h.name,bill:h.bill})}
+    if(p==='/rpc/take_held'||p==='/rpc/drop_held'){const h=db.held.find(x=>x.id===body.p_id&&(x.open||(body.p_token&&x.token===body.p_token)));if(!h)return json(400,{message:'التذكرة دي اتحمّلت أو اتلغت قبل كده'});
+      h.open=false;h.token=body.p_token;if(db.lose){db.lose--;return route.abort('connectionreset')}return json(200,{id:h.id,kind:h.kind,name:h.name,bill:h.bill})}
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const im=[...and.matchAll(/name_en\.imatch\."((?:[^"\\]|\\.)*)"/g)].map(x=>new RegExp(x[1].replace(/\\(.)/g,'$1'),'i'));   // «البحث الذكى»
@@ -675,6 +678,33 @@ function fakeBooks(){
       db.items=db.items.filter(i=>i.id<290||i.id>291);
       await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');await page.keyboard.press('Enter');await noPop();await nRows(1);
       assert.equal(db.sales.length,s0,'مفيش بيعة اتسجلت من الحفظ');
+      // اسم من حرفين (S + حرف) كمان بيسأل
+      db.items.push({...db.items.find(i=>i.id===203),id:290,name_en:'SQ DEMO TAB',name_ar:'اس كيو تجربة'},{...db.items.find(i=>i.id===203),id:291,name_en:'SQ DEMO SYP',name_ar:'اس كيو شراب'});
+      await page.keyboard.press('KeyS');await pop('hold');await page.waitForTimeout(300);await page.keyboard.type('q');await page.keyboard.press('Enter');await pop('ask');await page.keyboard.press('Enter');await pop('search');
+      assert.equal((await page.inputValue('#saQ')).toLowerCase(),'sq');await page.keyboard.press('Escape');await noPop();await nRows(1);db.items=db.items.filter(i=>i.id<290||i.id>291);
+      // علبة اتمررت على الاسكانر وشباك مفتوح: مابتبقاش اسم التذكرة ولا مبلغ مدفوع ولا «نعم»، والمكتوب قبلها يرجع زي ما كان
+      const scan=code=>page.evaluate(async c=>{for(const ch of c){const el=document.activeElement,o={key:ch,code:'Digit'+ch,bubbles:true,cancelable:true};
+        if(el.dispatchEvent(new KeyboardEvent('keydown',o))&&'value' in el&&el.type!=='button'){el.value+=ch;el.dispatchEvent(new Event('input',{bubbles:true}))}await new Promise(r=>setTimeout(r,4))}
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}))},code);
+      const h1=db.held.length;
+      await page.keyboard.press('KeyS');await pop('hold');await page.fill('.sa-pop[data-name="hold"] [data-n]','زبون');await scan('6221234567890');
+      assert.match(await page.textContent('.sa-pop[data-name="hold"] .sa-err'),/ده باركود/);assert.equal(await page.inputValue('.sa-pop[data-name="hold"] [data-n]'),'زبون');assert.equal(db.held.length,h1);
+      await page.keyboard.press('Escape');await noPop();
+      await page.keyboard.press('KeyC');await pop('cash');const was=await page.inputValue('.sa-pop[data-name="cash"] [data-paid]');await page.focus('.sa-pop[data-name="cash"] [data-paid]');await scan('6221234567890');
+      assert.equal(await page.locator('.sa-pop[data-name="cash"]').count(),1);assert.equal(await page.inputValue('.sa-pop[data-name="cash"] [data-paid]'),was);assert.equal(db.sales.length,s0,'الاسكانر ماسجّلش بيعة');
+      await page.keyboard.press('Escape');await noPop();await nRows(1);
+      // الرد ضاع والتذكرة اتحفظت: المحاولة التانية نفس التذكرة، ولو خرج وباعها نقدي التذكرة بتتشال، والتحميل كذلك بيرجّعها
+      await page.keyboard.press('KeyS');await pop('hold');await page.fill('.sa-pop[data-name="hold"] [data-n]','رد ضايع');db.lose=1;await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="hold"] .sa-err').textContent);assert.equal(db.held.length,h1+1);
+      await page.keyboard.press('Enter');await noPop();await nRows(0);assert.equal(db.held.length,h1+1,'مرة واحدة');
+      await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');db.lose=1;await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="held"] .sa-err').textContent);await page.keyboard.press('Enter');await noPop();await nRows(1);
+      await page.keyboard.press('KeyS');await pop('hold');db.lose=1;await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="hold"] .sa-err').textContent);
+      assert.equal(db.held.filter(h=>h.open).length,1);await page.keyboard.press('Escape');await noPop();await nRows(1);
+      await page.keyboard.press('KeyC');await pop('cash');await page.keyboard.press('Enter');await noPop();await nRows(0);assert.equal(db.sales.length,s0+1);
+      for(let i=0;i<40&&db.held.some(h=>h.open);i++)await page.waitForTimeout(50);assert.equal(db.held.filter(h=>h.open).length,0,'اتباعت: مابتفضلش في المحفوظة');
+      // نرجّعها زي ما كانت لباقي الاختبار
+      db.sales.length=s0;db.held.at(-1).open=true;await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit2');await pop('held');await page.keyboard.press('Enter');await noPop();await nRows(1);
       await page.keyboard.press('F2');await pop('disc');await page.fill('.sa-pop[data-name="disc"] [data-am]','0');await page.keyboard.press('Enter');await noPop();await totalIs('10.00')}
 
     // كل فاتورة شباك (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»): اللي مش شغالة شباك للعرض بس جنبها، ودوسة عليه تخليه هو الشغال

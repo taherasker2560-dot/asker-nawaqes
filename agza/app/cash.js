@@ -772,7 +772,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     ui = u;
     const c = MISC[which];
     if (!boss()) { denied(c.title, 'للمالك والمدير'); return; }
-    const st = { uuid: uuid(), cats: [], busy: false };
+    const st = { uuid: uuid(), cats: [], busy: false, ready: false, early: [] };   // early: أسهم اتداست قبل ما البنود توصل
     const body = shell(c.title, c.kind,
       '<div class="cs-fields">' +
         // «العملية» جدول بالبنود كلها بالأسهم زي فارما فلاي (MSFlexGrid1)، مش قايمة منسدلة
@@ -807,9 +807,12 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       if (kindNow() !== c.kind) return;
       st.cats = (cats || []).filter((x) => x.kind === c.cat && x.active);
       if (!opRows().some((x) => x.v === st.op)) st.op = 'owner';
+      st.ready = true;
       drawOps();
+      st.early.splice(0).forEach(move);
       fillAcc();
     }).catch(fail);
+    const move = (step) => { const r = opRows(), i = r.findIndex((x) => x.v === st.op); setOp(r[Math.max(0, Math.min(r.length - 1, i + step))].v); };
     const opName = () => (opRows().find((x) => x.v === st.op) || {}).name || '';
     const save = () => {
       if (st.busy) return;
@@ -858,7 +861,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     exitGuard = leaveGuard(() => (amount($q('#cmAmount').value) || 0) > 0);
     keyFor = (e) => {
       const step = e.target === op ? { ArrowDown: 1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key] : 0;
-      if (step) { const r = opRows(), i = r.findIndex((x) => x.v === st.op); setOp(r[Math.max(0, Math.min(r.length - 1, i + step))].v); return true; }
+      if (step) { if (st.ready) move(step); else st.early.push(step); return true; }
       return enterNext(e, ['cmOp', 'cmAmount', 'cmAcc', 'cmNote'], save);
     };
     let used = false;   // دوسة قبل ما القايمة توصل: المؤشر مايتسحبش من الخانة اللي راحلها
@@ -1517,15 +1520,15 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       setAcc('ctFrom', from);
       setAcc('ctTo', to);
     };
-    const save = () => {
+    const save = (below) => {
       if (st.busy) return;
       const f = $q('#ctFrom').value, t = $q('#ctTo').value, a = amount($q('#ctAmount').value);
       if (!f || !t || f === t) { flash('اختار حسابين مختلفين', true); return; }
       if (!a || isNaN(a) || a <= 0) { flash('اكتب القيمة', true); $q('#ctAmount').focus(); return; }
-      // زي فارما فلاي: «حفظ» بيحفظ على طول من غير سؤال قبله، والسؤال الوحيد بعده «تمت العملية…»
+      // زي فارما فلاي: «حفظ» بيحفظ على طول من غير سؤال قبله، والسؤال الوحيد بعده «تمت العملية…». المبلغ أكبر من الرصيد: بيتحوّل برضه، بعد سؤال
       {
         st.busy = true;
-        rpc('post_cash_transfer', { p: { from_account: Number(f), to_account: Number(t), amount: a, note: '', client_uuid: st.uuid } }).then((no) => {
+        rpc('post_cash_transfer', { p: { from_account: Number(f), to_account: Number(t), amount: a, note: '', client_uuid: st.uuid, below: below === true } }).then((no) => {
           st.busy = false;
           if (kindNow() !== 'cash-transfer') return;
           st.uuid = uuid();
@@ -1542,12 +1545,16 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
             // زي فارما فلاي: «تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟» («لا» بتقفل الشاشة)
             ask('تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟', () => $q('#ctAmount').focus(), { yesFirst: true, no: () => ui.closeWindow() });
           });
-        }).catch((e) => { st.busy = false; fail(e); });
+        }).catch((e) => {
+          st.busy = false;
+          if (below !== true && /مايكفيش/.test(e.message || '') && kindNow() === 'cash-transfer') { ask(e.message + '. رصيد «' + accName(f) + '» هيبقى بالسالب، نكمّل؟', () => save(true), { save: true }); return; }
+          fail(e);
+        });
       }
     };
     body.addEventListener('click', (e) => { const b = e.target.closest('[data-act="save"]'); if (b && !e.target.closest('.sa-pop')) save(); });
     exitGuard = leaveGuard(() => (amount($q('#ctAmount').value) || 0) > 0);
-    keyFor = (e) => enterNext(e, ['ctFrom', 'ctAmount', 'ctTo'], save);
+    keyFor = (e) => enterNext(e, ['ctFrom', 'ctAmount', 'ctTo'], () => save());
     loadAccounts().then(() => {
       if (kindNow() !== 'cash-transfer') return;
       const s = safeId(), d = (accounts.find((a) => a.drawer) || {}).id;

@@ -57,7 +57,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
     const body = $q('.up-list tbody');
     if (!body) return;
     const find = $q('#upFind');
-    if (keepId != null && find && !rows().some((r) => r.id === keepId)) find.value = '';
+    if (keepId != null && find && document.activeElement !== find && !rows().some((r) => r.id === keepId)) find.value = '';   // اللي بيتكتب دلوقتي مابيتمسحش
     const list = rows();
     if (keepId != null) { const k = list.findIndex((r) => r.id === keepId); if (k >= 0) st.sel = k; }
     st.sel = clamp(st.sel, 0, Math.max(0, list.length - 1));
@@ -156,6 +156,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
       rpc('open_sale_collect', { p: { client_uuid: uid, sale_id: row.id, amount: plain((cash ? left : v) / 100) } }).then((r) => {
         st.busy = false;
         close(p);
+        // البون خلص: رقمه بيتشال من البحث على طول، مش لما القايمة توصل (البون اللي بعده كان بيتكتب جنبه)
+        if (!(Number(r.left) > 0)) { row.left = 0; const f = $q('#upFind'); if (f && f.value && !st.all) f.value = ''; render(row.id); }
         const change = cash ? v - left : 0;
         const done = (r.repeat ? 'الاستلام ده اتسجل قبل كده: ' : 'اتسجل: ') + 'استلام ' + money(r.amount) + ' · فاتورة ' + r.no +
           (Number(r.left) > 0 ? ' · الباقى ' + money(r.left) : ' · اتسددت') + (change > 0 ? ' · الباقى للعميل ' + money(change / 100) : '');
@@ -252,7 +254,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته: «مبيعات ن
     $q('#upAll').addEventListener('change', (e) => { st.all = e.target.checked; st.sel = 0; st.list = null; render(); load(); });
     render();
     home();
-    load().then(home);
+    load().then(() => { const a = document.activeElement; if (!(a && a.matches('input[type="search"]') && ui.win() && ui.win().contains(a))) home(); });   // راح يكتب قبل ما القايمة توصل: المؤشر بيفضل معاه
     // بتتحدّث لوحدها كل 15 ثانية (فارما فلاي Timer1): البيعات اللي البياعين بيحفظوها بتظهر عند الكاشير
     const me = st;
     st.timer = setInterval(() => {

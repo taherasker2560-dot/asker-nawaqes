@@ -56,6 +56,7 @@ function fakeBooks(){
       rows:[{day:'2031-01-14',time:'20:00',head:'مبيعات نقدية',note:'',in:500,out:0,by:'كاشير تجربة'},{day:'2031-01-14',time:'21:00',head:'مصروف: كهربا تجربة',note:'فاتورة',in:0,out:65.5,by:'مالك تجربة'}]});
     if(p==='/rpc/fix_shift_count'){const c=body.p.counted;return json(200,{shift_no:41,counted:c,diff:Math.round((c-1234.5)*100)/100,delta:c-1200})}
     if(p==='/rpc/cash_accounts_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,ACCOUNTS)}
+    if(p==='/rpc/cash_categories_list'&&db.slowCats)await new Promise(r=>setTimeout(r,db.slowCats));
     if(p==='/rpc/cash_categories_list')return json(200,[{id:1,name:'كهربا تجربة',kind:'out',active:true,in_pnl:true},{id:2,name:'إيراد تجربة',kind:'in',active:true,in_pnl:false}]);
     if(p==='/rpc/fiscal_period_now'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{no:27,day:'2031-01-01',time:'00:09'})}
     if(p==='/rpc/save_misc_payment')return json(200,{no:'EX-2031-000001',repeat:false,balance:4934.5});
@@ -66,6 +67,7 @@ function fakeBooks(){
     if(p==='/rpc/account_moves_last')return json(200,{name:'بنك تجربة',total:7,
       rows:[{day:'2031-01-03',time:'09:30:00',amount:-500,party:'مورد تجربة',op:'مدفوعات نقدية - سداد مشتريات',note:'إيصال تجربة',user:'مالك تجربة'},
         {day:'2031-01-02',time:'09:00:00',amount:1500,party:null,op:'تحويل نقدية بين الحسابات',note:null,user:'مالك تجربة'}]});
+    if(p==='/rpc/post_cash_transfer'&&body.p.amount>5000&&!body.p.below)return json(400,{message:'في درج تجربة بس 5000.00 ج: مايكفيش لتحويل '+body.p.amount});
     if(p==='/rpc/post_cash_transfer')return json(200,'CT-2031-000001');
     if(p==='/v_customer_pick'&&decodeURIComponent(u.search).includes('تاني'))return json(200,[{id:6,name:'عميل تاني تجربة',phone:null,balance:80,legacy_id:'78',active:true}]);
     if(p==='/v_customer_pick')return json(200,[{id:5,name:'عميل تجربة',phone:'01000000000',balance:250,legacy_id:'77',active:true}]);
@@ -282,6 +284,9 @@ function fakeBooks(){
     assert.equal(await page.textContent('#cmOp tr.sel'),'كهربا تجربة');
     assert.equal(await page.textContent('#cmHint'),'');
     // نصوص فارما فلاي للمبلغ الغلط
+    // سهم اتداس قبل ما البنود توصل: بيتحسب أول ما توصل (كان بيضيع والعملية تفضل «سحب من صاحب المنشأة»)
+    {const w=page.locator('.ag-win[data-kind="cash-pay"]');await page.keyboard.press('Escape');await w.waitFor({state:'detached'});db.slowCats=500;await menu(page,'4.3');await page.focus('#cmOp');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+      assert.equal(await focused(page),'cmAmount');await page.waitForFunction(()=>/كهربا تجربة/.test((document.querySelector('#cmOp tr.sel')||{}).textContent||''));db.slowCats=0}
     await page.fill('#cmAmount','abc');await page.click('[data-act="save"]');
     await msg(page,/يجب ادخال قيمة رقمية فى خانة المبلغ/);
     await page.fill('#cmAmount','0');await page.click('[data-act="save"]');
@@ -632,6 +637,19 @@ function fakeBooks(){
     assert.equal(last('post_cash_transfer').body.p.from_account,7);assert.equal(last('post_cash_transfer').body.p.to_account,8);
     await page.waitForSelector('.sa-pop[data-name="ask"]');
     assert.equal(await page.textContent('.sa-qtext'),'تمت العملية هل تريد اجراء تحويل لمبلغ آخر؟');
+    // أكتر من رصيد الحساب: زي فارما فلاي بيتحوّل، بعد سؤال إن الرصيد هيبقى بالسالب. «لا» مابتحوّلش، ونفس الـuuid بيفضل
+    await page.keyboard.press('KeyY');assert.equal(await focused(page),'ctAmount');await page.waitForTimeout(80);await page.keyboard.type('9000');
+    const nT=db.calls.filter(x=>x.fn==='post_cash_transfer').length;await page.click('[data-act="save"]');
+    await page.waitForFunction(()=>/بالسالب/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
+    await page.keyboard.press('KeyN');await page.waitForSelector('.sa-pop',{state:'detached'});assert.equal(await page.inputValue('#ctAmount'),'9000');
+    assert.equal(db.calls.filter(x=>x.fn==='post_cash_transfer').length,nT+1);assert.equal(last('post_cash_transfer').body.p.below,false);const uT=last('post_cash_transfer').body.p.client_uuid;
+    await page.click('[data-act="save"]');await page.waitForSelector('.sa-pop[data-name="ask"]');
+    // أرقام بسرعة الاسكانر وEnter على السؤال: باركود، مابيتحوّلش. نفس الأرقام وبعدها دوسة ماوس: إيد، و«نعم» بتمشي (وقع في فحص GitHub 2026-12-25)
+    const fast=mouse=>page.evaluate(m=>{const k=(key,code)=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));for(const d of '9000')k(d,'Digit'+d);if(m)document.activeElement.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));return k('Enter','Enter')},mouse);   // true = Enter وصلت للسؤال
+    const nF=db.calls.filter(x=>x.fn==='post_cash_transfer').length;assert.equal(await fast(false),false);
+    assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/ده باركود/);assert.equal(db.calls.filter(x=>x.fn==='post_cash_transfer').length,nF);assert.equal(await fast(true),true);await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/تمت العملية/.test((document.querySelector('.sa-pop[data-name="ask"] .sa-qtext')||{}).textContent||''));
+    assert.equal(last('post_cash_transfer').body.p.below,true);assert.equal(last('post_cash_transfer').body.p.client_uuid,uT,'نفس العملية');
     await page.keyboard.press('KeyN');
     await page.waitForFunction(()=>!document.querySelector('.ag-win[data-kind="cash-transfer"]'));
 
