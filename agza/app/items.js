@@ -1345,6 +1345,12 @@
       c.id = r.id;
       var gone = c.origBars.filter(function (b) { return c.bars.indexOf(b) < 0; }), add = c.bars.filter(function (b) { return c.origBars.indexOf(b) < 0; });
       var p = Promise.resolve();
+      // وحدات العبوة اتغيّرت: الدفتر قسّم كميات المكونات عليها، فالكارت المفتوح ياخد الكميات الجديدة (كان أول إضافة أو حذف بيرجّع القديمة)
+      if (d && 'pack_parts' in d && c.parts.length) p = p.then(function () {
+        return ui.call('/item_contents?master_item_id=eq.' + Number(c.id) + '&select=item_id,qty_units').then(function (now) {
+          c.parts.forEach(function (x) { (now || []).forEach(function (n) { if (Number(n.item_id) === Number(x.item_id)) x.qty_units = n.qty_units; }); });
+        });
+      });
       if (gone.length) p = p.then(function () {
         return ui.call('/item_barcodes?item_id=eq.' + Number(c.id) + '&barcode=in.(' + gone.map(function (b) { return encodeURIComponent(b); }).join(',') + ')', { method: 'DELETE', headers: { Prefer: 'return=representation' } })
           .then(function (del) {

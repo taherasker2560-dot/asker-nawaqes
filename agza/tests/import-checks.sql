@@ -258,7 +258,7 @@ select tst.eq((select a.legacy_id from ph.payment_methods m join ph.cash_account
 -- ---------------------------------------------------------------- قواعد البيع من فارما فلاي
 select tst.eq((select s from rules_result), '{"contents": 1, "variable_price": 1, "allow_negative_stock": true}'::jsonb,
               'قواعد البيع: صنف «سعر متغيّر»، ومحتوى الكارت، والبيع بالسالب اتفتح لأن التاريخ فيه بيع من غير رصيد');
-select tst.eq((select master_item_id || '>' || item_id || ' ' || qty_units from ph.item_contents), '3001>1259 1.0000', 'محتوى الكارت «بالقرص»');
+select tst.eq((select master_item_id || '>' || item_id || ' ' || qty_units from ph.item_contents), '3001>1259 1.00000000', 'محتوى الكارت «بالقرص»');
 
 -- ---------------------------------------------------------------- قانون التكلفة (آخر شرا يوم البيع أو قبله)
 select tst.eq((select s from law_result), '{"lines": 7, "points": 5, "with_law_cost": 5, "pass_through_lines": 0}'::jsonb,
@@ -436,3 +436,23 @@ select tst.fails($$select ph.import_card_extras()$$, 'اتنقلت قبل كده
 select tst.fails($$update ph.sales set total = 1 where legacy_no = '1006'$$, 'اترحّل', 'فواتير فارمافلاي المنقولة مابتتعدلش');
 select tst.fails($$select ph.import_history()$$, 'فيها داتا', 'النقل مايتعملش مرتين على نفس القاعدة');
 select tst.eq((select string_agg(check_name, '، ') from ph.health_check() where not ok), null, 'الفحص الذاتي سليم بعد النقل والبيع');
+
+-- كارت كان بيتشرى بفاتورة قبل ما يبقى له مكونات: التكلفة بتتنقل الأول (import_cost_points) والمكونات بعدها (import_sale_rules)، وتكلفته بتروح على مكوناته مرة واحدة
+begin;
+delete from ph.item_cost_points;
+truncate ph.sale_line_costs, ph.group_sale_lines, ph.item_contents;
+insert into stage.cost_points (item_code, day, seq, pack_cost) values (3001, '2018-01-01', 0, 4);
+insert into ph.sales (no, branch_id, location_id, at, business_day, status, subtotal, total, paid, client_uuid, source, posted_at)
+select 'T-GRPI', s.branch_id, s.location_id, s.at, s.business_day, 'draft', 5, 5, 5, '22222222-0000-0000-0000-00000000f6b1', 'pharmafly', now() from ph.sales s where s.legacy_no = '1006';
+insert into ph.sale_lines (sale_id, item_id, batch_id, qty_units, unit_price, line_total, unit_cost)
+select s.id, x.item, (select min(b.id) from ph.batches b where b.item_id = x.item), 1, x.v, x.v, 4 from ph.sales s cross join (values (1, 3001, 5), (2, 1259, 0)) x(ord, item, v) where s.no = 'T-GRPI' order by x.ord;
+update ph.sales set status = 'posted' where no = 'T-GRPI';
+select ph.import_cost_points();
+select tst.eq((select string_agg(l.item_id || ':' || c.law_cost, ' ' order by l.id) from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id where s.no = 'T-GRPI'),
+  '3001:4.0000 1259:20.0000', 'قبل المكونات: الكارت بتكلفة شراه');
+select ph.import_sale_rules();
+select tst.eq((select string_agg(l.item_id || ':' || c.law_cost, ' ' order by l.id) from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id where s.no = 'T-GRPI'),
+  '3001:0.0000 1259:20.0000', 'وبعدها: على مكوّنه بس');
+select tst.eq((select string_agg(c.law_cost::text, ' ') from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id where s.legacy_no = '1008' and l.item_id = 3001),
+  '4.0000', 'والبيعة اللي نزل فيها الكارت من غير مكوّن فضلت على تكلفة شراه');
+rollback;

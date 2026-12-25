@@ -426,6 +426,14 @@ from (select l.id as "ID", l.tk as "TicketID", l.item as "ItemID", l.batch_key,
                   else l.sp * (l.pk + l.u / f.p) end as value
       from t_pl l join t_lp f on f.id = l.id) x;
 
+-- كارت مكوّنه هو نفسه (t_self): فارما فلاي بيكتب مع سطره سطر محتوى لنفس العلبة بسعر صفر، ومابينقصش الرصيد غير مرة (زي دفتر الحركة تحت).
+-- السطر التاني لو اتنقل، الكمية والتكلفة بتتحسب مرتين في التقارير
+create temp table t_twin on commit drop as
+select p."ID" as id from pf_raw."posItems" p
+where coalesce(p."IsContent"::boolean, false) and p."ItemID" in (select item from t_self) and coalesce(p."SalesPrice", 0) = 0
+  and exists (select 1 from pf_raw."posItems" q where q."TicketID" = p."TicketID" and q."ItemID" = p."ItemID"
+              and not coalesce(q."IsContent"::boolean, false) and q."Packs" = p."Packs" and q."Units" = p."Units");
+
 -- البيع والمرتجع (التذاكر اللي إجماليها مش صفر)
 -- المرتجع: كل حاجة بالموجب في stage (النوع هو اللي بيحدد الاتجاه). paid للمرتجع = اللي رجع كاش
 -- السطور بالقرش (زي ما import_history بيقرّبها)
@@ -435,7 +443,7 @@ select 'T' || l."TicketID", row_number() over (partition by l."TicketID" order b
        case when l.qty_units <> 0 then round(abs(l.value / l.qty_units), 4) end,
        round((case when t."Total" < 0 then -l.value else l.value end)::numeric, 2)
 from t_ln l join t_tk t on t."ID" = l."TicketID"
-where t."Total" <> 0 and t.at_ok is not null;
+where t."Total" <> 0 and t.at_ok is not null and l."ID" not in (select id from t_twin);
 
 -- صافي التذكرة = فارمافلاي بالظبط (Total − Discount، بالموجب للمرتجع). مجموع السطور مش دايمًا = Total
 -- (900 تذكرة تقريبًا، وكسور القروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي

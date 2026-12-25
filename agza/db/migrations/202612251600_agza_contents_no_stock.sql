@@ -17,6 +17,7 @@ declare
   v_low   numeric;
   v_name  text;
   v_had   boolean;
+  v_old   jsonb;   -- الكميات قبل الحفظ
   x       record;
 begin
   perform ph.require_role(array['owner', 'manager', 'pharmacist']);
@@ -56,9 +57,13 @@ begin
     raise exception 'فيه مكوّن متكرر';
   end if;
   v_had := exists (select 1 from ph.item_contents ic where ic.master_item_id = v_id);
+  select jsonb_object_agg(ic.item_id, ic.qty_units) into v_old from ph.item_contents ic where ic.master_item_id = v_id;
   delete from ph.item_contents ic where ic.master_item_id = v_id;
   insert into ph.item_contents (master_item_id, item_id, qty_units)
-  select v_id, (e ->> 'item_id')::bigint, round((e ->> 'qty_units')::numeric, 4) from jsonb_array_elements(v_lines) e;
+  -- الشاشة بتقرّب الكمية لـ4 كسور: اللي ماتغيّرش بيفضل بكسوره كلها
+  select v_id, (e ->> 'item_id')::bigint, case when round((v_old ->> (e ->> 'item_id'))::numeric, 4) = round((e ->> 'qty_units')::numeric, 4)
+                                                then (v_old ->> (e ->> 'item_id'))::numeric else round((e ->> 'qty_units')::numeric, 8) end
+    from jsonb_array_elements(v_lines) e;
   -- «صنف (ليس له رصيد) وله مكونات»: بيعه بيخصم المكونات بس. والقايمة اللي اتفضّت: الصنف رجع صنف عادي ليه رصيد
   if jsonb_array_length(v_lines) > 0 then
     update ph.items set track_stock = false where id = v_id and track_stock;

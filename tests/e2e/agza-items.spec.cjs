@@ -657,6 +657,7 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.keyboard.press('Enter');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // المكونات: صنف «بالقرص» ليه مكوّنات من صنف تاني
+    const card105=db.items.find(i=>i.id===105);card105.category_id=3;   // عشان الكارت يتحفظ من غير سؤال عن الفئة
     await find('demopack','105');
     await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
     await page.keyboard.press('F4');assert.equal(await page.isChecked('[data-f="track_stock_off"]'),true,'خدمة من غير مخزون');
@@ -685,6 +686,19 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('.it-ask [data-ask="yes"]');
     await page.waitForFunction(()=>document.querySelectorAll('#itParts tbody tr[data-pi]').length===1);
     assert.deepEqual(db.partSets.at(-1).lines,[{item_id:101,qty_units:3}]);
+    // وحدات عبوة الكارت اتغيّرت وهو مفتوح: الدفتر بيقسّم كميات المكونات، وأول إضافة بعدها بتبعت الكمية الجديدة مش القديمة
+    await page.keyboard.press('F2');await page.fill('[data-f="pack_parts"]','10');
+    db.contents.find(c=>c.master_item_id===105&&c.item_id===101).qty_units=0.3;
+    await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
+    await page.keyboard.press('F5');await page.click('[data-c="partadd"]');await page.waitForSelector('.it-sub #ipName');
+    await page.fill('#ipName','syrup');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>/DEMOCOLD SYRUP 120ML/.test(document.querySelector('.it-ippicked').textContent));
+    await page.keyboard.type('1');await page.keyboard.press('Enter');await page.waitForSelector('.it-sub',{state:'detached'});
+    assert.deepEqual(db.partSets.at(-1).lines,[{item_id:101,qty_units:0.3},{item_id:102,qty_units:1}],'كمية المكوّن بعد تغيير الوحدات من الدفتر');
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tbody tr[data-pi]').length===2);
+    await page.click('#itParts tr[data-pi="1"]');await page.click('[data-c="partdel"]');await page.waitForSelector('.it-ask');await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>document.querySelectorAll('#itParts tbody tr[data-pi]').length===1);
+    assert.equal(card105.pack_parts,10);Object.assign(card105,{pack_parts:1,category_id:null});
     // «تحميل المكونات من صنف آخر»: صنف من غير مكونات
     await page.click('[data-c="partload"]');await page.waitForSelector('.it-sub #ipName');
     await page.fill('#ipName','zinc');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');

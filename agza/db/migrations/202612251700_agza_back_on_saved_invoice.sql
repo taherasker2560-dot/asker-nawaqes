@@ -749,7 +749,9 @@ begin
     from (select distinct on (x.item_id) x.id, x.item_id, round(x.cost_total / (x.packs * greatest(i.pack_parts, 1)), 4) as uc
           from ph.purchase_invoice_lines x join ph.items i on i.id = x.item_id
           where x.invoice_id = v_id and x.cost_total > 0 and not coalesce(x.batch_id = any (v_back), false)
-            and not (i.pass_through or not i.track_stock)   -- «بالقيمة»: مش شرا صنف
+            -- «بالقيمة»: مش شرا صنف. وصنف كان ليه رصيد وقت الشرا وبقى كارت بمكونات بعدين: شراه بيفضل زي ما هو
+            and not (i.pass_through or (not i.track_stock and v_pts ->> x.item_id::text is null
+                                        and not exists (select 1 from ph.cost_points_off f where f.purchase_id = v_id and f.item_id = x.item_id)))
           order by x.item_id, x.id desc) z
     order by z.id;
     -- الصنف pass_through (كود 1): تكلفة بيعه سعره (ph.sale_line_law_cost) مش من الفاتورة، فمابتتحسبش تاني
