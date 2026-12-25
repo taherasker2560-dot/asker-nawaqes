@@ -48,7 +48,8 @@ insert into pf_raw."Cards" ("Id", "Name", "IsVendor") values (10, 'مخزن تج
 insert into pf_raw."Items" ("ID", "name", "Parts", "SalesPrice", "ContainerItem", "IsActive") values
   (501, 'DEMO BOX', 2, 40, false, true), (502, 'DEMO BY TABLET', 1, 3, true, true), (503, 'DEMO SELF', 1, 10, true, true), (504, 'DEMO NEVER LOOSE', 10, 50, false, true),
   (505, 'DEMO EMPTIED', 4, 8, false, true), (506, 'DEMO OLD SPLIT', 10, 10, false, true), (507, 'DEMO OTHER', 4, 10, false, true);
-insert into pf_raw."Ingredients" ("MasterItemID", "IngItemID", "Packs", "Units") values (502, 501, 0, 1), (503, 503, 1, 0);
+insert into pf_raw."Items" ("ID", "name", "Parts", "SalesPrice", "ContainerItem", "ServiceItem", "IsActive") values (508, 'DEMO BY TABLET, SERVICE', 1, 3, true, true, true);
+insert into pf_raw."Ingredients" ("MasterItemID", "IngItemID", "Packs", "Units") values (502, 501, 0, 1), (503, 503, 1, 0), (508, 501, 0, 1);
 
 insert into pf_raw."posTickets" ("ID", "SalesReturn", "Total", "Discount", "PaidByCustomer", "ztime", "StoreID") values
   (1, 1, 10, 0, 10, '2024-01-05 12:00', 1),   -- 5 وحدات من علبة 20
