@@ -77,7 +77,9 @@
       st.last = p;   // فلتر اللي باين على الشاشة (التقرير بالأصناف بيطلع بيه)
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
       st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
-      $q('sfFrom').value = r.from; $q('sfTo').value = r.to;
+      // تاريخ اتغيّر بإيده والبحث شغال: بيفضل (كان بيرجع للقديم أول ما النتيجة توصل)
+      if (($q('sfFrom').value || null) === p.from) $q('sfFrom').value = r.from;
+      if (($q('sfTo').value || null) === p.to) $q('sfTo').value = r.to;
       renderSummary(); renderRows(); showSel();
       msg(st.rows.length ? '' : 'مفيش فواتير بالفلتر ده في الفترة دي');
       loadDetail(true);

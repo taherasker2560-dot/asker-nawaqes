@@ -122,8 +122,9 @@
     });
     $q('#plFrom').focus();
     // زي فارما فلاي: من أول الفترة المالية لحد دلوقتي، والحساب على طول. مفيش فترات = أول الشهر
+    const dates = () => ['#plFrom', '#plFromT', '#plTo', '#plToT'].map((x) => ($q(x) || {}).value).join('|'), first = dates();
     ui.call('/rpc/fiscal_period_now', { method: 'POST', body: {} }).then((f) => {
-      if (!mine() || !f || !f.day) return;
+      if (!mine() || !f || !f.day || dates() !== first) return;   // تاريخ اتكتب قبل ما الفترة المالية توصل: بيفضل
       $q('#plFrom').value = f.day; $q('#plFromT').value = f.time || '00:00';
       $q('#plTo').value = today(); $q('#plToT').value = '23:59';
       $q('#plPeriod').innerHTML = 'من أول الفترة المالية <b dir="ltr">' + esc(dmy(f.day)) + '</b>';

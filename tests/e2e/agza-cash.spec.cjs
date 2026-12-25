@@ -45,6 +45,8 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     // «مفكرة الأحوال»: الأحدث الأول؛ واحدة في الوردية الشغالة (42)، وواحدة في 41، وواحدة قبلها
     if(p==='/rpc/note_list')return json(200,[{id:3,body:'مذكرة تجربة: الثلاجة اتصلحت',at:'2031-01-15T09:30:00+02:00'},{id:2,body:'مذكرة تجربة: العميل هيرجع بكرة',at:'2031-01-14T23:00:00+02:00'},{id:1,body:'مذكرة تجربة قديمة',at:'2031-01-10T10:00:00+02:00'}]);
+    if(p==='/rpc/handover_info'&&db.slowInfo)await new Promise(r=>setTimeout(r,db.slowInfo));
+    if(p==='/rpc/fiscal_period_now'&&db.slowPeriod)await new Promise(r=>setTimeout(r,db.slowPeriod));
     if(p==='/rpc/handover_info')return json(200,{drawer:'درج تجربة',drawer_id:7,safe:'خزنة تجربة',shift_no:42,since:'2031-01-15T06:00:00Z',sales:12,keep:50,expected:owner?1234.5:null});
     if(p==='/rpc/cash_handover'){const c=body.p.counted,l=body.p.left;return json(200,{shift_no:42,repeat:false,counted:c,left:l,safe:'خزنة تجربة',expected:owner?1234.5:null,diff:owner?Math.round((c-1234.5)*100)/100:null})}
     if(p==='/rpc/shift_list'){if(!owner)return json(400,{message:'مش مسموح'});return json(200,{drawer:'درج تجربة',rows:body.p.before_id?[]:SHIFTS})}
@@ -206,6 +208,12 @@ function fakeBooks(){
     assert.equal(await page.$('.sa-pop[data-name="denoms"]')!==null,true,'«لا» = العد فاضل');
     await page.keyboard.press('Escape');await page.keyboard.press('KeyY');
     assert.equal(await page.$('.sa-pop'),null);assert.equal(await page.inputValue('#chCounted'),'','الخروج مابياخدش العد');
+
+    // بيانات الدرج لسه ماوصلتش: Enter بيستناها، واللي بيفضل في الخزينة بيتحسب (كان ممكن يتحسب صفر) (2026-12-25)
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#chCounted'));db.slowInfo=500;
+    await page.keyboard.press('Control+KeyD');await page.waitForSelector('#chCounted');await page.fill('#chCounted','1000');await page.keyboard.press('Enter');
+    await page.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/المبلغ الذى سيبقى بالخزينة: 50\.00[\s\S]*تستلم 950\.00/);
+    await page.keyboard.press('KeyN');await page.waitForFunction(()=>!document.querySelector('.sa-pop'));db.slowInfo=0;await page.fill('#chCounted','');
 
     // ---------------------------------------------------------------- «متابعة خزينة النقدية» (Ctrl+F)
     await page.keyboard.press('Control+KeyF');

@@ -152,7 +152,8 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
     const dmy = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '');
     const many = () => my.locs.length > 1;
-    const got = (list) => { my.list = list || []; my.done = new Set(my.list.filter((r) => r.done).map((r) => r.id)); };
+    // قايمة اتطلبت قبل العلامة ووصلت بعدها: العلامة اللي لسه متعلّمة بتفضل باينة
+    const got = (list) => { my.list = list || []; my.done = new Set(my.list.filter((r) => r.done).map((r) => r.id)); (my.hot || []).forEach((on, id) => { if (on) my.done.add(id); else my.done.delete(id); }); };
     const dueCell = (r) => {
       if (!r.due) return '<td class="tl-due"></td>';
       const t = today(), open = !my.done.has(r.id);
@@ -243,11 +244,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         count();
       };
       set(on); show();
-      rpc('task_done', { p_id: r.id, p_done: on }).catch((e) => { if (st !== my) return; set(!on); show(); fail(e); });
+      my.hot = my.hot || new Map(); my.hot.set(r.id, on);
+      rpc('task_done', { p_id: r.id, p_done: on }).then(() => setTimeout(() => my.hot.delete(r.id), 2000)).catch((e) => { my.hot.delete(r.id); if (st !== my) return; set(!on); show(); fail(e); });
     };
     const all = () => ask('انهاء كل المهام المفتوحة (' + u.num(my.list.length - my.done.size) + ')؟', () =>
       load(my, 'task_done_all', { p_upto: my.list.reduce((m, r) => Math.max(m, r.id), 0) }, (n) => {
         say(u.num(n) + ' مهمة خلصت', 'ag-ok');
+        if (my.hot) my.hot.clear();   // «انهاء كل المهام» بيغلب أي علامة لسه متشالة
         load(my, 'task_list', {}, (list) => { got(list); my.sel = 0; draw(); });
       }));
     const print = () => {

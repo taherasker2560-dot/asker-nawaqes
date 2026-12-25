@@ -541,8 +541,13 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     }); };
     const AGAIN = 'في بيع أو حركة اتسجلت بعد ما فتحت الشاشة دي: عدّ الدرج تاني قبل الحفظ';
     fresher(st, body, load, () => counted.value.trim() !== '' || pops.some((p) => p.name === 'denoms'), AGAIN);
+    let early = false;
     const save = () => {
       if (st.busy) return;
+      if (!st.info) {   // بيانات الدرج لسه ماوصلتش: «المبلغ الذى سيبقى» مش معروف، فالحفظ بيستناها
+        if (!early) { early = true; load().then(() => { early = false; if (st.info && st.info.drawer && body.isConnected) save(); }).catch((e) => { early = false; fail(e); }); }
+        return;
+      }
       const c = amount(counted.value), l = amount(left.value) || 0;
       if (c === null || isNaN(c)) { flash('اكتب «قيمة المبيعات»: المبلغ اللي اتعد في الدرج', true); counted.focus(); return; }
       if (isNaN(l) || l > c) { flash('المبلغ اللي اتعد أقل من «المبلغ الذى سيبقى بالخزينة» ' + money(l), true); counted.focus(); return; }

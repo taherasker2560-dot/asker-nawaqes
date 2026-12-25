@@ -58,6 +58,7 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/receipt_info')return json(200,{pharmacy_name:'صيدلية تجربة',address:'شارع تجربة',tel:null,tel2:null,cashier_name:'POS',lines:['','','شكرا لزيارتكم','',''],after_cash:false,after_credit:false,copies:1,order:'sale'});
     if(p==='/rpc/firm_head')return json(200,{name:'صيدلية تجربة',name_en:'Test Pharmacy',address:'شارع تجربة',city:'المركز',tel:'0100000000',tel2:null,logo:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'});
+    if(p==='/rpc/sales_follow'&&db.slow)await new Promise(r=>setTimeout(r,db.slow));
     if(p==='/rpc/sales_follow'){
       if(auth!=='Bearer tok-owner')return json(403,{message:'مش مسموح: دورك (cashier) مايقدرش يعمل كده'});
       db.follows.push(body.p);return json(200,follow(body.p));
@@ -229,6 +230,10 @@ function fakeBooks(){
     await page.fill('#sfTo','2026-12-05');await page.fill('#sfFrom','2026-12-06');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.querySelector('#sfFrom').value==='2026-12-05'&&document.querySelector('#sfTo').value==='2026-12-06');
     await rowsAre(['S-2026-000003','S-2026-000001','S-2026-000002','SR-2026-000001']);
+
+    // تاريخ اتغيّر والبحث لسه شغال: بيفضل زي ما اتكتب (كان بيرجع للقديم أول ما النتيجة توصل) (2026-12-25)
+    db.slow=500;{const n=db.calls.length;await page.keyboard.press('Enter');await page.fill('#sfFrom','2026-12-04');await page.waitForTimeout(900);
+      assert.ok(db.calls.length>n,'البحث اتطلب');assert.equal(await page.inputValue('#sfFrom'),'2026-12-04')}db.slow=0;
 
     // يوم زحمة على 1366×768: الأعمدة لحد «الآجل» باينة من غير سكرول (أعمدة الخصم بعدها بالسحب زي جدول فارما فلاي) والأزرار تحت جوه الشاشة.
     // وفترة: الوقت بالشهر واليوم

@@ -209,6 +209,7 @@
     if (from) toStep(); else pickStore('from', toStep);
   }
   function askNew() {
+    if (!st.stores) { st.early = true; return; }   // «جديد» قبل ما المخازن توصل: بيتنفذ أول ما توصل (كان بيقول «مفيش مخازن تانية»)
     if (st.draft.lines.length) { ask('الغاء التحويل الحالي وعدم حفظه؟', () => startNew(null)); return; }
     startNew(null);
   }
@@ -658,7 +659,7 @@
       const from = opt && opt.from && store(opt.from) ? opt.from : null;
       if (st.draft.lines.length) say('فيه ' + st.draft.lines.length + ' سطر لسه ماتحفظوش' + (from && from !== st.draft.from ? ': احفظهم أو الغيهم الأول' : ''));
       else if (from) startNew(from, opt.all ? loadAll : null);
-      else say(started() ? '' : 'اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه');
+      else { say(started() ? '' : 'اضغط «جديد» واختار المخزن المنقول منه والمنقول اليه'); if (st.early) askNew(); }
     }).catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
   }
   window.AgzaScreens.stocktransfer = open;

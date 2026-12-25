@@ -48,6 +48,7 @@ function fakeBooks(){
       const and=sp.get('and');if(and){const ws=[...and.matchAll(/name\.ilike\.\*([^*]+)\*/g)].map(x=>x[1]);r=r.filter(c=>ws.every(w=>c.name.includes(w)||String(c.phone||'').includes(w)))}
       return json(200,r.map(c=>({id:c.id,name:c.name,phone:c.phone,credit_limit:c.credit_limit,balance:c.balance,active:c.active,legacy_id:c.legacy_id,max_ticket:c.max_ticket,
         discount_pct:c.discount_pct,has_subs:c.has_subs})))}
+    if(p==='/rpc/customer_subs_list'&&db.slow)await new Promise(r=>setTimeout(r,db.slow));
     if(p==='/rpc/customer_subs_list')return json(200,{has_subs:!!(cust(body.p_customer)||{}).has_subs,rows:subsOf(body.p_customer)});
     if(p==='/rpc/save_customer_sub'){const x=body.p;db.subSaves.push(x);
       if(x.id!=null){const s=db.subs.find(y=>y.id===x.id);
@@ -116,6 +117,11 @@ function fakeBooks(){
     await page.waitForFunction(()=>document.activeElement&&document.activeElement.hasAttribute('data-sno'));
     await page.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="credit"] [data-subpick]').disabled);
     assert.deepEqual(db.calls.filter(c=>c.p==='/rpc/customer_subs_list').at(-1).body,{p_customer:7001});
+    // قبل ما أسامي الموظفين توصل: F5 بيستناها (مش «مالوش موظفين متسجلين»)، والرقم وEnter برضه (2026-12-25)
+    {db.slow=400;await page.click(CP+' [data-code]');await page.keyboard.press('Control+A');await page.keyboard.type('78');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] input[data-code]').value==='78');
+      await page.click(CP+' [data-code]');await page.keyboard.press('Control+A');await page.keyboard.type('77');await page.keyboard.press('Enter');await page.keyboard.press('F5');
+      await page.waitForSelector(CP+' .sa-shits:not(.hidden) [data-sh]');assert.doesNotMatch(await page.textContent(CP),/مالوش موظفين|اختار العميل الأول/);
+      await page.click(CP+' [data-sno]');db.slow=0}
     await page.keyboard.type('501');await page.keyboard.press('Enter');
     assert.equal(await page.inputValue(CP+' [data-sname]'),'موظف تجربة أول');
     assert.equal(await active(page,'data-note'),true,'بعد الموظف: الملاحظات');
@@ -222,6 +228,7 @@ function fakeBooks(){
     await pg.keyboard.type('77');await pg.keyboard.press('Enter');
     await pg.waitForFunction(()=>document.activeElement&&document.activeElement.hasAttribute('data-sno'));
     await pg.keyboard.type('501');await pg.keyboard.press('Enter');   // 502 اتحذف في 3
+    await pg.waitForFunction(()=>document.querySelector('.sa-pop[data-name="credit"] [data-sname]').value!=='');
     assert.equal(await pg.inputValue(CP+' [data-sname]'),'موظف تجربة الأول');
     const out=await pg.evaluate(()=>[...document.querySelectorAll('.sa-pop[data-name="credit"] [data-sno], .sa-pop[data-name="credit"] [data-sname], .sa-pop[data-name="credit"] [data-subpick]')]
       .some(e=>{const r=e.getBoundingClientRect();return r.left<0||r.right>window.innerWidth+1}));
