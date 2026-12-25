@@ -6995,3 +6995,37 @@ insert into ph.item_contents (master_item_id, item_id, qty_units) values (12492,
 select tst.eq((select string_agg(qty_units::text, ' ' order by master_item_id) from ph.item_contents where master_item_id between 12492 and 12494), '0.1000 1.0000 3.0000',
               'الكارت المتقسّم بيطلّع وحدة لكل علبة منه، والباقي زي ما هو');
 rollback;
+-- «آخر تشغيلة للصنف» = آخر واحدة اتحركت وصلاحيتها سارية، مش آخر رقم (202612250900): المنقول من فارما فلاي أرقامه مش بترتيب الشرا
+begin;
+reset role;
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12601, 'DEMO LIVE', 1, 30, null), (12602, 'DEMO ALL OLD', 1, 30, null), (12603, 'DEMO NO DATE', 1, 30, false);
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source)
+select i, current_date + 300, 30, 20, 'purchase' from unnest(array[12601, 12603]) i order by i;
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source)
+select i, current_date - 900, 10, 5, 'import' from unnest(array[12601, 12602, 12603]) i order by i;
+insert into ph.stock_moves (at, item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select case when b.expiry < current_date then now() - interval '900 days' else now() - interval '2 days' end, b.item_id, b.id, 1, case when b.expiry < current_date then 3 else 1 end, b.unit_cost, 'opening', 1
+from ph.batches b where b.item_id between 12601 and 12603 order by b.id;
+create temp table lv as select b.item_id, b.expiry < current_date as old, b.id from ph.batches b where b.item_id between 12601 and 12603;
+grant select on lv to authenticated;
+create function pg_temp.q(p_item bigint, p_old boolean) returns numeric language sql as $$ select qty_units from ph.stock_balances where batch_id = (select id from lv where item_id = p_item and old = p_old) $$;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.post_sale(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f601',
+  'lines', '[{"item_id":12601,"packs":3},{"item_id":12602,"packs":1}]'::jsonb,
+  'payments', '[{"method":"cash","amount":120}]'::jsonb)) ->> 'on_credit')::numeric, 0::numeric, 'بيع أكتر من الرصيد الصالح بيكمّل');
+reset role;
+select tst.eq(pg_temp.q(12601, false), -2::numeric, 'الناقص على الصلاحية السارية (1 − 3)');
+select tst.eq(pg_temp.q(12601, true), 3::numeric, 'والمنتهي على الرف زي ما هو');
+select tst.eq(pg_temp.q(12602, true), 3::numeric, 'كل صلاحياته خلصت: المنتهي زي ما هو');
+select tst.eq((select sb.qty_units from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id = 12602 and b.expiry is null), -1::numeric, 'والناقص على «من غير فاتورة» لحد ما الفاتورة تتدخل');
+select tst.eq((select l.unit_cost from ph.sale_lines l where l.item_id = 12602), 5::numeric, 'وبتكلفة معروفة للصنف مش فاضية');
+select tst.eq((select h.ok from ph.health_check() h where h.check_name = 'مفيش بيع منتهي'), true, 'والفحص الذاتي سليم');
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.save_stock_count('{"client_uuid":"77777777-0000-0000-0000-00000000f601","rows":[{"item_id":12603,"location_id":1,"units":9}]}') ->> 'changed')::int, 1, 'جرد صنف كارته من غير صلاحية');
+reset role;
+select tst.eq(pg_temp.q(12603, false), 6::numeric, 'زيادة الجرد (4 ← 9) على الصلاحية السارية');
+select tst.eq(pg_temp.q(12603, true), 3::numeric, 'مش على اللي خلصت');
+rollback;
