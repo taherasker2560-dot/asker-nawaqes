@@ -335,8 +335,8 @@
   html.ag-d-modern .md-stat b { display: block; margin-top: 2px; font-size: 26px; font-weight: 600; line-height: 1.35; text-align: right; font-variant-numeric: tabular-nums; }
   html.ag-d-modern .md-stat i { color: var(--muted); font-size: 12px; font-style: normal; }
   html.ag-d-modern .md-stat.warn b { color: var(--warn-ink); }
-  html.ag-d-modern :is(#welcomeWarn, #welcomeChecks) { width: 100%; max-width: 880px; margin-top: 14px; }
-  html.ag-d-modern :is(#welcomeWarn, #welcomeChecks):empty { display: none; }
+  html.ag-d-modern :is(#welcomeHealth, #welcomeWarn, #welcomeChecks) { width: 100%; max-width: 880px; margin-top: 14px; }
+  html.ag-d-modern :is(#welcomeHealth, #welcomeWarn, #welcomeChecks):empty { display: none; }
 
   /* ---------------------------------------------------------------- المشتريات ومرتجعها: نفس الصفحة بترتيب تاني
      فوق: العنوان والأدوات، وخانات الفاتورة في كارت واحد. الأصناف واخدة العرض كله. تحت: الصنف اللي واقف عليه، والإجماليين، و«انهاء» */

@@ -136,7 +136,7 @@ function fakeBooks(){
         note:s.note,total:s.net_total,adjust:Math.round((s.net_total-sum)*100)/100,has_return:lines.some(l=>l.returned),ref2:s.ref2||null,extra_discount:s.extra_discount||0,extra_charge:s.extra_charge||0,
         cost_mode:!!s.cost_mode,lines})}
     if(p==='/rpc/edit_purchase'){const s=body.p;db.edits.push(s);
-      return json(200,{purchase_id:s.purchase_id,no:'PI-'+s.purchase_id,code:s.supplier_doc_no,total:s.net_total,old_total:db.buys[s.purchase_id-1].net_total,changes:3,repeat:false})}
+      return json(200,{purchase_id:s.purchase_id,no:'PI-'+s.purchase_id,code:s.supplier_doc_no,total:s.net_total,old_total:db.buys[s.purchase_id-1].net_total,changes:3,return_no:s.lines.some(l=>l.returned)?'PR-9':null,repeat:false})}
     // اللي دخل بالفاتورة وطلع خلاص (ph.purchase_gone)
     if(p==='/rpc/purchase_gone')return json(200,db.gone?db.buys[body.p_id-1].lines.filter(l=>l.packs>0).map(l=>({item_id:l.item_id,name:item(l.item_id).name_en,came:l.packs,gone:900})):[]);
     // «حذف» فاتورة محفوظة (ph.delete_purchase)
@@ -426,7 +426,8 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-bill'),/قبل التعديل 95\.00/);
     // السطر اللي رجع بإشعار مايتعدلش، والمخزن مايتغيرش
     await page.keyboard.press('Home');await msgHas(/السطر ده رجع للمورد بإشعار: مايتعدلش/);await focusIs('#puCode');
-    await page.keyboard.press('Minus');await msgHas(/رجع للمورد بإشعار قبل كده/);
+    await page.keyboard.press('Minus');await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟/);
+    await page.keyboard.press('KeyN');await noPop();assert.match((await rows())[2].name,/رجع للمورد بإشعار/,'«لا»: السطر زي ما هو');
     await page.click('[data-key="loc"]');await msgHas(/مخزن الفاتورة مايتغيرش في التعديل/);assert.equal(await page.$('.sa-pop'),null);
     // Delete على الشراب، وHome على السطر الأول: 4 علب
     // زي فارما فلاي: سهم لفوق مرتين لسطر الشراب ← Enter ← الكمية 0 = السطر بيتشال، والمؤشر على السطر اللي بعده
@@ -464,6 +465,41 @@ function fakeBooks(){
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من عدم حفظ التعديلات على فاتورة المشتريات الحالية/);
     await page.keyboard.press('KeyY');await noPop();await nRows(0);assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');
     assert.equal(db.edits.length,1,'الإلغاء مابعتش حاجة');
+    // «−» على فاتورة محفوظة زي فارما فلاي: على سطر عادي = بيرجع للمورد مع الحفظ، وعلى سطر راجع = بيرجع شرا ويتعدّل، و«−» تالتة بترجّعه زي ما كان
+    await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);
+    const minus=async()=>{await page.keyboard.press('Minus');await pop('ask');const q=await page.textContent('.sa-pop[data-name="ask"]');await page.keyboard.press('Enter');await noPop();return q};
+    await page.focus('#puCode');assert.match(await minus(),/متأكد من ازالة ارجاع هذا الصنف على الفاتورة؟/);assert.doesNotMatch((await rows())[2].name,/إشعار/);
+    await page.focus('#puCode');await page.keyboard.press('Home');await step('qty');await type('6');await step('d1');await page.keyboard.press('Enter');await step('x');
+    await page.keyboard.press('Enter');await pop('ask');await page.keyboard.press('Enter');await noPop();                       // صلاحيته أقل من سنة: السؤال العادي
+    await step('bonus');await page.keyboard.press('Enter');
+    await focusIs('#puCode');assert.equal((await rows())[2].qty,'6','بقى سطر شرا بيتعدّل');
+    assert.match(await minus(),/متأكد من ارجاع هذا الصنف على الفاتورة؟/);r=await rows();assert.match(r[2].name,/رجع للمورد بإشعار/);assert.equal(r[2].qty,'1','رجع زي ما كان في الدفتر');
+    await minus();await page.focus('#puCode');await page.keyboard.press('ArrowUp');
+    assert.match(await minus(),/متأكد من ارجاع هذا الصنف على الفاتورة؟/);r=await rows();assert.match(r[1].name,/إشعار: بيرجع للمورد/);assert.doesNotMatch(r[2].name,/إشعار/);
+    if(shots){await page.screenshot({path:path.join(shots,'purchases-edit-back-1366.png')})}
+    await page.focus('#puCode');await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتعدّلت: فاتورة مشتريات رقم T-100 .*وإشعار المرتجع رقم PR-9/);
+    assert.deepEqual(db.edits[1].lines.map(l=>[l.line_id,l.packs,l.returned]),[[101,2,undefined],[102,3,true],[103,1,false]],'الراجع والمرجّع متعلّمين للدفتر');
+    assert.equal(db.edits[1].gone,undefined);
+    await lbAsk(/^ارسال الاصناف الى حقيبة اللواصق؟$/);await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});await nRows(0);
+    // «حذف الصنف بعد ان كان مرتجعا»: «−» على الراجع وبعدها كميته 0 = بيتشال، والدفتر بيتقاله برقم سطره
+    await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);
+    await page.focus('#puCode');await minus();await page.focus('#puCode');await page.keyboard.press('Home');await step('qty');await type('0');await step('d1');
+    await page.keyboard.press('Enter');await step('x');await page.keyboard.press('Enter');await pop('ask');await page.keyboard.press('Enter');await noPop();await step('bonus');await page.keyboard.press('Enter');await nRows(2);
+    await page.focus('#puCode');await page.keyboard.press('Escape');await pop('finish');await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
+    await msgHas(/اتعدّلت: فاتورة مشتريات رقم T-100/);await page.waitForFunction(()=>true);
+    assert.deepEqual([db.edits[2].lines.map(l=>l.line_id),db.edits[2].gone],[[101,102],[103]],'السطر الراجع اتمسح');
+    await lbAsk(/^ارسال الاصناف الى حقيبة اللواصق؟$/);await page.keyboard.press('KeyN');await page.waitForSelector('.ag-lbl',{state:'detached'});await nRows(0);
+    // الصيدلي: الاشعار على فاتورة محفوظة للمالك والمدير، فبيتقال على طول. واللي عليها اشعار واتشالت سطورها كلها: مابتتحذفش كده، والطريق بيتقال
+    await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(3);
+    await page.evaluate(()=>{window.AgzaApp.session().role='pharmacist'});
+    await page.focus('#puCode');await page.keyboard.press('Minus');await msgHas(/ارجاع صنف على فاتورة محفوظة: للمالك والمدير بس/);await noPop();
+    await page.evaluate(()=>{window.AgzaApp.session().role='owner'});
+    await minus();
+    for(let i=3;i>0;i--){await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');await step('qty');await page.fill('.sa-entry input[data-s="qty"]','0');
+      for(let k=0;k<9&&await page.$('.sa-entry input[data-s="qty"]');k++){await page.keyboard.press('Enter');await page.waitForTimeout(60)}await focusIs('#puCode');await nRows(i-1)}
+    await page.focus('#puCode');await page.keyboard.press('Escape');await msgHas(/عليها اشعار مرتجع، فمابتتحذفش كده: Shift\+X يلغي التعديل/);await noPop();
+    await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();await nRows(0);assert.equal(db.edits.length,3);
     // «حذف الفاتورة»: السؤال قبل الحذف و«نعم» عليها المؤشر (طلبه 2026-12-14)، و«لا» (N) مابتبعتش حاجة
     await openSaved('t-100');await page.click('.sa-pop[data-name="pview"] [data-del]');await pop('ask');
     assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من حذف فاتورة المشتريات رقم \u2068T-100\u2069؟ أصنافها هتطلع من المخزون، وإجماليها \(95\.00\) هيطلع من حساب المورد/);
@@ -786,7 +822,7 @@ function fakeBooks(){
     await page.keyboard.press('Escape');await noPop();
 
     // «فاتورة بالقيمة» زي فارما فلاي (2026-12-17): كود 1 «أصناف متنوعة» (مالوش مخزون، سعره 1) سطر عادي بنفس المفاتيح: الكود ← الكمية = القيمة
-    // (من غير حد الكمية) ← الخصم، من غير وقفة صلاحية ولا رقم تشغيلة، و«−» عليه مرفوض، ومالوش لواصق؛ وفي المرتجع من غير «اختيار تاريخ الصلاحية»
+    // (من غير حد الكمية) ← الخصم، من غير وقفة صلاحية ولا رقم تشغيلة، و«−» عليه بيرجّعه للمورد في الاشعار، ومالوش لواصق؛ وفي المرتجع من غير «اختيار تاريخ الصلاحية»
     await page.setViewportSize({width:1366,height:768});
     const nb=db.buys.length,nr=db.backs.length,nbag=db.bagAdds.length;
     // خانة «بالقيمة» مابتقفش حتى لو عمود «رقم التشغيلة» ظاهر (والأعمدة التانية مقفولة)
@@ -800,7 +836,14 @@ function fakeBooks(){
     await type('12500');await step('d1');await type('2.5');await nRows(1);await focusIs('#puCode');   // 12500 فوق 9999 عادي: الكمية = القيمة
     r=await rows();assert.deepEqual([r[0].code,r[0].qty,r[0].d1,r[0].x,r[0].total],['1','12500','2.5','','12187.50']);
     if(shots){await page.screenshot({path:path.join(shots,'purchases-byvalue-1366.png')})}
-    await page.keyboard.press('Minus');await msgHas(/بالقيمة \(مالوش مخزون\): مايرجعش بـ«−»/);assert.equal(await page.$('.sa-pop'),null,'«−» على سطر بالقيمة: مفيش سؤال');
+    // «−» عليه زي أي سطر: سؤال، والاشعار بقيمته بعد الخصم، و«−» تاني بيشيله
+    await page.keyboard.press('Minus');await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من ارجاع هذا الصنف على الفاتورة؟/);
+    await page.keyboard.press('KeyY');await noPop();assert.equal(await page.locator('.sa-rows tr.back').count(),1,'السطر بالقيمة راجع');
+    assert.match(await page.textContent('.pu .sa-foot, .pu'),/الإشعار[^0-9]*-?12187\.50/);assert.match(await page.textContent('.sa-info'),/إشعار: السطر ده بيرجع للمورد/);
+    await page.keyboard.press('Escape');await pop('finish');assert.match(await page.textContent('.sa-pop[data-name="finish"]'),/الإشعار \(بيرجع للمورد\)/);
+    await page.keyboard.press('Escape');await noPop();
+    await page.keyboard.press('Minus');await pop('ask');assert.match(await page.textContent('.sa-pop[data-name="ask"]'),/متأكد من ازالة ارجاع/);await page.keyboard.press('KeyY');await noPop();
+    assert.equal(await page.locator('.sa-rows tr.back').count(),0,'و«−» تاني: رجع شرا');
     await page.keyboard.press('Escape');await pop('finish');assert.equal(await page.inputValue('.sa-pop[data-name="finish"] [data-net]'),'12187.50');
     await page.keyboard.press('Enter');await focusIs('.sa-pop [data-note]');await page.keyboard.press('Enter');
     await msgHas(new RegExp('اتحفظت: فاتورة مشتريات رقم PI-'+(nb+1)+' · الإجمالي 12187\\.50'));
@@ -810,6 +853,8 @@ function fakeBooks(){
     assert.deepEqual(sv.lines.map(l=>[l.item_id,l.packs,l.disc,l.disc2,l.expiry,l.price,l.patch,!!l.returned]),[[1,12500,2.5,0,null,1,'',false]]);
     // «تعديل» الفاتورة: سطر كود 1 بينزل «بالقيمة» (من غير خانة صلاحية)، وShift+X يسيبها
     await openSaved('T-150');await page.click('.sa-pop[data-name="pview"] [data-edit]');await noPop();await nRows(1);
+    await page.focus('#puCode');await page.keyboard.press('Minus');await pop('ask');await page.keyboard.press('KeyY');await noPop();assert.equal(await page.locator('.sa-rows tr.back').count(),1,'و«−» عليه في «تعديل» كمان');
+    await page.keyboard.press('Minus');await pop('ask');await page.keyboard.press('KeyY');await noPop();assert.equal(await page.locator('.sa-rows tr.back').count(),0);
     await page.focus('#puCode');await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');await step('qty');
     assert.match(await page.textContent('.sa-info'),/فاتورة بالقيمة/);assert.equal(await page.isDisabled('.sa-entry input[data-s="x"]'),true);
     await page.keyboard.press('Escape');await focusIs('#puCode');

@@ -872,10 +872,19 @@
       .then(function (r) {
         c.pbusy = false;
         if (st.card !== c) return;
+        var had = c.parts.length > 0;
         c.parts = r || []; c.partsOn = !!keepOn;
+        if (had || c.parts.length) noStockIs(c, c.parts.length > 0);
         renderParts(); cmsg(done);
         if (after) after();
       }).catch(function (e) { c.pbusy = false; if (st.card === c) cmsg(err(e), true); });
+  }
+  // الدفتر بيعلّم الصنف «ليس له رصيد» مع أول مكوّن وبيشيلها مع آخر واحد: الكارت المفتوح زيه، عشان الحفظ مايرجّعهاش
+  function noStockIs(c, off) {
+    var box = c.wrap.querySelector('[data-f="track_stock_off"]');
+    if (c.form) c.form.track_stock = !off;
+    if (c.orig) c.orig.track_stock = !off;
+    if (box) box.checked = off;
   }
   function containerToggle(box) {
     var c = st.card;

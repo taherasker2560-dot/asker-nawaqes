@@ -571,12 +571,14 @@ where p."item_id" <> 1;
 -- قانون التكلفة (ph.import_cost_points): تكلفة العلبة من كل سطر شرا بتاريخه، بنفس قاعدة السيستم (Hub\day\BUILD_DAY.ps1):
 -- فاتورة إجماليها موجب، CostPrice > 0، السطر اللي اترجع كله للمورد (Returned = فاتورة المرتجع) مش شرا،
 -- والتاريخ inv_date إلا لو بعد وقت الكتابة (ztime): ده غلط كتابة والوقت هو اللي بيتاخد
+-- وسطر كميته صفر (صنف اتكتب مرتين، أو اتصفّر في تعديل الفاتورة) مش شرا: مادخلش منه حاجة، فسعره مش «آخر شرا»
 truncate stage.cost_points;
 insert into stage.cost_points (item_code, day, seq, pack_cost)
 select p."item_id", (case when i."inv_date" > i."ztime" then i."ztime" else i."inv_date" end)::date, p."ID", p."CostPrice"::numeric
 from pf_raw."PurchaseItems" p
 join pf_raw."PurchaseInvoices" i on i."ID" = p."inv_id"
 where i."total" > 0 and p."CostPrice" > 0 and p."item_id" <> 1
+  and (coalesce(p."packs", 0) <> 0 or coalesce(p."units", 0) <> 0 or coalesce(p."bonus", 0) <> 0)
   and coalesce(i."inv_date", i."ztime") is not null
   and p."item_id" in (select code from stage.items)
   and not (coalesce(p."Returned", 0) > 0 and exists (

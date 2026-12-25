@@ -696,6 +696,10 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     await page.click('.it-ask [data-ask="no"]');
     assert.equal(await page.isChecked('#itContainer'),true);assert.equal(db.partSets.length,sets);
     assert.equal(await page.isDisabled('#itMade'),true,'الصنف اللي مكوناته بتتخصم مع البيع مايتعلّمش «يصنع من المكونات»');
+    // «نعم»: المكونات اتشالت، والدفتر رجّعه صنف ليه رصيد: علامة «خدمة من غير مخزون» في الكارت المفتوح بتتشال معاها، والخروج من غير سؤال حفظ
+    await page.click('#itContainer');await page.click('.it-ask [data-ask="yes"]');
+    await page.waitForFunction(()=>!document.getElementById('itContainer').checked&&!document.querySelector('[data-f="track_stock_off"]').checked);
+    assert.deepEqual(db.partSets.at(-1).lines,[]);db.contents.push({master_item_id:105,item_id:101,qty_units:3});   // اللي بعده بيحمّل منه
     await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});
 
     // «صنف (له رصيد) يصنع من المكونات التالية»: الوصفة لعبوة واحدة، بتتحفظ على طول، وتكلفتها بآخر فاتورة شرا لكل مكوّن

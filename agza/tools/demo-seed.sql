@@ -326,8 +326,8 @@ begin
     where x.d between ph.business_day() - 150 and ph.business_day() - 1
     order by x.d, x.amount desc
   loop
-    insert into ph.expenses (no, category_id, amount, account_id, business_day, at, note)
-    values (ph.next_doc_no('EX', 1::smallint, r.d), r.cat, r.amount, 2, r.d, (r.d + time '13:00') at time zone 'Africa/Cairo', r.note);
+    insert into ph.expenses (no, category_id, amount, account_id, business_day, at, note, legacy_no)   -- رقم قديم = منقول: مالوش حركة خزنة
+    select q.no, r.cat, r.amount, 2, r.d, (r.d + time '13:00') at time zone 'Africa/Cairo', r.note, q.no from (select ph.next_doc_no('EX', 1::smallint, r.d) as no) q;
   end loop;
 end $$;
 

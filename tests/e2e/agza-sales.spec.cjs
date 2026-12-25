@@ -138,7 +138,7 @@ function fakeBooks(){
     if(p==='/rpc/customer_statement')return json(200,{balance:95,from:'2030-10-04',to:'2031-01-02',rows:[{day:'2031-01-01',type:'sale',no:'S-1',note:null,amount:40,after:110},{day:'2031-01-02',type:'payment',no:'RC-1',note:'نقدي',amount:-15,after:95}]});
     if(p==='/rpc/post_sale_return'){const s=body.p;let tot=0;
       for(const l of s.lines){const it=item(l.item_id),price=l.price!=null?l.price:it.price;tot+=lineC(price,it.pack_parts,l.packs||0,l.units||0)}
-      const dc=Math.round((s.discount||0)*100);if(dc<0)return json(400,{message:'الخصم على المرتجع مايبقاش بالسالب'});if(dc>tot)return json(400,{message:'الخصم أكبر من قيمة المرتجع'});
+      const dc=Math.round((s.discount||0)*100);if(dc<=-5)return json(400,{message:'الخصم على المرتجع مايبقاش بالسالب'});if(dc>tot)return json(400,{message:'الخصم أكبر من قيمة المرتجع'});
       // «المدفوع للعميل» (ph.post_sale_return paid_out): في المرتجع الآجل بس، وبيرجع رقم سند رد الفلوس
       const out=Math.round((s.paid_out||0)*100);if(out<0)return json(400,{message:'المدفوع للعميل مايبقاش بالسالب'});
       if(out>0&&s.refund!=='credit')return json(400,{message:'المدفوع للعميل في «مرتجعات آجلة» بس (على حساب عميل)'});
