@@ -348,11 +348,13 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     });
     st.opts = o;
   }
-  function restore() {
+  const now = (e) => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value);
+  // was: القيم وقت ما الشاشة اتفتحت. اللي اتغيّر بعدها وهو مستني القايمة مابيرجعش للقديم لما القايمة توصل
+  function restore(was) {
     if (!st.opts) return;
     ui.body().querySelectorAll('input, select').forEach((e) => {
       const id = e.id || (e.name + ':' + e.value);
-      if (!(id in st.opts)) return;
+      if (!(id in st.opts) || (was && was.has(e) && was.get(e) !== now(e))) return;
       if (e.type === 'checkbox' || e.type === 'radio') e.checked = st.opts[id]; else e.value = st.opts[id];
     });
   }
@@ -361,13 +363,24 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     const r = REPORTS[st.key];
     ui.openWindow(r.title, formShell(r), 'report');
     restore();
-    if (r.ready) r.ready().then(restore).catch((e) => { if (e.message !== '401' && mine()) say(e.message, true); });
+    const was = new Map();
+    ui.body().querySelectorAll('input, select').forEach((e) => was.set(e, now(e)));
+    st.wait = null; st.go = false;
+    if (r.ready) {
+      const w = r.ready().then(() => { if (st.wait === w && mine()) restore(was); }).catch((e) => { if (st.wait === w && e.message !== '401' && mine()) say(e.message, true); }).then(() => {
+        if (st.wait !== w) return;
+        st.wait = null;
+        if (st.go && mine()) { st.go = false; show(); }
+      });
+      st.wait = w;
+    }
     const first = $q('input:not([type=checkbox]):not([type=radio]), select, input');
     if (first) first.focus();
     wire();
   }
 
   function show() {
+    if (st.wait) { st.go = true; say('بحسب…'); return; }   // قايمة الموردين أو التصنيفات لسه بتوصل: التقرير بيطلع أول ما توصل
     const r = REPORTS[st.key], token = ++st.seq;
     let job;
     try { job = r.load(); } catch (e) { say(e.message, true); return; }

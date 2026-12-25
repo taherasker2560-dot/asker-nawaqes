@@ -13,7 +13,7 @@ function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}
 const sale=(no,kind,type,customer,total,discount,paid,remaining)=>({no,kind,type,customer_code:customer?'7':null,customer,day:'2031-01-15',time:'10:0'+(no%10),total,discount,paid,remaining,by:'كاشير تجربة'});
 function fakeBooks(){
   const db={calls:[]};
-  function handle(route){
+  async function handle(route){
     const req=route.request(),u=new URL(req.url()),p=u.pathname.replace(/^\/rest\/v1/,'');
     const body=req.postData()?JSON.parse(req.postData()):null,auth=req.headers()['authorization']||'';
     const json=(status,j)=>route.fulfill({status,contentType:'application/json',body:j===undefined?'':JSON.stringify(j)});
@@ -26,6 +26,7 @@ function fakeBooks(){
     if(p==='/v_about')return json(200,[{last_import:null,last_compare:null,pending:[],last_done:null,last_sale_at:null}]);
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/v_customer_pick')return json(200,[{id:7,name:'عميل تجربة',phone:null}]);
+    if(p==='/suppliers'&&db.slow)await new Promise(r=>setTimeout(r,db.slow));
     if(p==='/suppliers')return json(200,[{id:3,name:'مورد تجربة'}]);
     if(p==='/rpc/cat_list')return json(200,[{id:11,no:1,name:'أقراص',active:true,items:4},{id:12,no:2,name:'قديمة',active:false,items:0}]);
     if(!p.startsWith('/rpc/report_'))return json(404,{message:'not here: '+p});
@@ -331,6 +332,12 @@ function fakeBooks(){
     const hi=await ths();
     for(const h of ['العبوات','الوحدات','تكلفة القطعة','التكلفة','القيمة البيعية','الربحية %','الرصيد الحالى'])assert.ok(hi.includes(h),h+' '+JSON.stringify(hi));
     assert.equal((await col(hi.indexOf('الرصيد الحالى')))[0],'4 : 2');
+    // قايمة الموردين اتأخرت: اللي اتغيّر بإيده وهو مستنيها مابيرجعش للقديم، و«عرض التقرير» بيستناها (كان بيقول «اختار المورد») (2026-12-25)
+    db.slow=700;await act('back');await page.waitForSelector('#rpItemSum');await page.uncheck('#rpByItem');await page.check('#rpPaid');
+    {const n=db.calls.length;await page.click('[data-act="show"]');await count('Showing 1 out of 1');
+      assert.equal(db.calls.length,n+1);const q=db.calls.at(-1)[1].p;assert.deepEqual([q.by,q.paid,q.unpaid,q.supplier_id],['invoice',true,true,3])}
+    db.slow=0;await act('back');await page.waitForFunction(()=>document.querySelectorAll('#rpSup option').length>1);await page.uncheck('#rpPaid');await page.check('#rpByItem');
+    await page.click('[data-act="show"]');await count('Showing 1 out of 1');
     // «مجمعة للاصناف»: سطر لكل صنف وعدد فواتيره
     await act('back');await page.waitForSelector('#rpItemSum');
     await page.check('#rpItemSum');await page.click('[data-act="show"]');await count('Showing 1 out of 1');

@@ -2017,7 +2017,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         String(c.lateFrom).split('-').reverse().join('/') + ' · «جدولة المديونية»' : '';
     };
     // موظفين العميل («عملاء تابعون» + اللي اتكتبوا على فواتيره قبل كده): بيتحمّلوا لما العميل يتختار
-    let subs = [], shits = [], sat = 0, sfor = 0;
+    let subs = [], shits = [], sat = 0, sfor = 0, sload = null, finding = null;
+    // F5 أو رقم الموظف قبل ما العميل أو موظفينه يوصلوا: بيستنى (كان بيقول «مالوش موظفين متسجلين»)
+    const later = (f) => { const w = finding || sload; if (w) w.then(() => { if (pops.indexOf(p) >= 0) later(f); }); else f(); };
     const subHide = () => { shits = []; if (slist) { slist.classList.add('hidden'); slist.innerHTML = ''; } };
     const subShow = () => {
       slist.classList.toggle('hidden', !shits.length);
@@ -2028,12 +2030,13 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       subs = []; sfor = c ? c.id : 0;
       if (!sno || !c) return Promise.resolve([]);
       const id = c.id;
-      return ui.call('/rpc/customer_subs_list', { method: 'POST', body: { p_customer: id } }).then((r) => {
+      const mine = ui.call('/rpc/customer_subs_list', { method: 'POST', body: { p_customer: id } }).then((r) => {
         if (sfor !== id) return [];
         subs = ((r && r.rows) || []).filter((x) => x.active !== false).map((x) => ({ id: x.id, no: x.no || '', name: x.name }));
         if (spick) spick.disabled = !subs.length;
         return subs;
-      }).catch(() => []);
+      }).catch(() => []).then((r) => { if (sload === mine) sload = null; return r; });
+      return (sload = mine);
     };
     const subMatch = (q) => { const t = q.trim().toLowerCase(); return subs.filter((x) => !t || x.name.toLowerCase().indexOf(t) >= 0 || x.no.toLowerCase().indexOf(t) >= 0).slice(0, 12); };
     const subChoose = (x) => { sno.value = x.no; sname.value = x.name; subHide(); focusSel(note || paid || okB); };
@@ -2140,7 +2143,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       sname.addEventListener('input', () => { sat = 0; if (!subs.length) { subHide(); return; } shits = sname.value.trim().length < 1 ? [] : subMatch(sname.value); subShow(); });
       sno.addEventListener('input', subHide);
       slist.addEventListener('click', (e) => { const x = e.target.closest('[data-sh]'); if (x) subChoose(shits[Number(x.getAttribute('data-sh'))]); });
-      spick.onclick = subPick;
+      spick.onclick = () => later(subPick);
     }
     const ok = () => {
       if (!cust) { p.err('اختار العميل بكوده أو اسمه'); focusSel(code); return; }
@@ -2186,7 +2189,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     p.key = (c) => {
       if (hits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, hits.length - 1); showHits(); return true; }
       if (shits.length && (c === 'ArrowDown' || c === 'ArrowUp')) { sat = clamp(sat + (c === 'ArrowDown' ? 1 : -1), 0, shits.length - 1); subShow(); return true; }
-      if (c === 'F5' && sno) { subPick(); return true; }
+      if (c === 'F5' && sno) { later(subPick); return true; }
       const a = document.activeElement;
       if (d && ((c === 'ArrowDown' && a === d.pc) || (c === 'ArrowUp' && a === d.am))) { focusSel(c === 'ArrowDown' ? d.am : d.pc); return true; }
       if (c !== 'Enter') return false;
@@ -2194,13 +2197,18 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
         const t = ascii(code.value).trim();
         if (!t) { focusSel(name); return true; }
         if (!/^\d+$/.test(t)) { p.err('الكود أرقام بس'); return true; }
-        findCustomers(t, true).then((r) => { if (r[0]) choose(r[0]); else p.err('مفيش عميل بالكود ده'); }).catch((e) => p.err(e.message));
+        const mine = findCustomers(t, true).then((r) => { if (r[0]) choose(r[0]); else p.err('مفيش عميل بالكود ده'); }).catch((e) => p.err(e.message)).then(() => { if (finding === mine) finding = null; });
+        finding = mine;
       } else if (a === name) {
         if (wait) go1 = true; else if (hits[at]) choose(hits[at]); else if (cust) focusSel(sno && cust.subs ? sno : (paid || okB)); else p.err(name.value.trim().length < 2 ? 'اكتب حرفين من الاسم على الأقل' : 'مفيش عميل بالاسم ده');
       } else if (sno && a === sno) {
         // الرقم بيجيب اسمه من القايمة، ورقم جديد: اكتب اسمه
-        const t = ascii(sno.value).trim(), x = t && subs.find((y) => y.no === t);
-        if (x) subChoose(x); else focusSel(t ? sname : (note || paid || okB));
+        if (!sno.value.trim()) { focusSel(note || paid || okB); return true; }
+        later(() => {
+          if (document.activeElement !== sno) return;
+          const t = ascii(sno.value).trim(), x = t && subs.find((y) => y.no === t);
+          if (x) subChoose(x); else focusSel(t ? sname : (note || paid || okB));
+        });
       } else if (sno && a === sname) {
         if (shits[sat]) subChoose(shits[sat]); else focusSel(note || paid || okB);
       } else if (a === note || (pct && a === pct) || (d && (a === d.pc || a === d.am))) focusSel(paid || okB);

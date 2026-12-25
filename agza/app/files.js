@@ -1045,7 +1045,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       return false;
     };
     load(my, 'settings_get', {}, (s) => {
-      my.s = s || {}; draw(); show('main', true);
+      my.s = s || {}; draw(); show(my.pane || 'main', true);   // اختار قسم قبل ما الإعدادات توصل: مابيرجعش للأول
       // «أدنى ربح» ليه نداء لوحده (مش من ضمن settings_get)
       if (my.s.can_edit) rpc('min_profit').then((v) => { if (st !== my || !mine()) return; my.minProfit = v == null ? '' : String(Number(v)); const el = $q('[data-minprofit]'); if (el && !el.value) el.value = my.minProfit; }).catch(() => {});
     });
