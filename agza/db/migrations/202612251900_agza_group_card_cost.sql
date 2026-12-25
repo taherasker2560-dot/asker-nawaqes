@@ -13,6 +13,7 @@
 --   6) المنقول من فارما فلاي (مالوش ربط) بيتعلّم مرة واحدة: سطر سعره صفر لصنف من مكونات الكارت في نفس التذكرة. وكل نقل جديد كمان.
 --      اللي فات بيتعلّم في الملف اللي بعده (202612251910): الحارس شغال الأول، والبيع مابيستناش.
 --   7) تغيير عدد وحدات الكارت نفسه: كمية المكوّن لوحدة الكارت بتتقسم زي سعره (كانت بتفضل زي ما هي، فالبيعة تخصم أضعاف)، والكمية بقت بـ8 كسور.
+--      وتغيير عدد أجزاء علبة المكوّن: الأجزاء بتفضل بعددها زي فارما فلاي (كارت «بالقرص» بيفضل ياخد قرص واحد).
 --   8) البيع اليومي: يوم فيه مرتجع ومفيهوش ولا بيعة كان بيقع من التقرير.
 -- الرجوع: drop trigger sale_lines_group_mark on ph.sale_lines; drop trigger sale_return_lines_group_mark on ph.sale_return_lines;
 --   drop trigger sale_line_costs_group on ph.sale_line_costs; والـview والدوال بـ«create or replace» من 202612070300 و202612110400 و202612200100
@@ -99,19 +100,32 @@ create trigger sale_line_costs_group before insert or update or delete on ph.sal
 -- -----------------------------------------------------------------------------------------------------
 -- كمية المكوّن لوحدة من الكارت بـ8 كسور (كانت 4: مكوّن واحد لكارت 30 وحدة = 0.0333، فبيع 10 كروت كان بيسيب 0.01 في الرصيد)
 alter table ph.item_contents alter column qty_units type numeric(16,8);
--- تغيير وحدات الكارت أو المكوّن. الثابت: علب المكوّن في علبة الكارت، وهو اللي بيتحفظ من غير تقريب (معنى واحد للناحيتين)
+-- علبة المكوّن اتغيّر عدد أجزائها: العلب الكاملة بتفضل علب، والأجزاء بتفضل بعددها، زي فارما فلاي (بيكتب «عبوات» و«أجزاء» لوحدهم).
+-- كارت «بالقرص» بياخد قرص واحد: العلبة كانت متسجّلة 2 وبقت 20، يفضل ياخد واحد (كان بيبقى 10 = نص علبة برضه).
+-- وعلبة من غير أجزاء (1) مافيهاش «جزء»: الكمية بتفضل نفس نصيبها من العلبة، وبترجع زي ما كانت لما الأجزاء ترجع
+create function ph.recipe_boxes(p_boxes numeric, p_old numeric, p_new numeric) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when p_old <= 1 or p_new <= 1 or p_old = p_new then p_boxes
+              else floor(round(p_boxes * p_old, 8) / p_old) + mod(round(p_boxes * p_old, 8), p_old) / p_new end
+$$;
+-- تغيير وحدات الكارت أو المكوّن. اللي بيتحفظ من غير تقريب: علب المكوّن في علبة الكارت (معنى واحد للناحيتين)
 -- الكمية = علب المكوّن × وحدات علبته ÷ وحدات علبة الكارت
 create function ph.content_qty_rescale(p_k text, p_qty numeric, p_part_old numeric, p_card_old numeric, p_part_new numeric, p_card_new numeric) returns numeric
 language plpgsql security definer set search_path = '' as $$
 declare v_exact numeric; v_new numeric;
 begin
-  select x.exact into v_exact from ph.item_parts_exact x where x.col = 'item_contents.qty_units' and x.k = p_k and x.written = p_qty;
+  -- المحفوظ من غير تقريب لازم يكون بتاع الكمية دي بالتقسيم ده (بفرق تقريب 4 كسور القديم): كارت اتشالت مكوناته ورجعت كان بياخد القديم
+  select x.exact into v_exact from ph.item_parts_exact x where x.col = 'item_contents.qty_units' and x.k = p_k and x.written = p_qty
+     and abs(x.exact * p_part_old / p_card_old - p_qty) <= 0.00005;
   if v_exact is null then
     -- وحدات المكوّن في علبة الكارت: الفرق اللي سببه تقريب الـ8 كسور بس بيتشال (0.03333333 لكارت 30 = 1، مش 0.9999999)
     v_new := p_qty * p_card_old;
     if abs(v_new - round(v_new, 4)) <= p_card_old * 0.000000005 then v_new := round(v_new, 4); end if;
     v_exact := v_new / p_part_old;
   end if;
+  -- «عبوات» و«أجزاء» لعلبة الكارت كلها، زي ما فارما فلاي بيكتبهم (الكارت المتقسّم كمان). كارت 10 وحدات كل وحدة بتاخد قرص من علبة 2 = 5 علب:
+  -- الكمية لوحدها مابتقولش هي 5 علب ولا 10 أقراص، فبتفضل 5 علب، وشاشة الصنف بتقول الكارت بقى ياخد كام
+  v_exact := ph.recipe_boxes(v_exact, p_part_old, p_part_new);
   v_new := round(v_exact * p_part_new / p_card_new, 8);
   if v_new <= 0 then v_new := 0.00000001; end if;
   if abs(v_exact * p_part_new / p_card_new - v_new) < 0.000000000001 then
@@ -214,7 +228,7 @@ begin
   return v_n;
 end $$;
 revoke all on function ph.sale_group_mark(), ph.return_group_mark(), ph.sale_cost_group(), ph.is_group_card(bigint), ph.sell_unit_cost(bigint, date),
-  ph.avg_unit_cost(bigint), ph.group_lines_import(), ph.content_qty_rescale(text, numeric, numeric, numeric, numeric, numeric) from public, anon, authenticated;
+  ph.avg_unit_cost(bigint), ph.group_lines_import(), ph.content_qty_rescale(text, numeric, numeric, numeric, numeric, numeric), ph.recipe_boxes(numeric, numeric, numeric) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION ph.import_sale_rules()
  RETURNS jsonb
@@ -425,7 +439,15 @@ begin
         case when ci.id = new.id then v_o else greatest(ci.pack_parts, 1) end, case when mi.id = new.id then v_o else greatest(mi.pack_parts, 1) end,
         greatest(ci.pack_parts, 1), greatest(mi.pack_parts, 1))
       from ph.items ci, ph.items mi where ci.id = x.item_id and mi.id = x.master_item_id and new.id in (x.item_id, x.master_item_id);
-    update ph.item_recipes x set qty_units = ph.parts_rescale('item_recipes.qty_units', (x.master_item_id || ':' || x.item_id)::text, x.qty_units, v_o, v_n, 4) where x.item_id = new.id;
+    -- ووصفة التصنيع بنفس القاعدة
+    if v_o > 1 and v_n > 1 then
+      delete from ph.item_parts_exact e using ph.item_recipes x where x.item_id = new.id and e.col = 'item_recipes.qty_units' and e.k = x.master_item_id || ':' || x.item_id;
+      update ph.item_recipes x set qty_units = round(ph.recipe_boxes(x.qty_units / v_o, v_o, v_n) * v_n, 4) where x.item_id = new.id;
+    else
+      delete from ph.item_parts_exact e using ph.item_recipes x where x.item_id = new.id and e.col = 'item_recipes.qty_units' and e.k = x.master_item_id || ':' || x.item_id
+         and round(e.exact * v_o, 4) <> x.qty_units;
+      update ph.item_recipes x set qty_units = ph.parts_rescale('item_recipes.qty_units', (x.master_item_id || ':' || x.item_id)::text, x.qty_units, v_o, v_n, 4) where x.item_id = new.id;
+    end if;
     -- العلب مكتوبة لوحدها هنا، و«أجزاء» جنبها
     update ph.quote_lines x set units = ph.parts_rescale('quote_lines.units', (x.quote_id || ':' || x.line_no)::text, x.units, v_o, v_n, 2) where x.item_id = new.id
        and (x.units <> 0 or exists (select 1 from ph.item_parts_exact e where e.col = 'quote_lines.units' and e.k = x.quote_id || ':' || x.line_no and e.written = 0));

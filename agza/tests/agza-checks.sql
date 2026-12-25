@@ -7612,6 +7612,76 @@ update ph.item_contents set qty_units = 0.03333333 where master_item_id = 12676;
 delete from ph.item_parts_exact where col = 'item_contents.qty_units' and k = '12676:12675';
 update ph.items set pack_parts = 1 where id = 12676;
 select tst.eq((select qty_units from ph.item_contents where master_item_id = 12676), 1.00000000, 'وحدة لكل علبة كارت 30 وحدة: بترجع 1 بالظبط');
+-- كارت «بالقرص»: عدد أجزاء علبة المكوّن اتغيّر، والكارت يفضل ياخد قرص واحد زي فارما فلاي (كان بياخد 10 من علبة بقت 20 بدل 2)
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12677, 'DEMO LOOSE BOX', 2, 40, false, true), (12678, 'DEMO LOOSE CARD', 1, 2, false, false), (12679, 'DEMO BOX CARD', 1, 60, false, false);
+set role authenticated;
+select ph.save_purchase(jsonb_build_object('client_uuid', '22222222-0000-0000-0000-00000000f6d0', 'supplier_id', (select id from ph.suppliers where legacy_id = '9871'), 'supplier_doc_no', 'T-GRP4', 'lines', '[{"item_id":12677,"packs":10,"disc":20,"price":40}]'::jsonb));
+select ph.item_contents_set('{"item_id": 12678, "lines": [{"item_id": 12677, "qty_units": 1}]}');
+select ph.item_contents_set('{"item_id": 12679, "lines": [{"item_id": 12677, "qty_units": 3}]}');
+reset role;
+insert into ph.item_recipes (master_item_id, item_id, qty_units) values (12676, 12677, 3);
+create function tst.loose() returns text language sql as $$
+  select string_agg(x.q, ' ' order by x.o) from (
+    select master_item_id as o, trim_scale(qty_units)::text as q from ph.item_contents where item_id = 12677
+    union all select 99999, trim_scale(qty_units)::text from ph.item_recipes where item_id = 12677) x
+$$;
+update ph.items set pack_parts = 20 where id = 12677;
+select tst.eq(tst.loose(), '1 21 21', 'العلبة 2 بقت 20: قرص يفضل قرص، وعلبة وجزء = 21 (والوصفة زيهم)');
+set role authenticated;
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f6d1","lines":[{"item_id":12678,"packs":3}],"payments":[{"method":"cash","amount":6}]}');
+select tst.eq((select concat(sum(l.qty_units), ' / ', sum(l.qty_units * c.law_cost)::numeric(9,2)) from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id
+  where s.client_uuid = '22222222-0000-0000-0000-00000000f6d1' and l.item_id = 12677), '3.00 / 4.80', '3 كروت = 3 أقراص من علبة 20 (تكلفتها 32)');
+select tst.eq((select sum(b.qty_units) from ph.stock_balances b where b.item_id = 12677), 197.00, 'والرصيد نقص 3 أقراص');
+-- نكمّل العلبة المفتوحة عشان التقسيم يتغيّر
+select ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f6d2","lines":[{"item_id":12678,"packs":17}],"payments":[{"method":"cash","amount":34}]}');
+reset role;
+update ph.items set pack_parts = 24 where id = 12677;
+update ph.items set pack_parts = 16 where id = 12677;
+select tst.eq(tst.loose(), '1 17 17', '24 وبعدها 16: لسه قرص، وعلبة وجزء = 17');
+update ph.items set pack_parts = 3 where id = 12677;
+update ph.items set pack_parts = 7 where id = 12677;
+select tst.eq(tst.loose(), '1 8 8', 'والعدد الفردي من غير كسور');
+update ph.items set pack_parts = 1 where id = 12677;
+update ph.items set pack_parts = 7 where id = 12677;
+select tst.eq(tst.loose(), '1 8 8', 'علبة من غير أجزاء وبعدها رجعت 7: زي ما كانت');
+select tst.eq((select count(*) from ph.item_parts_exact e where e.col in ('item_contents.qty_units', 'item_recipes.qty_units') and e.k like '%:12677'), 0::bigint, 'ومفيش كسور متعلّقة');
+drop function tst.loose();
+-- كارت متقسّم هو نفسه: «عبوات» و«أجزاء» لعلبته كلها. كارت 3 وحدات بياخد علبة، وكارتين 30 وحدة كل واحد بياخد قرص
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12680, 'DEMO LOOSE BOX TWO', 20, 40, false, true), (12681, 'DEMO THREE CARD', 3, 45, false, false),
+  (12682, 'DEMO THIRTY A', 30, 30, false, false), (12683, 'DEMO THIRTY B', 30, 30, false, false), (12684, 'DEMO THIRD CARD', 1, 15, false, false);
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12681, "lines": [{"item_id": 12680, "qty_units": 6.66666667}]}');
+select ph.item_contents_set('{"item_id": 12682, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+select ph.item_contents_set('{"item_id": 12683, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+reset role;
+create function tst.loose2() returns text language sql as $$ select string_agg(trim_scale(qty_units)::text, ' ' order by master_item_id) from ph.item_contents where item_id = 12680 $$;
+update ph.items set pack_parts = 30 where id = 12680;
+select tst.eq(tst.loose2(), '10 0.03333333 0.03333333', 'علبة 20 بقت 30: العلبة علبة، والقرص قرص');
+-- كارت اتشالت مكوناته ورجعت بعد تغيير تاني: الكمية اللي اتكتبت هي الأصل، مش المحفوظ القديم
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12682, "lines": []}');
+reset role;
+update ph.items set pack_parts = 20 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12681), 6.66666667, 'رقم اتكتب غلط واتصلّح: الكارت المتقسّم رجع زي ما كان');
+set role authenticated;
+select ph.item_contents_set('{"item_id": 12682, "lines": [{"item_id": 12680, "qty_units": 0.03333333}]}');
+reset role;
+update ph.items set pack_parts = 24 where id = 12680;
+select tst.eq(tst.loose2(), '8 0.03333333 0.03333333', '20 ثم 24: الكارتين الـ30 لسه بياخدوا نفس القرص');
+update ph.items set pack_parts = 60 where id = 12683;
+update ph.items set pack_parts = 30 where id = 12683;
+select tst.eq(tst.loose2(), '8 0.03333333 0.03333333', 'وتقسيم الكارت نفسه لما يتغيّر ويرجع');
+-- ترتيب التغيير مابيفرقش: الكارت الأول أو العلبة الأول
+update ph.items set pack_parts = 10 where id = 12681;
+update ph.items set pack_parts = 30 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12681), 3.00000000, 'كارت 10 وحدات بياخد علبة 30: 3 لكل وحدة');
+-- تلت علبة محفوظ بـ4 كسور من النسخة القديمة: بيرجع 1 بالظبط لما الأجزاء ترجع 3
+update ph.items set pack_parts = 1 where id = 12680;
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12684, 12680, 0.3333);
+insert into ph.item_parts_exact (col, k, written, exact) values ('item_contents.qty_units', '12684:12680', 0.3333, 1.0 / 3);
+update ph.items set pack_parts = 3 where id = 12680;
+select tst.eq((select qty_units from ph.item_contents where master_item_id = 12684), 1.00000000, 'الكسر المحفوظ من قبل كده بيتقرا');
+drop function tst.loose2();
 -- مكوّن مالوش شرا: التكلفة مش معروفة (مش صفر)
 delete from ph.item_cost_points where item_id = 12672;
 select tst.eq(ph.sell_unit_cost(12671, ph.business_day()), null::numeric, 'مكوّن مالوش شرا: التكلفة مش معروفة');

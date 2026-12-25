@@ -103,7 +103,7 @@ function fakeBooks(){
         if(b)rows=rows.filter(x=>x.barcode===b.slice(3));if(iid)rows=rows.filter(x=>x.item_id===Number(iid.slice(3)));
         return json(200,rows);
       }
-      if(m==='POST'){body.forEach(r=>db.bars.push(r));db.writes.push({op:'POST barcodes',body});return json(201)}
+      if(m==='POST'){if(db.failBar){db.failBar=false;return json(500,{message:'demo'})}body.forEach(r=>db.bars.push(r));db.writes.push({op:'POST barcodes',body});return json(201)}
       if(m==='DELETE'){const iid=Number(sp.get('item_id').slice(3)),gone=/^in\.\((.*)\)$/.exec(sp.get('barcode'))[1].split(',');
         const del=db.bars.filter(x=>x.item_id===iid&&gone.includes(x.barcode));db.bars=db.bars.filter(x=>!del.includes(x));
         db.writes.push({op:'DELETE barcodes',gone});return json(200,del)}
@@ -111,6 +111,8 @@ function fakeBooks(){
     if(p==='/rpc/item_contents_set'){db.partSets=(db.partSets||[]).concat([body.p]);const mid=body.p.item_id;
       db.contents=db.contents.filter(c=>c.master_item_id!==mid).concat(body.p.lines.map(l=>({master_item_id:mid,item_id:l.item_id,qty_units:l.qty_units})));
       return json(200,db.contents.filter(c=>c.master_item_id===mid).sort((a,b)=>a.item_id-b.item_id).map(c=>{const i=db.items.find(x=>x.id===c.item_id);return {item_id:c.item_id,qty_units:c.qty_units,name:i.name_en,parts:i.pack_parts}}))}
+    if(p==='/item_contents'&&sp.get('item_id'))return json(200,db.contents.filter(c=>c.item_id===Number(sp.get('item_id').slice(3))).map(c=>{const k=db.items.find(x=>x.id===c.master_item_id);return {qty_units:c.qty_units,card:{name_en:k.name_en}}}));
+    if(p==='/item_contents'&&db.failParts){db.failParts=false;return json(500,{message:'demo'})}
     if(p==='/item_contents')return json(200,db.contents.filter(c=>c.master_item_id===Number(sp.get('master_item_id').slice(3))));
     // «صنف (له رصيد) يصنع من المكونات التالية» (ph.item_recipe / item_recipe_set): الوصفة لعبوة بتكلفتها (أرقام مصنوعة)
     if(p==='/item_recipes')return json(200,(db.recipes||[]).filter(r=>r.master===Number(sp.get('master_item_id').slice(3))).map(r=>({item_id:r.item_id,qty_units:r.qty_units})));
@@ -689,6 +691,9 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     // وحدات عبوة الكارت اتغيّرت وهو مفتوح: الدفتر بيقسّم كميات المكونات، وأول إضافة بعدها بتبعت الكمية الجديدة مش القديمة
     await page.keyboard.press('F2');await page.fill('[data-f="pack_parts"]','10');
     db.contents.find(c=>c.master_item_id===105&&c.item_id===101).qty_units=0.3;
+    // قراية الكميات الجديدة وقفت بعد ما الوحدات اتحفظت: «حفظ» تاني بيقراها (كان بيسيب القديمة، وأول «اضافة» ترجّعها للدفتر)
+    db.failParts=true;await page.keyboard.press('F10');await page.waitForFunction(()=>{const t=document.getElementById('itCardMsg').textContent;return t&&!/بيحفظ|اتحفظ/.test(t)});
+    assert.equal(db.items.find(i=>i.id===105).pack_parts,10);
     await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ/.test(document.getElementById('itCardMsg').textContent));
     await page.keyboard.press('F5');await page.click('[data-c="partadd"]');await page.waitForSelector('.it-sub #ipName');
     await page.fill('#ipName','syrup');await page.waitForSelector('.it-ipres tr[data-ri]');await page.keyboard.press('Enter');
@@ -926,6 +931,28 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     // خانات فارما فلاي في الكارت (2026-12-09): الرجوع للاسم القديم ولسعر البيع القديم، الرف والدرج، أقصى حد وحجم الطلب والتنبيه
     // قبل الصلاحية، وحظر البيع؛ وعدد الأجزاء مايتغيّرش والرصيد فيه علبة مفتوحة
     await page.keyboard.press('Control+I');await page.waitForSelector('#itQ');
+    // العلب مقفولة: التقسيم بيتغيّر، والرسالة بتقول كارت «بالقرص» بياخد كام جزء من العلبة الجديدة؛ والرقم اللي اتكتب غلط بيتصلّح والكارت مفتوح
+    {const it=db.items.find(x=>x.id===101),had=it.onhand_units,cs=db.contents;it.onhand_units=8;
+      db.contents=[{master_item_id:105,item_id:101,qty_units:1}];
+      if(await page.$('.it-cardwrap')){await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'})}   // الكارت اللي مفتوح من قبلها
+      // Enter مرتين ورا بعض قبل ما النتيجة تيجي: الكارت بيفتح لوحده (كان بيدوّر تاني ويستنى Enter تالت)
+      await page.fill('#itQ','democold 500');await page.focus('#itQ');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="pack_parts"]');
+      assert.equal(await page.inputValue('.it-card [data-f="name_en"]'),it.name_en);
+      const save=async v=>{await page.fill('[data-f="pack_parts"]',v);await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ|لا يمكنك/.test(document.getElementById('itCardMsg').textContent));return cardMsg()};
+      assert.equal(await save('20'),'اتحفظ ✓ · «DEMOPACK BOX» بياخد 1 جزء من 20: لو مش كده عدّله من «مكونات»');
+      if(shots)await page.screenshot({path:path.join(shots,'agza-items-loose-1366.png')});
+      db.contents=[{master_item_id:105,item_id:101,qty_units:3}];
+      assert.equal(await save('2'),'اتحفظ ✓ · «DEMOPACK BOX» بياخد 1 عبوة و1 جزء من 2: لو مش كده عدّله من «مكونات»');
+      // التقسيم اتحفظ والباركود اللي بعده وقف: «حفظ» تاني بيكمّل، مش بيترفض «رصيد اجزاء» · والكمية لوحدة من الكارت، زي تاب «مكونات» · وعلبة ناقصة شعرة من التقريب = علبة
+      const bars=db.bars.slice();db.failBar=true;db.contents=[{master_item_id:105,item_id:101,qty_units:2.99999999}];
+      await page.keyboard.press('F3');await page.fill('#itBarIn','6220000099994');await page.press('#itBarIn','Enter');await page.waitForFunction(()=>/6220000099994/.test(document.getElementById('itBars').textContent));await page.click('.it-card [data-tab="0"]');
+      await page.fill('[data-f="pack_parts"]','3');await page.keyboard.press('F10');await page.waitForFunction(()=>{const t=document.getElementById('itCardMsg').textContent;return t&&!/بيحفظ|اتحفظ/.test(t)});
+      assert.equal(it.pack_parts,3);assert.equal(/اجزاء/.test(await cardMsg()),false);
+      await page.keyboard.press('F10');await page.waitForFunction(()=>/اتحفظ|لا يمكنك/.test(document.getElementById('itCardMsg').textContent));
+      assert.equal(await cardMsg(),'اتحفظ ✓ · «DEMOPACK BOX» بياخد 1 عبوة: لو مش كده عدّله من «مكونات»');assert.equal(db.bars.length,bars.length+1);
+      assert.equal(await save('2'),'اتحفظ ✓ · «DEMOPACK BOX» بياخد 1 عبوة و1 جزء من 2: لو مش كده عدّله من «مكونات»');db.bars=bars;
+      assert.equal(it.pack_parts,2);it.onhand_units=had;db.contents=cs;
+      await page.keyboard.press('Escape');await page.waitForSelector('.it-cardwrap',{state:'detached'});}
     await find('democold 500','101');await page.keyboard.press('Enter');await page.waitForSelector('.it-card [data-f="name_en"]');
     assert.equal(await page.isVisible('[data-c="oldname"]'),true,'زرار «الرجوع للاسم القديم» ظاهر');
     await page.click('[data-c="oldname"]');await page.waitForSelector('.it-ask');
