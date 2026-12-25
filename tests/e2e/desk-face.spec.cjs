@@ -430,7 +430,7 @@ run('Desk face: «الكاشير» as PharmaFly: the grid, its keys, the search,
  await page.keyboard.press('Enter');await page.keyboard.press('Enter');
  await pop(page,'ask');await page.keyboard.press('Enter');await gonePop(page,'ask');   // «لا»
  assert.equal((await saved(table)).length,1,'«لا» saves nothing');
- await page.keyboard.press('KeyS');await pop(page,'credit');await page.waitForTimeout(30);
+ await page.keyboard.press('KeyR');await pop(page,'credit');await page.waitForTimeout(30);
  await page.keyboard.press('Enter');await page.keyboard.press('Enter');   // saved again: it must ask again
  await pop(page,'ask');
  assert.match(await page.textContent('#pf .pf-w-ask .pf-qtext'),/متجاوز الحد.*110 ج.*100 ج/);
@@ -771,17 +771,29 @@ run('Desk face: «الكاشير»: F2 has «خصم ½ 1 2 3» and «زوّد ½
  const one=(await table('ar_temp_sales')).filter((r)=>r.id!=='held-1')[0];
  assert.deepEqual([one.total,one.adjust,one.items.map((x)=>x.c)],[100,2,[4875,7001]],'saved with the button\'s figure as its one adjustment');
 
- // 3b) the S that opens the cash window (S = save) is not also «زوّد 1»; a key held down is one press
+ // 3b) S inside the cash window = «زوّد 1»; a key held down is one press
  await typeCode(page,'9001');await rowsAre(page,1);
  assert.equal(await total(page),'2.00');
- await page.keyboard.press('KeyS');await pop(page,'cash');await page.keyboard.press('KeyS');
- assert.equal(await value(),'2.00','the S that opened it did not add a pound');
+ await page.keyboard.press('KeyC');await pop(page,'cash');await page.keyboard.press('KeyC');
+ assert.equal(await value(),'2.00','the letter that opened it did nothing inside it');
  await page.waitForTimeout(800);await page.keyboard.press('KeyS');
  assert.equal(await value(),'3.00','a later S does');
  await page.keyboard.down('KeyW');await page.keyboard.down('KeyW');await page.keyboard.up('KeyW');
  assert.equal(await value(),'1.00','a held key is one press, not a press and a press back');
  await page.keyboard.press('Escape');await gonePop(page,'cash');
  assert.equal(await total(page),'2.00','closing the window changed nothing on the bill');
+ // S = «حفظ للإسترجاع» (owner 2026-12-24: it opened the cash window exactly like C): put aside by name, no sale, and back from «خيارات»
+ {const n0=(await table('ar_temp_sales')).length,held=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('asker-ts-held')||'[]').map((h)=>[h.name,h.bill.cart.length]));
+  await page.keyboard.press('KeyS');await pop(page,'hold');assert.equal(await page.locator('#pf .pf-w-cash').count(),0,'S takes no money');
+  await page.keyboard.press('Enter');assert.match(await page.textContent('#pf .pf-w-hold .pf-err'),/ادخل اسم/);
+  await page.keyboard.type('زبون الحفظ',{delay:20});await page.keyboard.press('Enter');await gonePop(page,'hold');await rowsAre(page,0);
+  assert.deepEqual(await held(),[['زبون الحفظ',1]]);assert.equal((await table('ar_temp_sales')).length,n0,'no sale was saved');
+  await page.evaluate(()=>[...document.querySelectorAll('#pf button')].find((b)=>/^خيارات/.test(b.textContent.trim())).click());await pop(page,'options');
+  await page.evaluate(()=>[...document.querySelectorAll('#pf .pf-w-options [data-m]')].find((b)=>/تذاكر مبيعات محفوظة/.test(b.textContent)).click());await pop(page,'held');
+  assert.match((await page.textContent('#pf .pf-w-held tbody')).replace(/\s+/g,' '),/زبون الحفظ.*2\.00/);await shot(page,'desk-cashier-held');
+  await page.keyboard.press('Enter');await gonePop(page,'held');await rowsAre(page,1);assert.equal(await total(page),'2.00');assert.deepEqual(await held(),[]);
+  await page.keyboard.press('KeyS');await pop(page,'hold');assert.equal(await page.inputValue('#pf .pf-w-hold [data-n]'),'زبون الحفظ','held again under the same name');
+  await page.keyboard.press('Escape');await gonePop(page,'hold');await rowsAre(page,1)}
  // 3c) an item's name that starts with a command letter (C R S M) is typed, not run, and nothing is saved (owner 2026-12-23)
  {const cellIs=(w)=>page.waitForFunction((x)=>!document.querySelector('#pf .pf-pop')&&document.querySelector('#pfCode').value===x,w),atCell=()=>page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='pfCode');
   const was=(await table('ar_temp_sales')).length;

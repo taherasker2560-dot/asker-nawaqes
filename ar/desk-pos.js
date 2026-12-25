@@ -39,7 +39,7 @@
     [['F2'], 'خصم'],
     [['C'], 'مبيعات نقدية'],
     [['R'], 'مبيعات آجلة'],
-    [['S'], 'حفظ'],
+    [['S'], 'حفظ للإسترجاع (من غير قبض)'],
     [['M'], 'مذكرة'],
     [['Shift+X'], 'إلغاء العملية'],
     [['↑', '↓'], 'اختار سطر في الفاتورة'],
@@ -423,12 +423,13 @@
   const acts = (ok, other) => `<p class="pf-err" role="alert"></p><div class="pf-acts"><button type="button" class="pf-ok" data-pf-ok>${ok}</button>${other || '<button type="button" data-pf-close>خروج</button>'}</div>`;
 
   // «تأكيد»: «لا» has the focus, as PharmaFly's own questions; Y / N, the arrows and Enter
-  function ask(text, yes) {
+  // no = what «لا» does; ready = «نعم» has the focus (Enter = yes)
+  function ask(text, yes, no, ready) {
     const p = popup('ask', 'تأكيد', `<p class="pf-qtext">${esc(text)}</p><div class="pf-acts"><button type="button" data-yes>نعم</button><button type="button" class="pf-ok" data-no>لا</button></div>`);
     const y = p.q('[data-yes]'), n = p.q('[data-no]');
     y.onclick = () => { close(p); yes(); };
-    n.onclick = () => close(p);
-    n.focus();
+    n.onclick = () => { close(p); if (no) no(); };
+    (ready ? y : n).focus();
     p.key = (c) => {
       if (c === 'ArrowLeft' || c === 'ArrowRight') { (document.activeElement === y ? n : y).focus(); return true; }
       if (c === 'KeyY') { y.click(); return true; }
@@ -665,7 +666,7 @@
       key(c, e) {
         const q = QUICK.find((x) => x[0] === c), z = c === 'KeyZ' || c === 'KeyX';
         if (!q && !z) return false;
-        // a held key, or the letter that has only just opened this window (S = save), is not a press of its button
+        // a held key, or the letter that has only just opened this window, is not a press of its button
         if ((e && e.repeat) || (c === opened.c && Date.now() - opened.at < 700)) return true;
         if (q) pickQuick(q[2]);
         else { const b = rounds.querySelectorAll('[data-round]')[c === 'KeyZ' ? 0 : 1]; if (b) pickRound(b); }
@@ -871,6 +872,76 @@
     t.setSelectionRange(t.value.length, t.value.length);
   }
 
+  // «حفظ للإسترجاع» (S; PharmaFly «ادخل اسم لتعريف تذكرة البيع»): the bill is put aside under a name, with no sale and no money, and comes back from «خيارات ← تذاكر مبيعات محفوظة».
+  // Until 2026-12-24 S opened the cash window exactly like C (found by the owner)
+  function openHold() {
+    if (waiting()) return;
+    const d = D(), v = d.view();
+    if (!rowsOf(v)) return flash('ضيف صنف الأول', true);
+    const p = popup('hold', 'حفظ للإسترجاع', `<label class="pf-f"><span>ادخل اسم لتعريف تذكرة البيع</span><input data-n type="text" maxlength="60" dir="auto" autocomplete="off" value="${esc(d.heldName() || (v.cust ? v.cust.name : ''))}"></label><p class="pf-err" role="alert"></p><div class="pf-acts"><button type="button" class="pf-ok" data-pf-ok>حفظ (Enter)</button><button type="button" data-pf-close>خروج</button></div>`);
+    const box = p.q('[data-n]');
+    let first = 0, sure = false;
+    box.addEventListener('input', () => { p.err(''); if (!first) first = Date.now(); });
+    const ok = () => {
+      const name = box.value.trim(), ch = opened.p === p && opened.run ? opened.run : '', item = (ch + name).toLowerCase();
+      if (!name) { p.err('ادخل اسم لتعريف تذكرة البيع'); focusSel(box); return; }
+      // a slow typist writing an item's name that starts with S: the window opened on its first letter and the rest came into the name box. When there is such an item, it asks first
+      if (!sure && ch && first && first - opened.at < 1500 && item.length >= 3 && d.search(item, false).some((x) => [x.name, x.ar].some((n) => String(n || '').toLowerCase().startsWith(item)))) {
+        ask(`فيه أصناف اسمها بيبدأ بـ«${item}»: عاوز تدوّر على الصنف؟`, () => { close(p); openSearch(item); }, () => { sure = true; ok(); }, true);
+        return;
+      }
+      const why = d.hold(name);
+      if (why) { p.err(why === 'full' ? 'فيه 50 تذكرة محفوظة: رجّع أو الغي واحدة الأول' : 'التذكرة مااتحفظتش: جرّب تاني'); return; }
+      close(p); sel = null; closeLive(); render(); setTimeout(home, 0);
+      flash(`اتحفظت للإسترجاع باسم «${name}»: ترجع من «خيارات ← تذاكر مبيعات محفوظة»`);
+    };
+    p.q('[data-pf-ok]').onclick = ok;
+    p.key = (c, e) => {
+      if (e && e.repeat && c === opened.c && opened.p === p && !first) return true;   // S still held down: not typing
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('[data-pf-close]')) a.click(); else ok();
+      return true;
+    };
+    p.home = () => box;
+    focusSel(box);
+  }
+  // «تذاكر مبيعات محفوظة» (PharmaFly «استرجاع فاتورة مبيعات»): Enter takes the bill back, Del cancels it
+  function openHeld() {
+    if (waiting()) return;
+    const d = D(), rows = d.held();
+    if (!rows.length) return flash('مفيش تذاكر محفوظة');
+    let at = 0;
+    const when = (s) => { const t = new Date(s); return Number.isNaN(t.getTime()) ? '' : t.toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ''); };
+    const p = popup('held', 'استرجاع فاتورة مبيعات', '<div class="pf-list"><table><colgroup><col><col class="c-code"><col class="c-p"><col class="c-code"></colgroup><thead><tr><th>الاسم</th><th>الأصناف</th><th>المجموع</th><th>اتحفظت</th></tr></thead><tbody>' +
+      rows.map((r, i) => `<tr data-k="${i}"><td class="pf-name"><span class="notr" dir="auto">${esc(r.name)}</span>${r.kind === 'return' ? '<small>مرتجع</small>' : ''}</td><td dir="ltr">${r.n}</td><td dir="ltr">${n2(r.due)}</td><td dir="ltr">${esc(when(r.at))}</td></tr>`).join('') +
+      '</tbody></table></div><p class="pf-err" role="alert"></p><div class="pf-acts"><button type="button" class="pf-ok" data-pf-ok>تحميل (Enter)</button><button type="button" data-drop>الغاء (Del)</button><button type="button" data-pf-close>خروج</button></div>');
+    const trs = [...p.w.querySelectorAll('tbody tr')];
+    const mark = () => { trs.forEach((tr, i) => tr.classList.toggle('on', i === at)); if (trs[at].scrollIntoView) trs[at].scrollIntoView({ block: 'nearest' }); };
+    const load = () => {
+      const r = d.takeHeld(rows[at].id);
+      if (!r.ok) { p.err(r.why === 'full' ? 'فيه 3 فواتير مفتوحة: احفظ واحدة أو الغيها الأول' : r.why === 'kind' ? 'المرتجع مش مفتوح ليك' : 'التذكرة دي اتحمّلت أو اتلغت قبل كده'); return; }
+      close(p); sel = null; render(); setTimeout(home, 0);
+      flash(r.moved ? `اترجعت التذكرة «${r.name}»، وأسعار فيها اتحدّثت` : `اترجعت التذكرة «${r.name}»`, !!r.moved);
+    };
+    const drop = () => { const r = rows[at]; ask(`تلغي التذكرة «${r.name}»؟`, () => { d.dropHeld(r.id); close(p); flash(`اتلغت التذكرة «${r.name}»`); if (d.held().length) openHeld(); }); };
+    p.w.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.dataset.k); mark(); } });
+    p.w.addEventListener('dblclick', (e) => { if (e.target.closest('tr[data-k]')) load(); });
+    p.q('[data-pf-ok]').onclick = load;
+    p.q('[data-drop]').onclick = drop;
+    p.key = (c) => {
+      if (c === 'ArrowDown' || c === 'ArrowUp') { at = clamp(at + (c === 'ArrowDown' ? 1 : -1), 0, rows.length - 1); mark(); return true; }
+      if (c === 'Delete') { drop(); return true; }
+      if (c !== 'Enter') return false;
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('[data-pf-close], [data-drop]')) a.click(); else load();
+      return true;
+    };
+    p.home = () => p.q('[data-pf-ok]');
+    mark();
+    p.q('[data-pf-ok]').focus();
+  }
+
   // «أدخل سعر البيع للصنف» (a changing price), the card's price ready
   function openPrice(i) {
     const d = D(), l = d.view().lines[i];
@@ -909,6 +980,7 @@
     ];
     if (d.can('return')) rows.push(item('تسجيل مرتجعات', 'Ctrl+R', () => openSale('return')));
     if (v.bills.length > 1) rows.push(item('الفاتورة المفتوحة التانية', 'PgDn', () => step(1)));
+    rows.push(item('حفظ للإسترجاع', 'S', openHold), item('تذاكر مبيعات محفوظة', String(d.held().length), openHeld));
     rows.push(item('إلغاء العملية', 'Shift+X', cancel));
     menu('options', 'خيارات', rows);
   }
@@ -1208,7 +1280,7 @@
         NumpadMultiply: openQuick, 'Shift+Digit8': openQuick,
         NumpadDivide: openUncoded, Slash: openUncoded,
         'Shift+KeyX': cancel,
-      }[c], word = (busy && { KeyC: openCash, KeyR: openCredit, KeyS: () => (v.cust ? openCredit() : openCash()), KeyM: openMemo }[c]);
+      }[c], word = (busy && { KeyC: openCash, KeyR: openCredit, KeyS: openHold, KeyM: openMemo }[c]);
       if (act && c === 'Shift+KeyX' && busy) { stop(e); holdKey(c, e, act, v); return; }   // a name typed with a capital X (XARELTO) is a name, not «cancel the bill»
       if (act) { stop(e); act(); return; }
       if (word) { stop(e); holdKey(c, e, word, v); return; }

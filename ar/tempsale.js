@@ -253,7 +253,7 @@
   const balText = (x) => (r2(x) < 0 ? 'له ' + money(-x) : money(x));
   // up to 3 bills open together (owner 2026-11-21): each is a whole bill of its own; all kept on the phone
   const MAX_BILLS = 3;
-  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, extra: 0, adjOpen: false, adjSign: -1, wait: null, waitItem: null });
+  const blankBill = () => ({ kind: 'sale', cart: [], cust: null, custOpen: false, paid: '', note: '', adj: 0, extra: 0, adjOpen: false, adjSign: -1, wait: null, waitItem: null, held: '' });
   const okLine = (l) => l && Number.isFinite(Number(l.c)) && Number.isFinite(Number(l.q)) && Number.isFinite(Number(l.p));
   // what was kept on the phone, made safe: 1..3 bills, every line complete, the open one in range
   function cleanBills(raw) {
@@ -266,10 +266,18 @@
       }).filter((l) => l.q + l.w > 0);
       const cu = b.cust && b.cust.id != null ? { id: b.cust.id, name: String(b.cust.name || ''), credit_limit: b.cust.credit_limit, balance: b.cust.balance } : null;
       return { ...blankBill(), kind: b.kind === 'return' ? 'return' : 'sale', cart, cust: cu, custOpen: !!b.custOpen && !cu, paid: b.kind === 'return' ? '' : String(b.paid || ''), note: String(b.note || '').slice(0, 300),
-        adj: r2(b.adj), extra: Math.max(0, r2(b.extra)), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, waitItem: Number(b.waitItem) > 0 ? Number(b.waitItem) : null, adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
+        adj: r2(b.adj), extra: Math.max(0, r2(b.extra)), wait: b.wait != null && b.wait !== '' ? String(b.wait).slice(0, 20) : null, waitItem: Number(b.waitItem) > 0 ? Number(b.waitItem) : null, held: String(b.held || '').slice(0, 60), adjOpen: false, adjSign: Number(b.adjSign) > 0 ? 1 : -1 };
     });
     if (!bills.length) bills.push(blankBill());
     return { cur: Math.min(Math.max(0, Math.floor(Number(raw && raw.cur)) || 0), bills.length - 1), bills };
+  }
+  // «حفظ للإسترجاع» (S on the computer's cashier, as in Agza and PharmaFly; owner 2026-12-24: S opened the cash window exactly like C): bills put aside under a name, with no sale and
+  // no money, until they are taken back or cancelled. Kept on this computer. What was kept, made safe: newest first, every one with a name and something in it
+  const MAX_HELD = 50;
+  function cleanHeld(raw) {
+    return (Array.isArray(raw) ? raw : []).filter((h) => h && h.id && h.name && h.bill && Array.isArray(h.bill.cart)).slice(0, MAX_HELD)
+      .map((h) => ({ id: String(h.id), name: String(h.name).slice(0, 60), at: String(h.at || ''), bill: cleanBills({ cur: 0, bills: [h.bill] }).bills[0] }))
+      .filter((h) => h.bill.cart.length || h.bill.extra);
   }
   // ---- «⚡ سريع» (owner 2026-11-27, «ابعت»): PharmaFly's own quick-sale grid (table HandyItems), carried in the count file's `q` by the laptop (Hub\count\BUILD_COUNT.ps1):
   // each button {d: page, r: row, c: column, t: the button's name, i: item, n, sp: price, p: parts, e: has an expiry, vp, off: a cancelled card}. His places are kept.
@@ -279,7 +287,7 @@
   const quickCols = (rows) => rows.reduce((m, q) => Math.max(m, q.c + 1), 1);
   // a button whose item has no stock and was not sold this year: it goes in like any item with no stock, from the button's own data
   const quickItem = (q) => ({ item_id: q.i, name: q.n || q.t, arabic_name: '', price: q.sp, parts: q.p, packs: 0, units: 0, nostock: true, sold0: true, hasExp: q.e });
-  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, heldUnits, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, gross, discounted, partsError, nameHits, record, qtyText, countText, money, merged };
+  const api = { quickRows, quickPages, quickCols, quickItem, stickerRead, overStock, heldUnits, expInfo, parseExp, stripBox, mainBack, stickerCode, priceOf, lineTotal, total, addItem, swapItem, setQty, setPrice, sellable, cleanHeld, MAX_HELD, blankBill, cleanBills, MAX_BILLS, overLimit, account, balText, roundOptions, due, gross, discounted, partsError, nameHits, record, qtyText, countText, money, merged };
   root.AskerTempSaleLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -293,7 +301,7 @@
   const IM = () => root.AskerItemMedia;
   const photo = (id, en, title) => (IM() && id != null && id !== '' && Number.isFinite(Number(id)) ? IM().thumb(id, en, title) : '');
   const photoRow = (id, en, title, inner) => (IM() && id != null && id !== '' && Number.isFinite(Number(id)) ? IM().row(id, en, title, inner) : inner);
-  const QKEY = 'asker-ts-queue', IKEY = 'asker-ts-items', CKEY = 'asker-ts-cust', BKEY = 'asker-ts-bills', XKEY = 'asker-ts-batches', SKEY = 'asker-ts-stopped';
+  const QKEY = 'asker-ts-queue', IKEY = 'asker-ts-items', CKEY = 'asker-ts-cust', BKEY = 'asker-ts-bills', XKEY = 'asker-ts-batches', SKEY = 'asker-ts-stopped', HKEY = 'asker-ts-held';
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? d; } catch (e) { return d; } };
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
@@ -301,7 +309,7 @@
   // the waiting-list request this bill came from (owner 2026-11-22, «🧾 بيعها»): saved = handed over; askQty = the quantity of that request for the line about to be added
   let waitId = null, waitItem = null, askQty = null;
   // the bills open together (up to 3): `cart` / `cust` / `kind` / the fields are the CURRENT one's; bills[cur] is refreshed from them (snap)
-  let bills = [blankBill()], cur = 0;
+  let bills = [blankBill()], cur = 0, heldName = '';   // heldName = the name the open bill was put aside under before (offered again)
   // the expiry batches of every item with stock (the count's file from the laptop): Map code -> {p: parts, b: [{x, k, u}]}
   let batches = null, batchAt = 0, batchData = '', batchP = null, expFor = null;
   // the items SOLD in the last 12 months that have no stock (z of the same file; owner 2026-11-21): rows [code, name, price, parts, has an expiry, Arabic name]
@@ -971,7 +979,7 @@
   // ---------- the bills open together (up to 3; owner 2026-11-21) ----------
   // the current bill's state, as a bill (what bills[cur] keeps, and what is kept on the phone)
   function snap() {
-    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, extra, adjOpen, adjSign, wait: waitId, waitItem };
+    return { kind, cart, cust, custOpen, paid: kind === 'return' ? '' : $('tsPaid') ? $('tsPaid').value : '', note: $('tsNote') ? $('tsNote').value : '', adj, extra, adjOpen, adjSign, wait: waitId, waitItem, held: heldName };
   }
   function persist() {
     bills[cur] = snap(); keep(BKEY, { cur, bills });
@@ -985,7 +993,7 @@
       custOpen, paid: Number($('tsPaid') && $('tsPaid').value) || 0, bills: bills.length, cur, max: MAX_BILLS, queued: queue.length, waiting: pend, view };
   }
   function applyBill(b) {
-    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; extra = b.extra || 0; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null; waitItem = b.waitItem || null;
+    kind = b.kind; cart = b.cart; cust = b.cust; custOpen = b.custOpen; adj = b.adj; extra = b.extra || 0; adjOpen = b.adjOpen; adjSign = b.adjSign; waitId = b.wait || null; waitItem = b.waitItem || null; heldName = b.held || '';
     $('tsPaid').value = b.paid || ''; $('tsNote').value = b.note || '';
     $('tsQ').value = ''; $('tsHits').innerHTML = ''; $('tsClear').classList.add('hidden');
   }
@@ -1574,6 +1582,41 @@
     },
     goBill(i) { if (i === cur || !bills[i]) return false; switchBill(i); return true; },
     cancel() { bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale'); },
+    // «حفظ للإسترجاع»: the open bill leaves the screen under a name. It is dropped from the open bills only after it was really written; '' = done, else why not
+    heldName: () => heldName,
+    hold(name) {
+      const n = String(name || '').trim().slice(0, 60), list = cleanHeld(load(HKEY, []));
+      if (!n || !(cart.length || extra)) return 'empty';
+      if (list.length >= MAX_HELD) return 'full';
+      const id = uuid();
+      list.unshift({ id, name: n, at: new Date().toISOString(), bill: { ...snap(), held: n } });
+      keep(HKEY, list);
+      if (!cleanHeld(load(HKEY, [])).some((h) => h.id === id)) return 'store';
+      bills[cur] = blankBill(); applyBill(bills[cur]); setKind('sale');
+      return '';
+    },
+    held: () => cleanHeld(load(HKEY, [])).map((h) => ({ id: h.id, name: h.name, at: h.at, kind: h.bill.kind, n: h.bill.cart.length + (h.bill.extra ? 1 : 0), due: due(h.bill.cart, r2(h.bill.extra + h.bill.adj)) })),
+    // it comes back into the empty open bill, else into a free place (3 at most), with the prices of now; {why} = nowhere to go, or it was taken before
+    takeHeld(id) {
+      const list = cleanHeld(load(HKEY, [])), h = list.find((x) => x.id === id);
+      if (!h) return { why: 'gone' };
+      if (h.bill.kind === 'return' && !can('return')) return { why: 'kind' };
+      if (cart.length || adj || extra) {
+        const free = bills.findIndex((b, i) => i !== cur && !b.cart.length && !b.adj && !b.extra);
+        if (free >= 0) switchBill(free); else if (bills.length < MAX_BILLS) newBill(); else return { why: 'full' };
+      }
+      let moved = 0;
+      const b = { ...h.bill, held: h.name };
+      b.cart.forEach((l) => {
+        const it = byId.get(Number(l.c)), base = it && !l.vp ? Number(it.price) || 0 : 0;
+        if (base > 0 && Math.abs(base - (Number(l.base) || 0)) > 0.004) { setPrice(l, base); l.base = base; moved += 1; }
+      });
+      if (moved) b.adj = 0;
+      bills[cur] = b; applyBill(b); setKind(b.kind);
+      keep(HKEY, list.filter((x) => x.id !== id));
+      return { ok: true, name: h.name, moved };
+    },
+    dropHeld(id) { keep(HKEY, cleanHeld(load(HKEY, [])).filter((x) => x.id !== id)); },
     // the chosen line's alternatives as the phone's «🔁 بدائل» says them, and what they share (the ingredient and the form)
     subs(i) {
       const l = cart[i], H = root.AskerHomeLib, lib = root.AskerStockLib;
