@@ -1119,7 +1119,11 @@ function fakeBooks(){
     await pg3.waitForFunction(()=>/رفض تجربة/.test(document.querySelector('.sa-msg').textContent));await pg3.waitForTimeout(300);
     assert.deepEqual([await pg3.inputValue('#saCode'),await pg3.$$eval('.sa-rows tr',r=>r.length),db.sales.length],['203',2,n+1],'الحفظ اترفض: الكود مستني والفاتورة زي ما هي');
     await pg3.unroute('**/rest/v1/rpc/post_sale');await pg3.fill('#saCode','');
-    for(const i of [2,1]){await pg3.keyboard.press('NumpadSubtract');await pg3.waitForSelector('.sa-pop[data-name="remove"]');await pg3.keyboard.type(String(i));await pg3.keyboard.press('Enter');await rows3(i-1)}}
+    for(const i of [2,1]){await pg3.keyboard.press('NumpadSubtract');await pg3.waitForSelector('.sa-pop[data-name="remove"]');await pg3.keyboard.type(String(i));await pg3.keyboard.press('Enter');await rows3(i-1)}
+    // جهازين حفظوا نفس الأصناف في نفس اللحظة: الدفتر بيلغي واحد منهم (40P01) والبرنامج بيبعته تاني لوحده، مرة واحدة بنفس الرقم (2026-12-25)
+    const ids=[];await pg3.route('**/rest/v1/rpc/post_sale',r=>{ids.push(r.request().postDataJSON().p.client_uuid);return ids.length===1?r.fulfill({status:500,contentType:'application/json',body:JSON.stringify({code:'40P01',message:'deadlock detected'})}):r.fallback()});
+    await pg3.keyboard.type('203');await pg3.keyboard.press('Enter');await rows3(1);await pay();await rows3(0);
+    assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(db.sales.length,n+2,'اتحفظت مرة واحدة');await pg3.unroute('**/rest/v1/rpc/post_sale')}
     // صنف عليه «حظر بيع هذا الصنف»: «تم حظر بيع هذا الصنف. هل انت متأكد من بيعه؟»، «لا» = السطر بيطلع، «نعم» = بيتباع
     await pg3.keyboard.type('205');await pg3.keyboard.press('Enter');
     await pg3.waitForSelector('.sa-pop[data-name="ask"]');assert.match(await pg3.textContent('.sa-qtext'),/تم حظر بيع هذا الصنف\. هل انت متأكد من بيعه؟/);

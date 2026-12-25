@@ -269,6 +269,12 @@ function fakeBooks(){
     assert.equal(db.follows.length,before,'الكاشير ماطلبش حاجة من الدفتر');
     await ctx2.close();
 
+    // أول فتح والنتيجة لسه بتوصل: نص تاريخ مكتوب مابيتمسحش (2026-12-25)
+    {const cx=await newCtx(),pg=await cx.newPage();pg.on('pageerror',e=>errs.push(e.message));await login(pg,'taher','test-pass-1');
+      db.slow=700;await pg.keyboard.press('Control+KeyM');await pg.waitForSelector('#sfFrom');await pg.focus('#sfFrom');await pg.keyboard.type('12');
+      await pg.waitForSelector('#sfRows tr');await pg.keyboard.type('052026');assert.equal(await pg.inputValue('#sfFrom'),'2026-12-05');
+      assert.equal(await pg.inputValue('#sfTo'),'2026-12-06','والخانة اللي ماتلمستش بتاخد يوم الصيدلية');db.slow=0;await cx.close()}
+
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html sales follow-up screen (Ctrl+M): oldest first, discount columns, invoice lines, print invoice/report/receipt, type, customer pick, item, number, period, today, cashier blocked, 412');
   }finally{await browser.close();srv.close()}

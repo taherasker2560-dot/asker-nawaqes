@@ -78,8 +78,8 @@
       // الصفوف من الأقدم للأحدث (زي فارما فلاي)، والمعلّم آخر واحد: أحدث فاتورة
       st.res = r; st.rows = r.rows || []; st.sel = st.rows.length - 1;
       // تاريخ اتغيّر بإيده والبحث شغال: بيفضل (كان بيرجع للقديم أول ما النتيجة توصل)
-      if (($q('sfFrom').value || null) === p.from) $q('sfFrom').value = r.from;
-      if (($q('sfTo').value || null) === p.to) $q('sfTo').value = r.to;
+      // (نص تاريخ مكتوب قيمته فاضية زي الخانة الفاضية: badInput هي اللي بتفرّق)
+      [['sfFrom', p.from, r.from], ['sfTo', p.to, r.to]].forEach(function (x) { var d = $q(x[0]); if ((d.value || null) === x[1] && !d.validity.badInput) d.value = x[2]; });
       renderSummary(); renderRows(); showSel();
       msg(st.rows.length ? '' : 'مفيش فواتير بالفلتر ده في الفترة دي');
       loadDetail(true);

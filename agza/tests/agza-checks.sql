@@ -7028,4 +7028,50 @@ select tst.eq((ph.save_stock_count('{"client_uuid":"77777777-0000-0000-0000-0000
 reset role;
 select tst.eq(pg_temp.q(12603, false), 6::numeric, 'زيادة الجرد (4 ← 9) على الصلاحية السارية');
 select tst.eq(pg_temp.q(12603, true), 3::numeric, 'مش على اللي خلصت');
+-- قيمة المخزون بتنزل بالبيع حتى لو الناقص على «من غير فاتورة»: 3 منتهية × 5 − 1 × 5
+select tst.eq((select sum(v.cost_value) from ph.v_stock v where v.item_id = 12602), 10::numeric, 'وقيمة المخزون نزلت بتكلفة اللي اتباع');
+rollback;
+-- نفس القاعدة: التشغيلة الجديدة «من غير تاريخ» مش اللي اتعملت من مرتجع بصلاحية وخلصت، وبتكلفة الصنف، وتشغيلة المخزن اللي بيتجرد قبل غيره
+begin;
+reset role;
+update ph.settings set allow_negative_stock = true where id = 1;
+insert into ph.locations (id, branch_id, name, kind) overriding system value select 9001, l.branch_id, 'مخزن تجربة', 'returns' from ph.locations l where l.id = 1;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12611, 'DEMO OLD RETURN', 1, 30, null), (12612, 'DEMO TWO STORES', 1, 30, false), (12613, 'DEMO NO COST', 1, 30, null);
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12611, current_date - 40, 30, 20, 'unbatched');
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12612, current_date + 200, 30, 20, 'purchase');
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12612, current_date + 900, 30, 22, 'purchase');
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12613, current_date - 40, 30, 20, 'import');
+insert into ph.batches (item_id, public_price, source) values (12613, 30, 'unbatched');
+insert into ph.stock_moves (at, item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select now() - interval '1 day' * (case when b.expiry > current_date + 800 then 1 else 9 end), b.item_id, b.id, case when b.expiry > current_date + 800 then 9001 else 1 end, 5, b.unit_cost, 'opening', 1
+from ph.batches b where b.item_id between 12611 and 12613 and b.expiry is not null order by b.id;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f611","lines":[{"item_id":12611,"packs":2},{"item_id":12613,"packs":2}],"payments":[{"method":"cash","amount":120}]}') ->> 'on_credit')::numeric, 0::numeric, 'بيع صنفين كل صلاحياتهم خلصت');
+select tst.eq((ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f613","refund":"cash","lines":[{"item_id":12613,"packs":1}]}') ->> 'repeat')::boolean, false, 'ومرتجع من غير فاتورة ولا صلاحية');
+select tst.eq((ph.save_stock_count('{"client_uuid":"77777777-0000-0000-0000-00000000f611","rows":[{"item_id":12612,"location_id":1,"units":7}]}') ->> 'changed')::int, 1, 'وجرد مخزن من الاتنين');
+reset role;
+select tst.eq((select h.ok from ph.health_check() h where h.check_name = 'مفيش بيع منتهي'), true, 'ولا سطر على صلاحية خلصت');
+select tst.eq((select string_agg(sb.qty_units::text || ' ' || (b.expiry is null)::text || ' ' || b.unit_cost::text, ' / ' order by b.item_id, b.id) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id in (12611, 12613)),
+  '5.00 false 20.0000 / -2.00 true 20.0000 / 5.00 false 20.0000 / -1.00 true 20.0000', 'المنتهي زي ما هو، والناقص من غير تاريخ وبتكلفة الصنف');
+select tst.eq((select m.unit_cost from ph.stock_moves m where m.item_id = 12613 and m.doc_type = 'sale_return'), 20::numeric, 'والمرتجع بتكلفته مش فاضي');
+select tst.eq((select string_agg(sb.location_id || ':' || sb.qty_units::text || ':' || (b.expiry - current_date), ' ' order by sb.location_id, b.id) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id = 12612),
+  '1:7.00:200 9001:5.00:900', 'زيادة الجرد على تشغيلة المخزن اللي اتجرد');
+-- مخزن مفيهوش غير المنتهي (الهالك): الزيادة على اللي على الرف فيه، مش على صلاحية سارية من مخزن تاني
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12614, 'DEMO WASTE', 1, 30, false), (12615, 'DEMO STOCK NO COST', 1, 30, null);
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12614, current_date - 60, 30, 20, 'import');
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12614, current_date + 300, 30, 25, 'purchase');
+insert into ph.batches (item_id, expiry, public_price, unit_cost, source) values (12615, current_date - 60, 30, 20, 'import');
+insert into ph.batches (item_id, public_price, source) values (12615, 30, 'unbatched');
+insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select b.item_id, b.id, case when b.item_id = 12614 and b.expiry < current_date then 9001 else 1 end, 5, b.unit_cost, 'opening', 1 from ph.batches b where b.item_id in (12614, 12615) order by b.id;
+set role authenticated;
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((ph.save_stock_count('{"client_uuid":"77777777-0000-0000-0000-00000000f614","rows":[{"item_id":12614,"location_id":9001,"units":7}]}') ->> 'changed')::int, 1, 'جرد مخزن مفيهوش غير المنتهي');
+select tst.eq((ph.post_sale('{"client_uuid":"22222222-0000-0000-0000-00000000f615","lines":[{"item_id":12615,"packs":2}],"payments":[{"method":"cash","amount":60}]}') ->> 'on_credit')::numeric, 0::numeric, 'وبيع من تشغيلة رصيدها مالوش تكلفة');
+reset role;
+select tst.eq((select string_agg(sb.location_id || ':' || sb.qty_units::text || ':' || (b.expiry - current_date), ' ' order by sb.location_id, b.id) from ph.stock_balances sb join ph.batches b on b.id = sb.batch_id where b.item_id = 12614),
+  '1:5.00:300 9001:7.00:-60', 'والزيادة على اللي على الرف فيه');
+select tst.eq((select l.unit_cost from ph.sale_lines l where l.item_id = 12615), 20::numeric, 'والسطر بآخر تكلفة معروفة');
+select tst.eq((select b.unit_cost from ph.batches b where b.item_id = 12615 and b.expiry is null), null::numeric, 'وتكلفة الرصيد الموجود ماتغيّرتش');
 rollback;

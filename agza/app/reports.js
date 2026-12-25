@@ -348,7 +348,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     });
     st.opts = o;
   }
-  const now = (e) => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value);
+  const now = (e) => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value + (e.validity.badInput ? '?' : ''));   // نص تاريخ مكتوب قيمته فاضية
   // was: القيم وقت ما الشاشة اتفتحت. اللي اتغيّر بعدها وهو مستني القايمة مابيرجعش للقديم لما القايمة توصل
   function restore(was) {
     if (!st.opts) return;

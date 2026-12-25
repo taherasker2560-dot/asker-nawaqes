@@ -1,29 +1,56 @@
 -- 202612250900_agza_live_batch
 -- «آخر تشغيلة للصنف» كانت بتتعرف برقمها. المنقول من فارما فلاي أرقامه مش بترتيب الشرا، فآخر رقم ممكن يبقى تشغيلة صلاحيتها خلصت من سنين
 -- أو بتكلفة قديمة. الرصيد الكلي كان صح، بس الرصيد بالصلاحية غلط، والفحص الذاتي يقول «بيع منتهي». دلوقتي في مكان واحد:
---   ph.live_batch(صنف) = آخر تشغيلة اتحركت وصلاحيتها سارية (أو من غير صلاحية)، ولو كلها خلصت: تشغيلة «من غير فاتورة».
+--   ph.live_batch(صنف، مخزن) = آخر تشغيلة اتحركت في المخزن ده وصلاحيتها سارية (أو من غير صلاحية)، وبعدها في أي مخزن. ولو كلها خلصت:
+--   تشغيلة «من غير فاتورة» من غير تاريخ وبآخر تكلفة معروفة للصنف.
 -- بتستعملها:
 --   pick_batches      البيع لما الرصيد الصالح يخلص (فارما فلاي بيكمّل بالسالب، وعمره ما نزّل بالسالب على صلاحية منتهية). المنتهي بيفضل زي ما هو.
 --   post_sale_return  مرتجع من غير صلاحية، ومحتوى الكارت «بالقرص».
---   apply_stock_count زيادة الجرد من غير صلاحية.
+--   apply_stock_count زيادة الجرد من غير صلاحية، لو المخزن اللي بيتجرد فاضي من الصنف (وإلا على اللي على الرف فيه، السارية الأول).
 -- وصلاحية جديدة على الدفتر (مرتجع، تسوية، تبادل، جرد) بتاخد تكلفة آخر شرا (ph.component_cost)، مش تكلفة آخر رقم.
--- الرجوع: pick_batches من 04-stock.sql، post_sale_return وsave_stock_adjust وsave_exchange_doc من آخر ملف قبل ده فيه كل واحدة، apply_stock_count كذلك.
+-- وبيع أو مرتجع من تشغيلة مالهاش تكلفة مكتوبة بياخد آخر تكلفة معروفة للصنف، مش فاضي (pick_batches وtake_batch وpost_sale_return).
+-- ph.no_stock_batch (سطر «/») بقت من غير تاريخ دايمًا: كانت ممكن تاخد تشغيلة اتعملت من مرتجع بصلاحية وخلصت.
+-- الرجوع: pick_batches من 04-stock.sql، no_stock_batch وtake_batch من 202612070900، والباقي من آخر ملف قبل ده فيه كل واحدة.
 
-create function ph.live_batch(p_item bigint) returns bigint
+create or replace function ph.no_stock_batch(p_item bigint) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v bigint;
+begin
+  select b.id into v from ph.batches b where b.item_id = p_item and b.source = 'unbatched' and b.expiry is null order by b.id limit 1;
+  if v is null then
+    insert into ph.batches (item_id, public_price, source)
+    values (p_item, (select i.public_price from ph.items i where i.id = p_item), 'unbatched')
+    returning id into v;
+  end if;
+  return v;
+end $$;
+
+create function ph.live_batch(p_item bigint, p_location smallint) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare v bigint;
 begin
   select m.batch_id into v
   from ph.stock_moves m join ph.batches b on b.id = m.batch_id
-  where m.item_id = p_item and (b.expiry is null or b.expiry >= current_date)
+  where m.item_id = p_item and m.location_id = p_location and (b.expiry is null or b.expiry >= current_date)
   order by m.at desc, m.id desc limit 1;
+  if v is null then
+    select m.batch_id into v
+    from ph.stock_moves m join ph.batches b on b.id = m.batch_id
+    where m.item_id = p_item and (b.expiry is null or b.expiry >= current_date)
+    order by m.at desc, m.id desc limit 1;
+  end if;
   if v is null then
     select b.id into v from ph.batches b
     where b.item_id = p_item and (b.expiry is null or b.expiry >= current_date) order by b.id desc limit 1;
   end if;
-  return coalesce(v, ph.no_stock_batch(p_item));
+  v := coalesce(v, ph.no_stock_batch(p_item));
+  -- «من غير فاتورة» من غير تكلفة ومفيهاش رصيد: الناقص عليها كان بيتعدّ في قيمة المخزون بصفر (لو فيها رصيد بتفضل زي ما هي)
+  update ph.batches b set unit_cost = ph.component_cost(p_item)
+  where b.id = v and b.source = 'unbatched' and b.expiry is null and b.unit_cost is null and ph.component_cost(p_item) is not null
+    and not exists (select 1 from ph.stock_balances sb where sb.batch_id = v and sb.qty_units > 0);
+  return v;
 end $$;
-revoke all on function ph.live_batch(bigint) from public;
+revoke all on function ph.live_batch(bigint, smallint) from public;
 
 create or replace function ph.pick_batches(p_item bigint, p_location smallint, p_units numeric)
 returns table (batch_id bigint, qty_units numeric, public_price numeric, unit_cost numeric)
@@ -48,7 +75,7 @@ begin
   loop
     exit when v_left <= 0;
     v_take := least(v_left, r.avail);
-    batch_id := r.b_id; qty_units := v_take; public_price := r.b_price; unit_cost := r.b_cost;
+    batch_id := r.b_id; qty_units := v_take; public_price := r.b_price; unit_cost := coalesce(r.b_cost, ph.component_cost(p_item));
     return next;
     v_left := v_left - v_take;
   end loop;
@@ -60,13 +87,36 @@ begin
         using errcode = '23514';
     end if;
     -- مسموح بالسالب: الباقي على آخر تشغيلة سارية اتحركت، أو تشغيلة «من غير فاتورة» لحد ما الفاتورة تتدخل
-    v_id := ph.live_batch(p_item);
+    v_id := ph.live_batch(p_item, p_location);
     select * into v_batch from ph.batches b where b.id = v_id;
     batch_id := v_batch.id; qty_units := v_left; public_price := v_batch.public_price; unit_cost := coalesce(v_batch.unit_cost, ph.component_cost(p_item));
     return next;
   end if;
 end $$;
 revoke all on function ph.pick_batches(bigint, smallint, numeric) from public;
+
+create or replace function ph.take_batch(p_item bigint, p_location smallint, p_batch bigint, p_units numeric)
+returns table(batch_id bigint, qty_units numeric, public_price numeric, unit_cost numeric)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  v_b    ph.batches;
+  v_have numeric;
+begin
+  select * into v_b from ph.batches b where b.id = p_batch and b.item_id = p_item;
+  if not found then raise exception 'الصلاحية دي مش بتاعة الصنف ده'; end if;
+  if v_b.expiry is not null and v_b.expiry < current_date then
+    raise exception 'الصلاحية دي منتهية (%): مابتتباعش', to_char(v_b.expiry, 'MM/YYYY');
+  end if;
+  select sb.qty_units into v_have from ph.stock_balances sb
+   where sb.item_id = p_item and sb.location_id = p_location and sb.batch_id = p_batch for update;
+  if coalesce(v_have, 0) < p_units and not coalesce((select s.allow_negative_stock from ph.settings s where s.id = 1), false) then
+    raise exception 'الرصيد مايكفيش: % من الصلاحية دي (فيها %)', (select i.name_en from ph.items i where i.id = p_item), coalesce(v_have, 0)
+      using errcode = '23514';
+  end if;
+  batch_id := v_b.id; qty_units := p_units; public_price := v_b.public_price; unit_cost := coalesce(v_b.unit_cost, ph.component_cost(p_item));
+  return next;
+end $$;
 
 create or replace function ph.post_sale_return(p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -310,8 +360,8 @@ begin
             returning id into v_batch;
           end if;
         end if;
-        v_batch := coalesce(v_batch, ph.live_batch(it.id));
-        select b.unit_cost into v_cost from ph.batches b where b.id = v_batch;
+        v_batch := coalesce(v_batch, ph.live_batch(it.id, v_loc.id));
+        select coalesce(b.unit_cost, ph.component_cost(it.id)) into v_cost from ph.batches b where b.id = v_batch;
         insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
         values (it.id, v_batch, v_loc.id, v_need, v_cost, 'sale_return', v_ret.id);
       end if;
@@ -333,8 +383,8 @@ begin
         select * into ci from ph.items where id = c.item_id;
         v_cq := round(v_need * c.qty_units, 2);
         continue when v_cq <= 0 or not ci.track_stock;
-        v_batch := ph.live_batch(ci.id);
-        select b.unit_cost into v_cost from ph.batches b where b.id = v_batch;
+        v_batch := ph.live_batch(ci.id, v_loc.id);
+        select coalesce(b.unit_cost, ph.component_cost(ci.id)) into v_cost from ph.batches b where b.id = v_batch;
         insert into ph.sale_return_lines (return_id, sale_line_id, item_id, batch_id, qty_units, value)
         values (v_ret.id, null, ci.id, v_batch, v_cq, 0);
         insert into ph.stock_moves (item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
@@ -784,8 +834,12 @@ begin
         v_left := v_left - v_take;
       end loop;
     else
-      -- آخر تشغيلة سارية للصنف، أو تشغيلة «من غير فاتورة»: الزيادة مابتنزلش على صلاحية خلصت
-      v_batch := ph.live_batch(i.id);
+      -- اللي على الرف في المخزن ده: السارية الأول (آخر واحدة اتحركت)، وبعدها المنتهية (مخزن الهالك). ولو المخزن فاضي منه: ph.live_batch
+      v_batch := (select sb.batch_id from ph.stock_balances sb join ph.batches bt on bt.id = sb.batch_id
+                  where sb.item_id = i.id and sb.location_id = v_loc.id and sb.qty_units > 0
+                  order by (bt.expiry is null or bt.expiry >= current_date) desc,
+                           (select max(m.id) from ph.stock_moves m where m.item_id = i.id and m.batch_id = sb.batch_id and m.location_id = v_loc.id) desc nulls last limit 1);
+      v_batch := coalesce(v_batch, ph.live_batch(i.id, v_loc.id));
       v_bqty := coalesce((select sb.qty_units from ph.stock_balances sb where sb.batch_id = v_batch and sb.location_id = v_loc.id), 0);
       insert into ph.stock_count_lines (count_id, item_id, batch_id, counted_units) values (v_cid, i.id, v_batch, v_bqty + v_diff);
     end if;
