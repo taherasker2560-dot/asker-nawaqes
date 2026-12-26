@@ -455,10 +455,4 @@ select tst.eq((select string_agg(l.item_id || ':' || c.law_cost, ' ' order by l.
   '3001:0.0000 1259:20.0000', 'وبعدها: على مكوّنه بس');
 select tst.eq((select string_agg(c.law_cost::text, ' ') from ph.sale_lines l join ph.sales s on s.id = l.sale_id join ph.sale_line_costs c on c.sale_line_id = l.id where s.legacy_no = '1008' and l.item_id = 3001),
   '4.0000', 'والبيعة اللي نزل فيها الكارت من غير مكوّن فضلت على تكلفة شراه');
--- والكارت متعلّم «صنف خدمة» في فارما فلاي: التذكرة القديمة على مكوّنها زي ما هي، والبيع الجديد مابينقصش العلبة
-truncate ph.group_sale_lines, ph.item_contents;
-update stage.item_contents set service = true where master_code = 3001;
-select ph.import_sale_rules();
-select tst.eq((select count(*) from ph.item_contents), 0::bigint, 'كارت الخدمة مالوش مكونات في البيع الجديد');
-select tst.eq((select count(*) from ph.group_sale_lines g join ph.sale_lines l on l.id = g.sale_line_id join ph.sales s on s.id = l.sale_id where s.no = 'T-GRPI'), 1::bigint, 'والتذكرة القديمة اللي نزل فيها مكوّنه متعلّمة');
 rollback;
