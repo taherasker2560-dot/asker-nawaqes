@@ -16,36 +16,37 @@ Start-Postgres
 if (-not $busy) { Start-Api }
 Start-Web
 Start-Drawer   # «فتح درج النقدية» (drawer.ps1)
+Start-Helper   # نسخة التسطيب بس
 
-$dbs = "$(Invoke-Sql 'postgres' "select string_agg(datname || ':' || datallowconn, ',') from pg_database where datname in ('asker', 'asker_prev')")"
-if (-not $busy -and $dbs -notmatch 'asker:' -and $dbs -match 'asker_prev:') {
+$dbs = "$(Invoke-Sql 'postgres' "select string_agg(datname || ':' || datallowconn, ',') from pg_database where datname in ('$Book', '${Book}_prev')")"
+if (-not $busy -and $dbs -notmatch "${Book}:" -and $dbs -match "${Book}_prev:") {
   # تبديل اتقطع في النص (النور قطع وقت التحديث): الدفتر اللي قبله يرجع مكانه، والبرنامجين يشتغلوا
-  Invoke-Sql 'postgres' "alter database asker_prev rename to asker;`nalter database asker with allow_connections true;" | Out-Null
+  Invoke-Sql 'postgres' "alter database ${Book}_prev rename to $Book;`nalter database $Book with allow_connections true;" | Out-Null
   Log 'الدفتر كان ناقص (تبديل اتقطع): رجّعت اللي قبله'
   Start-Api
-} elseif (-not $busy -and $dbs -match 'asker:f') {
-  Invoke-Sql 'postgres' 'alter database asker with allow_connections true' | Out-Null
+} elseif (-not $busy -and $dbs -match "${Book}:f") {
+  Invoke-Sql 'postgres' "alter database $Book with allow_connections true" | Out-Null
   Start-Api
 }
-if ("$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = 'asker' and datallowconn")".Trim() -ne '1') { exit 0 }
-if ("$(Invoke-Sql 'asker' "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
+if ("$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = '$Book' and datallowconn")".Trim() -ne '1') { exit 0 }
+if ("$(Invoke-Sql $Book "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
 # «اعدادات فلاى»: نسخة احتياطية كل كام ساعة (0 = بالطلب بس، Shift+F9). الميعاد جه ومفيش نسخة مستنية = طلب جديد
 if (-not $busy) {
   try {
-    Invoke-Sql 'asker' ("insert into ph.refresh_requests (kind) select 'backup' from ph.settings s where s.id = 1 and s.backup_every_hours > 0 and not exists (" +
+    Invoke-Sql $Book ("insert into ph.refresh_requests (kind) select 'backup' from ph.settings s where s.id = 1 and s.backup_every_hours > 0 and not exists (" +
       "select 1 from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.done_at > now() - make_interval(hours => s.backup_every_hours::int)))") | Out-Null
   } catch {}   # الدفتر لسه من غير إعدادات النسخ (قبل تحديث البرنامج)
 }
 # «نهاية الشغل» (اعدادات فلاى): بعد معاد القفل نسخة احتياطية لوحدها مرة في اليوم (ph.close_backup_due بتقرر وبتطلب)
 if (-not $busy) {
   try {
-    if ("$(Invoke-Sql 'asker' 'select ph.close_backup_due()')".Trim() -eq 't') { Log 'نهاية الشغل: نسخة احتياطية اتطلبت' }
+    if ("$(Invoke-Sql $Book 'select ph.close_backup_due()')".Trim() -eq 't') { Log 'نهاية الشغل: نسخة احتياطية اتطلبت' }
   } catch {}   # الدفتر لسه من غير «نهاية الشغل» (قبل تحديث البرنامج)
 }
 # الفحص الذاتي (ph.health_daily): الدفتر بيراجع حساباته مرة في اليوم، والنتيجة على الشاشة الرئيسية للمالك والمدير
 if (-not $busy) {
   try {
-    $h = "$(Invoke-Sql 'asker' 'select ph.health_daily()')".Trim()
+    $h = "$(Invoke-Sql $Book 'select ph.health_daily()')".Trim()
     if ($h) { Log ('الفحص الذاتي: ' + $h) }
   } catch { if ("$_" -notmatch 'function ph\.health_daily\(\) does not exist') { Log ('الفحص الذاتي وقف: ' + $_) } }   # «does not exist» = الدفتر لسه من غيره (قبل تحديث البرنامج)
 }
@@ -54,7 +55,7 @@ if (-not $busy) {
 # ومفيش نسخة اتطلبت بعده = طلب نسخة
 if (-not $busy) {
   try {
-    $s = @("$(Invoke-Sql 'asker' ("select s.backup_idle_minutes || '|' || (select coalesce(sum(t.n_tup_ins + t.n_tup_upd + t.n_tup_del), 0) from pg_stat_user_tables t " +
+    $s = @("$(Invoke-Sql $Book ("select s.backup_idle_minutes || '|' || (select coalesce(sum(t.n_tup_ins + t.n_tup_upd + t.n_tup_del), 0) from pg_stat_user_tables t " +
       "where t.schemaname = 'ph' and t.relname not in ('refresh_requests', 'screen_recs', 'health_runs', 'sales_day_cost')) || '|' || extract(epoch from now())::bigint || '|' || coalesce((select extract(epoch from " +
       "max(coalesce(q.done_at, q.asked_at)))::bigint from ph.refresh_requests q where q.kind = 'backup' and (q.done_at is null or q.result like 'تم:%')), 0) " +
       "from ph.settings s where s.id = 1"))".Trim().Split('|'))
@@ -67,7 +68,7 @@ if (-not $busy) {
       else { $st = @($old[0], [long]$old[1], [int]$old[2]) }
       if ($st[2] -eq 1 -and $lastBk -ge [long]$st[1]) { $st[2] = 0 }   # نسخة اتطلبت بعد آخر شغل (بالطلب، أو كل كام ساعة)
       if ($st[2] -eq 1 -and ($now - [long]$st[1]) -ge $idle * 60) {
-        Invoke-Sql 'asker' "insert into ph.refresh_requests (kind) select 'backup' where not exists (select 1 from ph.refresh_requests where kind = 'backup' and done_at is null)" | Out-Null
+        Invoke-Sql $Book "insert into ph.refresh_requests (kind) select 'backup' where not exists (select 1 from ph.refresh_requests where kind = 'backup' and done_at is null)" | Out-Null
         Log ('نسخة احتياطية بعد ' + $idle + ' دقيقة من غير شغل على البرنامج: اتطلبت')
         $st[2] = 0
       }
@@ -75,7 +76,7 @@ if (-not $busy) {
     } elseif (Test-Path $idleFile) { Remove-Item $idleFile -Force }
   } catch {}   # الدفتر لسه من غير الخيار ده (قبل تحديث البرنامج)
 }
-$rows = @("$(Invoke-Sql 'asker' "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
+$rows = @("$(Invoke-Sql $Book "select id || '|' || kind || '|' || coalesce(result, '') from ph.refresh_requests where done_at is null order by id")" -split "`r?`n" |
   Where-Object { $_ } | ForEach-Object { $p = $_.Split('|'); [pscustomobject]@{ id = [long]$p[0]; kind = $p[1]; state = $p[2] } })
 if (-not $rows.Count) { exit 0 }
 
@@ -86,7 +87,7 @@ if ($stuck.Count -and -not @(Get-CimInstance Win32_Process | Where-Object { $_.C
   foreach ($s in $stuck) {
     if ($s.kind -eq 'backup') { $s.state = ''; Log "النسخة الاحتياطية ($($s.id)) كانت اتقطعت في النص: بتتعاد" }
     else {
-      Invoke-Sql 'asker' "update ph.refresh_requests set done_at = now(), result = 'فشل: الاسترجاع اتقطع في النص' where id = $($s.id) and done_at is null" | Out-Null
+      Invoke-Sql $Book "update ph.refresh_requests set done_at = now(), result = 'فشل: الاسترجاع اتقطع في النص' where id = $($s.id) and done_at is null" | Out-Null
       Log "الاسترجاع ($($s.id)) كان اتقطع في النص: اتقفل"
     }
   }
@@ -95,6 +96,11 @@ if ($stuck.Count -and -not @(Get-CimInstance Win32_Process | Where-Object { $_.C
 
 # تحديث البرنامج
 $prog = @($rows | Where-Object { $_.kind -eq 'program' })
+if ($Product -and @($rows | Where-Object { $_.kind -in 'program', 'data' }).Count) {
+  # نسخة التسطيب: البرنامج بيتحدّث بملف التسطيب الجديد، والداتا بتتنقل من شاشة أول تشغيل
+  Invoke-Sql $Book "update ph.refresh_requests set done_at = now(), result = 'مش في النسخة دي' where kind in ('program', 'data') and done_at is null" | Out-Null
+  $prog = @(); $rows = @($rows | Where-Object { $_.kind -notin 'program', 'data' })
+}
 if ($prog.Count -and -not $busy) {
   $ids = ($prog | ForEach-Object { $_.id }) -join ','
   $was = ''
@@ -103,18 +109,18 @@ if ($prog.Count -and -not $busy) {
     $was = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' rev-parse HEAD')).Out.Trim()
     $r = Invoke-Exe $Git ('-C ' + (Q $Web) + ' pull --ff-only')
     if ($r.Code -ne 0) { throw ('git pull: ' + ($r.Err + $r.Out).Trim()) }
-    $before = "$(Invoke-Sql 'asker' 'select count(*) from ph.schema_migrations')".Trim()
-    Invoke-Migrations 'asker'
-    Invoke-Sql 'asker' "notify pgrst, 'reload schema'" | Out-Null
+    $before = "$(Invoke-Sql $Book 'select count(*) from ph.schema_migrations')".Trim()
+    Invoke-Migrations $Book
+    Invoke-Sql $Book "notify pgrst, 'reload schema'" | Out-Null
     # PostgREST على الويندوز مابيسمعش الـ notify (اتجرّب 2026-12-07: دالة جديدة فضلت 404 بعده)، فلو اتطبق تعديل جديد بنقومه من الأول
     # عشان يقرا الدوال والجداول الجديدة (ثانيتين من غير API)
-    if ("$(Invoke-Sql 'asker' 'select count(*) from ph.schema_migrations')".Trim() -ne $before) {
+    if ("$(Invoke-Sql $Book 'select count(*) from ph.schema_migrations')".Trim() -ne $before) {
       Stop-Ours 'postgrest'
       for ($i = 0; $i -lt 20 -and (Test-Port $ApiPort); $i++) { Start-Sleep -Milliseconds 250 }
       Start-Api
       Log 'PostgREST اتقام من الأول عشان يقرا التعديلات الجديدة'
       # «بعض تعديلات البرنامج الجديدة تحتاج لعمل نسخة احتياطية»: البرنامج بيسأل المالك أو المدير (ph.update_backup_due)
-      try { Invoke-Sql 'asker' "update ph.refresh_requests set book_changed = true where id in ($ids)" | Out-Null } catch {}   # دفتر قبل العمود
+      try { Invoke-Sql $Book "update ph.refresh_requests set book_changed = true where id in ($ids)" | Out-Null } catch {}   # دفتر قبل العمود
     }
     $sha = (Invoke-Exe $Git ('-C ' + (Q $Web) + ' log -1 --format=%h·%cd --date=format:%Y-%m-%d_%H:%M')).Out.Trim()
     $res = 'تم: النسخة ' + $sha
@@ -127,7 +133,7 @@ if ($prog.Count -and -not $busy) {
     }
   }
   Log $res
-  Invoke-Sql 'asker' ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
+  Invoke-Sql $Book ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
 }
 
 # تحديث الداتا: لو تحديث شغال خلاص (القفل ممسوك) مانعملش حاجة، غير كده نشغّله في الخلفية
@@ -135,7 +141,7 @@ $data = @($rows | Where-Object { $_.kind -eq 'data' })
 if ($data.Count) {
   if (-not $busy) {
     $ids = ($data | ForEach-Object { $_.id }) -join ','
-    Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
+    Invoke-Sql $Book "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
     Log "طلب «حدّث دلوقتي» ($ids): بدأ التحديث"
     Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
       '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'refresh-books.ps1') + '"'), '-Requests', $ids) | Out-Null
@@ -146,7 +152,7 @@ if ($data.Count) {
 $backup = @($rows | Where-Object { $_.kind -eq 'backup' -and $_.state -ne 'شغال' })
 if ($backup.Count -and -not $busy) {
   $ids = ($backup | ForEach-Object { $_.id }) -join ','
-  Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
+  Invoke-Sql $Book "update ph.refresh_requests set result = 'شغال' where id in ($ids) and done_at is null" | Out-Null
   Log "طلب «عمل نسخة احتياطية» ($ids): بدأ"
   Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
     '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'backup-books.ps1') + '"'), '-Requests', $ids) | Out-Null
@@ -156,7 +162,7 @@ if ($backup.Count -and -not $busy) {
 $restore = @($rows | Where-Object { $_.kind -eq 'restore' -and $_.state -ne 'شغال' } | Select-Object -First 1)
 if ($restore.Count -and -not $busy -and -not $data.Count -and -not @($rows | Where-Object { $_.kind -eq 'backup' }).Count) {
   $rid = $restore[0].id
-  Invoke-Sql 'asker' "update ph.refresh_requests set result = 'شغال' where id = $rid and done_at is null" | Out-Null
+  Invoke-Sql $Book "update ph.refresh_requests set result = 'شغال' where id = $rid and done_at is null" | Out-Null
   Log "طلب «استرجاع نسخة احتياطية» ($rid): بدأ"
   Start-Process -FilePath 'conhost.exe' -WindowStyle Hidden -ArgumentList @('--headless', 'powershell.exe', '-NoProfile', '-NonInteractive',
     '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $PSScriptRoot 'restore-books.ps1') + '"'), '-Requests', $rid) | Out-Null

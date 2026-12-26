@@ -3,8 +3,9 @@
   (التحديث الليلي بيعمل نفس الخطوة لوحده). بيمسح اللي نقله هو قبل كده بس: «بدائل الأصناف» اللي جاية من فارما فلاي أو اللي اتكتبت باليد مابتتلمسش.
   لو فيه تحديث للدفتر شغال دلوقتي بيخرج من غير ما يعمل حاجة (القفل ده نفس قفل refresh-books.ps1).
 #>
-param([string]$Db = 'asker')
+param([string]$Db = '')
 . (Join-Path $PSScriptRoot 'books.ps1')
+if (-not $Db) { $Db = $Book }
 $lockFile = Join-Path $Root 'agza-refresh.lock'
 try { $myLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
 catch { Log 'تحديث الدفتر شغال دلوقتي: خرجت (الليلي هينقلها لوحده)'; exit 3 }

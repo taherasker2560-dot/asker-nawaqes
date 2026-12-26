@@ -1,0 +1,119 @@
+﻿# أجزا (نسخة التسطيب): دوال الدفتر الجديد. بيتقرا بـ «.» بعد ..\install\books.ps1.
+#   New-Blank        : دفتر خام فاضي (agza_blank: الجداول والدوال بس) بيتعمل مرة، وكل دفتر جديد نسخة منه في ثواني
+#   New-Book         : دفتر جديد باسم $db: الإعدادات الأساسية، واليوزرات والإعدادات من الدفتر الحالي لو موجود
+#   Swap-Book        : الجديد مكان الحالي في عملية واحدة، والحالي بيفضل «_prev»
+$Blank = $Book + '_blank'
+$JobFile = Join-Path $Logs 'job.json'
+
+function Get-DbExists([string]$db) { "$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = '$db'")".Trim() -eq '1' }
+
+# حالة الشغل اللي في الخلفية (شاشة أول تشغيل بتقراها كل ثانية). الكتابة في ملف جنبه وبعدين تبديل: محدش يقرا نص ملف
+$script:job = [ordered]@{ kind = ''; state = 'running'; step = ''; pct = 0; msg = ''; error = ''; result = $null; pid = $PID; start = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); at = '' }
+function Set-Job([hashtable]$v) {
+  foreach ($k in $v.Keys) { $script:job[$k] = $v[$k] }
+  $script:job.at = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+  $tmp = "$JobFile.$PID.tmp"
+  [IO.File]::WriteAllText($tmp, ($script:job | ConvertTo-Json -Depth 12 -Compress), $utf8NoBom)
+  for ($i = 0; $i -lt 20; $i++) {
+    try { if (Test-Path -LiteralPath $JobFile) { [IO.File]::Replace($tmp, $JobFile, [NullString]::Value) } else { [IO.File]::Move($tmp, $JobFile) }; return } catch { Start-Sleep -Milliseconds 60 }
+  }
+  Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+}
+function Step([string]$text, [double]$pct) { [void](Log $text); Set-Job @{ step = $text; pct = [math]::Round($pct, 1) } }
+
+# الدفتر الخام: ملفات db\ بالترتيب وبعدها كل التعديلات، في تشغيلة psql واحدة (كل ملف في عملية لوحده، ومتسجل في ph.schema_migrations
+# بنفس طريقة Invoke-Migrations). لو موجود من قبل: التعديلات الجديدة بس
+function New-Blank {
+  if (Get-DbExists $Blank) {
+    $ok = $false
+    try { $ok = "$(Invoke-Sql $Blank "select to_regclass('ph.schema_migrations') is not null and to_regclass('ph.setup_blank_done') is not null")".Trim() -eq 't' } catch {}
+    if ($ok) { Invoke-Migrations $Blank; return }
+    Invoke-Sql 'postgres' "drop database $Blank with (force)" | Out-Null      # بناء اتقطع في النص
+  }
+  Invoke-Sql 'postgres' "create database $Blank" | Out-Null
+  $all = Join-Path $Logs ('blank-' + $PID + '.sql')
+  $sb = New-Object Text.StringBuilder
+  $path = { param($f) "'" + $f.FullName.Replace('\', '/').Replace("'", "''") + "'" }
+  foreach ($f in (Get-ChildItem (Join-Path $Agza 'db') -Filter '*.sql' | Where-Object { $_.Name -match '^\d\d-' } | Sort-Object Name)) {
+    [void]$sb.Append('\i ' + (& $path $f) + "`n")
+  }
+  foreach ($f in (Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql' | Sort-Object Name)) {
+    $sum = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
+    [void]$sb.Append("begin;`n\i " + (& $path $f) + "`ninsert into ph.schema_migrations (version, checksum) values ('" + $f.BaseName + "', '" + $sum + "');`ncommit;`n")
+  }
+  [void]$sb.Append('\i ' + (& $path (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'names.sql'))) + "`n")
+  [void]$sb.Append("create table ph.setup_blank_done ();`n")
+  try {
+    [IO.File]::WriteAllText($all, $sb.ToString(), $utf8NoBom)
+    Invoke-PsqlFile $Blank $all
+  } finally { Remove-Item -LiteralPath $all -Force -ErrorAction SilentlyContinue }
+}
+
+# $from = الدفتر اللي بياخد منه اليوزرات والإعدادات ('' = مفيش)
+function New-Book([string]$db, [string]$from) {
+  New-Blank
+  if (Get-DbExists $db) { Invoke-Sql 'postgres' "drop database $db with (force)" | Out-Null }
+  Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$Blank' and pid <> pg_backend_pid()" | Out-Null
+  Invoke-Sql 'postgres' "create database $db template $Blank" | Out-Null
+  Invoke-Sql $db 'drop table ph.setup_blank_done' | Out-Null
+  $jwt = (Get-Content -LiteralPath (Join-Path $Secrets 'jwt_secret.txt') -Raw).Trim()
+  $tmp = Join-Path $Secrets ('init-' + $PID + '.tmp.sql')
+  try {
+    [IO.File]::WriteAllText($tmp, @"
+insert into auth.config values ('jwt_secret', '$($jwt.Replace("'", "''"))');
+insert into ph.settings (pharmacy_name) values ('صيدليتي');
+insert into ph.branches (name) values ('الفرع الرئيسي');
+insert into ph.cash_accounts (branch_id, name, kind) values (1, 'درج 1', 'drawer'), (1, 'الخزنة', 'safe'), (1, 'فيزا', 'bank'), (1, 'محفظة', 'wallet');
+insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا', 3), ('wallet', 'محفظة', 4), ('instapay', 'InstaPay', 4), ('credit', 'آجل', null)
+  on conflict do nothing;
+update ph.settings set backup_dirs = array['$((Join-Path $Root 'backups').Replace("'", "''"))'] where id = 1;
+"@, $utf8NoBom)
+    try { Invoke-PsqlFile $db $tmp } catch { throw 'إعدادات الصيدلية مااتكتبتش في الدفتر الجديد' }
+  } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; $jwt = $null }
+  if (-not $from) { return }
+  # الإعدادات اللي اتكتبت في الدفتر الحالي، وبعدها اليوزرات (كلمات السر متشفرة). الغلط رسالته ثابتة: psql بيطبع الصف
+  $cfg = "$(Invoke-Sql $from "select to_jsonb(s) - 'id' - 'import_mode' - 'handover_account' - 'updated_at' from ph.settings s where s.id = 1")".Trim()
+  if ($cfg) {
+    $sql = @'
+do $do$
+declare j jsonb := $cfg$__CFG__$cfg$::jsonb;
+begin
+  execute (select format('update ph.settings t set (%s) = (select %s from jsonb_populate_record(t, $1) r) where t.id = 1',
+                         string_agg(quote_ident(c.column_name), ', '), string_agg('r.' || quote_ident(c.column_name), ', '))
+           from information_schema.columns c where c.table_schema = 'ph' and c.table_name = 'settings' and j ? c.column_name) using j;
+end $do$;
+'@
+    try { Invoke-Sql $db $sql.Replace('__CFG__', $cfg) | Out-Null } catch { throw 'إعدادات البرنامج مااتنقلتش من الدفتر الحالي' }
+  }
+  Invoke-Sql $db "update ph.branches n set phone = o.phone, address = o.address from (select $(
+    # التليفون والعنوان اللي اتكتبوا في أول تشغيل على كارت الفرع
+    "$(Invoke-Sql $from "select quote_nullable(phone) || '::text as phone, ' || quote_nullable(address) || '::text as address' from ph.branches where id = 1")"
+  )) o where n.id = 1" | Out-Null
+  $dump = Join-Path $Secrets ('users-' + $PID + '.tmp.sql')
+  try {
+    $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $from --data-only --table=auth.users --table=ph.staff --table=ph.login_log -f " + (Q $dump))
+    if ($r.Code -ne 0) { throw 'اليوزرات مااتنسختش من الدفتر الحالي' }
+    try { Invoke-PsqlFile $db $dump } catch { throw 'اليوزرات مادخلتش الدفتر الجديد' }
+  } finally { Remove-Item -LiteralPath $dump -Force -ErrorAction SilentlyContinue }
+}
+
+# الدفتر الفاضي: اللي أي صيدلية محتاجاه عشان تبيع وتشتري من أول دقيقة (المخازن، «أصناف متنوعة»، بنود المصروفات، التصنيفات)
+function Add-Basics([string]$db) { Invoke-PsqlFile $db (Join-Path $Agza 'setup\basics.sql') }
+
+function Swap-Book([string]$next) {
+  $prev = $Book + '_prev'
+  $has = Get-DbExists $Book
+  if ($has -and (Get-DbExists $prev)) { Invoke-Sql 'postgres' "drop database $prev with (force)" | Out-Null }
+  Stop-Ours 'postgrest'
+  $wait = "do `$`$ begin for i in 1..100 loop exit when not exists (select 1 from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid()); perform pg_sleep(0.1); end loop; end `$`$;"
+  if ($has) {
+    Invoke-Sql 'postgres' (@("alter database $Book with allow_connections false;",
+      "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid();",
+      $wait, 'begin;', "alter database $Book rename to $prev;", "alter database $next rename to $Book;", 'commit;',
+      "alter database $prev with allow_connections true;") -join "`n") | Out-Null
+  } else {
+    Invoke-Sql 'postgres' (@("select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$next' and pid <> pg_backend_pid();",
+      $wait, "alter database $next rename to $Book;") -join "`n") | Out-Null
+  }
+  Start-Api
+}

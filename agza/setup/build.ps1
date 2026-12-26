@@ -1,0 +1,44 @@
+﻿# بيبني ملف التسطيب من الأول للآخر (على ويندوز، GitHub بيشغّله):
+#   build.ps1 -Version 1.0.0 -Out C:\build     ← C:\build\Agza-Setup.exe
+# محركات الدفتر من مواقعها الرسمية بنسخة ثابتة وبصمة SHA-256 متسجلة هنا: ملف اتغيّر = البناء بيقف
+param([Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Cache = '', [switch]$NoInstaller)
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+$src = Join-Path $Out 'agza'; if (-not $Cache) { $Cache = Join-Path $Out 'cache' }
+New-Item -ItemType Directory -Force -Path $src, $Cache | Out-Null
+$get = @(
+  @('pg', 'https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip', '3508d8f085bc3980f38211a82e3f31e5fcae9952105d3dc2f8be67b64a822baa'),
+  @('postgrest', 'https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-windows-x64.zip', 'a850cd1cf5b208972f4db2803656c645436ad333882480685e052d45706c1966'),
+  @('caddy', 'https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_windows_amd64.zip', '2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630'))
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$bin = Join-Path $src 'bin'; if (Test-Path $bin) { Remove-Item $bin -Recurse -Force }
+foreach ($g in $get) {
+  $z = Join-Path $Cache ($g[1].Split('/')[-1])
+  if (-not (Test-Path $z)) { & curl.exe -sSfL --retry 4 -o $z $g[1]; if ($LASTEXITCODE) { throw "download $($g[1])" } }
+  if ((Get-FileHash $z -Algorithm SHA256).Hash -ne $g[2]) { throw "بصمة الملف مختلفة: $z" }
+  $to = Join-Path $bin $g[0]; New-Item -ItemType Directory -Force -Path $to | Out-Null
+  $a = [IO.Compression.ZipFile]::OpenRead($z)
+  try {
+    foreach ($e in $a.Entries) {
+      $n = $e.FullName.Replace('\', '/'); if ($n.EndsWith('/')) { continue }
+      if ($g[0] -eq 'pg' -and $n -notmatch '^pgsql/((bin|lib|share)/|[^/]*licen[sc]e[^/]*$)') { continue }      # من غير pgAdmin والدليل والرموز
+      if ($n -match '\.(pdb|lib|a)$' -or $n -match '(^|/)\.\.(/|$)') { continue }
+      $f = Join-Path $to $n; New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null
+      [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $f, $true)
+    }
+  } finally { $a.Dispose() }
+}
+# مكتبات ميكروسوفت اللي PostgreSQL محتاجها: جنب البرنامج نفسه، عشان ويندوز نضيف مايحتاجش تسطيب تاني
+$crt = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+  $f = $(if ($crt) { Join-Path $crt.FullName $d } else { Join-Path $env:WINDIR "System32\$d" })
+  if ((Get-AuthenticodeSignature $f).SignerCertificate.Subject -notmatch 'Microsoft') { throw "توقيع $d" }
+  Copy-Item $f (Join-Path $bin "pg\pgsql\bin\$d") -Force
+}
+& node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version; if ($LASTEXITCODE) { throw 'build.mjs' }
+& (Join-Path $PSScriptRoot 'build-exe.ps1') -Out $src -Version $Version
+if ($NoInstaller) { return }
+$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 مش موجود' }
+& $iscc /Qp "/DVer=$Version" "/DSrc=$src" "/O$Out" (Join-Path $PSScriptRoot 'build\agza.iss'); if ($LASTEXITCODE) { throw 'iscc' }
+$f = Get-Item (Join-Path $Out 'Agza-Setup.exe')
+'{0}  {1:n1} MB  {2}' -f $f.Name, ($f.Length / 1MB), (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()

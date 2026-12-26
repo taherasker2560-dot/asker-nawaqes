@@ -5,7 +5,7 @@
    مابيرميش أبدًا: بيرجع {ok} أو {ok: false, error}، والشاشة بتقول الرسالة (البيعة نفسها اتحفظت خلاص). */
 (function () {
   'use strict';
-  const KEY = 'agza.device.drawer', BASE = 'http://127.0.0.1:8092/drawer/';
+  const KEY = 'agza.device.drawer', BASE = (window.AGZA_EDITION || {}).drawer || 'http://127.0.0.1:8092/drawer/';
   const MSG = 'يوجد مشكلة فى فتح درج النقدية';
   // منافذ فارما فلاي (com1 … com4 وlpt1) + الدرج اللي متوصل بطابعة الإيصالات (الأشهر دلوقتي)
   const PORTS = [['printer', 'طابعة الإيصالات (الدرج متوصل بيها)'], ['com1', 'COM1'], ['com2', 'COM2'], ['com3', 'COM3'], ['com4', 'COM4'], ['lpt1', 'LPT1']];

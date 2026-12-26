@@ -1,0 +1,107 @@
+# «ملف تسطيب أجزا» (agza/setup): builds Agza-Setup.exe on Windows from this repo, installs it on two clean Windows machines and uses it there:
+# every kind of old-program backup (made-up data), every screen, a sale, an update over it, and removing it. From main the file is attached to
+# the pre-release «agza-setup»: the download link is always the newest one. Nothing of any pharmacy's data is in the file: build.mjs stops on a name.
+name: agza-setup
+on:
+  push:
+    branches: [main, 'agza-setup**']
+    paths: ['agza/**', 'agza.html', 'ar/fuzzy.js', 'ar/voice.js', 'ar/bars.css', 'vendor/**', '.github/workflows/agza-setup.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: agza-setup-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: C:\agza-cache
+          key: agza-engines-pg16.4-rest12.2.3-caddy2.8.4
+      - name: Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y | Select-Object -Last 3 }
+      - name: Build
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/build.ps1 -Version "1.0.${{ github.run_number }}" -Out C:\agza-out -Cache C:\agza-cache; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agza-setup
+          path: C:\agza-out\Agza-Setup.exe
+          compression-level: 0
+          retention-days: 7
+      # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
+      - name: Made-up samples
+        run: |
+          $env:OUT = 'C:\samples'; node agza/setup/tests/samples.cjs; if ($LASTEXITCODE) { exit 1 }
+          $find = { Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server\*\Tools\Binn\SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
+          $x = & $find; if (-not $x) { choco install sqllocaldb --no-progress -y | Select-Object -Last 3; $x = & $find }
+          & $x.FullName create Samples -s; if ($LASTEXITCODE) { exit 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/samples.ps1 -Out C:\samples -SqlServer '(localdb)\Samples' -Seven "$env:ProgramFiles\7-Zip\7z.exe"; if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem C:\samples -Recurse -File | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.Name }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples
+          path: C:\samples
+          retention-days: 7
+  try:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [data, screens]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: agza-setup
+          path: C:\dl
+      - uses: actions/download-artifact@v4
+        with:
+          name: samples
+          path: C:\samples
+      - name: Browser driver
+        if: matrix.part == 'screens'
+        run: npm install --no-audit --no-fund --no-save playwright
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - name: Install it and use it
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/install.ps1 -Setup C:\dl\Agza-Setup.exe -Part ${{ matrix.part }} -Samples C:\samples -Shots C:\shots; if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part == 'screens'
+        with:
+          name: shots
+          path: C:\shots
+          retention-days: 7
+  publish:
+    needs: [build, try]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agza-setup
+      - name: Put it on the download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view agza-setup >/dev/null 2>&1 || gh release create agza-setup --prerelease --target "$GITHUB_SHA" --title 'Agza' --notes 'أجزا لويندوز 10 و11 (64 بت): نزّل Agza-Setup.exe وشغّله.'
+          gh release upload agza-setup Agza-Setup.exe --clobber
+          sha256sum Agza-Setup.exe
+        shell: bash

@@ -10,6 +10,7 @@
   'use strict';
   const CLOUD = 'https://qwrzdjdgvanmhaicncuk.supabase.co';
   const CLOUD_KEY = 'sb_publishable_af0XfsvB0Fwwo3HORqMN2g_iJNd9o0q';   // المفتاح العام بتاع موقع الطلبات: بيقرا اللي الموقع نفسه بيقراه بس
+  const PRODUCT = !!(window.AGZA_EDITION || {}).product;    // نسخة التسطيب: من غير سحابة، والصور بالاسم المطابق (agza/setup/src/Helper.cs)
   const FRESH = 5 * 60 * 1000;
   const ARABIC = /[ء-ي]/;
   const DEAD = /ملغ[يى]|لاغ[يى]|منته[يى]|قديم/;      // الصنف اللي اتلغى في فارما فلاي بالاسم: في الآخر
@@ -191,8 +192,8 @@
   function load() {
     if (asked) return;
     asked = true;
-    fetch('store/img/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => { index = j || {}; fill(); });
-    loadEdits().then((m) => { edits = m; if (index) fill(); }).catch(() => { /* من غير نت: صور الكتالوج */ });
+    fetch(PRODUCT ? '/setup/api/photos' : 'store/img/index.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => { index = j || {}; fill(); });
+    (PRODUCT ? Promise.resolve(new Map()) : loadEdits()).then((m) => { edits = m; if (index) fill(); }).catch(() => { /* من غير نت: صور الكتالوج */ });
   }
   const imgHtml = (src, back) => (src ? '<img alt="" loading="lazy" decoding="async" src="' + esc(src) + '"' + (back ? ' data-back="' + esc(back) + '"' : '') + '>' : '');
   // مكان الصورة جوه أي شاشة (i مش span: قواعد الـspan بتاعت الشاشات ماتلمسهاش). cls: big (المربع المنقّط والكارت) · plain (الضغطة للزرار اللي تحتها مش للتكبير)

@@ -1,9 +1,10 @@
 ﻿# أجزا (2026-12-07): شباك «كلمة سر جديدة» على الجهاز اللي عليه الدفتر: لو المالك أو موظف نسي كلمة السر.
 # اللي بيغيّرها بيكتبها بإيده مرتين، ومابتتكتبش في أي ملف ولا لوج ولا سطر أوامر: بتروح للدفتر من stdin.
 # بيشتغل بحساب postgres من $Secrets (يعني على الجهاز نفسه بس، زي «حدّث الداتا»). كل الدخول القديم بتاع اليوزر بيقف.
-# التشغيل: powershell -STA -File set-password.ps1 [-User taher]
-param([string]$User = '', [string]$Db = 'asker')
+# التشغيل: powershell -STA -File set-password.ps1 [-User owner]
+param([string]$User = '', [string]$Db = '')
 . (Join-Path $PSScriptRoot 'books.ps1')
+if (-not $Db) { $Db = $Book }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $env:PGPASSWORD = (Get-Content (Join-Path $Secrets 'postgres.txt') -Raw).Trim()

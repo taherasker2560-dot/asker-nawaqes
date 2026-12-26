@@ -5,5 +5,5 @@ Start-Api
 Start-Web
 Start-Drawer
 if ((Test-Port $ApiPort) -and (Test-Port $WebPort)) { Log "أجزا شغال: http://127.0.0.1:$WebPort/"; exit 0 }
-Log 'أجزا ماقامش كامل: شوف D:\AskerTrial\logs'
+Log "أجزا ماقامش كامل: شوف $Logs"
 exit 1
