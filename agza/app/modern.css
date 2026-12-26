@@ -579,3 +579,35 @@
   html.ag-d-modern:not(.ag-dark) .ag-win .sa-total { position: relative; }
   html.ag-d-modern:not(.ag-dark) .ag-win .sa-total::before { content: ''; position: absolute; top: -1px; left: 50%; width: 48px; height: 2px; margin-left: -24px; border-radius: 0 0 2px 2px; background: var(--gold); }
 }
+
+/* ------------------------------------------------------------------ «ملوّن» (html.ag-full، طلبه 2026-12-26: «البرنامج كله باللون الاساسي اللي انا اختاره»): الاختيار التالت جنب الفاتح والغامق.
+   1. الأرضية والقايمة والعناوين باللون نفسه (--main من device.js)، والكتابة عليها --on: أبيض، أو غامق لو اللون فاتح (ag-full-pale).
+   2. «الورق» = جداول الأصناف وأماكن الكتابة والكروت والشبابيك الصغيرة: أبيض بكتابة غامقة، وراس الجدول باللون.
+   نفس قواعد «عصري» من غير تغيير، التوكنز بس اللي بتتبدّل: مرة على body (الأرضية) ومرة على الورق. */
+@media screen {
+  html.ag-full { --on: #fff; --deep-main: color-mix(in srgb, var(--main) 84%, #000); }
+  /* اللون الفاتح (برتقالي، أصفر): القايمة والزراير أفتح منه مش أغمق، عشان البرتقالي مايبقاش بني */
+  html.ag-full.ag-full-pale { --on: #12171c; --deep-main: color-mix(in srgb, var(--main) 84%, #fff); }
+  html.ag-d-modern.ag-full { background: var(--main); }
+  html.ag-d-modern.ag-full body {
+    --accent: var(--on); --accent-ink: var(--on); --accent-soft: color-mix(in srgb, #fff 16%, transparent); --accent-hover: color-mix(in srgb, #fff 26%, transparent); --accent-faint: color-mix(in srgb, #fff 8%, transparent);
+    --mix: var(--main); --mark-ink: var(--deep-main); --page: var(--main); --win-bg: var(--main); --side: var(--deep-main); --card: color-mix(in srgb, #fff 14%, var(--main)); --soft: color-mix(in srgb, #fff 10%, var(--main));
+    --ink: var(--on); --ink2: var(--on); --muted: color-mix(in srgb, var(--on) 90%, var(--main)); --title-ink: var(--on); --item-ink: var(--on); --item-ink2: var(--on); --sel-ink: var(--on);
+    --line: color-mix(in srgb, #fff 30%, var(--main)); --row-line: var(--line); --hover: color-mix(in srgb, #fff 17%, transparent); --sel: color-mix(in srgb, #fff 22%, var(--main)); --sel-bg: var(--sel); --row-mark: var(--on);
+    --total-ink: var(--on); --bad: var(--on); --good: var(--on); --warn-ink: var(--on); --veil: color-mix(in srgb, var(--deep-main) 62%, transparent); --shadow: 0 1px 2px rgba(0, 0, 0, 0.10), 0 10px 30px rgba(0, 0, 0, 0.20); }
+  html.ag-d-modern.ag-full-pale body { --mark-ink: #fff; --accent-soft: color-mix(in srgb, #fff 34%, transparent); --accent-hover: color-mix(in srgb, #fff 46%, transparent); --hover: color-mix(in srgb, #fff 36%, transparent);
+    --card: color-mix(in srgb, #fff 30%, var(--main)); --sel: color-mix(in srgb, #fff 42%, var(--main)); --line: color-mix(in srgb, #fff 50%, var(--main)); --veil: color-mix(in srgb, var(--main) 62%, transparent); }
+  html.ag-d-modern.ag-full body :is(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea, .sa-grid, .sa-list, .it-gridwrap, .sf-listwrap, .cd-gridwrap, .md-card, .md-entry, .md-hits, .ag-drop, .sa-pop, .cd-layer > .cd-card, .ag-card, .pu .sa-total, .pu .sa-info) {
+    --accent: var(--main); --accent-ink: var(--main-ink); --accent-soft: color-mix(in srgb, var(--main) 10%, #fff); --accent-hover: color-mix(in srgb, var(--main) 18%, #fff); --accent-faint: color-mix(in srgb, var(--main) 5%, #fff);
+    --mix: #fff; --mark-ink: var(--on); --page: #fff; --win-bg: #fff; --side: var(--main); --card: #fff; --soft: color-mix(in srgb, var(--main) 5%, #fbfbfc);
+    --ink: #0d0d0d; --ink2: #3a3a3f; --muted: #54545c; --title-ink: var(--on); --item-ink: color-mix(in srgb, var(--main) 38%, #11181f); --item-ink2: #54545c; --sel-ink: var(--ink);
+    --line: color-mix(in srgb, var(--main) 30%, #ececee); --row-line: var(--line); --hover: color-mix(in srgb, var(--main) 12%, transparent); --sel: color-mix(in srgb, var(--main) 20%, #fff); --sel-bg: var(--sel); --row-mark: var(--main);
+    --total-ink: #c4161c; --bad: #b4532a; --good: #2f7d4f; --warn-ink: #9a4206; color: var(--ink); }
+  /* عنوان الشباك الصغير على الأبيض: باللون نفسه (--title-ink على الورق لراس الجدول بس) */
+  html.ag-d-modern.ag-d-modern.ag-d-modern.ag-full.ag-full.ag-full body :is(.sa-popbar, .it-cardbar) b { color: var(--accent-ink); }
+  html.ag-d-modern.ag-full body .pu :is(.sa-total, .sa-info) { background: var(--card); }
+  /* «AGZA» والتوقيع و«نسخة تجربة» على الأرضية الملونة: لون الكتابة مش الدهبي ولا الرمادي */
+  html.ag-d-modern.ag-full body :is(.ag-en, .agza-sign, .agza-sign *) { color: var(--on); opacity: 1; }
+  html.ag-d-modern.ag-d-modern.ag-d-modern.ag-full body .ag-tag { background: var(--on); color: var(--main-ink); }
+  html.ag-d-modern.ag-d-modern.ag-d-modern.ag-full-pale body .ag-tag { color: #fff; }
+}

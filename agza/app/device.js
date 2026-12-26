@@ -19,7 +19,8 @@
   // وطلبه 2026-12-22: «هنخليهم واحد عصرى نطبق عليه الفاتح و الغامق و الالوان بالاضافه لتصميمنا الكلاسيك زى ماهو»: تصميمين. «كلاسيك» = «ملكي»
   // زي ما هو (looks.css، ag-d-royal)، و«عصري» (modern.css، ag-d-modern): قايمة على اليمين وشاشات ثابتة، فاتح أو غامق (ag-dark)
   const DESIGNS = [['royal', 'كلاسيك'], ['modern', 'عصري']];
-  const MODES = [['light', 'فاتح'], ['dark', 'غامق']];
+  // «ملوّن» (طلبه 2026-12-26: «هنزود بس واحد كمان يبقى ملون، بحيث ان انا اخلي البرنامج كله باللون الاساسي اللي انا اختاره»): الفاتح والغامق زي ما هما
+  const MODES = [['light', 'فاتح'], ['dark', 'غامق'], ['color', 'ملوّن']];
   // اللون التالت والرابع (لو موجودين) = الغامق والأغمق بتاعه: البرتقالي لو اتغمّق بالأسود أو بالأحمر بيطلع بني (طلبه: «ده مش برتقالى …
   const COLORS = [['calmsky', 'لبني هادي', '#217bab'], ['asker', 'أزرق عسكر', '#0a4aa6'], ['teal', 'تركواز', '#0e6b72'], ['emerald', 'زمردي', '#00796b'],
     ['green', 'أخضر', '#1d6f48'], ['crimson', 'عنابي', '#7d1028'], ['purple', 'بنفسجي', '#5b3a8c'], ['slate', 'رصاصي', '#455a64'],
@@ -83,7 +84,8 @@
       zebra: c.zebra === true,
       mute: c.mute === true,
       design: c.design === 'modern' ? 'modern' : 'royal',
-      mode: c.mode === 'dark' ? 'dark' : 'light',
+      mode: c.mode === 'dark' || c.mode === 'color' ? c.mode : 'light',
+      day: c.day === 'color' ? 'color' : 'light',   // اللي كان قبل الغامق: زرار الشمس بيرجّعه
       color: COLORS.some((x) => x[0] === c.color) ? c.color : 'calmsky',
       own: HEX.test(String(c.own || '')) ? String(c.own).toLowerCase() : '#217bab',
       touch: TOUCHES.some((t) => t[0] === c.touch) ? c.touch : 'gold'
@@ -101,12 +103,13 @@
   // الشكل على الصفحة: التصميم (class على <html>) واللون ولمسته (--accent و--gold) ولون شريط الموبايل. preview = تجربة من غير حفظ
   let previewing = false;
   function applyLook(c) {
-    const k = Object.assign(conf(), c || {}), r = document.documentElement, modern = k.design === 'modern', dark = modern && k.mode === 'dark';
+    const k = Object.assign(conf(), c || {}), r = document.documentElement, modern = k.design === 'modern', dark = modern && k.mode === 'dark', full = modern && k.mode === 'color';
     const main = dark ? onDark(mainOf(k), 3) : mainOf(k);
     previewing = !!c;
     r.classList.toggle('ag-d-royal', !modern);
     r.classList.toggle('ag-d-modern', modern);
     r.classList.toggle('ag-dark', dark);
+    r.classList.toggle('ag-full', full);
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
     r.classList.toggle('ag-font-1', Number(k.font) === 1);
     r.classList.toggle('ag-font-2', Number(k.font) === 2);
@@ -127,11 +130,18 @@
     if (dark) r.style.setProperty('--accent-ink', onDark(main, 6));   // على الغامق: نسخة أفتح
     else if (own && HEX.test(main) && 1.05 / (lum(main) + 0.05) < 4.5) r.style.setProperty('--accent-ink', readable(main));
     else r.style.removeProperty('--accent-ink');
+    // «ملوّن»: الأرضية هي اللون نفسه زي ما اتختار، والكتابة عليه أبيض، ولو اللون فاتح (الأبيض عليه مايتقريش) بتبقى غامقة
+    if (full) {
+      const pale = 1.05 / (lum(main) + 0.05) < 4;
+      r.classList.toggle('ag-full-pale', pale);
+      r.style.setProperty('--main', main);
+      r.style.setProperty('--main-ink', readable(main));
+    } else { r.classList.remove('ag-full-pale'); r.style.removeProperty('--main'); r.style.removeProperty('--main-ink'); }
     r.classList.toggle('ag-c-bright', bright);
     // لون فاتح (زي البرتقالي): الدهب المكتوب عليه بيبهت، فlooks.css بيخليه كريمي (ag-c-light). الزاهي جدًا ليه ag-c-bright بداله
     r.classList.toggle('ag-c-light', !bright && HEX.test(main) && lum(main) > 0.2);
     const m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', dark ? '#171717' : modern ? mix(main, '#fbfbfc', 0.14) : main);   // = --side في modern.css
+    if (m) m.setAttribute('content', dark ? '#171717' : full ? mix(main, 1.05 / (lum(main) + 0.05) < 4 ? '#ffffff' : '#000000', 0.84) : modern ? mix(main, '#fbfbfc', 0.14) : main);   // = --side في modern.css
     window.dispatchEvent(new CustomEvent('agza-look', { detail: { design: k.design, mode: k.mode, main } }));
     return k;
   }
@@ -151,7 +161,7 @@
     const k = Object.assign(conf(), c || {});
     try {
       localStorage.setItem(KEY, JSON.stringify(Object.assign({ v: LOOK_V, skin: k.skin, opacity: Number(k.opacity) || 0, multi: k.multi !== false, tips: k.tips !== false,
-        design: k.design === 'modern' ? 'modern' : 'royal', color: k.color, own: k.own, touch: k.touch }, k.mode === 'dark' ? { mode: 'dark' } : {}, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {}, k.zebra === true ? { zebra: true } : {}, k.mute === true ? { mute: true } : {})));
+        design: k.design === 'modern' ? 'modern' : 'royal', color: k.color, own: k.own, touch: k.touch }, k.mode === 'dark' || k.mode === 'color' ? { mode: k.mode } : {}, k.mode === 'dark' && k.day === 'color' ? { day: 'color' } : {}, Number(k.font) ? { font: Number(k.font) } : {}, k.bold === true ? { bold: true } : {}, k.zebra === true ? { zebra: true } : {}, k.mute === true ? { mute: true } : {})));
     } catch (e) { /* مفيش تخزين */ }
     applySkin();
     drawTip();

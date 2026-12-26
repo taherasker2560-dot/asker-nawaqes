@@ -188,6 +188,28 @@ function books(route,o){
     await shot(l.page,'agza-modern-touch-1366.png');
     const dk=[await paint({mode:'dark',color:'calmsky',touch:'gold'}),await paint({mode:'dark',color:'crimson',touch:'silver'})];
     assert.ok(dk.every(x=>x.side==='rgb(23, 23, 23)'&&x.page==='rgb(33, 33, 33)'&&!x.drawn),'الغامق زي ما هو');
+    // ---------------- «ملوّن» (طلبه 2026-12-26): الاختيار التالت. الأرضية هي اللون زي ما اتختار، والأصناف وأماكن الكتابة بيضا، والكتابة بتتقري، والفاتح زي ما هو بعده
+    const light0=await paint({color:'calmsky',touch:'gold'});
+    const rgb=s=>{const m=/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(s);return m?m.slice(1,4).map(x=>Number(x)*255):s.match(/[\d.]+/g).slice(0,3).map(Number)};
+    const lum=s=>{const c=rgb(s).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]},con=(x,y)=>{const [h,w]=[lum(x),lum(y)].sort((p,q)=>q-p);return (h+.05)/(w+.05)};
+    const HEXES={calmsky:'rgb(33, 123, 171)',emerald:'rgb(0, 121, 107)',crimson:'rgb(125, 16, 40)',purple:'rgb(91, 58, 140)'};
+    for(const color of ['calmsky','emerald','crimson','purple','orange','own']){
+      const f=await paint({mode:'color',color,own:'#ffd400',touch:'gold'}),ink=await l.page.evaluate(()=>{const g=s=>getComputedStyle(document.querySelector(s)),S='.ag-slot.on .sa-md ';
+        return {menu:g('.ag-menu-btn').color,th:g(S+'thead th').color,name:g(S+'.sa-rows td.sa-name > span').color,inp:g('#saCode').color,inpBg:g(S+'.sa-grid').backgroundColor,full:document.documentElement.classList.contains('ag-full'),dark:document.documentElement.classList.contains('ag-dark')}});
+      if(HEXES[color])assert.equal(f.page,HEXES[color],'الأرضية هي اللون نفسه: '+color);
+      if(color==='own')assert.equal(f.page,'rgb(255, 212, 0)','«لون من اختيارك» زي ما هو');
+      assert.deepEqual([ink.full,ink.dark,f.grid],[true,false,'rgb(255, 255, 255)'],color+': مساحة الأصناف بيضا');
+      assert.ok(con(ink.menu,f.side)>=4&&con(f.title,f.page)>=4&&con(ink.name,f.grid)>=6&&con(ink.inp,f.grid)>=7,color+': الكتابة بتتقري '+JSON.stringify([con(ink.menu,f.side),con(f.title,f.page),con(ink.name,f.grid),con(ink.inp,f.grid)]));
+    }
+    assert.deepEqual(await paint({color:'calmsky',touch:'gold'}),light0,'الفاتح زي ما كان بالظبط بعد الملوّن');
+    // زرار القمر: من الملوّن للغامق وبيرجع للملوّن، والاختيار بيتحفظ
+    await l.page.evaluate(()=>window.AgzaDevice.save({mode:'color'}));assert.equal(await l.page.evaluate(()=>document.documentElement.classList.contains('ag-full')),true);
+    await shot(l.page,'agza-modern-color-1366.png');
+    await l.page.emulateMedia({media:'print'});assert.notEqual(await css(l.page,'body','backgroundColor'),'rgb(33, 123, 171)','الطباعة مش ملوّنة');await l.page.emulateMedia({media:'screen'});
+    await l.page.click('#mdMode');assert.equal(await cls(l.page),'modern dark');assert.equal(await l.page.evaluate(()=>document.documentElement.classList.contains('ag-full')),false);
+    await l.page.click('#mdMode');assert.equal(await l.page.evaluate(()=>document.documentElement.classList.contains('ag-full')),true);assert.equal(await l.page.evaluate(()=>window.AgzaDevice.conf().mode),'color');
+    await l.page.evaluate(()=>window.AgzaDevice.save({design:'royal'}));assert.equal(await cls(l.page),'royal');assert.equal(await l.page.evaluate(()=>document.documentElement.classList.contains('ag-full')),false,'كلاسيك مالوش دعوة');
+    await l.page.evaluate(()=>window.AgzaDevice.save({design:'modern',mode:'light'}));
     await l.c.close();
 
     // ---------------- الموبايل: ترتيبه زي ما هو، والألوان بس
