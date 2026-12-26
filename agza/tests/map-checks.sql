@@ -16,6 +16,13 @@ select tst.eq((select string_agg(doc_key || ':' || item_code || '=' || qty_units
   'T11:505=4.00 T12:505=3.00 T13:506=5.00 T14:507=1.00 T15:506=5.00 T15:507=1.00 T16:506=1.00', 'تذكرة بين يوم التغيير وأول بيعة: إجماليها هو الحَكَم');
 select tst.eq((select count(*) from stage.purchases p where p.amount <> (select sum(l.cost_total) from stage.purchase_lines l where l.doc_key = p.doc_key)), 0::bigint, 'مجموع سطور الشرا = إجمالي الفاتورة');
 select tst.eq((select string_agg(item_code || ':' || pack_cost, ' ' order by item_code, day) from stage.cost_points), '501:30 501:30 504:40 505:6', 'سطر شرا كميته صفر مش «آخر شرا»');
--- كارت بالقرص متعلّم «صنف خدمة»: فارما فلاي مابينقصش العلبة مع بيعه، فمحتواه بيتعلّم (والعادي لأ)
-select tst.eq((select string_agg(master_code || '>' || item_code || ':' || round(qty_units, 2) || case when service then ' service' else '' end, ' ' order by master_code) from stage.item_contents), '502>501:1.00 508>501:1.00 service', 'محتوى الكروت، والخدمة متعلّمة');
+-- كارت بالقرص متعلّم «صنف خدمة» في فارما فلاي: بيسحب من العلبة زي أي كارت بالقرص (قاعدة المالك)
+select tst.eq((select string_agg(master_code || '>' || item_code || ':' || round(qty_units, 2), ' ' order by master_code) from stage.item_contents), '502>501:1.00 508>501:1.00', 'محتوى الكروت، والمتعلّم خدمة زيهم');
 select tst.eq((select string_agg(code || ':' || track_stock, ' ' order by code) from stage.items where code in (502, 508)), '502:false 508:false', 'الاتنين من غير رصيد لنفسهم');
+-- ولحد جوه الدفتر نفسه: ph.import_sale_rules بتدخّل المتعلّم خدمة بمكوّنه زي غيره، فبيعه بينقص من العلبة
+begin;
+insert into ph.import_runs default values;
+insert into ph.items (id, name_en) overriding system value select code, 'DEMO ' || code from stage.items where code in (501, 502, 508);
+select ph.import_sale_rules();
+select tst.eq((select string_agg(master_item_id || '>' || item_id || ':' || round(qty_units, 2), ' ' order by master_item_id) from ph.item_contents), '502>501:1.00 508>501:1.00', 'والكارت المتعلّم خدمة داخل الدفتر بمكوّنه');
+rollback;
