@@ -63,6 +63,7 @@ function fakeBooks(){
     if(p==='/rpc/supplier_unsettled')return json(200,{balance:95,rows:db.buys.map((b,i)=>({doc_type:'purchase',doc_id:i+1,no:b.supplier_doc_no,day:b.invoice_date,value:b.net_total,total:b.net_total}))});
     // كارت الصنف («بيانات الصنف» من شباك I)
     if(p==='/items'){const it=item((sp.get('id')||'').replace('eq.',''));return json(200,it?[{id:it.id,name_en:it.name_en,name_ar:it.name_ar,public_price:it.price,pack_parts:it.pack_parts,active:true,track_stock:true}]:[])}
+    if(p==='/categories'&&db.cats)return json(200,db.cats);
     if(p==='/categories'||p==='/item_barcodes'||p==='/item_contents'||p==='/main_categories')return json(200,[]);
     // الرصيد في مخزن (ph.v_stock): «حصر البحث عن صنف فى المخزن المختار فقط» في المرتجع
     if(p==='/v_stock'){const loc=Number((sp.get('location_id')||'').replace('eq.','')),and=sp.get('and')||'',ids=(sp.get('item_id')||'').match(/^in\.\((.*)\)$/);
@@ -73,8 +74,12 @@ function fakeBooks(){
     if(p==='/v_item_list'){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const ids=(sp.get('id')||'').match(/^in\.\((.*)\)$/);
-      const rows=db.items.filter(i=>i.active&&(!ids||ids[1].split(',').map(Number).includes(i.id))&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
-      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand})));
+      let rows=db.items.filter(i=>i.active&&(!ids||ids[1].split(',').map(Number).includes(i.id))&&ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t))));
+      // السعر من / الى والفئة والمورد (find.js)، والقايمة بتكمّل بـoffset
+      for(const f of sp.getAll('public_price')){const [,op,v]=/^(eq|gte|lte)\.(.+)$/.exec(f);rows=rows.filter(i=>op==='eq'?i.price===Number(v):op==='gte'?i.price>=Number(v):i.price<=Number(v))}
+      for(const k of ['category','supplier']){const v=sp.get(k);if(v)rows=rows.filter(i=>'eq.'+i[k]===v)}
+      rows=rows.slice(Number(sp.get('offset')||0)).slice(0,Number(sp.get('limit')||1000));
+      return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier,category:i.category})));
     }
     // الحفظ بقواعد الدفتر (ph.save_purchase): سعر غير سعر الكارت من غير set_price مرفوض، والإجمالي = اللي اتكتب في «انهاء»
     // «حقيبة اللواصق» (labels.js) بعد الحفظ
@@ -927,6 +932,41 @@ function fakeBooks(){
     await page.keyboard.press('KeyN');await noPop();await msgHas(/لسه بتعدّل الفاتورة/);
     await page.keyboard.press('Shift+KeyX');await pop('ask');await page.keyboard.press('KeyY');await noPop();
     assert.equal(await page.textContent('.sa-title'),'فاتورة مشتريات');assert.equal(db.buys.length,nb3,'ولا حاجة اتحفظت بالغلط');
+
+    // ---- «بحث عن صنف» زي فارما فلاي (طلبه 2026-12-26): السعر من / الى، الفئة، المورد، بالكيبورد، في الفاتورة والمرتجع (find.js)
+    db.cats=[{id:1,no:3,name_ar:'TABLETS + CAPSULES'},{id:2,no:84,name_ar:'DROPS'}];
+    for(let i=0;i<130;i++)db.items.push({id:9000+i,name_en:'SAMPLE '+String(i).padStart(3,'0')+(i%2?' DROPS':' TAB'),name_ar:'',pack_parts:1,price:40+(i%20),pass_through:false,track_stock:true,active:true,onhand:i%4?0:6,has_expiry:true,last:null,
+      supplier:i%5?'مخزن تجربة':'شركة تجربة',category:i%2?'DROPS':'TABLETS + CAPSULES',batches:{1:i%8?[]:[{batch_id:90000+i,expiry:'2029-06-28',qty:4}],2:[]}});
+    // مالوش رصيد يتباع (صلاحيته خلصت) وموجود في المخزن: لازم يبان في المرتجع
+    db.items.push({id:9200,name_en:'SAMPLE OLD',name_ar:'',pack_parts:1,price:47,pass_through:false,track_stock:true,active:true,onhand:0,has_expiry:true,last:null,supplier:'مخزن تجربة',category:'TABLETS + CAPSULES',batches:{1:[{batch_id:92000,expiry:'2025-01-31',qty:4}],2:[]}});
+    const SP='.sa-pop[data-name="search"]',cnt=re=>page.waitForFunction(s=>{const w=document.querySelector('.sa-pop[data-name="search"]');return w&&new RegExp(s).test(w.querySelector('.sa-count').textContent)},re.source);
+    const found=()=>page.$$eval(SP+' .sa-list tbody tr[data-k]',t=>t.map(r=>[r.children[0].textContent,Number(r.children[2].textContent),r.children[3].textContent]));
+    const onF=()=>page.evaluate(()=>{const a=document.activeElement;return a.id||a.getAttribute('data-open')||(a.hasAttribute('data-p1')?'p1':a.hasAttribute('data-p2')?'p2':a.tagName)});
+    const po0=await page.getAttribute('[data-key="po"]','aria-checked');if(po0==='true')await page.keyboard.press('F2');
+    await page.focus('#puDoc');await type('T-FIND');await page.keyboard.press('Enter');await page.focus('#puSup');await type('9002');await page.waitForFunction(()=>!/اختار/.test(document.querySelector('.sa-msg').textContent));
+    await page.focus('#puCode');await page.keyboard.press('Enter');await pop('search');
+    for(const [k,f] of [['ArrowDown','p1'],['ArrowDown','p2'],['ArrowDown','cat'],['ArrowDown','sup'],['ArrowUp','cat'],['F4','p1']]){await page.keyboard.press(k);assert.equal(await onF(),f)}
+    await page.keyboard.type('45');await cnt(/البحث: 7$/);await page.keyboard.press('ArrowDown');await page.keyboard.type('46');await cnt(/البحث: 14$/);
+    await page.keyboard.press('ArrowDown');await page.keyboard.type('dr');await pop('fpick');await page.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===1);
+    await page.keyboard.press('Enter');assert.equal(await onF(),'sup');await cnt(/البحث: 7$/);assert.ok((await found()).every(r=>r[1]===45));
+    await page.keyboard.press('ArrowDown');await page.waitForSelector(SP+' tbody tr.on');await page.keyboard.press('ArrowDown');const got=(await found())[1][0];
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="search"]'));await page.waitForFunction(n=>{const e=document.querySelector('.sa-entry');return e&&e.textContent.includes(n)},'SAMPLE '+got.slice(1));   // الصنف المختار نزل في السطر
+    await page.keyboard.press('Escape');await focusIs('#puCode');
+    // المرتجع: نفس الخانات، والأصناف اللي عليها رصيد في المخزن المختار بس، والموجود هو اللي فيه
+    await page.click('.ag-menu-btn:text-is("مشتريات")');await page.click('.ag-item:has-text("مرتجع مشتريات")');
+    await page.waitForFunction(()=>document.querySelector('.sa-title').textContent==='اشعار مرتجع مشتريات');
+    if(await page.getAttribute('[data-key="inloc"]','aria-checked')!=='true'){await page.focus('#puCode');await page.keyboard.press('F2')}
+    await page.focus('#puCode');await page.keyboard.press('Enter');await pop('search');await page.keyboard.press('F4');await page.keyboard.type('40');await page.keyboard.press('ArrowDown');await page.keyboard.type('50');
+    await cnt(/البحث: \d+/);await page.waitForFunction(()=>{const w=document.querySelector('.sa-pop[data-name="search"]'),t=[...w.querySelectorAll('tbody tr[data-k]')];return t.length&&t.every(r=>Number(r.children[2].textContent)<=50)});
+    {const want=db.items.filter(i=>i.id>=9000&&(i.batches[1]||[]).length&&i.price>=40&&i.price<=50).map(i=>String(i.id)),l=(await found()).filter(r=>Number(r[0])>=9000);
+      assert.deepEqual(l.map(r=>r[0]).sort(),want.sort(),'اللي عليه رصيد في المخزن وبالسعر ده بس');assert.ok(l.every(r=>r[2]==='4'),'والموجود هو اللي في المخزن');assert.ok(l.some(r=>r[0]==='9200'),'اللي صلاحيته خلصت بيبان في المرتجع');}
+    await page.keyboard.press('Escape');await noPop();
+    // مخزن فيه أصناف كتير: القايمة بتكمّل على دفعات لحد آخرها
+    for(let i=0;i<700;i++)db.items.push({id:20000+i,name_en:'BULK '+String(i).padStart(3,'0'),name_ar:'',pack_parts:1,price:170,pass_through:false,track_stock:true,active:true,onhand:i%2,has_expiry:true,last:null,supplier:'مخزن تجربة',category:'DROPS',batches:{1:i%2?[{batch_id:300000+i,expiry:'2029-06-28',qty:1}]:[],2:[]}});
+    await page.focus('#puCode');await page.keyboard.press('Enter');await pop('search');await page.keyboard.press('F4');await page.keyboard.type('17');await page.waitForTimeout(120);await page.keyboard.type('0');await cnt(/البحث: 50\+/);
+    await page.keyboard.press('PageDown');for(let i=0;i<40;i++){await page.keyboard.press('PageDown');await page.waitForTimeout(25)}await cnt(/البحث: 350 /);
+    {const l=await found();assert.equal(new Set(l.map(r=>r[0])).size,350);assert.ok(l.every(r=>Number(r[0])%2===1&&r[2]==='1'));assert.equal(await page.$$eval(SP+' tbody tr',t=>t.findIndex(r=>r.classList.contains('on'))),349,'وصل لآخر صنف');}
+    await page.keyboard.press('Escape');await noPop();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('AGZA PURCHASES OK');

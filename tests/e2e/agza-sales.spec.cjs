@@ -102,9 +102,15 @@ function fakeBooks(){
       const and=sp.get('and')||'',ts=[...and.matchAll(/name_en\.ilike\.(\*?)([^,*]+)\*/g)].map(x=>({mid:!!x[1],t:x[2].toLowerCase()}));
       const im=[...and.matchAll(/name_en\.imatch\."((?:[^"\\]|\\.)*)"/g)].map(x=>new RegExp(x[1].replace(/\\(.)/g,'$1'),'i'));   // «البحث الذكى»
       let rows=db.items.filter(i=>i.active&&(im.length?im.every(re=>[i.name_en,i.name_ar||''].some(n=>re.test(n))):ts.every(({mid,t})=>[i.name_en,i.name_ar||''].some(n=>mid?n.toLowerCase().includes(t):n.toLowerCase().startsWith(t)))));
+      // السعر من / الى والفئة والمورد (find.js)، والقايمة بتكمّل بـoffset
+      for(const f of sp.getAll('public_price')){const [,op,v]=/^(eq|gte|lte)\.(.+)$/.exec(f);rows=rows.filter(i=>op==='eq'?i.price===Number(v):op==='gte'?i.price>=Number(v):i.price<=Number(v))}
+      for(const k of ['category','supplier']){const v=sp.get(k);if(v)rows=rows.filter(i=>'eq.'+i[k]===v)}
       rows.sort((a,b)=>a.name_en.localeCompare(b.name_en));
+      rows=rows.slice(Number(sp.get('offset')||0)).slice(0,Number(sp.get('limit')||1000));
       return json(200,rows.map(i=>({id:i.id,name_en:i.name_en,name_ar:i.name_ar,public_price:i.price,pack_parts:i.pack_parts,onhand_units:i.onhand,supplier:i.supplier||null,active:i.active,category:i.category||null})));
     }
+    if(p==='/categories')return json(200,db.cats||[]);
+    if(p==='/suppliers')return json(200,db.sups||[]);
     if(p==='/v_customer_pick'){
       const or=sp.get('or'),and=sp.get('and')||'';let rows=db.custs;
       if(or){const t=/legacy_id\.eq\.(\d+)/.exec(or)[1];rows=rows.filter(c=>c.legacy_id===t||c.id===Number(t))}
@@ -329,6 +335,9 @@ function fakeBooks(){
     await page.fill(SQ+' #saQ','demo');await rowsAre('201,202,203');
     // الصنف مالوش رصيد: «لا يوجد رصيد مسجل لهذا الصنف هل تريد الاستمرار؟» («نعم» عليها المؤشر من 2026-12-14)، و«نعم» ← السعر («سعر متغيّر»)
     // سطر الحالة بالصنف المختار، و«اختيار» ينزّله زي Enter (فارما فلاي «نتيجة البحث عن صنف»)
+    // Enter بيدخل على النتيجة، والأسهم بعدها بتختار (قبلها الأسهم بين الخانات زي فارما فلاي، 2026-12-26)
+    assert.equal(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),'');assert.equal(await page.$$eval(SQ+' tbody tr.on',t=>t.length),0);
+    await page.keyboard.press('Enter');await page.waitForSelector(SQ+' tbody tr.on');
     assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOFLU 20 TAB · سعر البيع 30\.00/);
     await page.keyboard.press('ArrowDown');
     assert.match(await page.textContent('.sa-pop[data-name="search"] .sa-stat'),/المختار: DEMOGEL 50G/);
@@ -938,9 +947,10 @@ function fakeBooks(){
     assert.equal(drawerOpens.length,d0+1,'المدفوع للعميل بيفتح الدرج');}
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
-    await page.setViewportSize({width:412,height:860});
+    // والعرض اتغيّر في نص كتابة الكود: اللي اتكتب بيفضل، والكود كله هو اللي بينزل
+    await page.keyboard.type('20');await page.setViewportSize({width:412,height:860});await page.waitForTimeout(150);assert.equal(await page.inputValue('#saCode'),'20','الكود فضل بعد ما العرض اتغيّر');
     // شباك الصلاحية المطبوعة على الموبايل: جوه العرض
-    await code('201');await pop('retx');
+    await code('1');await pop('retx');
     assert.ok(await page.$eval('.sa-pop[data-name="retx"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الصلاحية جوه 412');
     if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-412.png')});
     await page.keyboard.press('Escape');await noPop();await nRows(0);
@@ -1261,6 +1271,114 @@ function fakeBooks(){
     await pg6.waitForFunction(()=>!document.querySelector('.sa-pop')&&document.querySelectorAll('.sa-rows tr').length===2);
     assert.deepEqual(await pg6.$$eval('.sa-rows tr td:nth-child(2)',t=>t.map(x=>x.textContent.trim())),['203','201'],'البيع رجع بسطره القديم والصنف المختار نزل');
     await ctx6.close();
+
+    // ---- «بحث عن صنف» زي فارما فلاي (طلبه 2026-12-26): السعر من / الى، الفئة، المورد، والمشي بالكيبورد (find.js)
+    db.cats=[{id:1,no:3,name_ar:'TABLETS + CAPSULES'},{id:2,no:84,name_ar:'DROPS'},{id:3,no:101,name_ar:'herbs drink'}];
+    db.sups=[{id:1,legacy_id:77,name:'مخزن تجربة'},{id:2,legacy_id:78,name:'شركة تجربة'}];
+    for(let i=0;i<230;i++)db.items.push({id:9000+i,name_en:'SAMPLE '+String(i).padStart(3,'0')+(i%2?' DROPS':' TAB'),name_ar:'',pack_parts:1,price:40+(i%20),variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,
+      supplier:i%5?'مخزن تجربة':'شركة تجربة',category:i%2?'DROPS':'TABLETS + CAPSULES',batches:[{batch_id:90000+i,expiry:'2029-06-30',qty:5}]});
+    for(const [id,name_en,price] of [[9300,'123 COLD SAMPLE',3],[9301,'123 FLU SAMPLE',3],[9302,'SAMPLE HALF',12.5]])db.items.push({id,name_en,name_ar:'',pack_parts:1,price,variable_price:false,pass_through:false,track_stock:true,is_controlled:false,active:true,onhand:5,supplier:'مخزن تجربة',category:'herbs drink',batches:[{batch_id:id*10,expiry:'2029-06-30',qty:5}]});
+    let slow7=0;
+    const ctx7=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    await ctx7.route(/^https?:\/\//,async route=>{const u=new URL(route.request().url());
+      if(slow7&&u.pathname.endsWith('/v_item_list'))await new Promise(r=>setTimeout(r,slow7));
+      if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
+      if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
+    const p7=front(await ctx7.newPage());p7.on('pageerror',e=>errs.push(e.message));
+    await p7.goto(base+'agza.html');await p7.waitForSelector('#login:not(.hidden)');
+    await p7.fill('#loginUser','taher');await p7.fill('#loginPass','test-pass-1');await p7.click('#loginForm button[type=submit]');
+    await p7.waitForSelector('#app:not(.hidden)');
+    const S7='.sa-pop[data-name="search"]',on7=()=>p7.evaluate(()=>{const a=document.activeElement;return a.id||a.getAttribute('data-open')||(a.hasAttribute('data-p1')?'p1':a.hasAttribute('data-p2')?'p2':a.hasAttribute('data-q')?'q':a.tagName)});
+    const k7=async(...k)=>{for(const x of k)await p7.keyboard.press(x)},at7=async(...w)=>{for(const [k,f] of w){await k7(k);assert.equal(await on7(),f,k+' ← '+f)}};
+    const got7=n=>p7.waitForFunction(n=>{const w=document.querySelector('.sa-pop[data-name="search"]');return w&&w.querySelector('.sa-count').textContent==='عدد أصناف نتيجة البحث: '+n},n);
+    const list7=()=>p7.$$eval(S7+' .sa-list tbody tr[data-k]',t=>t.map(r=>[r.children[0].textContent,Number(r.children[2].textContent),r.classList.contains('on')]));
+    const lines7=()=>p7.$$eval('.sa-rows tr td:nth-child(2)',t=>t.map(x=>x.textContent.trim()));
+    const open7=async()=>{await p7.focus('#saCode');await k7('Enter');await p7.waitForSelector(S7);assert.equal(await on7(),'saQ')};
+    const cdp7=await ctx7.newCDPSession(ctx7.pages()[0]);   // دوسات ورا بعض من غير ما تستنى الصفحة
+    // [النص، الوقفة قبله، الوقفة بين حروفه]: وقت كل دوسة مكتوب معاها، عشان زحمة الجهاز ماتغيّرش الاختبار
+    const keys7=async parts=>{let at=0;const q=[];for(const [text,gap,step] of parts)(text==='Enter'?[text]:[...text]).forEach((k,i)=>{at+=i?step:gap;q.push([k,at])});await p7.waitForTimeout(at+100);const t0=Date.now()-at;
+      await Promise.all(q.map(([k,ms])=>cdp7.send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k==='Enter'?k:'Digit'+k,text:k==='Enter'?'\r':k,windowsVirtualKeyCode:k==='Enter'?13:k.charCodeAt(0),timestamp:(t0+ms)/1000})))};
+    // ملصق كود قصير من الاسكانر: كل الأرقام ورا بعض وبعدها Enter
+    const scan7=code=>p7.evaluate(c=>{const ev=[...c].map(ch=>new KeyboardEvent('keydown',{key:ch,code:'Digit'+ch,bubbles:true,cancelable:true})),end=new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true});   // وقتهم وقت الاسكانر، مش وقت ما الصفحة تلحق
+      for(const x of ev){const el=document.activeElement,ch=x.key;if(el.dispatchEvent(x)){el.value=el.value.slice(0,el.selectionStart)+ch+el.value.slice(el.selectionEnd);el.dispatchEvent(new Event('input',{bubbles:true}))}}
+      document.activeElement.dispatchEvent(end)},code);
+    for(const [key,name] of [['Control+KeyS','البيع'],['Control+KeyR','المرتجع']]){
+      await k7(key);await p7.waitForSelector('#saCode');await open7();
+      // ↓ و↑ بيمشوا على الخانات بترتيب فارما فلاي، وTab كمان
+      await at7(['ArrowDown','p1'],['ArrowDown','p2'],['ArrowDown','cat'],['ArrowDown','sup'],['ArrowUp','cat'],['ArrowUp','p2'],['ArrowUp','p1'],['ArrowUp','saQ'],['ArrowUp','saQ'],['F4','p1'],['F4','saQ'],['F4','p1'],['Tab','p2'],['Tab','cat'],['Tab','sup']);
+      // «السعر» لوحده = السعر ده بالظبط
+      await k7('F4');await p7.keyboard.type('45');await got7(name&&'12');
+      assert.deepEqual([...new Set((await list7()).map(r=>r[1]))],[45],name+': السعر لوحده بالظبط');
+      // ومع «الى» = من كذا لكذا بالطرفين، من غير ما يدوس على حاجة
+      await at7(['ArrowDown','p2']);await p7.keyboard.type('50');await got7('71');
+      assert.deepEqual([...new Set((await list7()).map(r=>r[1]))].sort(),[45,46,47,48,49,50],name+': من 45 لـ50');
+      assert.equal((await list7()).filter(r=>r[2]).length,0,'مفيش صنف متعلّم والمؤشر في الخانات');
+      // الفئة: حرف على «..» بيفتح القايمة بيه، والكتابة بتصفّي بأي جزء، واللي بيبدأ بيه الأول
+      await at7(['ArrowDown','cat']);await p7.keyboard.type('dr');await p7.waitForSelector('.sa-pop[data-name="fpick"]');
+      await p7.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===2);
+      assert.equal(await p7.inputValue('.sa-pop[data-name="fpick"] [data-q]'),'dr');
+      assert.deepEqual(await p7.$$eval('.sa-pop[data-name="fpick"] tbody tr',t=>t.map(r=>r.querySelector('span').textContent+(r.classList.contains('on')?'*':''))),['DROPS*','herbs drink']);
+      await k7('Enter');assert.equal(await on7(),'sup','بعد الفئة: المؤشر على المورد زي فارما فلاي');await got7('36');
+      assert.equal(await p7.textContent(S7+' [data-out="cat"]'),'DROPS');
+      // المورد من القايمة بالأسهم، وبعده جوه النتيجة على طول
+      await k7('Enter');await p7.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===3);
+      assert.deepEqual(await p7.$$eval('.sa-pop[data-name="fpick"] tbody tr td:first-child',t=>t.map(x=>x.textContent)),['','77','78'],'رقم المورد اللي بيتعامل بيه');await k7('ArrowDown','ArrowDown','Enter');
+      await got7('12');await p7.waitForSelector(S7+' tbody tr.on');
+      let l=await list7();assert.equal(l.findIndex(r=>r[2]),0,'أول صنف متعلّم');assert.ok(l.every(r=>r[1]>=45&&r[1]<=50));
+      await k7('ArrowDown','ArrowDown');l=await list7();assert.equal(l.findIndex(r=>r[2]),2);
+      // ↑ من أول صنف بيرجع للخانات، وEnter يدخل تاني وياخد الصنف
+      await k7('ArrowUp','ArrowUp','ArrowUp');assert.equal((await list7()).filter(r=>r[2]).length,0);assert.equal(await on7(),'saQ');
+      await k7('Enter','ArrowDown');l=await list7();const want=l[1][0];assert.ok(l[1][2]);
+      const n0=(await lines7()).length;await k7('Enter');await p7.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="search"]'));
+      for(let i=0;i<20&&(await lines7()).length===n0;i++)await p7.waitForTimeout(100);
+      assert.ok((await lines7()).includes(want),name+': الصنف المختار نزل');
+      await p7.waitForTimeout(200);for(let i=0;i<4&&await p7.$('.sa-pop');i++){await k7('Enter');await p7.waitForTimeout(150)}   // المرتجع بيسأل عن الصلاحية
+      // القايمة بتتفتح تاني فاضية (زي فارما فلاي)، والاسم مع السعر مع بعض، وإشارة السعر الغلط
+      await open7();assert.deepEqual([await p7.inputValue(S7+' [data-p1]'),await p7.inputValue(S7+' [data-p2]'),await p7.textContent(S7+' [data-out="cat"]')],['','','الكل']);
+      await p7.keyboard.type('sample 00');await k7('F4');await p7.keyboard.type('45');await got7('1');assert.equal((await list7())[0][0],'9005');
+      assert.ok(await p7.$(S7),'نتيجة واحدة بالسعر مابتنزلش لوحدها');
+      await k7('ArrowDown');await p7.keyboard.type('40');await p7.waitForFunction(()=>document.querySelector('.sa-pop[data-name="search"] .sa-count').textContent==='«السعر» أكبر من «السعر الى»');
+      await k7('Enter');assert.equal((await list7()).length,0);assert.ok(await p7.$(S7));
+      // نقط بالعربي بتلاقي DROPS، وDelete على «..» يرجّع الكل، والقايمة الطويلة بتكمّل وهو نازل
+      await p7.fill(S7+' [data-p1]','');await p7.fill(S7+' [data-p2]','');await p7.fill('#saQ','');await p7.focus(S7+' button[data-open="cat"]');await k7('Enter');
+      await p7.fill('.sa-pop[data-name="fpick"] [data-q]','نقط');await p7.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===1);await k7('Enter');await got7('100+');
+      await at7(['ArrowUp','cat']);await k7('Enter');await p7.waitForSelector('.sa-pop[data-name="fpick"]');await k7('Escape');assert.equal(await on7(),'cat','Esc بيقفل القايمة بس');assert.ok(await p7.$(S7));
+      await k7('Enter');await p7.waitForFunction(()=>document.querySelector('.sa-pop[data-name="fpick"] tbody tr.on span').textContent==='DROPS');await k7('Enter');
+      // PageDown قرب آخر المية وEnter وراها على طول والباقي لسه بينزل: الصنف اللي بعد العشرة، مش اللي كان واقف عليه
+      const gone7=()=>p7.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="search"]')),took7=async(id,why)=>{await gone7();for(let i=0;i<40&&!(await lines7()).includes(id);i++)await p7.waitForTimeout(100);assert.ok((await lines7()).includes(id),name+': '+why);await p7.waitForTimeout(200);for(let i=0;i<4&&await p7.$('.sa-pop');i++){await k7('Enter');await p7.waitForTimeout(150)}};
+      await got7('100+');await k7('PageDown');for(let i=0;i<9;i++)await k7('PageDown');for(let i=0;i<4;i++)await k7('ArrowDown');slow7=500;await k7('PageDown','Enter','Enter');await took7('9209','PageDown وEnter ورا بعض');slow7=0;
+      assert.equal(await p7.$$eval('.sa-rows tr',t=>t.filter(r=>r.children[1]&&r.children[1].textContent.trim()==='9209').map(r=>r.children[3].textContent.trim()).join()),'1',name+': Enter مرتين مانزّلش الصنف مرتين');
+      const drops7=async()=>{await open7();await k7('ArrowDown','ArrowDown','ArrowDown','Enter');await p7.fill('.sa-pop[data-name="fpick"] [data-q]','drops');await p7.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===1);await k7('Enter');await got7('100+')};
+      await drops7();await k7('PageDown');for(let i=0;i<14;i++){await k7('PageDown');await p7.waitForTimeout(40)}await got7('115');
+      l=await list7();assert.equal(l.length,115);assert.ok(l[114][2],'وصل لآخر صنف');
+      // بحث جديد: القايمة بترجع لأولها
+      await k7('F3');await got7('100+');assert.equal(await p7.$eval(S7+' .sa-list',b=>b.scrollTop),0,'القايمة الجديدة من أولها');await k7('F3');await got7('100+');
+      await k7('F4','ArrowDown','ArrowDown','Delete');await p7.waitForFunction(()=>document.querySelector('.sa-pop[data-name="search"] .sa-count').textContent==='');
+      // 12,5 = 12.5، ورقمين بمسافة مش سعر
+      await k7('F4');if(await on7()!=='p1')await k7('F4');await p7.keyboard.type('12,5');await got7('1');assert.equal((await list7())[0][0],'9302');
+      await p7.fill(S7+' [data-p1]','45 50');await p7.waitForFunction(()=>document.querySelector('.sa-pop[data-name="search"] .sa-count').textContent==='اكتب السعر أرقام');await p7.fill(S7+' [data-p1]','');await p7.focus('#saQ');
+      // Enter على اسم، وقبل ما النتيجة توصل راح لخانة السعر: المؤشر يفضل معاه والصنف ماينزلش من وراه
+      slow7=500;await p7.keyboard.type('sample 005');await k7('Enter','F4');await p7.keyboard.type('4');await p7.waitForTimeout(900);await p7.keyboard.type('5');slow7=0;await got7('1');
+      assert.deepEqual([await on7(),await p7.inputValue('#saQ'),await p7.inputValue(S7+' [data-p1]')],['p1','sample 005','45'],name+': المؤشر فضل في السعر');
+      // اسم كله أرقام والمؤشر على صنف: الصنف، مش كود 123. وملصق كود الصنف اتمرّر على السعر = الصنف
+      await p7.fill(S7+' [data-p1]','');await p7.fill('#saQ','123');await got7('2');await k7('PageDown','ArrowDown','Enter');await took7('9301','الصنف المتعلّم قبل الأرقام');
+      await open7();await k7('F4');await p7.keyboard.type('1250');await p7.waitForTimeout(400);await scan7('9007');await took7('9007','ملصق اتمرّر فوق سعر مكتوب');
+      await open7();await k7('F4','ArrowDown','ArrowDown','Enter');await p7.waitForSelector('.sa-pop[data-name="fpick"]');await scan7('9009');await took7('9009','ملصق اتمرّر والقايمة مفتوحة');
+      // PageDown على نتيجة واحدة لسه بتوصل: بيقف عليها، وEnter هو اللي ياخد
+      await open7();slow7=300;await p7.keyboard.type('sample 011');await k7('PageDown');await p7.waitForSelector(S7+' tbody tr.on');slow7=0;await p7.waitForTimeout(150);assert.ok(await p7.$(S7),name+': السهم مابينزّلش صنف');await k7('Enter');await took7('9011','Enter بعد PageDown');
+      // الاسكانر وقف في نص الباركود: الباركود كله، مش آخر 4 أرقام (كود صنف تاني). والصفحة وقفت وهو بيكتب فوق سعر: نفس الباركود
+      db.bars['6229000009015']=9013;await open7();await k7('F4');await keys7([['45',0,150],['622900000',400,5],['9015',110,5],['Enter',5]]);await took7('9013','باركود اتقطع');assert.ok(!(await lines7()).includes('9015'));
+      db.bars['6229000009022']=9017;await open7();await k7('F4');await p7.keyboard.type('45');await p7.waitForTimeout(400);await p7.evaluate(()=>{setTimeout(()=>{const t=Date.now();while(Date.now()-t<300);},100)});await keys7([['6229000009022',0,5],['Enter',5]]);await took7('9017','الصفحة وقفت والباركود بينزل');assert.ok(!(await lines7()).includes('9022'));
+      // PageDown مستني باقي القايمة، والماوس اختار صنف: الماوس هو اللي يكسب
+      await drops7();slow7=900;await p7.$eval(S7+' tr[data-k="95"]',r=>r.click());await k7('PageDown','Enter');await p7.$eval(S7+' tr[data-k="90"]',r=>r.click());slow7=0;await got7('115');await p7.waitForTimeout(150);
+      assert.equal(await p7.$$eval(S7+' tr.on',t=>t.map(x=>x.dataset.k).join()),'90',name+': اختيار الماوس فضل');await k7('Escape');
+      // الماوس: القايمة بتكمّل من غير ما ترجع لأول صنف
+      await drops7();await p7.focus('#saQ');await k7('PageDown');await p7.waitForTimeout(80);await p7.$eval(S7+' .sa-list',b=>{b.scrollTop=b.scrollHeight});await got7('115');{const t7=await p7.$eval(S7+' .sa-list',b=>[b.scrollTop,b.scrollHeight,b.clientHeight,b.querySelectorAll('tr').length]);assert.ok(t7[0]>800,name+': القايمة فضلت مكانها '+t7)};await k7('Escape');
+      await open7();await p7.keyboard.type('samp');await p7.waitForTimeout(400);await scan7('6220000000201');await took7('201','باركود اتمرّر على اسم مكتوب');await open7();
+      // باركود اتمرّر والمؤشر في خانة السعر (أو على «..» الفئة في المرتجع): صنف، مش سعر
+      await k7('F4');if(name==='المرتجع')await k7('ArrowDown','ArrowDown');await p7.keyboard.type('6220000000201');await k7('Enter');await took7('201','الباركود نزل');
+    }
+    await ctx7.close();
 
     assert.deepEqual(errs,[],'مفيش أخطاء في الصفحة');
     console.log('PASS: agza.html sales screen (Ctrl+S) and returns (Ctrl+R): code, expiry, parts, search, price, uncoded, discount, cash, credit limit, bills, cancel, return, seller permissions, substitutes, PIN');

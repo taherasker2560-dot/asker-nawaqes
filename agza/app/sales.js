@@ -12,7 +12,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // أقصى عدد مفتوح (طلبه 2026-12-08: «شاشات البيع اخرهم 3 والمرتجع اخرها 2»)، وكل فاتورة فيها حاجة شباك لوحدها على الكمبيوتر
   const MAX = { sale: 3, return: 2 };
   const M = window.AgzaMedia;   // 🎤 وصور الأصناف (media.js)
-  const COLS = 'id,name_en,name_ar,public_price,pack_parts,unit_name,onhand_units,supplier';
+  const COLS = 'id,name_en,name_ar,public_price,pack_parts,unit_name,onhand_units,supplier,category';
   let ui = null;
   let kind = 'sale';            // 'sale' | 'return'
   let books = null, booksUser = null;
@@ -367,7 +367,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // الشكل اتغيّر (أو الشاشة ضاقت) والبيع مفتوح: يترسم بالترتيب الجديد، والفواتير زي ما هي (في books). شباك صغير مفتوح أو حفظ شغال: لما يخلص
   function redress() {
     if (!ui || !isMine() || drawn === md() || pops.length || saving || adding) return false;
+    // الكود اللي نصه اتكتب يفضل مكانه والمؤشر في آخره: كان بيتمسح، والأرقام الباقية تبقى كود صنف تاني
+    const was = $q('#saCode'), text = was ? was.value : '', on = !!was && document.activeElement === was;
     ui.body().innerHTML = html();
+    const now = $q('#saCode');
+    if (now && text) now.value = text;
+    if (now && on) { now.focus(); now.setSelectionRange(text.length, text.length); }
     fitAt = ''; ghostSig = ''; layoutKey = '';
     return true;
   }
@@ -715,23 +720,20 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   }
 
   // «بحث عن صنف»: بداية الاسم (عربي أو إنجليزي)، وF3 «البحث في وسط الاسم»؛ الأسهم تختار وEnter ينزّل الصنف
-  function fetchNames(q, mid) {
-    const ts = words(q).slice(0, 6);
-    if (!ts.length) return Promise.resolve([]);
+  // F = خانات السعر والفئة والمورد (find.js)، وfrom = كام صنف نزلوا قبل كده (القايمة بتكمّل وانت نازل)
+  function fetchNames(q, mid, F, from) {
+    const ts = words(q).slice(0, 6), cut = F ? F.query() : '', page = '&order=name_en.asc,id.asc&limit=101' + (from ? '&offset=' + from : '');
+    if (!ts.length) return cut ? ui.call('/v_item_list?select=' + COLS + '&active=eq.true' + cut + page) : Promise.resolve([]);
     const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=101')
-      .then((rows) => M.soundItems(ui, q, COLS, rows, { mid }));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
-  }
-  // «By price» في بحث فارما فلاي: الأصناف اللي سعر بيعها كده بالظبط
-  function fetchPrice(q) {
-    return ui.call('/v_item_list?select=' + COLS + '&active=eq.true&public_price=eq.' + encodeURIComponent(String(num(q))) + '&order=name_en.asc&limit=101');
+    const got = ui.call('/v_item_list?select=' + COLS + '&active=eq.true' + cut + '&and=' + encodeURIComponent('(' + conds.join(',') + ')') + page);
+    return from ? got : got.then((rows) => (rows && rows.length > 100 ? rows : M.soundItems(ui, q, COLS, rows, cut ? { mid, cut, limit: 300 } : { mid })));   // الكلام العربي (المتقال) بيلاقي الاسم الإنجليزي بنطقه
   }
   function openSearch(text, auto) {
-    let mid = false, byPrice = false, list = [], at = 0, moved = false, seq = 0, timer = 0, wantEnter = !!auto, loading = false, typed = false;
+    let mid = false;
     const p = popup('search', 'بحث عن صنف',
       '<div class="sa-line"><label for="saQ">الاسم</label><input id="saQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#saQ', 'قول اسم الصنف') +
+      '</div>' + window.AgzaFind.html() + '<div class="sa-line sa-togs">' +   // السعر من / الى، الفئة، المورد زي فارما فلاي (2026-12-26)
       '<button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
-      '<button type="button" class="it-btn it-soft sa-byp" aria-pressed="false">بالسعر [F4]</button>' +
       '<button type="button" class="it-btn it-soft sa-smart" aria-pressed="false">البحث الذكى [F2]</button>' +
       // شاشة «الأصناف» كلها (بحثها بالمورد والفئة والسعر [F2])، و«اختيار» فيها بيرجّع الصنف للسطر (فارما فلاي Items cmdSelect)
       '<button type="button" class="it-btn it-soft sa-itwin">شاشة الأصناف [F6]</button></div>' +
@@ -739,82 +741,33 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       // سطر الحالة وزرارين «اختيار» و«خروج» زي «نتيجة البحث عن صنف» في فارما فلاي (frmItemsResults)، والبحث نفسه بيتملي وانت بتكتب
       '<p class="sa-stat" role="status"></p>' +
       '<div class="sa-foot"><button type="button" class="it-btn" data-pick>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-    const input = p.q('#saQ'), body = p.q('tbody'), count = p.q('.sa-count'), midB = p.q('.sa-mid'), bypB = p.q('.sa-byp'), stat = p.q('.sa-stat');
-    const mark = () => {
-      Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === at));
-      const on = body.children[at];
-      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
-      const r = list[at];
-      stat.textContent = r ? 'المختار: ' + r.name_en + ' · سعر البيع ' + (r.public_price == null ? '—' : n2(cents(r.public_price))) + ' · الموجود ' + qtyText(r.onhand_units, r.pack_parts, r.unit_name || 'شريط') + (r.supplier ? ' · ' + r.supplier : '') : '';
-    };
-    const draw = () => {
-      const q = input.value.trim();
-      count.innerHTML = !q ? '' : 'عدد أصناف نتيجة البحث: <b>' + (list.length > 100 ? '100+' : list.length) + '</b>';
-      body.innerHTML = list.slice(0, 100).map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '"><td dir="ltr">' + esc(r.id) + '</td>' +
+    const input = p.q('#saQ'), midB = p.q('.sa-mid'), stat = p.q('.sa-stat');
+    const L = window.AgzaFind.results(p, { ui, popup, close, input, cols: 5, auto, clean, top: () => pops[pops.length - 1] === p, open: () => pops.indexOf(p) >= 0,
+      fetch: (q, F, from) => fetchNames(q, mid, F, from),
+      row: (r) => '<td dir="ltr">' + esc(r.id) + '</td>' +
         '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
-        '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td class="sa-sup" dir="auto">' + esc(r.supplier || '') + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts, r.unit_name || 'شريط')) + '</td></tr>').join('') +
-        (list.length > 100 ? '<tr class="sa-more"><td colspan="5" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');
-      mark();
-    };
-    const take = (i) => { const r = list[i]; if (!r) return; close(p); addCode(String(r.id)); };
-    const run = () => {
-      clearTimeout(timer);
-      typed = false;
-      const q = input.value.trim(), my = ++seq;
-      if (!clean(q)) { list = []; at = 0; loading = false; draw(); return; }
-      if (byPrice && !(isNum(q) && num(q) > 0)) { list = []; at = 0; loading = false; draw(); count.textContent = 'اكتب السعر أرقام'; return; }
-      loading = true;
-      count.textContent = 'بدوّر…';
-      (byPrice ? fetchPrice(q) : fetchNames(q, mid)).then((rows) => {
-        if (my !== seq || pops.indexOf(p) < 0) return;
-        loading = false; list = rows || []; at = 0; draw();
-        // نتيجة واحدة بتنزل لوحدها بس لو اسمها هو اللي اتكتب؛ اللي جه بالنطق يشوفه الأول
-        if (wantEnter) { wantEnter = false; if (list.length === 1 && !list.bySound) take(0); else if (list.length) { moved = true; mark(); } else count.textContent = 'مفيش صنف بالاسم ده'; }
-      }).catch((e) => { if (my === seq) { loading = false; count.textContent = e.message; } });
-    };
-    input.addEventListener('input', () => { moved = false; typed = true; clearTimeout(timer); timer = setTimeout(run, 200); });
-    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) { at = Number(tr.getAttribute('data-k')); moved = true; mark(); input.focus(); } });
-    body.addEventListener('dblclick', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
-    const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); midB.classList.toggle('on', mid); moved = false; run(); input.focus(); };
-    const togglePrice = () => {
-      byPrice = !byPrice; bypB.setAttribute('aria-pressed', String(byPrice)); bypB.classList.toggle('on', byPrice);
-      p.q('label[for="saQ"]').textContent = byPrice ? 'السعر' : 'الاسم';
-      input.setAttribute('inputmode', byPrice ? 'decimal' : 'text');
-      moved = false; run(); input.focus();
-    };
+        '<td dir="ltr">' + (r.public_price == null ? '' : n2(cents(r.public_price))) + '</td><td class="sa-sup" dir="auto">' + esc(r.supplier || '') + '</td><td dir="ltr">' + esc(qtyText(r.onhand_units, r.pack_parts, r.unit_name || 'شريط')) + '</td>',
+      status: (r) => { stat.textContent = r ? 'المختار: ' + r.name_en + ' · سعر البيع ' + (r.public_price == null ? '—' : n2(cents(r.public_price))) + ' · الموجود ' + qtyText(r.onhand_units, r.pack_parts, r.unit_name || 'شريط') + (r.supplier ? ' · ' + r.supplier : '') : ''; },
+      take: (r) => { close(p); addCode(String(r.id)); }, code: (v, gs) => { close(p); addCode(v, gs); },
+      keys: (c) => { const f = { F2: toggleSmart, F3: toggle, F6: toItems }[c]; if (f) f(); return !!f; } });
+    const toggle = () => { mid = !mid; midB.setAttribute('aria-pressed', String(mid)); midB.classList.toggle('on', mid); L.again(); };
     midB.onclick = toggle;
-    bypB.onclick = togglePrice;
     // «[F2] البحث الذكى»: اختيار الجهاز، بيفضل لحد ما يتقفل
     const smartB = p.q('.sa-smart');
     const paintSmart = () => { const on = M.smartOn(); smartB.setAttribute('aria-pressed', String(on)); smartB.classList.toggle('on', on); };
-    const toggleSmart = () => { M.setSmart(!M.smartOn()); paintSmart(); moved = false; run(); input.focus(); };
+    const toggleSmart = () => { M.setSmart(!M.smartOn()); paintSmart(); L.again(); };
     smartB.onclick = toggleSmart;
     paintSmart();
     const toItems = () => {
-      window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: byPrice ? '' : input.value.trim(), take: pickedItem };
+      window.AgzaItemsPick = { from: kind === 'sale' ? 'البيع' : 'المرتجع', q: input.value.trim(), take: pickedItem };
       close(p);
       if (!ui.go || !ui.go('items')) { window.AgzaItemsPick = null; flash('شاشة «الأصناف» مش متاحة ليك', true); }
     };
     p.q('.sa-itwin').onclick = toItems;
-    p.q('[data-pick]').onclick = () => { if (list[at]) take(at); else { count.textContent = input.value.trim() ? 'مفيش صنف تختاره' : 'اكتب اسم الصنف الأول'; input.focus(); } };
-    p.key = (c) => {
-      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
-      if (step) { at = clamp(at + step, 0, Math.max(0, Math.min(list.length, 100) - 1)); moved = true; mark(); return true; }
-      if (c === 'F2') { toggleSmart(); return true; }
-      if (c === 'F3') { toggle(); return true; }
-      if (c === 'F4') { togglePrice(); return true; }
-      if (c === 'F6') { toItems(); return true; }
-      if (c !== 'Enter') return false;
-      const q = ascii(input.value).trim();
-      if (!byPrice && /^\d+$/.test(q)) { close(p); addCode(q); return true; }          // كود أو باركود اتكتب في البحث (بالسعر: الرقم سعر)
-      if (typed) { wantEnter = true; run(); return true; }               // Enter قبل ما البحث يبدأ: يبدأ دلوقتي، والنتيجة تتاخد لما توصل
-      if (loading) { wantEnter = true; return true; }
-      if (list.length === 1 || (moved && list.length)) take(at);
-      else if (list.length) { moved = true; mark(); }                    // أول Enter بيدخل القايمة، والتانية بتاخد
-      return true;
-    };
+    p.q('[data-pick]').onclick = L.choose;
+    p.key = L.key;
     input.value = text || '';
-    if (text) run();
+    if (text) L.run();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
     return p;
@@ -3868,7 +3821,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // الباركود، أو تحطه في «المدفوع»، أو تجاوب «نعم» على سؤال. الشبابيك اللي بتاخد باركود (البحث، الكارت، الكوبون، المسلسل) زي ما هي
   const scan = { n: 0, at: 0, p: null, boxes: [] };   // boxes = خانات الشباك قبل ما الاسكانر يكتب
   function scanEnd(e, c) {
-    const now = Date.now();
+    const now = e.timeStamp;   // وقت الدوسة نفسها، زي agza.js
     if (e.agLate) { scan.n = 0; return false; }
     if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { scan.n = 0; scan.at = 0; return false; }   // رقم بكسور، أو زرار مضغوط: مش باركود
     if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey) {
