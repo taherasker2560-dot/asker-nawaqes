@@ -398,58 +398,21 @@
   }
 
   // الصنف
-  const words = (q) => q.split(/[\s,()*"\\%_]+/).filter(Boolean).slice(0, 6);
-  function findItems(q) {
-    const ws = words(q);
-    if (!ws.length) return Promise.resolve([]);
-    const cols = 'id,name_en,name_ar,public_price,onhand_units';
-    const conds = ws.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')   // 61: عشان نعرف إن فيه أكتر من اللي بيتعرض
-      .then((rows) => M.soundItems(ui, q, cols, rows));
-  }
+  // «بحث عن صنف» (find.js، نفس بحث البيع)
   function openFind(q) {
-    const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="xcFindQ">الاسم</label><input id="xcFindQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
-      M.mic('#xcFindQ', 'قول اسم الصنف') + '</div><div class="sa-list aj-pick"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>الرصيد</th></tr></thead><tbody></tbody></table></div>', true);
-    p.typing = true;
-    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
-    const input = p.q('#xcFindQ'), body = p.q('tbody');
-    const draw = () => {
-      body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + n2(cents(r.public_price)) + '</td><td dir="ltr">' + esc(r.onhand_units == null ? '' : Number(r.onhand_units)) + '</td></tr>').join('') +
-        (list.length > 60 ? '<tr class="sa-more"><td colspan="4" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '') ||
-        (input.value.trim() ? '<tr><td colspan="4" class="sc-empty">مفيش نتايج</td></tr>' : '');
-      const on = body.querySelector('tr.on');
-      if (on) on.scrollIntoView({ block: 'nearest' });
-    };
-    const pick = (i) => { const r = list[i]; if (!r) return; close(p); code(String(r.id)); };
-    const run = () => {
-      const t = ascii(input.value).trim(), my = ++seq; fresh = false;
-      if (!t) { list = []; fresh = true; want = false; draw(); return; }
-      findItems(t).then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) pick(0); } } })
-        .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
-    };
-    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
-    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
-    p.key = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { if (fresh) pick(at); else { want = true; clearTimeout(timer); run(); } return true; }
-      return false;
-    };
-    p.run = (t) => { input.value = t || ''; run(); };
-    input.focus();
-    if (q) p.run(q);
-    return p;
+    return window.AgzaFind.screen({ ui, id: 'xcFindQ', q, popup, close, pops: () => st.pops, busy: () => st.busy, pick: code });
   }
   function code(text) {
     const q = ascii(text).trim();
-    if (!q || st.busy) return;
+    if (st.busy) return;
+    if (!q) { if (window.AgzaFind.wanted()) openFind(''); return; }   // Enter والخانة فاضية = البحث (بالسعر أو الفئة أو المورد من غير اسم) زي البيع
     if (!/^\d{1,15}$/.test(q) && !/^[0-9A-Za-z\-]{6,40}$/.test(q)) { openFind(q); return; }
     st.busy = true;
     say('');
     rpc('adjust_item', { q }).then((it) => {
       st.busy = false;
       if (!mine() || st.mode !== 'doc') return;
-      if (!it) { if (/^\d{1,6}$/.test(q)) { say('مفيش صنف بالكود ده', 'ag-err'); home(); } else openFind(q); return; }
+      if (!it) { if (/^\d+$/.test(q)) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); } else openFind(q); return; }
       if (it.track_stock === false) { say('«' + it.name_en + '» مالوش رصيد في المخزن', 'ag-err'); home(); return; }
       const parts = Number(it.pack_parts) || 1;
       const variable = it.price == null;

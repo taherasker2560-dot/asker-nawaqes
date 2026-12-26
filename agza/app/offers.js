@@ -176,16 +176,19 @@
   }
 
   // الصنف: كود أو باركود ← على طول، واسم ← «بحث عن صنف»
+  let coming = 0;   // صنف جاي من الدفتر: Enter تاني على الخانة الفاضية مايفتحش البحث
+  const fetchItem = (q) => { coming += 1; return rpc('pos_item', { q }).finally(() => { coming -= 1; }); };
   async function addItem() {
     const box = $q('#ofItem');
-    if (!box || locked()) return;
+    if (!box || locked() || st.busy) return;
     const q = ascii(box.value).trim();
-    if (!q) return;
+    if (!q) { if (!coming && window.AgzaFind.wanted()) openFind(''); return; }   // Enter والخانة فاضية = البحث (بالسعر أو الفئة أو المورد من غير اسم) زي البيع
     if (/^\d+$/.test(q)) {
+      const f = st.form;
       let it = null;
-      try { it = await rpc('pos_item', { q }); } catch (e) { fail(e); return; }
-      if (!mine() || st.view !== 'form') return;
-      if (!it) { openFind(q); return; }
+      try { it = await fetchItem(q); } catch (e) { fail(e); return; }
+      if (!mine() || st.view !== 'form' || st.form !== f) return;
+      if (!it) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); const b = $q('#ofItem'); if (b) { b.focus(); b.select(); } return; }
       take(it);
       return;
     }
@@ -223,8 +226,9 @@
     shade.innerHTML = '<div class="sa-pop' + (wide ? ' wide' : '') + '" role="dialog" aria-label="' + esc(title) + '" data-name="' + name + '">' +
       '<div class="sa-popbar"><b>' + esc(title) + '</b><button type="button" class="sa-x1" data-close aria-label="قفل">×</button></div><div class="sa-in">' + inner + '</div></div>';
     $q('.sa-pops').appendChild(shade);
-    const p = { name, shade, key: null, q: (s) => shade.querySelector(s) };
-    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) close(p); });
+    const p = { name, shade, key: null, esc: null, q: (s) => shade.querySelector(s) };
+    p.esc = () => close(p);
+    shade.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) p.esc(); });
     st.pops.push(p);
     return p;
   }
@@ -249,60 +253,13 @@
       return false;
     };
   }
-  // «بحث عن صنف» بالاسم (زي «أعداد صنف»): الأسهم تختار وEnter ياخده
-  function openFind(start) {
-    let list = [], sel = 0, seq = 0, timer = 0, wanted = false, pending = false;
-    const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="ofQ">الصنف</label><input id="ofQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#ofQ', 'قول اسم الصنف') + '</div>' +
-      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th></tr></thead><tbody></tbody></table></div>' +
-      '<div class="sa-foot"><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true);
-    const input = p.q('#ofQ'), body = p.q('tbody'), count = p.q('.sa-count');
-    const mark = () => { Array.prototype.forEach.call(body.children, (tr, i) => tr.classList.toggle('on', i === sel)); const on = body.children[sel]; if (on) on.scrollIntoView({ block: 'nearest' }); };
-    const pick = (i) => {
-      const r = list[i];
-      if (!r) return;
-      close(p);
-      rpc('pos_item', { q: String(r.id) }).then((it) => { if (mine() && st.view === 'form') take(it); }).catch(fail);
-    };
-    const run = () => {
-      clearTimeout(timer);
-      pending = true;
-      const q = ascii(input.value).trim(), my = ++seq;
-      const words = q.replace(/[(),"*\\%:]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 6);
-      let ask2;
-      if (/^\d+$/.test(q)) ask2 = rpc('pos_item', { q }).then((it) => (it ? [{ id: it.id, name_en: it.name_en, public_price: it.price }] : []));
-      else if (words.length) {
-        const conds = words.map((t, i) => { const a = i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
-        ask2 = ui.call('/v_item_list?select=id,name_en,name_ar,public_price&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')   // 61: عشان نعرف إن فيه أكتر من الستين اللي بتتعرض
-          .then((found) => M.soundItems(ui, q, 'id,name_en,name_ar,public_price', found));
-      } else ask2 = Promise.resolve([]);
-      ask2.then((rows) => {
-        if (my !== seq || st.pops.indexOf(p) < 0) return;
-        pending = false;
-        list = rows || []; sel = 0;
-        const more = list.length > 60;
-        if (more) { const cut = list.slice(0, 60); cut.bySound = list.bySound; list = cut; }
-        body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '"><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) + '</td><td dir="ltr">' + n2(r.public_price) + '</td></tr>').join('') +
-          (more ? '<tr class="sa-more"><td colspan="3" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '');
-        count.textContent = !q ? '' : list.length ? '' : 'مفيش صنف بالاسم أو الكود ده';
-        mark();
-        if (wanted) { wanted = false; if (list.length === 1 && !list.bySound) pick(0); }
-      }).catch((e) => { if (my === seq) { pending = false; count.textContent = e.message; } });
-    };
-    input.addEventListener('input', () => { pending = false; list = []; seq += 1; clearTimeout(timer); timer = setTimeout(run, 200); });
-    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) pick(Number(tr.getAttribute('data-k'))); });
-    p.key = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { sel = clamp(sel + (e.key === 'ArrowDown' ? 1 : -1), 0, Math.max(0, list.length - 1)); mark(); return true; }
-      if (e.key !== 'Enter') return false;
-      if (list.length) pick(sel);
-      else if (pending) wanted = true;
-      else if (input.value.trim()) { wanted = true; run(); }
-      return true;
-    };
-    input.value = start || '';
+  // «بحث عن صنف» (find.js، نفس بحث البيع)
+  function openFind(q) {
+    const f = st.form;   // العرض ده: لو اتفتح غيره قبل ما الصنف يوصل، مايدخلش فيه
     const box = $q('#ofItem');
     if (box) box.value = '';
-    input.focus();
-    if (input.value) run();
+    return window.AgzaFind.screen({ ui, id: 'ofQ', q, popup, close, pops: () => st.pops,
+      pick: (v) => fetchItem(v).then((it) => { if (mine() && st.view === 'form' && st.form === f) { if (it) take(it); else say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); } }).catch(fail) });
   }
 
   // ------------------------------------------------------------------ «[F10] حفظ» و«ابدأ» و«إيقاف العرض»
@@ -323,10 +280,10 @@
     st.busy = true;
     say('بيتحفظ…');
     rpc('save_offer', { p: body }).then((r) => {
-      st.busy = false;
-      if (!mine()) return;
+      if (!mine()) { st.busy = false; return; }
       const was = f.id;
       return rpc('offer_get', { p_id: r.id }).then((o) => {
+        st.busy = false;   // بعد ما العرض المحفوظ يوصل: اللي يتضاف قبلها كان بيضيع
         toForm(o);
         st.form.uuid = uuid();
         say(o.state === 'draft' ? 'العرض اتحفظ ومابدأش: «ابدأ» يشغّله في البيع'
@@ -400,7 +357,7 @@
     const stopIt = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const top = st.pops[st.pops.length - 1];
     if (top) {
-      if (e.key === 'Escape') { stopIt(); close(top); return; }
+      if (e.key === 'Escape') { stopIt(); top.esc(); return; }
       if (e.key === 'Enter' && e.target.closest && e.target.closest('button[data-close]')) { e.stopImmediatePropagation(); return; }
       if (top.key && top.key(e)) { stopIt(); return; }
       if (e.key !== 'Tab') e.stopImmediatePropagation();
