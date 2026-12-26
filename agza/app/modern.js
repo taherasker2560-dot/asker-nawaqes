@@ -28,7 +28,8 @@
     });
     $('mdGear').addEventListener('click', () => { if (!A.open('settings')) window.AgzaStatus.msg('غير مسموح لك بفتح «اعدادات فلاى»', true); });
     $('mdMode').addEventListener('click', () => {
-      D.save({ mode: D.conf().mode === 'dark' ? 'light' : 'dark' });
+      const c = D.conf();   // الشمس بترجّع اللي كان قبل الغامق: فاتح أو ملوّن
+      D.save(c.mode === 'dark' ? { mode: c.day } : { mode: 'dark', day: c.mode });
       const sel = document.querySelector('.fl-settings [data-dev="mode"], [data-dev="mode"]');   // «اعدادات فلاى» مفتوحة: الاختيار اللي فيها يمشي معاه
       if (sel) sel.value = D.conf().mode;
     });
@@ -39,7 +40,7 @@
       $('mdRole').textContent = (s && ROLES[s.role]) || '';
       $('mdAv').textContent = name.replace(/^(م|د|مهندس|دكتور)\s*[.\/]?\s+/, '').charAt(0) || 'أ';
       $('mdMode').querySelector('use').setAttribute('href', dark ? '#md-sun' : '#md-moon');
-      $('mdMode').title = dark ? 'الوضع الفاتح' : 'الوضع الغامق';
+      $('mdMode').title = dark ? (D.conf().day === 'color' ? 'الوضع الملوّن' : 'الوضع الفاتح') : 'الوضع الغامق';
     }
 
     // ---------------------------------------------------------------- الرئيسية
