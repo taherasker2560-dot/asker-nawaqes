@@ -7476,9 +7476,9 @@ insert into ph.vat_types (id, name, pct, active, on_sales, on_purchases) overrid
 insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, vat_id) values (12671, 'DEMO OFFER', 1, 30, false, null), (12672, 'DEMO OFFER PART', 1, 10, false, 9871), (12673, 'DEMO OFFER OTHER', 1, 10, false, null);
 insert into ph.suppliers (name, legacy_id, kind) values ('مورد كارت تجربة', '9871', 'warehouse');
 create temp table g0 on commit drop as select coalesce(sum(net_cost), 0) as c, coalesce(sum(net_cost_batch), 0) as cb from ph.v_sales_daily where business_day = ph.business_day();
-create function pg_temp.gp(p_basis text default 'law') returns text language sql as $$   -- تكلفة وربح الصنفين في «ارباح المبيعات» النهارده
+create function pg_temp.gp(p_basis text default 'law') returns text language sql as $$   -- تكلفة وربح الصنفين في «ارباح المبيعات» النهارده (التقرير بتاريخ الساعة، ويوم الصيدلية من 6 الصبح: لـ +1 عشان الاختبار ينجح بعد نص الليل كمان)
   select string_agg((x ->> 'code') || ':' || (x ->> 'cost') || '/' || (x ->> 'profit'), ' ' order by x ->> 'code')
-  from jsonb_array_elements(ph.report_profit(jsonb_build_object('by', 'item_sum', 'basis', p_basis, 'from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' in ('12671', '12672') $$;
+  from jsonb_array_elements(ph.report_profit(jsonb_build_object('by', 'item_sum', 'basis', p_basis, 'from', ph.business_day(), 'to', ph.business_day() + 1)) -> 'rows') x where x ->> 'code' in ('12671', '12672') $$;
 create function pg_temp.gl() returns text language sql as $$   -- تكلفة كل سطر بيع للصنفين
   select string_agg(l.item_id || ':' || coalesce(c.law_cost::numeric(9,2)::text, '-'), ' ' order by l.id) from ph.sale_lines l left join ph.sale_line_costs c on c.sale_line_id = l.id where l.item_id in (12671, 12672) $$;
 create function pg_temp.gd() returns numeric language sql as $$ select (select sum(net_cost) from ph.v_sales_daily where business_day = ph.business_day()) - (select c from g0) $$;
@@ -7496,7 +7496,7 @@ select tst.eq(pg_temp.gl(), '12671:18.00 12671:0.00 12672:8.00', 'بيع 3: ال
 select tst.eq(pg_temp.gp(), '12671:18.00/102.00 12672:48.00/-48.00', 'والربح: 18 + 48');
 select tst.eq(pg_temp.gd(), 66.00, 'والبيع اليومي');
 select tst.eq((select sum(cost) from ph.rep_item_profit(ph.business_day(), ph.business_day()) where item_id in (12671, 12672)), 66.00, 'وربح الأصناف');
-select tst.eq((select string_agg((x ->> 'code') || ':' || (x ->> 'purchase_vat'), ' ') from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' in ('12671', '12672')),
+select tst.eq((select string_agg((x ->> 'code') || ':' || (x ->> 'purchase_vat'), ' ') from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day() + 1)) -> 'rows') x where x ->> 'code' in ('12671', '12672')),
   '12671:6.72', 'تقرير الضريبة: ضريبة مشتريات الكارت = 14% من تكلفة مكوناته');
 -- تعديل فاتورة الشرا (سطر صنف تاني)، ومسح فاتورة بعدها: كل واحد بيعيد حساب التكلفة، والكارت مايرجعش يتحسب مرتين
 create temp table g3 on commit drop as select l.invoice_id as pid, max(l.id) filter (where l.item_id = 12671) as a, max(l.id) filter (where l.item_id = 12672) as b, max(l.id) filter (where l.item_id = 12673) as c
@@ -7517,7 +7517,7 @@ select ph.post_sale_return('{"client_uuid":"22222222-0000-0000-0000-00000000f687
 select tst.eq(pg_temp.gp(), '12671:18.00/42.00 12672:8.00/-18.00', 'ومرتجع من غير فاتورة، ومعاه المكوّن لوحده');
 select tst.eq(pg_temp.gd(), 26.00, 'والبيع اليومي بعد المرتجعين: 66 − 16 − 16 − 8');
 select tst.eq((select sum(net_cost_batch) from ph.v_sales_daily where business_day = ph.business_day()) - (select cb from g0), 26.00, 'وعلى تكلفة التشغيلة الكارت بيرجع بصفر زي ما اتباع');
-select tst.eq((select sum((x ->> 'purchase_vat')::numeric) from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day())) -> 'rows') x where x ->> 'code' = '12671'), 2.24, 'وضريبة مشتريات الكارت: 6.72 − 2.24 − 2.24');
+select tst.eq((select sum((x ->> 'purchase_vat')::numeric) from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day(), 'to', ph.business_day() + 1)) -> 'rows') x where x ->> 'code' = '12671'), 2.24, 'وضريبة مشتريات الكارت: 6.72 − 2.24 − 2.24');
 -- المكونات اتشالت والصنف اتشرى تاني: اللي اتباع مايتغيّرش
 select ph.item_contents_set('{"item_id": 12671, "lines": []}');
 reset role;
@@ -7576,7 +7576,7 @@ insert into ph.item_contents (master_item_id, item_id, qty_units) values (12674,
 select ph.group_lines_import();
 select tst.eq((select string_agg(net_cost::text, ' ' order by business_day desc) from ph.v_sales_daily where business_day in (ph.business_day() - 10, ph.business_day() - 11)), '-48.00 -32.00', 'مرتجع منقول بكارتين ليهم نفس المكوّن (16 + 32)، وبنفس الكارت على سطرين (16 + 16)');
 select tst.eq((select string_agg((x ->> 'code') || ':' || (x ->> 'purchase_vat'), ' ' order by x ->> 'code', x ->> 'purchase_vat')
-  from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day() - 11, 'to', ph.business_day() - 10)) -> 'rows') x where (x ->> 'total')::numeric < 0),
+  from jsonb_array_elements(ph.report_vat(jsonb_build_object('from', ph.business_day() - 11, 'to', ph.business_day() - 9)) -> 'rows') x where (x ->> 'total')::numeric < 0),
   '12671:-2.24 12671:-2.24 12672:-2.24 12674:-4.48', 'وضريبة مشتريات المكونات مرة واحدة: على الكارت، أو على سطر المكوّن اللي خد كسور التقريب');
 -- إعادة حساب لكارت شراه اتشال: السطر المعلّم مايرجعش لتكلفة تشغيلته
 delete from ph.item_cost_points where item_id = 12671;
