@@ -39,7 +39,7 @@ function fakeBooks(){
     if(p==='/settings')return json(200,[{pharmacy_name:'صيدلية تجربة'}]);
     if(p==='/rpc/gap_alert')return json(200,null);
     if(p==='/items')return json(200,[]);
-    if(p==='/v_item_list')return json(200,[{id:500,name_en:'DEMO TAB',name_ar:'',public_price:30,onhand_units:9}]);
+    if(p==='/v_item_list')return json(200,[{id:500,name_en:'DEMO TAB',name_ar:'',public_price:30,onhand_units:9},{id:501,name_en:'DEMO TAB TWO',name_ar:'',public_price:31,onhand_units:4}]);
     if(p==='/rpc/adjust_item'){db.adj.push(body.q);return json(200,ITEMS[body.q]||null)}
     if(p==='/rpc/cash_accounts_list')return json(200,[{id:1,name:'درج تجربة',active:true},{id:2,name:'خزنة تجربة',active:true},{id:3,name:'حساب متوقف',active:false}]);
     if(p==='/rpc/exchange_list')return json(200,db.ops.map(opRow).sort((a,b)=>(a.settled-b.settled)||(b.id-a.id)));

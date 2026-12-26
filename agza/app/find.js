@@ -3,7 +3,8 @@
    المفاتيح اتشافت على شاشة فارما فلاي نفسها (2026-12-26):
    ↓ / ↑ (وTab): الاسم ← السعر ← السعر الى ← «..» الفئة ← «..» المورد ← النتيجة. Enter في أي خانة = بحث، وعلى «..» يفتح القايمة.
    «السعر» لوحده = السعر ده بالظبط، ومع «السعر الى» = من كذا لكذا. القايمة: الكتابة بتصفّي بأي جزء من الاسم، وEnter ياخد ويروح للخانة اللي بعدها.
-   مشترك بين البيع والمرتجع (sales.js) والمشتريات ومرتجعها (purchases.js): الشباك والنتيجة عندهم، والخانات هنا. */
+   مشترك بين البيع والمرتجع (sales.js) والمشتريات ومرتجعها (purchases.js): الشباك والنتيجة عندهم، والخانات هنا.
+   وباقي الشاشات (تعديل المخزون، التحويل، التبادل، العروض، عروض الأسعار، الحجز، الجملة) الشباك كله من هنا: screen. */
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -15,6 +16,22 @@
     [/skin/i, 'بشرة'], [/baby|infant/i, 'أطفال، لبن'], [/fridge/i, 'تلاجة'], [/accessor/i, 'مستلزمات، إكسسوارات'], [/soap/i, 'صابون'], [/spray/i, 'بخاخ'], [/douche?|doush/i, 'غسول'], [/herb/i, 'أعشاب'],
     [/protein/i, 'بروتين'], [/sugar/i, 'سكر دايت'], [/antisept/i, 'مطهر'], [/lab/i, 'معمل'], [/paper/i, 'ورق']];
   const say = (n) => { const x = SAY.find((y) => y[0].test(n)); return x ? x[1] : ''; };
+
+  // اسم المفتاح زي البيع (combo)، من الحدث نفسه. الشاشات اللي شبابيكها بتاخد الحدث بس (p.key(e)) والبيع (p.key(c, e)) بينادوا نفس الدالة
+  const chord = (e) => (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + (/^(Arrow|Page|Enter$|Delete$|Backspace$|F\d)/.test(e.key) ? e.key : e.code || e.key);
+  const either = (fn) => (c, e) => {
+    if (!c || !c.target) return fn(c, e);
+    if (c.key === 'Enter' && c.target.closest && c.target.closest('button[data-close]')) return false;   // Enter على «خروج» بيدوسه هو
+    const done = fn(chord(c), c);
+    if (!done && /^F([2-46-9]|10)$/.test(chord(c))) c.preventDefault();   // F3 في الشباك مايفتحش بحث المتصفح (F1 وF5 وF11 وF12 زي ما هم)
+    return done;
+  };
+
+  // Enter على خانة الكود الفاضية بيفتح البحث على طول، حتى ورا Enter اللي نزّل الصنف (كلامه 2026-12-26: كده بينزّل الصنف اللي بعده بالاسم).
+  // المفتاح اللي فاضل مدوس مش دوسة جديدة
+  let extra = false;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') extra = e.repeat; }, true);
+  const wanted = () => !extra;
 
   const KINDS = {
     cat: { title: 'اختيار فئة الأصناف', all: 'كل الفئات', col: 'category', path: '/categories?select=id,no,name_ar&active=eq.true&order=no.asc.nullslast,name_ar.asc', name: (x) => x.name_ar, code: (x) => (x.no == null ? x.id : x.no), hint: say },
@@ -136,7 +153,7 @@
         // زي فارما فلاي: بعد الاختيار على الخانة اللي بعدها، وبعد المورد على النتيجة
         if (k === 'cat') { btn.sup.focus(); o.change(); } else { btn.sup.focus(); o.change(); if (!x.all) o.go(); }
       };
-      w.key = (c, e) => {
+      w.key = either((c, e) => {
         const s = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[c];
         if (s) { at = Math.max(0, Math.min(shown.length - 1, at + s)); paint(); return true; }
         if (c === 'Enter' || c === 'NumpadEnter') {
@@ -145,7 +162,7 @@
           return true;
         }
         return false;
-      };
+      });
       w.esc = () => { o.close(w); btn[k].focus(); };
       w.w.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) setTimeout(() => { if (!o.busy || !o.busy()) btn[k].focus(); }, 0); });
       w.q('[data-take]').onclick = () => take(at);
@@ -180,7 +197,7 @@
     };
     const draw = () => {
       count.innerHTML = !input.value.trim() && !F.any() ? '' : 'عدد أصناف نتيجة البحث: <b>' + list.length + (more || list.cut ? '+' : '') + '</b>' + (o.extra ? o.extra(list) : '');
-      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '" class="' + (Number(r.onhand_units) > 0 ? '' : 'none') + '">' + o.row(r) + '</tr>').join('') +
+      body.innerHTML = list.map((r, i) => '<tr data-k="' + i + '" class="' + (o.faint === false || Number(r.onhand_units) > 0 ? '' : 'none') + '">' + o.row(r) + '</tr>').join('') +
         (more ? '<tr class="sa-more"><td colspan="' + o.cols + '" class="ag-muted">فيه أصناف تانية: انزل بالسهم أو بالماوس وهي بتكمّل</td></tr>' : '');
     };
     const flags = (to, src) => { FLAGS.forEach((k) => { if (src[k]) to[k] = src[k]; }); return to; };
@@ -232,7 +249,7 @@
       count.textContent = 'بدوّر…';
       o.fetch(q, F, 0, live).then((rows) => {
         if (!live()) return;
-        loading = false; list = page(rows); at = 0; draw(); box.scrollTop = 0; mark();
+        loading = false; list = page(rows); at = 0; moved = false; draw(); box.scrollTop = 0; mark();
         const one = list.length === 1 && !F.any() && o.top();
         if (one && o.alone && document.activeElement === input && o.alone(list, q)) { want = ''; take(0); return; }
         if (!want) return;
@@ -272,8 +289,72 @@
       else count.textContent = F.bad() || (q || F.any() ? 'مفيش صنف بالشروط دي' : 'اكتب الاسم أو السعر، أو اختار الفئة أو المورد');
       return true;
     };
-    return { F, key, run, again: () => { run(); input.focus(); },
-      choose: () => { if (list[at] && (moved || list.length === 1)) take(at); else if (list.length) enter(); else { count.textContent = input.value.trim() || F.any() ? 'مفيش صنف تختاره' : 'اكتب الاسم أو السعر، أو اختار الفئة أو المورد'; input.focus(); } } };
+    return { F, key: either(key), run, again: () => { run(); input.focus(); },
+      // «اختيار»: اللي اتعلّم بعد الكتابة، وإلا بحث الاسم الجديد الأول (اللي في القايمة لسه بتاع الاسم القديم)
+      choose: () => {
+        const some = !!input.value.trim() || F.any(), fresh = !typed && !F.typed;
+        input.focus();
+        if (moved && list[at]) take(at);
+        else if (some && !fresh) { want = 'take'; run(); }
+        else if (some && loading) want = 'take';
+        else if (some && list.length === 1) take(0);
+        else if (some && list.length) enter();
+        else count.textContent = some ? 'مفيش صنف تختاره' : 'اكتب الاسم أو السعر، أو اختار الفئة أو المورد';
+      } };
   }
-  window.AgzaFind = { html, results };
+  /* الشباك كله لباقي الشاشات (طلبه 2026-12-26 «أيوه، طبّقه»): نفس بحث البيع، من أول الاسم وF3 لوسطه. o:
+     ui، id (خانة الاسم)، q (الاسم اللي اتكتب في خانة الكود)، popup، close، pops()، pick(كود أو باركود)، busy() الشاشة لسه بتحمّل حاجة
+     live = «الموجود» هنا هو اللي يتباع (كل المخازن، من غير المنتهي): التعديل والتحويل بيشتغلوا على المنتهي كمان، فالاسم بيقولها والسطر مابيبهتش */
+  const COLS = 'id,name_en,name_ar,public_price,pack_parts,unit_name,onhand_units,supplier,category';
+  const clean = (s) => ascii(s).replace(/[,()*"\\%_]/g, '').trim();
+  const words = (s) => String(s).split(/[\s,()*"\\%_]+/).map(clean).filter(Boolean).slice(0, 6);
+  const price = (r) => (r.public_price == null ? '' : (Math.round(Number(r.public_price) * 100) / 100).toFixed(2));
+  function stock(r) {
+    const u = Number(r.onhand_units || 0), n = Number(r.pack_parts) || 1, a = Math.abs(u), sign = u < 0 ? '-' : '', unit = r.unit_name || 'شريط', two = (x) => Math.round(x * 100) / 100;
+    if (n <= 1 || !u) return sign + two(a);
+    const packs = Math.floor(a / n), rest = two(a - packs * n);
+    return sign + (packs ? packs + (rest ? ' و' + rest + ' ' + unit : '') : rest + ' ' + unit);
+  }
+  function screen(o) {
+    const ui = o.ui, M = window.AgzaMedia, own = (p) => { p.w = p.shade.firstChild; p.typing = true; return p; }, head = o.live ? 'الصالح (كل المخازن)' : 'الموجود (كل المخازن)';
+    const p = own(o.popup('find', 'بحث عن صنف',
+      '<div class="sa-line"><label for="' + o.id + '">الاسم</label><input id="' + o.id + '" type="text" dir="auto" autocomplete="off" spellcheck="false">' + M.mic('#' + o.id, 'قول اسم الصنف') + '</div>' +
+      html() + '<div class="sa-line sa-togs"><button type="button" class="it-btn it-soft sa-mid" aria-pressed="false">البحث في وسط الاسم [F3]</button>' +
+      '<button type="button" class="it-btn it-soft sa-smart" aria-pressed="false">البحث الذكى [F2]</button></div>' +
+      '<p class="sa-count"></p><div class="sa-list"><table><thead><tr><th>الكود</th><th>اسم الصنف</th><th>سعر البيع</th><th>المورد</th><th>' + head + '</th></tr></thead><tbody></tbody></table></div>' +
+      '<p class="sa-stat" role="status"></p>' +
+      '<div class="sa-foot"><button type="button" class="it-btn" data-pick>اختيار</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>', true));
+    const input = p.q('#' + o.id), midB = p.q('.sa-mid'), smartB = p.q('.sa-smart'), stat = p.q('.sa-stat');
+    let mid = false;
+    const fetch = (q, F, from) => {
+      const ts = words(q), cut = F.query(), base = '/v_item_list?select=' + COLS + '&active=eq.true' + cut, page = '&order=name_en.asc,id.asc&limit=101' + (from ? '&offset=' + from : '');
+      if (!ts.length) return cut ? ui.call(base + page) : Promise.resolve([]);
+      const conds = ts.map((t, i) => { const a = mid || i ? '*' : ''; return 'or(name_en.ilike.' + a + t + '*,name_ar.ilike.' + a + t + '*)'; });
+      const got = ui.call(base + '&and=' + encodeURIComponent('(' + conds.join(',') + ')') + page);
+      return from ? got : got.then((rows) => (rows && rows.length > 100 ? rows : M.soundItems(ui, q, COLS, rows, cut ? { mid, cut, limit: 300 } : { mid })));
+    };
+    const pick = (v) => {
+      if (o.busy && o.busy()) { stat.textContent = 'ثانية واحدة، الشاشة لسه بتحمّل. دوس تاني'; input.value = v; input.focus(); input.select(); return; }
+      o.close(p); o.pick(String(v));
+    };
+    const paint = (b, on) => { b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); };
+    const flip = { F3: () => { mid = !mid; paint(midB, mid); L.again(); }, F2: () => { M.setSmart(!M.smartOn()); paint(smartB, M.smartOn()); L.again(); } };
+    const L = results(p, { ui, popup: (n, t, inner) => own(o.popup(n, t, inner)), close: o.close, input, cols: 5, auto: !!o.q, faint: !o.live, clean, fetch,
+      top: () => { const l = o.pops(); return l[l.length - 1] === p; }, open: () => o.pops().indexOf(p) >= 0,
+      row: (r) => '<td dir="ltr">' + esc(r.id) + '</td>' +
+        '<td class="sa-name">' + M.pic(r.id) + '<span dir="auto">' + esc(r.name_en) + '</span>' + (r.name_ar && r.name_ar !== r.name_en ? '<small dir="auto">' + esc(r.name_ar) + '</small>' : '') + '</td>' +
+        '<td dir="ltr">' + price(r) + '</td><td class="sa-sup" dir="auto">' + esc(r.supplier || '') + '</td><td dir="ltr">' + esc(stock(r)) + '</td>',
+      status: (r) => { stat.textContent = r ? 'المختار: ' + r.name_en + ' · سعر البيع ' + (price(r) || '—') + ' · ' + head + ' ' + stock(r) + (r.supplier ? ' · ' + r.supplier : '') : ''; },
+      take: (r) => pick(r.id), code: pick, keys: (c) => { if (flip[c]) flip[c](); return !!flip[c]; } });
+    midB.onclick = flip.F3; smartB.onclick = flip.F2;
+    paint(smartB, M.smartOn());
+    p.q('[data-pick]').onclick = L.choose;
+    p.key = L.key;
+    input.value = o.q || '';
+    if (o.q) L.run();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    return p;
+  }
+  window.AgzaFind = { html, results, screen, wanted };
 })();

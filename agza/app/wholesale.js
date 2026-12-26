@@ -289,32 +289,23 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   }
 
   // ------------------------------------------------------------------ الصنف
-  function findItems(q) {
-    const ws = words(q);
-    if (!ws.length) return Promise.resolve([]);
-    const cols = 'id,name_en,name_ar,public_price,onhand_units';
-    const conds = ws.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-    return ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
-      .then((rows) => M.soundItems(ui, q, cols, rows));
-  }
+  // «بحث عن صنف» (find.js، نفس بحث البيع)
   function openFind(q) {
-    const p = searchPop('find', 'بحث عن صنف', ['الكود', 'اسم الصنف', 'سعر البيع', 'الرصيد'], 'الاسم', 'قول اسم الصنف', findItems,
-      (r) => ['<bdi dir="ltr">' + esc(r.id) + '</bdi>', M.pic(r.id) + esc(r.name_en), '<bdi dir="ltr">' + n2(cents(r.public_price)) + '</bdi>', '<bdi dir="ltr">' + esc(r.onhand_units == null ? '' : r.onhand_units) + '</bdi>'],
-      (r) => code(String(r.id)));
-    if (q) p.run(q);
-    return p;
+    return window.AgzaFind.screen({ ui, id: 'wsItemQ', q, popup, close, pops: () => st.pops, busy: () => st.busy, pick: code });
   }
   function code(text) {
     const q = ascii(text).trim();
-    if (!q || st.busy) return;
-    if (!st.draft.cust) { say('يجب اختيار عميل أولا', 'ag-err'); pickCustomer(); return; }
+    if (st.busy || (!q && locked())) return;
+    if (!q && !window.AgzaFind.wanted()) return;
+    if (!st.draft.cust) { say('يجب اختيار عميل أولا', 'ag-err'); if (q) pickCustomer(); return; }   // الخانة فاضية: الكلمة بس، عشان Enter تاني ماياخدش أول عميل
+    if (!q) { openFind(''); return; }   // Enter والخانة فاضية = البحث (بالسعر أو الفئة أو المورد من غير اسم) زي البيع
     if (!/^\d{1,15}$/.test(q) && !/^[0-9A-Za-z\-]{6,40}$/.test(q)) { openFind(q); return; }
     st.busy = true;
     say('');
     rpc('wholesale_line', { p_q: q, p_customer: st.draft.cust.id, p_pricing: Number(st.draft.pricing) }).then((it) => {
       st.busy = false;
       if (!mine()) return;
-      if (!it) { if (/^\d{1,6}$/.test(q)) { say('مفيش صنف بالكود ده', 'ag-err'); home(); } else openFind(q); return; }
+      if (!it) { if (/^\d+$/.test(q)) { say('مفيش صنف بالكود أو الباركود ده', 'ag-err'); home(); } else openFind(q); return; }
       const parts = Number(it.pack_parts) || 1;
       const variable = !!it.variable_price || it.price == null;
       st.cur = { item: Object.assign({}, it, { pack_parts: parts }), step: variable ? 'price' : 'qty', price: variable ? null : Number(it.price), variable, disc: Number(it.disc) || 0 };

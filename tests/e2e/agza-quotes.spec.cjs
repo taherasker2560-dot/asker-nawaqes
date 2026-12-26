@@ -35,7 +35,7 @@ function fakeBooks(){
     if(p==='/rpc/gap_alert')return json(200,null);
     if(p==='/items')return json(200,[]);
     if(p==='/rpc/pos_item'){db.posQ.push(body.q);const it=ITEMS[body.q]||(body.q==='6220000000017'?ITEMS[500]:null);return json(200,it)}
-    if(p==='/v_item_list')return json(200,[{id:500,name_en:'DEMO TAB',name_ar:'',public_price:30,onhand_units:9}]);
+    if(p==='/v_item_list')return json(200,[{id:500,name_en:'DEMO TAB',name_ar:'',public_price:30,onhand_units:9},{id:501,name_en:'DEMO TAB TWO',name_ar:'',public_price:31,onhand_units:4}]);
     if(p==='/v_customer_pick')return json(200,[{id:100001,name:'عميل تجربة',phone:'01000000009',legacy_id:'77'}]);
     if(p==='/rpc/save_quote'){const q=body.p;db.saves.push(q);
       const lines=q.lines.map(l=>{const it=ITEMS[l.item_id],price=it.variable_price?l.price:it.price;
@@ -102,7 +102,7 @@ function fakeBooks(){
     // الاسم + Enter = «بحث عن صنف»، وEsc يرجع
     await step(page,'code','demo');
     await page.waitForSelector('.sa-pop[data-name="find"] tbody tr.on');
-    assert.equal(await page.inputValue('#qtFindQ'),'demo');
+    assert.equal(await page.inputValue('#qtItemQ'),'demo');
     await page.keyboard.press('Escape');await page.waitForSelector('.sa-pop[data-name="find"]',{state:'detached'});
     assert.equal(db.posQ.length,4,'اسم مش كود: مفيش نداء pos_item');
     // الخصم F2

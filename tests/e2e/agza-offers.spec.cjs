@@ -110,7 +110,7 @@ function fakeBooks(){
     // الصنف بالكود، وبالاسم من «بحث عن صنف»، و«سعر متغيّر» مرفوض
     await item('102');await nRows(1);
     let r=await rows();assert.deepEqual([r[0][1],r[0][2].startsWith('TEST BETA SYRUP'),r[0][3],r[0][4]],['102',true,'30.00','27.00']);
-    await item('alpha');await page.waitForSelector('.sa-pop[data-name="find"] tbody tr');await page.keyboard.press('Enter');
+    await item('alpha');   // صنف واحد بالاسم ده: بينزل لوحده زي البيع (بحث الشاشة كله في agza-find.spec.cjs)
     await nRows(2);r=await rows();assert.deepEqual([r[1][1],r[1][3],r[1][4]],['101','12.50','11.25']);
     await item('103');await msgHas(/بيتكتب ساعة البيع/);await nRows(2);
     await item('102');await msgHas(/في العرض فعلًا/);await nRows(2);

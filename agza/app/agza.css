@@ -698,8 +698,8 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
 .sa-fplist tr.on td small { color: inherit; }
 .sa-pop .sa-togs .it-btn { min-height: 0; height: 32px; padding: 0 12px; font-size: 13px; }
 /* النتيجة بتاخد الباقي من طول الشاشة، وسطر «المختار» والزرارين باينين تحتها */
-.sa-pop[data-name="search"] .sa-list { max-height: max(190px, calc(100vh - 516px)); }
-@media (max-width: 700px) { .sa-flt { grid-template-columns: 1fr 1fr; } .sa-pop[data-name="search"] .sa-list { max-height: max(200px, calc(100vh - 620px)); } }
+.sa-pop:has(.sa-flt) .sa-list { max-height: max(190px, calc(100vh - 516px)); }
+@media (max-width: 700px) { .sa-flt { grid-template-columns: 1fr 1fr; } .sa-pop:has(.sa-flt) .sa-list { max-height: max(200px, calc(100vh - 620px)); } }
 .sa-count { min-height: 1.2em; margin: 8px 2px; font-size: 13px; color: var(--muted); }
 /* سطر الحالة تحت نتيجة «بحث عن صنف» (فارما فلاي lblStatus) وزرار «اختيار» جنب «خروج» */
 .sa-stat { min-height: 1.2em; margin: 6px 2px 0; font-size: 13px; color: var(--ink, #1d2b36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2190,6 +2190,7 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* لاصق تحت الشاشة: بيبان من غير سكرول حتى لو الشباك طويل */
 .ag-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; position: sticky; bottom: 0; z-index: 5; padding: 6px 0; background: var(--card); }
 .ag-tabs.hidden { display: none; }
+@media (max-width: 700px) { body:has(.ag-slot.on .sa-shade) .ag-tabs { position: static; } }   /* شباك مفتوح على الموبايل: أسماء الشاشات ماتغطيش زرايره */
 .ag-tab { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--accent, #217bab); border-radius: 10px;
   background: var(--accent-soft, #eaf4fa); color: var(--accent-ink, #17587a); font: inherit; font-size: 13px; cursor: pointer; }
 .ag-tab i { font-style: normal; opacity: .7; }

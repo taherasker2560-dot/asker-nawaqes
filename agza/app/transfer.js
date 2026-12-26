@@ -219,44 +219,9 @@
     pickStore(which, () => { if (which === 'from' && !st.draft.to) pickStore('to', () => reset('')); else reset(''); });
   }
 
-  // 🎤 «قول اسم الصنف»: البحث بالاسم، واللي يختاره يدخل زي ما اتكتب كوده
-  function openFind(q0) {
-    const p = popup('find', 'بحث عن صنف', '<div class="sa-line"><label for="trQ">الاسم</label><input id="trQ" type="text" dir="auto" autocomplete="off" spellcheck="false">' +
-      M.mic('#trQ', 'قول اسم الصنف') + '</div><div class="sa-list aj-pick"><table><tbody></tbody></table></div>');
-    p.typing = true;
-    let list = [], at = 0, seq = 0, timer = 0, fresh = true, want = false;   // fresh: القايمة دي بتاعة المكتوب. want: Enter اتداس قبل النتيجة
-    const input = p.q('#trQ'), body = p.q('tbody');
-    const draw = () => {
-      body.innerHTML = list.slice(0, 60).map((r, i) => '<tr data-k="' + i + '"' + (i === at ? ' class="on"' : '') + '><td dir="ltr">' + esc(r.id) + '</td><td dir="auto">' + M.pic(r.id) + esc(r.name_en) +
-        '</td><td dir="ltr">' + money(r.public_price) + '</td></tr>').join('') +
-        (list.length > 60 ? '<tr class="sa-more"><td colspan="9" class="ag-muted">فيه أصناف تانية: اكتب حروف أكتر من الاسم</td></tr>' : '') ||
-        (fresh && input.value.trim() ? '<tr><td colspan="9" class="sc-empty">مفيش صنف بالاسم ده</td></tr>' : '');   // طلبنا 61 عشان نعرف إن فيه أكتر
-      const on = body.querySelector('tr.on');
-      if (on) on.scrollIntoView({ block: 'nearest' });
-    };
-    const take = (i) => { const r = list[i]; if (!r) return; close(p); code(String(r.id)); };
-    const run = () => {
-      const q = ascii(input.value).trim(), my = ++seq; fresh = false;
-      const words = q.split(/[\s,()*"\\%_]+/).filter(Boolean).slice(0, 6);
-      if (!words.length) { list = []; fresh = true; want = false; draw(); return; }
-      const cols = 'id,name_en,name_ar,public_price,onhand_units';
-      const conds = words.map((t) => 'or(name_en.ilike.*' + t + '*,name_ar.ilike.*' + t + '*)');
-      ui.call('/v_item_list?select=' + cols + '&active=eq.true&and=' + encodeURIComponent('(' + conds.join(',') + ')') + '&order=name_en.asc&limit=61')
-        .then((rows) => M.soundItems(ui, q, cols, rows))
-        .then((rows) => { if (my === seq && st.pops.indexOf(p) >= 0) { list = rows || []; at = 0; fresh = true; draw(); if (want) { want = false; if (list.length === 1 && !list.bySound) take(0); } } })
-        .catch((e) => { if (e.message !== '401') say(e.message, 'ag-err'); });
-    };
-    input.addEventListener('input', () => { fresh = false; want = false; clearTimeout(timer); timer = setTimeout(run, 200); });
-    body.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-k]'); if (tr) take(Number(tr.getAttribute('data-k'))); });
-    p.key = (e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = Math.max(0, Math.min(Math.min(list.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); return true; }
-      if (e.key === 'Enter') { if (fresh) take(at); else { want = true; clearTimeout(timer); run(); } return true; }
-      return false;
-    };
-    input.value = q0 || '';
-    input.focus();
-    if (q0) run();
-    return p;
+  // «بحث عن صنف» (find.js، نفس بحث البيع): بالاسم أو 🎤 أو السعر أو الفئة أو المورد، واللي يختاره يدخل زي ما اتكتب كوده
+  function openFind(q) {
+    return window.AgzaFind.screen({ ui, id: 'trQ', q, popup, close, pops: () => st.pops, live: true, busy: () => st.busy, pick: code });
   }
 
   // ------------------------------------------------------------------ السطر
@@ -264,7 +229,8 @@
   const waiting = (id, expiry) => st.draft.lines.filter((l) => l.item_id === id && (l.expiry || null) === (expiry || null)).reduce((s, l) => s + l.units, 0);
   function code(text) {
     const q = ascii(text).trim();
-    if (!q || st.busy || !started()) return;
+    if (st.busy || !started()) return;
+    if (!q) { if (window.AgzaFind.wanted()) openFind(''); return; }   // Enter والخانة فاضية = البحث (بالسعر أو الفئة أو المورد من غير اسم) زي البيع
     st.busy = true;
     say('');
     rpc('transfer_item', { q, p_from: st.draft.from }).then((it) => {
