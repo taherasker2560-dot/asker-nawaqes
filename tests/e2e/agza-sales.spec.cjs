@@ -1294,6 +1294,9 @@ function fakeBooks(){
     const lines7=()=>p7.$$eval('.sa-rows tr td:nth-child(2)',t=>t.map(x=>x.textContent.trim()));
     const open7=async()=>{await p7.focus('#saCode');await k7('Enter');await p7.waitForSelector(S7);assert.equal(await on7(),'saQ')};
     const cdp7=await ctx7.newCDPSession(ctx7.pages()[0]);   // دوسات ورا بعض من غير ما تستنى الصفحة
+    // [النص، الوقفة قبله، الوقفة بين حروفه]: وقت كل دوسة مكتوب معاها، عشان زحمة الجهاز ماتغيّرش الاختبار
+    const keys7=async parts=>{let at=0;const q=[];for(const [text,gap,step] of parts)(text==='Enter'?[text]:[...text]).forEach((k,i)=>{at+=i?step:gap;q.push([k,at])});await p7.waitForTimeout(at+100);const t0=Date.now()-at;
+      await Promise.all(q.map(([k,ms])=>cdp7.send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k==='Enter'?k:'Digit'+k,text:k==='Enter'?'\r':k,windowsVirtualKeyCode:k==='Enter'?13:k.charCodeAt(0),timestamp:(t0+ms)/1000})))};
     // ملصق كود قصير من الاسكانر: كل الأرقام ورا بعض وبعدها Enter
     const scan7=code=>p7.evaluate(c=>{const ev=[...c].map(ch=>new KeyboardEvent('keydown',{key:ch,code:'Digit'+ch,bubbles:true,cancelable:true})),end=new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true});   // وقتهم وقت الاسكانر، مش وقت ما الصفحة تلحق
       for(const x of ev){const el=document.activeElement,ch=x.key;if(el.dispatchEvent(x)){el.value=el.value.slice(0,el.selectionStart)+ch+el.value.slice(el.selectionEnd);el.dispatchEvent(new Event('input',{bubbles:true}))}}
@@ -1342,7 +1345,7 @@ function fakeBooks(){
       await k7('Enter');await p7.waitForFunction(()=>document.querySelector('.sa-pop[data-name="fpick"] tbody tr.on span').textContent==='DROPS');await k7('Enter');
       // PageDown قرب آخر المية وEnter وراها على طول والباقي لسه بينزل: الصنف اللي بعد العشرة، مش اللي كان واقف عليه
       const gone7=()=>p7.waitForFunction(()=>!document.querySelector('.sa-pop[data-name="search"]')),took7=async(id,why)=>{await gone7();for(let i=0;i<40&&!(await lines7()).includes(id);i++)await p7.waitForTimeout(100);assert.ok((await lines7()).includes(id),name+': '+why);await p7.waitForTimeout(200);for(let i=0;i<4&&await p7.$('.sa-pop');i++){await k7('Enter');await p7.waitForTimeout(150)}};
-      await k7('PageDown');for(let i=0;i<9;i++)await k7('PageDown');for(let i=0;i<4;i++)await k7('ArrowDown');slow7=500;await k7('PageDown','Enter','Enter');await took7('9209','PageDown وEnter ورا بعض');slow7=0;
+      await got7('100+');await k7('PageDown');for(let i=0;i<9;i++)await k7('PageDown');for(let i=0;i<4;i++)await k7('ArrowDown');slow7=500;await k7('PageDown','Enter','Enter');await took7('9209','PageDown وEnter ورا بعض');slow7=0;
       assert.equal(await p7.$$eval('.sa-rows tr',t=>t.filter(r=>r.children[1]&&r.children[1].textContent.trim()==='9209').map(r=>r.children[3].textContent.trim()).join()),'1',name+': Enter مرتين مانزّلش الصنف مرتين');
       const drops7=async()=>{await open7();await k7('ArrowDown','ArrowDown','ArrowDown','Enter');await p7.fill('.sa-pop[data-name="fpick"] [data-q]','drops');await p7.waitForFunction(()=>document.querySelectorAll('.sa-pop[data-name="fpick"] tbody tr').length===1);await k7('Enter');await got7('100+')};
       await drops7();await k7('PageDown');for(let i=0;i<14;i++){await k7('PageDown');await p7.waitForTimeout(40)}await got7('115');
@@ -1363,14 +1366,14 @@ function fakeBooks(){
       // PageDown على نتيجة واحدة لسه بتوصل: بيقف عليها، وEnter هو اللي ياخد
       await open7();slow7=300;await p7.keyboard.type('sample 011');await k7('PageDown');await p7.waitForSelector(S7+' tbody tr.on');slow7=0;await p7.waitForTimeout(150);assert.ok(await p7.$(S7),name+': السهم مابينزّلش صنف');await k7('Enter');await took7('9011','Enter بعد PageDown');
       // الاسكانر وقف في نص الباركود: الباركود كله، مش آخر 4 أرقام (كود صنف تاني). والصفحة وقفت وهو بيكتب فوق سعر: نفس الباركود
-      db.bars['6229000009015']=9013;await open7();await k7('F4');await p7.keyboard.type('45');await p7.waitForTimeout(400);await p7.keyboard.type('622900000');await p7.waitForTimeout(110);await p7.keyboard.type('9015');await k7('Enter');await took7('9013','باركود اتقطع');assert.ok(!(await lines7()).includes('9015'));
-      db.bars['6229000009022']=9017;await open7();await k7('F4');await p7.keyboard.type('45');await p7.waitForTimeout(400);await p7.evaluate(()=>{setTimeout(()=>{const t=Date.now();while(Date.now()-t<180);},8)});await Promise.all([...'6229000009022','Enter'].map(k=>cdp7.send('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k==='Enter'?k:'Digit'+k,text:k==='Enter'?'\r':k,windowsVirtualKeyCode:k==='Enter'?13:k.charCodeAt(0)})));await took7('9017','الصفحة وقفت والباركود بينزل');assert.ok(!(await lines7()).includes('9022'));
+      db.bars['6229000009015']=9013;await open7();await k7('F4');await keys7([['45',0,150],['622900000',400,5],['9015',110,5],['Enter',5]]);await took7('9013','باركود اتقطع');assert.ok(!(await lines7()).includes('9015'));
+      db.bars['6229000009022']=9017;await open7();await k7('F4');await p7.keyboard.type('45');await p7.waitForTimeout(400);await p7.evaluate(()=>{setTimeout(()=>{const t=Date.now();while(Date.now()-t<300);},100)});await keys7([['6229000009022',0,5],['Enter',5]]);await took7('9017','الصفحة وقفت والباركود بينزل');assert.ok(!(await lines7()).includes('9022'));
       // PageDown مستني باقي القايمة، والماوس اختار صنف: الماوس هو اللي يكسب
       await drops7();slow7=900;await p7.$eval(S7+' tr[data-k="95"]',r=>r.click());await k7('PageDown','Enter');await p7.$eval(S7+' tr[data-k="90"]',r=>r.click());slow7=0;await got7('115');await p7.waitForTimeout(150);
       assert.equal(await p7.$$eval(S7+' tr.on',t=>t.map(x=>x.dataset.k).join()),'90',name+': اختيار الماوس فضل');await k7('Escape');
       // الماوس: القايمة بتكمّل من غير ما ترجع لأول صنف
       await drops7();await p7.focus('#saQ');await k7('PageDown');await p7.waitForTimeout(80);await p7.$eval(S7+' .sa-list',b=>{b.scrollTop=b.scrollHeight});await got7('115');{const t7=await p7.$eval(S7+' .sa-list',b=>[b.scrollTop,b.scrollHeight,b.clientHeight,b.querySelectorAll('tr').length]);assert.ok(t7[0]>800,name+': القايمة فضلت مكانها '+t7)};await k7('Escape');
-      await open7();await p7.keyboard.type('samp');await p7.waitForTimeout(400);await p7.keyboard.type('6220000000201');await k7('Enter');await took7('201','باركود اتمرّر على اسم مكتوب');await open7();
+      await open7();await p7.keyboard.type('samp');await p7.waitForTimeout(400);await scan7('6220000000201');await took7('201','باركود اتمرّر على اسم مكتوب');await open7();
       // باركود اتمرّر والمؤشر في خانة السعر (أو على «..» الفئة في المرتجع): صنف، مش سعر
       await k7('F4');if(name==='المرتجع')await k7('ArrowDown','ArrowDown');await p7.keyboard.type('6220000000201');await k7('Enter');await took7('201','الباركود نزل');
     }
