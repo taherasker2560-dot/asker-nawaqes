@@ -1,18 +1,18 @@
-﻿; ملف تسطيب أجزا (Inno Setup 6). بيتبني من build.ps1:  iscc /DVer=1.0.0 /DSrc=<فولدر النسخة> /O<مكان الناتج> agza.iss
+﻿; ملف تسطيب أجزا (Inno Setup 6). بيتبني من build.ps1:  iscc /DAppVer=1.0.0 /DAppSrc=<فولدر النسخة> /O<مكان الناتج> agza.iss
 ; لليوزر نفسه (من غير صلاحية مدير)، في فولدر لوحده. الدفتر والأسرار والنسخ الاحتياطية بيتعملوا وقت التشغيل، فمابيتشالوش مع الإزالة
-#ifndef Ver
-  #error Ver
+#ifndef AppVer
+  #error AppVer
 #endif
-#ifndef Src
-  #error Src
+#ifndef AppSrc
+  #error AppSrc
 #endif
 [Setup]
 AppId={{7C1B1E64-3E0B-4B57-9C43-2F5A6B0E9A11}
 AppName=أجزا
-AppVersion={#Ver}
-AppVerName=أجزا {#Ver}
+AppVersion={#AppVer}
+AppVerName=أجزا {#AppVer}
 AppPublisher=Agza
-VersionInfoVersion={#Ver}
+VersionInfoVersion={#AppVer}
 VersionInfoDescription=Agza Setup
 VersionInfoProductName=Agza
 DefaultDirName={code:Root}
@@ -45,10 +45,10 @@ Name: "ar"; MessagesFile: "compiler:Default.isl,agza.isl"
 Type: filesandordirs; Name: "{app}\web"
 
 [Files]
-Source: "{#Src}\web\*"; DestDir: "{app}\web"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#Src}\bin\*"; DestDir: "{app}\bin"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#Src}\Agza.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#Src}\Agza32.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSrc}\web\*"; DestDir: "{app}\web"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#AppSrc}\bin\*"; DestDir: "{app}\bin"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#AppSrc}\Agza.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppSrc}\Agza32.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autodesktop}\أجزا"; Filename: "{app}\Agza.exe"; WorkingDir: "{app}"

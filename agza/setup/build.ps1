@@ -39,6 +39,6 @@ foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
 if ($NoInstaller) { return }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 مش موجود' }
-& $iscc /Qp "/DVer=$Version" "/DSrc=$src" "/O$Out" (Join-Path $PSScriptRoot 'build\agza.iss'); if ($LASTEXITCODE) { throw 'iscc' }
+& $iscc /Qp "/DAppVer=$Version" "/DAppSrc=$src" "/O$Out" (Join-Path $PSScriptRoot 'build\agza.iss'); if ($LASTEXITCODE) { throw 'iscc' }
 $f = Get-Item (Join-Path $Out 'Agza-Setup.exe')
 '{0}  {1:n1} MB  {2}' -f $f.Name, ($f.Length / 1MB), (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
