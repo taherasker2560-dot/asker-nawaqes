@@ -367,7 +367,12 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   // الشكل اتغيّر (أو الشاشة ضاقت) والبيع مفتوح: يترسم بالترتيب الجديد، والفواتير زي ما هي (في books). شباك صغير مفتوح أو حفظ شغال: لما يخلص
   function redress() {
     if (!ui || !isMine() || drawn === md() || pops.length || saving || adding) return false;
+    // الكود اللي نصه اتكتب يفضل مكانه والمؤشر في آخره: كان بيتمسح، والأرقام الباقية تبقى كود صنف تاني
+    const was = $q('#saCode'), text = was ? was.value : '', on = !!was && document.activeElement === was;
     ui.body().innerHTML = html();
+    const now = $q('#saCode');
+    if (now && text) now.value = text;
+    if (now && on) { now.focus(); now.setSelectionRange(text.length, text.length); }
     fitAt = ''; ghostSig = ''; layoutKey = '';
     return true;
   }

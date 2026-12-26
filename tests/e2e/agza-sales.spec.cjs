@@ -947,9 +947,10 @@ function fakeBooks(){
     assert.equal(drawerOpens.length,d0+1,'المدفوع للعميل بيفتح الدرج');}
 
     // الموبايل (412): نفس الشاشة، مفيش حاجة طالعة برا العرض
-    await page.setViewportSize({width:412,height:860});
+    // والعرض اتغيّر في نص كتابة الكود: اللي اتكتب بيفضل، والكود كله هو اللي بينزل
+    await page.keyboard.type('20');await page.setViewportSize({width:412,height:860});await page.waitForTimeout(150);assert.equal(await page.inputValue('#saCode'),'20','الكود فضل بعد ما العرض اتغيّر');
     // شباك الصلاحية المطبوعة على الموبايل: جوه العرض
-    await code('201');await pop('retx');
+    await code('1');await pop('retx');
     assert.ok(await page.$eval('.sa-pop[data-name="retx"]',e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=412}),'شباك الصلاحية جوه 412');
     if(shots)await page.screenshot({path:path.join(shots,'agza-return-expiry-412.png')});
     await page.keyboard.press('Escape');await noPop();await nRows(0);
