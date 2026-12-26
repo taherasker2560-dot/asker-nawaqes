@@ -7469,6 +7469,33 @@ create or replace function ph.health_docs() returns table (check_name text, ok b
 select tst.eq((select detail from ph.health_run() where check_name = 'فحص المستندات ماكمّلش' and not ok), 'عطل تجربة', 'الفحص اللي وقف نتيجته مش «سليم»');
 rollback;
 
+-- 202612260300: دفتر اتنقل بين 202612260100 و202612260200: كارت «بالقرص» اللي ضاع ربطه بالعلبة بيرجع له، واللي اتعدّل في أجزا مايتلمسش
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry, track_stock) values (12691, 'DEMO BOX', 10, 90, false, true), (12692, 'DEMO RESPLIT BOX', 20, 90, false, true),
+  (12693, 'DEMO LOST TABLET', 1, 10, false, false), (12694, 'DEMO EDITED TABLET', 1, 10, false, false), (12695, 'DEMO EMPTIED TABLET', 1, 10, false, true), (12696, 'DEMO TABLET OF RESPLIT', 1, 10, false, false);
+insert into stage.items (code, name_en, pack_parts) values (12691, 'DEMO BOX', 10), (12692, 'DEMO RESPLIT BOX', 10), (12693, 'DEMO LOST TABLET', 1), (12694, 'DEMO EDITED TABLET', 1), (12695, 'DEMO EMPTIED TABLET', 1), (12696, 'DEMO TABLET OF RESPLIT', 1);
+delete from stage.item_contents;
+insert into stage.item_contents (master_code, item_code, qty_units) values (12693, 12691, 1), (12694, 12691, 1), (12695, 12691, 1), (12696, 12692, 1), (12693, 12693, 1);
+insert into ph.item_contents (master_item_id, item_id, qty_units) values (12694, 12692, 2);
+create function pg_temp.lk() returns text language sql as $$ select string_agg(master_item_id || '>' || item_id || ':' || round(qty_units, 2), ' ' order by master_item_id, item_id) from ph.item_contents where master_item_id between 12691 and 12696 $$;
+update ph.schema_migrations set applied_at = now() - interval '3 hours' where version = '202612260100_agza_service_card_contents';
+update ph.schema_migrations set applied_at = now() - interval '1 hour' where version = '202612260200_agza_tablet_card_draws_box';
+delete from ph.import_runs;
+\ir ../db/migrations/202612260300_agza_tablet_link_back.sql
+select tst.eq(pg_temp.lk(), '12694>12692:2.00', 'دفتر من غير نقل: مابيتغيّرش');
+insert into ph.import_runs (started_at) values (now() - interval '4 hours');
+\ir ../db/migrations/202612260300_agza_tablet_link_back.sql
+select tst.eq(pg_temp.lk(), '12694>12692:2.00', 'اتنقل قبل الملفين: مابيتغيّرش');
+insert into ph.import_runs (started_at) values (now());
+\ir ../db/migrations/202612260300_agza_tablet_link_back.sql
+select tst.eq(pg_temp.lk(), '12694>12692:2.00', 'اتنقل بعدهم: مابيتغيّرش');
+delete from ph.import_runs where started_at = now();
+insert into ph.import_runs (started_at) values (now() - interval '2 hours');
+\ir ../db/migrations/202612260300_agza_tablet_link_back.sql
+select tst.eq(pg_temp.lk(), '12693>12691:1.00 12694>12692:2.00', 'اتنقل بينهم: القرص رجع يسحب من العلبة؛ واللي اتعدّل، واللي بقى له رصيد، واللي علبته اتقسمت تاني زي ما هم');
+rollback;
+
 -- 202612251900: كارت المجموعة تكلفته مكوناته مرة واحدة: بيع ومرتجع وتعديل ومسح فاتورة شرا وتغيير المكونات والمنقول، واللي اتباع قبلها على تكلفة شراه
 begin;
 reset role;
