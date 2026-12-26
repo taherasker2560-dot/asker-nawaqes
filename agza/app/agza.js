@@ -453,22 +453,26 @@
   }, true);
   // الاسكانر بيكتب أرقام الباركود أسرع من أي إيد (أقل من 60 جزء من الألف بين الرقم والتاني) وبعدها Enter: علبة اتمررت وفيه سؤال مفتوح كانت بتجاوب
   // «نعم»، أو بتدوس الزرار اللي عليه المؤشر، أو بتتكتب مبلغ أو كمية (2026-12-25). لأي شاشة: مابيحصلش حاجة، والخانة بترجع زي ما كانت، وبيتقاله ليه.
-  // خانة الكود بتاخد الباركود، وخانة الصلاحية بتتساب: 122030 تاريخ مش باركود
-  var NUM_CELL = 'input[inputmode="decimal"], input.aj-in[inputmode="numeric"]', CODE_CELL = '[data-step="code"], [data-s="x"], [data-step="exp"], [data-step="expiry"], .cn-mnew';
-  var reader = { n: 0, at: 0, el: null, was: '' };
+  // خانة الكود بتاخد الباركود، وخانة الصلاحية بتتساب: 122030 تاريخ مش باركود. و[data-scan] = خانات السعر في «بحث عن صنف»: الباركود بينزل الصنف (find.js)
+  var NUM_CELL = 'input[inputmode="decimal"], input.aj-in[inputmode="numeric"]', CODE_CELL = '[data-step="code"], [data-s="x"], [data-step="exp"], [data-step="expiry"], [data-scan], .cn-mnew';
+  var reader = { n: 0, all: 0, at: 0, gap: 0, el: null, was: '' };   // gap = أطول وقفة بين رقمين. all = كل الأرقام من آخر وقفة طويلة (إيد سابت الكيبورد ومسكت الاسكانر)
   window.addEventListener('pointerdown', function () { reader.n = 0; reader.at = 0; }, true);   // دوسة ماوس بين الأرقام وEnter: إيد مش اسكانر
   window.addEventListener('keydown', function (e) {
     if (e.agLate) return;   // حروف شاشة البيع اللي كانت مستنية (sales.js)
-    var now = Date.now(), t = e.target;
+    var now = e.timeStamp, t = e.target;   // وقت الدوسة نفسها: صفحة وقفت لحظة ماتقصّش الباركود
     if (e.repeat || /^(Period|Comma|NumpadDecimal)$/.test(e.code)) { reader.n = 0; reader.at = 0; return; }   // رقم بكسور، أو زرار مضغوط (100000): مش باركود
     if (/^(Digit|Numpad)\d$/.test(e.code) && !e.ctrlKey && !e.altKey && !e.metaKey) {
-      if (now - reader.at >= 60 || reader.el !== t) { if (now - reader.at >= 60) reader.n = 0; reader.el = t; reader.was = t && 'value' in t ? t.value : ''; }
+      if (now - reader.at >= 60) reader.n = reader.gap = 0; else reader.gap = Math.max(reader.gap, now - reader.at);
+      if (!reader.n || reader.el !== t) { reader.el = t; reader.was = t && 'value' in t ? t.value : ''; }
+      reader.all = now - reader.at < 300 ? reader.all + 1 : 1;
       reader.n += 1; reader.at = now;
       return;
     }
     if (e.key !== 'Enter') return;
     var got = now - reader.at < 120 ? reader.n : 0;
     reader.n = 0;
+    e.agAll = reader.all; reader.all = 0;
+    e.agFast = got >= 6 || reader.gap < 30 ? got : 0;   // كام رقم نزلوا بسرعة الاسكانر قبل Enter ده (find.js). كود قصير: أسرع كمان، عشان سعر اتكتب بسرعة
     if (got < 3 || !t || !t.matches) return;   // على زرار أو سؤال: 3 أرقام ورا بعض بالسرعة دي مش من إيد
     var all = document.querySelectorAll('.ag-slot.on .sa-pop, .ag-shade .sa-pop'), w = all[all.length - 1];
     var asks = !!(w && w.querySelector(YES_B) && w.querySelector(NO_B) && !t.matches('input, textarea'));

@@ -682,6 +682,24 @@ tr.cd-late.sel td, tr.cd-off.sel td { color: #fff; }
    («خانه البحث فى فاتورة البيع … ما بقاش يبان فيها اللى بكتبه»، 2026-12-22)؛ لو مفيش مكان الزراير تنزل سطر تحتها */
 .sa-line input { flex: 1 1 260px; min-width: 260px; }
 .sa-mid.on, .sa-byp.on { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
+/* «بحث عن صنف»: السعر من / الى، والفئة والمورد بـ«..» (find.js). سطر واحد على الكمبيوتر، وتحت بعض على الموبايل */
+.sa-flt { display: grid; grid-template-columns: 96px 96px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; margin: 8px 0; }
+.sa-fp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; align-items: center; min-width: 0; }
+.sa-fp > span { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.sa-fp > input, .sa-fp > output { box-sizing: border-box; width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); color: var(--ink); font: inherit; line-height: 36px; }
+.sa-pr > input { grid-column: 1 / -1; text-align: center; font-weight: 700; }
+.sa-fp > output { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.sa-fp > output.on { border-color: var(--accent); font-weight: 700; }
+.sa-fp > input:focus, .sa-fp > button:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sa-fp > .it-btn { height: 38px; min-width: 42px; padding: 0 10px; }
+.sa-fp kbd { font-size: 10.5px; }
+.sa-fplist { margin-top: 8px; height: 330px; max-height: 46vh; }
+.sa-fplist td small { display: block; color: var(--muted); font-size: 12px; }
+.sa-fplist tr.on td small { color: inherit; }
+.sa-pop .sa-togs .it-btn { min-height: 0; height: 32px; padding: 0 12px; font-size: 13px; }
+/* النتيجة بتاخد الباقي من طول الشاشة، وسطر «المختار» والزرارين باينين تحتها */
+.sa-pop[data-name="search"] .sa-list { max-height: max(190px, calc(100vh - 516px)); }
+@media (max-width: 700px) { .sa-flt { grid-template-columns: 1fr 1fr; } .sa-pop[data-name="search"] .sa-list { max-height: max(200px, calc(100vh - 620px)); } }
 .sa-count { min-height: 1.2em; margin: 8px 2px; font-size: 13px; color: var(--muted); }
 /* سطر الحالة تحت نتيجة «بحث عن صنف» (فارما فلاي lblStatus) وزرار «اختيار» جنب «خروج» */
 .sa-stat { min-height: 1.2em; margin: 6px 2px 0; font-size: 13px; color: var(--ink, #1d2b36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

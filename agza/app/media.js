@@ -64,11 +64,12 @@
   async function smartItems(ui, q, select, have, o) {
     if (!smartOn() || /^[\d\s.]*$/.test(String(q))) return have;
     let found = [];
-    try { found = (await ui.call('/v_item_list?select=' + select + (o.all ? '' : '&active=eq.true') + '&and=' + encodeURIComponent(smartAnd(q, o.mid)) + '&order=name_en.asc&limit=' + (o.limit || 101))) || []; } catch (e) { return have; }
+    try { found = (await ui.call('/v_item_list?select=' + select + (o.all ? '' : '&active=eq.true') + '&and=' + encodeURIComponent(smartAnd(q, o.mid)) + (o.cut || '') + '&order=name_en.asc&limit=' + (o.limit || 101))) || []; } catch (e) { return have; }
     const had = new Set(have.map((r) => r.id)), add = found.filter((r) => !had.has(r.id));
     if (!add.length) return have;
     const out = have.concat(add);
     out.bySound = true;
+    if (found.length >= (o.limit || 101)) out.cut = true;   // فيه أكتر من كده
     return out;
   }
   /* نتيجة البحث العادي (صفوف /v_item_list) + الأصناف اللي نطقها زي الكلام العربي. الترتيب: المؤكد اللي ليه رصيد، بعده المؤكد من غير
@@ -89,7 +90,7 @@
     let more = [];
     if (ids.length) {
       const cols = /(^|,)onhand_units(,|$)/.test(select) ? select : select + ',onhand_units';
-      try { more = (await ui.call('/v_item_list?select=' + cols + '&id=in.(' + ids.map(Number).join(',') + ')')) || []; } catch (e) { more = []; }
+      try { more = (await ui.call('/v_item_list?select=' + cols + '&id=in.(' + ids.map(Number).join(',') + ')' + (o.cut || ''))) || []; } catch (e) { more = []; }
     }
     const sure = new Set(tight.map((x) => x.id)), order = new Map(ids.map((id, i) => [id, i]));
     const dead = (r) => DEAD.test((r.name_en || '') + ' ' + (r.name_ar || ''));
@@ -98,6 +99,7 @@
     all.sort((a, b) => a.g - b.g || a.i - b.i);
     const out = all.map((x) => x.r);
     out.bySound = more.length > 0 || !!rows.bySound;
+    if (rows.cut) out.cut = true;
     return out;
   }
   // العملاء والموردين: لما البحث العادي مايلاقيش (همزة أو تاء مربوطة اتقالت غير ما اتكتبت، أو اسم إنجليزي)
