@@ -11,7 +11,8 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const out = path.resolve(arg('out', 'agza-build')), web = path.join(out, 'web'), version = arg('version', '0.0.0');
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version: x.y.z');
-if (path.relative(repo, out) === '' || !path.relative(out, repo).startsWith('..')) throw new Error('--out: فولدر لوحده');
+const up = path.relative(out, repo);   // هارد تاني = مسار كامل، مش ..
+if (up === '' || !(up.startsWith('..') || path.isAbsolute(up))) throw new Error('--out: فولدر لوحده');
 fs.rmSync(web, { recursive: true, force: true });
 
 const ls = (d, re) => fs.readdirSync(path.join(repo, d)).filter((f) => re.test(f)).map((f) => d + '/' + f);
