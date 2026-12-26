@@ -18,6 +18,7 @@ try {
   $key = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'أجزا' }
   Check ([bool]$key) 'مكتوب في «البرامج المتسطبة» باسم أجزا'; $script:dir = "$($key.InstallLocation)".TrimEnd('\'); "المكان: $script:dir"
   foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') { Check (Test-Path (Join-Path $script:dir "bin\pg\pgsql\bin\$d")) "$d جنب محرك الدفتر" }
+  foreach ($d in 'caddy\LICENSE', 'postgrest\LICENSE', 'pg\pgsql\*licen*') { Check (Test-Path (Join-Path $script:dir "bin\$d")) "الترخيص: $d" }
   Check (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'أجزا.lnk')) 'أيقونة على سطح المكتب'
   $names = @(Get-ChildItem (Join-Path $script:dir 'web') -Recurse -File -Include *.js, *.css, *.html, *.sql, *.ps1, *.json, *.txt | Select-String -Pattern 'عسكر|طاهر|asker|taher|pharmayaqez|qwrzdjdg' -List)
   Check (-not $names.Count) ('مفيش اسم غير أجزا في الملفات ' + ($names | Select-Object -First 3 | ForEach-Object { $_.Path }))

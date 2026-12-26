@@ -34,6 +34,11 @@ foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
   if ((Get-AuthenticodeSignature $f).SignerCertificate.Subject -notmatch 'Microsoft') { throw "توقيع $d" }
   Copy-Item $f (Join-Path $bin "pg\pgsql\bin\$d") -Force
 }
+# ترخيص PostgREST مش جوه ملفه المضغوط (التانيين جواهم): بييجي من نفس النسخة
+$lic = Join-Path $Cache 'postgrest-12.2.3-LICENSE'
+if (-not (Test-Path $lic)) { & curl.exe -sSfL --retry 4 -o $lic 'https://raw.githubusercontent.com/PostgREST/postgrest/v12.2.3/LICENSE'; if ($LASTEXITCODE) { throw 'license' } }
+if ((Get-Content $lic -Raw) -notmatch 'Permission is hereby granted') { throw 'license' }
+Copy-Item $lic (Join-Path $bin 'postgrest\LICENSE') -Force
 & node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version; if ($LASTEXITCODE) { throw 'build.mjs' }
 & (Join-Path $PSScriptRoot 'build-exe.ps1') -Out $src -Version $Version
 if ($NoInstaller) { return }

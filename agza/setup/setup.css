@@ -52,6 +52,7 @@ button.link { width: auto; min-height: 0; border: 0; background: none; color: va
 .map b { font-weight: 600; }
 .ok { color: #1a7a4c; font-weight: 600; }
 .ask { color: #96560a; font-weight: 600; }
+td.ok, td.ask { white-space: nowrap; }
 .no { color: #6f808b; }
 table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
 th { font-weight: 400; color: #6f808b; font-size: 13px; text-align: right; padding: 4px 6px; }

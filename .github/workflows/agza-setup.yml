@@ -39,13 +39,23 @@ jobs:
           path: C:\agza-out\Agza-Setup.exe
           compression-level: 0
           retention-days: 7
-      # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
+  # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
+  samples:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Made-up samples
         run: |
           $env:OUT = 'C:\samples'; node agza/setup/tests/samples.cjs; if ($LASTEXITCODE) { exit 1 }
           $find = { Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server\*\Tools\Binn\SqlLocalDB.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
           $x = & $find; if (-not $x) { choco install sqllocaldb --no-progress -y | Select-Object -Last 3; $x = & $find }
-          & $x.FullName create Samples -s; if ($LASTEXITCODE) { exit 1 }
+          "$($x.FullName)"; & $x.FullName create Samples -s
+          if ($LASTEXITCODE) { fsutil fsinfo sectorinfo C:; Get-Content "$env:LOCALAPPDATA\Microsoft\Microsoft SQL Server Local DB\Instances\Samples\error.log" -Tail 45; exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/samples.ps1 -Out C:\samples -SqlServer '(localdb)\Samples' -Seven "$env:ProgramFiles\7-Zip\7z.exe"; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem C:\samples -Recurse -File | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.Name }
       - uses: actions/upload-artifact@v4
@@ -54,7 +64,7 @@ jobs:
           path: C:\samples
           retention-days: 7
   try:
-    needs: build
+    needs: [build, samples]
     runs-on: windows-2022
     timeout-minutes: 45
     strategy:
@@ -89,7 +99,7 @@ jobs:
           path: C:\shots
           retention-days: 7
   publish:
-    needs: [build, try]
+    needs: [build, samples, try]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
