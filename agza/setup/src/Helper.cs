@@ -163,6 +163,16 @@ public static class Helper {
         return Json.Of("ok", true);
       }
       case "again": CanImport(r); if (!File.Exists(LogF("request.json"))) throw new Fail(400, "مفيش نسخة: هاتها من الأول"); Start("analyse", "analyse"); return Json.Of("ok", true);
+      // ضبط مايكروسوفت للهارد اللي قطاعه أكبر من 4096 (بيتطلب من الشاشة بس، والويندوز بيسأل قبله). بيشتغل بعد ريستارت
+      case "disk": {
+        Owner(r);
+        try {
+          using (var reg = Process.Start(new ProcessStartInfo("reg.exe", "add HKLM\\SYSTEM\\CurrentControlSet\\Services\\stornvme\\Parameters\\Device /v ForcedPhysicalSectorSizeInBytes /t REG_MULTI_SZ /d \"* 4095\" /f") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })) {
+            reg.WaitForExit(); if (reg.ExitCode != 0) throw new Fail(500, "الضبط مااتكتبش في الويندوز (رقم " + reg.ExitCode + ")");
+          }
+        } catch (System.ComponentModel.Win32Exception) { throw new Fail(400, "الويندوز ماسمحش. دوس تاني ووافق لما يسألك"); }
+        App.Log("disk: ForcedPhysicalSectorSizeInBytes = * 4095"); return Json.Of("ok", true);
+      }
       case "password": { var b = Read(r); CanImport(r); var q = Json.Obj(FileOr("request.json", "{}")); q["password"] = Json.Get(b, "password"); File.WriteAllText(LogF("request.json"), Json.Str(q), App.Utf8); Start("analyse", "analyse"); return Json.Of("ok", true); }
       case "run": { var b = Read(r); CanImport(r); var m = Json.Sub(b, "map"); if (m != null) File.WriteAllText(LogF("map.json"), Json.Str(m), App.Utf8); Start("run", "run"); return Json.Of("ok", true); }
       case "empty": Owner(r); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); if (App.Sql(App.Book, "select exists (select 1 from ph.import_runs)") == "t") { CanImport(r); Start("empty", "empty"); return Json.Of("ok", true, "job", true); } return Json.Of("ok", true, "job", false);

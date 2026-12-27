@@ -162,7 +162,7 @@ try {
   $why = $_.Exception.Message; Log "وقف: $why"
   try { Start-Api } catch {}
   if ($Do -eq 'run') { try { Drop-Db $Work } catch {} }
-  Set-Job @{ state = 'failed'; error = $why }
+  Set-Job @{ state = 'failed'; error = $why; code = $script:JobCode }
   exit 1
 } finally {
   if ($Do -eq 'analyse' -and $lock) { Remove-Item -LiteralPath (Join-Path $Up 'work') -Recurse -Force -ErrorAction SilentlyContinue }      # اللي اتفك: خلاص اتقرا (أو وقف وهيتفك تاني)، ومايفضلش مالي الهارد

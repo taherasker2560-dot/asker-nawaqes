@@ -22,7 +22,7 @@ const CASES = {
   years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 },
   messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0 } },
   orphan: { files: ['orphan.db'], want: some('items', 'cust', 'cbal', 'supp', 'sbal'), rows: { stocked: [null, null], qty: [E.stockNet + 12, E.stockNet] }, sum: { unlinked: 1, unnamed: 0 } },
-  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard },
+  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
 };
 async function login() {
   const l = await (await fetch(BASE + '/rest/v1/rpc/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: USER, password: PASS }) })).json(); if (!l.token) throw new Error('login ' + JSON.stringify(l)); token = l.token;
@@ -48,6 +48,12 @@ async function guard(why) {
   j = await job(); if (j.state !== 'failed' || !/فيه شغل اتعمل/.test(j.error)) why.push('المفروض يقف: ' + j.state + ' ' + j.error); if (notes() !== n0 + 2) why.push('الملاحظات: ' + notes());
   await api('run', body); j = await job(); if (j.state !== 'done') throw new Error('run: ' + j.error); if (!/^Agza_.*\.dump$/.test(j.result.saved || '') || !fs.existsSync(path.join(ROOT, 'backups', j.result.saved))) why.push('الشغل القديم مااتحفظش: ' + j.result.saved);
   if (notes() !== 0) why.push('الدفتر الجديد فيه شغل القديم'); if ((await api('work')).what) why.push('الدفتر الجديد متعلّم إن فيه شغل'); replace = false;
+}
+// ضبط الويندوز للهاردات الجديدة: على ماكينة الاختبار بس، وبيتشال بعدها
+async function disk(why) {
+  if (!process.env.STRICT) return why.push('على GitHub بس');
+  await api('disk', {}); const k = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\stornvme\\Parameters\\Device', v = 'ForcedPhysicalSectorSizeInBytes', o = execFileSync('reg.exe', ['query', k, '/v', v], { encoding: 'utf8' });
+  if (!/REG_MULTI_SZ\s+\* 4095\s*$/m.test(o)) why.push(o); execFileSync('reg.exe', ['delete', k, '/v', v, '/f']);
 }
 (async () => {
   let bad = 0; const st = await api('status');

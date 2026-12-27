@@ -111,6 +111,14 @@
     show(2, [h('h1', { text: 'وقف قبل ما يخلص' }), h('p', { text: why || 'حصلت مشكلة' }), h('p', { text: 'اللي على البرنامج دلوقتي زي ما هو، مفيش حاجة اتغيّرت.' }),
       retry ? h('button', { 'class': 'main', type: 'button', text: 'جرّب تاني', 'data-first': true, onclick: retry }) : null, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
+  // الهارد محتاج ضبط في الويندوز قبل ما نسخة SQL Server تتفتح: بموافقته، وبعده ريستارت
+  function disk(why, retry) {
+    var e = err(), b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'اظبط الويندوز', onclick: function () {
+      b.disabled = true; e.textContent = '';
+      call('disk', {}).then(function () { show(2, [h('h1', { text: 'الويندوز اتظبط' }), h('p', { text: 'اعمل ريستارت للجهاز، وبعدها افتح أجزا ودوس «جرّب تاني»: هيكمّل بنفس النسخة.' })]); }, function (x) { b.disabled = false; if (x.code === 401) return signin(function () { disk(why, retry); }, x.message); e.textContent = x.message; });
+    } });
+    show(2, [h('h1', { text: 'الجهاز محتاج ضبط صغير' }), h('p', { text: why }), h('p', { text: 'الويندوز هيسألك «Yes» / «نعم» قبل ما يتغيّر.' }), e, b, h('button', { type: 'button', text: 'جرّب تاني', onclick: retry }), h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+  }
   // الشغل اللي في الخلفية: كل ثانية يسأل وصل لفين
   function watch() {
     var ui = null, kind = '', lost = 0;
@@ -126,7 +134,7 @@
     })();
   }
   function after(j) {
-    if (j.state === 'failed') return fail(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); });
+    if (j.state === 'failed') return (j.code === 'sector' ? disk : fail)(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); });
     if (j.state === 'none' || j.kind === 'clean') return data();
     if (j.kind === 'empty') return finish();
     if (j.kind === 'run' && j.result && j.result.source === 'agza' && !moved) { moved = true; token = ''; return signin(watch, '', 'النسخة رجعت. ادخل بحسابك اللي كنت بتدخل بيه على أجزا ساعة النسخة دي'); }

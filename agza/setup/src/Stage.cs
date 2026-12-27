@@ -43,7 +43,7 @@ public static class Stage {
     int main = int.Parse(Json.Get(items, "table")); string key = Json.Get(items, "key");
     if (refs["name"].Split('.')[0] != main.ToString()) { main = int.Parse(refs["name"].Split('.')[0]); key = ""; }
     if (key != "" && tabs.First(t => t.Id == main).Cols.All(c => c.No.ToString() != key)) key = "";
-    bool units = Json.Get(map, "qtyUnit") == "unit"; int noName = 0, badDates = 0, badQty = 0, badPrice = 0;
+    bool units = Json.Get(map, "qtyUnit") == "unit"; int noName = 0, totals = 0, badDates = 0, badQty = 0, badPrice = 0;
     var src = Main(db, main, key, refs);
     var list = new List<It>(); var by = new Dictionary<string, It>(StringComparer.Ordinal);
     bool mdy = src.Has("expiry") && Txt.Mdy(src.Rows.Select(r => src.G(r, "expiry")));
@@ -61,8 +61,8 @@ public static class Stage {
     bool sameQty = src.Has("qty"), sameExp = src.Has("expiry");
     foreach (var r in src.Rows) {
       string name = Regex.Replace(src.G(r, "name"), @"\s+", " ").Trim(), ar = Regex.Replace(src.G(r, "name_ar"), @"\s+", " ").Trim(); if (name == "") { name = ar; ar = ""; } 
-      if (IsTotal(name) && !(num(src.G(r, "price")) > 0) || name.Length < 2 && r.Any(IsTotal)) continue;
-      if (name.Length < 2) { if (sameQty && last(src.G(r, "qty"))) continue; noName++; if (sameQty) add("?" + noName, src.G(r, "qty")); continue; }
+      if (IsTotal(name) && !(num(src.G(r, "price")) > 0) || name.Length < 2 && r.Any(IsTotal)) { totals++; continue; }
+      if (name.Length < 2) { if (sameQty && last(src.G(r, "qty"))) { totals++; continue; } noName++; if (sameQty) add("?" + noName, src.G(r, "qty")); continue; }
       string k = key != "" && r[0] != "" ? "#" + r[0] : Txt.NameKey(name); It it;
       if (!by.TryGetValue(k, out it)) {
         by[k] = it = new It { Old = r[0], Name = name, Ar = ar == name ? "" : ar, Maker = src.G(r, "maker"), Cat = src.G(r, "category") }; list.Add(it);
@@ -126,7 +126,7 @@ public static class Stage {
       App.CopyIn(db, "stage.batches (batch_key, item_code, expiry, public_price, unit_cost)", Path.Combine(dir, "batches.csv"));
       App.CopyIn(db, "stage.current_stock (location_code, item_code, batch_key, qty_units)", Path.Combine(dir, "stock.csv"));
       App.Progress(60, "بينقل العملاء والموردين");
-      var res = Json.Of("items", list.Count, "noName", noName, "merged", src.Rows.Count - noName - list.Count, "noPrice", list.Count(i => !(i.Price > 0)), "noCost", list.Count(i => !(i.Cost > 0) && i.Lots.All(l => !(l.Cost > 0))), "withStock", raw.Values.Count(v => v > 0),
+      var res = Json.Of("items", list.Count, "noName", noName, "merged", src.Rows.Count - noName - totals - list.Count, "noPrice", list.Count(i => !(i.Price > 0)), "noCost", list.Count(i => !(i.Cost > 0) && i.Lots.All(l => !(l.Cost > 0))), "withStock", raw.Values.Count(v => v > 0),
         "qtyOld", raw.Values.Where(v => v > 0).Sum(), "unit", units ? "unit" : "pack", "rounded", rounded, "negatives", raw.Values.Count(v => v < 0), "badDates", badDates, "badQty", badQty, "badPrice", badPrice,
         "unlinked", raw.Count(v => v.Value > 0 && v.Key is string && ((string)v.Key)[0] == '!'), "unnamed", raw.Count(v => v.Value > 0 && v.Key is string && ((string)v.Key)[0] == '?'), "cut", CutTabs(db, map), "expiries", list.Sum(i => i.Lots.Count(l => l.Exp != null && l.Qty > 0)), "barcodes", list.Count(i => i.Bars.Any(b => okBar.IsMatch(b))));
       foreach (string who in new[] { "customers", "suppliers" }) res[who] = Party(db, dir, who, Json.Sub(map, who), tabs);

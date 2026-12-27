@@ -33,11 +33,14 @@ function Get-SqlServer {
   $r = Invoke-Exe $exe 'start AgzaImport'; if ($r.Code -ne 0) { throw ('قارئ النسخ مابدأش: ' + ($r.Err + $r.Out).Trim()) }
   return '(localdb)\AgzaImport'
 }
+# هارد جديد مع ويندوز 11 بيقول إن قطاعه أكبر من 4096، وSQL Server مابيقومش عليه (مقال مايكروسوفت troubleshoot-os-4kb-disk-sector-size): الشاشة بتعرض ضبط الويندوز اللي في المقال
+function Stop-Sector([string]$text) { if ($text -match 'sector size') { $script:JobCode = 'sector'; throw 'الهارد بتاع الجهاز ده نوع جديد، وقارئ النسخ بتاع مايكروسوفت محتاج ضبط صغير في الويندوز عشان يشتغل عليه. الضبط ده من مايكروسوفت، ومابيمسحش حاجة، وبيحتاج ريستارت' } }
+function Get-ReaderLog { $f = Join-Path $env:LOCALAPPDATA 'Microsoft\Microsoft SQL Server Local DB\Instances\AgzaImport\error.log'; if (-not $Product.sqlServer -and (Test-Path -LiteralPath $f)) { try { (Get-Content -LiteralPath $f -ErrorAction Stop | Select-String 'Error:|sector|exception|Cannot|failed' | Select-Object -First 8 | ForEach-Object { "$_" }) -join "`n" } catch { '' } } }
 # أول فتحة للمحرك ممكن تاخد وقت، والمحرك ممكن يكون لسه بيقوم: كذا محاولة
 function Open-Ms([string]$srv, [string]$db) {
   for ($i = 1; ; $i++) {
     $c = New-Object Data.SqlClient.SqlConnection "Server=$srv;Database=$db;Integrated Security=SSPI;Connect Timeout=30"
-    try { $c.Open(); return $c } catch { [void](Log ('قارئ النسخ: ' + $_.Exception.Message)); if ($i -ge 6) { throw 'قارئ النسخ مش بيرد. اقفل الجهاز وافتحه ودوس «جرّب تاني»' }; Start-Sleep -Seconds 5 }
+    try { $c.Open(); return $c } catch { [void](Log ('قارئ النسخ: ' + $_.Exception.Message)); $l = "$(Get-ReaderLog)"; if ($l -and ($i -eq 1 -or $i -ge 6)) { [void](Log ('سجل القارئ: ' + $l)) }; Stop-Sector $l; if ($i -ge 6) { throw 'قارئ النسخ مش بيرد. اقفل الجهاز وافتحه ودوس «جرّب تاني»' }; Start-Sleep -Seconds 5 }
   }
 }
 function Read-Ms($cn, [string]$sql) {
@@ -82,7 +85,7 @@ function Restore-Ms([string]$kind, [string]$file) {
     if ($hd.AvailableFreeSpace -lt $need + 1GB) { throw ('المساحة الفاضية على ' + $hd.Name + ' مش كفاية لفتح النسخة: محتاجة ' + [math]::Ceiling(($need + 1GB) / 1GB) + ' جيجا. فضّي مكان ودوس «جرّب تاني»') }
     try { [void](Read-Ms $c "restore database [$SqlDbName] from $src with file = $($full.Position), replace, recovery, $($moves -join ', '); select 1 as x") }
     catch {
-      $m = $_.Exception.Message
+      $m = $_.Exception.Message; Stop-Sector $m
       if ($m -match '3169|version') { throw 'النسخة من إصدار SQL Server أحدث من اللي أجزا بيقراه. هات ملف إكسل، أو كلمنا' }
       throw ('النسخة مارجعتش: ' + ($m -split "`n")[0])
     }
