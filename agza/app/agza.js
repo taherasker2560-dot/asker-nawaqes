@@ -5,6 +5,7 @@
   'use strict';
   var API = '/rest/v1';
   var KEY = 'agza.session';
+  var ED = window.AGZA_EDITION || {};     // نسخة التسطيب (agza/edition.js)
   var SYSTEM_URL = 'https://taherasker2560-dot.github.io/asker-nawaqes/asker-nawaqes-arabic.html?desk=1';
   var PHASE = {
     3: 'المرحلة 3: الأصناف والمبيعات والمشتريات',
@@ -992,6 +993,14 @@
     var st = s.stock || {}, cu = s.customers || {}, su = s.suppliers || {};
     var ca = (s.cash && typeof s.cash === 'object') ? s.cash : null;
     var data = cmp.data_at || (imp.source || '').replace(/^pharmafly\s*/, '');
+    if (ED.product) {
+      return '<div class="ag-about"><p><b>أجزا</b>: برنامج إدارة الصيدلية. البرنامج والدفتر على الجهاز ده، والبيع شغال من غير إنترنت.</p><div class="ag-facts">' +
+        '<div><span>رقم الإصدار</span><b dir="ltr" class="ag-ver">' + esc(ED.version || '') + '</b></div>' +
+        '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(whenDmy(a.last_sale_at)) + '</b></div>' +
+        (imp.started_at ? '<div><span>الداتا القديمة اتنقلت</span><b dir="ltr">' + esc(whenDmy(imp.finished_at || imp.started_at)) + '</b></div>' : '') + '</div>' +
+        (session && session.role === 'owner' ? '<h3>داتا برنامج قديم</h3><p class="ag-muted">النقل بيبدأ الدفتر من الأول، فبيشتغل بس قبل أول بيعة أو فاتورة شراء على أجزا.</p>' +
+          '<button type="button" class="ag-main" data-setup="1">هات داتا برنامج قديم</button>' : '') + '</div>';
+    }
     return '<div class="ag-about">' +
       '<p><b>أجزا</b>: البرنامج بقوايم فارما فلاي على دفتره هو. نسخة تجربة على اللاب جنب فارما فلاي.</p>' +
       '<div class="ag-facts">' +
@@ -1015,6 +1024,7 @@
       refreshButton('data', 'حدّث الداتا من فارما فلاي دلوقتي') + lastDoneHtml('data') + '</div>';
   }
   function updateHtml() {
+    if (ED.product) return '<div class="ag-about"><p>رقم الإصدار: <b dir="ltr">' + esc(ED.version || '') + '</b></p><p>للنسخة الجديدة: نزّل ملف التسطيب الجديد وشغّله على نفس الجهاز. الدفتر والإعدادات بيفضلوا زي ما هم.</p></div>';
     return '<div class="ag-about"><p>بيجيب آخر نسخة من البرنامج (الشاشات اللي اتبنت جديد)، والدفتر زي ما هو.</p>' +
       refreshButton('program', 'حدّث البرنامج') + lastDoneHtml('program') + '</div>';
   }
@@ -1058,6 +1068,7 @@
       body.innerHTML = html; body.agHtml = html;
       var btn = body.querySelector('[data-refresh]');
       if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+      if ((btn = body.querySelector('[data-setup]'))) btn.addEventListener('click', function () { location.href = '/agza/setup/setup.html?again=1'; });
     });
   }
   function loadAbout() {
@@ -1066,7 +1077,8 @@
       var cmp = about.last_compare || {}, imp = about.last_import || {};
       var data = cmp.data_at || (imp.source || '').replace(/^pharmafly\s*/, '');
       $('stData').innerHTML = 'الداتا لحد: <bdi dir="ltr">' + esc(whenDmy(data)) + '</bdi>';
-      $('welcomeData').innerHTML = '<div><span>الداتا من فارما فلاي لحد</span><b dir="ltr">' + esc(whenDmy(data)) + '</b></div>' +
+      if (ED.product) $('stData').textContent = '';
+      $('welcomeData').innerHTML = ED.product ? (about.last_sale_at ? '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(whenDmy(about.last_sale_at)) + '</b></div>' : '') : '<div><span>الداتا من فارما فلاي لحد</span><b dir="ltr">' + esc(whenDmy(data)) + '</b></div>' +
         '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(whenDmy(about.last_sale_at)) + '</b></div>';
       rerender();
       clearInterval(pollTimer);

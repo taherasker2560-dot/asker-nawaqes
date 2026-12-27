@@ -4,8 +4,9 @@
 # نزلت بعد النسخة، وطلبات التحديث (ومنها الطلب ده بنتيجته) بتتنقل لها من الدفتر الحالي، وبعدين التبديل زي refresh-books.ps1:
 # الدفتر اللي كان شغال بيفضل asker_prev لحد التحديث الجاي. لو حاجة وقفت قبل التبديل، الدفتر زي ما هو والطلب بيقفل بـ «فشل: …».
 # -Cur / -NoApi / -LogFile للتجربة على قاعدة تانية بس (من غير ما يلمس الـ API بتاع البرنامج).
-param([string]$Requests = '', [string]$Cur = 'asker', [switch]$NoApi, [string]$LogFile = '')
+param([string]$Requests = '', [string]$Cur = '', [switch]$NoApi, [string]$LogFile = '')
 . (Join-Path $PSScriptRoot 'books.ps1')
+if (-not $Cur) { $Cur = $Book }
 if ($Cur -notmatch '^[a-z_][a-z0-9_]{0,40}$') { throw 'اسم قاعدة مش مظبوط' }
 $Next = $Cur + '_next'; $Prev = $Cur + '_prev'
 $id = @($Requests -split ',' | Where-Object { $_ -match '^\d+$' } | Select-Object -First 1)
@@ -28,7 +29,7 @@ function Repair-Books {
 
 Start-Postgres
 # تحديث الداتا شغال (نفس القفل): الطلب يرجع يستنى، وwatch-books.ps1 بيشغّله تاني بعده
-$lockFile = Join-Path $Root $(if ($Cur -eq 'asker') { 'agza-refresh.lock' } else { "agza-refresh-$Cur.lock" })
+$lockFile = Join-Path $Root $(if ($Cur -eq $Book) { 'agza-refresh.lock' } else { "agza-refresh-$Cur.lock" })
 try { $myLock = [IO.File]::Open($lockFile, 'OpenOrCreate', 'ReadWrite', 'None') }
 catch {
   Log 'استرجاع النسخة: تحديث تاني شغال دلوقتي، الطلب هيستنى'

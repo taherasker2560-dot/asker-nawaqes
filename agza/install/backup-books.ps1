@@ -7,7 +7,7 @@ Start-Postgres
 $ids = ($Requests -split ',' | Where-Object { $_ -match '^\d+$' }) -join ','
 $res = ''
 try {
-  $s = "$(Invoke-Sql 'asker' "select array_to_string(backup_dirs, '|') || '#' || backup_keep from ph.settings where id = 1")".Trim()
+  $s = "$(Invoke-Sql $Book "select array_to_string(backup_dirs, '|') || '#' || backup_keep from ph.settings where id = 1")".Trim()
   $dirs = @(($s.Split('#')[0]).Split('|') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
   $keep = [int]$s.Split('#')[1]
   if (-not $dirs.Count) { throw 'مفيش مكان للنسخ في «اعدادات فلاى»' }
@@ -19,7 +19,7 @@ try {
       $f = Join-Path $d $name
       if (-not $first) {
         # «تسجيلات الشاشة» مش في النسخة (تقيلة ومدتها قصيرة): الجدول بيتنقل فاضي
-        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d asker -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
+        $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Book -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
         if ($r.Code -ne 0) { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue; throw ('pg_dump: ' + $r.Err.Trim()) }
         $first = $f
       } else {
@@ -37,5 +37,5 @@ try {
 } catch { $res = 'فشل: ' + $_.Exception.Message }
 Log ('النسخة الاحتياطية: ' + $res)
 if ($ids) {
-  Invoke-Sql 'asker' ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
+  Invoke-Sql $Book ("update ph.refresh_requests set done_at = now(), result = '" + $res.Replace("'", "''") + "' where id in ($ids)") | Out-Null
 }

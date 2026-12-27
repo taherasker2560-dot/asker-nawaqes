@@ -4,6 +4,14 @@
 # الأسرار (كلمات السر) بتتقرا من $Secrets جوه السكريبت بس، ومابتتطبعش أبدًا.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# «نسخة التسطيب» (أجزا لأي صيدلية، agza\setup): جنب فولدر البرنامج ملف product.json فيه المكان والبورتات واسم القاعدة. مفيش ملف = الجهاز ده
+$Product = $null
+$pf = Join-Path $PSScriptRoot '..\..\..\product.json'
+if (-not $Root -and (Test-Path -LiteralPath $pf)) {
+  $Product = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $pf).Path, [Text.Encoding]::UTF8) | ConvertFrom-Json
+  $Root = (Split-Path (Resolve-Path -LiteralPath $pf).Path -Parent)
+  $PgPort = [int]$Product.pgPort; $ApiPort = [int]$Product.apiPort; $WebPort = [int]$Product.webPort; $DrawerPort = [int]$Product.drawerPort
+}
 if (-not $Root) { $Root = 'D:\AskerTrial' }
 if (-not $PgPort) { $PgPort = 5433 }
 if (-not $ApiPort) { $ApiPort = 3010 }
@@ -17,8 +25,11 @@ $PgBin   = Join-Path $Root 'bin\pg\pgsql\bin'
 $PgData  = Join-Path $Root 'pgdata'
 $Secrets = Join-Path $Root 'secrets'
 $Conf    = Join-Path $Root 'conf'
+# اسم يوزر الويندوز بحروف مش في لغة الجهاز: فولدر TEMP جواه، ومحركات الإكسل القديم والمترجم بيقعوا فيه، فبياخدوا فولدر جوه أجزا
+if ($Product -and "$env:TEMP$env:TMP" -match '[^\x00-\x7F]') { $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force (Join-Path $Root 'logs\tmp')).FullName }
 $Logs    = Join-Path $Root 'logs'
-$Reports = 'D:\pharmayaqez\Reports'
+$Reports = $(if ($Product) { $Logs } else { 'D:\pharmayaqez\Reports' })
+$Book    = $(if ($Product) { [string]$Product.db } else { 'asker' })   # اسم قاعدة الدفتر
 $Psql    = Join-Path $PgBin 'psql.exe'
 $utf8NoBom = New-Object Text.UTF8Encoding($false)
 if (-not $LogFile) { $LogFile = Join-Path $Reports ('AgzaBooks_' + (Get-Date -Format 'yyyy-MM-dd') + '.log') }
@@ -46,7 +57,8 @@ function Q([string]$s) { '"' + $s + '"' }
 function PsqlArgs([string]$db) { "-h 127.0.0.1 -p $PgPort -U postgres -d $db -v ON_ERROR_STOP=1 -q -X" }
 
 # SQL في ملف مش في سطر الأوامر (PowerShell 5.1 بيشيل علامات " والعربي بيبوظ في سطر الأوامر)
-$script:sqlTmp = Join-Path $env:TEMP ('agza-books-' + $PID + '.sql')
+# نسخة التسطيب: جوه فولدرها. psql بياخد المكان بحروف لغة الجهاز، واسم يوزر ويندوز بالعربي على جهاز إنجليزي كان بيوقفه
+$script:sqlTmp = Join-Path $(if ($Product) { $Logs } else { $env:TEMP }) ('agza-books-' + $PID + '.sql')
 function Invoke-PsqlFile([string]$db, [string]$file) {
   $r = Invoke-Exe $Psql ((PsqlArgs $db) + ' -f ' + (Q $file))
   if ($r.Code -ne 0) { throw ("psql وقف في " + (Split-Path $file -Leaf) + ': ' + $r.Err.Trim()) }
@@ -93,19 +105,19 @@ function Start-Postgres {
   }
   # تجربة على اللاب (المرحلة 1): الدفتر أولويته أقل من الهَب والروبوت وفارما فلاي، فالنقل الكبير مايتقّلش اللاب
   # (العمليات الجديدة اللي postgres بيفتحها بتاخد نفس الأولوية)
-  try {
+  if (-not $Product) { try {
     foreach ($o in (Get-Ours 'postgres')) {
       $pp = Get-Process -Id $o.ProcessId -ErrorAction SilentlyContinue
       if ($pp -and $pp.PriorityClass -ne 'BelowNormal') { $pp.PriorityClass = 'BelowNormal' }
     }
-  } catch {}
+  } catch {} }
   $env:PGPASSWORD = (Get-Content (Join-Path $Secrets 'postgres.txt') -Raw).Trim()
 }
 
 # نسخ البرامج اللي من فولدر $Root بس (مش أي برنامج تاني بنفس الاسم)
 function Get-Ours([string]$name) {
   @(Get-CimInstance Win32_Process -Filter "Name = '$name.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase) })
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) })
 }
 function Stop-Ours([string]$name) {
   foreach ($p in (Get-Ours $name)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
@@ -130,22 +142,23 @@ function Start-Api {
   $env:PATH = "$PgBin;$env:PATH"     # PostgREST للويندوز محتاج LIBPQ.dll من فولدر PostgreSQL
   Start-Server (Get-Exe 'postgrest' 'postgrest.exe') "`"$Conf\postgrest.conf`"" 'postgrest'
   for ($i = 0; $i -lt 40 -and -not (Test-Port $ApiPort); $i++) { Start-Sleep -Milliseconds 500 }
-  if (-not (Test-Port $ApiPort)) { throw 'PostgREST ماقامش: شوف D:\AskerTrial\logs\postgrest.log' }
+  if (-not (Test-Port $ApiPort)) { throw "PostgREST ماقامش: شوف $Logs\postgrest.log" }
   Log 'PostgREST قام'
 }
 
 # Caddy بتاعنا على بورت لوحده (8090): البرنامج القديم «صيدلية عسكر» بيقدّم شاشاته على 8080 بـ Caddy تاني، ومحدش بيقفل التاني
 # (لو أيقونته قفلت بتاعنا، watch-books.ps1 بيقومه تاني في خلال دقيقتين)
 function Start-Web {
-  $cfg = Join-Path $PSScriptRoot 'Caddyfile'
+  $cfg = $(if ($Product) { Join-Path $Agza 'setup\Caddyfile' } else { Join-Path $PSScriptRoot 'Caddyfile' })
   if (Test-Port $WebPort) { return }
   $env:AGZA_PORT = "$WebPort"
   $env:AGZA_BIND = '127.0.0.1'
   $env:AGZA_POSTGREST = "127.0.0.1:$ApiPort"
   $env:AGZA_WEB_DIR = $Web.Replace('\', '/')
+  if ($Product) { $env:AGZA_DRAWER = "127.0.0.1:$DrawerPort"; $env:AGZA_HELPER = "127.0.0.1:$([int]$Product.helperPort)" }
   Start-Server (Get-Exe 'caddy' 'caddy.exe') "run --config `"$cfg`" --adapter caddyfile" 'agza-caddy'
   for ($i = 0; $i -lt 40 -and -not (Test-Port $WebPort); $i++) { Start-Sleep -Milliseconds 500 }
-  if (-not (Test-Port $WebPort)) { throw 'Caddy (أجزا) ماقامش: شوف D:\AskerTrial\logs\agza-caddy.log' }
+  if (-not (Test-Port $WebPort)) { throw "Caddy (أجزا) ماقامش: شوف $Logs\agza-caddy.log" }
   Log "Caddy أجزا قام على $WebPort"
 }
 
@@ -160,6 +173,15 @@ function Start-Drawer {
   Log "برنامج درج النقدية قام على $DrawerPort"
 }
 
+# «نسخة التسطيب»: أول تشغيل ونقل الداتا وصور الأصناف (Agza.exe --serve على 127.0.0.1، والبوابة بتوصّله على /setup/api)
+function Start-Helper {
+  if (-not $Product -or (Test-Port ([int]$Product.helperPort))) { return }
+  $exe = Join-Path $Root 'Agza.exe'
+  if (-not (Test-Path -LiteralPath $exe)) { return }
+  Start-Process -FilePath $exe -ArgumentList '--serve' -WindowStyle Hidden | Out-Null
+  for ($i = 0; $i -lt 40 -and -not (Test-Port ([int]$Product.helperPort)); $i++) { Start-Sleep -Milliseconds 250 }
+}
+
 # تعديلات القاعدة (agza\db\migrations): اللي لسه ماتطبقش بس، كل ملف في عملية واحدة ومتسجل في ph.schema_migrations
 function Invoke-Migrations([string]$db) {
   foreach ($f in (Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql' | Sort-Object Name)) {
@@ -170,13 +192,17 @@ function Invoke-Migrations([string]$db) {
     $r = Invoke-Exe $Psql ((PsqlArgs $db) + ' -1 -f ' + (Q $f.FullName) + " -c `"insert into ph.schema_migrations (version, checksum) values ('$v', '$sum')`"")
     if ($r.Code -ne 0) { throw "فشل $v`: $($r.Err.Trim())" }
   }
+  if ($Product) {     # نسخة التسطيب: رسايل الدفتر من غير اسم برنامج تاني (setup\names.sql)
+    $r = Invoke-Exe $Psql ((PsqlArgs $db) + ' -1 -f ' + (Q (Join-Path $Agza 'setup\names.sql')))
+    if ($r.Code -ne 0) { throw "فشل names: $($r.Err.Trim())" }
+  }
 }
 
 # سطور المواد الفعالة من السيستم (2026-12-11): Store\generic\generic.txt على اللاب (id|form|ingredients|h/l|name، نفس اللي بيترفع للسيرفر)
 # → stage.ingredient_lines → ph.import_ingredient_lines() (بدايل الصنف Alt+B تشوف أصناف السيستم كمان). مفيش ملف = بيتساب وبس
 if (-not $IngredientsFile) { $IngredientsFile = $(if ($env:AGZA_INGREDIENTS_FILE) { $env:AGZA_INGREDIENTS_FILE } else { 'D:\pharmayaqez\Store\generic\generic.txt' }) }
 function Import-IngredientLines([string]$db) {
-  if (-not (Test-Path -LiteralPath $IngredientsFile)) { Log "ملف المواد الفعالة مش موجود ($IngredientsFile): اتساب"; return $null }
+  if (-not $IngredientsFile -or -not (Test-Path -LiteralPath $IngredientsFile)) { Log "ملف المواد الفعالة مش موجود ($IngredientsFile): اتساب"; return $null }
   $vals = New-Object Collections.Generic.List[string]
   foreach ($l in [IO.File]::ReadAllLines($IngredientsFile, [Text.Encoding]::UTF8)) {
     if (-not $l.Trim() -or $l.StartsWith('#')) { continue }

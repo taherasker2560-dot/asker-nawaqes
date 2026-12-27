@@ -1,0 +1,41 @@
+# أجزا (نسخة التسطيب): بوابة البرنامج على الجهاز ده بس (127.0.0.1)
+#   /rest/v1/*   ← الدفتر (PostgREST)
+#   /drawer/*    ← درج النقدية (agza/install/drawer.ps1)
+#   /setup/api/* ← أول تشغيل ونقل الداتا (Agza.exe --serve)
+#   الباقي       ← صفحات البرنامج
+{
+	admin off
+}
+http://127.0.0.1:{$AGZA_PORT}, http://localhost:{$AGZA_PORT} {
+	bind 127.0.0.1
+	encode gzip
+	handle_path /rest/v1/* {
+		reverse_proxy {$AGZA_POSTGREST} {
+			transport http {
+				keepalive 20s
+			}
+		}
+	}
+	handle /drawer/* {
+		reverse_proxy {$AGZA_DRAWER}
+	}
+	handle /setup/api/* {
+		reverse_proxy {$AGZA_HELPER} {
+			flush_interval -1
+			transport http {
+				keepalive off
+				response_header_timeout 0
+			}
+		}
+	}
+	@private path /agza/install/* /agza/db/* /agza/import/* /agza/tests/* /agza/tools/* /agza/setup/*.ps1 /agza/setup/*.sql /agza/setup/src/* /agza/setup/known/* /agza/setup/Caddyfile
+	handle @private {
+		respond 404
+	}
+	handle {
+		redir / /agza.html
+		root * {$AGZA_WEB_DIR}
+		header Cache-Control "no-cache"
+		file_server
+	}
+}
