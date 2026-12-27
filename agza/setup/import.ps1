@@ -43,7 +43,7 @@ function Restore-Agza {
   if ($r.Code -ne 0) { Log ('pg_restore: ' + $r.Err.Trim()); throw 'النسخة مارجعتش كاملة: ناقصة أو تالفة. هات نسخة تانية' }
   Step 'بيطبّق تعديلات البرنامج على النسخة' 60
   $files = @(Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql'); $known = @($files | ForEach-Object { $_.BaseName })
-  $newer = @((Ask "select string_agg(version, ',') from ph.schema_migrations").Split(',') | Where-Object { $_ -and $known -notcontains $_ })
+  $newer = @((Ask "select string_agg(version, ',') from ph.schema_migrations").Split(',') | Where-Object { $_ -and $_ -ne 'base' -and $known -notcontains $_ })
   if ($newer.Count) { throw 'النسخة دي من إصدار أجزا أحدث من اللي على الجهاز ده: سطّب آخر إصدار الأول وجرّب تاني' }
   Invoke-Sql $Next (($files | ForEach-Object { "update ph.schema_migrations set checksum = '" + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower() + "' where version = '" + $_.BaseName + "';" }) -join "`n") | Out-Null
   Invoke-Migrations $Next
@@ -71,7 +71,7 @@ try {
       Remove-Item -LiteralPath $Dump -Force -ErrorAction SilentlyContinue
       if ($req.url) { $path = (Invoke-Agza 'Agza.exe' ('--fetch ' + (Q ([string]$req.url).Replace('"', '%22')) + ' ' + (Q (Join-Path $work 'get'))) 0 40 | ConvertFrom-Json).path }
       Step 'بيشوف نوع النسخة' 42
-      $k = Invoke-Agza 'Agza.exe' ('--unpack ' + (Q ([string]$path).TrimEnd('\')) + ' ' + (Q $work)) 42 50 | ConvertFrom-Json
+      $k = Invoke-Agza 'Agza.exe' ('--unpack ' + (Q $(if ([string]$path -match '^[A-Za-z]:\\*$') { ([string]$path).Substring(0, 2) + '\.' } else { ([string]$path).TrimEnd('\') })) + ' ' + (Q $work)) 42 50 | ConvertFrom-Json
       if ($k.kind -eq 'bad') { Save-Json 'found.json' ([ordered]@{ kind = 'bad'; name = $k.name; why = $k.why }); break }
       if ($k.of -gt 1) { $many = @{ of = $k.of; date = $k.date } }          # كذا نسخة في نفس المكان: اتاخدت الأحدث، والشاشة بتقول أنهي واحدة
       if ($k.kind -eq 'pgdump') {
@@ -92,7 +92,7 @@ try {
       if ($k.kind -eq 'access-new' -and -not [Type]::GetTypeFromProgID('DAO.DBEngine.120')) { $exe = 'Agza32.exe' }
       if ($k.kind -eq 'folder' -and (Get-ChildItem -LiteralPath $src -Recurse -File -Filter '*.xls' | Where-Object { $_.Extension -eq '.xls' })) { $exe = 'Agza32.exe' }
       Step 'بيجهّز دفتر جديد' 52
-      New-Book $Next $Book
+      New-Book $Next ''             # اليوزرات والإعدادات بتتاخد ساعة النقل: ممكن تتغيّر بين الفهم والنقل
       try { [void](Invoke-Agza $exe ('--read ' + $read + ' ' + (Q $src) + " $Next" + $(if ($req.password) { ' ' + (Q ([string]$req.password).Replace('"', '')) })) 55 85) }
       catch { if ($_.Exception.Message -match 'مقفولة بكلمة سر') { Save-Json 'found.json' ([ordered]@{ kind = 'locked'; name = $k.name; why = $_.Exception.Message }); break }; throw }
       [void](Invoke-Agza 'Agza.exe' ("--guess $Next " + (Q (Join-Path $Logs 'guess.json'))) 85 100)
@@ -100,7 +100,7 @@ try {
     }
     'run' {
       $found = Read-Json 'found.json'; $was = Get-Work $Book; $saved = ''
-      if ($was.What) { Step 'بيحفظ نسخة من الشغل الحالي' 1; $saved = Split-Path (Backup-Current) -Leaf }
+      if ($was.What) { Step 'بيحفظ نسخة من الشغل الحالي' 1; $saved = Split-Path (Backup-Current 'Before') -Leaf }
       if ($found.kind -eq 'pharmafly') {
         Step 'بيجهّز دفتر جديد' 2
         New-Book $Next $Book
@@ -123,6 +123,7 @@ try {
         $review = @(Restore-Agza)[-1]
       } elseif ($found.kind -eq 'other') {
         Step 'بيجهّز الدفتر' 1; Drop-Db $Work; Invoke-Sql 'postgres' "create database $Work template $Next" | Out-Null; $Next = $Work
+        Copy-Current $Next $Book
         $sum = Invoke-Agza 'Agza.exe' ("--stage $Next " + (Q (Join-Path $Logs 'map.json'))) 2 35
         Step 'بيكتب في الدفتر' 38
         Invoke-Sql $Next "select ph.import_history('other', now())" | Out-Null
@@ -142,11 +143,11 @@ try {
       $review = $review | ConvertFrom-Json; if ($saved) { $review | Add-Member saved $saved }
       Save-Json 'review.json' $review
       Set-Job @{ result = $review }
-      Drop-Db ($Book + '_next')
+      try { Drop-Db ($Book + '_next') } catch { Log $_.Exception.Message }
     }
     'empty' {
       Step 'بيجهّز دفتر فاضي' 10
-      $was = Get-Work $Book; if ($was.What) { [void](Backup-Current) }
+      $was = Get-Work $Book; if ($was.What) { [void](Backup-Current 'Before') }
       New-Book $Next $Book; Add-Basics $Next; Set-Base $Next; Swap-Book $Next $was.Mark
     }
     'clean' {
@@ -162,7 +163,8 @@ try {
   $why = $_.Exception.Message; Log "وقف: $why"
   try { Start-Api } catch {}
   if ($Do -eq 'run') { try { Drop-Db $Work } catch {} }
-  Set-Job @{ state = 'failed'; error = $why; code = $script:JobCode }
+  if ($script:Swapped) { $why = 'الداتا اتنقلت واتبدّل الدفتر، بس آخر خطوة وقفت: ' + $why + '. افتح أجزا وراجع الأرقام' }
+  Set-Job @{ state = 'failed'; error = $why; code = $script:JobCode; swapped = [bool]$script:Swapped }
   exit 1
 } finally {
   if ($Do -eq 'analyse' -and $lock) { Remove-Item -LiteralPath (Join-Path $Up 'work') -Recurse -Force -ErrorAction SilentlyContinue }      # اللي اتفك: خلاص اتقرا (أو وقف وهيتفك تاني)، ومايفضلش مالي الهارد

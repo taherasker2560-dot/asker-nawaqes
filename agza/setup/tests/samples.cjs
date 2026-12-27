@@ -39,7 +39,7 @@ dbf(O+'dbf/CUSTOMER.DBF',[['CODE','N',6],['NAME','C',40],['TEL','C',15],['BALANC
 for(const [y,t,items] of [['2023',Date.UTC(2023,11,31),D.items.slice(0,240)],['2024',Date.UTC(2024,11,31),D.items]]){fs.mkdirSync(O+'years/'+y,{recursive:true});const f=O+`years/${y}/ITEMS.DBF`;
   dbf(f,[['ITEM_CODE','N',8],['ITEM_NAME','C',60],['SALE_PRICE','N',10,2],['COST','N',10,2],['BALANCE','N',10,2]],items.map(i=>[i.id,i.name,i.price.toFixed(2),i.cost.toFixed(2),(y==='2023'?1:D.stock.filter(s=>s.item===i.id&&s.qty>0).reduce((a,b)=>a+b.qty,0)).toFixed(2)]));fs.utimesSync(f,t/1000,t/1000);}
 // كشف مش نضيف: رصيد بالسالب، ورصيد مش مفهوم، وسطر من غير اسم، وسطر الإجمالي
-{let c='\ufeffكود الصنف;اسم الصنف;سعر الجمهور;سعر التكلفة;الرصيد;الصلاحية\r\n';for(let i=1;i<=30;i++)c+=`${i};DEMOMESS ${i} 20 TAB;${10+i};${8+i};${i===2?'abc':i===3?-4:5};01/2028\r\n`;c+='1;DEMOMESS 1 20 TAB;11;9;-2;01/2028\r\n;;;;7;\r\nالإجمالي;;;;141;\r\n;;;;141;\r\n';fs.writeFileSync(O+'messy.csv',c);}
+{let c='\ufeffكود الصنف;اسم الصنف;سعر الجمهور;سعر التكلفة;الرصيد;الصلاحية\r\n';for(let i=1;i<=30;i++)c+=`${i};DEMOMESS ${i} 20 TAB;${10+i};${8+i};${i===2?'abc':i===3?-4:5};01/2028\r\n`;c+='1;DEMOMESS 1 20 TAB;11;9;-2;01/2028\r\n;;;;7;\r\nالإجمالي;;;;141;\r\n;إجمالي المخزون;500;;141;\r\n;;;;141;\r\n';fs.writeFileSync(O+'messy.csv',c);}
 // sqlite
 {
 const {DatabaseSync}=require('node:sqlite');try{fs.unlinkSync(O+'pharm.db');}catch{}const db=new DatabaseSync(O+'pharm.db');
@@ -50,6 +50,10 @@ q=db.prepare('insert into clients values(?,?,?,?)');for(const c of D.cust)q.run(
 // رصيد على كود مالوش صنف. وفولدر فيه نسختين: الأقدم دي، والأحدث pharm.db
 fs.copyFileSync(O+'pharm.db',O+'orphan.db');const o=new DatabaseSync(O+'orphan.db');o.exec("insert into inventory values (99999, 999999, 12, '2028-01-15')");o.close();
 fs.mkdirSync(O+'many',{recursive:true});for(const [n,f,t] of [['backup_old.db','orphan.db',Date.UTC(2026,0,5)],['backup_new.db','pharm.db',Date.UTC(2026,5,5)]]){fs.copyFileSync(O+f,O+'many/'+n);fs.utimesSync(O+'many/'+n,t/1000,t/1000);}
+// الصلاحية في كارت الصنف (شهر/يوم/سنة، وكلها أول الشهر) والرصيد في جدول المخزن، وتليفونات مكتوبة بفواصل
+{try{fs.unlinkSync(O+'cards.db');}catch{}const k=new DatabaseSync(O+'cards.db');k.exec('create table drugs(id integer primary key,name text,price real,expiry_date text);create table stock(id integer primary key,drug_id integer,quantity real);create table customers(id integer primary key,name text,phone text,balance real);begin');
+for(let i=1;i<=36;i++){k.prepare('insert into drugs values(?,?,?,?)').run(i+300,`DEMOCARD ${i} 20 TAB`,20+i,`${1+i%12}/1/${2028+i%2}`);k.prepare('insert into stock values(?,?,?)').run(i,i+300,2+i%5);}
+['010-12345678','0100 123 4567','010 1234 5678','+20 100 123 4568','02-23456789','01001234569 / 01112345670','01001234571 منزل 2','1001234572'].forEach((p,i)=>k.prepare('insert into customers values(?,?,?,?)').run(i+1,`عميل كارت ${i+1}`,p,10+i));k.exec('commit');k.close();}
 console.log('dbf sqlite ok'); }
 // نسخة فارما فلاي متألّفة: نفس عينة اختبار الربط (agza/tests/map-sample.sql) بلغة SQL Server، samples.ps1 بيعمل منها .bak
 let p=fs.readFileSync(path.join(__dirname,'../../tests/map-sample.sql'),'utf8').replace(/^--.*$/gm,'').replace(/ --.*$/gm,'').replace(/^\\set.*$/gm,'').replace(/create schema pf_raw;/,'').replace(/pf_raw\./g,'dbo.');

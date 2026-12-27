@@ -44,11 +44,14 @@ const bad = [], shot = async (p, n) => { if (OUT) await p.screenshot({ path: pat
     }
     await shot(p, '6_' + d); console.log(d + ': ' + n + ' شاشة');
   }
+  // الفرجة على الشاشات مش شغل: النقل بعدها مايسألش على حاجة هتتشال
+  const work = () => p.evaluate(async () => { const t = JSON.parse(localStorage.getItem('agza.session')).token; const r = await fetch('/setup/api/work', { headers: { 'X-Agza': '1', Authorization: 'Bearer ' + t } }); const j = await r.json(); return r.ok ? j.what || '' : 'http ' + r.status + ' ' + j.error; });
+  if (!process.env.AGAIN) { const w = await work(); console.log('work: ' + (w || '—')); if (w) bad.push('الفرجة اتحسبت شغل: ' + w); }
   // بيعة نقدي بالكيبورد (لو فيه داتا): كود، Enter، الكمية، C
   if (process.env.CODE) {
     await reload('royal'); const rows = () => p.evaluate(async () => { const t = JSON.parse(localStorage.getItem('agza.session')).token; const r = await fetch('/rest/v1/sales?select=id&order=id.desc&limit=5', { headers: { Authorization: 'Bearer ' + t } }); return r.ok ? (await r.json()).length : 'http ' + r.status; });
     const before = await rows(); await k.press('Control+s'); await p.waitForTimeout(900); await k.type(process.env.CODE, { delay: 30 }); await k.press('Enter'); await p.waitForTimeout(700); await k.press('Enter'); await p.waitForTimeout(500); await shot(p, '7_sale'); await k.press('c'); await p.waitForTimeout(900); await shot(p, '8_pay'); await k.press('Enter'); await p.waitForTimeout(1800); await shot(p, '9_saved');
-    const after = await rows(); console.log('sales ' + before + ' -> ' + after); if (after !== before + 1) bad.push('البيعة مااتسجلتش');
+    const after = await rows(); console.log('sales ' + before + ' -> ' + after); if (after !== before + 1) bad.push('البيعة مااتسجلتش'); if (!/فواتير بيع/.test(await work())) bad.push('البيعة مااتحسبتش شغل: ' + await work());
   }
   if (bad.length) { console.log('FAIL\n' + [...new Set(bad)].join('\n')); process.exitCode = 1; } else console.log('PASS');
   await b.close();

@@ -3,7 +3,7 @@ const fs = require('fs'), http = require('http'), path = require('path'), os = r
 const BASE = process.env.BASE || 'http://127.0.0.1:48090', DIR = path.resolve(process.env.SAMPLES || 'samples'), E = JSON.parse(fs.readFileSync(path.join(DIR, 'expect.json'), 'utf8'));
 const USER = 'owner1', PASS = process.env.PASS || 'test-' + Math.random().toString(36).slice(2, 12); let token = '', replace = false;
 const ROOT = process.env.ROOT || '', cfg = ROOT ? JSON.parse(fs.readFileSync(path.join(ROOT, 'product.json'), 'utf8')) : {};
-const sql = (q) => execFileSync(path.join(ROOT, 'bin/pg/pgsql/bin/psql.exe'), ['-h', '127.0.0.1', '-p', String(cfg.pgPort), '-U', 'postgres', '-d', cfg.db, '-XqAt', '-c', q], { env: { ...process.env, PGPASSWORD: fs.readFileSync(path.join(ROOT, 'secrets/postgres.txt'), 'utf8').trim() }, encoding: 'utf8' }).trim();
+const sql = (q) => execFileSync(path.join(ROOT, 'bin/pg/pgsql/bin/psql.exe'), ['-h', '127.0.0.1', '-p', String(cfg.pgPort), '-U', 'postgres', '-d', cfg.db, '-XqAt', '-f', '-'], { input: q, env: { ...process.env, PGCLIENTENCODING: 'UTF8', PGPASSWORD: fs.readFileSync(path.join(ROOT, 'secrets/postgres.txt'), 'utf8').trim() }, encoding: 'utf8' }).trim();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(p, body, raw) {
   const r = await fetch(BASE + '/setup/api/' + p, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Agza': '1', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(replace ? { 'X-Agza-Replace': '1' } : {}) }, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
@@ -20,7 +20,10 @@ const CASES = {
   sqlite: { files: ['pharm.db.gz'], want: net }, tar: { files: ['pharm.tar.gz'], want: net }, mdb: { files: ['old.mdb'], want: some('items', 'qty', 'cust', 'cbal') }, xls: { files: ['old.xls'], want: { items: 80 } }, seven: { files: ['mdb.7z'], want: some('items', 'qty', 'cust', 'cbal') },
   dbf: { files: ['dbf/ITEMS.DBF', 'dbf/CUSTOMER.DBF'], want: some('items', 'qty', 'cust', 'cbal') }, place: { place: 'jard.xlsx', want: some('items', 'qty') }, link: { link: 'backup.zip', want: net },
   years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 },
-  messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0 } },
+  messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0, totals: 3 } },
+  cards: { files: ['cards.db'], sum: { badDates: 0, totals: 0 }, db: [
+    ["select count(*) || '|' || count(*) filter (where extract(day from expiry) = 1) || '|' || count(distinct extract(month from expiry)) from ph.batches", '36|36|12'],
+    ["select string_agg(array_to_string(phone || other_phones, ' '), ';' order by id) from ph.customers where name like 'عميل كارت%'", '01012345678;01001234567;01012345678;+201001234568;0223456789;01001234569 01112345670;01001234571;01001234572']] },
   orphan: { files: ['orphan.db'], want: some('items', 'cust', 'cbal', 'supp', 'sbal'), rows: { stocked: [null, null], qty: [E.stockNet + 12, E.stockNet] }, sum: { unlinked: 1, unnamed: 0 } },
   locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
 };
@@ -36,17 +39,20 @@ async function agza(why) {
   const q = "select (select count(*) from ph.items) || '|' || (select count(*) from ph.customers) || '|' || (select coalesce(sum(qty_units), 0) from ph.stock_balances) || '|' || (select count(*) from auth.users)", was = sql(q);
   await up([f]); let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); const k = await api('found'); if (k.kind !== 'agza' || !/^\d{4}-/.test(k.date || '')) throw new Error('found ' + JSON.stringify(k));
   await api('run', {}); j = await job(); if (j.state !== 'done') throw new Error('run: ' + j.error);
-  if (j.result.source !== 'agza') why.push(JSON.stringify(j.result)); if (sql(q) !== was) why.push(was + ' ≠ ' + sql(q)); await login(); await api('work');
+  if (j.result.source !== 'agza') why.push(JSON.stringify(j.result)); if (sql(q) !== was) why.push(was + ' ≠ ' + sql(q)); await login(); if ((await api('work')).what) why.push('الدفتر اللي رجع متعلّم إن فيه شغل');
 }
 // شغل اتكتب على أجزا: النقل مابيبدأش من غير موافقة، ولو اتكتب والنقل شغال النقل يقف، والشغل بيتحفظ قبل ما يتشال
 async function guard(why) {
   if (!ROOT) throw new Error('ROOT');
   const note = () => sql("insert into ph.notes (kind, body) values ('shift', 'demo note')"), notes = () => Number(sql('select count(*) from ph.notes')), url = { url: S('jard.xlsx') }, n0 = notes(); note();
   try { await api('link', url); why.push('النقل بدأ من غير موافقة'); await job(); } catch (e) { if (!/link 409/.test(e.message)) throw e; }
+  // تعديل على صنف موجود شغل برضه، حتى لو مفيش صف جديد
+  sql("delete from ph.notes where body = 'demo note'"); await wait(100); sql("update ph.items set name_ar = 'demo edit' where id = (select min(id) from ph.items)");
+  if (!/أصناف/.test((await api('work')).what || '')) why.push('تعديل الصنف مااتعرفش: ' + (await api('work')).what); note();
   replace = true; await api('link', url); let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); const body = await map(); await api('run', body);
   for (;;) { j = await api('job'); if (j.state !== 'running') { why.push('النقل خلص قبل الملاحظة'); break; } if (j.pct >= 38) { note(); break; } await wait(100); }
   j = await job(); if (j.state !== 'failed' || !/فيه شغل اتعمل/.test(j.error)) why.push('المفروض يقف: ' + j.state + ' ' + j.error); if (notes() !== n0 + 2) why.push('الملاحظات: ' + notes());
-  await api('run', body); j = await job(); if (j.state !== 'done') throw new Error('run: ' + j.error); if (!/^Agza_.*\.dump$/.test(j.result.saved || '') || !fs.existsSync(path.join(ROOT, 'backups', j.result.saved))) why.push('الشغل القديم مااتحفظش: ' + j.result.saved);
+  await api('run', body); j = await job(); if (j.state !== 'done') throw new Error('run: ' + j.error); if (!/^Before_.*\.dump$/.test(j.result.saved || '') || !fs.existsSync(path.join(ROOT, 'backups', j.result.saved))) why.push('الشغل القديم مااتحفظش: ' + j.result.saved);
   if (notes() !== 0) why.push('الدفتر الجديد فيه شغل القديم'); if ((await api('work')).what) why.push('الدفتر الجديد متعلّم إن فيه شغل'); replace = false;
 }
 // ضبط الويندوز للهاردات الجديدة: على ماكينة الاختبار بس، وبيتشال بعدها
@@ -78,6 +84,7 @@ async function disk(why) {
         for (const [k, v] of Object.entries(c.sum || {})) if (Number(j.result.summary[k]) !== v) why.push(k + ' المفروض ' + v + ' وطلع ' + j.result.summary[k]);
         for (const [k, v] of Object.entries(rows)) if (!own[k] && !near(v[0] || 0, v[1] || 0)) why.push(k + ': ' + v[0] + ' ≠ ' + v[1]);
         for (const [k, v] of Object.entries(c.want || {})) { const r = rows[LABEL[k]]; if (!r || !near(r[1], v)) why.push(LABEL[k] + ' المفروض ' + v + ' وطلع ' + (r ? r[1] : '—')); }
+        if (ROOT) for (const [q, v] of c.db || []) { const g = sql(q); if (g !== v) why.push(q.slice(0, 60) + '… المفروض ' + v + ' وطلع ' + g); }
         if (c.pf && !(Number((rows['الأصناف'] || [])[1]) > 0)) why.push('مفيش أصناف: ' + JSON.stringify(rows));
       }
     } catch (e) { why.push(e.message); }

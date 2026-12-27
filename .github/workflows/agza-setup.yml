@@ -59,6 +59,10 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/samples.ps1 -Out C:\samples -SqlServer '(localdb)\Samples' -Seven "$env:ProgramFiles\7-Zip\7z.exe"
           if ($LASTEXITCODE) { Get-Content "$env:LOCALAPPDATA\Microsoft\Microsoft SQL Server Local DB\Instances\Samples\error.log" -Tail 45; exit 1 }
           Get-ChildItem C:\samples -Recurse -File | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.Name }
+      - name: The reader under a Windows user with an Arabic name
+        shell: powershell
+        continue-on-error: true
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/arabic-user.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: samples

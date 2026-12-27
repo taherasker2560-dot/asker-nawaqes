@@ -105,7 +105,7 @@ public static class Helper {
   // ---------------------------------------------------------------- الشغل اللي في الخلفية
   static Dictionary<string, object> Job() {
     for (int i = 0; i < 20; i++) {
-      try { string f = LogF("job.json"); if (!File.Exists(f)) return Json.Of("state", "none"); string t; using (var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var s = new StreamReader(x, Encoding.UTF8)) t = s.ReadToEnd(); var j = Json.Obj(t); if (Json.Get(j, "state") == "running" && !Alive(Json.Get(j, "pid"))) { j["state"] = "failed"; j["error"] = "النقل وقف في النص (الجهاز اتقفل أو البرنامج اتقفل). دوس «جرّب تاني»"; } return j; }
+      try { string f = LogF("job.json"); if (!File.Exists(f)) { if (i < 4) { Thread.Sleep(50); continue; } return Json.Of("state", "none"); }      /* لحظة تبديل الملف بيختفي */  string t; using (var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var s = new StreamReader(x, Encoding.UTF8)) t = s.ReadToEnd(); var j = Json.Obj(t); if (Json.Get(j, "state") == "running" && !Alive(Json.Get(j, "pid"))) { j["state"] = "failed"; j["error"] = "النقل وقف في النص (الجهاز اتقفل أو البرنامج اتقفل). دوس «جرّب تاني»"; } return j; }
       catch (IOException) { Thread.Sleep(50); } catch (ArgumentException) { Thread.Sleep(50); }
     }
     return Json.Of("state", "running", "step", "");

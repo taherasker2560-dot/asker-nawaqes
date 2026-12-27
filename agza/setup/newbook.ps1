@@ -21,10 +21,11 @@ function Set-Job([hashtable]$v) {
 }
 # الشغل اللي اتعمل على دفتر (work.sql): كلام للشاشة، وعلامة نصها بيتغيّر مع أي عملية جديدة
 function Get-Work([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'work.sql'); [pscustomobject]@{ What = "$(Invoke-Sql $db "select setup.work() ->> 'what'")".Trim(); Mark = "$(Invoke-Sql $db "select setup.work() ->> 'mark'")".Trim() } }
-function Set-Base([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'work.sql'); Invoke-Sql $db "insert into setup.base (id, j) values (1, setup.work() -> 'mark') on conflict (id) do update set j = excluded.j, at = now()" | Out-Null }
+function Set-Base([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'work.sql'); Invoke-Sql $db "insert into setup.base (id, j) values (1, (setup.work() -> 'mark') || jsonb_build_object('xid', pg_current_xact_id()::text::bigint)) on conflict (id) do update set j = excluded.j, at = now()" | Out-Null }
 # نسخة احتياطية من الدفتر الحالي قبل أي حاجة كبيرة (تحديث البرنامج، أو نقل مكان شغل موجود)
-function Backup-Current {
-  $d = Join-Path $Root 'backups'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $f = Join-Path $d ('Agza_' + (Get-Date -Format 'yyyy-MM-dd_HHmm') + '.dump')
+# $name = 'Before': شغل هيتشال من البرنامج، فالنسخة بتفضل (مسح النسخ القديمة بيمسح Agza_* بس)
+function Backup-Current([string]$name = 'Agza') {
+  $d = Join-Path $Root 'backups'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $f = Join-Path $d ($name + '_' + (Get-Date -Format 'yyyy-MM-dd_HHmm') + '.dump')
   $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Book -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
   if ($r.Code -ne 0) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; throw ('النسخة الاحتياطية ماتعملتش: ' + $r.Err.Trim()) }
   [void](Log "نسخة احتياطية: $f"); return $f
@@ -90,7 +91,10 @@ update ph.settings set backup_dirs = array['$((Join-Path $Root 'backups').Replac
 "@, $utf8NoBom)
     try { Invoke-PsqlFile $db $tmp } catch { throw 'إعدادات الصيدلية مااتكتبتش في الدفتر الجديد' }
   } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; $jwt = $null }
-  if (-not $from) { return }
+  if ($from) { Copy-Current $db $from }
+}
+# اليوزرات والإعدادات من دفتر لدفتر جديد لسه مفيهوش يوزرات
+function Copy-Current([string]$db, [string]$from) {
   # الإعدادات اللي اتكتبت في الدفتر الحالي، وبعدها اليوزرات (كلمات السر متشفرة). الغلط رسالته ثابتة: psql بيطبع الصف
   $cfg = "$(Invoke-Sql $from "select to_jsonb(s) - 'id' - 'import_mode' - 'handover_account' - 'updated_at' from ph.settings s where s.id = 1")".Trim()
   if ($cfg) {
@@ -123,7 +127,7 @@ function Add-Basics([string]$db) { Invoke-PsqlFile $db (Join-Path $Agza 'setup\b
 # $mark = علامة الشغل ساعة ما النقل بدأ: لو حد باع أو كتب حاجة على الحالي والنقل شغال، النقل يقف بدل ما شغله يضيع
 function Swap-Book([string]$next, [string]$mark = '') {
   $prev = $Book + '_prev'
-  $has = Get-DbExists $Book
+  $has = Get-DbExists $Book; $script:Swapped = $false
   Stop-Ours 'postgrest'
   if ($has -and $mark) {
     Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$Book' and pid <> pg_backend_pid()" | Out-Null
@@ -132,13 +136,29 @@ function Swap-Book([string]$next, [string]$mark = '') {
   $wait = "do `$`$ begin for i in 1..100 loop exit when not exists (select 1 from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid()); perform pg_sleep(0.1); end loop; end `$`$;"
   if ($has) {
     if (Get-DbExists $prev) { Invoke-Sql 'postgres' "drop database $prev with (force)" | Out-Null }
-    Invoke-Sql 'postgres' (@("alter database $Book with allow_connections false;",
+    try { Invoke-Sql 'postgres' (@("alter database $Book with allow_connections false;",
       "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid();",
       $wait, 'begin;', "alter database $Book rename to $prev;", "alter database $next rename to $Book;", 'commit;',
-      "alter database $prev with allow_connections true;") -join "`n") | Out-Null
+      "alter database $prev with allow_connections true;") -join "`n") | Out-Null }
+    catch {
+      # التبديل عملية واحدة: يا اتبدّل كله، يا الحالي زي ما هو (وبيترجع يتفتح)
+      $why = $_
+      foreach ($x in ($Book, $prev)) { try { Invoke-Sql 'postgres' "alter database $x with allow_connections true" | Out-Null } catch {} }
+      if (Get-DbExists $next) { throw $why }
+    }
   } else {
     Invoke-Sql 'postgres' (@("select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$next' and pid <> pg_backend_pid();",
       $wait, "alter database $next rename to $Book;") -join "`n") | Out-Null
   }
-  Start-Api
+  $script:Swapped = $true
+  # الدفتر اتبدّل خلاص: لو البرنامج طوّل يقوم، المهمة بتقوّمه، ومايتقالش «مفيش حاجة اتغيّرت»
+  try { Start-Api; Wait-Api } catch { [void](Log ('البرنامج لسه ماقامش بعد تبديل الدفتر: ' + $_.Exception.Message)) }
+}
+# البورت بيفتح قبل ما يقرا الجداول: بيرد 503 لحد ما يخلص، وأول دخول كان بيقع فيها
+function Wait-Api {
+  for ($i = 0; $i -lt 60; $i++) {
+    try { [void](Invoke-WebRequest "http://127.0.0.1:$ApiPort/" -UseBasicParsing -TimeoutSec 5); return }
+    catch { $r = $_.Exception.Response; if ($r -and [int]$r.StatusCode -ne 503) { return } }
+    Start-Sleep -Milliseconds 300
+  }
 }

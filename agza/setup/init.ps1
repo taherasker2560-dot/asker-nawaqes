@@ -75,10 +75,10 @@ try {
     $n = $Book + '_new'
     New-Book $n ''
     Add-Basics $n; Set-Base $n
-    Invoke-Sql 'postgres' "alter role authenticator with login password '$auth'" | Out-Null
+    try { Invoke-Sql 'postgres' "alter role authenticator with login password '$auth'" | Out-Null } catch { throw 'كلمة سر البرنامج الداخلية مااتكتبتش في المحرك' }      # الغلط بيطبع أول السطر، وفيه كلمة السر
     Invoke-Sql 'postgres' "alter database $n rename to $Book" | Out-Null
   } else {
-    $have = [int]"$(Invoke-Sql $Book 'select count(*) from ph.schema_migrations')".Trim()
+    $have = [int]"$(Invoke-Sql $Book "select count(*) from ph.schema_migrations where version <> 'base'")".Trim()
     if (@(Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql').Count -gt $have) { Say 'بياخد نسخة احتياطية قبل التحديث'; try { [void](Backup-Current) } catch { Log $_.Exception.Message } }   # كل تعديل في عملية لوحده: لو النسخة ماتعملتش التحديث يكمّل
     Say 'بيحدّث الدفتر'
     Invoke-PsqlFile $Book (Join-Path $PSScriptRoot 'work.sql')

@@ -124,10 +124,15 @@ public static class App {
   }
 
   [STAThread]
+  // زي books.ps1: فولدر TEMP بحروف مش في لغة الجهاز بيوقّع قارئ الإكسل القديم. البرامج اللي بنشغّلها بتاخده مننا
+  static void Temp() {
+    if (!Array.Exists(Path.GetTempPath().ToCharArray(), c => c > 127)) return;
+    string t = Directory.CreateDirectory(Path.Combine(Logs, "tmp")).FullName; Environment.SetEnvironmentVariable("TEMP", t); Environment.SetEnvironmentVariable("TMP", t);
+  }
   static int Main(string[] a) {
     try {
       if (a.Length > 0) { var w = new StreamWriter(Console.OpenStandardOutput(), Utf8); w.AutoFlush = true; Console.SetOut(w); w = new StreamWriter(Console.OpenStandardError(), Utf8); w.AutoFlush = true; Console.SetError(w); }
-      string cmd = a.Length > 0 ? a[0] : "";
+      Temp(); string cmd = a.Length > 0 ? a[0] : "";
       switch (cmd) {
         case "": case "--open": return Launcher.Run();
         case "--serve": return Helper.Run();

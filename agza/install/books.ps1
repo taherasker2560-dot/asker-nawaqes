@@ -25,6 +25,8 @@ $PgBin   = Join-Path $Root 'bin\pg\pgsql\bin'
 $PgData  = Join-Path $Root 'pgdata'
 $Secrets = Join-Path $Root 'secrets'
 $Conf    = Join-Path $Root 'conf'
+# اسم يوزر الويندوز بحروف مش في لغة الجهاز: فولدر TEMP جواه، ومحركات الإكسل القديم والمترجم بيقعوا فيه، فبياخدوا فولدر جوه أجزا
+if ($Product -and "$env:TEMP$env:TMP" -match '[^\x00-\x7F]') { $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force (Join-Path $Root 'logs\tmp')).FullName }
 $Logs    = Join-Path $Root 'logs'
 $Reports = $(if ($Product) { $Logs } else { 'D:\pharmayaqez\Reports' })
 $Book    = $(if ($Product) { [string]$Product.db } else { 'asker' })   # اسم قاعدة الدفتر

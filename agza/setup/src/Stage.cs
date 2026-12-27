@@ -9,13 +9,13 @@ using System.Text.RegularExpressions;
 
 public static class Stage {
   class Lot { public DateTime? Exp; public decimal Qty; public decimal? Cost, Price; }
-  class It { public long Code; public string Old, Name, Ar, Maker, Cat; public decimal? Price, Cost; public int Pack = 1; public bool On = true; public List<string> Bars = new List<string>(); public List<Lot> Lots = new List<Lot>(); }
+  class It { public HashSet<DateTime> Exps = new HashSet<DateTime>(); public long Code; public string Old, Name, Ar, Maker, Cat; public decimal? Price, Cost; public int Pack = 1; public bool On = true; public List<string> Bars = new List<string>(); public List<Lot> Lots = new List<Lot>(); }
   static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
   static string N(decimal? d) { return d == null ? "" : d.Value.ToString("0.######", Inv); }
   static string Arr(IEnumerable<string> v) { return "{" + string.Join(",", v.Select(x => "\"" + x.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "}"; }
 
   // سطر «الإجمالي» اللي في آخر الكشف: مش صنف ولا عميل
-  static readonly Regex Total = new Regex(@"^(ال)?[اإ]جمال[يى]( (عام|العام|كل[يى]|الكل[يى]|الاصناف|الأصناف|الرصيد|العملاء|الموردين|الكميه|الكمية))?$|^(ال)?مجموع( (العام|الكل[يى]|الاصناف|الأصناف|الرصيد))?$|^((grand|sub) ?)?totals?$", RegexOptions.IgnoreCase);
+  static readonly Regex Total = new Regex(@"^(ال)?[اإ]جمال[يى](\s|$)|^(ال)?مجموع(\s|$)|^((grand|sub)[ -]?)?totals?([ :-]+(of|the|all|items?|products?|drugs?|customers?|clients?|suppliers?|vendors?|qty|quantity|stock|count|amount|value|cost|price|balance|sum|general))*$", RegexOptions.IgnoreCase);
   static bool IsTotal(string s) { return Total.IsMatch((s ?? "").Trim(' ', ':', '=', '-', '.', '*')); }
   static bool Blank(string s) { s = (s ?? "").Trim(); return s == "" || s.Trim('-', '_', '.') == "" || s.Equals("null", StringComparison.OrdinalIgnoreCase); }
   // رصيد بالسالب على تشغيلة: بيتخصم من نفس الصلاحية، وبعدها من الأقرب. اللي مالوش يتخصم منه بيبقى صفر
@@ -58,10 +58,12 @@ public static class Stage {
       decimal? n = num(q); if (n == null || n == 0) return; DateTime d; DateTime? ex = Txt.Date(e, mdy, out d) ? (DateTime?)d : null; if (!Blank(e) && ex == null) badDates++;
       var l = it.Lots.FirstOrDefault(x => x.Exp == ex && x.Cost == num(c)); if (l == null) it.Lots.Add(l = new Lot { Exp = ex, Cost = num(c), Price = num(p) }); l.Qty += n.Value;
     };
-    bool sameQty = src.Has("qty"), sameExp = src.Has("expiry");
+    // صلاحية مكتوبة في مكان غير الرصيد (كارت الصنف والرصيد في جدول المخزن): بتتحط على رصيد الصنف في الآخر
+    Action<It, string> exp = (it, e) => { DateTime d; if (Txt.Date(e, mdy, out d)) it.Exps.Add(d); else if (!Blank(e)) badDates++; };
+    bool sameQty = src.Has("qty"), sameExp = src.Has("expiry"), anyMdy = mdy; int nearExp = 0;
     foreach (var r in src.Rows) {
       string name = Regex.Replace(src.G(r, "name"), @"\s+", " ").Trim(), ar = Regex.Replace(src.G(r, "name_ar"), @"\s+", " ").Trim(); if (name == "") { name = ar; ar = ""; } 
-      if (IsTotal(name) && !(num(src.G(r, "price")) > 0) || name.Length < 2 && r.Any(IsTotal)) { totals++; continue; }
+      if (IsTotal(name) || name.Length < 2 && r.Any(IsTotal)) { totals++; continue; }
       if (name.Length < 2) { if (sameQty && last(src.G(r, "qty"))) { totals++; continue; } noName++; if (sameQty) add("?" + noName, src.G(r, "qty")); continue; }
       string k = key != "" && r[0] != "" ? "#" + r[0] : Txt.NameKey(name); It it;
       if (!by.TryGetValue(k, out it)) {
@@ -72,7 +74,7 @@ public static class Stage {
       decimal? pr = num(src.G(r, "price")), co = num(src.G(r, "cost")); if (pr == null && !Blank(src.G(r, "price"))) badPrice++; if (pr > 0 && (it.Price == null || pr > it.Price)) it.Price = pr; if (co > 0) it.Cost = co;
       foreach (string b in Regex.Split(Txt.Digits(src.G(r, "barcode")), @"[\s,;/|]+")) if (b != "" && !it.Bars.Contains(b)) it.Bars.Add(b);
       if (sameQty) add(it, src.G(r, "qty"));
-      if (sameQty) lot(it, src.G(r, "qty"), src.G(r, "expiry"), src.G(r, "cost"), src.G(r, "price"));
+      if (sameQty) lot(it, src.G(r, "qty"), src.G(r, "expiry"), src.G(r, "cost"), src.G(r, "price")); else if (sameExp) exp(it, src.G(r, "expiry"));
     }
     App.Progress(30, "بينقل الأصناف: " + list.Count.ToString("N0", Inv));
 
@@ -84,7 +86,7 @@ public static class Stage {
       else { var nk = App.Rows(db, "select " + (key == "" ? "null" : "c" + key) + ", c" + link[0] + ", c" + refs["name"].Split('.')[1] + " from imp_raw.t" + main); foreach (var r in nk) { It it; if (by.TryGetValue(key != "" && r[0] != "" ? "#" + r[0] : Txt.NameKey(r[2]), out it) && r[1] != "") mk[r[1]] = it; } }
       var fs = g.ToList(); var o = new Src(); for (int i = 0; i < fs.Count; i++) o.At[fs[i].Key] = i + 1;
       o.Rows = App.Rows(db, "select c" + link[1] + "," + string.Join(",", fs.Select(x => "c" + int.Parse(x.Value.Split('.')[1]))) + " from imp_raw.t" + g.Key + " order by ctid");
-      if (o.Has("expiry")) mdy = Txt.Mdy(o.Rows.Select(r => o.G(r, "expiry")));
+      if (o.Has("expiry")) { mdy = Txt.Mdy(o.Rows.Select(r => o.G(r, "expiry"))); anyMdy |= mdy; }
       foreach (var r in o.Rows) {
         It it; bool known = mk.TryGetValue(r[0], out it);
         if (o.Has("qty")) { if (IsTotal(r[0]) || r[0] == "" && last(o.G(r, "qty"))) continue; add(known ? (object)it : "!" + r[0], o.G(r, "qty")); }
@@ -92,11 +94,12 @@ public static class Stage {
         decimal? pr = num(o.G(r, "price")), co = num(o.G(r, "cost")); if (pr == null && !Blank(o.G(r, "price"))) badPrice++; if (pr > 0) it.Price = pr; if (co > 0) it.Cost = co;
         foreach (string b in Regex.Split(Txt.Digits(o.G(r, "barcode")), @"[\s,;/|]+")) if (b != "" && !it.Bars.Contains(b)) it.Bars.Add(b);
         if (o.Has("qty")) lot(it, o.G(r, "qty"), o.G(r, "expiry"), o.G(r, "cost"), o.G(r, "price"));
-        else if (o.Has("expiry")) { DateTime d; if (Txt.Date(o.G(r, "expiry"), mdy, out d)) foreach (var l in it.Lots) if (l.Exp == null) l.Exp = d; }
+        else if (o.Has("expiry")) exp(it, o.G(r, "expiry"));
         string mkr = o.G(r, "maker"); if (mkr != "") it.Maker = mkr; string cat = o.G(r, "category"); if (cat != "") it.Cat = cat;
       }
     }
 
+    foreach (var it in list) if (it.Exps.Count > 0 && it.Lots.Any(l => l.Exp == null)) { if (it.Exps.Count > 1) nearExp++; foreach (var l in it.Lots) if (l.Exp == null) l.Exp = it.Exps.Min(); }
     foreach (var it in list) Settle(it);
 
     // الأكواد: لو كود البرنامج القديم رقم بسيط يفضل هو كود الصنف في أجزا، وإلا كود جديد والقديم بيبقى باركود
@@ -127,12 +130,22 @@ public static class Stage {
       App.CopyIn(db, "stage.current_stock (location_code, item_code, batch_key, qty_units)", Path.Combine(dir, "stock.csv"));
       App.Progress(60, "بينقل العملاء والموردين");
       var res = Json.Of("items", list.Count, "noName", noName, "merged", src.Rows.Count - noName - totals - list.Count, "noPrice", list.Count(i => !(i.Price > 0)), "noCost", list.Count(i => !(i.Cost > 0) && i.Lots.All(l => !(l.Cost > 0))), "withStock", raw.Values.Count(v => v > 0),
-        "qtyOld", raw.Values.Where(v => v > 0).Sum(), "unit", units ? "unit" : "pack", "rounded", rounded, "negatives", raw.Values.Count(v => v < 0), "badDates", badDates, "badQty", badQty, "badPrice", badPrice,
+        "qtyOld", raw.Values.Where(v => v > 0).Sum(), "unit", units ? "unit" : "pack", "rounded", rounded, "negatives", raw.Values.Count(v => v < 0), "badDates", badDates, "totals", totals, "nearExp", nearExp, "mdy", anyMdy, "badQty", badQty, "badPrice", badPrice,
         "unlinked", raw.Count(v => v.Value > 0 && v.Key is string && ((string)v.Key)[0] == '!'), "unnamed", raw.Count(v => v.Value > 0 && v.Key is string && ((string)v.Key)[0] == '?'), "cut", CutTabs(db, map), "expiries", list.Sum(i => i.Lots.Count(l => l.Exp != null && l.Qty > 0)), "barcodes", list.Count(i => i.Bars.Any(b => okBar.IsMatch(b))));
       foreach (string who in new[] { "customers", "suppliers" }) res[who] = Party(db, dir, who, Json.Sub(map, who), tabs);
       Known.Save(map, tabs);
       return res;
     } finally { try { Directory.Delete(dir, true); } catch { } }
+  }
+  // «010-1234 5678» رقم واحد، و«01001234567 / 01112345678» رقمين
+  static readonly Regex Mobile = new Regex(@"^(\+?2)?0?1[0125]\d{8}$");
+  static List<string> Phones(string s) {
+    var l = new List<string>();
+    foreach (string part in Regex.Split(Txt.Digits(s ?? ""), @"[,;/\\|،؛\r\n]+|\s+-\s+|\s{2,}")) {
+      var tok = Regex.Split(part, @"[^\d+]+").Where(x => x.Length >= 8).ToList(); string all = Regex.Replace(part, @"[^\d]", "");
+      if (tok.Any(x => Mobile.IsMatch(x))) l.AddRange(tok.Where(x => Mobile.IsMatch(x))); else if (all.Length >= 8 && all.Length <= 13) l.Add((part.TrimStart().StartsWith("+") ? "+" : "") + all); else l.AddRange(tok);
+    }
+    return l.Select(x => x.Length == 10 && x[0] == '1' ? "0" + x : x).Distinct().ToList();
   }
   static string Txt2(string s) { s = (s ?? "").Trim(); return s.Any(char.IsLetter) ? s : ""; }       // رقم مجموعة من غير اسم = مش تصنيف
   static string Cut(string s, int n) { s = s ?? ""; return s.Length > n ? s.Substring(0, n) : s; }
@@ -170,7 +183,7 @@ public static class Stage {
       if (name.Length < 2) { if (b != 0 && !(all != 0 && Math.Abs(b - all) < 0.01m)) { lost++; all += b; } continue; }      // حساب من غير اسم: مااتنقلش، وبيبان فرق
       n++; all += b;
       string code = r[0] != "" ? r[0] : "N" + n; if (!seen.Add(code)) { code = code + "-" + n; seen.Add(code); }
-      var ph = Regex.Split(Txt.Digits(get("phone")), @"[^\d+]+").Where(x => x.Length >= 8).Select(x => x.Length == 10 && x[0] == '1' ? "0" + x : x).Distinct().ToList();
+      var ph = Phones(get("phone"));
       if (b != 0) { balances[code] = b; with++; sum += b; }
       if (who == "customers") Csv.Write(w, new[] { code, Cut(name, 80), Arr(ph), Cut(get("address"), 300) }); else Csv.Write(w, new[] { code, Cut(name, 80), "warehouse", ph.FirstOrDefault() ?? "" });
     }

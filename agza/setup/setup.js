@@ -107,9 +107,9 @@
     return { set: function (pct, text, at) { i.style.width = Math.max(1, Math.min(100, pct)) + '%'; bar.setAttribute('aria-valuenow', Math.round(pct)); if (text) a.textContent = text; var s = Math.max(0, Math.round((Date.now() - (at || from)) / 1000)); b.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); } };
   }
   function finish() { call('finish', {}).then(open, function (x) { if (x.code === 401) return signin(finish, x.message); fail(x.message); }); }
-  function fail(why, retry) {
-    show(2, [h('h1', { text: 'وقف قبل ما يخلص' }), h('p', { text: why || 'حصلت مشكلة' }), h('p', { text: 'اللي على البرنامج دلوقتي زي ما هو، مفيش حاجة اتغيّرت.' }),
-      retry ? h('button', { 'class': 'main', type: 'button', text: 'جرّب تاني', 'data-first': true, onclick: retry }) : null, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+  function fail(why, retry, swapped) {
+    show(2, [h('h1', { text: 'وقف قبل ما يخلص' }), h('p', { text: why || 'حصلت مشكلة' }), swapped ? h('button', { 'class': 'main', type: 'button', text: 'افتح أجزا', 'data-first': true, onclick: finish }) : h('p', { text: 'اللي على البرنامج دلوقتي زي ما هو، مفيش حاجة اتغيّرت.' }),
+      retry && !swapped ? h('button', { 'class': 'main', type: 'button', text: 'جرّب تاني', 'data-first': true, onclick: retry }) : null, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
   // الهارد محتاج ضبط في الويندوز قبل ما نسخة SQL Server تتفتح: بموافقته، وبعده ريستارت
   function disk(why, retry) {
@@ -134,7 +134,7 @@
     })();
   }
   function after(j) {
-    if (j.state === 'failed') return (j.code === 'sector' ? disk : fail)(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); });
+    if (j.state === 'failed') return (j.code === 'sector' ? disk : fail)(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); }, j.swapped);
     if (j.state === 'none' || j.kind === 'clean') return data();
     if (j.kind === 'empty') return finish();
     if (j.kind === 'run' && j.result && j.result.source === 'agza' && !moved) { moved = true; token = ''; return signin(watch, '', 'النسخة رجعت. ادخل بحسابك اللي كنت بتدخل بيه على أجزا ساعة النسخة دي'); }
@@ -224,7 +224,7 @@
     r = r || { rows: [] }; var s = r.summary || {}, notes = [], from = r.source === 'pharmafly' ? 'في فارما فلاي' : 'في النسخة', diff = 0;
     function n(k, one) { if (s[k] > 0) notes.push(one.replace('#', num(s[k]))); }
     var rows = r.rows.map(function (x) { var d = Math.abs(Number(x[1] || 0) - Number(x[2] || 0)) >= 0.01; if (d) diff++; return h('tr', {}, [h('td', { text: x[0] }), h('td', { 'class': 'n', text: num(x[1]) }), h('td', { 'class': 'n', text: num(x[2]) }), h('td', { 'class': d ? 'ask' : 'ok', text: d ? 'فرق ' + num(Math.abs(Number(x[1] || 0) - Number(x[2] || 0))) : '✓ مطابق' })]); });
-    n('noPrice', '# صنف من غير سعر بيع في النسخة: هتكتبه في كارت الصنف'); n('noCost', '# صنف من غير سعر شراء في النسخة'); n('unlinked', '# كود عليه رصيد ومالوش صنف في جدول الأصناف: ماتنقلش'); n('unnamed', '# سطر عليه رصيد من غير اسم صنف: ماتنقلش'); n('badQty', '# رصيد مكتوب بشكل مش مفهوم: ماتنقلش'); n('badPrice', '# سعر مكتوب بشكل مش مفهوم: ماتنقلش'); n('negatives', '# صنف رصيده بالسالب في النسخة: دخل بصفر'); n('badDates', '# تاريخ صلاحية مش مفهوم: الرصيد اتنقل من غير تاريخ'); n('noName', '# صف من غير اسم صنف ماتنقلش'); n('merged', '# صف زيادة لنفس الصنف (تشغيلات) اتلموا عليه'); if (s.cut) notes.push('مااتقراش كله (أكتر من 3 مليون سطر): ' + s.cut);
+    n('noPrice', '# صنف من غير سعر بيع في النسخة: هتكتبه في كارت الصنف'); n('noCost', '# صنف من غير سعر شراء في النسخة'); n('unlinked', '# كود عليه رصيد ومالوش صنف في جدول الأصناف: ماتنقلش'); n('unnamed', '# سطر عليه رصيد من غير اسم صنف: ماتنقلش'); n('badQty', '# رصيد مكتوب بشكل مش مفهوم: ماتنقلش'); n('badPrice', '# سعر مكتوب بشكل مش مفهوم: ماتنقلش'); n('negatives', '# صنف رصيده بالسالب في النسخة: دخل بصفر'); n('badDates', '# تاريخ صلاحية مش مفهوم: الرصيد اتنقل من غير تاريخ'); n('noName', '# صف من غير اسم صنف ماتنقلش'); n('totals', '# سطر «إجمالي» في آخر الكشف: مش صنف، فماتنقلش'); n('nearExp', '# صنف ليه أكتر من صلاحية، والنسخة مابتقولش أنهي رصيد لأنهي: اتاخدت الأقرب'); if (s.mdy) notes.push('الصلاحية اتقرت «شهر/يوم/سنة»: بص على صنفين وقارنهم بالبرنامج القديم'); n('merged', '# صف زيادة لنفس الصنف (تشغيلات) اتلموا عليه'); if (s.cut) notes.push('مااتقراش كله (أكتر من 3 مليون سطر): ' + s.cut);
     [['customers', 'عميل'], ['suppliers', 'مورد']].forEach(function (w) { var o = s[w[0]] || {}; if (o.lost > 0) notes.push(num(o.lost) + ' حساب من غير اسم ' + w[1] + ': ماتنقلش'); if (o.bad > 0) notes.push(num(o.bad) + ' حساب ' + w[1] + ' مكتوب بشكل مش مفهوم: ماتنقلش'); });
     if (s.customers && s.customers.none) notes.push('العملاء مش في النسخة دي'); if (s.suppliers && s.suppliers.none) notes.push('الموردين مش في النسخة دي');
     if (r.source === 'other') notes.push('الفواتير القديمة مااتنقلتش: الحسابات والأرصدة دخلت «رصيد أول المدة»');

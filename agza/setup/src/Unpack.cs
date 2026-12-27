@@ -101,7 +101,8 @@ public static class Unpack {
   static readonly string[] Good = { "mssql-bak", "mssql-mdf", "access", "access-new", "sqlite", "pgdump", "sqltext", "xlsx", "xls", "dbf", "csv" };
 
   public static Dictionary<string, object> Run(string path, string dir) {
-    if (Directory.Exists(path)) return Folder(path, dir, 0);
+    // هارد أو فلاشة كاملة: اللي في أولها بس، من غير ما ندوّر في فولدرات الويندوز
+    if (Directory.Exists(path)) { string full = Path.GetFullPath(path); bool top = Path.GetPathRoot(full) == full; return Folder(top ? full : path, dir, 0, top); }
     if (!File.Exists(path)) throw new AgzaError("الملف مش موجود: " + path);
     return One(path, dir, 0, Path.GetFileName(path));
   }
@@ -118,7 +119,7 @@ public static class Unpack {
       try { using (var i = File.OpenRead(f)) using (var g = new GZipStream(i, CompressionMode.Decompress)) using (var w = File.Create(o)) { var b = new byte[1 << 20]; int n; long done = 0; while ((n = g.Read(b, 0, b.Length)) > 0) { if ((done >> 26) != ((done + n) >> 26)) Room(to, 0); w.Write(b, 0, n); done += n; } } }
       catch (InvalidDataException) { return Json.Of("kind", "bad", "why", "الملف المضغوط ناقص أو تالف", "name", shown); }
       File.SetLastWriteTimeUtc(o, File.GetLastWriteTimeUtc(f));
-      if (IsTar(o)) { var t = App.Run("tar.exe", "-xf " + App.Q(Plain(o, dir)) + " -C " + App.Q(to)); File.Delete(o); if (t.Code == 0) return Folder(to, dir, depth + 1); }
+      if (IsTar(o)) { var t = App.Run("tar.exe", "-xf " + App.Q(Plain(o, dir)) + " -C " + App.Q(to)); File.Delete(o); return t.Code == 0 ? Folder(to, dir, depth + 1) : Json.Of("kind", "bad", "why", "الملف المضغوط ناقص أو تالف", "name", shown); }
       return One(o, dir, depth + 1, name);
     }
     if (k == "zip") {
@@ -132,24 +133,34 @@ public static class Unpack {
       } catch (InvalidDataException) { return Json.Of("kind", "bad", "why", "الملف المضغوط مقفول بكلمة سر، أو ناقص", "name", shown); }
       catch (NotSupportedException) { return Json.Of("kind", "bad", "why", "الملف المضغوط بطريقة مش معروفة", "name", shown); }
     } else {
-      string a = Plain(f, dir); long all = 0, one; foreach (string l in App.Run("tar.exe", "-tvf " + App.Q(a)).Out.Split('\n')) { var c = Regex.Split(l.Trim(), @"\s+"); if (c.Length > 5 && long.TryParse(c[4], out one)) all += one; }
+      string a = Plain(f, dir), z7 = Path.Combine(App.Root, @"bin\7z\7zr.exe"); long all = 0, one; bool seven = Is7z(f) && File.Exists(z7);
+      if (seven) foreach (Match m in Regex.Matches(App.Run(z7, "l -slt -p- " + App.Q(a)).Out, @"^Size = (\d+)", RegexOptions.Multiline)) all += long.Parse(m.Groups[1].Value);
+      else foreach (string l in App.Run("tar.exe", "-tvf " + App.Q(a)).Out.Split('\n')) { var c = Regex.Split(l.Trim(), @"\s+"); if (c.Length > 5 && long.TryParse(c[4], out one)) all += one; }
       Room(to, all);
-      var t = App.Run("tar.exe", "-xf " + App.Q(a) + " -C " + App.Q(to));      // 7z و rar: tar بتاع الويندوز
+      // 7z: برنامج 7-Zip الصغير اللي جوه أجزا (ويندوز 10 مابيعرفش ضغطه). rar: tar بتاع الويندوز
+      var t = seven ? App.Run(z7, "x -y -bd -p- " + App.Q("-o" + to) + " " + App.Q(a)) : App.Run("tar.exe", "-xf " + App.Q(a) + " -C " + App.Q(to));
       if (t.Code != 0) return Json.Of("kind", "bad", "why", "الملف المضغوط ده (rar / 7z) مافتحش: مقفول بكلمة سر أو بطريقة الويندوز مابيفتحهاش. فكه الأول وهات اللي جواه", "name", shown);
     }
     return Folder(to, dir, depth + 1);
   }
+  static bool Is7z(string f) { var b = new byte[6]; using (var s = File.OpenRead(f)) return s.Read(b, 0, 6) == 6 && b[0] == 0x37 && b[1] == 0x7A && b[2] == 0xBC && b[3] == 0xAF; }
   static bool IsTar(string f) {
     var b = new byte[262]; using (var s = File.OpenRead(f)) if (s.Read(b, 0, 262) < 262) return false;
     return Encoding.ASCII.GetString(b, 257, 5) == "ustar";
   }
   // فولدر: قاعدة واحدة جواه (الأحدث من الأقوى نوع)، ولو كله ملفات جداول (dbf / csv / إكسل) ياخدهم كلهم
-  static Dictionary<string, object> Folder(string to, string dir, int depth) {
-    var files = Directory.GetFiles(to, "*", SearchOption.AllDirectories).Select(p => new FileInfo(p)).Where(p => p.Length > 0).OrderByDescending(p => p.Length).Take(400).ToList();
-    if (files.Count == 0) return Json.Of("kind", "bad", "why", "الملف المضغوط فاضي", "name", Path.GetFileName(to));
+  // فولدر مقفول على الويندوز بيتعدّى بدل ما يوقف الباقي
+  public static IEnumerable<string> Walk(string d, bool top = false) {
+    string[] f = { }, s = { }; try { f = Directory.GetFiles(d); if (!top) s = Directory.GetDirectories(d); } catch (UnauthorizedAccessException) { }
+    foreach (string x in f) yield return x; foreach (string x in s) if ((File.GetAttributes(x) & FileAttributes.ReparsePoint) == 0) foreach (string y in Walk(x)) yield return y;
+  }
+  static Dictionary<string, object> Folder(string to, string dir, int depth, bool top = false) {
+    try { Directory.GetFiles(to); } catch (UnauthorizedAccessException) { throw new AgzaError("الويندوز مش سامح لأجزا يقرا المكان ده: " + to + ". انسخ النسخة في فولدر تاني وجرّب"); }
+    var files = Walk(to, top).Select(p => new FileInfo(p)).Where(p => p.Length > 0).OrderByDescending(p => p.Length).Take(400).ToList();
+    if (files.Count == 0) return Json.Of("kind", "bad", "why", top ? "مفيش نسخة في أول الهارد ده: اكتب مكان الفولدر اللي فيه النسخة" : "المكان ده فاضي", "name", top ? to : Path.GetFileName(to));
     var kinds = new Dictionary<string, List<string>>(); string firstWhy = "";
     foreach (var f in files) {
-      string why, k = Kind(f.FullName, out why);
+      string why = "", k; try { k = Kind(f.FullName, out why); } catch (Exception e) { if (top && (e is IOException || e is UnauthorizedAccessException)) continue; throw; }      // ملفات الويندوز المقفولة في أول الهارد
       if (k == "mssql-mdf" && Regex.IsMatch(f.Name, @"^(master|model|msdb|tempdb|distmdl|mssqlsystemresource)", RegexOptions.IgnoreCase)) continue;      // قواعد SQL Server نفسه
       if (k == "bad" && firstWhy == "") firstWhy = why;
       if (!kinds.ContainsKey(k)) kinds[k] = new List<string>(); kinds[k].Add(f.FullName);
@@ -157,7 +168,8 @@ public static class Unpack {
     foreach (string k in new[] { "mssql-bak", "mssql-mdf", "access", "access-new", "sqlite", "pgdump", "sqltext" })
       if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); return Pick(Json.Of("kind", k, "path", f), f, kinds[k].Count); }
     foreach (string k in new[] { "gz", "zip", "arc" }) if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); var r = One(f, dir, depth + 1, Path.GetFileName(f)); return kinds[k].Count > 1 ? Pick(r, f, kinds[k].Count) : r; }
-    if (kinds.ContainsKey("dbf") || kinds.ContainsKey("csv") || kinds.ContainsKey("xlsx") || kinds.ContainsKey("xls")) return Json.Of("kind", "folder", "path", to, "name", Path.GetFileName(to));
+    if (kinds.ContainsKey("dbf") || kinds.ContainsKey("csv") || kinds.ContainsKey("xlsx") || kinds.ContainsKey("xls")) return top && kinds.Where(x => x.Key != "bad").Sum(x => x.Value.Count) == 1 ? One(kinds.First(x => x.Key != "bad").Value[0], dir, depth + 1, Path.GetFileName(kinds.First(x => x.Key != "bad").Value[0])) : top ? Json.Of("kind", "bad", "why", "مفيش نسخة في أول الهارد ده: اكتب مكان الفولدر اللي فيه النسخة", "name", to) : Json.Of("kind", "folder", "path", to, "name", Path.GetFileName(to));
+    if (top) return Json.Of("kind", "bad", "why", "مفيش نسخة في أول الهارد ده: اكتب مكان الفولدر اللي فيه النسخة", "name", to);
     return Json.Of("kind", "bad", "why", firstWhy == "" ? "مالقيتش نسخة داتا جوه الملف" : firstWhy, "name", Path.GetFileName(files[0].Name));
   }
 }

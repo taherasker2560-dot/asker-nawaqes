@@ -20,7 +20,7 @@ try {
   $key = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'أجزا' }
   Check ([bool]$key) 'مكتوب في «البرامج المتسطبة» باسم أجزا'; $script:dir = "$($key.InstallLocation)".TrimEnd('\'); "المكان: $script:dir"
   foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') { Check (Test-Path (Join-Path $script:dir "bin\pg\pgsql\bin\$d")) "$d جنب محرك الدفتر" }
-  foreach ($d in 'caddy\LICENSE', 'postgrest\LICENSE', 'pg\pgsql\*licen*') { Check (Test-Path (Join-Path $script:dir "bin\$d")) "الترخيص: $d" }
+  foreach ($d in '7z\LICENSE', 'caddy\LICENSE', 'postgrest\LICENSE', 'pg\pgsql\*licen*') { Check (Test-Path (Join-Path $script:dir "bin\$d")) "الترخيص: $d" }
   Check (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'أجزا.lnk')) 'أيقونة على سطح المكتب'
   $names = @(Get-ChildItem (Join-Path $script:dir 'web') -Recurse -File -Include *.js, *.css, *.html, *.sql, *.ps1, *.json, *.txt | Select-String -Pattern 'عسكر|طاهر|asker|taher|pharmayaqez|qwrzdjdg' -List)
   Check (-not $names.Count) ('مفيش اسم غير أجزا في الملفات ' + ($names | Select-Object -First 3 | ForEach-Object { $_.Path }))
@@ -35,7 +35,7 @@ try {
   $env:BASE = $base; $env:PASS = 'made-up-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
   if ($Part -eq 'data') {
     $env:SAMPLES = $Samples; $env:STRICT = '1'; $env:ROOT = $script:dir; & node (Join-Path $here 'formats.cjs'); Check ($LASTEXITCODE -eq 0) 'كل أنواع النسخ'
-    if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding UTF8 } }
+    if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail $(if ($_.Name -like 'AgzaBooks*') { 220 } else { 25 }) -Encoding UTF8 } }
   } else {
     $d = Get-Content (Join-Path $Samples 'data.json') -Raw -Encoding UTF8 | ConvertFrom-Json; $env:CODE = "$(($d.stock | Group-Object item | Where-Object { ($_.Group | Measure-Object qty -Sum).Sum -gt 5 } | Select-Object -First 1).Name)"
     if ($Shots) { New-Item -ItemType Directory -Force $Shots | Out-Null; $env:OUT = (Resolve-Path $Shots).Path }
@@ -53,5 +53,5 @@ try {
     Check (Test-Path (Join-Path $script:dir 'pgdata\PG_VERSION')) 'الإزالة: الدفتر فضل'
     Install $Setup; Open-Agza; Check ((Psql 'select count(*) from ph.sales') -eq $before) 'تسطيب بعد الإزالة: نفس الشغل رجع'
   }
-} catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { try { Show-Why } catch { $_.Exception.Message }; Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding UTF8 } } }
+} catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { try { Show-Why } catch { $_.Exception.Message }; Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail $(if ($_.Name -like 'AgzaBooks*') { 220 } else { 25 }) -Encoding UTF8 } } }
 if ($script:bad) { "$($script:bad) FAIL"; exit 1 } else { 'ALL OK'; exit 0 }

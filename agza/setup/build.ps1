@@ -11,6 +11,13 @@ $get = @(
   @('caddy', 'https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_windows_amd64.zip', '2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630'))
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $bin = Join-Path $src 'bin'; if (Test-Path $bin) { Remove-Item $bin -Recurse -Force }
+# فاتح ملفات 7z (7-Zip، ترخيص LGPL): ملف واحد زي ما هو من ناشره
+$z = Join-Path $Cache '7zr-26.06.exe'; $lic = Join-Path $Cache '7zip-26.06-License.txt'; $d = Join-Path $bin '7z'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+if (-not (Test-Path $z)) { & curl.exe -sSfL --retry 4 -o $z 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe'; if ($LASTEXITCODE) { throw '7zr' } }
+if ((Get-FileHash $z -Algorithm SHA256).Hash -ne 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc') { throw "بصمة الملف مختلفة: $z" }
+if (-not (Test-Path $lic)) { & curl.exe -sSfL --retry 4 -o $lic 'https://raw.githubusercontent.com/ip7z/7zip/26.06/DOC/License.txt'; if ($LASTEXITCODE) { throw 'license' } }
+if ((Get-Content $lic -Raw) -notmatch 'GNU LGPL') { throw 'license' }
+Copy-Item $z (Join-Path $d '7zr.exe') -Force; Copy-Item $lic (Join-Path $d 'LICENSE') -Force
 foreach ($g in $get) {
   $z = Join-Path $Cache ($g[1].Split('/')[-1])
   if (-not (Test-Path $z)) { & curl.exe -sSfL --retry 4 -o $z $g[1]; if ($LASTEXITCODE) { throw "download $($g[1])" } }

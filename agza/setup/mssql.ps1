@@ -28,9 +28,10 @@ function Get-SqlServer {
   if ($Product.sqlServer) { return [string]$Product.sqlServer }         # للتجربة بس
   $exe = Get-LocalDbExe
   if (-not $exe) { Install-LocalDb; $exe = Get-LocalDbExe; if (-not $exe) { throw 'قارئ النسخ اتسطب ومالقيتوش: اقفل الجهاز وافتحه ودوس «جرّب تاني»' } }
-  $r = Invoke-Exe $exe 'info AgzaImport'
-  if ($r.Code -ne 0) { $r = Invoke-Exe $exe 'create AgzaImport'; if ($r.Code -ne 0) { throw ('قارئ النسخ مابدأش: ' + ($r.Err + $r.Out).Trim()) } }
-  $r = Invoke-Exe $exe 'start AgzaImport'; if ($r.Code -ne 0) { throw ('قارئ النسخ مابدأش: ' + ($r.Err + $r.Out).Trim()) }
+  # «info» لاسم مش موجود بيرجع صفر برضه: الحكم بقايمة الأسماء نفسها
+  $has = { ((Invoke-Exe $exe 'info').Out -split '\r?\n' | ForEach-Object { $_.Trim() }) -contains 'AgzaImport' }
+  if (-not (& $has)) { $r = Invoke-Exe $exe 'create AgzaImport'; [void](Log ('قارئ النسخ (create): ' + ($r.Err + $r.Out).Trim())); if ($r.Code -ne 0 -or -not (& $has)) { throw ('قارئ النسخ مابدأش: ' + ($r.Err + $r.Out).Trim()) } }
+  $r = Invoke-Exe $exe 'start AgzaImport'; [void](Log ('قارئ النسخ (start): ' + ($r.Err + $r.Out).Trim())); if ($r.Code -ne 0) { throw ('قارئ النسخ مابدأش: ' + ($r.Err + $r.Out).Trim()) }
   return '(localdb)\AgzaImport'
 }
 # هارد جديد مع ويندوز 11 بيقول إن قطاعه أكبر من 4096، وSQL Server مابيقومش عليه (مقال مايكروسوفت troubleshoot-os-4kb-disk-sector-size): الشاشة بتعرض ضبط الويندوز اللي في المقال
@@ -49,7 +50,7 @@ function Read-Ms($cn, [string]$sql) {
 }
 function Remove-MsDb([string]$srv) {
   $c = Open-Ms $srv 'master'
-  try { [void](Read-Ms $c "if db_id('$SqlDbName') is not null begin alter database [$SqlDbName] set single_user with rollback immediate; drop database [$SqlDbName]; end; select 1 as x") } finally { $c.Close() }
+  try { [void](Read-Ms $c "if db_id('$SqlDbName') is not null begin begin try alter database [$SqlDbName] set single_user with rollback immediate; end try begin catch end catch; drop database [$SqlDbName]; end; select 1 as x") } finally { $c.Close() }
 }
 # النسخة ← قاعدة AgzaImport. بترجع اسم السيرفر
 function Restore-Ms([string]$kind, [string]$file) {

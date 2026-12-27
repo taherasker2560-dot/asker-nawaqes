@@ -86,7 +86,7 @@ public static class Reader {
       case "dbf": Dbf.Read(src, s, prefix.Trim() != "" ? prefix.Trim() : Path.GetFileNameWithoutExtension(src)); break;
       case "folder": {                 // كل ملف = جدول لوحده باسمه. ملفين بنفس الاسم (فولدر لكل سنة مثلًا) كل واحد باسم فولدره، والأحدث الأول
         var fs = new List<string[]>();
-        foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories)) { string why, k = Unpack.Kind(f, out why); if (k == "dbf" || k == "csv" || k == "xlsx" || k == "xls") fs.Add(new[] { f, k }); }
+        foreach (string f in Unpack.Walk(src)) { string why, k = Unpack.Kind(f, out why); if (k == "dbf" || k == "csv" || k == "xlsx" || k == "xls") fs.Add(new[] { f, k }); }
         fs = fs.OrderByDescending(x => new FileInfo(x[0]).Length).Take(400).OrderByDescending(x => File.GetLastWriteTimeUtc(x[0])).ToList();
         string root = Path.GetFullPath(src).TrimEnd('\\') + "\\"; var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var x in fs) {
@@ -154,17 +154,18 @@ public static class Reader {
     try { cn.Open(); return cn; } catch { cn.Dispose(); throw; }
   }
   static void Access(string f, Sink s, string password, bool ace) {
-    OleDbConnection cn = null; string last = "";
+    OleDbConnection cn = null; string last = "", first = null;
     foreach (string p in ace ? new[] { "Microsoft.ACE.OLEDB.16.0", "Microsoft.ACE.OLEDB.12.0" } : new[] { "Microsoft.Jet.OLEDB.4.0", "Microsoft.ACE.OLEDB.12.0" }) {
       try { cn = Ole("Provider=" + p + ";Data Source=" + f + ";Mode=Read;" + (password != "" ? "Jet OLEDB:Database Password=" + password + ";" : "")); break; }
       catch (OleDbException e) {
         last = e.Message; int code = e.Errors.Count > 0 ? e.Errors[0].SQLState == "3031" ? 3031 : 0 : 0;
         if (code == 3031 || last.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0) throw new AgzaError("النسخة مقفولة بكلمة سر (Access)");
-      } catch (InvalidOperationException e) { last = e.Message; }                                            // المحرك مش متسطب
+      } catch (InvalidOperationException e) { last = e.Message; }
+      first = first ?? last;                                            // المحرك مش متسطب
     }
     if (cn == null) throw new AgzaError(ace
       ? "النسخة Access حديثة (accdb) ومحرك Access مش على الجهاز. احفظها من Access بصيغة mdb، أو صدّر الجداول إكسل"
-      : "ملف Access مافتحش: " + last);
+      : "ملف Access مافتحش: " + first);
     using (cn) {
       var tabs = cn.GetOleDbSchemaTable(OleDbSchemaGuid.Tables, new object[] { null, null, null, "TABLE" }).Rows.Cast<DataRow>().Select(r => (string)r["TABLE_NAME"]).Where(n => !n.StartsWith("MSys") && !n.StartsWith("~")).ToList();
       int k = 0;

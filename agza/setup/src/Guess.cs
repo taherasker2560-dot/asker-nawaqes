@@ -51,8 +51,9 @@ public static class Txt {
   static int I(Match m, int g) { return int.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture); }
   // الشهر الأول ولا اليوم الأول؟ من خانة فيها تواريخ كاملة
   public static bool Mdy(IEnumerable<string> v) {
-    int a = 0, b = 0; foreach (string s in v) { if (s == null) continue; var x = D2.Match(Digits(s).Trim()); if (!x.Success) continue; if (I(x, 1) > 12) a++; if (I(x, 2) > 12) b++; }
-    return b > a;
+    // كل التواريخ أول الشهر (صلاحية بالشهر): الخانة اللي كلها 1 هي اليوم، فلو هي التانية يبقى الشهر الأول
+    int a = 0, b = 0, day2 = 0, other1 = 0, n = 0; foreach (string s in v) { if (s == null) continue; var x = D2.Match(Digits(s).Trim()); if (!x.Success) continue; n++; if (I(x, 1) > 12) a++; if (I(x, 2) > 12) b++; if (I(x, 2) == 1) day2++; if (I(x, 1) != 1) other1++; }
+    return b > a || a == 0 && b == 0 && n > 0 && day2 == n && other1 > 0;
   }
   static string Ar(string s) {
     var sb = new StringBuilder();
