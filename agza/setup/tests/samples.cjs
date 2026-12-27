@@ -25,6 +25,9 @@ fs.writeFileSync(O+'mssql_script.sql',Buffer.concat([Buffer.from([0xff,0xfe]),Bu
 // Arabic CSV, windows-1256-like (utf8 with BOM), one row per batch, price with comma, mm/yyyy
 let c='\ufeffتقرير الأصناف;;;;;\r\nكود الصنف;اسم الصنف;سعر الجمهور;سعر التكلفة;الرصيد;الصلاحية\r\n';for(const i of items){const s=stock.filter(z=>z.item===i.id&&z.qty>0);if(!s.length)c+=`${i.id};${i.name};${String(i.price).replace('.',',')};${String(i.cost).replace('.',',')};0;\r\n`;for(const z of s)c+=`${i.id};${i.name};${String(i.price).replace('.',',')};${String(i.cost).replace('.',',')};${z.qty};${String(z.m).padStart(2,'0')}/${z.y}\r\n`;}
 fs.writeFileSync(O+'items_ar.csv',c);
+// rar (RAR5 من غير ضغط: مفيش برنامج مجاني بيعمل rar مضغوط)، باسم عربي جواه
+{const z=require('node:zlib'),vi=n=>{const o=[];do{o.push(n&127|(n>127?128:0));n=Math.floor(n/128);}while(n);return Buffer.from(o);},u4=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n>>>0);return b;},hd=(...p)=>{const b=Buffer.concat(p),w=Buffer.concat([vi(b.length),b]);return Buffer.concat([u4(z.crc32(w)),w]);};
+const d=fs.readFileSync(O+'items_ar.csv'),n=Buffer.from('نسخة/الأصناف.csv');fs.writeFileSync(O+'items.rar',Buffer.concat([Buffer.from('526172211a070100','hex'),hd(vi(1),vi(0),vi(0)),hd(vi(2),vi(2),vi(d.length),vi(6),vi(d.length),vi(32),u4(1780000000),u4(z.crc32(d)),vi(0),vi(0),vi(n.length),n),d,hd(vi(5),vi(0),vi(0))]));}
 fs.writeFileSync(O+'data.json',JSON.stringify({items,stock,cust,supp}));
 console.log(items.length,stock.length);
 const D={items,stock,cust,supp};
