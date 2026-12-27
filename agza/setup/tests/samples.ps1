@@ -32,7 +32,7 @@ foreach ($n in 'years', 'many') { Remove-Item ($O + "$n.zip") -ErrorAction Silen
 & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $jet -Out $O
 if ($LASTEXITCODE) { throw 'samples-jet' }
 Push-Location $O; & "$env:WINDIR\System32\tar.exe" -czf pharm.tar.gz pharm.db; Pop-Location
-if ($Seven) { Push-Location $O; & $Seven a -bso0 -y mdb.7z old.mdb; Pop-Location }
+if ($Seven) { Push-Location $O; & $Seven a -bso0 -y mdb.7z old.mdb; & $Seven a -bso0 -y -pmade-up -mhe=on pw.7z old.mdb; & $Seven a -bso0 -y -pmade-up pw2.7z old.mdb; Pop-Location }
 if ($SqlServer) {
   $c = New-Object Data.SqlClient.SqlConnection "Server=$SqlServer;Database=master;Integrated Security=SSPI"; $c.Open(); $q = $c.CreateCommand(); $q.CommandTimeout = 300
   $q.CommandText = "if db_id('pf_sample') is not null drop database pf_sample; create database pf_sample"; [void]$q.ExecuteNonQuery(); $c.ChangeDatabase('pf_sample')

@@ -133,17 +133,17 @@ public static class Unpack {
       } catch (InvalidDataException) { return Json.Of("kind", "bad", "why", "الملف المضغوط مقفول بكلمة سر، أو ناقص", "name", shown); }
       catch (NotSupportedException) { return Json.Of("kind", "bad", "why", "الملف المضغوط بطريقة مش معروفة", "name", shown); }
     } else {
-      string a = Plain(f, dir), z7 = Path.Combine(App.Root, @"bin\7z\7zr.exe"); long all = 0, one; bool seven = Is7z(f) && File.Exists(z7);
+      string a = Plain(f, dir), z7 = Path.Combine(App.Root, @"bin\7z\7z.exe"); long all = 0, one; bool seven = IsArc(f) && File.Exists(z7);
       if (seven) foreach (Match m in Regex.Matches(App.Run(z7, "l -slt -p- " + App.Q(a)).Out, @"^Size = (\d+)", RegexOptions.Multiline)) all += long.Parse(m.Groups[1].Value);
       else foreach (string l in App.Run("tar.exe", "-tvf " + App.Q(a)).Out.Split('\n')) { var c = Regex.Split(l.Trim(), @"\s+"); if (c.Length > 5 && long.TryParse(c[4], out one)) all += one; }
       Room(to, all);
-      // 7z: برنامج 7-Zip الصغير اللي جوه أجزا (ويندوز 10 مابيعرفش ضغطه). rar: tar بتاع الويندوز
+      // 7z وrar: برنامج 7-Zip اللي جوه أجزا (tar بتاع ويندوز 10 مابيفتحش كل أنواعهم)
       var t = seven ? App.Run(z7, "x -y -bd -p- " + App.Q("-o" + to) + " " + App.Q(a)) : App.Run("tar.exe", "-xf " + App.Q(a) + " -C " + App.Q(to));
-      if (t.Code != 0) return Json.Of("kind", "bad", "why", "الملف المضغوط ده (rar / 7z) مافتحش: مقفول بكلمة سر أو بطريقة الويندوز مابيفتحهاش. فكه الأول وهات اللي جواه", "name", shown);
+      if (t.Code != 0 && !(seven && t.Code == 1)) return Json.Of("kind", "bad", "why", "الملف المضغوط ده (rar / 7z) مافتحش: مقفول بكلمة سر أو ناقص. فكه الأول وهات اللي جواه", "name", shown);
     }
     return Folder(to, dir, depth + 1);
   }
-  static bool Is7z(string f) { var b = new byte[6]; using (var s = File.OpenRead(f)) return s.Read(b, 0, 6) == 6 && b[0] == 0x37 && b[1] == 0x7A && b[2] == 0xBC && b[3] == 0xAF; }
+  static bool IsArc(string f) { var b = new byte[6]; using (var s = File.OpenRead(f)) return s.Read(b, 0, 6) == 6 && ((b[0] == 0x37 && b[1] == 0x7A && b[2] == 0xBC && b[3] == 0xAF) || (b[0] == 0x52 && b[1] == 0x61 && b[2] == 0x72 && b[3] == 0x21)); }
   static bool IsTar(string f) {
     var b = new byte[262]; using (var s = File.OpenRead(f)) if (s.Read(b, 0, 262) < 262) return false;
     return Encoding.ASCII.GetString(b, 257, 5) == "ustar";

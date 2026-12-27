@@ -25,7 +25,7 @@ const CASES = {
     ["select count(*) || '|' || count(*) filter (where extract(day from expiry) = 1) || '|' || count(distinct extract(month from expiry)) from ph.batches", '36|36|12'],
     ["select string_agg(array_to_string(array_remove(array[phone] || other_phones, null), ' '), ';' order by name) from ph.customers where name like 'عميل كارت%'", '201012345678;201001234567;201012345678;201001234568;0223456789;201001234569 201112345670;201001234571;201001234572']] },
   orphan: { files: ['orphan.db'], want: some('items', 'cust', 'cbal', 'supp', 'sbal'), rows: { stocked: [null, null], qty: [E.stockNet + 12, E.stockNet] }, sum: { unlinked: 1, unnamed: 0 } },
-  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
+  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pw7z: { files: ['pw.7z'], kind: 'bad' }, pw7z2: { files: ['pw2.7z'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
 };
 async function login() {
   const l = await (await fetch(BASE + '/rest/v1/rpc/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: USER, password: PASS }) })).json(); if (!l.token) throw new Error('login ' + JSON.stringify(l)); token = l.token;
