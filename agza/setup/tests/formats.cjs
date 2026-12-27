@@ -18,7 +18,7 @@ const net = { ...all, qty: E.stockNet }, LABEL = { items: 'الأصناف', stoc
 const CASES = {
   zip: { files: ['backup.zip'], want: net }, script: { files: ['mssql_script.sql'], want: some('items', 'qty', 'cust', 'cbal') }, csv: { files: ['items_ar.csv'], want: some('items', 'qty') }, xlsx: { files: ['jard.xlsx'], want: some('items', 'qty') },
   sqlite: { files: ['pharm.db.gz'], want: net, db: [["select count(*) filter (where phones[1] ~ '^02[0-9]{8}$') from ph.suppliers where legacy_id is not null", '12']] }, tar: { files: ['pharm.tar.gz'], want: net }, mdb: { files: ['old.mdb'], want: some('items', 'qty', 'cust', 'cbal') }, xls: { files: ['old.xls'], want: { items: 80 } }, seven: { files: ['mdb.7z'], want: some('items', 'qty', 'cust', 'cbal') },
-  dbf: { files: ['dbf/ITEMS.DBF', 'dbf/CUSTOMER.DBF'], want: some('items', 'qty', 'cust', 'cbal') }, place: { place: 'jard.xlsx', want: some('items', 'qty') }, link: { link: 'backup.zip', want: net },
+  dbf: { files: ['dbf/ITEMS.DBF', 'dbf/CUSTOMER.DBF'], want: some('items', 'qty', 'cust', 'cbal') }, place: { place: 'jard.xlsx', want: some('items', 'qty') }, slash: { place: 'jard.xlsx', slash: true, want: some('items', 'qty') }, link: { link: 'backup.zip', want: net },
   years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 },
   messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0, totals: 3 } },
   cards: { files: ['cards.db'], sum: { badDates: 0, totals: 0 }, db: [
@@ -72,7 +72,7 @@ async function disk(why) {
     if ((c.files || []).some((f) => !fs.existsSync(S(f)))) { console.log('SKIP ' + n + ' (العينة مش موجودة)'); if (process.env.STRICT) bad++; continue; }
     if (c.run) { try { await c.run(why); } catch (e) { why.push(e.message); } replace = false; }
     else try {
-      if (c.files) await up(c.files.map(S)); else await api('link', { url: c.place ? S(c.place) : 'http://127.0.0.1:' + web.address().port + '/' + c.link });
+      if (c.files) await up(c.files.map(S)); else await api('link', { url: c.place ? (c.slash ? S(c.place).replace(/\\/g, '/') : S(c.place)) : 'http://127.0.0.1:' + web.address().port + '/' + c.link });
       let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error);
       const f = await api('found'), kind = c.pf ? 'pharmafly' : c.kind || 'other'; if (f.kind !== kind) throw new Error('kind ' + f.kind + ' ' + (f.why || '')); if (c.of && (f.of !== c.of || !f.date)) why.push('عدد النسخ: ' + JSON.stringify(f));
       if (!c.kind) {

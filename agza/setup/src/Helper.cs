@@ -158,6 +158,7 @@ public static class Helper {
       case "link": {
         var b = Read(r); CanImport(r); string u = Json.Get(b, "url").Trim().Trim('"'); if (u == "") throw new Fail(400, "الزق الرابط الأول");
         if (u.StartsWith("file:///", StringComparison.OrdinalIgnoreCase)) u = new Uri(u).LocalPath;
+        if (Regex.IsMatch(u, @"^[A-Za-z]:(/|$)")) u = (u + (u.Length == 2 ? "/" : "")).Replace('/', '\\');      // D:/نسخ أو D: لوحدها
         if (Regex.IsMatch(u, @"^([A-Za-z]:\\|\\\\)")) { if (!File.Exists(u) && !Directory.Exists(u)) throw new Fail(400, "المكان ده مش موجود على الجهاز"); Request("path", u); }
         else { Uri x; if (!Uri.TryCreate(u.Contains("://") ? u : "https://" + u, UriKind.Absolute, out x) || (x.Scheme != "http" && x.Scheme != "https") || !x.Host.Contains(".")) throw new Fail(400, "ده مش رابط: الزقه كله من أول https"); Request("url", x.AbsoluteUri); }
         return Json.Of("ok", true);
