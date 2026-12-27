@@ -128,7 +128,7 @@ try {
         Step 'بيكتب في الدفتر' 38
         Invoke-Sql $Next "select ph.import_history('other', now())" | Out-Null
         Step 'بيراجع' 85
-        Invoke-PsqlFile $Next (Join-Path $PSScriptRoot 'other-after.sql')
+        Invoke-PsqlFile $Next (Join-Path $PSScriptRoot 'other-after.sql'); Invoke-PsqlFile $Next (Join-Path $Agza 'import\landlines.sql')
         Add-Basics $Next
         $sql = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'review-other.sql'), [Text.Encoding]::UTF8).Replace('__SUM__', $sum.Replace("'", "''"))
         $review = Ask $sql

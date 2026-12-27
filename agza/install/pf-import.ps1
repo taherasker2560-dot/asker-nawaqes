@@ -20,6 +20,7 @@ $chd = "$(Invoke-Sql $Next "select ph.import_hd_customers()")" | ConvertFrom-Jso
 $cpat = "$(Invoke-Sql $Next "select ph.import_patient_customers()")" | ConvertFrom-Json
 $cws = "$(Invoke-Sql $Next "select ph.import_wholesale_customers()")" | ConvertFrom-Json
 $csubs = "$(Invoke-Sql $Next "select ph.import_customer_subs()")" | ConvertFrom-Json
+Invoke-PsqlFile $Next (Join-Path $Agza 'import\landlines.sql')
 $insts = "$(Invoke-Sql $Next "select ph.import_installments()")" | ConvertFrom-Json
 $cashx = "$(Invoke-Sql $Next "select ph.import_cash_extras()")" | ConvertFrom-Json
 $flags = "$(Invoke-Sql $Next "select ph.import_item_flags()")" | ConvertFrom-Json

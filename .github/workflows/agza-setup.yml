@@ -61,7 +61,6 @@ jobs:
           Get-ChildItem C:\samples -Recurse -File | ForEach-Object { '{0,10} {1}' -f $_.Length, $_.Name }
       - name: The reader under a Windows user with an Arabic name
         shell: powershell
-        continue-on-error: true
         run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/arabic-user.ps1
       - uses: actions/upload-artifact@v4
         with:

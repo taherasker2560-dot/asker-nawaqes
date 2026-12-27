@@ -17,13 +17,13 @@ const S = (n) => path.join(DIR, n), all = { items: E.items, qty: E.stockQty, cus
 const net = { ...all, qty: E.stockNet }, LABEL = { items: 'الأصناف', stocked: 'أصناف ليها رصيد', qty: 'إجمالي الرصيد', cust: 'العملاء', cbal: 'حسابات العملاء', supp: 'الموردين', sbal: 'حسابات الموردين' };
 const CASES = {
   zip: { files: ['backup.zip'], want: net }, script: { files: ['mssql_script.sql'], want: some('items', 'qty', 'cust', 'cbal') }, csv: { files: ['items_ar.csv'], want: some('items', 'qty') }, xlsx: { files: ['jard.xlsx'], want: some('items', 'qty') },
-  sqlite: { files: ['pharm.db.gz'], want: net }, tar: { files: ['pharm.tar.gz'], want: net }, mdb: { files: ['old.mdb'], want: some('items', 'qty', 'cust', 'cbal') }, xls: { files: ['old.xls'], want: { items: 80 } }, seven: { files: ['mdb.7z'], want: some('items', 'qty', 'cust', 'cbal') },
+  sqlite: { files: ['pharm.db.gz'], want: net, db: [["select count(*) filter (where phones[1] ~ '^02[0-9]{8}$') from ph.suppliers where legacy_id is not null", '12']] }, tar: { files: ['pharm.tar.gz'], want: net }, mdb: { files: ['old.mdb'], want: some('items', 'qty', 'cust', 'cbal') }, xls: { files: ['old.xls'], want: { items: 80 } }, seven: { files: ['mdb.7z'], want: some('items', 'qty', 'cust', 'cbal') },
   dbf: { files: ['dbf/ITEMS.DBF', 'dbf/CUSTOMER.DBF'], want: some('items', 'qty', 'cust', 'cbal') }, place: { place: 'jard.xlsx', want: some('items', 'qty') }, link: { link: 'backup.zip', want: net },
   years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 },
   messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0, totals: 3 } },
   cards: { files: ['cards.db'], sum: { badDates: 0, totals: 0 }, db: [
     ["select count(*) || '|' || count(*) filter (where extract(day from expiry) = 1) || '|' || count(distinct extract(month from expiry)) from ph.batches", '36|36|12'],
-    ["select string_agg(array_to_string(phone || other_phones, ' '), ';' order by id) from ph.customers where name like 'عميل كارت%'", '01012345678;01001234567;01012345678;+201001234568;0223456789;01001234569 01112345670;01001234571;01001234572']] },
+    ["select string_agg(array_to_string(array_remove(array[phone] || other_phones, null), ' '), ';' order by name) from ph.customers where name like 'عميل كارت%'", '201012345678;201001234567;201012345678;201001234568;0223456789;201001234569 201112345670;201001234571;201001234572']] },
   orphan: { files: ['orphan.db'], want: some('items', 'cust', 'cbal', 'supp', 'sbal'), rows: { stocked: [null, null], qty: [E.stockNet + 12, E.stockNet] }, sum: { unlinked: 1, unnamed: 0 } },
   locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
 };
