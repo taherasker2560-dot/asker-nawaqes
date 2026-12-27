@@ -19,6 +19,26 @@ function Set-Job([hashtable]$v) {
   }
   Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
 }
+# الشغل اللي اتعمل على دفتر (work.sql): كلام للشاشة، وعلامة نصها بيتغيّر مع أي عملية جديدة
+function Get-Work([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'work.sql'); [pscustomobject]@{ What = "$(Invoke-Sql $db "select setup.work() ->> 'what'")".Trim(); Mark = "$(Invoke-Sql $db "select setup.work() ->> 'mark'")".Trim() } }
+function Set-Base([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'work.sql'); Invoke-Sql $db "insert into setup.base (id, j) values (1, setup.work() -> 'mark') on conflict (id) do update set j = excluded.j, at = now()" | Out-Null }
+# نسخة احتياطية من الدفتر الحالي قبل أي حاجة كبيرة (تحديث البرنامج، أو نقل مكان شغل موجود)
+function Backup-Current {
+  $d = Join-Path $Root 'backups'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $f = Join-Path $d ('Agza_' + (Get-Date -Format 'yyyy-MM-dd_HHmm') + '.dump')
+  $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Book -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
+  if ($r.Code -ne 0) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; throw ('النسخة الاحتياطية ماتعملتش: ' + $r.Err.Trim()) }
+  [void](Log "نسخة احتياطية: $f"); return $f
+}
+# المهمة اللي بتقوّم أجزا مع الويندوز وبتتأكد كل دقيقتين. product.json فيه noTask = نسخة تجربة من غير مهمة
+function Register-AgzaTask {
+  if ($Product.noTask) { return }
+  $act = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $Agza 'install\watch-books.ps1') + '"')
+  $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromMinutes(30)) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+  $pri = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
+  $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
+  $task = $(if ($Product.task) { [string]$Product.task } else { 'Agza' })
+  try { Register-ScheduledTask -TaskName $task -Action $act -Trigger $t2 -Settings $set -Principal $pri -Force | Out-Null } catch { [void](Log ('المهمة مااتسجلتش: ' + $_.Exception.Message)) }
+}
 function Step([string]$text, [double]$pct) { [void](Log $text); Set-Job @{ step = $text; pct = [math]::Round($pct, 1) } }
 
 # الدفتر الخام: ملفات db\ بالترتيب وبعدها كل التعديلات، في تشغيلة psql واحدة (كل ملف في عملية لوحده، ومتسجل في ph.schema_migrations
@@ -66,7 +86,7 @@ insert into ph.branches (name) values ('الفرع الرئيسي');
 insert into ph.cash_accounts (branch_id, name, kind) values (1, 'درج 1', 'drawer'), (1, 'الخزنة', 'safe'), (1, 'فيزا', 'bank'), (1, 'محفظة', 'wallet');
 insert into ph.payment_methods values ('cash', 'كاش', 1), ('card', 'فيزا', 3), ('wallet', 'محفظة', 4), ('instapay', 'InstaPay', 4), ('credit', 'آجل', null)
   on conflict do nothing;
-update ph.settings set backup_dirs = array['$((Join-Path $Root 'backups').Replace("'", "''"))'] where id = 1;
+update ph.settings set backup_dirs = array['$((Join-Path $Root 'backups').Replace("'", "''"))'], backup_every_hours = 6, backup_keep = 40 where id = 1;
 "@, $utf8NoBom)
     try { Invoke-PsqlFile $db $tmp } catch { throw 'إعدادات الصيدلية مااتكتبتش في الدفتر الجديد' }
   } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; $jwt = $null }
@@ -100,13 +120,18 @@ end $do$;
 # الدفتر الفاضي: اللي أي صيدلية محتاجاه عشان تبيع وتشتري من أول دقيقة (المخازن، «أصناف متنوعة»، بنود المصروفات، التصنيفات)
 function Add-Basics([string]$db) { Invoke-PsqlFile $db (Join-Path $Agza 'setup\basics.sql') }
 
-function Swap-Book([string]$next) {
+# $mark = علامة الشغل ساعة ما النقل بدأ: لو حد باع أو كتب حاجة على الحالي والنقل شغال، النقل يقف بدل ما شغله يضيع
+function Swap-Book([string]$next, [string]$mark = '') {
   $prev = $Book + '_prev'
   $has = Get-DbExists $Book
-  if ($has -and (Get-DbExists $prev)) { Invoke-Sql 'postgres' "drop database $prev with (force)" | Out-Null }
   Stop-Ours 'postgrest'
+  if ($has -and $mark) {
+    Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$Book' and pid <> pg_backend_pid()" | Out-Null
+    if ((Get-Work $Book).Mark -ne $mark) { throw 'فيه شغل اتعمل على أجزا والنقل شغال، فالنقل وقف عشان الشغل ده مايضيعش. سيب البرنامج مقفول لحد ما النقل يخلص، ودوس «جرّب تاني»' }
+  }
   $wait = "do `$`$ begin for i in 1..100 loop exit when not exists (select 1 from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid()); perform pg_sleep(0.1); end loop; end `$`$;"
   if ($has) {
+    if (Get-DbExists $prev) { Invoke-Sql 'postgres' "drop database $prev with (force)" | Out-Null }
     Invoke-Sql 'postgres' (@("alter database $Book with allow_connections false;",
       "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid();",
       $wait, 'begin;', "alter database $Book rename to $prev;", "alter database $next rename to $Book;", 'commit;',

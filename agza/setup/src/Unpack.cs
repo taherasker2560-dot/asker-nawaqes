@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 public static class Unpack {
   // kind: mssql-bak, mssql-mdf, access, access-new, sqlite, pgdump, sqltext, xlsx, xls, csv, dbf, folder, gz, zip, arc, bad
@@ -78,6 +80,24 @@ public static class Unpack {
     return multi || true ? Encoding.UTF8 : Encoding.ASCII;
   }
 
+  // المساحة: النسخة المفكوكة ممكن تبقى عشر أضعاف. الهارد مايتمليش، والرسالة تقول محتاجة كام
+  static void Room(string dir, long need) {
+    var d = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir)));
+    if (d.AvailableFreeSpace < need + (1L << 30)) throw new AgzaError("المساحة الفاضية على " + d.Name + " مش كفاية لفك النسخة" + (need > 0 ? ": محتاجة " + ((need >> 30) + 2) + " جيجا" : "") + ". فضّي مكان ودوس «جرّب تاني»");
+  }
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateHardLinkW(string link, string file, IntPtr none);
+  // tar.exe بياخد اسم الملف بحروف لغة الجهاز: الاسم العربي بياخد اسم تاني إنجليزي لنفس الملف
+  static string Plain(string f, string dir) {
+    if (f.All(c => c < 128)) return f;
+    string t = Path.Combine(dir, "n" + Guid.NewGuid().ToString("N")); if (!CreateHardLinkW(t, f, IntPtr.Zero)) File.Copy(f, t); return t;
+  }
+  // كذا نسخة من نفس النوع: الأحدث، ومن غير الملفات الصغيرة اللي مش نسخة كاملة (أقل من تلت الأكبر)
+  static string Newest(List<string> l) {
+    long big = l.Max(p => new FileInfo(p).Length);
+    return l.Where(p => new FileInfo(p).Length >= big * 0.3).OrderByDescending(p => File.GetLastWriteTimeUtc(p)).ThenByDescending(p => new FileInfo(p).Length).First();
+  }
+  static Dictionary<string, object> Pick(Dictionary<string, object> r, string f, int of) { r["name"] = Path.GetFileName(f); r["of"] = of; r["date"] = File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture); return r; }
+
   static readonly string[] Good = { "mssql-bak", "mssql-mdf", "access", "access-new", "sqlite", "pgdump", "sqltext", "xlsx", "xls", "dbf", "csv" };
 
   public static Dictionary<string, object> Run(string path, string dir) {
@@ -95,23 +115,26 @@ public static class Unpack {
     if (k == "gz") {
       string name = Path.GetFileName(f); if (name.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 3); else name += ".out";
       string o = Path.Combine(to, name);
-      try { using (var i = File.OpenRead(f)) using (var g = new GZipStream(i, CompressionMode.Decompress)) using (var w = File.Create(o)) g.CopyTo(w, 1 << 20); }
+      try { using (var i = File.OpenRead(f)) using (var g = new GZipStream(i, CompressionMode.Decompress)) using (var w = File.Create(o)) { var b = new byte[1 << 20]; int n; long done = 0; while ((n = g.Read(b, 0, b.Length)) > 0) { if ((done >> 26) != ((done + n) >> 26)) Room(to, 0); w.Write(b, 0, n); done += n; } } }
       catch (InvalidDataException) { return Json.Of("kind", "bad", "why", "الملف المضغوط ناقص أو تالف", "name", shown); }
-      if (IsTar(o)) { var t = App.Run("tar.exe", "-xf " + App.Q(o) + " -C " + App.Q(to)); File.Delete(o); if (t.Code == 0) return Folder(to, dir, depth + 1); }
+      File.SetLastWriteTimeUtc(o, File.GetLastWriteTimeUtc(f));
+      if (IsTar(o)) { var t = App.Run("tar.exe", "-xf " + App.Q(Plain(o, dir)) + " -C " + App.Q(to)); File.Delete(o); if (t.Code == 0) return Folder(to, dir, depth + 1); }
       return One(o, dir, depth + 1, name);
     }
     if (k == "zip") {
       try {
-        using (var z = ZipFile.OpenRead(f)) foreach (var e in z.Entries) {
+        using (var z = ZipFile.OpenRead(f)) { Room(to, z.Entries.Sum(e => e.Length)); foreach (var e in z.Entries) {
           if (e.FullName.EndsWith("/")) continue;
           string p = Path.GetFullPath(Path.Combine(to, e.FullName.Replace('/', '\\')));
           if (!p.StartsWith(Path.GetFullPath(to) + "\\", StringComparison.OrdinalIgnoreCase)) continue;   // اسم بيخرج برّه الفولدر
           Directory.CreateDirectory(Path.GetDirectoryName(p)); e.ExtractToFile(p, true);
-        }
+        } }
       } catch (InvalidDataException) { return Json.Of("kind", "bad", "why", "الملف المضغوط مقفول بكلمة سر، أو ناقص", "name", shown); }
       catch (NotSupportedException) { return Json.Of("kind", "bad", "why", "الملف المضغوط بطريقة مش معروفة", "name", shown); }
     } else {
-      var t = App.Run("tar.exe", "-xf " + App.Q(f) + " -C " + App.Q(to));      // 7z و rar: tar بتاع الويندوز
+      string a = Plain(f, dir); long all = 0, one; foreach (string l in App.Run("tar.exe", "-tvf " + App.Q(a)).Out.Split('\n')) { var c = Regex.Split(l.Trim(), @"\s+"); if (c.Length > 5 && long.TryParse(c[4], out one)) all += one; }
+      Room(to, all);
+      var t = App.Run("tar.exe", "-xf " + App.Q(a) + " -C " + App.Q(to));      // 7z و rar: tar بتاع الويندوز
       if (t.Code != 0) return Json.Of("kind", "bad", "why", "الملف المضغوط ده (rar / 7z) مافتحش: مقفول بكلمة سر أو بطريقة الويندوز مابيفتحهاش. فكه الأول وهات اللي جواه", "name", shown);
     }
     return Folder(to, dir, depth + 1);
@@ -120,19 +143,20 @@ public static class Unpack {
     var b = new byte[262]; using (var s = File.OpenRead(f)) if (s.Read(b, 0, 262) < 262) return false;
     return Encoding.ASCII.GetString(b, 257, 5) == "ustar";
   }
-  // فولدر: قاعدة واحدة جواه (الأكبر من الأقوى نوع)، ولو كله ملفات جداول (dbf / csv / إكسل) ياخدهم كلهم
+  // فولدر: قاعدة واحدة جواه (الأحدث من الأقوى نوع)، ولو كله ملفات جداول (dbf / csv / إكسل) ياخدهم كلهم
   static Dictionary<string, object> Folder(string to, string dir, int depth) {
     var files = Directory.GetFiles(to, "*", SearchOption.AllDirectories).Select(p => new FileInfo(p)).Where(p => p.Length > 0).OrderByDescending(p => p.Length).Take(400).ToList();
     if (files.Count == 0) return Json.Of("kind", "bad", "why", "الملف المضغوط فاضي", "name", Path.GetFileName(to));
     var kinds = new Dictionary<string, List<string>>(); string firstWhy = "";
     foreach (var f in files) {
       string why, k = Kind(f.FullName, out why);
+      if (k == "mssql-mdf" && Regex.IsMatch(f.Name, @"^(master|model|msdb|tempdb|distmdl|mssqlsystemresource)", RegexOptions.IgnoreCase)) continue;      // قواعد SQL Server نفسه
       if (k == "bad" && firstWhy == "") firstWhy = why;
       if (!kinds.ContainsKey(k)) kinds[k] = new List<string>(); kinds[k].Add(f.FullName);
     }
     foreach (string k in new[] { "mssql-bak", "mssql-mdf", "access", "access-new", "sqlite", "pgdump", "sqltext" })
-      if (kinds.ContainsKey(k)) return Json.Of("kind", k, "path", kinds[k][0], "name", Path.GetFileName(kinds[k][0]));
-    foreach (string k in new[] { "gz", "zip", "arc" }) if (kinds.ContainsKey(k)) return One(kinds[k][0], dir, depth + 1, Path.GetFileName(kinds[k][0]));
+      if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); return Pick(Json.Of("kind", k, "path", f), f, kinds[k].Count); }
+    foreach (string k in new[] { "gz", "zip", "arc" }) if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); var r = One(f, dir, depth + 1, Path.GetFileName(f)); return kinds[k].Count > 1 ? Pick(r, f, kinds[k].Count) : r; }
     if (kinds.ContainsKey("dbf") || kinds.ContainsKey("csv") || kinds.ContainsKey("xlsx") || kinds.ContainsKey("xls")) return Json.Of("kind", "folder", "path", to, "name", Path.GetFileName(to));
     return Json.Of("kind", "bad", "why", firstWhy == "" ? "مالقيتش نسخة داتا جوه الملف" : firstWhy, "name", Path.GetFileName(files[0].Name));
   }

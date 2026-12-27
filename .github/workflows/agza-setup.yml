@@ -8,10 +8,10 @@ on:
     paths: ['agza/**', 'agza.html', 'ar/fuzzy.js', 'ar/voice.js', 'ar/bars.css', 'vendor/**', '.github/workflows/agza-setup.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: agza-setup-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 defaults:
   run:
     shell: pwsh
@@ -100,6 +100,8 @@ jobs:
           retention-days: 7
   publish:
     needs: [build, samples, try]
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

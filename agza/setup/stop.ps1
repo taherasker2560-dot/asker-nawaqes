@@ -1,8 +1,8 @@
-﻿# أجزا (نسخة التسطيب): قفلة نضيفة لكل برامج الفولدر ده بس (قبل ما التسطيب يبدّل الملفات، أو قبل الإزالة). نقل داتا شغال = 3 ومابيقفلش
-param([switch]$RemoveTask)
+﻿# أجزا (نسخة التسطيب): قفلة نضيفة لكل برامج الفولدر ده بس (قبل ما التسطيب يبدّل الملفات، أو قبل الإزالة). نقل داتا شغال = 3 ومابيقفلش (إلا مع -Force: الإزالة)
+param([switch]$RemoveTask, [switch]$Force)
 . (Join-Path $PSScriptRoot '..\install\books.ps1')
 if (-not $Product) { exit 0 }
-try { [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None').Close() } catch { exit 3 }
+if (-not $Force) { try { [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None').Close() } catch { exit 3 } }
 $task = $(if ($Product.task) { [string]$Product.task } else { 'Agza' })
 $t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Where-Object { "$($_.Actions.Arguments)".IndexOf($Agza, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
 if ($t) { if ($RemoveTask) { $t | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue } else { $t | Disable-ScheduledTask -ErrorAction SilentlyContinue | Out-Null } }   # عشان ماتقوّمش البرامج والملفات بتتبدل

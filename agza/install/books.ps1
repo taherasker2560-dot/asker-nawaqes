@@ -55,7 +55,8 @@ function Q([string]$s) { '"' + $s + '"' }
 function PsqlArgs([string]$db) { "-h 127.0.0.1 -p $PgPort -U postgres -d $db -v ON_ERROR_STOP=1 -q -X" }
 
 # SQL في ملف مش في سطر الأوامر (PowerShell 5.1 بيشيل علامات " والعربي بيبوظ في سطر الأوامر)
-$script:sqlTmp = Join-Path $env:TEMP ('agza-books-' + $PID + '.sql')
+# نسخة التسطيب: جوه فولدرها. psql بياخد المكان بحروف لغة الجهاز، واسم يوزر ويندوز بالعربي على جهاز إنجليزي كان بيوقفه
+$script:sqlTmp = Join-Path $(if ($Product) { $Logs } else { $env:TEMP }) ('agza-books-' + $PID + '.sql')
 function Invoke-PsqlFile([string]$db, [string]$file) {
   $r = Invoke-Exe $Psql ((PsqlArgs $db) + ' -f ' + (Q $file))
   if ($r.Code -ne 0) { throw ("psql وقف في " + (Split-Path $file -Leaf) + ': ' + $r.Err.Trim()) }
@@ -114,7 +115,7 @@ function Start-Postgres {
 # نسخ البرامج اللي من فولدر $Root بس (مش أي برنامج تاني بنفس الاسم)
 function Get-Ours([string]$name) {
   @(Get-CimInstance Win32_Process -Filter "Name = '$name.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase) })
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) })
 }
 function Stop-Ours([string]$name) {
   foreach ($p in (Get-Ours $name)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }

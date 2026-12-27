@@ -1,6 +1,6 @@
 // أول تشغيل ونقل الداتا وصور الأصناف: سيرفر صغير على 127.0.0.1 بس، من ورا بوابة البرنامج على /setup/api/.
 // قبل ما يبقى فيه مالك: أي حد على الجهاز ده (أول تشغيل). بعد كده: المالك بس (مفتاح دخوله بيتسأل عنه في الدفتر)،
-// والنقل بيقف خالص أول ما الصيدلية تبيع أو تشتري من البرنامج، عشان الداتا الجديدة ماتتمسحش.
+// ولو فيه شغل اتعمل من البرنامج نفسه: النقل مابيبدأش غير بموافقة صريحة، والشغل ده بيتحفظ في نسخة احتياطية قبلها.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,7 +15,7 @@ using System.Threading;
 
 public static class Helper {
   class Req { public string Method, Path, Query; public Dictionary<string, string> H = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); public Stream Body; public long Length = -1; }
-  class Fail : Exception { public int Code; public Fail(int c, string m) : base(m) { Code = c; } }
+  class Fail : Exception { public int Code; public bool Work; public Fail(int c, string m) : base(m) { Code = c; } }
   static readonly object Gate = new object();
   static string Conf { get { return Path.Combine(App.Root, "conf"); } }
   static string Ready { get { return Path.Combine(Conf, "ready.txt"); } }
@@ -43,7 +43,7 @@ public static class Helper {
     if (r.H.TryGetValue("Expect", out v)) { byte[] go = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n"); w.Write(go, 0, go.Length); }
     int code = 200; object body;
     try { Guard(r); body = Route(r); }
-    catch (Fail e) { code = e.Code; body = Json.Of("error", e.Message); }
+    catch (Fail e) { code = e.Code; body = Json.Of("error", e.Message, "work", e.Work); }
     catch (AgzaError e) { code = 400; body = Json.Of("error", e.Message); }
     catch (Exception e) { App.Log(r.Path + ": " + e); code = 500; body = Json.Of("error", "حصلت مشكلة في الجهاز. التفاصيل في logs\\setup.log"); }
     byte[] b = body is byte[] ? (byte[])body : App.Utf8.GetBytes(body is string ? (string)body : Json.Str(body));
@@ -98,12 +98,9 @@ public static class Helper {
     if (body.Trim() == "null" || body.Trim() == "" || Json.Get(Json.Obj(body), "role") != "owner") throw new Fail(403, "المالك بس اللي ينقل الداتا");
     lock (Gate) { lastOk = a; lastAt = DateTime.UtcNow; }
   }
-  // فيه شغل اتعمل من البرنامج نفسه؟ (المنقول بيتعلّم source = pharmafly)
-  static bool Worked() {
-    return App.Sql(App.Book, "select exists (select 1 from ph.sales where source is distinct from 'pharmafly') or exists (select 1 from ph.purchase_invoices where source is distinct from 'pharmafly') " +
-      "or exists (select 1 from ph.payments where source is distinct from 'pharmafly') or exists (select 1 from ph.stock_adjustments where source is distinct from 'pharmafly' and reason is distinct from 'reconcile')") == "t";
-  }
-  static void CanImport(Req r) { Owner(r); if (Worked()) throw new Fail(409, "البرنامج اتباع أو اتشترى منه خلاص: النقل بيبدأ دفتر من الأول، فمابيشتغلش بعد أول عملية"); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); }
+  // الشغل اللي اتعمل من البرنامج نفسه بعد ما الدفتر اتجهّز أو اتنقل (setup\work.sql). فاضي = مفيش
+  static string Work() { return App.Sql(App.Book, "select setup.work() ->> 'what'"); }
+  static void CanImport(Req r) { Owner(r); string v, w = Work(); if (w != "" && !(r.H.TryGetValue("X-Agza-Replace", out v) && v == "1")) throw new Fail(409, "فيه شغل اتعمل على أجزا (" + w + ")، والنقل بيبدأ دفتر جديد مكانه") { Work = true }; if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); }
 
   // ---------------------------------------------------------------- الشغل اللي في الخلفية
   static Dictionary<string, object> Job() {
@@ -139,9 +136,10 @@ public static class Helper {
     if (r.Method == "GET") switch (p) {
       case "status": {
         bool own = HasOwner(); bool ready = File.Exists(Ready);
-        return Json.Of("ready", ready, "owner", own, "pharmacy", own ? App.Sql(App.Book, "select pharmacy_name from ph.settings where id = 1") : "", "version", Version, "worked", own && Worked(), "job", Json.Get(Job(), "state"));
+        return Json.Of("ready", ready, "owner", own, "pharmacy", own ? App.Sql(App.Book, "select pharmacy_name from ph.settings where id = 1") : "", "version", Version, "worked", own && Work() != "", "job", Json.Get(Job(), "state"));
       }
       case "job": Owner(r); return Job();
+      case "work": Owner(r); return Json.Of("what", Work());
       case "found": Owner(r); return FileOr("found.json", "{}");
       case "guess": Owner(r); return FileOr("guess.json", "{}");
       case "photos": return Photos.Map();
@@ -154,6 +152,7 @@ public static class Helper {
         long n = 0; using (var w = File.Create(f)) { var b = new byte[1 << 17]; int k; while ((k = r.Body.Read(b, 0, b.Length)) > 0) { w.Write(b, 0, k); n += k; } }
         if (r.Length >= 0 && n != r.Length) { Wipe(In); throw new Fail(400, "الملف ماوصلش كامل: جرّب تاني"); }
         if (n == 0) throw new Fail(400, "الملف فاضي");
+        long at; if (long.TryParse(Q(r, "t"), out at) && at > 0 && at < 4102444800000L) try { File.SetLastWriteTimeUtc(f, new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(at)); } catch (IOException) { }      // تاريخ النسخة: بيه بيتعرف الأحدث
         if (i == of - 1) Request(of > 1 ? "path" : "file", of > 1 ? In : f); return Json.Of("ok", true);
       }
       case "link": {

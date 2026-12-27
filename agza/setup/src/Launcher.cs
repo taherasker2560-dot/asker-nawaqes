@@ -37,6 +37,7 @@ public static class Launcher {
         } catch (Exception e) { code = 1; why = e.Message; App.Log("open: " + e); }
         f.Finish();
       }); t.IsBackground = true; f.Shown += (s, e) => t.Start(); Application.Run(f);
+      if (!Up() && Environment.GetEnvironmentVariable("AGZA_NO_WINDOW") != null) { App.Log("open: " + why); return 1; }
       if (!Up()) { MessageBox.Show("أجزا ماقامش.\n\n" + why + "\n\nالتفاصيل في الفولدر:\n" + App.Logs, "أجزا", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return 1; }
       Open(); return 0;
     }

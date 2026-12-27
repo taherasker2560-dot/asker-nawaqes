@@ -10,7 +10,9 @@ function Install([string]$file) {
   if ($p.ExitCode) { Get-Content $log -Tail 40; throw "التسطيب رجّع $($p.ExitCode)" }
   "التسطيب: $([int]((Get-Date) - $t).TotalSeconds) ثانية"
 }
-function Open-Agza { $t = Get-Date; $p = Start-Process (Join-Path $script:dir 'Agza.exe') -PassThru; if (-not $p.WaitForExit(300000)) { throw 'أول فتحة طوّلت' }; "الفتح: $([int]((Get-Date) - $t).TotalSeconds) ثانية، خرج $($p.ExitCode)" }
+function Open-Agza { $t = Get-Date; $p = Start-Process (Join-Path $script:dir 'Agza.exe') -PassThru; if (-not $p.WaitForExit(300000)) { throw 'أول فتحة طوّلت' }; "الفتح: $([int]((Get-Date) - $t).TotalSeconds) ثانية، خرج $($p.ExitCode)"; if ($p.ExitCode) { throw 'أجزا ماقامش' } }
+# السبب لو البرنامج ماقامش: اللوجات، وصلاحيات الفولدرات اللي المحرك بيكتب فيها
+function Show-Why { foreach ($d in 'logs', 'pgdata', 'pgdata.new') { $x = Join-Path $script:dir $d; if (Test-Path $x) { icacls.exe $x | Select-Object -First 8 } }; if (Test-Path (Join-Path $script:dir 'pgdata\PG_VERSION')) { & (Join-Path $script:dir 'bin\pg\pgsql\bin\pg_ctl.exe') -D (Join-Path $script:dir 'pgdata') -w -t 30 start 2>&1 | Select-Object -First 12 } }
 function Cfg { Get-Content (Join-Path $script:dir 'product.json') -Raw | ConvertFrom-Json }
 function Psql([string]$q) { $c = Cfg; $env:PGPASSWORD = (Get-Content (Join-Path $script:dir 'secrets\postgres.txt') -Raw).Trim(); $env:PGCLIENTENCODING = 'UTF8'; try { (& (Join-Path $script:dir 'bin\pg\pgsql\bin\psql.exe') -h 127.0.0.1 -p $c.pgPort -U postgres -d $c.db -qXAtc $q) -join "`n" } finally { $env:PGPASSWORD = $null } }
 try {
@@ -22,6 +24,8 @@ try {
   Check (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'أجزا.lnk')) 'أيقونة على سطح المكتب'
   $names = @(Get-ChildItem (Join-Path $script:dir 'web') -Recurse -File -Include *.js, *.css, *.html, *.sql, *.ps1, *.json, *.txt | Select-String -Pattern 'عسكر|طاهر|asker|taher|pharmayaqez|qwrzdjdg' -List)
   Check (-not $names.Count) ('مفيش اسم غير أجزا في الملفات ' + ($names | Select-Object -First 3 | ForEach-Object { $_.Path }))
+  # اسم يوزر ويندوز بالعربي على ويندوز إنجليزي: فولدر TEMP بحروف مش في لغة الجهاز
+  $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'C:\Users\Public\مؤقت').FullName
   Open-Agza; $c = Cfg; $base = "http://127.0.0.1:$($c.webPort)"
   Check ((Invoke-WebRequest "$base/agza/setup/setup.html" -UseBasicParsing).StatusCode -eq 200) 'الصفحة بتفتح'
   Check ([bool](Get-ScheduledTask -TaskName Agza -ErrorAction SilentlyContinue)) 'المهمة اللي بتقوّمه مع الويندوز'
@@ -30,7 +34,7 @@ try {
   $open = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in $c.webPort, $c.apiPort, $c.pgPort, $c.drawerPort, $c.helperPort -and $_.LocalAddress -notin '127.0.0.1', '::1' }); Check (-not $open.Count) 'مفيش بورت مفتوح برّه الجهاز'
   $env:BASE = $base; $env:PASS = 'made-up-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
   if ($Part -eq 'data') {
-    $env:SAMPLES = $Samples; $env:STRICT = '1'; & node (Join-Path $here 'formats.cjs'); Check ($LASTEXITCODE -eq 0) 'كل أنواع النسخ'
+    $env:SAMPLES = $Samples; $env:STRICT = '1'; $env:ROOT = $script:dir; & node (Join-Path $here 'formats.cjs'); Check ($LASTEXITCODE -eq 0) 'كل أنواع النسخ'
     if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding UTF8 } }
   } else {
     $d = Get-Content (Join-Path $Samples 'data.json') -Raw -Encoding UTF8 | ConvertFrom-Json; $env:CODE = "$(($d.stock | Group-Object item | Where-Object { ($_.Group | Measure-Object qty -Sum).Sum -gt 5 } | Select-Object -First 1).Name)"
@@ -40,6 +44,8 @@ try {
     Install $(if ($Newer) { $Newer } else { $Setup }); Open-Agza
     $after = Psql "select count(*) || '|' || coalesce(sum(total), 0) from ph.sales"; Check ($before -eq $after -and $before -notlike '0|*') "الدفتر زي ما هو بعد تسطيب تاني فوقه ($before)"
     $env:DATA = ''; $env:AGAIN = '1'; $env:DESIGNS = ''; & node (Join-Path $here 'ui.cjs'); Check ($LASTEXITCODE -eq 0) 'دخول بنفس الحساب وبيعة بعد التحديث'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:dir 'web\agza\install\watch-books.ps1') | Out-Null; for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')); $i++) { Start-Sleep 1 }
+    Check (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')) 'النسخة الاحتياطية بتتعمل لوحدها'
     $before = Psql 'select count(*) from ph.sales'
     $un = "$($key.UninstallString)".Trim('"'); Start-Process $un -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait; for ($i = 0; $i -lt 60 -and (Test-Path $un); $i++) { Start-Sleep 1 }
     Check (-not (Get-Process postgres, caddy, postgrest, Agza -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$script:dir*" })) 'الإزالة: مفيش حاجة فضلت شغالة'
@@ -47,5 +53,5 @@ try {
     Check (Test-Path (Join-Path $script:dir 'pgdata\PG_VERSION')) 'الإزالة: الدفتر فضل'
     Install $Setup; Open-Agza; Check ((Psql 'select count(*) from ph.sales') -eq $before) 'تسطيب بعد الإزالة: نفس الشغل رجع'
   }
-} catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding UTF8 } } }
+} catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { try { Show-Why } catch { $_.Exception.Message }; Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 25 -Encoding UTF8 } } }
 if ($script:bad) { "$($script:bad) FAIL"; exit 1 } else { 'ALL OK'; exit 0 }

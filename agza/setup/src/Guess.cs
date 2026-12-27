@@ -261,15 +261,18 @@ public static class Guess {
 // الربط بين جدولين من الأكواد المشتركة: {خانة في الأصلي، خانة في التاني}
 public static class Links {
   static readonly Dictionary<string, int[]> cache = new Dictionary<string, int[]>();
-  public static int[] Find(string db, int main, int other, List<GTab> tabs) {
+  public static int[] Find(string db, int main, int other, List<GTab> tabs, string who = "items") {
     string ck = main + "-" + other; int[] r; if (cache.TryGetValue(ck, out r)) return r;
     var m = tabs.First(t => t.Id == main); var o = tabs.First(t => t.Id == other); double top = 0.6; r = null;
+    // أسماء خانة الكود في الجدول التاني (customer_id، كود العميل…)
+    string names = who == "customers" ? "customer|client|patient|عميل|زبون" : who == "suppliers" ? "supplier|vendor|مورد" : " (item|product|drug|medicine|الصنف|صنف|المنتج) |item|صنف";
+    string own = who == "items" ? "item|product|صنف" : names;
     var keys = m.Cols.Where(c => c.Fill > 0.98 && c.Distinct > 0.98 && c.Date < 0.5 && (c.Int > 0.98 || c.Len < 25)).Take(6).ToList();
     foreach (var k in keys) foreach (var c in o.Cols) {
       if (c.Date > 0.5 || c.Fill < 0.9 || Math.Abs(k.Letters - c.Letters) > 0.3) continue;
-      bool same = c.Norm == k.Norm, named = System.Text.RegularExpressions.Regex.IsMatch(" " + c.Norm + " ", " (item|product|drug|medicine|الصنف|صنف|المنتج) ") || c.Norm.Contains("item") || c.Norm.Contains("صنف");
+      bool same = c.Norm == k.Norm, named = Regex.IsMatch(" " + c.Norm + " ", names);
       if (!same && !named) continue;
-      if (same && c.No == 1 && !named && o.Cols.Any(x => x != c && (x.Norm.Contains("item") || x.Norm.Contains("product") || x.Norm.Contains("صنف")))) continue;   // id بتاع الجدول التاني نفسه
+      if (same && c.No == 1 && !named && o.Cols.Any(x => x != c && Regex.IsMatch(x.Norm, own))) continue;   // id بتاع الجدول التاني نفسه
       string[] q = App.Sql(db, "select count(*) || ' ' || count(k.v) from (select distinct c" + c.No + " as v from imp_raw.t" + other + " where c" + c.No + " is not null limit 3000) x left join (select distinct c" + k.No + " as v from imp_raw.t" + main + ") k using (v)").Split(' ');
       double n = double.Parse(q[0]), hit = n > 0 ? double.Parse(q[1]) / n : 0; hit += named ? 0.02 : 0; hit += k.Norm == c.Norm ? 0.01 : 0;
       if (hit > top) { top = hit; r = new[] { k.No, c.No }; }

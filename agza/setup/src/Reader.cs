@@ -83,13 +83,20 @@ public static class Reader {
       case "pgdump": PgDump(src, s); break;
       case "xlsx": Xlsx.Read(src, s, prefix); break;
       case "csv": Grid.Csv(src, s, prefix); break;
-      case "dbf": Dbf.Read(src, s); break;
-      case "folder":
-        foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories).Take(400)) {
-          string why, k = Unpack.Kind(f, out why);
-          if (k == "dbf" || k == "csv" || k == "xlsx" || k == "xls") One(k, f, s, password, Path.GetFileNameWithoutExtension(f) + " ");
+      case "dbf": Dbf.Read(src, s, prefix.Trim() != "" ? prefix.Trim() : Path.GetFileNameWithoutExtension(src)); break;
+      case "folder": {                 // كل ملف = جدول لوحده باسمه. ملفين بنفس الاسم (فولدر لكل سنة مثلًا) كل واحد باسم فولدره، والأحدث الأول
+        var fs = new List<string[]>();
+        foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories)) { string why, k = Unpack.Kind(f, out why); if (k == "dbf" || k == "csv" || k == "xlsx" || k == "xls") fs.Add(new[] { f, k }); }
+        fs = fs.OrderByDescending(x => new FileInfo(x[0]).Length).Take(400).OrderByDescending(x => File.GetLastWriteTimeUtc(x[0])).ToList();
+        string root = Path.GetFullPath(src).TrimEnd('\\') + "\\"; var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in fs) {
+          string stem = Path.GetFileNameWithoutExtension(x[0]), full = Path.GetFullPath(x[0]).Substring(root.Length), name = stem;
+          if (fs.Count(y => string.Equals(Path.GetFileNameWithoutExtension(y[0]), stem, StringComparison.OrdinalIgnoreCase)) > 1) name = full.Substring(0, full.Length - Path.GetExtension(full).Length);
+          if (!used.Add(name)) { name = full; used.Add(name); }
+          One(x[1], x[0], s, password, name + " ");
         }
         break;
+      }
       default: throw new AgzaError("النوع ده مش مدعوم: " + kind);
     }
   }
@@ -132,7 +139,7 @@ public static class Reader {
         k++;
         if (cols.Count == 0) continue;
         var tab = s.Begin(t[0] == "dbo" ? t[1] : t[0] + "." + t[1], cols);
-        using (var c = new SqlCommand("select top (" + Sink.MaxRows + ") " + string.Join(",", sel) + " from " + full, cn)) {
+        using (var c = new SqlCommand("select top (" + (Sink.MaxRows + 1) + ") " + string.Join(",", sel) + " from " + full, cn)) {
           c.CommandTimeout = 0;
           using (var r = c.ExecuteReader()) { var v = new object[cols.Count]; var o = new string[cols.Count]; while (r.Read()) { r.GetValues(v); for (int i = 0; i < v.Length; i++) o[i] = Val(v[i]); s.Row(tab, o); } }
         }
@@ -255,14 +262,14 @@ public static class Dbf {
     long n = BitConverter.ToUInt32(b, 4), h = BitConverter.ToUInt16(b, 8), r = BitConverter.ToUInt16(b, 10);
     return h >= 65 && r > 1 && Math.Abs(h + n * r - len) <= 2 + r;
   }
-  public static void Read(string f, Sink s) {
+  public static void Read(string f, Sink s, string name) {
     using (var x = new BufferedStream(File.OpenRead(f), 1 << 20)) {
       var h = new byte[32]; x.Read(h, 0, 32);
       long n = BitConverter.ToUInt32(h, 4); int hl = BitConverter.ToUInt16(h, 8), rl = BitConverter.ToUInt16(h, 10);
       Encoding e; switch (h[29]) { case 0x01: case 0x02: case 0x03: case 0x57: case 0x7E: case 0: e = Encoding.GetEncoding(1256); break; default: e = Encoding.GetEncoding(1256); break; }
       var fields = new List<object[]>(); var d = new byte[32];
       for (int at = 32; at + 32 <= hl; at += 32) { x.Read(d, 0, 32); if (d[0] == 0x0D) break; int z = Array.IndexOf(d, (byte)0, 0, 11); fields.Add(new object[] { e.GetString(d, 0, z < 0 ? 11 : z), (char)d[11], (int)d[16] }); }
-      x.Position = hl; var t = s.Begin(Path.GetFileNameWithoutExtension(f), fields.Select(q => (string)q[0])); var b = new byte[rl];
+      x.Position = hl; var t = s.Begin(name, fields.Select(q => (string)q[0])); var b = new byte[rl];
       for (long i = 0; i < n; i++) {
         int got = 0, k; while (got < rl && (k = x.Read(b, got, rl - got)) > 0) got += k; if (got < rl) break;
         if (b[0] == (byte)'*') continue;                                   // ممسوح

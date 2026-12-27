@@ -39,6 +39,10 @@ $lic = Join-Path $Cache 'postgrest-12.2.3-LICENSE'
 if (-not (Test-Path $lic)) { & curl.exe -sSfL --retry 4 -o $lic 'https://raw.githubusercontent.com/PostgREST/postgrest/v12.2.3/LICENSE'; if ($LASTEXITCODE) { throw 'license' } }
 if ((Get-Content $lic -Raw) -notmatch 'Permission is hereby granted') { throw 'license' }
 Copy-Item $lic (Join-Path $bin 'postgrest\LICENSE') -Force
+$lic = Join-Path $Cache 'postgresql-16.4-COPYRIGHT'
+if (-not (Test-Path $lic)) { & curl.exe -sSfL --retry 4 -o $lic 'https://raw.githubusercontent.com/postgres/postgres/REL_16_4/COPYRIGHT'; if ($LASTEXITCODE) { throw 'license' } }
+if ((Get-Content $lic -Raw) -notmatch 'PostgreSQL Global Development Group') { throw 'license' }
+Copy-Item $lic (Join-Path $bin 'pg\pgsql\LICENSE') -Force
 & node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version; if ($LASTEXITCODE) { throw 'build.mjs' }
 & (Join-Path $PSScriptRoot 'build-exe.ps1') -Out $src -Version $Version
 if ($NoInstaller) { return }

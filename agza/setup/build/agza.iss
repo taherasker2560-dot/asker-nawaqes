@@ -58,7 +58,7 @@ Name: "{autoprograms}\أجزا"; Filename: "{app}\Agza.exe"; WorkingDir: "{app}"
 Filename: "{app}\Agza.exe"; Description: "{cm:Open}"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\web\agza\setup\stop.ps1"" -RemoveTask"; Flags: runhidden waituntilterminated; RunOnceId: "stop"
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\web\agza\setup\stop.ps1"" -RemoveTask -Force"; Flags: runhidden waituntilterminated; RunOnceId: "stop"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\web"
@@ -80,9 +80,15 @@ begin
   DeleteFile(F);
   RemoveDir(Dir);
 end;
+// والمساحة الفاضية عليه 10 جيجا أو أكتر، أو الدفتر عليه من قبل كده
+function Roomy(Drive: String): Boolean;
+var Free, Total: Int64;
+begin
+  Result := GetSpaceOnDisk64(Drive, Free, Total) and (Free > Int64(10) * 1024 * 1024 * 1024);
+end;
 function Root(Param: String): String;
 begin
-  if (GetDriveType('D:\') = 3) and CanWrite('D:\Agza') then Result := 'D:\Agza'
+  if (GetDriveType('D:\') = 3) and (FileExists('D:\Agza\product.json') or Roomy('D:\')) and CanWrite('D:\Agza') then Result := 'D:\Agza'
   else Result := ExpandConstant('{sd}') + '\Agza';
 end;
 
@@ -95,8 +101,11 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var I: Integer;
 begin
   Result := '';
+  for I := 1 to Length(ExpandConstant('{app}')) do
+    if Ord(ExpandConstant('{app}')[I]) > 127 then begin Result := 'اسم الفولدر لازم يكون إنجليزي: ' + ExpandConstant('{app}'); exit; end;
   if not CanWrite(ExpandConstant('{app}\logs')) then begin
     Result := 'مش مسموح بالكتابة في ' + ExpandConstant('{app}') + '. شغّل التسطيب من يوزر ليه صلاحية على الهارد ده.';
     exit;

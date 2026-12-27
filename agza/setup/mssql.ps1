@@ -73,11 +73,13 @@ function Restore-Ms([string]$kind, [string]$file) {
     }
     $full = @($h.Rows | Where-Object { $_.BackupType -eq 1 }) | Sort-Object BackupFinishDate | Select-Object -Last 1
     if (-not $full) { throw 'دي نسخة «الفرق» بس (differential أو log). محتاج النسخة الكاملة (full) من البرنامج القديم' }
-    $moves = @(); $i = 0
+    $moves = @(); $i = 0; $need = 0
     foreach ($f in (Read-Ms $c "restore filelistonly from $src with file = $($full.Position)").Rows) {
-      $i++; if ($f.Type -notin 'D', 'L') { continue }
+      $i++; if ($f.Type -notin 'D', 'L') { continue }; $need += [double]$f.Size
       $moves += "move N'$(& $q $f.LogicalName)' to N'$(& $q (Join-Path $SqlDir ('d' + $i + $(if ($f.Type -eq 'L') { '.ldf' } else { '.mdf' }))))'"
     }
+    $hd = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($SqlDir))
+    if ($hd.AvailableFreeSpace -lt $need + 1GB) { throw ('المساحة الفاضية على ' + $hd.Name + ' مش كفاية لفتح النسخة: محتاجة ' + [math]::Ceiling(($need + 1GB) / 1GB) + ' جيجا. فضّي مكان ودوس «جرّب تاني»') }
     try { [void](Read-Ms $c "restore database [$SqlDbName] from $src with file = $($full.Position), replace, recovery, $($moves -join ', '); select 1 as x") }
     catch {
       $m = $_.Exception.Message

@@ -8,7 +8,7 @@ const cust=[];for(let k=1;k<=60;k++)cust.push({id:k,name:`عميل تجربة ${
 const supp=[];for(let k=1;k<=12;k++)supp.push({id:k,name:`مورد تجربة ${k}`,phone:'02'+String(23000000+k),bal:k%2?Math.round(rnd()*500000)/100:0});
 const sales=[];for(let k=1;k<=500;k++){const i=items[Math.floor(rnd()*items.length)];sales.push({id:k,item:i.id,qty:1+Math.floor(rnd()*3),price:i.price});}
 const sum=(a,f)=>Math.round(a.reduce((x,y)=>x+f(y),0)*100)/100;
-fs.writeFileSync(O+'expect.json',JSON.stringify({items:items.length,stockQty:sum(stock.filter(s=>s.qty>0),s=>s.qty),cust:cust.length,cbal:sum(cust,c=>c.bal),supp:supp.length,sbal:sum(supp,c=>c.bal),withStock:new Set(stock.filter(s=>s.qty>0).map(s=>s.item)).size}));
+fs.writeFileSync(O+'expect.json',JSON.stringify({items:items.length,stockQty:sum(stock.filter(s=>s.qty>0),s=>s.qty),cust:cust.length,cbal:sum(cust,c=>c.bal),supp:supp.length,sbal:sum(supp,c=>c.bal),stockNet:sum([...new Set(stock.map(s=>s.item))],i=>Math.max(0,sum(stock.filter(s=>s.item===i),s=>s.qty))),withStock:new Set(stock.filter(s=>s.qty>0).map(s=>s.item)).size}));
 const q=s=>"'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'",d=s=>`${s.y}-${String(s.m).padStart(2,'0')}-01`;
 // MySQL dump
 let m='-- MySQL dump 10.13\n/*!40101 SET NAMES utf8 */;\nCREATE TABLE `tbl_items` (\n  `item_id` int(11) NOT NULL AUTO_INCREMENT,\n  `item_name` varchar(200) DEFAULT NULL,\n  `item_name_ar` varchar(200) DEFAULT NULL,\n  `barcode` varchar(30),\n  `sell_price` decimal(10,2) DEFAULT \'0.00\',\n  `buy_price` decimal(10,2),\n  PRIMARY KEY (`item_id`),\n  KEY `n` (`item_name`)\n) ENGINE=InnoDB;\n';
@@ -35,6 +35,11 @@ const out=[h];for(const r of rows){const b=Buffer.alloc(rl,32);let p=1;r.forEach
 fs.mkdirSync(O+'dbf',{recursive:true});
 dbf(O+'dbf/ITEMS.DBF',[['ITEM_CODE','N',8],['ITEM_NAME','C',60],['SALE_PRICE','N',10,2],['COST','N',10,2],['BALANCE','N',10,2]],D.items.map(i=>[i.id,i.name,i.price.toFixed(2),i.cost.toFixed(2),D.stock.filter(s=>s.item===i.id&&s.qty>0).reduce((a,b)=>a+b.qty,0).toFixed(2)]));
 dbf(O+'dbf/CUSTOMER.DBF',[['CODE','N',6],['NAME','C',40],['TEL','C',15],['BALANCE','N',12,2]],D.cust.map(c=>[c.id,c.name,c.phone,c.bal.toFixed(2)]));
+// نفس الجدول مرتين (سنة قديمة وسنة جديدة) في فولدرين: مايتجمعوش على بعض
+for(const [y,t,items] of [['2023',Date.UTC(2023,11,31),D.items.slice(0,240)],['2024',Date.UTC(2024,11,31),D.items]]){fs.mkdirSync(O+'years/'+y,{recursive:true});const f=O+`years/${y}/ITEMS.DBF`;
+  dbf(f,[['ITEM_CODE','N',8],['ITEM_NAME','C',60],['SALE_PRICE','N',10,2],['COST','N',10,2],['BALANCE','N',10,2]],items.map(i=>[i.id,i.name,i.price.toFixed(2),i.cost.toFixed(2),(y==='2023'?1:D.stock.filter(s=>s.item===i.id&&s.qty>0).reduce((a,b)=>a+b.qty,0)).toFixed(2)]));fs.utimesSync(f,t/1000,t/1000);}
+// كشف مش نضيف: رصيد بالسالب، ورصيد مش مفهوم، وسطر من غير اسم، وسطر الإجمالي
+{let c='\ufeffكود الصنف;اسم الصنف;سعر الجمهور;سعر التكلفة;الرصيد;الصلاحية\r\n';for(let i=1;i<=30;i++)c+=`${i};DEMOMESS ${i} 20 TAB;${10+i};${8+i};${i===2?'abc':i===3?-4:5};01/2028\r\n`;c+='1;DEMOMESS 1 20 TAB;11;9;-2;01/2028\r\n;;;;7;\r\nالإجمالي;;;;141;\r\n;;;;141;\r\n';fs.writeFileSync(O+'messy.csv',c);}
 // sqlite
 {
 const {DatabaseSync}=require('node:sqlite');try{fs.unlinkSync(O+'pharm.db');}catch{}const db=new DatabaseSync(O+'pharm.db');
@@ -42,8 +47,13 @@ db.exec('create table products(id integer primary key,name text,price real,cost_
 let q=db.prepare('insert into products values(?,?,?,?,?)');for(const i of D.items)q.run(i.id+5000,i.name,i.price,i.cost,Buffer.from([1,2,3]));
 q=db.prepare('insert into inventory values(?,?,?,?)');D.stock.forEach((s,k)=>q.run(k+1,s.item+5000,s.qty,`${s.y}-${String(s.m).padStart(2,'0')}-15`));q=db.prepare('insert into product_barcodes values(?,?)');for(const i of D.items)if(i.bar)q.run(i.id+5000,i.bar);
 q=db.prepare('insert into clients values(?,?,?,?)');for(const c of D.cust)q.run(c.id,c.name,c.phone,c.bal);q=db.prepare('insert into vendors values(?,?,?,?)');for(const c of D.supp)q.run(c.id,c.name,c.phone,c.bal);db.exec('commit');db.close();
+// رصيد على كود مالوش صنف. وفولدر فيه نسختين: الأقدم دي، والأحدث pharm.db
+fs.copyFileSync(O+'pharm.db',O+'orphan.db');const o=new DatabaseSync(O+'orphan.db');o.exec("insert into inventory values (99999, 999999, 12, '2028-01-15')");o.close();
+fs.mkdirSync(O+'many',{recursive:true});for(const [n,f,t] of [['backup_old.db','orphan.db',Date.UTC(2026,0,5)],['backup_new.db','pharm.db',Date.UTC(2026,5,5)]]){fs.copyFileSync(O+f,O+'many/'+n);fs.utimesSync(O+'many/'+n,t/1000,t/1000);}
 console.log('dbf sqlite ok'); }
 // نسخة فارما فلاي متألّفة: نفس عينة اختبار الربط (agza/tests/map-sample.sql) بلغة SQL Server، samples.ps1 بيعمل منها .bak
 let p=fs.readFileSync(path.join(__dirname,'../../tests/map-sample.sql'),'utf8').replace(/^--.*$/gm,'').replace(/ --.*$/gm,'').replace(/^\\set.*$/gm,'').replace(/create schema pf_raw;/,'').replace(/pf_raw\./g,'dbo.');
 p=p.replace(/timestamp without time zone/g,'datetime').replace(/double precision/g,'float').replace(/\bboolean\b/g,'bit').replace(/" text\b/g,'" nvarchar(200)').replace(/\btrue\b/g,'1').replace(/\bfalse\b/g,'0').replace(/'((?:[^']|'')*)'/g,"N'$1'");
+// رصيد فارما فلاي (Work) زي ما بيطلع من حركات العينة
+p+='\ninsert into dbo."Work" ("ID", "item_id", "Packs", "Units", "StoreID") values '+[[501,6],[502,-16],[503,-2],[504,-5],[505,-3],[506,-6],[507,-2]].map((w,i)=>`(${i+1}, ${w[0]}, 0, ${w[1]}, 1)`).join(', ')+';\n';
 fs.writeFileSync(O+'pharmafly.sql','\ufeffset quoted_identifier on;\n'+p);console.log('pharmafly sql ok');
