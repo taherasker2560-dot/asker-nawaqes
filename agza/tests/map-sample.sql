@@ -48,8 +48,8 @@ insert into pf_raw."Cards" ("Id", "Name", "IsVendor") values (10, 'مخزن تج
 insert into pf_raw."Items" ("ID", "name", "Parts", "SalesPrice", "ContainerItem", "IsActive") values
   (501, 'DEMO BOX', 2, 40, false, true), (502, 'DEMO BY TABLET', 1, 3, true, true), (503, 'DEMO SELF', 1, 10, true, true), (504, 'DEMO NEVER LOOSE', 10, 50, false, true),
   (505, 'DEMO EMPTIED', 4, 8, false, true), (506, 'DEMO OLD SPLIT', 10, 10, false, true), (507, 'DEMO OTHER', 4, 10, false, true),
-  (509, 'DEMO STRIPS OF FIFTY', 2, 50, false, true), (510, 'DEMO TEN', 10, 20, false, true), (511, 'DEMO TWENTY', 2, 23.25, false, true), (512, 'DEMO CHEAP HALF', 1, 1, false, true),
-  (513, 'DEMO NEVER SEEN', 3, 36, false, true);
+  (509, 'DEMO STRIPS OF FIFTY', 2, 50, false, true), (510, 'DEMO TEN', 10, 20, false, true), (511, 'DEMO TWENTY', 2, 31.3, false, true), (512, 'DEMO CHEAP HALF', 1, 0.9, false, true),
+  (513, 'DEMO NEVER SEEN', 3, 52.7, false, true), (514, 'DEMO SOLVED ALONE', 5, 41.3, false, true);
 insert into pf_raw."Items" ("ID", "name", "Parts", "SalesPrice", "ContainerItem", "ServiceItem", "IsActive") values (508, 'DEMO BY TABLET, SERVICE', 1, 3, true, true, true);
 insert into pf_raw."Ingredients" ("MasterItemID", "IngItemID", "Packs", "Units") values (502, 501, 0, 1), (503, 503, 1, 0), (508, 501, 0, 1);
 
@@ -69,9 +69,11 @@ insert into pf_raw."posTickets" ("ID", "SalesReturn", "Total", "Discount", "Paid
   (15, 1, 7.5, 0, 7.5, '2022-01-03 12:00', 1),  -- العدد المكتوب عليها غلط، وإجماليها بيطلع بالعدد القديم رغم إن الرصيد اتصفّر قبلها
   (16, 1, 1, 0, 1, '2022-01-10 12:00', 1),
   (17, 1, 4, 0, 4, '2019-01-05 12:00', 1),      -- سطرين وحدات: عدد 509 وقتها (50) من الرصيد المكتوب بس (5 علب ← 4 علب و48)
-  (18, 1, 1.2, 0, 1.2, '2019-01-06 12:00', 1),  -- 1.1625 متقرّبة لفوق = 1.20: العلبة 20 (من الرصيد) مش 19
-  (19, 1, 0.5, 0, 0.5, '2019-01-07 12:00', 1),  -- الفرق نص جنيه بس: برضه العدد 2 مش 1
-  (20, 1, 18, 0, 18, '2019-01-08 12:00', 1),    -- مالوش أي دليل غير إجمالي التذكرة: 36 ÷ 2
+  (18, 1, 1.6, 0, 1.6, '2019-01-06 12:00', 1),  -- 1.565 متقرّبة لفوق = 1.60: العلبة 20 (من الرصيد) مش 19
+  (19, 1, 0.45, 0, 0.45, '2019-01-07 12:00', 1),  -- الفرق نص جنيه بس: برضه العدد 2 مش 1
+  (20, 1, 26.35, 0, 26.35, '2019-01-08 12:00', 1),    -- مالوش أي دليل غير إجمالي التذكرة: 52.7 ÷ 2
+  (21, 1, 36.7, 0, 36.7, '2019-01-09 12:00', 1),  -- صنفين عددهم مش معروف: بيتحلوا في الدورة التانية من التذكرة اللي قبلها واللي بعدها
+  (22, 1, 10.35, 0, 10.35, '2019-01-10 12:00', 1),  -- 41.3 ÷ 4 = 10.325 متقرّبة لفوق
   (10, 1, 3, 0, 3, '2024-05-03 12:00', 1);    -- بعد التغيير وقبل أول بيعة عادية بالعدد الجديد: نص علبة من 2
 insert into pf_raw."posItems" ("ID", "TicketID", "ItemID", "Packs", "Units", "iParts", "SalesPrice", "IsContent", "StoreID") values
   (1, 1, 501, 0, 5, 20, 40, false, 1),
@@ -85,10 +87,11 @@ insert into pf_raw."posItems" ("ID", "TicketID", "ItemID", "Packs", "Units", "iP
   (15, 9, 502, 1, 0, 1, 3, false, 1), (16, 9, 501, 0, 10, 1, 0, true, 1),
   (17, 10, 502, 1, 0, 1, 3, false, 1), (18, 10, 501, 0, 1, 1, 0, true, 1),
   (20, 12, 505, 0, 3, 4, 8, false, 1), (21, 13, 506, 0, 1, 2, 10, false, 1), (22, 14, 507, 0, 1, 4, 10, false, 1),
-  (23, 15, 506, 0, 1, 5, 10, false, 1), (24, 15, 507, 0, 1, 5, 10, false, 1), (25, 16, 506, 0, 1, 10, 10, false, 1), (30, 20, 513, 0, 1, 3, 36, false, 1);
+  (23, 15, 506, 0, 1, 5, 10, false, 1), (24, 15, 507, 0, 1, 5, 10, false, 1), (25, 16, 506, 0, 1, 10, 10, false, 1), (30, 20, 513, 0, 1, 3, 52.7, false, 1),
+  (31, 21, 513, 0, 1, 3, 52.7, false, 1), (32, 21, 514, 0, 1, 5, 41.3, false, 1), (33, 22, 514, 0, 1, 5, 41.3, false, 1);
 insert into pf_raw."posItems" ("ID", "TicketID", "ItemID", "Packs", "Units", "iParts", "SalesPrice", "IsContent", "StoreID", "StoreNewPacks", "StoreNewUnits") values
   (19, 11, 505, 1, 0, 1, 8, false, 1, 0, 0),
-  (26, 17, 509, 0, 2, 2, 50, false, 1, 4, 48), (27, 17, 510, 0, 1, 10, 20, false, 1, null, null), (28, 18, 511, 0, 1, 2, 23.25, false, 1, 2, 19), (29, 19, 512, 0, 1, 1, 1, false, 1, 8, 1);
+  (26, 17, 509, 0, 2, 2, 50, false, 1, 4, 48), (27, 17, 510, 0, 1, 10, 20, false, 1, null, null), (28, 18, 511, 0, 1, 2, 31.3, false, 1, 2, 19), (29, 19, 512, 0, 1, 1, 0.9, false, 1, 8, 1);
 -- تغيير عدد الوحدات: الرصيد اتصفّر (5 علب ونص و15 وحدة من 20)، واتغيّر العدد، ورجع بالعدد الجديد. وتصفير في مخزن تاني مالوش دعوة
 insert into pf_raw."ItemCards" ("ID", "ItemID", "Operation", "Packs", "Units", "StoreNewPacks", "StoreNewUnits", "ztime", "StoreID") values
   (1, 501, 11, -5, -5, 0, 0, '2024-05-02 10:00', 1), (2, 501, 11, 5, 1, 5, 1, '2024-05-02 10:05', 1), (3, 501, 21, 0, 0, 0, 0, '2024-07-01 10:00', 2),

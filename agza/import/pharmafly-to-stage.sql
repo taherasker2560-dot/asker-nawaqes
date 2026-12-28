@@ -409,7 +409,7 @@ with m as (
   from m window w as (partition by m.item, m.st order by m.at, m.src, m.rid)
 )
 select s.item, s.at, s.src, s.rid, s.got / s.opened as p from s
-where s.at is not null and s.u <> 0 and s.opened <> 0 and s.got % s.opened = 0 and s.got / s.opened between 2 and 400
+where s.at is not null and s.u <> 0 and s.opened <> 0 and s.got % s.opened = 0 and s.got / s.opened between 2 and 1000
   and not (s.src = 2 and exists (select 1 from t_pl l where l.id = s.rid and not l.isc and l.u <> 0 and not exists (select 1 from t_bad b where b.tk = l.tk)))
 union all
 select l.item, t.at_ok, 2, l.id, l.ip from t_pl l join t_tk t on t."ID" = l.tk
@@ -417,34 +417,52 @@ where l.u <> 0 and not l.isc and t.at_ok is not null and t."Total" <> 0 and not 
 create index on t_known (item, at, src, rid);
 analyze t_known;
 
--- سطور الوحدات في التذاكر دي: العدد المعروف قبل السطر (وهو معاه)، وبعده، والأكتر في 90 يوم حواليه
-create temp table t_try on commit drop as
-select l.id, l.tk, l.item, l.u, l.sp, l.ip, b.total, b.v - sum(l.sp * l.u / l.ip) over (partition by l.tk) as boxes, x.p1 is not distinct from x.p2 as sure,
-       array[coalesce(x.p1, x.p2, l.ip), coalesce(x.p2, x.p1, l.ip), coalesce(x.p3, x.p1, x.p2, l.ip), l.pnow, l.ip] as ps
-from t_bad b join t_pl l on l.tk = b.tk and l.u <> 0 and not l.isc
-cross join lateral (select
-  (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) <= (b.at_ok, 2, l.id) order by k.at desc, k.src desc, k.rid desc limit 1) as p1,
-  (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) > (b.at_ok, 2, l.id) order by k.at, k.src, k.rid limit 1) as p2,
-  (select k.p from t_known k where k.item = l.item and k.at between b.at_ok - interval '90 days' and b.at_ok + interval '90 days'
-   group by k.p order by count(*) desc, min(abs(extract(epoch from k.at - b.at_ok))), k.p limit 1) as p3) x;
-create temp table t_pick on commit drop as
-select distinct on (z.tk) z.*, pg_temp.t_fits(z.v, z.total) as fits, abs(abs(z.total) - abs(z.v)) as off
-from (select r.tk, r.total, n.k, min(r.boxes) + sum(r.sp * r.u / r.ps[n.k]) as v
-      from t_try r cross join generate_series(1, 5) n(k) group by r.tk, r.total, n.k) z
-order by z.tk, pg_temp.t_fits(z.v, z.total) desc, abs(abs(z.total) - abs(z.v)) <= 0.5 desc,
-         case when abs(abs(z.total) - abs(z.v)) <= 0.5 then 0 else abs(abs(z.total) - abs(z.v)) end, z.k;
--- ولا واحد ركّبها: سطر واحد عدده بيتغيّر (المعروف للصنف الأول، وبعده السطر اللي عدده مش أكيد، والأقرب)
-create temp table t_fix on commit drop as
-select distinct on (r.tk) r.tk, r.id, n.p
-from t_pick c join t_try r on r.tk = c.tk
-cross join lateral (select g.p::numeric as p, exists (select 1 from t_known k where k.item = r.item and k.p = g.p) or g.p in (r.ip, r.ps[4]) as known
-                    from generate_series(1, 400) g(p)) n
-where not c.fits and c.off > 0.5 and pg_temp.t_fits(c.v - r.sp * r.u / r.ps[c.k] + r.sp * r.u / n.p, c.total)
-order by r.tk, n.known desc, r.sure, abs(n.p - r.ps[c.k]), r.id;
+-- الحل على دورتين: التذكرة اللي اتحلت في الأولى بتبقى دليل في التانية (لو فارما فلاي مش كاتب أرصدة، الدليل كله من التذاكر)
+create temp table t_try (id bigint, tk bigint, item bigint, u numeric, sp numeric, ip numeric, total numeric, boxes numeric, sure boolean, ps numeric[]) on commit drop;
+create temp table t_pick (tk bigint, total numeric, k int, v numeric, fits boolean) on commit drop;
+create temp table t_fix (tk bigint, id bigint, p numeric) on commit drop;
+do $$
+begin
+  for pass in 1..2 loop
+    truncate t_try, t_pick, t_fix;
+    -- سطور الوحدات في التذاكر دي: العدد المعروف قبل السطر (وهو معاه)، وبعده، والأكتر في 90 يوم حواليه
+    insert into t_try
+    select l.id, l.tk, l.item, l.u, l.sp, l.ip, b.total, b.v - sum(l.sp * l.u / l.ip) over (partition by l.tk), x.p1 is not distinct from x.p2,
+           array[coalesce(x.p1, x.p2, l.ip), coalesce(x.p2, x.p1, l.ip), coalesce(x.p3, x.p1, x.p2, l.ip), l.pnow, l.ip]
+    from t_bad b join t_pl l on l.tk = b.tk and l.u <> 0 and not l.isc
+    cross join lateral (select
+      (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) <= (b.at_ok, 2, l.id) order by k.at desc, k.src desc, k.rid desc limit 1) as p1,
+      (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) > (b.at_ok, 2, l.id) order by k.at, k.src, k.rid limit 1) as p2,
+      (select k.p from t_known k where k.item = l.item and k.at between b.at_ok - interval '90 days' and b.at_ok + interval '90 days'
+       group by k.p order by count(*) desc, min(abs(extract(epoch from k.at - b.at_ok))), k.p limit 1) as p3) x;
+    insert into t_pick
+    select distinct on (z.tk) z.tk, z.total, z.k, z.v, pg_temp.t_fits(z.v, z.total)
+    from (select r.tk, r.total, n.k, min(r.boxes) + sum(r.sp * r.u / r.ps[n.k]) as v
+          from t_try r cross join generate_series(1, 5) n(k) group by r.tk, r.total, n.k) z
+    order by z.tk, pg_temp.t_fits(z.v, z.total) desc, abs(abs(z.total) - abs(z.v)), z.k;
+    -- ولا واحد ركّبها: سطر واحد عدده بيتغيّر (المعروف للصنف الأول، وبعده السطر اللي عدده مش أكيد، والأقرب)
+    insert into t_fix
+    select distinct on (r.tk) r.tk, r.id, n.p
+    from t_pick c join t_try r on r.tk = c.tk
+    cross join lateral (select g.p::numeric as p, exists (select 1 from t_known k where k.item = r.item and k.p = g.p) or g.p in (r.ip, r.ps[4]) as known
+                        from generate_series(1, 400) g(p)) n
+    where not c.fits and pg_temp.t_fits(c.v - r.sp * r.u / r.ps[c.k] + r.sp * r.u / n.p, c.total)
+    order by r.tk, n.known desc, r.sure, abs(n.p - r.ps[c.k]), r.id;
+    if pass = 1 then
+      -- سطر اتغيّر عدده في تذكرة فيها أكتر من سطر وحدات مش دليل كفاية: ممكن يكون السطر التاني هو الغلط
+      insert into t_known
+      select r.item, b.at_ok, 2, r.id, coalesce(f.p, r.ps[c.k])
+      from t_try r join t_pick c on c.tk = r.tk join t_bad b on b.tk = r.tk left join t_fix f on f.id = r.id
+      where b.at_ok is not null and (c.fits or (f.id is not null and not exists (select 1 from t_try o where o.tk = r.tk and o.id <> r.id)))
+        and not exists (select 1 from t_known k where k.item = r.item and k.src = 2 and k.rid = r.id);
+      analyze t_known;
+    end if;
+  end loop;
+end $$;
 
 -- العدد اللي هيتحسب بيه كل سطر
 create temp table t_lp on commit drop as
-select l.id, coalesce(f.p, r.ps[c.k], l.ip) as p, b.tk is null or c.fits or c.off <= 0.5 or x.tk is not null as proved
+select l.id, coalesce(f.p, r.ps[c.k], l.ip) as p, b.tk is null or c.fits or x.tk is not null as proved
 from t_pl l left join t_bad b on b.tk = l.tk
 left join t_try r on r.id = l.id left join t_pick c on c.tk = l.tk left join t_fix f on f.id = l.id left join t_fix x on x.tk = l.tk;
 create index on t_lp (id);
@@ -468,7 +486,7 @@ from (select o.*, lag(o.p) over w as prev, lag(o.at) over w as prev_at
       from (select l.id, l.item, t.at_ok as at, f.p
             from t_pl l join t_lp f on f.id = l.id and f.proved join t_tk t on t."ID" = l.tk
             where not l.isc and t.at_ok is not null and t."Total" <> 0
-              and (l.u <> 0 or t.at_ok > (select coalesce(max(b.at_ok), '-infinity') from t_bad b where abs(abs(b.total) - abs(b.v)) > 0.5))) o
+              and (l.u <> 0 or t.at_ok > (select coalesce(max(b.at_ok), '-infinity') from t_bad b))) o
       window w as (partition by o.item order by o.at, o.id)) x
 where x.prev is distinct from x.p;
 create index on t_seg (item, at);
@@ -507,9 +525,9 @@ from t_ln l join t_tk t on t."ID" = l."TicketID"
 where t."Total" <> 0 and t.at_ok is not null and l."ID" not in (select id from t_twin);
 
 -- صافي التذكرة = فارمافلاي بالظبط (Total − Discount، بالموجب للمرتجع). مجموع السطور مش دايمًا = Total
--- (900 تذكرة تقريبًا، وكسور القروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي
+-- (إجمالي فارما فلاي متقرّب لفوق لأقرب 5 قروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي
 -- السطور أقل من صافي التذكرة:
---   أقل من جنيه = كسور قروش (تقريب كل سطر لقرش): الفرق بيتحط على آخر سطر.
+--   أقل من جنيه = كسور قروش (تقريب إجمالي التذكرة لأقرب 5 قروش): الفرق بيتحط على آخر سطر.
 --   جنيه أو أكتر (سعر اتعدّل أو سطر اتمسح في فارمافلاي): سطر «أصناف متنوعة» (صنف 1) بالفرق، عشان العميل يتحاسب
 --   على اللي فارمافلاي حاسبه عليه من غير ما سعر صنف حقيقي يتغير.
 create temp table t_gap on commit drop as

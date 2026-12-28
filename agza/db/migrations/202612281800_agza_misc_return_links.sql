@@ -3,6 +3,7 @@
 --   (PurchaseItems.Returned). العلامة كانت بتتاخد من stage.purchase_lines، وسطر «أصناف متنوعة» (صنف 1) مابيتنقلش كسطر، فكانت بتضيع معاه.
 --   المالك وافق على تصليحها (2026-12-28).
 -- دلوقتي: رقم الفاتورة الأصلية على المرتجع نفسه (stage.purchases.original_legacy، من كل سطورها)، وph.import_return_links بتقرا منه.
+-- دفتر منقول قبل كده مابيتغيّرش: الربط بيتعمل مع النقل الجاي (العلامة بتتقري من جداول فارما فلاي الخام، ودي بتتمسح بعد كل نقل).
 -- الرجوع: ph.import_return_links زي 202612122700؛ alter table stage.purchase_lines add column returned_legacy text؛
 --   alter table stage.purchases drop column original_legacy؛ والربط (pharmafly-to-stage.sql) زي ما كان.
 
