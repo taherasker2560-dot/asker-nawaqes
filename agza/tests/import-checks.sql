@@ -9,7 +9,7 @@ create temp table cash_result as select ph.import_cash_history('2026-11-13 03:00
 create temp table law_result as select ph.import_cost_points() as s;
 create temp table rules_result as select ph.import_sale_rules() as s;
 create temp table cards_result as select ph.import_card_extras() as s;
-select tst.eq(ph.import_return_links()::text, '{"linked": 1, "returns": 1}', 'المرتجع للمورد اتربط بفاتورته من علامة فارما فلاي على السطر (Returned)');
+select tst.eq(ph.import_return_links()::text, '{"linked": 1, "returns": 1}', 'المرتجع للمورد اتربط بفاتورته من علامة فارما فلاي (Returned)');
 select tst.eq((select i.legacy_no from ph.purchase_returns r join ph.purchase_invoices i on i.id = r.purchase_id where r.legacy_no = '503'), '502',
               'المرتجع 503 على الفاتورة 502');
 select tst.eq(ph.import_return_links()::text, '{"linked": 1, "returns": 1}', 'الربط مرتين مابيغيّرش');
