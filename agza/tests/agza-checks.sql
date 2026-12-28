@@ -7150,6 +7150,71 @@ select tst.fails($$select ph.item_contents_set('{"item_id": 12643, "lines": [{"i
 reset role;
 rollback;
 
+-- 202612280100: «−» تاني على سطر راجع في فاتورة منقولة من البرنامج القديم: سطر الفاتورة كله بيرجع بالبونص، والفاتورة بتبقى شايلة كميته بالظبط.
+-- ف1 اتكتب راجع وقت الإدخال (دخل وطلع تحت الفاتورة، واشعاره من غير حركة)، ف2 رجع بعدين (طلع تحت اشعاره)، ف3 سطرين على نفس التشغيلة والراجع واحد،
+-- ف4 من غير أي حركة واشعاره ناقص البونص وبيوم تاني، ف5 سطره متكرر في الاشعار، ف6 حركته أكبر من السطر، ف7 السطر واتنقل طالعه تسوية
+begin;
+reset role;
+insert into ph.items (id, name_en, pack_parts, public_price, has_expiry) values (12681, 'DEMO OLD PAPER', 2, 20, false), (12682, 'DEMO OLD PAPER 2', 1, 20, false);
+insert into ph.suppliers (name, legacy_id, kind) values ('مورد فواتير قديمة', '9861', 'warehouse');
+insert into ph.batches (item_id, public_price, unit_cost, source) select 12681, 20, 8, 'import' from generate_series(1, 7);
+insert into ph.batches (item_id, public_price, unit_cost, source) select 12682, 20, 16, 'import' from generate_series(1, 7);
+create temp table ob on commit drop as select row_number() over (partition by item_id order by id) as n, id, item_id from ph.batches where item_id in (12681, 12682);
+-- legacy_no بيقول إنها منقولة، وsource = ph عشان التعديل يتفتح (زي ما هيبقى لما فارما فلاي مايبقاش هو المصدر)
+insert into ph.purchase_invoices (supplier_id, supplier_doc_no, invoice_date, location_id, status, total, source, legacy_no)
+select s.id, 'T-OLD' || n, ph.business_day() - 9, 1, 'draft', 0, 'ph', 'T96' || n from ph.suppliers s, generate_series(1, 7) n where s.legacy_id = '9861';
+insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, bonus_packs, public_price, cost_total, batch_id)
+select i.id, b.item_id, x.packs, x.bonus, 20, x.packs * 16, b.id
+from (values (1, 12681, 3, 0), (2, 12681, 3, 0), (3, 12681, 3, 0), (3, 12681, 4, 0), (4, 12681, 3, 1), (5, 12681, 3, 0), (6, 12681, 3, 0), (7, 12681, 3, 0)) x(n, item, packs, bonus)
+join ob b on b.n = x.n and b.item_id = x.item join ph.purchase_invoices i on i.legacy_no = 'T96' || x.n;
+insert into ph.purchase_invoice_lines (invoice_id, item_id, packs, public_price, cost_total, batch_id)
+select i.id, 12682, 1, 20, 16, b.id from ob b join ph.purchase_invoices i on i.legacy_no = 'T96' || b.n where b.item_id = 12682;
+insert into ph.purchase_returns (no, supplier_id, location_id, reason, status, total, source, legacy_no, purchase_id, credit_note_no)
+select 'T-OLDR' || right(i.legacy_no, 1), i.supplier_id, 1, 'other', 'draft', 48, 'pharmafly', 'R' || i.legacy_no, i.id, '~' || i.supplier_doc_no from ph.purchase_invoices i where i.legacy_no like 'T96_';
+insert into ph.purchase_return_lines (return_id, batch_id, qty_units, value)
+select r.id, b.id, case b.n when 5 then 12 else 6 end, 48 from ob b join ph.purchase_returns r on r.legacy_no = 'RT96' || b.n where b.item_id = 12681;
+insert into ph.stock_moves (business_day, item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select ph.business_day() - x.ago, x.item, b.id, 1, x.q, 8, x.doc, case x.doc when 'purchase' then i.id when 'purchase_return' then r.id else 0 end
+from (values (1, 1, 12681, 9, 'purchase', 6), (2, 1, 12681, 9, 'purchase', -6), (3, 2, 12681, 9, 'purchase', 6), (4, 2, 12681, 7, 'purchase_return', -6),
+  (5, 3, 12681, 9, 'purchase', 6), (6, 3, 12681, 9, 'purchase', -6), (7, 3, 12681, 9, 'purchase', 8), (9, 5, 12681, 9, 'purchase', 6), (10, 5, 12681, 9, 'purchase', -6),
+  (11, 6, 12681, 9, 'purchase', 7), (12, 6, 12681, 7, 'purchase_return', -7), (13, 7, 12681, 9, 'purchase', 6), (14, 7, 12681, 7, 'adjust', -6)) x(ord, n, item, ago, doc, q)
+join ob b on b.n = x.n and b.item_id = x.item join ph.purchase_invoices i on i.legacy_no = 'T96' || x.n join ph.purchase_returns r on r.purchase_id = i.id order by x.ord;
+insert into ph.stock_moves (business_day, item_id, batch_id, location_id, qty_units, unit_cost, doc_type, doc_id)
+select ph.business_day() - 9, 12682, b.id, 1, 1, 16, 'purchase', i.id from ob b join ph.purchase_invoices i on i.legacy_no = 'T96' || b.n where b.item_id = 12682;
+update ph.purchase_invoices i set total = (select sum(l.cost_total) from ph.purchase_invoice_lines l where l.invoice_id = i.id), status = 'posted', posted_at = now() - interval '9 days' where legacy_no like 'T96_';
+update ph.purchase_returns set status = 'posted', posted_at = now() - interval '7 days' where legacy_no like 'RT96_';
+grant select on ob to authenticated;
+-- لكل فاتورة: الرصيد : اللي شايلاه الفاتورة
+create function pg_temp.old() returns text language sql as $$
+  select string_agg(concat_ws(':', b.n, (select coalesce(sum(q.qty_units), 0)::float from ph.stock_balances q where q.batch_id = b.id),
+    (select coalesce(sum(m.qty_units), 0)::float from ph.stock_moves m where m.batch_id = b.id and m.doc_type = 'purchase')), ' ' order by b.n) from ob b where b.item_id = 12681 $$;
+-- الحفظ من شاشة «تعديل»: السطر الراجع بيرجع، ومعاه تعديل كميته أو حذفه. النتيجة بترجع والحفظ بيتلغي
+create function pg_temp.old_ed(p_n int, p_add numeric, p_gone boolean) returns text language plpgsql as $$
+declare v_inv bigint; v_line bigint; v text;
+begin
+  select id into v_inv from ph.purchase_invoices where legacy_no = 'T96' || p_n;
+  select min(id) into v_line from ph.purchase_invoice_lines where invoice_id = v_inv and item_id = 12681;
+  perform ph.edit_purchase(jsonb_build_object('client_uuid', gen_random_uuid(), 'purchase_id', v_inv, 'supplier_doc_no', 'T-OLD' || p_n, 'gone', case when p_gone then jsonb_build_array(v_line) else '[]' end,
+    'lines', (select jsonb_agg(jsonb_build_object('line_id', x -> 'line_id', 'item_id', x -> 'item_id', 'packs', (x ->> 'packs')::numeric + case when (x ->> 'line_id')::bigint = v_line then p_add else 0 end,
+      'bonus', x -> 'bonus', 'disc', x -> 'disc', 'price', x -> 'price') || case when (x ->> 'line_id')::bigint = v_line then '{"returned":false}' else '{}' end::jsonb)
+      from jsonb_array_elements(ph.purchase_edit_load(v_inv) -> 'lines') x where not (p_gone and (x ->> 'line_id')::bigint = v_line))));
+  select (select coalesce(sum(q.qty_units), 0)::float from ph.stock_balances q where q.batch_id = b.id) || ':' || (select coalesce(sum(m.qty_units), 0)::float from ph.stock_moves m where m.batch_id = b.id and m.doc_type = 'purchase')
+    || ':' || (select count(distinct m.business_day) from ph.stock_moves m where m.batch_id = b.id and m.doc_type = 'purchase') into v from ob b where b.n = p_n and b.item_id = 12681;
+  raise exception using errcode = 'P9999', message = v;
+exception when sqlstate 'P9999' then return p_n || '=' || sqlerrm;
+end $$;
+select tst.eq(pg_temp.old(), '1:0:0 2:0:6 3:8:8 4:0:0 5:0:0 6:0:7 7:0:6', 'قبل: فواتير منقولة، في كل واحدة سطر راجع');
+select tst.as_user('00000000-0000-0000-0000-0000000000a1');
+select tst.eq((select string_agg(pg_temp.old_ed(n, 1, false), ' ' order by n) from generate_series(1, 7) n where n <> 3), '1=8:8:1 2=8:8:1 4=10:10:1 5=8:8:1 6=8:8:1 7=8:8:1',
+  '«−» تاني ومعاه علبة زيادة: الرصيد والفاتورة بكمية السطر الجديدة، وبيوم الفاتورة');
+select tst.eq((select string_agg(pg_temp.old_ed(n, 0, true), ' ' order by n) from generate_series(1, 7) n where n <> 3), '1=0:0:1 2=0:0:1 4=0:0:1 5=0:0:1 6=0:0:1 7=0:0:1',
+  'والراجع اللي اتشال من الشاشة: رصيده زي ما كان، ومفيش حاجة منه على الفاتورة');
+select ph.purchase_line_unback(i.id, b.id) from ob b join ph.purchase_invoices i on i.legacy_no = 'T96' || b.n where b.item_id = 12681;
+select tst.eq(pg_temp.old(), '1:6:6 2:6:6 3:14:14 4:8:8 5:6:6 6:6:6 7:6:6', '«−» تاني لوحده: سطر الفاتورة رجع بالبونص، ومرة واحدة لو متكرر في الاشعار');
+select tst.eq((select string_agg(distinct r.status || ' ' || r.total, ',') from ph.purchase_returns r where r.legacy_no like 'RT96_'), 'deleted 0.00', 'والاشعارات اتمسحت');
+select tst.eq((select sum(g.amount) from ph.party_ledger g join ph.suppliers s on s.id = g.party_id where g.party_type = 'supplier' and s.legacy_id = '9861'), 336.00, 'وحساب المورد رجع بيهم');
+rollback;
+
 -- 202612251700: «−» على سطر في فاتورة مشتريات محفوظة: بيرجع للمورد في اشعار، و«−» تاني بيرجّعه شرا
 begin;
 reset role;
