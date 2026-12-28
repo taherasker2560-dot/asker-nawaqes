@@ -707,7 +707,7 @@ select 2 as src, p."ID" as rid, p."TicketID" as tk, p."ItemID" as item, coalesce
        -- سطر المحتوى مابيكتبش رصيد (فاضي): رصيده بيتحسب من اللي قبله + كميته (تحت)
        round(case when p."StoreNewPacks" is null then null
                   when coalesce(p."StoreNewUnits", 0) = 0 then p."StoreNewPacks" * coalesce(pt.parts, 1)
-                  else (p."StoreNewPacks" + p."StoreNewUnits"::numeric / coalesce(f.p, pt.parts, 1)) * coalesce(pt.parts, 1) end, 2) as bal,
+                  else (p."StoreNewPacks" + p."StoreNewUnits"::numeric / coalesce(g.p, f.p, pt.parts, 1)) * coalesce(pt.parts, 1) end, 2) as bal,
        case when t."Total" <> 0 and t.at_ok is not null then 'T' || p."TicketID" end as doc_key,
        null::bigint as op, null::bigint as card,
        coalesce(p."IsContent"::boolean, false) as isc, p."ItemID" in (select item from t_fz) as flagged
@@ -717,6 +717,12 @@ cross join t_lim l
 join t_parts pt on pt.id = p."ItemID"
 left join t_ln n on n."ID" = p."ID"
 left join t_lp f on f.id = p."ID"
+-- سطر بالعلب بس ورصيده فيه وحدات: العدد المكتوب عليه (iParts) مش مضمون في السطور القديمة، فالعدد وقتها من t_seg زي صف الكارت تحت.
+-- كان بيطلّع «فرق رصيد فارما فلاي» مش موجود: يزيد في بيعة بالعلب، ويرجع ينقص في الحركة اللي بعدها
+left join lateral (select coalesce(
+         (select s.p from t_seg s where s.item = p."ItemID" and s.at <= t.at_ok order by s.at desc limit 1),
+         (select s.p from t_seg s where s.item = p."ItemID" order by s.at limit 1)) as p) g
+  on p."Units" = 0 and coalesce(p."StoreNewUnits", 0) <> 0
 -- سطر «أصناف متنوعة» في تذكرة التحصيل (إجماليها صفر): فارما فلاي بيكتب عليه الرصيد ناقص كميته، بس رصيده (Work) مابيتغيرش
 where not (p."ItemID" = 1 and t."Total" = 0)
 -- سطر المحتوى بتاع كارت مكوّنه هو نفسه: فارما فلاي بينقص الصنف مرة واحدة (على السطر نفسه)، والمحتوى مابيحرّكش حاجة
