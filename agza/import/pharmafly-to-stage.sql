@@ -356,13 +356,14 @@ from t_cb c
 where c.id = t."ID" and t."CustomerID" > 0
   and ((coalesce(t."Collected", false) and t."Total" <> 0) or (t."Total" = 0 and abs(coalesce(t."PaidByCustomer", 0)) < 0.005));
 
--- ---------------------------------------------------------------- عدد الوحدات في العلبة وقت كل سطر (2026-12-07)
+-- ---------------------------------------------------------------- عدد الوحدات في العلبة وقت كل سطر (2026-12-07، واتغيّرت الطريقة 2026-12-28)
 -- فارما فلاي بيكتب على سطر البيع iParts = عدد الوحدات في العلبة. السطور القديمة (2018-2022) اتكتب عليها العدد اللي الصنف اتغير له
--- بعدين، مش اللي كان وقتها (اتعرف: مجموع السطور ≠ إجمالي التذكرة في آلاف التذاكر القديمة، وولا واحدة من 2023)، فالكمية وقيمة السطر
--- كانوا بيطلعوا غلط والفرق بيروح في الخصم. وسعر الوحدة عنده مقرّب لأقرب 5 قروش.
---   1) تذكرة مجموع سطورها = إجماليها (بفرق أقل من نص جنيه): iParts صح.
---   2) تذكرة فيها سطر وحدات واحد: العدد اللي يطلّع الإجمالي (سعر الوحدة = سعر العلبة ÷ العدد، بالظبط أو مقرّب لأقرب 5 قروش).
---   3) الباقي: آخر عدد اتعرف للصنف قبل التذكرة، أو أول عدد بعدها، ولو مفيش خالص: iParts.
+-- بعدين، مش اللي كان وقتها، فالكمية وقيمة السطر كانوا بيطلعوا غلط والفرق بيروح في الخصم. الحَكَم حاجتين فارما فلاي كاتبهم وقتها:
+--   أ) إجمالي التذكرة = مجموع السطور (سعر العلبة × (علب + وحدات ÷ العدد)) متقرّب لفوق لأقرب 5 قروش، على كل السنين. فالتذكرة اللي
+--      مجموعها بـ iParts راكب على إجماليها عددها صح.
+--   ب) رصيد الصنف بعد كل حركة (StoreNewPacks / StoreNewUnits): لما بيع الوحدات يفتح علبة، الفرق بين رصيدين ورا بعض بيقول العلبة كام وحدة.
+-- التذكرة اللي مش راكبة: كل سطر وحدات فيها بياخد العدد المعروف قبلها، أو بعدها، أو الأكتر حواليها، أو عدد النهارده: أول واحد إجماليها يركب بيه.
+-- لو ولا واحد: سطر واحد بس بيتغيّر عدده لرقم يركّبها (من أعداد الصنف المعروفة الأول). ولو برضه لأ: الأقرب لإجماليها.
 -- الكمية بتتحول لوحدات الصنف النهارده: (علب + وحدات ÷ العدد وقتها) × العدد النهارده (العلبة علبة، والوحدة جزء منها وقتها).
 -- سطر المحتوى (IsContent: العلبة الأصلية تحت كارت «بالقرص» أو مجموعة، بسعر صفر): وحداته بوحدات الصنف وقتها، وعلبه علب. وiParts عليه = 1
 --   (إلا سطور معدودة)، فالعدد وقتها من t_seg تحت.
@@ -375,30 +376,99 @@ from pf_raw."posItems" p
 left join t_parts pt on pt.id = p."ItemID"
 where p."ItemID" <> 1 or p."SalesPrice" <> 0;   -- صنف 1 بصفر (سطر تذكرة الدفع) مايتنقلش
 create index on t_pl (tk);
+create index on t_pl (id);
+analyze t_pl;
+-- راكبة = الإجمالي أكبر من المجموع بحاجة من صفر لـ5 قروش (وقرش سماح لكسور الأرقام)
+create or replace function pg_temp.t_fits(v numeric, total numeric) returns boolean language sql immutable as
+$$ select abs(total) - abs(v) between -0.01 and 0.06 and sign(v) = sign(total) $$;
 
--- التذاكر اللي مجموع سطورها (بالعدد المكتوب) مش = إجماليها
+-- التذاكر اللي فيها وحدات ومجموع سطورها (بالعدد المكتوب) مش راكب على إجماليها
 create temp table t_bad on commit drop as
-select c.tk, t."Total"::numeric as total, c.v, c.nu, t.at_ok
-from (select l.tk, sum(l.sp * (l.pk + l.u / l.ip)) as v, count(*) filter (where l.u <> 0 and not l.isc) as nu
-      from t_pl l group by l.tk) c
+select c.tk, t."Total"::numeric as total, c.v, t.at_ok
+from (select l.tk, sum(l.sp * (l.pk + l.u / l.ip)) as v
+      from t_pl l group by l.tk having count(*) filter (where l.u <> 0 and not l.isc) > 0) c
 join t_tk t on t."ID" = c.tk
-where t."Total" <> 0 and abs(c.v - t."Total") > 0.5;
+where t."Total" <> 0 and not pg_temp.t_fits(c.v, t."Total"::numeric);
 create index on t_bad (tk);
+analyze t_bad;
 
--- (2) التذكرة اللي فيها سطر وحدات واحد: العدد اللي يطلّع إجماليها (الأقرب للعدد النهارده لو أكتر من واحد طلع)
-create temp table t_solved on commit drop as
-select distinct on (o.id) o.id, n.p::numeric as p, abs(o.u * o.sp / n.p - o.rest) < 0.03 as exact
-from (select l.id, l.u, l.sp, l.pnow, b.total - b.v + l.sp * l.u / l.ip as rest
-      from t_bad b join t_pl l on l.tk = b.tk and l.u <> 0 and not l.isc
-      where b.nu = 1) o
-cross join generate_series(1, 400) n(p)
-where o.rest <> 0
-  and (abs(o.u * o.sp / n.p - o.rest) < 0.03 or abs(o.u * round(o.sp / n.p / 0.05) * 0.05 - o.rest) < 0.03)
-order by o.id, abs(o.u * o.sp / n.p - o.rest) < 0.03 desc,
-         least(abs(o.u * o.sp / n.p - o.rest), abs(o.u * round(o.sp / n.p / 0.05) * 0.05 - o.rest)), abs(n.p - o.pnow);
+-- العدد المعروف للصنف على الزمن: من الرصيد المكتوب بعد كل حركة (سطر بيع أو صف في كارت الصنف)، ومن سطور الوحدات في التذاكر الراكبة.
+-- رصيدين ورا بعض في نفس المخزن: علب وع × العدد + وحدات. لو العلب اتغيّرت بغير اللي اتباع علب، العدد = (فرق الوحدات) ÷ (العلب اللي اتفتحت).
+-- صف من غير رصيد مكتوب (سطر المحتوى) بيقطع السلسلة، واللي مايطلعش رقم صحيح مش دليل
+create temp table t_known on commit drop as
+with m as (
+  select 2 as src, p."ID" as rid, p."ItemID" as item, coalesce(p."StoreID", 1) as st, coalesce(t.at_ok, t."ztime") as at,
+         p."Packs"::numeric as pk, p."Units"::numeric as u, p."StoreNewPacks"::numeric as np, coalesce(p."StoreNewUnits", 0)::numeric as nu
+  from pf_raw."posItems" p join t_tk t on t."ID" = p."TicketID" where p."ItemID" <> 1
+  union all
+  select 1, k."ID", k."ItemID", coalesce(k."StoreID", 1), k."ztime", -coalesce(k."Packs", 0)::numeric, -coalesce(k."Units", 0)::numeric,
+         k."StoreNewPacks"::numeric, coalesce(k."StoreNewUnits", 0)::numeric
+  from pf_raw."ItemCards" k where k."ItemID" <> 1
+), s as (
+  select m.*, lag(m.np) over w - m.pk - m.np as opened, m.nu + m.u - lag(m.nu) over w as got
+  from m window w as (partition by m.item, m.st order by m.at, m.src, m.rid)
+)
+select s.item, s.at, s.src, s.rid, s.got / s.opened as p from s
+where s.at is not null and s.u <> 0 and s.opened <> 0 and s.got % s.opened = 0 and s.got / s.opened between 2 and 1000
+  and not (s.src = 2 and exists (select 1 from t_pl l where l.id = s.rid and not l.isc and l.u <> 0 and not exists (select 1 from t_bad b where b.tk = l.tk)))
+union all
+select l.item, t.at_ok, 2, l.id, l.ip from t_pl l join t_tk t on t."ID" = l.tk
+where l.u <> 0 and not l.isc and t.at_ok is not null and t."Total" <> 0 and not exists (select 1 from t_bad b where b.tk = l.tk);
+create index on t_known (item, at, src, rid);
+analyze t_known;
 
--- (3) العدد المعروف لكل صنف على الزمن: من التذاكر السليمة ومن اللي اتحلّت، متلخّص لحتت (كل ما العدد يتغير).
---   سطر بالوحدات في تذكرة سليمة عدده متأكد (إجماليها طلع بيه). وسطر بالعلب بس عدده بيتاخد بعد آخر تذكرة غلط: قبلها iParts نفسه مش مضمون.
+-- الحل على دورتين: التذكرة اللي اتحلت في الأولى بتبقى دليل في التانية (لو فارما فلاي مش كاتب أرصدة، الدليل كله من التذاكر)
+create temp table t_try (id bigint, tk bigint, item bigint, u numeric, sp numeric, ip numeric, total numeric, boxes numeric, sure boolean, ps numeric[]) on commit drop;
+create temp table t_pick (tk bigint, total numeric, k int, v numeric, fits boolean) on commit drop;
+create temp table t_fix (tk bigint, id bigint, p numeric) on commit drop;
+do $$
+begin
+  for pass in 1..2 loop
+    truncate t_try, t_pick, t_fix;
+    -- سطور الوحدات في التذاكر دي: العدد المعروف قبل السطر (وهو معاه)، وبعده، والأكتر في 90 يوم حواليه
+    insert into t_try
+    select l.id, l.tk, l.item, l.u, l.sp, l.ip, b.total, b.v - sum(l.sp * l.u / l.ip) over (partition by l.tk), x.p1 is not distinct from x.p2,
+           array[coalesce(x.p1, x.p2, l.ip), coalesce(x.p2, x.p1, l.ip), coalesce(x.p3, x.p1, x.p2, l.ip), l.pnow, l.ip]
+    from t_bad b join t_pl l on l.tk = b.tk and l.u <> 0 and not l.isc
+    cross join lateral (select
+      (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) <= (b.at_ok, 2, l.id) order by k.at desc, k.src desc, k.rid desc limit 1) as p1,
+      (select k.p from t_known k where k.item = l.item and (k.at, k.src, k.rid) > (b.at_ok, 2, l.id) order by k.at, k.src, k.rid limit 1) as p2,
+      (select k.p from t_known k where k.item = l.item and k.at between b.at_ok - interval '90 days' and b.at_ok + interval '90 days'
+       group by k.p order by count(*) desc, min(abs(extract(epoch from k.at - b.at_ok))), k.p limit 1) as p3) x;
+    insert into t_pick
+    select distinct on (z.tk) z.tk, z.total, z.k, z.v, pg_temp.t_fits(z.v, z.total)
+    from (select r.tk, r.total, n.k, min(r.boxes) + sum(r.sp * r.u / r.ps[n.k]) as v
+          from t_try r cross join generate_series(1, 5) n(k) group by r.tk, r.total, n.k) z
+    order by z.tk, pg_temp.t_fits(z.v, z.total) desc, abs(abs(z.total) - abs(z.v)), z.k;
+    -- ولا واحد ركّبها: سطر واحد عدده بيتغيّر (المعروف للصنف الأول، وبعده السطر اللي عدده مش أكيد، والأقرب)
+    insert into t_fix
+    select distinct on (r.tk) r.tk, r.id, n.p
+    from t_pick c join t_try r on r.tk = c.tk
+    cross join lateral (select g.p::numeric as p, exists (select 1 from t_known k where k.item = r.item and k.p = g.p) or g.p in (r.ip, r.ps[4]) as known
+                        from generate_series(1, 400) g(p)) n
+    where not c.fits and pg_temp.t_fits(c.v - r.sp * r.u / r.ps[c.k] + r.sp * r.u / n.p, c.total)
+    order by r.tk, n.known desc, r.sure, abs(n.p - r.ps[c.k]), r.id;
+    if pass = 1 then
+      -- سطر اتغيّر عدده في تذكرة فيها أكتر من سطر وحدات مش دليل كفاية: ممكن يكون السطر التاني هو الغلط
+      insert into t_known
+      select r.item, b.at_ok, 2, r.id, coalesce(f.p, r.ps[c.k])
+      from t_try r join t_pick c on c.tk = r.tk join t_bad b on b.tk = r.tk left join t_fix f on f.id = r.id
+      where b.at_ok is not null and (c.fits or (f.id is not null and not exists (select 1 from t_try o where o.tk = r.tk and o.id <> r.id)))
+        and not exists (select 1 from t_known k where k.item = r.item and k.src = 2 and k.rid = r.id);
+      analyze t_known;
+    end if;
+  end loop;
+end $$;
+
+-- العدد اللي هيتحسب بيه كل سطر
+create temp table t_lp on commit drop as
+select l.id, coalesce(f.p, r.ps[c.k], l.ip) as p, b.tk is null or c.fits or x.tk is not null as proved
+from t_pl l left join t_bad b on b.tk = l.tk
+left join t_try r on r.id = l.id left join t_pick c on c.tk = l.tk left join t_fix f on f.id = l.id left join t_fix x on x.tk = l.tk;
+create index on t_lp (id);
+
+-- العدد المعروف لكل صنف متلخّص لحتت (كل ما العدد يتغير)، من سطور الوحدات في كل تذكرة ركبت على إجماليها.
+--   وسطر بالعلب بس عدده بيتاخد بعد آخر تذكرة غلط: قبلها iParts نفسه مش مضمون.
 --   والحتة الجديدة بتبدأ من يوم التغيير نفسه مش من أول بيعة بعده: فارما فلاي مابيغيّرش عدد صنف ليه رصيد، فالرصيد بيبقى صفر الأول (بيعة خلّصته،
 --   أو صف في كارت الصنف صفّره) ويرجع بالعدد الجديد. فآخر مرة الرصيد بقى صفر بين البيعتين = وقت التغيير، ولو مفيش: أول بيعة بالعدد الجديد
 -- (الحركة اللي صفّرت الرصيد نفسها بالعدد القديم، والتغيير بعدها: فالوقت بعدها بجزء من الثانية)
@@ -411,44 +481,15 @@ where p."StoreNewPacks" = 0 and coalesce(p."StoreNewUnits", 0) = 0 and coalesce(
   and not coalesce(p."IsContent"::boolean, false) and t.at_ok is not null;
 create index on t_zero (item, at);
 create temp table t_seg on commit drop as
-select x.item, coalesce((select max(z.at) from t_zero z where z.item = x.item and z.at > x.prev_at and z.at <= x.at), x.at) as at, x.p, x.at as sold_at
+select x.item, coalesce((select max(z.at) from t_zero z where z.item = x.item and z.at > x.prev_at and z.at <= x.at), x.at) as at, x.p
 from (select o.*, lag(o.p) over w as prev, lag(o.at) over w as prev_at
-      from (select l.id, l.item, t.at_ok as at, l.ip as p
-            from t_pl l join t_tk t on t."ID" = l.tk
+      from (select l.id, l.item, t.at_ok as at, f.p
+            from t_pl l join t_lp f on f.id = l.id and f.proved join t_tk t on t."ID" = l.tk
             where not l.isc and t.at_ok is not null and t."Total" <> 0
-              and (l.u <> 0 or t.at_ok > (select coalesce(max(b.at_ok), '-infinity') from t_bad b))
-              and not exists (select 1 from t_bad b where b.tk = l.tk)
-            union all
-            select l.id, l.item, b.at_ok, s.p from t_solved s join t_pl l on l.id = s.id join t_bad b on b.tk = l.tk
-            where b.at_ok is not null) o
+              and (l.u <> 0 or t.at_ok > (select coalesce(max(b.at_ok), '-infinity') from t_bad b))) o
       window w as (partition by o.item order by o.at, o.id)) x
 where x.prev is distinct from x.p;
 create index on t_seg (item, at);
-
--- العدد اللي هيتحسب بيه كل سطر، وطريقة قيمته: ok = زي ما هي، exact = سعر العلبة ÷ العدد، round = مقرّب لأقرب 5 قروش
-create temp table t_lp on commit drop as
-select l.id,
-       case when b.tk is null or l.u = 0 or l.isc then l.ip
-            else coalesce(s.p,
-                          (select g.p from t_seg g where g.item = l.item and g.at <= b.at_ok order by g.at desc limit 1),
-                          (select g.p from t_seg g where g.item = l.item and g.at > b.at_ok order by g.at limit 1),
-                          l.ip) end as p,
-       case when b.tk is null or l.u = 0 or l.isc then 'ok' when s.exact then 'exact' else 'round' end as how
-from t_pl l left join t_bad b on b.tk = l.tk left join t_solved s on s.id = l.id;
-create index on t_lp (id);
--- تذكرة غلط فيها سطر واقع بين يوم التغيير وأول بيعة بعده: لو إجماليها بيطلع بالعدد القديم (أو أقرب ليه) تفضل عليه: إجمالي التذكرة أقوى دليل
-create temp table t_alt on commit drop as
-select l.id, l.tk, coalesce((select g.p from t_seg g where g.item = l.item and g.sold_at <= b.at_ok order by g.sold_at desc limit 1), f.p) as p
-from t_bad b join t_pl l on l.tk = b.tk join t_lp f on f.id = l.id
-where l.u <> 0 and not l.isc and not exists (select 1 from t_solved s where s.id = l.id);
-update t_lp f set p = a.p
-from t_alt a
-join (select l.tk, sum(l.sp * l.pk + l.u * case when f.how = 'round' then round(l.sp / f.p / 0.05) * 0.05 else l.sp / f.p end) as now_v,
-             sum(l.sp * l.pk + l.u * case when f.how = 'round' then round(l.sp / coalesce(a.p, f.p) / 0.05) * 0.05 else l.sp / f.p end) as old_v
-      from t_pl l join t_lp f on f.id = l.id left join t_alt a on a.id = l.id
-      where l.tk in (select a2.tk from t_alt a2 join t_lp f2 on f2.id = a2.id where a2.p <> f2.p) group by l.tk) v on v.tk = a.tk
-join t_bad b on b.tk = a.tk
-where f.id = a.id and abs(v.old_v - b.total) < abs(v.now_v - b.total);
 
 -- سطر المحتوى اللي بالوحدات: العدد وقتها من t_seg (آخر حتة قبله، أو أول حتة، أو العدد النهارده). كان بيتحسب بالعدد النهارده:
 -- صنف اتغيّر من 20 وحدة لـ2 كانت الوحدة القديمة بتطلع نص علبة، فتكلفة «بالقرص» القديمة تطلع 10 أضعاف. ورصيد فارما فلاي بعد السطور دي بيأكد العدد وقتها
@@ -461,9 +502,7 @@ create temp table t_ln on commit drop as
 select x."ID", x."TicketID", x."ItemID", x.batch_key, x.value,
        case when round(x.q, 2) = 0 and x.q <> 0 then sign(x.q) * 0.01 else round(x.q, 2) end as qty_units
 from (select l.id as "ID", l.tk as "TicketID", l.item as "ItemID", l.batch_key,
-             (l.pk + l.u / f.p) * l.pnow as q,
-             case when f.how = 'round' then l.sp * l.pk + l.u * round(l.sp / f.p / 0.05) * 0.05
-                  else l.sp * (l.pk + l.u / f.p) end as value
+             (l.pk + l.u / f.p) * l.pnow as q, l.sp * (l.pk + l.u / f.p) as value
       from t_pl l join t_lp f on f.id = l.id) x;
 
 -- كارت مكوّنه هو نفسه (t_self): فارما فلاي بيكتب مع سطره سطر محتوى لنفس العلبة بسعر صفر، ومابينقصش الرصيد غير مرة (زي دفتر الحركة تحت).
@@ -486,9 +525,9 @@ from t_ln l join t_tk t on t."ID" = l."TicketID"
 where t."Total" <> 0 and t.at_ok is not null and l."ID" not in (select id from t_twin);
 
 -- صافي التذكرة = فارمافلاي بالظبط (Total − Discount، بالموجب للمرتجع). مجموع السطور مش دايمًا = Total
--- (900 تذكرة تقريبًا، وكسور القروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي
+-- (إجمالي فارما فلاي متقرّب لفوق لأقرب 5 قروش): الفرق بيتحسب خصم، عشان الصافي وحساب العميل يطابقوا فارمافلاي
 -- السطور أقل من صافي التذكرة:
---   أقل من جنيه = كسور قروش (تقريب كل سطر لقرش): الفرق بيتحط على آخر سطر.
+--   أقل من جنيه = كسور قروش (تقريب إجمالي التذكرة لأقرب 5 قروش): الفرق بيتحط على آخر سطر.
 --   جنيه أو أكتر (سعر اتعدّل أو سطر اتمسح في فارمافلاي): سطر «أصناف متنوعة» (صنف 1) بالفرق، عشان العميل يتحاسب
 --   على اللي فارمافلاي حاسبه عليه من غير ما سعر صنف حقيقي يتغير.
 create temp table t_gap on commit drop as
@@ -574,8 +613,9 @@ where f."Operation" = 9 and f."DealerID" > 0 and f."Amount" <= -0.005 and f."zti
 -- «ضريبة» الفاتورة (VatValue) و«1% ضريبة» (applyonepercent / OnePercentValue): للشرا بس، ph.import_vat
 -- «رقم المنشأة للفاتورة» (InvoiceRef2) و«خصم اضافى» / «تكاليف اضافية» (extradiscount / extracharge) و«نوع الفاتورة» (InvoiceType:
 -- 1 = بحساب سعر التكلفة لكل صنف): ph.import_purchase_extras
+-- original_legacy (للمرتجع): الفاتورة اللي سطورها عليها Returned = رقم المرتجع ده، وسطور «أصناف متنوعة» كمان: ph.import_return_links
 insert into stage.purchases (doc_key, legacy_no, supplier_code, supplier_doc_no, at, location_code, is_return, paid, amount, settled, entered_at,
-                             vat_total, one_pct, one_pct_value, ref2, extra_discount, extra_charge, invoice_type)
+                             vat_total, one_pct, one_pct_value, ref2, extra_discount, extra_charge, invoice_type, original_legacy)
 select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_code"), ''),
        date_trunc('day', case when i."inv_date" between l.lo and l.hi and i."inv_date"::date <= coalesce(i."ztime", i."inv_date")::date then i."inv_date"
             else i."ztime" end) + interval '12 hours',
@@ -589,17 +629,17 @@ select 'P' || i."ID", i."ID"::text, i."vendor_id"::text, nullif(btrim(i."inv_cod
        nullif(btrim(i."InvoiceRef2"), ''),
        case when i."SalesReturn" <> 2 and i."extradiscount" > 0 then round(i."extradiscount"::numeric, 2) end,
        case when i."SalesReturn" <> 2 and i."extracharge" > 0 then round(i."extracharge"::numeric, 2) end,
-       case when i."SalesReturn" <> 2 then i."InvoiceType" end
+       case when i."SalesReturn" <> 2 then i."InvoiceType" end, o.inv::text
 from pf_raw."PurchaseInvoices" i cross join t_lim l
+left join (select p."Returned" as ret, min(p."inv_id") as inv from pf_raw."PurchaseItems" p where p."Returned" > 0 group by 1) o
+  on o.ret = i."ID" and i."SalesReturn" = 2
 where i."vendor_id" > 0
   and (i."inv_date" between l.lo and l.hi or i."ztime" between l.lo and l.hi);
 
 -- «ضريبة» السطر: قيمة في العلبة (PurchaseItems.tax) ونسبتها (VatPercent)، ph.import_vat؛ «رقم التشغيلة» (PatchNumber)، ph.import_purchase_extras
 -- الكمية علب + «أجزاء» بالظبط (الدفتر بيشيل 6 أرقام بعد العلامة من 202612109800)، والأجزاء بعدد وحدات العلبة وقت كتابة الفاتورة (t_seg، زي صف الكارت
 --   تحت): بالعدد النهارده فواتير صنف عدده اتغيّر كان مجموع سطورها مايساويش إجماليها
--- «Returned» = رقم فاتورة المرتجع «~» اللي رجّعت السطر للمورد: ph.import_return_links بيربط المرتجع بفاتورته (202612122700)
-insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no,
-                                  returned_legacy)
+insert into stage.purchase_lines (doc_key, line_no, item_code, batch_key, packs, bonus_packs, public_price, cost_total, expiry, tax, vat_pct, patch_no)
 select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p."ID"), p."item_id",
        case when p."expirydate" is not null then p."item_id" || ':' || to_char(p."expirydate", 'YYYY-MM-DD') end,
        abs(p."packs" + p."units"::numeric / coalesce(g.p, pt.parts, 1)), greatest(coalesce(p."bonus", 0), 0),
@@ -610,8 +650,7 @@ select 'P' || p."inv_id", row_number() over (partition by p."inv_id" order by p.
            * (p."packs" + p."units"::numeric / coalesce(g.p, pt.parts, 1)))::numeric, 2),
        p."expirydate"::date,
        case when p."tax" > 0 then abs(p."tax")::numeric end, case when p."VatPercent" between 0 and 100 then p."VatPercent"::numeric end,
-       nullif(btrim(p."PatchNumber"), ''),
-       case when coalesce(p."Returned", 0) > 0 then p."Returned"::text end
+       nullif(btrim(p."PatchNumber"), '')
 from pf_raw."PurchaseItems" p
 join stage.purchases h on h.doc_key = 'P' || p."inv_id"
 left join t_parts pt on pt.id = p."item_id"
