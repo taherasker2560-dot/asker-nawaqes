@@ -1637,6 +1637,7 @@ window.AskerEN = {
   "مفيش عميل عدّى حده.": "No customer is over their limit.",
   "اتحركوا النهارده": "Moved today",
   "باقي اللي عدّوا الحد": "Other accounts over the limit",
+  "معدّيين الحد واتحركوا النهارده كمان": "Also over the limit and moved today",
   "آخر عملية": "Last movement",
   "قربوا من الحد (90% أو أكتر)": "Close to the limit (90% or more)",
   "الرصيد = آخر حركة للعميل في فارمافلاي (بيع أو دفع)، والحد من كارت العميل. {0} عميل دافعين مقدّم.": "Balance = the customer's last movement in PharmaFly (sale or payment); the limit is from the customer's card. {0} customers paid in advance.",

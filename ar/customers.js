@@ -977,7 +977,7 @@
     const html =
       `<button type="button" class="secondary small cu-back" data-cu-back>→ رجوع للعملاء</button>` +
       `<div class="cu-head"><div class="cu-name"><strong class="notr">${esc(c.name)}</strong> <span class="hint">كود ${esc(c.id)}</span></div>` +
-      `<div class="cu-bal ${b.cls}">${esc(b.text)}</div><div class="hint">${esc(limLine)}</div>` + lastOpHtml() + limHtml() +
+      `<div class="cu-bal ${b.cls}">${esc(b.text)}</div><div class="hint">${esc(limLine)}</div>` + lastOpHtml() + othersHtml() + limHtml() +
       (st.monthDone ? `<div class="cu-sum"><div>اشترى الشهر ده<b>${esc(money(sums.bought))} ج</b></div><div>دفع الشهر ده<b class="paid">${esc(money(sums.paid))} ج</b></div></div>` : '') +
       payHtml() + phoneHtml() + linkHtml() +
       '</div>' +
@@ -995,6 +995,13 @@
     if (!st.last || !st.moves.length) return '';
     const m = st.moves[0], t = parseAt(m.at);
     return `<div class="cu-last"><span class="cu-last-tag">آخر عملية${t ? ' · ' + esc(dayLabel(t, new Date())) : ''}</span>${moveHtml(m)}</div>`;
+  }
+  // the other accounts over their limit that moved today, under that movement (owner 2026-12-29: «بيظهرلى اخر حساب معدى فقط … لو فى التحديثه 2 او تلاته مش بشوفهم»):
+  // each notification opens one account, so the ones before it are a tap away here
+  function othersHtml() {
+    if (!st.last) return '';
+    const more = movedToday(creditOnly(list || []).filter((c) => isOver(c) && String(c.id) !== String(st.c.id)), new Date());
+    return more.length ? `<div class="cu-others"><h3 class="al-h">معدّيين الحد واتحركوا النهارده كمان <b class="al-n">${more.length}</b></h3>${more.map(rowHtml).join('')}</div>` : '';
   }
   let pushed = 0;
   function openStatement(id, last) {
@@ -1189,13 +1196,24 @@
     // the phone's back button closes the statement
     window.addEventListener('popstate', (e) => { if (st && !(e.state && e.state.cuSt === pushed)) closeStatement(); });   // the suppliers' statement keeps its own page
   }
+  // under the top bar, so what the notification was about is in sight on a phone
+  function toTop(id) {
+    const el = $(id);
+    if (el && el.scrollIntoView) { el.style.scrollMarginTop = '76px'; el.scrollIntoView({ block: 'start' }); }
+  }
   // a tap on «حساب معدّي الحد اتحرك» (owner 2026-12-21): his account, read fresh, with the last movement on top. The system may still be opening
   // (sign-in, the list), so it is tried for a few seconds
+  // several accounts in one update ('over'): the list «عدّوا الحد» starts under the totals and the search, below the edge of a phone, so it is brought into sight
   async function openFromAlert(id) {
     for (let i = 0; i < 20; i++) {
       if (db()) {
+        if (id === 'over') presetView('over');
         await loadList(true);
-        if ((list || []).some((c) => String(c.id) === String(id))) { openStatement(id, true); return true; }
+        if (id === 'over' && list && list.length) {
+          if (!st) toTop('cuRows');
+          return true;
+        }
+        if ((list || []).some((c) => String(c.id) === String(id))) { openStatement(id, true); toTop('cuSt'); return true; }
         if (list && list.length) return false;
       }
       await new Promise((ok) => setTimeout(ok, 500));
