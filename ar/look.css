@@ -3069,3 +3069,52 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 #usagePanel .ug-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: center; font-size: 12.5px; }
 #usagePanel .ug-two > div { min-width: 0; }
 #usagePanel .ug-how summary { cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 700; color: var(--crimson-ink); }
+
+/* «📦 الأوفر ستوك» (ar/overstock.js, owner 2026-12-29): the airy look, the colour in small touches; cards on the phone, a table on a wide screen */
+#overstockPanel .dy-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin: 0 0 8px; }
+#overstockPanel .os-top { text-align: center; }
+#overstockPanel .os-top > span, #overstockPanel .os-two span { color: var(--muted); font-size: 12.5px; }
+#overstockPanel .os-big { display: block; font-size: 30px; font-weight: 800; color: var(--crimson); line-height: 1.5; }
+#overstockPanel .os-big small { font-size: 13px; font-weight: 600; }
+#overstockPanel .os-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 8px; text-align: center; }
+#overstockPanel .os-two .dy-card { margin: 0; min-width: 0; }
+#overstockPanel .os-two b { display: block; font-size: 19px; font-weight: 800; color: var(--crimson); overflow-wrap: anywhere; }
+#overstockPanel .os-at { margin: 0 0 8px; text-align: center; font-size: 12px; color: var(--muted); }
+#overstockPanel .os-seg { display: flex; gap: 6px; margin: 0 0 8px; }
+#overstockPanel .os-seg button { flex: 1; width: auto; min-width: 0; min-height: 42px; margin: 0; padding: 6px 4px; border: 1.5px solid transparent !important; border-radius: 14px; background: var(--rose); color: var(--crimson-ink); font-size: 14px; font-weight: 600; box-shadow: none; }
+#overstockPanel .os-seg button.on { border-color: var(--crimson) !important; font-weight: 800; }
+#overstockPanel .os-q { margin: 0; font-size: 13.5px; font-weight: 700; }
+#overstockPanel .os-move { margin: 4px 0 6px; font-size: 13px; color: var(--muted); }
+#overstockPanel .os-move b { margin-inline-end: 6px; color: var(--crimson); }
+#overstockPanel .os-move b.os-up { color: var(--bad, #a3162f); }
+#overstockPanel .os-chart svg { display: block; width: 100%; height: 90px; }
+#overstockPanel .os-chart polyline { fill: none; stroke: var(--crimson); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#overstockPanel .os-chart path { fill: none; stroke: var(--crimson); stroke-width: 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+#overstockPanel .os-ax { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+#overstockPanel .dy-search input[type="search"] { border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+#overstockPanel .os-tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+#overstockPanel .os-tbl i { margin-inline-end: 4px; font-style: normal; color: var(--muted); }
+#overstockPanel .os-tbl td.os-n { text-align: right; overflow-wrap: anywhere; }
+html[dir="ltr"] #overstockPanel .os-tbl td.os-n { text-align: left; }
+#overstockPanel .os-tbl td.os-v { font-weight: 800; color: var(--crimson); }
+@media (max-width: 759px) {
+  #overstockPanel .os-tbl, #overstockPanel .os-tbl tbody { display: block; }
+  #overstockPanel .os-tbl thead { display: none; }
+  #overstockPanel .os-tbl tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "n n v" "a b c" "d e e"; gap: 2px 6px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  #overstockPanel .os-tbl td { display: block; padding: 0; border: 0; background: transparent; font-size: 12px; line-height: 1.6; }
+  #overstockPanel .os-tbl td.os-n { grid-area: n; font-size: 13.5px; font-weight: 700; }
+  #overstockPanel .os-tbl td.os-v { grid-area: v; font-size: 16px; text-align: end; }
+  #overstockPanel .os-tbl td.os-bal { grid-area: a; }
+  #overstockPanel .os-tbl td.os-year { grid-area: b; }
+  #overstockPanel .os-tbl td.os-ex { grid-area: c; }
+  #overstockPanel .os-tbl td.os-cost { grid-area: d; }
+  #overstockPanel .os-tbl td.os-exp { grid-area: e; }
+}
+@media (min-width: 760px) {
+  #overstockPanel .os-tbl i { display: none; }
+  #overstockPanel .os-tbl th { padding: 8px 6px; border: 0; background: var(--rose); color: var(--crimson-ink); font-size: 12.5px; font-weight: 700; text-align: center; }
+  #overstockPanel .os-tbl td { padding: 8px 6px; border: 0; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+  #overstockPanel .os-tbl td.os-n { white-space: normal; }
+}
+#overstockPanel button.os-more { width: 100%; margin: 8px 0; }
+#overstockPanel .os-how summary { cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 700; color: var(--crimson-ink); }
