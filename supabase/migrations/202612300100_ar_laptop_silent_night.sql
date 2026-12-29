@@ -1,4 +1,4 @@
--- 202612300100_ar_laptop_silent_night (NOT applied yet: needs the owner's approval on the phone)
+-- 202612300100_ar_laptop_silent_night (applied 2026-12-30 on the owner's «عدله», approved on his phone)
 -- ASKER: since 2026-12-30 the laptop asks for no update at night (the owner: «وقف طلب التحديث بعد ١٢ فى الشتا و بعد ٢ فى الصيف»), so every
 -- morning the phone would say «تنبيه: اللاب ما بعتش حاجة من 9 ساعة، شوف اللابتوب» about a healthy laptop (owner: «عدله»).
 -- One condition of ar_sync_news, block 1, changes; the sentence, the 6 hours and everything else stay:
