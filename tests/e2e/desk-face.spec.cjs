@@ -261,11 +261,14 @@ run('Desk face step 3: F1 the guide, F4 a letter on every button, ↑ ↓ Enter 
  await page.keyboard.press('Alt+KeyT');
  assert.equal(await page.$eval('#nightMode',(x)=>x.checked),!night,'Alt+T = the night look');
  await page.keyboard.press('Alt+KeyT');
+ // the card comes on the notes' own timer and desk-keys.js looks for the box for 3 seconds only: let the card arrive first, then leave the home
+ await page.click('#deskSide [data-dgroup="home"]');
+ await page.waitForSelector('#notesCard:not(.hidden)',{timeout:20000});
+ await page.evaluate(()=>window.AskerApp.showTab('stockval'));
  await page.keyboard.press('Alt+KeyN');
  await page.waitForSelector('#homePanel:not(.hidden)');
- const notesShown=await page.waitForSelector('#notesCard:not(.hidden)',{timeout:4000}).then(()=>true,()=>false);
- if(notesShown)await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='ntText');
- console.log('  Alt+N: home'+(notesShown?' + the cursor in «ملاحظاتي»':' (the notes card stays hidden in the fake)'));
+ await page.waitForFunction(()=>document.activeElement&&document.activeElement.id==='ntText');
+ console.log('  Alt+N: home + the cursor in «ملاحظاتي»');
 },{home:true});
 
 // «الكاشير», PharmaFly's way (owner 2026-12-05: «طريقة البيع تبقى قريبة من فارما فلاي … شاشات بتتحرك … نفس طريقة عرض البيانات», then «تبقى نفس اختصارات فارما فلو»;
