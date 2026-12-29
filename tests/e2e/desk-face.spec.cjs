@@ -43,7 +43,7 @@ run('Desk face: the phone stays the phone; on the laptop the side list, the keys
  assert.equal(await lit(page),'purchases','the phone bar follows');
  assert.equal(await page.isVisible('#deskSide [data-dfor="purchases"]'),true,'its small tabs open under it');
  assert.equal(await page.isVisible('#deskSide [data-dfor="accounts"]'),false);
- assert.deepEqual(await page.$$eval('#deskSide [data-dfor="purchases"] .dk-ph',(b)=>b.map((x)=>x.textContent)),['نواقص','طلبيات','مخزون']);
+ assert.deepEqual(await page.$$eval('#deskSide [data-dfor="purchases"] .dk-ph',(b)=>b.map((x)=>x.textContent)),['نواقص','طلبيات']);
  await page.click('#deskSide [data-dtab="docs"]');
  await page.waitForSelector('#docsPanel:not(.hidden)');
  await page.waitForFunction(()=>document.querySelector('#deskSide [data-dtab="docs"]').classList.contains('on')&&document.querySelector('.subbar [data-tab="docs"]').classList.contains('on'));
