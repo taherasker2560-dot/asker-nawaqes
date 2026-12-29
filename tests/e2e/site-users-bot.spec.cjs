@@ -14,10 +14,9 @@ const people=(page)=>page.$$eval('#suList .su-person',r=>r.map(x=>({key:x.datase
 
 run('Bot: «👥 المستخدمين» lists every person with his state, installs and «منبه الدوا»; four numbers; filters and a search',async({page})=>{
  await page.evaluate(([l])=>{window.__fakeRpcs={ar_people_list:()=>l}},[LIST]);
- await page.click('[data-group="sales"]');
+ await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="users"]');
  await page.waitForSelector('#siteUsers:not([hidden])');
- assert.equal(await text(page,'#suSummary'),'👥 المستخدمين · 6');
- await page.click('#suSummary');
+ assert.equal(await text(page,'#suSummary'),'👥 مستخدمين الموقع · 6');
  await page.waitForSelector('.su-tiles .su-tile');
  assert.deepEqual(await page.$$eval('.su-tile',t=>t.map(x=>x.innerText.replace(/\s+/g,' ').trim())),[
   'نزّلوا الموقع على الموبايل 3 1 عملاء أجل + 2 حسابات موقع','فتحوا آخر 7 أيام 3 من 6 شخص','⏰ نزّلوا «منبه الدوا» 2 3 موبايل بيقول «أنا شغّال»','غالبًا شالوا 2 ما فتحوش من 30 يوم أو الإشعار رجع']);
@@ -60,9 +59,8 @@ run('Bot: «👥 المستخدمين» lists every person with his state, insta
 
 run('Bot: «👥 المستخدمين» — «باسورد جديد» shows the 6 digits with a WhatsApp message; «امسح الحساب» asks, deletes and takes him off the list',async({page})=>{
  await page.evaluate(([l])=>{window.__calls=[];window.__fakeRpcs={ar_people_list:()=>l,ar_site_user_reset:(a)=>{window.__calls.push(['reset',a]);return {ok:true,password:'483920'}},ar_site_user_delete:(a)=>{window.__calls.push(['delete',a]);return {ok:true}}}},[LIST]);
- await page.click('[data-group="sales"]');
+ await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="users"]');
  await page.waitForSelector('#siteUsers:not([hidden])');
- await page.click('#suSummary');
  await page.waitForSelector('[data-su="site:7"]');
  page.once('dialog',d=>{assert.match(d.message(),/باسورد جديد للمستخدم ده/);d.accept()});
  await page.click('[data-su-reset="7"]');
@@ -79,15 +77,16 @@ run('Bot: «👥 المستخدمين» — «باسورد جديد» shows the 
  await page.click('[data-su-del="9"]');
  await page.waitForSelector('[data-su="site:9"]',{state:'detached'});
  assert.deepEqual(await page.evaluate(()=>window.__calls),[['reset',{p_user:7}],['delete',{p_user:9}]]);
- assert.equal(await text(page,'#suSummary'),'👥 المستخدمين · 5');
+ assert.equal(await text(page,'#suSummary'),'👥 مستخدمين الموقع · 5');
 },{home:true});
 
 run('Bot: «👥 المستخدمين» stays away for staff (the server refuses) and before the migration (no such function)',async({page})=>{
- // the server answers an error (staff, or the function is not on the server yet): the card is hidden, nothing breaks
+ // the server answers an error (staff, or the function is not on the server yet): the list is hidden and a line says it could not be read, nothing breaks
  await page.evaluate(()=>{window.__fakeRpcs={ar_people_list:()=>null}});
- await page.click('[data-group="sales"]');
- await page.waitForSelector('#storeOrdersPanel:not(.hidden)');
- await page.waitForTimeout(700);
+ await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="users"]');
+ await page.waitForSelector('#suEmpty:not(.hidden)');
+ assert.equal(await text(page,'#suEmpty'),'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.');
  assert.equal(await page.$eval('#siteUsers',e=>e.hidden),true);
+ await page.click('[data-group="sales"]');await page.waitForSelector('#storeOrdersPanel:not(.hidden)');
  assert.equal(await page.$eval('#storeSettings',e=>e.hidden),false,'the settings next to it are untouched');
 },{home:true});

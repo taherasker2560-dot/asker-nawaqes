@@ -1,7 +1,7 @@
 /* «📄 فواتير المندوبين» (owner 2026-11-16: «الفاتورة بتتبعت على نفس واتس الوارد، المفروض انت تعرفها من الارقام والحسابات»): the picture of the invoice a
    warehouse's rep sends on WhatsApp when the order goes out. The laptop recognises it by its numbers and accounts (Hub\reader\CLAUDE_READER.ps1), reads it whole and checks it
    (Hub\repinv\REP_INVOICES.ps1, read only): the arithmetic of the paper, each line against PharmaFly (the same item, its price) and against the discount of the last purchase of
-   that item from that warehouse, «was it ordered», and the warehouse's account against ours. File asker-private/repinv/invoices.json (owner only), shown at the top of «الطلبيات».
+   that item from that warehouse, «was it ordered», and the warehouse's account against ours. File asker-private/repinv/invoices.json (owner only), a report of its own behind «📊 التقارير» (under «الطلبيات» until 2026-12-29).
    Nothing is written from here. */
 (function (root) {
   'use strict';
@@ -102,7 +102,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
-  let data = null, loading = null, loadedAt = 0;
+  let data = null, loading = null, loadedAt = 0, failed = false;   // failed: the file could not be read now (not «there is none»)
   const chip = ([t, tone]) => `<span class="rep-chip ${tone}">${esc(t)}</span>`;
   function lineHtml(l) {
     const cs = chips(l);
@@ -128,7 +128,9 @@
     if (!box) return;
     const list = recent(data);
     box.classList.toggle('hidden', !list.length);
-    if (!list.length) return;
+    $('repEmpty').classList.toggle('hidden', !!list.length);
+    $('repEmpty').textContent = failed && !data ? 'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.' : 'مفيش فواتير مندوبين وصلت آخر 7 أيام.';
+    if (!list.length) { $('repCount').textContent = ''; return; }
     $('repCount').textContent = String(list.length);
     $('repOld').classList.toggle('hidden', !(data && isOld(data.generatedAt)));
     $('repList').innerHTML = list.map((x, i) => invHtml(x, i === 0)).join('');
@@ -141,9 +143,10 @@
       try {
         const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
         const gone = error && /not.?found/i.test(error.message || '');
+        failed = !gone && !!(error || !blob);
         data = gone ? null : error || !blob ? data : parse(JSON.parse(await blob.text()));   // a refresh the net cut keeps what is on the screen
         loadedAt = Date.now();
-      } catch (e) { /* what is on the screen stays */
+      } catch (e) { failed = true; /* what is on the screen stays */
       } finally {
         loading = null;
         draw();

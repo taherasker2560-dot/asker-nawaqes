@@ -12,13 +12,14 @@
   // [key, label, group]: every section of the bot that can be given, and the extras
   const SECTIONS = [
     ['tempsale', 'البيع المؤقت', 'المبيعات'], ['return', 'المرتجع (في البيع المؤقت)', 'المبيعات'], ['credit', 'البيع للعملاء الآجل', 'المبيعات'], ['storeorders', 'الموقع', 'المبيعات'],
+    ['care', 'رسايل العملاء', 'المبيعات'], ['wait', 'الانتظار (طلب مش موجود، وكلّم دول)', 'المبيعات'],
     ['stock', 'المخزون', 'المخزون'], ['count', 'جرد المخزون', 'المخزون'], ['expiry', 'الصلاحيات', 'المخزون'], ['returns', 'تجهيز المرتجعات (جوه الصلاحيات)', 'المخزون'],
-    ['short', 'النواقص', 'المشتريات'], ['read', 'الوارد', 'المشتريات'], ['translate', 'الترجمة', 'المشتريات'], ['drafts', 'الطلبيات', 'المشتريات'], ['docs', 'الفواتير', 'المشتريات'], ['suppliers', 'قوايم المخازن', 'المشتريات'], ['wait', 'الانتظار (طلب مش موجود، وكلّم دول)', 'المشتريات'], ['photos', 'صور مطلوبة', 'المشتريات'],
-    ['customers', 'العملاء', 'الحسابات'], ['care', 'رسايل العملاء', 'خدمة العملاء'], ['search', 'البحث اللي فوق الأقسام', 'عام'],
+    ['short', 'النواقص', 'المشتريات'], ['read', 'الوارد', 'المشتريات'], ['translate', 'الترجمة', 'المشتريات'], ['drafts', 'الطلبيات', 'المشتريات'], ['docs', 'الفواتير', 'المشتريات'], ['suppliers', 'قوايم المخازن', 'المشتريات'], ['photos', 'صور مطلوبة', 'المشتريات'],
+    ['customers', 'العملاء', 'الحسابات'], ['search', 'البحث اللي فوق الأقسام', 'عام'],
   ];
   // the bot's tabs a staff member can be given, and their place in the bottom bar
-  const GROUP = { short: 'purchases', read: 'purchases', translate: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', wait: 'purchases', photos: 'purchases', stock: 'purchases', count: 'purchases', expiry: 'purchases', customers: 'accounts', storeorders: 'sales', tempsale: 'sales', care: 'care' };
-  const PGROUP = { short: 'short', read: 'short', translate: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', wait: 'orders', photos: 'orders', stock: 'stock', count: 'stock', expiry: 'stock' };
+  const GROUP = { short: 'purchases', read: 'purchases', translate: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', photos: 'purchases', stock: 'stock', count: 'stock', expiry: 'stock', customers: 'accounts', storeorders: 'sales', tempsale: 'sales', care: 'sales', wait: 'sales' };
+  const PGROUP = { short: 'short', read: 'short', translate: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', photos: 'orders' };
   const TABS = Object.keys(GROUP);
   // «returns» (preparing the returns statement) lives inside «الصلاحيات»: it opens that tab for him even when «الصلاحيات» itself is not open
   const allowedTabs = (perms) => TABS.filter((t) => (perms || []).includes(t) || (t === 'expiry' && (perms || []).includes('returns')));
@@ -157,7 +158,7 @@
       box.innerHTML = '<h2>حسابك متوقف</h2><p class="hint">كلّم صاحب الصيدلية لو محتاج تدخل تاني.</p>';
       return;
     }
-    const label = (t) => { const b = document.querySelector(`.subbar [data-tab="${t}"]`); return b ? b.textContent.trim() : t === 'care' ? 'رسايل العملاء' : t; };
+    const label = (t) => { const b = document.querySelector(`.subbar [data-tab="${t}"]`); return b ? b.textContent.trim() : t; };
     box.innerHTML = `<h2>أهلاً <span class="notr">${esc(me.name)}</span></h2>` +
       (tabs.length ? tabs.map((t) => `<button type="button" class="stf-big" data-stf-go="${t}"><i aria-hidden="true">${ICON[t] || '•'}</i><span>${esc(label(t))}</span></button>`).join('')
         : '<p class="hint">لسه مفيش أقسام مفتوحة لك. كلّم صاحب الصيدلية.</p>') + '<div id="workPush" class="stf-push"></div>';
@@ -251,6 +252,27 @@
     const { data, error } = await db().from('ar_activity').select('at,tbl,op,info').eq('user_id', id).order('at', { ascending: false }).limit(40);
     if (error) { box.innerHTML = `<p class="status bad">${esc(error.message)}</p>`; return; }
     box.innerHTML = (data || []).map((a) => `<div class="stf-act"><small>${esc(when(a.at))}</small> <span>${esc(activityText(a))}</span></div>`).join('') || '<p class="hint">لسه ما عملش حاجة.</p>';
+  }
+  // «👥 شغل الموظفين» (2026-12-29, ar/reports.js): the same «اللي عمله», every person on one page of the reports; owner only
+  async function openLog() {
+    const box = $('slRows');
+    if (!box || isStaff() || !db()) return;
+    if (!box.dataset.bound) {
+      box.dataset.bound = '1';
+      box.addEventListener('toggle', (e) => { const d = e.target; if (d.matches && d.matches('[data-sl]') && d.open) loadLog(d.dataset.sl, d.querySelector('.stf-log')); }, true);
+    }
+    box.innerHTML = '<p class="hint">بيحمّل…</p>';
+    let rows = null, why = '';
+    try {
+      const { data, error } = await db().from('ar_staff').select('user_id,name,active,last_seen_at').order('created_at', { ascending: true });
+      if (error) throw error;
+      rows = data || [];
+    } catch (e) { why = (e && e.message) || String(e); }
+    if (!rows) { box.innerHTML = `<p class="status bad">${esc('مقدرتش أجيب الموظفين: ' + why)}</p>`; return; }
+    box.innerHTML = rows.map((s) => `<details class="stf-card" data-sl="${esc(s.user_id)}"><summary class="stf-head"><strong class="notr">${esc(s.name)}</strong>` +
+      `<small class="hint">${s.last_seen_at ? esc('آخر دخول: ' + when(s.last_seen_at)) : 'لسه ما دخلش'}</small>${s.active ? '' : '<span class="stf-tag off">موقوف</span>'}</summary><div class="stf-log"></div></details>`).join('') || '<p class="hint">لسه مفيش موظفين.</p>';
+    const first = box.querySelector('[data-sl]');
+    if (first) first.open = true;
   }
   function bindAdmin() {
     const box = $('staffAdmin');
@@ -360,5 +382,5 @@
   }
   bind();
   linkLogin();
-  root.AskerStaff = { check, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '' };
+  root.AskerStaff = { check, openLog, isStaff, can, preview: () => !!(me && me.preview), myId: () => (me && !me.preview ? me.user_id : null), myName: () => (me && me.name) || '', fixTab: (t) => (isStaff() ? fixTab(t, me.active ? me.perms : []) : t), nameOf: (id) => (staffList.find((s) => s.user_id === id) || {}).name || '' };
 })(typeof window === 'undefined' ? globalThis : window);

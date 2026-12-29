@@ -15,7 +15,7 @@ for (const x of S.ALL) {
 }
 // the screens inside a section name the section they open and the block they scroll to; both are in the page
 // «📊 التقارير» and the report screens of their own (2026-11-27) have no small tab: they open from that page (ar/reports.js; tests/reports.cjs checks the app knows them)
-const tabs = new Set([...html.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]).concat(['home', 'care', 'reports'], require('../ar/reports.js').OWN));
+const tabs = new Set([...html.matchAll(/data-tab="(\w+)"/g)].map((m) => m[1]).concat(['home', 'reports'], require('../ar/reports.js').OWN));
 let inside = 0;
 for (const x of S.ALL) {
   const [id, , , , tab, anchor, app] = x;
@@ -29,7 +29,9 @@ for (const x of S.ALL) {
     assert.ok(new RegExp('id="' + anchor + '"').test(html), id + ' scrolls to a block that is in the page: #' + anchor);
   } else assert.equal(S.ANCHOR_OF[id], undefined);
 }
-assert.ok(inside >= 14, 'the new screens are in the list: ' + inside);
+assert.ok(inside >= 10, 'the screens inside a section are in the list: ' + inside);
+// the four reports that were blocks of a work screen until 2026-12-29 keep their ids (they are saved on his phone) and open their own screen
+assert.deepEqual(['users', 'compare', 'repinv', 'returns'].map((id) => [S.TAB_OF[id], S.ANCHOR_OF[id]]), [['siteusers', undefined], ['compare', undefined], ['repinv', undefined], ['retlist', undefined]]);
 for (const id of ['users', 'sitesettings', 'newitems', 'compare', 'repinv', 'returns', 'wait', 'pay']) assert.ok(ids.includes(id), 'on the list: ' + id);
 // the first six are the same as always
 assert.deepEqual(S.DEFAULT, ['short', 'read', 'drafts', 'docs', 'tempsale', 'stock']);

@@ -73,12 +73,12 @@ run('Staff: a staff member sees only the sections open for him',async({page})=>{
  assert.deepEqual(await page.$$eval('#staffHomePanel [data-stf-go]',b=>b.map(x=>x.dataset.stfGo)),['expiry','tempsale']);
  const shown=sel=>page.$eval(sel,e=>getComputedStyle(e).display!=='none'&&!e.classList.contains('hidden'));
  assert.equal(await shown('#homePanel'),false);assert.equal(await shown('.topsearch'),false);assert.equal(await shown('#logoutBtn'),false);
- assert.equal(await shown('[data-group="accounts"]'),false);assert.equal(await shown('[data-group="care"]'),false);
- assert.equal(await shown('[data-group="purchases"]'),true);assert.equal(await shown('[data-group="sales"]'),true);
- // «المشتريات» opens straight on his one open tab there; the other tabs are not there
- await page.click('[data-group="purchases"]');
+ assert.equal(await shown('[data-group="accounts"]'),false);assert.equal(await shown('[data-group="purchases"]'),false);
+ assert.equal(await shown('[data-group="stock"]'),true);assert.equal(await shown('[data-group="sales"]'),true);
+ // «المخزون» opens straight on his one open tab there; the other tabs are not there
+ await page.click('[data-group="stock"]');
  assert.ok(await shown('#expiryPanel'));assert.equal(await shown('#shortPanel'),false);
- assert.equal(await shown('.subbar [data-tab="short"]'),false);assert.equal(await shown('.subbar [data-tab="expiry"]'),true);
+ assert.equal(await shown('.subbar [data-tab="stock"]'),false);assert.equal(await shown('.subbar [data-tab="subsreview"]'),false);assert.equal(await shown('.subbar [data-tab="expiry"]'),true);
  // a closed tab asked for by the code still lands on an open one
  await page.evaluate(()=>window.AskerApp.showTab('customers'));
  assert.equal(await shown('#customersPanel'),false);assert.ok(await shown('#staffHomePanel'));

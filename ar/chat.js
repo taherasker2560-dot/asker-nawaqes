@@ -1,6 +1,6 @@
-/* «خدمة العملاء ← الرسايل» (owner 2026-11-13, IDEAS «متصفح رسائل خاص بينا», part 1: the page and answering by hand).
+/* «المبيعات ← رسايل العملاء» («خدمة العملاء ← الرسايل» until 2026-12-29; owner 2026-11-13, IDEAS «متصفح رسائل خاص بينا», part 1: the page and answering by hand).
    The customers write on our own messages page (store.html#chat, store/chat.js): text, photos, voice notes (their words
-   written under them by the function asker-chat). Here the owner, and staff with «خدمة العملاء» (perm 'care'), see the chats
+   written under them by the function asker-chat). Here the owner, and staff with «رسايل العملاء» (perm 'care'), see the chats
    (the ones waiting for an answer first), open one (his account when he is a credit customer), and answer; the customer gets
    a notification on his phone (asker-chat → web push). Part 2 adds the bot's suggested answer and the trial week.
    Data: ar_chats / ar_chat_messages (read), ar_chat_reply (answer), bucket ar-chat (photos, voice notes), migration

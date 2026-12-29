@@ -1,4 +1,4 @@
-/* «المشتريات ← طلبيات ← الانتظار» (owner 2026-11-19, from his own routine; mockup mockups/waitlist_2026-11-19.png, «ايوة»).
+/* «المبيعات ← الانتظار» (owner 2026-11-19, from his own routine; mockup mockups/waitlist_2026-11-19.png, «ايوة»).
    When a customer asks for a medicine the pharmacy does not have, he messages a supplier at once, takes the customer's number and writes the
    drug's name next to it; when it arrives (while he enters the purchase invoices) it goes on the «waiting» shelf and he calls the customers; what a
    customer does not take he returns to the supplier (one month to a warehouse, one week to a distribution center) or keeps, by his own view.

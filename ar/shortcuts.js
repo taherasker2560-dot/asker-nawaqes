@@ -11,7 +11,7 @@
       such a button opens the section and scrolls to that screen.
    7) the work apps on his phone (owner 2026-11-19, ar/work-apps.js: واتساب بيزنس، الكاميرات، ابن سينا، فارما، دراج آي، الجرعات، إنستا باي) are buttons too:
       their button carries data-app (the app opens) instead of data-go (a section).
-   8) «ألوان الأقسام» (owner 2026-11-19, ar/look.css): each button carries data-sec (the section it belongs to: purchases / accounts / home / sales / care) and wears that
+   8) «ألوان الأقسام» (owner 2026-11-19, ar/look.css): each button carries data-sec (the section it belongs to: purchases / accounts / home / sales / stock) and wears that
       section's shade of the system color; a work app has a thick border in the shade of the section it serves.
    9) the same night, second round (owner: «زراير ملوّنة كاملة … والحاجة اللي خاصة بالمشتريات تبقى عليها علامة المشتريات»): the button is FILLED with the shade, and a small white mark
       on its top edge (i.qa-mk) is the section's own icon of the bottom bar. */
@@ -29,11 +29,7 @@
     ['drafts', 'الطلبيات', 'المشتريات', 'M4 5h2l2 10h10l2-7H7M10 19a1 1 0 1 0 0 .01M17 19a1 1 0 1 0 0 .01'],
     ['docs', 'الفواتير', 'المشتريات', 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5'],
     ['review', 'مراجعة الفواتير', 'المشتريات', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h3M13 12l1.5 1.5L17 11', 'docs', 'reviewPanel'],
-    ['wait', 'الانتظار', 'المشتريات', 'M6 3h12v4a6 6 0 0 1-3 5.2 6 6 0 0 1 3 5.2V21H6v-3.6A6 6 0 0 1 9 12.2 6 6 0 0 1 6 7zM9 6h6'],
     ['suppliers', 'قوايم المخازن', 'المشتريات', 'M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10'],
-    ['stock', 'المخزون', 'المشتريات', 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'],
-    ['count', 'جرد المخزون', 'المشتريات', 'M9 4h6v3H9zM15 6h3v15H6V6h3M9 13l2 2 4-4'],
-    ['expiry', 'الصلاحيات', 'المشتريات', 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18'],
     ['customers', 'العملاء', 'الحسابات', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18 14a6 6 0 0 1 4 7'],
     ['vendors', 'الموردين', 'الحسابات', 'M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 1 0 0 .01M17 19a2 2 0 1 0 0 .01'],
     ['cash', 'الخزن', 'الحسابات', 'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l2-3h12M16 13h3'],
@@ -41,7 +37,12 @@
     ['ops', 'العمليات', 'الحسابات', 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3M5 11a7 7 0 0 0 14 0M12 18v3'],
     ['storeorders', 'الموقع', 'المبيعات', 'M4 9l1.5-5h13L20 9M4 9h16v11H4zM9 20v-6h6v6'],
     ['tempsale', 'البيع المؤقت', 'المبيعات', 'M4 7h16v12H4zM8 7V5h8v2M8 12h8M8 15h5'],
-    ['care', 'الرسايل', 'خدمة العملاء', 'M4 5h16v11H9l-5 4z'],
+    ['care', 'الرسايل', 'المبيعات', 'M4 5h16v11H9l-5 4z'],
+    ['wait', 'الانتظار', 'المبيعات', 'M6 3h12v4a6 6 0 0 1-3 5.2 6 6 0 0 1 3 5.2V21H6v-3.6A6 6 0 0 1 9 12.2 6 6 0 0 1 6 7zM9 6h6'],
+    ['stock', 'المخزون', 'المخزون', 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'],
+    ['count', 'جرد المخزون', 'المخزون', 'M9 4h6v3H9zM15 6h3v15H6V6h3M9 13l2 2 4-4'],
+    ['expiry', 'الصلاحيات', 'المخزون', 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18'],
+    ['subsreview', 'البدائل', 'المخزون', 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4'],
     // «📊 التقارير» (owner 2026-11-26): its page and the reports that are screens of their own (ar/reports.js)
     ['reports', 'التقارير', 'التقارير', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
     ['day', 'اليوم', 'التقارير', 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4'],
@@ -54,13 +55,17 @@
     ['claims', 'مطالبات الشركات', 'التقارير', 'M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4'],
     ['before', 'قبل السيستم', 'التقارير', 'M4 12a8 8 0 1 1 2.3 5.6M4 12V6M4 12h6M12 8v4l3 2'],
     ['usage', 'استهلاك كلود', 'التقارير', 'M4 19a9 9 0 1 1 16 0M12 13l4-4M3 19h18'],
+    // the reports that left a work screen on 2026-12-29: the same buttons (their ids are saved on his phone), a new place
+    ['users', 'المستخدمين', 'التقارير', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', 'siteusers'],
+    ['compare', 'مقارنة الطلبيات', 'التقارير', 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4'],
+    ['repinv', 'فاتورة المندوب', 'التقارير', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
+    ['returns', 'كشف المرتجعات', 'التقارير', 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2', 'retlist'],
+    ['season', 'قبل الموسم', 'التقارير', 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
+    ['itemmove', 'حركة صنف', 'التقارير', 'M4 17l5-6 4 3 7-8M15 6h5v5'],
+    ['stafflog', 'شغل الموظفين', 'التقارير', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18 14a6 6 0 0 1 4 7'],
     // the screens that live INSIDE a section (owner 2026-11-19): [id, label, group, icon, the section it opens, the block it scrolls to]
-    ['users', 'المستخدمين', 'المبيعات', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0', 'storeorders', 'siteUsers'],
     ['sitesettings', 'إعدادات الموقع', 'المبيعات', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5v6M7 13v6', 'storeorders', 'storeSettings'],
     ['newitems', 'أصناف جديدة', 'المشتريات', 'M5 4h14v16H5zM12 9v6M9 12h6', 'short', 'niBox'],
-    ['compare', 'مقارنة الطلبيات', 'المشتريات', 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4', 'drafts', 'cmpBox'],
-    ['repinv', 'فاتورة المندوب', 'المشتريات', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'drafts', 'repBox'],
-    ['returns', 'كشف المرتجعات', 'الحسابات', 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2', 'vendors', 'rtBox'],
     ['sitelink', 'رابط الموقع', 'المبيعات', 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', 'storeorders', 'storeLink'],
     ['sitepay', 'الدفع بتحويل', 'المبيعات', 'M3 8h18v10H3zM3 12h18M7 16h3', 'storeorders', 'ssPayBox'],
     ['sitelook', 'شكل الموقع', 'المبيعات', 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2.2-.6-1.4.2-2.8 1.8-2.8H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01', 'storeorders', 'ssThemeBox'],
@@ -87,8 +92,8 @@
   const APP_OF = Object.fromEntries(ALL.filter((x) => x[6]).map((x) => [x[0], x[6]]));
   const GROUPS = [...new Set(ALL.map((x) => x[2]))];
   // «ألوان الأقسام» (owner 2026-11-19, ar/look.css): the section a button belongs to decides its shade of the system color; a work app wears the shade of the section it serves
-  const SEC_OF_GROUP = { 'المشتريات': 'purchases', 'الحسابات': 'accounts', 'المبيعات': 'sales', 'خدمة العملاء': 'care', 'الرئيسية': 'home', 'التقارير': 'home' };
-  const APP_SEC = { wab: 'care', cams: 'home', ibnsina: 'purchases', pharma: 'purchases', drugeye: 'home', doses: 'home', instapay: 'accounts' };
+  const SEC_OF_GROUP = { 'المشتريات': 'purchases', 'الحسابات': 'accounts', 'المبيعات': 'sales', 'المخزون': 'stock', 'الرئيسية': 'home', 'التقارير': 'home' };
+  const APP_SEC = { wab: 'sales', cams: 'home', ibnsina: 'purchases', pharma: 'purchases', drugeye: 'home', doses: 'home', instapay: 'accounts' };
   const SEC = Object.fromEntries(ALL.map((x) => [x[0], x[6] ? APP_SEC[x[6]] || 'home' : SEC_OF_GROUP[x[2]] || 'home']));
   // the small white mark on every button = its section's own icon of the bottom bar (owner 2026-11-19: «الحاجة اللي خاصة بالمشتريات تبقى عليها علامة المشتريات»);
   // the same paths as the five buttons of the bar in asker-nawaqes-arabic.html
@@ -97,7 +102,7 @@
     accounts: 'M5 4h11l3 3v13H5zM9 9h6M9 13h6M9 17h4',
     home: 'M4 11l8-6.5 8 6.5M6 9.5V19a1 1 0 0 0 1 1h3.5v-5h3v5H17a1 1 0 0 0 1-1V9.5',
     sales: 'M4 19h16M7 16V10M12 16V6M17 16v-4',
-    care: 'M4 13a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v-6h4M4 13v4a2 2 0 0 0 2 2h2v-6H4',
+    stock: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
   };
 
   // ---------- pure helpers (tests/home-shortcuts.cjs) ----------
@@ -252,16 +257,9 @@
     document.addEventListener('click', (e) => { if (Date.now() < swallowUntil) { swallowUntil = 0; e.stopPropagation(); e.preventDefault(); } }, true);
   }
 
-  // 3) the 📌 at the end of each row of small tabs (and on top of «الرسايل», which has none)
+  // 3) the 📌 at the end of each row of small tabs
   function pinRows() {
     const rows = [...document.querySelectorAll('.subbar .chips, .subbar.chips')];
-    const care = $('carePanel');
-    if (care && !care.querySelector('.qa-pinrow')) {
-      const r = document.createElement('div');
-      r.className = 'qa-pinrow';
-      care.prepend(r);
-    }
-    if (care) rows.push(care.querySelector('.qa-pinrow'));
     for (const r of rows) {
       if (!r || r.querySelector(':scope > .qa-pin')) continue;
       const b = document.createElement('button');

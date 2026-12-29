@@ -629,5 +629,7 @@
     drawRandom();
     return true;
   }
-  root.AskerCount = { open, close, scanned, openItem };
+  // «📊 التقارير ← نتيجة الجرد» (2026-12-29): the screen on that view, the same as pressing it here
+  function showView(v) { document.querySelector(`#countPanel [data-ct-view="${v}"]`)?.click(); }
+  root.AskerCount = { open, close, scanned, openItem, show: showView };
 })(typeof window === 'undefined' ? globalThis : window);

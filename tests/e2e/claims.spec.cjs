@@ -19,7 +19,7 @@ const goReport=async(page)=>{
 run('Claims: the card is the first of «المشتريات والموردين»; one row per claim or statement with its chip and figures; rows open; the filter and the refresh keep what is open',async({page,fixture})=>{
  await seed(page,fixture('claims_sample.json'));
  await page.click('#spareBar .sp-slot >> nth=0');await page.waitForSelector('#reportsPanel:not(.hidden) .rp-card');
- assert.deepEqual(await all(page,'#rpMain .rp-grid:last-of-type .rp-card b'),['مطالبات وكشوف الشركات','المرتجعات المطلوبة','كشف حساب مورد','كشف المرتجعات','الصنف جه من مين','الطلب × المشتريات'],'the first card of the last group');
+ assert.deepEqual(await all(page,'#rpMain .rp-g:text-is("المشتريات والموردين") + .rp-grid .rp-card b'),['مطالبات وكشوف الشركات','المرتجعات المطلوبة','كشف حساب مورد','كشف المرتجعات','الصنف جه من مين','الطلب × المشتريات','فواتير المندوبين','صلاحيات الفواتير'],'the first card of its group');
  assert.equal(await txt(page,'#rpMain [data-rp="claims"] small'),'مراجعة والإكسباير');
  await shot(page,'reports-card');
  await page.click('#rpMain [data-rp="claims"]');await page.waitForSelector('#claimsPanel:not(.hidden) #claimsMain .cl-row');

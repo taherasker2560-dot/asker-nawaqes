@@ -1,6 +1,6 @@
 // «متصفح الرسائل» part 1 (owner 2026-11-13): the customer writes on our own page (store.html#chat: text, photos; a cash
 // customer gives his name and number once, a credit customer comes from his account link), and the owner answers from
-// «خدمة العملاء ← الرسايل»; the answer reaches the customer's page and a push is asked for. Made-up customers only.
+// «المبيعات ← رسايل العملاء»; the answer reaches the customer's page and a push is asked for. Made-up customers only.
 const {run,text,assert}=require('./harness.cjs');
 const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 const tables=(extra={})=>({ar_customers:[{id:101,name:'أحمد محمود',credit_limit:5000,balance:7174.5,last_at:null,last_kind:null,moves:0}],ar_customer_moves:[],ar_customer_phones:[],ar_customer_links:[{customer_id:101,token:'c'.repeat(64)}],ar_customer_stops:[],ar_chats:[],ar_chat_messages:[],ar_chat_push:[],...extra});
@@ -76,7 +76,7 @@ run('Messages: a credit customer comes from his account («💬 كلّمنا»),
  await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
 },{home:true});
 
-run('Messages in the bot: «خدمة العملاء» lists who waits, opens a chat with the photo and the voice note\'s words, the answer goes and a push is asked for',async({page,table})=>{
+run('Messages in the bot: «رسايل العملاء» lists who waits, opens a chat with the photo and the voice note\'s words, the answer goes and a push is asked for',async({page,table})=>{
  const now=Date.now(),iso=(m)=>new Date(now-m*60000).toISOString();
  await page.evaluate(([i1,i2,i3,i4])=>{Object.assign(window.__tables,{
   ar_customers:[{id:101,name:'أحمد محمود',credit_limit:5000,balance:7174.5}],
@@ -86,7 +86,7 @@ run('Messages in the bot: «خدمة العملاء» lists who waits, opens a c
    {id:2,chat_id:'c1',at:i2,sender:'customer',kind:'photo',body:null,media:'c/2026-11-13/11111111-2222-4333-8444-555555555555.jpg',seconds:null,sent_by:null},
    {id:3,chat_id:'c1',at:i1,sender:'customer',kind:'voice',body:'وعايز فيتامين سي للعيال',media:'c/2026-11-13/11111111-2222-4333-8444-666666666666.wav',seconds:12,sent_by:null}],
   ar_chat_push:[{endpoint:'https://push.example/1',chat_id:'c1'}]})},[iso(1),iso(2),iso(3),iso(60)]);
- await page.click('[data-group="care"]');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="care"]');
  await page.waitForSelector('#chatPanel .ch-row');
  // the owner can have a notification on this phone when a customer writes (even with the bot closed)
  await page.waitForSelector('#chatPanel [data-chat-push]');

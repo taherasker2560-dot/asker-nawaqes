@@ -16,17 +16,17 @@ const FILE=(over={})=>({generated_at:new Date().toISOString(),invoices:[
   totals:{retail:100,previous:0,net:80,total:80,paid:0,balance:80},math:{lines_bad:[],sum_ok:true,chain_ok:true,balance_ok:true},orders_known:false,missing:[],account:null},
 ],...over});
 const put=(page,f)=>page.evaluate(f=>{window.__storage['repinv/invoices.json']=JSON.stringify(f)},f);
-const openOrders=async(page)=>{await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="drafts"]');await page.evaluate(()=>document.querySelectorAll('details.od-fold').forEach(d=>{d.open=true}))};
+const openRep=async(page)=>{await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="repinv"]')};
 run('Rep invoices: the home row, the card with its invoices, lines, arithmetic and account; a stale or missing file',async({page})=>{
  await put(page,FILE());
  // the home: one invoice of the last two days needs a look (the newest); the clean one and the 20-day-old one do not count
  await page.click('[data-group="home"]');
  await page.evaluate(()=>window.AskerNotify.tick());
- await page.waitForSelector('#todoList .todo-row[data-go="drafts"]');
- const row=await page.$$eval('#todoList .todo-row[data-go="drafts"]',rs=>rs.map(r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | ')));
+ await page.waitForSelector('#todoList .todo-row[data-go="repinv"]');
+ const row=await page.$$eval('#todoList .todo-row[data-go="repinv"]',rs=>rs.map(r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | ')));
  assert.ok(row.includes('1 | فاتورة مندوب فيها تنبيهات'),'the home row: '+row.join(' // '));
- // the card at the top of «الطلبيات»: the last 7 days only, the newest open
- await openOrders(page);
+ // the report (under «الطلبيات» until 2026-12-29): the last 7 days only, the newest open
+ await openRep(page);
  await page.waitForSelector('#repBox:not(.hidden)');
  assert.equal(await text(page,'#repCount'),'2','the 20-day-old invoice is not listed');
  const heads=await page.$$eval('#repList .rep-inv',r=>r.map(x=>({open:x.open,head:x.querySelector('summary').textContent.replace(/\s+/g,' ').trim()})));
@@ -43,23 +43,24 @@ run('Rep invoices: the home row, the card with its invoices, lines, arithmetic a
  // the arithmetic of the paper and the account
  const notes=await page.$$eval('#repList .rep-inv:first-child .rep-note',r=>r.map(x=>x.textContent.trim()));
  assert.deepEqual(notes,['✓ حساب الورقة مضبوط','الحساب: عندهم 1,352 وعندك 900','فواتير لسه ما اتدخلتش عندك: 5001, 5002 (400)','الفرق اللي مش مفسّر: عندهم أكتر منك بـ 52']);
- // a stale file says so; no file, or an empty one, hides the card
+ // a stale file says so; no file, or an empty one, says there is none
  await put(page,FILE({generated_at:new Date(Date.now()-96*3600e3).toISOString()}));
  await page.evaluate(()=>window.AskerRepInvoices.load(true));
  assert.ok(await page.isVisible('#repOld'),'a stale file is flagged');
  await page.evaluate(()=>{delete window.__storage['repinv/invoices.json']});
  await page.evaluate(()=>window.AskerRepInvoices.load(true));
- assert.ok(!(await page.isVisible('#repBox')),'no file = no card');
+ assert.ok(!(await page.isVisible('#repBox')),'no file = no list');
+ assert.equal(await text(page,'#repEmpty'),'مفيش فواتير مندوبين وصلت آخر 7 أيام.');assert.equal(await text(page,'#repCount'),'');
  await put(page,{generated_at:new Date().toISOString(),invoices:[]});
  await page.evaluate(()=>window.AskerRepInvoices.load(true));
- assert.ok(!(await page.isVisible('#repBox')),'no invoices = no card');
+ assert.ok(!(await page.isVisible('#repBox')),'no invoices = no list');assert.ok(await page.isVisible('#repEmpty'));
 });
 run('Rep invoices: the text is readable (colour on the card) and the lines are inside the screen',async({page})=>{
  await put(page,FILE());
- await openOrders(page);
+ await openRep(page);
  await page.waitForSelector('#repBox:not(.hidden)');
  const seen=await page.$$eval('#repBox .rep-h b, #repBox .rep-ln b, #repBox .rep-t b',els=>{const lum=c=>{const m=c.match(/\d+(\.\d+)?/g).map(Number);return 0.299*m[0]+0.587*m[1]+0.114*m[2]};
-   return els.map(e=>Math.abs(lum(getComputedStyle(e).color)-lum(getComputedStyle(document.getElementById('repBox')).backgroundColor)))});
+   return els.map(e=>Math.abs(lum(getComputedStyle(e).color)-lum(getComputedStyle(document.getElementById('repInvPanel')).backgroundColor)))});
  assert.ok(seen.length>=6&&seen.every(x=>x>120),'every name and amount has a readable colour on the card: '+seen.join(','));
  const w=await page.evaluate(()=>({box:document.getElementById('repBox').getBoundingClientRect().right,vw:document.documentElement.clientWidth,sw:document.documentElement.scrollWidth}));
  assert.ok(w.sw<=w.vw+1,'no sideways scroll: '+JSON.stringify(w));

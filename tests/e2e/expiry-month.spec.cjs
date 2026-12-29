@@ -18,7 +18,7 @@ const file=()=>({generated_at:new Date().toISOString(),data_at:'2026-11-28T21:00
 const open=async(page,f)=>{
  await page.evaluate((o)=>{window.__storage['alerts/alerts.json']=JSON.stringify(o)},f);
  await page.evaluate(()=>window.AskerAlerts.load(true));
- await page.click('[data-pgroup="stock"]');await page.click('[data-tab="expiry"]');await page.click('#alViews [data-al-view="expired"]');
+ await page.click('[data-group="stock"]');await page.click('[data-tab="expiry"]');await page.click('#alViews [data-al-view="expired"]');
  await page.waitForSelector('#alExpiry [data-al-month]');
 };
 run('Expiry month: the default store only, grouped like the shelves, a statement per month',async({page})=>{
@@ -88,9 +88,9 @@ run('A user with «الصلاحيات»: the alerts button on his home, another 
  await page.evaluate(fakeMark);
  await page.evaluate((o)=>{window.__storage['alerts/expiry.json']=JSON.stringify(o)},file());
  await page.evaluate(()=>window.AskerAlerts.load(true));
- await page.click('[data-group="purchases"]');await page.click('[data-pgroup="stock"]');await page.click('[data-tab="expiry"]');await page.click('#alViews [data-al-view="expired"]');
+ await page.click('[data-group="stock"]');await page.click('[data-tab="expiry"]');await page.click('#alViews [data-al-view="expired"]');
  await page.waitForSelector('#alExpiry [data-al-done]');
  assert.match(await text(page,'#alExpiry .al-mrow.al-ok'),/EXAMPLE ZETA 30 TAB .*✓ تم التحضير · زميل تجربة · /);
  assert.equal(await page.$('#alExpiry [data-al-undo]'),null,'only the one who marked it takes it back');
  await page.evaluate(()=>localStorage.removeItem('__fakeTables'));
-});
+},{home:true}); // the only section open for him is «المخزون» since 2026-12-29: no «المشتريات» button to press after a reload

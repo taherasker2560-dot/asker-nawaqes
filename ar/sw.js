@@ -49,7 +49,7 @@ async function newWork(w) {
 }
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let n = { title: 'رسالة جديدة من عميل', body: 'عميل كتبلك في «خدمة العملاء ← الرسايل»', tab: 'care' }, work = false;
+    let n = { title: 'رسالة جديدة من عميل', body: 'عميل كتبلك في «المبيعات ← رسايل العملاء»', tab: 'care' }, work = false;
     try {
       const sub = await self.registration.pushManager.getSubscription();
       if (sub) {

@@ -1,4 +1,4 @@
-// «قبل الموسم» (owner 2026-11-16, idea 6): the card at the top of «النواقص» from the laptop's seasonal file, and the home row for the items
+// «قبل الموسم» (owner 2026-11-16, idea 6): a report of its own (on top of «النواقص» until 2026-12-29) from the laptop's seasonal file, and the home row for the items
 // that repeated in both years. Made-up items only.
 const {run,text,assert}=require('./harness.cjs');
 const FILE={generated_at:new Date().toISOString(),data_at:'2026-11-16T00:00:58',from:'2026-11-16',to:'2026-12-16',days:30,items:[
@@ -6,19 +6,19 @@ const FILE={generated_at:new Date().toISOString(),data_at:'2026-11-16T00:00:58',
  {i:1002,n:'TADALONG 20MG 4 TAB',ex:21,y1:39,y2:0,avg:6,have:3,strong:false},
  {i:1003,n:'CETAL COLD & FLU 20CAP',ex:10.8,y1:5.5,y2:16,avg:3.5,have:0,strong:true},
 ]};
-run('Before the season: the card in «النواقص» and the home row for the ones that repeated in both years',async({page})=>{
+run('Before the season: the report and the home row for the ones that repeated in both years',async({page})=>{
  await page.evaluate((f)=>{window.__storage['seasonal/seasonal.json']=JSON.stringify(f);
   window.__tables.ar_stock=[{item_id:1001,name:'ALL-VENT 125ML SYP',arabic_name:'اوول فينت شراب ١٢٥',price:50,packs:9,units:0,parts:1,exp_near:null,other:0,data_at:'2026-11-16T00:00:58'}]},FILE);
  // the home: 2 of the 3 repeated in both years
  await page.click('[data-group="home"]');
  await page.evaluate(()=>window.AskerNotify.tick());
- await page.waitForSelector('#todoList .todo-row[data-view="season"]');
- const row=await page.$eval('#todoList .todo-row[data-view="season"]',r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | '));
+ await page.waitForSelector('#todoList .todo-row[data-go="season"]');
+ const row=await page.$eval('#todoList .todo-row[data-go="season"]',r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | '));
  assert.equal(row,'2 | صنف موسمي رصيده أقل من اللي هيتباع الشهر الجاي');
- // a tap opens «النواقص» with the card open
- await page.click('#todoList .todo-row[data-view="season"]');
+ // a tap opens the report
+ await page.click('#todoList .todo-row[data-go="season"]');
  await page.waitForSelector('#seasonBox:not(.hidden)');
- assert.equal(await page.$eval('#seasonBox',b=>b.open),true,'the card opens by itself from the home row');
+ assert.ok(await page.isVisible('#seasonPanel'));assert.equal(await page.isVisible('#shortPanel'),false);assert.ok(await page.isVisible('#rpBack'),'«‹ التقارير» is on top');
  assert.equal(await text(page,'#seasonCount'),'3');
  assert.equal(await text(page,'#seasonWin'),'الفترة: 16/11 ← 16/12');
  const rows=await page.$$eval('#seasonList .ni-row',r=>r.map(x=>x.textContent.replace(/\s+/g,' ').trim()));
@@ -32,7 +32,11 @@ run('Before the season: the card in «النواقص» and the home row for the 
  // no file (or not the laptop's file): the card is not there
  await page.evaluate(()=>{delete window.__storage['seasonal/seasonal.json']});
  await page.evaluate(()=>window.AskerSeason.load(true));
- assert.equal(await page.$eval('#seasonBox',b=>b.classList.contains('hidden')),true,'no file = no card');
+ assert.equal(await page.$eval('#seasonBox',b=>b.classList.contains('hidden')),true,'no file = no list');
+ assert.equal(await text(page,'#seasonEmpty'),'لسه مفيش بيانات مواسم من اللاب.','and it says so');
+ // the net is cut: it does not say there is nothing
+ await page.evaluate(()=>{const s=window.AskerApp.client.storage,from=s.from.bind(s);s.from=(b)=>({...from(b),download:async()=>({data:null,error:{message:'Failed to fetch'}})});return window.AskerSeason.load(true)});
+ assert.equal(await text(page,'#seasonEmpty'),'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.');
 });
 // «اصناف موسم مفيش امكانيه لاضافتها لامر الشرا» (owner 2026-11-16): «➕ ضيفه» with its quantity box, the bulk button, «رجّعه»
 run('Before the season: add to the purchase order one by one or all that repeated, with the quantity he types, and take it back',async({page,table})=>{
@@ -41,8 +45,8 @@ run('Before the season: add to the purchase order one by one or all that repeate
   window.__tables.ar_po_items=[{id:900,item_id:1002,item_name:'TADALONG 20MG 4 TAB',qty:2,status:'open'}];},FILE);
  await page.click('[data-group="home"]');
  await page.evaluate(()=>window.AskerNotify.tick());
- await page.waitForSelector('#todoList .todo-row[data-view="season"]');
- await page.click('#todoList .todo-row[data-view="season"]');
+ await page.waitForSelector('#todoList .todo-row[data-go="season"]');
+ await page.click('#todoList .todo-row[data-go="season"]');
  await page.waitForSelector('#seasonBox:not(.hidden)');
  const rows=()=>page.$$eval('#seasonList .ni-row',r=>r.map(x=>({done:x.querySelector('.st-done')?x.querySelector('.st-done').textContent.replace(/\s+/g,' ').trim():null,qty:x.querySelector('[data-se-qty]')?x.querySelector('[data-se-qty]').value:null})));
  let r=await rows();

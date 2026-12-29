@@ -120,7 +120,7 @@ run('Company numbers: the missing-item request opens WhatsApp on the telesales n
   ar_waitlist_overview:()=>({ok:true,waiting:[],call:[],leftover:[],vendors:[{id:10,name:'المتحدة للأدوية',short:'UNIT',kind:'warehouse'},{id:11,name:'مورد من غير رقم',short:'NONE',kind:'warehouse'}]}),
   ar_waitlist_add:(a)=>{window.__calls.push(a);return {ok:true,id:1,status:'waiting'}}});
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{window.__copied=t}},configurable:true})});
- await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="wait"]');await page.waitForSelector('[data-wl-new]');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="wait"]');await page.waitForSelector('[data-wl-new]');
  await page.click('[data-wl-new]');
  await page.fill('#wlItem','NEWDRUG 10MG');await page.waitForSelector('[data-wl-typed]');await page.click('[data-wl-typed]');
  await page.fill('#wlPhone','01055550000');
@@ -163,7 +163,7 @@ const waitSeed=async(page)=>{
   ar_waitlist_add:(a)=>{window.__calls.push(a);return {ok:true,id:1,status:'waiting'}}})});
 };
 const openForm=async(page)=>{
- await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="wait"]');await page.waitForSelector('[data-wl-new]');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="wait"]');await page.waitForSelector('[data-wl-new]');
  await page.click('[data-wl-new]');
  await page.fill('#wlItem','NEWDRUG 10MG');await page.waitForSelector('[data-wl-typed]');await page.click('[data-wl-typed]');
  await page.fill('#wlPhone','01055550000');
@@ -308,7 +308,7 @@ run('Company numbers: the returns statement opens WhatsApp on the distributor; a
   {id:9,name:'شركة كبيرة',tracked_from:'2026-11-10',notices:2,pending:{n:80,amount:9000},handed:{n:0,amount:0},untracked:{n:0,amount:0},returns:Array.from({length:80},(_,i)=>ret(100+i,{no:String(70000+i)}))}]};
  await seed(page,{ar_vendor_contacts:[{vendor_id:7,role:'distributor',phone:'01122223333',name:'موزع مثال'},{vendor_id:7,role:'accountant',phone:'01299990000',name:'محاسب مثال'},{vendor_id:9,role:'distributor',phone:'447710173736',name:'موزع برة'}]});
  await page.evaluate((f)=>{window.__storage['returns/returns.json']=JSON.stringify(f);window.__copied='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{window.__copied=t}},configurable:true})},FILE);
- await page.click('[data-group="accounts"]');await page.click('[data-tab="vendors"]');
+ await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="returns"]');
  await page.waitForSelector('#rtBox:not(.hidden)');
  await page.evaluate(()=>window.AskerReturns.load(true));
  assert.ok(await page.$('[data-rt-wa="7"]'));assert.equal(await page.$('[data-rt-wa="8"]'),null,'no distributor number saved: no button');

@@ -1,5 +1,5 @@
 // «الرسايل», part 2 (owner 2026-11-14 «خليه يرد على كل حاجة … لو ما عجبتنيش الرسالة هعدلها او همسحها»): the bot's suggested
-// answer in «خدمة العملاء»: «🤖 الرد جاهز» in the list, the suggestion with what it used, ابعت (as it is) / عدّل (the text that
+// answer in «رسايل العملاء»: «🤖 الرد جاهز» in the list, the suggestion with what it used, ابعت (as it is) / عدّل (the text that
 // went is kept) / سيبه, and the owner's auto switches (the trial week: off). Made-up customers only.
 const {run,text,assert}=require('./harness.cjs');
 
@@ -18,7 +18,7 @@ run('Suggested answers: «🤖 الرد جاهز», ابعت / عدّل / سيب
   ar_chat_settings:[{id:1,auto_kinds:[]}],ar_chat_push:[],
   // سامية's number is a credit customer's (owner 2026-11-14, «أ»): her account link goes to that number on WhatsApp
   ar_customer_phones:[{customer_id:202,phone:'201011112222'}],ar_customers:[{id:202,name:'سامية عبد الله',credit_limit:1000,balance:350}],ar_customer_links:[]})},[iso(1),iso(2),iso(3)]);
- await page.click('[data-group="care"]');await page.waitForSelector('#chatPanel .ch-row');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="care"]');await page.waitForSelector('#chatPanel .ch-row');
  // the list: the chats whose answer is written
  await page.waitForFunction(()=>document.querySelectorAll('#chatPanel .ch-bot').length===3);
  assert.match(await text(page,'#chatPanel [data-chat="c1"]'),/🤖 الرد جاهز/);

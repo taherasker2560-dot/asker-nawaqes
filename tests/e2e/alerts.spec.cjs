@@ -28,8 +28,8 @@ run('alerts: home card, red numbers, «الصلاحيات», customers, sounds',
  assert.deepEqual(rows,['1 صورة مستنية في الفواتير','1 طلب جديد من الموقع','1 صنف صلاحياته اتلخبطت من البيع النهارده','1 صنف اتباع بالسالب النهارده','1 صنف منتهي الصلاحية وليه رصيد','1 عميل عدّى الحد',
   '1 ناقص في حقيبة فارما مول منهم 1 بقالهم أكتر من 7 أيام','2 ناقص في حقيبة zad pharma']);
  assert.equal(await page.$$eval('#todoList .todo-row.late',r=>r.length),1,'only the bag with a late item is marked');
- // red numbers: purchases = invoices 1 + today's expiry 2 + the late bag item 1, accounts = 1, sales = 1
- assert.deepEqual(await page.$$eval('.bottomnav [data-group]',b=>b.map(x=>[x.dataset.group,x.dataset.badge||''])),[['home',''],['purchases','4'],['accounts','1'],['sales','1'],['care','']]);
+ // red numbers: purchases = invoices 1 + the late bag item 1, accounts = 1, sales = 1, stock = today's expiry 2 («المخزون» is a section since 2026-12-29)
+ assert.deepEqual(await page.$$eval('.bottomnav [data-group]',b=>b.map(x=>[x.dataset.group,x.dataset.badge||''])),[['home',''],['purchases','2'],['accounts','1'],['sales','1'],['stock','2']]);
  // a bag's home row opens «المشتريات ← نواقص ← الحقائب» on that bag
  await page.click('#todoList .todo-row[data-view="bag:2576"]');
  await page.waitForFunction(()=>!document.getElementById('bagsPanel').classList.contains('hidden')&&/ECLATREM/.test(document.getElementById('bgList').textContent));
@@ -201,7 +201,7 @@ run('alerts: home card, red numbers, «الصلاحيات», customers, sounds',
  assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.filter(w=>!/ar_sync_log|ar_bag_moves|ar_po_items|ar_item_dups|ar_is_staff/.test(JSON.stringify(w)))),[]);
 },{home:true});
 run('alerts: no file yet',async({page})=>{
- await page.click('[data-group="purchases"]');await page.click('[data-pgroup="stock"]');await page.click('[data-tab="expiry"]');
+ await page.click('[data-group="stock"]');await page.click('[data-tab="expiry"]');
  await page.waitForFunction(()=>/لسه مفيش تنبيهات/.test(document.getElementById('alAge').textContent));
  assert.ok(await page.$eval('#todoCard',c=>c.classList.contains('hidden')),'nothing on the home card');
 },{home:true});

@@ -164,8 +164,8 @@ run('substitutes review: the computer\'s wide face (1366 px): two columns of mem
  await pressed(page,'[data-sr="ok"][data-id="4"]');
  await page.waitForFunction(()=>document.querySelector('.sr-m[data-id="4"] .tag.none'));
  assert.deepEqual(await writes(page),[{table:'ar_store_generic',k:'update',v:[4]}]);
- // «‹ رجوع» goes home
+ // opened as a tab of «المخزون» (2026-12-29), not from the note under the search: «‹ رجوع» goes to «المخزون»
  await page.click('[data-sr="back"]');
- await page.waitForSelector('#homePanel:not(.hidden)');
+ await page.waitForSelector('#stockPanel:not(.hidden)');
  assert.equal(await page.isHidden('#subsReviewPanel'),true);
 },{home:true});

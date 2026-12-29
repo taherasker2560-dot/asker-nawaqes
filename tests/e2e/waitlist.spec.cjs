@@ -34,7 +34,7 @@ const seed=(page)=>page.evaluate(()=>{
   ar_waitlist_add:(a)=>{S.calls.push(['add',a]);const v=S.vendors.find(x=>x.id===a.p_vendor_id);
    S.waiting.push({id:900+S.calls.length,item_id:a.p_item_id,item:a.p_item_name,qty:a.p_qty,phone:a.p_phone,who:a.p_name,vendor_id:v?v.id:null,vendor:v?v.name:null,vkind:v?v.kind:null,days:0});return {ok:true,id:900,status:'waiting'}}});
  });
-const open=async(page)=>{await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="wait"]');await page.waitForSelector('#wlMain .py-card');};
+const open=async(page)=>{await page.click('[data-group="sales"]');await page.click('[data-tab="wait"]');await page.waitForSelector('#wlMain .py-card');};
 
 run('Waiting list: call these (call / WhatsApp / handed over), the waiting ones, return or keep with the numbers, the home rows',async({page})=>{
  await seed(page);
@@ -44,7 +44,8 @@ run('Waiting list: call these (call / WhatsApp / handed over), the waiting ones,
  assert.match(rows,/2\s*دوا وصل لعملاء مستنيينه: كلّمهم/);assert.match(rows,/1\s*دوا ميعاد رجوعه للمورد قرب \(يومين أو أقل\)/);
  await open(page);
  assert.ok(await page.isVisible('#waitPanel'));
- assert.deepEqual(await texts(page,'.subbar [data-pfor="orders"] [data-tab]:not(.stf-only), [data-pfor="orders"] [data-tab]:not(.stf-only)'),['الطلبيات','الفواتير','قوايم المخازن','الانتظار'],'the tab is with the orders');
+ assert.deepEqual(await texts(page,'.subbar [data-pfor="orders"] [data-tab]:not(.stf-only), [data-pfor="orders"] [data-tab]:not(.stf-only)'),['الطلبيات','الفواتير','قوايم المخازن'],'the tab left the orders (2026-12-29)');
+ assert.deepEqual(await texts(page,'.subbar[data-for="sales"] [data-tab]:not(.stf-only)'),['الموقع','البيع المؤقت','رسايل العملاء','الانتظار'],'and is with the sales');
  assert.deepEqual(await texts(page,'#wlMain .py-h'),['📞 كلّم دول 2','مستنيين الدوا 2','↩️ قرار الرجوع 2']);
  // call these: one card for the medicine, two customers; a card's name loses the number glued to it; the link, the WhatsApp message
  const call=await texts(page,'#wlMain .py-card.py-wait');

@@ -2,7 +2,7 @@
    متجيله صورة اشعار المرتجعات الملون المكتوب بالايد»): the returns booked in PharmaFly, per company and per invoice number, and whether the company's colored return notice
    (the photo that arrives in the documents group) has come for each one. «لسه ما راحتش» = booked, no notice yet; «راحت» = the notice names the same invoice number and amount.
    Returns older than the company's first notice photo (minus 3 days) are only counted: nobody can say about them.
-   Data: asker-private/returns/returns.json from the laptop (Hub\returns\BUILD_RETURNS.ps1, read only; owner only), drawn at the top of «الحسابات ← الموردين» (#rtBox) and as a
+   Data: asker-private/returns/returns.json from the laptop (Hub\returns\BUILD_RETURNS.ps1, read only; owner only), a report of its own behind «📊 التقارير» (#rtBox; on top of «الموردين» until 2026-12-29) and a
    home row. «انسخ الكشف» copies a statement of the pending ones to send to the company by hand; with the company's distributor number saved (owner 2026-11-20, ar/vendors.js) «📲 ابعت للموزع»
    opens WhatsApp on it with the statement ready. Nothing is written or sent from here (he presses send). */
 (function (root) {
@@ -66,7 +66,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
-  let data = null, loading = null, loadedAt = 0;
+  let data = null, loading = null, loadedAt = 0, failed = false;   // failed: the file could not be read now (not «there is none»)
   // the distributor's number of each company (owner 2026-11-20: «موزع هنبعتله بيان مرتجعات»; ar/vendors.js keeps them, owner only): vendor id → {phone, name}
   let dist = new Map();
   const isStaff = () => !!(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
@@ -101,7 +101,9 @@
     if (!box) return;
     const list = shown(data), t = totals(data);
     box.classList.toggle('hidden', !list.length);
-    if (!list.length) return;
+    $('rtEmpty').classList.toggle('hidden', !!list.length);
+    $('rtEmpty').textContent = failed && !data ? 'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.' : 'مفيش مرتجعات مستنية تروح للشركات دلوقتي.';
+    if (!list.length) { $('rtCount').textContent = ''; return; }
     $('rtCount').textContent = t.n ? String(t.n) : '';
     $('rtOld').classList.toggle('hidden', !(data && isOld(data.generatedAt)));
     $('rtList').innerHTML = list.map((v, i) => vendorHtml(v, i === 0 && v.pending.n > 0)).join('');
@@ -114,10 +116,11 @@
       try {
         const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
         const gone = error && /not.?found/i.test(error.message || '');
+        failed = !gone && !!(error || !blob);
         data = gone ? null : error || !blob ? data : parse(JSON.parse(await blob.text()));   // a refresh the net cut keeps what is on the screen
         await loadDist();
         loadedAt = Date.now();
-      } catch (e) { /* what is on the screen stays */
+      } catch (e) { failed = true; /* what is on the screen stays */
       } finally {
         loading = null;
         draw();

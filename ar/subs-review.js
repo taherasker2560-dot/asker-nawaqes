@@ -4,7 +4,7 @@
    with no stock (the in-stock one is what the cashier offers for the missing one, so a wrong suggestion there reaches a customer). The queue is built live in the page, biggest sales first
    (the last 12 months of the members with no stock, ar_item_sales_monthly). Nothing new on the server: he already reads and writes ar_store_generic (his own policy).
    ✓ صح = confident=true for that item; ✕ مش نفس الصنف = the item's line is deleted (it is not that ingredient / strength / form); ✓ كلهم صح = every suggested member at once;
-   بعدين = skip this group for this visit only (not saved). The note «فيه N مجموعة بدائل محتاجة مراجعتك» is under the search, next to «الملغى»; the panel opens from it (tab «subsreview»).
+   بعدين = skip this group for this visit only (not saved). The note «فيه N مجموعة بدائل محتاجة مراجعتك» is under the search, next to «الملغى»; the panel opens from it (tab «subsreview»), and from «المخزون ← البدائل» (2026-12-29).
    Note: the form code «eye» covers both drops and ointment, so the card shows the names plainly and he decides. */
 (function (root) {
   'use strict';
@@ -176,6 +176,7 @@
   }
 
   // ---- the visit ----
+  let from = 'stock'; // where «‹ رجوع» goes: the search when the note under it opened the page, «المخزون» when its small tab «البدائل» did (2026-12-29)
   let opened = false, visits = 0;
   const fresh = () => ({ gen: ++visits, order: [], skipped: new Set(), ready: false, msg: '', msgKind: '', busy: false, err: '' }); // gen: a read that belongs to an older visit is dropped
   let S = fresh();
@@ -209,7 +210,7 @@
     render();
     prepare(S.gen).catch((e) => { S.msg = tpl(T.fail, (e && e.message) || e); S.msgKind = 'bad'; render(); });
   }
-  function close() { opened = false; S = fresh(); }
+  function close() { opened = false; from = 'stock'; S = fresh(); }
 
   // ---- drawing ----
   const itemName = (d, m) => {
@@ -279,7 +280,7 @@
     const b = e.target.closest ? e.target.closest('button[data-sr]') : null;
     if (!b || b.disabled) return;
     const what = b.dataset.sr;
-    if (what === 'back') { if (root.AskerApp && root.AskerApp.showTab) root.AskerApp.showTab('home'); return; }
+    if (what === 'back') { const to = from; if (root.AskerApp && root.AskerApp.showTab) root.AskerApp.showTab(to); return; }
     if (what === 'again') { S.skipped.clear(); render(); return; }
     const gEl = b.closest('[data-gkey]'), gk = gEl ? gEl.dataset.gkey : '';
     if (what === 'later') { if (gk) S.skipped.add(gk); S.err = ''; render(); return; }
@@ -293,7 +294,7 @@
   }
   const panel = $('subsReviewPanel');
   if (panel) panel.addEventListener('click', onClick);
-  $('hsSubsRev')?.addEventListener('click', () => { if (root.AskerApp && root.AskerApp.showTab) { root.AskerApp.showTab('subsreview'); root.scrollTo && root.scrollTo({ top: 0 }); } });
+  $('hsSubsRev')?.addEventListener('click', () => { from = 'home'; if (root.AskerApp && root.AskerApp.showTab) { root.AskerApp.showTab('subsreview'); root.scrollTo && root.scrollTo({ top: 0 }); } });
   // the lines held changed (the list arrived, or was read again), a name was fixed on the item sheet: the card follows
   root.addEventListener && root.addEventListener('asker-subs', () => { if (opened && S.ready && !S.busy) render(); });
   root.addEventListener && root.addEventListener('asker-item-name', () => { if (opened && S.ready && !S.busy) render(); });

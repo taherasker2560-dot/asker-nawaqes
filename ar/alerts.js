@@ -1,7 +1,7 @@
 /* The alerts (owner 2026-11-12: «جهز مكان مناسب للتنبيهات بتاعة الاكسبير والصلاحيات المتلخبطة بسبب البيع وحدود العملا …
    اعملها كل حاجة في القسم الأنسب ليها»). The laptop (Hub\alerts\BUILD_ALERTS.ps1, read only on PharmaFly) writes
    asker-private/alerts/alerts.json every hour; this file only READS it (owner's login).
-     «المشتريات ← مخزون ← الصلاحيات»: today's PharmaFly tasks (a sale took the wrong expiry = the batches' dates are mixed up;
+     «المخزون ← الصلاحيات»: today's PharmaFly tasks (a sale took the wrong expiry = the batches' dates are mixed up;
         sold with no stock; sold expired), expired stock still on the system (outside the damaged store), and what expires
         within 3 months. Each item with its batches now, so it can be fixed in PharmaFly by hand (nothing is changed here).
      «الحسابات ← العملاء»: customers above their credit limit and close to it (balance by the verified rule).
