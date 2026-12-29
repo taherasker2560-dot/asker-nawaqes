@@ -310,7 +310,7 @@
       if (t === 'expiry' && view && /^[a-z]+$/.test(view)) setTimeout(() => root.AskerAlerts?.show(view), 0);
       // «حساب معدّي الحد اتحرك» (owner 2026-12-21): one account = its statement with the last movement; several = «عدّوا الحد»
       if (t === 'customers' && /^\d{1,12}$/.test(view || '')) root.AskerCustomers?.openFromAlert?.(Number(view));
-      else if (t === 'customers' && view === 'over') { root.AskerCustomers?.preset?.('over'); root.AskerCustomers?.load?.(true); }
+      else if (t === 'customers' && view === 'over') root.AskerCustomers?.openFromAlert?.('over');
     };
     try {
       navigator.serviceWorker?.addEventListener('message', (e) => {
