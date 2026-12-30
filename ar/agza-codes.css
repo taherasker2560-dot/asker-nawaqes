@@ -1,0 +1,29 @@
+/* «🔑 أكواد أجزا» (2026-12-30, ar/agza-codes.js): the airy look: white, a light line around the request, the color only in the main button, the digits and the picked version. The tokens only.
+   On the computer (html.desk-in) the request and «اللي فات» sit side by side. */
+#agzaCodesPanel h3 { margin: 16px 2px 8px; font-size: 14px; font-weight: 700; color: var(--crimson-ink); }
+#agzaCodesPanel textarea { width: 100%; min-height: 92px; margin: 8px 0; border-radius: 14px; resize: vertical; unicode-bidi: plaintext; }
+#agzaCodesPanel .ac-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+#agzaCodesPanel button { width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 8px 12px; border: 1.5px solid var(--line) !important; border-radius: 14px; background: var(--card); color: var(--ink); font-size: 15px; line-height: 1.4; box-shadow: none; }
+#agzaCodesPanel .ac-soft { border-color: var(--rose-line) !important; background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
+#agzaCodesPanel .ac-main { margin-top: 12px; border-color: var(--crimson) !important; background: var(--crimson); color: #fff; font-weight: 700; }
+#agzaCodesPanel button[disabled] { opacity: 0.55; cursor: not-allowed; }
+#agzaCodesPanel button:focus-visible, #agzaCodesPanel textarea:focus-visible { outline: 3px solid var(--rose-line); outline-offset: 1px; }
+#agzaCodesPanel .ac-ed b, #agzaCodesPanel .ac-ed small { display: block; }
+#agzaCodesPanel .ac-ed small { font-size: 12px; color: var(--muted); }
+#agzaCodesPanel .ac-ed.on { border-color: var(--crimson) !important; background: var(--rose); color: var(--crimson-ink); }
+#agzaCodesPanel .ac-card { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+#agzaCodesPanel .ac-card > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; padding: 4px 0; font-size: 14px; line-height: 1.6; }
+#agzaCodesPanel .ac-card dt { color: var(--muted); }
+#agzaCodesPanel .ac-card dd { margin: 0; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+#agzaCodesPanel .ac-warn { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose); color: var(--crimson-ink); font-size: 13.5px; line-height: 1.7; }
+#agzaCodesPanel .ac-digits { margin: 12px 0 8px; padding: 12px 6px; border: 1.5px dashed var(--rose-line); border-radius: 14px; background: var(--rose); color: var(--crimson-ink); font-size: 27px; font-weight: 700; letter-spacing: 3px; text-align: center; font-variant-numeric: tabular-nums; user-select: all; }
+#agzaCodesPanel .ac-row { border-bottom: 1px solid var(--line); }
+#agzaCodesPanel button.ac-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 4px; border: 0 !important; border-radius: 10px; background: none; text-align: start; }
+#agzaCodesPanel .ac-nm { min-width: 0; overflow-wrap: anywhere; }
+#agzaCodesPanel .ac-nm b { display: block; font-size: 14.5px; }
+#agzaCodesPanel .ac-nm small { font-size: 12.5px; color: var(--muted); }
+#agzaCodesPanel .ac-st { flex: 0 0 auto; max-width: 45%; font-size: 13px; font-weight: 700; color: var(--muted); }
+#agzaCodesPanel .ac-st.good { color: var(--good); }
+#agzaCodesPanel .ac-more { padding: 0 4px 12px; }
+#agzaCodesPanel #acMsg:empty { display: none; }
+html.desk-in #agzaCodesPanel .ac-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1060px; }

@@ -6,6 +6,7 @@
 # -Cur / -NoApi / -LogFile للتجربة على قاعدة تانية بس (من غير ما يلمس الـ API بتاع البرنامج).
 param([string]$Requests = '', [string]$Cur = '', [switch]$NoApi, [string]$LogFile = '')
 . (Join-Path $PSScriptRoot 'books.ps1')
+if ($Product) { . (Join-Path $Agza 'setup\device.ps1') }
 if (-not $Cur) { $Cur = $Book }
 if ($Cur -notmatch '^[a-z_][a-z0-9_]{0,40}$') { throw 'اسم قاعدة مش مظبوط' }
 $Next = $Cur + '_next'; $Prev = $Cur + '_prev'
@@ -75,6 +76,7 @@ try {
       Invoke-PsqlFile $Next $dump
     } finally { Remove-Item $dump -ErrorAction SilentlyContinue }
   }
+  if ($Product -and $hasCur) { Copy-Lic $Cur $Next }          # التفعيل ويوزر الصيانة بتوع الجهاز، مش بتوع يوم النسخة
   Invoke-Sql $Next "select setval(pg_get_serial_sequence('ph.refresh_requests', 'id'), (select coalesce(max(id), 1) from ph.refresh_requests))" | Out-Null
   $at = $file -replace '^Agza_(\d{4}-\d{2}-\d{2})_(\d\d)(\d\d)\.dump$', '$1 $2:$3'
   Set-Result $Next ('تم: الدفتر رجع لنسخة ' + $at + ' (' + $file + ')')

@@ -63,6 +63,8 @@
     ['season', 'قبل الموسم', 'التقارير', 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
     ['itemmove', 'حركة صنف', 'التقارير', 'M4 17l5-6 4 3 7-8M15 6h5v5'],
     ['stafflog', 'شغل الموظفين', 'التقارير', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18 14a6 6 0 0 1 4 7'],
+    // «🔑 أكواد أجزا» (ar/agza-codes.js, owner 2026-12-30)
+    ['agzacodes', 'أكواد أجزا', 'التقارير', 'M8 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8M11 13l8-8M16 8l3 3'],
     // the screens that live INSIDE a section (owner 2026-11-19): [id, label, group, icon, the section it opens, the block it scrolls to]
     ['sitesettings', 'إعدادات الموقع', 'المبيعات', 'M4 8h9M17 8h3M4 16h3M11 16h9M15 5v6M7 13v6', 'storeorders', 'storeSettings'],
     ['newitems', 'أصناف جديدة', 'المشتريات', 'M5 4h14v16H5zM12 9v6M9 12h6', 'short', 'niBox'],

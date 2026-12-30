@@ -1,9 +1,10 @@
-// أجزا (نسخة التسطيب): أول تشغيل. صيدليتك ← الداتا (نسخة أي برنامج، رابط، أو فاضي) ← المراجعة ← البرنامج.
+// أجزا (نسخة التسطيب): أول تشغيل، وموظف الصيانة هو اللي بيعمله. يوزر الصيانة ← الصيدلية وحساب المالك ← الداتا (نسخة أي برنامج، رابط، أو فاضي) ← المراجعة ← التسليم.
+// من شاشة الصيانة بعد كده: ?again=1 = نقل داتا، ومعاها &review=1 = أرقام آخر نقل. مقفول ومحتاج كود (اتمسح واتنزّل تاني) = شاشة الكود الأول (lock.js).
 // الشغل نفسه في الخلفية (import.ps1): لو الشباك اتقفل واتفتح تاني بيكمّل من نفس المكان
 (function () {
   'use strict';
   var API = '/setup/api/', KEY = 'agza.session', card = document.getElementById('card'), steps = document.getElementById('steps');
-  var again = /[?&]again\b/.test(location.search), timer = null, token = '', worked = false, replace = false, moved = false;
+  var again = /[?&]again\b/.test(location.search), look = /[?&]review\b/.test(location.search), L = window.AgzaLock, timer = null, token = '', worked = false, replace = false;
   try { token = (JSON.parse(localStorage.getItem(KEY) || 'null') || {}).token || ''; } catch (e) { /* مفيش تخزين */ }
 
   function h(tag, at, kids) {
@@ -24,7 +25,7 @@
     if (token) o.headers.Authorization = 'Bearer ' + token; if (replace) o.headers['X-Agza-Replace'] = '1';
     if (body !== undefined) o.body = JSON.stringify(body);
     return fetch(API + path, o).catch(function () { throw new Error('أجزا مش بيرد. اقفل الشباك وافتح أجزا من الأيقونة تاني'); }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) { if (r.ok) return j; var e = new Error(j.error || 'أجزا مش بيرد. اقفل الشباك وافتح أجزا من الأيقونة تاني'); e.code = r.status; e.work = j.work; throw e; });
+      return r.json().catch(function () { return {}; }).then(function (j) { if (r.ok) return j; if (r.status === 423 && L) L.refused(); var e = new Error(j.error || 'أجزا مش بيرد. اقفل الشباك وافتح أجزا من الأيقونة تاني'); e.code = r.status; e.work = j.work; throw e; });
     });
   }
   function err() { return h('p', { 'class': 'err', role: 'alert' }); }
@@ -37,31 +38,45 @@
   }
   function login(u, p) {
     return fetch('/rest/v1/rpc/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) }).then(function (r) { return r.json(); }).then(function (r) {
-      if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط'); keep(r, u);
+      if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط'); keep(r, u); return r;
     });
   }
 
-  // ------------------------------------------------------------ 1 صيدليتك
-  function pharmacy() {
-    var ph = field('اسم الصيدلية', { id: 'fPh', maxlength: 80, required: true, 'data-first': true, autocomplete: 'off' }),
-      tel = field('التليفون', { id: 'fTel', dir: 'ltr', inputmode: 'tel', maxlength: 20, autocomplete: 'off' }, '(لو حابب، بيتطبع على الفاتورة)'), ad = field('العنوان', { id: 'fAd', maxlength: 300, autocomplete: 'off' }, '(لو حابب)'),
-      name = field('اسمك', { id: 'fName', maxlength: 80, required: true, autocomplete: 'off' }), user = field('اسم الدخول', { id: 'fUser', dir: 'ltr', maxlength: 30, required: true, autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' }, '(إنجليزي)'),
-      p1 = field('كلمة السر', { id: 'fP1', type: 'password', dir: 'ltr', required: true, autocomplete: 'new-password' }, '(8 حروف أو أكتر)'), p2 = field('كلمة السر تاني', { id: 'fP2', type: 'password', dir: 'ltr', required: true, autocomplete: 'new-password' });
-    var e = err(), b = h('button', { 'class': 'main', type: 'submit', text: 'كمّل' });
-    var f = h('form', { novalidate: true, onsubmit: function (ev) {
-      ev.preventDefault(); e.textContent = '';
-      var bad = !ph.i.value.trim() ? [ph, 'اكتب اسم الصيدلية'] : !name.i.value.trim() ? [name, 'اكتب اسمك'] : !/^[A-Za-z0-9._-]{3,30}$/.test(user.i.value.trim()) ? [user, 'اسم الدخول: حروف إنجليزي أو أرقام، من 3 لحد 30، من غير مسافات'] : p1.i.value.length < 8 ? [p1, 'كلمة السر: 8 حروف أو أكتر'] : p1.i.value !== p2.i.value ? [p2, 'كلمتين السر مش زي بعض'] : null;
+  var USER = 'اسم الدخول: حروف إنجليزي أو أرقام، من 3 لحد 30، من غير مسافات', uname = /^[A-Za-z0-9._-]{3,30}$/;
+  function form(kids, b, check, go) {
+    var e = err();
+    return h('form', { novalidate: true, onsubmit: function (ev) {
+      ev.preventDefault(); e.textContent = ''; var bad = check();
       if (bad) { e.textContent = bad[1]; bad[0].i.focus(); return; }
-      b.disabled = true; var u = user.i.value.trim().toLowerCase(), p = p1.i.value;
-      call('owner', { pharmacy: ph.i.value, phone: tel.i.value, address: ad.i.value, name: name.i.value, username: u, password: p }).then(function () { return login(u, p); }).then(data, function (x) { b.disabled = false; e.textContent = x.message; });
-    } }, [ph.box, h('div', { 'class': 'two' }, [tel.box, ad.box, name.box, user.box, p1.box, p2.box]), e, b]);
-    show(1, [h('h1', { text: 'أهلًا بيك في أجزا' }), h('p', { text: 'اكتب اسم الصيدلية وحساب المالك. كلمة السر على الجهاز ده بس: اكتبها عندك، محدش غيرك يعرف يرجّعها.' }), f]);
+      b.disabled = true; go().catch(function (x) { b.disabled = false; e.textContent = x.message; });
+    } }, kids.concat([e, b]));
+  }
+  // ------------------------------------------------------------ 1 يوزر الصيانة
+  function maint() {
+    var name = field('اسمك', { id: 'fMName', maxlength: 80, 'data-first': true, autocomplete: 'off' }), user = field('اسم الدخول', { id: 'fMUser', dir: 'ltr', maxlength: 30, autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false' }, '(إنجليزي)'),
+      p1 = field('كلمة السر', { id: 'fMP1', type: 'password', dir: 'ltr', autocomplete: 'new-password' }, '(8 حروف أو أكتر)'), p2 = field('كلمة السر تاني', { id: 'fMP2', type: 'password', dir: 'ltr', autocomplete: 'new-password' });
+    show(1, [h('h1', { text: 'موظف الصيانة' }), h('p', { text: 'اعمل يوزر الصيانة بتاعك على الجهاز ده. بيه بتنقل الداتا وبتظبط الجهاز، ومابيشوفش المبيعات ولا الأرباح. المالك ليه حساب تاني في الخطوة الجاية.' }),
+      form([h('div', { 'class': 'two' }, [name.box, user.box, p1.box, p2.box])], h('button', { 'class': 'main', type: 'submit', text: 'كمّل' }), function () {
+        return name.i.value.trim().length < 2 ? [name, 'اكتب اسمك'] : !uname.test(user.i.value.trim()) ? [user, USER] : p1.i.value.length < 8 ? [p1, 'كلمة السر: 8 حروف أو أكتر'] : p1.i.value !== p2.i.value ? [p2, 'كلمة السر والمرة التانية مش زي بعض'] : null;
+      }, function () { var u = user.i.value.trim().toLowerCase(), p = p1.i.value; return call('maint', { name: name.i.value, username: u, password: p }).then(function () { return login(u, p); }).then(pharmacy); })]);
+  }
+
+  // ------------------------------------------------------------ 2 الصيدلية وحساب المالك
+  function pharmacy() {
+    var ph = field('اسم الصيدلية', { id: 'fPh', maxlength: 80, 'data-first': true, autocomplete: 'off' }),
+      tel = field('تليفون الصيدلية', { id: 'fTel', dir: 'ltr', inputmode: 'tel', maxlength: 20, autocomplete: 'off' }, '(لو حابب، بيتطبع على الفاتورة)'), ad = field('العنوان', { id: 'fAd', maxlength: 300, autocomplete: 'off' }, '(لو حابب)'),
+      name = field('اسم المالك', { id: 'fName', maxlength: 80, autocomplete: 'off' }), mob = field('موبايل المالك', { id: 'fMob', dir: 'ltr', inputmode: 'tel', maxlength: 16, autocomplete: 'off' }, '(كود كلمة السر بيوصل عليه)'),
+      user = field('اسم دخول المالك', { id: 'fUser', dir: 'ltr', maxlength: 30, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }, '(إنجليزي)'), p1 = field('كلمة سر مؤقتة للمالك', { id: 'fP1', dir: 'ltr', maxlength: 72, autocomplete: 'off', spellcheck: 'false' }, '(هيغيّرها أول ما يدخل)');
+    show(2, [h('h1', { text: 'الصيدلية والمالك' }), h('p', { text: 'أول ما المالك يدخل، البرنامج بيطلب منه كلمة سر جديدة محدش يعرفها غيره.' }),
+      form([ph.box, h('div', { 'class': 'two' }, [tel.box, ad.box, name.box, mob.box, user.box, p1.box])], h('button', { 'class': 'main', type: 'submit', text: 'كمّل' }), function () {
+        return ph.i.value.trim().length < 2 ? [ph, 'اكتب اسم الصيدلية'] : name.i.value.trim().length < 2 ? [name, 'اكتب اسم المالك'] : mob.i.value.replace(/[^0-9٠-٩]/g, '').length < 11 ? [mob, 'موبايل المالك 11 رقم ويبدأ بـ 01'] : !uname.test(user.i.value.trim()) ? [user, USER] : p1.i.value.length < 8 ? [p1, 'كلمة السر: 8 حروف أو أكتر'] : null;
+      }, function () { return call('owner', { pharmacy: ph.i.value, phone: tel.i.value, address: ad.i.value, name: name.i.value, mobile: mob.i.value, username: user.i.value.trim().toLowerCase(), password: p1.i.value }).then(function () { data(); }); })]);
   }
   // تاريخ أو اسم ملف وسط كلام عربي: يفضل بترتيبه
   function ltr(t) { return '\u2066' + t + '\u2069'; }
-  function signin(next, msg, note) {
+  function signin(next, msg) {
     var u = field('اسم الدخول', { id: 'fU', dir: 'ltr', autocomplete: 'username', 'data-first': true }), p = field('كلمة السر', { id: 'fP', type: 'password', dir: 'ltr', autocomplete: 'current-password' }), e = err(); e.textContent = msg || '';
-    show(0, [h('h1', { text: 'ادخل بحساب المالك' }), note ? h('p', { text: note }) : null, h('form', { onsubmit: function (ev) { ev.preventDefault(); e.textContent = ''; login(u.i.value.trim(), p.i.value).then(next, function (x) { e.textContent = x.message; p.i.select(); }); } }, [u.box, p.box, e, h('button', { 'class': 'main', type: 'submit', text: 'دخول' })])]);
+    show(0, [h('h1', { text: 'ادخل بيوزر الصيانة' }), h('form', { onsubmit: function (ev) { ev.preventDefault(); e.textContent = ''; login(u.i.value.trim(), p.i.value).then(function (r) { if (r.role !== 'maint') { token = ''; localStorage.removeItem(KEY); throw new Error('ده مش يوزر الصيانة: نقل الداتا شغلانة الصيانة'); } return next(); }).catch(function (x) { e.textContent = x.message; p.i.select(); }); } }, [u.box, p.box, e, h('button', { 'class': 'main', type: 'submit', text: 'دخول' })]), L ? h('button', { type: 'button', 'class': 'link', text: 'نسيت كلمة السر؟', onclick: L.forgot }) : null, again ? h('button', { type: 'button', 'class': 'link', text: 'رجوع للبرنامج', onclick: open }) : null]);
   }
 
   // ------------------------------------------------------------ 2 الداتا
@@ -69,7 +84,7 @@
   function working(back) {
     call('work').then(function (w) {
       if (!w.what) { worked = false; return data(); }
-      show(2, [h('h1', { text: 'فيه شغل اتعمل على أجزا' }), h('p', { text: w.what }), h('p', { text: 'نقل الداتا بيبدأ دفتر جديد مكان ده. اليوزرات والإعدادات بيفضلوا، والشغل ده بيتحفظ في نسخة احتياطية الأول، وتقدر ترجّعها من «ملفات».' }),
+      show(3, [h('h1', { text: 'فيه شغل اتعمل على أجزا' }), h('p', { text: w.what }), h('p', { text: 'نقل الداتا بيبدأ دفتر جديد مكان ده. اليوزرات والإعدادات بيفضلوا، والشغل ده بيتحفظ في نسخة احتياطية الأول، وبترجع من شاشة الصيانة.' }),
         h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'سيب الشغل زي ما هو', onclick: back || open }), h('button', { type: 'button', text: 'احفظ الشغل ده، وانقل مكانه', onclick: function () { replace = true; data(); } })]);
     }, function (x) { if (x.code === 401 || x.code === 403) return signin(data, x.message); fail(x.message, function () { working(back); }); });
   }
@@ -97,27 +112,33 @@
         x.send(files[i]);
       })();
     }
-    show(2, [h('h1', { text: 'هات داتا البرنامج القديم' }), h('p', { text: 'من أي برنامج صيدلية. أجزا بيقرا نسخة منها على الجهاز نفسه، والبرنامج القديم مابيتلمسش.' }), drop, pick, h('div', { 'class': 'or', text: 'أو' }),
+    show(3, [h('h1', { text: 'هات داتا البرنامج القديم' }), h('p', { text: 'من أي برنامج صيدلية. أجزا بيقرا نسخة منها على الجهاز نفسه، والبرنامج القديم مابيتلمسش.' }), drop, pick, h('div', { 'class': 'or', text: 'أو' }),
       h('form', { 'class': 'ln', onsubmit: function (ev) { ev.preventDefault(); e.textContent = ''; go.disabled = true; call('link', { url: url.value }).then(watch, function (x) { go.disabled = false; if (x.code === 401) return signin(data, x.message); if (x.work) { worked = true; return data(); } e.textContent = x.message; url.focus(); }); } }, [url, go]), e,
-      h('button', { type: 'button', text: again ? 'رجوع للبرنامج' : 'لأ، ابدأ ببرنامج فاضي', onclick: function (ev) { if (again) return open(); ev.target.disabled = true; call('empty', {}).then(function (r) { return r.job ? watch() : finish(); }).catch(function (x) { ev.target.disabled = false; e.textContent = x.message; }); } })]);
+      h('button', { type: 'button', text: again ? 'رجوع لشاشة الصيانة' : 'لأ، ابدأ ببرنامج فاضي', onclick: function (ev) { if (again) return open(); ev.target.disabled = true; call('empty', {}).then(function (r) { return r.job ? watch() : finish(); }).catch(function (x) { ev.target.disabled = false; e.textContent = x.message; }); } })]);
   }
   function progress(title, note) {
     var i = h('i'), a = h('span', { text: 'بيبدأ' }), b = h('span'), from = Date.now(), bar = h('div', { 'class': 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [i]);
-    show(2, [h('h1', { text: title }), h('p', { text: note }), bar, h('div', { 'class': 'now' }, [a, b])]);
+    show(3, [h('h1', { text: title }), h('p', { text: note }), bar, h('div', { 'class': 'now' }, [a, b])]);
     return { set: function (pct, text, at) { i.style.width = Math.max(1, Math.min(100, pct)) + '%'; bar.setAttribute('aria-valuenow', Math.round(pct)); if (text) a.textContent = text; var s = Math.max(0, Math.round((Date.now() - (at || from)) / 1000)); b.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); } };
   }
-  function finish() { call('finish', {}).then(open, function (x) { if (x.code === 401) return signin(finish, x.message); fail(x.message); }); }
+  function finish() { call('finish', {}).then(again ? open : handover, function (x) { if (x.code === 401) return signin(finish, x.message); fail(x.message); }); }
+  // الجهاز اتسلّم: مفتاح الصيانة اتقفل، والمالك بيدخل بحسابه
+  function handover(r) {
+    token = ''; try { localStorage.removeItem(KEY); } catch (e) { /* مفيش تخزين */ }
+    show(4, [h('h1', { text: 'أجزا جاهز للتسليم' }), h('p', {}, ['المالك بيدخل باسم ', h('b', { dir: 'ltr', text: r.owner }), r.temp ? ' وكلمة السر المؤقتة اللي كتبتها، والبرنامج هيطلب منه كلمة سر جديدة.' : ' وكلمة السر اللي كان بيدخل بيها ساعة النسخة.']),
+      h('p', { text: 'التجربة 10 أيام، والباقي منها مكتوب فوق في البرنامج. وأي دخول ليك بعد كده بيطلب كود تفعيل خلال 5 أيام.' }), h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'افتح أجزا', onclick: open })]);
+  }
   function fail(why, retry, swapped) {
-    show(2, [h('h1', { text: 'وقف قبل ما يخلص' }), h('p', { text: why || 'حصلت مشكلة' }), swapped ? h('button', { 'class': 'main', type: 'button', text: 'افتح أجزا', 'data-first': true, onclick: finish }) : h('p', { text: 'اللي على البرنامج دلوقتي زي ما هو، مفيش حاجة اتغيّرت.' }),
+    show(3, [h('h1', { text: 'وقف قبل ما يخلص' }), h('p', { text: why || 'حصلت مشكلة' }), swapped ? h('button', { 'class': 'main', type: 'button', text: 'افتح أجزا', 'data-first': true, onclick: finish }) : h('p', { text: 'اللي على البرنامج دلوقتي زي ما هو، مفيش حاجة اتغيّرت.' }),
       retry && !swapped ? h('button', { 'class': 'main', type: 'button', text: 'جرّب تاني', 'data-first': true, onclick: retry }) : null, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
   // الهارد محتاج ضبط في الويندوز قبل ما نسخة SQL Server تتفتح: بموافقته، وبعده ريستارت
   function disk(why, retry) {
     var e = err(), b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'اظبط الويندوز', onclick: function () {
       b.disabled = true; e.textContent = '';
-      call('disk', {}).then(function () { show(2, [h('h1', { text: 'الويندوز اتظبط' }), h('p', { text: 'اعمل ريستارت للجهاز، وبعدها افتح أجزا ودوس «جرّب تاني»: هيكمّل بنفس النسخة.' })]); }, function (x) { b.disabled = false; if (x.code === 401) return signin(function () { disk(why, retry); }, x.message); e.textContent = x.message; });
+      call('disk', {}).then(function () { show(3, [h('h1', { text: 'الويندوز اتظبط' }), h('p', { text: 'اعمل ريستارت للجهاز، وبعدها افتح أجزا ودوس «جرّب تاني»: هيكمّل بنفس النسخة.' })]); }, function (x) { b.disabled = false; if (x.code === 401) return signin(function () { disk(why, retry); }, x.message); e.textContent = x.message; });
     } });
-    show(2, [h('h1', { text: 'الجهاز محتاج ضبط صغير' }), h('p', { text: why }), h('p', { text: 'الويندوز هيسألك «Yes» / «نعم» قبل ما يتغيّر.' }), e, b, h('button', { type: 'button', text: 'جرّب تاني', onclick: retry }), h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+    show(3, [h('h1', { text: 'الجهاز محتاج ضبط صغير' }), h('p', { text: why }), h('p', { text: 'الويندوز هيسألك «Yes» / «نعم» قبل ما يتغيّر.' }), e, b, h('button', { type: 'button', text: 'جرّب تاني', onclick: retry }), h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
   // الشغل اللي في الخلفية: كل ثانية يسأل وصل لفين
   function watch() {
@@ -137,7 +158,6 @@
     if (j.state === 'failed') return (j.code === 'sector' ? disk : fail)(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); }, j.swapped);
     if (j.state === 'none' || j.kind === 'clean') return data();
     if (j.kind === 'empty') return finish();
-    if (j.kind === 'run' && j.result && j.result.source === 'agza' && !moved) { moved = true; token = ''; return signin(watch, '', 'النسخة رجعت. ادخل بحسابك اللي كنت بتدخل بيه على أجزا ساعة النسخة دي'); }
     if (j.kind === 'run') return review(j.result);
     found();
   }
@@ -155,17 +175,17 @@
   function chose(f) { return f.of > 1 ? h('p', { text: 'لقيت ' + num(f.of) + ' نسخ، وخدت أحدث واحدة: «' + ltr(f.name) + '»' + (f.date ? ' بتاريخ ' + ltr(f.date) : '') + '.' }) : null; }
   function mine(f) {
     var e = err(), b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'رجّع النسخة', onclick: function () { run({}, e, b); } });
-    show(2, [h('h1', { text: 'دي نسخة من أجزا نفسه' }), h('p', { text: 'هترجع زي ما هي: كل الشغل والإعدادات واليوزرات اللي كانت عليها.' + (f.date ? ' النسخة اتعملت ' + ltr(f.date) + '.' : '') }), chose(f.of > 1 ? { of: f.of, name: f.name } : f),
-      h('p', { text: 'بعدها هتدخل بحسابك اللي في النسخة، مش اللي كتبته دلوقتي.' }), e, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+    show(3, [h('h1', { text: 'دي نسخة من أجزا نفسه' }), h('p', { text: 'هترجع زي ما هي: كل الشغل والإعدادات واليوزرات اللي كانت عليها.' + (f.date ? ' النسخة اتعملت ' + ltr(f.date) + '.' : '') }), chose(f.of > 1 ? { of: f.of, name: f.name } : f),
+      h('p', { text: 'بعدها المالك بيدخل بحسابه اللي في النسخة، ويوزر الصيانة بيفضل زي ما هو.' }), e, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
-  function run(body, e, b) { b.disabled = true; e.textContent = ''; call('run', body).then(function () { moved = false; watch(); }, function (x) { b.disabled = false; if (x.code === 401) return signin(found, x.message); if (x.work) { worked = true; return data(); } e.textContent = x.message; }); }
+  function run(body, e, b) { b.disabled = true; e.textContent = ''; call('run', body).then(function () { watch(); }, function (x) { b.disabled = false; if (x.code === 401) return signin(found, x.message); if (x.work) { worked = true; return data(); } e.textContent = x.message; }); }
   function locked(f) {
     var p = field('كلمة سر النسخة', { id: 'fLk', type: 'password', dir: 'ltr', 'data-first': true, autocomplete: 'off' }), e = err();
-    show(2, [h('h1', { text: 'النسخة مقفولة بكلمة سر' }), h('p', { text: 'لو عارفها اكتبها، ولو مش عارفها هات ملف إكسل من البرنامج القديم.' }), h('form', { onsubmit: function (ev) { ev.preventDefault(); call('password', { password: p.i.value }).then(watch, function (x) { e.textContent = x.message; }); } }, [p.box, e, h('button', { 'class': 'main', type: 'submit', text: 'افتحها' })]), h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+    show(3, [h('h1', { text: 'النسخة مقفولة بكلمة سر' }), h('p', { text: 'لو عارفها اكتبها، ولو مش عارفها هات ملف إكسل من البرنامج القديم.' }), h('form', { onsubmit: function (ev) { ev.preventDefault(); call('password', { password: p.i.value }).then(watch, function (x) { e.textContent = x.message; }); } }, [p.box, e, h('button', { 'class': 'main', type: 'submit', text: 'افتحها' })]), h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
   function pf(f, msg) {
     var e = err(), b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'انقل الداتا', onclick: function () { run({}, e, b); } }); e.textContent = msg || '';
-    show(2, [h('h1', { text: 'دي نسخة فارما فلاي' }), h('p', { text: 'هينقل كل حاجة لوحده: الأصناف والأرصدة والصلاحية، والعملاء والموردين وحساباتهم، وكل الفواتير القديمة.' }), chose(f),
+    show(3, [h('h1', { text: 'دي نسخة فارما فلاي' }), h('p', { text: 'هينقل كل حاجة لوحده: الأصناف والأرصدة والصلاحية، والعملاء والموردين وحساباتهم، وكل الفواتير القديمة.' }), chose(f),
       h('table', {}, [h('tbody', {}, [h('tr', {}, [h('td', { text: 'آخر بيعة في النسخة' }), h('td', { 'class': 'n', text: f.last })]), h('tr', {}, [h('td', { text: 'عدد التذاكر' }), h('td', { 'class': 'n', text: num(f.tickets) })])])]),
       h('p', { style: 'margin:14px 0 0', text: 'لو آخر بيعة قديمة، هات نسخة أحدث الأول. النقل بياخد وقت على حسب عدد السنين، والشاشة بتقولك وصل لفين.' }), e, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
   }
@@ -214,43 +234,54 @@
       var out = { qtyUnit: m.qtyUnit || 'pack' }; SETS.forEach(function (s) { if (get(s[0], 'name')) out[s[0]] = m[s[0]]; }); run({ map: out }, e, b);
     } });
     if (!(g.tables || []).length) return data('النسخة اتفتحت ومالقيتش فيها جداول');
-    show(2, [h('h1', { text: g.known ? 'برنامج أجزا يعرفه، بص عليها بسرعة' : 'برنامج جديد على أجزا، راجع معايا مرة واحدة' }), h('p', { text: 'ده اللي أجزا فهمه من «' + ltr(f.name) + '». غيّر أي سطر مش مظبوط، وهيفتكره للمرة الجاية.' }), chose(f), body, more, e, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })], true);
+    show(3, [h('h1', { text: g.known ? 'برنامج أجزا يعرفه، بص عليها بسرعة' : 'برنامج جديد على أجزا، راجع معايا مرة واحدة' }), h('p', { text: 'ده اللي أجزا فهمه من «' + ltr(f.name) + '». غيّر أي سطر مش مظبوط، وهيفتكره للمرة الجاية.' }), chose(f), body, more, e, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })], true);
     draw(); b.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------ 3 المراجعة
-  function review(r) {
-    if (r && r.source === 'agza') return back(r);
+  // قديمة = «مراجعة الأرقام» من شاشة الصيانة: حسابات العملاء والموردين مابتظهرش فيها، مطابقة ولا لأ بس
+  function review(r, old) {
+    if (r && r.source === 'agza') return back(r, old);
     r = r || { rows: [] }; var s = r.summary || {}, notes = [], from = r.source === 'pharmafly' ? 'في فارما فلاي' : 'في النسخة', diff = 0;
     function n(k, one) { if (s[k] > 0) notes.push(one.replace('#', num(s[k]))); }
-    var rows = r.rows.map(function (x) { var d = Math.abs(Number(x[1] || 0) - Number(x[2] || 0)) >= 0.01; if (d) diff++; return h('tr', {}, [h('td', { text: x[0] }), h('td', { 'class': 'n', text: num(x[1]) }), h('td', { 'class': 'n', text: num(x[2]) }), h('td', { 'class': d ? 'ask' : 'ok', text: d ? 'فرق ' + num(Math.abs(Number(x[1] || 0) - Number(x[2] || 0))) : '✓ مطابق' })]); });
+    var rows = r.rows.map(function (x) { var d = Math.abs(Number(x[1] || 0) - Number(x[2] || 0)) >= 0.01; if (d) diff++; var money = old && /حسابات/.test(x[0]); return h('tr', {}, [h('td', { text: x[0] }), h('td', { 'class': 'n', text: money ? '—' : num(x[1]) }), h('td', { 'class': 'n', text: money ? '—' : num(x[2]) }), h('td', { 'class': d ? 'ask' : 'ok', text: d && money ? 'فيه فرق' : d ? 'فرق ' + num(Math.abs(Number(x[1] || 0) - Number(x[2] || 0))) : '✓ مطابق' })]); });
     n('noPrice', '# صنف من غير سعر بيع في النسخة: هتكتبه في كارت الصنف'); n('noCost', '# صنف من غير سعر شراء في النسخة'); n('unlinked', '# كود عليه رصيد ومالوش صنف في جدول الأصناف: ماتنقلش'); n('unnamed', '# سطر عليه رصيد من غير اسم صنف: ماتنقلش'); n('badQty', '# رصيد مكتوب بشكل مش مفهوم: ماتنقلش'); n('badPrice', '# سعر مكتوب بشكل مش مفهوم: ماتنقلش'); n('negatives', '# صنف رصيده بالسالب في النسخة: دخل بصفر'); n('badDates', '# تاريخ صلاحية مش مفهوم: الرصيد اتنقل من غير تاريخ'); n('noName', '# صف من غير اسم صنف ماتنقلش'); n('totals', '# سطر «إجمالي» في آخر الكشف: مش صنف، فماتنقلش'); n('nearExp', '# صنف ليه أكتر من صلاحية، والنسخة مابتقولش أنهي رصيد لأنهي: اتاخدت الأقرب'); if (s.mdy) notes.push('الصلاحية اتقرت «شهر/يوم/سنة»: بص على صنفين وقارنهم بالبرنامج القديم'); n('merged', '# صف زيادة لنفس الصنف (تشغيلات) اتلموا عليه'); if (s.cut) notes.push('مااتقراش كله (أكتر من 3 مليون سطر): ' + s.cut);
     [['customers', 'عميل'], ['suppliers', 'مورد']].forEach(function (w) { var o = s[w[0]] || {}; if (o.lost > 0) notes.push(num(o.lost) + ' حساب من غير اسم ' + w[1] + ': ماتنقلش'); if (o.bad > 0) notes.push(num(o.bad) + ' حساب ' + w[1] + ' مكتوب بشكل مش مفهوم: ماتنقلش'); });
     if (s.customers && s.customers.none) notes.push('العملاء مش في النسخة دي'); if (s.suppliers && s.suppliers.none) notes.push('الموردين مش في النسخة دي');
     if (r.source === 'other') notes.push('الفواتير القديمة مااتنقلتش: الحسابات والأرصدة دخلت «رصيد أول المدة»');
     if (r.saved) notes.push('الشغل اللي كان على أجزا قبل النقل محفوظ في النسخة ' + ltr(r.saved));
-    var e = err(), b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'ابدأ الشغل', onclick: function () { b.disabled = true; finish(); } });
-    show(3, [h('h1', { text: diff ? 'الداتا اتنقلت، وفيه أرقام محتاجة تبص عليها' : 'الداتا اتنقلت، والأرقام مطابقة' }), h('p', { text: 'قارن الأرقام دي بالبرنامج القديم قبل ما تبدأ.' }),
+    var e = err(), b = again ? h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'رجوع لشاشة الصيانة', onclick: old ? open : finish }) : h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'تمام، سلّم الجهاز', onclick: function () { b.disabled = true; finish(); } });
+    show(4, [h('h1', { text: diff ? 'الداتا اتنقلت، وفيه أرقام محتاجة تبص عليها' : 'الداتا اتنقلت، والأرقام مطابقة' }), h('p', { text: old ? 'أرقام آخر نقل، ساعتها.' : 'قارن الأرقام دي بالبرنامج القديم قبل ما تسلّم الجهاز.' }),
       h('table', {}, [h('thead', {}, [h('tr', {}, ['الحاجة', from, 'في أجزا', ''].map(function (x) { return h('th', { text: x }); }))]), h('tbody', {}, rows)]),
-      notes.length ? h('ul', { 'class': 'notes' }, notes.map(function (x) { return h('li', { text: x }); })) : null, e, b, h('button', { type: 'button', text: 'مش مظبوطة، انقل نسخة تانية', onclick: function () { data(); } })]);
+      notes.length ? h('ul', { 'class': 'notes' }, notes.map(function (x) { return h('li', { text: x }); })) : null, e, b, old ? null : h('button', { type: 'button', text: 'مش مظبوطة، انقل نسخة تانية', onclick: function () { data(); } })]);
   }
 
-  function back(r) {
-    var b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'ابدأ الشغل', onclick: function () { b.disabled = true; finish(); } });
-    show(3, [h('h1', { text: 'النسخة رجعت زي ما كانت' }), h('table', {}, [h('tbody', {}, r.rows.map(function (x) { return h('tr', {}, [h('td', { text: x[0] }), h('td', { 'class': 'n', text: typeof x[1] === 'number' ? num(x[1]) : x[1] })]); }))]),
-      r.saved ? h('p', { style: 'margin:14px 0 0', text: 'الشغل اللي كان على أجزا قبلها محفوظ في النسخة ' + ltr(r.saved) }) : null, b, h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+  function back(r, old) {
+    var b = h('button', { 'class': 'main', type: 'button', 'data-first': true, text: again ? 'رجوع لشاشة الصيانة' : 'تمام، سلّم الجهاز', onclick: function () { if (old) return open(); b.disabled = true; finish(); } });
+    show(4, [h('h1', { text: 'النسخة رجعت زي ما كانت' }), h('table', {}, [h('tbody', {}, r.rows.map(function (x) { return h('tr', {}, [h('td', { text: x[0] }), h('td', { 'class': 'n', text: typeof x[1] === 'number' ? num(x[1]) : x[1] })]); }))]),
+      r.saved ? h('p', { style: 'margin:14px 0 0', text: 'الشغل اللي كان على أجزا قبلها محفوظ في النسخة ' + ltr(r.saved) }) : null, b, old ? null : h('button', { type: 'button', text: 'هات نسخة تانية', onclick: function () { data(); } })]);
+  }
+  function last() {
+    call('review').then(function (r) {
+      if (r && r.rows) return review(r, true);
+      show(4, [h('h1', { text: 'لسه مفيش داتا اتنقلت' }), h('p', { text: 'المراجعة بتظهر هنا بعد ما تنقل داتا برنامج قديم.' }), h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'رجوع لشاشة الصيانة', onclick: open })]);
+    }, function (x) { if (x.code === 401 || x.code === 403) return signin(last, x.code === 401 && token ? '' : x.message); fail(x.message, last); });
   }
 
   ['dragover', 'drop'].forEach(function (n) { window.addEventListener(n, function (ev) { ev.preventDefault(); }); });      // ملف وقع برّه المربع مايفتحش مكان الصفحة
-  if (again) document.getElementById('sub').textContent = 'هات داتا برنامج قديم';
-  (function start() {
+  if (again) document.getElementById('sub').textContent = look ? 'مراجعة الأرقام' : 'نقل داتا برنامج قديم'; if (again) steps.hidden = true;
+  function start() {
     call('status').then(function (s) {
+      if (s.locked && L) { show(0, [h('h1', { text: 'أجزا محتاج كود تفعيل' })]); return L.look(); }
       worked = !!s.worked;
       if (s.ready && !again) return open();
-      if (!s.owner) return pharmacy();
-      if (!token) return signin(watch0);
-      watch0();
+      if (!s.maint && !s.owner) return maint();
+      var next = look && again ? last : s.owner ? watch0 : pharmacy;
+      if (!token) return signin(next);
+      next();
     }, function (x) { show(0, [h('h1', { text: 'أجزا بيقوم' }), h('p', { text: x.message })]); timer = setTimeout(start, 1500); });
-  })();
+  }
+  if (L) L.use({ opened: start, user: null });
+  start();
   function watch0() { call('job').then(function (j) { if (j.state === 'running') watch(); else if (j.kind === 'analyse' && j.state === 'done') found(); else if (again && j.kind !== 'run') data(); else after(j); }, function (x) { if (x.code === 401 || x.code === 403) return signin(watch0, x.code === 401 && token ? '' : x.message); data(x.message); }); }
 })();

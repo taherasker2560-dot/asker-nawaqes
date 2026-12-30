@@ -1,6 +1,7 @@
 ﻿# أجزا (نسخة التسطيب): تجهيز الجهاز أول مرة (بعد التسطيب، وإعادته مابتغيرش حاجة خلصت):
 #   1) product.json: البورتات الفاضية واسم القاعدة   2) كلمات سر عشوائية للجهاز ده   3) محرك القاعدة ودفتر فاضي
-#   4) البرامج تقوم، ومهمة ويندوز كل دقيقتين تتأكد إنها شغالة، وتقوم مع الويندوز
+#   4) التفعيل (device.ps1): جهاز جديد = 10 أيام تجربة، واتمسح واتنزّل تاني = مابيفتحش غير بكود، ونسخة أحدث فوق القديمة = صيانة
+#   5) البرامج تقوم، ومهمة ويندوز كل دقيقتين تتأكد إنها شغالة، وتقوم مع الويندوز
 # الخطوة اللي شغال فيها بتتكتب في logs\init.txt (شاشة الفتح بتقراها)، والسبب لو وقف.
 param([string]$Root = '', [int]$Ports = 0, [switch]$NoTask)
 $ErrorActionPreference = 'Stop'
@@ -75,18 +76,22 @@ try {
     $n = $Book + '_new'
     New-Book $n ''
     Add-Basics $n; Set-Base $n
+    Say 'بيشوف التفعيل'; Start-Lic $n $true
     try { Invoke-Sql 'postgres' "alter role authenticator with login password '$auth'" | Out-Null } catch { throw 'كلمة سر البرنامج الداخلية مااتكتبتش في المحرك' }      # الغلط بيطبع أول السطر، وفيه كلمة السر
     Invoke-Sql 'postgres' "alter database $n rename to $Book" | Out-Null
+    Save-Mark
   } else {
     $have = [int]"$(Invoke-Sql $Book "select count(*) from ph.schema_migrations where version <> 'base'")".Trim()
     if (@(Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql').Count -gt $have) { Say 'بياخد نسخة احتياطية قبل التحديث'; try { [void](Backup-Current) } catch { Log $_.Exception.Message } }   # كل تعديل في عملية لوحده: لو النسخة ماتعملتش التحديث يكمّل
     Say 'بيحدّث الدفتر'
     Invoke-PsqlFile $Book (Join-Path $PSScriptRoot 'work.sql')
     Invoke-Migrations $Book          # نسخة أحدث من البرنامج فوق القديمة: الدفتر بيفضل، والتعديلات الجديدة بتتطبق
+    Start-Lic $Book $false
   }
   [IO.File]::WriteAllText((Join-Path $Conf 'postgrest.conf'), (@("db-uri = `"postgres://authenticator:$auth@127.0.0.1:$PgPort/$Book`"", 'db-schemas = "ph"', 'db-anon-role = "anon"',
     'db-pre-request = "auth.check_request"', "jwt-secret = `"$jwt`"", 'server-host = "127.0.0.1"', "server-port = $ApiPort", '') -join "`n"), $utf8NoBom)
   $auth = $null; $jwt = $null
+  Remove-Item -LiteralPath $RemovedFile -Force -ErrorAction SilentlyContinue
   Say 'بيشغّل البرنامج'
   Stop-Ours 'postgrest'
   Start-Api; Start-Web; Start-Drawer; Start-Helper

@@ -92,9 +92,15 @@
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  // نسخة التسطيب (AGZA_EDITION.product): كود التفعيل (lock.js) ويوزر الصيانة (maint.js). في النسخة دي مفيش منهم حاجة
+  var L = window.AgzaLock || null, M = window.AgzaMaint || null;
+  function isMaint() { return !!M && !!session && session.role === 'maint'; }
+  // أدوات المالك اللي الصيانة بتشتغل بيها بتعدّي من باب واحد في الدفتر (ph.maint_tool)
+  var MAINT_TOOLS = ['settings_get', 'restore_info', 'request_refresh', 'request_restore', 'admin_refresh_stats', 'admin_mobiles', 'fix_negative_batches', 'import_items'];
   // ------------------------------------------------------------------ الدفتر (PostgREST)
   function call(path, opts) {
     opts = opts || {};
+    if (isMaint() && MAINT_TOOLS.indexOf(path.replace('/rpc/', '')) >= 0) { opts = { method: 'POST', body: { p_name: path.replace('/rpc/', ''), p_args: opts.body || {} } }; path = '/rpc/maint_tool'; }
     var h = { 'Content-Type': 'application/json', Accept: 'application/json' };
     if (session && session.token) h.Authorization = 'Bearer ' + session.token;
     if (opts.headers) Object.keys(opts.headers).forEach(function (k) { h[k] = opts.headers[k]; });   // مثلًا Prefer: return=representation
@@ -105,6 +111,7 @@
           try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
           // opts.quiet: نداء بيحصل لوحده من غير ما حد يدوس (الفحص الذاتي كل ساعة): مايقفلش الشاشات المفتوحة على حد سايب البرنامج
           if (r.status === 401 && path !== '/rpc/login') { if (!opts.quiet) logout('الدخول خلص: ادخل تاني'); throw new Error('401'); }
+          if (r.status === 423 && L) { L.refused(); throw new Error('أجزا محتاج كود تفعيل'); }
           // جهازين حفظوا نفس الأصناف في نفس اللحظة وكل واحد مستني التاني: الدفتر بيلغي واحد منهم كله، فبيتبعت تاني لوحده
           if (!r.ok && j && j.code === '40P01' && left) return new Promise(function (ok) { setTimeout(ok, 40 + Math.random() * 160); }).then(function () { return send(left - 1); });
           if (!r.ok) throw new Error((j && (j.error || j.message)) || ('الدفتر رد بـ ' + r.status));
@@ -131,14 +138,20 @@
       fetch(API + '/rpc/log_out', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token },
         body: JSON.stringify({ p_log: session.log_id }) }).catch(function () { /* مش ضروري */ });
     }
+    var maint = session && session.by ? session.back || '' : '';
     session = null;
     try { localStorage.removeItem(KEY); } catch (e) { /* مفيش تخزين */ }
+    if (L) L.stop();
+    if (M) M.stop();
     clearInterval(pollTimer);
     clearInterval(clockTimer);
     closeMenus();
     closeAll();   // كل الشاشات المفتوحة بتتشال: اللي داخل بعده مايشوفهاش
+    // الصيانة كانت داخلة بيوزر عادي: الرجوع لشاشتها بكلمة سرها، مش لأي حد واقف قدام الجهاز
+    if (maint) { $('loginUser').value = maint; $('loginPass').value = ''; msg = msg || 'اكتب كلمة سر الصيانة عشان ترجع لشاشتها'; }
     showLogin(msg);
   }
+  function keepSession() { try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ } }
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var u = $('loginUser').value.trim(), p = $('loginPass').value;
@@ -146,8 +159,10 @@
     call('/rpc/login', { method: 'POST', body: { username: u, password: p } }).then(function (r) {
       if (!r || !r.token) throw new Error((r && r.error) || 'اسم المستخدم أو كلمة السر غلط');
       session = { token: r.token, name: r.name, role: r.role, username: u, menus: r.menus || null, perms: r.perms || {}, log_id: r.log_id || null, at: Date.now() };
-      try { localStorage.setItem(KEY, JSON.stringify(session)); } catch (er) { /* مفيش تخزين */ }
       $('loginPass').value = '';
+      // أول دخول للمالك بكلمة السر اللي الصيانة كتبتها: بيختار كلمة سر بتاعته الأول، والدخول مابيتحفظش قبلها
+      if (r.must_change && L) return L.firstPassword(p, function (n) { return call('/rpc/change_password', { method: 'POST', body: { p_old: p, p_new: n } }); }).then(function (x) { if (!session) return; session.token = x.token; keepSession(); start(); });
+      keepSession();
       start();
     }).catch(function (er) {
       // نص فارما فلاي («كلمة السر المدخلة خطأ، حاول مرة اخرى»)، وعندنا الاسم بيتكتب فبيتقال الاتنين
@@ -173,6 +188,7 @@
   // الدفتر نفسه بيرفض الشاشة اللي مش من قوايمه (ph.menu_gate)، فده شكل بس
   var ALWAYS = ['passwd', 'switch', 'logout', 'about', 'update', 'keys'];
   function allowed(it) {
+    if (isMaint()) return it[3] === 'backup' || it[3] === 'admintools' || it[3] === 'logout';
     if (it[3] === 'screenrec') return !!session && session.role === 'owner';
     var m = session && session.role !== 'owner' && session.menus;
     if (!m) return true;
@@ -696,7 +712,10 @@
     drawTabs();
     if (front() === s) rescueFocus(s);
     if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
+    maintLog(body);
   }
+  // «سجل الصيانة» للمالك من «عن البرنامج» (نسخة التسطيب)
+  function maintLog(body) { var b = body.querySelector('[data-mlog]'); if (b) b.addEventListener('click', function () { if (M) M.log(call); }); }
   // شباك هيتفتح فوق شباك تاني بالظبط: بيتزحزح شوية عنه عشان الاتنين يبانوا. الفواتير طولها المكان كله، فبتتزحزح بالعرض بس ناحية
   // الساعة والمفاتيح لو فيه مكان (طولها وعرضها زي ما هما: «نفس الحجم»، طلبه 2026-12-15)، والباقي لتحت وبالعرض
   function spread(s) {
@@ -720,7 +739,8 @@
     s.el.remove();
     if (s.key === 'settings' && window.AgzaDevice && window.AgzaDevice.restore) window.AgzaDevice.restore();   // الإعدادات اتقفلت من غير حفظ: الشكل المحفوظ
     if (quiet) return;
-    if (!slots.length && fixed()) goHome();
+    if (!slots.length && isMaint()) M.home();
+    else if (!slots.length && fixed()) goHome();
     else if (i === slots.length && i && front()) activate(front()); else { layers(); drawTabs(); }   // اللي كان وراها بيبقى قدام
   }
   function closeAll() { slots.slice().forEach(function (s) { closeSlot(s, true); }); layers(); drawTabs(); }
@@ -750,7 +770,7 @@
     }
     closeMenus();
     if (kind === 'switch') { logout('ادخل باسم المستخدم التاني'); return; }
-    if (kind === 'logout') { openExit(); return; }
+    if (kind === 'logout') { if (isMaint() || (session && session.by)) logout(''); else openExit(); return; }
     gone.forEach(function (x) { closeSlot(x, true); });
     if (s && !fresh) { activate(s); return; }   // مفتوحة: بتيجي قدام بحالتها
     var u = uiFor(keyOf(it)), screen = kind && window.AgzaScreens && window.AgzaScreens[kind];
@@ -915,11 +935,24 @@
   }
   // «تغيير كلمة السر» زي شاشة فارما فلاي: القديمة، الجديدة، «ادخل كلمة السر مرة اخرى». Enter = الخانة اللي بعدها، والأخيرة = حفظ.
   // الدفتر بيقفل الدخول على الأجهزة التانية ويدّي الجهاز ده مفتاح جديد (ph.change_password)
+  // نسخة التسطيب: كود «نسيت كلمة السر؟» بيتبعت على الموبايل ده (lock.js)
+  function ownerPhone(form) {
+    if (!form) return;
+    var msg = form.querySelector('.ag-pw-msg'), box = $('pwPhone'), typed = false;
+    box.addEventListener('input', function () { typed = true; });
+    call('/rpc/owner_phone', { method: 'POST', body: {} }).then(function (r) { if (!typed) box.value = r || ''; }).catch(function () { /* الشاشة بتقفل لوحدها */ });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); e.stopPropagation(); msg.textContent = '';
+      call('/rpc/owner_phone', { method: 'POST', body: { p_phone: box.value.trim() } }).then(function (r) { box.value = r; msg.className = 'ag-pw-msg ag-ok'; msg.textContent = 'اتحفظ'; })
+        .catch(function (er) { if (er.message !== '401') { msg.className = 'ag-pw-msg ag-err'; msg.textContent = er.message; box.select(); } });
+    });
+  }
   function openPasswd(u) {
     var f = function (id, label, ac) { return '<label class="sa-f"><span>' + label + '</span><input id="' + id + '" type="password" dir="ltr" autocomplete="' + ac + '" maxlength="72"></label>'; };
     u.openWindow('تغيير كلمة السر', '<form class="ag-pw" novalidate>' + f('pwOld', 'كلمة السر القديمة', 'current-password') + f('pwNew', 'كلمة السر الجديدة', 'new-password') +
       f('pwNew2', 'ادخل كلمة السر مرة اخرى', 'new-password') + '<p class="ag-pw-msg" role="status"></p>' +
-      '<div class="sa-acts"><button type="submit" class="it-btn">حفظ</button><button type="button" class="it-btn it-soft" data-pw-exit>خروج</button></div></form>', 'passwd');
+      '<div class="sa-acts"><button type="submit" class="it-btn">حفظ</button><button type="button" class="it-btn it-soft" data-pw-exit>خروج</button></div></form>' + (window.AgzaLock && session && session.role === 'owner' ? '<form class="ag-pw" id="pwMob" novalidate><label class="sa-f"><span>موبايلك (كود كلمة السر لو نسيتها)</span><input id="pwPhone" dir="ltr" inputmode="tel" maxlength="16" autocomplete="off"></label><p class="ag-pw-msg" role="status"></p><div class="sa-acts"><button type="submit" class="it-btn it-soft">حفظ الموبايل</button></div></form>' : ''), 'passwd');
+    ownerPhone(u.body().querySelector('#pwMob'));
     var form = u.body().querySelector('.ag-pw'), msg = form.querySelector('.ag-pw-msg'), busy = false;
     var ids = ['pwOld', 'pwNew', 'pwNew2'];
     function say(t, bad) { msg.className = 'ag-pw-msg ' + (bad ? 'ag-err' : 'ag-ok'); msg.textContent = t; }
@@ -998,8 +1031,8 @@
         '<div><span>رقم الإصدار</span><b dir="ltr" class="ag-ver">' + esc(ED.version || '') + '</b></div>' +
         '<div><span>آخر بيعة في الدفتر</span><b dir="ltr">' + esc(whenDmy(a.last_sale_at)) + '</b></div>' +
         (imp.started_at ? '<div><span>الداتا القديمة اتنقلت</span><b dir="ltr">' + esc(whenDmy(imp.finished_at || imp.started_at)) + '</b></div>' : '') + '</div>' +
-        (session && session.role === 'owner' ? '<h3>داتا برنامج قديم</h3><p class="ag-muted">النقل بيبدأ الدفتر من الأول، فبيشتغل بس قبل أول بيعة أو فاتورة شراء على أجزا.</p>' +
-          '<button type="button" class="ag-main" data-setup="1">هات داتا برنامج قديم</button>' : '') + '</div>';
+        (session && session.role === 'owner' ? '<h3>الصيانة</h3><p class="ag-muted">نقل الداتا والتحديث والاسترجاع شغلانة موظف أجزا بيوزر الصيانة، وكل دخول ليه بيتسجل.</p>' +
+          '<button type="button" class="ag-main" data-mlog="1">سجل الصيانة</button>' : '') + '</div>';
     }
     return '<div class="ag-about">' +
       '<p><b>أجزا</b>: البرنامج بقوايم فارما فلاي على دفتره هو. نسخة تجربة على اللاب جنب فارما فلاي.</p>' +
@@ -1024,7 +1057,7 @@
       refreshButton('data', 'حدّث الداتا من فارما فلاي دلوقتي') + lastDoneHtml('data') + '</div>';
   }
   function updateHtml() {
-    if (ED.product) return '<div class="ag-about"><p>رقم الإصدار: <b dir="ltr">' + esc(ED.version || '') + '</b></p><p>للنسخة الجديدة: نزّل ملف التسطيب الجديد وشغّله على نفس الجهاز. الدفتر والإعدادات بيفضلوا زي ما هم.</p></div>';
+    if (ED.product) return '<div class="ag-about"><p>رقم الإصدار: <b dir="ltr">' + esc(ED.version || '') + '</b></p><p>النسخة الجديدة بينزّلها موظف أجزا بيوزر الصيانة. الدفتر والإعدادات بيفضلوا زي ما هم.</p></div>';
     return '<div class="ag-about"><p>بيجيب آخر نسخة من البرنامج (الشاشات اللي اتبنت جديد)، والدفتر زي ما هو.</p>' +
       refreshButton('program', 'حدّث البرنامج') + lastDoneHtml('program') + '</div>';
   }
@@ -1068,7 +1101,7 @@
       body.innerHTML = html; body.agHtml = html;
       var btn = body.querySelector('[data-refresh]');
       if (btn) btn.addEventListener('click', function () { askRefresh(btn.getAttribute('data-refresh'), btn); });
-      if ((btn = body.querySelector('[data-setup]'))) btn.addEventListener('click', function () { location.href = '/agza/setup/setup.html?again=1'; });
+      maintLog(body);
     });
   }
   function loadAbout() {
@@ -1396,7 +1429,19 @@
     }).catch(function () { /* دفتر قديم من غير الدالة */ });
   }
 
+  // يوزر الصيانة: شاشته لوحدها، من غير القوايم والرئيسية، ومن غير أي سؤال للدفتر عن الشغل
+  function startMaint() {
+    $('login').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    buildMenus();
+    M.start({ call: call, open: function (kind) { run(byKind(kind)); }, out: function () { logout(''); },
+      enter: function (s) {
+        session = { token: s.token, name: s.name, role: s.role, username: s.username, menus: s.menus || null, perms: s.perms || {}, log_id: s.log_id || null, at: Date.now(), by: s.by, back: session.username };
+        keepSession(); M.stop(); start();
+      } });
+  }
   function start() {
+    if (session.role === 'maint') { if (M) startMaint(); else { session = null; showLogin('يوزر الصيانة لنسخة التسطيب بس'); } return; }
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
     $('stUser').textContent = session.name || session.username || '';
@@ -1423,6 +1468,7 @@
     backupLine();
     bkAskDone = false; bkAskWait = setTimeout(askUpdateBackup, 1500);
     updTimer = setTimeout(checkUpdate, 60000);
+    if (L) L.started();
     call('/settings?select=pharmacy_name').then(function (r) { if (r && r[0]) $('pharmacyName').textContent = r[0].pharmacy_name; }).catch(function () { /* اسم الصيدلية مش ضروري */ });
     // «خيارات اللغة»: العملة (الشيكات و«شاشة عد النقدية»). سؤال لوحده: دفتر قديم من غير العمود = جنيه
     call('/settings?select=currency').then(function (r) { window.AgzaCurrency = (r && r[0] && r[0].currency) || 'EGP'; }).catch(function () { window.AgzaCurrency = 'EGP'; });
@@ -1430,6 +1476,14 @@
   $('systemLink').addEventListener('click', function (e) { e.preventDefault(); window.open(SYSTEM_URL, 'agza-system'); });
   $('sideKeys').addEventListener('click', function (e) { var b = e.target.closest('[data-side]'), it = b && keys[b.getAttribute('data-side')]; if (it) { closeMenus(); run(it); } });
 
+  if (L) {
+    L.use({ session: function () { return session; }, busy: function () { return !!session && (openSales() || !!front()); }, leave: function () { logout(''); },
+      back: function () { if (!session) ($('loginUser').value ? $('loginPass') : $('loginUser')).focus(); else if (front()) giveFocus(front()); },
+      opened: function () { if (!session) showLogin(''); }, user: function (u) { $('loginUser').value = u; $('loginPass').value = ''; $('loginPass').focus(); } });
+    $('loginForgot').classList.remove('hidden');
+    $('loginForgot').addEventListener('click', L.forgot);
+    L.look();
+  }
   buildMenus();
   try { session = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { session = null; }
   if (session && session.token) start(); else showLogin('');

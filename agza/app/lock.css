@@ -1,0 +1,78 @@
+/* أجزا (2026-12-30): شاشات كود التفعيل والصيانة (lock.js وmaint.js) في البرنامج وفي أول تشغيل: صفحة بيضا هادية واللون في لمسات. بتاخد توكنز الشكل المختار (فاتح وغامق وملوّن) */
+.lk { --k: var(--accent, #217bab); --kd: var(--accent-ink, #1b6790); --kt: color-mix(in srgb, var(--k) 10%, var(--card, #fff)); --kl: var(--line, #dbe5eb); --ki: var(--ink, #24323b); --km: var(--muted, #5b6c77); --kc: var(--card, #fff);
+  position: fixed; inset: 0; z-index: 9000; overflow: auto; display: flex; flex-direction: column; align-items: center; padding: 26px 16px 12px; font-family: 'Readex Pro', 'Segoe UI', Tahoma, sans-serif; color: var(--ki);
+  background: linear-gradient(color-mix(in srgb, var(--k) 3%, var(--kc)), color-mix(in srgb, var(--k) 9%, var(--kc))); }
+.lk * { box-sizing: border-box; }
+html.lk-on, html.lk-on body { overflow: hidden; }
+.lk-logo { font-size: 30px; font-weight: 700; color: var(--k); letter-spacing: .5px; line-height: 1.3; }
+.lk-sub { color: var(--km); font-size: 15px; margin: 2px 0 14px; min-height: 22px; }
+.lk-card { width: 560px; max-width: 100%; background: var(--kc); border: 1px solid var(--kl); border-radius: 18px; box-shadow: 0 10px 30px #1b4a6414; padding: 22px 30px; }
+.lk-card.wide { width: 900px; }
+.lk h1 { margin: 0 0 6px; font-size: 21px; font-weight: 600; line-height: 1.5; color: var(--ki); text-align: right; }
+.lk h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; color: var(--kd); }
+.lk p { color: var(--km); font-size: 14.5px; margin: 0 0 12px; line-height: 1.75; }
+.lk label { display: block; font-size: 14px; color: var(--km); margin: 10px 0 0; }
+.lk input:not([type=checkbox]), .lk select { font: inherit; display: block; width: 100%; height: 44px; margin-top: 5px; border: 1px solid var(--kl); border-radius: 12px; padding: 0 14px; font-size: 15px; color: var(--ki); background: var(--kc); }
+.lk input[dir=ltr] { text-align: left; }
+.lk input.lk-num { height: 58px; font-size: 25px; letter-spacing: 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.lk input.lk-num::placeholder { color: color-mix(in srgb, var(--km) 35%, var(--kc)); }
+.lk :is(input, select, button, [tabindex]):focus-visible { outline: 2px solid var(--k); outline-offset: 1px; }
+.lk button { font: inherit; cursor: pointer; min-height: 46px; width: 100%; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--k) 38%, var(--kc)); background: var(--kt); color: var(--kd); font-size: 15.5px; font-weight: 600; margin-top: 12px; padding: 6px 16px; }
+.lk button.main { background: var(--k); border-color: var(--k); color: #fff; margin-top: 16px; }
+.lk button:disabled { opacity: .55; cursor: default; }
+.lk button.link { width: auto; min-height: 0; border: 0; background: none; font-weight: 400; font-size: 14px; text-decoration: underline; margin: 10px 0 0; padding: 4px; }
+.lk .lk-why { margin-top: 10px; background: var(--warn-bg, #fdf4dc); border: 1px solid color-mix(in srgb, #c98a12 34%, var(--warn-bg, #fdf4dc)); color: var(--warn-ink, #6b4a06); border-radius: 12px; padding: 10px 16px; font-size: 14.5px; }
+.lk-two { display: grid; grid-template-columns: 1.08fr 1fr; gap: 0 32px; }
+.lk-qr { display: flex; gap: 14px; align-items: center; justify-content: center; }
+.lk-sq { flex: none; width: 236px; height: 236px; border: 1px solid var(--kl); border-radius: 10px; overflow: hidden; background: #fff; }
+.lk-sq svg { display: block; width: 100%; height: 100%; }
+.lk-code { font: 600 15.5px/1.95 Consolas, 'Cascadia Mono', 'Courier New', monospace; letter-spacing: 1px; color: var(--kd); border: 1px dashed color-mix(in srgb, var(--k) 45%, var(--kc)); border-radius: 10px; padding: 6px 12px; background: var(--kt); white-space: nowrap; }
+.lk-err { color: var(--total-ink, #b3261e) !important; margin: 10px 0 0 !important; }
+.lk-err:empty { display: none; }
+.lk-safe { font-size: 13.5px !important; margin: 14px 0 0 !important; }
+.lk-sign { margin-top: auto; padding-top: 14px; color: var(--km); font-size: 12.5px; }
+.lk-sign small { display: inline-block; border: 1px solid currentColor; border-radius: 50%; width: 17px; height: 17px; line-height: 14px; font-size: 8px; text-align: center; vertical-align: 1px; }
+.lk-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 5px 16px; background: var(--warn-bg, #fdf4dc); color: var(--warn-ink, #6b4a06); border-bottom: 1px solid color-mix(in srgb, #c98a12 34%, var(--warn-bg, #fdf4dc)); font-size: 13.5px; line-height: 1.6; }
+.lk-bar button { flex: none; font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--card, #fff)); background: var(--card, #fff); color: var(--accent-ink); padding: 3px 14px; min-height: 30px; }
+/* شاشة الصيانة */
+.lk-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lk .lk-tiles button { margin: 0; min-height: 70px; text-align: right; border-color: var(--kl); background: var(--kc); font-size: 15.5px; line-height: 1.6; padding: 8px 14px; }
+.lk .lk-tiles button:hover { background: var(--kt); border-color: color-mix(in srgb, var(--k) 38%, var(--kc)); }
+.lk .lk-tiles small { display: block; font-size: 13px; font-weight: 400; color: var(--km); }
+.lk-list { max-height: 46vh; overflow: auto; border: 1px solid var(--kl); border-radius: 12px; margin: 0 0 4px; }
+.lk-list table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.lk-list :is(td, th) { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--kl); }
+.lk-list tr:last-child td { border-bottom: 0; }
+.lk-list th { font-weight: 400; font-size: 13px; color: var(--km); position: sticky; top: 0; background: var(--kc); }
+.lk-list td[dir=ltr] { white-space: nowrap; }
+.lk-list .ok { color: var(--good, #1a7a4c); font-weight: 600; }
+.lk-list .no { color: var(--total-ink, #b3261e); font-weight: 600; }
+.lk-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.lk-row button { width: auto; margin: 0; min-height: 44px; }
+.lk .lk-note { min-height: 24px; margin: 8px 0 0; }
+.lk .lk-note.ok { color: var(--good, #1a7a4c); } .lk .lk-note.no { color: var(--total-ink, #b3261e); }
+.lk-forgot { background: none; border: 0; font: inherit; font-size: 13.5px; color: var(--accent-ink, #1b6790); text-decoration: underline; cursor: pointer; margin-top: 12px; padding: 4px; }
+/* الصيانة فاتحة شاشة (نسخة احتياطية، أدوات): من غير القوايم ولا الرئيسية */
+.ag-maint :is(#menubar, #mdNew, #mdHome, #mdOpen, #mdHot, #mdGear, #homeSide, #welcome, #userBox) { display: none !important; }
+@media (max-width: 760px) {
+  .lk-card, .lk-card.wide { padding: 18px 16px; }
+  .lk-two { grid-template-columns: 1fr; gap: 20px; }
+  .lk-tiles { grid-template-columns: 1fr 1fr; }
+  .lk-sq { width: 200px; height: 200px; }
+  .lk-code { font-size: 13.5px; padding: 6px 8px; letter-spacing: .5px; }
+  .lk-bar { font-size: 12.5px; padding: 5px 10px; }
+}
+.lk .lk-list button { width: auto; min-height: 34px; margin: 0; padding: 2px 18px; font-size: 14px; border-radius: 10px; }
+.lk label input[type=checkbox] { width: 17px; height: 17px; vertical-align: -3px; margin-inline-end: 6px; accent-color: var(--k); }
+.ag-maint .lk-forgot, .lk-forgot.hidden { display: none; }
+/* «عصري» على الكمبيوتر: القايمة على اليمين بطول الشاشة، والسطر الأصفر فوق الشاشة نفسها بس */
+@media screen and (min-width: 900px) {
+  html.ag-d-modern .ag-app:not(.hidden):has(> .lk-bar) { grid-template-rows: auto minmax(0, 1fr); }
+  html.ag-d-modern .ag-app:has(> .lk-bar) > .ag-top { grid-area: 1 / 1 / span 2; }
+  html.ag-d-modern .ag-app > .lk-bar { grid-area: 1 / 2; }
+  html.ag-d-modern .ag-app:has(> .lk-bar) > .ag-desk { grid-area: 2 / 2; height: auto; }
+}
+/* «ملوّن»: التنبيه أصفر بكتابته الغامقة، والزرار الأبيض كتابته باللون */
+html.ag-full :is(.lk .lk-why, .lk-bar) { background: #fdf4dc; border-color: #ecd9a4; color: #6b4a06; }
+html.ag-full .lk button.main { color: var(--mark-ink, #fff); }
+html.ag-full .lk-bar button { background: #fff; border-color: #ecd9a4; color: #6b4a06; }

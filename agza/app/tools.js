@@ -596,9 +596,11 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
   }
 
   function adminTools(u) {
-    if (((u.session && u.session.role) || '') !== 'owner') {
+    // نسخة التسطيب: الأدوات دي لموظف أجزا بيوزر الصيانة، مش للمالك
+    const pro = !!(window.AGZA_EDITION || {}).product;
+    if (((u.session && u.session.role) || '') !== (pro ? 'maint' : 'owner')) {
       ui = u; st = null;
-      u.openWindow('ادوات ادارية للصيانة', '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك بس</p></div>', 'admintools-denied');
+      u.openWindow('ادوات ادارية للصيانة', '<div class="ag-soon"><p class="ag-soon-h">' + (pro ? 'الشاشة دي للصيانة: كلّم موظف أجزا' : 'الشاشة دي للمالك بس') + '</p></div>', 'admintools-denied');
       return;
     }
     const my = openScreen(u, 'admintools', 'ادوات ادارية للصيانة',

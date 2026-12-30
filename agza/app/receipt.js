@@ -370,5 +370,10 @@
       '<p class="sig"><span>المستخدم: ' + esc(d.user || '') + '</span><span>المستلم: ……………………</span></p></div></body></html>';
   }
   function printExchange(d, head, back) { printHtml(exchangeHtml(d, head), back); }
-  window.AgzaReceipt = { gapConf, saveGap, exchangeHtml, printExchange, html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, statementHtml, movesHtml, printStatement, printMoves, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
+  // ورقة تجربة للطابعة (شاشة الصيانة): عربي وأرقام وباركود الاسكانر يقراه
+  function printTest(name, back) {
+    printHtml(page('تجربة', '<section class="rc"><p class="l1">' + esc(name || 'أجزا') + '</p><p class="kind">ورقة تجربة للطابعة</p>' + barcode('1234567890') +
+      '<p class="id" dir="ltr" style="display:block;text-align:center;font-size:14px"><b>1234567890</b></p><p class="id" dir="ltr"><span>Time: ' + esc(when(new Date().toISOString())) + '</span></p></section>'), back);
+  }
+  window.AgzaReceipt = { printTest, gapConf, saveGap, exchangeHtml, printExchange, html, print, sheetHtml, printSheet, shiftHtml, printShift, claimHtml, printClaim, statementHtml, movesHtml, printStatement, printMoves, bigConf, saveBig, collectHtml, printCollect, bonHtml, cardCode, cardsHtml, printCards, prepHtml, printPrep };
 })();

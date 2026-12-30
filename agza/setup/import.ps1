@@ -142,6 +142,7 @@ try {
       Swap-Book $Next $was.Mark
       $review = $review | ConvertFrom-Json; if ($saved) { $review | Add-Member saved $saved }
       Save-Json 'review.json' $review
+      Invoke-Sql $Book (("select ph.maint_add('" + $(if ($found.kind -eq 'agza') { 'ترجيع نسخة أجزا' } else { 'نقل داتا برنامج قديم' }) + "')")) | Out-Null
       Set-Job @{ result = $review }
       try { Drop-Db ($Book + '_next') } catch { Log $_.Exception.Message }
     }
@@ -149,6 +150,7 @@ try {
       Step 'بيجهّز دفتر فاضي' 10
       $was = Get-Work $Book; if ($was.What) { [void](Backup-Current 'Before') }
       New-Book $Next $Book; Add-Basics $Next; Set-Base $Next; Swap-Book $Next $was.Mark
+      Remove-Item -LiteralPath (Join-Path $Logs 'review.json') -Force -ErrorAction SilentlyContinue; Invoke-Sql $Book "select ph.maint_add('برنامج فاضي من الأول')" | Out-Null
     }
     'clean' {
       foreach ($f in 'request.json', 'found.json', 'guess.json', 'map.json') { Remove-Item -LiteralPath (Join-Path $Logs $f) -Force -ErrorAction SilentlyContinue }

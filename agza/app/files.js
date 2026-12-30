@@ -109,7 +109,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
   function openScreen(u, kind, title, html) {
     ui = u;
     clearTimeout(timer);
-    if (!manager()) {
+    if (!manager() && !(kind === 'backup' && role() === 'maint')) {
       st = null;
       u.openWindow(title, '<div class="ag-soon"><p class="ag-soon-h">الشاشة دي للمالك والمشرف</p><p>دورك (' + esc(ROLES[role()] || role()) + ') مايفتحهاش.</p></div>', kind + '-denied');
       return null;
@@ -1067,7 +1067,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       $q('.fl-bstate').innerHTML = backupState(s);
       setOff('run', !!s.backup_pending);
       const rb = $q('[data-act="restore"]');
-      if (rb) rb.hidden = !s.can_edit;   // الاسترجاع للمالك بس
+      if (rb) rb.hidden = role() !== 'maint' && (!s.can_edit || !!(window.AGZA_EDITION || {}).product);   // الاسترجاع للمالك بس، وفي نسخة التسطيب للصيانة بس
     };
     const refresh = () => load(my, 'settings_get', {}, (s) => {
       my.s = s || {}; draw();
@@ -1130,7 +1130,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       // «ادخل كلمة السر الخاصة بهذه العملية» (فارما فلاي): هنا كلمة سر المالك نفسه، والدفتر هو اللي بيتأكد منها
       const pass = (f) => {
         const p = popup('كلمة السر', '<label class="sa-f"><span>ادخل كلمة السر الخاصة بهذه العملية</span><input data-op-pass type="password" dir="ltr" autocomplete="current-password" maxlength="72"></label>' +
-          '<p class="ag-muted">كلمة سر دخولك انت (المالك): عشان محدش يرجّع الدفتر من جهاز سايبه مفتوح.</p><p class="sa-err ag-err" role="alert"></p>' +
+          '<p class="ag-muted">كلمة سر دخولك انت' + (role() === 'maint' ? '' : ' (المالك)') + ': عشان محدش يرجّع الدفتر من جهاز سايبه مفتوح.</p><p class="sa-err ag-err" role="alert"></p>' +
           '<div class="sa-acts"><button type="button" class="it-btn" data-yes>استرجاع</button><button type="button" class="it-btn it-soft" data-close>خروج</button></div>');
         const inp = p.q('[data-op-pass]'), bad = (t) => { p.q('.sa-err').textContent = t; inp.select(); inp.focus(); };
         const ok = () => {
