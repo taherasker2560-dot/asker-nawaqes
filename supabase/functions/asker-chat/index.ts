@@ -293,7 +293,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch): P
         body: (who.length ? who.slice(0, 3).join('، ') + (who.length > 3 ? ' …' : '') + '. ' : '') + 'شوفها في «الفواتير»', tab: 'docs' }, headers);
     }
     if (w && (!c || String(w.last_at) >= String(c.last_at))) return reply(200, { title: 'وارد جديد من مخزن', body: `${w.supplier} بعت من الرابط، شوف «الوارد»`, tab: 'read' }, headers);
-    if (c) return reply(200, { title: 'رسالة جديدة من عميل', body: `${c.name} كتبلك في «خدمة العملاء ← الرسايل»`, tab: 'care' }, headers);
+    if (c) return reply(200, { title: 'رسالة جديدة من عميل', body: `${c.name} كتبلك في «رسايل العملاء»`, tab: 'care' }, headers);
     return reply(200, { title: 'صيدلية عسكر', body: 'فيه جديد في السيستم', tab: '' }, headers);
   }
 

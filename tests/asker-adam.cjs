@@ -167,6 +167,11 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'افتح الطلبيات' }, { gemini: { call: { name: 'open_page', args: { page: 'drafts' } }, status: 200 } });
   assert.deepEqual(x.j.do_now, [{ type: 'open_tab', tab: 'drafts' }]); assert.equal(x.j.speak, 'فتحتلك الطلبيات');
   assert.equal(gem(x.f).length, 0, '«افتح الطلبيات» needs no Gemini');
+  // the customers' messages: the screen's name since 2026-12-29 is said back, whatever name he used
+  for (const text of ['افتح رسايل العملاء', 'افتح رسائل العملاء', 'افتح خدمة العملاء', 'افتح الرسايل']) {
+    x = await ask({ text }, {});
+    assert.deepEqual(x.j.do_now, [{ type: 'open_tab', tab: 'care' }], text); assert.equal(x.j.speak, 'فتحتلك رسايل العملاء', text);
+  }
   x = await ask({ text: 'ازيك' }, { gemini: { text: 'تمام الحمد لله، أؤمرني' , status: 200 } });
   assert.equal(x.j.speak, 'تمام الحمد لله، أؤمرني'); assert.equal(x.j.tool, 'chat');
   x = await ask({ text: 'سجل دفعة 500 للفتح' }, { gemini: { call: { name: 'laptop', args: {} }, status: 200 } });
