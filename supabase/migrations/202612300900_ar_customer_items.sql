@@ -1,4 +1,4 @@
--- 202612300900_ar_customer_items (applied only with the owner's approval: his «أيوه، ابنيه» of 2026-12-30 on the picture)
+-- 202612300900_ar_customer_items (applied 2026-12-30 on the owner's yes in chat: «أيوه، ابنيه», on the picture)
 -- Owner 2026-12-30: «تعملى تاب فى حساب كل عميل انا او العميل ندوس عليه يظهرلنا بيان بالاصناف اللى مرت عالحساب بالصور متقسمه حسب كل قسم فى الاصناف».
 --   1) ar_item_secs: the section of each item as PharmaFly keeps it (Items.form_id → Categories, the sections of the stock count), by the item's PharmaFly
 --      name, because a customer's movement carries names only; a renamed card keeps its old name here too, so the old movements still find it. Filled by the laptop (Store\SYNC_ITEM_SECS.ps1) with its own key; nobody reads it directly.
