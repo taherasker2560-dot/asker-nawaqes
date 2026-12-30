@@ -113,6 +113,8 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  assert.equal(await page.$('#pyVQ'),null);assert.equal(await page.$('#pyForm .py-cats'),null);
  assert.deepEqual(await texts(page,'#pyForm .py-seg button'),['🏭 مورد','🧾 مصروف','👤 صاحب المنشأة']);
  assert.match(await page.textContent('#pyForm label[for="pyMemo"]'),/لمين أو ليه؟/);
+ // the note box is a real field as wide as the amount's, not the browser's bare 170px box (12-31)
+ {const w=await page.evaluate(()=>['pyMemo','pyAmount'].map(i=>document.getElementById(i).closest('.py-field')?.offsetWidth||0));assert.ok(w[0]>200&&w[0]===w[1],'note box '+w.join(' / '));if(process.env.PAY_SHOT){await page.evaluate(()=>document.getElementById('pyMemo').scrollIntoView({block:'center'}));await page.screenshot({path:process.env.PAY_SHOT})}}
  await page.click('#pyForm [data-py-account="4"]');await page.fill('#pyAmount','5000');await page.fill('#pyMemo','سحب تجربة');
  assert.doesNotMatch(await page.textContent('#pySum'),/رصيد المورد/);
  await page.click('#pyForm [data-py-step="confirm"]');
