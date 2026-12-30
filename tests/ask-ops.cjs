@@ -58,6 +58,16 @@ assert.equal(O.vendorText(900), 'ليه عندنا 900 ج');
 // ---------- where it got to ----------
 const now = Date.UTC(2026, 11, 30, 10), at = (min) => new Date(now - min * 60000).toISOString();
 assert.equal(O.tempState(null, true, now).text, O.T.qPhone);
+// the box of a payment (owner 2026-12-30): only the two that are known pass, anything else opens on cash; then where its transfer got to
+assert.equal(P({ kind: 'payment', customers: [1], amount: 5, box: 'insta' }).box, 'insta');
+assert.equal(P({ kind: 'payment', customers: [1], amount: 5, box: 'vodafone' }).box, 'vodafone');
+for (const b of ['cash', 'x', 11, null, { a: 1 }, 'toString']) assert.equal(P({ kind: 'payment', customers: [1], amount: 5, box: b }).box, undefined);
+const INSTA = require('../ar/paybox.js').boxOf('insta'), bs = (x) => O.boxState(x, INSTA);
+assert.ok(bs(null).final, 'no transfer = the payment was the end');
+assert.deepEqual([bs({ status: 'done' }).final, bs({ status: 'done' }).text], [true, 'دخلت فارمافلاي، واتحوّلت لانستا ✓']);
+assert.ok(!bs({ status: 'running' }).final);assert.deepEqual([bs({ status: 'requested' }).acts, bs({ status: 'running' }).acts, bs({ status: 'running', typed: true }).acts], [['stay'], ['stay'], []], 'it can be left in the drawer until it is typed');
+assert.deepEqual(bs({ status: 'stopped', why: 'سبب' }).acts, ['resume', 'stay']);assert.match(bs({ status: 'stopped', why: 'سبب' }).text, /سبب/);
+assert.deepEqual(bs({ status: 'waiting' }).acts, ['resume', 'stay']);assert.ok(bs({ status: 'cancelled' }).final);
 assert.deepEqual(O.tempState({ status: 'pending' }, false, now).acts, ['robot', 'undo']);
 assert.equal(O.tempState({ status: 'pending', robot_ask_at: at(1) }, false, now).text, O.T.asked);
 assert.deepEqual(O.tempState({ status: 'pending', robot_state: 'typing', robot_state_at: at(1) }, false, now), { text: O.T.typing, acts: [] }, 'nothing to press while it is typed');

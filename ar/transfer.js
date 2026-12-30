@@ -19,7 +19,9 @@
     const n = Number(t);
     return n >= 1 && n <= MAX ? n : null;
   }
-  const isOpen = (r) => !!r && ['requested', 'running', 'stopped'].includes(r.status);
+  // a customer's payment has its own transfer (sale_id, ar/paybox.js): it is followed in his account and never holds this card; done ones show among the last
+  const isOpen = (r) => !!r && !r.sale_id && ['requested', 'running', 'stopped'].includes(r.status);
+  const isPast = (r) => !!r && ['done', 'cancelled', 'expired'].includes(r.status);
   const canCancel = (r) => !!r && (r.status === 'requested' || r.status === 'stopped' || (r.status === 'running' && !r.typed));
   function whenText(iso) {
     const d = new Date(iso);
@@ -72,12 +74,12 @@
           `<button type="button" class="secondary small" data-tx-no${s.busy ? ' disabled' : ''}>رجوع</button></div>`;
       } else h += `<button type="button" class="dd-go" data-tx-start${s.busy ? ' disabled' : ''}>نفّذ التحويل</button>`;
     }
-    const past = (s.rows || []).filter((r) => !isOpen(r)).slice(0, 3);
+    const past = (s.rows || []).filter(isPast).slice(0, 3);
     if (past.length) h += '<p class="dd-lab">آخر التحويلات</p><ul class="dd-past">' + past.map((r) => `<li><small dir="ltr">${esc(whenText(r.created_at))}</small> · ${lineOf(r)} · <span>${esc(STATE_TEXT[r.status] || '')}</span></li>`).join('') + '</ul>';
     return h;
   }
 
-  const api = { readAmount, canCancel, cardHtml, whenText, DRAWER };
+  const api = { readAmount, canCancel, cardHtml, whenText, DRAWER, isOpen, isPast };
   root.AskerTransferLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -102,7 +104,7 @@
   const say = (msg, bad) => { if (s) { s.msg = msg; s.msgBad = !!bad; } };
   async function load(mine) {
     const [rows, boxes] = await Promise.all([
-      db().from('ar_transfers').select('id,amount,from_id,from_name,to_id,to_name,status,typed,why,created_at,closed_at').order('id', { ascending: false }).limit(5),
+      db().from('ar_transfers').select('id,amount,from_id,from_name,to_id,to_name,status,typed,why,created_at,closed_at,sale_id').order('id', { ascending: false }).limit(30),
       db().from('ar_cash_accounts').select('id,name,balance').order('id')
     ]);
     if (mine !== seq || !s) return;

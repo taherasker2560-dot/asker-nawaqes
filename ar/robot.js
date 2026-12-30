@@ -17,7 +17,9 @@
   // the PURCHASE robot's stops (owner 2026-11-25: «نظام في السيستم يقول لي الحاجات اللي هو واقف عندها مع الفواتير»): the same table, job «purchases» (it stopped or typed everything
   // and waits for the check: counted and rung) or «purchases_wait» (a card it will not type: the helper takes it, shown quietly). They live on «مراجعة الفواتير», never in «البيع المؤقت».
   const isBuy = (r) => !!r && String(r.job || '').startsWith('purchases');
-  const api = { options, errText, isBuy };
+  // a payment's transfer to its box (ar/paybox.js): his yes or no to the money itself, so a button only, never words the robot would have to understand
+  const onlyButtons = (r) => !!r && String(r.job || '').startsWith('transfer');
+  const api = { options, errText, isBuy, onlyButtons };
   root.AskerRobotLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -56,7 +58,7 @@
         ${r.details ? `<div class="rb-details notr">${esc(r.details)}</div>` : ''}
         <div class="rb-when">${esc(clock(r.created_at))}</div>
         ${options(r).length ? `<div class="rb-opts">${options(r).map((o, i) => `<button type="button" class="${i === 0 ? 'rb-main' : 'secondary'}" data-rb-key="${esc(o.key)}"${busy ? ' disabled' : ''}><span class="notr">${esc(o.label)}</span></button>`).join('')}</div>` : ''}
-        <div class="rb-own"><input type="text" maxlength="1000" autocomplete="off" placeholder="أو اكتب له تعمل إيه…" aria-label="اكتب للروبوت" data-rb-text />${mic(esc(r.id))}<button type="button" class="secondary" data-rb-send${busy ? ' disabled' : ''}>ابعت</button></div>
+        ${onlyButtons(r) ? '' : `<div class="rb-own"><input type="text" maxlength="1000" autocomplete="off" placeholder="أو اكتب له تعمل إيه…" aria-label="اكتب للروبوت" data-rb-text />${mic(esc(r.id))}<button type="button" class="secondary" data-rb-send${busy ? ' disabled' : ''}>ابعت</button></div>`}
       </div>`).join('') +
       (msg ? `<p class="status rb-msg">${esc(msg)}</p>` : '');
     el.querySelectorAll('[data-rb]').forEach((c) => { const i = c.querySelector('[data-rb-text]'); if (i && kept[c.dataset.rb]) i.value = kept[c.dataset.rb]; });

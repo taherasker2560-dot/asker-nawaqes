@@ -23,7 +23,8 @@ run('Ask ops: a payment. Two names wait for his tap; the balance before and afte
  const t=await rowsOf(page,'ar_temp_sales');
  assert.equal(t.length,1,'one payment');assert.deepEqual([t[0].kind,t[0].customer_id,t[0].customer_name,t[0].paid,t[0].total],['payment',101,'عميل تجربة أ',250,0]);
  assert.equal(await page.$(c+' [data-op-go]'),null,'a card that was done cannot be done again');
- // it waits: «ادخلها دلوقتي» asks the robot, «الغيها» needs a second tap
+ // his «نفّذ» is the robot's go-ahead; until it starts, «الغيها» with a second tap takes it back
+ assert.ok(t[0].robot_ask_at);assert.ok(!t[0].pay_box);assert.match(await says(page,c),/طلبك وصل للروبوت/);
  await page.evaluate(()=>{window.__tables.ar_temp_sales[0].status='pending'});
  await page.click(c+' [data-op-undo]');assert.match(await says(page,c),/متأكد؟ الغيها/);assert.equal((await rowsOf(page,'ar_temp_sales'))[0].status,'pending');
  await page.click(c+' [data-op-undo]');await page.waitForFunction((x)=>/اتلغت/.test(document.querySelector(x).textContent),c);
@@ -31,6 +32,21 @@ run('Ask ops: a payment. Two names wait for his tap; the balance before and afte
  await propose(page,{kind:'note',text:'x'},'سؤال تاني');
  const sent=await page.evaluate(()=>window.__ask.filter((b)=>b.text).map((b)=>b.cards));
  assert.equal(sent[0],undefined);assert.equal(sent[1],'payment=done '+t[0].id,'the brain is told what became of the card: no name, no amount');
+});
+
+run('Ask ops: a payment to a box he named: the card opens on it, he may change it, and after the payment its transfer is followed and answered on the card',async({page})=>{
+ await boot(page);
+ const c=await propose(page,{kind:'payment',customers:[101],amount:300,box:'insta'},'ادفعلي دفعة 300 من حساب عميل تجربة لصالح خزنة انستا');
+ assert.equal(await page.$eval(c+' [data-op-box][aria-pressed="true"]',(b)=>b.dataset.opBox),'insta');assert.match(await says(page,c),/يحوّلها من الدرج لمحفظة انستا/);
+ await page.click(c+' [data-op-box="vodafone"]');assert.match(await says(page,c),/لمحفظة فودافون/);await page.click(c+' [data-op-box="insta"]');
+ assert.deepEqual(await rowsOf(page,'ar_temp_sales'),[]);assert.ok(await fits(page));await shot(page,'ops-box-phone');
+ await go(page,c);const r=(await rowsOf(page,'ar_temp_sales'))[0];assert.deepEqual([r.paid,r.pay_box],[300,11]);assert.ok(r.robot_ask_at);
+ await page.evaluate((s)=>{Object.assign(window.__tables.ar_temp_sales[0],{status:'entered',entered_at:new Date().toISOString()});window.__tables.ar_transfers.push({id:7,sale_id:s,status:'stopped',why:'فيه رسالة مفتوحة'})},r.id);
+ await wait(page,c,/فيه رسالة مفتوحة/);await shot(page,'ops-box-stop-phone');
+ await page.evaluate(()=>{window.__fakeRpcs.ar_transfer_act=(a)=>{window.__tables.ar_transfers[0].status=a.p_action==='resume'?'running':'cancelled';return {ok:true}}});
+ await page.click(c+' [data-op-resume]');await wait(page,c,/بيحوّلها لمحفظة انستا/);
+ await page.evaluate(()=>{window.__tables.ar_transfers[0].status='done'});await wait(page,c,/دخلت فارمافلاي، واتحوّلت لانستا ✓/);
+ assert.equal((await rowsOf(page,'ar_temp_sales')).length,1);
 });
 
 run('Ask ops: the same payment again in a day, a sale over the limit and a stopped customer need his «موافق»; a changed amount asks again; the expiry is his to choose',async({page})=>{

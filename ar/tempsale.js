@@ -1163,7 +1163,8 @@
     try {
       for (const rec of [...queue]) {
         if (!queue.some((x) => x.id === rec.id)) continue;   // «🗑 امسح» while the one before it was going
-        const { error } = await db().from('ar_temp_sales').upsert(rec, { onConflict: 'id' });
+        // a payment is never changed after it is recorded: sent again (the answer was lost), it must not turn an entered one back to «waiting»
+        const { error } = await db().from('ar_temp_sales').upsert(rec, { onConflict: 'id', ...(rec.kind === 'payment' ? { ignoreDuplicates: true } : {}) });
         if (error) break;
         if (!queue.some((x) => x.id === rec.id)) {   // deleted while it was on its way: it must not wait there for the robot
           const d = await db().from('ar_temp_sales').delete().eq('id', rec.id);
@@ -1191,9 +1192,9 @@
         // limit_ok_by: the owner's approval of a bill over the limit (migration 202611220100); robot_*: his «ادخلها دلوقتي» and what the robot is doing
         // (migration 202611221500); before they are on the server the list loads without them
         let data = null, error = null;
-        for (const extra of [',limit_ok_by,robot_ask_at,robot_state,robot_state_at', ',limit_ok_by', '']) {
+        for (const extra of [',limit_ok_by,robot_ask_at,robot_state,robot_state_at,pay_box', ',limit_ok_by,robot_ask_at,robot_state,robot_state_at', ',limit_ok_by', '']) {
           ({ data, error } = await db().from('ar_temp_sales').select(cols + extra).gte('sold_at', since).order('sold_at', { ascending: false }).range(0, 299));
-          if (!error || !/limit_ok|robot_/i.test(String(error.message))) break;
+          if (!error || !/limit_ok|robot_|pay_box/i.test(String(error.message))) break;
         }
         if (!error) server = data || [];
       } catch (e) {}
@@ -1240,7 +1241,7 @@
     const who = s.customer_id ? `<span class="notr">${esc(s.customer_name || '')}</span> (آجل)` : 'نقدي';
     const rs = robotState(s);
     const pay = s.kind === 'payment';   // a customer's payment (owner 2026-11-23, «💵 دفعة» in his statement): no items, the amount is «paid»
-    const tag = (rs ? ROBOT_TAG[rs] : '') + (s.kind === 'return' ? '<span class="ts-st r">مرتجع</span> ' : pay ? '<span class="ts-st p">💵 دفعة</span> ' : '') +
+    const tag = (rs ? ROBOT_TAG[rs] : '') + (s.kind === 'return' ? '<span class="ts-st r">مرتجع</span> ' : pay ? `<span class="ts-st p">💵 دفعة</span> ${s.pay_box && root.AskerPayBox && root.AskerPayBox.boxOf(s.pay_box) ? `<span class="ts-st p"><span aria-hidden="true">${root.AskerPayBox.boxOf(s.pay_box).icon}</span> <span>${root.AskerPayBox.boxOf(s.pay_box).name}</span></span> ` : ''}` : '') +
       (s.limit_ok_by || s.limit_ok_at ? '<span class="ts-st ok">✓ موافق على التجاوز</span> ' : '') +
       (s.queued ? '<span class="ts-st q">لسه ما اتبعتتش</span>' : s.status === 'entered' ? `<span class="ts-st d"><span>اتدخلت</span>${s.entered_ticket ? ` <span dir="ltr">#${esc(s.entered_ticket)}</span>` : ''}</span>` : '<span class="ts-st w">مستنية</span>');
     const open = openRow === s.id;
@@ -1448,14 +1449,16 @@
   // «💵 دفعة» (owner 2026-11-22/23: «ا، الدفعات», mockup customer_payment_2026-11-22): a customer's payment, recorded from his statement, waits here like a bill
   // (kept on the phone first, then sent) and the robot enters it in PharmaFly his way: one «أصناف متنوعة» line at 0, the customer, the amount in «المدفوع».
   // id: a card of «اسأل السيستم» gives its own, so a second try is the same row, never a second payment
-  function queuePayment({ customer, amount, note, id }) {
-    const amt = r2(Number(amount) || 0);
-    if (!customer || !(Number(customer.id) > 0) || !(amt > 0)) return null;
+  // box: where the money ends (ar/paybox.js: 'cash', 'vodafone', 'insta'); ask: the owner's press, so the robot takes it at once (the server signs the ask as his)
+  function queuePayment({ customer, amount, note, id, box, ask }) {
+    const amt = r2(Number(amount) || 0), to = root.AskerPayBox ? root.AskerPayBox.boxOf(box) : null;
+    if (!customer || !(Number(customer.id) > 0) || !(amt > 0) || (box && !to)) return null;
     const rec = {
       id: id || uuid(), sold_at: new Date().toISOString(), kind: 'payment',
       customer_id: Number(customer.id), customer_name: String(customer.name || '').slice(0, 120),
       items: [{ c: 1, n: 'أصناف متنوعة', q: 1, u: 'pack', p: 0 }], total: 0, paid: amt, adjust: null,
       note: note ? String(note).trim().slice(0, 300) || null : null, status: 'pending',
+      ...(to && to.id ? { pay_box: to.id } : {}), ...(ask && !staffNow() ? { robot_ask_at: new Date().toISOString() } : {}),
     };
     if (!queue.some((x) => x.id === rec.id)) queue.push(rec);
     keep(QKEY, queue); drawBadge();
@@ -1718,5 +1721,6 @@
     payments: (customer) => queue.filter((x) => x.kind === 'payment' && Number(x.customer_id) === Number(customer)).map((x) => Number(x.paid) || 0),
     drop(id) { if (!queue.some((x) => x.id === id)) return false; queue = queue.filter((x) => x.id !== id); keep(QKEY, queue); rehold(); drawBadge(); return true; },
   };
-  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money, desk, order };
+  const waiting = (customer) => queue.filter((x) => x.kind === 'payment' && Number(x.customer_id) === Number(customer));   // still on this phone
+  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, waiting, state, money, desk, order };
 })(typeof window === 'undefined' ? globalThis : window);
