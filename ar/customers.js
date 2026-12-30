@@ -972,6 +972,7 @@
       if (k !== lastDay) { body += `<h3 class="cu-day">${esc(dayLabel(t, now))}</h3>`; lastDay = k; }
       body += moveHtml(m);
     }
+    const items = st.filter === 'items' && !!root.AskerAcctItems;   // «🧾 الأصناف»: what passed through the account, with pictures (ar/account-items.js)
     if (!shownMoves.length && !st.busy && !st.error) body = `<p class="hint">${st.moves.length ? 'مفيش حركات من النوع ده في اللي ظاهر.' : 'مفيش حركات للعميل ده.'}</p>`;
     const chip = (f, label) => `<button type="button" class="chip${st.filter === f ? ' on' : ''}" data-cu-filter="${f}">${label}</button>`;
     const html =
@@ -982,13 +983,27 @@
       payHtml() + phoneHtml() + linkHtml() +
       '</div>' +
       sendHtml() +
-      `<div class="chips cu-filter" role="group" aria-label="نوع الحركة">${chip('all', 'الكل')}${chip('sales', 'المبيعات')}${chip('payments', 'المدفوعات')}</div>` +
-      `<div id="cuMoves">${body}</div>` +
-      (st.error ? `<p class="status bad">مقدرتش أجيب الحركات: ${esc(st.error)}</p>` : '') +
-      (st.busy ? '<p class="status">بيجيب الحركات…</p>' : '') +
-      (!st.done && !st.busy ? '<button type="button" class="secondary cu-more" data-cu-older>اعرض أقدم</button>' : '') +
-      (st.done && st.moves.length ? `<p class="hint">ده كل حسابه: ${st.moves.length} حركة من أول ${esc(dateText(parseAt(st.moves[st.moves.length - 1].at)))}.</p>` : '');
+      `<div class="chips cu-filter" role="group" aria-label="نوع الحركة">${chip('all', 'الكل')}${chip('sales', 'المبيعات')}${chip('payments', 'المدفوعات')}${root.AskerAcctItems ? chip('items', '🧾 الأصناف') : ''}</div>` +
+      (items ? '<div id="cuItems"></div>' : `<div id="cuMoves">${body}</div>`) +
+      (items ? '' : st.error ? `<p class="status bad">مقدرتش أجيب الحركات: ${esc(st.error)}</p>` : '') +
+      (st.busy && !items ? '<p class="status">بيجيب الحركات…</p>' : '') +
+      (!st.done && !st.busy && !items ? '<button type="button" class="secondary cu-more" data-cu-older>اعرض أقدم</button>' : '') +
+      (st.done && st.moves.length && !items ? `<p class="hint">ده كل حسابه: ${st.moves.length} حركة من أول ${esc(dateText(parseAt(st.moves[st.moves.length - 1].at)))}.</p>` : '');
+    const typing = !!st.items && st.items.typing();
     if (soft && root.AskerBoxes) root.AskerBoxes.swapAround(box, html); else box.innerHTML = html;
+    if (items) itemsOf(st).place($('cuItems'), typing);
+  }
+  // the items of this account, made the first time he opens the tab and kept while the statement is open
+  function itemsOf(me) {
+    if (!me.items) {
+      const base = String(db().supabaseUrl || '').replace(/\/$/, '') + '/storage/v1/object/public/ar-store-img/';
+      me.items = root.AskerAcctItems.create({ own: true, imgBase: base, call: async (args) => {
+        const { data, error } = await db().rpc('ar_customer_items', { p_customer_id: me.c.id, ...args });
+        if (error) throw error;
+        return data;
+      } });
+    }
+    return me.items;
   }
   // an account over its limit that moved today (or opened from its notification): the last movement comes first, before the rest of the account
   function lastOpHtml() {

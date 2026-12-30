@@ -141,6 +141,7 @@
     all: 'الكل',
     sales: 'المشتريات',
     payments: 'المدفوعات',
+    items: 'أصنافي',
     title: 'حسابي',
     every10: 'بيتحدث كل 10 دقايق',
     install: '📲 ثبّت التطبيق الآن',
@@ -359,7 +360,7 @@
       const { data, error } = await client.rpc('ar_customer_view', args);
       if (error) throw error;
       if (!data || !data.ok) {
-        if (data && data.error === 'link') { keep.set(null); token = null; st.c = null; showLinked(false); useManifest(false); st.error = TEXTS.link; return; }
+        if (data && data.error === 'link') { keep.set(null); token = null; st.c = null; st.items = null; showLinked(false); useManifest(false); st.error = TEXTS.link; return; }
         throw new Error('bad');
       }
       if (!older) {
@@ -379,6 +380,7 @@
       const seen = new Set(st.moves.map((m) => m.id));
       st.moves.push(...(data.moves || []).filter((m) => !seen.has(m.id)));
       st.more = !!data.more;
+      if (!older && st.items) st.items.fresh();   // his account was read again: so are his items
       showLinked(true);
     } catch (e) {
       st.error = TEXTS.down;
@@ -508,7 +510,14 @@
     const tab = (f, label) => `<button type="button" role="tab" aria-selected="${st.tab === f}" class="ac-tab${st.tab === f ? ' on' : ''}" data-acct-filter="${f}">${esc(label)}</button>`;
     // with the total kept from him (a person of the house): only the purchases, never the all-movements or payments pages
     if (hide && (st.tab === 'all' || st.tab === 'payments')) st.tab = 'sales';
-    const tabs = `<div class="ac-tabs" role="tablist">${tab('home', TEXTS.home)}${hide ? '' : tab('all', TEXTS.all)}${tab('sales', TEXTS.sales)}${hide ? '' : tab('payments', TEXTS.payments)}</div>`;
+    const tabs = `<div class="ac-tabs" role="tablist">${tab('home', TEXTS.home)}${hide ? '' : tab('all', TEXTS.all)}${tab('sales', TEXTS.sales)}${root.AskerAcctItems ? tab('items', TEXTS.items) : ''}${hide ? '' : tab('payments', TEXTS.payments)}</div>`;
+    // «أصنافي» (owner 2026-12-30): every item that passed through his account, with its picture, by section (ar/account-items.js, the same code as the pharmacy's screen)
+    if (st.tab === 'items' && root.AskerAcctItems) {
+      const typing = !!st.items && st.items.typing();
+      box.innerHTML = tabs + '<div id="acctItems"></div>';
+      myItems().place($('acctItems'), typing);
+      return;
+    }
     if (st.tab !== 'home') {
       let list = hide ? '' : `<div class="ac-mini ${b.cls}"><b>${esc(b.text)}</b>${upd ? `<small>${esc(upd)}</small>` : ''}</div>`;
       const shown = movesFor(st.moves, st.tab);
@@ -528,6 +537,18 @@
     }
     if (st.error) html += `<p class="note bad">${esc(st.error)}</p>`;
     box.innerHTML = tabs + html;
+  }
+  function myItems() {
+    if (!st.items) {
+      const mine = token;
+      st.items = root.AskerAcctItems.create({ own: false, imgBase: (root.AskerStore && root.AskerStore.EDIT_IMG) || '', call: async (args) => {
+        const { data, error } = await client.rpc('ar_customer_items', { p_token: mine, ...args });
+        if (error) throw error;
+        if (data && data.error === 'link') load(false);   // the link was stopped while the page was open: the account says so, not «the internet»
+        return data;
+      } });
+    }
+    return st.items;
   }
   // a tab opens its page from the top (a long list is never left scrolled halfway)
   const toTop = () => { try { root.scrollTo(0, 0); } catch (e) { /* no scrolling */ } };
@@ -663,7 +684,7 @@
   // this phone forgets the customer's link (it was someone else's): the store is a plain store again
   // (the installed app then asks for a site account like anyone: store/siteuser.js listens)
   const changed = () => { try { window.dispatchEvent(new Event('asker-customer-changed')); } catch (e) { /* old browser */ } };
-  function forget() { keep.set(null); token = null; st.c = null; st.me = { role: 'owner' }; st.memberCash = false; st.moves = []; if (root.AskerStoreFamily) root.AskerStoreFamily.forget(); if (root.AskerStoreRegular) root.AskerStoreRegular.forget(); showLinked(false); useManifest(false); drawPay(); draw(); changed(); }
+  function forget() { keep.set(null); token = null; st.c = null; st.items = null; st.me = { role: 'owner' }; st.memberCash = false; st.moves = []; if (root.AskerStoreFamily) root.AskerStoreFamily.forget(); if (root.AskerStoreRegular) root.AskerStoreRegular.forget(); showLinked(false); useManifest(false); drawPay(); draw(); changed(); }
   root.AskerStoreAccount = {
     forget,
     // store/siteuser.js: where this page is running (the installed app? the pharmacy's own phone?) and whose link it has

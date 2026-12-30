@@ -1,0 +1,51 @@
+/* «الأصناف» in a customer's account: one look on his screen and on the customer's page (ar/account-items.js, owner 2026-12-30). The colors are each page's own
+   (the store: --accent…, the system: --crimson…), so the color he chose and the dark look follow by themselves. */
+.ai { container-type: inline-size; --ai-c: var(--accent, var(--crimson, #217bab)); --ai-soft: var(--accent-soft, var(--tint-2, #f1f6f9)); margin-top: 12px; text-align: start; }
+/* the customer's page has no side space of its own; his screen's four chips stay in one line on the phone */
+#acctItems { padding: 0 12px; }
+@media (max-width: 480px) { html body .cu-filter { gap: 5px; } html body .cu-filter .chip { flex: 1 1 auto; padding: 6px 7px; font-size: 14px; white-space: nowrap; } }
+.ai-top { display: flex; flex-direction: column; gap: 10px; }
+.ai-per { display: flex; gap: 6px; }
+.ai .ai-per button, .ai .ai-chip, .ai .ai-more { width: auto; margin: 0; font: inherit; color: var(--ink); background: var(--card, #fff); border: 1px solid var(--line); box-shadow: none; cursor: pointer; }
+.ai .ai-per button { flex: 1; min-height: 42px; padding: 4px 6px; border-radius: 14px; font-size: 14px; }
+.ai .ai-per button.on, .ai .ai-chip.on { background: var(--ai-soft); border-color: var(--ai-c); color: var(--ai-c); font-weight: 700; }
+.ai input.ai-find { width: 100%; min-height: 46px; margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, #fff); color: var(--ink); font: inherit; font-size: 16px; }
+.ai-chips { display: flex; gap: 6px; overflow-x: auto; margin: 10px 0 4px; padding: 2px 1px 6px; scrollbar-width: none; }
+.ai-chips::-webkit-scrollbar { display: none; }
+.ai .ai-chip { flex: none; min-height: 38px; padding: 4px 13px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+.ai .ai-chip b { color: var(--ai-c); }
+.ai-sec { margin: 14px 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.ai-sec h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 0 10px; padding: 0 0 7px; border-bottom: 1px solid var(--line); color: var(--ai-c); font-size: 16px; }
+.ai-sec h3 small { color: var(--muted); font-weight: 400; font-size: 13px; white-space: nowrap; }
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 9px; grid-auto-flow: dense; }
+.ai button.ai-it { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 8px 6px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, #fff); color: var(--ink); box-shadow: none; font: inherit; font-weight: 400; text-align: center; cursor: pointer; }
+.ai button.ai-it.on { border-color: var(--ai-c); box-shadow: 0 0 0 1px var(--ai-c); }
+.ai-ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 84px; border-radius: 10px; background: #fff; color: #b9c6ce; }
+.ai-ph img { display: block; max-width: 100%; max-height: 84px; object-fit: contain; }
+.ai-ph svg { width: 40px; height: 40px; }
+.ai-n { font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ai-q { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 5px; margin-top: auto; padding-top: 3px; font-size: 13px; color: var(--ai-c); }
+.ai-q i { font-style: normal; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ai-it small { color: var(--muted); font-size: 12px; }
+.ai .ai-back { color: var(--bad, #a3162f); }
+.ai-v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ai .ai-more { display: block; width: 100%; min-height: 42px; margin-top: 9px; padding: 6px; border-radius: 14px; background: var(--ai-soft); border-color: transparent; color: var(--ai-c); font-size: 14px; }
+.ai-det { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--ai-c); border-radius: 14px; background: var(--ai-soft); scroll-margin: 70px; }
+.ai-det-h { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.ai-det-h small { color: var(--muted); font-size: 12px; text-align: right; }
+.ai-r { display: grid; grid-template-columns: 1.1fr 1.3fr .9fr; gap: 6px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ai-r span:last-child { text-align: end; }
+.ai-r i, .ai-r b { font-style: normal; font-weight: inherit; }
+.ai a.ai-again { display: block; margin-top: 10px; padding: 11px; border: 1px solid var(--ai-c); border-radius: 14px; background: var(--card, #fff); color: var(--ai-c); font-weight: 700; text-align: center; text-decoration: none; }
+.ai-note { margin: 16px 0; color: var(--muted); text-align: center; }
+.ai-note.bad { color: var(--bad, #a3162f); }
+@container (min-width: 560px) {
+  .ai-top { flex-direction: row; align-items: center; }
+  .ai-per { flex: 0 0 310px; }
+  .ai-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 12px; }
+  .ai-chips { flex-wrap: wrap; }
+}
+@container (min-width: 900px) {
+  .ai-per { flex-basis: 380px; }
+  .ai-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}

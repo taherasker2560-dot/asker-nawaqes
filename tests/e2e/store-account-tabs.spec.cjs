@@ -1,6 +1,6 @@
 // The customer's account as an APP (owner 2026-11-17: «تبقى صفحة قصيرة … وكل صفحة من جوه طولها على قد اللي ياخدها … زي ابلكيشن بالفعل، مش رابط وخلاص» and «لما يدوس على الكل يفتح له
 // المشتريات والمبيعات كلها في الصفحة من فوق مش من تحت»): four tabs pinned at the top (الرئيسية / الكل / المشتريات / المدفوعات); the home is short (the balance and the buttons); every other
-// tab is a page of its own that opens from its top, however long his history is. Made-up customers only: the repository is public.
+// tab is a page of its own (since 2026-12-30 «أصنافي» too, tests/e2e/account-items.spec.cjs) that opens from its top, however long his history is. Made-up customers only: the repository is public.
 const {run,text,assert}=require('./harness.cjs');
 const pad=n=>String(n).padStart(2,'0');
 const at=(n,h=10)=>{const d=new Date(Date.now()-n*864e5);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(h)}:00:00`};
@@ -16,7 +16,7 @@ const scrollY=(page)=>page.evaluate(()=>Math.round(window.scrollY));
 
 run('Account app: four tabs at the top, the home is short (the balance and the buttons, no history), a tab opens its own page from the top, the tabs stay pinned',async({page,base})=>{
  await open(page,base);
- assert.deepEqual(await tabs(page),[['الرئيسية','true','home'],['الكل','false','all'],['المشتريات','false','sales'],['المدفوعات','false','payments']]);
+ assert.deepEqual(await tabs(page),[['الرئيسية','true','home'],['الكل','false','all'],['المشتريات','false','sales'],['أصنافي','false','items'],['المدفوعات','false','payments']]);
  // the home: balance, order, the buttons; his history is NOT under them any more
  assert.equal(await text(page,'.ac-big'),'عليك 7,174.50 ج');assert.ok(await page.$('.ac-order'));assert.ok(await page.$('.ac-row'));
  assert.equal(await page.$('.ac-moves'),null);assert.equal(await page.$('.ac-mv'),null);assert.equal(await page.$('[data-acct-older]'),null);
@@ -26,7 +26,7 @@ run('Account app: four tabs at the top, the home is short (the balance and the b
  await page.click('[data-acct-filter="all"]');
  await page.waitForSelector('.ac-mv');
  assert.equal(await scrollY(page),0,'the page opens from its top, not where the home was scrolled to');
- assert.deepEqual((await tabs(page)).map(t=>t[1]),['false','true','false','false']);
+ assert.deepEqual((await tabs(page)).map(t=>t[1]),['false','true','false','false','false']);
  assert.equal(await page.$('.ac-big'),null,'the big balance card belongs to the home');
  assert.match(await text(page,'.ac-mini'),/عليك 7,174.50 ج/,'a short balance line on top of the list');
  assert.equal(await page.$('.ac-order'),null,'no buttons on a history page');
@@ -62,13 +62,13 @@ run('Account app: four tabs at the top, the home is short (the balance and the b
 run('Account app: the tabs are in English too, the pharmacy\'s look shows them, an order from the home still works, a refresh or a new data draw keeps the tab he is on',async({page,base})=>{
  await page.addInitScript(()=>{try{localStorage.setItem('asker-lang','en')}catch(e){}});
  await open(page,base);
- assert.deepEqual((await tabs(page)).map(t=>t[0]),['Home','All','Purchases','Payments']);
+ assert.deepEqual((await tabs(page)).map(t=>t[0]),['Home','All','Purchases','My items','Payments']);
  await page.click('[data-acct-filter="payments"]');await page.waitForSelector('.ac-mv');
  assert.match(await text(page,'.ac-mini'),/You owe 7,174.50/);
  assert.match(await text(page,'.ac-mv'),/Payment/);
  // a draw that is not his tap (the pictures arrive, the data refreshes) stays on his tab
  await page.evaluate(()=>window.AskerStoreAccount.refresh());await page.waitForTimeout(600);
- assert.deepEqual((await tabs(page)).map(t=>t[1]),['false','false','false','true'],'still on «Payments»');
+ assert.deepEqual((await tabs(page)).map(t=>t[1]),['false','false','false','false','true'],'still on «Payments»');
  await page.click('[data-acct-filter="home"]');
  assert.ok(await page.$('.ac-order'));
 });

@@ -89,5 +89,5 @@
     });
     return out;
   }
-  root.AskerItemPhotos = { forNames, namesOf };
+  root.AskerItemPhotos = { forNames, namesOf, index: loadIndex };
 })(typeof window === 'undefined' ? globalThis : window);

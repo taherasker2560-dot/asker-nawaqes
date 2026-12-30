@@ -111,7 +111,7 @@ run('Household: a person of the house with the total kept from him: a greeting i
  assert.equal(await page.$('.ac-big.owe'),null);assert.equal(await page.$('[data-acct-pdf]'),null,'the statement carries the balance');assert.equal(await page.$('.ac-fam-tile'),null,'he does not control the household');
  assert.equal(await page.$('.ac-paybtn'),null);
  assert.ok(await page.$('.ac-fb-tile'),'the messages page is his too');assert.ok(await page.$('.ac-al-tile'),'and his own alarm');assert.ok(await page.$('.ac-order'));
- assert.deepEqual(await page.$$eval('.ac-tab',e=>e.map(x=>x.textContent)),['الرئيسية','المشتريات']);
+ assert.deepEqual(await page.$$eval('.ac-tab',e=>e.map(x=>x.textContent)),['الرئيسية','المشتريات','أصنافي']);
  await page.click('[data-acct-filter="sales"]');await page.waitForSelector('.ac-mv');
  assert.equal(await page.$$eval('.ac-mv',e=>e.length),1,'the invoice only, not the payment');assert.equal(await page.$('.ac-after'),null,'no «بعدها» balance');assert.equal(await page.$('.ac-mini'),null);
  await page.click('[data-acct-items]');assert.match(await text(page,'.ac-items'),/OMEZ 40 20 CAP/,'the items are his to see');
@@ -131,7 +131,7 @@ run('Household: a person of the house whose owner turned the total ON sees the a
  await setup(page,{members:[member(1,'عمر',{show_balance:true})]});
  await openAs(page,base,MT(1));
  assert.equal(await text(page,'.ac-big'),'عليك 1,240 ج');assert.equal(await page.$('.ac-hi'),null);assert.ok(await page.$('[data-acct-pdf]'));assert.equal(await page.$('.ac-fam-tile'),null);
- assert.deepEqual(await page.$$eval('.ac-tab',e=>e.map(x=>x.textContent)),['الرئيسية','الكل','المشتريات','المدفوعات']);
+ assert.deepEqual(await page.$$eval('.ac-tab',e=>e.map(x=>x.textContent)),['الرئيسية','الكل','المشتريات','أصنافي','المدفوعات']);
  assert.equal(await text(page,'#acctName'),'أهلاً يا عمر · حساب أحمد محمود');
  await page.click('[data-acct-filter="payments"]');await page.waitForSelector('.ac-mv');assert.match(await text(page,'.ac-mv'),/دفعة 500 ج/);
  // the owner removed him: the next open says the link stopped
