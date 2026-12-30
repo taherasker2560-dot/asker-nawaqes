@@ -1,4 +1,4 @@
--- 202612300400_ar_sync_news_care_name (NOT applied yet: approved by the owner in chat, the apply call is approved on his phone)
+-- 202612300400_ar_sync_news_care_name (applied 2026-12-30 on the owner's yes in chat: «أيوه، غيّر جملة الصوت»)
 -- ASKER: «خدمة العملاء» became «رسايل العملاء» (a tab of «المبيعات») on 2026-12-29; the owner's yes to the spoken sentence: 2026-12-30.
 -- One sentence of ar_sync_news changes, the one said when two or more customers wrote:
 --   before «3 عملاء كتبولك في الرسايل، شوف خدمة العملاء», after «3 عملاء كتبولك، شوف رسايل العملاء».
