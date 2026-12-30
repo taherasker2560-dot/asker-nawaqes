@@ -268,7 +268,7 @@
       (form.kind === 'owner' ? '' : `<label class="py-lab">${form.kind === 'vendor' ? 'المورد' : 'نوع المصروف'}</label>${party}`) +
       `<label class="py-lab">من أنهي خزنة؟</label>${boxes}` +
       `<label class="py-lab" for="pyAmount">المبلغ</label><div class="py-field"><input id="pyAmount" inputmode="decimal" autocomplete="off" value="${esc(form.amount)}" /><small>جنيه</small></div>` +
-      `<label class="py-lab" for="pyMemo">${form.kind === 'owner' ? 'لمين أو ليه؟ (اختياري)' : 'ملاحظة (اختياري)'}</label><input id="pyMemo" maxlength="200" placeholder="${form.kind === 'owner' ? 'مثلًا: لمين أو ليه' : 'مثلًا: دفعة تحت الحساب'}" value="${esc(form.memo)}" />` +
+      `<label class="py-lab" for="pyMemo">${form.kind === 'owner' ? 'لمين أو ليه؟ (اختياري)' : 'ملاحظة (اختياري)'}</label><div class="py-field py-memo"><input id="pyMemo" maxlength="200" placeholder="${form.kind === 'owner' ? 'مثلًا: لمين أو ليه' : 'مثلًا: دفعة تحت الحساب'}" value="${esc(form.memo)}" /></div>` +
       `<div id="pySum">${summary(a, acc, v)}</div>` +
       `<button type="button" class="py-new" data-py-step="confirm">راجع وأكّد</button>` +
       (form.msg ? `<p class="status bad">${esc(form.msg)}</p>` : '');

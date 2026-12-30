@@ -2545,6 +2545,8 @@ html.night .fx-sum { background: var(--tint-2, var(--rose)); color: var(--ink); 
 .py-field small { color: var(--muted); }
 .py-field input { flex: 1; min-width: 0; margin: 0; border: 0; background: transparent; color: var(--ink); font-size: 20px; font-weight: 800; box-shadow: none; }
 .py-field button { margin: 0 4px 0 0; }
+.py-memo { min-height: 48px; margin-bottom: 12px; }
+.py-memo input { font-size: 15px; font-weight: 500; font-family: inherit; }
 .py-picks, .py-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .py-pick, .py-bx { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: start; box-shadow: none; }
 .py-pick b, .py-bx b { font-size: 13.5px; overflow-wrap: anywhere; }
