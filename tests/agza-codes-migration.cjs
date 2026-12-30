@@ -1,4 +1,4 @@
-// «أكواد أجزا» (owner 2026-12-30): migration 202612302200_ar_agza_codes on an in-memory Postgres. The message a pharmacy sends is read, the 10 digits are the ones the
+// «أكواد أجزا» (owner 2026-12-30): migration 202612302230_ar_agza_codes on an in-memory Postgres. The message a pharmacy sends is read, the 10 digits are the ones the
 // device expects (checked against node's own secp160r1), only the owner gets them, and a device that comes back after a removal is known. Made-up names only.
 const {PGlite}=require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
@@ -8,7 +8,7 @@ const sha=(k)=>crypto.createHash('sha256').update(k).digest('hex'),b32=(v,n)=>{l
  const db=new PGlite();
  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
  GRANT USAGE ON SCHEMA public, auth TO anon, authenticated; GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;`);
- const sql=fs.readFileSync(path.join(__dirname,'..','supabase','migrations','202612302200_ar_agza_codes.sql'),'utf8');
+ const sql=fs.readFileSync(path.join(__dirname,'..','supabase','migrations','202612302230_ar_agza_codes.sql'),'utf8');
  await db.exec(sql);const pub=(await db.query('select pub from public.ar_agza_key')).rows[0].pub;
  await db.exec(sql);assert.equal((await db.query('select pub from public.ar_agza_key')).rows[0].pub,pub,'applied twice: the same key');assert.match(pub,/^[0-9a-f]{80}$/);
  const as=async(who,q,p=[])=>{await db.exec(`RESET ROLE; SELECT set_config('test.uid','${who==='owner'?OWNER:who==='staff'?STAFF:''}',false); SET ROLE ${who==='device'?'anon':'authenticated'}`);try{return (await db.query(q,p)).rows}finally{await db.exec('RESET ROLE')}};

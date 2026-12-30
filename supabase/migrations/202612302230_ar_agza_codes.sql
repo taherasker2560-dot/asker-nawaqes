@@ -1,4 +1,4 @@
--- 202612302200_ar_agza_codes («أكواد أجزا», owner 2026-12-30: «لا اعمل كود التفعيل و يوزر الصيانه»; the page he saw: agza_lock_mockup_2026-12-30/v2_mobile).
+-- 202612302230_ar_agza_codes («أكواد أجزا», owner 2026-12-30: «لا اعمل كود التفعيل و يوزر الصيانه»; the page he saw: agza_lock_mockup_2026-12-30/v2_mobile).
 -- A pharmacy that runs the installed Agza sends its request on WhatsApp; he pastes the whole message here and gets the 10 digits that open that one request
 -- on that one device. The device side is agza/db/migrations/202612302200_agza_activation.sql.
 --   ar_agza_key     : the secret this server answers with. Made here, one row, nobody reads it (no grants, no policy) and it is never in the repo or in the installer.
