@@ -1,7 +1,8 @@
 /* «📊 التقارير» (owner 2026-11-26 night: «تلم لي كل ما هو تقرير وتحطه في قائمه واحده اسمها تقارير… زرار واحد بيفتح على صفحه فيها كل التقارير معروضه بشكل معين مناسب للسيستم»، «هيبقى هو ده الزرار
    السادس»، then «ا، ابنيها» to the mockup mockups/reports_page_2026-11-26.png): ONE page, behind the sixth button (the first slot under the bottom bar, ar/shortcuts.js), with every report in four groups.
-   A card opens the report where it lives. The reports that are screens of their own (اليوم، الربح، التقفيل، قيمة المخزون، حركة البيع) left the «المبيعات» tabs and live only here; the reports that sit
-   inside a work screen stay there too. A report opened from here has «‹ التقارير» on top. Owner only (a staff member never reaches the tab).
+   A card opens the report where it lives. The reports that are screens of their own (OWN) live only here. Since 2026-12-29 (owner: «وفي تقارير بره التقارير محطوطة في حتت تانية عايزها تنضم
+   للتقارير», «أيوه، نفّذ») that also goes for the five that sat inside a work screen (قبل الموسم، فواتير المندوبين، الطلب × المشتريات، كشف المرتجعات، مستخدمين الموقع), and the ones that are a VIEW of a
+   work screen (الخزن، الصلاحيات، ديون قديمة، نتيجة الجرد …) have a card here too. A report opened from here has «‹ التقارير» on top. Owner only (a staff member never reaches the tab).
    A NEW report goes into GROUPS here (and into ar/shortcuts.js ALL), never into a section's row of tabs. */
 (function (root) {
   'use strict';
@@ -14,9 +15,11 @@
     season: 'M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8', back: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2', find: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M21 21l-4.3-4.3',
     over: 'M4 9h16v11H4zM6 5h12M9 2h6',
     swap: 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4', past: 'M4 12a8 8 0 1 1 2.3 5.6M4 12V6M4 12h6M12 8v4l3 2', fresh:'M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11', inbox: 'M4 14h5l1.5 2.5h3L15 14h5M4 14l2-9h12l2 9v5H4z', claim: 'M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4',
+    limit: 'M12 8v5M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', paid: 'M3 8h18v10H3zM3 12h18M7 16h3M17 4l-3 3M17 4l3 3M17 4v5',
+    count: 'M9 4h6v3H9zM15 6h3v15H6V6h3M9 13l2 2 4-4', move: 'M4 17l5-6 4 3 7-8M15 6h5v5',
   };
   // a card: tab = the screen that holds the report (ar/app.js showTab); chip = the customers' filter it opens on; ve = the view inside the suppliers (list = their list, find = «الصنف ده جه من مين»);
-  // anchor = the block to scroll to (open = a folded block is opened)
+  // alview = the view inside «الصلاحيات»; ct = the view inside «جرد المخزون»; anchor = the block to scroll to
   const GROUPS = [
     // «الأصناف يوم بيوم» (ar/day-items.js, owner 2026-11-28, «صح ابعتها»): on top; one screen, the card picks which of the three it opens on
     ['الأصناف يوم بيوم', [
@@ -30,20 +33,23 @@
       { id: 'cash', tab: 'cash', name: 'الخزن', desc: 'رصيد كل خزنة وحركتها', ic: 'safe' },
       // «🕰️ قبل السيستم» (ar/before.js, owner 2026-12-03, «ا»): the 12 months before the system, the baseline the later monthly report is compared with
       { id: 'before', tab: 'before', name: 'قبل السيستم', desc: '12 شهر للمقارنة', ic: 'past' },
-      // «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19): what the pharmacy's daily work with Claude used, in dollars, apart from building the system
-      { id: 'usage', tab: 'usage', name: 'استهلاك كلود', desc: 'تكلفة شغل الصيدلية', ic: 'meter' }]],
+      { id: 'paid', tab: 'pay', anchor: 'pyPaid', name: 'اللي اتدفع', desc: 'موردين ومصروفات', ic: 'paid' }]],
     ['المبيعات والعملاء', [
       { id: 'sales', tab: 'sales', name: 'حركة البيع', desc: 'سنة: نقدي وآجل', ic: 'bars' },
       { id: 'custst', tab: 'customers', chip: 'all', name: 'كشف حساب عميل', desc: 'حركة حسابه', ic: 'doc' },
+      { id: 'over', tab: 'customers', chip: 'over', name: 'عدّوا الحد', desc: 'عملاء فوق حدهم', ic: 'limit' },
       { id: 'olddebt', tab: 'customers', chip: 'old', name: 'ديون قديمة', desc: 'فلوس مركونة', ic: 'clock' },
       { id: 'chronic', tab: 'customers', chip: 'chronic', name: 'المزمن المتأخر', desc: 'مين دواه خلص', ic: 'pill' },
-      { id: 'users', tab: 'storeorders', anchor: 'siteUsers', open: true, name: 'مستخدمين الموقع', desc: 'مين فتحه ونزّله', ic: 'users' }]],
+      { id: 'users', tab: 'siteusers', name: 'مستخدمين الموقع', desc: 'مين فتحه ونزّله', ic: 'users' }]],
     ['المخزون', [
+      // «📈 حركة صنف» (2026-12-29): the reports of one item (ar/item-actions.js), until now only behind the search
+      { id: 'itemmove', tab: 'itemmove', name: 'حركة صنف', desc: 'شراه وبيعه شهر بشهر', ic: 'move' },
       { id: 'stockval', tab: 'stockval', name: 'قيمة المخزون', desc: 'بالتكلفة وبالجمهور', ic: 'box' },
       // «📦 الأوفر ستوك» (ar/overstock.js, owner 2026-12-29): a screen of its own, shows only
       { id: 'overstock', tab: 'overstock', name: 'الأوفر ستوك', desc: 'الزيادة عن حاجتك', ic: 'over' },
-      { id: 'expiry', tab: 'expiry', name: 'الصلاحيات', desc: 'منتهي وقرب ينتهي', ic: 'clock' },
-      { id: 'season', tab: 'short', anchor: 'seasonBox', open: true, name: 'قبل الموسم', desc: 'اللي بيعه بيزيد', ic: 'season' }]],
+      { id: 'expiry', tab: 'expiry', alview: 'today', name: 'الصلاحيات', desc: 'منتهي وقرب ينتهي', ic: 'clock' },
+      { id: 'season', tab: 'season', name: 'قبل الموسم', desc: 'اللي بيعه بيزيد', ic: 'season' },
+      { id: 'countres', tab: 'count', ct: 'results', name: 'نتيجة الجرد', desc: 'الناقص والزايد', ic: 'count' }]],
     ['المشتريات والموردين', [
       // «🧾 مطالبات وكشوف الشركات» (ar/claims.js, owner 2026-12-01): the centers' claims and the warehouses' statements against PharmaFly, one row each; a screen of its own
       { id: 'claims', tab: 'claims', name: 'مطالبات وكشوف الشركات', desc: 'مراجعة والإكسباير', ic: 'claim' },
@@ -51,13 +57,19 @@
       // PharmaFly, the statement for the staff; the list «↩️ مرتجعات» of «الصلاحيات» (ar/return-marks.js), open the moment he presses the button
       { id: 'retmarks', tab: 'expiry', alview: 'returns', name: 'المرتجعات المطلوبة', desc: 'هتترجع وحالتها', ic: 'back' },
       { id: 'vendst', tab: 'vendors', ve: 'list', name: 'كشف حساب مورد', desc: 'وفواتيره', ic: 'doc' },
-      { id: 'returns', tab: 'vendors', ve: 'list', anchor: 'rtBox', name: 'كشف المرتجعات', desc: 'اللي لسه ما راحتش', ic: 'back' },
+      { id: 'returns', tab: 'retlist', name: 'كشف المرتجعات', desc: 'اللي لسه ما راحتش', ic: 'back' },
       { id: 'whofrom', tab: 'vendors', ve: 'find', name: 'الصنف جه من مين', desc: 'كل مرات شراه', ic: 'find' },
-      { id: 'compare', tab: 'drafts', anchor: 'cmpBox', open: true, name: 'الطلب × المشتريات', desc: 'اتطلب إيه وجه إيه', ic: 'swap' }]],
+      { id: 'compare', tab: 'compare', name: 'الطلب × المشتريات', desc: 'اتطلب إيه وجه إيه', ic: 'swap' },
+      { id: 'repinv', tab: 'repinv', name: 'فواتير المندوبين', desc: 'مراجعتها وتنبيهاتها', ic: 'doc' },
+      { id: 'shortexp', tab: 'expiry', alview: 'short', name: 'صلاحيات الفواتير', desc: 'جت بصلاحية قصيرة', ic: 'clock' }]],
+    ['السيستم والموظفين', [
+      // «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19): what the pharmacy's daily work with Claude used, in dollars, apart from building the system
+      { id: 'usage', tab: 'usage', name: 'استهلاك كلود', desc: 'تكلفة شغل الصيدلية', ic: 'meter' },
+      { id: 'stafflog', tab: 'stafflog', name: 'شغل الموظفين', desc: 'مين عمل إيه وإمتى', ic: 'users' }]],
   ];
   const ALL = GROUPS.flatMap((g) => g[1]);
   // the reports that are screens of their own: they live only on this page, so «‹ التقارير» is on top of them however they were opened
-  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems', 'claims', 'before', 'usage', 'overstock'];
+  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems', 'claims', 'before', 'usage', 'overstock', 'season', 'repinv', 'compare', 'retlist', 'siteusers', 'itemmove', 'stafflog'];
   const showBack = (tab, from) => OWN.includes(tab) || (!!from && tab === from);
   const WORDS = ['📊 التقارير', '‹ التقارير', ...GROUPS.map((g) => g[0]), ...ALL.flatMap((r) => [r.name, r.desc])];
   const api = { GROUPS, ALL, OWN, ICONS, WORDS, showBack };
@@ -96,12 +108,12 @@
     if (r.alview) root.AskerAlerts?.show?.(r.alview);   // the view inside the screen (before and after it opens, so its first drawing is already that view)
     root.AskerApp?.showTab?.(r.tab);
     if (r.alview) setTimeout(() => root.AskerAlerts?.show?.(r.alview), 0);
+    if (r.ct) root.AskerCount?.show?.(r.ct);
     if (r.ve === 'list') root.AskerVendors?.home?.();
     window.scrollTo({ top: 0 });
     if (r.ve === 'find') root.AskerVendors?.findItem?.();
     setTimeout(() => root.AskerLook?.where?.(), 0);
     if (r.anchor) whenThere(() => { const el = $(r.anchor); return el && el.offsetParent !== null ? el : null; }, (el) => {
-      if (r.open && el.tagName === 'DETAILS') el.open = true;
       el.style.scrollMarginTop = '76px'; // under the top bar
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });

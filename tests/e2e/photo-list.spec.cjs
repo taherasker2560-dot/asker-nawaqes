@@ -322,7 +322,7 @@ run('Photo list: a user with every «طلبيات» tab still sees them all on a
  await shot(page,'photo-list-user-tabs');
  // every chip of the row is fully on the screen (wrapped or not), none cut off at the side
  const out=await page.$$eval('[data-pfor="orders"] [data-tab]',(b)=>b.filter((x)=>x.offsetParent!==null).map((x)=>{const r=x.getBoundingClientRect();return {t:x.textContent.trim(),cut:r.left<0||r.right>document.documentElement.clientWidth+0.5}}));
- assert.deepEqual(out.map((x)=>x.t),['الطلبيات','الفواتير','قوايم المخازن','الانتظار','صور مطلوبة']);
+ assert.deepEqual(out.map((x)=>x.t),['الطلبيات','الفواتير','قوايم المخازن','صور مطلوبة']);
  assert.deepEqual(out.filter((x)=>x.cut),[],'no chip is cut off');
  assert.match(await txt(page,'#pwMain'),/مفيش صور مطلوبة دلوقتي/);
  await page.evaluate(()=>localStorage.removeItem('__fakeTables'));

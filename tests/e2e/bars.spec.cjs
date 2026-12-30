@@ -14,7 +14,7 @@ run('bars: the system\'s header is the color with the wave, the bar is the tint 
   return {hd:window.__rgb(getComputedStyle(hd).backgroundColor),hdWave:hw.display+'|'+hw.maskImage+'|'+hw.webkitMaskImage,navWave:bw.display+'|'+(bw.maskImage||bw.webkitMaskImage),order:bs.map(b=>b.g),homeX:bs.find(b=>b.g==='home').x,vw,homeBg:window.__rgb(hs.backgroundColor),homeR:hs.borderTopLeftRadius,homeW:hs.width,homeColor:window.__rgb(hs.color),navBg:window.__rgb(getComputedStyle(nav).backgroundColor),theme:document.querySelector('meta[name="theme-color"]').content,sig:!!document.querySelector('main > .agza-sign:last-child')}});
  same(x.hd,own,'the header is the system color');
  assert.match(x.hdWave,/^block\|.*url/,'a wave closes the header: '+x.hdWave);assert.match(x.navWave,/^block\|.*url/,'the same wave rises on the bar: '+x.navWave);
- assert.deepEqual(x.order,['purchases','accounts','home','sales','care'],'the order of the bar from the right: «الرئيسية» in the middle');
+ assert.deepEqual(x.order,['purchases','accounts','home','sales','stock'],'the order of the bar from the right: «الرئيسية» in the middle');
  assert.ok(Math.abs(x.homeX-x.vw/2)<=2,'«الرئيسية» is in the middle of the screen: '+x.homeX+' of '+x.vw);
  assert.equal(x.homeR,'50%','a round button');assert.equal(parseFloat(x.homeW),54);same(x.homeBg,own,'in the system color');same(x.homeColor,[255,255,255],'with a white icon');
  assert.ok(x.navBg[0]>200&&x.navBg[2]>200&&x.navBg.some(v=>v<254),'the bar is the light tint of the color: '+x.navBg);

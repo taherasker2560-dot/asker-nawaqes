@@ -42,8 +42,9 @@ run('home buttons: his own, up to 30, in his order; the 📌 inside a section',a
  await page.click('[data-group="accounts"]');await page.click('[data-tab="vendors"]');
  assert.equal(await page.getAttribute('.subbar[data-for="accounts"] .qa-pin','aria-pressed'),'true');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
- // «الرسايل» has no small tabs: its 📌 sits on top of it
- await page.click('[data-group="care"]');assert.ok(await page.isVisible('#carePanel .qa-pin'));
+ // «رسايل العملاء» is a small tab of «المبيعات» since 2026-12-29: the row's 📌 is its own
+ await page.click('[data-group="sales"]');await page.click('[data-tab="care"]');assert.ok(await page.isVisible('.subbar[data-for="sales"] .qa-pin'));
+ assert.equal(await page.getAttribute('.subbar[data-for="sales"] .qa-pin','aria-pressed'),'false');
  // at most 30 (2026-11-19, it was 12): a full home refuses the 31st with a note
  await page.evaluate(()=>localStorage.setItem('asker-home-buttons',JSON.stringify(AskerShortcuts.ALL.map(x=>x[0]).filter(x=>x!=='tempsale').slice(0,30))));
  await page.reload();await ready(page);
@@ -151,10 +152,11 @@ run('home buttons: the screens inside a section open that section and scroll to 
  await page.click('#homePanel [data-qa="sitelink"]');assert.ok(await page.isVisible('#storeOrdersPanel'));
  await page.waitForFunction(()=>{const e=document.getElementById('storeLink');return e&&scrollY>0&&Math.abs(e.getBoundingClientRect().top-76)<30},null,{timeout:5000});
  await page.click('[data-group="home"]');
- await page.click('#homePanel [data-qa="users"]');assert.ok(await page.isVisible('#storeOrdersPanel'));await page.click('[data-group="home"]');
+ // the three that are reports of their own since 2026-12-29 open their own screen, the ids saved on the phone being the same
+ await page.click('#homePanel [data-qa="users"]');assert.ok(await page.isVisible('#siteUsersPanel'));await page.click('[data-group="home"]');
  await page.click('#homePanel [data-qa="newitems"]');assert.ok(await page.isVisible('#shortPanel'));await page.click('[data-group="home"]');
- await page.click('#homePanel [data-qa="compare"]');assert.ok(await page.isVisible('#draftsPanel'));await page.click('[data-group="home"]');
- await page.click('#homePanel [data-qa="returns"]');assert.ok(await page.isVisible('#vendorsPanel'));await page.click('[data-group="home"]');
+ await page.click('#homePanel [data-qa="compare"]');assert.ok(await page.isVisible('#comparePanel'));await page.click('[data-group="home"]');
+ await page.click('#homePanel [data-qa="returns"]');assert.ok(await page.isVisible('#retListPanel'));await page.click('[data-group="home"]');
  await page.click('#homePanel [data-qa="todo"]');assert.ok(await page.isVisible('#homePanel'));
  // the sheet: the new screens are there to add, in their groups, and it tells about the hold
  await page.click('#qaEdit');

@@ -14,18 +14,18 @@ const FILE=(over={})=>({generated_at:iso(1),days:60,vendors:[
  {id:9,name:'شركة من غير إشعارات',tracked_from:null,notices:0,pending:{n:0,amount:0},handed:{n:0,amount:0},untracked:{n:12,amount:3000},returns:[ret({id:20,status:'untracked'})]},
 ],...over});
 const put=(page,f)=>page.evaluate(f=>{window.__storage['returns/returns.json']=JSON.stringify(f)},f);
-const openVendors=async(page)=>{await page.click('[data-group="accounts"]');await page.click('[data-tab="vendors"]')};
+const openReturns=async(page)=>{await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="returns"]')};
 run('Returns: the home row, the card per company, the lines by invoice number, the statement copied; a stale or missing file',async({page})=>{
  await page.evaluate(()=>{window.__copied='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async(t)=>{window.__copied=t}},configurable:true})});
  await put(page,FILE());
  // the home: 2 returns waiting, 489.62
  await page.click('[data-group="home"]');
  await page.evaluate(()=>window.AskerNotify.tick());
- await page.waitForSelector('#todoList .todo-row[data-go="vendors"]');
- const row=await page.$eval('#todoList .todo-row[data-go="vendors"]',r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | '));
+ await page.waitForSelector('#todoList .todo-row[data-go="retlist"]');
+ const row=await page.$eval('#todoList .todo-row[data-go="retlist"]',r=>[...r.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | '));
  assert.equal(row,'2 | مرتجع لسه ما راحش للشركات 490 ج');
- // the card on top of «الموردين»: the companies with something to say (the one with only untracked returns is not there)
- await openVendors(page);
+ // the report (on top of «الموردين» until 2026-12-29): the companies with something to say (the one with only untracked returns is not there)
+ await openReturns(page);
  await page.waitForSelector('#rtBox:not(.hidden)');
  assert.equal(await text(page,'#rtCount'),'2');
  const heads=await page.$$eval('#rtList .rt-v',r=>r.map(x=>({open:x.open,head:x.querySelector('summary').textContent.replace(/\s+/g,' ').trim()})));
@@ -55,17 +55,18 @@ run('Returns: the home row, the card per company, the lines by invoice number, t
  assert.ok(await page.isVisible('#rtOld'),'a stale file is flagged');
  await page.evaluate(()=>{delete window.__storage['returns/returns.json']});
  await page.evaluate(()=>window.AskerReturns.load(true));
- assert.ok(!(await page.isVisible('#rtBox')),'no file = no card');
+ assert.ok(!(await page.isVisible('#rtBox')),'no file = no list');
+ assert.equal(await text(page,'#rtEmpty'),'مفيش مرتجعات مستنية تروح للشركات دلوقتي.','and it says so');assert.equal(await text(page,'#rtCount'),'');
  await put(page,{generated_at:iso(1),vendors:[]});
  await page.evaluate(()=>window.AskerReturns.load(true));
- assert.ok(!(await page.isVisible('#rtBox')),'no companies = no card');
+ assert.ok(!(await page.isVisible('#rtBox')),'no companies = no list');assert.ok(await page.isVisible('#rtEmpty'));
 });
 run('Returns: the text is readable (colour on the card) and nothing scrolls sideways',async({page})=>{
  await put(page,FILE());
- await openVendors(page);
+ await openReturns(page);
  await page.waitForSelector('#rtBox:not(.hidden)');
  const seen=await page.$$eval('#rtBox .rt-v > summary > b, #rtBox .rt-top, #rtBox .rt-top b',els=>{const lum=c=>{const m=c.match(/\d+(\.\d+)?/g).map(Number);return 0.299*m[0]+0.587*m[1]+0.114*m[2]};
-   return els.map(e=>Math.abs(lum(getComputedStyle(e).color)-lum(getComputedStyle(document.getElementById('rtBox')).backgroundColor)))});
+   return els.map(e=>Math.abs(lum(getComputedStyle(e).color)-lum(getComputedStyle(document.getElementById('retListPanel')).backgroundColor)))});
  assert.ok(seen.length>=5&&seen.every(x=>x>120),'every name and amount has a readable colour on the card: '+seen.join(','));
  const w=await page.evaluate(()=>({vw:document.documentElement.clientWidth,sw:document.documentElement.scrollWidth}));
  assert.ok(w.sw<=w.vw+1,'no sideways scroll: '+JSON.stringify(w));

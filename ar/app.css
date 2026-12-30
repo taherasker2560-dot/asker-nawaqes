@@ -1294,10 +1294,10 @@ button.small {
   color: var(--crimson-ink);
 }
 
-/* ---------- «المشتريات»: three groups on top, the small tabs of the chosen group under them ---------- */
+/* ---------- «المشتريات»: two groups on top, the small tabs of the chosen group under them ---------- */
 .pgroups {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   margin-bottom: 8px;

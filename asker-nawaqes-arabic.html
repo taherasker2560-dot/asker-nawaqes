@@ -13,15 +13,15 @@
     <link rel="icon" href="icons/arabic-192.png?v=logo2" />
     <link rel="apple-touch-icon" href="icons/apple-touch-180.png?v=logo2" />
     <title>سيستم نواقص صيدلية عسكر</title>
-    <link rel="stylesheet" href="ar/app.css?v=airy-20261221p" />
+    <link rel="stylesheet" href="ar/app.css?v=org-20261230a" />
     <!-- the modern look with the new round logo (2026-11-12); remove this line for the old look -->
-    <link rel="stylesheet" href="ar/look.css?v=over-20261229a" />
+    <link rel="stylesheet" href="ar/look.css?v=org-20261230a" />
     <!-- 2026-11-16 «كبسولة وموجة»: the new shape and motion, a layer over the two above (ar/capsule.css, ar/motion.js); remove this line for the previous look -->
     <link rel="stylesheet" href="ar/capsule.css?v=airy-20261221p" />
     <!-- 2026-11-17 the brand look: white, quiet, the calm orange and a soft green (ar/brand.css), a layer over all of the above -->
     <link rel="stylesheet" href="ar/brand.css?v=nobless-20261221p" />
     <link rel="stylesheet" href="ar/bars.css?v=bars-20261121a" />
-    <link rel="stylesheet" href="ar/airy.css?v=bars-20261221p" />
+    <link rel="stylesheet" href="ar/airy.css?v=org-20261230a" />
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261221p" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
 <link rel="stylesheet" href="ar/ask.css?v=ask-20261222a" />
@@ -29,7 +29,7 @@
     <link rel="stylesheet" href="ar/desk.css?v=pfy-20261221p" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=several-20261230a"></script>
+    <script src="ar/i18n-en.js?v=org-20261230a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -175,7 +175,7 @@
             </div>
           </div>
         </div>
-        <!-- the bottom bar: five sections (owner 2026-11-12): الرئيسية، المشتريات، الحسابات، المبيعات، خدمة العملاء -->
+        <!-- the bottom bar: five sections (owner 2026-11-12; re-arranged 2026-12-29, «أيوه، نفّذ»): الرئيسية، المشتريات، الحسابات، المبيعات، المخزون («خدمة العملاء» was one screen: it is a tab of «المبيعات» now) -->
         <nav class="bottomnav" aria-label="الأقسام">
           <button data-group="home">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5M6 9.5V19a1 1 0 0 0 1 1h3.5v-5h3v5H17a1 1 0 0 0 1-1V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
@@ -189,19 +189,18 @@
           ><button data-group="sales" class="secondary">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 16V10M12 16V6M17 16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
             <span>المبيعات</span></button
-          ><button data-group="care" class="secondary">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v-6h4M4 13v4a2 2 0 0 0 2 2h2v-6H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-            <span>خدمة العملاء</span></button>
+          ><button data-group="stock" class="secondary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+            <span>المخزون</span></button>
         </nav>
     <!-- the five spare buttons (owner 2026-11-21, owner only; ar/shortcuts.js): the very bottom, under the bottom bar; an empty slot is a dashed «+», a full one opens its section -->
     <nav id="spareBar" class="spare-bar" aria-label="خانات احتياطي"></nav>
-        <!-- the small tabs of each section. «المشتريات» has three groups (owner 2026-11-12): نواقص (النواقص، الوارد، الترجمة)،
-             طلبيات (الطلبيات، الفواتير، قوايم المخازن)، مخزون (المخزون، جرد المخزون); each group remembers its small tab -->
+        <!-- the small tabs of each section. «المشتريات» has two groups (owner 2026-11-12; «مخزون» is a section of its own since 2026-12-29): نواقص (النواقص، الوارد، الترجمة، الحقائب)،
+             طلبيات (الطلبيات، الفواتير، قوايم المخازن); each group remembers its small tab. A report is never a tab here: it goes into «📊 التقارير» (ar/reports.js) -->
         <div class="subbar" data-for="purchases" hidden>
           <div class="pgroups" role="group" aria-label="أقسام المشتريات">
             <button type="button" data-pgroup="short" class="on">نواقص</button
-            ><button type="button" data-pgroup="orders">طلبيات</button
-            ><button type="button" data-pgroup="stock">مخزون</button>
+            ><button type="button" data-pgroup="orders">طلبيات</button>
           </div>
           <div class="chips" data-pfor="short" role="group" aria-label="نواقص">
             <button type="button" class="chip on" data-tab="short">النواقص</button
@@ -213,13 +212,7 @@
             <button type="button" class="chip" data-tab="drafts">الطلبيات</button
             ><button type="button" class="chip" data-tab="docs">الفواتير</button
             ><button type="button" class="chip" data-tab="suppliers">قوايم المخازن</button
-            ><button type="button" class="chip" data-tab="wait">الانتظار</button
             ><button type="button" class="chip stf-only" data-tab="photos">صور مطلوبة</button>
-          </div>
-          <div class="chips" data-pfor="stock" role="group" aria-label="مخزون" hidden>
-            <button type="button" class="chip" data-tab="stock">المخزون</button
-            ><button type="button" class="chip" data-tab="count">جرد المخزون</button
-            ><button type="button" class="chip" data-tab="expiry">الصلاحيات</button>
           </div>
         </div>
         <div class="subbar chips" data-for="accounts" role="group" aria-label="الحسابات" hidden>
@@ -231,7 +224,15 @@
         </div>
         <div class="subbar chips" data-for="sales" role="group" aria-label="المبيعات" hidden>
           <button type="button" class="chip on" data-tab="storeorders">الموقع</button
-          ><button type="button" class="chip" data-tab="tempsale">البيع المؤقت</button>
+          ><button type="button" class="chip" data-tab="tempsale">البيع المؤقت</button
+          ><button type="button" class="chip" data-tab="care">رسايل العملاء</button
+          ><button type="button" class="chip" data-tab="wait">الانتظار</button>
+        </div>
+        <div class="subbar chips" data-for="stock" role="group" aria-label="المخزون" hidden>
+          <button type="button" class="chip on" data-tab="stock">المخزون</button
+          ><button type="button" class="chip" data-tab="count">جرد المخزون</button
+          ><button type="button" class="chip" data-tab="expiry">الصلاحيات</button
+          ><button type="button" class="chip" data-tab="subsreview">البدائل</button>
         </div>
 
         <!-- «الرئيسية»: the first screen under the search -->
@@ -314,15 +315,6 @@
         <section id="shortPanel" class="card hidden">
           <div class="grid short-stats" id="shStats"></div>
           <p id="shNote" class="status"></p>
-          <!-- «قبل الموسم» (owner 2026-11-16, ar/season.js): the items that sold much more than their normal month in the same coming 30 days last year, with stock below it -->
-          <details id="seasonBox" class="newitems hidden">
-            <summary><span>📅 قبل الموسم</span> <b id="seasonCount" class="ni-count"></b></summary>
-            <p id="seasonWin" class="hint"></p>
-            <p id="seasonMsg" class="status bad hidden"></p>
-            <div id="seasonBulk" class="st-btns hidden"><button type="button" id="seasonAddAll"></button></div>
-            <div id="seasonList"></div>
-            <p class="hint">أصناف بيعها في الفترة الجاية كان بيزيد عن المعتاد في نفس الفترة السنة اللي فاتت (وقبلها)، ورصيدك دلوقتي أقل من اللي بيتباع فيها. «اتكرر سنتين» يعني الزيادة طلعت في السنتين. اطلبها قبل الموسم مش في عزه.</p>
-          </details>
           <!-- «أصناف جديدة» (owner 2026-11-15, ar/new-items.js): products not in PharmaFly yet; English name + approximate price, translated, kept for their invoice -->
           <details id="niBox" class="newitems hidden">
             <summary><span>🆕 أصناف جديدة</span> <b id="niCount" class="ni-count"></b></summary>
@@ -662,40 +654,6 @@
             <p class="hint">مش في فارمافلاي لسه. اللاب بيدوّر عليها في قوايم المخازن بالاسم والسعر اللي كتبته، وبيقترح المخزن اللي خصمه أحسن. كل مخزن ليه رسالته: انسخها وابعتها بإيدك، ومفيش حاجة بتتبعت لوحدها. اللي مالقيناهوش في أي قايمة، ابعته للمورد اللي تختاره.</p>
             <div id="odNewList"></div>
           </details>
-          <!-- «فواتير المندوبين» (owner 2026-11-16): the invoice picture a warehouse's rep sends on WhatsApp, read and checked by the laptop; ar/rep-invoices.js, file repinv/invoices.json -->
-          <details id="repBox" class="repbox od-fold hidden">
-            <summary><h3>📄 فواتير المندوبين <b id="repCount"></b></h3></summary>
-            <p id="repOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
-            <div id="repList"></div>
-          </details>
-          <!-- «طلب الجهاز × طلب السيستم» (owner 2026-11-16): the night's order on PharmaFly against the bot's purchase order; ar/order-compare.js, file orders/compare2.json -->
-          <details id="cmpBox" class="cmp od-fold hidden">
-            <summary><h3>طلب الجهاز × طلب السيستم <small id="cmpNight"></small></h3></summary>
-            <p id="cmpOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
-            <p id="cmpEmpty" class="hint">لسه مفيش مقارنة: أول مقارنة بتظهر بعد طلب الليلة على الجهاز بدقايق.</p>
-            <div id="cmpMain" class="hidden">
-              <p id="cmpSub" class="hint"></p>
-              <div id="cmpThree" class="cmp-three"></div>
-              <p id="cmpBig" class="cmp-big"></p>
-              <p id="cmpPrec" class="hint"></p>
-              <p id="cmpFinal" class="hint"></p>
-              <p id="cmpQty" class="hint hidden"></p>
-              <p id="cmpQtyNote" class="hint hidden">الكمية اللي وصلت ممكن تقل لو المخزن ما كانش عنده كلها، لأن فارمافلاي مش بيحفظ الكمية اللي طلبتها.</p>
-              <div id="cmpMoney" class="cmp-money hidden">
-                <p id="cmpCap" class="cmp-cap hidden"></p>
-                <p id="cmpBuy" class="hint"></p>
-                <p id="cmpSplit" class="hint"></p>
-                <p id="cmpMisc" class="hint hidden"></p>
-                <p class="hint">الحساب بسعر التكلفة في أول 24 ساعة بعد أمر السيستم، والسقف نسبة من مبيعات اليوم للأصناف المعروفة. المستحضرات بتتشرى على دفعات، فالأسبوع أدق من الليلة.</p>
-              </div>
-              <div id="cmpBars" class="cmp-bars" role="group" aria-label="آخر 7 ليالي"></div>
-              <p id="cmpWeek" class="cmp-week"></p>
-              <p id="cmpWeekMoney" class="cmp-week hidden"></p>
-              <p id="cmpOutside" class="hint hidden"></p>
-              <p id="cmpLate" class="hint hidden">الليلة دي اتحسبت متأخر، فأسباب «وصل ومش في أمر السيستم» ممكن تبقى مش دقيقة.</p>
-              <div id="cmpGroups"></div>
-            </div>
-          </details>
         </section>
 
         <!-- new parts, designed with the owner one question at a time before they get data -->
@@ -731,14 +689,6 @@
           <div id="veListView">
             <h2>الموردين</h2>
             <div id="veTotal"></div>
-            <!-- «المرتجعات» (owner 2026-11-16): the returns booked in PharmaFly per company and invoice number, and whether the company's notice photo came; ar/returns.js, file returns/returns.json -->
-            <div id="rtBox" class="rtbox hidden">
-              <h3>↩️ المرتجعات اللي لسه ما راحتش للشركات <b id="rtCount"></b></h3>
-              <p id="rtOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
-              <p class="hint">المرتجع بيتحسب «راح» لما صورة إشعار الشركة (الورقة الملونة المكتوبة بخط اليد) توصل في جروب الفواتير بنفس رقم الفاتورة والمبلغ.</p>
-              <p id="rtNote" class="status hidden"></p>
-              <div id="rtList"></div>
-            </div>
             <button id="veItemBtn" type="button" class="secondary small ve-itembtn">🔎 الصنف ده جه من مين؟</button>
             <div class="chips ve-views" role="group" aria-label="الموردين"
               ><button type="button" class="chip on" data-ve-view="year">اتعاملنا معاهم السنة دي</button
@@ -836,6 +786,98 @@
         <section id="usagePanel" class="card hidden">
           <div class="sa-head"><h2>🧮 استهلاك كلود</h2><button id="ugRefresh" type="button" class="secondary small">تحديث</button></div>
           <div id="ugMain"></div>
+        </section>
+        <!-- the reports that sat inside a work screen (قبل الموسم in «النواقص», فواتير المندوبين and الطلب × المشتريات under «الطلبيات», كشف المرتجعات on top of «الموردين», the site's
+             users inside «الموقع») are screens of their own since 2026-12-29 (owner: «وفي تقارير بره التقارير … عايزها تنضم للتقارير», «أيوه، نفّذ»); owner only, «‹ التقارير» on top -->
+        <!-- «قبل الموسم» (owner 2026-11-16, ar/season.js): the items that sold much more than their normal month in the same coming 30 days last year, with stock below it -->
+        <section id="seasonPanel" class="card hidden">
+          <div class="sa-head"><h2>📅 قبل الموسم <b id="seasonCount" class="ni-count"></b></h2></div>
+          <p id="seasonEmpty" class="hint hidden"></p>
+          <div id="seasonBox" class="hidden">
+            <p id="seasonWin" class="hint"></p>
+            <p id="seasonMsg" class="status bad hidden"></p>
+            <div id="seasonBulk" class="st-btns hidden"><button type="button" id="seasonAddAll"></button></div>
+            <div id="seasonList"></div>
+            <p class="hint">أصناف بيعها في الفترة الجاية كان بيزيد عن المعتاد في نفس الفترة السنة اللي فاتت (وقبلها)، ورصيدك دلوقتي أقل من اللي بيتباع فيها. «اتكرر سنتين» يعني الزيادة طلعت في السنتين. اطلبها قبل الموسم مش في عزه.</p>
+          </div>
+        </section>
+        <!-- «فواتير المندوبين» (owner 2026-11-16): the invoice picture a warehouse's rep sends on WhatsApp, read and checked by the laptop; ar/rep-invoices.js, file repinv/invoices.json -->
+        <section id="repInvPanel" class="card hidden">
+          <div class="sa-head"><h2>📄 فواتير المندوبين <b id="repCount" class="ni-count"></b></h2></div>
+          <p id="repEmpty" class="hint hidden"></p>
+          <div id="repBox" class="hidden">
+            <p id="repOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
+            <div id="repList"></div>
+          </div>
+        </section>
+        <!-- «طلب الجهاز × طلب السيستم» (owner 2026-11-16): the night's order on PharmaFly against the bot's purchase order; ar/order-compare.js, file orders/compare2.json -->
+        <section id="comparePanel" class="card hidden">
+          <div class="sa-head"><h2>🔁 الطلب × المشتريات</h2></div>
+          <div id="cmpBox" class="cmp hidden">
+            <h3>طلب الجهاز × طلب السيستم <small id="cmpNight"></small></h3>
+            <p id="cmpOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
+            <p id="cmpEmpty" class="hint">لسه مفيش مقارنة: أول مقارنة بتظهر بعد طلب الليلة على الجهاز بدقايق.</p>
+            <div id="cmpMain" class="hidden">
+              <p id="cmpSub" class="hint"></p>
+              <div id="cmpThree" class="cmp-three"></div>
+              <p id="cmpBig" class="cmp-big"></p>
+              <p id="cmpPrec" class="hint"></p>
+              <p id="cmpFinal" class="hint"></p>
+              <p id="cmpQty" class="hint hidden"></p>
+              <p id="cmpQtyNote" class="hint hidden">الكمية اللي وصلت ممكن تقل لو المخزن ما كانش عنده كلها، لأن فارمافلاي مش بيحفظ الكمية اللي طلبتها.</p>
+              <div id="cmpMoney" class="cmp-money hidden">
+                <p id="cmpCap" class="cmp-cap hidden"></p>
+                <p id="cmpBuy" class="hint"></p>
+                <p id="cmpSplit" class="hint"></p>
+                <p id="cmpMisc" class="hint hidden"></p>
+                <p class="hint">الحساب بسعر التكلفة في أول 24 ساعة بعد أمر السيستم، والسقف نسبة من مبيعات اليوم للأصناف المعروفة. المستحضرات بتتشرى على دفعات، فالأسبوع أدق من الليلة.</p>
+              </div>
+              <div id="cmpBars" class="cmp-bars" role="group" aria-label="آخر 7 ليالي"></div>
+              <p id="cmpWeek" class="cmp-week"></p>
+              <p id="cmpWeekMoney" class="cmp-week hidden"></p>
+              <p id="cmpOutside" class="hint hidden"></p>
+              <p id="cmpLate" class="hint hidden">الليلة دي اتحسبت متأخر، فأسباب «وصل ومش في أمر السيستم» ممكن تبقى مش دقيقة.</p>
+              <div id="cmpGroups"></div>
+            </div>
+          </div>
+        </section>
+        <!-- «المرتجعات» (owner 2026-11-16): the returns booked in PharmaFly per company and invoice number, and whether the company's notice photo came; ar/returns.js, file returns/returns.json -->
+        <section id="retListPanel" class="card hidden">
+          <div class="sa-head"><h2>↩️ كشف المرتجعات <b id="rtCount" class="ni-count"></b></h2></div>
+          <p id="rtEmpty" class="hint hidden"></p>
+          <div id="rtBox" class="hidden">
+            <h3>المرتجعات اللي لسه ما راحتش للشركات</h3>
+            <p id="rtOld" class="status bad hidden">الملف قديم: اللاب لسه ما حدّثهوش.</p>
+            <p class="hint">المرتجع بيتحسب «راح» لما صورة إشعار الشركة (الورقة الملونة المكتوبة بخط اليد) توصل في جروب الفواتير بنفس رقم الفاتورة والمبلغ.</p>
+            <p id="rtNote" class="status hidden"></p>
+            <div id="rtList"></div>
+          </div>
+        </section>
+        <!-- مستخدمين الموقع (ar/site-users.js): الأرقام وآخر المستخدمين، للمالك بس (لو الدالة رفضت بيظهر سطر بدل القايمة) -->
+        <section id="siteUsersPanel" class="card hidden">
+          <div class="sa-head"><h2 id="suSummary">👥 مستخدمين الموقع</h2></div>
+          <p id="suEmpty" class="hint hidden"></p>
+          <div id="siteUsers" class="su-box" hidden>
+            <p id="suStatus" class="status"></p>
+            <div id="suBody"></div>
+          </div>
+        </section>
+        <!-- «📈 حركة صنف» (ar/item-actions.js): pick an item here and its reports open (the same sheet as the search's «عمليات وتقارير») -->
+        <section id="itemMovePanel" class="card hidden">
+          <div class="sa-head"><h2>📈 حركة صنف</h2></div>
+          <div class="search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input id="imvQ" type="search" autocomplete="off" aria-label="دوّر على صنف" placeholder="دوّر على صنف…" />
+            <button type="button" class="vo-mic vo-search" data-voice="#imvQ" data-voice-mode="replace" aria-label="قول اسم الصنف" title="قول اسم الصنف">🎤</button>
+          </div>
+          <div id="imvHits"></div>
+          <p class="hint">اختار الصنف، وبعدها تلاقي حركته كلها، والمشتريات، والمبيعات، والمبيعات الشهرية.</p>
+        </section>
+        <!-- «👥 شغل الموظفين» (ar/staff.js): what each person did, the same «اللي عمله» of ⚙️ ← الموظفين -->
+        <section id="staffLogPanel" class="card hidden">
+          <div class="sa-head"><h2>👥 شغل الموظفين</h2></div>
+          <div id="slRows"></div>
+          <p class="hint">آخر 40 عملية لكل واحد. دوس على الاسم يفتح.</p>
         </section>
         <!-- «🔎 اسأل السيستم» (owner 2026-12-21, ar/ask.js): a question box in his own words, the answer written from the pharmacy's tables; read only; owner only -->
         <section id="askPanel" class="card hidden">
@@ -1098,13 +1140,6 @@
           <div id="soOpen"></div>
           <div id="soClosedBox" class="hidden"><div class="so-closed-head"><h3>خلصت</h3><button id="soDelAll" type="button" class="secondary small so-del">🗑 امسح كل اللي خلصت</button></div><div id="soClosed"></div></div>
 
-          <!-- مستخدمين الموقع (ar/site-users.js): الأرقام وآخر المستخدمين، للمالك بس (الكارت بيستخبى لو الدالة رفضت) -->
-          <details id="siteUsers" class="ss-box su-box" hidden>
-            <summary id="suSummary">👥 المستخدمين</summary>
-            <p id="suStatus" class="status"></p>
-            <div id="suBody"></div>
-          </details>
-
           <details id="storeSettings" class="ss-box">
             <summary>إعدادات الموقع</summary>
             <label class="ss-check"><input id="ssOpen" type="checkbox" checked /> الموقع مفتوح وبيستقبل طلبات</label>
@@ -1151,8 +1186,8 @@
     <script src="ar/data-age.js?v=times-20261113a"></script>
     <script src="ar/fuzzy.js?v=voicesale-20261221n"></script>
     <script src="ar/cache.js?v=wait-20261221n"></script>
-    <script src="ar/app.js?v=over-20261229a"></script>
-    <script src="ar/staff.js?v=pf-20261221p"></script>
+    <script src="ar/app.js?v=org-20261230a"></script>
+    <script src="ar/staff.js?v=org-20261230a"></script>
     <script src="ar/suppliers.js?v=byid-20261221p"></script>
     <script src="ar/docs.js?v=docs-20261221p"></script>
     <script src="ar/qty-input.js?v=pfx-20261223a"></script>
@@ -1160,9 +1195,9 @@
     <script src="ar/work-apps.js?v=pick-20261221p"></script>
     <script src="ar/order-drafts.js?v=repreply-20261221p"></script>
     <script src="ar/rep-reply.js?v=repreply-20261221p"></script>
-    <script src="ar/order-compare.js?v=back-20261221p"></script>
-<script src="ar/rep-invoices.js?v=repreply-20261221n"></script>
-<script src="ar/returns.js?v=returns-20261221n"></script>
+    <script src="ar/order-compare.js?v=org-20261230a"></script>
+<script src="ar/rep-invoices.js?v=org-20261230a"></script>
+<script src="ar/returns.js?v=org-20261230a"></script>
     <script src="ar/day.js?v=basis-20261221n"></script>
     <script src="ar/profit.js?v=basis-20261221n"></script>
     <script src="ar/close.js?v=dayclose-20261126a"></script>
@@ -1172,50 +1207,50 @@
     <script src="ar/claims.js?v=stmt-20261221n"></script>
     <script src="ar/before.js?v=before-20261221n"></script>
     <script src="ar/usage.js?v=usage-20261221n"></script>
-    <script src="ar/ask.js?v=ask-20261222a"></script>
-    <script src="ar/reports.js?v=over-20261229a"></script>
+    <script src="ar/ask.js?v=org-20261230a"></script>
+    <script src="ar/reports.js?v=org-20261230a"></script>
     <script src="ar/po-statement.js?v=lists2-20261221n"></script>
     <script src="ar/store-orders.js?v=call-20261221n"></script>
     <script src="ar/store-settings.js?v=maxq-20261221n"></script>
-    <script src="ar/site-users.js?v=people-20261221p"></script>
+    <script src="ar/site-users.js?v=org-20261230a"></script>
     <script src="ar/statement-pdf.js?v=airy-20261221p"></script>
     <script src="store/edit.js?v=approve-20261127c"></script>
     <script src="ar/item-media.js?v=approve-20261221n"></script>
     <script src="ar/photo-want.js?v=boxok-20261130a"></script>
     <script src="ar/stock.js?v=qtymix-20261205a"></script>
     <script src="ar/home.js?v=subsrev-20261221n"></script>
-    <script src="ar/subs-review.js?v=subsrev-20261215a"></script>
-    <script src="ar/look.js?v=over-20261229a"></script>
-    <script src="ar/shortcuts.js?v=over-20261229a"></script>
+    <script src="ar/subs-review.js?v=org-20261230a"></script>
+    <script src="ar/look.js?v=org-20261230a"></script>
+    <script src="ar/shortcuts.js?v=org-20261230a"></script>
     <script src="ar/barhide.js?v=typing-20261121a" defer></script>
     <!-- alerts (expiry, sales mix-ups, customers' limits) and the notifications with a sound per section (2026-11-12) -->
-    <script src="ar/alerts.js?v=workalerts-20261221n"></script>
+    <script src="ar/alerts.js?v=org-20261230a"></script>
     <script src="ar/item-photos.js?v=photos-20261221p"></script>
     <script src="ar/store-link.js?v=airy-20261221p"></script>
-    <script src="ar/customers.js?v=several-20261230a"></script>
+    <script src="ar/customers.js?v=org-20261230a"></script>
 <script src="ar/sales.js?v=retlabel-20261122a"></script>
 <script src="ar/drawdown.js?v=drawdown-20261205a"></script>
 <script src="ar/vendors.js?v=drawdown-20261221n"></script>
 <script src="ar/ops.js?v=ops-20261221p"></script>
 <script src="ar/transfer.js?v=transfer-20261213a"></script>
 <script src="ar/cash.js?v=transfer-20261213a"></script>
-<script src="ar/pay.js?v=apps-20261221p"></script>
-<script src="ar/waitlist.js?v=waitsell-20261221n"></script>
+<script src="ar/pay.js?v=org-20261230a"></script>
+<script src="ar/waitlist.js?v=org-20261230a"></script>
 <script src="ar/invoice-review.js?v=notours-20261221n"></script>
-<script src="ar/item-actions.js?v=ia-20261221n"></script>
+<script src="ar/item-actions.js?v=org-20261230a"></script>
 <script src="ar/music.js?v=advert-20261221p"></script>
 <script src="ar/notes.js?v=music-20261221p"></script>
 <script src="ar/new-items.js?v=newitems-20261221p"></script>
-<script src="ar/season.js?v=lists2-20261221p"></script>
+<script src="ar/season.js?v=org-20261230a"></script>
 <script src="ar/chronic.js?v=chronic-20261221p"></script>
 <script src="ar/short-dated.js?v=lists3-20261221p"></script>
 <script src="ar/return-marks.js?v=retco-20261221n"></script>
     <script src="ar/tempsale.js?v=pfz-20261225a"></script>
 <script src="ar/robot.js?v=pstops-20261125a"></script>
-    <script src="ar/chat.js?v=confirm-20261221z"></script>
-    <script src="ar/count.js?v=countfix-20261221p"></script>
+    <script src="ar/chat.js?v=org-20261230a"></script>
+    <script src="ar/count.js?v=org-20261230a"></script>
     <script src="ar/work-alerts.js?v=workalerts-20261201a"></script>
-    <script src="ar/notify.js?v=several-20261230a"></script>
+    <script src="ar/notify.js?v=org-20261230a"></script>
     <script src="ar/adam.js?v=adam-20261221p"></script>
     <script src="ar/motion.js?v=cust-20261116a"></script>
     <!-- «أجزا على الكمبيوتر»: the side list, Alt+1…6, F2, F3 (last, so every bar it mirrors is already drawn) -->

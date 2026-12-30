@@ -218,23 +218,27 @@
     try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
     location.reload();   // everything read for this account (the search's lists, the substitutes) leaves the page's memory too, before another one enters
   };
-  // The bar at the bottom has five sections (owner 2026-11-12): «الرئيسية» (one search for an item, ar/home.js),
-  // «المشتريات» in three groups: نواقص (النواقص، الوارد، الترجمة)، طلبيات (الطلبيات، الفواتير، قوايم المخازن)، مخزون (المخزون،
-  // جرد المخزون), «الحسابات» (العملاء، الموردين: coming), «المبيعات» (الموقع، حركة البيع، البيع المؤقت: coming) and «خدمة
-  // العملاء» (coming). Each section has its small tabs under the top strip (the .subbar for that section); a small tab is still
+  // The bar at the bottom has five sections (owner 2026-11-12, re-arranged 2026-12-29 «عايزك تعيد تنظيمه من أول وجديد … أيوه، نفّذ»):
+  // «الرئيسية» (one search for an item, ar/home.js), «المشتريات» in two groups: نواقص (النواقص، الوارد، الترجمة، الحقائب)، طلبيات
+  // (الطلبيات، الفواتير، قوايم المخازن), «الحسابات» (العملاء، الموردين، الخزن، المدفوعات، العمليات), «المبيعات» (الموقع، البيع
+  // المؤقت، رسايل العملاء، الانتظار) and «المخزون» (المخزون، جرد المخزون، الصلاحيات، البدائل). Every report is behind «📊 التقارير», never a
+  // small tab. Each section has its small tabs under the top strip (the .subbar for that section); a small tab is still
   // a [data-tab], and a section (and a group of «المشتريات») remembers the small tab you were on.
   const GROUP_OF = {
     home: 'home',
-    short: 'purchases', read: 'purchases', translate: 'purchases', bags: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', stock: 'purchases', count: 'purchases', expiry: 'purchases', photos: 'purchases',
-    customers: 'accounts', vendors: 'accounts', cash: 'accounts', pay: 'accounts', ops: 'accounts', wait: 'purchases', storeorders: 'sales', tempsale: 'sales', care: 'care',
+    short: 'purchases', read: 'purchases', translate: 'purchases', bags: 'purchases', drafts: 'purchases', docs: 'purchases', suppliers: 'purchases', photos: 'purchases',
+    customers: 'accounts', vendors: 'accounts', cash: 'accounts', pay: 'accounts', ops: 'accounts', storeorders: 'sales', tempsale: 'sales', care: 'sales', wait: 'sales',
+    stock: 'stock', count: 'stock', expiry: 'stock',
+    subsreview: 'stock', // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): owner only; also opened from the note under the search
     // «📊 التقارير» (ar/reports.js, owner 2026-11-26): its page and the reports that are screens of their own; no button of the bar is lit on them
     reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports', before: 'reports', usage: 'reports', overstock: 'reports',
+    // the reports that sat inside a work screen, and two that had no place (2026-12-29)
+    season: 'reports', repinv: 'reports', compare: 'reports', retlist: 'reports', siteusers: 'reports', itemmove: 'reports', stafflog: 'reports',
     ask: 'reports', // «🔎 اسأل السيستم» (ar/ask.js, owner 2026-12-21): its own page, opened from the home's button; «‹ رجوع» goes home (no button of the bar is lit, so «الرئيسية» keeps its own tab)
-    subsreview: 'reports', // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): its own page, opened from the note under the search; «‹ رجوع» goes home (no button of the bar is lit, so «الرئيسية» keeps its own tab)
   };
-  const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', wait: 'orders', photos: 'orders', stock: 'stock', count: 'stock', expiry: 'stock' };
-  const lastTab = { home: 'home', purchases: 'short', accounts: 'customers', sales: 'storeorders', care: 'care', reports: 'reports' };
-  const lastPTab = { short: 'short', orders: 'drafts', stock: 'stock' };
+  const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', photos: 'orders' };
+  const lastTab = { home: 'home', purchases: 'short', accounts: 'customers', sales: 'storeorders', stock: 'stock', reports: 'reports' };
+  const lastPTab = { short: 'short', orders: 'drafts' };
   function showTab(tab) {
     // a staff member only reaches the sections open for him (the database refuses the rest anyway)
     if (window.AskerStaff && window.AskerStaff.fixTab) tab = window.AskerStaff.fixTab(tab);
@@ -272,7 +276,7 @@
     // and the sale's bill gets the most room: no data-age line there either (owner 2026-11-13 «في 2 سنتي»)
     document.body.classList.toggle('ts-page', tab === 'tempsale');
     $('carePanel')?.classList.toggle('hidden', tab !== 'care');
-    // «خدمة العملاء ← الرسايل» (ar/chat.js, owner 2026-11-13): our own messages page's chats
+    // «المبيعات ← رسايل العملاء» (ar/chat.js, owner 2026-11-13; «خدمة العملاء» until 2026-12-29): our own messages page's chats
     if (tab === 'care') window.AskerChat?.open(); else window.AskerChat?.close();
     $('shortPanel').classList.toggle('hidden', tab !== 'short');
     // names may have changed in the other tabs; never «0 صنف» before the list (saved or from the server) is there
@@ -293,15 +297,15 @@
     $('photoWantPanel')?.classList.toggle('hidden', !wantOn);
     if (wantOn) window.AskerPhotoWant?.open(!(window.AskerStaff && window.AskerStaff.isStaff && window.AskerStaff.isStaff())); else window.AskerPhotoWant?.close();
     $('draftsPanel')?.classList.toggle('hidden', tab !== 'drafts');
-    if (tab === 'drafts') { window.AskerRepInvoices?.open(); window.AskerPoStatement?.open(); window.AskerOrderCompare?.open(); window.AskerOrderDrafts?.open(); }
+    if (tab === 'drafts') { window.AskerPoStatement?.open(); window.AskerOrderDrafts?.open(); }
     $('stockPanel')?.classList.toggle('hidden', tab !== 'stock');
     if (tab === 'stock') window.AskerStock?.open();
     $('storeOrdersPanel')?.classList.toggle('hidden', tab !== 'storeorders');
-    if (tab === 'storeorders') { window.AskerStoreOrders?.open(); window.AskerStoreSettings?.open(); window.AskerSiteUsers?.open(); }
+    if (tab === 'storeorders') { window.AskerStoreOrders?.open(); window.AskerStoreSettings?.open(); }
     $('customersPanel')?.classList.toggle('hidden', tab !== 'customers');
     $('vendorsPanel')?.classList.toggle('hidden', tab !== 'vendors');
     // «الموردين» (ar/vendors.js, owner 2026-11-14): balances, statements, an item's purchases
-    if (tab === 'vendors') { window.AskerReturns?.open(); window.AskerVendors?.open(); }
+    if (tab === 'vendors') window.AskerVendors?.open();
     $('salesPanel')?.classList.toggle('hidden', tab !== 'sales');
     // «حركة البيع» (ar/sales.js, owner 2026-11-14): one year of sales
     if (tab === 'sales') window.AskerSales?.open();
@@ -329,6 +333,21 @@
     // «📦 الأوفر ستوك» (ar/overstock.js, owner 2026-12-29): what is on the shelf above what sells, at cost; owner only, shows only
     $('overstockPanel')?.classList.toggle('hidden', tab !== 'overstock');
     if (tab === 'overstock') window.AskerOverstock?.open();
+    // the reports that were blocks inside «النواقص» / «الطلبيات» / «الموردين» / «الموقع», the item's movement and the staff's work (2026-12-29); owner only
+    $('seasonPanel')?.classList.toggle('hidden', tab !== 'season');
+    if (tab === 'season') window.AskerSeason?.open();
+    $('repInvPanel')?.classList.toggle('hidden', tab !== 'repinv');
+    if (tab === 'repinv') window.AskerRepInvoices?.open();
+    $('comparePanel')?.classList.toggle('hidden', tab !== 'compare');
+    if (tab === 'compare') window.AskerOrderCompare?.open();
+    $('retListPanel')?.classList.toggle('hidden', tab !== 'retlist');
+    if (tab === 'retlist') window.AskerReturns?.open();
+    $('siteUsersPanel')?.classList.toggle('hidden', tab !== 'siteusers');
+    if (tab === 'siteusers') window.AskerSiteUsers?.open();
+    $('itemMovePanel')?.classList.toggle('hidden', tab !== 'itemmove');
+    if (tab === 'itemmove') window.AskerItemMove?.open();
+    $('staffLogPanel')?.classList.toggle('hidden', tab !== 'stafflog');
+    if (tab === 'stafflog') window.AskerStaff?.openLog?.();
     // «🔒 تقفيل اليوم» (ar/close.js, owner 2026-11-26): the drawer's closes shift by shift; owner only
     $('closePanel')?.classList.toggle('hidden', tab !== 'dayclose');
     if (tab === 'dayclose') window.AskerClose?.open();
@@ -348,7 +367,7 @@
     $('reportsPanel')?.classList.toggle('hidden', tab !== 'reports');
     if (tab === 'reports') window.AskerReports?.open();
     window.AskerReports?.onTab?.(tab);
-    // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): the substitute groups the system is not sure of; owner only (a staff member's tab is turned into «home» above)
+    // «🔁 مراجعة البدائل» (ar/subs-review.js, owner 2026-12-15): the substitute groups the system is not sure of; owner only (a staff member's tab is turned into another one above)
     $('subsReviewPanel')?.classList.toggle('hidden', tab !== 'subsreview');
     if (tab === 'subsreview') window.AskerSubsReview?.open(); else window.AskerSubsReview?.close();
     // «🔎 اسأل السيستم» (ar/ask.js, owner 2026-12-21): the question box; owner only (a staff member's tab is turned into «home» above)

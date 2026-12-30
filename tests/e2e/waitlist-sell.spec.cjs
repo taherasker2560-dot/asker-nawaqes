@@ -18,7 +18,7 @@ const seed=(page)=>page.evaluate(()=>{
   ar_waitlist_overview:()=>({ok:true,waiting:S.waiting,call:S.call,leftover:S.left,vendors:S.vendors}),
   ar_waitlist_set:(a)=>{S.calls.push([a.p_id,a.p_action]);if(a.p_action==='delivered')drop(S.call,a.p_id);return {ok:true}}});
  });
-const openWait=async(page)=>{await page.click('[data-group="purchases"]');await page.click('[data-pgroup="orders"]');await page.click('[data-tab="wait"]');await page.waitForSelector('#wlMain .py-card')};
+const openWait=async(page)=>{await page.click('[data-group="sales"]');await page.click('[data-tab="wait"]');await page.waitForSelector('#wlMain .py-card')};
 
 run('Waiting list «🧾 بيعها»: an arrived request becomes a bill with its item, quantity and customer; saving it marks the request «اتسلّم»; an unknown item has no button',async({page,table})=>{
  await seed(page);

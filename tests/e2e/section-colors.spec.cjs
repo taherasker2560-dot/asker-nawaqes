@@ -12,7 +12,7 @@ const rl=(c)=>{const f=(v)=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)
 const contrast=(a,b)=>{const x=rl(a),y=rl(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
 // no color is read in the middle of a transition
 const still=async(page)=>{await page.addStyleTag({content:'*,*::before,*::after{transition:none!important;animation:none!important}'});await page.waitForTimeout(150)};
-const ORDER=['purchases','accounts','home','sales','care']; // the deepest tint first
+const ORDER=['purchases','accounts','home','sales','stock']; // the deepest tint first
 const barIcons=(page)=>page.evaluate(()=>Object.fromEntries([...document.querySelectorAll('.bottomnav button[data-group]')].map(b=>[b.dataset.group,b.querySelector('svg path').getAttribute('d')])));
 
 run('airy look: a white header and bar, a light pill behind the page you are on, no colored segments; the greeting is a light tint',async({page})=>{
@@ -54,12 +54,12 @@ run('airy look: the small tabs of a section keep the one-color brand (the chosen
 
 run('airy look: home buttons are SOFT rounded rectangles in a tint of the color (deeper = more important), with the section\'s mark; a work app is white with a thicker line; a drag copy keeps its look',async({page})=>{
  await page.addInitScript(RGB);
- await page.evaluate(()=>localStorage.setItem('asker-home-buttons',JSON.stringify(['short','customers','storeorders','care','notes','app_ibnsina','app_instapay','app_wab','app_drugeye'])));
+ await page.evaluate(()=>localStorage.setItem('asker-home-buttons',JSON.stringify(['short','customers','storeorders','stock','care','notes','app_ibnsina','app_instapay','app_wab','app_drugeye'])));
  await page.reload();await ready(page);await still(page);
  const own=await page.evaluate(()=>window.__rgb(getComputedStyle(document.documentElement).getPropertyValue('--crimson').trim()));
  const icons=await barIcons(page);
  const info=await page.evaluate(()=>[...document.querySelectorAll('#homePanel .qa > button[data-qa]')].map(e=>{const cs=getComputedStyle(e),sv=getComputedStyle(e.querySelector('svg')),mk=e.querySelector('.qa-mk'),mcs=mk&&getComputedStyle(mk);return {qa:e.dataset.qa,sec:e.dataset.sec,app:!!e.dataset.app,img:cs.backgroundImage,bg:window.__rgb(cs.backgroundColor),bw:cs.borderTopWidth,bc:window.__rgb(cs.borderTopColor),radius:cs.borderTopLeftRadius,color:window.__rgb(cs.color),icon:window.__rgb(sv.color),mark:!!mk,markPath:mk&&mk.querySelector('path').getAttribute('d'),markBg:mk&&window.__rgb(mcs.backgroundColor),markW:mk&&mcs.width,markPos:mk&&mcs.position,markIcon:mk&&window.__rgb(getComputedStyle(mk.querySelector('svg')).color)}}));
- const want={short:'purchases',customers:'accounts',storeorders:'sales',care:'care',notes:'home',app_ibnsina:'purchases',app_instapay:'accounts',app_wab:'care',app_drugeye:'home'};
+ const want={short:'purchases',customers:'accounts',storeorders:'sales',stock:'stock',care:'sales',notes:'home',app_ibnsina:'purchases',app_instapay:'accounts',app_wab:'sales',app_drugeye:'home'};
  for(const x of info){
   assert.equal(x.sec,want[x.qa],'the section of '+x.qa);
   assert.equal(x.radius,'14px',`${x.qa} is a rounded rectangle, not an oval: ${x.radius}`);
@@ -74,8 +74,8 @@ run('airy look: home buttons are SOFT rounded rectangles in a tint of the color 
   same(x.markBg,[255,255,255],`the mark of ${x.qa} is white`);same(x.markIcon,own,`and its icon in the color`);
   assert.equal(x.markW,'22px');assert.equal(x.markPos,'absolute');
  }
- // the tints keep the importance order (deeper = lower luminance: purchases, accounts, home, sales, care), each clearly lighter than the one before
- const Ls=['short','customers','notes','storeorders','care'].map(q=>lum(info.find(x=>x.qa===q).bg));
+ // the tints keep the importance order (deeper = lower luminance: purchases, accounts, home, sales, stock), each clearly lighter than the one before
+ const Ls=['short','customers','notes','storeorders','stock'].map(q=>lum(info.find(x=>x.qa===q).bg));
  for(let i=1;i<Ls.length;i++)assert.ok(Ls[i]>Ls[i-1]+1,'the tints get lighter in the importance order: '+Ls.map(v=>v.toFixed(1)));
  // the dragged copy keeps its look and its mark
  const c=async(sel)=>{const bb=await page.locator(sel).boundingBox();return {x:bb.x+bb.width/2,y:bb.y+bb.height/2}};
@@ -89,10 +89,10 @@ run('airy look: home buttons are SOFT rounded rectangles in a tint of the color 
 
 run('airy look: a different system color changes the tints, the icons and the marks (same order); the night look keeps its dark surfaces',async({page})=>{
  await page.addInitScript(RGB);
- await page.evaluate(()=>localStorage.setItem('asker-home-buttons',JSON.stringify(['short','customers','notes','storeorders','care'])));
+ await page.evaluate(()=>localStorage.setItem('asker-home-buttons',JSON.stringify(['short','customers','notes','storeorders','stock'])));
  await page.reload();await ready(page);await still(page);
  await page.evaluate(()=>document.documentElement.style.setProperty('--crimson','#2e7d32'));
- const g=await page.evaluate(()=>['short','customers','notes','storeorders','care'].map(q=>{const e=document.querySelector(`#homePanel [data-qa="${q}"]`),cs=getComputedStyle(e);return {bg:window.__rgb(cs.backgroundColor),icon:window.__rgb(getComputedStyle(e.querySelector('svg')).color),mark:window.__rgb(getComputedStyle(e.querySelector('.qa-mk svg')).color)}}));
+ const g=await page.evaluate(()=>['short','customers','notes','storeorders','stock'].map(q=>{const e=document.querySelector(`#homePanel [data-qa="${q}"]`),cs=getComputedStyle(e);return {bg:window.__rgb(cs.backgroundColor),icon:window.__rgb(getComputedStyle(e.querySelector('svg')).color),mark:window.__rgb(getComputedStyle(e.querySelector('.qa-mk svg')).color)}}));
  const L=g.map(x=>lum(x.bg));
  for(let i=1;i<L.length;i++)assert.ok(L[i]>L[i-1]+1,'still in order with a green system color: '+L.map(v=>v.toFixed(1)));
  for(const x of g){assert.ok(x.bg[1]>=x.bg[0]&&x.bg[1]>=x.bg[2],`the tint is a green now: ${x.bg}`);same(x.icon,[46,125,50],'the icon is the green');same(x.mark,[46,125,50],'the mark too')}

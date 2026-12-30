@@ -1,7 +1,7 @@
 /* «قبل الموسم» (owner 2026-11-16, idea 6 of the three he picked): the items that sold much more than their normal month in the SAME coming
    30 days last year (and the year before), whose stock now is below what that season usually takes: ask for them before the season, not in it.
    Data: asker-private/seasonal/seasonal.json from the laptop (Hub\seasonal\BUILD_SEASONAL.ps1, read only on PharmaFly's copy, rebuilt at most every
-   12 hours; owner only). A card at the top of «النواقص» and a row on the home (the ones that repeated in both years). Nothing is written from here. */
+   12 hours; owner only). A report of its own behind «📊 التقارير» (on top of «النواقص» until 2026-12-29) and a row on the home (the ones that repeated in both years). Nothing is written from here. */
 (function (root) {
   'use strict';
   const PATH = 'seasonal/seasonal.json';
@@ -47,7 +47,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
-  let data = null, loading = null, loadedAt = 0, arName = new Map();
+  let data = null, loading = null, loadedAt = 0, failed = false, arName = new Map();   // failed: the file could not be read now (not «there is none»)
   let inPo = new Map(), qtyDraft = new Map(), busy = false;   // inPo: item id -> { id, qty } (the open lines of the purchase order); qtyDraft: what he typed and did not add yet
 
   // the open lines of the purchase order, for the items of this card (an error = nothing is marked as ordered)
@@ -69,6 +69,7 @@
     loading = (async () => {
       try {
         const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
+        failed = !!(error || !blob) && !/not.?found/i.test((error && error.message) || '');
         if (error || !blob) { data = null; return data; }
         data = parse(JSON.parse(await blob.text()));
         loadedAt = Date.now();
@@ -78,7 +79,7 @@
           arName = new Map((rows || []).filter((r) => String(r.arabic_name || '').trim()).map((r) => [Number(r.item_id), String(r.arabic_name).trim()]));
         } catch (e) { /* the English names stay */ }
       } catch (e) {
-        data = null;
+        data = null; failed = true;
       } finally {
         loading = null;
         draw();
@@ -112,7 +113,9 @@
     if (!box) return;
     const d = data;
     box.classList.toggle('hidden', !d);
-    if (!d) return;
+    $('seasonEmpty').classList.toggle('hidden', !!d);
+    $('seasonEmpty').textContent = failed ? 'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.' : 'لسه مفيش بيانات مواسم من اللاب.';
+    if (!d) { $('seasonCount').textContent = ''; return; }
     $('seasonCount').textContent = d.items.length ? String(d.items.length) : '';
     $('seasonWin').textContent = d.from && d.to ? `الفترة: ${dm(d.from)} ← ${dm(d.to)}` : '';
     $('seasonList').innerHTML = d.items.length ? d.items.map(row).join('') : '<p class="hint">مفيش أصناف موسمية رصيدها قليل دلوقتي ✅</p>';
@@ -185,14 +188,10 @@
     const q = e.target.closest('[data-se-qty]');
     if (q) qtyDraft.set(Number(q.dataset.seQty), q.value);
   });
-  // opening the card: the order may have changed from the bags page since the file was read
-  $('seasonBox')?.addEventListener('toggle', async () => {
-    if ($('seasonBox').open && db() && data) { await loadPo(); draw(); }
-  });
-  // «محتاج شغل» on the home: its «قبل الموسم» row opens the card
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('.todo-row[data-view="season"]');
-    if (b && $('seasonBox')) $('seasonBox').open = true;
-  }, true);
-  root.AskerSeason = { load, data: () => data, count: () => strongCount(data) };
+  // opening the report: the order may have changed from the bags page since the file was read
+  async function open() {
+    await load(false);
+    if (db() && data) { await loadPo(); draw(); }
+  }
+  root.AskerSeason = { open, load, data: () => data, count: () => strongCount(data) };
 })(typeof window === 'undefined' ? globalThis : window);

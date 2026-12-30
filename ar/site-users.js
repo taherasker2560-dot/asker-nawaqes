@@ -157,14 +157,17 @@
       `<span>الموبايل والمتصفح ما بيبلّغوش أي موقع لما حد يشيل التطبيق، فده أقرب حاجة لـ«شاله». الأرقام بتبدأ من يوم التشغيل، وأرقام الموبايل مش متأكد منها بكود (مفيش SMS).</span></div>`;
     drawList();
     const sum = $('suSummary');
-    if (sum) sum.textContent = `👥 المستخدمين · ${v.total}`;
+    if (sum) sum.textContent = `👥 مستخدمين الموقع · ${v.total}`;
   }
   async function open() {
     const d = $('siteUsers');
     if (!d || !db()) return;
     const { data, error } = await db().rpc('ar_people_list');
-    // not the owner (staff), or the function is not on the server yet: the card stays away
-    if (error || !data || !data.ok) { d.hidden = true; return; }
+    // not the owner (staff), the function is not on the server yet, or no internet: a line says so instead of the list
+    const bad = !!(error || !data || !data.ok);
+    $('suEmpty').classList.toggle('hidden', !bad);
+    $('suEmpty').textContent = bad ? 'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.' : '';
+    if (bad) { d.hidden = true; return; }
     d.hidden = false; last = { people: Array.isArray(data.people) ? data.people : [], apps: data.apps || {} }; draw();
   }
   const say = (t) => { const s = $('suStatus'); if (s) { s.textContent = t; s.className = 'status bad'; } };

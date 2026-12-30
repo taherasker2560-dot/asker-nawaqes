@@ -25,11 +25,11 @@
     { key: 'docs', group: 'purchases', tab: 'docs', sound: 'ding', title: 'فاتورة جديدة مستنية', body: (n) => `${n} صورة مستنية في الفواتير` },
     // «🧾 مراجعة الفواتير» (ar/invoice-review.js, owner 2026-11-21): invoices Claude prepared and is waiting for his yes before entering them
     { key: 'review', group: 'purchases', tab: 'docs', sound: 'ding', title: 'فاتورة جاهزة مستنية موافقتك', body: (n) => `${n} فاتورة متجهزة مستنية موافقتك قبل ما تتدخل` },
-    { key: 'expiry', group: 'purchases', tab: 'expiry', sound: 'double', title: 'صلاحيات محتاجة شغل', body: (n) => `${n} صنف النهارده: صلاحيات اتلخبطت من البيع أو بيع بالسالب` },
+    { key: 'expiry', group: 'stock', tab: 'expiry', sound: 'double', title: 'صلاحيات محتاجة شغل', body: (n) => `${n} صنف النهارده: صلاحيات اتلخبطت من البيع أو بيع بالسالب` },
     { key: 'customers', group: 'accounts', tab: 'customers', sound: 'alert', title: 'عميل عدّى الحد', body: (n) => `${n} عميل عدّوا حدهم` },
     { key: 'store', group: 'sales', tab: 'storeorders', sound: 'bell', title: 'طلب جديد من الموقع', body: (n) => `${n} طلب جديد من الموقع` },
     // «الرسايل» (ar/chat.js, owner 2026-11-13): customers waiting for an answer on our messages page
-    { key: 'care', group: 'care', tab: 'care', sound: 'pop', title: 'رسالة جديدة من عميل', body: (n) => `${n} عميل مستني رد في الرسايل` },
+    { key: 'care', group: 'sales', tab: 'care', sound: 'pop', title: 'رسالة جديدة من عميل', body: (n) => `${n} عميل مستني رد في الرسايل` },
     // «الحقائب» (ar/alerts.js, owner 2026-11-15): rings when an item of the other bags passes 7 days short in a row
     { key: 'bags', group: 'purchases', tab: 'bags', sound: 'ding', title: 'صنف ناقص من أكتر من 7 أيام', body: (n) => `${n} صنف في الحقائب التانية ناقصين من أكتر من 7 أيام` },
     // «💸 المدفوعات» (ar/pay.js, owner 2026-11-19): an order whose PharmaFly move differs, or approved and not there after 2 hours
@@ -181,9 +181,9 @@
     if (od) { out.oldN = od.n; out.oldAmt = Math.round(od.amount); out.oldDays = od.days; }
     // «قبل الموسم» (owner 2026-11-16): the seasonal items that repeated in both years and are short now (the card itself lists them all)
     if (root.AskerSeason) { try { await root.AskerSeason.load(false); out.seasonN = root.AskerSeason.count(); } catch (e) { /* no seasonal file yet */ } }
-    // «فواتير المندوبين» (owner 2026-11-16): the rep invoices of the last two days that need a look (the card is at the top of «الطلبيات»)
+    // «فواتير المندوبين» (owner 2026-11-16): the rep invoices of the last two days that need a look (the report «فواتير المندوبين»)
     if (root.AskerRepInvoices) { try { await root.AskerRepInvoices.load(false); out.repN = root.AskerRepInvoices.count(); } catch (e) { /* no invoices file yet */ } }
-    // «↩️ المرتجعات» (owner 2026-11-16): returns booked in PharmaFly that the companies have no notice for yet (the list is in «الموردين»)
+    // «↩️ المرتجعات» (owner 2026-11-16): returns booked in PharmaFly that the companies have no notice for yet (the report «كشف المرتجعات»)
     if (root.AskerReturns) { try { await root.AskerReturns.load(false); out.returnsN = root.AskerReturns.count().n; out.returnsAmt = Math.round(root.AskerReturns.count().amount); } catch (e) { /* no returns file yet */ } }
     // «💊 مزمن» (owner 2026-11-16): the customers whose regular medicine is late (the list is in «العملاء»)
     if (root.AskerChronic) { try { await root.AskerChronic.load(false); out.chronicN = root.AskerChronic.count(); } catch (e) { /* no chronic file yet */ } }
@@ -224,14 +224,14 @@
     for (const t of (root.AskerAlerts && root.AskerAlerts.todo()) || []) rows.push(t);
     // the old debts: N customers, the total after the sentence (not translated: digits), a tap opens «العملاء» on that list
     if (counts.oldN) rows.push({ tab: 'customers', view: 'old', n: counts.oldN, text: `عميل عليهم فلوس من أكتر من ${counts.oldDays || 60} يوم`, name: `${Number(counts.oldAmt || 0).toLocaleString('en-US')} ج` });
-    if (counts.returnsN) rows.push({ tab: 'vendors', n: counts.returnsN, text: 'مرتجع لسه ما راحش للشركات', name: `${Number(counts.returnsAmt || 0).toLocaleString('en-US')} ج` });
+    if (counts.returnsN) rows.push({ tab: 'retlist', n: counts.returnsN, text: 'مرتجع لسه ما راحش للشركات', name: `${Number(counts.returnsAmt || 0).toLocaleString('en-US')} ج` });
     if (counts.pay) rows.push({ tab: 'pay', n: counts.pay, text: 'أمر دفع فيه فرق أو لسه ما ظهرش في فارمافلاي' });
     if (counts.payWait) rows.push({ tab: 'pay', n: counts.payWait, text: 'أمر دفع مستني موافقتك' });
     if (counts.waitCall) rows.push({ tab: 'wait', n: counts.waitCall, text: 'دوا وصل لعملاء مستنيينه: كلّمهم' });
     if (counts.waitNear) rows.push({ tab: 'wait', n: counts.waitNear, text: 'دوا ميعاد رجوعه للمورد قرب (يومين أو أقل)' });
-    if (counts.repN) rows.push({ tab: 'drafts', n: counts.repN, text: 'فاتورة مندوب فيها تنبيهات' });
+    if (counts.repN) rows.push({ tab: 'repinv', n: counts.repN, text: 'فاتورة مندوب فيها تنبيهات' });
     if (counts.chronicN) rows.push({ tab: 'customers', view: 'chronic', n: counts.chronicN, text: 'عميل ميعاد أدويتهم الدايمة عدّى' });
-    if (counts.seasonN) rows.push({ tab: 'short', view: 'season', n: counts.seasonN, text: 'صنف موسمي رصيده أقل من اللي هيتباع الشهر الجاي' });
+    if (counts.seasonN) rows.push({ tab: 'season', n: counts.seasonN, text: 'صنف موسمي رصيده أقل من اللي هيتباع الشهر الجاي' });
     $('todoCard')?.classList.toggle('hidden', !rows.length);
     // a bag's line: its name as written in PharmaFly (never translated), and its late note under it
     box.innerHTML = rows.map((r) => `<button type="button" class="todo-row${r.late ? ' late' : ''}" data-go="${esc(r.tab)}"${r.view ? ` data-view="${esc(r.view)}"` : ''}><b>${esc(r.n)}</b>` +
@@ -306,7 +306,9 @@
     timer = setInterval(tick, 60e3);
     // a tap on a notification while the bot is open: the worker says which section
     const openAt = (t, view) => {
+      if (t === 'short' && view === 'season') t = 'season';   // the report's place until 2026-12-29
       root.AskerApp?.showTab?.(t);
+      setTimeout(() => root.AskerLook?.where?.(), 0);   // the name of the place on top follows (no button was pressed)
       if (t === 'expiry' && view && /^[a-z]+$/.test(view)) setTimeout(() => root.AskerAlerts?.show(view), 0);
       // «حساب معدّي الحد اتحرك» (owner 2026-12-21): one account = its statement with the last movement; several = «عدّوا الحد»
       if (t === 'customers' && /^\d{1,12}$/.test(view || '')) root.AskerCustomers?.openFromAlert?.(Number(view));

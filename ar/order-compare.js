@@ -164,7 +164,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
-  let data = null, sel = '', opened = new Set(['ao']);
+  let data = null, sel = '', failed = false, opened = new Set(['ao']);
 
   const GROUPS = [
     ['ao', '🟠 وصل ومش في أمر السيستم', 'arrivedOnlyItems', true],
@@ -198,6 +198,7 @@
     box.classList.remove('hidden');
     const n = data && data.nights.find((x) => x.night === sel);
     $('cmpEmpty').classList.toggle('hidden', !!n);
+    $('cmpEmpty').textContent = failed ? 'مقدرتش أجيب التقرير دلوقتي. جرّب تاني بعد شوية.' : 'لسه مفيش مقارنة: أول مقارنة بتظهر بعد طلب الليلة على الجهاز بدقايق.';
     $('cmpMain').classList.toggle('hidden', !n);
     $('cmpNight').textContent = n ? `ليلة ${dm(n.night)}` : '';
     $('cmpOld').classList.toggle('hidden', !(data && isOld(data.generatedAt)));
@@ -236,9 +237,10 @@
     if (!$('cmpBox') || !db()) return;
     try {
       const { data: blob, error } = await db().storage.from('asker-private').download(PATH);
+      failed = !!(error || !blob) && !/not.?found/i.test((error && error.message) || '');
       data = error || !blob ? null : parseCompare(JSON.parse(await blob.text()));
     } catch (e) {
-      data = null;
+      data = null; failed = true;
     }
     if (data && data.nights.length) {
       if (!data.nights.some((x) => x.night === sel)) sel = data.nights[0].night;

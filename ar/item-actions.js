@@ -401,4 +401,30 @@
     if (e.target.closest('[data-ia-count]')) return goCount();
   }
   root.AskerItemActions = { open, close };
+
+  // ---------- «📈 حركة صنف» (2026-12-29, a card of «📊 التقارير»): find an item, and the same sheet opens on it ----------
+  let hits = [], findSeq = 0, findTimer = 0;
+  function find(q) {
+    clearTimeout(findTimer);
+    const me = ++findSeq, el = $('imvHits');   // an answer still on its way is for the older words
+    q = String(q || '').trim();
+    if (q.length < 2) { el.innerHTML = ''; return; }
+    el.innerHTML = '<p class="status">بيدوّر…</p>';
+    findTimer = setTimeout(async () => {
+      let data = null, error = null;
+      try { ({ data, error } = await db().rpc('ar_vendor_find_items', { p_q: q, p_limit: 15 })); } catch (e) { error = e; }
+      if (me !== findSeq) return;
+      if (error) { el.innerHTML = `<p class="status bad">${esc(missing(error) ? 'التقارير دي لسه مش متاحة: محتاجة تفعيل على السيرفر الأول.' : 'مقدرتش أدوّر: ' + (error.message || error))}</p>`; return; }
+      hits = Array.isArray(data) ? data : [];
+      el.innerHTML = hits.length ? '<div class="sa-hits">' + hits.map((x) =>
+        `<button type="button" class="sa-hit" data-imv="${esc(x.id)}"><span class="notr" dir="ltr">${esc(x.name)}</span>${x.arabic_name ? `<small class="notr">${esc(x.arabic_name)}</small>` : ''}</button>`).join('') + '</div>'
+        : '<p class="status">مفيش صنف بالاسم ده.</p>';
+    }, 350);
+  }
+  $('imvQ')?.addEventListener('input', (e) => find(e.target.value));
+  $('imvHits')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-imv]'), x = b && hits.find((h) => String(h.id) === b.dataset.imv);
+    if (x) open({ id: x.id, en: x.name, ar: x.arabic_name });
+  });
+  root.AskerItemMove = { open: () => { const q = $('imvQ'); if (!q || !db()) return; findSeq++; q.value = ''; $('imvHits').innerHTML = ''; q.focus(); } };
 })(typeof window === 'undefined' ? globalThis : window);

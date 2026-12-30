@@ -15,7 +15,7 @@ run('Count camera: stays open after each sticker, on top of the page, the next s
   const c=document.createElement('canvas');c.width=320;c.height=90;const x=c.getContext('2d');setInterval(()=>{x.fillStyle='#'+Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0');x.fillRect(0,0,320,90)},40);
   navigator.mediaDevices.getUserMedia=async()=>c.captureStream(15);
  },DATA);
- await page.click('[data-pgroup="stock"]');
+ await page.click('[data-group="stock"]');
  await page.click('.subbar [data-tab="count"]');
  await page.waitForSelector('#ctSecList [data-ct-open]');
  // the camera box is the first thing of the count page (the very top)

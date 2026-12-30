@@ -8,7 +8,7 @@ const DATA={data_at:'2026-11-13T03:00:00',store:1,sections:[{i:3,n:'TABLETS + CA
 run('Count: sections, correct or the difference per batch, a wrong section, random by sticker, the result',async({page,table})=>{
  await page.evaluate(d=>{window.__storage['count/stock.json']=JSON.stringify(d);window.__tables.ar_count_entries=[];localStorage.removeItem('asker-ct-queue');localStorage.removeItem('asker-ct-data')},DATA);
  page.on('dialog',d=>d.accept());
- await page.click('[data-pgroup="stock"]');
+ await page.click('[data-group="stock"]');
  await page.click('.subbar [data-tab="count"]');
  await page.waitForSelector('#ctSecList [data-ct-open]');
  // the sections, biggest first, in the owner's words, nothing counted yet; the search on top is gone here

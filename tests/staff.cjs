@@ -5,7 +5,7 @@ assert.deepEqual(S.allowedTabs(['expiry','tempsale','return','search']),['expiry
 assert.deepEqual(S.allowedTabs(['returns']),['expiry'],'«returns» works inside الصلاحيات, so it opens that tab');
 assert.deepEqual(S.allowedTabs(['returns','expiry']),['expiry']);
 assert.equal(S.fixTab('expiry',['returns']),'expiry');assert.equal(S.fixTab('stock',['returns']),'expiry','another tab of the same section falls on the one he has');
-assert.equal(S.fixTab('short',['expiry','tempsale']),'expiry','another open tab of «المشتريات»');
+assert.equal(S.fixTab('short',['read','tempsale']),'read','another open tab of «المشتريات»');assert.equal(S.fixTab('stock',['expiry','tempsale']),'expiry','another open tab of «المخزون»');assert.equal(S.fixTab('short',['expiry']),'home','«المخزون» is a section of its own (2026-12-29)');
 assert.equal(S.fixTab('customers',['expiry']),'home','nothing open in «الحسابات»: his home');
 assert.equal(S.fixTab('tempsale',['tempsale']),'tempsale');assert.equal(S.fixTab('home',[]),'home');
 // every section key the server knows has a switch, and the other way round

@@ -15,7 +15,7 @@ run('Count first: ranked by what is likely wrong, with the reasons, paged, count
   // the alerts' lists (sold negative / mixed batches / sold expired), as the bot's alerts page parsed them
   const real=window.AskerAlerts.data;window.AskerAlerts.data=()=>({...(real()||{}),negative:[{id:1}],mix:Array.from({length:35},(_,k)=>({id:100+k})),expiredSold:[]});   // the rest of the alerts' shape stays (the home reads it too)
  },[DATA,new Date(Date.now()-2*864e5).toISOString()]);
- await page.click('[data-pgroup="stock"]');
+ await page.click('[data-group="stock"]');
  await page.click('.subbar [data-tab="count"]');
  await page.waitForSelector('#ctSecList [data-ct-open]');
  assert.deepEqual(await page.$$eval('[data-ct-view]',b=>b.map(x=>x.dataset.ctView)),['sections','priority','results'],'the third small tab');

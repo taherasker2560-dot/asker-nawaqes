@@ -85,8 +85,8 @@ assert.equal(A.monthStatement('2026-11',gs,e=>`${e.packs} علبة`),'إكسبا
 assert.deepEqual(N.rises({incoming:2,docs:1},{incoming:3,docs:1,store:4}),['incoming']);
 assert.deepEqual(N.rises({},{incoming:3}),[],'first time: nothing rings');
 assert.deepEqual(N.rises({incoming:5},{incoming:1}),[]);
-assert.deepEqual(N.groupCounts({incoming:2,docs:1,expiry:3,customers:4,store:1,care:2}),{purchases:6,accounts:4,sales:1,care:2});
-assert.deepEqual(N.groupCounts({bags:2,docs:1}),{purchases:3,accounts:0,sales:0,care:0},'the late bags count on «المشتريات»');
+assert.deepEqual(N.groupCounts({incoming:2,docs:1,expiry:3,customers:4,store:1,care:2}),{purchases:3,accounts:4,sales:3,stock:3});
+assert.deepEqual(N.groupCounts({bags:2,docs:1}),{purchases:3,accounts:0,sales:0,stock:0},'the late bags count on «المشتريات»');
 // every section has a sound, every sound is well formed
 for(const k of N.KINDS){assert.ok(N.SOUNDS[k.sound],k.key);assert.match(k.body(3),/3/)}
 for(const [id,s] of Object.entries(N.SOUNDS)){assert.ok(s.name);for(const n of s.notes){assert.equal(n.length,5,id);assert.ok(n[0]>100&&n[2]>0&&n[3]<=1)}}

@@ -1785,7 +1785,7 @@ html.night .cu-stopped { color: #ffb4b4; }
 .so-acct.on { background: rgba(var(--glow), 0.12); color: var(--crimson-ink); }
 html.night .so-acct { color: var(--crimson-ink); }
 html.night .so-acct.on { color: var(--crimson-ink); }
-/* «خدمة العملاء ← الرسايل» (ar/chat.js, owner 2026-11-13) */
+/* «المبيعات ← رسايل العملاء» (ar/chat.js, owner 2026-11-13) */
 .ch-row { display: flex; align-items: center; gap: 12px; width: 100%; margin: 8px 0 0; padding: 12px; border: 1px solid var(--line, #e3e6ee); border-radius: 16px; background: var(--card, #fff); color: inherit; text-align: right; font: inherit; }
 .ch-row.wait { border-color: #c62828; }
 .ch-av { width: 42px; height: 42px; flex: none; border-radius: 50%; background: var(--rose); color: var(--crimson-ink); display: flex; align-items: center; justify-content: center; font-weight: 800; }
@@ -2390,10 +2390,7 @@ html.night .ct-why .pill.bad { background: rgba(229, 36, 59, 0.15); color: #ff8a
 .cu-chron-it .pill.bad { background: #fde8e6; color: #b42318; }
 html.night .cu-chron-it .pill.bad { background: rgba(229, 36, 59, 0.15); color: #ff8a95; }
 .cu-chron .cu-oldact { padding: 8px 0 0; }
-/* «📄 فواتير المندوبين» (2026-11-16): a card at the top of «الطلبيات»; one folding block per invoice, its lines with what the laptop found */
-.repbox { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
-.repbox h3 { margin: 0 0 6px; font-size: 16px; }
-.repbox h3 b { font-size: 12.5px; background: var(--crimson); color: #fff; border-radius: 10px; padding: 0 7px; margin-inline-start: 4px; }
+/* «📄 فواتير المندوبين» (2026-11-16; a report of its own since 2026-12-29): one folding block per invoice, its lines with what the laptop found */
 .rep-inv { border-top: 1px solid var(--line); padding: 8px 0; }
 .rep-inv summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
 .rep-inv summary::-webkit-details-marker { display: none; }
@@ -2435,10 +2432,7 @@ html.night .rep-chip.bad, html.night .rep-note.bad { background: rgba(229, 36, 5
 .rr-ok { border-top: 1px solid var(--line); padding-top: 8px; }
 .rr-ok summary { cursor: pointer; color: var(--crimson-ink); font-size: 13.5px; }
 html.night .rep-chip, html.night .rep-note { background: #2a3142; color: #c3cad8; }
-/* «↩️ المرتجعات» (2026-11-16): the returns per company and invoice number, on top of «الموردين» */
-.rtbox { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
-.rtbox h3 { margin: 0 0 6px; font-size: 16px; }
-.rtbox h3 b { font-size: 12.5px; background: #b42318; color: #fff; border-radius: 10px; padding: 0 7px; margin-inline-start: 4px; }
+/* «↩️ المرتجعات» (2026-11-16): the returns per company and invoice number (a report of its own since 2026-12-29) */
 .rt-v { border-top: 1px solid var(--line); padding: 8px 0; }
 .rt-v summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; }
 .rt-v summary::-webkit-details-marker { display: none; }
@@ -2928,6 +2922,13 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 #reportsPanel .rp-card span { display: block; min-width: 0; }
 #reportsPanel .rp-card b { display: block; font-size: 13.5px; line-height: 1.4; }
 #reportsPanel .rp-card small { display: block; font-size: 11px; line-height: 1.5; color: var(--muted); font-weight: 400; }
+/* the reports that sat in a box inside a work screen (2026-12-29): the page is the box now, and the count sits beside the title */
+#comparePanel .cmp { margin: 0; padding: 0; border: 0; box-shadow: none; }
+#retListPanel #rtCount { background: #b42318; }
+#retListPanel #rtBox h3 { margin: 0 0 6px; font-size: 15px; }
+:is(#seasonPanel, #repInvPanel, #retListPanel) .sa-head .ni-count { display: inline-block; vertical-align: middle; }
+:is(#seasonPanel, #repInvPanel, #retListPanel) .sa-head .ni-count:empty { display: none; }
+#itemMovePanel .search { margin-top: 4px; }
 .rp-back { margin: 0 0 8px; }
 .rp-back button { width: auto; margin: 0; min-height: 0; padding: 6px 14px; border-radius: 999px; border: 1.5px solid var(--crimson); background: var(--card); color: var(--crimson-ink); font: inherit; font-size: 13px; font-weight: 700; box-shadow: none; }
 #spareBar .sp-slot.on.sp-fix { border: 1.5px solid var(--crimson); }

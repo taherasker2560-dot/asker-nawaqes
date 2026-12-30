@@ -32,7 +32,7 @@
   // the pages an answer can point to (the same tabs the system opens; ar/app.js showTab)
   const PAGE = {
     short: 'النواقص', read: 'الوارد', drafts: 'الطلبيات', docs: 'الفواتير', suppliers: 'قوايم المخازن', stock: 'المخزون', count: 'الجرد', expiry: 'الصلاحيات',
-    customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع', sales: 'حركة البيع', tempsale: 'البيع المؤقت', care: 'خدمة العملاء', bags: 'الحقائب', home: 'الرئيسية',
+    customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع', sales: 'حركة البيع', tempsale: 'البيع المؤقت', care: 'رسايل العملاء', bags: 'الحقائب', home: 'الرئيسية',
   };
   const WORDS = [...Object.values(T), ...CHIPS, ...Object.values(PAGE).map((p) => T.openPage.replace('{0}', p))];
 

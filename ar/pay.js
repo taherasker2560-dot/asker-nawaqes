@@ -172,7 +172,7 @@
     el.innerHTML = `<button id="pyNew" type="button" class="py-new">+ دفع جديد</button>` + tiles() +
       `<h3 class="py-h">أوامر الدفع${open.length ? ` <span class="py-num">${esc(open.length)}</span>` : ''}</h3>` +
       (open.length ? open.map(orderCard).join('') : '<p class="hint">مفيش أوامر دفع مفتوحة.</p>') +
-      `<h3 class="py-h">اللي اتدفع</h3>` +
+      `<h3 id="pyPaid" class="py-h">اللي اتدفع</h3>` +
       `<div class="py-filters"><div class="chips" role="group" aria-label="نوع الدفع">${[['all', 'الكل'], ['vendor', 'موردين'], ['expense', 'مصروفات'], ['owner', 'صاحب المنشأة']].map(([k, t]) => `<button type="button" class="chip${filter === k ? ' on' : ''}" data-py-filter="${k}">${esc(t)}</button>`).join('')}</div>` +
       `<select id="pyBox" aria-label="الخزنة"><option value="">كل الخزن</option>${boxes.map((id) => `<option value="${esc(id)}"${String(box) === String(id) ? ' selected' : ''} class="notr">${esc(acctName(id) || id)}</option>`).join('')}</select></div>` +
       (list.length ? list.slice(0, shown).map((m) => {

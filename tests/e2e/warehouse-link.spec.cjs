@@ -101,7 +101,7 @@ run('«🏬 ده مندوب مخزن؟»: a new rep who wrote as a customer is s
   ar_chat_messages:[{id:1,chat_id:'c9',at:now,sender:'customer',kind:'text',body:'أنا مندوب تجربة الجديد',media:null,seconds:null,sent_by:null},
    {id:2,chat_id:'c9',at:now,sender:'customer',kind:'photo',body:null,media:'c/2026-11-14/11111111-2222-4333-8444-555555555555.jpg',seconds:null,sent_by:null},
    {id:3,chat_id:'c8',at:now,sender:'customer',kind:'text',body:'سلام',media:null,seconds:null,sent_by:null}]})},now);
- await page.click('[data-group="care"]');await page.waitForSelector('#chatPanel [data-chat="c9"]');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="care"]');await page.waitForSelector('#chatPanel [data-chat="c9"]');
  // a credit customer's chat: no such button
  await page.click('#chatPanel [data-chat="c8"]');await page.waitForSelector('#chatThread .ch-b');
  assert.equal(await page.$('[data-chat-sup]'),null);
@@ -154,7 +154,7 @@ run('«🏬 هو المخزن فعلًا؟» in «الرسايل»: yes sends wh
  await page.evaluate((now)=>{const claim='مخزن تجربة (حسن)',chat=(id)=>({id,secret:id.slice(-1).repeat(64),customer_id:null,name:claim+' (لسه ما اتأكدش)',phone:'01001110001',last_at:now,last_from:'customer',waiting:1,last_text:'متاح صنف تجربة',supplier:null,supplier_claim:claim});
   Object.assign(window.__tables,{ar_suppliers:[{name:claim,phone:'201001110001'}],ar_supplier_phones:[],ar_inbox:[],ar_chats:[chat('c1'),chat('c2')],
   ar_chat_messages:['c1','c2'].map((c,i)=>({id:i+1,chat_id:c,at:now,sender:'customer',kind:'text',body:'متاح صنف تجربة',media:null,seconds:null,sent_by:null}))})},now);
- await page.click('[data-group="care"]');await page.waitForSelector('#chatPanel [data-chat="c1"]');
+ await page.click('[data-group="sales"]');await page.click('[data-tab="care"]');await page.waitForSelector('#chatPanel [data-chat="c1"]');
  assert.match(await text(page,'#chatPanel [data-chat="c1"]'),/مخزن تجربة \(حسن\).*🏬 مستني تأكيدك/);
  await page.click('#chatPanel [data-chat="c1"]');await page.waitForSelector('#chatClaim');
  assert.match(await text(page,'#chatClaim'),/هو المخزن فعلًا؟.*كتب رقم مخزن تجربة \(حسن\).*مش هيروح «الوارد» قبل التأكيد/);

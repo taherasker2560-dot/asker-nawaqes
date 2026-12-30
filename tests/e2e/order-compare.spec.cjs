@@ -13,10 +13,10 @@ const night=(key,both,ao,bo,extra={})=>({v:2,night:key,at:key+' 00:45',comparabl
 const cash=(buy=20000,cap=17680)=>({buy_value:buy,both_value:12000,extra_items_value:buy-12000,extra_qty_value:1500,misc_value:400,cap_money:cap,bot_cost:17607});
 const file=(nights,at=new Date().toISOString())=>({generated_at:at,v:2,week:{nights:nights.length},nights});
 const put=(page,o)=>page.evaluate(o=>{window.__storage['orders/compare2.json']=JSON.stringify(o)},o);
-const openOrders=async(page)=>{await page.click('[data-pgroup="orders"]');await page.click('[data-tab="drafts"]');await page.evaluate(()=>document.querySelectorAll('details.od-fold').forEach(d=>{d.open=true}))};
+const openCompare=async(page)=>{await page.evaluate(()=>window.AskerApp.showTab('reports'));await page.click('#rpMain [data-rp="compare"]')}; // a report of its own (under «الطلبيات» until 2026-12-29)
 run('orders card: counts, rate, 7 nights, the three lists with their reasons and the quantity',async({page})=>{
  await put(page,file([night('2026-11-14',50,2,1),night('2026-11-15',60,4,2),night('2026-11-16',55,3,9,{manual:4,final:true,...cash()})]));
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.ok(await page.isVisible('#cmpBox'));assert.ok(!(await page.isVisible('#cmpEmpty')));assert.ok(!(await page.isVisible('#cmpOld')));
  assert.equal(await text(page,'#cmpNight'),'ليلة 16/11','the newest night is shown first');
@@ -59,13 +59,13 @@ run('orders card: counts, rate, 7 nights, the three lists with their reasons and
  assert.ok(!(await page.isVisible('#cmpMoney')),'an older night without money fields shows no money');
  assert.match(await text(page,'#cmpFinal'),/مؤقتة: لسه بنستنى الفواتير لحد 6:45 ص يوم 18\/11/,'a night inside the 30 hours is provisional and says until when');
  assert.ok(await page.$eval('#cmpGroups [data-grp="bo"]',d=>d.open));
- assert.ok(await page.isVisible('#draftsPanel'));
+ assert.ok(await page.isVisible('#comparePanel'));
 });
 run('orders card: the quantity per line, and an item that is waiting for its invoice',async({page})=>{
  const n=night('2026-11-16',3,0,2);
  n.both_items=[{id:1,name:'SAME QTY',qty:3,bag:'2428',arr:arr(14,3)},{id:2,name:'LESS ARRIVED',qty:2,bag:'2428',arr:arr(14,1)},{id:3,name:'MORE ARRIVED',qty:1,bag:'2428',arr:arr(14,4.4)}];
  await put(page,file([n]));
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.equal(await text(page,'#cmpQty'),'الكمية: 1 من 3 صنف وصلوا بنفس كمية السيستم.');
  await page.click('#cmpGroups [data-grp="both"] summary');
@@ -77,22 +77,22 @@ run('orders card: the quantity per line, and an item that is waiting for its inv
  assert.match(await text(page,'#cmpFinal'),/مؤقتة/);
 });
 run('orders card: no file yet = says so; an old file = warns; a late night = says the reasons may be off',async({page})=>{
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpBox:not(.hidden)');
  assert.match(await text(page,'#cmpEmpty'),/لسه مفيش مقارنة: أول مقارنة بتظهر بعد طلب الليلة/);assert.ok(await page.isVisible('#cmpEmpty'));assert.ok(!(await page.isVisible('#cmpMain')));
  // the laptop stopped updating for two days
  await put(page,file([night('2026-11-16',5,1,1)],new Date(Date.now()-48*3600e3).toISOString()));
- await page.click('[data-tab="docs"]');await page.click('[data-tab="drafts"]');await page.evaluate(()=>document.querySelectorAll('details.od-fold').forEach(d=>{d.open=true}));
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.ok(await page.isVisible('#cmpOld'));assert.match(await text(page,'#cmpOld'),/الملف قديم/);
  assert.ok(!(await page.isVisible('#cmpLate')));
  await put(page,file([night('2026-11-16',5,1,1,{late:true})]));
- await page.click('[data-tab="docs"]');await page.click('[data-tab="drafts"]');await page.evaluate(()=>document.querySelectorAll('details.od-fold').forEach(d=>{d.open=true}));
+ await openCompare(page);
  await page.waitForFunction(()=>!document.getElementById('cmpOld').offsetParent);
  assert.ok(await page.isVisible('#cmpLate'));
  // a file that is not what the laptop writes = the same as no file
  await put(page,{nights:'oops'});
- await page.click('[data-tab="docs"]');await page.click('[data-tab="drafts"]');await page.evaluate(()=>document.querySelectorAll('details.od-fold').forEach(d=>{d.open=true}));
+ await openCompare(page);
  await page.waitForFunction(()=>!document.getElementById('cmpEmpty').classList.contains('hidden'));
  assert.ok(!(await page.isVisible('#cmpMain')));
 });
@@ -107,7 +107,7 @@ const keptNight=()=>night('2026-11-29',3,0,0,{final:true,arrived_only_items:KEPT
 const whyTexts=(page)=>page.$$eval('#cmpGroups [data-grp="ao"] .cmp-row',r=>r.map(x=>x.querySelector('.cmp-why').textContent.trim()));
 run('orders card: what the system itself kept out of the order is said as it is',async({page})=>{
  await put(page,file([keptNight()]));
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.deepEqual(await whyTexts(page),KEPT.map(x=>x[2]));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'fits the phone');
@@ -116,7 +116,7 @@ run('orders card: what the system itself kept out of the order is said as it is'
  await page.reload();
  await page.waitForFunction(()=>window.__tables);
  await put(page,file([keptNight()]));
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.deepEqual(await whyTexts(page),KEPT.map(x=>x[3]));
 });
@@ -125,7 +125,7 @@ run('orders card in English: the texts are drawn from codes, so they translate; 
  await page.reload();
  await page.waitForFunction(()=>window.__tables);
  await put(page,file([night('2026-11-15',60,4,2,{final:true,...cash(20000,17680)}),night('2026-11-16',55,3,9,{manual:2,...cash(15000,17680)})]));
- await openOrders(page);
+ await openCompare(page);
  await page.waitForSelector('#cmpMain:not(.hidden)');
  assert.equal(await text(page,'#cmpNight'),'Night 16/11');
  assert.match(await text(page,'#cmpBig'),/The system had 95% of what you received/);
