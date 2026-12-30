@@ -292,6 +292,15 @@
       if (st === me && me.seq === token) { me.busy = false; drawSt(true); }
     }
   }
+  // a payment of his has just shown in the pharmacy's data: the balance and the movement are read again, what he is typing stays
+  async function paidNow() {
+    const me = st;
+    try { list = await loadList(); loadedAt = Date.now(); } catch (e) { return; }
+    if (!me || st !== me) return;
+    st.v = vendorOf(me.v.id) || me.v;
+    root.AskerVendorPay?.update(st.v);
+    drawSt(true); loadMoves(false);
+  }
   function openStatement(id) {
     const v = vendorOf(id);
     if (!v) return;
@@ -302,6 +311,7 @@
     $('veFrom').value = st.range.from; $('veTo').value = st.range.to;
     drawSt();
     root.AskerDrawdown?.show(v);   // «⬇ تنزيل من الحساب» (ar/drawdown.js): shows on the Pharma Mall account only
+    root.AskerVendorPay?.show(v, paidNow);   // «💸 ادفعله» (ar/vendorpay.js)
     loadMoves(false);
     loadLink(st);
     loadNums(st);
@@ -551,7 +561,7 @@
     $('veMore')?.classList.toggle('hidden', st.done || !st.rows.length);
   }
   let pushed = 0;
-  function closeStatement() { st = null; it = null; root.AskerDrawdown?.hide(); show('list'); drawList(); }
+  function closeStatement() { st = null; it = null; root.AskerDrawdown?.hide(); root.AskerVendorPay?.hide(); show('list'); drawList(); }
 
   // ---------- an item's purchases ----------
   function openItem() {

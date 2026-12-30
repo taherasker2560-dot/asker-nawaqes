@@ -89,7 +89,7 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  assert.match(await txt(page,'#pyForm .py-confirm'),/دفعة لمورد · A M group 20,000 ج من خزنة احتياطى · دفعة تحت الحساب/);
  await page.click('#pyForm [data-py-save="approve"]');
  await page.waitForSelector('#pyForm.hidden',{state:'attached'});
- assert.deepEqual(await page.evaluate(()=>window.__payCalls[0]),['save',{p_id:null,p_kind:'vendor',p_account:4,p_party:2374,p_amount:20000,p_memo:'دفعة تحت الحساب',p_approve:true}]);
+ assert.deepEqual(await page.evaluate(()=>window.__payCalls[0]),['save',{p_id:null,p_kind:'vendor',p_account:4,p_party:2374,p_amount:20000,p_memo:'دفعة تحت الحساب',p_approve:true,p_robot:false,p_again:false}]);
  assert.match((await texts(page,'#pyMain [data-py-order]')).join('|'),/A M group 20,000 ج من خزنة احتياطى · دفعة تحت الحساب اتوافق عليه: دخّله في فارمافلاي الغي/);
  // an expense saved for later, edited, then approved from the list
  await page.click('#pyNew');await page.click('#pyForm [data-py-kind="expense"]');
@@ -113,13 +113,13 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  assert.equal(await page.$('#pyVQ'),null);assert.equal(await page.$('#pyForm .py-cats'),null);
  assert.deepEqual(await texts(page,'#pyForm .py-seg button'),['🏭 مورد','🧾 مصروف','👤 صاحب المنشأة']);
  assert.match(await page.textContent('#pyForm label[for="pyMemo"]'),/لمين أو ليه؟/);
- await page.click('#pyForm [data-py-account="4"]');await page.fill('#pyAmount','5000');await page.fill('#pyMemo','ام طاهر');
+ await page.click('#pyForm [data-py-account="4"]');await page.fill('#pyAmount','5000');await page.fill('#pyMemo','سحب تجربة');
  assert.doesNotMatch(await page.textContent('#pySum'),/رصيد المورد/);
  await page.click('#pyForm [data-py-step="confirm"]');
- assert.match(await txt(page,'#pyForm .py-confirm'),/^لصاحب المنشأة · ام طاهر 5,000 ج من خزنة احتياطى الخزنة:/);
+ assert.match(await txt(page,'#pyForm .py-confirm'),/^لصاحب المنشأة · سحب تجربة 5,000 ج من خزنة احتياطى الخزنة:/);
  await page.click('#pyForm [data-py-save="approve"]');await page.waitForSelector('#pyForm.hidden',{state:'attached'});
- assert.deepEqual(await page.evaluate(()=>window.__payCalls.at(-1)),['save',{p_id:null,p_kind:'owner',p_account:4,p_party:null,p_amount:5000,p_memo:'ام طاهر',p_approve:true}]);
- assert.match(await txt(page,'#pyMain [data-py-order="103"]'),/^لصاحب المنشأة · ام طاهر 5,000 ج من خزنة احتياطى اتوافق عليه: دخّله في فارمافلاي الغي$/);
+ assert.deepEqual(await page.evaluate(()=>window.__payCalls.at(-1)),['save',{p_id:null,p_kind:'owner',p_account:4,p_party:null,p_amount:5000,p_memo:'سحب تجربة',p_approve:true,p_robot:false,p_again:null}]);
+ assert.match(await txt(page,'#pyMain [data-py-order="103"]'),/^لصاحب المنشأة · سحب تجربة 5,000 ج من خزنة احتياطى اتوافق عليه: دخّله في فارمافلاي الغي$/);
  // the difference: «هي دي، اقفله» closes it, it leaves the open orders
  await page.click('#pyMain [data-py-order="10"] [data-py-act="accept"]');
  await page.waitForFunction(()=>!document.querySelector('#pyMain [data-py-order="10"]'));

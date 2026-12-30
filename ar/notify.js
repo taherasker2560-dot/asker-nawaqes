@@ -140,7 +140,7 @@
   // the open payment orders (owner only: anyone else reads none, so nothing shows)
   async function payOrders(c) {
     try {
-      const { data, error } = await c.from('ar_pay_orders').select('status,approved_at').in('status', ['waiting', 'approved', 'mismatch']).limit(500);
+      const { data, error } = await c.from('ar_pay_orders').select('status,approved_at,robot').in('status', ['waiting', 'approved', 'mismatch']).limit(500);
       if (error || !root.AskerPayLib) return null;
       return root.AskerPayLib.needs(data || []);
     } catch (e) { return null; }

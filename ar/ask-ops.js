@@ -21,7 +21,7 @@
     needWho: 'اختار الاسم الأول.', needAmount: 'اكتب المبلغ.', needWhole: 'اكتب المبلغ جنيهات صحيحة من غير قروش.', needBox: 'اختار الخزنة.', sameBox: 'اختار خزنتين مختلفتين.', lowBox: 'الرصيد في الخزنة أقل من المبلغ.', needText: 'اكتب الكلام.', needPhone: 'الرقم ده مش مظبوط. اكتبه زي 01012345678.',
     needLines: 'مفيش أصناف.', needUnits: 'الصنف مش متجزأ: اكتب كام علبة.', needExp: 'اختار الصلاحية لكل صنف.', needPrice: 'اكتب سعر الصنف.', needQty: 'اكتب الكمية.', needBag: 'اختار الحقيبة.', needName: 'اكتب اسم الدوا.', sameStock: 'ده نفس الرصيد اللي في السيستم.', lowBatch: 'الصلاحية دي فيها أقل من كده.', partsMax: 'العلبة فيها {0} وحدة: اكتب وحدات أقل من كده.', expGone: 'الصلاحية دي خلصت.', onCount: 'الصنف ده بيتظبط من شاشة الجرد.',
     sameLimit: 'ده نفس الحد اللي في كارته دلوقتي.', alreadyStopped: 'الآجل بتاعه موقوف أصلًا.', notStopped: 'الآجل بتاعه شغال أصلًا.', noNumber: 'مفيش رقم متسجل له. احفظ رقمه الأول.', fiveNumbers: 'العميل ده عليه 5 أرقام، شيل واحد من حسابه الأول.',
-    overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
+    overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupToday: 'اتدفع له نفس المبلغ النهارده الساعة {0}', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
     drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
     invoiceStock: 'لو الغلط جاي من فاتورة شرا، بيتصلّح من الفاتورة نفسها مش من هنا.', gone: 'منتهية', sameItemBag: 'الصنف في الحقيبة دي أصلًا', noBag: 'الصنف مش في أي حقيبة دلوقتي',
     fail: 'ما اتنفذتش: {0}', failShort: 'ما اتنفذتش. جرّب تاني.', loadFail: 'مقدرتش أجيب البيانات: {0}', nothing: 'مش لاقي البيانات في السيستم.', itemsOff: 'الأصناف لسه ما اتحمّلتش. جرّب تاني لما النت يرجع.',
@@ -38,7 +38,7 @@
     boxLeft: 'دخلت فارمافلاي ✓ والفلوس فضلت في الدرج', boxWait: 'التحويل مستني موافقتك', boxStop: 'التحويل وقف: {0}', boxStopShort: 'التحويل وقف.', boxSafe: 'الدفعة نفسها دخلت فارمافلاي، ومش هتتكرر', boxGo: 'كمّل التحويل', boxStay: 'سيب الفلوس في الدرج',
   };
   const ERR = {
-    amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.',
+    amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.',
     party: 'المورد أو نوع المصروف مش موجود.', item: 'الصنف ده مش موجود في السيستم.', phone: 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.', qty: 'الكمية من 1 لـ 999.', name: 'اكتب اسم الدوا.', big: 'البيعة فيها أسطر كتير. قسّمها على اتنين.', total: 'الإجمالي صفر.',
   };
   const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel'];
@@ -125,7 +125,7 @@
   const vendorText = (b) => { const v = Number(b) || 0; return v > 0.5 ? tpl(T.theirs, money(v)) : v < -0.5 ? tpl(T.ours, money(-v)) : 'خالص'; };
   const expShow = (x) => (ym(x) ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
   const titleOf = (s) => (s.kind === 'credit' ? (s.on ? T.creditOn : T.creditOff) : T[s.kind]);
-  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock'].includes(s.kind) ? T.byRobot : ['pay', 'limit'].includes(s.kind) ? T.byHand : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
+  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock'].includes(s.kind) || (s.kind === 'pay' && s.to === 'vendor') ? T.byRobot : s.kind === 'limit' || (s.kind === 'pay' && s.to !== 'vendor') ? T.byHand : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
   // where a payment / bill of «البيع المؤقت» got to. now = ms
   function tempState(r, queued, now) {
     if (queued) return { text: T.qPhone, acts: ['undo'] };
@@ -158,6 +158,13 @@
     if (has('expired')) return { text: T.lapOld, cls: 'bad', final: true, acts: [] };
     return { text: list.length ? T.lapDone : T.lapWait, cls: 'ok', final: list.length > 0, acts: [] };
   }
+  // a supplier's payment the robot types (ar/vendorpay.js, V = its sentences): where it got to; what needs him is on «المدفوعات» and in the supplier's account
+  function payState(r, now, V) {
+    if (!r) return { text: ERR.no_order, final: true, acts: [] };
+    if (r.status === 'cancelled') return { text: T.undone, final: true, acts: [] };
+    const v = V.view(r, now), l = v.lines[v.lines.length - 1];
+    return { text: l.t, ...(l.sub ? { note: l.sub } : {}), ...(l.s === 'wait' ? {} : { cls: l.s }), final: !!v.final, acts: v.stopped || r.status === 'mismatch' ? ['screen'] : v.acts.some((a) => a.a === 'cancel') ? ['undo'] : [] };
+  }
   // the lines the brain is told with his next message: what became of the last cards (never a name or an amount)
   function cardsNote(list) {
     // the newest first; one that does not fit is left out whole (half an id would be nothing)
@@ -168,7 +175,7 @@
     }
     return s;
   }
-  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, boxState, lapState, cardsNote, tpl, titleOf, wayOf, expShow };
+  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, boxState, lapState, payState, cardsNote, tpl, titleOf, wayOf, expShow };
   root.AskerAskOpsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -429,24 +436,28 @@
       },
       asks(o) {
         const p = picked(o), a = amountOf(o.f.amount), to = o.spec.to;
-        return a && (to === 'owner' || p) && (o.orders || []).some((x) => x.kind === to && Math.abs(Number(x.amount) - a) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id)) ? [ask('again', tpl(T.dupOrder, money(a)))] : [];
+        return a && (to === 'owner' || p) && (o.orders || []).some((x) => x.kind === to && Math.abs(Number(x.amount) - a) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id)) ? [ask('again', tpl(T.dupOrder, money(a)))] : a && o.same && o.same.a === a && o.same.p === (p && p.id) ? [ask('again', tpl(T.dupToday, o.same.at))] : [];
       },
       check: (o) => (o.who && !picked(o) ? T.needWho : !amountOf(o.f.amount) ? T.needAmount : !boxOf(o, o.f.box) ? T.needBox : ''),
       saved: { text: T.payDone, cls: 'ok', final: true, acts: ['screen', 'undo'] },
       async find(o) {
         const to = o.spec.to, p = picked(o), r = (await since(o, 'ar_pay_orders', 'id,kind,vendor_id,cat_id,account_id,amount')).find((x) => x.kind === to && Number(x.account_id) === Number(o.f.box) && Math.abs(Number(x.amount) - amountOf(o.f.amount)) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id));
-        if (r) { o.ref2 = r.id; o.res = OPS.pay.saved; }
+        if (r) { o.ref2 = r.id; if (to !== 'vendor') o.res = OPS.pay.saved; }
         return !!r;
       },
+      // a supplier's goes to the robot and is followed; an expense or the owner's he types in PharmaFly himself
+      watch: async (o) => (o.spec.to !== 'vendor' ? o.res : payState((await rows(db().from('ar_pay_orders').select(root.AskerVendorPayLib.COLS).eq('id', o.ref2)))[0], Date.now(), root.AskerVendorPayLib)),
       async run(o) {
         // the open orders looked at again: the server makes a new one on every press, so another card's must be seen here
         o.orders = await first(PAY_OPEN());
         if (OPS.pay.asks(o).some((a) => !o.ok[a.k])) return false;
         await mark(o, 'ar_pay_orders');
-        const r = await rpc('ar_pay_order_save', { p_id: null, p_kind: o.spec.to, p_account: Number(o.f.box), p_party: o.who ? picked(o).id : null, p_amount: amountOf(o.f.amount), p_memo: String(o.f.note || '').trim() || null, p_approve: true });
+        const robot = o.spec.to === 'vendor';
+        const r = await rpc('ar_pay_order_save', { p_id: null, p_kind: o.spec.to, p_account: Number(o.f.box), p_party: o.who ? picked(o).id : null, p_amount: amountOf(o.f.amount), p_memo: String(o.f.note || '').trim() || null, p_approve: true, p_robot: robot, p_again: robot ? !!o.ok.again : null });
+        if (r.error === 'same_today') { o.same = { a: amountOf(o.f.amount), p: picked(o).id, at: root.AskerVendorPayLib.pfClock(r.at) }; return false; }   // he is asked, then presses again
         if (!r.ok) throw refuse(r.error);
         o.ref2 = r.id;
-        o.res = OPS.pay.saved;
+        if (!robot) o.res = OPS.pay.saved;
         return true;
       },
       async undo(o) { const r = await rpc('ar_pay_order_act', { p_id: o.ref2, p_action: 'cancel' }); if (!r.ok) throw refuse(r.error); },
