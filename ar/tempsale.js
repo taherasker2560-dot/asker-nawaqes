@@ -1447,16 +1447,18 @@
   function close() { stopScan(); if (way === 'scan') setWay('name'); }
   // «💵 دفعة» (owner 2026-11-22/23: «ا، الدفعات», mockup customer_payment_2026-11-22): a customer's payment, recorded from his statement, waits here like a bill
   // (kept on the phone first, then sent) and the robot enters it in PharmaFly his way: one «أصناف متنوعة» line at 0, the customer, the amount in «المدفوع».
-  function queuePayment({ customer, amount, note }) {
+  // id: a card of «اسأل السيستم» gives its own, so a second try is the same row, never a second payment
+  function queuePayment({ customer, amount, note, id }) {
     const amt = r2(Number(amount) || 0);
     if (!customer || !(Number(customer.id) > 0) || !(amt > 0)) return null;
     const rec = {
-      id: uuid(), sold_at: new Date().toISOString(), kind: 'payment',
+      id: id || uuid(), sold_at: new Date().toISOString(), kind: 'payment',
       customer_id: Number(customer.id), customer_name: String(customer.name || '').slice(0, 120),
       items: [{ c: 1, n: 'أصناف متنوعة', q: 1, u: 'pack', p: 0 }], total: 0, paid: amt, adjust: null,
       note: note ? String(note).trim().slice(0, 300) || null : null, status: 'pending',
     };
-    queue.push(rec); keep(QKEY, queue); drawBadge();
+    if (!queue.some((x) => x.id === rec.id)) queue.push(rec);
+    keep(QKEY, queue); drawBadge();
     return flush().then(() => rec);
   }
   // ---------- the computer's cashier (ar/desk-pos.js; owner 2026-12-05: «عايز طريقة البيع تبقى قريبة من فارما فلاي»): it draws PharmaFly's sale screen over the
@@ -1647,5 +1649,74 @@
     list: () => showView('list'),
     show: () => showView('new'),
   };
-  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money, desk };
+  // ---------- a bill asked for in «اسأل السيستم» (ar/ask-ops.js; owner 2026-12-30: «لا مش بس دفعه عميل انا عاوز كل العمليات») ----------
+  // Its own lines, never the open bills of this screen; the same items, dates, prices, limit, approvals and queue. The owner only.
+  // A date is still HIS choice: a line says what it needs (ask = 'list' a batch to choose / 'type' a date to write) and nothing is saved before it.
+  const soon6 = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
+  const order = {
+    async prepare() { await Promise.all([items.length ? null : loadItems(), loadCustomers(), soon6(loadBatches()), soon6(loadHeld())]); return items.length > 0; },
+    customer: (id) => custView(customers.find((c) => Number(c.id) === Number(id))) || null,
+    item: (id) => itemByCode(Number(id)),
+    async line(k, o) {
+      const it = await itemByCode(Number(o.i));
+      if (!it) return null;
+      const l = addItem([], it, null, true), n = Math.min(9999, Math.max(1, Math.floor(Number(o.q) || 1))), info = batchInfo(l.c), ret = k === 'return';
+      if (isVp(l.c)) l.vp = true;
+      l.noUnits = o.u === 'unit' && !(l.k > 1);   // asked for in units and the item does not split: how many boxes is his to say
+      if (o.u === 'unit' && l.k > 1) { l.q = Math.floor(n / l.k); l.w = n % l.k; } else l.q = n;
+      if (l.vp && Number(o.p) > 0) setPrice(l, o.p);
+      l.dates = info.state === 'list' ? info.list : [];
+      if (it.sold0) l.ask = it.hasExp ? 'type' : '';
+      else if (info.state === 'unknown') { l.ask = ''; l.xmiss = true; }
+      else if (info.state === 'list') l.ask = 'list';
+      else l.ask = ret && it.hasExp !== false ? 'type' : '';
+      if (o.x) order.date(k, l, o.x);
+      return l;
+    },
+    // '' = taken; 'bad' not a date, 'none' no stock with this date, 'gone' expired
+    date(k, l, raw) {
+      const x = /^\d{4}-\d{2}$/.test(String(raw)) ? String(raw) : parseExp(raw), b = x ? l.dates.find((r) => r.x === x) : null;
+      l.x = null; l.bs = null;
+      if (!x) return 'bad';
+      if (k !== 'return' && !b) { if (l.ask === 'list') return 'none'; if (expInfo(x).gone) return 'gone'; }
+      l.x = x; l.bs = b ? { k: b.k, u: b.u } : { k: 0, u: 0 };
+      return '';
+    },
+    qty(l, which, n) { setQty(l, which, n); l.noUnits = false; },
+    price: (l, v) => setPrice(l, v),
+    view(l) {
+      const avail = l.nostock ? 0 : stockUnits(l) - heldOf(l.c, l.bs ? l.x : null);
+      return { c: l.c, name: l.n, ar: l.ar, q: l.q, w: l.w, k: l.k, p: l.p, vp: l.vp, x: l.x, ask: l.ask, xmiss: !!l.xmiss, noUnits: !!l.noUnits, total: lineTotal(l), have: avail,
+        dates: l.dates.map((b) => ({ x: b.x, k: b.k, u: b.u, gone: expInfo(b.x).gone })) };
+    },
+    bill(k, lines, c, paid, adj) {
+      const sum = lines.length ? due(lines, adj) : 0;
+      return { total: sum, over: k !== 'return' && c ? overLimit({ credit_limit: c.limit, balance: c.balance }, sum, paid) : null, stopped: k !== 'return' && !!c && c.stopped,
+        after: c ? account(c, k, sum, k === 'return' ? 0 : paid).after : null };
+    },
+    // what still stops it: '' = nothing
+    problem(lines) { return !lines.length ? 'empty' : lines.some((l) => l.noUnits) ? 'units' : lines.some((l) => l.ask && !l.x) ? 'date' : lines.some((l) => !(l.p > 0)) ? 'price' : ''; },
+    // yes = what the card SAID on its button and he pressed: {over, stopped}
+    async save({ id, kind: k, lines, customer: c, paid, note, adj: a, yes }) {
+      if (staffNow()) return { ok: false, why: 'staff' };
+      const bad = order.problem(lines);
+      if (bad) return { ok: false, why: bad };
+      const b = order.bill(k, lines, c, paid, a), y = yes || {};
+      if (!(b.total > 0)) return { ok: false, why: 'total' };
+      if (b.stopped && !y.stopped) return { ok: false, why: 'stopped' };
+      if (b.over && !y.over) return { ok: false, why: 'over' };
+      const rec = record({ id, soldAt: new Date().toISOString(), lines, customer: c, paid, note, kind: k, adjust: a });
+      if (b.over) { rec.limit_ok_at = rec.sold_at; rec.limit_over = r2(b.over.after - b.over.lim); }
+      if (rec.items.length > 60) return { ok: false, why: 'big' };
+      if (!queue.some((x) => x.id === id)) queue.push(rec);
+      keep(QKEY, queue);
+      rehold(); drawBadge();
+      return { ok: true, left: await flush() };
+    },
+    queued: (id) => queue.some((x) => x.id === id),
+    // the payments of a customer still on this phone (not on the server yet)
+    payments: (customer) => queue.filter((x) => x.kind === 'payment' && Number(x.customer_id) === Number(customer)).map((x) => Number(x.paid) || 0),
+    drop(id) { if (!queue.some((x) => x.id === id)) return false; queue = queue.filter((x) => x.id !== id); keep(QKEY, queue); rehold(); drawBadge(); return true; },
+  };
+  root.AskerTempSale = { open, close, flush, scanned, startFor, queuePayment, state, money, desk, order };
 })(typeof window === 'undefined' ? globalThis : window);

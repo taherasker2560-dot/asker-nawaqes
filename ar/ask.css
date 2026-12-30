@@ -46,6 +46,58 @@ html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under
 html.desk-in #askPanel .ak-chat { min-height: 320px; max-height: calc(100vh - 360px); }
 html.desk-in #askPanel .ak-msg { max-width: 78%; }
 html.desk-in #askPanel .ak-sys:has(.ak-tbl) { width: 78%; }
+/* the operation's card (owner 2026-12-30, ar/ask-ops.js): white, a line in the colour, the button that does it is the only solid thing on it */
+#askPanel .ak-sys:has(.ak-op) { max-width: 100%; align-self: stretch; }
+html.desk-in #askPanel .ak-sys:has(.ak-op) { width: 560px; max-width: 78%; align-self: flex-end; }
+#askPanel .ak-op { border: 1px solid var(--crimson); border-radius: 14px; background: var(--card); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+#askPanel .ak-op p { margin: 0; }
+#askPanel .ak-op-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+#askPanel .ak-op-h b { color: var(--crimson-ink); font-size: 15px; }
+#askPanel .ak-op small { font-size: 12px; color: var(--muted); font-weight: 400; }
+#askPanel .ak-op-b { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+#askPanel .ak-op-b > p, #askPanel .ak-op-b > div { flex: 1 1 100%; }
+#askPanel .ak-who { font-size: 15px; }
+#askPanel .ak-lab { font-size: 13px; color: var(--muted); }
+#askPanel .ak-picks { display: flex; flex-direction: column; gap: 6px; }
+#askPanel .ak-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 42px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: inherit; text-align: start; font-size: 14px; font-weight: 400; box-shadow: none; }
+#askPanel .ak-pick.on { border-color: var(--crimson); background: var(--rose); }
+#askPanel .ak-f { display: flex; flex-direction: column; gap: 3px; flex: 1 1 130px; min-width: 0; margin: 0; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+#askPanel .ak-wide { flex: 1 1 100%; }
+#askPanel .ak-f input, #askPanel .ak-f select, #askPanel .ak-f textarea { width: 100%; min-width: 0; margin: 0; min-height: 42px; border-radius: 12px; padding: 8px 10px; font-size: 15px; color: var(--ink, inherit); }
+#askPanel .ak-f input[dir="ltr"], #askPanel .ak-q input { text-align: center; }
+#askPanel .ak-items { display: flex; flex-direction: column; gap: 8px; }
+#askPanel .ak-item { border-bottom: 1px solid var(--line); padding-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+#askPanel .ak-item:last-child { border-bottom: 0; padding-bottom: 0; }
+#askPanel .ak-item > p { font-size: 14px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#askPanel .ak-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#askPanel .ak-q { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+#askPanel .ak-q input { width: 58px; min-width: 0; min-height: 40px; margin: 0; border-radius: 12px; padding: 6px; font-size: 15px; color: var(--ink, inherit); }
+#askPanel .ak-q.ak-p input { width: 84px; }
+#askPanel .ak-row .ak-f { flex: 1 1 150px; }
+#askPanel .ak-lt { margin-inline-start: auto; font-size: 14px; white-space: nowrap; }
+#askPanel .ak-x { margin: 0 auto 0 0; min-height: 0; padding: 2px 9px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); font-size: 12px; box-shadow: none; }
+#askPanel .ak-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; }
+#askPanel .ak-kv > span { color: var(--muted); }
+#askPanel .ak-kv b { font-weight: 600; text-align: end; }
+#askPanel .ak-after b { color: var(--crimson-ink); font-size: 15.5px; }
+#askPanel [data-op-info] { display: flex; flex-direction: column; gap: 5px; }
+#askPanel [data-op-info]:empty { display: none; }
+#askPanel .ak-hint { font-size: 12.5px; color: var(--muted); }
+#askPanel .ak-op small.ak-warn { color: var(--bad, #b3261e); }
+#askPanel .ak-op small.ak-warn:empty { display: none; }
+#askPanel .ak-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--bad, #b3261e); color: var(--bad, #b3261e); font-size: 13.5px; }
+#askPanel .ak-yes { flex: none; margin: 0; min-height: 38px; padding: 6px 14px; border-radius: 14px; border: 1px solid var(--bad, #b3261e); background: var(--card); color: var(--bad, #b3261e); font-size: 13.5px; font-weight: 500; box-shadow: none; }
+#askPanel .ak-yes.on { border-color: var(--crimson); background: var(--rose); color: var(--crimson-ink); }
+#askPanel .ak-acts { margin-top: 6px; }
+#askPanel .ak-do { flex: 1 1 auto; margin: 0; min-height: 46px; border-radius: 23px; border: 0; padding: 0 22px; background: var(--crimson); color: #fff; font-size: 15.5px; font-weight: 600; box-shadow: none; }
+#askPanel .ak-do:disabled { opacity: .45; }
+#askPanel .ak-no { flex: none; margin: 0; min-height: 40px; border-radius: 14px; border: 1px solid var(--line); padding: 6px 16px; background: var(--card); color: var(--muted); font-size: 13.5px; font-weight: 500; box-shadow: none; }
+#askPanel .ak-res { font-size: 14px; font-weight: 600; }
+#askPanel .ak-res.ok { color: var(--crimson-ink); }
+#askPanel .ak-res.bad { color: var(--bad, #b3261e); }
+#askPanel .ak-said { white-space: pre-line; font-size: 14px; }
+/* the phone's keyboard is up for a box of the card: the question's row leaves its room to it */
+html:not(.desk-in) #askPanel.ak-typing .ak-dock { display: none; }
 /* the home's button: a big soft one (tint + a line in the colour), never a solid block */
 .ak-entry { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 4px; padding: 12px 16px; border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); border-radius: 14px; text-align: start; box-shadow: none; min-height: 0; }
 .ak-entry-ic { font-size: 22px; line-height: 1; }

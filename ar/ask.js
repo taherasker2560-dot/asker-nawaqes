@@ -3,17 +3,19 @@
    (its web branch, supabase/functions/asker-adam/index.ts: his own sign-in, owner only). ONE brain (owner 12-22: the answers were not good enough): with the laptop awake every
    question goes to Claude there, which keeps the whole chat (one id per chat, «محادثة جديدة» starts another) and reads the data itself. The answer: text, a small table when
    it is a list, the source under it, and a button to open the page it comes from.
-   READ ONLY: nothing is recorded, sent or changed from here («سجّل دفعة» / «ابعت واتساب» stay with Adam by voice, where the spoken «أيوه» is). With the laptop off the function
-   answers the simple questions itself (Gemini picks a ready report) and says so for the rest. Nothing here is ever spoken aloud.
+   An operation he asks for (owner 2026-12-30: «انا عاوز كل العمليات») comes back as a proposal and shows as a CARD under the answer (ar/ask-ops.js): nothing is recorded, sent or
+   changed until he presses «نفّذ» on it. With the laptop off the function answers the simple questions itself (Gemini picks a ready report) and says so for the rest, operations
+   included. Nothing here is ever spoken aloud.
    The conversation stays in memory while the page is open (never saved on the phone). Owner only: a staff member's tab is turned into «home» (ar/staff.js). */
 (function (root) {
   'use strict';
   // ---------- every fixed text (the English lines are in ar/i18n-en.js, checked in tests/ask.cjs) ----------
   const T = {
+    noCard: 'العملية دي ما طلعتش على كارت، ومفيش حاجة اتنفذت. قولها تاني.',
     title: '🔎 اسأل السيستم',
     back: '‹ رجوع',
-    hello: 'اسألني عن أي حاجة في الصيدلية، واكتب زي ما بتكلمني.',
-    hint: 'الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. السؤال بس: مبسجّلش ولا ببعت حاجة.',
+    hello: 'اسألني عن أي حاجة في الصيدلية، أو اطلب مني عملية، واكتب زي ما بتكلمني.',
+    hint: 'الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ».',
     placeholder: 'اكتب سؤالك زي ما بتكلمني…',
     mic: 'إملاء بالصوت',
     send: 'ابعت',
@@ -64,6 +66,7 @@
     if (m.err) return `<div class="ak-msg ak-sys ak-bad">${esc(m.err)}</div>`;
     const a = m.a || {};
     const text = esc(a.text || m.text || T.noAnswer);
+    const op = m.op && root.AskerAskOps ? root.AskerAskOps.html(m.op) : m.noCard ? `<p class="ak-bad">${esc(T.noCard)}</p>` : '';   // the operation's card (ar/ask-ops.js)
     const lines = Array.isArray(a.lines) && a.lines.length ? `<ul class="ak-lines">${a.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
     const foot = [];
     const stamp = [a.source, asofText(a.asof, today)].filter(Boolean).join(' · ');
@@ -71,7 +74,7 @@
     if (a.open && a.open.customer) foot.push(`<button type="button" class="ak-go" data-ak-cust="${esc(a.open.customer)}">${esc(T.openAccount)}</button>`);
     else if (a.open && a.open.vendor) foot.push(`<button type="button" class="ak-go" data-ak-vend="${esc(a.open.vendor)}">${esc(T.openAccount)}</button>`);
     else if (a.open_tab && PAGE[a.open_tab]) foot.push(`<button type="button" class="ak-go" data-ak-tab="${esc(a.open_tab)}">${esc(tpl(T.openPage, PAGE[a.open_tab]))}</button>`);
-    return `<div class="ak-msg ak-sys"><div class="ak-text">${text}</div>${lines}${tableHtml(a.table)}${foot.length ? `<div class="ak-foot">${foot.join('')}</div>` : ''}</div>`;
+    return `<div class="ak-msg ak-sys"><div class="ak-text">${text}</div>${lines}${tableHtml(a.table)}${op}${foot.length ? `<div class="ak-foot">${foot.join('')}</div>` : ''}</div>`;
   }
   const mineHtml = (m) => `<div class="ak-msg ak-me">${esc(m.text)}</div>`;
 
@@ -98,6 +101,7 @@
   // the phone only (owner 2026-12-21: «المشكله على الموبايل بس»; the computer's face was fine and stays as it was):
   // the conversation takes exactly the room between its top and the bottom bars, so the typing row and the 🎤 are in reach without scrolling (the bars' room is
   // the page's own bottom padding; the computer's face has almost none)
+  const inCard = () => { const e = document.activeElement; return e && e.closest && e.closest('.ak-op') && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) ? e : null; };
   function fit() {
     const p = $('askPanel'), box = $('akChat'), dock = $('akDock');
     if (!p || !box || !dock || !box.getClientRects().length) return;
@@ -108,7 +112,8 @@
     box.style.minHeight = '0';
     box.style.maxHeight = 'none';
     box.style.height = Math.max(140, Math.floor(root.innerHeight - top - dock.offsetHeight - under - 8)) + 'px';
-    toLast(box);
+    const at = inCard();   // he is typing in a card: it stays in view
+    if (at) at.scrollIntoView({ block: 'nearest' }); else toLast(box);
   }
   // the end of the conversation; an answer taller than the box is shown from its first line, not its last
   function toLast(box) {
@@ -156,7 +161,8 @@
     if (input) input.value = '';
     draw();
     try {
-      const a = await call({ text, history: hist, ctx, cid });
+      const cards = root.AskerAskOps ? root.AskerAskOps.note() : '';   // what became of the cards shown so far
+      const a = await call({ text, history: hist, ctx, cid, ...(cards ? { cards } : {}) });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -164,7 +170,7 @@
         const r = await waitLaptop(a.id, mine);
         if (mine !== gen || !r) return;
         pend.pending = false; pend.waiting = false;
-        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab }; pend.text = r.text || T.noAnswer;
+        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op }; pend.text = r.text || T.noAnswer;
         if (r.status === 'error' && !r.text) { pend.err = T.failShort; }
       }
     } catch (e) {
@@ -172,11 +178,13 @@
       pend.pending = false; pend.waiting = false;
       pend.err = e && e.message ? tpl(T.fail, e.message) : T.failShort;
     }
+    if (!pend.err && pend.a && pend.a.op && root.AskerAskOps) pend.op = root.AskerAskOps.start(pend.a.op, () => { const box = $('akChat'); if (box && msgs[msgs.length - 1] === pend) toLast(box); });
+    if (!pend.err && pend.a && pend.a.op && !pend.op) pend.noCard = true;   // proposed, but not a card this page can show: said, never silent
     busy = false;
     draw();
   }
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; msgs = []; busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
+  function clear() { gen++; msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
@@ -185,6 +193,11 @@
     const mic = $('akMic');
     if (mic && root.AskerVoice) mic.innerHTML = root.AskerVoice.button('#akInput', T.mic);
     $('akForm')?.addEventListener('submit', (e) => { e.preventDefault(); send($('akInput')?.value); });
+    root.AskerAskOps?.bind(p);
+    // the phone: while he types in a card the question's row gives it its room (the keyboard takes half the screen); it comes back a moment after, never under his tap
+    let away = null;
+    p.addEventListener('focusin', () => { clearTimeout(away); if (inCard()) { p.classList.add('ak-typing'); root.requestAnimationFrame?.(fit); } });
+    p.addEventListener('focusout', () => { clearTimeout(away); away = setTimeout(() => { if (!inCard()) { p.classList.remove('ak-typing'); } }, 400); });
     p.addEventListener('click', (e) => {
       const q = e.target.closest('[data-ak-q]');
       if (q) { send(q.dataset.akQ); return; }
@@ -197,7 +210,7 @@
       else if (v) root.AskerAdamLib?.run?.({ verb: 'vend', arg: v.dataset.akVend });
     });
   }
-  function open() { bind(); draw(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
+  function open() { bind(); draw(); root.AskerAskOps?.tick(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
   function close() { root.AskerVoice?.cancel?.(); }
   root.addEventListener?.('resize', () => root.requestAnimationFrame?.(fit));
   root.AskerAsk = { open, close };
