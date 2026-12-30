@@ -1,0 +1,898 @@
+/* The confirmation card of «اسأل السيستم» (owner 2026-12-30: «هو ينفع ندى اوامر عمليات لاسال السيستم» → «ابنيها», then «لا مش بس دفعه عميل انا عاوز كل العمليات»).
+   He writes the order in his own words; the brain on the laptop only PROPOSES: a kind, ids and numbers (never a name, a balance or a price). This file
+   - refuses anything it does not know (parse),
+   - reads the names, balances, prices and stock from the server itself and shows them on a card he can still correct,
+   - does NOTHING until he presses «نفّذ», and then goes the SAME way the operation's own screen goes (the same queue, table or server function, the same
+     refusals: over the limit, stopped customer, expiry chosen by him, the same payment twice); one id per card, so a second try is never a second operation,
+   - shows where the operation got to (waiting, the robot typing, entered in PharmaFly, stopped).
+   Nothing is written to PharmaFly from here: its robot does that where it has learned the screen, and the card says so. Owner only, like the page. */
+(function (root) {
+  'use strict';
+  // ---------- every fixed text (the English lines are in ar/i18n-en.js, checked in tests/ask-ops.cjs) ----------
+  const T = {
+    payment: '💵 دفعة من عميل', sale: '🧾 بيعة', return: '↩️ مرتجع', transfer: '🔁 تحويل بين الخزن', drawdown: '⬇ تنزيل من حساب فارما مول', pay: '💸 دفع من الخزنة', stock: '📦 ظبط رصيد',
+    po: '🛒 إضافة للطلبية', creditOff: '⛔ وقف الآجل', creditOn: '✅ رجوع الآجل', limit: '✏️ حد جديد للعميل', phone: '📞 رقم للعميل', note: '📝 ملاحظة ليك', whatsapp: '💬 رسالة واتساب',
+    bag: '👜 نقل لحقيبة تانية', waitlist: '⏳ صنف في الانتظار', cancel: '✖ إلغاء عملية',
+    byRobot: 'الروبوت هيسجّلها في فارمافلاي', byHand: 'بتتسجّل هنا، وإنت بتدخّلها في فارمافلاي بإيدك', inSystem: 'بتتعمل في السيستم على طول',
+    go: 'نفّذ', no: 'سيبها', openWa: 'افتح الواتساب', loading: 'بيجيب البيانات…', busy: 'بينفّذ…', dropped: 'اتسابت، ومفيش حاجة اتنفذت.', agree: 'موافق', agreed: 'وافقت ✓',
+    amount: 'المبلغ', newLimit: 'الحد الجديد', noteF: 'ملاحظة', paidNow: 'دفع كام', number: 'الرقم', name: 'الاسم', qty: 'الكمية', item: 'الصنف', text: 'الكلام', from: 'من خزنة', to: 'إلى خزنة', box: 'الخزنة', bagTo: 'الحقيبة',
+    packs: 'علب', units: 'وحدات', price: 'السعر', expiry: 'الصلاحية', rightStock: 'الرصيد الصح', cash: 'بيع نقدي', cashReturn: 'مرتجع نقدي', remove: 'شيل السطر', total: 'الإجمالي', now: 'دلوقتي', after: 'بعدها', limitNow: 'الحد دلوقتي', noLimit: 'مالوش حد',
+    who: 'تقصد مين؟', whoVendor: 'تقصد أنهي مورد؟', whoCat: 'أنهي مصروف؟', owner: 'مسحوبات صاحب المنشأة', chooseBox: 'اختار الخزنة', chooseExp: 'اختار الصلاحية', chooseBag: 'اختار الحقيبة', chooseBatch: 'من أنهي صلاحية؟', newExp: 'صلاحية تانية', noExp: 'من غير صلاحية', expHint: 'شهر/سنة، زي 03/2028',
+    needWho: 'اختار الاسم الأول.', needAmount: 'اكتب المبلغ.', needWhole: 'اكتب المبلغ جنيهات صحيحة من غير قروش.', needBox: 'اختار الخزنة.', sameBox: 'اختار خزنتين مختلفتين.', lowBox: 'الرصيد في الخزنة أقل من المبلغ.', needText: 'اكتب الكلام.', needPhone: 'الرقم ده مش مظبوط. اكتبه زي 01012345678.',
+    needLines: 'مفيش أصناف.', needUnits: 'الصنف مش متجزأ: اكتب كام علبة.', needExp: 'اختار الصلاحية لكل صنف.', needPrice: 'اكتب سعر الصنف.', needQty: 'اكتب الكمية.', needBag: 'اختار الحقيبة.', needName: 'اكتب اسم الدوا.', sameStock: 'ده نفس الرصيد اللي في السيستم.', lowBatch: 'الصلاحية دي فيها أقل من كده.', partsMax: 'العلبة فيها {0} وحدة: اكتب وحدات أقل من كده.', expGone: 'الصلاحية دي خلصت.', onCount: 'الصنف ده بيتظبط من شاشة الجرد.',
+    sameLimit: 'ده نفس الحد اللي في كارته دلوقتي.', alreadyStopped: 'الآجل بتاعه موقوف أصلًا.', notStopped: 'الآجل بتاعه شغال أصلًا.', noNumber: 'مفيش رقم متسجل له. احفظ رقمه الأول.', fiveNumbers: 'العميل ده عليه 5 أرقام، شيل واحد من حسابه الأول.',
+    overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
+    drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
+    invoiceStock: 'لو الغلط جاي من فاتورة شرا، بيتصلّح من الفاتورة نفسها مش من هنا.', gone: 'منتهية', sameItemBag: 'الصنف في الحقيبة دي أصلًا', noBag: 'الصنف مش في أي حقيبة دلوقتي',
+    fail: 'ما اتنفذتش: {0}', failShort: 'ما اتنفذتش. جرّب تاني.', loadFail: 'مقدرتش أجيب البيانات: {0}', nothing: 'مش لاقي البيانات في السيستم.', itemsOff: 'الأصناف لسه ما اتحمّلتش. جرّب تاني لما النت يرجع.',
+    qPhone: 'متسجلة على الموبايل، وهتتبعت أول ما النت يرجع.', sent: 'اتسجّلت ✓ ومستنية تدخل فارمافلاي', asked: 'طلبك وصل للروبوت: هياخدها في أقل من دقيقة', typing: 'الروبوت بيكتبها في فارمافلاي دلوقتي', entered: 'دخلت فارمافلاي ✓', stoppedTemp: 'الروبوت وقف عندها. شوف سؤاله في «البيع المؤقت».', undone: 'اتلغت.', wiped: 'اتمسحت من «البيع المؤقت».',
+    lapWait: 'اتبعت للروبوت ✓ مستني اللاب وفارمافلاي مفتوح', lapRun: 'الروبوت شغال عليها دلوقتي', lapStop: 'الروبوت وقف: {0}', lapStopShort: 'الروبوت وقف عندها.', lapDone: 'خلصت في فارمافلاي ✓', lapOld: 'عدّى وقتها من غير ما تتنفذ.',
+    payDone: 'اتسجّل في «المدفوعات» ✓ دخّله في فارمافلاي، وهيتقفل لوحده لما يظهر.', poDone: 'اتضاف للطلبية ✓', stopDone: 'اتوقف الآجل ✓ رابطه بيقوله «حسابك موقوف»، وطلباته كاش بس.', startDone: 'رجع الآجل ✓', limitDone: 'اتسجّل ✓ الحد الجديد مستني يتنفذ في فارمافلاي.', phoneDone: 'اتحفظ الرقم ✓', noteDone: 'اتضافت لملاحظاتك ✓',
+    waDone: 'اتفتح الواتساب ومعاه الرسالة. دوس إرسال هناك.', bagDone: 'اتسجّل النقل ✓', waitDone: 'اتسجّل في الانتظار ✓', waitDup: 'كان متسجّل في الانتظار قبل كده.', cancelDone: 'اتلغت ✓', cancelLate: 'مبقاش ينفع تتلغي: {0}', isTyping: 'الروبوت بيكتبها دلوقتي', isEntered: 'دخلت فارمافلاي',
+    robotNow: '🤖 ادخلها دلوقتي', undo: 'الغيها', undoSure: 'متأكد؟ الغيها', openTemp: 'افتح البيع المؤقت', openCash: 'افتح الخزن', openPay: 'افتح المدفوعات', openDrafts: 'افتح الطلبيات', openCount: 'افتح الجرد', openWait: 'افتح الانتظار', openBags: 'افتح الحقائب',
+    lost: 'النت قطع وإنت بتنفّذ، ولسه معرفش وصلت ولا لأ. بتأكد من السيستم، ومش هتتكرر.', look: 'اتأكد دلوقتي', notArrived: 'اتأكدت: ما وصلتش السيستم. دوس «نفّذ» تاني لو لسه عاوزها.', tryAgain: 'النت قطع، ومعرفش وصلت ولا لأ. دوس «نفّذ» تاني: مش هتتكرر.',
+    leftUnsure: 'اتسابت. النت كان قاطع وإنت بتنفّذ، فبُص في شاشتها هل وصلت ولا لأ.', part: 'اتنفذ جزء منها بس: {0}', leftPart: 'اتسابت بعد ما اتنفذ جزء منها. راجعها في شاشتها.', changed: 'اتغيرت من مكان تاني دلوقتي. جرّب تاني.',
+    blind: 'مقدرتش أشوف دفعاته الأخيرة، فمعرفش لو الدفعة دي متسجلة قبل كده', expMiss: 'الصلاحيات مش متاحة دلوقتي: هتتسجّل من غير صلاحية', notInStock: 'الصلاحية دي مش في الرصيد', undoWait: 'اتشالت من الموبايل، وبتأكد إنها ما وصلتش السيستم.', typedStays: 'اللي اتسجّل منها في فارمافلاي بيفضل زي ما هو.',
+    stockOpen: 'فيه ظبط للصنف ده لسه مفتوح عند الروبوت. خلّصه أو الغيه من الجرد الأول.', stockOld: 'الصنف ده لسه متظبط، ورصيده هنا ما اتحدثش. استنى التحديث الجاي.', stockHad: 'فيه فرق متسجّل للصنف ده في الجرد وما اتظبطش، وهيتبدل بده', moveHad: 'فيه نقل مستني لـ {0}، وهيتبدل بده', openVendors: 'افتح الموردين',
+    anyPlace: 'في أي مكان', atPharmacy: 'لما أكون في الصيدلية', theirs: 'ليه عندنا {0} ج', ours: 'لينا عنده {0} ج',
+  };
+  const ERR = {
+    amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.',
+    party: 'المورد أو نوع المصروف مش موجود.', item: 'الصنف ده مش موجود في السيستم.', phone: 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.', qty: 'الكمية من 1 لـ 999.', name: 'اكتب اسم الدوا.', big: 'البيعة فيها أسطر كتير. قسّمها على اتنين.', total: 'الإجمالي صفر.',
+  };
+  const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel'];
+  const CANCELS = ['temp', 'transfer', 'drawdown', 'pay', 'limit', 'po', 'bag', 'stock'];
+  const DRAWER = 1;   // «درج خزينة النقدية» (ar/transfer.js)
+
+  // ---------- pure helpers (tests/ask-ops.cjs) ----------
+  const tpl = (s, ...a) => String(s).replace(/\{(\d+)\}/g, (_, i) => (a[+i] == null ? '' : a[+i]));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const r2 = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
+  const latin = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  // what he typed → a number with two decimals, or null. A comma only between thousands («1,250»): «12,50» is not 1250, it is asked again
+  function amountOf(s) {
+    const t = latin(s).trim().replace(/٫/g, '.').replace(/[،٬]/g, ',').replace(/\s+/g, ' ');
+    return /^(\d{1,9}|\d{1,3}(,\d{3}){1,2}|\d{1,3}( \d{3}){1,2})(\.\d{1,2})?$/.test(t) ? r2(t.replace(/[, ]/g, '')) : null;
+  }
+  // a count of boxes or units: digits only (an emptied box = 0); «1.5» and «-3» are not counts, and never 15 and 3
+  function countOf(s) { const t = latin(s).trim(); return t === '' ? 0 : /^\d{1,5}$/.test(t) ? Number(t) : NaN; }
+  const whole = (n) => n != null && n >= 1 && n <= 500000 && n === Math.trunc(n);
+  function money(n) {
+    const v = Math.abs(Number(n) || 0) < 0.005 ? 0 : Number(n);
+    const f = Math.abs(v % 1) > 0.005;
+    return v.toLocaleString('en-US', { minimumFractionDigits: f ? 2 : 0, maximumFractionDigits: 2 });
+  }
+  const id1 = (v) => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : null; };
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const line1 = (v, n) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  const idList = (v, max) => [...new Set((Array.isArray(v) ? v : v == null ? [] : [v]).map(id1).filter(Boolean))].slice(0, max);
+  const amt = (v) => { const n = r2(v); return typeof v !== 'boolean' && v != null && v !== '' && Number.isFinite(n) && n > 0 && n <= 5000000 ? n : null; };
+  const ym = (v) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || '')) ? String(v) : null);
+  // what the brain sent → a proposal made only of what we know, or null. Nothing here is trusted: a missing or odd number becomes an empty box for him to fill
+  function parse(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !KINDS.includes(raw.kind)) return null;
+    const k = raw.kind, who = idList(raw.customers ?? raw.customer, 6), rows = (Array.isArray(raw.lines) ? raw.lines : []).filter((l) => l && typeof l === 'object' && id1(l.i)).slice(0, 25);
+    const need = (o, ok) => (ok ? { kind: k, ...o } : null);
+    switch (k) {
+      case 'payment': return need({ customers: who, amount: amt(raw.amount), note: line1(raw.note, 200) }, who.length);
+      case 'sale': case 'return': {
+        const lines = rows.map((l) => ({ i: id1(l.i), q: Math.min(999, Math.max(1, Math.floor(Number(l.q) || 1))), u: l.u === 'unit' ? 'unit' : 'pack', p: amt(l.p), x: ym(l.x) }));
+        return need({ customers: who, lines, paid: k === 'sale' ? amt(raw.paid) : null, note: line1(raw.note, 200) }, lines.length);
+      }
+      case 'transfer': return need({ from: id1(raw.from), to: id1(raw.to), amount: amt(raw.amount) }, true);
+      case 'drawdown': return need({ box: id1(raw.box), amount: amt(raw.amount) }, true);
+      case 'pay': {
+        const to = ['vendor', 'expense', 'owner'].includes(raw.to) ? raw.to : null, party = to === 'owner' ? [] : idList(raw.party, 6);
+        return need({ to, party, box: id1(raw.box), amount: amt(raw.amount), note: line1(raw.note, 200) }, to && (to === 'owner' || party.length));
+      }
+      case 'stock': {
+        // to = the right total, d = the difference; in boxes, or in units (u:'unit')
+        const n = (v, min) => { const x = Math.trunc(Number(v)); return v != null && v !== '' && Number.isFinite(x) && x >= min && x <= 99999 ? x : null; };
+        const lines = rows.slice(0, 10).map((l) => ({ i: id1(l.i), to: n(l.to, 0), d: n(l.d, -99999), u: l.u === 'unit' ? 'unit' : 'pack', x: ym(l.x) }));
+        return need({ lines }, lines.length);
+      }
+      case 'po': {
+        const lines = rows.map((l) => ({ i: id1(l.i), q: amt(l.q) || 1 }));
+        return need({ lines }, lines.length);
+      }
+      case 'credit': return need({ customers: who, on: raw.on === true }, who.length && typeof raw.on === 'boolean');
+      case 'limit': { const v = Number(raw.amount); return need({ customers: who, amount: raw.amount === 0 ? 0 : Number.isFinite(v) && v > 0 && v <= 100000000 ? r2(v) : null }, who.length); }
+      case 'phone': return need({ customers: who, phone: line1(raw.phone, 20), name: line1(raw.name, 120) }, who.length);
+      case 'note': return need({ text: line1(raw.text, 500), place: raw.place === 'pharmacy' ? 'pharmacy' : 'any' }, line1(raw.text, 500));
+      case 'whatsapp': {
+        const vend = who.length ? [] : idList(raw.vendors ?? raw.vendor, 6);
+        return need({ customers: who, vendors: vend, text: String(raw.text || '').trim().slice(0, 1500) }, who.length || vend.length);
+      }
+      case 'bag': { const items = idList(raw.items, 25); return need({ items, to: /^(pv|gs|[0-9]{1,12})$/.test(String(raw.to || '')) ? String(raw.to) : '' }, items.length); }
+      case 'waitlist': return need({ item: id1(raw.item), name: line1(raw.name, 200), phone: line1(raw.phone, 20), person: line1(raw.person, 80), qty: Math.min(999, Math.max(1, Math.floor(Number(raw.qty) || 1))) }, id1(raw.item) || line1(raw.name, 200));
+      case 'cancel': {
+        // a stock card may hold several items: all its ids
+        const ids = (Array.isArray(raw.ids) ? raw.ids : [raw.id]).map((v) => String(v || '').toLowerCase()).filter((v) => UUID.test(v)).slice(0, 10);
+        const id = raw.what === 'temp' || raw.what === 'stock' ? ids[0] || null : id1(raw.id);
+        return need({ what: raw.what, id, ...(raw.what === 'stock' ? { ids } : {}) }, CANCELS.includes(raw.what) && id);
+      }
+      default: return null;
+    }
+  }
+  // the customer's balance in words (PharmaFly: above zero = he owes)
+  function balanceText(b) {
+    const v = Number(b) || 0;
+    return v > 0.5 ? `عليه ${money(v)} ج` : v < -0.5 ? `ليه ${money(-v)} ج` : 'خالص';
+  }
+  // a supplier's: above zero = we owe
+  const vendorText = (b) => { const v = Number(b) || 0; return v > 0.5 ? tpl(T.theirs, money(v)) : v < -0.5 ? tpl(T.ours, money(-v)) : 'خالص'; };
+  const expShow = (x) => (ym(x) ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
+  const titleOf = (s) => (s.kind === 'credit' ? (s.on ? T.creditOn : T.creditOff) : T[s.kind]);
+  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock'].includes(s.kind) ? T.byRobot : ['pay', 'limit'].includes(s.kind) ? T.byHand : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
+  // where a payment / bill of «البيع المؤقت» got to. now = ms
+  function tempState(r, queued, now) {
+    if (queued) return { text: T.qPhone, acts: ['undo'] };
+    if (!r) return { text: T.wiped, final: true, acts: [] };
+    if (r.status === 'entered') return { text: T.entered, cls: 'ok', final: true, acts: [] };
+    if (r.status === 'cancelled') return { text: T.undone, final: true, acts: [] };
+    const fresh = r.robot_state_at && (now - new Date(r.robot_state_at).getTime()) < 600000;
+    if (r.robot_state === 'typing' && fresh) return { text: T.typing, acts: [] };
+    if (r.robot_state === 'stopped') return { text: T.stoppedTemp, cls: 'bad', acts: ['openTemp'] };
+    if (r.robot_ask_at) return { text: T.asked, acts: [] };
+    return { text: T.sent, cls: 'ok', acts: ['robot', 'undo'] };
+  }
+  // part of it is already in PharmaFly (a transfer's first half, a drawdown's steps): cancelling does not take that back
+  const begun = (r) => !!r && (r.typed === true || Object.keys(r.steps || {}).length > 0);
+  // where a request the laptop's robot takes (a transfer, a drawdown, stock) got to
+  function lapState(list) {
+    const has = (s) => list.find((r) => r.status === s), st = has('stopped');
+    if (st) return { text: st.why ? tpl(T.lapStop, st.why) : T.lapStopShort, cls: 'bad', final: false, acts: ['screen'] };
+    if (has('running')) return { text: T.lapRun, acts: [] };
+    if (has('requested')) return { text: T.lapWait, cls: 'ok', acts: ['undo'] };
+    if (list.length && list.every((r) => r.status === 'cancelled')) return { text: T.undone, ...(list.some(begun) ? { note: T.typedStays } : {}), final: true, acts: [] };
+    if (has('expired')) return { text: T.lapOld, cls: 'bad', final: true, acts: [] };
+    return { text: list.length ? T.lapDone : T.lapWait, cls: 'ok', final: list.length > 0, acts: [] };
+  }
+  // the lines the brain is told with his next message: what became of the last cards (never a name or an amount)
+  function cardsNote(list) {
+    // the newest first; one that does not fit is left out whole (half an id would be nothing)
+    let s = '';
+    for (const o of list.slice(-3).reverse()) {
+      const e = (s ? '; ' : '') + o.spec.kind + (o.res ? '=done' + (o.ref ? ' ' + o.ref : '') : o.st === 'off' ? '=left' : o.st === 'lost' ? '=unknown' : '=waiting');
+      if (s.length + e.length <= 420) s += e;
+    }
+    return s;
+  }
+  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, lapState, cardsNote, tpl, titleOf, wayOf, expShow };
+  root.AskerAskOpsLib = api;
+  if (typeof module !== 'undefined') module.exports = api;
+  if (typeof document === 'undefined') return;
+
+  // ---------- the page ----------
+  const db = () => root.AskerApp && root.AskerApp.client;
+  const TS = () => root.AskerTempSale && root.AskerTempSale.order;
+  const uuid = () => (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
+  const errOf = (e) => String((e && e.message) || e || '');
+  // lost = no answer came back (the net, not a refusal: the server's refusals have a code): it may have been done, so the card never says it was not
+  const failed = (e) => Object.assign(new Error(errOf(e)), { lost: !(e && e.code) });
+  async function answer(p) { let r; try { r = await p; } catch (e) { throw failed(e); } if (r.error) throw failed(r.error); return r.data; }
+  const rows = async (p) => (await answer(p)) || [];
+  const done = async (p) => { await answer(p); };
+  // a server function that answers {ok, error}
+  const rpc = async (name, args) => (await answer(db().rpc(name, args))) || {};
+  // a look before anything is sent: if it fails, nothing was done
+  const first = async (p) => { try { return await p; } catch (e) { e.lost = false; throw e; } };
+  // the newest row before the press: a lost answer is looked for among the ones after it
+  async function mark(o, table) { const r = (await first(rows(db().from(table).select('id').order('id', { ascending: false }).limit(1))))[0]; o.mark = r ? Number(r.id) : 0; }
+  const since = async (o, table, cols) => rows(db().from(table).select(cols).gt('id', o.mark).order('id', { ascending: false }).limit(20));
+  const plain = (text, code) => Object.assign(new Error(text), { plain: true, code });
+  const refuse = (code) => plain(ERR[code] || T.failShort, code);
+  const stamp = () => new Date().toISOString();
+  const inOrder = (list, ids, key) => ids.map((i) => list.find((r) => Number(r[key]) === i)).filter(Boolean);
+  const name = (o, cls) => `<b class="notr ${cls || ''}" dir="auto">${esc(o)}</b>`;
+  const kv = (k, v, cls) => `<p class="ak-kv ${cls || ''}"><span>${esc(k)}</span> <b>${v}</b></p>`;
+  const num = (s) => `<span dir="ltr">${esc(s)}</span>`;
+  const pounds = (n) => `${num(money(n))} <span>ج</span>`;
+  const field = (label, f, v, o) => { const x = o || {}; return `<label class="ak-f"><span>${esc(label)}</span><input type="text" data-op-f="${f}" value="${esc(v ?? '')}" inputmode="${x.mode || 'decimal'}"${x.rtl ? '' : ' dir="ltr"'} autocomplete="off" maxlength="${x.max || 14}"${x.ph ? ` placeholder="${esc(x.ph)}"` : ''}></label>`; };
+  const area = (label, f, v, max) => `<label class="ak-f ak-wide"><span>${esc(label)}</span><textarea data-op-f="${f}" rows="3" maxlength="${max}" dir="auto">${esc(v || '')}</textarea></label>`;
+  const select = (label, f, v, list, empty, wide) => `<label class="ak-f${wide ? ' ak-wide' : ''}">${label ? `<span>${esc(label)}</span>` : ''}<select data-op-f="${f}">${empty == null ? '' : `<option value="">${esc(empty)}</option>`}${list.map(([i, t, off]) => `<option value="${esc(i)}"${String(i) === String(v ?? '') ? ' selected' : ''}${off ? ' disabled' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const boxList = (o) => (o.boxes || []).map((b) => [b.id, `${b.name} · ${money(b.balance)}`]);
+  const boxOf = (o, i) => (o.boxes || []).find((b) => String(b.id) === String(i || '')) || null;
+  const picked = (o) => (o.who ? o.who.list.find((p) => p.id === o.who.pick) || null : null);
+  const ask = (k, text) => ({ k, text });
+
+  // the names he may mean: one is taken at once, several wait for his tap
+  async function people(type, ids) {
+    let list = [];
+    if (type === 'customer') {
+      const [cs, stops] = await Promise.all([rows(db().from('ar_customers').select('id,name,balance,credit_limit').in('id', ids)), rows(db().from('ar_customer_stops').select('customer_id').in('customer_id', ids)).catch(() => [])]);
+      list = inOrder(cs, ids, 'id').map((c) => ({ id: Number(c.id), name: c.name, balance: Number(c.balance) || 0, limit: Number(c.credit_limit) || 0, stopped: stops.some((s) => Number(s.customer_id) === Number(c.id)) }));
+    } else if (type === 'vendor') list = inOrder(await rows(db().from('ar_vendors').select('id,name,short,balance').in('id', ids)), ids, 'id').map((v) => ({ id: Number(v.id), name: v.name || v.short, balance: Number(v.balance) || 0 }));
+    else list = inOrder(await rows(db().from('ar_cash_cats').select('id,name').in('id', ids)), ids, 'id').map((c) => ({ id: Number(c.id), name: c.name }));
+    if (!list.length) throw plain(T.nothing);
+    return { type, list, pick: list.length === 1 ? list[0].id : null };
+  }
+  const items = async (ids) => inOrder(await rows(db().from('ar_stock').select('item_id,name,arabic_name,price,packs,units,parts').in('item_id', ids)), ids, 'item_id');
+  const boxes = () => rows(db().from('ar_cash_accounts').select('id,name,balance').order('id'));
+  const qtyText = (p, u, k) => (root.AskerStockLib ? root.AskerStockLib.qtyText(p, u, k) : String(p));
+  const itemName = (it) => String(it.arabic_name || '').trim() || it.name;
+  function whoHtml(o) {
+    if (!o.who) return '';
+    const say = (p) => (o.who.type === 'customer' ? balanceText(p.balance) : o.who.type === 'vendor' ? vendorText(p.balance) : '');
+    if (o.who.list.length === 1) return `<p class="ak-who">${name(o.who.list[0].name)}${say(o.who.list[0]) ? ` <small>${esc(say(o.who.list[0]))}</small>` : ''}</p>`;
+    return `<p class="ak-lab">${esc(o.who.type === 'vendor' ? T.whoVendor : o.who.type === 'cat' ? T.whoCat : T.who)}</p><div class="ak-picks">` + o.who.list.map((p) =>
+      `<button type="button" class="ak-pick${p.id === o.who.pick ? ' on' : ''}" data-op-pick="${p.id}" aria-pressed="${p.id === o.who.pick}">${name(p.name)}${say(p) ? ` <small>${esc(say(p))}</small>` : ''}</button>`).join('') + '</div>';
+  }
+  const change = (from, to) => kv(T.now, `<span>${esc(from)}</span>`) + kv(T.after, `<span>${esc(to)}</span>`, 'ak-after');
+
+  // ---------- the operations. load: read what the card shows; picked: once a name is chosen; body: the boxes; info: what is worked out from them;
+  // asks: what he must agree to first; check: what still stops it; run: the operation; watch: where it got to; undo: take it back ----------
+  const temp = {
+    async watch(o) {
+      if (o.dropped) {
+        // taken off the phone; it may have reached the server just before, so it is looked for there, twice, and cancelled if it is there
+        try { await cancelTemp(o.id); return { text: T.undone, final: true, acts: [] }; } catch (e) {
+          if (e.code === 'no_request') { o.gone = (o.gone || 0) + 1; return o.gone > 1 ? { text: T.undone, final: true, acts: [] } : { text: T.undoWait, acts: [] }; }
+          if (!e.plain) return { text: T.undoWait, acts: [] };
+          o.dropped = false;   // the robot has it: what it says now is below
+        }
+      }
+      const q = !!(TS() && TS().queued(o.id)), r = q ? null : (await rows(db().from('ar_temp_sales').select('id,status,entered_ticket,robot_ask_at,robot_state,robot_state_at').eq('id', o.id).limit(1)))[0];
+      if (q) root.AskerTempSale.flush();
+      return tempState(r, q, Date.now());
+    },
+    async undo(o) {
+      if (TS() && TS().drop(o.id)) { o.dropped = true; return; }
+      await cancelTemp(o.id);
+    },
+    async robot(o) { await done(db().from('ar_temp_sales').update({ robot_ask_at: stamp(), robot_state: null, robot_state_at: null }).eq('id', o.id).eq('status', 'pending')); },
+    screen: 'tempsale',
+  };
+  // a waiting bill is cancelled only while it waits; read back, because the robot may have just entered it
+  async function cancelTemp(id) {
+    const get = async () => (await rows(db().from('ar_temp_sales').select('id,status,robot_state,robot_state_at').eq('id', id).limit(1)))[0];
+    const r = await get();
+    if (!r) throw refuse('no_request');
+    if (r.status === 'pending' && r.robot_state === 'typing' && Date.now() - new Date(r.robot_state_at).getTime() < 600000) throw plain(tpl(T.cancelLate, T.isTyping));
+    if (r.status === 'pending') await done(db().from('ar_temp_sales').update({ status: 'cancelled', updated_at: stamp() }).eq('id', id).eq('status', 'pending'));
+    const n = await get();
+    if (n && n.status === 'entered') throw plain(tpl(T.cancelLate, T.isEntered));
+  }
+  const bill = {
+    ...temp,
+    async load(o) {
+      if (!TS() || !(await TS().prepare())) throw plain(T.itemsOff);
+      const ids = o.spec.customers;
+      if (ids.length) {
+        const list = (await Promise.all(ids.map((i) => TS().customer(i)))).filter(Boolean).map((c) => ({ ...c, id: Number(c.id) }));
+        if (!list.length) throw plain(T.nothing);
+        o.who = { type: 'customer', list, pick: list.length === 1 ? list[0].id : null };
+      }
+      o.lines = (await Promise.all(o.spec.lines.map((l) => TS().line(o.spec.kind, l)))).filter(Boolean);
+      if (!o.lines.length) throw refuse('item');
+      o.lost = o.spec.lines.length - o.lines.length;
+      Object.assign(o.f, { paid: o.spec.paid ? String(o.spec.paid) : '', note: o.spec.note });
+      // a return's date that is not in the stock is shown written in its own box, never hidden behind the list
+      o.lines.forEach((l, i) => { const out = l.ask === 'list' && l.x && !l.dates.some((d) => d.x === l.x); o.f['x' + i] = out ? 'new' : l.x || ''; if (out) o.f['n' + i] = expShow(l.x); });
+    },
+    body(o) {
+      const ret = o.spec.kind === 'return';
+      return (o.who ? whoHtml(o) : `<p class="ak-who"><b>${esc(ret ? T.cashReturn : T.cash)}</b></p>`) + (o.lost ? `<p class="ak-bad">${esc(ERR.item)}</p>` : '') +
+        '<div class="ak-items">' + o.lines.map((l, i) => {
+          const v = TS().view(l), box = (f, label, val) => `<label class="ak-q"><input type="text" inputmode="numeric" dir="ltr" data-op-f="${f}${i}" value="${esc(val)}" maxlength="4" autocomplete="off"><span>${esc(label)}</span></label>`;
+          const write = (f, val) => `<label class="ak-f"><input type="text" inputmode="numeric" dir="ltr" data-op-f="${f}${i}" value="${esc(val || '')}" placeholder="${esc(T.expHint)}" maxlength="7" autocomplete="off"></label>`;
+          const date = v.ask === 'list' ? select('', 'x' + i, o.f['x' + i], [...v.dates.map((d) => [d.x, `${expShow(d.x)} · ${qtyText(d.k, d.u, v.k)}${d.gone ? ' · ' + T.gone : ''}`, d.gone && !ret]), ...(ret ? [['new', T.newExp]] : [])], T.chooseExp) + (ret && o.f['x' + i] === 'new' ? write('n', o.f['n' + i]) : '')
+            : v.ask === 'type' ? write('x', expShow(v.x) || o.f['x' + i]) : '';
+          return `<div class="ak-item"><p>${name(v.ar || v.name)}${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p><div class="ak-row">${box('q', T.packs, v.q)}${v.k > 1 ? box('w', T.units, v.w) : ''}` +
+            (v.vp ? `<label class="ak-q ak-p"><input type="text" inputmode="decimal" dir="ltr" data-op-f="p${i}" value="${esc(v.p || '')}" maxlength="9" autocomplete="off"><span>${esc(T.price)}</span></label>` : '') + `${date}<b class="ak-lt" data-op-lt="${i}">${pounds(v.total)}</b></div><small class="ak-warn" data-op-lw="${i}">${esc(bill.warn(v, ret))}</small></div>`;
+        }).join('') + '</div>' + (o.who && !ret ? field(T.paidNow, 'paid', o.f.paid) : '') + field(T.noteF, 'note', o.f.note, { mode: 'text', rtl: true, max: 200 });
+    },
+    warn: (v, ret) => (!ret && v.q * v.k + v.w > v.have + 1e-9 ? tpl(T.overStock, qtyText(Math.trunc(v.have / v.k), v.have % v.k, v.k)) : ret && v.ask === 'list' && v.x && !v.dates.some((d) => d.x === v.x) ? T.notInStock : ''),
+    set(o, f, val) {
+      const m = /^([qwpxn])(\d+)$/.exec(f), l = m && o.lines[+m[2]];
+      if (!l) return false;
+      if (m[1] === 'x' || m[1] === 'n') {
+        const v = m[1] === 'x' && val === 'new' ? o.f['n' + m[2]] : val;   // «صلاحية تانية» = the date written in its box
+        o.xbad = v ? TS().date(o.spec.kind, l, v) : (l.x = null, l.bs = null, '');
+      } else if (m[1] === 'p') { const p = amountOf(val); if (p) TS().price(l, p); }
+      else { const [q, w] = bill.seen(o, +m[2]); if (q >= 0 && w >= 0) { TS().qty(l, 'w', w); TS().qty(l, 'q', q); TS().qty(l, 'w', w); } }
+      return true;
+    },
+    redraw: (f, o) => { const m = /^x(\d+)$/.exec(f); return !!m && o.spec.kind === 'return' && o.lines[+m[1]].ask === 'list'; },
+    // what the boxes of a line show now (an emptied box = 0, not a whole number = NaN)
+    seen(o, i) { const l = o.lines[i], g = (f, v) => (o.f[f + i] === undefined ? v : countOf(o.f[f + i])); return [g('q', l.q), g('w', l.w)]; },
+    now(o) { return TS().bill(o.spec.kind, o.lines, picked(o), o.who && o.spec.kind === 'sale' ? amountOf(o.f.paid) || 0 : 0, 0); },
+    info(o) { const b = bill.now(o), c = picked(o); return kv(T.total, pounds(b.total), 'ak-after') + (c ? change(balanceText(c.balance), balanceText(b.after)) : ''); },
+    asks(o) { const b = bill.now(o); return [o.lines.some((l) => l.xmiss) && ask('nodate', T.expMiss), b.stopped && ask('stopped', T.isStopped), b.over && ask('over', tpl(T.overLimit, money(b.over.after - b.over.lim)))].filter(Boolean); },
+    check(o) {
+      if (o.who && !picked(o)) return T.needWho;
+      if (o.f.paid && amountOf(o.f.paid) == null) return T.needAmount;
+      for (let i = 0; i < o.lines.length; i++) {
+        const l = o.lines[i], [q, w] = bill.seen(o, i);
+        if (q !== l.q || w !== l.w) return T.needQty;
+        if (l.k > 1 && w >= l.k) return tpl(T.partsMax, l.k);
+        if (o.f['p' + i] !== undefined && amountOf(o.f['p' + i]) !== l.p) return T.needPrice;
+      }
+      if (o.xbad === 'gone') return T.expGone;
+      return { empty: T.needLines, units: T.needUnits, date: T.needExp, price: T.needPrice }[TS().problem(o.lines)] || '';
+    },
+    async run(o) {
+      const r = await TS().save({ id: o.id, kind: o.spec.kind, lines: o.lines, customer: picked(o), paid: o.who && o.spec.kind === 'sale' ? amountOf(o.f.paid) || 0 : 0, note: o.f.note, adj: 0, yes: { over: !!o.ok.over, stopped: !!o.ok.stopped } });
+      if (!r.ok) throw refuse(r.why);
+    },
+  };
+  // the differences these cards wrote are marked, and a cancelled one is closed: it is not a count of his that waits in the count screen
+  const FROM_ASK = 'من «اسأل السيستم»';
+  const dropEntries = (ids) => done(db().from('ar_count_entries').update({ status: 'cancelled', updated_at: stamp() }).in('id', ids).eq('status', 'pending').eq('note', FROM_ASK));
+  // the laptop's requests share their states
+  const lapUndo = (fn) => async (o) => { const r = await rpc(fn, { p_id: o.ref2, p_action: 'cancel' }); if (!r.ok) throw refuse(r.error); };
+  // what he paid in the last day: waiting on this phone, waiting on the server, and PharmaFly's own
+  async function paidLately(id) {
+    const since = new Date(Date.now() - 864e5), p = (n) => String(n).padStart(2, '0'), local = `${since.getFullYear()}-${p(since.getMonth() + 1)}-${p(since.getDate())}T${p(since.getHours())}:${p(since.getMinutes())}:00`;
+    const [a, b] = await Promise.all([rows(db().from('ar_temp_sales').select('paid,status').eq('customer_id', id).eq('kind', 'payment').gte('sold_at', since.toISOString())),
+      rows(db().from('ar_customer_moves').select('paid,total,kind').eq('customer_id', id).eq('kind', 'payment').gte('at', local))]);
+    return [...(TS() ? TS().payments(id) : []), ...a.filter((r) => r.status !== 'cancelled').map((r) => Math.abs(Number(r.paid) || 0)), ...b.map((r) => Math.abs(Number(r.paid) || Number(r.total) || 0))];
+  }
+  const PAY_OPEN = () => rows(db().from('ar_pay_orders').select('id,kind,vendor_id,cat_id,amount,status').in('status', ['waiting', 'approved', 'mismatch']));
+  const OPS = {
+    payment: {
+      ...temp,
+      async load(o) { o.who = await people('customer', o.spec.customers); Object.assign(o.f, { amount: o.spec.amount || '', note: o.spec.note }); },
+      async picked(o, c) { try { o.recent = await paidLately(c.id); o.blind = false; } catch (e) { o.blind = true; } },
+      body: (o) => whoHtml(o) + field(T.amount, 'amount', o.f.amount) + field(T.noteF, 'note', o.f.note, { mode: 'text', rtl: true, max: 200 }),
+      info(o) { const c = picked(o), a = amountOf(o.f.amount); return c && a ? change(balanceText(c.balance), balanceText(c.balance - a)) : ''; },
+      asks(o) { const a = amountOf(o.f.amount); return [o.blind && ask('blind', T.blind), a && (o.recent || []).some((x) => Math.abs(x - a) < 0.01) && ask('again', tpl(T.dupPay, money(a)))].filter(Boolean); },
+      check: (o) => (!picked(o) ? T.needWho : !amountOf(o.f.amount) ? T.needAmount : ''),
+      async run(o) {
+        // the last day looked at again: another card, or another phone, may have recorded it since this one was drawn
+        const c = picked(o);
+        await OPS.payment.picked(o, c);
+        if (OPS.payment.asks(o).some((a) => !o.ok[a.k])) return false;
+        const rec = await root.AskerTempSale.queuePayment({ customer: { id: c.id, name: c.name }, amount: amountOf(o.f.amount), note: o.f.note, id: o.id });
+        if (!rec) throw refuse('amount');
+        return true;
+      },
+    },
+    sale: bill,
+    return: bill,
+    transfer: {
+      async load(o) { o.boxes = await boxes(); Object.assign(o.f, { from: boxOf(o, o.spec.from) ? o.spec.from : '', to: boxOf(o, o.spec.to) ? o.spec.to : '', amount: o.spec.amount || '' }); },
+      body: (o) => select(T.from, 'from', o.f.from, boxList(o), T.chooseBox) + select(T.to, 'to', o.f.to, boxList(o), T.chooseBox) + field(T.amount, 'amount', o.f.amount, { mode: 'numeric' }),
+      info(o) {
+        const f = boxOf(o, o.f.from), t = boxOf(o, o.f.to), a = amountOf(o.f.amount);
+        return f && t && a && f !== t ? `<p class="ak-kv">${name(f.name)} <b>${pounds(Number(f.balance) - a)}</b></p><p class="ak-kv">${name(t.name)} <b>${pounds(Number(t.balance) + a)}</b></p>` : '';
+      },
+      asks: (o) => [[o.f.from, o.f.to].some((i) => Number(i) === DRAWER) && ask('drawer', T.drawer), o.again && ask('again', T.dupMove)].filter(Boolean),
+      check(o) {
+        const f = boxOf(o, o.f.from), t = boxOf(o, o.f.to), a = amountOf(o.f.amount);
+        return !f || !t ? T.needBox : f === t ? T.sameBox : !whole(a) ? T.needWhole : Number(f.balance) < a ? T.lowBox : '';
+      },
+      async run(o) {
+        await mark(o, 'ar_transfers');
+        const r = await rpc('ar_transfer_request', { p_amount: amountOf(o.f.amount), p_from: Number(o.f.from), p_to: Number(o.f.to), p_again: !!o.ok.again });
+        if (!r.ok && r.error === 'same_recent') { o.again = true; return false; }
+        if (!r.ok) throw refuse(r.error);
+        o.ref2 = r.id;
+      },
+      async find(o) { const r = (await since(o, 'ar_transfers', 'id,amount,from_id,to_id')).find((x) => Number(x.amount) === amountOf(o.f.amount) && Number(x.from_id) === Number(o.f.from) && Number(x.to_id) === Number(o.f.to)); if (r) o.ref2 = r.id; return !!r; },
+      watch: async (o) => lapState(await rows(db().from('ar_transfers').select('id,status,typed,why').eq('id', o.ref2))),
+      undo: lapUndo('ar_transfer_act'), screen: 'cash',
+    },
+    drawdown: {
+      async load(o) { o.boxes = (await boxes()).filter((b) => Number(b.id) !== DRAWER); Object.assign(o.f, { box: boxOf(o, o.spec.box) ? o.spec.box : '', amount: o.spec.amount || '' }); },
+      body: (o) => field(T.amount, 'amount', o.f.amount, { mode: 'numeric' }) + select(T.to, 'box', o.f.box, boxList(o), T.chooseBox),
+      info: () => '',
+      asks: (o) => (o.again ? [ask('again', T.dupMove)] : []),
+      check: (o) => (!whole(amountOf(o.f.amount)) ? T.needWhole : !boxOf(o, o.f.box) ? T.needBox : ''),
+      async run(o) {
+        await mark(o, 'ar_drawdowns');
+        const r = await rpc('ar_drawdown_request', { p_amount: amountOf(o.f.amount), p_account: Number(o.f.box), p_again: !!o.ok.again });
+        if (!r.ok && r.error === 'same_today') { o.again = true; return false; }
+        if (!r.ok) throw refuse(r.error);
+        o.ref2 = r.id;
+      },
+      async find(o) { const r = (await since(o, 'ar_drawdowns', 'id,amount,account_id')).find((x) => Number(x.amount) === amountOf(o.f.amount) && Number(x.account_id) === Number(o.f.box)); if (r) o.ref2 = r.id; return !!r; },
+      watch: async (o) => lapState(await rows(db().from('ar_drawdowns').select('id,status,steps,why').eq('id', o.ref2))),
+      undo: lapUndo('ar_drawdown_act'), screen: 'vendors',   // its card, with «كمّل» and «الغيه», is in the Pharma Mall statement
+    },
+    pay: {
+      async load(o) {
+        const s = o.spec;
+        [o.boxes, o.who] = await Promise.all([boxes(), s.to === 'owner' ? null : people(s.to === 'vendor' ? 'vendor' : 'cat', s.party)]);
+        Object.assign(o.f, { box: boxOf(o, s.box) ? s.box : '', amount: s.amount || '', note: s.note });
+        o.orders = await PAY_OPEN();
+      },
+      body: (o) => (o.who ? whoHtml(o) : `<p class="ak-who"><b>${esc(T.owner)}</b></p>`) + field(T.amount, 'amount', o.f.amount) + select(T.box, 'box', o.f.box, boxList(o), T.chooseBox) + field(T.noteF, 'note', o.f.note, { mode: 'text', rtl: true, max: 200 }),
+      info(o) {
+        const p = picked(o), b = boxOf(o, o.f.box), a = amountOf(o.f.amount);
+        return a ? (p && o.who.type === 'vendor' ? change(vendorText(p.balance), vendorText(p.balance - a)) : '') + (b ? `<p class="ak-kv">${name(b.name)} <b>${pounds(Number(b.balance) - a)}</b></p>` + (Number(b.balance) < a ? `<p class="ak-warn">${esc(T.lowBox)}</p>` : '') : '') : '';
+      },
+      asks(o) {
+        const p = picked(o), a = amountOf(o.f.amount), to = o.spec.to;
+        return a && (to === 'owner' || p) && (o.orders || []).some((x) => x.kind === to && Math.abs(Number(x.amount) - a) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id)) ? [ask('again', tpl(T.dupOrder, money(a)))] : [];
+      },
+      check: (o) => (o.who && !picked(o) ? T.needWho : !amountOf(o.f.amount) ? T.needAmount : !boxOf(o, o.f.box) ? T.needBox : ''),
+      saved: { text: T.payDone, cls: 'ok', final: true, acts: ['screen', 'undo'] },
+      async find(o) {
+        const to = o.spec.to, p = picked(o), r = (await since(o, 'ar_pay_orders', 'id,kind,vendor_id,cat_id,account_id,amount')).find((x) => x.kind === to && Number(x.account_id) === Number(o.f.box) && Math.abs(Number(x.amount) - amountOf(o.f.amount)) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id));
+        if (r) { o.ref2 = r.id; o.res = OPS.pay.saved; }
+        return !!r;
+      },
+      async run(o) {
+        // the open orders looked at again: the server makes a new one on every press, so another card's must be seen here
+        o.orders = await first(PAY_OPEN());
+        if (OPS.pay.asks(o).some((a) => !o.ok[a.k])) return false;
+        await mark(o, 'ar_pay_orders');
+        const r = await rpc('ar_pay_order_save', { p_id: null, p_kind: o.spec.to, p_account: Number(o.f.box), p_party: o.who ? picked(o).id : null, p_amount: amountOf(o.f.amount), p_memo: String(o.f.note || '').trim() || null, p_approve: true });
+        if (!r.ok) throw refuse(r.error);
+        o.ref2 = r.id;
+        o.res = OPS.pay.saved;
+        return true;
+      },
+      async undo(o) { const r = await rpc('ar_pay_order_act', { p_id: o.ref2, p_action: 'cancel' }); if (!r.ok) throw refuse(r.error); },
+      screen: 'pay',
+    },
+    stock: {
+      async load(o) {
+        const its = await items(o.spec.lines.map((l) => l.i));
+        let file = null;
+        try { const { data } = await db().storage.from('asker-private').download('count/stock.json'); file = data ? JSON.parse(await data.text()) : null; } catch (e) { file = null; }
+        const by = new Map(((file && file.items) || []).map((it) => [Number(it.i), it]));
+        o.lines = [];
+        for (const l of o.spec.lines) {
+          const s = its.find((r) => Number(r.item_id) === l.i);
+          const none = !by.get(l.i) && s && !Number(s.packs) && !Number(s.units);   // nothing in stock: it is not in the count's file
+          const it = by.get(l.i) || (none ? { i: l.i, n: s.name, p: Number(s.parts) || 1, b: [], s: null } : null);
+          if (!it) continue;   // its own screen is the place
+          const t = TS() ? await TS().item(l.i).catch(() => null) : null;
+          const k = it.p > 1 ? it.p : 1, C = root.AskerCountLib, b = (it.b || []).map((x) => ({ x: x.x || null, n: C.toUnits(x.k, x.u, k) })), cur = b.reduce((t, x) => t + x.n, 0);
+          const step = l.u === 'unit' ? 1 : k, right = l.to != null ? l.to * step : l.d != null ? cur + l.d * step : cur, key = l.x && b.some((x) => x.x === l.x) ? l.x : b.length === 1 ? b[0].x || '-' : '', i = o.lines.length;
+          o.lines.push({ id: uuid(), it, k, b, cur, dated: !!(t && t.hasExp), name: s ? itemName(s) : it.n });
+          Object.assign(o.f, { ['q' + i]: String(Math.trunc(Math.max(0, right) / k)), ['w' + i]: String(Math.max(0, right) % k), ['x' + i]: key, ['n' + i]: '' });
+        }
+        if (!o.lines.length) throw plain(its.length ? T.onCount : ERR.item);
+        o.lost = o.spec.lines.length - o.lines.length;
+        o.at = file ? new Date(file.data_at).getTime() || 0 : 0;   // the pharmacy's wall time, as the phone's
+        await OPS.stock.holds(o);
+      },
+      // the stock shown is the file's: an item whose correction is still with the robot, or was typed after the file, is not corrected twice. A difference from the
+      // count screen that was never sent is replaced (the same entry), as the count screen itself does
+      async holds(o) {
+        const ids = o.lines.map((l) => Number(l.it.i));
+        const [ap, en] = await Promise.all([rows(db().from('ar_count_apply').select('entry_id,item_id,status,done_at').in('item_id', ids).in('status', ['requested', 'running', 'stopped', 'done'])),
+          rows(db().from('ar_count_entries').select('id,item_id,counted_at').in('item_id', ids).eq('status', 'pending').eq('result', 'diff'))]);
+        for (const l of o.lines) {
+          const of = (r) => Number(r.item_id) === Number(l.it.i), had = en.filter(of).sort((a, b) => (String(a.counted_at) < String(b.counted_at) ? 1 : -1))[0];
+          l.hold = ap.some((r) => of(r) && r.status !== 'done') ? T.stockOpen : ap.some((r) => of(r) && r.status === 'done' && new Date(r.done_at).getTime() > o.at) ? T.stockOld : '';
+          l.had = !!had && !(o.ids || []).includes(had.id);
+          if (had) l.id = had.id;
+        }
+      },
+      diff(o, i) { const l = o.lines[i], g = (f) => countOf(o.f[f + i]); return l.hold ? 0 : g('q') * l.k + (l.k > 1 ? g('w') : 0) - l.cur; },
+      // which expiry the difference is on: null = not chosen yet, {x} otherwise (x null = the item has none)
+      batch(o, i) {
+        const l = o.lines[i], v = o.f['x' + i];
+        if (l.b.length && v !== 'new') return v ? { x: v === '-' ? null : v } : null;
+        const raw = String(o.f['n' + i] || '').trim();
+        if (!raw) return l.b.length || l.dated ? null : { x: null };
+        const x = root.AskerTempSaleLib.parseExp(raw);
+        return x ? { x } : null;
+      },
+      body: (o) => (o.lost ? `<p class="ak-bad">${esc(T.onCount)}</p>` : '') + '<div class="ak-items">' + o.lines.map((l, i) => {
+        const q = (f, label) => `<label class="ak-q"><input type="text" inputmode="numeric" dir="ltr" data-op-f="${f}${i}" value="${esc(o.f[f + i])}" maxlength="5" autocomplete="off"><span>${esc(label)}</span></label>`;
+        const say = (n) => qtyText(Math.trunc(n / l.k), n % l.k, l.k);
+        const top = `<div class="ak-item"><p>${name(l.name)} <small>${esc(tpl(T.have, say(l.cur)))}</small></p>`;
+        if (l.hold) return top + `<small class="ak-warn">${esc(l.hold)}</small></div>`;
+        return top + `<div class="ak-row"><span class="ak-lab">${esc(T.rightStock)}</span>${q('q', T.packs)}${l.k > 1 ? q('w', T.units) : ''}</div>` +
+          (l.b.length ? select('', 'x' + i, o.f['x' + i], [...l.b.map((b) => [b.x || '-', `${b.x ? expShow(b.x) : T.noExp} · ${say(b.n)}`]), ['new', T.newExp]], T.chooseBatch, true) : '') +
+          (!l.b.length || o.f['x' + i] === 'new' ? field(T.expiry, 'n' + i, o.f['n' + i], { mode: 'numeric', max: 7, ph: T.expHint }) : '') + (l.had ? `<small class="ak-warn">${esc(T.stockHad)}</small>` : '') + '</div>';
+      }).join('') + `</div><p class="ak-hint">${esc(T.invoiceStock)}</p>`,
+      info: (o) => o.lines.map((l, i) => { const d = OPS.stock.diff(o, i), b = OPS.stock.batch(o, i); return d ? `<p class="ak-kv">${name(l.name)} <b>${esc(root.AskerCountLib.diffLine({ d, x: b ? b.x : null }, l.k))}</b></p>` : ''; }).join(''),
+      redraw: (f) => /^x\d+$/.test(f),
+      check(o) {
+        let any = false;
+        for (let i = 0; i < o.lines.length; i++) {
+          const d = OPS.stock.diff(o, i), b = OPS.stock.batch(o, i), l = o.lines[i];
+          if (Number.isNaN(d)) return T.needQty;
+          if (!d) continue;
+          any = true;
+          if (!b) return T.needExp;
+          const have = l.b.find((x) => (x.x || null) === b.x);
+          if (d < 0 && (have ? have.n : 0) + d < 0) return T.lowBatch;
+        }
+        return any ? '' : o.lines.every((l) => l.hold) ? o.lines[0].hold : T.sameStock;
+      },
+      async run(o) {
+        const held = o.lines.map((l) => l.hold + l.had).join();
+        await first(OPS.stock.holds(o));
+        if (o.lines.map((l) => l.hold + l.had).join() !== held) return false;   // changed since the card was drawn: he sees it, then presses again
+        const at = stamp(), recs = [];
+        o.lines.forEach((l, i) => {
+          const d = OPS.stock.diff(o, i);
+          if (!d) return;
+          const x = OPS.stock.batch(o, i).x, known = l.b.some((b) => (b.x || null) === x);
+          recs.push(root.AskerCountLib.entry({ id: l.id, at, item: l.it, edits: known ? { [x || '-']: d } : {}, extra: known ? [] : [{ x, d }], sectionTo: null, note: FROM_ASK }));
+        });
+        o.ids = recs.map((r) => r.id);
+        try {
+          for (const r of recs) await done(db().from('ar_count_entries').upsert(r, { onConflict: 'id' }));
+          const r = await rpc('ar_count_apply_request', { p_ids: o.ids });
+          if (!r.ok) throw refuse(r.error);
+        } catch (e) { if (!e.lost) await dropEntries(o.ids).catch(() => {}); throw e; }
+        return true;
+      },
+      find: async (o) => (await rows(db().from('ar_count_apply').select('entry_id').in('entry_id', o.ids).neq('status', 'cancelled'))).length > 0,
+      watch: async (o) => lapState(await rows(db().from('ar_count_apply').select('entry_id,status,why').in('entry_id', o.ids))),
+      async undo(o) { for (const id of o.ids) { const r = await rpc('ar_count_apply_cancel', { p_id: id }); if (!r.ok) throw refuse(r.error); } await dropEntries(o.ids); },
+      // «سيبها» after a try that did not finish: its differences do not stay behind for a later «ظبط الفروقات»
+      leave: async (o) => { if (o.ids) await dropEntries(o.ids); },
+      screen: 'count',
+    },
+    po: {
+      async load(o) {
+        const ids = o.spec.lines.map((l) => l.i);
+        const [its, open] = await Promise.all([items(ids), rows(db().from('ar_po_items').select('id,item_id,qty').eq('status', 'open').in('item_id', ids)), Promise.resolve(root.AskerAlerts && root.AskerAlerts.load(false)).catch(() => null)]);
+        if (!its.length) throw refuse('item');
+        o.lines = its.map((it) => ({ it, open: open.find((p) => Number(p.item_id) === Number(it.item_id)) || null }));
+        o.lost = ids.length - its.length;
+        o.lines.forEach((l, i) => { o.f['q' + i] = String(o.spec.lines.find((x) => x.i === Number(l.it.item_id)).q); });
+      },
+      body: (o) => (o.lost ? `<p class="ak-bad">${esc(ERR.item)}</p>` : '') + '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(tpl(T.have, qtyText(l.it.packs, l.it.units, l.it.parts)))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p>` +
+        `<div class="ak-row"><label class="ak-q"><input type="text" inputmode="decimal" dir="ltr" data-op-f="q${i}" value="${esc(o.f['q' + i])}" maxlength="6" autocomplete="off"><span>${esc(T.packs)}</span></label></div>${l.open ? `<small class="ak-warn">${esc(tpl(T.inPo, money(l.open.qty)))}</small>` : ''}</div>`).join('') + '</div>',
+      info: () => '',
+      check: (o) => (!o.lines.length ? T.needLines : o.lines.some((l, i) => !(amountOf(o.f['q' + i]) > 0) || amountOf(o.f['q' + i]) > 9999) ? T.needQty : ''),
+      async run(o) {
+        const S = root.AskerSeasonLib, d = root.AskerAlerts && root.AskerAlerts.data && root.AskerAlerts.data();
+        // true = an open line really took the new number (an invoice may have closed it since the card was drawn)
+        const put = async (id, q) => (await rows(db().from('ar_po_items').update({ qty: q, updated_at: stamp() }).eq('item_id', id).eq('status', 'open').select('id'))).length > 0;
+        o.part = false;
+        for (let i = 0; i < o.lines.length; i++) {
+          const { it } = o.lines[i], id = Number(it.item_id), q = amountOf(o.f['q' + i]);
+          if (await put(id, q)) { o.part = true; continue; }
+          let short = null;
+          for (const b of (d && d.bags && d.bags.list) || []) short = short || (b.items || []).find((x) => Number(x.id) === id) || null;
+          const n = (v) => Number(v) || 0;
+          const r = await db().from('ar_po_items').insert({ item_id: id, item_name: String(it.name).slice(0, 200), bag: (S && S.bagIn(d, id)) || null, qty: q, status: 'open', item: { have: n(it.packs), sold30: n(short && short.sold30), min: n(short && short.min), need: q, last_buy: (short && short.last_buy) || null } }).select('id');
+          // the laptop's order put it in meanwhile: that line takes the number
+          if (r.error && (r.error.code === '23505' || /one_open|duplicate/i.test(errOf(r.error)))) { if (!(await put(id, q))) throw plain(T.changed); } else if (r.error) throw failed(r.error);
+          o.part = true;
+        }
+        o.res = { text: T.poDone, cls: 'ok', final: true, acts: ['screen'] };
+      },
+      screen: 'drafts',
+    },
+    credit: {
+      load: async (o) => { o.who = await people('customer', o.spec.customers); },
+      body: whoHtml, info: () => '',
+      check(o) { const c = picked(o); return !c ? T.needWho : c.stopped && !o.spec.on ? T.alreadyStopped : !c.stopped && o.spec.on ? T.notStopped : ''; },
+      async run(o) {
+        const t = db().from('ar_customer_stops'), id = picked(o).id;
+        await done(o.spec.on ? t.delete().eq('customer_id', id) : t.upsert({ customer_id: id }, { onConflict: 'customer_id' }));
+        o.res = { text: o.spec.on ? T.startDone : T.stopDone, cls: 'ok', final: true, acts: [] };
+      },
+    },
+    limit: {
+      async load(o) { o.who = await people('customer', o.spec.customers); o.f.amount = o.spec.amount ?? ''; },
+      async picked(o, c) { o.req = (await rows(db().from('ar_limit_requests').select('id,new_limit').eq('customer_id', c.id).eq('status', 'pending').limit(1)))[0] || null; },
+      body: (o) => whoHtml(o) + field(T.newLimit, 'amount', o.f.amount),
+      info(o) { const c = picked(o); return c ? kv(T.limitNow, c.limit ? pounds(c.limit) : `<span>${esc(T.noLimit)}</span>`) + (o.req ? `<p class="ak-hint">${esc(tpl(T.pendingLimit, money(o.req.new_limit)))}</p>` : '') : ''; },
+      check(o) { const c = picked(o), a = amountOf(o.f.amount); return !c ? T.needWho : a == null ? T.needAmount : !o.req && a === c.limit ? T.sameLimit : ''; },
+      async run(o) {
+        const c = picked(o), v = amountOf(o.f.amount), t = () => db().from('ar_limit_requests');
+        // the waiting request takes the new number; if it was closed since, a new one is made
+        const put = async () => (await rows(t().update({ new_limit: v }).eq('customer_id', c.id).eq('status', 'pending').select('id'))).length > 0;
+        if (!(await put())) { const { error } = await t().insert({ customer_id: c.id, old_limit: c.limit || null, new_limit: v }); if (error && !(error.code === '23505' && await put())) throw failed(error); }
+        o.res = { text: T.limitDone, cls: 'ok', final: true, acts: [] };
+      },
+    },
+    phone: {
+      async load(o) { o.who = await people('customer', o.spec.customers); Object.assign(o.f, { phone: o.spec.phone, name: o.spec.name }); },
+      async picked(o, c) { o.nums = await rows(db().from('ar_customer_phones').select('customer_id,phone,contact_name').eq('customer_id', c.id)); },
+      body: (o) => whoHtml(o) + field(T.number, 'phone', o.f.phone, { mode: 'tel', max: 20 }) + field(T.name, 'name', o.f.name, { mode: 'text', rtl: true, max: 120 }),
+      info: (o) => (o.nums || []).map((n) => `<p class="ak-kv">${num(root.AskerCustomersLib.showPhone(n.phone))} <small class="notr">${esc(n.contact_name || '')}</small></p>`).join(''),
+      check(o) { const p = root.AskerCustomersLib.intlPhone(o.f.phone); return !picked(o) ? T.needWho : !p ? T.needPhone : (o.nums || []).length >= 5 && !o.nums.some((n) => n.phone === p) ? T.fiveNumbers : ''; },
+      asks: (o) => (o.other ? [ask('again', T.numberOther)] : []),
+      async run(o) {
+        const c = picked(o), p = root.AskerCustomersLib.intlPhone(o.f.phone), had = (o.nums || []).find((n) => n.phone === p);
+        // a number that is on another customer's card: said once before it is put on this one too
+        if (!o.ok.again && (await rows(db().from('ar_customer_phones').select('customer_id').eq('phone', p))).some((r) => Number(r.customer_id) !== c.id)) { o.other = true; return false; }
+        await done(db().from('ar_customer_phones').upsert({ customer_id: c.id, phone: p, contact_name: String(o.f.name || '').trim().slice(0, 120) || (had && had.contact_name) || null, updated_at: stamp() }, { onConflict: 'customer_id,phone' }));
+        o.res = { text: T.phoneDone, cls: 'ok', final: true, acts: [] };
+      },
+    },
+    note: {
+      load: async (o) => { Object.assign(o.f, { text: o.spec.text, place: o.spec.place }); },
+      body: (o) => area(T.text, 'text', o.f.text, 500) + select('', 'place', o.f.place, [['any', T.anyPlace], ['pharmacy', T.atPharmacy]], null, true),
+      info: () => '', check: (o) => (String(o.f.text || '').trim() ? '' : T.needText),
+      said: (o) => String(o.f.text).replace(/\s+/g, ' ').trim().slice(0, 500),
+      saved: { text: T.noteDone, cls: 'ok', final: true, acts: [] },
+      async find(o) { const ok = (await since(o, 'ar_notes', 'id,text')).some((r) => r.text === OPS.note.said(o)); if (ok) o.res = OPS.note.saved; return ok; },
+      async run(o) { await mark(o, 'ar_notes'); await done(db().from('ar_notes').insert({ text: OPS.note.said(o), place: o.f.place === 'pharmacy' ? 'pharmacy' : 'any', status: 'open' })); o.res = OPS.note.saved; },
+    },
+    whatsapp: {
+      goText: T.openWa,
+      async load(o) { o.who = await people(o.spec.customers.length ? 'customer' : 'vendor', o.spec.customers.length ? o.spec.customers : o.spec.vendors); o.f.text = o.spec.text; },
+      async picked(o, c) {
+        const r = o.who.type === 'customer' ? await rows(db().from('ar_customer_phones').select('phone,contact_name').eq('customer_id', c.id)) : await rows(db().from('ar_vendor_contacts').select('phone,name').eq('vendor_id', c.id));
+        o.nums = r.map((n) => ({ phone: n.phone, name: n.contact_name || n.name || '' }));
+        o.f.phone = o.nums.length ? o.nums[0].phone : '';
+      },
+      body: (o) => whoHtml(o) + ((o.nums || []).length > 1 ? select(T.number, 'phone', o.f.phone, o.nums.map((n) => [n.phone, `${root.AskerCustomersLib.showPhone(n.phone)} ${n.name}`.trim()]), null, true) : (o.nums || []).length ? kv(T.number, num(root.AskerCustomersLib.showPhone(o.nums[0].phone))) : '') + area(T.text, 'text', o.f.text, 1500),
+      info: () => '', check: (o) => (!picked(o) ? T.needWho : !(o.nums || []).length ? T.noNumber : !String(o.f.text || '').trim() ? T.needText : ''),
+      // opened inside his tap (a window opened later is blocked); he presses send there
+      run(o) { root.AskerApp.openWhatsApp(String(o.f.text).trim(), o.f.phone); o.res = { text: T.waDone, cls: 'ok', final: true, acts: [] }; },
+    },
+    bag: {
+      async load(o) {
+        const [its, open] = await Promise.all([items(o.spec.items), rows(db().from('ar_bag_moves').select('id,item_id,to_bag').eq('status', 'pending').in('item_id', o.spec.items)), root.AskerAlerts.load(false)]);
+        o.data = root.AskerAlerts.data();
+        if (!its.length || !o.data || !o.data.bags) throw plain(T.nothing);
+        o.bags = o.data.bags.all.filter((b) => b.id !== 'gs' || o.data.bags.list.some((x) => x.id === 'gs'));
+        o.lines = its.map((it) => ({ it, from: root.AskerSeasonLib.bagIn(o.data, Number(it.item_id)), move: open.find((m) => Number(m.item_id) === Number(it.item_id)) || null }));
+        o.f.to = o.bags.some((b) => String(b.id) === o.spec.to) ? o.spec.to : '';
+      },
+      bagName: (o, i) => (o.data.bags.all.find((b) => String(b.id) === String(i)) || { name: '#' + i }).name,
+      body: (o) => '<div class="ak-items">' + o.lines.map((l) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(l.from ? tpl(T.fromBag, OPS.bag.bagName(o, l.from)) : T.noBag)}</small></p>${l.move ? `<small class="ak-warn">${esc(tpl(T.moveHad, OPS.bag.bagName(o, l.move.to_bag)))}</small>` : ''}</div>`).join('') + '</div>' + select(T.bagTo, 'to', o.f.to, o.bags.map((b) => [b.id, b.name]), T.chooseBag, true),
+      info: () => '',
+      check: (o) => (!o.f.to ? T.needBag : o.lines.some((l) => !l.from) ? T.noBag : o.lines.every((l) => String(l.from) === String(o.f.to) && !l.move) ? T.sameItemBag : ''),
+      async run(o) {
+        const to = String(o.f.to), n = (v) => Number(v) || 0;
+        // read again: a second try after a lost answer finds its own moves and leaves them
+        const open = await first(rows(db().from('ar_bag_moves').select('id,item_id,to_bag').eq('status', 'pending').in('item_id', o.lines.map((l) => Number(l.it.item_id)))));
+        const close = open.filter((m) => String(m.to_bag) !== to).map((m) => m.id), there = new Set(open.filter((m) => String(m.to_bag) === to).map((m) => Number(m.item_id)));
+        const list = o.lines.filter((l) => String(l.from) !== to && !there.has(Number(l.it.item_id))).map((l) => {
+          const id = Number(l.it.item_id), b = o.data.bags.list.find((x) => String(x.id) === String(l.from)), i = ((b && b.items) || []).find((x) => Number(x.id) === id) || {};
+          return { item_id: id, item_name: String(l.it.name).slice(0, 200), from_bag: String(l.from), to_bag: String(o.f.to), status: 'pending', item: { have: n(i.have), sold30: n(i.sold30), min: n(i.min), need: n(i.need), last_buy: i.last_buy || null, days: n(i.days) } };
+        });
+        o.part = false;
+        if (close.length) { await done(db().from('ar_bag_moves').update({ status: 'cancelled', updated_at: stamp() }).in('id', close).eq('status', 'pending')); o.part = true; }
+        if (list.length) await done(db().from('ar_bag_moves').insert(list));
+        o.res = { text: T.bagDone, cls: 'ok', final: true, acts: ['screen'] };
+      },
+      screen: 'bags',
+    },
+    waitlist: {
+      async load(o) {
+        const s = o.spec, it = s.item ? (await items([s.item]))[0] : null;
+        o.item = it || null;
+        Object.assign(o.f, { name: it ? it.name : s.name, phone: s.phone, person: s.person, qty: String(s.qty) });
+        if (s.item && !it && !s.name) throw refuse('item');
+      },
+      body: (o) => (o.item ? `<p class="ak-who">${name(itemName(o.item))} <small>${esc(tpl(T.have, qtyText(o.item.packs, o.item.units, o.item.parts)))}</small></p>` : field(T.item, 'name', o.f.name, { mode: 'text', rtl: true, max: 200 })) +
+        field(T.number, 'phone', o.f.phone, { mode: 'tel', max: 20 }) + field(T.name, 'person', o.f.person, { mode: 'text', rtl: true, max: 80 }) + field(T.qty, 'qty', o.f.qty, { mode: 'numeric', max: 3 }),
+      info: () => '',
+      check: (o) => (!o.item && String(o.f.name || '').trim().length < 2 ? T.needName : !/^(\+?2)?01\d{9}$/.test(latin(o.f.phone).replace(/[\s-]/g, '')) ? T.needPhone : !(countOf(o.f.qty) >= 1 && countOf(o.f.qty) <= 999) ? T.needQty : ''),
+      async run(o) {
+        const r = await rpc('ar_waitlist_add', { p_item_id: o.item ? Number(o.item.item_id) : null, p_item_name: String(o.f.name).trim(), p_phone: latin(o.f.phone).replace(/\D/g, ''), p_name: String(o.f.person || '').trim().slice(0, 80) || null, p_qty: countOf(o.f.qty), p_vendor_id: null });
+        if (!r.ok) throw refuse(r.error);
+        o.res = { text: r.dup ? T.waitDup : T.waitDone, cls: 'ok', final: true, acts: ['screen'] };
+      },
+      screen: 'wait',
+    },
+    cancel: {
+      // what is being cancelled, read from its own table: he sees it before he agrees
+      async load(o) {
+        const { what, id } = o.spec, one = async (t, cols, key) => (await rows(db().from(t).select(cols).eq(key || 'id', id).limit(1)))[0];
+        const R = {
+          temp: async () => { const r = await one('ar_temp_sales', 'id,kind,customer_name,total,paid,status'); return r && { open: r.status === 'pending', kind: T[r.kind], who: r.customer_name, sum: r.kind === 'payment' ? r.paid : r.total }; },
+          transfer: async () => { const r = await one('ar_transfers', 'id,amount,from_name,to_name,status,typed'); return r && { begun: begun(r), open: ['requested', 'running', 'stopped'].includes(r.status), kind: T.transfer, who: `${r.from_name} ← ${r.to_name}`, sum: r.amount }; },
+          drawdown: async () => { const r = await one('ar_drawdowns', 'id,amount,account_name,status,steps'); return r && { begun: begun(r), open: ['requested', 'running', 'stopped'].includes(r.status), kind: T.drawdown, who: r.account_name, sum: r.amount }; },
+          pay: async () => { const r = await one('ar_pay_orders', 'id,who,amount,status'); return r && { open: ['waiting', 'approved', 'mismatch'].includes(r.status), kind: T.pay, who: r.who, sum: r.amount }; },
+          limit: async () => { const r = await one('ar_limit_requests', 'id,customer_id,new_limit,status'), c = r && (await rows(db().from('ar_customers').select('id,name').eq('id', r.customer_id).limit(1)))[0]; return r && { open: r.status === 'pending', kind: T.limit, who: c && c.name, sum: r.new_limit }; },
+          po: async () => { const r = await one('ar_po_items', 'id,item_name,qty,status'); return r && { open: r.status === 'open', kind: T.po, who: r.item_name, qty: r.qty }; },
+          bag: async () => { const r = await one('ar_bag_moves', 'id,item_name,status'); return r && { open: r.status === 'pending', kind: T.bag, who: r.item_name }; },
+          stock: async () => { const r = await rows(db().from('ar_count_apply').select('entry_id,item_name,status').in('entry_id', o.spec.ids)), on = r.filter((x) => ['requested', 'stopped'].includes(x.status)); return r.length ? { open: on.length > 0, kind: T.stock, who: (on.length ? on : r).map((x) => x.item_name).join('، '), ids: on.map((x) => x.entry_id) } : null; },
+        };
+        o.target = await R[what]();
+        if (!o.target) throw refuse('no_request');
+      },
+      body: (o) => kv(o.target.kind, o.target.who ? `<span class="notr">${esc(o.target.who)}</span>` : '') + (o.target.sum ? kv(T.amount, pounds(o.target.sum)) : o.target.qty ? kv(T.qty, num(money(o.target.qty))) : '') + (o.target.begun ? `<p class="ak-warn">${esc(T.typedStays)}</p>` : ''),
+      info: () => '', check: (o) => (o.target.open ? '' : ERR.closed),
+      async run(o) {
+        const { what, id } = o.spec, act = async (fn, a) => { const r = await rpc(fn, a); if (!r.ok) throw refuse(r.error); };
+        // nothing changed = it was closed since the card was drawn (applied, received): said, never «اتلغت»
+        const off = async (t, st) => { if (!(await rows(db().from(t).update({ status: 'cancelled', ...(t === 'ar_limit_requests' ? {} : { updated_at: stamp() }) }).eq('id', id).eq('status', st).select('id'))).length) throw refuse('closed'); };
+        await ({ temp: () => cancelTemp(id), transfer: () => act('ar_transfer_act', { p_id: id, p_action: 'cancel' }), drawdown: () => act('ar_drawdown_act', { p_id: id, p_action: 'cancel' }), pay: () => act('ar_pay_order_act', { p_id: id, p_action: 'cancel' }),
+          limit: () => off('ar_limit_requests', 'pending'), po: () => off('ar_po_items', 'open'), bag: () => off('ar_bag_moves', 'pending'), stock: async () => { for (const i of o.target.ids) await act('ar_count_apply_cancel', { p_id: i }); await dropEntries(o.target.ids); } })[what]();
+        o.res = { text: T.cancelDone, cls: 'ok', final: true, acts: [] };   // the line about what is in PharmaFly stays above it
+      },
+    },
+  };
+  const SCREEN = { tempsale: T.openTemp, cash: T.openCash, vendors: T.openVendors, pay: T.openPay, drafts: T.openDrafts, count: T.openCount, bags: T.openBags, wait: T.openWait };
+
+  // ---------- the card ----------
+  let seq = 0, timer = null;
+  const cards = new Map();
+  const asksOf = (o) => (OPS[o.spec.kind].asks ? OPS[o.spec.kind].asks(o) : []);
+  function infoHtml(o) {
+    const K = OPS[o.spec.kind];
+    return K.info(o) + asksOf(o).map((a) => `<div class="ak-ask"><span>${esc(a.text)}</span><button type="button" class="ak-yes${o.ok[a.k] ? ' on' : ''}" data-op-ok="${a.k}" aria-pressed="${!!o.ok[a.k]}">${esc(o.ok[a.k] ? T.agreed : T.agree)}</button></div>`).join('');
+  }
+  function actsHtml(o) {
+    const K = OPS[o.spec.kind], why = K.check(o), wait = asksOf(o).some((a) => !o.ok[a.k]);
+    return (o.msg ? `<p class="ak-bad">${esc(o.msg)}</p>` : why ? `<p class="ak-hint">${esc(why)}</p>` : '') +
+      `<div class="ak-row ak-acts"><button type="button" class="ak-do" data-op-go${why || wait || o.st === 'busy' ? ' disabled' : ''}>${esc(o.st === 'busy' ? T.busy : K.goText || T.go)}</button><button type="button" class="ak-no" data-op-no${o.st === 'busy' ? ' disabled' : ''}>${esc(T.no)}</button></div>`;
+  }
+  // what stays on the card once it is done: the same facts, not the boxes
+  function sumHtml(o) {
+    const s = o.spec, c = picked(o), a = amountOf(o.f.amount), bits = [];
+    if (o.target) return OPS.cancel.body(o);
+    if (c) bits.push(kv(o.who.type === 'cat' ? T.pay : T.name, `<span class="notr">${esc(c.name)}</span>`));
+    if (s.kind === 'pay' && !c) bits.push(kv(T.name, `<span>${esc(T.owner)}</span>`));
+    if (o.lines && s.kind !== 'bag') bits.push(...o.lines.map((l, i) => `<p class="ak-kv">${name(l.it ? (l.it.item_id ? itemName(l.it) : l.name) : l.ar || l.n)} <b dir="ltr">${esc(s.kind === 'po' ? '× ' + o.f['q' + i] : s.kind === 'stock' ? '' : '× ' + (l.q || '') + (l.w ? (l.q ? ' + ' : '') + l.w + '/' + l.k : ''))}</b></p>`));
+    if (s.kind === 'bag') bits.push(...o.lines.map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`), kv(T.bagTo, `<span class="notr">${esc(OPS.bag.bagName(o, o.f.to))}</span>`));
+    if (s.kind === 'sale' || s.kind === 'return') bits.push(kv(T.total, pounds(bill.now(o).total)), c && amountOf(o.f.paid) ? kv(T.paidNow, pounds(amountOf(o.f.paid))) : '');
+    if (s.kind === 'transfer') bits.push(kv(T.from, `<span class="notr">${esc(boxOf(o, o.f.from).name)}</span>`), kv(T.to, `<span class="notr">${esc(boxOf(o, o.f.to).name)}</span>`));
+    if (o.f.box && boxOf(o, o.f.box)) bits.push(kv(T.box, `<span class="notr">${esc(boxOf(o, o.f.box).name)}</span>`));
+    if (a != null && s.kind !== 'cancel') bits.push(kv(s.kind === 'limit' ? T.newLimit : T.amount, pounds(a)));
+    if (s.kind === 'phone') bits.push(kv(T.number, num(o.f.phone)));
+    if (s.kind === 'waitlist') bits.push(kv(T.item, `<span class="notr">${esc(o.item ? itemName(o.item) : o.f.name)}</span>`), kv(T.number, num(o.f.phone)));
+    if (s.kind === 'note' || s.kind === 'whatsapp') bits.push(`<p class="ak-said notr" dir="auto">${esc(o.f.text)}</p>`);
+    return bits.join('');
+  }
+  function resHtml(o) {
+    const r = o.res, K = OPS[o.spec.kind], b = { robot: ['data-op-robot', T.robotNow, 'ak-go'], undo: ['data-op-undo', o.sure ? T.undoSure : T.undo, 'ak-no'], screen: [`data-op-open="${K.screen}"`, SCREEN[K.screen], 'ak-go'], openTemp: ['data-op-open="tempsale"', T.openTemp, 'ak-go'] };
+    return `<p class="ak-res ${r.cls || ''}">${esc(r.text)}</p>${r.note ? `<p class="ak-warn">${esc(r.note)}</p>` : ''}${o.msg ? `<p class="ak-bad">${esc(o.msg)}</p>` : ''}` + ((r.acts || []).length ? `<div class="ak-row ak-acts">${r.acts.map((k) => `<button type="button" class="${b[k][2]}" ${b[k][0]}${o.st === 'busy' ? ' disabled' : ''}>${esc(b[k][1])}</button>`).join('')}</div>` : '');
+  }
+  function inner(o) {
+    const head = `<div class="ak-op-h"><b>${esc(titleOf(o.spec))}</b>${wayOf(o.spec) && !o.res && o.st !== 'off' ? `<small>${esc(wayOf(o.spec))}</small>` : ''}</div>`;
+    if (o.st === 'load') return head + `<p class="ak-hint">${esc(T.loading)}</p>`;
+    if (o.st === 'bad') return head + `<p class="ak-bad">${esc(o.msg)}</p>`;
+    if (o.st === 'off') return head + `<p class="ak-hint">${esc(o.part ? T.leftPart : o.unsure ? T.leftUnsure : T.dropped)}</p>`;
+    if (o.res) return head + sumHtml(o) + resHtml(o);
+    if (o.st === 'lost') return head + sumHtml(o) + `<p class="ak-bad">${esc(T.lost)}</p><div class="ak-row ak-acts"><button type="button" class="ak-go" data-op-look>${esc(T.look)}</button><button type="button" class="ak-no" data-op-no>${esc(T.no)}</button></div>`;
+    return head + `<div class="ak-op-b">${OPS[o.spec.kind].body(o)}</div><div data-op-info>${infoHtml(o)}</div><div data-op-acts>${actsHtml(o)}</div>`;
+  }
+  const html = (o) => `<div class="ak-op" data-op="${o.key}">${inner(o)}</div>`;
+  const nodeOf = (o) => document.querySelector(`#askPanel .ak-op[data-op="${o.key}"]`);
+  function paint(o) {
+    const n = nodeOf(o);
+    if (!n) return;
+    const a = document.activeElement, was = a && n.contains(a), f = was && a.dataset.opF;
+    n.innerHTML = inner(o);
+    if (!was) return;
+    // the box he is in was drawn again: he stays in it; gone = the page is told he left it (the phone hides the question row while he types in a card)
+    const b = f && n.querySelector(`[data-op-f="${f}"]`);
+    if (b) b.focus({ preventScroll: true }); else n.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  }
+  // while he types: only what is worked out changes, the box he is in stays
+  function live(o) {
+    const n = nodeOf(o);
+    if (!n) return;
+    const i = n.querySelector('[data-op-info]'), a = n.querySelector('[data-op-acts]');
+    if (i) i.innerHTML = infoHtml(o);
+    if (a) a.innerHTML = actsHtml(o);
+    if (OPS[o.spec.kind] === bill) o.lines.forEach((l, k) => {
+      const v = TS().view(l), t = n.querySelector(`[data-op-lt="${k}"]`), w = n.querySelector(`[data-op-lw="${k}"]`);
+      if (t) t.innerHTML = pounds(v.total);
+      if (w) w.textContent = bill.warn(v, o.spec.kind === 'return');
+    });
+  }
+  async function choose(o) {
+    const K = OPS[o.spec.kind], c = picked(o), n = (o.turn = (o.turn || 0) + 1);
+    Object.assign(o, { ok: {}, recent: [], blind: false, nums: null, req: null, other: false });
+    if (!c || !K.picked) return;
+    o.st = 'load'; paint(o);
+    try { await K.picked(o, c); } catch (e) { if (n === o.turn) { o.st = 'bad'; o.msg = tpl(T.loadFail, errOf(e)); } return; }
+    if (n === o.turn) o.st = 'ready';
+  }
+  // a proposal from an answer → its card (null: nothing we know). A name may arrive late: the card draws itself again when its data is there
+  function start(raw, drawn) {
+    const spec = parse(raw);
+    if (!spec || !db()) return null;
+    const o = { key: ++seq, id: uuid(), spec, st: 'load', f: {}, ok: {}, msg: '', res: null };
+    cards.set(o.key, o);
+    (async () => {
+      try { await OPS[spec.kind].load(o); o.st = 'ready'; await choose(o); } catch (e) { o.st = 'bad'; o.msg = e && e.plain ? e.message : tpl(T.loadFail, errOf(e)); }
+      paint(o);
+      if (drawn) drawn();
+    })();
+    return o;
+  }
+  // it was done: what the card says from now on
+  async function settle(o) {
+    const K = OPS[o.spec.kind];
+    o.ref = String(o.ref2 || (o.ids ? o.ids.join(',') : K.robot ? o.id : ''));
+    o.part = o.unsure = false; o.msg = '';
+    if (!o.res) { o.res = { text: K.robot ? T.sent : T.lapWait, cls: 'ok', acts: [] }; o.res = await K.watch(o).catch(() => o.res); }
+  }
+  async function go(o) {
+    const K = OPS[o.spec.kind];
+    if (o.st !== 'ready' || o.res || K.check(o) || asksOf(o).some((a) => !o.ok[a.k])) return;
+    o.st = 'busy'; o.msg = '';
+    let st = 'ready';
+    try {
+      const p = K.run(o);   // before anything is waited for: WhatsApp opens inside his tap
+      paint(o);
+      if ((await p) !== false) await settle(o);
+    } catch (e) {
+      // no answer came back: it may have been done. Where a second press would do it again, the card looks for it first; elsewhere a second press changes the same row
+      if (e && e.lost) { o.unsure = true; if (K.find) st = 'lost'; else o.msg = T.tryAgain; }
+      else { const why = e && e.plain ? e.message : errOf(e); o.msg = o.part ? tpl(T.part, why || T.failShort) : e && e.plain ? why : why ? tpl(T.fail, why) : T.failShort; }
+    }
+    o.st = st;
+    paint(o);
+    if (st === 'lost') return look(o);
+    tick();
+  }
+  // a press whose answer was lost: is it in the system?
+  async function look(o) {
+    if (o.looking || o.st !== 'lost') return;
+    o.looking = true;
+    try {
+      const there = await OPS[o.spec.kind].find(o);
+      if (o.st === 'lost') { if (there) await settle(o); else { o.unsure = false; o.msg = T.notArrived; } o.st = 'ready'; paint(o); }
+    } catch (e) { /* the net is still off: the next look */ }
+    o.looking = false;
+    tick();
+  }
+  async function leave(o) {
+    const K = OPS[o.spec.kind];
+    if (o.st === 'lost') await look(o);   // it may be known by now: done = it stays, with its «الغيها»
+    if (o.st === 'busy' || o.st === 'off' || o.res) return;
+    if (K.leave && o.ids) {
+      const back = o.st;
+      o.st = 'busy'; paint(o);
+      try { await K.leave(o); o.unsure = false; } catch (e) { o.st = back; o.msg = tpl(T.fail, errOf(e)); paint(o); return; }
+    }
+    o.st = 'off'; paint(o);
+  }
+  // the result's own buttons
+  async function after(o, what) {
+    const K = OPS[o.spec.kind];
+    if (o.st === 'busy') return;
+    o.st = 'busy'; o.msg = ''; paint(o);
+    try {
+      await K[what](o);
+      o.res = K.watch ? await K.watch(o) : { text: T.undone, final: true, acts: [] };
+    } catch (e) { o.msg = e && e.plain ? e.message : tpl(T.fail, errOf(e)); if (K.watch) o.res = await K.watch(o).catch(() => o.res); }
+    o.st = 'ready'; o.sure = false;
+    paint(o);
+    tick();
+  }
+  // where the operations got to, every six seconds while the page is on the screen
+  function tick() {
+    clearTimeout(timer); timer = null;
+    const open = [...cards.values()].filter((o) => o.st === 'lost' || (o.res && !o.res.final && OPS[o.spec.kind].watch));
+    if (!open.length) return;
+    timer = setTimeout(async () => {
+      const p = document.getElementById('askPanel');
+      if (!document.hidden && p && !p.classList.contains('hidden')) {
+        for (const o of open) {
+          if (o.st === 'lost') { look(o); continue; }
+          if (o.st === 'busy' || o.sure) continue;
+          try { const n = await OPS[o.spec.kind].watch(o); if (JSON.stringify(n) !== JSON.stringify(o.res) && o.st !== 'busy') { o.res = n; paint(o); } } catch (e) { /* the next look */ }
+        }
+      }
+      tick();
+    }, 6000);
+  }
+  const cardAt = (e) => { const n = e.target.closest && e.target.closest('.ak-op[data-op]'); return n ? cards.get(Number(n.dataset.op)) || null : null; };
+  function typed(e) {
+    const o = cardAt(e), t = e.target.closest('[data-op-f]');
+    if (!o || !t || o.st !== 'ready' || o.res) return;
+    const K = OPS[o.spec.kind], f = t.dataset.opF;
+    if (o.f[f] === t.value) return;
+    o.f[f] = t.value; o.ok = {}; o.msg = ''; o.again = false; o.other = false;   // a changed number is a new thing to agree to
+    if (K.set) K.set(o, f, t.value);
+    if (K.redraw && K.redraw(f, o)) paint(o); else live(o);
+  }
+  async function clicked(e) {
+    const o = cardAt(e), b = e.target.closest('button');
+    if (!o || !b || b.disabled) return;
+    const d = b.dataset;
+    if ('opGo' in d) return go(o);
+    if ('opNo' in d) return leave(o);
+    if ('opLook' in d) return look(o);
+    if (d.opPick) { if (o.st === 'ready' && Number(d.opPick) !== o.who.pick) { o.who.pick = Number(d.opPick); o.msg = ''; await choose(o); paint(o); } return; }
+    if ((d.opOk || d.opDrop) && (o.st !== 'ready' || o.res)) return;   // it is being done: nothing on it changes now
+    if (d.opOk) { o.ok[d.opOk] = !o.ok[d.opOk]; live(o); return; }
+    if (d.opDrop) {
+      // the lines after it move up, and so do their boxes
+      const i = Number(d.opDrop), n = o.lines.length, keep = {};
+      for (const k of Object.keys(o.f)) { const m = /^([a-z])(\d+)$/.exec(k); if (!m) keep[k] = o.f[k]; else if (+m[2] < i) keep[k] = o.f[k]; else if (+m[2] > i && +m[2] < n) keep[m[1] + (m[2] - 1)] = o.f[k]; }
+      o.lines.splice(i, 1); o.f = keep; o.ok = {}; paint(o); return;
+    }
+    if ('opRobot' in d) return after(o, 'robot');
+    if ('opUndo' in d) { if (!o.sure) { o.sure = true; paint(o); setTimeout(() => { if (o.sure && o.st !== 'busy') { o.sure = false; paint(o); } }, 5000); return; } return after(o, 'undo'); }
+    if (d.opOpen) root.AskerApp?.showTab?.(d.opOpen);
+  }
+  function bind(panel) { panel.addEventListener('input', typed); panel.addEventListener('change', typed); panel.addEventListener('click', clicked); }
+  function clear() { clearTimeout(timer); timer = null; cards.clear(); }
+  root.AskerAskOps = { start, html, bind, clear, tick, note: () => cardsNote([...cards.values()].filter((o) => o.st !== 'load' && o.st !== 'bad')) };
+})(typeof window === 'undefined' ? globalThis : window);

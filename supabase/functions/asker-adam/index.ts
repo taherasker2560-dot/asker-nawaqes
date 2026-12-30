@@ -677,7 +677,8 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
 // The same brain as Adam, for the TYPED box inside the system page (phone and «أجزا على الكمبيوتر», ar/ask.js). Differences:
 //   - no device key: the owner's own sign-in (Authorization: Bearer <his session>); anyone else gets 403 (checked against OWNER_ID);
 //   - it never speaks, so the screen may show details (purchase costs, suppliers, balances) when he asks;
-//   - READ ONLY: «سجّل / ابعت / حوّل» is never done here (the answer says to tell Adam by voice, where the spoken «أيوه» gate lives);
+//   - NOTHING IS DONE HERE: «سجّل / ابعت / حوّل» comes back from the laptop as a proposal ({op: {kind, ids, numbers}}, owner 2026-12-30: «انا عاوز كل العمليات»); the page
+//     shows it as a card and does it only when he presses «نفّذ» (ar/ask-ops.js). The quick tools below never propose one;
 //   - ONE brain (owner 12-22: the answers were not good enough): with the laptop awake EVERY question goes to its queue as {convo: 'web-owner:<cid>'} (one id per
 //     chat of the page) and Claude there answers it with the whole conversation; the answer (text, table, source, page) comes back by `poll`.
 //     The quick tools below (Gemini + the tables) answer only when the laptop is off.
@@ -1050,9 +1051,14 @@ function replyText(rep: Json | null): string {
 // The box gives the laptop five minutes before calling it unreachable: its worker sends no beat while it answers a question (up to two
 // minutes) and a weak line loses a few beats. With the voice path's 90 s the box said «closed» while the laptop was working (12-21).
 const WEB_LAPTOP_MS = 300_000;
-/** The laptop chat's small table, source line and page to open (Hub AskBrain.ps1 writes them); anything malformed is left out. */
-function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string } {
-  const out: { table?: Table; source?: string; open_tab?: string } = {};
+// The operations the page can show on its confirmation card (ar/ask-ops.js, owner 2026-12-30). The laptop only proposes one; the page checks it again, reads
+// the names and balances itself, and nothing happens until he presses «نفّذ» there. This function never executes any of them.
+export const OP_KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel'];
+/** The laptop chat's small table, source line, page to open and proposed operation (Hub AskBrain.ps1 writes them); anything malformed is left out. */
+function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json } {
+  const out: { table?: Table; source?: string; open_tab?: string; op?: Json } = {};
+  const op = rep?.op as Json | null | undefined;
+  if (op && typeof op === 'object' && !Array.isArray(op) && OP_KINDS.includes(String(op.kind)) && JSON.stringify(op).length <= 6000) out.op = op;
   const t = rep?.table as { head?: unknown; rows?: unknown } | null | undefined;
   if (t && Array.isArray(t.head) && Array.isArray(t.rows) && t.head.length && t.rows.length) {
     const cells = (r: unknown[]) => r.slice(0, 6).map((v) => String(v ?? ''));
@@ -1088,7 +1094,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const convo = convoOf(body.cid);
@@ -1120,11 +1126,15 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
     const asof = fresh ? await dataAsOf(c) : null;
     return webReply(200, { ok: true, ...w, ...(asof ? { asof } : {}), tool, ms: Date.now() - t0, gms, model: usedModel }, h);
   };
-  // hand the question to the laptop (it is told this is a reading question); null = the queue did not take it
+  // what became of the last cards on the page (kinds, states and ids only: «payment=done <id>»), so «الغيها» after one is understood
+  // (the newest first; the queue's row holds 1500 characters, so with a long question the oldest cards are left out whole)
+  let cards = typeof body.cards === 'string' ? body.cards.replace(/[^A-Za-z0-9=;,\-]+/g, ' ').trim().slice(0, 420) : '';
+  for (const room = 1500 - 130 - text.length; cards.length > room;) cards = cards.includes(';') ? cards.slice(0, cards.lastIndexOf(';')) : '';
+  // hand the question to the laptop (it is told this is a reading question: an operation only comes back as a card to confirm); null = the queue did not take it
   const handOver = async () => {
     const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
       method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text }), signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text + (cards ? ' [كروت الشاشة: ' + cards + ']' : '') }), signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => null);
     const row = res && res.ok ? (await res.json().catch(() => null) as Json[] | null)?.[0] : null;
     return row && row.id ? webReply(200, { ok: true, text: 'بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h) : null;
@@ -1230,7 +1240,7 @@ async function runWebTool(c: Ctx, tool: string, a: Json, text: string, ctx: Json
       const p = String(a.page || '');
       return PAGES[p] ? { text: 'فتحتلك ' + PAGES[p] + '.', open_tab: p } : { text: 'مش عارف الصفحة دي.' };
     }
-    case 'by_voice': return { text: 'المربع ده للسؤال بس، مبيسجلش ولا بيبعت. قول لآدم بصوتك على التليفون، وهو هيطلب منك «أيوه» قبل ما ينفّذ.', by_voice: true };
+    case 'by_voice': return { text: 'عشان أجهّزلك العملية هنا لازم اللاب يكون شغال، واللاب مش واصل دلوقتي. شغّله واطلبها تاني، أو اعملها من شاشتها.', by_voice: true };
     default: return null;
   }
 }

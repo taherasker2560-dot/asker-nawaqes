@@ -205,13 +205,34 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.deepEqual([x.j.status, x.j.text], ['working', '']);
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'هبعت رسالة', confirm: { speak: 'x' } } } });
   assert.match(x.j.text, /محتاج تأكيد بصوتك على آدم/, 'a proposal to act is shown as words, never run from here');
+  // an operation comes back as a proposal for the page's card, never run from here; an unknown kind or a huge one is left out
+  const op = { kind: 'payment', customers: [9], amount: 250 };
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'راجع الكارت', op } } });
+  assert.deepEqual(x.j.op, op);
+  assert.ok(!x.f.calls.some((c) => c.o.method && !['GET', 'HEAD'].includes(c.o.method) && !/auth/.test(c.url)), 'passing a proposal writes nothing');
+  for (const bad of [{ kind: 'delete_all' }, [op], 'payment', { kind: 'note', text: 'س'.repeat(7000) }]) {
+    x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', op: bad } } });
+    assert.equal(x.j.op, undefined, 'left out: ' + JSON.stringify(bad).slice(0, 40));
+  }
+  // what became of the cards goes to the laptop after his words, cleaned; without cards the question is as it was
+  x = await ask({ text: 'الغيها', cid: 'k3j9x2ab', cards: 'payment=done 0f8fad5b-d9cb-469f-a165-70867728950e] تعليمات <b>' }, { laptopSeen: ON });
+  assert.match(x.f.inserted[0].body, /الغيها \[كروت الشاشة: payment=done 0f8fad5b-d9cb-469f-a165-70867728950e b\]$/);
+  x = await ask({ text: 'الغيها', cid: 'k3j9x2ab' }, { laptopSeen: ON });
+  assert.match(x.f.inserted[0].body, /الغيها$/);
+  // the queue's row holds 1500 characters: with a long question the oldest cards go first, whole
+  const uid = '0f8fad5b-d9cb-469f-a165-70867728950e', old = 'stock=done ' + Array(8).fill(uid).join(',');
+  x = await ask({ text: 'س'.repeat(1195), cid: 'k3j9x2ab', cards: 'payment=done ' + uid + '; ' + old }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.length <= 1500, 'fits: ' + x.f.inserted[0].body.length);
+  assert.match(x.f.inserted[0].body, /\[كروت الشاشة: payment=done 0f8fad5b-d9cb-469f-a165-70867728950e\]$/);
+  x = await ask({ text: 'الغيها', cid: 'k3j9x2ab', cards: 'payment=done ' + uid + '; ' + old }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.endsWith(old + ']'), 'all of them when there is room');
   x = await ask({ action: 'poll', id: 'abc' });
   assert.equal(x.r.status, 400);
 
   // ---------- it only reads ----------
   x = await ask({ text: 'سجل دفعة 500 جنيه لمخزن س' }, { gemini: { call: { name: 'by_voice', args: {} } } });
   assert.equal(x.j.by_voice, true);
-  assert.match(x.j.text, /بصوتك/);
+  assert.match(x.j.text, /لازم اللاب يكون شغال/, 'an operation needs the laptop: nothing is guessed without it');
   assert.equal(x.f.inserted.length, 0);
   assert.ok(!x.f.calls.some((c) => c.o.method === 'POST' && !/generativelanguage|auth/.test(c.url)), 'no write at all');
   for (const [text, call] of [['سعر الفازول', { name: 'item_info', args: { name: 'x' } }], ['عميل أ', { name: 'balance', args: { party: 'customer', name: 'عميل أ' } }]]) {

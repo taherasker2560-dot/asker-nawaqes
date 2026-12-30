@@ -24,12 +24,12 @@
     <link rel="stylesheet" href="ar/airy.css?v=org-20261230a" />
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261221p" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
-<link rel="stylesheet" href="ar/ask.css?v=ask-20261222a" />
+<link rel="stylesheet" href="ar/ask.css?v=ops-20261230a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=pfy-20261221p" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=org-20261230a"></script>
+    <script src="ar/i18n-en.js?v=ops-20261230a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -879,7 +879,7 @@
           <div id="slRows"></div>
           <p class="hint">آخر 40 عملية لكل واحد. دوس على الاسم يفتح.</p>
         </section>
-        <!-- «🔎 اسأل السيستم» (owner 2026-12-21, ar/ask.js): a question box in his own words, the answer written from the pharmacy's tables; read only; owner only -->
+        <!-- «🔎 اسأل السيستم» (owner 2026-12-21, ar/ask.js): a question box in his own words, the answer written from the pharmacy's tables; an operation shows on a card and waits for «نفّذ» (ar/ask-ops.js); owner only -->
         <section id="askPanel" class="card hidden">
           <div class="sa-head"><h2>🔎 اسأل السيستم</h2><span><button id="akClear" type="button" class="secondary small ak-clear" hidden>محادثة جديدة</button> <button type="button" class="secondary small" data-ak="back">‹ رجوع</button></span></div>
           <div id="akChat" class="ak-chat" aria-live="polite"></div>
@@ -891,7 +891,7 @@
             <button id="akSend" type="submit" class="ak-send">ابعت</button>
           </form>
           </div>
-          <p class="ak-note">الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. السؤال بس: مبسجّلش ولا ببعت حاجة.</p>
+          <p class="ak-note">الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ».</p>
         </section>
         <!-- «الخزن» (owner 2026-11-15, ar/cash.js): PharmaFly's cash boxes, today's in and out, each box's statement; owner only -->
         <section id="cashPanel" class="card hidden">
@@ -1207,7 +1207,8 @@
     <script src="ar/claims.js?v=stmt-20261221n"></script>
     <script src="ar/before.js?v=before-20261221n"></script>
     <script src="ar/usage.js?v=usage-20261221n"></script>
-    <script src="ar/ask.js?v=org-20261230a"></script>
+    <script src="ar/ask-ops.js?v=ops-20261230a"></script>
+    <script src="ar/ask.js?v=ops-20261230a"></script>
     <script src="ar/reports.js?v=org-20261230a"></script>
     <script src="ar/po-statement.js?v=lists2-20261221n"></script>
     <script src="ar/store-orders.js?v=call-20261221n"></script>
@@ -1245,7 +1246,7 @@
 <script src="ar/chronic.js?v=chronic-20261221p"></script>
 <script src="ar/short-dated.js?v=lists3-20261221p"></script>
 <script src="ar/return-marks.js?v=retco-20261221n"></script>
-    <script src="ar/tempsale.js?v=pfz-20261225a"></script>
+    <script src="ar/tempsale.js?v=ops-20261230a"></script>
 <script src="ar/robot.js?v=pstops-20261125a"></script>
     <script src="ar/chat.js?v=org-20261230a"></script>
     <script src="ar/count.js?v=org-20261230a"></script>
