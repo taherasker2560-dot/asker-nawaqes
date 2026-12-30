@@ -2,7 +2,7 @@
    «خد بالك بس عشان متعملش عمليات وهميه»). He writes the amount, picks the box, sees the debt and the box before and after, and his press is the approval: the robot on the laptop
    types it in PharmaFly («سداد مشتريات»), and the server closes it when the payment shows in the pharmacy's data. It is the same order «💸 المدفوعات» keeps (ar_pay_orders,
    ar_pay_order_save / ar_pay_order_act, migration 202612301400). The same supplier + the same amount on the same day is asked about before a second one is recorded.
-   Nothing here writes to PharmaFly. OWNER only (the database refuses everyone else). view() is also what «المدفوعات» and «اسأل السيستم» show about such an order. */
+   An expense or his own withdrawal goes the same road from there (migration 202612302200), in its own words (words()). Nothing here writes to PharmaFly. OWNER only (the database refuses everyone else). view() is also what «المدفوعات» and «اسأل السيستم» show about such an order. */
 (function (root) {
   'use strict';
   const need = (name, file) => root[name] || (typeof require === 'function' ? require(file) : null);
@@ -22,6 +22,12 @@
     entered: 'دخلت فارمافلاي', sure: 'اتأكد منها في الداتا', sureSub: 'المورد والخزنة والمبلغ مظبوطين', fixed: 'اتصلّحت بدعم من صاحب المنشأة', accepted: 'قفلتها بالدفعة اللي ظهرت', diff: 'فيه فرق', seen: 'اللي ظهر في فارمافلاي:',
     accept: 'هي دي، اقفلها', skip: 'مش هي', undo: 'الغيها', undoSure: 'متأكد؟ الغيها', busy: 'ثانية واحدة…', fail: 'مقدرتش أسجّلها. بص على الدفعات هنا قبل ما تدوس تاني.', failAct: 'مقدرتش أكمّل. جرّب تاني.',
   };
+  // an expense and his own withdrawal (owner 2026-12-30: «ابدأ في تعليم الروبوت يدخّل المصروفات ومسحوباتي»): the same steps, typed on «صرف نقدية متنوعة» of PharmaFly
+  const MISC = { go: '🤖 سجّل ونفّذ دلوقتي', dup: 'فيه عملية زيها النهارده', dupOld: 'فيه عملية زيها يوم', dupAny: 'فيه عملية زيها', dupGo: 'دي عملية تانية، نفّذها', dupLater: 'دي عملية تانية، سجّلها',
+    typingSub: 'من «صرف نقدية متنوعة»', check: 'العملية محتاجة مراجعة' };
+  const EXPENSE = { ...T, ...MISC, dupSub: 'نفس نوع المصروف ونفس المبلغ', sureSub: 'النوع والخزنة والمبلغ مظبوطين' };
+  const OWNER = { ...T, ...MISC, dupSub: 'مسحوب بنفس المبلغ', sureSub: 'الخزنة والمبلغ مظبوطين' };
+  const words = (kind) => (kind === 'expense' ? EXPENSE : kind === 'owner' ? OWNER : T);
   const ERR = { amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', party: 'المورد ده مش موجود.', not_waiting: 'الدفعة دي اتوافق عليها أو اتقفلت قبل كده.', closed: 'الدفعة دي اتقفلت قبل كده.', taken: 'الدفعة اللي ظهرت اتقفل بيها أمر تاني.', not_mismatch: 'الدفعة دي مبقاش فيها فرق.', no_order: 'الدفعة دي مش موجودة.',
     running: 'الروبوت بيكتبها دلوقتي.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', mismatch: 'ظهرت دفعة تانية للمورد ده في الداتا. بص عليها الأول.', by_hand: 'اتوافق عليها إنك تدخّلها بإيدك. الغيها واعمل واحدة جديدة.', same_today: 'فيه دفعة زيها النهارده.' };
   const KEEP = 3 * 36e5, LATE = 2 * 36e5, SLOW = 6e5;   // a finished one stays in sight three hours; one he types himself is late after two (as in «المدفوعات»); ten minutes with no laptop is said
@@ -48,12 +54,13 @@
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now == null ? new Date() : new Date(now));
     return d[0] === today ? c : `${Number(d[3])}/${Number(d[2])} ${c}`;
   }
-  const dupWord = (when) => (/\//.test(when || '') ? T.dupOld : T.dup);
+  const dupWord = (when, kind) => (/\//.test(when || '') ? words(kind).dupOld : words(kind).dup);
   // ---------- one order in words → { lines: [{ s: 'ok' | 'wait' | 'bad', t, sub }], acts: [{ a, t, main }], open, moving (the robot has it now), final, at } ----------
   function view(o, now, { sure, dup, nameOf } = {}) {
+    const T = words(o.kind);
     const lines = [], acts = [], line = (s, t, sub, notr) => lines.push({ s, t, sub: sub || '', notr: !!notr });
     const undo = () => acts.push({ a: 'cancel', t: sure ? T.undoSure : T.undo });
-    const twice = (at) => { line('bad', at ? dupWord(at) : o.robot_why ? T.dupAny : T.dup, at ? T.dupSub : o.robot_why || T.dupSub, !at && !!o.robot_why); lines[lines.length - 1].at = at || ''; acts.push({ a: 'robot_again', t: T.dupGo, main: true }, { a: 'cancel', t: sure ? T.undoSure : T.dupNo }); };
+    const twice = (at) => { line('bad', at ? dupWord(at, o.kind) : o.robot_why ? T.dupAny : T.dup, at ? T.dupSub : o.robot_why || T.dupSub, !at && !!o.robot_why); lines[lines.length - 1].at = at || ''; acts.push({ a: 'robot_again', t: T.dupGo, main: true }, { a: 'cancel', t: sure ? T.undoSure : T.dupNo }); };
     if (o.status === 'waiting') {
       line('ok', T.saved);
       if (dup != null) { twice(dup); return { lines, acts, open: true }; }
@@ -113,7 +120,7 @@
     if (num(balance) < amount) h += `<p class="vp-warn">${T.much}</p>`;
     return h;
   }
-  const api = { T, ERR, USUAL, COLS: 'id,vendor_id,account_id,account_name,amount,memo,status,created_at,approved_at,closed_at,updated_at,move,robot,robot_at,robot_typed,robot_code,robot_why,robot_saved_at', boxName, boxPlain, splitBoxes, pfClock, sameAt, dupWord, view, shown, cardHtml, afterHtml, money, KEEP, LATE, SLOW };
+  const api = { T, ERR, words, USUAL, COLS: 'id,kind,vendor_id,account_id,account_name,amount,memo,status,created_at,approved_at,closed_at,updated_at,move,robot,robot_at,robot_typed,robot_code,robot_why,robot_saved_at', boxName, boxPlain, splitBoxes, pfClock, sameAt, dupWord, view, shown, cardHtml, afterHtml, money, KEEP, LATE, SLOW };
   root.AskerVendorPayLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;

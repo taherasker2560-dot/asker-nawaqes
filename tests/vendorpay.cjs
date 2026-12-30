@@ -43,8 +43,8 @@ assert.equal(P.statusText(o({ robot: 'asked', robot_at: ago(1) }), now), 'الر
 assert.equal(P.statusText(o({}), now), 'اتوافق عليه: دخّله في فارمافلاي');
 assert.deepEqual(P.needs([o({ robot: 'stopped', approved_at: ago(200) }), o({ approved_at: ago(200) }), o({ status: 'waiting' })], now), { look: 1, wait: 1 });
 assert.deepEqual(P.openOrders([o({ id: 1 }), o({ id: 2, robot: 'stopped' })], now).map((x) => x.id), [2, 1]);
-// «اسأل السيستم»: a supplier's is the robot's, an expense his own hand's
-assert.equal(O.wayOf({ kind: 'pay', to: 'vendor' }), O.T.byRobot); assert.equal(O.wayOf({ kind: 'pay', to: 'expense' }), O.T.byHand);
+// «اسأل السيستم»: every payment out of a box is the robot's
+assert.equal(O.wayOf({ kind: 'pay', to: 'vendor' }), O.T.byRobot); for (const to of ['expense', 'owner']) assert.equal(O.wayOf({ kind: 'pay', to }), O.T.byRobot);
 const st = (x) => { const r = O.payState(x && o(x), now, V); return [r.text, !!r.final, r.acts.join()]; };
 assert.deepEqual(st({ robot: 'asked', robot_at: ago(1) }), ['الروبوت هياخدها في أقل من دقيقة', false, 'undo']);
 assert.deepEqual(st({ robot: 'running', robot_typed: true }), ['الروبوت بيكتبها في فارمافلاي', false, '']);
@@ -52,7 +52,15 @@ assert.deepEqual(st({ robot: 'stopped', robot_why: 'x' }), ['وقف قبل ال�
 assert.deepEqual(st({ status: 'matched', move }), ['اتأكد منها في الداتا', true, '']);
 assert.deepEqual(st({ status: 'cancelled' }), [O.T.undone, true, '']); assert.ok(O.payState(null, now, V).final);
 assert.ok(R.onlyButtons({ job: 'vendor_pay' })); assert.equal(R.isBuy({ job: 'vendor_pay' }), false, 'its question rings with the robot\'s others');
+// an expense and his own withdrawal (12-30): the same steps in their own words, never a supplier's
+for (const [kind, dup, sure] of [['expense', 'نفس نوع المصروف ونفس المبلغ', 'النوع والخزنة والمبلغ مظبوطين'], ['owner', 'مسحوب بنفس المبلغ', 'الخزنة والمبلغ مظبوطين']]) {
+  const say = (x, d) => { const v = V.view(o({ kind, ...x }), now, d == null ? {} : { dup: d }); return [...v.lines.map((l) => l.t + ' ' + l.sub), ...v.acts.map((a) => a.t)].join(' | '); };
+  assert.match(say({ status: 'waiting' }), /🤖 سجّل ونفّذ دلوقتي/); assert.match(say({ robot: 'running' }), /من «صرف نقدية متنوعة»/);
+  assert.ok(say({ status: 'waiting' }, '2:05 م').includes('فيه عملية زيها النهارده ' + dup + ' | دي عملية تانية، نفّذها')); assert.equal(V.dupWord('28/12 2:05 م', kind), 'فيه عملية زيها يوم');
+  assert.match(say({ robot: 'stopped', robot_typed: true, robot_why: 'x' }), /العملية محتاجة مراجعة/); assert.ok(say({ status: 'matched', move }).includes(sure));
+  for (const x of [{ status: 'waiting' }, { robot: 'asked' }, { robot: 'running' }, { robot: 'running', robot_typed: true }, { robot: 'saved' }, { robot: 'stopped', robot_why: 'x' }, { robot: 'stopped', robot_code: 'same', robot_why: 'x' }, { status: 'matched', move }]) assert.doesNotMatch(say(x), /مورد|سداد مشتريات|دفعة/);
+}
 // every fixed text has its English
 global.window = global; require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN);
-for (const s of [...Object.values(V.T), ...Object.values(V.ERR), ...['same_today', 'mismatch', 'entered', 'running', 'closed', 'button'].map(R.errText), ...['running', 'entered', 'mismatch', 'by_hand'].map(P.errText), 'أوافق، وهدخّلها بإيدي', 'هدخّلها بإيدي', 'الروبوت بيدخّلها في فارمافلاي لو اللاب شغال، والسيستم بيقفل الأمر لوحده لما تظهر في الخزنة.', 'اتدفع له نفس المبلغ النهارده الساعة 2:05 م']) assert.doesNotMatch(I.translate(s).replace(/\d+:\d+ [صم]/, ''), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s));
+for (const s of [...Object.values(V.T), ...Object.values(V.words('expense')), ...Object.values(V.words('owner')), O.T.dupExp, O.T.dupOwn, ...Object.values(V.ERR), ...['same_today', 'mismatch', 'entered', 'running', 'closed', 'button'].map(R.errText), ...['running', 'entered', 'mismatch', 'by_hand'].map(P.errText), 'أوافق، وهدخّلها بإيدي', 'هدخّلها بإيدي', 'الروبوت بيدخّلها في فارمافلاي لو اللاب شغال، والسيستم بيقفل الأمر لوحده لما تظهر في الخزنة.', 'اتدفع له نفس المبلغ النهارده الساعة 2:05 م']) assert.doesNotMatch(I.translate(s).replace(/\d+:\d+ [صم]/, ''), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s));
 console.log('PASS: vendorpay: every step in words, the buttons, before and after, «المدفوعات» and «اسأل السيستم», the English');

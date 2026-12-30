@@ -98,7 +98,7 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  assert.doesNotMatch(await page.textContent('#pySum'),/رصيد المورد/,'an expense has no supplier balance');
  await page.click('#pyForm [data-py-step="confirm"]');await page.click('#pyForm [data-py-save="later"]');await page.waitForSelector('#pyForm.hidden',{state:'attached'});
  const waitCard='#pyMain [data-py-order="102"]';
- assert.match(await txt(page,waitCard),/مصروف · مرتبات و اجور 1,300 ج من خزنة محفظه فودافون · سارة مستني موافقتك أوافق عدّل الغي/);
+ assert.match(await txt(page,waitCard),/مصروف · مرتبات و اجور 1,300 ج من خزنة محفظه فودافون · سارة مستني موافقتك 🤖 سجّل ونفّذ دلوقتي هدخّلها بإيدي عدّل الغي/);
  assert.ok(await page.$eval(waitCard,c=>c.classList.contains('py-wait')));
  await page.click(`${waitCard} [data-py-act="edit"]`);
  assert.equal(await page.inputValue('#pyAmount'),'1300');assert.equal(await page.inputValue('#pyMemo'),'سارة');
@@ -118,8 +118,22 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  await page.click('#pyForm [data-py-step="confirm"]');
  assert.match(await txt(page,'#pyForm .py-confirm'),/^لصاحب المنشأة · سحب تجربة 5,000 ج من خزنة احتياطى الخزنة:/);
  await page.click('#pyForm [data-py-save="approve"]');await page.waitForSelector('#pyForm.hidden',{state:'attached'});
- assert.deepEqual(await page.evaluate(()=>window.__payCalls.at(-1)),['save',{p_id:null,p_kind:'owner',p_account:4,p_party:null,p_amount:5000,p_memo:'سحب تجربة',p_approve:true,p_robot:false,p_again:null}]);
+ assert.deepEqual(await page.evaluate(()=>window.__payCalls.at(-1)),['save',{p_id:null,p_kind:'owner',p_account:4,p_party:null,p_amount:5000,p_memo:'سحب تجربة',p_approve:true,p_robot:false,p_again:false}]);
  assert.match(await txt(page,'#pyMain [data-py-order="103"]'),/^لصاحب المنشأة · سحب تجربة 5,000 ج من خزنة احتياطى اتوافق عليه: دخّله في فارمافلاي الغي$/);
+ // the robot (owner 2026-12-30: «ابدأ في تعليم الروبوت يدخّل المصروفات ومسحوباتي»): one like it today is asked about once, then his press sends it and the card says where it got to
+ await page.evaluate(()=>{const R=window.__fakeRpcs,f=R.ar_pay_order_save,d=new Date(),p=n=>String(n).padStart(2,'0');R.ar_pay_order_save=(a)=>{if(a.p_robot&&!a.p_again){window.__payCalls.push(['save',a]);return {ok:false,error:'same_today',at:`${new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).format(d)}T14:05:00`}}const r=f(a);if(r.ok&&a.p_robot)Object.assign(window.__tables.ar_pay_orders.find(x=>x.id===r.id),{robot:'asked',robot_at:new Date().toISOString(),updated_at:new Date().toISOString()});return r}});
+ for(const [kind,party,words,again] of [['expense','5',/فيه عملية زيها النهارده 2:05 م نفس نوع المصروف ونفس المبلغ/,'دي عملية تانية، نفّذها'],['owner',null,/فيه عملية زيها النهارده 2:05 م مسحوب بنفس المبلغ/,'دي عملية تانية، نفّذها']]){
+  await page.click('#pyNew');await page.click(`#pyForm [data-py-kind="${kind}"]`);if(party)await page.click(`#pyForm [data-py-party="${party}"]`);
+  await page.click('#pyForm [data-py-account="3"]');await page.fill('#pyAmount','150');await page.fill('#pyMemo','بيان تجربة');await page.click('#pyForm [data-py-step="confirm"]');
+  assert.match(await txt(page,'#pyForm'),/🤖 سجّل ونفّذ دلوقتي احفظه وأوافق عليه بعدين أوافق، وهدخّلها بإيدي/);assert.match(await txt(page,'#pyForm'),/الروبوت بيدخّلها في فارمافلاي لو اللاب شغال/);
+  await page.click('#pyForm [data-py-save="robot"]');await page.waitForSelector('#pyForm .py-dup');assert.match(await txt(page,'#pyForm .py-dup'),words);assert.equal(await txt(page,'#pyForm [data-py-save="robot"]'),again);
+  await page.click('#pyForm [data-py-save="robot"]');await page.waitForSelector('#pyForm.hidden',{state:'attached'});
+  assert.deepEqual(await page.evaluate(()=>{const a=window.__payCalls.at(-1)[1];return [a.p_kind,a.p_party,a.p_amount,a.p_memo,a.p_approve,a.p_robot,a.p_again]}),[kind,party?5:null,150,'بيان تجربة',true,true,true]);
+  const id=await page.evaluate(()=>window.__tables.ar_pay_orders.at(-1).id),card=`#pyMain [data-py-order="${id}"]`;assert.match(await txt(page,card),/الروبوت هياخدها في أقل من دقيقة/);
+  await page.evaluate((id)=>Object.assign(window.__tables.ar_pay_orders.find(x=>x.id===id),{robot:'running',updated_at:new Date().toISOString()}),id);
+  await page.waitForFunction((c)=>/من «صرف نقدية متنوعة»/.test(document.querySelector(c)?.textContent||''),card,{timeout:15000});assert.doesNotMatch(await txt(page,card),/سداد مشتريات/);
+  await page.click(card+' [data-py-act="ask"]');await page.click(card+' [data-py-act="cancel"]');await page.waitForFunction((c)=>!document.querySelector(c),card);
+ }
  // the difference: «هي دي، اقفله» closes it, it leaves the open orders
  await page.click('#pyMain [data-py-order="10"] [data-py-act="accept"]');
  await page.waitForFunction(()=>!document.querySelector('#pyMain [data-py-order="10"]'));
@@ -129,7 +143,7 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  assert.equal(await page.textContent('#pyMain [data-py-order="11"] [data-py-act="cancel"]'),'متأكد؟ الغيه');
  await page.click('#pyMain [data-py-order="11"] [data-py-act="cancel"]');
  await page.waitForFunction(()=>!document.querySelector('#pyMain [data-py-order="11"]'));
- assert.deepEqual(await page.evaluate(()=>window.__payCalls.filter(c=>c[0]==='act').map(c=>c[1].p_id+':'+c[1].p_action)),['102:approve','10:accept','11:cancel']);
+ assert.deepEqual(await page.evaluate(()=>window.__payCalls.filter(c=>c[0]==='act').map(c=>c[1].p_id+':'+c[1].p_action)),['102:approve','104:cancel','105:cancel','10:accept','11:cancel']);
  // nothing went to any table directly: only the two functions
  assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.filter(w=>w.table&&/ar_pay|ar_cash/.test(w.table))),[]);
  // readable: names are not white on white, the page fits the phone
