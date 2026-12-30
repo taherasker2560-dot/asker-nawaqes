@@ -6,7 +6,7 @@ run('Ask ops: a lost answer is never «not done». It is looked for first: found
  await boot(page);
  // done, and its answer lost: found, once
  await lose(page,'ar_pay_order_save','after');
- let c=await propose(page,{kind:'pay',to:'vendor',party:[31],box:4,amount:700});await page.click(c+' [data-op-go]');await wait(page,c,/اتسجّل في «المدفوعات» ✓/);
+ let c=await propose(page,{kind:'pay',to:'vendor',party:[31],box:4,amount:700});await page.click(c+' [data-op-go]');await wait(page,c,/الروبوت هياخدها في أقل من دقيقة/);
  assert.equal((await rowsOf(page,'ar_pay_orders')).length,1);assert.equal(await page.$(c+' [data-op-go]'),null);
  // never arrived: said so, and a second press does it
  await lose(page,'ar_pay_order_save','before');

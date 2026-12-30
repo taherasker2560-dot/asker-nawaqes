@@ -12,13 +12,13 @@
     const list = r && Array.isArray(r.options) ? r.options : [];
     return list.filter((o) => o && typeof o.key === 'string' && o.key && typeof o.label === 'string' && o.label).slice(0, 6);
   }
-  const ERR = { 'owner-only': 'الرد لصاحب الصيدلية بس.', empty: 'اختار رد أو اكتب له تعمل إيه.', missing: 'السؤال ده مش موجود.', state: 'السؤال ده اترد عليه قبل كده.', option: 'الرد ده الروبوت مش فاهمه.' };
+  const ERR = { button: 'اختار من الأزرار.', same_today: 'فيه دفعة زيها. السؤال اتغيّر، بص عليه تاني.', mismatch: 'ظهرت دفعة تانية للمورد ده في الداتا. بص عليها في حسابه.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', running: 'الروبوت بيكتبها دلوقتي.', closed: 'الدفعة دي اتقفلت قبل كده.', 'owner-only': 'الرد لصاحب الصيدلية بس.', empty: 'اختار رد أو اكتب له تعمل إيه.', missing: 'السؤال ده مش موجود.', state: 'السؤال ده اترد عليه قبل كده.', option: 'الرد ده الروبوت مش فاهمه.' };
   const errText = (code) => ERR[code] || 'ماتبعتش. جرّب تاني.';
   // the PURCHASE robot's stops (owner 2026-11-25: «نظام في السيستم يقول لي الحاجات اللي هو واقف عندها مع الفواتير»): the same table, job «purchases» (it stopped or typed everything
   // and waits for the check: counted and rung) or «purchases_wait» (a card it will not type: the helper takes it, shown quietly). They live on «مراجعة الفواتير», never in «البيع المؤقت».
   const isBuy = (r) => !!r && String(r.job || '').startsWith('purchases');
-  // a payment's transfer to its box (ar/paybox.js): his yes or no to the money itself, so a button only, never words the robot would have to understand
-  const onlyButtons = (r) => !!r && String(r.job || '').startsWith('transfer');
+  // a payment's transfer to its box (ar/paybox.js), a supplier's payment (ar/vendorpay.js): his yes or no to the money itself, so a button only, never words the robot would have to understand
+  const onlyButtons = (r) => !!r && /^(transfer|vendor_pay)/.test(String(r.job || ''));
   const api = { options, errText, isBuy, onlyButtons };
   root.AskerRobotLib = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -77,7 +77,7 @@
     try {
       const { data, error } = await db().rpc('ar_robot_answer', { p_id: Number(id), p_key: key || null, p_text: text || null });
       if (error) throw error;
-      if (!data || !data.ok) { msg = errText(data && data.error); }
+      if (!data || !data.ok) { msg = errText(data && data.error); if (data && /^(same_today|closed|entered|mismatch)$/.test(data.error)) { busy = false; await load(); } }
       else { reports = reports.filter((r) => String(r.id) !== String(id)); msg = 'اتبعت للروبوت ✓'; }
     } catch (e) { msg = errText(); }
     busy = false; draw();

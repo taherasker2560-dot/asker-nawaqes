@@ -89,10 +89,12 @@ run('Ask ops: money between the boxes, a supplier payment and a stock correction
  await page.waitForSelector(c+' [data-op-ok="again"]');assert.equal((await rowsOf(page,'ar_transfers')).length,1,'the server asked: not done yet');
  await page.click(c+' [data-op-ok="again"]');await go(page,c);assert.equal((await rowsOf(page,'ar_transfers')).length,2);
  await page.click(c+' [data-op-undo]');await page.click(c+' [data-op-undo]');await page.waitForFunction((x)=>/اتلغت/.test(document.querySelector(x).textContent),c);
- // a supplier: by hand in PharmaFly, and the card says so
+ // a supplier: the robot types it, his «نفّذ» is the go-ahead; an expense stays by hand and its card says so
  c=await propose(page,{kind:'pay',to:'vendor',party:[31],box:4,amount:700});s=await says(page,c);
- assert.match(s,/إنت بتدخّلها في فارمافلاي بإيدك/);assert.match(s,/ليه عندنا 2,000 ج/);assert.match(s,/ليه عندنا 1,300 ج/);
- await go(page,c);assert.deepEqual((await rowsOf(page,'ar_pay_orders')).map((o)=>[o.kind,o.vendor_id,o.amount]),[['vendor',31,700]]);assert.match(await says(page,c),/اتسجّل في «المدفوعات» ✓/);
+ assert.match(s,/الروبوت هيسجّلها في فارمافلاي/);assert.match(s,/ليه عندنا 2,000 ج/);assert.match(s,/ليه عندنا 1,300 ج/);
+ await go(page,c);assert.deepEqual((await rowsOf(page,'ar_pay_orders')).map((o)=>[o.kind,o.vendor_id,o.amount,o.robot]),[['vendor',31,700,'asked']]);assert.match(await says(page,c),/الروبوت هياخدها في أقل من دقيقة/);
+ c=await propose(page,{kind:'pay',to:'expense',party:[5],box:4,amount:70});assert.match(await says(page,c),/إنت بتدخّلها في فارمافلاي بإيدك/);
+ await go(page,c);assert.equal((await rowsOf(page,'ar_pay_orders'))[1].robot,null);assert.match(await says(page,c),/اتسجّل في «المدفوعات» ✓/);
  // stock: the difference is the page's own sum, on the expiry he chooses
  c=await propose(page,{kind:'stock',lines:[{i:1060,to:4}]},'رصيد صنف تجربة الصح 4 علب');s=await says(page,c);
  assert.match(s,/الرصيد الصح/);assert.match(s,/بيتصلّح من الفاتورة نفسها/);assert.ok(await off(page,c),'which expiry?');

@@ -22,7 +22,8 @@ const seed=(page)=>page.evaluate(([s,c,f,b,v])=>{
  const T=window.__tables,R=window.__fakeRpcs=window.__fakeRpcs||{};
  R.ar_transfer_request=(a)=>{if(T.ar_transfers.length&&!a.p_again)return {ok:false,error:'same_recent'};const id=T.ar_transfers.length+1;T.ar_transfers.push({id,status:'requested',amount:a.p_amount,from_id:a.p_from,to_id:a.p_to});return {ok:true,id}};
  R.ar_transfer_act=(a)=>{T.ar_transfers.find((x)=>x.id===a.p_id).status='cancelled';return {ok:true}};
- R.ar_pay_order_save=(a)=>{const id=T.ar_pay_orders.length+1;T.ar_pay_orders.push({id,kind:a.p_kind,account_id:a.p_account,vendor_id:a.p_kind==='vendor'?a.p_party:null,cat_id:a.p_kind==='expense'?a.p_party:null,amount:a.p_amount,status:'approved'});return {ok:true,id}};
+ R.ar_pay_order_save=(a)=>{const id=T.ar_pay_orders.length+1,now=new Date().toISOString();T.ar_pay_orders.push({id,kind:a.p_kind,account_id:a.p_account,vendor_id:a.p_kind==='vendor'?a.p_party:null,cat_id:a.p_kind==='expense'?a.p_party:null,amount:a.p_amount,status:'approved',approved_at:now,updated_at:now,robot:a.p_robot?'asked':null,robot_at:a.p_robot?now:null});return {ok:true,id}};
+ R.ar_pay_order_act=(a)=>{const o=T.ar_pay_orders.find((x)=>x.id===a.p_id);if(!o||o.robot==='running')return {ok:false,error:o?'running':'no_order'};o.status='cancelled';return {ok:true,id:o.id,status:o.status}};
  R.ar_count_apply_request=(a)=>{for(const e of a.p_ids)T.ar_count_apply.push({entry_id:e,item_id:T.ar_count_entries.find((x)=>x.id===e).item_id,status:'requested'});return {ok:true}};
  R.ar_waitlist_add=()=>({ok:true,id:1});
 },[STOCK,CUSTOMERS,COUNT,BOXES,VENDORS]);
