@@ -234,6 +234,7 @@
     reports: 'reports', sales: 'reports', day: 'reports', dayclose: 'reports', profit: 'reports', stockval: 'reports', dayitems: 'reports', claims: 'reports', before: 'reports', usage: 'reports', overstock: 'reports',
     // the reports that sat inside a work screen, and two that had no place (2026-12-29)
     season: 'reports', repinv: 'reports', compare: 'reports', retlist: 'reports', siteusers: 'reports', itemmove: 'reports', stafflog: 'reports',
+    agzacodes: 'reports', // «🔑 أكواد أجزا» (ar/agza-codes.js, owner 2026-12-30): owner only
     ask: 'reports', // «🔎 اسأل السيستم» (ar/ask.js, owner 2026-12-21): its own page, opened from the home's button; «‹ رجوع» goes home (no button of the bar is lit, so «الرئيسية» keeps its own tab)
   };
   const PGROUP_OF = { short: 'short', read: 'short', translate: 'short', bags: 'short', drafts: 'orders', docs: 'orders', suppliers: 'orders', photos: 'orders' };
@@ -272,7 +273,7 @@
     // «🤖 الروبوت محتاج رأيك» (ar/robot.js, owner 2026-11-22): the robot's open questions at the top of «البيع المؤقت»
     if (tab === 'tempsale') window.AskerRobot?.open();
     // the sale (and later the stock count) takes the whole page: no search on top (owner 2026-11-13)
-    $('app')?.classList.toggle('focus', tab === 'tempsale' || tab === 'count' || tab === 'reports' || tab === 'subsreview' || tab === 'ask');
+    $('app')?.classList.toggle('focus', tab === 'tempsale' || tab === 'count' || tab === 'reports' || tab === 'subsreview' || tab === 'ask' || tab === 'agzacodes');
     // and the sale's bill gets the most room: no data-age line there either (owner 2026-11-13 «في 2 سنتي»)
     document.body.classList.toggle('ts-page', tab === 'tempsale');
     $('carePanel')?.classList.toggle('hidden', tab !== 'care');
@@ -330,6 +331,9 @@
     // «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19): what the pharmacy's daily work with Claude used, month beside month; owner only
     $('usagePanel')?.classList.toggle('hidden', tab !== 'usage');
     if (tab === 'usage') window.AskerUsage?.open();
+    // «🔑 أكواد أجزا» (ar/agza-codes.js, owner 2026-12-30): the reply that opens a pharmacy's copy of Agza; owner only (the server refuses anyone else)
+    $('agzaCodesPanel')?.classList.toggle('hidden', tab !== 'agzacodes');
+    if (tab === 'agzacodes') window.AskerAgzaCodes?.open();
     // «📦 الأوفر ستوك» (ar/overstock.js, owner 2026-12-29): what is on the shelf above what sells, at cost; owner only, shows only
     $('overstockPanel')?.classList.toggle('hidden', tab !== 'overstock');
     if (tab === 'overstock') window.AskerOverstock?.open();

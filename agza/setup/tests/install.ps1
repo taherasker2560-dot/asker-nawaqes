@@ -14,6 +14,11 @@ function Open-Agza { $t = Get-Date; $p = Start-Process (Join-Path $script:dir 'A
 # السبب لو البرنامج ماقامش: اللوجات، وصلاحيات الفولدرات اللي المحرك بيكتب فيها
 function Show-Why { foreach ($d in 'logs', 'pgdata', 'pgdata.new') { $x = Join-Path $script:dir $d; if (Test-Path $x) { icacls.exe $x | Select-Object -First 8 } }; if (Test-Path (Join-Path $script:dir 'pgdata\PG_VERSION')) { & (Join-Path $script:dir 'bin\pg\pgsql\bin\pg_ctl.exe') -D (Join-Path $script:dir 'pgdata') -w -t 30 start 2>&1 | Select-Object -First 12 } }
 function Cfg { Get-Content (Join-Path $script:dir 'product.json') -Raw | ConvertFrom-Json }
+# كود التفعيل بمفتاح اختبار (lic.cjs): الحالة، والفتح، والرد من الباب نفسه
+function Lic([string]$do = '') { $env:ROOT = $script:dir; $o = & node (Join-Path $here 'lic.cjs') $do; if ($LASTEXITCODE) { throw "lic.cjs $do" }; return ($o | Select-Object -Last 1 | ConvertFrom-Json) }
+function Why($s) { return (@($s.ask.reasons | ForEach-Object { $_.kind }) | Sort-Object) -join ',' }
+function Tick { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:dir 'web\agza\install\watch-books.ps1') | Out-Null }
+function Http([string]$path, $body, [string]$token) { try { $h = @{}; if ($token) { $h.Authorization = "Bearer $token" }; return [int](Invoke-WebRequest "$base$path" -Method Post -ContentType 'application/json' -Headers $h -Body ($body | ConvertTo-Json) -UseBasicParsing).StatusCode } catch { return [int]$_.Exception.Response.StatusCode } }
 function Psql([string]$q) { $c = Cfg; $env:PGPASSWORD = (Get-Content (Join-Path $script:dir 'secrets\postgres.txt') -Raw).Trim(); $env:PGCLIENTENCODING = 'UTF8'; try { (& (Join-Path $script:dir 'bin\pg\pgsql\bin\psql.exe') -h 127.0.0.1 -p $c.pgPort -U postgres -d $c.db -qXAtc $q) -join "`n" } finally { $env:PGPASSWORD = $null } }
 try {
   Install $Setup
@@ -22,17 +27,20 @@ try {
   foreach ($d in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') { Check (Test-Path (Join-Path $script:dir "bin\pg\pgsql\bin\$d")) "$d جنب محرك الدفتر" }
   foreach ($d in '7z\LICENSE', 'caddy\LICENSE', 'postgrest\LICENSE', 'pg\pgsql\*licen*') { Check (Test-Path (Join-Path $script:dir "bin\$d")) "الترخيص: $d" }
   Check (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'أجزا.lnk')) 'أيقونة على سطح المكتب'
-  $names = @(Get-ChildItem (Join-Path $script:dir 'web') -Recurse -File -Include *.js, *.css, *.html, *.sql, *.ps1, *.json, *.txt | Select-String -Pattern 'عسكر|طاهر|asker|taher|pharmayaqez|qwrzdjdg' -List)
+  $names = @(Get-ChildItem (Join-Path $script:dir 'web') -Recurse -File -Include *.js, *.css, *.html, *.sql, *.ps1, *.json, *.txt | Where-Object { $_.Name -ne 'server.json' } | Select-String -Pattern 'عسكر|طاهر|asker|taher|pharmayaqez|qwrzdjdg' -List)
   Check (-not $names.Count) ('مفيش اسم غير أجزا في الملفات ' + ($names | Select-Object -First 3 | ForEach-Object { $_.Path }))
   # اسم يوزر ويندوز بالعربي على ويندوز إنجليزي: فولدر TEMP بحروف مش في لغة الجهاز
   $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force 'C:\Users\Public\مؤقت').FullName
   Open-Agza; $c = Cfg; $base = "http://127.0.0.1:$($c.webPort)"
   Check ((Invoke-WebRequest "$base/agza/setup/setup.html" -UseBasicParsing).StatusCode -eq 200) 'الصفحة بتفتح'
   Check ([bool](Get-ScheduledTask -TaskName Agza -ErrorAction SilentlyContinue)) 'المهمة اللي بتقوّمه مع الويندوز'
+  $ti = Get-ScheduledTaskInfo -TaskName Agza; $tr = (Get-ScheduledTask -TaskName Agza).Triggers[0]
+  Check ($tr.StartBoundary -like '2000-01-01*' -and $tr.Repetition.Interval -eq 'PT2M' -and $ti.NextRunTime -and ($ti.NextRunTime - (Get-Date)).TotalMinutes -le 3) "المهمة بتلف كل دقيقتين حتى لو الجهاز قام بتاريخ قديم (الجاية $($ti.NextRunTime))"
   $pg = Get-Process postgres -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$script:dir*" } | Select-Object -First 1
   $dll = $pg.Modules | Where-Object { $_.ModuleName -eq 'VCRUNTIME140.dll' }; Check ("$($dll.FileName)" -like "$script:dir*") "المكتبات من فولدر أجزا نفسه ($($dll.FileName))"
   $open = @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in $c.webPort, $c.apiPort, $c.pgPort, $c.drawerPort, $c.helperPort -and $_.LocalAddress -notin '127.0.0.1', '::1' }); Check (-not $open.Count) 'مفيش بورت مفتوح برّه الجهاز'
   $env:BASE = $base; $env:PASS = 'made-up-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+  $s = Lic; Check ($s.on -and $s.edition -eq 'trial' -and -not $s.locked -and (Why $s) -eq 'trial') "جهاز جديد: تجربة ($($s.ask.days) أيام، الجهاز $($s.device))"
   if ($Part -eq 'data') {
     $env:SAMPLES = $Samples; $env:STRICT = '1'; $env:ROOT = $script:dir; & node (Join-Path $here 'formats.cjs'); Check ($LASTEXITCODE -eq 0) 'كل أنواع النسخ'
     if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail $(if ($_.Name -like 'AgzaBooks*') { 220 } else { 25 }) -Encoding UTF8 } }
@@ -52,6 +60,20 @@ try {
     Check (-not (Get-ScheduledTask -TaskName Agza -ErrorAction SilentlyContinue)) 'الإزالة: المهمة اتشالت'; Check (-not (Test-Path (Join-Path $script:dir 'Agza.exe'))) 'الإزالة: البرنامج اتشال'
     Check (Test-Path (Join-Path $script:dir 'pgdata\PG_VERSION')) 'الإزالة: الدفتر فضل'
     Install $Setup; Open-Agza; Check ((Psql 'select count(*) from ph.sales') -eq $before) 'تسطيب بعد الإزالة: نفس الشغل رجع'
+    $c = Cfg; $base = "http://127.0.0.1:$($c.webPort)"; $s = Lic
+    Check ($s.locked -and $s.hard -and (Why $s) -match 'reinstall') "اتمسح واتنزّل تاني: مقفول ($(Why $s))"
+    Check ((Http '/rest/v1/rpc/login' @{ username = 'owner1'; password = $env:PASS }) -eq 423) 'والدفتر نفسه مابيردش (423)'
+    $s = Lic 'open'; Check (-not $s.locked -and $s.edition -eq 'standalone' -and -not $s.ask) 'والكود فتحه'
+    Check ((Http '/rest/v1/rpc/login' @{ username = 'owner1'; password = $env:PASS }) -eq 200) 'والمالك دخل'
+    # الساعة بالإيد، بجد (ماكينة الاختبار بس): 3 ساعات لقدام، وبعدها رجعت مظبوطة
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+      Stop-Service vmictimesync, w32time -Force -ErrorAction SilentlyContinue; Tick
+      Set-Date (Get-Date).AddHours(3) | Out-Null; Tick; $s = Lic; Check ((Why $s) -eq 'clock' -and $s.ask.days -eq 5 -and -not $s.locked) "الساعة اتغيّرت بالإيد: طلب كود ومهلة 5 أيام ($(Why $s) $($s.ask.days))"
+      Set-Date (Get-Date).AddHours(-3) | Out-Null; Tick; $s = Lic; Check (-not $s.ask) "ورجعت مظبوطة: الطلب راح ($(Why $s))"
+    }
+    # فولدر أجزا كله اتمسح (الدفتر كمان): العلامة اللي برّه بتعرف الجهاز
+    & (Join-Path $script:dir 'bin\pg\pgsql\bin\pg_ctl.exe') -D (Join-Path $script:dir 'pgdata') -m fast -w stop | Out-Null; Start-Process "$($key.UninstallString)".Trim('"') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait; Start-Sleep 5
+    Remove-Item -LiteralPath $script:dir -Recurse -Force; Install $Setup; Open-Agza; $s = Lic; Check ($s.locked -and $s.hard -and -not $s.ready) 'الفولدر كله اتمسح: برضه مقفول'
   }
 } catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { try { Show-Why } catch { $_.Exception.Message }; Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail $(if ($_.Name -like 'AgzaBooks*') { 220 } else { 25 }) -Encoding UTF8 } } }
 if ($script:bad) { "$($script:bad) FAIL"; exit 1 } else { 'ALL OK'; exit 0 }

@@ -1,5 +1,5 @@
 # «ملف تسطيب أجزا» (agza/setup): builds Agza-Setup.exe on Windows from this repo, installs it on two clean Windows machines and uses it there:
-# every kind of old-program backup (made-up data), every screen, a sale, an update over it, and removing it. From main the file is attached to
+# every kind of old-program backup (made-up data), every screen, a sale, an update over it, removing it, and the activation code (a made-up key, a real clock change). From main the file is attached to
 # the pre-release «agza-setup»: the download link is always the newest one. Nothing of any pharmacy's data is in the file: build.mjs stops on a name.
 name: agza-setup
 on:
@@ -62,6 +62,9 @@ jobs:
       - name: The reader under a Windows user with an Arabic name
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/arabic-user.ps1
+      - name: The device's number and the clock log
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/device.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: samples

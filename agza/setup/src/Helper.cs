@@ -1,5 +1,6 @@
 // أول تشغيل ونقل الداتا وصور الأصناف: سيرفر صغير على 127.0.0.1 بس، من ورا بوابة البرنامج على /setup/api/.
-// قبل ما يبقى فيه مالك: أي حد على الجهاز ده (أول تشغيل). بعد كده: المالك بس (مفتاح دخوله بيتسأل عنه في الدفتر)،
+// أول خطوة: يوزر الصيانة (مرة واحدة، والدفتر لسه من غير يوزرات). كل اللي بعدها: الصيانة بس (مفتاح دخولها بيتسأل عنه في الدفتر)، والمالك لأ.
+// محتاج كود تفعيل ومقفول = مفيش حاجة هنا بتشتغل.
 // ولو فيه شغل اتعمل من البرنامج نفسه: النقل مابيبدأش غير بموافقة صريحة، والشغل ده بيتحفظ في نسخة احتياطية قبلها.
 using System;
 using System.Collections.Generic;
@@ -80,11 +81,12 @@ public static class Helper {
     string o; if (r.H.TryGetValue("Origin", out o) && o != "http://127.0.0.1:" + port && o != "http://localhost:" + port) throw new Fail(403, "من البرنامج نفسه بس");
     if (r.Method != "GET") { string x; if (!r.H.TryGetValue("X-Agza", out x)) throw new Fail(403, "من البرنامج نفسه بس"); }     // موقع تاني مايقدرش يبعت الهيدر ده من غير إذن
   }
-  static bool HasOwner() { return App.Sql(App.Book, "select exists (select 1 from auth.users)") == "t"; }
+  static bool Has(string role) { return App.Sql(App.Book, "select exists (select 1 from ph.staff where role = '" + role + "' and active)") == "t"; }
+  static bool Locked() { return App.Sql(App.Book, "select coalesce((auth.lic_state() ->> 'locked')::boolean, false)") == "t"; }
+  static void Unlocked() { if (Locked()) throw new Fail(423, "أجزا محتاج كود تفعيل"); }
   static string lastOk = ""; static DateTime lastAt;
-  static void Owner(Req r) {
-    if (!HasOwner()) return;
-    string a; if (!r.H.TryGetValue("Authorization", out a)) throw new Fail(401, "ادخل بحساب المالك الأول");
+  static void Maint(Req r) {
+    string a; if (!r.H.TryGetValue("Authorization", out a)) throw new Fail(401, "ادخل بيوزر الصيانة الأول");
     lock (Gate) if (a == lastOk && DateTime.UtcNow - lastAt < TimeSpan.FromSeconds(60)) return;
     string body;
     try {
@@ -93,14 +95,14 @@ public static class Helper {
       using (var p = q.GetResponse()) using (var s = new StreamReader(p.GetResponseStream(), Encoding.UTF8)) body = s.ReadToEnd();
     } catch (WebException e) {                                                        // الدفتر بيتبدّل أو لسه بيقوم ≠ الدخول انتهى: الشاشة تسأل تاني بدل ما تطلب الباسوورد
       var h = e.Response as HttpWebResponse; int c = h == null ? 0 : (int)h.StatusCode;
-      if (c >= 400 && c < 500) throw new Fail(401, "ادخل بحساب المالك الأول"); throw new Fail(503, "أجزا بيقوم، ثواني");
+      if (c == 423) throw new Fail(423, "أجزا محتاج كود تفعيل"); if (c >= 400 && c < 500) throw new Fail(401, "ادخل بيوزر الصيانة الأول"); throw new Fail(503, "أجزا بيقوم، ثواني");
     }
-    if (body.Trim() == "null" || body.Trim() == "" || Json.Get(Json.Obj(body), "role") != "owner") throw new Fail(403, "المالك بس اللي ينقل الداتا");
+    if (body.Trim() == "null" || body.Trim() == "" || Json.Get(Json.Obj(body), "role") != "maint") throw new Fail(403, "دي شغلانة الصيانة: ادخل بيوزر الصيانة");
     lock (Gate) { lastOk = a; lastAt = DateTime.UtcNow; }
   }
   // الشغل اللي اتعمل من البرنامج نفسه بعد ما الدفتر اتجهّز أو اتنقل (setup\work.sql). فاضي = مفيش
   static string Work() { return App.Sql(App.Book, "select setup.work() ->> 'what'"); }
-  static void CanImport(Req r) { Owner(r); string v, w = Work(); if (w != "" && !(r.H.TryGetValue("X-Agza-Replace", out v) && v == "1")) throw new Fail(409, "فيه شغل اتعمل على أجزا (" + w + ")، والنقل بيبدأ دفتر جديد مكانه") { Work = true }; if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); }
+  static void CanImport(Req r) { Maint(r); if (!Has("owner")) throw new Fail(409, "اكتب بيانات الصيدلية والمالك الأول"); string v, w = Work(); if (w != "" && !(r.H.TryGetValue("X-Agza-Replace", out v) && v == "1")) throw new Fail(409, "فيه شغل اتعمل على أجزا (" + w + ")، والنقل بيبدأ دفتر جديد مكانه") { Work = true }; if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); }
 
   // ---------------------------------------------------------------- الشغل اللي في الخلفية
   static Dictionary<string, object> Job() {
@@ -135,17 +137,19 @@ public static class Helper {
     string p = r.Path.StartsWith("/setup/api/") ? r.Path.Substring(11) : "";
     if (r.Method == "GET") switch (p) {
       case "status": {
-        bool own = HasOwner(); bool ready = File.Exists(Ready);
-        return Json.Of("ready", ready, "owner", own, "pharmacy", own ? App.Sql(App.Book, "select pharmacy_name from ph.settings where id = 1") : "", "version", Version, "worked", own && Work() != "", "job", Json.Get(Job(), "state"));
+        bool own = Has("owner"); bool ready = File.Exists(Ready);
+        return Json.Of("ready", ready, "owner", own, "maint", Has("maint"), "locked", Locked(), "pharmacy", own ? App.Sql(App.Book, "select pharmacy_name from ph.settings where id = 1") : "", "version", Version, "worked", own && Work() != "", "job", Json.Get(Job(), "state"));
       }
-      case "job": Owner(r); return Job();
-      case "work": Owner(r); return Json.Of("what", Work());
-      case "found": Owner(r); return FileOr("found.json", "{}");
-      case "guess": Owner(r); return FileOr("guess.json", "{}");
+      case "job": Maint(r); return Job();
+      case "work": Maint(r); return Json.Of("what", Work());
+      case "found": Maint(r); return FileOr("found.json", "{}");
+      case "guess": Maint(r); return FileOr("guess.json", "{}");
+      case "review": Maint(r); return FileOr("review.json", "{}");
       case "photos": return Photos.Map();
     }
     else if (r.Method == "POST") switch (p) {
-      case "owner": return NewOwner(Read(r));
+      case "maint": Unlocked(); return NewMaint(Read(r));
+      case "owner": Maint(r); return NewOwner(Read(r));
       case "upload": {
         CanImport(r); string name = SafeName(Q(r, "name")); int i, of; if (!int.TryParse(Q(r, "i"), out i)) i = 0; if (!int.TryParse(Q(r, "n"), out of)) of = 1; if (i == 0) Wipe(In); Directory.CreateDirectory(In); string f = Path.Combine(In, name);
         var d = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(In))); if (r.Length > 0 && d.AvailableFreeSpace < r.Length * 2 + (1L << 30)) throw new Fail(507, "المساحة اللي على الهارد مش كفاية للنسخة دي");
@@ -166,7 +170,7 @@ public static class Helper {
       case "again": CanImport(r); if (!File.Exists(LogF("request.json"))) throw new Fail(400, "مفيش نسخة: هاتها من الأول"); Start("analyse", "analyse"); return Json.Of("ok", true);
       // ضبط مايكروسوفت للهارد اللي قطاعه أكبر من 4096 (بيتطلب من الشاشة بس، والويندوز بيسأل قبله). بيشتغل بعد ريستارت
       case "disk": {
-        Owner(r);
+        Maint(r);
         try {
           using (var reg = Process.Start(new ProcessStartInfo("reg.exe", "add HKLM\\SYSTEM\\CurrentControlSet\\Services\\stornvme\\Parameters\\Device /v ForcedPhysicalSectorSizeInBytes /t REG_MULTI_SZ /d \"* 4095\" /f") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden })) {
             reg.WaitForExit(); if (reg.ExitCode != 0) throw new Fail(500, "الضبط مااتكتبش في الويندوز (رقم " + reg.ExitCode + ")");
@@ -176,24 +180,43 @@ public static class Helper {
       }
       case "password": { var b = Read(r); CanImport(r); var q = Json.Obj(FileOr("request.json", "{}")); q["password"] = Json.Get(b, "password"); File.WriteAllText(LogF("request.json"), Json.Str(q), App.Utf8); Start("analyse", "analyse"); return Json.Of("ok", true); }
       case "run": { var b = Read(r); CanImport(r); var m = Json.Sub(b, "map"); if (m != null) File.WriteAllText(LogF("map.json"), Json.Str(m), App.Utf8); Start("run", "run"); return Json.Of("ok", true); }
-      case "empty": Owner(r); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); if (App.Sql(App.Book, "select exists (select 1 from ph.import_runs)") == "t") { CanImport(r); Start("empty", "empty"); return Json.Of("ok", true, "job", true); } return Json.Of("ok", true, "job", false);
-      case "finish": Owner(r); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); Directory.CreateDirectory(Conf); File.WriteAllText(Ready, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")); Start("clean", "clean"); return Json.Of("ok", true);
+      case "empty": Maint(r); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); if (App.Sql(App.Book, "select exists (select 1 from ph.import_runs)") == "t") { CanImport(r); Start("empty", "empty"); return Json.Of("ok", true, "job", true); } return Json.Of("ok", true, "job", false);
+      // الجهاز اتسلّم: مفتاح الصيانة اللي مفتوح بيتقفل (auth.lic_ready)، والمالك بيدخل بحسابه
+      case "finish": {
+        Maint(r); if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي"); if (!Has("owner")) throw new Fail(409, "اكتب بيانات الصيدلية والمالك الأول");
+        var o = App.Rows(App.Book, "select u.username, u.must_change::text from ph.staff s join auth.users u on u.id = s.user_id where s.role = 'owner' and s.active order by s.no limit 1").First();
+        Directory.CreateDirectory(Conf); File.WriteAllText(Ready, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")); Start("clean", "clean"); App.Sql(App.Book, "select auth.lic_ready()"); lock (Gate) lastOk = "";
+        return Json.Of("ok", true, "owner", o[0], "temp", o[1] == "true");
+      }
     }
     throw new Fail(404, "مفيش");
   }
   static void Request(string how, string what) { File.WriteAllText(LogF("request.json"), Json.Str(Json.Of(how, what)), App.Utf8); Start("analyse", "analyse"); }
   static string version; static string Version { get { if (version == null) { string f = Path.Combine(App.Web, "version.txt"); version = File.Exists(f) ? File.ReadAllText(f).Trim() : ""; } return version; } }
 
-  static object NewOwner(Dictionary<string, object> b) {
-    string ph = Json.Get(b, "pharmacy").Trim(), tel = Txt.Digits(Json.Get(b, "phone")).Trim(), ad = Json.Get(b, "address").Trim(), name = Json.Get(b, "name").Trim(), user = Json.Get(b, "username").Trim().ToLowerInvariant(), pw = Json.Get(b, "password");
-    if (ph.Length < 2 || ph.Length > 80) throw new Fail(400, "اكتب اسم الصيدلية");
-    if (tel != "" && !Regex.IsMatch(tel, @"^[0-9+][0-9 \-]{4,19}$")) throw new Fail(400, "رقم التليفون فيه حاجة غلط");
+  static object NewMaint(Dictionary<string, object> b) {
+    string name = Json.Get(b, "name").Trim(), user = Json.Get(b, "username").Trim().ToLowerInvariant(), pw = Json.Get(b, "password");
     if (name.Length < 2 || name.Length > 80) throw new Fail(400, "اكتب اسمك");
     if (!Regex.IsMatch(user, @"^[a-z0-9._-]{3,30}$")) throw new Fail(400, "اسم الدخول: حروف إنجليزي أو أرقام، من 3 لحد 30، من غير مسافات");
     if (pw.Length < 8) throw new Fail(400, "كلمة السر: 8 حروف أو أكتر");
     lock (Gate) {
-      if (HasOwner()) throw new Fail(409, "فيه مالك خلاص: ادخل بحسابك");
+      if (Has("maint") || Has("owner")) throw new Fail(409, "فيه يوزر صيانة خلاص: ادخل بيه");
+      App.Sql(App.Book, "select auth.bootstrap_maint(" + App.Lit(user) + "," + App.Lit(pw) + "," + App.Lit(name) + ")");
+    }
+    return Json.Of("ok", true);
+  }
+  static object NewOwner(Dictionary<string, object> b) {
+    string mob = Regex.Replace(Txt.Digits(Json.Get(b, "mobile")), @"[\s-]", ""), ph = Json.Get(b, "pharmacy").Trim(), tel = Txt.Digits(Json.Get(b, "phone")).Trim(), ad = Json.Get(b, "address").Trim(), name = Json.Get(b, "name").Trim(), user = Json.Get(b, "username").Trim().ToLowerInvariant(), pw = Json.Get(b, "password");
+    if (ph.Length < 2 || ph.Length > 80) throw new Fail(400, "اكتب اسم الصيدلية");
+    if (tel != "" && !Regex.IsMatch(tel, @"^[0-9+][0-9 \-]{4,19}$")) throw new Fail(400, "رقم التليفون فيه حاجة غلط");
+    if (name.Length < 2 || name.Length > 80) throw new Fail(400, "اكتب اسم المالك");
+    if (!Regex.IsMatch(mob, @"^(\+?20)?01[0125][0-9]{8}$")) throw new Fail(400, "موبايل المالك 11 رقم ويبدأ بـ 01");
+    if (!Regex.IsMatch(user, @"^[a-z0-9._-]{3,30}$")) throw new Fail(400, "اسم الدخول: حروف إنجليزي أو أرقام، من 3 لحد 30، من غير مسافات");
+    if (pw.Length < 8) throw new Fail(400, "كلمة السر: 8 حروف أو أكتر");
+    lock (Gate) {
+      if (Has("owner")) throw new Fail(409, "فيه مالك خلاص");
       App.Sql(App.Book, "begin; select auth.bootstrap_owner(" + App.Lit(user) + "," + App.Lit(pw) + "," + App.Lit(name) + ");\n" +
+        "update auth.users set must_change = true where username = " + App.Lit(user) + "; update auth.lic set owner_phone = " + App.Lit("0" + mob.Substring(mob.Length - 10)) + "; select ph.maint_add('بيانات الصيدلية وحساب المالك');\n" +
         "update ph.settings set pharmacy_name = " + App.Lit(ph) + ", tel = " + (tel == "" ? "null" : App.Lit(tel)) + ", address = " + (ad == "" ? "null" : App.Lit(ad.Length > 300 ? ad.Substring(0, 300) : ad)) + " where id = 1;\n" +
         "update ph.branches set phone = ph.norm_phone(" + App.Lit(tel) + "), address = " + (ad == "" ? "null" : App.Lit(ad.Length > 300 ? ad.Substring(0, 300) : ad)) + " where id = 1; commit;");
     }

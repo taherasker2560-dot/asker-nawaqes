@@ -2,6 +2,7 @@
 #   New-Blank        : دفتر خام فاضي (agza_blank: الجداول والدوال بس) بيتعمل مرة، وكل دفتر جديد نسخة منه في ثواني
 #   New-Book         : دفتر جديد باسم $db: الإعدادات الأساسية، واليوزرات والإعدادات من الدفتر الحالي لو موجود
 #   Swap-Book        : الجديد مكان الحالي في عملية واحدة، والحالي بيفضل «_prev»
+. (Join-Path $PSScriptRoot 'device.ps1')
 $Blank = $Book + '_blank'
 $JobFile = Join-Path $Logs 'job.json'
 
@@ -36,7 +37,8 @@ function Register-AgzaTask {
   $act = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $Agza 'install\watch-books.ps1') + '"')
   $set = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromMinutes(30)) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
   $pri = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-  $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650)
+  # من سنة 2000: جهاز قام بتاريخ قديم (بطارية اللوحة) المهمة تفضل شغالة عليه. من غير نهاية
+  $t2 = New-ScheduledTaskTrigger -Once -At ([datetime]'2000-01-01') -RepetitionInterval (New-TimeSpan -Minutes 2)
   $task = $(if ($Product.task) { [string]$Product.task } else { 'Agza' })
   try { Register-ScheduledTask -TaskName $task -Action $act -Trigger $t2 -Settings $set -Principal $pri -Force | Out-Null } catch { [void](Log ('المهمة مااتسجلتش: ' + $_.Exception.Message)) }
 }
@@ -133,6 +135,7 @@ function Swap-Book([string]$next, [string]$mark = '') {
     Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = '$Book' and pid <> pg_backend_pid()" | Out-Null
     if ((Get-Work $Book).Mark -ne $mark) { throw 'فيه شغل اتعمل على أجزا والنقل شغال، فالنقل وقف عشان الشغل ده مايضيعش. سيب البرنامج مقفول لحد ما النقل يخلص، ودوس «جرّب تاني»' }
   }
+  if ($has) { Copy-Lic $Book $next }          # التفعيل ويوزر الصيانة بتوع الجهاز، زي ما هم في اللحظة دي
   $wait = "do `$`$ begin for i in 1..100 loop exit when not exists (select 1 from pg_stat_activity where datname in ('$Book', '$next') and pid <> pg_backend_pid()); perform pg_sleep(0.1); end loop; end `$`$;"
   if ($has) {
     if (Get-DbExists $prev) { Invoke-Sql 'postgres' "drop database $prev with (force)" | Out-Null }

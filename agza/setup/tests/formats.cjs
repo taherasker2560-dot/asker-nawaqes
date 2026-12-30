@@ -1,7 +1,7 @@
 // كل أشكال النسخ على نسخة متسطبة بجد: رفع ← فهم ← نقل ← مراجعة، والأرقام لازم تطلع زي العينة.  BASE, SAMPLES, ROOT=<فولدر أجزا>, [ONLY=a,b]
 const fs = require('fs'), http = require('http'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
 const BASE = process.env.BASE || 'http://127.0.0.1:48090', DIR = path.resolve(process.env.SAMPLES || 'samples'), E = JSON.parse(fs.readFileSync(path.join(DIR, 'expect.json'), 'utf8'));
-const USER = 'owner1', PASS = process.env.PASS || 'test-' + Math.random().toString(36).slice(2, 12); let token = '', replace = false;
+const USER = 'fix1', PASS = process.env.PASS || 'test-' + Math.random().toString(36).slice(2, 12); let token = '', replace = false;
 const ROOT = process.env.ROOT || '', cfg = ROOT ? JSON.parse(fs.readFileSync(path.join(ROOT, 'product.json'), 'utf8')) : {};
 const sql = (q) => execFileSync(path.join(ROOT, 'bin/pg/pgsql/bin/psql.exe'), ['-h', '127.0.0.1', '-p', String(cfg.pgPort), '-U', 'postgres', '-d', cfg.db, '-XqAt', '-f', '-'], { input: q, env: { ...process.env, PGCLIENTENCODING: 'UTF8', PGPASSWORD: fs.readFileSync(path.join(ROOT, 'secrets/postgres.txt'), 'utf8').trim() }, encoding: 'utf8' }).trim();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,8 +63,13 @@ async function disk(why) {
 }
 (async () => {
   let bad = 0; const st = await api('status');
-  if (!st.owner) await api('owner', { pharmacy: 'صيدلية التجربة', phone: '01000000000', address: '', name: 'مالك التجربة', username: USER, password: PASS });
-  await login();
+  // يوزر الصيانة هو اللي بيجهّز الجهاز. من غير مفتاحه مفيش حاجة بتتفتح، والمالك مابينقلش
+  if (!st.maint) await api('maint', { name: 'صيانة التجربة', username: USER, password: PASS });
+  await login(); const own = { pharmacy: 'صيدلية التجربة', phone: '01000000000', address: '', name: 'مالك التجربة', mobile: '01000000123', username: 'owner1', password: PASS };
+  if (!st.owner) { await api('link', { url: 'x' }).then(() => { throw new Error('نقل قبل المالك'); }, (e) => { if (!/ 409 /.test(e.message)) throw e; }); await api('owner', own); }
+  for (const [w, t] of [['من غير دخول', ''], ['المالك', (await (await fetch(BASE + '/rest/v1/rpc/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'owner1', password: PASS }) })).json()).token]]) {
+    const keep = token; token = t; const e = await api('work').then(() => 'اتفتح', (x) => x.message); token = keep; if (!/ (401|403) /.test(e)) { console.log('FAIL ' + w + ': ' + e); bad++; } else console.log('PASS ' + w + ': مقفول');
+  }
   const web = http.createServer((q, r) => { const f = path.join(DIR, path.basename(decodeURIComponent(q.url.split('?')[0]))); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end(); } r.setHeader('Content-Disposition', 'attachment; filename="' + path.basename(f) + '"'); fs.createReadStream(f).pipe(r); });
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
   for (const n of (process.env.ONLY || Object.keys(CASES).join(',')).split(',')) {

@@ -30,6 +30,8 @@ if (-not $busy -and $dbs -notmatch "${Book}:" -and $dbs -match "${Book}_prev:") 
 }
 if ("$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = '$Book' and datallowconn")".Trim() -ne '1') { exit 0 }
 if ("$(Invoke-Sql $Book "select to_regclass('ph.refresh_requests') is not null")".Trim() -ne 't') { exit 0 }
+# كود التفعيل (نسخة التسطيب بس): الوقت، والساعة اللي اتغيّرت بالإيد، والجهاز (setup\device.ps1)
+if ($Product) { try { . (Join-Path $Agza 'setup\device.ps1'); Invoke-LicTick } catch { Log ('التفعيل: ' + $_.Exception.Message) } }
 # «اعدادات فلاى»: نسخة احتياطية كل كام ساعة (0 = بالطلب بس، Shift+F9). الميعاد جه ومفيش نسخة مستنية = طلب جديد
 if (-not $busy) {
   try {

@@ -83,9 +83,9 @@ run('staff: the reports that moved are never reached, and «المخزون» sho
  await page.evaluate(()=>localStorage.setItem('__fakeTables',JSON.stringify({ar_staff:[{user_id:'u1',name:'موظف تجربة',perms:['stock','expiry','returns','drafts','short','storeorders','care'],active:true}]})));
  await page.reload();
  await page.waitForSelector('#staffHomePanel:not(.hidden) [data-stf-go]');
- for(const t of ['reports','season','repinv','compare','retlist','siteusers','itemmove','stafflog','subsreview']){
+ for(const t of ['reports','season','repinv','compare','retlist','siteusers','itemmove','stafflog','agzacodes','subsreview']){
   await page.evaluate((t)=>window.AskerApp.showTab(t),t);
-  assert.deepEqual(await page.evaluate(()=>['reportsPanel','seasonPanel','repInvPanel','comparePanel','retListPanel','siteUsersPanel','itemMovePanel','staffLogPanel','subsReviewPanel'].filter(id=>!document.getElementById(id).classList.contains('hidden'))),[],t+' stays closed for him');
+  assert.deepEqual(await page.evaluate(()=>['reportsPanel','seasonPanel','repInvPanel','comparePanel','retListPanel','siteUsersPanel','itemMovePanel','staffLogPanel','agzaCodesPanel','subsReviewPanel'].filter(id=>!document.getElementById(id).classList.contains('hidden'))),[],t+' stays closed for him');
  }
  await page.click('[data-group="stock"]');
  assert.deepEqual(await page.$$eval('.subbar[data-for="stock"] [data-tab]',b=>b.filter(x=>x.offsetParent).map(x=>x.dataset.tab)),['stock','expiry']);

@@ -2,6 +2,8 @@
 param([switch]$RemoveTask, [switch]$Force)
 . (Join-Path $PSScriptRoot '..\install\books.ps1')
 if (-not $Product) { exit 0 }
+# الإزالة: الدفتر بيفضل، ولو البرنامج اتسطب تاني فوقه بيطلب كود (device.ps1)
+if ($RemoveTask) { try { [IO.File]::WriteAllText((Join-Path $Conf 'removed.txt'), (Get-Date -Format 'yyyy-MM-dd HH:mm'), $utf8NoBom) } catch {} }
 if (-not $Force) { try { [IO.File]::Open((Join-Path $Root 'agza-refresh.lock'), 'OpenOrCreate', 'ReadWrite', 'None').Close() } catch { exit 3 } }
 $task = $(if ($Product.task) { [string]$Product.task } else { 'Agza' })
 $t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue | Where-Object { "$($_.Actions.Arguments)".IndexOf($Agza, [StringComparison]::OrdinalIgnoreCase) -ge 0 }

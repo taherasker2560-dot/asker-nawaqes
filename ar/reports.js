@@ -16,6 +16,7 @@
     over: 'M4 9h16v11H4zM6 5h12M9 2h6',
     swap: 'M7 4v16M17 4v16M4 8l3-4 3 4M14 16l3 4 3-4', past: 'M4 12a8 8 0 1 1 2.3 5.6M4 12V6M4 12h6M12 8v4l3 2', fresh:'M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11', inbox: 'M4 14h5l1.5 2.5h3L15 14h5M4 14l2-9h12l2 9v5H4z', claim: 'M6 3h9l4 4v14H6zM14 3v5h5M9 14l2 2 4-4',
     limit: 'M12 8v5M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', paid: 'M3 8h18v10H3zM3 12h18M7 16h3M17 4l-3 3M17 4l3 3M17 4v5',
+    key: 'M8 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8M11 13l8-8M16 8l3 3',
     count: 'M9 4h6v3H9zM15 6h3v15H6V6h3M9 13l2 2 4-4', move: 'M4 17l5-6 4 3 7-8M15 6h5v5',
   };
   // a card: tab = the screen that holds the report (ar/app.js showTab); chip = the customers' filter it opens on; ve = the view inside the suppliers (list = their list, find = «الصنف ده جه من مين»);
@@ -65,11 +66,13 @@
     ['السيستم والموظفين', [
       // «🧮 استهلاك كلود» (ar/usage.js, owner 2026-12-19): what the pharmacy's daily work with Claude used, in dollars, apart from building the system
       { id: 'usage', tab: 'usage', name: 'استهلاك كلود', desc: 'تكلفة شغل الصيدلية', ic: 'meter' },
-      { id: 'stafflog', tab: 'stafflog', name: 'شغل الموظفين', desc: 'مين عمل إيه وإمتى', ic: 'users' }]],
+      { id: 'stafflog', tab: 'stafflog', name: 'شغل الموظفين', desc: 'مين عمل إيه وإمتى', ic: 'users' },
+      // «🔑 أكواد أجزا» (ar/agza-codes.js, owner 2026-12-30): opens a pharmacy's copy of Agza, and what was given before
+      { id: 'agzacodes', tab: 'agzacodes', name: 'أكواد أجزا', desc: 'كود فتح كل صيدلية', ic: 'key' }]],
   ];
   const ALL = GROUPS.flatMap((g) => g[1]);
   // the reports that are screens of their own: they live only on this page, so «‹ التقارير» is on top of them however they were opened
-  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems', 'claims', 'before', 'usage', 'overstock', 'season', 'repinv', 'compare', 'retlist', 'siteusers', 'itemmove', 'stafflog'];
+  const OWN = ['day', 'profit', 'dayclose', 'stockval', 'sales', 'dayitems', 'claims', 'before', 'usage', 'overstock', 'season', 'repinv', 'compare', 'retlist', 'siteusers', 'itemmove', 'stafflog', 'agzacodes'];
   const showBack = (tab, from) => OWN.includes(tab) || (!!from && tab === from);
   const WORDS = ['📊 التقارير', '‹ التقارير', ...GROUPS.map((g) => g[0]), ...ALL.flatMap((r) => [r.name, r.desc])];
   const api = { GROUPS, ALL, OWN, ICONS, WORDS, showBack };

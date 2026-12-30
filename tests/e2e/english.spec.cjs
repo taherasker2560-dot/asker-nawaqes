@@ -105,7 +105,7 @@ run('English: the switch, every section in English, names and messages untouched
  await go('[data-group="sales"]');await page.waitForTimeout(400);await go('[data-tab="tempsale"]');await scan('sales');
  await go('[data-group="sales"]');await go('[data-tab="care"]');await scan('care');
  // the reports that left a work screen and the new ones (2026-12-29), empty as they are here
- for(const t of ['season','repinv','compare','retlist','siteusers','itemmove','stafflog']){await page.evaluate((t)=>window.AskerApp.showTab(t),t);await page.waitForTimeout(300);await scan('reports/'+t)}
+ for(const t of ['season','repinv','compare','retlist','siteusers','itemmove','stafflog','agzacodes']){await page.evaluate((t)=>window.AskerApp.showTab(t),t);await page.waitForTimeout(300);await scan('reports/'+t)}
  await go('#settingsBtn');await scan('settings');await go('#settingsClose');
  assert.deepEqual([...seen.entries()],[],'Arabic left on the screens in English (add them to ar/i18n-en.js)');
  // back to Arabic
