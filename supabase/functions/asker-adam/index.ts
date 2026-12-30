@@ -50,7 +50,7 @@ const PAGE_WORDS: [string, string][] = ([
   ['ops', ['العمليات', 'عمليات']],
   ['sales', ['المبيعات', 'مبيعات', 'حركه البيع']],
   ['tempsale', ['البيع المؤقت', 'بيع مؤقت']],
-  ['care', ['خدمه العملاء', 'الرسايل']],
+  ['care', ['رسايل العملاء', 'خدمه العملاء', 'الرسايل']],
   ['home', ['الرئيسيه', 'الصفحه الرئيسيه', 'البوت', 'السيستم']],
 ] as [string, string[]][]).flatMap(([tab, ws]) => ws.map((w) => [w, tab] as [string, string]));
 /** «افتح الطلبيات» → «drafts»; null when the sentence is more than «افتح + a page». */
@@ -247,7 +247,7 @@ type Answer = { speak: string; show?: string; quiet?: boolean; do_now?: Json[]; 
 const PAGES: Record<string, string> = {
   home: 'الرئيسية', short: 'النواقص', read: 'الوارد', drafts: 'الطلبيات', docs: 'الفواتير', suppliers: 'قوايم المخازن', stock: 'المخزون',
   count: 'الجرد', expiry: 'الصلاحيات', customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع',
-  sales: 'المبيعات', tempsale: 'البيع المؤقت', care: 'خدمة العملاء', bags: 'الحقائب',
+  sales: 'المبيعات', tempsale: 'البيع المؤقت', care: 'رسايل العملاء', bags: 'الحقائب',
 };
 
 // ---------- finding a product by a SPOKEN name (owner 2026-11-17: «جيست رنين» was heard for «جاست ريج» and a wrong product was said

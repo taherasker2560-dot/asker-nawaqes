@@ -168,7 +168,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), crypt
   b = await (await what(fake3({ warehouse: { supplier: 'طاهر تجربه', last_at: t2 }, customer: { name: 'سامية', last_at: t1 } }))).json();
   assert.deepEqual(b, { title: 'وارد جديد من مخزن', body: 'طاهر تجربه بعت من الرابط، شوف «الوارد»', tab: 'read' });
   b = await (await what(fake3({ warehouse: { supplier: 'طاهر تجربه', last_at: t1 }, customer: { name: 'سامية', last_at: t2 } }))).json();
-  assert.deepEqual(b, { title: 'رسالة جديدة من عميل', body: 'سامية كتبلك في «خدمة العملاء ← الرسايل»', tab: 'care' });
+  assert.deepEqual(b, { title: 'رسالة جديدة من عميل', body: 'سامية كتبلك في «رسايل العملاء»', tab: 'care' });
   b = await (await what(fake3())).json();
   assert.deepEqual(b, { title: 'صيدلية عسكر', body: 'فيه جديد في السيستم', tab: '' });
   // invoice photos just told (owner 11-17 «أول ما الصور تيجي تنبهني», moved off the laptop's Claude task 11-23): the newest batch, its suppliers
