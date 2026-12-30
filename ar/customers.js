@@ -924,32 +924,55 @@
   // «💵 دفعة» (owner 2026-11-22/23: «ا، الدفعات» then «بعد 12.3»; mockup customer_payment_2026-11-22): the amount (the number ready, a tap replaces it), his balance
   // before and after, who took it (the one signed in), an optional note; «سجّل الدفعة» puts it in «البيع المؤقت» as a waiting payment (AskerTempSale.queuePayment)
   // and the robot enters it in PharmaFly his way. The owner, and staff who may use «البيع المؤقت» (the same table and rule as a bill).
+  // Since 2026-12-30 (mockup payment_box_2026-12-30): the box it ends in (cash / Vodafone / Insta), the owner's button is also his yes to the robot, and where the payment
+  // and its transfer got to is followed here (ar/paybox.js).
   const payAllowed = () => !!(root.AskerTempSale && root.AskerTempSale.queuePayment) && (ownerHere() || !!(root.AskerStaff && root.AskerStaff.can && root.AskerStaff.can('tempsale')));
   function payHtml() {
     if (!st || !payAllowed()) return '';
-    const p = st.pay || {};
-    if (!p.open) return `<button type="button" class="cu-paybtn" data-cu-pay>💵 دفعة</button>` + (p.msg ? `<p class="status ${p.bad ? 'bad' : 'good'}">${esc(p.msg)}</p>` : '');
+    const p = st.pay || {}, live = `<div id="cuPayLive">${st.payLive ? st.payLive.html() : ''}</div>`;
+    if (!p.open) return live + `<button type="button" class="cu-paybtn" data-cu-pay>💵 دفعة</button>` + (p.msg ? `<p class="status ${p.bad ? 'bad' : 'good'}">${esc(p.msg)}</p>` : '');
     const amt = parseFloat(String(p.amount || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,]/g, '.')) || 0;
-    const now = num(st.c.balance), after = Math.round((now - amt) * 100) / 100;
-    const who = ownerHere() ? 'الباشمهندس' : (root.AskerStaff && root.AskerStaff.myId && root.AskerStaff.nameOf ? root.AskerStaff.nameOf(root.AskerStaff.myId()) : '') || 'انت';
-    return `<div class="cu-paybox"><label class="cu-paylbl" for="cuPayAmt">دفع كام؟</label>` +
+    return live + `<div class="cu-paybox"><label class="cu-paylbl" for="cuPayAmt">دفع كام؟</label>` +
       `<input id="cuPayAmt" type="number" inputmode="decimal" min="0" step="0.5" dir="ltr" value="${esc(p.amount || '')}" placeholder="0" aria-label="المبلغ" />` +
-      `<div class="cu-payafter" id="cuPayAfter"><span>رصيده دلوقتي</span> <b>${esc(balanceText(now).text)}</b>${amt > 0 ? ` <span>← بعد الدفعة</span> <b>${esc(balanceText(after).text)}</b>` : ''}<br><span>استلمها:</span> <b class="notr">${esc(who)}</b></div>` +
+      (PB() ? `<div class="cu-paylbl">${PB().T.where}</div>` + PB().chips(p.box || 'cash', 'data-cu-paybox', p.busy) : '') +
+      `<div class="cu-payafter" id="cuPayAfter">${payAfter(amt)}</div>` +
       `<div class="vo-row"><input id="cuPayNote" type="text" maxlength="300" placeholder="ملاحظة (اختياري)" value="${esc(p.note || '')}" aria-label="ملاحظة" />${root.AskerVoice ? root.AskerVoice.button('#cuPayNote', 'قول الملاحظة') : ''}</div>` +
-      `<button type="button" class="cu-paygo" data-cu-paygo${amt > 0 && !p.busy ? '' : ' disabled'}>💵 سجّل الدفعة</button>` +
+      `<button type="button" class="cu-paygo" data-cu-paygo${amt > 0 && !p.busy ? '' : ' disabled'}>${ownerHere() && PB() ? PB().T.go : '💵 سجّل الدفعة'}</button>` +
       `<button type="button" class="secondary small" data-cu-paycancel>إلغاء</button>` +
       (p.msg ? `<p class="status ${p.bad ? 'bad' : 'good'}">${esc(p.msg)}</p>` : '') + '</div>';
+  }
+  const PB = () => root.AskerPayBox || null;
+  // his balance before and after, what happens to the money, and who took it when it is a staff member
+  function payAfter(amt) {
+    const now = num(st.c.balance), after = Math.round((now - amt) * 100) / 100, box = PB() && PB().boxOf((st.pay || {}).box || 'cash');
+    const who = ownerHere() ? '' : (root.AskerStaff && root.AskerStaff.myId && root.AskerStaff.nameOf ? root.AskerStaff.nameOf(root.AskerStaff.myId()) : '') || 'انت';
+    return `<span>رصيده دلوقتي</span> <b>${esc(balanceText(now).text)}</b>` + (amt > 0 ? ` <span>← بعد الدفعة</span> <b>${esc(balanceText(after).text)}</b>` : '') +
+      (box && box.id ? `<br><span>${box.then}</span>` : '') + (who ? `<br><span>استلمها:</span> <b class="notr">${esc(who)}</b>` : '');
+  }
+  // the payments of this account that are on their way (ar/paybox.js), looked at while the account is open
+  function followPays(me) {
+    if (!PB() || !payAllowed()) return;
+    me.payLive = PB().follow({ customer: me.c.id, owner: ownerHere(), nameOf: (id) => (ownerHere() && id && root.AskerStaff && root.AskerStaff.nameOf ? root.AskerStaff.nameOf(id) : ''),
+      queued: () => (root.AskerTempSale.waiting ? root.AskerTempSale.waiting(me.c.id) : []), el: () => (st === me ? $('cuPayLive') : null) });
+    me.payLive.load();
   }
   async function payGo() {
     const me = st;
     if (!me || !me.pay || me.pay.busy) return;
     const amt = parseFloat(String(me.pay.amount || '').replace(/[٫,]/g, '.')) || 0;
     if (!(amt > 0)) return;
-    me.pay.busy = true; drawStatement();
+    // the same amount for him since yesterday: it goes in at once now, so a second one is asked about first
+    const day = Date.now() - 864e5;
+    if (PB() && me.pay.again !== amt && ((me.payLive && me.payLive.paidLately(amt)) || me.moves.some((m) => m.kind === 'payment' && Math.abs(num(m.paid) - amt) < 0.01 && +(parseAt(m.at) || 0) > day))) {
+      me.pay.again = amt; me.pay.msg = PB().T.again; me.pay.bad = true; drawStatement(); return;
+    }
+    me.pay.busy = true; me.pay.msg = ''; drawStatement();
     try {
-      const rec = await root.AskerTempSale.queuePayment({ customer: me.c, amount: amt, note: me.pay.note || '' });
+      const rec = await root.AskerTempSale.queuePayment({ customer: me.c, amount: amt, note: me.pay.note || '', box: me.pay.box, ask: ownerHere() });
       if (!rec) throw new Error('bad');
-      me.pay = { open: false, msg: `اتسجّلت دفعة ${money(amt)} ج: مستنية تدخل فارمافلاي (في «البيع المؤقت»).`, bad: false };
+      // from here the card above the button says where it got to
+      me.pay = { open: false, msg: PB() ? '' : `اتسجّلت دفعة ${money(amt)} ج: مستنية تدخل فارمافلاي (في «البيع المؤقت»).`, bad: false };
+      if (me.payLive) me.payLive.load();
     } catch (e) { me.pay.busy = false; me.pay.msg = 'ما اتسجّلتش، جرّب تاني.'; me.pay.bad = true; }
     if (st === me) drawStatement();
   }
@@ -1029,6 +1052,7 @@
     loadMoves();
     if (ownerHere() && stops) loadLink(st);
     if (ownerHere()) loadLimit(st);
+    followPays(st);
   }
   // ---------- «✏️ تعديل الحد» (owner 2026-11-22: «اعمل لي اوبشن ان انا اعدل الحدود دي في السيستم من العملاء … وانا هعلمك تعديل الحد … عشان لو انا عدلت الحد اديلك الامر ان انت تخش تعدله»;
   // migration 202611220100). The new limit WAITS («مستني يتنفذ في فارمافلاي») until the robot changes it in PharmaFly on his order; when PharmaFly's card says it (the
@@ -1181,6 +1205,10 @@
       if (e.target.closest('[data-cu-link-send]')) { sendLink(false); return; }
       if (e.target.closest('[data-cu-link-view]')) { viewPage(); return; }
       if (e.target.closest('[data-cu-link-qr]')) { showQr(); return; }
+      const pb = e.target.closest('#cuPayLive button');
+      if (pb && st.payLive) { st.payLive.click(pb); return; }
+      const bx = e.target.closest('[data-cu-paybox]');
+      if (bx && st.pay) { if (!st.pay.busy) { st.pay.box = bx.dataset.cuPaybox; drawStatement(); } return; }
       if (e.target.closest('[data-cu-pay]')) { st.pay = { open: true }; drawStatement(); const a = $('cuPayAmt'); if (a) a.focus(); return; }
       if (e.target.closest('[data-cu-paycancel]')) { st.pay = { open: false }; drawStatement(); return; }
       if (e.target.closest('[data-cu-paygo]')) { payGo(); return; }
@@ -1199,9 +1227,9 @@
       // the payment's amount: only its own line and button follow (the box he types in is never drawn again under his fingers)
       if (e.target.id === 'cuPayAmt' && st && st.pay) {
         st.pay.amount = e.target.value;
-        const amt = parseFloat(String(e.target.value || '').replace(/[٫,]/g, '.')) || 0, now = num(st.c.balance), after = Math.round((now - amt) * 100) / 100;
+        const amt = parseFloat(String(e.target.value || '').replace(/[٫,]/g, '.')) || 0;
         const box = $('cuPayAfter'), go = document.querySelector('[data-cu-paygo]');
-        if (box) { const who = box.querySelector('b.notr'); box.innerHTML = `<span>رصيده دلوقتي</span> <b>${esc(balanceText(now).text)}</b>${amt > 0 ? ` <span>← بعد الدفعة</span> <b>${esc(balanceText(after).text)}</b>` : ''}<br><span>استلمها:</span> ${who ? who.outerHTML : ''}`; }
+        if (box) box.innerHTML = payAfter(amt);
         if (go) go.disabled = !(amt > 0) || !!st.pay.busy;
       }
       if (e.target.id === 'cuPayNote' && st && st.pay) st.pay.note = e.target.value;

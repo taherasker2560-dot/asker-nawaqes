@@ -35,6 +35,7 @@
     blind: 'مقدرتش أشوف دفعاته الأخيرة، فمعرفش لو الدفعة دي متسجلة قبل كده', expMiss: 'الصلاحيات مش متاحة دلوقتي: هتتسجّل من غير صلاحية', notInStock: 'الصلاحية دي مش في الرصيد', undoWait: 'اتشالت من الموبايل، وبتأكد إنها ما وصلتش السيستم.', typedStays: 'اللي اتسجّل منها في فارمافلاي بيفضل زي ما هو.',
     stockOpen: 'فيه ظبط للصنف ده لسه مفتوح عند الروبوت. خلّصه أو الغيه من الجرد الأول.', stockOld: 'الصنف ده لسه متظبط، ورصيده هنا ما اتحدثش. استنى التحديث الجاي.', stockHad: 'فيه فرق متسجّل للصنف ده في الجرد وما اتظبطش، وهيتبدل بده', moveHad: 'فيه نقل مستني لـ {0}، وهيتبدل بده', openVendors: 'افتح الموردين',
     anyPlace: 'في أي مكان', atPharmacy: 'لما أكون في الصيدلية', theirs: 'ليه عندنا {0} ج', ours: 'لينا عنده {0} ج',
+    boxLeft: 'دخلت فارمافلاي ✓ والفلوس فضلت في الدرج', boxWait: 'التحويل مستني موافقتك', boxStop: 'التحويل وقف: {0}', boxStopShort: 'التحويل وقف.', boxSafe: 'الدفعة نفسها دخلت فارمافلاي، ومش هتتكرر', boxGo: 'كمّل التحويل', boxStay: 'سيب الفلوس في الدرج',
   };
   const ERR = {
     amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.',
@@ -74,7 +75,8 @@
     const k = raw.kind, who = idList(raw.customers ?? raw.customer, 6), rows = (Array.isArray(raw.lines) ? raw.lines : []).filter((l) => l && typeof l === 'object' && id1(l.i)).slice(0, 25);
     const need = (o, ok) => (ok ? { kind: k, ...o } : null);
     switch (k) {
-      case 'payment': return need({ customers: who, amount: amt(raw.amount), note: line1(raw.note, 200) }, who.length);
+      // box: where the money ends, when he said one (ar/paybox.js); anything else = the drawer
+      case 'payment': return need({ customers: who, amount: amt(raw.amount), note: line1(raw.note, 200), ...(['vodafone', 'insta'].includes(raw.box) ? { box: raw.box } : {}) }, who.length);
       case 'sale': case 'return': {
         const lines = rows.map((l) => ({ i: id1(l.i), q: Math.min(999, Math.max(1, Math.floor(Number(l.q) || 1))), u: l.u === 'unit' ? 'unit' : 'pack', p: amt(l.p), x: ym(l.x) }));
         return need({ customers: who, lines, paid: k === 'sale' ? amt(raw.paid) : null, note: line1(raw.note, 200) }, lines.length);
@@ -136,6 +138,14 @@
     if (r.robot_ask_at) return { text: T.asked, acts: [] };
     return { text: T.sent, cls: 'ok', acts: ['robot', 'undo'] };
   }
+  // a payment that ends in Vodafone's or Insta's box, once PharmaFly has it: x = its transfer, B = the box's own sentences
+  function boxState(x, B) {
+    if (!x) return { text: T.entered, cls: 'ok', final: true, acts: [] };
+    if (x.status === 'done') return { text: B.did + ' ✓', cls: 'ok', final: true, acts: [] };
+    if (x.status === 'cancelled' || x.status === 'expired') return { text: T.boxLeft, final: true, acts: [] };
+    if (x.status === 'requested' || x.status === 'running') return { text: x.status === 'running' ? B.now : B.will, note: T.entered, acts: x.status === 'running' && x.typed ? [] : ['stay'] };
+    return { text: x.status === 'waiting' ? T.boxWait : x.why ? tpl(T.boxStop, x.why) : T.boxStopShort, note: T.boxSafe, cls: 'bad', acts: ['resume', 'stay'] };
+  }
   // part of it is already in PharmaFly (a transfer's first half, a drawdown's steps): cancelling does not take that back
   const begun = (r) => !!r && (r.typed === true || Object.keys(r.steps || {}).length > 0);
   // where a request the laptop's robot takes (a transfer, a drawdown, stock) got to
@@ -158,7 +168,7 @@
     }
     return s;
   }
-  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, lapState, cardsNote, tpl, titleOf, wayOf, expShow };
+  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, boxState, lapState, cardsNote, tpl, titleOf, wayOf, expShow };
   root.AskerAskOpsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -166,6 +176,7 @@
   // ---------- the page ----------
   const db = () => root.AskerApp && root.AskerApp.client;
   const TS = () => root.AskerTempSale && root.AskerTempSale.order;
+  const PB = () => root.AskerPayBox || null;
   const uuid = () => (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
   const errOf = (e) => String((e && e.message) || e || '');
   // lost = no answer came back (the net, not a refusal: the server's refusals have a code): it may have been done, so the card never says it was not
@@ -249,8 +260,10 @@
     const r = await get();
     if (!r) throw refuse('no_request');
     if (r.status === 'pending' && r.robot_state === 'typing' && Date.now() - new Date(r.robot_state_at).getTime() < 600000) throw plain(tpl(T.cancelLate, T.isTyping));
-    if (r.status === 'pending') await done(db().from('ar_temp_sales').update({ status: 'cancelled', updated_at: stamp() }).eq('id', id).eq('status', 'pending'));
+    let err = null;
+    if (r.status === 'pending') await done(db().from('ar_temp_sales').update({ status: 'cancelled', updated_at: stamp() }).eq('id', id).eq('status', 'pending')).catch((e) => { err = e; });
     const n = await get();
+    if (n && n.status === 'pending' && err) throw n.robot_state === 'typing' ? plain(tpl(T.cancelLate, T.isTyping)) : err;   // the server refuses a cancel while the robot types it
     if (n && n.status === 'entered') throw plain(tpl(T.cancelLate, T.isEntered));
   }
   const bill = {
@@ -332,10 +345,10 @@
   const OPS = {
     payment: {
       ...temp,
-      async load(o) { o.who = await people('customer', o.spec.customers); Object.assign(o.f, { amount: o.spec.amount || '', note: o.spec.note }); },
+      async load(o) { o.who = await people('customer', o.spec.customers); Object.assign(o.f, { amount: o.spec.amount || '', note: o.spec.note, box: o.spec.box || 'cash' }); },
       async picked(o, c) { try { o.recent = await paidLately(c.id); o.blind = false; } catch (e) { o.blind = true; } },
-      body: (o) => whoHtml(o) + field(T.amount, 'amount', o.f.amount) + field(T.noteF, 'note', o.f.note, { mode: 'text', rtl: true, max: 200 }),
-      info(o) { const c = picked(o), a = amountOf(o.f.amount); return c && a ? change(balanceText(c.balance), balanceText(c.balance - a)) : ''; },
+      body: (o) => whoHtml(o) + field(T.amount, 'amount', o.f.amount) + (PB() ? `<div class="ak-f ak-wide"><span>${esc(PB().T.where)}</span>${PB().chips(o.f.box, 'data-op-box', o.st === 'busy')}</div>` : '') + field(T.noteF, 'note', o.f.note, { mode: 'text', rtl: true, max: 200 }),
+      info(o) { const c = picked(o), a = amountOf(o.f.amount), b = PB() && PB().boxOf(o.f.box); return c && a ? change(balanceText(c.balance), balanceText(c.balance - a)) + (b && b.id ? `<p class="ak-hint">${esc(b.then)}</p>` : '') : ''; },
       asks(o) { const a = amountOf(o.f.amount); return [o.blind && ask('blind', T.blind), a && (o.recent || []).some((x) => Math.abs(x - a) < 0.01) && ask('again', tpl(T.dupPay, money(a)))].filter(Boolean); },
       check: (o) => (!picked(o) ? T.needWho : !amountOf(o.f.amount) ? T.needAmount : ''),
       async run(o) {
@@ -343,10 +356,22 @@
         const c = picked(o);
         await OPS.payment.picked(o, c);
         if (OPS.payment.asks(o).some((a) => !o.ok[a.k])) return false;
-        const rec = await root.AskerTempSale.queuePayment({ customer: { id: c.id, name: c.name }, amount: amountOf(o.f.amount), note: o.f.note, id: o.id });
+        // his «نفّذ» is the robot's go-ahead too (owner 2026-12-30: «ادفعلى دفعه كذا من حساب فلان لصالح خزنه انستاباى و السيستم ينفذ»)
+        const rec = await root.AskerTempSale.queuePayment({ customer: { id: c.id, name: c.name }, amount: amountOf(o.f.amount), note: o.f.note, id: o.id, box: o.f.box, ask: true });
         if (!rec) throw refuse('amount');
         return true;
       },
+      // after PharmaFly has it, its transfer to the box is followed too
+      async watch(o) {
+        const r = await temp.watch(o), b = PB() && PB().boxOf(o.f.box);
+        if (r.text === T.asked) return { ...r, acts: ['undo'] };   // his «نفّذ» sent it to the robot at once: a wrong amount can still be taken back
+        if (r.text !== T.entered || !b || !b.id) return r;
+        const x = (await rows(db().from('ar_transfers').select('id,status,typed,why').eq('sale_id', o.id).limit(1)))[0];
+        o.xfer = x ? x.id : null;
+        return boxState(x, b);
+      },
+      resume: (o) => PB().press('resume', o.id, o.xfer),
+      stay: (o) => PB().press('leave', o.id, o.xfer),
     },
     sale: bill,
     return: bill,
@@ -718,6 +743,7 @@
     if (s.kind === 'bag') bits.push(...o.lines.map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`), kv(T.bagTo, `<span class="notr">${esc(OPS.bag.bagName(o, o.f.to))}</span>`));
     if (s.kind === 'sale' || s.kind === 'return') bits.push(kv(T.total, pounds(bill.now(o).total)), c && amountOf(o.f.paid) ? kv(T.paidNow, pounds(amountOf(o.f.paid))) : '');
     if (s.kind === 'transfer') bits.push(kv(T.from, `<span class="notr">${esc(boxOf(o, o.f.from).name)}</span>`), kv(T.to, `<span class="notr">${esc(boxOf(o, o.f.to).name)}</span>`));
+    if (s.kind === 'payment' && PB() && (PB().boxOf(o.f.box) || {}).id) bits.push(kv(T.box, `<span>${esc(PB().boxOf(o.f.box).name)}</span>`));
     if (o.f.box && boxOf(o, o.f.box)) bits.push(kv(T.box, `<span class="notr">${esc(boxOf(o, o.f.box).name)}</span>`));
     if (a != null && s.kind !== 'cancel') bits.push(kv(s.kind === 'limit' ? T.newLimit : T.amount, pounds(a)));
     if (s.kind === 'phone') bits.push(kv(T.number, num(o.f.phone)));
@@ -726,7 +752,7 @@
     return bits.join('');
   }
   function resHtml(o) {
-    const r = o.res, K = OPS[o.spec.kind], b = { robot: ['data-op-robot', T.robotNow, 'ak-go'], undo: ['data-op-undo', o.sure ? T.undoSure : T.undo, 'ak-no'], screen: [`data-op-open="${K.screen}"`, SCREEN[K.screen], 'ak-go'], openTemp: ['data-op-open="tempsale"', T.openTemp, 'ak-go'] };
+    const r = o.res, K = OPS[o.spec.kind], b = { robot: ['data-op-robot', T.robotNow, 'ak-go'], undo: ['data-op-undo', o.sure ? T.undoSure : T.undo, 'ak-no'], screen: [`data-op-open="${K.screen}"`, SCREEN[K.screen], 'ak-go'], openTemp: ['data-op-open="tempsale"', T.openTemp, 'ak-go'], resume: ['data-op-resume', T.boxGo, 'ak-go'], stay: ['data-op-stay', T.boxStay, 'ak-no'] };
     return `<p class="ak-res ${r.cls || ''}">${esc(r.text)}</p>${r.note ? `<p class="ak-warn">${esc(r.note)}</p>` : ''}${o.msg ? `<p class="ak-bad">${esc(o.msg)}</p>` : ''}` + ((r.acts || []).length ? `<div class="ak-row ak-acts">${r.acts.map((k) => `<button type="button" class="${b[k][2]}" ${b[k][0]}${o.st === 'busy' ? ' disabled' : ''}>${esc(b[k][1])}</button>`).join('')}</div>` : '');
   }
   function inner(o) {
@@ -840,7 +866,7 @@
     try {
       await K[what](o);
       o.res = K.watch ? await K.watch(o) : { text: T.undone, final: true, acts: [] };
-    } catch (e) { o.msg = e && e.plain ? e.message : tpl(T.fail, errOf(e)); if (K.watch) o.res = await K.watch(o).catch(() => o.res); }
+    } catch (e) { o.msg = e && e.plain ? e.message : e && e.why ? e.why : tpl(T.fail, errOf(e)); if (K.watch) o.res = await K.watch(o).catch(() => o.res); }
     o.st = 'ready'; o.sure = false;
     paint(o);
     tick();
@@ -888,7 +914,10 @@
       for (const k of Object.keys(o.f)) { const m = /^([a-z])(\d+)$/.exec(k); if (!m) keep[k] = o.f[k]; else if (+m[2] < i) keep[k] = o.f[k]; else if (+m[2] > i && +m[2] < n) keep[m[1] + (m[2] - 1)] = o.f[k]; }
       o.lines.splice(i, 1); o.f = keep; o.ok = {}; paint(o); return;
     }
+    if (d.opBox) { if (o.st === 'ready' && !o.res && o.f.box !== d.opBox) { o.f.box = d.opBox; o.ok = {}; o.msg = ''; paint(o); } return; }
     if ('opRobot' in d) return after(o, 'robot');
+    if ('opResume' in d) return after(o, 'resume');
+    if ('opStay' in d) return after(o, 'stay');
     if ('opUndo' in d) { if (!o.sure) { o.sure = true; paint(o); setTimeout(() => { if (o.sure && o.st !== 'busy') { o.sure = false; paint(o); } }, 5000); return; } return after(o, 'undo'); }
     if (d.opOpen) root.AskerApp?.showTab?.(d.opOpen);
   }

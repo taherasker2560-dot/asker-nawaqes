@@ -2723,6 +2723,26 @@ button.cu-paybtn { display: flex; align-items: center; justify-content: center; 
 .cu-payafter b { color: var(--crimson-ink); }
 button.cu-paygo { min-height: 46px; border-radius: 14px; border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); font-weight: 700; font-size: 15px; box-shadow: none; }
 button.cu-paygo:disabled { opacity: 0.5; }
+/* the box the payment ends in, and where the payment got to (ar/paybox.js, owner 2026-12-30) */
+.pb-chips { display: flex; gap: 8px; }
+button.pb-chip { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; font-weight: 500; box-shadow: none; }
+button.pb-chip.on { border: 2px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
+.pb-card { margin-top: 12px; padding: 12px; border: 1px solid var(--crimson); border-radius: 16px; background: var(--card); display: flex; flex-direction: column; gap: 10px; }
+.pb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.pb-head b { color: var(--crimson-ink); font-size: 15px; }
+.pb-head small, .pb-line small { color: var(--muted); font-size: 12.5px; display: block; line-height: 1.6; }
+.pb-line { display: flex; align-items: flex-start; gap: 10px; }
+.pb-line > div { min-width: 0; overflow-wrap: anywhere; }
+.pb-line b { font-size: 14.5px; font-weight: 600; }
+.pb-line i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; line-height: 1; border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); }
+.pb-line.ok i { background: var(--crimson); color: #fff; }
+.pb-line.bad i { border-color: #b3261e; background: #fdecea; color: #b3261e; }
+.pb-line.bad b { color: #b3261e; }
+button.pb-go, button.pb-no { width: 100%; min-height: 46px; margin: 0; border-radius: 14px; font-size: 15px; box-shadow: none; }
+button.pb-go { border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
+button.pb-no { border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 500; }
+.pb-msg { margin: 0; font-size: 13px; color: var(--muted); }
+.pb-msg.bad { color: #b3261e; }
 .ts-st.p { background: var(--rose); color: var(--crimson-ink); }
 /* «📱 QR لحسابه» on the customer's statement (owner 2026-11-23, mockup customer_qr_2026-11-23): the code on the screen for his phone's camera */
 button.cu-qrbtn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin: 8px 0 0; border-radius: 14px; border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); font-weight: 700; font-size: 14px; box-shadow: none; }

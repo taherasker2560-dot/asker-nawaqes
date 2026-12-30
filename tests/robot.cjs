@@ -6,6 +6,8 @@ assert.deepEqual(R.options({options:[{key:'yes',label:'كمّل وسجّلها'}
 assert.deepEqual(R.options({}),[]);assert.deepEqual(R.options(null),[]);
 assert.equal(R.options({options:Array.from({length:9},(_,i)=>({key:'k'+i,label:'l'+i}))}).length,6,'at most 6');
 assert.equal(R.errText('owner-only'),'الرد لصاحب الصيدلية بس.');assert.equal(R.errText('state'),'السؤال ده اترد عليه قبل كده.');assert.equal(R.errText('whatever'),'ماتبعتش. جرّب تاني.');
+// a payment's transfer is answered by its buttons only (owner 2026-12-30)
+assert.deepEqual([R.onlyButtons({job:'transfer'}),R.onlyButtons({job:'transfer_check'}),R.onlyButtons({job:'sales'}),R.onlyButtons(null)],[true,true,false,false]);
 const k=N.KINDS.find((x)=>x.key==='robot');
 assert.ok(k,'the robot has its own kind');
 assert.equal(k.tab,'tempsale');assert.equal(k.group,'sales');assert.equal(k.sound,'alert');

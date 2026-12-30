@@ -16,6 +16,9 @@ assert.equal(L.canCancel({ status: 'running', typed: true }), false, 'not while 
 assert.equal(L.canCancel({ status: 'stopped', typed: true }), true);
 assert.equal(L.canCancel({ status: 'done' }), false);
 assert.equal(L.whenText('2026-12-13T10:25:00Z'), '13/12 12:25 م');
+// a customer's payment to a box has its own transfer (owner 2026-12-30): followed in his account, it never holds this card, and shows among the last when it is over
+assert.deepEqual([L.isOpen({ status: 'stopped' }), L.isOpen({ status: 'stopped', sale_id: 's' }), L.isOpen({ status: 'waiting', sale_id: 's' })], [true, false, false]);
+assert.deepEqual([L.isPast({ status: 'done', sale_id: 's' }), L.isPast({ status: 'running', sale_id: 's' }), L.isPast(null)], [true, false, false]);
 
 const tick = () => new Promise((r) => setTimeout(r, 15));
 (async () => {
