@@ -425,3 +425,19 @@ html.desk-in .pf-g-ret .pf-g-total { border-color: var(--bad); }
 html.desk-in .pf-g-total small { color: var(--muted); }
 html.desk-in .pf-g-total strong { font-size: 40px; font-weight: 800; line-height: 1.2; color: var(--crimson-ink); font-variant-numeric: tabular-nums; }
 html.desk-in .pf-g-ret .pf-g-total strong { color: var(--bad); }
+/* «تصحيح حركة الخزنة» (owner 2026-12-30, mockup cash_fix_wide_2026-12-30): the questions are a table on the computer */
+html.desk-in .fx-list .fx-row { grid-template-columns: 1.1fr 2fr 0.8fr 0.8fr 0.9fr 260px; align-items: center; gap: 12px; margin: 0; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+html.desk-in .fx-list .fx-row > * { grid-row: 1; margin: 0; padding: 0; border: 0; }
+html.desk-in .fx-list .fx-row b { text-align: start; justify-self: start; }
+html.desk-in .fx-list .fx-top { display: grid; background: var(--tint); color: var(--crimson-ink); font-size: 13.5px; font-weight: 700; }
+html.desk-in .fx-list .fx-when { grid-column: 1; color: var(--ink); }
+html.desk-in .fx-list .fx-when i { display: none; }
+html.desk-in .fx-list .fx-box { display: block; color: var(--muted); }
+html.desk-in .fx-list .fx-who { grid-column: 2; }
+html.desk-in .fx-list .fx-o { grid-column: 3; }
+html.desk-in .fx-list .fx-b { grid-column: 4; }
+html.desk-in .fx-list .fx-n { grid-column: 5; }
+html.desk-in .fx-list .fx-bl, html.desk-in .fx-list .fx-nl { display: none; }
+html.desk-in .fx-list .fx-acts { grid-column: 6; }
+html.desk-in .fx-list { margin-bottom: 8px; }
+html.desk-in .fx-pickbox { max-width: 640px; }

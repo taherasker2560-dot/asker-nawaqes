@@ -2,7 +2,8 @@
    PharmaFly's cash boxes with the balance now, today's in and out, and each box's statement (newest first, by day, with the balance
    after every move). The numbers come from the laptop's hub (Store\SYNC_CASH.ps1 → ar_cash_accounts / ar_cash_moves, migration
    202611151900, the last 365 days); the drawer's cash sales are ONE row a day. Read by the OWNER only (money): the database
-   refuses everyone else. Nothing here writes anywhere. */
+   refuses everyone else. The only thing written from here is his word about a «دعم من صاحب المنشأة» (owner 2026-12-30, ar/cashfix.js): which move it corrects;
+   the boxes, their balances and the moves stay as PharmaFly has them. */
 (function (root) {
   'use strict';
 
@@ -93,7 +94,8 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || '');
     return m ? `${m[3]}/${m[2]}/${m[1]}` : String(day || '');
   }
-  const clock = (at) => { const m = /T(\d{2}):(\d{2})/.exec(String(at || '')); return m ? `${m[1]}:${m[2]}` : ''; };
+  // «2:07 م», as on the rest of the system's pages
+  const clock = (at) => { const m = /T(\d{2}):(\d{2})/.exec(String(at || '')); return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'ص' : 'م'}` : ''; };
   const api = { money, signed, label, keep, withBalance, byDay, todayTotals, sumBalance, dayTitle, clock, isTransfer, FILTERS, WORD };
   root.AskerCashLib = api;
   if (typeof module !== 'undefined') module.exports = api;
@@ -104,6 +106,58 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
   let accounts = [], today = [], open = null, moves = [], filter = 'all', loading = false, note = '';
+  // «تصحيح حركة الخزنة»: fx = his answers; link = the «دعم» he is tying by hand: {m, rows: null while it loads, out, all, err, busy}; said = the sentence after it
+  let fx = { out: {}, said: {} }, link = null, said = null;
+  const F = () => root.AskerCashFix, FL = () => root.AskerCashFixLib;
+  const acctName = (id) => (accounts.find((a) => String(a.id) === String(id)) || {}).name || '';
+  const isSupport = (m) => Number(m.op) === 50 && num(m.amount) > 0;
+  // what is known of a move: a «دعم» (whose correction it is, other money, or not said yet) and a move that was corrected
+  function fixHtml(m) {
+    if (!F()) return '';
+    const x = fx.out[String(m.id)];
+    if (x) return `<small class="fx-line"><span>رجع منها ${esc(money(x.back))} ج</span> · <span>تصحيح أكّدته إنت</span></small>`;
+    if (!isSupport(m)) return '';
+    const s = fx.said[String(m.id)], dis = busyFx() ? ' disabled' : '', undo = (t) => `<button type="button" class="fx-link" data-fx-undo="${esc(m.id)}"${dis}>${t}</button>`;
+    if (s && s.answer === 'yes') { const o = fx.out[String(s.out_id)]; return `<small class="fx-line"><span>تصحيح أكّدته إنت</span>${o ? ' · ' + F().nameHtml(o) + ' · ' + F().whenHtml(o.at) : ''}</small>${undo('رجّعها زي ما كانت')}`; }
+    if (link && String(link.m.id) === String(m.id)) return '';
+    return (s ? `<small class="fx-line"><span>فلوس تانية، مش تصحيح</span></small>` : '') + `<button type="button" class="fx-link" data-fx-link="${esc(m.id)}"${dis}>دي تصحيح لحركة…</button>`;
+  }
+  const busyFx = () => !!(link && link.busy);
+  function linkHtml(m) {
+    if (!link || String(link.m.id) !== String(m.id)) return '';
+    const L = FL(), rows = link.rows, o = rows && rows.find((x) => String(x.id) === String(link.out)), n = link.all ? 60 : 5, dis = link.busy ? ' disabled' : '';
+    const list = !rows ? `<p class="hint">${link.err ? 'مقدرتش أجيب الحركات. جرّب تاني.' : 'ثانية واحدة…'}</p>` : !rows.length ? '<p class="hint">مفيش حركة قبلها تكفّي المبلغ ده في آخر سنة.</p>'
+      : rows.slice(0, n).map((x) => `<button type="button" class="fx-pick${o === x ? ' on' : ''}" data-fx-pick="${esc(x.id)}" aria-pressed="${o === x}"${dis}><span><b>${F().nameHtml(x)}</b><small>${F().whenHtml(x.at)} · <bdi class="notr">${esc(acctName(x.account_id))}</bdi></small></span><b>${esc(money(x.net))} ج</b></button>`).join('') +
+        (rows.length > n ? '<button type="button" class="fx-link" data-fx-more>اعرض أكتر</button>' : '');
+    return `<div class="fx-pickbox"><p class="fx-q">رجعت من أنهي حركة؟</p>${list}` + (o ? `<div class="fx-sum">تتحسب ${esc(L.money(num(o.net) - num(m.amount)))} ج بدل ${esc(money(o.net))} ج</div>` : '') +
+      (link.msg ? `<p class="status bad">${esc(link.msg)}</p>` : '') +
+      (rows && rows.length ? `<button type="button" class="secondary fx-ok" data-fx-ok${o && !link.busy ? '' : ' disabled'}>اربطهم</button>` : '') + `<button type="button" class="secondary" data-fx-cancel${dis}>إلغاء</button></div>`;
+  }
+  async function startLink(id) {
+    const m = moves.find((x) => String(x.id) === String(id));
+    if (!m) return;
+    const me = link = { m, rows: null, out: null, all: false, err: false, busy: false, msg: '' };
+    said = null; draw();
+    try { me.rows = await F().choices(m); } catch (e) { me.err = true; }
+    if (link === me) draw();
+  }
+  async function saveLink() {
+    const me = link, o = me && me.rows && me.rows.find((x) => String(x.id) === String(me.out));
+    if (!o || me.busy) return;
+    me.busy = true; me.msg = ''; draw();
+    const bad = await F().set([me.m.id], o.id, 'yes');
+    if (link !== me) return;
+    if (bad) { me.busy = false; me.msg = bad; return draw(); }
+    link = null; said = `اتربطت، وبتتحسب ${FL().money(num(o.net) - num(me.m.amount))} ج.`;
+    await refix();
+  }
+  async function undoFix(id) {
+    if (busyFx()) return;
+    const bad = await F().set([id], null, 'undo');
+    link = null; said = null; note = bad;
+    await refix();
+  }
+  async function refix() { try { fx = await F().load(); } catch (e) { /* the marks he had stay; the next «تحديث» reads them */ } draw(); }
   const startOfToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T00:00:00`; };
   const cls = (n) => (num(n) < -0.004 ? 'neg' : 'pos');
 
@@ -139,12 +193,13 @@
       `<div class="cs-now"><span>الرصيد دلوقتي</span><b class="${cls(a.balance)}">${esc(money(a.balance))} ج</b></div>` +
       `<div class="cs-sum"><span>النهارده داخل <b class="pos">${esc(money(tin))}</b></span><span>خارج <b class="neg">${esc(money(tout))}</b></span></div>` +
       `<div class="chips cs-filters" role="group" aria-label="نوع الحركة">${FILTERS.map(([k, t]) => `<button type="button" class="chip${filter === k ? ' on' : ''}" data-cs-filter="${k}">${esc(t)}</button>`).join('')}</div>` +
+      (said ? `<p class="fx-said"><span>${esc(said)}</span> ${F().DAY_NOTE}</p>` : '') +
       (shown.length ? byDay(shown).map((g) => `<div class="cs-day"><h4>${esc(dayTitle(g.day))} <small class="${cls(g.net)}"><bdi dir="ltr">${esc(signed(g.net))}</bdi></small></h4>` +
         g.moves.map((m) => {
           const l = label(m);
           return `<div class="cs-move"><span class="cs-t">${esc(clock(m.at))}</span><span class="cs-w"><b>${esc(l.word)}${l.who ? ' <bdi class="notr">' + esc(l.who) + '</bdi>' : ''}</b>` +
-            (l.small ? `<small>${m.memo ? '<bdi class="notr">' + esc(l.small) + '</bdi>' : esc(l.small)}</small>` : '') + '</span>' +
-            `<span class="cs-a"><b class="${cls(m.amount)}"><bdi dir="ltr">${esc(signed(m.amount))}</bdi></b><small>${esc(money(m.after))}</small></span></div>`;
+            (l.small ? `<small>${m.memo ? '<bdi class="notr">' + esc(l.small) + '</bdi>' : esc(l.small)}</small>` : '') + fixHtml(m) + '</span>' +
+            `<span class="cs-a"><b class="${cls(m.amount)}"><bdi dir="ltr">${esc(signed(m.amount))}</bdi></b><small>${esc(money(m.after))}</small></span></div>` + linkHtml(m);
         }).join('') + '</div>').join('') : '<p class="hint">مفيش حركات بالنوع ده في آخر حركات الخزنة.</p>') +
       (moves.length >= 400 ? '<p class="hint">ده آخر 400 حركة بس.</p>' : '');
   }
@@ -160,13 +215,14 @@
     if (loading || !db()) return;
     loading = true;
     try {
-      const [a, t] = await Promise.all([
+      const [a, t, f] = await Promise.all([
         db().from('ar_cash_accounts').select('id,name,type,balance,last_at').order('id'),
         db().from('ar_cash_moves').select('id,account_id,at,amount').gte('at', startOfToday()).limit(2000),
+        F() ? F().load().catch(() => null) : null,   // (the marks only: the boxes show without them)
       ]);
       if (a.error) throw a.error;
       if (t.error) throw t.error;
-      accounts = a.data || []; today = t.data || []; note = '';
+      accounts = a.data || []; today = t.data || []; note = ''; if (f) fx = f;
       if (open != null) await loadMoves();
     } catch (e) {
       accounts = []; today = [];
@@ -179,7 +235,7 @@
     moves = data || []; note = '';
   }
   async function openBox(id) {
-    open = Number(id); filter = 'all'; moves = []; root.AskerTransfer?.hide(); draw();
+    open = Number(id); filter = 'all'; moves = []; link = null; said = null; root.AskerTransfer?.hide(); draw();
     try { await loadMoves(); } catch (e) { note = 'مقدرتش أجيب الحركات: ' + (e && e.message); }
     draw();
     root.scrollTo && root.scrollTo({ top: 0, behavior: 'smooth' });
@@ -188,6 +244,15 @@
     $('cashPanel')?.addEventListener('click', (e) => {
       const o = e.target.closest('[data-cs-open]'); if (o) return openBox(o.dataset.csOpen);
       if (e.target.closest('[data-cs-back]')) { open = null; root.AskerTransfer?.show(); draw(); return; }
+      const at = (k) => e.target.closest('[data-fx-' + k + ']');
+      if (at('link')) return startLink(at('link').dataset.fxLink);
+      if (at('undo')) return undoFix(at('undo').dataset.fxUndo);
+      if (link && !link.busy) {
+        if (at('pick')) { link.out = at('pick').dataset.fxPick; link.msg = ''; return draw(); }
+        if (at('more')) { link.all = true; return draw(); }
+        if (at('ok')) return saveLink();
+        if (at('cancel')) { link = null; return draw(); }
+      }
       const f = e.target.closest('[data-cs-filter]'); if (f) { filter = f.dataset.csFilter; draw(); }
     });
     $('csRefresh')?.addEventListener('click', load);

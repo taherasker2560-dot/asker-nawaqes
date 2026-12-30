@@ -145,6 +145,8 @@
       return root.AskerPayLib.needs(data || []);
     } catch (e) { return null; }
   }
+  // «تصحيح حركة الخزنة» (ar/cashfix.js, owner 2026-12-30): money that came back to a box and waits for his word; a home row only
+  const cashFixes = (c) => (root.AskerCashFix && !(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff()) ? root.AskerCashFix.count(c) : Promise.resolve(null));
   // «📝 الانتظار» (ar/waitlist.js, owner 2026-11-19): what arrived for waiting customers and what is near its return day (this also lets the server mark arrivals)
   async function waitCounts() {
     try { return root.AskerWait && root.AskerWait.counts ? await root.AskerWait.counts() : null; } catch (e) { return null; }
@@ -154,7 +156,7 @@
     const c = db();
     if (!c) return null;
     if (ticks++ > 0 && $('inboxRefresh')) { $('inboxRefresh').click(); await new Promise((r) => setTimeout(r, 1200)); }
-    const [docs, store, care, od, pay, wait, review, robot] = await Promise.all([
+    const [docs, store, care, od, pay, wait, review, robot, fixes] = await Promise.all([
       count(c.from('ar_documents').select('id').eq('status', 'new')),
       count(c.from('ar_store_orders').select('id').eq('status', 'new')),
       count(c.from('ar_chats').select('id').gte('waiting', 1)),
@@ -164,6 +166,7 @@
       count(c.from('ar_invoice_reviews').select('id').eq('status', 'ready')),
       // the robot's open questions (owner only; the table may not be on the server yet: unknown, nothing rings)
       root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff() ? Promise.resolve(null) : robotCounts(c),
+      cashFixes(c),
     ]);
     const a = root.AskerAlerts && root.AskerAlerts.data();
     const today = (l) => (l || []).filter((x) => Number(x.today) > 0).length;
@@ -177,6 +180,7 @@
     if (robot != null) { out.robot = robot.sales; out.robotbuy = robot.buy; out.notours = robot.notours; }
     // «💸 المدفوعات» (owner 2026-11-19): a difference or late = the red number and the ring; waiting for his yes = a home row only
     if (pay) { out.pay = pay.look; out.payWait = pay.wait; }
+    if (fixes != null) out.payFix = fixes;
     if (wait) { out.waitCall = wait.call; out.waitNear = wait.near; }
     if (od) { out.oldN = od.n; out.oldAmt = Math.round(od.amount); out.oldDays = od.days; }
     // «قبل الموسم» (owner 2026-11-16): the seasonal items that repeated in both years and are short now (the card itself lists them all)
@@ -227,6 +231,7 @@
     if (counts.returnsN) rows.push({ tab: 'retlist', n: counts.returnsN, text: 'مرتجع لسه ما راحش للشركات', name: `${Number(counts.returnsAmt || 0).toLocaleString('en-US')} ج` });
     if (counts.pay) rows.push({ tab: 'pay', n: counts.pay, text: 'أمر دفع فيه فرق أو لسه ما ظهرش في فارمافلاي' });
     if (counts.payWait) rows.push({ tab: 'pay', n: counts.payWait, text: 'أمر دفع مستني موافقتك' });
+    if (counts.payFix) rows.push({ tab: 'pay', n: counts.payFix, text: 'فلوس رجعت للخزنة: تصحيح ولا فلوس تانية؟' });
     if (counts.waitCall) rows.push({ tab: 'wait', n: counts.waitCall, text: 'دوا وصل لعملاء مستنيينه: كلّمهم' });
     if (counts.waitNear) rows.push({ tab: 'wait', n: counts.waitNear, text: 'دوا ميعاد رجوعه للمورد قرب (يومين أو أقل)' });
     if (counts.repN) rows.push({ tab: 'repinv', n: counts.repN, text: 'فاتورة مندوب فيها تنبيهات' });

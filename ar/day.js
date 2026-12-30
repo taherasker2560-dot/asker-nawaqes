@@ -16,7 +16,7 @@
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   // every fixed word the page draws, whole or as a piece next to a number (the English lines are checked against this list in tests/day.cjs)
   const WORDS = ['📅 اليوم', '📅 النهارده', 'اليوم', 'تفاصيل اليوم ←', 'المبيعات', 'الربح (تقريبي)', 'اتحصّل كاش', 'آجل جديد', 'الخزن', 'الخزنة', 'داخل', 'خارج', 'الرصيد الآن', 'المشتريات والمرتجعات',
-    'مصروفات', 'دفعات للموردين', 'سحب المالك', 'حسب الساعة', 'بيع غريب', '✓ مفيش بيع تحت التكلفة', 'من سيستمنا', 'آخر ٧ أيام (المبيعات)', 'تحديث', 'مفيش بيانات لليوم ده',
+    'مصروفات', 'دفعات للموردين', 'سحب المالك', 'بعد خصم 1,500 رجعت للخزنة', 'حسب الساعة', 'بيع غريب', '✓ مفيش بيع تحت التكلفة', 'من سيستمنا', 'آخر ٧ أيام (المبيعات)', 'تحديث', 'مفيش بيانات لليوم ده',
     'الصفحة محتاجة ملف اليوم من اللاب: لسه ما وصلش.', 'الملف قديم: اللاب مش بيحدّث (مقفول أو من غير نت؟)', 'اليوم اللي بعده', 'اليوم اللي قبله', '🤖 فواتير اتدخلت', 'وقفات الروبوت', 'طلبات الموقع', 'بيع مؤقت',
     'أصناف متنوعة (بالقيمة)', 'مرتجع', 'خصومات', 'مرتجع للشركات', 'فواتير شراء', 'الربح تقريبي: بتكلفة آخر شرا لكل صنف.', 'اتباع بأقل من التكلفة', 'اتجمّعت من فارما فلاي',
     'المشتريات', 'أصناف جديدة', 'أسعار اتغيّرت', 'أسعار جمهور اتغيّرت', 'مرتجع منفصل', 'مفيش فواتير هنا', 'تفاصيل المشتريات لليوم ده لسه ما وصلتش من اللاب', 'ابحث بالمورد أو رقم الفاتورة أو الصنف', 'سعر الجمهور',
@@ -29,6 +29,7 @@
   const money = (n) => Math.round(num(n)).toLocaleString('en-US');
   const money2 = (n) => num(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const clock = (iso) => { const m = /(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/.exec(String(iso || '')); if (!m) return ''; const h = Number(m[4]); return (h % 12 || 12) + ':' + m[5] + (h < 12 ? ' ص' : ' م'); };
+  const backNote = (v) => (v > 0 ? ` <span>(بعد خصم ${money(v)} رجعت للخزنة)</span>` : '');
   const hm = (t) => { const m = /^(\d{1,2}):(\d\d)/.exec(String(t || '')); if (!m) return ''; const h = Number(m[1]); return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' ص' : ' م'); };
   const dateText = (ymd) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(ymd || '')); if (!m) return ''; const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])); return DAYS[d.getDay()] + ' ' + Number(m[3]) + ' ' + MONTHS[Number(m[2]) - 1]; };
   const dayChar = (ymd) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(ymd || '')); return m ? DAY_CH[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()] : ''; };
@@ -59,6 +60,8 @@
       boxes: (Array.isArray(d.boxes) ? d.boxes : []).filter((b) => b && b.name).map(box),
       expenses: (Array.isArray(d.expenses) ? d.expenses : []).filter((e) => e && e.name).map((e) => ({ name: String(e.name), amount: num(e.amount) })),
       supplierPaid: num(d.supplier_paid), ownerOut: num(d.owner_out),
+      // what came back to the boxes as a correction he confirmed (owner 2026-12-30, ar/cashfix.js): the two numbers above are already without it
+      fixed: { expenses: num(d.fixed && d.fixed.expenses), owner: num(d.fixed && d.fixed.owner) },
       purchases: { n: num(pu.n), total: num(pu.total), returnsN: num(pu.returns_n), returns: num(pu.returns), newN: num(pu.new_n), pricesN: num(pu.prices_n) },
       belowCost: { n: num(bc.n), lines: (Array.isArray(bc.lines) ? bc.lines : []).filter((l) => l && l.ticket != null).map((l) => ({ ticket: num(l.ticket), item: String(l.item || ''), price: num(l.price), cost: num(l.cost), at: String(l.at || '') })) },
     };
@@ -164,7 +167,7 @@
     return out;
   }
   const avgTicket = (d) => (d && d.tickets > 0 ? d.grossSales / d.tickets : 0);
-  const api = { WORDS, money, money2, clock, hm, dateText, dayChar, addDays, qtyText, parse, parseDetail, day, listFor, buysView, search, norm, rem, who, stamp, isOld, week, hours, avgTicket };
+  const api = { WORDS, money, money2, backNote, clock, hm, dateText, dayChar, addDays, qtyText, parse, parseDetail, day, listFor, buysView, search, norm, rem, who, stamp, isOld, week, hours, avgTicket };
   root.AskerDayLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -224,7 +227,7 @@
       d.free.lines ? pill(`من غير سعر ${esc(d.free.lines)} · تكلفتها ${money(d.free.cost)}`, 'free') : ''].filter(Boolean);
     const extraHtml = pills.length ? `<div class="dy-line">${pills.join('')}</div>` : '';
     const boxes = d.boxes.length ? `<h3 class="dy-h">الخزن</h3><div class="dy-card"><table>${row(['الخزنة', 'داخل', 'خارج', 'الرصيد الآن'], true)}${d.boxes.map((b) => row([`<span class="notr">${esc(b.name)}</span>`, money(b.in), money(b.out), b.balance == null ? '' : money(b.balance)])).join('')}</table>` +
-      ([d.expenses.length ? 'مصروفات: ' + d.expenses.map((e) => `<span class="notr">${esc(e.name)}</span> ${esc(money(e.amount))}`).join('، ') : '', d.supplierPaid ? 'دفعات للموردين: ' + money(d.supplierPaid) : '', d.ownerOut ? 'سحب المالك: ' + money(d.ownerOut) : ''].filter(Boolean).map((x) => `<div class="dy-sub">${x}</div>`).join('')) + '</div>' : '';
+      ([d.expenses.length ? 'مصروفات: ' + d.expenses.map((e) => `<span class="notr">${esc(e.name)}</span> ${esc(money(e.amount))}`).join('، ') + backNote(d.fixed.expenses) : '', d.supplierPaid ? 'دفعات للموردين: ' + money(d.supplierPaid) : '', d.ownerOut || d.fixed.owner ? 'سحب المالك: ' + money(d.ownerOut) + backNote(d.fixed.owner) : ''].filter(Boolean).map((x) => `<div class="dy-sub">${x}</div>`).join('')) + '</div>' : '';
     const puIn = `🧾 فواتير شراء <b dir="ltr">${esc(d.purchases.n)}</b> بقيمة <b dir="ltr">${esc(money(d.purchases.total))}</b>` +
       (d.purchases.returnsN ? ` · مرتجع للشركات <b dir="ltr">${esc(money(d.purchases.returns))}</b>` : '') + (d.returns ? ` · مرتجع <b dir="ltr">${esc(money(d.returns))}</b>` : '') +
       (d.purchases.newN ? ` · أصناف جديدة <b dir="ltr">${esc(d.purchases.newN)}</b>` : '') + (d.purchases.pricesN ? ` · أسعار اتغيّرت <b dir="ltr">${esc(d.purchases.pricesN)}</b>` : '');

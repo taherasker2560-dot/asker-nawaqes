@@ -2156,7 +2156,7 @@ html.night .cs-amt.pos, html.night .cs-now b.pos, html.night .cs-total b.pos, ht
 .cs-day h4 { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 2px 4px; font-size: 14px; }
 .cs-day h4 small { font-size: 13px; font-weight: 800; }
 .cs-move { display: flex; align-items: flex-start; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
-.cs-t { flex: none; width: 42px; color: var(--muted); font-size: 12px; padding-top: 2px; }
+.cs-t { flex: none; width: 50px; color: var(--muted); font-size: 12px; padding-top: 2px; }
 .cs-w { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cs-w b { font-weight: 700; overflow-wrap: anywhere; }
 .cs-w small, .cs-a small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -2487,6 +2487,47 @@ html.night .py-pill { background: var(--tint-2, var(--rose)); color: var(--ink);
 .py-diff span { color: var(--muted); }
 .py-fix { margin-top: 5px; font-size: 12.5px; color: var(--crimson-ink); }
 html.night .py-fix { color: var(--ink); }
+/* «تصحيح حركة الخزنة» (ar/cashfix.js, owner 2026-12-30, mockups cash_fix_2026-12-30 / cash_fix_wide_2026-12-30): a card on the phone, a line of a table on the computer */
+.fx-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0 0 8px; padding: 11px 13px; border: 1px solid var(--crimson); border-radius: 14px; background: var(--card); color: var(--ink); }
+.fx-row b { white-space: nowrap; text-align: end; font-weight: 700; }
+.fx-top { display: none; }
+.fx-who { grid-column: 1; grid-row: 1; min-width: 0; overflow-wrap: anywhere; }
+.fx-o { grid-column: 2; grid-row: 1; color: #b42318; }
+.fx-when { grid-column: 1 / -1; grid-row: 2; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; }
+.fx-when i { font-style: normal; }
+.fx-bl { grid-column: 1; grid-row: 3; }
+.fx-bl small { display: block; color: var(--muted); font-size: 12.5px; }
+.fx-b { grid-column: 2; grid-row: 3; color: #1e7f4f; }
+.fx-nl, .fx-n { grid-row: 4; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--crimson-ink); font-weight: 700; }
+.fx-nl { grid-column: 1; margin-inline-end: -10px; }
+.fx-n { grid-column: 2; }
+.fx-acts { grid-column: 1 / -1; grid-row: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.fx-acts button { margin: 0; min-width: 0; padding: 9px 6px; border: 1px solid var(--crimson); }
+html.night .fx-o { color: #ff8a7a; }
+html.night .fx-b { color: #7fd6a4; }
+html.night .fx-nl, html.night .fx-n { color: var(--ink); }
+html.night .fx-row { border-color: var(--line); }
+button.fx-link { display: inline-block; width: auto; min-height: 0; margin: 4px 0 0; padding: 2px 0; border: 0; background: none; color: var(--crimson); box-shadow: none; font-size: 13px; font-weight: 600; text-align: start; }
+html.night button.fx-link { background: none; color: var(--crimson-ink); }
+button.fx-link.fx-more { display: block; margin: 2px auto 10px; }
+.fx-said { margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: var(--rose); color: var(--ink); font-size: 13.5px; }
+html.night .fx-said { background: var(--tint-2, var(--rose)); }
+.fx-said button.fx-link { margin: 0 6px 0 0; }
+.fx-said small { display: block; margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+.cs-w small.fx-line { color: var(--crimson-ink); }
+html.night .cs-w small.fx-line { color: var(--ink); }
+.fx-pickbox { margin: 8px 0 10px; padding: 11px 12px; border: 1px solid var(--crimson); border-radius: 14px; background: var(--card); }
+.fx-q { margin: 0 0 7px; color: var(--muted); font-size: 13.5px; }
+button.fx-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 7px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: none; text-align: start; }
+button.fx-pick > span { min-width: 0; overflow-wrap: anywhere; }
+button.fx-pick b { font-weight: 700; }
+button.fx-pick > b { flex: none; white-space: nowrap; }
+button.fx-pick small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; }
+button.fx-pick.on { border-color: var(--crimson); background: var(--rose); box-shadow: 0 0 0 1px var(--crimson); }
+html.night button.fx-pick.on { background: var(--tint-2, var(--rose)); }
+.fx-sum { margin: 2px 0 9px; padding: 9px 12px; border-radius: 12px; background: var(--rose); color: var(--crimson-ink); font-weight: 700; }
+html.night .fx-sum { background: var(--tint-2, var(--rose)); color: var(--ink); }
+.fx-pickbox > button.secondary { display: block; width: 100%; margin: 0 0 7px; }
 .py-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .py-acts button { margin: 0; }
 .py-acts a.py-a { display: inline-block; margin: 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; text-decoration: none; }
@@ -2922,6 +2963,8 @@ button.rv-opt.rv-opt-main { background: var(--rose); }
 #profitPanel button.pf-head i { font-style: normal; color: var(--crimson); font-size: 17px; }
 #profitPanel button.pf-own { border-bottom: 0 !important; padding-inline-start: 4px; }
 #profitPanel button.pf-own small { display: block; color: var(--muted); font-size: 11.5px; }
+#profitPanel small.pf-back, #profitPanel button.pf-head small.pf-back { display: block; margin-top: 2px; color: var(--crimson-ink); font-size: 12px; font-weight: 600; }
+html.night #profitPanel small.pf-back, html.night #profitPanel button.pf-head small.pf-back { color: var(--ink); }
 #profitPanel .pf-total { border-top: 2px solid var(--crimson); margin-top: 4px; padding-top: 8px; font-weight: 800; font-size: 14.5px; }
 #profitPanel .pf-total b { font-size: 19px; }
 #profitPanel .pf-total b.dy-neg { color: var(--bad, #a3162f); }

@@ -41,7 +41,7 @@ run('Cash: the boxes, today\'s in and out, a statement with the balance after ea
  assert.match(days[0],/^النهارده/);assert.match(days[1],/^امبارح/);
  const rows=await names(page,'#csStatement .cs-move');
  assert.equal(rows.length,4);
- assert.match(rows[0],/09:30.*مبيعات نقدي.*12 بيعة.*\+700.*2,150/,'the newest first, with the balance after it');
+ assert.match(rows[0],/9:30 ص.*مبيعات نقدي.*12 بيعة.*\+700.*2,150/,'the newest first, with the balance after it');
  assert.match(rows[1],/تحصيل من عميل أحمد مسعود.*\+150.*1,450/);
  assert.match(rows[2],/مصروف فواتير كهرباة.*كهربا.*−50.*1,300/);
  assert.match(rows[3],/تسليم الدرج للخزينة.*−8,910\.35.*1,350/);
@@ -60,7 +60,7 @@ run('Cash: the boxes, today\'s in and out, a statement with the balance after ea
  assert.match(r2[0],/تحويل لخزنة احتياطى 2.*−8,800/);
  assert.match(r2.join('|'),/حركة خارجة.*رقم 51/);
  // op 50 has his name (2026-11-19): «دعم من صاحب المنشأة», its note under it, no number
- assert.match(r2.join('|'),/دعم من صاحب المنشأة\s*تصحيح\s*\+25/);assert.doesNotMatch(r2.join('|'),/رقم 50/);
+ assert.match(r2.join('|'),/دعم من صاحب المنشأة\s*تصحيح\s*دي تصحيح لحركة…\s*\+25/);assert.doesNotMatch(r2.join('|'),/رقم 50/);
  // fits the phone; the 📌 is there
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
  assert.ok(await page.isVisible('.subbar[data-for="accounts"] .qa-pin'));

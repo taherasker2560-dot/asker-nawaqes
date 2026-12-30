@@ -8,7 +8,7 @@ const all=(page,sel)=>page.$$eval(sel,(b,f)=>b.map(new Function('x','return ('+f
 const seed=(page,{closes=true}={})=>page.evaluate(({closes})=>{
  const pad=(n)=>String(n).padStart(2,'0'),ymd=(d)=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
  const today=new Date(),days={},ago=(n)=>{const d=new Date(today);d.setDate(d.getDate()-n);return ymd(d)};
- for(let i=0;i<12;i++){const k=ago(i);days[k]={date:k,net_sales:1000,profit:100,expenses:i===0?[{name:'كهرباء',amount:120}]:[],supplier_paid:i===0?640:0,owner_out:0};}
+ for(let i=0;i<12;i++){const k=ago(i);days[k]={date:k,net_sales:1000,profit:100,expenses:i===0?[{name:'كهرباء',amount:120}]:[],supplier_paid:i===0?640:0,owner_out:i===1?70:0,...(i===1?{fixed:{owner:430,expenses:0}}:{})};}
  const doc={v:2,source:'pharmafly',generated_at:new Date().toISOString(),data_at:ymd(today)+' 20:28:10',today:ymd(today),days};
  const sh=(d,a,b,exp,cnt)=>({s:d+' '+a,e:d+' '+b,exp,cnt});
  if(closes)doc.closes={[ago(0)]:[sh(ago(1),'23:56','15:43',2484,2485),sh(ago(0),'16:42','23:42',27552.89,27420),sh(ago(0),'23:42','23:59',435,435)],
@@ -41,7 +41,7 @@ run('Day close: the way back to the reports, the date bar, the shortage, the mai
  await page.click('[data-cl-day="'+yest+'"]');
  assert.equal(await page.inputValue('#clDate'),yest);
  assert.match((await all(page,'#clMain .dy-grid .dy-k'))[0],/^زيادة اليوم \+100 المفروض 440 واتعدّ 540$/);
- assert.ok(!(await txt(page,'#clMain')).includes('فلوس طلعت'),'nothing went out that day');
+ assert.match(await txt(page,'#clMain'),/فلوس طلعت برّه البيع سحب المالك: 70 \(بعد خصم 430 رجعت للخزنة\)/,'the net, and what came back (2026-12-30)');
  await page.click('[data-cl-next]');
  assert.equal(await page.inputValue('#clDate'),today);
  await page.click('[data-cl-prev]');
