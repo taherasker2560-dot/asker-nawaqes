@@ -2497,14 +2497,14 @@ html.night .py-fix { color: var(--ink); }
 .fx-when i { font-style: normal; }
 .fx-bl { grid-column: 1; grid-row: 3; }
 .fx-bl small { display: block; color: var(--muted); font-size: 12.5px; }
-.fx-b { grid-column: 2; grid-row: 3; color: #1e7f4f; }
+.fx-b { grid-column: 2; grid-row: 3; color: var(--crimson-ink); }
 .fx-nl, .fx-n { grid-row: 4; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--crimson-ink); font-weight: 700; }
 .fx-nl { grid-column: 1; margin-inline-end: -10px; }
 .fx-n { grid-column: 2; }
 .fx-acts { grid-column: 1 / -1; grid-row: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .fx-acts button { margin: 0; min-width: 0; padding: 9px 6px; border: 1px solid var(--crimson); }
 html.night .fx-o { color: #ff8a7a; }
-html.night .fx-b { color: #7fd6a4; }
+html.night .fx-b { color: var(--crimson-ink); }
 html.night .fx-nl, html.night .fx-n { color: var(--ink); }
 html.night .fx-row { border-color: var(--line); }
 button.fx-link { display: inline-block; width: auto; min-height: 0; margin: 4px 0 0; padding: 2px 0; border: 0; background: none; color: var(--crimson); box-shadow: none; font-size: 13px; font-weight: 600; text-align: start; }
