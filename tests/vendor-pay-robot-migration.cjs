@@ -30,6 +30,7 @@ const KEY='a'.repeat(64),BAD='b'.repeat(64),PHONE='c'.repeat(64),LAPTOP='d'.repe
  await db.exec(`SET ROLE authenticated`);const old=(await db.query(`SELECT public.ar_pay_order_save(null,'vendor',4,51,120,null,true) r`)).rows[0].r;assert.equal(old.status,'approved');await db.exec(`RESET ROLE`);
  const sql=read('202612301400_ar_vendor_pay_robot');
  await db.exec(sql);await db.exec(sql); // applied twice: safe
+ const misc=read('202612302200_ar_misc_pay_robot');await db.exec(misc);await db.exec(misc); // the expenses and the owner's withdrawals (tests/misc-pay-robot-migration.cjs): suppliers' payments stay as they were
  await db.exec(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated; INSERT INTO public.ar_adam_keys(key_hash,role,label) VALUES ('${sha(PHONE)}','phone','p'),('${sha(LAPTOP)}','laptop','l');`);
  const one=async(q,p=[])=>(await db.query(q,p)).rows[0];
  const as=async(who,q,p=[])=>{await db.exec(`RESET ROLE; SELECT set_config('test.uid','${who==='owner'?OWNER:who==='staff'?STAFF:''}',false); SET ROLE ${who==='laptop'?'anon':'authenticated'}`);try{return (await db.query(q,p)).rows}finally{await db.exec('RESET ROLE')}};
@@ -51,8 +52,8 @@ const KEY='a'.repeat(64),BAD='b'.repeat(64),PHONE='c'.repeat(64),LAPTOP='d'.repe
  // ---------- who may ----------
  await assert.rejects(()=>save({},'staff'),/owner only/);await assert.rejects(()=>rpc('laptop','ar_pay_order_save',[null,'vendor',4,50,5,null,true,true,true]),/permission denied/);
  await assert.rejects(()=>rpc('laptop','ar_pay_robot_claim',[BAD]),/bad key/);await assert.rejects(()=>rpc('laptop','ar_pay_robot_get',[BAD,1]),/bad key/);await assert.rejects(()=>rpc('laptop','ar_pay_robot_report',[BAD,1,null,null,null,null]),/bad key/);
- await assert.rejects(()=>rpc('owner','ar_pay_same_today',[50,5,null]),/permission denied/);
- assert.equal((await save({kind:'expense',party:5})).error,'kind','the robot pays suppliers only');assert.equal((await save({kind:'owner',party:null})).error,'kind');
+ await assert.rejects(()=>rpc('owner','ar_pay_same_today',['vendor',50,5,null]),/permission denied/);
+ assert.equal((await save({kind:'gift',party:5})).error,'kind');
  assert.equal((await save({amount:0})).error,'amount');assert.equal((await save({box:99})).error,'account');assert.equal((await save({party:99})).error,'party');
  // the old page's call (seven names) still works and asks nothing
  assert.equal((await as('owner',`SELECT public.ar_pay_order_save(p_id=>null,p_kind=>'expense',p_account=>1,p_party=>5,p_amount=>20,p_memo=>null,p_approve=>true) r`))[0].r.status,'approved');

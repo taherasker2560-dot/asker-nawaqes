@@ -92,9 +92,9 @@ run('Supplier payment: «المدفوعات» sends the robot too, asks about th
  await fill();await page.click('[data-py-save="approve"]');await has(page,'#pyForm',/فيه دفعة زيها النهارده 2:05 م/);assert.equal(await page.evaluate(()=>window.__tables.ar_pay_orders.length),1);
  await page.click('[data-py-save="approve"]');await page.waitForFunction(()=>window.__tables.ar_pay_orders.length===2);c=(await calls(page)).pop();assert.deepEqual([c.p_approve,c.p_robot,c.p_again],[true,false,true]);
  await has(page,'#pyMain [data-py-order="2"]',/اتوافق عليه: دخّله في فارمافلاي/);assert.equal(await page.$('#pyMain [data-py-order="2"] [data-py-act="robot"]'),null,'by hand: the robot is not sent after him');
- // an expense has no robot
+ // an expense has the robot too, and can still be by hand (owner 2026-12-30)
  await page.click('#pyNew');await page.click('[data-py-kind="expense"]');await page.click('[data-py-party="5"]');await page.click('[data-py-account="4"]');await page.fill('#pyAmount','20');await page.click('[data-py-step="confirm"]');
- assert.deepEqual(await page.$$eval('[data-py-save]',(b)=>b.map((x)=>x.dataset.pySave)),['approve','later']);await page.click('[data-py-save="approve"]');await page.waitForFunction(()=>window.__calls.length>=4);c=(await calls(page)).pop();assert.deepEqual([c.p_robot,c.p_again],[false,null]);
+ assert.deepEqual(await page.$$eval('[data-py-save]',(b)=>b.map((x)=>x.dataset.pySave)),['robot','later','approve']);await page.click('[data-py-save="approve"]');await page.waitForFunction(()=>window.__calls.length>=4);c=(await calls(page)).pop();assert.deepEqual([c.p_robot,c.p_again],[false,false]);
 });
 run('Supplier payment: another user does not see it',async({page})=>{
  await setup(page);await page.evaluate(()=>{window.AskerVendorPay.hide();window.AskerStaff.isStaff=()=>true;window.AskerVendorPay.show({id:50,balance:1})});assert.ok(await page.$eval('#veStPay',(e)=>e.classList.contains('hidden')&&!e.innerHTML));

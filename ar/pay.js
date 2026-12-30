@@ -1,6 +1,6 @@
 /* «الحسابات ← 💸 المدفوعات» (owner 2026-11-19: «عايزين نعمل حساب المدفوعات، ان انت تدفع من الخزنة اللي احنا ثبتناها في السيستم
    بتاعنا لأماكن المدفوعات، بقى ايه زي الموردين، المصروفات … عشان نعرف نديرها برضو من هنا»; mockup mockups/payments_2026-11-19.png,
-   he chose «ب» for now: he enters the payment in PharmaFly by hand, the system keeps the order and closes it by itself).
+   he chose «ب» at first: he enters the payment in PharmaFly by hand, the system keeps the order and closes it by itself; the robot came on 2026-12-30).
    1) «+ دفع جديد»: a supplier (ar_vendors, with its balance) or an expense type (ar_cash_cats = PharmaFly's CashAccountsOthers), the
       box (ar_cash_accounts, with its balance), the amount, a note → a summary (the box and the supplier before → after) → «أوافق على
       الدفع» or «احفظه وأوافق عليه بعدين» (ar_pay_order_save).
@@ -15,7 +15,8 @@
    2026-11-19, migration 202611190930): that payment then says «اتصلّح بدعم X ج · الأمر كان Y ج».
    Money that came back to a box as «دعم» right after an expense or an owner withdrawal (owner 2026-12-30, ar/cashfix.js): asked about on top; with his yes the
    net is what is counted in the tiles and written on the move, with «رجّعها زي ما كانت».
-   A supplier's payment (owner 2026-12-30, migration 202612301400): the robot types it in PharmaFly after his «🤖 ادفع ونفّذ دلوقتي» (ar/vendorpay.js has its words), or he does it by hand as before.
+   All three kinds (owner 2026-12-30: suppliers in migration 202612301400, expenses and his own withdrawals in 202612302200): the robot types it in PharmaFly after his press
+   (ar/vendorpay.js has its words), or he does it by hand as before.
    OWNER only (the database refuses everyone else). Nothing here writes to PharmaFly. */
 (function (root) {
   'use strict';
@@ -36,7 +37,7 @@
   const LATE_MS = 2 * 3600e3;
   // (one the robot stopped at is already a question of its own)
   const isLate = (o, now) => o.status === 'approved' && o.robot !== 'stopped' && !!o.approved_at && (now || Date.now()) - new Date(o.approved_at).getTime() > LATE_MS;
-  // where the robot got to with a supplier's payment (ar/vendorpay.js), null = he types it himself
+  // where the robot got to with it (ar/vendorpay.js), null = he types it himself
   const robotView = (o, now, dup) => { const L = root.AskerVendorPayLib || (typeof require === 'function' ? require('./vendorpay.js') : null); return L && o.robot && o.status === 'approved' ? L.view(o, now || Date.now(), { dup }) : null; };
   // the order's state in words
   function statusText(o, now) {
@@ -120,7 +121,7 @@
     kind: 'نوع الدفع مش مظبوط.', amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', party: 'المورد أو نوع المصروف مش موجود.',
     not_waiting: 'الأمر ده اتوافق عليه أو اتقفل قبل كده.', closed: 'الأمر ده اتقفل قبل كده.', taken: 'الدفعة دي اتقفل بيها أمر تاني.',
     not_mismatch: 'الأمر ده مبقاش فيه فرق.', no_order: 'الأمر ده مش موجود.',
-    running: 'الروبوت بيكتبها دلوقتي.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', mismatch: 'ظهرت دفعة تانية للمورد ده في الداتا. بص عليها الأول.', by_hand: 'اتوافق عليها إنك تدخّلها بإيدك. الغيها واعمل واحدة جديدة.',
+    running: 'الروبوت بيكتبها دلوقتي.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', mismatch: 'ظهرت دفعة تانية في الداتا. بص عليها الأول.', by_hand: 'اتوافق عليها إنك تدخّلها بإيدك. الغيها واعمل واحدة جديدة.',
   };
   const errText = (code) => ERR[code] || 'مقدرتش أكمّل. جرّب تاني.';
   const api = { money, parseAmount, isLate, robotView, statusText, isOpen, needs, openOrders, totals, keepMove, byMove, fixOf, when, netOf, norm, findVendors, errText, LATE_MS, KINDS };
@@ -141,6 +142,7 @@
   const acctName = (id) => (accounts.find((a) => String(a.id) === String(id)) || {}).name || '';
   const vendorOf = (id) => vendors.find((v) => String(v.id) === String(id));
   const catOf = (id) => cats.find((c) => String(c.id) === String(id));
+  const wordsOf = (k) => (root.AskerVendorPayLib ? root.AskerVendorPayLib.words(k) : { go: '🤖 نفّذ', dup: 'فيه دفعة زيها', dupSub: '', dupGo: 'نفّذها', dupLater: 'سجّلها' });
   const kindWord = (k) => (k === 'vendor' ? 'دفعة لمورد' : k === 'owner' ? 'لصاحب المنشأة' : 'مصروف');
   // the title of an order or a move: «دفعة لمورد · A M group», «مصروف · البوفيه», «لصاحب المنشأة · طاهر» (the owner's note is his «who»)
   const title = (kind, who, memo) => `${esc(kindWord(kind))}` + (kind === 'owner' ? (memo ? ` · <bdi class="notr">${esc(memo)}</bdi>` : '') : ` · <bdi class="notr">${esc(who || '')}</bdi>`);
@@ -164,12 +166,11 @@
         `<div><span>اللي ظهر في فارمافلاي:</span> ${amt(-num(m.amount))} · <bdi class="notr">${esc(acctName(m.account_id))}</bdi> · <bdi>${esc(when(m.at))}</bdi></div></div>`;
     }
     if (last && last.sub) html += `<div class="py-why${last.notr ? ' notr' : ''}" dir="auto">${esc(last.sub)}</div>`;
-    if (dup != null) html += `<div class="py-dup"><span>${dupWord(dup)}</span> <span>${esc(dup)}</span></div>`;
+    if (dup != null) html += `<div class="py-dup"><span>${dupWord(dup, o.kind)}</span> <span>${esc(dup)}</span></div>`;
     const b = [];
     if (rv) for (const a of rv.acts) if (a.a !== 'cancel') b.push([a.a, a.t, a.main ? 'p' : '']);
-    if (dup != null) b.push(['robot_again', 'دي دفعة تانية، نفّذها', 'p']);
-    else if (o.status === 'waiting' && o.kind === 'vendor') b.push(['robot', '🤖 ادفع ونفّذ دلوقتي', 'p'], ['approve', 'هدخّلها بإيدي', ''], ['edit', 'عدّل', '']);
-    else if (o.status === 'waiting') b.push(['approve', 'أوافق', 'p'], ['edit', 'عدّل', '']);
+    if (dup != null) b.push(['robot_again', wordsOf(o.kind).dupGo, 'p']);
+    else if (o.status === 'waiting') b.push(['robot', wordsOf(o.kind).go, 'p'], ['approve', 'هدخّلها بإيدي', ''], ['edit', 'عدّل', '']);
     if (o.status === 'mismatch') b.push(['accept', 'هي دي، اقفله', 'p'], ['skip', 'مش هي', '']);
     if (isOpen(o) && (!rv || rv.acts.some((a) => a.a === 'cancel'))) b.push(sure === String(o.id) ? ['cancel', 'متأكد؟ الغيه', 'warn'] : ['ask', o.status === 'mismatch' ? 'الغي الأمر' : 'الغي', '']);
     html += `<div class="py-acts">${b.map(([a, t, c]) => `<button type="button" class="${c === 'p' ? 'py-p' : c === 'warn' ? 'py-warn' : 'secondary'} small" data-py-act="${a}" data-py-id="${esc(o.id)}"${busy ? ' disabled' : ''}>${esc(t)}</button>`).join('')}</div>`;
@@ -235,13 +236,13 @@
       el.innerHTML = back + `<div class="py-card py-confirm"><div class="py-name">${title(form.kind, who, form.memo.trim())}</div>` +
         `<div class="py-big">${amt(a)}</div><div class="py-l2"><span>من خزنة</span> <bdi class="notr">${esc(acc && acc.name)}</bdi>` +
         (form.memo.trim() && form.kind !== 'owner' ? ` · <bdi class="notr">${esc(form.memo.trim())}</bdi>` : '') + '</div>' + summary(a, acc, v) + '</div>' +
-        (form.dup ? `<div class="py-dup"><b><span>${dupWord(form.dup.at)}</span> <span>${esc(form.dup.at)}</span></b><div>نفس المورد ونفس المبلغ</div></div>` +
-          `<button type="button" class="py-new" data-py-save="${form.dup.how}"${busy ? ' disabled' : ''}>${form.dup.how === 'robot' ? 'دي دفعة تانية، نفّذها' : 'دي دفعة تانية، سجّلها'}</button>`
-        : (form.kind === 'vendor' ? `<button type="button" class="py-new" data-py-save="robot"${busy ? ' disabled' : ''}>🤖 ادفع ونفّذ دلوقتي</button>` : `<button type="button" class="py-new" data-py-save="approve"${busy ? ' disabled' : ''}>أوافق على الدفع</button>`) +
+        (form.dup ? `<div class="py-dup"><b><span>${dupWord(form.dup.at, form.kind)}</span> <span>${esc(form.dup.at)}</span></b><div>${wordsOf(form.kind).dupSub}</div></div>` +
+          `<button type="button" class="py-new" data-py-save="${form.dup.how}"${busy ? ' disabled' : ''}>${form.dup.how === 'robot' ? wordsOf(form.kind).dupGo : wordsOf(form.kind).dupLater}</button>`
+        : `<button type="button" class="py-new" data-py-save="robot"${busy ? ' disabled' : ''}>${wordsOf(form.kind).go}</button>` +
         `<button type="button" class="secondary py-wide" data-py-save="later"${busy ? ' disabled' : ''}>احفظه وأوافق عليه بعدين</button>` +
-        (form.kind === 'vendor' ? `<button type="button" class="secondary py-wide" data-py-save="approve"${busy ? ' disabled' : ''}>أوافق، وهدخّلها بإيدي</button>` : '')) +
+        `<button type="button" class="secondary py-wide" data-py-save="approve"${busy ? ' disabled' : ''}>أوافق، وهدخّلها بإيدي</button>`) +
         `<button type="button" class="secondary py-wide" data-py-step="edit">رجوع للتعديل</button>` +
-        `<p class="hint">${form.kind === 'vendor' ? 'الروبوت بيدخّلها في فارمافلاي لو اللاب شغال، والسيستم بيقفل الأمر لوحده لما تظهر في الخزنة.' : 'بعد موافقتك دخّل الدفعة في فارمافلاي، والسيستم بيقفل الأمر لوحده لما تظهر في الخزنة.'}</p>` +
+        `<p class="hint">الروبوت بيدخّلها في فارمافلاي لو اللاب شغال، والسيستم بيقفل الأمر لوحده لما تظهر في الخزنة.</p>` +
         (form.msg ? `<p class="status bad">${esc(form.msg)}</p>` : '');
       return;
     }
@@ -257,7 +258,7 @@
             : '<p class="hint">مفيش مورد بالاسم ده.</p>');
       }
     } else if (form.kind === 'expense') {
-      party = cats.length ? `<div class="py-cats">${cats.map((c) => `<button type="button" class="chip${String(form.party) === String(c.id) ? ' on' : ''}" data-py-party="${esc(c.id)}"><span class="notr">${esc(c.name)}</span></button>`).join('')}</div>`
+      party = cats.length ? `<div class="chips py-cats">${cats.map((c) => `<button type="button" class="chip${String(form.party) === String(c.id) ? ' on' : ''}" data-py-party="${esc(c.id)}"><span class="notr">${esc(c.name)}</span></button>`).join('')}</div>`
         : '<p class="hint">أنواع المصروفات لسه ما وصلتش من اللاب.</p>';
     }
     const boxes = accounts.length ? `<div class="py-boxes">${accounts.map((x) => `<button type="button" class="py-bx${String(form.account) === String(x.id) ? ' on' : ''}${Number.isFinite(a) && num(x.balance) < a ? ' low' : ''}" data-py-account="${esc(x.id)}"><b class="notr">${esc(x.name)}</b><small>${amt(x.balance)}</small></button>`).join('')}</div>`
@@ -353,11 +354,10 @@
     if (busy || !form) return;
     const msg = check();
     if (msg) { form.msg = msg; form.step = 'edit'; draw(); return; }
-    const vendor = form.kind === 'vendor';
     busy = true; draw();
     const r = await rpc('ar_pay_order_save', {
       p_id: form.id, p_kind: form.kind, p_account: Number(form.account), p_party: form.kind === 'owner' ? null : Number(form.party),
-      p_amount: parseAmount(form.amount), p_memo: form.memo.trim() || null, p_approve: how !== 'later', p_robot: how === 'robot', p_again: vendor ? !!form.dup : null,
+      p_amount: parseAmount(form.amount), p_memo: form.memo.trim() || null, p_approve: how !== 'later', p_robot: how === 'robot', p_again: !!form.dup,
     });
     busy = false;
     if (r.error === 'same_today') { form.dup = { at: clockOf(r.at), how }; form.msg = ''; draw(); return; }
@@ -366,7 +366,7 @@
     await load();
   }
   const clockOf = (at) => (root.AskerVendorPayLib ? root.AskerVendorPayLib.sameAt(at) : when(at));
-  const dupWord = (at) => (root.AskerVendorPayLib ? root.AskerVendorPayLib.dupWord(at) : 'فيه دفعة زيها');
+  const dupWord = (at, k) => (root.AskerVendorPayLib ? root.AskerVendorPayLib.dupWord(at, k) : wordsOf(k).dup);
   async function act(id, action) {
     if (busy) return;
     busy = true; sure = null; draw();

@@ -12,7 +12,7 @@
     const list = r && Array.isArray(r.options) ? r.options : [];
     return list.filter((o) => o && typeof o.key === 'string' && o.key && typeof o.label === 'string' && o.label).slice(0, 6);
   }
-  const ERR = { button: 'اختار من الأزرار.', same_today: 'فيه دفعة زيها. السؤال اتغيّر، بص عليه تاني.', mismatch: 'ظهرت دفعة تانية للمورد ده في الداتا. بص عليها في حسابه.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', running: 'الروبوت بيكتبها دلوقتي.', closed: 'الدفعة دي اتقفلت قبل كده.', 'owner-only': 'الرد لصاحب الصيدلية بس.', empty: 'اختار رد أو اكتب له تعمل إيه.', missing: 'السؤال ده مش موجود.', state: 'السؤال ده اترد عليه قبل كده.', option: 'الرد ده الروبوت مش فاهمه.' };
+  const ERR = { button: 'اختار من الأزرار.', same_today: 'فيه دفعة زيها. السؤال اتغيّر، بص عليه تاني.', mismatch: 'ظهرت دفعة تانية في الداتا. بص عليها الأول.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', running: 'الروبوت بيكتبها دلوقتي.', closed: 'الدفعة دي اتقفلت قبل كده.', 'owner-only': 'الرد لصاحب الصيدلية بس.', empty: 'اختار رد أو اكتب له تعمل إيه.', missing: 'السؤال ده مش موجود.', state: 'السؤال ده اترد عليه قبل كده.', option: 'الرد ده الروبوت مش فاهمه.' };
   const errText = (code) => ERR[code] || 'ماتبعتش. جرّب تاني.';
   // the PURCHASE robot's stops (owner 2026-11-25: «نظام في السيستم يقول لي الحاجات اللي هو واقف عندها مع الفواتير»): the same table, job «purchases» (it stopped or typed everything
   // and waits for the check: counted and rung) or «purchases_wait» (a card it will not type: the helper takes it, shown quietly). They live on «مراجعة الفواتير», never in «البيع المؤقت».
