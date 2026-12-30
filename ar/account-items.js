@@ -44,8 +44,8 @@
     for (const it of items || []) {
       const clean = cleanName(it.n), key = clean === TEXTS.old ? it.n : clean, was = by.get(key);
       if (!was) { by.set(key, { ...it, names: [it.n] }); continue; }
-      const live = was.n !== clean && it.n === clean ? it : was;   // the card with no mark on its name gives the picture, the Arabic name and the section
-      by.set(key, { ...live, q: num(was.q) + num(it.q), r: num(was.r) + num(it.r), v: num(was.v) + num(it.v), c: num(was.c) + num(it.c), at: String(it.at) > String(was.at) ? it.at : was.at, names: [...was.names, it.n] });
+      const bare = (x) => String(x.n).replace(/\s+/g, ' ').trim() === clean, live = !bare(was) && bare(it) ? it : was;   // the card with no mark on its name gives the picture, the Arabic name and the section
+      by.set(key, { ...live, k: Math.max(num(was.k), num(it.k), 1), q: num(was.q) + num(it.q), r: num(was.r) + num(it.r), v: num(was.v) + num(it.v), c: num(was.c) + num(it.c), at: String(it.at) > String(was.at) ? it.at : was.at, names: [...was.names, it.n] });
     }
     return [...by.values()].sort((a, b) => num(b.c) - num(a.c) || newest(a, b));
   }
@@ -66,6 +66,8 @@
     const n = num(c);
     return n === 1 ? TEXTS.once : n === 2 ? TEXTS.twice : n >= 3 && n <= 10 ? fill(TEXTS.times, n) : n > 10 ? fill(TEXTS.times11, n) : '';
   }
+  // all he bought in this period came back; anything else under zero is a part of an older purchase that came back in it
+  const allBack = (it) => num(it.c) > 0 && Math.abs(num(it.q)) < 0.001;
   const countText = (n) => (n === 1 ? TEXTS.one : n === 2 ? TEXTS.two : fill(n >= 3 && n <= 10 ? TEXTS.few : TEXTS.many, n));
   const money = (n) => { const v = Math.abs(num(n)) < 0.005 ? 0 : num(n), f = Math.abs(v % 1) > 0.005; return v.toLocaleString('en-US', { minimumFractionDigits: f ? 2 : 0, maximumFractionDigits: 2 }); };
   // a minus stays on the left of its number in an Arabic line
@@ -87,7 +89,7 @@
     const all = [...by.values()].sort((a, b) => (a.sec === REST) - (b.sec === REST) || b.items.length - a.items.length || a.sec - b.sec);
     return { all, shown: sec == null ? all : all.filter((g) => g.sec === sec), n: all.reduce((s, g) => s + g.items.length, 0), v: all.reduce((s, g) => s + g.v, 0) };
   }
-  const api = { SECS, HIS, TEXTS, REST, secOf, secName, cleanName, merge, matches, qtyText, timesText, countText, dayText, group, money, cash };
+  const api = { SECS, HIS, TEXTS, REST, secOf, secName, cleanName, merge, matches, qtyText, timesText, allBack, countText, dayText, group, money, cash };
   root.AskerAcctItemsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -120,8 +122,9 @@
         const [ans, idx] = await Promise.all([call({ p_months: months || null }), index || (root.AskerItemPhotos && root.AskerItemPhotos.index ? root.AskerItemPhotos.index() : {})]);
         if (!ans || !ans.ok || !Array.isArray(ans.items)) throw new Error('bad');
         index = idx || {};
-        if (quiet && g === gen) { st.data.clear(); st.rows.clear(); }
+        for (const k of [...st.rows.keys()]) if (k.startsWith(months + '|')) st.rows.delete(k);
         st.data.set(months, merge(ans.items));
+        if (g === gen) st.bad = false;
       } catch (e) { if (g === gen && !now()) st.bad = true; }
       if (g !== gen) return;   // he chose another period meanwhile
       st.busy = false; draw();
@@ -147,9 +150,9 @@
     }
     function cardHtml(it, id, year) {
       const open = st.open === it.n, back = num(it.r);
-      const line = num(it.q) > 0 ? `<span class="ai-q"><b>${esc(qtyText(it.q, it.k))}</b> <i>${esc(timesText(it.c))}</i></span>` : `<span class="ai-q ai-back">${esc(TEXTS.allBack)}</span>`;
+      const line = num(it.q) > 0 ? `<span class="ai-q"><b>${esc(qtyText(it.q, it.k))}</b> <i>${esc(timesText(it.c))}</i></span>` : `<span class="ai-q ai-back">${allBack(it) ? esc(TEXTS.allBack) : `<span>${esc(TEXTS.back)}</span> <span>${esc(qtyText(it.r, it.k))}</span>`}</span>`;
       return `<button type="button" class="ai-it${open ? ' on' : ''}" data-ai-item="${id}" aria-expanded="${open}">${picture(it)}<span class="ai-n notr">${esc(title(it))}</span>${line}` +
-        `<small>${esc(fill(TEXTS.last, dayText(it.at, year)))}</small>` + (back && num(it.q) > 0 ? `<small class="ai-back"><span>${esc(TEXTS.back)}</span> <span>${esc(qtyText(back, it.k))}</span></small>` : '') +
+        `<small>${esc(num(it.c) > 0 ? fill(TEXTS.last, dayText(it.at, year)) : dayText(it.at, year))}</small>` + (back && num(it.q) > 0 ? `<small class="ai-back"><span>${esc(TEXTS.back)}</span> <span>${esc(qtyText(back, it.k))}</span></small>` : '') +
         (own ? `<span class="ai-v">${esc(cash(it.v))}</span>` : '') + '</button>' + (open ? detailHtml(it) : '');
     }
     function detailHtml(it) {
@@ -234,7 +237,13 @@
         if (st.busy || st.bad) return;
         if (!now()) load(); else if (stale) { stale = false; load(true); }
       },
-      fresh() { if (!st.data.size) return; if (node.isConnected) load(true); else stale = true; },
+      // the account was read again: the other periods are asked again when he opens them, this one behind what he sees
+      fresh() {
+        if (!st.data.size && !st.bad) return;
+        for (const m of [...st.data.keys()]) if (m !== st.months) st.data.delete(m);
+        for (const k of [...st.rows.keys()]) if (!k.startsWith(st.months + '|')) st.rows.delete(k);
+        if (st.bad) { st.bad = false; if (node.isConnected) load(); } else if (node.isConnected) load(true); else stale = true;
+      },
       redraw: draw,
     };
   }

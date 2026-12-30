@@ -360,7 +360,7 @@
       const { data, error } = await client.rpc('ar_customer_view', args);
       if (error) throw error;
       if (!data || !data.ok) {
-        if (data && data.error === 'link') { keep.set(null); token = null; st.c = null; showLinked(false); useManifest(false); st.error = TEXTS.link; return; }
+        if (data && data.error === 'link') { keep.set(null); token = null; st.c = null; st.items = null; showLinked(false); useManifest(false); st.error = TEXTS.link; return; }
         throw new Error('bad');
       }
       if (!older) {
@@ -544,6 +544,7 @@
       st.items = root.AskerAcctItems.create({ own: false, imgBase: (root.AskerStore && root.AskerStore.EDIT_IMG) || '', call: async (args) => {
         const { data, error } = await client.rpc('ar_customer_items', { p_token: mine, ...args });
         if (error) throw error;
+        if (data && data.error === 'link') load(false);   // the link was stopped while the page was open: the account says so, not «the internet»
         return data;
       } });
     }

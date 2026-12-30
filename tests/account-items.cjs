@@ -11,6 +11,8 @@ for(const [a,b] of [['ANTODINE 3 AMP ملغى','ANTODINE 3 AMP'],['لاغى','ص
 const m=L.merge([{n:'DROPS 5ML قديم',i:1,s:84,q:3,v:30,c:3,r:1,at:'2026-05-01'},{n:'TAB',i:9,q:1,c:9,at:'2026-01-01'},{n:'DROPS 5ML',i:2,s:85,ar:'نقط',l:1,q:2,v:25,c:2,at:'2026-11-01'},{n:'لاغى',i:3,q:1,c:1,at:'2026-02-01'},{n:'ملغى',i:4,q:1,c:1,at:'2026-03-01'}]);
 assert.deepEqual(m.map(x=>[x.i,x.names.length]),[[9,1],[2,2],[4,1],[3,1]]);assert.deepEqual([m[1].n,m[1].s,m[1].ar,m[1].l,m[1].q,m[1].v,m[1].c,m[1].r,m[1].at],['DROPS 5ML',85,'نقط',1,5,55,5,1,'2026-11-01']);
 assert.equal(L.merge([{n:'A',c:1,at:'1'},{n:'A قديم',c:1,at:'2'}])[0].n,'A','whichever comes first');
+assert.deepEqual(L.merge([{n:'D  X قديم',i:1,c:2,q:2,k:3,at:'1'},{n:'D  X',i:2,l:1,c:1,q:0.6667,k:1,at:'2'}]).map(x=>[x.i,x.l,x.k,L.qtyText(x.q,x.k)]),[[2,1,3,'2 علبة و2 وحدة']],'two spaces in the live name; the finer count of units');
+for(const [it,y] of [[{c:2,q:0,r:3},true],[{c:1,q:0.0001,r:1},true],[{c:0,q:-1,r:1},false],[{c:1,q:-0.3333,r:1.3333},false]])assert.equal(L.allBack(it),y);
 assert.equal(L.merge(['A','B','C','D'].map(n=>({n,c:1,at:'1'}))).map(x=>x.n).join(''),'ABCD','equal ones stay in their order');
 // packs of k parts → words
 for(const [q,k,t] of [[6,1,'6 علب'],[1,1,'1 علبة'],[12,1,'12 علبة'],[2.3333,3,'2 علبة و1 وحدة'],[0.3333,3,'1 وحدة'],[2.9999,3,'3 علب'],[-1,1,'1 علبة'],[1.5,1,'1.5 علبة'],[0,1,'0 علبة'],[0.5,2,'1 وحدة'],[4.5,0,'4.5 علب']])assert.equal(L.qtyText(q,k),t,q+'/'+k);

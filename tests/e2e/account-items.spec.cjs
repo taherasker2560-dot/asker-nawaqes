@@ -10,7 +10,7 @@ const IT=(n,o)=>({n,q:2,k:1,c:2,v:50,at:AT,...o});
 const TABS=Array.from({length:9},(_,i)=>IT('TABLET '+(i+1),{ar:'أقراص تجربة '+(i+1),i:pics[i],s:3,l:1,c:9-i,q:9-i,v:100-i}));
 const YEAR=[IT('TABLET BIG 30 TAB',{ar:'أقراص كبيرة ٣٠ قرص',i:pics[20],s:3,l:1,k:3,q:2.3333,r:0.3333,c:12,v:210.5}),...TABS,
  IT('SYRUP ONE',{ar:'شراب واحد',i:pics[21],s:8,l:1,c:4,q:4}),IT('SYRUP GONE ملغى',{i:pics[22],s:8,c:1,q:1,at:OLD}),
- IT('FRIDGE AMP',{ar:'أمبول تلاجة',i:pics[23],s:122,l:1}),IT('LOOSE STRIP',{i:pics[24],s:133,q:-1,r:3,v:-20}),IT('SOMETHING NEW',{q:1,c:1,v:7})];
+ IT('FRIDGE AMP',{ar:'أمبول تلاجة',i:pics[23],s:122,l:1}),IT('LOOSE STRIP',{i:pics[24],s:133,q:0,r:2,v:0}),IT('OLD BUY',{i:pics[24],s:133,q:-1,r:1,c:0,v:-20}),IT('SOMETHING NEW',{q:1,c:1,v:7})];
 const M3=[YEAR[0],YEAR[10]],ALL=[...YEAR,IT('FROM LONG AGO',{s:33,i:pics[25],at:OLD,c:1,q:1})];
 const ROWS=[{at:AT,kind:'return',p:0,u:-1,k:3,v:-21},...Array.from({length:12},(_,i)=>({at:AT,kind:'sale',p:0,u:1+i%2,k:3,v:21*(1+i%2)}))];
 const fakes=([d])=>{window.__asked=[];window.__fakeRpcs=Object.assign(window.__fakeRpcs||{},{ar_customer_items:(a)=>{window.__asked.push(a);
@@ -33,11 +33,12 @@ run('Account items, his screen: the tab beside the payments, sections with pictu
  assert.deepEqual(await page.evaluate(()=>window.__asked),[{p_customer_id:101,p_months:12}],'the last year, this customer');
  assert.equal(await page.$('#cuMoves'),null,'the movements give way to the items');
  // PharmaFly's sections, the fullest first, no section last; six and then «اعرض كمان»; the money on the section and on every card
- assert.deepEqual(await sections(page),[['أقراص وكبسول',6,'10 أصناف · 1,074.50 ج'],['شراب ومعلق',2,'صنفين · 100 ج'],['التلاجة',1,'صنف واحد · 50 ج'],['الفرط',1,'صنف واحد · \u200e-20 ج'],['أصناف تانية',1,'صنف واحد · 7 ج']]);
- assert.deepEqual(await page.$$eval('.ai-chip',e=>e.map(x=>x.textContent)),['الكل 15','أقراص وكبسول 10','شراب ومعلق 2','التلاجة 1','الفرط 1','أصناف تانية 1']);
+ assert.deepEqual(await sections(page),[['أقراص وكبسول',6,'10 أصناف · 1,074.50 ج'],['شراب ومعلق',2,'صنفين · 100 ج'],['الفرط',2,'صنفين · \u200e-20 ج'],['التلاجة',1,'صنف واحد · 50 ج'],['أصناف تانية',1,'صنف واحد · 7 ج']]);
+ assert.deepEqual(await page.$$eval('.ai-chip',e=>e.map(x=>x.textContent)),['الكل 16','أقراص وكبسول 10','شراب ومعلق 2','الفرط 2','التلاجة 1','أصناف تانية 1']);
  assert.equal(await page.$eval('.ai-it',e=>e.innerText.replace(/\s+/g,' ').trim()),'أقراص كبيرة ٣٠ قرص 2 علبة و1 وحدة 12 مرة آخر مرة 5/1 رجع 1 وحدة 210.50 ج');
  assert.ok((await names(page)).includes('SYRUP GONE'),'«ملغى» is not a part of the name');
  assert.match(await page.$$eval('.ai-it',e=>e.find(x=>/LOOSE/.test(x.textContent)).textContent),/رجع كله/);
+ assert.equal(await page.$$eval('.ai-it',e=>e.find(x=>/OLD BUY/.test(x.textContent)).innerText.replace(/\s+/g,' ').trim()),'OLD BUY رجع 1 علبة 5/1 \u200e-20 ج','a part of an older purchase came back: not «all»');
  assert.match(await page.$$eval('.ai-it',e=>e.find(x=>/GONE/.test(x.textContent)).textContent),new RegExp('آخر مرة 9/3/'+(Y-2)));
  await loaded(page);assert.ok(await page.$eval('.ai-it .ai-ph img',e=>e.naturalWidth>0),'the store picture');
  assert.equal(await page.$$eval('.ai-it',e=>e.find(x=>/SOMETHING/.test(x.textContent)).querySelectorAll('svg').length),1,'no picture: the box');
@@ -94,7 +95,7 @@ run('Account items, the customer: «أصنافي» between the purchases and the
  await page.evaluate(()=>{window.__itemsDown=true});await page.click('[data-acct-filter="items"]');await page.waitForSelector('.ai-note.bad');
  await page.evaluate(()=>{window.__itemsDown=false});await page.click('[data-ai-retry]');await page.waitForSelector('.ai-it');
  assert.deepEqual(await page.evaluate(()=>window.__asked.at(-1)),{p_token:tok,p_months:12},'his link only, never a number');
- assert.deepEqual((await sections(page)).map(s=>[s[0],s[2]]),[['أقراص وكبسول','11 صنف'],['شراب ومعلق','صنفين'],['أدوية التلاجة','صنف واحد'],['أصناف تانية','صنف واحد']]);
+ assert.deepEqual((await sections(page)).map(s=>[s[0],s[2]]),[['أقراص وكبسول','12 صنف'],['شراب ومعلق','صنفين'],['أدوية التلاجة','صنف واحد'],['أصناف تانية','صنف واحد']]);
  assert.ok(!/\d ج/.test(await text(page,'.ai-out')),'no money on the page');assert.equal(await page.$eval('.ai-grid',e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);assert.equal(await page.evaluate(()=>Math.round(scrollY)),0);
  await loaded(page);await fits(page);await shot(page,'customer_phone');
  await page.click('.ai-it');await page.waitForSelector('.ai-r');assert.match(await text(page,'.ai-r'),/21 ج/);
@@ -106,6 +107,10 @@ run('Account items, the customer: «أصنافي» between the purchases and the
  assert.equal(await page.inputValue('[data-ai-find]'),'GONE');assert.ok(await page.$('.ai-det .ai-r'));
  await page.setViewportSize({width:1366,height:768});await page.fill('[data-ai-find]','');await loaded(page);await fits(page);await shot(page,'customer_wide');
  await page.click('[data-acct-filter="payments"]');assert.equal(await page.$('.ai'),null);
+ // the link is stopped while the page is open: the account says so
+ await page.click('[data-acct-filter="items"]');await page.waitForSelector('.ai-it');
+ await page.evaluate(()=>{const no=()=>({ok:false,error:'link'});window.__fakeRpcs.ar_customer_items=no;window.__fakeRpcs.ar_customer_view=no});
+ await page.click('[data-ai-months="0"]');await page.waitForFunction(()=>!document.querySelector('.ai')&&!document.querySelector('.ac-bal'));assert.equal(await page.evaluate(()=>window.AskerStoreAccount.token()),null);
 },{home:true});
 
 run('Account items in English',async({page,base})=>{

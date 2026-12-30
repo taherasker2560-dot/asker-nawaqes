@@ -91,7 +91,7 @@ begin
            sum(ln.raw * case when ln.gross <> 0 then ln.total / ln.gross else 1 end) as v,
            count(distinct ln.id) filter (where ln.kind = 'sale') as c,
            coalesce(max(ln.at) filter (where ln.kind = 'sale'), max(ln.at)) as at,
-           (array_agg(ln.k order by ln.at desc, ln.id desc))[1] as k
+           max(ln.k) as k   -- a card that was split or joined since: the finer count says every quantity
       from ln where ln.n <> '' group by ln.n)
   -- several cards may carry one name (the old «لاغى» ones): the one the store shows, else the newest card
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
@@ -103,7 +103,7 @@ begin
     from it
     left join lateral (
       select z.item_id, z.sec from public.ar_item_secs z left join public.ar_store_items y on y.id = z.item_id
-       where z.name = it.n order by coalesce(y.is_listed, false) desc, z.item_id desc limit 1) s on true
+       where z.name = it.n order by coalesce(y.is_listed and not y.hidden, false) desc, z.item_id desc limit 1) s on true
     left join lateral (
       select y.id, y.arabic_name, y.is_listed, y.hidden from public.ar_store_items y where y.id = s.item_id) b on true
     left join public.ar_store_edits e on e.item_id = s.item_id;

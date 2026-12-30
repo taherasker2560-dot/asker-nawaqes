@@ -18,7 +18,7 @@ const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c',STAFF='11111111-1111-1111-111
  CREATE TABLE public.ar_customer_moves(id bigint primary key, customer_id bigint, at timestamp, kind text, total numeric, paid numeric, balance numeric, items jsonb);
  CREATE TABLE public.ar_store_items(id bigint primary key, name text, arabic_name text, is_listed boolean not null default true, hidden boolean not null default false);
  CREATE TABLE public.ar_store_edits(item_id bigint primary key, img text, img_off boolean not null default false);
- INSERT INTO public.ar_store_items VALUES (11,'TAB ONE','أقراص واحد',true,false),(12,'SYRUP TWO','  ',true,true),(13,'OLD ONE','قديم',false,false),(21,'SAME NAME','الجديد',true,false),(29,'SAME NAME',null,false,false);
+ INSERT INTO public.ar_store_items VALUES (11,'TAB ONE','أقراص واحد',true,false),(12,'SYRUP TWO','  ',true,true),(13,'OLD ONE','قديم',false,false),(21,'SAME NAME','الجديد',true,false),(29,'SAME NAME',null,false,false),(30,'SAME NAME','مخفي',true,true);
  INSERT INTO public.ar_store_edits VALUES (11,'11_a.jpg',false),(12,'12_a.jpg',true);`);
  await db.exec(sql);await db.exec(sql);   // applied twice: safe
  const q=async(t,p)=>(await db.query(t,p)).rows;
@@ -33,7 +33,7 @@ const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c',STAFF='11111111-1111-1111-111
  // ---------- the sections from the laptop ----------
  const sync=async(rows,key=KEY)=>(await q(`select public.ar_item_secs_sync($1,$2::jsonb) r`,[key,JSON.stringify(rows)]))[0].r;
  for(const bad of ['b'.repeat(64),'short',null])await assert.rejects(()=>sync([{i:11,n:'TAB ONE',s:3}],bad),/bad key/);
- assert.deepEqual(await sync([{i:11,n:' TAB ONE ',s:3},{i:12,n:'SYRUP TWO',s:8},{i:13,n:'OLD ONE',s:8},{i:21,n:'SAME NAME',s:3},{i:29,n:'SAME NAME',s:109},{i:'x',n:'BAD',s:1},{i:40,n:'',s:1}]),{ok:true,sent:7,changed:5,rows:5});
+ assert.deepEqual(await sync([{i:11,n:' TAB ONE ',s:3},{i:12,n:'SYRUP TWO',s:8},{i:13,n:'OLD ONE',s:8},{i:21,n:'SAME NAME',s:3},{i:29,n:'SAME NAME',s:109},{i:30,n:'SAME NAME',s:109},{i:'x',n:'BAD',s:1},{i:40,n:'',s:1}]),{ok:true,sent:8,changed:6,rows:6});
  assert.equal((await sync([{i:11,n:'TAB ONE',s:3}])).changed,0,'the same row again changes nothing');
  assert.equal((await sync([{i:13,n:'OLD ONE ملغى',s:33}])).changed,1,'a renamed card');
  assert.deepEqual(await q(`select name, sec from public.ar_item_secs where item_id=13 order by name`),[{name:'OLD ONE',sec:33},{name:'OLD ONE ملغى',sec:33}],'the old name stays, in the new section');
@@ -56,13 +56,14 @@ const OWNER='ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c',STAFF='11111111-1111-1111-111
  assert.deepEqual([b['TAB ONE'].i,b['TAB ONE'].s,b['TAB ONE'].ar,b['TAB ONE'].l,b['TAB ONE'].img],[11,3,'أقراص واحد',1,'11_a.jpg']);
  assert.deepEqual([b['SYRUP TWO'].q,b['SYRUP TWO'].v,b['SYRUP TWO'].s],[3,65,8]);assert.equal(b['SYRUP TWO'].l,undefined,'hidden in the store: no order button');assert.equal(b['SYRUP TWO'].off,1);assert.equal(b['SYRUP TWO'].img,undefined);assert.equal(b['SYRUP TWO'].ar,undefined);
  assert.deepEqual([b['OLD ONE'].i,b['OLD ONE'].s,b['OLD ONE'].l],[13,33,undefined],'sold under the name before the rename');
- assert.deepEqual([b['SAME NAME'].i,b['SAME NAME'].s,b['SAME NAME'].c,b['SAME NAME'].q],[21,3,1,2],'the card the store shows; two lines of one bill are one time');
+ assert.deepEqual([b['SAME NAME'].i,b['SAME NAME'].s,b['SAME NAME'].c,b['SAME NAME'].q],[21,3,1,2],'the card the store shows, not a newer hidden one; two lines of one bill are one time');
  assert.equal(b['NOT SENT YET'].s,undefined);assert.equal(b['NOT SENT YET'].q,1,'an item the laptop did not send yet still shows');
  assert.equal(r.items[0].n,'TAB ONE','the most bought first');
  const sum=(x)=>Math.round(x.items.reduce((s,y)=>s+y.v,0)*100)/100;
  assert.equal(sum(r),180+50-20-25+30,'the items add up to the bills');
  r=await list({id:101,months:null});assert.equal(by(r)['TAB ONE'].c,3);assert.equal(sum(r),265);
  r=await list({id:101,months:3});assert.equal(by(r)['TAB ONE'].c,1,'three months');
+ b=by(r)['SYRUP TWO'];assert.deepEqual([b.q,b.r,b.c,b.v],[-1,1,0,-25],'bought before the period, a part came back inside it');
 
  // ---------- the times of one item ----------
  r=await list({id:101,item:'TAB ONE'});assert.deepEqual(r.rows.map((x)=>[x.kind,x.p,x.u,x.k,x.v]),[['return',0,-1,3,-20],['sale',0,2,3,40],['sale',2,0,3,90]]);
