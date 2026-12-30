@@ -174,7 +174,7 @@ run('Profit page: more than a page of moves is all counted; a server that does n
  await page.evaluate(()=>window.AskerDay.load());await page.evaluate(()=>window.AskerApp.showTab('profit'));
  await page.waitForSelector('#profitPanel .pf-total');
  assert.match(await txt(page,'#pfMain .pf-net'),/− المصروفات 2,055 .*تثريات مثال 1,005 ›.*= الصافي -704 /,'the 1,012 rows came in two pages');
- await page.evaluate(()=>localStorage.setItem('__fakeFail','ar_cash_moves'));
+ await page.evaluate(()=>localStorage.setItem('__fakeFail','ar_cash_spend'));
  await page.click('#pfRefresh');
  await page.waitForFunction(()=>/المصروفات ما وصلتش من السيرفر/.test(document.querySelector('#pfMain .pf-net')?.textContent||''));
  assert.equal(await page.$('#pfMain .pf-total'),null,'no net without its expenses');

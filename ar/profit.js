@@ -4,7 +4,7 @@
    Data (owner only, written by the laptop, Hub\day\BUILD_DAY.ps1): the headline numbers and the bars come from day/day.json (the same file «اليوم» reads); the lists come from day/p_<period>.json
    (p_7, p_30, p_90, p_m2026-11 …) and a sale's invoice from day/d_<date>.json. Nothing is written from here.
    «الصافي بعد المصروفات» (owner 2026-11-26): the profit above minus the expenses PharmaFly's cash boxes paid on the same days (ar_cash_moves, owner only, written by Store\SYNC_CASH.ps1), each heading
-   opening its moves; the owner's own withdrawals are shown apart. It is NOT PharmaFly's «الدخل» (that one is sales − purchases + stock difference − expenses). */
+   opening its moves; the owner's own withdrawals are shown apart. Money he confirmed as a correction (owner 2026-12-30, ar/cashfix.js: the view ar_cash_spend) is taken off the move it corrects. It is NOT PharmaFly's «الدخل» (that one is sales − purchases + stock difference − expenses). */
 (function (root) {
   'use strict';
   const D = root.AskerDayLib || (typeof require !== 'undefined' ? require('./day.js') : null);
@@ -25,7 +25,7 @@
     'عميل', 'عميل نقدي', 'الفاتورة دي مش لاقيها', 'من غير سعر', 'بأقل من التكلفة', 'نفس المبلغ اتسجّل شرا من', 'الساعة', 'تكلفتها', 'الأيام اللي فيها بيانات', 'سحب من العلبة', 'وحدة',
     // «الصافي بعد المصروفات» (owner 2026-11-26)
     'الصافي بعد المصروفات', 'الربح من البيع', 'المصروفات', 'الصافي', 'مسحوبات صاحب المنشأة', 'لوحدها، مش مصروف', 'المصروف بيتحسب يوم ما اتدفع: المرتبات والضرايب على دفعات، فصافي الأيام القليلة ممكن يبان غريب.',
-    'المصروفات بتتحمّل…', 'المصروفات ما وصلتش من السيرفر: دوس تحديث.', 'مفيش مصروفات متسجلة في الفترة دي', 'حركة', 'ابحث بالملاحظة أو التاريخ', 'من غير ملاحظة', 'مفيش حركات هنا', 'مصروف',
+    'المصروفات بتتحمّل…', 'المصروفات ما وصلتش من السيرفر: دوس تحديث.', 'مفيش مصروفات متسجلة في الفترة دي', 'حركة', 'ابحث بالملاحظة أو التاريخ', 'من غير ملاحظة', 'مفيش حركات هنا', 'مصروف', 'بعد خصم 1,500 رجعت للخزنة', 'خرج 2,000 ورجع 1,500',
     // «احسب على» (owner 2026-11-26)
     'احسب على', ...BASES.map((x) => x[1]), 'إنت شايف على تكلفة فارمافلاي، مش على آخر شرا', 'الرقم اللي فارمافلاي كتبه على سطر البيع ساعتها (غالبًا متوسط التكلفة)', 'الأساس ده لسه بيتجهز على اللاب', 'يوم لسه من الفترة دي',
     'سطر من غير تكلفة، اتحسب بآخر شرا', 'أصناف الأساس ده لسه بتتجهز على اللاب.', ...MONTHS];
@@ -103,25 +103,25 @@
   const searchBelow = (rows, q) => { const w = norm(q).split(' ').filter(Boolean); return w.length ? rows.filter((r) => { const x = norm(r.n + ' ' + r.tk + ' ' + r.d + ' ' + r.t + ' ' + D.hm(r.t)); return w.every((y) => x.includes(y)); }) : rows; };
   // the heights of the bars: the biggest day is full, a day with no profit is a thin line (a loss is drawn flat too)
   const barPct = (list, v) => { const mx = Math.max(1, ...list.map((x) => x.v)); return Math.max(3, Math.round((Math.max(0, v) / mx) * 100)); };
-  // «الصافي بعد المصروفات» (owner 2026-11-26, «ا، ابعتها»): the cash moves of the period's own days (ar_cash_moves, the same calendar days as the profit). A move's amount is what it did to the box
+  // «الصافي بعد المصروفات» (owner 2026-11-26, «ا، ابعتها»): the cash moves of the period's own days (the view ar_cash_spend over ar_cash_moves, the same calendar days as the profit). A move's amount is what it did to the box
   // (minus = money out), so «spent» = −amount: an expense paid back takes itself off. The expense headings are PharmaFly's; the owner's withdrawals are kept apart and are never an expense.
   const round2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
   function spending(rows, r) {
-    const heads = new Map(), own = { total: 0, moves: [] };
+    const heads = new Map(), own = { total: 0, back: 0, moves: [] };
     let total = 0, n = 0;
     for (const x of Array.isArray(rows) ? rows : []) {
       if (!x || (x.kind !== 'expense' && x.kind !== 'owner')) continue;
       const at = String(x.at || ''), d = at.slice(0, 10);
       if (!r || d < r.from || d > r.to) continue;
-      const m = { d, t: at.slice(11, 16), v: round2(-num(x.amount)), memo: String(x.memo || '') };
-      if (x.kind === 'owner') { own.total += m.v; own.moves.push(m); continue; }
+      const m = { d, t: at.slice(11, 16), v: round2(-num(x.amount) - num(x.back)), memo: String(x.memo || ''), ...(num(x.back) > 0 ? { back: round2(num(x.back)) } : {}) };
+      if (x.kind === 'owner') { own.total += m.v; own.back += m.back || 0; own.moves.push(m); continue; }
       const name = String(x.who || '').trim() || 'مصروف';
-      if (!heads.has(name)) heads.set(name, { name, total: 0, moves: [] });
-      const h = heads.get(name); h.total += m.v; h.moves.push(m); total += m.v; n++;
+      if (!heads.has(name)) heads.set(name, { name, total: 0, back: 0, moves: [] });
+      const h = heads.get(name); h.total += m.v; h.back += m.back || 0; h.moves.push(m); total += m.v; n++;
     }
     const newest = (a, b) => (b.d + b.t).localeCompare(a.d + a.t);
-    const list = [...heads.values()].map((h) => ({ name: h.name, total: round2(h.total), moves: h.moves.sort(newest) })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-    return { total: round2(total), n, heads: list, own: { total: round2(own.total), moves: own.moves.sort(newest) } };
+    const list = [...heads.values()].map((h) => ({ name: h.name, total: round2(h.total), back: round2(h.back), moves: h.moves.sort(newest) })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { total: round2(total), n, heads: list, own: { total: round2(own.total), back: round2(own.back), moves: own.moves.sort(newest) } };
   }
   const searchMoves = (rows, q) => { const w = norm(q).split(' ').filter(Boolean); return w.length ? rows.filter((m) => { const x = norm(m.memo + ' ' + m.d + ' ' + m.t + ' ' + Math.abs(m.v)); return w.every((y) => x.includes(y)); }) : rows; };
   const api = { WORDS, FIXED, BASES, listsOf, underCost, WINDOW, LOW_DEFAULT, monthLabel, months, range, totals, chart, parse, lowList, unitCost, lineProfit, loss, searchItems, searchBelow, barPct, spending, searchMoves };
@@ -167,7 +167,7 @@
   async function fetchMoves(r) {
     const out = [];
     for (let from = 0; from < 20000; from += 1000) {
-      const { data: page, error } = await db().from('ar_cash_moves').select('id,at,kind,amount,who,memo').in('kind', ['expense', 'owner'])
+      const { data: page, error } = await db().from('ar_cash_spend').select('id,at,kind,amount,who,memo,back').in('kind', ['expense', 'owner'])
         .gte('at', r.from + 'T00:00:00').lt('at', D.addDays(r.to, 1) + 'T00:00:00').order('id').range(from, from + 999);
       if (error) throw error;
       out.push(...(page || []));
@@ -189,13 +189,14 @@
   }
   const spendNow = () => { const r = data && range(data, key); return (r && spends[spendKey(r)]) || null; };
   const headRow = (label, v, attr, cls) => `<button type="button" class="pf-head${cls || ''}" ${attr}><span>${label}</span><b dir="ltr">${esc(money(v))}</b><i aria-hidden="true">›</i></button>`;
+  const backText = (v) => (v > 0 ? `<small class="pf-back">بعد خصم ${esc(money2(v))} رجعت للخزنة</small>` : '');
   function netCard(T) {
     const c = spendNow(), S = c && c.v;
     const title = '<h3 class="dy-h">الصافي بعد المصروفات</h3>';
     if (!S) return title + `<div class="dy-card pf-net"><p class="hint">${c && c.err ? 'المصروفات ما وصلتش من السيرفر: دوس تحديث.' : 'المصروفات بتتحمّل…'}</p></div>`;
     const net = round2(T.profit - S.total);
-    const heads = S.heads.length ? S.heads.map((h, i) => headRow(`<bdi class="notr">${esc(h.name)}</bdi>`, h.total, `data-pf-head="${i}"`)).join('') : '<p class="hint">مفيش مصروفات متسجلة في الفترة دي</p>';
-    const own = S.own.moves.length ? `<div class="dy-card pf-net">${headRow('<span>مسحوبات صاحب المنشأة</span><small>لوحدها، مش مصروف</small>', S.own.total, 'data-pf-own', ' pf-own')}</div>` : '';
+    const heads = S.heads.length ? S.heads.map((h, i) => headRow(`<bdi class="notr">${esc(h.name)}</bdi>${backText(h.back)}`, h.total, `data-pf-head="${i}"`)).join('') : '<p class="hint">مفيش مصروفات متسجلة في الفترة دي</p>';
+    const own = S.own.moves.length ? `<div class="dy-card pf-net">${headRow('<span>مسحوبات صاحب المنشأة</span><small>لوحدها، مش مصروف</small>' + backText(S.own.back), S.own.total, 'data-pf-own', ' pf-own')}</div>` : '';
     return title + `<div class="dy-card pf-net"><div class="dy-tot"><span>الربح من البيع</span><b dir="ltr">${esc(money(T.profit))}</b></div>` +
       `<div class="dy-tot pf-minus"><span><em>−</em> <span>المصروفات</span></span><b dir="ltr">${esc(money(S.total))}</b></div>${heads}` +
       `<div class="dy-tot pf-total"><span><em>=</em> <span>الصافي</span></span><b dir="ltr" class="${neg(net).trim()}">${esc(money(net))}</b></div>` +
@@ -213,7 +214,7 @@
     const g = movesOf();
     if (!g) return { rows: '<p class="hint">مفيش حركات هنا</p>', tot: '' };
     const r = searchMoves(g.moves, view.q || '');
-    const rows = r.map((m) => `<div class="dy-tk dy-static"><div class="dy-a"><span class="dy-v" dir="ltr">${esc(money2(m.v))}</span><b>${esc(dateText(m.d))}</b></div><div class="dy-bb"><span>${m.memo ? `<bdi class="notr">${esc(m.memo)}</bdi>` : 'من غير ملاحظة'}</span><span>${esc(hm(m.t))}</span></div></div>`).join('');
+    const rows = r.map((m) => `<div class="dy-tk dy-static"><div class="dy-a"><span class="dy-v" dir="ltr">${esc(money2(m.v))}</span><b>${esc(dateText(m.d))}</b></div><div class="dy-bb"><span>${m.memo ? `<bdi class="notr">${esc(m.memo)}</bdi>` : 'من غير ملاحظة'}</span><span>${esc(hm(m.t))}</span></div>${m.back ? `<small class="pf-back">خرج ${esc(money2(m.v + m.back))} ورجع ${esc(money2(m.back))}</small>` : ''}</div>`).join('');
     return { rows: rows || '<p class="hint">مفيش حركات هنا</p>', tot: `<span>${esc(r.length)} حركة</span><b dir="ltr">${esc(money2(r.reduce((a, m) => a + m.v, 0)))}</b>` };
   }
   function drawMoves() {
@@ -391,6 +392,7 @@
     });
     p.addEventListener('change', (e) => { if (e.target.id === 'pfMonth' && e.target.value) setKey(e.target.value); });
     $('pfRefresh')?.addEventListener('click', () => { open(); });
+    root.addEventListener('asker-cashfix', () => { spends = {}; });   // he confirmed or undid a correction: the money spent is read again
   }
   root.AskerProfit = { open, close: () => {}, data: () => data, setKey };
 })(typeof window === 'undefined' ? globalThis : window);

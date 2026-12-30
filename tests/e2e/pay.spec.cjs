@@ -52,12 +52,12 @@ run('Payments: open orders, what was paid, a new payment approved, an expense fo
  // the open orders: the difference first (the order and PharmaFly's move side by side), then the late one
  const open=await texts(page,'#pyMain [data-py-order]');
  assert.equal(open.length,2);
- assert.match(open[0],/دفعة لمورد · A M group 10,000 ج من خزنة احتياطى فيه فرق الأمر: 10,000 ج · احتياطى اللي ظهر في فارمافلاي: 9,500 ج · محفظه فودافون · \d\d\/\d\d \d\d:\d\d هي دي، اقفله مش هي الغي الأمر/);
+ assert.match(open[0],/دفعة لمورد · A M group 10,000 ج من خزنة احتياطى فيه فرق الأمر: 10,000 ج · احتياطى اللي ظهر في فارمافلاي: 9,500 ج · محفظه فودافون · \d\d\/\d\d · \d{1,2}:\d\d [صم] هي دي، اقفله مش هي الغي الأمر/);
  assert.match(open[1],/IBN SINA 1 50,000 ج .*اتوافق من أكتر من ساعتين ولسه ما ظهرش في فارمافلاي الغي$/);
  // what was paid: newest first, the one that closed an order says so
  const paid=await texts(page,'#pyMain .py-move');
  assert.equal(paid.length,6);
- assert.match(paid.join('|'),/لصاحب المنشأة · طاهر 20,000 ج \d\d\/\d\d \d\d:\d\d · احتياطى اتدخلت في فارمافلاي/,'the owner\'s note is his name; no «undefined»');
+ assert.match(paid.join('|'),/لصاحب المنشأة · طاهر 20,000 ج \d\d\/\d\d · \d{1,2}:\d\d [صم] · احتياطى اتدخلت في فارمافلاي/,'the owner\'s note is his name; no «undefined»');
  assert.match(paid[0],/A M group 9,500 ج .*اتدخلت في فارمافلاي/);
  // paid 37,750 for an order of 37,000, then «دعم من صاحب المنشأة» 750 in that box (2026-11-19): closed by itself, and it says so
  assert.match(paid.join('|'),/kemi pharm 37,750 ج .*محفظه فودافون ✓ من أمر دفع اتصلّح بدعم 750 ج · الأمر كان 37,000 ج/);

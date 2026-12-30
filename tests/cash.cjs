@@ -70,6 +70,7 @@ const now = new Date(2026, 10, 15, 14, 0, 0);
 assert.equal(C.dayTitle('2026-11-15', now), 'النهارده');
 assert.equal(C.dayTitle('2026-11-14', now), 'امبارح');
 assert.equal(C.dayTitle('2026-11-01', now), '01/11/2026');
-assert.equal(C.clock('2026-11-15T14:07:29'), '14:07');
+assert.equal(C.clock('2026-11-15T14:07:29'), '2:07 م');
+assert.equal(C.clock('2026-11-15T00:07:29'), '12:07 ص');
 assert.equal(C.clock(null), '');
 console.log('cash: ok');

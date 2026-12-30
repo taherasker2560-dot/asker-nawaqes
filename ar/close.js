@@ -11,7 +11,7 @@
   const BIG_DEFAULT = 50;      // the «big difference» line in pounds: his own number, changed on the screen
   // every fixed word the page draws, whole or as a piece next to a number (the English lines are checked against this list in tests/close.cjs)
   const WORDS = ['🔒 التقفيل', '🔒 تقفيل اليوم', 'عجز اليوم', 'زيادة اليوم', 'الدرج مظبوط', 'المفروض', 'اتعدّ', 'واتعدّ', 'دخل الخزنة الرئيسية', 'كل اللي اتعدّ', 'ورديات اليوم', 'عجز', 'زيادة', 'مظبوط',
-    'فلوس طلعت برّه البيع', 'مصروفات', 'دفعات للموردين', 'سحب المالك', 'آخر ٣٠ يوم', 'آخر ٣٠ يوم ›', 'عدد الورديات', 'اتعدّ في الورديات', 'صافي الفرق', 'مجموع العجز', 'مجموع الزيادة', 'ورديات الفرق فيها أكتر من',
+    'فلوس طلعت برّه البيع', 'مصروفات', 'دفعات للموردين', 'سحب المالك', 'بعد خصم 1,500 رجعت للخزنة', 'آخر ٣٠ يوم', 'آخر ٣٠ يوم ›', 'عدد الورديات', 'اتعدّ في الورديات', 'صافي الفرق', 'مجموع العجز', 'مجموع الزيادة', 'ورديات الفرق فيها أكتر من',
     'مفيش تقفيل لليوم ده', 'رجوع', 'تحديث', 'الصفحة محتاجة ملف اليوم من اللاب: لسه ما وصلش.', 'ملف التقفيل لسه ما وصلش من اللاب.', 'النهارده', 'امبارح', 'من أسبوع', 'اختار يوم', 'مفيش ورديات بالفرق ده',
     'الوردية اللي بتتقفل بعد نص الليل بتتحسب على اليوم اللي قبلها.', 'اليوم اللي قبله', 'اليوم اللي بعده', 'من ورديات فارما فلاي', 'جنيه', 'من', 'إلى'];
 
@@ -53,7 +53,7 @@
   if (typeof document === 'undefined') return;
 
   // ---------- the page ----------
-  const { money, money2, dateText, addDays } = D;
+  const { money, money2, dateText, addDays, backNote } = D;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let data = null, closes = {}, picked = '', view = null, big = BIG_DEFAULT;
@@ -82,7 +82,7 @@
     const kp = `<div class="dy-grid"><div class="dy-k"><small>${label}</small><b class="${w.k === 'short' ? 'dy-neg' : 'dy-c'}" dir="ltr">${esc(signed(t.diff))}</b><i>المفروض <bdi dir="ltr">${esc(money2(t.exp))}</bdi> واتعدّ <bdi dir="ltr">${esc(money2(t.cnt))}</bdi></i></div>` +
       `<div class="dy-k"><small>دخل الخزنة الرئيسية</small><b class="dy-c" dir="ltr">${esc(money2(t.cnt))}</b><i>كل اللي اتعدّ</i></div></div>`;
     const d = data.days.find((x) => x.date === picked);
-    const outs = d ? [d.expenses.length ? 'مصروفات: ' + d.expenses.map((e) => `<span class="notr">${esc(e.name)}</span> <bdi dir="ltr">${esc(money(e.amount))}</bdi>`).join('، ') : '', d.supplierPaid ? `دفعات للموردين: <bdi dir="ltr">${esc(money(d.supplierPaid))}</bdi>` : '', d.ownerOut ? `سحب المالك: <bdi dir="ltr">${esc(money(d.ownerOut))}</bdi>` : ''].filter(Boolean) : [];
+    const outs = d ? [d.expenses.length ? 'مصروفات: ' + d.expenses.map((e) => `<span class="notr">${esc(e.name)}</span> <bdi dir="ltr">${esc(money(e.amount))}</bdi>`).join('، ') + backNote(d.fixed.expenses) : '', d.supplierPaid ? `دفعات للموردين: <bdi dir="ltr">${esc(money(d.supplierPaid))}</bdi>` : '', d.ownerOut || d.fixed.owner ? `سحب المالك: <bdi dir="ltr">${esc(money(d.ownerOut))}</bdi>${backNote(d.fixed.owner)}` : ''].filter(Boolean) : [];
     const out = outs.length ? `<h3 class="dy-h">فلوس طلعت برّه البيع</h3><div class="dy-card dy-text">${outs.map((x) => `<div>${x}</div>`).join('')}</div>` : '';
     main.innerHTML = dateBar() + kp + `<h3 class="dy-h">ورديات اليوم</h3>${list.map((sh) => shiftCard(sh)).join('')}${out}<div class="dy-line"><button type="button" class="dy-pill dy-ptap" data-cl-month>آخر ٣٠ يوم ›</button></div><p class="hint">الوردية اللي بتتقفل بعد نص الليل بتتحسب على اليوم اللي قبلها.</p>`;
   }

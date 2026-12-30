@@ -155,7 +155,7 @@ assert.deepEqual(S.heads[0].moves.map((m) => [m.d, m.t, m.v]), [['2026-11-25', '
 assert.equal(S.heads[1].moves[0].v, -100, 'money back is a minus under its heading');
 assert.equal(S.own.total, 500, 'the owner took 700 and put 200 back; never inside the expenses');
 assert.equal(P.spending([mv('2026-11-25T10:00:00', 'owner', 900, null, '')], P.range(data, '7')).own.total, -900, 'more came back than was taken: the net keeps its sign');
-assert.deepEqual(P.spending(null, P.range(data, '7')), { total: 0, n: 0, heads: [], own: { total: 0, moves: [] } });
+assert.deepEqual(P.spending(null, P.range(data, '7')), { total: 0, n: 0, heads: [], own: { total: 0, back: 0, moves: [] } });
 assert.deepEqual(P.spending([mv('2026-11-25T10:00:00', 'expense', -5, 'x', '')], null).heads, []);
 assert.deepEqual(P.searchMoves(S.heads[0].moves, 'دفعة').map((m) => m.v), [3000], 'by the note');
 assert.deepEqual(P.searchMoves(S.heads[0].moves, '2026-11-20').map((m) => m.v), [1000], 'by the date');

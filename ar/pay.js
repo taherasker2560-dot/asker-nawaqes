@@ -13,6 +13,8 @@
    The server closes an order by itself when the move with the same box, party and amount comes in (migration 202611190300), or a
    bigger one followed by «دعم من صاحب المنشأة» in that box for the difference (his way of correcting a payment entered too big,
    2026-11-19, migration 202611190930): that payment then says «اتصلّح بدعم X ج · الأمر كان Y ج».
+   Money that came back to a box as «دعم» right after an expense or an owner withdrawal (owner 2026-12-30, ar/cashfix.js): asked about on top; with his yes the
+   net is what is counted in the tiles and written on the move, with «رجّعها زي ما كانت».
    A supplier's payment (owner 2026-12-30, migration 202612301400): the robot types it in PharmaFly after his «🤖 ادفع ونفّذ دلوقتي» (ar/vendorpay.js has its words), or he does it by hand as before.
    OWNER only (the database refuses everyone else). Nothing here writes to PharmaFly. */
 (function (root) {
@@ -65,14 +67,16 @@
   // the payments of the last N days (moves are PharmaFly's local time: compared as text with the phone's own calendar day)
   const pad = (n) => String(n).padStart(2, '0');
   const localIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  // (back = what came back of a move as a correction he confirmed, ar/cashfix.js: the net is what was spent)
+  const netOf = (m) => -num(m.amount) - num(m.back);
   function totals(moves, days, now) {
     const from = localIso(new Date((now || Date.now()) - days * 864e5));
     const t = { vendor: 0, vendorN: 0, expense: 0, expenseN: 0, owner: 0, ownerN: 0 };
     for (const m of moves || []) {
       if (String(m.at) < from) continue;
-      if (m.kind === 'vendor') { t.vendor += -num(m.amount); t.vendorN++; }
-      else if (m.kind === 'expense') { t.expense += -num(m.amount); t.expenseN++; }
-      else if (m.kind === 'owner') { t.owner += -num(m.amount); t.ownerN++; }
+      if (m.kind === 'vendor') { t.vendor += netOf(m); t.vendorN++; }
+      else if (m.kind === 'expense') { t.expense += netOf(m); t.expenseN++; }
+      else if (m.kind === 'owner') { t.owner += netOf(m); t.ownerN++; }
     }
     for (const k of ['vendor', 'expense', 'owner']) t[k] = Math.round(t[k] * 100) / 100;
     return t;
@@ -93,14 +97,15 @@
   // paid more than the order, then corrected with «دعم من صاحب المنشأة» (op 50): the server keeps their total on the order's move
   // (migration 202611190930); 0 when the order closed on the exact amount
   const fixOf = (o) => (o && o.status === 'matched' && o.move && num(o.move.fix) > 0 ? Math.round(num(o.move.fix) * 100) / 100 : 0);
-  // «18/11 20:00» from PharmaFly's local time (or an ISO time from the server, shown on the phone's clock)
+  // «18/11 · 8:00 م» from PharmaFly's local time (or an ISO time from the server, shown on the phone's clock)
   function when(at) {
     const s = String(at || '');
-    let m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(s);
-    if (m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return `${m[3]}/${m[2]} ${m[4]}:${m[5]}`;
+    const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(s);
+    const text = (dd, mm, h, mi) => `${dd}/${mm} · ${h % 12 || 12}:${mi} ${h < 12 ? 'ص' : 'م'}`;
+    if (m && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return text(m[3], m[2], Number(m[4]), m[5]);
     const d = new Date(s);
     if (isNaN(d)) return '';
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return text(pad(d.getDate()), pad(d.getMonth() + 1), d.getHours(), pad(d.getMinutes()));
   }
   // the supplier search: Arabic letters that are written several ways, case, spaces
   const norm = (s) => String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
@@ -118,7 +123,7 @@
     running: 'الروبوت بيكتبها دلوقتي.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.', mismatch: 'ظهرت دفعة تانية للمورد ده في الداتا. بص عليها الأول.', by_hand: 'اتوافق عليها إنك تدخّلها بإيدك. الغيها واعمل واحدة جديدة.',
   };
   const errText = (code) => ERR[code] || 'مقدرتش أكمّل. جرّب تاني.';
-  const api = { money, parseAmount, isLate, robotView, statusText, isOpen, needs, openOrders, totals, keepMove, byMove, fixOf, when, norm, findVendors, errText, LATE_MS, KINDS };
+  const api = { money, parseAmount, isLate, robotView, statusText, isOpen, needs, openOrders, totals, keepMove, byMove, fixOf, when, netOf, norm, findVendors, errText, LATE_MS, KINDS };
   root.AskerPayLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -129,7 +134,7 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   const amt = (n) => `${esc(money(n))} ج`; // one text: «20,000 ج» (the English page makes it «20,000 EGP»)
   let accounts = [], cats = [], vendors = [], orders = [], moves = [], loading = false, note = '';
-  let filter = 'all', box = '', shown = 60, sure = null, busy = false, dups = {}, timer = null;   // dups: {an order: the time of the same payment today}
+  let filter = 'all', box = '', shown = 60, sure = null, busy = false, dups = {}, timer = null, fx = { asks: [], out: {} }, fxAll = false, fxLast = null;   // dups: {an order: the time of the same payment today}
   // the form: null = closed; {id, kind, party, account, amount, memo, step: 'edit' | 'confirm', q, msg, dup: {at, how} = the same payment today}
   let form = null;
 
@@ -156,7 +161,7 @@
     if (o.status === 'mismatch' && o.move) {
       const m = o.move;
       html += `<div class="py-diff"><div><span>الأمر:</span> ${amt(o.amount)} · <bdi class="notr">${esc(o.account_name || acctName(o.account_id))}</bdi></div>` +
-        `<div><span>اللي ظهر في فارمافلاي:</span> ${amt(-num(m.amount))} · <bdi class="notr">${esc(acctName(m.account_id))}</bdi> · <bdi dir="ltr">${esc(when(m.at))}</bdi></div></div>`;
+        `<div><span>اللي ظهر في فارمافلاي:</span> ${amt(-num(m.amount))} · <bdi class="notr">${esc(acctName(m.account_id))}</bdi> · <bdi>${esc(when(m.at))}</bdi></div></div>`;
     }
     if (last && last.sub) html += `<div class="py-why${last.notr ? ' notr' : ''}" dir="auto">${esc(last.sub)}</div>`;
     if (dup != null) html += `<div class="py-dup"><span>${dupWord(dup)}</span> <span>${esc(dup)}</span></div>`;
@@ -174,6 +179,21 @@
     }
     return html + '</div>';
   }
+  // «فلوس رجعت للخزنة: تصحيح؟» (ar/cashfix.js)
+  const wide = () => document.documentElement.classList.contains('desk-in');
+  const asks = () => (root.AskerCashFix ? root.AskerCashFix.asksHtml({ asks: fx.asks, acct: acctName, all: fxAll, few: wide() ? 5 : 2, last: fxLast, busy }) : '');
+  const idsOf = (s) => String(s || '').split(',').filter(Boolean);
+  async function answer(ins, out, how) {
+    if (busy || !ins.length) return;
+    const q = fx.asks.find((x) => String(x.out.id) === String(out)), L = root.AskerCashFixLib;
+    busy = true; draw();
+    const bad = await root.AskerCashFix.set(ins, out, how);
+    busy = false;
+    while (loading) await new Promise((r) => setTimeout(r, 60));   // a read that started before the answer would show the old numbers
+    fxLast = bad || how === 'undo' || !q ? null : how === 'no' ? { ins, no: true, text: 'اتسجّلت إنها فلوس تانية، ومش هتتخصم.' } : { ins, text: `اتحسبت ${L.money(L.after(q))} ج بدل ${L.money(q.out.net)} ج.` };
+    await load();
+    if (bad) { note = bad; draw(); }
+  }
   function drawMain() {
     const el = $('pyMain');
     if (!el) return;
@@ -181,7 +201,7 @@
     const done = byMove(orders);
     const list = moves.filter((m) => keepMove(m, filter, box));
     const boxes = [...new Set(moves.map((m) => m.account_id))];
-    el.innerHTML = `<button id="pyNew" type="button" class="py-new">+ دفع جديد</button>` + tiles() +
+    el.innerHTML = `<button id="pyNew" type="button" class="py-new">+ دفع جديد</button>` + tiles() + asks() +
       `<h3 class="py-h">أوامر الدفع${open.length ? ` <span class="py-num">${esc(open.length)}</span>` : ''}</h3>` +
       (open.length ? open.map(orderCard).join('') : '<p class="hint">مفيش أوامر دفع مفتوحة.</p>') +
       `<h3 id="pyPaid" class="py-h">اللي اتدفع</h3>` +
@@ -189,11 +209,11 @@
       `<select id="pyBox" aria-label="الخزنة"><option value="">كل الخزن</option>${boxes.map((id) => `<option value="${esc(id)}"${String(box) === String(id) ? ' selected' : ''} class="notr">${esc(acctName(id) || id)}</option>`).join('')}</select></div>` +
       (list.length ? list.slice(0, shown).map((m) => {
         const o = done[String(m.id)];
-        const fix = fixOf(o);
-        return `<div class="py-card py-move"><div class="py-l1"><span class="py-name">${title(m.kind, m.who, m.memo)}</span><span class="py-amt">${amt(-num(m.amount))}</span></div>` +
-          `<div class="py-l2"><bdi dir="ltr">${esc(when(m.at))}</bdi> · <bdi class="notr">${esc(acctName(m.account_id))}</bdi>` + (m.memo && m.kind !== 'owner' ? ` · <bdi class="notr">${esc(m.memo)}</bdi>` : '') +
+        const x = fx.out[String(m.id)], fix = x ? 0 : fixOf(o);   // (his own answer says it; the order's line would say it twice)
+        return `<div class="py-card py-move"${x ? ` data-fx-move="${esc(m.id)}"` : ''}><div class="py-l1"><span class="py-name">${title(m.kind, m.who, m.memo)}</span><span class="py-amt">${amt(netOf(m))}</span></div>` +
+          `<div class="py-l2"><bdi>${esc(when(m.at))}</bdi> · <bdi class="notr">${esc(acctName(m.account_id))}</bdi>` + (m.memo && m.kind !== 'owner' ? ` · <bdi class="notr">${esc(m.memo)}</bdi>` : '') +
           `<span class="py-pill${o ? ' on' : ''}">${o ? '✓ من أمر دفع' : 'اتدخلت في فارمافلاي'}</span></div>` +
-          (fix ? `<div class="py-fix"><span>اتصلّح بدعم</span> ${amt(fix)} · <span>الأمر كان</span> ${amt(o.amount)}</div>` : '') + '</div>';
+          (fix ? `<div class="py-fix"><span>اتصلّح بدعم</span> ${amt(fix)} · <span>الأمر كان</span> ${amt(o.amount)}</div>` : '') + (x ? root.AskerCashFix.lineHtml(x, busy) : '') + '</div>';
       }).join('') + (list.length > shown ? '<button id="pyMore" type="button" class="secondary">اعرض أكتر</button>' : '')
         : '<p class="hint">مفيش مدفوعات بالشكل ده.</p>');
   }
@@ -297,20 +317,22 @@
     loading = true;
     try {
       const since = localIso(new Date(Date.now() - 365 * 864e5));
-      const [a, c, v, o, m] = await Promise.all([
+      const [a, c, v, o, m, f] = await Promise.all([
         db().from('ar_cash_accounts').select('id,name,balance').order('id'),
         db().from('ar_cash_cats').select('id,name').order('id'),
         db().from('ar_vendors').select('id,name,short,balance,active').limit(2000),
         db().from('ar_pay_orders').select('id,kind,account_id,account_name,vendor_id,cat_id,who,amount,memo,status,created_at,approved_at,move_id,move,closed_at,updated_at,robot,robot_at,robot_typed,robot_code,robot_why,robot_saved_at').order('created_at', { ascending: false }).limit(300),
         db().from('ar_cash_moves').select('id,account_id,at,op,kind,amount,who,memo').in('kind', KINDS).gte('at', since).order('at', { ascending: false }).limit(2000),
+        root.AskerCashFix ? root.AskerCashFix.load().catch(() => null) : { asks: [], out: {} },   // (the page still opens and pays without them, and says so)
       ]);
       for (const r of [a, c, v, o, m]) if (r.error) throw r.error;
       accounts = (a.data || []).sort((x, y) => num(x.id) - num(y.id));
       cats = (c.data || []).sort((x, y) => num(x.id) - num(y.id));
       vendors = v.data || [];
       orders = o.data || [];
-      moves = (m.data || []).sort((x, y) => String(y.at).localeCompare(String(x.at)) || num(y.id) - num(x.id));
-      note = '';
+      if (f) fx = f;
+      moves = (m.data || []).map((x) => (fx.out[String(x.id)] ? { ...x, back: num(fx.out[String(x.id)].back) } : x)).sort((x, y) => String(y.at).localeCompare(String(x.at)) || num(y.id) - num(x.id));
+      note = f ? '' : 'تصحيحات الخزنة ما اتحمّلتش، فالمبالغ ممكن تكون قبل الخصم. دوس تحديث.';
     } catch (e) {
       note = unavailable(e) ? 'المدفوعات لسه مش متاحة: محتاجة تفعيل على السيرفر الأول.' : 'مقدرتش أجيب المدفوعات: ' + (e && e.message);
     } finally { loading = false; draw(); }
@@ -364,6 +386,10 @@
       if (t.closest('#pyNew')) return openForm(null);
       if (t.closest('#pyMore')) { shown += 100; return drawMain(); }
       const f = t.closest('[data-py-filter]'); if (f) { filter = f.dataset.pyFilter; shown = 60; return drawMain(); }
+      if (t.closest('[data-fx-all]')) { fxAll = true; return drawMain(); }
+      const y = t.closest('[data-fx-yes]'); if (y) return answer(idsOf(y.dataset.fxYes), y.dataset.fxOut, 'yes');
+      const n = t.closest('[data-fx-no]'); if (n) return answer(idsOf(n.dataset.fxNo), n.dataset.fxOut, 'no');
+      const u = t.closest('[data-fx-undo]'); if (u) return answer(idsOf(u.dataset.fxUndo), null, 'undo');
       const b = t.closest('[data-py-act]');
       if (b) {
         const id = b.dataset.pyId, a = b.dataset.pyAct;
@@ -398,5 +424,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   // opening the tab starts on the list and reads the latest
-  root.AskerPay = { open: () => { form = null; sure = null; load(); draw(); }, orders: () => orders };
+  root.AskerPay = { open: () => { form = null; sure = null; fxAll = false; fxLast = null; load(); draw(); }, orders: () => orders };
 })(typeof window === 'undefined' ? globalThis : window);

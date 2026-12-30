@@ -61,7 +61,10 @@ assert.deepEqual(M.filter((m) => P.keepMove(m, 'expense', '')).map((m) => m.id),
 assert.deepEqual(M.filter((m) => P.keepMove(m, 'all', '4')).map((m) => m.id), [1, 4, 6]);
 assert.deepEqual(P.KINDS, ['vendor', 'expense', 'owner']);
 // the time: PharmaFly's local time as written; a server time on the phone's clock
-assert.equal(P.when('2026-11-18T20:00:46'), '18/11 20:00');
+assert.equal(P.when('2026-11-18T20:00:46'), '18/11 · 8:00 م');
+assert.equal(P.when('2026-11-18T00:05:46'), '18/11 · 12:05 ص');
+// what came back as a correction he confirmed (2026-12-30) is not money spent; the number of times does not change
+assert.deepEqual(P.totals(M.map((m) => (m.id === 6 ? { ...m, back: 17500.5 } : m.id === 3 ? { ...m, back: 63 } : m)), 30, now), { vendor: 64850, vendorN: 2, expense: 1900, expenseN: 1, owner: 2499.5, ownerN: 1 });
 assert.equal(P.when(''), '');
 // the supplier search: Arabic spellings, the short name, the active and biggest balance first
 const V = [
