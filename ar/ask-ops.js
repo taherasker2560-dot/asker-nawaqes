@@ -21,13 +21,13 @@
     needWho: 'اختار الاسم الأول.', needAmount: 'اكتب المبلغ.', needWhole: 'اكتب المبلغ جنيهات صحيحة من غير قروش.', needBox: 'اختار الخزنة.', sameBox: 'اختار خزنتين مختلفتين.', lowBox: 'الرصيد في الخزنة أقل من المبلغ.', needText: 'اكتب الكلام.', needPhone: 'الرقم ده مش مظبوط. اكتبه زي 01012345678.',
     needLines: 'مفيش أصناف.', needUnits: 'الصنف مش متجزأ: اكتب كام علبة.', needExp: 'اختار الصلاحية لكل صنف.', needPrice: 'اكتب سعر الصنف.', needQty: 'اكتب الكمية.', needBag: 'اختار الحقيبة.', needName: 'اكتب اسم الدوا.', sameStock: 'ده نفس الرصيد اللي في السيستم.', lowBatch: 'الصلاحية دي فيها أقل من كده.', partsMax: 'العلبة فيها {0} وحدة: اكتب وحدات أقل من كده.', expGone: 'الصلاحية دي خلصت.', onCount: 'الصنف ده بيتظبط من شاشة الجرد.',
     sameLimit: 'ده نفس الحد اللي في كارته دلوقتي.', alreadyStopped: 'الآجل بتاعه موقوف أصلًا.', notStopped: 'الآجل بتاعه شغال أصلًا.', noNumber: 'مفيش رقم متسجل له. احفظ رقمه الأول.', fiveNumbers: 'العميل ده عليه 5 أرقام، شيل واحد من حسابه الأول.',
-    overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupToday: 'اتدفع له نفس المبلغ النهارده الساعة {0}', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
+    overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupToday: 'اتدفع له نفس المبلغ النهارده الساعة {0}', dupExp: 'فيه مصروف زيه النهارده الساعة {0}', dupOwn: 'فيه مسحوب بنفس المبلغ النهارده الساعة {0}', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
     drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
     invoiceStock: 'لو الغلط جاي من فاتورة شرا، بيتصلّح من الفاتورة نفسها مش من هنا.', gone: 'منتهية', sameItemBag: 'الصنف في الحقيبة دي أصلًا', noBag: 'الصنف مش في أي حقيبة دلوقتي',
     fail: 'ما اتنفذتش: {0}', failShort: 'ما اتنفذتش. جرّب تاني.', loadFail: 'مقدرتش أجيب البيانات: {0}', nothing: 'مش لاقي البيانات في السيستم.', itemsOff: 'الأصناف لسه ما اتحمّلتش. جرّب تاني لما النت يرجع.',
     qPhone: 'متسجلة على الموبايل، وهتتبعت أول ما النت يرجع.', sent: 'اتسجّلت ✓ ومستنية تدخل فارمافلاي', asked: 'طلبك وصل للروبوت: هياخدها في أقل من دقيقة', typing: 'الروبوت بيكتبها في فارمافلاي دلوقتي', entered: 'دخلت فارمافلاي ✓', stoppedTemp: 'الروبوت وقف عندها. شوف سؤاله في «البيع المؤقت».', undone: 'اتلغت.', wiped: 'اتمسحت من «البيع المؤقت».',
     lapWait: 'اتبعت للروبوت ✓ مستني اللاب وفارمافلاي مفتوح', lapRun: 'الروبوت شغال عليها دلوقتي', lapStop: 'الروبوت وقف: {0}', lapStopShort: 'الروبوت وقف عندها.', lapDone: 'خلصت في فارمافلاي ✓', lapOld: 'عدّى وقتها من غير ما تتنفذ.',
-    payDone: 'اتسجّل في «المدفوعات» ✓ دخّله في فارمافلاي، وهيتقفل لوحده لما يظهر.', poDone: 'اتضاف للطلبية ✓', stopDone: 'اتوقف الآجل ✓ رابطه بيقوله «حسابك موقوف»، وطلباته كاش بس.', startDone: 'رجع الآجل ✓', limitDone: 'اتسجّل ✓ الحد الجديد مستني يتنفذ في فارمافلاي.', phoneDone: 'اتحفظ الرقم ✓', noteDone: 'اتضافت لملاحظاتك ✓',
+    poDone: 'اتضاف للطلبية ✓', stopDone: 'اتوقف الآجل ✓ رابطه بيقوله «حسابك موقوف»، وطلباته كاش بس.', startDone: 'رجع الآجل ✓', limitDone: 'اتسجّل ✓ الحد الجديد مستني يتنفذ في فارمافلاي.', phoneDone: 'اتحفظ الرقم ✓', noteDone: 'اتضافت لملاحظاتك ✓',
     waDone: 'اتفتح الواتساب ومعاه الرسالة. دوس إرسال هناك.', bagDone: 'اتسجّل النقل ✓', waitDone: 'اتسجّل في الانتظار ✓', waitDup: 'كان متسجّل في الانتظار قبل كده.', cancelDone: 'اتلغت ✓', cancelLate: 'مبقاش ينفع تتلغي: {0}', isTyping: 'الروبوت بيكتبها دلوقتي', isEntered: 'دخلت فارمافلاي',
     robotNow: '🤖 ادخلها دلوقتي', undo: 'الغيها', undoSure: 'متأكد؟ الغيها', openTemp: 'افتح البيع المؤقت', openCash: 'افتح الخزن', openPay: 'افتح المدفوعات', openDrafts: 'افتح الطلبيات', openCount: 'افتح الجرد', openWait: 'افتح الانتظار', openBags: 'افتح الحقائب',
     lost: 'النت قطع وإنت بتنفّذ، ولسه معرفش وصلت ولا لأ. بتأكد من السيستم، ومش هتتكرر.', look: 'اتأكد دلوقتي', notArrived: 'اتأكدت: ما وصلتش السيستم. دوس «نفّذ» تاني لو لسه عاوزها.', tryAgain: 'النت قطع، ومعرفش وصلت ولا لأ. دوس «نفّذ» تاني: مش هتتكرر.',
@@ -125,7 +125,7 @@
   const vendorText = (b) => { const v = Number(b) || 0; return v > 0.5 ? tpl(T.theirs, money(v)) : v < -0.5 ? tpl(T.ours, money(-v)) : 'خالص'; };
   const expShow = (x) => (ym(x) ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
   const titleOf = (s) => (s.kind === 'credit' ? (s.on ? T.creditOn : T.creditOff) : T[s.kind]);
-  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock'].includes(s.kind) || (s.kind === 'pay' && s.to === 'vendor') ? T.byRobot : s.kind === 'limit' || (s.kind === 'pay' && s.to !== 'vendor') ? T.byHand : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
+  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock', 'pay'].includes(s.kind) ? T.byRobot : s.kind === 'limit' ? T.byHand : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
   // where a payment / bill of «البيع المؤقت» got to. now = ms
   function tempState(r, queued, now) {
     if (queued) return { text: T.qPhone, acts: ['undo'] };
@@ -158,7 +158,7 @@
     if (has('expired')) return { text: T.lapOld, cls: 'bad', final: true, acts: [] };
     return { text: list.length ? T.lapDone : T.lapWait, cls: 'ok', final: list.length > 0, acts: [] };
   }
-  // a supplier's payment the robot types (ar/vendorpay.js, V = its sentences): where it got to; what needs him is on «المدفوعات» and in the supplier's account
+  // a payment out of a box the robot types (ar/vendorpay.js, V = its sentences): where it got to; what needs him is on «المدفوعات» (a supplier's: in the account too)
   function payState(r, now, V) {
     if (!r) return { text: ERR.no_order, final: true, acts: [] };
     if (r.status === 'cancelled') return { text: T.undone, final: true, acts: [] };
@@ -436,28 +436,25 @@
       },
       asks(o) {
         const p = picked(o), a = amountOf(o.f.amount), to = o.spec.to;
-        return a && (to === 'owner' || p) && (o.orders || []).some((x) => x.kind === to && Math.abs(Number(x.amount) - a) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id)) ? [ask('again', tpl(T.dupOrder, money(a)))] : a && o.same && o.same.a === a && o.same.p === (p && p.id) ? [ask('again', tpl(T.dupToday, o.same.at))] : [];
+        return a && (to === 'owner' || p) && (o.orders || []).some((x) => x.kind === to && Math.abs(Number(x.amount) - a) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id)) ? [ask('again', tpl(T.dupOrder, money(a)))] : a && o.same && o.same.a === a && o.same.p === (p ? p.id : 0) ? [ask('again', tpl(to === 'vendor' ? T.dupToday : to === 'expense' ? T.dupExp : T.dupOwn, o.same.at))] : [];
       },
       check: (o) => (o.who && !picked(o) ? T.needWho : !amountOf(o.f.amount) ? T.needAmount : !boxOf(o, o.f.box) ? T.needBox : ''),
-      saved: { text: T.payDone, cls: 'ok', final: true, acts: ['screen', 'undo'] },
       async find(o) {
         const to = o.spec.to, p = picked(o), r = (await since(o, 'ar_pay_orders', 'id,kind,vendor_id,cat_id,account_id,amount')).find((x) => x.kind === to && Number(x.account_id) === Number(o.f.box) && Math.abs(Number(x.amount) - amountOf(o.f.amount)) < 0.01 && (to === 'owner' || Number(to === 'vendor' ? x.vendor_id : x.cat_id) === p.id));
-        if (r) { o.ref2 = r.id; if (to !== 'vendor') o.res = OPS.pay.saved; }
+        if (r) o.ref2 = r.id;
         return !!r;
       },
-      // a supplier's goes to the robot and is followed; an expense or the owner's he types in PharmaFly himself
-      watch: async (o) => (o.spec.to !== 'vendor' ? o.res : payState((await rows(db().from('ar_pay_orders').select(root.AskerVendorPayLib.COLS).eq('id', o.ref2)))[0], Date.now(), root.AskerVendorPayLib)),
+      // all three go to the robot and are followed (an expense and the owner's since 2026-12-30, migration 202612302200)
+      watch: async (o) => payState((await rows(db().from('ar_pay_orders').select(root.AskerVendorPayLib.COLS).eq('id', o.ref2)))[0], Date.now(), root.AskerVendorPayLib),
       async run(o) {
         // the open orders looked at again: the server makes a new one on every press, so another card's must be seen here
         o.orders = await first(PAY_OPEN());
         if (OPS.pay.asks(o).some((a) => !o.ok[a.k])) return false;
         await mark(o, 'ar_pay_orders');
-        const robot = o.spec.to === 'vendor';
-        const r = await rpc('ar_pay_order_save', { p_id: null, p_kind: o.spec.to, p_account: Number(o.f.box), p_party: o.who ? picked(o).id : null, p_amount: amountOf(o.f.amount), p_memo: String(o.f.note || '').trim() || null, p_approve: true, p_robot: robot, p_again: robot ? !!o.ok.again : null });
-        if (r.error === 'same_today') { o.same = { a: amountOf(o.f.amount), p: picked(o).id, at: root.AskerVendorPayLib.pfClock(r.at) }; return false; }   // he is asked, then presses again
+        const r = await rpc('ar_pay_order_save', { p_id: null, p_kind: o.spec.to, p_account: Number(o.f.box), p_party: o.who ? picked(o).id : null, p_amount: amountOf(o.f.amount), p_memo: String(o.f.note || '').trim() || null, p_approve: true, p_robot: true, p_again: !!o.ok.again });
+        if (r.error === 'same_today') { o.same = { a: amountOf(o.f.amount), p: o.who ? picked(o).id : 0, at: root.AskerVendorPayLib.pfClock(r.at) }; return false; }   // he is asked, then presses again
         if (!r.ok) throw refuse(r.error);
         o.ref2 = r.id;
-        if (!robot) o.res = OPS.pay.saved;
         return true;
       },
       async undo(o) { const r = await rpc('ar_pay_order_act', { p_id: o.ref2, p_action: 'cancel' }); if (!r.ok) throw refuse(r.error); },
