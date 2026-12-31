@@ -107,20 +107,39 @@ public static class Helper {
   // ---------------------------------------------------------------- الشغل اللي في الخلفية
   static Dictionary<string, object> Job() {
     for (int i = 0; i < 20; i++) {
-      try { string f = LogF("job.json"); if (!File.Exists(f)) { if (i < 4) { Thread.Sleep(50); continue; } return Json.Of("state", "none"); }      /* لحظة تبديل الملف بيختفي */  string t; using (var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var s = new StreamReader(x, Encoding.UTF8)) t = s.ReadToEnd(); var j = Json.Obj(t); if (Json.Get(j, "state") == "running" && !Alive(Json.Get(j, "pid"))) { j["state"] = "failed"; j["error"] = "النقل وقف في النص (الجهاز اتقفل أو البرنامج اتقفل). دوس «جرّب تاني»"; } return j; }
+      try { string f = LogF("job.json"); if (!File.Exists(f)) { if (i < 4) { Thread.Sleep(50); continue; } return Json.Of("state", "none"); }      /* لحظة تبديل الملف بيختفي */  string t; using (var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var s = new StreamReader(x, Encoding.UTF8)) t = s.ReadToEnd(); var j = Json.Obj(t); if (Json.Get(j, "state") == "running" && !Alive(j)) { j["state"] = "failed"; j["error"] = "النقل وقف في النص (الجهاز اتقفل أو البرنامج اتقفل). دوس «جرّب تاني»"; } return j; }
       catch (IOException) { Thread.Sleep(50); } catch (ArgumentException) { Thread.Sleep(50); }
     }
     return Json.Of("state", "running", "step", "");
   }
-  static bool Alive(string pid) { int p; if (!int.TryParse(pid, out p)) return false; try { return Process.GetProcessById(p).ProcessName.StartsWith("powershell", StringComparison.OrdinalIgnoreCase); } catch { return false; } }
+  // رقم التشغيلة ووقت بدايتها: الرقم لوحده ممكن ياخده برنامج تاني بعد ريستارت
+  static bool Alive(Dictionary<string, object> j) {
+    int p; DateTime at; if (!int.TryParse(Json.Get(j, "pid"), out p)) return false;
+    try {
+      using (var x = Process.GetProcessById(p)) return !x.HasExited && x.ProcessName.StartsWith("powershell", StringComparison.OrdinalIgnoreCase)
+        && (!DateTime.TryParse(Json.Get(j, "start"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out at) || Math.Abs((x.StartTime - at).TotalMinutes) < 10);
+    } catch { return false; }
+  }
   static bool Running() { return Json.Get(Job(), "state") == "running"; }
+  // «وقّف النقل»: قبل «آخر خطوة» بس (الدفتر الحالي لسه ماحدش لمسه). بيقفل التشغيلة وكل اللي فتحته، وبعدها «clean» بيمسح الدفتر اللي كان بيتجهّز واللي اتفك.
+  // nostop.txt: الشاشة والتشغيلة بيتسابقوا على إنشائه (newbook.ps1: Set-Hold)، واللي يسبق هو اللي يكمّل. فالدفتر مابيتقطعش وهو بيتبدّل
+  static void StopJob() {
+    lock (Gate) {
+      var j = Job(); string kind = Json.Get(j, "kind"), pid = Json.Get(j, "pid"), hold = LogF("nostop.txt");
+      if (Json.Get(j, "state") != "running" || pid == "" || (kind != "analyse" && kind != "run")) throw new Fail(409, "مفيش نقل شغال");
+      try { File.Open(hold, FileMode.CreateNew).Close(); } catch (IOException) { throw new Fail(409, "الخطوة دي ماينفعش تقف في نصها: استنى شوية"); }
+      App.Run("taskkill.exe", "/PID " + pid + " /T /F"); for (int i = 0; i < 100 && Alive(j); i++) Thread.Sleep(100);
+      if (Alive(j)) { File.Delete(hold); throw new Fail(500, "النقل مارضيش يقف. جرّب تاني"); }
+      App.Log("النقل اتوقف من الشاشة: " + Json.Get(j, "step")); Start("clean", "clean");
+    }
+  }
   static void Start(string what, string kind) {
     lock (Gate) {
       if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي");
       var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + App.Q(Path.Combine(App.Web, @"agza\setup\import.ps1")) + " -Do " + what) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = App.Root };
       psi.EnvironmentVariables.Remove("PGPASSWORD");
-      var p = Process.Start(psi);
-      File.WriteAllText(LogF("job.json"), Json.Str(Json.Of("kind", kind, "state", "running", "step", "بيبدأ", "pct", 0, "pid", p.Id, "start", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"))), App.Utf8);
+      File.Delete(LogF("nostop.txt")); var p = Process.Start(psi);
+      File.WriteAllText(LogF("job.json"), Json.Str(Json.Of("kind", kind, "state", "running", "step", "بيبدأ", "pct", 0, "pid", p.Id, "start", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))), App.Utf8);
     }
   }
   static Dictionary<string, object> Read(Req r) {
@@ -140,7 +159,7 @@ public static class Helper {
         bool own = Has("owner"); bool ready = File.Exists(Ready);
         return Json.Of("ready", ready, "owner", own, "maint", Has("maint"), "locked", Locked(), "pharmacy", own ? App.Sql(App.Book, "select pharmacy_name from ph.settings where id = 1") : "", "version", Version, "worked", own && Work() != "", "job", Json.Get(Job(), "state"));
       }
-      case "job": Maint(r); return Job();
+      case "job": Maint(r); lock (Gate) return Job();      // وهو بيتوقف من الشاشة: يستنى لحد ما يخلص
       case "work": Maint(r); return Json.Of("what", Work());
       case "found": Maint(r); return FileOr("found.json", "{}");
       case "guess": Maint(r); return FileOr("guess.json", "{}");
@@ -167,6 +186,7 @@ public static class Helper {
         else { Uri x; if (!Uri.TryCreate(u.Contains("://") ? u : "https://" + u, UriKind.Absolute, out x) || (x.Scheme != "http" && x.Scheme != "https") || !x.Host.Contains(".")) throw new Fail(400, "ده مش رابط: الزقه كله من أول https"); Request("url", x.AbsoluteUri); }
         return Json.Of("ok", true);
       }
+      case "stop": Maint(r); StopJob(); return Json.Of("ok", true);
       case "again": CanImport(r); if (!File.Exists(LogF("request.json"))) throw new Fail(400, "مفيش نسخة: هاتها من الأول"); Start("analyse", "analyse"); return Json.Of("ok", true);
       // ضبط مايكروسوفت للهارد اللي قطاعه أكبر من 4096 (بيتطلب من الشاشة بس، والويندوز بيسأل قبله). بيشتغل بعد ريستارت
       case "disk": {

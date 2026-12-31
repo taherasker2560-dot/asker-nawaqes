@@ -20,7 +20,8 @@ function Install-LocalDb {
   if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { Remove-Item -LiteralPath $msi -Force; throw 'ملف قارئ النسخ مش ملف مايكروسوفت الأصلي: مسحته. دوس «جرّب تاني»' }
   Step 'بيسطّب قارئ النسخ: لو الويندوز سألك دوس «Yes» / «نعم»' 6
   $arg = '/i "' + $msi + '" /qn /norestart IACCEPTSQLLOCALDBLICENSETERMS=YES'
-  try { $p = Start-Process msiexec.exe -ArgumentList $arg -Verb RunAs -PassThru -Wait } catch { throw 'الويندوز ماسمحش بتسطيب قارئ النسخ. دوس «جرّب تاني» ووافق لما يسألك' }
+  Set-Hold      # تسطيب ويندوز مابيتقطعش في نصه
+  try { $p = Start-Process msiexec.exe -ArgumentList $arg -Verb RunAs -PassThru -Wait } catch { throw 'الويندوز ماسمحش بتسطيب قارئ النسخ. دوس «جرّب تاني» ووافق لما يسألك' } finally { Clear-Hold }
   if ($p.ExitCode -notin 0, 3010) { throw "قارئ النسخ ماتسطبش (رقم $($p.ExitCode)). لو الويندوز قديم حدّثه، أو هات الداتا ملف إكسل" }
   Remove-Item -LiteralPath $msi -Force -ErrorAction SilentlyContinue
 }
