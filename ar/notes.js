@@ -1,6 +1,6 @@
 /* «الرئيسية ← ملاحظاتي» (owner 2026-11-15: «مفكرة صوتية جوه السيستم … تفكرني بحاجة وانا في الصيدلية … اللاب هيخش على شبكة الصيدلية
    فتبتدي تنبهني التنبيهات ايه اللي انا محتاجها في الصيدلية، ويظهر لي زي بيان كده … اللي خلص ادوس عليه ان هو خلص»).
-   - he writes a note or says it (the phone's own speech recognition, Egyptian Arabic) and taps «ضيف»;
+   - he writes a note or says it (ar/voice.js: the phone's own speech recognition, Egyptian Arabic) and taps «ضيف»;
    - a note «افتكرني في الصيدلية» waits; when the laptop says it is on the pharmacy network (ar_presence, written by the hub: it
      reaches the pharmacy server on the LAN) the card turns amber with «انت في الصيدلية: عندك N حاجة» and a bell plays ONCE per
      arrival; each note has «خلصت»;
@@ -48,7 +48,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
   const SEEN = 'asker-notes-arrival';
-  let notes = [], presence = null, ownAt = 0, loading = false, unavailable = false, listening = null;
+  let notes = [], presence = null, ownAt = 0, loading = false, unavailable = false;
   const seen = () => { try { return localStorage.getItem(SEEN) || ''; } catch (e) { return ''; } };
   const markSeen = (v) => { try { localStorage.setItem(SEEN, String(v)); } catch (e) {} };
 
@@ -140,29 +140,12 @@
   const undo = (id) => change(id, { status: 'open', done_at: null });
   const drop = (id) => change(id, { status: 'cancelled' });
 
-  // the phone's own speech recognition (Chrome on Android), Egyptian Arabic; the words land in the box, he taps «ضيف»
-  function mic() {
-    const R = root.SpeechRecognition || root.webkitSpeechRecognition;
-    const b = $('ntMic'), inp = $('ntText');
-    if (!R || !inp) { say('الميكروفون مش متاح على المتصفح ده. اكتب الملاحظة.', true); return; }
-    if (listening) { try { listening.stop(); } catch (e) {} return; }
-    const r = new R();
-    r.lang = 'ar-EG'; r.interimResults = false; r.maxAlternatives = 1;
-    r.onresult = (ev) => { const t = clean(ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript); if (t) inp.value = (inp.value ? inp.value + ' ' : '') + t; };
-    r.onerror = (ev) => { say(ev && ev.error === 'not-allowed' ? 'اسمح للمتصفح بالميكروفون الأول.' : 'مسمعتكش، قول تاني.', true); };
-    // the system's music steps aside while he dictates (ar/music.js, 2026-11-19): the phone's microphone would hear it
-    const musicOff = (on) => { try { if (root.AskerMusic) on ? root.AskerMusic.hold('rec') : root.AskerMusic.release('rec'); } catch (e) { /* no music */ } };
-    r.onend = () => { listening = null; b && b.classList.remove('rec'); musicOff(false); inp.focus(); };
-    listening = r; b && b.classList.add('rec'); say('', false); musicOff(true);
-    try { r.start(); } catch (e) { listening = null; b && b.classList.remove('rec'); musicOff(false); }
-  }
   function bind() {
     const card = $('notesCard');
     if (!card) return;
     card.addEventListener('click', (e) => {
       const t = e.target;
       if (t.closest('#ntAdd')) return add();
-      if (t.closest('#ntMic')) return mic();
       const d = t.closest('[data-nt-done]'); if (d) return done(d.dataset.ntDone);
       const u = t.closest('[data-nt-undo]'); if (u) return undo(u.dataset.ntUndo);
       const x = t.closest('[data-nt-drop]'); if (x) return drop(x.dataset.ntDrop);

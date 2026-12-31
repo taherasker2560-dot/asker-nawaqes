@@ -242,6 +242,6 @@ run('System music: the voice notepad\'s microphone makes it step aside while he 
  await until(page,()=>AskerMusic.sounding());
  await page.click('#ntMic');
  await until(page,()=>!AskerMusic.sounding()&&window.__fa.els[0].paused);
- await page.evaluate(()=>window.__rec.stop());
+ await page.click("#ntMic");   // a second tap ends it (the browser closing its own ear at a breath does not, ar/voice.js 2026-12-31)
  await until(page,()=>AskerMusic.sounding());
 });
