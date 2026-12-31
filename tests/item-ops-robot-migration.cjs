@@ -11,7 +11,8 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA auth;
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
  CREATE TABLE public.ar_sync_keys(key_hash text PRIMARY KEY, last_used_at timestamptz);
- CREATE TABLE public.ar_vendor_moves(id bigint primary key, vendor_id bigint, kind text, code text, total numeric, lines jsonb);`);
+ CREATE TABLE public.ar_vendor_moves(id bigint primary key, vendor_id bigint, kind text, code text, total numeric, lines jsonb);
+ CREATE TABLE public.ar_return_marks(id bigint primary key, move_id bigint, item_id bigint, expiry date, status text, cancelled_at timestamptz);`);
  await db.exec(read('202611202100_ar_item_ops.sql'));
  await db.exec(`insert into public.ar_item_ops(kind,item_id,qty,status) values ('barcode',1,3,'cancelled')`);
  await db.exec(read('202612312130_ar_item_ops_robot.sql'));await db.exec(read('202612312130_ar_item_ops_robot.sql')); // applied twice: safe
@@ -74,7 +75,11 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  // three days old: not carried out by surprise
  await db.query(`update public.ar_item_ops set created_at=now()-interval '4 days' where id=$1`,[q.id]);
  c=await claim();assert.equal(c.row.id,u.id);assert.match((await row(q.id)).why,/3 أيام/);
- await report(u.id,'done');assert.equal((await act(q.id,'retry')).status,'pending');c=await claim();assert.equal(c.row.id,q.id);await report(q.id,'done');
+ // his «↩️» on that line is closed with the return; a mark of another line, and one not returned yet, stay
+ await db.query("insert into public.ar_return_marks values (1,901,8,'2029-05-01','returned'),(2,901,8,'2030-01-01','returned'),(3,901,8,'2029-05-01','marked'),(4,900,8,'2029-05-01','returned')");
+ await report(u.id,'done');
+ assert.deepEqual((await db.query("select id,status,cancelled_at is not null as at from public.ar_return_marks order by id")).rows.map((r)=>[r.id,r.status,r.at]),[[1,'cancelled',true],[2,'returned',false],[3,'marked',false],[4,'returned',false]]);
+ assert.equal((await act(q.id,'retry')).status,'pending');c=await claim();assert.equal(c.row.id,q.id);await report(q.id,'done');
  assert.equal((await claim()).row,null);
  console.log('item-ops-robot-migration ok');
 })().catch((e)=>{console.error(e);process.exit(1)});

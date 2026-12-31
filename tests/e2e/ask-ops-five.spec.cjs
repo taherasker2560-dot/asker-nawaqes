@@ -27,7 +27,7 @@ run('Ask ops: off the shortages. The card says where each item is; one that is i
  await start(page);
  const c=await propose(page,{kind:'unshort',items:[1060,7]},'شيل صنف تجربة من النواقص');
  const s=await says(page,c);
- assert.match(s,/🚫 شيل من النواقص/);assert.match(s,/الروبوت هيسجّلها في فارمافلاي/);assert.match(s,/متسجّل في: حقيبة تجربة/);assert.match(s,/مش في النواقص/);assert.match(s,/مش هيرجع للنواقص غير لما إنت ترجّعه/);
+ assert.match(s,/🚫 شيل من النواقص/);assert.match(s,/الروبوت هيسجّلها في فارمافلاي/);assert.match(s,/متسجّل في: حقيبة تجربة/);assert.match(s,/مش في النواقص/);assert.match(s,/السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع/);
  assert.deepEqual(await writes(page),[]);assert.ok(await fits(page));await shot(page,'five-unshort-phone');
  await page.$eval(c+' [data-op-go]',(b)=>{b.click();b.click()});await page.waitForSelector(c+' .ak-res');
  let t=await rowsOf(page,'ar_item_ops');assert.deepEqual(t.map((x)=>[x.kind,x.item_id]),[['unshort',1060]],'one operation, for the item that is in a list');

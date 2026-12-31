@@ -156,7 +156,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
-declare v_hash text; v_st text;
+declare v_hash text; v_st text; v_kind text; v_item bigint; v_args jsonb;
 begin
   if p_key is null or p_key !~ '^[0-9a-f]{64}$' then raise exception 'bad key' using errcode = '28000'; end if;
   v_hash := encode(sha256(convert_to(p_key, 'UTF8')), 'hex');
@@ -165,11 +165,16 @@ begin
   if p_status is null or p_status not in ('done', 'failed', 'pending') then return jsonb_build_object('ok', false, 'error', 'status'); end if;
   if p_result is not null and (jsonb_typeof(p_result) <> 'object' or octet_length(p_result::text) > 2000) then return jsonb_build_object('ok', false, 'error', 'result'); end if;
   perform pg_advisory_xact_lock(hashtext('public.ar_item_ops'));
-  select o.status into v_st from public.ar_item_ops o where o.id = p_id for update;
+  select o.status, o.kind, o.item_id, o.args into v_st, v_kind, v_item, v_args from public.ar_item_ops o where o.id = p_id for update;
   if v_st is null then return jsonb_build_object('ok', false, 'error', 'no_request'); end if;
   if v_st <> 'running' and not (v_st = 'failed' and p_status = 'done') then return jsonb_build_object('ok', false, 'error', 'closed', 'status', v_st); end if;
   update public.ar_item_ops set status = p_status, why = case when p_status = 'failed' then nullif(left(btrim(coalesce(p_why, '')), 300), '') end,
          result = coalesce(p_result, result), done_at = case when p_status = 'done' then now() end, updated_at = now() where id = p_id;
+  -- the return is off the invoice: his «↩️» on that line, if it was one, is not «returned» any more
+  if p_status = 'done' and v_kind = 'unreturn' then
+    update public.ar_return_marks set status = 'cancelled', cancelled_at = now()
+     where move_id = (v_args->>'move')::bigint and item_id = v_item and status = 'returned' and (v_args->>'x' is null or to_char(expiry, 'YYYY-MM') = v_args->>'x');
+  end if;
   return jsonb_build_object('ok', true, 'status', p_status);
 end $function$;
 revoke all on function public.ar_item_op_report(text, bigint, text, text, jsonb) from public;

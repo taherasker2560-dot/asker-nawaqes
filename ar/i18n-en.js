@@ -3465,7 +3465,7 @@ window.AskerEN = {
   "رجعت مستنية موافقتك.": "It waits for your approval again.",
   "مش في النواقص": "Not in the shortages",
   "الصنف مش في النواقص أصلًا.": "The item is not in the shortages at all.",
-  "مش هيرجع للنواقص غير لما إنت ترجّعه.": "It goes back to the shortages only when you put it back.",
+  "السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع.": "The system does not put it back by itself, but PharmaFly itself sometimes puts an item back after it is sold.",
   "ملصق": "labels",
   "الروبوت بيطلبها من كارت الصنف في فارمافلاي.": "The robot asks for them from the item's card in PharmaFly.",
   "الصنف على الفاتورة في أكتر من سطر: اختار الصلاحية": "The item is on the invoice in more than one line: choose the expiry",
