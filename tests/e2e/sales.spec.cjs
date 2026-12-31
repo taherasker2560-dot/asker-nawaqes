@@ -6,13 +6,14 @@ const {run,text,assert}=require('./harness.cjs');
 const pad=n=>String(n).padStart(2,'0');
 const at=(daysAgo,h,m)=>{const d=new Date();d.setDate(d.getDate()-daysAgo);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(h)}:${pad(m)}:00`};
 const ITEMS=[{id:101,name:'PANADOL EXTRA 24 TAB',arabic_name:'بانادول اكسترا'},{id:102,name:'CONCOR 5MG 30 TAB',arabic_name:null},{id:103,name:'VIDROP 15ML',arabic_name:null}];
+// 31 days back is always the month before; 30 is not on the 31st (the bars by month vanished on 2026-12-31)
 const SALES=[
  {id:5004,at:at(0,13,18),customer_id:null,kind:'sale',total:145,lines:[{i:101,p:1,u:0,k:2,s:116,d:0},{i:103,p:0,u:1,k:3,s:87,d:0}]},
  {id:5003,at:at(0,12,58),customer_id:null,kind:'return',total:-116,lines:[{i:101,p:1,u:0,k:2,s:116,d:0}]},
  {id:5002,at:at(0,11,12),customer_id:7,kind:'sale',total:281,lines:[{i:102,p:1,u:0,k:3,s:165,d:0},{i:101,p:1,u:0,k:2,s:116,d:0}]},
  {id:5001,at:at(0,9,5),customer_id:null,kind:'sale',total:29,lines:[{i:101,p:0,u:1,k:2,s:58,d:0}]},
  {id:4001,at:at(1,21,15),customer_id:null,kind:'sale',total:116,lines:[{i:101,p:1,u:0,k:2,s:116,d:0}]},
- {id:3001,at:at(30,16,30),customer_id:7,kind:'sale',total:165,lines:[{i:102,p:1,u:0,k:3,s:165,d:0}]},
+ {id:3001,at:at(31,16,30),customer_id:7,kind:'sale',total:165,lines:[{i:102,p:1,u:0,k:3,s:165,d:0}]},
 ];
 const setData=(page)=>page.evaluate(([s,i])=>{window.__tables.ar_sales=s;window.__tables.ar_store_items=i;window.__tables.ar_customers=[{id:7,name:'عميل تجربة واحد'},{id:8,name:'عميل تجربة اتنين'}]},[SALES,ITEMS]);
 const ids=(page)=>page.$$eval('#saList [data-sa-inv]',x=>x.map(e=>+e.dataset.saInv));

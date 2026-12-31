@@ -9,8 +9,10 @@ function Check([bool]$ok, [string]$what) { if ($ok) { "OK   $what" } else { "FAI
 function New-TestDisk {
   $ld = Join-Path $env:LOCALAPPDATA 'Microsoft\Microsoft SQL Server Local DB'; if (Test-Path $ld) { Remove-Item -LiteralPath $ld -Recurse -Force }; New-Item -ItemType Directory -Force $ld | Out-Null
   $f = 'C:\agza-test.vhdx'; $s = Join-Path $env:TEMP 'agza-disk.txt'
-  "create vdisk file=$f maximum=30000 type=expandable", "select vdisk file=$f", 'attach vdisk', 'convert gpt', 'create partition primary size=6000', 'format fs=ntfs quick', "assign mount=`"$ld`"", 'create partition primary', 'format fs=ntfs quick', 'assign letter=V' | Set-Content $s -Encoding ascii
+  "create vdisk file=$f maximum=30000 type=expandable", "select vdisk file=$f", 'attach vdisk', 'convert gpt', 'create partition primary size=6000', 'format fs=ntfs quick', "assign mount=`"$ld`"", 'assign letter=W', 'create partition primary', 'format fs=ntfs quick', 'assign letter=V' | Set-Content $s -Encoding ascii
   $o = diskpart.exe /s $s; if ($LASTEXITCODE -or -not (Test-Path 'V:\')) { $o; throw 'الهارد الوهمي مااتعملش' }
+  # زي فولدر اليوزر الحقيقي: اليوزر نفسه ليه كل الصلاحيات (قارئ مايكروسوفت بيقوم من غير صلاحيات المدير، والهارد الجديد كله للمدير)
+  icacls.exe 'W:\' /grant "${env:USERNAME}:(OI)(CI)F" | Out-Null; if ($LASTEXITCODE) { throw 'صلاحيات الهارد الوهمي' }
   foreach ($d in 'C:', 'V:') { "$d " + ((fsutil.exe fsinfo sectorinfo $d | Select-String 'PhysicalBytesPerSectorForPerformance|FileSystemEffective' | ForEach-Object { "$_".Trim() -replace '\s+', ' ' }) -join ' | ') }
   $script:at = @('/DIR=V:\Agza')
 }
