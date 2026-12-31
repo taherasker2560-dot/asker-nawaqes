@@ -6,8 +6,8 @@ const {run,assert}=require('./harness.cjs');
 // a fake recognizer: start() says the words given in window.__say (interim first, then final), then ends
 const fakeMic=(page)=>page.evaluate(()=>{
  window.__started=0;
- window.SpeechRecognition=window.webkitSpeechRecognition=function(){const me=this;this.start=()=>{window.__started++;const w=(window.__say||'').split(' ');setTimeout(()=>{me.onresult&&me.onresult({results:[Object.assign([{transcript:w.slice(0,1).join(' ')}],{isFinal:false})]})},60);
-  setTimeout(()=>{window.__listening=document.querySelector('.vo-mic.rec')?.dataset.voice||'';me.onresult&&me.onresult({results:[Object.assign([{transcript:w.join(' ')}],{isFinal:true})]})},160);setTimeout(()=>{me.onend&&me.onend()},260)};this.stop=()=>{}};
+ window.SpeechRecognition=window.webkitSpeechRecognition=function(){const me=this;this.start=()=>{window.__started++;const said=window.__say||'';window.__say='';if(!said)return;const w=said.split(' ');setTimeout(()=>{me.onresult&&me.onresult({results:[Object.assign([{transcript:w.slice(0,1).join(' ')}],{isFinal:false})]})},60);
+  setTimeout(()=>{window.__listening=document.querySelector('.vo-mic.rec')?.dataset.voice||'';me.onresult&&me.onresult({results:[Object.assign([{transcript:w.join(' ')}],{isFinal:true})]})},160);setTimeout(()=>{me.onend&&me.onend()},260)};this.stop=()=>{setTimeout(()=>me.onend&&me.onend(),0)}};
 });
 
 run('Voice: the robot\'s answer box, the bill note and an invoice note take spoken words',async({page})=>{
