@@ -20,6 +20,9 @@ function Install([string]$file) {
   $log = Join-Path $env:TEMP 'agza-setup.log'; $t = Get-Date
   $p = Start-Process $file -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $script:at) -PassThru -Wait
   if ($p.ExitCode) { Get-Content $log -Tail 40; throw "التسطيب رجّع $($p.ExitCode)" }
+  # جهاز الاختبار مايتسجّلش على سيرفر الأكواد الحقيقي (كان بيزوّد جهازين مع كل تجربة)
+  $root = "$((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'أجزا' }).InstallLocation)".TrimEnd('\')
+  [IO.File]::WriteAllText((Join-Path $root 'web\agza\setup\server.json'), '{"url":"http://127.0.0.1:9/hello","key":"test"}')
   "التسطيب: $([int]((Get-Date) - $t).TotalSeconds) ثانية"
 }
 function Open-Agza { $t = Get-Date; $p = Start-Process (Join-Path $script:dir 'Agza.exe') -PassThru; if (-not $p.WaitForExit(300000)) { throw 'أول فتحة طوّلت' }; "الفتح: $([int]((Get-Date) - $t).TotalSeconds) ثانية، خرج $($p.ExitCode)"; if ($p.ExitCode) { throw 'أجزا ماقامش' } }
