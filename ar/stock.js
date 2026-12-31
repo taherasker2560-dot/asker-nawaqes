@@ -209,5 +209,7 @@
     else if (loading) await loading;
     return rows;
   }
-  root.AskerStock = { open, closeSearch, ensure, rows: () => rows, age: () => ($('stAge') ? $('stAge').textContent : '') };
+  // what the rows say: 'ready', 'loading' (nothing arrived yet) or 'failed'. An empty list that has not arrived is not «no stock» (2026-12-31)
+  const state = () => (failText ? 'failed' : loadedAt ? 'ready' : 'loading');
+  root.AskerStock = { open, closeSearch, ensure, rows: () => rows, state, age: () => ($('stAge') ? $('stAge').textContent : '') };
 })(typeof window === 'undefined' ? globalThis : window);

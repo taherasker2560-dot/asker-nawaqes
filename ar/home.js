@@ -143,12 +143,13 @@
     return c.last ? `مفيش حركة من سنتين · آخر حركة ${c.last.slice(5)}/${c.last.slice(0, 4)}` : 'مفيش حركة من سنتين · عمره ما اتباع ولا اتشترى';
   }
   // the marks under the name, in this order: stock, ناقص, اتطلب النهارده
-  function marks(it, qtyText) {
+  // [none] = the words for an item with no stock line: until the stock has arrived they do not say «no stock» (2026-12-31)
+  function marks(it, qtyText, none) {
     const out = [];
     const s = it.stock;
     const main = s ? (num(s.packs) || 0) + (num(s.units) || 0) : 0;
     if (s && main > 0) out.push({ text: qtyText ? qtyText(s.packs, s.units, s.parts) : String(main), kind: 'good' });
-    else out.push({ text: 'ملوش رصيد', kind: 'none' });
+    else out.push({ text: none || 'ملوش رصيد', kind: 'none' });
     if (it.short) out.push({ text: 'ناقص', kind: 'bad' });
     if (it.ordered) out.push({ text: 'اتطلب النهارده', kind: 'warn' });
     if (it.cancelNote) out.push({ text: '🚫 ملغي', kind: 'warn' }); // cancelled but kept on screen (stock, shortage list, a warehouse's list)
@@ -283,6 +284,8 @@
   const fz = () => root.AskerFuzzy;
   const db = () => root.AskerApp && root.AskerApp.client;
   const stockLib = () => root.AskerStockLib || {};
+  const stockState = () => (root.AskerStock && root.AskerStock.state ? root.AskerStock.state() : 'ready');
+  const noneText = () => ({ loading: 'الرصيد بيتحمّل…', failed: 'الرصيد ماتحمّلش' }[stockState()] || 'ملوش رصيد');
   const ITEM_COLS = 'id,name,arabic_name,price';
   let index = null, built = null, timer = null, shown = new Map();
   let lines = null, linesLoading = null, linesFail = '';
@@ -533,7 +536,7 @@
   function card(it) {
     const lib = stockLib();
     const lists = scope === 'lists', pharmacy = scope === 'stock';
-    const tags = marks(it, lib.qtyText).filter((m) => !lists || m.kind === 'bad' || m.kind === 'warn').map((m) => `<span class="tag ${m.kind}">${esc(m.text)}</span>`).join('')
+    const tags = marks(it, lib.qtyText, noneText()).filter((m) => !lists || m.kind === 'bad' || m.kind === 'warn').map((m) => `<span class="tag ${m.kind}">${esc(m.text)}</span>`).join('')
       + (it.cancel ? `<span class="tag warn">${esc(cancelWhy(it))}</span>` : ''); // under «الملغى»: why it is there
     const s = lists ? null : it.stock;
     // the public price in every view, «القوايم» too (owner 2026-11-15: «السعر الجمهور ما بيظهرش في كارت الصنف … انا ببحث اعرف
@@ -567,7 +570,7 @@
   // one alternative (or one item of an ingredient group): name, stock, price, and against the item he looks at «أرخص بـ / أغلى بـ»; a tap opens its card
   function subRow(x) {
     const lib = stockLib(), n = stockOf(x.it);
-    const q = n > 0 ? (lib.qtyText ? lib.qtyText(x.it.stock.packs, x.it.stock.units, x.it.stock.parts) : String(n)) : 'ملوش رصيد';
+    const q = n > 0 ? (lib.qtyText ? lib.qtyText(x.it.stock.packs, x.it.stock.units, x.it.stock.parts) : String(n)) : noneText();
     const d = diffText(x.diff);
     return `<button type="button" class="hs-sub" data-sub="${esc(x.it.id)}"><span class="hs-sub-n" dir="ltr">${esc(x.it.en || x.it.ar)}</span>` +
       `<span class="hs-sub-q${n > 0 ? '' : ' zero'}">${esc(q)}</span><span class="hs-sub-p">${x.price != null ? esc(r2(x.price) + ' ج') : '—'}</span>` +
@@ -579,7 +582,7 @@
     if (scope === 'lists' || scope === 'cancelled' || !subs || !index) return '';
     const list = subsOf(it, subs, index.byId);
     if (!list.length) return '';
-    const inStock = stockOf(it) > 0, open = !inStock || subsOpen.has(it.key);
+    const inStock = stockOf(it) > 0, open = (!inStock && stockState() === 'ready') || subsOpen.has(it.key);
     if (!open) return `<div class="hs-subs-c"><button type="button" class="chip" data-subs>🔁 بدائل (${list.length})</button></div>`;
     return `<div class="hs-subs"><div class="hs-subs-h">🔁 بدائل عندك رصيدها</div>${whyLine(subs.byItem.get(String(it.id)))}` +
       list.map(subRow).join('') + '<div class="hs-subs-f">نفس المادة والتركيز والشكل · القرار للصيدلي</div>' +

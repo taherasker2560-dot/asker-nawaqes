@@ -1858,6 +1858,8 @@ window.AskerEN = {
   "آخر شرا:": "Last bought:",
   "+ بونص": "+ bonus",
   "ملوش رصيد": "Out of stock",
+  "الرصيد بيتحمّل…": "Stock is loading…",
+  "الرصيد ماتحمّلش": "Stock did not load",
   "ناقص": "Short",
   "في القوايم:": "In lists:",
   "في المخزون": "In stock",
