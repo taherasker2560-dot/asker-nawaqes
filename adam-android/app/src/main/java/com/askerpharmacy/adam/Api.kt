@@ -53,7 +53,8 @@ object Api {
      * asked instead, as before.
      */
     fun talk(ctx: Context, text: String, history: org.json.JSONArray, talkCtx: JSONObject?, idle: Boolean = false): JSONObject? {
-        val b = JSONObject().put("text", text).put("history", history)
+        // ear 4 = this app knows its own voice («hear» compares), so the server does not guess it from the words
+        val b = JSONObject().put("text", text).put("history", history).put("ear", 4)
         if (talkCtx != null) b.put("ctx", talkCtx)
         // «آدم 3»: a «لي» command heard without his name; the server answers only when there is a real answer ({ignore: true} otherwise)
         if (idle) b.put("idle", true)
@@ -63,14 +64,17 @@ object Api {
     /**
      * «آدم 3» (2026-11-17): one of HIS sentences (the voiceprint passed on the phone), as sound: the server's Gemini writes down the words.
      * [mode] "idle" = he did not call Adam: the answer also says whether it was for him ({to: "name" | "command" | null, rest, verb}).
+     * [said] = what Adam was saying while this was heard: the answer then has {echo: true} when it is only his own voice.
+     * {stop: true} = «وقف / اسكت / اقفل», {enough: true} = «بس / كفاية».
      * AAC when the phone can make it (a tenth of the size), else WAV. Blocking: background thread.
      */
-    fun hear(ctx: Context, pcm: ShortArray, mode: String, vp: Float): JSONObject? {
+    fun hear(ctx: Context, pcm: ShortArray, mode: String, vp: Float, said: String = ""): JSONObject? {
         val aac = Audio.aac(pcm)
         val bytes = aac ?: Audio.wav(pcm)
         val b = JSONObject().put("action", "hear").put("mode", mode).put("mime", if (aac != null) "audio/aac" else "audio/wav")
             .put("audio", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         if (vp > -2f) b.put("vp", vp.toDouble())
+        if (said.isNotEmpty()) b.put("said", said)
         return brain(ctx, b, 20000)
     }
 

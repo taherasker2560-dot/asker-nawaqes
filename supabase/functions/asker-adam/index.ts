@@ -607,6 +607,56 @@ function tooMany(key: string, now: number): boolean {
 }
 
 const ENDS = /^(خلاص|شكرا|شكرًا|متشكر|كده تمام|تمام كده|مع السلامه|سلام|لا خلاص|خلاص كده|خلاص شكرا)[ .!]*$/;
+// A page opens on his phone only when he asks for it (owner 2026-12-31); otherwise it is the notification's «افتح» button.
+export const asksToOpen = (text: string) => /(^| )(افتح|افتحلي|افتحهالي|افتحي|وريني|وريهالي|اعرض|اعرضلي|اعرضهالي|فرجني|ادخل|روح)( |$)/.test(norm(text));
+function pageOnAsk(a: Answer, text: string): Answer {
+  const tab = (a.do_now || []).find((d) => d.type === 'open_tab');
+  if (!tab || asksToOpen(text)) return a;
+  const rest = (a.do_now || []).filter((d) => d !== tab);
+  return { ...a, do_now: rest.length ? rest : undefined, open: a.open || { tab: tab.tab } };
+}
+
+// ---------- Adam does not hear himself, and stops when he is told (owner 2026-12-31: «انا عايزك توقف ادم … وما هوش فاهمني») ----------
+// The words that stop him at once: the whole sentence is the order. «وقف آجل فلان» and «اقفل اللاب» are requests, not this.
+// The phone has the same line (adam-android, Stop.kt); tests/asker-adam.cjs checks that they are the same.
+export const STOP_SAID = '^(?:(?:لا|طيب|خلاص|يا عم|يا ابني) )*(?:يا )?(?:ادم )?(?:انا )?(?:(?:عايزك|عاوزك|ممكن) )?(?:يا )?(?:ادم )?(?:انك )?(?:ت?(?:وقف|قفل|سكت|بطل)|اقف|اقفل|اسكت|اخرس|هس|سكوت|ستوب|stop)(?: (?:وقف|اقف|اقفل|اسكت|بطل|يا ادم|ادم|يا عم|يا ابني|نفسك|كلام|الكلام|رغي|خالص|بقي|كده|دلوقتي|شويه|لو سمحت|خلاص|عني))*$';
+const ENOUGH_SAID = /^(?:بس|كفايه)(?: (?:بس|كفايه|يا ادم|ادم|كده|بقي|كلام|خلاص))*$/;
+/** 'stop' = be quiet now; 'enough' = «بس / كفاية»: quiet too, but in the middle of a list it only means the list is finished; null = something else. */
+export function stopKind(said: string): 'stop' | 'enough' | null {
+  const t = norm(said).replace(/[.%]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return new RegExp(STOP_SAID).test(t) ? 'stop' : ENOUGH_SAID.test(t) ? 'enough' : null;
+}
+// how a sentence sounds, for comparing: no spaces, «ما فيش» = «مفيش»
+const joined = (s: string) => norm(s).replace(/(^| )ما ?(?=في|عند)/g, '$1م');
+const sound = (s: string) => joined(s).replace(/[^\p{L}\p{Nd}]/gu, '');
+/** How far [a] is from the nearest piece of [b] (0 = it is in it word for word, 1 = nothing alike): letters changed, for each letter of [a]. */
+export function farFrom(a: string, b: string): number {
+  const x = sound(a), y = sound(b);
+  if (!x || !y) return 1;
+  let prev = new Array(y.length + 1).fill(0);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return Math.min(...prev) / x.length;
+}
+/** What was heard WHILE Adam was saying [said]: his own voice coming back ('echo'), an order to stop, or somebody talking (null). */
+export function overAdam(heard: string, said: string): 'echo' | 'stop' | null {
+  if (stopKind(heard)) return 'stop';
+  const words = joined(heard).split(' ').filter((w) => w.length > 1);
+  if (!words.length) return 'echo';
+  // his words mixed with Adam's: what is not Adam's is looked at alone
+  const rest = words.filter((w) => farFrom(w, said) > 0.25);
+  if (rest.length && rest.length < words.length && stopKind(rest.join(' '))) return 'stop';
+  return rest.length * 4 <= words.length || farFrom(heard, said) <= (sound(heard).length < 8 ? 0.2 : 0.34) ? 'echo' : null;
+}
+/** The app before 2026-12-31 does not say when a sentence began: only the clear case, a sentence that begins as one of Adam's last sentences does. */
+export function repeatsAdam(heard: string, said: string): boolean {
+  if (/\d/.test(norm(heard)) || norm(heard).split(' ').length < 2 || sound(heard).length < 7) return false;
+  return said.split(/[.؟?!\n]+/).some((s) => { const y = sound(s.replace(/^\s*(?:لأ|لا|صح|تمام|طيب|ايوه|أيوه)[،,\s]+/, '')); return y.length >= 7 && farFrom(heard, y.slice(0, sound(heard).length + 2)) <= 0.34; });
+}
+
 // answers to «تقصد X؟» (normalized text)
 const YES = /^(ايوه|ايوا|اه|ايوه هو|هو ده|هو|صح|بالظبط|نعم|ايوه بالظبط|ايوه ده|ايوه هو ده|تمام|ايوه صح)$/;
 const NO = /^(لا|لا مش ده|مش ده|لا خالص|لا مش هو|مش هو)$/;
@@ -633,7 +683,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const role = rr && rr.ok ? await rr.json().catch(() => null) : null;
   if (role !== 'phone' && role !== 'laptop') return reply(401, { error: 'key' });
   if (tooMany(key, now)) return reply(429, { error: 'rate' });
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown; said?: unknown; ear?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'body' }); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
@@ -651,7 +701,12 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     const vp = Number(body.vp);
     // for tuning his voiceprint from the logs: never the words themselves
     console.log(JSON.stringify({ hear: mode, vp: Number.isFinite(vp) ? Math.round(vp * 100) / 100 : null, chars: h.text.length, ms: Date.now() - t0 }));
-    if (mode !== 'idle') return reply(200, { ok: true, text: h.text, to: 'convo', ms: Date.now() - t0 });
+    if (mode !== 'idle') {
+      // [said] = what Adam was saying when this was heard: his own voice comes back into the microphone
+      const said = typeof body.said === 'string' ? body.said.slice(0, 4000) : '';
+      const over = said ? overAdam(h.text, said) : null, kind = stopKind(h.text);
+      return reply(200, { ok: true, text: h.text, to: 'convo', stop: over === 'stop' || kind === 'stop', enough: kind === 'enough', echo: over === 'echo', ms: Date.now() - t0 });
+    }
     const a = h.text ? addressed(h.text, await extraVerbs(c, now)) : { to: null, text: '' };
     return reply(200, { ok: true, text: h.text, to: a.to, rest: a.text, verb: (a as { verb?: string }).verb || null, ms: Date.now() - t0 });
   }
@@ -689,14 +744,19 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const done = async (a: Answer, tool: string) => {
     if (idle) {
       const records = !!a.handoff && !!idleVerb && WRITE_VERBS.has(idleVerb);
-      const empty = tool === 'chat' || tool === 'end' || /^مش لاقي/.test(a.speak || '') || (!!a.handoff && !records) || !idleVerb;
+      const empty = tool === 'chat' || tool === 'end' || tool === 'stop' || /^مش لاقي/.test(a.speak || '') || (!!a.handoff && !records) || !idleVerb;
       if (empty) return reply(200, { ok: true, ignore: true, tool, ms: Date.now() - t0 });
     }
     if (a.handoff) await saveTalk(c, text, history, now);
-    return reply(200, { ok: true, ...a, show: a.show || a.speak, tool, ms: Date.now() - t0 });
+    const b = pageOnAsk(a, text);
+    return reply(200, { ok: true, ...b, show: b.show || b.speak, tool, ms: Date.now() - t0 });
   };
 
   if (ENDS.test(norm(text))) return done({ speak: 'تمام', end: true }, 'end');
+  // «وقف / اسكت / اقفل / بس»: quiet, with no word said
+  if (stopKind(text)) return done({ speak: '', show: 'سكتّ', end: true }, 'stop');
+  // the app before 2026-12-31 (it does not send «ear») answered its own voice again and again: such a sentence ends the conversation quietly
+  if (!idle && !body.ear && repeatsAdam(text, history.filter((h) => h.who === 'adam').pop()?.text || '')) return reply(200, { ok: true, ignore: true, tool: 'own_voice', ms: Date.now() - t0 });
   // «زوّد أمر اطبع لي»: a new «لي» word (written in storage; the only thing this function writes)
   const add = ADD_COMMAND.exec(norm(text));
   if (add) {
