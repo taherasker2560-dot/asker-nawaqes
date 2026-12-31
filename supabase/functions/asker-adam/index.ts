@@ -17,6 +17,8 @@
 // stock of a product, how much an account's balance is (a customer may be waiting), opening a page, a list read item by item, a greeting. Laptop off or
 // busy: the tools here answer, as before. What was said before a handed-over question is kept in storage asker-private/adam/talk.json (the queue
 // only knows the laptop's own answers), and the laptop reads it with {action: 'before', text}.
+//   POST {action: 'note', id, notes: [..]}   (the laptop's key only, owner 2026-12-31: «يتفاعل معايا زيك انت»): what the brain is doing now for a TYPED question that is
+//        waiting; `poll` shows the lines on the page until the answer comes. Only a row still being worked on is touched.
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY (same as asker-voice), GEMINI_TEXT_MODEL (optional).
 // Deploy with --no-verify-jwt (the phone has no sign-in); the device key is checked with ar_adam_role.
 type Env = Record<string, string | undefined>;
@@ -55,6 +57,15 @@ const PAGE_WORDS: [string, string][] = ([
   ['sales', ['المبيعات', 'مبيعات', 'حركه البيع']],
   ['tempsale', ['البيع المؤقت', 'بيع مؤقت']],
   ['care', ['رسايل العملاء', 'خدمه العملاء', 'الرسايل']],
+  ['reports', ['التقارير', 'تقارير']],
+  ['profit', ['الربح', 'الارباح', 'الربح والهامش', 'الهامش']],
+  ['dayclose', ['تقفيل اليوم', 'التقفيل']],
+  ['cash', ['الخزن', 'الخزنه', 'الخزنات']],
+  ['pay', ['المدفوعات', 'مدفوعات']],
+  ['stockval', ['قيمه المخزون']],
+  ['overstock', ['الاوفر ستوك', 'الاوفرستوك', 'اوفر ستوك']],
+  ['retlist', ['كشف المرتجعات']],
+  ['season', ['قبل الموسم']],
   ['home', ['الرئيسيه', 'الصفحه الرئيسيه', 'البوت', 'السيستم']],
 ] as [string, string[]][]).flatMap(([tab, ws]) => ws.map((w) => [w, tab] as [string, string]));
 /** «افتح الطلبيات» → «drafts»; null when the sentence is more than «افتح + a page». */
@@ -269,6 +280,8 @@ const PAGES: Record<string, string> = {
   home: 'الرئيسية', short: 'النواقص', read: 'الوارد', drafts: 'الطلبيات', docs: 'الفواتير', suppliers: 'قوايم المخازن', stock: 'المخزون',
   count: 'الجرد', expiry: 'الصلاحيات', customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع',
   sales: 'المبيعات', tempsale: 'البيع المؤقت', care: 'رسايل العملاء', bags: 'الحقائب',
+  reports: 'التقارير', day: 'اليوم', profit: 'الربح والهامش', dayclose: 'تقفيل اليوم', cash: 'الخزن', pay: 'المدفوعات', stockval: 'قيمة المخزون', overstock: 'الأوفر ستوك',
+  itemmove: 'حركة صنف', retlist: 'كشف المرتجعات', season: 'قبل الموسم',
 };
 
 // ---------- finding a product by a SPOKEN name (owner 2026-11-17: «جيست رنين» was heard for «جاست ريج» and a wrong product was said
@@ -334,9 +347,26 @@ async function catalog(c: Ctx, now: number): Promise<Cat[]> {
 }
 export function _setCatalog(items: Cat[], at: number) { catCache = { at, items }; }
 export function _cat(id: number, name: string, ar: string, pop: number, inStock: boolean): Cat { return { id, name, ar, toks: tok(ar || name), pop, inStock }; }
+// «كونكور خمسة» (2026-12-31: it was matched as a word and another product was offered): the strength said in words is a number, like «كونكور 5».
+// Never the first word, and not «مية» (a name can be «مية …»).
+const SAID_NUM: Record<string, number> = { 'واحد': 1, 'اتنين': 2, 'اثنين': 2, 'تلاته': 3, 'ثلاثه': 3, 'اربعه': 4, 'خمسه': 5, 'سته': 6, 'سبعه': 7, 'تمانيه': 8, 'تمنيه': 8, 'ثمانيه': 8, 'تسعه': 9, 'عشره': 10,
+  'اتناشر': 12, 'خمستاشر': 15, 'عشرين': 20, 'تلاتين': 30, 'ثلاثين': 30, 'اربعين': 40, 'خمسين': 50, 'ستين': 60, 'سبعين': 70, 'تمانين': 80, 'تسعين': 90, 'ميتين': 200, 'متين': 200, 'تلتميه': 300, 'ربعميه': 400,
+  'خمسميه': 500, 'ستميه': 600, 'سبعميه': 700, 'تمنميه': 800, 'الف': 1000 };
+export function saidNumbers(heard: string): string {
+  const w = norm(heard).split(' '), out: string[] = [];
+  for (let i = 0; i < w.length; i++) {
+    const v = i && Object.hasOwn(SAID_NUM, w[i]) ? SAID_NUM[w[i]] : null;
+    if (v === null) { out.push(w[i]); continue; }
+    // «خمسة وعشرين» = 25
+    const t = v < 10 && w[i + 1]?.startsWith('و') && Object.hasOwn(SAID_NUM, w[i + 1].slice(1)) ? SAID_NUM[w[i + 1].slice(1)] : 0;
+    if (t >= 20 && t <= 90) { out.push(String(t + v)); i++; } else out.push(String(v));
+  }
+  return out.join(' ');
+}
 export const SURE = 0.82, CLOSE = 0.6;
 /** The best products for a spoken name: [{item, score}], the strength he said and the best sellers first among equal scores. */
-export function findItems(cat: Cat[], heard: string): { it: Cat; score: number }[] {
+export function findItems(cat: Cat[], said: string): { it: Cat; score: number }[] {
+  const heard = saidNumbers(said);
   const hw = tok(heard).filter((w) => !STOP.has(w));
   if (!hw.length) return [];
   const scored: { it: Cat; score: number }[] = [];
@@ -603,7 +633,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const role = rr && rr.ok ? await rr.json().catch(() => null) : null;
   if (role !== 'phone' && role !== 'laptop') return reply(401, { error: 'key' });
   if (tooMany(key, now)) return reply(429, { error: 'rate' });
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'body' }); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
@@ -631,6 +661,17 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     const j = m && m.ok ? await m.json().catch(() => null) as { models?: { name?: string }[] } | null : null;
     if (!j) return reply(502, { error: 'gemini', status: m ? m.status : 0 });
     return reply(200, { ok: true, models: (j.models || []).map((x) => String(x.name || '').replace(/^models\//, '')).filter((n) => /^gemini/.test(n) && !/tts|embedding|image|audio|live/i.test(n)) });
+  }
+
+  // the lines he reads while the laptop's brain works on his typed question
+  if (body.action === 'note') {
+    if (role !== 'laptop') return reply(403, { error: 'role' });
+    const id = Number(body.id), notes = workNotes(body.notes);
+    if (!Number.isInteger(id) || id < 1 || !notes.length) return reply(400, { error: 'note' });
+    const r = await fetchImpl(base + '/rest/v1/ar_adam_requests?id=eq.' + id + '&status=eq.working&convo=like.' + WEB_CONVO + '*', {
+      method: 'PATCH', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ reply: { notes } }), signal: AbortSignal.timeout(TIMEOUT_MS),
+    }).catch(() => null);
+    return reply(200, { ok: !!(r && r.ok) });
   }
 
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
@@ -743,7 +784,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
 //     The quick tools below (Gemini + the tables) answer only when the laptop is off.
 //     Nothing in that queue changes anything without a spoken confirmation tied to a phone-key request (migration 202611150100).
 //   POST {text, cid?, history?, ctx?}  -> {ok, text, lines?, table?, source?, asof?, open?, open_tab?, ctx?, handoff?, id?, laptop_ok?, tool, ms}
-//   POST {action: 'poll', id, cid?} -> {ok, status: 'new'|'working'|'done'|'error', text?, table?, source?, open_tab?, laptop_ok}
+//   POST {action: 'poll', id, cid?} -> {ok, status: 'new'|'working'|'done'|'error', notes? (while working), text?, table?, source?, open_tab?, laptop_ok}
 // A quick answer's numbers are written by this code from the bot's tables (up to ~10 minutes behind PharmaFly); Gemini only picks the tool. Deploy as before (--no-verify-jwt): the check is here.
 // =====================================================================================================================
 export const OWNER_ID = 'ff6c33dc-9dc5-4e2f-95bb-5d449e231f1c';
@@ -1102,6 +1143,8 @@ const webReply = (status: number, body: unknown, h: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { ...h, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
 /** The laptop assistant's answer text from its reply row: what it says on the screen, never a way to act. */
+/** The brain's «what I am doing now» lines: a few short plain ones. */
+const workNotes = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string').map((x) => (x as string).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90)).filter(Boolean).slice(-4);
 function replyText(rep: Json | null): string {
   if (!rep) return '';
   const t = String(rep.show || rep.speak || '').trim();
@@ -1166,7 +1209,8 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
     if (!row) return webReply(404, { error: 'none' }, h);
     const status = String(row.status);
     const text = status === 'done' ? replyText(row.reply as Json | null) : status === 'error' ? 'اللاب ما قدرش يجاوب. جرّب تاني.' : '';
-    return webReply(200, { ok: true, status, text, ...(status === 'done' ? replyExtras(row.reply as Json | null) : {}), laptop_ok: await laptopOk(c, now), ms: Date.now() - t0 }, h);
+    const notes = status === 'working' ? workNotes((row.reply as Json | null)?.notes) : [];
+    return webReply(200, { ok: true, status, text, ...(notes.length ? { notes } : {}), ...(status === 'done' ? replyExtras(row.reply as Json | null) : {}), laptop_ok: await laptopOk(c, now), ms: Date.now() - t0 }, h);
   }
 
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';

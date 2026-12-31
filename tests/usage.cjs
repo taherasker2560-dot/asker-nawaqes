@@ -32,6 +32,9 @@ assert.match(text, /أقل من \$1 ≈ 1 ج/, 'something was used: never «0»'
 assert.match(text, /إجمالي الصيدلية \$135 ≈ 337 ج \$91 ≈ 453 ج/);
 assert.match(text, /تكلفة الفاتورة الواحدة أبريل \$3 ≈ 7\.5 ج على 40 فاتورة من 12\/4/);
 assert.doesNotMatch(text, /NaN|undefined|null/);
+assert.match(text, /«اسأل السيستم» وآدم مش متسجل \$6\.2 ≈ 31 ج 31 سؤال/);
+assert.match(text, /تكلفة السؤال الواحد لـ «اسأل السيستم» وآدم Opus \$0\.21 على 20 سؤال من 2\/5 Sonnet \$0\.06 على 11 سؤال من 1\/5/, 'in cents, and only the models we know');
+assert.doesNotMatch(strip(U.mainHtml(U.parse({ ...sample, ask_models: undefined }), {})), /تكلفة السؤال/, 'an older file: no empty card');
 // no subscription figure in the file: no pounds line under the table
 assert.doesNotMatch(strip(U.mainHtml(U.parse({ ...sample, subscription_egp: 0 }), {})), /ج في الشهر/);
 

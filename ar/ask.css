@@ -26,6 +26,9 @@ html:not(.desk-in) #askPanel .ak-tbl td:first-child { min-width: 108px; }
 #askPanel .ak-go { border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); border-radius: 14px; padding: 7px 14px; font-size: 13px; font-weight: 500; min-height: 0; box-shadow: none; }
 #askPanel .ak-wait { flex-direction: row; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 #askPanel .ak-dots { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--crimson); animation: ak-spin .9s linear infinite; flex: none; }
+#askPanel .ak-work { gap: 6px; }
+#askPanel .ak-step { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+#askPanel .ak-step.ak-now { color: var(--ink, inherit); font-size: 14px; }
 @keyframes ak-spin { to { transform: rotate(360deg); } }
 #askPanel .ak-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 #askPanel .ak-chips::-webkit-scrollbar { display: none; }

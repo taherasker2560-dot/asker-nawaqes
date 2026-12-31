@@ -1,4 +1,6 @@
-{"v":1,"generated_at":"2026-05-14T07:30:00Z","day":"2026-05-14","time":"10:30","subscription_egp":1000,"unpriced":{},"months":[
+{"v":1,"generated_at":"2026-05-14T07:30:00Z","day":"2026-05-14","time":"10:30","subscription_egp":1000,"unpriced":{},
+ "ask_models":[{"model":"opus","since":"2026-05-02","n":20,"usd":4.2},{"model":"sonnet","since":"2026-05-01","n":11,"usd":0.66},{"model":"nope","since":"2026-05-01","n":1,"usd":1}],
+ "months":[
  {"m":"2026-04","from":"2026-04-03","lines":{
    "helper":{"usd":120.4,"egp":300},
    "prep":{"usd":null,"runs":0,"reads":0,"runs_missing":7,"reads_missing":90,"since":null,"egp":null},
@@ -12,6 +14,7 @@
    "prep":{"usd":6.3,"runs":5,"reads":44,"runs_missing":2,"reads_missing":11,"since":"2026-05-06","egp":32},
    "inbox":{"usd":3,"n":75,"egp":15},
    "store":{"usd":0,"egp":0},
+   "ask":{"usd":6.2,"n":31,"egp":31},
    "extra":{"usd":1.2,"item":9,"adam":0,"claim":2,"claim_missing":0,"egp":6}},
   "pharmacy":{"usd":90.5,"egp":453},"dev":{"usd":109.5,"egp":547},"total":{"usd":200},
   "invoices":{"n":50,"from":"2026-05-01","usd":1.73,"egp":8.6,"partial":true}}]}

@@ -13,7 +13,8 @@
     ['prep', 'تجهيز الفواتير وقراءة ورقها'],
     ['inbox', 'قراءة الوارد'],
     ['store', 'المتجر (صور وأسامي)'],
-    ['extra', 'قراءات تانية (علب الأصناف، آدم، المطالبات)'],
+    ['ask', '«اسأل السيستم» وآدم'],
+    ['extra', 'قراءات تانية (علب الأصناف، المطالبات)'],
   ];
   const RULES = [
     'بالدولار بسعر العداد: سعر الاستخدام المعلن لكل كلمة بتتقري وتتكتب. إنت بتدفع اشتراك شهري ثابت، فالدولار ده مقياس للاستهلاك، مش فاتورة.',
@@ -24,7 +25,7 @@
     'اللي بتستخدمه من الموبايل أو من جهاز تاني مش محسوب هنا.',
   ];
   const WORDS = ['🧮 استهلاك كلود', 'استهلاك كلود', 'تكلفة شغل الصيدلية', EMPTY, 'بالدولار بسعر العداد', 'آخر حساب:', 'البند', 'إجمالي الصيدلية', 'مش متسجل', 'ومش متسجل:', 'تجهيز', 'ورقة', 'لحد النهارده', 'لحد', 'متسجل من',
-    'تحت كل رقم نصيبه من الاشتراك', 'ج في الشهر', 'ج', 'تكلفة الفاتورة الواحدة', 'على', 'فاتورة', 'من', 'أقل من', 'من غير التجهيز وقراءة الورق اللي مش متسجلين.', 'للمقارنة، باقي المحادثات (تطوير السيستم وغيره):', 'ردود بموديل ملوش سعر في الإعدادات، مش محسوبة:', 'إزاي اتحسبت', ...LINES.map((l) => l[1]), ...RULES, ...MONTHS];
+    'تحت كل رقم نصيبه من الاشتراك', 'ج في الشهر', 'ج', 'تكلفة الفاتورة الواحدة', 'تكلفة السؤال الواحد لـ «اسأل السيستم» وآدم', 'سؤال', 'على', 'فاتورة', 'من', 'أقل من', 'من غير التجهيز وقراءة الورق اللي مش متسجلين.', 'للمقارنة، باقي المحادثات (تطوير السيستم وغيره):', 'ردود بموديل ملوش سعر في الإعدادات، مش محسوبة:', 'إزاي اتحسبت', ...LINES.map((l) => l[1]), ...RULES, ...MONTHS];
 
   // ---------- pure helpers (also used by tests/usage.cjs) ----------
   const monthName = (ym) => { const m = /^(\d{4})-(\d\d)$/.exec(String(ym || '')); return m && MONTHS[Number(m[2]) - 1] ? MONTHS[Number(m[2]) - 1] : ''; };
@@ -34,12 +35,14 @@
   const dollars = (n) => (n >= 9.95 ? whole(n) : n >= 0.95 ? String(Math.round(n * 10) / 10) : n > 0 ? '1' : '0');
   const tiny = (n) => n > 0 && n < 0.95;
   const cell = (x) => (x && typeof x === 'object' ? { usd: known(x.usd) ? num(x.usd) : null, egp: known(x.egp) ? num(x.egp) : null } : { usd: null, egp: null });
+  const MODELS = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' };
   function month(x) {
     if (!x || typeof x !== 'object' || !monthName(x.m) || !x.lines || typeof x.lines !== 'object') return null;
     const lines = {};
     for (const [k] of LINES) lines[k] = cell(x.lines[k]);
     const p = x.lines.prep || {};
     Object.assign(lines.prep, { missingRuns: num(p.runs_missing), missingReads: num(p.reads_missing), since: dm(p.since) });
+    lines.ask.n = num((x.lines.ask || {}).n);
     const i = x.invoices;
     return { m: String(x.m), lines, pharmacy: cell(x.pharmacy), dev: cell(x.dev),
       invoices: i && num(i.n) > 0 && known(i.usd) ? { n: num(i.n), from: dm(i.from), usd: num(i.usd), egp: known(i.egp) ? num(i.egp) : null, partial: !!i.partial } : null };
@@ -50,7 +53,9 @@
     const months = o.months.map(month).filter(Boolean).sort((a, b) => (a.m < b.m ? -1 : 1)).slice(-2);
     if (!months.length) return null;
     const unpriced = o.unpriced && typeof o.unpriced === 'object' ? Object.values(o.unpriced).reduce((s, n) => s + num(n), 0) : 0;
-    return { day: /^\d{4}-\d\d-\d\d$/.test(String(o.day)) ? String(o.day) : '', time: /^\d\d:\d\d$/.test(String(o.time)) ? String(o.time) : '', sub: num(o.subscription_egp), unpriced, months };
+    // the questions by model since the model is written (the Opus trial, owner 2026-12-31 «نحسب تكلفته»)
+    const models = (Array.isArray(o.ask_models) ? o.ask_models : []).filter((r) => r && MODELS[r.model] && num(r.n) > 0 && known(r.usd)).map((r) => ({ name: MODELS[r.model], n: num(r.n), usd: num(r.usd), since: dm(r.since) }));
+    return { models, day: /^\d{4}-\d\d-\d\d$/.test(String(o.day)) ? String(o.day) : '', time: /^\d\d:\d\d$/.test(String(o.time)) ? String(o.time) : '', sub: num(o.subscription_egp), unpriced, months };
   }
   const clock = (hm) => { const m = /^(\d\d):(\d\d)$/.exec(hm || ''); return m ? `${(Number(m[1]) % 12) || 12}:${m[2]} ${Number(m[1]) < 12 ? 'ص' : 'م'}` : ''; };
 
@@ -62,6 +67,7 @@
   const egp = (n) => (n == null ? '' : `<small>≈ ${bdi(whole(n))} <span>ج</span></small>`);
   function money(c) { return c.usd == null ? `<span class="ug-no">مش متسجل</span>` : `<b>${usd(c.usd)}</b>${egp(c.egp)}`; }
   function lineCell(k, c) {
+    if (k === 'ask') return money(c) + (c.usd != null && c.n ? `<small>${bdi(whole(c.n))} ${sp('سؤال')}</small>` : '');
     if (k !== 'prep') return money(c);
     // what ran with no cost written is said as counts, beside whatever was recorded
     const parts = [];
@@ -92,12 +98,17 @@
     return `<div class="dy-card ug-inv"><h3>${sp('تكلفة الفاتورة الواحدة')}</h3><div class="ug-two">${d.months.map(one).join('')}</div>` +
       (d.months.some((m) => m.invoices && m.invoices.partial) ? `<p class="hint">${sp('من غير التجهيز وقراءة الورق اللي مش متسجلين.')}</p>` : '') + '</div>';
   }
+  // what one question costs on each model: under a dollar, so in cents
+  function modelsHtml(d) {
+    if (!d.models.length) return '';
+    return `<div class="dy-card ug-inv ug-ask"><h3>${sp('تكلفة السؤال الواحد لـ «اسأل السيستم» وآدم')}</h3><div class="ug-two">${d.models.map((r) => `<div>${bdi(r.name)}<b>${bdi('$' + (r.usd / r.n).toFixed(2))}</b><small>${sp('على')} ${bdi(whole(r.n))} ${sp('سؤال')} ${sp('من')} ${bdi(r.since)}</small></div>`).join('')}</div></div>`;
+  }
   function mainHtml(d, state) {
     const today = (state && state.today) || '';
     const stamp = `<div class="dy-card"><div class="dy-stamp">${sp('بالدولار بسعر العداد')}${d.day ? `<br>${sp('آخر حساب:')} ${bdi(dm(d.day))} ${bdi(clock(d.time))}` : ''}</div></div>`;
     const dev = `<p class="hint ug-dev">${sp('للمقارنة، باقي المحادثات (تطوير السيستم وغيره):')} ${d.months.map((m) => `${sp(monthName(m.m))} ${m.dev.usd == null ? '—' : usd(m.dev.usd)}`).join(' · ')}</p>`;
     const unpriced = d.unpriced ? `<p class="hint">${sp('ردود بموديل ملوش سعر في الإعدادات، مش محسوبة:')} ${bdi(whole(d.unpriced))}</p>` : '';
-    return stamp + tableHtml(d, today) + invoicesHtml(d) + dev + unpriced +
+    return stamp + tableHtml(d, today) + invoicesHtml(d) + modelsHtml(d) + dev + unpriced +
       `<details class="ug-how"${state && state.how ? ' open' : ''}><summary>${sp('إزاي اتحسبت')}</summary>${RULES.map((r) => `<p class="hint">${r}</p>`).join('')}</details>`;
   }
 

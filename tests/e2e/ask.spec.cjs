@@ -11,6 +11,7 @@ const fakeFn=(page)=>page.evaluate(()=>{
  window.__ask=[];
  window.__fakeInvokes={'asker-adam':async(body)=>{
   window.__ask.push(JSON.parse(JSON.stringify(body)));
+  if(body.action==='poll'&&window.__steps&&window.__steps.length)return {data:{ok:true,status:'working',text:'',notes:window.__steps.shift(),laptop_ok:true},error:null};
   if(body.action==='poll')return {data:{ok:true,status:'done',text:'الربح قل لإن الخصومات زادت.',source:'من بيانات تجريبية',open_tab:'sales',table:{head:['اليوم','الربح'],rows:[['السبت','100'],['الأحد','80']]},laptop_ok:true},error:null};
   if(/^ليه\s/.test(body.text))return {data:{ok:true,text:'السؤال ده محتاج تفكير أكتر، بعتّه للاب وهيرد هنا.',handoff:true,id:5,laptop_ok:true,tool:'analysis'},error:null};
   if(/ممنوع/.test(body.text))return {data:null,error:{message:'Edge Function returned a non-2xx status code',context:{json:async()=>({message:'ده لصاحب الصيدلية بس.'})}}};
@@ -109,6 +110,18 @@ run('Ask the system: a question for the laptop waits and the answer comes back i
  assert.ok(await page.isEnabled('#akSend'));
 });
 
+run('Ask the system: while he waits it says what it is doing, line after line, and the answer takes their place; phone and computer',async({page})=>{
+ await fakeFn(page);
+ await page.evaluate(()=>{const a=['بدوّر في كلام امبارح'],b=['بدوّر في كلام امبارح','بحدّث الأرصدة'];window.__steps=[a,a,b,b,b];window.AskerApp.showTab('ask')});await page.waitForSelector('#askPanel:not(.hidden)');
+ await page.fill('#akInput','ليه الربح قل الشهر ده');await page.press('#akInput','Enter');
+ await page.waitForFunction(()=>document.querySelectorAll('#akChat .ak-step').length===2,null,{timeout:20000});
+ assert.deepEqual(await page.$$eval('#akChat .ak-step',(x)=>x.map((y)=>[y.textContent.trim(),y.classList.contains('ak-now')])),[['بدوّر في كلام امبارح',false],['بحدّث الأرصدة',true]]);
+ assert.equal(await page.$$eval('#akChat .ak-sys',(x)=>x.length>0&&document.querySelectorAll('#akChat .ak-work').length),1,'one bubble, not one for each line');
+ assert.ok(await fits(page));await shot(page,'ask-steps-phone');
+ await page.setViewportSize({width:1366,height:768});await shot(page,'ask-steps-wide');
+ await page.waitForFunction(()=>/الربح قل لإن الخصومات زادت\./.test(document.getElementById('akChat').textContent),null,{timeout:20000});
+ assert.equal(await page.$('#akChat .ak-work'),null,'the lines leave when the answer comes');
+});
 run('Ask the system: the computer\'s face has it in the side list (Alt+7); the computer\'s width; a staff member does not reach it',async({page,base})=>{
  await fakeFn(page);
  await page.setViewportSize({width:1366,height:768});
