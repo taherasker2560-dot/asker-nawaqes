@@ -795,6 +795,23 @@
       sig = signature(); draw();
     } catch (e) { say('الموافقة ماتمّتش: ' + (e.message || e), 'bad'); await load(true); } finally { busy = false; }
   }
+  // approved from the card of «اسأل السيستم» (owner 2026-12-31): the same way as the button here, on the list as it is NOW; the ids that were really approved come back
+  async function approveFrom(ids) {
+    while (loading || busy) await new Promise((z) => setTimeout(z, 120));
+    await load(true);
+    busy = true;
+    const done = [];
+    try {
+      for (const id of ids) {
+        const r = find(id);
+        if (!r || !canApprove(r) || !check(r).ok) continue;
+        const fill = niFill(r);
+        await patch(id, fill ? { answers: fill, status: 'approved' } : { status: 'approved' });
+        done.push(r.id);
+      }
+    } finally { busy = false; sig = signature(); draw(); }
+    return done;
+  }
   async function setStatus(id, status, okText) {
     if (busy) return;
     busy = true;
@@ -883,5 +900,5 @@
   if (main) { main.addEventListener('click', onClick); main.addEventListener('change', onChange); main.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; if (e.target.matches('[data-rv-price]')) { e.preventDefault(); priceEnter(e.target); } else if (e.target.matches('[data-rv-niname]')) { e.preventDefault(); niKeep(e.target.dataset.rvNiname, e.target.value); } else if (e.target.matches('[data-rv-say]')) { e.preventDefault(); main.querySelector(`[data-rv-send="${CSS.escape(e.target.dataset.rvSay)}"]`)?.click(); } else if (e.target.matches('[data-rv-toggle]')) e.target.click(); }); }
   document.addEventListener('keydown', onKey);
   $('rvRefresh')?.addEventListener('click', () => load(true));
-  root.AskerInvReview = { open, close, load: () => load(true) };
+  root.AskerInvReview = { open, close, load: () => load(true), approveFrom };
 })(typeof window === 'undefined' ? globalThis : window);

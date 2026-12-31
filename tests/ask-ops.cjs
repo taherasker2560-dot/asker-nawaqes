@@ -87,6 +87,22 @@ assert.equal(O.lapState([{ status: 'cancelled', steps: { a: { state: 'done' } } 
 assert.equal(O.lapState([{ status: 'cancelled', steps: {} }]).note, undefined);
 assert.equal(O.lapState([]).final, false);
 
+// ---------- the five of 2026-12-31 ----------
+for (const junk of [{ kind: 'unshort' }, { kind: 'unshort', items: ['x'] }, { kind: 'barcode' }, { kind: 'barcode', lines: [{ q: 2 }] }, { kind: 'fixinv', move: 5, item: 6 }, { kind: 'fixinv', do: 'delete', move: 5, item: 6 }, { kind: 'fixinv', do: 'qty', item: 6 }, { kind: 'fixinv', do: 'qty', move: 5 }, { kind: 'message', text: 'x' }])
+  assert.equal(P(junk), null, JSON.stringify(junk));
+assert.deepEqual(P({ kind: 'invoice' }), { kind: 'invoice', ids: [] }, 'none said = all that wait');
+assert.deepEqual(P({ kind: 'invoice', ids: [3, 'x', 3] }), { kind: 'invoice', ids: [3] });
+assert.deepEqual(P({ kind: 'unshort', items: [7, '8', 7], reason: 'x' }), { kind: 'unshort', items: [7, 8] });
+assert.deepEqual(P({ kind: 'barcode', lines: [{ i: 5, q: 12, x: '2028-05' }, { i: 6, q: 501 }, { i: 7, q: 1.5, x: '05/2028' }] }).lines.map((l) => [l.i, l.q || 0, l.x || '']), [[5, 12, '2028-05'], [6, 0, ''], [7, 0, '']], 'an odd count is an empty box');
+assert.deepEqual([P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: 10 }).q, P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: -1 }).q || 0, P({ kind: 'fixinv', do: 'return', move: 5, item: 6 }).q || 0], [10, 0, 0]);
+assert.equal(P({ kind: 'message', customers: [1], text: ' أهلا ' }).text, 'أهلا');
+assert.equal(P({ kind: 'cancel', what: 'op', id: 5 }).what, 'op');
+assert.deepEqual([O.opState([{ status: 'pending' }]).acts, O.opState([{ status: 'running' }]).acts, O.opState([{ status: 'done' }]).final, O.opState([{ status: 'cancelled' }]).text], [['undo'], [], true, O.T.undone]);
+assert.deepEqual([O.opState([{ status: 'done' }, { status: 'failed', why: 'سبب' }]).acts, O.opState([{ status: 'failed', why: 'سبب' }]).text], [['again', 'undo'], 'الروبوت وقف: سبب']);
+assert.deepEqual([O.revState([{ status: 'approved' }]).text, O.revState([{ status: 'entering' }]).text, O.revState([{ status: 'entered' }]).final, O.revState([{ status: 'ready' }]).text, O.revState([{ status: 'failed' }]).acts], [O.T.invWait, O.T.lapRun, true, O.T.invBack, ['screen']]);
+assert.deepEqual([O.markState({ status: 'marked' }).acts, O.markState({ status: 'marked', robot_state: 'typing' }).acts, O.markState({ status: 'returned', robot_state: 'saved' }).final, O.markState({ status: 'cancelled' }).text, O.markState(null).final], [['undo'], [], true, O.T.undone, true]);
+assert.match(O.markState({ status: 'marked', robot_state: 'stopped', robot_note: 'سبب' }).text, /سبب/);
+
 // ---------- what the brain is told of the cards: no name, no amount ----------
 const c = (kind, x) => ({ spec: { kind, amount: 999, customers: [77] }, st: 'ready', ...x });
 assert.equal(O.cardsNote([]), '');
