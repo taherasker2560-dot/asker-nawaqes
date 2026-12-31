@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
 const repo=path.resolve(__dirname,'..','..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.png':'image/png','.json':'application/json'};
 function serve(){return new Promise(ok=>{const srv=http.createServer((q,r)=>{const u=new URL(q.url,'http://x');const f=path.join(repo,decodeURIComponent(u.pathname));
-  if(u.pathname==='/agza/edition.js'&&/product/.test(q.headers.cookie||'')){r.writeHead(200,{'content-type':'application/javascript'});return r.end("window.AGZA_EDITION = { product: true, version: '1.2.3' };")}
+  if(u.pathname==='/agza/edition.js'&&/product/.test(q.headers.cookie||'')){r.writeHead(200,{'content-type':'application/javascript'});return r.end("window.AGZA_EDITION = { product: true, version: '1.2.3', wa: '201000000012' };")}
   if(q.method==='GET'&&f.startsWith(repo)&&fs.existsSync(f)&&fs.statSync(f).isFile()){r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'});return r.end(fs.readFileSync(f))}
   r.writeHead(404);r.end()});srv.listen(0,'127.0.0.1',()=>ok(srv))})}
 function launchOpts(){try{if(fs.existsSync(chromium.executablePath()))return {}}catch(e){}return {channel:'chrome'}}
@@ -117,7 +117,10 @@ const maintAsk=()=>trial(5,{reasons:[{kind:'maint',until:'2027-01-04T05:00:00+02
       await page.click('.lk-send > button');await until(page,()=>!!window.__copy);
       assert.equal(await page.evaluate(()=>window.__copy),['محتاج كود أجزا','الصيدلية: صيدلية التجربة','موبايل المالك: 01000000123','السبب: صيانة','مين: كريم الصيانة','إمتى: 2026-12-30 12:00','اتعمل إيه: دخول، نسخة احتياطية','الجهاز: 7K3QM',
         'الكود:','7K3Q-M2XR-9TBW-4HNC-8VDJ','5ZPA-6EFG-1S0Y-K4M7-Q2XT'].join('\n'));
-      await page.keyboard.press('Escape');await until(page,()=>!document.querySelector('.lk'));assert.match(await t.text('#lkBar'),/محتاج كود تفعيل: فاضل 5 أيام\./);await t.ctx.close();
+      await page.keyboard.press('Escape');await until(page,()=>!document.querySelector('.lk'));assert.match(await t.text('#lkBar'),/محتاج كود تفعيل: فاضل 5 أيام\./);
+      // المربع بيفتح واتساب على رقم أجزا، والرقم مكتوب للي هينسخ الرسالة
+      await page.evaluate(()=>{const q=window.AgzaQr,f=q.svg;q.svg=x=>{window.__qr=x;return f(x)}});await page.click('#lkBar button');await page.waitForSelector('.lk[data-kind="ask"]');await t.shot('wa');
+      assert.equal(await t.text('.lk-wa'),'رقم الواتساب: 01000000012');const m=new URL(await page.evaluate(()=>window.__qr));assert.equal(m.origin+m.pathname,'https://wa.me/201000000012');assert.match(m.searchParams.get('text'),/الكود: 7K3QM2XR/);await t.ctx.close();
     });
     // 2. المهلة خلصت: قبل الدخول، ومن غير «بعدين»
     part(3,async()=>{

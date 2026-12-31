@@ -92,7 +92,9 @@ for (const f of files) {
   fs.writeFileSync(to, s);
 }
 fs.copyFileSync(path.join(repo, 'agza/setup/agza-192.png'), path.join(web, 'agza/setup/agza-192.png'));
-fs.writeFileSync(path.join(web, 'agza/edition.js'), '// نسخة التسطيب\nwindow.AGZA_EDITION = { product: true, drawer: \'/drawer/\', version: \'' + version + '\' };\n');
+// طلبات كود التفعيل بتتبعت على الرقم ده (مؤقت، 2026-12-31)
+const WA = '201003032931';
+fs.writeFileSync(path.join(web, 'agza/edition.js'), '// نسخة التسطيب\nwindow.AGZA_EDITION = { product: true, drawer: \'/drawer/\', version: \'' + version + '\', wa: \'' + WA + '\' };\n');
 fs.writeFileSync(path.join(web, 'version.txt'), version + '\n');
 { const f = path.join(web, 'agza/setup/setup.html'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('../../icons/arabic-192.png', 'agza-192.png')); }
 

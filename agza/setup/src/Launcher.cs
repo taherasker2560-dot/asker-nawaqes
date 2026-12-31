@@ -16,6 +16,9 @@ public static class Launcher {
   static string Want { get { string f = Path.Combine(App.Web, "version.txt"); return File.Exists(f) ? File.ReadAllText(f).Trim() : "0"; } }
   static string Done { get { string f = Path.Combine(App.Root, @"conf\version.txt"); return File.Exists(f) ? File.ReadAllText(f).Trim() : ""; } }
 
+  // البرنامج اتشال واتسطب تاني (stop.ps1 -RemoveTask سابت العلامة): التجهيز يعدّي حتى لو نفس الإصدار، عشان التفعيل يتشاف (Start-Lic)
+  static bool Removed { get { return File.Exists(Path.Combine(App.Root, @"conf\removed.txt")); } }
+
   static int Script(string name, string args) {
     var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + App.Q(Path.Combine(App.Web, @"agza\setup\" + name)) + args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = App.Root };
     using (var p = Process.Start(psi)) { p.WaitForExit(); return p.ExitCode; }
@@ -23,12 +26,12 @@ public static class Launcher {
   public static int Run() {
     bool first; using (var m = new Mutex(true, @"Local\AgzaLauncher-" + App.Root.ToLowerInvariant().Replace('\\', '/'), out first)) {
       if (!first) return 0;
-      if (Up() && Done == Want) { Open(); return 0; }
+      if (Up() && Done == Want && !Removed) { Open(); return 0; }
       Application.EnableVisualStyles(); var f = new Splash(); int code = 0; string why = "";
       var t = new Thread(() => {
         try {
           for (int k = 0; ; k++) {
-            code = Done != Want || !File.Exists(Path.Combine(App.Root, "product.json")) ? Script("init.ps1", " -Root " + App.Q(App.Root)) : Script("start.ps1", "");
+            code = Done != Want || Removed || !File.Exists(Path.Combine(App.Root, "product.json")) ? Script("init.ps1", " -Root " + App.Q(App.Root)) : Script("start.ps1", "");
             if (code != 3 || k > 200) break; Thread.Sleep(1500);                // تجهيز تاني شغال (التسطيب نفسه): يستنى
           }
           if (code == 0 && Done != Want) { Directory.CreateDirectory(Path.Combine(App.Root, "conf")); File.WriteAllText(Path.Combine(App.Root, @"conf\version.txt"), Want); }

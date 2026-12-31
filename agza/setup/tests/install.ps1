@@ -2,11 +2,21 @@
 #   install.ps1 -Setup Agza-Setup.exe -Part data      كل أنواع النسخ، ونسخة فارما فلاي بقارئ مايكروسوفت اللي بينزل مع النقل
 #   install.ps1 -Setup Agza-Setup.exe -Part screens   أول تشغيل بالكيبورد، كل الشاشات بالتصميمين، بيعة، تحديث فوقها، والإزالة
 param([Parameter(Mandatory = $true)][string]$Setup, [ValidateSet('data', 'screens')][string]$Part = 'data', [string]$Samples = 'samples', [string]$Shots = '', [string]$Newer = '')
-$ErrorActionPreference = 'Stop'; $env:AGZA_NO_WINDOW = '1'; $here = $PSScriptRoot; $script:bad = 0
+$ErrorActionPreference = 'Stop'; $env:AGZA_NO_WINDOW = '1'; $here = $PSScriptRoot; $script:bad = 0; $script:at = @()
 function Check([bool]$ok, [string]$what) { if ($ok) { "OK   $what" } else { "FAIL $what"; $script:bad++ } }
+# قارئ مايكروسوفت (نسخة فارما فلاي) مابيقومش على هارد قطاعه أكبر من 4096: أجزا بتقول كده وبتعرض ضبط الويندوز، وبعده ريستارت. بعض ماكينات GitHub هاردها كده
+# (2026-12-31)، وماكينة الاختبار مابتتعملش ريستارت: جزء الداتا بيتجرّب على هارد وهمي قطاعه 4096، فالنتيجة واحدة على أي ماكينة
+function New-TestDisk {
+  $ld = Join-Path $env:LOCALAPPDATA 'Microsoft\Microsoft SQL Server Local DB'; if (Test-Path $ld) { Remove-Item -LiteralPath $ld -Recurse -Force }; New-Item -ItemType Directory -Force $ld | Out-Null
+  $f = 'C:\agza-test.vhdx'; $s = Join-Path $env:TEMP 'agza-disk.txt'
+  "create vdisk file=$f maximum=30000 type=expandable", "select vdisk file=$f", 'attach vdisk', 'convert gpt', 'create partition primary size=6000', 'format fs=ntfs quick', "assign mount=`"$ld`"", 'create partition primary', 'format fs=ntfs quick', 'assign letter=V' | Set-Content $s -Encoding ascii
+  $o = diskpart.exe /s $s; if ($LASTEXITCODE -or -not (Test-Path 'V:\')) { $o; throw 'الهارد الوهمي مااتعملش' }
+  foreach ($d in 'C:', 'V:') { "$d " + ((fsutil.exe fsinfo sectorinfo $d | Select-String 'PhysicalBytesPerSectorForPerformance|FileSystemEffective' | ForEach-Object { "$_".Trim() -replace '\s+', ' ' }) -join ' | ') }
+  $script:at = @('/DIR=V:\Agza')
+}
 function Install([string]$file) {
   $log = Join-Path $env:TEMP 'agza-setup.log'; $t = Get-Date
-  $p = Start-Process $file -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log" -PassThru -Wait
+  $p = Start-Process $file -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$log") + $script:at) -PassThru -Wait
   if ($p.ExitCode) { Get-Content $log -Tail 40; throw "التسطيب رجّع $($p.ExitCode)" }
   "التسطيب: $([int]((Get-Date) - $t).TotalSeconds) ثانية"
 }
@@ -21,6 +31,7 @@ function Tick { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-
 function Http([string]$path, $body, [string]$token) { try { $h = @{}; if ($token) { $h.Authorization = "Bearer $token" }; return [int](Invoke-WebRequest "$base$path" -Method Post -ContentType 'application/json' -Headers $h -Body ($body | ConvertTo-Json) -UseBasicParsing).StatusCode } catch { return [int]$_.Exception.Response.StatusCode } }
 function Psql([string]$q) { $c = Cfg; $env:PGPASSWORD = (Get-Content (Join-Path $script:dir 'secrets\postgres.txt') -Raw).Trim(); $env:PGCLIENTENCODING = 'UTF8'; try { (& (Join-Path $script:dir 'bin\pg\pgsql\bin\psql.exe') -h 127.0.0.1 -p $c.pgPort -U postgres -d $c.db -qXAtc $q) -join "`n" } finally { $env:PGPASSWORD = $null } }
 try {
+  if ($Part -eq 'data' -and $env:GITHUB_ACTIONS -eq 'true') { New-TestDisk }
   Install $Setup
   $key = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -eq 'أجزا' }
   Check ([bool]$key) 'مكتوب في «البرامج المتسطبة» باسم أجزا'; $script:dir = "$($key.InstallLocation)".TrimEnd('\'); "المكان: $script:dir"
