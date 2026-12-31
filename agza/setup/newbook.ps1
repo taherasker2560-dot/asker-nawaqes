@@ -54,6 +54,23 @@ function Remove-Left {
       Where-Object { $_.Name -match '(\d+)\.(tmp\.sql|sql|tmp)$' -and "$((Get-Process -Id $Matches[1] -ErrorAction SilentlyContinue).ProcessName)" -notlike 'powershell*' } | Remove-Item -Force -ErrorAction SilentlyContinue
   }
 }
+# Agza.exe في الخلفية: سطور «@P نسبة نص» بتروح للشاشة، والباقي بيرجع. $a → $b مكانه في شريط الشغل كله
+function Invoke-Agza([string]$exe, [string]$argLine, [double]$a, [double]$b) {
+  $psi = New-Object Diagnostics.ProcessStartInfo (Join-Path $Root $exe)
+  $psi.Arguments = $argLine; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+  $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+  $p = [Diagnostics.Process]::Start($psi); $err = $p.StandardError.ReadToEndAsync(); $out = @(); $last = [datetime]::MinValue; $pct = $a
+  while ($null -ne ($l = $p.StandardOutput.ReadLine())) {
+    $l = $l.TrimStart([char]0xFEFF)
+    if ($l.StartsWith('@P ')) {
+      $x = $l.Split(' ', 3); $v = [double]::Parse($x[1], [Globalization.CultureInfo]::InvariantCulture); if ($v -ge 0) { $pct = $a + ($b - $a) * $v / 100 }
+      if (((Get-Date) - $last).TotalMilliseconds -gt 400) { $last = Get-Date; Set-Job @{ step = $x[2]; pct = [math]::Round($pct, 1) } }
+    } elseif ($l) { $out += $l }
+  }
+  $p.WaitForExit()
+  if ($p.ExitCode) { throw $(if ($err.Result.Trim()) { $err.Result.Trim() } else { "$exe وقف ($($p.ExitCode))" }) }
+  return ($out -join "`n")
+}
 function Step([string]$text, [double]$pct) { [void](Log $text); Set-Job @{ step = $text; pct = [math]::Round($pct, 1) } }
 
 # الدفتر الخام: ملفات db\ بالترتيب وبعدها كل التعديلات، في تشغيلة psql واحدة (كل ملف في عملية لوحده، ومتسجل في ph.schema_migrations

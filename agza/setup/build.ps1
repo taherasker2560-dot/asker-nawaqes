@@ -1,5 +1,5 @@
 ﻿# بيبني ملف التسطيب من الأول للآخر (على ويندوز، GitHub بيشغّله):
-#   build.ps1 -Version 1.0.0 -Out C:\build     ← C:\build\Agza-Setup.exe
+#   build.ps1 -Version 1.0.0 -Out C:\build     ← C:\build\Agza-Setup.exe، وC:\build\update (اللي «تحديث البرنامج» بينزّله: version.json وملفاته)
 # محركات الدفتر من مواقعها الرسمية بنسخة ثابتة وبصمة SHA-256 متسجلة هنا: ملف اتغيّر = البناء بيقف
 param([Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Cache = '', [switch]$NoInstaller)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
@@ -55,6 +55,33 @@ if ((Get-Content $lic -Raw) -notmatch 'PostgreSQL Global Development Group') { t
 Copy-Item $lic (Join-Path $bin 'pg\pgsql\LICENSE') -Force
 & node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version; if ($LASTEXITCODE) { throw 'build.mjs' }
 & (Join-Path $PSScriptRoot 'build-exe.ps1') -Out $src -Version $Version
+# «تحديث البرنامج» من جوه أجزا (update.ps1): البرنامج لوحده كام ميجا، والمحركات والصور كل واحد في ملفه ومعاه بصمة اللي جواه (id.txt): بينزلوا لو اتغيّروا بس
+function Get-Sha([string]$t) { $h = [Security.Cryptography.SHA256]::Create(); try { return (($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $h.Dispose() } }
+function Get-Tree([string]$d) { $n = $d.TrimEnd('\').Length + 1; $l = [string[]]@(Get-ChildItem -LiteralPath $d -Recurse -File | ForEach-Object { $_.FullName.Substring($n) }); [Array]::Sort($l, [StringComparer]::Ordinal); return $l }
+# مكتبات ميكروسوفت بتتغيّر مع ماكينة البناء نفسها: مش سبب إن المحركات تنزل تاني
+function Set-Id([string]$d) {
+  $s = New-Object Text.StringBuilder; foreach ($f in (Get-Tree $d)) { if ($f -eq 'id.txt' -or $f -match '\\(vcruntime140|vcruntime140_1|msvcp140)\.dll$') { continue }; [void]$s.Append($f + ' ' + (Get-FileHash -LiteralPath (Join-Path $d $f) -Algorithm SHA256).Hash + "`n") }
+  $id = (Get-Sha $s.ToString()).Substring(0, 16); [IO.File]::WriteAllText((Join-Path $d 'id.txt'), $id); return $id
+}
+# نفس الملفات = نفس الـ zip بالحرف (الترتيب والتاريخ ثابتين)، والاسم من بصمته: اللي ماتغيّرش مابيترفعش تاني
+function New-Part([string]$name, [string]$tag, $list) {
+  $t = Join-Path $upd 'part.zip'; $z = [IO.Compression.ZipFile]::Open($t, 'Create')
+  try {
+    foreach ($x in $list) {
+      $e = $z.CreateEntry($x[0].Replace('\', '/'), $(if ($x[0] -match '\.(webp|jpg|png)$') { 'NoCompression' } else { 'Optimal' })); $e.LastWriteTime = [DateTimeOffset]'2026-01-01T00:00:00Z'
+      $o = $e.Open(); try { $i = [IO.File]::OpenRead($x[1]); try { $i.CopyTo($o) } finally { $i.Close() } } finally { $o.Close() }
+    }
+  } finally { $z.Dispose() }
+  $sha = (Get-FileHash -LiteralPath $t -Algorithm SHA256).Hash.ToLower(); $f = "update-$name-" + $(if ($tag) { $tag } else { $sha.Substring(0, 16) }) + '.zip'
+  Move-Item -LiteralPath $t -Destination (Join-Path $upd $f) -Force
+  $o = [ordered]@{ file = $f; size = (Get-Item (Join-Path $upd $f)).Length; sha256 = $sha }; Write-Host ('{0}  {1:n1} MB' -f $f, ($o.size / 1MB)); return $o
+}
+$upd = Join-Path $Out 'update'; if (Test-Path $upd) { Remove-Item $upd -Recurse -Force }; New-Item -ItemType Directory -Force -Path $upd | Out-Null
+$img = Join-Path $src 'web\store\img'; $bid = Set-Id $bin; $pid0 = Set-Id $img
+$app = @(Get-Tree (Join-Path $src 'web') | Where-Object { -not $_.StartsWith('store\img\') } | ForEach-Object { , @("web\$_", (Join-Path $src "web\$_")) }) + @('Agza.exe', 'Agza32.exe' | ForEach-Object { , @($_, (Join-Path $src $_)) })
+$v = [ordered]@{ version = $Version; app = New-Part 'app' $Version $app; engines = New-Part 'engines' '' @(Get-Tree $bin | ForEach-Object { , @("bin\$_", (Join-Path $bin $_)) }); photos = New-Part 'photos' '' @(Get-Tree $img | ForEach-Object { , @("img\$_", (Join-Path $img $_)) }) }
+$v.engines.id = $bid; $v.photos.id = $pid0
+[IO.File]::WriteAllText((Join-Path $upd 'version.json'), ($v | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
 if ($NoInstaller) { return }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 مش موجود' }

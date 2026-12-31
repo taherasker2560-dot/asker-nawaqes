@@ -142,6 +142,15 @@ public static class Helper {
       File.WriteAllText(LogF("job.json"), Json.Str(Json.Of("kind", kind, "state", "running", "step", "بيبدأ", "pct", 0, "pid", p.Id, "start", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))), App.Utf8);
     }
   }
+  // «تحديث البرنامج» (update.ps1): بيقفل السيرفر ده نفسه ويقوّمه تاني، فبيشتغل من غير ما يورث منه حاجة (البورت كان بيفضل ممسوك معاه)
+  static void Update() {
+    lock (Gate) {
+      if (Running()) throw new Fail(409, "فيه نقل شغال دلوقتي: استنى لما يخلص");
+      File.Delete(LogF("nostop.txt"));
+      var p = Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + App.Q(Path.Combine(App.Web, @"agza\setup\update.ps1"))) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = App.Root });
+      File.WriteAllText(LogF("job.json"), Json.Str(Json.Of("kind", "update", "state", "running", "step", "بيشوف آخر إصدار", "pct", 0, "pid", p.Id, "start", DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"))), App.Utf8);
+    }
+  }
   static Dictionary<string, object> Read(Req r) {
     var ms = new MemoryStream(); var b = new byte[65536]; int n; while ((n = r.Body.Read(b, 0, b.Length)) > 0) { ms.Write(b, 0, n); if (ms.Length > 8 << 20) throw new Fail(413, "طلب كبير"); }
     try { return ms.Length == 0 ? new Dictionary<string, object>() : Json.Obj(Encoding.UTF8.GetString(ms.ToArray())); } catch (ArgumentException) { throw new Fail(400, "طلب مش مفهوم"); }
@@ -187,6 +196,7 @@ public static class Helper {
         return Json.Of("ok", true);
       }
       case "stop": Maint(r); StopJob(); return Json.Of("ok", true);
+      case "update": Maint(r); Update(); return Json.Of("ok", true);
       case "again": CanImport(r); if (!File.Exists(LogF("request.json"))) throw new Fail(400, "مفيش نسخة: هاتها من الأول"); Start("analyse", "analyse"); return Json.Of("ok", true);
       // ضبط مايكروسوفت للهارد اللي قطاعه أكبر من 4096 (بيتطلب من الشاشة بس، والويندوز بيسأل قبله). بيشتغل بعد ريستارت
       case "disk": {

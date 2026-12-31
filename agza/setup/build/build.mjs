@@ -20,7 +20,7 @@ const files = [
   'agza.html', 'ar/bars.css', 'ar/fuzzy.js', 'ar/voice.js', 'vendor/xlsx-0.20.3.full.min.js', 'vendor/SheetJS-LICENSE.txt',
   ...ls('agza/app', /\.(js|css)$/), ...ls('agza/fonts', /./), ...ls('agza/img', /\.webp$/), ...ls('agza/db', /\.sql$/), ...ls('agza/db/migrations', /\.sql$/), ...ls('agza/import', /\.(sql|ps1)$/),
   ...['books', 'watch-books', 'backup-books', 'restore-books', 'set-password', 'drawer', 'pf-import', 'compare-report'].map((x) => 'agza/install/' + x + '.ps1'),
-  ...ls('agza/setup', /^(Caddyfile|setup\.(html|css|js)|(init|start|stop|newbook|import|mssql|device)\.ps1|server\.json|[a-z-]+\.sql)$/),
+  ...ls('agza/setup', /^(Caddyfile|setup\.(html|css|js)|(init|start|stop|update|newbook|import|mssql|device)\.ps1|server\.json|[a-z-]+\.sql)$/),
 ];
 
 const OLD = /فارما ?فلا[يى]/g, SET = /اعدادات فلا[يى]/g;
@@ -111,5 +111,5 @@ if (miss > 50) throw new Error('صور ناقصة: ' + miss);
 
 // آخر فحص على كل اللي اتكتب، بأسامي الملفات كمان
 let count = 0;
-(function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (BAD.test(e.name)) throw new Error('اسم ملف ممنوع: ' + p); if (e.isDirectory()) walk(p); else { count++; if (text.test(e.name) || /\.json$/.test(e.name)) { let s = fs.readFileSync(p, 'utf8'); if (e.name === 'server.json') s = s.replace(/https:\/\/[a-z]{20}\.supabase\.co\//, ''); if (BAD.test(s)) throw new Error('اسم ممنوع في ' + p); } } } })(web);
+(function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (BAD.test(e.name)) throw new Error('اسم ملف ممنوع: ' + p); if (e.isDirectory()) walk(p); else { count++; if (text.test(e.name) || /\.json$/.test(e.name)) { let s = fs.readFileSync(p, 'utf8'); if (e.name === 'server.json') s = s.replace(/https:\/\/[a-z]{20}\.supabase\.co\//, '').replace(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\/agza-setup\//, ''); if (BAD.test(s)) throw new Error('اسم ممنوع في ' + p); } } } })(web);
 console.log(`agza ${version}: ${count} ملف، ${Object.keys(names).length} صورة`);

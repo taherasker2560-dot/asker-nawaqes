@@ -51,6 +51,8 @@ html.lk-on, html.lk-on body { overflow: hidden; }
 .lk-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .lk-row button { width: auto; margin: 0; min-height: 44px; }
 .lk .lk-note { min-height: 24px; margin: 8px 0 0; }
+.lk-prog { height: 10px; border-radius: 9px; background: var(--kl); overflow: hidden; margin: 14px 0 4px; }
+.lk-prog i { display: block; height: 100%; width: 2%; background: var(--k); border-radius: 9px; transition: width .5s; }
 .lk .lk-note.ok { color: var(--good, #1a7a4c); } .lk .lk-note.no { color: var(--total-ink, #b3261e); }
 .lk-forgot { background: none; border: 0; font: inherit; font-size: 13.5px; color: var(--accent-ink, #1b6790); text-decoration: underline; cursor: pointer; margin-top: 12px; padding: 4px; }
 /* الصيانة فاتحة شاشة (نسخة احتياطية، أدوات): من غير القوايم ولا الرئيسية */

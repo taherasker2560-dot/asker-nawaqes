@@ -36,7 +36,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: agza-setup
-          path: C:\agza-out\Agza-Setup.exe
+          path: |
+            C:\agza-out\Agza-Setup.exe
+            C:\agza-out\update\*
           compression-level: 0
           retention-days: 7
   # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
@@ -99,7 +101,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - name: Install it and use it
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/install.ps1 -Setup C:\dl\Agza-Setup.exe -Part ${{ matrix.part }} -Samples C:\samples -Shots C:\shots; if ($LASTEXITCODE) { exit 1 }
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/install.ps1 -Setup C:\dl\Agza-Setup.exe -Part ${{ matrix.part }} -Samples C:\samples -Shots C:\shots -Parts C:\dl\update; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always() && matrix.part == 'screens'
         with:
@@ -123,5 +125,13 @@ jobs:
         run: |
           gh release view agza-setup >/dev/null 2>&1 || gh release create agza-setup --prerelease --target "$GITHUB_SHA" --title 'Agza' --notes 'أجزا لويندوز 10 و11 (64 بت): نزّل Agza-Setup.exe وشغّله.'
           gh release upload agza-setup Agza-Setup.exe --clobber
+          # what the program's own update button reads: the parts first (a part that did not change has the same name and stays), version.json last
+          list() { gh release view agza-setup --json assets -q '.assets[].name'; }
+          gh release download agza-setup -p version.json -O before.json || echo '{}' > before.json
+          have=$(list)
+          for f in update/update-*.zip; do grep -qxF "$(basename "$f")" <<< "$have" || gh release upload agza-setup "$f"; done
+          gh release upload agza-setup update/version.json --clobber
+          # older parts go away; the ones of the version before this one stay (a pharmacy may be downloading them now)
+          for n in $(list | grep '^update-'); do grep -qF "\"$n\"" update/version.json before.json || gh release delete-asset agza-setup "$n" --yes; done
           sha256sum Agza-Setup.exe
         shell: bash
