@@ -48,7 +48,7 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const db = () => root.AskerApp && root.AskerApp.client;
   const SEEN = 'asker-notes-arrival';
-  let notes = [], presence = null, loading = false, unavailable = false;
+  let notes = [], presence = null, ownAt = 0, loading = false, unavailable = false;
   const seen = () => { try { return localStorage.getItem(SEEN) || ''; } catch (e) { return ''; } };
   const markSeen = (v) => { try { localStorage.setItem(SEEN, String(v)); } catch (e) {} };
 
@@ -106,8 +106,14 @@
       notes = n.data || []; presence = p.data || null; unavailable = false;
     } catch (e) {
       if (missing(e)) unavailable = true; else say('مقدرتش أجيب الملاحظات: ' + (e && e.message), true);
-    } finally { loading = false; draw(); }
+    } finally { loading = false; ownAt = Date.now(); draw(); }
   }
+  // the look of every minute brings them too (ar/notify.js, one answer for the whole page, 2026-12-31). One that was asked before his own change here ended is older than what is on the screen
+  root.addEventListener && root.addEventListener('asker-pulse', (e) => {
+    const p = e.detail || {};
+    if (!Array.isArray(p.notes) || loading || adding || !(p.asked > ownAt)) return;
+    notes = p.notes; presence = p.presence || null; unavailable = false; draw();
+  });
   let adding = false;
   async function add() {
     const inp = $('ntText'), text = clean(inp && inp.value);
@@ -125,8 +131,9 @@
     await load();
   }
   async function change(id, patch) {
+    ownAt = Date.now() + 60e3;   // until the list is read after it (load)
     const { error } = await db().from('ar_notes').update(patch).eq('id', isNaN(Number(id)) ? id : Number(id));
-    if (error) { say('مقدرتش أعدّل: ' + error.message, true); return; }
+    if (error) { ownAt = 0; say('مقدرتش أعدّل: ' + error.message, true); return; }
     await load();
   }
   const done = (id) => change(id, { status: 'done', done_at: new Date().toISOString() });
@@ -145,7 +152,7 @@
     });
     $('ntText')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
     // a quick look every 30 seconds while «الرئيسية» is open and the bot is signed in; the first one as soon as it is
-    const tick = () => { const h = $('homePanel'); if (h && !h.classList.contains('hidden') && db() && !$('app')?.classList.contains('hidden')) load(); };
+    const tick = () => { const h = $('homePanel'); if (h && !h.classList.contains('hidden') && db() && !$('app')?.classList.contains('hidden') && !(root.AskerNotify && root.AskerNotify.pulsed && root.AskerNotify.pulsed())) load(); };
     setInterval(tick, 30000);
     setTimeout(tick, 2500);
     setTimeout(tick, 7000);

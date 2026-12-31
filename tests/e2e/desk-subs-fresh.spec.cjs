@@ -33,7 +33,7 @@ run('Desk cashier: the side column «بدايل الصنف المختار» take
  await shot(page,'desk-subs-before');
  // the line for PANTO C is uploaded; the window is left alone for 40 minutes, then it comes to the front again
  // (the column is drawn again through the sale's own redraw: ar/tempsale.js «asker-subs» → drawCart → persist → «asker-ts-change» → ar/desk-pos.js render; this test keeps that chain)
- await page.evaluate((l)=>{window.__tables.ar_store_generic.push(l);const c=window.AskerApp.client,f=c.from.bind(c);window.__gReads=0;c.from=(t)=>{if(t==='ar_store_generic')window.__gReads++;return f(t)}},gen(91003));
+ await page.evaluate((l)=>{window.__tables.ar_store_generic.push(l);const c=window.AskerApp.client,f=c.from.bind(c);window.__gReads=0;c.from=(t)=>{const b=f(t);if(t==='ar_store_generic'){const q=b.select;b.select=(cols,...a)=>{if(cols!=='updated_at')window.__gReads++;return q(cols,...a)}}return b}},gen(91003));
  await later(page,40);
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await page.waitForSelector('#pf .pf-subs [data-pf-swap="91003"]');

@@ -68,10 +68,12 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   let data = null, loading = null, loadedAt = 0, failed = false;   // failed: the file could not be read now (not «there is none»)
   // the distributor's number of each company (owner 2026-11-20: «موزع هنبعتله بيان مرتجعات»; ar/vendors.js keeps them, owner only): vendor id → {phone, name}
-  let dist = new Map();
+  let dist = new Map(), distAt = 0;
   const isStaff = () => !!(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
-  async function loadDist() {
+  async function loadDist(force) {
     if (!db() || isStaff()) { dist = new Map(); return; }
+    if (!force && Date.now() - distAt < 30 * 60e3) return;   // the minute's look (ar/notify.js) needs the count only; opening the page reads them again
+    distAt = Date.now();
     try {
       const { data: rows, error } = await db().from('ar_vendor_contacts').select('vendor_id,phone,name').eq('role', 'distributor');
       dist = error ? new Map() : new Map((rows || []).map((r) => [String(r.vendor_id), { phone: String(r.phone), name: r.name || '' }]));
@@ -118,7 +120,7 @@
         const gone = error && /not.?found/i.test(error.message || '');
         failed = !gone && !!(error || !blob);
         data = gone ? null : error || !blob ? data : parse(JSON.parse(await blob.text()));   // a refresh the net cut keeps what is on the screen
-        await loadDist();
+        await loadDist(force);
         loadedAt = Date.now();
       } catch (e) { failed = true; /* what is on the screen stays */
       } finally {

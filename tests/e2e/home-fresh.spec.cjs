@@ -14,8 +14,8 @@ const seed=(page)=>page.evaluate((Y)=>{
 },Y);
 const ready=(page)=>page.waitForFunction(()=>/\d/.test(document.getElementById('shStats')?.textContent||''));
 const later=(page,min)=>page.evaluate((m)=>{if(!window.__realNow)window.__realNow=Date.now.bind(Date);window.__skew=(window.__skew||0)+m*60000;Date.now=()=>window.__realNow()+window.__skew},min);
-// how many times the page asked the server for each table since this call (the fake holds far less than a page, so one read = one call of from(table))
-const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.from.bind(c);window.__tblReads={};c.from=(t)=>{window.__tblReads[t]=(window.__tblReads[t]||0)+1;return f(t)}});
+// how many times the page read each table since this call (the fake holds far less than a page, so one read = one call of from(table)); the small question «the newest date» before a reading is not counted
+const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.from.bind(c);window.__tblReads={};c.from=(t)=>{const b=f(t),s=b.select;b.select=(cols,...a)=>{if(cols!=='updated_at')window.__tblReads[t]=(window.__tblReads[t]||0)+1;return s(cols,...a)};return b}});
 const reads=(page,t)=>page.evaluate((t)=>window.__tblReads[t]||0,t);
 const names=(page)=>page.$$eval('#hsItems .hs-item strong',x=>x.map(e=>e.textContent.trim()));
 const search=async(page,q)=>{await page.fill('#hsQ',q);await page.waitForFunction(()=>document.querySelectorAll('#hsItems .hs-item').length>0||/مفيش/.test(document.getElementById('hsStatus')?.textContent||''))};
