@@ -18,8 +18,9 @@ import kotlin.math.sqrt
  * One microphone stream (with the phone's echo canceller), cut into sentences where he stops talking. Each sentence gets, on the phone
  * and offline: its voiceprint (Models.speaker) and whether it is the word «آدم» (Models.speech). AdamService decides what to do with it.
  *  - Nothing is lost at the start: 0.4 s before the first sound is kept, and the ear never closes between sentences.
- *  - While Adam speaks his own voice comes back into the microphone: a sentence then needs to be clearly louder than that echo for
- *    about a quarter second; then [onBargeIn] asks AdamService whether it is HIS voice (he cut Adam to say something else).
+ *  - While Adam speaks his own voice comes back into the microphone: a sentence then needs to be clearly louder than that echo
+ *    (EchoGate); then [onBargeIn] asks AdamService whether it is HIS voice (he cut Adam to say something else), and [onLong] has the
+ *    words checked when there is no voiceprint and the sentence goes on.
  * The reading runs on its own thread; the voiceprint on a worker thread; both callbacks come on the main thread.
  */
 class Ear(
@@ -28,6 +29,7 @@ class Ear(
     private val isSpeaking: () -> Boolean,
     private val onSegment: (Segment) -> Unit,
     private val onBargeIn: (Int, FloatArray?) -> Unit,
+    private val onLong: (Int, ShortArray) -> Unit,
 ) {
     /** One sentence: its sound, how long (ms), how much of it was voice, its voiceprint, and «آدم» heard at its start. */
     class Segment(val id: Int, val pcm: ShortArray, val ms: Int, val voicedMs: Int, val vector: FloatArray?, val wake: Boolean,
@@ -37,6 +39,9 @@ class Ear(
         const val RATE = 16000
         private const val FRAME = 320                 // 20 ms
         private const val PREROLL = RATE * 4 / 10     // 0.4 s kept before the first sound
+        private const val PREROLL_OVER = RATE * 7 / 10 // over Adam's voice it takes longer to be sure: 0.7 s
+        private const val OVER_END_MS = 500           // over Adam's voice a sentence ends sooner: «وقف» must not wait
+        private const val LONG_MS = 1500
         private const val MAX_MS = 20_000
         private const val MIN_VOICED_MS = 260
         private const val BARGE_MS = 400
@@ -133,17 +138,16 @@ class Ear(
 
     private fun loop(r: AudioRecord) {
         val frame = ShortArray(FRAME)
-        val pre = Ring(PREROLL)
+        val pre = Ring(PREROLL_OVER)
+        val gate = EchoGate()
         var seg: Grow? = null
         var voiced = 0
         var voicedOver = 0      // of it, while Adam was speaking
         var silent = 0
         var during = false
         var bargeAsked = false
+        var longAsked = false
         var segId = 0
-        val loudHistory = BooleanArray(15)
-        var hi = 0
-        var echo = -70.0
         var zeroSince = 0L
         var lastSpeakAt = 0L
         while (running) {
@@ -158,28 +162,16 @@ class Ear(
             if (speaking) lastSpeakAt = now
             // Adam's beep, and the room's echo for 0.3 s after he stops, do not start a sentence (the 0.4 s kept before still holds his words)
             val muted = now < muteUntil || (!speaking && now - lastSpeakAt < 300)
-            if (seg == null && !muted) {
-                // the room's own noise: follows a quieter room at once, a louder one slowly (a voice does not raise it)
-                if (!speaking) floorDb = if (db < floorDb) floorDb * 0.8 + db * 0.2 else minOf(floorDb + 0.03, -20.0)
-                else echo = echo * 0.9 + db * 0.1
-            }
-            if (!speaking) echo = -70.0
-            val bar = if (speaking) max(floorDb + 12, echo + 9) else floorDb + 10
-            // his voice through the call microphone is VERY quiet on this phone (about -55 dBFS, its noise handling leaves digital silence
-            // around it): a bar of -58 cut every sentence into pieces of 0.3 s (11-17); anything above -80 and above the room's noise counts
-            val loud = !muted && db > bar && db > -80
-            loudHistory[hi] = loud; hi = (hi + 1) % loudHistory.size
+            val loud = gate.loud(db, speaking, seg != null, muted)
+            floorDb = gate.floorDb
             val s = seg
             if (s == null) {
                 pre.add(frame, n)
-                // over Adam's own voice: 240 ms of the last 300 must be loud; otherwise 60 ms of the last 100
-                val window = if (speaking) 15 else 5
-                val need = if (speaking) 12 else 3
-                if (countLast(loudHistory, hi, window) >= need) {
-                    val g = Grow(RATE * 4); g.add(pre.all())
+                if (gate.begins(speaking)) {
+                    val g = Grow(RATE * 4); g.add(pre.all(if (speaking) PREROLL_OVER else PREROLL))
                     seg = g
                     pre.clear()
-                    voiced = need * 20; voicedOver = if (speaking) voiced else 0; silent = 0; during = speaking; bargeAsked = false; segId = ++segSeq
+                    voiced = gate.voicedMs(speaking); voicedOver = if (speaking) voiced else 0; silent = 0; during = speaking; bargeAsked = false; longAsked = false; segId = ++segSeq
                     inSentence = true
                 }
             } else {
@@ -190,14 +182,19 @@ class Ear(
                     val copy = s.copy(); val id = segId
                     worker.execute { val a = analyze(copy); main.post { onBargeIn(id, a.vector) } }
                 }
+                if (during && !longAsked && voiced >= LONG_MS && isSpeaking()) {
+                    longAsked = true
+                    val copy = normalize(s.copy()); val id = segId
+                    main.post { onLong(id, copy) }
+                }
                 val ms = s.size * 1000 / RATE
-                if (silent >= endMs || ms >= MAX_MS) {
+                if (silent >= (if (during && isSpeaking()) OVER_END_MS else endMs) || ms >= MAX_MS) {
                     // the pause at the end is not sent (only 0.2 s of it)
                     val keep = s.size - max(0, (silent - 200) * RATE / 1000)
                     // «over Adam» only when most of it was while he spoke (his echo); he answering right as Adam ends is HIS sentence
                     val pcm = normalize(s.copy(keep)); val v = voiced; val id = segId; val d = during && voicedOver * 10 >= voiced * 6
                     seg = null; inSentence = false
-                    java.util.Arrays.fill(loudHistory, false)
+                    gate.reset()
                     if (v >= MIN_VOICED_MS) worker.execute {
                         val a = analyze(pcm)
                         main.post { onSegment(Segment(id, pcm, pcm.size * 1000 / RATE, v, a.vector, a.wake, a.conf, a.words, d)) }
@@ -373,19 +370,14 @@ class Ear(
         return if (rms < 1.0) -100.0 else 20 * log10(rms / 32768.0)
     }
 
-    private fun countLast(h: BooleanArray, next: Int, window: Int): Int {
-        var c = 0
-        for (k in 1..window) if (h[(next - k + h.size) % h.size]) c++
-        return c
-    }
-
     /** The last [cap] samples. */
     private class Ring(cap: Int) {
         private val buf = ShortArray(cap)
         private var pos = 0
         private var full = false
         fun add(f: ShortArray, n: Int) { for (i in 0 until n) { buf[pos] = f[i]; pos = (pos + 1) % buf.size; if (pos == 0) full = true } }
-        fun all(): ShortArray = if (!full) buf.copyOfRange(0, pos) else ShortArray(buf.size) { buf[(pos + it) % buf.size] }
+        /** The newest [n] of them. */
+        fun all(n: Int): ShortArray { val a = if (!full) buf.copyOfRange(0, pos) else ShortArray(buf.size) { buf[(pos + it) % buf.size] }; return if (a.size <= n) a else a.copyOfRange(a.size - n, a.size) }
         fun clear() { pos = 0; full = false }
     }
 

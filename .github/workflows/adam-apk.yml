@@ -63,6 +63,11 @@ jobs:
         if: steps.ks.outputs.cache-hit != 'true'
         run: |
           keytool -genkeypair -keystore ~/adam.keystore -storepass adam-sideload -keypass adam-sideload -alias adam -keyalg RSA -keysize 2048 -validity 9125 -dname "CN=Adam sideload"
+      # the ear's gate and the stop words, without a phone
+      - name: Test the ear
+        working-directory: adam-android
+        shell: bash
+        run: gradle testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
       - name: Build the app
         working-directory: adam-android
         env:

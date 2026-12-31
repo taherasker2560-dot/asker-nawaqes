@@ -60,7 +60,7 @@ class AdamService : Service() {
         }
 
         private val YES = setOf("ايوه", "ايوة", "ايوا", "اه", "ااه", "نعم", "تمام", "ماشي", "اوكي", "اوكيه", "يلا", "اعمل", "اكيد", "طبعا", "موافق", "ابعت", "كمل", "اتفضل", "ok", "okay", "yes")
-        private val NO = setOf("لا", "لأ", "لاء", "بلاش", "الغي", "الغيه", "لغي", "وقف", "ماتعملش", "متعملش", "مش", "no")
+        private val NO = setOf("لا", "لأ", "لاء", "بلاش", "الغي", "الغيه", "لغي", "وقف", "اقف", "اقفل", "اسكت", "ماتعملش", "متعملش", "مش", "no")
 
         private fun fold(s: String): String = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFKC)
             .replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
@@ -201,7 +201,7 @@ class AdamService : Service() {
         speaker = Speaker(this, main) { log(it) }
         listener = Listener(this, main) { log(it) }
         Voiceprint.load(this)
-        ear = Ear(main, { log(it) }, { speaker.talking }, { onSegment(it) }, { id, v -> onBargeIn(id, v) })
+        ear = Ear(main, { log(it) }, { speaker.sounding }, { onSegment(it) }, { id, v -> onBargeIn(id, v) }, { id, pcm -> onLongOver(id, pcm) })
         ear.ctxDir = filesDir
         Thread {
             val ok = Models.prepare(this) { log(it) }
@@ -237,7 +237,7 @@ class AdamService : Service() {
             // «اسأل» on the notification: also cuts a list that is being read
             // also the side key («اسأل آدم», ListenActivity) and the tile: a conversation starts at once, without the word
             ACTION_ASK_AGAIN -> if (modelsReady) { walk = null; enrolling = null; speaker.stop(); cancelHear(); startConvo() } else askWhenReady = true
-            ACTION_STOP_WALK -> { walk = null; speaker.stop(); cancelHear(); log("walk stopped from the notification"); goIdle() }
+            ACTION_STOP_WALK -> hush("from the notification")
             ACTION_TEXT -> {
                 val t = intent.getStringExtra("text")?.trim() ?: ""
                 // idle=1 over adb: as if he had said a «لي» command without the name
@@ -328,24 +328,37 @@ class AdamService : Service() {
     private fun onSegment(s: Ear.Segment) {
         if (!alive) return
         val sc = Voiceprint.score(s.vector)
-        // a sentence that began while Adam spoke is his own voice coming back, unless it cut him (then it is the next request)
-        if (s.duringSpeech && s.id != bargeSeg) { log("echo of Adam's voice skipped (" + s.ms + " ms)"); return }
+        // a sentence that began while Adam spoke: his own voice coming back, or somebody talking over him; the words tell which
+        if (s.duringSpeech && s.id != bargeSeg) {
+            if (enrolling == null && state != "idle" && mayBeStop(s, sc)) checkOver(s.id, s.pcm, sc, s)
+            else log("echo of Adam's voice skipped (" + s.ms + " ms)")
+            return
+        }
         if (enrolling != null) { enrollSegment(s); return }
         if (state == "idle") { idleSegment(s, sc); return }
         val w = want
-        if (w == null || w.busy) { log("a sentence while $state, skipped"); return }
+        if (w == null || w.busy) {
+            // he is waiting for the answer: only «وقف» counts
+            if (w == null && (state == "thinking" || state == "speaking") && s.ms < 5000 && mayBeStop(s, sc)) checkOver(s.id, s.pcm, sc, s)
+            else log("a sentence while $state, skipped")
+            return
+        }
         val ok = Voiceprint.accepts(sc, s.ms)
         Voiceprint.note(sc, s.ms, ok, w.mode)
         if (!ok) { log("not his voice (%.2f under %.2f), still waiting".format(sc, Voiceprint.barFor(s.ms))); return }
         w.busy = true
         if (inConvo) Voiceprint.learn(this, s.vector, sc, s.ms)?.let { log(it) }
         val t0 = System.currentTimeMillis()
+        // the sentence that cut Adam holds some of his voice too: its words are compared with his all the same
+        val said = if (s.id == bargeSeg) speaker.saying else ""
         Thread {
-            val r = Api.hear(this, s.pcm, "convo", sc)
+            val r = Api.hear(this, s.pcm, "convo", sc, said)
             main.post {
                 if (want !== w) return@post
                 want = null
                 if (r == null || !r.optBoolean("ok")) { log("hear failed"); w.onFail(SpeechRecognizer.ERROR_NETWORK); return@post }
+                if (r.optBoolean("stop") || (r.optBoolean("enough") && !collecting)) { hush("he said so"); return@post }
+                if (r.optBoolean("echo")) { log("it was Adam's own voice, still waiting"); w.onFail(SpeechRecognizer.ERROR_NO_MATCH); return@post }
                 val t = r.optString("text").trim()
                 log("heard in " + (System.currentTimeMillis() - t0) + " ms (" + s.ms + " ms of voice, print %.2f)".format(sc))
                 if (t.isEmpty()) w.onFail(SpeechRecognizer.ERROR_NO_MATCH) else w.onText(t)
@@ -385,16 +398,95 @@ class AdamService : Service() {
         }.start()
     }
 
-    /** He talked over Adam: if it is his voice, Adam stops at once and his sentence is the next request (or the answer Adam waits for). */
+    /**
+     * He talked over Adam: if it is his voice (his voiceprint), Adam stops at once and his sentence is the next request (or the answer Adam
+     * waits for). Without a voiceprint a loud sound over Adam proves nothing: until 2026-12-31 it was taken as him, and it was mostly Adam's
+     * own voice, so Adam cut himself and answered himself. The words decide then (checkOver).
+     */
     private fun onBargeIn(id: Int, v: FloatArray?) {
-        if (!alive || !speaker.talking || enrolling != null || state == "idle") return
+        if (!alive || !speaker.talking || enrolling != null || state == "idle" || !Voiceprint.enrolled) return
         val sc = Voiceprint.score(v)
         // his voice is mixed with Adam's here, so the bar is a little lower than for a sentence alone
-        val ok = !Voiceprint.enrolled || (sc > -2f && sc >= Voiceprint.barFor(800) - 0.05f)
+        val ok = sc > -2f && sc >= Voiceprint.barFor(800) - 0.05f
         Voiceprint.note(sc, 800, ok, "cut")
         if (!ok) { log("a voice over Adam's (%.2f), not his".format(sc)); return }
         log("he cut Adam's speech (print %.2f)".format(sc))
         bargeSeg = id
+        cutTo()
+    }
+
+    // ---------- Adam does not hear himself, and is quiet when told (owner 2026-12-31: «انا عايزك توقف ادم … وما هوش فاهمني») ----------
+    @Volatile
+    private var epoch = 0                       // goes up with every «وقف»: an answer that was on its way is not spoken any more
+    private val hushed = HashSet<Long>()        // the requests he silenced: their answers come as a notification only
+    private var overId = 0                      // the sentence over Adam's voice whose words are being checked
+    private var overWhole: Ear.Segment? = null  // it ended while its first part was being checked
+
+    /** His voice; or too short, and too mixed with Adam's, for the voiceprint to say: «وقف» must not be lost for that (checkOver then looks for it only). */
+    private fun mayBeStop(s: Ear.Segment, sc: Float) = s.ms < 3000 || s.vector == null || Voiceprint.accepts(sc, s.ms)
+
+    /** A sentence over Adam's voice goes on and there is no voiceprint to tell whose it is: its first part is checked by the words. */
+    private fun onLongOver(id: Int, pcm: ShortArray) {
+        if (!alive || enrolling != null || state == "idle" || Voiceprint.enrolled || id == bargeSeg) return
+        checkOver(id, pcm, -2f, null)
+    }
+
+    /**
+     * Heard while Adam speaks or thinks: the server writes the words and compares them with what Adam is saying. His own voice: he goes on.
+     * «وقف»: quiet. Somebody talking over his answer: he stops and it is the next request. [whole] = the sentence, when it is over.
+     */
+    private fun checkOver(id: Int, pcm: ShortArray, sc: Float, whole: Ear.Segment?) {
+        if (overId != 0) { if (overId == id) overWhole = whole else log("a sentence over Adam skipped: the last one is still being checked"); return }
+        overId = id; overWhole = null
+        val onlyStop = Voiceprint.enrolled && !Voiceprint.accepts(sc, whole?.ms ?: 0)    // not surely his voice: it may only be «وقف»
+        val e = epoch
+        val said = speaker.saying
+        speaker.duck(true)
+        Thread {
+            val r = Api.hear(this, pcm, "convo", sc, said)
+            main.post {
+                val rest = overWhole
+                overId = 0; overWhole = null
+                speaker.duck(false)
+                if (!alive || e != epoch || enrolling != null || state == "idle") return@post
+                val text = if (r != null && r.optBoolean("ok")) r.optString("text").trim() else ""
+                when {
+                    text.isEmpty() -> log("over Adam: nothing clear")
+                    r!!.optBoolean("stop") || (r.optBoolean("enough") && !collecting && !onlyStop) -> hush("he said so")
+                    r.optBoolean("echo") -> log("over Adam: his own voice, going on")
+                    onlyStop || state == "thinking" -> log("over Adam: not «وقف», skipped")
+                    else -> {
+                        log("he talked over Adam (by the words)")
+                        if (state == "speaking") cutTo()
+                        if (whole != null) deliver(text)
+                        else { bargeSeg = id; if (rest != null) onSegment(rest) }
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /** The words go to whoever waits for his next sentence. */
+    private fun deliver(text: String) {
+        val w = want ?: return
+        if (w.busy) return
+        want = null
+        w.onText(text)
+    }
+
+    /** «وقف / اسكت / اقفل»: quiet at once, in the middle of anything, back to waiting for «آدم». Nothing that waited for his «أيوه» is done. */
+    private fun hush(why: String) {
+        epoch++
+        log("quiet: $why")
+        if (current != 0L) hushed.add(current)
+        current = 0; pendingConfirm = 0; walk = null; enrolling = null
+        speaker.stop()
+        cancelHear()
+        buzz()
+        goIdle()
+    }
+
+    private fun cutTo() {
         speaker.stop()
         buzz()
         val w = walk
@@ -599,6 +691,8 @@ class AdamService : Service() {
             saySimple("تمام")
             return
         }
+        if (Stop.now(text) || (!collecting && Stop.enough(text))) { hush("he said so"); return }
+        if (collecting && Stop.enough(text)) { finishDictation(); return }
         // «سجّل بصمتي» / «بصمة صوتي»: his voiceprint (in a conversation his voice already passed the old one, if there is one)
         if (!collecting && ENROLL_WORDS.containsMatchIn(fold(text))) { startEnroll(); return }
         val (piece, done) = stripDone(text)
@@ -646,26 +740,28 @@ class AdamService : Service() {
         val c = convo
         val hist = org.json.JSONArray(); for (t in talkHistory) hist.put(t)
         val tc = if (idle) null else talkCtx
+        val e = epoch
         Thread {
             // the fast brain first (one call, ~2 s); handed over / no answer: the laptop's queue, as before
             val t0 = System.currentTimeMillis()
             val t = Api.talk(this, text, if (idle) org.json.JSONArray() else hist, tc, idle)
             if (t != null && t.optBoolean("ok") && t.optBoolean("ignore")) {
                 log("not for Adam after all (" + t.optString("tool") + "), quiet")
-                main.post { if (alive && state == "thinking") goIdle() }
+                main.post { if (alive && e == epoch && state == "thinking") goIdle() }
                 return@Thread
             }
             // a «لي» command and no server: quiet (it may not have been for Adam)
             if (idle && t == null) { main.post { if (alive && state == "thinking") goIdle() }; return@Thread }
             if (t != null && t.optBoolean("ok") && !t.optBoolean("handoff")) {
                 log("fast brain: " + t.optString("tool") + " in " + (System.currentTimeMillis() - t0) + " ms (server " + t.optLong("ms") + ")")
-                main.post { if (alive) onTalk(text, t) }
+                main.post { if (alive && e == epoch) onTalk(text, t) }
                 return@Thread
             }
             log(if (t == null) "fast brain: no answer, asking the laptop" else "fast brain handed over (" + t.optString("tool") + "), asking the laptop")
-            main.post { if (alive) { addTurn("me", text); if (t != null) speaker.say("ثانية بدوّر") { } } }
+            if (e != epoch) return@Thread   // «وقف» before it was asked
+            main.post { if (alive && e == epoch) { addTurn("me", text); if (t != null) speaker.say("ثانية بدوّر") { } } }
             val r = Api.ask(this, c, text)
-            main.post { if (alive) onAsked(r) }
+            main.post { if (alive) { if (e == epoch) onAsked(r) else onAskedLate(r) } }
         }.start()
     }
 
@@ -674,6 +770,12 @@ class AdamService : Service() {
         t.optJSONObject("ctx")?.let { talkCtx = it }
         if (t.optBoolean("end")) inConvo = false
         onReply(0L, t, true)
+    }
+
+    /** He said «وقف» while the request was being sent: its answer comes as a notification, not a word is said. */
+    private fun onAskedLate(r: JSONObject?) {
+        val id = r?.optLong("id") ?: 0L
+        if (id > 0L) { hushed.add(id); poll(id, false) }
     }
 
     private fun onAsked(r: JSONObject?) {
@@ -728,13 +830,14 @@ class AdamService : Service() {
     private fun onReply(id: Long, reply: JSONObject, interactive: Boolean) {
         val speak = reply.optString("speak", "")
         val show = reply.optString("show", speak).ifEmpty { speak }
+        if (hushed.remove(id)) { log("answer after «وقف»: shown, not spoken"); if (show.isNotEmpty()) postResult(show, null); return }
         lastReply = speak
         lastUse = System.currentTimeMillis()
         val confirm = if (interactive) reply.optJSONObject("confirm") else null
         // a late answer (the laptop was off) is told and shown, but nothing is opened or done behind his back
         val url = if (interactive) Actions.run(this, reply.optJSONArray("do_now")) else null
         val openUrl = url ?: Actions.openCommand(reply.optJSONObject("open"))?.let { Actions.botUrl(this, listOf(it)) }
-        postResult(show, openUrl)
+        if (show.isNotEmpty()) postResult(show, openUrl)
         if (current == id) current = 0
         if (!interactive && state != "idle") return
         if (interactive) { replyCount++; addTurn("adam", speak) }
@@ -886,9 +989,10 @@ class AdamService : Service() {
         lastUse = System.currentTimeMillis()
         setState("thinking", if (answer == "yes") "بينفّذ…" else "بيلغي…")
         val c = convo
+        val e = epoch
         Thread {
             val r = Api.ask(this, c, said, of, answer)
-            main.post { if (alive) onAsked(r) }
+            main.post { if (alive) { if (e == epoch) onAsked(r) else onAskedLate(r) } }
         }.start()
     }
 

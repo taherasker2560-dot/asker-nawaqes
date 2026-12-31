@@ -37,7 +37,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                         .build()
                 )
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
+                    override fun onStart(utteranceId: String?) { if (talking) sounding = true }
                     override fun onDone(utteranceId: String?) = finished(utteranceId)
                     override fun onError(utteranceId: String?) = finished(utteranceId)
                 })
@@ -92,6 +92,12 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
     /** Adam is speaking now («آدم 3»: the ear then knows his own voice comes back into the microphone, and that he may be cut). */
     @Volatile var talking = false
         private set
+    /** His voice is really coming out (the natural voice needs about a second to arrive): only then does the ear hear it come back. */
+    @Volatile var sounding = false
+        private set
+    /** What he is saying now, or said last (as written, and as it is pronounced): what the ear hears meanwhile is compared with it. */
+    @Volatile var saying = ""
+        private set
 
     /**
      * Says [text]; [then] runs when it is finished (also when no voice is available, so the conversation goes on).
@@ -106,13 +112,16 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         // [after] runs once, and ALWAYS: if the voice never says it is finished (the server, the net or the phone's engine stuck),
         // the conversation goes on after a generous time instead of Adam staying deaf («بنادي عليه ما بيردش», 2026-11-15)
         var ran = false
+        saying = if (clean == text) clean else text.take(1500) + " . " + clean
         talking = true
-        val then: () -> Unit = { if (!ran) { ran = true; if (my == seq) talking = false; after() } }
+        sounding = false
+        val then: () -> Unit = { if (!ran) { ran = true; if (my == seq) { talking = false; sounding = false }; after() } }
         handler.postDelayed({
             if (my == seq && !ran) {
                 log("voice did not finish in time, going on")
                 seq++
                 talking = false
+                sounding = false
                 stopPlayer()
                 try { tts?.stop() } catch (e: Throwable) { }
                 then()
@@ -156,6 +165,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             activeTrack = t
+            sounding = true
             t.play()
             return t
         }
@@ -212,6 +222,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
             mp.setOnCompletionListener { releasePlayer(mp); if (my == seq) handler.post(then) }
             mp.setOnErrorListener { _, _, _ -> releasePlayer(mp); if (my == seq) handler.post(then); true }
             mp.prepare()
+            sounding = true
             mp.start()
             true
         } catch (e: Throwable) {
@@ -254,9 +265,17 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         }
     }
 
+    /** Somebody may be talking over him: he is quieter until it is known who. */
+    fun duck(on: Boolean) {
+        val v = if (on) 0.5f else 1f
+        try { activeTrack?.setVolume(v) } catch (e: Throwable) { }
+        try { player?.setVolume(v, v) } catch (e: Throwable) { }
+    }
+
     fun stop() {
         seq++
         talking = false
+        sounding = false
         stopPlayer()
         try { tts?.stop() } catch (e: Throwable) { }
     }
@@ -264,6 +283,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
     fun shutdown() {
         seq++
         talking = false
+        sounding = false
         stopPlayer()
         try { tts?.stop(); tts?.shutdown() } catch (e: Throwable) { }
         tts = null

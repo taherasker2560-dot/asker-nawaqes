@@ -131,7 +131,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'النواقص العامة فيها كام' }, { gemini: { call: { name: 'shortages', args: { which: 'general' } }, status: 200 },
     rows: { ar_shortages: () => [{ product_name: 'AAA 20 TAB', name_key: 'aaa', suggested_qty: 8 }, { product_name: 'BBB CREAM', name_key: 'bbb', suggested_qty: 6 }], 'ar_shortages:total': 499, ar_names: () => [{ name_key: 'aaa', arabic_name: 'أأأ ٢٠ قرص' }] } });
   assert.equal(x.j.speak, 'النواقص العامة فيها 499 صنف. أكتر المطلوب: أأأ، BBB CREAM. أقرالك الباقي؟');
-  assert.deepEqual(x.j.do_now, [{ type: 'open_tab', tab: 'short' }]);
+  assert.equal(x.j.do_now, undefined, 'he asked for a number: no page opens by itself'); assert.deepEqual(x.j.open, { tab: 'short' }, 'it is the notification\'s button');
+  for (const s of ['افتحلي المبيعات', 'وريني النواقص', 'اعرض حساب بيتا']) assert.equal(F.asksToOpen(s), true, s);
+  for (const s of ['مبيعات النهارده كام', 'النواقص العامة فيها كام', 'مين فاتح دلوقتي', 'رصيد البيتا']) assert.equal(F.asksToOpen(s), false, s);
   x = await ask({ text: 'اقرالي حقيبة النواقص اليومية' }, { gemini: { call: { name: 'shortages', args: { which: 'bag', bag: 'النواقص اليومية', read_aloud: true } }, status: 200 }, rows: { ar_stock: () => [{ item_id: 501, arabic_name: 'الفازول ٤٠ مجم ١٤ قرص' }] } });
   assert.equal(x.j.walk.mode, 'read');
   assert.equal(x.j.walk.items[0].say, 'الفازول ٤٠ مجم، عندنا 1، والمتوسط 33');
@@ -237,6 +239,34 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ action: 'hear', audio: 'not base64!', mime: 'audio/aac' }); assert.equal(x.r.status, 400);
   x = await ask({ action: 'hear', audio: 'AAAA', mime: 'video/mp4' }); assert.equal(x.r.status, 400);
   x = await ask({ action: 'hear', audio: 'A'.repeat(F.MAX_AUDIO + 4), mime: 'audio/aac' }); assert.equal(x.r.status, 413);
+
+  // «وقف / اسكت / اقفل» stop him, a request that only begins with such a word does not (the same sentences as StopTest.kt)
+  for (const t of ['وقف', 'اسكت', 'اقفل', 'اقفل يا آدم', 'وقف يا آدم.', 'انا عايزك توقف آدم', 'أنا عايزك توقف يا آدم', 'عاوزك تسكت', 'وقف الكلام بقى', 'آدم، اسكت!',
+    'يا آدم وقف', 'خلاص اسكت', 'اسكت شوية', 'وقف وقف', 'ستوب', 'stop', 'لا لا وقف', 'ممكن تسكت لو سمحت']) assert.equal(F.stopKind(t), 'stop', t);
+  for (const t of ['وقف آجل محمد', 'اقفل اللاب', 'اقفل النور', 'وقف التنبيه بتاع البيع', 'هو الصنف ده وقف', 'عندنا كام منه', 'خلاص', 'انا عايز اقفل اليوم', '', 'آدم',
+    'بس عايز اعرف السعر', 'كفاية علبتين']) assert.equal(F.stopKind(t), null, t);
+  for (const t of ['بس', 'كفاية', 'بس كده', 'كفاية يا آدم', 'بس بقى']) assert.equal(F.stopKind(t), 'enough', t);
+  const kt = require('node:fs').readFileSync(path.join(__dirname, '..', 'adam-android', 'app', 'src', 'main', 'java', 'com', 'askerpharmacy', 'adam', 'Stop.kt'), 'utf8');
+  assert.equal(/STOP_SAID = "([^"]+)"/.exec(kt)[1], F.STOP_SAID, 'the phone and the server know the same stop words');
+  x = await ask({ text: 'وقف يا آدم' });
+  assert.equal(x.j.end, true); assert.equal(x.j.speak, '', 'not a word'); assert.equal(gem(x.f).length, 0);
+  x = await ask({ text: 'اسكت', idle: true }); assert.equal(x.j.ignore, true, 'said to somebody else in the shop');
+
+  // while Adam speaks: his own voice, «وقف», or somebody talking over him
+  const SAID = 'مفيش صنف اسمه الفازيل لوحده. الأقرب الفازول وألفازين، وكلهم موجودين. قصدك أنهي واحد؟';
+  for (const t of ['ما فيش صنف اسمه alfazil', 'مافيش صنف', 'مفيش صنف اسمه', 'الأقرب الفازول والفازين', 'وكلهم موجودين', '', 'اه']) assert.equal(F.overAdam(t, SAID), t === 'اه' ? F.overAdam(t, SAID) : 'echo', t);
+  for (const t of ['وقف', 'اسكت يا آدم', 'مفيش صنف وقف', 'وقف مفيش صنف اسمه', 'SKat', 'Uskut.', 'waqqaf']) assert.equal(F.overAdam(t, SAID), 'stop', t);
+  for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا', 'Skatex']) assert.equal(F.overAdam(t, SAID), null, t);
+  const over = (text, said) => ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'convo', ...(said ? { said } : {}) }, { gemini: { text, status: 200 } });
+  x = await over('مافيش صنف', SAID); assert.equal(x.j.echo, true); assert.equal(x.j.stop, false);
+  x = await over('مافيش صنف'); assert.equal(x.j.echo, false, 'he said it himself, after Adam had finished');
+  x = await over('وقف يا آدم', SAID); assert.equal(x.j.stop, true);
+  x = await over('بس'); assert.equal(x.j.stop, false); assert.equal(x.j.enough, true);
+  // the app before 2026-12-31: a sentence that begins as Adam's last answer began ends the conversation; an answer to his question does not
+  const turn = (text, adam, more) => ask({ text, history: [{ who: 'me', text: 'الفازيل' }, { who: 'adam', text: adam }], ...more }, { gemini: { call: { name: 'laptop', args: {} }, status: 200 } });
+  x = await turn('مافيش صنف', 'لأ، ' + SAID); assert.equal(x.j.ignore, true); assert.equal(x.j.tool, 'own_voice');
+  x = await turn('مافيش صنف', 'لأ، ' + SAID, { ear: 4 }); assert.equal(x.j.ignore, undefined, 'the new app checked it already');
+  for (const t of ['الفازول', 'بيتا شراب', 'الأول']) { x = await turn(t, SAID); assert.equal(x.j.ignore, undefined, t); }
 
   // a «لي» command without the name: answered only when there is a real answer
   x = await ask({ text: 'افتحلي الطلبيات', idle: true });
