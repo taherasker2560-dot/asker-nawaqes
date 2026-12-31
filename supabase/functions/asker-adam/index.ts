@@ -12,7 +12,11 @@
 // One HTTP call, no queue: a fast Gemini text model picks ONE tool, this code reads the bot's own tables (synced from PharmaFly every
 // ~10 minutes) and writes the Egyptian answer itself. Questions it cannot answer with its tools, and EVERYTHING that records or sends
 // (payments, sales, transfers, messages, calls, purchase orders) come back as {handoff: true}: the phone then asks the laptop through
-// the old queue, where the spoken-«أيوه» gate lives. This function only READS; it never writes anything.
+// the old queue, where the spoken-«أيوه» gate lives. This function only READS the pharmacy's tables; it never writes to them.
+// ONE brain by voice too (owner 2026-12-31): with the laptop awake a question goes to the brain of «اسأل السيستم». Answered here at once: the price or
+// stock of a product, how much an account's balance is (a customer may be waiting), opening a page, a list read item by item, a greeting. Laptop off or
+// busy: the tools here answer, as before. What was said before a handed-over question is kept in storage asker-private/adam/talk.json (the queue
+// only knows the laptop's own answers), and the laptop reads it with {action: 'before', text}.
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, GEMINI_API_KEY (same as asker-voice), GEMINI_TEXT_MODEL (optional).
 // Deploy with --no-verify-jwt (the phone has no sign-in); the device key is checked with ar_adam_role.
 type Env = Record<string, string | undefined>;
@@ -139,6 +143,23 @@ async function addVerb(c: Ctx, verb: string, now: number): Promise<boolean> {
   if (!r || !r.ok) return false;
   cmdCache = { at: now, verbs: list };
   return true;
+}
+// what was said before the last handed-over sentence: the queue's row holds only the sentence, and the laptop would not know which product «اشترينا منين» means
+const TALK_PATH = '/storage/v1/object/asker-private/adam/talk.json', TALK_TTL_MS = 10 * 60 * 1000;
+type Said = { who: string; text: string };
+async function saveTalk(c: Ctx, text: string, history: Said[], now: number): Promise<void> {
+  if (!history.length) return;   // nothing before it: an older file never matches this sentence's time and words
+  await c.fetch(c.base + TALK_PATH, {
+    method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', 'x-upsert': 'true' },
+    body: JSON.stringify({ at: new Date(now).toISOString(), text, history }), signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch(() => null);
+}
+async function talkBefore(c: Ctx, text: string, now: number): Promise<{ history: unknown[] }> {
+  const r = await c.fetch(c.base + TALK_PATH, { headers: { ...serviceHeaders(c.key), 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
+  const j = r && r.ok ? await r.json().catch(() => null) as { at?: string; text?: string; history?: unknown } | null : null;
+  const age = now - Date.parse(String(j?.at || ''));
+  if (!j || !(age < TALK_TTL_MS) || norm(String(j.text || '')) !== norm(text)) return { history: [] };
+  return { history: Array.isArray(j.history) ? j.history : [] };
 }
 // «زوّد أمر اطبع لي» / «ضيف كلمة اطبعلي»
 const ADD_COMMAND = /^(?:يا ادم )?(?:زود|ضيف|زودلي|ضيفلي)\s+(?:امر|الامر|كلمه|الكلمه)\s+(\S+)/;
@@ -474,6 +495,11 @@ const SYSTEM = [
   'Never open a page instead of answering a question: open_page only when he asks to open or see a page. If he asks for data no tool has (for example how many people visited the store site), call `laptop`.',
   'Never say purchase prices, discounts or suppliers unless he asks for them: customers may be listening.',
 ].join('\n');
+// added while the laptop is awake: its brain is the good one, these tools are only the quick ones
+const SYSTEM_AWAKE = SYSTEM + '\n' + [
+  'The laptop assistant is awake and knows all the pharmacy\'s data. Call `laptop` for EVERY question except these four, which you answer with your tools: the price of a product, how many we have of it, how much ONE account\'s balance is, and opening a page.',
+  'A question that asks for one of these AND something else (when he paid last, what he bought, which warehouse, the expiry, a comparison) = `laptop`.',
+].join('\n');
 const TOOLS = [{
   functionDeclarations: [
     { name: 'item_info', description: 'ONE medicine or product: by default only its name and public price (he often asks in front of customers). More only when he asks for it.', parameters: { type: 'OBJECT', properties: {
@@ -554,6 +580,12 @@ const ENDS = /^(خلاص|شكرا|شكرًا|متشكر|كده تمام|تمام
 // answers to «تقصد X؟» (normalized text)
 const YES = /^(ايوه|ايوا|اه|ايوه هو|هو ده|هو|صح|بالظبط|نعم|ايوه بالظبط|ايوه ده|ايوه هو ده|تمام|ايوه صح)$/;
 const NO = /^(لا|لا مش ده|مش ده|لا خالص|لا مش هو|مش هو)$/;
+// the phone calls the laptop «off» after 90 s without a sign from it (ar_adam_ask); the same here, so a question is never handed to a laptop that is busy with another one
+const VOICE_LAPTOP_MS = 90_000;
+// a greeting is answered here, anything else he says to talk goes to the brain (normalized text)
+const GREETING = /^(?:يا ادم )?(?:ازيك|ازي الحال|عامل ايه|اخبارك|اخبارك ايه|صباح (?:الخير|النور|الفل)|مساء (?:الخير|النور|الفل)|السلام عليكم|اهلا|اهلا وسهلا|الو|تسلم|تسلم ايدك|ربنا يخليك|برافو|برافو عليك|شكرا .{1,20}|انت (?:معايا|سامعني|هنا|صاحي))(?: يا ادم| ادم| عامل ايه)?$/;
+// the questions THIS file asks him: their answers are understood here; an answer to any other question belongs to the laptop that asked it
+const MY_QUESTION = /تقصد |أقرالك الباقي|أفتحلك حسابه/;
 
 export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, now = Date.now()): Promise<Response> {
   const t0 = Date.now();
@@ -604,6 +636,8 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const text = typeof body.text === 'string' ? body.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '';
   if (!text) return reply(400, { error: 'text' });
   if (text.length > MAX_TEXT) return reply(413, { error: 'long', max: MAX_TEXT });
+  // the laptop, before it answers a spoken question: what was said just before it
+  if (body.action === 'before') return role === 'laptop' ? reply(200, { ok: true, ...await talkBefore(c, text, now) }) : reply(403, { error: 'role' });
   const history = (Array.isArray(body.history) ? body.history as Turn[] : []).slice(-8)
     .map((h) => ({ who: h?.who === 'adam' ? 'adam' : 'me', text: String(h?.text || '').slice(0, MAX_TEXT) })).filter((h) => h.text);
   const ctx = body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx) ? body.ctx as Json : null;
@@ -611,12 +645,13 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   // «أيوه»); small talk, «not found» and handovers that record nothing mean he was talking to someone else: Adam stays quiet
   const idle = body.idle === true;
   const idleVerb = idle ? commandVerb(text, await extraVerbs(c, now)) : null;
-  const done = (a: Answer, tool: string) => {
+  const done = async (a: Answer, tool: string) => {
     if (idle) {
       const records = !!a.handoff && !!idleVerb && WRITE_VERBS.has(idleVerb);
       const empty = tool === 'chat' || tool === 'end' || /^مش لاقي/.test(a.speak || '') || (!!a.handoff && !records) || !idleVerb;
       if (empty) return reply(200, { ok: true, ignore: true, tool, ms: Date.now() - t0 });
     }
+    if (a.handoff) await saveTalk(c, text, history, now);
     return reply(200, { ok: true, ...a, show: a.show || a.speak, tool, ms: Date.now() - t0 });
   };
 
@@ -631,8 +666,11 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   }
   const page = pageOf(text);
   if (page) return done({ speak: 'فتحتلك ' + PAGES[page], do_now: [{ type: 'open_tab', tab: page }] }, 'open_page');
-  // «تقصد X؟» → his «أيوه» / «التاني» / «لا» is answered at once, without Gemini
-  const sug = ctx && ctx.suggest && typeof ctx.suggest === 'object' ? ctx.suggest as Json : null;
+  const age = await laptopAge(c, now), awake = age !== null && age < VOICE_LAPTOP_MS;
+  const lastSaid = history.filter((h) => h.who === 'adam').pop()?.text || '';
+  // «تقصد X؟» → his «أيوه» / «التاني» / «لا» is answered at once, without Gemini (only right after that question: the phone keeps the
+  // suggestion while the laptop talks, and an «أيوه» to the laptop's question is not about it)
+  const sug = ctx && ctx.suggest && typeof ctx.suggest === 'object' && (!lastSaid || lastSaid.includes(String((ctx.suggest as Json).name))) ? ctx.suggest as Json : null;
   if (sug) {
     const n = norm(text), s2 = ctx && ctx.suggest2 && typeof ctx.suggest2 === 'object' ? ctx.suggest2 as Json : null;
     const wantOf = (s: Json) => (WANTS.includes(String(s.want)) ? String(s.want) : 'price') as Want;
@@ -640,25 +678,46 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     if (s2 && (/التاني|الثاني|التانيه|التانى/.test(n) || norm(String(s2.name)).split(' ').some((w) => w.length > 2 && n.includes(w)))) return done(await itemAnswer(c, Number(s2.id), wantOf(s2), now), 'item_info');
     if (NO.test(n)) return done({ speak: 'طيب، قول اسم الصنف تاني' }, 'item_info');
   }
-  const { pick, why } = await understand(env, fetchImpl, model, text, history, ctx);
+  // a few words after a question the laptop asked him are the answer to it
+  if (awake && !idle && /؟\s*$/.test(lastSaid) && !MY_QUESTION.test(lastSaid) && norm(text).split(' ').length <= 5) return done({ speak: '', handoff: true }, 'laptop:answer');
+  const { pick, why, more } = await understand(env, fetchImpl, model, text, history, ctx, awake ? SYSTEM_AWAKE : SYSTEM);
   // Gemini not there: the laptop still answers (the old way)
   if (!pick) return done({ speak: '', handoff: true }, 'handoff:' + why);
-  if ('text' in pick) return done({ speak: pick.text.slice(0, 300) }, 'chat');
+  if ('text' in pick) return awake && !idle && !GREETING.test(norm(text)) ? done({ speak: '', handoff: true }, 'laptop:chat') : done({ speak: pick.text.slice(0, 300) }, 'chat');
   const a = pick.args;
+  // a question for the brain; the quick tool answers when the laptop is off
+  const toBrain = async (tool: string, quick: () => Promise<Answer>) => {
+    if (!awake) return done(await quick(), tool);
+    if (idle) {
+      // a «لي» command without his name goes to the laptop only when the quick tool finds what he asked about (else he was talking to someone)
+      const q = await quick();
+      if (!idleVerb || /^مش لاقي/.test(q.speak || '')) return done(q, tool);
+      return reply(200, { ok: true, speak: '', show: '', handoff: true, tool: 'laptop:' + tool, ms: Date.now() - t0 });
+    }
+    return done({ speak: '', handoff: true }, 'laptop:' + tool);
+  };
+  // «بكام وعندنا كام» about one product: the stock's answer says both
+  const quickItem = (x: { tool: string; args: Json }) => x.tool === 'item_info' && (x.args.want === 'stock' || x.args.want === 'price' || !x.args.want);
+  const both = !!more?.length && [pick, ...more].every((x) => quickItem(x) && norm(String(x.args.name || a.name || '')) === norm(String(a.name || '')));
+  if (both) a.want = 'stock';
+  // several things in one sentence («بكام واشترينا منين»): one whole answer from the brain, not half of it from here
+  if (awake && !idle && more?.length && !both) return done({ speak: '', handoff: true }, 'laptop:several');
   try {
     switch (pick.tool) {
       case 'item_info': {
         const want = (WANTS.includes(String(a.want)) ? String(a.want) : 'price') as Want;
-        return done(await itemInfo(c, String(a.name || ''), want, now, ctx && ctx.item && typeof ctx.item === 'object' ? ctx.item as Json : null), 'item_info');
+        const quick = () => itemInfo(c, String(a.name || ''), want, now, ctx && ctx.item && typeof ctx.item === 'object' ? ctx.item as Json : null);
+        return want === 'price' || want === 'stock' ? done(await quick(), 'item_info') : await toBrain('item_info', quick);
       }
       case 'shortages': {
         const ctxBag = ctx && ctx.list === 'bag' ? String(ctx.bag || '') : '';
         // «اقرالي الباقي» right after a bag means that bag, not the general list (unless he says «العامة»)
         const which = ctxBag && !a.bag && !/عام/.test(norm(text)) ? 'bag' : String(a.which || 'general');
-        return done(await shortages(c, which, String(a.bag || ''), a.read_aloud === true, now, ctxBag), 'shortages');
+        const quick = () => shortages(c, which, String(a.bag || ''), a.read_aloud === true, now, ctxBag);
+        return a.read_aloud === true ? done(await quick(), 'shortages') : await toBrain('shortages', quick);   // reading item by item is done here, the brain has no such list
       }
       case 'balance': return done(await balance(c, String(a.party || 'customer'), String(a.name || '')), 'balance');
-      case 'sales': return done(await sales(c, String(a.period || 'today'), now), 'sales');
+      case 'sales': return await toBrain('sales', () => sales(c, String(a.period || 'today'), now));
       case 'open_page': {
         const p = String(a.page || '');
         if (!PAGES[p]) return done({ speak: 'مش عارف الصفحة دي' }, 'open_page');

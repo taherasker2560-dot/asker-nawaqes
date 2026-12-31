@@ -3,27 +3,33 @@
 const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
 (async () => {
   const F = await import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', 'asker-adam', 'index.ts')).href);
-  const KEY = 'a'.repeat(64), NOBODY = 'c'.repeat(64);
+  const KEY = 'a'.repeat(64), LAPTOP = 'b'.repeat(64), NOBODY = 'c'.repeat(64);
   const env = { SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service', GEMINI_API_KEY: 'g' };
   const BAGS = { bags: { gs: [900], list: [
     { id: '2428', name: 'نواقص يوميه', items: [{ id: 501, name: 'ALFAZOL 40MG 14 TAB', have: 1, sold30: 33, need: 16 }, { id: 502, name: 'BETA SYRUP', have: 9, sold30: 30, need: 6 }] },
     { id: '2434', name: 'محمد احمد سرحان', items: [{ id: 503, name: 'TISSUE 700', have: 0, sold30: 34, need: 17 }] },
     { id: 'pv', name: 'نواقص كل الشركات', items: [] },
   ] } };
-  const COMMANDS = { saved: null };
+  const COMMANDS = { saved: null }, TALK = { saved: null };
   // what Gemini answers: a function call, plain text, an error
   function fake({ gemini = { call: null, text: null, status: 200 }, thinking400 = false, rows = {} } = {}) {
     const calls = [];
     const f = async (url, o = {}) => {
       calls.push({ url, o });
       const u = new URL(url);
-      if (u.pathname === '/rest/v1/rpc/ar_adam_role') return new Response(JSON.stringify(JSON.parse(o.body).p_key === KEY ? 'phone' : null));
+      if (u.pathname === '/rest/v1/rpc/ar_adam_role') return new Response(JSON.stringify(({ [KEY]: 'phone', [LAPTOP]: 'laptop' })[JSON.parse(o.body).p_key] || null));
       if (u.pathname === '/storage/v1/object/asker-private/alerts/alerts.json') { assert.equal(o.headers.Authorization, 'Bearer service'); return new Response(JSON.stringify(BAGS)); }
       // «آدم 3»: the «لي» words he added by voice
       if (u.pathname === '/storage/v1/object/asker-private/adam/commands.json') {
         assert.equal(o.headers.Authorization, 'Bearer service');
         if (o.method === 'POST') { assert.equal(o.headers['x-upsert'], 'true'); COMMANDS.saved = JSON.parse(o.body); return new Response('{}'); }
         return COMMANDS.saved ? new Response(JSON.stringify(COMMANDS.saved)) : new Response('{"error":"not_found"}', { status: 400 });
+      }
+      // what was said before a sentence that went to the laptop
+      if (u.pathname === '/storage/v1/object/asker-private/adam/talk.json') {
+        assert.equal(o.headers.Authorization, 'Bearer service');
+        if (o.method === 'POST') { assert.equal(o.headers['x-upsert'], 'true'); TALK.saved = JSON.parse(o.body); return new Response('{}'); }
+        return TALK.saved ? new Response(JSON.stringify(TALK.saved)) : new Response('{"error":"not_found"}', { status: 400 });
       }
       if (u.pathname.startsWith('/rest/v1/')) {
         assert.equal(o.headers.Authorization, 'Bearer service', 'the bot is read with the service key');
@@ -37,7 +43,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
         const b = JSON.parse(o.body);
         if (thinking400 && b.generationConfig.thinkingConfig) return new Response('{"error":{"message":"thinking not supported"}}', { status: 400 });
         if (gemini.status !== 200) return new Response('{}', { status: gemini.status });
-        const parts = gemini.call ? [{ functionCall: gemini.call }] : [{ text: gemini.text }];
+        const parts = gemini.calls ? gemini.calls.map((x) => ({ functionCall: x })) : gemini.call ? [{ functionCall: gemini.call }] : [{ text: gemini.text }];
         return new Response(JSON.stringify({ candidates: [{ content: { parts } }] }));
       }
       throw Error('unexpected ' + url);
@@ -255,6 +261,54 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   F._resetCommands();
   x = await ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'idle' }, { gemini: { text: 'صورلي الفاتورة دي', status: 200 } });
   assert.equal(x.j.to, 'command'); assert.equal(x.j.verb, 'صور');
+
+  // ONE brain by voice (owner 2026-12-31): the laptop awake = every question goes to the brain of «اسأل السيستم»; the price, the stock and a balance stay here
+  const seen = (ms) => ({ ar_adam_state: () => [{ laptop_seen_at: new Date(NOW - ms).toISOString() }] });
+  const on = (call, rows = {}, ms = 5000) => ({ gemini: { call, status: 200 }, rows: { ...seen(ms), ...rows } });
+  const sys = (f) => JSON.parse(gem(f)[0].o.body).systemInstruction.parts[0].text;
+  const SALES = { ar_sales: () => [{ kind: 'sale', total: 1000 }] };
+  TALK.saved = null;
+  x = await ask({ text: 'مبيعات النهارده كام' }, on({ name: 'sales', args: { period: 'today' } }, SALES));
+  assert.equal(x.j.handoff, true); assert.equal(x.j.tool, 'laptop:sales'); assert.equal(x.j.speak, ''); assert.ok(!x.j.ignore);
+  assert.ok(sys(x.f).includes('The laptop assistant is awake')); assert.equal(TALK.saved, null, 'nothing was said before: nothing kept');
+  assert.ok(!x.f.calls.some((c) => c.url.includes('ar_sales')), 'the sales are not read here for nothing');
+  // off, busy for more than 90 s, or never seen: the quick answer, as before
+  for (const rows of [seen(91_000), seen(6 * 3600_000), {}]) {
+    x = await ask({ text: 'مبيعات النهارده كام' }, { gemini: { call: { name: 'sales', args: { period: 'today' } }, status: 200 }, rows: { ...rows, ...SALES } });
+    assert.equal(x.j.speak, 'مبيعات النهارده على الشاشة: 1 فاتورة.'); assert.equal(x.j.handoff, undefined); assert.ok(!sys(x.f).includes('The laptop assistant is awake'));
+  }
+  const withLaptop = (o) => ({ ...o, rows: { ...o.rows, ...seen(5000) } });
+  x = await ask({ text: 'سعر الفازول 40' }, withLaptop(item('الفازول 40'))); assert.equal(x.j.speak, 'الفازول ٤٠ مجم: 95.5 جنيه.', 'the price: at once');
+  x = await ask({ text: 'الفازول 40 عندنا كام' }, withLaptop(item('الفازول 40', 'stock'))); assert.equal(x.j.handoff, undefined); assert.ok(/عندنا/.test(x.j.speak), 'the stock: at once');
+  for (const w of ['last_buy', 'expiry', 'all']) { x = await ask({ text: 'الفازول 40 اشترينا منين' }, withLaptop(item('الفازول 40', w))); assert.equal(x.j.tool, 'laptop:item_info', w); assert.equal(x.j.handoff, true); }
+  x = await ask({ text: 'رصيد مخزن التجربة' }, on({ name: 'balance', args: { party: 'vendor', name: 'التجربة' } }, { ar_vendors: () => [{ id: 7, name: 'مخزن التجربة', balance: 100, invoices: 9 }] }));
+  assert.equal(x.j.tool, 'balance'); assert.equal(x.j.handoff, undefined);
+  x = await ask({ text: 'النواقص ايه' }, on({ name: 'shortages', args: { which: 'general' } })); assert.equal(x.j.tool, 'laptop:shortages');
+  x = await ask({ text: 'اقرالي حقيبة سرحان' }, on({ name: 'shortages', args: { which: 'bag', bag: 'سرحان', read_aloud: true } })); assert.ok(x.j.walk, 'reading item by item stays here'); assert.equal(x.j.handoff, undefined);
+  x = await ask({ text: 'افتح الطلبيات' }, on(null)); assert.equal(x.j.tool, 'open_page');
+  // a greeting here; any other talk is the brain's
+  x = await ask({ text: 'ازيك يا آدم' }, { gemini: { text: 'تمام الحمد لله', status: 200 }, rows: seen(5000) }); assert.equal(x.j.tool, 'chat'); assert.equal(x.j.speak, 'تمام الحمد لله');
+  x = await ask({ text: 'ايه رأيك في شغل الأسبوع ده' }, { gemini: { text: 'شغل كويس', status: 200 }, rows: seen(5000) }); assert.equal(x.j.handoff, true); assert.equal(x.j.tool, 'laptop:chat');
+  // two things in one sentence: «بكام وعندنا كام» is one answer here, anything more is the brain's
+  const two = (a, b) => { const o = withLaptop(item('الفازول 40')); return { ...o, gemini: { calls: [{ name: 'item_info', args: { name: 'الفازول 40', want: a } }, b], status: 200 } }; };
+  x = await ask({ text: 'الفازول 40 بكام وعندنا كام' }, two('price', { name: 'item_info', args: { name: 'الفازول 40', want: 'stock' } })); assert.equal(x.j.handoff, undefined); assert.ok(/95\.5 جنيه، .*عندنا/.test(x.j.speak), x.j.speak);
+  x = await ask({ text: 'الفازول 40 بكام واشترينا منين' }, two('price', { name: 'item_info', args: { name: 'الفازول 40', want: 'last_buy' } })); assert.equal(x.j.tool, 'laptop:several');
+  // what was said before goes with the question: the laptop reads it, for this sentence only and for ten minutes
+  const HIST = [{ who: 'me', text: 'سعر الفازول' }, { who: 'adam', text: 'الفازول ٤٠ مجم: 95.5 جنيه.' }];
+  x = await ask({ text: 'واشترينا منين', history: HIST, ctx: { item: { id: 501, name: 'الفازول ٤٠ مجم' } } }, on({ name: 'laptop', args: {} }));
+  assert.equal(x.j.handoff, true); assert.deepEqual(TALK.saved.history, HIST);
+  const before = async (text, key, now) => { const res = await F.handle(req({ action: 'before', text }, key), env, fake(), now); return { status: res.status, j: await res.json() }; };
+  let b = await before('وَاشترينا منين؟', LAPTOP, NOW + 60_000); assert.deepEqual(b.j.history, HIST);
+  b = await before('سؤال تاني', LAPTOP, NOW + 60_000); assert.deepEqual(b.j.history, [], 'another sentence: not its talk');
+  b = await before('واشترينا منين', LAPTOP, NOW + 11 * 60_000); assert.deepEqual(b.j.history, [], 'old');
+  b = await before('واشترينا منين', KEY, NOW + 60_000); assert.equal(b.status, 403, 'only the laptop reads it');
+  // the answer to a question the laptop asked goes back to it, at once; an old «تقصد X؟» is not answered by an «أيوه» to another question
+  const ASKED = [{ who: 'me', text: 'بيع الأسبوع' }, { who: 'adam', text: 'الأسبوع ده ولا اللي فات؟' }], OLD = { suggest: { id: 4001, name: 'جاست ريج', want: 'price' } };
+  x = await ask({ text: 'أيوه', history: ASKED, ctx: OLD }, on({ name: 'item_info', args: { name: 'جاست ريج' } })); assert.equal(x.j.tool, 'laptop:answer'); assert.equal(gem(x.f).length, 0);
+  x = await ask({ text: 'لأ', history: [{ who: 'me', text: 'سعر جاست' }, { who: 'adam', text: 'تقصد جاست ريج؟' }], ctx: OLD }, on(null)); assert.equal(x.j.speak, 'طيب، قول اسم الصنف تاني');
+  // a «لي» command without his name: to the laptop only when it is about something real
+  x = await ask({ text: 'هاتلي مبيعات النهارده', idle: true }, on({ name: 'sales', args: { period: 'today' } }, SALES)); assert.equal(x.j.handoff, true); assert.ok(!x.j.ignore);
+  x = await ask({ text: 'شوفلي الولد ده اشتراه منين', idle: true }, on({ name: 'item_info', args: { name: 'الولد', want: 'last_buy' } })); assert.equal(x.j.ignore, true);
 
   // the Arabic helpers
   assert.equal(F.norm('أحمد  إبراهيم يوميّة مستشفى'), 'احمد ابراهيم يوميه مستشفي');
