@@ -118,20 +118,20 @@
     try {
       const { data, error } = await c.from('ar_robot_reports').select('id,job').eq('status', 'open').limit(500);
       if (error) return null;
-      const rows = data || [], buy = (r) => String(r.job || '').startsWith('purchases');
-      return { sales: rows.filter((r) => !buy(r)).length, buy: rows.filter((r) => r.job === 'purchases').length, notours: rows.filter((r) => r.job === 'purchases_reject').length };
+      return byJob((data || []).map((r) => r.job));
     } catch (e) { return null; }
   }
+  const byJob = (jobs) => ({ sales: jobs.filter((j) => !String(j || '').startsWith('purchases')).length, buy: jobs.filter((j) => j === 'purchases').length, notours: jobs.filter((j) => j === 'purchases_reject').length });
   // the incoming: the number the bot itself already shows on «الوارد ← النهارده» (companies with something new); it is
   // read by ar/app.js when the bot opens (read once: tests/e2e/fast-load), and asked again here once a minute after that.
   // Empty = not loaded yet (unknown: it neither rings nor is remembered).
   const incomingNow = () => { const b = $('subBadge'); const t = b ? b.textContent.trim() : ''; return t === '' ? undefined : Number(t) || 0; };
   // «ديون قديمة» (owner 2026-11-16): customers who owe and nothing moved for N days (the N chosen in «العملاء», 60 unless changed);
   // for the home card only (it neither rings nor counts on a badge)
+  const cutOf = (days) => { const t = new Date(Date.now() - days * 864e5), p = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}:00`; };
   const oldDays = () => { try { const v = Number(localStorage.getItem('asker-cu-old-days')); return [30, 60, 90].includes(v) ? v : 60; } catch (e) { return 60; } };
   async function oldDebts(c, days) {
-    const t = new Date(Date.now() - days * 864e5), p = (n) => String(n).padStart(2, '0');
-    const cut = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}:00`;
+    const cut = cutOf(days);
     try {
       const { data, error } = await c.from('ar_customers').select('balance').gt('balance', 0.5).lt('last_at', cut).neq('kind', 'pickup').limit(2000);
       return error ? null : { n: (data || []).length, amount: (data || []).reduce((s, r) => s + (Number(r.balance) || 0), 0), days };
@@ -151,12 +151,35 @@
   async function waitCounts() {
     try { return root.AskerWait && root.AskerWait.counts ? await root.AskerWait.counts() : null; } catch (e) { return null; }
   }
-  let ticks = 0;
-  async function measure() {
+  // the whole look of the minute in ONE answer (owner 2026-12-31, the free server used as little as possible; migration 202612311400), where it was about 17 requests a minute from every open
+  // page. The other files that looked by themselves (the notes, the age of the data, the alerts file) take theirs from the event «asker-pulse». undefined = the function is not on the server
+  // (everything is asked the old way), null = no answer this time (nothing is known, nothing rings, and nothing else is asked over a bad line)
+  let pulseOff = false, pulseAt = 0;
+  async function pulse(c) {
+    if (pulseOff) return undefined;
+    const asked = Date.now();
+    try {
+      const { data, error } = await c.rpc('ar_page_pulse', { p_cut: cutOf(oldDays()) });
+      if (error && !/PGRST202|schema cache|could not find|does not exist/i.test(String(error.code || '') + ' ' + String(error.message || ''))) return null;
+      if (error || !data || !data.ok) { pulseOff = true; return undefined; }
+      pulseAt = Date.now();
+      root.dispatchEvent(new CustomEvent('asker-pulse', { detail: { ...data, asked } }));
+      return data;
+    } catch (e) { return null; }
+  }
+  const staffHere = () => !!(root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff());
+  const fromPulse = async (p) => [p.docs, p.store, p.care, { n: p.old.n, amount: Number(p.old.amount) || 0, days: oldDays() }, root.AskerPayLib ? root.AskerPayLib.needs(p.pay || []) : null,
+    // nobody is waiting = nothing to ask; else the overview, which also marks what the stock list shows as arrived
+    p.wait || staffHere() ? await waitCounts() : root.AskerWait ? { call: 0, near: 0 } : null,
+    p.review, staffHere() ? null : byJob(p.jobs || []), staffHere() || !root.AskerCashFix ? null : p.fix];
+  // «الوارد»: read again only when something in it changed (its word in the answer), or when the day turned («النهارده» becomes «امبارح»). The first look after opening reads it once
+  let inboxWord = null, ticks = 0;
+  async function measure(p) {
     const c = db();
     if (!c) return null;
-    if (ticks++ > 0 && $('inboxRefresh')) { $('inboxRefresh').click(); await new Promise((r) => setTimeout(r, 1200)); }
-    const [docs, store, care, od, pay, wait, review, robot, fixes] = await Promise.all([
+    const word = p ? p.inbox + '|' + new Date().toDateString() : null;
+    if (ticks++ > 0 && $('inboxRefresh') && (p === undefined || (p && word !== inboxWord))) { inboxWord = word; $('inboxRefresh').click(); await new Promise((r) => setTimeout(r, 1200)); }
+    const [docs, store, care, od, pay, wait, review, robot, fixes] = p ? await fromPulse(p) : p === null ? [] : await Promise.all([
       count(c.from('ar_documents').select('id').eq('status', 'new')),
       count(c.from('ar_store_orders').select('id').eq('status', 'new')),
       count(c.from('ar_chats').select('id').gte('waiting', 1)),
@@ -262,10 +285,11 @@
     if (busy || $('app')?.classList.contains('hidden')) return;
     busy = true;
     try {
+      const p = db() ? await pulse(db()) : undefined;   // first: it also says whether the alerts file changed
       if (root.AskerAlerts) await root.AskerAlerts.load(false);
       root.AskerAlerts?.refreshPrepared?.();
       root.AskerWorkAlerts?.check();
-      const now = await measure();
+      const now = await measure(p);
       if (!now) return;
       counts = { ...counts, ...now };
       let seen = {};
@@ -332,7 +356,9 @@
     drawSettings();
     tick();
   }
-  root.AskerNotify = { tick, refresh: () => { drawBadges(); drawTodo(); }, play, counts: () => counts };
+  root.AskerNotify = { tick, refresh: () => { drawBadges(); drawTodo(); }, play, counts: () => counts,
+    // the one answer of the minute came a moment ago: what is taken from it need not ask by itself
+    pulsed: () => !pulseOff && Date.now() - pulseAt < 90e3 };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 })(typeof window === 'undefined' ? globalThis : window);

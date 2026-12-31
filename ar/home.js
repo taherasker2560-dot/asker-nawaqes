@@ -302,8 +302,7 @@
     el.textContent = text || '';
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
-  // a whole owner-only table, 1000 a page, 4 pages at a time (kept on the phone; read again in the background after 30 minutes, see keepFresh)
-  async function readCatalog() { return readAll('ar_store_items', ITEM_COLS, 'id'); }
+  // a whole owner-only table, 1000 a page, 4 pages at a time (kept on the phone; after that only what changed is asked for, ar/cache.js «list»)
   async function readAll(table, cols, orderBy) {
     // a stable order (every key column), so pages never skip or repeat a row
     // each page with a time limit and one more try (ar/cache.js), so a weak line never holds the search
@@ -327,22 +326,28 @@
   // the background when it is older than 30 minutes (owner 2026-11-13 «بتغيب على ما تحمّل»)
   const FRESH_MS = 30 * 60 * 1000;
   const cache = () => root.AskerCache;
-  async function keptOrRead(key, read, onFresh) {
-    const copy = cache() ? await cache().get(key) : null;
-    const reread = () => read().then((rows) => { cache() && cache().set(key, { at: Date.now(), rows }); return rows; });
-    if (copy && Array.isArray(copy.rows) && copy.rows.length) {
-      if (!(Date.now() - (copy.at || 0) < FRESH_MS)) reread().then(onFresh, () => {});
+  async function keptOrRead(L, onFresh) {
+    const copy = await L.open();
+    const reread = (held) => L.read(held).then((r) => { if (held && !r.rows.length) throw new Error('empty'); L.keep(r, held); return r.rows; });
+    if (copy) {
+      if (!(Date.now() - (copy.at || 0) < FRESH_MS)) reread(copy.rows).then(onFresh, () => {});
       return copy.rows;
     }
-    return reread();
+    return reread(null);
   }
+  const kept = (key, table, cols, keys, more) => cache().list({ key, table, cols, keys, client: db, whole: (c) => readAll(table, c, keys.join(',')), ...more });
+  // a name fixed on the item sheet while a read of the items was on its way: the answer may still hold the old name, so it is dropped (asked again in 5 minutes)
+  const catL = kept('hs-catalog-v1', 'ar_store_items', ITEM_COLS, ['id'], { guard: () => nameEdits });
+  const buysL = kept('hs-buys-v1', 'ar_item_buys', 'item_id,supplier,last_date,discount_pct,bonus', ['item_id', 'supplier']);
+  // the active ingredients (about 2,800 short rows); rows may be taken off there, so the count is compared too
+  const subsL = kept('hs-subs-v1', 'ar_store_generic', 'item_id,gkey,confident,ingredients,form', ['item_id'], { gone: true });
   // a list read once and held in memory is read again in the background once the copy is older than FRESH_MS: the old one keeps showing meanwhile, the new one is swapped in
   // only when it differs (no redraw of 30,000 items for nothing) and kept on the machine. rows() = what is held (null before it arrived), take(rows) = swap in and draw (it may
   // throw to drop the answer), busy() = the first read is still going. ask() is an age compare. An empty answer over a list we hold is not taken (a lapsed login reads no rows)
   const RETRY_MS = 5 * 60 * 1000; // a read that failed is tried again after this, not after another 30 minutes
   const sameRow = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((x) => a[x] === b[x]); };
   const sameRows = (a, b) => a.length === b.length && a.every((r, i) => sameRow(r, b[i]));
-  function keepFresh({ key, rows, take, read, busy }) {
+  function keepFresh({ list, rows, take, busy }) {
     let at = 0, asking = false;
     const stamp = () => { at = Date.now(); };
     const soon = () => { at = Date.now() - FRESH_MS + RETRY_MS; };
@@ -350,15 +355,17 @@
       const cur = rows();
       if (!cur || asking || busy() || !db() || Date.now() - at < FRESH_MS) return;
       asking = true;
-      read().then((next) => {
-        if (!next.length && cur.length) throw new Error('empty');
-        if (!sameRows(cur, next)) { take(next); cache() && cache().set(key, { at: Date.now(), rows: next }); }
+      list.read(cur).then((res) => {
+        if (!res.rows.length && cur.length) throw new Error('empty');
+        const same = res.rows === cur || sameRows(cur, res.rows);
+        if (!same) take(res.rows);
+        list.keep(same ? { ...res, rows: cur } : res, cur);
         stamp();
       }).catch(soon).finally(() => { asking = false; });
     }
     return { stamp, soon, ask };
   }
-  function keepCatalog() { if (catalog && cache()) cache().set('hs-catalog-v1', { at: Date.now(), rows: catalog }); }
+  function keepCatalog() { if (catalog) catL.save(catalog); }
   // the item that has exactly a PharmaFly name (owner 2026-11-21: the lists that carry only the NAME, like the shortages, show the item's photo too): nk(name) -> id; of two cards with the same name
   // the one that is not cancelled (parseCancel) wins, else the first. Rebuilt when the items or the cancelled lists arrive; the lists that looked ids up are told to draw again.
   let catIds = null;
@@ -381,17 +388,16 @@
     if (!db()) return;
     if (catalog) return catF.ask();
     if (catLoading) return;
-    catLoading = keptOrRead('hs-catalog-v1', readCatalog, (all) => { catalog = all; catF.stamp(); indexIds(); draw(); })
+    catLoading = keptOrRead(catL, (all) => { catalog = all; catF.stamp(); indexIds(); draw(); })
       .then((all) => { catalog = all; catF.stamp(); catFail = ''; indexIds(); })
       .catch((e) => { catFail = 'أصناف السيستم ماتحمّلتش: ' + ((e && e.message) || e); })
       .finally(() => { catLoading = null; draw(); });
   }
-  const readBuys = () => readAll('ar_item_buys', 'item_id,supplier,last_date,discount_pct,bonus', 'item_id,supplier');
   function loadBuys() {
     if (!db()) return;
     if (buys) return buysF.ask();
     if (buysLoading) return;
-    buysLoading = keptOrRead('hs-buys-v1', readBuys, (all) => { buys = all; buysF.stamp(); draw(); })
+    buysLoading = keptOrRead(buysL, (all) => { buys = all; buysF.stamp(); draw(); })
       .then((all) => { buys = all; buysF.stamp(); })
       .catch(() => { buys = []; buysF.soon(); }) // not there yet (before its migration) or not readable: the cards just have no «آخر شرا»
       .finally(() => { buysLoading = null; draw(); });
@@ -399,9 +405,19 @@
   // the laptop's cancelled lists (3 short rows of text) + the ids the owner put back: one small read, kept on the phone like the other lists
   async function readCancel() {
     const one = (table, cols) => (root.AskerCache && root.AskerCache.limited ? root.AskerCache.limited(() => db().from(table).select(cols), 30000) : db().from(table).select(cols));
-    const s = await one('ar_item_cancel_sets', 'kind,ids');
-    if (s.error) throw s.error;
-    const rows = [...(s.data || [])];
+    // the long one (what has not moved) is read again only when it changed (its date; migration 202612311400 keeps the date of a list that is sent again the same): the dates first
+    const had = (cancelRows || []).filter((x) => x.at), rows = [];
+    if (had.length) {
+      const d = await one('ar_item_cancel_sets', 'kind,updated_at');
+      if (d.error) throw d.error;
+      for (const x of had) if ((d.data || []).some((y) => y.kind === x.kind && y.updated_at === x.at)) rows.push(x);
+      if (rows.length !== (d.data || []).length) rows.length = 0;
+    }
+    if (!rows.length) {
+      const s = await one('ar_item_cancel_sets', 'kind,ids,updated_at');
+      if (s.error) throw s.error;
+      for (const { updated_at, ...x } of s.data || []) rows.push(updated_at ? { ...x, at: updated_at } : x);
+    }
     const r = await one('ar_item_cancel_restored', 'item_id');
     if (!r.error) rows.push({ kind: 'restored', ids: (r.data || []).map((x) => x.item_id).join(',') });
     return rows;
@@ -426,8 +442,7 @@
       .catch(() => { if (!cancelRows) { cancelRows = []; cancelMap = new Map(); } }) // not there yet (before its migration) or no line: the kept copy stays, else nothing is cancelled
       .finally(() => { cancelLoading = null; indexIds(); draw(); });
   }
-  // the active ingredients (about 2,800 short rows), kept on the phone like the items; not readable (staff without the right) = no box, quietly
-  const readSubs = () => readAll('ar_store_generic', 'item_id,gkey,confident,ingredients,form', 'item_id');
+  // the active ingredients, kept on the phone like the items; not readable (staff without the right) = no box, quietly
   // «البيع المؤقت» (ar/tempsale.js, its «🔁 بدائل» on a bill line) and the computer's cashier (ar/desk-pos.js, its side column) draw again when the list arrives
   const subsTold = () => { try { root.dispatchEvent(new Event('asker-subs')); } catch (e) {} };
   const setSubs = (rows) => { subsRows = rows; subs = buildSubs(rows); subsF.stamp(); };
@@ -435,7 +450,7 @@
     if (!db()) return;
     if (subs) return subsF.ask();
     if (subsLoading) return;
-    subsLoading = keptOrRead('hs-subs-v1', readSubs, (all) => { setSubs(all); draw(); subsTold(); })
+    subsLoading = keptOrRead(subsL, (all) => { setSubs(all); draw(); subsTold(); })
       .then(setSubs)
       .catch(() => { setSubs([]); subsF.soon(); })
       .finally(() => { subsLoading = null; draw(); subsTold(); });
@@ -443,12 +458,10 @@
   // ---------- the lists a window left open for days (owner 2026-12-11: «أجزا على الكمبيوتر» never saw the ingredient lines uploaded after it opened) ----------
   // the items, the last purchases and the ingredients are read again in the background once the copy in memory is older than 30 minutes (keepFresh, above). Asked by the
   // loaders (every search, the cashier's line, Alt+B) and when the window comes back to the front; an age compare, so it may be asked as often as you like
-  const catF = keepFresh({ key: 'hs-catalog-v1', rows: () => catalog, busy: () => !!catLoading,
-    // a name fixed on the item sheet while this read was on its way: the answer may still hold the old name, so it is dropped (asked again in 5 minutes)
-    read: () => { const n = nameEdits; return readCatalog().then((r) => { if (nameEdits !== n) throw new Error('a name was fixed meanwhile'); return r; }); },
+  const catF = keepFresh({ list: catL, rows: () => catalog, busy: () => !!catLoading,
     take: (r) => { catalog = r; indexIds(); draw(); } });
-  const buysF = keepFresh({ key: 'hs-buys-v1', rows: () => buys, busy: () => !!buysLoading, read: readBuys, take: (r) => { buys = r; draw(); } });
-  const subsF = keepFresh({ key: 'hs-subs-v1', rows: () => subsRows, busy: () => !!subsLoading, read: readSubs, take: (r) => { setSubs(r); draw(); subsTold(); } });
+  const buysF = keepFresh({ list: buysL, rows: () => buys, busy: () => !!buysLoading, take: (r) => { buys = r; draw(); } });
+  const subsF = keepFresh({ list: subsL, rows: () => subsRows, busy: () => !!subsLoading, take: (r) => { setSubs(r); draw(); subsTold(); } });
   const askFresh = () => { catF.ask(); buysF.ask(); subsF.ask(); freshCancel(); };
   root.addEventListener && root.addEventListener('focus', askFresh);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) askFresh(); });
@@ -764,7 +777,7 @@
   // setSubsRows(rows): his decision swapped in, kept on the phone like a fresh read, the search and the cashier drawn again
   root.AskerHome = { draw, close, open: () => {}, idOf, subs: () => { loadSubs(); return subs; },
     review: () => { loadSubs(); loadCatalog(); askStock(); return { rows: subsRows, ready: !!(subsRows && catalog), item: (id) => currentIndex().byId.get(String(id)) || null }; },
-    setSubsRows: (rows) => { setSubs(rows); cache() && cache().set('hs-subs-v1', { at: Date.now(), rows }); draw(); subsTold(); } };
+    setSubsRows: (rows) => { setSubs(rows); subsL.save(rows); draw(); subsTold(); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 })(typeof window === 'undefined' ? globalThis : window);

@@ -10,6 +10,7 @@
     OFFER_MIN = 0.45,
     NOT_LISTED = '*'; // same as NOT_LISTED in the function: «مش واحد منهم» for a whole line
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  if (window.AskerCache && window.AskerCache.files) window.AskerCache.files(client, 'asker-private');   // the laptop's ready files are downloaded again only when they changed (2026-12-31)
   window.AskerApp = { client }; // shared with ar/suppliers.js («المخازن»), so there is one login session
   const $ = (id) => document.getElementById(id),
     esc = (s) =>
@@ -25,10 +26,17 @@
   // Arabic names and answers are kept per product (English name), so an item that leaves the shortage list and comes
   // back later keeps its approved translation. Same key as the function and the database.
   const nk = (s) => key(s).slice(0, 250);
+  // the names kept on this phone, and only what changed over them (ar/cache.js «list», 2026-12-31): they came down whole with every opening
+  const namesL = window.AskerCache && window.AskerCache.list
+    ? window.AskerCache.list({ key: 'ar-names-v1', table: 'ar_names', cols: 'name_key,english_name,arabic_name,status,spoken_name', keys: ['name_key'], client: () => client, whole: (cols) => all('ar_names', cols), gone: true, dated: true })
+    : null;
   async function fetchNames() {
     try {
       // spoken_name: how the phone says the item (optional; migration 202611050027)
-      return await all('ar_names', 'name_key,english_name,arabic_name,status,spoken_name');
+      if (!namesL) return await all('ar_names', 'name_key,english_name,arabic_name,status,spoken_name');
+      const copy = await namesL.open(), held = copy ? copy.rows : null, res = await namesL.read(held);
+      namesL.keep(res, held);
+      return res.rows;
     } catch (e) {
       if (!/spoken_name|column/i.test(e.message)) throw e;
       return await all('ar_names', 'name_key,english_name,arabic_name,status');
@@ -196,8 +204,17 @@
     $('dataAgeMore').classList.toggle('hidden', !open);
   };
   setInterval(() => {
-    if (!document.hidden && !$('app').classList.contains('hidden')) loadDataAge();
+    if (!document.hidden && !$('app').classList.contains('hidden') && !pulsed()) loadDataAge();
   }, 5 * 60e3);
+  // the look of every minute (ar/notify.js, one answer for the whole page, 2026-12-31) says it too
+  const pulsed = () => !!(window.AskerNotify && window.AskerNotify.pulsed && window.AskerNotify.pulsed());
+  window.addEventListener('asker-pulse', (e) => {
+    const s = e.detail && e.detail.sync;
+    if (!s) return;
+    dataAgeRow = s.row || null;
+    listRow = s.list || (s.n >= SYNC_ROWS ? false : null);
+    drawDataAge();
+  });
   $('loginBtn').onclick = async () => {
     status('loginStatus', 'بيدخل…');
     const { error } = await client.auth.signInWithPassword({
@@ -2012,9 +2029,11 @@
   $('inboxRefresh').onclick = loadInbox;
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !$('app').classList.contains('hidden')) {
-      loadDataAge();
+      // the minute's look runs now too (ar/notify.js): it brings the age of the data, and reads «الوارد» again when something in it changed
+      const known = pulsed();
+      if (!known) loadDataAge();
       drawPending();
-      loadOrders().then(loadInbox);
+      loadOrders().then(known ? drawInbox : loadInbox);
     }
   });
   $('supplier').addEventListener('input', () => {

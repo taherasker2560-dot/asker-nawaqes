@@ -313,6 +313,7 @@
   }
 
   const unavailable = (e) => /schema cache|does not exist|Could not find|relation/i.test(String(e && (e.message || e)));
+  const readOrders = () => db().from('ar_pay_orders').select('id,kind,account_id,account_name,vendor_id,cat_id,who,amount,memo,status,created_at,approved_at,move_id,move,closed_at,updated_at,robot,robot_at,robot_typed,robot_code,robot_why,robot_saved_at').order('created_at', { ascending: false }).limit(300);
   async function load() {
     if (loading || !db()) return;
     loading = true;
@@ -322,7 +323,7 @@
         db().from('ar_cash_accounts').select('id,name,balance').order('id'),
         db().from('ar_cash_cats').select('id,name').order('id'),
         db().from('ar_vendors').select('id,name,short,balance,active').limit(2000),
-        db().from('ar_pay_orders').select('id,kind,account_id,account_name,vendor_id,cat_id,who,amount,memo,status,created_at,approved_at,move_id,move,closed_at,updated_at,robot,robot_at,robot_typed,robot_code,robot_why,robot_saved_at').order('created_at', { ascending: false }).limit(300),
+        readOrders(),
         db().from('ar_cash_moves').select('id,account_id,at,op,kind,amount,who,memo').in('kind', KINDS).gte('at', since).order('at', { ascending: false }).limit(2000),
         root.AskerCashFix ? root.AskerCashFix.load().catch(() => null) : { asks: [], out: {} },   // (the page still opens and pays without them, and says so)
       ]);
@@ -343,7 +344,21 @@
   function follow() {
     clearTimeout(timer);
     if (!orders.some((o) => { const v = robotView(o); return v && v.moving; })) return;
-    timer = setTimeout(() => { const p = $('payPanel'); if (!p || p.classList.contains('hidden')) return; if (document.hidden || form || busy || sure) return follow(); load(); }, 6000);
+    timer = setTimeout(() => { const p = $('payPanel'); if (!p || p.classList.contains('hidden')) return; if (document.hidden || form || busy || sure) return follow(); look(); }, 6000);
+  }
+  // only the orders while the robot works (2026-12-31: a year of moves, the boxes and the suppliers came down every six seconds); everything once one of them ended
+  async function look() {
+    if (loading) return follow();
+    const moving = (l) => l.filter((o) => { const v = robotView(o); return v && v.moving; }).map((o) => o.id);
+    const was = moving(orders);
+    try {
+      const r = await readOrders();
+      if (r.error || !r.data || loading || form || busy || sure) return follow();
+      const now = moving(r.data);
+      if (was.some((id) => !now.includes(id))) return load();
+      orders = r.data; draw();
+    } catch (e) { /* the line is down: asked again in six seconds */ }
+    follow();
   }
   async function rpc(name, args) {
     const { data, error } = await db().rpc(name, args);
