@@ -35,6 +35,8 @@
   const PAGE = {
     short: 'النواقص', read: 'الوارد', drafts: 'الطلبيات', docs: 'الفواتير', suppliers: 'قوايم المخازن', stock: 'المخزون', count: 'الجرد', expiry: 'الصلاحيات',
     customers: 'العملاء', vendors: 'الموردين', ops: 'العمليات', storeorders: 'طلبات الموقع', sales: 'حركة البيع', tempsale: 'البيع المؤقت', care: 'رسايل العملاء', bags: 'الحقائب', home: 'الرئيسية',
+    reports: 'التقارير', day: 'اليوم', profit: 'الربح والهامش', dayclose: 'تقفيل اليوم', cash: 'الخزن', pay: 'المدفوعات', stockval: 'قيمة المخزون', overstock: 'الأوفر ستوك',
+    itemmove: 'حركة صنف', retlist: 'كشف المرتجعات', season: 'قبل الموسم',
   };
   const WORDS = [...Object.values(T), ...CHIPS, ...Object.values(PAGE).map((p) => T.openPage.replace('{0}', p))];
 
@@ -61,7 +63,14 @@
     return `<div class="ak-scroll"><table class="ak-tbl"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${(Array.isArray(r) ? r : []).map(cell).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   // an answer of the function (or an error / a waiting note) → the card's html
+  // while he waits: what the brain says it is doing (owner 2026-12-31: «يتفاعل معايا زيك انت»); the line of this moment turns, the ones before it stay above it
+  const notesOf = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()).slice(-4);
+  function workHtml(notes) {
+    const last = notes.length - 1;
+    return `<div class="ak-msg ak-sys ak-work" aria-live="polite">${notes.map((n, i) => `<p class="ak-step${i === last ? ' ak-now' : ''}">${i === last ? '<span class="ak-dots" aria-hidden="true"></span>' : ''}<span class="notr">${esc(n)}</span></p>`).join('')}</div>`;
+  }
   function cardHtml(m, today) {
+    if (m.pending && notesOf(m.notes).length) return workHtml(notesOf(m.notes));
     if (m.pending) return `<div class="ak-msg ak-sys ak-wait"><span class="ak-dots" aria-hidden="true"></span>${esc(m.waiting ? T.waitLaptop : T.thinking)}</div>`;
     if (m.err) return `<div class="ak-msg ak-sys ak-bad">${esc(m.err)}</div>`;
     const a = m.a || {};
@@ -136,7 +145,7 @@
     if (clr) clr.hidden = !msgs.length;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function waitLaptop(id, mine) {
+  async function waitLaptop(id, mine, saw) {
     const chat = cid, from = Date.now();
     while (Date.now() - from < WAIT_MS) {
       await sleep(Date.now() - from < 30000 ? 1500 : 3000);   // most answers come in half a minute
@@ -144,6 +153,7 @@
       let r;
       try { r = await call({ action: 'poll', id, cid: chat }); } catch (e) { continue; }
       if (r && (r.status === 'done' || r.status === 'error')) return r;
+      if (r && mine === gen && saw) saw(notesOf(r.notes));
     }
     return { status: 'error', text: T.slow };
   }
@@ -167,7 +177,7 @@
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
         pend.pending = true; pend.waiting = true; draw();
-        const r = await waitLaptop(a.id, mine);
+        const r = await waitLaptop(a.id, mine, (notes) => { if (notes.length && notes.join('|') !== (pend.notes || []).join('|')) { pend.notes = notes; draw(); } });
         if (mine !== gen || !r) return;
         pend.pending = false; pend.waiting = false;
         pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op }; pend.text = r.text || T.noAnswer;

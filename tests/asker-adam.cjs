@@ -302,6 +302,17 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   b = await before('سؤال تاني', LAPTOP, NOW + 60_000); assert.deepEqual(b.j.history, [], 'another sentence: not its talk');
   b = await before('واشترينا منين', LAPTOP, NOW + 11 * 60_000); assert.deepEqual(b.j.history, [], 'old');
   b = await before('واشترينا منين', KEY, NOW + 60_000); assert.equal(b.status, 403, 'only the laptop reads it');
+  // the laptop says what it is doing now: its key only, a row still being worked on, a typed question
+  const note = async (body, key) => { const f = fake(); const res = await F.handle(req({ action: 'note', ...body }, key), env, f, NOW); return { status: res.status, j: await res.json(), w: f.calls.find((c) => /ar_adam_requests/.test(c.url)) }; };
+  let nt = await note({ id: 12, notes: ['بدوّر\nفي الكلام', 7, 'بحسب'] }, LAPTOP); assert.equal(nt.status, 200);
+  assert.match(nt.w.url, /id=eq\.12&status=eq\.working&convo=like\.web-owner\*/); assert.equal(nt.w.o.method, 'PATCH'); assert.deepEqual(JSON.parse(nt.w.o.body), { reply: { notes: ['بدوّر في الكلام', 'بحسب'] } });
+  nt = await note({ id: 12, notes: ['x'] }, KEY); assert.equal(nt.status, 403); assert.ok(!nt.w);
+  for (const bad of [{ id: '1;drop', notes: ['x'] }, { id: 12, notes: [] }, { notes: ['x'] }]) { nt = await note(bad, LAPTOP); assert.equal(nt.status, 400); assert.ok(!nt.w); }
+  // the strength said in words is the strength
+  assert.equal(F.saidNumbers('الفازول أربعين'), 'الفازول 40'); assert.equal(F.saidNumbers('كونكور خمسة وعشرين مجم'), 'كونكور 25 مجم'); assert.equal(F.saidNumbers('خمسة علب'), 'خمسه علب', 'never the first word');
+  const strengths = [F._cat(1, 'ALFAZOL 20MG', 'الفازول ٢٠ مجم', 1, true), F._cat(2, 'ALFAZOL 40MG', 'الفازول ٤٠ مجم', 9, true)];
+  assert.equal(F.findItems(strengths, 'الفازول أربعين')[0].it.id, 2); assert.equal(F.findItems(strengths, 'الفازول 40')[0].it.id, 2);
+  assert.equal(F.pageOf('افتح الأوفر ستوك'), 'overstock'); assert.equal(F.pageOf('افتح الربح'), 'profit');
   // the answer to a question the laptop asked goes back to it, at once; an old «تقصد X؟» is not answered by an «أيوه» to another question
   const ASKED = [{ who: 'me', text: 'بيع الأسبوع' }, { who: 'adam', text: 'الأسبوع ده ولا اللي فات؟' }], OLD = { suggest: { id: 4001, name: 'جاست ريج', want: 'price' } };
   x = await ask({ text: 'أيوه', history: ASKED, ctx: OLD }, on({ name: 'item_info', args: { name: 'جاست ريج' } })); assert.equal(x.j.tool, 'laptop:answer'); assert.equal(gem(x.f).length, 0);

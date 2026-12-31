@@ -48,6 +48,11 @@ assert.equal((c.match(/<li>/g) || []).length, 2);
 assert.doesNotMatch(c, /ak-go/, 'a page the screen does not know has no button');
 assert.match(A.cardHtml({ who: 'sys', pending: true }, ''), /بفكر…/);
 assert.match(A.cardHtml({ who: 'sys', pending: true, waiting: true }, ''), /بدوّر في الداتا/);
+// what it is doing while he waits: the last lines, his words escaped, only the newest one turns
+c = A.cardHtml({ who: 'sys', pending: true, waiting: true, notes: ['بدوّر في كلام امبارح', '<b>بحسب</b>'] }, '');
+assert.match(c, /بدوّر في كلام امبارح/); assert.match(c, /&lt;b&gt;بحسب/); assert.equal((c.match(/ak-dots/g) || []).length, 1); assert.ok(c.indexOf('ak-dots') > c.indexOf('امبارح'));
+assert.match(A.cardHtml({ who: 'sys', pending: true, waiting: true, notes: [] }, ''), /بدوّر في الداتا/);
+assert.equal((A.cardHtml({ who: 'sys', pending: true, notes: ['1', '2', '3', '4', '5', '6'] }, '').match(/ak-step/g) || []).length, 4);
 assert.match(A.cardHtml({ who: 'sys', err: 'ده لصاحب الصيدلية بس.' }, ''), /ak-bad[^>]*>ده لصاحب الصيدلية بس\./);
 assert.match(A.cardHtml({ who: 'sys', a: {} }, ''), /مفيش جواب\./);
 assert.equal(A.tableHtml({ head: ['أ'], rows: [] }), '');

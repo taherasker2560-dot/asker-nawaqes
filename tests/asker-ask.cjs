@@ -202,7 +202,14 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', table: { head: 'no' }, open_tab: 'javascript:alert(1)' } } });
   assert.deepEqual([x.j.table, x.j.open_tab], [undefined, undefined], 'a malformed table or an unknown page is left out');
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'working', reply: null } });
-  assert.deepEqual([x.j.status, x.j.text], ['working', '']);
+  assert.deepEqual([x.j.status, x.j.text, x.j.notes], ['working', '', undefined]);
+  // what the brain is doing, while it works; never beside the answer
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'working', reply: { notes: ['بدوّر\n في الكلام', 5, '', 'x'.repeat(200)] } } });
+  assert.deepEqual([x.j.status, x.j.text, x.j.notes], ['working', '', ['بدوّر في الكلام', 'x'.repeat(90)]]);
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'خلاص', notes: ['قديم'] } } });
+  assert.deepEqual([x.j.text, x.j.notes], ['خلاص', undefined]);
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', open_tab: 'overstock' } } });
+  assert.equal(x.j.open_tab, 'overstock', 'the newer pages open too');
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { speak: 'هبعت رسالة', confirm: { speak: 'x' } } } });
   assert.match(x.j.text, /محتاج تأكيد بصوتك على آدم/, 'a proposal to act is shown as words, never run from here');
   // an operation comes back as a proposal for the page's card, never run from here; an unknown kind or a huge one is left out

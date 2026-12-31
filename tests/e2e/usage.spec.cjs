@@ -16,10 +16,10 @@ run('Claude usage: the card opens the lines month beside month, what is not reco
  await page.click('#rpMain [data-rp="usage"]');await table(page);
  assert.ok(await page.isVisible('#rpBack'),'«‹ التقارير» on top');
  await page.waitForFunction(()=>document.querySelector('.brand p').textContent.trim()==='التقارير · استهلاك كلود');
- assert.deepEqual(await page.$$eval('#ugMain .ug-tbl tbody tr',(r)=>r.map((x)=>x.dataset.ug)),['helper','prep','inbox','store','extra','pharmacy']);
+ assert.deepEqual(await page.$$eval('#ugMain .ug-tbl tbody tr',(r)=>r.map((x)=>x.dataset.ug)),['helper','prep','inbox','store','ask','extra','pharmacy']);
  assert.equal(await txt(page,'#ugMain tr[data-ug="helper"]'),'مساعد إدخال الفواتير والتنبيه $120 ≈ 300 ج $80 ≈ 400 ج');
  assert.match(await txt(page,'#ugMain tr[data-ug="prep"]'),/مش متسجل 7 تجهيز · 90 ورقة \$6\.3/);
- assert.equal(await page.$$eval('#ugMain .ug-two > div',(x)=>x.length),2);
+ assert.equal(await page.$$eval('#ugMain .ug-two > div',(x)=>x.length),4,'the invoice by month, the question by model');
  assert.ok(await fits(page),'fits the phone');
  await shot(page,'usage-phone');
  await page.click('#ugMain .ug-how summary');
