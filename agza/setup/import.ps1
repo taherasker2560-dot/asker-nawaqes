@@ -13,23 +13,6 @@ $Up = Join-Path $Root 'uploads'
 $script:job.kind = $Do
 $lock = $null
 
-# Agza.exe في الخلفية: سطور «@P نسبة نص» بتروح للشاشة، والباقي بيرجع. $a → $b مكانه في شريط الشغل كله
-function Invoke-Agza([string]$exe, [string]$argLine, [double]$a, [double]$b) {
-  $psi = New-Object Diagnostics.ProcessStartInfo (Join-Path $Root $exe)
-  $psi.Arguments = $argLine; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-  $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
-  $p = [Diagnostics.Process]::Start($psi); $err = $p.StandardError.ReadToEndAsync(); $out = @(); $last = [datetime]::MinValue; $pct = $a
-  while ($null -ne ($l = $p.StandardOutput.ReadLine())) {
-    $l = $l.TrimStart([char]0xFEFF)
-    if ($l.StartsWith('@P ')) {
-      $x = $l.Split(' ', 3); $v = [double]::Parse($x[1], [Globalization.CultureInfo]::InvariantCulture); if ($v -ge 0) { $pct = $a + ($b - $a) * $v / 100 }
-      if (((Get-Date) - $last).TotalMilliseconds -gt 400) { $last = Get-Date; Set-Job @{ step = $x[2]; pct = [math]::Round($pct, 1) } }
-    } elseif ($l) { $out += $l }
-  }
-  $p.WaitForExit()
-  if ($p.ExitCode) { throw $(if ($err.Result.Trim()) { $err.Result.Trim() } else { "$exe وقف ($($p.ExitCode))" }) }
-  return ($out -join "`n")
-}
 function Save-Json([string]$name, $o) { [IO.File]::WriteAllText((Join-Path $Logs $name), $(if ($o -is [string]) { $o } else { $o | ConvertTo-Json -Depth 12 -Compress }), $utf8NoBom) }
 function Read-Json([string]$name) { $f = Join-Path $Logs $name; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json } }
 function Ask([string]$sql) { "$(Invoke-Sql $Next $sql)".Trim() }

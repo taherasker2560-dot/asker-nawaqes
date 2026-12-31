@@ -36,7 +36,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: agza-setup
-          path: C:\agza-out\Agza-Setup.exe
+          path: |
+            C:\agza-out\Agza-Setup.exe
+            C:\agza-out\update\*
           compression-level: 0
           retention-days: 7
   # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
@@ -54,8 +56,8 @@ jobs:
           $env:OUT = 'C:\samples'; node agza/setup/tests/samples.cjs; if ($LASTEXITCODE) { exit 1 }
           # the reader the product downloads (2022): the 2019 one that is on the machine does not start on some of them
           if ((Get-Content agza/setup/mssql.ps1 -Raw) -notmatch "LocalDbUrl = '([^']+)'") { exit 1 }; curl.exe -sSfL --retry 4 -o C:\localdb.msi $Matches[1]; if ($LASTEXITCODE) { exit 1 }
-          $p = Start-Process msiexec.exe -ArgumentList '/i C:\localdb.msi /qn /norestart IACCEPTSQLLOCALDBLICENSETERMS=YES' -PassThru -Wait; if ($p.ExitCode -notin 0, 3010) { exit 1 }
           powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/disk.ps1 -Folder "$env:LOCALAPPDATA\Microsoft\Microsoft SQL Server Local DB" -Letter W; if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process msiexec.exe -ArgumentList '/i C:\localdb.msi /qn /norestart IACCEPTSQLLOCALDBLICENSETERMS=YES' -PassThru -Wait; if ($p.ExitCode -notin 0, 3010) { exit 1 }
           & "$env:ProgramFiles\Microsoft SQL Server\160\Tools\Binn\SqlLocalDB.exe" create Samples -s
           powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/samples.ps1 -Out C:\samples -SqlServer '(localdb)\Samples' -Work 'W:\' -Seven "$env:ProgramFiles\7-Zip\7z.exe"
           if ($LASTEXITCODE) { Get-Content "$env:LOCALAPPDATA\Microsoft\Microsoft SQL Server Local DB\Instances\Samples\error.log" -Tail 45; exit 1 }
@@ -99,7 +101,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - name: Install it and use it
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/install.ps1 -Setup C:\dl\Agza-Setup.exe -Part ${{ matrix.part }} -Samples C:\samples -Shots C:\shots; if ($LASTEXITCODE) { exit 1 }
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/tests/install.ps1 -Setup C:\dl\Agza-Setup.exe -Part ${{ matrix.part }} -Samples C:\samples -Shots C:\shots -Parts C:\dl\update; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always() && matrix.part == 'screens'
         with:
@@ -123,5 +125,14 @@ jobs:
         run: |
           gh release view agza-setup >/dev/null 2>&1 || gh release create agza-setup --prerelease --target "$GITHUB_SHA" --title 'Agza' --notes 'أجزا لويندوز 10 و11 (64 بت): نزّل Agza-Setup.exe وشغّله.'
           gh release upload agza-setup Agza-Setup.exe --clobber
+          # what the program's own update button reads: the parts first (a part that did not change has the same name and stays), version.json last
+          # a part whose upload was cut is not "uploaded": it goes up again
+          list() { gh release view agza-setup --json assets -q '.assets[] | select(.state == "uploaded") | .name'; }
+          have=$(list); echo '{}' > before.json
+          if grep -qxF version.json <<< "$have"; then gh release download agza-setup -p version.json -O before.json --clobber; fi
+          for f in update/update-*.zip; do grep -qxF "$(basename "$f")" <<< "$have" || gh release upload agza-setup "$f" --clobber; done
+          gh release upload agza-setup update/version.json --clobber
+          # older parts go away; the ones of the version before this one stay (a pharmacy may be downloading them now)
+          for n in $(list | grep '^update-'); do grep -qF "\"$n\"" update/version.json before.json || gh release delete-asset agza-setup "$n" --yes; done
           sha256sum Agza-Setup.exe
         shell: bash

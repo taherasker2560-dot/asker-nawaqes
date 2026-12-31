@@ -24,7 +24,7 @@ public static class Fetch {
     if (n == "") n = Uri.UnescapeDataString(Path.GetFileName(r.ResponseUri.AbsolutePath));
     n = Regex.Replace(Path.GetFileName(n.Replace('/', '\\')), "[<>:\"|?*\\x00-\\x1f]", "_").Trim(' ', '.'); return n == "" ? "backup" : n;
   }
-  public static Dictionary<string, object> Run(string url, string dir) {
+  public static Dictionary<string, object> Run(string url, string dir, string what) {
     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; ServicePointManager.Expect100Continue = false; Directory.CreateDirectory(dir);
     var q = (HttpWebRequest)WebRequest.Create(Direct(url)); q.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"; q.AllowAutoRedirect = true; q.Timeout = 60000; q.ReadWriteTimeout = 120000; q.CookieContainer = new CookieContainer();
     try {
@@ -33,8 +33,8 @@ public static class Fetch {
         string f = Path.Combine(dir, Name(r)); long len = r.ContentLength, n = 0; var b = new byte[1 << 17]; int k; DateTime last = DateTime.MinValue;
         if (len > 0 && new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))).AvailableFreeSpace < len * 2 + (1L << 30)) throw new AgzaError("المساحة اللي على الهارد مش كفاية للنسخة دي");
         using (var s = r.GetResponseStream()) using (var w = File.Create(f)) while ((k = s.Read(b, 0, b.Length)) > 0) {
-          w.Write(b, 0, k); n += k; if ((DateTime.UtcNow - last).TotalMilliseconds < 700) continue; last = DateTime.UtcNow;
-          App.Progress(len > 0 ? 100.0 * n / len : -1, "بينزّل النسخة: " + (n >> 20) + (len > 0 ? " من " + (len >> 20) : "") + " ميجا");
+          w.Write(b, 0, k); n += k; if ((len > 0 && len < 1 << 20) || (DateTime.UtcNow - last).TotalMilliseconds < 700) continue; last = DateTime.UtcNow;
+          App.Progress(len > 0 ? 100.0 * n / len : -1, "بينزّل " + what + ": " + (n >> 20) + (len > 0 ? " من " + (len >> 20) : "") + " ميجا");
         }
         if (len > 0 && n != len) throw new AgzaError("النسخة مانزلتش كاملة: جرّب تاني");
         return Json.Of("path", f);

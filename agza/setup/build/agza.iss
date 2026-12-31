@@ -63,6 +63,10 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\web"
 Type: filesandordirs; Name: "{app}\browser"
+; «تحديث البرنامج» من جوه بيبدّل الفولدرات دي بنفسه (update.ps1)
+Type: filesandordirs; Name: "{app}\bin"
+Type: filesandordirs; Name: "{app}\new"
+Type: filesandordirs; Name: "{app}\old"
 
 [CustomMessages]
 ar.Open=افتح أجزا دلوقتي

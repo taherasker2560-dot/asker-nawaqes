@@ -1434,7 +1434,7 @@
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
     buildMenus();
-    M.start({ call: call, open: function (kind) { run(byKind(kind)); }, out: function () { logout(''); },
+    M.start({ call: call, token: function () { return session ? session.token : ''; }, open: function (kind) { run(byKind(kind)); }, out: function () { logout(''); },
       enter: function (s) {
         session = { token: s.token, name: s.name, role: s.role, username: s.username, menus: s.menus || null, perms: s.perms || {}, log_id: s.log_id || null, at: Date.now(), by: s.by, back: session.username };
         keepSession(); M.stop(); start();

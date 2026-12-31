@@ -137,7 +137,7 @@ public static class App {
         case "": case "--open": return Launcher.Run();
         case "--serve": return Helper.Run();
         case "--unpack": Console.Out.WriteLine(Json.Str(Unpack.Run(a[1], a[2]))); return 0;
-        case "--fetch": Console.Out.WriteLine(Json.Str(Fetch.Run(a[1], a[2]))); return 0;
+        case "--fetch": Console.Out.WriteLine(Json.Str(Fetch.Run(a[1], a[2], a.Length > 3 ? a[3] : "النسخة"))); return 0;
         case "--read": return Reader.Run(a[1], a[2], a[3], a.Length > 4 ? a[4] : "");
         case "--guess": File.WriteAllText(a[2], Json.Str(Guess.Run(a[1])), Utf8); return 0;
         case "--stage": Console.Out.WriteLine(Json.Str(Stage.Run(a[1], Json.Obj(File.ReadAllText(a[2], Encoding.UTF8))))); return 0;

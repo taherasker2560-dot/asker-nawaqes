@@ -1,7 +1,7 @@
 ﻿# التجربة الكاملة على ويندوز نضيف (GitHub): التسطيب ← أول فتحة ← الشغل ← تسطيب تاني فوقه ← الإزالة، من ملف التسطيب نفسه
 #   install.ps1 -Setup Agza-Setup.exe -Part data      كل أنواع النسخ، ونسخة فارما فلاي بقارئ مايكروسوفت اللي بينزل مع النقل
-#   install.ps1 -Setup Agza-Setup.exe -Part screens   أول تشغيل بالكيبورد، كل الشاشات بالتصميمين، بيعة، تحديث فوقها، والإزالة
-param([Parameter(Mandatory = $true)][string]$Setup, [ValidateSet('data', 'screens')][string]$Part = 'data', [string]$Samples = 'samples', [string]$Shots = '', [string]$Newer = '')
+#   install.ps1 -Setup Agza-Setup.exe -Part screens   أول تشغيل بالكيبورد، كل الشاشات بالتصميمين، بيعة، تحديث فوقها، «تحديث البرنامج» من جوه (-Parts فولدر update)، والإزالة
+param([Parameter(Mandatory = $true)][string]$Setup, [ValidateSet('data', 'screens')][string]$Part = 'data', [string]$Samples = 'samples', [string]$Shots = '', [string]$Newer = '', [string]$Parts = '')
 $ErrorActionPreference = 'Stop'; $env:AGZA_NO_WINDOW = '1'; $here = $PSScriptRoot; $script:bad = 0; $script:at = @()
 function Check([bool]$ok, [string]$what) { if ($ok) { "OK   $what" } else { "FAIL $what"; $script:bad++ } }
 function Install([string]$file) {
@@ -58,6 +58,15 @@ try {
     $env:DATA = ''; $env:AGAIN = '1'; $env:DESIGNS = ''; & node (Join-Path $here 'ui.cjs'); Check ($LASTEXITCODE -eq 0) 'دخول بنفس الحساب وبيعة بعد التحديث'
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:dir 'web\agza\install\watch-books.ps1') | Out-Null; for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')); $i++) { Start-Sleep 1 }
     Check (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')) 'النسخة الاحتياطية بتتعمل لوحدها'
+    if ($Parts) {
+      $env:PARTS = (Resolve-Path $Parts).Path; $env:ROOT = $script:dir; $env:SCREEN = '1'; $env:LAUNCH = '1'; $env:OWNER = 'owner1'; & node (Join-Path $here 'update.cjs'); Check ($LASTEXITCODE -eq 0) '«تحديث البرنامج»: دوسة واحدة، ورجوع لو وقف'
+      if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 -Encoding UTF8 } }
+      Check ("$((Get-ScheduledTask -TaskName Agza -ErrorAction SilentlyContinue).State)" -in 'Ready', 'Running') 'والمهمة اللي بتقوّمه رجعت شغالة'
+      # النور قطع والفولدر الجديد لسه مادخلش مكان القديم: الأيقونة بترجّع القديم
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:dir 'web\agza\setup\stop.ps1') -Force; $v = Get-Content (Join-Path $script:dir 'web\version.txt'); $n = @(Get-ChildItem (Join-Path $script:dir 'web\store\img')).Count
+      foreach ($d in 'old', 'new\web\store') { New-Item -ItemType Directory -Force (Join-Path $script:dir $d) | Out-Null }; Move-Item (Join-Path $script:dir 'web\store\img') (Join-Path $script:dir 'new\web\store\img'); Move-Item (Join-Path $script:dir 'web') (Join-Path $script:dir 'old\web')
+      Open-Agza; Check ((Invoke-WebRequest "$base/version.txt" -UseBasicParsing).Content.Trim() -eq $v -and @(Get-ChildItem (Join-Path $script:dir 'web\store\img')).Count -eq $n) "النور قطع في نص التبديل: الأيقونة رجّعت القديم ($v)"
+    }
     $before = Psql 'select count(*) from ph.sales'
     $un = "$($key.UninstallString)".Trim('"'); Start-Process $un -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait; for ($i = 0; $i -lt 60 -and (Test-Path $un); $i++) { Start-Sleep 1 }
     Check (-not (Get-Process postgres, caddy, postgrest, Agza -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$script:dir*" })) 'الإزالة: مفيش حاجة فضلت شغالة'

@@ -5,7 +5,7 @@
   const L = window.AgzaLock;
   if (!L) { window.AgzaMaint = null; return; }
   const h = L.h, ROLE = { pharmacist: 'صيدلي', cashier: 'كاشير' };
-  let A = {};   // { call, session, open(kind), enter(session), out }
+  let A = {};   // { call, token(), open(kind), enter(session), out }
   const rpc = (name, body) => A.call('/rpc/' + name, { method: 'POST', body: body || {} });
   const tool = (name, args) => rpc('maint_tool', { p_name: name, p_args: args || {} });
   const back = () => h('button', { type: 'button', 'data-esc': true, text: 'رجوع لشاشة الصيانة', onclick: home });
@@ -23,11 +23,12 @@
   }
   const TILES = [
     ['نقل داتا برنامج قديم', 'ملف النسخة أو رابطها', () => { location.href = '/agza/setup/setup.html?again=1'; }], ['مراجعة الأرقام', 'بعد النقل', () => { location.href = '/agza/setup/setup.html?again=1&review=1'; }],
-    ['عمل نسخة احتياطية', 'واسترجاع نسخة', () => screen('backup')], ['تحديث البرنامج', 'آخر إصدار', update], ['فحص الدفتر', 'وأدوات الصيانة', check], ['الطابعة والدرج والاسكانر', 'إعدادات الجهاز', device],
+    ['عمل نسخة احتياطية', 'واسترجاع نسخة', () => screen('backup')], ['تحديث البرنامج', 'ينزل ويتركّب لوحده', update], ['فحص الدفتر', 'وأدوات الصيانة', check], ['الطابعة والدرج والاسكانر', 'إعدادات الجهاز', device],
     ['ادخل بيوزر عادي', 'كاشير أو صيدلي، تشوف مشكلته', users], ['سجل الصيانة', 'مين دخل وإمتى وعمل إيه', () => log()], ['خروج', 'يسلّم الجهاز للمالك', () => { L.close(); A.out(); }]];
   function home() {
     const tiles = h('div', { 'class': 'lk-tiles' }, TILES.map((t, i) => h('button', { type: 'button', 'data-first': i === 0, onclick: t[2] }, [t[0], h('small', { text: t[1] })])));
-    const b = show('شاشة الصيانة', [warn(), tiles, h('p', { 'class': 'lk-safe', text: 'المبيعات والأرباح والحسابات مش ظاهرة هنا.' })]);
+    let now = ''; try { now = sessionStorage.getItem(DONE) || ''; sessionStorage.removeItem(DONE); } catch (e) { /* مفيش تخزين */ }
+    const b = show('شاشة الصيانة', [now ? h('p', { 'class': 'lk-note ok', role: 'status' }, ['أجزا اتحدّث: الإصدار ', h('b', { dir: 'ltr', text: now })]) : null, warn(), tiles, h('p', { 'class': 'lk-safe', text: 'المبيعات والأرباح والحسابات مش ظاهرة هنا.' })]);
     // الأسهم بين المربعات، والرقم = المربع
     b.agKey = (e) => {
       const f = [].slice.call(tiles.children), i = f.indexOf(document.activeElement), cols = getComputedStyle(tiles).gridTemplateColumns.split(' ').length;
@@ -40,9 +41,35 @@
   // شاشة من شاشات البرنامج نفسه (النسخة الاحتياطية، الأدوات): بتتفتح لوحدها، ولما تتقفل بيرجع هنا
   function screen(kind) { L.close(); A.open(kind); }
 
+  // ------------------------------------------------------------ تحديث البرنامج: دوسة واحدة. الجديد بينزل ويتركّب وأجزا يقوم تاني لوحده (agza/setup/update.ps1)
+  // البرنامج كله بيقف ثواني في النص: السؤال اللي مابيتردش عليه = لسه بيقوم، مش غلط
+  const DONE = 'agza.updated';
+  function setup(path, post) {
+    return fetch('/setup/api/' + path, { method: post ? 'POST' : 'GET', headers: { 'X-Agza': '1', Authorization: 'Bearer ' + A.token() }, cache: 'no-store', body: post ? '{}' : undefined })
+      .then((r) => r.json().catch(() => ({})).then((j) => { if (r.ok) return j; throw Object.assign(new Error(j.error || 'أجزا مش بيرد'), { code: r.status }); }), () => { throw Object.assign(new Error('أجزا مش بيرد. اقفل الشباك وافتح أجزا من الأيقونة تاني'), { code: 0 }); });
+  }
   function update() {
-    show('تحديث البرنامج', [h('p', {}, ['الإصدار اللي على الجهاز: ', h('b', { dir: 'ltr', text: (window.AGZA_EDITION || {}).version || '—' })]),
-      h('p', { text: 'نزّل ملف التسطيب الجديد وشغّله على نفس الجهاز. الدفتر والإعدادات واليوزرات بيفضلوا زي ما هم.' }), h('p', { text: 'التحديث بيتسجل صيانة، فأجزا هيطلب كود تفعيل بعده.' }), h('button', { type: 'button', 'data-first': true, 'data-esc': true, text: 'رجوع لشاشة الصيانة', onclick: home })], false);
+    const have = (window.AGZA_EDITION || {}).version || '—', bar = h('i'), step = h('p', { 'class': 'lk-note', role: 'status', text: 'بيشوف آخر إصدار' });
+    const b = show('تحديث البرنامج', [h('p', {}, ['الإصدار اللي على الجهاز: ', h('b', { dir: 'ltr', text: have })]), h('div', { 'class': 'lk-prog', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [bar]), step,
+      h('p', { 'class': 'lk-safe', text: 'أجزا هيقف ثواني ويفتح تاني لوحده. الدفتر والإعدادات واليوزرات زي ما هم. ماتقفلش الجهاز.' })], false);
+    const end = (title, kids) => { if (b.isConnected) show(title, kids, false); };
+    const stop = (e) => end('التحديث وقف', [h('p', { 'class': 'lk-err', role: 'alert', text: e.message }), h('button', { 'class': 'main', type: 'button', 'data-first': true, text: 'جرّب تاني', onclick: update }), back()]);
+    let lost = 0;
+    const ask = () => { if (b.isConnected) setTimeout(() => setup('job').then(look, (e) => {
+      if (e.code === 401 || e.code === 423) return location.reload();
+      if (!lost) lost = Date.now(); if (Date.now() - lost > 12 * 60000) return stop(new Error('أجزا طوّل ومارجعش. اقفل الشباك وافتح أجزا من الأيقونة'));
+      step.textContent = 'أجزا بيقوم على الإصدار الجديد'; ask();
+    }), 900); };
+    const look = (j) => {
+      lost = 0; const r = j.result || {};
+      if (j.state === 'running') { bar.style.width = Math.max(2, j.pct || 0) + '%'; bar.parentNode.setAttribute('aria-valuenow', Math.round(j.pct || 0)); if (j.step) step.textContent = j.step; return ask(); }
+      if (j.state !== 'done') return stop(new Error(j.error || 'التحديث وقف: جرّب تاني'));
+      if (r.same) return end('تحديث البرنامج', [h('p', { 'class': 'lk-note ok', role: 'status' }, ['عندك آخر إصدار: ', h('b', { dir: 'ltr', text: r.version })]), h('button', { type: 'button', 'data-first': true, 'data-esc': true, text: 'رجوع لشاشة الصيانة', onclick: home })]);
+      bar.style.width = '100%'; step.textContent = 'أجزا اتحدّث: ' + r.version; try { sessionStorage.setItem(DONE, r.version); } catch (e) { /* مفيش تخزين */ }
+      setTimeout(() => location.reload(), 700);
+    };
+    // الشباك اتقفل والتحديث شغال: دوسة تانية بترجع لنفس الشريط
+    setup('update', true).then(ask, (e) => { if (e.code !== 409) return stop(e); setup('job').then((j) => { if (j.state === 'running' && j.kind === 'update') look(j); else stop(e); }, () => stop(e)); });
   }
 
   // ------------------------------------------------------------ فحص الدفتر: سليم ولا لأ، من غير أرقام
