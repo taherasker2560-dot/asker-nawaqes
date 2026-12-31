@@ -87,21 +87,21 @@ function Save-Mark { if (Test-Path -LiteralPath $PrintFile) { Set-Mark ([IO.File
 # ---------------------------------------------------------------- الساعة
 # سجل الويندوز بيكتب كل تغيير في الساعة: من كام لكام، ومين. خدمة الوقت (svchost) والصحيان من النوم مش إيد. الرد: ثواني حركتها الإيد
 # من آخر مرة، وآخر تغيير كان الويندوز ظبطها بنفسه؟ أول مرة بيحفظ مكانه في السجل بس
-function Get-ClockMoves {
+function Read-ClockLog([long]$last, [bool]$known) {
   $q = "Provider[@Name='Microsoft-Windows-Kernel-General'] and (EventID=1)"
-  $last = 0; $known = Test-Path -LiteralPath $ClockFile; if ($known) { [void][long]::TryParse([IO.File]::ReadAllText($ClockFile).Trim(), [ref]$last) }
-  $top = Get-WinEvent -LogName System -MaxEvents 1 -ErrorAction Stop; $out = [pscustomobject]@{ manual = 0; fixed = $false; note = ''; top = [long]$top.RecordId }
-  if (-not $known -or $top.RecordId -lt $last) { return $out }                                        # أول مرة، أو السجل اتمسح
-  if ($top.RecordId -eq $last) { return $out }
+  $top = [long](Get-WinEvent -LogName System -MaxEvents 1 -ErrorAction Stop).RecordId; $out = [pscustomobject]@{ manual = 0; fixed = $false; note = ''; top = $top; moved = 0.0; slept = 0.0 }
+  if (-not $known -or $top -le $last) { return $out }                                                 # أول مرة، أو مفيش جديد، أو السجل اتمسح
   $ev = @(); try { $ev = @(Get-WinEvent -LogName System -FilterXPath "*[System[$q and (EventRecordID>$last)]]" -Oldest -ErrorAction Stop) } catch { if ("$($_.FullyQualifiedErrorId)" -notmatch 'NoMatchingEventsFound') { throw } }
   $sum = 0.0; $from = $null; $to = $null
   foreach ($e in $ev) {
+    if ([long]$e.RecordId -gt $out.top) { $out.top = [long]$e.RecordId }                              # اتكتب بين القرايتين: مايتحسبش تاني المرة الجاية
     $d = @{}; foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[$x.Name] = $x.'#text' }
     if (-not $d.NewTime -or -not $d.OldTime) { continue }
     $a, $b = $d.OldTime, $d.NewTime | ForEach-Object { [datetime]::Parse(($_ -replace '(\.\d{7})\d+', '$1'), [Globalization.CultureInfo]::InvariantCulture) }; $s = ($b - $a).TotalSeconds
     $who = ("$($d.ProcessName)" -split '\\')[-1].Trim()          # الصحيان من النوم: من غير اسم برنامج
-    $auto = "$($d.Reason)" -in '2', '3' -or $who -match '^(svchost|vmtoolsd|VBoxService|vmms|vmcompute)\.exe$'
-    if ($auto) { if ([math]::Abs($s) -ge 1 -and "$($d.Reason)" -notin '2', '3') { $out.fixed = $true; $sum = 0; $from = $null }; continue }
+    $wake = "$($d.Reason)" -in '2', '3'; if ($wake) { $out.slept += $s } else { $out.moved += $s }
+    $auto = $wake -or $who -match '^(svchost|vmtoolsd|VBoxService|vmms|vmcompute)\.exe$'
+    if ($auto) { if ([math]::Abs($s) -ge 1 -and -not $wake) { $out.fixed = $true; $sum = 0; $from = $null }; continue }
     if ([math]::Abs($s) -lt 1) { continue }
     $out.fixed = $false; $sum += $s; if (-not $from) { $from = $a }; $to = $b
   }
@@ -109,14 +109,36 @@ function Get-ClockMoves {
   if ($from -and [math]::Abs($sum) -ge 60) { $out.note = 'من ' + $from.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + ' لـ ' + $to.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) }
   return $out
 }
+# السجل بيتكتب بعد تغيير الساعة بشوية، والدورة ممكن تيجي في النص: كانت بتعدّي الوقت الجديد على إنه عدّى بجد. عدّاد الجهاز من ساعة ما قام مابيتغيرش
+# مع الساعة، فالفرق بينهم اتحرك دقيقة أو أكتر ومفيش سطر في السجل بيقول كده = يستنى السطر (10 ثواني بالكتير)
+function Get-ClockBase { $up = [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency; return @([long][math]::Round((([datetime]::UtcNow) - [datetime]'2000-01-01').TotalSeconds - $up), [long]$up) }
+function Get-ClockMoves {
+  $last = 0L; $was = $null; $known = Test-Path -LiteralPath $ClockFile
+  if ($known) {
+    $x = [IO.File]::ReadAllText($ClockFile).Trim().Split('|'); [void][long]::TryParse($x[0], [ref]$last)
+    if ($x.Count -eq 3 -and [long]$x[2] -le (Get-ClockBase)[1]) { $was = [long]$x[1] }                 # الجهاز قام من جديد: العدّاد بدأ من الأول، ومفيش مقارنة
+  }
+  for ($i = 0; ; $i++) {
+    $out = Read-ClockLog $last $known; $b = Get-ClockBase
+    $out | Add-Member place "$($out.top)|$($b[0])|$($b[1])"
+    if ($null -eq $was -or $i -ge 40) { return $out }
+    $gap = $b[0] - $was - $out.moved; if ([math]::Abs($gap) -lt 60 -or [math]::Abs($gap - $out.slept) -lt 60) { return $out }
+    Start-Sleep -Milliseconds 250
+  }
+}
 function Invoke-LicTick {
   if ("$(Invoke-Sql $Book "select to_regclass('auth.lic') is not null and exists (select 1 from auth.lic)")".Trim() -ne 't') { return }
-  $c = $null; try { $c = Get-ClockMoves } catch { Log ('سجل الساعة: ' + $_.Exception.Message) }
-  if ($c) {
-    Invoke-Sql $Book ("select ph.lic_tick('" + (@{ manual = $c.manual; fixed = $c.fixed; note = $c.note } | ConvertTo-Json -Compress).Replace("'", "''") + "'::jsonb)") | Out-Null
-    [IO.File]::WriteAllText($ClockFile, "$($c.top)", $utf8NoBom)
-    if ([math]::Abs($c.manual) -ge 60) { Log ('الساعة اتغيّرت بالإيد ' + $c.note) }
-  } else { Invoke-Sql $Book 'select ph.lic_tick()' | Out-Null }
+  # دورة واحدة في المرة: دورتين في نفس اللحظة كانوا هيقروا نفس السطر ويحسبوه مرتين
+  $hold = $null; for ($i = 0; $i -lt 80 -and -not $hold; $i++) { try { $hold = [IO.File]::Open((Join-Path $Conf 'clock.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 250 } }
+  if (-not $hold) { return }
+  try {
+    $c = $null; try { $c = Get-ClockMoves } catch { Log ('سجل الساعة: ' + $_.Exception.Message) }
+    if ($c) {
+      Invoke-Sql $Book ("select ph.lic_tick('" + (@{ manual = $c.manual; fixed = $c.fixed; note = $c.note } | ConvertTo-Json -Compress).Replace("'", "''") + "'::jsonb)") | Out-Null
+      [IO.File]::WriteAllText($ClockFile, $c.place, $utf8NoBom)
+      if ([math]::Abs($c.manual) -ge 60) { Log ('الساعة اتغيّرت بالإيد ' + $c.note) }
+    } else { Invoke-Sql $Book 'select ph.lic_tick()' | Out-Null }
+  } finally { $hold.Close() }
   if (-not (Test-Path -LiteralPath $PrintFile)) { return }
   $was = [IO.File]::ReadAllText($PrintFile).Trim(); $f = Get-Item -LiteralPath $PrintFile
   # مرة في اليوم: لسه نفس الجهاز؟ (الفولدر اتنسخ على جهاز تاني)
