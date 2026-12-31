@@ -19,7 +19,7 @@ const CASES = {
   zip: { files: ['backup.zip'], want: net }, script: { files: ['mssql_script.sql'], want: some('items', 'qty', 'cust', 'cbal') }, csv: { files: ['items_ar.csv'], want: some('items', 'qty') }, xlsx: { files: ['jard.xlsx'], want: some('items', 'qty') },
   sqlite: { files: ['pharm.db.gz'], want: net, db: [["select count(*) filter (where phones[1] ~ '^02[0-9]{8}$') from ph.suppliers where legacy_id is not null", '12']] }, tar: { files: ['pharm.tar.gz'], want: net }, mdb: { files: ['old.mdb'], want: some('items', 'qty', 'cust', 'cbal') }, xls: { files: ['old.xls'], want: { items: 80 } }, rar: { files: ['items.rar'], want: some('items', 'qty') }, seven: { files: ['mdb.7z'], want: some('items', 'qty', 'cust', 'cbal') },
   dbf: { files: ['dbf/ITEMS.DBF', 'dbf/CUSTOMER.DBF'], want: some('items', 'qty', 'cust', 'cbal') }, place: { place: 'jard.xlsx', want: some('items', 'qty') }, slash: { place: 'jard.xlsx', slash: true, want: some('items', 'qty') }, link: { link: 'backup.zip', want: net },
-  years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 },
+  years: { files: ['years.zip'], want: some('items', 'qty') }, many: { files: ['many.zip'], want: net, of: 2 }, mixed: { files: ['mixed.zip'], want: net, of: 3 },
   messy: { files: ['messy.csv'], rows: { items: [30, 30], stocked: [29, 28], qty: [145, 138] }, sum: { negatives: 1, badQty: 1, unnamed: 1, unlinked: 0, totals: 3 } },
   cards: { files: ['cards.db'], sum: { badDates: 0, totals: 0 }, db: [
     ["select count(*) || '|' || count(*) filter (where extract(day from expiry) = 1) || '|' || count(distinct extract(month from expiry)) from ph.batches", '36|36|12'],

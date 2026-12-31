@@ -53,6 +53,8 @@ q=db.prepare('insert into clients values(?,?,?,?)');for(const c of D.cust)q.run(
 // رصيد على كود مالوش صنف. وفولدر فيه نسختين: الأقدم دي، والأحدث pharm.db
 fs.copyFileSync(O+'pharm.db',O+'orphan.db');const o=new DatabaseSync(O+'orphan.db');o.exec("insert into inventory values (99999, 999999, 12, '2028-01-15')");o.close();
 fs.mkdirSync(O+'many',{recursive:true});for(const [n,f,t] of [['backup_old.db','orphan.db',Date.UTC(2026,0,5)],['backup_new.db','pharm.db',Date.UTC(2026,5,5)]]){fs.copyFileSync(O+f,O+'many/'+n);fs.utimesSync(O+'many/'+n,t/1000,t/1000);}
+// وفولدر فيه النوعين: نسخة مفكوكة قديمة، وبعدها نسخة كاملة مضغوطة، وبعدها ملف فروق صغير مضغوط: الكاملة الأحدث هي اللي تتاخد
+fs.mkdirSync(O+'mixed/today',{recursive:true});{const zl=require('zlib');for(const [n,b,t] of [['full_old.db',fs.readFileSync(O+'orphan.db'),Date.UTC(2026,0,5)],['today/full.db.gz',zl.gzipSync(fs.readFileSync(O+'pharm.db')),Date.UTC(2026,5,5)],['today/diff.db.gz',zl.gzipSync(fs.readFileSync(O+'pharm.db').subarray(0,4096)),Date.UTC(2026,5,6)]]){fs.writeFileSync(O+'mixed/'+n,b);fs.utimesSync(O+'mixed/'+n,t/1000,t/1000);}}
 // الصلاحية في كارت الصنف (شهر/يوم/سنة، وكلها أول الشهر) والرصيد في جدول المخزن، وتليفونات مكتوبة بفواصل
 {try{fs.unlinkSync(O+'cards.db');}catch{}const k=new DatabaseSync(O+'cards.db');k.exec('create table drugs(id integer primary key,name text,price real,expiry_date text);create table stock(id integer primary key,drug_id integer,quantity real);create table customers(id integer primary key,name text,phone text,balance real);begin');
 for(let i=1;i<=36;i++){k.prepare('insert into drugs values(?,?,?,?)').run(i+300,`DEMOCARD ${i} 20 TAB`,20+i,`${1+i%12}/1/${2028+i%2}`);k.prepare('insert into stock values(?,?,?)').run(i,i+300,2+i%5);}
