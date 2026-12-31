@@ -3,6 +3,10 @@ $ErrorActionPreference = 'Stop'; $n = 'صيدلية'; $out = 'C:\Users\Public\re
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'GitHub only' }
 $pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
 New-LocalUser -Name $n -Password $pw | Out-Null; Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $n
+# الهارد الوهمي مكان فولدر القارئ بتاع اليوزر ده (disk.ps1): فولدر الحساب بيتعمل مع أول برنامج يفتحه
+$cred = New-Object Management.Automation.PSCredential $n, $pw; $p = Start-Process cmd.exe -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\Users\Public' -ArgumentList '/c exit' -PassThru; [void]$p.WaitForExit(60000)
+$sid = (Get-LocalUser $n).SID.Value; $home1 = (Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $sid }).LocalPath; if (-not $home1) { throw 'فولدر الحساب مااتعملش' }
+& (Join-Path $PSScriptRoot 'disk.ps1') -Folder (Join-Path $home1 'AppData\Local\Microsoft\Microsoft SQL Server Local DB') -User $n -Letter X
 [IO.File]::WriteAllText($job, @'
 $e = "$env:ProgramFiles\Microsoft SQL Server\160\Tools\Binn\SqlLocalDB.exe"; "profile: $env:LOCALAPPDATA"; "info (missing): " + (& $e info NotThere) + " code $LASTEXITCODE"
 & $e create ArabicUser; "create code $LASTEXITCODE"; & $e start ArabicUser; "start code $LASTEXITCODE"; & $e info

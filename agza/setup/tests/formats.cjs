@@ -25,7 +25,7 @@ const CASES = {
     ["select count(*) || '|' || count(*) filter (where extract(day from expiry) = 1) || '|' || count(distinct extract(month from expiry)) from ph.batches", '36|36|12'],
     ["select string_agg(array_to_string(array_remove(array[phone] || other_phones, null), ' '), ';' order by name) from ph.customers where name like 'عميل كارت%'", '201012345678;201001234567;201012345678;201001234568;0223456789;201001234569 201112345670;201001234571;201001234572']] },
   orphan: { files: ['orphan.db'], want: some('items', 'cust', 'cbal', 'supp', 'sbal'), rows: { stocked: [null, null], qty: [E.stockNet + 12, E.stockNet] }, sum: { unlinked: 1, unnamed: 0 } },
-  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pw7z: { files: ['pw.7z'], kind: 'bad' }, pw7z2: { files: ['pw2.7z'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, guard: { run: guard }, disk: { run: disk },
+  locked: { files: ['pw.mdb'], kind: 'locked' }, unknown: { files: ['locked.bin'], kind: 'bad' }, pw7z: { files: ['pw.7z'], kind: 'bad' }, pw7z2: { files: ['pw2.7z'], kind: 'bad' }, pharmafly: { files: ['pharmafly.bak.gz'], pf: true }, agza: { run: agza }, stop: { run: stop }, guard: { run: guard }, disk: { run: disk },
 };
 async function login() {
   const l = await (await fetch(BASE + '/rest/v1/rpc/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: USER, password: PASS }) })).json(); if (!l.token) throw new Error('login ' + JSON.stringify(l)); token = l.token;
@@ -40,6 +40,29 @@ async function agza(why) {
   await up([f]); let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); const k = await api('found'); if (k.kind !== 'agza' || !/^\d{4}-/.test(k.date || '')) throw new Error('found ' + JSON.stringify(k));
   await api('run', {}); j = await job(); if (j.state !== 'done') throw new Error('run: ' + j.error);
   if (j.result.source !== 'agza') why.push(JSON.stringify(j.result)); if (sql(q) !== was) why.push(was + ' ≠ ' + sql(q)); await login(); if ((await api('work')).what) why.push('الدفتر اللي رجع متعلّم إن فيه شغل');
+}
+// «وقّف النقل» في نص الفهم وفي نص النقل: الدفتر الحالي زي ما هو، ومايفضلش دفتر نص منقول ولا ملفات، والنقل اللي بعدها بيكمّل
+async function stop(why) {
+  if (!ROOT) throw new Error('ROOT');
+  const q = "select (select count(*) from ph.items) || '|' || (select coalesce(sum(qty_units), 0) from ph.stock_balances) || '|' || (select count(*) from auth.users)", was = sql(q), cuts = [];
+  const no = await api('stop', {}).then(() => 'وقف وهو مفيش', (e) => e.message); if (!/stop 409/.test(no)) why.push(no);
+  const cut = async (name, from) => {
+    let j; for (;;) { j = await api('job'); if (j.state !== 'running') throw new Error(name + ': خلص قبل ما يتوقف (' + j.state + ' ' + (j.error || '') + ')'); if (j.pct >= from) break; await wait(20); }
+    await api('stop', {}); cuts.push(name + ' ' + j.pct); const e = await job(); if (e.kind !== 'clean' || e.state !== 'done') why.push(name + ': ' + JSON.stringify(e));
+    const db = sql("select string_agg(datname, ',') from pg_database where datname ~ '_(next|run)$'"), up = path.join(ROOT, 'uploads'), left = ['in', 'work', 'sql'].filter((d) => fs.existsSync(path.join(up, d))).concat(fs.readdirSync(path.join(ROOT, 'backups')).filter((f) => /\.part$/.test(f)));
+    if (db || left.length) why.push(name + ': فضل ' + db + ' ' + left); if (sql(q) !== was) why.push(name + ': الدفتر اتغيّر ' + was + ' ≠ ' + sql(q)); if ((await api('found')).kind) why.push(name + ': النسخة لسه مفتوحة');
+  };
+  if (process.env.STRICT) {
+    await up([S('pharmafly.bak.gz')]); await cut('فهم فارما', 12);
+    await up([S('pharmafly.bak.gz')]); let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); await api('run', {}); await cut('نقل فارما', 6);
+  }
+  await up([S('pharm.db.gz')]); let j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); const body = await map(); await api('run', body); await cut('نقل', process.env.STRICT ? 1 : 38);
+  await up([S('items_ar.csv')]); j = await job(); if (j.state !== 'done') throw new Error('analyse: ' + j.error); await api('run', await map());
+  // «آخر خطوة»: الدفتر بيتبدّل، فالوقف لازم يترفض والنقل يكمّل
+  for (;;) { j = await api('job').catch(() => ({ state: 'running', pct: 0 })); if (j.state !== 'running' || j.pct >= 94) break; await wait(20); }
+  if (j.state === 'running') { const x = await api('stop', {}).then(() => 'وقف في آخر خطوة', (e) => e.message); cuts.push('آخر خطوة: اترفض'); if (!/ (409|503|fetch failed)/.test(' ' + x)) why.push(x); } else cuts.push('آخر خطوة: مالحقهاش');
+  j = await job(); if (j.state !== 'done') why.push('اللي بعدها: ' + j.error);
+  console.log('   اتوقف عند: ' + cuts.join('، '));
 }
 // شغل اتكتب على أجزا: النقل مابيبدأش من غير موافقة، ولو اتكتب والنقل شغال النقل يقف، والشغل بيتحفظ قبل ما يتشال
 async function guard(why) {

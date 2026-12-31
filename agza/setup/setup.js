@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var API = '/setup/api/', KEY = 'agza.session', card = document.getElementById('card'), steps = document.getElementById('steps');
-  var again = /[?&]again\b/.test(location.search), look = /[?&]review\b/.test(location.search), L = window.AgzaLock, timer = null, token = '', worked = false, replace = false;
+  var again = /[?&]again\b/.test(location.search), look = /[?&]review\b/.test(location.search), L = window.AgzaLock, timer = null, token = '', worked = false, replace = false, stopped = false;
   try { token = (JSON.parse(localStorage.getItem(KEY) || 'null') || {}).token || ''; } catch (e) { /* مفيش تخزين */ }
 
   function h(tag, at, kids) {
@@ -90,7 +90,7 @@
   }
   function data(msg) {
     if (worked && !replace) return working();
-    var e = err(); if (typeof msg === 'string') e.textContent = msg;
+    var e = err(); if (typeof msg === 'string') e.textContent = msg; else if (stopped) { e.className = ''; e.textContent = 'النقل وقف، وأجزا زي ما كان. هات النسخة الصح.'; } stopped = false;
     var pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: function () { send(pick.files); } });
     var drop = h('div', { 'class': 'drop', tabindex: 0, role: 'button', 'data-first': true, onclick: function () { pick.click(); }, onkeydown: function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick.click(); } } },
       [h('b', { text: 'ارمي النسخة الاحتياطية هنا' }), h('span', { text: 'أو دوس عشان تختارها. مضغوطة أو مفكوكة، أو ملف إكسل.' })]);
@@ -116,10 +116,20 @@
       h('form', { 'class': 'ln', onsubmit: function (ev) { ev.preventDefault(); e.textContent = ''; go.disabled = true; call('link', { url: url.value }).then(watch, function (x) { go.disabled = false; if (x.code === 401) return signin(data, x.message); if (x.work) { worked = true; return data(); } e.textContent = x.message; url.focus(); }); } }, [url, go]), e,
       h('button', { type: 'button', text: again ? 'رجوع لشاشة الصيانة' : 'لأ، ابدأ ببرنامج فاضي', onclick: function (ev) { if (again) return open(); ev.target.disabled = true; call('empty', {}).then(function (r) { return r.job ? watch() : finish(); }).catch(function (x) { ev.target.disabled = false; e.textContent = x.message; }); } })]);
   }
-  function progress(title, note) {
+  // canStop: زرار «وقّف النقل» بتأكيد. في «آخر خطوة» (الدفتر بيتبدّل) مابيظهرش
+  function progress(title, note, canStop) {
     var i = h('i'), a = h('span', { text: 'بيبدأ' }), b = h('span'), from = Date.now(), bar = h('div', { 'class': 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100 }, [i]);
-    show(3, [h('h1', { text: title }), h('p', { text: note }), bar, h('div', { 'class': 'now' }, [a, b])]);
-    return { set: function (pct, text, at) { i.style.width = Math.max(1, Math.min(100, pct)) + '%'; bar.setAttribute('aria-valuenow', Math.round(pct)); if (text) a.textContent = text; var s = Math.max(0, Math.round((Date.now() - (at || from)) / 1000)); b.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); } };
+    var box = canStop ? h('div') : null;
+    function ask(sure) {
+      box.textContent = ''; if (!sure) return box.appendChild(h('button', { type: 'button', text: 'وقّف النقل', onclick: function () { ask(true); } }));
+      var e = err(), no = h('button', { type: 'button', text: 'لأ، كمّل النقل', onclick: function () { ask(); } }), yes = h('button', { 'class': 'main', type: 'button', text: 'أيوه، وقّفه', onclick: function () {
+        yes.disabled = no.disabled = true; e.textContent = ''; stopped = true;
+        call('stop', {}).catch(function (x) { stopped = false; if (x.code === 401) return signin(watch, x.message); yes.disabled = no.disabled = false; e.textContent = x.message; });
+      } });
+      [h('p', { text: 'اللي اتنقل لحد دلوقتي هيتلغى. أجزا بيفضل زي ما كان، والبرنامج القديم مابيتلمسش.' }), e, yes, no].forEach(function (x) { box.appendChild(x); }); yes.focus({ preventScroll: true });
+    }
+    show(3, [h('h1', { text: title }), h('p', { text: note }), bar, h('div', { 'class': 'now' }, [a, b]), box]); if (box) ask();
+    return { set: function (pct, text, at) { if (box) box.hidden = canStop === 'run' && pct >= 94; i.style.width = Math.max(1, Math.min(100, pct)) + '%'; bar.setAttribute('aria-valuenow', Math.round(pct)); if (text) a.textContent = text; var s = Math.max(0, Math.round((Date.now() - (at || from)) / 1000)); b.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); } };
   }
   function finish() { call('finish', {}).then(again ? open : handover, function (x) { if (x.code === 401) return signin(finish, x.message); fail(x.message); }); }
   // الجهاز اتسلّم: مفتاح الصيانة اتقفل، والمالك بيدخل بحسابه
@@ -147,7 +157,7 @@
       call('job').then(function (j) {
         lost = 0;
         if (j.state === 'running') {
-          if (!ui || kind !== j.kind) { kind = j.kind; ui = progress(kind === 'run' ? 'بينقل الداتا' : kind === 'empty' ? 'بيجهّز برنامج فاضي' : 'بيفهم النسخة', kind === 'run' ? 'سيب الجهاز مفتوح. لو قفلت الشباك ده النقل بيكمّل، وافتح أجزا تاني تلاقيه.' : 'بيقرا النسخة ويشوف فيها إيه.'); }
+          if (!ui || kind !== j.kind) { kind = j.kind; ui = progress(kind === 'run' ? 'بينقل الداتا' : kind === 'empty' ? 'بيجهّز برنامج فاضي' : kind === 'clean' ? 'بيوقف النقل' : 'بيفهم النسخة', kind === 'run' ? 'سيب الجهاز مفتوح. لو قفلت الشباك ده النقل بيكمّل، وافتح أجزا تاني تلاقيه.' : kind === 'clean' ? 'بيمسح اللي اتنقل لحد دلوقتي. ثواني.' : 'بيقرا النسخة ويشوف فيها إيه.', kind === 'run' || kind === 'analyse' ? kind : ''); }
           ui.set(j.pct || 0, j.step, j.start ? Date.parse(j.start) : 0); timer = setTimeout(tick, 1000); return;
         }
         after(j);
@@ -155,8 +165,9 @@
     })();
   }
   function after(j) {
+    if (j.kind === 'clean') { if (stopped && j.state === 'failed') { stopped = false; return data('النقل وقف، وأجزا زي ما كان. فضل ملفات مؤقتة ماتمسحتش، وبتتمسح مع النقل اللي جاي.'); } return data(); }
     if (j.state === 'failed') return (j.code === 'sector' ? disk : fail)(j.error, function () { if (j.kind === 'run') return found(); call(j.kind === 'empty' ? 'empty' : 'again', {}).then(watch, function (x) { data(x.message); }); }, j.swapped);
-    if (j.state === 'none' || j.kind === 'clean') return data();
+    if (j.state === 'none') return data();
     if (j.kind === 'empty') return finish();
     if (j.kind === 'run') return review(j.result);
     found();

@@ -1,5 +1,5 @@
 ﻿# تكملة العينات المتألّفة (بعد samples.cjs): xlsx وmdb وxls (32 بت) وzip وgz و7z وtar، ونسخة فارما فلاي .bak.gz لو فيه SQL Server
-param([Parameter(Mandatory = $true)][string]$Out, [string]$SqlServer = '', [string]$Seven = '')
+param([Parameter(Mandatory = $true)][string]$Out, [string]$SqlServer = '', [string]$Seven = '', [string]$Work = '')
 $O = (Resolve-Path $Out).Path.TrimEnd('\') + '\'
 $jet = Join-Path $PSScriptRoot 'samples-jet.ps1'
 $ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
@@ -35,9 +35,13 @@ Push-Location $O; & "$env:WINDIR\System32\tar.exe" -czf pharm.tar.gz pharm.db; P
 if ($Seven) { Push-Location $O; & $Seven a -bso0 -y mdb.7z old.mdb; & $Seven a -bso0 -y -pmade-up -mhe=on pw.7z old.mdb; & $Seven a -bso0 -y -pmade-up pw2.7z old.mdb; Pop-Location }
 if ($SqlServer) {
   $c = New-Object Data.SqlClient.SqlConnection "Server=$SqlServer;Database=master;Integrated Security=SSPI"; $c.Open(); $q = $c.CreateCommand(); $q.CommandTimeout = 300
-  $q.CommandText = "if db_id('pf_sample') is not null drop database pf_sample; create database pf_sample"; [void]$q.ExecuteNonQuery(); $c.ChangeDatabase('pf_sample')
+  # $Work: مكان ملفات القاعدة والنسخة وهي بتتعمل (على GitHub: الهارد الوهمي)
+  $w = $(if ($Work) { $Work.TrimEnd('\') + '\' } else { '' }); $bak = $(if ($w) { $w } else { $O }) + 'pharmafly.bak'
+  $files = $(if ($w) { " on (name = pf_sample, filename = N'$($w)pf_sample.mdf') log on (name = pf_sample_log, filename = N'$($w)pf_sample.ldf')" } else { '' })
+  $q.CommandText = "if db_id('pf_sample') is not null drop database pf_sample; create database pf_sample$files"; [void]$q.ExecuteNonQuery(); $c.ChangeDatabase('pf_sample')
   $q.CommandText = [IO.File]::ReadAllText($O + 'pharmafly.sql'); [void]$q.ExecuteNonQuery(); $c.ChangeDatabase('master')
-  Remove-Item ($O + 'pharmafly.bak') -ErrorAction SilentlyContinue
-  $q.CommandText = "backup database pf_sample to disk = N'$($O)pharmafly.bak' with format, init"; [void]$q.ExecuteNonQuery(); $q.CommandText = 'drop database pf_sample'; [void]$q.ExecuteNonQuery(); $c.Close()
+  Remove-Item ($O + 'pharmafly.bak'), $bak -ErrorAction SilentlyContinue
+  $q.CommandText = "backup database pf_sample to disk = N'$bak' with format, init"; [void]$q.ExecuteNonQuery(); $q.CommandText = 'drop database pf_sample'; [void]$q.ExecuteNonQuery(); $c.Close()
+  if ($w) { Move-Item -LiteralPath $bak -Destination ($O + 'pharmafly.bak') }
   $i = [IO.File]::OpenRead($O + 'pharmafly.bak'); $g = New-Object IO.Compression.GZipStream([IO.File]::Create($O + 'pharmafly.bak.gz'), [IO.Compression.CompressionMode]::Compress); $i.CopyTo($g); $g.Close(); $i.Close(); 'pharmafly bak ok'
 }

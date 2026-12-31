@@ -9,7 +9,7 @@ $JobFile = Join-Path $Logs 'job.json'
 function Get-DbExists([string]$db) { "$(Invoke-Sql 'postgres' "select count(*) from pg_database where datname = '$db'")".Trim() -eq '1' }
 
 # حالة الشغل اللي في الخلفية (شاشة أول تشغيل بتقراها كل ثانية). الكتابة في ملف جنبه وبعدين تبديل: محدش يقرا نص ملف
-$script:job = [ordered]@{ kind = ''; state = 'running'; step = ''; pct = 0; msg = ''; error = ''; result = $null; pid = $PID; start = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); at = '' }
+$script:job = [ordered]@{ kind = ''; state = 'running'; step = ''; pct = 0; msg = ''; error = ''; result = $null; pid = $PID; start = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'); at = '' }
 function Set-Job([hashtable]$v) {
   foreach ($k in $v.Keys) { $script:job[$k] = $v[$k] }
   $script:job.at = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
@@ -27,8 +27,9 @@ function Set-Base([string]$db) { Invoke-PsqlFile $db (Join-Path $PSScriptRoot 'w
 # $name = 'Before': شغل هيتشال من البرنامج، فالنسخة بتفضل (مسح النسخ القديمة بيمسح Agza_* بس)
 function Backup-Current([string]$name = 'Agza') {
   $d = Join-Path $Root 'backups'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $f = Join-Path $d ($name + '_' + (Get-Date -Format 'yyyy-MM-dd_HHmm') + '.dump')
-  $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Book -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q $f))
-  if ($r.Code -ne 0) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue; throw ('النسخة الاحتياطية ماتعملتش: ' + $r.Err.Trim()) }
+  $r = Invoke-Exe (Join-Path $PgBin 'pg_dump.exe') ("-h 127.0.0.1 -p $PgPort -U postgres -d $Book -Fc -Z 6 --exclude-table-data=ph.screen_recs -f " + (Q "$f.part"))      # بالاسم ده لحد ما تكمل: نسخة ناقصة ماتتحسبش نسخة
+  if ($r.Code -ne 0) { Remove-Item -LiteralPath "$f.part" -Force -ErrorAction SilentlyContinue; throw ('النسخة الاحتياطية ماتعملتش: ' + $r.Err.Trim()) }
+  Move-Item -LiteralPath "$f.part" -Destination $f -Force
   [void](Log "نسخة احتياطية: $f"); return $f
 }
 # المهمة اللي بتقوّم أجزا مع الويندوز وبتتأكد كل دقيقتين. product.json فيه noTask = نسخة تجربة من غير مهمة
@@ -41,6 +42,17 @@ function Register-AgzaTask {
   $t2 = New-ScheduledTaskTrigger -Once -At ([datetime]'2000-01-01') -RepetitionInterval (New-TimeSpan -Minutes 2)
   $task = $(if ($Product.task) { [string]$Product.task } else { 'Agza' })
   try { Register-ScheduledTask -TaskName $task -Action $act -Trigger $t2 -Settings $set -Principal $pri -Force | Out-Null } catch { [void](Log ('المهمة مااتسجلتش: ' + $_.Exception.Message)) }
+}
+# اللحظات اللي الوقف فيها ممنوع (تبديل الدفتر، وتسطيب قارئ النسخ): لو الشاشة سبقت وعملت الملف، التشغيلة دي بتتقفل دلوقتي (Helper.cs: StopJob)
+$HoldFile = Join-Path $Logs 'nostop.txt'
+function Set-Hold { try { [IO.File]::Open($HoldFile, 'CreateNew').Close() } catch { throw 'النقل اتوقف' } }
+function Clear-Hold { Remove-Item -LiteralPath $HoldFile -Force -ErrorAction SilentlyContinue }
+# الملفات المؤقتة بتاعة تشغيلة اتقفلت في النص (فيها أسرار الجهاز): كل ملف في اسمه رقم تشغيلة مابقتش موجودة
+function Remove-Left {
+  foreach ($x in @($Secrets, '*.tmp.sql'), @($Logs, 'blank-*.sql'), @($Logs, 'agza-books-*.sql'), @($Logs, 'job.json.*.tmp'), @($env:TEMP, 'agza-copy-*.sql')) {
+    Get-ChildItem -LiteralPath $x[0] -Filter $x[1] -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -match '(\d+)\.(tmp\.sql|sql|tmp)$' -and "$((Get-Process -Id $Matches[1] -ErrorAction SilentlyContinue).ProcessName)" -notlike 'powershell*' } | Remove-Item -Force -ErrorAction SilentlyContinue
+  }
 }
 function Step([string]$text, [double]$pct) { [void](Log $text); Set-Job @{ step = $text; pct = [math]::Round($pct, 1) } }
 

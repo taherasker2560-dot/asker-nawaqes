@@ -136,7 +136,7 @@ try {
       } else { throw 'مفيش نسخة مفتوحة: هاتها من الأول' }
       $bad = Ask "select string_agg(check_name, '، ') from ph.health_run() where not ok"
       if ($bad) { throw ('الفحص الذاتي للدفتر الجديد وقف عند: ' + $bad) }
-      Step 'آخر خطوة' 94
+      Set-Hold; Step 'آخر خطوة' 94      # من هنا الوقف ممنوع
       Invoke-Sql $Next 'vacuum analyze' | Out-Null
       Set-Base $Next
       Swap-Book $Next $was.Mark
@@ -154,9 +154,14 @@ try {
     }
     'clean' {
       foreach ($f in 'request.json', 'found.json', 'guess.json', 'map.json') { Remove-Item -LiteralPath (Join-Path $Logs $f) -Force -ErrorAction SilentlyContinue }
-      if ($Product.sqlServer -or (Get-LocalDbExe)) { try { $srv = Get-SqlServer; Remove-MsDb $srv; if (-not $Product.sqlServer) { [void](Invoke-Exe (Get-LocalDbExe) 'stop AgzaImport') } } catch { Log ('قاعدة النقل مااتمسحتش: ' + $_.Exception.Message) } }
+      Remove-Left
+      if ($Product.sqlServer -or (Get-LocalDbExe)) {
+        $t0 = Get-Date; do { try { Remove-MsDb (Get-SqlServer); break } catch { Log ('قاعدة النقل مااتمسحتش: ' + $_.Exception.Message); Start-Sleep -Seconds 2 } } while (((Get-Date) - $t0).TotalSeconds -lt 20)      # نقل اتوقف وهو بيفتح النسخة: السيرفر بيرجّع اللي كان فيه الأول
+        if (-not $Product.sqlServer) { [void](Invoke-Exe (Get-LocalDbExe) 'stop AgzaImport') }
+      }
+      Invoke-Sql 'postgres' "select count(pg_terminate_backend(pid)) from pg_stat_activity where state = 'active' and query ~* '^\s*create database' and pid <> pg_backend_pid()" | Out-Null      # دفتر كان لسه بيتعمل
       foreach ($d in 'in', 'work', 'sql') { Remove-Item -LiteralPath (Join-Path $Up $d) -Recurse -Force -ErrorAction SilentlyContinue }
-      Remove-Item -LiteralPath $Dump -Force -ErrorAction SilentlyContinue; Drop-Db $Next; Drop-Db $Work
+      Remove-Item -LiteralPath $Dump -Force -ErrorAction SilentlyContinue; Remove-Item (Join-Path $Root 'backups\*.part') -Force -ErrorAction SilentlyContinue; Drop-Db $Next; Drop-Db $Work
     }
   }
   Set-Job @{ state = 'done'; step = 'تم'; pct = 100 }
