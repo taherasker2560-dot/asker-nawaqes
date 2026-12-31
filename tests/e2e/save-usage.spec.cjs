@@ -136,6 +136,10 @@ run('the ready files of the laptop: downloaded again only when the server has an
  await put('day/x.json',1);await look();
  assert.equal(await get('day/x.json'),1);assert.equal(await get('day/x.json'),1);assert.equal(await downs('day/x.json'),1);
  await put('day/x.json',2);await look();assert.equal(await get('day/x.json'),2);assert.equal(await get('day/x.json'),2);assert.equal(await downs('day/x.json'),1);
+ // the file server still gives the copy before at the plain address: the new one is what is shown and kept
+ await page.evaluate(()=>{window.__staleFiles={'day/x.json':JSON.stringify({v:2})}});await put('day/x.json',3);await look();
+ assert.equal(await get('day/x.json'),3);assert.equal(await get('day/x.json'),3);assert.equal(await downs('day/x.json'),1);
+ await page.evaluate(()=>{window.__staleFiles=null});await put('day/x.json',2);await look();assert.equal(await get('day/x.json'),2);await downs('day/x.json');
  // the minute's look is old (the line was down): the file is downloaded, never an old copy shown as today's
  await later(page,3);assert.equal(await get('day/x.json'),2);assert.equal(await downs('day/x.json'),1);
  // a file the look does not name, and a file that is not there
