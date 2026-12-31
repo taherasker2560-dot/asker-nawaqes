@@ -36,7 +36,7 @@
     }
     // an operation chosen on an item from the search card (owner 2026-11-20, migration 202611202100): a barcode print waits until the laptop carries it out
     for (const o of itemOps || []) {
-      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `طباعة ${num(o.qty)} ملصق باركود: ${o.item_name || '#' + o.item_id}` });
+      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `${{ unshort: 'شيل من النواقص', invqty: 'تصليح كمية في فاتورة شراء', unreturn: 'شيل علامة مرتجع من فاتورة شراء' }[o.kind] || `طباعة ${num(o.qty)} ملصق باركود`}: ${o.item_name || '#' + o.item_id}` });
     }
     return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
