@@ -330,7 +330,7 @@ class AdamService : Service() {
         val sc = Voiceprint.score(s.vector)
         // a sentence that began while Adam spoke: his own voice coming back, or somebody talking over him; the words tell which
         if (s.duringSpeech && s.id != bargeSeg) {
-            if (enrolling == null && state != "idle" && (Voiceprint.accepts(sc, s.ms) || s.vector == null)) checkOver(s.id, s.pcm, sc, s)
+            if (enrolling == null && state != "idle" && mayBeStop(s, sc)) checkOver(s.id, s.pcm, sc, s)
             else log("echo of Adam's voice skipped (" + s.ms + " ms)")
             return
         }
@@ -339,7 +339,7 @@ class AdamService : Service() {
         val w = want
         if (w == null || w.busy) {
             // he is waiting for the answer: only «وقف» counts
-            if (w == null && (state == "thinking" || state == "speaking") && s.ms < 5000 && (Voiceprint.accepts(sc, s.ms) || s.vector == null)) checkOver(s.id, s.pcm, sc, s)
+            if (w == null && (state == "thinking" || state == "speaking") && s.ms < 5000 && mayBeStop(s, sc)) checkOver(s.id, s.pcm, sc, s)
             else log("a sentence while $state, skipped")
             return
         }
@@ -422,6 +422,9 @@ class AdamService : Service() {
     private var overId = 0                      // the sentence over Adam's voice whose words are being checked
     private var overWhole: Ear.Segment? = null  // it ended while its first part was being checked
 
+    /** His voice; or too short, and too mixed with Adam's, for the voiceprint to say: «وقف» must not be lost for that (checkOver then looks for it only). */
+    private fun mayBeStop(s: Ear.Segment, sc: Float) = s.ms < 3000 || s.vector == null || Voiceprint.accepts(sc, s.ms)
+
     /** A sentence over Adam's voice goes on and there is no voiceprint to tell whose it is: its first part is checked by the words. */
     private fun onLongOver(id: Int, pcm: ShortArray) {
         if (!alive || enrolling != null || state == "idle" || Voiceprint.enrolled || id == bargeSeg) return
@@ -435,7 +438,7 @@ class AdamService : Service() {
     private fun checkOver(id: Int, pcm: ShortArray, sc: Float, whole: Ear.Segment?) {
         if (overId != 0) { if (overId == id) overWhole = whole else log("a sentence over Adam skipped: the last one is still being checked"); return }
         overId = id; overWhole = null
-        val onlyStop = Voiceprint.enrolled && sc <= -2f    // too short for his voiceprint: it may only be «وقف»
+        val onlyStop = Voiceprint.enrolled && !Voiceprint.accepts(sc, whole?.ms ?: 0)    // not surely his voice: it may only be «وقف»
         val e = epoch
         val said = speaker.saying
         speaker.duck(true)
@@ -449,7 +452,7 @@ class AdamService : Service() {
                 val text = if (r != null && r.optBoolean("ok")) r.optString("text").trim() else ""
                 when {
                     text.isEmpty() -> log("over Adam: nothing clear")
-                    r!!.optBoolean("stop") || (r.optBoolean("enough") && !collecting) -> hush("he said so")
+                    r!!.optBoolean("stop") || (r.optBoolean("enough") && !collecting && !onlyStop) -> hush("he said so")
                     r.optBoolean("echo") -> log("over Adam: his own voice, going on")
                     onlyStop || state == "thinking" -> log("over Adam: not «وقف», skipped")
                     else -> {
