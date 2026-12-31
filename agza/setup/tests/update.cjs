@@ -90,7 +90,7 @@ const CASES = {
     if (!PARTS) return; const V = JSON.parse(fs.readFileSync(path.join(PARTS, 'version.json'), 'utf8')), v = next(installed(), 1), was = work(), n = fs.readdirSync(path.join(ROOT, 'web/store/img')).length;
     for (const k of ['engines', 'photos']) fs.copyFileSync(path.join(PARTS, V[k].file), path.join(PUB, V[k].file)); for (const d of ['bin', 'web/store/img']) fs.writeFileSync(path.join(ROOT, d, 'id.txt'), 'old');
     publish(v, forge(v, [PROBE]), { engines: V.engines, photos: V.photos }); const j = await press(); ok(j.state === 'done', 'المحركات والصور: ' + (j.error || 'تمام')); console.log('     ' + j.steps.filter((x) => !/ميجا/.test(x)).join(' ← '));
-    ok(idOf('bin') === V.engines.id && idOf('web/store/img') === V.photos.id, 'البصمتين الجداد مكانهم'); await login(); ok(work() === was && fs.readdirSync(path.join(ROOT, 'web/store/img')).length === n && !left().length, 'والشغل والصور زي ما هم');
+    ok(idOf('bin') === V.engines.id && idOf('web/store/img') === V.photos.id, 'البصمتين الجداد مكانهم'); await login(); const w0 = was.split('|'), w1 = work().split('|'), m = fs.readdirSync(path.join(ROOT, 'web/store/img')).length; ok(w1.slice(0, 3).join() === w0.slice(0, 3).join() && w1[4] === w0[4] && Number(w1[3]) === Number(w0[3]) + 1, 'والشغل زي ما هو وتعديل الدفتر دخل: ' + was + ' ← ' + w1.join('|')); ok(m === n && !left().length, 'والصور كلها مكانها: ' + n + ' ← ' + m + ' ' + left());
   },
 };
 async function screen(v0, v) {
