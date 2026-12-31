@@ -23,7 +23,7 @@
     needLines: 'مفيش أصناف.', needUnits: 'الصنف مش متجزأ: اكتب كام علبة.', needExp: 'اختار الصلاحية لكل صنف.', needPrice: 'اكتب سعر الصنف.', needQty: 'اكتب الكمية.', needBag: 'اختار الحقيبة.', needName: 'اكتب اسم الدوا.', sameStock: 'ده نفس الرصيد اللي في السيستم.', lowBatch: 'الصلاحية دي فيها أقل من كده.', partsMax: 'العلبة فيها {0} وحدة: اكتب وحدات أقل من كده.', expGone: 'الصلاحية دي خلصت.', onCount: 'الصنف ده بيتظبط من شاشة الجرد.',
     sameLimit: 'ده نفس الحد اللي في كارته دلوقتي.', alreadyStopped: 'الآجل بتاعه موقوف أصلًا.', notStopped: 'الآجل بتاعه شغال أصلًا.', noNumber: 'مفيش رقم متسجل له. احفظ رقمه الأول.', fiveNumbers: 'العميل ده عليه 5 أرقام، شيل واحد من حسابه الأول.',
     overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupToday: 'اتدفع له نفس المبلغ النهارده الساعة {0}', dupExp: 'فيه مصروف زيه النهارده الساعة {0}', dupOwn: 'فيه مسحوب بنفس المبلغ النهارده الساعة {0}', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
-    drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
+    drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', noRow: 'مش في قايمة الرصيد', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
     invoiceStock: 'لو الغلط جاي من فاتورة شرا، بيتصلّح من الفاتورة نفسها مش من هنا.', gone: 'منتهية', sameItemBag: 'الصنف في الحقيبة دي أصلًا', noBag: 'الصنف مش في أي حقيبة دلوقتي',
     fail: 'ما اتنفذتش: {0}', failShort: 'ما اتنفذتش. جرّب تاني.', loadFail: 'مقدرتش أجيب البيانات: {0}', nothing: 'مش لاقي البيانات في السيستم.', itemsOff: 'الأصناف لسه ما اتحمّلتش. جرّب تاني لما النت يرجع.',
     qPhone: 'متسجلة على الموبايل، وهتتبعت أول ما النت يرجع.', sent: 'اتسجّلت ✓ ومستنية تدخل فارمافلاي', asked: 'طلبك وصل للروبوت: هياخدها في أقل من دقيقة', typing: 'الروبوت بيكتبها في فارمافلاي دلوقتي', entered: 'دخلت فارمافلاي ✓', stoppedTemp: 'الروبوت وقف عندها. شوف سؤاله في «البيع المؤقت».', undone: 'اتلغت.', wiped: 'اتمسحت من «البيع المؤقت».',
@@ -269,6 +269,16 @@
     return { type, list, pick: list.length === 1 ? list[0].id : null };
   }
   const items = async (ids) => inOrder(await rows(db().from('ar_stock').select('item_id,name,arabic_name,price,packs,units,parts').in('item_id', ids)), ids, 'item_id');
+  // the stock table holds only what has stock, and most of the shortages have none: such an item gets its name from the items' list, and its stock is not said (bare)
+  const itemsAny = async (ids) => {
+    const got = await items(ids), miss = ids.filter((i) => !got.some((r) => Number(r.item_id) === i));
+    if (!miss.length) return got;
+    const more = await rows(db().from('ar_store_items').select('id,name,arabic_name,price').in('id', miss));
+    return inOrder([...got, ...more.map((r) => ({ item_id: r.id, name: r.name, arabic_name: r.arabic_name, price: r.price, bare: true }))], ids, 'item_id');
+  };
+  const haveOf = (it) => (it.bare ? T.noRow : tpl(T.have, qtyText(it.packs, it.units, it.parts)));
+  // where PharmaFly has the item short: a bag, or the general shortages, whose items the bags' file gives by number only
+  const shortIn = (d, id) => root.AskerSeasonLib.bagIn(d, id) || ((d.bags.gs || []).includes(String(id)) ? 'gs' : null);
   const boxes = () => rows(db().from('ar_cash_accounts').select('id,name,balance').order('id'));
   const qtyText = (p, u, k) => (root.AskerStockLib ? root.AskerStockLib.qtyText(p, u, k) : String(p));
   const itemName = (it) => String(it.arabic_name || '').trim() || it.name;
@@ -522,15 +532,15 @@
     },
     stock: {
       async load(o) {
-        const its = await items(o.spec.lines.map((l) => l.i));
+        const its = await itemsAny(o.spec.lines.map((l) => l.i));
         let file = null;
         try { const { data } = await db().storage.from('asker-private').download('count/stock.json'); file = data ? JSON.parse(await data.text()) : null; } catch (e) { file = null; }
-        const by = new Map(((file && file.items) || []).map((it) => [Number(it.i), it]));
+        const by = new Map(((file && file.items) || []).map((it) => [Number(it.i), it])), zero = new Map(((file && file.z) || []).map((it) => [Number(it.i), it]));
         o.lines = [];
         for (const l of o.spec.lines) {
-          const s = its.find((r) => Number(r.item_id) === l.i);
-          const none = !by.get(l.i) && s && !Number(s.packs) && !Number(s.units);   // nothing in stock: it is not in the count's file
-          const it = by.get(l.i) || (none ? { i: l.i, n: s.name, p: Number(s.parts) || 1, b: [], s: null } : null);
+          const s = its.find((r) => Number(r.item_id) === l.i), z = zero.get(l.i);
+          const none = !by.get(l.i) && s && (s.bare ? z : !Number(s.packs) && !Number(s.units));   // nothing in stock: it is not in the count's file
+          const it = by.get(l.i) || (none ? { i: l.i, n: s.name, p: Number(s.bare ? z.p : s.parts) || 1, b: [], s: null } : null);
           if (!it) continue;   // its own screen is the place
           const t = TS() ? await TS().item(l.i).catch(() => null) : null;
           const k = it.p > 1 ? it.p : 1, C = root.AskerCountLib, b = (it.b || []).map((x) => ({ x: x.x || null, n: C.toUnits(x.k, x.u, k) })), cur = b.reduce((t, x) => t + x.n, 0);
@@ -619,13 +629,13 @@
     po: {
       async load(o) {
         const ids = o.spec.lines.map((l) => l.i);
-        const [its, open] = await Promise.all([items(ids), rows(db().from('ar_po_items').select('id,item_id,qty').eq('status', 'open').in('item_id', ids)), Promise.resolve(root.AskerAlerts && root.AskerAlerts.load(false)).catch(() => null)]);
+        const [its, open] = await Promise.all([itemsAny(ids), rows(db().from('ar_po_items').select('id,item_id,qty').eq('status', 'open').in('item_id', ids)), Promise.resolve(root.AskerAlerts && root.AskerAlerts.load(false)).catch(() => null)]);
         if (!its.length) throw refuse('item');
         o.lines = its.map((it) => ({ it, open: open.find((p) => Number(p.item_id) === Number(it.item_id)) || null }));
         o.lost = ids.length - its.length;
         o.lines.forEach((l, i) => { o.f['q' + i] = String(o.spec.lines.find((x) => x.i === Number(l.it.item_id)).q); });
       },
-      body: (o) => (o.lost ? `<p class="ak-bad">${esc(ERR.item)}</p>` : '') + '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(tpl(T.have, qtyText(l.it.packs, l.it.units, l.it.parts)))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p>` +
+      body: (o) => (o.lost ? `<p class="ak-bad">${esc(ERR.item)}</p>` : '') + '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(haveOf(l.it))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p>` +
         `<div class="ak-row"><label class="ak-q"><input type="text" inputmode="decimal" dir="ltr" data-op-f="q${i}" value="${esc(o.f['q' + i])}" maxlength="6" autocomplete="off"><span>${esc(T.packs)}</span></label></div>${l.open ? `<small class="ak-warn">${esc(tpl(T.inPo, money(l.open.qty)))}</small>` : ''}</div>`).join('') + '</div>',
       info: () => '',
       check: (o) => (!o.lines.length ? T.needLines : o.lines.some((l, i) => !(amountOf(o.f['q' + i]) > 0) || amountOf(o.f['q' + i]) > 9999) ? T.needQty : ''),
@@ -712,7 +722,7 @@
     },
     bag: {
       async load(o) {
-        const [its, open] = await Promise.all([items(o.spec.items), rows(db().from('ar_bag_moves').select('id,item_id,to_bag').eq('status', 'pending').in('item_id', o.spec.items)), root.AskerAlerts.load(false)]);
+        const [its, open] = await Promise.all([itemsAny(o.spec.items), rows(db().from('ar_bag_moves').select('id,item_id,to_bag').eq('status', 'pending').in('item_id', o.spec.items)), root.AskerAlerts.load(false)]);
         o.data = root.AskerAlerts.data();
         if (!its.length || !o.data || !o.data.bags) throw plain(T.nothing);
         o.bags = o.data.bags.all.filter((b) => b.id !== 'gs' || o.data.bags.list.some((x) => x.id === 'gs'));
@@ -741,12 +751,12 @@
     },
     waitlist: {
       async load(o) {
-        const s = o.spec, it = s.item ? (await items([s.item]))[0] : null;
+        const s = o.spec, it = s.item ? (await itemsAny([s.item]))[0] : null;
         o.item = it || null;
         Object.assign(o.f, { name: it ? it.name : s.name, phone: s.phone, person: s.person, qty: String(s.qty) });
         if (s.item && !it && !s.name) throw refuse('item');
       },
-      body: (o) => (o.item ? `<p class="ak-who">${name(itemName(o.item))} <small>${esc(tpl(T.have, qtyText(o.item.packs, o.item.units, o.item.parts)))}</small></p>` : field(T.item, 'name', o.f.name, { mode: 'text', rtl: true, max: 200 })) +
+      body: (o) => (o.item ? `<p class="ak-who">${name(itemName(o.item))} <small>${esc(haveOf(o.item))}</small></p>` : field(T.item, 'name', o.f.name, { mode: 'text', rtl: true, max: 200 })) +
         field(T.number, 'phone', o.f.phone, { mode: 'tel', max: 20 }) + field(T.name, 'person', o.f.person, { mode: 'text', rtl: true, max: 80 }) + field(T.qty, 'qty', o.f.qty, { mode: 'numeric', max: 3 }),
       info: () => '',
       check: (o) => (!o.item && String(o.f.name || '').trim().length < 2 ? T.needName : !/^(\+?2)?01\d{9}$/.test(latin(o.f.phone).replace(/[\s-]/g, '')) ? T.needPhone : !(countOf(o.f.qty) >= 1 && countOf(o.f.qty) <= 999) ? T.needQty : ''),
@@ -786,11 +796,11 @@
     unshort: {
       ...itemOp, goText: T.takeOff,
       async load(o) {
-        const [its] = await Promise.all([items(o.spec.items), root.AskerAlerts.load(false)]), d = root.AskerAlerts.data();
+        const [its] = await Promise.all([itemsAny(o.spec.items), root.AskerAlerts.load(false)]), d = root.AskerAlerts.data();
         if (!its.length || !d || !d.bags) throw plain(T.nothing);
-        o.lines = its.map((it) => { const b = root.AskerSeasonLib.bagIn(d, Number(it.item_id)); return { id: uuid(), it, from: b && (d.bags.all.find((x) => String(x.id) === String(b)) || { name: '#' + b }).name }; });
+        o.lines = its.map((it) => { const b = shortIn(d, Number(it.item_id)); return { id: uuid(), it, from: b && (d.bags.all.find((x) => String(x.id) === String(b)) || { name: '#' + b }).name }; });
       },
-      body: (o) => '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(tpl(T.have, qtyText(l.it.packs, l.it.units, l.it.parts)))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p><small class="${l.from ? 'notr' : 'ak-warn'}">${esc(l.from ? tpl(T.inShort, l.from) : T.notShort)}</small></div>`).join('') + `</div><p class="ak-hint">${esc(T.shortStays)}</p>`,
+      body: (o) => '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(haveOf(l.it))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p><small class="${l.from ? 'notr' : 'ak-warn'}">${esc(l.from ? tpl(T.inShort, l.from) : T.notShort)}</small></div>`).join('') + `</div><p class="ak-hint">${esc(T.shortStays)}</p>`,
       info: () => '', check: (o) => (o.lines.some((l) => l.from) ? '' : T.noShort),
       run: (o) => itemOp.send(o, o.lines.filter((l) => l.from).map((l) => ({ id: l.id, kind: 'unshort', item: l.it.item_id, name: l.it.name }))),
     },
@@ -824,7 +834,7 @@
       async load(o) {
         const s = o.spec, inv = (await rows(db().from('ar_vendor_moves').select('id,vendor_id,kind,code,total,inv_date,lines').eq('id', s.move).limit(1)))[0];
         if (!inv || inv.kind !== 'purchase') throw refuse('move');
-        const [v, its, marks] = await Promise.all([rows(db().from('ar_vendors').select('id,name,short').eq('id', inv.vendor_id).limit(1)), items([s.item]), rows(db().from('ar_return_marks').select('id,item_id,expiry,units,k,status,robot_state').eq('move_id', s.move).eq('item_id', s.item).in('status', ['marked', 'prepared']))]);
+        const [v, its, marks] = await Promise.all([rows(db().from('ar_vendors').select('id,name,short').eq('id', inv.vendor_id).limit(1)), itemsAny([s.item]), rows(db().from('ar_return_marks').select('id,item_id,expiry,units,k,status,robot_state').eq('move_id', s.move).eq('item_id', s.item).in('status', ['marked', 'prepared']))]);
         const all = (Array.isArray(inv.lines) ? inv.lines : []).filter((l) => Number(l.i) === s.item), same = all.filter((l) => String(l.x || '').slice(0, 7) === s.x);
         if (!all.length) throw refuse('line');
         Object.assign(o, { id: uuid(), inv, vend: v[0] ? v[0].name || v[0].short : '', it: its[0] || null, all, marks });
