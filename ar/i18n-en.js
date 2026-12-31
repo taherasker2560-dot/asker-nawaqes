@@ -3463,6 +3463,7 @@ window.AskerEN = {
   "مفيش واحدة منهم جاهزة: افتح «مراجعة الفواتير».": "None of them is ready: open the invoice review.",
   "وافقت عليها ✓ الروبوت هيدخّلها في فارمافلاي": "Approved ✓ The robot will enter it in PharmaFly",
   "رجعت مستنية موافقتك.": "It waits for your approval again.",
+  "مش في قايمة الرصيد": "Not on the stock list",
   "مش في النواقص": "Not in the shortages",
   "الصنف مش في النواقص أصلًا.": "The item is not in the shortages at all.",
   "السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع.": "The system does not put it back by itself, but PharmaFly itself sometimes puts an item back after it is sold.",

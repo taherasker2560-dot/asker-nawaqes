@@ -114,3 +114,22 @@ run('Ask ops: an operation of the robot that waits is cancelled from the chat',a
  const c=await propose(page,{kind:'cancel',what:'op',id:4},'الغي الباركود');assert.match(await says(page,c),/طباعة باركود/);assert.match(await says(page,c),/ITEM ONE/);
  await go(page,c);assert.equal((await rowsOf(page,'ar_item_ops'))[0].status,'cancelled');
 });
+
+// most of the shortages have no stock, and the stock table holds only what has some: such an item is found by its name (2026-12-31, the first look at the live cards)
+run('Ask ops: an item with no stock. It comes off the general shortages, goes on the order, and its stock is corrected with its own parts; its stock is never said as a number',async({page})=>{
+ await start(page);
+ await page.evaluate(()=>{
+  const T=window.__tables;T.ar_store_items=[{id:8,name:'ZERO ITEM 20TAB',arabic_name:'صنف خلصان',price:44},{id:9,name:'OLD ITEM',arabic_name:null,price:9}];
+  const f=JSON.parse(window.__storage['count/stock.json']);f.z=[{i:8,n:'ZERO ITEM 20TAB',sp:44,p:2,e:false}];window.__storage['count/stock.json']=JSON.stringify(f);
+  const b=window.AskerAlerts.data().bags;b.gs=['8'];b.all.push({id:'gs',name:'النواقص العامة'});window.AskerAlerts.data=()=>({bags:b});
+ });
+ const c=await propose(page,{kind:'unshort',items:[8]},'شيل صنف خلصان من النواقص'),s=await says(page,c);
+ assert.match(s,/صنف خلصان مش في قايمة الرصيد/);assert.match(s,/متسجّل في: النواقص العامة/);assert.doesNotMatch(s,/الرصيد \d|مش في النواقص/);
+ assert.deepEqual(await writes(page),[]);assert.ok(await fits(page));await shot(page,'five-zero-phone');
+ await go(page,c);assert.deepEqual((await rowsOf(page,'ar_item_ops')).map((x)=>[x.kind,x.item_id,x.item_name]),[['unshort',8,'ZERO ITEM 20TAB']]);
+ const p=await propose(page,{kind:'po',lines:[{i:8,q:3},{i:1060,q:2}]});assert.match(await says(page,p),/صنف خلصان مش في قايمة الرصيد .*صنف تجربة الرصيد 4/);
+ await go(page,p);assert.deepEqual((await rowsOf(page,'ar_po_items')).map((x)=>[x.item_id,x.item_name,x.qty]),[[8,'ZERO ITEM 20TAB',3],[1060,'ITEM ONE 14TAB',2]],'the order he named');
+ const k=await propose(page,{kind:'stock',lines:[{i:8,to:1,u:'pack'},{i:9,to:1,u:'pack'}]});
+ assert.ok(await page.$(k+' [data-op-f="w0"]'),'a split item asks for its units too');assert.ok(!(await page.$(k+' [data-op-f="q1"]')),'one the count file does not know is not corrected here');
+ assert.match(await says(page,k),/الصنف ده بيتظبط من شاشة الجرد/);
+});
