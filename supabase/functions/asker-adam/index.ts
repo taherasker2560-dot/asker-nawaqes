@@ -577,9 +577,19 @@ const HEAR = [
   // (11-17: a line asking to «keep the لي» made Gemini ADD it: «بيع للشباب» was written «بيع لي الشباب»; «بيعي علبة» is read in commandVerb)
   'Output ONLY the words said: no quotes, no translation, no notes, nothing of these instructions. If there is no clear speech, output nothing.',
 ].join('\n');
-export async function transcribe(env: Env, f: typeof fetch, model: string, data: string, mime: string): Promise<{ text: string | null; why: string }> {
+// While Adam speaks, both voices are in the recording. Without his words the short mixed pieces were written as made-up medicine names and
+// as «آدم» (2026-12-31: «اقفل» over his voice came back «Panadol»), so here the medicines are not mentioned and his words are given.
+const HEAR_OVER = (said: string) => [
+  'In this recording a voice assistant is speaking through a phone, and a person may be talking over it.',
+  'These are the words the assistant is saying: ' + JSON.stringify(said.replace(/\s+/g, ' ').slice(0, 1500)),
+  'Write down, word for word, ONLY what the OTHER voice, the person, says. The person speaks Egyptian Arabic: write it in Arabic letters.',
+  'Often it is one short word that tells the assistant to be quiet, such as: وقف، اسكت، اقفل، بس، كفاية، خلاص.',
+  'If only the assistant is heard, or you are not sure what the person says, output nothing. Never guess a word.',
+  'Output ONLY the words said by the person: no quotes, no translation, no notes.',
+].join('\n');
+export async function transcribe(env: Env, f: typeof fetch, model: string, data: string, mime: string, system = HEAR): Promise<{ text: string | null; why: string }> {
   const body = (thinking: boolean) => JSON.stringify({
-    systemInstruction: { parts: [{ text: HEAR }] },
+    systemInstruction: { parts: [{ text: system }] },
     // the sound only: a text part here was written down with the words (11-17: «افتح لي الطلبات اكتب الكلام ده»)
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: mime, data } }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 300, ...(thinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
@@ -685,7 +695,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const role = rr && rr.ok ? await rr.json().catch(() => null) : null;
   if (role !== 'phone' && role !== 'laptop') return reply(401, { error: 'key' });
   if (tooMany(key, now)) return reply(429, { error: 'rate' });
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown; said?: unknown; ear?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown; said?: unknown; ear?: unknown; system?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'body' }); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
@@ -697,17 +707,21 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     if (!audio || !/^[A-Za-z0-9+/]+=*$/.test(audio)) return reply(400, { error: 'audio' });
     if (audio.length > MAX_AUDIO) return reply(413, { error: 'long', max: MAX_AUDIO });
     if (!AUDIO_TYPES.has(mime)) return reply(400, { error: 'mime' });
-    const h = await transcribe(env, fetchImpl, model, audio, mime);
+    // [said] = what Adam was saying when this was heard: his own voice comes back into the microphone
+    const said = body.mode !== 'idle' && typeof body.said === 'string' ? body.said.slice(0, 4000) : '';
+    // the laptop's trial (ADAM_HEAR_TEST.ps1 -Over) may try other instructions on the same sound
+    const system = role === 'laptop' && typeof body.system === 'string' && body.system ? body.system.slice(0, 4000) : said ? HEAR_OVER(said) : HEAR;
+    const h = await transcribe(env, fetchImpl, model, audio, mime, system);
     if (h.text === null) return reply(502, { error: 'gemini', why: h.why });
     const mode = body.mode === 'idle' ? 'idle' : 'convo';
     const vp = Number(body.vp);
     // for tuning his voiceprint from the logs: never the words themselves
     console.log(JSON.stringify({ hear: mode, vp: Number.isFinite(vp) ? Math.round(vp * 100) / 100 : null, chars: h.text.length, ms: Date.now() - t0 }));
     if (mode !== 'idle') {
-      // [said] = what Adam was saying when this was heard: his own voice comes back into the microphone
-      const said = typeof body.said === 'string' ? body.said.slice(0, 4000) : '';
       const over = said ? overAdam(h.text, said) : null, kind = stopKind(h.text);
-      return reply(200, { ok: true, text: h.text, to: 'convo', stop: over === 'stop' || kind === 'stop', enough: kind === 'enough', echo: over === 'echo', ms: Date.now() - t0 });
+      // a word or two over his voice that are not clearly anything: the phone goes quiet and listens, and does not take them as a request
+      const short = !!said && !over && !kind && norm(h.text).split(' ').filter(Boolean).length <= 2;
+      return reply(200, { ok: true, text: h.text, to: 'convo', stop: over === 'stop' || kind === 'stop', enough: kind === 'enough', echo: over === 'echo', short, ms: Date.now() - t0 });
     }
     const a = h.text ? addressed(h.text, await extraVerbs(c, now)) : { to: null, text: '' };
     return reply(200, { ok: true, text: h.text, to: a.to, rest: a.text, verb: (a as { verb?: string }).verb || null, ms: Date.now() - t0 });

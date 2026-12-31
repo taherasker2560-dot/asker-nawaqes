@@ -458,7 +458,8 @@ class AdamService : Service() {
                     else -> {
                         log("he talked over Adam (by the words)")
                         if (state == "speaking") cutTo()
-                        if (whole != null) deliver(text)
+                        // a word or two that are not clearly anything («اقفل» over his voice came back as a medicine's name): quiet, and listening
+                        if (whole != null) { if (r.optBoolean("short")) log("over Adam: not clear, listening") else deliver(text) }
                         else { bargeSeg = id; if (rest != null) onSegment(rest) }
                     }
                 }
