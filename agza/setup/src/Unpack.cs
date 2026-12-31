@@ -166,7 +166,17 @@ public static class Unpack {
       if (!kinds.ContainsKey(k)) kinds[k] = new List<string>(); kinds[k].Add(f.FullName);
     }
     foreach (string k in new[] { "mssql-bak", "mssql-mdf", "access", "access-new", "sqlite", "pgdump", "sqltext" })
-      if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); return Pick(Json.Of("kind", k, "path", f), f, kinds[k].Count); }
+      if (kinds.ContainsKey(k)) {
+        string f = Newest(kinds[k]); int of = kinds[k].Count;
+        // جنبها نسخة مضغوطة أحدث منها (برنامج بيعمل النوعين في نفس الفولدر): تتاخد هي، لو جواها نسخة كاملة من نفس النوع
+        var packed = new[] { "gz", "zip", "arc" }.Where(kinds.ContainsKey).SelectMany(x => kinds[x]).ToList();
+        string z = packed.Count > 0 ? Newest(packed) : null;
+        if (z != null && File.GetLastWriteTimeUtc(z) > File.GetLastWriteTimeUtc(f)) {
+          var r = One(z, dir, depth + 1, Path.GetFileName(z)); object p;
+          if ((string)r["kind"] == k && r.TryGetValue("path", out p) && new FileInfo((string)p).Length >= new FileInfo(f).Length * 0.3) return Pick(r, z, of + packed.Count);
+        }
+        return Pick(Json.Of("kind", k, "path", f), f, of);
+      }
     foreach (string k in new[] { "gz", "zip", "arc" }) if (kinds.ContainsKey(k)) { string f = Newest(kinds[k]); var r = One(f, dir, depth + 1, Path.GetFileName(f)); return kinds[k].Count > 1 ? Pick(r, f, kinds[k].Count) : r; }
     if (kinds.ContainsKey("dbf") || kinds.ContainsKey("csv") || kinds.ContainsKey("xlsx") || kinds.ContainsKey("xls")) return top && kinds.Where(x => x.Key != "bad").Sum(x => x.Value.Count) == 1 ? One(kinds.First(x => x.Key != "bad").Value[0], dir, depth + 1, Path.GetFileName(kinds.First(x => x.Key != "bad").Value[0])) : top ? Json.Of("kind", "bad", "why", "مفيش نسخة في أول الهارد ده: اكتب مكان الفولدر اللي فيه النسخة", "name", to) : Json.Of("kind", "folder", "path", to, "name", Path.GetFileName(to));
     if (top) return Json.Of("kind", "bad", "why", "مفيش نسخة في أول الهارد ده: اكتب مكان الفولدر اللي فيه النسخة", "name", to);

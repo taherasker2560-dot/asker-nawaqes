@@ -26,7 +26,7 @@ Put 'xl/sharedStrings.xml' ("<?xml version=`"1.0`"?><sst xmlns=`"$ns`">"+(($ss|%
 Compress-Archive -Path ($O+'mysql.sql') -DestinationPath ($O+'backup.zip') -Force
 $i=[IO.File]::OpenRead($O+'pharm.db'); $g=New-Object IO.Compression.GZipStream([IO.File]::Create($O+'pharm.db.gz'),[IO.Compression.CompressionMode]::Compress); $i.CopyTo($g); $g.Close(); $i.Close()
 [IO.File]::WriteAllBytes($O+'locked.bin',[byte[]](1..5000|%{ Get-Random -Maximum 256 }))
-foreach ($n in 'years', 'many') { Remove-Item ($O + "$n.zip") -ErrorAction SilentlyContinue; [IO.Compression.ZipFile]::CreateFromDirectory($O + $n, $O + "$n.zip") }
+foreach ($n in 'years', 'many', 'mixed') { Remove-Item ($O + "$n.zip") -ErrorAction SilentlyContinue; [IO.Compression.ZipFile]::CreateFromDirectory($O + $n, $O + "$n.zip") }
 'xlsx zip gz ok'
 
 & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $jet -Out $O
