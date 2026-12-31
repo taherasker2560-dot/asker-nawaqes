@@ -50,6 +50,7 @@
     return l.join('\n');
   }
   const link = (t) => 'https://wa.me/' + (ED.wa || '') + '?text=' + encodeURIComponent(t);
+  const tel = (ED.wa || '').replace(/^20/, '0');
   // المربع: الرسالة كلها لو تتشاف بالكاميرا، ومن غير «اتعمل إيه» لو طويلة
   function square(o) {
     const q = window.AgzaQr; if (!q) return '';
@@ -63,7 +64,7 @@
   }
   function send(o) {
     const b = h('button', { type: 'button', text: 'انسخ الرسالة', onclick: () => copy(message(o), b) });
-    return h('div', { 'class': 'lk-send' }, [h('div', { 'class': 'lk-qr' }, [h('div', { 'class': 'lk-sq', html: square(o) }), h('div', { 'class': 'lk-code', dir: 'ltr', 'data-code': o.code }, groups(o.code).reduce((a, x, i) => { if (i % 2) a[a.length - 1].textContent += '-' + x; else a.push(h('div', { text: x })); return a; }, []))]), b]);
+    return h('div', { 'class': 'lk-send' }, [h('div', { 'class': 'lk-qr' }, [h('div', { 'class': 'lk-sq', html: square(o) }), h('div', { 'class': 'lk-code', dir: 'ltr', 'data-code': o.code }, groups(o.code).reduce((a, x, i) => { if (i % 2) a[a.length - 1].textContent += '-' + x; else a.push(h('div', { text: x })); return a; }, []))]), b, tel ? h('p', { 'class': 'lk-wa' }, ['رقم الواتساب: ', h('b', { dir: 'ltr', text: tel })]) : null]);
   }
   // خانة الأرقام: عربي أو إنجليزي، وبتتكتب 5 و5
   function digits(id, first) {

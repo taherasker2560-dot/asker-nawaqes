@@ -7,6 +7,8 @@ $script:sql = @(); function Invoke-Sql([string]$db, [string]$q) { $script:sql +=
 function Log([string]$m) {}
 try {
   . (Join-Path $PSScriptRoot '..\device.ps1')
+  $b = Get-ClockBase; Start-Sleep -Milliseconds 1200; $b2 = Get-ClockBase; Check ([math]::Abs($b2[0] - $b[0]) -le 1 -and $b2[1] -ge $b[1]) 'الفرق بين الساعة وعدّاد الجهاز ثابت'
+  $script:base = 1000; $script:up = 50; function Get-ClockBase { return @([long]$script:base, [long]$script:up) }
   # أرقام اللوحة اللي بتتكرر على أجهزة كتير مش بصمة
   foreach ($x in 'To be filled by O.E.M.', 'Default string', '00000000-0000-0000-0000-000000000000', 'FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF', '03000200-0400-0500-0006-000700080009', 'System Serial Number', 'None', '123456789', '0', '') { Check (-not (Test-Serial $x)) "مش بصمة: «$x»" }
   foreach ($x in '4C4C4544-0051-3510-8052-B4C04F4D3732', 'PC0ABCDE', '5CG7123XYZ') { Check (Test-Serial $x) "بصمة: $x" }
@@ -22,7 +24,8 @@ try {
   }
   $script:events = @(); $script:top = 100
   function Get-WinEvent { param($LogName, $MaxEvents, $FilterXPath, [switch]$Oldest, $ErrorAction)
-    if ($MaxEvents) { return [pscustomobject]@{ RecordId = $script:top } }
+    if ($MaxEvents) { $script:reads++; return [pscustomobject]@{ RecordId = $script:top } }
+    if ($script:lag -gt 0) { $script:lag--; throw (New-Object Management.Automation.ErrorRecord ((New-Object Exception 'none'), 'NoMatchingEventsFound', 'ObjectNotFound', $null)) }
     $from = [long]([regex]::Match($FilterXPath, 'EventRecordID>(\d+)').Groups[1].Value); $r = @($script:events | Where-Object { $_.RecordId -gt $from })
     if (-not $r.Count) { throw (New-Object Management.Automation.ErrorRecord ((New-Object Exception 'none'), 'NoMatchingEventsFound', 'ObjectNotFound', $null)) }; return $r
   }
@@ -41,6 +44,14 @@ try {
   $script:events = @((Ev 103 '2026-12-29T10:00:00.0Z' '2026-12-29T10:00:40.0Z' '1' $hand), (Ev 104 '2026-12-29T10:05:00.0Z' '2026-12-29T10:05:40.0Z' '1' $hand)); $m = Get-ClockMoves; Check ($m.manual -eq 80 -and $m.note) '40 ثانية وبعدها 40: دقيقة وتلت'
   Seen 500; $m = Get-ClockMoves; Check ($m.manual -eq 0 -and $m.top -eq 110) 'السجل اتمسح: يبدأ من مكانه الجديد'
   # الدورة: بتبعت للدفتر مرة، وبتحفظ مكانها بعدها
-  Seen 100; $script:sql = @(); Invoke-LicTick; $q = @($script:sql | Where-Object { $_ -like '*lic_tick*' }); Check ($q.Count -eq 1 -and $q[0] -match '"manual":80' -and [IO.File]::ReadAllText($ClockFile) -eq '110') 'الدورة قالت للدفتر وحفظت مكانها'
+  Seen 100; $script:sql = @(); Invoke-LicTick; $q = @($script:sql | Where-Object { $_ -like '*lic_tick*' }); Check ($q.Count -eq 1 -and $q[0] -match '"manual":80' -and [IO.File]::ReadAllText($ClockFile) -eq '110|1000|50') 'الدورة قالت للدفتر وحفظت مكانها'
+  # السطر بيتكتب في السجل بعد الساعة بشوية: يستناه، ومايعديش من غيره
+  $script:events = @(Ev 111 '2026-12-29T10:00:00.0Z' '2026-12-29T13:00:00.0Z' '1' $hand); Seen '110|1000|50'; $script:base = 11800; $script:lag = 3; $script:reads = 0; $script:top = 112
+  $m = Get-ClockMoves; Check ($m.manual -eq 10800 -and $script:reads -eq 4 -and $m.place -eq '112|11800|50') 'السطر اتأخر: استناه وحسبه'
+  $script:top = 110; $script:events = @(); $script:base = 1000; $script:reads = 0; $m = Get-ClockMoves; Check ($m.manual -eq 0 -and $script:reads -eq 1) 'الساعة ما اتحركتش: مفيش انتظار'
+  $script:events = @(Ev 111 '2026-12-29T03:00:00.0Z' '2026-12-29T10:00:00.0Z' '2' ''); $script:top = 111; $script:reads = 0; $m = Get-ClockMoves; Check ($m.manual -eq 0 -and $script:reads -eq 1) 'صحي من النوم: مفيش انتظار'
+  $script:base = 26200; $script:reads = 0; $m = Get-ClockMoves; Check ($m.manual -eq 0 -and $script:reads -eq 1) 'وجهاز عدّاده بيقف وهو نايم: برضه'
+  Seen '110|1000|99'; $script:base = 777777; $script:reads = 0; $m = Get-ClockMoves; Check ($script:reads -eq 1) 'الجهاز قام من جديد: مفيش مقارنة'
+  $script:events = @((Ev 111 '2026-12-29T10:00:00.0Z' '2026-12-29T13:00:00.0Z' '1' $hand), (Ev 115 '2026-12-29T13:01:00.0Z' '2026-12-29T14:01:00.0Z' '1' $hand)); $script:top = 112; Seen 110; $m = Get-ClockMoves; Check ($m.manual -eq 14400 -and $m.top -eq 115) 'سطر اتكتب بين القرايتين مابيتحسبش مرتين'
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($script:bad) { "$($script:bad) FAIL"; exit 1 } else { 'ALL OK'; exit 0 }

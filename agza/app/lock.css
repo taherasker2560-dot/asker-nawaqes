@@ -29,6 +29,7 @@ html.lk-on, html.lk-on body { overflow: hidden; }
 .lk-code { font: 600 15.5px/1.95 Consolas, 'Cascadia Mono', 'Courier New', monospace; letter-spacing: 1px; color: var(--kd); border: 1px dashed color-mix(in srgb, var(--k) 45%, var(--kc)); border-radius: 10px; padding: 6px 12px; background: var(--kt); white-space: nowrap; }
 .lk-err { color: var(--total-ink, #b3261e) !important; margin: 10px 0 0 !important; }
 .lk-err:empty { display: none; }
+.lk p.lk-wa { margin: 10px 0 0; text-align: center; }
 .lk-safe { font-size: 13.5px !important; margin: 14px 0 0 !important; }
 .lk-sign { margin-top: auto; padding-top: 14px; color: var(--km); font-size: 12.5px; }
 .lk-sign small { display: inline-block; border: 1px solid currentColor; border-radius: 50%; width: 17px; height: 17px; line-height: 14px; font-size: 8px; text-align: center; vertical-align: 1px; }
