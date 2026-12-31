@@ -146,6 +146,8 @@
   }
   // ---------- the laptop's ready files (alerts, day, returns …): the copy we hold is not downloaded again while the server still has the same one ----------
   // Which copy the server has comes with the look of every minute (ar/notify.js, event «asker-pulse»); a file it does not name, or a look that is not from the last minute and a half = a plain download
+  // The file server goes on giving the copy BEFORE a new one for some seconds after the laptop sends it (seen 2026-12-31: 11 s after, also past the browser's own cache). Kept under the new
+  // mark, that older copy stayed on the page until the next change. So the mark goes in the address (cacheNonce): a new copy is a new address. «file2:» = the copies kept before this are left.
   let tags = null, tagsAt = 0;
   root.addEventListener && root.addEventListener('asker-pulse', (e) => { tags = (e.detail && e.detail.files) || null; tagsAt = Date.now(); });
   function files(client, bucket) {
@@ -156,13 +158,13 @@
       if (b !== bucket || !f || !f.download) return f;
       const plain = f.download.bind(f);
       f.download = (path, ...more) => {
-        const tag = !more.length && tags && Date.now() - tagsAt < 90e3 ? tags[path] : null;   // known before the download, so what comes is this copy or a newer one
+        const tag = !more.length && tags && Date.now() - tagsAt < 90e3 ? tags[path] : null;   // known before the download
         if (!tag) return plain(path, ...more);
         return (async () => {
-          const h = held.get(path) || (await get('file:' + path));
+          const h = held.get(path) || (await get('file2:' + path));
           if (h && h.tag === tag && h.text != null) { held.set(path, h); return { data: new Blob([h.text], { type: 'application/json' }), error: null }; }
-          const r = await plain(path);
-          if (r && r.data && !r.error) { const n = { tag, text: await r.data.text() }; held.set(path, n); set('file:' + path, n); }
+          const r = await plain(path, { cacheNonce: tag });
+          if (r && r.data && !r.error) { const n = { tag, text: await r.data.text() }; held.set(path, n); set('file2:' + path, n); del('file:' + path); }
           return r;
         })();
       };
