@@ -644,6 +644,8 @@ export function farFrom(a: string, b: string): number {
 /** What was heard WHILE Adam was saying [said]: his own voice coming back ('echo'), an order to stop, or somebody talking (null). */
 export function overAdam(heard: string, said: string): 'echo' | 'stop' | null {
   if (stopKind(heard)) return 'stop';
+  // one short word over his voice is sometimes written in Latin letters («اسكت» came back as «SKat», 2026-12-31)
+  if (/^\W*(?:[aeiou]?s+k[aeiou]{1,2}t+|w[aeou]{0,2}['’2qk]{1,2}[aeiou]{1,2}f+)\W*$/i.test(heard)) return 'stop';
   const words = joined(heard).split(' ').filter((w) => w.length > 1);
   if (!words.length) return 'echo';
   // his words mixed with Adam's: what is not Adam's is looked at alone

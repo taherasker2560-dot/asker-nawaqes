@@ -255,8 +255,8 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   // while Adam speaks: his own voice, «وقف», or somebody talking over him
   const SAID = 'مفيش صنف اسمه الفازيل لوحده. الأقرب الفازول وألفازين، وكلهم موجودين. قصدك أنهي واحد؟';
   for (const t of ['ما فيش صنف اسمه alfazil', 'مافيش صنف', 'مفيش صنف اسمه', 'الأقرب الفازول والفازين', 'وكلهم موجودين', '', 'اه']) assert.equal(F.overAdam(t, SAID), t === 'اه' ? F.overAdam(t, SAID) : 'echo', t);
-  for (const t of ['وقف', 'اسكت يا آدم', 'مفيش صنف وقف', 'وقف مفيش صنف اسمه']) assert.equal(F.overAdam(t, SAID), 'stop', t);
-  for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا']) assert.equal(F.overAdam(t, SAID), null, t);
+  for (const t of ['وقف', 'اسكت يا آدم', 'مفيش صنف وقف', 'وقف مفيش صنف اسمه', 'SKat', 'Uskut.', 'waqqaf']) assert.equal(F.overAdam(t, SAID), 'stop', t);
+  for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا', 'Skatex']) assert.equal(F.overAdam(t, SAID), null, t);
   const over = (text, said) => ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'convo', ...(said ? { said } : {}) }, { gemini: { text, status: 200 } });
   x = await over('مافيش صنف', SAID); assert.equal(x.j.echo, true); assert.equal(x.j.stop, false);
   x = await over('مافيش صنف'); assert.equal(x.j.echo, false, 'he said it himself, after Adam had finished');
