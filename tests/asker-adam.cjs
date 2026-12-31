@@ -259,6 +259,14 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا', 'Skatex']) assert.equal(F.overAdam(t, SAID), null, t);
   const over = (text, said) => ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'convo', ...(said ? { said } : {}) }, { gemini: { text, status: 200 } });
   x = await over('مافيش صنف', SAID); assert.equal(x.j.echo, true); assert.equal(x.j.stop, false);
+  gh = JSON.parse(gem(x.f)[0].o.body).systemInstruction.parts[0].text;
+  assert.ok(gh.includes('الأقرب الفازول وألفازين') && !/medicine/i.test(gh), 'over his voice Gemini is told his words, and no medicine names to make up');
+  x = await over('Panadol', SAID); assert.deepEqual([x.j.short, x.j.stop, x.j.echo], [true, false, false], 'a word that is not clear: quiet and listening, not a request');
+  x = await over('لا أنا عايز بيتا شراب', SAID); assert.equal(x.j.short, false);
+  x = await over('الفازول'); assert.equal(x.j.short, false, 'said after Adam had finished: an answer');
+  gh = JSON.parse(gem(x.f)[0].o.body).systemInstruction.parts[0].text; assert.ok(/medicine/i.test(gh), 'his sentence alone: as before');
+  x = await ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'convo', said: SAID, system: 'other words' }, { gemini: { text: 'وقف', status: 200 } });
+  assert.notEqual(JSON.parse(gem(x.f)[0].o.body).systemInstruction.parts[0].text, 'other words', 'only the laptop tries other instructions');
   x = await over('مافيش صنف'); assert.equal(x.j.echo, false, 'he said it himself, after Adam had finished');
   x = await over('وقف يا آدم', SAID); assert.equal(x.j.stop, true);
   x = await over('بس'); assert.equal(x.j.stop, false); assert.equal(x.j.enough, true);
