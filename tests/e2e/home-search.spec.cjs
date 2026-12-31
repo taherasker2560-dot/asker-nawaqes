@@ -28,7 +28,8 @@ run('search on top: every item of the system, one card each, with its marks',asy
  assert.ok(await page.isVisible('#homePanel'),'the bot opens on «الرئيسية»');assert.ok(await page.isVisible('#hsQ'));
  // in stock: the quantity, and who sells it
  await page.fill('#hsQ','بروفين');
- await page.waitForFunction(()=>document.querySelectorAll('#hsItems .hs-item').length>0);
+ // (the items may be there a moment before the stock)
+ await page.waitForFunction(()=>document.querySelectorAll('#hsItems .hs-item').length>0&&!/بيتحمّل/.test(document.getElementById('hsItems').textContent));
  assert.ok(!(await page.isVisible('#homePanel')),'the section hides while searching');
  let c=await cards(page);
  assert.equal(c[0].name,'بروفين ٤٠٠ مجم');assert.deepEqual(c[0].tags,['3 علب','ناقص']);
@@ -53,6 +54,17 @@ run('search on top: every item of the system, one card each, with its marks',asy
  await page.click('#hsClear');assert.ok(await page.isVisible('#shortPanel'),'cleared: the section is back');
  // nothing was written
  assert.deepEqual(await page.evaluate(()=>window.__fakeWrites.filter(w=>w.rpc||/ar_stock|ar_supplier_items|ar_orders|ar_names|ar_store/.test(JSON.stringify(w)))),[]);
+},{home:true});
+// 2026-12-31: until the stock has arrived a card does not say «ملوش رصيد» about an item that is on the shelf
+run('search on top: the stock arrives late, or not at all: never «no stock» before it is known',async({page})=>{
+ await seed(page);await page.evaluate(()=>localStorage.setItem('__fakeSlow','ar_stock:2500'));await page.reload();await ready(page);
+ await page.fill('#hsQ','بروفين');await page.waitForFunction(()=>document.querySelectorAll('#hsItems .hs-item').length>0);
+ assert.deepEqual((await cards(page))[0].tags,['الرصيد بيتحمّل…','ناقص']);
+ await page.waitForFunction(()=>/3 علب/.test(document.getElementById('hsItems').textContent),null,{timeout:8000});
+ assert.deepEqual((await cards(page))[0].tags,['3 علب','ناقص'],'it is corrected by itself');
+ await page.evaluate(()=>{localStorage.removeItem('__fakeSlow');localStorage.setItem('__fakeFail','ar_stock')});await page.reload();await ready(page);
+ await page.fill('#hsQ','بروفين');await page.waitForFunction(()=>/الرصيد ماتحمّلش/.test(document.getElementById('hsItems').textContent),null,{timeout:8000});
+ assert.ok(!/ملوش رصيد/.test(await page.textContent('#hsItems')));
 },{home:true});
 // owner 2026-11-12: four buttons under the box: الكل / المخزون / القوايم / النواقص
 run('search on top: الكل / المخزون / القوايم / النواقص',async({page})=>{
