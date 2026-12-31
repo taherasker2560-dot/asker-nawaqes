@@ -86,7 +86,16 @@ try {
     }
     # فولدر أجزا كله اتمسح (الدفتر كمان): العلامة اللي برّه بتعرف الجهاز
     & (Join-Path $script:dir 'bin\pg\pgsql\bin\pg_ctl.exe') -D (Join-Path $script:dir 'pgdata') -m fast -w stop | Out-Null; Start-Process "$($key.UninstallString)".Trim('"') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait; Start-Sleep 5
-    Remove-Item -LiteralPath $script:dir -Recurse -Force; Install $Setup; Open-Agza; $s = Lic; Check ($s.locked -and $s.hard -and -not $s.ready) 'الفولدر كله اتمسح: برضه مقفول'
+    # فولدر مؤقت بتاع ويندوز نفسه (تجميع Add-Type) بيرفض المسح أحيانًا والجلسة أدمن: يقول مين ماسكه، ويرجّع الصلاحيات، ويجرّب تاني
+    for ($i = 0; Test-Path -LiteralPath $script:dir; $i++) {
+      try { Remove-Item -LiteralPath $script:dir -Recurse -Force -ErrorAction Stop } catch {
+        "المسح اترفض ($i): $($_.Exception.Message)"; if ($i -ge 6) { throw }
+        Get-ChildItem (Join-Path $script:dir 'logs\tmp') -Force -ErrorAction SilentlyContinue | ForEach-Object { icacls.exe $_.FullName | Select-Object -First 5 }
+        Get-CimInstance Win32_Process | Where-Object { "$($_.CommandLine)" -like "*$script:dir*" } | ForEach-Object { "شغال: $($_.ProcessId) $("$($_.CommandLine)".Substring(0, [math]::Min(160, "$($_.CommandLine)".Length)))" }
+        icacls.exe $script:dir /reset /T /C /Q | Out-Null; Start-Sleep 5
+      }
+    }
+    Install $Setup; Open-Agza; $s = Lic; Check ($s.locked -and $s.hard -and -not $s.ready) 'الفولدر كله اتمسح: برضه مقفول'
   }
 } catch { "FAIL $($_.Exception.Message)"; $script:bad++; if ($script:dir) { try { Show-Why } catch { $_.Exception.Message }; Get-ChildItem (Join-Path $script:dir 'logs') -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'log$|txt$' } | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail $(if ($_.Name -like 'AgzaBooks*') { 220 } else { 25 }) -Encoding UTF8 } } }
 if ($script:bad) { "$($script:bad) FAIL"; exit 1 } else { 'ALL OK'; exit 0 }
