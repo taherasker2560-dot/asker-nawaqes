@@ -30,6 +30,14 @@ public static class Launcher {
     }
   }
 
+  // تحديث اتقطع والجديد مابيقومش، واللي قبله لسه في old: update.ps1 -Undo بيرجّعه ويفتحه (بيقفل الشباك ده كمان)
+  static bool Undo() {
+    string f = Path.Combine(App.Root, @"old\web\version.txt"); if (Done == "" || Done == Want || !File.Exists(f) || File.ReadAllText(f).Trim() != Done) return false;
+    App.Log("open: " + Want + " ماقامش، بيرجع " + Done);
+    Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + App.Q(Path.Combine(App.Web, @"agza\setup\update.ps1")) + " -Undo") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = App.Root }).Dispose(); return true;
+  }
+  static void Clean() { if (Updating) return; foreach (string d in new[] { "new", "old" }) try { string p = Path.Combine(App.Root, d); if (Directory.Exists(p)) Directory.Delete(p, true); } catch (Exception e) { App.Log("open: " + e.Message); } }
+
   static int Script(string name, string args) {
     var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + App.Q(Path.Combine(App.Web, @"agza\setup\" + name)) + args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = App.Root };
     using (var p = Process.Start(psi)) { p.WaitForExit(); return p.ExitCode; }
@@ -38,7 +46,7 @@ public static class Launcher {
     bool first; using (var m = new Mutex(true, @"Local\AgzaLauncher-" + App.Root.ToLowerInvariant().Replace('\\', '/'), out first)) {
       if (!first) return 0;
       if (!Updating && Up() && Done == Want && !Removed) { Open(); return 0; }
-      Application.EnableVisualStyles(); var f = new Splash(); int code = 0; string why = "";
+      Application.EnableVisualStyles(); var f = new Splash(); bool undo = false; int code = 0; string why = "";
       var t = new Thread(() => {
         try {
           for (int i = 0; i < 900 && (wait = Updating); i++) Thread.Sleep(1000);
@@ -48,11 +56,14 @@ public static class Launcher {
             if (code != 3 || k > 200) break; Thread.Sleep(1500);                // تجهيز تاني شغال (التسطيب نفسه): يستنى
           }
           if (code == 0 && Done != Want) { Directory.CreateDirectory(Path.Combine(App.Root, "conf")); File.WriteAllText(Path.Combine(App.Root, @"conf\version.txt"), Want); }
+          if (code != 0 && code != 3 && (undo = Undo())) { f.Finish(); return; }
           for (int i = 0; i < 60 && !Up(); i++) Thread.Sleep(500);
+          if (code == 0 && Up()) Clean();
           if (!Up()) { code = code == 0 ? 1 : code; string s = Path.Combine(App.Root, @"logs\init.txt"); why = File.Exists(s) ? File.ReadAllText(s) : ""; }
         } catch (Exception e) { code = 1; why = e.Message; App.Log("open: " + e); }
         f.Finish();
       }); t.IsBackground = true; f.Shown += (s, e) => t.Start(); Application.Run(f);
+      if (undo) return 0;
       if (!Up() && Environment.GetEnvironmentVariable("AGZA_NO_WINDOW") != null) { App.Log("open: " + why); return 1; }
       if (!Up()) { MessageBox.Show("أجزا ماقامش.\n\n" + why + "\n\nالتفاصيل في الفولدر:\n" + App.Logs, "أجزا", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return 1; }
       Open(); return 0;

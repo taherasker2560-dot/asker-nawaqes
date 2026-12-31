@@ -184,10 +184,12 @@ function Start-Helper {
 
 # تعديلات القاعدة (agza\db\migrations): اللي لسه ماتطبقش بس، كل ملف في عملية واحدة ومتسجل في ph.schema_migrations
 function Invoke-Migrations([string]$db) {
+  # نسخة التسطيب بتسأل مرة واحدة عن كل اللي اتطبق (سؤال لكل ملف = دقيقة والبرنامج واقف)
+  $had = @{}; if ($Product) { foreach ($l in ("$(Invoke-Sql $db "select version || '|' || coalesce(checksum, '') from ph.schema_migrations")" -split "`r?`n")) { $i = $l.IndexOf('|'); if ($i -gt 0) { $had[$l.Substring(0, $i).Trim()] = $l.Substring($i + 1).Trim() } } }
   foreach ($f in (Get-ChildItem (Join-Path $Agza 'db\migrations') -Filter '*.sql' | Sort-Object Name)) {
     $v = $f.BaseName
     $sum = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-    $old = "$(Invoke-Sql $db "select coalesce(checksum, '') from ph.schema_migrations where version = '$v'")".Trim()
+    $old = $(if ($Product) { [string]$had[$v] } else { "$(Invoke-Sql $db "select coalesce(checksum, '') from ph.schema_migrations where version = '$v'")".Trim() })
     if ($old) { if ($old -ne $sum) { throw "وقفت: $v اتطبق قبل كده والملف اتعدّل بعدها" }; continue }
     $r = Invoke-Exe $Psql ((PsqlArgs $db) + ' -1 -f ' + (Q $f.FullName) + " -c `"insert into ph.schema_migrations (version, checksum) values ('$v', '$sum')`"")
     if ($r.Code -ne 0) { throw "فشل $v`: $($r.Err.Trim())" }

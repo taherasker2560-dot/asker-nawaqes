@@ -63,7 +63,7 @@ function Set-Id([string]$d) {
   $s = New-Object Text.StringBuilder; foreach ($f in (Get-Tree $d)) { if ($f -eq 'id.txt' -or $f -match '\\(vcruntime140|vcruntime140_1|msvcp140)\.dll$') { continue }; [void]$s.Append($f + ' ' + (Get-FileHash -LiteralPath (Join-Path $d $f) -Algorithm SHA256).Hash + "`n") }
   $id = (Get-Sha $s.ToString()).Substring(0, 16); [IO.File]::WriteAllText((Join-Path $d 'id.txt'), $id); return $id
 }
-# نفس الملفات = نفس الـ zip بالحرف (الترتيب والتاريخ ثابتين)، والاسم من بصمته: اللي ماتغيّرش مابيترفعش تاني
+# نفس الملفات = نفس الـ zip بالحرف (الترتيب والتاريخ ثابتين)، والاسم من بصمته: اللي ماتغيّرش مابيترفعش تاني، واللي اتبنى تاني بنفس الرقم مابيتلخبطش مع القديم
 function New-Part([string]$name, [string]$tag, $list) {
   $t = Join-Path $upd 'part.zip'; $z = [IO.Compression.ZipFile]::Open($t, 'Create')
   try {
@@ -72,7 +72,7 @@ function New-Part([string]$name, [string]$tag, $list) {
       $o = $e.Open(); try { $i = [IO.File]::OpenRead($x[1]); try { $i.CopyTo($o) } finally { $i.Close() } } finally { $o.Close() }
     }
   } finally { $z.Dispose() }
-  $sha = (Get-FileHash -LiteralPath $t -Algorithm SHA256).Hash.ToLower(); $f = "update-$name-" + $(if ($tag) { $tag } else { $sha.Substring(0, 16) }) + '.zip'
+  $sha = (Get-FileHash -LiteralPath $t -Algorithm SHA256).Hash.ToLower(); $f = "update-$name-" + $(if ($tag) { "$tag-" }) + $sha.Substring(0, 16) + '.zip'
   Move-Item -LiteralPath $t -Destination (Join-Path $upd $f) -Force
   $o = [ordered]@{ file = $f; size = (Get-Item (Join-Path $upd $f)).Length; sha256 = $sha }; Write-Host ('{0}  {1:n1} MB' -f $f, ($o.size / 1MB)); return $o
 }

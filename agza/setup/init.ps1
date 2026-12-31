@@ -71,6 +71,8 @@ try {
   Start-Postgres
   $auth = (Get-Content -LiteralPath (Join-Path $Secrets 'authenticator.txt') -Raw).Trim()
   $jwt = (Get-Content -LiteralPath (Join-Path $Secrets 'jwt_secret.txt') -Raw).Trim()
+  # اسم الدفتر ناقص واللي قبله موجود: ده هو الدفتر، مش جهاز جديد
+  if (-not (Get-DbExists $Book) -and (Get-DbExists ($Book + '_prev'))) { Invoke-Sql 'postgres' ("alter database ${Book}_prev rename to $Book;`nalter database $Book with allow_connections true;") | Out-Null; Log 'الدفتر كان ناقص: رجّعت اللي قبله' }
   if (-not (Get-DbExists $Book)) {
     Say 'بيجهّز الدفتر الفاضي'
     $n = $Book + '_new'

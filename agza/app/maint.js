@@ -68,7 +68,8 @@
       bar.style.width = '100%'; step.textContent = 'أجزا اتحدّث: ' + r.version; try { sessionStorage.setItem(DONE, r.version); } catch (e) { /* مفيش تخزين */ }
       setTimeout(() => location.reload(), 700);
     };
-    setup('update', true).then(ask, stop);
+    // الشباك اتقفل والتحديث شغال: دوسة تانية بترجع لنفس الشريط
+    setup('update', true).then(ask, (e) => { if (e.code !== 409) return stop(e); setup('job').then((j) => { if (j.state === 'running' && j.kind === 'update') look(j); else stop(e); }, () => stop(e)); });
   }
 
   // ------------------------------------------------------------ فحص الدفتر: سليم ولا لأ، من غير أرقام

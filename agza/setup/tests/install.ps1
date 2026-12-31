@@ -59,7 +59,7 @@ try {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $script:dir 'web\agza\install\watch-books.ps1') | Out-Null; for ($i = 0; $i -lt 60 -and -not (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')); $i++) { Start-Sleep 1 }
     Check (Test-Path (Join-Path $script:dir 'backups\Agza_*.dump')) 'النسخة الاحتياطية بتتعمل لوحدها'
     if ($Parts) {
-      $env:PARTS = (Resolve-Path $Parts).Path; $env:ROOT = $script:dir; $env:SCREEN = '1'; $env:OWNER = 'owner1'; & node (Join-Path $here 'update.cjs'); Check ($LASTEXITCODE -eq 0) '«تحديث البرنامج»: دوسة واحدة، ورجوع لو وقف'
+      $env:PARTS = (Resolve-Path $Parts).Path; $env:ROOT = $script:dir; $env:SCREEN = '1'; $env:LAUNCH = '1'; $env:OWNER = 'owner1'; & node (Join-Path $here 'update.cjs'); Check ($LASTEXITCODE -eq 0) '«تحديث البرنامج»: دوسة واحدة، ورجوع لو وقف'
       if ($LASTEXITCODE) { Get-ChildItem (Join-Path $script:dir 'logs') -Filter '*.log' | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 -Encoding UTF8 } }
       Check ("$((Get-ScheduledTask -TaskName Agza -ErrorAction SilentlyContinue).State)" -in 'Ready', 'Running') 'والمهمة اللي بتقوّمه رجعت شغالة'
       # النور قطع والفولدر الجديد لسه مادخلش مكان القديم: الأيقونة بترجّع القديم
