@@ -79,15 +79,27 @@
     el.className = 'status' + (kind ? ' ' + kind : '');
   }
   // all rows, 1000 at a time (the server's page size)
-  async function load() {
+  const COLS = 'item_id,name,arabic_name,price,packs,units,parts,exp_near,other,data_at';
+  async function whole(cols) {
     const out = [];
     for (let from = 0; from < 20000; from += 1000) {
-      const { data, error } = await db().from('ar_stock').select('item_id,name,arabic_name,price,packs,units,parts,exp_near,other,data_at').order('item_id').range(from, from + 999);
+      const { data, error } = await db().from('ar_stock').select(cols).order('item_id').range(from, from + 999);
       if (error) throw error;
       out.push(...(data || []));
       if (!data || data.length < 1000) break;
     }
     return out;
+  }
+  // the copy kept on this phone and only what changed over it (ar/cache.js «list», 2026-12-31). The copy alone is never shown: a quantity on the screen always comes after the server's answer
+  const kept = root.AskerCache.list({ key: 'st-rows-v1', table: 'ar_stock', cols: COLS, keys: ['item_id'], client: db, whole, gone: true, guard: () => fixes });
+  let fixes = 0;
+  async function load() {
+    let held = rows;
+    if (!held.length) { const c = await kept.open(); held = c ? c.rows : []; }
+    // a name fixed on the item sheet while the answer was on its way: asked once more
+    const res = await kept.read(held).catch((e) => { if (/fixed meanwhile/.test(String(e && e.message))) return kept.read(held); throw e; });
+    kept.keep(res, held);
+    return res.rows;
   }
   function card(it) {
     const ar = String(it.arabic_name || '').trim();
@@ -185,6 +197,7 @@
   $('gsClear')?.addEventListener('click', () => { closeSearch(); $('gsQ').focus(); });
   // the item sheet fixed a name or wrote an active ingredient (ar/item-media.js): the rows on screen follow
   root.addEventListener && root.addEventListener('asker-item-name', (e) => {
+    fixes++;
     const d = e.detail || {}, r = rows.find((x) => String(x.item_id) === String(d.id));
     if (r) r.arabic_name = d.ar || '';
     draw(); drawTop();

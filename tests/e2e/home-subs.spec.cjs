@@ -78,7 +78,7 @@ run('substitutes: no ingredient list readable (staff without the right): no box,
 // again in the background once it is older than 30 minutes. The clock is moved by hand (Date.now only: the page asks its age from there)
 const later=(page,min)=>page.evaluate((m)=>{if(!window.__realNow)window.__realNow=Date.now.bind(Date);window.__skew=(window.__skew||0)+m*60000;Date.now=()=>window.__realNow()+window.__skew},min);
 // how many times the page asked the server for the ingredient table since this call (a read = one call of from('ar_store_generic'), the fake holds far less than a page)
-const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.from.bind(c);window.__gReads=0;c.from=(t)=>{if(t==='ar_store_generic')window.__gReads++;return f(t)}});
+const countReads=(page)=>page.evaluate(()=>{const c=window.AskerApp.client,f=c.from.bind(c);window.__gReads=0;c.from=(t)=>{const b=f(t);if(t==='ar_store_generic'){const q=b.select;b.select=(cols,...a)=>{if(cols!=='updated_at')window.__gReads++;return q(cols,...a)}}return b}});
 const reads=(page)=>page.evaluate(()=>window.__gReads);
 const line1={item_id:1,gkey:'tab|pantoprazole 40mg',confident:true,ingredients:'pantoprazole 40mg',form:'tab'};
 const showing=(page)=>page.waitForFunction(()=>/بانتولوك/.test(document.getElementById('hsItems').textContent));
