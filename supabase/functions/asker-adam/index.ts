@@ -577,15 +577,14 @@ const HEAR = [
   // (11-17: a line asking to «keep the لي» made Gemini ADD it: «بيع للشباب» was written «بيع لي الشباب»; «بيعي علبة» is read in commandVerb)
   'Output ONLY the words said: no quotes, no translation, no notes, nothing of these instructions. If there is no clear speech, output nothing.',
 ].join('\n');
-// While Adam speaks, both voices are in the recording. Without his words the short mixed pieces were written as made-up medicine names and
-// as «آدم» (2026-12-31: «اقفل» over his voice came back «Panadol»), so here the medicines are not mentioned and his words are given.
-const HEAR_OVER = (said: string) => [
-  'In this recording a voice assistant is speaking through a phone, and a person may be talking over it.',
-  'These are the words the assistant is saying: ' + JSON.stringify(said.replace(/\s+/g, ' ').slice(0, 1500)),
-  'Write down, word for word, ONLY what the OTHER voice, the person, says. The person speaks Egyptian Arabic: write it in Arabic letters.',
-  'Often it is one short word that tells the assistant to be quiet, such as: وقف، اسكت، اقفل، بس، كفاية، خلاص.',
-  'If only the assistant is heard, or you are not sure what the person says, output nothing. Never guess a word.',
-  'Output ONLY the words said by the person: no quotes, no translation, no notes.',
+// While Adam speaks, both voices are in the recording. Measured on 72 sounds (2026-12-31): with the medicines mentioned, «اقفل» over his voice
+// came back «Panadol»; with the stop words given as examples, they were written over his voice alone (7 of 18: he silenced himself); with his
+// own words given, they were copied and the other voice was lost. So: nothing is suggested here, and the code compares (overAdam).
+const HEAR_OVER = [
+  'Write down, word for word, what is said in this recording. It is Egyptian Arabic: write it in Arabic letters, as it sounds.',
+  'Two voices may speak at the same time: write the words of both, one after the other.',
+  'The recording may begin or end in the middle of a word, and it may be a single short word. Write only what is really heard; if there is no clear speech, output nothing.',
+  'Output ONLY the words: no quotes, no translation, no notes.',
 ].join('\n');
 export async function transcribe(env: Env, f: typeof fetch, model: string, data: string, mime: string, system = HEAR): Promise<{ text: string | null; why: string }> {
   const body = (thinking: boolean) => JSON.stringify({
@@ -637,7 +636,7 @@ export function stopKind(said: string): 'stop' | 'enough' | null {
   return new RegExp(STOP_SAID).test(t) ? 'stop' : ENOUGH_SAID.test(t) ? 'enough' : null;
 }
 // how a sentence sounds, for comparing: no spaces, «ما فيش» = «مفيش»
-const joined = (s: string) => norm(s).replace(/(^| )ما ?(?=في|عند)/g, '$1م');
+const joined = (s: string) => norm(s).replace(/(^| )ما ?(?=في|عند)/g, '$1م').replace(/ث/g, 'ت').replace(/ذ/g, 'د').replace(/ظ/g, 'ض');
 const sound = (s: string) => joined(s).replace(/[^\p{L}\p{Nd}]/gu, '');
 /** How far [a] is from the nearest piece of [b] (0 = it is in it word for word, 1 = nothing alike): letters changed, for each letter of [a]. */
 export function farFrom(a: string, b: string): number {
@@ -656,6 +655,8 @@ export function overAdam(heard: string, said: string): 'echo' | 'stop' | null {
   if (stopKind(heard)) return 'stop';
   // one short word over his voice is sometimes written in Latin letters («اسكت» came back as «SKat», 2026-12-31)
   if (/^\W*(?:[aeiou]?s+k[aeiou]{1,2}t+|w[aeou]{0,2}['’2qk]{1,2}[aeiou]{1,2}f+)\W*$/i.test(heard)) return 'stop';
+  // …or a little off («إسكوت», «يسكت»), and «يا آدم» after it as another name («وقف يا عادل»)
+  if (/^(?:[اي]?سكوت|يسكت|(?:وقف|اقف|اقفل|اسكت) يا \S+)$/.test(norm(heard).replace(/[.%]+/g, ' ').trim())) return 'stop';
   const words = joined(heard).split(' ').filter((w) => w.length > 1);
   if (!words.length) return 'echo';
   // his words mixed with Adam's: what is not Adam's is looked at alone
@@ -710,7 +711,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
     // [said] = what Adam was saying when this was heard: his own voice comes back into the microphone
     const said = body.mode !== 'idle' && typeof body.said === 'string' ? body.said.slice(0, 4000) : '';
     // the laptop's trial (ADAM_HEAR_TEST.ps1 -Over) may try other instructions on the same sound
-    const system = role === 'laptop' && typeof body.system === 'string' && body.system ? body.system.slice(0, 4000) : said ? HEAR_OVER(said) : HEAR;
+    const system = role === 'laptop' && typeof body.system === 'string' && body.system ? body.system.slice(0, 4000) : said ? HEAR_OVER : HEAR;
     const h = await transcribe(env, fetchImpl, model, audio, mime, system);
     if (h.text === null) return reply(502, { error: 'gemini', why: h.why });
     const mode = body.mode === 'idle' ? 'idle' : 'convo';

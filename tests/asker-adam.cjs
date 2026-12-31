@@ -255,12 +255,12 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   // while Adam speaks: his own voice, «وقف», or somebody talking over him
   const SAID = 'مفيش صنف اسمه الفازيل لوحده. الأقرب الفازول وألفازين، وكلهم موجودين. قصدك أنهي واحد؟';
   for (const t of ['ما فيش صنف اسمه alfazil', 'مافيش صنف', 'مفيش صنف اسمه', 'الأقرب الفازول والفازين', 'وكلهم موجودين', '', 'اه']) assert.equal(F.overAdam(t, SAID), t === 'اه' ? F.overAdam(t, SAID) : 'echo', t);
-  for (const t of ['وقف', 'اسكت يا آدم', 'مفيش صنف وقف', 'وقف مفيش صنف اسمه', 'SKat', 'Uskut.', 'waqqaf']) assert.equal(F.overAdam(t, SAID), 'stop', t);
-  for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا', 'Skatex']) assert.equal(F.overAdam(t, SAID), null, t);
+  for (const t of ['وقف', 'اسكت يا آدم', 'مفيش صنف وقف', 'وقف مفيش صنف اسمه', 'SKat', 'Uskut.', 'waqqaf', 'إسكوت', 'يسكت.', 'وقف يا عادل.']) assert.equal(F.overAdam(t, SAID), 'stop', t);
+  for (const t of ['لا أنا عايز بيتا شراب', 'رصيد البيتا كام دلوقتي', 'افتحلي المبيعات', 'بكام علبة البيتا', 'Skatex', 'وقف آجل عادل']) assert.equal(F.overAdam(t, SAID), null, t);
   const over = (text, said) => ask({ action: 'hear', audio: 'AAAAQUJD', mime: 'audio/aac', mode: 'convo', ...(said ? { said } : {}) }, { gemini: { text, status: 200 } });
   x = await over('مافيش صنف', SAID); assert.equal(x.j.echo, true); assert.equal(x.j.stop, false);
   gh = JSON.parse(gem(x.f)[0].o.body).systemInstruction.parts[0].text;
-  assert.ok(gh.includes('الأقرب الفازول وألفازين') && !/medicine/i.test(gh), 'over his voice Gemini is told his words, and no medicine names to make up');
+  assert.ok(!gh.includes('الفازول') && !/medicine|وقف|اسكت|بس/i.test(gh), 'over his voice nothing is suggested to Gemini: no medicines, no stop words, not his own words (it writes what it is given)');
   x = await over('Panadol', SAID); assert.deepEqual([x.j.short, x.j.stop, x.j.echo], [true, false, false], 'a word that is not clear: quiet and listening, not a request');
   x = await over('لا أنا عايز بيتا شراب', SAID); assert.equal(x.j.short, false);
   x = await over('الفازول'); assert.equal(x.j.short, false, 'said after Adam had finished: an answer');
