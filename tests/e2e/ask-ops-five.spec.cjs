@@ -1,13 +1,13 @@
 // The five cards of 2026-12-31 («أيوه، ابنيهم»): a purchase invoice approved from the chat, an item taken off the shortages, stickers, a line of a saved invoice corrected,
 // a message to a customer. Nothing is written before his press; what the robot does waits in ar_item_ops as ONE operation per card. Made-up data only.
-const {run,assert,SOON,my,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER}=require('./ask-ops-kit.cjs');
+const {run,assert,ym,SOON,my,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER}=require('./ask-ops-kit.cjs');
 
 // the server's part of these operations, as it answers
 const five=(page)=>page.evaluate(([S,L])=>{
  const T=window.__tables,R=window.__fakeRpcs,iso=(x)=>x+'-28';
  T.ar_item_ops=[];T.ar_return_marks=[];T.ar_chats=[{id:'c1',customer_id:101,member_id:null},{id:'c2',customer_id:102,member_id:7}];T.ar_chat_messages=[];
- T.ar_vendor_moves=[{id:900,vendor_id:31,kind:'purchase',code:'11/26/500',total:640,inv_date:'2026-11-20',lines:[{i:1060,p:1,u:0,b:0,k:2,c:140,x:iso(L)},{i:7,p:5,u:0,b:0,k:1,c:100,x:null}]},
-  {id:901,vendor_id:31,kind:'purchase',code:'11/26/501',total:300,inv_date:'2026-11-21',lines:[{i:1060,p:3,u:0,b:0,k:2,c:50,x:iso(S)},{i:1060,p:2,u:0,b:1,k:2,c:50,x:iso(L)}]}];
+ T.ar_vendor_moves=[{id:900,vendor_id:31,kind:'purchase',code:'11/26/500',total:640,inv_date:'2026-11-20',lines:[{i:1060,p:1,u:0,b:0,k:2,c:140,t:33.33,x:iso(L)},{i:7,p:5,u:0,b:0,k:1,c:100,t:0,x:null}]},
+  {id:901,vendor_id:31,kind:'purchase',code:'11/26/501',total:300,inv_date:'2026-11-21',lines:[{i:1060,p:3,u:0,b:0,k:2,c:50,t:76.19,x:iso(S)},{i:1060,p:2,u:0,b:1,k:2,c:50,t:76.19,x:iso(L)}]}];
  const line=(n,q,c)=>({n,paper:'x',qty:q,disc:0,exp:'082029',id:1060,name:'ITEM ONE 14TAB',total:q*c});
  T.ar_invoice_reviews=[{id:21,batch:'b',ord:1,supplier:'مورد تجربة',doc_no:'777001',total:300,photos:[],lines:[line(1,1,100),line(2,2,100)],notes:[],answers:{},status:'ready',created_at:new Date().toISOString()},
   {id:22,batch:'b',ord:2,supplier:'مورد تاني',doc_no:'777002',total:100,photos:[],lines:[line(1,1,100)],notes:[{id:'n1',line:1,text:'الأمر 1 والمندوب باعت 3'}],answers:{},status:'held',created_at:new Date().toISOString()}];
@@ -87,6 +87,48 @@ run('Ask ops: a quantity on a saved invoice. Before and after are shown, the sam
  await page.selectOption(d+' [data-op-f="l"]','0');assert.equal(await off(page,d),false);assert.match(await says(page,d),/الكمية 3 ← 4/);
  // an item that is not on the invoice
  const e=await propose(page,{kind:'fixinv',do:'qty',move:900,item:5,q:4});assert.match(await says(page,e),/الصنف ده مش على الفاتورة دي/);
+});
+
+run('Ask ops: a discount on a saved invoice. The cost and the total before and after are shown, the same one or an odd one is refused, and the labels are not sent again',async({page})=>{
+ await start(page);
+ const c=await propose(page,{kind:'fixinv',do:'disc',move:900,item:1060,q:50},'خصم صنف تجربة 50 مش 33.33');
+ assert.match(await says(page,c),/✏️ تصليح فاتورة شراء/);assert.match(await says(page,c),/الخصم 33\.33% ← 50%/);assert.match(await says(page,c),/تكلفة العلبة 140 ← 105/);assert.match(await says(page,c),/إجمالي الفاتورة 640 ← 605/);assert.match(await says(page,c),/اللواصق مش بتتبعت تاني/);
+ assert.ok(await fits(page));await shot(page,'fix-disc-phone');
+ await page.fill(c+' [data-op-f="d"]','');assert.match(await says(page,c),/اكتب الخصم من 0 لـ 100/);assert.ok(await off(page,c));
+ await page.fill(c+' [data-op-f="d"]','33.33');assert.match(await says(page,c),/ده نفس الخصم المتسجل/);assert.ok(await off(page,c));
+ await page.fill(c+' [data-op-f="d"]','120');assert.ok(await off(page,c));
+ await page.fill(c+' [data-op-f="d"]','21.3457');assert.equal(await off(page,c),false);assert.match(await says(page,c),/الخصم 33\.33% ← 21\.3457%/);
+ assert.deepEqual(await writes(page),[]);await go(page,c);
+ const t=await rowsOf(page,'ar_item_ops');assert.deepEqual([t.length,t[0].kind,t[0].args],[1,'invdisc',{move:900,x:LATER,from:33.33,to:21.3457}]);
+ assert.match(await says(page,c),/الخصم 33\.33% ← 21\.3457%/);
+ await set(page,1,{status:'done'});await wait(page,c,/خلصت في فارمافلاي ✓/);
+ // the line with a bonus is not the robot's
+ const d=await propose(page,{kind:'fixinv',do:'disc',move:901,item:1060,x:LATER,q:10});assert.match(await says(page,d),/بونص أو أجزاء/);assert.ok(await off(page,d));
+});
+
+run('Ask ops: an expiry on a saved invoice. Old and new are shown and the total stays; one that was sold from, has a return mark or has no expiry is refused',async({page})=>{
+ await start(page);
+ const NEW=ym(20);
+ const c=await propose(page,{kind:'fixinv',do:'exp',move:900,item:1060,to:NEW},'صلاحية صنف تجربة غلط');
+ const s=await says(page,c);assert.match(s,new RegExp('الصلاحية '+my(LATER)+' ← '+my(NEW)));assert.match(s,/إجمالي الفاتورة زي ما هو/);assert.match(s,/اللواصق مش بتتبعت تاني/);
+ assert.ok(await fits(page));await shot(page,'fix-exp-phone');
+ await page.fill(c+' [data-op-f="e"]',my(LATER));assert.match(await says(page,c),/دي نفس الصلاحية المتسجلة/);assert.ok(await off(page,c));
+ await page.fill(c+' [data-op-f="e"]','13/2029');assert.match(await says(page,c),/اكتب الصلاحية شهر\/سنة/);assert.ok(await off(page,c));
+ await page.fill(c+' [data-op-f="e"]',my(ym(-2)));assert.match(await says(page,c),/منتهية/);assert.equal(await off(page,c),false);
+ await page.fill(c+' [data-op-f="e"]',my(NEW));assert.deepEqual(await writes(page),[]);await go(page,c);
+ const t=await rowsOf(page,'ar_item_ops');assert.deepEqual([t.length,t[0].kind,t[0].args],[1,'invexp',{move:900,x:LATER,to:NEW}]);
+ // three boxes came with this expiry and less than that is left of it
+ const d=await propose(page,{kind:'fixinv',do:'exp',move:901,item:1060,x:SOON,to:NEW});assert.match(await says(page,d),/خرج منه بالصلاحية القديمة/);assert.ok(await off(page,d));
+ const e=await propose(page,{kind:'fixinv',do:'exp',move:900,item:7,to:NEW});assert.match(await says(page,e),/متسجل من غير صلاحية/);assert.ok(await off(page,e));
+ await page.evaluate((x)=>{window.__tables.ar_return_marks.push({id:'m9',move_id:900,item_id:1060,expiry:x+'-01',units:2,k:2,status:'marked',robot_state:null})},LATER);
+ const g=await propose(page,{kind:'fixinv',do:'exp',move:900,item:1060,to:NEW});assert.match(await says(page,g),/عليه علامة مرتجع/);assert.ok(await off(page,g));
+});
+
+run('Ask ops: an expiry on a saved invoice while the dates file cannot be read: nothing is claimed about boxes sold, the laptop looks again itself',async({page})=>{
+ await start(page);
+ await page.evaluate(()=>{delete window.__storage['count/stock.json']});
+ const c=await propose(page,{kind:'fixinv',do:'exp',move:900,item:1060,to:ym(20)});
+ assert.doesNotMatch(await says(page,c),/خرج منه/);assert.match(await says(page,c),new RegExp(my(ym(20))));assert.equal(await off(page,c),false);
 });
 
 run('Ask ops: a return mark on a saved invoice: the whole line by itself or the number he says; taken off here while the robot has not entered it, by the robot after',async({page})=>{

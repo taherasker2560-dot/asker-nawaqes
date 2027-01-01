@@ -97,6 +97,11 @@ assert.equal(O.wayOf({ kind: 'short' }), O.T.byRobot);
 assert.deepEqual(P({ kind: 'unshort', items: [7, '8', 7], reason: 'x' }), { kind: 'unshort', items: [7, 8] });
 assert.deepEqual(P({ kind: 'barcode', lines: [{ i: 5, q: 12, x: '2028-05' }, { i: 6, q: 501 }, { i: 7, q: 1.5, x: '05/2028' }] }).lines.map((l) => [l.i, l.q || 0, l.x || '']), [[5, 12, '2028-05'], [6, 0, ''], [7, 0, '']], 'an odd count is an empty box');
 assert.deepEqual([P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: 10 }).q, P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: -1 }).q || 0, P({ kind: 'fixinv', do: 'return', move: 5, item: 6 }).q || 0], [10, 0, 0]);
+// the discount and the expiry of a line (2027-01-01)
+assert.deepEqual([21.3457, 0, 100, '25%', '٢٥', '26,5', 101, -1, '', null, true, 1.23456].map((q) => P({ kind: 'fixinv', do: 'disc', move: 5, item: 6, q }).q), [21.3457, 0, 100, 25, 25, 26.5, null, null, null, null, null, null], 'a discount is 0 to 100, else an empty box');
+assert.deepEqual(P({ kind: 'fixinv', do: 'exp', move: 5, item: 6, x: '2028-05', to: '2029-05', q: 3 }).to, '2029-05');
+assert.equal(P({ kind: 'fixinv', do: 'exp', move: 5, item: 6, to: '05/2029' }).to, null);
+assert.ok(!('to' in P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: 3, to: '2029-05' })));
 assert.equal(P({ kind: 'message', customers: [1], text: ' أهلا ' }).text, 'أهلا');
 assert.equal(P({ kind: 'cancel', what: 'op', id: 5 }).what, 'op');
 assert.deepEqual([O.opState([{ status: 'pending' }]).acts, O.opState([{ status: 'running' }]).acts, O.opState([{ status: 'done' }]).final, O.opState([{ status: 'cancelled' }]).text], [['undo'], [], true, O.T.undone]);
