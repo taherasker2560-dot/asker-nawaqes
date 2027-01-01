@@ -302,10 +302,12 @@ select tst.eq((select item_id from ph.item_barcodes where barcode = '62212345000
 
 -- ---------------------------------------------------------------- بعد النقل: البرنامج بيشتغل عادي
 select tst.eq((select import_mode from ph.settings), false, 'وضع النقل اتقفل');
+-- رقم البيعة الجاية بيكمّل سنة يوم الشغل: في 2026 بعد البيعة المنقولة، وفي أي سنة بعدها من 1 (1-1-2027: «S-2026-000002» المكتوبة بالإيد وقّفت كل رفع)
+select format('S-%s-%s', y, lpad((select count(*) + 1 from ph.sales where no like format('S-%s-%%', y))::text, 6, '0')) as next_no from (select extract(year from ph.business_day())::int as y) d \gset
 set role authenticated;
 select tst.as_user('00000000-0000-0000-0000-0000000000a1');
 select tst.eq((ph.post_sale('{"client_uuid":"33333333-0000-0000-0000-000000000001","lines":[{"item_id":1259,"packs":1}],
-  "payments":[{"method":"cash","amount":95}]}') ->> 'no'), 'S-2026-000002', 'أول بيعة بعد النقل: رقمها بيكمّل، ومن تشغيلة سليمة بسعرها 95');
+  "payments":[{"method":"cash","amount":95}]}') ->> 'no'), :'next_no', 'أول بيعة بعد النقل: رقمها بيكمّل، ومن تشغيلة سليمة بسعرها 95');
 select tst.eq((select level || ' ' || packs from ph.v_expiring where batch_id = (select id from ph.batches where legacy_key = 'W2')),
               'expired 9', 'الـ 9 علب المنتهية (W2) ظاهرين، ومااتباعوش');
 select tst.eq((select count(*) > 0 from ph.import_issues), true, 'المالك شايف مشاكل النقل');
@@ -369,7 +371,7 @@ select tst.eq((select description || ' ' || balance_after from ph.v_cash_moves w
 select tst.eq((select b.balance from ph.v_cash_balances b join ph.cash_accounts a using (id) where a.legacy_id = 'B1'), 115.00,
               'البيعة الجديدة دخلت درج فارما فلاي (20 + 95)');
 select tst.eq((select lc.law_cost from ph.sale_line_costs lc join ph.sale_lines l on l.id = lc.sale_line_id join ph.sales x on x.id = l.sale_id
-               where x.no = 'S-2026-000002'), 23.3333, 'البيعة الجديدة خدت تكلفتها بالقانون وقت الترحيل (آخر شرا 70 ÷ 3)');
+               where x.no = :'next_no'), 23.3333, 'البيعة الجديدة خدت تكلفتها بالقانون وقت الترحيل (آخر شرا 70 ÷ 3)');
 select tst.eq((select (ph.rep_sales_summary('2018-03-02', '2018-03-02') #>> '{cur,profit}') || ' ' ||
                       (ph.rep_sales_summary('2018-03-02', '2018-03-02', 'batch') #>> '{cur,profit}') || ' ' ||
                       (ph.rep_sales_summary('2018-03-02', '2018-03-02') ->> 'basis')), '35.00 44.54 law',
