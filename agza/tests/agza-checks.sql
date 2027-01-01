@@ -965,8 +965,9 @@ select tst.eq((select sum((x ->> 'packs')::numeric * i.pack_parts) from jsonb_ar
               (select units600 from rp_t), 'المخزون دلوقتي = رصيد الصنف');
 select tst.eq(ph.report_stock_at('{"day":"2001-01-01"}') -> 'rows', '[]'::jsonb, 'المخزون سنة 2001: ولا صنف');
 -- «رسومات بيانية»: مجموع شهور السنة = مبيعات السنة (ناقص المرتجع)، والشهر الجاري على الأيام اللي عدّت بس
+-- السنة بتوقيت القاهرة زي الرسم: من غيرها الاختبار كان بيقع من 12 لـ 6 الصبح يوم 1 يناير، لأن «سنة الصيدلية» لسه القديمة
 select tst.eq((select sum((x ->> 'total')::numeric) from jsonb_array_elements(ph.report_chart('{"mode":"12"}') -> 'points') x),
-              (select sum((x ->> 'sales')::numeric) from jsonb_array_elements(ph.report_ratio(null) -> 'months') x), 'آخر 12 شهر = مبيعات السنة (داتا التجربة كلها النهارده)');
+              (select sum((x ->> 'sales')::numeric) from jsonb_array_elements(ph.report_ratio(extract(year from now() at time zone 'Africa/Cairo')::int) -> 'months') x), 'آخر 12 شهر = مبيعات السنة (داتا التجربة كلها النهارده)');
 select tst.eq((ph.report_chart('{"mode":"12"}') -> 'points' -> 11 ->> 'days')::integer, extract(day from now() at time zone 'Africa/Cairo')::integer, 'الشهر الجاري: أيامه اللي عدّت');
 select tst.eq(jsonb_array_length(ph.report_chart('{"mode":"24"}') -> 'points'), 24, '24 شهر');
 select tst.eq(jsonb_array_length(ph.report_chart('{"mode":"month"}') -> 'points'), extract(day from now() at time zone 'Africa/Cairo')::integer, 'أيام الشهر الجاري لحد النهارده');
