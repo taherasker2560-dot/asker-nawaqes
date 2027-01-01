@@ -119,6 +119,15 @@ function fakeBooks(){
     const extra=await page.evaluate((d)=>window.AgzaLabels.sheet(Object.assign({},d,{elements:[{type:22,x:0,y:0,size:8,angle:0},{type:23,x:0,y:0.6,size:8,angle:0}]}),
       [{item_id:502,name:'SAMPLE CREAM 50G',packs:1,parts:1,src:'فاتورة مشتريات 77',guaranty:'ضمان تجربة'},{item_id:504,name:'DEMO DROPS',packs:1,parts:1,src:'كارت الصنف'}],0,'صيدلية تجربة'),DESIGNS[0]);
     assert.match(extra,/ضمان تجربة/);assert.match(extra,/>\s*77\s*</);assert.doesNotMatch(extra,/كارت الصنف/);
+    // باركود اللاصقة زي ملصق فارما فلاي (2027-01-01): 1 + الكود + شهر وسنة الصلاحية، والبيع بيقرا منه نفس الصنف ونفس الصلاحية. من غير صلاحية: باركوده المتسجل
+    const nos=await page.evaluate((d)=>{const A=window.AgzaLabels,G=window.AgzaGs1,l=(id,x,b)=>({item_id:id,name:'DEMO',expiry:x,price:25,vendor:'DEMO',barcode:b});
+      const no=[l(502,'2028-07-01','6220000000017'),l(31234,'2027-12','6220000000017'),l(502,null,'6220000000017'),l(504,null,null),l(123456,'2028-07-01','6220000000017')].map(A.boxNo);
+      const t=document.createElement('template');t.innerHTML=A.labelHtml(d,l(502,'2028-07-01','6220000000017'),'صيدلية تجربة');const v=t.content.querySelector('svg');
+      let at=0,w='';for(const m of v.querySelector('path').getAttribute('d').matchAll(/M(\d+) 0h(\d+)v/g)){if(+m[1]>at)w+=+m[1]-at;w+=m[2];at=+m[1]+ +m[2]}
+      return {no,read:no.slice(0,2).map(x=>{const r=G.sticker(x);return [r.alt,r.x]}),bars:w===A.code128(no[0]),n:+v.getAttribute('viewBox').split(' ')[2],cm:parseFloat(v.style.width)}},DESIGNS[0]);
+    assert.deepEqual(nos.no,['1005020728','1312341227','6220000000017','504','6220000000017']);
+    assert.deepEqual(nos.read,[['502','2028-07'],['31234','2027-12']]);
+    assert.equal(nos.bars,true,'الخطوط المرسومة = الرقم');assert.ok(nos.cm/nos.n>=0.0245,'أرفع خط 0.25 مم (نقطتين على طابعة 203): '+nos.cm/nos.n);
     // صورة الورقة نفسها (zebra2 و«عريض») مكبّرة، للمراجعة بالعين
     if(shots){const sp=await browser.newPage({deviceScaleFactor:4});
       for(const d of [DESIGNS[0],DESIGNS[2]]){const html=await page.evaluate(([d])=>window.AgzaLabels.sheet(d,[{item_id:502,name:'SAMPLE CREAM 50G',expiry:'2028-07',price:25,vendor:'DEMO',barcode:'6220000000017'},{item_id:504,name:'DEMO DROPS',expiry:null,price:18.5,vendor:'DEMO',barcode:'504'}],0,'صيدلية تجربة'),[d]);
