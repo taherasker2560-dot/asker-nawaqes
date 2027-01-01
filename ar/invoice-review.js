@@ -96,7 +96,9 @@
     };
   }
   // the ready ones with nothing to ask and a clean check: «وافق على الجاهز»
-  const cleanReady = (rows) => (rows || []).filter((r) => r.status === 'ready' && notesOf(r).length === 0 && openPrices(r).length === 0 && check(r).ok);
+  // a paper bought by its value for a customer («اسأل السيستم» prepared it): it goes with its sale from its own card there, so «approve all» leaves it. One by one he still can
+  const forCustomer = (r) => { const l = Array.isArray(r && r.lines) ? r.lines : []; return l.length === 1 && Number(l[0].id) === 1 && /فاتورة لعميل/.test(String(l[0].info || '')); };
+  const cleanReady = (rows) => (rows || []).filter((r) => r.status === 'ready' && !forCustomer(r) && notesOf(r).length === 0 && openPrices(r).length === 0 && check(r).ok);
   const summary = (rows) => ({
     waiting: (rows || []).filter((r) => WAITING.includes(r.status)).length,
     withNotes: (rows || []).filter((r) => r.status === 'ready' && needs(r) > 0).length,
@@ -182,7 +184,7 @@
     }
     return { none, net, held, n: none.length + net.length };
   }
-  const api = { isDoc, docRows, shortDay, byValue, picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
+  const api = { forCustomer, isDoc, docRows, shortDay, byValue, picNeeds, STATUS, money, openNotes, parseNum, askLines, priceOf, effPrice, changedPrice, rejected, openPrices, compact, expMonths, expKind, needs, validPrice, discFor, discOf, expiryText, sumLines, check, canApprove, flagged, answerText, chip, sections, cleanReady, summary, need, when, buyRef, buyStops, buyOf, BUY_HEAD, BUY_CHIP, stopParts, answerKind, stopOptions, OPT_HELP, ANSWER_HEAD, ANSWER_NEXT };
   root.AskerInvReviewLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -571,7 +573,8 @@
   function footHtml(r) {
     if (WAITING.includes(r.status)) {
       const open = needs(r), ok = canApprove(r);
-      return `<label class="rv-lbl" for="rvNote${esc(r.id)}">ملاحظتك على الفاتورة دي (اختياري)</label>` +
+      return (forCustomer(r) ? '<div class="hint rv-h rv-cust">⚠️ دي فاتورة لعميل: الموافقة من هنا بتسجّل الشرا بس. البيعة على حسابه ودفعته بيتسجلوا من كارتها في «اسأل السيستم».</div>' : '') +
+        `<label class="rv-lbl" for="rvNote${esc(r.id)}">ملاحظتك على الفاتورة دي (اختياري)</label>` +
         `<div class="vo-row"><textarea id="rvNote${esc(r.id)}" maxlength="1000" placeholder="اكتب أي حاجة عايزني أعملها فيها…" data-rv-own="${esc(r.id)}">${esc(r.owner_note || '')}</textarea>${voice(`#rvNote${r.id}`, 'قول ملاحظتك')}</div>` +
         `<button type="button" class="rv-go" data-rv-approve="${esc(r.id)}"${ok ? '' : ' disabled'}>✅ وافق ودخّلها</button>` +
         `<div class="hint rv-h">${ok ? 'اضغط الزرار أو Enter' : `كمّل ${open} حاجة الأول وبعدين الزرار يشتغل`}</div>` +
@@ -788,6 +791,8 @@
       for (const id of ids) {
         const r = find(id);
         if (!r || !(WAITING.includes(r.status))) continue;
+        // approved alone: the sale and the payment an earlier press of its card left behind it (the net dropped) would be typed after it with the old amounts
+        if (forCustomer(r) && root.AskerAskOps && root.AskerAskOps.dropRound) await root.AskerAskOps.dropRound(r.id);
         const fill = niFill(r);
         await patch(id, fill ? { answers: fill, status: 'approved' } : { status: 'approved' });
       }

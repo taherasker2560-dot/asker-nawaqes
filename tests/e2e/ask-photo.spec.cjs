@@ -34,7 +34,7 @@ run('Ask photo: the line breaks while it goes up. Nothing is asked, his words an
  const s=(await page.evaluate(()=>window.__ask)).find((x)=>x.text);assert.deepEqual([s.text,s.photos.length],['بكام ده',1]);
 });
 
-const review=(x)=>({id:900,batch:'b',ord:1,supplier:'مورد تجربة',doc_no:'777001',paper_date:'2031-01-04',total:999.5,photos:[{p:PIC}],lines:[{n:1,id:1,name:'أصناف متنوعة',paper:'x',qty:1000,disc:0,exp:null,total:999.5,info:'بالقيمة'}],notes:[],answers:{},status:'ready',created_at:new Date().toISOString(),...x});
+const review=(x)=>({id:900,batch:'b',ord:1,supplier:'مورد تجربة',doc_no:'777001',paper_date:'2031-01-04',total:999.5,photos:[{p:PIC}],lines:[{n:1,id:1,name:'أصناف متنوعة',paper:'x',qty:1000,disc:0,exp:null,total:999.5,info:'بالقيمة',vendor:31}],notes:[],answers:{},status:'ready',created_at:new Date().toISOString(),...x});
 
 run('Ask photo: an invoice. Its card shows what was read, one press puts the photo on the invoices road, and when it is prepared the same card asks for his approval',async({page})=>{
  await boot(page);await page.evaluate(()=>{window.__tables.ar_documents=[];window.__tables.ar_invoice_reviews=[]});
@@ -62,7 +62,7 @@ run('Ask photo: a paper bought for a customer. One press writes the sale and the
  await page.fill(c+' [data-op-f="paid"]','950');await page.dispatchEvent(c+' [data-op-f="paid"]','change');await page.waitForFunction((x)=>document.querySelectorAll(x+' .ak-steps li').length===4,c);
  await go(page,c);
  const t=await rowsOf(page,'ar_temp_sales'),sale=t.find((x)=>x.kind==='sale'),pay=t.find((x)=>x.kind==='payment');assert.equal(t.length,2);
- assert.deepEqual([sale.customer_id,sale.total,sale.paid,sale.items],[102,1000,null,[{c:1,n:'أصناف متنوعة',u:'pack',q:1000,p:1,after:900,doc:'777001'}]]);
+ assert.deepEqual([sale.customer_id,sale.total,sale.paid,sale.items],[102,1000,null,[{c:1,n:'أصناف متنوعة',u:'pack',q:1000,p:1,after:900,doc:'777001',v:31}]]);
  assert.deepEqual([pay.customer_id,pay.total,pay.paid,pay.pay_box,pay.items[0].after],[102,0,950,11,sale.id],'the payment waits for its sale');assert.ok(sale.robot_ask_at&&pay.robot_ask_at);
  assert.equal((await rowsOf(page,'ar_invoice_reviews'))[0].status,'approved');assert.equal((await rowsOf(page,'ar_documents')).length,1,'the photo is in the archive');
  const order=await page.evaluate(()=>window.__fakeWrites.map((w)=>w.table).filter((x)=>/temp_sales|invoice_reviews/.test(x||'')));assert.deepEqual([order[0],order[order.length-1]],['ar_temp_sales','ar_invoice_reviews'],'the approval is the last thing');
@@ -82,4 +82,59 @@ run('Ask photo: the round is taken back while the purchase has not started; one 
  // over his limit: asked before the press
  await page.evaluate(()=>{window.__tables.ar_invoice_reviews[0].status='ready'});
  const e=await propose(page,{kind:'buyfor',review:900,customers:[101],paid:950},'لعميل أ');assert.match(await says(page,e),/هيعدّي الحد بـ 800 ج/,'the limit is looked at when the sale is saved, before his payment');assert.equal(await off(page,e),true);
+});
+
+run('Ask photo: the line cuts before the approval, and bills an earlier press left behind: never two sales, never a payment alone',async({page})=>{
+ await boot(page);await page.evaluate((r)=>{window.__tables.ar_documents=[];window.__tables.ar_invoice_reviews=[r]},review());
+ const on=async()=>(await rowsOf(page,'ar_temp_sales')).filter((x)=>x.status==='pending').map((x)=>x.kind).sort().join();
+ const c=await propose(page,{kind:'buyfor',review:900,customers:[102],paid:950,box:'insta',photos:[PIC]},'ادخلها متنوع');
+ // the approval itself is the one that does not get through: everything before it is written
+ await page.evaluate(()=>{window.__fakeLost=(t,op,v)=>t==='ar_invoice_reviews'&&op==='update'&&v.status==='approved'});
+ await page.click(c+' [data-op-go]');await wait(page,c,/ما وصلتش السيستم/);assert.equal(await on(),'','not approved: the two bills are taken back');assert.equal((await rowsOf(page,'ar_invoice_reviews'))[0].status,'ready');
+ // what a page closed in the middle leaves: another press's two bills behind the same purchase
+ await page.evaluate(()=>{window.__fakeLost=null;const at=new Date(Date.now()-600000).toISOString(),b={customer_id:102,sold_at:at,status:'pending'};window.__tables.ar_temp_sales.push({...b,id:'old-sale',kind:'sale',total:1000,items:[{c:1,q:1000,p:1,after:900}]},{...b,id:'old-pay',kind:'payment',total:0,paid:950,items:[{c:1,q:1,p:0,after:'old-sale'}]})});
+ await page.click(c+' [data-op-go]');await wait(page,c,/الروبوت شغال عليها بالترتيب/);assert.equal(await on(),'payment,sale','one sale and one payment');
+ assert.deepEqual((await rowsOf(page,'ar_temp_sales')).filter((x)=>/^old/.test(x.id)).map((x)=>x.status),['cancelled','cancelled']);
+ assert.match((await rowsOf(page,'ar_temp_sales')).find((x)=>x.kind==='sale'&&x.status==='pending').id,/^b1f00001-0000-4000-8001-000000000384$/,'their numbers come from the purchase and the try');
+ const doc=(await rowsOf(page,'ar_documents'))[0];assert.deepEqual([doc.status,doc.doc_no],['kept','777001'],'never «new»: the laptop would prepare the same paper again, item by item');
+});
+
+run('Ask photo: sold for more than the paper, bought with no paper, a card that changed, and «approve all» leaves it alone',async({page})=>{
+ const r=review(),line=(x)=>({...r.lines[0],info:'بالقيمة من «اسأل السيستم»: فاتورة لعميل، مش بالأصناف.',...x});
+ await boot(page);await page.evaluate((x)=>{window.__tables.ar_documents=[];window.__tables.ar_invoice_reviews=[x]},{...r,photos:[],lines:[line({qty:1200})]});
+ const c=await propose(page,{kind:'buyfor',review:900,customers:[102]},'اشتريتها من غير ورقة وبيعها بـ 1200');const s=await says(page,c);assert.match(s,/من غير ورقة/);assert.doesNotMatch(s,/777001/);assert.match(s,/999\.5/);assert.match(s,/1[ ,٬]?200/);assert.ok(await fits(page));await shot(page,'photo-round-more-phone');
+ await page.evaluate(()=>{window.__tables.ar_invoice_reviews[0].total=500});await page.click(c+' [data-op-go]');await wait(page,c,/اتغيّر بعد ما الكارت اترسم/);assert.equal((await rowsOf(page,'ar_temp_sales')).length,0);
+ await page.evaluate(()=>{window.__tables.ar_invoice_reviews[0].total=999.5});
+ const d=await propose(page,{kind:'invoice'},'اعتمد الفواتير');assert.match(await says(page,d),/مفيش/,'the customer’s purchase does not go without its sale');
+ await page.click(c+' [data-op-go]');await wait(page,c,/الروبوت شغال عليها بالترتيب/);const t=await rowsOf(page,'ar_temp_sales');assert.deepEqual([t.length,t[0].total,t[0].items[0].q],[1,1200,1200]);
+});
+
+run('Ask photo: pressed twice at the same moment, the robot stands at the purchase, and a purchase approved without its sale',async({page})=>{
+ await boot(page);await page.evaluate((r)=>{window.__tables.ar_documents=[];window.__tables.ar_robot_reports=[];window.__tables.ar_invoice_reviews=[r]},review());
+ // another phone pressed it a moment ago: its two bills are on their way, so this press writes nothing and takes nothing back
+ const c=await propose(page,{kind:'buyfor',review:900,customers:[102],paid:950},'ادخلها متنوع');
+ await page.evaluate(()=>{const b={customer_id:102,sold_at:new Date().toISOString(),status:'pending'};window.__tables.ar_temp_sales.push({...b,id:'b1f00001-0000-4000-8000-000000000384',kind:'sale',total:1000,items:[{c:1,q:1000,p:1,after:900}]},{...b,id:'b1f00002-0000-4000-8000-000000000384',kind:'payment',total:0,paid:950,items:[{c:1,q:1,p:0,after:'b1f00001-0000-4000-8000-000000000384'}]})});
+ await page.click(c+' [data-op-go]');await wait(page,c,/اتداس عليها/);assert.deepEqual((await rowsOf(page,'ar_temp_sales')).map((x)=>x.status),['pending','pending']);assert.equal((await rowsOf(page,'ar_invoice_reviews'))[0].status,'ready');
+ // the robot's open stop on the purchase is said on this card too
+ await page.evaluate(()=>{window.__tables.ar_temp_sales.length=0});await page.click(c+' [data-op-go]');await wait(page,c,/الروبوت شغال عليها بالترتيب/);
+ await page.evaluate(()=>{window.__tables.ar_robot_reports.push({id:1,ref_id:'card:900:stop',status:'open'});return window.AskerAskOps.tick()});await wait(page,c,/الروبوت واقف عند الشرا/);assert.ok(await fits(page));await shot(page,'photo-round-held-phone');await page.setViewportSize({width:1366,height:768});assert.ok(await fits(page));await shot(page,'photo-round-held-wide');await page.setViewportSize({width:412,height:915});
+ await page.evaluate(()=>{window.__tables.ar_robot_reports[0].status='answered';return window.AskerAskOps.tick()});await wait(page,c,/الروبوت شغال عليها بالترتيب/);
+ // approved alone from the invoices screen: the customer's sale was never written, and the card says so
+ await page.evaluate((r)=>{window.__tables.ar_temp_sales.length=0;window.__tables.ar_invoice_reviews=[{...r,status:'approved'}]},review());
+ const d=await propose(page,{kind:'buyfor',review:900,customers:[102]},'تاني');assert.match(await says(page,d),/اتوافق عليه لوحده/);
+});
+
+run('Ask photo: what an earlier card of the same paper left behind is cleared; a purchase approved alone from the invoices screen drops its old bills',async({page})=>{
+ const at=new Date(Date.now()-3600000).toISOString(),b={customer_id:102,sold_at:at,status:'pending'},bill=(id,after,v)=>[{...b,id:'s'+id,kind:'sale',total:900,items:[{c:1,q:900,p:1,after,doc:'777001',v}]},{...b,id:'p'+id,kind:'payment',total:0,paid:900,items:[{c:1,q:1,p:0,after:'s'+id}]}];
+ // 899 was taken back and the paper asked for again (900); 898 is another supplier's paper with the same number, on its way now
+ await boot(page);await page.evaluate(([r,l])=>{window.__tables.ar_documents=[];window.__tables.ar_robot_reports=[];window.__tables.ar_invoice_reviews=r;window.__tables.ar_temp_sales.push(...l)},[[review(),review({id:899,status:'cancelled'}),review({id:898,status:'approved'})],[...bill(899,899,31),...bill(898,898,40)]]);
+ const on=async()=>(await rowsOf(page,'ar_temp_sales')).filter((x)=>x.status==='pending').map((x)=>x.id.slice(0,8)).sort().join();
+ const c=await propose(page,{kind:'buyfor',review:900,customers:[102],paid:950},'ادخلها متنوع');await page.click(c+' [data-op-go]');await wait(page,c,/الروبوت شغال عليها بالترتيب/);
+ assert.equal(await on(),'b1f00001,b1f00002,p898,s898','the old card’s two bills are taken back, the other paper’s stay');
+ // the net dropped before the approval: two bills wait behind a card that still waits. He approves it alone from «مراجعة الفواتير»
+ await page.evaluate((x)=>{window.__tables.ar_invoice_reviews=[x];for(const t of window.__tables.ar_temp_sales)t.sold_at=new Date(Date.now()-600000).toISOString()},review({total:500,lines:[{...review().lines[0],qty:500,total:500,info:'بالقيمة من «اسأل السيستم»: فاتورة لعميل، مش بالأصناف.'}]}));
+ // the screen itself is another tab: its buttons are pressed where they are
+ const press=(x)=>page.evaluate((x)=>document.querySelector(x).click(),x);await page.evaluate(()=>window.AskerInvReview.open());await page.waitForSelector('[data-rv="900"]',{state:'attached',timeout:8000});if(!(await page.$('[data-rv-approve="900"]')))await press('[data-rv="900"] [data-rv-toggle]');
+ assert.match(await page.$eval('[data-rv="900"]',(x)=>x.textContent),/دي فاتورة لعميل/);await press('[data-rv-approve="900"]');await page.waitForFunction(()=>window.__tables.ar_invoice_reviews[0].status==='approved');
+ assert.equal(await on(),'p898,s898','nothing of the old amounts is typed after it');
 });

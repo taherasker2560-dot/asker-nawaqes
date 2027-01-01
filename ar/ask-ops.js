@@ -43,8 +43,8 @@
     // a photo he sent in the chat, and a paper he bought for a customer (2027-01-01)
     paper: '🧾 فاتورة من الصورة', paperCredit: '↩️ إشعار من الصورة', buyfor: '🧾 فاتورة لحساب عميل', paperGo: 'دخّلها الفواتير', paperWay: 'بتتجهّز صنف صنف، وكارتها يرجعلك هنا تعتمده', company: 'المورد', pages: '{0} صورة', invSum2: 'الإجمالي',
     paperOn: 'وصلت الفواتير ✓ بتتجهّز، وكارتها هيظهر هنا أول ما تخلص. لو قفلت الشاشة هتلاقيها في «مراجعة الفواتير».', paperIn: 'الورقة دي متسجلة في فارمافلاي ✓', paperKept: 'اتحفظت في أرشيف الورق.', paperNot: 'الصورة دي ما اتقرتش كفاتورة ولا إشعار.', paperReady: 'اتجهّزت ✓',
-    buyStep: 'شرا «أصناف متنوعة» بقيمة الورقة', sellStep: 'بيع نفس القيمة على حسابه', payStep: 'دفعة من حسابه', moveStep: 'تحويلها لخزنة {0}', buyGone: 'كارت الشرا ده اتغيّر. اطلبها تاني.', buyOn: 'الورقة دي ماشية في الفواتير خلاص. بُص عليها في «مراجعة الفواتير».',
-    roundGo: 'الروبوت شغال عليها بالترتيب: كل خطوة بتستنى اللي قبلها.', roundStop: 'الروبوت وقف عند خطوة منها، واللي بعدها مستني.', roundDone: 'الدورة كلها خلصت في فارمافلاي ✓', roundBack: 'كارت الشرا رجع مستني موافقتك، فالباقي واقف.', openBill: 'شوف سؤاله في «البيع المؤقت».',
+    buyStep: 'شرا «أصناف متنوعة» بالقيمة', sellStep: 'بيعها على حسابه', payStep: 'دفعة من حسابه', moveStep: 'تحويلها لخزنة {0}', buyGone: 'كارت الشرا ده اتغيّر. اطلبها تاني.', buyOn: 'الورقة دي ماشية في الفواتير خلاص. بُص عليها في «مراجعة الفواتير».',
+    roundGo: 'الروبوت شغال عليها بالترتيب: كل خطوة بتستنى اللي قبلها.', roundStop: 'الروبوت وقف عند خطوة منها، واللي بعدها مستني.', roundDone: 'الدورة كلها خلصت في فارمافلاي ✓', roundBack: 'كارت الشرا رجع مستني موافقتك، فالباقي واقف.', roundPart: 'جزء منها اتلغى وما اتسجلش، والباقي في فارمافلاي.', roundFail: 'الروبوت ما دخّلش الشرا، فالباقي واقف ومش هيتسجل لوحده.', roundSaleOff: 'البيعة اتلغت، فالدفعة واقفة ومش هتدخل لوحدها.', roundAlone: 'البيعة على العميل اتلغت، والشرا لسه ماشي لوحده.', roundHeld: 'الروبوت واقف عند الشرا ومستني المراجعة، والباقي هيكمّل بعده لوحده.', buyBusy: 'الفاتورة دي اتداس عليها «نفّذ» من ثواني. استنى دقيقتين وجرّب تاني.', buyAlone: 'الشرا ده اتوافق عليه لوحده من «مراجعة الفواتير»، فالبيعة على العميل ما اتسجلتش.', noPaper: 'من غير ورقة', buyNew: 'الشرا ده رقمه أو مبلغه اتغيّر بعد ما الكارت اترسم. اطلبها تاني.', openBill: 'شوف سؤاله في «البيع المؤقت».',
     blind: 'مقدرتش أشوف دفعاته الأخيرة، فمعرفش لو الدفعة دي متسجلة قبل كده', expMiss: 'الصلاحيات مش متاحة دلوقتي: هتتسجّل من غير صلاحية', notInStock: 'الصلاحية دي مش في الرصيد', undoWait: 'اتشالت من الموبايل، وبتأكد إنها ما وصلتش السيستم.', typedStays: 'اللي اتسجّل منها في فارمافلاي بيفضل زي ما هو.',
     stockOpen: 'فيه ظبط للصنف ده لسه مفتوح عند الروبوت. خلّصه أو الغيه من الجرد الأول.', stockOld: 'الصنف ده لسه متظبط، ورصيده هنا ما اتحدثش. استنى التحديث الجاي.', stockHad: 'فيه فرق متسجّل للصنف ده في الجرد وما اتظبطش، وهيتبدل بده', moveHad: 'فيه نقل مستني لـ {0}، وهيتبدل بده', openVendors: 'افتح الموردين',
     anyPlace: 'في أي مكان', atPharmacy: 'لما أكون في الصيدلية', theirs: 'ليه عندنا {0} ج', ours: 'لينا عنده {0} ج',
@@ -135,7 +135,7 @@
       }
       // the waiting purchase invoices (none said = all of them), approved from the card
       case 'invoice': return need({ ids: idList(raw.ids ?? raw.id, 10) }, true);
-      case 'short': { const items = idList(raw.items ?? raw.item, 10); return need({ items, to: /^(pv|gs)$/.test(String(raw.to || '')) ? String(raw.to) : '' }, items.length); }
+      case 'short': { const items = idList(raw.items ?? raw.item, 10); return need({ items, to: /^(pv|gs|[1-9][0-9]{0,11})$/.test(String(raw.to || '')) ? String(raw.to) : '' }, items.length); }
       case 'unshort': { const items = idList(raw.items ?? raw.item, 10); return need({ items }, items.length); }
       case 'barcode': {
         const lines = rows.slice(0, 10).map((l) => ({ i: id1(l.i), q: Number.isInteger(Number(l.q)) && Number(l.q) >= 1 && Number(l.q) <= 500 ? Number(l.q) : null, x: ym(l.x) }));
@@ -209,20 +209,28 @@
   }
   // a paper bought for a customer: the purchase, then the sale, then the payment and its transfer, each after the one before it. x = the transfer's row, box = its box
   //   → the steps with their state (ok = in PharmaFly, now = being typed, wait = its turn is coming, bad = stopped)
-  function roundState({ rev, sale, pay, xfer, box, name }, now) {
+  const idle2 = (s, p) => ['wait', 'off', 'bad'].includes(s) && (!p || ['wait', 'off', 'bad'].includes(p));
+  function roundState({ rev, sale, pay, xfer, box, name, stop }, now) {
     const typing = (r) => r && r.robot_state === 'typing' && now - new Date(r.robot_state_at).getTime() < 600000, steps = [];
     const of = (r) => (!r ? 'wait' : r.status === 'entered' ? 'ok' : r.status === 'cancelled' ? 'off' : r.robot_state === 'stopped' ? 'bad' : typing(r) ? 'now' : 'wait');
     const s = of(sale), p = pay === undefined ? null : of(pay);
-    const past = s === 'ok' || s === 'now';   // the sale is typed only after the purchase was saved
-    const b = past || rev === 'entered' ? 'ok' : rev === 'failed' ? 'bad' : rev === 'entering' ? 'now' : ['ready', 'held', 'cancelled'].includes(rev) ? 'off' : 'wait';
+    const past = (s === 'ok' || s === 'now') && (!rev || ['entering', 'entered'].includes(rev));   // the sale is typed only after the purchase was saved (one he marked entered by hand proves nothing)
+    const b = past || rev === 'entered' ? 'ok' : rev === 'failed' || stop ? 'bad' : rev === 'entering' ? 'now' : ['ready', 'held', 'cancelled'].includes(rev) ? 'off' : 'wait';
     steps.push({ t: T.buyStep, s: b }, { t: T.sellStep, s });
     if (p) steps.push({ t: T.payStep, s: p });
-    if (p && box && box.id) steps.push({ t: tpl(T.moveStep, name || box.name), s: !xfer ? 'wait' : xfer.status === 'done' ? 'ok' : xfer.status === 'stopped' ? 'bad' : ['cancelled', 'expired'].includes(xfer.status) ? 'off' : xfer.status === 'running' ? 'now' : 'wait' });
-    const all = steps.map((x) => x.s), idle = (b === 'wait' || b === 'off') && ['wait', 'off'].includes(s) && (!p || ['wait', 'off'].includes(p));
-    if (idle && s === 'off' && (!p || p === 'off')) return { text: T.undone, final: true, acts: [] };
-    if (all.every((x) => x === 'ok' || x === 'off') && s === 'ok' && (!p || p !== 'wait')) return { text: T.roundDone, cls: 'ok', steps, final: true, acts: [] };
+    if (p && p !== 'off' && box && box.id) steps.push({ t: tpl(T.moveStep, name || box.name), s: !xfer ? 'wait' : xfer.status === 'done' ? 'ok' : xfer.status === 'stopped' ? 'bad' : ['cancelled', 'expired'].includes(xfer.status) ? 'off' : xfer.status === 'running' ? 'now' : 'wait' });
+    const all = steps.map((x) => x.s), idle = ['wait', 'off', 'bad'].includes(b) && ['wait', 'off'].includes(s) && (!p || ['wait', 'off'].includes(p));
+    if (idle && s === 'off' && (!p || p === 'off') && !['approved', 'entering'].includes(rev)) return { text: T.undone, final: true, acts: [] };
+    if (b !== 'ok' && s === 'off' && (!p || p === 'off')) return { text: T.roundAlone, cls: 'bad', steps, acts: rev === 'approved' ? ['undo'] : ['screen'] };
+    if (all.every((x) => x === 'ok')) return { text: T.roundDone, cls: 'ok', steps, final: true, acts: [] };
+    if (b === 'ok' && all.every((x) => x === 'ok' || x === 'off')) return { text: T.roundPart, cls: 'bad', steps, final: true, acts: ['screen'] };
     if (b === 'off') return { text: T.roundBack, cls: 'bad', steps, acts: ['screen', 'undo'] };
-    if (all.includes('bad')) return { text: T.roundStop, cls: 'bad', steps, ...(b === 'bad' ? {} : { note: T.openBill }), acts: [b === 'bad' ? 'screen' : xfer && xfer.status === 'stopped' ? 'openCash' : 'openTemp'] };
+    if (stop && b === 'bad' && rev !== 'failed') return { text: T.roundHeld, cls: 'bad', steps, acts: rev === 'approved' && idle2(s, p) ? ['screen', 'undo'] : ['screen'] };
+    if (b === 'bad') return { text: T.roundFail, cls: 'bad', steps, acts: idle2(s, p) ? ['screen', 'undo'] : ['screen'] };
+    // the laptop never types a payment whose sale was cancelled: it asks him about it (SALES_WATCH.ps1)
+    if (s === 'off' && p && !['ok', 'off'].includes(p)) return { text: T.roundSaleOff, cls: 'bad', steps, note: T.openBill, acts: ['openTemp'] };
+    if (xfer && xfer.status === 'waiting') return { text: T.boxWait, cls: 'bad', steps, acts: ['openCash'] };
+    if (all.includes('bad')) return { text: T.roundStop, cls: 'bad', steps, note: T.openBill, acts: [xfer && xfer.status === 'stopped' ? 'openCash' : 'openTemp'] };
     return { text: T.roundGo, cls: 'ok', steps, acts: idle ? ['undo'] : [] };
   }
   // a return mark on an invoice's line: the robot enters it by itself once it is there
@@ -263,7 +271,7 @@
   const uuid = () => (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
   const errOf = (e) => String((e && e.message) || e || '');
   // lost = no answer came back (the net, not a refusal: the server's refusals have a code): it may have been done, so the card never says it was not
-  const failed = (e) => Object.assign(new Error(errOf(e)), { lost: !(e && e.code) });
+  const failed = (e) => Object.assign(new Error(errOf(e)), { lost: !(e && e.code), pg: e && e.code });
   async function answer(p) { let r; try { r = await p; } catch (e) { throw failed(e); } if (r.error) throw failed(r.error); return r.data; }
   const rows = async (p) => (await answer(p)) || [];
   const done = async (p) => { await answer(p); };
@@ -317,7 +325,8 @@
     const [its] = await Promise.all([itemsAny(o.spec.items), root.AskerAlerts.load(false)]), d = root.AskerAlerts.data();
     if (!its.length || !d || !d.bags) throw plain(T.nothing);
     o.lines = its.map((it) => { const b = shortIn(d, Number(it.item_id)); return { id: uuid(), it, from: b && (d.bags.all.find((x) => String(x.id) === String(b)) || { name: '#' + b }).name }; });
-    o.lists = d.bags.all.filter((b) => b.id === 'pv' || b.id === 'gs').map((b) => [b.id, b.name]);
+    const two = (b) => b.id === 'pv' || b.id === 'gs';   // the two general lists first, then the suppliers' bags (the card's third tick)
+    o.lists = [...d.bags.all.filter(two), ...d.bags.all.filter((b) => !two(b))].map((b) => [String(b.id), b.name]);
   }
   const itemLines = (o, under) => '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(haveOf(l.it))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p>${under(l)}</div>`).join('') + '</div>';
   const boxes = () => rows(db().from('ar_cash_accounts').select('id,name,balance').order('id'));
@@ -813,7 +822,7 @@
       goText: T.approve, screen: 'docs',
       cols: 'id,ord,supplier,doc_no,total,lines,notes,answers,status',
       async load(o) {
-        const q = db().from('ar_invoice_reviews').select(OPS.invoice.cols), all = await rows(o.spec.ids.length ? q.in('id', o.spec.ids) : q.in('status', ['ready', 'held']));
+        const q = db().from('ar_invoice_reviews').select(OPS.invoice.cols), all = await rows(o.spec.ids.length ? q.in('id', o.spec.ids) : q.in('status', ['ready', 'held'])).then((l) => l.filter((r) => !root.AskerInvReviewLib.forCustomer(r)));
         const L = root.AskerInvReviewLib;
         if (!all.length) throw plain(T.noInvoice);
         o.lines = all.filter((r) => r.status === 'ready' || r.status === 'held').sort((a, b) => (a.ord ?? 999) - (b.ord ?? 999) || a.id - b.id).map((r) => ({ r, needs: L.needs(r), fine: L.canApprove(r) && L.check(r).ok }));
@@ -850,8 +859,8 @@
       async find(o) { return (await rows(db().from('ar_documents').select('file_path').in('file_path', o.spec.photos))).length === o.spec.photos.length; },
       async watch(o) {
         const [docs, near] = await Promise.all([rows(db().from('ar_documents').select('file_path,status').in('file_path', o.spec.photos)),
-          rows(db().from('ar_invoice_reviews').select('id,status,photos').gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('id', { ascending: false }).limit(60))]);
-        const mine = near.filter((r) => r.status !== 'cancelled' && (Array.isArray(r.photos) ? r.photos : []).some((x) => x && o.spec.photos.includes(x.p)));
+          rows(db().from('ar_invoice_reviews').select('id,status,photos,lines').gte('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('id', { ascending: false }).limit(60))]);
+        const mine = near.filter((r) => r.status !== 'cancelled' && !root.AskerInvReviewLib.forCustomer(r) && (Array.isArray(r.photos) ? r.photos : []).some((x) => x && o.spec.photos.includes(x.p)));
         if (mine.some((r) => r.status === 'ready' || r.status === 'held')) return { text: T.paperReady, cls: 'ok', acts: ['screen'], become: { kind: 'invoice', ids: mine.filter((r) => r.status === 'ready' || r.status === 'held').map((r) => r.id) } };
         if (mine.length) return revState(mine);
         const st = (s) => docs.some((d) => d.status === s);
@@ -864,17 +873,19 @@
     // The sale and the payment are written FIRST and wait behind the purchase (items[0].after, read by the laptop's SALES_WATCH.ps1), then the by-value card is approved: if the
     // approval does not pass, nothing was typed and nothing will be
     buyfor: {
-      screen: 'docs',
+      screen: 'docs', cols: 'id,supplier,doc_no,paper_date,total,photos,lines,status',
       async load(o) {
-        const r = (await rows(db().from('ar_invoice_reviews').select('id,supplier,doc_no,paper_date,total,lines,status').eq('id', o.spec.review).limit(1)))[0], l = r && Array.isArray(r.lines) && r.lines.length === 1 ? r.lines[0] : null;
+        const r = (await rows(db().from('ar_invoice_reviews').select(OPS.buyfor.cols).eq('id', o.spec.review).limit(1)))[0], l = r && Array.isArray(r.lines) && r.lines.length === 1 ? r.lines[0] : null;
         if (!l || Number(l.id) !== 1 || !/بالقيمة/.test(String(l.info || ''))) throw plain(T.buyGone);
-        if (!['ready', 'held'].includes(r.status)) throw plain(T.buyOn);
-        o.rev = r; o.n = Math.floor(Number(r.total) + 0.5);   // «أصناف متنوعة» is sold at a pound: as many as were bought (PURCHASE_ENTRY.ps1 rounds the same way)
+        if (!['ready', 'held'].includes(r.status)) throw plain(r.status === 'cancelled' || (await OPS.buyfor.bills(r.id)).some((s) => s.status !== 'cancelled') ? T.buyOn : T.buyAlone);
+        // «أصناف متنوعة» is sold at a pound: as many as were bought (PURCHASE_ENTRY.ps1 rounds the same way); sold for more = that many were bought, at the paper's net
+        o.rev = r; o.n = Math.floor((Math.abs(Number(l.qty) - Number(r.total)) >= 1 ? Number(l.qty) : Number(r.total)) + 0.5);
+        if (!(o.n >= 1)) throw plain(T.buyGone);
         o.who = await people('customer', o.spec.customers);
         o.pid = uuid(); Object.assign(o.f, { paid: o.spec.paid ? String(o.spec.paid) : '', box: o.spec.box || 'cash' });
       },
       async picked(o, c) { try { o.recent = await paidLately(c.id); o.blind = false; } catch (e) { o.blind = true; } },
-      paper: (o) => `<p class="ak-kv">${name(o.rev.supplier)} <b>${pounds(o.rev.total)}</b></p><small>${esc(T.invNo)} ${num(o.rev.doc_no)}${o.rev.paper_date ? ' · ' + num(String(o.rev.paper_date).slice(0, 10).split('-').reverse().join('/')) : ''}</small>`,
+      paper: (o) => `<p class="ak-kv">${name(o.rev.supplier)} <b>${pounds(o.rev.total)}</b></p><small>${Array.isArray(o.rev.photos) && o.rev.photos.length ? `${esc(T.invNo)} ${num(o.rev.doc_no)}` : esc(T.noPaper)}${o.rev.paper_date ? ' · ' + num(String(o.rev.paper_date).slice(0, 10).split('-').reverse().join('/')) : ''}</small>`,
       body: (o) => `<div class="ak-item">${OPS.buyfor.paper(o)}</div>` + whoHtml(o) + field(T.paidNow, 'paid', o.f.paid) + (PB() && amountOf(o.f.paid) ? `<div class="ak-f ak-wide"><span>${esc(PB().T.where)}</span>${PB().chips(o.f.box, 'data-op-box', o.st === 'busy')}</div>` : ''),
       redraw: (f) => f === 'paid',
       box: (o) => (amountOf(o.f.paid) && PB() ? PB().boxOf(o.f.box) : null),
@@ -892,17 +903,54 @@
       },
       check: (o) => (!picked(o) ? T.needWho : o.f.paid && amountOf(o.f.paid) == null ? T.needAmount : ''),
       async run(o) {
-        const c = picked(o), r = o.rev, a = amountOf(o.f.paid), b = OPS.buyfor.box(o), v = OPS.buyfor.over(c, o), now = stamp();
-        const cur = (await first(rows(db().from('ar_invoice_reviews').select('id,status').eq('id', r.id).limit(1))))[0];
+        const c = picked(o), r = o.rev, a = amountOf(o.f.paid), b = OPS.buyfor.box(o), over = OPS.buyfor.over(c, o), now = stamp();
+        const cur = (await first(rows(db().from('ar_invoice_reviews').select(OPS.buyfor.cols).eq('id', r.id).limit(1))))[0];
         if (!cur || !['ready', 'held'].includes(cur.status)) throw plain(T.buyOn);
+        // the same number, money and line as the card he read: a card prepared again since (another total) is asked for again
+        if (String(cur.doc_no) !== String(r.doc_no) || Number(cur.total) !== Number(r.total) || JSON.stringify(cur.lines) !== JSON.stringify(r.lines)) throw plain(T.buyNew);
+        if (o.ids) await OPS.buyfor.leave(o);   // what an earlier press of this card wrote, then what another card left behind this purchase
+        const doc = String(r.doc_no).replace(/\D/g, ''), v = Number(r.lines[0].vendor) || 0, tried = await OPS.buyfor.orphans(r.id, { customer: c.id, doc }), bid = (k) => `b1f0000${k}-0000-4000-8${tried.toString(16).padStart(3, '0')}-${Number(r.id).toString(16).padStart(12, '0')}`;
+        // his account looked at again, as a payment's own card does: another card or phone may have recorded the same amount since
+        if (a) { await OPS.buyfor.picked(o, c); if (OPS.buyfor.asks(o).some((x) => !o.ok[x.k])) return false; }
         const same = { sold_at: now, customer_id: c.id, customer_name: String(c.name || '').slice(0, 120), status: 'pending', robot_ask_at: now, note: `${T.invNo} ${r.supplier} ${r.doc_no}`.slice(0, 300) }, misc = { c: 1, n: 'أصناف متنوعة', u: 'pack' };
-        const list = [{ ...same, id: o.id, kind: 'sale', items: [{ ...misc, q: o.n, p: 1, after: r.id, doc: String(r.doc_no).replace(/\D/g, '') }], total: o.n, paid: null, pay_box: null, limit_ok_at: v ? now : null, limit_over: v || null }];
+        // their numbers come from the purchase and the try: two presses at the same moment make the SAME two bills, and the server takes only the first
+        o.id = bid(1); o.pid = bid(2);
+        const list = [{ ...same, id: o.id, kind: 'sale', items: [{ ...misc, q: o.n, p: 1, after: r.id, doc, ...(v ? { v } : {}) }], total: o.n, paid: null, pay_box: null, limit_ok_at: over ? now : null, limit_over: over || null }];
         if (a) list.push({ ...same, id: o.pid, kind: 'payment', items: [{ ...misc, q: 1, p: 0, after: o.id }], total: 0, paid: a, pay_box: b && b.id ? b.id : null, limit_ok_at: null, limit_over: null });
         o.ids = list.map((x) => x.id);
-        await done(db().from('ar_temp_sales').upsert(list, { onConflict: 'id' }));
+        try { await done(db().from('ar_temp_sales').insert(list)); } catch (e) { if (!e.lost) o.ids = null; throw e.pg === '23505' ? plain(T.buyBusy) : e; }
         o.part = true;
-        for (const p of o.spec.photos) { try { await done(db().from('ar_documents').insert({ source: 'upload', file_path: p, kind: /\.pdf$/.test(p) ? 'pdf' : 'image', batch: o.id, note: null, status: 'new' })); } catch (e) { /* the archive only: the round goes on */ } }
-        if (!(await root.AskerInvReview.approveFrom([r.id])).length) { await OPS.buyfor.leave(o); throw plain(T.buyOn); }
+        // its photos go to the archive as a paper that is done with: never «new», or the laptop would prepare the same paper a second time, item by item
+        const kept = { status: 'kept', doc_type: 'purchase', supplier: String(r.supplier || '').slice(0, 120), doc_no: String(r.doc_no || '').slice(0, 60), handled_at: now };
+        for (const p of o.spec.photos) { try { await done(db().from('ar_documents').insert({ source: 'upload', file_path: p, kind: /\.pdf$/.test(p) ? 'pdf' : 'image', batch: o.id, note: null, ...kept })); } catch (e) { /* the archive only: the round goes on */ } }
+        const all = photoList((Array.isArray(r.photos) ? r.photos : []).map((x) => x && x.p));
+        if (all.length) { try { await done(db().from('ar_documents').update(kept).in('file_path', all).eq('status', 'new')); } catch (e) { /* the same */ } }
+        // approved only as he saw it (the same money and quantity) and only while it waits: a second press, or a card prepared again in between, changes nothing
+        const l = r.lines[0];
+        let went; try { went = await rows(db().from('ar_invoice_reviews').update({ status: 'approved' }).eq('id', r.id).in('status', ['ready', 'held']).eq('total', r.total).contains('lines', JSON.stringify([{ id: l.id, qty: l.qty, total: l.total }])).select('id')); } catch (e) { throw Object.assign(e, { lost: true }); }
+        if (root.AskerInvReview && root.AskerInvReview.load) root.AskerInvReview.load();
+        if (!went.length) { await OPS.buyfor.leave(o); throw plain(T.buyOn); }
+      },
+      // bills another press left behind this same purchase (the net dropped before the approval, then the page was opened again): taken back, or they would be typed beside the new ones
+      // One of the last two minutes is another press going on now: left alone. → how many tries there were
+      bills: (after) => first(rows(db().from('ar_temp_sales').select('id,status,sold_at').contains('items', JSON.stringify([{ after }])))),
+      // «near»: the same paper bought again after its first card was taken back: the first card's bills would still be standing, waiting for a purchase that will not come
+      async orphans(review, near) {
+        const list = await OPS.buyfor.bills(review); let n = 0;
+        if (near && near.doc) {
+          const old = (await first(rows(db().from('ar_temp_sales').select('id,status,sold_at,items').eq('status', 'pending').eq('customer_id', near.customer).contains('items', JSON.stringify([{ doc: near.doc }])))))
+            .filter((s) => !list.some((x) => x.id === s.id)), cards = old.map((s) => Number(s.items[0].after)).filter(Boolean);
+          const on = cards.length ? (await first(rows(db().from('ar_invoice_reviews').select('id,status').in('id', cards)))).filter((x) => ['approved', 'entering', 'entered'].includes(x.status)).map((x) => Number(x.id)) : [];
+          list.push(...old.filter((s) => !on.includes(Number(s.items[0].after))));
+        }
+        if (list.some((s) => s.status === 'entered')) throw plain(T.buyOn);
+        if (list.some((s) => s.status === 'pending' && Math.abs(Date.now() - new Date(s.sold_at).getTime()) < 120000)) throw plain(T.buyBusy);
+        for (const s of list) {
+          const m = /^b1f00001-0000-4000-8([0-9a-f]{3})-/.exec(s.id); if (m) n = Math.max(n, parseInt(m[1], 16) + 1);
+          for (const p of await OPS.buyfor.bills(s.id)) if (p.status === 'pending') await cancelTemp(p.id);
+          if (s.status === 'pending') await cancelTemp(s.id);
+        }
+        return n;
       },
       // the answer was lost: approved = it went on; not approved = nothing will be typed, and the two bills are taken back
       async find(o) {
@@ -911,12 +959,15 @@
         if (bills.length) await OPS.buyfor.leave(o);
         return false;
       },
-      async leave(o) { for (const i of o.ids || []) { try { await cancelTemp(i); } catch (e) { if (e.code !== 'no_request') throw e; } } o.part = false; o.id = uuid(); o.pid = uuid(); o.ids = null; },
+      // the payment first: a line cut between the two must never leave it without its sale
+      async leave(o) { for (const i of [...(o.ids || [])].reverse()) { try { await cancelTemp(i); } catch (e) { if (e.code !== 'no_request') throw e; } } o.part = false; o.id = uuid(); o.pid = uuid(); o.ids = null; },
       async watch(o) {
         const [rv, bills] = await Promise.all([rows(db().from('ar_invoice_reviews').select('id,status').eq('id', o.rev.id)), rows(db().from('ar_temp_sales').select('id,status,robot_state,robot_state_at').in('id', o.ids))]);
         const of = (i) => bills.find((x) => x.id === i) || null, paid = o.ids.length > 1 ? of(o.ids[1]) : undefined, b = OPS.buyfor.box(o);
         const x = paid && paid.status === 'entered' && b && b.id ? (await rows(db().from('ar_transfers').select('id,status').eq('sale_id', o.ids[1]).limit(1)))[0] : null;
-        return roundState({ rev: rv[0] && rv[0].status, sale: of(o.ids[0]), pay: paid, xfer: x || null, box: b }, Date.now());
+        // the robot's open stop on the purchase (ROBOT_REPORT.ps1): said here too, not only in «مراجعة الفواتير»
+        const held = rv[0] && ['approved', 'entering'].includes(rv[0].status) ? await rows(db().from('ar_robot_reports').select('id,ref_id').eq('status', 'open').in('ref_id', ['stop', 'check', 'needs_helper'].map((k) => `card:${o.rev.id}:${k}`))).catch(() => []) : [];
+        return roundState({ stop: held.length > 0, rev: rv[0] && rv[0].status, sale: of(o.ids[0]), pay: paid, xfer: x || null, box: b }, Date.now());
       },
       async undo(o) {
         const back = await rows(db().from('ar_invoice_reviews').update({ status: 'ready' }).eq('id', o.rev.id).eq('status', 'approved').select('id'));
@@ -1332,5 +1383,5 @@
   }
   function bind(panel) { panel.addEventListener('input', typed); panel.addEventListener('change', typed); panel.addEventListener('click', clicked); }
   function clear() { clearTimeout(timer); timer = null; cards.clear(); }
-  root.AskerAskOps = { start, html, bind, clear, tick, note: () => cardsNote([...cards.values()].filter((o) => o.st !== 'load' && o.st !== 'bad')) };
+  root.AskerAskOps = { start, html, bind, clear, tick, dropRound: (review) => OPS.buyfor.orphans(review), note: () => cardsNote([...cards.values()].filter((o) => o.st !== 'load' && o.st !== 'bad')) };
 })(typeof window === 'undefined' ? globalThis : window);

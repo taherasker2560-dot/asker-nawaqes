@@ -44,7 +44,7 @@ run('Ask ops: on the shortages. He chooses the list; an item that is in one alre
  const c=await propose(page,{kind:'short',items:[1060,7]},'ضيف الصنفين دول للنواقص');
  let s=await says(page,c);
  assert.match(s,/➕ ضيف للنواقص/);assert.match(s,/الروبوت هيسجّلها في فارمافلاي/);assert.match(s,/متسجّل في: حقيبة تجربة/);assert.match(s,/اختار يتضاف في أنهي قايمة/);assert.ok(await off(page,c),'no list chosen: nothing is guessed');
- assert.deepEqual(await page.$$eval(c+' [data-op-f="to"] option',(l)=>l.map((x)=>x.value)),['','pv','gs']);
+ assert.deepEqual(await page.$$eval(c+' [data-op-f="to"] option',(l)=>l.map((x)=>x.value)),['','pv','gs','1','2'],'the two lists first, then the suppliers’ bags');
  await page.selectOption(c+' [data-op-f="to"]','pv');assert.equal(await off(page,c),false);
  assert.deepEqual(await writes(page),[]);assert.ok(await fits(page));await shot(page,'short-add-phone');
  await page.$eval(c+' [data-op-go]',(b)=>{b.click();b.click()});await page.waitForSelector(c+' .ak-res');
@@ -54,6 +54,9 @@ run('Ask ops: on the shortages. He chooses the list; an item that is in one alre
  // the list said in his words is chosen already; an item that is in one has nothing to do here
  const g=await propose(page,{kind:'short',items:[7],to:'gs'});assert.equal(await page.$eval(g+' [data-op-f="to"]',(x)=>x.value),'gs');assert.equal(await off(page,g),false);
  const d=await propose(page,{kind:'short',items:[1060],to:'pv'});assert.match(await says(page,d),/الصنف في النواقص أصلًا/);assert.ok(await off(page,d));
+ // a supplier's bag straight away
+ await page.evaluate(()=>{window.__tables.ar_item_ops=[]});const h=await propose(page,{kind:'short',items:[7],to:1},'ضيفه لحقيبة تجربة');assert.equal(await page.$eval(h+' [data-op-f="to"]',(x)=>x.value),'1');await shot(page,'short-bag-phone');await page.setViewportSize({width:1366,height:768});assert.ok(await fits(page));await shot(page,'short-bag-wide');await page.setViewportSize({width:412,height:915});
+ await page.click(h+' [data-op-go]');await page.waitForSelector(h+' .ak-res');assert.deepEqual((await rowsOf(page,'ar_item_ops')).map((x)=>[x.kind,x.item_id,x.args]),[['short',7,{to:'1'}]]);assert.match(await says(page,h),/يتضاف في حقيبة تجربة/);
 });
 
 run('Ask ops: stickers. The count is needed, the expiry is chosen when the item has more than one, a lost answer never prints twice, and it can be taken back',async({page})=>{
