@@ -40,7 +40,7 @@ html.lk-on, html.lk-on body { overflow: hidden; }
 .lk .lk-tiles button { margin: 0; min-height: 70px; text-align: right; border-color: var(--kl); background: var(--kc); font-size: 15.5px; line-height: 1.6; padding: 8px 14px; }
 .lk .lk-tiles button:hover { background: var(--kt); border-color: color-mix(in srgb, var(--k) 38%, var(--kc)); }
 .lk .lk-tiles small { display: block; font-size: 13px; font-weight: 400; color: var(--km); }
-.lk-list { max-height: 46vh; overflow: auto; border: 1px solid var(--kl); border-radius: 12px; margin: 0 0 4px; }
+.lk-list { max-height: calc(46 * var(--vh, 1vh)); overflow: auto; border: 1px solid var(--kl); border-radius: 12px; margin: 0 0 4px; }
 .lk-list table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 .lk-list :is(td, th) { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--kl); }
 .lk-list tr:last-child td { border-bottom: 0; }
