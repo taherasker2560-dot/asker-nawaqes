@@ -92,7 +92,7 @@ for (const junk of [{ kind: 'short' }, { kind: 'short', items: ['x'], to: 'pv' }
   assert.equal(P(junk), null, JSON.stringify(junk));
 assert.deepEqual(P({ kind: 'invoice' }), { kind: 'invoice', ids: [] }, 'none said = all that wait');
 assert.deepEqual(P({ kind: 'invoice', ids: [3, 'x', 3] }), { kind: 'invoice', ids: [3] });
-assert.deepEqual([P({ kind: 'short', items: [7, '7'], to: 'gs' }), P({ kind: 'short', items: [7] }).to, P({ kind: 'short', items: [7], to: '12' }).to], [{ kind: 'short', items: [7], to: 'gs' }, '', ''], 'a list it does not know is his to choose');
+assert.deepEqual([P({ kind: 'short', items: [7, '7'], to: 'gs' }), P({ kind: 'short', items: [7] }).to, P({ kind: 'short', items: [7], to: 'x1' }).to, P({ kind: 'short', items: [7], to: 12 }).to], [{ kind: 'short', items: [7], to: 'gs' }, '', '', '12'], 'a list it does not know is his to choose');
 assert.equal(O.wayOf({ kind: 'short' }), O.T.byRobot);
 assert.deepEqual(P({ kind: 'unshort', items: [7, '8', 7], reason: 'x' }), { kind: 'unshort', items: [7, 8] });
 assert.deepEqual(P({ kind: 'barcode', lines: [{ i: 5, q: 12, x: '2028-05' }, { i: 6, q: 501 }, { i: 7, q: 1.5, x: '05/2028' }] }).lines.map((l) => [l.i, l.q || 0, l.x || '']), [[5, 12, '2028-05'], [6, 0, ''], [7, 0, '']], 'an odd count is an empty box');
@@ -131,7 +131,15 @@ assert.equal(P({ kind: 'buyfor', customers: [101] }), null); assert.equal(P({ ki
   assert.deepEqual([R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'done' } }).text, R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'done' } }).final], [O.T.roundDone, true]);
   assert.deepEqual(R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'stopped' } }).acts, ['openCash']);
   assert.deepEqual(R({ rev: 'entered', sale: { status: 'pending', robot_state: 'stopped' }, pay: w }).acts, ['openTemp']);
-  assert.deepEqual([R({ rev: 'failed', sale: w, pay: w }).text, R({ rev: 'failed', sale: w, pay: w }).acts], [O.T.roundStop, ['screen']]);
+  assert.deepEqual([R({ rev: 'failed', sale: w, pay: w }).text, R({ rev: 'failed', sale: w, pay: w }).acts], [O.T.roundFail, ['screen', 'undo']], 'the purchase did not go in: the two bills can be taken back');
+  const off = { status: 'cancelled' };
+  assert.deepEqual([R({ rev: 'failed', sale: off, pay: off }).text, R({ rev: 'failed', sale: off, pay: off }).final], [O.T.undone, true]);
+  // one of them cancelled elsewhere: never «done», never «working» for ever, never a transfer of a payment that is off
+  assert.deepEqual([R({ rev: 'entered', sale: e, pay: off }).text, st({ rev: 'entered', sale: e, pay: off }), R({ rev: 'entered', sale: e, pay: off }).final], [O.T.roundPart, 'ok ok off', true]);
+  assert.deepEqual([R({ rev: 'entered', sale: off, pay: off }).text, R({ rev: 'entered', sale: off, pay: off }).final], [O.T.roundPart, true]);
+  assert.deepEqual([R({ rev: 'entered', sale: off, pay: w }).text, R({ rev: 'entered', sale: off, pay: w }).acts], [O.T.roundSaleOff, ['openTemp']]);
+  assert.deepEqual([R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'waiting' } }).text, R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'waiting' } }).acts], [O.T.boxWait, ['openCash']]);
+  assert.equal(R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'cancelled' } }).text, O.T.roundPart);
   assert.equal(R({ rev: 'ready', sale: w, pay: w }).text, O.T.roundBack, 'the approval was taken back elsewhere: said');
   assert.deepEqual([R({ rev: 'ready', sale: { status: 'cancelled' }, pay: { status: 'cancelled' } }).text, R({ rev: 'ready', sale: { status: 'cancelled' }, pay: { status: 'cancelled' } }).final], [O.T.undone, true]);
   const only = O.roundState({ rev: 'entered', sale: e, pay: undefined, box: null }, now); assert.deepEqual([only.steps.length, only.final], [2, true], 'nothing paid: two steps');
