@@ -19,8 +19,10 @@ const seed=(page)=>page.evaluate(()=>{
 });
 const rows=(page)=>page.$$eval('#shList .srow',r=>r.map(x=>({im:(x.querySelector('.im-th')||{dataset:{}}).dataset.im||null,txt:x.querySelector('.sr-main').textContent.replace(/\s+/g,' ').trim()})));
 run('shortages: the item\'s photo by the PharmaFly name (the live card of two with one name), none for an unknown name, a tap opens the item sheet',async({page})=>{
- await seed(page);await page.reload();await ready(page);
+ // the cancelled list comes well after the items (on a slow net it does): the photo of the cancelled card is put right by itself when it arrives
+ await seed(page);await page.evaluate(()=>localStorage.setItem('__fakeSlow','ar_item_cancel_sets:1500'));await page.reload();await ready(page);
  await page.waitForFunction(()=>document.querySelectorAll('#shList .srow .im-th').length>=3&&document.querySelectorAll('#shList .srow').length===4,null,{timeout:20000});
+ await page.waitForFunction(()=>[...document.querySelectorAll('#shList .srow')].some(x=>/FLAGYL/.test(x.textContent)&&(x.querySelector('.im-th')||{dataset:{}}).dataset.im==='202'),null,{timeout:10000}).catch(()=>{});
  let r=await rows(page);
  const imOf=(name)=>(r.find(x=>x.txt.includes(name))||{}).im;
  assert.equal(imOf('BRUFEN 400MG'),'101');assert.equal(imOf('JANUVIA'),'103');
