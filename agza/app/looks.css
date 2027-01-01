@@ -322,6 +322,8 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
 }
 /* خط راس جدول الفاتورة «Sakkal Majalla» (خط ويندوز، مش متضمّن): بيترسم أكبر 40% (15px × 1.4 = نفس شكل 21px)، وعلى جهاز من غيره بيرجع ريدكس بحجمه القديم 15px، فالأعمدة ما بتتوسّعش وعمود اسم الصنف ما بيضيقش (CI على لينكس طلع فيه سطر المشتريات 61 بدل 38 لما كان الاحتياطي 21px) */
 @font-face { font-family: 'AgHeadMajalla'; font-weight: 700; size-adjust: 140%; src: local('Sakkal Majalla Bold'), local('SakkalMajalla-Bold'), local('Sakkal Majalla'); }
+/* جهاز من غير «Sakkal Majalla» (خط إضافي في ويندوز): ريدكس أعرض، فعناوين المشتريات الـ14 كانت بتاكل من عمود اسم الصنف والسطر بيبقى سطرين (2027-01-01). هنا ريدكس نفسه أصغر بقد الفرق */
+@font-face { font-family: 'AgHeadSlim'; font-weight: 160 700; font-display: swap; size-adjust: 84%; src: url(../fonts/readex-pro-arabic.woff2) format('woff2'); unicode-range: U+0600-06FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
 @media screen and (min-width: 900px) {
   html.ag-d-royal :is(.ag-win, .sa-g, .sa-pop, .it-card, .cd-card, .ca) { padding: var(--bar) var(--band) var(--band); }
   /* الشريط اللي فيه العنوان بيطلع فوق في البرواز (مش جوه الشاشة) */
@@ -470,7 +472,7 @@ html body:not(.cd-printing) :is(.ag-win, .sa-g) table[dir="ltr"] :is(tbody tr.on
   html.ag-d-royal .ag-win :is(.sa-grid, .sh-grid) thead th { height: 41px; padding-block: 3px; line-height: 21px; vertical-align: middle; }
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid thead th {
     height: 41px; padding: 3px 2px; line-height: 21px; white-space: nowrap; vertical-align: middle; }
-  html.ag-d-royal .ag-win .sa.pu .pu-grid thead th { font-size: 13.5px; }   /* 14 عمود: «خصم أساسي» و«إجمالي التكلفة» في سطر واحد */
+  html.ag-d-royal .ag-win .sa.pu .pu-grid thead th { font-size: 13.5px; font-family: 'AgHeadMajalla', 'AgHeadSlim', var(--ui-font); }   /* 14 عمود: «خصم أساسي» و«إجمالي التكلفة» في سطر واحد */
   .ag-win .sa:is(.sa-pos, .pu) .sa-grid td, html.ag-d-royal .ag-win .sa:is(.sa-pos, .pu) .sa-grid td {
     height: calc(27px + 3mm); padding-block: 1px; font-size: 23px; line-height: 28px; vertical-align: middle; }
   .ag-win .sa.pu .sa-grid td, html.ag-d-royal .ag-win .sa.pu .sa-grid td { font-size: 21px; }
