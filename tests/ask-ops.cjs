@@ -2,7 +2,7 @@
 // only known kinds, ids and numbers pass; where an operation got to; what the brain is told about the last cards; the English. Made-up data only.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 global.window = global;
-const O = require('../ar/ask-ops.js');
+const E = require('../ar/card-edit.js'), O = require('../ar/ask-ops.js');
 require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18n; I._use(global.AskerEN);
 const P = O.parse;
 
@@ -146,6 +146,12 @@ assert.equal(P({ kind: 'buyfor', customers: [101] }), null); assert.equal(P({ ki
   const only = O.roundState({ rev: 'entered', sale: e, pay: undefined, box: null }, now); assert.deepEqual([only.steps.length, only.final], [2, true], 'nothing paid: two steps');
   const cash = O.roundState({ rev: 'entered', sale: e, pay: e, box: { id: null, name: 'نقدي' } }, now); assert.deepEqual([cash.steps.length, cash.final], [3, true], 'cash stays in the drawer: no transfer');
 }
+
+// a card of PharmaFly's: known fields only, each as one line of text; a list as its lines
+assert.deepEqual(P({ kind: 'card', who: 'cust', ids: [7], set: { name: ' اسم   جديد ', disc: 5, sub: true, varp: false, nothing: 1, toString: 'x' } }), { kind: 'card', who: 'cust', ids: [7], set: { name: 'اسم جديد', disc: '5', sub: '1', varp: '' }, add: {}, del: {}, way: '' });
+assert.deepEqual(P({ kind: 'card', who: 'item', id: 9, set: { price: 60 }, add: { gen: ['4 500'], name: 'x' }, del: { refs: '622000\n622001' }, way: 'copy' }), { kind: 'card', who: 'item', ids: [9], set: { price: '60' }, add: { gen: '4 500' }, del: { refs: '622000\n622001' }, way: 'copy' });
+for (const junk of [{ who: 'staff', ids: [1], set: { name: 'x' } }, { who: 'cust', ids: [1] }, { who: 'cust', ids: [1], set: { nothing: 1 } }, { who: 'item', set: { name: 'x' } }, { who: 'toString', ids: [1], set: { name: 'x' } }]) assert.equal(P({ kind: 'card', ...junk }), null, JSON.stringify(junk));
+assert.equal(O.titleOf({ kind: 'card', who: 'vendor' }), E.TITLE.vendor); assert.equal(O.wayOf({ kind: 'card', who: 'cust' }), O.T.byRobot);
 
 // ---------- what the brain is told of the cards: no name, no amount ----------
 const c = (kind, x) => ({ spec: { kind, amount: 999, customers: [77] }, st: 'ready', ...x });
