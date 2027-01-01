@@ -6,6 +6,8 @@
    An operation he asks for (owner 2026-12-30: «انا عاوز كل العمليات») comes back as a proposal and shows as a CARD under the answer (ar/ask-ops.js): nothing is recorded, sent or
    changed until he presses «نفّذ» on it. With the laptop off the function answers the simple questions itself (Gemini picks a ready report) and says so for the rest, operations
    included. Nothing here is ever spoken aloud.
+   A photo goes with the question (owner 2027-01-01: «ابنى زرار الصور جواه عشان لما احتاجه يعملى حاجه بصورة»): the 📷 beside the 🎤, one or several pages, any photo. It is made
+   smaller here, kept where the purchase photos are kept, and the brain on the laptop looks at it. Sending a photo enters nothing: an invoice goes on the invoices' road only from its card.
    The conversation stays in memory while the page is open (never saved on the phone). Owner only: a staff member's tab is turned into «home» (ar/staff.js). */
 (function (root) {
   'use strict';
@@ -16,7 +18,7 @@
     back: '‹ رجوع',
     hello: 'اسألني عن أي حاجة في الصيدلية، أو اطلب مني عملية، واكتب زي ما بتكلمني.',
     hint: 'الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ».',
-    placeholder: 'اكتب سؤالك زي ما بتكلمني…',
+    placeholder: 'اكتب سؤالك…',
     mic: 'إملاء بالصوت',
     send: 'ابعت',
     thinking: 'بفكر…',
@@ -29,6 +31,8 @@
     openPage: 'افتح {0}',
     openAccount: 'افتح حسابه',
     clear: 'محادثة جديدة',
+    photo: 'صورة', dropPhoto: 'شيل الصورة', onePhoto: 'صورة واحدة. اكتب أو قول عاوز فيها إيه.', twoPhotos: 'صفحتين. اكتب أو قول عاوز فيها إيه.', nPhotos: '{0} صور. اكتب أو قول عاوز فيها إيه.',
+    lookOne: 'شوف الصورة دي', lookMany: 'شوف الصور دي', sending: 'برفع الصورة…', photoFail: 'الصورة ما اترفعتش: {0}. لسه عندك تحت، دوس «ابعت» تاني.', photoBig: 'الصورة أكبر من 8 ميجا.', photoMax: 'لحد 6 صور في المرة.',
   };
   const CHIPS = ['أكتر الأصناف مبيعًا الشهر ده', 'العملاء اللي عليهم فلوس', 'صلاحيات قربت', 'مبيعات النهارده'];
   // the pages an answer can point to (the same tabs the system opens; ar/app.js showTab)
@@ -56,6 +60,16 @@
   function historyOf(msgs) {
     return msgs.filter((m) => m && m.text && !m.pending).slice(-8).map((m) => ({ who: m.who === 'me' ? 'me' : 'adam', text: clean(m.text) }));
   }
+  // ---------- his photos ----------
+  const MAX_PICS = 6, SIDE = 2200;
+  // the longest side at most SIDE: enough to read a paper's small print, and a fifth of the phone's own file on the line
+  function shrinkTo(w, h, max) { const k = Math.min(1, (max || SIDE) / Math.max(w, h, 1)); return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }; }
+  const picsHint = (n) => (n === 1 ? T.onePhoto : n === 2 ? T.twoPhotos : tpl(T.nPhotos, n));
+  const thumb = (p) => (p.kind === 'pdf' ? '<span class="ak-pdf">PDF</span>' : `<img src="${esc(p.url)}" alt="">`);
+  function picsHtml(list) {
+    if (!list.length) return '';
+    return list.map((p, i) => `<span class="ak-pic">${thumb(p)}<button type="button" class="ak-pic-x" data-ak-drop="${i}" aria-label="${esc(T.dropPhoto)}">×</button></span>`).join('') + `<span class="ak-pic-t">${esc(picsHint(list.length))}</span>`;
+  }
   const ctxOf = (msgs) => { for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; if (m.who === 'sys' && !m.pending) return m.ctx || null; } return null; };
   const cell = (s) => `<td><bdi>${esc(s)}</bdi></td>`;
   function tableHtml(t) {
@@ -71,7 +85,7 @@
   }
   function cardHtml(m, today) {
     if (m.pending && notesOf(m.notes).length) return workHtml(notesOf(m.notes));
-    if (m.pending) return `<div class="ak-msg ak-sys ak-wait"><span class="ak-dots" aria-hidden="true"></span>${esc(m.waiting ? T.waitLaptop : T.thinking)}</div>`;
+    if (m.pending) return `<div class="ak-msg ak-sys ak-wait"><span class="ak-dots" aria-hidden="true"></span>${esc(m.sending ? T.sending : m.waiting ? T.waitLaptop : T.thinking)}</div>`;
     if (m.err) return `<div class="ak-msg ak-sys ak-bad">${esc(m.err)}</div>`;
     const a = m.a || {};
     const text = esc(a.text || m.text || T.noAnswer);
@@ -85,9 +99,9 @@
     else if (a.open_tab && PAGE[a.open_tab]) foot.push(`<button type="button" class="ak-go" data-ak-tab="${esc(a.open_tab)}">${esc(tpl(T.openPage, PAGE[a.open_tab]))}</button>`);
     return `<div class="ak-msg ak-sys"><div class="ak-text">${text}</div>${lines}${tableHtml(a.table)}${op}${foot.length ? `<div class="ak-foot">${foot.join('')}</div>` : ''}</div>`;
   }
-  const mineHtml = (m) => `<div class="ak-msg ak-me">${esc(m.text)}</div>`;
+  const mineHtml = (m) => `<div class="ak-msg ak-me">${(m.pics || []).length ? `<div class="ak-pics-in">${m.pics.map(thumb).join('')}</div>` : ''}${esc(m.text)}</div>`;
 
-  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, newCid, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml };
+  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, newCid, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml, shrinkTo, picsHtml, MAX_PICS };
   root.AskerAskLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -97,7 +111,7 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   const FN = 'asker-adam';
   const WAIT_MS = 360000;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
-  let msgs = [], busy = false, gen = 0, cid = newCid();
+  let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [];
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   // the function's own message when it refuses
   async function call(body) {
@@ -143,6 +157,50 @@
     if (input) input.disabled = busy;
     const clr = $('akClear');
     if (clr) clr.hidden = !msgs.length;
+    const cam = $('akPhoto');
+    if (cam) { cam.disabled = busy; cam.closest('label')?.classList.toggle('off', busy); }
+  }
+  function drawPics(note) {
+    const box = $('akPics');
+    if (!box) return;
+    box.innerHTML = picsHtml(pics) + (note ? `<span class="ak-pic-t ak-bad">${esc(note)}</span>` : '');
+    box.hidden = !box.innerHTML;
+    fit();
+  }
+  // a phone's photo is 3-6 MB: made smaller (and turned upright) before it goes up. What cannot be drawn here goes as it is
+  async function small(file) {
+    if (root.AskerDocsLib.fileKind(file.type, file.name) === 'pdf' || (/jpe?g/i.test(file.type) && file.size < 500 * 1024)) return file;
+    let bmp = null;
+    try {
+      bmp = await root.createImageBitmap(file, { imageOrientation: 'from-image' });
+      const s = shrinkTo(bmp.width, bmp.height), c = document.createElement('canvas');
+      c.width = s.w; c.height = s.h;
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, s.w, s.h); g.drawImage(bmp, 0, 0, s.w, s.h);   // a see-through picture gets white behind it, not black
+      const b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+      return b && (b.size < file.size || !/jpe?g|png/i.test(file.type)) ? b : file;
+    } catch (e) { return file; } finally { bmp?.close?.(); }
+  }
+  async function addPics(files) {
+    let note = '';
+    for (const f of files) {
+      if (pics.length >= MAX_PICS) { note = T.photoMax; break; }
+      const b = await small(f);
+      if (b.size > root.AskerDocsLib.MAX_BYTES) { note = T.photoBig; continue; }
+      pics.push({ blob: b, type: b.type || f.type || 'image/jpeg', name: f.name, kind: root.AskerDocsLib.fileKind(b.type || f.type, f.name), url: root.URL.createObjectURL(b), path: '' });
+    }
+    drawPics(note);
+    if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus();
+  }
+  // where the invoices' photos are kept, by the photo's own hash: the same photo is kept once, and one that went up before the line broke does not go up again
+  async function upload(p) {
+    if (p.path) return p.path;
+    const hash = [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', await p.blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+    const path = root.AskerDocsLib.docPath(hash, p.type, p.name, today());
+    const { error } = await db().storage.from('ar-inbox').upload(path, p.blob, { contentType: p.type, upsert: false });
+    if (error && !/exist|duplicate/i.test(error.message || '')) throw new Error(error.message || String(error));
+    p.path = path;
+    return path;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function waitLaptop(id, mine, saw) {
@@ -158,21 +216,36 @@
     return { status: 'error', text: T.slow };
   }
   async function send(raw) {
-    const text = clean(raw);
+    const mypics = pics, text = clean(raw) || (mypics.length ? (mypics.length > 1 ? T.lookMany : T.lookOne) : '');
     if (!text || busy) return;
     if (!db()) return;
     busy = true;
     const mine = gen;
     const hist = historyOf(msgs), ctx = ctxOf(msgs);
-    msgs.push({ who: 'me', text });
+    const me = { who: 'me', text, ...(mypics.length ? { pics: mypics } : {}) };
+    msgs.push(me);
     const pend = { who: 'sys', pending: true };
     msgs.push(pend);
+    pics = []; drawPics();
     const input = $('akInput');
     if (input) input.value = '';
     draw();
+    let photos = [];
+    if (mypics.length) {
+      pend.sending = true; draw();
+      try { photos = await Promise.all(mypics.map(upload)); } catch (e) {
+        if (mine !== gen) return;
+        // nothing was asked: his words and his photos come back to the row
+        msgs = msgs.filter((m) => m !== me && m !== pend); pics = mypics; busy = false;
+        if (input) input.value = clean(raw);
+        draw(); drawPics(tpl(T.photoFail, e && e.message ? e.message : '')); return;
+      }
+      if (mine !== gen) return;
+      pend.sending = false; draw();
+    }
     try {
       const cards = root.AskerAskOps ? root.AskerAskOps.note() : '';   // what became of the cards shown so far
-      const a = await call({ text, history: hist, ctx, cid, ...(cards ? { cards } : {}) });
+      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(cards ? { cards } : {}) });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -194,7 +267,7 @@
     draw();
   }
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
+  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => m.pics || [])]) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
@@ -203,6 +276,7 @@
     const mic = $('akMic');
     if (mic && root.AskerVoice) mic.innerHTML = root.AskerVoice.button('#akInput', T.mic);
     $('akForm')?.addEventListener('submit', (e) => { e.preventDefault(); send($('akInput')?.value); });
+    $('akPhoto')?.addEventListener('change', (e) => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length && !busy) addPics(f); });
     root.AskerAskOps?.bind(p);
     // the phone: while he types in a card the question's row gives it its room (the keyboard takes half the screen); it comes back a moment after, never under his tap
     let away = null;
@@ -212,6 +286,8 @@
       const q = e.target.closest('[data-ak-q]');
       if (q) { send(q.dataset.akQ); return; }
       if (e.target.closest('[data-ak="back"]')) { root.AskerApp?.showTab?.('home'); return; }
+      const drop = e.target.closest('[data-ak-drop]');
+      if (drop) { if (!busy) { for (const x of pics.splice(Number(drop.dataset.akDrop), 1)) root.URL.revokeObjectURL(x.url); drawPics(); } return; }
       if (e.target.closest('#akClear')) { clear(); return; }
       const tab = e.target.closest('[data-ak-tab]');
       if (tab) { root.AskerApp?.showTab?.(tab.dataset.akTab); return; }
