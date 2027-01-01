@@ -101,10 +101,16 @@
   }
 
   // ------------------------------------------------------------------ ورقة الطباعة
+  // رقم باركود اللاصقة زي ملصق فارما فلاي: 1 + كود الصنف (5) + شهر الصلاحية وسنتها، فالبيع بيعرف الصنف وصلاحيته من التمريرة (gs1.js sticker بتقراه).
+  // كان بيطبع باركود العلبة الدولي من غير صلاحية (2027-01-01). صنف من غير صلاحية: باركوده المتسجل زي الأول. line.no = رقم معاينة «تصميم لواصق»
+  function boxNo(line) {
+    const c = String(line.item_id || ''), m = /^20(\d{2})-(0[1-9]|1[0-2])/.exec(line.expiry || '');
+    return line.no || (m && /^[1-9]\d{0,4}$/.test(c) ? '1' + c.padStart(5, '0') + m[2] + m[1] : String(line.barcode || c));
+  }
   // أنواع فارما فلاي (LabelItems.ItemType): 0 اسم الصنف، 1 الباركود، 2 الصيدلية، 3 السعر، 4 المورد، 5 الصلاحية، 6 كود الصنف، 7..11 رسالة ثابتة (كلامها في «عينة البيانات»)
   function elementText(t, line, pharmacy, el) {
     // زيادة أجزا من عناصر فارما فلاي: 18 رقم الباركود، 19 سعر القطعة، 20 ملاحظات الصنف، 21 فئة التصنيف، 22 ضمان الصنف، 23 رقم فاتورة المشتريات
-    if (t === 18) return String(line.barcode || line.item_id || '');
+    if (t === 18) return boxNo(line);
     if (t === 19) return line.price == null ? '' : price(Number(line.price) / Math.max(1, Number(line.parts) || 1));
     if (t === 20) return String(line.notes || '').replace(/\s+/g, ' ').slice(0, 60);
     if (t === 21) return line.cat || '';
@@ -144,7 +150,7 @@
       const t = Number(el.type), x = Number(el.x) || 0, y = Number(el.y) || 0, size = Number(el.size) || 6;
       const font = 'font-size:' + size + 'pt;font-weight:' + (el.bold ? 700 : 400) + ';';
       if (t === 1) {
-        const b = barcodeSvg(line.barcode || String(line.item_id), Number(el.align) === 1 ? barcodeRoom(d, el) : W - x - 0.1, size * 0.0353);
+        const b = barcodeSvg(boxNo(line), Number(el.align) === 1 ? barcodeRoom(d, el) : W - x - 0.1, size * 0.0353);
         const left = Number(el.align) === 1 ? (W - b.width) / 2 : x;
         return '<div class="el" style="left:' + left.toFixed(3) + 'cm;top:' + y + 'cm">' + b.svg + '</div>';
       }
@@ -545,5 +551,5 @@
   function clearAll(ui, then) {
     ask('متأكد من حذف كل الملصقات الموجودة فى الحقيبة؟', '', () => rpc(ui, 'labels_bag_clear', { p_ids: null }).then((r) => { if (then) then(r); }).catch(() => { if (then) then(null); }), () => { if (then) then(null); });
   }
-  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, usage, print: printSheet };
+  window.AgzaLabels = { afterSave, open, clearAll, forItem, sendStock, ask, code128, sheet, labelHtml, words, usage, print: printSheet, boxNo };
 })();

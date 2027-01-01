@@ -1205,7 +1205,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
     (els || []).forEach((el) => {
       const x = String(el.example || '').trim(), t = Number(el.type);
       if (!x) return;
-      if (t === 0) line.name = x; else if (t === 1) line.barcode = ascii(x); else if (t === 2) ph = x;
+      if (t === 0) line.name = x; else if (t === 1) line.no = ascii(x); else if (t === 2) ph = x;
       else if (t === 3 && isFinite(numIn(x))) line.price = numIn(x); else if (t === 4) line.vendor = x;
       else if (t === 5) { const m = ascii(x).match(/^(\d{2})[-/](\d{2})$/); if (/^\d{4}-\d{2}/.test(x)) line.expiry = x; else if (m) line.expiry = '20' + m[2] + '-' + m[1] + '-01'; }
       else if (t === 6) line.item_id = x;
@@ -1214,7 +1214,7 @@ window.AgzaFile(function (FORM) {   // كل شباك بنسخته (screens.js)
       else if ((t === 14 || t === 15) && isFinite(numIn(x))) line.amount = numIn(x);
       else if (t === 16) line.cheque_no = x;
       else if (t === 17) line.note = x;
-      else if (t === 18) line.barcode = ascii(x);
+      else if (t === 18) line.no = ascii(x);
       else if (t === 19 && isFinite(numIn(x))) line.price = numIn(x) * line.parts;
       else if (t === 20) line.notes = x;
       else if (t === 21) line.cat = x;
