@@ -95,10 +95,12 @@ function fakeBooks(){
     await type('exp','13/2029');await msgHas(/شهر وسنة/);
     // صلاحية فاتت: «تاريخ الصلاحية المدخل انتهى بالفعل» (زي فارما فلاي) والخانة بتفضى
     await page.keyboard.press('Control+KeyA');await type('exp','112026');await msgHas(/تاريخ الصلاحية المدخل انتهى بالفعل/);
-    await page.keyboard.press('Control+KeyA');await type('exp','012027');await pop('ask');
+    // الشهر الجاي بساعة الصفحة (كان 01/2027 مكتوب بالإيد، فوقع أول ما السنة دخلت)
+    const next=await page.evaluate(()=>{const d=new Date(),n=new Date(d.getFullYear(),d.getMonth()+1,1);return String(n.getMonth()+1).padStart(2,'0')+'/'+n.getFullYear();});
+    await page.keyboard.press('Control+KeyA');await type('exp',next.replace('/',''));await pop('ask');
     assert.match(await page.textContent('.sa-qtext'),/متبقى على انتهاء صلاحيته 1 شهر/);
     await page.keyboard.press('Enter');await noPop();
-    assert.deepEqual((await lines())[1],['501','اضافة','2','','01/2027']);
+    assert.deepEqual((await lines())[1],['501','اضافة','2','',next]);
 
     // الهالك (4) على صنف من غير صلاحية: مفيش اختيار صلاحية
     await page.fill('.aj-in','502');await page.keyboard.press('Enter');await pop('op');await page.keyboard.press('4');

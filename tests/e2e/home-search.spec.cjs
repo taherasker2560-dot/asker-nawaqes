@@ -158,6 +158,7 @@ run('search on top: «الملغى» holds the cancelled items, «ارجعه» p
    {id:402,name:'OMEGA 20MG 10TAB',arabic_name:'اوميجا ٢٠ مجم',price:20,status:'on_order',is_listed:true,hidden:false},
    {id:403,name:'SIGMA 5MG 10TAB',arabic_name:'سيجما ٥ مجم',price:20,status:'on_order',is_listed:true,hidden:false});
   T.ar_item_buys.push({item_id:403,supplier:'AMG',last_date:'2026-11-01',discount_pct:10,bonus:0});
+  T.ar_item_buys.forEach(b=>{if(b.item_id===201&&b.supplier==='ELFATH')b.last_date='2026-11-09';}); // before the day it was marked (the seed says «this year», which is after it from 2027 on)
   // 301 CONCOR = «ملغى» in its name · 401 = the same name at a higher price (30) · 402 = no movement since 03/2021 · 403 = the same but bought in 11/2026 (back) ·
   // 101 BRUFEN has stock and 201 FLAGYL is on the shortage list: both are listed as cancelled but stay on screen with a mark
   T.ar_item_cancel_sets=[{kind:'word',ids:'301:20261120'},{kind:'dup',ids:'401:20261120:30,201:20261120:30'},{kind:'idle',ids:'402:202103,403:202103,101:202103'}];

@@ -29,7 +29,7 @@ const assert=require('node:assert/strict');
  INSERT INTO public.ar_customers VALUES (101,'أحمد محمود',1250),(102,'منى سالم',-40);
  INSERT INTO public.ar_customer_links(customer_id, token) VALUES (101,'${T1}'),(102,'${T2}');
  INSERT INTO public.ar_customer_phones(customer_id, phone) VALUES (101,'201001112223');
- INSERT INTO public.ar_customer_moves VALUES (11,101,now()::timestamp - interval '2 hours','sale',450,0,1250,'[{"n":"PANADOL"}]'),(12,101,now()::timestamp - interval '1 hour','payment',0,200,1050,null),(13,101,now()::timestamp,'return',-50,0,1000,null),(21,102,now()::timestamp,'sale',10,0,-30,null);
+ INSERT INTO public.ar_customer_moves VALUES (11,101,greatest((now() at time zone 'Africa/Cairo') - interval '2 hours',date_trunc('month',now() at time zone 'Africa/Cairo')),'sale',450,0,1250,'[{"n":"PANADOL"}]'),(12,101,greatest((now() at time zone 'Africa/Cairo') - interval '1 hour',date_trunc('month',now() at time zone 'Africa/Cairo') + interval '1 second'),'payment',0,200,1050,null),(13,101,greatest((now() at time zone 'Africa/Cairo'),date_trunc('month',now() at time zone 'Africa/Cairo') + interval '2 seconds'),'return',-50,0,1000,null),(21,102,now()::timestamp,'sale',10,0,-30,null);
  INSERT INTO public.ar_store_items VALUES (7,'بنادول','available');
  INSERT INTO public.ar_customer_regular(customer_id, item_id, name, gap, times, q, last) VALUES (101,7,'PANADOL',30,4,1,current_date);`);
  const sql=fs.readFileSync('supabase/migrations/202611180200_ar_customer_members.sql','utf8');

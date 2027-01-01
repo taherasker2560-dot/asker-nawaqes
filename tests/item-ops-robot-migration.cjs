@@ -1,4 +1,4 @@
-// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migration 202612312130 on an in-memory Postgres, after the table it builds on.
+// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migrations 202612312130 and 202701010300 on an in-memory Postgres, after the table they build on.
 // Only his own signed-in account makes, cancels or sends one again; the same card twice is one operation; a line of an invoice is checked against the system before it
 // waits; the laptop's key can only take one and report on it. Made-up items, suppliers and numbers only.
 const {PGlite}=require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
@@ -16,6 +16,7 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  await db.exec(read('202611202100_ar_item_ops.sql'));
  await db.exec(`insert into public.ar_item_ops(kind,item_id,qty,status) values ('barcode',1,3,'cancelled')`);
  await db.exec(read('202612312130_ar_item_ops_robot.sql'));await db.exec(read('202612312130_ar_item_ops_robot.sql')); // applied twice: safe
+ await db.exec(read('202701010300_ar_item_ops_short.sql'));await db.exec(read('202701010300_ar_item_ops_short.sql'));
  await db.exec(`GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;`);
  await db.query(`insert into public.ar_sync_keys values ($1,null)`,[crypto.createHash('sha256').update(KEY).digest('hex')]);
  const L=(o)=>({p:1,u:0,b:0,k:1,c:10,x:'2029-05-28',...o});
@@ -42,6 +43,17 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  assert.equal((await ask(cid(2),'count',5)).error,'kind');assert.equal((await ask(null,'barcode',5)).error,'item');assert.equal((await ask(cid(2),'barcode',0)).error,'item');
  const s=await ask(cid(3),'unshort',6);assert.equal(s.ok,true);
  assert.deepEqual([(await ask(cid(4),'unshort',6)).id,await count()],[s.id,3],'one that already waits is not made again');
+
+ // on a list: the one he chose, one at a time for an item
+ const shortTest=async()=>{const at=await count();
+  for(const to of [undefined,'','2x','all','0','-1'])assert.equal((await ask(cid(20),'short',6,{to})).error,'to',String(to));
+  const k=await ask(cid(21),'short',6,{to:'pv',junk:1});assert.deepEqual([k.ok,(await row(k.id)).args,(await row(k.id)).qty],[true,{to:'pv'},1]);
+  assert.deepEqual([(await ask(cid(21),'short',6,{to:'pv'})).id,(await ask(cid(22),'short',6,{to:'pv'})).id,(await ask(cid(23),'short',6,{to:'gs'})).error,await count()],[k.id,k.id,'open',at+1]);
+  const g=await ask(cid(24),'short',7,{to:'gs'}),v=await ask(cid(25),'short',8,{to:'31'});assert.deepEqual([(await row(g.id)).args,(await row(v.id)).args],[{to:'gs'},{to:'31'}]);
+  for(const uid of [STAFF,''])await assert.rejects(()=>ask(cid(26),'short',5,{to:'pv'},1,uid),/owner only/);
+  for(const x of [k,g,v])assert.equal((await act(x.id,'cancel')).ok,true);
+  await db.query('delete from public.ar_item_ops where id = any($1)',[[k.id,g.id,v.id]])};
+ await shortTest();
 
  // ---------- a line of a saved invoice ----------
  const q=await ask(cid(5),'invqty',5,{move:900,x:'2029-05',from:3,to:10});
