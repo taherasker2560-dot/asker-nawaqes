@@ -1,4 +1,4 @@
-// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migrations 202612312130, 202701010300 and 202701010430 on an in-memory Postgres, after the table they build on.
+// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migrations 202612312130, 202701010300, 202701010430 and 202701012000 on an in-memory Postgres, after the table they build on.
 // Only his own signed-in account makes, cancels or sends one again; the same card twice is one operation; a line of an invoice is checked against the system before it
 // waits; the laptop's key can only take one and report on it. Made-up items, suppliers and numbers only.
 const {PGlite}=require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
@@ -12,12 +12,23 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
  CREATE TABLE public.ar_sync_keys(key_hash text PRIMARY KEY, last_used_at timestamptz);
  CREATE TABLE public.ar_vendor_moves(id bigint primary key, vendor_id bigint, kind text, code text, total numeric, lines jsonb);
- CREATE TABLE public.ar_return_marks(id bigint primary key, move_id bigint, item_id bigint, expiry date, status text, cancelled_at timestamptz);`);
+ CREATE TABLE public.ar_return_marks(id bigint primary key, move_id bigint, item_id bigint, expiry date, status text, cancelled_at timestamptz);
+ CREATE TABLE public.ar_customers(id bigint primary key, name text not null, credit_limit numeric(14,2), kind text not null default 'credit');
+ CREATE TABLE public.ar_limit_requests(id bigint generated always as identity primary key, customer_id bigint not null, old_limit numeric(14,2), new_limit numeric(14,2) not null, status text not null default 'pending', requested_at timestamptz not null default now());
+ CREATE TABLE public.ar_customers_sync_state(id int primary key, synced_at timestamptz not null);insert into public.ar_customers_sync_state values (1,now()-interval '5 minutes');
+ GRANT INSERT, UPDATE ON public.ar_limit_requests TO authenticated;
+ insert into public.ar_customers values (101,'عميل تجربة',1000,'credit'),(102,'عميل تاني',null,'credit'),(103,'عميل توصيل',0,'pickup'),(104,'طلبه قديم',500,'credit'),(105,'اتغيّر بإيده',900,'credit');
+ insert into public.ar_limit_requests(customer_id,old_limit,new_limit,status,requested_at) values (104,500,700,'pending',now()-interval '40 days'),(105,500,900,'pending',now()),(101,500,1000,'applied',now());`);
  await db.exec(read('202611202100_ar_item_ops.sql'));
  await db.exec(`insert into public.ar_item_ops(kind,item_id,qty,status) values ('barcode',1,3,'cancelled')`);
  await db.exec(read('202612312130_ar_item_ops_robot.sql'));await db.exec(read('202612312130_ar_item_ops_robot.sql')); // applied twice: safe
  await db.exec(read('202701010300_ar_item_ops_short.sql'));await db.exec(read('202701010300_ar_item_ops_short.sql'));
  await db.exec(read('202701010430_ar_item_ops_fix_line.sql'));await db.exec(read('202701010430_ar_item_ops_fix_line.sql'));
+ await db.exec(read('202701012000_ar_item_ops_climit.sql'));await db.exec(read('202701012000_ar_item_ops_climit.sql'));
+ // a limit asked for weeks ago waits for his press; one that is on the card already is closed
+ assert.deepEqual((await db.query("select item_id::int i,item_name n,args,status,why is not null as why from public.ar_item_ops where kind='climit'")).rows,[{i:104,n:'طلبه قديم',args:{from:500,to:700},status:'failed',why:true}]);
+ assert.deepEqual((await db.query('select status from public.ar_limit_requests order by id')).rows.map((r)=>r.status),['cancelled','cancelled','applied']);
+ await db.exec("delete from public.ar_item_ops where kind='climit'");
  await db.exec(`GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;`);
  await db.query(`insert into public.ar_sync_keys values ($1,null)`,[crypto.createHash('sha256').update(KEY).digest('hex')]);
  const L=(o)=>({p:1,u:0,b:0,k:1,c:10,x:'2029-05-28',...o});
@@ -86,6 +97,46 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   for(const k of ['invdisc','invexp'])await assert.rejects(()=>ask(cid(35),k,5,{move:905,x:'2029-05',from:21.35,to:20},1,STAFF),/owner only/);
   await act(e.id,'cancel');await db.query('delete from public.ar_item_ops where id = any($1)',[[d.id,z.id,e.id]]);await db.query('delete from public.ar_return_marks where id=90')};
  await lineTest();
+
+ // a customer's credit limit (2027-01-01): item_id is the customer's number
+ const limitTest=async()=>{const at=await count(),sync=(id,v)=>db.query('update public.ar_customers set credit_limit=$2 where id=$1',[id,v]),synced=(t)=>db.query('update public.ar_customers_sync_state set synced_at='+t),st=async(id)=>(await row(id)).status;
+  for(const [who,args,why] of [[999,{from:0,to:5},'customer'],[103,{from:0,to:5},'customer'],[101,{from:1000},'limit'],[101,{from:1000,to:'-5'},'limit'],[101,{from:1000,to:'5.555'},'limit'],[101,{from:1000,to:100000001},'limit'],[101,{to:1500},'limit_changed'],[101,{from:900,to:1500},'limit_changed'],[101,{from:1000,to:1000},'limit_same']])
+   assert.equal((await ask(cid(40),'climit',who,args)).error,why,who+JSON.stringify(args));
+  for(const uid of [STAFF,''])await assert.rejects(()=>ask(cid(40),'climit',101,{from:1000,to:1500},1,uid),/owner only/);
+  assert.equal(await count(),at);
+  const a=await ask(cid(41),'climit',101,{from:1000,to:1500.5,junk:1});assert.deepEqual(await row(a.id),{kind:'climit',i:101,qty:1,args:{from:1000,to:1500.5},status:'pending',why:null,result:null,fin:false});
+  assert.equal((await db.query('select item_name n from public.ar_item_ops where id=$1',[a.id])).rows[0].n,'عميل تجربة','the name is the system\'s own');
+  assert.deepEqual([(await ask(cid(41),'climit',101,{from:1000,to:1500.5})).id,(await ask(cid(42),'climit',101,{from:1000,to:1500.5})).id],[a.id,a.id]);
+  // he changed his mind: the new number in place of the one that waits; a customer with no limit
+  const b2=await ask(cid(43),'climit',101,{from:1000,to:2000});assert.deepEqual([b2.ok,await st(a.id),await st(b2.id)],[true,'cancelled','pending']);
+  const n=await ask(cid(44),'climit',102,{from:0,to:300});assert.deepEqual([n.ok,(await row(n.id)).args],[true,{from:0,to:300}]);
+  // not while the robot types it
+  await db.query("update public.ar_item_ops set status='running' where id=$1",[b2.id]);assert.equal((await ask(cid(45),'climit',101,{from:1000,to:1700})).error,'limit_running');
+  await sync(101,2000);assert.equal(await st(b2.id),'running','the robot says it itself');
+  assert.equal((await report(b2.id,'done')).ok,true);
+  // an older copy comes in after it: the limit it says is not believed for half an hour, and closes nothing
+  await sync(101,1000);assert.equal((await ask(cid(46),'climit',101,{from:1000,to:1700})).error,'limit_changed');
+  const back=await ask(cid(47),'climit',101,{from:2000,to:1000});assert.equal(back.ok,true);await sync(101,1000);assert.equal(await st(back.id),'pending');
+  // the night: no sync for hours, so what the robot typed is still the limit. An old copy that says the same old limit again closes nothing, however late
+  const old=(h)=>db.query("update public.ar_item_ops set done_at=now()-($2||' hours')::interval where id=$1",[b2.id,h]);
+  await old(8);await synced("now()-interval '9 hours'");await sync(101,1000);assert.equal(await st(back.id),'pending','nothing new about the limit');
+  assert.equal((await ask(cid(48),'climit',101,{from:1000,to:1700})).error,'limit_changed');await db.query("update public.ar_item_ops set status='cancelled' where id=$1",[back.id]);
+  assert.equal((await ask(cid(49),'climit',101,{from:2000,to:2000})).error,'limit_same');
+  // in the morning a sync goes through: the card is believed again
+  await synced('now()');assert.equal((await ask(cid(50),'climit',101,{from:2000,to:1700})).error,'limit_changed');
+  const m=await ask(cid(51),'climit',101,{from:1000,to:1700});assert.equal(m.ok,true);await sync(101,1700);assert.deepEqual([await st(m.id),(await row(m.id)).result],['done',{by:'hand'}],'typed by hand in PharmaFly');
+  // closed by hand is the card's own word: another change by hand right after it is believed at once; so is one right after the robot's
+  await sync(101,1900);const k=await ask(cid(52),'climit',101,{from:1900,to:2500});assert.equal(k.ok,true);await db.query("update public.ar_item_ops set status='running' where id=$1",[k.id]);assert.equal((await report(k.id,'done')).ok,true);
+  const q=async()=>Number((await db.query('select public.ar_climit_now(101) v')).rows[0].v);assert.equal(await q(),2500);await sync(101,2500);assert.equal(await q(),2500);await sync(101,4000);assert.equal(await q(),4000);
+  // two by the robot before any copy: the last one holds
+  const k2=await ask(cid(53),'climit',101,{from:4000,to:100});await db.query("update public.ar_item_ops set status='running' where id=$1",[k2.id]);await report(k2.id,'done');const k3=await ask(cid(54),'climit',101,{from:100,to:0});assert.equal(k3.ok,true);
+  await db.query("update public.ar_item_ops set status='running' where id=$1",[k3.id]);await report(k3.id,'done');assert.equal(await q(),0);await sync(101,100);assert.equal(await q(),0,'a copy taken between the two');
+  // one that stopped is closed by his hand too; another number closes nothing
+  await db.query("update public.ar_item_ops set status='failed',why='x' where id=$1",[n.id]);await sync(102,250);assert.equal(await st(n.id),'failed');await sync(102,300);assert.deepEqual([await st(n.id),(await row(n.id)).why],['done',null]);
+  await db.query('insert into public.ar_customers values (106,$1,50)',['جديد']);
+  for(const p of ['INSERT','UPDATE'])assert.equal((await db.query("select has_table_privilege('authenticated','public.ar_limit_requests',$1) v",[p])).rows[0].v,false,'an old page is told, not left waiting');
+  await db.query('delete from public.ar_item_ops where id = any($1)',[[a.id,b2.id,n.id,back.id,m.id,k.id,k2.id,k3.id]]);assert.equal(await count(),at)};
+ await limitTest();
 
  // ---------- nobody else ----------
  for(const uid of [STAFF,''])await assert.rejects(()=>ask(cid(9),'unshort',5,{},1,uid),/owner only/);

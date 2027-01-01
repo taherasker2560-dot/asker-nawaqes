@@ -50,8 +50,9 @@ run('Customer limit: «✏️ تعديل الحد» on his card, the new limit w
  await page.evaluate(()=>{
   window.__tables.ar_customers=[{id:101,name:'أحمد محمود',credit_limit:5000,balance:4650,last_at:'2026-11-20T11:00:00',last_kind:'sale',moves:1}];
   window.__tables.ar_customer_moves=[{id:11,customer_id:101,at:'2026-11-20T11:00:00',kind:'sale',total:100,paid:0,balance:4650,items:[{n:'B',p:1,u:0,k:1,s:100,d:0}]}];
-  window.__tables.ar_customer_phones=[];window.__tables.ar_limit_requests=[];
+  window.__tables.ar_customer_phones=[];
  });
+ await require('./robot-ops-fake.cjs')(page);const ops=async()=>(await table('ar_item_ops')).map(r=>[r.kind,r.item_id,r.args.from,r.args.to,r.status]);
  const open=async()=>{await page.click('[data-group="accounts"]');await page.waitForSelector('#cuBox:not(.hidden)');await page.click('#cuChips [data-cu-view="all"]');await page.click('#cuRows [data-cu="101"]');await page.waitForSelector('#cuSt:not(.hidden) .cu-mv')};
  await open();
  await page.waitForSelector('#cuSt [data-cu-lim-edit]');
@@ -64,19 +65,28 @@ run('Customer limit: «✏️ تعديل الحد» on his card, the new limit w
  assert.match(await text(page,'#cuSt .cu-note'),/اكتب الحد بالأرقام/);
  await page.fill('#cuLimIn','8000');await page.click('#cuSt [data-cu-lim-save]');
  await page.waitForSelector('#cuSt .cu-lim-wait');
- assert.match(await text(page,'#cuSt .cu-lim-wait'),/الحد الجديد 8,000 ج مستني يتنفذ في فارمافلاي/);
- const r1=(await table('ar_limit_requests'))[0];
- assert.deepEqual({c:r1.customer_id,o:r1.old_limit,n:r1.new_limit,s:r1.status},{c:101,o:5000,n:8000,s:'pending'});
- // «غيّره»: the same waiting row gets the new number
+ assert.match(await text(page,'#cuSt .cu-lim-wait'),/الحد الجديد 8,000 ج مستني الروبوت/);
+ assert.deepEqual(await ops(),[['climit',101,5000,8000,'pending']]);
+ // «غيّره»: the new number in place of the one that waits
  await page.click('#cuSt [data-cu-lim-edit]');assert.equal(await page.inputValue('#cuLimIn'),'8000');
  await page.fill('#cuLimIn','9000');await page.click('#cuSt [data-cu-lim-save]');
  await page.waitForFunction(()=>/9,000/.test(document.querySelector('#cuSt .cu-lim-wait')?.textContent||''));
- assert.deepEqual((await table('ar_limit_requests')).map(r=>[r.new_limit,r.status]),[[9000,'pending']],'one waiting row');
+ assert.deepEqual((await ops()).map(r=>r.slice(3)),[[8000,'cancelled'],[9000,'pending']],'one waiting row');
+ if(process.env.SHOT_DIR)await (await page.$('#cuSt')).screenshot({path:process.env.SHOT_DIR+'/limit-customer-wait.png'});
  // «الغيه» (a confirm): back to the button
  page.once('dialog',(d)=>d.accept());
  await page.click('#cuSt [data-cu-lim-drop]');
  await page.waitForSelector('#cuSt .cu-lim-btn');
- assert.deepEqual((await table('ar_limit_requests')).map(r=>r.status),['cancelled']);
+ assert.deepEqual((await ops()).map(r=>r[4]),['cancelled','cancelled']);
+ // the robot stops: why, and «جرّب تاني»; while it types there is no button; done = the new limit is said before the customers' list comes
+ const set=(o)=>page.evaluate((x)=>Object.assign(window.__tables.ar_item_ops.slice(-1)[0],x),o),again=async()=>{await page.click('#cuSt [data-cu-back]');await page.click('#cuRows [data-cu="101"]');await page.waitForSelector('#cuSt:not(.hidden) [class*="cu-lim"]')};
+ await page.click('#cuSt [data-cu-lim-edit]');await page.fill('#cuLimIn','7000');await page.click('#cuSt [data-cu-lim-save]');await page.waitForSelector('#cuSt .cu-lim-wait');
+ await set({status:'failed',why:'فارمافلاي مقفول'});await again();assert.match(await text(page,'#cuSt .cu-lim-stop'),/الحد الجديد 7,000 ج الروبوت وقف.*جرّب تاني.*غيّره.*الغيه.*فارمافلاي مقفول/);
+ if(process.env.SHOT_DIR)await (await page.$('#cuSt')).screenshot({path:process.env.SHOT_DIR+'/limit-customer-stop.png'});
+ await page.click('#cuSt [data-cu-lim-again]');await page.waitForFunction(()=>/مستني الروبوت/.test(document.querySelector('#cuSt .cu-lim-wait')?.textContent||''));assert.equal((await ops()).slice(-1)[0][4],'pending');
+ await set({status:'running'});await again();assert.match(await text(page,'#cuSt .cu-lim-wait'),/الروبوت بيكتبه دلوقتي/);assert.equal(await page.$('#cuSt [data-cu-lim-drop], #cuSt [data-cu-lim-edit]'),null);
+ await set({status:'done',done_at:new Date().toISOString()});await page.waitForFunction(()=>/اتغيّر في فارمافلاي ✓ حده دلوقتي 7,000 ج/.test(document.querySelector('#cuSt')?.textContent||''),null,{timeout:12000});
+ await page.click('#cuSt [data-cu-lim-edit]');assert.equal(await page.inputValue('#cuLimIn'),'7000');await page.click('#cuSt [data-cu-lim-cancel]');
  // a staff member: no button
  await page.evaluate(()=>{window.AskerStaff.isStaff=()=>true});
  await page.click('#cuSt [data-cu-back]');await page.waitForSelector('#cuRows [data-cu="101"]');

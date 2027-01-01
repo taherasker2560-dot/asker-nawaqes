@@ -43,4 +43,5 @@ const fits=(page)=>page.evaluate(()=>document.documentElement.scrollWidth<=docum
 const lose=(page,name,when)=>page.evaluate(([n,w])=>{const c=window.AskerApp.client,o=c.__rpc||(c.__rpc=c.rpc);let once=true;c.rpc=async(f,a)=>{if(f!==n||!once)return o(f,a);once=false;if(w==='after')await o(f,a);return {data:null,error:{message:'TypeError: Failed to fetch',code:''}}}},[name,when]);
 const wait=(page,c,re)=>page.waitForFunction(([s,r])=>new RegExp(r).test(document.querySelector(s).textContent.replace(/\s+/g,' ')),[c,re.source],{timeout:15000});
 
-module.exports={run,assert,ym,SOON,my,T0,STOCK,COUNT,CUSTOMERS,BOXES,VENDORS,seed,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER};
+const robotOps=require('./robot-ops-fake.cjs');
+module.exports={robotOps,run,assert,ym,SOON,my,T0,STOCK,COUNT,CUSTOMERS,BOXES,VENDORS,seed,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER};

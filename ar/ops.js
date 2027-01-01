@@ -36,11 +36,27 @@
     }
     // an operation chosen on an item from the search card (owner 2026-11-20, migration 202611202100): a barcode print waits until the laptop carries it out
     for (const o of itemOps || []) {
-      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `${{ short: 'ضيف للنواقص', unshort: 'شيل من النواقص', invqty: 'تصليح كمية في فاتورة شراء', invdisc: 'تصليح خصم في فاتورة شراء', invexp: 'تصليح صلاحية في فاتورة شراء', unreturn: 'شيل علامة مرتجع من فاتورة شراء' }[o.kind] || `طباعة ${num(o.qty)} ملصق باركود`}: ${o.item_name || '#' + o.item_id}` });
+      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `${{ short: 'ضيف للنواقص', unshort: 'شيل من النواقص', invqty: 'تصليح كمية في فاتورة شراء', invdisc: 'تصليح خصم في فاتورة شراء', invexp: 'تصليح صلاحية في فاتورة شراء', unreturn: 'شيل علامة مرتجع من فاتورة شراء', climit: `حد آجل جديد (${num((o.args || {}).to) > 0 ? money((o.args || {}).to) + ' ج' : 'من غير حد'})` }[o.kind] || `طباعة ${num(o.qty)} ملصق باركود`}: ${o.item_name || '#' + o.item_id}` });
     }
     return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
-  const api = { money, statusText, merge, STATUS };
+  // a customer's limit as the robot changes it (the climit rows of ar_item_ops, newest first; 2027-01-01): what it is now, and the change that did not end yet.
+  // What the robot typed is on the customers' list only with a copy of the pharmacy taken after it: until the sync went through half an hour after it, it is the limit, unless the
+  // card says one that is none of theirs (changed by hand since). The server counts the same way (ar_climit_now)
+  function limitState(rows, card, synced) {
+    const l = rows || [], t = Date.parse(synced || '') || 0, c = num(card), mine = l.filter((r) => r.status === 'done' && r.done_at && (r.result || {}).by !== 'hand' && Date.parse(r.done_at) > t - 18e5)
+      .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at) || b.id - a.id), on = mine.some((r) => c === num(r.args.from) || c === num(r.args.to));
+    return { now: on ? num(mine[0].args.to) : c, done: on ? mine[0] : null, open: l.find((r) => ['pending', 'running', 'failed'].includes(r.status)) || null };
+  }
+  // read whole: the card's limit, the changes, the last sync
+  async function readLimit(client, id) {
+    const [c, o, s] = await Promise.all([client.from('ar_customers').select('id,credit_limit').eq('id', id).limit(1),
+      client.from('ar_item_ops').select('id,status,args,why,done_at,result').eq('kind', 'climit').eq('item_id', id).order('id', { ascending: false }).limit(8), client.from('ar_customers_sync_state').select('synced_at').eq('id', 1).limit(1)]);
+    for (const r of [c, o, s]) if (r.error) throw r.error;
+    const card = num(((c.data || [])[0] || {}).credit_limit);
+    return { card, ...limitState(o.data, card, ((s.data || [])[0] || {}).synced_at) };
+  }
+  const api = { money, statusText, merge, STATUS, limitState, readLimit };
   root.AskerOpsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -74,7 +90,7 @@
       const [o, s, io] = await Promise.all([
         db().from('ar_ops').select('id,kind,party_id,party_name,amount,items,status,created_at').order('created_at', { ascending: false }).limit(40),
         db().from('ar_temp_sales').select('no,kind,customer_name,items,total,status,created_at').not('adam_request', 'is', null).order('created_at', { ascending: false }).limit(40),
-        db().from('ar_item_ops').select('id,kind,item_id,item_name,qty,status,created_at').order('created_at', { ascending: false }).limit(40),   // before the migration this one is simply empty
+        db().from('ar_item_ops').select('id,kind,item_id,item_name,qty,args,status,created_at').order('created_at', { ascending: false }).limit(40),   // before the migration this one is simply empty
       ]);
       if (o.error) throw o.error;
       if (s.error) throw s.error;

@@ -1,7 +1,7 @@
 // The confirmation cards of «اسأل السيستم» (owner 2026-12-30: «ابنيها» … «انا عاوز كل العمليات»): the answer brings a proposal (ids and numbers only), the page reads the
 // names, balances and stock itself and shows a card; NOTHING is written before «نفّذ», once per card, the same way the operation's own screen writes it. The fake function
 // answers here: no brain and no server are ever called. Made-up data only: the repository is public.
-const {run,assert,SOON,boot,propose,says,writes,rowsOf,off,go,shot,fits,wait,LATER}=require('./ask-ops-kit.cjs');
+const {run,assert,SOON,boot,propose,says,writes,rowsOf,off,go,shot,fits,wait,LATER,robotOps}=require('./ask-ops-kit.cjs');
 
 run('Ask ops: a payment. Two names wait for his tap; the balance before and after; nothing before «نفّذ», one bill after it, even on a double press; cancelling it; the next question tells what became of it',async({page})=>{
  await boot(page);await page.evaluate(()=>{window.__fakeWrites.length=0});
@@ -115,8 +115,8 @@ run('Ask ops: the order, credit, limit, number, note, WhatsApp, waiting list; wh
  c=await propose(page,{kind:'credit',customers:[101],on:false});await go(page,c);assert.deepEqual((await rowsOf(page,'ar_customer_stops')).map((r)=>r.customer_id),[101]);
  c=await propose(page,{kind:'credit',customers:[101],on:false});assert.match(await says(page,c),/موقوف أصلًا/);assert.ok(await off(page,c));
  c=await propose(page,{kind:'credit',customers:[101],on:true});await go(page,c);assert.equal((await rowsOf(page,'ar_customer_stops')).length,0);
- c=await propose(page,{kind:'limit',customers:[101],amount:1500});assert.match(await says(page,c),/الحد دلوقتي 1,000 ج/);await go(page,c);
- assert.deepEqual((await rowsOf(page,'ar_limit_requests')).map((r)=>[r.customer_id,r.old_limit,r.new_limit]),[[101,1000,1500]]);
+ await robotOps(page);c=await propose(page,{kind:'limit',customers:[101],amount:1500});assert.match(await says(page,c),/الروبوت هيسجّلها في فارمافلاي/);assert.match(await says(page,c),/الحد دلوقتي 1,000 ج/);await shot(page,'limit-phone');await go(page,c);
+ assert.deepEqual((await rowsOf(page,'ar_item_ops')).map((r)=>[r.kind,r.item_id,r.item_name,r.args]),[['climit',101,'عميل تجربة أ',{from:1000,to:1500}]]);assert.match(await says(page,c),/اتبعت للروبوت/);
  c=await propose(page,{kind:'whatsapp',customers:[101],text:'السلام عليكم'});assert.match(await says(page,c),/مفيش رقم متسجل له/);assert.ok(await off(page,c));
  c=await propose(page,{kind:'phone',customers:[101],phone:'010 0000 0000',name:'الابن'});await go(page,c);
  assert.deepEqual((await rowsOf(page,'ar_customer_phones')).map((r)=>[r.customer_id,r.phone,r.contact_name]),[[101,'201000000000','الابن']]);
