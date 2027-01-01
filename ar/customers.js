@@ -1054,62 +1054,67 @@
     if (ownerHere()) loadLimit(st);
     followPays(st);
   }
-  // ---------- «✏️ تعديل الحد» (owner 2026-11-22: «اعمل لي اوبشن ان انا اعدل الحدود دي في السيستم من العملاء … وانا هعلمك تعديل الحد … عشان لو انا عدلت الحد اديلك الامر ان انت تخش تعدله»;
-  // migration 202611220100). The new limit WAITS («مستني يتنفذ في فارمافلاي») until the robot changes it in PharmaFly on his order; when PharmaFly's card says it (the
-  // customers' sync), the server closes it by itself. One waiting request per customer; the owner only. ----------
+  // ---------- «✏️ تعديل الحد» (owner 2026-11-22: «اعمل لي اوبشن ان انا اعدل الحدود دي في السيستم من العملاء … وانا هعلمك تعديل الحد … عشان لو انا عدلت الحد اديلك الامر ان انت تخش تعدله»).
+  // Since 2027-01-01 his press is the robot's order: one climit row of ar_item_ops per customer (migration 202701012000, Hub\purchase_entry\CUST_LIMIT.ps1), followed here until it ends.
+  // Typed by hand in PharmaFly meanwhile = the customers' sync closes it. The owner only. ----------
+  const LIM = { pending: 'مستني الروبوت', running: 'الروبوت بيكتبه دلوقتي', failed: 'الروبوت وقف' };
   async function loadLimit(me, quiet) {
+    clearTimeout(me.limTimer);
     try {
-      const { data, error } = await db().from('ar_limit_requests').select('id,new_limit,requested_at').eq('customer_id', me.c.id).eq('status', 'pending').limit(1);
-      if (error) throw error;
-      me.limReq = (data || [])[0] || null; me.limOff = false;
-    } catch (e) { me.limReq = null; me.limOff = true; }   // the table is not on the server yet: nothing shows
-    if (st === me && !quiet) drawStatement(true);
+      me.lim = await root.AskerOpsLib.readLimit(db(), me.c.id);
+      me.c.credit_limit = me.lim.card;   // the list may be some minutes old
+    } catch (e) { if (!me.lim) me.lim = null; }   // no internet: what was shown stays, and with nothing shown yet the button does not come
+    if (st !== me) return;
+    // looked at again while the robot has it; never while he types
+    if (me.lim && me.lim.open && me.lim.open.status !== 'failed') me.limTimer = setTimeout(() => { if (st === me) { if (root.document.hidden || me.limEdit || me.limBusy) me.limTimer = setTimeout(() => st === me && loadLimit(me), 8000); else loadLimit(me); } }, 8000);
+    const now = JSON.stringify([me.lim, me.limMsg]);
+    if (!quiet && now !== me.limSeen) { me.limSeen = now; if (!me.limEdit) drawStatement(true); }
   }
+  const limMoney = (v) => (num(v) > 0 ? `${money(v)} ج` : 'من غير حد');
   function limHtml() {
-    if (!st || !ownerHere() || st.limOff || st.limReq === undefined) return '';
-    const msg = st.limMsg ? `<p class="status cu-note ${st.limBad ? 'bad' : 'good'}">${esc(st.limMsg)}</p>` : '';
+    if (!st || !ownerHere() || !st.lim) return '';
+    const msg = st.limMsg ? `<p class="status cu-note ${st.limBad ? 'bad' : 'good'}">${esc(st.limMsg)}</p>` : '', x = st.lim.open;
     if (st.limEdit) {
-      const v = st.limReq ? st.limReq.new_limit : limitOf(st.c) || '';
+      const v = x ? x.args.to : st.lim.now || '';
       return `<div class="cu-lim"><label class="hint" for="cuLimIn">الحد الجديد</label><input id="cuLimIn" type="number" inputmode="decimal" min="0" step="100" dir="ltr" value="${esc(v)}" />` +
-        `<div class="cu-lim-acts"><button type="button" class="cu-lim-ok" data-cu-lim-save${st.limBusy ? ' disabled' : ''}>احفظ</button><button type="button" class="secondary" data-cu-lim-cancel>إلغاء</button></div></div>` + msg;
+        `<div class="cu-lim-acts"><button type="button" class="cu-lim-ok" data-cu-lim-save${st.limBusy ? ' disabled' : ''}>غيّره في فارمافلاي</button><button type="button" class="secondary" data-cu-lim-cancel>إلغاء</button></div></div>` + msg;
     }
-    if (st.limReq) {
-      return `<div class="cu-lim cu-lim-wait"><span><b>الحد الجديد ${esc(money(st.limReq.new_limit))} ج</b> <span class="cu-lim-tag">مستني يتنفذ في فارمافلاي</span></span>` +
-        `<span class="cu-lim-acts"><button type="button" class="linklike" data-cu-lim-edit>غيّره</button><button type="button" class="linklike" data-cu-lim-drop>الغيه</button></span></div>` + msg;
+    if (x) {
+      const b = (k, t) => `<button type="button" class="linklike" data-cu-lim-${k}>${t}</button>`;
+      return `<div class="cu-lim cu-lim-wait${x.status === 'failed' ? ' cu-lim-stop' : ''}"><span><b>الحد الجديد ${esc(limMoney(x.args.to))}</b> <span class="cu-lim-tag">${LIM[x.status]}</span></span>` +
+        (x.status === 'running' ? '' : `<span class="cu-lim-acts">${x.status === 'failed' ? b('again', 'جرّب تاني') : ''}${b('edit', 'غيّره')}${b('drop', 'الغيه')}</span>`) +
+        (x.status === 'failed' && x.why ? `<small class="cu-lim-why">${esc(x.why)}</small>` : '') + '</div>' + msg;
     }
-    return `<button type="button" class="secondary small cu-lim-btn" data-cu-lim-edit>✏️ تعديل الحد</button>` + msg;
+    const d = st.lim.done && st.lim.now !== limitOf(st.c) ? `<p class="status cu-note good">${esc(`اتغيّر في فارمافلاي ✓ حده دلوقتي ${limMoney(st.lim.now)}`)}</p>` : '';
+    return '<button type="button" class="secondary small cu-lim-btn" data-cu-lim-edit>✏️ تعديل الحد</button>' + (msg || d);
   }
-  async function saveLimit() {
+  const LIM_ERR = { limit_changed: 'حده كان اتغيّر من ساعة ما الصفحة اتفتحت. راجعه وجرّب تاني.', limit_same: 'ده نفس الحد اللي في كارته دلوقتي.', limit_running: 'الروبوت بيكتبه دلوقتي. استنى دقيقة.', running: 'الروبوت بيكتبه دلوقتي. استنى دقيقة.', customer: 'العميل ده مش في كروت الآجل.', limit: 'اكتب الحد بالأرقام، صفر أو أكتر.', closed: 'اتقفل قبل كده.' };
+  async function limDo(me, fn, args, good) {
+    me.limBusy = true; me.limMsg = ''; drawStatement();
+    try {
+      const { data, error } = await db().rpc(fn, args);
+      if (error) throw error;
+      if (!data || !data.ok) { me.limMsg = LIM_ERR[(data || {}).error] || 'ما اتنفذتش. جرّب تاني.'; me.limBad = true; } else { me.limEdit = false; me.limId = ''; me.limMsg = good; me.limBad = false; }
+    } catch (e) { me.limMsg = 'ما اتنفذتش: ' + errText(e); me.limBad = true; }
+    try { await loadLimit(me, true); } finally { me.limBusy = false; }   // only now is a second tap a change of this one, not a second request
+    if (st === me) drawStatement();
+  }
+  function saveLimit() {
     const me = st, inp = $('cuLimIn');
     if (!me || me.limBusy || !inp) return;
     const raw = String(inp.value).trim(), v = Math.round(Number(raw) * 100) / 100;
     const bad = (m) => { me.limMsg = m; me.limBad = true; drawStatement(); };
-    if (raw === '' || !Number.isFinite(v) || v < 0 || v > 100000000) return bad('اكتب الحد بالأرقام، صفر أو أكتر.');
-    if (!me.limReq && v === (Number(limitOf(me.c)) || 0)) return bad('ده نفس الحد اللي في كارته دلوقتي.');
-    me.limBusy = true; me.limMsg = '';
-    try {
-      const q = me.limReq
-        ? db().from('ar_limit_requests').update({ new_limit: v }).eq('id', me.limReq.id).eq('status', 'pending')
-        : db().from('ar_limit_requests').insert({ customer_id: Number(me.c.id), old_limit: limitOf(me.c) || null, new_limit: v });
-      const { error } = await q;
-      if (error) throw error;
-      me.limEdit = false; me.limMsg = 'اتسجّل: الحد الجديد مستني يتنفذ في فارمافلاي.'; me.limBad = false;
-    } catch (e) { me.limMsg = 'ماتحفظش: ' + errText(e); me.limBad = true; }
-    try { await loadLimit(me, true); } finally { me.limBusy = false; }   // only now is a second tap a change of this one, not a second request
-    if (st === me) drawStatement();
+    if (raw === '' || !Number.isFinite(v) || v < 0 || v > 100000000) return bad(LIM_ERR.limit);
+    if (v === me.lim.now) return bad(LIM_ERR.limit_same);
+    // the same number sent twice (the net dropped after the first) is one order
+    if (me.limFor !== v || !me.limId) { me.limFor = v; me.limId = crypto.randomUUID(); }
+    return limDo(me, 'ar_item_op_request', { p_client: me.limId, p_kind: 'climit', p_item: Number(me.c.id), p_name: String(me.c.name || '').slice(0, 200), p_qty: 1, p_args: { from: me.lim.now, to: v } }, '');
   }
-  async function dropLimit() {
-    const me = st;
-    if (!me || !me.limReq || me.limBusy) return;
-    if (!root.confirm(tr('تلغي طلب الحد الجديد؟'))) return;
-    me.limBusy = true;
-    try {
-      const { error } = await db().from('ar_limit_requests').update({ status: 'cancelled' }).eq('id', me.limReq.id).eq('status', 'pending');
-      if (error) throw error;
-      me.limMsg = 'اتلغى.'; me.limBad = false;
-    } catch (e) { me.limMsg = 'ماتلغاش: ' + errText(e); me.limBad = true; }
-    me.limBusy = false;
-    await loadLimit(me);
+  function actLimit(action) {
+    const me = st, x = me && me.lim && me.lim.open;
+    if (!x || me.limBusy) return;
+    if (action === 'cancel' && !root.confirm(tr('تلغي طلب الحد الجديد؟'))) return;
+    return limDo(me, 'ar_item_op_act', { p_id: x.id, p_action: action }, action === 'cancel' ? 'اتلغى.' : '');
   }
   function closeStatement() {
     st = null;
@@ -1172,7 +1177,8 @@
       if (e.target.closest('[data-cu-lim-edit]')) { st.limEdit = true; st.limMsg = ''; drawStatement(); const i = $('cuLimIn'); if (i) { i.focus(); i.select(); } return; }
       if (e.target.closest('[data-cu-lim-cancel]')) { st.limEdit = false; st.limMsg = ''; drawStatement(); return; }
       if (e.target.closest('[data-cu-lim-save]')) { saveLimit(); return; }
-      if (e.target.closest('[data-cu-lim-drop]')) { dropLimit(); return; }
+      if (e.target.closest('[data-cu-lim-again]')) { actLimit('retry'); return; }
+      if (e.target.closest('[data-cu-lim-drop]')) { actLimit('cancel'); return; }
       const keepDraft = () => { const i = $('cuPhoneIn'); if (i) st.phoneDraft = i.value; };
       if (e.target.closest('[data-cu-phone-edit]')) { Object.assign(st, { phoneEdit: true, phoneMsg: '', tels: null }); drawStatement(); return; }
       if (e.target.closest('[data-cu-phone-cancel]')) { Object.assign(st, { phoneEdit: false, phoneMsg: '', tels: null, phoneDraft: '' }); drawStatement(); return; }

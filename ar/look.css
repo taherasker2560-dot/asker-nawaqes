@@ -2727,7 +2727,7 @@ html.night .rb-opts .rb-main { color: var(--ink); }
 /* «✏️ تعديل الحد» on the customer's statement (ar/customers.js, owner 2026-11-22): the new limit waits for the robot in PharmaFly */
 .cu-lim-btn { margin: 8px 0 0; }
 .cu-lim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.cu-lim input { flex: 1 1 140px; min-width: 0; margin: 0; }
+.cu-lim input { flex: 1 1 140px; min-width: 0; min-height: 46px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-size: 17px; text-align: center; }
 .cu-lim .hint { flex: 1 0 100%; margin: 0; }
 .cu-lim-wait { justify-content: space-between; background: var(--rose); border-color: transparent; }
 .cu-lim-tag { display: inline-block; margin-inline-start: 4px; padding: 1px 9px; border-radius: 999px; background: var(--card); color: var(--crimson-ink); font-size: 11.5px; font-weight: 700; }
@@ -2735,6 +2735,8 @@ html.night .rb-opts .rb-main { color: var(--ink); }
 .cu-lim-acts button { margin: 0; }
 .cu-lim-acts .cu-lim-ok { background: var(--rose); color: var(--crimson-ink); border: 1.5px solid var(--crimson); font-weight: 800; box-shadow: none; }
 .cu-lim .linklike { min-height: 0; padding: 0 4px; background: none; color: var(--crimson-ink); font-size: 13px; font-weight: 700; text-decoration: underline; box-shadow: none; }
+.cu-lim-stop .cu-lim-tag { color: var(--bad, #a3162f); }
+.cu-lim-why { flex: 1 0 100%; color: var(--bad, #a3162f); font-size: 12.5px; }
 html.night .cu-lim-wait { background: var(--tint-2, var(--rose)); }
 /* a credit bill over the limit that the owner approved (ar/tempsale.js) */
 .ts-st.ok { background: var(--rose); color: var(--crimson-ink); }

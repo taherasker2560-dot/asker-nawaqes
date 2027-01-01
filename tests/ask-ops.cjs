@@ -38,7 +38,8 @@ assert.deepEqual(P({ kind: 'cancel', what: 'pay', id: '12' }), { kind: 'cancel',
 assert.equal(O.titleOf(P({ kind: 'credit', customers: [1], on: false })), O.T.creditOff);
 // the card says who enters it in PharmaFly
 assert.equal(O.wayOf({ kind: 'payment' }), O.T.byRobot);
-assert.equal(O.wayOf({ kind: 'pay' }), O.T.byRobot); assert.equal(O.wayOf({ kind: 'limit' }), O.T.byHand);
+assert.equal(O.wayOf({ kind: 'pay' }), O.T.byRobot); assert.equal(O.wayOf({ kind: 'limit' }), O.T.byRobot);
+assert.equal(P({ kind: 'cancel', what: 'limit', id: '12' }), null, 'a limit is cancelled as the robot\'s other operations');
 assert.equal(O.wayOf({ kind: 'po' }), O.T.inSystem);
 
 // ---------- what he types ----------
