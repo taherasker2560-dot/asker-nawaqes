@@ -342,6 +342,8 @@ kbd { font: 12px/1 Consolas, monospace; color: var(--muted); background: none; b
   .it-tabbed [data-pane="4"] > #itOffers { grid-column: 8 / span 5; grid-row: 2; }
   .it-tabbed [data-pane="4"] .it-ofhead { margin: 0 0 2px; line-height: 1.25; }
   .it-card.it-tabbed [data-pane="4"] .it-ofhead .it-btn { padding-block: 2px; }
+  .it-tabbed [data-pane="4"] .it-pics .it-ofhead { flex-wrap: wrap; justify-content: flex-start; gap: 4px 8px; }
+  .it-tabbed [data-pane="4"] .it-pics .it-ofhead > b { flex: 1 1 100%; }
   .it-tabbed [data-pane="4"] .it-note { margin: 4px 0 0; font-size: 12px; }
   .it-tabbed [data-pane="4"] :is(.it-profit, .it-ws) .it-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* الشرح كله في التلميح لما الماوس يقف عليه */
   .it-tabbed [data-pane="4"] .it-serials .ag-table :is(th, td) { padding: 4px 8px; }
@@ -2223,6 +2225,8 @@ body:not(.cd-printing) :is(.ag-win, .sa-g) :is(tbody tr.on, tbody tr.sel) .sa-li
 /* الدفعة 123: تاب «أخرى»: «ملاحظات» و«صورة الصنف» (الصور جوه الدفتر، والأساسية بإطار أزرق) */
 .it-notes textarea { display: block; width: 100%; min-height: 64px; margin-top: 4px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 15px; font-weight: 400; line-height: 1.5; color: var(--ink); background: var(--card); resize: vertical; }
 .it-pics, #itOffers, .it-profit, .it-serials, .it-ws { margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--line); }
+.it-cam { display: flex; align-items: center; justify-content: center; min-height: 200px; margin: 8px 0; border-radius: 14px; background: #10161b; overflow: hidden; }
+.it-cam video { display: block; max-width: 100%; max-height: calc(54 * var(--vh, 1vh)); }
 .it-picgrid { display: flex; flex-wrap: wrap; gap: 10px; }
 .it-pic { width: 132px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .it-pic > img { display: block; width: 100%; height: 110px; object-fit: contain; border-radius: 10px; cursor: zoom-in; }

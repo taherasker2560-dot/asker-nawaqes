@@ -865,7 +865,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!it.active && k === 'sale') { miss('الصنف ' + it.name_en + ' ملغى: مايتباعش'); return; }
     if (it.price == null && !it.variable_price && !it.pass_through) { miss(it.name_en + ' مالوش سعر: اكتب سعره في كارت الصنف (Ctrl+I)'); return; }
     const l = lineOf(it);
-    if (gs && gs.x && k === 'sale' && l.track && !l.noStock) l.label = gs.x;
+    if (gs && gs.x && (!gs.sticker || it.by_sticker) && k === 'sale' && l.track && !l.noStock) l.label = gs.x;
     calm();
     b.lines.push(l);
     if (b === bill() && k === kind) sel = b.lines.length - 1;
@@ -3108,8 +3108,9 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
       if (findBusy) return;
       findBusy = true;
       p.err('');
-      let rows = null;
-      try { rows = await ui.call('/rpc/find_sale_doc', { method: 'POST', body: { p: { q: v.q, day: v.q ? '' : v.day, item: v.item } } }); } catch (e) { findBusy = false; if (e.message !== '401') p.err(e.message); return; }
+      let rows = null, item = v.item;
+      try { if (/^\d{6,14}$/.test(ascii(item)) && window.AgzaGs1) { const id = (await window.AgzaGs1.ids(ui.call, ascii(item)))[0]; if (id) item = String(id); }   // باركود العلبة أو ملصقها
+        rows = await ui.call('/rpc/find_sale_doc', { method: 'POST', body: { p: { q: v.q, day: v.q ? '' : v.day, item } } }); } catch (e) { findBusy = false; if (e.message !== '401') p.err(e.message); return; }
       findBusy = false;
       if (pops.indexOf(p) < 0) return;
       findLast = v;

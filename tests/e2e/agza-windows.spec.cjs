@@ -109,7 +109,7 @@ function handle(route){
     assert.equal(await page.isVisible('#welcome'),true);assert.equal(await page.isVisible('#agTabs'),false);
     // آخر بند في «رسومات بيانية توضيحية» باين كله
     await page.click('.ag-menu-btn >> text=تقارير');await page.hover('.ag-has-sub >> text=رسومات بيانية توضيحية');
-    const low=await page.$eval('.ag-menu.open .ag-drop-sub .ag-item:last-child',e=>e.getBoundingClientRect().bottom);assert.ok(low<=730,'آخر بند باين: '+low);
+    const low=await page.$eval('.ag-menu.open .ag-drop-sub .ag-item:last-child',e=>e.getBoundingClientRect().bottom);assert.ok(low<=await page.evaluate(()=>innerHeight),'آخر بند باين: '+low);
     await c.close();
 
     // 7) الموبايل: شاشة واحدة قدام زي ما كان، والبيع مستني تحت باسمه

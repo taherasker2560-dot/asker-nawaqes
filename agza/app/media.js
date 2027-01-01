@@ -172,7 +172,7 @@
     }
     if (gone.has(id)) return ['', ''];
     const k = origin.has(id) ? origin.get(id) : id;
-    const e = edits.get(k), own = index && index[k] ? 'store/img/' + index[k] : '';
+    const e = edits.get(k), f = index && index[k], own = f ? (/^agza\//.test(f) ? f : 'store/img/' + f) : '';   // نسخة التسطيب: «/» = مكان الصورة كامل (صور اتضافت مع التحديث)
     if (e && e.off) return ['', ''];
     if (e && e.img) return [CLOUD + '/storage/v1/object/public/ar-store-img/' + encodeURI(e.img), own];
     return [own, ''];

@@ -1,5 +1,5 @@
 // «أجزا» (2027-01-01): الشاشات بتظبط نفسها على أي مقاس (agza/app/fit.js). شاشة صغيرة أو صفحة مكبّرة كانت بتخنق اسم الصنف: سطر واحد واخد نص الشاشة.
-// بيجرب «كلاسيك» و«عصري» على مقاسات من 1366 لحد 640: اسم الصنف واخد حقه، السطر قصير، الأصناف كتير، مفيش سكرول بالعرض، ومفيش حاجة برة الشباك.
+// بيجرب «كلاسيك» و«عصري» على مقاسات من 1536 لحد 640: اسم الصنف واخد حقه، السطر قصير، الأصناف كتير، مفيش سكرول بالعرض، ومفيش حاجة برة الشباك.
 // وكمان: سحب الشباك ماشي مع الماوس، القايمة والشباك الصغير جوه الشاشة، الرجوع للمقاس الكبير من غير أثر، الطباعة بمقاسها، والموبايل زي ما هو. AGZA_SHOTS=<فولدر> = صور.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const repo=path.resolve(__dirname,'..','..');
@@ -55,9 +55,9 @@ function books(route,o){
     const look=page=>page.evaluate(()=>{const g=document.querySelector('.ag-slot.on .sa-grid'),rows=[...document.querySelectorAll('.ag-slot.on .sa-rows tr')].filter(r=>r.querySelector('td.sa-name')),b=e=>e.getBoundingClientRect(),w=b(document.querySelector('.ag-slot.on .ag-win'));
       return {s:window.AgzaFit.scale,name:Math.round(b(rows[0].querySelector('td.sa-name')).width),pic:Math.round(b(rows[0].querySelector('.ph')).width),row:Math.max(...rows.map(r=>Math.round(b(r).height))),grid:Math.round(b(g).height),over:g.scrollWidth-g.clientWidth,win:[w.left>=-1,w.right<=innerWidth+1],
         cut:[...g.querySelectorAll('thead th')].filter(x=>b(x).width<18||x.scrollWidth>x.clientWidth+1).length,side:document.scrollingElement.scrollWidth-document.documentElement.clientWidth}});
-    const SIZES=[[1366,768],[1248,770],[1248,618],[998,618],[960,1040],[832,515],[640,480]];
+    const SIZES=[[1536,790],[1366,768],[1248,770],[1248,618],[998,618],[960,1040],[832,515],[640,480]];
     for(const design of ['royal','modern']){
-      const {c,page}=await open(1366,768,{design});
+      const {c,page}=await open(1536,790,{design}),lap={};
       await page.evaluate(()=>window.AgzaApp.open('sales'));await page.waitForSelector('.ag-slot.on #saCode');await add(page,'301');await add(page,'302');
       for(const [w,h] of SIZES){
         await page.setViewportSize({width:w,height:h});await page.waitForTimeout(120);await dress(page);
@@ -66,12 +66,15 @@ function books(route,o){
         assert.ok(r.row<=90&&r.grid>=r.row*2,'السطر قصير والجدول شايل أصناف: '+at);
         assert.deepEqual([r.over,r.cut,r.win],[0,0,[true,true]],'الأعمدة كلها باينة والشباك جوه الشاشة: '+at);
         assert.ok(r.side<=0,'الصفحة مابتتسحبش بالعرض: '+at);
-        assert.ok(w===1366?r.s===1:r.s<=1&&r.s>=0.43,'المقاس: '+at);
+        assert.ok(w===1536||(design==='modern'&&w===1366)?r.s===1:r.s<1&&r.s>=0.42,'المقاس: '+at);
+        // «كلاسيك» على شاشة أصغر = نفس رسمة شاشة 1536 بالظبط، فبيشيل نفس عدد الأصناف أو أكتر (كلامه 2027-01-01 «الشاشات كبيرة زياده عن اللزوم و مكان الاصناف ميشيلش عدد كويس زى اللاب»)
+        if(w===1536){lap.grid=r.grid;lap.row=r.row}
+        if(design==='royal'&&w>=998)assert.ok(r.grid>=lap.grid*0.9&&r.row<=lap.row+1,'عدد الأصناف زي الشاشة الكبيرة: '+lap.grid+' '+at);
         await shot(page,'agza-fit-'+design+'-'+w+'x'+h+'.png');
       }
       // رجع كبير: مفيش أي أثر
-      await page.setViewportSize({width:1366,height:768});await page.waitForTimeout(120);
-      assert.deepEqual(await page.evaluate(()=>[AgzaFit.scale,document.getElementById('agFit').textContent,innerWidth,innerHeight,matchMedia('(min-width: 900px)').matches]),[1,'',1366,768,true]);
+      await page.setViewportSize({width:1536,height:790});await page.waitForTimeout(120);
+      assert.deepEqual(await page.evaluate(()=>[AgzaFit.scale,document.getElementById('agFit').textContent,innerWidth,innerHeight,matchMedia('(min-width: 900px)').matches]),[1,'',1536,790,true]);
 
       await page.setViewportSize({width:998,height:618});await page.waitForTimeout(120);
       const k=await page.evaluate(()=>AgzaFit.scale);assert.ok(k<0.9);

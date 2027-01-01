@@ -57,7 +57,7 @@ function fakeBooks(){
   const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
   try{
     const books=fakeBooks(),db=books.db;
-    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo',acceptDownloads:true});
+    const ctx=await browser.newContext({viewport:{width:1536,height:790},timezoneId:'Africa/Cairo',acceptDownloads:true});
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
@@ -180,7 +180,7 @@ function fakeBooks(){
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'«العناصر» على الموبايل');
     await shot('agza-labeldesign-els-412');
     await page.keyboard.press('Escape');await page.waitForSelector(W+' .sa-pop.ld-epop',{state:'detached'});
-    await page.setViewportSize({width:1366,height:768});
+    await page.setViewportSize({width:1536,height:790});
 
     // الصيدلي: الشاشة للمالك والمشرف
     const p2=await ctx.newPage();p2.on('pageerror',e=>errs.push(e.message));

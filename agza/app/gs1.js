@@ -1,7 +1,10 @@
 /* أجزا (2026-12-09): قراية الباركود المربع GS1 (DataMatrix) اللي على علب الدوا، زي Gs1Parser في فارما فلاي.
    القارئ بيكتب سطر زي 01062xxxxxxxxxxx17YYMMDD10LOT21SERIAL (أو بأقواس (01)…(17)…)، وأحيانًا من غير فاصل GS بين الخانات.
    parse(text) بيرجّع { code, alt, gtin, x: 'YYYY-MM' أو null, lot } أو null لو مش GS1:
-   code = الباركود الدولي 13 رقم (GTIN-14 من غير الصفر اللي في أوله)، alt = الـ14 رقم زي ما هم. */
+   code = الباركود الدولي 13 رقم (GTIN-14 من غير الصفر اللي في أوله)، alt = الـ14 رقم زي ما هم.
+   وكمان ملصق فارما فلاي اللي على العلبة (2027-01-01، كلامه «بيضيف تاريخ الصلاحيه للباركود»): 10 أرقام = 1 + كود الصنف (5) + شهر الصلاحية وسنتها.
+   code = الرقم كامل، own = الرقم المطبوع (1 + الكود، متسجل للصنف من النقل)، alt = كود الصنف نفسه، sticker = true. نفس tempsale.js stickerRead.
+   الترتيب: الرقم كامل الأول (ممكن يكون باركود متسجل لصنف تاني)، وبعده own، وبعده alt: agza.js call() للشاشات، وids() تحت للبحث. */
 (function () {
   'use strict';
   const GS = '\u001d';
@@ -49,8 +52,21 @@
     }
     return out;
   }
+  function sticker(text) {
+    const m = /^(1(\d{5}))(\d{2})(\d{2})$/.exec(String(text == null ? '' : text).trim());
+    if (!m || !Number(m[2]) || Number(m[3]) > 12) return null;
+    const y = 2000 + Number(m[4]), dated = Number(m[3]) > 0 && y >= 2010 && y <= new Date().getFullYear() + 15;   // صنف من غير صلاحية: الكود بس
+    return { gtin: null, code: m[0], own: m[1], alt: String(Number(m[2])), x: dated ? y + '-' + m[3] : null, lot: '', sticker: true };
+  }
+  // أكواد الأصناف اللي عليها الرقم المتمرّر (call = ui.call): الرقم كامل، ولو مش متسجل وشكله ملصق: رقم الملصق، وبعده كود الصنف نفسه
+  function ids(call, text) {
+    const s = String(text == null ? '' : text).trim(), st = sticker(s);
+    const ask = (b) => call('/item_barcodes?barcode=eq.' + encodeURIComponent(b) + '&select=item_id').then((r) => (r || []).map((x) => Number(x.item_id)));
+    return ask(s).then((r) => (r.length || !st ? r : ask(st.own).then((o) => (o.length ? o : [Number(st.alt)]))));
+  }
   function parse(text) {
-    const s = String(text || '').trim();
+    const s = String(text || '').trim(), st = sticker(s);
+    if (st) return st;
     if (s.length < 16) return null;
     const f = fields(s);
     const g = f['01'];
@@ -60,5 +76,5 @@
     if (d && dateOk(d)) x = '20' + d.slice(0, 2) + '-' + d.slice(2, 4);
     return { gtin: g, code: g[0] === '0' ? g.slice(1) : g, alt: g, x, lot: f['10'] || '' };
   }
-  window.AgzaGs1 = { parse, fields };
+  window.AgzaGs1 = { parse, fields, sticker, ids };
 })();

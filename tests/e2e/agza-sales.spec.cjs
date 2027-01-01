@@ -160,7 +160,7 @@ function fakeBooks(){
   const browser=await chromium.launch(launchOpts());const errs=[];const shots=process.env.AGZA_SHOTS||'';
   try{
     const books=fakeBooks(),db=books.db;
-    const ctx=await browser.newContext({viewport:{width:1366,height:768},timezoneId:'Africa/Cairo'});
+    const ctx=await browser.newContext({viewport:{width:1536,height:790},timezoneId:'Africa/Cairo'});
     await ctx.route(/^https?:\/\//,route=>{const u=new URL(route.request().url());
       if(u.hostname==='127.0.0.1'&&u.pathname.startsWith('/rest/v1/'))return books.handle(route);
       if(u.hostname==='127.0.0.1')return route.continue();return route.abort()});
@@ -260,7 +260,7 @@ function fakeBooks(){
     await page.setViewportSize({width:412,height:860});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الشريط من غير سكرول بالعرض');
     if(shots){await page.screenshot({path:path.join(shots,'agza-multi-412.png')})}
-    await page.setViewportSize({width:1366,height:768});
+    await page.setViewportSize({width:1536,height:790});
     // Ctrl+F6 (زي شبابيك فارما فلاي): البيع راجع بسطره والمؤشر في الكود، والأصناف بقت تحت بالبحث اللي اتكتب
     await page.keyboard.press('Control+F6');await page.waitForSelector('#saCode');await nRows(1);
     r=await rows();assert.deepEqual([r[0][1],r[0][9]],['201','20.000'],'الفاتورة زي ما هي');
@@ -297,7 +297,7 @@ function fakeBooks(){
     await page.setViewportSize({width:412,height:860});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)<=1,'412: الشباك من غير سكرول بالعرض');
     if(shots){await page.screenshot({path:path.join(shots,'agza-sales-profit-412.png')})}
-    await page.setViewportSize({width:1366,height:768});
+    await page.setViewportSize({width:1536,height:790});
     await page.keyboard.press('Enter');await noPop();
     // ويفتح على القانون تاني كل مرة
     await page.click('[data-opts]');await pop('opts');await page.keyboard.press('Digit5');await pop('profit');
@@ -612,7 +612,7 @@ function fakeBooks(){
     await page.keyboard.type('zx-sn-1');await page.keyboard.press('Enter');
     await page.waitForFunction(s=>/اتباع قبل كده/.test(document.querySelector(s+' .sa-err').textContent),sp);
     if(shots){await page.screenshot({path:path.join(shots,'agza-sales-serial-1366.png')});await page.setViewportSize({width:412,height:860});
-      await page.screenshot({path:path.join(shots,'agza-sales-serial-412.png')});await page.setViewportSize({width:1366,height:768});}
+      await page.screenshot({path:path.join(shots,'agza-sales-serial-412.png')});await page.setViewportSize({width:1536,height:790});}
     await page.click(sp+' [data-snpick="ZX-SN-2"]');await noPop();await nRows(1);
     assert.equal(await page.textContent('.sa-rows tr:nth-child(1) .sa-sn'),'S/N ZX-SN-2');
     await code('206');await pop('serial');await page.waitForSelector(sp+' [data-snpick]');
@@ -848,6 +848,15 @@ function fakeBooks(){
     // «نعم»: «Non registered ExpiryDate» بالشهر اللي على الملصق، وبعدها الاختيار من الموجود
     await code(gs1('300600'));await pop('ask');await page.keyboard.press('KeyY');await pop('exp');await page.keyboard.press('Escape');await noPop();await nRows(3);
     await tasksN(3);assert.deepEqual([db.tasks[2].item_id,db.tasks[2].kind,db.tasks[2].month],[201,'unreg','2030-06']);
+    // ملصق العلبة (2027-01-01): 1 + كود الصنف (5) + شهر الصلاحية وسنتها. الصنف بصلاحيته، بالرقم المتسجل (100202) أو بالكود نفسه
+    await code('1002010327');await msgHas(/هيتباع بالصلاحية المطبوعة على الملصق: 03\/2027/);await noPop();await nRows(4);
+    r=await rows();assert.deepEqual([r[3][1],r[3][7]],['201','03/2027'],'ملصق العلبة');
+    await page.keyboard.press('Minus');await pop('remove');await page.keyboard.type('4');await page.keyboard.press('Enter');await noPop();await nRows(3);
+    // رقم من 10 شكله ملصق بس متسجل باركود لصنف تاني: الصنف ده، ومن غير صلاحية الملصق
+    db.bars['1002010327']=203;await code('1002010327');await noPop();await nRows(4);r=await rows();assert.deepEqual([r[3][1],r[3][7]==='03/2027'],['203',false],'الباركود المتسجل قبل الملصق');delete db.bars['1002010327'];
+    await page.keyboard.press('Minus');await pop('remove');await page.keyboard.type('4');await page.keyboard.press('Enter');await noPop();await nRows(3);
+    {const n=db.bars['100202'];db.bars['100202']=203;await code('1002020000');await nRows(4);r=await rows();assert.equal(r[3][1],'203','الرقم المتسجل للصنف قبل الكود (صنف كوده اتغيّر)');db.bars['100202']=n;
+      await page.keyboard.press('Minus');await pop('remove');await page.keyboard.type('4');await page.keyboard.press('Enter');await noPop();await nRows(3);}
     // «ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm/yyyy» في «اختار الصلاحية»: الرقم بيروح للخانة، والمكتوب بيمشي زي صلاحية الملصق
     await code('201');await pop('exp');
     assert.match(await page.textContent('.sa-pop[data-name="exp"] .sa-xtype'),/ادخل تاريخ الصلاحية المطبوع على الصنف فى هيئة mm\/yyyy/);

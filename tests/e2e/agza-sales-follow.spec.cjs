@@ -84,10 +84,11 @@ function fakeBooks(){
     if(p==='/v_item_list'){
       const id=sp.get('id'),and=sp.get('and')||'';let rows=items;
       if(id&&id.startsWith('eq.'))rows=rows.filter(i=>i.id===Number(id.slice(3)));
+      else if(id&&id.startsWith('in.('))rows=rows.filter(i=>id.slice(4,-1).split(',').includes(String(i.id)));
       else{const ts=[...and.matchAll(/name_en\.ilike\.\*(.*?)\*/g)].map(x=>x[1].toLowerCase());rows=rows.filter(i=>ts.every(t=>i.name_en.toLowerCase().includes(t)||(i.name_ar||'').includes(t)))}
       return json(200,rows);
     }
-    if(p==='/item_barcodes')return json(200,[]);
+    if(p==='/item_barcodes')return json(200,['eq.100201','eq.6220000000201'].includes(sp.get('barcode'))?[{item_id:201}]:[]);
     return json(404,{message:'not here: '+p});
   }
   return {db,handle};
@@ -223,7 +224,7 @@ function fakeBooks(){
     // الصنف: باسمه (واحد بس ← فلتر على طول)، وبكوده
     await page.fill('#sfItem','demogel');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001']);
     assert.equal(last().item_id,202);assert.equal(await page.inputValue('#sfItem'),'202 · DEMOGEL 50G');
-    await page.fill('#sfItem','201');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);assert.equal(last().item_id,201);
+    for(const t of ['201','6220000000201','1002010729']){await page.fill('#sfItem','demogel');await page.keyboard.press('Enter');await rowsAre(['S-2026-000001']);await page.fill('#sfItem',t);await page.keyboard.press('Enter');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);assert.equal(last().item_id,201,t)}   // كود، وباركود العلبة، وملصقها
     await page.click('[data-act="today"]');await rowsAre(['S-2026-000001','S-2026-000002','SR-2026-000001']);
 
     // رقم الفاتورة (من الدفتر أو رقمها في فارما فلاي) والفترة

@@ -1,7 +1,7 @@
 ﻿# بيبني ملف التسطيب من الأول للآخر (على ويندوز، GitHub بيشغّله):
 #   build.ps1 -Version 1.0.0 -Out C:\build     ← C:\build\Agza-Setup.exe، وC:\build\update (اللي «تحديث البرنامج» بينزّله: version.json وملفاته)
 # محركات الدفتر من مواقعها الرسمية بنسخة ثابتة وبصمة SHA-256 متسجلة هنا: ملف اتغيّر = البناء بيقف
-param([Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Cache = '', [switch]$NoInstaller)
+param([Parameter(Mandatory = $true)][string]$Version, [Parameter(Mandatory = $true)][string]$Out, [string]$Cache = '', [string]$Own = '', [switch]$NoInstaller)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $src = Join-Path $Out 'agza'; if (-not $Cache) { $Cache = Join-Path $Out 'cache' }
 New-Item -ItemType Directory -Force -Path $src, $Cache | Out-Null
@@ -53,7 +53,7 @@ $lic = Join-Path $Cache 'postgresql-16.4-COPYRIGHT'
 if (-not (Test-Path $lic)) { & curl.exe -sSfL --retry 4 -o $lic 'https://raw.githubusercontent.com/postgres/postgres/REL_16_4/COPYRIGHT'; if ($LASTEXITCODE) { throw 'license' } }
 if ((Get-Content $lic -Raw) -notmatch 'PostgreSQL Global Development Group') { throw 'license' }
 Copy-Item $lic (Join-Path $bin 'pg\pgsql\LICENSE') -Force
-& node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version; if ($LASTEXITCODE) { throw 'build.mjs' }
+& node --expose-internals (Join-Path $PSScriptRoot 'build\build.mjs') --out $src --version $Version --cache $(if ($Own) { $Own } else { Join-Path $Cache 'own' }); if ($LASTEXITCODE) { throw 'build.mjs' }
 & (Join-Path $PSScriptRoot 'build-exe.ps1') -Out $src -Version $Version
 # «تحديث البرنامج» من جوه أجزا (update.ps1): البرنامج لوحده كام ميجا، والمحركات والصور كل واحد في ملفه ومعاه بصمة اللي جواه (id.txt): بينزلوا لو اتغيّروا بس
 function Get-Sha([string]$t) { $h = [Security.Cryptography.SHA256]::Create(); try { return (($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($t)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $h.Dispose() } }
@@ -80,7 +80,7 @@ $upd = Join-Path $Out 'update'; if (Test-Path $upd) { Remove-Item $upd -Recurse 
 $img = Join-Path $src 'web\store\img'; $bid = Set-Id $bin; $pid0 = Set-Id $img
 $app = @(Get-Tree (Join-Path $src 'web') | Where-Object { -not $_.StartsWith('store\img\') } | ForEach-Object { , @("web\$_", (Join-Path $src "web\$_")) }) + @('Agza.exe', 'Agza32.exe' | ForEach-Object { , @($_, (Join-Path $src $_)) })
 $v = [ordered]@{ version = $Version; app = New-Part 'app' $Version $app; engines = New-Part 'engines' '' @(Get-Tree $bin | ForEach-Object { , @("bin\$_", (Join-Path $bin $_)) }); photos = New-Part 'photos' '' @(Get-Tree $img | ForEach-Object { , @("img\$_", (Join-Path $img $_)) }) }
-$v.engines.id = $bid; $v.photos.id = $pid0
+$v.engines.id = $bid; $v.photos.id = $pid0; $v.own = [IO.File]::ReadAllText((Join-Path $src 'web\agza\img\items\own.txt')).Trim()
 [IO.File]::WriteAllText((Join-Path $upd 'version.json'), ($v | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
 if ($NoInstaller) { return }
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1

@@ -1231,7 +1231,7 @@ window.AgzaFile(function () {   // كل شباك بنسخته (screens.js)
     if (!it.active) { missed = 'الصنف ' + it.name_en + ' ملغى'; flash(missed, true); return; }
     clearMissed();   // الصنف الصح نزل: رسالة الغلط اللي قبله بتتشال
     const l = lineOf(it);
-    if (gs && gs.x && !l.free) { if (k === 'back') l.label = gs.x; else l.x = gs.x; }
+    if (gs && gs.x && !l.free) { if (k === 'back') { if (!gs.sticker || it.by_sticker) l.label = gs.x; } else if (!gs.sticker) l.x = gs.x; }   // ملصقنا على علبة قديمة: صلاحيته مش صلاحية البضاعة الداخلة
     if (k === 'back' && l.free) { start(l, at(), held); return; }   // «بالقيمة»: من غير «اختيار تاريخ الصلاحية»
     if (k === 'back') {
       if (d.edit && d.edit.orig) {

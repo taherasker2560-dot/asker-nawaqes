@@ -98,7 +98,16 @@
   // أدوات المالك اللي الصيانة بتشتغل بيها بتعدّي من باب واحد في الدفتر (ph.maint_tool)
   var MAINT_TOOLS = ['settings_get', 'restore_info', 'request_refresh', 'request_restore', 'admin_refresh_stats', 'admin_mobiles', 'fix_negative_batches', 'import_items'];
   // ------------------------------------------------------------------ الدفتر (PostgREST)
+  // ملصق العلبة (كود الصنف + الصلاحية، gs1.js) في خانة أي شاشة بتسأل الدفتر عن صنف: الرقم كامل الأول (ممكن باركود متسجل)، وبعده رقم الملصق، وبعده كود الصنف.
+  // by_sticker = الصنف جه من الملصق، يعني الصلاحية اللي فيه صلاحية العلبة دي
+  var ASK_ITEM = { '/rpc/pos_item': 'q', '/rpc/adjust_item': 'q', '/rpc/transfer_item': 'q', '/rpc/purchase_item': 'q', '/rpc/wholesale_line': 'p_q' };
   function call(path, opts) {
+    var k = opts && opts.body ? ASK_ITEM[path] : '', st = k && window.AgzaGs1 ? window.AgzaGs1.sticker(opts.body[k]) : null;
+    if (!st) return callBook(path, opts);
+    var by = function (q) { var b = Object.assign({}, opts.body); b[k] = q; return callBook(path, Object.assign({}, opts, { body: b })); };
+    return callBook(path, opts).then(function (it) { return it || by(st.own).then(function (o) { return o && Number(o.id) !== Number(st.own) ? o : by(st.alt); }).then(function (o) { if (o) o.by_sticker = true; return o; }); });
+  }
+  function callBook(path, opts) {
     opts = opts || {};
     if (isMaint() && MAINT_TOOLS.indexOf(path.replace('/rpc/', '')) >= 0) { opts = { method: 'POST', body: { p_name: path.replace('/rpc/', ''), p_args: opts.body || {} } }; path = '/rpc/maint_tool'; }
     var h = { 'Content-Type': 'application/json', Accept: 'application/json' };
