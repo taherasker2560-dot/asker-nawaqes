@@ -523,7 +523,8 @@
     if (!st || !$('veSt')) return;
     const b = balanceText(st.v.balance);
     // two parts with the «تنزيل من الحساب» card (ar/drawdown.js) between them: a redraw never touches what he is typing there
-    $('veStTop').innerHTML = `<h2 class="notr">${esc(st.v.name)}</h2><p><span>الرصيد</span> <b class="ve-bal ${b.cls}" dir="auto">${esc(b.text)}</b></p>`;
+    $('veStTop').innerHTML = `<h2 class="notr">${esc(st.v.name)}</h2><p><span>الرصيد</span> <b class="ve-bal ${b.cls}" dir="auto">${esc(b.text)}</b></p>` +
+      (ownerHere() && root.AskerCardEdit ? '<button type="button" class="secondary small" data-ve-card>✏️ تعديل الكارت</button>' : '');   // his card in PharmaFly (ar/card-edit.js)
     const more = linkHtml() + numsHtml();
     if (soft && root.AskerBoxes) {
       root.AskerBoxes.swapAround($('veStMore'), more);
@@ -672,6 +673,7 @@
       if (vt) { setTyped(vt.dataset.vnTyped); return; }
       const vc = e.target.closest('[data-vn-clear]');
       if (vc) { clearNum(vc.dataset.vnClear); return; }
+      if (e.target.closest('[data-ve-card]') && st) { root.AskerCardEdit.open('vendor', st.v.id, st.v.name); return; }
       if (e.target.closest('[data-ve-link-send]')) { sendLink(false); return; }
       if (e.target.closest('[data-ve-link-view]')) { viewPage(); return; }
       if (e.target.closest('[data-ve-link-new]')) { sendLink(true); return; }

@@ -1057,6 +1057,8 @@
   // ---------- «✏️ تعديل الحد» (owner 2026-11-22: «اعمل لي اوبشن ان انا اعدل الحدود دي في السيستم من العملاء … وانا هعلمك تعديل الحد … عشان لو انا عدلت الحد اديلك الامر ان انت تخش تعدله»).
   // Since 2027-01-01 his press is the robot's order: one climit row of ar_item_ops per customer (migration 202701012000, Hub\purchase_entry\CUST_LIMIT.ps1), followed here until it ends.
   // Typed by hand in PharmaFly meanwhile = the customers' sync closes it. The owner only. ----------
+  // the rest of his card in PharmaFly (ar/card-edit.js, 2027-01-01)
+  const cardBtn = () => (root.AskerCardEdit ? ' <button type="button" class="secondary small cu-lim-btn" data-cu-card>✏️ تعديل الكارت</button>' : '');
   const LIM = { pending: 'مستني الروبوت', running: 'الروبوت بيكتبه دلوقتي', failed: 'الروبوت وقف' };
   async function loadLimit(me, quiet) {
     clearTimeout(me.limTimer);
@@ -1086,7 +1088,7 @@
         (x.status === 'failed' && x.why ? `<small class="cu-lim-why">${esc(x.why)}</small>` : '') + '</div>' + msg;
     }
     const d = st.lim.done && st.lim.now !== limitOf(st.c) ? `<p class="status cu-note good">${esc(`اتغيّر في فارمافلاي ✓ حده دلوقتي ${limMoney(st.lim.now)}`)}</p>` : '';
-    return '<button type="button" class="secondary small cu-lim-btn" data-cu-lim-edit>✏️ تعديل الحد</button>' + (msg || d);
+    return '<button type="button" class="secondary small cu-lim-btn" data-cu-lim-edit>✏️ تعديل الحد</button>' + cardBtn() + (msg || d);
   }
   const LIM_ERR = { limit_changed: 'حده كان اتغيّر من ساعة ما الصفحة اتفتحت. راجعه وجرّب تاني.', limit_same: 'ده نفس الحد اللي في كارته دلوقتي.', limit_running: 'الروبوت بيكتبه دلوقتي. استنى دقيقة.', running: 'الروبوت بيكتبه دلوقتي. استنى دقيقة.', customer: 'العميل ده مش في كروت الآجل.', limit: 'اكتب الحد بالأرقام، صفر أو أكتر.', closed: 'اتقفل قبل كده.' };
   async function limDo(me, fn, args, good) {
@@ -1174,6 +1176,7 @@
       // the customer's WhatsApp number
       if (!st) return;
       if (e.target.closest('[data-cu-call]')) { st.callOpen = !st.callOpen; drawStatement(); return; }
+      if (e.target.closest('[data-cu-card]')) { root.AskerCardEdit.open('cust', st.c.id, st.c.name); return; }
       if (e.target.closest('[data-cu-lim-edit]')) { st.limEdit = true; st.limMsg = ''; drawStatement(); const i = $('cuLimIn'); if (i) { i.focus(); i.select(); } return; }
       if (e.target.closest('[data-cu-lim-cancel]')) { st.limEdit = false; st.limMsg = ''; drawStatement(); return; }
       if (e.target.closest('[data-cu-lim-save]')) { saveLimit(); return; }

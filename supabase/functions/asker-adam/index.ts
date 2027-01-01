@@ -1234,7 +1234,7 @@ const WEB_LAPTOP_MS = 300_000;
 const PHOTO_RE = /^docs\/\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{6,90}\.(jpg|jpeg|png|webp|pdf)$/;
 // The operations the page can show on its confirmation card (ar/ask-ops.js, owner 2026-12-30). The laptop only proposes one; the page checks it again, reads
 // the names and balances itself, and nothing happens until he presses «نفّذ» there. This function never executes any of them.
-export const OP_KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message', 'paper', 'buyfor'];
+export const OP_KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message', 'paper', 'buyfor', 'card'];
 /** The laptop chat's small table, source line, page to open and proposed operation (Hub AskBrain.ps1 writes them); anything malformed is left out. */
 function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json } {
   const out: { table?: Table; source?: string; open_tab?: string; op?: Json } = {};

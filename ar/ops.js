@@ -36,7 +36,7 @@
     }
     // an operation chosen on an item from the search card (owner 2026-11-20, migration 202611202100): a barcode print waits until the laptop carries it out
     for (const o of itemOps || []) {
-      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `${{ short: 'ضيف للنواقص', unshort: 'شيل من النواقص', invqty: 'تصليح كمية في فاتورة شراء', invdisc: 'تصليح خصم في فاتورة شراء', invexp: 'تصليح صلاحية في فاتورة شراء', unreturn: 'شيل علامة مرتجع من فاتورة شراء', climit: `حد آجل جديد (${num((o.args || {}).to) > 0 ? money((o.args || {}).to) + ' ج' : 'من غير حد'})` }[o.kind] || `طباعة ${num(o.qty)} ملصق باركود`}: ${o.item_name || '#' + o.item_id}` });
+      out.push({ key: 'item' + o.id, table: 'ar_item_ops', id: o.id, at: o.created_at, status: o.status, text: `${{ short: 'ضيف للنواقص', unshort: 'شيل من النواقص', invqty: 'تصليح كمية في فاتورة شراء', invdisc: 'تصليح خصم في فاتورة شراء', invexp: 'تصليح صلاحية في فاتورة شراء', unreturn: 'شيل علامة مرتجع من فاتورة شراء', card: `تعديل كارت ${{ cust: 'عميل', vendor: 'مورد', item: 'صنف' }[(o.args || {}).who] || ''}`, climit: `حد آجل جديد (${num((o.args || {}).to) > 0 ? money((o.args || {}).to) + ' ج' : 'من غير حد'})` }[o.kind] || `طباعة ${num(o.qty)} ملصق باركود`}: ${o.item_name || '#' + o.item_id}` });
     }
     return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }

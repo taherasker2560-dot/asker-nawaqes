@@ -184,6 +184,7 @@
       <h4>الاسم</h4>
       <label class="im-l">الاسم العربي<input id="imName" class="im-in" type="text" maxlength="250" dir="rtl" value="${esc(arName0())}" placeholder="اكتب الاسم الصح بالعربي"></label>
       <label class="im-l">الاسم في فارما فلاي (للقراية بس)<input class="im-in ro" type="text" dir="ltr" translate="no" value="${esc(cur.en)}" readonly></label>
+      ${root.AskerCardEdit ? '<button type="button" class="im-btn" id="imCard">✏️ كارت الصنف في فارمافلاي (الاسم والسعر والوحدات وكل حاجة)</button>' : ''}
       <h4>💊 المادة الفعالة</h4>
       <div class="im-two">
         <label class="im-l">المادة الفعالة بالعربي<input id="imActAr" class="im-in" type="text" maxlength="200" dir="rtl" value="${esc(e.active_ar || '')}"></label>
@@ -211,6 +212,7 @@
     on('imNoImg', async () => { if (await save({ img_off: true })) note('الصورة اتشالت ✔'); });
     on('imImgBack', async () => { if (await save({ img: null, img_off: false })) note('رجعت الصورة الأصلية ✔'); });
     on('imSaveAll', saveAll);
+    on('imCard', () => root.AskerCardEdit.open('item', id, cur.en || cur.title));   // everything PharmaFly keeps on its card (ar/card-edit.js)
     on('imDescOff', async () => { const off = !(edits[id] || {}).desc_off; if (await save({ desc_off: off })) note(off ? 'البيان اتخبّى ✔' : 'البيان رجع ✔'); });
   }
   const val = (id) => (document.getElementById(id) || {}).value || '';
