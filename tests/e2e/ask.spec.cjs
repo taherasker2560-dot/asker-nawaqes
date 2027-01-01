@@ -149,5 +149,5 @@ run('Ask the system: English shows no Arabic of the page\'s own',async({page})=>
  const stripped=()=>{const c=document.getElementById('askPanel').cloneNode(true);c.querySelectorAll('.notr').forEach((n)=>n.remove());return c.textContent+' '+[...c.querySelectorAll('[placeholder],[aria-label]')].map((e)=>(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('aria-label')||'')).join(' ')};
  await page.waitForFunction(`!/[\\u0600-\\u06FF]/.test((${stripped.toString()})())`);
  assert.match(await txt(page,'#askPanel'),/Ask the system.*Ask me anything about the pharmacy/);
- assert.match(await page.getAttribute('#akInput','placeholder'),/Write your question the way you talk/);
+ assert.match(await page.getAttribute('#akInput','placeholder'),/Write your question/);
 });

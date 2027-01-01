@@ -61,6 +61,14 @@ assert.equal(A.mineHtml({ text: '<i>' }), '<div class="ak-msg ak-me">&lt;i&gt;</
 for (const t of Object.keys(A.PAGE)) assert.ok(A.PAGE[t], t);
 
 // the English: nothing of the page's own stays Arabic
+// his photos (2027-01-01): a phone's photo is brought to 2200 on its long side, never made bigger; an × on each page, and the words say how many
+assert.deepEqual([A.shrinkTo(4000, 3000), A.shrinkTo(3000, 4000), A.shrinkTo(900, 1200), A.shrinkTo(0, 0)], [{ w: 2200, h: 1650 }, { w: 1650, h: 2200 }, { w: 900, h: 1200 }, { w: 1, h: 1 }]);
+assert.equal(A.picsHtml([]), '');
+const two = A.picsHtml([{ url: 'blob:a"b', kind: 'image' }, { url: 'blob:c', kind: 'pdf' }]);
+assert.equal((two.match(/data-ak-drop/g) || []).length, 2); assert.match(two, /صفحتين/); assert.match(two, /PDF/); assert.match(two, /blob:a&quot;b/);
+assert.match(A.picsHtml([{ url: 'x' }]), /صورة واحدة/); assert.match(A.picsHtml([{ url: 'x' }, { url: 'x' }, { url: 'x' }]), /3 صور/);
+assert.match(A.mineHtml({ text: 'دخّلها', pics: [{ url: 'blob:a', kind: 'image' }] }), /<img src="blob:a" alt=""><\/div>دخّلها/);
+assert.match(A.cardHtml({ who: 'sys', pending: true, sending: true }, ''), /برفع الصورة…/);
 for (const s of A.WORDS) assert.doesNotMatch(I.translate(s), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s));
 assert.equal(I.translate('اتحدثت 20/12 09:05'), 'Updated 20/12 09:05');
 console.log('PASS: ask the system: the time of the data, the thread, the cards, the English');

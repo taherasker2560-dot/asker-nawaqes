@@ -26,12 +26,12 @@
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261221p" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
     <link rel="stylesheet" href="ar/agza-codes.css?v=codes-20261230a" />
-<link rel="stylesheet" href="ar/ask.css?v=like-20261231a" />
+<link rel="stylesheet" href="ar/ask.css?v=photo-20270101a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=cashfix-20261230a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=fixline-20270101a"></script>
+    <script src="ar/i18n-en.js?v=photo-20270101a"></script>
     <script src="ar/i18n.js?v=plural-20261117a"></script>
   </head>
   <body>
@@ -903,8 +903,10 @@
           <div id="akChat" class="ak-chat" aria-live="polite"></div>
           <div id="akDock" class="ak-dock">
           <div id="akChips" class="ak-chips"></div>
+          <div id="akPics" class="ak-pics" hidden></div>
           <form id="akForm" class="ak-form" autocomplete="off">
-            <input id="akInput" type="text" maxlength="1200" placeholder="اكتب سؤالك زي ما بتكلمني…" aria-label="سؤالك" enterkeyhint="send" />
+            <input id="akInput" type="text" maxlength="1200" placeholder="اكتب سؤالك…" aria-label="سؤالك" enterkeyhint="send" />
+            <label class="ak-cam" aria-label="صورة" title="صورة">📷<input id="akPhoto" type="file" accept="image/*,application/pdf" multiple /></label>
             <span id="akMic"></span>
             <button id="akSend" type="submit" class="ak-send">ابعت</button>
           </form>
@@ -1227,8 +1229,8 @@
     <script src="ar/usage.js?v=ask-20261231a"></script>
     <script src="ar/agza-codes.js?v=codes-20261230a"></script>
     <script src="ar/paybox.js?v=paybox-20261230a"></script>
-    <script src="ar/ask-ops.js?v=fixline-20270101a"></script>
-    <script src="ar/ask.js?v=like-20261231a"></script>
+    <script src="ar/ask-ops.js?v=photo-20270101a"></script>
+    <script src="ar/ask.js?v=photo-20270101a"></script>
     <script src="ar/reports.js?v=codes-20261230a"></script>
     <script src="ar/po-statement.js?v=lists2-20261221n"></script>
     <script src="ar/store-orders.js?v=call-20261221n"></script>

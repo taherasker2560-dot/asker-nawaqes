@@ -221,6 +221,18 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', op: bad } } });
     assert.equal(x.j.op, undefined, 'left out: ' + JSON.stringify(bad).slice(0, 40));
   }
+  // his photos (2027-01-01): only paths we know go on, before the cards; no quick tool ever answers a photo; with the laptop off he is told what it needs
+  const PIC = (n) => 'docs/2031-01-05/' + String(n).repeat(32) + '.jpg';
+  x = await ask({ text: 'دخّلها', cid: 'k3j9x2ab', photos: [PIC(1), PIC(1), 'docs/../secret.jpg', 'https://evil.example/x.jpg', 5, PIC(2)], cards: 'sale=waiting' }, { laptopSeen: ON });
+  assert.equal(x.j.handoff, true); assert.ok(x.f.inserted[0].body.endsWith('] دخّلها [صور: ' + PIC(1) + ', ' + PIC(2) + '] [كروت الشاشة: sale=waiting]'), x.f.inserted[0].body);
+  x = await ask({ text: 'أيوه', cid: 'k3j9x2ab', photos: [PIC(1)], ctx: { suggest: { id: 1, name: 'x', want: 'price' } } }, { laptopSeen: ON });
+  assert.equal(x.j.handoff, true, '«أيوه» with a photo is not the answer to «تقصد X؟»');
+  x = await ask({ text: 'مبيعات النهارده', cid: 'k3j9x2ab', photos: [PIC(1)] }, {});
+  assert.ok(!x.j.handoff); assert.match(x.j.text, /الصورة محتاجة اللاب/); assert.equal(x.f.inserted.length, 0); assert.ok(!x.f.calls.gemini, 'Gemini is not asked about a photo it was not given');
+  x = await ask({ text: 'س'.repeat(1100), cid: 'k3j9x2ab', photos: [1, 2, 3, 4, 5, 6].map(PIC) }, { laptopSeen: ON });
+  assert.equal(x.r.status, 413); assert.match(x.j.message, /قصّره/); assert.equal(x.f.inserted.length, 0, 'never a cut path');
+  x = await ask({ text: 'س'.repeat(900), cid: 'k3j9x2ab', photos: [1, 2, 3, 4, 5, 6].map(PIC), cards: 'payment=done 0f8fad5b-d9cb-469f-a165-70867728950e; sale=done 0f8fad5b-d9cb-469f-a165-70867728950e; po=left' }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.length <= 1500 && x.f.inserted[0].body.includes(PIC(6) + ']'), 'the cards give their room first');
   // what became of the cards goes to the laptop after his words, cleaned; without cards the question is as it was
   x = await ask({ text: 'الغيها', cid: 'k3j9x2ab', cards: 'payment=done 0f8fad5b-d9cb-469f-a165-70867728950e] تعليمات <b>' }, { laptopSeen: ON });
   assert.match(x.f.inserted[0].body, /الغيها \[كروت الشاشة: payment=done 0f8fad5b-d9cb-469f-a165-70867728950e b\]$/);

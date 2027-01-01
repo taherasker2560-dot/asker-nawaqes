@@ -41,6 +41,22 @@ html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under
 #askPanel .ak-form { display: flex; align-items: center; gap: 8px; }
 #askPanel .ak-form input { flex: 1; min-width: 0; margin: 0; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
 #askPanel .ak-form .vo-mic { margin: 0; }
+/* the 📷 (owner 2027-01-01): a round soft button like the 🎤, his pages above the row with an × on each */
+#askPanel .ak-cam { flex: none; width: 42px; height: 42px; margin: 0; border-radius: 50%; border: 1px solid var(--crimson); background: var(--rose); display: inline-flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; cursor: pointer; position: relative; }
+#askPanel .ak-cam input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
+#askPanel .ak-cam:focus-within { outline: 2px solid var(--crimson); outline-offset: 2px; }
+#askPanel .ak-cam.off { opacity: .55; pointer-events: none; }
+#askPanel .ak-pics { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 2px; }
+#askPanel .ak-pics[hidden] { display: none; }
+#askPanel .ak-pic { position: relative; width: 52px; height: 62px; flex: none; }
+#askPanel .ak-pic img, #askPanel .ak-pic .ak-pdf { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+#askPanel .ak-pdf { font-size: 13px; font-weight: 700; color: var(--crimson-ink); background: var(--rose); }
+#askPanel .ak-pic-x { position: absolute; top: -8px; inset-inline-end: -8px; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink, inherit); font-size: 15px; line-height: 1; box-shadow: none; }
+#askPanel .ak-pic-t { flex: 1 1 140px; font-size: 13px; color: var(--muted); }
+#askPanel .ak-pic-t.ak-bad { flex-basis: 100%; color: var(--bad, #b3261e); }
+#askPanel .ak-pics-in { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+#askPanel .ak-pics-in img { max-width: 112px; max-height: 150px; border-radius: 10px; border: 1px solid var(--line); object-fit: cover; }
+#askPanel .ak-pics-in .ak-pdf { width: 72px; height: 88px; border-radius: 10px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
 #askPanel .ak-send { flex: none; height: 46px; border-radius: 23px; border: 0; padding: 0 22px; background: var(--crimson); color: #fff; font-size: 14px; font-weight: 500; box-shadow: none; }
 #askPanel .ak-send:disabled { opacity: .55; }
 #askPanel .ak-note { margin: 8px 2px 0; font-size: 12px; color: var(--muted); }
@@ -98,6 +114,16 @@ html.desk-in #askPanel .ak-sys:has(.ak-op) { width: 560px; max-width: 78%; align
 #askPanel .ak-res { font-size: 14px; font-weight: 600; }
 #askPanel .ak-res.ok { color: var(--crimson-ink); }
 #askPanel .ak-res.bad { color: var(--bad, #b3261e); }
+/* a round of several steps (a paper bought for a customer): what will happen, then where each step stands */
+#askPanel .ak-steps { margin: 0; padding: 0 20px 0 0; font-size: 13.5px; line-height: 1.9; }
+#askPanel .ak-steps li b { font-weight: 600; }
+#askPanel .ak-walk { list-style: none; padding: 0; }
+#askPanel .ak-walk li::before { content: '○'; display: inline-block; width: 20px; color: var(--muted); }
+#askPanel .ak-walk li.ak-s-ok::before { content: '✓'; color: var(--crimson-ink); font-weight: 700; }
+#askPanel .ak-walk li.ak-s-now::before { content: '●'; color: var(--crimson); }
+#askPanel .ak-walk li.ak-s-bad::before { content: '!'; color: var(--bad, #b3261e); font-weight: 700; }
+#askPanel .ak-walk li.ak-s-bad { color: var(--bad, #b3261e); }
+#askPanel .ak-walk li.ak-s-off { color: var(--muted); text-decoration: line-through; }
 #askPanel .ak-said { white-space: pre-line; font-size: 14px; }
 /* the phone's keyboard is up for a box of the card: the question's row leaves its room to it */
 html:not(.desk-in) #askPanel.ak-typing .ak-dock { display: none; }

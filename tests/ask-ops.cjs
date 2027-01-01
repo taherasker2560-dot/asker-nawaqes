@@ -110,6 +110,34 @@ assert.deepEqual([O.revState([{ status: 'approved' }]).text, O.revState([{ statu
 assert.deepEqual([O.markState({ status: 'marked' }).acts, O.markState({ status: 'marked', robot_state: 'typing' }).acts, O.markState({ status: 'returned', robot_state: 'saved' }).final, O.markState({ status: 'cancelled' }).text, O.markState(null).final], [['undo'], [], true, O.T.undone, true]);
 assert.match(O.markState({ status: 'marked', robot_state: 'stopped', robot_note: 'سبب' }).text, /سبب/);
 
+// ---------- a photo's paper, and a paper bought for a customer (2027-01-01) ----------
+const PIC = 'docs/2031-01-05/0123456789abcdef.jpg';
+assert.deepEqual(P({ kind: 'paper', photos: [PIC, PIC, 'docs/../x.jpg', 'https://x/y.jpg', 5], supplier: ' مورد  تجربة ', no: '777001', total: '1000.5' }), { kind: 'paper', doc: 'purchase', supplier: 'مورد تجربة', no: '777001', total: 1000.5, photos: [PIC] });
+assert.equal(P({ kind: 'paper', doc: 'credit', photos: [PIC] }).doc, 'credit');
+assert.equal(P({ kind: 'paper', photos: ['docs/x.jpg'] }), null, 'no photo we know = no card');
+assert.deepEqual(P({ kind: 'buyfor', review: 900, customers: [101], paid: 950, box: 'insta', photos: [PIC] }), { kind: 'buyfor', review: 900, customers: [101], paid: 950, photos: [PIC], box: 'insta' });
+assert.ok(!('box' in P({ kind: 'buyfor', review: 900, customers: [101], box: 'x' })));
+assert.equal(P({ kind: 'buyfor', customers: [101] }), null); assert.equal(P({ kind: 'buyfor', review: 900 }), null);
+// where the round got to: each step after the one before it, and the last word only when all of it is in
+{
+  const now = Date.now(), at = new Date(now).toISOString(), box = { id: 11, name: 'انستا' }, w = { status: 'pending' }, e = { status: 'entered' }, t = { status: 'pending', robot_state: 'typing', robot_state_at: at };
+  const R = (x) => O.roundState({ box, ...x }, now), st = (x) => R(x).steps.map((y) => y.s).join(' ');
+  assert.equal(st({ rev: 'approved', sale: w, pay: w }), 'wait wait wait wait'); assert.deepEqual(R({ rev: 'approved', sale: w, pay: w }).acts, ['undo']);
+  assert.equal(st({ rev: 'entering', sale: w, pay: w }), 'now wait wait wait'); assert.deepEqual(R({ rev: 'entering', sale: w, pay: w }).acts, [], 'being typed: no way back from here');
+  assert.equal(st({ rev: 'entering', sale: t, pay: w }), 'ok now wait wait', 'the sale is typed only once the purchase is saved');
+  assert.equal(st({ rev: 'entered', sale: e, pay: t }), 'ok ok now wait');
+  assert.equal(st({ rev: 'entered', sale: e, pay: e }), 'ok ok ok wait'); assert.ok(!R({ rev: 'entered', sale: e, pay: e }).final, 'the money is still in the drawer');
+  assert.equal(st({ rev: 'entered', sale: e, pay: e, xfer: { status: 'running' } }), 'ok ok ok now');
+  assert.deepEqual([R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'done' } }).text, R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'done' } }).final], [O.T.roundDone, true]);
+  assert.deepEqual(R({ rev: 'entered', sale: e, pay: e, xfer: { status: 'stopped' } }).acts, ['openCash']);
+  assert.deepEqual(R({ rev: 'entered', sale: { status: 'pending', robot_state: 'stopped' }, pay: w }).acts, ['openTemp']);
+  assert.deepEqual([R({ rev: 'failed', sale: w, pay: w }).text, R({ rev: 'failed', sale: w, pay: w }).acts], [O.T.roundStop, ['screen']]);
+  assert.equal(R({ rev: 'ready', sale: w, pay: w }).text, O.T.roundBack, 'the approval was taken back elsewhere: said');
+  assert.deepEqual([R({ rev: 'ready', sale: { status: 'cancelled' }, pay: { status: 'cancelled' } }).text, R({ rev: 'ready', sale: { status: 'cancelled' }, pay: { status: 'cancelled' } }).final], [O.T.undone, true]);
+  const only = O.roundState({ rev: 'entered', sale: e, pay: undefined, box: null }, now); assert.deepEqual([only.steps.length, only.final], [2, true], 'nothing paid: two steps');
+  const cash = O.roundState({ rev: 'entered', sale: e, pay: e, box: { id: null, name: 'نقدي' } }, now); assert.deepEqual([cash.steps.length, cash.final], [3, true], 'cash stays in the drawer: no transfer');
+}
+
 // ---------- what the brain is told of the cards: no name, no amount ----------
 const c = (kind, x) => ({ spec: { kind, amount: 999, customers: [77] }, st: 'ready', ...x });
 assert.equal(O.cardsNote([]), '');
