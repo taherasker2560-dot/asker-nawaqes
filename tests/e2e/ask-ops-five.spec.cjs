@@ -1,18 +1,16 @@
 // The five cards of 2026-12-31 («أيوه، ابنيهم»): a purchase invoice approved from the chat, an item taken off the shortages, stickers, a line of a saved invoice corrected,
 // a message to a customer. Nothing is written before his press; what the robot does waits in ar_item_ops as ONE operation per card. Made-up data only.
-const {run,assert,ym,SOON,my,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER}=require('./ask-ops-kit.cjs');
+const {run,assert,ym,SOON,my,boot,propose,says,writes,rowsOf,off,go,shot,fits,lose,wait,LATER,robotOps}=require('./ask-ops-kit.cjs');
 
 // the server's part of these operations, as it answers
 const five=(page)=>page.evaluate(([S,L])=>{
  const T=window.__tables,R=window.__fakeRpcs,iso=(x)=>x+'-28';
- T.ar_item_ops=[];T.ar_return_marks=[];T.ar_chats=[{id:'c1',customer_id:101,member_id:null},{id:'c2',customer_id:102,member_id:7}];T.ar_chat_messages=[];
+ T.ar_return_marks=[];T.ar_chats=[{id:'c1',customer_id:101,member_id:null},{id:'c2',customer_id:102,member_id:7}];T.ar_chat_messages=[];
  T.ar_vendor_moves=[{id:900,vendor_id:31,kind:'purchase',code:'11/26/500',total:640,inv_date:'2026-11-20',lines:[{i:1060,p:1,u:0,b:0,k:2,c:140,t:33.33,x:iso(L)},{i:7,p:5,u:0,b:0,k:1,c:100,t:0,x:null}]},
   {id:901,vendor_id:31,kind:'purchase',code:'11/26/501',total:300,inv_date:'2026-11-21',lines:[{i:1060,p:3,u:0,b:0,k:2,c:50,t:76.19,x:iso(S)},{i:1060,p:2,u:0,b:1,k:2,c:50,t:76.19,x:iso(L)}]}];
  const line=(n,q,c)=>({n,paper:'x',qty:q,disc:0,exp:'082029',id:1060,name:'ITEM ONE 14TAB',total:q*c});
  T.ar_invoice_reviews=[{id:21,batch:'b',ord:1,supplier:'مورد تجربة',doc_no:'777001',total:300,photos:[],lines:[line(1,1,100),line(2,2,100)],notes:[],answers:{},status:'ready',created_at:new Date().toISOString()},
   {id:22,batch:'b',ord:2,supplier:'مورد تاني',doc_no:'777002',total:100,photos:[],lines:[line(1,1,100)],notes:[{id:'n1',line:1,text:'الأمر 1 والمندوب باعت 3'}],answers:{},status:'held',created_at:new Date().toISOString()}];
- R.ar_item_op_request=(a)=>{const had=T.ar_item_ops.find((x)=>x.client_id===a.p_client);if(had)return {ok:true,id:had.id,dup:true};const id=T.ar_item_ops.length+1;T.ar_item_ops.push({id,client_id:a.p_client,kind:a.p_kind,item_id:a.p_item,item_name:a.p_name,qty:a.p_qty,args:a.p_args,status:'pending',why:null});return {ok:true,id}};
- R.ar_item_op_act=(a)=>{const r=T.ar_item_ops.find((x)=>x.id===a.p_id);if(r.status==='running')return {ok:false,error:'running'};r.status=a.p_action==='cancel'?'cancelled':'pending';r.why=null;return {ok:true,status:r.status}};
  R.ar_return_mark=(a)=>{const id='m'+(T.ar_return_marks.length+1);T.ar_return_marks.push({id,move_id:a.p_move,item_id:a.p_item,expiry:a.p_x,units:a.p_units,k:2,status:'marked',robot_state:null,robot_note:null});return {ok:true,id}};
  R.ar_return_unmark=(a)=>{T.ar_return_marks.find((x)=>x.id===a.p_id).status='cancelled';return {ok:true}};
  R.ar_chat_reply=(a)=>{const id=T.ar_chat_messages.length+1;T.ar_chat_messages.push({id,chat_id:a.p_chat,sender:'pharmacy',body:a.p_body,created_at:new Date().toISOString()});return {ok:true,id}};
@@ -20,7 +18,7 @@ const five=(page)=>page.evaluate(([S,L])=>{
  const bags={all:[{id:'1',name:'حقيبة تجربة'},{id:'2',name:'حقيبة تانية'}],list:[{id:'1',name:'حقيبة تجربة',items:[{id:1060,name:'ITEM ONE 14TAB'}]}]};
  window.AskerAlerts.load=async()=>{};window.AskerAlerts.data=()=>({bags});
 },[SOON,LATER]);
-const start=async(page)=>{await boot(page);await five(page)};
+const start=async(page)=>{await boot(page);await robotOps(page);await five(page)};
 const set=(page,id,o)=>page.evaluate(([i,x])=>Object.assign(window.__tables.ar_item_ops.find((r)=>r.id===i),x),[id,o]);
 
 run('Ask ops: off the shortages. The card says where each item is; one that is in no list is left out; only his press sends it, and a stop is his to send again or cancel',async({page})=>{

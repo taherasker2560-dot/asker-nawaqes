@@ -14,7 +14,7 @@
     po: '🛒 إضافة للطلبية', creditOff: '⛔ وقف الآجل', creditOn: '✅ رجوع الآجل', limit: '✏️ حد جديد للعميل', phone: '📞 رقم للعميل', note: '📝 ملاحظة ليك', whatsapp: '💬 رسالة واتساب',
     invoice: '🧾 فاتورة شراء', short: '➕ ضيف للنواقص', unshort: '🚫 شيل من النواقص', barcode: '🏷️ طباعة باركود', fixinv: '✏️ تصليح فاتورة شراء', message: '💬 رسالة لعميل',
     bag: '👜 نقل لحقيبة تانية', waitlist: '⏳ صنف في الانتظار', cancel: '✖ إلغاء عملية',
-    byRobot: 'الروبوت هيسجّلها في فارمافلاي', byHand: 'بتتسجّل هنا، وإنت بتدخّلها في فارمافلاي بإيدك', inSystem: 'بتتعمل في السيستم على طول',
+    byRobot: 'الروبوت هيسجّلها في فارمافلاي', inSystem: 'بتتعمل في السيستم على طول',
     go: 'نفّذ', no: 'سيبها', openWa: 'افتح الواتساب', loading: 'بيجيب البيانات…', busy: 'بينفّذ…', dropped: 'اتسابت، ومفيش حاجة اتنفذت.', agree: 'موافق', agreed: 'وافقت ✓',
     amount: 'المبلغ', newLimit: 'الحد الجديد', noteF: 'ملاحظة', paidNow: 'دفع كام', number: 'الرقم', name: 'الاسم', qty: 'الكمية', item: 'الصنف', text: 'الكلام', from: 'من خزنة', to: 'إلى خزنة', box: 'الخزنة', bagTo: 'الحقيبة',
     packs: 'علب', units: 'وحدات', price: 'السعر', expiry: 'الصلاحية', rightStock: 'الرصيد الصح', cash: 'بيع نقدي', cashReturn: 'مرتجع نقدي', remove: 'شيل السطر', total: 'الإجمالي', now: 'دلوقتي', after: 'بعدها', limitNow: 'الحد دلوقتي', noLimit: 'مالوش حد',
@@ -23,12 +23,12 @@
     needLines: 'مفيش أصناف.', needUnits: 'الصنف مش متجزأ: اكتب كام علبة.', needExp: 'اختار الصلاحية لكل صنف.', needPrice: 'اكتب سعر الصنف.', needQty: 'اكتب الكمية.', needBag: 'اختار الحقيبة.', needName: 'اكتب اسم الدوا.', sameStock: 'ده نفس الرصيد اللي في السيستم.', lowBatch: 'الصلاحية دي فيها أقل من كده.', partsMax: 'العلبة فيها {0} وحدة: اكتب وحدات أقل من كده.', expGone: 'الصلاحية دي خلصت.', onCount: 'الصنف ده بيتظبط من شاشة الجرد.',
     sameLimit: 'ده نفس الحد اللي في كارته دلوقتي.', alreadyStopped: 'الآجل بتاعه موقوف أصلًا.', notStopped: 'الآجل بتاعه شغال أصلًا.', noNumber: 'مفيش رقم متسجل له. احفظ رقمه الأول.', fiveNumbers: 'العميل ده عليه 5 أرقام، شيل واحد من حسابه الأول.',
     overLimit: 'هيعدّي الحد بـ {0} ج', isStopped: 'الآجل بتاع العميل ده موقوف', dupPay: 'اتسجّلت له دفعة بنفس المبلغ ({0} ج) من يوم أو أقل', dupOrder: 'فيه أمر دفع مفتوح بنفس المبلغ ({0} ج) لنفس الاسم', dupToday: 'اتدفع له نفس المبلغ النهارده الساعة {0}', dupExp: 'فيه مصروف زيه النهارده الساعة {0}', dupOwn: 'فيه مسحوب بنفس المبلغ النهارده الساعة {0}', dupMove: 'اتعملت بنفس المبلغ من شوية. تعمل واحدة تانية؟',
-    drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', noRow: 'مش في قايمة الرصيد', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} ج لسه مستني، وهيتغير للجديد',
+    drawer: 'ده تحويل على درج الكاشير، وهيظهر في تقفيل اليوم', overStock: 'أكتر من الرصيد ({0})', inPo: 'موجود في الطلبية بكمية {0}، وهتبقى الكمية الجديدة', have: 'الرصيد {0}', noRow: 'مش في قايمة الرصيد', fromBag: 'دلوقتي في {0}', numberOther: 'الرقم ده متسجل على عميل تاني', pendingLimit: 'فيه طلب حد {0} لسه ما اتنفذش، وهيتبدل بده', limitRuns: 'الروبوت بيكتب له حد دلوقتي. استنى دقيقة وجرّب تاني.', limitTake: '0 = من غير حد',
     invoiceStock: 'لو الغلط جاي من فاتورة شرا، بيتصلّح من الفاتورة نفسها مش من هنا.', gone: 'منتهية', sameItemBag: 'الصنف في الحقيبة دي أصلًا', noBag: 'الصنف مش في أي حقيبة دلوقتي',
     fail: 'ما اتنفذتش: {0}', failShort: 'ما اتنفذتش. جرّب تاني.', loadFail: 'مقدرتش أجيب البيانات: {0}', nothing: 'مش لاقي البيانات في السيستم.', itemsOff: 'الأصناف لسه ما اتحمّلتش. جرّب تاني لما النت يرجع.',
     qPhone: 'متسجلة على الموبايل، وهتتبعت أول ما النت يرجع.', sent: 'اتسجّلت ✓ ومستنية تدخل فارمافلاي', asked: 'طلبك وصل للروبوت: هياخدها في أقل من دقيقة', typing: 'الروبوت بيكتبها في فارمافلاي دلوقتي', entered: 'دخلت فارمافلاي ✓', stoppedTemp: 'الروبوت وقف عندها. شوف سؤاله في «البيع المؤقت».', undone: 'اتلغت.', wiped: 'اتمسحت من «البيع المؤقت».',
     lapWait: 'اتبعت للروبوت ✓ مستني اللاب وفارمافلاي مفتوح', lapRun: 'الروبوت شغال عليها دلوقتي', lapStop: 'الروبوت وقف: {0}', lapStopShort: 'الروبوت وقف عندها.', lapDone: 'خلصت في فارمافلاي ✓', lapOld: 'عدّى وقتها من غير ما تتنفذ.',
-    poDone: 'اتضاف للطلبية ✓', stopDone: 'اتوقف الآجل ✓ رابطه بيقوله «حسابك موقوف»، وطلباته كاش بس.', startDone: 'رجع الآجل ✓', limitDone: 'اتسجّل ✓ الحد الجديد مستني يتنفذ في فارمافلاي.', phoneDone: 'اتحفظ الرقم ✓', noteDone: 'اتضافت لملاحظاتك ✓',
+    poDone: 'اتضاف للطلبية ✓', stopDone: 'اتوقف الآجل ✓ رابطه بيقوله «حسابك موقوف»، وطلباته كاش بس.', startDone: 'رجع الآجل ✓', phoneDone: 'اتحفظ الرقم ✓', noteDone: 'اتضافت لملاحظاتك ✓',
     waDone: 'اتفتح الواتساب ومعاه الرسالة. دوس إرسال هناك.', bagDone: 'اتسجّل النقل ✓', waitDone: 'اتسجّل في الانتظار ✓', waitDup: 'كان متسجّل في الانتظار قبل كده.', cancelDone: 'اتلغت ✓', cancelLate: 'مبقاش ينفع تتلغي: {0}', isTyping: 'الروبوت بيكتبها دلوقتي', isEntered: 'دخلت فارمافلاي',
     robotNow: '🤖 ادخلها دلوقتي', undo: 'الغيها', undoSure: 'متأكد؟ الغيها', openTemp: 'افتح البيع المؤقت', openCash: 'افتح الخزن', openPay: 'افتح المدفوعات', openDrafts: 'افتح الطلبيات', openCount: 'افتح الجرد', openWait: 'افتح الانتظار', openBags: 'افتح الحقائب',
     lost: 'النت قطع وإنت بتنفّذ، ولسه معرفش وصلت ولا لأ. بتأكد من السيستم، ومش هتتكرر.', look: 'اتأكد دلوقتي', notArrived: 'اتأكدت: ما وصلتش السيستم. دوس تاني لو لسه عاوزها.', tryAgain: 'النت قطع، ومعرفش وصلت ولا لأ. دوس تاني: مش هتتكرر.',
@@ -54,10 +54,11 @@
     amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.',
     party: 'المورد أو نوع المصروف مش موجود.', item: 'الصنف ده مش موجود في السيستم.', phone: 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.', qty: 'الكمية من 1 لـ 999.', name: 'اكتب اسم الدوا.', big: 'البيعة فيها أسطر كتير. قسّمها على اتنين.', total: 'الإجمالي صفر.',
     to: 'اختار يتضاف في أنهي قايمة.', labels: 'عدد الملصقات من 1 لـ 500.', move: 'الفاتورة دي مش في السيستم.', line: 'الصنف ده مش على الفاتورة دي.', two_lines: 'الصنف في أكتر من سطر على الفاتورة دي.', bonus: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', changed: 'الفاتورة اتغيرت من ساعة ما الكارت اتفتح. اسأل تاني.', same: 'ده نفس اللي متسجل على الفاتورة.', disc: 'اكتب الخصم من 0 لـ 100.', noexp: 'السطر ده متسجل من غير صلاحية: بيتصلّح من محادثة الفواتير.', marked: 'السطر ده عليه علامة مرتجع لسه ما دخلتش: شيلها الأول.',
+    customer: 'العميل ده مش في السيستم.', limit: 'اكتب الحد بالأرقام، صفر أو أكتر.', limit_changed: 'حده اتغيّر من ساعة ما الكارت اتفتح، وبقى زي المكتوب فوق. دوس تاني لو لسه عاوزها.', limit_same: T.sameLimit, limit_running: T.limitRuns,
     no_return: 'السطر ده مش مرتجع في فارمافلاي.', units: 'الكمية مش مظبوطة، أو أكتر من اللي على الفاتورة.', state: 'العلامة دي خلصت قبل كده.', chat: 'المحادثة دي مش موجودة.', bad_text: 'اكتب الكلام.',
   };
   const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message', 'paper', 'buyfor'];
-  const CANCELS = ['temp', 'transfer', 'drawdown', 'pay', 'limit', 'po', 'bag', 'stock', 'op'];
+  const CANCELS = ['temp', 'transfer', 'drawdown', 'pay', 'po', 'bag', 'stock', 'op'];
   const DRAWER = 1;   // «درج خزينة النقدية» (ar/transfer.js)
 
   // ---------- pure helpers (tests/ask-ops.cjs) ----------
@@ -163,7 +164,7 @@
   const vendorText = (b) => { const v = Number(b) || 0; return v > 0.5 ? tpl(T.theirs, money(v)) : v < -0.5 ? tpl(T.ours, money(-v)) : 'خالص'; };
   const expShow = (x) => (ym(x) ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
   const titleOf = (s) => (s.kind === 'credit' ? (s.on ? T.creditOn : T.creditOff) : s.kind === 'paper' && s.doc === 'credit' ? T.paperCredit : T[s.kind]);
-  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock', 'pay', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'buyfor'].includes(s.kind) ? T.byRobot : s.kind === 'paper' ? T.paperWay : s.kind === 'limit' ? T.byHand : s.kind === 'message' ? T.bySystem : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
+  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock', 'pay', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'buyfor', 'limit'].includes(s.kind) ? T.byRobot : s.kind === 'paper' ? T.paperWay : s.kind === 'message' ? T.bySystem : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
   // where a payment / bill of «البيع المؤقت» got to. now = ms
   function tempState(r, queued, now) {
     if (queued) return { text: T.qPhone, acts: ['undo'] };
@@ -461,6 +462,7 @@
     undo: (o) => itemOp.act(o, 'cancel', ['pending', 'failed']),
     again: (o) => itemOp.act(o, 'retry', ['failed']),
   };
+  const limitText = (v) => (Number(v) > 0 ? `${money(v)} ج` : T.noLimit);
   // what he paid in the last day: waiting on this phone, waiting on the server, and PharmaFly's own
   async function paidLately(id) {
     const since = new Date(Date.now() - 864e5), p = (n) => String(n).padStart(2, '0'), local = `${since.getFullYear()}-${p(since.getMonth() + 1)}-${p(since.getDate())}T${p(since.getHours())}:${p(since.getMinutes())}:00`;
@@ -721,16 +723,18 @@
     },
     limit: {
       async load(o) { o.who = await people('customer', o.spec.customers); o.f.amount = o.spec.amount ?? ''; },
-      async picked(o, c) { o.req = (await rows(db().from('ar_limit_requests').select('id,new_limit').eq('customer_id', c.id).eq('status', 'pending').limit(1)))[0] || null; },
-      body: (o) => whoHtml(o) + field(T.newLimit, 'amount', o.f.amount),
-      info(o) { const c = picked(o); return c ? kv(T.limitNow, c.limit ? pounds(c.limit) : `<span>${esc(T.noLimit)}</span>`) + (o.req ? `<p class="ak-hint">${esc(tpl(T.pendingLimit, money(o.req.new_limit)))}</p>` : '') : ''; },
-      check(o) { const c = picked(o), a = amountOf(o.f.amount); return !c ? T.needWho : a == null ? T.needAmount : !o.req && a === c.limit ? T.sameLimit : ''; },
+      ...itemOp,   // his robot changes it on the customer's own card in PharmaFly (2027-01-01, «أيوه، ابدأ»; Hub\purchase_entry\CUST_LIMIT.ps1)
+      async picked(o, c) { let s; try { s = await root.AskerOpsLib.readLimit(db(), c.id); } catch (e) { throw failed(e); } o.req = s.open; c.limit = s.now; },
+      body: (o) => whoHtml(o) + field(T.newLimit, 'amount', o.f.amount) + `<p class="ak-hint">${esc(T.limitTake)}</p>`,
+      info(o) { const c = picked(o); return c ? kv(T.limitNow, c.limit ? pounds(c.limit) : `<span>${esc(T.noLimit)}</span>`) + (o.req ? `<p class="ak-hint">${esc(o.req.status === 'running' ? T.limitRuns : tpl(T.pendingLimit, limitText(o.req.args.to)))}</p>` : '') : ''; },
+      check(o) { const c = picked(o), a = amountOf(o.f.amount); return !c ? T.needWho : a == null ? T.needAmount : a === c.limit ? T.sameLimit : ''; },
+      // read again on his press: the robot may have ended the one it was typing, or the limit is not the one he saw. The server looks at both too, and puts it in place of the one that waits
       async run(o) {
-        const c = picked(o), v = amountOf(o.f.amount), t = () => db().from('ar_limit_requests');
-        // the waiting request takes the new number; if it was closed since, a new one is made
-        const put = async () => (await rows(t().update({ new_limit: v }).eq('customer_id', c.id).eq('status', 'pending').select('id'))).length > 0;
-        if (!(await put())) { const { error } = await t().insert({ customer_id: c.id, old_limit: c.limit || null, new_limit: v }); if (error && !(error.code === '23505' && await put())) throw failed(error); }
-        o.res = { text: T.limitDone, cls: 'ok', final: true, acts: [] };
+        const c = picked(o), saw = c.limit;
+        await OPS.limit.picked(o, c);
+        if (o.req && o.req.status === 'running') throw refuse('limit_running');
+        if (c.limit !== saw) throw refuse('limit_changed');
+        await itemOp.send(o, [{ id: o.id, kind: 'climit', item: c.id, name: c.name, args: { from: c.limit, to: amountOf(o.f.amount) } }]);
       },
     },
     phone: {
@@ -1141,23 +1145,22 @@
           transfer: async () => { const r = await one('ar_transfers', 'id,amount,from_name,to_name,status,typed'); return r && { begun: begun(r), open: ['requested', 'running', 'stopped'].includes(r.status), kind: T.transfer, who: `${r.from_name} ← ${r.to_name}`, sum: r.amount }; },
           drawdown: async () => { const r = await one('ar_drawdowns', 'id,amount,account_name,status,steps'); return r && { begun: begun(r), open: ['requested', 'running', 'stopped'].includes(r.status), kind: T.drawdown, who: r.account_name, sum: r.amount }; },
           pay: async () => { const r = await one('ar_pay_orders', 'id,who,amount,status'); return r && { open: ['waiting', 'approved', 'mismatch'].includes(r.status), kind: T.pay, who: r.who, sum: r.amount }; },
-          limit: async () => { const r = await one('ar_limit_requests', 'id,customer_id,new_limit,status'), c = r && (await rows(db().from('ar_customers').select('id,name').eq('id', r.customer_id).limit(1)))[0]; return r && { open: r.status === 'pending', kind: T.limit, who: c && c.name, sum: r.new_limit }; },
           po: async () => { const r = await one('ar_po_items', 'id,item_name,qty,status'); return r && { open: r.status === 'open', kind: T.po, who: r.item_name, qty: r.qty }; },
           bag: async () => { const r = await one('ar_bag_moves', 'id,item_name,status'); return r && { open: r.status === 'pending', kind: T.bag, who: r.item_name }; },
           stock: async () => { const r = await rows(db().from('ar_count_apply').select('entry_id,item_name,status').in('entry_id', o.spec.ids)), on = r.filter((x) => ['requested', 'stopped'].includes(x.status)); return r.length ? { open: on.length > 0, kind: T.stock, who: (on.length ? on : r).map((x) => x.item_name).join('، '), ids: on.map((x) => x.entry_id) } : null; },
-          op: async () => { const r = await one('ar_item_ops', 'id,kind,item_name,qty,status'); return r && { open: ['pending', 'failed'].includes(r.status), kind: T[r.kind] || T.fixinv, who: r.item_name, qty: r.kind === 'barcode' ? r.qty : 0 }; },
+          op: async () => { const r = await one('ar_item_ops', 'id,kind,item_name,qty,status,args'); return r && { open: ['pending', 'failed'].includes(r.status), kind: r.kind === 'climit' ? T.limit : T[r.kind] || T.fixinv, who: r.item_name, qty: r.kind === 'barcode' ? r.qty : 0, limit: r.kind === 'climit' ? limitText(r.args.to) : '' }; },
         };
         o.target = await R[what]();
         if (!o.target) throw refuse('no_request');
       },
-      body: (o) => kv(o.target.kind, o.target.who ? `<span class="notr">${esc(o.target.who)}</span>` : '') + (o.target.sum ? kv(T.amount, pounds(o.target.sum)) : o.target.qty ? kv(T.qty, num(money(o.target.qty))) : '') + (o.target.begun ? `<p class="ak-warn">${esc(T.typedStays)}</p>` : ''),
+      body: (o) => kv(o.target.kind, o.target.who ? `<span class="notr">${esc(o.target.who)}</span>` : '') + (o.target.sum ? kv(T.amount, pounds(o.target.sum)) : o.target.limit ? kv(T.newLimit, num(o.target.limit)) : o.target.qty ? kv(T.qty, num(money(o.target.qty))) : '') + (o.target.begun ? `<p class="ak-warn">${esc(T.typedStays)}</p>` : ''),
       info: () => '', check: (o) => (o.target.open ? '' : ERR.closed),
       async run(o) {
         const { what, id } = o.spec, act = async (fn, a) => { const r = await rpc(fn, a); if (!r.ok) throw refuse(r.error); };
         // nothing changed = it was closed since the card was drawn (applied, received): said, never «اتلغت»
-        const off = async (t, st) => { if (!(await rows(db().from(t).update({ status: 'cancelled', ...(t === 'ar_limit_requests' ? {} : { updated_at: stamp() }) }).eq('id', id).eq('status', st).select('id'))).length) throw refuse('closed'); };
+        const off = async (t, st) => { if (!(await rows(db().from(t).update({ status: 'cancelled', updated_at: stamp() }).eq('id', id).eq('status', st).select('id'))).length) throw refuse('closed'); };
         await ({ temp: () => cancelTemp(id), transfer: () => act('ar_transfer_act', { p_id: id, p_action: 'cancel' }), drawdown: () => act('ar_drawdown_act', { p_id: id, p_action: 'cancel' }), pay: () => act('ar_pay_order_act', { p_id: id, p_action: 'cancel' }),
-          limit: () => off('ar_limit_requests', 'pending'), po: () => off('ar_po_items', 'open'), bag: () => off('ar_bag_moves', 'pending'), stock: async () => { for (const i of o.target.ids) await act('ar_count_apply_cancel', { p_id: i }); await dropEntries(o.target.ids); }, op: () => act('ar_item_op_act', { p_id: id, p_action: 'cancel' }) })[what]();
+          po: () => off('ar_po_items', 'open'), bag: () => off('ar_bag_moves', 'pending'), stock: async () => { for (const i of o.target.ids) await act('ar_count_apply_cancel', { p_id: i }); await dropEntries(o.target.ids); }, op: () => act('ar_item_op_act', { p_id: id, p_action: 'cancel' }) })[what]();
         o.res = { text: T.cancelDone, cls: 'ok', final: true, acts: [] };   // the line about what is in PharmaFly stays above it
       },
     },

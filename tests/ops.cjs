@@ -27,4 +27,13 @@ assert.equal(b[0].text, 'أمر شرا لـ مخزن الفتح للادوية: 
 const io = merge([], [], [{ id: 1, kind: 'barcode', item_id: 101, item_name: 'بروفين ٤٠٠ مجم', qty: 25, status: 'pending', created_at: '2026-11-20T10:00:00Z' }, { id: 2, kind: 'barcode', item_id: 7, item_name: null, qty: 1, status: 'done', created_at: '2026-11-20T11:00:00Z' }]);
 assert.deepEqual(io.map((r) => [r.key, r.table, r.status, r.text]), [['item2', 'ar_item_ops', 'done', 'طباعة 1 ملصق باركود: #7'], ['item1', 'ar_item_ops', 'pending', 'طباعة 25 ملصق باركود: بروفين ٤٠٠ مجم']]);
 assert.equal(merge(ops, [], null).length, 2, 'no item operations: as before');
+// ---------- a customer's limit: the card, what the robot typed and is not on the list yet, what changed by hand ----------
+{
+  const O = global.AskerOpsLib;
+  const at = (h) => new Date(Date.UTC(2027, 0, 1, h)).toISOString(), D = (id, from, to, h, o) => ({ id, status: 'done', args: { from, to }, done_at: at(h), ...o }), L = (r, c, h) => { const x = O.limitState(r, c, h == null ? null : at(h)); return [x.now, !!x.done]; };
+  assert.deepEqual(L([], 1000, 5), [1000, false]); assert.deepEqual(L([D(1, 1000, 2000, 10)], 1000, 9), [2000, true], 'no copy since');
+  assert.deepEqual(L([D(1, 1000, 2000, 10)], 1000, 11), [1000, false], 'a sync an hour after it is believed'); assert.deepEqual(L([D(1, 1000, 2000, 10)], 1000, null), [2000, true]);
+  assert.deepEqual(L([D(1, 1000, 2000, 10)], 3000, 10), [3000, false], 'changed by hand since'); assert.deepEqual(L([D(1, 1000, 2000, 10, { result: { by: 'hand' } })], 1500, 10), [1500, false]);
+  assert.deepEqual(L([D(2, 2000, 0, 11), D(1, 1000, 2000, 10)], 1000, 9), [0, true], 'the last of two'); assert.equal(O.limitState([{ id: 3, status: 'failed', args: { to: 5 } }, D(1, 1, 2, 3)], 2, at(4)).open.id, 3);
+}
 console.log('PASS: ops list: both tables in one list, newest first, statuses in words');
