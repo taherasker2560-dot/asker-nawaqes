@@ -769,20 +769,23 @@
     }).join('') : '<li class="ag-muted">مفيش باركود</li>';
   }
   function addBar(sure) {
-    var c = st.card, inp = c.wrap.querySelector('#itBarIn'), b = clean(inp.value), own = (window.AgzaGs1.sticker(b) || {}).own;
-    if (own && c.bars.indexOf(own) >= 0) b = own;   // ملصق العلبة دي نفسها: رقمه متسجل من غير الصلاحية
+    var c = st.card, inp = c.wrap.querySelector('#itBarIn'), b = clean(inp.value), st2 = window.AgzaGs1.sticker(b);
+    if (st2 && c.bars.indexOf(st2.own) >= 0) b = st2.own;   // ملصق العلبة دي نفسها: رقمه متسجل من غير الصلاحية
     if (!b) return;
     if (!/^[0-9A-Za-z-]{4,40}$/.test(b)) { cmsg('الباركود أرقام وحروف من 4 لـ 40', true); return; }
     if (c.bars.indexOf(b) >= 0) { cmsg('الباركود ده مكتوب هنا فعلًا', true); return; }
-    ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(b) + '&select=item_id').then(function (r) {
-      var other = (r || []).filter(function (x) { return Number(x.item_id) !== Number(c.id); })[0];
-      if (!other) {
+    window.AgzaGs1.ids(ui.call, b).then(function (r) {
+      var other = r.filter(function (x) { return x !== Number(c.id); })[0];
+      if (st2 && !other) b = st2.own;   // ملصق الصنف ده: بيتسجل رقمه من غير الصلاحية، عشان كل علبة بصلاحيتها
+      var put = function () {
         // زي فارما فلاي: رقم التحقق غلط = «غير متوافق»؛ بيسأل بدل ما يرفض (فيه علب عليها باركود محلي)
         if (!sure && !gtinOk(b)) { askCard('الباركود المدخل غير متوافق مع النظام (رقم التحقق غلط). تضيفه برضه؟', function () { addBar(true); }); return; }
-        c.bars.push(b); inp.value = ''; cmsg(''); renderBars(); return;
-      }
-      return ui.call('/v_item_list?select=name_en&id=eq.' + Number(other.item_id)).then(function (n) {
-        cmsg('الباركود ده متسجل على الصنف «' + ((n && n[0] && n[0].name_en) || other.item_id) + '»', true);
+        c.bars.push(b); inp.value = ''; cmsg(''); renderBars();
+      };
+      if (!other) return put();
+      return ui.call('/v_item_list?select=name_en&id=eq.' + other).then(function (n) {
+        if (st2 && !(n && n.length)) return put();   // شكله ملصق ومفيش صنف بالكود ده: باركود عادي
+        cmsg('الباركود ده متسجل على الصنف «' + ((n && n[0] && n[0].name_en) || other) + '»', true);
       });
     }).catch(function (e) { cmsg(err(e), true); });
   }
@@ -1110,7 +1113,8 @@
     var md = navigator.mediaDevices, stream = null, cams = [], at = 0, turn = 0, sub = subWin('صوّر الصنف', true);
     sub.querySelector('.it-card > p.ag-muted').outerHTML = '<div class="it-cam"><video muted playsinline autoplay></video></div><p class="it-msg" role="status">بيفتح الكاميرا…</p>' +
       '<div class="it-bottom"><button type="button" class="it-btn it-main" data-cam="shot" disabled>صوّر</button><button type="button" class="it-btn it-soft" data-cam="next" hidden>الكاميرا التانية</button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-cam="exit">خروج</button></div>';
-    var box = ui, seen = setInterval(function () { if (!sub.isConnected) clearInterval(seen); else if (!box.on() || document.hidden) sub.parentNode.removeChild(sub); }, 400);   // شاشة تانية اتفتحت فوقها أو البرنامج اتصغّر: الكاميرا بتتقفل، من غير ما تاخد المؤشر من اللي فوق
+    var box = ui, seen = setInterval(function () { if (!sub.isConnected) clearInterval(seen); else if (!box.on() || document.hidden || (window.AgzaLock && window.AgzaLock.isOpen())) sub.parentNode.removeChild(sub); }, 400);   // شاشة تانية اتفتحت فوقها أو البرنامج اتصغّر: الكاميرا بتتقفل، من غير ما تاخد المؤشر من اللي فوق
+    sub.addEventListener('keydown', function (e) { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); } }, true);   // Enter اللي فتح الشباك ولسه مضغوط مايصوّرش
     var v = sub.querySelector('video'), m = sub.querySelector('.it-msg'), go = sub.querySelector('[data-cam="shot"]'), next = sub.querySelector('[data-cam="next"]');
     var say = function (t, bad) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); };
     var stop = function () { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; };

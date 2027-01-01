@@ -400,6 +400,12 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.match(await cardMsg(),/من 4 لـ 40/);
     await page.fill('#itBarIn','6229999999999');await page.keyboard.press('Enter');
     await page.waitForFunction(()=>/متسجل على الصنف «DEMOCOLD SYRUP 120ML»/.test(document.getElementById('itCardMsg').textContent));
+    // ملصق علبة صنف تاني (رقمه متسجل، أو بكود الصنف بس): مايتسجلش هنا
+    db.bars.push({barcode:'100103',item_id:103});for(const t of ['1001030729','1001020729']){await page.fill('#itBarIn',t);await page.keyboard.press('Enter');
+      const w=db.items.find(i=>i.id===Number(t.slice(3,6))).name_en;await page.waitForFunction(x=>document.getElementById('itCardMsg').textContent.includes('متسجل على الصنف «'+x+'»'),w);assert.ok(!(await page.textContent('#itBars')).includes(t));await page.fill('#itBarIn','');await page.evaluate(()=>{document.getElementById('itCardMsg').textContent=''})}
+    db.bars.pop();
+    // ملصق الصنف ده نفسه ورقمه مش متسجل: بيتسجل الرقم من غير الصلاحية
+    await page.fill('#itBarIn','1001010729');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('#itBars [data-rm="100101"]'));assert.ok(!(await page.textContent('#itBars')).includes('0729'));await page.click('#itBars [data-rm="100101"]');await page.click('.it-ask [data-ask="yes"]');
     // رقم التحقق غلط: «غير متوافق مع النظام» وبيسأل؛ «لا» = ماتضافش
     await page.fill('#itBarIn','6220000000001');await page.keyboard.press('Enter');
     await page.waitForSelector('.it-ask');assert.match(await page.textContent('.it-ask'),/غير متوافق مع النظام/);

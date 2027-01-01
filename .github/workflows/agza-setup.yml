@@ -158,6 +158,10 @@ jobs:
           retention-days: 7
   publish:
     needs: [build, samples, try]
+    # one at a time: the night's build has its own line
+    concurrency:
+      group: agza-publish
+      cancel-in-progress: false
     permissions:
       contents: write
     if: github.ref == 'refs/heads/main'
@@ -171,9 +175,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # a newer build is already out (a night build that ended after it): this one stays home
-          out=$( (gh release download agza-setup -p version.json -O - 2>/dev/null || echo '{}') | sed 's/^\xEF\xBB\xBF//' | jq -r '.version // "1.0.0"' | cut -d. -f3)
-          if [ "${out:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then echo "1.0.$out is out already"; exit 0; fi
+          # a newer build is already out (a night build that ended after it): this one stays home. Not readable = this step stops, nothing is replaced
+          if gh release view agza-setup >/dev/null 2>&1; then
+            for i in 1 2 3; do gh release download agza-setup -p version.json -O out.json --clobber && break; sleep 10; done
+            out=$(sed 's/^\xEF\xBB\xBF//' out.json | jq -er '.version' | cut -d. -f3)
+            if [ "$out" -gt "$GITHUB_RUN_NUMBER" ]; then echo "1.0.$out is out already"; exit 0; fi
+          fi
           gh release view agza-setup >/dev/null 2>&1 || gh release create agza-setup --prerelease --target "$GITHUB_SHA" --title 'Agza' --notes 'أجزا لويندوز 10 و11 (64 بت): نزّل Agza-Setup.exe وشغّله.'
           gh release upload agza-setup Agza-Setup.exe --clobber
           # what the program's own update button reads: the parts first (a part that did not change has the same name and stays), version.json last

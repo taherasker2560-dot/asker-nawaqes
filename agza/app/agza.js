@@ -105,7 +105,7 @@
     var k = opts && opts.body ? ASK_ITEM[path] : '', st = k && window.AgzaGs1 ? window.AgzaGs1.sticker(opts.body[k]) : null;
     if (!st) return callBook(path, opts);
     var by = function (q) { var b = Object.assign({}, opts.body); b[k] = q; return callBook(path, Object.assign({}, opts, { body: b })); };
-    return callBook(path, opts).then(function (it) { return it || by(st.own).then(function (o) { return o || by(st.alt); }).then(function (o) { if (o) o.by_sticker = true; return o; }); });
+    return callBook(path, opts).then(function (it) { return it || by(st.own).then(function (o) { return o && Number(o.id) !== Number(st.own) ? o : by(st.alt); }).then(function (o) { if (o) o.by_sticker = true; return o; }); });
   }
   function callBook(path, opts) {
     opts = opts || {};

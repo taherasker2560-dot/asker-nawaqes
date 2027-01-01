@@ -16,7 +16,8 @@ export const base = () => JSON.parse(fs.readFileSync(path.join(here, 'own-base.j
 async function get(url, as) {
   for (let i = 1; ; i++) {
     try { const r = await fetch(url, { headers: { apikey: key }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(url.split('?')[0].split('/').pop() + ' ' + r.status); return as === 'json' ? await r.json() : Buffer.from(await r.arrayBuffer()); }
-    catch (e) { if (i >= 4) throw e; await new Promise((ok) => setTimeout(ok, i * 3000)); }
+    catch (e) { if (i >= 4 || / 40[04]$/.test(e.message)) throw e;   // 400 و404 = الصورة مش موجودة، مش عطل
+      await new Promise((ok) => setTimeout(ok, i * 3000)); }
   }
 }
 async function all(table, cols, where) {
@@ -44,27 +45,29 @@ export async function browser() {
   return { ship, close: () => br.close() };
 }
 /* بيحط صور المالك في web: names (بصمة ← ملف) بيتعدّل مكانه. ملف فيه «/» = مكانه من أول web. بيرجّع بصمة الصور.
-   السيرفر مابيردش أو صورة ماتجهزتش: النسخة بتطلع عادي بصور الأساس، والبصمة فاضية = تشغيلة الليل بتعيدها */
+   السيرفر مابيردش: النسخة بتطلع عادي بالصور اللي معاها، والبصمة فاضية = تشغيلة الليل بتعيدها. صورة خربانة أو مش موجودة على السيرفر: بتتساب ومابتعملش نسخة كل ليلة */
 export async function place(web, names, cache) {
   const b = base(), by = new Map(Object.entries(b).map(([h, [img]]) => [img, h])), index = JSON.parse(fs.readFileSync(path.join(repo, 'store/img/index.json'), 'utf8')), to = path.join(web, 'agza/img/own');
   const put = (h, buf, e) => { const f = h + '-' + sha8(buf) + e; fs.mkdirSync(to, { recursive: true }); fs.writeFileSync(path.join(to, f), buf); names[h] = 'agza/img/own/' + f; };
   // كل الأساس بينزل مع ملف الصور حتى اللي اتغيّر بعده: الملف الكبير مابيتغيّرش إلا مع أساس جديد
   for (const h of Object.keys(b)) { fs.copyFileSync(path.join(here, 'own', h + '.webp'), path.join(web, 'store/img', h + '-own.webp')); names[h] = h + '-own.webp'; }
   let was; try { was = await now(); } catch (e) { console.log('::warning::صور المالك الجديدة مانزلتش في النسخة دي: ' + e.message); return ''; }
-  const { own, lost, state } = was; let same = 0, fresh = 0, off = 0, back = 0, bad = 0, br = null;
+  const { own, lost, state } = was; let same = 0, fresh = 0, off = 0, back = 0, bad = 0, later = 0, br = null;
+  const extra = JSON.parse(fs.readFileSync(path.join(here, 'own-extra.json'), 'utf8')), maker = sha8(fs.readFileSync(path.join(here, 'stickers.js')));
   for (const [h, [, id]] of Object.entries(b)) if (!own[h]) { const f = index[id] && path.join(repo, 'store/img', index[id]); delete names[h]; if (f && fs.existsSync(f)) { put(h, fs.readFileSync(f), path.extname(f)); back++; } }   // رجع لصورة الكتالوج
   for (const [h, x] of Object.entries(own)) {
     if (!x.img) { delete names[h]; off++; continue; }
     if (by.has(x.img)) { names[h] = by.get(x.img) + '-own.webp'; same++; continue; }
-    const c = cache && path.join(cache, sha8(x.img) + '.webp');
+    const more = extra[x.img], c = cache && path.join(cache, sha8(x.img + maker + JSON.stringify(more || '')) + '.webp');   // more = ملصق متعلّم بالإيد على صورة جديدة: اسم ملفها بدل البصمة
     try {
       let buf = c && fs.existsSync(c) ? fs.readFileSync(c) : null;
-      if (!buf) { br = br || (await browser()); [buf] = await br.ship(await get(`${cloud}/storage/v1/object/public/ar-store-img/${encodeURI(x.img)}`)); if (c) { fs.mkdirSync(cache, { recursive: true }); fs.writeFileSync(c, buf); } }
+      if (!buf && later > 2) throw new Error('السيرفر واقف');
+      if (!buf) { br = br || (await browser()); [buf] = await br.ship(await get(`${cloud}/storage/v1/object/public/ar-store-img/${encodeURI(x.img)}`), more); if (c) { fs.mkdirSync(cache, { recursive: true }); fs.writeFileSync(c, buf); } }
       put(h, buf, '.webp'); fresh++;
-    } catch (e) { bad++; console.log('::warning::صورة ماتجهزتش: ' + h + ' ' + String(e.message).split('\n')[0]); }
+    } catch (e) { bad++; if (!/ 40[04]$|decoded|ماتجهزتش/.test(String(e.message).split('\n')[0])) later++; console.log('::warning::صورة ماتجهزتش: ' + h + ' ' + String(e.message).split('\n')[0]); }
   }
   if (br) await br.close();
   console.log(`صور المالك: ${same} مع الأصناف، ${fresh} جديدة بعدها، ${back} رجعت للكتالوج، ${off} اتشالت، ${lost} من غير اسم، ${bad} ماتجهزتش`);
-  return bad ? '' : state;
+  return later ? '' : state;
 }
 if (process.argv[2] === '--state') console.log((await now()).state);
