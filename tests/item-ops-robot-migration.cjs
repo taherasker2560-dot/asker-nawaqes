@@ -1,4 +1,4 @@
-// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migrations 202612312130 and 202701010300 on an in-memory Postgres, after the table they build on.
+// The operations «اسأل السيستم» sends to the laptop's robot (owner 2026-12-31 «أيوه، ابنيهم»): migrations 202612312130, 202701010300 and 202701010430 on an in-memory Postgres, after the table they build on.
 // Only his own signed-in account makes, cancels or sends one again; the same card twice is one operation; a line of an invoice is checked against the system before it
 // waits; the laptop's key can only take one and report on it. Made-up items, suppliers and numbers only.
 const {PGlite}=require(process.env.PGLITE_MODULE || '@electric-sql/pglite');
@@ -17,6 +17,7 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
  await db.exec(`insert into public.ar_item_ops(kind,item_id,qty,status) values ('barcode',1,3,'cancelled')`);
  await db.exec(read('202612312130_ar_item_ops_robot.sql'));await db.exec(read('202612312130_ar_item_ops_robot.sql')); // applied twice: safe
  await db.exec(read('202701010300_ar_item_ops_short.sql'));await db.exec(read('202701010300_ar_item_ops_short.sql'));
+ await db.exec(read('202701010430_ar_item_ops_fix_line.sql'));await db.exec(read('202701010430_ar_item_ops_fix_line.sql'));
  await db.exec(`GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;`);
  await db.query(`insert into public.ar_sync_keys values ($1,null)`,[crypto.createHash('sha256').update(KEY).digest('hex')]);
  const L=(o)=>({p:1,u:0,b:0,k:1,c:10,x:'2029-05-28',...o});
@@ -25,7 +26,8 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   [901,31,'purchase','11/26/501',90,[L({i:5,p:3}),L({i:5,p:6,x:'2030-01-28'}),L({i:7,p:2,b:1}),L({i:8,p:2,k:3})]],
   [902,31,'return','~11/26/501',20,[L({i:8,p:2,k:3})]],
   [903,32,'return','~11/26/500',20,[L({i:5,p:3})]],          // another supplier's return with the same number
-  [904,31,'purchase','11/26/504',5,null]])
+  [904,31,'purchase','11/26/504',5,null],
+  [905,31,'purchase','11/26/505',90,[L({i:5,p:3,t:21.35}),L({i:6,p:4,t:20,x:null}),L({i:7,p:2,b:1,t:20}),L({i:8,p:1})]]])
   await db.query(`insert into public.ar_vendor_moves values ($1,$2,$3,$4,$5,$6)`,[id,v,kind,code,total,lines&&JSON.stringify(lines)]);
  const as=async(role,uid,q,p=[])=>{await db.exec(`set role ${role}; select set_config('test.uid','${uid}',false)`);try{return (await db.query(q,p)).rows[0]}finally{await db.exec(`reset role`)}};
  const ask=(c,kind,item,args={},qty=1,uid=OWNER)=>as('authenticated',uid,`select public.ar_item_op_request($1,$2,$3,'ITEM',$4,$5) r`,[c,kind,item,qty,JSON.stringify(args)]).then(x=>x.r);
@@ -64,6 +66,26 @@ const cid=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   assert.equal((await ask(cid(7),'invqty',item,args)).error,why,JSON.stringify(args));
  assert.equal((await ask(cid(7),'unreturn',5,{move:901,x:'2030-01'})).error,'no_return','no return of this line');
  const u=await ask(cid(8),'unreturn',8,{move:901,x:'2029-05'});assert.deepEqual((await row(u.id)).args,{move:901,x:'2029-05',units:6});
+
+ // the discount, or the expiry, of a line (2027-01-01)
+ const lineTest=async()=>{const at=await count();
+  for(const [kind,item,args,why] of [['invdisc',5,{from:21.35,to:101},'disc'],['invdisc',5,{from:21.35,to:'-1'},'disc'],['invdisc',5,{from:21.35},'disc'],['invdisc',5,{to:20},'disc'],['invdisc',5,{from:21.3,to:20},'changed'],['invdisc',5,{from:21.35,to:21.35},'same'],['invdisc',7,{from:20,to:25},'bonus'],['invdisc',8,{from:0,to:25},'changed'],['invdisc',9,{from:0,to:25},'line'],
+   ['invexp',5,{to:'2029-09'},'noexp'],['invexp',5,{x:'2029-05'},'expiry'],['invexp',5,{x:'2029-05',to:'09/2029'},'expiry'],['invexp',5,{x:'2029-05',to:'2029-13'},'expiry'],['invexp',5,{x:'2029-05',to:'2029-05'},'same'],['invexp',5,{x:'2029-06',to:'2029-09'},'line'],['invexp',6,{x:'2029-05',to:'2029-09'},'line'],['invexp',7,{x:'2029-05',to:'2029-09'},'bonus']])
+   assert.equal((await ask(cid(30),kind,item,{move:905,...args})).error,why,kind+JSON.stringify(args));
+  assert.equal(await count(),at);
+  const d=await ask(cid(31),'invdisc',5,{move:905,x:'2029-05',from:21.35,to:21.3457,junk:1});assert.equal(d.ok,true);
+  assert.deepEqual((await row(d.id)).args,{move:905,x:'2029-05',from:21.35,to:21.3457,total_from:90});
+  assert.equal((await ask(cid(32),'invexp',5,{move:905,x:'2029-05',to:'2029-09'})).error,'open','one correction of an invoice at a time');
+  assert.equal((await ask(cid(32),'invqty',5,{move:905,from:3,to:4})).error,'open');assert.equal((await act(d.id,'cancel')).ok,true);
+  const z=await ask(cid(33),'invdisc',5,{move:905,from:21.35,to:0});assert.deepEqual((await row(z.id)).args,{move:905,from:21.35,to:0,total_from:90});await act(z.id,'cancel');
+  // his «↩️» that the robot did not enter yet is found by the line's expiry
+  await db.query("insert into public.ar_return_marks values (90,905,5,'2029-05-01','marked')");
+  assert.equal((await ask(cid(34),'invexp',5,{move:905,x:'2029-05',to:'2029-09'})).error,'marked');
+  await db.query("update public.ar_return_marks set status='cancelled' where id=90");
+  const e=await ask(cid(34),'invexp',5,{move:905,x:'2029-05',to:'2029-09'});assert.deepEqual([(await row(e.id)).kind,(await row(e.id)).args],['invexp',{move:905,x:'2029-05',to:'2029-09'}]);
+  for(const k of ['invdisc','invexp'])await assert.rejects(()=>ask(cid(35),k,5,{move:905,x:'2029-05',from:21.35,to:20},1,STAFF),/owner only/);
+  await act(e.id,'cancel');await db.query('delete from public.ar_item_ops where id = any($1)',[[d.id,z.id,e.id]]);await db.query('delete from public.ar_return_marks where id=90')};
+ await lineTest();
 
  // ---------- nobody else ----------
  for(const uid of [STAFF,''])await assert.rejects(()=>ask(cid(9),'unshort',5,{},1,uid),/owner only/);

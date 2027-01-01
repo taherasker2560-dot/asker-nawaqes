@@ -38,7 +38,7 @@
     noInvoice: 'مفيش فاتورة مستنية موافقتك.', invLines: '{0} صنف', invAsk: 'فيها {0} سؤال ليك: ردّ عليها في «مراجعة الفواتير».', invSum: 'مجموع السطور مش زي إجمالي الورقة: افتحها في «مراجعة الفواتير».', invNone: 'مفيش واحدة منهم جاهزة: افتح «مراجعة الفواتير».', invWait: 'وافقت عليها ✓ الروبوت هيدخّلها في فارمافلاي', invBack: 'رجعت مستنية موافقتك.',
     inShort: 'متسجّل في: {0}', notShort: 'مش في النواقص', noShort: 'الصنف مش في النواقص أصلًا.', putOn: 'ضيفه', shortTo: 'يتضاف في', chooseShort: 'اختار القايمة', needShort: 'اختار يتضاف في أنهي قايمة.', allShort: 'الصنف في النواقص أصلًا.', shortWhen: 'فارمافلاي بيظهّره في القايمة لما رصيده يقل.', shortStays: 'السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع.',
     labels: 'ملصق', needLabels: 'عدد الملصقات من 1 لـ 500.', labelsWay: 'الروبوت بيطلبها من كارت الصنف في فارمافلاي.',
-    invNo: 'فاتورة', whichLine: 'الصنف على الفاتورة في أكتر من سطر: اختار الصلاحية', newQty: 'الكمية الصح', invQty: 'الكمية', invTotal: 'إجمالي الفاتورة', stockNow: 'الرصيد', backQty: 'هيرجع كام علبة', backUnits: 'وحدات', fixReturn: 'السطر هيتعلّم مرتجع على الفاتورة', fixUnreturn: 'علامة المرتجع هتتشال من السطر', markOff: 'اتشالت العلامة ✓ قبل ما تتدخل.', oddLine: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', sameQty: 'دي نفس الكمية المتسجلة على الفاتورة.', tooMany: 'أكتر من اللي على الفاتورة.',
+    invNo: 'فاتورة', whichLine: 'الصنف على الفاتورة في أكتر من سطر: اختار الصلاحية', newQty: 'الكمية الصح', invQty: 'الكمية', invTotal: 'إجمالي الفاتورة', stockNow: 'الرصيد', backQty: 'هيرجع كام علبة', backUnits: 'وحدات', fixReturn: 'السطر هيتعلّم مرتجع على الفاتورة', fixUnreturn: 'علامة المرتجع هتتشال من السطر', markOff: 'اتشالت العلامة ✓ قبل ما تتدخل.', oddLine: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', sameQty: 'دي نفس الكمية المتسجلة على الفاتورة.', newDisc: 'الخصم الصح', discNow: 'الخصم', boxCost: 'تكلفة العلبة', newExpiry: 'الصلاحية الصح', sameTotal: 'زي ما هو', needDisc: 'اكتب الخصم من 0 لـ 100.', sameDisc: 'ده نفس الخصم المتسجل على الفاتورة.', needNewExp: 'اكتب الصلاحية شهر/سنة، زي 03/2028.', sameExp: 'دي نفس الصلاحية المتسجلة على الفاتورة.', noExpLine: 'السطر ده متسجل من غير صلاحية: بيتصلّح من محادثة الفواتير.', soldOld: 'خرج منه بالصلاحية القديمة، والباقي منها {0}: بيتصلّح من محادثة الفواتير.', markedLine: 'السطر ده عليه علامة مرتجع لسه ما دخلتش: شيلها الأول.', noLabels: 'اللواصق مش بتتبعت تاني.', tooMany: 'أكتر من اللي على الفاتورة.',
     msgPage: 'هتوصله على صفحة حسابه مع إشعار.', msgWa: 'مالوش محادثة مفتوحة عندنا، فهتتفتح في الواتساب وإنت تدوس إرسال.', msgTold: 'اتبعتت ✓ ووصله إشعار على موبايله.', msgSeen: 'اتبعتت ✓ هيشوفها أول ما يفتح صفحته.',
     blind: 'مقدرتش أشوف دفعاته الأخيرة، فمعرفش لو الدفعة دي متسجلة قبل كده', expMiss: 'الصلاحيات مش متاحة دلوقتي: هتتسجّل من غير صلاحية', notInStock: 'الصلاحية دي مش في الرصيد', undoWait: 'اتشالت من الموبايل، وبتأكد إنها ما وصلتش السيستم.', typedStays: 'اللي اتسجّل منها في فارمافلاي بيفضل زي ما هو.',
     stockOpen: 'فيه ظبط للصنف ده لسه مفتوح عند الروبوت. خلّصه أو الغيه من الجرد الأول.', stockOld: 'الصنف ده لسه متظبط، ورصيده هنا ما اتحدثش. استنى التحديث الجاي.', stockHad: 'فيه فرق متسجّل للصنف ده في الجرد وما اتظبطش، وهيتبدل بده', moveHad: 'فيه نقل مستني لـ {0}، وهيتبدل بده', openVendors: 'افتح الموردين',
@@ -48,7 +48,7 @@
   const ERR = {
     amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.',
     party: 'المورد أو نوع المصروف مش موجود.', item: 'الصنف ده مش موجود في السيستم.', phone: 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.', qty: 'الكمية من 1 لـ 999.', name: 'اكتب اسم الدوا.', big: 'البيعة فيها أسطر كتير. قسّمها على اتنين.', total: 'الإجمالي صفر.',
-    to: 'اختار يتضاف في أنهي قايمة.', labels: 'عدد الملصقات من 1 لـ 500.', move: 'الفاتورة دي مش في السيستم.', line: 'الصنف ده مش على الفاتورة دي.', two_lines: 'الصنف في أكتر من سطر على الفاتورة دي.', bonus: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', changed: 'الفاتورة اتغيرت من ساعة ما الكارت اتفتح. اسأل تاني.', same: 'دي نفس الكمية المتسجلة على الفاتورة.',
+    to: 'اختار يتضاف في أنهي قايمة.', labels: 'عدد الملصقات من 1 لـ 500.', move: 'الفاتورة دي مش في السيستم.', line: 'الصنف ده مش على الفاتورة دي.', two_lines: 'الصنف في أكتر من سطر على الفاتورة دي.', bonus: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', changed: 'الفاتورة اتغيرت من ساعة ما الكارت اتفتح. اسأل تاني.', same: 'ده نفس اللي متسجل على الفاتورة.', disc: 'اكتب الخصم من 0 لـ 100.', noexp: 'السطر ده متسجل من غير صلاحية: بيتصلّح من محادثة الفواتير.', marked: 'السطر ده عليه علامة مرتجع لسه ما دخلتش: شيلها الأول.',
     no_return: 'السطر ده مش مرتجع في فارمافلاي.', units: 'الكمية مش مظبوطة، أو أكتر من اللي على الفاتورة.', state: 'العلامة دي خلصت قبل كده.', chat: 'المحادثة دي مش موجودة.', bad_text: 'اكتب الكلام.',
   };
   const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message'];
@@ -67,6 +67,9 @@
   }
   // a count of boxes or units: digits only (an emptied box = 0); «1.5» and «-3» are not counts, and never 15 and 3
   function countOf(s) { const t = latin(s).trim(); return t === '' ? 0 : /^\d{1,5}$/.test(t) ? Number(t) : NaN; }
+  // a discount in percent, up to four decimals as PharmaFly keeps it («21.3457»): 0 to 100, else null
+  function pctOf(v) { const t = typeof v === 'number' || typeof v === 'string' ? latin(v).replace(/[٪%\s]/g, '').replace(/[٫,]/g, '.') : ''; return /^\d{1,3}(\.\d{1,4})?$/.test(t) && Number(t) <= 100 ? Number(t) : null; }
+  const pctText = (n) => String(Math.round(Number(n) * 10000) / 10000) + '%';
   const whole = (n) => n != null && n >= 1 && n <= 500000 && n === Math.trunc(n);
   function money(n) {
     const v = Math.abs(Number(n) || 0) < 0.005 ? 0 : Number(n);
@@ -131,10 +134,10 @@
         const lines = rows.slice(0, 10).map((l) => ({ i: id1(l.i), q: Number.isInteger(Number(l.q)) && Number(l.q) >= 1 && Number(l.q) <= 500 ? Number(l.q) : null, x: ym(l.x) }));
         return need({ lines }, lines.length);
       }
-      // one line of a saved purchase invoice: its quantity, or its return mark put on / taken off
+      // one line of a saved purchase invoice: its quantity, its discount, its expiry, or its return mark put on / taken off
       case 'fixinv': {
-        const act = ['qty', 'return', 'unreturn'].includes(raw.do) ? raw.do : null, q = Math.trunc(Number(raw.q));
-        return need({ do: act, move: id1(raw.move), item: id1(raw.item), q: raw.q != null && raw.q !== '' && q >= 1 && q <= 9999 ? q : null, x: ym(raw.x) }, act && id1(raw.move) && id1(raw.item));
+        const act = ['qty', 'disc', 'exp', 'return', 'unreturn'].includes(raw.do) ? raw.do : null, q = Math.trunc(Number(raw.q));
+        return need({ do: act, move: id1(raw.move), item: id1(raw.item), q: act === 'disc' ? pctOf(raw.q) : raw.q != null && raw.q !== '' && q >= 1 && q <= 9999 ? q : null, x: ym(raw.x), ...(act === 'exp' ? { to: ym(raw.to) } : {}) }, act && id1(raw.move) && id1(raw.item));
       }
       case 'message': return need({ customers: who, text: String(raw.text || '').trim().slice(0, 1500) }, who.length);
       default: return null;
@@ -842,7 +845,7 @@
       },
       run: (o) => itemOp.send(o, o.lines.map((l, i) => ({ id: l.id, kind: 'barcode', item: l.i, name: l.n, qty: countOf(o.f['q' + i]), args: o.f['x' + i] ? { x: o.f['x' + i] } : {} }))),
     },
-    // a line of a saved purchase invoice, corrected from the invoice itself: its quantity, or its return mark
+    // a line of a saved purchase invoice, corrected from the invoice itself: its quantity, its discount, its expiry, or its return mark
     fixinv: {
       goText: T.fixIt,
       async load(o) {
@@ -853,7 +856,9 @@
         if (!all.length) throw refuse('line');
         Object.assign(o, { id: uuid(), inv, vend: v[0] ? v[0].name || v[0].short : '', it: its[0] || null, all, marks });
         const one = same.length === 1 ? same[0] : all.length === 1 ? all[0] : null;
-        Object.assign(o.f, { l: one ? String(all.indexOf(one)) : '', q: '', w: '' });
+        Object.assign(o.f, { l: one ? String(all.indexOf(one)) : '', q: '', w: '', d: '', e: '' });
+        // what is left of each expiry: an expiry that was already sold from is not the robot's. Not read = not said here, the laptop looks again in PharmaFly's own copy
+        if (s.do === 'exp') { o.left = !o.it || o.it.bare ? [] : null; if (!o.left) try { const t = TS() && (await TS().prepare()) && (await TS().line('sale', { i: s.item, q: 1 })); if (t) { const v = TS().view(t); o.left = v.dates.map((d) => ({ x: d.x, n: (Number(d.k) || 0) * v.k + (Number(d.u) || 0) })); } } catch (e) { o.left = null; } }
         OPS.fixinv.fill(o);
       },
       at: (o) => (o.f.l === '' ? null : o.all[+o.f.l] || null),
@@ -865,27 +870,54 @@
         const l = OPS.fixinv.at(o), s = o.spec;
         if (!l) return;
         if (s.do === 'qty') o.f.q = s.q ? String(s.q) : '';
+        if (s.do === 'disc') o.f.d = s.q != null ? String(s.q) : '';
+        if (s.do === 'exp') o.f.e = s.to ? expShow(s.to) : '';
         if (s.do === 'return') { const k = OPS.fixinv.k(l), n = s.q ? s.q * k : OPS.fixinv.units(l); o.f.q = String(Math.trunc(n / k)); o.f.w = String(n % k); }
       },
       set(o, f) { if (f === 'l') OPS.fixinv.fill(o); return true; },
       redraw: (f) => f === 'l',
+      newExp: (o) => root.AskerTempSaleLib.parseExp(String(o.f.e || '').trim()),
+      // the line's price before its discount: the item's own when it gives this cost, else worked back from the cost (the laptop types with PharmaFly's own number)
+      price(o, l) { const t = Number(l.t) || 0, c = Number(l.c) || 0, p = Number(o.it && o.it.price) || 0; return p && Math.abs(p * (1 - t / 100) - c) <= 0.006 + p * 0.00006 ? p : t < 100 ? c / (1 - t / 100) : null; },
+      // boxes of this line that are not in stock any more with its expiry: null = not known here
+      soldOf(o, l) { if (!o.left) return null; const x = String(l.x || '').slice(0, 7), n = o.left.filter((d) => d.x === x).reduce((a, d) => a + d.n, 0); return n < OPS.fixinv.units(l) ? n : null; },
       body(o) {
         const l = OPS.fixinv.at(o), s = o.spec, box = (f, label) => `<label class="ak-q"><input type="text" inputmode="numeric" dir="ltr" data-op-f="${f}" value="${esc(o.f[f])}" maxlength="5" autocomplete="off"><span>${esc(label)}</span></label>`;
         return `<p class="ak-who">${name(o.it ? itemName(o.it) : '#' + s.item)}</p><p class="ak-kv">${name(o.vend)} <b>${num(o.inv.code)}</b></p>` +
           (o.all.length > 1 ? select(T.whichLine, 'l', o.f.l, o.all.map((x, i) => [i, `${expShow(String(x.x || '').slice(0, 7)) || T.noExp} · ${qtyText(x.p, x.u, OPS.fixinv.k(x))}`]), T.chooseExp, true) : '') +
-          (!l ? '' : s.do === 'qty' ? `<div class="ak-row"><span class="ak-lab">${esc(T.newQty)}</span>${box('q', T.packs)}</div>` : s.do === 'return' ? `<div class="ak-row"><span class="ak-lab">${esc(T.backQty)}</span>${box('q', T.packs)}${OPS.fixinv.k(l) > 1 ? box('w', T.backUnits) : ''}</div><p class="ak-hint">${esc(T.fixReturn)}</p>` : `<p class="ak-hint">${esc(T.fixUnreturn)}</p>`);
+          (!l ? '' : s.do === 'qty' ? `<div class="ak-row"><span class="ak-lab">${esc(T.newQty)}</span>${box('q', T.packs)}</div>` :
+            s.do === 'disc' ? `<div class="ak-row"><span class="ak-lab">${esc(T.newDisc)}</span><label class="ak-q"><input type="text" inputmode="decimal" dir="ltr" data-op-f="d" value="${esc(o.f.d)}" maxlength="8" autocomplete="off"><span>٪</span></label></div>` :
+            s.do === 'exp' ? (l.x ? field(T.newExpiry, 'e', o.f.e, { mode: 'numeric', max: 7, ph: T.expHint }) : '') : s.do === 'return' ? `<div class="ak-row"><span class="ak-lab">${esc(T.backQty)}</span>${box('q', T.packs)}${OPS.fixinv.k(l) > 1 ? box('w', T.backUnits) : ''}</div><p class="ak-hint">${esc(T.fixReturn)}</p>` : `<p class="ak-hint">${esc(T.fixUnreturn)}</p>`) + (l && (s.do === 'disc' || s.do === 'exp') ? `<p class="ak-hint">${esc(T.noLabels)}</p>` : '');
       },
       back(o) { const l = OPS.fixinv.at(o), k = OPS.fixinv.k(l); return countOf(o.f.q) * k + (k > 1 ? countOf(o.f.w) : 0); },
       info(o) {
-        const l = OPS.fixinv.at(o), n = countOf(o.f.q);
-        if (!l || o.spec.do !== 'qty' || !(n >= 1)) return '';
-        const was = Number(l.p) || 0, k = OPS.fixinv.k(l), have = o.it ? (Number(o.it.packs) || 0) * k + (Number(o.it.units) || 0) : null, row = (t, a, b) => kv(t, `<span>${esc(a)}</span> ← <span class="ak-after">${esc(b)}</span>`), say = (u) => qtyText(Math.trunc(u / k), u % k, k);
+        const l = OPS.fixinv.at(o), n = countOf(o.f.q), s = o.spec, row = (t, a, b, ltr) => kv(t, `<span${ltr ? ' dir="ltr"' : ''}>${esc(a)}</span> ← <span class="ak-after"${ltr ? ' dir="ltr"' : ''}>${esc(b)}</span>`);
+        if (!l) return '';
+        const was = Number(l.p) || 0, k = OPS.fixinv.k(l);
+        if (s.do === 'disc') {
+          const d = pctOf(o.f.d), p = OPS.fixinv.price(o, l);
+          if (d == null) return kv(T.discNow, num(pctText(l.t)));
+          const c = p == null ? null : p * (1 - d / 100);
+          return row(T.discNow, pctText(l.t), pctText(d), true) + (c == null ? '' : row(T.boxCost, money(l.c), money(r2(c))) + row(T.invTotal, money(o.inv.total), money(r2(Number(o.inv.total) + was * (c - Number(l.c))))));
+        }
+        if (s.do === 'exp') {
+          const x = OPS.fixinv.newExp(o);
+          if (!l.x) return '';
+          return (x ? row(T.expiry, expShow(String(l.x).slice(0, 7)), expShow(x), true) + (x < stamp().slice(0, 7) ? `<p class="ak-warn">${esc(T.gone)}</p>` : '') : kv(T.expiry, num(expShow(String(l.x).slice(0, 7))))) + kv(T.invQty, esc(qtyText(was, Number(l.u) || 0, k))) + kv(T.invTotal, esc(T.sameTotal));
+        }
+        if (s.do !== 'qty' || !(n >= 1)) return '';
+        const have = o.it ? (Number(o.it.packs) || 0) * k + (Number(o.it.units) || 0) : null, say = (u) => qtyText(Math.trunc(u / k), u % k, k);
         return row(T.invQty, money(was), money(n)) + (l.c ? row(T.invTotal, money(o.inv.total), money(r2(Number(o.inv.total) + (n - was) * Number(l.c)))) : '') + (have == null ? '' : row(T.stockNow, say(have), say(have + (n - was) * k)));
       },
       check(o) {
         const l = OPS.fixinv.at(o), s = o.spec;
         if (!l) return T.needExp;
         if (s.do === 'qty') { const n = countOf(o.f.q); return Number(l.b) || Number(l.u) ? T.oddLine : !(n >= 1 && n <= 9999) ? T.needQty : n === Number(l.p) ? T.sameQty : ''; }
+        if (s.do === 'disc') { const d = pctOf(o.f.d); return Number(l.b) || Number(l.u) ? T.oddLine : d == null ? T.needDisc : d === Number(l.t) ? T.sameDisc : ''; }
+        if (s.do === 'exp') {
+          const x = OPS.fixinv.newExp(o), k = OPS.fixinv.k(l), left = OPS.fixinv.soldOf(o, l);
+          return !l.x ? T.noExpLine : Number(l.b) || Number(l.u) ? T.oddLine : OPS.fixinv.mark(o) ? T.markedLine : left != null ? tpl(T.soldOld, qtyText(Math.trunc(left / k), left % k, k)) : !x ? T.needNewExp : x === String(l.x).slice(0, 7) ? T.sameExp : '';
+        }
         if (s.do === 'return') { const n = OPS.fixinv.back(o); return !(n >= 1) ? T.needQty : n > OPS.fixinv.units(l) ? T.tooMany : ''; }
         return '';
       },
@@ -894,7 +926,7 @@
         if (s.do === 'return') { const r = await rpc('ar_return_mark', { p_move: s.move, p_item: s.item, p_x: l.x || null, p_units: OPS.fixinv.back(o) }); if (!r.ok) throw refuse(r.error); o.ref2 = r.id; return true; }
         // a mark the robot did not enter yet is only taken back here
         if (s.do === 'unreturn' && m && !m.robot_state) { const r = await rpc('ar_return_unmark', { p_id: m.id }); if (!r.ok) throw refuse(r.error); o.res = { text: T.markOff, cls: 'ok', final: true, acts: [] }; return true; }
-        await itemOp.send(o, [{ id: o.id, kind: s.do === 'qty' ? 'invqty' : 'unreturn', item: s.item, name: o.it ? o.it.name : '', args: { move: s.move, ...(x ? { x } : {}), ...(s.do === 'qty' ? { from: Number(l.p), to: countOf(o.f.q) } : {}) } }]);
+        await itemOp.send(o, [{ id: o.id, kind: { qty: 'invqty', disc: 'invdisc', exp: 'invexp' }[s.do] || 'unreturn', item: s.item, name: o.it ? o.it.name : '', args: { move: s.move, ...(x ? { x } : {}), ...(s.do === 'qty' ? { from: Number(l.p), to: countOf(o.f.q) } : s.do === 'disc' ? { from: Number(l.t), to: pctOf(o.f.d) } : s.do === 'exp' ? { to: OPS.fixinv.newExp(o) } : {}) } }]);
         return true;
       },
       watch: async (o) => (o.ids ? itemOp.watch(o) : markState((await rows(db().from('ar_return_marks').select('id,status,robot_state,robot_note').eq('id', o.ref2)))[0])),
@@ -984,7 +1016,7 @@
     else if (s.kind === 'short') bits.push(...o.lines.filter((l) => !l.from).map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`), kv(T.shortTo, `<span class="notr">${esc((o.lists.find(([i]) => i === o.f.to) || [])[1] || '')}</span>`));
     else if (s.kind === 'unshort') bits.push(...o.lines.filter((l) => l.from).map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`));
     else if (s.kind === 'barcode') bits.push(...o.lines.map((l, i) => `<p class="ak-kv">${name(l.ar || l.n)} <b dir="ltr">${esc('× ' + o.f['q' + i])}</b> <small dir="ltr">${esc(expShow(o.f['x' + i]))}</small></p>`));
-    else if (s.kind === 'fixinv') bits.push(`<p class="ak-kv">${name(o.it ? itemName(o.it) : '#' + s.item)}</p><p class="ak-kv">${name(o.vend)} <b>${num(o.inv.code)}</b></p>`, s.do === 'qty' ? OPS.fixinv.info(o) : kv(s.do === 'return' ? T.fixReturn : T.fixUnreturn, s.do === 'return' ? `<span>${esc(qtyText(countOf(o.f.q), countOf(o.f.w), OPS.fixinv.k(OPS.fixinv.at(o))))}</span>` : ''));
+    else if (s.kind === 'fixinv') bits.push(`<p class="ak-kv">${name(o.it ? itemName(o.it) : '#' + s.item)}</p><p class="ak-kv">${name(o.vend)} <b>${num(o.inv.code)}</b></p>`, ['qty', 'disc', 'exp'].includes(s.do) ? OPS.fixinv.info(o) : kv(s.do === 'return' ? T.fixReturn : T.fixUnreturn, s.do === 'return' ? `<span>${esc(qtyText(countOf(o.f.q), countOf(o.f.w), OPS.fixinv.k(OPS.fixinv.at(o))))}</span>` : ''));
     else if (o.lines && s.kind !== 'bag') bits.push(...o.lines.map((l, i) => `<p class="ak-kv">${name(l.it ? (l.it.item_id ? itemName(l.it) : l.name) : l.ar || l.n)} <b dir="ltr">${esc(s.kind === 'po' ? '× ' + o.f['q' + i] : s.kind === 'stock' ? '' : '× ' + (l.q || '') + (l.w ? (l.q ? ' + ' : '') + l.w + '/' + l.k : ''))}</b></p>`));
     if (s.kind === 'bag') bits.push(...o.lines.map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`), kv(T.bagTo, `<span class="notr">${esc(OPS.bag.bagName(o, o.f.to))}</span>`));
     if (s.kind === 'sale' || s.kind === 'return') bits.push(kv(T.total, pounds(bill.now(o).total)), c && amountOf(o.f.paid) ? kv(T.paidNow, pounds(amountOf(o.f.paid))) : '');
