@@ -215,6 +215,9 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.match(await page.textContent('.it-top'),/بحث \[F2\]/);assert.match(await page.textContent('.it-top'),/جرد الصنف \[F6\]/);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'itQ');
     assert.equal(await count(),'0');
+    // باركود العلبة (13 رقم) وملصقها (كود + صلاحية) في خانة البحث: كانوا بيتدوّر عليهم كأنهم اسم (2027-01-01)
+    await find('6221234567890','101');db.bars.push({barcode:'100102',item_id:102});await find('1001020729','102');await find('@1001020729','102');db.bars.pop();
+    await page.fill('#itQ','');
     // زي فارما فلاي (طلبه 2026-12-08): القايمة بتظهر وهو بيكتب، من غير Enter، والجدول من الشمال لليمين
     await page.type('#itQ','democ',{delay:40});
     await page.waitForFunction(()=>[...document.querySelectorAll('#itRows tr td:first-child')].map(x=>x.textContent).join(',')==='101,102');
@@ -923,6 +926,25 @@ if(p==='/rpc/item_stock_cost'){db.costAsk=body;return json(200,db.stockCost||{na
     assert.equal((await page.textContent('.it-ask span')).trim(),'متأكد من حذف هذه الصورة؟');
     await page.click('.it-ask [data-ask="yes"]');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===1);
     assert.deepEqual(db.picDels,[second]);assert.equal(db.pics.length,1);assert.equal(db.pics[0].is_main,true,'اللي فاضلة بقت الأساسية');
+    // «صوّر بالكاميرا» (2027-01-01): Enter يصوّر والصورة تدخل مع الصور، والكاميرا بتتطفي مع الشباك. كاميرا وهمية: كانفس بيتحرك
+    await page.evaluate(()=>{window.camLog=[];const md={enumerateDevices:async()=>[{kind:'videoinput',deviceId:'a'},{kind:'videoinput',deviceId:'b'},{kind:'audioinput',deviceId:'x'}],getUserMedia:async w=>{if(window.camFail){const e=new Error('x');e.name=window.camFail;throw e}
+      const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d'),t=setInterval(()=>{g.fillStyle='#1b6';g.fillRect(0,0,1280,720)},40);const s=c.captureStream(25),tr=s.getVideoTracks()[0],id=(w.video.deviceId||{exact:'a'}).exact,stop=tr.stop.bind(tr);
+      camLog.push('on '+id);tr.getSettings=()=>({deviceId:id});tr.stop=()=>{clearInterval(t);camLog.push('off '+id);stop()};return s}};Object.defineProperty(navigator,'mediaDevices',{configurable:true,get:()=>window.camNone?undefined:md})});
+    const cam=()=>page.evaluate(()=>camLog.join(',')),camMsg=()=>page.textContent('.it-sub .it-msg'),n0=db.picAdds.length;
+    await page.click('[data-c="picshoot"]');await page.waitForFunction(()=>document.activeElement.getAttribute('data-cam')==='shot');
+    await page.click('[data-cam="next"]');await page.waitForFunction(()=>camLog.join(',')==='on a,off a,on b'&&document.activeElement.getAttribute('data-cam')==='shot');
+    if(shots)await page.screenshot({path:path.join(shots,'agza-items-camera-1366.png')});
+    await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===2);
+    assert.equal(db.picAdds.length,n0+1);assert.match(db.picAdds.at(-1).p_data,/^data:image\/jpeg;base64,/);assert.equal(await cam(),'on a,off a,on b,off b','الكاميرا اتطفت');
+    await page.keyboard.press('Enter');assert.equal(await page.$('.it-sub'),null,'Enter مضغوط من الصورة اللي فاتت مايفتحش الكاميرا تاني');await page.waitForTimeout(800);
+    await page.click('[data-c="picshoot"]');await page.waitForFunction(()=>document.activeElement.getAttribute('data-cam')==='shot');await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!document.querySelector('.it-sub')&&camLog.at(-1)==='off a');assert.ok(await page.isVisible('#itPics'),'Esc قفل الكاميرا بس، والكارت مفتوح');
+    // شاشة تانية اتفتحت فوقها: الكاميرا بتتطفي
+    await page.click('[data-c="picshoot"]');await page.waitForFunction(()=>document.activeElement.getAttribute('data-cam')==='shot');await page.evaluate(()=>window.AgzaApp.open('suppliers'));
+    await page.waitForFunction(()=>camLog.at(-1)==='off a'&&!document.querySelector('.it-sub'));await page.evaluate(()=>window.AgzaApp.open('items'));await page.waitForSelector('#itPics');
+    for(const [e,re] of [['NotFoundError',/مفيش كاميرا/],['NotAllowedError',/سماح/],['NotReadableError',/برنامج تاني/]]){await page.evaluate(x=>{window.camFail=x},e);await page.click('[data-c="picshoot"]');await page.waitForSelector('.it-sub .it-msg.ag-err');assert.match(await camMsg(),re);assert.equal(await page.isDisabled('[data-cam="shot"]'),true);await page.click('[data-cam="exit"]')}
+    await page.evaluate(()=>{window.camNone=true});await page.click('[data-c="picshoot"]');assert.match(await camMsg(),/إضافة صورة…/);await page.keyboard.press('Escape');assert.equal(db.picAdds.length,n0+1);
+    db.pics=db.pics.filter(x=>x.is_main);await page.keyboard.press('F2');await page.keyboard.press('F6');await page.waitForFunction(()=>document.querySelectorAll('#itPics .it-pic').length===1);
     await page.setViewportSize({width:412,height:915});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=412,'صورة الصنف: مفيش سحب للجنب');
     if(shots){await page.locator('#itPics').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,'agza-items-pics-412.png')})}

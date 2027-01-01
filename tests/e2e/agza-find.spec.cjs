@@ -126,6 +126,8 @@ function fakeBooks(){
       // الباركود: اتكتب في خانة السعر أو في الاسم، والماوس دوستين، و«اختيار»
       await open();await k('F4');await page.keyboard.type('6229000009015');n=db.got.length+1;await k('Enter');await got('6229000009015',n,name+': باركود في خانة السعر');
       await open();await page.keyboard.type('9007');n=db.got.length+1;await k('Enter');await got('9007',n,name+': كود في خانة الاسم');
+      // ملصق العلبة في شباك البحث: الرقم كامل، وبعده رقم الملصق، وبعده كود الصنف
+      await open();await page.keyboard.type('1090070729');n=db.got.length+3;await k('Enter');await got('9007',n,name+': ملصق العلبة');assert.deepEqual(db.got.slice(-3),['1090070729','109007','9007'],name);
       await open();await k('F4');await page.keyboard.type('12,5');await count('1');n=db.got.length+1;await page.dblclick(S+' tbody tr[data-k="0"]');await got('9302',n,name+': دوستين بالماوس');
       await open();await k('F4');await page.keyboard.type('12.5');await count('1');n=db.got.length+1;await page.click(S+' [data-pick]');await got('9302',n,name+': زرار اختيار');
       // القايمة الطويلة بتكمّل وهو نازل، وEsc بيقفل البحث والشاشة فاضلة
@@ -140,7 +142,7 @@ function fakeBooks(){
       await open();await page.keyboard.type('sample half');await count('1');n=db.got.length+1;
       await page.evaluate(()=>{const w=document.querySelector('.sa-pop[data-name="find"]'),i=w.querySelector('.sa-line input');i.value='sample 001';i.dispatchEvent(new Event('input',{bubbles:true}));w.querySelector('[data-pick]').click()});await got('9001',n,name+': اختيار بعد اسم جديد');
       // وصنف اتعلّم بالماوس بعد الكتابة: هو اللي ينزل، حتى لو البحث الجديد لسه مارجعش
-      await open();await page.keyboard.type('sample 00');await count('12');n=db.got.length+1;db.slow=400;
+      await open();await page.keyboard.type('sample 00');await count('12');n=db.got.length+1;db.slow=3000;   // أطول من اللاب وهو زحمة: البحث الجديد لازم يفضل مارجعش
       await page.evaluate(()=>{const w=document.querySelector('.sa-pop[data-name="find"]'),i=w.querySelector('.sa-line input');i.value='sample half';i.dispatchEvent(new Event('input',{bubbles:true}))});await page.waitForTimeout(260);
       await page.click(S+' tbody tr[data-k="3"]');await page.click(S+' [data-pick]');db.slow=0;await got('9003',n,name+': الصنف المتعلّم هو اللي نزل');
       await open();await walk(['F4','p1'],['ArrowDown','p2'],['ArrowDown','cat']);await k('Enter');await page.waitForSelector(P);

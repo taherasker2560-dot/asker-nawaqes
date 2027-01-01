@@ -89,10 +89,7 @@
   }
   function byBarcode(b) {
     if (!b) return Promise.resolve([]);
-    return ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(b) + '&select=item_id').then(function (r) {
-      if (!r || !r.length) return [];
-      return ui.call('/v_item_list?select=' + COLS + '&id=in.(' + r.map(function (x) { return Number(x.item_id); }).join(',') + ')');
-    });
+    return window.AgzaGs1.ids(ui.call, b).then(function (r) { return r.length ? ui.call('/v_item_list?select=' + COLS + '&id=in.(' + r.join(',') + ')') : []; });
   }
   function fetchRows(q) {
     if (q.charAt(0) === '@') return byBarcode(clean(q.slice(1)));
@@ -104,8 +101,8 @@
     // الأسماء اللي بتبدأ باللي اتكتب الأول، وبعدها اللي فيها الكلام في النص
     var byName = ts.length ? Promise.all([list(true), list(false)]).then(function (r) { return merge(r).slice(0, MAX + 1); }) : list(false);
     var num = digits(q).replace(/\s+/g, '');
-    if (/^\d{1,9}$/.test(num)) {      // رقم: كود الصنف الأول، والباركود لو طويل (الاسكانر بيكتب رقم وEnter)
-      var code = ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(num));
+    if (/^\d{1,14}$/.test(num)) {     // رقم: كود الصنف الأول، والباركود لو طويل (الاسكانر بيكتب رقم وEnter): باركود العلبة 13 رقم، وملصقها 10
+      var code = num.length > 9 ? Promise.resolve([]) : ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(num));
       var bar = num.length >= 6 ? byBarcode(num) : Promise.resolve([]);
       return Promise.all([code, bar, byName]).then(merge);
     }
@@ -472,7 +469,7 @@
     // من غير «وسط الاسم»: الكلمة الأولى في أول الاسم (Name like 'x%')، والباقي في أي حتة
     if (ts.length && smart) f.push('and=' + encodeURIComponent(window.AgzaMedia.smartAnd(name, mid)));
     else if (ts.length) f.push('and=' + encodeURIComponent('(' + ts.map(function (x, i) { var s = mid || i ? '*' : ''; return 'or(name_en.ilike.' + s + x + '*,name_ar.ilike.' + s + x + '*)'; }).join(',') + ')'));
-    var only = bar ? ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(bar) + '&select=item_id').then(function (r) { return (r || []).map(function (x) { return Number(x.item_id); }); }) : Promise.resolve(null);
+    var only = bar ? window.AgzaGs1.ids(ui.call, bar) : Promise.resolve(null);
     a.busy = true; amsg('');
     var token = ++st.seq;
     only.then(function (ids) {
@@ -772,7 +769,8 @@
     }).join('') : '<li class="ag-muted">مفيش باركود</li>';
   }
   function addBar(sure) {
-    var c = st.card, inp = c.wrap.querySelector('#itBarIn'), b = clean(inp.value);
+    var c = st.card, inp = c.wrap.querySelector('#itBarIn'), b = clean(inp.value), own = (window.AgzaGs1.sticker(b) || {}).own;
+    if (own && c.bars.indexOf(own) >= 0) b = own;   // ملصق العلبة دي نفسها: رقمه متسجل من غير الصلاحية
     if (!b) return;
     if (!/^[0-9A-Za-z-]{4,40}$/.test(b)) { cmsg('الباركود أرقام وحروف من 4 لـ 40', true); return; }
     if (c.bars.indexOf(b) >= 0) { cmsg('الباركود ده مكتوب هنا فعلًا', true); return; }
@@ -1099,7 +1097,57 @@
   function picHead(c) {
     var add = c.id && canEdit() && (c.pics || []).length < PIC_MAX;
     // خانة الملف بره #itPics (جنبها في الكارت): الصور بتترسم من جديد لما الدفتر يرد، وكانت بتشيل الخانة فالملف اللي اتختار بيضيع (وقعت على CI)
-    return '<div class="it-ofhead"><b>صورة الصنف</b><button type="button" class="it-btn it-soft" data-c="picadd"' + (add ? '' : ' disabled') + '>إضافة صورة…</button></div>';
+    return '<div class="it-ofhead"><b>صورة الصنف</b><button type="button" class="it-btn it-soft" data-c="picadd"' + (add ? '' : ' disabled') + '>إضافة صورة…</button>' +
+      '<button type="button" class="it-btn it-soft" data-c="picshoot"' + (add ? '' : ' disabled') + '>صوّر بالكاميرا</button></div>';
+  }
+  // «صوّر بالكاميرا» (كلامه 2027-01-01: «و يبقا عنده القدرة يصور بنفسه كمان»): كاميرا الجهاز جوه الكارت. Enter أو مسافة = صوّر، Esc = خروج. الصورة بتدخل من نفس باب «إضافة صورة»
+  function shoot() {
+    var c = st.card; if (!c) return;
+    if (!c.id) { cmsg('احفظ الصنف الأول (F10)', true); return; }
+    if (!canEdit()) { cmsg(NOEDIT, true); return; }
+    if (Date.now() - (c.shotAt || 0) < 700) { c.shotAt = Date.now(); return; }   // Enter لسه مضغوط من الصورة اللي فاتت
+    if (c.picBusy) { cmsg('لحظة: الصورة اللي قبلها لسه بتتحفظ', true); return; }
+    var md = navigator.mediaDevices, stream = null, cams = [], at = 0, turn = 0, sub = subWin('صوّر الصنف', true);
+    sub.querySelector('.it-card > p.ag-muted').outerHTML = '<div class="it-cam"><video muted playsinline autoplay></video></div><p class="it-msg" role="status">بيفتح الكاميرا…</p>' +
+      '<div class="it-bottom"><button type="button" class="it-btn it-main" data-cam="shot" disabled>صوّر</button><button type="button" class="it-btn it-soft" data-cam="next" hidden>الكاميرا التانية</button><span class="it-sp"></span><button type="button" class="it-btn it-soft" data-cam="exit">خروج</button></div>';
+    var box = ui, seen = setInterval(function () { if (!sub.isConnected) clearInterval(seen); else if (!box.on() || document.hidden) sub.parentNode.removeChild(sub); }, 400);   // شاشة تانية اتفتحت فوقها أو البرنامج اتصغّر: الكاميرا بتتقفل، من غير ما تاخد المؤشر من اللي فوق
+    var v = sub.querySelector('video'), m = sub.querySelector('.it-msg'), go = sub.querySelector('[data-cam="shot"]'), next = sub.querySelector('[data-cam="next"]');
+    var say = function (t, bad) { m.textContent = t || ''; m.className = 'it-msg' + (bad ? ' ag-err' : ''); };
+    var stop = function () { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; };
+    // الشباك بيتقفل من كذا حتة (×، Esc، قفل الكارت): الكاميرا بتتطفي معاه في كل الحالات
+    var watch = new MutationObserver(function () { if (!sub.isConnected) { watch.disconnect(); turn++; stop(); } });
+    watch.observe(document.body, { childList: true, subtree: true });
+    var open = function () {
+      var my = ++turn; stop(); go.disabled = true; say('بيفتح الكاميرا…');
+      if (!md || !md.getUserMedia) { say('الكاميرا بتشتغل على الجهاز اللي عليه أجزا نفسه. من هنا: «إضافة صورة…» أو الصق الصورة (Ctrl+V)', true); return; }
+      var want = { width: { ideal: 1920 }, height: { ideal: 1080 } }; if (cams[at]) want.deviceId = { exact: cams[at] }; else want.facingMode = { ideal: 'environment' };
+      md.getUserMedia({ video: want, audio: false }).then(function (s) {
+        if (my !== turn || !sub.isConnected || !box.on()) { s.getTracks().forEach(function (t) { t.stop(); }); return null; }
+        stream = s; v.srcObject = s;
+        return Promise.resolve(v.play()).catch(function () { /* autoplay */ }).then(function () {
+          if (my !== turn) return null;
+          go.disabled = false; go.focus(); say('قرّب العلبة لحد ما الاسم يبان، ودوس «صوّر» أو Enter');
+          return md.enumerateDevices().then(function (d) {
+            cams = d.filter(function (x) { return x.kind === 'videoinput' && x.deviceId; }).map(function (x) { return x.deviceId; });
+            var id = s.getVideoTracks()[0].getSettings().deviceId; at = Math.max(0, cams.indexOf(id)); next.hidden = cams.length < 2;
+          });
+        });
+      }).catch(function (e) {
+        if (my !== turn) return;
+        var n = e && e.name;
+        say(n === 'NotFoundError' || n === 'OverconstrainedError' ? 'مفيش كاميرا على الجهاز ده: وصّل كاميرا، أو صوّر بالموبايل وحط الصورة من «إضافة صورة…»'
+          : n === 'NotAllowedError' ? 'الكاميرا مقفولة على أجزا: دوس علامة الكاميرا اللي فوق واختار «سماح»، وافتح الشباك ده تاني'
+            : n === 'NotReadableError' ? 'الكاميرا فاتحها برنامج تاني: اقفله وجرّب تاني' : 'الكاميرا مافتحتش: ' + err(e), true);
+      });
+    };
+    var shot = function () {
+      if (go.disabled || !stream || !v.videoWidth) return;
+      var cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0);
+      go.disabled = true;
+      cv.toBlob(function (b) { if (!b || st.card !== c) return; c.shotAt = Date.now(); sub.shut(); addPics([b]); }, 'image/jpeg', 0.92);
+    };
+    sub.addEventListener('click', function (e) { var b = e.target.closest('[data-cam]'); if (!b) return; var k = b.getAttribute('data-cam'); if (k === 'shot') shot(); else if (k === 'next') { at = (at + 1) % cams.length; open(); } else sub.shut(); });
+    open();
   }
   function drawPics() {
     var c = st.card, box = c && c.wrap.querySelector('#itPics');
@@ -1123,7 +1171,8 @@
     if (!c || !c.form) return;
     if (!c.id) { cmsg('احفظ الصنف الأول (F10)', true); return; }
     if (!canEdit()) { cmsg(NOEDIT, true); return; }
-    if (c.picBusy || !files.length) return;
+    if (!files.length) return;
+    if (c.picBusy) { cmsg('لحظة: الصورة اللي قبلها لسه بتتحفظ، ضيف دي تاني بعدها', true); return; }
     var room = PIC_MAX - (c.pics || []).length;
     if (room <= 0) { cmsg('للصنف ' + PIC_MAX + ' صور: احذف صورة الأول', true); return; }
     var skip = Math.max(0, files.length - room), n = 0, p = Promise.resolve();
@@ -1780,6 +1829,7 @@
     else if (k === 'labels') labels(false); else if (k === 'labels4all') labels(true);
     else if (k === 'count') countItem(); else if (k === 'negfix') negFix(); else if (k === 'zeroall') zeroAll(); else if (k === 'recode') recode();
     else if (k === 'stockcost') stockCost(); else if (k === 'avgfix') avgFix(); else if (k === 'offernew') newOffer();
+    else if (k === 'picshoot') shoot();
     else if (k === 'picadd') { var fi = st.card.wrap.querySelector('[data-pic-file]'); if (fi) fi.click(); }
     else if (k === 'snadd') snAdd();
     else if (k === 'partadd') partAdd(); else if (k === 'partdel') partDel(); else if (k === 'partload') partLoad();

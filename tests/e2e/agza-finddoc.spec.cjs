@@ -45,6 +45,7 @@ function fakeBooks(){
     if(p==='/rpc/pos_item'){const it=ITEMS[Number(String(body.q).trim())];
       return json(200,it?{id:it.id,name_en:it.name_en,name_ar:it.name_ar,pack_parts:it.pack_parts,pack_name:'علبة',unit_name:'شريط',sell_by_unit:true,price:it.price,variable_price:false,pass_through:false,
         track_stock:true,is_controlled:false,needs_rx:false,active:true,onhand:it.onhand,batches:it.batches,supplier:null,expired_units:0,sale_blocked:false,has_serial:false,guaranty:null}:null)}
+    if(p==='/item_barcodes'){const b={'6220000000203':203,'100203':203}[String(u.searchParams.get('barcode')).slice(3)];return json(200,b?[{item_id:b}]:[])}
     if(p==='/rpc/find_sale_doc'){const q=body.p;db.finds.push(q);
       if(auth==='Bearer tok-2')return json(403,{message:'مش مسموح: دورك (cashier) مايقدرش يعمل كده'});
       if(!q.q&&!q.day)return json(400,{message:'اكتب كود البيع أو اختار التاريخ'});
@@ -150,6 +151,10 @@ function fakeBooks(){
     // تاني بالكود (الرقم بس): الصنف اللي رجع كله «رجعت كلها»، و«المتبقي كله»، وطباعة، و«بيع نفس الأصناف»
     await find();
     assert.equal(await page.inputValue('.sa-pop[data-name="find"] [data-fi]'),'demosy','البحث اللي فات فاضل');
+    // «فيها صنف» بباركود العلبة أو بملصقها: السؤال بيروح بكود الصنف، والكلام المكتوب زي ما هو
+    for(const t of ['6220000000203','1002030729']){await page.fill('.sa-pop[data-name="find"] [data-fq]','');await page.fill('.sa-pop[data-name="find"] [data-fd]','2026-11-15');await page.fill('.sa-pop[data-name="find"] [data-fi]',t);
+      await page.focus('.sa-pop[data-name="find"] [data-fi]');await page.keyboard.press('Enter');await pop('found');assert.deepEqual(db.finds.at(-1),{q:'',day:'2026-11-15',item:'203'},t);assert.match(await page.textContent('.sa-fwhat'),new RegExp('فيها «'+t+'»'));
+      await page.keyboard.press('Escape');await gone('found');await find();assert.equal(await page.inputValue('.sa-pop[data-name="find"] [data-fi]'),t)}
     await page.fill('.sa-pop[data-name="find"] [data-fi]','');await page.fill('.sa-pop[data-name="find"] [data-fq]','41');await page.keyboard.press('Enter');
     await pop('found');assert.deepEqual(db.finds.at(-1),{q:'41',day:'',item:''});
     await page.keyboard.press('Enter');await pop('doc');

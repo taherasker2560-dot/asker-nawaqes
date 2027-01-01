@@ -1,22 +1,56 @@
 # «ملف تسطيب أجزا» (agza/setup): builds Agza-Setup.exe on Windows from this repo, installs it on two clean Windows machines and uses it there:
 # every kind of old-program backup (made-up data), every screen, a sale, an update over it, removing it, and the activation code (a made-up key, a real clock change). From main the file is attached to
 # the pre-release «agza-setup»: the download link is always the newest one. Nothing of any pharmacy's data is in the file: build.mjs stops on a name.
+# Every night: an item photo the owner added or changed since the last release = a new version with it (build/own.mjs). No change = nothing is built.
 name: agza-setup
 on:
   push:
     branches: [main, 'agza-setup**']
     paths: ['agza/**', 'agza.html', 'ar/fuzzy.js', 'ar/voice.js', 'ar/bars.css', 'vendor/**', '.github/workflows/agza-setup.yml']
+  schedule:
+    - cron: '20 1 * * *'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: agza-setup-${{ github.ref }}
+  # the night's look at the photos has its own line: in the same one it would push a waiting build out
+  group: agza-setup-${{ github.event_name == 'schedule' && 'night' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 defaults:
   run:
     shell: pwsh
 jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      go: ${{ steps.s.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'schedule'
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'schedule'
+        with:
+          node-version: 24
+      - id: s
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != schedule ]; then echo go=yes >> "$GITHUB_OUTPUT"; exit 0; fi
+          # a build of main is on its way: it takes the new photos with it
+          busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/agza-setup.yml/runs?branch=main&per_page=20" --jq "[.workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID)] | length")
+          if [ "$busy" != 0 ]; then echo 'another build is running'; exit 0; fi
+          now=$(node agza/setup/build/own.mjs --state) || { echo 'the server did not answer: tomorrow night'; exit 0; }
+          was=$(curl -sSfL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/agza-setup/version.json" | node -e "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>console.log(JSON.parse(s.replace(/^\uFEFF/,'')).own||''))")
+          echo "the photos now: $now, in the last release: $was"
+          if [ "$now" != "$was" ]; then echo go=yes >> "$GITHUB_OUTPUT"; fi
   build:
+    needs: look
+    if: needs.look.outputs.go == 'yes'
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -29,10 +63,22 @@ jobs:
         with:
           path: C:\agza-cache
           key: agza-engines-pg16.4-rest12.2.3-caddy2.8.4
+      # the owner's newer photos: each is fetched from the server once
+      - uses: actions/cache@v4
+        with:
+          path: C:\agza-own
+          key: agza-own-${{ github.run_id }}
+          restore-keys: agza-own-
       - name: Inno Setup
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y | Select-Object -Last 3 }
+      # the owner's newer photos are made smaller and the pharmacy's sticker on the box is blurred (build/stickers.js). Without it the build goes on with the photos it has
+      - name: Browser driver
+        continue-on-error: true
+        run: npm install --no-audit --no-fund --no-save playwright; if ($LASTEXITCODE) { exit 1 }
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
       - name: Build
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/build.ps1 -Version "1.0.${{ github.run_number }}" -Out C:\agza-out -Cache C:\agza-cache; if ($LASTEXITCODE) { exit 1 }
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agza/setup/build.ps1 -Version "1.0.${{ github.run_number }}" -Out C:\agza-out -Cache C:\agza-cache -Own C:\agza-own; if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: agza-setup
@@ -43,6 +89,8 @@ jobs:
           retention-days: 7
   # the made-up PharmaFly backup is written by a SQL Server that is on THIS machine only: the machine that reads it has to get its own reader
   samples:
+    needs: look
+    if: needs.look.outputs.go == 'yes'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -123,6 +171,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # a newer build is already out (a night build that ended after it): this one stays home
+          out=$( (gh release download agza-setup -p version.json -O - 2>/dev/null || echo '{}') | sed 's/^\xEF\xBB\xBF//' | jq -r '.version // "1.0.0"' | cut -d. -f3)
+          if [ "${out:-0}" -gt "$GITHUB_RUN_NUMBER" ]; then echo "1.0.$out is out already"; exit 0; fi
           gh release view agza-setup >/dev/null 2>&1 || gh release create agza-setup --prerelease --target "$GITHUB_SHA" --title 'Agza' --notes 'أجزا لويندوز 10 و11 (64 بت): نزّل Agza-Setup.exe وشغّله.'
           gh release upload agza-setup Agza-Setup.exe --clobber
           # what the program's own update button reads: the parts first (a part that did not change has the same name and stays), version.json last

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   const W = window, D = document, R = D.documentElement;
-  const WANT = { royal: [1240, 660], modern: [1366, 700] };   // أقل مساحة بيبان فيها التصميم كامل (tests/e2e/agza-fit.spec.cjs)
+  const WANT = { royal: [1536, 760], modern: [1366, 700] };   // أقل مساحة بيبان فيها التصميم كامل (tests/e2e/agza-fit.spec.cjs). «كلاسيك» = مساحة لاب 1920×1080 على 125%: أي شاشة أصغر بتاخد نفس الرسمة ونفس عدد الأصناف
   const PHONE = 600, TOUCH = 900, LEAST = 0.43;
   let s = 1, printing = false;
 

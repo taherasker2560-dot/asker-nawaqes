@@ -219,14 +219,9 @@
   function findItems(text) {
     var t = digits(text).trim(), COLS = 'id,name_en,name_ar,onhand_units';
     var out = Promise.resolve([]);
-    if (/^\d{1,9}$/.test(t)) {
-      out = ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(t)).then(function (r) {
-        if (r && r.length) return r;
-        if (t.length < 6) return [];
-        return ui.call('/item_barcodes?barcode=eq.' + encodeURIComponent(t) + '&select=item_id').then(function (b) {
-          return b && b.length ? ui.call('/v_item_list?select=' + COLS + '&id=in.(' + b.map(function (x) { return Number(x.item_id); }).join(',') + ')') : [];
-        });
-      });
+    if (/^\d{1,14}$/.test(t)) {   // كود، أو باركود العلبة (لحد 14 رقم)، أو ملصقها (gs1.js)
+      var byBar = function () { return window.AgzaGs1.ids(ui.call, t).then(function (b) { return b.length ? ui.call('/v_item_list?select=' + COLS + '&id=in.(' + b.join(',') + ')') : []; }); };
+      out = t.length > 9 ? byBar() : ui.call('/v_item_list?select=' + COLS + '&id=eq.' + Number(t)).then(function (r) { return (r && r.length) || t.length < 6 ? r || [] : byBar(); });
     }
     return out.then(function (r) {
       if (r && r.length) return r;

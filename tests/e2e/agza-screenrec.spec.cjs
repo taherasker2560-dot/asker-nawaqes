@@ -121,8 +121,8 @@ function frames(s){let html='';return JSON.parse(textOf(s)).f.map(f=>(html=f.h!=
     await page.selectOption('.rc-speed','8');await page.click('[data-r="toggle"]');
     await page.waitForFunction(n=>document.querySelector('.rc-time').textContent.includes(n+' / '+n),total,{timeout:20000});
     await page.waitForFunction(()=>document.querySelector('[data-r="toggle"]').textContent==='▶ تشغيل');
-    const box=await page.evaluate(()=>{const r=document.querySelector('.rc-screen').getBoundingClientRect();return [Math.round(r.left),Math.round(r.right),Math.round(r.bottom),r.width]});
-    assert.ok(box[0]>=0&&box[1]<=1366&&box[2]<=768&&box[3]>900,'التسجيل كبير وجوه الشاشة: '+box);
+    const box=await page.evaluate(()=>{const r=document.querySelector('.rc-screen').getBoundingClientRect();return [Math.round(r.left),Math.round(r.right),Math.round(r.bottom),r.width,innerWidth,innerHeight]});
+    assert.ok(box[0]>=0&&box[1]<=box[4]&&box[2]<=box[5]&&box[3]>900,'التسجيل كبير وجوه الشاشة: '+box);
     await shot('screenrec-play-1366');
     await page.setViewportSize({width:412,height:860});await seek(total-1);
     const b412=await page.evaluate(()=>{const r=document.querySelector('.rc-screen').getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)]});

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { place } from './own.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -106,8 +107,11 @@ for (const [k, f] of Object.entries(photos)) {
   const src = path.join(repo, 'store/img', f); if (!fs.existsSync(src)) { miss++; continue; }
   names[k] = k + path.extname(f); fs.copyFileSync(src, path.join(web, 'store/img', names[k]));
 }
-fs.writeFileSync(path.join(web, 'agza/img/items/names.json'), JSON.stringify(names));
 if (miss > 50) throw new Error('صور ناقصة: ' + miss);
+// صور المالك فوق الكتالوج (own.mjs). بصمتها بتتكتب: تشغيلة الليل بتعرف منها إن فيه صور جديدة
+fs.writeFileSync(path.join(web, 'agza/img/items/own.txt'), await place(web, names, arg('cache', '')) + '\n');
+for (const f of Object.values(names)) if (!fs.existsSync(path.join(web, f.includes('/') ? f : 'store/img/' + f))) throw new Error('صورة في القايمة ومش موجودة: ' + f);
+fs.writeFileSync(path.join(web, 'agza/img/items/names.json'), JSON.stringify(names));
 
 // آخر فحص على كل اللي اتكتب، بأسامي الملفات كمان
 let count = 0;

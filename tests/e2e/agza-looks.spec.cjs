@@ -56,13 +56,13 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
     // القايمة
     await page.click('.ag-menu[data-menu="6"] .ag-menu-btn');
     const drop=await box(page,'.ag-menu[data-menu="6"] > .ag-drop');
-    assert.ok(drop.b<=768,'«تقارير» كلها جوه الشاشة '+JSON.stringify(drop));
+    assert.ok(drop.b<=await page.evaluate(()=>innerHeight),'«تقارير» كلها جوه الشاشة '+JSON.stringify(drop));
     await page.keyboard.press('Escape');await page.mouse.click(700,600);
     // البيع
     await page.keyboard.press('Control+KeyS');await page.waitForSelector('#saCode');
     assert.deepEqual(await page.$$eval('.sa-grid thead th',t=>t.map(x=>x.textContent.trim())),COLS,'أعمدة فارما فلاي');
     const win=await box(page,'.ag-win[data-kind="sales"]'),grid=await box(page,'.sa-grid'),keys=await box(page,'.sa-keys');
-    assert.ok(win.b<=768&&keys.b<=768,'الفاتورة على قد الشاشة '+JSON.stringify({win,keys}));
+    assert.ok(Math.max(win.b,keys.b)<=await page.evaluate(()=>innerHeight),'الفاتورة على قد الشاشة '+JSON.stringify({win,keys}));
     assert.ok(grid.h>=330,'مساحة الأصناف '+grid.h);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'مفيش سحب بالعرض');
     // 2026-12-20 «احدد الشاشات … الهيد زى فارما … ترخيمة»: برواز نحاسي، عنوان شريطة، رخام، وزرار قفل أحمر. راس الجدول والزراير سادة و«انهاء» بس بلون البرنامج
@@ -70,7 +70,8 @@ const COLS=['م','الكود','اسم الصنف','الكمية','أجزاء','�
       return {border:w.borderTopWidth,frame:w.borderTopColor,marble:w.backgroundImage.includes('marble.webp'),file:(await fetch('agza/img/marble.webp')).ok,
         head:cs('.ag-win[data-kind="sales"] > .ag-win-bar b').clipPath.startsWith('polygon'),close:cs('.ag-win[data-kind="sales"] > .ag-win-bar .ag-close').backgroundImage.startsWith('linear-gradient'),
         th:cs('.sa-grid thead th').backgroundImage,btn:cs('.sa-btns .it-btn:not([data-end])').backgroundImage,end:cs('.sa-btns [data-end]').backgroundColor}});
-    assert.deepEqual(look,{border:'2px',frame:'rgb(185, 130, 95)',marble:true,file:true,head:true,close:true,th:'none',btn:'none',end:'rgb(33, 123, 171)'},'شكل الشباك '+JSON.stringify(look));
+    assert.ok(parseFloat(look.border)>=1,'برواز '+look.border);delete look.border;   // أعرض من 1 على أي تصغير (fit.js)
+    assert.deepEqual(look,{frame:'rgb(185, 130, 95)',marble:true,file:true,head:true,close:true,th:'none',btn:'none',end:'rgb(33, 123, 171)'},'شكل الشباك '+JSON.stringify(look));
     // الإجمالي: أحمر غامق، وأصغر شوية من أكبر مقاس يدخل (كان حوالي 89 على 1366)
     const tot=await page.$eval('.sa-sum .sa-total strong',e=>{const s=getComputedStyle(e);return {color:s.color,fs:parseFloat(s.fontSize)}});
     assert.equal(tot.color,'rgb(196, 22, 28)','الإجمالي أحمر');

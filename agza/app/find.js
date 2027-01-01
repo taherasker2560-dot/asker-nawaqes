@@ -55,7 +55,8 @@
     if (n < least || t.length < n) return null;
     // وقفة أطول من كده في نص الباركود: الباقي قصير والخانة كلها باركود سليم (رقم التحقق مظبوط) = هو الكود
     if (all < 8 && all < t.length && /^(\d{8}|\d{12,14})$/.test(t) && gs1('01' + t.padStart(14, '0'))) return { code: t };
-    return { code: t.slice(-all) };
+    const code = t.slice(-all), st = gs1(code);   // ملصق العلبة ورا سعر اتكتب قبله
+    return st ? { code: st.code, gs: st } : { code };
   }
 
   const pickBox = (k, label) => '<div class="sa-fp"><span>' + label + '</span><output data-out="' + k + '" data-open="' + k + '" class="ag-muted" dir="auto">الكل</output>' +

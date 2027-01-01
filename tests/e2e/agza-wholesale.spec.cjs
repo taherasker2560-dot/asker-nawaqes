@@ -145,7 +145,7 @@ function fakeBooks(){
     const btm=await page.evaluate(()=>document.querySelector('.ws [data-act="save"]').getBoundingClientRect().bottom);
     // زراير الشريط اللي تحت في سطر واحد
     const tops=await page.evaluate(()=>[...new Set([...document.querySelectorAll('.ws .it-bottom .it-btn')].map((b)=>Math.round(b.getBoundingClientRect().top)))]);
-    assert.ok(btm<=768,'زرار الحفظ باين من غير سكرول: '+btm+' '+JSON.stringify(tops));
+    assert.ok(btm<=await page.evaluate(()=>innerHeight),'زرار الحفظ باين من غير سكرول: '+btm+' '+JSON.stringify(tops));
     assert.equal(tops.length,1,'زراير الشريط اللي تحت في سطر واحد: '+JSON.stringify(tops));
     if(shots)await page.screenshot({path:path.join(shots,'agza-wholesale-1366.png')});
 
