@@ -1085,7 +1085,7 @@
       const b = (k, t) => `<button type="button" class="linklike" data-cu-lim-${k}>${t}</button>`;
       return `<div class="cu-lim cu-lim-wait${x.status === 'failed' ? ' cu-lim-stop' : ''}"><span><b>الحد الجديد ${esc(limMoney(x.args.to))}</b> <span class="cu-lim-tag">${LIM[x.status]}</span></span>` +
         (x.status === 'running' ? '' : `<span class="cu-lim-acts">${x.status === 'failed' ? b('again', 'جرّب تاني') : ''}${b('edit', 'غيّره')}${b('drop', 'الغيه')}</span>`) +
-        (x.status === 'failed' && x.why ? `<small class="cu-lim-why">${esc(x.why)}</small>` : '') + '</div>' + msg;
+        (x.status === 'failed' && x.why ? `<small class="cu-lim-why">${esc(x.why)}</small>` : '') + '</div>' + cardBtn() + msg;   // the rest of his card never waits for his limit
     }
     const d = st.lim.done && st.lim.now !== limitOf(st.c) ? `<p class="status cu-note good">${esc(`اتغيّر في فارمافلاي ✓ حده دلوقتي ${limMoney(st.lim.now)}`)}</p>` : '';
     return '<button type="button" class="secondary small cu-lim-btn" data-cu-lim-edit>✏️ تعديل الحد</button>' + cardBtn() + (msg || d);

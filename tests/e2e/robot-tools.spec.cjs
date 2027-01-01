@@ -72,11 +72,12 @@ run('Customer limit: «✏️ تعديل الحد» on his card, the new limit w
  await page.fill('#cuLimIn','9000');await page.click('#cuSt [data-cu-lim-save]');
  await page.waitForFunction(()=>/9,000/.test(document.querySelector('#cuSt .cu-lim-wait')?.textContent||''));
  assert.deepEqual((await ops()).map(r=>r.slice(3)),[[8000,'cancelled'],[9000,'pending']],'one waiting row');
+ assert.ok(await page.isVisible('#cuSt [data-cu-card]'),'his card can be edited while his limit waits');
  if(process.env.SHOT_DIR)await (await page.$('#cuSt')).screenshot({path:process.env.SHOT_DIR+'/limit-customer-wait.png'});
  // «الغيه» (a confirm): back to the button
  page.once('dialog',(d)=>d.accept());
  await page.click('#cuSt [data-cu-lim-drop]');
- await page.waitForSelector('#cuSt .cu-lim-btn');
+ await page.waitForSelector('#cuSt [data-cu-lim-edit]');
  assert.deepEqual((await ops()).map(r=>r[4]),['cancelled','cancelled']);
  // the robot stops: why, and «جرّب تاني»; while it types there is no button; done = the new limit is said before the customers' list comes
  const set=(o)=>page.evaluate((x)=>Object.assign(window.__tables.ar_item_ops.slice(-1)[0],x),o),again=async()=>{await page.click('#cuSt [data-cu-back]');await page.click('#cuRows [data-cu="101"]');await page.waitForSelector('#cuSt:not(.hidden) [class*="cu-lim"]')};
