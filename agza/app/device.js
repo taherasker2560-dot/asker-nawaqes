@@ -109,6 +109,7 @@
     previewing = !!c;
     r.classList.toggle('ag-d-royal', !modern);
     r.classList.toggle('ag-d-modern', modern);
+    if (window.AgzaFit) window.AgzaFit.fit();   // كل تصميم له مساحة (fit.js)
     r.classList.toggle('ag-dark', dark);
     r.classList.toggle('ag-full', full);
     r.classList.toggle('ag-contrast', k.skin === 'contrast');
