@@ -858,7 +858,7 @@
         const one = same.length === 1 ? same[0] : all.length === 1 ? all[0] : null;
         Object.assign(o.f, { l: one ? String(all.indexOf(one)) : '', q: '', w: '', d: '', e: '' });
         // what is left of each expiry: an expiry that was already sold from is not the robot's. Not read = not said here, the laptop looks again in PharmaFly's own copy
-        if (s.do === 'exp') { o.left = !o.it || o.it.bare ? [] : null; if (!o.left) try { const t = TS() && (await TS().prepare()) && (await TS().line('sale', { i: s.item, q: 1 })); if (t) { const v = TS().view(t); o.left = v.dates.map((d) => ({ x: d.x, n: (Number(d.k) || 0) * v.k + (Number(d.u) || 0) })); } } catch (e) { o.left = null; } }
+        if (s.do === 'exp') { o.left = !o.it || o.it.bare ? [] : null; if (!o.left) try { const t = TS() && (await TS().prepare()) && (await TS().line('sale', { i: s.item, q: 1 })); if (t) { const v = TS().view(t); if (!v.xmiss) o.left = v.dates.map((d) => ({ x: d.x, n: (Number(d.k) || 0) * v.k + (Number(d.u) || 0) })); } } catch (e) { o.left = null; } }
         OPS.fixinv.fill(o);
       },
       at: (o) => (o.f.l === '' ? null : o.all[+o.f.l] || null),

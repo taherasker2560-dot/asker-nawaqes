@@ -124,6 +124,13 @@ run('Ask ops: an expiry on a saved invoice. Old and new are shown and the total 
  const g=await propose(page,{kind:'fixinv',do:'exp',move:900,item:1060,to:NEW});assert.match(await says(page,g),/عليه علامة مرتجع/);assert.ok(await off(page,g));
 });
 
+run('Ask ops: an expiry on a saved invoice while the dates file cannot be read: nothing is claimed about boxes sold, the laptop looks again itself',async({page})=>{
+ await start(page);
+ await page.evaluate(()=>{delete window.__storage['count/stock.json']});
+ const c=await propose(page,{kind:'fixinv',do:'exp',move:900,item:1060,to:ym(20)});
+ assert.doesNotMatch(await says(page,c),/خرج منه/);assert.match(await says(page,c),new RegExp(my(ym(20))));assert.equal(await off(page,c),false);
+});
+
 run('Ask ops: a return mark on a saved invoice: the whole line by itself or the number he says; taken off here while the robot has not entered it, by the robot after',async({page})=>{
  await start(page);
  const c=await propose(page,{kind:'fixinv',do:'return',move:901,item:1060,x:SOON},'رجّع صنف تجربة من الفاتورة');
