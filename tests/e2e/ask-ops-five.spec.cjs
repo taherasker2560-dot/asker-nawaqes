@@ -38,6 +38,24 @@ run('Ask ops: off the shortages. The card says where each item is; one that is i
  const d=await propose(page,{kind:'unshort',items:[7]});assert.match(await says(page,d),/الصنف مش في النواقص أصلًا/);assert.ok(await off(page,d));
 });
 
+run('Ask ops: on the shortages. He chooses the list; an item that is in one already is left out; only his press sends it',async({page})=>{
+ await start(page);
+ await page.evaluate(()=>{const b=window.AskerAlerts.data().bags;b.all.push({id:'pv',name:'نواقص كل الشركات'},{id:'gs',name:'النواقص العامة'});window.AskerAlerts.data=()=>({bags:b})});
+ const c=await propose(page,{kind:'short',items:[1060,7]},'ضيف الصنفين دول للنواقص');
+ let s=await says(page,c);
+ assert.match(s,/➕ ضيف للنواقص/);assert.match(s,/الروبوت هيسجّلها في فارمافلاي/);assert.match(s,/متسجّل في: حقيبة تجربة/);assert.match(s,/اختار يتضاف في أنهي قايمة/);assert.ok(await off(page,c),'no list chosen: nothing is guessed');
+ assert.deepEqual(await page.$$eval(c+' [data-op-f="to"] option',(l)=>l.map((x)=>x.value)),['','pv','gs']);
+ await page.selectOption(c+' [data-op-f="to"]','pv');assert.equal(await off(page,c),false);
+ assert.deepEqual(await writes(page),[]);assert.ok(await fits(page));await shot(page,'short-add-phone');
+ await page.$eval(c+' [data-op-go]',(b)=>{b.click();b.click()});await page.waitForSelector(c+' .ak-res');
+ assert.deepEqual((await rowsOf(page,'ar_item_ops')).map((x)=>[x.kind,x.item_id,x.args]),[['short',7,{to:'pv'}]],'one operation, for the item that is in no list');
+ assert.match(await says(page,c),/يتضاف في نواقص كل الشركات/);
+ await set(page,1,{status:'failed',why:'الصنف متعلّم في النواقص العامة'});await wait(page,c,/الروبوت وقف: الصنف متعلّم في النواقص العامة/);
+ // the list said in his words is chosen already; an item that is in one has nothing to do here
+ const g=await propose(page,{kind:'short',items:[7],to:'gs'});assert.equal(await page.$eval(g+' [data-op-f="to"]',(x)=>x.value),'gs');assert.equal(await off(page,g),false);
+ const d=await propose(page,{kind:'short',items:[1060],to:'pv'});assert.match(await says(page,d),/الصنف في النواقص أصلًا/);assert.ok(await off(page,d));
+});
+
 run('Ask ops: stickers. The count is needed, the expiry is chosen when the item has more than one, a lost answer never prints twice, and it can be taken back',async({page})=>{
  await start(page);
  const c=await propose(page,{kind:'barcode',lines:[{i:1060,q:12},{i:7}]},'اطبع 12 باركود لصنف تجربة');

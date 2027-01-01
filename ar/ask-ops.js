@@ -12,7 +12,7 @@
   const T = {
     payment: '💵 دفعة من عميل', sale: '🧾 بيعة', return: '↩️ مرتجع', transfer: '🔁 تحويل بين الخزن', drawdown: '⬇ تنزيل من حساب فارما مول', pay: '💸 دفع من الخزنة', stock: '📦 ظبط رصيد',
     po: '🛒 إضافة للطلبية', creditOff: '⛔ وقف الآجل', creditOn: '✅ رجوع الآجل', limit: '✏️ حد جديد للعميل', phone: '📞 رقم للعميل', note: '📝 ملاحظة ليك', whatsapp: '💬 رسالة واتساب',
-    invoice: '🧾 فاتورة شراء', unshort: '🚫 شيل من النواقص', barcode: '🏷️ طباعة باركود', fixinv: '✏️ تصليح فاتورة شراء', message: '💬 رسالة لعميل',
+    invoice: '🧾 فاتورة شراء', short: '➕ ضيف للنواقص', unshort: '🚫 شيل من النواقص', barcode: '🏷️ طباعة باركود', fixinv: '✏️ تصليح فاتورة شراء', message: '💬 رسالة لعميل',
     bag: '👜 نقل لحقيبة تانية', waitlist: '⏳ صنف في الانتظار', cancel: '✖ إلغاء عملية',
     byRobot: 'الروبوت هيسجّلها في فارمافلاي', byHand: 'بتتسجّل هنا، وإنت بتدخّلها في فارمافلاي بإيدك', inSystem: 'بتتعمل في السيستم على طول',
     go: 'نفّذ', no: 'سيبها', openWa: 'افتح الواتساب', loading: 'بيجيب البيانات…', busy: 'بينفّذ…', dropped: 'اتسابت، ومفيش حاجة اتنفذت.', agree: 'موافق', agreed: 'وافقت ✓',
@@ -36,7 +36,7 @@
     // the five of 2026-12-31 («أيوه، ابنيهم»)
     again: 'جرّب تاني', bySystem: 'السيستم بيبعتها', openReview: 'افتح مراجعة الفواتير', approve: 'وافق ودخّلها', send: 'ابعت', fixIt: 'صلّحها', takeOff: 'شيله',
     noInvoice: 'مفيش فاتورة مستنية موافقتك.', invLines: '{0} صنف', invAsk: 'فيها {0} سؤال ليك: ردّ عليها في «مراجعة الفواتير».', invSum: 'مجموع السطور مش زي إجمالي الورقة: افتحها في «مراجعة الفواتير».', invNone: 'مفيش واحدة منهم جاهزة: افتح «مراجعة الفواتير».', invWait: 'وافقت عليها ✓ الروبوت هيدخّلها في فارمافلاي', invBack: 'رجعت مستنية موافقتك.',
-    inShort: 'متسجّل في: {0}', notShort: 'مش في النواقص', noShort: 'الصنف مش في النواقص أصلًا.', shortStays: 'السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع.',
+    inShort: 'متسجّل في: {0}', notShort: 'مش في النواقص', noShort: 'الصنف مش في النواقص أصلًا.', putOn: 'ضيفه', shortTo: 'يتضاف في', chooseShort: 'اختار القايمة', needShort: 'اختار يتضاف في أنهي قايمة.', allShort: 'الصنف في النواقص أصلًا.', shortWhen: 'فارمافلاي بيظهّره في القايمة لما رصيده يقل.', shortStays: 'السيستم مش هيرجّعه لوحده، بس فارمافلاي نفسه أحيانًا بيرجّع الصنف بعد ما يتباع.',
     labels: 'ملصق', needLabels: 'عدد الملصقات من 1 لـ 500.', labelsWay: 'الروبوت بيطلبها من كارت الصنف في فارمافلاي.',
     invNo: 'فاتورة', whichLine: 'الصنف على الفاتورة في أكتر من سطر: اختار الصلاحية', newQty: 'الكمية الصح', invQty: 'الكمية', invTotal: 'إجمالي الفاتورة', stockNow: 'الرصيد', backQty: 'هيرجع كام علبة', backUnits: 'وحدات', fixReturn: 'السطر هيتعلّم مرتجع على الفاتورة', fixUnreturn: 'علامة المرتجع هتتشال من السطر', markOff: 'اتشالت العلامة ✓ قبل ما تتدخل.', oddLine: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', sameQty: 'دي نفس الكمية المتسجلة على الفاتورة.', tooMany: 'أكتر من اللي على الفاتورة.',
     msgPage: 'هتوصله على صفحة حسابه مع إشعار.', msgWa: 'مالوش محادثة مفتوحة عندنا، فهتتفتح في الواتساب وإنت تدوس إرسال.', msgTold: 'اتبعتت ✓ ووصله إشعار على موبايله.', msgSeen: 'اتبعتت ✓ هيشوفها أول ما يفتح صفحته.',
@@ -48,10 +48,10 @@
   const ERR = {
     amount: 'المبلغ مش مظبوط.', account: 'الخزنة دي مش موجودة.', same_box: 'اختار خزنتين مختلفتين.', open: 'فيه طلب لسه مفتوح. خلّصه أو الغيه الأول.', closed: 'اتقفلت قبل كده.', running: 'الروبوت بيكتبها دلوقتي: مينفعش تتلغي.', no_request: 'الطلب ده مش موجود.', no_order: 'الأمر ده مش موجود.', not_open: 'اللاب بدأ فيها.', entered: 'الروبوت سجّلها في فارمافلاي خلاص.',
     party: 'المورد أو نوع المصروف مش موجود.', item: 'الصنف ده مش موجود في السيستم.', phone: 'رقم الموبايل لازم يكون 11 رقم ويبدأ بـ 01.', qty: 'الكمية من 1 لـ 999.', name: 'اكتب اسم الدوا.', big: 'البيعة فيها أسطر كتير. قسّمها على اتنين.', total: 'الإجمالي صفر.',
-    labels: 'عدد الملصقات من 1 لـ 500.', move: 'الفاتورة دي مش في السيستم.', line: 'الصنف ده مش على الفاتورة دي.', two_lines: 'الصنف في أكتر من سطر على الفاتورة دي.', bonus: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', changed: 'الفاتورة اتغيرت من ساعة ما الكارت اتفتح. اسأل تاني.', same: 'دي نفس الكمية المتسجلة على الفاتورة.',
+    to: 'اختار يتضاف في أنهي قايمة.', labels: 'عدد الملصقات من 1 لـ 500.', move: 'الفاتورة دي مش في السيستم.', line: 'الصنف ده مش على الفاتورة دي.', two_lines: 'الصنف في أكتر من سطر على الفاتورة دي.', bonus: 'السطر ده عليه بونص أو أجزاء: بيتصلّح من محادثة الفواتير.', changed: 'الفاتورة اتغيرت من ساعة ما الكارت اتفتح. اسأل تاني.', same: 'دي نفس الكمية المتسجلة على الفاتورة.',
     no_return: 'السطر ده مش مرتجع في فارمافلاي.', units: 'الكمية مش مظبوطة، أو أكتر من اللي على الفاتورة.', state: 'العلامة دي خلصت قبل كده.', chat: 'المحادثة دي مش موجودة.', bad_text: 'اكتب الكلام.',
   };
-  const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'unshort', 'barcode', 'fixinv', 'message'];
+  const KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message'];
   const CANCELS = ['temp', 'transfer', 'drawdown', 'pay', 'limit', 'po', 'bag', 'stock', 'op'];
   const DRAWER = 1;   // «درج خزينة النقدية» (ar/transfer.js)
 
@@ -125,6 +125,7 @@
       }
       // the waiting purchase invoices (none said = all of them), approved from the card
       case 'invoice': return need({ ids: idList(raw.ids ?? raw.id, 10) }, true);
+      case 'short': { const items = idList(raw.items ?? raw.item, 10); return need({ items, to: /^(pv|gs)$/.test(String(raw.to || '')) ? String(raw.to) : '' }, items.length); }
       case 'unshort': { const items = idList(raw.items ?? raw.item, 10); return need({ items }, items.length); }
       case 'barcode': {
         const lines = rows.slice(0, 10).map((l) => ({ i: id1(l.i), q: Number.isInteger(Number(l.q)) && Number(l.q) >= 1 && Number(l.q) <= 500 ? Number(l.q) : null, x: ym(l.x) }));
@@ -148,7 +149,7 @@
   const vendorText = (b) => { const v = Number(b) || 0; return v > 0.5 ? tpl(T.theirs, money(v)) : v < -0.5 ? tpl(T.ours, money(-v)) : 'خالص'; };
   const expShow = (x) => (ym(x) ? `${x.slice(5, 7)}/${x.slice(0, 4)}` : '');
   const titleOf = (s) => (s.kind === 'credit' ? (s.on ? T.creditOn : T.creditOff) : T[s.kind]);
-  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock', 'pay', 'invoice', 'unshort', 'barcode', 'fixinv'].includes(s.kind) ? T.byRobot : s.kind === 'limit' ? T.byHand : s.kind === 'message' ? T.bySystem : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
+  const wayOf = (s) => (['payment', 'sale', 'return', 'transfer', 'drawdown', 'stock', 'pay', 'invoice', 'short', 'unshort', 'barcode', 'fixinv'].includes(s.kind) ? T.byRobot : s.kind === 'limit' ? T.byHand : s.kind === 'message' ? T.bySystem : s.kind === 'whatsapp' || s.kind === 'cancel' ? '' : T.inSystem);
   // where a payment / bill of «البيع المؤقت» got to. now = ms
   function tempState(r, queued, now) {
     if (queued) return { text: T.qPhone, acts: ['undo'] };
@@ -279,6 +280,14 @@
   const haveOf = (it) => (it.bare ? T.noRow : tpl(T.have, qtyText(it.packs, it.units, it.parts)));
   // where PharmaFly has the item short: a bag, or the general shortages, whose items the bags' file gives by number only
   const shortIn = (d, id) => root.AskerSeasonLib.bagIn(d, id) || ((d.bags.gs || []).includes(String(id)) ? 'gs' : null);
+  // the items of a shortages card, and where each one is short now
+  async function shortLines(o) {
+    const [its] = await Promise.all([itemsAny(o.spec.items), root.AskerAlerts.load(false)]), d = root.AskerAlerts.data();
+    if (!its.length || !d || !d.bags) throw plain(T.nothing);
+    o.lines = its.map((it) => { const b = shortIn(d, Number(it.item_id)); return { id: uuid(), it, from: b && (d.bags.all.find((x) => String(x.id) === String(b)) || { name: '#' + b }).name }; });
+    o.lists = d.bags.all.filter((b) => b.id === 'pv' || b.id === 'gs').map((b) => [b.id, b.name]);
+  }
+  const itemLines = (o, under) => '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(haveOf(l.it))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p>${under(l)}</div>`).join('') + '</div>';
   const boxes = () => rows(db().from('ar_cash_accounts').select('id,name,balance').order('id'));
   const qtyText = (p, u, k) => (root.AskerStockLib ? root.AskerStockLib.qtyText(p, u, k) : String(p));
   const itemName = (it) => String(it.arabic_name || '').trim() || it.name;
@@ -792,15 +801,20 @@
       watch: async (o) => revState(await rows(db().from('ar_invoice_reviews').select('id,status').in('id', o.ids))),
       async undo(o) { if (!(await rows(db().from('ar_invoice_reviews').update({ status: 'ready' }).in('id', o.ids).eq('status', 'approved').select('id'))).length) throw refuse('not_open'); },
     },
+    // on the shortages (owner 2026-12-31: «تقدر تضيفه و تشيله من النواقص عادى»): one of PharmaFly's two lists, his choice here; the robot ticks it on the item's own card.
+    // An item that is short in a list already is left out: taking it from one to another is «نقل لحقيبة»
+    short: {
+      ...itemOp, goText: T.putOn,
+      async load(o) { await shortLines(o); o.f.to = o.lists.some(([i]) => i === o.spec.to) ? o.spec.to : ''; },
+      body: (o) => itemLines(o, (l) => (l.from ? `<small class="ak-warn notr">${esc(tpl(T.inShort, l.from))}</small>` : '')) + select(T.shortTo, 'to', o.f.to, o.lists, T.chooseShort, true) + `<p class="ak-hint">${esc(T.shortWhen)}</p>`,
+      info: () => '', check: (o) => (o.lines.every((l) => l.from) ? T.allShort : !o.f.to ? T.needShort : ''),
+      run: (o) => itemOp.send(o, o.lines.filter((l) => !l.from).map((l) => ({ id: l.id, kind: 'short', item: l.it.item_id, name: l.it.name, args: { to: o.f.to } }))),
+    },
     // off the shortages: only his press here, and the robot does it on the item's own card
     unshort: {
       ...itemOp, goText: T.takeOff,
-      async load(o) {
-        const [its] = await Promise.all([itemsAny(o.spec.items), root.AskerAlerts.load(false)]), d = root.AskerAlerts.data();
-        if (!its.length || !d || !d.bags) throw plain(T.nothing);
-        o.lines = its.map((it) => { const b = shortIn(d, Number(it.item_id)); return { id: uuid(), it, from: b && (d.bags.all.find((x) => String(x.id) === String(b)) || { name: '#' + b }).name }; });
-      },
-      body: (o) => '<div class="ak-items">' + o.lines.map((l, i) => `<div class="ak-item"><p>${name(itemName(l.it))} <small>${esc(haveOf(l.it))}</small>${o.lines.length > 1 ? ` <button type="button" class="ak-x" data-op-drop="${i}" aria-label="${esc(T.remove)}">✕</button>` : ''}</p><small class="${l.from ? 'notr' : 'ak-warn'}">${esc(l.from ? tpl(T.inShort, l.from) : T.notShort)}</small></div>`).join('') + `</div><p class="ak-hint">${esc(T.shortStays)}</p>`,
+      load: shortLines,
+      body: (o) => itemLines(o, (l) => `<small class="${l.from ? 'notr' : 'ak-warn'}">${esc(l.from ? tpl(T.inShort, l.from) : T.notShort)}</small>`) + `<p class="ak-hint">${esc(T.shortStays)}</p>`,
       info: () => '', check: (o) => (o.lines.some((l) => l.from) ? '' : T.noShort),
       run: (o) => itemOp.send(o, o.lines.filter((l) => l.from).map((l) => ({ id: l.id, kind: 'unshort', item: l.it.item_id, name: l.it.name }))),
     },
@@ -967,6 +981,7 @@
     if (c) bits.push(kv(o.who.type === 'cat' ? T.pay : T.name, `<span class="notr">${esc(c.name)}</span>`));
     if (s.kind === 'pay' && !c) bits.push(kv(T.name, `<span>${esc(T.owner)}</span>`));
     if (s.kind === 'invoice') bits.push(...o.lines.map((l) => `<div>${OPS.invoice.line(l)}</div>`));
+    else if (s.kind === 'short') bits.push(...o.lines.filter((l) => !l.from).map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`), kv(T.shortTo, `<span class="notr">${esc((o.lists.find(([i]) => i === o.f.to) || [])[1] || '')}</span>`));
     else if (s.kind === 'unshort') bits.push(...o.lines.filter((l) => l.from).map((l) => `<p class="ak-kv">${name(itemName(l.it))}</p>`));
     else if (s.kind === 'barcode') bits.push(...o.lines.map((l, i) => `<p class="ak-kv">${name(l.ar || l.n)} <b dir="ltr">${esc('× ' + o.f['q' + i])}</b> <small dir="ltr">${esc(expShow(o.f['x' + i]))}</small></p>`));
     else if (s.kind === 'fixinv') bits.push(`<p class="ak-kv">${name(o.it ? itemName(o.it) : '#' + s.item)}</p><p class="ak-kv">${name(o.vend)} <b>${num(o.inv.code)}</b></p>`, s.do === 'qty' ? OPS.fixinv.info(o) : kv(s.do === 'return' ? T.fixReturn : T.fixUnreturn, s.do === 'return' ? `<span>${esc(qtyText(countOf(o.f.q), countOf(o.f.w), OPS.fixinv.k(OPS.fixinv.at(o))))}</span>` : ''));

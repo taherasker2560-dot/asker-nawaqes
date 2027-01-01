@@ -88,10 +88,12 @@ assert.equal(O.lapState([{ status: 'cancelled', steps: {} }]).note, undefined);
 assert.equal(O.lapState([]).final, false);
 
 // ---------- the five of 2026-12-31 ----------
-for (const junk of [{ kind: 'unshort' }, { kind: 'unshort', items: ['x'] }, { kind: 'barcode' }, { kind: 'barcode', lines: [{ q: 2 }] }, { kind: 'fixinv', move: 5, item: 6 }, { kind: 'fixinv', do: 'delete', move: 5, item: 6 }, { kind: 'fixinv', do: 'qty', item: 6 }, { kind: 'fixinv', do: 'qty', move: 5 }, { kind: 'message', text: 'x' }])
+for (const junk of [{ kind: 'short' }, { kind: 'short', items: ['x'], to: 'pv' }, { kind: 'unshort' }, { kind: 'unshort', items: ['x'] }, { kind: 'barcode' }, { kind: 'barcode', lines: [{ q: 2 }] }, { kind: 'fixinv', move: 5, item: 6 }, { kind: 'fixinv', do: 'delete', move: 5, item: 6 }, { kind: 'fixinv', do: 'qty', item: 6 }, { kind: 'fixinv', do: 'qty', move: 5 }, { kind: 'message', text: 'x' }])
   assert.equal(P(junk), null, JSON.stringify(junk));
 assert.deepEqual(P({ kind: 'invoice' }), { kind: 'invoice', ids: [] }, 'none said = all that wait');
 assert.deepEqual(P({ kind: 'invoice', ids: [3, 'x', 3] }), { kind: 'invoice', ids: [3] });
+assert.deepEqual([P({ kind: 'short', items: [7, '7'], to: 'gs' }), P({ kind: 'short', items: [7] }).to, P({ kind: 'short', items: [7], to: '12' }).to], [{ kind: 'short', items: [7], to: 'gs' }, '', ''], 'a list it does not know is his to choose');
+assert.equal(O.wayOf({ kind: 'short' }), O.T.byRobot);
 assert.deepEqual(P({ kind: 'unshort', items: [7, '8', 7], reason: 'x' }), { kind: 'unshort', items: [7, 8] });
 assert.deepEqual(P({ kind: 'barcode', lines: [{ i: 5, q: 12, x: '2028-05' }, { i: 6, q: 501 }, { i: 7, q: 1.5, x: '05/2028' }] }).lines.map((l) => [l.i, l.q || 0, l.x || '']), [[5, 12, '2028-05'], [6, 0, ''], [7, 0, '']], 'an odd count is an empty box');
 assert.deepEqual([P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: 10 }).q, P({ kind: 'fixinv', do: 'qty', move: 5, item: 6, q: -1 }).q || 0, P({ kind: 'fixinv', do: 'return', move: 5, item: 6 }).q || 0], [10, 0, 0]);
