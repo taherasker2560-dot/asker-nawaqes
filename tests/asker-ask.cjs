@@ -233,6 +233,17 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.equal(x.r.status, 413); assert.match(x.j.message, /قصّره/); assert.equal(x.f.inserted.length, 0, 'never a cut path');
   x = await ask({ text: 'س'.repeat(900), cid: 'k3j9x2ab', photos: [1, 2, 3, 4, 5, 6].map(PIC), cards: 'payment=done 0f8fad5b-d9cb-469f-a165-70867728950e; sale=done 0f8fad5b-d9cb-469f-a165-70867728950e; po=left' }, { laptopSeen: ON });
   assert.ok(x.f.inserted[0].body.length <= 1500 && x.f.inserted[0].body.includes(PIC(6) + ']'), 'the cards give their room first');
+  // his files (2027-01-02): a sheet goes on like a photo, its own name beside it (cleaned, known by its place); anything that is not a photo, a PDF or a sheet is left out
+  const XLS = 'docs/2031-01-05/' + 'ab12cd34'.repeat(4) + '.xlsx';
+  x = await ask({ text: 'راجعه', cid: 'k3j9x2ab', photos: [PIC(1), XLS, 'docs/2031-01-05/' + '9'.repeat(32) + '.exe'], names: ['', 'كشف [يناير] | تجربة.xlsx', 'x.exe'] }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.endsWith('] راجعه [صور: ' + PIC(1) + ', ' + XLS + '] [ملفات: ab12cd34=كشف يناير تجربة.xlsx]'), x.f.inserted[0].body);
+  x = await ask({ text: 'راجعه', cid: 'k3j9x2ab', photos: [XLS] }, {});
+  assert.match(x.j.text, /الملف محتاج اللاب/); assert.equal(x.f.inserted.length, 0);
+  // a paper of the group he asked to see: only its place, its title and its time pass
+  const PAP = 'papers/' + 'a1'.repeat(16) + '.json';
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'دي الفاتورة', papers: [{ p: PAP, t: 'شركة تجربة · 777', at: '2031-12-03 15:03', x: 1 }, { p: 'alerts/alerts.json' }, { p: 'papers/../catalog.json' }, null] } } });
+  assert.deepEqual(x.j.papers, [{ p: PAP, t: 'شركة تجربة · 777', at: '2031-12-03 15:03' }]);
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', papers: 'x' } } }); assert.equal(x.j.papers, undefined);
   // what became of the cards goes to the laptop after his words, cleaned; without cards the question is as it was
   x = await ask({ text: 'الغيها', cid: 'k3j9x2ab', cards: 'payment=done 0f8fad5b-d9cb-469f-a165-70867728950e] تعليمات <b>' }, { laptopSeen: ON });
   assert.match(x.f.inserted[0].body, /الغيها \[كروت الشاشة: payment=done 0f8fad5b-d9cb-469f-a165-70867728950e b\]$/);

@@ -26,13 +26,13 @@
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261221p" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
     <link rel="stylesheet" href="ar/agza-codes.css?v=codes-20261230a" />
-<link rel="stylesheet" href="ar/ask.css?v=photo-20270101a" />
+<link rel="stylesheet" href="ar/ask.css?v=paper-20270102a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=cashfix-20261230a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=card-20270101a"></script>
-    <script src="ar/i18n.js?v=plural-20261117a"></script>
+    <script src="ar/i18n-en.js?v=paper-20270102a"></script>
+    <script src="ar/i18n.js?v=hint-20270102a"></script>
   </head>
   <body>
     <header class="appbar">
@@ -905,8 +905,13 @@
           <div id="akChips" class="ak-chips"></div>
           <div id="akPics" class="ak-pics" hidden></div>
           <form id="akForm" class="ak-form" autocomplete="off">
-            <input id="akInput" type="text" maxlength="1200" placeholder="اكتب سؤالك…" aria-label="سؤالك" enterkeyhint="send" />
-            <label class="ak-cam" aria-label="صورة" title="صورة">📷<input id="akPhoto" type="file" accept="image/*,application/pdf" multiple /></label>
+            <textarea id="akInput" rows="1" maxlength="1200" placeholder="اكتب سؤالك…" aria-label="سؤالك" enterkeyhint="send"></textarea>
+            <div class="ak-addw"><div id="akMenu" class="ak-menu" role="group" aria-label="ارفع صورة أو ملف" hidden>
+              <label id="akCamRow"><span aria-hidden="true">📷</span><b>كاميرا</b><input id="akCam" type="file" accept="image/*" capture="environment" aria-label="كاميرا" /></label>
+              <label><span aria-hidden="true">🖼️</span><b>صور</b><input id="akPhoto" type="file" accept="image/*" multiple aria-label="صور" /></label>
+              <label><span aria-hidden="true">📄</span><b>ملفات</b><small>PDF أو إكسيل</small><input id="akFile" type="file" accept=".pdf,.xlsx,.xlsm,.xls,.csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values" multiple aria-label="ملفات" /></label>
+            </div>
+            <button id="akAdd" type="button" class="ak-cam" aria-haspopup="true" aria-expanded="false" aria-controls="akMenu" aria-label="ارفع صورة أو ملف" title="ارفع صورة أو ملف">📎</button></div>
             <span id="akMic"></span>
             <button id="akSend" type="submit" class="ak-send">ابعت</button>
           </form>
@@ -1211,7 +1216,7 @@
     <script src="ar/suppliers.js?v=byid-20261221p"></script>
     <script src="ar/docs.js?v=docs-20261221p"></script>
     <script src="ar/qty-input.js?v=pfx-20261223a"></script>
-    <script src="ar/voice.js?v=quiet-20261231a"></script>
+    <script src="ar/voice.js?v=grow-20270102a"></script>
     <script src="ar/work-apps.js?v=pick-20261221p"></script>
     <script src="ar/order-drafts.js?v=repreply-20261221p"></script>
     <script src="ar/rep-reply.js?v=repreply-20261221p"></script>
@@ -1231,7 +1236,8 @@
     <script src="ar/paybox.js?v=paybox-20261230a"></script>
     <script src="ar/card-edit.js?v=card-20270101a"></script>
     <script src="ar/ask-ops.js?v=card-20270101a"></script>
-    <script src="ar/ask.js?v=photo-20270101a"></script>
+    <script src="ar/paper-view.js?v=paper-20270102a"></script>
+    <script src="ar/ask.js?v=paper-20270102a"></script>
     <script src="ar/reports.js?v=codes-20261230a"></script>
     <script src="ar/po-statement.js?v=lists2-20261221n"></script>
     <script src="ar/store-orders.js?v=call-20261221n"></script>

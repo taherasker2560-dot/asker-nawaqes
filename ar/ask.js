@@ -8,6 +8,10 @@
    included. Nothing here is ever spoken aloud.
    A photo goes with the question (owner 2027-01-01: «ابنى زرار الصور جواه عشان لما احتاجه يعملى حاجه بصورة»): the 📷 beside the 🎤, one or several pages, any photo. It is made
    smaller here, kept where the purchase photos are kept, and the brain on the laptop looks at it. Sending a photo enters nothing: an invoice goes on the invoices' road only from its card.
+   Since 2027-01-02 (his words: «زرار رفع الصور يفتح على قايمه فيها ملفات لوحدها و صور لوحدها … ملف اكسيل او ملف بى دى اف») the button is a 📎 with a small list: the camera (on a
+   phone), photos, files (PDF, Excel, CSV). The box he writes in grows with his words and is small again once they are sent.
+   A paper of the purchases group he asks to SEE («عايز صوره الفاتوره نفسها») comes under the answer as its own photo: the laptop puts a copy in his private store for a week
+   (asker-private/papers/, read by his own sign-in only), a tap opens it over the whole screen (ar/paper-view.js).
    The conversation stays in memory while the page is open (never saved on the phone). Owner only: a staff member's tab is turned into «home» (ar/staff.js). */
 (function (root) {
   'use strict';
@@ -31,8 +35,11 @@
     openPage: 'افتح {0}',
     openAccount: 'افتح حسابه',
     clear: 'محادثة جديدة',
-    photo: 'صورة', dropPhoto: 'شيل الصورة', onePhoto: 'صورة واحدة. اكتب أو قول عاوز فيها إيه.', twoPhotos: 'صفحتين. اكتب أو قول عاوز فيها إيه.', nPhotos: '{0} صور. اكتب أو قول عاوز فيها إيه.',
+    add: 'ارفع صورة أو ملف', addCam: 'كاميرا', addPics: 'صور', addFiles: 'ملفات', addFilesSub: 'PDF أو إكسيل', dropPhoto: 'شيل الصورة', dropFile: 'شيل الملف', onePhoto: 'صورة واحدة. اكتب أو قول عاوز فيها إيه.', twoPhotos: 'صفحتين. اكتب أو قول عاوز فيها إيه.', nPhotos: '{0} صور. اكتب أو قول عاوز فيها إيه.',
     lookOne: 'شوف الصورة دي', lookMany: 'شوف الصور دي', sending: 'برفع الصورة…', photoFail: 'الصورة ما اترفعتش: {0}. لسه عندك تحت، دوس «ابعت» تاني.', photoBig: 'الصورة أكبر من 8 ميجا.', photoMax: 'لحد 6 صور في المرة.',
+    oneFile: 'ملف واحد. اكتب أو قول عاوز فيه إيه.', twoFiles: 'ملفين. اكتب أو قول عاوز فيهم إيه.', nFiles: '{0} ملفات. اكتب أو قول عاوز فيهم إيه.', mixed: 'صور وملفات ({0}). اكتب أو قول عاوز فيهم إيه.',
+    lookFile: 'شوف الملف ده', lookFiles: 'شوف الملفات دي', sendingFile: 'برفع الملف…', fileFail: 'الملف ما اترفعش: {0}. لسه عندك تحت، دوس «ابعت» تاني.', fileBig: 'الملف أكبر من 8 ميجا.', fileKind: 'الملف ده مش PDF ولا إكسيل.', filesMax: 'لحد 6 في المرة.',
+    paperFrom: 'من أرشيف ورق الجروب', paperBig: 'دوس تكبّرها', paperOpen: 'دوس تفتحه', paperWait: 'بجيب صورة الورقة…', paperFail: 'صورة الورقة ما وصلتش. دوس تاني.', paperPage: 'صورة {0}',
   };
   const CHIPS = ['أكتر الأصناف مبيعًا الشهر ده', 'العملاء اللي عليهم فلوس', 'صلاحيات قربت', 'مبيعات النهارده'];
   // the pages an answer can point to (the same tabs the system opens; ar/app.js showTab)
@@ -64,17 +71,54 @@
   const MAX_PICS = 6, SIDE = 2200;
   // the longest side at most SIDE: enough to read a paper's small print, and a fifth of the phone's own file on the line
   function shrinkTo(w, h, max) { const k = Math.min(1, (max || SIDE) / Math.max(w, h, 1)); return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }; }
-  const picsHint = (n) => (n === 1 ? T.onePhoto : n === 2 ? T.twoPhotos : tpl(T.nPhotos, n));
-  const thumb = (p) => (p.kind === 'pdf' ? '<span class="ak-pdf">PDF</span>' : `<img src="${esc(p.url)}" alt="">`);
+  const picsHint = (list) => {
+    const n = list.length, f = list.filter((p) => p.kind === 'pdf' || p.kind === 'sheet').length;
+    if (f && f < n) return tpl(T.mixed, n);
+    return f ? (n === 1 ? T.oneFile : n === 2 ? T.twoFiles : tpl(T.nFiles, n)) : n === 1 ? T.onePhoto : n === 2 ? T.twoPhotos : tpl(T.nPhotos, n);
+  };
+  // what he may send: a photo, a PDF, a sheet (Excel, CSV); anything else is refused by name
+  const extOf = (name) => (/\.([a-z0-9]{2,5})$/i.exec(String(name || '')) || ['', ''])[1].toLowerCase();
+  function kindOf(type, name) {
+    const x = extOf(name), t = String(type || '');
+    if (/pdf/i.test(t) || x === 'pdf') return 'pdf';
+    if (/^(xlsx|xlsm|xls|csv)$/.test(x) || /spreadsheetml|ms-excel|(^|\/)(csv|comma-separated-values)$/i.test(t)) return 'sheet';
+    return /^image\//i.test(t) || /^(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/.test(x) ? 'image' : '';
+  }
+  // the sheet's place keeps what it is: the laptop opens it by its ending
+  const sheetExt = (type, name) => { const x = extOf(name); return /^(xlsx|xlsm|xls|csv)$/.test(x) ? x : /spreadsheetml/i.test(type || '') ? 'xlsx' : /csv|comma/i.test(type || '') ? 'csv' : 'xls'; };
+  // the file's own name goes with the question (the brackets and bars are the queue's own marks)
+  const nameOf = (name) => String(name || '').replace(/[\[\]|\u0000-\u001f\u200e\u200f\u202a-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const isFile = (p) => p.kind === 'pdf' || p.kind === 'sheet';
+  const thumb = (p) => (isFile(p) ? `<span class="ak-pdf"><b>${p.kind === 'pdf' ? 'PDF' : 'Excel'}</b><bdi class="notr">${esc(p.name)}</bdi></span>` : `<img src="${esc(p.url)}" alt="">`);
   function picsHtml(list) {
     if (!list.length) return '';
-    return list.map((p, i) => `<span class="ak-pic">${thumb(p)}<button type="button" class="ak-pic-x" data-ak-drop="${i}" aria-label="${esc(T.dropPhoto)}">×</button></span>`).join('') + `<span class="ak-pic-t">${esc(picsHint(list.length))}</span>`;
+    return list.map((p, i) => `<span class="ak-pic${isFile(p) ? ' ak-doc' : ''}">${thumb(p)}<button type="button" class="ak-pic-x" data-ak-drop="${i}" aria-label="${esc(isFile(p) ? T.dropFile : T.dropPhoto)}">×</button></span>`).join('') + `<span class="ak-pic-t">${esc(picsHint(list))}</span>`;
   }
   const ctxOf = (msgs) => { for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; if (m.who === 'sys' && !m.pending) return m.ctx || null; } return null; };
   const cell = (s) => `<td><bdi>${esc(s)}</bdi></td>`;
   function tableHtml(t) {
     if (!t || !Array.isArray(t.head) || !Array.isArray(t.rows) || !t.rows.length) return '';
     return `<div class="ak-scroll"><table class="ak-tbl"><thead><tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map((r) => `<tr>${(Array.isArray(r) ? r : []).map(cell).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  // ---------- the papers he asked to see ----------
+  const PAPER_RE = /^papers\/[a-z0-9]{32,64}\.json$/;
+  // the reply's papers → what the card shows; anything that is not a paper's own place is left out
+  const papersOf = (a) => (a && Array.isArray(a.papers) ? a.papers : []).filter((p) => p && PAPER_RE.test(String(p.p || ''))).slice(0, 6).map((p) => ({ path: p.p, title: String(p.t || ''), at: String(p.at || ''), state: 'wait', url: '', pdf: false }));
+  // «2026-12-03 15:03» → «3/12 · 3:03 م»
+  function paperWhen(at) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(String(at || ''));
+    if (!m) return '';
+    const h = Number(m[4]);
+    return Number(m[3]) + '/' + Number(m[2]) + (m[4] ? ' · ' + (h % 12 || 12) + ':' + m[5] + (h < 12 ? ' ص' : ' م') : '');
+  }
+  const paperTile = (p, k, many) => `<button type="button" class="ak-paper ak-p-${p.state}" data-ak-paper="${esc(k)}" aria-label="${esc([p.title, p.state === 'ok' ? (p.pdf ? T.paperOpen : T.paperBig) : p.state === 'bad' ? T.paperFail : T.paperWait].filter(Boolean).join('. '))}">${
+    p.state === 'ok' ? (p.pdf ? '<span class="ak-pdf"><b>PDF</b></span>' : `<img src="${esc(p.url)}" alt="">`) + `<span class="ak-p-b"><i aria-hidden="true">${p.pdf ? '📄' : '🔍'}</i> <span>${esc(p.pdf ? T.paperOpen : many ? tpl(T.paperPage, many) : T.paperBig)}</span></span>`
+      : p.state === 'bad' ? `<span class="ak-bad">${esc(T.paperFail)}</span>` : `<span class="ak-dots" aria-hidden="true"></span><span>${esc(T.paperWait)}</span>`}</button>`;
+  function papersHtml(m) {
+    const l = m.papers || [];
+    if (!l.length) return '';
+    const whens = [...new Set(l.map((p) => paperWhen(p.at)).filter(Boolean))];
+    return `<div class="ak-papers${l.length > 1 ? ' ak-many' : ''}">${l.map((p, i) => paperTile(p, m.key + ':' + i, l.length > 1 ? i + 1 : 0)).join('')}</div><span class="ak-src"><span>${esc(T.paperFrom)}</span>${whens.length === 1 ? ` · <bdi>${esc(whens[0])}</bdi>` : ''}</span>`;
   }
   // an answer of the function (or an error / a waiting note) → the card's html
   // while he waits: what the brain says it is doing (owner 2026-12-31: «يتفاعل معايا زيك انت»); the line of this moment turns, the ones before it stay above it
@@ -85,7 +129,7 @@
   }
   function cardHtml(m, today) {
     if (m.pending && notesOf(m.notes).length) return workHtml(notesOf(m.notes));
-    if (m.pending) return `<div class="ak-msg ak-sys ak-wait"><span class="ak-dots" aria-hidden="true"></span>${esc(m.sending ? T.sending : m.waiting ? T.waitLaptop : T.thinking)}</div>`;
+    if (m.pending) return `<div class="ak-msg ak-sys ak-wait"><span class="ak-dots" aria-hidden="true"></span>${esc(m.sending ? m.sending : m.waiting ? T.waitLaptop : T.thinking)}</div>`;
     if (m.err) return `<div class="ak-msg ak-sys ak-bad">${esc(m.err)}</div>`;
     const a = m.a || {};
     const text = esc(a.text || m.text || T.noAnswer);
@@ -97,11 +141,11 @@
     if (a.open && a.open.customer) foot.push(`<button type="button" class="ak-go" data-ak-cust="${esc(a.open.customer)}">${esc(T.openAccount)}</button>`);
     else if (a.open && a.open.vendor) foot.push(`<button type="button" class="ak-go" data-ak-vend="${esc(a.open.vendor)}">${esc(T.openAccount)}</button>`);
     else if (a.open_tab && PAGE[a.open_tab]) foot.push(`<button type="button" class="ak-go" data-ak-tab="${esc(a.open_tab)}">${esc(tpl(T.openPage, PAGE[a.open_tab]))}</button>`);
-    return `<div class="ak-msg ak-sys"><div class="ak-text">${text}</div>${lines}${tableHtml(a.table)}${op}${foot.length ? `<div class="ak-foot">${foot.join('')}</div>` : ''}</div>`;
+    return `<div class="ak-msg ak-sys"><div class="ak-text">${text}</div>${lines}${papersHtml(m)}${tableHtml(a.table)}${op}${foot.length ? `<div class="ak-foot">${foot.join('')}</div>` : ''}</div>`;
   }
   const mineHtml = (m) => `<div class="ak-msg ak-me">${(m.pics || []).length ? `<div class="ak-pics-in">${m.pics.map(thumb).join('')}</div>` : ''}${esc(m.text)}</div>`;
 
-  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, newCid, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml, shrinkTo, picsHtml, MAX_PICS };
+  const api = { T, CHIPS, PAGE, WORDS, tpl, clean, newCid, asofText, historyOf, ctxOf, tableHtml, cardHtml, mineHtml, shrinkTo, picsHtml, MAX_PICS, kindOf, sheetExt, nameOf, papersOf, paperWhen, papersHtml };
   root.AskerAskLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -111,7 +155,7 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   const FN = 'asker-adam';
   const WAIT_MS = 360000;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
-  let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [];
+  let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [], keys = 0;
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   // the function's own message when it refuses
   async function call(body) {
@@ -157,8 +201,8 @@
     if (input) input.disabled = busy;
     const clr = $('akClear');
     if (clr) clr.hidden = !msgs.length;
-    const cam = $('akPhoto');
-    if (cam) { cam.disabled = busy; cam.closest('label')?.classList.toggle('off', busy); }
+    const add = $('akAdd');
+    if (add) { add.disabled = busy; if (busy) menu(false); }
   }
   function drawPics(note) {
     const box = $('akPics');
@@ -167,9 +211,34 @@
     box.hidden = !box.innerHTML;
     fit();
   }
+  // the 📎's small list
+  function menu(on) {
+    const m = $('akMenu'), b = $('akAdd');
+    if (!m || !b) return;
+    m.hidden = !on; b.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  // the box he writes in: as tall as his words (up to two fifths of what the screen shows, then it scrolls inside), one line again when it is empty. On the phone a second line also
+  // gives the box the whole width, with the buttons under it
+  const seen = () => Math.round((root.visualViewport && root.visualViewport.height) || root.innerHeight || 600);
+  let tallAt = 0;
+  function grow(toEnd) {
+    const t = $('akInput'), f = $('akForm'), p = $('askPanel');
+    if (!t || !f || !t.getClientRects().length) return;
+    const was = f.offsetHeight;
+    t.style.height = 'auto';
+    if (!t.value || (tallAt && t.value.length < tallAt - 6)) { f.classList.remove('ak-tall'); tallAt = 0; }
+    const line = t.clientHeight;   // rows="1": one line
+    if (t.value && !tallAt && t.scrollHeight > line + 4) { tallAt = t.value.length; f.classList.add('ak-tall'); }
+    const max = Math.max(96, Math.round(seen() * 0.4)), need = t.scrollHeight + (t.offsetHeight - t.clientHeight);
+    t.style.height = t.value ? Math.min(need, max) + 'px' : '';
+    t.style.overflowY = need > max ? 'auto' : 'hidden';
+    p?.style.setProperty('--ak-grow', Math.max(0, t.offsetHeight - line - 4) + 'px');
+    if (toEnd) t.scrollTop = t.scrollHeight;
+    if (f.offsetHeight !== was) fit();
+  }
   // a phone's photo is 3-6 MB: made smaller (and turned upright) before it goes up. What cannot be drawn here goes as it is
   async function small(file) {
-    if (root.AskerDocsLib.fileKind(file.type, file.name) === 'pdf' || (/jpe?g/i.test(file.type) && file.size < 500 * 1024)) return file;
+    if (kindOf(file.type, file.name) !== 'image' || (/jpe?g/i.test(file.type) && file.size < 500 * 1024)) return file;
     let bmp = null;
     try {
       bmp = await root.createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -184,10 +253,12 @@
   async function addPics(files) {
     let note = '';
     for (const f of files) {
-      if (pics.length >= MAX_PICS) { note = T.photoMax; break; }
+      const kind = kindOf(f.type, f.name);
+      if (!kind) { note = T.fileKind; continue; }
+      if (pics.length >= MAX_PICS) { note = kind === 'image' ? T.photoMax : T.filesMax; break; }
       const b = await small(f);
-      if (b.size > root.AskerDocsLib.MAX_BYTES) { note = T.photoBig; continue; }
-      pics.push({ blob: b, type: b.type || f.type || 'image/jpeg', name: f.name, kind: root.AskerDocsLib.fileKind(b.type || f.type, f.name), url: root.URL.createObjectURL(b), path: '' });
+      if (b.size > root.AskerDocsLib.MAX_BYTES) { note = kind === 'image' ? T.photoBig : T.fileBig; continue; }
+      pics.push({ blob: b, type: b.type || f.type || (kind === 'image' ? 'image/jpeg' : 'application/octet-stream'), name: f.name, kind, url: root.URL.createObjectURL(b), path: '' });
     }
     drawPics(note);
     if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus();
@@ -196,13 +267,42 @@
   async function upload(p) {
     if (p.path) return p.path;
     const hash = [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', await p.blob.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
-    const path = root.AskerDocsLib.docPath(hash, p.type, p.name, today());
+    const path = p.kind === 'sheet' ? `docs/${today()}/${hash}.${sheetExt(p.type, p.name)}` : root.AskerDocsLib.docPath(hash, p.type, p.name, today());
     const { error } = await db().storage.from('ar-inbox').upload(path, p.blob, { contentType: p.type, upsert: false });
     if (error && !/exist|duplicate/i.test(error.message || '')) throw new Error(error.message || String(error));
     p.path = path;
     return path;
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // one paper's photo, from his private store: {type, data} with the picture inside (the store keeps json only). The tile alone is drawn again, never the whole chat
+  async function bring(m, i) {
+    const p = m.papers[i], mine = gen, tile = () => document.querySelector(`#akChat [data-ak-paper="${m.key}:${i}"]`);
+    const put = (state) => { p.state = state; const el = tile(); if (el) el.outerHTML = paperTile(p, m.key + ':' + i, m.papers.length > 1 ? i + 1 : 0); };
+    put('wait');
+    for (let n = 0; n < 4; n++) {
+      if (n) await sleep(1500 * n);
+      if (mine !== gen) return;
+      try {
+        const { data, error } = await db().storage.from('asker-private').download(p.path);
+        if (error || !data) throw new Error(error ? error.message : 'empty');
+        const j = JSON.parse(await data.text()), s = atob(j.data), b = new Uint8Array(s.length);
+        for (let k = 0; k < s.length; k++) b[k] = s.charCodeAt(k);
+        if (mine !== gen) return;
+        p.pdf = /pdf/.test(j.type); p.url = root.URL.createObjectURL(new Blob([b], { type: p.pdf ? 'application/pdf' : /^image\/(jpeg|png|webp)$/.test(j.type) ? j.type : 'image/jpeg' }));
+        put('ok'); return;
+      } catch (e) { /* once more */ }
+    }
+    if (mine === gen) put('bad');
+  }
+  function pressPaper(key) {
+    const [k, i] = key.split(':'), m = msgs.find((x) => String(x.key) === k), p = m && m.papers && m.papers[+i];
+    if (!p) return;
+    if (p.state === 'bad') { bring(m, +i); return; }
+    if (p.state !== 'ok') return;
+    if (p.pdf) { root.open(p.url, '_blank', 'noopener'); return; }
+    const l = m.papers.filter((x) => x.state === 'ok' && !x.pdf);
+    root.AskerPaper?.open(l.map((x) => ({ src: x.url, title: [x.title, paperWhen(x.at)].filter(Boolean).join(' · ') })), l.indexOf(p));
+  }
   async function waitLaptop(id, mine, saw) {
     const chat = cid, from = Date.now();
     while (Date.now() - from < WAIT_MS) {
@@ -216,7 +316,7 @@
     return { status: 'error', text: T.slow };
   }
   async function send(raw) {
-    const mypics = pics, text = clean(raw) || (mypics.length ? (mypics.length > 1 ? T.lookMany : T.lookOne) : '');
+    const mypics = pics, files = mypics.filter(isFile).length, text = clean(raw) || (!mypics.length ? '' : files ? (mypics.length > 1 ? T.lookFiles : T.lookFile) : mypics.length > 1 ? T.lookMany : T.lookOne);
     if (!text || busy) return;
     if (!db()) return;
     busy = true;
@@ -226,26 +326,26 @@
     msgs.push(me);
     const pend = { who: 'sys', pending: true };
     msgs.push(pend);
-    pics = []; drawPics();
+    pics = []; menu(false); drawPics();
     const input = $('akInput');
-    if (input) input.value = '';
+    if (input) { input.value = ''; grow(); }
     draw();
     let photos = [];
     if (mypics.length) {
-      pend.sending = true; draw();
+      pend.sending = files ? T.sendingFile : T.sending; draw();
       try { photos = await Promise.all(mypics.map(upload)); } catch (e) {
         if (mine !== gen) return;
         // nothing was asked: his words and his photos come back to the row
         msgs = msgs.filter((m) => m !== me && m !== pend); pics = mypics; busy = false;
         if (input) input.value = clean(raw);
-        draw(); drawPics(tpl(T.photoFail, e && e.message ? e.message : '')); return;
+        draw(); drawPics(tpl(files ? T.fileFail : T.photoFail, e && e.message ? e.message : '')); grow(true); return;
       }
       if (mine !== gen) return;
       pend.sending = false; draw();
     }
     try {
       const cards = root.AskerAskOps ? root.AskerAskOps.note() : '';   // what became of the cards shown so far
-      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(cards ? { cards } : {}) });
+      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(files ? { names: mypics.map((p) => (isFile(p) ? nameOf(p.name) : '')) } : {}), ...(cards ? { cards } : {}) });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -253,7 +353,7 @@
         const r = await waitLaptop(a.id, mine, (notes) => { if (notes.length && notes.join('|') !== (pend.notes || []).join('|')) { pend.notes = notes; draw(); } });
         if (mine !== gen || !r) return;
         pend.pending = false; pend.waiting = false;
-        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op }; pend.text = r.text || T.noAnswer;
+        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op, papers: r.papers }; pend.text = r.text || T.noAnswer;
         if (r.status === 'error' && !r.text) { pend.err = T.failShort; }
       }
     } catch (e) {
@@ -263,11 +363,14 @@
     }
     if (!pend.err && pend.a && pend.a.op && root.AskerAskOps) pend.op = root.AskerAskOps.start(pend.a.op, () => { const box = $('akChat'); if (box && msgs[msgs.length - 1] === pend) toLast(box); });
     if (!pend.err && pend.a && pend.a.op && !pend.op) pend.noCard = true;   // proposed, but not a card this page can show: said, never silent
+    const papers = pend.err ? [] : papersOf(pend.a);
+    if (papers.length) { pend.papers = papers; pend.key = ++keys; }
     busy = false;
     draw();
+    papers.forEach((_, i) => bring(pend, i));
   }
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => m.pics || [])]) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); $('akInput')?.focus(); }
+  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => [...(m.pics || []), ...(m.papers || [])])]) if (p.url) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); grow(); $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
@@ -276,7 +379,18 @@
     const mic = $('akMic');
     if (mic && root.AskerVoice) mic.innerHTML = root.AskerVoice.button('#akInput', T.mic);
     $('akForm')?.addEventListener('submit', (e) => { e.preventDefault(); send($('akInput')?.value); });
-    $('akPhoto')?.addEventListener('change', (e) => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length && !busy) addPics(f); });
+    // «Enter» sends, as it always did here (the phone's own key says «send»); Shift+Enter on a computer is a new line
+    let shift = false;
+    const t = $('akInput');
+    t?.addEventListener('keydown', (e) => { shift = e.shiftKey; });
+    t?.addEventListener('beforeinput', (e) => { if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return; if (shift) return; e.preventDefault(); send(t.value); });
+    t?.addEventListener('input', () => grow());
+    t?.addEventListener('asker-voice-text', () => grow(true));   // while he dictates (ar/voice.js)
+    if ($('akCamRow')) $('akCamRow').hidden = !(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
+    $('akAdd')?.addEventListener('click', () => menu($('akMenu')?.hidden !== false));
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#akMenu, #akAdd')) menu(false); });
+    p.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('akMenu') && !$('akMenu').hidden) { e.stopPropagation(); menu(false); $('akAdd').focus(); } });
+    for (const id of ['akCam', 'akPhoto', 'akFile']) $(id)?.addEventListener('change', (e) => { const f = [...(e.target.files || [])]; e.target.value = ''; menu(false); if (f.length && !busy) addPics(f); });
     root.AskerAskOps?.bind(p);
     // the phone: while he types in a card the question's row gives it its room (the keyboard takes half the screen); it comes back a moment after, never under his tap
     let away = null;
@@ -289,6 +403,8 @@
       const drop = e.target.closest('[data-ak-drop]');
       if (drop) { if (!busy) { for (const x of pics.splice(Number(drop.dataset.akDrop), 1)) root.URL.revokeObjectURL(x.url); drawPics(); } return; }
       if (e.target.closest('#akClear')) { clear(); return; }
+      const pap = e.target.closest('[data-ak-paper]');
+      if (pap) { pressPaper(pap.dataset.akPaper); return; }
       const tab = e.target.closest('[data-ak-tab]');
       if (tab) { root.AskerApp?.showTab?.(tab.dataset.akTab); return; }
       const c = e.target.closest('[data-ak-cust]'), v = e.target.closest('[data-ak-vend]');
@@ -296,8 +412,8 @@
       else if (v) root.AskerAdamLib?.run?.({ verb: 'vend', arg: v.dataset.akVend });
     });
   }
-  function open() { bind(); draw(); root.AskerAskOps?.tick(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
-  function close() { root.AskerVoice?.cancel?.(); }
-  root.addEventListener?.('resize', () => root.requestAnimationFrame?.(fit));
+  function open() { bind(); draw(); grow(); root.AskerAskOps?.tick(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
+  function close() { root.AskerVoice?.cancel?.(); menu(false); root.AskerPaper?.close?.(true); }
+  root.addEventListener?.('resize', () => root.requestAnimationFrame?.(() => { fit(); grow(); }));
   root.AskerAsk = { open, close };
 })(typeof window === 'undefined' ? globalThis : window);

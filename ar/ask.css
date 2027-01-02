@@ -38,14 +38,30 @@ html:not(.desk-in) #askPanel .ak-tbl td:first-child { min-width: 108px; }
 html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under, 0px); z-index: 5; background: var(--card); padding-top: 4px; }
 /* a very short screen (the keyboard is up): the ready questions give their room to the row */
 @media (max-height: 520px) { html:not(.desk-in) #askPanel .ak-dock .ak-chips { display: none; } }
-#askPanel .ak-form { display: flex; align-items: center; gap: 8px; }
-#askPanel .ak-form input { flex: 1; min-width: 0; margin: 0; border-radius: 14px; padding: 12px 14px; font-size: 14.5px; }
+#askPanel .ak-form { display: flex; align-items: flex-end; gap: 8px; position: relative; }
+/* the box he writes in (owner 2027-01-02: «المربع … بيكبر مع الكتابه بحيث ابقا شايف انا كتبت ايه باستمرار»): one line, then as tall as his words (ar/ask.js grow) */
+#askPanel .ak-form textarea { flex: 1; min-width: 0; width: auto; min-height: 46px; margin: 0; border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 24px; resize: none; overflow: hidden; display: block; box-sizing: border-box; }
+html:not(.desk-in) #askPanel .ak-form.ak-tall { flex-wrap: wrap; }
+html:not(.desk-in) #askPanel .ak-form.ak-tall textarea { flex: 1 1 100%; order: -1; }
+html:not(.desk-in) #askPanel .ak-form.ak-tall .ak-send { margin-inline-start: auto; }
 #askPanel .ak-form .vo-mic { margin: 0; }
-/* the 📷 (owner 2027-01-01): a round soft button like the 🎤, his pages above the row with an × on each */
-#askPanel .ak-cam { flex: none; width: 42px; height: 42px; margin: 0; border-radius: 50%; border: 1px solid var(--crimson); background: var(--rose); display: inline-flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; cursor: pointer; position: relative; }
-#askPanel .ak-cam input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
-#askPanel .ak-cam:focus-within { outline: 2px solid var(--crimson); outline-offset: 2px; }
-#askPanel .ak-cam.off { opacity: .55; pointer-events: none; }
+/* the 📎 (📷 of 2027-01-01; a list since 2027-01-02: «قايمه فيها ملفات لوحدها و صور لوحدها»): a round soft button like the 🎤, his pages above the row with an × on each */
+#askPanel .ak-cam { flex: none; width: 42px; height: 42px; min-height: 0; margin: 2px 0; padding: 0; border-radius: 50%; border: 1px solid var(--crimson); background: var(--rose); color: var(--crimson-ink); box-shadow: none; display: inline-flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; cursor: pointer; }
+#askPanel .ak-cam:focus-visible { outline: 2px solid var(--crimson); outline-offset: 2px; }
+#askPanel .ak-cam:disabled { opacity: .55; }
+#askPanel #akMic { margin: 2px 0; }
+#askPanel .ak-menu { position: absolute; bottom: calc(100% + 8px); inset-inline-start: 0; z-index: 6; min-width: 236px; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); box-shadow: 0 10px 28px rgba(10, 40, 60, .18); }
+html.desk-in #askPanel .ak-addw { position: relative; }   /* a wide row: the list opens over its own button */
+html.desk-in #askPanel .ak-addw .ak-menu { inset-inline-start: auto; inset-inline-end: 0; }
+#askPanel .ak-menu[hidden], #askPanel .ak-menu label[hidden] { display: none; }
+#askPanel .ak-menu label { position: relative; display: flex; align-items: center; gap: 12px; margin: 0; min-height: 48px; padding: 6px 12px; border-radius: 12px; font-size: 15px; color: var(--ink, inherit); cursor: pointer; }
+#askPanel .ak-menu label:not([hidden]) ~ label { border-top: 1px solid var(--line); border-start-start-radius: 0; border-start-end-radius: 0; }
+#askPanel .ak-menu label span { font-size: 20px; line-height: 1; }
+#askPanel .ak-menu label b { font-weight: 600; }
+#askPanel .ak-menu label small { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
+#askPanel .ak-menu label:hover { background: var(--rose); }
+#askPanel .ak-menu label:focus-within { outline: 2px solid var(--crimson); outline-offset: -2px; }
+#askPanel .ak-menu input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; cursor: pointer; }
 #askPanel .ak-pics { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 2px; }
 #askPanel .ak-pics[hidden] { display: none; }
 #askPanel .ak-pic { position: relative; width: 52px; height: 62px; flex: none; }
@@ -54,15 +70,31 @@ html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under
 #askPanel .ak-pic-x { position: absolute; top: -8px; inset-inline-end: -8px; width: 26px; height: 26px; min-height: 0; margin: 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink, inherit); font-size: 15px; line-height: 1; box-shadow: none; }
 #askPanel .ak-pic-t { flex: 1 1 140px; font-size: 13px; color: var(--muted); }
 #askPanel .ak-pic-t.ak-bad { flex-basis: 100%; color: var(--bad, #b3261e); }
+/* a file he sends (PDF, Excel): what it is and its own name */
+#askPanel .ak-pic.ak-doc { width: 148px; }
+#askPanel .ak-pdf { flex-direction: column; gap: 3px; padding: 4px 8px; box-sizing: border-box; background: var(--rose); color: var(--crimson-ink); font-size: 12px; text-align: center; }
+#askPanel .ak-pdf b { font-size: 14px; font-weight: 700; }
+#askPanel .ak-pdf bdi { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a paper of the purchases group he asked to see: its own photo under the answer; the whole of it opens over the screen (ar/paper-view.js) */
+#askPanel .ak-papers { display: grid; gap: 8px; }
+#askPanel .ak-papers.ak-many { grid-template-columns: 1fr 1fr; }
+#askPanel .ak-paper { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 230px; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--rose); color: var(--muted); font-size: 13.5px; font-weight: 400; box-shadow: none; }
+#askPanel .ak-papers.ak-many .ak-paper { height: 200px; }
+#askPanel .ak-paper img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+#askPanel .ak-paper .ak-pdf { width: 72px; height: 88px; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--card); }
+#askPanel .ak-p-b { position: absolute; bottom: 8px; inset-inline-start: 8px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--crimson-ink); font-size: 12.5px; font-weight: 600; }
+html:not(.desk-in) #askPanel .ak-sys:has(.ak-papers) { max-width: 100%; align-self: stretch; }
+html.desk-in #askPanel .ak-papers { width: min(560px, 100%); }
+html.desk-in #askPanel .ak-paper { height: 320px; }
 #askPanel .ak-pics-in { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 #askPanel .ak-pics-in img { max-width: 112px; max-height: 150px; border-radius: 10px; border: 1px solid var(--line); object-fit: cover; }
-#askPanel .ak-pics-in .ak-pdf { width: 72px; height: 88px; border-radius: 10px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+#askPanel .ak-pics-in .ak-pdf { width: 164px; height: 62px; border-radius: 10px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
 #askPanel .ak-send { flex: none; height: 46px; border-radius: 23px; border: 0; padding: 0 22px; background: var(--crimson); color: #fff; font-size: 14px; font-weight: 500; box-shadow: none; }
 #askPanel .ak-send:disabled { opacity: .55; }
 #askPanel .ak-note { margin: 8px 2px 0; font-size: 12px; color: var(--muted); }
 #askPanel .ak-clear { min-height: 0; padding: 4px 12px; font-size: 12.5px; }
 /* the computer's width: the conversation takes the room the window gives it */
-html.desk-in #askPanel .ak-chat { min-height: 320px; max-height: calc(100vh - 360px); }
+html.desk-in #askPanel .ak-chat { min-height: max(150px, calc(320px - var(--ak-grow, 0px))); max-height: calc(100vh - 360px - var(--ak-grow, 0px)); }   /* what the writing box takes as it grows comes from here */
 html.desk-in #askPanel .ak-msg { max-width: 78%; }
 html.desk-in #askPanel .ak-sys:has(.ak-tbl) { width: 78%; }
 /* the operation's card (owner 2026-12-30, ar/ask-ops.js): white, a line in the colour, the button that does it is the only solid thing on it */
@@ -132,3 +164,16 @@ html:not(.desk-in) #askPanel.ak-typing .ak-dock { display: none; }
 .ak-entry-ic { font-size: 22px; line-height: 1; }
 .ak-entry b { display: block; font-size: 15px; font-weight: 700; }
 .ak-entry small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* the paper over the whole screen (ar/paper-view.js) */
+.pz { position: fixed; inset: 0; z-index: 10050; display: flex; flex-direction: column; background: #0d2631; color: #fff; -webkit-user-select: none; user-select: none; }
+.pz-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; }
+.pz-t { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pz button { flex: none; width: 44px; height: 44px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 22px; line-height: 1; box-shadow: none; }
+.pz button:disabled { opacity: .35; }
+.pz button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.pz-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; cursor: zoom-in; }
+.pz-img { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; will-change: transform; pointer-events: none; }
+.pz-stage:has(.pz-in) { cursor: grab; }
+.pz-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: #cde0ea; }
+.pz-turn { display: flex; align-items: center; gap: 16px; font-size: 15px; color: #fff; }
+.pz-turn[hidden] { display: none; }

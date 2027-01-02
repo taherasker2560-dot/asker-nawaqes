@@ -53,6 +53,7 @@
     if (!t) return;
     const v = join(join(c.base, c.said), c.fin, c.interim), max = Number(t.maxLength) > 0 ? Number(t.maxLength) : 0;
     t.value = max ? v.slice(0, max) : v;
+    t.dispatchEvent(new Event('asker-voice-text'));   // a box that grows with its words (ar/ask.js)
     if (max && v.length >= max) c.ending = true;   // no room for more
   }
   function fire(c) {

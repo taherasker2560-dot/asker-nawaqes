@@ -89,6 +89,8 @@
   const SKIP = 'script,style,textarea,[translate="no"],.notr';
   const NAMES = '.sr-ar,.hs-names > strong,.st-item > strong';
   const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+  // a message box: what is typed in it is never touched, its own hint and name are (the box of «اسأل السيستم» became one, 2027-01-02)
+  const hintOnly = (el) => el.tagName === 'TEXTAREA' && !el.closest('[translate="no"],.notr');
   function attrs(el) {
     for (const a of ATTRS) {
       const v = el.getAttribute(a);
@@ -105,10 +107,12 @@
   }
   function walk(rootNode) {
     if (rootNode.nodeType === 3) return textNode(rootNode);
-    if (rootNode.nodeType !== 1 || rootNode.closest(SKIP)) return;
+    if (rootNode.nodeType !== 1) return;
+    if (hintOnly(rootNode)) return attrs(rootNode);
+    if (rootNode.closest(SKIP)) return;
     attrs(rootNode);
     const w = document.createTreeWalker(rootNode, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: (x) => (x.nodeType === 1 && x.matches(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      acceptNode: (x) => { if (x.nodeType !== 1 || !x.matches(SKIP)) return NodeFilter.FILTER_ACCEPT; if (hintOnly(x)) attrs(x); return NodeFilter.FILTER_REJECT; },
     });
     let x;
     while ((x = w.nextNode())) { if (x.nodeType === 3) textNode(x); else attrs(x); }
@@ -122,7 +126,7 @@
       for (const m of list) {
         if (m.type === 'childList') m.addedNodes.forEach(walk);
         else if (m.type === 'characterData') textNode(m.target);
-        else if (m.type === 'attributes' && m.target.nodeType === 1 && !m.target.closest(SKIP)) attrs(m.target);
+        else if (m.type === 'attributes' && m.target.nodeType === 1 && (hintOnly(m.target) || !m.target.closest(SKIP))) attrs(m.target);
       }
       if (AR.test(document.title)) document.title = translate(document.title);
     }).observe(html, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
