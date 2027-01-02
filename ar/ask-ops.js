@@ -273,7 +273,16 @@
     }
     return s;
   }
-  const api = { T, ERR, KINDS, parse, amountOf, countOf, money, balanceText, vendorText, tempState, boxState, lapState, opState, revState, markState, payState, roundState, cardsNote, tpl, titleOf, wayOf, expShow };
+  // ---------- words for «كلّمني» (read aloud, see «the card read aloud» below) ----------
+  const noIcon = (s) => String(s || '').replace(/[^\p{L}\p{M}\p{N}\s«»:،.؟!%/()\-+×]/gu, ' ').replace(/\s+/g, ' ').trim();
+  // a letter or its mark («،» and «؟» are no letters: «225 ج،»)
+  const L = '\\u0621-\\u0652', word = (w) => '(?<![' + L + '])(?:' + w + ')(?![' + L + '])', POUND = new RegExp('جني[هة]|' + word('ج'));
+  // a figure, or an amount in words
+  const NUMBER = new RegExp('[0-9٠-٩]|' + word('و?(?:مي[ةهت]|مئ[ةه]|ميتين|(?:تلت|تلات|ربع|أربع|اربع|خمس|ست|سبع|تمن|تمان|تسع)و?مي[ةهت]|ألف|الف|ألفين|الفين|آلاف|الاف|تلاف|مليون|مليونين|عشرين|تلاتين|أربعين|اربعين|خمسين|ستين|سبعين|تمانين|تسعين)'));
+  // the words of the card said without the money in them
+  const hush = (s) => { const t = noIcon(String(s || '').replace(/\(\s*[\d.,٬\s]+ج\s*\)/g, '').replace(new RegExp('(?:بـ\\s*)?[\\d.,٬]+\\s*ج(?![' + L + '])', 'g'), '')); return /[\u0600-\u06ff]/.test(t) ? t : T.failShort; };
+  const moneyIn = (s) => POUND.test(String(s)) || (/(رصيد|حساب|مديون|عليك|باقي|فاضل|متبقي|مطلوب|مبلغ|دفع|سدد|سداد)/.test(String(s)) && NUMBER.test(String(s)));
+  const api = { T, ERR, KINDS, hush, moneyIn, NUMBER, parse, amountOf, countOf, money, balanceText, vendorText, tempState, boxState, lapState, opState, revState, markState, payState, roundState, cardsNote, tpl, titleOf, wayOf, expShow };
   root.AskerAskOpsLib = api;
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof document === 'undefined') return;
@@ -390,6 +399,7 @@
     if (n && n.status === 'pending' && err) throw n.robot_state === 'typing' ? plain(tpl(T.cancelLate, T.isTyping)) : err;   // the server refuses a cancel while the robot types it
     if (n && n.status === 'entered') throw plain(tpl(T.cancelLate, T.isEntered));
   }
+  const priceSaid = new WeakMap();   // the price he said for a line (only a «سعر متغيّر» item takes it)
   const bill = {
     ...temp,
     async load(o) {
@@ -400,7 +410,7 @@
         if (!list.length) throw plain(T.nothing);
         o.who = { type: 'customer', list, pick: list.length === 1 ? list[0].id : null };
       }
-      o.lines = (await Promise.all(o.spec.lines.map((l) => TS().line(o.spec.kind, l)))).filter(Boolean);
+      o.lines = (await Promise.all(o.spec.lines.map(async (s) => { const l = await TS().line(o.spec.kind, s); if (l && s.p) priceSaid.set(l, s.p); return l; }))).filter(Boolean);
       if (!o.lines.length) throw refuse('item');
       o.lost = o.spec.lines.length - o.lines.length;
       Object.assign(o.f, { paid: o.spec.paid ? String(o.spec.paid) : '', note: o.spec.note });
@@ -1452,6 +1462,115 @@
       tick();
     }, 6000);
   }
+  // ---------- the card read aloud («كلّمني», ar/ask-talk.js; owner 2027-01-02: «ينفّذ كل العمليات … بعد ما يقرا لك العملية وتقول أيوه») ----------
+  // What he hears is made from the card itself, never from the brain's words: the name, the amounts, the items and the box that his «نفّذ» would send. Money aloud = only what he
+  // said in the order; a total, a balance or an old cost is pointed at («على الشاشة»). A card that cannot be read out whole (many items, a photo, a list of lines, WhatsApp that
+  // opens only inside a tap) is null here: it is left to his hand.
+  const SAY_MAX = 4;
+  const lira = (n) => `${r2(n)} جنيه`;
+  const counted = (n, one, two, few) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${one}`);
+  const sayQty = (q, w) => [q ? counted(q, 'علبة', 'علبتين', 'علب') : '', w ? counted(w, 'وحدة', 'وحدتين', 'وحدات') : ''].filter(Boolean).join(' و') || 'صفر';
+  const sayExp = (x) => (ym(x) ? ` صلاحية شهر ${Number(x.slice(5, 7))} سنة ${x.slice(0, 4)}` : '');
+  // a phone number is said digit by digit, whole: a wrong digit is heard
+  const sayPhone = (p) => `رقم ${latin(p).replace(/\D/g, '').replace(/^20(?=1\d{9}$)/, '0').split('').join(' ')}`;
+  const saidNote = (o) => { const t = String(o.f.note || '').replace(/\s+/g, ' ').trim(); return t ? `. الملاحظة: ${t}` : ''; };
+  const few = (l) => l.length > 0 && l.length <= SAY_MAX;
+  const named = (l) => l.join('، و');
+  const readBill = (o) => {
+    if (o.lost || !few(o.lines)) return null;
+    const ret = o.spec.kind === 'return', c = picked(o), paid = c && !ret ? amountOf(o.f.paid) : null;
+    const lines = o.lines.map((l) => { const v = TS().view(l), w = bill.warn(v, ret); return `${sayQty(v.q, v.w)} ${v.ar || v.name}${sayExp(v.x)}${v.vp && v.p ? ' بـ' + lira(v.p) : ''}${w ? ' (' + hush(w) + ')' : ''}`; });
+    const own = o.lines.some((l) => { const p = priceSaid.get(l), v = TS().view(l); return p && !v.vp && Math.abs(p - v.p) > 0.005; });   // he said a price, and the item sells at its card's
+    return `${ret ? 'مرتجع' : 'بيعة'} ${c ? (ret ? 'من ' : 'على حساب ') + c.name : 'نقدي'}: ${named(lines)}${paid ? `، ودافع ${lira(paid)}` : ''}${own ? '. السعر اللي على كارت الصنف، مش اللي إنت قلته' : ''}${saidNote(o)}. والإجمالي على الشاشة`;
+  };
+  const READ = {
+    payment(o) { const b = PB() && PB().boxOf(o.f.box); return `دفعة ${lira(amountOf(o.f.amount))} من ${picked(o).name}، ${b && b.id ? 'على ' + b.name : 'نقدي في الدرج'}${saidNote(o)}`; },
+    sale: readBill, return: readBill,
+    transfer: (o) => `تحويل ${lira(amountOf(o.f.amount))} من ${boxOf(o, o.f.from).name} لـ${boxOf(o, o.f.to).name}`,
+    drawdown: (o) => `تنزيل ${lira(amountOf(o.f.amount))} من حساب فارما مول لـ${boxOf(o, o.f.box).name}`,
+    pay(o) {
+      const a = amountOf(o.f.amount), b = boxOf(o, o.f.box), c = picked(o);
+      return `${o.spec.to === 'owner' ? 'مسحوب ليك' : o.spec.to === 'vendor' ? 'دفع لـ' + c.name : 'مصروف ' + c.name} ${lira(a)} من ${b.name}${saidNote(o)}${Number(b.balance) < a ? '. خد بالك: ' + T.lowBox : ''}`;
+    },
+    stock(o) {
+      const on = o.lines.map((l, i) => [l, i]).filter(([, i]) => OPS.stock.diff(o, i));
+      if (o.lost || !few(on) || o.lines.some((l) => l.hold)) return null;
+      return `ظبط رصيد: ${named(on.map(([l, i]) => `${l.name} يبقى ${sayQty(countOf(o.f['q' + i]), l.k > 1 ? countOf(o.f['w' + i]) : 0)}، والفرق على${sayExp(OPS.stock.batch(o, i).x) || ' اللي من غير صلاحية'}${l.had ? ' (' + T.stockHad + ')' : ''}`))}`;
+    },
+    po: (o) => (o.lost || !few(o.lines) ? null : `إضافة للطلبية: ${named(o.lines.map((l, i) => `${counted(amountOf(o.f['q' + i]), 'علبة', 'علبتين', 'علب')} ${itemName(l.it)}${l.open ? ` بدل ${money(l.open.qty)}` : ''}`))}`),
+    credit: (o) => `${o.spec.on ? 'رجوع الآجل لـ' : 'وقف الآجل لـ'}${picked(o).name}`,
+    limit(o) { const a = amountOf(o.f.amount); return `حد ${picked(o).name} يبقى ${a ? lira(a) : 'من غير حد'}${o.req ? '، بدل طلب حد لسه مستني' : ''}`; },
+    phone(o) {
+      const nm = String(o.f.name || '').trim(), p = root.AskerCustomersLib.intlPhone(o.f.phone), had = (o.nums || []).find((n) => n.phone === p);
+      return `حفظ ${sayPhone(o.f.phone)} لـ${picked(o).name}${nm ? ' باسم ' + nm : ''}${had ? (nm && nm !== String(had.contact_name || '').trim() ? '. الرقم متسجل له قبل كده، واسمه هو اللي هيتغيّر' : '. الرقم متسجل له أصلًا') : ''}`;
+    },
+    note(o) { const t = OPS.note.said(o); return t.length > 220 ? null : `ملاحظة ليك${o.f.place === 'pharmacy' ? ' لما تكون في الصيدلية' : ''}: ${t}`; },
+    whatsapp: () => null,
+    message(o) { const t = OPS.message.said(o).replace(/\s+/g, ' '); return !o.chat || t.length > 220 || moneyIn(t) ? null : `رسالة لـ${picked(o).name}: ${t}`; },
+    bag(o) {
+      const there = (l) => String(l.from) === String(o.f.to), go = o.lines.filter((l) => !there(l)), stay = o.lines.filter(there);
+      return !few(go) || stay.some((l) => l.move) ? null : `نقل ${named(go.map((l) => itemName(l.it) + (l.move ? ' (بدل نقل تاني مستني)' : '')))} لـ${OPS.bag.bagName(o, o.f.to)}${stay.length ? `. و${named(stay.map((l) => itemName(l.it)))} فيها أصلًا` : ''}`;
+    },
+    waitlist: (o) => `${o.item ? itemName(o.item) : String(o.f.name).trim()} في الانتظار${String(o.f.person || '').trim() ? ' لـ' + String(o.f.person).trim() : ''}، ${sayPhone(o.f.phone)}، الكمية ${countOf(o.f.qty)}`,
+    cancel: (o) => `إلغاء: ${noIcon(o.target.kind)}${o.target.who ? '، ' + noIcon(o.target.who) : ''}${o.target.sum ? '. والمبلغ على الشاشة' : o.target.limit ? '. والحد على الشاشة' : o.target.qty ? `، الكمية ${money(o.target.qty)}` : ''}${o.target.begun ? '. ' + T.typedStays : ''}`,
+    invoice(o) {
+      const ok = o.lines.filter((l) => l.fine), no = o.lines.length - ok.length;
+      return !few(ok) ? null : `موافقة على ${named(ok.map((l) => `فاتورة ${l.r.supplier} رقم ${l.r.doc_no}`))}، والروبوت يدخّلها${no ? `. وفيه ${no} محتاجة ردك ومش هتدخل` : ''}. والإجمالي على الشاشة`;
+    },
+    short(o) { const l = o.lines.filter((x) => !x.from); return o.lost || !few(l) ? null : `إضافة ${named(l.map((x) => itemName(x.it)))} لنواقص ${(o.lists.find(([i]) => i === o.f.to) || [])[1] || ''}${o.lines.length > l.length ? `. والباقي ناقص أصلًا` : ''}`; },
+    unshort(o) { const l = o.lines.filter((x) => x.from); return o.lost || !few(l) ? null : `شيل ${named(l.map((x) => itemName(x.it)))} من النواقص${o.lines.length > l.length ? `. والباقي مش في النواقص` : ''}`; },
+    barcode: (o) => (o.lines.length !== o.spec.lines.length || !few(o.lines) ? null : `طباعة ${named(o.lines.map((l, i) => `${o.f['q' + i]} ملصق ${l.ar || l.n}${sayExp(o.f['x' + i])}`))}`),
+    fixinv(o) {
+      const s = o.spec, l = OPS.fixinv.at(o), x7 = (r) => String(r.x || '').slice(0, 7);
+      if (o.all.filter((r) => x7(r) === x7(l)).length > 1) return null;   // twice on the invoice with the same expiry: only his eye tells them apart
+      const it = (o.it ? itemName(o.it) : '#' + s.item) + (o.all.length > 1 && s.do !== 'exp' ? ` اللي${sayExp(x7(l)) || ' من غير صلاحية'}` : ''), on = `على فاتورة ${o.vend} رقم ${o.inv.code}`, k = OPS.fixinv.k(l), had = s.do === 'return' && OPS.fixinv.mark(o);
+      return s.do === 'qty' ? `كمية ${it} ${on} تبقى ${countOf(o.f.q)} بدل ${Number(l.p) || 0}`
+        : s.do === 'disc' ? `خصم ${it} ${on} يبقى ${pctOf(o.f.d)} في المية`
+        : s.do === 'exp' ? `${it} ${on} تبقى${sayExp(OPS.fixinv.newExp(o))} بدل${sayExp(x7(l))}${OPS.fixinv.newExp(o) < stamp().slice(0, 7) ? '. والجديدة منتهية' : ''}`
+        : s.do === 'return' ? `${sayQty(countOf(o.f.q), k > 1 ? countOf(o.f.w) : 0)} ${it} مرتجع ${on}${had ? '، بدل المرتجع المتعلّم قبلها' : ''}` : `شيل علامة المرتجع من ${it} ${on}`;
+    },
+    paper: () => null, buyfor: () => null,
+    card(o) {
+      const E = CE(), c = o.card, s = o.spec;
+      if (!few(c.pair) || c.waits || c.pair.some(([f]) => ![s.set, s.add, s.del].some((x) => f in x) || ['tel', 'refs', 'gen', 'comp'].includes(E.FIELDS[s.who][f][1]))) return null;
+      return `${noIcon(E.TITLE[s.who])} ${picked(o).name}: ${named(c.pair.map(([f, [, b]]) => `${E.label(s.who, f)} ${E.FIELDS[s.who][f][1] === 'tick' ? (b ? 'تتفعّل' : 'تتلغي') : 'يبقى ' + E.show(s.who, f, b, c.names)}`))}${c.ask ? '. ' + (o.f.way === 'copy' ? 'بكارت جديد، والقديم يفضل بسعره' : 'على نفس الكارت') : ''}`;
+    },
+  };
+  // the same operation again with something changed in it, or another one? The same people; with no people, an item in common; with neither, the same kind
+  function same(a, b) {
+    const p = a.spec, q = b.spec, who = (s) => [...(s.customers || []), ...(s.vendors || []), ...(s.party || []), ...(s.kind === 'card' ? s.ids : [])], its = (s) => [...(s.items || []), ...(s.item ? [s.item] : []), ...(s.lines || []).map((l) => l.i), ...(s.kind === 'cancel' ? [`${s.what}:${s.id}`] : s.kind === 'invoice' ? s.ids : [])];
+    const meet = (x, y) => (x.length || y.length ? x.some((i) => y.includes(i)) : null), on = meet(who(p), who(q));
+    return p.kind === q.kind && p.who === q.who && p.do === q.do && (p.kind !== 'pay' || p.to === q.to) && (on ?? meet(its(p), its(q)) ?? p.kind !== 'note');
+  }
+  // where the card stands, for the voice: s = wait | off | bad | done | lost | pick | miss | hand | ask | go; read = the whole operation in words ('' when it is his hand's)
+  function spoken(o) {
+    const K = OPS[o.spec.kind];
+    if (o.st === 'load' || o.st === 'busy') return { s: 'wait' };
+    if (o.st === 'off') return { s: 'off' };
+    if (o.st === 'bad') return { s: 'bad', say: hush(o.msg) };
+    if (o.res) return { s: 'done', say: hush(o.res.text) };
+    if (o.st === 'lost') return { s: 'lost', say: T.lost };
+    if (o.who && !picked(o)) return { s: 'pick', say: o.who.type.startsWith('vendor') ? T.whoVendor : o.who.type === 'item' ? T.whoItem : o.who.type === 'cat' ? T.whoCat : T.who, names: o.who.list.map((p) => ({ id: p.id, name: p.name })) };
+    const why = K.check(o);
+    if (why) return { s: 'miss', say: hush(why) };
+    const read = READ[o.spec.kind](o);
+    if (!read) return { s: 'hand' };
+    const a = asksOf(o).find((x) => !o.ok[x.k]);
+    return a ? { s: 'ask', k: a.k, say: hush(a.text), read } : { s: 'go', read };
+  }
+  // his «أيوه»: only to the very card that was read to him. What is on it now is read again and must be the same words, or nothing is done
+  async function press(o, read) {
+    const now = spoken(o);
+    if (now.s !== 'go' || now.read !== read) return { s: 'changed' };
+    await go(o);
+    for (let n = 0; n < 40 && (o.st === 'busy' || o.looking); n++) await new Promise((r) => setTimeout(r, 500));
+    return o.st === 'busy' ? { s: 'wait' } : o.res || o.st === 'lost' || asksOf(o).some((a) => !o.ok[a.k]) ? spoken(o) : { s: 'fail', say: hush(o.msg || T.failShort), again: [T.notArrived, T.tryAgain].includes(o.msg) };   // again = the net cut it: the same card is pressed again, and it cannot be done twice
+  }
+  function agree(o, k, read) { const now = spoken(o); if (now.s !== 'ask' || now.k !== k || now.read !== read) return false; o.ok[k] = true; live(o); return true; }
+  async function pickOne(o, id) {
+    if (o.st !== 'ready' || o.res || !o.who || !o.who.list.some((p) => p.id === id) || id === o.who.pick) return;
+    o.who.pick = id; o.msg = ''; if (['card', 'limit'].includes(o.spec.kind)) OPS[o.spec.kind].set(o); await choose(o); paint(o);
+  }
   const cardAt = (e) => { const n = e.target.closest && e.target.closest('.ak-op[data-op]'); return n ? cards.get(Number(n.dataset.op)) || null : null; };
   function typed(e) {
     const o = cardAt(e), t = e.target.closest('[data-op-f]');
@@ -1469,7 +1588,7 @@
     if ('opGo' in d) return go(o);
     if ('opNo' in d) return leave(o);
     if ('opLook' in d) return look(o);
-    if (d.opPick) { if (o.st === 'ready' && Number(d.opPick) !== o.who.pick) { o.who.pick = Number(d.opPick); o.msg = ''; if (['card', 'limit'].includes(o.spec.kind)) OPS[o.spec.kind].set(o); await choose(o); paint(o); } return; }
+    if (d.opPick) return pickOne(o, Number(d.opPick));
     if ((d.opOk || d.opDrop) && (o.st !== 'ready' || o.res)) return;   // it is being done: nothing on it changes now
     if (d.opOk) { o.ok[d.opOk] = !o.ok[d.opOk]; live(o); return; }
     if (d.opDrop) {
@@ -1488,5 +1607,5 @@
   }
   function bind(panel) { panel.addEventListener('input', typed); panel.addEventListener('change', typed); panel.addEventListener('click', clicked); }
   function clear() { clearTimeout(timer); timer = null; cards.clear(); }
-  root.AskerAskOps = { start, html, bind, clear, tick, dropRound: (review) => OPS.buyfor.orphans(review), note: () => cardsNote([...cards.values()].filter((o) => o.st !== 'load' && o.st !== 'bad')) };
+  root.AskerAskOps = { start, html, at: nodeOf, bind, clear, tick, spoken, press, agree, same, pick: pickOne, drop: leave, dropRound: (review) => OPS.buyfor.orphans(review), note: () => cardsNote([...cards.values()].filter((o) => o.st !== 'load' && o.st !== 'bad')) };
 })(typeof window === 'undefined' ? globalThis : window);
