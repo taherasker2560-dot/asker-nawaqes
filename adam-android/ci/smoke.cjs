@@ -12,6 +12,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascr
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const said = [], quick = [], oldWay = [], heard = [];
 let hearNext = '', cutVoice = false;
+// the emulator's microphone hums: only the fed sound (one second) carries his words, a longer sound is the hum and says nothing
+const soundMs = (b) => { const a = Buffer.from(b.audio || '', 'base64'); if (/wav/.test(b.mime)) return (a.length - 44) / 32; let n = 0; for (let i = 0; i + 7 <= a.length;) { if (a[i] !== 0xff || (a[i + 1] & 0xf0) !== 0xf0) return -1; const len = ((a[i + 3] & 3) << 11) | (a[i + 4] << 3) | (a[i + 5] >> 5); if (len < 7) return -1; n++; i += len; } return n * 1024 / 16; };
 
 const server = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
@@ -26,7 +28,7 @@ const server = http.createServer((q, r) => {
         for (let i = 0; i < pcm.length; i += 24000) { r.write(pcm.subarray(i, i + 24000)); await sleep(60); }
         return cutVoice ? r.destroy() : r.end();
       }
-      if (u.pathname === '/functions/v1/asker-adam' && b.action === 'hear') { heard.push({ mode: b.mode, said: b.said || '' }); return json({ ok: true, text: hearNext, stop: /^وقف/.test(hearNext) }); }
+      if (u.pathname === '/functions/v1/asker-adam' && b.action === 'hear') { const ms = soundMs(b), w = ms > 700 && ms < 1400 ? hearNext : ''; heard.push({ mode: b.mode, said: b.said || '', ms, w }); return json({ ok: true, text: w, stop: /^وقف/.test(w) }); }
       if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه' + (quick.length > 1 ? ' العلبة' : '') + (quick.long ? '، وده كلام طويل شوية عشان يتقاطع وهو بيتقال لحد ما يخلص خالص' : ''), show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_ask') { oldWay.push(b.p_body); return json({ ok: true, id: 41, laptop_ok: true }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_get') return json({ ok: true, status: 'done', reply: { speak: 'رد الطريق القديم', show: 'رد الطريق القديم' } });
@@ -48,7 +50,7 @@ const cast = (action, extra) => sh(`am broadcast -n ${PKG}/.ControlReceiver -a c
 const tell = (t) => { const o = cast('ASK', '--es b64 ' + Buffer.from(t).toString('base64')); assert.match(o, /asked/, o); };
 const status = () => { try { return JSON.parse(sh(`run-as ${PKG} cat files/status.json`)); } catch (e) { return {}; } };
 const log = () => { try { return sh(`run-as ${PKG} cat files/adam.log`); } catch (e) { return ''; } };
-const until = async (what, f, ms) => { const end = Date.now() + (ms || 30000); for (;;) { let v = null; try { v = await f(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) throw new Error('not in time: ' + what + '\nsaid: ' + said.slice(-4).join(' | ') + '\nstate: ' + JSON.stringify(status()).slice(0, 400)); await sleep(300); } };
+const until = async (what, f, ms) => { const end = Date.now() + (ms || 30000); for (;;) { let v = null; try { v = await f(); } catch (e) { v = null; } if (v) return v; if (Date.now() > end) throw new Error('not in time: ' + what + '\nsaid: ' + said.slice(-4).join(' | ') + '\nheard: ' + JSON.stringify(heard.slice(-4)) + '\nstate: ' + JSON.stringify(status()).slice(0, 400)); await sleep(300); } };
 const voice = (from, re) => until('said ' + re, () => re.test(said.slice(from).join(' ')), 45000);
 const state = (s, ms) => until('state ' + s, () => status().state === s, ms);
 const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + t);
@@ -108,6 +110,7 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
   // the screen off: the same
   sh('input keyevent KEYCODE_SLEEP'); await sleep(4000); assert.match(sh('dumpsys power | grep mWakefulness='), /Asleep|Dozing/);
   t = await slow(); console.log('screen off:', JSON.stringify(t)); assert.ok(t.ms < 4000);
+  sh(`run-as ${PKG} rm -rf cache/voice`);        // (a sentence kept on the phone is said without asking the server, and is not counted here)
   n = said.length; tell('أيوه'); await voice(n, /أنفّذ/); await state('confirm', 60000); assert.deepEqual(await paid(), [300], 'a yes to nothing only reads the card again');
   tell('أيوه'); await until('the second payment', async () => (await paid()).length === 2); assert.deepEqual(await paid(), [300, 400]); await state('listening', 60000); feed('خلاص'); await state('idle', 30000); step('the same with the screen off');
 
