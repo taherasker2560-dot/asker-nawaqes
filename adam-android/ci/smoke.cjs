@@ -27,7 +27,7 @@ const server = http.createServer((q, r) => {
         return cutVoice ? r.destroy() : r.end();
       }
       if (u.pathname === '/functions/v1/asker-adam' && b.action === 'hear') { heard.push({ mode: b.mode, said: b.said || '' }); return json({ ok: true, text: hearNext, stop: /^وقف/.test(hearNext) }); }
-      if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه', show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
+      if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه' + (quick.length > 1 ? ' العلبة' : ''), show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_ask') { oldWay.push(b.p_body); return json({ ok: true, id: 41, laptop_ok: true }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_get') return json({ ok: true, status: 'done', reply: { speak: 'رد الطريق القديم', show: 'رد الطريق القديم' } });
       r.writeHead(404); r.end();
@@ -65,6 +65,7 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
 
   // a price: at once, without the conversation
   tell('صنف تجربة بكام'); await voice(0, /بتسعين جنيه/); assert.equal(quick.length, 1); assert.equal(quick[0].talk, true); await state('idle'); step('a price is quick');
+  const spoken = () => log().split('\n').filter((x) => /not said to its end/.test(x)).length; assert.equal(spoken(), 0, 'a sentence that was said is known to be said');
 
   // the page opens out of sight when he calls (the side key); nobody has ever seen it
   sh(`am start -n ${PKG}/.ListenActivity`);
@@ -91,10 +92,10 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
   n = said.length; tell('وصنف تجربة بكام'); await voice(n, /بتسعين/); await state('listening'); assert.equal((await questions()).length, 1);
   // an operation: the card is read whole, he says yes, it is done once
   n = said.length; await pay(300); tell('سجل دفعة 300 من عميل تجربة'); await voice(n, /أنفّذ/); await state('confirm', 60000);
-  assert.match(said.slice(n).join(' '), /عميل تجربة أ/); assert.deepEqual(await paid(), []); assert.equal(await page.evaluate(() => window.__ask.filter((b) => b.text)[1].before), 'وصنف تجربة بكام ← صنف تجربة بتسعين جنيه');
+  assert.match(said.slice(n).join(' '), /عميل تجربة أ/); assert.deepEqual(await paid(), []); assert.equal(await page.evaluate(() => window.__ask.filter((b) => b.text)[1].before), 'وصنف تجربة بكام ← صنف تجربة بتسعين جنيه العلبة');
   n = said.length; tell('أيوه'); await until('the payment', async () => (await paid()).length === 1); assert.deepEqual(await paid(), [300]); await voice(n, /وصل للروبوت/); await state('listening', 60000); step('an operation is done after «أيوه», once');
   // the voice breaks off in the middle of the card: «أيوه» is not enough, it is read again
-  n = said.length; cutVoice = true; await pay(400); tell('ودفعة 400'); await state('confirm', 60000); cutVoice = false; const m = said.length; tell('أيوه'); await voice(m, /أنفّذ/); assert.deepEqual(await paid(), [300], 'a card he did not hear whole is not done'); await state('confirm', 60000);
+  n = said.length; cutVoice = true; await pay(400); tell('ودفعة 400'); await state('confirm', 60000); cutVoice = false; assert.ok(spoken() > 0, 'a sentence that broke off is known'); const m = said.length; tell('أيوه'); await voice(m, /أنفّذ/); assert.deepEqual(await paid(), [300], 'a card he did not hear whole is not done'); await state('confirm', 60000);
   // «وقف», heard by the microphone's way (a sound file and the server's words)
   const wav = Buffer.alloc(44 + 32000); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 32000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(32000, 40);
   for (let i = 0; i < 16000; i++) wav.writeInt16LE(Math.round(Math.sin(i / 9) * 6000 * Math.abs(Math.sin(i / 1500))), 44 + i * 2);
@@ -119,7 +120,7 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
   tell('أيوه'); await until('the third payment', async () => (await paid()).length === 3); await state('listening', 60000); feed('خلاص'); await state('idle', 30000); step('on the screen and behind it');
 
   // signed out: the old way answers, and he is asked once to sign in
-  await page.evaluate(() => { window.AskerApp.client.auth.signOut(); }); await until('signed out', () => status().page === 'login', 30000);
+  await page.evaluate(async () => { await window.AskerApp.client.auth.signOut(); window.__fakeAuth('SIGNED_OUT'); }); await until('signed out', () => status().page === 'login', 30000);
   n = said.length; const o = oldWay.length; tell('مبيعات امبارح كام'); await voice(n, /رد الطريق القديم/); assert.ok(oldWay.length > o); await state('idle', 30000);
   assert.match(sh('dumpsys notification --noredact'), /سجّل دخولك هنا مرة واحدة/); step('signed out: the old way');
 

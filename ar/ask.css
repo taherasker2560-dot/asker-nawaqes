@@ -203,3 +203,5 @@ html:not(.desk-in) #askPanel.ak-typing .ak-dock { display: none; }
 /* inside «آدم» (his app on the phone, ar/ask-talk.js): only the conversation is on the screen; the system's pages open in the system's own app */
 html.adam-host .bottomnav, html.adam-host #spareBar, html.adam-host .topsearch, html.adam-host #dataAge, html.adam-host #askPanel [data-ak="back"], html.adam-host #installBar { display: none !important; }
 html.adam-host body { padding-bottom: 12px; }
+/* out of sight nothing moves: the phone would go on drawing it for half an hour (the app adds adam-shown while he looks) */
+html.adam-host:not(.adam-shown) *, html.adam-host:not(.adam-shown) *::before, html.adam-host:not(.adam-shown) *::after { animation: none !important; }

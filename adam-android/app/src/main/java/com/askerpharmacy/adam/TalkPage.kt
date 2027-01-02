@@ -102,12 +102,14 @@ class TalkPage private constructor(private val app: Context) {
 
     private fun onReady(s: String) {
         if (state != s) log("page: $s")
+        val was = state
         state = if (s == "ask") "ask" else if (s == "staff") "staff" else "login"
         if (state == "ask") {
             for (a in asides) js("aside", JSONObject.quote(a.first) + "," + JSONObject.quote(a.second)) {}
             asides.clear()
         }
         settle(state == "ask")
+        if (was == "ask" && state != "ask") host?.pageGone()      // signed out in the middle of it
     }
 
     private fun settle(ok: Boolean) {
@@ -161,7 +163,7 @@ class TalkPage private constructor(private val app: Context) {
                 if (shown) try { (activity ?: app).startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Throwable) { log("page: nothing opens that address") }
                 return true
             }
-            override fun onPageFinished(view: WebView, url: String?) { if (my == gen) log("page: loaded in " + (System.currentTimeMillis() - t0) + " ms") }
+            override fun onPageFinished(view: WebView, url: String?) { if (my == gen) { looked(); log("page: loaded in " + (System.currentTimeMillis() - t0) + " ms") } }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (my == gen && request.isForMainFrame) bad("" + error.description) }
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, r: WebResourceResponse) { if (my == gen && request.isForMainFrame) bad("http " + r.statusCode) }
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -253,7 +255,7 @@ class TalkPage private constructor(private val app: Context) {
         activity = a
         frame = into
         base.baseContext = a
-        if (web == null || state == "bad") open() else place()
+        if (web == null || state == "bad") open() else { place(); looked() }
     }
 
     private fun place() {
@@ -265,7 +267,10 @@ class TalkPage private constructor(private val app: Context) {
     }
 
     /** He left the screen: the page stays as it is (also a card that waits), it only may not open anything any more. */
-    fun away(a: Activity) { if (activity === a) activity = null }
+    fun away(a: Activity) { if (activity === a) { activity = null; looked() } }
+
+    /** Out of sight nothing of it moves (ar/ask.css): a phone in a pocket has nothing to draw. */
+    private fun looked() { web?.evaluateJavascript("document.documentElement.classList.toggle('adam-shown',$shown)", null) }
 
     /** The screen is closed for good: a page taken off its window counts as hidden, so the next conversation gets a fresh one (the same conversation for the brain). */
     fun leave(a: Activity, busy: Boolean) {

@@ -92,5 +92,10 @@ run('Adam: two silences end it and a waiting card is said; «وقف» while the 
 
 run('Adam: signed out, the app is told and nothing is asked',async({page,base})=>{
  await app(page);await page.goto(base+'asker-nawaqes-arabic.html');
- const out=await page.evaluate(()=>new Promise((ok)=>setTimeout(async()=>{await window.AskerApp.client.auth.signOut();setTimeout(()=>ok(window.__app.ready.slice()),800)},1500)));assert.equal(out[out.length-1],'login');
+ await page.waitForFunction(()=>window.__app.ready.at(-1)==='ask');
+ // the real server tells the page when the session is over
+ await page.evaluate(async()=>{await window.AskerApp.client.auth.signOut();window.__fakeAuth('SIGNED_OUT')});
+ await page.waitForFunction(()=>window.__app.ready.at(-1)==='login');assert.equal(await page.evaluate(()=>document.getElementById('loginCard').classList.contains('hidden')),false);
+ // opened again while signed out
+ await page.reload();await page.waitForFunction(()=>window.__app&&window.__app.ready.at(-1)==='login');assert.equal(await page.evaluate(()=>(window.__ask||[]).length),0);
 },{home:true});

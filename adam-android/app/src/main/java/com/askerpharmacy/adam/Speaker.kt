@@ -167,6 +167,8 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 .setBufferSizeInBytes(maxOf(min * 2, rate * 2))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            // without this a track waits until its whole buffer (a second of sound) is there before it begins
+            if (android.os.Build.VERSION.SDK_INT >= 31) try { t.setStartThresholdInFrames(rate * 30 / 100) } catch (e: Throwable) { }
             activeTrack = t
             sounding = true
             t.play()
@@ -202,9 +204,15 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 val h = head.toByteArray(); nt.write(h, 0, h.size); frames += h.size / 2
             }
             val t = track ?: return
-            t.stop()   // a streaming track plays what is written, then stops
-            val limit = System.currentTimeMillis() + frames * 1000 / rateNow + 3000
+            // silence behind the last word, as much as the track holds: it is taken only when the words before it have been played. (Until
+            // 2027-01-02 the track was stopped here, and a stopped track answers 0 for what it played: after every new sentence Adam
+            // stayed deaf three seconds more, and could not tell a sentence that was said from one that was not.)
+            val quiet = ByteArray(8192)
+            var left = t.bufferSizeInFrames * 2
+            while (my == seq && left > 0) { val n = t.write(quiet, 0, minOf(left, quiet.size)); if (n <= 0) break; left -= n }
+            val limit = System.currentTimeMillis() + 3000
             while (my == seq && t.playbackHeadPosition < frames && System.currentTimeMillis() < limit) Thread.sleep(40)
+            if (my == seq) Thread.sleep(150)   // the last of it is still on its way to the loudspeaker
             // a sentence that broke off is not kept: it would be said short every time
             val whole = got == Natural.WHOLE && t.playbackHeadPosition >= frames - rateNow / 4
             if (my == seq && got == Natural.WHOLE) Natural.saveWav(app, clean, rateNow, all.toByteArray())
