@@ -26,12 +26,12 @@
 <link rel="stylesheet" href="ar/review.css?v=doccard-20261221p" />
 <link rel="stylesheet" href="ar/subs-review.css?v=subsrev-20261215a" />
     <link rel="stylesheet" href="ar/agza-codes.css?v=codes-20261230a" />
-<link rel="stylesheet" href="ar/ask.css?v=paper-20270102a" />
+<link rel="stylesheet" href="ar/ask.css?v=talk-20270102a" />
     <!-- «أجزا على الكمبيوتر» (owner 2026-12-05): the wide face of this same page on the laptop (ar/desk.js); every rule is under html.desk-in, the phone is untouched -->
     <link rel="stylesheet" href="ar/desk.css?v=cashfix-20261230a" />
     <!-- English (owner 2026-11-12, «أ»): the dictionary and the translator run first, so in English nothing shows in Arabic
          first; in Arabic (the default) they do nothing. The voice and the WhatsApp messages to the warehouses stay Arabic. -->
-    <script src="ar/i18n-en.js?v=paper-20270102a"></script>
+    <script src="ar/i18n-en.js?v=talk-20270102a"></script>
     <script src="ar/i18n.js?v=hint-20270102a"></script>
   </head>
   <body>
@@ -902,7 +902,13 @@
           <div class="sa-head"><h2>🔎 اسأل السيستم</h2><span><button id="akClear" type="button" class="secondary small ak-clear" hidden>محادثة جديدة</button> <button type="button" class="secondary small" data-ak="back">‹ رجوع</button></span></div>
           <div id="akChat" class="ak-chat" aria-live="polite"></div>
           <div id="akDock" class="ak-dock">
-          <div id="akChips" class="ak-chips"></div>
+          <div class="ak-top"><button id="akTalk" type="button" class="ak-talk" title="اتكلم والسيستم يرد عليك بصوته"><span aria-hidden="true">🗣️</span> كلّمني</button><div id="akChips" class="ak-chips"></div></div>
+          <!-- «🗣️ كلّمني» (owner 2027-01-02, ar/ask-talk.js): he talks and the same conversation answers him aloud -->
+          <div id="akTalkBar" class="ak-talkbar" hidden>
+            <button id="akTalkMic" type="button" class="ak-talkmic" aria-label="المايك"><span aria-hidden="true">🎤</span></button>
+            <div class="ak-talkt" role="status"><b id="akTalkT"></b><span id="akTalkS"></span></div>
+            <button id="akTalkOff" type="button" class="secondary small">اقفل الصوت</button>
+          </div>
           <div id="akPics" class="ak-pics" hidden></div>
           <form id="akForm" class="ak-form" autocomplete="off">
             <textarea id="akInput" rows="1" maxlength="1200" placeholder="اكتب سؤالك…" aria-label="سؤالك" enterkeyhint="send"></textarea>
@@ -916,7 +922,7 @@
             <button id="akSend" type="submit" class="ak-send">ابعت</button>
           </form>
           </div>
-          <p class="ak-note">الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ».</p>
+          <p class="ak-note">الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ»، أو تقول «أيوه» لما تتقري عليك.</p>
         </section>
         <!-- «الخزن» (owner 2026-11-15, ar/cash.js): PharmaFly's cash boxes, today's in and out, each box's statement; owner only -->
         <section id="cashPanel" class="card hidden">
@@ -1235,9 +1241,10 @@
     <script src="ar/agza-codes.js?v=codes-20261230a"></script>
     <script src="ar/paybox.js?v=paybox-20261230a"></script>
     <script src="ar/card-edit.js?v=card-20270101a"></script>
-    <script src="ar/ask-ops.js?v=card-20270101a"></script>
+    <script src="ar/ask-ops.js?v=talk-20270102a"></script>
     <script src="ar/paper-view.js?v=paper-20270102a"></script>
-    <script src="ar/ask.js?v=paper-20270102b"></script>
+    <script src="ar/ask-talk.js?v=talk-20270102a"></script>
+    <script src="ar/ask.js?v=talk-20270102a"></script>
     <script src="ar/reports.js?v=codes-20261230a"></script>
     <script src="ar/po-statement.js?v=lists2-20261221n"></script>
     <script src="ar/store-orders.js?v=call-20261221n"></script>

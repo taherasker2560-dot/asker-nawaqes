@@ -221,6 +221,13 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', op: bad } } });
     assert.equal(x.j.op, undefined, 'left out: ' + JSON.stringify(bad).slice(0, 40));
   }
+  // «كلّمني» (2027-01-02): the brain is told that he is talking, and its sentence to hear comes with the answer; a typed question carries neither
+  x = await ask({ text: 'حساب عميل تجربة كام', cid: 'k3j9x2ab', voice: true, cards: 'sale=waiting' }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.endsWith('] حساب عميل تجربة كام [بالصوت] [كروت الشاشة: sale=waiting]'), x.f.inserted[0].body);
+  for (const voice of [undefined, false, 'yes', 1]) { x = await ask({ text: 'حساب عميل تجربة كام', cid: 'k3j9x2ab', voice }, { laptopSeen: ON }); assert.ok(x.f.inserted[0].body.endsWith('] حساب عميل تجربة كام'), x.f.inserted[0].body); }
+  x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'عليه 800 ج', say: ' عميل تجربة\n عليه 800 جنيه ' } } });
+  assert.deepEqual([x.j.text, x.j.say], ['عليه 800 ج', 'عميل تجربة عليه 800 جنيه']);
+  for (const say of [undefined, '', '  ', 5, { a: 1 }]) { x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', say } } }); assert.equal('say' in x.j, false); }
   // his photos (2027-01-01): only paths we know go on, before the cards; no quick tool ever answers a photo; with the laptop off he is told what it needs
   const PIC = (n) => 'docs/2031-01-05/' + String(n).repeat(32) + '.jpg';
   x = await ask({ text: 'دخّلها', cid: 'k3j9x2ab', photos: [PIC(1), PIC(1), 'docs/../secret.jpg', 'https://evil.example/x.jpg', 5, PIC(2)], cards: 'sale=waiting' }, { laptopSeen: ON });

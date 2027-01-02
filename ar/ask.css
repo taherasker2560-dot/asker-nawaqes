@@ -33,11 +33,34 @@ html:not(.desk-in) #askPanel .ak-tbl td:first-child { min-width: 108px; }
 #askPanel .ak-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
 #askPanel .ak-chips::-webkit-scrollbar { display: none; }
 #askPanel .ak-chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--crimson-ink); border-radius: 14px; padding: 8px 12px; font-size: 12.5px; white-space: nowrap; min-height: 0; box-shadow: none; }
+/* «🗣️ كلّمني» (owner 2027-01-02, ar/ask-talk.js): its button stays still beside the ready questions; while he talks the bar stands where the questions and the writing row were.
+   The row keeps its place in the page, unseen: the microphone writes into its box */
+#askPanel .ak-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+#askPanel .ak-top .ak-chips { flex: 1; min-width: 0; }
+#askPanel .ak-talk { flex: none; margin: 2px 0 8px; min-height: 38px; padding: 6px 14px; border: 1px solid var(--crimson); border-radius: 14px; background: var(--rose); color: var(--crimson-ink); font-size: 13.5px; font-weight: 700; box-shadow: none; white-space: nowrap; }
+#askPanel.ak-talking .ak-top { display: none; }
+#askPanel.ak-talking .ak-form { position: absolute; inset-inline: 0; bottom: 0; visibility: hidden; }
+#askPanel .ak-talkbar { display: flex; align-items: center; gap: 14px; margin: 4px 0 2px; padding: 12px 14px; border: 1px solid #cde0ea; border-radius: 20px; background: var(--rose); }
+#askPanel .ak-talkbar[hidden] { display: none; }
+#askPanel .ak-talkmic { flex: none; width: 62px; height: 62px; min-height: 0; margin: 4px; padding: 0; border: 0; border-radius: 50%; background: var(--crimson); color: #fff; font-size: 27px; line-height: 1; box-shadow: none; display: inline-flex; align-items: center; justify-content: center; }
+#askPanel .ak-talkbar:is([data-phase="hear"], [data-phase="yes"], [data-phase="pick"]) .ak-talkmic { animation: ak-hear 1.6s ease-in-out infinite; }
+#askPanel .ak-talkbar:is([data-phase="think"], [data-phase="say"]) .ak-talkmic { background: #3b8fbd; }
+#askPanel .ak-talkbar[data-phase="pause"] .ak-talkmic { background: var(--card); color: var(--crimson-ink); border: 1.5px solid var(--crimson); }
+#askPanel .ak-talkmic:focus-visible, #askPanel .ak-talk:focus-visible { outline: 2px solid var(--crimson); outline-offset: 3px; }
+@keyframes ak-hear { 0%, 100% { box-shadow: 0 0 0 4px #c8dfee; } 50% { box-shadow: 0 0 0 11px #dcebf4; } }
+@media (prefers-reduced-motion: reduce) { #askPanel .ak-talkbar .ak-talkmic { animation: none !important; } }
+#askPanel .ak-talkt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#askPanel .ak-talkt b { font-size: 15.5px; color: var(--crimson-ink); }
+#askPanel .ak-talkt span { font-size: 13px; line-height: 1.6; max-height: 4.8em; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#askPanel #akTalkOff { flex: none; margin: 0; }
+#askPanel .ak-loud { margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--rose); color: var(--crimson-ink); font-size: 13.5px; line-height: 1.7; }
+#askPanel .ak-loud[hidden] { display: none; }
+html.ak-talk-on #voToast { display: none; }   /* the bar says it, and it listens again by itself */
 /* the phone: the typing row and the 🎤 are never behind the bottom bars (owner 2026-12-21): ar/ask.js sizes the conversation to the room there is and says how much the bars take;
    on a very short screen the row stays pinned above them */
 html:not(.desk-in) #askPanel .ak-dock { position: sticky; bottom: var(--ak-under, 0px); z-index: 5; background: var(--card); padding-top: 4px; }
 /* a very short screen (the keyboard is up): the ready questions give their room to the row */
-@media (max-height: 520px) { html:not(.desk-in) #askPanel .ak-dock .ak-chips { display: none; } }
+@media (max-height: 520px) { html:not(.desk-in) #askPanel .ak-dock .ak-top { display: none; } }
 #askPanel .ak-form { display: flex; align-items: flex-end; gap: 8px; position: relative; }
 /* the box he writes in (owner 2027-01-02: «المربع … بيكبر مع الكتابه بحيث ابقا شايف انا كتبت ايه باستمرار»): one line, then as tall as his words (ar/ask.js grow) */
 #askPanel .ak-form textarea { flex: 1; min-width: 0; width: auto; min-height: 46px; margin: 0; border-radius: 14px; padding: 10px 14px; font-size: 14.5px; line-height: 24px; resize: none; overflow: hidden; display: block; box-sizing: border-box; }

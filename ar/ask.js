@@ -5,7 +5,7 @@
    it is a list, the source under it, and a button to open the page it comes from.
    An operation he asks for (owner 2026-12-30: «انا عاوز كل العمليات») comes back as a proposal and shows as a CARD under the answer (ar/ask-ops.js): nothing is recorded, sent or
    changed until he presses «نفّذ» on it. With the laptop off the function answers the simple questions itself (Gemini picks a ready report) and says so for the rest, operations
-   included. Nothing here is ever spoken aloud.
+   included. Nothing typed here is ever spoken aloud; only «🗣️ كلّمني» is (ar/ask-talk.js, owner 2027-01-02): he talks, and the same conversation answers him with its voice.
    A photo goes with the question (owner 2027-01-01: «ابنى زرار الصور جواه عشان لما احتاجه يعملى حاجه بصورة»): the 📷 beside the 🎤, one or several pages, any photo. It is made
    smaller here, kept where the purchase photos are kept, and the brain on the laptop looks at it. Sending a photo enters nothing: an invoice goes on the invoices' road only from its card.
    Since 2027-01-02 (his words: «زرار رفع الصور يفتح على قايمه فيها ملفات لوحدها و صور لوحدها … ملف اكسيل او ملف بى دى اف») the button is a 📎 with a small list: the camera (on a
@@ -21,7 +21,7 @@
     title: '🔎 اسأل السيستم',
     back: '‹ رجوع',
     hello: 'اسألني عن أي حاجة في الصيدلية، أو اطلب مني عملية، واكتب زي ما بتكلمني.',
-    hint: 'الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ».',
+    hint: 'الأرقام بتتحسب من داتا السيستم، وممكن تتأخر عن فارمافلاي لحد 10 دقايق. أي عملية تطلبها بتظهر على كارت، ومبتتنفذش غير لما تدوس «نفّذ»، أو تقول «أيوه» لما تتقري عليك.',
     placeholder: 'اكتب سؤالك…',
     mic: 'إملاء بالصوت',
     send: 'ابعت',
@@ -133,7 +133,7 @@
     if (m.err) return `<div class="ak-msg ak-sys ak-bad">${esc(m.err)}</div>`;
     const a = m.a || {};
     const text = esc(a.text || m.text || T.noAnswer);
-    const op = m.op && root.AskerAskOps ? root.AskerAskOps.html(m.op) : m.noCard ? `<p class="ak-bad">${esc(T.noCard)}</p>` : '';   // the operation's card (ar/ask-ops.js)
+    const op = m.op && root.AskerAskOps ? `<p class="ak-loud notr" data-ak-loud${m.loud ? '' : ' hidden'}>${m.loud ? '🔊 ' + esc(m.loud) : ''}</p>` + root.AskerAskOps.html(m.op) : m.noCard ? `<p class="ak-bad">${esc(T.noCard)}</p>` : '';   // the operation's card (ar/ask-ops.js)
     const lines = Array.isArray(a.lines) && a.lines.length ? `<ul class="ak-lines">${a.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
     const foot = [];
     const stamp = [a.source, asofText(a.asof, today)].filter(Boolean).join(' · ');
@@ -153,6 +153,7 @@
   // ---------- the page ----------
   const $ = (id) => document.getElementById(id);
   const db = () => root.AskerApp && root.AskerApp.client;
+  const talk = () => root.AskerAskTalk;   // «كلّمني»: told what happens here
   const FN = 'asker-adam';
   const WAIT_MS = 360000;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
   let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [], keys = 0;
@@ -330,6 +331,8 @@
     const input = $('akInput');
     if (input) { input.value = ''; grow(); }
     draw();
+    const aloud = !!talk()?.on();
+    if (aloud) talk().sent();
     let photos = [];
     if (mypics.length) {
       pend.sending = files ? T.sendingFile : T.sending; draw();
@@ -338,14 +341,14 @@
         // nothing was asked: his words and his photos come back to the row
         msgs = msgs.filter((m) => m !== me && m !== pend); pics = mypics; busy = false;
         if (input) input.value = clean(raw);
-        draw(); drawPics(tpl(files ? T.fileFail : T.photoFail, e && e.message ? e.message : '')); grow(true); return;
+        draw(); drawPics(tpl(files ? T.fileFail : T.photoFail, e && e.message ? e.message : '')); grow(true); talk()?.answered(null); return;
       }
       if (mine !== gen) return;
       pend.sending = false; draw();
     }
     try {
       const cards = root.AskerAskOps ? root.AskerAskOps.note() : '';   // what became of the cards shown so far
-      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(files ? { names: mypics.map((p) => (isFile(p) ? nameOf(p.name) : '')) } : {}), ...(cards ? { cards } : {}) });
+      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(files ? { names: mypics.map((p) => (isFile(p) ? nameOf(p.name) : '')) } : {}), ...(cards ? { cards } : {}), ...(aloud ? { voice: true } : {}) });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -353,7 +356,7 @@
         const r = await waitLaptop(a.id, mine, (notes) => { if (notes.length && notes.join('|') !== (pend.notes || []).join('|')) { pend.notes = notes; draw(); } });
         if (mine !== gen || !r) return;
         pend.pending = false; pend.waiting = false;
-        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op, papers: r.papers }; pend.text = r.text || T.noAnswer;
+        pend.a = { text: r.text || T.noAnswer, table: r.table, source: r.source, open_tab: r.open_tab, op: r.op, papers: r.papers, say: r.say }; pend.text = r.text || T.noAnswer;
         if (r.status === 'error' && !r.text) { pend.err = T.failShort; }
       }
     } catch (e) {
@@ -368,9 +371,23 @@
     busy = false;
     draw();
     papers.forEach((_, i) => bring(pend, i));
+    talk()?.answered(pend);
   }
+  // what «كلّمني» reads of a card, written above that card while it is the one he is asked about (o = null: none)
+  function loud(text, o) {
+    for (const m of msgs) {
+      if (!m.op) continue;
+      const t = m.op === o ? text : '', p = root.AskerAskOps?.at?.(m.op)?.previousElementSibling;
+      if (t === (m.loud || '')) continue;
+      m.loud = t;
+      if (p && p.matches('[data-ak-loud]')) { p.hidden = !t; p.textContent = t ? '🔊 ' + t : ''; }
+    }
+    if (o && msgs[msgs.length - 1]?.op === o) toLast($('akChat'));
+  }
+  // the newest answer's card, when it still waits for him
+  const pending = () => { const o = msgs[msgs.length - 1]?.op; return o && root.AskerAskOps && !['done', 'off', 'bad'].includes(root.AskerAskOps.spoken(o).s) ? o : null; };
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => [...(m.pics || []), ...(m.papers || [])])]) if (p.url) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); grow(); $('akInput')?.focus(); }
+  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => [...(m.pics || []), ...(m.papers || [])])]) if (p.url) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); grow(); if (talk()?.on()) talk().cleared(); else $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
@@ -392,6 +409,7 @@
     p.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('akMenu') && !$('akMenu').hidden) { e.stopPropagation(); menu(false); $('akAdd').focus(); } });
     for (const id of ['akCam', 'akPhoto', 'akFile']) $(id)?.addEventListener('change', (e) => { const f = [...(e.target.files || [])]; e.target.value = ''; menu(false); if (f.length && !busy) addPics(f); });
     root.AskerAskOps?.bind(p);
+    talk()?.bind();
     // the phone: while he types in a card the question's row gives it its room (the keyboard takes half the screen); it comes back a moment after, never under his tap
     let away = null;
     p.addEventListener('focusin', () => { clearTimeout(away); if (inCard()) { p.classList.add('ak-typing'); root.requestAnimationFrame?.(fit); } });
@@ -413,7 +431,7 @@
     });
   }
   function open() { bind(); draw(); grow(); root.AskerAskOps?.tick(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
-  function close() { root.AskerVoice?.cancel?.(); menu(false); root.AskerPaper?.close?.(true); }
+  function close() { talk()?.stop(); root.AskerVoice?.cancel?.(); menu(false); root.AskerPaper?.close?.(true); }
   root.addEventListener?.('resize', () => root.requestAnimationFrame?.(() => { fit(); grow(); }));
-  root.AskerAsk = { open, close };
+  root.AskerAsk = { open, close, send, loud, fit, pending, busy: () => busy };
 })(typeof window === 'undefined' ? globalThis : window);

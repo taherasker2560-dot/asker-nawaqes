@@ -1238,8 +1238,11 @@ const PAPER_RE = /^papers\/[a-z0-9]{32,64}\.json$/;
 // the names and balances itself, and nothing happens until he presses «نفّذ» there. This function never executes any of them.
 export const OP_KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message', 'paper', 'buyfor', 'card'];
 /** The laptop chat's small table, source line, page to open and proposed operation (Hub AskBrain.ps1 writes them); anything malformed is left out. */
-function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[] } {
-  const out: { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[] } = {};
+function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[]; say?: string } {
+  const out: { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[]; say?: string } = {};
+  // «كلّمني» (2027-01-02): the sentence he hears. Its money is looked at on the laptop (Hub AskBrain.ps1, ConvertTo-TalkSay)
+  const say = typeof rep?.say === 'string' ? rep.say.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  if (say) out.say = say;
   const op = rep?.op as Json | null | undefined;
   if (op && typeof op === 'object' && !Array.isArray(op) && OP_KINDS.includes(String(op.kind)) && JSON.stringify(op).length <= 6000) out.op = op;
   const t = rep?.table as { head?: unknown; rows?: unknown } | null | undefined;
@@ -1280,7 +1283,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown; names?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown; names?: unknown; voice?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const convo = convoOf(body.cid);
@@ -1319,16 +1322,17 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const given = Array.isArray(body.photos) ? body.photos : [], said = Array.isArray(body.names) ? body.names : [];
   const names = photos.map((p) => [p.split('/')[2].slice(0, 8), String(said[given.indexOf(p)] ?? '').replace(/[\[\]|\u0000-\u001f\u200e\u200f\u202a-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)]).filter((x) => x[1]);
   const shown = (photos.length ? ' [صور: ' + photos.join(', ') + ']' : '') + (names.length ? ' [ملفات: ' + names.map((x) => x.join('=')).join(' | ') + ']' : '');
-  if (text.length + shown.length > 1380) return webReply(413, { error: 'long', message: 'الكلام طويل مع الصور أو الملفات دي. قصّره شوية أو ابعته على مرتين.' }, h);
+  const spoken = body.voice === true ? ' [بالصوت]' : '';   // he is talking («كلّمني»): the brain answers with a sentence to hear too
+  if (text.length + shown.length + spoken.length > 1380) return webReply(413, { error: 'long', message: 'الكلام طويل مع الصور أو الملفات دي. قصّره شوية أو ابعته على مرتين.' }, h);
   // what became of the last cards on the page (kinds, states and ids only: «payment=done <id>»), so «الغيها» after one is understood
   // (the newest first; the queue's row holds 1500 characters, so with a long question the oldest cards are left out whole)
   let cards = typeof body.cards === 'string' ? body.cards.replace(/[^A-Za-z0-9=;,\-]+/g, ' ').trim().slice(0, 420) : '';
-  for (const room = 1500 - 130 - text.length - shown.length; cards.length > room;) cards = cards.includes(';') ? cards.slice(0, cards.lastIndexOf(';')) : '';
+  for (const room = 1500 - 130 - text.length - shown.length - spoken.length; cards.length > room;) cards = cards.includes(';') ? cards.slice(0, cards.lastIndexOf(';')) : '';
   // hand the question to the laptop (it is told this is a reading question: an operation only comes back as a card to confirm); null = the queue did not take it
   const handOver = async () => {
     const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
       method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text + shown + (cards ? ' [كروت الشاشة: ' + cards + ']' : '') }), signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text + spoken + shown + (cards ? ' [كروت الشاشة: ' + cards + ']' : '') }), signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => null);
     const row = res && res.ok ? (await res.json().catch(() => null) as Json[] | null)?.[0] : null;
     return row && row.id ? webReply(200, { ok: true, text: 'بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h) : null;
