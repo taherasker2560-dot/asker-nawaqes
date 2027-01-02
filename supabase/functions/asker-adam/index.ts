@@ -696,7 +696,7 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const role = rr && rr.ok ? await rr.json().catch(() => null) : null;
   if (role !== 'phone' && role !== 'laptop') return reply(401, { error: 'key' });
   if (tooMany(key, now)) return reply(429, { error: 'rate' });
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown; said?: unknown; ear?: unknown; system?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; audio?: unknown; mime?: unknown; mode?: unknown; vp?: unknown; idle?: unknown; id?: unknown; notes?: unknown; said?: unknown; ear?: unknown; system?: unknown; talk?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'body' }); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const model = (env.GEMINI_TEXT_MODEL || TEXT_MODEL).trim();
@@ -805,6 +805,8 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   const a = pick.args;
   // a question for the brain; the quick tool answers when the laptop is off
   const toBrain = async (tool: string, quick: () => Promise<Answer>) => {
+    // the app that has the conversation itself asks there, also with the laptop off (it says so itself): no total is said from here
+    if (body.talk === true && !idle) return done({ speak: '', handoff: true }, 'laptop:' + tool);
     if (!awake) return done(await quick(), tool);
     if (idle) {
       // a «لي» command without his name goes to the laptop only when the quick tool finds what he asked about (else he was talking to someone)
@@ -834,7 +836,8 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
         const quick = () => shortages(c, which, String(a.bag || ''), a.read_aloud === true, now, ctxBag);
         return a.read_aloud === true ? done(await quick(), 'shortages') : await toBrain('shortages', quick);   // reading item by item is done here, the brain has no such list
       }
-      case 'balance': return done(await balance(c, String(a.party || 'customer'), String(a.name || '')), 'balance');
+      // the app that has the conversation itself (2027-01-02) asks there: an amount is heard only from the brain's own sentence
+      case 'balance': return body.talk === true ? done({ speak: '', handoff: true }, 'laptop:balance') : done(await balance(c, String(a.party || 'customer'), String(a.name || '')), 'balance');
       case 'sales': return await toBrain('sales', () => sales(c, String(a.period || 'today'), now));
       case 'open_page': {
         const p = String(a.page || '');
@@ -1283,7 +1286,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown; names?: unknown; voice?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown; names?: unknown; voice?: unknown; before?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const convo = convoOf(body.cid);
@@ -1323,16 +1326,19 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const names = photos.map((p) => [p.split('/')[2].slice(0, 8), String(said[given.indexOf(p)] ?? '').replace(/[\[\]|\u0000-\u001f\u200e\u200f\u202a-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)]).filter((x) => x[1]);
   const shown = (photos.length ? ' [صور: ' + photos.join(', ') + ']' : '') + (names.length ? ' [ملفات: ' + names.map((x) => x.join('=')).join(' | ') + ']' : '');
   const spoken = body.voice === true ? ' [بالصوت]' : '';   // he is talking («كلّمني»): the brain answers with a sentence to hear too
+  // what «آدم» answered him by himself a moment ago (a price, the stock): the brain did not see it, and «واشترينا منين» is about it
+  const quickSaid = typeof body.before === 'string' ? body.before.replace(/[\[\]\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  const justBefore = quickSaid && text.length + shown.length + spoken.length + quickSaid.length < 1340 ? ' [رد آدم قبلها: ' + quickSaid + ']' : '';
   if (text.length + shown.length + spoken.length > 1380) return webReply(413, { error: 'long', message: 'الكلام طويل مع الصور أو الملفات دي. قصّره شوية أو ابعته على مرتين.' }, h);
   // what became of the last cards on the page (kinds, states and ids only: «payment=done <id>»), so «الغيها» after one is understood
   // (the newest first; the queue's row holds 1500 characters, so with a long question the oldest cards are left out whole)
   let cards = typeof body.cards === 'string' ? body.cards.replace(/[^A-Za-z0-9=;,\-]+/g, ' ').trim().slice(0, 420) : '';
-  for (const room = 1500 - 130 - text.length - shown.length - spoken.length; cards.length > room;) cards = cards.includes(';') ? cards.slice(0, cards.lastIndexOf(';')) : '';
+  for (const room = 1500 - 130 - text.length - shown.length - spoken.length - justBefore.length; cards.length > room;) cards = cards.includes(';') ? cards.slice(0, cards.lastIndexOf(';')) : '';
   // hand the question to the laptop (it is told this is a reading question: an operation only comes back as a card to confirm); null = the queue did not take it
   const handOver = async () => {
     const res = await fetchImpl(base + '/rest/v1/ar_adam_requests', {
       method: 'POST', headers: { ...serviceHeaders(c.key), 'Content-Type': 'application/json', Prefer: 'return=representation' },
-      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text + spoken + shown + (cards ? ' [كروت الشاشة: ' + cards + ']' : '') }), signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({ convo, body: '[سؤال مكتوب من شاشة «اسأل السيستم»: قراية وتحليل بس، من غير تنفيذ أو إرسال أو تسجيل] ' + text + spoken + justBefore + shown + (cards ? ' [كروت الشاشة: ' + cards + ']' : '') }), signal: AbortSignal.timeout(TIMEOUT_MS),
     }).catch(() => null);
     const row = res && res.ok ? (await res.json().catch(() => null) as Json[] | null)?.[0] : null;
     return row && row.id ? webReply(200, { ok: true, text: 'بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h) : null;

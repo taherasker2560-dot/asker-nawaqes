@@ -18,7 +18,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
     private var tts: TextToSpeech? = null
     private var ready = false
     val isReady: Boolean get() = ready
-    private val waiting = HashMap<String, () -> Unit>()
+    private val waiting = HashMap<String, (Boolean) -> Unit>()
 
     init {
         // the phone's own voice is Google's engine, whatever the default engine is (Adam's own engine «آدم» must never be its own fallback)
@@ -38,8 +38,8 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 )
                 t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { if (talking) sounding = true }
-                    override fun onDone(utteranceId: String?) = finished(utteranceId)
-                    override fun onError(utteranceId: String?) = finished(utteranceId)
+                    override fun onDone(utteranceId: String?) = finished(utteranceId, true)
+                    override fun onError(utteranceId: String?) = finished(utteranceId, false)
                 })
                 apply()
             } else {
@@ -83,8 +83,8 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         return sb.toString()
     }
 
-    private fun finished(id: String?) {
-        handler.post { if (id != null) waiting.remove(id)?.invoke() }
+    private fun finished(id: String?, whole: Boolean) {
+        handler.post { if (id != null) waiting.remove(id)?.invoke(whole) }
     }
 
     @Volatile private var seq = 0
@@ -104,9 +104,12 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
      * The natural voice first (the bot's server, Gemini's speech: Natural.kt, kept on the phone for repeated lines); the phone's own
      * voice when the server or the net is not there, or the sentence is too long for it.
      */
-    fun say(text: String, after: () -> Unit) {
+    fun say(text: String, after: () -> Unit) = sayAll(text) { after() }
+
+    /** The same, and [after] is told whether ALL of it was really said: false when there is no voice, or it broke off (2027-01-02: «أيوه» is only to what he heard). */
+    fun sayAll(text: String, after: (Boolean) -> Unit) {
         val clean = Egyptian.speak(Titles.strip(text)).take(3500)
-        if (clean.isEmpty()) { handler.post(after); return }
+        if (clean.isEmpty()) { handler.post { after(false) }; return }
         stopPlayer()
         val my = ++seq
         // [after] runs once, and ALWAYS: if the voice never says it is finished (the server, the net or the phone's engine stuck),
@@ -115,7 +118,9 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         saying = if (clean == text) clean else text.take(1500) + " . " + clean
         talking = true
         sounding = false
-        val then: () -> Unit = { if (!ran) { ran = true; if (my == seq) { talking = false; sounding = false }; after() } }
+        // with the sound turned down to nothing he heard nothing
+        val loud = try { (app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getStreamVolume(android.media.AudioManager.STREAM_MUSIC) > 0 } catch (e: Throwable) { true }
+        val then: (Boolean) -> Unit = { whole -> if (!ran) { ran = true; if (my == seq) { talking = false; sounding = false }; after(whole && loud) } }
         handler.postDelayed({
             if (my == seq && !ran) {
                 log("voice did not finish in time, going on")
@@ -124,7 +129,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 sounding = false
                 stopPlayer()
                 try { tts?.stop() } catch (e: Throwable) { }
-                then()
+                then(false)
             }
         }, 15_000L + clean.length * 120L)
         if (!Config.natural(app) || !Config.ready(app) || clean.length > Natural.MAX) { sayLocal(clean, then); return }
@@ -149,7 +154,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
      * there (so it does not run dry), not after the whole sentence. When it is over it is kept on the phone for next time.
      * No sound at all (server / net / quota): the phone's own voice says it. Runs on a background thread.
      */
-    private fun streamSay(clean: String, my: Int, then: () -> Unit) {
+    private fun streamSay(clean: String, my: Int, then: (Boolean) -> Unit) {
         var track: AudioTrack? = null
         val all = java.io.ByteArrayOutputStream()
         val head = java.io.ByteArrayOutputStream()
@@ -164,6 +169,8 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
                 .setBufferSizeInBytes(maxOf(min * 2, rate * 2))
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+            // without this a track waits until its whole buffer (a second of sound) is there before it begins
+            if (android.os.Build.VERSION.SDK_INT >= 31) try { t.setStartThresholdInFrames(rate * 30 / 100) } catch (e: Throwable) { }
             activeTrack = t
             sounding = true
             t.play()
@@ -193,34 +200,43 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         val got = Natural.stream(app, clean, log, sink)
         try {
             if (my != seq) return
-            if (!got) { handler.post { if (my == seq) sayLocal(clean, then) }; return }
+            if (got == Natural.NONE) { handler.post { if (my == seq) sayLocal(clean, then) }; return }
             if (track == null) {   // a short sentence: all of it is still in the head
                 val nt = newTrack(rateNow); track = nt
                 val h = head.toByteArray(); nt.write(h, 0, h.size); frames += h.size / 2
             }
             val t = track ?: return
-            t.stop()   // a streaming track plays what is written, then stops
-            val limit = System.currentTimeMillis() + frames * 1000 / rateNow + 3000
+            // silence behind the last word, as much as the track holds: it is taken only when the words before it have been played. (Until
+            // 2027-01-02 the track was stopped here, and a stopped track answers 0 for what it played: after every new sentence Adam
+            // stayed deaf three seconds more, and could not tell a sentence that was said from one that was not.)
+            val quiet = ByteArray(8192)
+            var left = t.bufferSizeInFrames * 2
+            while (my == seq && left > 0) { val n = t.write(quiet, 0, minOf(left, quiet.size)); if (n <= 0) break; left -= n }
+            val limit = System.currentTimeMillis() + 3000
             while (my == seq && t.playbackHeadPosition < frames && System.currentTimeMillis() < limit) Thread.sleep(40)
-            if (my == seq) Natural.saveWav(app, clean, rateNow, all.toByteArray())
-            handler.post { if (my == seq) then() }
+            if (my == seq) Thread.sleep(150)   // the last of it is still on its way to the loudspeaker
+            // a sentence that broke off is not kept: it would be said short every time
+            val whole = got == Natural.WHOLE && t.playbackHeadPosition >= frames - rateNow / 4
+            if (my == seq && got == Natural.WHOLE) Natural.saveWav(app, clean, rateNow, all.toByteArray())
+            if (!whole) log("the sentence was not said to its end")
+            handler.post { if (my == seq) then(whole) }
         } catch (e: Throwable) {
             log("stream play failed: " + e.message)
-            handler.post { if (my == seq) then() }
+            handler.post { if (my == seq) then(false) }
         } finally {
             try { track?.release() } catch (e: Throwable) { }
             if (activeTrack === track) activeTrack = null
         }
     }
 
-    private fun play(f: File, my: Int, then: () -> Unit): Boolean {
+    private fun play(f: File, my: Int, then: (Boolean) -> Unit): Boolean {
         val mp = MediaPlayer()
         return try {
             player = mp
             mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             mp.setDataSource(f.absolutePath)
-            mp.setOnCompletionListener { releasePlayer(mp); if (my == seq) handler.post(then) }
-            mp.setOnErrorListener { _, _, _ -> releasePlayer(mp); if (my == seq) handler.post(then); true }
+            mp.setOnCompletionListener { releasePlayer(mp); if (my == seq) handler.post { then(true) } }
+            mp.setOnErrorListener { _, _, _ -> releasePlayer(mp); if (my == seq) handler.post { then(false) }; true }
             mp.prepare()
             sounding = true
             mp.start()
@@ -250,10 +266,10 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         try { mp.release() } catch (e: Throwable) { }
     }
 
-    private fun sayLocal(clean: String, then: () -> Unit) {
+    private fun sayLocal(clean: String, then: (Boolean) -> Unit) {
         val t = tts
         if (!ready || t == null) {
-            handler.post(then)
+            handler.post { then(false) }
             return
         }
         val id = UUID.randomUUID().toString()
@@ -261,7 +277,7 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         val r = t.speak(clean, TextToSpeech.QUEUE_FLUSH, null, id)
         if (r != TextToSpeech.SUCCESS) {
             waiting.remove(id)
-            handler.post(then)
+            handler.post { then(false) }
         }
     }
 

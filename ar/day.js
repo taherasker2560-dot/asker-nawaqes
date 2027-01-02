@@ -420,7 +420,6 @@
   }
   function close() { clearInterval(timer); timer = null; }
   // the home card: read once when the page is up, and again with the other counts every few minutes
-  setTimeout(() => { load(false); }, 2500);
-  setInterval(() => { if (!document.hidden) load(false); }, 5 * 60e3);
+  if (!root.AdamHost) { setTimeout(() => { load(false); }, 2500); setInterval(() => { if (!document.hidden) load(false); }, 5 * 60e3); }
   root.AskerDay = { open, close, load: () => load(true), data: () => data, show, openList };
 })(typeof window === 'undefined' ? globalThis : window);

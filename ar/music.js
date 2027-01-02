@@ -319,6 +319,7 @@
   FIRST.forEach((n) => document.addEventListener(n, onFirst, true));
   // somebody signs in or out: the page's own switch between the sign-in card and the app
   function start() {
+    if (root.AdamHost) return;   // inside «آدم» (ar/ask-talk.js) nothing plays
     build();
     const a = document.getElementById('app');
     if (a && typeof MutationObserver === 'function') new MutationObserver(sync).observe(a, { attributes: true, attributeFilter: ['class'] });

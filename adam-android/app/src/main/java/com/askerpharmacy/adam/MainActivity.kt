@@ -73,6 +73,8 @@ class MainActivity : Activity() {
 
         col.addView(button("شغّل آدم") { startAdam() })
         col.addView(button("كلّم آدم دلوقتي") { talkNow() })
+        // the system's own conversation (TalkPage): he signs in there once, and sees the cards and the tables there
+        col.addView(button("محادثة آدم (سجّل دخولك هنا مرة واحدة)") { startActivity(Intent(this, PageActivity::class.java)) })
 
         box = EditText(this)
         box.hint = "أو اكتب سؤالك هنا"
@@ -100,7 +102,7 @@ class MainActivity : Activity() {
         col.addView(button("الإشعارات") {
             if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         })
-        col.addView(button("الظهور فوق التطبيقات (عشان يفتح لك البوت)") {
+        col.addView(button("الظهور فوق التطبيقات (عشان يفتح لك السيستم)") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
         col.addView(button("البطارية: بدون قيود (عشان يفضل صاحي)") {
@@ -165,6 +167,12 @@ class MainActivity : Activity() {
             lines.add(mark(st.optBoolean("wake_ready")) + " كلمة «آدم» جاهزة")
             lines.add(mark(st.optBoolean("voice_ready")) + " الصوت العربي جاهز")
             lines.add(mark(st.optBoolean("recognizer")) + " فهم الكلام جاهز")
+            lines.add(mark(st.optJSONObject("voiceprint")?.optBoolean("enrolled") == true) + " بصمة صوتك متسجلة")
+            when (TalkPage.get(this).state) {
+                "ask" -> lines.add(mark(true) + " محادثة السيستم جاهزة")
+                "login" -> lines.add(mark(false) + " محادثة السيستم: محتاجة تسجّل دخولك مرة")
+                "staff" -> lines.add(mark(false) + " محادثة السيستم: الحساب اللي داخل مش حسابك")
+            }
         }
         status.text = lines.joinToString("\n")
         if (st != null) {

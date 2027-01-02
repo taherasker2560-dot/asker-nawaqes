@@ -52,12 +52,14 @@ object Api {
      * the laptop's ({speak, show, do_now, open, walk}) plus ctx / end / handoff. null = no answer (no net, server down): the laptop is
      * asked instead, as before.
      */
-    fun talk(ctx: Context, text: String, history: org.json.JSONArray, talkCtx: JSONObject?, idle: Boolean = false): JSONObject? {
+    fun talk(ctx: Context, text: String, history: org.json.JSONArray, talkCtx: JSONObject?, idle: Boolean = false, page: Boolean = false): JSONObject? {
         // ear 4 = this app knows its own voice («hear» compares), so the server does not guess it from the words
         val b = JSONObject().put("text", text).put("history", history).put("ear", 4)
         if (talkCtx != null) b.put("ctx", talkCtx)
         // «آدم 3»: a «لي» command heard without his name; the server answers only when there is a real answer ({ignore: true} otherwise)
         if (idle) b.put("idle", true)
+        // the conversation is inside Adam (TalkPage): only a price, the stock and the phone's own things are answered here
+        if (page) b.put("talk", true)
         return brain(ctx, b, 15000)
     }
 

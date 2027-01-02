@@ -282,7 +282,7 @@
     } catch (e) {}
   }
   async function tick() {
-    if (busy || $('app')?.classList.contains('hidden')) return;
+    if (busy || root.AdamHost || $('app')?.classList.contains('hidden')) return;   // (inside «آدم» the page is only the conversation)
     busy = true;
     try {
       const p = db() ? await pulse(db()) : undefined;   // first: it also says whether the alerts file changed

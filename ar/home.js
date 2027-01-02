@@ -496,7 +496,7 @@
   // ready before the first search: start reading (the kept copies, then the server) a moment after the bot opens
   let preloaded = false;
   function preload() {
-    if (preloaded || !db() || !$('app') || $('app').classList.contains('hidden')) return;
+    if (preloaded || root.AdamHost || !db() || !$('app') || $('app').classList.contains('hidden')) return;
     if (root.AskerStaff && root.AskerStaff.isStaff && root.AskerStaff.isStaff() && !(root.AskerStaff.can && root.AskerStaff.can('search'))) return;
     preloaded = true;
     showScopeChip();

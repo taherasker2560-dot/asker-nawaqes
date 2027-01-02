@@ -228,6 +228,11 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'عليه 800 ج', say: ' عميل تجربة\n عليه 800 جنيه ' } } });
   assert.deepEqual([x.j.text, x.j.say], ['عليه 800 ج', 'عميل تجربة عليه 800 جنيه']);
   for (const say of [undefined, '', '  ', 5, { a: 1 }]) { x = await ask({ action: 'poll', id: 77 }, { requestRow: { status: 'done', reply: { show: 'x', say } } }); assert.equal('say' in x.j, false); }
+  // what «آدم» answered by himself just before (2027-01-02) goes with the question, without the queue's own brackets; it gives its room to his words
+  x = await ask({ text: 'واشترينا منين', cid: 'k3j9x2ab', voice: true, before: 'صنف تجربة [بكام] ← بتسعين\nجنيه', cards: 'sale=waiting' }, { laptopSeen: ON });
+  assert.ok(x.f.inserted[0].body.endsWith('] واشترينا منين [بالصوت] [رد آدم قبلها: صنف تجربة بكام ← بتسعين جنيه] [كروت الشاشة: sale=waiting]'), x.f.inserted[0].body);
+  for (const before of [undefined, '', '[]', 5, { a: 1 }]) { x = await ask({ text: 'واشترينا منين', cid: 'k3j9x2ab', before }, { laptopSeen: ON }); assert.ok(x.f.inserted[0].body.endsWith('] واشترينا منين'), x.f.inserted[0].body); }
+  x = await ask({ text: 'س'.repeat(1150), cid: 'k3j9x2ab', before: 'ص'.repeat(900) }, { laptopSeen: ON }); assert.ok(!/رد آدم/.test(x.f.inserted[0].body) && x.f.inserted[0].body.length <= 1500, 'his own words first');
   // his photos (2027-01-01): only paths we know go on, before the cards; no quick tool ever answers a photo; with the laptop off he is told what it needs
   const PIC = (n) => 'docs/2031-01-05/' + String(n).repeat(32) + '.jpg';
   x = await ask({ text: 'دخّلها', cid: 'k3j9x2ab', photos: [PIC(1), PIC(1), 'docs/../secret.jpg', 'https://evil.example/x.jpg', 5, PIC(2)], cards: 'sale=waiting' }, { laptopSeen: ON });

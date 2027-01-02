@@ -114,19 +114,27 @@ export async function handle(req: Request, env: Env, fetchImpl: typeof fetch, no
   if (streaming) {
     if (!g.ok || !g.body) return reply(502, { error: 'gemini', status: g.status });
     const reader = g.body.getReader(), dec = new TextDecoder();
-    let buf = '';
+    let buf = '', end = '';
     const stream = new ReadableStream<Uint8Array>({
       async pull(ctrl) {
         for (;;) {
           const { done, value } = await reader.read();
-          if (done) { ctrl.close(); return; }
+          if (done) {
+            // broken off (not «STOP», or in the middle of a line): the phone must know it was not the whole sentence (2027-01-02, «أيوه» is only to what he heard)
+            const cut = !!buf.trim() || (end !== '' && end !== 'STOP');
+            console.log(JSON.stringify({ voice: 'stream', chars: text.length, end: end || 'none', cut }));
+            if (cut) ctrl.error(new Error('cut')); else ctrl.close();
+            return;
+          }
           buf += dec.decode(value, { stream: true });
           const chunks: Uint8Array[] = [];
           for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
             const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
             if (!line.startsWith('data:')) continue;
             try {
-              const d = JSON.parse(line.slice(5))?.candidates?.[0]?.content?.parts?.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data)?.inlineData?.data;
+              const c = JSON.parse(line.slice(5))?.candidates?.[0];
+              if (c?.finishReason) end = String(c.finishReason);
+              const d = c?.content?.parts?.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data)?.inlineData?.data;
               if (d) chunks.push(unb64(d));
             } catch { /* a line that is not an audio event */ }
           }
