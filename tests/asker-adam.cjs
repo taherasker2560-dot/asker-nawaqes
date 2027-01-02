@@ -154,6 +154,14 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   x = await ask({ text: 'رصيد محمد' }, { gemini: { call: { name: 'balance', args: { party: 'vendor', name: 'محمد' } }, status: 200 }, rows: { ar_vendors: vend(2) } });
   assert.match(x.j.speak, /^فيه 2 موردين بالاسم ده: أ، ب\. تقصد مين؟$/);
 
+  // the app that has the conversation itself (2027-01-02, {talk: true}): an account and the sales are the conversation's, the price stays here
+  x = await ask({ text: 'رصيد احمد', talk: true }, { gemini: { call: { name: 'balance', args: { party: 'customer', name: 'احمد' } }, status: 200 }, rows: { ar_customers: () => [{ id: 3, name: 'أحمد علي', balance: -20 }] } });
+  assert.equal(x.j.handoff, true); assert.equal(x.j.speak, ''); assert.equal(x.j.show || '', '');
+  x = await ask({ text: 'مبيعات النهارده', talk: true }, { gemini: { call: { name: 'sales', args: { period: 'today' } }, status: 200 }, rows: { ar_sales: () => [{ kind: 'sale', total: 1000 }] } });
+  assert.equal(x.j.handoff, true); assert.equal(x.j.speak, '');
+  x = await ask({ text: 'زوركال فيال بكام', talk: true }, { gemini: { call: { name: 'item_info', args: { name: 'زوركال فيال', want: 'price' } }, status: 200 } });
+  assert.equal(x.j.handoff, undefined); assert.equal(x.j.tool, 'item_info');
+
   // sales: summed by kind, returns taken off
   x = await ask({ text: 'مبيعات النهارده' }, { gemini: { call: { name: 'sales', args: { period: 'today' } }, status: 200 }, rows: { ar_sales: () => [{ kind: 'sale', total: 1000 }, { kind: 'sale', total: 500 }, { kind: 'return', total: 100 }] } });
   assert.equal(x.j.speak, 'مبيعات النهارده على الشاشة: 2 فاتورة.'); assert.equal(x.j.show, 'مبيعات النهارده: 1 400 جنيه في 2 فاتورة، والمرتجع 100.');

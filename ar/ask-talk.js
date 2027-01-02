@@ -6,7 +6,10 @@
    - An operation: the CARD is read to him from the card itself (ar/ask-ops.js, spoken), and only the word «أيوه», said alone after the question, is his «نفّذ». «تمام» or «آه» is
      asked again: people talk around him. «لا» leaves it. Anything else he says goes to the conversation («خليها ٤٠٠»), and the new card takes the place of the old one.
    - A card that cannot be read out whole, or opens WhatsApp, is left to his hand.
-   Two silences, another page or a dark screen and it stops listening until he taps the microphone. Nothing here sends anything except through ar/ask.js and the card. */
+   Two silences, another page or a dark screen and it stops listening until he taps the microphone. Nothing here sends anything except through ar/ask.js and the card.
+   THE SAME TALK INSIDE «آدم» (owner 2027-01-02, in the chat: «قوله يحدث ادم قبل ما اوصله عالموبايل باللى طلبناه»): Adam's app on his phone (adam-android/, TalkPage.kt) keeps this page
+   open out of sight and puts window.AdamHost in it. Then Adam is the ear and the voice (his word «آدم», his voiceprint, his voice, a dark screen), and everything else is this file:
+   one conversation, one memory, the same cards, the same five kinds of money. H is that app; without it nothing here changes. */
 (function (root) {
   'use strict';
   // ---------- what is written on the bar (the English is in ar/i18n-en.js, checked in tests/ask-talk.cjs) ----------
@@ -66,13 +69,15 @@
     return S.hand;
   }
   // long speech is cut by some browsers: a sentence at a time
-  function partsOf(text) {
-    const out = [];
+  function partsOf(text, max) {
+    const out = [], top = max || 170;
     for (const s of clean(text).split(/(?<=[.؟?!])\s+/)) {
       if (!s) continue;
       let rest = s;
-      while (rest.length > 170) { let i = rest.lastIndexOf('، ', 170); if (i < 60) i = rest.lastIndexOf(' ', 170); if (i < 60) i = 170; out.push(rest.slice(0, i + 1).trim()); rest = rest.slice(i + 1).trim(); }
-      if (rest) out.push(rest);
+      while (rest.length > top) { let i = rest.lastIndexOf('، ', top); if (i < 60) i = rest.lastIndexOf(' ', top); if (i < 60) i = top; out.push(rest.slice(0, i + 1).trim()); rest = rest.slice(i + 1).trim(); }
+      if (!rest) continue;
+      // Adam's voice says short sentences together, in one breath
+      if (max && out.length && out[out.length - 1].length + rest.length < max) out[out.length - 1] += ' ' + rest; else out.push(rest);
     }
     return out;
   }
@@ -88,6 +93,9 @@
   const A = () => root.AskerAsk, O = () => root.AskerAskOps, V = () => root.AskerVoice;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const WAITS = ['go', 'ask', 'pick', 'miss', 'hand'];   // a card that still waits for him
+  const H = root.AdamHost || null;   // Adam's app: say(n, text) → host('said', n, all of it?) · listen(n, kind) → host('heard', n, his words) · deaf() · hush() · show(text) · over()
+  let sayN = 0, sayOk = null, earN = 0, queued = '';
+  const gone = () => !H && document.hidden;   // the app's page is never on a screen, and is never away
   // phase: say | hear | yes | pick | think | pause; card = the one he is being asked about; asked = what was read of it; round = a newer step makes the older one stop
   let on = false, phase = '', card = null, asked = null, round = 0, silent = 0, soft = 0, quick = 0, began = 0, hand = 0, still = 0, ears = 0, spins = 0, slow = [], wake = null, uttered = 0, held = null, whole = false, ready, draft = '';
   const box = () => $('akInput');
@@ -100,13 +108,22 @@
     $('akTalkT').textContent = head || { hear: T.hear, yes: T.hear, pick: T.hear, think: T.think, say: T.say, pause: T.pause }[p] || '';
     $('akTalkS').textContent = sub || { hear: T.hearSub, yes: T.yesSub, pick: T.pickSub, think: T.thinkSub, say: T.saySub, pause: T.pauseSub }[p] || '';
     $('akTalkS').classList.remove('notr');
+    if (H) H.state(p);
   }
   // only its own sentence is cut: a notice of the system that is being spoken is never lost
-  const mute = () => { const mine = held; uttered++; held = null; if (mine) try { root.speechSynthesis?.cancel(); } catch (e) { /* no voice here */ } };
+  const mute = () => { const mine = held, h = sayOk; uttered++; held = sayOk = null; if (h) { H.hush(); h(false); return; } if (mine) try { root.speechSynthesis?.cancel(); } catch (e) { /* no voice here */ } };
   // said with the phone's own voice; resolves when it ends, is cut, or never answers → true when all of it was really said (a part cut by him, refused by the phone, or never begun = false)
   async function utter(text) {
     mute();
     let all = true;
+    if (H) {
+      const mine = uttered;
+      for (const part of partsOf(text, 420)) {
+        if (mine !== uttered) return false;
+        all = (await new Promise((ok) => { sayOk = ok; H.say(++sayN, aloud(part)); })) && all;
+      }
+      return all && mine === uttered;
+    }
     const me = uttered, s = root.speechSynthesis, U = root.SpeechSynthesisUtterance;
     for (let n = 0; s && s.speaking && n < 60; n++) { await sleep(250); if (me !== uttered) return false; }   // a notice of the system first, to its end
     for (const part of partsOf(text)) {
@@ -123,7 +140,7 @@
     }
     return all && me === uttered;
   }
-  const ear = (off) => { clearInterval(ears); clearTimeout(still); if (off) V()?.cancel?.(); };
+  const ear = (off) => { clearInterval(ears); clearTimeout(still); if (!off) return; if (H) { earN++; H.deaf(); } else V()?.cancel?.(); };
   const calm = () => { slow.forEach(clearTimeout); slow = []; };
   // → true when nothing newer came while it spoke
   async function tell(text, c) {
@@ -132,14 +149,17 @@
     whole = await utter(text);
     return on && r === round;
   }
-  function pause(head) { round++; ear(true); calm(); mute(); if (ready === undefined) show('pause', head); else show('pause', T.ready, T.readySub); }
+  function pause(head) {
+    if (H) { stop(card && WAITS.includes(O().spoken(card).s) ? S.bye : ''); return; }   // with Adam there is no microphone to tap: the talk is over until he is called
+    round++; ear(true); calm(); mute(); if (ready === undefined) show('pause', head); else show('pause', T.ready, T.readySub); }
 
   function listen(kind, tries) {
     const r = ++round, s = root.speechSynthesis, n = tries || 0;
     ear(true); show(kind);
+    if (H) { H.listen(++earN, kind); return; }
     setTimeout(() => {
       if (!on || r !== round) return;
-      if (document.hidden) { pause(); return; }
+      if (gone()) { pause(); return; }
       if (s && s.speaking) { if (n < 60) listen(kind, n + 1); else pause(); return; }   // a notice of the system is being spoken: that is not his voice
       const t = box();
       t.value = ''; began = Date.now();
@@ -174,7 +194,7 @@
   }
   async function route(text, kind) {
     if (!text) {
-      quick = Date.now() - began < 1200 ? quick + 1 : 0;
+      quick = !H && Date.now() - began < 1200 ? quick + 1 : 0;
       if (quick > 1) { quick = 0; pause(T.micShut); return; }
       if (++silent > 1) { pause(); return; }
       if (kind === 'yes' && !(await tell(S.still))) return;
@@ -197,7 +217,8 @@
       }
       if (sp.s === 'pick') { const p = pickOf(text, sp.names); if (p) { const r = ++round; show('think'); await O().pick(card, p.id); asked = null; if (on && r === round) next(); return; } }
       if (/^لا /.test(norm(text))) { const c = card; card = asked = null; await O().drop(c); if (!on) return; }   // «لا، خليها ٤٠٠»: this one is not wanted
-    } else if (w === 'end') { stop(); return; }
+    } else if (w === 'end') { stop(); return; } else if (H && card && w && WAITS.includes(O().spoken(card).s)) { if (w === 'no') await leave(); else next(); return; }   // called again, and «أيوه» to a card that still waits: it is read again first
+    if (H && A().busy()) { queued = text; think(); return; }   // his last question is still on its way: this one goes right after it
     A().send(text);
   }
   async function leave() {
@@ -249,14 +270,16 @@
     const r = ++round;
     ear(true); calm(); show('think');
     const say = (t, ms) => slow.push(setTimeout(() => { if (on && r === round && phase === 'think') utter(t); }, ms));
-    say(S.wait, 5000); say(S.wait2, 35000);
+    say(S.wait, H ? 1500 : 5000); say(S.wait2, 35000);
   }
   // ---------- told by ar/ask.js ----------
   const sent = () => { ready = undefined; if (on) think(); };
   const inCard = () => { const e = document.activeElement; return !!(e && e.closest && e.closest('.ak-op') && /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)); };
   async function answered(m, tapped) {
+    if (H && m && !m.err) H.show(clean(m.text || (m.a && m.a.text)).slice(0, 600));   // on the phone's screen too, whole, as a notification
+    if (queued && on) { const q = queued; queued = ''; if (m && m.op) { card = m.op; asked = null; } A().send(q); return; }
     if (!on) return;
-    if (!tapped && (document.hidden || phase === 'pause' || inCard())) { ready = m; pause(); return; }   // he is not here, or he stopped it to write in a card: nothing is said before he asks for it
+    if (!tapped && (gone() || phase === 'pause' || inCard())) { ready = m; pause(); return; }   // he is not here, or he stopped it to write in a card: nothing is said before he asks for it
     ready = undefined;
     const r = ++round;
     calm();
@@ -279,7 +302,7 @@
   }
   function cleared() { card = asked = null; ready = undefined; if (on) { mute(); listen('hear'); } }
 
-  const lock = async (want) => { try { if (want && !wake && root.navigator.wakeLock) { wake = await root.navigator.wakeLock.request('screen'); wake.addEventListener?.('release', () => { wake = null; }); if (!on) lock(false); } else if (!want && wake) { const w = wake; wake = null; await w.release(); } } catch (e) { wake = null; } };
+  const lock = async (want) => { if (H) return; try { if (want && !wake && root.navigator.wakeLock) { wake = await root.navigator.wakeLock.request('screen'); wake.addEventListener?.('release', () => { wake = null; }); if (!on) lock(false); } else if (!want && wake) { const w = wake; wake = null; await w.release(); } } catch (e) { wake = null; } };
   function face() {
     $('askPanel')?.classList.toggle('ak-talking', on);
     document.documentElement.classList.toggle('ak-talk-on', on);
@@ -289,10 +312,12 @@
     try { if (root.AskerMusic) on ? root.AskerMusic.hold('talk') : root.AskerMusic.release('talk'); } catch (e) { /* no music */ }
     lock(on); A().fit();
   }
-  async function start() {
-    if (on) return;
+  async function start(first) {
+    const words1 = H && typeof first === 'string' ? clean(first) : '';
+    if (on) { if (words1) { round++; ear(true); mute(); calm(); await route(words1, 'hear'); } return; }
     on = true; silent = soft = quick = spins = 0; asked = null; ready = undefined; card = A().pending(); draft = box().value;
     face();
+    if (H) { if (words1) { round++; await route(words1, 'hear'); } else if (A().busy()) think(); else next(); return; }
     if (!(root.SpeechRecognition || root.webkitSpeechRecognition)) { pause(T.noMic); return; }
     if (A().busy()) { utter(S.hi); think(); return; }
     if (await tell(S.hi)) next();
@@ -303,6 +328,8 @@
     ear(true); calm(); mute(); A().loud('', null); ready = undefined;
     face();
     const t = box(); t.value = draft; draft = ''; t.dispatchEvent(new Event('input', { bubbles: true }));   // what he was writing before
+    queued = '';
+    if (H) { Promise.resolve(say ? utter(say) : 0).then(() => { if (!on) { show(''); H.over(); } }); return; }
     if (say) utter(say);
   }
   function press() {
@@ -323,7 +350,21 @@
     $('askPanel').addEventListener('focusin', (e) => { if (on && phase !== 'pause' && e.target.closest('.ak-op') && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) pause(); });   // he writes in the card himself
     // what was missing is chosen from a list: it goes on by itself
     $('askPanel').addEventListener('change', (e) => { if (on && phase === 'pause' && ready === undefined && e.target.matches('.ak-op select')) setTimeout(() => { if (on && phase === 'pause' && ready === undefined) next(); }, 400); });
-    document.addEventListener('visibilitychange', () => { if (!on) return; if (document.hidden) pause(); else { lock(true); if (phase === 'pause' && A().busy()) think(); } });
+    document.addEventListener('visibilitychange', () => { if (!on || H) return; if (document.hidden) pause(); else { lock(true); if (phase === 'pause' && A().busy()) think(); } });
   }
-  root.AskerAskTalk = { bind, start, stop, sent, answered, cleared, on: () => on, phase: () => phase };
+  // ---------- told by Adam's app ----------
+  function host(what, a, b) {
+    if (!H) return;
+    if (what === 'said') { if (a === sayN && sayOk) { const f = sayOk; sayOk = null; f(b === true); } return; }
+    if (what === 'heard') {
+      if (!on || a !== earN || !['hear', 'yes', 'pick'].includes(phase)) return;
+      const kind = phase; earN++; round++; route(clean(b), kind); return;
+    }
+    if (what === 'start') { start(a); return; }
+    if (what === 'cut') { if (on && phase === 'say') press(); return; }   // he talked over Adam: quiet, and listening
+    if (what === 'stop') { queued = ''; if (on) stop(); return; }   // «وقف»: nothing that waited is done; the card stays on the screen
+    if (what === 'aside') A().aside(clean(a), clean(b));   // what Adam answered by himself at once (a price): it belongs to the conversation
+  }
+  if (H) document.documentElement.classList.add('adam-host');
+  root.AskerAskTalk = { bind, start: (e) => start(typeof e === 'string' ? e : ''), stop, sent, answered, cleared, host, on: () => on, phase: () => phase };
 })(typeof window === 'undefined' ? globalThis : window);

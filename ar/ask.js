@@ -155,8 +155,13 @@
   const db = () => root.AskerApp && root.AskerApp.client;
   const talk = () => root.AskerAskTalk;   // «كلّمني»: told what happens here
   const FN = 'asker-adam';
+  const host = () => root.AdamHost;   // Adam's app (ar/ask-talk.js): this page is the brain's conversation inside it, and its pages open in the system's own app
   const WAIT_MS = 360000;   // the laptop gets six minutes: on a slow line a hard answer has taken two and a half
-  let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [], keys = 0;
+  let msgs = [], busy = false, gen = 0, cid = newCid(), pics = [], keys = 0, quick = [];
+  // Adam closes this page when he has been quiet for a while: called again within the half hour, it is the same conversation for the brain
+  const KEEP = 'asker-adam-chat', HALF = 30 * 60e3;
+  const keep = () => { if (host()) try { localStorage.setItem(KEEP, JSON.stringify({ cid, at: Date.now() })); } catch (e) { /* a new one then */ } };
+  if (host()) try { const k = JSON.parse(localStorage.getItem(KEEP) || 'null'); if (k && /^[a-z0-9]{6,32}$/.test(k.cid) && Date.now() - k.at < HALF) cid = k.cid; } catch (e) { /* a new one */ }
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   // the function's own message when it refuses
   async function call(body) {
@@ -332,6 +337,8 @@
     if (input) { input.value = ''; grow(); }
     draw();
     const aloud = !!talk()?.on();
+    const before = quick.splice(0).slice(-2).join(' / ');
+    keep();
     if (aloud) talk().sent();
     let photos = [];
     if (mypics.length) {
@@ -348,7 +355,7 @@
     }
     try {
       const cards = root.AskerAskOps ? root.AskerAskOps.note() : '';   // what became of the cards shown so far
-      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(files ? { names: mypics.map((p) => (isFile(p) ? nameOf(p.name) : '')) } : {}), ...(cards ? { cards } : {}), ...(aloud ? { voice: true } : {}) });
+      const a = await call({ text, history: hist, ctx, cid, ...(photos.length ? { photos } : {}), ...(files ? { names: mypics.map((p) => (isFile(p) ? nameOf(p.name) : '')) } : {}), ...(cards ? { cards } : {}), ...(aloud ? { voice: true } : {}), ...(before ? { before } : {}) });
       if (mine !== gen) return;
       pend.pending = false; pend.a = a; pend.text = a && a.text; pend.ctx = a && a.ctx;
       if (a && a.handoff && a.id) {
@@ -373,6 +380,13 @@
     papers.forEach((_, i) => bring(pend, i));
     talk()?.answered(pend);
   }
+  // what Adam answered by himself at once (a price, the stock): it is part of the conversation, here and for the brain's next answer
+  function aside(q, a) {
+    if (!q || !a) return;
+    msgs.push({ who: 'me', text: q }, { who: 'sys', text: a, a: { text: a } });
+    quick.push(`${q.slice(0, 90)} ← ${a.slice(0, 160)}`);
+    draw();
+  }
   // what «كلّمني» reads of a card, written above that card while it is the one he is asked about (o = null: none)
   function loud(text, o) {
     for (const m of msgs) {
@@ -387,7 +401,7 @@
   // the newest answer's card, when it still waits for him
   const pending = () => { const o = msgs[msgs.length - 1]?.op; return o && root.AskerAskOps && !['done', 'off', 'bad'].includes(root.AskerAskOps.spoken(o).s) ? o : null; };
   function chipsHtml() { return CHIPS.map((c) => `<button type="button" class="ak-chip" data-ak-q="${esc(c)}">${esc(c)}</button>`).join(''); }
-  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => [...(m.pics || []), ...(m.papers || [])])]) if (p.url) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; cid = newCid(); draw(); grow(); if (talk()?.on()) talk().cleared(); else $('akInput')?.focus(); }
+  function clear() { gen++; for (const p of [...pics, ...msgs.flatMap((m) => [...(m.pics || []), ...(m.papers || [])])]) if (p.url) root.URL.revokeObjectURL(p.url); pics = []; drawPics(); msgs = []; root.AskerAskOps?.clear(); busy = false; quick = []; cid = newCid(); keep(); draw(); grow(); if (talk()?.on()) talk().cleared(); else $('akInput')?.focus(); }
   function bind() {
     const p = $('askPanel');
     if (!p || p.dataset.bound) return;
@@ -424,8 +438,10 @@
       const pap = e.target.closest('[data-ak-paper]');
       if (pap) { pressPaper(pap.dataset.akPaper); return; }
       const tab = e.target.closest('[data-ak-tab]');
+      if (tab && host()) { host().open('go:' + tab.dataset.akTab); return; }
       if (tab) { root.AskerApp?.showTab?.(tab.dataset.akTab); return; }
       const c = e.target.closest('[data-ak-cust]'), v = e.target.closest('[data-ak-vend]');
+      if (host() && (c || v)) { host().open(c ? 'cust:' + c.dataset.akCust : 'vend:' + v.dataset.akVend); return; }
       if (c) root.AskerAdamLib?.run?.({ verb: 'cust', arg: c.dataset.akCust });
       else if (v) root.AskerAdamLib?.run?.({ verb: 'vend', arg: v.dataset.akVend });
     });
@@ -433,5 +449,5 @@
   function open() { bind(); draw(); grow(); root.AskerAskOps?.tick(); root.requestAnimationFrame?.(fit); if (!root.matchMedia || !root.matchMedia('(pointer: coarse)').matches) $('akInput')?.focus(); }
   function close() { talk()?.stop(); root.AskerVoice?.cancel?.(); menu(false); root.AskerPaper?.close?.(true); }
   root.addEventListener?.('resize', () => root.requestAnimationFrame?.(() => { fit(); grow(); }));
-  root.AskerAsk = { open, close, send, loud, fit, pending, busy: () => busy };
+  root.AskerAsk = { open, close, send, loud, fit, pending, aside, busy: () => busy };
 })(typeof window === 'undefined' ? globalThis : window);

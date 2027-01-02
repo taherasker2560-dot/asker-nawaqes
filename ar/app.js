@@ -149,6 +149,7 @@
       $('dataAge').classList.add('hidden');
       currentUid = loadedFor = loadingFor = null;
       cacheReady = false;
+      window.AdamHost?.ready('login');
       try {
         localStorage.removeItem(CACHE_KEY);
       } catch (e) {}
@@ -161,6 +162,8 @@
     // never sees the owner's screens while the rest loads
     if (document.readyState === 'loading') await new Promise((ok) => document.addEventListener('DOMContentLoaded', ok, { once: true }));
     if (window.AskerStaff) { await window.AskerStaff.check(uid); if (window.AskerStaff.isStaff()) showTab('home'); }
+    // inside «آدم» (ar/ask-talk.js, owner 2027-01-02) only the conversation is needed: none of the system's lists is read
+    if (window.AdamHost) { loadingFor = null; loadedFor = uid; const mine = !(window.AskerStaff && window.AskerStaff.isStaff()); if (mine) showTab('ask'); window.AdamHost.ready(mine ? 'ask' : 'staff'); return; }
     const ok = await loadAll(uid);
     if (loadingFor === uid) loadingFor = null;
     if (ok && currentUid === uid) loadedFor = uid;
@@ -204,7 +207,7 @@
     $('dataAgeMore').classList.toggle('hidden', !open);
   };
   setInterval(() => {
-    if (!document.hidden && !$('app').classList.contains('hidden') && !pulsed()) loadDataAge();
+    if (!document.hidden && !window.AdamHost && !$('app').classList.contains('hidden') && !pulsed()) loadDataAge();
   }, 5 * 60e3);
   // the look of every minute (ar/notify.js, one answer for the whole page, 2026-12-31) says it too
   const pulsed = () => !!(window.AskerNotify && window.AskerNotify.pulsed && window.AskerNotify.pulsed());

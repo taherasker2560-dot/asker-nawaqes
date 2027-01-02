@@ -11,8 +11,8 @@ android {
         applicationId = "com.askerpharmacy.adam"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.1"
         // the owner's phone (Galaxy A56) is 64-bit ARM: the smaller APK
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -30,9 +30,29 @@ android {
             }
         }
     }
+    buildFeatures { buildConfig = true }
     buildTypes {
+        // the one he has on his phone
         getByName("debug") {
             if (ks != null) signingConfig = signingConfigs.getByName("adam")
+            manifestPlaceholders["cleartext"] = "false"
+            manifestPlaceholders["test"] = "false"
+            buildConfigField("boolean", "TEST", "false")
+        }
+        getByName("release") {
+            manifestPlaceholders["cleartext"] = "false"
+            manifestPlaceholders["test"] = "false"
+            buildConfigField("boolean", "TEST", "false")
+        }
+        // only for the emulator on GitHub's machine (ci/smoke.cjs): it talks to a made-up server there. Never attached to a release
+        create("ci") {
+            initWith(getByName("debug"))
+            signingConfig = signingConfigs.getByName("debug")
+            manifestPlaceholders["cleartext"] = "true"
+            manifestPlaceholders["test"] = "true"
+            buildConfigField("boolean", "TEST", "true")
+            ndk { abiFilters += "x86_64" }
+            matchingFallbacks += listOf("debug")
         }
     }
 

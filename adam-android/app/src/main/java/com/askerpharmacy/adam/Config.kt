@@ -50,7 +50,7 @@ object Config {
         e.apply()
     }
 
-    fun ready(c: Context): Boolean =url(c).startsWith("https://") && apiKey(c).isNotEmpty() && deviceKey(c).length == 64
+    fun ready(c: Context): Boolean = (url(c).startsWith("https://") || (BuildConfig.TEST && url(c).startsWith("http://"))) && apiKey(c).isNotEmpty() && deviceKey(c).length == 64
 
     fun save(c: Context, url: String?, api: String?, key: String?, bot: String?) {
         val e = p(c).edit()

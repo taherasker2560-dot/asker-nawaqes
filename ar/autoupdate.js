@@ -53,7 +53,6 @@
     if (hiddenAt && Date.now() - hiddenAt > 30 * 1000) { lastTouch = Date.now() - QUIET; check(); }
     if (pending) { lastTouch = Date.now() - QUIET; apply(); }
   });
-  setTimeout(check, 3000);
-  setInterval(check, EVERY);
+  if (!root.AdamHost) { setTimeout(check, 3000); setInterval(check, EVERY); }   // inside «آدم» the page is opened anew each time he is called, never under a conversation
   root.AskerAutoUpdate = Object.assign({ check, pending: () => pending, base: () => base, untouched: () => { lastTouch = 0; } }, api); // (untouched: for the tests)
 })(typeof window === 'undefined' ? globalThis : window);

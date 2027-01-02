@@ -200,3 +200,6 @@ html:not(.desk-in) #askPanel.ak-typing .ak-dock { display: none; }
 .pz-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); font-size: 13px; color: #cde0ea; }
 .pz-turn { display: flex; align-items: center; gap: 16px; font-size: 15px; color: #fff; }
 .pz-turn[hidden] { display: none; }
+/* inside «آدم» (his app on the phone, ar/ask-talk.js): only the conversation is on the screen; the system's pages open in the system's own app */
+html.adam-host .bottomnav, html.adam-host #spareBar, html.adam-host .topsearch, html.adam-host #dataAge, html.adam-host #askPanel [data-ak="back"], html.adam-host #installBar { display: none !important; }
+html.adam-host body { padding-bottom: 12px; }

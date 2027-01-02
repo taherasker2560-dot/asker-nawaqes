@@ -16,6 +16,12 @@ import java.security.MessageDigest
 object Natural {
     const val MAX = 480
     private const val KEEP = 120
+    const val NONE = 0
+    const val CUT = 1
+    const val WHOLE = 2
+
+    /** A sentence of [chars] letters cannot be said in less than this: a stream that ended early without an error (slow speech is about 70 ms a letter). */
+    fun longEnough(chars: Int, ms: Long): Boolean = ms >= chars * 28L
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -55,14 +61,16 @@ object Natural {
     /**
      * The sentence as it is made: the server sends the raw 16-bit mono PCM while Gemini makes it, so the phone starts speaking after
      * about a second instead of after the whole sentence. [sink] gets (rate, bytes, count) for every piece and returns false to stop.
-     * Returns true when some audio came; false when none did (the caller uses the phone's own voice).
+     * Returns WHOLE when all of it came; CUT when the net or the server stopped in the middle (his «أيوه» does not count for a sentence he did
+     * not hear to its end, 2027-01-02); NONE when no sound came (the caller uses the phone's own voice).
      */
-    fun stream(ctx: Context, text: String, log: (String) -> Unit, sink: (Int, ByteArray, Int) -> Boolean): Boolean {
+    fun stream(ctx: Context, text: String, log: (String) -> Unit, sink: (Int, ByteArray, Int) -> Boolean): Int {
         val t = clean(text)
-        if (t.isEmpty() || t.length > MAX || !Config.ready(ctx)) return false
+        if (t.isEmpty() || t.length > MAX || !Config.ready(ctx)) return NONE
         val t0 = System.currentTimeMillis()
-        val c = try { URL(Config.url(ctx) + "/functions/v1/asker-voice").openConnection() as HttpURLConnection } catch (e: Exception) { return false }
+        val c = try { URL(Config.url(ctx) + "/functions/v1/asker-voice").openConnection() as HttpURLConnection } catch (e: Exception) { return NONE }
         var got = false
+        var bytes = 0L
         try {
             c.requestMethod = "POST"
             c.connectTimeout = 5000
@@ -74,7 +82,7 @@ object Natural {
             // style "" = the words only: an instruction in front of them was read aloud once
             val body = JSONObject().put("text", t).put("voice", Config.naturalVoice(ctx)).put("model", Config.naturalModel(ctx)).put("style", "").put("stream", true)
             c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            if (c.responseCode != 200) { log("natural voice (stream): server said " + c.responseCode); return false }
+            if (c.responseCode != 200) { log("natural voice (stream): server said " + c.responseCode); return NONE }
             val rate = c.getHeaderField("X-Voice-Rate")?.toIntOrNull() ?: 24000
             val inp = c.inputStream
             val buf = ByteArray(8192)
@@ -84,13 +92,14 @@ object Natural {
                 if (n == 0) continue
                 if (!got) log("natural voice (stream): first sound after " + (System.currentTimeMillis() - t0) + " ms")
                 got = true
-                if (!sink(rate, buf, n)) return got
+                bytes += n
+                if (!sink(rate, buf, n)) return CUT
             }
             log("natural voice (stream): " + t.length + " chars, all in " + (System.currentTimeMillis() - t0) + " ms")
-            return got
+            return if (!got) NONE else if (longEnough(t.length, bytes / 2 * 1000 / rate)) WHOLE else CUT
         } catch (e: Exception) {
             log("natural voice (stream) failed: " + e.javaClass.simpleName)
-            return got
+            return if (got) CUT else NONE
         } finally {
             c.disconnect()
         }

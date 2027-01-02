@@ -8,3 +8,6 @@ adam-android/build/
 adam-android/app/build/
 adam-android/local.properties
 adam-android/app/src/main/assets/vosk-model.zip
+
+adam-android/ci/node_modules/
+adam-smoke/
