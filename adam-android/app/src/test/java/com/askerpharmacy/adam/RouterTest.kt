@@ -21,6 +21,7 @@ class RouterTest {
         "إيه بدايل أوجمنتين", "أيوه", "لا", "خليها 400", "ازيك", "", "اقفل اليوم", "اقفل حساب عميل تجربة", "سعر بانادول وسعر كونجستال وسعر بروفين وسعر كتافلام عندنا بكام دلوقتي")
 
     @Test fun aSentenceCannotBeSaidInNoTime() {
-        assertTrue(Natural.longEnough(100, 7000)); assertTrue(Natural.longEnough(100, 2900)); assertFalse(Natural.longEnough(100, 2000)); assertFalse(Natural.longEnough(300, 5000))
+        // measured on the natural voice: 66 to 89 ms a letter. Half a sentence is not a sentence
+        assertTrue(Natural.longEnough(100, 8900)); assertTrue(Natural.longEnough(100, 6600)); assertFalse(Natural.longEnough(100, 4400)); assertFalse(Natural.longEnough(100, 2900)); assertFalse(Natural.longEnough(300, 9900))
     }
 }
