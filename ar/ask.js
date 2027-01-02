@@ -385,7 +385,7 @@
     t?.addEventListener('keydown', (e) => { shift = e.shiftKey; });
     t?.addEventListener('beforeinput', (e) => { if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return; if (shift) return; e.preventDefault(); send(t.value); });
     t?.addEventListener('input', () => grow());
-    t?.addEventListener('asker-voice-text', () => grow(true));   // while he dictates (ar/voice.js)
+    t?.addEventListener('voice-text', () => grow(true));   // while he dictates (ar/voice.js)
     if ($('akCamRow')) $('akCamRow').hidden = !(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
     $('akAdd')?.addEventListener('click', () => menu($('akMenu')?.hidden !== false));
     document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#akMenu, #akAdd')) menu(false); });

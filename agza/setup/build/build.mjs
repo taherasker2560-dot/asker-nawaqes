@@ -92,6 +92,8 @@ for (const f of files) {
   const m = s.match(new RegExp('.{0,50}(' + BAD.source + ').{0,50}', 'i')); if (m) throw new Error(f + ': اسم ممنوع: ' + m[0]);
   fs.writeFileSync(to, s);
 }
+// فحص الأسماء لوحده، من غير الصور (tests/agza-setup-names.cjs): ثواني بدل بناء كامل
+if (process.argv.includes('--names')) { console.log('names ok: ' + files.length); process.exit(0); }
 fs.copyFileSync(path.join(repo, 'agza/setup/agza-192.png'), path.join(web, 'agza/setup/agza-192.png'));
 // طلبات كود التفعيل بتتبعت على الرقم ده (مؤقت، 2026-12-31)
 const WA = '201003032931';
