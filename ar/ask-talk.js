@@ -35,7 +35,7 @@
   const YES = new RegExp('^(?:ايوه|ايوا|اي نعم|نعم|موافق)' + AFTER);
   const SOFT = new RegExp('^(?:اه|اها|اهه|تمام|ماشي|طيب|اوك|اوكي|اوكيه|حاضر|صح|يلا|نفذ|نفذها|نفذه|انفذ|كمل)' + AFTER);
   const NO = /^(?:لا|لاء|سيبها|بلاش|الغيها|كنسل|مش (?:عايز|عاوز|عايزها|عاوزها|دلوقتي)|متنفذش|ما تنفذش)(?: (?:لا|خلاص|سيبها|بلاش|الغيها|كنسل|شكرا|دلوقتي|مش|عايز|عاوز|عايزها|عاوزها|متنفذش|ما|تنفذش|يا عم|يا ادم))*$/;
-  const END = /^(?:اقفل|اقفل الصوت|اقفل المايك|كفايه|كفايه كده|خلاص|خلاص كده|خلاص شكرا|خلاص كفايه|سلام|مع السلامه|شكرا|شكرا خلاص|بس كده|اسكت)$/;
+  const END = /^(?:اقفل|اقفل الصوت|اقفل المايك|كفايه|كفايه كده|خلاص|خلاص كده|خلاص شكرا|خلاص كفايه|سلام|مع السلامه|شكرا|شكرا خلاص|شكرا ليك|متشكر|متشكرين|بس كده|اسكت)(?: يا (?:ادم|عم|باشا))?$/;
   // one whole answer, or null: a sentence that only begins with «أيوه» is not a yes («أيوه بس خليها ٤٠٠»)
   const answerOf = (text) => { const n = norm(text); return YES.test(n) ? 'yes' : NO.test(n) ? 'no' : END.test(n) ? 'end' : SOFT.test(n) ? 'soft' : null; };
   const ORDER = ['اول|اولاني', 'تاني|تانيه|ثاني', 'تالت|تالته|ثالث', 'رابع'].map((w) => new RegExp('^(?:ال)?(?:' + w + ')$'));
@@ -108,7 +108,7 @@
     $('akTalkT').textContent = head || { hear: T.hear, yes: T.hear, pick: T.hear, think: T.think, say: T.say, pause: T.pause }[p] || '';
     $('akTalkS').textContent = sub || { hear: T.hearSub, yes: T.yesSub, pick: T.pickSub, think: T.thinkSub, say: T.saySub, pause: T.pauseSub }[p] || '';
     $('akTalkS').classList.remove('notr');
-    if (H) H.state(p);
+    if (H) H.state(head === T.doing ? 'do' : p);   // do = his «أيوه» is being carried out: the app says so if the page is lost just then
   }
   // only its own sentence is cut: a notice of the system that is being spoken is never lost
   const mute = () => { const mine = held, h = sayOk; uttered++; held = sayOk = null; if (h) { H.hush(); h(false); return; } if (mine) try { root.speechSynthesis?.cancel(); } catch (e) { /* no voice here */ } };
@@ -194,6 +194,7 @@
   }
   async function route(text, kind) {
     if (!text) {
+      if (H && card && !asked && WAITS.includes(O().spoken(card).s)) { next(); return; }   // he cut what came before the card, and said nothing: now it is read
       quick = !H && Date.now() - began < 1200 ? quick + 1 : 0;
       if (quick > 1) { quick = 0; pause(T.micShut); return; }
       if (++silent > 1) { pause(); return; }
@@ -218,7 +219,7 @@
       if (sp.s === 'pick') { const p = pickOf(text, sp.names); if (p) { const r = ++round; show('think'); await O().pick(card, p.id); asked = null; if (on && r === round) next(); return; } }
       if (/^لا /.test(norm(text))) { const c = card; card = asked = null; await O().drop(c); if (!on) return; }   // «لا، خليها ٤٠٠»: this one is not wanted
     } else if (w === 'end') { stop(); return; } else if (H && card && w && WAITS.includes(O().spoken(card).s)) { if (w === 'no') await leave(); else next(); return; }   // called again, and «أيوه» to a card that still waits: it is read again first
-    if (H && A().busy()) { queued = text; think(); return; }   // his last question is still on its way: this one goes right after it
+    if (H && A().busy()) { queued = queued ? `${queued}، ${text}` : text; think(); return; }   // his last question is still on its way: this one goes right after it
     A().send(text);
   }
   async function leave() {
@@ -234,11 +235,20 @@
     const c = card, r = ++round;
     show('think', T.doing);
     const res = await O().press(c, asked.read);
+    if (H && !on) { late(c); return; }
     if (!on || r !== round) return;
     if (res.s === 'changed') { asked = null; if (await tell(S.changed)) next(); return; }
     if (res.s === 'fail' && res.again) { asked = null; if (await tell(res.say)) next(); return; }   // its answer was lost: asked about again on the SAME card, which cannot be done twice
     if (res.s === 'fail') { card = asked = null; if (await tell(`${res.say} ${S.stays}`)) listen('hear'); return; }
     next();
+  }
+  // he said «وقف» after his «أيوه»: what became of it is on the phone's screen, without a sound
+  async function late(c) {
+    for (let n = 0; n < 200 && !on; n++) {
+      const sp = O().spoken(c);
+      if (!['wait', 'lost'].includes(sp.s)) { if (sp.say) H.show(sp.say); return; }
+      await sleep(1500);
+    }
   }
   // what comes now: the card that waits is read and asked about, else he is listened to
   async function next() {
@@ -256,7 +266,7 @@
       return;
     }
     spins = 0;
-    if (!WAITS.includes(sp.s)) { card = asked = null; if (sp.say && !(await tell(sp.say))) return; listen('hear'); return; }
+    if (!WAITS.includes(sp.s)) { card = asked = null; if (sp.say) { const go = await tell(sp.say); if (H && !whole) H.show(sp.say); if (!go) return; } listen('hear'); return; }   // what became of it is never lost: not heard whole = on the phone's screen
     if (!asked || asked.s !== sp.s || asked.k !== sp.k || asked.read !== sp.read || asked.say !== sp.say) {
       const short = !!asked && asked.s === 'ask' && !!sp.read && asked.read === sp.read;
       asked = sp; soft = 0;
@@ -296,8 +306,8 @@
       if (t && !(await tell(t))) return;
       next(); return;
     }
+    asked = null;   // a card that waited before this question is read again, also when he cuts the answer: an «أيوه» over it is not for the card
     if (!(await tell(sayOf(m)))) return;
-    asked = null;   // a card that waited before this question is read again
     next();
   }
   function cleared() { card = asked = null; ready = undefined; if (on) { mute(); listen('hear'); } }
@@ -353,15 +363,21 @@
     document.addEventListener('visibilitychange', () => { if (!on || H) return; if (document.hidden) pause(); else { lock(true); if (phase === 'pause' && A().busy()) think(); } });
   }
   // ---------- told by Adam's app ----------
-  function host(what, a, b) {
+  // over = he said it over Adam's voice: it is never the yes to a card, which is read again first
+  function host(what, a, b, over) {
     if (!H) return;
     if (what === 'said') { if (a === sayN && sayOk) { const f = sayOk; sayOk = null; f(b === true); } return; }
     if (what === 'heard') {
+      if (a > earN) return false;   // it asked before the page was opened again: it knows nothing of it
       if (!on || a !== earN || !['hear', 'yes', 'pick'].includes(phase)) return;
-      const kind = phase; earN++; round++; route(clean(b), kind); return;
+      const kind = phase;
+      earN++; round++;
+      if (over === true && asked) asked.heard = false;
+      route(clean(b), kind); return;
     }
     if (what === 'start') { start(a); return; }
-    if (what === 'cut') { if (on && phase === 'say') press(); return; }   // he talked over Adam: quiet, and listening
+    // he talked over Adam: quiet, and his words first. The card he was being asked about still waits for its answer; one that was not read yet is read after them
+    if (what === 'cut') { if (!on) mute(); else if (phase === 'say') { round++; mute(); if (card && asked) next(); else listen('hear'); } return; }
     if (what === 'stop') { queued = ''; if (on) stop(); return; }   // «وقف»: nothing that waited is done; the card stays on the screen
     if (what === 'aside') A().aside(clean(a), clean(b));   // what Adam answered by himself at once (a price): it belongs to the conversation
   }

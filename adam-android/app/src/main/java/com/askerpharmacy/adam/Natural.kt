@@ -20,8 +20,8 @@ object Natural {
     const val CUT = 1
     const val WHOLE = 2
 
-    /** A sentence of [chars] letters cannot be said in less than this: a stream that ended early without an error (slow speech is about 70 ms a letter). */
-    fun longEnough(chars: Int, ms: Long): Boolean = ms >= chars * 28L
+    /** Less sound than this for [chars] letters is not the whole sentence, though the stream ended without an error (measured on his voice: 66 to 89 ms a letter). */
+    fun longEnough(chars: Int, ms: Long): Boolean = ms >= chars * 45L
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -29,8 +29,9 @@ object Natural {
     private fun dir(ctx: Context): File = File(ctx.cacheDir, "voice").also { it.mkdirs() }
 
     private fun clean(text: String) = text.replace(Regex("\\s+"), " ").trim()
+    // «v3»: lines kept before 2027-01-02 may have been broken off (the whole sentence was not looked for then)
     // «v2»: lines kept before 2026-11-15 were made with an English style line in front, which the voice sometimes read aloud
-    private fun cacheFile(ctx: Context, t: String) = File(dir(ctx), sha1(Config.naturalModel(ctx) + "|" + Config.naturalVoice(ctx) + "|v2|" + t) + ".wav")
+    private fun cacheFile(ctx: Context, t: String) = File(dir(ctx), sha1(Config.naturalModel(ctx) + "|" + Config.naturalVoice(ctx) + "|v3|" + t) + ".wav")
 
     /** The sentence's WAV if it is already on the phone (a line heard before), else null. */
     fun cached(ctx: Context, text: String): File? {

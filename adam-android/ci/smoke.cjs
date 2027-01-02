@@ -20,7 +20,7 @@ const server = http.createServer((q, r) => {
       const b = JSON.parse(s || '{}'), json = (o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
       if (u.pathname === '/functions/v1/asker-voice') {
         said.push(b.text);
-        const ms = Math.max(900, b.text.length * 45) * (cutVoice ? 0.3 : 1), pcm = Buffer.alloc(Math.round(RATE * ms / 1000) * 2);
+        const ms = Math.max(900, b.text.length * 60) * (cutVoice ? 0.3 : 1), pcm = Buffer.alloc(Math.round(RATE * ms / 1000) * 2);
         for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 17) * 2500), i * 2);
         r.writeHead(200, { 'content-type': 'application/octet-stream', 'x-voice-rate': String(RATE) });
         for (let i = 0; i < pcm.length; i += 24000) { r.write(pcm.subarray(i, i + 24000)); await sleep(60); }
@@ -118,6 +118,13 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
   n = said.length; await pay(500); await page.evaluate(() => document.getElementById('akTalk').click()); await state('listening', 30000); tell('دفعة 500'); await state('confirm', 60000); shot('3-card');
   sh('input keyevent KEYCODE_HOME'); await sleep(2500); t = await slow(); console.log('behind another app:', JSON.stringify(t)); assert.equal(t.hidden, false); assert.ok(t.ms < 4000);
   tell('أيوه'); await until('the third payment', async () => (await paid()).length === 3); await state('listening', 60000); feed('خلاص'); await state('idle', 30000); step('on the screen and behind it');
+
+  // «أيوه» heard OVER the sentence before a card: the card is read, nothing is done
+  sh(`am start -n ${PKG}/.ListenActivity`); await state('listening', 30000);
+  n = said.length; await answer({ text: 'راجع الكارت.', say: 'دفعة لعميل تجربة، وده كلام طويل شوية عشان يتقاطع وهو بيتقال لحد ما يخلص خالص.', op: { kind: 'payment', customers: [101], amount: 600 } });
+  tell('دفعة 600'); await voice(n, /عشان يتقاطع/); await sleep(900); feed('أيوه يا آدم نفذ');
+  await voice(n, /ستمية.*أنفّذ/); await state('confirm', 60000); assert.equal((await paid()).length, 3, 'an «أيوه» over the voice is not for the card');
+  feed('وقف'); await state('idle', 20000); step('«أيوه» over the voice does nothing');
 
   // signed out: the old way answers, and he is asked once to sign in
   await page.evaluate(async () => { await window.AskerApp.client.auth.signOut(); window.__fakeAuth('SIGNED_OUT'); }); await until('signed out', () => status().page === 'login', 30000);

@@ -90,6 +90,37 @@ run('Adam: two silences end it and a waiting card is said; «وقف» while the 
  await clean(page);
 },{home:true});
 
+run('Adam: what he says OVER the voice is never the yes to a card; a goodbye that is cut still ends; «وقف» after his yes: what became of it is on the screen',async({page,base})=>{
+ await open(page,base);const paid=async()=>(await rowsOf(page,'ar_temp_sales')).map((x)=>x.paid);
+ const over=async(text,kind)=>{const e=await ear(page,kind);await page.evaluate(([n,t])=>{window.__app.ear=null;window.AskerAskTalk.host('heard',n,t,true)},[e.n,text])};
+ const hang=(ms)=>page.evaluate((m)=>{window.__app.ms=m},ms),cut=()=>page.evaluate(()=>window.AskerAskTalk.host('cut'));
+ // «أيوه» over the sentence BEFORE the card: he is listened to first, and then the card is read whole; only the yes after it counts
+ await hang(-1);await answer(page,{...pay(300),say:'دفعة لعميل تجربة.'});await call(page,'سجل دفعة 300');await heardAll(page,/دفعة لعميل تجربة/);await reset(page);await cut();await hang(40);
+ await over('أيوه','hear');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);await ear(page,'yes');assert.deepEqual(await paid(),[]);
+ // said over the very end of the card and heard after it: read again
+ await reset(page);await over('أيوه','yes');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);await ear(page,'yes');assert.deepEqual(await paid(),[]);
+ // another question while the card waits, and «أيوه» over its answer: that is not for the card
+ await hang(-1);await answer(page,{text:'رد تاني.',say:'رد تاني.'});await reset(page);await say(page,'مبيعات امبارح كام','yes');await heardAll(page,/رد تاني/);await reset(page);await cut();await hang(40);
+ await over('أيوه','hear');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);await ear(page,'yes');assert.deepEqual(await paid(),[]);
+ // he cut it and said nothing: the card is read
+ await hang(-1);await reset(page);await say(page,'والنهارده','yes');await heardAll(page,/رد تاني/);await reset(page);await cut();await hang(40);await say(page,'','hear');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);
+ await say(page,'أيوه','yes');await heardAll(page,/وصل للروبوت/);assert.deepEqual(await paid(),[300]);
+ // what became of it is cut: it is on the phone's screen
+ await answer(page,pay(350));await say(page,'ودفعة 350','hear');await ear(page,'yes');await hang(-1);await page.evaluate(()=>{window.__app.shown.length=0});await reset(page);await say(page,'أيوه','yes');await heardAll(page,/وصل للروبوت/);await cut();
+ await page.waitForFunction(()=>window.__app.shown.some((t)=>/وصل للروبوت/.test(t)));await hang(40);
+ // the goodbye is cut: it is over all the same, and the app is told
+ await answer(page,pay(400));await say(page,'ودفعة 400','hear');await ear(page,'yes');await hang(-1);await reset(page);await say(page,'خلاص يا آدم','yes');await heardAll(page,/لسه على الشاشة من غير تنفيذ/);
+ await cut();await page.waitForFunction(()=>window.__app.over===1);assert.deepEqual(await paid(),[300,350]);await hang(40);
+ // «وقف» right after his yes: not a word, and the result is on the phone's screen; the app knew that something was being done
+ await reset(page);await call(page,'أيوه');await ear(page,'yes');
+ await page.evaluate(()=>{const c=window.AskerApp.client,o=c.from;c.from=(t)=>{const b=o.call(c,t);if(t==='ar_temp_sales')for(const w of ['insert','upsert']){const i=b[w];b[w]=(...v)=>{const r=i.apply(b,v),n=r.then.bind(r);r.then=(x,y)=>new Promise((k)=>setTimeout(k,1500)).then(()=>n(x,y));return r}}return b};window.__app.shown.length=0;window.__app.states.length=0});
+ await reset(page);await say(page,'أيوه','yes');await page.waitForFunction(()=>window.__app.states.includes('do'));await page.evaluate(()=>window.AskerAskTalk.host('stop'));
+ await page.waitForFunction(()=>window.__app.shown.some((t)=>/وصل للروبوت/.test(t)),null,{timeout:15000});assert.equal(await said(page),'');assert.deepEqual(await paid(),[300,350,400]);
+ // words for a listening this page never asked for (it was opened again in between): the app is told
+ assert.equal(await page.evaluate(()=>window.AskerAskTalk.host('heard',999999,'كلام')),false);
+ await clean(page);
+},{home:true});
+
 run('Adam: signed out, the app is told and nothing is asked',async({page,base})=>{
  await app(page);await page.goto(base+'asker-nawaqes-arabic.html');
  await page.waitForFunction(()=>window.__app.ready.at(-1)==='ask');

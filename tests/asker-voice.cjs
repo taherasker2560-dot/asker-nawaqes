@@ -24,6 +24,10 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
         // two audio events (4 + 4 bytes), a line that is not audio, and CRLF line ends, as Gemini sends them
         const ev = (b) => 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;codec=pcm;rate=24000', data: b.toString('base64') } }] } }] }) + '\r\n\r\n';
         const enc = new TextEncoder();
+        // broken off: the reason is not «STOP», or the last line is not whole
+        if (gemini === 'cut') return new Response(ev(pcm.subarray(0, 4)) + 'data: {"candidates":[{"finishReason":"OTHER"}]}\r\n\r\n');
+        if (gemini === 'half') return new Response(ev(pcm.subarray(0, 4)) + ev(pcm.subarray(4)).slice(0, 30));
+        if (gemini === 'stop') return new Response(ev(pcm.subarray(0, 4)) + 'data: {"candidates":[{"finishReason":"STOP"}]}\r\n\r\n');
         return new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode(ev(pcm.subarray(0, 4)))); c.enqueue(enc.encode('data: {"usageMetadata":{}}\r\n\r\n' + ev(pcm.subarray(4)).slice(0, 20))); c.enqueue(enc.encode(ev(pcm.subarray(4)).slice(20))); c.close(); } }));
       }
       if (u.hostname === 'generativelanguage.googleapis.com' && u.pathname.endsWith(':generateContent')) {
@@ -118,6 +122,9 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
   assert.equal(r.headers.get('x-voice-rate'), '24000');
   assert.deepEqual([...Buffer.from(await r.arrayBuffer())], [...pcm]);
   assert.match(f.calls.find((c) => c.url.includes('streamGenerateContent')).url, /gemini-2\.5-flash-preview-tts:streamGenerateContent\?alt=sse/);
+  // the phone is told that a sentence broke off (owner 2027-01-02: «أيوه» is only to what he heard whole)
+  for (const g of ['cut', 'half']) { r = await F.handle(req({ text: 'تمام', stream: true }), env, fake({ gemini: g })); assert.equal(r.status, 200); await assert.rejects(r.arrayBuffer(), undefined, g); }
+  r = await F.handle(req({ text: 'تمام', stream: true }), env, fake({ gemini: 'stop' })); assert.equal((await r.arrayBuffer()).byteLength, 4);
   r = await F.handle(req({ text: 'تمام', stream: true }), env, fake({ gemini: 'busy' }));
   assert.equal(r.status, 429);
 

@@ -118,7 +118,9 @@ class Speaker(ctx: Context, private val handler: Handler, private val log: (Stri
         saying = if (clean == text) clean else text.take(1500) + " . " + clean
         talking = true
         sounding = false
-        val then: (Boolean) -> Unit = { whole -> if (!ran) { ran = true; if (my == seq) { talking = false; sounding = false }; after(whole) } }
+        // with the sound turned down to nothing he heard nothing
+        val loud = try { (app.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getStreamVolume(android.media.AudioManager.STREAM_MUSIC) > 0 } catch (e: Throwable) { true }
+        val then: (Boolean) -> Unit = { whole -> if (!ran) { ran = true; if (my == seq) { talking = false; sounding = false }; after(whole && loud) } }
         handler.postDelayed({
             if (my == seq && !ran) {
                 log("voice did not finish in time, going on")

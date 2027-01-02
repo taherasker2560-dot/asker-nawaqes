@@ -73,11 +73,15 @@ class TalkPage private constructor(private val app: Context) {
 
     /** "" closed, "load" opening, "ask" ready, "login" he has not signed in, "staff" somebody else's account, "bad" it did not open. */
     var state = ""
-        private set
+        private set(v) { if (v != field) stateAt = System.currentTimeMillis(); field = v }
+    private var stateAt = 0L
     /** He has it in front of him now. */
     val shown: Boolean get() = activity != null
     /** Worth waiting for: not known to be signed out (then the old way answers until he signs in). */
-    val usable: Boolean get() = state != "login" && state != "staff"
+    val usable: Boolean get() = !signedOut || stale
+    private val signedOut get() = state == "login" || state == "staff"
+    /** Asked again after an hour: a phone without the net may have looked signed out. */
+    private val stale get() = signedOut && !shown && System.currentTimeMillis() - stateAt > 60 * 60_000L
 
     private fun log(m: String) { host?.pageLog(m) }
 
@@ -101,9 +105,9 @@ class TalkPage private constructor(private val app: Context) {
     }
 
     private fun onReady(s: String) {
-        if (state != s) log("page: $s")
         val was = state
         state = if (s == "ask") "ask" else if (s == "staff") "staff" else "login"
+        if (was != state) log("page: $state")
         if (state == "ask") {
             for (a in asides) js("aside", JSONObject.quote(a.first) + "," + JSONObject.quote(a.second)) {}
             asides.clear()
@@ -124,8 +128,8 @@ class TalkPage private constructor(private val app: Context) {
     private fun js(what: String, args: String, done: (Boolean) -> Unit) {
         val w = web ?: return done(false)
         lastUse = System.currentTimeMillis()
-        w.evaluateJavascript("(function(){try{if(!window.AskerAskTalk||!window.AskerAskTalk.host)return 0;window.AskerAskTalk.host('$what'" +
-            (if (args.isEmpty()) "" else ",$args") + ");return 1}catch(e){return 0}})()") { r -> done(r == "1") }
+        w.evaluateJavascript("(function(){try{if(!window.AskerAskTalk||!window.AskerAskTalk.host)return 0;return window.AskerAskTalk.host('$what'" +
+            (if (args.isEmpty()) "" else ",$args") + ")===false?0:1}catch(e){return 0}})()") { r -> done(r == "1") }
     }
 
     private fun samePage(u: Uri): Boolean {
@@ -217,7 +221,7 @@ class TalkPage private constructor(private val app: Context) {
 
     // ---------- told by Adam ----------
     /** He was called: the page is opened now, while he talks. */
-    fun warm() { if (web == null || state == "bad" || state == "") open() }
+    fun warm() { if (web == null || state == "bad" || state == "" || stale) open() }
 
     /** A sentence of his begins (or goes on) the conversation; [done] false = the page is not there or not signed in: the old way. */
     fun ask(text: String, done: (Boolean) -> Unit) {
@@ -231,7 +235,8 @@ class TalkPage private constructor(private val app: Context) {
     /** What was waiting for the page to open is not wanted any more. */
     fun forget() { waiting = null; waitingFor = "" }
 
-    fun heard(n: Int, text: String, done: (Boolean) -> Unit) = js("heard", "$n," + JSONObject.quote(text), done)
+    /** [over] = he said it while Adam was speaking: never the yes to a card. */
+    fun heard(n: Int, text: String, over: Boolean, done: (Boolean) -> Unit) = js("heard", "$n," + JSONObject.quote(text) + ",$over", done)
     fun said(n: Int, whole: Boolean) = js("said", "$n,$whole") {}
     fun cut() = js("cut", "") {}
     fun stop() = js("stop", "") {}

@@ -1,5 +1,6 @@
 package com.askerpharmacy.adam
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -247,9 +248,7 @@ class AdamService : Service() {
             ACTION_SAY -> {
                 val t = intent.getStringExtra("text")?.trim() ?: ""
                 if (t.isNotEmpty() && modelsReady) {
-                    speaker.stop(); cancelHear()
-                    setState("speaking")
-                    speaker.say(t) { goIdle() }
+                    announce(t, 0)
                 }
             }
             // «اسأل» on the notification: also cuts a list that is being read
@@ -263,7 +262,7 @@ class AdamService : Service() {
                 // idle=1 over adb: as if he had said a «لي» command without the name
                 val w = want
                 // written while his next sentence is waited for: it is that sentence
-                if (t.isNotEmpty() && modelsReady && paged && w != null && !w.busy) { want = null; w.onText(t) }
+                if (t.isNotEmpty() && modelsReady && paged && w != null && !w.busy) { want = null; wordsOver = false; w.onText(t) }
                 else if (t.isNotEmpty() && modelsReady) { speaker.stop(); cancelHear(); byHand = true; handleText(t, intent.getStringExtra("idle") == "1") }
             }
             ACTION_ENROLL -> if (modelsReady) startEnroll()
@@ -294,6 +293,15 @@ class AdamService : Service() {
     }
 
     // ---------- the conversation ----------
+    /** A notice that is to be spoken. His conversation is not cut by it: it waits for its end (five minutes at most). */
+    private fun announce(t: String, tries: Int) {
+        if (!alive) return
+        if (paged && tries < 60) { main.postDelayed({ announce(t, tries + 1) }, 5000); return }
+        speaker.stop(); cancelHear()
+        setState("speaking")
+        speaker.say(t) { goIdle() }
+    }
+
     private fun goIdle() {
         askedConfirmAgain = false
         notHeardOnce = false
@@ -364,7 +372,12 @@ class AdamService : Service() {
         if (state == "idle") { idleSegment(s, sc); return }
         val w = want
         // he talked over Adam and was faster than the page: kept until it listens (a moment)
-        if (w == null && paged && s.id == bargeSeg && pagePhase != "think") { heldSeg = s; heldAt = System.currentTimeMillis(); return }
+        if (w == null && paged && s.id == bargeSeg && pagePhase != "think") {
+            heldSeg = s; heldAt = System.currentTimeMillis()
+            // the page does not listen now: «وقف» must still be heard in it
+            main.postDelayed({ if (alive && heldSeg === s) { heldSeg = null; checkOver(s.id, s.pcm, sc, s) } }, 1200)
+            return
+        }
         if (w == null || w.busy) {
             // he is waiting for the answer: only «وقف» counts
             if (w == null && (state == "thinking" || state == "speaking") && s.ms < 5000 && mayBeStop(s, sc)) checkOver(s.id, s.pcm, sc, s)
@@ -389,6 +402,7 @@ class AdamService : Service() {
                 if (r.optBoolean("echo")) { log("it was Adam's own voice, still waiting"); w.onFail(SpeechRecognizer.ERROR_NO_MATCH); return@post }
                 val t = r.optString("text").trim()
                 log("heard in " + (System.currentTimeMillis() - t0) + " ms (" + s.ms + " ms of voice, print %.2f)".format(sc))
+                wordsOver = s.duringSpeech
                 if (t.isEmpty()) w.onFail(SpeechRecognizer.ERROR_NO_MATCH) else w.onText(t)
             }
         }.start()
@@ -501,6 +515,7 @@ class AdamService : Service() {
         if (w == null) { if (paged && pagePhase != "think") { heldText = text; heldAt = System.currentTimeMillis() }; return }
         if (w.busy) return
         want = null
+        wordsOver = true
         w.onText(text)
     }
 
@@ -520,11 +535,13 @@ class AdamService : Service() {
     private fun cutTo() {
         speaker.stop()
         buzz()
-        if (paged && pageSays != 0) {
+        if (paged) {
             // the page's own sentence: it is told, and it listens (what he did not hear whole is read again before any «أيوه» counts)
             val n = pageSays
             pageSays = 0; saidAt = System.currentTimeMillis()
-            if (pagePhase == "think") { page.said(n, false); setState("thinking", "بيدوّر…") } else page.cut()
+            if (n != 0 && pagePhase != "think") { page.cut(); return }
+            if (n != 0) page.said(n, false)
+            setState("thinking", "بيدوّر…")
             return
         }
         val w = walk
@@ -692,7 +709,8 @@ class AdamService : Service() {
         // «لحظة…» until it really listens; then the beep and «سامعك» together (with the ear: at once)
         setState("listening", "لحظة…")
         ear.endMs = if (collecting) 1500 else 1000
-        hearNext("convo", if (collecting) 6000L else 8000L,
+        // in the system's conversation what he forgot is simply said after: it does not wait as long for more
+        hearNext("convo", if (!collecting) 8000L else if (pageMay()) 3000L else 6000L,
             { text -> onHeard(text) },
             { code ->
                 log("request not heard ($code)")
@@ -728,7 +746,7 @@ class AdamService : Service() {
         errorTurns = 0
         // «خلاص / شكرا / كده تمام» ends the conversation (in a dictation «خلاص» ends the dictation instead, below)
         if (!collecting && ENDS.matches(text.trim().replace(Regex("\\s+"), " "))) {
-            if (pageEar != 0) { toEar(text); return }      // the page ends it (a card that waits is told of)
+            if (pageEar != 0) { toEar("خلاص"); return }      // the page ends it (a card that waits is told of)
             inConvo = false
             saySimple("تمام")
             return
@@ -823,6 +841,8 @@ class AdamService : Service() {
     private var paged = false           // it is the page's: it says when Adam speaks and when he listens
         set(v) { field = v; pageBusy = v }
     private var pagePhase = ""          // what the page is doing: say | hear | yes | pick | think
+    private var pageDoes = false        // his «أيوه» is being carried out just now
+    private var wordsOver = false       // the words that are handed on were said over Adam's voice: never the yes to a card
     private var pageSays = 0            // the number of the page's sentence that is being said
     private var pageEar = 0             // the number of the page's listening that waits for his words
     private var pageKind = ""
@@ -835,10 +855,12 @@ class AdamService : Service() {
 
     /**
      * His accounts are spoken there and operations are done there: only for him. Either his voiceprint is on the phone (every sentence is
-     * checked), or he began this conversation with his own hand. Otherwise, and until he signs in once, the old way answers.
+     * checked), or he began this conversation with his own hand on a phone that is open. Otherwise, and until he signs in once, the old way answers.
      */
     private fun pageMay(): Boolean {
-        if (!Config.ready(this) || !(byHand || Voiceprint.enrolled)) return false
+        if (!Config.ready(this)) return false
+        val his = if (Voiceprint.enrolled) ear.running || byHand else byHand && !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
+        if (!his) return false
         if (page.state == "login" && !askedToSign) { askedToSign = true; notifySign() }
         return page.usable
     }
@@ -853,6 +875,8 @@ class AdamService : Service() {
         setState("thinking", "«" + text.take(60) + "» بيدوّر…")
         val e = epoch
         paged = true; inConvo = true; pagePhase = "think"
+        // it is still opening: it cannot say so itself
+        main.postDelayed({ if (alive && e == epoch && paged && page.state == "load" && state == "thinking" && !speaker.talking) speaker.say("لحظة") { } }, 2500)
         page.ask(text) { ok ->
             if (ok || !alive || e != epoch || !paged) return@ask
             log("the page is not there (" + page.state + "), the old way")
@@ -867,11 +891,12 @@ class AdamService : Service() {
     /** His words (empty = nothing was said) to the listening the page asked for. */
     private fun toEar(text: String) {
         val n = pageEar
-        pageEar = 0
+        val over = wordsOver
+        pageEar = 0; wordsOver = false
         if (n == 0) return
         if (text.isNotEmpty()) { lastHeard = text; setState("thinking", "«" + text.take(60) + "»…") }
         saidAt = System.currentTimeMillis()
-        page.heard(n, text) { ok -> if (!ok && paged) talk.pageGone() }
+        page.heard(n, text, over) { ok -> if (!ok && paged) talk.pageGone() }
     }
 
     /** The side key or a button in the middle of it: he wants to talk now. */
@@ -886,7 +911,9 @@ class AdamService : Service() {
     private fun pageListenNow(quiet: Boolean) {
         if (pageKind == "hear") { collecting = false; continuing = false; dictation.setLength(0); beginRequestListening(quiet); return }
         setState("confirm", if (pageKind == "pick") "قول الاسم أو الرقم" else "قول أيوه أو لا")
-        hearNext("confirm", 8000L, { said -> toEar(said) }, { _ -> toEar("") }, { if (!quiet) readyCue(false) })
+        // without his ear the phone's own engine would take anybody's «أيوه»: with a voiceprint it is not asked
+        if (!ear.running && Voiceprint.enrolled && !ear.start()) { log("no ear for his answer"); main.postDelayed({ if (pageEar != 0 && want == null) toEar("") }, 3000); return }
+        hearNext("confirm", 8000L, { said -> if (Stop.now(said)) hush("he said so") else toEar(said) }, { _ -> toEar("") }, { if (!quiet) readyCue(false) })
     }
 
     /** The conversation is over for Adam: the page is told, and nothing that waited is done. */
@@ -894,7 +921,7 @@ class AdamService : Service() {
         pageEar = 0; pageSays = 0; heldText = null; heldSeg = null
         if (::page.isInitialized) page.forget()
         if (!paged) return
-        paged = false; pagePhase = ""
+        paged = false; pagePhase = ""; pageDoes = false
         page.stop()
     }
 
@@ -910,7 +937,17 @@ class AdamService : Service() {
         }
         override fun pageSay(n: Int, text: String) {
             if (!on()) { page.said(n, false); return }
-            cancelHear(); pageEar = 0; heldText = null; heldSeg = null
+            cancelHear(); pageEar = 0; pageDoes = false
+            val s = heldSeg
+            heldSeg = null
+            bargeSeg = 0        // a sentence of his that goes on belongs to what was said before this one
+            if (heldText != null && System.currentTimeMillis() - heldAt < 10_000) {
+                // he asked for something: this is not begun, his words first
+                if (pagePhase == "think") page.said(n, false) else page.cut()
+                return
+            }
+            heldText = null
+            if (s != null) main.post { if (alive && paged) checkOver(s.id, s.pcm, Voiceprint.score(s.vector), s) }
             pageSays = n
             lastReply = text
             lastUse = System.currentTimeMillis()
@@ -933,7 +970,8 @@ class AdamService : Service() {
             val t = if (fresh) heldText else null
             val s = if (fresh) heldSeg else null
             heldText = null; heldSeg = null
-            if (t != null) { toEar(t); return }
+            if (t != null) { wordsOver = true; toEar(t); return }
+            wordsOver = false
             pageListenNow(s != null || (bargeSeg != 0 && ear.inSentence))
             if (s != null) onSegment(s)
         }
@@ -941,16 +979,19 @@ class AdamService : Service() {
         override fun pageShow(text: String) { if (text.isNotBlank()) { postResult(text, null, true) } }
         override fun pageState(p: String) {
             if (p.isNotEmpty() && !on()) return
-            pagePhase = p
-            if (paged && p == "think" && pageSays == 0 && pageEar == 0 && state != "thinking") setState("thinking", "بيدوّر…")
+            pageDoes = p == "do"
+            pagePhase = if (pageDoes) "think" else p
+            if (paged && pagePhase == "think" && pageSays == 0 && pageEar == 0 && state != "thinking") setState("thinking", "بيدوّر…")
         }
         override fun pageOver() { if (paged) { paged = false; pagePhase = ""; goIdle() } }
         override fun pageGone() {
             if (!paged) return
             log("the page is gone in the middle of the conversation")
-            paged = false; pagePhase = ""; pageSays = 0; pageEar = 0
+            val does = pageDoes
+            paged = false; pagePhase = ""; pageSays = 0; pageEar = 0; pageDoes = false
             cancelHear()
-            saySimple("المحادثة وقفت، ناديني تاني")
+            // it may have gone through: it must not be said again before he looks
+            saySimple(if (does) "المحادثة وقفت في نص التنفيذ. ممكن العملية تكون اتنفذت، بُص عليها قبل ما تعيدها" else "المحادثة وقفت، ناديني تاني")
         }
         override fun pageLog(m: String) { log(m); writeStatus() }
     }

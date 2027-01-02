@@ -337,7 +337,7 @@
     if (input) { input.value = ''; grow(); }
     draw();
     const aloud = !!talk()?.on();
-    const before = quick.splice(0).slice(-2).join(' / ');
+    const before = quick.splice(0).slice(-2).map((x) => x.replace(/ \/ /g, '، ')).join(' / ');
     keep();
     if (aloud) talk().sent();
     let photos = [];

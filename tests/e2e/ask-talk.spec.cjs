@@ -157,6 +157,13 @@ run('Talk: «أيوه» counts only for what was heard to its end: cut by his fi
  await clean(page);
 });
 
+run('Talk: a card that waits is read again after another question, also when he cuts that answer: an «أيوه» then is not for the card',async({page})=>{
+ await open(page);await answer(page,{text:'راجع الكارت.',op:{kind:'payment',customers:[101],amount:300}});await say(page,'دفعة 300');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);await listening(page);
+ await answer(page,{text:'x',say:'رد على سؤال تاني.'});await page.evaluate(()=>{window.speechSynthesis.ms=5000});await reset(page);await say(page,'مبيعات امبارح كام');await heardAll(page,/رد على سؤال تاني/);
+ await page.evaluate(()=>{window.speechSynthesis.ms=60});await reset(page);await page.click('#akTalkMic');await heardAll(page,/دفعة 300 جنيه.*أنفّذ؟/);await listening(page);assert.equal((await rowsOf(page,'ar_temp_sales')).length,0);
+ await say(page,'أيوه');await heardAll(page,/وصل للروبوت/);assert.equal((await rowsOf(page,'ar_temp_sales')).length,1);await clean(page);
+});
+
 run('Talk: an answer that comes while the page is out of sight, or while he writes in a card, waits for his tap; what he was typing before is kept',async({page})=>{
  await boot(page);await fakes(page);await page.fill('#akInput','كلام لسه ما خلصش');await page.click('#akTalk');await listening(page);
  const hide=(h)=>page.evaluate((x)=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>x});document.dispatchEvent(new Event('visibilitychange'))},h);
