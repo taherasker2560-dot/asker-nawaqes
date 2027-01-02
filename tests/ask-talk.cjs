@@ -9,7 +9,7 @@ require('../ar/i18n-en.js'); require('../ar/i18n.js'); const I = global.AskerI18
 // ---------- his answer to a card that was read to him ----------
 for (const t of ['أيوه', 'ايوة', 'أيوا', 'أيوه.', 'أيوه نفّذ', 'أيوه أيوه', 'نعم', 'موافق', 'أيوه يا عم', 'أيوه تمام', 'موافق نفذها']) assert.equal(K.answerOf(t), 'yes', t);
 // people talk around him: these are not enough to move money
-for (const t of ['تمام', 'اه', 'آه', 'ماشي', 'طيب', 'نفّذ', 'حاضر', 'اوكي', 'تمام نفّذ', 'اه تمام']) assert.equal(K.answerOf(t), 'soft', t);
+for (const t of ['تمام', 'كده تمام', 'اه', 'آه', 'ماشي', 'طيب', 'نفّذ', 'حاضر', 'اوكي', 'تمام نفّذ', 'اه تمام']) assert.equal(K.answerOf(t), 'soft', t);
 for (const t of ['لا', 'لأ', 'لا لا', 'لا خلاص', 'سيبها', 'بلاش', 'لا مش عاوز', 'الغيها', 'مش دلوقتي', 'لا شكرا']) assert.equal(K.answerOf(t), 'no', t);
 for (const t of ['اقفل الصوت', 'خلاص', 'شكرا', 'سلام', 'كفاية كده']) assert.equal(K.answerOf(t), 'end', t);
 // a sentence that only begins with a yes or a no is a sentence

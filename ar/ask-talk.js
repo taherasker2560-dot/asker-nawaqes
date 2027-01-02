@@ -33,7 +33,7 @@
   const norm = (s) => clean(String(s ?? '').replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}\s]/gu, ' '));
   const AFTER = '(?: (?:ايوه|ايوا|نعم|نفذ|نفذها|نفذه|موافق|تمام|كده|كمل|يلا|صح|يا عم|يا باشا|يا ادم))*$';
   const YES = new RegExp('^(?:ايوه|ايوا|اي نعم|نعم|موافق)' + AFTER);
-  const SOFT = new RegExp('^(?:اه|اها|اهه|تمام|ماشي|طيب|اوك|اوكي|اوكيه|حاضر|صح|يلا|نفذ|نفذها|نفذه|انفذ|كمل)' + AFTER);
+  const SOFT = new RegExp('^(?:اه|اها|اهه|تمام|كده تمام|ماشي|طيب|اوك|اوكي|اوكيه|حاضر|صح|يلا|نفذ|نفذها|نفذه|انفذ|كمل)' + AFTER);
   const NO = /^(?:لا|لاء|سيبها|بلاش|الغيها|كنسل|مش (?:عايز|عاوز|عايزها|عاوزها|دلوقتي)|متنفذش|ما تنفذش)(?: (?:لا|خلاص|سيبها|بلاش|الغيها|كنسل|شكرا|دلوقتي|مش|عايز|عاوز|عايزها|عاوزها|متنفذش|ما|تنفذش|يا عم|يا ادم))*$/;
   const END = /^(?:اقفل|اقفل الصوت|اقفل المايك|كفايه|كفايه كده|خلاص|خلاص كده|خلاص شكرا|خلاص كفايه|سلام|مع السلامه|شكرا|شكرا خلاص|شكرا ليك|متشكر|متشكرين|بس كده|اسكت)(?: يا (?:ادم|عم|باشا))?$/;
   // one whole answer, or null: a sentence that only begins with «أيوه» is not a yes («أيوه بس خليها ٤٠٠»)
@@ -94,7 +94,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const WAITS = ['go', 'ask', 'pick', 'miss', 'hand'];   // a card that still waits for him
   const H = root.AdamHost || null;   // Adam's app: say(n, text) → host('said', n, all of it?) · listen(n, kind) → host('heard', n, his words) · deaf() · hush() · show(text) · over()
-  let sayN = 0, sayOk = null, earN = 0, queued = '';
+  let sayN = 0, sayOk = null, earN = 0, queued = '', watched = null;
   const gone = () => !H && document.hidden;   // the app's page is never on a screen, and is never away
   // phase: say | hear | yes | pick | think | pause; card = the one he is being asked about; asked = what was read of it; round = a newer step makes the older one stop
   let on = false, phase = '', card = null, asked = null, round = 0, silent = 0, soft = 0, quick = 0, began = 0, hand = 0, still = 0, ears = 0, spins = 0, slow = [], wake = null, uttered = 0, held = null, whole = false, ready, draft = '';
@@ -244,11 +244,14 @@
   }
   // he said «وقف» after his «أيوه»: what became of it is on the phone's screen, without a sound
   async function late(c) {
+    if (!H || watched === c) return;
+    watched = c;
     for (let n = 0; n < 200 && !on; n++) {
       const sp = O().spoken(c);
       if (!['wait', 'lost'].includes(sp.s)) { if (sp.say) H.show(sp.say); return; }
       await sleep(1500);
     }
+    watched = null;
   }
   // what comes now: the card that waits is read and asked about, else he is listened to
   async function next() {
@@ -293,7 +296,7 @@
     ready = undefined;
     const r = ++round;
     calm();
-    if (!m) { if (await tell(S.failed)) pause(); return; }
+    if (!m) { asked = null; if (await tell(S.failed)) pause(); return; }
     if (m.op && !m.noCard) {
       let pre = '';
       const old = card;
@@ -334,7 +337,9 @@
   }
   function stop(say) {
     if (!on) return;
+    const going = card;
     on = false; round++; phase = ''; card = asked = null;
+    if (going && ['wait', 'lost'].includes(O().spoken(going).s)) late(going);
     ear(true); calm(); mute(); A().loud('', null); ready = undefined;
     face();
     const t = box(); t.value = draft; draft = ''; t.dispatchEvent(new Event('input', { bubbles: true }));   // what he was writing before

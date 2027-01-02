@@ -56,6 +56,7 @@ class AdamService : Service() {
         private const val STUCK_MS = 8 * 60 * 1000L      // the voice and the listening have their own limits; this is the last net
         private const val WAKE_RENEW_MS = 10 * 60 * 1000L
         private const val PAGE_THINK_MS = 400 * 1000L
+        private const val MAYBE = "المحادثة وقفت في نص التنفيذ. ممكن العملية تكون اتنفذت، بُص عليها قبل ما تعيدها"
 
         @Volatile
         var running = false
@@ -175,7 +176,7 @@ class AdamService : Service() {
                 // the laptop is slow: he is told, and the answer is still spoken when it comes (poll goes on, as when the laptop is off)
                 "thinking" -> if (paged) {
                     // the page waits for the brain by itself (6 minutes) and says so; this is the last net
-                    if (age > PAGE_THINK_MS) { log("guard: the page has no answer"); saySimple("اتأخرت، جرّب تاني بعد شوية") }
+                    if (age > PAGE_THINK_MS) { log("guard: the page has no answer"); saySimple(if (pageDoes) MAYBE else "اتأخرت، جرّب تاني بعد شوية") }
                 } else if (age > THINK_MS) {
                     log("guard: no answer in ${age / 1000} s, waiting for it quietly")
                     current = 0
@@ -248,7 +249,8 @@ class AdamService : Service() {
             ACTION_SAY -> {
                 val t = intent.getStringExtra("text")?.trim() ?: ""
                 if (t.isNotEmpty() && modelsReady) {
-                    announce(t, 0)
+                    notices.add(t); while (notices.size > 5) notices.removeAt(0)
+                    nextNotice()
                 }
             }
             // «اسأل» on the notification: also cuts a list that is being read
@@ -293,13 +295,18 @@ class AdamService : Service() {
     }
 
     // ---------- the conversation ----------
-    /** A notice that is to be spoken. His conversation is not cut by it: it waits for its end (five minutes at most). */
-    private fun announce(t: String, tries: Int) {
-        if (!alive) return
-        if (paged && tries < 60) { main.postDelayed({ announce(t, tries + 1) }, 5000); return }
-        speaker.stop(); cancelHear()
-        setState("speaking")
-        speaker.say(t) { goIdle() }
+    /** Notices to be spoken, one after another. Nothing of his is cut by them, nor one by the other: each waits until Adam does nothing else. */
+    private val notices = ArrayList<String>()
+    private val noticeTick = Runnable { nextNotice() }
+    private fun nextNotice() {
+        main.removeCallbacks(noticeTick)
+        if (!alive || notices.isEmpty()) return
+        if (state == "idle" && !speaker.talking && !ear.inSentence) {
+            val t = notices.removeAt(0)
+            setState("speaking")
+            speaker.say(t) { goIdle() }
+        }
+        if (notices.isNotEmpty()) main.postDelayed(noticeTick, 2000)
     }
 
     private fun goIdle() {
@@ -388,6 +395,7 @@ class AdamService : Service() {
         Voiceprint.note(sc, s.ms, ok, w.mode)
         if (!ok) { log("not his voice (%.2f under %.2f), still waiting".format(sc, Voiceprint.barFor(s.ms))); return }
         w.busy = true
+        val over = s.duringSpeech || s.id == bargeSeg
         if (inConvo) Voiceprint.learn(this, s.vector, sc, s.ms)?.let { log(it) }
         val t0 = System.currentTimeMillis()
         // the sentence that cut Adam holds some of his voice too: its words are compared with his all the same
@@ -402,7 +410,7 @@ class AdamService : Service() {
                 if (r.optBoolean("echo")) { log("it was Adam's own voice, still waiting"); w.onFail(SpeechRecognizer.ERROR_NO_MATCH); return@post }
                 val t = r.optString("text").trim()
                 log("heard in " + (System.currentTimeMillis() - t0) + " ms (" + s.ms + " ms of voice, print %.2f)".format(sc))
-                wordsOver = s.duringSpeech
+                wordsOver = over
                 if (t.isEmpty()) w.onFail(SpeechRecognizer.ERROR_NO_MATCH) else w.onText(t)
             }
         }.start()
@@ -535,7 +543,7 @@ class AdamService : Service() {
     private fun cutTo() {
         speaker.stop()
         buzz()
-        if (paged) {
+        if (paged && pageEar == 0) {      // (the page waiting for his words = Adam was answering by himself, a price: he is listened to below)
             // the page's own sentence: it is told, and it listens (what he did not hear whole is read again before any «أيوه» counts)
             val n = pageSays
             pageSays = 0; saidAt = System.currentTimeMillis()
@@ -859,6 +867,7 @@ class AdamService : Service() {
      */
     private fun pageMay(): Boolean {
         if (!Config.ready(this)) return false
+        if (paged) return page.usable       // decided when it began: the screen going off in the middle of it changes nothing
         val his = if (Voiceprint.enrolled) ear.running || byHand else byHand && !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
         if (!his) return false
         if (page.state == "login" && !askedToSign) { askedToSign = true; notifySign() }
@@ -991,7 +1000,7 @@ class AdamService : Service() {
             paged = false; pagePhase = ""; pageSays = 0; pageEar = 0; pageDoes = false
             cancelHear()
             // it may have gone through: it must not be said again before he looks
-            saySimple(if (does) "المحادثة وقفت في نص التنفيذ. ممكن العملية تكون اتنفذت، بُص عليها قبل ما تعيدها" else "المحادثة وقفت، ناديني تاني")
+            saySimple(if (does) MAYBE else "المحادثة وقفت، ناديني تاني")
         }
         override fun pageLog(m: String) { log(m); writeStatus() }
     }

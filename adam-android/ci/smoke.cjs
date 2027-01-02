@@ -27,7 +27,7 @@ const server = http.createServer((q, r) => {
         return cutVoice ? r.destroy() : r.end();
       }
       if (u.pathname === '/functions/v1/asker-adam' && b.action === 'hear') { heard.push({ mode: b.mode, said: b.said || '' }); return json({ ok: true, text: hearNext, stop: /^وقف/.test(hearNext) }); }
-      if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه' + (quick.length > 1 ? ' العلبة' : ''), show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
+      if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه' + (quick.length > 1 ? ' العلبة' : '') + (quick.long ? '، وده كلام طويل شوية عشان يتقاطع وهو بيتقال لحد ما يخلص خالص' : ''), show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_ask') { oldWay.push(b.p_body); return json({ ok: true, id: 41, laptop_ok: true }); }
       if (u.pathname === '/rest/v1/rpc/ar_adam_get') return json({ ok: true, status: 'done', reply: { speak: 'رد الطريق القديم', show: 'رد الطريق القديم' } });
       r.writeHead(404); r.end();
@@ -90,9 +90,11 @@ const step = (t) => console.log(new Date().toISOString().slice(11, 19) + '  ' + 
   tell('حساب عميل تجربة كام'); await voice(n, /عميل تجربة عليه/); await state('listening'); assert.equal(status().paged, true); step('a question is answered from the page');
   // a price in the middle of it is quick, and the conversation knows it
   n = said.length; tell('وصنف تجربة بكام'); await voice(n, /بتسعين/); await state('listening'); assert.equal((await questions()).length, 1);
+  // he cuts a price (the side key) in the middle of the conversation: he is listened to at once
+  n = said.length; quick.long = true; tell('وصنف تاني بكام'); await voice(n, /كلام طويل/); await state('speaking', 10000); sh(`am start -n ${PKG}/.ListenActivity`); await state('listening', 5000); quick.long = false;
   // an operation: the card is read whole, he says yes, it is done once
   n = said.length; await pay(300); tell('سجل دفعة 300 من عميل تجربة'); await voice(n, /أنفّذ/); await state('confirm', 60000);
-  assert.match(said.slice(n).join(' '), /عميل تجربة أ/); assert.deepEqual(await paid(), []); assert.equal(await page.evaluate(() => window.__ask.filter((b) => b.text)[1].before), 'وصنف تجربة بكام ← صنف تجربة بتسعين جنيه العلبة');
+  assert.match(said.slice(n).join(' '), /عميل تجربة أ/); assert.deepEqual(await paid(), []); assert.match(await page.evaluate(() => window.__ask.filter((b) => b.text)[1].before), /^وصنف تجربة بكام ← صنف تجربة بتسعين جنيه العلبة \/ وصنف تاني بكام ← /);
   n = said.length; tell('أيوه'); await until('the payment', async () => (await paid()).length === 1); assert.deepEqual(await paid(), [300]); await voice(n, /وصل للروبوت/); await state('listening', 60000); step('an operation is done after «أيوه», once');
   // the voice breaks off in the middle of the card: «أيوه» is not enough, it is read again
   n = said.length; cutVoice = true; await pay(400); tell('ودفعة 400'); await state('confirm', 60000); cutVoice = false; assert.ok(spoken() > 0, 'a sentence that broke off is known'); const m = said.length; tell('أيوه'); await voice(m, /أنفّذ/); assert.deepEqual(await paid(), [300], 'a card he did not hear whole is not done'); await state('confirm', 60000);
