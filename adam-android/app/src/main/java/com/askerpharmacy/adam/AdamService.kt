@@ -964,7 +964,7 @@ class AdamService : Service() {
         }
         override fun pageHush() { if (pageSays != 0) { pageSays = 0; saidAt = System.currentTimeMillis(); speaker.stop() } }
         override fun pageListen(n: Int, kind: String) {
-            if (!on()) { page.heard(n, "") { }; return }
+            if (!on()) { page.heard(n, "", false) { }; return }
             pageEar = n; pageKind = kind
             val fresh = System.currentTimeMillis() - heldAt < 10_000
             val t = if (fresh) heldText else null
