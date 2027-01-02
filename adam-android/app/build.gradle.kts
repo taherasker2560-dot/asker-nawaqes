@@ -11,7 +11,7 @@ android {
         applicationId = "com.askerpharmacy.adam"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
+        versionCode = 5
         versionName = "1.1"
         // the owner's phone (Galaxy A56) is 64-bit ARM: the smaller APK
         ndk { abiFilters += listOf("arm64-v8a") }

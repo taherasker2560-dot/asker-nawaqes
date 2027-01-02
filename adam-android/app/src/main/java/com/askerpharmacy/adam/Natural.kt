@@ -97,6 +97,8 @@ object Natural {
                 if (!sink(rate, buf, n)) return CUT
             }
             log("natural voice (stream): " + t.length + " chars, all in " + (System.currentTimeMillis() - t0) + " ms")
+            // sound is 16 bit: one byte too many is the server's word that the sentence was broken off
+            if (bytes % 2 == 1L) { log("natural voice (stream): broken off at the server"); return CUT }
             return if (!got) NONE else if (longEnough(t.length, bytes / 2 * 1000 / rate)) WHOLE else CUT
         } catch (e: Exception) {
             log("natural voice (stream) failed: " + e.javaClass.simpleName)
