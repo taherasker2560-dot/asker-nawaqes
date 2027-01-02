@@ -22,11 +22,11 @@ const server = http.createServer((q, r) => {
       const b = JSON.parse(s || '{}'), json = (o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
       if (u.pathname === '/functions/v1/asker-voice') {
         said.push(b.text);
-        const ms = Math.max(900, b.text.length * 60) * (cutVoice ? 0.3 : 1), pcm = Buffer.alloc(Math.round(RATE * ms / 1000) * 2);
+        const ms = Math.max(900, b.text.length * 60) * (cutVoice ? 0.9 : 1), pcm = Buffer.alloc(Math.round(RATE * ms / 1000) * 2);
         for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 17) * 2500), i * 2);
         r.writeHead(200, { 'content-type': 'application/octet-stream', 'x-voice-rate': String(RATE) });
         for (let i = 0; i < pcm.length; i += 24000) { r.write(pcm.subarray(i, i + 24000)); await sleep(60); }
-        return cutVoice ? r.destroy() : r.end();
+        return cutVoice ? r.end(Buffer.alloc(1)) : r.end();        // one byte too many = broken off, as the server says it
       }
       if (u.pathname === '/functions/v1/asker-adam' && b.action === 'hear') { const ms = soundMs(b), w = ms > 700 && ms < 1400 ? hearNext : ''; heard.push({ mode: b.mode, said: b.said || '', ms, w }); return json({ ok: true, text: w, stop: /^وقف/.test(w) }); }
       if (u.pathname === '/functions/v1/asker-adam') { quick.push(b); return json(/بكام|سعر/.test(b.text) ? { ok: true, tool: 'item_info', speak: 'صنف تجربة بتسعين جنيه' + (quick.length > 1 ? ' العلبة' : '') + (quick.long ? '، وده كلام طويل شوية عشان يتقاطع وهو بيتقال لحد ما يخلص خالص' : ''), show: 'صنف تجربة: 90 جنيه', ms: 5 } : { ok: true, handoff: true, tool: 'laptop', speak: '', ms: 5 }); }
