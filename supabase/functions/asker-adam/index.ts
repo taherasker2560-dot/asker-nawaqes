@@ -1231,13 +1231,15 @@ function replyText(rep: Json | null): string {
 // minutes) and a weak line loses a few beats. With the voice path's 90 s the box said «closed» while the laptop was working (12-21).
 const WEB_LAPTOP_MS = 300_000;
 /** A photo the page (or the purchases group) put in the bucket: docs/<day>/<name>.<ext>, the same rule as the laptop's (Hub AskPhoto.ps1) and the page's (ar/ask-ops.js). */
-const PHOTO_RE = /^docs\/\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{6,90}\.(jpg|jpeg|png|webp|pdf)$/;
+const PHOTO_RE = /^docs\/\d{4}-\d{2}-\d{2}\/[A-Za-z0-9_-]{6,90}\.(jpg|jpeg|png|webp|pdf|xlsx|xlsm|xls|csv)$/;
+/** A paper of the purchases group he asked to see (owner 2027-01-02): the laptop put its photo in his private store; only its place, its title and its time pass here. */
+const PAPER_RE = /^papers\/[a-z0-9]{32,64}\.json$/;
 // The operations the page can show on its confirmation card (ar/ask-ops.js, owner 2026-12-30). The laptop only proposes one; the page checks it again, reads
 // the names and balances itself, and nothing happens until he presses «نفّذ» there. This function never executes any of them.
 export const OP_KINDS = ['payment', 'sale', 'return', 'transfer', 'drawdown', 'pay', 'stock', 'po', 'credit', 'limit', 'phone', 'note', 'whatsapp', 'bag', 'waitlist', 'cancel', 'invoice', 'short', 'unshort', 'barcode', 'fixinv', 'message', 'paper', 'buyfor', 'card'];
 /** The laptop chat's small table, source line, page to open and proposed operation (Hub AskBrain.ps1 writes them); anything malformed is left out. */
-function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json } {
-  const out: { table?: Table; source?: string; open_tab?: string; op?: Json } = {};
+function replyExtras(rep: Json | null): { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[] } {
+  const out: { table?: Table; source?: string; open_tab?: string; op?: Json; papers?: Json[] } = {};
   const op = rep?.op as Json | null | undefined;
   if (op && typeof op === 'object' && !Array.isArray(op) && OP_KINDS.includes(String(op.kind)) && JSON.stringify(op).length <= 6000) out.op = op;
   const t = rep?.table as { head?: unknown; rows?: unknown } | null | undefined;
@@ -1245,6 +1247,9 @@ function replyExtras(rep: Json | null): { table?: Table; source?: string; open_t
     const cells = (r: unknown[]) => r.slice(0, 6).map((v) => String(v ?? ''));
     out.table = { head: cells(t.head), rows: t.rows.filter(Array.isArray).slice(0, 40).map((r) => cells(r as unknown[])) };
   }
+  const papers = (Array.isArray(rep?.papers) ? rep.papers as Json[] : []).filter((p) => p && typeof p === 'object' && PAPER_RE.test(String(p.p))).slice(0, 6)
+    .map((p) => ({ p: String(p.p), t: String(p.t ?? '').slice(0, 90), at: String(p.at ?? '').slice(0, 16) }));
+  if (papers.length) out.papers = papers;
   if (typeof rep?.source === 'string' && rep.source) out.source = rep.source.slice(0, 200);
   if (typeof rep?.open_tab === 'string' && Object.hasOwn(PAGES, rep.open_tab)) out.open_tab = rep.open_tab;
   return out;
@@ -1275,7 +1280,7 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   const user = me && me.ok ? await me.json().catch(() => null) as { id?: string } | null : null;
   if (!user?.id || user.id !== (env.OWNER_ID || OWNER_ID)) return webReply(403, { error: 'forbidden', message: 'ده لصاحب الصيدلية بس.' }, h);
   if (tooMany('web:' + user.id, now)) return webReply(429, { error: 'rate', message: 'استنى شوية وأسأل تاني.' }, h);
-  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown };
+  let body: { action?: unknown; text?: unknown; history?: unknown; ctx?: unknown; id?: unknown; model?: unknown; cid?: unknown; cards?: unknown; photos?: unknown; names?: unknown };
   try { body = await req.json(); } catch { return webReply(400, { error: 'body' }, h); }
   const c: Ctx = { base, key: env.SUPABASE_SERVICE_ROLE_KEY, fetch: fetchImpl };
   const convo = convoOf(body.cid);
@@ -1310,8 +1315,11 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
   };
   // the photos he sent with it (owner 2027-01-01; the page has put them in the bucket): only their paths go on, in the row's own words, the laptop opens them
   const photos = [...new Set((Array.isArray(body.photos) ? body.photos : []).filter((p): p is string => typeof p === 'string' && PHOTO_RE.test(p)))].slice(0, 6);
-  const shown = photos.length ? ' [صور: ' + photos.join(', ') + ']' : '';
-  if (text.length + shown.length > 1380) return webReply(413, { error: 'long', message: 'الكلام طويل مع الصور دي. قصّره شوية أو ابعته على مرتين.' }, h);
+  // a file (PDF, Excel) goes with its own name, known by the first 8 letters of its place
+  const given = Array.isArray(body.photos) ? body.photos : [], said = Array.isArray(body.names) ? body.names : [];
+  const names = photos.map((p) => [p.split('/')[2].slice(0, 8), String(said[given.indexOf(p)] ?? '').replace(/[\[\]|\u0000-\u001f\u200e\u200f\u202a-\u202e]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)]).filter((x) => x[1]);
+  const shown = (photos.length ? ' [صور: ' + photos.join(', ') + ']' : '') + (names.length ? ' [ملفات: ' + names.map((x) => x.join('=')).join(' | ') + ']' : '');
+  if (text.length + shown.length > 1380) return webReply(413, { error: 'long', message: 'الكلام طويل مع الصور أو الملفات دي. قصّره شوية أو ابعته على مرتين.' }, h);
   // what became of the last cards on the page (kinds, states and ids only: «payment=done <id>»), so «الغيها» after one is understood
   // (the newest first; the queue's row holds 1500 characters, so with a long question the oldest cards are left out whole)
   let cards = typeof body.cards === 'string' ? body.cards.replace(/[^A-Za-z0-9=;,\-]+/g, ' ').trim().slice(0, 420) : '';
@@ -1326,11 +1334,12 @@ export async function handleWeb(req: Request, env: Env, fetchImpl: typeof fetch,
     return row && row.id ? webReply(200, { ok: true, text: 'بعتّه للاب وهيرد هنا.', handoff: true, id: Number(row.id), laptop_ok: true, tool: 'analysis', ms: Date.now() - t0 }, h) : null;
   };
 
-  // a photo is only for the brain on the laptop: none of the quick tools can see it
+  // a photo or a file is only for the brain on the laptop: none of the quick tools can see it
+  const isFile = photos.some((p) => !/\.(jpg|jpeg|png|webp)$/.test(p));
   if (photos.length) {
     const age = await laptopAge(c, now);
-    if (age !== null && age < WEB_LAPTOP_MS) { const sent = await handOver(); if (sent) return sent; return done({ text: 'مقدرتش أبعت الصورة للاب. جرّب تاني.' }, 'analysis', false); }
-    return done({ text: 'الصورة محتاجة اللاب يشوفها، واللاب مش واصل بالسيرفر' + (age === null ? '' : ' من ' + since(age)) + '. افتحه وابعتها تاني.' }, 'analysis', false);
+    if (age !== null && age < WEB_LAPTOP_MS) { const sent = await handOver(); if (sent) return sent; return done({ text: isFile ? 'مقدرتش أبعت الملف للاب. جرّب تاني.' : 'مقدرتش أبعت الصورة للاب. جرّب تاني.' }, 'analysis', false); }
+    return done({ text: (isFile ? 'الملف محتاج اللاب يقراه' : 'الصورة محتاجة اللاب يشوفها') + '، واللاب مش واصل بالسيرفر' + (age === null ? '' : ' من ' + since(age)) + '. افتحه وابعتها تاني.' }, 'analysis', false);
   }
 
   // «أيوه» to «تقصد X؟»: answered at once

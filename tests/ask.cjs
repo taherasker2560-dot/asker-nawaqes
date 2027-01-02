@@ -64,11 +64,32 @@ for (const t of Object.keys(A.PAGE)) assert.ok(A.PAGE[t], t);
 // his photos (2027-01-01): a phone's photo is brought to 2200 on its long side, never made bigger; an × on each page, and the words say how many
 assert.deepEqual([A.shrinkTo(4000, 3000), A.shrinkTo(3000, 4000), A.shrinkTo(900, 1200), A.shrinkTo(0, 0)], [{ w: 2200, h: 1650 }, { w: 1650, h: 2200 }, { w: 900, h: 1200 }, { w: 1, h: 1 }]);
 assert.equal(A.picsHtml([]), '');
-const two = A.picsHtml([{ url: 'blob:a"b', kind: 'image' }, { url: 'blob:c', kind: 'pdf' }]);
-assert.equal((two.match(/data-ak-drop/g) || []).length, 2); assert.match(two, /صفحتين/); assert.match(two, /PDF/); assert.match(two, /blob:a&quot;b/);
+const two = A.picsHtml([{ url: 'blob:a"b', kind: 'image' }, { url: 'blob:c', kind: 'image' }]);
+assert.equal((two.match(/data-ak-drop/g) || []).length, 2); assert.match(two, /صفحتين/); assert.match(two, /blob:a&quot;b/);
 assert.match(A.picsHtml([{ url: 'x' }]), /صورة واحدة/); assert.match(A.picsHtml([{ url: 'x' }, { url: 'x' }, { url: 'x' }]), /3 صور/);
 assert.match(A.mineHtml({ text: 'دخّلها', pics: [{ url: 'blob:a', kind: 'image' }] }), /<img src="blob:a" alt=""><\/div>دخّلها/);
-assert.match(A.cardHtml({ who: 'sys', pending: true, sending: true }, ''), /برفع الصورة…/);
+assert.match(A.cardHtml({ who: 'sys', pending: true, sending: A.T.sending }, ''), /برفع الصورة…/);
+// his files (2027-01-02: «رفع ملفات عشان لو حبينا نرفع ملف اكسيل او ملف بى دى اف»): known by the kind or the ending, named on the row, anything else refused
+assert.deepEqual([['image/jpeg', 'a.jpg'], ['', 'صورة.HEIC'], ['application/pdf', 'x'], ['', 'كشف.PDF'], ['application/vnd.ms-excel', 'كشف.xls'], ['', 'a.xlsx'], ['text/csv', 'a'], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'بلا اسم'], ['application/msword', 'خطاب.doc'], ['', 'a.exe'], ['application/vnd.ms-excel', 'list.csv']].map(([t, n]) => A.kindOf(t, n)),
+  ['image', 'image', 'pdf', 'pdf', 'sheet', 'sheet', 'sheet', 'sheet', '', '', 'sheet']);
+assert.deepEqual([A.sheetExt('application/vnd.ms-excel', 'list.csv'), A.sheetExt('application/vnd.ms-excel', 'x'), A.sheetExt('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ''), A.sheetExt('', 'A.XLSM')], ['csv', 'xls', 'xlsx', 'xlsm']);
+assert.equal(A.nameOf('كشف [يناير] | شركة\u202e\n تجربة.xlsx'), 'كشف يناير شركة تجربة.xlsx'); assert.equal(A.nameOf('a'.repeat(90)).length, 40);
+const SHEET = { kind: 'sheet', name: 'كشف <b>.xlsx' }, PDF = { kind: 'pdf', name: 'a.pdf' };
+assert.match(A.picsHtml([SHEET]), /ak-doc.*Excel.*كشف &lt;b&gt;\.xlsx.*شيل الملف.*ملف واحد/); assert.match(A.picsHtml([SHEET, PDF]), /PDF.*ملفين/); assert.match(A.picsHtml([PDF, PDF, PDF]), /3 ملفات/); assert.match(A.picsHtml([PDF, { url: 'x' }]), /صور وملفات \(2\)/);
+assert.match(A.mineHtml({ text: 'x', pics: [SHEET] }), /Excel/);
+// a paper of the group under the answer (2027-01-02: «عايز صوره الفاتوره نفسها»): only a paper's own place passes; waiting, then the photo, or a word to press again
+const P1 = 'papers/' + 'a1'.repeat(16) + '.json', P2 = 'papers/' + 'b2'.repeat(16) + '.json';
+assert.deepEqual(A.papersOf({ papers: [{ p: P1, t: 'شركة تجربة · 777', at: '2031-12-03 15:03' }, { p: '../x.json' }, null, { p: 'catalog.json' }, { p: P2 }] }).map((p) => [p.path, p.title, p.at, p.state]), [[P1, 'شركة تجربة · 777', '2031-12-03 15:03', 'wait'], [P2, '', '', 'wait']]);
+assert.deepEqual([A.papersOf(null), A.papersOf({ papers: 'x' })], [[], []]);
+assert.deepEqual(['2031-12-03 15:03', '2031-12-03 00:20', '2031-12-03', 'x'].map(A.paperWhen), ['3/12 · 3:03 م', '3/12 · 12:20 ص', '3/12', '']);
+const withPaper = (state, more) => A.cardHtml({ who: 'sys', key: 4, a: { text: 'دي الفاتورة' }, papers: [{ path: P1, title: '<i>شركة', at: '2031-12-03 15:03', state, url: 'blob:z', ...more }] }, '');
+assert.match(withPaper('wait'), /data-ak-paper="4:0".*بجيب صورة الورقة/); assert.match(withPaper('ok'), /<img src="blob:z" alt="">.*دوس تكبّرها.*من أرشيف ورق الجروب.*3\/12 · 3:03 م/); assert.match(withPaper('bad'), /ما وصلتش\. دوس تاني/);
+assert.match(withPaper('ok', { pdf: true }), /PDF.*دوس تفتحه/); assert.doesNotMatch(withPaper('ok'), /<i>شركة/);
+// the whole of it over the screen: never past its own edge, bigger around the finger, and a side swipe turns the page
+const V = require('../ar/paper-view.js');
+assert.deepEqual([V.clampTo(500, 400, 2, 400), V.clampTo(-500, 400, 2, 400), V.clampTo(30, 400, 1, 400)], [200, -200, 0]);
+assert.deepEqual([V.zoomAt({ k: 1, x: 0, y: 0 }, 2, 100, -50), V.zoomAt({ k: 2, x: -100, y: 50 }, 0.2, 100, -50).k, V.zoomAt({ k: 5, x: 0, y: 0 }, 40, 0, 0).k], [{ k: 2, x: -100, y: 50 }, 1, V.MAX]);
+assert.deepEqual([V.turnOf(90, 10), V.turnOf(-90, 10), V.turnOf(40, 0), V.turnOf(90, 80)], [1, -1, 0, 0]);
 for (const s of A.WORDS) assert.doesNotMatch(I.translate(s), /[؀-ۿ]/, 'Arabic left in English: ' + s + ' → ' + I.translate(s));
 assert.equal(I.translate('اتحدثت 20/12 09:05'), 'Updated 20/12 09:05');
 console.log('PASS: ask the system: the time of the data, the thread, the cards, the English');
